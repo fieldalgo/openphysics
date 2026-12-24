@@ -391,6 +391,18 @@ def _refuse_floating(mesh, labels, count, terminals, volts, electric, thermal, t
                              + " and no reference for its ".join(missing))
 
 
+def _lengths(vectors):
+    """The norms along the last axis, of three components."""
+    x, y, z = vectors[..., 0], vectors[..., 1], vectors[..., 2]
+    return np.sqrt(x*x + y*y + z*z)
+
+
+def _largest(local):
+    """The largest magnitude of each tetrahedron's four nodal values (T, 4)."""
+    a, b, c, d = np.abs(local).T
+    return np.maximum(np.maximum(a, b), np.maximum(c, d))
+
+
 class _System:
     """Residuals and Jacobian of the discrete equations.
 
@@ -407,7 +419,10 @@ class _System:
             raise ValueError("the mesh must have positive finite tetrahedron volumes")
         _refuse_subnormal_volumes(self.volumes)
         self.laws, self.robin, self.load, self.convected = laws, robin.tocsr(), load, convected
-        self.contacts = contacts
+        self.contacts, self.robin_size = contacts, abs(self.robin)
+        lengths = _lengths(self.gradients)
+        self.sizes = lengths*self.volumes[:, None]
+        self.spread = self.volumes[:, None]*lengths*lengths.sum(axis=1)[:, None]
         dofs = np.concatenate([self.tets, self.n + self.tets], axis=1)
         self.rows, self.cols = np.repeat(dofs, 8, axis=1).ravel(), np.tile(dofs, (1, 8)).ravel()
         coo = robin.tocoo()
@@ -420,7 +435,8 @@ class _System:
     def fields(self, potential, temperature):
         """The element fields at a state; ValueError outside a material range."""
         (sigma, dsigma), (k, dk), (seebeck, dseebeck) = (law.evaluate(temperature) for law in self.laws)
-        mean = temperature[self.tets].mean(axis=1)
+        a, b, c, d = temperature[self.tets].T
+        mean = (a + b + c + d)/4.
         grad_v, grad_t = self._gradient(potential), self._gradient(temperature)
         driving = grad_v + seebeck[:, None]*grad_t
         current = -sigma[:, None]*driving
@@ -437,26 +453,24 @@ class _System:
         into_v = -volume*np.einsum("td,tad->ta", f["current"], g)
         dissipated = np.einsum("td,td->t", f["current"], f["grad_v"])
         into_t = -volume*np.einsum("td,tad->ta", f["heat"], g) + volume*dissipated[:, None]/4.
-        size = np.linalg.norm(g, axis=2)*volume
-        conductance = f["sigma"]*np.linalg.norm(f["grad_v"], axis=1), \
-            f["sigma"]*np.abs(f["seebeck"])*np.linalg.norm(f["grad_t"], axis=1)
+        size, slope_v, slope_t = self.sizes, _lengths(f["grad_v"]), _lengths(f["grad_t"])
+        conductance = f["sigma"]*slope_v, f["sigma"]*np.abs(f["seebeck"])*slope_t
         flow = conductance[0] + conductance[1]
         scale_v = size*flow[:, None]
-        heat = f["k"]*np.linalg.norm(f["grad_t"], axis=1) + np.abs(f["seebeck"])*f["mean"]*flow
-        scale_t = size*heat[:, None] + volume*(flow*np.linalg.norm(f["grad_v"], axis=1))[:, None]/4.
+        heat = f["k"]*slope_t + np.abs(f["seebeck"])*f["mean"]*flow
+        scale_t = size*heat[:, None] + volume*(flow*slope_v)[:, None]/4.
         convective = self.robin@temperature
         across_v, across_t, size_v, size_t, _, _ = self.contacts.rates(potential, temperature)
         return (self._scatter(into_v) + across_v,
                 self._scatter(into_t) + across_t + convective - self.load - self.convected,
                 self._scatter(scale_v) + size_v,
-                self._scatter(scale_t) + size_t + abs(self.robin)@np.abs(temperature) + np.abs(self.load)
+                self._scatter(scale_t) + size_t + self.robin_size@np.abs(temperature) + np.abs(self.load)
                 + np.abs(self.convected))
 
     def rounding(self, f, potential, temperature):
         """Nodal scales |K| |u| of the currents (A) and the heat rates (W), for the rounding of their sums."""
-        spread = (self.volumes[:, None]*np.linalg.norm(self.gradients, axis=2)
-                  * np.linalg.norm(self.gradients, axis=2).sum(axis=1)[:, None])
-        v, t = np.abs(potential[self.tets]).max(axis=1), np.abs(temperature[self.tets]).max(axis=1)
+        spread = self.spread
+        v, t = _largest(potential[self.tets]), _largest(temperature[self.tets])
         amperes = f["sigma"]*(v + np.abs(f["seebeck"])*t)
         watts = f["k"]*t + np.abs(f["seebeck"])*t*amperes
         contact_v, contact_t = self.contacts.rounding(potential, temperature)
@@ -666,8 +680,8 @@ class ThermoelectricProblem3D:
             raise ValueError("the residual exceeds floating-point range")
         return f, r_v, r_t, r, s
 
-    def balance(self, state, v, t, storage=None):
-        """The global rates at a state and whether they balance."""
+    def balance(self, state, v, t, storage=None, sizes=None):
+        """The global rates at a state and whether they balance; ``sizes``: ``_System.rounding`` there, if known."""
         f, r_v, r_t, r, s = state
         terminals, system = self.terminals, self.system
         currents = {tag: float(r_v[nodes].sum()) for tag, nodes in terminals.items()}
@@ -678,8 +692,8 @@ class ThermoelectricProblem3D:
         imbalance = float(reaction.sum() - convected.sum() - self.outward.sum() + power)
         throughput = float(np.abs(reaction).sum() + np.abs(convected).sum() + np.abs(self.outward).sum()
                            + sum(abs(currents[tag]*self.terminal_volts(tag, v)) for tag in terminals))
-        size_v, size_t = system.rounding(f, v, t)
-        rounding = float(size_t.sum() + size_v@np.abs(v) + (abs(system.robin)@t).sum())
+        size_v, size_t = system.rounding(f, v, t) if sizes is None else sizes
+        rounding = float(size_t.sum() + size_v@np.abs(v) + (system.robin_size@t).sum())
         stored = None
         if storage is not None:
             stored = storage[0]@(t - storage[1])
@@ -771,15 +785,15 @@ class ThermoelectricProblem3D:
                         f"{what} at a positive temperature", history, temperature=temperature)
             alpha, potential, temperature, state = accepted
             f, _, _, r, s = state
-            size_v, size_t = system.rounding(f, potential, temperature)
-            size_t = size_t + abs(system.robin)@temperature
+            sizes = size_v, size_t = system.rounding(f, potential, temperature)
+            size_t = size_t + system.robin_size@temperature
             if storage is not None:
                 size_t = size_t + storage[0]@temperature
             floor = reduce.T@np.concatenate([size_v, size_t])
             relative = float(np.max(np.abs(r)/np.maximum(s, np.finfo(float).tiny), initial=0.))
             history.append(ThermoelectricIteration3D(len(history) + 1, alpha, alpha*change, float(temperature.min()),
                                                      float(temperature.max()), relative))
-            rates = self.balance(state, potential, temperature, storage)
+            rates = self.balance(state, potential, temperature, storage, sizes)
             settled = np.all(np.abs(r) <= _RESIDUAL_TOLERANCE*s + 16*eps*floor)
             if alpha == 1. and change <= tolerance and settled and rates["balanced"]:
                 if (reuse and polished < 3 and len(history) < self.limit
