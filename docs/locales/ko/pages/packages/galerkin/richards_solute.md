@@ -18,8 +18,15 @@ theta D = (alpha_T |q| + D_w theta^(10/3)/theta_s^2) I + (alpha_L - alpha_T) q q
 것입니다.
 
 ```python
+import numpy as np
+from galerkin.mesh import rectangle_mesh
+from galerkin.richards import VanGenuchtenMualem
 from galerkin.richards_solute import Solute, solve_richards_solute
 
+mesh = rectangle_mesh(0.5, 1.0, 5, 20)      # m: tags left, right, bottom, top
+soil = VanGenuchtenMualem(residual_water_content=0.078, saturated_water_content=0.43, van_genuchten_alpha=3.6,
+                          van_genuchten_exponent=1.56, saturated_hydraulic_conductivity=2.9e-6)
+t = np.linspace(0.0, 86400.0, 25)           # s
 salt = Solute(name="chloride", diffusion_coefficient=2.0e-9, longitudinal_dispersivity=0.02,
               transverse_dispersivity=0.002)
 res = solve_richards_solute(mesh, solutes=(salt,), initial_concentration={"chloride": 1.0},
