@@ -17,6 +17,7 @@ from scipy.constants import epsilon_0
 from scipy.optimize import brentq, minimize_scalar
 
 import simcase
+from simcase import actuation_mesh
 from simcase import em_electrostatic_actuation2d as kind
 from simcase.diagnostics import DocumentError
 from simcase.examples import EXAMPLES
@@ -173,7 +174,13 @@ def check_ripples(result):
     return s
 
 
-def test_d5_ripples_come_first():
+@pytest.fixture
+def one_mesh(monkeypatch):
+    """Without the comparison of W-ACTUATION-MESH, half a minute for this layer: tests/simcase/test_actuation_mesh.py has it."""
+    monkeypatch.setattr(actuation_mesh, "wanted", lambda result: False)
+
+
+def test_d5_ripples_come_first(one_mesh):
     s = check_ripples(rippling_layer(2.5, 20))
     assert s["gap_element_layers"] < 8 and "unsafe side" in s["mesh_note"]
     assert s["usable_limit_over_voltage_maximum"] == pytest.approx(0.87145, abs=1e-4) and s["limited_by"] == "short_waves"
@@ -184,7 +191,7 @@ def test_d5_ripples_come_first():
     assert "independent reference in uniform states only" in s["ripples_note"]
 
 
-def test_a_model_cut_at_planes_of_symmetry_says_so():
+def test_a_model_cut_at_planes_of_symmetry_says_so(one_mesh):
     r = rippling_layer(2.5, 20)
     s = check_ripples(r)
     assert "stable within the symmetry" in s["symmetry_note"] and f"symmetry: {s['symmetry_note']}" in r.result_lines()
@@ -241,9 +248,9 @@ def coarse_block():
     return soft_block(5)
 
 
-def check_block(r):
+def check_block(r, compared=True):
     s = r.summary()
-    assert codes(r) == ["W-ACTUATION-CORNERS", "W-ACTUATION-ABOVE-LIMIT"]
+    assert codes(r) == ["W-ACTUATION-CORNERS", "W-ACTUATION-ABOVE-LIMIT"] + compared*["W-ACTUATION-MESH"]
     end = s["stability"]["curve_end"]
     assert end["reason"] == "solver_stopped" and end["travel"] < 0.6 and "the curve stopped at travel" in end["detail"]
     assert [row["status"] for row in s["voltages"]] == ["stable", "no_stable_equilibrium"]
@@ -261,7 +268,7 @@ def test_a_soft_block_with_corners_keeps_its_limit_and_warns(coarse_block):
 @pytest.mark.slow
 def test_the_limit_of_a_soft_block_with_corners_does_not_converge():
     """What the warning says; the numbers of the page."""
-    assert [check_block(soft_block(size)) for size in (2.5, 1.7)] == pytest.approx([1055, 1013], rel=1e-3)
+    assert [check_block(soft_block(size), size == 2.5) for size in (2.5, 1.7)] == pytest.approx([1055, 1013], rel=1e-3)
 
 
 def test_corners_of_a_stiff_solid_do_not_warn_and_without_judged_edges_the_note_says_so(coarse_block):
