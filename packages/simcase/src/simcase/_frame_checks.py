@@ -19,9 +19,9 @@ ESTIMATE = 0.005
 CHANGE, SETTLED = 0.02, 0.01
 #: the largest factor on the parts, and the most galerkin members, that the checks solve with
 MOST_TIMES, MOST_MEMBERS = 64, 20_000
-#: relative change of the largest displacement or of the force that moves a support that is reported, that of one
-#: member's own deflection, and the parts of a member the check solves with
-DISPLACEMENT, MEMBER, PARTS = 0.025, 0.04, 8
+#: relative change of the largest displacement or of the force that moves a support that is reported, the linear error of
+#: one member's own deflection that is, and the parts of a member the check solves with
+DISPLACEMENT, MEMBER, PARTS = 0.025, 0.05, 8
 #: torsion energy fraction above which a buckling shape is pure twist (its factor does not depend on the split)
 PURE_TWIST = 1.0 - 1e-6
 
@@ -187,7 +187,7 @@ def _large_displacement(doc, model, solved):
         for change, what, where in (*sorted(frame, key=lambda item: -abs(item[0])), (
                 found["members"][member], f"the deflection of member {model.member_names[member]}",
                 f"{path}.members.{model.member_names[member]}")):
-            if abs(change) > (DISPLACEMENT if where == path else MEMBER):
+            if abs(change) > DISPLACEMENT if where == path else abs(_error(change)) > MEMBER:
                 text, path = f"{what} {_off(change)}: equilibrium on the deformed frame changes it", where
                 break
         if text and not found["below"]:
@@ -196,9 +196,14 @@ def _large_displacement(doc, model, solved):
         _note(doc, LARGE, path, f"{text}; mechanics.frame3d is linear (small displacements)")
 
 
+def _error(change):
+    """The relative error of a linear value whose second-order one is 1 + ``change`` times it."""
+    return -change / (1.0 + change) if change > -1.0 else -math.inf
+
+
 def _off(change):
     """A linear value whose second-order one is 1 + ``change`` times it, in words."""
     if change <= -1.0:
         return "has the wrong sign"
-    off = -change / (1.0 + change)
+    off = _error(change)
     return f"is about {100.0 * abs(off):.2g} % too {'large' if off > 0 else 'small'}"

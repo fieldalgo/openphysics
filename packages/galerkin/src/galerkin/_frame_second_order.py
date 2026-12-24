@@ -34,8 +34,9 @@ AXIAL_CHANGE = 0.01
 #: member between its ends, which its other displacements may hide, below the second
 ACROSS, BOW = 1e-3, 1e-2
 #: nor one that stays, on the deformed frame too, below this fraction of the member's own length, unless it is the
-#: frame's largest
-SMALL = 2e-4
+#: frame's largest: far below what a building is allowed, so that being off changes no decision (a value chosen after
+#: ordinary buildings were seen to warn at a fifth of it)
+SMALL = 1e-3
 STATIONS = 5
 STEPS = (1, 5, 25)
 ITERATIONS = 40

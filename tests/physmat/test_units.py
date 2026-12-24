@@ -1085,6 +1085,8 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-FRAME-SUBDIVISION, W-FRAME-LARGE-DISPLACEMENT and W-NODE-ON-MEMBER of the frame documents (too few parts for
     # the modes asked for; a linear answer the deformed frame changes; a node on a member it does not join): 187 and
     # 100 until then.
+    # the modes asked for; a linear answer the deformed frame changes; a node on a member it does not join): 189 and
+    # 101 until then.
     assert len(codes) == 240
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 58
     assert sum(1 for c in codes.values() if c["severity"] == "warning") == 150
