@@ -108,3 +108,5 @@ galerkin 풀이는 문서보다 많은 것을 받습니다. 다음 키는 이름
 | E5: `save`가 `summary.json`, `model.json`, `log.txt`, `fields.npz`를 쓰고, 같은 디렉터리에 두 번째 저장은 거부 | 충족 |
 
 검증하지 않음: Studio, VTU 내보내기, 설치된 휠, macOS와 Windows.
+
+[공개된 문제를 문서로 풀기](published_problems.md)에서 이 쪽의 문서를 공개된 값과 비교합니다.

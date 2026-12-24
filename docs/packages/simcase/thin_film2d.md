@@ -126,3 +126,5 @@ T1 only shows that the document adds no error. The physics rests on the [engine'
 - A gap that changes by more than 13 % within an element along the flow is warned of (`gap_change_per_element`): the force and the flow can be off by more than 5 %. Fewer than about 12 elements from one open edge to the next can be
   that far off too, without a warning ([the engine's limits](../galerkin/thin_film.md#limits)).
 - One component, constant properties, no heat. Headless (Python and the command line; Studio does not run it).
+
+[Published problems as documents](published_problems.md) compares this page's documents with published values.

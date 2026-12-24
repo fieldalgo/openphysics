@@ -84,3 +84,5 @@ end and the stiffness of linear tetrahedra in bending, which decreases with refi
 - The coupled system is factored, so the mesh is bounded at 100,000 displacement unknowns
   (`E-MESH-COUNT`).
 - An electrode is one boundary; an electrode inside the body (between layers) is not available.
+
+[Published problems as documents](published_problems.md) compares this page's documents with published values.

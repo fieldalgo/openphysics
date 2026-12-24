@@ -316,3 +316,5 @@ of 1e21 (balance 1.2e-8 to 1.3e-8).
   its neighbours (a void region in series leaves no conducting path).
 - The meshloom and builder routes are experimental, as for `thermal.steady3d`. Studio's 3D view
   draws and meshes the geometry but does not run the kind, and `simcase export` refuses the layout.
+
+[Published problems as documents](published_problems.md) compares this page's documents with published values.
