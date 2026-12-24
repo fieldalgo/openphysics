@@ -176,11 +176,12 @@ def test_thermoelastic_coupling_over_a_steady_heat_solve_is_the_uncoupled_record
     assert {k: a[k] for k in a if k not in skip} == {k: b[k] for k in b if k not in skip}
 
 
-def test_where_the_diagonal_does_not_converge_one_solve_takes_amg_and_the_coupled_loop_one_factorization(native):
+def test_where_the_diagonal_does_not_converge_below_the_amg_threshold_one_solve_factors_once(native):
     """A nearly incompressible plate (Poisson ratio 0.499) of more than 10,000 free unknowns, whose diagonal iteration
-    does not converge. A study that solves its structure once is solved with AMG and factors nothing; coupling over a
-    steady heat solve is that study and gives its record (CE10), byte for byte; the loop over a transient heat study
-    solves the structure at every iterate and keeps one factorization."""
+    does not converge, below simcase.structure3d.AMG_FROM_FREE (262,116). A study that solves its structure once
+    factors it once (AMG is taken from the threshold on, test_structure3d_amg_threshold); coupling over a steady heat
+    solve is that study and gives its record (CE10), byte for byte; the loop over a transient heat study solves the
+    structure at every iterate and keeps one factorization."""
     pytest.importorskip("pyamg")
     mat = dict(electrical_conductivity=1e5, young_modulus=2e11, poisson_ratio=0.499, thermal_expansion=1e-6)
     conditions = [dict(id="bc80", kind="fixed_temperature", kelvin=400.0, faces=[LEFT]),
@@ -190,10 +191,10 @@ def test_where_the_diagonal_does_not_converge_one_solve_takes_amg_and_the_couple
     coupled = run(v14(conditions, dict(study, coupling=dict(thermoelastic=True)), mat), 0.6)
     assert plain["ok"] and coupled["ok"], (plain, coupled)
     a, b = plain["record"], coupled["record"]
-    assert 3 * a["mesh"]["nodes"] > 11_000
+    assert 11_000 < 3 * a["mesh"]["nodes"] < 262_116
     skip = {"run", "measured", "document"}
     assert {k: a[k] for k in a if k not in skip} == {k: b[k] for k in b if k not in skip}
-    assert "structure" not in a["measured"]["factors"] and "structure" not in b["measured"]["factors"]
+    assert a["measured"]["factors"]["structure"]["count"] == b["measured"]["factors"]["structure"]["count"] == 1
     heat = dict(HEAT, time=dict(end_s=2.0, steps=2, save_every=1))
     loop = run(v14(conditions, dict(study, heat="study98", coupling=dict(thermoelastic=True)), mat, also=[heat]), 0.6)
     assert loop["ok"], loop
