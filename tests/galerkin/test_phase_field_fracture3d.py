@@ -345,6 +345,7 @@ def test_a_traction_past_the_peak_stops_with_the_separation_named(model):
     assert err.value.displacement.shape == (len(mesh.nodes), 3)
 
 
+@pytest.mark.slow
 def test_a_long_uniform_bar_stays_uniform_without_a_seed_and_breaks_with_one():
     """Amendment 1, A2: alternate minimisation stops at a stationary point; without a seed a long bar pulled
     past its peak stays uniform; initial_damage 0.5 on the mid-section localises one crack that breaks it."""
@@ -440,6 +441,7 @@ def test_a_small_traction_on_a_through_crack_stops_with_the_separation_named(tra
                load_factors=[1.0])
 
 
+@pytest.mark.slow
 def test_large_prescribed_and_rigid_motions_are_not_a_separation():
     """Without a traction nothing is checked: a through crack opened by a prescribed displacement of 1.2 times the
     block, and a bar moved rigidly by 1.08 times its length, converge."""
@@ -454,7 +456,7 @@ def test_large_prescribed_and_rigid_motions_are_not_a_separation():
     assert np.allclose(moved.displacement[:, 0], shift, rtol=1e-12) and moved.damage.max() == 0
 
 
-@pytest.mark.parametrize("split", ["volumetric-deviatoric", "spectral"])
+@pytest.mark.parametrize("split", ["volumetric-deviatoric", pytest.param("spectral", marks=pytest.mark.slow)])
 def test_a_closed_through_crack_in_compression_carries_the_traction(split):
     """A laterally confined block with a through crack, compressed by a traction: the closed crack carries the
     load (the reaction equals it) and the residual stiffness carries almost none of the energy: no separation."""
@@ -656,6 +658,7 @@ def test_a_cut_off_piece_on_rollers_loaded_across_them_converges():
     assert np.abs(r.displacement).max() < 1e-3 * size
 
 
+@pytest.mark.slow
 def test_with_no_residual_stiffness_a_crack_pressed_shut_converges_with_the_spectral_split():
     """R1: with k = 0 a cut-off piece is judged by the share of k = 1e-6; a through crack pressed shut by a
     traction carries the load in compression (spectral), so the step converges and the reaction equals it."""
@@ -747,6 +750,7 @@ def test_b4_an_open_edge_crack_with_the_spectral_split_warns_that_it_is_too_stif
         assert locks[0].step_indices == [0]
 
 
+@pytest.mark.slow
 def test_a_crack_broken_through_and_unloaded_does_not_warn_of_closure():
     """A block broken through, pulled 100 nm and unloaded: no split warns of closure (the unloaded step has no energy
     to judge, CLOSURE_FLOOR). B4 makes spectral warn at the pulled step, a false alarm (registered, not met): its top
@@ -838,7 +842,7 @@ def _short_front_slab():
 
 
 @pytest.mark.parametrize("model,split,factors,warns", [
-    ("AT2", "volumetric-deviatoric", [1.0, 20.0], True),
+    pytest.param("AT2", "volumetric-deviatoric", [1.0, 20.0], True, marks=pytest.mark.slow),
     ("AT2", "volumetric-deviatoric", [1.0, 1.0, 1.0], False),
     ("AT1", "none", [20.0], True)])
 def test_a_short_crack_front_compares_its_growth_with_the_body_thickness(model, split, factors, warns):
