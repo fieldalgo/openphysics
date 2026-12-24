@@ -188,6 +188,8 @@ pub struct Contact {
     /// sampling measures how far the contact's points lie from the other body's face, and refuses it beyond
     /// [`contact_limit`].
     pub measured: bool,
+    /// The one body was cut with a copy of the other, the same to the last bit ([`stands_in_its_cut`]).
+    pub from_cut: bool,
 }
 
 /// How far (mm) a point of a contact on independent free-form faces may lie from the other body's face: half the
@@ -871,7 +873,7 @@ fn construction(bodies: &[&kernel::Body], r: usize, from: &[usize]) -> Option<Ve
         }
         if !pa.is_empty() {
             let area = pa.iter().map(|p| p.area).sum();
-            out.push(Contact { a: i, b: r, area: Some(area), pieces_a: pa, pieces_b: pb, whole: false, from_construction: true, measured: false });
+            out.push(Contact { a: i, b: r, area: Some(area), pieces_a: pa, pieces_b: pb, whole: false, from_construction: true, measured: false, from_cut: false });
         }
     }
     own_surfaces(bodies, r, &own, &on_body, &mut mapped, &mut out);
@@ -891,6 +893,48 @@ fn construction(bodies: &[&kernel::Body], r: usize, from: &[usize]) -> Option<Ve
         }
     }
     Some(out)
+}
+
+/// The contact of body `part` with body `hole`, which a cut with a copy of `part` made (every surface, curve and point the
+/// same) while nothing changed since: the walls of the hole are the part's faces and the two overlap nowhere, so the
+/// kernel is asked neither for their imprints nor for their intersection, which took 35 to 75 s on parts of 300 imported
+/// faces. Faces that only look alike prove neither: a plate on its own shifted copy has equal faces that overlap in part.
+///
+/// The faces are matched as a region's are ([`construction`]). `None`, and the pair is imprinted as any other, unless every
+/// face of the part is in the contact and each face of either body in it lies whole on one face of the other. A part all
+/// of whose surface is the hole's wall has no material of the other left in it, which the intersection skipped here would
+/// otherwise have to show: a cut that left some would have changed a face. So a part flush with the block is imprinted; not tried for a part that reaches out of the
+/// other's box. The contact is then the one the imprints give: they cut no face, and each side's pieces are its own faces
+/// in their order, with their own areas, the first body's with their patches.
+fn stands_in_its_cut(bodies: &[&kernel::Body], part: usize, hole: usize) -> Option<Contact> {
+    let (a, b) = (bodies[part], bodies[hole]);
+    let (inner, outer) = (a.exact_bounds().ok()?, b.exact_bounds().ok()?.inflated((a.size().max(b.size()) * 1e-6).max(1e-6)));
+    if !(outer.contains(inner.min) && outer.contains(inner.max)) {
+        return None;
+    }
+    let mut found = construction(&[a, b], 1, &[0])?;
+    let (Some(contact), None) = (found.pop(), found.pop()) else { return None };
+    let (own, mut walls) = (contact.pieces_a, contact.pieces_b);
+    for q in &mut walls {
+        q.area = b.face_area(q.face).ok()??;
+    }
+    walls.sort_by_key(|q| q.face);
+    if own.len() != a.face_count() || !whole_faces(a, &own, b, &walls) {
+        return None;
+    }
+    let (first, second) = if part < hole {
+        (own, walls)
+    } else {
+        let (points, mut mesh) = (face_points_normals(b, true).ok()?, None);
+        for q in &mut walls {
+            let (p, n) = points[q.face]?;
+            let n = n.or_else(|| b.face_normal_at(q.face, p).ok().flatten())?;
+            q.patch = Some(patch(b, q.face, n, &mut mesh).ok()?);
+        }
+        (walls, own.into_iter().map(|p| Piece { patch: None, ..p }).collect())
+    };
+    let area = first.iter().map(|p| p.area).sum();
+    Some(Contact { a: part.min(hole), b: part.max(hole), area: Some(area), pieces_a: first, pieces_b: second, whole: true, from_construction: false, measured: false, from_cut: true })
 }
 
 /// Moves the pieces of `out` that [`construction`] gave to a neighbour of their region face onto the face that has
@@ -967,7 +1011,10 @@ fn same_surface(a: &kernel::Body, f: usize, b: &kernel::Body, g: usize, tol: f64
 /// A body with many partners is imprinted, sampled and intersected once per group of partners apart
 /// from one another ([`apart_groups`], [`pieces_grouped`]); what a group cannot answer, its pairs do,
 /// and every answer is read in the pairs' order, so an overlap names the pair it named before.
-pub fn meeting(bodies: &[&kernel::Body], made_from: &[Vec<usize>]) -> Result<Meeting, Error> {
+///
+/// `cut_from[j]` lists the positions of the bodies that body j was cut with copies of; their pairs take their contact
+/// from [`stands_in_its_cut`] where it gives one.
+pub fn meeting(bodies: &[&kernel::Body], made_from: &[Vec<usize>], cut_from: &[Vec<usize>]) -> Result<Meeting, Error> {
     let mut found = Meeting::default();
     let built: Vec<Option<Vec<Contact>>> = (0..bodies.len())
         .map(|j| match made_from.get(j) {
@@ -979,6 +1026,8 @@ pub fn meeting(bodies: &[&kernel::Body], made_from: &[Vec<usize>]) -> Result<Mee
     enum Job {
         Built(usize, usize),
         Pair(usize, usize),
+        // the contact of a body with the one its copy cut
+        Cut(Box<Contact>),
     }
     let mut jobs = Vec::new();
     for i in 0..bodies.len() {
@@ -990,6 +1039,12 @@ pub fn meeting(bodies: &[&kernel::Body], made_from: &[Vec<usize>]) -> Result<Mee
             let (a, b) = (bodies[i], bodies[j]);
             let gap = (a.size().max(b.size()) * 1e-6).max(1e-6);
             if !apart(a, b, gap) {
+                let cut_with = |j: usize, i: usize| cut_from.get(j).is_some_and(|from| from.contains(&i));
+                let stands = if cut_with(j, i) { Some((i, j)) } else { cut_with(i, j).then_some((j, i)) };
+                if let Some(contact) = stands.and_then(|(part, cut)| stands_in_its_cut(bodies, part, cut)) {
+                    jobs.push(Job::Cut(Box::new(contact)));
+                    continue;
+                }
                 jobs.push(Job::Pair(i, j));
             }
         }
@@ -1149,6 +1204,10 @@ pub fn meeting(bodies: &[&kernel::Body], made_from: &[Vec<usize>]) -> Result<Mee
                 continue;
             }
             Job::Pair(i, j) => (i, j),
+            Job::Cut(contact) => {
+                found.contacts.push(*contact);
+                continue;
+            }
         };
         let (common, pa, pb) = answers.next().expect("every pair answered");
         // An overlap above 1e-9 of the smaller volume is an overlap; below, kernel tolerance.
@@ -1173,9 +1232,9 @@ pub fn meeting(bodies: &[&kernel::Body], made_from: &[Vec<usize>]) -> Result<Mee
             Ok((pa, pb)) => {
                 let area = pa.iter().map(|p| p.area).sum();
                 let whole = whole_faces(bodies[i], &pa, bodies[j], &pb);
-                found.contacts.push(Contact { a: i, b: j, area: Some(area), pieces_a: pa, pieces_b: pb, whole, from_construction: false, measured: false });
+                found.contacts.push(Contact { a: i, b: j, area: Some(area), pieces_a: pa, pieces_b: pb, whole, from_construction: false, measured: false, from_cut: false });
             }
-            Err(_) => found.contacts.push(Contact { a: i, b: j, area: None, pieces_a: Vec::new(), pieces_b: Vec::new(), whole: false, from_construction: false, measured: false }),
+            Err(_) => found.contacts.push(Contact { a: i, b: j, area: None, pieces_a: Vec::new(), pieces_b: Vec::new(), whole: false, from_construction: false, measured: false, from_cut: false }),
         }
     }
     found.imprints = imprints.into_inner().unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -1454,7 +1513,7 @@ mod tests {
         let (body, region) = cylinder_in_box();
         let bodies = [&body, &region];
         // the region made from the cylinder: its contacts are taken from the construction, every face whole
-        let built = super::meeting(&bodies, &[vec![], vec![0]]).expect("the meeting");
+        let built = super::meeting(&bodies, &[vec![], vec![0]], &[]).expect("the meeting");
         assert!(!built.contacts.is_empty() && built.contacts.iter().all(|c| c.from_construction));
         for k in 0..2 {
             let faces = super::covered(&built, k);
@@ -1467,7 +1526,7 @@ mod tests {
         }
         // the same two bodies, the region not said to be made from the cylinder: the imprint finds the contact, and a
         // face table area above the contact's leaves that much exposed, as before
-        let found = super::meeting(&bodies, &[vec![], vec![]]).expect("the meeting");
+        let found = super::meeting(&bodies, &[vec![], vec![]], &[]).expect("the meeting");
         assert!(!found.contacts.is_empty() && found.contacts.iter().all(|c| !c.from_construction));
         for (face, covered, whole) in super::covered(&found, 0) {
             assert!(!whole, "face {face}");
