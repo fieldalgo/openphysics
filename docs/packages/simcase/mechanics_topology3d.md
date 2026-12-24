@@ -27,10 +27,8 @@ result.compliance                 # (n + 1,) J, at the start and after every upd
 result.summary()["reason"]        # "converged" or "iteration_limit"
 ```
 
-**The example's mesh is coarse.** The run warns ([`W-P1-LOCKING`](mechanics_elasticity3d.md#warning-of-too-few-elements-in-bending)): it has
-5 elements across the 0.5 m thickness, fewer than 6. The document accepts the warning and says how much it matters here: the load bends the
-1 m depth, 10 elements, and the starting deflection is 1.6 % below that of 27-node cells. With 6 elements
-across it the run takes over 90 s.
+**The example's mesh is coarse.** Its elements are too stiff for the thin members of the final design, and the run says so ([`W-P1-LOCKING`](#limitations)).
+The document accepts the warning: this first layout has a compliance about 10 % too small.
 
 ## Keys
 
@@ -40,7 +38,7 @@ material is refused at `materials`). `physics.<n>`:
 | Key | Meaning |
 |---|---|
 | `supports` | required: `{boundary: "fixed"}`, zero displacement; a roller and `prescribed_displacement` are refused (the engine holds every component of a support at zero) |
-| `accept` | `{"W-P1-LOCKING": "reason"}`: acknowledges the warning of [too few elements in bending](mechanics_elasticity3d.md#warning-of-too-few-elements-in-bending) |
+| `accept` | `{"W-P1-LOCKING": "reason"}`: acknowledges the warning of [elements too stiff for the design](#limitations) |
 | `traction` | `{boundary: [x, y, z]}` in Pa, the total traction |
 | `body_force_density` | `[x, y, z]` in N/m³, constant (not scaled by the density) |
 | `volume_fraction` | required: in (0, 1), the volume-weighted mean of the filtered density every design keeps |

@@ -35,7 +35,7 @@ import numpy as np
 
 from physmat.kernels import told_apart
 
-from . import mesh3d_locking, mechanics3d as m3
+from . import mechanics3d as m3
 from . import thermal3d as t3
 from .diagnostics import DocumentError
 from .registry import PhysicsKind, register
@@ -71,10 +71,6 @@ def _refuse(message, path=None, code="E-CONTRACT"):
 
 
 # ----------------------------------------------------------------------------- slots
-
-#: the end of ``W-P1-LOCKING`` before the run: ``flag_design`` looks at the thinner members of the final design
-STARTING_SHAPE = "This is about the starting shape; the optimized design can have thinner members and is checked after the run"
-
 
 def _slots():
     p = "physics.*{" + TYPE + "}"
@@ -371,7 +367,6 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
     load_mesh, kwargs, supports, axes = solver_inputs(doc, mesh, built, route)
     flag_filter_radius(doc, path, mean_neighbours(mesh.nodes, mesh.tets, kwargs["filter_radius"]), LEAST_NEIGHBOURS,
                        "tetrahedra")
-    mesh3d_locking.warn(doc, mesh, kwargs["prescribed_displacement"], note=STARTING_SHAPE)
     t_mesh += time.perf_counter() - t0
     t0 = time.perf_counter()
     try:
