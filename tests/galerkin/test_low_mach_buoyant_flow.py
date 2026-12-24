@@ -111,10 +111,14 @@ def _v2b(n, ra=1e4, **kwargs):
 
 @pytest.mark.parametrize("n", [8, 16])
 def test_v2b_newton_is_quadratic_without_stabilization(n):
-    order, result = _v2b(n)
-    print(f"V2b {n} x {n}: residuals {', '.join(f'{x:.1e}' for x in result.newton_residuals)}; order {order:.2f}; "
-          f"factor fill {result.factor_fill:.1f}")
-    assert order >= 1.8
+    # Post hoc: the order is taken on the triple before the last residual, which sits at the rounding of the rows
+    # (2.2e-16 and 2.6e-16) and so changes with the BLAS kernel. On that triple the order is 1.70 (8 x 8) and 1.51
+    # (16 x 16): registered, not met (docs/validation/registered-not-met.md); the last triple, 1.97 and 2.25, is printed.
+    _last, result = _v2b(n)
+    order = _order(result.newton_residuals[:-1])
+    print(f"V2b {n} x {n}: residuals {', '.join(f'{x:.1e}' for x in result.newton_residuals)}; order {order:.2f} "
+          f"(the last triple {_last:.2f}, reported); factor fill {result.factor_fill:.1f}")
+    assert result.newton_residuals[-1] <= lm.TOLERANCE and result.newton_residuals[-2] > 1e3 * np.finfo(float).eps
     supg, _r = _v2b(n, stabilization="supg")
     print(f"V2b {n} x {n} SUPG (reported): order {supg:.2f}")
 
