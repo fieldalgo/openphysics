@@ -388,11 +388,11 @@ fn replay_imports(doc: Document) -> Result<Value, Error> {
 }
 
 /// Each face of the `mesh_size` conditions with its size in mm (cad_document_v16.md section 23).
-fn face_sizes(conditions: &[document::Condition], scale: f64) -> Result<Vec<(String, f64)>, Error> {
+fn face_sizes(conditions: &[document::Condition], scale: f64) -> Result<Vec<plc::FaceSize>, Error> {
     let mut out = Vec::new();
-    for c in conditions.iter().filter(|c| c.kind == "mesh_size") {
+    for (at, c) in conditions.iter().enumerate().filter(|(_, c)| c.kind == "mesh_size") {
         let size = length(c.size.unwrap_or_default(), scale)?;
-        out.extend(c.faces.iter().map(|face| (face.clone(), size)));
+        out.extend(c.faces.iter().map(|face| plc::FaceSize { face: face.clone(), size, condition: (at, c.id.clone()) }));
     }
     Ok(out)
 }
