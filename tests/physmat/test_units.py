@@ -1096,9 +1096,10 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-TRANSIENT-OVERSHOOT of the transient heat documents (a temperature outside the range conduction allows): 240 and 149 until then.
     # W-SOURCE-RESOLUTION of the steady heat documents (a heated layer about one element thick): 241 and 150 until then.
     # W-CONDUCTIVITY-RESOLUTION of the steady heat documents (a temperature table steeper than the elements): 242 and 151 until then.
-    assert len(codes) == 252
+    # W-TIME-STEP of the transient heat documents (steps too long for the history): 243 and 152 until then.
+    assert len(codes) == 253
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 58
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 158
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 159
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 36
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
