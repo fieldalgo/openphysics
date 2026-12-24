@@ -70,6 +70,7 @@ def test_a_history_that_runs_late_is_told_though_its_peak_is_right(number, perio
     off = np.abs(result.displacement[:, corner, 0] - 1e-3*np.cos(omega*time)).max()/1e-3
     assert off > 0.2 and found.history_error == pytest.approx(off, rel=0.2) and found.steps_per_period == pytest.approx(number, rel=0.03)
     assert found.period == pytest.approx(period, rel=0.03) and np.abs(result.displacement).max() == pytest.approx(1e-3, rel=1e-9)
+    assert "then halve them once and compare" in str(found)
     assert "runs late" in str(found) and "largest displacement is not affected" in str(found)
     time = np.linspace(0, time[-1], math.ceil(time[-1]/found.time_step) + 1)
     found, result = warned(time, **more)
