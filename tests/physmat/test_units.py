@@ -1236,10 +1236,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # I-SELECTION-EMPTY (what an optional selection lets match nothing): 281 and 37 until then.
     # I-TIME-STEP-NO-VERDICT and I-TIME-STEP-CHECK-OFF of the phase-change kinds' time-step check: 343 and 46 until
     # then.
-    assert len(codes) == 384
+    # I-STARTUP-MISUSE and W-NOT-STEADY of flow.compressible2d's steady runs: 274 and 179 until then.
+    assert len(codes) == 386
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 66
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 263
-    assert sum(1 for c in codes.values() if c["severity"] == "info") == 55
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 264
+    assert sum(1 for c in codes.values() if c["severity"] == "info") == 56
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
         assert c["en"] and c["ko"]
@@ -1796,7 +1797,8 @@ COMPRESSIBLE_FLOW_DOCUMENT_MENUS = {"flow_direction": ("1",), "maximum_cell_step
 # simcase's flow.compressible2d saves the Mach number and the density residual, and sums the boundary impulse
 # (output only).
 COMPRESSIBLE_FLOW_OUTPUT_ONLY = {"mach_number": "1", "density_residual": "kg/(m^3 s)",
-                                 "boundary_impulse_per_depth": "N s/m"}
+                                 "boundary_impulse_per_depth": "N s/m", "step_time": "s",
+                                 "boundary_mass_flow_per_depth": "kg/(s m)", "boundary_force_per_depth": "N/m"}
 # The registry additions of galerkin.response_spectrum3d (api inputs of a design spectrum and its missing-mass term).
 RESPONSE_SPECTRUM_MENUS = {"period": ("s", "ms"), "spectral_acceleration": ("mm/s^2", "m/s^2"),
                            "spectral_displacement": ("um", "mm", "m", "in"),
@@ -3433,7 +3435,9 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     for name, unit in (("turbulent_kinetic_energy", "m^2/s^2"), ("specific_dissipation_rate", "1/s")):
         assert units.quantity(name).places == ("api", "result") and units.quantity(f"prescribed_{name}").unit == unit, name
     assert units.quantity("inverse_root_dissipation_rate").unit == "s^(1/2)"
-    assert len(units._ENTRIES) == 1004 and len(names) == 1334
+    # galerkin.compressible_flow's per-step records add step_time, boundary_mass_flow_per_depth and
+    # boundary_force_per_depth (results): 1004 and 1334 until then.
+    assert len(units._ENTRIES) == 1007 and len(names) == 1337
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
