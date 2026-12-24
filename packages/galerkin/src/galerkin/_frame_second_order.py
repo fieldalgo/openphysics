@@ -483,11 +483,13 @@ def second_order(result, groups=None):
     ``below``: whether the loads are below the linear buckling load, ``near``: or above ``NEAR`` of it; ``stable``: whether the state found is stable.
     ``change``: how much the displacement changes, as a fraction of the linear answer's largest; ``members``: the same for each member by its own deflection,
     ``bows``: whether that is its bow from the line between its ends. ``reaction``: the largest change of a force or moment that moves a support
-    (``prescribed``), as a fraction of the largest such force or moment. None when the solve did not converge."""
+    (``prescribed``), as a fraction of the largest such force or moment. ``vector``: the length of the largest change of a
+    displacement, whatever its direction, as a fraction of the largest linear one: what bends draws its ends in, which the
+    linear answer does not have. None when the solve did not converge."""
     state = result.solve_state
     model, free = state.model, state.free
     groups = _groups(groups, len(model.members))
-    out = {"below": False, "stable": False, "converged": False, "change": None, "members": None, "bows": None,
+    out = {"below": False, "stable": False, "converged": False, "change": None, "vector": None, "members": None, "bows": None,
            "near": True, "reaction": None, "displacement": None}
     push = _geometric(model, result.normal_force.mean(1), _end_forces(state))[free][:, free]
     stiffness = state.stiffness[free][:, free]
@@ -507,7 +509,9 @@ def second_order(result, groups=None):
     change, members, bows = _changes(groups, deformed.frame[:, 0], model.x[ends].transpose(1, 0, 2),
                                      linear[ends].transpose(1, 0, 2), (moved - linear)[ends].transpose(1, 0, 2),
                                      _pushed(result, groups))
-    out.update(stable=stable, converged=True, change=change, members=members, bows=bows, displacement=moved,
+    top = float(np.linalg.norm(linear, axis=1).max())
+    vector = float(np.linalg.norm(moved - linear, axis=1).max()) / top if top > 0.0 else 0.0
+    out.update(stable=stable, converged=True, change=change, members=members, bows=bows, vector=vector, displacement=moved,
                reaction=_reaction(result, support))
     return out
 
