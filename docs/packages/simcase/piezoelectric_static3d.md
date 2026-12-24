@@ -113,7 +113,7 @@ A bar as wide as it is thick is already near the plate, because the two layers h
   `mesh.element_size` below 0.96 of [the estimate](../galerkin/stress_recovery.md), taken on c^E times the strain because a voltage leaves
   little stress, or below 0.86 [without the even strain of each layer](../galerkin/stress_recovery.md#an-even-strain-that-hides-the-rest),
   which finds a layer on a soft plate, a patch, and a strip that should only stretch but **turns sideways**. The second counts only where more than
-  0.05 % of the energy is in question. Against ten-node tetrahedra on the same mesh, 250 of 253 new strips, patches and blocks with a node more
+  0.05 % of the energy is in question. Against ten-node tetrahedra on the same mesh, 299 of 303 new strips, patches and blocks with a node more
   than 10 % of the largest displacement off were reported. Of 109 right within 2 %, 17 were as well, sandwiches that only stretch: solve those
   once with `element_order: 2`. The limits were chosen on other samples of the same kinds. The shipped example accepts it.
 - The coupled system is factored, so the mesh is bounded at 100,000 displacement unknowns
