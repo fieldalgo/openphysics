@@ -86,7 +86,9 @@ and a new step starts behind it. The walk from face to face is shared with [part
   **Registered criterion not met:** at most 10 % of the rods whose rays are right within 3 % were to be warned about; 9 of 13 are,
   because short rods hide a rough gradient. Refine, or give the index as a callable.
 - **`"facet"` on a curved surface** scatters the directions from face to face. The default stays `"facet"`, which is exact for plane
-  surfaces; a `RuntimeWarning` says when a ray met a curved surface with it. Use `"smooth"` there.
+  surfaces; a `RuntimeWarning` says when a ray met a curved surface with it. Use `"smooth"` there. The warning
+  goes by the angle between neighbouring faces, so it also comes where planes really meet at a shallow angle, as on a low roof, a flat
+  prism or a Fresnel lens. There `"facet"` is exact and `"smooth"` is wrong: do not follow it.
 - **`step_length`** is not judged unless `check_steps=True`, which traces once more with half of it (three times the cost in all) and
   gives `half_step_change`. It warns when the end of a ray moves by more than 2 % of the most that the ray leaves a straight line, or
   when its direction changes by more than 0.02 rad.
