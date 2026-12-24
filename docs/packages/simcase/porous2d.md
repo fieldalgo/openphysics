@@ -106,7 +106,10 @@ reason in the physics entry, `"accept": {"W-TIME-STEP": "only the end counts"}`,
 
 - **`W-TIME-STEP`** (`study.time`): the steps are too long. The error of the fluid volume that has moved, and of the pressure (root mean
   square over the body), is estimated from the change of the rate between neighbouring steps. The warning comes above 4 % of
-  their range. It says whether only the early times are off or the last one too, and names a step.
+  their range. It says up to which time the run is off, or that the last time is off too, and names a step.
+- **`I-SUDDEN-CHANGE`** (`study.time`) takes its place where only the pressure is off, and only at the first instant after a sudden change: a
+  prescribed value or a load that acts at once, or a table that changes by more than half its range in one step. No step mends that
+  instant, so this is an info and does not stop `--strict`. It says by how much.
 - **`W-TRANSIENT-OVERSHOOT`** (`study.time`): a step is so short that the pressure does not cross the elements on a drained face. The
   pressure beside that face is then wrong, often higher than it started. The message names the shortest first step,
   h²/(2c), and the element height that suits the step taken. h is the height of the elements on the face, c = k/(μ S′), and
@@ -116,8 +119,15 @@ reason in the physics entry, `"accept": {"W-TIME-STEP": "only the end counts"}`,
   - Biot: the pressure can rise by itself (Mandel–Cryer), so the error is taken from the step and the pressure difference it
     brings, 0.35/(1 + 5 r) of that difference with r the step over h²/(2c). The warning comes above 8 %.
 
-After a sudden change the very first instant stays off by several per cent with any step. Without a warning the steps can still leave
-up to 4 %, and the mesh is not judged.
+The step that `W-TIME-STEP` names can be shorter than the elements on a drained face take. The message then asks for smaller elements
+too; with the step alone `W-TRANSIENT-OVERSHOOT` follows. Limits, found by a review on 450
+other documents:
+
+- With `"bdf2"` and a pressure that drops suddenly on the way, the time up to which the run is called off can be too early: in 3 of 182
+  documents 5.3 to 7.6 % remained after it.
+- The pressure is judged over the whole body. Right beside a drained face it was 4 to 14 % off at the first instant in 4 of 20 consolidation
+  runs without a word, and within 4 % from the next one on.
+- Without a warning the steps can still leave up to 4 %, and the mesh is not judged.
 
 ## Validation
 
@@ -159,11 +169,15 @@ meshes: refine and compare. The warnings above were then registered, and judged 
 |---|---|
 | no error over 5 % from the steps without `W-TIME-STEP` | 123 off, all warned: met |
 | no pressure more than 5 % outside what it can take without `W-TRANSIENT-OVERSHOOT`; none in Mandel's problem | 38 outside, all warned; Mandel silent: met |
-| "only the early times are off" is true | 146 of 146: met |
+| the end is right where only the times before are called off | 146 of 146: met |
 | at most 5 % of the documents within 1 % warn of long steps | **registered, not met**: 11 of 64. The estimate is too large at the first instant after a sudden change and where a boundary value turns |
 | the named steps leave at most 5 % | **registered, not met**: 225 of 236. In the other 11 only the very first new instant is off, by 5 to 14 %; at the document's own times they are within 0.2 % |
 | the named first step leaves nothing more than 5 % outside | **registered, not met**: 51 of 52, one 8 % |
 | added time at most 10 % of the solve | 0.1 to 1.4 % at 10,000 to 160,000 triangles, 10 % at most on tiny meshes: met |
+
+With `I-SUDDEN-CHANGE`, added after the review (post hoc), 264 of the same documents were run again. It stood in 43, which were at most 3.8 % off at
+every other instant. Of 137 run once more with the named step 16 warned of long steps again
+(26 of the review's 58 before), and 36 had `W-TRANSIENT-OVERSHOOT`, because the elements were left as they were.
 
 The limits were chosen on other documents. One later change, meant to mend the needless warnings, let 2 of 54 wrong documents pass and was taken back.
 
