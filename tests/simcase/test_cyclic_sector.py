@@ -106,6 +106,14 @@ def test_k11_shapes_that_are_no_sector():
     assert "'cut_low' is a name of the sector's own cut" in edited(taken)
 
 
+def test_k11_one_corner_beside_the_plane():
+    def moved(features, _document):
+        features[0]["points"][-1] = [20, 0.02]
+        features[1]["points"] = [[60, 5], [70, 5], [70, 8], [60, 8]]
+    text = edited(moved)
+    assert "only at points" in text and "The corner [20, 0.02] mm misses such a plane by 0.02 mm" in text
+
+
 def test_k11_the_geometry_block():
     assert "two components" in refused({**(d := D.wheel(12)), "geometry": {"version": 1, "components": {"sector": d["geometry"]["components"]["sector"]}}})
     for change, text in ((lambda s: s.update(background={"material": "steel"}), "the space around a sector is empty"),
