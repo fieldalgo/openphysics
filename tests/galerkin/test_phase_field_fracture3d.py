@@ -703,15 +703,16 @@ def _closure_warnings(mesh, factors, **kw):
 
 @pytest.mark.parametrize("split,warns", [("none", True), ("volumetric-deviatoric", True), ("spectral", False)])
 def test_a_closing_crack_warns_with_the_splits_that_lose_its_contact(split, warns):
-    """K1: the pressed edge crack warns with "none" and "volumetric-deviatoric", which lose the contact of the
-    closing crack, not with "spectral"."""
+    """B1 (the planar rule): the pressed edge crack warns with "none" and "volumetric-deviatoric", whose dropped
+    compressive energy in the broken band pressed shut is at least CLOSURE_LOSS of the strain energy, not with
+    "spectral"."""
     mesh, crack, _, base = _pressed_block()
     press = {("y0", 0): 0.0, ("y0", 1): 0.0, ("y0", 2): 0.0, ("y1", 1): -100e-9}
     _, found = _closure_warnings(mesh, [1.0], split=split, prescribed_displacement=press, prescribed_damage=crack,
                                  **base)
     assert bool(found) == warns
     if warns:
-        assert found[0].step_indices == [0] and "compressed across the crack" in str(found[0])
+        assert found[0].step_indices == [0] and "pressed shut" in str(found[0]) and "split='spectral'" in str(found[0])
 
 
 def test_a_crack_broken_through_and_unloaded_does_not_warn_of_closure():
@@ -829,3 +830,13 @@ def test_the_work_test_of_a_cut_off_piece(case, drives):
         fixed = at(np.isclose(p[:, 1], 0.0), 1) + at(np.isclose(p[:, 2], 0.0), 2) + [3 * int(point[0])]
         load[3 * far + 0] = 1.0
     assert _drives_free_motion(p, members, np.array(fixed), load) == drives
+
+
+def test_an_open_crack_does_not_warn_of_closure():
+    """The same edge crack pulled open: the band is not pressed shut (tr eps >= 0), nothing is lost."""
+    mesh, crack, _, base = _pressed_block()
+    pull = {("y0", 0): 0.0, ("y0", 1): 0.0, ("y0", 2): 0.0, ("y1", 0): 0.0, ("y1", 1): 100e-9, ("y1", 2): 0.0}
+    for split in ("none", "volumetric-deviatoric"):
+        _, found = _closure_warnings(mesh, [1.0], split=split, prescribed_displacement=pull, prescribed_damage=crack,
+                                     **base)
+        assert not found
