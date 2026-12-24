@@ -383,6 +383,37 @@ pub struct OffSurface {
     pub edge_faces: Vec<(usize, usize)>,
 }
 
+/// For each straight line of the sampler, the one straight line of another body that the kernel gave with the same samples,
+/// in the same order or the reverse, before any is sampled again (`Sampler::line_twin`); `None` where there is no such line
+/// or more than one, for either of the two.
+fn twins(s: &Sampler) -> Vec<Option<usize>> {
+    let mut by_ends: HashMap<(u32, u32), Vec<usize>> = HashMap::new();
+    for (l, line) in s.lines.iter().enumerate() {
+        if matches!(s.curves[l], Curve::Line { .. }) && line.len() >= 2 {
+            let (a, b) = (line[0], *line.last().expect("a polyline has points"));
+            if a != b {
+                by_ends.entry((a.min(b), a.max(b))).or_default().push(l);
+            }
+        }
+    }
+    let mut out = vec![None; s.lines.len()];
+    for lines in by_ends.values() {
+        for &l in lines {
+            let same: Vec<usize> = lines
+                .iter()
+                .copied()
+                .filter(|&j| j != l && s.line_body[j] != s.line_body[l])
+                .filter(|&j| s.lines[j] == s.lines[l] || s.lines[j].iter().rev().eq(s.lines[l].iter()))
+                .collect();
+            if let [j] = same[..] {
+                out[l] = Some(j);
+            }
+        }
+    }
+    // twins both ways only: a line that has two such lines is no line's twin
+    (0..out.len()).map(|l| out[l].filter(|&j| out[j] == Some(l))).collect()
+}
+
 struct Sampler {
     pool: Pool,
     /// The first triangle whose centroid [`Sampler::refine`] has not measured yet (triangles are only appended).
@@ -409,6 +440,12 @@ struct Sampler {
     /// a circle, or one coincident with an edge of a piece with kernel triangles): graded beside a
     /// much shorter edge by [`Sampler::refine`], as [`Sampler::resample`] grades a line.
     line_graded: Vec<bool>,
+    /// For each straight line, the line of another body the kernel gave with the same samples (either way), where there
+    /// is exactly one ([`twins`]): the two are sampled again alike ([`Sampler::resample`]).
+    line_twin: Vec<Option<usize>>,
+    /// Each line's length as the kernel gave it, before any line is sampled again: the neighbour lengths twins grade
+    /// from ([`Sampler::twin_short`]), the same whichever line is sampled first.
+    line_length0: Vec<f64>,
     line_body: Vec<usize>,
     line_face: Vec<(usize, usize)>,
     /// The faces (body, face) of the edge each line samples.
@@ -1401,12 +1438,13 @@ impl Sampler {
     /// than half its spacing ends is graded instead: its spacing there is that edge's length and
     /// grows by half the distance along, so that the face's triangles there are not slivers between
     /// the short edge and the first full step. Other curves are left as they are.
-    fn resample(&mut self, l: usize) {
-        let line = self.lines[l].clone();
+    /// The ends of other bodies' polylines that lie on line `l`'s curve, other than its own ends: where samples of
+    /// another body's edge must be on it too ([`Sampler::resample`]).
+    fn anchors(&self, l: usize) -> Vec<u32> {
+        let line = &self.lines[l];
         let (first, last) = (line[0], *line.last().expect("a polyline has points"));
         let tol = self.pool.tol * 16.;
         let curve = self.curves[l];
-        // The other bodies' polyline ends on this curve.
         let mut others: Vec<u32> = Vec::new();
         for (j, other) in self.lines.iter().enumerate() {
             if self.line_body[j] == self.line_body[l] {
@@ -1422,77 +1460,155 @@ impl Sampler {
                 }
             }
         }
+        others
+    }
+
+    /// The length of the shortest edge other than `l` that ends at `v`: a step that starts beside a much shorter edge
+    /// grows from that length rather than starting at the full step.
+    fn short_end(&self, l: usize, v: u32) -> f64 {
+        self.lines
+            .iter()
+            .enumerate()
+            .filter(|&(j, other)| j != l && (other[0] == v || *other.last().expect("a polyline has points") == v))
+            .map(|(_, other)| other.windows(2).map(|w| len(self.p(w[1]) - self.p(w[0]))).sum::<f64>())
+            .fold(f64::INFINITY, f64::min)
+    }
+
+    /// [`Sampler::short_end`] for twin lines `l` and `j` at their common end `v`, from the lengths the kernel gave
+    /// (`line_length0`) rather than the lengths now: the shorter of the two lines' own answers (each counts the other, as
+    /// `short_end` does), the same whichever of the two, or of their neighbours, is sampled first.
+    fn twin_short(&self, l: usize, j: usize, v: u32) -> f64 {
+        let short = |me: usize| {
+            self.lines
+                .iter()
+                .enumerate()
+                .filter(|&(x, other)| x != me && (other[0] == v || *other.last().expect("a polyline has points") == v))
+                .map(|(x, _)| self.line_length0.get(x).copied().unwrap_or(f64::INFINITY))
+                .fold(f64::INFINITY, f64::min)
+        };
+        short(l).min(short(j))
+    }
+
+    /// The samples of straight line `l` between its ends `first` and `last` (either way along it), without the ends:
+    /// as few equal steps between anchors (`others`) as keep each within the size and `step` ([`Sampler::resample`]).
+    /// `None` for a line of no length.
+    #[allow(clippy::too_many_arguments)]
+    fn straight_points(&self, l: usize, first: u32, last: u32, others: &[u32], step: f64, short_a: f64, short_b: f64) -> Option<Vec<Vec3>> {
+        let (a, b) = (self.p(first), self.p(last));
+        let total = len(b - a);
+        if total <= 0. {
+            return None;
+        }
+        let mut at: Vec<f64> = others.iter().map(|&v| dot(self.p(v) - a, b - a) / (total * total)).filter(|&u| u > 0. && u < 1.).collect();
+        // A cone's seam with no other body's samples on it: at the cone's rows.
+        if let (true, Some(rows)) = (at.is_empty(), &self.line_rows[l]) {
+            return Some(rows.iter().map(|&u| a + (b - a) * u).collect());
+        }
+        at.push(0.);
+        at.push(1.);
+        at.sort_by(f64::total_cmp);
+        at.dedup_by(|x, y| (*x - *y).abs() < 1e-12);
+        let mut out = Vec::new();
+        for (i, w) in at.windows(2).enumerate() {
+            let piece = (w[1] - w[0]) * total;
+            let size = self.sizing.at(a + (b - a) * ((w[0] + w[1]) / 2.)).min(step);
+            let spacing = size * 3f64.sqrt() / 2.;
+            // Ends beside an edge shorter than half the spacing: the spacing there is that
+            // edge's length and grows by GRADE of the distance along, up to the spacing.
+            let ga = if i == 0 && short_a < spacing / 2. { short_a } else { f64::INFINITY };
+            let gb = if i + 2 == at.len() && short_b < spacing / 2. { short_b } else { f64::INFINITY };
+            if ga.is_finite() || gb.is_finite() {
+                const GRADE: f64 = 0.5;
+                const PARTS: usize = 4096;
+                let local = |x: f64| spacing.min(ga + GRADE * x).min(gb + GRADE * (piece - x));
+                // the number of steps at each point along: the integral of 1 / spacing
+                let mut count = vec![0.; PARTS + 1];
+                for k in 0..PARTS {
+                    let (x0, x1) = (piece * k as f64 / PARTS as f64, piece * (k + 1) as f64 / PARTS as f64);
+                    count[k + 1] = count[k] + (x1 - x0) * 0.5 * (1. / local(x0) + 1. / local(x1));
+                }
+                let n = count[PARTS].ceil().max(1.) as usize;
+                let mut k = 0;
+                for m in 0..n {
+                    let target = count[PARTS] * m as f64 / n as f64;
+                    while k < PARTS && count[k + 1] < target {
+                        k += 1;
+                    }
+                    let f = if count[k + 1] > count[k] { (target - count[k]) / (count[k + 1] - count[k]) } else { 0. };
+                    let x = piece * (k as f64 + f.clamp(0., 1.)) / PARTS as f64;
+                    out.push(a + (b - a) * (w[0] + x / total));
+                }
+                continue;
+            }
+            let mut n = (piece / spacing).ceil().max(1.) as usize;
+            if n > 1 && n % 2 == 1 {
+                n += 1;
+            }
+            for k in 0..n {
+                out.push(a + (b - a) * (w[0] + (w[1] - w[0]) * k as f64 / n as f64));
+            }
+        }
+        out.remove(0);
+        Some(out)
+    }
+
+    /// Twin lines `l` and `j` (`line_twin`) sampled again apart: their samples lie farther apart than the pool welds, and
+    /// `share` would put both rows on both, a needle triangle at each pair. Each was graded from its neighbours' lengths
+    /// as they were when it was sampled, and a neighbour sampled in between is longer (a block cut by a part, along the
+    /// line where the block's top meets the part: 1e-5 to 3e-4 mm apart). Both take one row instead, made from the end
+    /// that comes first by its coordinates, with the smaller step, both lines' anchors and, at each end, the shorter
+    /// neighbouring edge as the kernel gave it ([`Sampler::twin_short`]): the same row whichever line or body comes first.
+    fn twin_row(&mut self, l: usize, j: usize) {
+        let (first, last) = (self.lines[l][0], *self.lines[l].last().expect("a polyline has points"));
+        let before = |p: Vec3, q: Vec3| p.x.total_cmp(&q.x).then(p.y.total_cmp(&q.y)).then(p.z.total_cmp(&q.z)).is_le();
+        let (v0, v1) = if before(self.p(first), self.p(last)) { (first, last) } else { (last, first) };
+        let mut all = self.anchors(l);
+        for v in self.anchors(j) {
+            if !all.contains(&v) {
+                all.push(v);
+            }
+        }
+        let step = self.line_step[l].min(self.line_step[j]);
+        let (s0, s1) = (self.twin_short(l, j, v0), self.twin_short(l, j, v1));
+        let Some(row) = self.straight_points(l, v0, v1, &all, step, s0, s1) else { return };
+        for x in [l, j] {
+            if self.lines[x][0] == v0 {
+                self.relink(x, v0, v1, row.clone());
+            } else {
+                self.relink(x, v1, v0, row.iter().rev().copied().collect());
+            }
+        }
+    }
+
+    /// Gives twin lines among `lines` that were sampled again apart one row ([`Sampler::twin_row`]); twins whose samples
+    /// are the pool's same points, either way along, keep them as they are.
+    fn settle_twins(&mut self, lines: &[usize]) {
+        for &l in lines {
+            let Some(j) = self.line_twin.get(l).copied().flatten() else { continue };
+            if self.line_rows[l].is_some() || self.line_rows[j].is_some() {
+                continue;
+            }
+            let alike = self.lines[l] == self.lines[j] || self.lines[l].iter().eq(self.lines[j].iter().rev());
+            if !alike {
+                self.twin_row(l, j);
+            }
+        }
+    }
+
+    fn resample(&mut self, l: usize) {
+        let line = self.lines[l].clone();
+        let (first, last) = (line[0], *line.last().expect("a polyline has points"));
+        let curve = self.curves[l];
+        // The other bodies' polyline ends on this curve.
+        let others = self.anchors(l);
         let h = self.sizing.h;
         let new_points: Vec<Vec3> = match curve {
             Curve::Line { .. } => {
-                let (a, b) = (self.p(first), self.p(last));
-                let total = len(b - a);
-                if total <= 0. {
+                let Some(mine) = self.straight_points(l, first, last, &others, self.line_step[l], self.short_end(l, first), self.short_end(l, last))
+                else {
                     return;
-                }
-                let mut at: Vec<f64> = others.iter().map(|&v| dot(self.p(v) - a, b - a) / (total * total)).filter(|&u| u > 0. && u < 1.).collect();
-                // A cone's seam with no other body's samples on it: at the cone's rows.
-                if let (true, Some(rows)) = (at.is_empty(), &self.line_rows[l]) {
-                    let out = rows.iter().map(|&u| a + (b - a) * u).collect();
-                    return self.relink(l, first, last, out);
-                }
-                at.push(0.);
-                at.push(1.);
-                at.sort_by(f64::total_cmp);
-                at.dedup_by(|x, y| (*x - *y).abs() < 1e-12);
-                // The length of the shortest other edge that ends at `v`: a step that starts beside
-                // a much shorter edge grows from that length rather than starting at the full step.
-                let short = |v: u32| {
-                    self.lines
-                        .iter()
-                        .enumerate()
-                        .filter(|&(j, other)| j != l && (other[0] == v || *other.last().expect("a polyline has points") == v))
-                        .map(|(_, other)| other.windows(2).map(|w| len(self.p(w[1]) - self.p(w[0]))).sum::<f64>())
-                        .fold(f64::INFINITY, f64::min)
                 };
-                let (short_a, short_b) = (short(first), short(last));
-                let mut out = Vec::new();
-                for (i, w) in at.windows(2).enumerate() {
-                    let piece = (w[1] - w[0]) * total;
-                    let size = self.sizing.at(a + (b - a) * ((w[0] + w[1]) / 2.)).min(self.line_step[l]);
-                    let spacing = size * 3f64.sqrt() / 2.;
-                    // Ends beside an edge shorter than half the spacing: the spacing there is that
-                    // edge's length and grows by GRADE of the distance along, up to the spacing.
-                    let ga = if i == 0 && short_a < spacing / 2. { short_a } else { f64::INFINITY };
-                    let gb = if i + 2 == at.len() && short_b < spacing / 2. { short_b } else { f64::INFINITY };
-                    if ga.is_finite() || gb.is_finite() {
-                        const GRADE: f64 = 0.5;
-                        const PARTS: usize = 4096;
-                        let local = |x: f64| spacing.min(ga + GRADE * x).min(gb + GRADE * (piece - x));
-                        // the number of steps at each point along: the integral of 1 / spacing
-                        let mut count = vec![0.; PARTS + 1];
-                        for k in 0..PARTS {
-                            let (x0, x1) = (piece * k as f64 / PARTS as f64, piece * (k + 1) as f64 / PARTS as f64);
-                            count[k + 1] = count[k] + (x1 - x0) * 0.5 * (1. / local(x0) + 1. / local(x1));
-                        }
-                        let n = count[PARTS].ceil().max(1.) as usize;
-                        let mut k = 0;
-                        for m in 0..n {
-                            let target = count[PARTS] * m as f64 / n as f64;
-                            while k < PARTS && count[k + 1] < target {
-                                k += 1;
-                            }
-                            let f = if count[k + 1] > count[k] { (target - count[k]) / (count[k + 1] - count[k]) } else { 0. };
-                            let x = piece * (k as f64 + f.clamp(0., 1.)) / PARTS as f64;
-                            out.push(a + (b - a) * (w[0] + x / total));
-                        }
-                        continue;
-                    }
-                    let mut n = (piece / spacing).ceil().max(1.) as usize;
-                    if n > 1 && n % 2 == 1 {
-                        n += 1;
-                    }
-                    for k in 0..n {
-                        out.push(a + (b - a) * (w[0] + (w[1] - w[0]) * k as f64 / n as f64));
-                    }
-                }
-                out.remove(0);
-                out
+                mine
             }
             Curve::Circle { center, axis, radius } => {
                 let Some(axis) = unit(axis) else { return };
@@ -2574,6 +2690,8 @@ fn build_with(
         line_cap: Vec::new(),
         line_rows: Vec::new(),
         line_graded: Vec::new(),
+        line_twin: Vec::new(),
+        line_length0: Vec::new(),
         line_body: Vec::new(),
         line_face: Vec::new(),
         line_faces: Vec::new(),
@@ -3391,11 +3509,15 @@ fn build_with(
             wanted[g] && !blocked[g]
         })
         .collect();
+    s.line_twin = twins(&s);
+    s.line_length0 = s.lines.iter().map(|line| line.windows(2).map(|w| len(s.p(w[1]) - s.p(w[0]))).sum()).collect();
     for l in 0..s.lines.len() {
         if resampled[l] {
             s.resample(l);
         }
     }
+    let sampled_again: Vec<usize> = (0..s.lines.len()).filter(|&l| resampled[l]).collect();
+    s.settle_twins(&sampled_again);
     s.line_graded = (0..s.lines.len()).map(|l| s.line_sampled[l] && !resampled[l]).collect();
     s.share();
     if let Err(u) = settle(&mut s) {
@@ -3485,6 +3607,7 @@ fn build_with(
                 }
                 s.line_sampled[l] = true;
                 s.resample(l);
+                s.settle_twins(&[l]);
             }
             s.pieces[piece].surf = Some(surf);
             s.pieces[piece].sense = sense;
@@ -4426,6 +4549,126 @@ mod tests {
     use super::{FACE_COPY_FACES, face_alone, face_body, one_face_record};
     use kernel::api::record::Vec3;
     use solidcraft_kernel as kernel;
+
+    /// A sampler of straight lines only, for the twin tests: no bodies, size `h`, welding within `tol`.
+    fn line_sampler(h: f64, tol: f64) -> super::Sampler {
+        super::Sampler {
+            centroids_from: 0,
+            pool: super::super::Pool::new(tol),
+            cuts: Vec::new(),
+            sizing: super::Sizing { h, tolerance: Some(0.1), edge_points: false, contact_pairs: false },
+            lines: Vec::new(),
+            curves: Vec::new(),
+            along: Default::default(),
+            curved_line: Vec::new(),
+            line_sampled: Vec::new(),
+            line_step: Vec::new(),
+            line_cap: Vec::new(),
+            line_rows: Vec::new(),
+            line_graded: Vec::new(),
+            line_twin: Vec::new(),
+            line_length0: Vec::new(),
+            line_body: Vec::new(),
+            line_face: Vec::new(),
+            line_faces: Vec::new(),
+            tris: Vec::new(),
+            tri_piece: Vec::new(),
+            alive: Vec::new(),
+            pieces: Vec::new(),
+            segs: std::collections::HashMap::new(),
+            sides: std::collections::HashMap::new(),
+            charts: std::collections::HashMap::new(),
+            uv: Default::default(),
+            found: Default::default(),
+            feet: Default::default(),
+            deviations: Default::default(),
+        }
+    }
+
+    /// Adds a straight polyline of `body` through `points` to `s`; its index.
+    fn add_line(s: &mut super::Sampler, body: usize, points: &[Vec3]) -> usize {
+        let ids: Vec<u32> = points.iter().map(|&p| s.pool.at(p)).collect();
+        let (a, b) = (points[0], *points.last().expect("points"));
+        let l = s.lines.len();
+        for w in ids.windows(2) {
+            s.segs.entry(super::key(w[0], w[1])).or_default().push(l);
+        }
+        s.lines.push(ids);
+        s.curves.push(super::Curve::Line { point: a, along: super::unit(b - a).expect("a line of some length") });
+        s.curved_line.push(false);
+        s.line_sampled.push(true);
+        s.line_step.push(f64::INFINITY);
+        s.line_cap.push(f64::INFINITY);
+        s.line_rows.push(None);
+        s.line_body.push(body);
+        s.line_face.push((body, 0));
+        s.line_faces.push(Vec::new());
+        l
+    }
+
+    /// Two bodies' twin lines 294 mm long, the kernel's two points each, one either way, and a 4.7 mm edge of the first
+    /// body at one end, so that each line is graded there from that edge's length; its twins, the neighbour and the
+    /// sampler, before anything is sampled again (`line_twin`, `line_length0` as `build_with` sets them).
+    fn twins_beside_a_short_edge() -> (super::Sampler, usize, usize, usize) {
+        let mut s = line_sampler(13.5, 1e-6);
+        let (a, b, c) = (Vec3::new(0., 0., 0.), Vec3::new(294., 0., 0.), Vec3::new(0., 4.7, 0.));
+        let first = add_line(&mut s, 0, &[a, b]);
+        let short = add_line(&mut s, 0, &[a, c]);
+        let second = add_line(&mut s, 1, &[b, a]);
+        s.line_twin = super::twins(&s);
+        s.line_length0 = s.lines.iter().map(|line| line.windows(2).map(|w| super::len(s.p(w[1]) - s.p(w[0]))).sum()).collect();
+        assert_eq!((s.line_twin[first], s.line_twin[second], s.line_twin[short]), (Some(second), Some(first), None));
+        (s, first, second, short)
+    }
+
+    /// The short edge sampled again between the two twins, as a neighbour of a twin can be: 1 um longer.
+    fn lengthen(s: &mut super::Sampler, short: usize) {
+        let (a, c) = (s.p(s.lines[short][0]), s.p(*s.lines[short].last().expect("points")));
+        let bend = s.pool.at(Vec3::new(0.05, 2.35, 0.));
+        s.lines[short] = vec![s.pool.find(a).expect("a"), bend, s.pool.find(c).expect("c")];
+    }
+
+    fn row(s: &super::Sampler, l: usize) -> Vec<[u64; 3]> {
+        s.lines[l].iter().map(|&v| s.p(v)).map(|p| [p.x.to_bits(), p.y.to_bits(), p.z.to_bits()]).collect()
+    }
+
+    #[test]
+    fn twin_lines_sampled_apart_take_one_row_whichever_comes_first() {
+        let mut rows = Vec::new();
+        for second_first in [false, true] {
+            let (mut s, first, second, short) = twins_beside_a_short_edge();
+            let (x, y) = if second_first { (second, first) } else { (first, second) };
+            s.resample(x);
+            lengthen(&mut s, short);
+            s.resample(y);
+            // sampled apart: not the pool's same points, either way along
+            let apart = s.lines[first] != s.lines[second] && !s.lines[first].iter().eq(s.lines[second].iter().rev());
+            assert!(apart, "the twins were sampled alike, so the test shows nothing");
+            s.settle_twins(&[x, y]);
+            let (mine, mut theirs) = (row(&s, first), row(&s, second));
+            theirs.reverse();
+            assert_eq!(mine, theirs, "the twins' samples, to the bit");
+            assert!(mine.len() > 2);
+            rows.push(s.lines[first].iter().map(|&v| s.p(v)).collect::<Vec<Vec3>>());
+        }
+        // whichever twin is sampled first, the same row within the welding distance (the pool keeps the point it had
+        // first, so the last bits can follow the order, as they always could)
+        assert_eq!(rows[0].len(), rows[1].len());
+        for (p, q) in rows[0].iter().zip(&rows[1]) {
+            assert!(super::len(*p - *q) <= 1e-6, "{p:?} {q:?}");
+        }
+    }
+
+    #[test]
+    fn twin_lines_sampled_alike_keep_their_samples() {
+        let (mut s, first, second, _) = twins_beside_a_short_edge();
+        s.resample(first);
+        s.resample(second);
+        assert!(s.lines[first].iter().eq(s.lines[second].iter().rev()), "sampled alike");
+        let before = (s.lines.clone(), row(&s, first));
+        s.settle_twins(&[first, second]);
+        assert_eq!((s.lines.clone(), row(&s, first)), before, "left as they were, to the bit");
+    }
 
     #[test]
     fn a_rim_of_two_lines_is_open_by_their_distance() {
