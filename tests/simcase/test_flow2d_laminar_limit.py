@@ -13,7 +13,8 @@ import math
 
 import pytest
 
-from simcase import Document, run
+from simcase import Document, DocumentError, flow2d, run
+from simcase.diagnostics import unacknowledged_warnings
 from simcase.flow2d import LAMINAR_LIMIT
 
 RHO, MU = 998.0, 1.002e-3
@@ -125,3 +126,56 @@ def _other():
 def test_no_reynolds_number_elsewhere(name):
     result = solved(_other()[name])
     assert result.duct_flow() is None and "duct_flow" not in result.summary() and not flagged(result)
+
+
+# -- before the solve: reading the document says it when the inlet's velocity is given
+
+def read(document_):
+    doc = Document.from_dict(document_)
+    doc.validate()
+    return doc
+
+
+@pytest.mark.parametrize("document_", [
+    pipe(0.05), channel(0.05),
+    document({"left": REST, "right": REST, "bottom": ["0 m/s", "0.05 m/s"]}, (3, 5, 0, 10), "axisymmetric", "0.5 mm"),
+    document({"left": REST, "right": REST, "top": ["0 m/s", "-0.05 m/s"]}, (0, 4, 0, 20))])
+def test_the_expected_reynolds_number_is_that_of_the_solved_flow(document_):
+    expected = flow2d.expected_duct_flow(read(document_))
+    solved_ = solved(document_).duct_flow()
+    assert expected["shape"] == solved_["shape"]
+    for key in ("hydraulic_diameter", "mean_speed", "reynolds_number"):
+        assert expected[key] == pytest.approx(solved_[key], rel=1e-9), key
+
+
+def test_reading_the_document_warns_and_the_run_does_not_repeat_it():
+    fast = pipe(0.5)
+    doc = read(fast)
+    found, = [d for d in doc.diagnostics if d.code == "W-LAMINAR-LIMIT"]
+    assert found.path == "physics.flow" and "turbulent" in found.message and "friction-factor" in found.message
+    assert "W-LAMINAR-LIMIT" not in {d.code for d in read(pipe(0.05)).diagnostics}
+    assert flagged(solved(fast)) == [found]
+    fast["physics"]["flow"]["accept"] = {"W-LAMINAR-LIMIT": "a laminar reference"}
+    assert unacknowledged_warnings(read(fast).diagnostics) == []
+
+
+def test_a_stopped_iteration_of_a_turbulent_pipe_says_so():
+    pipe_ = document({"right": REST, "bottom": ["0 m/s", "1.5 m/s"]}, (0, 12.5, 0, 100), "axisymmetric", "5 mm")
+    with pytest.raises(DocumentError) as caught:
+        flow2d.convergence_refusal(ValueError("stagnated"), "physics.flow", flow2d.expected_duct_flow(read(pipe_)))
+    assert caught.value.code == "E-DOMAIN" and "is 3.735e+04, above 2300" in str(caught.value)
+    assert "friction-factor formula" in str(caught.value) and "lower the velocity" not in str(caught.value)
+    with pytest.raises(DocumentError, match="lower the velocity"):
+        flow2d.convergence_refusal(ValueError("stagnated"), "physics.flow")
+
+
+@pytest.mark.parametrize("name", ["post", "lid", "couette", "slip", "two fluids", "creeping"])
+def test_no_expected_reynolds_number_elsewhere(name):
+    assert flow2d.expected_duct_flow(read(_other()[name])) is None
+
+
+def test_a_flow_that_a_traction_drives_has_no_speed_before_the_solve():
+    driven = channel(0.05)
+    driven["physics"]["flow"]["prescribed_velocity"].pop("left")
+    driven["physics"]["flow"]["traction"] = {"left": ["100 Pa", "0 Pa"]}
+    assert flow2d.expected_duct_flow(read(driven)) is None
