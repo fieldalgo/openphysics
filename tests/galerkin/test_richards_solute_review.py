@@ -11,6 +11,8 @@
 - RV5: central advection that overshoots the supplied range is named; upwind is not.
 - RV7: a uniform concentration has no transverse ratio (its gradient is rounding); RV8: nor has a strip one element
   wide (no width to spread into).
+- RV9: nor has it a longitudinal ratio (post hoc, recheck S6: the uniform ditch of RV7 was warned at 0.507 along the
+  flow; 5.6 on this mesh); a varying one keeps it (RV6's column).
 - RV6: the transverse ratio of a vertical column (nothing varies across the flow, but for its diagonals' trace) is
   below a tenth of the limit (post hoc; 0.019, it was 0.353).
 """
@@ -171,3 +173,15 @@ def test_rv8_a_strip_one_element_wide_has_no_transverse_ratio():
                                                     transverse_dispersivity=0.001),),
                               initial_concentration={"s": 0.0}, inflow_concentration={"top": {"s": 1.0}}, **flow)
     assert float(np.max(np.asarray(r.maximum_transverse_numerical_dispersion_ratio))) == 0.0
+
+
+def test_rv9_a_uniform_concentration_has_no_longitudinal_ratio():
+    mesh = rectangle_mesh(1.0, 1.0, 10, 10)
+    flow = dict(soil=GARDNER, gravity_direction=DOWN, time=np.arange(11) * 600.0, initial_pressure_head=-1.0,
+                free_drainage=("bottom",),
+                atmospheric_boundary={"top": AtmosphericBoundary(potential_inward_volumetric_flux=1e-6)})
+    r = solve_richards_solute(mesh, solutes=(Solute(name="s", longitudinal_dispersivity=0.01,
+                                                    transverse_dispersivity=0.001),),
+                              initial_concentration={"s": 3.0}, inflow_concentration={"top": {"s": 3.0}}, **flow)
+    assert float(np.max(np.asarray(r.maximum_numerical_dispersion_ratio))) == 0.0
+    assert not any("numerical dispersion" in w for w in r.warnings), r.warnings

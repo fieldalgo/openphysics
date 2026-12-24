@@ -108,7 +108,9 @@ out: no molecular diffusion); and `transport_substeps`, `maximum_courant_number`
 - **Numerical dispersion.** The upwind scheme adds about `|q| l/2` along the flow (`l` the element's streamline
   length) and backward Euler `|q| |v| delta/2`; their ratio to the physical dispersion is reported always. Above
   `NUMERICAL_DISPERSION_RATIO_LIMIT` = 0.22 a front's spread is 10 % too wide (`sqrt(1 + r) - 1` at ratio `r`), and
-  `warnings` says so with the number and the direction. Across the flow the upwind scheme adds crosswind dispersion;
+  `warnings` says so with the number and the direction. A step counts this ratio only where its solved concentration's
+  range over the body is above `RANGE_TOLERANCE` of its largest `|c|` (post hoc, recheck S6: a uniform concentration
+  has no front to spread: the recheck's ditch with 3 mol/m^3 everywhere warned at 0.507 along the flow). Across the flow the upwind scheme adds crosswind dispersion;
   its ratio is `CROSSWIND_FACTOR |q| l_perp/(2 (theta D)_T)`, `CROSSWIND_FACTOR` = 0.706, with the same limit. It is
   weighed by the solved gradient, `rho_T D_T |g_perp| / (D_L |g_par| + D_T |g_perp|)`, and counts only where the
   gradient across the flow is at least `TRANSVERSE_GRADIENT_SHARE` = 0.1 of the body's largest gradient (post hoc,
@@ -126,7 +128,8 @@ out: no molecular diffusion); and `transport_substeps`, `maximum_courant_number`
   0.3 to 3 mm/day, 20 to 400 days, `r` 0.094 to 0.193) the surface salt was low by 0.34 to 0.51 `r`, and every error
   above 5 % had `r > 0.1`. A first measure, calibrated on a misread column, is withdrawn. The surface salt also varies
   across a column's width at its end nodes; read its mean over the surface. The example uses 2 × 200 cells, where
-  `r` at its surface is 0.07.
+  `r` at its surface is 0.07. Salt that builds up under the surface but stays at or below the highest supplied
+  concentration gets no such warning, though upwind widens its layer the same way.
 - **The supplied range** (post hoc, review). Where no water evaporates, no deposit dissolves and (for the lower end)
   nothing decays, the concentration stays within the range of its initial, inflow and prescribed values; when it
   leaves that range by more than `RANGE_TOLERANCE` = 1e-6 of the range's largest magnitude, `warnings` says so. Central
