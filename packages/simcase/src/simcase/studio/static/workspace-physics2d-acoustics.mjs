@@ -9,6 +9,7 @@
 // as it is keeps the document's own text: Apply without an edit changes nothing. A resolved document opens read-only
 // and the server refuses it at the type row. Runs estimated over 30 s ask first (S9).
 
+import {writtenNumber} from './workspace-number.mjs';
 export const ID='acoustics2d';
 export const TYPE='acoustics.thermoviscous2d';
 export const TYPES=Object.freeze([TYPE]);
@@ -73,14 +74,15 @@ export function useMenus(table){MENUS=table&&typeof table==='object'?table:null;
 export const menuOf=quantity=>MENUS?.[quantity]?.menu??null;
 export const MENUS_URL='/api/quantities';
 const QNUM=/^\s*([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)\s*(\S.*)?$/;
-/** "<number> <unit>", written as typed; only its form is checked here (a number, then a unit). */
+/** "<number> <unit>", the number as the reader takes it (".5" as "0.5", "5." as "5"); only its form is checked here (a
+ * number, then a unit). */
 export function quantity(raw,name,what){
  const m=QNUM.exec(String(raw??'')),menu=menuOf(name);
  if(!m)fail(`Enter ${what} as a number and a unit${menu?` such as 1 ${menu[0]}`:''}.`);
  if(!Number.isFinite(Number(m[1])))fail(`${m[1]} is not a finite number.`);
  const u=(m[2]??'').trim();
  if(!u)fail(`Give ${what} a unit${menu?` (${menu.join(', ')})`:''}.`);
- return `${m[1]} ${u}`;
+ return `${writtenNumber(m[1])} ${u}`;
 }
 function number(raw,what){
  const t=String(raw??'').trim(),v=Number(t);
