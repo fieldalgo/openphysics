@@ -218,6 +218,9 @@ Measured on one thread (one other process sharing the machine): TRS n = 16 2.2 s
 - Everything the 2D page lists for the soils and the scheme: arithmetic-mean `K` (dry fronts run fast on coarse
   meshes), backward Euler only, for `n < 2` `dK/dh` unbounded at saturation (`air_entry_head` is the remedy), front
   resolution not judged, forced fluxes (no ponding).
+- The 2D engine's [near-saturation step](richards.md#the-near-saturation-step) is not taken here: Newton steps in `h`
+  only, so a steady solve whose front passes through heads at 0 to rounding in a soil with `n < 2` can stall as the
+  2D one did. Taking it is not gated in 3D.
 - Monotonicity is argued on Kuhn meshes and gated by MON and MON2; mesher meshes with obtuse dihedral angles can
   overshoot. TRSj (every interior node moved by up to 0.2 cell) converges at order 1.74; meshes far from Kuhn are not gated.
 - Box-edge nodes of a Kuhn mesh have 2 : 1 lumped masses and face weights: a column is not exactly 1D and a layer
