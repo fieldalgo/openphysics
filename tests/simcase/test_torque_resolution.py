@@ -96,3 +96,16 @@ def test_the_result_is_the_same_and_the_warning_is_accepted(monkeypatch):
     monkeypatch.setattr(torque_resolution, "flag", lambda *_a: None)
     without = told(coarse())[0]
     assert all(np.array_equal(value, without.arrays()[name]) for name, value in result.arrays().items())
+
+
+def test_the_first_of_two_torques_equal_but_for_rounding_is_taken():
+    size = np.array([0.0, 0.189, 0.322, 0.257, -0.257, -0.322 * (1 + 1e-14), -0.189])
+    assert torque_resolution.looked_at(size, 0) == [2, 3]
+    assert torque_resolution.looked_at(np.array([9.0, 1.0, 1.0]), 1) == [1]
+
+
+def test_a_large_mesh_is_not_compared_and_says_so(monkeypatch):
+    monkeypatch.setattr(torque_resolution, "MOST_NODES", 100)
+    result, notes = told(coarse())
+    assert not notes and "more than 100 nodes" in result.summary()["torque_note"]
+    assert any("Not compared with quadratic elements" in line for line in result.log)

@@ -17,6 +17,8 @@ CODE = "W-TORQUE-MESH"
 LIMIT = 0.03
 #: a torque smaller than this share of the shear 2 pi r^2 L <B^2>/(2 mu0) that the gap could carry is measured against that share
 SHARE = 0.002
+#: nodes above which nothing is compared: there it takes 11 s and 1.2 GB (0.8 s and 0.1 GB for 10,945 nodes)
+MOST_NODES = 100_000
 #: the advice: the error falls as the element size to this power (measured 1.1 to 1.6), to this share of the limit, by at most so much
 ORDER, WANTED, FINEST = 1.5, 0.6, 4.0
 #: ... and to no more angular divisions than this, which already take minutes and gigabytes
@@ -112,9 +114,12 @@ def looked_at(torque, first):
     its torques with the other sign), whose error is another one."""
     size = np.abs(torque)
     size[:first] = -1.0
-    most = int(np.argmax(size))
+
+    def largest(size):                                   # the first of those equal but for rounding
+        return int(np.flatnonzero(size >= size.max() * (1.0 - 1e-6))[0])
+    most = largest(size)
     other = np.where(size < 0.98 * size[most], size, -1.0)
-    return [most] if other.max() < 0 else [most, int(np.argmax(other))]
+    return [most] if other.max() < 0 else [most, largest(other)]
 
 
 def compare(meshes, arguments, solved, indices=None):
@@ -181,8 +186,14 @@ def advice(machine, error):
     return count * times, new
 
 
+def too_large(meshes) -> bool:
+    return sum(len(mesh.nodes) for mesh in meshes) > MOST_NODES
+
+
 def flag(doc, meshes, arguments, solved):
-    """Add the warning to ``doc`` for a solved machine document."""
+    """Add the warning to ``doc`` for a solved machine document; nothing for one ``too_large``."""
+    if too_large(meshes):
+        return
     try:
         found = compare(meshes, arguments, solved)
     except (RuntimeError, MemoryError):                       # a singular or too large system: nothing to compare with
