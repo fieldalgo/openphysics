@@ -207,7 +207,7 @@ export function diagnoseReply(reply){
   // solid, so a worker that sends the warning without the key gets the same row
   if(r.notes.some(n=>n.kind==='needs_repair')){r.reliable=false;r.volume_mm3=null;r.area_mm2=null;}
   // version 16 section 4.9: an acceptable solid says what it fails in words instead, before the user imports it
-  if(r.acceptable){const w=acceptableWords(r.acceptable);r.notes.push({kind:'acceptable',severity:'check',en:w.en,ko:w.ko});}
+  if(r.acceptable){const w=acceptableWords(r.acceptable);r.notes.push({kind:'acceptable',severity:'check',en:w.en,ko:w.ko,...(w.printed?{text:w.printed}:{})});}
   else if(!r.reliable){r.notes.push({kind:'measure_unreliable',severity:'check',
    en:'The kernel\'s check fails this solid, so its volume and area are uncertain until it is repaired; Studio does not use them.',
    ko:'커널 검사가 이 솔리드를 통과시키지 않아, 수리하기 전에는 부피와 넓이가 불확실합니다. Studio는 이 값을 쓰지 않습니다.'});
@@ -247,8 +247,12 @@ export function diagnosisSummary({rows}){
 
 /** The summary line in both languages. */
 export function summaryWords(s){
- const en=[`${s.solids} solid${s.solids===1?'':'s'}`,`${s.importable} can be imported`];
- const ko=[`솔리드 ${s.solids}개`,`가져올 수 있음 ${s.importable}개`];
+ // `offered` ({count, repair, accept}): solids not importable as they are that the dialog offers a repair or acceptance,
+ // counted as importable after that choice
+ const o=s.offered?.count>0?s.offered:null;
+ const how=o?(o.repair&&o.accept?[' after a repair or by accepting it as read','수리하거나 읽은 그대로 받아들인 뒤']:o.repair?[' after a repair','수리한 뒤']:[' if accepted as read','읽은 그대로 받아들인 뒤']):null;
+ const en=[`${s.solids} solid${s.solids===1?'':'s'}`,o?`${s.importable+o.count} can be imported (${o.count}${how[0]})`:`${s.importable} can be imported`];
+ const ko=[`솔리드 ${s.solids}개`,o?`가져올 수 있음 ${s.importable+o.count}개(${o.count}개는 ${how[1]})`:`가져올 수 있음 ${s.importable}개`];
  if(s.repair){en.push(`${s.repair} repaired on import`);ko.push(`가져올 때 복구 ${s.repair}개`);}
  if(s.acceptable){en.push(`${s.acceptable} ${s.acceptable===1?'fails':'fail'} only the kernel's strict check (can be accepted)`);ko.push(`커널의 엄격한 검사만 통과 못 함(받아들일 수 있음) ${s.acceptable}개`);}
  if(s.uncertain){en.push(`${s.uncertain} ${s.uncertain===1?'needs':'need'} repair (measure uncertain)`);ko.push(`수리 필요(측정 불확실) ${s.uncertain}개`);}

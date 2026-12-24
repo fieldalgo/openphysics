@@ -69,6 +69,8 @@ export function solidRows(reply){
  });
 }
 
+/** A STEP schema name without the numbers that follow it ("AP242_..._MIM_LF { 1 0 10303 442 1 1 4 }" -> its name). */
+export const schemaName=s=>typeof s==='string'?s.replace(/\s*\{[^{}]*\}\s*$/,'')||s:s;
 /** The reply's header lines: schema, originating system and the reader's warnings. */
 export const listHeader=reply=>({schema:reply?.schema??null,system:reply?.system??null,warnings:[...(reply?.warnings??[])]});
 
@@ -323,16 +325,18 @@ export function chooseSolids(reply,fileName,word,{repair=false,accept=false,asse
    // the tests by name and number; the kernel's own messages are in the row's check note
    const checks=checkNames(offer.checks);
    nameCell.append(el('br'),el('label',{className:'cad-step-repair-offer'},box,' ',offer.hand_over&&apexHandOver(offer.checks)
-    ?word(`Import with a repair that sets the cones' apex rows exactly onto their apex, moving a point up to about ${offer.gap_mm} mm, which the kernel's check finds off the apex${checks?` (${checks})`:''}; the faces, edges and tolerances stay as they are, and if the solid still fails the check the import is refused`,
-     `커널 검사가 꼭짓점에서 벗어났다고 보는 원뿔의 꼭짓점 행을 꼭짓점에 정확히 옮기는 수리와 함께 가져오기(점이 최대 약 ${offer.gap_mm} mm 움직임)${checks?`(${checks})`:''}. 면, 모서리, 공차는 그대로이며, 그래도 검사를 통과하지 못하면 가져오기가 거부됩니다`)
+    ?word(`Import with a repair that sets the cones' apex rows exactly onto their apex, moving a point up to about ${offer.gap_mm} mm, which the kernel's check finds off the apex; the faces, edges and tolerances stay as they are, and if the solid still fails the check the import is refused`,
+     `커널 검사가 꼭짓점에서 벗어났다고 보는 원뿔의 꼭짓점 행을 꼭짓점에 정확히 옮기는 수리와 함께 가져오기(점이 최대 약 ${offer.gap_mm} mm 움직임). 면, 모서리, 공차는 그대로이며, 그래도 검사를 통과하지 못하면 가져오기가 거부됩니다`)
     :offer.hand_over
-    ?word(`Import with a repair that closes gaps of up to about ${offer.gap_mm} mm, which the kernel's check finds wider than its tolerance${checks?` (${checks})`:''}; the faces stay as they are, and if the solid still fails the check the import is refused`,
-     `커널 검사가 허용 오차보다 넓다고 보는 약 ${offer.gap_mm} mm까지의 틈을 닫는 수리와 함께 가져오기${checks?`(${checks})`:''}. 면은 그대로이며, 그래도 검사를 통과하지 못하면 가져오기가 거부됩니다`)
+    ?word(`Import with a repair that closes gaps of up to about ${offer.gap_mm} mm, which the kernel's check finds wider than its tolerance; the faces stay as they are, and if the solid still fails the check the import is refused`,
+     `커널 검사가 허용 오차보다 넓다고 보는 약 ${offer.gap_mm} mm까지의 틈을 닫는 수리와 함께 가져오기. 면은 그대로이며, 그래도 검사를 통과하지 못하면 가져오기가 거부됩니다`)
     :offer.patch_holes
     ?word(`Import with a repair that covers its ${n===1?'missing face':`${n} holes`} with ${n===1?'a new flat face':'new flat faces'} (if the shell does not close, the import is refused)`,
      `빠진 면 ${n}곳을 새 평면으로 덮는 수리와 함께 가져오기(셸이 닫히지 않으면 가져오기가 거부됩니다)`)
     :word(`Import with a repair at a sewing gap of about ${offer.gap_mm} mm (an estimate; if the shell does not close, the import is refused)`,
      `틈 약 ${offer.gap_mm} mm로 꿰매는 수리와 함께 가져오기(추정값이며, 셸이 닫히지 않으면 가져오기가 거부됩니다)`)));
+   // the kernel's tests by name and number, under the reader's text (the words above say what they find)
+   if(offer.hand_over&&checks)nameCell.append(' ',el('details',{className:'cad-step-reader cad-step-offer-tests'},el('summary',{},word('Reader text','읽기 원문(영어)')),el('span',{translate:false},checks)));
   }
   // version 16 section 4.9: the user accepts a solid that fails only the tests the section lets through; the
   // import then carries "accept": "kernel_check" and every result that uses the body says so
@@ -367,14 +371,17 @@ export function chooseSolids(reply,fileName,word,{repair=false,accept=false,asse
    wayBox.append(el('p',{id:'cad-step-assembly-refused',className:'validation-warning',role:'note'},word(why.en,why.ko)));
   }
  }
- const facts=el('p',{id:'cad-step-facts'},el('span',{translate:false},fileName),` · ${iges?'IGES':head.schema??'—'}${head.system?' · '+head.system:''}`,
+ const facts=el('p',{id:'cad-step-facts'},el('span',{translate:false},fileName),` · ${iges?'IGES':schemaName(head.schema)??'—'}${head.system?' · '+head.system:''}`,
   ...(units?[' · ',el('span',{className:'cad-step-units'},word(units.en,units.ko))]:[]));
  // the warnings about no solid in particular; those about a solid or a part are shown with it
  const fileNotes=diagnosis.file;
  const warnings=noteList(fileNotes,word,null);warnings.id='cad-step-warnings';warnings.setAttribute('aria-label',word('Reader warnings','읽기 경고'));
  const parts=Object.entries(diagnosis.parts),partNotes=el('ul',{id:'cad-step-part-notes','aria-label':word('Notes about parts','부품 알림')});
  for(const [part,list] of parts)partNotes.append(el('li',{},el('strong',{},word('Part ','부품 '),el('span',{translate:false},part)),noteList(list,word,null)));
- const words=summaryWords(diagnosisSummary(diagnosis));
+ // solids that become importable by a repair or by accepting them (the boxes offered in their rows)
+ const offeredRows=rows.filter(r=>!r.pickable&&((repair&&repairOffer(r))||(accept&&r.acceptable)));
+ const offered={count:offeredRows.length,repair:offeredRows.some(r=>repair&&repairOffer(r)),accept:offeredRows.some(r=>accept&&r.acceptable)};
+ const words=summaryWords({...diagnosisSummary(diagnosis),offered});
  const cancel=el('button',{type:'button',id:'cad-step-cancel'},word('Cancel','취소'));
  dialog.append(el('h2',{id:'cad-step-title'},iges?word('Import IGES','IGES 가져오기'):word('Import STEP','STEP 가져오기')),facts,
   rows.length?el('p',{id:'cad-step-summary',role:'status'},word(words.en,words.ko)):'',
