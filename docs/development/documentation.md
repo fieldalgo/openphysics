@@ -69,6 +69,16 @@ documented" (Korean "문서에 없음"), and its Impact as `<page title>: not es
 item>"`. A passage that only describes the convention goes under "Lines that describe the convention"
 with the reason.
 
+## Warning codes
+
+A new warning code needs one row in [When a run gives a warning](../guide/warnings.md) of each language: the code, its sentence
+from `quantities.json` and what to do. Required CI runs the check. When a sentence changes, or after a merge that kept
+the rows of both sides, run
+
+```sh
+python tools/warning_guide.py --write
+python tools/warning_guide.py --check
+```
 
 ## OpenPhysics navigation axes
 
