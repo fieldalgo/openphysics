@@ -21,7 +21,7 @@ from galerkin.mesh3d import Mesh3D, box_mesh
 from galerkin.quadratic_mesh3d import QuadraticMesh3D
 from galerkin.state_space3d import StateSpaceRangeWarning
 from galerkin.structural_modes3d import FrequencyRoundingWarning, LockingWarning
-from galerkin.structural_state_space3d import (BodyForceInput, PointDisplacementOutput, RigidInterface, TractionInput, join_state_space,
+from galerkin.structural_state_space3d import (BodyForceInput, NoEffectWarning, PointDisplacementOutput, RigidInterface, TractionInput, join_state_space,
                                                reduce_structure_3d)
 
 ALUMINIUM = dict(youngs_modulus=70e9, poisson_ratio=0.33, mass_density=2700.0)
@@ -464,6 +464,21 @@ def test_linear_tetrahedra_that_lock_warn():
 
 
 # ---- warnings and refusals ------------------------------------------------------------------------------------------
+
+def test_a_load_and_a_reading_that_supports_hold_have_no_effect():
+    """The error of such a pair was 0 / 0, which no comparison notices."""
+    mesh = box_mesh(0.4, 0.03, 0.02, 4, 1, 1)
+    held = {(int(n), a): 0.0 for n in mesh.boundary["x0"] for a in range(3)} | {(int(n), 2): 0.0 for n in mesh.boundary["z0"]}
+    with pytest.warns(NoEffectWarning) as caught:
+        model = reduce_structure_3d(
+            mesh, rigid_interfaces={}, mode_count=2, prescribed_displacement=held, **ALUMINIUM,
+            inputs={"pull": TractionInput("x1", direction=(1, 0, 0)), "lift": TractionInput("z0", direction=(0, 0, 1))},
+            outputs={"end": PointDisplacementOutput(position=(0.4, 0.015, 0.01), direction=(1, 0, 0)),
+                     "root": PointDisplacementOutput(position=(0.0, 0.0151, 0.0049), direction=(1, 0, 0))})
+    assert [str(w.message).split(":")[0] for w in caught if w.category is NoEffectWarning] == ["inputs['lift']", "outputs['root']"]
+    assert 0 <= model.estimated_relative_error[0, 0] < 1e-2
+    assert np.all(model.estimated_relative_error[1] == 0) and np.all(model.estimated_relative_error[:, 1] == 0)
+
 
 def test_requests_outside_the_range_warn_and_free_bodies_have_no_static_response():
     small = model(True, 5)
