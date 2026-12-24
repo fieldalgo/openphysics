@@ -61,11 +61,20 @@ excites: the full duct, lined on both sides, gives the same loss.
 - With `"absorption": {"at": <boundary>}`, `sound_absorption_coefficient` = 1 − |R|², R = (z − ρc)/(z + ρc), z the mean pressure over the mean velocity into the gas. The boundary carries
   `outward_normal_velocity`, or in 2D also `prescribed_acoustic_pressure`; it is one straight or flat face on the gas, at right angles to the axis in an axisymmetric document.
 
+**The coefficient counts every loss beyond the boundary, not only the absorber's.** 1 − |R|² is the share of the sound
+that does not come back: the boundary-layer losses of no-slip walls and the sound that leaves through an open or
+impedance end count too. 300 mm of empty 6 mm channel absorbs 0.131 at 500 Hz through its no-slip walls (0 with slip
+walls), and a ρc end absorbs all of it (1). For the absorber's own share, make the walls between the boundary and it
+slip walls and its backing rigid.
+
 **The coefficient assumes a plane wave at that boundary**, and `W-ABSORPTION-PLANE-WAVE` guards it:
 
-- where the pressure there differs from its mean by more than 1 %, no number is given (null). A boundary driven by
+- where the pressure there differs from its mean by more than 1 % of the incident wave's amplitude |p + ρc v| / 2
+  (v into the gas; not of the mean, which is near zero at a node of a plane standing wave), no number is given (null).
+  A boundary driven by
   `prescribed_acoustic_pressure` has a uniform pressure by definition, so there the **normal velocity** into the gas
-  (grad p / (iωρ) of the P2 pressure, at points along the boundary) is checked instead. With `"wall_model": "resolved"` that
+  (grad p / (iωρ) of the P2 pressure, at points along the boundary) is checked instead, as ρc times its spread over the same
+  amplitude. With `"wall_model": "resolved"` that
   velocity has the no-slip profile of the walls, so a pressure-driven boundary is not checked: the number comes with a warning
   that says so (drive it with `outward_normal_velocity` to have it checked);
 - above the first cut-on of the cross-section, which the summary gives as `absorption.cut_on_frequency`, the number comes with a warning. This is the cut-on of the **modelled** section: a half model does not have the
