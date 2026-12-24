@@ -71,6 +71,8 @@ PLASTIC_KEYS = ELASTIC_KEYS + ("yield_stress",)
 COMPONENTS = ("x", "y", "z")
 #: the most load factors one document asks (the converged path can hold more: halved increments)
 MAXIMUM_LOAD_FACTORS = 200
+#: the same for another plastic model or load cases: a cycle of ratcheting takes 100 and more
+MAXIMUM_MODEL_FACTORS = 2000
 #: the floats the per-factor arrays may hold before the solve: K (6 N + T), about 400 MB at 8 bytes each
 MAXIMUM_HISTORY_VALUES = 50_000_000
 _T = ["xx", "xy", "xz", "yx", "yy", "yz", "zx", "zy", "zz"]
@@ -417,13 +419,14 @@ def validate_plasticity3d(doc) -> None:
         factors = load_factors(p)
         if not factors:
             _refuse(f"{where}: give at least one load factor", where, "E-DOMAIN")
-        if len(factors) > MAXIMUM_LOAD_FACTORS:
-            _refuse(f"{where}: at most {MAXIMUM_LOAD_FACTORS} load factors", where, "E-DOMAIN")
+        most = MAXIMUM_LOAD_FACTORS if plastic_models.model(p) == "j2" else MAXIMUM_MODEL_FACTORS
+        if len(factors) > most:
+            _refuse(f"{where}: at most {most} load factors", where, "E-DOMAIN")
         if not all(np.isfinite(factors)):
             _refuse(f"{where}: every load factor must be finite", where, "E-DOMAIN")
     else:
         path = f"physics.{next(iter(doc.si['physics']))}"
-        plastic_models.check_cases(p, path, MAXIMUM_LOAD_FACTORS)
+        plastic_models.check_cases(p, path, MAXIMUM_MODEL_FACTORS)
         *_, plan, _comp = _validate_common(doc, PLASTIC, ELASTIC_KEYS + required, _PLASTIC_BOUNDARY_KEYS,
                                            plastic_models.common_entry(p))
         for case in cases:

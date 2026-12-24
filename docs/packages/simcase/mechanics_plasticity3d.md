@@ -60,7 +60,7 @@ result.save("out/")                                           # summary.json, fi
 | `physics.<name>.traction`, `gauge_pressure`, `body_force_density` | as `mechanics.elasticity3d` (a gauge pressure only on a plane face normal to x, y or z) |
 | `physics.<name>.model` | absent: J2. See [other models](#other-models-model) |
 | `physics.<name>.load_cases` | see [a path for each load](#a-path-for-each-load-load_cases) |
-| `physics.<name>.load_factors` | required without `load_cases`: 1 to 200 finite numbers, the path after the stress-free state; may fall and change sign. A short list (`[0.5, 1]`) or a tagged array (`{"values": [...]}`) |
+| `physics.<name>.load_factors` | required without `load_cases`: 1 to 200 finite numbers (2000 with another `model`), the path after the stress-free state; may fall and change sign. A short list (`[0.5, 1]`) or a tagged array (`{"values": [...]}`) |
 | `physics.<name>.element_order` | `1` (the default) or `2` (ten-node tetrahedra on the same mesh). [`mechanics.finite_strain_plasticity3d`](mechanics_finite_plasticity3d.md) defaults to 2 instead: at large strain linear tetrahedra lock under isochoric plastic flow (its engine measured 20 % to 232 % pressure error on a thick sphere); this type keeps 1, its default since it was added |
 | `mesh.element_size` | required |
 
@@ -93,7 +93,7 @@ materials.<m>"), `curved_faces` (the solve is on the straight-sided mesh), `forc
 ```
 
 - **Chaboche.** `back_stresses` lists up to 8 Armstrong–Frederick back stresses: `modulus` C and `recovery` γ, both ≥ 0
-  (γ = 0 is linear hardening). Every material of the body gives the same number; a modulus of 0 adds one without effect.
+  (γ = 0 is linear hardening); an empty list is a material without kinematic hardening. Every material of the body gives the same number; a modulus of 0 adds one without effect.
   `isotropic_saturation_stress` Q (negative: cyclic softening) and `isotropic_saturation_rate` b come together or not at
   all; σ_y + Q > 0 and |Q| b < 3G are required.
 - **Drucker–Prager.** Angles take `deg` or `rad`: 0 < `friction_angle` < 90° and 0 ≤ `dilation_angle` ≤ `friction_angle`.
@@ -119,7 +119,7 @@ example a constant pressure and a cyclic displacement:
 ```
 
 - A case holds any of `prescribed_displacement`, `traction`, `gauge_pressure` and `body_force_density`, and its `load_factors`
-  (required). Every case has the same number of factors (1 to 200), and there are at most 16 cases.
+  (required). Every case has the same number of factors (1 to 2000), and there are at most 16 cases.
 - Step k applies the sum over the cases of factor k times load. The first step goes on a straight line from no load.
 - Only `supports` stay outside the cases. A displacement component that any case prescribes is held in every step, at the
   sum of its cases.
@@ -231,7 +231,7 @@ convergence studies (its Hill thick sphere, curved ten-node faces) stay the refe
 ### Models and load cases
 
 Criteria were registered before the implementation (2026-12-23). Tests: `tests/simcase/test_mechanics_plastic_models.py`
-(55 tests, about 25 s at one thread), run on OpenBLAS's SkylakeX, Haswell and Prescott kernels.
+(60 tests, about 30 s at one thread), run on OpenBLAS's SkylakeX, Haswell and Prescott kernels.
 
 | | Check | Criterion | Measured |
 |---|---|---|---|
@@ -240,19 +240,32 @@ Criteria were registered before the implementation (2026-12-23). Tests: `tests/s
 | D3 | one load case against the same loads with `load_factors` | every array equal in every bit | equal |
 | D4, D11 | 25 refusals, among them a key of another model | code and path, before the mesh | met |
 | D5 | other units: metres, Pa, radians | ≤ 1e-12 relative | met |
-| D6 | the stable amplitude of a strain-controlled Chaboche cycle against σ_y + Σ C/γ tanh(γ Δε_p/2) | ≤ 1e-2, falling with the increment | 2.1e-2, 1.0e-2, 4.5e-3 with 5, 10, 20 factors a quarter cycle |
+| D6 | the stable amplitude of a strain-controlled Chaboche cycle against σ_y + Σ C/γ tanh(γ Δε_p/2) | ≤ 1e-2, falling with the increment | 4.5e-3 with 20 factors a quarter cycle, where it is judged; 2.1e-2 with 5 and 1.04e-2 with 10 do not meet it |
 | D6 | uniaxial compression of a soil against 2 c cos φ/(1 − sin φ) | ≤ 1e-6 | met |
-| D8 | the saved files | arrays and shapes equal | met |
+| D8 | the saved files, also those of `simcase run` | arrays and shapes equal | met |
 | D9 | `plasticity_chaboche_cycle`, `plasticity_soil_triaxial` and `plasticity_load_cases` | each below 60 s | 1.2, 0.1 and 2.7 s (one thread) |
 
 The triaxial example ends at the Mohr–Coulomb strength of its confining pressure within 1e-6 (tested).
 
 ## Limitations
 
-- Studio has no form for `model` and `load_cases`: a document with either is refused by name when it is run there. Use
+- Studio has no form for `model` and `load_cases`: it shows them in the tree, and a document with either is refused by name when it is run there. Use
   `simcase.run` or `simcase run`.
-- The backward Euler update of the Chaboche model has a first-order error in the increment: refine `load_factors`, above all
-  for ratcheting.
+- **Ratcheting needs many load factors.** The backward Euler update of the Chaboche model has a first-order error in the
+  increment, and it adds up over the cycles. The steel of `plasticity_chaboche_cycle` between 340 and −220 MPa, plastic strain
+  after four cycles:
+
+  | Factors a half cycle | Path | Plastic strain | Against 512 | Time, 28 nodes |
+  |---|---|---|---|---|
+  | 1 | 8 | 2.060e-3 | +22 % | 0.2 s |
+  | 16 | 128 | 1.814e-3 | +7 % | 0.7 s |
+  | 64 | 512 | 1.720e-3 | +1.6 % | 2.2 s |
+  | 256 | 2048 | 1.696e-3 | +0.2 % | 9 s |
+  | 512 | 4096 | 1.692e-3 | | 18 s |
+
+  The last two are above the limit of 2000 factors a document and were run with the limit lifted. 64 a half cycle leaves room for
+  15 cycles. The time grows with the number of factors (512 factors on 745 nodes: 59 s), and so do the saved histories, which
+  have their own bound ([Run](#run)).
 
 - The engine's limits apply ([J2 plasticity](../galerkin/plasticity3d.md#limits)): small strain, linear
   hardening, no rate or temperature dependence. Linear tetrahedra lock under isochoric plastic flow; prefer

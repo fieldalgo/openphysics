@@ -411,6 +411,46 @@ def test_the_saved_files_hold_the_arrays_and_the_summary(make, tmp_path):
     assert summary["field_time_axes"]["displacement"] == axis and arrays[axis].ndim == 1
 
 
+@pytest.mark.parametrize("make", [chaboche, soil, lambda: cases(chaboche())])
+def test_the_command_line_saves_the_same_arrays(make, tmp_path):
+    from simcase.cli import main
+    document = tmp_path / "document.json"
+    document.write_text(json.dumps(make()), encoding="utf-8")
+    assert main(["run", str(document), "-q", "-o", str(tmp_path / "out")]) == 0
+    arrays = solve(make()).arrays()
+    with np.load(tmp_path / "out" / "fields.npz") as saved:
+        assert set(saved.files) == set(arrays) | {"field_layout", "metadata_json", "result_format"}
+        for name, value in arrays.items():
+            assert saved[name].dtype == value.dtype and saved[name].tobytes() == value.tobytes(), name
+
+
+# ----------------------------------------------------------------------------- the length of a path
+
+def test_ratcheting_converges_with_the_factors_and_a_long_path_is_taken():
+    """Four cycles between 340 and -220 MPa: the plastic strain at the end against 256 factors a half cycle (1.696e-3)."""
+    ends = []
+    for steps in (1, 16, 64):
+        turns = [0.0] + [340.0, -220.0] * 4
+        factors = [float(f) for a, b in zip(turns, turns[1:]) for f in np.linspace(a, b, steps + 1)[1:]]
+        data = copy.deepcopy(EXAMPLES["plasticity_chaboche_cycle"])
+        entry = next(iter(data["physics"].values()))
+        del entry["prescribed_displacement"]
+        entry |= {"traction": {"right": ["1 MPa", "0 MPa", "0 MPa"]}, "load_factors": {"values": factors}}
+        data["mesh"]["element_size"] = "10 mm"
+        ends.append(solve(data).solid.plastic_strain[:, 0, 0].mean())
+    assert ends == pytest.approx([2.060e-3, 1.814e-3, 1.720e-3], rel=1e-3)
+    entry["load_factors"] = {"values": [1.0] * 2001}
+    code, path, message = refusal(data, Document.validate)
+    assert code == "E-DOMAIN" and "at most 2000 load factors" in message
+    entry["load_factors"] = [1.0, 2.0, 3.0, 4.0]
+    assert "a list of numbers has at most 3 entries; write {'values': [...]}" in refusal(data, Document.validate)[2]
+
+
+def test_a_material_may_have_no_back_stress():
+    data = changed(chaboche(), f"{STEEL}.back_stresses", [])
+    assert solve(data).arrays()["back_stress"].shape[1:] == (0, 3, 3)
+
+
 # ----------------------------------------------------------------------------- D9: the examples
 
 @pytest.mark.parametrize("name", ["plasticity_chaboche_cycle", "plasticity_soil_triaxial", "plasticity_load_cases"])

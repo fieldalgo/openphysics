@@ -45,6 +45,10 @@ export const NONLINEAR_RECORDS=Object.freeze([CONTACT_RECORD,PLASTIC_RECORD,HYPE
 export const KIND_FIELD=Object.freeze({[CONTACT_RECORD]:'contact_pressure',[FRICTION_RECORD]:'contact_pressure',[PLASTIC_RECORD]:'equivalent_plastic_strain',
  [HYPER_RECORD]:'stretch',[FINITE_RECORD]:'equivalent_plastic_strain'});
 export const MAXIMUM_LOAD_FACTORS=200;
+/** The material keys each plastic model of mechanics.plasticity3d needs beside E and ν, and how the tree names them. */
+const MODEL_KEYS=Object.freeze({j2:['yield_stress'],chaboche:['yield_stress','back_stresses'],drucker_prager:['friction_angle','dilation_angle','cohesion']});
+/** The model of a mechanics.plasticity3d entry: 'j2' when absent. */
+export const plasticModelOf=e=>isObject(e?.model)&&MODEL_KEYS[e.model.type]?e.model.type:'j2';
 /** The words of the three kinds, in English and Korean (equal key sets; K9). */
 export const STRINGS=Object.freeze({
  en:Object.freeze({
@@ -55,6 +59,9 @@ export const STRINGS=Object.freeze({
   removed_hyper:'Large deformation settings removed; Undo restores them.',
   elastic_material:'Elastic material',plastic_material:'Elastic-plastic material',
   from_materials_e:'from Materials (E, ν)',from_materials_p:'from Materials (E, ν, σy, hardening)',
+  from_materials_chaboche:'from Materials (E, ν, σy, back stresses)',from_materials_drucker_prager:'from Materials (E, ν, friction and dilation angle, cohesion)',
+  model_chaboche:'Chaboche (cyclic metal)',model_drucker_prager:'Drucker–Prager (soil, rock, concrete)',load_cases:'Load cases',
+  no_form:'Studio has no form for this model or for load cases. Edit the document as JSON and run it with simcase run.',
   prescribed:'Prescribed displacement',pair:'Contact pair',slave:'Slave',master:'Master',rigid_plane:'Rigid plane',
   no_pair:'not set: add a contact pair',load_factors:'Load factors',load_steps:'Load steps',
   yield_stress:'Yield stress',isotropic:'Isotropic hardening modulus',kinematic:'Kinematic hardening modulus',
@@ -107,6 +114,9 @@ export const STRINGS=Object.freeze({
   removed_hyper:'대변형 설정을 지웠습니다. 실행 취소로 되돌립니다.',
   elastic_material:'탄성 재료',plastic_material:'탄소성 재료',
   from_materials_e:'재료에서 (E, ν)',from_materials_p:'재료에서 (E, ν, σy, 경화)',
+  from_materials_chaboche:'재료에서 (E, ν, σy, 배응력)',from_materials_drucker_prager:'재료에서 (E, ν, 마찰각, 팽창각, 점착력)',
+  model_chaboche:'Chaboche(반복 하중을 받는 금속)',model_drucker_prager:'Drucker–Prager(흙, 암석, 콘크리트)',load_cases:'하중 케이스',
+  no_form:'이 모형과 하중 케이스는 스튜디오에 입력 양식이 없습니다. 문서를 JSON으로 고치고 simcase run으로 실행하세요.',
   prescribed:'지정 변위',pair:'접촉 쌍',slave:'종속면',master:'주면',rigid_plane:'강체 평면',
   no_pair:'미설정: 접촉 쌍을 추가하세요',load_factors:'하중 계수',load_steps:'하중 단계 수',
   yield_stress:'항복 응력',isotropic:'등방 경화 계수',kinematic:'이동 경화 계수',
@@ -411,18 +421,24 @@ const shown=v=>Array.isArray(v)?`(${v.join(', ')})`:String(v);
 export function nonlinearRows(doc,check=null,run=null){
  const e=nonlinearOf(doc);if(!e)return [];
  const marks=markedNonlinearRows(check),labels=supportLabels(doc),plastic=e.type===PLASTIC||e.type===FINITE;
- const keys=plastic?['youngs_modulus','poisson_ratio','yield_stress']:['youngs_modulus','poisson_ratio'];
+ const model=e.type===PLASTIC?plasticModelOf(e):'j2';
+ const keys=['youngs_modulus','poisson_ratio',...(plastic?MODEL_KEYS[model]:[])];
  const missing=Object.entries(doc.materials||{}).filter(([,p])=>isObject(p)&&keys.some(k=>p[k]===undefined)).map(([n])=>n);
- const from=e.type===FINITE?W.from_materials_f:plastic?W.from_materials_p:W.from_materials_e;
- const held=Object.keys(labels).length+Object.keys(e.prescribed_displacement||{}).length;
+ const from=e.type===FINITE?W.from_materials_f:plastic?W[`from_materials_${model==='j2'?'p':model}`]:W.from_materials_e;
+ const cases=e.type===PLASTIC&&isObject(e.load_cases)?Object.entries(e.load_cases):null;
+ const prescribed=cases?cases.flatMap(([n,c])=>Object.entries(c?.prescribed_displacement||{}).map(([k,v])=>[k,v,n])):Object.entries(e.prescribed_displacement||{});
+ const held=Object.keys(labels).length+prescribed.length;
  const rows=[{key:'solid',label:kindName(e.type),level:2,note:held?'':'not set: add a support',problem:marks.has('solid')||!held},
   {key:'solid:material',label:plastic?W.plastic_material:W.elastic_material,level:3,
    note:missing.length?`${from}; not set for ${missing.join(', ')}`:from,problem:marks.has('solid:material')}];
  for(const [key,kind] of Object.entries(e.supports||{}))
   if(labels[key])rows.push({key:`solid:support:${key}`,label:labels[key],level:3,note:`${key} · ${kind}`,problem:marks.has(`solid:support:${key}`)});
- Object.entries(e.prescribed_displacement||{}).forEach(([key,c],i)=>rows.push({key:`nl:prescribed:${key}`,label:`${W.prescribed} ${i+1}`,level:3,
-  note:`${key} · ${Object.entries(c).map(([a,v])=>`${a} ${v}`).join(', ')}`,problem:marks.has(`nl:prescribed:${key}`)}));
- if(e.type===CONTACT){
+ prescribed.forEach(([key,c,name],i)=>rows.push({key:`nl:prescribed:${name?`${name}:`:''}${key}`,label:`${W.prescribed} ${i+1}`,level:3,
+  note:`${name?`${name} · `:''}${key} · ${Object.entries(c).map(([a,v])=>`${a} ${v}`).join(', ')}`,problem:marks.has(`nl:prescribed:${key}`)}));
+ if(e.type===PLASTIC&&model!=='j2')rows.push({key:'nl:model',label:W.model,level:3,note:W[`model_${model}`],problem:marks.has('nl:model')});
+ if(cases){
+  rows.push({key:'nl:path',label:W.load_cases,level:3,note:cases.map(([n,c])=>`${n}: ${shown(Array.isArray(c?.load_factors)?c.load_factors:c?.load_factors?.values??[])}`).join('; '),problem:marks.has('nl:path')});
+ }else if(e.type===CONTACT){
   const pairs=Object.entries(e.contact||{});
   if(!pairs.length)rows.push({key:'nl:pair',label:W.pair,level:3,note:W.no_pair,problem:true});
   rows.push({key:'nl:friction',label:W.friction,level:3,note:e.friction_coefficient!==undefined?String(e.friction_coefficient):W.frictionless,problem:marks.has('nl:friction')});
