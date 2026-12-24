@@ -99,7 +99,8 @@ def _slots():
              default_reason="the engine's limit of steps"),
            leaf("prescribed_displacement", "structural", forms=["OBJECT"], required=True),
            q("prescribed_displacement.*", "prescribed_displacement", ("SL", "TA", "CO"), components=["x", "y"]),
-           leaf("held", "structural", forms=["OBJECT"]), leaf("held.*", "structural", forms=["LIST"]),
+           leaf("held", "structural", forms=["OBJECT"]), leaf("held.*", "structural", forms=["LIST", "OBJECT"]),
+           q("held.*.x", "prescribed_displacement"), q("held.*.y", "prescribed_displacement"),
            leaf("held.*[]", "enum", values=["x", "y"]),
            leaf("symmetry", "structural", forms=["LIST"]), leaf("symmetry[]", "string"),
            q("temperature_change", "temperature_change")]
@@ -312,7 +313,14 @@ def _check_sides(doc, p, path, h, plies):
     for side, components in (p.get("held") or {}).items():
         at = f"{path}.held.{side}"
         claim(side, "held", at)
-        if not components or len(set(components)) != len(components):
+        if isinstance(components, dict):
+            if not components:
+                _refuse(f'{at}: name x, y or both, such as {{"x": "0 mm", "y": "0 mm"}}', at, "E-KEY-MISSING")
+            for c, value in components.items():
+                if float(value) != 0:
+                    _refuse(f"{at}.{c}: a held side stays, so its values are 0; one side moves, in prescribed_displacement",
+                            f"{at}.{c}", "E-DOMAIN")
+        elif not components or len(set(components)) != len(components):
             _refuse(f'{at}: give ["x"], ["y"] or ["x", "y"]', at)
     for i, side in enumerate(p.get("symmetry") or []):
         at = f"{path}.symmetry[{i}]"
@@ -517,7 +525,7 @@ def solver_arguments(doc, mesh) -> dict:
     _name, p, _path = common.entry(doc)
     held = {EVERY: ("uz", "rx", "ry")}
     for side, components in (p.get("held") or {}).items():
-        held[side] = ("ux", "uy", "rz") if len(components) == 2 else ("u" + components[0],)
+        held[side] = (*("u" + c for c in components), *(["rz"] if len(components) == 2 and not isinstance(components, dict) else []))
     for side in p.get("symmetry") or []:
         held[side] = (_normal(np.asarray(mesh.nodes, dtype=float), mesh.boundary_edges[side]), "rz")
     side, vector = moving_side(p)
@@ -672,7 +680,7 @@ class LaminateDamageResult:
                 "event_mode": np.array([MODES.index(m) for m in s.event_mode], dtype=np.int64)}
 
     def first_damage(self):
-        """The first event: factor, force, place, ply and mode, and whether its triangle touches a grip."""
+        """The first event: factor, force, place, ply and mode, and whether its triangle or one beside it touches a grip."""
         s = self.solved
         if not len(s.load_factor):
             return None
@@ -683,7 +691,9 @@ class LaminateDamageResult:
         t, i = int(s.event_facet[0]), int(s.event_ply[0])
         corners = np.asarray(self.mesh.triangles)[t]
         grips = [*([moving_side(p)[0]] if len(given_components(p)) == 2 else []), *(k for k, v in (p.get("held") or {}).items() if len(v) == 2)]
-        near = [g for g in grips if np.isin(corners, np.asarray(self.mesh.boundary_edges[g])).any()]
+        # a grip disturbs the row of triangles beside it and the next one, where a sheared strip breaks first
+        rows = np.asarray(self.mesh.triangles)
+        near = [g for g in grips if np.isin(corners, rows[np.isin(rows, self.mesh.boundary_edges[g]).any(axis=1)]).any()]
         ply = solved_plies(written_plies(self.doc))[0][i][1]
         return {"load_factor": vo(float(s.load_factor[0]), "load_factor"), "force": vo(float(self.force[0]), "force"),
                 "position": results_common.tagged_array(np.asarray(self.mesh.nodes)[corners].mean(axis=0), "position"),
@@ -826,7 +836,7 @@ def summary_text(doc) -> str:
              f"  {side} moves by {moves} at load factor 1"]
     for key in ("held", "symmetry"):
         if p.get(key):
-            lines.append(f"  {key}: " + ", ".join(f"{k} {'+'.join(p[key][k])}" if key == "held" else k for k in p[key]))
+            lines.append(f"  {key}: " + ", ".join(f"{k} {'+'.join(p[key][k])}{', free to turn' if isinstance(p[key][k], dict) else ''}" if key == "held" else k for k in p[key]))
     if "temperature_change" in p:
         lines.append(f"  temperature_change {shown(doc, f'{path}.temperature_change')}, held while the side moves")
     lines.append(f"  result: {RESULT_FORMAT}; layout: {FIELD_LAYOUT}")
