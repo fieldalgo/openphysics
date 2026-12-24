@@ -15,6 +15,7 @@
 // stress or a stress component (the record keeps T, u per surface node and the von Mises stress per
 // surface triangle; the stress components come from a run the server holds).
 
+import {writtenNumber} from './workspace-number.mjs';
 export const STRESS='mechanics.thermoelastic3d';
 export const STEADY='thermal.steady3d';
 export const STRESS_RECORD='mechanics-thermoelastic3d-run-v1';
@@ -66,7 +67,7 @@ function quantity(raw,units,what,bareUnit){
  const v=Number(m[1]);if(!Number.isFinite(v))fail(`${m[1]} is not a finite number.`);
  const unit=m[2]===undefined?bareUnit:m[2].trim();
  if(!units.includes(unit))fail(`${unit} is not a unit of ${what} (${units.join(', ')}).`);
- return {value:v,text:m[1],unit};
+ return {value:v,text:writtenNumber(m[1]),unit};
 }
 const E_UNITS=['Pa','kPa','MPa','GPa'],E_SCALE={Pa:1,kPa:1e3,MPa:1e6,GPa:1e9};
 const ALPHA_UNITS=['1/K','ppm/K'];

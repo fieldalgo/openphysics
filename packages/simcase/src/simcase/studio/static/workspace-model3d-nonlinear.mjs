@@ -23,6 +23,7 @@
 // converged load factor, the stresses at the last; the force-displacement curve comes from the kind's own table
 // (values.table), and a path that stopped is shown stopped with its converged part.
 // The words of this module are in STRINGS (English and Korean, the same keys).
+import {writtenNumber} from './workspace-number.mjs';
 import {QUANTITIES as STRESS_QUANTITIES,lengthText,supportLabels} from './workspace-model3d-stress.mjs';
 import {replacePhysics as replaceSolid,SOLID_KEY} from './workspace-model3d-structure.mjs';
 import {lineGraph} from './workspace-model3d-time.mjs';
@@ -197,7 +198,7 @@ function quantity(raw,units,what,{positive=false,nonnegative=false}={}){
  if(nonnegative&&!(v>=0))fail(`${what[0].toUpperCase()+what.slice(1)} must not be negative.`);
  const unit=m[2]===undefined?units[0]:m[2].trim().replace('µm','um');
  if(!units.includes(unit))fail(`${unit} is not a unit of ${what} (${units.join(', ')}).`);
- return `${m[1]} ${unit}`;
+ return `${writtenNumber(m[1])} ${unit}`;
 }
 const boundary=(name,what)=>{const key=String(name??'').trim();if(!key)fail(`Enter the boundary name of the ${what}.`);return key;};
 
