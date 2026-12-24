@@ -1109,7 +1109,7 @@ work.
 | `CAD_WORKER` | gains `stopped` (section 4.7) |
 | `CAD_MESH_UNSUPPORTED` | gains `gap` (below) and `no_triangle` (section 11) |
 | `CAD_ELEMENT_ORDER` (new) | `heat_study`, `tables`, `meshes` (section 15.3) |
-| `CAD_MESH_LIMIT`, `CAD_RESULT_LIMIT` | gain `unknowns` (section 15.6) |
+| `CAD_MESH_LIMIT`, `CAD_RESULT_LIMIT` | gain `unknowns` (section 15.6); `CAD_MESH_LIMIT` `elements` gains the keys of section 21 |
 | `CAD_STRUCTURE` | gains `unsolved` (section 15.6) |
 
 **Gaps without contact (Q10).** Two bodies that do not touch but lie within a small distance of each other
@@ -2351,3 +2351,28 @@ The true ratio is the first-order result over that of curved second-order elemen
 
 Under a body force the true stress varies inside an element, which a constant stress cannot follow; the rows with the
 weight show no bias from it. The estimate took at most 0.4 s, on 188,111 tetrahedra, against 18.8 s for the structure's own solve.
+
+## 21. The counts in the element-limit refusal
+
+**Status: built in the server and Studio.** A run refused with `CAD_MESH_LIMIT` `reason` `elements` said how far
+the estimate passed the limit, and nothing about why. This section adds keys to that refusal. Its code and present
+keys (`reason`, `estimate`, `limit`) are unchanged, and no other refusal changes.
+
+| Key | Meaning |
+|---|---|
+| `tetrahedra` | the expected tetrahedra e of version 12 section 8, rounded up, before the factor of a curved study (section 15.6, 1.11) |
+| `volume_tetrahedra` | e's volume term 6.3 Σ V_b / s_b³, rounded up, as in section 15.6 |
+| `whole` | `false` when the count stopped once it passed the limit: `estimate` and `tetrahedra` are then lower bounds |
+| `h_mm` | the run's target size |
+| `curve_tolerance_mm` | the curve tolerance the PLC was built at: the run's, else the worker's default, 0.1 mm or h where h is smaller |
+
+The count stops in three places, each once the total has passed the limit: after the volume term, after the thin
+walls (version 8 section 7), and inside the integral near `mesh_size` faces. A count that reaches the end is whole.
+
+Studio says **at least** for a count that is not whole. Where small features set the count (`tetrahedra` at least
+twice `volume_tetrahedra`), it says that a larger mesh size changes little and that a larger curve tolerance helps.
+It gives twice the present tolerance as an example, if that is at most the target size, and names the cost: small
+fillets get fewer pieces, so a peak stress in them reads lower. Where the target sizes set the count, it says to
+use a larger size. It gives no number for either setting. The reply carries no advised value: on three parts a
+setting advised by the estimate failed to mesh, as the mesh had 1.25 to 1.39 times the estimate's tetrahedra
+([workspace guide](workspace.md)).
