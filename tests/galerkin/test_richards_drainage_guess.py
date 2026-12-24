@@ -217,3 +217,50 @@ def test_g12_more_inflow_than_any_soil_carries_is_refused_before_newton():
     text = refusal(column(), soil("loam"), inward_volumetric_flux={"top": 2 * SOILS["loam"][4]},
                    free_drainage=("bottom",))
     assert "more water enters" in text and "continuation step" not in text, text
+
+
+# -- the code review's two notes (post hoc) ------------------------------------------------------------------------
+
+E2_CASES = [("clayloam", 4, 30, 6), ("clayloam", 4, 30, 8), ("clay", 6, 40, 5), ("clay", 4, 20, 10),
+            ("loam", 4, 20, 0.95)]
+
+
+@pytest.mark.parametrize("name,nx,ny,factor", E2_CASES)
+def test_g13_no_rain_case_the_old_default_solved_is_lost(name, nx, ny, factor, record_property):
+    """Review E2: atmospheric rain over free drainage, where the unit-gradient start can fail and h = 0 solves; the
+    default tries h = 0 once before refusing. Whatever the old start (h = 0, passed explicitly) solves, the default
+    solves too (the first four are the review's lost cases)."""
+    mesh = rectangle_mesh(1.0, 1.0, nx, ny)
+    kw = dict(free_drainage=("bottom",), atmospheric_boundary={
+        "top": AtmosphericBoundary(potential_inward_volumetric_flux=factor * SOILS[name][4])})
+    try:
+        old = steady(mesh, soil(name), initial_pressure_head=0.0, **kw)
+    except RichardsConvergenceError:
+        old = None
+    try:
+        new = steady(mesh, soil(name), **kw)
+    except RichardsConvergenceError as e:
+        assert old is None, (name, factor, str(e))
+        assert "the starts tried were the unit-gradient state and h = 0" in str(e)
+        record_property(f"g13[{name},{factor}]", "refused from both starts, as the old default")
+        return
+    record_property(f"g13[{name},{factor}]", {"iterations": int(new.iterations)})
+    if old is not None:
+        assert np.max(np.abs(np.asarray(new.pressure_head) - np.asarray(old.pressure_head))) <= 1e-9
+
+
+def test_g13_the_review_cases_solve():
+    for name, nx, ny, factor in E2_CASES[:4]:
+        steady(rectangle_mesh(1.0, 1.0, nx, ny), soil(name), free_drainage=("bottom",), atmospheric_boundary={
+            "top": AtmosphericBoundary(potential_inward_volumetric_flux=factor * SOILS[name][4])})
+
+
+def test_g14_a_drain_whose_soil_cannot_carry_the_inflow_has_no_steady_state():
+    """Review E1: 0.5 m sand over 0.5 m clay loam, free drainage under the clay loam, inflow twice its Ks: the drain
+    takes at most the clay loam's Ks, so no steady state exists; refused before Newton, without advice that cannot
+    help."""
+    mesh = regions(column(40), lambda c: c[:, 1] < 0.5)
+    text = refusal(mesh, {"upper": soil("sand"), "lower": soil("clayloam")},
+                   inward_volumetric_flux={"top": 2 * SOILS["clayloam"][4]}, free_drainage=("bottom",))
+    assert "no steady state exists" in text and "continuation step" not in text, text
+    assert "give the soil an air_entry_head" not in text and "run solve_richards" not in text, text
