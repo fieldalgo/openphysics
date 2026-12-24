@@ -703,8 +703,8 @@ def test_the_mesher_s_findings_are_the_document_s(name, monkeypatch):
     from simcase import thermal_regions as tr
     build = tr.build_region_mesh
 
-    def left_out(handoff, limits=None):
-        out = build(handoff, limits)
+    def left_out(handoff, *args, **kwargs):
+        out = build(handoff, *args, **kwargs)
         handoff.notes.append("geometry.features: a piece of 'x' is left out of the mesh")
         return out
     monkeypatch.setattr(tr, "build_region_mesh", left_out)
