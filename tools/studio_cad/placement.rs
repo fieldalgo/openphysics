@@ -9,6 +9,7 @@
 //! qualified by the instance (`<instance>:<reference>`). The worker never moves an instance: it
 //! checks the assembly constraints against the stored placements, finds the touching and
 //! overlapping pairs among every placed body, and builds one PLC of all of them.
+use super::model::{Model, Place};
 use super::{Error, FixedTemperature, document, features, faces, mesh_input, plc, replay_commands, sketch};
 use document::{AssemblyConstraint, Document, Placement};
 use kernel::api::record::Vec3;
@@ -265,12 +266,36 @@ fn prefixed(e: Error, at: &str) -> Error {
     Error { path: e.path.map(|p| format!("{at}{p}")), ..e }
 }
 
+/// A reply per size, in the order of the sizes: a `taken` one where there is one, else `model` sampled at the next of
+/// `requests`, kept in `kept` for next time.
+pub fn model_replies(
+    model: &Model,
+    requests: &[plc::Request],
+    taken: Vec<Option<Value>>,
+    kept: &[Option<mesh_input::MeshInput>],
+    fixed: &[FixedTemperature],
+    others: &[String],
+) -> Vec<Result<Value, Error>> {
+    let mut fresh = requests.iter();
+    let each = |(i, taken): (usize, Option<Value>)| match taken {
+        Some(reply) => Ok(reply),
+        None => {
+            let reply = model.sampled(fresh.next().expect("a request for every size not kept"))?;
+            if let Some(Some(kept)) = kept.get(i) {
+                kept.keep(&reply, fixed, others);
+            }
+            Ok(reply)
+        }
+    };
+    taken.into_iter().enumerate().map(each).collect()
+}
+
 /// The reply to an assembly document (protocol 9), or to a `--plc` request for one. `document::read`
 /// has checked the grammar, the references, the limits of section 9 and the IDs (version 13 section
 /// 11); the unresolved items, the constraint faces and placements and the meeting of bodies are
 /// checked here. A `--plc` request gives one reply per size (`--h-list`), each kept in `kept` in the order of
 /// the sizes, except where one stands for every size (a refusal before the sampling).
-pub fn replay(doc: Document, requests: Option<Vec<plc::Request>>, kept: Vec<Option<mesh_input::MeshInput>>) -> Result<Vec<Result<Value, Error>>, Error> {
+pub fn replay(doc: Document, requests: Option<Vec<plc::Request>>, kept: Vec<Option<mesh_input::MeshInput>>, place: Option<Place>) -> Result<Vec<Result<Value, Error>>, Error> {
     let request = requests.as_ref().and_then(|r| r.first().copied());
     let unit = doc.unit.clone();
     // version 16 section 4.2.4: the assembly's own files, which its part definitions' imports may name
@@ -308,6 +333,12 @@ pub fn replay(doc: Document, requests: Option<Vec<plc::Request>>, kept: Vec<Opti
         return Ok(taken.into_iter().flatten().map(Ok).collect());
     }
     let requests = requests.map(|r| r.into_iter().zip(&taken).filter(|(_, t)| t.is_none()).map(|(r, _)| r).collect::<Vec<_>>());
+    // the model kept for another size (model.rs)
+    if let (Some(requests), Some(place)) = (&requests, &place) {
+        if let Some(model) = place.take(&fixed, &others, &super::face_sizes(&doc.conditions, scale)?) {
+            return Ok(model_replies(&model, requests, taken, &kept, &fixed, &others));
+        }
+    }
     let part_ids: Vec<String> = doc.parts.iter().map(|p| p.id.clone()).collect();
     // Each part definition replayed once (section 9), F counted times its instances and refused
     // above the limit with the assembly's running F.
@@ -570,64 +601,13 @@ pub fn replay(doc: Document, requests: Option<Vec<plc::Request>>, kept: Vec<Opti
                     .with_params(json!({"reason": "contact", "constraint": c.id, "faces": c.faces})));
             }
         }
-        // each size in turn, in the order of the sizes: a kept reply where there is one
-        let mut fresh = requests.into_iter();
-        let each = |request: plc::Request, kept: Option<&mesh_input::MeshInput>| -> Result<Value, Error> {
-            let sizing = plc::Sizing { h: request.h_mm, tolerance: Some(request.curve_tolerance_mm.unwrap_or(plc::DEFAULT_CURVE_TOLERANCE_MM.min(request.h_mm))), edge_points: request.edge_points, contact_pairs: request.contact_pairs };
-            // a face sampled on its spline although the kernel reads it as a torus counts as free-form (version 16 sections
-            // 6.3 and 11), with this size's tolerance and first chord, as its sampling has them
-            let loose = plc::loose_faces(&kernels, &sizing, &meeting);
-            if let Some(refused) = plc::on_loose_torus(&ids, &name, &meeting, &loose, sizing.tolerance, &|_| false) {
-                return Err(refused);
-            }
-            match plc::plc(&ids, &kernels, &meeting, &name, sizing)? {
-                Ok(built) => {
-                    let mut reply = reply.clone();
-                    reply["bodies"] = json!(out);
-                    reply["plc"] = built;
-                    if let Some(kept) = kept {
-                        kept.keep(&reply, &fixed, &others);
-                    }
-                    Ok(reply)
-                }
-                // more triangles than the sampling may make (cad_document_v16.md section 21.1): no face is to blame
-                Err(plc::Unsampled(_, count, Some(plc::TRIANGLES), _)) => Err(plc::too_many_triangles(count)),
-                // a contact on free-form faces that are not the same
-                Err(plc::Unsampled(_, _, Some(cause @ (plc::APART | plc::RIM)), Some(off))) => Err(plc::off_partner(&kernels, &ids, &name, cause, &off)),
-                // the sampling and the contacts above do not agree on a shared face
-                Err(plc::Unsampled(k, face, Some(plc::UNSHARED), _)) => {
-                    let pair = meeting.contact_at(k, face).map_or([ids[k], ids[k]], |c| [ids[c.a], ids[c.b]]);
-                    Err(Error::coded("CAD_MESH_UNSUPPORTED", format!("The contact area of two bodies cannot be computed at face {}.", name(k, face)))
-                        .with_params(json!({"reason": "contact", "bodies": pair, "face": name(k, face)})))
-                }
-                // A thin penetration (section 7): the face that cannot be sampled lies in a contact.
-                Err(plc::Unsampled(k, face, cause, off)) => match meeting.contacts.iter().find(|c| {
-                    (c.a == k && c.pieces_a.iter().any(|p| p.face == face)) || (c.b == k && c.pieces_b.iter().any(|p| p.face == face))
-                }) {
-                    Some(c) => Err(contact(c)),
-                    None => {
-                        let mut params = json!({"reason": "surface", "face": name(k, face)});
-                        if let Some(cause) = cause {
-                            params["cause"] = json!(cause);
-                        }
-                        // cause off_surface: how far the edge's sample lies off the face, and the edge's faces
-                        if let Some(off) = off {
-                            params["distance_mm"] = json!(off.distance);
-                            params["edge_faces"] = json!(off.edge_faces.iter().map(|&(k, f)| name(k, f)).collect::<Vec<_>>());
-                        }
-                        Err(Error::coded("CAD_MESH_UNSUPPORTED", format!("The worker cannot sample face {} for meshing.", name(k, face))).with_params(params))
-                    }
-                },
-            }
-        };
-        return Ok(taken
-            .into_iter()
-            .enumerate()
-            .map(|(i, t)| match t {
-                Some(reply) => Ok(reply),
-                None => each(fresh.next().expect("a request for every size not kept"), kept.get(i).and_then(Option::as_ref)),
-            })
-            .collect());
+        reply["bodies"] = json!(out);
+        let model = Model::new(reply, &ids, &kernels, meeting, &name, &|_| false, true);
+        let replies = model_replies(&model, &requests, taken, &kept, &fixed, &others);
+        if let Some(place) = place {
+            place.keep(&model);
+        }
+        return Ok(replies);
     }
     // The display mesh: each part body's mesh once, moved per instance.
     let mut meshes: HashMap<(usize, usize), Value> = HashMap::new();
