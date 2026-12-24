@@ -290,7 +290,11 @@ def case(**options):
 def test_b7_the_solution_is_that_of_the_solver_without_the_order(monkeypatch):
     from scipy.sparse.linalg import splu
     _mesh, r = case()
-    monkeypatch.setattr(_moving_frame3d, "factored", lambda matrix, load, _points, _nodes: splu(matrix).solve(load))
+
+    def factored(matrix, load, _points, _nodes):
+        lu = splu(matrix)
+        return lu.solve(load), lu.solve
+    monkeypatch.setattr(_moving_frame3d, "factored", factored)
     _mesh, plain = case()
     frame = ~np.isnan(r.frame_displacement)
     assert np.linalg.norm(r.acoustic_pressure - plain.acoustic_pressure) <= 1e-9 * np.linalg.norm(plain.acoustic_pressure)
