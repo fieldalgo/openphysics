@@ -686,6 +686,8 @@ class CoupledSystem:
 
     def newton_step(self, splu, J, vector):
         """(step, lu) with J step = -vector after one step of iterative refinement; RuntimeError when J is singular.
+        J may have further unknowns after the velocities, pressures and temperatures: the parts' absolute pressures of
+        galerkin.low_mach_buoyant_flow.
 
         A J large enough is factored by nested dissection with diagonal pivots; when that step does not solve every
         equation to 1e-10 of its terms, and when J is small, with partial pivoting. splu: SciPy's, as the calling
@@ -702,12 +704,16 @@ class CoupledSystem:
             pressure[len(self.free_u):len(self.free_u) + len(self.free_p)] = True
             points, edges = self.mesh.nodes, self.space.edges
             points = np.concatenate([points, 0.5 * (points[edges[:, 0]] + points[edges[:, 1]])])
-            self.elimination = Elimination(points[nodes], nodes, pressure)
+            fields = np.arange(len(nodes))
+            self.elimination = Elimination(points[nodes], nodes, pressure, kept=fields,
+                                           tail=np.arange(len(nodes), J.shape[0]))
+        sizes = [len(self.free_u), len(self.free_p), len(self.free_t)]
+        sizes.append(J.shape[0] - sum(sizes))
         if self.elimination.pays(J):
             try:
                 with np.errstate(all="ignore"):                    # a wrong factor may overflow
                     step, lu = solution(self.elimination.factor(splu, J))
-                    if balanced(J, step, -vector, (len(self.free_u), len(self.free_p), len(self.free_t))):
+                    if balanced(J, step, -vector, sizes):
                         return step, lu
             except RuntimeError:
                 pass
