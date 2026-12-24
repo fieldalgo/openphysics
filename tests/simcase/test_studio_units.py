@@ -42,6 +42,8 @@ EXAMPLES = ROOT / "examples" / "simcase"
 JSON_BODY = {"content-type": "application/json"}
 HEADLESS = {"electric.steady2d", "joule.steady2d", "joule.temperature2d", "mechanics.elasticity2d",
             "mechanics.thermoelastic2d", "em.eddy_current_axisymmetric", "em.tm0_axisymmetric",
+            # the 3D page opens and runs these through its own routes
+            "thermal.steady3d", "mechanics.elasticity3d",
             "mechanics.buckling3d", "mechanics.harmonic3d", "mechanics.transient3d",
             "mechanics.transient_thermoelastic3d",
             "flow.stokes2d",
@@ -173,7 +175,7 @@ OPTICAL_EXAMPLES = [name for name in STUDIO_EXAMPLES
 
 def test_the_round_trip_covers_the_studio_examples():
     # every em.modes2d, em.cavity3d and heat example has a Studio validation route
-    assert len(STUDIO_EXAMPLES) == 29 and len(OPTICAL_EXAMPLES) == 16, STUDIO_EXAMPLES
+    assert len(STUDIO_EXAMPLES) == 27 and len(OPTICAL_EXAMPLES) == 16, STUDIO_EXAMPLES
     assert {"soi_strip.json", "cavity_box.json", "thermal_regions.json",
             "transient_thermal_uniform.json"} <= set(STUDIO_EXAMPLES)
 
