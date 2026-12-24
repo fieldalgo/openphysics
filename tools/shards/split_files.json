@@ -40,6 +40,17 @@
    "split": false,
    "why": "its two tests use the same cached solves (_calculated of test_laplace_corner_linear_field.py)"
   },
+  "tests/galerkin/test_low_mach_buoyant_flow.py": {
+   "split": true,
+   "why": "the caches only spare repeats within a process: a part that needs a value (the V6 cavities, the V5 pairs, the V11 base run, the manufactured fields) computes it itself, as each test does when run alone; the slow tests' times here are those of single runs (the V6 injections and injection m include the 1/64 cavities they read)",
+   "shares": [
+    "cache test_low_mach_buoyant_flow.py:_V11_BASE",
+    "cache test_low_mach_buoyant_flow.py:_V5",
+    "cache test_low_mach_buoyant_flow.py:_V6",
+    "cache buoyant_low_mach_cases.py:_MMS_CACHE",
+    "cache buoyant_flow_variable_cases.py:_MMS_CACHE"
+   ]
+  },
   "tests/galerkin/test_magnetostatics3d_derivatives.py": {
    "split": true,
    "why": "the cache only spares repeats within a process: a part that needs a value computes it itself, as every test did before the cache",
