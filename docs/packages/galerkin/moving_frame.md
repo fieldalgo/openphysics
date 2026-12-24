@@ -3,7 +3,8 @@
 [한국어](../../locales/ko/pages/packages/galerkin/moving_frame.md)
 
 The [equivalent fluids](porous_acoustics.md) hold the frame of a foam still, or let it drift with the air. `galerkin.porous_acoustics.MovingFrame` gives it stiffness and mass: the frame can ring, follow a vibrating wall and
-carry a film that is glued to it. It goes into `porous_regions` of [`solve_boundary_layer_acoustics`](thermoviscous_acoustics.md), beside gas and beside regions with a rigid or limp frame, in planar meshes and in round ones (r, z).
+carry a film that is glued to it. It goes into `porous_regions` of [`solve_boundary_layer_acoustics`](thermoviscous_acoustics.md), beside gas and beside regions with a rigid or limp frame, in planar meshes and in round ones (r, z),
+and of [`solve_acoustic_pressure_3d`](acoustics3d.md) ([in three dimensions](#in-three-dimensions)).
 
 **When it is worth it:** for stiff foams near the frame's resonance, for films and sheets bonded to an absorber, and for panels that vibrate under one. For a bare soft wool at rest the limp frame is within 0.01 to 0.03 of it
 ([table](porous_acoustics.md#when-the-frame-matters)). It asks for three numbers a data sheet seldom has: Young's modulus, Poisson's ratio and loss factor of the frame.
@@ -58,11 +59,36 @@ for name, material, mounting in (
 - Towards gas, another porous region, a pressure or an impedance the frame is free, and p and the total flow are continuous. **A rigid or limp region beside it does not hold the frame.** Two moving frames that touch are bonded to each other.
 - A layer that stands off its wall is drawn with the gap.
 - In a round mesh the axis needs no entry: the frame moves along it alone. `frame_displacement` is then (u_r, u_z) and the loss `frame_dissipation` in W.
-- Refused: 3D solves, an interior impedance or a perforated plate on a moving frame, a sheet with anything but gas on its other side, and a frame lighter than the gas.
+- Refused: an interior impedance or a perforated plate on a moving frame, a sheet with anything but gas on its other side, and a frame lighter than the gas.
 - `PorousMaterialWarning` comes when an edge is longer than 1/|k| of the slowest wave in the frame. That is the shear wave, far shorter than sound: at 1000 Hz 12 mm in the fibrous material below, 343 mm in air. A Young's modulus given in kPa or MPa asks for a very fine mesh, and the message says so.
 - `PorousMaterialWarning` also comes when ρ₁/(1 − φ) is above 10⁴ kg/m³, more than any usual solid: `frame_mass_density` is the **bulk** density of the dry foam. With the solid's 1100 kg/m³ in place of 46 the example would absorb 0.589, not 0.285.
 
 The result has `frame_displacement` (m, complex, on the nodes and then the edge midpoints as the pressure; nan where no frame moves) and `frame_dissipation_per_depth` (W/m), the part of `porous_dissipation_per_depth` that is lost in the frame's own stress.
+
+## In three dimensions
+
+`solve_acoustic_pressure_3d(QuadraticMesh3D(mesh), ..., porous_regions={"foam": MovingFrame(...)}, bonded_walls=..., sliding_walls=..., surface_mass_density=...)` takes the same material and the same three arguments, with these differences:
+
+- **Ten-node tetrahedra only.** Linear ones are far too stiff for the bending and shear of a frame and are refused.
+- A sliding wall is flat and **may face any way**; one tag may hold several flat parts, and a curved wall is refused. Every exterior face beside the frame needs an entry, tagged or not.
+- `surface_mass_density` takes names of `interior_faces` or `interface_names`. The nodes there are doubled, as under a [plate](perforated_plates.md#in-three-dimensions).
+- The result has `frame_displacement` (N, 3), and `frame_dissipation` (W), a part of `porous_dissipation`.
+- Not with `solver="gmres"` or `pml`.
+
+**It is a large solve**: four unknowns per node of the foam, factored directly on one core. Measured on a cube of foam with 50 mm sides:
+
+| Unknowns | Mesh, divisions per side | Time | Memory |
+|---|---|---|---|
+| 16,898 | regular, 8 | 3 s | 0.6 GB |
+| 56,450 | regular, 12 | 29 s | 2.4 GB |
+| 133,122 | regular, 16 | 159 s | 7.2 GB |
+| 17,314 | unstructured, 8 | 7 s | 0.8 GB |
+| 44,734 | unstructured, 11 | 50 s | 2.6 GB |
+| 91,390 | unstructured, 14 | 214 s | 6.6 GB |
+| 89,378 | regular with nodes shifted by up to 12 %, 14 | 390 s | 8.4 GB |
+
+Above **150,000 unknowns** it refuses, with the count, the memory and the time it would take. A 200 mm panel of 50 mm foam fits only with edges of about 10 mm, which is enough for the fibrous material below up to about 200 Hz and for the stiff foam up to about 650 Hz (`PorousMaterialWarning` says so). What helps: planes of symmetry as sliding walls (two of them leave a
+quarter of the panel), a coarser mesh in the gas, or a planar or round model. The unknowns are ordered by nested dissection. Scaled from the table, the limit is about 13 GB and ten minutes on an unstructured mesh, 8.5 GB and three on a regular one. A solution whose backward error stays above 1e-10 after partial pivoting is not returned.
 
 ## Equations
 
@@ -78,7 +104,7 @@ Quadratic elements for u and p. Under a sheet of mass m per area the gas, the fr
 ## What the model leaves out
 
 - **The numbers of the frame are uncertain.** For the stiff foam at its resonance, E 20 to 25 % off moves the absorption by 0.06; half or twice the loss factor by −0.07 and +0.10. E measured at 5 Hz is not E at 1000 Hz: foams stiffen with frequency. Give the values for the frequency you solve.
-- Isotropic frame; glass wool and rock wool are softer across their layers. No frame bonded to an elastic solid, no 3D form. JSON documents take it by [`"frame": "moving"`](../simcase/acoustics_porous_regions.md#a-frame-that-moves).
+- Isotropic frame; glass wool and rock wool are softer across their layers. No frame bonded to an elastic solid. JSON documents take it by [`"frame": "moving"`](../simcase/acoustics_porous_regions.md#a-frame-that-moves).
 - **No measurement of such a layer was compared.** The reference is Biot's older form in two displacements, written separately with none of the solver's coefficients. An error in Biot's theory or in the pore formulas, which both use, would not show. Doutres and others report that 20 mm of the two
   materials on a vibrating wall ring around 200 and 1000 Hz; the reference gives 222 and 1033 Hz.
 
@@ -114,5 +140,21 @@ Round meshes, the same materials. The closed form of the round mode J₀(kr) wit
 | A6 a foam plug glued to its tube, 4 mm elements against half the size (L2) | 1e-2 | 8.7e-4 |
 
 The plane wave alone would not do: without the part (u_r / r)² of the strain energy it stays right in both materials, and without the whole of u_r / r it stays right in the fibrous one. The round mode shows both.
+
+Tetrahedra, the same materials. The mode cos(πx/H) cos(πy/H) of a square duct has the closed form of the planar cross mode with k² = 2(π/H)²:
+
+| Check | Threshold | Measured |
+|---|---|---|
+| B1 plane wave, bare and with a film: impedance; displacement of the face | 5e-3; 1e-2 | 1.2e-5; 1.8e-4 |
+| B2 the mode of the square duct, H = 40 mm, 5 mm elements: bare; with a film | 1e-2 | 5.8e-3; 9.1e-3 |
+| B3 order of B2 | ≥ 2.7 | 3.23 to 3.87 |
+| B4 a foam block in a corner against the planar solve (L2): pressure; displacement | 5e-3; 1e-2 | 1.5e-4; 3.9e-3 |
+| B5 a duct turned by 30 degrees about two axes, with and without a film | 1e-9 | 7.7e-14 |
+| B6 power balance; loss in the frame against its strain energy, computed apart | 1e-10; 1e-8 | 4.8e-11; 5.8e-15 |
+| B6 3D solves without a moving frame | identical bytes | identical |
+| B7 against the solve without the ordering; the limit just inside and outside | 1e-9; exact | 6.1e-14; met |
+| a wall that vibrates under the foam: sound power at a ρc end | 5e-3 | 6.3e-7 |
+
+B2 was first run through 8 mm of gas and **missed 1e-2 in two of its four cases**, with 1.2e-2 and 2.3e-2 at the two lowest frequencies; the gas was shortened to 2 mm afterwards. The mode dies out along the gas, which magnifies the error of the mesh: through 8 mm, elements of 3.3 mm in place of 5 mm give 2.4e-3 and 4.7e-3, order 3.9.
 
 Literature: M. A. Biot, *J. Acoust. Soc. Am.* **28**, 168, 1956; N. Atalla, R. Panneton, P. Debergue, *J. Acoust. Soc. Am.* **104**, 1444, 1998.

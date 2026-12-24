@@ -76,7 +76,7 @@
 
 ## 움직이는 골격
 
-기본으로 흡음재의 골격은 멈춰 있고, 재료에 `frame_mass_density`가 있으면 공기와 함께 떠다닙니다. 평면과 축대칭 [`acoustics.thermoviscous2d`](acoustics_thermoviscous2d.md) 문서에서는 골격에 강성도 줄 수 있습니다. 그러면 골격이 공진하고, 진동하는 벽을 따라가고, 필름을 떠받칩니다
+기본으로 흡음재의 골격은 멈춰 있고, 재료에 `frame_mass_density`가 있으면 공기와 함께 떠다닙니다. 평면과 축대칭 [`acoustics.thermoviscous2d`](acoustics_thermoviscous2d.md) 문서와 [3D](#3d에서-움직이는-골격)에서는 골격에 강성도 줄 수 있습니다. 그러면 골격이 공진하고, 진동하는 벽을 따라가고, 필름을 떠받칩니다
 ([언제 중요한가](../galerkin/porous_acoustics.md#골격이-중요할-때), [모델](../galerkin/moving_frame.md)). [`bonded_film_absorber.json`](../../../../../../examples/simcase/bonded_film_absorber.json)은 표면에 필름을 붙인 단단한 폼 50 mm입니다.
 
 ```json
@@ -103,7 +103,21 @@
 
 - `moving`에는 `frame_mass_density`, `frame_youngs_modulus`, `poisson_ratio`(0–0.45), `mechanical_loss_factor`(0–1)가 필요합니다. 폼을 이루는 고체가 아니라 **마른 폼 전체**의 값입니다. `frame_youngs_modulus`가 1 kPa–10 MPa를 벗어나면 `W-MAGNITUDE`가 나옵니다. 다공성 재료의 `youngs_modulus`는 거절합니다.
 - 결과에 `porous_dissipation_per_depth`의 일부인 `frame_dissipation_per_depth`와, 저장 필드의 `frame_displacement`(움직이는 골격이 없는 곳은 nan)가 더해집니다.
-- 축대칭 문서에서 축은 `frame_mounting`에 적지 않습니다. 3D 문서는 `moving`을 거부하고, 움직이는 골격 위의 판과 스크린도 거부합니다.
+- 축대칭 문서에서 축은 `frame_mounting`에 적지 않습니다. 움직이는 골격 위의 판과 스크린은 거부합니다.
+
+### 3D에서 움직이는 골격
+
+`acoustics.pressure3d`도 같은 키를 받습니다. 시트는 3D의 [타공판](acoustics_perforated_plates.md)처럼 두 영역의 이름을 적습니다.
+
+```json
+"frame_mounting": {"z1": "bonded", "left": "sliding", "right": "sliding", "bottom": "sliding", "top": "sliding"},
+"bonded_sheets": {"film": {"between": ["gas", "foam"], "surface_mass_density": "0.5 kg/m^2"}}
+```
+
+- 관의 옆면처럼 경계가 골격 밖까지 이어져도 됩니다. 골격 옆 부분만 붙듭니다. `sliding` 경계는 방향이 자유롭고 평평한 부분으로 이루어져야 하며, 굽은 경계는 거부합니다.
+- **이때 문서는 10절점 사면체로 풀지만 꼭짓점의 값을 저장합니다.** 파일의 `acoustic_pressure`와 `frame_displacement`는 꼭짓점 사이에서 선형이라 해보다 거칩니다. 요약에도 그렇게 적습니다(`saved_fields`). 흡음 계수와 파워는 해 자체에서 구합니다.
+- `porous_dissipation`의 일부인 `frame_dissipation`(W)이 그 옆에 나옵니다.
+- 한도: 미지수 150,000개. 코어 하나로 **주파수마다** 약 13 GB와 10분입니다([크기](../galerkin/moving_frame.md#3차원)). 넘으면 `mesh.element_size`에서 그 수와 메모리, 시간을 알리고 거부합니다.
 
 ## 경고와 거절
 
@@ -152,6 +166,8 @@
 | D10 모든 거부와 경고; 크기 제한은 변위까지 셈 | 정확히 일치 | 모두 |
 
 코드에 일부러 넣은 오류 열세 개가 모두 검사에 걸립니다.
+
+3D에서는 367 Hz의 단단한 폼 50 mm를 5 mm 요소로 풉니다. 문서와 그 메시 위의 엔진은 1e-12 안에서 같습니다. 맨 층과 필름의 흡음률은 문턱 5e-3에 측정 4.3e-7, 폼 아래에서 진동하는 벽의 소리는 문턱 1e-2에 측정 6.6e-7입니다.
 
 ## 한계
 

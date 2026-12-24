@@ -19,7 +19,7 @@ from .quadratic_mesh3d import TET10_EDGES
 
 _EDGE = {frozenset(pair): 4 + i for i, pair in enumerate(TET10_EDGES.tolist())}
 #: the local nodes of each face of a tetrahedron: corners, then the midpoints 01, 12, 20
-_FACE_NODES = np.array([[a, b, c, _EDGE[frozenset((a, b))], _EDGE[frozenset((b, c))], _EDGE[frozenset((c, a))]]
+FACE_NODES = np.array([[a, b, c, _EDGE[frozenset((a, b))], _EDGE[frozenset((b, c))], _EDGE[frozenset((c, a))]]
                         for a, b, c in OUTWARD_FACES.tolist()])
 
 
@@ -85,7 +85,7 @@ def _groups(cells, near, keys, key, corner_count, on, cut_faces):
     items, nodes = [], []
     for side in slots:
         t, k = side // 4, side % 4
-        at = _FACE_NODES[k][:, :corner_count]
+        at = FACE_NODES[k][:, :corner_count]
         node = cells[near[t][:, None], at]
         turn = np.argsort(node, axis=1)
         items.append(np.take_along_axis(t[:, None] * local + at, turn, axis=1))
