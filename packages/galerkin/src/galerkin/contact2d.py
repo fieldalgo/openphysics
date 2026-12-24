@@ -1884,6 +1884,8 @@ class _FiniteStrain2D:
         self.mu = (np.concatenate([np.full(c, v) for c, v in zip(counts, mu_pair)]) if self.frictional
                    else np.zeros(self.m))
         self.c = max(s["e_max"] for s in self.systems) / min(float(pr["_length"].min()) for pr in first["pairs"])
+        #: whether the round-off of the forces counts the displacement at its full size (see rounded)
+        self.full_round_off = False
 
     # -- bulk
     def body(self, b):
@@ -1907,6 +1909,14 @@ class _FiniteStrain2D:
             v = u[self.body(b)].reshape(-1, 2)
             w[self.body(b)] = (v - v.mean(axis=0)).ravel()
         return w
+
+    def rounded(self, u):
+        """The displacement whose last digit is the round-off of the bulk forces, eps |K| |rounded(u)|. A stored
+        displacement is rounded at its full size, the common translation of its body included, so that is |u|. The
+        deviation from the body's mean is too small for a body that travels, and an iteration that has converged can
+        then stay above its floor for good. It is kept for every path that settles with it, so that those answers
+        do not change by a bit; _finite_strain_solve sets full_round_off where one does not."""
+        return u if self.full_round_off else self.deviation(u)
 
     def predictor(self, u_prev, values, values_prev, df):
         """The contact-free tangent predictor: each body's mean prescribed increment is a translation (the tangent
@@ -2122,7 +2132,7 @@ class _FiniteStrain2D:
         return force
 
     def floor(self, noise, rows, scale_l, geo):
-        """One unit of round-off of the scaled residual: eps (|f_int| + |K| |u - mean| + |contact force|) of each free
+        """One unit of round-off of the scaled residual: eps (|f_int| + |K| |u| + |contact force|) of each free
         row over that row's force scale (at most ROW_FLOOR by the scale's construction), and eps c max|x| max(weight)
         over the multiplier scale (x relative to the slave body)."""
         eps, tiny = np.finfo(float).eps, np.finfo(float).tiny
@@ -2244,11 +2254,11 @@ class _FiniteStrain2D:
             # force scale of each free row: its load, contact force and absolute internal force
             # sum_e A |P_iJ| |dN/dX_J| (which, unlike the internal force, does not vanish at equilibrium); row by row,
             # so that a small contact force on rows of small stress is not measured against a large bulk stress
-            # elsewhere; at least the row's round-off (eps (|f_int| + |K| |u - mean| + |contact force|)) over
+            # elsewhere; at least the row's round-off (eps (|f_int| + |K| |u| + |contact force|), see rounded) over
             # ROW_FLOOR, and at least ROW_SHARE of the largest row scale, so that a row of (nearly) no stress (a
             # free surface in uniaxial stress) is not asked for more than the solve can resolve. The line search's
             # merit takes the largest row scale as one scale.
-            noise = (absolute + abs(K) @ np.abs(self.deviation(u)) + np.abs(force))[free]
+            noise = (absolute + abs(K) @ np.abs(self.rounded(u)) + np.abs(force))[free]
             rows = np.maximum(np.maximum(np.maximum(np.abs(f[free]), absolute[free]), np.abs(force[free])),
                               np.finfo(float).eps * noise / ROW_FLOOR)
             rows = np.maximum(rows, ROW_SHARE * float(rows.max(initial=0.0)))
@@ -2448,7 +2458,13 @@ def _finite_strain_solve(steps, plane, material, mu_value):
         v_target = np.concatenate([s["values"] for s in d["systems"]])
         s_target = _rigid_shifts(d)
         origin = dict(state)
-        state, record, halvings, wslip, slip_inc = advance(origin, f_target, v_target, s_target, index, 1.0)
+        try:
+            state, record, halvings, wslip, slip_inc = advance(origin, f_target, v_target, s_target, index, 1.0)
+        except ContactConvergenceError:
+            if eng.full_round_off:
+                raise
+            eng.full_round_off = True             # this step again, and the rest of the path, with the full round-off
+            state, record, halvings, wslip, slip_inc = advance(origin, f_target, v_target, s_target, index, 1.0)
         # a large step (a change of the Green-Lagrange strain above LARGE_STEP) is solved again in two sub-steps; a
         # different answer means the step may have reached another equilibrium
         growth = max(float(np.abs(_green_lagrange(bk, state["u"][eng.body(b)])
