@@ -110,7 +110,7 @@ export function repairLines(repaired){
  const n=(k,en,ko)=>{if(Number.isFinite(r[k])&&r[k]>0)out.push({en:`${en}: ${r[k]}`,ko:`${ko}: ${r[k]}`});};
  if(r.healed===true)out.push({en:'Tolerance-scale defects healed first',ko:'허용오차 규모의 결함을 먼저 고침'});
  n('rebuilt','Faces rebuilt','다시 만든 면');n('sewn','Free-edge pairs sewn','꿰맨 열린 모서리 쌍');
- n('moved_vertices','Vertices moved onto their curves','곡선 끝으로 옮긴 꼭짓점');n('grown_vertices','Vertex tolerances grown','허용오차를 늘린 꼭짓점');
+ n('moved_vertices','Corners moved onto their edges','모서리 위로 옮긴 꼭짓점');n('grown_vertices','Vertex tolerances grown','허용오차를 늘린 꼭짓점');
  n('grown_edges','Edge tolerances grown','허용오차를 늘린 모서리');
  if(Number.isFinite(r.largest_gap_mm)&&r.largest_gap_mm>0)out.push({en:`Largest gap closed: ${fmt(r.largest_gap_mm,3)} mm`,ko:`메운 가장 큰 틈: ${fmt(r.largest_gap_mm,3)} mm`});
  return out;
@@ -201,7 +201,7 @@ function noteList(notes,word,className){
   else li.append(word(n.en,n.ko));
   // version 16 section 4.5: an issue that came more than once, and the kernel's message beside the words
   if(n.times)li.append(el('span',{className:'muted cad-step-times'},word(` (${n.times} times)`,` (${n.times}번)`)));
-  if(!n.verbatim&&n.text)li.append(' ',el('details',{className:'cad-step-reader'},el('summary',{},word('Reader text','읽기 원문(영어)')),el('span',{translate:false},n.text)));
+  if(!n.verbatim&&n.text)li.append(' ',el('details',{className:'cad-step-reader'},el('summary',{},word('The file reader\'s own words (English)','파일 읽기의 원문(영어)')),el('span',{translate:false},n.text)));
   ul.append(li);
  }
  return ul;
@@ -325,8 +325,8 @@ export function chooseSolids(reply,fileName,word,{repair=false,accept=false,asse
    // the tests by name and number; the kernel's own messages are in the row's check note
    const checks=checkNames(offer.checks);
    nameCell.append(el('br'),el('label',{className:'cad-step-repair-offer'},box,' ',offer.hand_over&&apexHandOver(offer.checks)
-    ?word(`Import with a repair that sets the cones' apex rows exactly onto their apex, moving a point up to about ${offer.gap_mm} mm, which the kernel's check finds off the apex; the faces, edges and tolerances stay as they are, and if the solid still fails the check the import is refused`,
-     `커널 검사가 꼭짓점에서 벗어났다고 보는 원뿔의 꼭짓점 행을 꼭짓점에 정확히 옮기는 수리와 함께 가져오기(점이 최대 약 ${offer.gap_mm} mm 움직임). 면, 모서리, 공차는 그대로이며, 그래도 검사를 통과하지 못하면 가져오기가 거부됩니다`)
+    ?word(`Import with a repair that closes the tips of its cones exactly, where the CAD kernel's check finds them very slightly open, moving a point by at most about ${offer.gap_mm} mm; the faces, edges and tolerances stay as they are, and if the solid still fails the check the import is refused`,
+     `CAD 커널 검사가 아주 살짝 벌어져 있다고 보는 원뿔 끝을 정확히 닫는 수리와 함께 가져오기(점이 최대 약 ${offer.gap_mm} mm 움직임). 면, 모서리, 공차는 그대로이며, 그래도 검사를 통과하지 못하면 가져오기가 거부됩니다`)
     :offer.hand_over
     ?word(`Import with a repair that closes gaps of up to about ${offer.gap_mm} mm, which the kernel's check finds wider than its tolerance; the faces stay as they are, and if the solid still fails the check the import is refused`,
      `커널 검사가 허용 오차보다 넓다고 보는 약 ${offer.gap_mm} mm까지의 틈을 닫는 수리와 함께 가져오기. 면은 그대로이며, 그래도 검사를 통과하지 못하면 가져오기가 거부됩니다`)
@@ -336,7 +336,7 @@ export function chooseSolids(reply,fileName,word,{repair=false,accept=false,asse
     :word(`Import with a repair at a sewing gap of about ${offer.gap_mm} mm (an estimate; if the shell does not close, the import is refused)`,
      `틈 약 ${offer.gap_mm} mm로 꿰매는 수리와 함께 가져오기(추정값이며, 셸이 닫히지 않으면 가져오기가 거부됩니다)`)));
    // the kernel's tests by name and number, under the reader's text (the words above say what they find)
-   if(offer.hand_over&&checks)nameCell.append(' ',el('details',{className:'cad-step-reader cad-step-offer-tests'},el('summary',{},word('Reader text','읽기 원문(영어)')),el('span',{translate:false},checks)));
+   if(offer.hand_over&&checks)nameCell.append(' ',el('details',{className:'cad-step-reader cad-step-offer-tests'},el('summary',{},word('The file reader\'s own words (English)','파일 읽기의 원문(영어)')),el('span',{translate:false},checks)));
   }
   // version 16 section 4.9: the user accepts a solid that fails only the tests the section lets through; the
   // import then carries "accept": "kernel_check" and every result that uses the body says so
