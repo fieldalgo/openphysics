@@ -547,14 +547,22 @@ def stored_grid_at(grid, points):
                                    fill_value=None)(points)
 
 
+#: post hoc (2026-12-24, not the gate): the L1 errors of rho at n = 64. An order from two coarse levels lets a defect pass that is small
+#: beside their errors, and the ladder's finest pair, 64 -> 128, is a study run
+VORTEX_64 = {("none", False): 1.19048e-3, ("none", True): 1.25036e-3,
+             ("venkatakrishnan", False): 1.18814e-3, ("venkatakrishnan", True): 1.24974e-3}
+
+
 def vortex_ladder(limiter, jitter, record_property, levels=(32, 64, 128)):
-    """V1's ladder: L1 errors of rho and the observed orders, each level recorded."""
+    """V1's ladder: L1 errors of rho and the observed orders, each level recorded; the error at n = 64 is that of ``VORTEX_64`` to 1 %."""
     import time
     errors = []
     for n in levels:
         start = time.perf_counter()
         result, _mesh, error = vortex_run(n, limiter, jitter=jitter)
         errors.append(error)
+        if n == 64:
+            assert abs(error / VORTEX_64[limiter, jitter] - 1) <= 0.01, error
         record_property(f"n{n}", {"l1_rho": error, "steps": result.step_count,
                                   "seconds": round(time.perf_counter() - start, 1),
                                   "first_order_cells": result.first_order_cells})

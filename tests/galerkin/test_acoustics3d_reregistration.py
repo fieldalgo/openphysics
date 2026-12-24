@@ -31,6 +31,11 @@ def orders(errors):
 
 # -- R3-C1-a ---------------------------------------------------------------------------------------------------------
 
+#: post hoc (2026-12-24, not the gate): the errors at P1 n = 160 and P2 n = 80. Without the finest pair the orders let a defect pass four
+#: times as large as before; these errors do not
+C1A = {1: 8.59272e-3, 2: 6.97994e-3}
+
+
 @pytest.mark.slow
 def test_r3_c1a_smooth_pulse_ladders_reach_second_order():
     p1 = [tc.c1_error(n, 1, 0.5, power=4) for n in (80, 160)]
@@ -38,6 +43,7 @@ def test_r3_c1a_smooth_pulse_ladders_reach_second_order():
     print(f"R3-C1-a: P1 {p1} orders {orders(p1)}; P2 {p2} orders {orders(p2)}")
     assert orders(p1)[-1] >= 1.8, p1
     assert orders(p2)[-1] >= 1.8, p2
+    assert abs(p1[-1] / C1A[1] - 1) <= 0.01 and abs(p2[-1] / C1A[2] - 1) <= 0.01, (p1, p2)
 
 
 # -- R3-C5 -----------------------------------------------------------------------------------------------------------
