@@ -303,7 +303,7 @@ documents, `E-PATH-STOPPED` and `W-P1-LOCKING` of `mechanics.finite_strain_plast
 `W-FREQUENCY-ROUNDING`, `W-MODEL-ERROR` and `W-NO-EFFECT` of `mechanics.state_space3d` (which also raises `W-P1-LOCKING`),
 `W-LAMINAR-LIMIT` and `W-PRESCRIBED-FLOW` of the flow documents,
 `W-CURRENT-STEP` of `em.transient_eddy3d`, `W-PHASE-STEP` of `thermal.phase_change2d`, `W-INFLOW-NO-INLET` of
-`species.transport2d`, `W-WAVELENGTH-MESH` of `em.driven3d` and `em.cavity3d`, `W-MOVING-AXIAL-FIELD` of `em.moving_conductor3d`, `W-BOUNDARY-LAYER-MESH`, `W-BOUNDARY-LAYER-RANGE` and `W-TRANSMISSION-END` of
+`species.transport2d`, `W-WAVELENGTH-MESH` of `em.driven3d` and `em.cavity3d`, `W-MOVING-AXIAL-FIELD` of `em.moving_conductor3d`, `W-PORT-NEAR` of `em.driven3d`, `W-BOUNDARY-LAYER-MESH`, `W-BOUNDARY-LAYER-RANGE` and `W-TRANSMISSION-END` of
 `acoustics.thermoviscous2d`, `W-RESOLUTION` of `mechanics.phase_field_fracture2d`, `W-MESH-CHANGE` and `W-PEAK-UNBOUNDED` of the documents that take `results.mesh_check`, and `W-FSI-INTERFACE-POWER` and
 `I-FSI-THIN-SOLID` of `fsi.steady2d` and `fsi.transient2d`, `W-RICHARDS-PONDING`,
 `W-RICHARDS-HEAD-NOT-LEVEL` and `I-RICHARDS-SUBSTEPS` of `flow.richards2d`, the eleven misuse, low-Mach, end-time and weak-shock codes of

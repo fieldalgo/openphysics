@@ -37,6 +37,7 @@ python -m simcase run examples/simcase/em_driven3d_dielectric_slab.json -o out/s
 | `ports` | Boundary names (box tags, named selections, provenance names), in S-matrix order. At least one. A port name names VTU arrays, so it holds letters, digits, `_`, `-` and `.` only. |
 | `absorbing` | Boundary names with the first-order absorbing condition. Optional. |
 | `element_order` | `1` (Whitney edges, the default) or `2` (second-order Nédélec). |
+| `accept` | `{code: reason}`: acknowledges the run's `W-PORT-NEAR` or `W-WAVELENGTH-MESH`, so that `run --strict` passes it. Optional. |
 | `materials.*.relative_permittivity` | A number or `{re, im}` with Im ≥ 0 (loss). |
 
 Every other outer face is a perfect electric conductor. The solver takes μr = 1, so
@@ -85,6 +86,31 @@ in half its width, order 2 at 4.2 mm, gives |S11| 0.162 where a fine mesh gives 
 Before, 52 of 60 random guides were off by more than 0.05, up to 1.4, in silence. So the warning finds a wrong answer nearly
 always, and the size it gives is a first step: halve `element_size` once more, or go to `element_order` 2, and compare. A guide
 in resonance between two reflections can be off by more than the estimate.
+
+## Is a port far enough from the dielectric?
+
+An obstacle that does not fill the cross-section, or not evenly, sends out higher modes besides TE10. They die away along the
+guide, but a port that is near absorbs what is left with the constant of TE10, which is wrong for them. The solve then
+converges to a wrong scattering matrix: with a slab of half the width 0.2 widths from the ports it was 0.54 off on a mesh whose
+own error was 2e-4. A run measures the higher modes on each port and warns with `W-PORT-NEAR` (at `physics.<name>.ports`;
+`--strict` ends with 3) when
+
+```text
+sum over ports and modes of |gamma - beta| / (2 beta) |c|^2 / (a b / 2) > 0.03
+```
+
+for some driven port, with c the mode's amplitude on the port, gamma its own constant and beta that of TE10, over the modes
+of cutoff wavenumber up to 5.5 pi / a. The message says how much empty guide to add at which port. A slab over the whole
+cross-section makes no higher modes and may be as near as you like.
+
+| Judged on 191 new random guides (dielectric boxes over a part of the width, the height or both, or over all; 0.03 to 1.2 widths from the ports) | Threshold | Measured |
+|---|---|---|
+| ports that absorb each mode by its own constant change S by more than 0.05, without the warning | none | 0 of 36 (the largest change was 0.79) |
+| they change it by less than 0.01, with it | ≤ 5 % | 0 of 119 |
+| 58 warned guides solved again with the lengths to try | no warning, change ≤ 0.05 | **not met**: 1 still warns; the largest change is 0.042 |
+
+The length assumes that the obstacle sends out the same modes when the port moves, which a strong one near a resonance need
+not do. Solve again with the lengths: a warning that stays names what is left. No run changes its scattering matrix for this.
 
 ## Results
 
