@@ -1,0 +1,9 @@
+# Added
+
+## English
+
+- `simcase` Studio: **self-weight and a uniform acceleration in CAD structural studies.** A `structural` or `thermo_structural` study's `acceleration_m_s2` (CAD document version 16 section 19) loads every solved body with its density times the vector, so gravity along −z is `[0, 0, -9.80665]`; a part that is itself accelerated by a takes −a. With a study's `bodies`, only the listed bodies' weight is applied. A solved body without a density is refused before meshing with `CAD_MATERIAL_PROPERTY` `density`, whose `bodies` lists every such body. It works at element order 1, 2 and curved, with the study's own heat, a named heat study and the coupled thermo-elastic loop, where the weight acts from the first solve. The record gives each body's `weight_n` and the total `weight_n`, and the force balance holds with it. A zero vector, like no key, gives today's record. `simcase.solve_linear_elastic3d`, `LinearElastic3D` and `solve_linear_elastic3d_p2` take `body_force_density`. [Version 16 section 19](docs/packages/simcase/cad_document_v16.md#19-self-weight-and-a-uniform-acceleration).
+
+## 한국어
+
+- `simcase` Studio: **CAD 구조 연구의 자중과 균일 가속도.** `structural`이나 `thermo_structural` 연구의 `acceleration_m_s2`(CAD 문서 버전 16 19절)는 푸는 모든 바디에 밀도와 그 벡터의 곱을 하중으로 줍니다. 따라서 −z 방향 중력은 `[0, 0, -9.80665]`이고, 부품 자신이 a로 가속되면 −a를 씁니다. 연구에 `bodies`가 있으면 지정한 바디의 무게만 가해집니다. 밀도가 없는 푸는 바디는 메시 전에 `CAD_MATERIAL_PROPERTY` `density`로 거부되며, `bodies`가 그런 바디를 모두 적습니다. 요소 차수 1, 2와 곡선 요소에서, 연구 자체의 열, 이름 붙인 열 연구, 결합 열탄성 루프에서 쓸 수 있고, 결합 루프에서는 첫 풀이부터 무게가 작용합니다. 기록은 바디마다 `weight_n`과 합계 `weight_n`을 주고, 힘의 평형은 그것을 넣고 성립합니다. 영 벡터는 키가 없을 때처럼 지금과 같은 기록을 줍니다. `simcase.solve_linear_elastic3d`, `LinearElastic3D`, `solve_linear_elastic3d_p2`가 `body_force_density`를 받습니다. [버전 16 19절](packages/simcase/cad_document_v16.md#19-자중과-균일-가속도).

@@ -80,10 +80,11 @@ def amg_available():
 def solve_linear_elastic3d_p2(quadratic, mesh, vertex_supports, prescribed_displacement, youngs_modulus, poisson_ratio,
                               traction=None, temperature=None, stress_free_temperature=None,
                               linear_expansion_coefficient=None, direct_fallback=True, preconditioner="diagonal",
-                              time_limit_s=None):
+                              time_limit_s=None, body_force_density=None):
     """Small-strain elasticity on ``quadratic`` (``quadratic_mesh3d(mesh)``), thermo-elastic with a ``temperature``
     in K at every one of its nodes. Moduli in Pa, displacements in m and tractions in Pa as
     ``solve_linear_elastic3d`` takes them, but ``prescribed_displacement`` is per (ten-node mesh node, component).
+    ``body_force_density`` (N/m³): a constant (3,) vector or one per tetrahedron (T, 3), the consistent ten-node load.
 
     ``vertex_supports``, the same supports on the vertices of ``mesh``, is what the rigid-motion check reads: the
     rule and the ``ValueError`` of ``solve_linear_elastic3d``. ``direct_fallback`` False ends a solve whose
@@ -101,6 +102,8 @@ def solve_linear_elastic3d_p2(quadratic, mesh, vertex_supports, prescribed_displ
     common = dict(youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio,
                   prescribed_displacement=prescribed_displacement, traction=traction or None,
                   direct_fallback=direct_fallback, preconditioner=preconditioner)
+    if body_force_density is not None:
+        common["body_force_density"] = np.asarray(body_force_density, dtype=float)
     from galerkin.elasticity3d import iteration_time_limit
     with iteration_time_limit(duration=time_limit_s):
         if temperature is None:
