@@ -399,11 +399,12 @@ def _saved_arrays(cavity, node_coordinates, complex_layout, walls=None) -> dict:
 CELLS_PER_WAVELENGTH = {"walls": 6.0, "lossless walls": 3.0}
 
 
-def warn_wavelength(doc, cavity, element_size=None) -> None:
+def warn_wavelength(doc, cavity, element_size=None, bounds=()) -> None:
     """``W-WAVELENGTH-MESH`` when a mode of ``cavity`` has fewer cells per wavelength than ``CELLS_PER_WAVELENGTH``, judged
     at the highest returned frequency in each tetrahedron's own material, along the axis where the cell is longest.
-    ``element_size`` (m) is that of a document meshed by it; a box says its ``subdivision_count``."""
-    from math import ceil
+    ``element_size`` (m) is that of a document meshed by it; a box says its ``subdivision_count``, one that keeps the faces
+    of its objects, whose ``bounds`` are ((low, high) in m for x, y and z) from the box's corner, on grid planes."""
+    from math import ceil, gcd
 
     from physmat.units import Diagnostic
     from scipy.constants import speed_of_light
@@ -430,7 +431,12 @@ def warn_wavelength(doc, cavity, element_size=None) -> None:
         path = "mesh.subdivision_count"
         given = [int(v) for v in doc.si["mesh"]["subdivision_count"]]
         lengths = np.ptp(np.asarray(cavity.mesh.nodes, dtype=float), axis=0)
-        advice = f"subdivision_count {[max(n, ceil(length / target)) for n, length in zip(given, lengths)]} or more"
+        advised = []
+        for axis, (n, length) in enumerate(zip(given, lengths)):
+            step = n // gcd(n, *(round(v / length * n) for of in bounds for v in of[axis]))      # the coarsest grid that fits
+            advised.append(max(n, step * ceil(length / target / step)))
+        advice = f"subdivision_count {advised} or more" + (
+            " (counts that keep the objects' faces on grid planes)" if bounds else "")
     else:
         path = "mesh.element_size"
         # the longest cells are about 1.25 element_size long along an axis; a box side can keep them shorter than that
@@ -442,7 +448,9 @@ def warn_wavelength(doc, cavity, element_size=None) -> None:
     accepts = getattr(getattr(doc, "_resolution", None), "accepts", None) or {}
     name = next(iter(doc.si["physics"]))
     reason = {**(accepts.get(f"physics.{name}") or {}), **(accepts.get(path) or {})}.get(found.code)
-    doc.diagnostics.append(found if reason is None else acknowledge(found, reason))
+    found = found if reason is None else acknowledge(found, reason)
+    if not any((d.code, d.path, d.message) == (found.code, found.path, found.message) for d in doc.diagnostics):
+        doc.diagnostics.append(found)
 
 
 def run_cavity(doc: Document, *, verbose: bool = True) -> "CavityRunResult":
@@ -484,7 +492,7 @@ def run_cavity(doc: Document, *, verbose: bool = True) -> "CavityRunResult":
     # the solver's box starts at the origin; the domain's nodes are its nodes plus the domain origin (D14)
     node_coordinates = cavity.mesh.nodes + np.array(box.origin)
     timings = {"mesh_and_solve": time.perf_counter() - start}
-    warn_wavelength(doc, cavity)
+    warn_wavelength(doc, cavity, bounds=[of for of, _name in inputs.boxes])
     result = CavityRunResult(doc, cavity, timings, [], node_coordinates)
     result.log = [results_common.log_header(doc).rstrip("\n"), *result.result_lines()]
     if verbose:
