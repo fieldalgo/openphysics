@@ -116,6 +116,7 @@ export const KOREAN=Object.freeze({
  "W-PENETRATION":"벌칙 접촉의 침투가 접촉면 크기의 정해진 비율을 넘음.",
  "W-PHASE-STEP":"한 시간 걸음 안에서 많은 절점이 완전히 녹거나 얼었음.",
  "W-PIECE-DROPPED":"가는 조각 한도보다 작은 조각을 메시에서 뺌.",
+ "W-PLATE-MESH":"판의 메시가 너무 거칠거나 칸이 너무 길어 처짐이나 모멘트가 틀림.",
  "W-PM-ROUNDING":"형상 값이 pm 격자로 1e-3 pm 이상 옮겨짐.",
  "W-PRESCRIBED-FLOW":"경계를 지나는 풀린 유량이 지정한 속도의 유량과 다름.",
  "W-PRESTRESS-SUPPORT-RELEASED":"초기 응력의 정적 해가 잡은 성분을 좌굴이나 진동에서는 잡지 않음. 그 반력이 일정한 하중으로 남는다고 봄.",
