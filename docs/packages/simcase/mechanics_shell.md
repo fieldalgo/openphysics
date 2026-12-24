@@ -86,8 +86,11 @@ The same board with other supports, w being the load per metre of length:
 - **A supported side cannot lift off.** With the back held too, the two back corners are held down, as by
   screws. A board that only lies there lifts at those corners and sags more.
 - `W-PLATE-THICK` comes when the board is thicker than half the length between its held sides, which is mostly a thickness or a
-  rectangle in the wrong unit. Below that limit plate theory was within 10 % of exact 3D elasticity for 199 of 200 random plates
-  on four sides; the last, nearly incompressible and close to the limit, was 16 % off. Shells are not checked.
+  rectangle in the wrong unit. Shells are not checked.
+- **How far off a thick plate is.** The limit of 0.5 and the bound of 10 % were set before measuring, and the bound is registered,
+  not met: of 200 random plates below the limit, on four supported sides under a sine load, one was 16 % off exact 3D elasticity
+  (thickness 0.486 of the span, Poisson's ratio 0.446). The other 199 were within 10 %. From a thickness equal to the span on, all
+  of 200 were 18 % or more off. Solve a plate near the limit as a body, with `mechanics.elasticity3d`.
 
 ## Keys
 
