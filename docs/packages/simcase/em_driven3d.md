@@ -70,13 +70,17 @@ C (k h)^(2p) k^2 V / (2 beta A),   C = 0.02 at element_order p = 1, 3e-4 at p = 
 
 with k = 2π √Re ε_r / λ in the tetrahedron's own material, h its mean edge, V its volume, β the TE10 constant there and A the
 port's area. A lossy region counts over the length in which the wave decays. The message names the region that costs most and
-a size to try. **C is chosen, not derived:** on hollow guides the error scatters by a factor of 50 about it.
+a size to try, at order 2 where order 1 would need more unknowns than the kind takes. **C is chosen, not derived:** on hollow guides the error scatters by a factor of 50 about it.
 
 | Judged on new random guides (120 solved: hollow, one slab, two slabs, an absorbing end; ε_r 1 to 10) | Threshold | Measured |
 |---|---|---|
 | off by more than 0.05 without the warning | none | **not met**: 3 of 36, off by 0.051 to 0.056 |
 | off by 0.01 or less with it | ≤ 5 % | **not met**: 5 of 50 |
-| the 53 warned guides solved again at the size to try | no warning, off by ≤ 0.05 | **not met**: 3 still warn, the largest error is 0.105 |
+| 53 of the 58 warned guides solved again at the size to try (the other 5 were refused, `E-MESH-COUNT`) | no warning, off by ≤ 0.05 | **not met**: 3 still warn, the largest error is 0.105 |
+
+**These numbers are for slabs that fill the cross-section.** A dielectric that fills a part of it guides the wave in itself, with
+more field there than the estimate assumes, and an error of 0.16 can stay silent: a 20 × 10 mm guide at 8.909 GHz with ε_r 9.25
+in half its width, order 2 at 4.2 mm, gives |S11| 0.162 where a fine mesh gives 0.325. Always compare two meshes there.
 
 Before, 52 of 60 random guides were off by more than 0.05, up to 1.4, in silence. So the warning finds a wrong answer nearly
 always, and the size it gives is a first step: halve `element_size` once more, or go to `element_order` 2, and compare. A guide
