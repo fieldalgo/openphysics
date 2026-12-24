@@ -157,6 +157,7 @@ The last draw of 40:
 | Case | Criterion | Measured |
 |---|---|---|
 | Pieces that lack nothing | no warning | 0 of 40 |
+| A reviewer's draw of 80 complete pieces under a varying body force, most hardly finer than the global mesh | no warning | **1 of 80** |
 | The same with three earlier forms of the rule, a draw of 40 each | no warning | **1 of 40 in each draw, not met** |
 | Left out, stress error of 5 % or more, something to compare | all warn | 36 of 36 |
 | Left out, stress error of 5 % or more, nothing to compare | `summary()` says so | 30 of 30 |
@@ -164,7 +165,8 @@ The last draw of 40:
 **It took seven draws, and the rule was changed after five of them**, each time to be judged on a new one. The first form named 39 of 49 omissions; the second, now also
 on uniform body forces, 47 of 50. With body forces that vary, a review found false warnings on every correct piece; the three draws after its correction had
 one false warning in 40 each, from a piece hardly finer than the global mesh and twice from a rule for body forces given twice, which is gone. With the final
-rule the earlier draws have no false warning either and miss nothing, but only the last one, with 8 boxes under a body force, judged it independently.
+rule the earlier draws have no false warning either and miss nothing, but only the last one, with 8 boxes under
+a body force, and the reviewer's draw judged it independently. In that draw a linear global mesh of 9 × 2 × 2 cells gave a false warning of a missing support.
 
 ## Limits
 
