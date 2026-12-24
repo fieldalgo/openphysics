@@ -32,7 +32,7 @@ from decimal import Decimal
 from fractions import Fraction
 from functools import lru_cache
 from importlib import resources
-from typing import Any
+from typing import Any, NamedTuple
 
 from physmat import units
 from physmat.units import Diagnostic
@@ -61,6 +61,27 @@ def _number(value) -> bool:
     return isinstance(value, (int, Decimal, float)) and not isinstance(value, bool)
 
 
+class TemperatureList(NamedTuple):
+    """A list of absolute temperatures as the reader converted it (``Resolution.temperature_lists``): its quantity
+    name, the value as written (a tagged array, a short list or a range ``[lo, hi]``) and, per element written,
+    ``(label, Conversion)``; the label is the element's place in the value (``values[2]``, ``[0]``) and the
+    conversion keeps the number and the unit as written (a tagged array's ``unit`` for each of its values)."""
+    quantity: str
+    written: Any
+    elements: tuple
+
+
+def _labels(data, head: str) -> list[str]:
+    """The place of every number of ``data`` (nested lists walked in order), each under ``head``."""
+    if isinstance(data, (list, tuple)):
+        return [label for i, x in enumerate(data) for label in _labels(x, f"{head}[{i}]")]
+    return [head]
+
+
+def _absolute_temperature(qo) -> bool:
+    return qo.unit == "K" and qo.kind == "absolute"
+
+
 class Resolution:
     """Everything the reader found about one document, complete or not."""
 
@@ -75,6 +96,9 @@ class Resolution:
         self.pm: dict[str, int] = {}
         self.authored: dict[str, Any] = {}
         self.conversions: dict[str, Any] = {}
+        #: every list of absolute temperatures the reader converted, by display path: a tagged array, a short list
+        #: or a range of a slot whose quantity is an absolute temperature (``TemperatureList``)
+        self.temperature_lists: dict[str, TemperatureList] = {}
         self.inputs: dict[str, dict] = {}
         self.defaults_applied: list[dict] = []
         self.spelling_fixes: list[dict] = []
@@ -841,6 +865,12 @@ class _Walker:
                     self.spelling_fix(path + [i], v, units.normalize(v))
         exact = [e.exact for e in c.entries]
         qo = units.quantity(name)
+        if _absolute_temperature(qo):
+            labels = _labels(value["values"], "values") if isinstance(value, dict) else _labels(value, "")
+            if len(labels) != len(c.entries):
+                labels = [f"[{i}]" for i in range(len(c.entries))]
+            self.r.temperature_lists[display_path(path)] = TemperatureList(qo.name, value,
+                                                                           tuple(zip(labels, c.entries)))
         out = [int(e) for e in exact] if qo.kind == "count" else list(c.values)
         self.record(path, exact, {"authored": copy.deepcopy(authored), "value": out, "unit": qo.unit}, record)
         return out
@@ -851,7 +881,7 @@ class _Walker:
             self.error("E-VALUE-FORM", path, f"a range is [lo, hi]: two quantity strings, lo may be null")
             return None
         lo_raw, hi_raw = value
-        out, exact = [], []
+        out, exact, read = [], [], []
         for i, v in enumerate(value):
             if v is None and i == 0:
                 out.append(None)
@@ -866,6 +896,10 @@ class _Walker:
                 return None
             out.append(c.value)
             exact.append(c.exact)
+            read.append((f"[{i}]", c))
+        if _absolute_temperature(units.quantity(name)):
+            self.r.temperature_lists[display_path(path)] = TemperatureList(units.quantity(name).name, value,
+                                                                           tuple(read))
         if exact[0] is not None and not exact[0] < exact[1]:
             self.error("E-DOMAIN", path, f"the range [{lo_raw}, {hi_raw}] needs lo < hi")
             return None
