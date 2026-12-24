@@ -29,8 +29,8 @@ __all__ = ["CombinationChecks", "DesignSpectrum", "ResponseSpectrum3DResult", "c
 
 COMBINATIONS = ("srss", "cqc")
 RIGID_RESPONSES = ("lindley_yow",)
-#: the lowest-frequency peak of a spectrum begins at the first breakpoint with this share of the largest Sa
-_PEAK_SHARE = 0.95
+#: a peak of a spectrum begins at the first breakpoint with this share of its largest Sa, and ends where Sa has fallen by this share
+_PEAK_SHARE, _PEAK_DROP = 0.95, 0.1
 
 
 def _damping_ratio(value, name="modal_damping_ratio"):
@@ -174,13 +174,24 @@ def _separated(values, rho, coefficient, residual):
     return np.sqrt(_combine(np.sqrt(1 - a * a) * values, rho) ** 2 + rigid ** 2)
 
 
+def _lowest_peak(spectrum, a0):
+    """Hz, where the lowest-frequency peak of a DesignSpectrum begins: a maximum above a0 after which Sa falls by a tenth before it
+    rises above it, or else the largest Sa."""
+    values = spectrum.spectral_acceleration_at(frequency=spectrum.frequency)
+    top = np.maximum.accumulate(values)
+    after = np.flatnonzero((top > a0) & (values < (1 - _PEAK_DROP) * top))
+    peak = top[after[0]] if after.size else values.max()
+    return float(spectrum.frequency[int(np.argmax(values >= _PEAK_SHARE * peak))])
+
+
 def rigid_response_coefficient(*, frequency, spectrum, zero_period_acceleration):
     """The Lindley-Yow rigid response coefficient alpha of modes at ``frequency`` (Hz): the zero-period acceleration
     (m/s^2) over Sa, at most 1, and 0 below the lowest-frequency peak of the ``spectrum`` (DesignSpectrum).
 
     Its share alpha R of a mode's peak R moves with the base; the rest, sqrt(1 - alpha^2) R, is periodic (NRC Regulatory
     Guide 1.92, revision 3, equations 6 and 9). Below the peak Sa falls again although such modes do not follow the base.
-    The peak begins at the first breakpoint with 95 % of the largest Sa.
+    That peak is the first maximum above the zero-period acceleration after which Sa falls by 10 % before it rises above it; it begins at
+    the first breakpoint with 95 % of its Sa.
     """
     f = _frequencies(frequency)
     if not isinstance(spectrum, DesignSpectrum):
@@ -189,9 +200,7 @@ def rigid_response_coefficient(*, frequency, spectrum, zero_period_acceleration)
     a0 = finite_scalar(zero_period_acceleration, "zero_period_acceleration")
     if a0 <= 0:
         raise ValueError("zero_period_acceleration must be positive: the rigid part of a mode is measured against it")
-    values = spectrum.spectral_acceleration_at(frequency=spectrum.frequency)
-    peak = spectrum.frequency[int(np.argmax(values >= _PEAK_SHARE * values.max()))]
-    return np.where(f >= peak, np.minimum(1.0, a0 / spectrum.spectral_acceleration_at(frequency=f)), 0.0)
+    return np.where(f >= _lowest_peak(spectrum, a0), np.minimum(1.0, a0 / spectrum.spectral_acceleration_at(frequency=f)), 0.0)
 
 
 @dataclass(frozen=True)
