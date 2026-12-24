@@ -83,7 +83,10 @@ def power(sectors):
 
 
 def _cell_conductivity(mesh, cells, conductivity, temperature):
-    """``f(cell)``: the conductivity of a cell in W/(m K), a k(T) model at the cell's mean temperature."""
+    """``f(cell)``: the conductivity of a cell in W/(m K), a k(T) model at the cell's mean temperature: a number, or the
+    matrix of a direction-dependent one, given as that matrix or as its values along the axes, for the whole mesh, per
+    region or per cell."""
+    dimension = np.shape(mesh.nodes)[1]
     regions, names = getattr(mesh, "regions", None), getattr(mesh, "region_names", None)
 
     def value(cell):
@@ -91,7 +94,11 @@ def _cell_conductivity(mesh, cells, conductivity, temperature):
         if hasattr(k, "evaluate"):
             return float(np.asarray(k.evaluate(np.array([temperature[cells[cell]].mean()]))).ravel()[0])
         k = np.asarray(k, dtype=float)
-        return float(k) if k.ndim == 0 else float(k[cell])
+        if k.ndim == 3 or (k.ndim == 1 and not isinstance(conductivity, Mapping) and len(k) == len(cells)):
+            k = k[cell]
+        if k.ndim == 0:
+            return float(k)
+        return (np.diag(k) if k.ndim == 1 else k)[:dimension, :dimension]
     return value
 
 
@@ -169,7 +176,8 @@ def corners(mesh, conductivity, fixed, convection, temperature, axisymmetric=Fal
 def _around(nodes, cells, near, key, far, held, conductivity_of, temperature):
     """``(((angle, conductivity), ...), energy)``: the cells ``near`` a corner ``key`` (a node, or the two of an edge in
     3D) from its fixed side round to the convective one, whose other node is ``far``, and the sum of k |grad T|^2 over
-    their areas (volumes). ``(None, 0)`` when that round meets no fixed side."""
+    their areas (volumes). ``(None, 0)`` when that round meets no fixed side. Where the conductivity depends on the
+    direction, the angles and conductivities are those of the equal problem in which it does not."""
     others = {cell: [n for n in cells[cell].tolist() if n not in key] for cell in near}
     origin = nodes[key[0]]
     axis = None if len(key) == 1 else (nodes[key[1]] - origin) / np.linalg.norm(nodes[key[1]] - origin)
@@ -186,12 +194,25 @@ def _around(nodes, cells, near, key, far, held, conductivity_of, temperature):
         a, b = others.pop(cell)
         following = b if a == far else a
         k = conductivity_of(cell)
-        cosine = float(np.clip(direction(far) @ direction(following), -1.0, 1.0))
-        sectors.append((math.acos(cosine), k))
+        first, second = direction(far), direction(following)
+        matrix = None if isinstance(k, float) else k
+        if matrix is None:
+            cosine = float(first @ second)
+        else:
+            # across the corner: a matrix K is a number, sqrt(det K), in the coordinates K^(-1/2) x
+            across = second - first * float(first @ second)
+            plane = np.stack([first, across / np.linalg.norm(across)])
+            flat = plane @ matrix @ plane.T
+            a, b = plane @ first, plane @ second
+            inverse = np.linalg.inv(flat)
+            cosine = float(a @ inverse @ b) / math.sqrt(float(a @ inverse @ a) * float(b @ inverse @ b))
+            k = math.sqrt(float(np.linalg.det(flat)))
+        sectors.append((math.acos(min(max(cosine, -1.0), 1.0)), k))
         corner = cells[cell]
         sides = nodes[corner[1:]] - nodes[corner[0]]
         gradient = np.linalg.solve(sides, temperature[corner[1:]] - temperature[corner[0]])
-        energy += k * float(gradient @ gradient) * abs(float(np.linalg.det(sides))) / math.factorial(len(sides))
+        along = float(gradient @ gradient) * k if matrix is None else float(gradient @ matrix @ gradient)
+        energy += along * abs(float(np.linalg.det(sides))) / math.factorial(len(sides))
         if held[following]:
             return tuple(reversed(sectors)), energy
         far = following
