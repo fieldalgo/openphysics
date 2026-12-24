@@ -8,8 +8,9 @@
         "dimension": "3d",
         "length_unit": "mm",
         "domain": {"xmin": -300, "xmax": 300, "ymin": -300, "ymax": 300, "zmin": -300, "zmax": 300},
-        "background": {"material": "air"},
+        "background": {"material": "air", "element_size": "40 mm"},
         "features": [
+          {"name": "near_air", "type": "box", "xmin": -120, "xmax": 120, "ymin": -120, "ymax": 120, "zmin": -120, "zmax": 120, "material": "air", "element_size": "17 mm"},
           {"name": "ball", "type": "sphere", "cx": 0, "cy": 0, "cz": 0, "r": 100, "material": "copper"}
         ]
       }
@@ -28,9 +29,8 @@
                               "angular_velocity": "0.6860126858 rad/s"}}
       },
       "applied_flux_density": ["1 mT", "0 mT", "0 mT"],
-      "flux_walls": ["x0", "x1", "y0", "y1", "z0", "z1"],
-      "accept": {"W-MOVING-RESOLUTION": "3.8 skin cells at 40 mm, below the warning's 4; the loss is -0.61 % from the closed-form sphere on this mesh"}
+      "flux_walls": ["x0", "x1", "y0", "y1", "z0", "z1"]
     }
   },
-  "mesh": {"element_size": "40 mm"}
+  "mesh": {"element_size": "17 mm"}
 }
