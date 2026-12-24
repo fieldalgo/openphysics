@@ -152,23 +152,31 @@ class Frames:
             for axis in range(3):
                 hold.hold(same, np.eye(3)[axis], value[axis])
 
-    def solve(self, system, load, pressure, fixed, scale, spread, origin, points):
+    def solve(self, system, load, pressure, fixed, scale, spread, origin, points, corrected):
         """(y, u): the unknowns y of the pressure and the displacement (3 m,), of the pressures' ``system`` y = ``load`` where ``fixed``
         ones keep ``pressure``. ``spread`` is T of p = T y or None, ``scale`` the size of each y; ``origin`` the node behind each
-        pressure and ``points`` the nodes, for the order of elimination."""
+        pressure and ``points`` the nodes, for the order of elimination. ``corrected(values, solve, held, free, others, load)`` gives the free
+        unknowns with the rounding of the gas's stiffness taken off: ``others(x)`` is what the coupling and the frame add to the
+        products of ``system``."""
         size = self.nodes
         coupling = self.turn.T @ self.coupling
         coupling = coupling if spread is None else coupling @ spread
-        whole = sp.bmat([[system, self.w2 * coupling.T], [self.w2 * coupling, self.w2 * (self.turn.T @ self.own @ self.turn)]], format="csr")
+        own = self.w2 * (self.turn.T @ self.own @ self.turn)
+        whole = sp.bmat([[system, self.w2 * coupling.T], [self.w2 * coupling, own]], format="csr")
         stiffness = np.tile(np.mean(self.stiffness.reshape(3, -1), axis=0), 3)
         typical = np.mean(np.abs(scale ** 2 * system.diagonal()))
         scale = np.concatenate([scale, np.sqrt(typical / (self.w2 * stiffness))])
         x, held = np.concatenate([pressure, self.value]), np.concatenate([fixed, self.held])
-        load = scale * (np.concatenate([load, np.zeros(3 * self.count)]) - whole @ x)
+        known, forces = x.copy(), np.concatenate([load, np.zeros(3 * self.count)])
+        load = scale * (forces - whole @ x)
+
+        def others(x):
+            return np.concatenate([self.w2 * (coupling.T @ x[size:]), self.w2 * (coupling @ x[:size]) + own @ x[size:]])
         whole = sp.diags(scale) @ whole @ sp.diags(scale)
         behind = np.concatenate([origin, np.tile(origin[self.dofs], 3)])
         free = np.flatnonzero(~held)
-        x[free] = scale[free] * factored(whole.tocsr()[free][:, free].tocsc(), load[free], points[behind[free]], behind[free])
+        found, solve = factored(whole.tocsr()[free][:, free].tocsc(), load[free], points[behind[free]], behind[free])
+        x[free] = corrected(scale[free] * found, lambda v: scale[free] * solve(scale[free] * v), known, free, others, forces)
         return x[:size], self.turn @ x[size:]
 
     def powers(self, p, u, omega):
@@ -205,8 +213,8 @@ def elimination(matrix, points, nodes):
 
 
 def factored(matrix, load, points, nodes):
-    """The solution of the symmetric ``matrix``, whose unknowns sit at ``points`` and belong to ``nodes``: factored in the order of
-    ``elimination`` with diagonal pivots, or, where that solution is not good, with partial pivoting in the same order. Without a
+    """The solution of the symmetric ``matrix`` and a function that solves for other loads. The unknowns sit at ``points`` and belong to
+    ``nodes``; factored in the order of ``elimination`` with diagonal pivots, or, where that solution is not good, with partial pivoting in the same order. Without a
     solution whose backward error is at rounding level there is none. ``lu.U`` is not read: SciPy
     copies the whole factor for it, nearly doubling the memory."""
     singular, error = "singular acoustic system: the frequency is a resonance of the cavity or of the frame in it", None
@@ -229,9 +237,13 @@ def factored(matrix, load, points, nodes):
             size = norm * float(np.abs(x).max()) + float(np.abs(load).max())
             error = float(np.abs(matrix @ x - load).max()) / size if size else 0.0
             if error <= LARGEST_BACKWARD_ERROR:
+                def solve(load, lu=lu):
+                    out = np.empty_like(x)
+                    out[order] = lu.solve(load[order])
+                    return out
                 out = np.empty_like(x)
                 out[order] = x
-                return out
+                return out, solve
     except MemoryError as exc:
         raise MemoryError(f"the direct solve of {matrix.shape[0]:,} unknowns with a moving frame did not fit in memory; it takes "
                           f"{cost(matrix.shape[0])}: {HELPS}") from exc

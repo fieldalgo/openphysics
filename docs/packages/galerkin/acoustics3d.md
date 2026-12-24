@@ -285,8 +285,8 @@ node, which leaves out the rounded sums of the assembled matrix. With a perfectl
 diagonal, `(K p)_i = Σ_j K_ij (p_j − p_i)`. When the correction this still asks for is at most 1e-8 of the largest pressure, the
 solution is returned as solved. Otherwise it is corrected with the same factor (a few steps of GMRES) until it settles. The
 frequency is refused when rounding can still move the pressure by more than 1e-6 of itself. Narrow and porous regions are
-corrected in the same way. **A solve with `interior_impedances` or a `MovingFrame` is not judged or corrected:** beside a resonance of a duct hundreds of times as
-long as wide its pressure can be as wrong as described above, without a sign of it.
+corrected in the same way. Solves with
+`interior_impedances` or a `MovingFrame` are corrected too ([below](#with-layers-and-moving-frames)).
 
 Criteria registered on 2026-12-24 before the implementation, for closed ducts of 5 to 5000 widths, P1 and P2, driven by a
 pressure or a velocity, rigid or with an impedance of 1e9 Pa s/m at the end, in metres and millimetres, ±1e-3 to ±1e-7 from the
@@ -317,6 +317,29 @@ Both tables were measured again on 2026-12-24 with the choice of order above; al
 their last digits from run to run, and the counts with them. With the nested-dissection order asked of every matrix (partial pivoting where that is within
 1e-12 of singular), half of the askew ducts gave 986 accepted, 1.4e-7 at most, and 14 refused, all within 5.9e-8 of the resonance. On 92 more solves
 within 1e-8 of it both orders refused the same 48, and the others were right to 2.0e-7.
+
+### With layers and moving frames
+
+A solve with `interior_impedances` has the pressures and the differences across the layers as unknowns; the forces of the gas come from the same
+pressure gradients, those of the layers from the differences themselves. Registered on 2026-12-24 before it was measured: 210 random ducts, 10 to 5000
+widths long, along the axes or askew, P1 and P2, with one or two layers of ±1j to ±1e6j Pa s/m, some with a small resistance, 1e-8 to 1e-2 from a
+resonance, against the same cut mesh in 80-bit arithmetic with the layers' terms written in the pressures:
+
+| Check | Criterion | Before | Measured on three kernels |
+|---|---|---|---|
+| Error of an accepted pressure | `<= 1e-6` | 230 of 703 above, up to 0.11 | met by all 2084: 4.0e-8 |
+| Error of the power lost in the layers, of the largest | `<= 1e-6` | up to 5.1e-2 | met: 4.3e-7 |
+| Refusals up to 1000 widths, 1e-4 or more from the resonance | none | none | met. Elsewhere 5 |
+| Solutions without a correction | same bits | | met |
+| Time without a correction, 11,664 to 31,250 nodes | at most 10 % more | | met: at most 8.0 % |
+
+About 9 % of the solves are left out, because the reference did not settle.
+
+A `MovingFrame` damps its duct, and with the flow resistivities of real absorbers the answers were right before. The mesh turned three times at random gives the
+exact answer again, so the spread is the rounding. On 120 ducts that end in a slab, 10 to 5000 widths long, with 0.01 to 1e5 Pa s/m², at the largest response and 1e-5 and
+1e-3 beside it, pressure and displacement spread by up to 4.3e-6 before (2 of 360 above 1e-6, both at 0.01 Pa s/m²) and by 1.4e-8 now, without a refusal. Of 18 more made afterwards at 0.01 Pa s/m², 1200 to 5000 widths long
+and at the largest response, the worst was 4.7e-5 before and 1.5e-9 now. Right answers keep
+their bits, at 1.5 to 4 % more time. The rounding of the frame's own stiffness is not taken off.
 
 `solver="gmres"` keeps its own tolerance and is not corrected: up to 1000 widths it was right to 6e-9 or stopped without a field.
 

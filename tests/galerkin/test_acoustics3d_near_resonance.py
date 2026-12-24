@@ -7,6 +7,7 @@ The reference is a dense solve written here in extended precision from the nodes
 """
 import numpy as np
 import pytest
+import scipy.linalg
 
 from galerkin import acoustics3d
 from galerkin.acoustics3d import PMLBox, solve_acoustic_pressure_3d
@@ -168,3 +169,112 @@ def test_a_frequency_that_cannot_be_resolved_is_refused():
     with pytest.raises(ValueError, match="singular acoustic system"):
         solve_acoustic_pressure_3d(duct.mesh, frequency=duct.resonance() * (1 + 1e-14), mass_density=DENSITY,
                                    speed_of_sound=SPEED, prescribed_acoustic_pressure={"x0": 1.0})
+
+
+# ----------------------------------------------------------------------------- thin layers inside, and moving frames
+
+@pytest.mark.skipif(np.finfo(EXTENDED).eps > 1e-18, reason="needs 80-bit extended precision")
+@pytest.mark.parametrize("impedance", [1500j, -40000j])
+def test_the_pressure_with_a_layer_inside_is_right_beside_a_resonance(impedance):
+    """Against a dense solve in extended precision of the duct cut in two, with the layer's term written in the pressures."""
+    duct = Duct(1000, askew=True)
+    mesh = duct.mesh
+    faces, count = mesh.faces()
+    faces = faces[count == 2]
+    faces = faces[np.all(np.abs(duct.along[faces] - 0.5) < 1e-9, axis=1)]
+    p = mesh.nodes[faces]
+    ahead = mesh.nodes[duct.along == 1].mean(axis=0) - mesh.nodes[duct.along == 0].mean(axis=0)
+    back = np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]) @ ahead < 0
+    faces[back] = faces[back][:, [0, 2, 1]]
+    layered = Mesh3D(mesh.nodes, mesh.tets, tagged_faces=mesh.tagged_faces, interior_faces={"layer": faces})
+    inputs = dict(mass_density=DENSITY, speed_of_sound=SPEED, prescribed_acoustic_pressure={"x0": 1.0}, interior_impedances={"layer": impedance})
+    first = solve_acoustic_pressure_3d(layered, frequency=50.0, **inputs)
+    one, two = first.interior_impedance_faces["layer"]
+    n = len(first.acoustic_pressure)
+    along = duct.along[first.node_origin]
+    stiffness, mass, layer = (np.zeros((n, n), dtype=EXTENDED) for _ in range(3))
+    for cell, (_tet, weighted, g) in zip(first.cells, duct.elements):
+        stiffness[np.ix_(cell, cell)] += weighted @ g.T
+        mass[np.ix_(cell, cell)] += np.linalg.norm(weighted[0]) / np.linalg.norm(g[0]) * EXTENDED(DENSITY) / (
+            EXTENDED(DENSITY) * EXTENDED(SPEED) ** 2) / 20 * (np.ones((4, 4)) + np.eye(4))
+    for a, b in zip(one, two):
+        x = mesh.nodes[first.node_origin[a]].astype(EXTENDED)
+        c = np.cross(x[1] - x[0], x[2] - x[0])
+        block = np.sqrt(c @ c) / 2 / 12 * (np.ones((3, 3)) + np.eye(3))
+        for rows, columns, sign in ((a, a, 1), (b, b, 1), (a, b, -1), (b, a, -1)):
+            layer[np.ix_(rows, columns)] += sign * block
+    free, held = np.flatnonzero(along > 0), np.where(along == 0, EXTENDED(1), EXTENDED(0))
+    by = 1 / EXTENDED((1j * impedance).real)                             # -1j w / Z = -w / (1j Z) * (1j)^2: real for a reactance
+    everything = [(cell, weighted, g) for cell, (_tet, weighted, g) in zip(first.cells, duct.elements)]
+
+    def operator(w):
+        return stiffness - w ** 2 * mass + w * by * layer
+
+    def left(p, w):
+        out = -w ** 2 * (mass @ p) + w * by * (layer @ p)
+        for cell, weighted, g in everything:
+            out[cell] += weighted @ (g.T @ (p[cell] - p[cell[0]]))
+        return out
+
+    def pressure(w):
+        p, matrix = held.copy(), operator(w)[np.ix_(free, free)]
+        for _ in range(6):
+            p[free] -= solve(matrix, left(p, w)[free])
+        return p
+    # the resonance nearest to 100 Hz: from the pencil in (p, w p) in double precision, then by inverse and Newton steps in extended
+    k, m, b = (block[np.ix_(free, free)].astype(float) for block in (stiffness, mass, by * layer))
+    zero, same = np.zeros_like(m), np.eye(len(m))
+    values = scipy.linalg.eigvals(np.block([[zero, same], [k, b]]), np.block([[same, zero], [zero, m]]))
+    nearest = int(np.argmin(np.abs(values - 2 * np.pi * 100)))
+    w = EXTENDED(values[nearest].real)
+    full = np.zeros(n, dtype=EXTENDED)
+    x = solve(operator(w)[np.ix_(free, free)], np.ones(len(free), dtype=EXTENDED))
+    full[free] = x / np.abs(x).max()
+    for _ in range(4):
+        w -= full @ left(full, w) / (full @ ((-2 * w * mass + by * layer) @ full))
+    for distance in (1e-6, -1e-7):
+        frequency = float(w / (2 * np.pi)) * (1 + distance)
+        found = solve_acoustic_pressure_3d(layered, frequency=frequency, **inputs)
+        expected = pressure(EXTENDED(2 * np.pi * frequency))
+        assert np.abs(found.acoustic_pressure - expected).max() <= 1e-6 * np.abs(expected).max()
+
+
+def test_an_almost_lossless_moving_frame_gives_one_answer_however_the_mesh_lies(monkeypatch):
+    from galerkin import _moving_frame3d
+    from galerkin.porous_acoustics import JohnsonChampouxAllard, MovingFrame
+    width = 1 / 3000
+    turn = np.linalg.qr(np.random.default_rng(3).normal(size=(3, 3)))[0]
+    turn[:, 0] *= np.sign(np.linalg.det(turn))
+    box = box_mesh(1.0, width, width, 10, 1, 1)
+    foam = (box.nodes[box.tets].mean(axis=1)[:, 0] > 0.9).astype(int)
+    tags = {tag: faces for tag, faces in box.tagged_faces.items() if tag in ("x0", "x1")}
+    for tag in ("y0", "y1", "z0", "z1"):
+        faces = box.tagged_faces[tag]
+        deep = box.nodes[faces][:, :, 0].mean(axis=1) > 0.9
+        tags |= {f"{tag}:gas": faces[~deep], f"{tag}:foam": faces[deep]}
+    absorber = JohnsonChampouxAllard(porosity=0.9, airflow_resistivity=0.01, tortuosity=1.1, viscous_characteristic_length=0.1,
+                                     thermal_characteristic_length=0.2, dynamic_viscosity=1.84e-5, thermal_conductivity=0.026,
+                                     specific_heat_capacity=1005.0, ambient_temperature=293.0)
+    inputs = dict(mass_density=DENSITY, speed_of_sound=SPEED, outward_normal_velocity={"x0": 1.0}, bonded_walls=("x1",),
+                  sliding_walls=tuple(tag for tag in tags if tag.endswith(":foam")), porous_regions={"foam": MovingFrame(
+                      absorber=absorber, frame_mass_density=50.0, frame_youngs_modulus=4e7, poisson_ratio=0.3, mechanical_loss_factor=0.0)})
+    straight, turned = (QuadraticMesh3D(Mesh3D(nodes, box.tets, regions=foam, region_names=["gas", "foam"], tagged_faces=tags))
+                        for nodes in (box.nodes, box.nodes @ turn.T))
+
+    def answer(mesh, frequency):
+        r = solve_acoustic_pressure_3d(mesh, frequency=frequency, **inputs)
+        return r.acoustic_pressure, r.frame_displacement
+    low, high = 150.0, 200.0
+    for _ in range(12):                                                  # towards the largest response
+        trial = np.linspace(low, high, 7)
+        best = int(np.argmax([np.abs(answer(straight, f)[0]).max() for f in trial]))
+        low, high = trial[max(best - 1, 0)], trial[min(best + 1, 6)]
+    peak = (low + high) / 2
+
+    def spread():
+        (p, u), (q, v) = answer(straight, peak), answer(turned, peak)
+        on = ~np.isnan(u[:, 0])
+        return max(np.abs(p - q).max() / np.abs(p).max(), np.abs(u[on] - v[on] @ turn).max() / np.abs(u[on]).max())
+    now = spread()
+    monkeypatch.setattr(acoustics3d, "_corrected", lambda solved, *a: (solved, 0.0))
+    assert now <= 1e-7 < spread() and _moving_frame3d.LARGEST_BACKWARD_ERROR == 1e-10

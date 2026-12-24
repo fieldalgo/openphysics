@@ -628,11 +628,12 @@ def _touch_absorbers(given, impedance, cut, fluids, rho, omega):
 
 
 def _solve_direct(matrix, rhs, points=None, layered=False):
-    """The solution of the sparse system, or the refusal of a resonance."""
-    sol = _direct_factor(matrix, points, layered).solve(rhs)
+    """(the solution of the sparse system, its factor), or the refusal of a resonance."""
+    lu = _direct_factor(matrix, points, layered)
+    sol = lu.solve(rhs)
     if not np.all(np.isfinite(sol)):
         raise ValueError("singular acoustic system: the frequency is a resonance of the cavity")
-    return sol
+    return sol, lu
 
 
 def _with_layers(system, fixed, cut, impedance, omega):
@@ -655,14 +656,35 @@ def _lost_in_layers(y, layers, impedance):
     return lost
 
 
-def _solve_with_jumps(system, rhs, pressure, fixed, cut, impedance, omega):
-    """(p, {tag: W}) of the cut mesh: ``system`` and ``rhs`` without the layers, ``pressure`` the values at ``fixed`` nodes."""
+def _products(jumps, layers, impedance, omega, elastic, rest):
+    """(elastic, rest) of ``_corrected`` for the unknowns of a cut mesh."""
+    def elastic_y(y):
+        return jumps.T.T @ elastic(jumps.T @ y)
+
+    def rest_y(y):
+        out = jumps.T.T @ (rest @ (jumps.T @ y))
+        for tag, (jump, mass) in layers.items():
+            out = out + 1j * omega / impedance[tag] * (jump.T @ (mass @ (jump @ y)))
+        return out
+    return elastic_y, rest_y
+
+
+def _solve_with_jumps(system, load, pressure, fixed, cut, impedance, omega, elastic, rest, resolved):
+    """(p, {tag: W}) of the cut mesh: ``system`` and ``load`` without the layers, ``pressure`` the values at ``fixed`` nodes. elastic, rest:
+    see ``_corrected``; resolved(left) refuses a solution that rounding can still move too far."""
     jumps, matrix, layers = _with_layers(system, fixed, cut, impedance, omega)
-    y, free = jumps.unknowns(pressure), np.flatnonzero(~fixed)
-    scale = jumps.scale(matrix, ~fixed)
-    rhs = scale * (jumps.T.T @ rhs - matrix @ y)
+    held, free = jumps.unknowns(pressure), np.flatnonzero(~fixed)
+    scale, load = jumps.scale(matrix, ~fixed), jumps.T.T @ load
+    rhs = scale * (load - matrix @ held)
     matrix = sp.diags(scale) @ matrix @ sp.diags(scale)
-    y[free] = scale[free] * _solve_direct(matrix.tocsr()[free][:, free].tocsc(), rhs[free])
+    sol, lu = _solve_direct(matrix.tocsr()[free][:, free].tocsc(), rhs[free])
+    y = held.copy()
+    y[free] = scale[free] * sol
+
+    elastic_y, rest_y = _products(jumps, layers, impedance, omega, elastic, rest)
+    y[free], left = _corrected(y[free], lambda r: scale[free] * lu.solve(scale[free] * r), held, free, elastic_y, rest_y, load, lambda y: jumps.T @ y,
+                               elastic.cancellation)
+    resolved(left)
     return jumps.T @ y, _lost_in_layers(y, layers, impedance)
 
 
@@ -741,13 +763,31 @@ def _frames(mesh, linear, quad, cut, porous_regions, fluids, moving, sheets, con
 _TURNED = [0, 2, 1, 5, 4, 3]
 
 
-def _solve_with_frames(system, rhs, pressure, fixed, cut, impedance, omega, frames, points):
-    """(p, u, {tag: W}): the pressure, the frames' displacement and the power lost in the layers. ``points`` are the nodes before the cut."""
+def _solve_with_frames(system, rhs, pressure, fixed, cut, impedance, omega, frames, points, elastic, rest, resolved):
+    """(p, u, {tag: W}): the pressure, the frames' displacement and the power lost in the layers. ``points`` are the nodes before the cut;
+    elastic, rest, resolved: see ``_solve_with_jumps``."""
+    def corrected_by(elastic_y, rest_y, spread):
+        size = len(pressure)
+
+        def run(values, solve, held, free, others, load):
+            nothing = np.zeros(len(held) - size, dtype=complex)
+
+            def beside(x):
+                out = -others(x)
+                out[:size] += rest_y(x[:size])
+                return out
+            values, left = _corrected(values, solve, held, free, lambda x: np.concatenate([elastic_y(x[:size]), nothing]), beside, load,
+                                      lambda x: spread(x[:size]), elastic.cancellation)
+            resolved(left)
+            return values
+        return run
     if cut is None:
-        y, u = frames.solve(system, rhs, pressure, fixed, np.ones(len(pressure)), None, np.arange(len(pressure)), points)
+        y, u = frames.solve(system, rhs, pressure, fixed, np.ones(len(pressure)), None, np.arange(len(pressure)), points,
+                            corrected_by(elastic, lambda p: rest @ p, lambda p: p))
         return y, u, {}
     jumps, matrix, layers = _with_layers(system, fixed, cut, impedance, omega)
-    y, u = frames.solve(matrix, jumps.T.T @ rhs, jumps.unknowns(pressure), fixed, jumps.scale(matrix, ~fixed), jumps.T, cut.origin, points)
+    y, u = frames.solve(matrix, jumps.T.T @ rhs, jumps.unknowns(pressure), fixed, jumps.scale(matrix, ~fixed), jumps.T, cut.origin, points,
+                        corrected_by(*_products(jumps, layers, impedance, omega, elastic, rest), lambda y: jumps.T @ y))
     return jumps.T @ y, u, _lost_in_layers(y, layers, impedance)
 class _Gradients:
     """The products of the stiffness int (1/rho) grad.grad from the pressure gradients of the elements, themselves from the
@@ -811,8 +851,14 @@ class _Differences:
 
 
 def _corrected_pressure(solved, lu, held, free, elastic, rest, load):
-    """``corrected`` for the free pressures of (stiffness - rest) p = load with the pressures ``held`` elsewhere. elastic: the
-    products of the stiffness, ``_Gradients`` or ``_Differences``."""
+    """``_corrected`` for the pressures themselves. elastic: ``_Gradients`` or ``_Differences``; rest: a matrix."""
+    return _corrected(solved, lu.solve, held, free, elastic, lambda p: rest @ p, load, lambda p: p, elastic.cancellation)
+
+
+def _corrected(solved, solve, held, free, elastic, rest, load, pressure, cancellation):
+    """``corrected`` for the ``free`` unknowns of elastic(y) - rest(y) = load with the values ``held`` elsewhere. solve: by the factor of
+    the free ones; elastic: the products of the stiffness; pressure(y): the pressures, by which sizes are judged; cancellation:
+    of ``_Gradients`` or ``_Differences`` for them."""
     zero = np.zeros(len(held), dtype=complex)
 
     def field(values, start):
@@ -820,18 +866,18 @@ def _corrected_pressure(solved, lu, held, free, elastic, rest, load):
         out[free] = values
         return out
 
-    def forces(p):
-        return (elastic(p) - rest @ p)[free]
+    def forces(y):
+        return (elastic(y) - rest(y))[free]
 
     def sizes(step, values):
         size = np.max(np.abs(step), initial=0.0)
-        return size / np.max(np.abs(field(values, held))) if size else 0.0
+        return np.max(np.abs(pressure(field(step, zero)))) / np.max(np.abs(pressure(field(values, held)))) if size else 0.0
 
     def moved(values):
-        p = field(values, held)
-        return np.finfo(float).eps * elastic.cancellation(p) * sizes(lu.solve(elastic(p)[free]), values)
+        y = field(values, held)
+        return np.finfo(float).eps * cancellation(pressure(y)) * sizes(solve(elastic(y)[free]), values)
 
-    return corrected(solved, lu.solve, lambda v: forces(field(v, held)) - load[free], lambda v: forces(field(v, zero)), sizes, moved)
+    return corrected(solved, solve, lambda v: forces(field(v, held)) - load[free], lambda v: forces(field(v, zero)), sizes, moved)
 
 
 def solve_acoustic_pressure_3d(mesh, *, frequency, mass_density, speed_of_sound, prescribed_acoustic_pressure=None,
@@ -972,10 +1018,22 @@ def solve_acoustic_pressure_3d(mesh, *, frequency, mass_density, speed_of_sound,
         nodes = np.unique(faces)
         p[nodes] = _complex_value(value, f"prescribed_acoustic_pressure[{tag!r}]")
         fixed[nodes] = True
+    elastic, rest = _Differences(k_mat) if pml is not None else _Gradients(linear, quad, inverse_density), omega ** 2 * m_mat + 1j * omega * b_imp
+
+    def resolved(left):
+        if left <= UNRESOLVED:
+            return
+        lengths = float(np.min(c)) / f / np.linalg.norm(np.ptp(given_mesh.nodes, axis=0))
+        why = (f"the wavelength is {lengths:.0f} times the length of this long, thin mesh with an absorbing layer" if pml is not None and lengths > 10
+               else f"the frequency {f:g} Hz is too close to a resonance of the cavity")
+        raise ValueError(f"singular acoustic system to double precision: {why}; rounding can still move the pressure by {left:.1e} of "
+                         f"itself, more than {UNRESOLVED:g}")
+
     if moving & set(fluids or {}):
         frames = _frames(given_mesh, linear, quad, cut, porous_regions, fluids, moving, sheets, contact, f, rho, velocity, [*pressure, *impedance],
                          tuple(bonded_walls), tuple(sliding_walls))
-        p, u, lost = _solve_with_frames(system, rhs, p, fixed, cut, layers if cut is not None else {}, omega, frames, given_space.nodes)
+        p, u, lost = _solve_with_frames(system, rhs, p, fixed, cut, layers if cut is not None else {}, omega, frames, given_space.nodes, elastic, rest,
+                                        resolved)
         frame, pores = frames.powers(p, u, omega)
         more = {} if cut is None else dict(interior_impedance_dissipation=lost, interior_transfer_impedance=layers,
                                            interior_impedance_faces=cut.faces, cells=cut.cells, node_origin=cut.origin)
@@ -985,7 +1043,7 @@ def solve_acoustic_pressure_3d(mesh, *, frequency, mass_density, speed_of_sound,
         return AcousticPressure3DResult(acoustic_pressure=p, porous_dissipation=_porous_dissipation(linear, quad, fluids, p, omega) + frame + pores,
                                         frame_displacement=shift, frame_dissipation=frame, **more)
     if cut is not None:
-        p, lost = _solve_with_jumps(system, rhs, p, fixed, cut, layers, omega)
+        p, lost = _solve_with_jumps(system, rhs, p, fixed, cut, layers, omega, elastic, rest, resolved)
         for array in (p, cut.cells, cut.origin, *(side for sides in cut.faces.values() for side in sides)):
             array.flags.writeable = False
         return AcousticPressure3DResult(
@@ -1009,18 +1067,9 @@ def solve_acoustic_pressure_3d(mesh, *, frequency, mass_density, speed_of_sound,
         p.flags.writeable = False
         return AcousticPressure3DResult(acoustic_pressure=p)
     nodes = linear.nodes if quad is None else quad.nodes
-    lu = _direct_factor(system[free][:, free].tocsc(), nodes[free], pml is not None)
-    sol = lu.solve(rhs[free])
-    if not np.all(np.isfinite(sol)):
-        raise ValueError("singular acoustic system: the frequency is a resonance of the cavity")
-    stiffness = _Differences(k_mat) if pml is not None else _Gradients(linear, quad, inverse_density)
-    sol, left = _corrected_pressure(sol, lu, p, free, stiffness, omega ** 2 * m_mat + 1j * omega * b_imp, 1j * omega * load)
-    if not left <= UNRESOLVED:
-        lengths = float(np.min(c)) / f / np.linalg.norm(np.ptp(nodes, axis=0))
-        why = (f"the wavelength is {lengths:.0f} times the length of this long, thin mesh with an absorbing layer" if pml is not None and lengths > 10
-               else f"the frequency {f:g} Hz is too close to a resonance of the cavity")
-        raise ValueError(f"singular acoustic system to double precision: {why}; rounding can still move the pressure by {left:.1e} of "
-                         f"itself, more than {UNRESOLVED:g}")
+    sol, lu = _solve_direct(system[free][:, free].tocsc(), rhs[free], nodes[free], pml is not None)
+    sol, left = _corrected_pressure(sol, lu, p, free, elastic, rest, 1j * omega * load)
+    resolved(left)
     p[free] = sol
     p.flags.writeable = False
     return AcousticPressure3DResult(acoustic_pressure=p, porous_dissipation=0.0 if fluids is None else
