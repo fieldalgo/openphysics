@@ -18,6 +18,7 @@ test('no worker, another release, a missing feature: each says what to do, in bo
  assert.match(other.ko,/작업기는 프로토콜 3, 커널 0123456789ab로 답하고, 이 서버에는 프로토콜 10, 커널 021f71592a29이\(가\) 필요합니다\./);
  assert.equal(K.cadRefusal({code:'CAD_VERSION',params:{reason:'worker_feature',feature:'edge_points'}}).en,`The installed CAD worker gives no points for curved edges. ${INSTALL}`);
  assert.equal(K.cadRefusal({code:'CAD_VERSION',params:{reason:'worker_feature',feature:'plc'}}).en,`The installed CAD worker lacks the planar boundary adapter. ${INSTALL}`);
+ assert.equal(K.cadRefusal({code:'CAD_VERSION',params:{reason:'worker_feature',feature:'listing'}}).en,`The installed CAD worker lists a file's solids without the keys of CAD document version 16. ${INSTALL}`);
  // the document's own version, as before
  assert.equal(K.cadRefusal({code:'CAD_VERSION',params:{},path:'/version'}).en,'This CAD document version is not supported.');
  for(const t of [missing,other])assert.doesNotMatch(t.en,/document version/);

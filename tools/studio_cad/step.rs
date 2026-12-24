@@ -503,7 +503,7 @@ pub fn issue(code: &str, item: Option<u64>, part: Option<&str>, paths: &[Vec<Str
 
 /// The reader's warnings as cad_document_v16.md section 4.5 gives them, one per issue of the kernel's
 /// import report, in its order, `code` the issue's kind. The listing keeps version 7's `warnings` strings
-/// beside them until Studio reads these (protocol 11 makes them `warnings`).
+/// beside them until Studio reads these (a later protocol, raised after a released worker, makes them `warnings`).
 pub fn issues_reply(report: &kernel::ImportReport) -> Vec<Value> {
     report
         .issues
