@@ -4026,6 +4026,37 @@ try {
       ea.status === 'The mesh would exceed the element limit (at least 2,333,334 tetrahedra, limit 600,000; the count stops once it passes the limit). Use a larger size, or larger body and face mesh sizes.'
       && ea.stats === false, ea);
   }
+  // ---- CN: Count tetrahedra (version 16 section 21.2): the bar counted at three sizes without meshing; over the limit is
+  // refused ("at least"), near it may still be refused at the margin, and well under it is expected to pass ----
+  {
+    const doc = JSON.parse(await readFile(new URL('../../tests/simcase/cad10_hanging_bar.json', import.meta.url), 'utf8'));
+    const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
+    tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+    tab.on('pageerror', e => errors.push(String(e)));
+    const asked = []; tab.on('request', q => { const u = q.url(); if (u.endsWith('/api/model3d/cad/count') || u.endsWith('/api/model3d/cad/mesh')) asked.push(u.split('/').pop()); });
+    await tab.goto(base + '/workspace?fresh=1&lang=en'); await tab.waitForTimeout(800);
+    await tab.setInputFiles('#session-file', {name: 'cn.json', mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify({format: 'openphysics-studio-session', version: 1, application: 'model3d', document: doc}))});
+    await tab.waitForSelector('#cad-mesh-form [name=mesh-size-mm]', {timeout: 60000}).catch(() => {}); await tab.waitForTimeout(800);
+    const countAt = async h => {
+      await tab.fill('#cad-mesh-form [name=mesh-size-mm]', h).catch(() => {});
+      await tab.click('#cad-mesh-count').catch(() => {});
+      await tab.waitForFunction(() => { const l = document.getElementById('cad-mesh-count-result'); return l && l.dataset.verdict; }, null, {timeout: 120000}).catch(() => {});
+      return tab.evaluate(() => { const l = document.getElementById('cad-mesh-count-result'); return {verdict: l?.dataset.verdict ?? null, text: l?.textContent ?? null}; });
+    };
+    const cn = {over: await countAt('0.3'), near: await countAt('0.49'), under: await countAt('0.6')};
+    await tab.screenshot({path: join(out, 'cn-count.png')});
+    await tab.fill('#cad-mesh-form [name=mesh-size-mm]', '0.7').catch(() => {});
+    cn.stale = await tab.evaluate(() => document.getElementById('cad-mesh-count-result')?.textContent ?? null);
+    cn.asked = asked.slice(); cn.stats = await tab.evaluate(() => !!document.getElementById('cad-mesh-stats'));
+    await tab.close();
+    check('CN Count tetrahedra on the bar without meshing: 0.3 mm refused (at least), 0.49 mm may still be refused at the 1.39 margin, 0.6 mm expected to pass; a changed size takes the line away',
+      cn.over.verdict === 'refused' && /^At 0\.3 mm, curve tolerance 0\.1 mm: at least 2,333,334 tetrahedra, over the limit of 600,000\. The mesh would be refused\.$/.test(cn.over.text ?? '')
+      && cn.near.verdict === 'maybe' && /^At 0\.49 mm, curve tolerance 0\.1 mm: about [\d,]+ tetrahedra, limit 600,000\. The mesh may still be refused: a mesh has had up to 1\.39 times its estimate, about [\d,]+ here\.$/.test(cn.near.text ?? '')
+      && cn.under.verdict === 'pass' && /^At 0\.6 mm, curve tolerance 0\.1 mm: about [\d,]+ tetrahedra, limit 600,000\. Expected to pass: /.test(cn.under.text ?? '')
+      && cn.stale === '' && JSON.stringify(cn.asked) === '["count","count","count"]' && cn.stats === false,
+      cn);
+  }
   // ---- GK: a study's gravity with its bodies washed out: the arrow drawn, and Gravity with an unticked body kept in the
   // form across Generate mesh, then applied (version 16 sections 18 and 19) ----
   {
