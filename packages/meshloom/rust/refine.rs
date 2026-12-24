@@ -91,6 +91,8 @@ pub struct RefineStats {
     pub off_locked_tries: u32,
     /// refinement splits not made because the element is below the floor (State::floor)
     pub floor_skips: u32,
+    /// tetrahedra left because their circumcentre is, or lies next to, a vertex (NEAR_VERTEX)
+    pub near_vertex_skips: u32,
     /// sharp input vertices given a protecting ball (State::balls)
     pub protected_apexes: u32,
 }
@@ -446,6 +448,20 @@ const SAME_POINT: f64 = 1.0 / (1u64 << 40) as f64;
 /// insertion changes its neighbourhood, as for SAME_POINT. The tetrahedra's radius-edge bound
 /// (V7) is checked as before.
 const NEAR_POINT: f64 = 0.1;
+/// A tetrahedron's circumcentre within NEAR_VERTEX times its circumradius of a vertex of the
+/// tetrahedron holding it is not inserted; the tetrahedron stays, counted in near_vertex_skips.
+/// It is NEAR_POINT's rule for facets, for the same reason. In a Delaunay tetrahedralization no
+/// vertex lies inside a circumsphere, so this happens only where constraints or flips kept a
+/// tetrahedron whose circumsphere holds one. The short edge makes the ratio bound fill the space
+/// round it with tetrahedra that grow from its length: the public part CTC-04 rd, on a surface
+/// with longer triangles along its cylinders, got 823 with edges near 0.008 mm at h = 46.8 mm
+/// from one point at 0.0022 of the circumradius, and Studio refused it.
+/// 1/128, not NEAR_POINT's 0.1: 62 CAD inputs that mesh insert points down to 0.021, six of
+/// them below 0.12, and end within the bounds; 0.1 would change those meshes and 1/128 changes
+/// none of the 62.
+/// Termination: it only refuses points. The tetrahedron has left the queue, and refinement
+/// queues one again only after a try at it inserted a point, or when an insertion makes it anew.
+const NEAR_VERTEX: f64 = 1.0 / 128.0;
 /// Pile-up refusal P(N): when more than PILEUP_N accepted points lie within PILEUP_R x (the largest absolute input
 /// coordinate) of one apex of a small input angle, refinement is splitting towards that apex without end (the
 /// concentric-shell cascade down to the doubles' ulps; three inputs measured ran past 600 s) and stops with a named error.
@@ -4223,8 +4239,9 @@ impl State<'_> {
         // a circumcentre on a subfacet: split the subfacet instead
         let w = self.cx.tets[found as usize];
         let pp = self.xyz[p as usize];
-        if w.iter().any(|&x| { let d = sub3(&self.xyz[x as usize], &pp); dot(&d, &d).sqrt() <= rt * SAME_POINT }) {
-            // the circumcentre is a vertex already, up to rounding (SAME_POINT, as on facets):
+        if w.iter().any(|&x| { let d = sub3(&self.xyz[x as usize], &pp); dot(&d, &d).sqrt() <= rt * NEAR_VERTEX }) {
+            // near a vertex (NEAR_VERTEX) the new edge would start a cascade; and where the
+            // circumcentre is that vertex up to rounding (SAME_POINT, as on facets),
             // t survived an earlier insertion of the same point, or of a point a few ulps
             // away (five nearly cospherical points, two tetrahedra whose circumcentres differ
             // in the last bit; the cavity reached the one next to t only by the star-shaped
@@ -4232,6 +4249,7 @@ impl State<'_> {
             // 1e-17 and a ratio cascade from it (the small-angle fan surface); leave t
             self.drop_point(p);
             self.stats.rejected += 1;
+            self.stats.near_vertex_skips += 1;
             return Ok(());
         }
         for i in 0..4 {
@@ -5173,6 +5191,15 @@ mod tests {
     /// beyond one face, and q one ulp from that circumcentre, inserted by a 1-4 split of the
     /// tetrahedron holding it (no flips), so that t keeps q in its circumsphere.
     fn split_next_to_vertex(st: &mut State<'_>) -> Result<RefineStats, String> {
+        split_beside_vertex(st, 0.0)
+    }
+
+    /// The same with the vertex half NEAR_VERTEX circumradii from the circumcentre.
+    fn split_near_vertex(st: &mut State<'_>) -> Result<RefineStats, String> {
+        split_beside_vertex(st, 0.5 * NEAR_VERTEX)
+    }
+
+    fn split_beside_vertex(st: &mut State<'_>, off: f64) -> Result<RefineStats, String> {
         let mut seed = 7u64;
         for i in 1..8 {
             for j in 1..8 {
@@ -5192,7 +5219,8 @@ mod tests {
         v[3] = insert_delaunay(st, [o[0], o[1], o[2] + 0.09]);
         let t = find_tet(st, v).expect("t is a tetrahedron of the Delaunay background");
         let c = circumcentre(v.map(|x| st.xyz[x as usize])).unwrap();
-        let q = st.new_point(SPoint::vol([c[0], f64::from_bits(c[1].to_bits() + 1), c[2]]));
+        let rt = dot(&sub3(&c, &st.xyz[v[0] as usize]), &sub3(&c, &st.xyz[v[0] as usize])).sqrt();
+        let q = st.new_point(SPoint::vol([c[0], f64::from_bits((c[1] + off * rt).to_bits() + 1), c[2]]));
         let h = locate(st, q);
         assert_ne!(h, t, "the circumcentre lies outside t");
         let w = st.cx.tets[h as usize];
@@ -5211,16 +5239,18 @@ mod tests {
         st.rins[q as usize] = 0.01;
         assert!(st.cx.alive[t as usize] && st.g.insphere_sos([v[0], v[1], v[2], v[3], q]) > 0,
                 "t survives q's insertion with q in its circumsphere");
-        let rt = dot(&sub3(&c, &st.xyz[v[0] as usize]), &sub3(&c, &st.xyz[v[0] as usize])).sqrt();
         let n = st.xyz.len();
         let volume_points = st.stats.volume_points;
+        let queued = (st.tetq.len(), st.dihq.len(), st.subq.len(), st.segq.len());
         st.split_tet(t)?;
+        assert_eq!(st.stats.near_vertex_skips, 1);
+        assert_eq!((st.tetq.len(), st.dihq.len(), st.subq.len(), st.segq.len()), queued, "t is not tried again");
         let qx = st.xyz[q as usize];
         let near: Vec<u32> = (0..st.xyz.len() as u32).filter(|&x| x != q && {
             let d = sub3(&st.xyz[x as usize], &qx);
-            dot(&d, &d).sqrt() <= rt * SAME_POINT
+            dot(&d, &d).sqrt() <= rt * NEAR_VERTEX
         }).collect();
-        assert!(near.is_empty(), "points {near:?} inserted within SAME_POINT r of vertex {q}");
+        assert!(near.is_empty(), "points {near:?} inserted within NEAR_VERTEX r of vertex {q}");
         assert_eq!((st.xyz.len(), st.stats.volume_points), (n, volume_points), "no point is inserted");
         Ok(st.stats)
     }
@@ -5308,7 +5338,17 @@ mod tests {
     /// shorter than the circumradius, and a ratio cascade from it).
     #[test]
     fn circumcentre_at_a_vertex_in_rounding_is_that_vertex() {
-        TEST_HOOK.with(|h| h.set(Some(split_next_to_vertex)));
+        run_on_a_cube(split_next_to_vertex);
+    }
+
+    /// Nor one next to a vertex (NEAR_VERTEX): the short edge would fill the space round it.
+    #[test]
+    fn circumcentre_near_a_vertex_is_not_inserted() {
+        run_on_a_cube(split_near_vertex);
+    }
+
+    fn run_on_a_cube(hook: TestHook) {
+        TEST_HOOK.with(|h| h.set(Some(hook)));
         let plc = cube(4.0);
         let mut b = crate::facetrec::recover_boundary(&plc, 60).unwrap();
         let opt = RefineOptions { h: 0.0, alpha: 1.0, ratio: 2.0, protect: true, max_points: 1_000_000, threads: 1 };
