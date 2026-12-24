@@ -39,6 +39,8 @@ BLOCK = "geometry.frame"
 MAX_ELEMENTS = 200_000
 #: node-on-member check: distance and end margin as fractions of the member's length; skipped above this many pairs
 ON_MEMBER_TOLERANCE = 1e-9
+#: and, for a node whose coordinates were rounded: a distance as a fraction of the cross-section's smallest dimension
+ON_MEMBER_SECTION = 0.1
 #: a load position within this fraction of a member's length of a split point is on it (rounding of j L / parts)
 SPLIT_TOLERANCE = 1e-12
 ON_MEMBER_PAIRS = 10_000_000
@@ -653,6 +655,16 @@ def _doc_length(block, mname):
     return float(np.linalg.norm(np.subtract(block["nodes"][rec["end"]], block["nodes"][rec["start"]], dtype=float)))
 
 
+def _section_size(rec):
+    """The smallest outer dimension (m) of a section record, or None when it gives none."""
+    sizes = {"rectangle": ("width", "height"), "circle": ("radius",), "tube": ("tube_outer_radius",),
+             "i": ("height", "flange_width")}.get(rec.get("shape"))
+    if sizes is None:
+        area = rec.get("cross_section_area")
+        return None if area is None else float(area) ** 0.5
+    return min(float(rec[k]) * (2.0 if k.endswith("radius") else 1.0) for k in sizes)
+
+
 def _node_on_member(doc, block):
     """``W-NODE-ON-MEMBER`` for each document node that lies inside a document member it is not an end of
     (``I-NODE-ON-MEMBER`` when the check is skipped)."""
@@ -676,8 +688,11 @@ def _node_on_member(doc, block):
         length2 = float(d @ d)
         t = (x - x[a]) @ d / length2
         dist = np.linalg.norm(x - x[a] - t[:, None] * d[None, :], axis=1)
-        hit = (t > ON_MEMBER_TOLERANCE) & (t < 1 - ON_MEMBER_TOLERANCE) & (dist <= ON_MEMBER_TOLERANCE
-                                                                           * np.sqrt(length2))
+        near = ON_MEMBER_TOLERANCE * np.sqrt(length2)
+        size = _section_size(block["sections"][rec["section"]])
+        if size is not None:
+            near = max(near, min(ON_MEMBER_SECTION * size, 1e-3 * np.sqrt(length2)))
+        hit = (t > ON_MEMBER_TOLERANCE) & (t < 1 - ON_MEMBER_TOLERANCE) & (dist <= near)
         hit[[a, b]] = False
         for k in np.flatnonzero(hit):
             found = Diagnostic("W-NODE-ON-MEMBER", f"{BLOCK}.nodes.{names[k]}",
@@ -812,9 +827,10 @@ def run_frame(doc, verbose=True):
         _small_strain.note(doc, max(float(np.linalg.norm(np.asarray(turn), axis=-1).max(initial=0.0))
                                     for turn in (solved.rotation, solved.station_rotation)))
     from ._frame_checks import after_solve
-    before = len(doc.diagnostics)
+    before, t0 = len(doc.diagnostics), time.perf_counter()
     after_solve(doc, model, solved, function, kw)
-    result = FrameRunResult(doc, model, solved, function, kw, {"mesh": t_build, "solve": t_solve})
+    t_checks = time.perf_counter() - t0
+    result = FrameRunResult(doc, model, solved, function, kw, {"mesh": t_build, "solve": t_solve, "checks": t_checks})
     printed = [doc.summary(), result.headline()]
     from .thermal import log_lines_03
     result.log = log_lines_03(doc, printed)
@@ -1068,7 +1084,8 @@ class FrameRunResult:
         result = {"name": doc.si["name"], "physics_name": name, "physics_type": kind,
                   **results_common.envelope(doc, result_format=self.result_format, field_layout=self.field_layout,
                                             timing_=results_common.timing(self.timings["mesh"],
-                                                                          self.timings["solve"])),
+                                                                          self.timings["solve"],
+                                                                          self.timings.get("checks"))),
                   **maps,
                   "engine": f"galerkin.frame3d.{self.function}",
                   "frame": {"nodes": m.doc_nodes, "interior_nodes": len(m.node_names) - m.doc_nodes,

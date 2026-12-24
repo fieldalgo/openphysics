@@ -1326,6 +1326,7 @@ class _State:
     value: np.ndarray
     spring: np.ndarray
     solve: object
+    unknowns: np.ndarray
 
 
 def _static(model, held, prescribed, loads, stations, spring=None):
@@ -1402,7 +1403,7 @@ def _static(model, held, prescribed, loads, stations, spring=None):
     object.__setattr__(result, "spring_moment", spring_m)
     object.__setattr__(result, "_ends", ends)
     object.__setattr__(result, "solve_state", _State(model, loads, k, free, fixed, value,
-                                                     np.zeros(model.size) if spring is None else spring, solve))
+                                                     np.zeros(model.size) if spring is None else spring, solve, u))
     object.__setattr__(result, "_loads", loads)
     object.__setattr__(result, "_breaks", [loads.breaks(model, i) if loads.has_extra[i] else None
                                            for i in range(m_count)])
@@ -1513,6 +1514,8 @@ def _scale(model, disp, rot, full):
         rflat = rot[j].reshape(-1)
         rbig = rflat[np.argmax(np.abs(rflat))]
         s = big if abs(big) > 1e-9 * abs(rbig) * lengths else rbig
+        if s == 0.0:                             # only a released end moves: it has unknowns of its own
+            s = full[np.argmax(np.abs(full[:, j])), j] or 1.0
         disp[j] /= s
         rot[j] /= s
         full[:, j] /= s

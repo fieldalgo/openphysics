@@ -117,7 +117,8 @@ A key of another shape is refused naming the shape that takes it (`E-KEY-UNKNOWN
 A split member's interior nodes are named `<member>#1` … `<member>#(n−1)` and follow the document nodes in the
 result arrays; its releases go on its first part's start and its last part's end. A node that lies on a member it
 is not an end of is reported, not refused: `W-NODE-ON-MEMBER` names the node and the member (the member does not
-connect to it and passes it no force). To join them, end the member at the node and start another there; where two
+connect to it and passes it no force). A node counts as on a member within a tenth of the cross-section's smallest
+dimension (at most a thousandth of the member's length), so rounded coordinates are caught. To join them, end the member at the node and start another there; where two
 members only cross, accept the warning.
 
 ## Materials
@@ -219,15 +220,23 @@ is split in two again. The message names the modes and gives a `subdivision_coun
 changes no value by 1 % or more). Without `subdivision_count` high enough the values are too high, never too low.
 A closed-form estimate on each member skips the second solve where the split is clearly enough. In 200 random single
 members, 200 frames and 100 buckling documents no value more than 5 % off went unnamed, no document within 1 % was
-warned about, and the largest error without a warning was 2.6 %. Truss bars are not split, and their own bending is
+warned about, and the largest error without a warning was 2.6 %; in a lattice of thick posts and thin rails a review found
+3.6 %. Truss bars are not split, and their own bending is
 not part of the model.
 
 **`W-FRAME-LARGE-DISPLACEMENT`** (static): the solve is linear, so it is right only while the deflections are small.
-After it a cheap test looks at the rotations, the work of the axial forces on them and the margin to buckling; if
-that does not settle it, the frame is solved again with 8 or more parts per member and equilibrium on the deformed
-members (large rotations, small strains, loads that keep their directions). A largest displacement that this changes
-by more than 2.5 %, no equilibrium near the linear answer, or an unstable one (loads above the buckling load) is
-reported, with the error where there is one. Linear errors for scale:
+After it a cheap test looks at the rotations, the work of the axial forces on them and the margin to buckling, sideways
+buckling of a member bent about its stronger axis included; if that does not settle it, the frame is solved again with
+8 or more parts per member and equilibrium on the deformed members (large rotations, small strains, loads that keep
+their directions). Reported are:
+
+- a largest displacement that this changes by more than 2.5 %;
+- a force or moment that moves a support (`prescribed`) changed by more than 2.5 %;
+- a member whose own deflection, across it or from the line between its ends, is changed by more than 4 %, however far
+  the rest of the frame moves;
+- no equilibrium near the linear answer, an unstable one, or loads above the linear buckling load.
+
+Linear errors for scale:
 
 | Case | 1 % off | 5 % off |
 |---|---|---|
@@ -235,10 +244,16 @@ reported, with the error where there is one. Linear errors for scale:
 | beam or column with an axial force of r times its buckling load | r = 0.01 | 0.05 |
 | beam between ends that cannot pull in | deflection 0.2 times the radius of gyration | 0.5 times |
 
-Against an elastica solved apart, 600 random cantilevers, beams and columns gave no miss above 5 %. The check leaves
-out torsional buckling, warping and plasticity, does not judge a deflection below a thousandth of the largest
-displacement (a nearly pure axial load), and is not made for the static state of a buckling document. Its second
-solve takes longer than the linear one (576 members: 1.9 s against 0.2 s). A frame whose finer split would pass
+Against an elastica solved apart, 600 random cantilevers, beams and columns gave no miss above 5 %. What it leaves out:
+
+- torsional buckling, plasticity and warping: without warping, sideways buckling of an open section (I) comes at a lower
+  load than it really does, so such a warning may be early;
+- a member's deflection below a thousandth of the largest displacement (its bow between the ends: a hundredth) or, unless it
+  is the frame's largest, below 1/5000 of the member's length;
+- reactions of supports that do not move, and the static state of a buckling document.
+
+The second solve takes longer than the linear one: 2.5 s against 0.2 s for 576 members, about 15 s against 0.6 s for 2,250
+heavily loaded ones. The summary gives its time as `timing.wall_time.checks`. A frame whose finer split would pass
 20,000 galerkin members is checked with its own split; one that has more itself only gets a notice.
 
 ## Validation

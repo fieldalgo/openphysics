@@ -22,14 +22,20 @@ AXIAL = np.array([0, 6])
 ROTATION = 0.12
 #: work of the axial forces on the rotations, as a fraction of twice the bending, shear and torsion energy
 AXIAL_WORK = 0.01
-#: the frame is tested for stability under this many times its axial forces
-LOAD_MARGIN = 20.0
-#: |N| L²/(E I) of a single member above which its own buckling is not left to that test
-MEMBER_FORCE = 2.0
+#: the frame is tested for stability under this many times its axial forces and its bending and twisting moments
+LOAD_MARGIN, MOMENT_MARGIN = 20.0, 2.0
+#: |N| L²/(E I) and M L/sqrt(E I G J) of one element above which its own buckling is not left to that test
+MEMBER_FORCE, MEMBER_MOMENT = 2.0, 1.5
+#: |N| L²/(E I) of a member below which its axial force changes its own deflection by about 2 % or less
+MEMBER_TENSION = 0.2
 #: change of the largest displacement by the axial forces, solved for once with their stiffness, that is let pass
 AXIAL_CHANGE = 0.01
-#: a displacement across the members below this fraction of the largest displacement is not judged
-ACROSS = 1e-3
+#: a deflection of the frame or of a member below this fraction of the largest displacement is not judged; the bow of a
+#: member between its ends, which its other displacements may hide, below the second
+ACROSS, BOW = 1e-3, 1e-2
+#: nor one that stays, on the deformed frame too, below this fraction of the member's own length, unless it is the
+#: frame's largest
+SMALL = 2e-4
 STATIONS = 5
 STEPS = (1, 5, 25)
 ITERATIONS = 40
@@ -38,8 +44,9 @@ TOLERANCE = 1e-7
 
 # ---------------------------------------------------------------------------------------------- the cheap test
 
-def linear_is_enough(result):
-    """True when nothing in a linear static result says that second-order effects may reach a per cent."""
+def linear_is_enough(result, groups=None):
+    """True when nothing in a linear static result says that second-order effects may reach a few per cent, in the frame
+    or in one of its members. ``groups``: the member that each element is a part of (by default each its own)."""
     state = result.solve_state
     model, free = state.model, state.free
     length = np.array(model.lengths)
@@ -67,70 +74,183 @@ def linear_is_enough(result):
     ea = np.array([p.ea for p in props])
     square = along(square)
     # the members are longer by half the square of the slope; what the supports do not let them pull in is a tension
-    f = np.zeros(model.size)
-    for i in np.flatnonzero(square > 0):
-        fl = np.zeros(12)
-        fl[AXIAL] = ea[i] * square[i] / (2.0 * length[i]) * np.array([1.0, -1.0])
-        model.add_global(f, i, fl)
+    f, tension = np.zeros(model.size), ea * square / (2.0 * length)
+    if model.private:
+        for i in np.flatnonzero(square > 0):
+            fl = np.zeros(12)
+            fl[AXIAL] = tension[i] * np.array([1.0, -1.0])
+            model.add_global(f, i, fl)
+    else:
+        np.add.at(f, model.dof[start, :3], tension[:, None] * frames[:, 0])
+        np.add.at(f, model.dof[end, :3], -tension[:, None] * frames[:, 0])
     pull = np.zeros(model.size)
     if state.solve is not None:
         pull[free] = state.solve(f[free])
-    stretch = np.array([model.to_local(i, pull)[AXIAL] @ (-1.0, 1.0) for i in range(len(props))])
+    stretch = _ends(model, pull)[:, AXIAL] @ (-1.0, 1.0)
     second = ea * (stretch + square / 2.0) / length
     energy = max(2.0 * float(result.strain_energy) - float((along(result.normal_force ** 2) / ea)[beam].sum()), 0.0)
     if float(np.abs(second) @ square) > AXIAL_WORK * energy:
         return False
+    groups = _groups(groups, len(props))
     axial, most = result.normal_force.mean(1), np.abs(result.normal_force).max(1)
     ei = np.array([min(p.ei) if p.beam else np.inf for p in props])
     if np.any(-result.normal_force.min(1) * length ** 2 > MEMBER_FORCE * ei):
         return False
-    push = _geometric(model, axial)[free][:, free]
+    # bending about the stronger axis, which can tip a member over sideways
+    strong = np.array([-1 if not p.beam or abs(p.ei[0] - p.ei[1]) < 0.05 * max(p.ei) else int(p.ei[1] > p.ei[0])
+                       for p in props])
+    tipping = np.where(strong < 0, 0.0, np.abs(result.bending_moment).max(1)[np.arange(len(props)), strong])
+    resisted = np.array([np.sqrt(min(p.ei) * p.gj) if p.beam else np.inf for p in props])
+    if np.any(tipping * length > MEMBER_MOMENT * resisted):
+        return False
+    forces = _end_forces(state)
     stiffness = state.stiffness[free][:, free]
-    if float(most @ square) <= AXIAL_WORK * energy and (not np.any(result.normal_force < 0)
-                                                        or _positive_definite(stiffness + LOAD_MARGIN * push)):
+
+    def pushed(force, moment):
+        return stiffness + _geometric(model, force * axial, moment * forces)[free][:, free]
+
+    reach = np.bincount(groups, length)[groups]
+    if float(most @ square) <= AXIAL_WORK * energy and np.all(most * reach ** 2 <= MEMBER_TENSION * ei) \
+            and (not np.any(result.normal_force < 0) and not np.any(tipping)
+                 or _positive_definite(pushed(LOAD_MARGIN, MOMENT_MARGIN))):
         return True
-    # otherwise the axial forces of this answer, taken as they are, decide: one solve with their stiffness
-    if state.fixed.any() and np.any(state.value) or not _positive_definite(stiffness + 2.0 * push):
+    # otherwise the forces of this answer, taken as they are, decide: one solve with their stiffness
+    if model.private or np.any(state.value):     # released ends and moved supports are left to the full solve
         return False
-    whole = np.zeros(model.size)
-    for c, values in ((0, result.displacement), (3, result.rotation)):
-        have = model.dof[:, c] >= 0
-        whole[model.dof[have, c:c + 3]] = values[have]
-    if model.private:                            # released ends have unknowns of their own
+    if not _positive_definite(pushed(2.0, MOMENT_MARGIN)):
         return False
+    push = pushed(1.0, 1.0) - stiffness
     change = np.zeros(model.size)
-    change[free] = sp.linalg.splu((stiffness + push).tocsc()).solve(-(push @ whole[free]))
-    moved = result.displacement + change[model.dof[:, :3]]
-    if abs(_change(start, end, frames[:, 0], result.displacement, moved)) > AXIAL_CHANGE:
-        return False
-    # between its ends a member bends away from its chord, and its axial force raises that by about N L²/(π² E I)
-    along_chord = position[:, :, None] / length[:, None, None]
-    bow = result.station_displacement - (result.displacement[start][:, None] * (1.0 - along_chord)
-                                         + result.displacement[end][:, None] * along_chord)
-    bow = np.linalg.norm(bow, axis=2).max(1) * most * length ** 2 / (np.pi ** 2 * ei)
-    return float(bow.max()) <= AXIAL_CHANGE * float(np.linalg.norm(result.station_displacement, axis=2).max())
+    change[free] = sp.linalg.splu((stiffness + push).tocsc()).solve(-(push @ state.unknowns[free]))
+    # the displacements along the members: what the ends' changes give, and what an axial force adds to the bow of a member
+    # held at its ends, about N L²/(4 π² E I) of it
+    part = position / length[:, None]
+    moved, bow = _between(model, change, part), result.station_displacement - _between(model, state.unknowns, part)
+    moved += bow * (most * length ** 2 / (4.0 * np.pi ** 2 * ei))[:, None, None]
+    points = model.x[start][:, None] + part[:, :, None] * (model.x[end] - model.x[start])[:, None]
+    whole, members = _changes(groups, frames[:, 0], points, result.station_displacement, moved)
+    return max(abs(whole), float(np.abs(members).max())) <= AXIAL_CHANGE
 
 
-def _geometric(model, axial):
-    """The stiffness of constant axial forces on the members' deflections (cubic ones)."""
-    local = []
-    for i, p in enumerate(model.props):
-        length, n = model.lengths[i], axial[i]
-        if n == 0.0:
-            local.append(None)
-            continue
-        kg = np.zeros((12, 12))
-        if p.beam:
-            a, b = 3.0 * length, length * length
-            small = n / (30.0 * length) * np.array([[36.0, a, -36.0, a], [a, 4 * b, -a, -b], [-36.0, -a, 36.0, -a],
-                                                    [a, -b, -a, 4 * b]])
-            for idx, sign, _, _ in model.elements[i][2]:
-                kg[np.ix_(idx, idx)] += sign[:, None] * small * sign[None, :]
-        else:
-            for c in (1, 2):
-                kg[np.ix_([c, c + 6], [c, c + 6])] += n / length * np.array([[1.0, -1.0], [-1.0, 1.0]])
-        local.append(kg)
-    return model.assemble_local(local)
+def _groups(groups, count):
+    return np.unique(np.arange(count) if groups is None else np.asarray(groups), return_inverse=True)[1]
+
+
+def _end_forces(state):
+    """(M, 12) k u of each element, in its frame."""
+    return np.einsum("mij,mj->mi", np.array([e[0] for e in state.model.elements]), _ends(state.model, state.unknowns))
+
+
+def _ends(model, u):
+    """(M, 12) each element's end values, in its frame."""
+    if model.private:
+        return np.array([model.to_local(i, u) for i in range(len(model.members))])
+    dof = np.concatenate([model.dof[[m.start for m in model.members]], model.dof[[m.end for m in model.members]]], axis=1)
+    return np.einsum("mij,mj->mi", _blocks(np.array(model.frames)), np.where(dof >= 0, u[dof], 0.0))
+
+
+def _between(model, u, part):
+    """(M, S, 3) the displacements at the fractions ``part`` (M, S) of the elements that their ends' (12,) give."""
+    local = _ends(model, u)
+    length, t = np.array(model.lengths)[:, None], part
+    one, two = t * (1.0 - t) ** 2 * length, -t * t * (1.0 - t) * length
+    bend = t * t * (3.0 - 2.0 * t)
+    beam = np.array([p.beam for p in model.props])[:, None]
+    bend = np.where(beam, bend, t)
+    out = np.empty((*t.shape, 3))
+    out[..., 0] = local[:, :1] * (1.0 - t) + local[:, 6:7] * t
+    out[..., 1] = local[:, 1:2] * (1.0 - bend) + local[:, 7:8] * bend + beam * (local[:, 5:6] * one + local[:, 11:12] * two)
+    out[..., 2] = local[:, 2:3] * (1.0 - bend) + local[:, 8:9] * bend - beam * (local[:, 4:5] * one + local[:, 10:11] * two)
+    return np.einsum("msi,mij->msj", out, np.array(model.frames))
+
+
+def _changes(groups, axis, points, linear, moved):
+    """How much ``moved`` changes the displacement ``linear`` (both (M, S, 3)), as a fraction of its largest size: over the
+    frame; and for each member, the larger of that of the part across it and of its bow from the line between its ends.
+    Each is the larger of the change along the displacement's own direction and of that of the largest size."""
+    size = (linear ** 2).sum(-1)
+    top = float(size.max())
+    members = np.zeros(int(groups.max()) + 1)
+    if top == 0.0:
+        return 0.0, members
+    whole = _larger(np.append((moved * linear).sum(-1).ravel() / top,
+                              np.sqrt(((linear + moved) ** 2).sum(-1).max() / top) - 1.0))
+    across, other = (v - (v * axis[:, None]).sum(-1)[..., None] * axis[:, None] for v in (linear, moved))
+    along = (points * axis[:, None]).sum(-1)
+    first, last = np.full(len(members), np.inf), np.full(len(members), -np.inf)
+    np.minimum.at(first, groups, along.min(1))
+    np.maximum.at(last, groups, along.max(1))
+    part = ((along - first[groups][:, None]) / (last - first)[groups][:, None])[..., None]
+
+    def bow(v):
+        ends = np.zeros((2, len(members), 3))
+        for k, at in enumerate((part[..., 0] < 1e-9, part[..., 0] > 1.0 - 1e-9)):
+            ends[k][np.broadcast_to(groups[:, None], at.shape)[at]] = v[at]
+        return v - (ends[0][groups][:, None] * (1.0 - part) + ends[1][groups][:, None] * part)
+
+    for a, b, floor in ((across, other, ACROSS), (bow(across), bow(other), BOW)):
+        own = np.zeros(len(members))
+        now = np.zeros(len(members))
+        np.maximum.at(own, groups, (a ** 2).sum(-1).max(1))
+        np.maximum.at(now, groups, ((a + b) ** 2).sum(-1).max(1))
+        judged = (own > floor ** 2 * top) & (
+            (np.maximum(own, now) > (SMALL * (last - first)) ** 2) | (own >= own.max() * (1.0 - 1e-9)))
+        size = np.where(judged, np.sqrt(now / np.where(judged, own, 1.0)) - 1.0, 0.0)
+        members = np.where(np.abs(size) > np.abs(members), size, members)
+        found = (a * b).sum(-1) / np.where(judged, own, np.inf)[groups][:, None]
+        for pick in (np.fmax, np.fmin):
+            extreme = np.zeros(len(members))
+            pick.at(extreme, groups, pick.reduce(found, axis=1))
+            members = np.where(np.abs(extreme) > np.abs(members), extreme, members)
+    return whole, members
+
+
+def _larger(values):
+    return float(values[np.argmax(np.abs(values))])
+
+
+def _geometric(model, axial, forces=None):
+    """The stiffness of constant axial forces on the members' deflections (cubic ones) and, with the elements' end
+    forces (M, 12), of their shear forces and moments, which turn with the line between the ends."""
+    count, length, n = len(model.members), np.array(model.lengths), np.asarray(axial)
+    beam = np.array([p.beam for p in model.props])
+    local = np.zeros((count, 12, 12))
+    a, b, one = 3.0 * length, length * length, np.full(count, 36.0)
+    small = np.array([[one, a, -one, a], [a, 4.0 * b, -a, -b], [-one, -a, one, -a], [a, -b, -a, 4.0 * b]])
+    small = np.where(beam, n / (30.0 * length), 0.0)[:, None, None] * small.transpose(2, 0, 1)
+    planes = next((e[2] for e in model.elements if e[2]), ())                  # the same unknowns for every beam
+    for idx, sign, _, _ in planes:
+        local[:, idx[:, None], idx] += sign[:, None] * small * sign[None, :]
+    if forces is not None:
+        turn = np.zeros((count, 3, 12))           # the turning of the line between the ends, and the mean twist
+        turn[:, 0, [3, 9]] = 0.5
+        turn[:, 1, 2] = turn[:, 2, 7] = 1.0 / length
+        turn[:, 1, 8] = turn[:, 2, 1] = -1.0 / length
+        f = np.where(beam[:, None], forces, 0.0)
+        f[:, AXIAL] = 0.0
+        part = np.concatenate([-_skew(f[:, k:k + 3]) @ turn for k in (0, 3, 6, 9)], axis=1)
+        local += (part + part.transpose(0, 2, 1)) / 2.0
+    for c in (1, 2):
+        for i, j, sign in ((c, c, 1.0), (c, c + 6, -1.0), (c + 6, c, -1.0), (c + 6, c + 6, 1.0)):
+            local[~beam, i, j] += sign * n[~beam] / length[~beam]
+    if model.private:
+        return model.assemble_local(list(local))
+    t = _blocks(np.array(model.frames))
+    dof = np.concatenate([model.dof[[m.start for m in model.members]], model.dof[[m.end for m in model.members]]], axis=1)
+    return _assembled(model.size, dof, t.transpose(0, 2, 1) @ local @ t)
+
+
+def _blocks(frame):
+    t = np.zeros((len(frame), 12, 12))
+    for b in range(4):
+        t[:, 3 * b:3 * b + 3, 3 * b:3 * b + 3] = frame
+    return t
+
+
+def _assembled(size, dof, matrices):
+    rows, cols = np.repeat(dof[:, :, None], 12, 2), np.repeat(dof[:, None, :], 12, 1)
+    both = (rows >= 0) & (cols >= 0)
+    return sp.coo_matrix((matrices[both], (rows[both], cols[both])), shape=(size, size)).tocsr()
 
 
 def _positive_definite(matrix):
@@ -250,15 +370,8 @@ class _Deformed:
 
     def _spread(self, k):
         """Tᵀ k T with the members' first frames."""
-        t = self._blocks(self.frame)
+        t = _blocks(self.frame)
         return t.transpose(0, 2, 1) @ k @ t
-
-    @staticmethod
-    def _blocks(frame):
-        t = np.zeros((len(frame), 12, 12))
-        for b in range(4):
-            t[:, 3 * b:3 * b + 3, 3 * b:3 * b + 3] = frame
-        return t
 
     def state(self, x, turn, factor):
         """``(residual, tangent)`` at node positions x and rotations turn, under ``factor`` times the loads."""
@@ -282,7 +395,7 @@ class _Deformed:
         inner = np.einsum("mij,mj->mi", k, local)
         spin = (now @ back).reshape(-1, 9)
         outer = factor * (np.einsum("mij,mj->mi", self.turning, spin) + self.steady)
-        t = self._blocks(now)
+        t = _blocks(now)
         f_in = np.einsum("mji,mj->mi", t, inner - factor * self.steady)
         f_out = np.einsum("mji,mj->mi", t, outer - factor * self.steady)
         have = self.dof >= 0
@@ -297,14 +410,11 @@ class _Deformed:
         tangent = t.transpose(0, 2, 1) @ k @ t
         for b in range(4):
             tangent[:, 3 * b:3 * b + 3] -= _skew(f_in[:, 3 * b:3 * b + 3]) @ rate
-        rows = np.repeat(self.dof[:, :, None], 12, 2)
-        cols = np.repeat(self.dof[:, None, :], 12, 1)
-        both = (rows >= 0) & (cols >= 0)
-        matrix = sp.coo_matrix((tangent[both], (rows[both], cols[both])), shape=(model.size,) * 2).tocsr()
-        return residual, matrix + sp.diags(self.spring)
+        return residual, _assembled(model.size, self.dof, tangent) + sp.diags(self.spring)
 
     def solve(self, steps):
-        """Node displacements (N, 3) and whether the state is stable, or None when Newton's method fails."""
+        """Node displacements (N, 3), whether the state is stable and the forces of the supports on the unknowns, or None
+        when Newton's method fails."""
         model, free = self.model, self.free
         x, turn = model.x.copy(), np.tile(np.eye(3), (model.n, 1, 1))
         total = np.zeros(model.size)
@@ -321,7 +431,7 @@ class _Deformed:
                     kff = tangent[free][:, free].tocsc()
                     rhs = residual[free] - (tangent[free] @ jump if count == 0 else 0.0)
                     try:
-                        change[free] = sp.linalg.splu(kff).solve(rhs)
+                        change[free] = sp.linalg.splu(kff, permc_spec="MMD_AT_PLUS_A").solve(rhs)
                     except RuntimeError:
                         return None
                 jump = np.zeros(model.size)
@@ -340,44 +450,50 @@ class _Deformed:
                     break
             else:
                 return None
-        _, tangent = self.state(x, turn, 1.0)
+        residual, tangent = self.state(x, turn, 1.0)
         kff = tangent[free][:, free]
-        return x - model.x, _positive_definite((kff + kff.T) / 2.0)
+        return x - model.x, _positive_definite((kff + kff.T) / 2.0), self.spring * total - residual
 
 
-def second_order(result):
-    """``{"change", "stable", "converged", "displacement"}`` of a linear static result (``solve_frame_3d``).
+def second_order(result, groups=None):
+    """How far a linear static result (``solve_frame_3d``) is from equilibrium on the deformed frame. A member counts as
+    one element: give a result whose members are split, and in ``groups`` the member each element is a part of.
 
-    ``change``: how much the displacement along the linear answer's own direction changes, as a fraction of the
-    linear answer's largest value; the larger (in size) of the change of the whole displacement and of the part
-    across the members, None when the solve did not converge. A member counts as one element: give a result whose
-    members are split."""
-    deformed = _Deformed(result.solve_state)
+    ``below``: whether the loads are below the linear buckling load; ``stable``: whether the state found is stable.
+    ``change``: how much the displacement changes, as a fraction of the linear answer's largest; ``members``: the same for each member by its own deflection. ``reaction``: the largest change of a force or moment that moves a support
+    (``prescribed``), as a fraction of the largest such force or moment. None when the solve did not converge."""
+    state = result.solve_state
+    model, free = state.model, state.free
+    groups = _groups(groups, len(model.members))
+    out = {"below": False, "stable": False, "converged": False, "change": None, "members": None, "reaction": None, "displacement": None}
+    out["below"] = _positive_definite((state.stiffness + _geometric(model, result.normal_force.mean(1), _end_forces(state)))[
+        free][:, free])
+    deformed = _Deformed(state)
     found = None
     for steps in STEPS:
         found = deformed.solve(steps)
         if found is not None and found[1]:
             break
     if found is None:
-        return {"change": None, "stable": False, "converged": False, "displacement": None}
-    moved, stable = found
-    return {"change": _change(deformed.start, deformed.end, deformed.frame[:, 0], result.displacement, moved), "stable": stable, "converged": True,
-            "displacement": moved}
+        return out
+    moved, stable, support = found
+    ends = [deformed.start, deformed.end]
+    linear = result.displacement
+    change, members = _changes(groups, deformed.frame[:, 0], model.x[ends].transpose(1, 0, 2),
+                               linear[ends].transpose(1, 0, 2), (moved - linear)[ends].transpose(1, 0, 2))
+    out.update(stable=stable, converged=True, change=change, members=members, displacement=moved,
+               reaction=_reaction(result, support))
+    return out
 
 
-def _change(start, end, axis, linear, moved):
-    whole = float((linear ** 2).sum(1).max())
-    if whole == 0.0:
-        return 0.0
-    found = [((moved - linear) * linear).sum(1) / whole]
-    across, other = [], []
-    for node in (start, end):
-        a, b = linear[node], (moved - linear)[node]
-        across.append(a - (a * axis).sum(1)[:, None] * axis)
-        other.append(b - (b * axis).sum(1)[:, None] * axis)
-    across, other = np.concatenate(across), np.concatenate(other)
-    largest = float((across ** 2).sum(1).max())
-    if largest > ACROSS ** 2 * whole:
-        found.append((across * other).sum(1) / largest)
-    found = np.concatenate(found)
-    return float(found[np.argmax(np.abs(found))])
+def _reaction(result, support):
+    state, worst = result.solve_state, 0.0
+    for c, linear in ((0, result.reaction_force), (3, result.reaction_moment)):
+        dof = state.model.dof[:, c:c + 3]
+        given = (dof >= 0) & (state.value[dof] != 0.0)
+        if np.any(given):
+            before, after = np.asarray(linear)[given], support[dof[given]]
+            size = np.abs(before).max()
+            if size > 0.0:
+                worst = _larger(np.append((after - before) * np.sign(before) / size, worst))
+    return worst
