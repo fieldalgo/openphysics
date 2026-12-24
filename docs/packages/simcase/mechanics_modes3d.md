@@ -209,6 +209,9 @@ same six frequencies within 5.8e-14 (gate 1e-9), and the same mode subspaces:
   The peak is the factorization's, not the mode count's. Scaled linearly to the 100,000-unknown bound
   it is about 4.0 GB. The registered stop at 4 GB was not reached, but the margin is thin: a compact
   body near the bound needs a machine with more than 4 GB free.
+  Since 2026-12-24 a compact solid is factored in a nested-dissection order: a cube of 98,304 unknowns takes 86 s of
+  processor time for 12 modes instead of 258 s, and 201 s for 100 modes instead of 439 s, with a peak of 3.6 GB instead of
+  3.9 GB (the engine alone, on another machine than the table's).
 
 At `element_order: 2` (registered 2026-12-24 before the code; `tests/simcase/test_mechanics_modes3d_order_2.py`,
 `tests/simcase/test_studio_structure3d.py`):
