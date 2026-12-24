@@ -1124,9 +1124,10 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # until then.
     # W-FIT-REPEATED-ROWS of simcase.fit (a row that two curves of one model hold alike): 274 and 179 until then.
     # E-FIT-STRICT of simcase.fit (a strict fit's run with an unacknowledged warning): 275 and 58 until then.
-    assert len(codes) == 276
+    # W-FIT-CORRELATED of simcase.fit (residuals correlated in row order): 276 and 180 until then.
+    assert len(codes) == 277
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 59
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 180
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 181
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 37
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
