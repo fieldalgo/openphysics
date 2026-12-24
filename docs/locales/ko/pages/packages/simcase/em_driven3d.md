@@ -140,7 +140,8 @@ c는 포트에서 그 모드의 크기, gamma는 그 모드의 상수, beta는 T
 진공, 단일 모드 대역 안)는 풀이 때 종류의 `E-CONTRACT`로 나옵니다.
 
 `save`는 `summary.json`(결과 형식 `simcase-em-driven3d-result/1`, `{re, im}` 쌍의 S 행렬, 시간 규약, 포트,
-메시 개수, 저장한 배열마다의 단위인 `field_units`), `log.txt`, `model.json`, `fields.npz`(절점 좌표, 사면체, S 행렬, 포트, 주파수, 요소 차수, 저장했다면
+메시 개수, 저장한 배열마다의 단위인 `field_units`), `log.txt`, `model.json`, `fields.npz`(절점 좌표, 사면체, 사면체마다의 영역 번호 `tetrahedron_regions`와
+그 번호가 가리키는 이름 `region_names`, S 행렬, 포트, 주파수, 요소 차수, 저장했다면
 구동 포트별로 쌓은 장)와 산란 배치를 씁니다.
 
 **산란 배치 `em-driven3d-s-v1`:** `scattering.json`에는 포트, 주파수(Hz), 요소 차수, 시간 규약과 주파수마다
@@ -149,8 +150,8 @@ c는 포트에서 그 모드의 크기, gamma는 그 모드의 상수, beta는 T
 같은 부동소수가 됩니다. `simcase.em_driven3d.read_scattering_json`과 `read_scattering_csv`가 읽습니다.
 
 **장 배치 `em-driven3d-centroid-v1`:** 장을 저장했다면 `simcase.export.export_fields`가 사면체의 VTU를
-쓰고, 구동 포트마다 셀 데이터 `E_re_<port>`와 `E_im_<port>`(무게중심의 V/m, exp(−iωt))를 둡니다. FieldData
-블록에는 단위와 규약(시간 규약, 요소 차수, 포트 순서)이 들어갑니다.
+쓰고, 구동 포트마다 셀 데이터 `E_re_<port>`와 `E_im_<port>`(무게중심의 V/m, exp(−iωt)), 그리고 `tetrahedron_regions`를 둡니다. FieldData
+블록에는 단위와 규약(시간 규약, 요소 차수, 포트 순서, 영역 이름)이 들어갑니다. 영역을 저장하기 전의 파일은 영역 없이 내보냅니다.
 
 ## 한계
 
