@@ -50,7 +50,7 @@ def _solve(level, D, stabilization, layer):
     return mesh, result
 
 
-@pytest.mark.parametrize("cell_peclet", [10.0, 100.0])
+@pytest.mark.parametrize("cell_peclet", [10.0, pytest.param(100.0, marks=pytest.mark.slow)])      # 100: 13-15 s alone, slow for the budget
 def test_s6a_layer_free_reactor(cell_peclet, record_property):
     from refsol import reacting_species as rs
     D = DIFFUSIVITY[cell_peclet]
@@ -81,7 +81,7 @@ def test_s6a_layer_free_reactor(cell_peclet, record_property):
     assert l2[0] > l2[1] > l2[2], l2
 
 
-@pytest.mark.parametrize("cell_peclet", [10.0, 100.0])
+@pytest.mark.parametrize("cell_peclet", [10.0, pytest.param(100.0, marks=pytest.mark.slow)])      # 100: 13-15 s alone, slow for the budget
 def test_s6b_outflow_layer(cell_peclet, record_property):
     D = DIFFUSIVITY[cell_peclet]
     pe = 1.0 / D
