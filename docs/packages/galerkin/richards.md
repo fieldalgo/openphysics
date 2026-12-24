@@ -578,3 +578,8 @@ base, `elevation`.
   dry soil (VG2D) and for ordinary infiltration into loam, silt and clay (amendment 3); the step is then halved.
 - The Celia comparison is code-to-code (C2). Its record is labelled different-discretization, which is usually
   report-only; C2 is gated because its bounds were registered before the run.
+
+## Solutes
+
+Dissolved solutes carried by this flow (rain, evaporation, drainage, sorption and decay) are transported by
+`galerkin.richards_solute` on the flow's own steps: see [Solutes in variably saturated flow](richards_solute.md).
