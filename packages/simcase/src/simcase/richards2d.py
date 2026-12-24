@@ -96,7 +96,8 @@ FRONT_NOTE = ("front resolution not judged: water enters unsaturated soil in thi
 #: a run whose water all comes from given fluxes or rain (160 columns of five soils, elements of 0.04 to 0.6 of the depth)
 FRONT_FLUX_NOTE = ("front resolution not judged: the given flux fixes how much water enters unsaturated soil, and a coarse mesh "
                    "changes where it is: on 160 columns with elements of 0.04 to 0.6 of the wet depth that depth was off "
-                   "by at most 5 %, but the depth at which the pressure head is halfway by up to 56 %")
+                   "by at most 5 %, but the depth at which the pressure head is halfway by up to 56 %; read the front from the "
+                   "water content, or compare with a mesh refined once across it")
 #: rain on an edge whose normal is perpendicular to gravity (|g_hat . n| at most this) is zero
 SIDEWAYS = 1e-12
 #: W-RICHARDS-STEP-PEAK (registered after the re-check, before the code): a rate table whose part above the soil's
@@ -1875,11 +1876,12 @@ class Richards2DRunResult:
         if self.front_judged() or not self.infiltrates_unsaturated():
             return
         for name, front in self.fronts.items():
-            if max(richards_front.estimated_error(front)) > richards_front.LIMIT:
+            if richards_front.total(front) > richards_front.LIMIT:
                 key = "prescribed_pressure_head" if name in (p.get("prescribed_pressure_head") or {}) else LEVEL_KEY
                 message = richards_front.text(name, front)
                 _note(self.doc, "W-RICHARDS-FRONT-RESOLUTION", f"{path}.{key}.{name}", f"{message[0].upper()}{message[1:]}; the "
-                      "water balance does not reveal this error.")
+                      "water balance does not reveal this error. Or set resolution_check: true, which solves once more on a finer "
+                      "mesh with half the steps and compares.")
         note = self.unjudged_front()
         if note is not None:
             _note(self.doc, "I-RICHARDS-FRONT-NOT-JUDGED", path, note[0].upper() + note[1:] + ".")
@@ -2177,7 +2179,7 @@ class Richards2DRunResult:
         out["front_resolution_judged"] = self.front_judged()
         if self.fronts:
             from . import richards_front
-            out["estimated_infiltration_error"] = {n: float(max(richards_front.estimated_error(f))) for n, f in self.fronts.items()}
+            out["estimated_infiltration_error"] = {n: richards_front.total(f) for n, f in self.fronts.items()}
         if self.front_note():
             out["front_resolution_note"] = self.front_note()
         if self.resolution is not None:
