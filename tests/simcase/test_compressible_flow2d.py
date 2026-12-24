@@ -901,6 +901,21 @@ def test_a_single_study_that_still_changes_at_its_end_warns():
     assert abs(flux - 1) < 1e-3 and found == []
 
 
+def test_a_gas_at_rest_is_steady():
+    """A closed box around a bump holds a uniform gas at rest to rounding (about 1e-14 m/s): no crossing time follows from that."""
+    data = channel()
+    data["mesh"]["element_size"] = "0.1 m"
+    component = next(iter(data["geometry"]["components"].values()))
+    component["features"] = [{"name": "bump", "type": "polygon", "points": [[0.35, 0], [0.65, 0], [0.5, 0.05]], "material": None}]
+    entry = data["physics"]["gas"]
+    del entry["subsonic_inflow"], entry["subsonic_outflow"]
+    entry.update(initial=state(RHO, 0.0, 1e5), slip_wall=["left", "right", "bottom", "top", "outer"], end_time="5 ms")
+    data["study"] = {"type": "single"}
+    result = run(Document.from_dict(data), verbose=False)
+    assert result.solved.mach_number[-1].max() < 1e-9
+    assert not [d for d in result.doc.diagnostics if "still changing" in d.message]
+
+
 def test_a_wedge_too_steep_for_its_end_time_says_how_far_its_walls_still_move():
     """The shipped wedge turned to 35.5 degrees pushes its shock off the tip: at end_time the density residual is still 0.15 of
     the first, and the pressure on the floor has grown by half in the last transit. The numbers are those of the last state."""

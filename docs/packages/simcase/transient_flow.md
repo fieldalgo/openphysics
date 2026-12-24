@@ -124,6 +124,12 @@ holds `prescribed_flow`, `mass_balance_residual`, the galerkin `newton_residuals
   303 of the 309 that were more than 5 % off (the other six, all with a moving wall, were 7 to 9 % off) and spoke up for 3 of the 138 within 1 %. With the advised step, the error at
   the named time was below 1 % in all 74 that were run again, but a wall that starts at once keeps the warning, now for an earlier time. After a sudden start the first steps are the least accurate ones, however short: read the flow a few steps later.
   A document that prescribes a flow through a boundary is not judged (an incompressible flow jumps when that is switched on), and neither is the pressure.
+
+  Where a table drives the flow the estimate is rougher: it takes a bend of the table for an error. Of 240 random ramps, pulses and sines it, or the warning below, named 141 of the 145 more than 5 % off,
+  where at most 2 % should pass (the other four, slow ramps, were 6 to 8 % off): registered, not met. It spoke up for 5 of the 26 within 1 %, one of them with a moving wall, where none should: registered, not met.
+- **A table between the study times (`W-WAVEFORM-SAMPLING`):** the solve reads a table at the study times alone. A pulse that lies between two of them leaves the fluid at rest without a trace. Validation compares the
+  table's impulse with that of the straight lines between the values read and warns at `study.time` where more than 5 % is missed or added. Put the table's corners among the study times. In the 240 documents it
+  was the only word for 35 that were more than 5 % off, and it did not speak for any within 1 %.
 - **Point probes:** `results.derived` probes take the fields at a `time_index` (default the last), for example
   `{"name": "centre", "type": "probe", "field": "velocity", "points": [[3, 0.5]], "time_index": 40}`. Fluxes,
   integrals and maxima of `velocity` work the same way. `pressure` is located at the vertices only, so derived

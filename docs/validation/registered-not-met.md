@@ -4883,6 +4883,10 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [transient_flow.md](../packages/simcase/transient_flow.md)
 
+- **Item** ([Results](../packages/simcase/transient_flow.md#results)): Where a table drives the flow the estimate is rougher: it takes a bend of the table for an error. Of 240 random ramps, pulses and sines it, or the warning below, named 141 of the 145 more than 5 % off, where at most 2 % should pass (the other four, slow ramps, were 6 to 8 % off): registered, not met. It spoke up for 5 of the 26 within 1 %, one of them with a moving wall, where none should: registered, not met.
+  - **Cause:** "it takes a bend of the table for an error"
+  - **Next action:** not documented
+  - **Impact:** Transient flow documents (`flow.transient_navier_stokes2d`, `flow.transient_navier_stokes3d`): not established: "it, or the warning below, named 141 of the 145 more than 5 % off"
 - **Item** ([Validation](../packages/simcase/transient_flow.md#validation)): The Schäfer–Turek 2D-2 benchmark (Re 100, flow around a cylinder) needs a parabolic inflow. A document can write it since 2026-12-23 (`fully_developed`); these runs were made before, through the engine API on the document mesh route, outside CI. On the registered mesh (element size 0.04 m, a 0.0125 m control on the wake, about 25 edges on the cylinder) the Strouhal number is inside its published range, but the force maxima fall below theirs (registered, not met). A post hoc run that only adds a fluid square with its own control around the cylinder (64 edges on it) brings the drag maximum inside its range and the lift maximum to within 0.004 of it:
   - **Cause:** "A post hoc run that only adds a fluid square with its own control around the cylinder (64 edges on it) brings the drag maximum inside its range and the lift maximum to within 0.004 of it"
   - **Next action:** "To refine near a wall, add a fluid feature around it with its own control"
