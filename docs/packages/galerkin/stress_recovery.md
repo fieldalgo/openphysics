@@ -102,27 +102,34 @@ those of the free heated cell.
 ## In documents
 
 A static `mechanics.elasticity2d`, `mechanics.thermoelastic2d`, `mechanics.elasticity3d` or `mechanics.thermoelastic3d`
-document on linear cells reports `W-P1-LOCKING` after the solve when the ratio of a connected body is below 0.9, or below 0.95 from a Poisson ratio of 0.45 on, where the estimate is too mild. The message
+document on linear cells reports `W-P1-LOCKING` after the solve when the ratio of a connected body is below 0.96. For thermal stress, swelling and `mechanics.contact2d` the limit is 0.9, and 0.95 from a Poisson ratio of 0.45 on, where the estimate is too mild. The message
 gives the percentage and names second-order cells or a finer mesh as the remedy; for a Poisson ratio of 0.45 or more it adds
 that the material is nearly incompressible. `mechanics.contact2d` does the same for each of its bodies, at the step with the largest stress;
 there only a finer mesh helps. `mechanics.hyperelasticity3d` at `element_order` 1 is judged by its second Piola–Kirchhoff stress. `"accept": {"W-P1-LOCKING": "reason"}` in the physics entry acknowledges it. A body
 that expands freely (stress below 1e-3 of E α ΔT) or moves without strain is not judged, nor are ten-node tetrahedra.
 
 **A bending or a weak section hidden in an even strain** is reported from the same solution: a body is told as well when its `uneven_ratio` is below 0.92
-and the jumps hold more than 0.5 % of its whole energy. The message gives the share. Without that floor a bar pulled between held ends, which is right, would be
-told too. The rule holds for triangles and tetrahedra, isotropic and orthotropic, and not for thermal stress or swelling, where it was not measured. Limits were chosen on
+and the jumps hold more than 0.5 % of its whole energy. The message gives the share: the bending can be that much too small, while the largest deflection, where the even strain makes it, can be much less wrong. Without that floor a bar pulled between held ends, which is right, would be
+told too. The rule holds for triangles and tetrahedra, isotropic and orthotropic, and not for thermal stress or swelling, where it was not measured. The limits, 0.96 as well, were chosen on
 earlier samples and judged on new ones (2026-12-24), against second-order cells on the same mesh, by the largest difference at any node over the largest
-displacement: bars pulled, bent, pressed and held on rollers, steps, holes, notches, L-shapes, blocks loaded on a patch, solids of a thin and a thick part.
+displacement: bars pulled, bent, pressed and held on rollers, steps, holes, notches, L-shapes, blocks loaded on a patch, solids of a thin and a thick part, all in `mechanics.elasticity2d` and `mechanics.elasticity3d`. In
+`mechanics.hyperelasticity3d` an independent review had 15 bodies more than 10 % off, and by its stored ratios none stays silent. In `mechanics.contact2d`, 157 beams and blocks
+pressed by a cylinder, against finer meshes: all 36 whose force was more than 10 % off were told, and 9 of the 74 within 2 %, mostly beams that bend too little while the
+cylinder's lowest point lies between two nodes. The limit 0.96 told 21 of them and missed no fewer, so it is not used there.
 
 | Criterion | 3D | 2D |
 |---|---|---|
-| more than 10 % off without a word: at most 8 % | 9 of 163 | 4 of 72 |
-| the same with the ratio alone, as before | 77 of 163 | 26 of 72 |
-| within 2 % and told: at most 5 % | 1 of 44 | 2 of 181 |
+| more than 10 % off without a word: at most 8 % | 6 of 173 | 3 of 82 |
+| the same by the ratio alone with the limits before, 0.9 and 0.95 | 75 of 173 | 28 of 82 |
+| within 2 % and told: at most 5 % | 3 of 45: **registered, not met** | 0 of 176 |
 | shipped examples with a new warning: none | none | none |
 
+The three are steps pulled at the thin end, 1.6 to 2.0 % off, told for their `uneven_ratio`; the limit 0.96 added none. Next: nothing is planned; on the sample before it was 1 of 44.
+With 0.9 in place of 0.96, 17 of the 173 were silent, 14 of them ribbed plates, of which now 3 of 33 are. A ratio from 0.9 to 0.96 names the deflection along the loads only: a plate with ribs at 0.945, pushed in its plane,
+moved 54 % too little out of it. Between 2 and 10 % off, 53 of 110 and 45 of 98 are told.
+
 Cells with every node held are left out. `W-P1-LOCKING` says that they cannot be judged when they hold more of a body's energy than
-the limit allows as an error (0.1 or 0.05), or when a body has no stress at all because only held nodes take its loads. It asks for at
+the limit of thermal stress allows as an error (0.1 or 0.05), or when a body has no stress at all because only held nodes take its loads. It asks for at
 least 4 cells between the held faces. `mechanics.contact2d` and the dynamic solves do not look for such cells.
 
 | Judged on new samples, criteria fixed before (2026-12-24) | Measured |
@@ -137,7 +144,7 @@ The second-order cells of the same one layer were still more than 10 % wrong in 
 redrawn once because its fine mesh held another face, and the rule on loads that only held nodes take was added after a first run of
 the last row, which was then judged on new documents.
 
-A 3D document with an orthotropic material takes the stricter limit, 0.95, throughout. `mechanics.hygrothermal3d` on linear cells
+A 3D document with an orthotropic material takes the stricter limit, 0.95, for thermal stress and swelling throughout. `mechanics.hygrothermal3d` on linear cells
 is judged at the study time with the largest stress among those whose [moisture uptake](../simcase/moisture3d.md#keys) the mesh
 resolves; at the others `W-EXPOSURE-MESH` says that a bending can come out too small.
 
@@ -165,9 +172,9 @@ Blocks are judged against finer linear cells, which are too stiff themselves, so
 - **Two or three layers between held faces are judged too mildly.** Of 78 such bodies 38 were more than 10 % wrong, up to 54 %, and 20 of
   these, up to 24 % wrong, had no warning; the estimate is about 0.4 of the error. With four layers 16 of 60 were more than 10 % wrong, and all were told.
 - **Two numbers per connected body.** Where most of the uneven energy too sits in a part that is well resolved, a badly resolved one
-  goes unnoticed. In the new sample a thin part beside a thick one was 54 % off without a word.
+  goes unnoticed: a plate with a rib, held at both ends and pushed in its plane, was 30 % off without a word at a ratio of 0.99.
 - **Too mild where it matters most.** Below 0.8 the ratio can be up to 0.2 too high, and more when a nearly incompressible
-  body bends (0.46 for a true 0.03). A block pressed over half its top at ν = 0.499 has a true 0.78 and gets 0.91, no warning.
+  body bends (0.46 for a true 0.03). A block pressed over half its top at ν = 0.499 has a true 0.78 and gets 0.91.
 - It judges the energy, not the stress at a point: peak stresses at corners and notches need their own mesh study.
-- Around 0.9 it can go either way. A bar with 6 cells through is 9 to 10 % off and may stay silent.
+- Around 0.96 it can go either way: the answer is then about 4 % off, or more where the load does not point along the movement.
 - Pressure, traction and body force count alike; transient, modal, 3D contact and explicit solves are not judged.

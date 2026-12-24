@@ -3061,6 +3061,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "Iteration growth with the factor without dropping (registered after the two failures above)."
   - **Impact:** 3D Stokes flow on Taylor–Hood tetrahedra: not established: "Iteration growth: 118, 145, 590 for n = 4, 8, 16 (gate: at most 3 times from n = 4 to 16, **not met**"
 
+### [stress_recovery.md](../packages/galerkin/stress_recovery.md)
+
+- **Item** ([In documents](../packages/galerkin/stress_recovery.md#in-documents)): Criterion: within 2 % and told: at most 5 %; 3D: 3 of 45: **registered, not met**; 2D: 0 of 176
+  - **Cause:** "told for their `uneven_ratio`"
+  - **Next action:** "Next: nothing is planned"
+  - **Impact:** Too stiff linear cells (stress recovery): not established: "within 2 % and told: at most 5 %"
+
 ### [structural_connections3d.md](../packages/galerkin/structural_connections3d.md)
 
 - **Item** ([Validation](../packages/galerkin/structural_connections3d.md#validation)): H1; Check: the same at ν = 0.45; Result: **registered, not met**: order 1.679 (force) and 1.627 (distributing), gate 1.7; 1.809 (moment) meets it. scikit-fem gives the same errors on the same meshes to 1e-9, so linear tetrahedra are not yet in their asymptotic range this close to incompressibility

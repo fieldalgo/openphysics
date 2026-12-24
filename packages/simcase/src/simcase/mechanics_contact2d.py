@@ -1035,7 +1035,8 @@ def _note_stiff_cells(doc, mesh, region_materials, bodies, steps):
     _name, p = next(iter(doc.si["physics"].items()))
     solved = SimpleNamespace(stress=_per_triangle(mesh, bodies, step.stress, 3),
                              displacement=_per_body(mesh, bodies, step.displacement, 2))
-    _stiff_cells.note(doc, mesh, solved, inputs, "mesh.element_size", None, plane=p["plane"])
+    _stiff_cells.note(doc, mesh, solved, inputs, "mesh.element_size", None, plane=p["plane"],
+                      loaded=_stiff_cells.LEAST_RATIO)       # a stricter one told more pressed beams whose force is right, and missed no fewer
 
 
 def _summary(doc, mesh, region_materials, inputs, engine, steps, rows, arrays, path_format, warnings, motion,
