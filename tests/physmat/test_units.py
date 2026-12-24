@@ -1226,10 +1226,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-JOINT-OPENS, W-BOLT-PUSHES and I-JOINT-UNCHECKED of the bolts and joints of mechanics.elasticity3d: 163 until then.
     # W-CRACK-END, W-CRACK-TUBES, W-CRACK-GROWTH-SCALE and W-CRACK-LENGTHS of mechanics.crack3d: 281 and 184 until then.
     # W-JOINT-SLIPS of the bolted joints of mechanics.elasticity3d (more shear than friction may hold): 285 and 188 until then.
-    assert len(codes) == 365
+    # W-EDGE-ORDER and I-MESH-CONDUCTOR-EDGES of em.driven3d (conductors inside the guide): 330, 224 and 46 until then.
+    assert len(codes) == 367
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 63
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 252
-    assert sum(1 for c in codes.values() if c["severity"] == "info") == 50
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 253
+    assert sum(1 for c in codes.values() if c["severity"] == "info") == 51
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
         assert c["en"] and c["ko"]
