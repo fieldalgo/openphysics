@@ -1152,9 +1152,12 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # threshold): 281 and 186 until then.
     # W-ELECTRONS-MISMATCH of the tertiary electrochemistry documents (sum z nu differs from the electron number in the
     # supporting-electrolyte mode): 292 and 194 until then.
-    assert len(codes) == 293
+    # supporting-electrolyte mode): 282 and 187 until then.
+    # W-LAYER-UNRESOLVED of the transient electrochemistry documents (cells at an electrode larger than sqrt(D t)
+    # while its species change): 293 and 195 until then.
+    assert len(codes) == 294
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 59
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 195
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 196
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 39
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
