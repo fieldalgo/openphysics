@@ -330,8 +330,9 @@ changed under load control), `W-CRITICAL-POINT-UNPLACED` (a critical point the e
 bracket), `W-FRAME-ENGINE` (any other warning of the frame engine, its text word for word) and
 `W-BIFURCATION-BELOW-LOAD` (a bifurcation below the full load), `W-PATH-END-UNSTABLE` (an arc-length path that ends
 on an unstable state, or one whose stability was not determined) and `W-PATH-BRANCH-UNSURE` (an arc-length step at
-the minimum arc length that fails the branch-continuity test) and `W-PATH-DOUBLED-BACK` (an arc-length state that came
-back to an earlier state of its path after leaving it): 148 codes. Its record adds
+the minimum arc length that fails the branch-continuity test), `W-PATH-DOUBLED-BACK` (an arc-length state that came
+back to an earlier state of its path after leaving it) and `W-LIMIT-POINT-CONTRADICTED` (an arc-length path whose own
+states contradict its placed limit points): 149 codes. Its record adds
 `negative_eigenvalue_count` (unit `1`, a result; −1 where not determined).
 
 **Fixes** come only from a closed list: `degC` inside a compound written as `K`, a
