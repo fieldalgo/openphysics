@@ -79,7 +79,10 @@
       "heat_source_density": {
         "background": "1e6 W/m^3"
       },
-      "accept": {"W-PRESSURE-DROP-MESH": "the example compares a Nusselt number 20 mm from the inlet; the pressure drop grows by about 2.1 % with every halving of the mesh"}
+      "accept": {
+        "W-PRESSURE-DROP-MESH": "the example compares a Nusselt number 20 mm from the inlet; the pressure drop grows by about 2.1 % with every halving of the mesh",
+        "W-INLET-TEMPERATURE": "the inlet's elements beside the heated wall change the heat by 2.6 %; the Nusselt number is taken 20 mm downstream from the temperatures there, and is 3.623 on this mesh and 3.651 on the fine one",
+        "W-TEMPERATURE-OUTSIDE-DATA": "79 of 17,417 temperatures dip below the inlet's 300 K, by 0.13 K at most, all within 5.1 mm of the inlet; the comparison is at 20 mm"}
     }
   },
   "mesh": {

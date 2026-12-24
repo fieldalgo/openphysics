@@ -21,7 +21,7 @@ The bounds were fixed before the first run, on the fine meshes. Differences are 
 
 | Document (`published_….json`) | Type | Compared with | Published | Fine mesh | Difference | Bound |
 |---|---|---|---|---|---|---|
-| `conjugate_channel` | `thermal.conjugate2d` | Lienhard and Lienhard, *A Heat Transfer Textbook*, v6.00, eq. 7.63 | Nu = 5.385 | 5.412 | +0.5 % | 1 % |
+| `conjugate_channel` | `thermal.conjugate2d` | Lienhard and Lienhard, *A Heat Transfer Textbook*, v6.00, eq. 7.63 | Nu = 5.385 | 5.403 | +0.3 % | 1 % |
 | `conjugate_square_duct` | `thermal.conjugate3d` | the same book, table 7.4 | Nu = 3.608 | [see below](#not-met) | | 3 % |
 | `square_cylinder_shedding` | `flow.transient_navier_stokes2d` | **computed** by Sohankar, Norberg and Davidson, Int. J. Numer. Meth. Fluids 26 (1998), table IV | St 0.146, C_D 1.478, rms C_L 0.153 | 0.1470, 1.511, 0.190 | +0.7, +2.3 %; [the last below](#not-met) | 3, 3, 10 % |
 | `duct_startup` | `flow.transient_navier_stokes3d` | closed form, a double Fourier series | flow rate at 0.05, 0.1, 0.2 s: 0.02273, 0.03052, 0.03450 | 0.02257, 0.03070, 0.03488 | −0.7, +0.6, +1.1 % | 2 % |
@@ -45,7 +45,7 @@ The bounds were fixed before the first run, on the fine meshes. Differences are 
 
 | Criterion, fixed before the run | Measured | Verdict | *Post hoc* |
 |---|---|---|---|
-| M2: Nusselt number of the square duct within 3 % of 3.608 | 4.198, +16.4 %, with a wall of 60 W/(m K) | **registered, not met** | 3.671, +1.7 %, with 15 W/(m K) |
+| M2: Nusselt number of the square duct within 3 % of 3.608 | 4.198, +16.4 %, with a wall of 60 W/(m K) | **registered, not met** | 3.651, +1.2 %, with 15 W/(m K); 3.671, +1.7 %, before 2026-12-24 |
 | M8: buckling of an L-shaped frame within 2 % of 1.088 N (pulled) and 0.680 N (pushed), Code_Aster V3.01.105 (SSLL105) | refused, "no positive load factor"; 1.648 N | **registered, not met** | 1.087 N and 0.680 N with the terms of bending and twisting moments |
 | M3: rms lift coefficient behind the square cylinder within 10 % of 0.153 | 0.190, +24 % | **registered, not met** | 0.188 on a finer mesh |
 | N6: pressure between two cylinders at five places within 3 % of 9.351, 9.249, 8.937, 8.390, 7.558 MPa | +4.2, +4.5, +4.3, +4.8, +2.9 % | **registered, not met** | +1.5, −0.1, +1.6, +1.7, +1.2 % with a finer mesh inside |
@@ -55,6 +55,8 @@ The bounds were fixed before the first run, on the fine meshes. Differences are 
 **The duct.** The first document had a wall that conducted too well. Along a wall of 60 W/(m K) heat runs so far that the temperatures do not settle within the 28 mm of the duct, and the
 flux that reaches the water at the place of comparison is 13 % less than the heat put into the wall there. The shipped document has 15 W/(m K). An own solution of the cross-section, made
 without this software, gives 3.583 for that wall and 3.6085 for a perfect one. No change of the software follows.
+The shipped document gave 3.671 on the fine mesh at first. It gives 3.651 since the inlet no longer holds the wall's edge at the temperature of the entering water and
+the inlet carries its whole flow rate.
 
 **The L-shaped frame.** The solver this was registered for left out the effect of bending moments, so it did not see a frame that buckles sideways and twists: 1.65 N where 0.68 N is right.
 The solver now has the terms of bending and twisting moments. The same document, unchanged, gives 1.0867 N (−0.1 %) and 0.6798 N (−0.03 %), inside the bound.
@@ -75,8 +77,9 @@ A longer channel that lets the parabola form by itself is another problem, since
 
 ## Notes
 
-- **`conjugate_channel`:** water between two plates, heated through a steel plate below, insulated above, compared 45 mm from the inlet. The Nusselt number uses twice
-  the gap. Halving the mesh changes it by 0.005 %; the rest of the difference is the end of the thermal entry length.
+- **`conjugate_channel`:** water between two plates, heated through a steel plate below, insulated above, compared 45 mm from the start of the plate. The Nusselt number uses twice
+  the gap. The water runs 6 mm between unheated walls first; without them the plate loses 6 % of its heat through its end at the inlet, and the number was 5.412 (+0.5 %) until
+  2026-12-24. Halving the mesh changes it by 0.004 %; the rest of the difference is the end of the thermal entry length.
 - **`duct_startup`:** the ends of the duct are open and free of stress, while the series is for an endless duct.
 - **`silicon_diode`:** the formula has no voltage drop along the p side, 800 µm long. The document therefore gives that side a hole mobility of 10⁵ cm²/(V s), which the formula does not contain.
   With kT/q at 300 K the same formula gives 40.4 µA; the book's 40.7 µA does not follow exactly from this formula.

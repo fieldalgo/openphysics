@@ -3397,7 +3397,7 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [published_problems.md](../packages/simcase/published_problems.md)
 
-- **Item** ([Not met](../packages/simcase/published_problems.md#not-met)): Criterion, fixed before the run: M2: Nusselt number of the square duct within 3 % of 3.608; Measured: 4.198, +16.4 %, with a wall of 60 W/(m K); Verdict: **registered, not met**; *Post hoc*: 3.671, +1.7 %, with 15 W/(m K)
+- **Item** ([Not met](../packages/simcase/published_problems.md#not-met)): Criterion, fixed before the run: M2: Nusselt number of the square duct within 3 % of 3.608; Measured: 4.198, +16.4 %, with a wall of 60 W/(m K); Verdict: **registered, not met**; *Post hoc*: 3.651, +1.2 %, with 15 W/(m K); 3.671, +1.7 %, before 2026-12-24
   - **Cause:** "The first document had a wall that conducted too well."
   - **Next action:** "No change of the software follows."
   - **Impact:** Published problems as documents: heat, flow, species, contact, devices and frames: not established: "M2: Nusselt number of the square duct within 3 % of 3.608"
