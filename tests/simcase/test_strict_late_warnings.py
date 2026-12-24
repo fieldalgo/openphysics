@@ -520,6 +520,8 @@ def test_every_engine_warning_class_a_run_can_reach_is_mapped():
         "EnclosureBalanceWarning": "the kind gives it its own code, W-ENCLOSURE-BALANCE",
         "EnergyBalanceWarning": "the kind gives it its own code, W-EXPLICIT-ENERGY-BALANCE",
         "FewStepsWarning": "the kind gives it its own code, W-FEW-TIME-STEPS",
+        "FramePlasticInteractionWarning": "plastic hinges in 3D frames: no document type",
+        "FramePlasticSpanWarning": "as FramePlasticInteractionWarning",
         "HeatingSamplingWarning": "as AxialConductionWarning",
         "HexDistortionWarning": "hexahedra: no document type",
         "LargeStaticDeformationWarning": "the kind gives it its own code, W-LARGE-STATIC-DEFORMATION",
