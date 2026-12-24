@@ -253,6 +253,7 @@
   "E-VALUE": {"severity": "error", "en": "The engine refused a value of the document.", "ko": "엔진이 문서의 값을 거부함.", "raised_by": ["simcase.semiconductor2d", "simcase.compressible_flow2d"]},
   "W-DEGENERATE": {"severity": "warning", "en": "Doping at or above 1e25 m^-3, where Boltzmann statistics are not valid in silicon near 300 K.", "ko": "1e25 m^-3 이상의 도핑. 300 K 근처의 실리콘에서 Boltzmann 통계가 맞지 않는 범위.", "raised_by": ["simcase.semiconductor2d"]},
   "W-DEBYE-MESH": {"severity": "warning", "en": "A semiconductor region's largest cell spacing exceeds the extrinsic Debye length of its doping: the potential and the currents are not resolved.", "ko": "반도체 영역의 가장 큰 셀 간격이 도핑의 외인성 Debye 길이를 넘음: 전위와 전류가 해상되지 않음.", "raised_by": ["simcase.semiconductor2d"]},
+  "I-STARTUP-MISUSE": {"severity": "info", "en": "An in- or outflow condition was misused only while a steady run started, not in its last tenth, which is judged.", "ko": "유입·유출 조건의 오용이 정상 실행이 시작될 때에만 있었고, 판정하는 마지막 1/10에는 없었음.", "raised_by": ["simcase.compressible_flow2d"]},
   "I-EXPLICIT-COST": {"severity": "info", "en": "The estimated stable step, step count and work of an explicit run, before it starts.", "ko": "양해법 실행을 시작하기 전에 추정한 안정 시간 간격, 걸음 수와 작업량.", "raised_by": ["simcase.mechanics_explicit3d", "simcase.compressible_flow2d"]},
   "W-EXPLICIT-COST": {"severity": "warning", "en": "An explicit run whose estimated work is large (above 1e9 element-steps; for flow.compressible2d above 2e8 cell-steps or 2e5 steps).", "ko": "추정 작업량이 큰 양해법 실행(1e9 요소-걸음 초과; flow.compressible2d는 2e8 셀-걸음 또는 2e5 걸음 초과).", "raised_by": ["simcase.mechanics_explicit3d", "simcase.compressible_flow2d"]},
   "E-EXPLICIT-COST": {"severity": "error", "en": "An explicit run whose estimated work exceeds its element-step (or cell-step) limit.", "ko": "추정 작업량이 요소-걸음(또는 셀-걸음) 한계를 넘는 양해법 실행.", "raised_by": ["simcase.mechanics_explicit3d", "simcase.compressible_flow2d"]},
@@ -299,6 +300,7 @@
   "W-OUTFLOW-SHOCK-HELD": {"severity": "warning", "en": "A shock driven by a subsonic outflow's pressure may be held at the exit by the mesh.", "ko": "아음속 유출 압력이 미는 충격파가 메시 때문에 출구에 붙잡혔을 수 있음.", "raised_by": ["simcase.compressible_flow2d"]},
   "W-INFLOW-CLIPPED": {"severity": "warning", "en": "A subsonic inflow's speed was clipped at zero at some edge-stages: the gas inside pushed outward.", "ko": "아음속 유입의 속도가 일부 모서리-단계에서 0으로 잘림: 안의 기체가 바깥으로 밀어냄.", "raised_by": ["simcase.compressible_flow2d"]},
   "W-LOW-MACH": {"severity": "warning", "en": "The flow is at low Mach number (below 0.2), where the pressure error of this scheme, which has no low-Mach correction, grows as the Mach number falls.", "ko": "유동의 마하수가 낮음(0.2 미만). 저마하 보정이 없는 이 기법의 압력 오차는 마하수가 낮을수록 커짐.", "raised_by": ["simcase.compressible_flow2d"]},
+  "W-NOT-STEADY": {"severity": "warning", "en": "A steady run has not settled: over its last tenth a boundary's mass flow or force still drifts, the domain still stores mass, or the flow oscillates.", "ko": "정상 실행이 자리 잡지 않음: 마지막 1/10 동안 어떤 경계의 질량 유량이나 힘이 아직 변하거나, 영역이 아직 질량을 쌓거나, 흐름이 요동함.", "raised_by": ["simcase.compressible_flow2d"]},
   "W-SHORT-END-TIME": {"severity": "warning", "en": "A steady run's end time is shorter than one transit of the domain at the inflow speed: the last state may not be steady.", "ko": "정상 실행의 끝 시각이 유입 속도로 영역을 한 번 지나는 시간보다 짧음: 마지막 상태가 정상이 아닐 수 있음.", "raised_by": ["simcase.compressible_flow2d"]},
   "W-WEAK-SHOCK-LIMITER": {"severity": "warning", "en": "The default (Venkatakrishnan) limiter with a weak shock in the initial or boundary data (a pressure ratio below 1.3 between two initial regions, or across the normal shock an inflow drives into the gas next to it): weak shocks over- and undershoot with it.", "ko": "초기·경계 자료에 약한 충격파가 있는데(두 초기 영역 사이의 압력비, 또는 유입이 이웃 기체로 밀어 넣는 수직 충격파의 압력비가 1.3 미만) 기본(Venkatakrishnan) 제한자를 씀: 약한 충격파가 넘치고 모자람.", "raised_by": ["simcase.compressible_flow2d"]},
   "W-RADIATION-THIN": {"severity": "warning", "en": "The P1 approximation is used in an optically thin medium.", "ko": "광학적으로 얇은 매질에 P1 근사를 씀.", "raised_by": ["simcase.participating_radiation2d"]},
@@ -976,6 +978,39 @@
    "band": null,
    "places": ["result"],
    "description": {"en": "Momentum a gas passed out through a boundary over a run, per metre of depth (output).", "ko": "실행 동안 기체가 경계로 내보낸 운동량, 깊이 1 m당(출력)."}
+  },
+  "step_time": {
+   "dimension": {"T": 1},
+   "unit": "s",
+   "menu": ["s"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Time at the end of each time step of an explicit run (output).", "ko": "양해법 실행의 각 시간 걸음 끝 시각(출력)."}
+  },
+  "boundary_mass_flow_per_depth": {
+   "dimension": {"M": 1, "L": -1, "T": -1},
+   "unit": "kg/(s m)",
+   "menu": ["kg/(s m)"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": null,
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Mass flow of a gas out through a boundary, per metre of depth; negative where it enters (output).", "ko": "경계를 지나 나가는 기체의 질량 유량, 깊이 1 m당. 들어오는 곳은 음수(출력)."}
+  },
+  "boundary_force_per_depth": {
+   "dimension": {"M": 1, "T": -2},
+   "unit": "N/m",
+   "menu": ["N/m"],
+   "kind": "ordinary",
+   "rank": ["vector"],
+   "domain": null,
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Momentum flux of a gas out through a boundary (on a slip wall the pressure force on it), per metre of depth (output).", "ko": "경계를 지나 나가는 기체의 운동량 유속(미끄럼 벽에서는 벽에 미치는 압력의 힘), 깊이 1 m당(출력)."}
   },
   "rotation": {
    "dimension": {},
