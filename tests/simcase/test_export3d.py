@@ -67,6 +67,8 @@ def check(mesh, block, arrays, summary, wanted):
         assert block["units"][key] == unit
     assert set(block["units"]) == set(wanted) and block["conventions"]["region_names"] == summary["region_names"]
     assert ("time_convention" in block["conventions"]) == any(key.endswith("_imag") for key in wanted)
+    assert block["conventions"].get("amplitude", "peak").startswith("peak") and ("amplitude" in block["conventions"]) == (
+        "time_convention" in block["conventions"])
     assert "exp(-i omega t)" in block["conventions"].get("time_convention", "exp(-i omega t)")
 
 
@@ -78,6 +80,10 @@ def test_every_saved_field_is_in_the_vtu(name, tmp_path):
     check(meshio.read(vtu), block, arrays, summary, expected(arrays, summary, FIELDS[name]))
     if "frequency" in arrays and np.ndim(arrays["frequency"]) == 1:
         assert block["conventions"]["frequency"] == {"unit": "Hz", "values": arrays["frequency"].tolist()}
+    elif "frequency" in json.dumps(summary["resolved_inputs"]):                    # a run at one frequency
+        assert block["conventions"]["frequency"] == {"unit": "Hz", "values": [summary["frequency"]["value"]]}
+    else:
+        assert "frequency" not in block["conventions"]
     left = set(summary["field_locations"]) - set(FIELDS[name]) - {"node_coordinates", "tetrahedra", "tetrahedron_regions"}
     mesh_sizes = {len(arrays["node_coordinates"]), len(arrays["tetrahedra"])}
     assert not any(mesh_sizes & set(arrays[key].shape) for key in left)      # what stays behind is no field on the mesh
@@ -114,6 +120,12 @@ def test_paths_are_refused_with_the_reason(tmp_path):
     fields, _arrays, _summary = saved("tracing_glass_ball_rays", tmp_path)
     with pytest.raises(ValueError, match="holds the paths of rays, which are lines and not fields on the mesh"):
         export.export_fields(fields, tmp_path / "rays.vtu")
+
+
+def test_the_paths_of_every_tracing_kind_have_the_reason():
+    from simcase import export3d
+    from simcase.tracing3d import FIELD_LAYOUTS
+    assert set(export3d.PATHS) == set(FIELD_LAYOUTS.values())
 
 
 def test_a_file_that_does_not_fit_its_mesh_is_refused(tmp_path):
