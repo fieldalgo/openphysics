@@ -50,6 +50,7 @@ from .core.checks import readonly_copy
 from .core.quadrature import triangle_symmetric_rule
 from .mesh import Mesh
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
+from ._saddle_point import Elimination, balanced
 
 __all__ = ["CONSTANTS", "RansConvergenceError", "RansExperimentalWarning", "RansInflowWarning",
            "RansResolutionWarning", "RansSpalartAllmarasResult", "solve_rans_spalart_allmaras_2d", "wall_distance",
@@ -70,6 +71,8 @@ _CFL_FLOOR = 1e-3
 _CFL_GROWTH = 5.0               # at most this factor per step (switched evolution relaxation)
 _REJECT = 10.0                  # a step that raises the residual by more than this is undone
 _STEP = 1e-30                       # the complex step
+_PIVOT = 1e-3                   # diagonal pivots down to this share of their column in the nested-dissection factor:
+#                                 0.01 cost two digits on the flat plate, 0.1 twice the fill
 _TANGENTIAL_PART = 1e-3            # a free component c with |n_c| up to this is tangential (the edge does not fix p)
 _NORMAL_PART = 0.25                # from this |n_c| on, the free component's normal stress fixes the pressure;
                                    # between the two the edge is refused. Measured 2026-12-23 (post hoc): a channel
@@ -927,6 +930,36 @@ def solve_rans_spalart_allmaras_2d(mesh, *, mass_density, dynamic_viscosity, wal
     if problem.gauge:
         blocks[-1] = 4
     n_blocks = int(blocks.max()) + 1
+    block_sizes = np.bincount(blocks)
+    # the elimination order: with a gauge, which couples every pressure, one pressure and the gauge itself go last
+    nodes = np.concatenate([np.arange(n2), np.arange(n2), np.arange(n1), np.arange(n2)])
+    kept = np.arange(base)
+    if problem.gauge:
+        kept = np.delete(kept, 2 * n2)
+    elimination = Elimination(problem.coords[nodes[kept]], nodes[kept], blocks[kept] == 2, pivot=_PIVOT, kept=kept,
+                              tail=[size - 1, 2 * n2] if problem.gauge else [])
+
+    def solve_scaled(system, b):
+        """``system`` x = b of ``factor_solve``: by nested dissection with diagonal pivots and one step of iterative
+        refinement for the larger meshes; with partial pivoting for the others, and when that solution leaves more than
+        1e-10 of a block's terms."""
+        if elimination.pays():
+            try:
+                with np.errstate(all="ignore"):                # a wrong factor may overflow
+                    if elimination.order is None:              # the held unknowns' rows are empty, their columns not
+                        elimination.order_from((abs(system) + abs(system.T)).tocsc())
+                    lu = elimination.factor(splu, system)
+                    y = lu.solve(b)
+                    y += lu.solve(b - system @ y)
+                    if balanced(system, y, b, block_sizes):
+                        return y
+            except RuntimeError:
+                pass
+            elimination.failed = True
+            y = splu(system).solve(b)
+            elimination.pivoted()
+            return y
+        return splu(system).solve(b)
 
     def factor_solve(J, rhs, rows):
         """Solve J dx = rhs with powers of two that take the units out: each block of equations times 2^r_b and each
@@ -958,7 +991,7 @@ def solve_rans_spalart_allmaras_2d(mesh, *, mass_density, dynamic_viscosity, wal
         S = (sp.diags(r) @ J.tocsr() @ sp.diags(c)).tocsr()
         rowmax = abs(S).max(axis=1).toarray().ravel()
         rowmax = np.exp2(np.round(np.log2(np.where(rowmax > 0, rowmax, 1.0))))
-        return c * splu((sp.diags(1.0 / rowmax) @ S).tocsc()).solve(rhs * r / rowmax)
+        return c * solve_scaled((sp.diags(1.0 / rowmax) @ S).tocsc(), rhs * r / rowmax)
 
     def gauge_matrix():
         return sp.csr_matrix((np.concatenate([mean, mean]), (np.concatenate([prange, np.full(n1, size - 1)]),

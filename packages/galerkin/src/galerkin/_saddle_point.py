@@ -66,11 +66,22 @@ class Elimination:
     the solution, not the factor, and factors with partial pivoting when it is not good enough.
 
     places: (N, 2 or 3) positions of the unknowns; nodes: (N,) equal integers for the unknowns of one node; pressure:
-    (N,) booleans. The order is made from the first matrix."""
+    (N,) booleans. The order is made from the first matrix. pivot: how small a diagonal entry may be beside the largest
+    of its column before SuperLU exchanges rows. kept, tail: when the matrix has other unknowns too, the (N,) indices of
+    these in it and the indices of the others, which are eliminated last in the order given."""
 
-    def __init__(self, places, nodes, pressure):
+    def __init__(self, places, nodes, pressure, *, pivot=0.0, kept=None, tail=()):
         self.places = np.column_stack([places, np.zeros((len(places), 3 - places.shape[1]))])
+        self.pivot, self.kept, self.tail = pivot, kept, np.asarray(tail, dtype=int)
         self.nodes, self.pressure, self.order, self.solves, self.failed = nodes, pressure, None, 0, False
+
+    def order_from(self, matrix):
+        """Makes the order from the pattern of ``matrix``, or of one that couples the same unknowns symmetrically."""
+        if self.kept is None:
+            self.order = nested_dissection(matrix, self.places, self.nodes, last=self.pressure)
+        else:
+            order = nested_dissection(matrix[self.kept][:, self.kept], self.places, self.nodes, last=self.pressure)
+            self.order = np.concatenate([self.kept[order], self.tail])
 
     def pays(self):
         """Whether the next system of a 2D flow is worth dissecting; called once for each. Not after one has failed:
@@ -82,8 +93,8 @@ class Elimination:
         """The factor of the CSC ``matrix``; RuntimeError when it is singular. ``splu``: SciPy's, as the calling module
         names it."""
         if self.order is None:
-            self.order = nested_dissection(matrix, self.places, self.nodes, last=self.pressure)
-        lu = splu(matrix[self.order][:, self.order].tocsc(), permc_spec="NATURAL", diag_pivot_thresh=0.0,
+            self.order_from(matrix)
+        lu = splu(matrix[self.order][:, self.order].tocsc(), permc_spec="NATURAL", diag_pivot_thresh=self.pivot,
                   options={"SymmetricMode": True})
         return OrderedFactor(lu, self.order)
 
