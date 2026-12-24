@@ -70,7 +70,7 @@ refused by name: the magnitude of g does not enter the head form.
 | `free_drainage [names]` | boundary names | outflow `K(h) g_hat · n`; an edge facing against gravity is refused |
 | `seepage_face [names]` | boundary names | `h = 0` while seeping, no flow otherwise (the engine's node-by-node rule) |
 | `atmospheric_boundary {name: entry}` | `rainfall_rate`, `potential_outward_volumetric_flux` (each `mm/h`, `mm/day`, `cm/day`, `m/day` or `m/s`, `>= 0`; constant or time table), `critical_pressure_head`, `ponding_pressure_head` (`m` or `cm`) | the engine's switching rain and evaporation surface ([below](#atmospheric-boundary-and-water-level)) |
-| `water_level_height {name: value}` | `m` or `cm`, a constant or (transient) a time table | a free water surface: held below it, a seepage face above it ([below](#atmospheric-boundary-and-water-level)) |
+| `water_level_elevation {name: value}` | `m` or `cm`, a constant or (transient) a time table | a free water surface: held below it, a seepage face above it ([below](#atmospheric-boundary-and-water-level)) |
 
 - A time table is `{"waveform": "table", "time": ..., "values": ...}`: linear between its points and held at both
   ends, at least two points, increasing times. A steady study refuses tables (`E-VALUE-FORM`).
@@ -83,7 +83,7 @@ refused by name: the magnitude of g does not enter the head form.
   summary says `"other_boundaries": "no flow"`.
 - Refused by name (`E-KEY-UNKNOWN`): `rain` (write `rainfall_rate`), `outward_volumetric_flux`,
   `prescribed_pore_pressure`, `prescribed_pressure` and `initial_pore_pressure` (a Richards document is in pressure
-  head), `water_level` (write `water_level_height`); in an `atmospheric_boundary` entry `evaporation_rate` and
+  head), `water_level` and `water_level_height` (write `water_level_elevation`); in an `atmospheric_boundary` entry `evaporation_rate` and
   `potential_evaporation_rate` (write `potential_outward_volumetric_flux`), `ponding_depth` (write
   `ponding_pressure_head`) and `runoff` (a result).
 
@@ -105,7 +105,7 @@ rain falls from 10 to 0 mm/h, takes 5 mm/h). Heads are read at the end of each s
             "potential_outward_volumetric_flux": {"waveform": "table", "time": {"unit": "h", "values": [0, 2, 2.01]},
                                                   "values": {"unit": "mm/h", "values": [0, 0, 0.3]}},
             "critical_pressure_head": "-150 m", "ponding_pressure_head": "0 m"}},
-"water_level_height": {"left": "1.8 m", "right": "0.3 m"}
+"water_level_elevation": {"left": "1.8 m", "right": "0.3 m"}
 ```
 
 **An atmospheric entry** gives `rainfall_rate`, `potential_outward_volumetric_flux` (the potential evaporation) or
@@ -128,11 +128,12 @@ says so in one line (`atmospheric_sign_change_note`, naming the name and the ste
 `m` or `cm`, a constant or (transient) a table read at the end of each step. The name's nodes at or below it are held at
 `h = z_w − z`; the others follow the seepage rule, so the face above a tailwater is a seepage face and the face above
 a pool carries no flow while `h < 0`. A level outside the body's height range (the smallest and largest node elevation,
-inclusive) is `E-DOMAIN` at the value, naming the range. The base quantity is `height`, whose registry domain is
-`> 0`: a level at or below the coordinate origin is refused when the document is read, so place the origin below the
-body. `W-RICHARDS-HEAD-NOT-LEVEL` is never raised for a water level.
+inclusive) is `E-DOMAIN` at the value, naming the range. The base quantity is the signed `elevation`, so a level
+may lie at or below the coordinate origin (post hoc, review: the first build took `height`, whose domain `> 0` refused
+it). With `y = 0` at the ground surface, a water table 1.2 m deep is written `"water_level_elevation": {"left": "-1.2 m"}`.
+`water_level_height` is refused with the key to write. `W-RICHARDS-HEAD-NOT-LEVEL` is never raised for a water level.
 
-**Rules.** Each name takes one condition (a name under `atmospheric_boundary` or `water_level_height` and another key
+**Rules.** Each name takes one condition (a name under `atmospheric_boundary` or `water_level_elevation` and another key
 is `E-CONTRACT` at the second path); `gravity_direction [0, 0]` is refused with either key; a steady study refuses
 tables (`E-VALUE-FORM`) and accepts an atmospheric or water-level name as its level. The engine's corner rules (an
 atmospheric node shared with a seepage or water-level node needs `ponding_pressure_head` 0; two atmospheric names at a
@@ -193,7 +194,7 @@ unacknowledged. The results are still written.
 | `resolution_check` | with `resolution_check: true`: `{applicable, coarse, refined, relative_change, refined_nodes, refined_steps}`, or `{applicable: false}` |
 | `engine_options` | the options as used |
 | `atmospheric` | with `atmospheric_boundary`: `{name: {nodes, ponded_nodes, limited_nodes, potential_inward_volumetric_flow_rate_per_depth, runoff_volumetric_flow_rate_per_depth, unmet_evaporation_volumetric_flow_rate_per_depth, runoff_fluid_volume_per_depth}}`: the counts per instant, the potential inflow, the runoff and the evaporation deficit (m²/s) and the cumulative runoff (m²); the name's outward rate is minus its actual inflow, potential − runoff + deficit |
-| `water_level` | with `water_level_height`: `{name: {held_nodes, seepage_nodes, seepage_volumetric_flow_rate_per_depth, active_nodes}}`, the seepage part of the name's outflow |
+| `water_level` | with `water_level_elevation`: `{name: {held_nodes, seepage_nodes, seepage_volumetric_flow_rate_per_depth, active_nodes}}`, the seepage part of the name's outflow |
 | `atmospheric_sign_change_note` | a table's `R − E` changes sign inside a step: the names and the steps |
 
 A steady summary has the same keys without the time axis, with `balance_residual`. The four water-balance rows are the
@@ -375,7 +376,7 @@ refused at read, as registered). A level outside the body's height range is refu
 mesh), before the solve. Post hoc: a level written in a unit that is not a length is refused by the reader with its own
 code (`E-UNIT-DIMENSION`), as every quantity is; the registered `E-VALUE-FORM` and `E-DOMAIN` apply to the other
 forms (a list, a boolean, a table of one point; a value that is not finite). The evaporation key is
-`potential_outward_volumetric_flux` and the level key `water_level_height` (the registry names of amendment 1, 16.8
+`potential_outward_volumetric_flux` and the level key `water_level_elevation` (the registry names of amendment 1, 16.8
 (14), and of the registry step); the summary's rates are `potential_inward_`, `runoff_`, `unmet_evaporation_` and
 `seepage_volumetric_flow_rate_per_depth` and the cumulative runoff `runoff_fluid_volume_per_depth`. The example's two
 names are `crest` and `slope`, tagged by `boundary_tags`.
@@ -387,9 +388,9 @@ elastic storage only where `h > 0`; arithmetic-mean element `K`; monotone on non
 no ponding; node-by-node seepage; backward Euler, first order in time; modified Picard can fail for a strong flux into
 dry soil, and the clay with `n = 1.09` can be refused under Newton (the engine's amendment 3). The type's own: rain is
 a prescribed flux under `rainfall_rate`; an outward flux is refused below −150 m (`atmospheric_boundary` is the
-switching form); no sources; a prescribed head is one value along its name (`water_level_height` is the water-level
+switching form); no sources; a prescribed head is one value along its name (`water_level_elevation` is the water-level
 form); per metre of depth; headless. Atmospheric names: no surface storage and no run-on; their rates are per unit
 length of the boundary (no projection: give rain per horizontal area times the cosine of the slope); evaporation is a
 potential with a fixed limiting head (no vapour flow, heat or humidity-driven limit); ponding, limiting and exit points
 are node by node and mesh dependent; a potential that changes sign inside a step is seen through its mean only. A
-water level is an elevation above the coordinate origin (the registry domain of `height` is `> 0`).
+water level is a signed elevation along −gravity from the coordinate origin.

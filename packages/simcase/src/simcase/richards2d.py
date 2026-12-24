@@ -27,7 +27,7 @@ on an edge along gravity is zero (``I-RICHARDS-RAIN-SIDEWAYS`` at the name). Ste
 (``I-RICHARDS-SUBSTEPS``). A solve that does not converge is ``E-DOMAIN`` at the physics entry; any other engine
 refusal ``E-CONTRACT``. ``atmospheric_boundary`` ({name: {rainfall_rate, potential_outward_volumetric_flux,
 critical_pressure_head, ponding_pressure_head}}) gives the engine's switching atmospheric condition with the potential
-R - E per unit length of the boundary and normal to it (no projection), and ``water_level_height`` ({name: m}) a free
+R - E per unit length of the boundary and normal to it (no projection), and ``water_level_elevation`` ({name: m}) a free
 water surface along -gravity_direction from the coordinate origin (held below, seepage above); a name held at a limit
 is ``I-RICHARDS-ATMOSPHERIC-LIMIT``. See docs/packages/simcase/richards2d.md.
 """
@@ -94,7 +94,7 @@ SOIL_PARAMETERS = {"residual_water_content": ("BD", "AV"), "saturated_water_cont
 MAP_KEYS = ("prescribed_pressure_head", "inward_volumetric_flux", "rainfall_rate")
 LIST_KEYS = ("free_drainage", "seepage_face")
 #: the atmospheric boundary and the water level (the engine's atmospheric registration, section 4 and amendment 1)
-ATMOSPHERIC_KEY, LEVEL_KEY = "atmospheric_boundary", "water_level_height"
+ATMOSPHERIC_KEY, LEVEL_KEY = "atmospheric_boundary", "water_level_elevation"
 #: the keys of an atmospheric_boundary entry: the rain and the evaporation potential, both per unit length of the
 #: boundary and normal to it (amendment 1, 16.8 (2)), and the two limits
 ATMOSPHERIC_RATES = ("rainfall_rate", "potential_outward_volumetric_flux")
@@ -192,9 +192,12 @@ def richards_slots():
             refused(f"{ATMOSPHERIC_KEY}.*.runoff", "runoff is a result (runoff_volumetric_flow_rate_per_depth in the "
                     "summary), not an input", "E-KEY-UNKNOWN"),
             {"pattern": f"{p}.{LEVEL_KEY}", "kind": "structural", "forms": ["OBJECT"]},
-            *_value_slots(f"{p}.{LEVEL_KEY}.*", "water_level_height"),
-            refused("water_level", "write water_level_height: the elevation of the free water surface along "
-                    "-gravity_direction from the coordinate origin, m", "E-KEY-UNKNOWN")]
+            *_value_slots(f"{p}.{LEVEL_KEY}.*", "water_level_elevation"),
+            refused("water_level", "write water_level_elevation: the elevation of the free water surface along "
+                    "-gravity_direction from the coordinate origin, m, negative below it", "E-KEY-UNKNOWN"),
+            refused("water_level_height", "write water_level_elevation: a water level is a signed elevation along "
+                    "-gravity_direction from the coordinate origin (m, negative below it), not a height",
+                    "E-KEY-UNKNOWN")]
     out += [{"pattern": f"{p}.initial_pressure_head", "kind": "quantity", "quantity": "initial_pressure_head",
              "forms": ["QS", "AV"]},
             {"pattern": f"{p}.initial_water_table", "kind": "quantity", "quantity": "position", "forms": ["SL"]},
@@ -694,7 +697,7 @@ def validate(doc) -> None:
         if not (p.get("prescribed_pressure_head") or p.get("seepage_face") or p.get("free_drainage")
                 or p.get(ATMOSPHERIC_KEY) or p.get(LEVEL_KEY)):
             _refuse(f"{path}: a steady study needs a prescribed_pressure_head, seepage_face, free_drainage, "
-                    "atmospheric_boundary or water_level_height name: without one the head has no level", path)
+                    "atmospheric_boundary or water_level_elevation name: without one the head has no level", path)
         for at, _value in _storage_given(doc, p):
             _note(doc, "I-UNUSED-PROPERTY", at, "a steady solve has no storage term; specific_storage is checked and "
                                                 "not used")
@@ -928,7 +931,7 @@ def solver_arguments(doc, mesh, region_materials) -> dict:
                                                           else float(entry["ponding_pressure_head"])))
             for b, entry in p[ATMOSPHERIC_KEY].items()}
     if p.get(LEVEL_KEY):
-        out["water_level_elevation"] = {b: level_value(v) for b, v in p[LEVEL_KEY].items()}
+        out[LEVEL_KEY] = {b: level_value(v) for b, v in p[LEVEL_KEY].items()}
     for key in LIST_KEYS:
         if p.get(key):
             out[key] = tuple(p[key])
