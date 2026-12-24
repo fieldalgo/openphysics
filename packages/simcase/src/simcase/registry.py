@@ -23,6 +23,7 @@ built-in one first; a provider that fails is listed as unavailable and leaves th
 from __future__ import annotations
 
 import importlib
+import threading
 from dataclasses import dataclass
 from typing import Any, Callable
 
@@ -117,6 +118,10 @@ _KINDS: dict[str, PhysicsKind] = {}
 #: kind name -> the name of the provider that added it (``simcase.providers``)
 _OWNERS: dict[str, str] = {}
 _loaded = False
+#: held while the providers load, so that another thread waits for the whole list. No simcase module may look a kind up while
+#: it is imported: a thread importing it would wait here for one that waits for that import
+_loading = threading.RLock()
+_in_progress = False
 
 
 def register(kind: PhysicsKind) -> PhysicsKind:
@@ -135,10 +140,17 @@ def register(kind: PhysicsKind) -> PhysicsKind:
 
 def _load_builtin() -> None:
     """Load the providers once: the built-in kinds, then every installed provider's."""
-    global _loaded
-    if not _loaded:
-        _loaded = True
-        importlib.import_module(f"{__package__}.providers")._load()
+    global _loaded, _in_progress
+    if _loaded:
+        return
+    with _loading:
+        if _loaded or _in_progress:                      # loaded meanwhile; or the loading itself looks a kind up
+            return
+        _in_progress = True
+        try:
+            importlib.import_module(f"{__package__}.providers")._load()
+        finally:
+            _loaded, _in_progress = True, False
 
 
 def kinds() -> tuple[PhysicsKind, ...]:
