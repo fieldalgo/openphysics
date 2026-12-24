@@ -46,6 +46,7 @@ TESTS = {
     ],
     "CI's lists of tests": [
         "tools/tests/test_slow_list_sharing.py",
+        "tools/tests/test_no_skip_behind_a_switch.py",
         "tools/tests/test_openphysics_shard.py::test_every_file_that_can_reach_the_cad_worker_is_classified",
         "tools/tests/test_openphysics_shard.py::test_the_stored_slow_list_is_long_tests_of_existing_files",
     ],
