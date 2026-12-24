@@ -48,7 +48,8 @@ displacement unknowns the second solve is not made and `ratio` is `None`.
 
 On tetrahedra `solve_elasticity_3d(..., estimate_large_deflection=True)` makes the same estimate before it lets go of its factor, and
 returns it as `result.large_deflection`. A system that was factored is then not factored again: on a 10:1 bar of 66,990 unknowns the check then takes 0.8 s instead of 7.9 s. A system
-solved by iteration is iterated a second time, as before. A function of the displacement `(N, 3)` in place of `True`
+solved by iteration is iterated a second time, only to a relative residual of 1e-5, which moves the ratio by less than 1e-4; the
+solution itself is not touched. A ratio that close to the 10 % of the warning may fall on its other side. A function of the displacement `(N, 3)` in place of `True`
 decides whether to estimate. The other fields of the result keep their bits. It takes linear tetrahedra without interfaces, an
 isotropic material, NumPy values and supports at zero, and refuses the rest. The documents of `mechanics.elasticity3d` use it.
 
