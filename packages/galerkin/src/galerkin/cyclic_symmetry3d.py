@@ -1,9 +1,9 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""Static solution and natural frequencies of a 3D wheel of N equal sectors, from the mesh of one sector.
+"""Statics, natural frequencies and steady heat conduction of a 3D wheel of N equal sectors, from the mesh of one.
 
 The rotation by 2 pi / N about ``rotation_axis`` through ``position`` must take the low cut face to the high one,
-node to node and triangle to triangle. The displacement is a Fourier sum over the harmonic indices 0..N/2; each index
+node to node and triangle to triangle. The field is a Fourier sum over the harmonic indices 0..N/2; each index
 is a separate problem on the one sector (:mod:`galerkin._cyclic3d`). An index n holds the circumferential orders n, N - n,
 N + n, ...: it is the number of nodal diameters only for the lowest family of modes.
 """
@@ -12,16 +12,22 @@ from dataclasses import dataclass, field
 from types import MappingProxyType
 
 import numpy as np
+from scipy import sparse
 
-from . import _cyclic3d, _elasticity3d, _pencil3d
+from . import _cyclic3d, _elasticity3d, _pencil3d, _thermal3d
+from ._heat_balance import balance_decision
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
 from ._quadratic_bulk3d import QuadraticBulk, applied_load
+from ._tetra_materials import region_property
+from .assembly3d import assemble_stiffness_3d as _assemble_stiffness_3d
 from .core.checks import finite_scalar, positive_integer, real_array
+from .core.quadrature import triangle_symmetric_rule
 from .mesh3d import Mesh3D
 from .quadratic_mesh3d import QuadraticMesh3D
 
-__all__ = ["CyclicElasticity3DResult", "CyclicModes3DResult", "CyclicWheel3D", "WheelLoad3D",
-           "solve_cyclic_elasticity_3d", "solve_cyclic_modes_3d"]
+__all__ = ["CyclicElasticity3DResult", "CyclicModes3DResult", "CyclicSteadyHeat3DResult", "CyclicWheel3D",
+           "WheelHeatLoad3D", "WheelLoad3D", "solve_cyclic_elasticity_3d", "solve_cyclic_modes_3d",
+           "solve_cyclic_steady_heat_3d"]
 
 #: a harmonic load below this fraction of the largest nodal load is rounding
 NO_LOAD = 1e-13
@@ -51,12 +57,32 @@ class WheelLoad3D:
 
 
 @dataclass(frozen=True, eq=False)
+class WheelHeatLoad3D:
+    """A heat load that does not repeat from sector to sector.
+
+    ``inward_heat_flux`` (W/m^2) maps the sector's exterior face tags to one value for all sectors, to N values, one per
+    sector, or to a callable field(points (Q, 3)) -> (Q,), called once per sector at that sector's actual points.
+    ``heat_source_density`` (W/m^3) is one value or N values.
+    """
+
+    inward_heat_flux: Mapping | None = field(default=None, kw_only=True)
+    heat_source_density: np.ndarray | None = field(default=None, kw_only=True)
+
+    def __post_init__(self):
+        refuse_tagged_text("inward_heat_flux", self.inward_heat_flux)
+        refuse_text("heat_source_density", self.heat_source_density)
+        if self.inward_heat_flux is not None and not isinstance(self.inward_heat_flux, Mapping):
+            raise ValueError("inward_heat_flux must map exterior face tags to values or callables")
+
+
+@dataclass(frozen=True, eq=False)
 class CyclicWheel3D(ResultSurface):
     """The whole wheel: its mesh, ``node_index`` (sector, sector node) -> wheel node, and the fields on it.
 
     A static result fills ``displacement`` (node, xyz) and ``stress`` (tetrahedron, 3, 3), sector after sector. Modes fill
     ``frequency``, ``harmonic_index`` and the real ``mass_normalized_displacement`` (mode, node, xyz) with unit generalized mass of the
-    whole wheel, in ascending order; an index with multiplicity 2 gives two modes.
+    whole wheel, in ascending order; an index with multiplicity 2 gives two modes. Heat fills ``temperature`` (node,) and
+    ``heat_flux`` (tetrahedron, xyz).
     """
 
     mesh: Mesh3D | QuadraticMesh3D
@@ -66,10 +92,12 @@ class CyclicWheel3D(ResultSurface):
     frequency: np.ndarray | None = None
     harmonic_index: np.ndarray | None = None
     mass_normalized_displacement: np.ndarray | None = None
+    temperature: np.ndarray | None = None
+    heat_flux: np.ndarray | None = None
 
     BASIS = "3d"
     UNITS = MappingProxyType({"displacement": "m", "stress": "Pa", "frequency": "Hz",
-                              "mass_normalized_displacement": "1/kg^(1/2)"})
+                              "mass_normalized_displacement": "1/kg^(1/2)", "temperature": "K", "heat_flux": "W/m^2"})
 
 
 @dataclass(frozen=True, eq=False)
@@ -142,6 +170,38 @@ class CyclicModes3DResult(ResultSurface):
                              mass_normalized_displacement=np.array(shapes))
 
 
+@dataclass(frozen=True, eq=False)
+class CyclicSteadyHeat3DResult(ResultSurface):
+    """Temperature (sector, node), heat flux (sector, tetrahedron, xyz) in global axes and nodal heat rates (sector, node).
+
+    A rate at a cut-face node is that of the whole wheel, so both sectors that share the node report the same one.
+    ``applied_heat_rate`` holds sources and prescribed fluxes, positive into the wheel, as is ``reaction_heat_rate``, the rate that
+    holds the prescribed temperatures. ``harmonic_index`` lists the solved indices.
+    """
+
+    temperature: np.ndarray
+    heat_flux: np.ndarray
+    applied_heat_rate: np.ndarray
+    outward_convective_heat_rate: np.ndarray
+    reaction_heat_rate: np.ndarray
+    residual_heat_rate: np.ndarray
+    relative_conservation_residual: float
+    harmonic_index: np.ndarray
+    _sector: object = field(repr=False, kw_only=True)
+
+    BASIS = "3d"
+    UNITS = MappingProxyType({"temperature": "K", "heat_flux": "W/m^2", "applied_heat_rate": "W",
+                              "outward_convective_heat_rate": "W", "reaction_heat_rate": "W", "residual_heat_rate": "W",
+                              "relative_conservation_residual": "1"})
+
+    def wheel(self):
+        """The mesh of the whole wheel with the temperature and heat flux on it."""
+        mesh, index = self._sector.wheel()
+        temperature = np.empty(mesh.num_nodes)
+        temperature[index] = self.temperature
+        return CyclicWheel3D(mesh, index, temperature=temperature, heat_flux=self.heat_flux.reshape(-1, 3))
+
+
 def _held(mesh, prescribed):
     """((nodes, 3) supported components, (nodes, 3) their values)."""
     held, values = np.zeros((mesh.num_nodes, 3), dtype=bool), np.zeros((mesh.num_nodes, 3))
@@ -183,18 +243,18 @@ def _per_sector(value, name, count):
     return np.broadcast_to(vectors, (count, 3))
 
 
-def _refuse_cut_traction(sector, traction):
-    if isinstance(traction, Mapping):
+def _refuse_on_cut(sector, name, data):
+    if isinstance(data, Mapping):
         for tag in sector.cut_faces:
-            if tag in traction:
-                raise ValueError(f"traction on the cut face {tag!r}: it is inside the wheel and carries no load")
+            if tag in data:
+                raise ValueError(f"{name} on the cut face {tag!r}: it is inside the wheel and carries no load")
 
 
 def _wheel_load(sector, solid, load):
     """(N, nodes, 3) nodal forces of a WheelLoad3D, each sector in its own turned axes."""
     if not isinstance(load, WheelLoad3D):
         raise TypeError("wheel_load takes a WheelLoad3D")
-    _refuse_cut_traction(sector, load.traction)
+    _refuse_on_cut(sector, "traction", load.traction)
     body = None if load.body_force_density is None else _per_sector(load.body_force_density, "body_force_density", sector.count)
     traction = {tag: value if callable(value) else _per_sector(value, "traction", sector.count)
                 for tag, value in (load.traction or {}).items()}
@@ -240,7 +300,7 @@ def solve_cyclic_elasticity_3d(mesh, *, cut_faces, sector_count, rotation_axis, 
     count = sector.count
     if (angular_velocity is None) != (mass_density is None):
         raise ValueError("the centrifugal force needs both angular_velocity and mass_density")
-    _refuse_cut_traction(sector, traction)
+    _refuse_on_cut(sector, "traction", traction)
     held, values = _held(mesh, prescribed_displacement)
     solid = _Solid(mesh, youngs_modulus, poisson_ratio)
     cyclic = solid.load(traction, body_force_density)
@@ -287,17 +347,7 @@ def _static_result(sector, solid, held, turned, forces, indices):
     low, high, axis_nodes = sector.low[moving], sector.high[moving], sector.low[~moving]
     turn = sector.turns[1]
 
-    def joined(values):
-        values = values.copy()
-        # The high face of sector j is the low face of sector j + 1.
-        total = values[:, low] + np.roll(values[:, high], 1, axis=0) @ turn
-        values[:, low] = total
-        values[:, high] = np.roll(total, -1, axis=0) @ turn.T
-        whole = np.einsum("jab,jnb->na", sector.turns, values[:, axis_nodes])
-        values[:, axis_nodes] = np.einsum("jba,nb->jna", sector.turns, whole)
-        return values
-
-    applied, unbalanced = joined(forces), joined(internal - forces)
+    applied, unbalanced = sector.join(forces), sector.join(internal - forces)
     reaction = np.where(held, unbalanced, 0.0)
     for a, b in zip(low, high):
         if held[a].any() or held[b].any():
@@ -390,3 +440,149 @@ def solve_cyclic_modes_3d(mesh, *, cut_faces, sector_count, rotation_axis, posit
         shapes[row] = (basis @ vectors).T.reshape(count, mesh.num_nodes, 3)
     return CyclicModes3DResult(np.array(indices), np.array([1 if sector.is_real(n) else 2 for n in indices]), frequency, shapes,
                                rigid_count, residual, _sector=sector)
+
+
+def _wheel_heat(sector, load, volumes, natural):
+    """(N, nodes) nodal heat rates of a WheelHeatLoad3D. ``natural(tag)`` returns the checked faces and areas of a tag."""
+    if not isinstance(load, WheelHeatLoad3D):
+        raise TypeError("wheel_load of a heat solve takes a WheelHeatLoad3D")
+    _refuse_on_cut(sector, "inward_heat_flux", load.inward_heat_flux)
+    mesh, count = sector.mesh, sector.count
+
+    def per_sector(value, name):
+        values = real_array(value, name)
+        if values.shape not in ((), (count,)):
+            raise ValueError(f"{name} of a WheelHeatLoad3D must be one value or one per sector, ({count},)")
+        return np.broadcast_to(values, (count,))
+
+    rates = np.zeros((count, mesh.num_nodes))
+    if load.heat_source_density is not None:
+        share = np.zeros(mesh.num_nodes)
+        np.add.at(share, mesh.tets, volumes[:, None] / 4)
+        rates += np.multiply.outer(per_sector(load.heat_source_density, "heat_source_density"), share)
+    shape, weight = triangle_symmetric_rule(_elasticity3d.TRACTION_RULE_DEGREE)
+    for tag, value in (load.inward_heat_flux or {}).items():
+        faces, area = natural(tag)
+        if not callable(value):
+            share = np.zeros(mesh.num_nodes)
+            np.add.at(share, faces, area[:, None] / 3)
+            rates += np.multiply.outer(per_sector(value, f"inward_heat_flux[{tag!r}]"), share)
+            continue
+        points = np.einsum("qa,fad->fqd", shape, sector.offsets[faces])
+        for j, turn in enumerate(sector.turns):
+            flux = real_array(value((points @ turn.T + sector.point).reshape(-1, 3)), "inward_heat_flux callback")
+            if flux.shape != (points.shape[0] * points.shape[1],):
+                raise ValueError("an inward_heat_flux callback must return one value per point in W/m^2")
+            np.add.at(rates[j], faces, np.einsum("f,q,qa,fq->fa", area, weight, shape, flux.reshape(points.shape[:2])))
+    return rates
+
+
+def solve_cyclic_steady_heat_3d(mesh, *, cut_faces, sector_count, rotation_axis, position, thermal_conductivity,
+                                prescribed_temperature, heat_source_density=None, inward_heat_flux=None, convection=None,
+                                wheel_load=None):
+    """Steady heat conduction in a wheel of ``sector_count`` equal sectors from the ``Mesh3D`` of one (linear tetrahedra).
+
+    The geometry is that of ``solve_cyclic_elasticity_3d``. ``thermal_conductivity`` (W/(m K)), ``prescribed_temperature``
+    {exterior node: K}, ``heat_source_density`` (W/m^3), ``inward_heat_flux`` {tag: W/m^2} and ``convection``
+    {tag: (W/(m^2 K), ambient K)} are those of ``solve_steady_heat_3d`` and repeat in every sector. ``wheel_load``
+    (``WheelHeatLoad3D``) adds fluxes and sources that differ between sectors. The temperature must be determined by a
+    prescribed temperature or a positive convection.
+    """
+    for name, value in (("thermal_conductivity", thermal_conductivity), ("prescribed_temperature", prescribed_temperature),
+                        ("heat_source_density", heat_source_density), ("inward_heat_flux", inward_heat_flux),
+                        ("convection", convection)):
+        refuse_text(name, value)
+    if not isinstance(mesh, Mesh3D):
+        raise TypeError("solve_cyclic_steady_heat_3d takes a galerkin.Mesh3D")
+    sector = _cyclic3d.Sector(mesh, cut_faces, sector_count, rotation_axis, position)
+    count, nodes = sector.count, mesh.num_nodes
+    _refuse_on_cut(sector, "inward_heat_flux", inward_heat_flux)
+    _refuse_on_cut(sector, "convection", convection)
+    gradients, volumes = _elasticity3d.element_geometry(mesh)
+    conductivity = region_property(mesh, thermal_conductivity, "thermal_conductivity", positive=True)
+    exterior = mesh.boundary_faces()
+    prescribed = _thermal3d.prescribed_nodes(mesh, exterior, prescribed_temperature)
+    held, values = np.zeros(nodes, dtype=bool), np.zeros(nodes)
+    for node, value in prescribed.items():
+        held[node], values[node] = True, value
+    samples = list(_thermal3d.natural_faces(mesh, exterior, prescribed, inward_heat_flux, convection))
+    ambients = [value[1] for kind, _, _, value in samples if kind == "convection" and value[0] > 0]
+    # Temperatures are solved as differences from one reference: conduction does not see a uniform temperature.
+    reference = float(np.mean([*prescribed.values(), *ambients])) if prescribed or ambients else 0.0
+    values = np.where(held, values - reference, 0.0)
+
+    stiffness = _assemble_stiffness_3d(mesh, conductivity).tocsr()
+    cyclic = np.zeros(nodes)
+    if heat_source_density is not None:
+        source = _thermal3d.element_source(mesh, heat_source_density)
+        np.add.at(cyclic, mesh.tets, (source * volumes / 4)[:, None])
+    exchange, ambient, anchored = sparse.csr_matrix((nodes, nodes)), np.zeros(nodes), held.copy()
+    for kind, faces, area, value in samples:
+        if kind == "inward_heat_flux":
+            np.add.at(cyclic, faces, (value * area / 3)[:, None])
+        elif value[0] > 0:
+            blocks = (value[0] * area / 12)[:, None, None] * (1 + np.eye(3))
+            exchange = exchange + sparse.coo_matrix(
+                (blocks.ravel(), (np.repeat(faces, 3, axis=1).ravel(), np.tile(faces, (1, 3)).ravel())),
+                shape=(nodes, nodes)).tocsr()
+            np.add.at(ambient, faces, (value[0] * (value[1] - reference) * area / 3)[:, None])
+            anchored[faces] = True
+
+    applied = np.broadcast_to(cyclic, (count, nodes))
+    if wheel_load is not None:
+        def natural(tag):
+            return next(iter(_thermal3d.natural_faces(mesh, exterior, prescribed, {tag: 0.0}, None)))[1:3]
+        applied = applied + _wheel_heat(sector, wheel_load, volumes, natural)
+    operator = (stiffness + exchange).tocsr()
+    harmonic = sector.harmonics(applied + ambient)
+
+    components, largest = {}, np.max(np.abs(applied + ambient))
+    for n in sector.indices:
+        # Index 0 always carries the reference temperature, so it is solved without load as well.
+        if n and not np.max(np.abs(harmonic[n])) > NO_LOAD * largest:
+            continue
+        if sector.free_levels(n, anchored):
+            raise ValueError(f"the temperature is not determined in harmonic index {n}: each connected part needs a prescribed "
+                             "temperature or a positive convection")
+        reduction = sector.scalar_reduction(n, held, None if n else values)
+        basis = reduction.basis
+        f = harmonic[n].real if sector.is_real(n) else harmonic[n]
+        if reduction.particular is not None:
+            f = f - operator @ reduction.particular
+        w = np.zeros(nodes, dtype=basis.dtype)
+        if basis.shape[1]:
+            try:
+                w = basis @ _cyclic3d.solve(_cyclic3d.hermitian(basis, operator), _cyclic3d.adjoint(basis) @ f)
+            except _pencil3d.Singular as exc:
+                raise ValueError(f"singular or ill-conditioned heat system in harmonic index {n} ({exc})") from None
+        components[n] = w if reduction.particular is None else w + reduction.particular
+    difference = sector.sectors(components)
+
+    outward = (exchange @ difference.T).T - ambient
+    raw = (stiffness @ difference.T).T + outward - applied
+    unbalanced = sector.join(raw)
+    supported = held.copy()
+    supported[sector.low] |= held[sector.high]
+    supported[sector.high] |= held[sector.low]
+    reaction = np.where(supported, unbalanced, 0.0)
+    residual = unbalanced - reaction
+    magnitude = (abs(operator) @ np.abs(difference).T).T + np.abs(applied) + np.abs(ambient)
+    if not np.all(np.isfinite(difference)) or np.max(np.abs(residual)) > IMBALANCE * np.max(magnitude):
+        raise ValueError("cyclic heat solve left heat rates unbalanced; check the mesh and the conductivities")
+    # Each wheel node once: a cut-face node in its low sector, an axis node shared by all.
+    once = np.ones(nodes)
+    once[sector.high] = 0
+    once[sector.low[sector.low == sector.high]] = 1 / count
+    supplied = reaction * once
+    scale = max(float(np.abs(applied).sum() + np.abs(outward).sum() + np.abs(supplied).sum()), np.finfo(float).tiny)
+    imbalance = float(applied.sum() - outward.sum() + supplied.sum())
+    if balance_decision(abs(imbalance) / scale, scale, imbalance, float(magnitude.sum())) is None:
+        raise ValueError("cyclic heat solve failed the normalized heat balance tolerance")
+    corner = difference[:, mesh.tets]
+    flux = -conductivity[:, None] * np.einsum("tad,jta->jtd", gradients[:, 1:], corner[:, :, 1:] - corner[:, :, :1])
+    temperature = difference + reference
+    for node, value in prescribed.items():
+        temperature[:, node] = value
+    return CyclicSteadyHeat3DResult(temperature, np.einsum("jab,jtb->jta", sector.turns, flux), sector.join(applied),
+                                    sector.join(outward), reaction, residual, abs(imbalance) / scale,
+                                    np.array(sorted(components), dtype=int), _sector=sector)

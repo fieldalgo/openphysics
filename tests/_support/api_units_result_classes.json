@@ -183,6 +183,7 @@
     {"module": "galerkin.rotating_modes3d", "class": "CampbellDiagram3DResult", "reason": "returned by campbell_diagram_3d"},
     {"module": "galerkin.rotating_modes3d", "class": "CriticalSpeeds3DResult", "reason": "returned by critical_speeds_3d"},
     {"module": "galerkin.cyclic_symmetry3d", "class": "CyclicElasticity3DResult", "reason": "returned by solve_cyclic_elasticity_3d"},
+    {"module": "galerkin.cyclic_symmetry3d", "class": "CyclicSteadyHeat3DResult", "reason": "returned by solve_cyclic_steady_heat_3d"},
     {"module": "galerkin.cyclic_symmetry3d", "class": "CyclicModes3DResult", "reason": "returned by solve_cyclic_modes_3d"},
     {"module": "galerkin.cyclic_symmetry3d", "class": "CyclicWheel3D", "reason": "returned by wheel() of the cyclic results"},
     {"module": "galerkin.topology_optimization", "class": "ComplianceEvaluation", "reason": "returned by evaluate_compliance"},
