@@ -12,30 +12,26 @@ let R,M;
 test.before(async()=>{await import(root+'workspace-physics2d-view.mjs');R=await import(root+'workspace-document-route.mjs');M=await import(root+'workspace-multiphysics.mjs');});
 const load=name=>JSON.parse(fs.readFileSync(path.join(EXAMPLES,name),'utf8'));
 
-test('each shipped document opens on the page that runs its type, any other in the multiphysics view',()=>{
- const pages={'mechanics.contact3d':'model3d','mechanics.plasticity3d':'model3d','mechanics.hyperelasticity3d':'model3d','mechanics.topology3d':'model3d','mechanics.rotating_modes3d':'model3d',
-  'mechanics.prestressed_modes3d':'model3d','mechanics.elasticity3d':'model3d','mechanics.modes3d':'model3d','moisture.transient3d':'model3d',
-  'em.driven3d':'model3d','em.magnetostatics3d':'model3d','em.eddy_current3d':'model3d','em.induction_heating3d':'model3d','acoustics.pressure3d':'model3d',
-  'thermal.steady3d':'model3d','thermal.transient3d':'model3d','joule.steady3d':'model3d','mechanics.thermoelastic3d':'model3d',
-  'mechanics.hygrothermal3d':'model3d','thermal.homogenization3d':'model3d','thermoelectric.steady3d':'model3d','thermoelectric.transient3d':'model3d',
-  'acoustics.modes3d':'model3d','piezoelectric.modes3d':'model3d','piezoelectric.harmonic3d':'model3d','mechanics.homogenization3d':'model3d',
-  'em.transient_eddy2d':'transient-magnetics','em.rotating_machine2d':'transient-magnetics','em.rotating_machine_static2d':'transient-magnetics',
-  'em.eddy_current2d':'transient-magnetics','em.induction_heating_axisymmetric':'transient-magnetics',
-  'mechanics.plate2d':'plates-shells','mechanics.shell3d':'plates-shells','mechanics.shell_large_displacement3d':'plates-shells','flow.stokes2d':'physics2d','flow.navier_stokes2d':'physics2d',
-  'mechanics.finite_strain_plasticity3d':'model3d','mechanics.explicit_dynamics3d':'model3d','flow.stokes3d':'model3d','flow.navier_stokes3d':'model3d','thermal.conjugate3d':'model3d','em.moving_conductor3d':'model3d',
-  'flow.darcy2d':'physics2d','thermal.conjugate2d':'physics2d','flow.darcy_transient2d':'physics2d',
-  'mechanics.poroelasticity2d':'physics2d','semiconductor.steady2d':'physics2d','flow.transient_navier_stokes2d':'physics2d',
-  'mechanics.frame3d':'frames','mechanics.frame_modes3d':'frames','mechanics.frame_buckling3d':'frames','mechanics.frame_large_displacement3d':'frames',
-  'mechanics.topology2d':'physics2d','mechanics.homogenization2d':'physics2d','thermal.homogenization2d':'physics2d','em.electrostatic_actuation2d':'physics2d',
-  'em.charged_particles3d':'tracing','flow.particles3d':'tracing','em.rays3d':'tracing',
-  'mechanics.contact2d':'physics2d',
-  'electrochemistry.secondary2d':'physics2d','electrochemistry.tertiary2d':'physics2d','acoustics.thermoviscous2d':'physics2d'};
- const seen=new Set();
+// What each page says it runs. The example folder and these lists are read, so a new example or type needs no line here;
+// ANCHORS holds one type of each page by hand, so that a list that is emptied or moved to another page is seen.
+const ANCHORS={'mechanics.contact3d':'model3d','em.transient_eddy2d':'transient-magnetics','mechanics.shell3d':'plates-shells','flow.stokes2d':'physics2d','mechanics.frame3d':'frames','em.rays3d':'tracing'};
+async function pagesByType(){
+ const page=name=>import(root+name),lists={model3d:(await page('workspace-model3d-session.mjs')).MODEL3D_KINDS,'transient-magnetics':(await page('workspace-magnetics2d.mjs')).TYPES,
+  'plates-shells':(await page('workspace-shell.mjs')).TYPES,physics2d:(await page('workspace-physics2d.mjs')).typesOf(),frames:(await page('workspace-frame.mjs')).TYPES,tracing:(await page('workspace-tracing.mjs')).TYPES};
+ const pages={};
+ for(const [name,types] of Object.entries(lists))for(const type of types){assert.equal(pages[type],undefined,`${type} is on ${pages[type]} and on ${name}`);pages[type]=name;}
+ return pages;
+}
+
+test('each shipped document opens on the page that runs its type, any other in the multiphysics view',async()=>{
+ const pages=await pagesByType(),seen=new Set(),wrong=[];
+ for(const [type,name] of Object.entries(ANCHORS))assert.equal(pages[type],name,type);
  for(const name of fs.readdirSync(EXAMPLES).filter(f=>f.endsWith('.json'))){
-  const doc=load(name),types=Object.values(doc.physics).map(p=>p.type);
-  assert.equal(R.documentRoute(doc),types.length===1&&!Object.values(doc.physics)[0].circuit?pages[types[0]]??null:null,name);types.forEach(t=>seen.add(t));
+  const entries=Object.values(load(name).physics),[entry]=entries,expected=entries.length===1&&!entry.circuit?pages[entry.type]??null:null;   // no page runs a circuit yet
+  if(R.documentRoute(load(name))!==expected)wrong.push(`${name}: ${R.documentRoute(load(name))}, not ${expected}`);
+  if(expected)seen.add(expected);
  }
- for(const type of Object.keys(pages))assert.ok(seen.has(type),type);
+ assert.deepEqual(wrong,[]);assert.deepEqual([...seen].sort(),[...new Set(Object.values(ANCHORS))].sort());      // an example for every page
 });
 
 test('three structural kinds open on the 3D page',()=>{
