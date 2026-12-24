@@ -305,11 +305,11 @@ def _numbers(values) -> list:
     return [float(v) for v in values]
 
 
-def write_model(results, model_format, *, name=None, output=None) -> Path:
+def write_model(results, model_format, *, name=None, output=None, fmi_version=None) -> Path:
     """Write the model of a saved result folder in another format, without reducing again; returns the file.
 
-    ``model_format`` is one of ``MODEL_FILES``. An FMU gets the ``name`` (default: the document's) and starts its inputs
-    at the document's values. ``output`` defaults to ``state_space.<format>`` in the folder. A file that exists is never
+    ``model_format`` is one of ``MODEL_FILES``. An FMU gets the ``name`` (default: the document's), is of ``fmi_version``
+    "3.0" (the default) or "2.0", and starts its inputs at the document's values. ``output`` defaults to ``state_space.<format>`` in the folder. A file that exists is never
     replaced. ``ValueError`` when the folder holds no state-space model."""
     import json
     from galerkin.state_space_export import export_fmu, load_state_space, save_state_space
@@ -318,6 +318,8 @@ def write_model(results, model_format, *, name=None, output=None) -> Path:
         raise ValueError(f"the format {model_format!r} is unknown; use one of {', '.join(MODEL_FILES)}")
     if name is not None and model_format != "fmu":
         raise ValueError("a name is for an FMU only")
+    if fmi_version is not None and model_format != "fmu":
+        raise ValueError("a version of FMI is for an FMU only")
     try:
         summary = json.loads((folder / "summary.json").read_text(encoding="utf-8"))
         model = load_state_space(folder / "state_space.npz")
@@ -331,7 +333,7 @@ def write_model(results, model_format, *, name=None, output=None) -> Path:
         raise ValueError(f"{path} exists; choose another file")
     if model_format == "fmu":
         export_fmu(model, path, model_name=summary["name"] if name is None else name,
-                   input_start={r["name"]: r["start"] for r in rows})
+                   input_start={r["name"]: r["start"] for r in rows}, version=fmi_version or "3.0")
     else:
         if path.suffix.lower() != f".{model_format}":
             raise ValueError(f"{path} must end in .{model_format}")

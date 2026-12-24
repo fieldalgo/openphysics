@@ -117,7 +117,7 @@ model.frequency_response(frequency=[100, 400])[model.output_names.index("tip.dis
 python -m simcase state-space chip --format fmu --name chip_on_plate -o chip.fmu
 ```
 
-결과 폴더의 모델을 메시를 다시 축소하지 않고 `npz`, `mat`, `fmu`로 다시 씁니다. FMU에는 시작값과 경고가 그대로 들어갑니다. `--name`이 없으면 문서의 이름을 씁니다.
+결과 폴더의 모델을 메시를 다시 축소하지 않고 `npz`, `mat`, `fmu`로 다시 씁니다. FMI 3.0을 읽지 못하는 도구에는 `--fmi 2.0`으로 만든 FMU를 쓰십시오. FMU에는 시작값과 경고가 그대로 들어갑니다. `--name`이 없으면 문서의 이름을 씁니다.
 `-o`가 없으면 폴더 안의 `state_space.<형식>`에 씁니다. 이미 있는 파일은 바꾸지 않습니다.
 
 ## 풀기 전에 거부하는 것

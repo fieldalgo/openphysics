@@ -1,0 +1,7 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/galerkin/test_state_space_export_fmi2.py": 3.0
+  }
+ }
+}
