@@ -3179,6 +3179,14 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The closure is the Newton stopping residual (scaled 3.0e-11), not a defect of the balance"
   - **Next action:** not documented
   - **Impact:** Species transport documents (`species.transport2d`): not established: "The shipped channel"
+- **Item** ([The mesh warnings (2026-12-24)](../packages/simcase/species_transport2d.md#the-mesh-warnings-2026-12-24)): Id: R3; Criterion: solved again with the advised size: the warning gone in 90 %, at most 5 % off in 95 %; First sample (19,286): gone in 752 of 837: not met; 24 above 5 %; After the amendment, new sample (14,092): gone in 631 of 633; none above 5 %: met
+  - **Cause:** "the advised size also respects D/u"
+  - **Next action:** "The amendment, after the first sample"
+  - **Impact:** Species transport documents (`species.transport2d`): not established: "gone in 752 of 837"
+- **Item** ([The mesh warnings (2026-12-24)](../packages/simcase/species_transport2d.md#the-mesh-warnings-2026-12-24)): Id: R4; Criterion: `W-CONCENTRATION-RANGE` exactly where the solution leaves the range by 1 %, and the reference does not; First sample (19,286): rounding of uniform concentrations was reported: not met; After the amendment, new sample (14,092): 479, none missed: met
+  - **Cause:** "a departure below 1e-6 of the concentration is rounding"
+  - **Next action:** "The amendment, after the first sample"
+  - **Impact:** Species transport documents (`species.transport2d`): not established: "rounding of uniform concentrations was reported"
 
 ### [studio_3d.md](../packages/simcase/studio_3d.md)
 
