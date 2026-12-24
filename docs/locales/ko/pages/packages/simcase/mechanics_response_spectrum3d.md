@@ -54,7 +54,7 @@ result.displacement                       # (N, 3) m, 합친 최댓값, 밑면 �
 result.base_shear                         # (3,) N
 ```
 
-**예제의 메시가 거칠어 실행이 경고합니다**([`W-P1-LOCKING`](mechanics_elasticity3d.md#굽힘에-요소가-모자랄-때의-경고)). `simcase run --strict`는 3으로 끝납니다. 보 두께에 요소가 2개입니다. 7 mm로 줄여도 6개가 안 되고 30초 넘게 걸립니다.
+예제는 10절점 사면체(`element_order: 2`)에서 풉니다. 이 키를 빼면 선형 요소가 굽힘에 지나치게 뻣뻣하고, 실행이 경고합니다([`W-P1-LOCKING`](mechanics_elasticity3d.md#굽힘에-요소가-모자랄-때의-경고)).
 
 스펙트럼 값은 설명용입니다.
 실행은 10절점 사면체에서 약 4초 걸립니다([요소 차수](#요소-차수)).

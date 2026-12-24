@@ -46,7 +46,7 @@ result.maximum_displacement_magnitude   # (81,) m, the largest |u| over the node
 result.external_work                    # (81,) J; also kinetic_energy, strain_energy, dissipated_energy
 ```
 
-**The example's mesh is coarse, so the run warns** ([`W-P1-LOCKING`](mechanics_elasticity3d.md#warning-of-too-few-elements-in-bending)), and `simcase run --strict` exits 3. It has 2 elements across the plate, and 6 would pass the size bound of this type.
+The example runs on ten-node tetrahedra (`element_order: 2`). Without that key its linear elements are too stiff in bending, and the run warns ([`W-P1-LOCKING`](mechanics_elasticity3d.md#warning-of-too-few-elements-in-bending)).
 
 ## Keys
 
