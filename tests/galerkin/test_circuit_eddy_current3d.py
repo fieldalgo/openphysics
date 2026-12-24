@@ -35,6 +35,7 @@ from galerkin.circuit_eddy_current import (Circuit, CircuitInterruptionError, Cu
                                            Resistor, Switch, VoltageSource)
 from galerkin.circuit_eddy_current3d import CircuitFieldSolveError, solve_circuit_eddy_current_3d
 from galerkin.core.spaces import EdgeSpace3D
+from galerkin.core.tets import tet_gradients
 from galerkin.eddy_current3d import Conductor, StrandedCoil
 from galerkin.edge3d import assemble_curlcurl_3d, assemble_edge_mass_3d
 from galerkin.magnetostatics3d import curl_current_density
@@ -438,6 +439,30 @@ def test_the_field_in_a_poor_conductor(post, mode, conductivities):
         assert off(r.current["a"], fine.current["a"]) < 1e-7
         if not post:
             assert r.joule_power[1] == pytest.approx(fine.joule_power[1]*poor/1e-2, rel=1e-6)
+
+
+def test_a_poor_post_and_a_good_conductor_on_one_wall():
+    """Between the walls z0 and z1 a poor post, and copper on z1 alone. The post's net current at z1 is lost in the copper's
+    terms there; it must be looked for at z0 (found by an independent review)."""
+    mesh = box_mesh(.1, .1, .1, 4, 4, 4)
+    x, y, z = mesh.nodes[mesh.tets].mean(axis=1).T
+    post, copper = (x < .025) & (y < .025), (x > .075) & (y > .075) & (z > .05)
+    middle = np.all(np.abs(mesh.nodes[:, :2] - .05) < 1e-9, axis=1)
+    space = EdgeSpace3D(mesh)
+    along = middle[space.edges].all(axis=1)*np.sign(np.diff(mesh.nodes[space.edges][:, :, 2], axis=1)[:, 0])
+    field = np.einsum("te,ted->td", along[space.tet_edges], common.curls(tet_gradients(mesh)[0], space.signs))
+    density = np.where((post | copper)[:, None], 0.0, field)
+
+    def run(poor):
+        r = solve_circuit_eddy_current_3d(
+            mesh, time=np.linspace(0, 3, 4), flux_walls=["z0", "z1"], coils={"a": StrandedCoil(density)},
+            electrical_conductivity=np.where(post, poor, np.where(copper, 5.8e7, 0.0)),
+            circuit=Circuit([VoltageSource("v", "s", "0", electric_potential=1.0), Resistor("r", "s", "y", resistance=1.0),
+                             FieldBranch("a", "y", "0")]))
+        return r.electric_field[1, np.unique(r.space.tet_edges[post])]
+    fine = run(1e-1)
+    for poor in (1e-4, 1e-6, 1e-12):
+        assert off(run(poor), fine) < 1e-6
 
 
 def test_the_field_in_a_poor_conductor_injected_faults(monkeypatch):
