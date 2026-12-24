@@ -842,7 +842,7 @@ reads lower. When the target size or thin walls set the mesh, it says to use a l
 plate at 1 mm is over the limit whatever the tolerance, and fits at 1.2 mm. A curved part with a share just under a
 fifth also reads that sentence, without the tolerance. Before that, the CAD worker samples at most 300,000 surface
 triangles for all bodies together; past it the mesh is refused with **at least** the count where the sampling stopped,
-and a larger size or curve tolerance lowers it ([version 16 section 21.1](cad_document_v16.md#211-the-surface-triangle-limit-of-the-sampling)). It gives no
+and a larger size or curve tolerance lowers it ([version 16 section 21.1](cad_document_v16.md#211-the-surface-triangle-limit-of-the-sampling)). A mesh size condition far too small for its curved faces is refused before any sampling: the refusal names the condition and the least number of triangles its faces need, and only a larger size on that condition lowers it, not the run's size or curve tolerance. The element-limit refusal gives no
 number: the estimate is not close enough to the mesh for that. With the count used before
 [version 16 section 21.3](cad_document_v16.md#213-how-the-tetrahedra-are-counted), on a 10 × 10 × 100 mm bar the mesh had 0.81 times
 the estimate's tetrahedra, on NIST CTC-04 at 7.5 mm 1.25 times, and on a 200 × 200 × 2 mm board with 400 packages
