@@ -367,8 +367,9 @@ def test_an_unconverged_answer_is_refused(monkeypatch):
         ehl.solve_point_contact(**inputs(30, 2)[0], node_count=65)
 
 
-@pytest.mark.parametrize("cut", [lambda x, y: (np.linspace(x[0], 0.7, len(x)), y), lambda x, y: (x, np.linspace(0, 0.7, len(y)))],
-                         ids=["outlet", "side"])
+@pytest.mark.parametrize("cut", [
+    pytest.param(lambda x, y: (np.linspace(x[0], 0.7, len(x)), y), id="outlet"),
+    pytest.param(lambda x, y: (x, np.linspace(0, 0.7, len(y))), id="side", marks=pytest.mark.slow)])
 def test_a_grid_that_ends_inside_the_contact_warns(monkeypatch, cut):
     on_the_last_grid(monkeypatch, "__init__", lambda init, grid, x, y, *a: init(grid, *cut(x, y), *a))
     r, text = messages(node_count=65)
