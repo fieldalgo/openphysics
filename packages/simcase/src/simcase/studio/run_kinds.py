@@ -12,8 +12,8 @@ physics entry is of a kind that is not in the table is refused in plain words be
 solid kinds ``mechanics.contact3d``, ``mechanics.plasticity3d`` and ``mechanics.hyperelasticity3d`` (N1), the
 last two of which answer one load step at a time (``STEPS = True``), as does ``mechanics.finite_strain_plasticity3d``,
 whose path that stops ends the run as ``stopped`` with its converged part (``PARTIAL = True``). A ``mechanics.contact3d`` document with a
-friction coefficient takes the row's ``variant`` (F1, ``FRICTION``): ``contact_friction3d_runs``, a load path,
-and the record ``mechanics-contact3d-friction-run-v1``. W1: the electromagnetic and acoustic kinds ``em.driven3d``,
+friction coefficient, or with ``sliding: "large"``, takes the row's ``variant`` (F1, ``FRICTION``):
+``contact_friction3d_runs``, a load path, and the record ``mechanics-contact3d-friction-run-v1``. W1: the electromagnetic and acoustic kinds ``em.driven3d``,
 ``em.induction_heating3d``, ``acoustics.pressure3d`` and ``acoustics.modes3d`` mesh as ``thermal.steady3d`` and
 solve with their public ``simcase.solve_*`` on the kept mesh; a driven port, a frequency or a mode is their menu
 entry (``MODES = True``). 3D flow: ``flow.stokes3d`` and ``flow.navier_stokes3d`` (``simcase.solve_flow3d``) solve in
@@ -76,7 +76,7 @@ RUN_KINDS: dict[str, RunKind] = {
                                  simcase.build_thermal3d_mesh, simcase.solve_modes3d, answers=modes3d_runs),
     "mechanics.contact3d": RunKind("mechanics.contact3d", "mechanics-contact3d-run-v1",
                                    simcase.build_thermal3d_mesh, simcase.solve_contact3d, answers=contact3d_runs,
-                                   variant=lambda doc: FRICTION if contact_friction3d_runs.frictional(doc) else None),
+                                   variant=lambda doc: FRICTION if contact_friction3d_runs.load_path(doc) else None),
     "mechanics.plasticity3d": RunKind("mechanics.plasticity3d", "mechanics-plasticity3d-run-v1",
                                       simcase.build_thermal3d_mesh, simcase.solve_plasticity3d,
                                       answers=plasticity3d_runs),
