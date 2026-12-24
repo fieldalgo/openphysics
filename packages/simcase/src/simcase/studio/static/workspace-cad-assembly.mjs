@@ -171,7 +171,10 @@ export function deleteCadPart(doc,part){
  * it, else none. Nothing is put on a face of the new part without the user's choice. Body entries and
  * interfaces of the instance, and the entries of study `bodies` lists (version 16 section 18.1), stay when the new part definition has a body of the same ID and are dropped
  * otherwise, in the same step; the notice lists them and the unresolved references.
+ * The instance's `source` (version 16 section 4.2.4) is removed: it no longer reads the file's occurrence.
  */
+// version 16 section 4.2.4: an instance given another part definition is no longer the file's occurrence
+const withoutSource=({source,...x})=>x;
 export function replaceCadInstancePart(doc,id,part,references=null){
  assembly(doc);
  const x=instanceOf(doc,id);partOf(doc,part);
@@ -196,7 +199,7 @@ export function replaceCadInstancePart(doc,id,part,references=null){
  const keeps=ref=>!mine(ref)||bodies.has(cadQualified(ref)[1]);
  const droppedBodies=doc.bodies.filter(b=>!keeps(b.body)).map(b=>b.body);
  const droppedInterfaces=doc.interfaces.filter(i=>!i.bodies.every(keeps)).map(i=>i.bodies);
- const {doc:out,studies}=keptStudies({...doc,instances:doc.instances.map(y=>y.id===id?{...y,part}:y),constraints,conditions,
+ const {doc:out,studies}=keptStudies({...doc,instances:doc.instances.map(y=>y.id===id?withoutSource({...y,part}):y),constraints,conditions,
   bodies:doc.bodies.filter(b=>keeps(b.body)),interfaces:doc.interfaces.filter(i=>i.bodies.every(keeps))});
  return withNotice(validateCadDocument(out),{unresolved,bodies:droppedBodies,interfaces:droppedInterfaces,...(studies.length?{studies}:{})});
 }
