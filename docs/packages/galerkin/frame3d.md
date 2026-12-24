@@ -633,7 +633,8 @@ print(r.summary())
 - **Unloading.** An active hinge whose moment times plastic rotation rate is below −1e-12 of the largest such
   product returns to elastic at the same λ (the first such hinge in the fixed order), recorded as an unloading.
   When the events at one λ lead back to an active set met before at that λ, the hinge whose unloading left it stays
-  active until λ moves: its unloading made it yield again at Δλ = 0, so its plastic rate is zero to rounding.
+  active until λ moves: its unloading made it yield again at Δλ = 0, so its plastic rate is zero to rounding. Only
+  a hinge whose product was above −1e-9 of the largest is kept this way, so a real unloading is never kept.
 - **The end.** A released structure is singular when `solve_frame_3d`'s mechanism test (a pivot of the stiffness
   scaled to a unit diagonal at or below 1e-12) fails, or when three steps of inverse iteration put its smallest
   eigenvalue at or below 1e-12 of its largest row sum; the pivot test alone passed an exactly singular released
@@ -642,10 +643,18 @@ print(r.summary())
   - when the loads do no work on them (|f·φ| ≤ 1e-9 ‖f‖‖φ‖, scaled), they are a free motion that carries no load,
     such as a node whose ends have all yielded turning freely: the rates are solved with the null components zero,
     and the run goes on;
-  - otherwise φ is the projection of f on the null space, oriented f·φ > 0, and every active hinge must turn with
-    its moment in φ (moment × plastic rotation ≥ −1e-12 of the largest product). If one does not, the first such
-    hinge unloads (as above) and the run goes on; when all do, the frame is a mechanism with mode φ, and λ_c is
-    the current λ.
+  - otherwise φ is the projection of f on the null space, oriented f·φ > 0. Its kinematic load Σ M θ_p / (f·φ)
+    over the active hinges (M at ± capacity; Σ capacity × |θ_p| / (f·φ) when the signs below pass) equals λ for an
+    exact null vector, by virtual work. Below λ (1 − 1e-8), which no mechanism can give, the structure is nearly,
+    not exactly, singular, and the step is solved as a regular one; above λ (1 + 1e-6) likewise. Then every active
+    hinge must turn with its moment in φ (moment × plastic rotation ≥ −1e-12 of the largest product). If one does
+    not, the first such hinge unloads (as above) and the run goes on. When all do, the frame is a mechanism with mode
+    φ, and λ_c is the larger of λ and λ_kin. The state is in equilibrium and within every capacity, so λ ≤ λ_c, and
+    the mechanism is admissible, so λ_c ≤ λ_kin. λ_kin comes from the capacities and the mode, whereas λ is
+    accumulated over the steps, and steps through a nearly singular structure can leave it about 1e-8 short.
+  - A run that, after a mode failed the kinematic check, finds no further event at that λ (or reaches
+    `max_events` there) ends with that mode and a `RuntimeWarning`: the mode is not an exact mechanism, and λ is a
+    lower bound of the collapse load (the state is in equilibrium and within every capacity).
 - **Every load grows with λ**, the dead load too: there is no constant load beside the proportional one.
 - **First order.** The collapse load ignores the change of the frame's shape. A frame whose elastic buckling load
   factor λ_cr is not far above λ_c collapses lower; the Merchant–Rankine formula 1/λ_f = 1/λ_c + 1/λ_cr is the
