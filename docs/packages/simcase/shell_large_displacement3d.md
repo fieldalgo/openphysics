@@ -6,8 +6,8 @@
 
 This document type follows a shell while its load grows: past the point where it bends far, buckles or snaps through. It
 takes the document of [`mechanics.shell3d`](mechanics_shell.md) and is solved by
-[`galerkin.shell_path`](../galerkin/shell_path.md), without Python. `simcase.run` and the command line run it. Studio does not
-open it yet. `run(doc, on_event=callback)` tells each state as it converges, and a string that the callback returns ends the
+[`galerkin.shell_path`](../galerkin/shell_path.md), without Python. `simcase.run`, the command line and
+[Studio](workspace.md#shells-with-large-deflection) run it. `run(doc, on_event=callback)` tells each state as it converges, and a string that the callback returns ends the
 path there, as for the [large-displacement frames](overview.md#from-python).
 
 ## From small to large deflection
