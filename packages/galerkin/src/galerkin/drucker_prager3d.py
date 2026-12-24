@@ -80,7 +80,7 @@ def _cone_constants(friction, dilation, cone):
             scale(dilation) * np.sin(dilation))
 
 
-class _DruckerPragerBody(ModelBody):
+class DruckerPragerBody(ModelBody):
     def __init__(self, mesh, youngs_modulus, poisson_ratio, friction_angle, dilation_angle, cohesion, hardening,
                  cone, body_force_density, traction, curved_faces):
         # The shared body asks for a von Mises yield stress; this model never reads it.
@@ -181,7 +181,7 @@ def solve_drucker_prager_3d(mesh, *, youngs_modulus, poisson_ratio, friction_ang
                   prescribed_displacement=prescribed_displacement, load_factors=load_factors,
                   load_cases=load_cases, body_force_density=body_force_density, traction=traction,
                   curved_faces=curved_faces, relative_tolerance=relative_tolerance, iteration_limit=iteration_limit)
-    body = _DruckerPragerBody(mesh, youngs_modulus, poisson_ratio, friction_angle, dilation_angle, cohesion,
+    body = DruckerPragerBody(mesh, youngs_modulus, poisson_ratio, friction_angle, dilation_angle, cohesion,
                               0.0 if cohesion_hardening_modulus is None else cohesion_hardening_modulus, cone,
                               body_force_density, traction, curved_faces)
     common, state, means = solve_path(body, mesh, prescribed_displacement, load_factors, load_cases,

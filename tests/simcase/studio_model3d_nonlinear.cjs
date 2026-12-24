@@ -105,6 +105,22 @@ test('K2: the tree rows of each kind; a missing yield stress is named; the run r
  assert.ok(N.markedNonlinearRows({run:{ok:false,path:'materials.steel.yield_stress'}}).has('solid:material'));
 });
 
+test('the tree of another plastic model names its own keys, its model and its load cases',()=>{
+ const example=name=>JSON.parse(fs.readFileSync(path.join(__dirname,'..','..','examples','simcase',`${name}.json`),'utf8'));
+ const note=(rows,key)=>rows.find(r=>r.key===key)?.note;
+ const soil=N.nonlinearRows(example('plasticity_soil_triaxial'));
+ assert.match(note(soil,'solid:material'),/^from Materials \(E, ν, friction and dilation angle, cohesion\)$/);
+ assert.equal(note(soil,'nl:model'),'Drucker–Prager (soil, rock, concrete)');
+ assert.ok(soil.some(r=>r.label==='Load cases'));assert.ok(!soil.some(r=>r.label==='Load steps'));
+ assert.ok(soil.some(r=>r.key.startsWith('nl:prescribed:')));
+ const metal=N.nonlinearRows(example('plasticity_chaboche_cycle'));
+ assert.match(note(metal,'solid:material'),/^from Materials \(E, ν, σy, back stresses\)$/);assert.equal(note(metal,'nl:model'),'Chaboche (cyclic metal)');
+ const cases=N.nonlinearRows(example('plasticity_load_cases'));
+ assert.ok(!cases.some(r=>r.key==='nl:model'));assert.ok(cases.some(r=>r.label==='Load cases'));
+ const missing=example('plasticity_soil_triaxial');for(const m of Object.values(missing.materials))delete m.cohesion;
+ assert.match(note(N.nonlinearRows(missing),'solid:material'),/; not set for /);
+});
+
 test('K5: session version 2 with each kind\'s document and record; write → read → write digests equal',()=>{
  for(const kind of Object.keys(RECORDS)){
   const r=record(kind),doc=r.document;

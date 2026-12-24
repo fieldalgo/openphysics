@@ -217,7 +217,9 @@ STRUCTURAL = {"triangles", "tetrahedra", "regions", "region_names", "triangle_re
               # (per unit mass per depth, a scale without a meaning)
               "curve_stable", "curve_unstable_modes", "mode_shape",
               # flow.richards2d: 0 flux, 1 ponded, -1 limited at an atmospheric node
-              "atmospheric_state"}
+              "atmospheric_state",
+              # mechanics.plasticity3d: the step of a path of load cases, and a count of integration points per tetrahedron
+              "load_step", "apex_points"}
 #: summary maps keyed by names the document chooses (materials, regions, terminals)
 SUMMARY_NAMED = {"materials", "outward_current_per_depth", "outward_current"}
 EXAMPLES = sorted((ROOT / "examples" / "simcase").glob("*.json"))

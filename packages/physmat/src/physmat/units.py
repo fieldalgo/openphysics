@@ -1233,9 +1233,10 @@ def convert_array(values: Any, quantity_name: str, *, path: str = "") -> ArrayCo
     elif _as_list(values) is not None:
         vector = _as_list(values)
         if len(vector) > 3 or any(_as_list(v) is not None for v in vector):
-            return refused(Diagnostic("E-VALUE-FORM", path,
-                                      "a list of quantity strings is a short vector of at most 3 components; write a "
-                                      "tagged array {'unit': 'nm', 'values': [...]} for longer or nested lists"))
+            return refused(Diagnostic("E-VALUE-FORM", path, (
+                "a list of numbers has at most 3 entries; write {'values': [...]} for longer or nested lists" if qo.bare else
+                "a list of quantity strings is a short vector of at most 3 components; write a tagged array "
+                "{'unit': 'nm', 'values': [...]} for longer or nested lists")))
 
         def one(v: Any, p: str) -> Conversion:
             if isinstance(v, str) or _is_number(v):
