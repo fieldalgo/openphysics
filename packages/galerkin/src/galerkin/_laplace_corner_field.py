@@ -102,21 +102,25 @@ def _power_constant_means(a, b, offset, image_offset, heights, p):
         image = oi[:, None] - u[None, :, None] * a[:, None]
         z = (real[:, :, 0] + 1j * real[:, :, 1]) / direction[:, None]
         zi = (image[:, :, 0] + 1j * image[:, :, 1]) / image_direction[:, None]
-        far = (abs(z) > 2) & (abs(zi) > 2)
+        nearest = np.minimum(abs(z), abs(zi))
+        far = nearest > 2
         out = np.empty(z.shape)
         out[~far] = _constant_segment_log(zi[~far]) - _constant_segment_log(z[~far])
-        if np.any(far):
-            inverse, ii = (1 / z[far], 1 / zi[far])
+        # The terms of laplace_corner._constant_segment_log: 48 beyond a distance of 2, 18 beyond 8.
+        for part, terms in ((far & (nearest <= 8), 48), (nearest > 8, 18)):
+            if not np.any(part):
+                continue
+            inverse, ii = (1 / z[part], 1 / zi[part])
             power, ip = (inverse.copy(), ii.copy())
             series = np.zeros(len(inverse), dtype=complex)
-            for k in range(1, 49):
+            for k in range(1, terms + 1):
                 series += (-1) ** (k + 1) / (k * (k + 1)) * (ip - power)
                 power *= inverse
                 ip *= ii
-            yt = (h[:, 0, None] + u[None, :] * a[:, 1, None])[far]
-            ys = np.broadcast_to(h[:, 1, None], far.shape)[far]
-            distance = np.sum(real[far] * real[far], axis=1)
-            out[far] = 0.5 * np.log1p(4 * yt * ys / distance) + series.real
+            yt = (h[:, 0, None] + u[None, :] * a[:, 1, None])[part]
+            ys = np.broadcast_to(h[:, 1, None], part.shape)[part]
+            distance = np.sum(real[part] * real[part], axis=1)
+            out[part] = 0.5 * np.log1p(4 * yt * ys / distance) + series.real
         return out
     anchor = integrand([0.0])[:, 0]
     estimates = []
