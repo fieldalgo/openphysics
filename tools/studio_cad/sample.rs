@@ -699,6 +699,11 @@ impl Sampler {
             let Some(s) = (0..3).find(|&s| key(tri[s], tri[(s + 1) % 3]) == k) else { continue };
             let (x, y, z) = (tri[s], tri[(s + 1) % 3], tri[(s + 2) % 3]);
             self.drop_tri(t);
+            // `m` welded to the triangle's third corner: the triangle has no area, and its two other sides are the two
+            // the split makes. It goes, where splitting it would leave two triangles with a repeated corner.
+            if z == m {
+                continue;
+            }
             self.add_tri([x, m, z], piece);
             self.add_tri([m, y, z], piece);
         }
@@ -2567,6 +2572,8 @@ fn build_with(
     // that order is the answer, as when the bodies were cut one after another.
     let mut against = pre.against.clone().into_iter();
     let mut cuts = pre.cuts.clone().into_iter();
+    // The samples of edges on contact pieces so far, by cell ([`contact_sample`]).
+    let mut contact_samples = ContactSamples { cell: (size * 1e-6).max(1e-6), grid: HashMap::new() };
     for (i, body) in bodies.iter().enumerate() {
         let Cut { cut, neighbours, found, originals, on_boundary, paired } = cuts.next().expect("one for each body")?;
         // the faces the kernel reads as tori that lie off them by more than the curve tolerance: sampled on their splines
@@ -2662,7 +2669,26 @@ fn build_with(
             let Some(curve) = cut.edge_curve(e) else { return Ok(Err(Unsampled(i, s.pieces[pieces[0]].face.1, None, None))) };
             let ends = topo.edge_vertices(e).ok_or("Missing CAD edge")?;
             let start = cut.vertex_point(ends[0] as usize).ok_or("Missing CAD vertex")?;
-            let mut line: Vec<u32> = poly.iter().map(|q| s.pool.at(*q)).collect();
+            // An edge of a contact piece: the two bodies compute the edge each on its own, and their samples of it can lie
+            // farther apart than the pool welds (a plate cut by a part, and that part: up to 5.8e-5 mm, edge tolerances
+            // 2e-5 mm). Two such samples left apart give the faces on both a row of needle triangles between them; a
+            // sample that is another body's sample of the same edge, within the edges' tolerances, is that sample
+            // ([`contact_sample`]).
+            let tolerance = cut.edge_tolerance(e).unwrap_or(0.);
+            let on_contact = faces_of_edge.get(e).into_iter().flatten().any(|&g| pieces.get(g).is_some_and(|&p| s.pieces[p].tag.starts_with('~') || !s.pieces[p].kept));
+            let mut line: Vec<u32> = Vec::with_capacity(poly.len());
+            for (k, q) in poly.iter().enumerate() {
+                let spacing = [k.checked_sub(1), Some(k + 1)].into_iter().flatten().filter_map(|j| poly.get(j)).map(|n| len(*n - *q)).fold(f64::INFINITY, f64::min);
+                let v = match s.pool.find(*q) {
+                    Some(v) => v,
+                    None if on_contact => match contact_sample(&contact_samples, &s, *q, i, tolerance, spacing) {
+                        Some(v) => v,
+                        None => s.pool.at(*q),
+                    },
+                    None => s.pool.at(*q),
+                };
+                line.push(v);
+            }
             line.dedup();
             if line.first() != Some(&s.pool.at(start)) {
                 line.reverse();
@@ -2683,6 +2709,12 @@ fn build_with(
             let l = s.lines.len();
             for w in line.windows(2) {
                 s.segs.entry(key(w[0], w[1])).or_default().push(l);
+            }
+            if on_contact {
+                for &v in &line {
+                    let at = contact_samples.at(s.pool.points[v as usize]);
+                    contact_samples.grid.entry(at).or_default().push(ContactSample { vertex: v, body: i, line: l, tolerance });
+                }
             }
             s.lines.push(line);
             s.curves.push(kind);
@@ -4542,4 +4574,54 @@ mod tests {
             kernel::Body::from_record(one).unwrap_or_else(|e| panic!("face {face} reversed: {e}"));
         }
     }
+}
+
+/// A sample of an edge of a contact piece: its vertex, body, line and the edge's tolerance.
+struct ContactSample {
+    vertex: u32,
+    body: usize,
+    line: usize,
+    tolerance: f64,
+}
+
+/// The samples of edges of contact pieces, by cells `4 * cell` wide; `cell`, 1e-6 x size, bounds how far apart two
+/// samples taken for one may lie.
+struct ContactSamples {
+    cell: f64,
+    grid: HashMap<[i64; 3], Vec<ContactSample>>,
+}
+
+impl ContactSamples {
+    fn at(&self, p: Vec3) -> [i64; 3] {
+        let k = 1. / (4. * self.cell);
+        [(p.x * k).floor() as i64, (p.y * k).floor() as i64, (p.z * k).floor() as i64]
+    }
+}
+
+/// The sample, by another body than `body`, of the same edge of a contact piece as point `q` (on an edge of tolerance
+/// `tolerance`, its neighbours `spacing` away): the nearest one such that `q` lies within the two edges' tolerances of
+/// that sample's edge, and the sample within the smaller of 1e-6 x size and 1e-3 x `spacing` of `q`. `None` where there
+/// is none, so a thin step or gap, which leaves `q` off the other edge by more than the tolerances, keeps its two edges
+/// apart.
+fn contact_sample(samples: &ContactSamples, s: &Sampler, q: Vec3, body: usize, tolerance: f64, spacing: f64) -> Option<u32> {
+    let reach = samples.cell.min(1e-3 * spacing);
+    let c = samples.at(q);
+    let mut best: Option<(f64, u32)> = None;
+    for dx in -1..=1 {
+        for dy in -1..=1 {
+            for dz in -1..=1 {
+                for x in samples.grid.get(&[c[0] + dx, c[1] + dy, c[2] + dz]).into_iter().flatten() {
+                    let d = len(s.pool.points[x.vertex as usize] - q);
+                    if x.body == body || d > reach || best.is_some_and(|(e, w)| (e, w) <= (d, x.vertex)) {
+                        continue;
+                    }
+                    let Some(on) = s.curves[x.line].project(&s.cuts, q) else { continue };
+                    if len(on - q) <= tolerance + x.tolerance {
+                        best = Some((d, x.vertex));
+                    }
+                }
+            }
+        }
+    }
+    best.map(|(_, v)| v)
 }
