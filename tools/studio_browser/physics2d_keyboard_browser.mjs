@@ -50,7 +50,7 @@ async function check(browser, v) {
   await page.waitForSelector('[data-p2d-run]:not([disabled])', {timeout: 60000});
   const value = await page.waitForFunction(() => [...document.querySelectorAll('[data-p2d-example] option')]
     .find(o => /^Start-up of channel flow/.test(o.textContent))?.value, null, {timeout: 30000}).then(h => h.jsonValue());
-  await page.selectOption('[data-p2d-example]', value); await settle(page, 1200);
+  await page.selectOption('[data-p2d-example]', value); await page.click('[data-p2d-example-open]'); await settle(page, 1200);
   const d = {};
   await page.focus('[data-p2d-run]'); await page.keyboard.press('Enter');
   await page.waitForSelector('[data-p2d-cancel]:not([hidden])', {timeout: 30000});

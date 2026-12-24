@@ -31,7 +31,7 @@ const settle = (page, ms = 300) => page.waitForTimeout(ms);
 async function openExample(page, start) {
   const value = await page.waitForFunction(s => [...document.querySelectorAll('[data-p2d-example] option')]
     .find(o => o.textContent.startsWith(s))?.value, start, {timeout: 30000}).then(h => h.jsonValue());
-  await page.selectOption('[data-p2d-example]', value); await settle(page, 1000);
+  await page.selectOption('[data-p2d-example]', value); await page.click('[data-p2d-example-open]'); await settle(page, 1000);
 }
 async function run(page) {
   await page.click('[data-p2d-run]');

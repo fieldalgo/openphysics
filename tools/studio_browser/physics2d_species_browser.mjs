@@ -52,7 +52,7 @@ async function openExample(page, pattern) {
   const value = await page.waitForFunction(p => [...document.querySelectorAll('[data-p2d-example] option')]
     .find(o => new RegExp(p).test(o.textContent))?.value, pattern, {timeout: 30000}).then(h => h.jsonValue());
   const title = await page.$eval(`[data-p2d-example] option[value="${value}"]`, o => o.textContent);
-  await page.selectOption('[data-p2d-example]', value);
+  await page.selectOption('[data-p2d-example]', value); await page.click('[data-p2d-example-open]');
   await page.waitForFunction(() => document.getElementById('view-detail')?.textContent.includes('Species transport'), null, {timeout: 10000});
   await settle(page, 600);
   return title;

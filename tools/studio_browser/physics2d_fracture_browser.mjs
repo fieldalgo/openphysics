@@ -50,7 +50,7 @@ async function openSmall(browser, viewport) {
   const value = await page.waitForFunction(() => [...document.querySelectorAll('[data-p2d-example] option')]
     .find(o => /^Edge-cracked steel plate, two load factors below cracking/.test(o.textContent))?.value, null, {timeout: 30000}).then(h => h.jsonValue());
   const title = await page.$eval(`[data-p2d-example] option[value="${value}"]`, o => o.textContent);
-  await page.selectOption('[data-p2d-example]', value);
+  await page.selectOption('[data-p2d-example]', value); await page.click('[data-p2d-example-open]');
   await page.waitForFunction(() => document.getElementById('view-detail')?.textContent.includes('Phase-field brittle fracture'), null, {timeout: 10000});
   await settle(page, 600);
   return {page, seen, title};
