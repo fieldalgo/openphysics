@@ -142,7 +142,8 @@ The steps therefore follow these rules:
 - `kinetic_energy`, `strain_energy`, `external_work` (loads and reactions, trapezoidal in time),
   `dissipated_energy` and `energy_balance_error = K + W - W_ext + D - (K + W)(t_0)`, all (S,) J;
 - `linear_momentum` (S, 3) kg m/s, `angular_momentum` (S, 3) kg m^2/s about the origin, `impulse` (S, 3) N s
-  of the applied and reaction forces;
+  of the applied, reaction and contact forces (without the damping forces, so it equals the change of
+  `linear_momentum` only without damping);
 - `stable_time_step` and `time_step` (S,) s; `step_count` and `rollback_count`;
 - `interpolated` (S,) bool: True where the output falls between two steps.
 
