@@ -93,7 +93,8 @@ def test_no_size_is_started_after_the_search_time(monkeypatch):
 
 
 def test_the_rule_is_the_screens():
-    text = (Path(__file__).parents[2] / "packages/simcase/src/simcase/studio/static/workspace-cad-ko.mjs").read_text()
+    # beside the module that is imported, so that an installed package's own file is the one read
+    text = (Path(cad_mesh.__file__).parent / "static" / "workspace-cad-ko.mjs").read_text(encoding="utf-8")
     assert f"export const FEATURE_BOUND = {cad_mesh.FEATURE_BOUND};" in text
     assert f"export const TOLERANCE_SHARE = {cad_mesh.CURVED_SHARE};" in text
 
