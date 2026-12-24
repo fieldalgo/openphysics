@@ -50,7 +50,7 @@ from scipy.sparse.linalg import splu
 
 from . import _conductor_gradients
 from . import _magnetostatics3d_common as _common
-from . import _mesh_holes3d
+from . import _mesh_holes3d, _return_path
 from ._coincident_faces3d import warn_coincident_boundary_faces
 from ._magnetostatics3d_common import check_driven_metal as _check_driven_metal
 from ._magnetostatics3d_common import curls as _curls
@@ -509,6 +509,18 @@ def _solve(mesh, *, time, electrical_conductivity, relative_permeability, flux_w
     Md = M @ d                                                     # (E, n)
     G = d.T @ Md                                                   # (n, n) DC conductance matrix
 
+    ways = _return_path.Walls(mesh, sigma, walls, driven, space.edges, bw) if cc else None
+    port_block = G[np.ix_(cc, cc)]                                      # with the common part of voltages that have none held at 0
+    shared = np.zeros_like(port_block)
+    if cc:
+        rows, alone = ways.common(vc, kv)
+        if alone:
+            raise ValueError(f"the current of {' and '.join(alone)} returns through a stranded coil whose current is prescribed "
+                             "as well: only the sum of the two voltages has a value. Drive one of them by its voltage")
+        if len(rows):
+            shared = np.max(np.diag(port_block))*rows[:, cc].T @ rows[:, cc]
+            port_block = port_block + shared
+
     symmetric = not cc and not kv        # else the circuit rows make the matrix unsymmetric
     midpoints = space.mesh.nodes[space.edges[cot]].mean(axis=1)
     order = []                           # made once: every step and Newton matrix has the same pattern
@@ -542,7 +554,7 @@ def _solve(mesh, *, time, electrical_conductivity, relative_permeability, flux_w
         S = (K + c * INJECT["mass"] * M).tocsr()
         Scc = S[cot][:, cot]
         blocks = [[Scc, sp.csr_matrix(Md[cot][:, cc]), sp.csr_matrix(-bw[cot][:, kv])],
-                  [sp.csr_matrix(INJECT["current_sign"] * c * Md[cot][:, cc].T), sp.csr_matrix(G[np.ix_(cc, cc)]),
+                  [sp.csr_matrix(INJECT["current_sign"] * c * Md[cot][:, cc].T), sp.csr_matrix(port_block),
                    None],
                   [sp.csr_matrix(c * bw[cot][:, kv].T), None,
                    sp.diags(INJECT["resistance"] * res[kv]) if kv else None]]
@@ -557,11 +569,11 @@ def _solve(mesh, *, time, electrical_conductivity, relative_permeability, flux_w
 
     S_steps = len(t)
     E = space.num_edges
-    gradient_part = _conductor_gradients.Steps(space, M, cot, d, cc, bw, kv, res)
+    gradient_part = _conductor_gradients.Steps(space, M, cot, d, cc, bw, kv, res, shared)
     newton = np.zeros(S_steps, dtype=int)
     stop = np.zeros(S_steps, dtype=int)
     post = np.full(S_steps, np.nan)
-    Gcc_inv = np.linalg.inv(G[np.ix_(cc, cc)]) if cc else np.zeros((0, 0))
+    Gcc_inv = np.linalg.inv(port_block) if cc else np.zeros((0, 0))
 
     def nonlinear_step(k, tk, c, hist, x, start, Vk, Ick, Vck, Ik):
         """(a, V on cc, I on kv, iterates, stop clause 1 or 2, post-stop change) of step k: Newton on the convex
@@ -622,7 +634,7 @@ def _solve(mesh, *, time, electrical_conductivity, relative_permeability, flux_w
             T = material.tangent(st if not INJECT["secant_tangent"] else (*st[:3], st[5], *st[4:]))
             Tc = (A + T).tocsr()[cot][:, cot]
             blocks = [[Tc, sp.csr_matrix(Md[cot][:, cc]), sp.csr_matrix(-bw[cot][:, kv])],
-                      [sp.csr_matrix(c * Md[cot][:, cc].T), sp.csr_matrix(G[np.ix_(cc, cc)]), None],
+                      [sp.csr_matrix(c * Md[cot][:, cc].T), sp.csr_matrix(port_block), None],
                       [sp.csr_matrix(c * INJECT["coil_term"] * bw[cot][:, kv].T), None,
                        sp.diags(rc) if kv else None]]
             rows = [b for b, keep in zip(blocks, (True, bool(cc), bool(kv))) if keep]
@@ -719,6 +731,10 @@ def _solve(mesh, *, time, electrical_conductivity, relative_permeability, flux_w
             Ic[k, j] = kdrive[j][1](tk)
         for j in kv:
             Vc[k, j] = kdrive[j][1](tk)
+        if cc:
+            unbalanced = ways.unbalanced(I[k], Ic[k], vc, kv)
+            if unbalanced:
+                raise ValueError(f"at t = {tk:.6g} s {_return_path.words(unbalanced)}")
         rhs_full = M @ hist - Md[:, vc] @ V[k, vc] + bw[:, kc] @ Ic[k, kc]
         rhs = [None if hx else rhs_full[cot] - S[cot][:, we] @ x[we]]
         if cc:
@@ -735,7 +751,7 @@ def _solve(mesh, *, time, electrical_conductivity, relative_permeability, flux_w
             f = rhs_full[free] - S_wall @ x[we]
             try:
                 x[free], V[k, cc], Ic[k, kv] = stepper.step(
-                    c, f, rhs[1] if cc else np.zeros(0), rhs[-1] if kv else np.zeros(0), G[np.ix_(cc, cc)])
+                    c, f, rhs[1] if cc else np.zeros(0), rhs[-1] if kv else np.zeros(0), port_block)
             except _hx.SolveFailed as failed:
                 failed.step, failed.time, failed.cotree = k, float(tk), len(cot)
                 failed.info = stepper.finish()
