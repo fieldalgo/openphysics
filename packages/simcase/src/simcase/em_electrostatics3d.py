@@ -349,23 +349,22 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
     _insulated(doc, mesh, faces)
     t_mesh += time.perf_counter() - t0
     t0 = time.perf_counter()
+    # the matrix and the check of the mesh hold the same nodes (their conductors and ground are all the conductors of the
+    # solve) in the same dielectric: one factor serves all
+    factor, matrix, fallen = ElectrostaticFactor3D(), None, False
     try:
-        if matrix_kwargs is None:
-            solved, matrix, fallen = solve_electrostatics_3d(mesh, **kwargs, **how), None, False
-        else:
-            # the matrix holds the same nodes (its conductors and ground are all the conductors of the solve)
-            # in the same dielectric: one factor serves both
-            factor = ElectrostaticFactor3D()
-            solved = solve_electrostatics_3d(mesh, **kwargs, **how, shared_factor=factor)
+        solved = solve_electrostatics_3d(mesh, **kwargs, **how, shared_factor=factor)
+        if matrix_kwargs is not None:
             matrix = np.asarray(capacitance_matrix_3d(mesh, **matrix_kwargs, **how, shared_factor=factor))
             fallen = factor.direct_fallbacks > 0
-            del factor
     except ValueError as exc:
         common.solver_refusal(exc, path)
     _flag_potential_jump(doc, faces)
     result = Electrostatics3DRunResult(doc, mesh, route, built, kwargs, taken, solved, matrix,
                                        {"mesh": t_mesh, "solve": time.perf_counter() - t0}, faces)
     result.matrix_fell_back = fallen
+    _flag_mesh(doc, result, factor if factor.factorizations else None)
+    del factor
     from .thermal import log_lines_03
     printed = [doc.summary(), *result.result_lines()]
     if result.solver_report is not None:
@@ -381,6 +380,20 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
     return result
 
 
+def _flag_mesh(doc, result, factor):
+    """``W-FIELD-RESOLUTION``, as the electroquasistatic documents give it. ``factor``: the solve's, or None where it factored nothing."""
+    from galerkin.electrostatics3d import solve_electrostatics_3d
+    from ._electroquasistatic_errors import electrostatic_mesh_errors
+    from .em_electroquasistatic2d import _flag_field
+    held = {n: ids for n, (ids, _v) in result.solver_arguments["conductors"].items()}
+
+    def alone(name):
+        return np.asarray(solve_electrostatics_3d(result.mesh, **{
+            **result.solver_arguments, "conductors": {n: (ids, float(n == name)) for n, ids in held.items()}},
+            shared_factor=factor).electric_potential)
+    _flag_field(doc, result, lambda found: electrostatic_mesh_errors(found, None if factor is None else alone))
+
+
 # ----------------------------------------------------------------------------- results
 
 class Electrostatics3DRunResult:
@@ -389,6 +402,8 @@ class Electrostatics3DRunResult:
 
     result_format = RESULT_FORMAT
     field_layout = FIELD_LAYOUT
+    #: the largest error the mesh is estimated to leave, relative, and what it is of
+    field_error, field_error_of = None, None
 
     def __init__(self, doc, mesh, route, built, solver_arguments, taken, solved, matrix, timings, conductor_faces):
         self.doc, self.mesh, self.route, self.built = doc, mesh, route, built
@@ -396,6 +411,18 @@ class Electrostatics3DRunResult:
         self.solved, self.capacitance_matrix, self.timings = solved, matrix, timings
         self.conductor_faces = conductor_faces       # {name: (F, 3) faces}
         self.log, self.matrix_fell_back = [], False
+
+    @property
+    def node_coordinates(self) -> np.ndarray:
+        return np.asarray(self.mesh.nodes, dtype=float)
+
+    @property
+    def cells(self) -> np.ndarray:
+        """(T, 4) the tetrahedra."""
+        return np.asarray(self.mesh.tets, dtype=int)
+
+    def _measure(self) -> np.ndarray:
+        return np.asarray(self.mesh.volumes())
 
     @property
     def solver_report(self) -> dict | None:
@@ -502,7 +529,8 @@ class Electrostatics3DRunResult:
                "maximum_electric_potential": vo(float(self.electric_potential.max()), "electric_potential"),
                "maximum_electric_field": vo(float(e.max()), "electric_field"),
                "charge": {t: vo(q, "charge") for t, q in self.charge.items()},
-               "stored_energy": vo(self.stored_energy, "stored_energy")}
+               "stored_energy": vo(self.stored_energy, "stored_energy"),
+               "estimated_mesh_error": self.field_error, "estimated_mesh_error_of": self.field_error_of}
         if self.capacitance_matrix is not None:
             _names, ground = matrix_names(p)
             out["capacitance_conductors"] = self.matrix_conductors

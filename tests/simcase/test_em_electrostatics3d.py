@@ -109,7 +109,9 @@ def test_es3_1_bit_equal_to_a_direct_call(name, monkeypatch):
     calls = spy_on(monkeypatch)
     doc = shipped(name)
     result = run(Document.from_dict(doc), verbose=False)
-    assert [c[0] for c in calls] == ["solve_electrostatics_3d", "capacitance_matrix_3d"]
+    # then the check of the mesh solves for all but one conductor alone
+    alone = ["solve_electrostatics_3d"] * (len(doc["physics"][next(iter(doc["physics"]))]["prescribed_electric_potential"]) - 1)
+    assert [c[0] for c in calls] == ["solve_electrostatics_3d", "capacitance_matrix_3d", *alone]
     mesh = calls[0][1]
     monkeypatch.undo()
     solve, matrix = own_arguments(doc, mesh)
