@@ -1038,3 +1038,79 @@ def test_l4_the_run_warnings_fail_strict(tmp_path, monkeypatch):
         assert _strict_exit(tmp_path, "squeezed", layer()) == 3
         accepted = layer(accept={"W-FSI3D-SQUEEZED-CELLS": "the layer is meant to be squeezed"})
         assert _strict_exit(tmp_path, "accepted", accepted) == 0
+
+
+def two_chambers():
+    """Two fluid chambers, below and above a solid wall layer that separates them."""
+    data = layer()
+    comp = data["geometry"]["components"]["cube"]
+    comp["domain"]["zmax"] = 2.5
+    comp["features"][0]["layers"] = [
+        {"name": "lower_water", "thickness": 1, "material": "water", "region": "lower_water"},
+        {"name": "block", "thickness": 0.5, "material": "rubber", "region": "block"},
+        {"name": "water", "thickness": 1, "material": "water", "region": "water"}]
+    fsi = data["physics"]["fsi"]
+    fsi.update(traction={"z1": ["0 Pa", "0 Pa", "-1000 Pa"], "z0": ["0 Pa", "0 Pa", "1000 Pa"]},
+               prescribed_displacement={"left": {"x": "0 m", "z": "0 m"}, "right": {"x": "0 m"},
+                                        "bottom": {"y": "0 m"}, "top": {"y": "0 m"}},
+               symmetry=[], displacement_probes={})
+    fsi["prescribed_velocity"] = {"left": {"x": "0 m/s"}, "right": {"x": "0 m/s"}, "bottom": {"y": "0 m/s"},
+                                  "top": {"y": "0 m/s"}}
+    return data
+
+
+def test_l6_a_two_fluid_chambers_are_refused_before_the_solve_with_the_reason(monkeypatch):
+    """L6 (a) (registered before the fix): two fluid chambers that a solid wall separates are refused before the solve
+    (the 3D flow solver solves one connected fluid mesh), E-CONTRACT at solid_regions naming the parts. Before: the
+    flow solver's bare "the mesh must be connected" from inside the engine."""
+    monkeypatch.setattr(engine, "solve_fsi_steady_3d", lambda *a, **k: pytest.fail("the engine was called"))
+    with pytest.raises(DocumentError) as err:
+        solved(two_chambers())
+    d = err.value.diagnostics[0]
+    assert (d.code, d.path) == ("E-CONTRACT", "physics.fsi.solid_regions"), d
+    assert "2 separate parts" in d.message and "connected" in d.message, d.message
+
+
+def test_l6_b_the_order_of_the_inlet_and_the_walls_does_not_change_the_run(plate_result):
+    """L6 (b) (registered before the fix): at a P2 point two fully prescribed velocity names share, a zero value wins
+    whichever name is written first, so the plate example with its inlet written before the walls gives the same
+    bytes as the example (walls first). Before, the name written first won: the inlet first gave F_x +21.8 % and
+    u_x(A) +20.3 % (1.3164 against 1.0806 N; +21.8 % with the engine before its edge-node fix too)."""
+    data = plate()
+    pv = data["physics"]["fsi"]["prescribed_velocity"]
+    data["physics"]["fsi"]["prescribed_velocity"] = {"x0": pv["x0"], **{k: v for k, v in pv.items() if k != "x0"}}
+    other = solved(data)
+    a, b = engine_arrays(plate_result.solved), engine_arrays(other.solved)
+    for name in a:
+        assert np.asarray(a[name]).tobytes() == np.asarray(b[name]).tobytes(), name
+    assert np.allclose(other.forces["plate"], plate_result.forces["plate"], rtol=1e-12, atol=0)
+
+
+def test_l6_b_two_different_nonzero_velocities_at_shared_points_are_refused(monkeypatch):
+    """Two names with different nonzero velocities that meet at P2 points cannot both hold there; refused before
+    the solve (E-CONTRACT at the later name), whatever their order."""
+    monkeypatch.setattr(engine, "solve_fsi_steady_3d", lambda *a, **k: pytest.fail("the engine was called"))
+    for first in ("x0", "y1"):
+        data = plate()
+        pv = data["physics"]["fsi"]["prescribed_velocity"]
+        pv["y1"] = ["0.01 m/s", "0 m/s", "0 m/s"]
+        data["physics"]["fsi"]["prescribed_velocity"] = {first: pv[first], **{k: v for k, v in pv.items()
+                                                                               if k != first}}
+        with pytest.raises(DocumentError) as err:
+            solved(data)
+        d = err.value.diagnostics[0]
+        later = "y1" if first == "x0" else "x0"
+        assert (d.code, d.path) == ("E-CONTRACT", f"physics.fsi.prescribed_velocity.{later}"), d
+        assert "different nonzero velocities" in d.message, d.message
+
+
+def test_l6_c_a_force_boundary_without_fluid_faces_is_refused(monkeypatch):
+    """L6 (c) (registered before the fix): a force_boundaries name with no face on the fluid side (here the block's
+    base z0, a solid face only) is refused before the solve, E-SELECTION-UNKNOWN at its path. Before: the run went on
+    and the force was null."""
+    monkeypatch.setattr(engine, "solve_fsi_steady_3d", lambda *a, **k: pytest.fail("the engine was called"))
+    with pytest.raises(DocumentError) as err:
+        solved(layer(force_boundaries={"block": ["interface"], "base": ["z0"]}))
+    d = err.value.diagnostics[0]
+    assert (d.code, d.path) == ("E-SELECTION-UNKNOWN", "physics.fsi.force_boundaries.base[0]"), d
+    assert "no face on the fluid side" in d.message
