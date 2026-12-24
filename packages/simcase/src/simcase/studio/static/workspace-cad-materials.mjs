@@ -445,6 +445,23 @@ const FIELD_WORDS=unit=>({
  volts:['Potential (V)','전위 (V)'],kelvin:['Temperature (K)','온도 (K)'],coefficient:['Heat transfer coefficient (W/(m²·K))','열전달 계수 (W/(m²·K))'],
  ambient_kelvin:['Ambient temperature (K)','주변 온도 (K)'],flux:['Heat flux into the solid (W/m²)','입체로 들어가는 열유속 (W/m²)'],size:[`Mesh size (${unit})`,`메시 크기 (${unit})`]});
 
+/** The most faces one condition lists (cad_document_v4 section 6, the reader's 1-128). */
+export const CAD_CONDITION_FACES=128;
+/**
+ * The words for more selected faces than one condition takes, or null (the walk of batch 13). A condition given per
+ * area (a temperature, a convection, a flux, a pressure, a support, a potential, a mesh size) is the same in parts, so
+ * the words say to apply it in parts; a force is a total over its faces, and two parts would each carry it whole, so
+ * the words say to choose fewer faces. Nothing is split for the user.
+ */
+export function conditionFacesText(kind,n){
+ if(!(n>CAD_CONDITION_FACES))return null;
+ const parts=Math.ceil(n/CAD_CONDITION_FACES),max=CAD_CONDITION_FACES;
+ if(kind==='force')return {en:`A condition takes at most ${max} faces; ${n} are selected. A force is the total over its faces, so splitting it into two conditions would apply the whole force twice: select at most ${max} faces for this force. Nothing was changed.`,
+  ko:`조건 하나에는 면이 ${max}개까지 들어갑니다. 지금 ${n}개를 골랐습니다. 힘은 그 면들 전체에 걸리는 합이라 조건 둘로 나누면 힘 전체가 두 번 걸립니다. 이 힘에는 면을 ${max}개 이하로 고르세요. 아무것도 바꾸지 않았습니다.`};
+ return {en:`A condition takes at most ${max} faces; ${n} are selected. Apply it in ${parts} parts: select up to ${max} of these faces, apply, then select the rest and apply again with the same values. Nothing was changed.`,
+  ko:`조건 하나에는 면이 ${max}개까지 들어갑니다. 지금 ${n}개를 골랐습니다. ${parts}번에 나눠 적용하세요: 이 면 중 ${max}개까지 골라 적용한 뒤, 나머지를 골라 같은 값으로 다시 적용하세요. 아무것도 바꾸지 않았습니다.`};
+}
+
 /**
  * Conditions on the selected faces (section 6): a kind and its values, Apply (Replace when the faces
  * hold another kind of the same category) and Remove by category. Studio refuses covered faces under
@@ -483,6 +500,9 @@ function conditionsSection(doc,reply,{word,run,ops,refuse,selection,note}){
  const empty=()=>cadText(note,{en:'Select faces in the view or the face list first.',ko:'먼저 보기나 면 목록에서 면을 고르세요.'});
  form.onsubmit=e=>{e.preventDefault();
   const chosen=faces();if(!chosen.length)return empty();
+  // the walk of batch 13: a condition lists at most CAD_CONDITION_FACES faces; more is said here, before the document
+  // is touched, instead of the reader's "wrongly typed entry"
+  const over=conditionFacesText(kind.value,chosen.length);if(over)return cadText(note,over);
   const k=kind.value,plan=applyPlan(doc,reply,chosen,k);
   if(plan.covered.length)return refuse({code:'CAD_CONDITION_INTERFACE',params:{face:plan.covered[0]}});
   // overlaps (another kind in the category, part of a condition, two conditions) are refused by the
