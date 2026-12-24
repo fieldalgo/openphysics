@@ -1007,6 +1007,8 @@
   "tests/simcase/test_studio_physics2d.py::test_s4_the_painted_values_are_numpy_on_the_record": 0.3,
   "tests/simcase/test_studio_physics2d.py::test_the_page_says_the_direct_forces_are_approximate_with_their_balance": 0.2,
   "tests/simcase/test_studio_physics2d.py::test_the_types_route_names_the_flow_adapter": 0.0,
+  "tests/simcase/test_studio_physics2d_contact.py::test_k_the_reader_still_refuses_at_the_row": null,
+  "tests/simcase/test_studio_physics2d_semiconductor.py::test_the_mos_capacitor_at_equilibrium_draws_its_quasi_fermi_potentials_and_recombination_flat": null,
   "tests/simcase/test_subspace_fiber_validation.py::test_candidate_budget_and_solver_orientation_do_not_change_the_result": 15.1,
   "tests/simcase/test_subspace_fiber_validation.py::test_dispersive_he11_cluster_group_index_meets_the_preregistered_budget": 25.7,
   "tests/simcase/test_subspace_fiber_validation.py::test_dispersive_he11_error_decreases_with_refinement": 39.3,
