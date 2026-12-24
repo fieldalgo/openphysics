@@ -41,7 +41,7 @@ from ._public import ResultSurface, refuse_tagged_text, refuse_text
 from .core.checks import readonly_copy, uniform_step
 from .core.quadrature import triangle_symmetric_rule
 from .mesh import Mesh, refuse_untagged
-from .navier_stokes import solve_navier_stokes
+from .navier_stokes import NavierStokesConvergenceError, solve_navier_stokes
 
 __all__ = ["SolidConvergenceError", "FsiConvergenceError", "StVenantKirchhoff2DResult", "SteadyFsi2DResult",
            "StVenantKirchhoffDynamic2DResult", "solve_st_venant_kirchhoff_2d", "solve_st_venant_kirchhoff_dynamic_2d",
@@ -1084,8 +1084,12 @@ def solve_fsi_steady_2d(mesh, *, mass_density, dynamic_viscosity, prescribed_vel
         motion = _extend(fluid, np.concatenate([other_f, iface_f]),
                          np.concatenate([np.zeros((len(other_f), 2)), d_iface]), mesh_stiffness)
         moved = Mesh(fluid_nodes0 + motion, np.asarray(fluid.triangles), fluid.boundary, fluid.boundary_edges)
-        flow = solve_navier_stokes(moved, mass_density=rho, dynamic_viscosity=mu, prescribed_velocity=velocity_bc,
-                                   initial_velocity=None if flow is None else np.asarray(flow.velocity))
+        try:
+            flow = solve_navier_stokes(moved, mass_density=rho, dynamic_viscosity=mu, prescribed_velocity=velocity_bc,
+                                       initial_velocity=None if flow is None else np.asarray(flow.velocity))
+        except NavierStokesConvergenceError as error:
+            text = str(error).replace("; a Reynolds-number continuation through initial_velocity may help", "")
+            raise FsiConvergenceError(f"the flow solve failed in coupling iteration {it}: {text}", history) from error
         force_f = _steady_interface_force(flow, rho, mu, list(prescribed_velocity), iface_f)
         # to solid P2 dofs
         n_f = len(fluid.nodes)

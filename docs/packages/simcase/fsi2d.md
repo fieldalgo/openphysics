@@ -171,9 +171,14 @@ used, and `"engine default (absent)"` where the document gave none.
 
 ## Failures
 
-A coupling that does not converge, a solid Newton failure or a moved fluid mesh that inverts a triangle is refused,
+A coupling that does not converge, a solid or fluid Newton failure or a moved fluid mesh that inverts a triangle is refused,
 `E-DOMAIN` at `physics.<name>`, in the engine's words: the iteration count and last change (steady), or the step,
 the time, the cause and the restarts used (transient). A failed run writes nothing and reports no partial history.
+
+A flow that is too fast for a steady solution started from rest, or that is not steady at all, fails in the fluid
+iteration, and the refusal says what a document can change. Of nine flaps in a channel that failed at Reynolds numbers
+of 66 to 144 on the channel height, eight converged at 0.4 times the inlet velocity, and all nine ran 20 steps of a start in
+`fsi.transient2d`. Halving every cell helped one.
 
 ## The interface-power check
 
