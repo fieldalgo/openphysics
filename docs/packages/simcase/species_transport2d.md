@@ -200,11 +200,6 @@ beside an absorbing wall among them, the diffusive flux beside the corner is D �
 (2 D Δc/π · ln 2 at a right angle): each is a value of the mesh. Their sum, the advective inflow and the concentrations
 away from the corner are not affected. Use the sum, or leave a gap between the two boundaries.
 
-**`W-CONCENTRATION-OVERSHOOT`.** A species that takes part in no reaction and has no prescribed diffusive flux cannot
-leave the range of its prescribed, bulk and initial concentrations. It gets this warning when the solution does, at any
-output time, by more than 5 % of the width of that range: the mesh is too coarse where the concentration changes fast.
-The solution is returned as it is. A species that reacts has no such range and is not checked.
-
 ## Validation
 
 [Published problems as documents](published_problems.md) compares this page's documents with published values.

@@ -1129,8 +1129,6 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # 49 until then.
     # W-POTENTIAL-JUMP of the electrostatic and electrochemistry kinds (two potentials that meet without a gap): 121 and
     # 50 until then.
-    # W-CONCENTRATION-OVERSHOOT of species.transport2d (a species without reactions outside the values given for it): 122
-    # and 51 until then.
     # W-CONCENTRATION-JUMP of species.transport2d and electrochemistry.tertiary2d (two concentrations that meet without
     # a gap): 123 and 52 until then.
     # W-PRESSURE-UNCERTAIN of the flow documents (rounding leaves the pressure or a force uncertain): 154 and 77 until then.
@@ -1148,9 +1146,9 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-JOINT-SLIPS of the bolted joints of mechanics.elasticity3d (more shear than friction may hold): 285 and 188 until then.
     # W-LOAD-ON-SUPPORT of mechanics.shell_buckling3d (an edge force on a component that its support holds): 166 until then.
     # W-LAMINATION-THICK of the core loss (sheets thicker than the skin depth): 168 and 89 until then.
-    assert len(codes) == 289
+    assert len(codes) == 288
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 59
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 192
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 191
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 38
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])

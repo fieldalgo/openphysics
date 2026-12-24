@@ -28,7 +28,6 @@ export const KOREAN=Object.freeze({
  "W-COARSE-COMPRESSED-MEMBER":"압축을 받는 보의 요소 수가 골조 엔진이 좌굴·극한 하중을 1 % 안에서 얻는 데 필요한 수보다 적음.",
  "W-COIL-RESOLUTION":"메시 위 코일의 자기 모멘트가 정확값과 2 % 넘게 다름: 메시가 권선 단면을 풀지 못하며, 힘과 장이 모멘트를 따라 커지거나 작아짐.",
  "W-CONCENTRATION-JUMP":"농도가 다른 두 경계가 틈 없이 맞닿아, 그곳의 확산 플럭스가 메시에 따라 달라짐.",
- "W-CONCENTRATION-OVERSHOOT":"풀린 화학종 농도가 그 화학종에 준 값들의 범위를 벗어남.",
  "W-CONDUCTIVITY-RESOLUTION":"요소는 평균 온도의 열전도도를 쓰는데 온도 표의 열전도도가 요소 하나 안에서 너무 많이 바뀜: 열량이 몇 % 이상, 때로는 훨씬 크게 틀릴 수 있음.",
  "W-CONTACT-CIRCLE-SIDES":"곧은 면이 접촉 폭의 4분의 1보다 긴 굽은 2D 접촉 종속면: 압력이 면을 따르므로 원의 변을 늘릴 것(circle_segment_count).",
  "W-CONTACT-COARSE":"접촉 영역의 폭이 종속 절점 세 개보다 좁거나, 오목한 면의 평평한 조각이 힘을 만들었을 수 있음.",
