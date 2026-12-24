@@ -1104,8 +1104,10 @@ with its implementation; the worker does not implement it yet.
   the lattice was refined into needles from its two ends. Measured on NIST FTC-07 (AP242 rd) face 730 and STC-07
   (AP242 e3) face 8528 at their registered sizes: 5,472 triangles with a smallest angle of 0.005° become 582 with
   11.0°. This does not by itself make those parts mesh.
-- **Rows of a cylinder face farther apart (amends version 7 section 8). Proposed, waiting for the user's
-  decision; not built.** Version 7 lays a cylinder face's lattice with a step s around the axis (the size at the
+- **Rows of a cylinder face farther apart (amends version 7 section 8). Parked; not built.** The stress check
+  registered before the runs failed in 2 of 24 cases (curved second order, a 1 mm fillet in tension, largest stress
+  −5.6 % → −9.8 %; first order, r 5 in torsion, −16.6 % → −23.0 %); if it returns, it is as an option the customer
+  chooses, the default as today, or only for faces with enough pieces around them. Version 7 lays a cylinder face's lattice with a step s around the axis (the size at the
   face, shortened only to meet `curve_tolerance_mm`) and rows at most s·√3/2 apart along it. The rows may then lie
   up to 1.8·s·√3/2 ≈ 1.56 s apart, and at most √(size² − s²/4), so that no triangle side is longer than the size,
   as version 7 promises (a side between rows d apart is √(d² + s²/4)). A face whose step the tolerance does not
