@@ -51,7 +51,7 @@ from . import _eddy3d_motion
 from ._coincident_faces3d import CoincidentBoundaryFacesWarning  # noqa: F401  (re-exported)
 from ._coincident_faces3d import warn_coincident_boundary_faces
 from ._eddy3d_motion import MovingConductorPecletWarning, Rotation, Translation  # noqa: F401  (re-exported)
-from ._pivot_check import pivots_accepted as _pivots_accepted
+from ._pivot_check import clearly_regular as _clearly_regular
 from .core.checks import real_array
 from .core.dissection import cross_section, dissected_factor
 from .core.spaces import EdgeSpace3D
@@ -473,7 +473,7 @@ def _factor(matrix, points):
     the edge midpoints ``points`` (``core.dissection``), and on a small, thin or slender mesh, or when that factor
     fails its checks, in SuperLU's minimum-degree order without pivoting."""
     if _dissects(matrix, points):
-        lu = dissected_factor(spla.splu, matrix, points, accepted=_pivots_accepted)
+        lu = dissected_factor(spla.splu, matrix, points, accepted=_clearly_regular)
         if lu is not None:
             return lu
     return spla.splu(matrix, permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0, options={"SymmetricMode": True})

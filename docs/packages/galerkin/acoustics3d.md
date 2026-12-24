@@ -130,9 +130,10 @@ factor and the solution stay bit-for-bit those of before. A factor with a zero o
 pivot, or with a backward error above 1e-10 on a check solve, is made again with SciPy's default
 ordering and partial pivoting. Each solve with the accepted factor takes one step of iterative
 refinement: without it some frequencies away from any resonance lost two to three digits.
-Within about 1e-13 of a computed eigenfrequency, rounding decides whether a solve is refused as
-singular, with either order: of 49 such frequencies on a first-order box of 15,525 nodes, the
-former order refused 24 and this one 19. A solution returned there is not accurate.
+A system within 1e-12 of singular (its estimated reciprocal condition number), as beside an undamped
+resonance, is factored in the former order with partial pivoting, so it is refused, or solved to the
+bit, as before. Rounding still decides there whether a solve is refused as singular, and a solution
+returned there is not accurate.
 
 ## Validation
 

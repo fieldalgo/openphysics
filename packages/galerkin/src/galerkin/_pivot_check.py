@@ -19,6 +19,10 @@ import numpy as np
 
 PIVOT_TOLERANCE = 1e3*np.finfo(float).eps
 SCREEN = 1e-9
+#: A factor without partial pivoting is not trusted for a system this near singular. Of 252 acoustic solves beside and
+#: away from resonances, those that partial pivoting refuses have an estimate of 1.3e-16 at most, and from 1e-12 on the two
+#: factors agree to 2e-6.
+NEAR_SINGULAR = 1e-12
 
 
 def reciprocal_condition(matrix, lu):
@@ -40,5 +44,24 @@ def pivots_accepted(matrix, lu, tolerance=PIVOT_TOLERANCE):
     """Whether ``lu``, the factor of ``matrix``, has no pivot at or below ``tolerance`` times its largest."""
     if matrix.shape[0] and reciprocal_condition(matrix, lu) > SCREEN:
         return True
+    return _no_rounding_pivot(lu, tolerance)
+
+
+def _no_rounding_pivot(lu, tolerance):
     pivots = np.abs(lu.U.diagonal())
     return bool(pivots.size) and bool(pivots.min() > tolerance*pivots.max())
+
+
+def clearly_regular(matrix, lu):
+    """Whether ``lu``, a factor of ``matrix`` made without partial pivoting, may stand: not when the system is within
+    NEAR_SINGULAR of singular, nor when a pivot is at rounding level (``pivots_accepted``).
+
+    Beside a resonance the smallest pivot depends on the elimination order, and a factor in another order can pass the
+    pivot test where the one with partial pivoting is refused: solutions of 1e13 Pa and more were returned for acoustic
+    systems refused before. The caller then factors with partial pivoting, whose own test decides as it always did."""
+    if not matrix.shape[0]:
+        return pivots_accepted(matrix, lu)
+    condition = reciprocal_condition(matrix, lu)
+    if condition > SCREEN:
+        return True
+    return condition > NEAR_SINGULAR and _no_rounding_pivot(lu, PIVOT_TOLERANCE)

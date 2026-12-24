@@ -54,7 +54,7 @@ from ._acoustics3d_common import P2_UNIT_MASS as _P2_UNIT_MASS, boundary_matrice
 from ._acoustics3d_common import complex_value as _complex_value, face_areas as _face_areas, space as _space
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
 from . import _thermoviscous
-from ._pivot_check import pivots_accepted as _pivots_accepted
+from ._pivot_check import clearly_regular as _clearly_regular, pivots_accepted as _pivots_accepted
 from .core.eigen import arpack_rng
 from ._tetra_materials import refuse_live_3d, region_property
 from ._thermal3d_p2 import assemble as _assemble_p2, unit_stiffness as _p2_unit_stiffness
@@ -478,7 +478,7 @@ def _direct_factor(matrix, points, layered):
     default ordering with partial pivoting."""
     singular = "singular acoustic system: the frequency is a resonance of the cavity"
     if layered or _dissects(matrix, points):
-        lu = dissected_factor(splu, matrix, points, refine=True, accepted=_pivots_accepted)
+        lu = dissected_factor(splu, matrix, points, refine=True, accepted=_clearly_regular)
         if lu is not None:
             return lu
     try:
