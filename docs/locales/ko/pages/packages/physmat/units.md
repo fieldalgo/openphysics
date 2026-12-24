@@ -275,7 +275,7 @@ error E-UNIT-NOT-ACCEPTED at physics.solid.conditions.bore.gauge_pressure
 `W-NODE-ON-MEMBER`, `W-FRAME-SUBDIVISION`,
 `mechanics.finite_strain_plasticity3d`의 `E-PATH-STOPPED`와 `W-MEAN-DILATATION-SOFT`, 이 형식과 3D 구조 문서의 `W-P1-LOCKING`, `mechanics.thermoelastic3d`와 `mechanics.buckling3d`의 `W-P2-THIN-PLATE`, 육면체 격자의 `W-MESH-ASPECT`와 `W-CELL-MEAN-STRESS`,
 볼트로 조인 고체의 `W-JOINT-OPENS`, `W-JOINT-SLIPS`, `W-BOLT-PUSHES`, `I-JOINT-UNCHECKED`,
-`mechanics.response_spectrum3d`와 `mechanics.random_vibration3d`의 `W-MODES-INCOMPLETE`, 앞 유형의 `W-CLOSE-MODES`,
+`mechanics.response_spectrum3d`와 `mechanics.random_vibration3d`의 `W-MODES-INCOMPLETE`, 앞 유형의 `W-CLOSE-MODES`와 `W-RIGID-MODES`,
 `results.fatigue`의 `W-FATIGUE-UNBOUNDED`와 `W-FATIGUE-SIGN`, `mechanics.prestressed_modes3d`와 `mechanics.rotating_modes3d`의 `W-PRESTRESS-SUPPORT-RELEASED`와
 `W-PRESTRESS-UNSTABLE`(앞의 것은 `mechanics.shell_buckling3d`도), `mechanics.shell_buckling3d`의 `W-LOAD-ON-SUPPORT`, `mechanics.rotating_modes3d`의 `W-LARGE-STATIC-DEFORMATION`, `simcase validate`의 `W-MESHER-MISSING`, 준정전 종류의 `W-CHARGE-REVERSAL`·`W-QUASISTATIC`·`W-WAVEFORM-SAMPLING`·`W-POTENTIAL-JUMP`,
 `mechanics.state_space3d`의 `W-FREQUENCY-ROUNDING`, `W-MODEL-ERROR`, `W-NO-EFFECT`(이 유형은 `W-P1-LOCKING`도 냄), 유동 문서의 `W-LAMINAR-LIMIT`, `W-PRESCRIBED-FLOW`, `W-PRESSURE-UNCERTAIN`, `I-CORNER-MAXIMA`, `mechanics.elasticity2d` 모서리 균열의 `W-CRACK-GRID`와 `W-CRACK-FACES-OVERLAP`(뒤의 것은 `mechanics.crack3d`도), `mechanics.crack3d`의 `W-CRACK-END`와 `W-CRACK-TUBES`, 그 `results.crack_growth`의 `W-CRACK-GROWTH-SCALE`과 `W-CRACK-LENGTHS`,
