@@ -86,7 +86,7 @@ Arrays are read-only; `.units` maps each field to its SI unit; index 0 is the re
   `magnetic_flux_density` `(S+1, M, 2)` T per element; `current_density` `(S+1, M)` the element mean of
   `J = sigma (e_k - dA/dt)` in A/m²; `current` and `electric_field` `{conductor: (S+1,)}` in A and V/m;
   `joule_power_per_depth` `(S+1,)` the instantaneous loss `int J²/sigma` in W/m; `magnetic_energy_per_depth` `(S+1,)`
-  `1/2 Aᵀ K A` in J/m.
+  `1/2 ∫ν|∇A|²` in J/m, summed element by element.
 - Axisymmetric `TransientAxisymmetricEddyCurrentResult`: the same fields per revolution (`joule_power` in W, the
   induced loss only; `magnetic_energy` in J), with `current` and `electric_potential` `{coil: (S+1,)}` in A and V
   (`R I + dPsi/dt`; `dPsi/dt` alone for a current-driven coil without a resistance). `current_density` includes the
