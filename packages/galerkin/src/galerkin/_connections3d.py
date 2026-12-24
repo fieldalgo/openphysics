@@ -541,7 +541,7 @@ class Connected:
     # --------------------------------------------------------------------------------------------- modes
 
     def modes(self, density, masses, count):
-        """The lowest ``count`` (eigenvalue, nodal shape, residual) of a supported model with zero supports.
+        """The lowest ``count`` (eigenvalue, nodal shape, residual, rounding estimate) of a supported model with zero supports.
 
         masses: (point name, mass, rotational inertia about the point) of the point masses."""
         inertia = sparse.block_diag((_elasticity3d.mass_matrix(self.mesh, density),
@@ -577,8 +577,12 @@ class Connected:
             np.linalg.norm(elastic, axis=0) + np.linalg.norm(inertial, axis=0))
         if not np.all(np.isfinite(residual) & (residual <= 1e-6)):
             raise ValueError("structural eigenpair residual exceeds 1e-6; check supports, springs and mesh conditioning")
+        _, estimate = _structural_eigen.rounding((stiffness,), mass, values, vectors)
+        if not np.all(estimate <= _structural_eigen.ROUNDING_LIMIT):
+            raise ValueError(f"rounding could move a frequency by more than {100 * _structural_eigen.ROUNDING_LIMIT:g} %: "
+                             f"{_structural_eigen.CAUSES}")
         shapes = (transform @ (scale @ (np.sqrt(unit) * vectors)))[:self.nodal]
-        return values * unit, shapes.T.reshape(count, -1, 3), residual
+        return values * unit, shapes.T.reshape(count, -1, 3), residual, estimate
 
     # ------------------------------------------------------------------------------------------ recovery
 

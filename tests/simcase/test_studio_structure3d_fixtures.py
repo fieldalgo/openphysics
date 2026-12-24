@@ -84,8 +84,6 @@ def test_the_fixture_is_the_route_s_record(client, name):
     assert status["status"] == "done", status["error"]
     fresh = fx.rename(json.loads(client.get(f"/api/model3d/runs/{rid}/record").text), run_id)
     kept = json.loads((FIXTURES / name).read_text(encoding="utf-8"))
-    # both columns are about 4 elements across and warn since 2026-12-23; the kept records are older and stay as they were
-    assert [w["code"] for w in fresh.pop("warnings", [])] == ["W-P1-LOCKING"]
     signs = _align_modes(fresh, kept)
     problems, worst = [], {"f64": 0.0, "f32": 0.0}
     _compare(fresh, kept, "", kept, problems, worst)

@@ -2272,6 +2272,17 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Shells in space: not established: "A constant temperature as a callable against the scalar path; Reference: equal; Verdict and first-run result: **registered, not met: 4.3e-9 (bound 1e-13)**"
 
+### [slender_solid3d.md](../packages/galerkin/slender_solid3d.md)
+
+- **Item** ([Solids held by connections](../packages/galerkin/slender_solid3d.md#solids-held-by-connections)): Case: Two blocks joined by a spring of 0.01, 1 and 100 times E × length; Error at 2 / 4 / 6 elements across: −1 %, −32 %, −43 % at 2; Reported: no: **registered, not met** for the last two
+  - **Cause:** "A spring joins nothing here, because a soft one lets the solids move apart; behind a stiff one the row goes unseen."
+  - **Next action:** not documented
+  - **Impact:** Slender and thin 3D solids: when tetrahedra are too few or too long: not established: "Two blocks joined by a spring of 0.01, 1 and 100 times E × length"
+- **Item** ([Solids held by connections](../packages/galerkin/slender_solid3d.md#solids-held-by-connections)): Case: A block and half a block, bonded; Error at 2 / 4 / 6 elements across: −39 % at 2; Reported: no: **registered, not met**; shorter than 2 thicknesses
+  - **Cause:** "shorter than 2 thicknesses"
+  - **Next action:** not documented
+  - **Impact:** Slender and thin 3D solids: when tetrahedra are too few or too long: not established: "A block and half a block, bonded"
+
 ### [species_transport.md](../packages/galerkin/species_transport.md)
 
 - **Item** ([Solution](../packages/galerkin/species_transport.md#solution)): - **Measured (closed unit box, uniform source, amount added per unit area).** The pulse above, by the probe alone: 1.000000015 (86 steps cut); with breakpoints [5, 6]: 1 to 1e-15 and no cut, adaptive or fixed. With `time_step_limit=2`, which added 0 before the probe: 1.00000003. A source of 1 for 30 ≤ t ≤ 40 s in outputs [0, 100]: 9.9999995. Square waves of period h/8 and h/4 (h = `time_step_limit` = 0.125 s, mean 1/2) over [0, 2h]: the mean within 1.6e-7 and 4.7e-7 of it. sin² t over [0, 10] s at `time_step_limit` from 0.05 s to 10 s: no warning, and with both tolerances 1e-3 the amount within 6.5e-4 of exact (9.9e-4 without the probe). At the default tolerances the amount is 1.3e-6 to 1.0e-5 of exact, with the probe or without it: within the scheme's tolerance (`relative_tolerance` 1e-6) is **registered, not met** there; the step control bounds the local error of each step, not the run's accumulated one. 200 seeded pulses of 0.2-0.5 h at a uniform phase in a step of h = `time_step_limit` = 1 s: all 200 cut, the amount within 4.8e-7 of exact; of 200 pulses of 0.05-0.2 h, 176 were detected. The registered cost check on shipped transient examples has no case: every shipped species.transport2d example is steady. Measured instead (CPU time, minimum of 6 runs): constant data +0.4 % (median +1.0 %), a smooth callable source and flux ×1.075 (median ×1.066). A fixed run of 34 steps over the pulse above adds 0.88 and warns once.
@@ -2286,24 +2297,6 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "the flux into the boundary cells jumps by more than the error control accepts at the floor"
   - **Next action:** "What to do at that stop: declare the jump. With the pulse's two switching times as `breakpoint_times`, all"
   - **Impact:** 2D transport of diluted species with reactions: not established: "As an inward flux of 1 on a tag the case is **registered, not met**"
-- **Item** ([Validation](../packages/galerkin/species_transport.md#validation)): Id: V8b; Case: Outflow layer, cell Péclet 10, 50 × 1 strip of square cells; Gate: SUPG: nodal values within [0, 1] by 1e-3, nodal error ≤ 1e-2; Galerkin: a node below 0 is the expected observation; Measured: SUPG: min −0.1375, max nodal error 0.1925: **registered, not met**; Galerkin min −1.392: observed as expected
-  - **Cause:** "V8b cause: the nodal exactness of SUPG is a 1D property."
-  - **Next action:** "Next action: a crosswind or element-diagonal-aware τ, registered as a stage-2 case"
-  - **Impact:** 2D transport of diluted species with reactions: not established: "SUPG: min −0.1375, max nodal error 0.1925"
-
-### [slender_solid3d.md](../packages/galerkin/slender_solid3d.md)
-
-- **Item** ([Solids held by connections](../packages/galerkin/slender_solid3d.md#solids-held-by-connections)): Case: Two blocks joined by a spring of 0.01, 1 and 100 times E × length; Error at 2 / 4 / 6 elements across: −1 %, −32 %, −43 % at 2; Reported: no: **registered, not met** for the last two
-  - **Cause:** "A spring joins nothing here, because a soft one lets the solids move apart; behind a stiff one the row goes unseen."
-  - **Next action:** not documented
-  - **Impact:** Slender and thin 3D solids: when tetrahedra are too few or too long: not established: "Two blocks joined by a spring of 0.01, 1 and 100 times E × length"
-- **Item** ([Solids held by connections](../packages/galerkin/slender_solid3d.md#solids-held-by-connections)): Case: A block and half a block, bonded; Error at 2 / 4 / 6 elements across: −39 % at 2; Reported: no: **registered, not met**; shorter than 2 thicknesses
-  - **Cause:** "shorter than 2 thicknesses"
-  - **Next action:** not documented
-  - **Impact:** Slender and thin 3D solids: when tetrahedra are too few or too long: not established: "A block and half a block, bonded"
-
-### [species_transport.md](../packages/galerkin/species_transport.md)
-
 - **Item** ([Validation](../packages/galerkin/species_transport.md#validation)): Id: V8b; Case: Outflow layer, cell Péclet 10, 50 × 1 strip of square cells; Gate: SUPG: nodal values within [0, 1] by 1e-3, nodal error ≤ 1e-2; Galerkin: a node below 0 is the expected observation; Measured: SUPG: min −0.1375, max nodal error 0.1925: **registered, not met**; Galerkin min −1.392: observed as expected
   - **Cause:** "V8b cause: the nodal exactness of SUPG is a 1D property."
   - **Next action:** "Next action: a crosswind or element-diagonal-aware τ, registered as a stage-2 case"
@@ -2359,6 +2352,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "Iteration growth with the factor without dropping (registered after the two failures above)."
   - **Impact:** 3D Stokes flow on Taylor–Hood tetrahedra: not established: "Iteration growth: 118, 145, 590 for n = 4, 8, 16 (gate: at most 3 times from n = 4 to 16, **not met**"
 
+### [structural_connections3d.md](../packages/galerkin/structural_connections3d.md)
+
+- **Item** ([Validation](../packages/galerkin/structural_connections3d.md#validation)): H1; Check: the same at ν = 0.45; Result: **registered, not met**: order 1.679 (force) and 1.627 (distributing), gate 1.7; 1.809 (moment) meets it. scikit-fem gives the same errors on the same meshes to 1e-9, so linear tetrahedra are not yet in their asymptotic range this close to incompressibility
+  - **Cause:** "linear tetrahedra are not yet in their asymptotic range this close to incompressibility"
+  - **Next action:** "Use ten-node tetrahedra when ν approaches 0.5."
+  - **Impact:** Bolt preload, links and point springs of 3D solids: not established: "the same at ν = 0.45"
+
 ### [structural_modes3d.md](../packages/galerkin/structural_modes3d.md)
 
 - **Item** ([Slender bodies](../packages/galerkin/structural_modes3d.md#slender-bodies)): **Registered, not met:** the estimate was to agree within 1e-3 when the same bar is solved in metres, millimetres and micrometres. It contains the residual that rounding happens to leave, and that differs: the estimates differ by up to 50 %, and at a ratio of 1000 by 0.85 % against 1.01 %, so that the warning can depend on the unit. No bar in the table was accepted in one unit and refused in another.
@@ -2399,13 +2399,6 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "whose errors of about 0.7 % have opposite signs and nearly cancel"
   - **Next action:** not documented
   - **Impact:** Submodelling: a fine piece of a coarse model: not established: "the flux error at the insulated hole was to fall at each refinement"
-
-### [structural_connections3d.md](../packages/galerkin/structural_connections3d.md)
-
-- **Item** ([Validation](../packages/galerkin/structural_connections3d.md#validation)): H1; Check: the same at ν = 0.45; Result: **registered, not met**: order 1.679 (force) and 1.627 (distributing), gate 1.7; 1.809 (moment) meets it. scikit-fem gives the same errors on the same meshes to 1e-9, so linear tetrahedra are not yet in their asymptotic range this close to incompressibility
-  - **Cause:** "linear tetrahedra are not yet in their asymptotic range this close to incompressibility"
-  - **Next action:** "Use ten-node tetrahedra when ν approaches 0.5."
-  - **Impact:** Bolt preload, links and point springs of 3D solids: not established: "the same at ν = 0.45"
 
 ### [thermal3d.md](../packages/galerkin/thermal3d.md)
 
@@ -2948,6 +2941,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "Solve again with the lengths: a warning that stays names what is left."
   - **Impact:** Driven 3D guide documents (`em.driven3d`): not established: "1 still warns; the largest change is 0.042"
 
+### [em_eddy_current2d.md](../packages/simcase/em_eddy_current2d.md)
+
+- **Item** ([Validation](../packages/simcase/em_eddy_current2d.md#validation)): A5, a wire of 1 µm and of 1 m radius against 1 mm at the same δ/a to 1e-9: registered, not met. R′a² differs by up to 9e-4, because the mesher's rounding gives another mesh at these scales. Added after that result: both stay within P1's 5e-3 of the Bessel form (4.6e-3, 3.7e-3), and scales of 1/512 and 1024, where the mesh is the same, agree to 1e-9.
+  - **Cause:** "the mesher's rounding gives another mesh at these scales"
+  - **Next action:** not documented
+  - **Impact:** 2D eddy currents at a frequency (`em.eddy_current2d`): not established: "a wire of 1 µm and of 1 m radius against 1 mm at the same δ/a to 1e-9"
+
 ### [em_electroquasistatic2d.md](../packages/simcase/em_electroquasistatic2d.md)
 
 - **Item** ([Validation (2026-12-24)](../packages/simcase/em_electroquasistatic2d.md#validation-2026-12-24)): - K7, one potential at index 0: 0.56 V apart at 1 V of drive against the bound 1e-12: **registered, not met**. No conduction has happened yet at index 0, so this is what the model says, and the registration was wrong to include it. The test checks from the first step on (post hoc).
@@ -2962,13 +2962,6 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "The test checks from the first step on (post hoc)."
   - **Impact:** 3D electroquasistatics documents (`em.transient_electroquasistatic3d`, `em.electroquasistatic3d`): not established: "one potential at index 0"
 
-### [em_eddy_current2d.md](../packages/simcase/em_eddy_current2d.md)
-
-- **Item** ([Validation](../packages/simcase/em_eddy_current2d.md#validation)): A5, a wire of 1 µm and of 1 m radius against 1 mm at the same δ/a to 1e-9: registered, not met. R′a² differs by up to 9e-4, because the mesher's rounding gives another mesh at these scales. Added after that result: both stay within P1's 5e-3 of the Bessel form (4.6e-3, 3.7e-3), and scales of 1/512 and 1024, where the mesh is the same, agree to 1e-9.
-  - **Cause:** "the mesher's rounding gives another mesh at these scales"
-  - **Next action:** not documented
-  - **Impact:** 2D eddy currents at a frequency (`em.eddy_current2d`): not established: "a wire of 1 µm and of 1 m radius against 1 mm at the same δ/a to 1e-9"
-
 ### [em_electrostatic_actuation2d.md](../packages/simcase/em_electrostatic_actuation2d.md)
 
 - **Item** ([Validation](../packages/simcase/em_electrostatic_actuation2d.md#validation)): Check: M10, new fast tests; Registered: ≤ 6 s; Measured: 10.5 s; Verdict: **registered, not met**
@@ -2982,6 +2975,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "on a tetrahedral mesh that is not itself mirrored"
   - **Next action:** not documented
   - **Impact:** 3D electrostatics documents (`em.electrostatics3d`): not established: "two mirrored electrodes differ by 0.46 % at 0.25 mm and 0.28 % at 0.125 mm (27 % and 9 % before)"
+
+### [em_induction_heating_axisymmetric.md](../packages/simcase/em_induction_heating_axisymmetric.md)
+
+- **Item** ([Validation](../packages/simcase/em_induction_heating_axisymmetric.md#validation)): A5, the rod at 1 µm and 1 m radius against 1 mm at the same δ/a to 1e-9: registered, not met. Power and temperature rise differ by up to 1.1e-3, because the mesher's rounding gives another mesh at these scales. Added after that result: both scales stay within P3's 1.2e-2 of the closed forms (at most 7.8e-3), and scales of 1/64 and 1024, where the mesh is the same, agree to 1e-9.
+  - **Cause:** "the mesher's rounding gives another mesh at these scales"
+  - **Next action:** not documented
+  - **Impact:** Induction heating of a body of revolution (`em.induction_heating_axisymmetric`): not established: "the rod at 1 µm and 1 m radius against 1 mm at the same δ/a to 1e-9"
 
 ### [em_moving_conductor3d.md](../packages/simcase/em_moving_conductor3d.md)
 
@@ -3009,13 +3009,6 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "the example's axis point is the origin"
   - **Next action:** not documented
   - **Impact:** 3D steady moving conductors (`em.moving_conductor3d`): not established: "J1 the axis point not converted from mm"
-
-### [em_induction_heating_axisymmetric.md](../packages/simcase/em_induction_heating_axisymmetric.md)
-
-- **Item** ([Validation](../packages/simcase/em_induction_heating_axisymmetric.md#validation)): A5, the rod at 1 µm and 1 m radius against 1 mm at the same δ/a to 1e-9: registered, not met. Power and temperature rise differ by up to 1.1e-3, because the mesher's rounding gives another mesh at these scales. Added after that result: both scales stay within P3's 1.2e-2 of the closed forms (at most 7.8e-3), and scales of 1/64 and 1024, where the mesh is the same, agree to 1e-9.
-  - **Cause:** "the mesher's rounding gives another mesh at these scales"
-  - **Next action:** not documented
-  - **Impact:** Induction heating of a body of revolution (`em.induction_heating_axisymmetric`): not established: "the rod at 1 µm and 1 m radius against 1 mm at the same δ/a to 1e-9"
 
 ### [em_transient_eddy2d.md](../packages/simcase/em_transient_eddy2d.md)
 
@@ -3311,17 +3304,6 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "A serial run that must match a parallel one runs at one thread"
   - **Impact:** Design optimization: not established: "the 3-variable multi-start and the finishing-order check are"
 
-### [richards2d.md](../packages/simcase/richards2d.md)
-
-- **Item** ([Diagnostics](../packages/simcase/richards2d.md#diagnostics)): - Loam from −3 m is warned at 5 and 10 cells (+34, +19 %) and silent from 20 cells. At 20 cells it is +11.3 % off with a change of 4.5 %: **registered, not met**. Loam converges at an order near 0.7 there, so the change is only about 0.4 of the error.
-  - **Cause:** "Loam converges at an order near 0.7 there"
-  - **Next action:** not documented
-  - **Impact:** 2D variably saturated flow in soils (`flow.richards2d`): not established: "At 20 cells it is +11.3 % off with a change of 4.5 %"
-- **Item** ([Atmospheric boundary and water level (AK1–AK9)](../packages/simcase/richards2d.md#atmospheric-boundary-and-water-level-ak1ak9)): Gate: AK17; Cases: C1–C10: the storm, 20 mm/h for 13 h on daily and hourly steps, 30 mm/h for 30 min and two 10 min bursts in 6 h steps, 14 mm/h on the 45° hill, a forced 50 mm/h pulse, sand over loam, loam over clay loam, and (addendum 1, the rule edge by edge) one rain name over loam and clay loam side by side on 0.05 m elements (on 0.1 m its 6 min reference stalls in the engine); Criteria: (a) each case whose runoff differs from 6 min steps by more than 1 % of the rain (or whose ponding warning differs) is warned; (b) the hourly case is silent; Measured: (b) holds (error 0.33 %). (a) holds on C1, C2, C7 and C10 (errors 53 %, 40 %, the ponding warning, 12 %; C10 was silent under the largest `K_s` of the name); **registered, not met** on C6 and C9: errors 14.5 % and 15.4 %, silent (a body that fills during the step takes less than `K_s`, which no table part hides; C9 was predicted). C4 and C5 are warned with no runoff even on fine steps (the early infiltration capacity is above `K_s`)
-  - **Cause:** "a body that fills during the step takes less than `K_s`, which no table part hides"
-  - **Next action:** not documented
-  - **Impact:** 2D variably saturated flow in soils (`flow.richards2d`): not established: "errors 14.5 % and 15.4 %, silent"
-
 ### [published_problems.md](../packages/simcase/published_problems.md)
 
 - **Item** ([Not met](../packages/simcase/published_problems.md#not-met)): Criterion, fixed before the run: M2: Nusselt number of the square duct within 3 % of 3.608; Measured: 4.198, +16.4 %, with a wall of 60 W/(m K); Verdict: **registered, not met**; *Post hoc*: 3.671, +1.7 %, with 15 W/(m K)
@@ -3348,6 +3330,17 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The registered document was not the benchmark."
   - **Next action:** "It has to wait until a document can prescribe a velocity profile."
   - **Impact:** Published problems as documents: heat, flow, species, contact, devices and frames: not established: "N9: elastic bar behind a cylinder, FSI1 of Turek and Hron"
+
+### [richards2d.md](../packages/simcase/richards2d.md)
+
+- **Item** ([Diagnostics](../packages/simcase/richards2d.md#diagnostics)): - Loam from −3 m is warned at 5 and 10 cells (+34, +19 %) and silent from 20 cells. At 20 cells it is +11.3 % off with a change of 4.5 %: **registered, not met**. Loam converges at an order near 0.7 there, so the change is only about 0.4 of the error.
+  - **Cause:** "Loam converges at an order near 0.7 there"
+  - **Next action:** not documented
+  - **Impact:** 2D variably saturated flow in soils (`flow.richards2d`): not established: "At 20 cells it is +11.3 % off with a change of 4.5 %"
+- **Item** ([Atmospheric boundary and water level (AK1–AK9)](../packages/simcase/richards2d.md#atmospheric-boundary-and-water-level-ak1ak9)): Gate: AK17; Cases: C1–C10: the storm, 20 mm/h for 13 h on daily and hourly steps, 30 mm/h for 30 min and two 10 min bursts in 6 h steps, 14 mm/h on the 45° hill, a forced 50 mm/h pulse, sand over loam, loam over clay loam, and (addendum 1, the rule edge by edge) one rain name over loam and clay loam side by side on 0.05 m elements (on 0.1 m its 6 min reference stalls in the engine); Criteria: (a) each case whose runoff differs from 6 min steps by more than 1 % of the rain (or whose ponding warning differs) is warned; (b) the hourly case is silent; Measured: (b) holds (error 0.33 %). (a) holds on C1, C2, C7 and C10 (errors 53 %, 40 %, the ponding warning, 12 %; C10 was silent under the largest `K_s` of the name); **registered, not met** on C6 and C9: errors 14.5 % and 15.4 %, silent (a body that fills during the step takes less than `K_s`, which no table part hides; C9 was predicted). C4 and C5 are warned with no runoff even on fine steps (the early infiltration capacity is above `K_s`)
+  - **Cause:** "a body that fills during the step takes less than `K_s`, which no table part hides"
+  - **Next action:** not documented
+  - **Impact:** 2D variably saturated flow in soils (`flow.richards2d`): not established: "errors 14.5 % and 15.4 %, silent"
 
 ### [semiconductor2d.md](../packages/simcase/semiconductor2d.md)
 

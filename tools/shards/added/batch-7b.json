@@ -1,0 +1,76 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/galerkin/test_crosscheck_skfem_structural_connections3d.py": 5.0,
+   "tests/galerkin/test_slender_solid3d.py": 3.0,
+   "tests/galerkin/test_structural_connections3d.py": 548.2,
+   "tests/galerkin/test_structural_connections3d_modes.py": 4.0,
+   "tests/simcase/test_crack_life.py": 251.0,
+   "tests/simcase/test_mechanics3d_p1_locking.py": 154.0,
+   "tests/simcase/test_mechanics3d_slender_kinds.py": 6.0,
+   "tests/simcase/test_mechanics_cohesive3d.py": 51.4,
+   "tests/simcase/test_mechanics_cohesive3d_propagation.py": 594.0,
+   "tests/simcase/test_mechanics_connections3d.py": 22.0,
+   "tests/simcase/test_mechanics_connections3d_published.py": 78.0,
+   "tests/simcase/test_mechanics_crack3d.py": 460.0,
+   "tests/simcase/test_mechanics_hexahedra3d.py": 9.0,
+   "tests/simcase/test_surface_crack_life.py": 3860.0
+  }
+ },
+ "slow_tests": {
+  "other_tests_seconds": {
+   "tests/simcase/test_mechanics_crack3d.py": 55.0,
+   "tests/galerkin/test_structural_connections3d.py": 69.2,
+   "tests/simcase/test_mechanics3d_p1_locking.py": 25.0,
+   "tests/galerkin/test_prestressed_harmonic3d.py": 1.0,
+   "tests/simcase/test_mechanics_prestressed_harmonic3d.py": 1.0,
+   "tests/simcase/test_crack_life.py": 1.0,
+   "tests/simcase/test_surface_crack_life.py": 1.0
+  },
+  "tests": {
+   "tests/galerkin/test_fracture3d_accuracy.py::test_averages_on_alternating_elements[1]": 30.1,
+   "tests/simcase/test_units_closure.py::test_p2_11_covers_every_example": 155.2,
+   "tests/simcase/test_mechanics_crack3d.py::test_a_circular_crack_converges": 57.8,
+   "tests/simcase/test_mechanics_crack3d.py::test_a_quarter_is_the_whole": 108.7,
+   "tests/simcase/test_mechanics_crack3d.py::test_surface_cracks_against_newman_and_raju[0.4-0.6]": 60.0,
+   "tests/simcase/test_mechanics_crack3d.py::test_surface_cracks_against_newman_and_raju[0.6-0.4]": 45.0,
+   "tests/simcase/test_mechanics_crack3d.py::test_surface_cracks_against_newman_and_raju[1.0-0.2]": 33.0,
+   "tests/simcase/test_mechanics_crack3d.py::test_the_mesh_of_a_whole_crack": 108.7,
+   "tests/galerkin/test_structural_connections3d.py::test_extreme_springs_with_the_iteration_every_decade[powers0-DistributingLink-False]": 37.5,
+   "tests/galerkin/test_structural_connections3d.py::test_extreme_springs_with_the_iteration_every_decade[powers0-DistributingLink-True]": 34.0,
+   "tests/galerkin/test_structural_connections3d.py::test_extreme_springs_with_the_iteration_every_decade[powers0-RigidLink-True]": 32.3,
+   "tests/galerkin/test_structural_connections3d.py::test_extreme_springs_with_the_iteration_every_decade[powers1-DistributingLink-False]": 48.2,
+   "tests/galerkin/test_structural_connections3d.py::test_extreme_springs_with_the_iteration_every_decade[powers1-DistributingLink-True]": 33.2,
+   "tests/galerkin/test_structural_connections3d.py::test_extreme_springs_with_the_iteration_every_decade[powers1-RigidLink-False]": 48.9,
+   "tests/galerkin/test_structural_connections3d.py::test_extreme_springs_with_the_iteration_every_decade[powers1-RigidLink-True]": 41.4,
+   "tests/galerkin/test_structural_connections3d.py::test_extreme_springs_with_the_iteration_every_decade[powers2-DistributingLink-False]": 62.0,
+   "tests/galerkin/test_structural_connections3d.py::test_extreme_springs_with_the_iteration_every_decade[powers2-DistributingLink-True]": 62.5,
+   "tests/galerkin/test_structural_connections3d.py::test_extreme_springs_with_the_iteration_every_decade[powers2-RigidLink-False]": 44.4,
+   "tests/galerkin/test_structural_connections3d.py::test_extreme_springs_with_the_iteration_every_decade[powers2-RigidLink-True]": 34.6,
+   "tests/simcase/test_mechanics3d_p1_locking.py::test_the_warning_separates_the_errors_on_cases_it_was_not_tuned_on[plate-2]": 76.8,
+   "tests/simcase/test_mechanics3d_p1_locking.py::test_the_warning_separates_the_errors_on_cases_it_was_not_tuned_on[plate-7]": 52.4,
+   "tests/simcase/test_mechanics_prestressed_harmonic3d.py::test_ph3_the_response_settles_with_the_mesh[-0.5]": 71.0,
+   "tests/simcase/test_mechanics_prestressed_harmonic3d.py::test_ph3_the_response_settles_with_the_mesh[-0.9]": 71.0,
+   "tests/simcase/test_mechanics_prestressed_harmonic3d.py::test_ph3_the_response_settles_with_the_mesh[2.0]": 71.0,
+   "tests/simcase/test_crack_life.py::test_a_circular_crack_against_the_closed_life": 76.7,
+   "tests/simcase/test_crack_life.py::test_a_crack_across_the_width_against_tada_and_the_spacing_of_the_lengths": 140.7,
+   "tests/simcase/test_surface_crack_life.py::test_a_small_semicircle_stays_one": 479.5,
+   "tests/simcase/test_surface_crack_life.py::test_a_surface_crack_against_the_path_of_the_equation": 543.6,
+   "tests/simcase/test_surface_crack_life.py::test_the_surface_value_follows_the_shape_and_size_of_the_equation[0.4-0.6]": 290.9,
+   "tests/simcase/test_surface_crack_life.py::test_the_surface_value_follows_the_shape_and_size_of_the_equation[0.6-0.4]": 208.5,
+   "tests/simcase/test_surface_crack_life.py::test_the_surface_value_follows_the_shape_and_size_of_the_equation[1.0-0.2]": 203.6,
+   "tests/simcase/test_surface_crack_life.py::test_the_table_is_separate_documents": 30.0,
+   "tests/simcase/test_surface_crack_life.py::test_twice_the_intervals_change_less_than_the_estimate": 106.2,
+   "tests/simcase/test_surface_crack_life.py::test_a_crack_off_the_middle_of_the_width": 511.6,
+   "tests/simcase/test_surface_crack_life.py::test_a_deep_narrow_crack_against_the_path_of_the_equation": 1433.2
+  },
+  "left_sharing_work": {
+   "tests/simcase/test_units_closure.py::test_p2_11_result_names_and_units_over_every_example": 195.2,
+   "tests/simcase/test_surface_crack_life.py::test_a_path_out_of_the_box_and_loads_that_close_the_crack_are_refused": 0.0,
+   "tests/simcase/test_surface_crack_life.py::test_the_log_the_summary_and_the_files": 0.1,
+   "tests/simcase/test_surface_crack_life.py::test_the_table_begins_with_the_front_of_the_run": 54.9,
+   "tests/simcase/test_surface_crack_life.py::test_the_toughness_may_be_reached_at_the_surface_first": 0.0,
+   "tests/simcase/test_surface_crack_life.py::test_a_large_estimate_is_warned_about": 0.0
+  }
+ }
+}

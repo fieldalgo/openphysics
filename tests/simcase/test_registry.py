@@ -66,10 +66,10 @@ BUILTIN = {
     "moisture3d": {"moisture.transient3d", "mechanics.hygrothermal3d"},
     "cohesive2d": {"mechanics.cohesive2d"},
     "em.electrostatic_actuation2d": {"em.electrostatic_actuation2d"},
+    "cohesive3d": {"mechanics.cohesive3d"},
     "em.eddy_current2d": {"em.eddy_current2d"},
     "em.induction_heating_axisymmetric": {"em.induction_heating_axisymmetric"},
     "richards2d": {"flow.richards2d"},
-    "cohesive3d": {"mechanics.cohesive3d"},
     "crack3d": {"mechanics.crack3d"},
     "mechanics.explicit_dynamics3d": {"mechanics.explicit_dynamics3d"},
     "mechanics_contact2d": {"mechanics.contact2d"},
@@ -201,20 +201,22 @@ def test_stage_refusals_keep_their_messages():
         "em.modes2d": None,
     }
     assert [k.name for k in registry.kinds() if k.fresh_output] == [
-        "electric_joule", "mechanics", "thermal.transient2d", "thermal.steady2d", "prestressed_harmonic3d", "thermal.steady3d",
-        "thermal.transient3d", "joule3d", "mechanics.thermoelastic3d", "mechanics3d", "em.driven3d",
-        "em.eddy_current_axisymmetric", "em.tm0_axisymmetric", "flow2d", "mechanics.transient_thermoelastic3d",
-        "piezoelectric3d", "em.electrostatics2d", "em.magnetostatics2d", "acoustics3d", "flow3d", "em.electrostatics3d",
-        "mechanics_nonlinear3d", "em_induction_heating3d", "piezoelectric_dynamic3d", "em_magnetic3d", "topology3d",
-        "em.transient_eddy2d", "mechanics_shell", "rotating_machine2d", "electrochemistry2d", "em.transient_eddy3d",
-        "porous2d", "frame3d", "structural_dynamics3d", "thermal.conjugate3d", "transient_flow", "semiconductor2d",
-        "thermal.conjugate2d", "tracing3d", "thermal_phase_change2d", "species_transport2d", "phase_field_fracture2d",
-        "thin_film2d", "homogenization", "topology2d", "thermoelectric3d", "moisture3d", "cohesive2d",
-        "em.electrostatic_actuation2d", "em.eddy_current2d", "em.induction_heating_axisymmetric", "cohesive3d", "crack3d", "richards2d", "mechanics.explicit_dynamics3d", "mechanics_contact2d", "fsi2d",
+        "electric_joule", "mechanics", "thermal.transient2d", "thermal.steady2d", "prestressed_harmonic3d",
+        "thermal.steady3d", "thermal.transient3d", "joule3d", "mechanics.thermoelastic3d", "mechanics3d",
+        "em.driven3d", "em.eddy_current_axisymmetric", "em.tm0_axisymmetric", "flow2d",
+        "mechanics.transient_thermoelastic3d", "piezoelectric3d", "em.electrostatics2d", "em.magnetostatics2d",
+        "acoustics3d", "flow3d", "em.electrostatics3d", "mechanics_nonlinear3d", "em_induction_heating3d",
+        "piezoelectric_dynamic3d", "em_magnetic3d", "topology3d", "em.transient_eddy2d", "mechanics_shell",
+        "rotating_machine2d", "electrochemistry2d", "em.transient_eddy3d", "porous2d", "frame3d",
+        "structural_dynamics3d", "thermal.conjugate3d", "transient_flow", "semiconductor2d", "thermal.conjugate2d",
+        "tracing3d", "thermal_phase_change2d", "species_transport2d", "phase_field_fracture2d", "thin_film2d",
+        "homogenization", "topology2d", "thermoelectric3d", "moisture3d", "cohesive2d",
+        "em.electrostatic_actuation2d", "cohesive3d", "em.eddy_current2d", "em.induction_heating_axisymmetric",
+        "richards2d", "crack3d", "mechanics.explicit_dynamics3d", "mechanics_contact2d", "fsi2d",
         "participating_radiation2d", "acoustics_thermoviscous2d", "thermal.buoyant2d", "mhd_duct2d", "mhd2d",
         "thermal.transient_buoyant2d", "em.moving_conductor3d", "thermal.state_space3d", "mechanics.state_space3d",
-        "laminate_damage2d", "compressible_flow2d", "frame_large_displacement3d", "em.transient_electroquasistatic2d", "em.electroquasistatic2d",
-        "em.transient_electroquasistatic3d", "em.electroquasistatic3d"]
+        "laminate_damage2d", "compressible_flow2d", "frame_large_displacement3d", "em.transient_electroquasistatic2d",
+        "em.electroquasistatic2d", "em.transient_electroquasistatic3d", "em.electroquasistatic3d"]
 
 
 @pytest.mark.parametrize("types, kind", [

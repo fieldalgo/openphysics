@@ -12,7 +12,7 @@ from types import MappingProxyType
 
 import numpy as np
 
-from . import _connections3d, _elasticity3d
+from . import _connections3d, _elasticity3d, _structural_eigen
 from ._public import ResultSurface, refuse_text
 from ._tetra_materials import region_property
 from .core.checks import finite_scalar, positive_integer, real_array
@@ -355,6 +355,7 @@ def solve_connected_modes_3d(mesh, *, youngs_modulus, poisson_ratio, mass_densit
             raise ValueError(f"point_masses names {name!r}, which is not a link")
     warn_joined_solids(mesh, system)
     density = region_property(mesh, mass_density, "mass_density", positive=True)
-    values, shapes, residual = system.modes(
+    values, shapes, residual, estimate = system.modes(
         density, [(name, body.mass, body.rotational_inertia) for name, body in masses.items()], count)
-    return StructuralModes3DResult(np.sqrt(values) / (2 * np.pi), shapes, residual)
+    _structural_eigen.warn_rounding(estimate)
+    return StructuralModes3DResult(np.sqrt(values) / (2 * np.pi), shapes, residual, estimate)
