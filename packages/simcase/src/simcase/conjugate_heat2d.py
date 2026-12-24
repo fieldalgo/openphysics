@@ -590,10 +590,12 @@ def flow_boundary_values(flow, rho_c_by_region, temperature=None, heat_mesh=None
     return out
 
 
-def exterior_mixing_cups(flow, rho_c_by_region, temperature, heat_mesh, order, edge_dof) -> tuple:
+def exterior_mixing_cups(flow, rho_c_by_region, temperature, heat_mesh, order, edge_dof, written=None) -> tuple:
     """(inlet, outlet, entering range) over every exterior edge of the fluid mesh, point by point: the mixing-cup
     temperatures int rho_c T max(0, -u.n) / int rho_c max(0, -u.n) and the same with max(0, u.n) (``None`` without
-    such flow), and the least and largest temperature where the flow enters.
+    such flow), and the least and largest temperature where the flow enters. On the edges of a boundary with a
+    prescribed temperature (``written``, {tag: K}) the written value is taken: an inlet's points beside a solid are
+    free (``conjugate_common.entering_temperatures``), so the solution there is not the inlet's temperature.
     Walls and the interface carry no velocity, so they add nothing."""
     from scipy.spatial import cKDTree
     fm = flow.mesh
@@ -619,6 +621,13 @@ def exterior_mixing_cups(flow, rho_c_by_region, temperature, heat_mesh, order, e
     else:
         tm = temperature[[edge_dof[(min(x, y), max(x, y))] for x, y in zip(pa.tolist(), pb.tolist())]]
         T = np.einsum("qi,ei->eq", _edge_shape(2, s), np.stack([temperature[pa], temperature[pb], tm], axis=1))
+    if written:
+        keys = [(min(x, y), max(x, y)) for x, y in zip(a.tolist(), b.tolist())]
+        for tag, value in written.items():
+            held = {(min(x, y), max(x, y)) for x, y in np.asarray(fm.boundary_edges.get(tag, ()), dtype=int).reshape(-1, 2).tolist()}
+            rows = [k for k, key in enumerate(keys) if key in held]
+            if rows:
+                T[rows] = float(value)
     out = []
     for part in (np.maximum(0, -un), np.maximum(0, un)):
         c = float(np.einsum("e,q,eq->", rho_c, w, part))
@@ -698,7 +707,7 @@ class ConjugateRunResult:
         from galerkin.kernels import p2_space
         edge_dof = p2_space(self.mesh).edge_dof if self.heat.element_order == 2 else None
         return exterior_mixing_cups(self.flow, self.rho_c, self.heat.temperature, self.mesh, self.heat.element_order,
-                                    edge_dof)
+                                    edge_dof, self.prepared.heat_kwargs["prescribed_temperature"])
 
     def prescribed_flow(self, flows=None) -> dict:
         """``{name: {"requested", "actual", "corrected_points", "uncorrected_points"}}`` of each name whose prescribed
