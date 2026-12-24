@@ -461,7 +461,7 @@ def manufactured(n, steps, order=1, stabilization="supg", conductivity=K[0]):
     result = solve_transient_conjugate_heat(
         mesh, time_stepping="fixed", thermal_conductivity={"solid": conductivity * 1e3, "fluid": conductivity * 1e3},
         volumetric_heat_capacity={"solid": RHO_C[0] * 1e3, "fluid": RHO_C[1] * 1e3},
-        prescribed_velocity=flow, prescribed_temperature=prescribed, time=times,
+        prescribed_velocity={"solid": flow, "fluid": flow}, prescribed_temperature=prescribed, time=times,
         initial_temperature=exact(xy[:, 0], xy[:, 1], 0.0), heat_source_density=lambda p, t: 1e3 * source(p, t),
         element_order=order, stabilization=stabilization)
     return mesh, xy, result, exact(xy[:, 0], xy[:, 1], 1.0)
@@ -763,3 +763,35 @@ def test_a_time_step_resolves_a_source_pulse():
             r = water_strip(**source, time_step=1.0, time_stepping=stepping)
         assert abs(r.generated_heat_per_depth - 5000.0) <= 500.0, (stepping, r.generated_heat_per_depth)
         assert np.max(r.step_size) <= 1.0 + 1e-12
+
+
+def plastic_and_water():
+    """Review 2: a plastic wall (2 mm) beside water (4 mm), 50 mm along the flow, convection on the left."""
+    mesh = layered_rectangle_mesh([0.002, 0.006], 0.05, [4, 8], 20, ["plastic", "water"])
+    common = dict(thermal_conductivity={"plastic": 0.2, "water": 0.6}, prescribed_temperature={"bottom": 300.0},
+                  convection={"left": (500.0, 350.0)})
+    return mesh, common
+
+
+def test_one_velocity_that_moves_the_solid_too_warns():
+    """Review 2: a constant velocity moves every region, the wall included (a 42.6 K steady rise against 36.3 K
+    transient in the reviewer's run). The engines cannot tell which region is meant to rest, so they warn when one
+    velocity moves more than one region, and point to {region: velocity}; the steady engine alike when rho_c > 0
+    there."""
+    from galerkin.conjugate_heat import AdvectedRegionsWarning
+    mesh, common = plastic_and_water()
+    with pytest.warns(AdvectedRegionsWarning, match="plastic"):
+        solve_transient_conjugate_heat(mesh, volumetric_heat_capacity={"plastic": 1.8e6, "water": 4.18e6},
+                                       prescribed_velocity=(0.0, 0.01), time=[0.0, 10.0], initial_temperature=300.0,
+                                       time_stepping="fixed", **common)
+    with pytest.warns(AdvectedRegionsWarning, match="plastic"):
+        solve_conjugate_heat(mesh, volumetric_heat_capacity={"plastic": 1.8e6, "water": 4.18e6},
+                             prescribed_velocity=(0.0, 0.01), **common)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", AdvectedRegionsWarning)
+        solve_transient_conjugate_heat(mesh, volumetric_heat_capacity={"plastic": 1.8e6, "water": 4.18e6},
+                                       prescribed_velocity={"water": (0.0, 0.01)}, time=[0.0, 10.0],
+                                       initial_temperature=300.0, time_stepping="fixed", **common)
+        solve_conjugate_heat(mesh, volumetric_heat_capacity={"plastic": 0.0, "water": 4.18e6},
+                             prescribed_velocity=(0.0, 0.01), **common)
+
