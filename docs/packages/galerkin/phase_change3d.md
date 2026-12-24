@@ -170,7 +170,8 @@ unit (W, J, m³: totals over the body, no "per depth").
 - `time` (Nt,); `stored_time_index` (S,) and `stored_step_index` (S′,): the times and the steps (step i ends at
   time[i]) whose nodal fields are kept.
 - `temperature`, `liquid_fraction` and `volumetric_enthalpy` (S, N) at the stored times. At a node shared by regions
-  the enthalpy is H̄ and the liquid fraction is the latent-heat-weighted mean.
+  the enthalpy is H̄ and the liquid fraction is the latent-heat-weighted mean. Off an isothermal plateau the
+  fraction is read from H̄, not from the rounded temperature (as in the 2D region solve).
 - The nodal step rates (S′, N), W: `generated_heat_rate`, `reaction_heat_rate` (at fixed nodes, positive injects),
   `residual_heat_rate`, `heat_storage_rate`, `outward_prescribed_heat_rate`, `outward_convective_heat_rate` and
   `outward_radiative_heat_rate`.
@@ -302,9 +303,11 @@ Each injected error must be caught by the gate named.
 After a solve the engine compares every nodal temperature, stored or not, with the range of the start, prescribed
 and ambient temperatures (prescribed values as the solve sampled them, at the requested times). A side is checked only
 when no source or inward flux of that sign adds or removes heat. An excursion beyond 1e-9 of the run's temperature
-scale issues one `PhaseChange3DBoundWarning`; its text names the causes that apply to the run: obtuse dihedral angles
-(a positive off-diagonal stiffness entry), convection with h Δx/k > 1 (the consistent face mass) and
-`lumped_mass=False`. The result is unchanged; `temperature_bounds` holds the bounds, the checked sides, the extremes
+scale issues a `PhaseChange3DBoundWarning`, one per side exceeded; its text names the possible causes in this run (which apply, not which
+one acted): obtuse dihedral angles (a positive off-diagonal stiffness entry), convection with h Δx/k > 1 (the
+consistent face mass; k of the region behind the face, its smallest value) and `lumped_mass=False`. Radiation has a
+face term of the same kind (an effective h of 4 ε σ T³, about 6 W/(m² K) at 300 K and 230 at 1000 K) and is not
+named as a cause. The result is unchanged; `temperature_bounds` holds the bounds, the checked sides, the extremes
 and the causes. The checks were registered before the code (a 40 × 8 × 8 mm water-like bar in 2 mm cells, melting
 at 273.15 K, unless stated).
 
@@ -393,8 +396,9 @@ The heavy tier: B at n_x = 256 (B1–B4), C2 at 64 (C2a–C2d), S at 32 and 64 (
 - **Strong convection breaks the bounds on any mesh.** The convection face mass is consistent, h A/12 (1 + δ_ij),
   with positive off-diagonal entries: where h Δx/k is well above 1 the surface overshoots. In an independent review
   a bar on a plain `box_mesh` (h = 5000 W/(m² K), h Δx/k = 50) rose 36 K above the hottest given temperature on a
-  100 K range; W6 measures 22.7 K at h Δx/k = 25.7. The warning names it; refine at the face. Lumping the face mass
-  is a change of the engine, not made here. The consistent mass (`lumped_mass=False`) also undershoots after a step
+  100 K range; W6 measures 22.7 K at h Δx/k = 25.7. The warning names it; refine at the face. Above about
+  h Δx/k = 1 near an edge where the surface temperature jumps, the heat through the face can also be wrong by a
+  multiple (in 2D at h Δx/k = 5 the overshoot is gone and the heat is still 40 % too high). The consistent mass (`lumped_mass=False`) also undershoots after a step
   change (W7: 0.78 K).
 - **The first half cell's heat is in the start.** A node at a prescribed temperature at t = 0 starts at that
   temperature's enthalpy, so the half cell next to a hot wall is already molten in `stored_heat[0]`, and the heat
