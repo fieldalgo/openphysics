@@ -64,6 +64,20 @@ const couplingPart=c=>c?[['coupling/iterations',Array.isArray(c.iterations)?max(
 /** The thermal strain extremes of a cad-structural-v3 structure part (version 14 section 10). */
 const strainPart=v=>Object.hasOwn(v,'thermal_strain_min')?[['thermal_strain_min',v.thermal_strain_min],['thermal_strain_max',v.thermal_strain_max]]:[];
 
+/** Version 16 section 22, last: for a record's `flat_maxima`, the largest von Mises stress without the near-flat elements of
+ * the noted bodies, of the whole model when its own largest is a noted body's, then of each one. */
+function flatPart(noted,v){
+ if(!noted)return [];
+ const key='max_von_mises_without_flat_pa',bodies=Object.keys(noted.bodies),without=bodies.filter(b=>Object.hasOwn(noted.bodies[b],key));
+ const all=Object.keys(v.bodies),out=[];
+ // a noted body with no other element has no such value, and then the whole model has none either
+ if(without.length===bodies.length){
+  const whole=max(all.map(b=>Object.hasOwn(noted.bodies,b)?noted.bodies[b][key]:v.bodies[b].max_von_mises_pa));
+  if(whole<max(all.map(b=>v.bodies[b].max_von_mises_pa)))out.push([key,whole]);
+ }
+ return [...out,...without.map(b=>[`bodies/${b}/${key}`,noted.bodies[b][key]])];
+}
+
 /**
  * The summary of a run record (section 10): [name, value] pairs in the contract's order. Takes the
  * records of versions 6 to 13 (`cad-steady-heat-v4`, `cad-transient-heat-v2`, `cad-electric-v2`,
@@ -83,6 +97,7 @@ export function cadRecordSummary(record){
    out=Object.hasOwn(v,'structure')?[...(v.electric?electricPart(v.electric,doc):[]),...heatPart(v.heat,doc),...couplingPart(v.coupling),
     ...structurePart(v.structure,doc),...strainPart(v.structure)]
     :structurePart(v,doc);
+   out=[...out,...flatPart(record.flat_maxima,v.structure??v)];
    break;
   default:throw new CadDocumentError('CAD_COMPARE','',`No summary for ${JSON.stringify(record.result)}.`,{reason:'kind'});
  }

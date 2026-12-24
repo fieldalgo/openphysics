@@ -142,6 +142,33 @@ export function withoutUnconfirmed(r){
  return withoutStiffCells(rest);
 }
 /**
+ * Whether `f` is a record's `flat_maxima` (version 16 section 22) beside the bodies' values `bodies`: {shape_limit, bodies}, the
+ * noted bodies in the values' order, each {shape, elements, max_von_mises_without_flat_pa}, the last lower than the body's
+ * max_von_mises_pa and left out when all its elements are near-flat.
+ */
+export function isFlatMaxima(f,bodies){
+ if(!exactly(f,['shape_limit','bodies'])||!(f.shape_limit>0&&f.shape_limit<1)||!isObject(f.bodies)||!isObject(bodies))return false;
+ const names=Object.keys(f.bodies),key='max_von_mises_without_flat_pa';
+ return names.length>0&&JSON.stringify(names)===JSON.stringify(Object.keys(bodies).filter(b=>Object.hasOwn(f.bodies,b)))
+  &&names.every(b=>{const e=f.bodies[b];
+   return exactly(e,['shape','elements',...(isObject(e)&&Object.hasOwn(e,key)?[key]:[])])&&Number.isFinite(e.shape)&&e.shape>=0&&e.shape<f.shape_limit
+    &&Number.isSafeInteger(e.elements)&&e.elements>0
+    &&(!Object.hasOwn(e,key)||(Number.isFinite(e[key])&&e[key]>=0&&e[key]<bodies[b].max_von_mises_pa));});
+}
+/**
+ * A run record without its optional `flat_maxima` (version 16 section 22), which says how far to trust the values, not what
+ * they are: the record itself when it has none, null when it has a malformed one, holds it anywhere but right after
+ * `stiff_cells`, or `versions` in a record without that, or is not of a structure. `unconfirmed_contacts` is out by then.
+ */
+function withoutFlatMaxima(r){
+ if(!isObject(r)||!Object.hasOwn(r,'flat_maxima'))return r;
+ const keys=Object.keys(r),v=r.values?.structure??r.values,study=r.document?.studies?.find(x=>x.id===r.study);
+ if(keys[keys.indexOf('flat_maxima')-1]!==(Object.hasOwn(r,'stiff_cells')?'stiff_cells':'versions')
+    ||!['structural','thermo_structural'].includes(study?.kind)||!isFlatMaxima(r.flat_maxima,v?.bodies))return null;
+ const {flat_maxima,...rest}=r;
+ return rest;
+}
+/**
  * Whether `s` is a record's `stiff_cells` (version 16 section 20): the stiffest connected part of a first-order
  * structure, {bodies, ratio, of, poisson_ratio}, its ratio below 0.9, or below 0.95 from a Poisson's ratio of 0.45 on.
  */
@@ -157,6 +184,7 @@ export function isStiffCells(s){
  * after `versions` (or `unconfirmed_contacts`), names a body the structure has not, or is not of a first-order structure.
  */
 function withoutStiffCells(r){
+ r=withoutFlatMaxima(r);
  if(!isObject(r)||!Object.hasOwn(r,'stiff_cells'))return r;
  const keys=Object.keys(r),v=r.values?.structure??r.values,study=r.document?.studies?.find(x=>x.id===r.study);
  if(!isStiffCells(r.stiff_cells)||keys[keys.indexOf('stiff_cells')-1]!=='versions'

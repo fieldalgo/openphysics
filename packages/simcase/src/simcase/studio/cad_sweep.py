@@ -168,6 +168,21 @@ def _strain(v):
         if "thermal_strain_min" in v else []
 
 
+def _flat(noted, v):
+    """cad_document_v16.md section 22, last: for a record's ``flat_maxima``, the largest von Mises stress without the
+    near-flat elements of the noted bodies, of the whole model when its own largest is a noted body's, then of each one."""
+    if not noted:
+        return []
+    without = {b: e["max_von_mises_without_flat_pa"] for b, e in noted["bodies"].items()
+               if "max_von_mises_without_flat_pa" in e}
+    listed = {b: e["max_von_mises_pa"] for b, e in v["bodies"].items()}
+    # a noted body with no other element has no such value, and then the whole model has none either
+    whole = max((without.get(b) if b in noted["bodies"] else x for b, x in listed.items()), default=None) \
+        if set(noted["bodies"]) == set(without) else None
+    out = [("max_von_mises_without_flat_pa", whole)] if whole is not None and whole < max(listed.values()) else []
+    return out + [(f"bodies/{b}/max_von_mises_without_flat_pa", x) for b, x in without.items()]
+
+
 def record_summary(record):
     """The summary of a CAD run record: ``[name, value]`` pairs in section 10's order. A record of an
     earlier result name is summarized as one of the name that replaced it."""
@@ -184,6 +199,7 @@ def record_summary(record):
                 _coupling(v.get("coupling")) + _structure(doc, v["structure"]) + _strain(v["structure"])
         else:
             parts = _structure(doc, v)
+        parts += _flat(record.get("flat_maxima"), v.get("structure", v))
     else:
         raise ValueError(f"no summary for a {result!r} record")
     # cad_document_v16.md section 15.5: the study's element_order first, when the document gives it
