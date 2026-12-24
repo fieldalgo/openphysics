@@ -558,7 +558,7 @@ def volume_tetrahedra(plc, sizes):
     return sum(TETRAHEDRA_PER_VOLUME * plc.measures[b]["volume"] / sizes.body_size(b) ** 3 for b in plc.bodies)
 
 
-def estimate_tetrahedra(plc, sizes, limit=DEFAULT_ELEMENT_COUNT_LIMIT):
+def estimate_tetrahedra(plc, sizes, limit=DEFAULT_ELEMENT_COUNT_LIMIT, parts=None):
     """cad_document_v6.md section 8: 6.3 times the integral of dV / size(x)³ over the bodies, with the
     size in a wall thinner than about the size taken as THIN_SIZE times the wall's thickness
     (cad_document_v8.md section 7, thin_wall_excess), plus the surface grading of cad_stage7c.md
@@ -571,19 +571,43 @@ def estimate_tetrahedra(plc, sizes, limit=DEFAULT_ELEMENT_COUNT_LIMIT):
     (the field changes by at most half the distance), and counted for the body that holds its centre.
     The surface grading also counts the fine triangles of such a face, so for each body the larger of
     its two excesses is added, not their sum: base + sum over b of max(6.3 E_b, K G_b). The excesses
-    are never negative, so the integration stops as soon as the total passes ``limit``."""
-    base = volume_tetrahedra(plc, sizes)
+    are never negative, so the integration stops as soon as the total passes ``limit``. ``parts``, a dict, is given
+    what ``count_tetrahedra`` found."""
+    found = count_tetrahedra(plc, sizes, limit)
+    if parts is not None:
+        parts.update(found)
+    return found["estimate"]
+
+
+def count_tetrahedra(plc, sizes, limit=DEFAULT_ELEMENT_COUNT_LIMIT):
+    """``estimate_tetrahedra`` with its parts: ``{estimate, volume, fixed, graded, whole}``. ``volume`` is the
+    volume term, ``graded`` the surface grading of the bodies (K G_b summed) and ``fixed`` the rest of the count
+    that the curve tolerance does not change (the volume term, the thin walls and the mesh_size faces' excess).
+    ``whole`` is False when the count stopped part way past ``limit``: ``estimate`` is then a lower bound, and
+    ``fixed`` and ``graded`` are not given (None)."""
+    volume = volume_tetrahedra(plc, sizes)
+    part = dict(volume=volume, fixed=None, graded=None, whole=False)
+    base = volume
     # cad_document_v8.md section 7: a wall thinner than about the size has cells of about its thickness
     if base <= limit:
         base += sum(TETRAHEDRA_PER_VOLUME * thin_wall_excess(plc, b, sizes.body_size(b))[0] for b in plc.bodies)
+    else:
+        return dict(part, estimate=base)
     if base > limit:
-        return base
+        return dict(part, estimate=base)
     grading = {b: SURFACE_GRADING_TETRAHEDRA * surface_grading(plc, b, sizes.body_size(b)) for b in plc.bodies}
     if not sizes.faces:
-        return base + sum(grading.values())
+        total = base + sum(grading.values())
+        return dict(part, estimate=total, fixed=base, graded=sum(grading.values()), whole=True)
     excess = _face_excess(plc, sizes, lambda e: base + sum(max(TETRAHEDRA_PER_VOLUME * e[b], grading[b])
                                                            for b in plc.bodies), limit)
-    return base + sum(max(TETRAHEDRA_PER_VOLUME * excess[b], grading[b]) for b in plc.bodies)
+    total = base + sum(max(TETRAHEDRA_PER_VOLUME * excess[b], grading[b]) for b in plc.bodies)
+    if total > limit:                                    # _face_excess may have stopped part way
+        return dict(part, estimate=total)
+    # the grading of a body under its faces' excess is counted whole, so that a coarser tolerance is never
+    # credited with more than it can remove
+    return dict(part, estimate=total, fixed=base + sum(TETRAHEDRA_PER_VOLUME * excess[b] for b in plc.bodies),
+                graded=sum(grading.values()), whole=True)
 
 
 def body_shares(plc, sizes):
@@ -1377,6 +1401,35 @@ def split_kinds(kinds):
     return [k for k in kinds if not k.startswith("structural")], [k for k in kinds if k.startswith("structural")]
 
 
+#: where the count before meshing stops (estimate_tetrahedra's default): past it, it is not whole
+COUNT_STOP = DEFAULT_ELEMENT_COUNT_LIMIT
+#: cad_document_v16.md section 21: the curve tolerance the worker builds the PLC at when a run gives none (0.1 mm, or h
+#: where that is smaller: tools/studio_cad/plc.rs DEFAULT_CURVE_TOLERANCE_MM)
+DEFAULT_CURVE_TOLERANCE_MM = 0.1
+
+
+def _curved_factor(prepared):
+    """A curved study's (version 16 section 17) edges' mesh has more tetrahedra than the straight one's."""
+    if "edge_points" in prepared["solid"]["plc"]:
+        from . import cad_limits
+        return cad_limits.CURVED_TETRAHEDRA
+    return 1.0
+
+
+def resolved_curve_tolerance(settings):
+    """The curve tolerance the worker builds the PLC at: the run's, else DEFAULT_CURVE_TOLERANCE_MM or h."""
+    return settings.get("curve_tolerance_mm", min(DEFAULT_CURVE_TOLERANCE_MM, settings["h_mm"]))
+
+
+def limit_counts(prepared, counted):
+    """The keys cad_document_v16.md section 21 adds to CAD_MESH_LIMIT ``elements``: the counts behind the estimate
+    (before a curved study's factor), whether the count is whole, and the run's target size and curve tolerance."""
+    settings = prepared["settings"]
+    return dict(tetrahedra=math.ceil(counted["estimate"]), volume_tetrahedra=math.ceil(counted["volume"]),
+                whole=bool(counted.get("whole", False)), h_mm=settings["h_mm"],
+                curve_tolerance_mm=resolved_curve_tolerance(settings))
+
+
 def limits_before_meshing(prepared, solve=None, listed=None):
     """``(estimate, None)`` or ``(None, refusal)``: CAD_MESH for a PLC that cannot be estimated, then
     CAD_MESH_LIMIT ``elements`` (the expected tetrahedra against DEFAULT_ELEMENT_COUNT_LIMIT) and, with
@@ -1389,21 +1442,19 @@ def limits_before_meshing(prepared, solve=None, listed=None):
         try:
             plc = _plc_of(prepared)
             sizes = SizeField(prepared["doc"], plc, prepared["settings"]["h_mm"])
-            counted = dict(estimate=estimate_tetrahedra(plc, sizes), volume=volume_tetrahedra(plc, sizes))
+            counted = {}
+            estimate_tetrahedra(plc, sizes, COUNT_STOP, counted)
         except ValueError as exc:
             return None, _refused("CAD_MESH", str(exc))
         if counted["estimate"] <= DEFAULT_ELEMENT_COUNT_LIMIT:  # above it the count stops part way
             _keep_counts(key, **counted)
-    estimate = counted["estimate"]
-    if "edge_points" in prepared["solid"]["plc"]:
-        # a curved study (version 16 section 17): its edges' mesh has more tetrahedra than the straight one
-        from . import cad_limits
-        estimate *= cad_limits.CURVED_TETRAHEDRA
+    estimate = counted["estimate"] * _curved_factor(prepared)
     if estimate > DEFAULT_ELEMENT_COUNT_LIMIT:
         # a whole count of tetrahedra (cad_document_v12.md section 8); the limit is whole, so the verdict is that of
-        # the unrounded estimate
+        # the unrounded estimate; the keys of cad_document_v16.md section 21 follow
         return None, _refused("CAD_MESH_LIMIT", "Estimated tetrahedron count exceeds the Studio limit.",
-                              reason="elements", estimate=math.ceil(estimate), limit=DEFAULT_ELEMENT_COUNT_LIMIT)
+                              reason="elements", estimate=math.ceil(estimate), limit=DEFAULT_ELEMENT_COUNT_LIMIT,
+                              **limit_counts(prepared, counted))
     if solve is not None:
         from . import cad_limits
         if listed is None:

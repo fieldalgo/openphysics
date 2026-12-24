@@ -1,0 +1,93 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""What CAD_MESH_LIMIT ``elements`` adds (cad_document_v16.md section 21): the counts behind the estimate, whether
+the count is whole (it stops once it passes the limit), and the run's target size and curve tolerance. The code and
+the present keys are unchanged, and other limit refusals gain nothing.
+
+The counts and the refusal need the CAD worker and the compiled mesher; without them those tests are skipped, not
+passed.
+"""
+import copy
+import math
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).parent))
+import cad_enclosure_docs as D  # noqa: E402
+import cad_worker  # noqa: E402
+
+from simcase.studio import cad_limits, cad_mesh  # noqa: E402
+
+
+def test_the_resolved_tolerance_is_the_workers_default_or_the_runs():
+    assert cad_mesh.resolved_curve_tolerance({"h_mm": 2.0}) == 0.1
+    assert cad_mesh.resolved_curve_tolerance({"h_mm": 0.05}) == 0.05
+    assert cad_mesh.resolved_curve_tolerance({"h_mm": 2.0, "curve_tolerance_mm": 0.3}) == 0.3
+
+
+@pytest.fixture
+def native():
+    if not cad_worker.worker_path() or not pytest.importorskip("meshloom").kernel_available():
+        pytest.skip("Pinned CAD worker and compiled mesher required")
+    cad_mesh._counts.clear()
+    yield
+    cad_mesh._counts.clear()
+
+
+def prepared_of(case, h, tol=None):
+    doc = dict(D.CASES[case](), version=7, materials=[], bodies=[], interfaces=[], files=[])
+    prepared, refusal = cad_mesh.prepare(copy.deepcopy(doc), h, tol)
+    assert refusal is None, refusal
+    return prepared
+
+
+def test_the_count_says_whether_it_is_whole(native):
+    prepared = prepared_of("cylinder_in_box", 2.0)
+    plc = cad_mesh._plc_of(prepared)
+    sizes = cad_mesh.SizeField(prepared["doc"], plc, 2.0)
+    whole = cad_mesh.count_tetrahedra(plc, sizes)
+    assert whole["whole"] and whole["estimate"] == cad_mesh.estimate_tetrahedra(plc, sizes)
+    assert whole["volume"] == cad_mesh.volume_tetrahedra(plc, sizes)
+    assert whole["fixed"] + whole["graded"] >= whole["estimate"] - 1e-9 * whole["estimate"]
+    stopped = cad_mesh.count_tetrahedra(plc, sizes, limit=whole["volume"] / 2)
+    assert not stopped["whole"] and stopped["fixed"] is None and stopped["estimate"] <= whole["estimate"]
+    parts = {}
+    assert cad_mesh.estimate_tetrahedra(plc, sizes, math.inf, parts) == whole["estimate"] and parts == whole
+
+
+def test_the_refusal_keeps_its_keys_and_adds_the_counts(native, monkeypatch):
+    prepared = prepared_of("box_in_box", 2.0)
+    estimate, _ = cad_mesh.limits_before_meshing(prepared)
+    limit = math.floor(estimate * 0.6)
+    monkeypatch.setattr(cad_mesh, "DEFAULT_ELEMENT_COUNT_LIMIT", limit)
+    cad_mesh._counts.clear()
+    _, refusal = cad_mesh.limits_before_meshing(prepared_of("box_in_box", 2.0, 0.2))
+    assert refusal["code"] == "CAD_MESH_LIMIT"
+    p = refusal["params"]
+    assert set(p) == {"reason", "estimate", "limit", "tetrahedra", "volume_tetrahedra", "whole", "h_mm",
+                      "curve_tolerance_mm"}
+    assert p["reason"] == "elements" and p["limit"] == limit
+    assert p["estimate"] == math.ceil(estimate) == p["tetrahedra"] and p["whole"] is True
+    assert p["volume_tetrahedra"] <= p["tetrahedra"]
+    assert p["h_mm"] == 2.0 and p["curve_tolerance_mm"] == 0.2
+
+
+def test_a_count_that_stopped_is_flagged(native, monkeypatch):
+    prepared = prepared_of("box_in_box", 2.0)
+    plc = cad_mesh._plc_of(prepared)
+    volume = cad_mesh.volume_tetrahedra(plc, cad_mesh.SizeField(prepared["doc"], plc, 2.0))
+    monkeypatch.setattr(cad_mesh, "COUNT_STOP", math.floor(volume / 2))
+    monkeypatch.setattr(cad_mesh, "DEFAULT_ELEMENT_COUNT_LIMIT", math.floor(volume / 2))
+    _, refusal = cad_mesh.limits_before_meshing(prepared)
+    p = refusal["params"]
+    assert p["whole"] is False and p["tetrahedra"] == math.ceil(volume) == p["volume_tetrahedra"]
+    assert p["curve_tolerance_mm"] == 0.1
+
+
+def test_other_limit_refusals_are_unchanged(native, monkeypatch):
+    monkeypatch.setattr(cad_limits, "limit_mb", lambda: 100)
+    _, refusal = cad_mesh.limits_before_meshing(prepared_of("box_in_box", 2.0), (cad_limits.solve_kinds(None), 0))
+    assert refusal["params"]["reason"] == "memory"
+    assert not {"whole", "h_mm", "curve_tolerance_mm"} & set(refusal["params"])

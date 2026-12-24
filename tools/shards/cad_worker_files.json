@@ -67,6 +67,7 @@
   "tests/simcase/test_studio_cad_kept_time.py",
   "tests/simcase/test_studio_cad_late_plane.py",
   "tests/simcase/test_studio_cad_level_zero.py",
+  "tests/simcase/test_studio_cad_limit_counts.py",
   "tests/simcase/test_studio_cad_limits.py",
   "tests/simcase/test_studio_cad_measured.py",
   "tests/simcase/test_studio_cad_memory.py",
