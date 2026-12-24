@@ -32,13 +32,13 @@ import numpy as np
 from scipy.constants import e as _ELEMENTARY_CHARGE, epsilon_0 as _EPSILON_0
 from . import _drift_diffusion as _dd
 from . import _small_signal as _ss
-from ._drift_diffusion import DriftDiffusionConvergenceError
+from ._drift_diffusion import DriftDiffusionConvergenceError, DriftDiffusionIterationLimitError
 from ._public import ResultSurface, refuse_text
 from .core.checks import finite_scalar, refuse_live
 from .mesh import Mesh, refuse_untagged
 
 __all__ = ["DriftDiffusionResult", "DriftDiffusionSweep", "SmallSignalResult", "DriftDiffusionConvergenceError",
-           "solve_drift_diffusion"]
+           "DriftDiffusionIterationLimitError", "solve_drift_diffusion"]
 
 _DEFAULT_BIAS_STEP = 0.05
 
@@ -308,7 +308,8 @@ def solve_drift_diffusion(mesh, *, relative_permittivity, temperature, intrinsic
                           acceptor_concentration=None, electron_lifetime=None, hole_lifetime=None,
                           electron_auger_coefficient=None, hole_auger_coefficient=None, insulator_regions=(),
                           gate_contacts=None, work_function_difference=None, method="newton", bias_step=None,
-                          frequency=None, small_signal_contacts=None, find_corner_frequency=False):
+                          frequency=None, small_signal_contacts=None, find_corner_frequency=False,
+                          impact_ionisation=None, iteration_limit=None):
     """Steady drift–diffusion on a 2D Delaunay P1 mesh in metres, in SI, per metre of depth.
 
     relative_permittivity: eps_r, a positive scalar or a table over every region.
@@ -339,6 +340,14 @@ def solve_drift_diffusion(mesh, *, relative_permittivity, temperature, intrinsic
     small_signal_contacts: the contact tags whose small-signal voltage gives the admittance's columns; None is
         every contact.
     find_corner_frequency: True also searches each such contact's corner frequency in [1 Hz, 1e13 Hz].
+    impact_ionisation: None (off), or {"electron_a", "electron_b", "hole_a", "hole_b"}: Chynoweth's
+        ``alpha = a exp(-b / E)`` per carrier, ``a`` in 1/m (0 for none) and ``b`` in V/m (positive), each a scalar
+        or a semiconductor table; no defaults. Each result's ``solver`` then also holds
+        ``avalanche_current_per_depth``, ``multiplication_estimate`` and ``ionisation_phase_iterations``, and a
+        sweep with a point whose estimate exceeds BREAKDOWN_MULTIPLICATION warns once (past avalanche breakdown).
+    iteration_limit: with impact_ionisation, the most Newton iterations of one bias point (None:
+        IONISATION_ITERATION_LIMIT); past it DriftDiffusionIterationLimitError, whose ``points`` holds the results
+        solved so far.
 
     Returns a DriftDiffusionSweep: the equilibrium (all contacts at 0 V) and one DriftDiffusionResult per
     requested bias point. All contacts move together, linearly in one parameter, from one point to the next.
@@ -455,6 +464,9 @@ def solve_drift_diffusion(mesh, *, relative_permittivity, temperature, intrinsic
         ni_elements=ni, temperature=temperature, contacts=contacts)
     problem = _dd.Problem(device)
     problem.debye_geometry = _debye_geometry(mesh, semi, eps_r, problem)
+    if impact_ionisation is not None:
+        problem.set_impact_ionisation(*_ionisation_edges(impact_ionisation, mesh, semi, device))
+    limit = problem.iteration_limit = _iteration_limit(iteration_limit, impact_ionisation)
     zero = {tag: 0.0 for tag in biases}
     state = problem.neutral_guess(zero)
     problem.fallbacks = 0
@@ -471,7 +483,18 @@ def solve_drift_diffusion(mesh, *, relative_permittivity, temperature, intrinsic
         for k in range(count):
             target = {tag: biases[tag][k] for tag in biases}
             problem.fallbacks = 0
-            its, last = _ramp(problem, current, previous, target, method, step, k, count, predictor)
+            problem.phase_iterations = [0, 0]
+            try:
+                its, last = _ramp(problem, current, previous, target, method, step, k, count, predictor)
+            except _LimitReached as stop:
+                error = DriftDiffusionIterationLimitError(
+                    f"bias point {k + 1} of {count} ({target} V) used more than {limit} Newton iterations with impact "
+                    f"ionisation (iteration_limit); the last converged state, at {stop.here} V, has a multiplication "
+                    f"estimate of {stop.estimate:.4g}. Past avalanche breakdown the current is limited by the series "
+                    f"resistance and space charge, and Newton needs very many iterations there. The results solved so "
+                    f"far are in the error's points")
+                error.points = (equilibrium,) + tuple(results)
+                raise error from None
             results.append(_with_small_signal(_result(problem, current, target, its, last), problem, current,
                                               frequencies, small_signal_contacts, find_corner_frequency))
             previous = target
@@ -484,15 +507,96 @@ def solve_drift_diffusion(mesh, *, relative_permittivity, temperature, intrinsic
     # that converges without the predictor stops converging.
     try:
         results = sweep(True)
-    except DriftDiffusionConvergenceError:
-        results = sweep(False)
+    except DriftDiffusionIterationLimitError:
+        raise
+    except DriftDiffusionConvergenceError as first:
+        try:
+            results = sweep(False)
+        except DriftDiffusionIterationLimitError as rerun:
+            # post hoc (prediction P4): the rerun without the predictor can reach the iteration limit earlier on the
+            # ramp than the first run failed; the first run's error says more (it got further)
+            first.add_note(f"The rerun without the predictor stopped at iteration_limit: {rerun}")
+            raise first from None
     _warn_debye(equilibrium, results, mesh)
+    _warn_breakdown(results)
     return DriftDiffusionSweep(equilibrium, results)
+
+
+#: the impact-ionisation piece (post hoc, registered before it ran): a bias point whose multiplication estimate exceeds
+#: this is past avalanche breakdown, and the sweep warns once
+BREAKDOWN_MULTIPLICATION = 1e3
+#: the default ``iteration_limit`` with impact ionisation: ten times 1,068, the largest count of one bias point
+#: measured below breakdown (the validation strip, three meshes)
+IONISATION_ITERATION_LIMIT = 11_000
+
+
+class _LimitReached(Exception):
+    def __init__(self, here, estimate):
+        super().__init__()
+        self.here, self.estimate = here, estimate
 
 
 #: amendment 2 of the solved-density mesh check (post hoc, from the G10 table): a layer node is coarse when its cell
 #: width along the potential gradient exceeds this fraction of the local Debye length
 DEBYE_CELL_LIMIT = 0.25
+
+
+IONISATION_KEYS = ("electron_a", "electron_b", "hole_a", "hole_b")
+
+
+def _iteration_limit(value, impact_ionisation):
+    """The Newton iteration limit of one bias point: None without impact ionisation, else ``value`` or the default."""
+    if value is None:
+        return None if impact_ionisation is None else IONISATION_ITERATION_LIMIT
+    if isinstance(value, bool) or not isinstance(value, (int, np.integer)):
+        raise TypeError("iteration_limit must be a positive integer")
+    if value < 1:
+        raise ValueError("iteration_limit must be a positive integer")
+    if impact_ionisation is None:
+        raise ValueError("iteration_limit applies with impact_ionisation only")
+    return int(value)
+
+
+def _ionisation_edges(table, mesh, semi, device):
+    """Chynoweth's coefficients on each carrier edge's two sides: each key a scalar or a semiconductor-region table
+    (``electron_a``, ``hole_a`` in 1/m, 0 for none; ``electron_b``, ``hole_b`` in V/m, positive), taken from the
+    semiconductor elements that share the edge (an edge with one such element has it on both sides). No defaults:
+    every key is required. Returns per key an array (2, carrier edges)."""
+    if not isinstance(table, Mapping):
+        raise TypeError("impact_ionisation must map electron_a, electron_b, hole_a and hole_b to values")
+    unknown = sorted(set(table) - set(IONISATION_KEYS))
+    missing = [k for k in IONISATION_KEYS if k not in table]
+    if unknown or missing:
+        raise ValueError(f"impact_ionisation needs exactly {', '.join(IONISATION_KEYS)} (no defaults); "
+                         f"missing {missing}, unknown {unknown}")
+    edge_of = device.geometry.edge_of[semi].ravel()
+    owner = np.repeat(np.arange(np.count_nonzero(semi)), 3)
+    order = np.argsort(edge_of, kind="stable")
+    edges, owners = edge_of[order], owner[order]
+    first_seen = np.r_[True, edges[1:] != edges[:-1]]
+    sides = np.full((2, len(device.geometry.edges)), -1)
+    sides[0, edges[first_seen]] = owners[first_seen]
+    sides[1, edges[~first_seen]] = owners[~first_seen]
+    sides[1] = np.where(sides[1] < 0, sides[0], sides[1])
+    sides = sides[:, device.carrier_edges]
+    out = []
+    for key in IONISATION_KEYS:
+        values = _element_table(f"impact_ionisation.{key}", table[key], mesh, semi,
+                                positive=key.endswith("_b"))[semi]
+        out.append(values[sides])
+    return out
+
+
+def _ionisation_info(problem, state, total, scale):
+    """With impact ionisation: the avalanche current ``e int G``, the multiplication estimate
+    ``1 / (1 - e int G / I)`` with ``I`` the largest terminal current (inf from ``e int G >= I``, NaN when no
+    terminal current is above its rounding scale; post hoc, registered before it ran), and the Newton iterations of the point without and with ionisation (``newton``'s two phases)."""
+    if problem.ii is None:
+        return {}
+    avalanche = problem.avalanche_current(state)
+    return {"avalanche_current_per_depth": avalanche,
+            "multiplication_estimate": _multiplication_estimate(avalanche, total, scale),
+            "ionisation_phase_iterations": tuple(int(v) for v in problem.phase_iterations)}
 
 
 def _debye_geometry(mesh, semi, eps_r, problem):
@@ -567,6 +671,43 @@ def _warn_debye(equilibrium, results, mesh):
         RuntimeWarning, stacklevel=3)
 
 
+def _warn_breakdown(results):
+    """One RuntimeWarning per sweep when a bias point's multiplication estimate exceeds BREAKDOWN_MULTIPLICATION."""
+    estimates = [r.solver.get("multiplication_estimate", np.nan) for r in results]
+    past = [k for k, m in enumerate(estimates) if m > BREAKDOWN_MULTIPLICATION]
+    if not past:
+        return
+    first = past[0]
+    below = [k for k in range(first) if estimates[k] <= BREAKDOWN_MULTIPLICATION]
+    before = (f"the last point below it is bias point {below[-1] + 1} ({_volts(results[below[-1]])} V, estimate "
+              f"{estimates[below[-1]]:.4g})" if below else "no bias point before it is below it")
+    warnings.warn(
+        f"bias point {first + 1} of {len(results)} ({_volts(results[first])} V) is past avalanche breakdown: its "
+        f"multiplication estimate is {estimates[first]:.4g}, above {BREAKDOWN_MULTIPLICATION:g} ({len(past)} point(s) "
+        f"in all); {before}. There the current is limited by the series resistance and space charge, and "
+        f"Chynoweth's local model is outside its range", RuntimeWarning, stacklevel=3)
+
+
+def _volts(result):
+    return dict(result.electrode_potential)
+
+
+def _estimate(problem, state):
+    """The multiplication estimate of ``state`` (``_ionisation_info``)."""
+    currents, _, _ = problem.contact_currents(state)
+    total = {k: v[0] + v[1] for k, v in currents.items()}
+    scale = max((64 * np.finfo(float).eps * v[2] + v[5] for v in currents.values()), default=0.0)
+    return _multiplication_estimate(problem.avalanche_current(state), total, scale)
+
+
+def _multiplication_estimate(avalanche, total, scale):
+    terminal = max((abs(v) for v in total.values()), default=0.0)
+    if terminal <= scale:
+        return np.nan                                    # no current above its rounding (the equilibrium)
+    share = avalanche / terminal
+    return float(1.0 / (1.0 - share)) if share < 1 else np.inf
+
+
 def _fmt(norms):
     return "(" + ", ".join(f"{v:.3g}" for v in norms) + ")"
 
@@ -588,6 +729,7 @@ def _ramp(problem, state, start, target, method, step, index, count, predictor=T
     carrier's delta grows by about dV / V_T per step, which Newton in delta otherwise covers at about 1 V_T per
     iteration. A predicted step that does not converge is tried again from the last converged state before the
     step is halved. A sweep that still fails is run again without the predictor (``solve_drift_diffusion``)."""
+    limit = getattr(problem, "iteration_limit", None)
     span = max(abs(target[tag] - start[tag]) for tag in target)
     full = 1.0 if span <= step else step / span
     t, dt, iterations = 0.0, full, 0
@@ -606,6 +748,9 @@ def _ramp(problem, state, start, target, method, step, index, count, predictor=T
             if ok:
                 break
             state.assign(saved)
+            _check_limit(problem, state, start, target, t, iterations, limit)
+        if ok:
+            _check_limit(problem, state, start, target, t_new, iterations, limit)
         last = dt <= full / 2 ** _dd.HALVINGS * (1 + 1e-12)
         if not ok and last and method == "newton":
             # amendment 1 of the elimination-order piece (post hoc): before the ramp gives up, the step is tried
@@ -629,8 +774,25 @@ def _ramp(problem, state, start, target, method, step, index, count, predictor=T
             raise DriftDiffusionConvergenceError(
                 f"bias step to point {index + 1} of {count} did not converge with {method}: from {here} V "
                 f"towards {target} V, after {_dd.HALVINGS} halvings (smallest contact step {dt * span:.3g} V); "
-                f"last scaled updates (psi, delta_n, delta_p; V_T) = {_fmt(norms)}{_worst(problem)}")
+                f"last scaled updates (psi, delta_n, delta_p; V_T) = {_fmt(norms)}{_worst(problem)}"
+                + _breakdown_note(problem, state))
         dt /= 2.0
+
+
+def _check_limit(problem, state, start, target, t, iterations, limit):
+    """Past ``limit`` Newton iterations of this point (impact ionisation only), stop; ``state`` is the last converged
+    state, at ``t`` along the ramp."""
+    if limit is None or iterations <= limit:
+        return
+    here = {tag: start[tag] + t * (target[tag] - start[tag]) for tag in target}
+    raise _LimitReached(here, _estimate(problem, state))
+
+
+def _breakdown_note(problem, state):
+    if problem.ii is None:
+        return ""
+    return (f". Impact ionisation is on: the last converged state has a multiplication estimate of "
+            f"{_estimate(problem, state):.4g}; past avalanche breakdown the ramp may not converge")
 
 
 def _snapshot(state, t):
@@ -702,6 +864,8 @@ def _result(problem, state, volts, iterations, norms):
                                                                        for k, v in currents.items()}),
         "recombination_current_per_depth": recombination,
         "recombination_rounding_scale_per_depth": 64 * eps * recombination_magnitude,
+        **_ionisation_info(problem, state, total, max((64 * eps * v[2] + v[5] for v in currents.values()),
+                                                      default=0.0)),
     })
     return DriftDiffusionResult(
         electrode_potential=MappingProxyType(dict(volts)), electric_potential=_readonly(psi),
