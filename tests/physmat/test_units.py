@@ -1243,9 +1243,12 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-LAMINATION-THICK of the core loss (sheets thicker than the skin depth): 168 and 89 until then.
     # W-CONTACT-PRESSURE of mechanics.contact2d and contact3d (enough elements for the force, not for the pressure): 240 and 149.
     # W-SKIN-DEPTH also of the 3D eddy-current documents: no new code.
-    assert len(codes) == 391
+    # W-SKIN-DEPTH of the 3D eddy-current documents (elements too long for the skin depth): 242 and 151 until then.
+    # W-CONCENTRATION-LAYER and W-CONCENTRATION-RANGE of species.transport2d (a layer thinner than the elements hold; a
+    # concentration outside the given ones): 226 and 136 until then.
+    assert len(codes) == 393
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 66
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 269
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 271
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 56
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])

@@ -221,6 +221,22 @@ away from the corner are not affected. Use the sum, or leave a gap between the t
 leave the range of its prescribed, bulk and initial concentrations. It gets this warning when the solution does, at any
 output time, by more than 5 % of the width of that range: the mesh is too coarse where the concentration changes fast.
 The solution is returned as it is. A species that reacts has no such range and is not checked.
+**`W-CONCENTRATION-LAYER`.** A fast reaction confines the change of a concentration to a layer of thickness sqrt(D/k), and a flow against a
+held value to one of D/u. A linear element as thick as the layer is straight where the concentration bends, so concentrations and the total
+rate are wrong although the solve converges and the balance closes: 2 A → B with D = 1e-8 m²/s and k = 0.1 m³/(mol s) below 1 mol/m³
+consumes 29 % too much with 10 elements over 10 mm, 4 % with 40 and 1 % with 80. A steady run now estimates the bend that each element
+leaves out, |u·∇c − R| h²/(8 D) (h/(2 |u|) in place of h²/(8 D) where the flow is the faster; for one first-order reaction and no flow this
+is (h √(k/D))²/8 of c), and warns above 6.5 % of the largest concentration. The warning is at `physics.<name>.species.<species>` and names the place and an element size.
+
+- The estimate decides whether to look, not how far off the values are.
+- A transient run is not judged.
+- All species share one scale, the largest concentration. One that is thin beside the others can be off by more of its own size without a word.
+
+**`W-CONCENTRATION-RANGE`.** Diffusion, flow and consumption give no concentration above the highest of the prescribed, bulk and initial ones,
+and diffusion, flow and production none below the lowest. A solution that leaves this range by more than 1 % of the span, on a side where no reaction or inward flux
+makes (or uses) the species, gets this warning at the species, at any output time. It catches overshoots beside an outflow layer, which `"supg"`
+lessens but does not exclude, and a step too short for the mesh. Below zero, `W-NEGATIVE-CONCENTRATION` speaks instead. Both warnings are
+acknowledged with `accept`, as above; neither changes the solution.
 
 ## Validation
 
@@ -256,6 +272,20 @@ Prescribed concentrations that meet at a corner (criteria registered before the 
 | A 2 mm channel, inlet 1 and walls 0 mol/m^3, the boundaries in three orders: constant velocity and `flow` block at 0.5, 0.25 and 0.125 mm; transient at 0.5 mm | the inlet's advective inflow within 1e-10 of c u H; the same concentrations bit for bit in every order | to rounding; equal: met. Before the change an inlet written first lost 20.8 % (0.5 mm) to 5.2 % (0.125 mm) with the `flow` block |
 | The walls written first, and the shipped examples | concentrations bitwise as before the change; the sum of the diffusive inflows within 1e-12 | equal; 3e-17: met |
 | Two inlets at a corner | the loss within 1e-10 of \|Δc\| u h/2, in either order; a warning above 1 % | met |
+### The mesh warnings (2026-12-24)
+
+Registered before the code, with one amendment; random documents (1 to 3 species; no, first-, second-order, chained and surface
+reactions; cell Péclet numbers to 150) against separately written 1D finite volumes. The error is the larger of the concentration's and the total
+rate's. No threshold was changed. Tests: `tests/simcase/test_species_resolution.py`.
+
+| Id | Criterion | First sample (19,286) | After the amendment, new sample (14,092) |
+|---|---|---|---|
+| R1 | above 5 % without any warning: at most 0.5 %; above 10 %: none | 6 of 5,167, the largest 7.2 % | 3 of 3,648, the largest 6.2 %: met |
+| R2 | `W-CONCENTRATION-LAYER` below 1 %: at most 2 % | 73 of 11,891 | 65 of 8,841: met |
+| R3 | solved again with the advised size: the warning gone in 90 %, at most 5 % off in 95 % | gone in 752 of 837: not met; 24 above 5 % | gone in 631 of 633; none above 5 %: met |
+| R4 | `W-CONCENTRATION-RANGE` exactly where the solution leaves the range by 1 %, and the reference does not | rounding of uniform concentrations was reported: not met | 479, none missed: met |
+
+The amendment, after the first sample: the advised size also respects D/u, and a departure below 1e-6 of the concentration is rounding.
 
 ## Limits
 
