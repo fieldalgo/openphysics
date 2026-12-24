@@ -19,6 +19,7 @@ Registered before the implementation (2026-12-23), thresholds never loosened:
 PM7 is in test_crosscheck_skfem_prestressed_modes3d_documents.py.
 """
 import copy
+import functools
 import json
 from pathlib import Path
 
@@ -88,6 +89,7 @@ def beam_block(w2, force, length):
     return np.linalg.det(t[np.ix_([0, 2], [1, 3])])
 
 
+@functools.lru_cache(maxsize=None)                       # the meshes of a load share the beam
 def beam_omega2(force, length, count):
     """The lowest ``count`` roots w^2 (rad/s)^2 of the reference beam."""
     unit = E * INERTIA / (RHO * AREA * length ** 4)
