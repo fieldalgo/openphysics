@@ -574,6 +574,17 @@ def no_factoring(tmp_path, monkeypatch):
     monkeypatch.delenv(cad_limits.LIMIT_VARIABLE, raising=False)
 
 
+@pytest.fixture
+def slow_iteration(no_factoring, tmp_path, monkeypatch):
+    """The solve child's iteration waits 0.3 s at each look at its time: the bimetal cantilever at h 2 mm looks 23 times in its 230
+    iterations, so it needs about 7 s on any machine. Without the wait a fast one finishes it in the 2 s that the tests leave."""
+    with open(tmp_path / "hook" / "sitecustomize.py", "a") as hook:
+        hook.write("    import time\n"
+                   "    from galerkin import _spd_solve\n"
+                   "    over = _spd_solve.TimeBudget.over\n"
+                   "    _spd_solve.TimeBudget.over = lambda self: (time.sleep(0.3), over(self))[1]\n")
+
+
 def assert_stopped_for_time(out):
     assert out.get("code") == "CAD_STRUCTURE", out
     params = out["params"]
@@ -582,15 +593,15 @@ def assert_stopped_for_time(out):
     assert "would not finish within the run's time" in out["refused"]
 
 
-def test_a_run_with_no_time_left_for_its_iteration_stops_it_and_says_why(native, no_factoring, monkeypatch):
-    """The bimetal cantilever at h 2 mm (18,759 unknowns; 436 AMG iterations in about 9 s measured) with the run's
+def test_a_run_with_no_time_left_for_its_iteration_stops_it_and_says_why(native, slow_iteration, monkeypatch):
+    """The bimetal cantilever at h 2 mm (18,759 unknowns, 230 AMG iterations) with the run's
     time limit at the answer's reserve plus 2 s: the child's iteration has no time and stops at its first check."""
     from simcase.studio import cad_structure_p2
     monkeypatch.setattr(cad_study, "TIME_LIMIT_S", cad_structure_p2.DEADLINE_RESERVE_S + 2)
     assert_stopped_for_time(cad_study.run(bimetal_cantilever(2.0), "study99", 2.0, None, jobs=Jobs()))
 
 
-def test_the_job_route_gives_its_child_the_run_s_time_left(native, no_factoring, monkeypatch):
+def test_the_job_route_gives_its_child_the_run_s_time_left(native, slow_iteration, monkeypatch):
     import time
     from simcase.studio import cad_runs, cad_structure_p2
     monkeypatch.setattr(cad_runs, "TIME_LIMIT_S", cad_structure_p2.DEADLINE_RESERVE_S + 2)
