@@ -61,7 +61,8 @@ RESOLUTION_LIMIT = 1e-3
 #: the momentum scale over the flow's own viscous and convective terms above this is warned: a load balanced by the
 #: pressure fills the scale, and the tolerance then allows a velocity error up to about TOLERANCE times the ratio
 #: (lid-driven mercury cube 0.2 m, 4e-5 m/s, rho g as a body force: 1.3e9 to 1.5e9, 1 Newton iteration instead of 4,
-#: 6.3 to 8.9 % off; the cavities, the air cube, the chimney and the manufactured case: 1.0 to 4.3)
+#: 6.3 to 8.9 % off before the converged-state check, 5 iterations and 1.5e-6 off at n = 3 with it; the cavities, the
+#: air cube, the chimney and the manufactured case: 1.0 to 4.3)
 HYDROSTATIC_RATIO = 1e4
 #: plain_energy_balance (heat in against enthalpy out, without the -int rho_c T div u term) above this is warned:
 #: Taylor-Hood's velocity is divergence-free only weakly, so the heat taken out at the walls can differ from the heat

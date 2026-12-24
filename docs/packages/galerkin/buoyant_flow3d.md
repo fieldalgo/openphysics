@@ -342,8 +342,10 @@ The check costs iterations: these cases took 6 to 30 where they took 3 to 14.
 - **Hydrostatic load.** The momentum rows' convergence scale contains every term of those rows, the pressure and the
   load included. With a uniform temperature and a load that the pressure balances (the weight rho g given as
   `body_force_density`), that scale is far above the flow's own terms, and a slow flow can be accepted too early.
-  This known limit is now warned ("hydrostatic load:"). Lid-driven mercury cube, 0.2 m, n = 3, lid 4e-5 m/s, rho g
-  as a body force: ratio 1.3e9, 1 Newton iteration instead of 4, velocity 6.3 % off; the warning states 1.3e-1.
+  This known limit is warned ("hydrostatic load:"). Lid-driven mercury cube, 0.2 m, n = 3, lid 4e-5 m/s, rho g as a
+  body force: ratio 1.3e9; the warning states 1.3e-1. Before the converged-state check Newton stopped after 1
+  iteration instead of 4, the velocity 6.3 % off; the check takes it on to 5 iterations and 1.5e-6 off the unloaded
+  case, the rounding of rows that the load fills. The scale itself is unchanged, so the warning stays.
   Ordinary cases (the cavities, the air cube, the chimney, the manufactured case) have ratios of 1.0 to 4.3. Leave
   the hydrostatic part out of `body_force_density`: `gravitational_acceleration` acts through beta (T − T_ref) only.
 - **Two wall temperatures on one edge.** Two walls with different prescribed temperatures that meet on an edge are

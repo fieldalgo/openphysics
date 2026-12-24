@@ -877,9 +877,12 @@ def test_a_hydrostatic_body_force_that_fills_the_momentum_scale_is_warned(record
     record_property("hydrostatic", {"error": error, "iterations": (plain.continuation[-1][1],
                                                                     loaded.continuation[-1][1])})
     print(f"mercury lid: {error:.3g} off with rho g as a body force; {found}")
-    # a known limit: the velocity is 6.3 % off after 1 Newton iteration (4 without the load); warned, with the bound
+    # a known limit, warned with the bound: the load fills the momentum scale. Before the converged-state check the
+    # velocity was 6.3 % off after 1 Newton iteration (4 without the load); with it, 5 iterations and 1.5e-6 off,
+    # the rounding of the filled rows
     assert found and plain.warnings == ()
     assert error <= float(found[0].split("up to about ")[1].split(" ")[0])
+    assert error <= 1e-5                             # post hoc bound: measured 1.5e-6
 
 
 # -- the plain energy balance ------------------------------------------------------------------
