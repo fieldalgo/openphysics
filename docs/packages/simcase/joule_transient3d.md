@@ -191,7 +191,7 @@ its per-boundary outward rates sum to the total.
 
 Measured only: a two-layer bar (10 S/m and an oxide layer, 0.1 m each, h = 0.025 m, four intervals)
 runs with the current equal to the series formula to 1e-14 at conductivity ratios up to 1e17 with
-the oxide next to the datum terminal (1e19 is refused) and up to 1e23 with the oxide away from it;
+the oxide next to the datum terminal (1e19 was refused until 2026-12-24, and 1e21 runs since) and up to 1e23 with the oxide away from it;
 the rows of [`joule.steady3d`](joule_steady3d.md#validation) give the steady measurement and the
 gated range (to 1e14). Where it runs, its energy residual is ≤ 1.3e-15 at every oxide conductivity
 measured, 1e-2 to 1e-20 S/m (the Joule energy 2e-3 to 2e-21 J against 150 J of stored heat). When

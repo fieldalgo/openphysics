@@ -10,6 +10,8 @@ import numpy as np
 from scipy.sparse.csgraph import connected_components
 
 from . import _spd_solve
+from ._electrostatics3d_iterate import RESIDUAL, residual_excess
+from ._potential_differences import edge_differences, flux
 from ._public import ResultSurface, refuse_text
 from .assembly3d import assemble_stiffness_3d as _assemble_stiffness_3d
 from .core.checks import readonly_copy, real_scalar
@@ -25,6 +27,14 @@ __all__ = ["SteadyElectric3DResult", "solve_steady_electric_3d"]
 DEFAULT_PRECONDITIONER = None
 #: the acceptance of an iterated potential (``_spd_solve``), the steady heat solve's
 _CORRECTION_LIMIT = 1e-10
+#: corrections of ``_corrected`` at most; each leaves about (rounding x conductivity ratio) of the error
+_CORRECTIONS = 8
+#: the free residual, over the largest flux, at which they stop
+_ENOUGH = 1e-12
+
+
+class _Imprecise(ValueError):
+    """The potential is finite, but its free residual or its power balance is beyond the limit."""
 
 
 @dataclass(frozen=True)
@@ -149,17 +159,23 @@ def solve_steady_electric_3d(mesh: Mesh3D, *, electrical_conductivity,
                    for tag in away]
     path = _spd_solve.SolverPath(preconditioner)
 
-    def finish(solutions):
-        increment = solutions[0]
+    def finish(solutions, by_differences=False):
+        """The checked result of the potentials for ``sets``, or, ``by_differences``, of the arrays whose sum is the potential
+        for the first of them: inside a good conductor its differences are below the rounding of the sum."""
+        increment = sum(solutions) if by_differences else solutions[0]
         # an overflow here is named by the finite check below, so numpy does not warn about it first
         with np.errstate(over="ignore", invalid="ignore"):
             potential = np.where(fixed, voltage, increment + offset)
-            residual = stiffness @ increment
-            reaction = {tag: residual for tag in terminals}
-            reaction.update({tag: stiffness @ own for tag, own in zip(away, solutions[1:])})
+            if by_differences:
+                residual = flux(stiffness, sum(edge_differences(stiffness, part) for part in solutions))
+                reaction = dict.fromkeys(terminals, residual)
+            else:
+                residual = stiffness @ increment
+                reaction = {tag: residual for tag in terminals}
+                reaction.update({tag: stiffness @ own for tag, own in zip(away, solutions[1:])})
             current = {tag: float(reaction[tag][nodes].sum()) for tag, (nodes, _) in terminals.items()}
-            local = increment[mesh.tets]
-            electric = -np.einsum("ti,tij->tj", local[:, 1:] - local[:, :1], gradients[:, 1:])
+            drop = sum(part[mesh.tets[:, 1:]] - part[mesh.tets[:, :1]] for part in (solutions if by_differences else [increment]))
+            electric = -np.einsum("ti,tij->tj", drop, gradients[:, 1:])
             density = sigma[:, None] * electric
             heat = np.einsum("ti,ti->t", density, electric)
             dissipated = float(volumes @ heat)
@@ -171,19 +187,32 @@ def solve_steady_electric_3d(mesh: Mesh3D, *, electrical_conductivity,
         free_residual = np.max(np.abs(residual[~fixed]), initial=0.0)
         residual_scale = np.max(abs(stiffness) @ np.abs(increment))
         if free_residual > 1e-10 * residual_scale:
-            raise ValueError("electric solve failed the normalized free residual tolerance")
+            raise _Imprecise("electric solve failed the normalized free residual tolerance")
         if abs(dissipated - supplied) > 1e-10 * max(dissipated, abs(supplied)):
-            raise ValueError("electric solve failed discrete power balance")
+            raise _Imprecise("electric solve failed discrete power balance")
         return SteadyElectric3DResult(
             mesh, *map(readonly_copy, (potential, electric, density, sigma, heat)),
             MappingProxyType(current), dissipated, supplied, _solver_path=path.report(),
         )
 
+    def finished(solutions, solve):
+        """``finish``; where it finds the potential imprecise, once more from differences of the corrected potential."""
+        try:
+            return finish(solutions)
+        except _Imprecise as refusal:
+            parts = _corrected(stiffness, solutions[0], np.flatnonzero(~fixed), labels, solve)
+            if parts is None:
+                raise ValueError(str(refusal)) from None
+        try:
+            return finish(parts, by_differences=True)
+        except _Imprecise as refusal:
+            raise ValueError(str(refusal)) from None
+
     if fixed.all():
         return finish([increment] + [voltage - terminals[tag][1] for tag in away])
     if preconditioner is not None and np.count_nonzero(~fixed) > _spd_solve.ITERATIVE_ABOVE:
         try:
-            return finish(_iterated(stiffness, fixed, sets, preconditioner, path))
+            return finished(*_iterated(stiffness, fixed, sets, preconditioner, path))
         except ValueError:                                # not accepted, or refused by a check: the factorization decides
             pass
     path.factorized = True
@@ -193,12 +222,41 @@ def solve_steady_electric_3d(mesh: Mesh3D, *, electrical_conductivity,
                      for d in sets]
     except ValueError as exc:
         raise ValueError("singular electric system") from exc
-    return finish(solutions)
+    return finished(solutions, lambda load: scipy_solve_dirichlet(stiffness, load, dict.fromkeys(bc, 0.0), factor=True, cache=cache,
+                                                                  spd=True))
+
+
+def _corrected(stiffness, increment, free, labels, solve):
+    """The arrays, ``increment`` and its corrections, whose sum meets the free residual limit of the electrostatic solve, or None.
+
+    ``solve(load)`` is the solve that gave ``increment``, with every terminal at zero. The residual comes from potential
+    differences (``_potential_differences``), so it holds the small current through a good conductor that no terminal touches,
+    which the product of the stiffness and the potential loses. The corrections stay apart: the difference of two close numbers
+    is exact, but adding a correction to the potential, or to another one, would round it. They stop when they no longer
+    lower the residual."""
+    parts, best, differences = [increment], None, 0.0
+    for _ in range(_CORRECTIONS + 1):
+        differences = differences + edge_differences(stiffness, parts[-1])
+        residual = flux(stiffness, differences)
+        excess = residual_excess(stiffness, 0.0, differences, residual, free, labels)
+        if not np.isfinite(excess) or (best is not None and excess >= best[0]):
+            break
+        best = excess, list(parts)
+        if excess <= _ENOUGH:
+            break
+        load = np.zeros_like(residual)
+        load[free] = -residual[free]
+        try:
+            parts.append(solve(load))
+        except ValueError:
+            break
+    return best[1] if best is not None and best[0] <= RESIDUAL else None
 
 
 def _iterated(stiffness, fixed, sets, preconditioner, path):
-    """The potentials for the terminal values ``sets`` by conjugate gradients, each accepted by a correction
-    (``_spd_solve``); ValueError when one is not accepted. ``path`` counts the iterations."""
+    """``(potentials, solve)``: the potentials for the terminal values ``sets`` by conjugate gradients, each accepted by a
+    correction (``_spd_solve``), and the same solve of a load with every terminal at zero; ValueError when one is not
+    accepted. ``path`` counts the iterations."""
     free, held = np.flatnonzero(~fixed), np.flatnonzero(fixed)
     rows = stiffness.tocsr()[free]
     matrix, coupling = rows[:, free].tocsr(), rows[:, held]
@@ -214,16 +272,22 @@ def _iterated(stiffness, fixed, sets, preconditioner, path):
 
     solver = _spd_solve.RepeatedSolve(matrix, direct, correction_limit=_CORRECTION_LIMIT,
                                       preconditioner=build if preconditioner == "amg" else None)
+
+    def solve(load):
+        out = np.zeros(stiffness.shape[0])
+        try:
+            if np.any(load[free]):
+                out[free] = solver.solve(load[free])
+        finally:
+            path.iterations = solver.iterations
+        return out
+
     out = []
     for values in sets:
         potential = np.zeros(stiffness.shape[0])
         for nodes, value in values.items():
             potential[list(nodes)] = value
-        load = -(coupling @ potential[held])
-        try:
-            if np.any(load):
-                potential[free] = solver.solve(load)
-        finally:
-            path.iterations = solver.iterations
-        out.append(potential)
-    return out
+        load = np.zeros_like(potential)
+        load[free] = -(coupling @ potential[held])
+        out.append(potential + solve(load))
+    return out, solve
