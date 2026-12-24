@@ -203,14 +203,15 @@ def test_a2_a_long_step_after_a_short_first_step_is_judged_and_warns(T, monkeypa
 def test_a4_strict_exits_3_for_the_halving_warning_and_accept_takes_each_code(tmp_path, capsys):
     """A4. The single 5 s step warns W-STEP-HALVES-DISAGREE and W-NEGATIVE-CONCENTRATION (P to -0.0084). ``run
     --strict`` exits 3 with the results written, 0 without --strict; accepting one code still exits 3 for the other,
-    and accepting both exits 0, each diagnostic carrying its reason."""
+    and accepting both exits 0 (with W-LAYER-UNRESOLVED, which the step also raises, accepted too), each
+    diagnostic carrying its reason."""
     from simcase.cli import main
     doc = accelerating(0.0, collector=-0.4, total=5.0)
     cases = (("strict", ["--strict"], {}, 3), ("plain", [], {}, 0),
              ("halves", ["--strict"], {"W-STEP-HALVES-DISAGREE": "reviewed"}, 3),
              ("negative", ["--strict"], {"W-NEGATIVE-CONCENTRATION": "reviewed too"}, 3),
-             ("both", ["--strict"], {"W-STEP-HALVES-DISAGREE": "reviewed", "W-NEGATIVE-CONCENTRATION": "reviewed too"},
-              0))
+             ("both", ["--strict"], {"W-STEP-HALVES-DISAGREE": "reviewed", "W-NEGATIVE-CONCENTRATION": "reviewed too",
+                                     "W-LAYER-UNRESOLVED": "and the layer"}, 0))
     for out, flags, accept, code in cases:
         data = copy.deepcopy(doc)
         if accept:
@@ -226,6 +227,10 @@ def test_a4_strict_exits_3_for_the_halving_warning_and_accept_takes_each_code(tm
                 if d["code"] in ("W-STEP-HALVES-DISAGREE", "W-NEGATIVE-CONCENTRATION")}
         assert set(seen) == {"W-STEP-HALVES-DISAGREE", "W-NEGATIVE-CONCENTRATION"}, out
         assert seen["W-STEP-HALVES-DISAGREE"]["path"] == "physics.cell.porous_electrodes.electrode"
+        # the 5 s step is also too short for the 0.05 mm cells of the porous electrode (W-LAYER-UNRESOLVED, its own
+        # acceptance)
+        assert any(d["code"] == "W-LAYER-UNRESOLVED" and d["path"] == "physics.cell.porous_electrodes.electrode"
+                   for d in summary["diagnostics"]), out
         for c, d in seen.items():
             assert d["acknowledged"] == accept.get(c), (out, c)
         if code == 3:

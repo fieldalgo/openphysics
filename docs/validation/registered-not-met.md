@@ -2919,6 +2919,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The summary gives the largest |η|, so the sign changes no output and K1's check cannot see it."
   - **Next action:** "Post hoc, a test of the per-node η of `overpotentials` was added; it catches G6."
   - **Impact:** 2D electrochemistry (`electrochemistry.secondary2d`, `electrochemistry.tertiary2d`): not established: "the overpotential written as φ − V_e + U"
+- **Item** ([A time step against two half steps](../packages/simcase/electrochemistry2d.md#a-time-step-against-two-half-steps)): - **G-a, every held-out run above 5 % warns: registered, not met (1 of 7).** A Nernst–Planck binary cell is silent, with an error of 11 % against the registered reference. That reference cuts the cell to 20 sqrt(D T) = 0.4 mm, which also cuts the electrolyte's ohmic resistance. Post hoc, against the uncut cell, its mesh error is 0.01 to 0.12 %: the run is right, and its silence is right.
+  - **Cause:** "That reference cuts the cell to 20 sqrt(D T) = 0.4 mm, which also cuts the electrolyte's ohmic resistance."
+  - **Next action:** not documented
+  - **Impact:** 2D electrochemistry (`electrochemistry.secondary2d`, `electrochemistry.tertiary2d`): not established: "every held-out run above 5 % warns"
 
 ### [em_axisymmetric.md](../packages/simcase/em_axisymmetric.md)
 
