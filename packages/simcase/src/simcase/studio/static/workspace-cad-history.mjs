@@ -5,7 +5,7 @@
 // a refused or stale replay records nothing. Each entry has an English and a Korean label, shown on
 // the Undo and Redo buttons. Replies are tagged with the document revision they were asked at and a
 // reply for any other revision is ignored. The rules are format-agnostic: versions 1 to 4 alike.
-import {CAD_REPLAY} from './workspace-cad-document.mjs';
+import {CAD_REPLAY,cadReplayBody} from './workspace-cad-document.mjs';
 
 // English label → Korean label of every label made here, for the Korean page (workspace-cad-ko.mjs).
 const KOREAN=new Map();
@@ -78,7 +78,7 @@ export function describeCadEdit(before,after){
  */
 export async function replayAt(request,doc,revision){
  let reply;
- try{reply=await request(CAD_REPLAY,{doc});}
+ try{reply=await request(CAD_REPLAY,cadReplayBody(doc));}
  // a stopped wait (CAD_CANCELLED, workspace-cad-task.mjs) keeps its code and params, so that it is worded as one
  catch(e){return {revision,ok:false,refused:e.message,code:e?.code??null,path:null,params:e?.params??null};}
  if(!reply?.ok)return {revision,ok:false,refused:reply?.refused||'CAD replay failed.',code:reply?.code??null,path:reply?.path??null,params:reply?.params??null};
