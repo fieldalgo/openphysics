@@ -9,7 +9,7 @@ let S;
 test.before(async()=>{S=await import(root+'workspace-cad-structure-results.mjs');});
 
 function world({paneBottom=760,canvasTop=460,windowHeight=900}={}){
- const body={},pane={parentElement:body,getBoundingClientRect:()=>({bottom:paneBottom}),overflow:'auto'};
+ const body={},pane={parentElement:body,getBoundingClientRect:()=>({bottom:paneBottom}),overflow:'auto',scrollTop:0};
  const mid={parentElement:pane,overflow:'visible'};
  const canvas={isConnected:true,parentElement:mid,style:{},getBoundingClientRect:()=>({top:canvasTop})};
  globalThis.document={body};globalThis.window={innerHeight:windowHeight};
@@ -34,4 +34,14 @@ test('the source widens the camera of a deformed surface to its own extents',()=
  const src=require('node:fs').readFileSync(require('node:path').join(__dirname,root,'workspace-model3d-results.mjs'),'utf8');
  assert.ok(src.includes('this.rest?given.map((g,a)=>Math.max(g,half[a])):given'));
  assert.ok(src.includes('if(r>this.cam.r)this.cam={...this.cam,r}'));
+});
+
+test('with less room than the least height, the pane scrolls to show the canvas\'s bottom',()=>{
+ // the walk of batch 13: a canvas starting at 585 px in a pane ending at 762 px has 169 px; it gets 260 px, and the pane
+ // scrolls by the 91 px missing
+ const c=world({paneBottom:762,canvasTop:585});
+ assert.equal(S.fitMapCanvas(c),260);
+ assert.equal(c.parentElement.parentElement.scrollTop,91);
+ // with room enough, nothing scrolls
+ const d=world();S.fitMapCanvas(d);assert.equal(d.parentElement.parentElement.scrollTop,0);
 });
