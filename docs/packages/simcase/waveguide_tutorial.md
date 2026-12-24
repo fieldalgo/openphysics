@@ -202,8 +202,10 @@ For each guided mode of a closed window the run estimates the error of the norma
 index below n_eff, and warns above 0.04 (`--strict` ends with 3; `physics.<name>.accept` acknowledges it):
 
 - **`W-MODE-WINDOW`: the box is small.** The field beside a wall gives the amplitude A of the free tail there, which decays as exp(−κx). A wall that holds
-  the field at zero lowers β² by 2κ∮A² dl / ∫|E|² dA, and one that holds its slope raises it as much. The message says how far to move each wall. A wall that
-  touches a material of a higher index than the mode's is taken for a plane of symmetry and does not count.
+  the field at zero lowers β² by 2κ∮A² dl / ∫|E|² dA, and one that holds its slope raises it as much. The message says how far to move each wall. At a wall that
+  touches a material of a higher index than the mode's, such as the slab of a rib, κ² = β² − β_f², with β_f of the layers along that wall by themselves. A wall
+  where that gives no tail is taken for a plane of symmetry and does not count. When such layers go through two opposite walls and the mode lies below β_f at
+  both, a wall that holds the field at zero has pressed it there: b is taken to be off by twice the distance.
 - **`W-WAVELENGTH-MESH`: the mesh is coarse.** The error is c ∫h²|k²ε − β²|²|E|² dA / ∫|E|² dA, c = 0.08 for scalar modes and 0.05 for vector modes, both chosen, not
   derived. The message names the region and gives an element size.
 - **There may be more modes.** When a run finds fewer guided modes than asked, it looks at the first one below the cladding index. Without a guide the walls
@@ -219,7 +221,13 @@ index below n_eff, and warns above 0.04 (`--strict` ends with 3; `physics.<name>
 | guides that lost none, found fewer than asked and were told | ≤ 20 % | 14 of 183 |
 
 Two guides that lost a mode of b below 0.02 were not told. The first count of possible modes took the width between planes of symmetry for that of the box and told 107 of
-169 guides that had lost none (**registered, not met**). Runs with a PML, a bend, a `target_effective_index` or subspace tracking are not judged.
+169 guides that had lost none (**registered, not met**).
+
+An independent review solved 118 guides of other shapes (ribs, two cores, a cover of a lower index, silicon wires) in small and large boxes. Of 38 right within
+0.01, 2 were warned, both of two cores, and of 6 that had lost a mode 1, a silicon wire, was not told. Side walls close to a rib went unnoticed, so the rule for
+its slab above was added and judged on 100 new ribs: all 28 with b off by more than 0.05 were told (the earlier rule missed 10), and 2 of the 30 within 0.01 were
+warned, as by the earlier rule. Of 60 ribs cut in half by a magnetic wall 3 were off by more than 0.05, and 1 of them (0.058) was not told
+(**registered, not met**: none missed, at most 5 % warned in vain). In 120 guides cut by a plane of symmetry that plane was never named. Runs with a PML, a bend, a `target_effective_index` or subspace tracking are not judged.
 
 ## 6. The rib trap: slab modes
 
