@@ -1,9 +1,10 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""``W-CONVECTION-CORNER``: the heat that long elements let out where convection meets a fixed temperature. Each estimate
-is judged against the same document on a much finer mesh."""
+"""``W-CONVECTION-CORNER``: the heat that coarse elements let through where convection meets a fixed temperature. Each
+estimate is judged against the same document on a much finer mesh."""
 import copy
 import json
+import math
 import re
 from pathlib import Path
 
@@ -42,7 +43,7 @@ def document(kind, size, h_c, dimension="2d", conductivity="10 W/(m K)", fixed="
             "study": {"type": "single"}, "results": {"save_fields": False, "plots": False}}
 
 
-def solve(doc, monkeypatch, order=1):
+def solve(doc, monkeypatch):
     """The result's warnings, its convective heat rate, and the estimated excess of ``convection_corner``."""
     seen = []
     corners = convection_corner.corners
@@ -51,7 +52,7 @@ def solve(doc, monkeypatch, order=1):
     found, rates = seen[0]
     monkeypatch.undo()
     warnings = [d for d in result.doc.diagnostics if d.code == "W-CONVECTION-CORNER"]
-    estimate = sum(convection_corner.excess(biot, order) * scale for *_place, biot, scale in found)
+    estimate = sum(corner.excess() for corner in found)
     return warnings, sum(rates.values()), estimate
 
 
@@ -70,7 +71,8 @@ def test_the_estimate_follows_the_error_of_a_coarse_mesh(options, monkeypatch):
         error = excess / (fine - rest)
         if error > 0.07:
             assert 0.6 < estimate / excess < 1.6
-            assert [d.path for d in warnings] == [f"physics.heat.convection.{options.get('cooled', 'bottom')}"]
+            assert [d.path for d in warnings] == [f"physics.heat.convection.{options.get('cooled', 'bottom')}"
+                                              ".heat_transfer_coefficient"]
         if error < 0.03:
             assert not warnings
         warned.add(bool(warnings))
@@ -81,7 +83,7 @@ def test_the_element_length_it_names_is_enough(monkeypatch):
     options = {"kind": "thermal.steady2d", "h_c": 3e5}
     warnings, _rate, _estimate = solve(document(size="0.2 mm", **options), monkeypatch)
     text = warnings[0].message
-    length, factor = map(float, re.search(r"Elements of about (\S+) m there \((\S+) of", text).groups())
+    length, factor = map(float, re.search(r"Elements of (\S+) m there \((\S+) of", text).groups())
     assert length == pytest.approx(factor * float(re.search(r"e = (\S+) m\)", text)[1]), rel=0.1)
     # as element_size: the mesher's triangles are at most that long
     warnings, rate, estimate = solve(document(size=f"{length * 1e3:.6f} mm", **options), monkeypatch)
@@ -115,6 +117,7 @@ def test_heat_that_comes_in_is_estimated_alike(monkeypatch):
     warnings, rate, estimate = solve(doc, monkeypatch)
     _other, outward, same = solve(document("thermal.steady2d", "0.2 mm", 1e6), monkeypatch)
     assert rate == pytest.approx(-outward) and estimate == pytest.approx(same) and len(warnings) == 1
+    assert "they let in about" in warnings[0].message
 
 
 def example(name):
@@ -140,11 +143,11 @@ def slab_under_a_flow(size, h_c, order=2):
 
 
 def test_conjugate_heat_on_quadratic_elements(monkeypatch):
-    warnings, fine, rest = solve(slab_under_a_flow("0.25 mm", 5e3), monkeypatch, order=2)
+    warnings, fine, rest = solve(slab_under_a_flow("0.25 mm", 5e3), monkeypatch)
     assert not warnings
     for size in ("1 mm", "0.5 mm"):
-        warnings, rate, estimate = solve(slab_under_a_flow(size, 5e3), monkeypatch, order=2)
-        assert [d.path for d in warnings] == ["physics.cooling.convection.bottom"]
+        warnings, rate, estimate = solve(slab_under_a_flow(size, 5e3), monkeypatch)
+        assert [d.path for d in warnings] == ["physics.cooling.convection.bottom.heat_transfer_coefficient"]
         assert 0.6 < estimate / (rate - (fine - rest)) < 1.6
     assert solve(slab_under_a_flow("1 mm", 5e3, order=1), monkeypatch)[0]
 
@@ -184,7 +187,7 @@ def test_the_heat_stage_of_a_thermoelastic_solid_is_checked(order, monkeypatch):
             "prescribed_temperature": {"left": "400 K"}, "supports": {"right": "fixed"},
             "convection": convection("z0", h_c)}}
         warnings = solve(doc, monkeypatch)[0]
-        assert [d.path for d in warnings] == (["physics.solid.convection.z0"] if expected else [])
+        assert [d.path for d in warnings] == (["physics.solid.convection.z0.heat_transfer_coefficient"] if expected else [])
 
 
 def test_the_heat_stage_of_induction_heating_is_checked(monkeypatch):
@@ -209,10 +212,76 @@ def test_no_shipped_example_warns(name):
     assert not [d for d in result.doc.diagnostics if d.code == "W-CONVECTION-CORNER"]
 
 
-def test_the_factor_brings_the_excess_to_the_limit():
-    found = [("a", np.zeros(2), 1e-3, 12.0, 300.0), ("a", np.zeros(2), 1e-3, 4.0, 300.0)]
+def corner(power, drop, conduction, cooling):
+    return convection_corner.Corner("a", np.zeros(2), 1e-3, 1.0, power, drop, conduction, cooling)
+
+
+def test_the_factor_brings_the_excess_below_the_limit():
+    found = [corner(1.0, 0.9, 200.0, 600.0), corner(0.5, 0.4, 300.0, 100.0)]
     rate = 5000.0
     factor = convection_corner.finer(found, rate)
-    now = sum(convection_corner.excess(biot) * scale for *_place, biot, scale in found)
-    then = sum(convection_corner.excess(factor * biot) * scale for *_place, biot, scale in found)
-    assert then == pytest.approx(convection_corner.EXCESS_LIMIT * (rate - now + then), rel=1e-9)
+    now, then = (sum(c.excess(f) for c in found) for f in (1.0, factor))
+    assert then == pytest.approx(0.8 * convection_corner.EXCESS_LIMIT * (rate - now + then), rel=1e-9)
+    assert corner(0.5, 0.4, 300.0, 100.0).excess(1.0 - 1e-12) == pytest.approx(400.0)
+
+
+def test_the_power_beside_a_corner():
+    """Closed forms: 90 degrees over the angle, and tan(p a) tan(p b) = k_b/k_a where two materials meet."""
+    power = convection_corner.power
+    for degrees in (20, 45, 90, 180, 270, 350):
+        angle = math.radians(degrees)
+        assert power([(angle, 3.0)]) == pytest.approx(90 / degrees, rel=1e-12)
+        assert power([(angle / 7, 3.0)] * 7) == pytest.approx(90 / degrees, rel=1e-9)
+    for a, b, ratio in ((90, 90, 10.0), (45, 135, 0.1), (180, 90, 0.01)):
+        p = power([(math.radians(a), ratio), (math.radians(b), 1.0)])
+        assert math.tan(p * math.radians(a)) * math.tan(p * math.radians(b)) == pytest.approx(ratio, rel=1e-9)
+
+
+def pad(size, h_c, inner="10 W/(m K)"):
+    """The floor of a plate held at 400 K for x < 1 mm and cooled beyond (180 degrees); ``inner`` conducts above the
+    fixed part."""
+    doc = document("thermal.steady2d", size, h_c, box=(2, 1), fixed="hot", cooled="cold")
+    component = doc["geometry"]["components"]["c"]
+    component["features"] = [{"name": "f", "type": "rect", "x": 0, "y": 0, "w": 1, "h": 0.5, "material": "n"}]
+    component["selections"] = {"hot": {"boundary": {"between": ["f", "exterior"]}},
+                               "cold": {"boundary": {"between": ["background", "exterior"]}}}
+    doc["materials"]["n"] = {"thermal_conductivity": inner}
+    return doc
+
+
+@pytest.mark.parametrize("inner, h_c", [("10 W/(m K)", 5e4), ("1 W/(m K)", 5e4), ("100 W/(m K)", 2e5)])
+def test_a_flat_side_and_two_materials(inner, h_c, monkeypatch):
+    """A review of 2026-12-24 found errors of 10 to 39 % here without a warning."""
+    _none, fine, rest = solve(pad("0.0125 mm", h_c, inner), monkeypatch)
+    seen = 0
+    for size in ("0.2 mm", "0.1 mm"):
+        warnings, rate, estimate = solve(pad(size, h_c, inner), monkeypatch)
+        excess = rate - (fine - rest)
+        if excess > 0.07 * (fine - rest):
+            seen += 1
+            assert len(warnings) == 1 and 0.6 < estimate / excess < 1.6
+        if excess < 0.03 * (fine - rest):
+            assert not warnings
+    assert seen
+
+
+def test_a_length_that_no_mesh_reaches_is_not_recommended(monkeypatch):
+    text = solve(pad("0.2 mm", 2e5, "0.05 W/(m K)"), monkeypatch)[0][0].message
+    assert "Finer elements bring it down too slowly to help" in text and "Elements of" not in text
+
+
+def test_the_command_line_prints_it_and_strict_stops_unless_it_is_accepted(tmp_path, capsys):
+    from simcase.cli import main
+    doc = document("thermal.steady2d", "0.2 mm", 2e5)
+    path = tmp_path / "corner.json"
+    for accept, code in ((False, 3), (True, 0)):
+        if accept:
+            entry = doc["physics"]["heat"]["convection"]["bottom"]
+            entry["heat_transfer_coefficient"] = {"value": entry["heat_transfer_coefficient"],
+                                                  "accept": {"W-CONVECTION-CORNER": "a coarse look"}}
+        path.write_text(json.dumps(doc), encoding="utf-8")
+        assert main(["run", str(path), "--out", str(tmp_path / str(accept)), "--strict"]) == code
+        printed = capsys.readouterr()
+        assert printed.out.count("warning W-CONVECTION-CORNER at") == 1
+        assert ("W-CONVECTION-CORNER" in printed.err) != accept
+        assert ("Acknowledged: a coarse look" in printed.out) == accept

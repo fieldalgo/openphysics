@@ -59,7 +59,8 @@ simcase reads and writes them. Only corners follow this rule: two names that sha
 side and a selection on it, are refused unless they give the same potential.
 
 Where the two names are at **one potential**, the charge of the shared node is divided between them in proportion to the
-length of their edges there. It counted whole for the name written first until 2026-12-23: two equal electrodes side by
+length of their edges there, times 2πr on an axisymmetric component. If three or more names meet at a node and one of them
+has another potential, the node is not divided: it counts for the name written first. It counted whole for the name written first until 2026-12-23: two equal electrodes side by
 side read 8.85 and 6.38 pC/m with 0.25 mm elements, and read 7.61 and 7.61 pC/m now. The sum has not changed.
 
 ## Not taken in documents
