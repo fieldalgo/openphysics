@@ -100,9 +100,17 @@ export function createShellView(ctx){
  // numbers: each kept record's run number, counted from the document's opening (the page keeps the last 4)
  let numbers=[],runCount=0;
  let visible=false,doc=null,title='',examples=null,records=[],viewed=null,field=null,component=null,scale=null,running=null,message='',
-  refusal=null,checked=null,selection='kind',probe='',picked=null,surface=null,opened={},undo=null,path=null,note='';
+  refusal=null,checked=null,selection='kind',probe='',picked=null,surface=null,opened={},undo=null,path=null,note='',shipped=null;
  /** A shipped example, with what its page must say of it (`note`). */
- const openShipped=x=>{open(x.document,{asTitle:x.title});note=x.note?.[chosenLanguage()]??'';render();};
+ const openShipped=x=>{open(x.document,{asTitle:x.title});note=x.note?.[chosenLanguage()]??'';shipped=x.name;render();};
+ /** Where the keyboard is among the page's own fields and buttons: a drawing replaces them all, also one that only an answer of the
+  *  server brings, and `focusBack` puts the keyboard on the same one again. */
+ function focusPlace(){
+  const el=globalThis.document.activeElement,id=['canvas','inspector'].find(k=>$(k).contains?.(el));if(!id||!el.attributes)return null;
+  const own=[...el.attributes].filter(a=>a.name.startsWith('data-shell-')||a.name==='name'||(a.name==='value'&&el.type==='checkbox')).map(a=>`[${a.name}="${CSS.escape(a.value)}"]`).join('');
+  return own?{id,own}:null;
+ }
+ const focusBack=place=>{if(place)$(place.id).querySelector(place.own)?.focus?.({preventScroll:true});};
  const say=(text,kind='')=>{message=text;ctx.notice?.(text,kind);};
  async function loadExamples(){
   if(examples)return examples;
@@ -117,7 +125,7 @@ export function createShellView(ctx){
   render();
  }
  function open(next,{asTitle=null,runs=[]}={}){
-  entryOf(next);opened={};message='';undo=null;path=null;note='';checked=null;doc=JSON.parse(JSON.stringify(next));title=asTitle||doc.name||W.app;records=runs.slice();viewed=records.length?records.length-1:null;numbers=records.map((_,i)=>i+1);runCount=records.length;
+  entryOf(next);opened={};message='';undo=null;path=null;note='';shipped=null;checked=null;doc=JSON.parse(JSON.stringify(next));title=asTitle||doc.name||W.app;records=runs.slice();viewed=records.length?records.length-1:null;numbers=records.map((_,i)=>i+1);runCount=records.length;
   field=null;component=null;scale=null;picked=null;visible=true;selection='kind';probe='';ctx.ui.page='Model';check();render();
  }
  function edit(fn,announce=''){
@@ -167,7 +175,7 @@ export function createShellView(ctx){
     if(end.complete)say(pathWords('run_done',{n:runCount,count,time:shown(status.seconds)}));else say(pathWords('run_stopped',{n:runCount,count,label:end.label}),'error');return;}
    say(`Run ${runCount} complete: ${kindWords(record.kind)}, ${record.values.mesh.triangles} triangles in ${shown(status.seconds)} s.`);
   }catch(e){if(mine.opened===opened)say(e.message,'error');}
-  finally{running=null;render();}
+  finally{const there=globalThis.document.activeElement?.matches?.('[data-shell-progress]');running=null;render();if(there)($('canvas').querySelector('[data-shell-state]')??$('canvas').querySelector('[data-shell-run]'))?.focus();}
  }
  const showProgress=()=>{const el=$('canvas').querySelector('[data-shell-progress]');if(el&&running?.isPath)el.textContent=progressText({...running,now:Date.now()});};
  /** Stop (keep the states so far) or cancel (keep nothing) the path that runs. Pressed before the server has named the run, it is
@@ -351,7 +359,7 @@ export function createShellView(ctx){
  // -- graphics
  function toolbar(){
   const est=estimateNow(),mine=running?.isPath&&running.opened===opened,asked=running?.asked;
-  return `<div class="mag-toolbar shell-toolbar"><label>${esc(W.open_example)} <select data-shell-example><option value="">—</option>${(examples||[]).map((x,i)=>`<option value="${i}">${esc(x.title)}</option>`).join('')}</select></label>`+
+  return `<div class="mag-toolbar shell-toolbar"><label>${esc(W.open_example)} <select data-shell-example><option value="">—</option>${(examples||[]).map((x,i)=>`<option value="${i}"${x.name===shipped?' selected':''}>${esc(x.title)}</option>`).join('')}</select></label>`+
    `<label>${esc(W.open_file)} <input type="file" accept=".json,application/json" data-shell-file></label>`+
    `<label>${esc(W.open_session)} <input type="file" accept=".json,application/json" data-shell-session></label>`+
    `<button type="button" data-shell-run${running||!doc?' disabled':''}>${esc(running?W.running:W.run)}</button>`+
@@ -427,11 +435,11 @@ export function createShellView(ctx){
   $('breadcrumb').textContent=`${W.app} / ${selection}`;
   const foot=document.querySelector('.workspace > .note');if(foot)foot.textContent=viewed!==null&&records[viewed].kind===PATH?pathWords('true_scale'):W.view_note;
   drawTree();
-  const inspector=$('inspector');inspector.innerHTML=settings();bindSettings(inspector);
+  const place=focusPlace(),inspector=$('inspector');inspector.innerHTML=settings();bindSettings(inspector);
   const host=$('canvas');
   if(page==='Applications'){surface?.dispose();surface=null;ctx.applications(host);return;}
   if(!examples)loadExamples().then(()=>render(),e=>say(e.message,'error'));
-  graphics(host);
+  graphics(host);focusBack(place);
  }
  return {
   kind:'plates-shells',active:()=>visible,
