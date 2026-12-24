@@ -468,7 +468,8 @@ def solve_conjugate_heat(mesh, *, thermal_conductivity, volumetric_heat_capacity
     found = _resolution.finding(
         cells, temperature, order, peclet, h_stream,
         list(fixed_values.values()) + [float(pair[1]) for pair in (convection or {}).values() if pair[0] > 0],
-        (min(sources), max(sources)))
+        (min(sources), max(sources)), cell_height=1.0 / np.linalg.norm(grad, axis=-1).max(axis=1),
+        stabilized=stabilization == "supg")
     if any(found):
         warnings.warn(ConjugateHeatResolutionWarning(*found), stacklevel=2)
     advective = (C + S) @ increment - F_supg
