@@ -119,8 +119,8 @@ export function recordSolverText(record){
  const how=pre?{en:` with the ${pre[0]} preconditioner`,ko:`(${pre[1]} 전처리)`}:{en:'',ko:''};
  if(it&&f)return {en:`Solved by factorization after ${n(it,'en')} iterations${how.en} that were not accepted.`,
   ko:`반복 ${n(it,'ko')}회${how.ko}가 받아들여지지 않아 직접 분해로 풀었습니다.`};
- const left=s.refinement==='skipped'?{en:' The second solve, which checks the accuracy, was left out: what it had to correct was at most 1e-13 of the load.',
-  ko:' 정밀도를 확인하는 둘째 풀이는 바로잡을 양이 하중의 1e-13 이하여서 생략했습니다.'}:{en:'',ko:''};
+ const left=s.refinement==='skipped'?{en:' The second solve, which corrects and checks the first, was not run: the imbalance the first left was at most 1e-13 of the load. The result has one check fewer.',
+  ko:' 첫 풀이를 바로잡고 확인하는 둘째 풀이는 하지 않았습니다. 첫 풀이가 남긴 불균형이 하중의 1e-13 이하였습니다. 결과에는 확인이 하나 적습니다.'}:{en:'',ko:''};
  if(it)return {en:`Solved by iteration${how.en}: ${n(it,'en')} iterations.${left.en}`,ko:`반복${how.ko}으로 풀었습니다: ${n(it,'ko')}회.${left.ko}`};
  if(f)return {en:'Solved by factorization.',ko:'직접 분해로 풀었습니다.'};
  return null;
