@@ -1122,9 +1122,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-CRACK-FACES-OVERLAP of the same crack (loads that close it): 241 and 150 until then.
     # W-WAVEFORM-SAMPLING, W-POTENTIAL-JUMP, W-CHARGE-REVERSAL and W-QUASISTATIC of the electroquasistatics documents: 249
     # until then.
-    assert len(codes) == 274
+    # W-AVALANCHE-BREAKDOWN of semiconductor.steady2d (a point past avalanche breakdown, after the solve): 274 and 179
+    # until then.
+    assert len(codes) == 275
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 58
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 179
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 180
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 37
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
@@ -1874,7 +1876,10 @@ SEMICONDUCTOR_MENUS = {
     "hole_auger_coefficient": ("m^6/s", "cm^6/s"), "recombination_rate": ("1/(m^3 s)", "1/(cm^3 s)"),
     "electron_quasi_fermi_potential": ("mV", "V"), "hole_quasi_fermi_potential": ("mV", "V"),
     "work_function_difference": ("mV", "V"), "gate_work_function_from_midgap": ("mV", "V"), "bias_step": ("mV", "V"),
-    "electron_current_per_depth": ("A/m", "mA/mm"), "hole_current_per_depth": ("A/m", "mA/mm")}
+    "electron_current_per_depth": ("A/m", "mA/mm"), "hole_current_per_depth": ("A/m", "mA/mm"),
+    "electron_impact_ionisation_coefficient": ("1/m", "1/cm"), "hole_impact_ionisation_coefficient": ("1/m", "1/cm"),
+    "electron_impact_ionisation_critical_field": ("V/m", "kV/cm"),
+    "hole_impact_ionisation_critical_field": ("V/m", "kV/cm")}
 
 # The registry addition of galerkin.phase_field_fracture2d: the toughness, the regularisation length, the
 # residual stiffness and the staggered stopping rule (api), and the regularised surface energy (output).
@@ -3088,7 +3093,11 @@ def test_p2_names_are_legal_with_their_unit_and_places():
         assert units.quantity(name).places == ("result",) and units.quantity(name).unit == unit, name
     assert units.quantity("minimum_electric_potential").unit == units.quantity("maximum_electric_potential").unit == "V"
     assert units.quantity("admittance_per_depth").complex
-    assert len(units._ENTRIES) == 884 and len(names) == 1173
+    # galerkin.semiconductor's impact ionisation adds the four Chynoweth coefficients (material, api): 884 and 1173
+    # until then.
+    assert units.quantity("electron_impact_ionisation_critical_field").places == ("material", "api")
+    assert units.q("1231 kV/cm", "electron_impact_ionisation_critical_field") == 1.231e8
+    assert len(units._ENTRIES) == 888 and len(names) == 1177
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
