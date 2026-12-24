@@ -278,8 +278,10 @@ def absorption(doc, path, at, frequencies, pressures, mean, velocity, impedance,
         if spread > LARGEST_VARIATION:
             note(doc, "W-ABSORPTION-PLANE-WAVE", f"{path}.absorption", accept=accepted(doc, path, "absorption"), message=
                  f"at {f:.6g} Hz the {'normal velocity' if held else 'pressure'} on {at!r} differs from its mean by up to "
-                 f"{100 * spread:.3g} % of the incident wave's, so the sound there is not a plane wave and no sound_absorption_coefficient is given: "
-                 "move the boundary away from the absorber")
+                 f"{100 * spread:.3g} % of the incident wave's, so " + (
+                     "the sound there is not a plane wave, or the mesh is too coarse for the velocity there, and no sound_absorption_coefficient is "
+                     "given: move the boundary away from the absorber, refine the mesh, or drive it with outward_normal_velocity" if held else
+                     "the sound there is not a plane wave and no sound_absorption_coefficient is given: move the boundary away from the absorber"))
             out.append(None)
             continue
         with np.errstate(divide="ignore", invalid="ignore"):
