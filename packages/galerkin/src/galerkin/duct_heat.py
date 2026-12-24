@@ -180,7 +180,8 @@ class HeatingSamplingWarning(UserWarning):
     """The steps of ``solve_duct_heat_entry`` missed a part of a heating, or of a wall temperature, given as a callback.
 
     ``name`` is the argument and its tag, ``interval`` the two places in m between which most is missing, and
-    ``missed`` that part, signed, over the whole (what was put in minus what the callback holds).
+    ``missed`` that part, signed, over the whole (what was put in minus what the callback holds). For a source it is the
+    sum of the absolute differences over the section, so heat in the wrong place counts too.
     """
 
     def __init__(self, message, name=None, interval=None, missed=None):
@@ -513,7 +514,7 @@ def solve_duct_heat_entry(flow, *, positions, inlet_temperature, thermal_conduct
     next by more than half of its largest value; a given temperature or the source counts too.
     ``HeatingSamplingWarning`` appears when the steps put in more than 1 % too much or too little of what a callback
     holds in an interval: a peak between two positions is not seen otherwise, and one narrower than a fiftieth of an
-    interval not even so.
+    interval not even so. A source is compared over the section by both, not by its sum.
     ``DuctHeatEntryResult.developed_length`` uses 5 % of the developed temperature above the bulk of every heated wall
     and of the hottest wall point. Raises TypeError for text and for JAX or PyTorch values, ValueError for other bad
     input.
@@ -561,7 +562,7 @@ def solve_duct_heat_entry(flow, *, positions, inlet_temperature, thermal_conduct
              **{f"prescribed_temperature[{tag!r}]": lambda z, value=value: value(z)-inlet
                 for tag, value in fixed.items()}}
     if steady_source is None:
-        asked["heat_source_density"] = lambda z: float(source_at(z)[0].sum())
+        asked["heat_source_density"] = lambda z: source_at(z)[0]                 # over the section, not its sum alone
 
     def heating_at(z):
         """(the walls' heating {name: value}, held temperatures, W/m in the liquid, load, values of ``asked``) at z."""
@@ -570,7 +571,7 @@ def solve_duct_heat_entry(flow, *, positions, inlet_temperature, thermal_conduct
         source, liquid_source = source_at(z)
         given = [*walls.values(), *uniform, *(value(z)-inlet for value in fixed.values())]
         if steady_source is None:
-            given.append(float(source.sum()))
+            given.append(source)
         load = constant+source+section.flux_load(walls)
         for unknown, value in zip(first, uniform, strict=True):
             load[unknown] += value
@@ -585,7 +586,7 @@ def solve_duct_heat_entry(flow, *, positions, inlet_temperature, thermal_conduct
     wall_nusselt = {tag: np.full(shape, np.nan)
                     for tag in [*fluxes, *(t for tags, _f in groups for t in tags), *fixed]}
     supplied, gross, gap, z = 0.0, 0.0, 0.0, 0.0
-    history = []                                   # (interval, step, end, the values of ``asked`` at the two stages)
+    history = _Asked(places, asked)
     last = None
     for k, place in enumerate(places):
         if place > 0:
@@ -609,7 +610,7 @@ def solve_duct_heat_entry(flow, *, positions, inlet_temperature, thermal_conduct
                 heat = step*((1-_GAMMA)*early+_GAMMA*late)
                 supplied, gross = supplied+float(heat.sum()), gross+float(abs(heat.sum()))
                 temperature, z = new, z+step
-                history.append((k, step, end, before, now))
+                history.step(k, step, end, before, now)
             z = float(place)
             march.forget()
             bulk = float(bulk_row@temperature)
@@ -627,13 +628,12 @@ def solve_duct_heat_entry(flow, *, positions, inlet_temperature, thermal_conduct
 
     area = float(section.area[section.liquid].sum())
     peclet = abs(section.net)/area*flow.hydraulic_diameter/section.mean_conductivity()
-    _warn_of_conduction(peclet, history, list(asked))
+    _warn_of_conduction(peclet, history)
     _warn_of_sampling(places, history, asked)
     values = out["temperature"]
     bulk = values@bulk_row
     walls = [section.wall_means(value) for value in values]
-    given = np.array([now for *_rest, now in history])
-    steady = not fixed and steady_source is not None and bool(np.all(abs(given-given[:1]) <= 1e-12*abs(given)))
+    steady = not fixed and steady_source is not None and history.steady
     developed = None
     if steady:
         rise = solve_duct_heat(
@@ -675,15 +675,38 @@ def _local_nusselt(section, out, k, walls, fixed, holder, reaction, temperature,
             out[tag][k] = np.nan if number is None else number
 
 
-def _warn_of_conduction(peclet, history, names):
+class _Asked:
+    """What the steps read from the callbacks. A value is a number, or the load of the source over the section."""
+
+    def __init__(self, places, names):
+        self.names, self.put = list(names), [np.zeros(len(places), dtype=object) for _name in names]
+        self.ends, self.sizes, self.changes = [], [], []                   # of every step; sums of absolute values
+        self.first = self.last = None
+        self.steady = True
+
+    def step(self, k, length, end, before, now):
+        for put, early, late in zip(self.put, before, now, strict=True):
+            put[k] = put[k]+length*((1-_GAMMA)*early+_GAMMA*late)
+        self.ends.append(end)
+        self.sizes.append([float(np.sum(abs(value))) for value in now])
+        change = [0.0 if self.last is None else float(np.sum(abs(value-old)))
+                  for value, old in zip(now, self.last or now, strict=True)]
+        self.changes.append(change)
+        self.last, self.first = now, self.first or now
+        self.steady &= all(np.all(abs(value-old) <= 1e-12*abs(value))
+                           for value, old in zip(now, self.first, strict=True))
+
+
+def _warn_of_conduction(peclet, history):
     reasons, position = [], None
     if peclet < LEAST_PECLET:
         reasons.append(f"the Peclet number is {peclet:.3g}, below {LEAST_PECLET:g}")
-    values = np.array([now for *_rest, now in history]).reshape(len(history), len(names))
-    for name, value in zip(names, values.T, strict=True):
-        jumps = np.flatnonzero(abs(np.diff(value)) > JUMP*abs(value).max())
+    shape = len(history.ends), len(history.names)
+    sizes, changes = np.array(history.sizes).reshape(shape), np.array(history.changes).reshape(shape)
+    for name, size, change in zip(history.names, sizes.T, changes.T, strict=True):
+        jumps = np.flatnonzero(change > JUMP*size.max())
         if len(jumps):
-            position = history[jumps[0]][2]
+            position = history.ends[jumps[0]-1]
             reasons.append(f"{name} jumps at about {position:.4g} m")
             break
     if reasons:
@@ -701,28 +724,28 @@ def _warn_of_sampling(places, history, asked):
     inside = ((np.arange(PARTS)[:, None]+(1+t)/2)/PARTS).ravel()
     weight = np.tile(w, PARTS)/(2*PARTS)
     starts, ends = np.concatenate([[0.0], places[:-1]]), places
-    put = np.zeros((len(places), len(asked)))
-    for k, step, _end, before, now in history:
-        put[k] += step*((1-_GAMMA)*np.array(before)+_GAMMA*np.array(now))
     worst = None
-    for j, (name, value) in enumerate(asked.items()):
-        held, size, largest = np.zeros(len(places)), 0.0, 0.0
+    for (name, value), put in zip(asked.items(), history.put, strict=True):
+        missed, net, size, largest = np.zeros(len(places)), np.zeros(len(places)), 0.0, 0.0
         for k in np.flatnonzero(ends > starts):
-            sampled = np.array([value(starts[k]+(ends[k]-starts[k])*x) for x in inside])
-            held[k] = (ends[k]-starts[k])*float(weight@sampled)
-            size += (ends[k]-starts[k])*float(weight@abs(sampled))
-            largest = max(largest, float(abs(sampled).max()))
+            length, held = ends[k]-starts[k], 0.0
+            for x, part in zip(inside, weight, strict=True):
+                now = value(starts[k]+length*x)
+                held, whole = held+length*part*now, float(np.sum(abs(now)))
+                size, largest = size+length*part*whole, max(largest, whole)
+            missed[k], net[k] = np.sum(abs(put[k]-held)), np.sum(put[k]-held)
         whole = largest*ends[-1] if name.startswith("prescribed_temperature") else size
-        missed = (put[:, j]-held)/whole if whole > 0 else np.zeros(len(places))
-        k = int(np.argmax(abs(missed)))
-        if abs(missed[k]) > MISSED and (worst is None or abs(missed[k]) > abs(worst[2])):
-            worst = name, k, float(missed[k])
+        if whole > 0:
+            k = int(np.argmax(missed))
+            if missed[k] > MISSED*whole and (worst is None or missed[k]/whole > abs(worst[2])):
+                worst = name, k, float(np.copysign(missed[k], net[k])/whole), abs(net[k]) < missed[k]/2
     if worst is not None:
-        name, k, missed = worst
+        name, k, missed, moved = worst
         interval = float(starts[k]), float(ends[k])
+        how = ("in the wrong part of the section" if moved else f"too {'much' if missed > 0 else 'little'}")
         warnings.warn(HeatingSamplingWarning(
             f"the steps did not follow {name} between {interval[0]:.4g} and {interval[1]:.4g} m: they put in "
-            f"about {100*abs(missed):.2f} % of the whole too {'much' if missed > 0 else 'little'}. Give more positions "
+            f"about {100*abs(missed):.2f} % of the whole {how}. Give more positions "
             "there, at least four across a peak and one at every jump", name, interval, missed), stacklevel=3)
 
 
