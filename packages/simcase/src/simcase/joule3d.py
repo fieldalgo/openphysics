@@ -722,8 +722,11 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
         except ValueError as exc:
             raise solver_refusal(doc, exc) from exc
     t_solve = time.perf_counter() - t0
-    from . import convection_corner
+    from . import conductivity_resolution, convection_corner, edge_curvature
     convection_corner.flag(doc, hmesh, hkw, heat.temperature)
+    edge_curvature.flag(doc, mesh, hkw, heat.temperature, electric.joule_power_density)
+    conductivity_resolution.flag_electrical(doc, mesh, ekw["electrical_conductivity"], electric.electric_field, heat.temperature,
+                                            t3._region_materials(doc, mesh))
     result = Joule3DRunResult(doc, mesh, electric, heat, route, ekw, hkw, by_key, terminals,
                               {"mesh": t_mesh, "solve": t_solve}, built, nonlinear)
     balance = result.balance()
