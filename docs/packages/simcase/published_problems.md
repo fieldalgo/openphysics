@@ -132,7 +132,9 @@ is compared with 0.590 at that point. A review solved Biot's equations for a hal
   usual definition; the formula in the source's footnote would halve it. **R/Q depends on how near the resonance the port drives:** 56.1 Ω, the value to compare, was found 0.013 MHz above it. *Post hoc*, the mean of 0.1 MHz below and above, where the field of the port
   itself cancels, is 56.6 Ω (−1.6 %), and the document does that. Its frequencies fit the resonance of its own mesh: on a finer mesh, whose resonance lies 0.2 MHz higher, they must be moved, or R/Q comes out at 63.1 Ω.
 - The meshes and time steps of `slot_conductor`, `microstrip`, `flat_bars`, `strip_load_consolidation`, `water_table_recharge` and `tesla_cell` are shipped at twice the size of the fine ones in the table; `--fine` does not change them.
-  `strip_load_consolidation` also takes steps five times as long after a tenth of its time, and `piezoelectric_strip` has elements of 0.085 mm instead of 0.0625 mm (−1.6 and −1.5 %).
+  `strip_load_consolidation` also takes steps five times as long after a tenth of its time.
+- `piezoelectric_strip` is shipped with ten-node elements of 0.25 mm: 27.376 V and 0.2191 1/m, within 0.02 % (*post hoc*). The table has the linear elements of 0.0625 mm
+  that the bound was fixed for.
 
 Where a source quotes another, we read only the one that quotes. No figure is copied; of the tables the script holds only the numbers that it compares, 24 for `strip_load_consolidation`. `tests/simcase/test_published_problems.py` runs the documents as shipped;
 `duct_startup`, `pollu`, `square_cylinder_shedding` and `taylor_cylinder` are marked `slow`.

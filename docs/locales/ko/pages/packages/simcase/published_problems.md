@@ -132,7 +132,9 @@ python examples/simcase/published_problems.py felix_brick --fine          # 이 
   원문 각주의 식으로는 그 절반이 됩니다. **R/Q는 포트가 공진에 얼마나 가까이서 구동하는지에 따라 달라집니다.** 비교할 값 56.1 Ω은 공진보다 0.013 MHz 위에서 얻었습니다. *사후*에 0.1 MHz 아래와 위의 평균을 내면 포트 자신의 장이
   상쇄되어 56.6 Ω(−1.6 %)이며, 문서는 이렇게 합니다. 문서의 주파수는 그 메시의 공진에 맞춘 것입니다. 메시를 줄이면 공진이 0.2 MHz 올라가므로 주파수도 옮겨야 하고, 그대로 두면 R/Q가 63.1 Ω으로 나옵니다.
 - `slot_conductor`, `microstrip`, `flat_bars`, `strip_load_consolidation`, `water_table_recharge`, `tesla_cell`은 표의 고운 메시보다 요소와 시간 간격이 두 배인 채로 들어 있고, `--fine`은 이 문서들을 바꾸지 않습니다.
-  `strip_load_consolidation`은 전체 시간의 10분의 1이 지난 뒤 시간 간격도 다섯 배 길고, `piezoelectric_strip`의 요소는 0.0625 mm가 아니라 0.085 mm입니다(−1.6, −1.5 %).
+  `strip_load_consolidation`은 전체 시간의 10분의 1이 지난 뒤 시간 간격도 다섯 배 깁니다.
+- `piezoelectric_strip`은 0.25 mm의 10절점 요소로 들어 있습니다. 27.376 V와 0.2191 1/m으로 0.02 % 안입니다(*사후*). 표에는 기준을 정할 때의 0.0625 mm
+  선형 요소를 적었습니다.
 
 출처가 다른 문헌을 인용한 경우 우리가 읽은 것은 인용한 쪽뿐입니다. 그림은 옮기지 않았고, 표에서는 비교하는 수만 스크립트에 넣었습니다(`strip_load_consolidation`은 24개). `tests/simcase/test_published_problems.py`는 들어 있는 그대로의 문서를 돌리며,
 `duct_startup`, `pollu`, `square_cylinder_shedding`, `taylor_cylinder`에는 `slow` 표시가 있습니다.

@@ -342,7 +342,7 @@ CASES = {
         "potential at 3 mm, 1 period": (-0.867, "A", "0.0756"), "potential at 6 mm, 1 period": (0.0, "A", "0.0756")}, None, 1),
     "microstrip": (microstrip, {"capacitance": (176.92, "pF/m", 0.015)}, None, 1),
     "flat_bars": (flat_bars, {"force on the left bar": (9.716, "mN/m", 0.005), "force on the right bar": (9.716, "mN/m", 0.005)}, None, 1),
-    "piezoelectric_strip": (piezoelectric_strip, {"voltage from the face to the middle": (27.379, "V", 0.03), "curvature": (0.2191, "1/m", 0.03)}, None, 10),
+    "piezoelectric_strip": (piezoelectric_strip, {"voltage from the face to the middle": (27.379, "V", 0.03), "curvature": (0.2191, "1/m", 0.03)}, None, 2),
     "strip_load_consolidation": (strip_load_consolidation, {
         **{f"depth {z}": (p, "", "0.04") for z, p in ((1, 0.57), (1.5, 0.44), (2, 0.35), (2.5, 0.295), (3, 0.26), (3.5, 0.236), (4, 0.22), (4.5, 0.208), (5, 0.2))},
         **{f"time {t}": (p, "", "0.04") for t, p in ((0.01, 0.77), (0.02, 0.8), (0.03, 0.79), (0.05, 0.73), (0.09, 0.615), (0.1, 0.59), (0.2, 0.42), (0.3, 0.33),
