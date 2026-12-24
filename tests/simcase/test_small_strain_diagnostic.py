@@ -133,3 +133,12 @@ def test_a_column_above_its_buckling_load():
         data["physics"]["plate"]["traction"] = {"right": [f"{-thrust} MPa", f"{-side*tip} MPa"]}
         notes = found(data)
         assert [said in d.message for d in notes] == [True]*(said is not None)
+
+
+def test_blocks_of_cells_change_nothing(monkeypatch):
+    from galerkin import box_mesh
+    mesh = box_mesh(1.0, 1.0, 1.0, 5, 4, 3)
+    moved = np.sin(3*mesh.nodes)*0.1
+    whole = _small_strain.deformation(mesh.nodes, mesh.tets, moved)
+    monkeypatch.setattr(_small_strain, "BLOCK", 7)
+    assert _small_strain.deformation(mesh.nodes, mesh.tets, moved) == whole
