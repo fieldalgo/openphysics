@@ -22,16 +22,16 @@ nt T/L^2, p L T^2/M; slow):
   and c_f bit-identical to the base run and the step count equal. Asserted as registered.
 - U2 (test_u2_powers_of_ten_regression_pins): at 1e-3 and 1e3 for each of L, T, M: the step count equal and
   velocity, nt, p and c_f within 1e-8. Recorded (registered_met), not asserted; the misses are in
-  docs/validation/registered-not-met.md. The test asserts a regression pin fixed after the measurement (post hoc),
-  every field within 1e-7, which only catches a regression and is not an accuracy gate. The step count is recorded,
+  docs/validation/registered-not-met.md. For M the test asserts the registered 1e-8; for L and T a regression pin fixed
+  after the measurement (post hoc), 1e-7, which only catches a regression and is not an accuracy gate. The step count is recorded,
   not compared: it differs between CPU kernels (26 steps for the base on one, 34 on another).
 
 The step control uses the momentum block alone, chosen after measurement (post hoc; rans.md, Unit invariance).
 
 U1 and U4 of the penalty fix were recorded as registered and not met at the default stopping tolerance (velocity
 1.6e-8, nt 7.8e-8, p/k 3.9e-9). With the step control and the linear solves in the units of each block they agree
-within 3.3e-13, and bit for bit at 2^+-10. The asserted bound for them, REGRESSION = 1e-7, is a regression limit, not
-the registered criterion: before the penalty fix the differences were 1e-2 to 1.
+within 4.3e-13 (OpenBLAS's Haswell and SkylakeX kernels), and bit for bit at 2^+-10. The tests assert the registered
+1e-8.
 """
 import functools
 import numpy as np
@@ -43,8 +43,7 @@ from galerkin.rans import solve_rans_spalart_allmaras_2d
 
 NU = 2e-7
 REGISTERED = 1e-8
-U2_PIN_RELATIVE = 1e-7          # U2 regression pin (post hoc), not an accuracy gate
-REGRESSION = 1e-7               # a regression limit; the registered criterion is REGISTERED (not met, see above)
+U2_PIN_RELATIVE = 1e-7          # U2 regression pin of L and T (post hoc), not an accuracy gate
 CF_M2_RHO1 = 2.72039757e-3      # c_f(0.97) on M2 at rho = 1 from the default start, measured before the fix
 
 
@@ -110,9 +109,9 @@ def test_u2_powers_of_ten_regression_pins(unit_base, unit, factor, record_proper
     record_property("steps", (r["steps"], unit_base["steps"]))
     record_property("relative_differences", diffs)
     record_property("registered_met", r["steps"] == unit_base["steps"] and all(v <= REGISTERED for v in diffs.values()))
-    # a regression pin set after the measurement (post hoc), not the registered criterion and not an accuracy gate;
-    # the step count is recorded above, not compared (it depends on the CPU kernel)
-    assert all(v <= U2_PIN_RELATIVE for v in diffs.values()), diffs
+    # M meets the registered criterion; for L and T a regression pin set after the measurement (post hoc), not the
+    # registered criterion and not an accuracy gate. The step count is recorded above, not compared (it depends on the kernel)
+    assert all(v <= (REGISTERED if unit == "M" else U2_PIN_RELATIVE) for v in diffs.values()), diffs
 
 
 @functools.lru_cache(maxsize=None)
@@ -144,7 +143,7 @@ def test_u1_mass_unit(density, record_property):
     diffs = _relative(m1(density), m1(1.0), density)
     record_property("relative_differences", diffs)
     record_property("registered_met", all(v <= REGISTERED for v in diffs.values()))
-    assert all(v <= REGRESSION for v in diffs.values()), diffs
+    assert all(v <= REGISTERED for v in diffs.values()), diffs
 
 
 @pytest.mark.slow
@@ -153,7 +152,7 @@ def test_u1_mass_unit_more_scales(density, record_property):
     diffs = _relative(m1(density), m1(1.0), density)
     record_property("relative_differences", diffs)
     record_property("registered_met", all(v <= REGISTERED for v in diffs.values()))
-    assert all(v <= REGRESSION for v in diffs.values()), diffs
+    assert all(v <= REGISTERED for v in diffs.values()), diffs
 
 
 @pytest.mark.slow
@@ -162,7 +161,7 @@ def test_u4_real_density(density, record_property):
     diffs = _relative(m1(density), m1(1.0), density)
     record_property("relative_differences", diffs)
     record_property("registered_met", all(v <= REGISTERED for v in diffs.values()))
-    assert all(v <= REGRESSION for v in diffs.values()), diffs
+    assert all(v <= REGISTERED for v in diffs.values()), diffs
 
 
 @pytest.mark.slow

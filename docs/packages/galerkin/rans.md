@@ -172,15 +172,15 @@ c_f(0.97) = 5.21e-4 against 2.720e-3 at ρ = 1 (−81 %). Air (ρ = 1.2) moved t
 
 | Check | Case | Registered | Measured | Verdict |
 |---|---|---|---|---|
-| U1 | mass unit × 1e-4, 1e4 and (slow) × 1e-3, 1e3, 2^-10, 2^10 (ρ and μ scaled, ν unchanged) | velocity, ν̃ and p/k within 1e-8 | velocity 1.59e-8, 1.60e-8, 1.45e-8, 1.60e-8, 1.56e-8, 1.60e-8; ν̃ 7.82e-8, 7.85e-8, 7.15e-8, 7.85e-8, 7.67e-8, 7.85e-8; p/k 3.5e-9 to 3.9e-9 | registered, not met |
-| U4 | ρ = 998 and 1.2, the same ν | as U1 | water: velocity 1.60e-8, ν̃ 7.83e-8, p/ρ 3.91e-9; air: 4.5e-10, 2.2e-9, 1.6e-10 | registered, not met (water); met (air) |
+| U1 | mass unit × 1e-4, 1e4 and (slow) × 1e-3, 1e3, 2^-10, 2^10 (ρ and μ scaled, ν unchanged) | velocity, ν̃ and p/k within 1e-8 | at most 4.3e-13; at first velocity 1.45e-8 to 1.60e-8, ν̃ 7.15e-8 to 7.85e-8, p/k 3.5e-9 to 3.9e-9 (see below) | met |
+| U4 | ρ = 998 and 1.2, the same ν | as U1 | water 2.2e-13, air 3.2e-13; at first water: velocity 1.60e-8, ν̃ 7.83e-8, p/ρ 3.91e-9; air: 4.5e-10, 2.2e-9, 1.6e-10 (see below) | met |
 | U4 | ρ = 998 on M2 | no wall point with c_f < 0; c_f(0.97) within 1e-6 of 2.72039757e-3 (ρ = 1, measured before the fix) | 0 points; 2.7203975713e-3 | met |
 
-The differences that remain are of the size the stopping tolerance allows: the run at ρ = 1 stops at a normalized
-residual of 6.8e-9, the others below 1e-10. With the tolerance tightened to 1e-12 in a study (not a solver
-option), they fall to at most 1.3e-11 in velocity and 3.2e-10 in ν̃. The tests assert 1e-7 as a regression limit. The
-next action is a stopping test and a step control that measure each block of the residual in its own units,
-registered separately.
+**U1 and U4 (water) missed 1e-8 at first and hold it now** (measured again 2026-12-24 with OpenBLAS's Haswell and
+SkylakeX kernels). The first differences were of the size the stopping tolerance allows: the run at ρ = 1 stopped at a
+normalized residual of 6.8e-9, the others below 1e-10. With the tolerance tightened to 1e-12 in a study (not a solver
+option), they fell to at most 1.3e-11 in velocity and 3.2e-10 in ν̃. The step control and linear solves of the next
+section closed them. The threshold is the registered one, and the tests assert it.
 
 #### Step control and linear solves in the units of each block (2026-12-22)
 
@@ -212,13 +212,13 @@ The step control and the linear solves above now take the equations in their own
 | U2 | T × 1e3 | as above | 22 steps; velocity 1.39e-8, ν̃ 6.7e-8 | registered, not met |
 
 - **U1 and U4 above, judged again with these changes:** the mass unit × 1e-4, 1e4, 1e-3, 1e3, water and air now
-  agree within 3.3e-13 in velocity, ν̃ and p, and bit for bit at 2^±10. On M2, water has no reversed flow and
-  c_f(0.97) = 2.72039757133e-3. The earlier verdicts stay recorded above.
+  agree within 4.3e-13 in velocity, ν̃ and p, and bit for bit at 2^±10. On M2, water has no reversed flow and
+  c_f(0.97) = 2.72039757133e-3. The first values stay recorded above.
 - **The U2 misses come from the stopping test:** a decimal unit change perturbs the rounding of the iteration, which
   crosses the stopping tolerance a few steps earlier, at differences of the size that tolerance allows.
   - Without AVX-512 the same cases take 25 to 28 steps against 34, and agree within 1e-9.
-  - The test asserts a regression pin fixed after the measurement (post hoc), not an accuracy gate: every field
-    within 1e-7. The step count is recorded and not compared, because it differs between CPU kernels.
+  - For L and T the test asserts a regression pin fixed after the measurement (post hoc), not an accuracy gate: every
+    field within 1e-7. For M it asserts the registered 1e-8. The step count is recorded and not compared, because it differs between CPU kernels.
 - **The RANS checks above:** every recorded value moves by at most 1.4e-6 relative (T2) and no verdict changes. The
   flat plate takes 26 and 10 steps on M1 and M2 as before; the sequenced M3 takes 20 instead of 15.
 
