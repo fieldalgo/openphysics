@@ -926,6 +926,35 @@ class _Problem:
         """``int c_i dA`` per species (``_integral``)."""
         return _integral(self, c)
 
+    def negative_point(self, c, time, i, node):
+        """Where species ``i`` is at its minimum, for ``NegativeConcentrationWarning``: the node's ``position`` (m),
+        the largest cell Peclet number of the triangles at it (``supg_tau``'s, at ``time``), the smallest
+        ``diffusivity`` there (the mean of the tensor's diagonal) and the ``length`` h, the longest edge there."""
+        geo = self.geo
+        at = np.flatnonzero(np.any(geo.triangles == node, axis=1))
+        _, ucen, _ = self.velocity.at(time)
+        speed = np.linalg.norm(ucen[at], axis=1)
+        length = p1.streamline_length(geo.gradients[at], ucen[at])
+        with np.errstate(invalid="ignore", divide="ignore"):
+            unit = np.where(speed[:, None] > 0, ucen[at] / np.where(speed > 0, speed, 1.0)[:, None], 0.0)
+        du = _einsum("ti,tij,tj->t", unit, self.tensor[i][at], unit)
+        du = np.where(speed > 0, du, self.tensor[i][at][:, 0, 0])
+        _, pe = p1.supg_tau(speed, length, du, np.zeros(len(at)))
+        nodes = np.asarray(self.mesh.nodes, dtype=float)
+        corners = nodes[geo.triangles[at]]
+        edges = np.linalg.norm(corners - np.roll(corners, 1, axis=1), axis=2)
+        diagonal = np.einsum("tii->t", self.tensor[i][at]) / 2.0
+        return {"position": tuple(float(x) for x in nodes[node]), "peclet": float(pe.max(initial=0.0)),
+                "diffusivity": float(diagonal.min()), "length": float(edges.max())}
+
+    def given_maximum(self, i, initial):
+        """The largest value given for species ``i``: its prescribed concentrations and, in a transient run, its
+        ``initial`` state (an ``(S N,)`` array); None when nothing is given."""
+        values = [float(np.max(v)) for (j, _tag), (_n, v) in self.dirichlet.items() if j == i and np.size(v)]
+        if initial is not None:
+            values.append(float(np.max(np.asarray(initial).reshape(self.S, self.N)[i])))
+        return max(values) if values else None
+
     def length(self):
         """The square root of the domain's area (the steady start's diffusion level)."""
         return float(np.sqrt(np.sum(self.geo.area)))
