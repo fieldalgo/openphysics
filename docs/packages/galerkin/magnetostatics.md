@@ -103,20 +103,25 @@ residual check (`1e-10`).
 In a plane a constant of `A` has no field, and next to a material of much higher permeability the
 differences of `A` that give the small `B` can be smaller than the rounding of `A`. Each component is
 therefore solved for `A` less its held value nearest zero. After the linear solve (P1 and P2) the
-residual is taken from the potential differences. Where it is above `1e-10` of the terms it adds up, the
-solve is corrected until it is rounding: the correction stays an array of its own, and `B`, the energy and
-the force come from the differences of both. Against the same discrete problem in 80-bit arithmetic, over
-3,200 random problems with permeability ratios up to 1e12 and layers down to 1e-6 of a cell, `B` in each
-material is within 1.1e-4 of the largest `B` there (within 1e-8 for ratios up to 1e6), except for 10
-problems that are refused. Before, 143 of them were wrong by more than 1 % without a message.
+residual is taken from the potential differences. Where it is above `1e-10` of the terms it adds up, or
+the permeabilities of the mesh span more than 1e8, the solve is corrected until the residual, summed element by
+element, is rounding: the correction stays an array of its own, and `B`, the energy and the force come from the
+differences of both. Against the same discrete problem in 80-bit arithmetic, over 3,200 random problems with
+permeability ratios up to 1e12 and layers down to 1e-6 of a cell, `B` in each material is within 8.3e-6 of the
+largest `B` there (within 1e-8 for ratios up to 1e6), except for 13 problems that are refused. Before, 143 of
+them were wrong by more than 1 % without a message. Of 2,663 problems with permeabilities near 1 beside 1e11 or 1e12
+and several thin layers each, 91 are refused and the others are within 2.8e-4 of a reference in 60 digits, where the
+material has a field at all; 350 were wrong before.
 
-- Registered, not met: no answer that was right moves by more than 1e-9. Of the 3,057 that were right to 1 %, 664 moved
+- Registered, not met: no answer that was right moves by more than 1e-9. Of the 3,057 that were right to 1 %, 770 moved
   more.
-- Registered, not met: no answer ends farther from the reference than before. 5 of the 3,057 did, the largest from
-  4.3e-5 to 4.6e-5, all at ratios above 7e6.
+- Registered, not met: no answer ends farther from the reference than before. 9 of the 3,057 did, the largest from
+  8.2e-7 to 4.5e-6, all at ratios above 7e6.
+- Registered, not met: no answer that was right is refused. None of the 3,200 is, but 1 of the 2,663 is, at a ratio of
+  1e11.
 
-The 664 were themselves farther than 1e-9 from the reference; the 2,267 that were right to 1e-9 moved by less than
-1e-9. The 5 pass the check of the residual, and only the constant taken off `A` changed their rounding.
+The 770 were themselves farther than 1e-9 from the reference; the 2,267 that were right to 1e-9 moved by less than
+1e-9. Most of the 9 are driven by currents whose last digit already moves the field that much.
 
 ## Refusals
 
@@ -131,7 +136,7 @@ Each raises a `ValueError` (a `str` for a quantity raises `TypeError`):
   (`A_phi = c / r` is then free); `reference_magnetic_vector_potential` in an axisymmetric solve;
 - `relative_permeability <= 0`, complex, nonfinite, boolean or an element array; a region
   table that does not match `mesh.region_names` exactly;
-- a planar linear solve whose residual stays above `1e-10` after the corrections: the permeabilities, with
+- a planar linear solve whose residual stays above `1e-14` after the corrections: the permeabilities, with
   the thinness of the elements beside them, are further apart than double precision resolves (the message
   gives their ratio);
 - conductors that share an element, name unknown regions or have no elements;
