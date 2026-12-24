@@ -50,7 +50,7 @@ spectral_displacement=None)` holds one spectrum:
 
 Every prescribed (zero) displacement component moves with the base: a rigid translation along
 `excitation_direction`, as in [random vibration](random_vibration3d.md). The lowest `mode_count` modes
-φᵢ of the P1 tetrahedral model are mass-normalized under consistent mass. Each mode is used as follows:
+φᵢ of the tetrahedral model (linear, or ten-node on a `QuadraticMesh3D`) are mass-normalized under consistent mass. Each mode is used as follows:
 
 - participation factor Γᵢ = φᵢᵀ (M r), and effective mass Γᵢ²;
 - peak modal coordinate qᵢ = Γᵢ Sa(fᵢ) / ωᵢ² = Γᵢ Sd(fᵢ), signed by Γᵢ;
@@ -180,7 +180,7 @@ displacement prescribed on every node.
 - Only SRSS and CQC. There is no rigid/periodic partition (Gupta, Lindley–Yow), absolute sum, grouping or
   double-sum rule. The missing-mass term is always combined by SRSS.
 - No building-code spectrum shapes: give the breakpoints.
-- P1 tetrahedra only. Bending stresses near supports converge slowly.
+- Linear tetrahedra are too stiff in bending: use a straight-sided `QuadraticMesh3D`, whose stresses are the volume means of each element. Stresses near supports converge slowly.
 - No combined von Mises or principal stress.
 - Not available from Studio. In simcase documents it is
   [`mechanics.response_spectrum3d`](../simcase/mechanics_response_spectrum3d.md).

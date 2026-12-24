@@ -25,8 +25,9 @@ RESPONSE_SPECTRUM_CANTILEVER = {'openphysics': '0.3',
                                                                      'values': [3.0, 3.0, 7.5, 7.5, 0.9]}},
                        'mode_count': 8,
                        'combination': 'cqc',
-                       'zero_period_acceleration': '3 m/s^2'}},
- 'mesh': {'element_size': '7.3 mm'}}
+                       'zero_period_acceleration': '3 m/s^2',
+                       'element_order': 2}},
+ 'mesh': {'element_size': '20 mm'}}
 
 RANDOM_VIBRATION_CANTILEVER = {'openphysics': '0.3',
  'name': 'Cantilever on a shaker',
@@ -49,8 +50,9 @@ RANDOM_VIBRATION_CANTILEVER = {'openphysics': '0.3',
                                                                'values': [0.9617, 3.847, 3.847, 0.6732]},
                         'modal_damping_ratio': 0.02,
                         'mode_count': 6,
-                        'response_points': {'tip': ['120 mm', '0 mm', '0 mm']}}},
- 'mesh': {'element_size': '1.6 mm'}}
+                        'response_points': {'tip': ['120 mm', '0 mm', '0 mm']},
+                        'element_order': 2}},
+ 'mesh': {'element_size': '4 mm'}}
 
 FATIGUE_POWER_CYCLE = {'openphysics': '0.3',
  'name': 'Bar between rigid walls, one power cycle',
