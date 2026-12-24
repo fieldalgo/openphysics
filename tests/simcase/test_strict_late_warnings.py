@@ -491,6 +491,7 @@ def test_every_engine_warning_class_a_run_can_reach_is_mapped():
         "CoarseContactWarning": "the kind gives it its own code, W-CONTACT-COARSE",
         "ConjugateHeat3DResolutionWarning": "the kind gives it its own codes, for the cell Peclet number and W-TEMPERATURE-OUTSIDE-DATA",
         "ConjugateHeatResolutionWarning": "as ConjugateHeat3DResolutionWarning",
+        "ContactPressureWarning": "the kind gives it its own code, W-CONTACT-PRESSURE",
         "ContactStepEquilibriumWarning": "contact at finite strain in 2D: no document type",
         "ContactStepHalvingWarning": "as ContactStepEquilibriumWarning",
         "CrackBandExperimentalWarning": "the kind gives it its own code, W-LAMINATE-DAMAGE-EXPERIMENTAL",
