@@ -72,7 +72,7 @@ quarter of them, for a sample with two planes of symmetry along the axes. For th
 
 ## Flush or on the floor
 
-Reported, not judged against a reference: 50 mm of foam, 0.6 × 0.6 m, diffuse field.
+Reported: 50 mm of foam, 0.6 × 0.6 m, diffuse field. The values on the floor have no reference of their own; the solver on a floor is judged with a half sphere (B14 below).
 
 | f (Hz) | flush in the floor | lying on it |
 |---|---|---|
@@ -88,6 +88,30 @@ At 1000 Hz the four open edges add a quarter. Between the two finest meshes the 
 - A square of 0.6 m at 500 Hz has 39,000 unknowns with 60 mm elements and takes seconds. The air above 3.0 × 3.6 m at 500 Hz has 190,000 unknowns: 3 GB and half a minute for the factorization.
 - A solution whose backward error is above 10⁻¹⁰ is refused.
 
+## Warnings
+
+`AcousticSampleWarning` says what makes the areas unreliable. The result is returned unchanged. The limits come from runs against the exact field of a half sphere on the floor.
+
+| Sign | Ten-node | Linear elements |
+|---|---|---|
+| longest edge in the gas and the absorbing layer, over the wavelength | 0.3 | 0.1 |
+| longest edge of the gas elements at the sample, over its largest extent | 0.7 | 0.7 |
+| gas between the sample and the absorbing layer, over the wavelength | 0.1 | 0.1 |
+| cells across the absorbing layer | 2 | 3 |
+| reflection of the layer, exp(−2 rate thickness / 3c) | 10⁻³ | 10⁻³ |
+| 2 rate thickness / 3c per cell across the layer | 12.5 | 4.5 |
+| thickness of the layer over the wavelength (thinner was never tried) | 0.02 | 0.02 |
+| absorption or scattering area below zero | any | any |
+
+The sample is here its absorbers, its cloths and plates, and hard faces that are no part of the floor. What the signs guard against, on half spheres of absorber:
+
+- **Gas elements too long for the wavelength**, 1000 Hz, radius 0.05 m. Elements of half a wavelength: absorption off by up to 17 %, scattering 17 times too large. A quarter: 3 % and 17 %. A sixth: 1.4 % and 2 %.
+- **Gas elements too long for a small sample**, 60 Hz, radius 0.05 m. Elements of 0.15 m, only 1/38 of the wavelength: absorption off by up to 13 %; of 0.067 m, 3.6 %; of 0.04 m, 1.2 %.
+- **An unfit layer**, 250 Hz, radius 0.2 m. One cell of 0.05 m: a scattering area below zero; a rate of 200 1/s in 0.5 m: scattering off by 51 to 71 %.
+- **A layer in the near field of a small sample**, 60 Hz, radius 0.05 m, with fine elements at the sample. Behind 0.05 wavelengths of gas the scattering area is off by 22 to 119 %, behind 0.1 by at most 10 %. The absorption stays right.
+
+No warning is no proof: halve the elements and compare. Too few directions, and an error of the sample's own data, give none.
+
 ## Equations
 
 Time dependence exp(−iωt). Inside the surface the unknown is the pressure p. Outside it is the scattered field p_s, with p = p_s + p_b, where p_b is the wave and its mirror image in the floor. On the surface p and its flux (1/ρ)∂p/∂n are continuous. So with the matrices A = K − ω²M of the two sides,
@@ -98,7 +122,7 @@ where p_b is taken at the nodes of the surface and n points out of it. The absor
 
 ## Validation
 
-The criteria were fixed before the runs they judge; those of B11 to B13 after a review and before their results.
+The criteria were fixed before the runs they judge; those of B11 to B16 after reviews and before their results, except the first row of B14, whose size of error was known.
 
 | Check | Threshold | Measured |
 |---|---|---|
@@ -116,10 +140,15 @@ The criteria were fixed before the runs they judge; those of B11 to B13 after a 
 | B11 two pockets, foam and an empty groove, from either side: a separate modal code for both | 1e-2 | 8e-3 |
 | B12 the held-out sample: 0.90 × 0.45 m, cloth, wool, gap, 630 Hz, 50° | 1e-2 | 2.0e-3 |
 | B13 twice as many directions | 3e-3 | 2e-4 |
+| B14 a half sphere of foam **on the floor** against its exact series, radius 0.2 m, 500 Hz, 0, 45, 80°: absorption; scattering | 1.5e-2 | 1.4e-3; 1.1e-2 |
+| B14 held out: radius 0.15 m, 700 Hz, 20 and 65°, on a mesh chosen by the warnings alone | 1.5e-2 | 1.0e-3; 2.5e-3 |
+| B15 the meshes known to give wrong numbers warn, those of this table and of the example do not | all | met |
+| B16 held out, a small sample: radius 0.04 m (0.012 wavelengths), 100 Hz, 20 and 65° | 3e-2; 1e-1 | 8e-3; 3.2e-2 |
 
 - **Registered, not met: the order B5 on the finest pair, 1.48 against 1.8.** The corner at the rim, where hard floor meets absorber, limits the order. The error there is 4·10⁻⁴.
 - Registered, not met: B4 through the far side with 20 mm elements, 1.5·10⁻³ against 10⁻³. The error is that of the flux as the test takes it, from the gradient in the last elements, and falls with the square of their size.
 - Registered, not met: for foam beside wool the absorption from opposite sides was to differ by more than 5 %; it differs by 0.9 %. The two pockets of B11 replaced that sample; there the two sides differ by a factor of 2.
+- B14 rests on the code reviewer's reference: a half sphere on a hard floor is, with its image, a fluid sphere under the wave and its image, which has an exact series. The reviewer also found the wrong numbers without a warning that B15 is about.
 - Without an absorber the absorbed power is zero to rounding, which holds for any wave and is no evidence.
-- Seventeen errors put into the code each fail a check.
+- Thirty-five errors put into the code each fail a check.
 - No measurement was compared.
