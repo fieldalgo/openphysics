@@ -130,14 +130,13 @@ error to about 1 %. The solution is not changed. [`thermal.transient3d`](thermal
 
 `simcase.time_step_error.time_error(time, values, scheme="backward_euler")` returns the estimate, computed minus true, for every value and
 time of any stored history that holds every step. `scheme="bdf2"` is for BDF2 after one backward-Euler step. At constant drive the error at a time is y″ there times
-Σh²/2 up to it; y″ is the change of the rate between neighbouring steps. Under a drive that keeps changing, or a source that is switched on or off, the estimate reads too large (5 times the error in one
-case with `heat_source_window`). Give
+Σh²/2 up to it; y″ is the change of the rate between neighbouring steps. Under a drive that changes the estimate reads too large (limits below). Give
 `memory`, the slowest decay time in s, if you know it.
 
 A single step has no neighbour. The warning then gives an upper bound, 0.28 times the change.
 
 The gates were registered before the code (2026-12-24). Each case is a random 10 mm plate or bar (2D or 3D, one or two materials), compared with the same mesh at
-16 and 32 times (3D: 8 and 16 times) as many steps, extrapolated. After the first two sets the bound on the estimate was changed twice; the table is from new cases:
+16 and 32 times (3D: 8 and 16 times) as many steps, extrapolated. The bound on the estimate was changed twice after the first two sets (post hoc); the table is from new cases:
 
 | Gate | Measured |
 |---|---|
@@ -149,6 +148,10 @@ The gates were registered before the code (2026-12-24). Each case is a random 10
 | BDF2 flow in a channel: 0.5 to 2 times the error of the velocity and the wall force | constant force 0.73 to 1.16; sudden inflow 0.77 to 2.9; inflow that changes with time 0.7 to 34: registered, not met |
 | The estimate takes at most 5 % of the solve time | at most 1 %: met |
 
+- **Limit: a drive that changes.** Prescribed temperatures that follow a sine and sources that `heat_source_window` switches read too large. On
+  180 new cases (post hoc) no error above 5 % was missed. With a sine the estimate was 0.9 to 3.3 times the error, 1.8 in the middle, and none of 10 runs less
+  than 1 % off was warned. With a switched source it was 1.1 to 27 times, 3.3 in the middle, and 15 of 18 such runs were warned. In both the message
+  says *at most about*. Compare with a run at half the steps before you spend more on them.
 - The flow gate is **registered, not met.** The velocity follows a changing inflow almost at once, so the error does not add up over the steps as the estimate assumes.
   The flow documents do not use the estimate yet; for a changing inflow compare with a run at half the step.
 
@@ -220,7 +223,7 @@ second adjacent side requires the same sequence at the shared corner.
 The shipped `transient_thermal_boundary` example (`python -m simcase example
 transient_thermal_boundary`) is a 0.05 m x 0.01 m slab at 400 K, insulated
 except for `"convection": {"right": {"heat_transfer_coefficient": "500 W/(m^2 K)", "ambient_temperature": "300 K"}}`
-(k = 50 W/(m K), c = 3.6e6 J/(m^3 K), Bi = 0.5), saved at 10, 20, 40 and 80 s.
+(k = 50 W/(m K), c = 3.6e6 J/(m^3 K), Bi = 0.5), solved and saved every 5 s to 80 s.
 Its field is one-dimensional in x and comparable with the convective slab
 series of `refsol.transient_heat_robin`; the
 [gates](#limitations-and-validation-stages) below record the measured agreement.
