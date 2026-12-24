@@ -632,18 +632,19 @@ def test_c8_strict_refuses_an_unacknowledged_warning_and_accept_takes_it_with_it
     message = str(caught.value)
     assert driver.SERIAL_CODE in message and "d = " in message and "p = " in message
     accepted = fit({"parameters": copy.deepcopy(LINE2), "data": rows(y, 0.05),
-                    "accept": [{"code": driver.SERIAL_CODE, "reason": "a slow drift of the bench"}]},
+                    "accept": {driver.SERIAL_CODE: "a slow drift of the bench"}},
                    model=line(t), strict=True)
     assert accepted.warnings[0]["acknowledged"] == "a slow drift of the bench"
     assert "(acknowledged: a slow drift of the bench)" in accepted.report()
 
 
+# accept takes the shared form of a physics entry's accept, {code: reason} (the general strict rule)
 @pytest.mark.parametrize("accept, path", [
-    ([{"code": "W-MAGNITUDE", "reason": "x"}], "accept[0].code"),
-    ([{"code": "W-FIT-CORRELATED", "reason": " "}], "accept[0].reason"),
-    ([{"code": "W-FIT-CORRELATED", "reason": "x", "curve": "A"}], "accept[0].curve"),
-    ([{"code": "W-FIT-CORRELATED", "reason": "x", "why": 1}], "accept[0]"),
-    ({"code": "W-FIT-CORRELATED"}, "accept"),
+    ({"W-MAGNITUDE": "x"}, "accept.W-MAGNITUDE"),
+    ({"W-FIT-CORRELATED": " "}, "accept.W-FIT-CORRELATED"),
+    ({"W-FIT-CORRELATED": "x" * 201}, "accept.W-FIT-CORRELATED"),
+    ({"W-FIT-CORRELATED": 1}, "accept.W-FIT-CORRELATED"),
+    ([{"code": "W-FIT-CORRELATED", "reason": "x"}], "accept"),
 ])
 def test_c8_accept_refusals(accept, path):
     with pytest.raises(FitError) as caught:
@@ -660,9 +661,17 @@ def test_c8_several_curves_strict_names_the_curve_and_accept_takes_one_curve():
         fit({"parameters": copy.deepcopy(LINE2), "curves": copy.deepcopy(curves)}, strict=True)
     assert caught.value.code == "E-FIT-STRICT" and caught.value.path == "curves[1]"
     assert "of curve B" in str(caught.value)
-    ok = fit({"parameters": copy.deepcopy(LINE2), "curves": copy.deepcopy(curves),
-              "accept": [{"code": driver.SERIAL_CODE, "curve": "B", "reason": "B drifts"}]}, strict=True)
+    curves[1]["accept"] = {driver.SERIAL_CODE: "B drifts"}            # one curve: its own accept
+    ok = fit({"parameters": copy.deepcopy(LINE2), "curves": copy.deepcopy(curves)}, strict=True)
     assert [w["acknowledged"] for w in ok.warnings if w["code"] == driver.SERIAL_CODE] == ["B drifts"]
+    del curves[1]["accept"]                                              # every curve: the spec's accept
+    every = fit({"parameters": copy.deepcopy(LINE2), "curves": copy.deepcopy(curves),
+                 "accept": {driver.SERIAL_CODE: "the bench drifts"}}, strict=True)
+    assert [w["acknowledged"] for w in every.warnings if w["code"] == driver.SERIAL_CODE] == ["the bench drifts"]
+    curves[0]["accept"] = {"W-MAGNITUDE": "x"}
+    with pytest.raises(FitError) as caught:
+        fit({"parameters": copy.deepcopy(LINE2), "curves": copy.deepcopy(curves)})
+    assert caught.value.path == "curves[0].accept.W-MAGNITUDE"
 
 
 SLAB_XS = tuple(range(1, 20))
@@ -704,7 +713,7 @@ def test_c8_a_document_fit_under_strict():
     with pytest.raises(FitError) as caught:
         fit(copy.deepcopy(spec), model=copy.deepcopy(SLAB), strict=True)
     assert caught.value.code == "E-FIT-STRICT" and driver.SERIAL_CODE in str(caught.value)
-    spec["accept"] = [{"code": driver.SERIAL_CODE, "reason": "the thermocouples share a drift"}]
+    spec["accept"] = {driver.SERIAL_CODE: "the thermocouples share a drift"}
     result = fit(spec, model=copy.deepcopy(SLAB), strict=True)
     assert result.converged and flagged(result) == ["data"]
     assert result.interval_warning == driver.CORRELATED_WARNING

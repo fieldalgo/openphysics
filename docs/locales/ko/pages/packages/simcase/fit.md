@@ -50,7 +50,7 @@ result.save("out")                   # fit.json과, 맞춘 문서 model.json
 | `max_nodes` | 영역 모델의 실행마다 메시 노드 한도(기본 50,000; 없으면 `null`) |
 | `curves` | `model`과 `data` 대신: 여러 측정 곡선. [여러 곡선](#여러-곡선) 참고 |
 | `left_out` | `data`에서 뺀 점과 그 이유. [뺀 점](#뺀-점) 참고 |
-| `accept` | `strict`에서 인정하는 맞춤 자체의 경고: `[{"code": "W-FIT-CORRELATED", "curve": 이름(선택), "reason": 글}]`. [행 순서로 상관된 잔차](#행-순서로-상관된-잔차) 참고 |
+| `accept` | `strict`에서 모든 곡선에 대해 인정하는 맞춤 자체의 경고, 물리 항목 `accept`의 꼴: `{"W-FIT-CORRELATED": 이유}`. [행 순서로 상관된 잔차](#행-순서로-상관된-잔차) 참고 |
 
 - **매개변수의 `path`**는 [`sweep_point`](sweep_point.md)가 받는 물리 값이나 재료 값입니다. 물리 항목의
   물리량 하나(`physics.heat.inward_heat_flux.right`)나 로컬 재료 레코드의 스칼라 물성
@@ -299,9 +299,9 @@ J를 최적점에서 SI 매개변수에 대한 r의 야코비안, 행 m개, 매�
   더해집니다. 페이지는 같은 문장과 표시를 한국어로도 보입니다.
 - **strict와 accept.** `fit(..., strict=True)`는 인정되지 않은 `W-FIT-CORRELATED`가 있는 맞춤을 탐색 뒤에
   `FitError`(코드 `E-FIT-STRICT`, 경로 `data` 또는 `curves[c]`)로 끝냅니다. 검사에 최적점이 필요하기 때문입니다.
-  spec의 `accept`가 곡선 하나나 모두에 대해 이유와 함께 이를 인정합니다: `[{"code": "W-FIT-CORRELATED", "curve":
-  "B", "reason": "the bench drifts"}]`. `accept`는 다른 코드를 받지 않습니다. 문서 실행의 경고는 문서에서
-  인정합니다.
+  `accept`가 물리 항목 `accept`와 같은 꼴로 이유와 함께 이를 인정합니다. spec의
+  `"accept": {"W-FIT-CORRELATED": "the bench drifts"}`는 모든 곡선에, 곡선 자신의 `accept`는 그 곡선에 적용합니다.
+  `accept`는 다른 코드를 받지 않습니다(`accept.<code>`에서 거부). 문서 실행의 경고는 문서에서 인정합니다.
 
 ## 맞춤 없는 검사와 차분
 
@@ -363,6 +363,7 @@ result = fit({
 | `weight` | 0보다 큰 수(기본 1) |
 | `parameters` | 곡선의 모델이 받는 spec 매개변수의 이름 목록(각각 그 `path`에서), 또는 값을 다른 곳에 두는 문서를 위한 `{이름: 경로}`. 없으면 모든 매개변수 |
 | `left_out` | 뺀 점([뺀 점](#뺀-점) 참고) |
+| `accept` | 이 곡선만의 `{"W-FIT-CORRELATED": 이유}`([행 순서로 상관된 잔차](#행-순서로-상관된-잔차) 참고) |
 
 - **잔차.** 곡선 c의 행 i: r_i = √w_c (ŷ_i − y_i) / s_i. s_i는 행의 σ, 곡선의 `sigma`, σ가 없으면 그 곡선 자신의
   데이터 척도 d_c(퍼짐, 없으면 rms, 그것도 없으면 1)입니다. 비용은 모든 곡선에 걸친 ½ Σ r_i²입니다.
