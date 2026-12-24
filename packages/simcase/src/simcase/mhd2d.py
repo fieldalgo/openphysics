@@ -822,7 +822,6 @@ def summary_text(doc) -> str:
         if free:
             lines.append(f"  open, not walls (no velocity or traction given, so stress-free): {', '.join(free)}")
         lines.append("  a boundary without an electric condition insulates, inlets and outlets too")
-    lines += [f"  {d.code}: {d.message}" for d in doc.diagnostics if d.code == IDLE]
     lines.append(f"  element_size {shown(doc, 'mesh.element_size')}")
     return "\n".join(lines)
 
