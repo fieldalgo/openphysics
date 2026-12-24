@@ -237,7 +237,7 @@ TRANSIENT_THERMAL_BOUNDARY = {
                          'convection': {'right': {'heat_transfer_coefficient': '500 W/(m^2 K)',
                                                   'ambient_temperature': '300 K'}}}},
     'mesh': {'subdivision_count': [20, 2]},
-    'study': {'type': 'transient', 'time': {'unit': 's', 'values': [0., 10., 20., 40., 80.]}},
+    'study': {'type': 'transient', 'time': {'unit': 's', 'values': [5.*i for i in range(17)]}},
     'results': {'save_fields': True, 'plots': False},
 }
 EXAMPLES['transient_thermal_boundary'] = TRANSIENT_THERMAL_BOUNDARY
