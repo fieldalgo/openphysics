@@ -33,6 +33,7 @@ import numpy as np
 import scipy.sparse as sp
 
 from .core.checks import contains_live
+from .core.quadrature import congruence_integral
 from ._public import ResultSurface, refuse_text
 from ._plate_common import (MID_RULE as _MID, SUPPORTS,
                             PlateGeometry as _Geometry, bending_matrix as _constitutive,
@@ -85,11 +86,11 @@ def assemble(geo, e, nu, t, k):
     lam, wq = _MID
     bb = _bending_operator(geo.p2_gradients(lam))                       # (T, Q, 3, 12)
     cb = d[:, None, None] * _constitutive(nu)
-    kb = np.einsum("q,tqai,tab,tqbj->tij", wq, bb, cb, bb) * geo.area[:, None, None]
+    kb = congruence_integral(wq, bb, cb) * geo.area[:, None, None]
     nw = geo.whitney(lam)                                               # (T, Q, 3, 2)
     mw = np.einsum("q,tqac,tqbc->tab", wq, nw, nw) * geo.area[:, None, None]
     bs = _shear_operator(geo)
-    ke = np.einsum("tai,tab,tbj->tij", bs, mw, bs) * s[:, None, None]
+    ke = (np.swapaxes(bs, 1, 2) @ mw @ bs) * s[:, None, None]
     ke[:, 3:, 3:] += kb
     rows = np.repeat(geo.dofs, 15, axis=1).ravel()
     cols = np.tile(geo.dofs, (1, 15)).ravel()
