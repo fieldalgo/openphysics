@@ -9,6 +9,8 @@ longer than the wire is thick, and across a thin film. ``flag`` tells of it in t
 limit of ``source_resolution``."""
 from __future__ import annotations
 
+from math import factorial
+
 import numpy as np
 
 from .source_resolution import BEND_LIMIT, CODE, _by_element, ambients
@@ -17,10 +19,28 @@ from .source_resolution import BEND_LIMIT, CODE, _by_element, ambients
 RESIDUAL, STEPS = 1e-2, 200
 
 
+def natural_faces(tagged, arguments):
+    """``edge_bends``'s ``natural`` of the galerkin ``arguments`` of a heat solve: [(faces, W/(m^2 K), ambient K, W/m^2 in)]."""
+    return [(tagged[tag], float(h), float(ambient), 0.0) for tag, (h, ambient) in (arguments.get("convection") or {}).items()] + [
+        (tagged[tag], 0.0, 0.0, float(flux)) for tag, flux in (arguments.get("inward_heat_flux") or {}).items()]
+
+
+def _areas(nodes, faces):
+    """(F,) the length of each segment or the area of each triangle."""
+    sides = nodes[faces[:, 1:]] - nodes[faces[:, :1]]
+    return np.linalg.norm(sides[:, 0], axis=1) if nodes.shape[1] == 2 else 0.5 * np.linalg.norm(np.cross(sides[:, 0], sides[:, 1]), axis=1)
+
+
+def _mean(corners, *which):
+    """The mean over a segment or triangle of the product of its barycentric coordinates ``which``."""
+    powers = np.prod([factorial(which.count(c)) for c in range(corners)])
+    return factorial(corners - 1) * powers / factorial(corners - 1 + len(which))
+
+
 def edge_bends(mesh, conductivity, source, temperature, prescribed, natural):
     """``(edges (M, 2), bend (M,))``: node pairs and K. ``conductivity`` W/(m K) and ``source`` W/m^3 per element,
-    ``prescribed`` the node sets of the boundaries of given temperature, ``natural`` the node tuples of the exterior faces with a
-    heat flux or convection. On boundaries with a condition the bend is left at 0; the others are insulated."""
+    ``prescribed`` the node sets of the boundaries of given temperature, where the bend is 0, ``natural`` the exterior faces with
+    convection or a heat flux, as ``natural_faces`` gives them; the other faces are insulated."""
     from scipy.sparse import coo_matrix, diags
     from scipy.sparse.linalg import cg
     nodes, temperature = np.asarray(mesh.nodes, dtype=float), np.asarray(temperature, dtype=float)
@@ -59,20 +79,46 @@ def edge_bends(mesh, conductivity, source, temperature, prescribed, natural):
         given = np.zeros(len(nodes), dtype=bool)
         given[np.asarray(held, dtype=int)] = True
         free &= ~given[edges].all(axis=1)
-    for faces in natural:
+    right = np.bincount(place.ravel(), load.ravel(), len(edges))
+    rows, columns, values = [np.repeat(place, len(first), axis=1).ravel()], [np.tile(place, (1, len(first))).ravel()], [local.ravel()]
+    a, b = np.triu_indices(size, 1)
+    for faces, coefficient, ambient, flux in natural:                       # h (ambient - T) + q over the edge functions there
         faces = np.sort(np.asarray(faces, dtype=int).reshape(-1, size), axis=1)
-        for a, b in zip(*np.triu_indices(size, 1)):
-            free &= ~np.isin(found, faces[:, a] * len(nodes) + faces[:, b])
+        own = np.searchsorted(found, faces[:, a] * len(nodes) + faces[:, b])
+        area = _areas(nodes, faces) / most
+        inward = coefficient * (ambient - temperature[faces]) + flux                                      # (F, d) at the nodes
+        moment = np.array([[4 * _mean(size, i, j, c) for c in range(size)] for i, j in zip(a, b)])
+        right += np.bincount(own.ravel(), (area[:, None] * (inward @ moment.T)).ravel(), len(edges))
+        mass = np.array([[16 * _mean(size, i, j, m, n) for m, n in zip(a, b)] for i, j in zip(a, b)])
+        rows.append(np.repeat(own, len(a), axis=1).ravel())
+        columns.append(np.tile(own, (1, len(a))).ravel())
+        values.append((coefficient * area[:, None, None] * mass).ravel())
     out = np.zeros(len(edges))
     if not free.any():
         return edges, out
     number = np.cumsum(free) - 1
-    right = np.bincount(place.ravel(), load.ravel(), len(edges))[free]
-    rows, columns = np.repeat(place, len(first), axis=1).ravel(), np.tile(place, (1, len(first))).ravel()
+    right, rows, columns, values = right[free], *map(np.concatenate, (rows, columns, values))
     keep = free[rows] & free[columns]
-    matrix = coo_matrix((local.ravel()[keep], (number[rows[keep]], number[columns[keep]])), shape=(len(right),) * 2).tocsr()
-    out[free] = cg(matrix, right, rtol=RESIDUAL, maxiter=STEPS, M=diags(1.0 / matrix.diagonal()))[0]
+    matrix = coo_matrix((values[keep], (number[rows[keep]], number[columns[keep]])), shape=(len(right),) * 2).tocsr()
+    size = float(np.max(np.abs(right)))
+    if 0 < size < np.inf:                                                                # any heat stays in range
+        out[free] = size * cg(matrix, right / size, rtol=RESIDUAL, maxiter=STEPS, M=diags(1.0 / matrix.diagonal()))[0]
     return edges, out
+
+
+def _through(nodes, cells, natural, temperature):
+    """(E,) W/m^3: the heat through the faces ``natural`` of each element, in or out, over its volume."""
+    at_node = np.zeros(len(nodes))                           # an element with a face there has all its nodes on it: a bound is enough
+    for faces, coefficient, ambient, flux in natural:
+        faces = np.asarray(faces, dtype=int)
+        at_node[faces] = np.maximum(at_node[faces], np.abs(coefficient * (ambient - temperature[faces]) + flux))
+    sides = nodes[cells[:, 1:]] - nodes[cells[:, :1]]
+    volume = np.abs(np.linalg.det(sides)) / factorial(nodes.shape[1])
+    loss = np.zeros(len(cells))
+    for left_out in range(cells.shape[1]):
+        face = np.delete(cells, left_out, axis=1)
+        loss += _areas(nodes, face) * at_node[face].min(axis=1)
+    return loss / volume
 
 
 def flag(doc, mesh, arguments, temperature, joule_power_density):
@@ -88,10 +134,9 @@ def flag(doc, mesh, arguments, temperature, joule_power_density):
     span = max([float(temperature.max()), *around]) - min([float(temperature.min()), *around])
     corners = nodes[cells]
     longest = np.max([np.sum((corners[:, i] - corners[:, j]) ** 2, axis=1) for i in range(cells.shape[1]) for j in range(i)], axis=0)
-    if not float(np.max(source * longest / (8.0 * conductivity))) > BEND_LIMIT * span:            # no edge can bend as much
-        return
-    tagged = mesh.tagged_faces if solid else mesh.boundary_edges
-    natural = [tagged[tag] for key in ("convection", "inward_heat_flux") for tag in arguments.get(key) or ()]
+    natural = natural_faces(mesh.tagged_faces if solid else mesh.boundary_edges, arguments)
+    if not float(np.max((source + _through(nodes, cells, natural, temperature)) * longest / (8.0 * conductivity))) > BEND_LIMIT * span:
+        return                                                                                    # no edge can bend as much
     sets = [mesh.boundary.get(tag) for tag in entry.get("prescribed_temperature") or ()]
     prescribed = [list(arguments["prescribed_temperature"])] if any(s is None for s in sets) else sets
     edges, bend = edge_bends(mesh, conductivity, source, temperature, prescribed, natural)
@@ -104,11 +149,13 @@ def flag(doc, mesh, arguments, temperature, joule_power_density):
     from .diagnostics import report_late
     beside = np.flatnonzero(np.isin(cells, edges[worst]).sum(axis=1) == 2)
     region = mesh.region_names[int(mesh.regions[beside[np.argmax(source[beside])]])] if getattr(mesh, "region_names", None) else None
-    length = float(np.linalg.norm(nodes[edges[worst, 0]] - nodes[edges[worst, 1]]))
+    along = np.abs(nodes[edges[worst, 0]] - nodes[edges[worst, 1]])
+    length, cell = float(np.linalg.norm(along)), float(along.max())        # an element size is that of the cells, not of their diagonals
     span = max(span, most)                                    # one element between two cold walls: the nodes know no rise at all
     finer = 1.5 * (most / (BEND_LIMIT * span)) ** 0.5                       # a margin: the span moves with the answer
+    heat = "the heat of the current" + (" and the heat through the surface" if natural else "")
     report_late(doc, Diagnostic(CODE, f"physics.{name}.prescribed_electric_potential", (
-        f"the heat of the current in {f'region {region!r}' if region else 'the body'} bends the temperature by {most:.3g} K along one "
+        f"{heat} in {f'region {region!r}' if region else 'the body'} bends the temperature by {most:.3g} K along one "
         f"element edge ({length:.3g} m long), {100 * most / span:.3g} % of the temperature span of {span:.4g} K, and a linear element is "
         "straight: the temperatures there are off by about as much, and so is the current where the conductivity follows the "
-        f"temperature. Use elements of about {length / finer:.2g} m there")))
+        f"temperature. Use elements of about {cell / finer:.2g} m there")))
