@@ -99,6 +99,21 @@ def test_the_estimate_counts_the_locked_wall(native, t, h):
     assert count <= estimate <= 2.5 * count, (estimate, count)
 
 
+@pytest.mark.parametrize("t,h", [(0.2, 1.0), (0.1, 2.0)])
+def test_the_estimate_adds_the_edges_between_thin_flat_walls(native, monkeypatch, t, h):
+    """One tetrahedron for each wall thickness along the edges where two flat walls meet (cad_document_v16.md section 21.3):
+    outside the bottom's 60 mm and four corners of 5 mm, inside the same less the walls. A plate has none."""
+    def count(doc):
+        prepared, refusal = cad_mesh.prepare(copy.deepcopy(doc), h, None)
+        assert refusal is None, refusal
+        plc = cad_mesh.Plc(prepared["solid"])
+        return cad_mesh.estimate_tetrahedra(plc, cad_mesh.SizeField(prepared["doc"], plc, h))
+    whole = count(shell(t))
+    monkeypatch.setattr(cad_mesh, "THIN_CREASE_TETRAHEDRA", 0.0)
+    edges = 60 + 4 * 5 + 2 * (20 - 2 * t + 10 - 2 * t) + 4 * (5 - t)
+    assert whole - count(shell(t)) == pytest.approx(edges / t, rel=1e-6)
+
+
 def test_a_wall_thicker_than_the_threshold_is_not_locked(native):
     """t = 1.2 mm at h = 1 mm is above the size / THIN_SIZE (0.79 mm): the faces stay polygon facets,
     and no facet is locked."""
