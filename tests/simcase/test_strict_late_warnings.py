@@ -490,6 +490,7 @@ def test_every_engine_warning_class_a_run_can_reach_is_mapped():
         "CircuitChatterWarning": "circuit_eddy_current: no document type",
         "CircuitStepWarning": "circuit_eddy_current: no document type",
         "CoarseContactWarning": "the kind gives it its own code, W-CONTACT-COARSE",
+        "ContactRotationWarning": "the kind gives it its own code, W-CONTACT-ROTATION",
         "ConjugateHeat3DResolutionWarning": "the kind gives it its own codes, for the cell Peclet number and W-TEMPERATURE-OUTSIDE-DATA",
         "ConjugateHeatResolutionWarning": "as ConjugateHeat3DResolutionWarning",
         "ContactRotationWarning": "contact with large sliding in 3D: no document type yet",
