@@ -71,8 +71,13 @@ def _box_rect(b):
     return tuple(Fraction(b[k]) for k in ("xmin", "xmax", "ymin", "ymax", "zmin", "zmax"))
 
 
+@lru_cache(maxsize=None)
+def _clipped(zmin, zmax, top):
+    return max(Fraction(zmin), Fraction(0)), min(Fraction(zmax), Fraction(top))
+
+
 def _clip_z(c):
-    return max(Fraction(c["zmin"]), Fraction(0)), min(Fraction(c["zmax"]), Fraction(GRID[2]))
+    return _clipped(c["zmin"], c["zmax"], GRID[2])
 
 
 def _disk_vs_rect(cx, cy, r, x0, x1, y0, y1):
@@ -200,23 +205,83 @@ def _R(v_mm):
     return Fraction(float(Fraction(v_mm) * MM))
 
 
+# The comparisons below are first made in floating point: a difference far above the rounding of its terms (FAR times
+# their size; the rounding is below 1e-14 of it) has the sign of the exact one. Any other is decided in rationals.
+FAR = 1e-11
+
+
+class Centroid:
+    """The centroid of four mesh points: ``near``, its coordinates in floating point, and the exact ones by index."""
+
+    def __init__(self, corners):
+        self.corners = corners
+        self.near = [sum(c)/4 for c in zip(*corners)]
+        self.exact = [None]*3
+
+    def __getitem__(self, i):
+        if self.exact[i] is None:
+            self.exact[i] = sum(Fraction(c[i]) for c in self.corners) / 4
+        return self.exact[i]
+
+
+def _near(p):
+    return p.near if isinstance(p, Centroid) else [float(p[0]), float(p[1]), float(p[2])]
+
+
+@lru_cache(maxsize=None)
+def _exact(values):
+    """The rationals of a feature's document values (mm) in metres, and their floats."""
+    out = tuple(_R(v) for v in values)
+    return out, tuple(float(v) for v in out)
+
+
+def _between(lo, v, hi, near_lo, near, near_hi):
+    """lo <= v() <= hi; ``near_lo``, ``near`` and ``near_hi`` are the three in floating point."""
+    margin = FAR*(abs(near_lo) + abs(near) + abs(near_hi))
+    if near_lo + margin < near < near_hi - margin:
+        return True
+    if near < near_lo - margin or near > near_hi + margin:
+        return False
+    return lo <= v() <= hi
+
+
+def _gap(p, centre, radius):
+    """A number with the sign of |p - centre|^2 - radius^2 over the first len(centre) coordinates; both arguments are
+    pairs (exact, floats) as from ``_exact``."""
+    at = _near(p)
+    d2 = size = 0.0
+    for i, c in enumerate(centre[1]):
+        d = at[i] - c
+        d2 += d*d
+        size += abs(at[i]) + abs(c)
+    r = radius[1]
+    gap = d2 - r*r
+    if abs(gap) > FAR*(size + r)**2:
+        return gap
+    return sum((p[i] - c) ** 2 for i, c in enumerate(centre[0])) - radius[0] ** 2
+
+
 def _contains(f, p, sampled=None):
     """f contains the point p (exact, metres); with ``sampled`` a cylinder or sphere is its sampled solid
     where it has one."""
+    at = _near(p)
     if f["type"] == "box":
-        return all(_R(f[f"{a}min"]) <= p[i] <= _R(f[f"{a}max"]) for i, a in enumerate("xyz"))
+        exact, near = _exact((f["xmin"], f["ymin"], f["zmin"], f["xmax"], f["ymax"], f["zmax"]))
+        return all(_between(exact[i], lambda: p[i], exact[i + 3], near[i], at[i], near[i + 3]) for i in range(3))
     if f["type"] == "cylinder":
-        z0, z1 = _clip_z(f)
-        if not (_R(z0) <= p[2] <= _R(z1)):
+        exact, near = _exact((f["cx"], f["cy"], f["r"], *_clip_z(f)))
+        if not _between(exact[3], lambda: p[2], exact[4], near[3], at[2], near[4]):
             return False
         if sampled is not None:
-            solid = sampled.solid_at(f["name"], p[2])
+            solid = sampled.run_at(f["name"], p)
+            solid = solid and solid[3]
             if solid is not None:
                 return solid.contains(p)
-        return (p[0] - _R(f["cx"])) ** 2 + (p[1] - _R(f["cy"])) ** 2 < _R(f["r"]) ** 2
+        return _gap(p, (exact[:2], near[:2]), (exact[2], near[2])) < 0
     if sampled is not None and f["name"] in sampled.spheres:
         return sampled.spheres[f["name"]].contains(p)
-    return sum((p[i] - _R(f[f"c{a}"])) ** 2 for i, a in enumerate("xyz")) < _R(f["r"]) ** 2
+    exact, near = _exact((f["cx"], f["cy"], f["cz"], f["r"]))
+    return _gap(p, (exact[:3], near[:3]), (exact[3], near[3])) < 0
 
 
 def _region(f):
@@ -264,14 +329,27 @@ class Solid:
             for (za, zb), ts in sorted(bands.items()):
                 verts = sorted({v for t in ts for v in t})
                 self.pieces.append((za, zb, [(self.P[a], self.P[b], self.P[c]) for a, b, c in ts], verts))
+        self.near = []                                    # each piece's planes in floating point: (point, normal, size)
+        for za, zb, planes, _ in self.pieces:
+            a, b, c = np.array([[[float(x) for x in q] for q in t] for t in planes]).transpose(1, 0, 2)
+            self.near.append((a, np.cross(b - a, c - a), np.abs(a).sum(axis=1),
+                              np.abs(b - a).sum(axis=1)*np.abs(c - a).sum(axis=1),
+                              None if za is None else float(za), None if zb is None else float(zb)))
 
     def contains(self, p) -> bool:
-        if self.zlo is not None and not (self.zlo <= p[2] <= self.zhi):
+        at = np.array(_near(p))
+        z = float(at[2])
+        if self.zlo is not None and not _between(self.zlo, lambda: p[2], self.zhi, float(self.zlo), z,
+                                                 float(self.zhi)):
             return False
-        for za, zb, planes, _ in self.pieces:
-            if za is not None and not (za <= p[2] <= zb):
+        for (za, zb, planes, _), (a, normal, far, size, near_za, near_zb) in zip(self.pieces, self.near):
+            if za is not None and not _between(za, lambda: p[2], zb, near_za, z, near_zb):
                 continue
-            if all(_orient(a, b, c, p) < 0 for a, b, c in planes):
+            value = np.einsum("ij,ij->i", at - a, normal)
+            margin = FAR*(np.abs(at).sum() + far)*size
+            if np.any(value > margin):
+                continue
+            if all(_orient(*planes[k], p) < 0 for k in np.flatnonzero(value >= -margin).tolist()):
                 return True
         return False
 
@@ -338,17 +416,17 @@ class Sampled:
                 nrm /= np.linalg.norm(nrm, axis=1)[:, None]
                 self.inradius[f["name"]] = float(np.min(np.abs(np.einsum("ij,ij->i", pts[tri[:, 0]] - np.array(c), nrm))))
 
-    def solid_at(self, name, z):
-        for zlo, zhi, m, solid, _ in self.runs.get(name, []):
-            if zlo <= z <= zhi:
-                return solid
+    def run_at(self, name, p):
+        """The run of cylinder ``name`` at the height of point ``p``, or None."""
+        z = _near(p)[2]
+        for run in self.runs.get(name, []):
+            if _between(run[0], lambda: p[2], run[1], float(run[0]), z, float(run[1])):
+                return run
         return None
 
     def m_at(self, name, z):
-        for zlo, zhi, m, solid, _ in self.runs.get(name, []):
-            if zlo <= z <= zhi:
-                return m
-        return None
+        run = self.run_at(name, (0, 0, z))
+        return run and run[2]
 
 
 # ----------------------------------------------------------------------------- G1c metrics
@@ -475,19 +553,22 @@ def _bands(feats, sampled):
             cx, cy, r = _R(f["cx"]), _R(f["cy"]), _R(f["r"])
 
             def band(p, f=f, z0=z0, z1=z1, cx=cx, cy=cy, r=r):
-                m = sampled.m_at(f["name"], p[2])
-                if m is None or not (z0 < p[2] < z1):
+                centre = (cx, cy), (float(cx), float(cy))
+                if _gap(p, centre, (r, float(r))) > 0:
                     return False
-                rho2 = (p[0] - cx) ** 2 + (p[1] - cy) ** 2
-                return Fraction(float(r) * math.cos(math.pi / m) * (1 - 1e-12)) ** 2 <= rho2 <= r * r
+                run = sampled.run_at(f["name"], p)
+                if run is None or not (z0 < p[2] < z1):
+                    return False
+                rin = float(r) * math.cos(math.pi / run[2]) * (1 - 1e-12)
+                return _gap(p, centre, (Fraction(rin), rin)) >= 0
             out.append((f, band))
         elif f["type"] == "sphere" and f["name"] in sampled.inradius:
             c, r = [_R(f[f"c{a}"]) for a in "xyz"], _R(f["r"])
             rin = Fraction(sampled.inradius[f["name"]] * (1 - 1e-12))
 
             def band(p, c=c, r=r, rin=rin):
-                d2 = sum((p[i] - c[i]) ** 2 for i in range(3))
-                return rin * rin <= d2 <= r * r
+                centre = c, [float(v) for v in c]
+                return _gap(p, centre, (r, float(r))) <= 0 <= _gap(p, centre, (rin, float(rin)))
             out.append((f, band))
     return out
 
@@ -498,8 +579,9 @@ def g1c_metrics(result, feats, background):
     bands = _bands(feats, sampled)
     wrong = wrong2 = band_count = 0
     names = m.region_names
+    nodes = m.nodes.tolist()
     for t, row in enumerate(m.tets.tolist()):
-        cen = [sum(Fraction(float(m.nodes[v][i])) for v in row) / 4 for i in range(3)]
+        cen = Centroid([nodes[v] for v in row])
         mine = names[m.regions[t]]
         region, material = oracle(feats, background, cen)
         if material is None or region != mine:
