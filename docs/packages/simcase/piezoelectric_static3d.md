@@ -111,12 +111,11 @@ A bar as wide as it is thick is already near the plate, because the two layers h
   second-order element, voltage-driven bimorphs with 2, 4, 6 and 8 elements through the thickness bent 0.56 to 0.62, 0.82, 0.90 to 0.91 and
   0.94 to 0.95 of the true amount, layers bonded to metal 0.45 to 0.66, 0.76 to 0.86, 0.86 to 0.93 and 0.93 to 0.95. The run reports `W-P1-LOCKING` at
   `mesh.element_size` below 0.96 of [the estimate](../galerkin/stress_recovery.md), taken on c^E times the strain because a voltage leaves
-  little stress, or when [an even strain hides a bending](../galerkin/stress_recovery.md#an-even-strain-that-hides-a-bending), as in a layer
-  bonded to a soft plate. In 121 new strips, 5 to 20 thicknesses long (poled along their length with a passive layer, patches on part of a plate, layers on soft plates,
-  sandwiches), 49 of the 51 more than 10 % off were reported, 30 of the 41 between 2 and 10 % off, and 11 of the 29 right within 2 %. The limits
-  favour telling: a warning on 8 or more elements often means 1 to 2 %, and `element_order: 2` settles it. The two missed ones were 12 % off on 4
-  elements and 69 % on 2, with a bending small beside the stretch. Of 24 other strips whose
-  bending is hidden by a pull up to 300 times the end load, 20 were reported; the four silent ones were 11, 11, 10 and 25 % off.
+  little stress, or below 0.86 [without the even strain of each layer](../galerkin/stress_recovery.md#an-even-strain-that-hides-the-rest),
+  which finds a layer on a soft plate, a patch, and a strip that should only stretch but **turns sideways** on such a mesh. In 169 new strips and
+  patches of nine kinds, 2 to 9 elements thick, all 132 whose end was more than 10 % of the largest displacement off were reported, against
+  ten-node tetrahedra on the same mesh, and 31 of the 33 between 2 and 10 %. The four within 2 % at the end were reported too; elsewhere they were 11 to 45 % off. No strip with 12
+  elements through its thickness was within 2 % either, so how often a right answer is reported could not be measured. `element_order: 2` settles it.
 - The coupled system is factored, so the mesh is bounded at 100,000 displacement unknowns
   (`E-MESH-COUNT`).
 - An electrode is one boundary; an electrode inside the body (between layers) is not available.

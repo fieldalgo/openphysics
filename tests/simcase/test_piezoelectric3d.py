@@ -356,6 +356,27 @@ def test_a_plate_that_only_thickens_says_nothing():
     assert not _locking(run(Document.from_dict(_plate()), verbose=False))
 
 
+def test_a_single_strip_that_turns_sideways_is_reported():
+    """100 V stretch it by 97 nm; on 2 linear elements its end moves 29 nm sideways as well, and 1 nm
+    on a fine second-order one."""
+    data = _plate()
+    comp = data["geometry"]["components"]["bimorph"]
+    comp["domain"] = {"xmin": 0, "xmax": 8, "ymin": 0, "ymax": 1, "zmin": 0, "zmax": 1}
+    comp["features"][0]["layers"] = [{"name": "plate", "thickness": 1, "material": "pzt4_poled_up"}]
+    data["mesh"]["element_size"] = "0.5 mm"
+    data["physics"]["bimorph"]["supports"] = {"left": "fixed"}
+
+    def end(order):
+        data["physics"]["bimorph"]["element_order"] = order
+        r = run(Document.from_dict(data), verbose=False)
+        return r, r.displacement[np.isclose(r.node_coordinates[:, 0], 8e-3)].mean(axis=0)
+
+    (linear, coarse), (quadratic, right) = end(1), end(2)
+    assert abs(coarse[2]) > 0.25*abs(coarse[0]) and abs(right[2]) < 0.05*abs(right[0]) and coarse[0] == pytest.approx(right[0], rel=0.03)
+    [found] = _locking(linear)
+    assert "turn sideways" in found.message and not _locking(quadratic)
+
+
 # ----------------------------------------------------------------------------- E2, element_order 2 (registered 2026-12-24)
 
 def _second_order(data, size):

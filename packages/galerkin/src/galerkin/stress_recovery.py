@@ -21,8 +21,6 @@ __all__ = ["LinearCellStiffness", "linear_cell_stiffness"]
 
 #: a stress below this part of the largest one, or of E times displacement/size, is rounding
 ROUNDING = 1e-9
-#: limits of ``LinearCellStiffness.hides_bending``, chosen on 596 piezoelectric strips and judged on others
-HIDDEN_UNEVEN, HIDDEN_BENT = 0.82, 0.055
 #: cells taken at once: arrays of every cell's components would be the largest of a big solve
 BLOCK = 65536
 
@@ -34,8 +32,7 @@ class LinearCellStiffness:
     ``largest_poisson_ratio`` that of its materials, NaN with an ``elasticity_tensor``. ``held_share`` is the part of its elastic
     energy in cells with every node in ``held_nodes``, 1 when all its cells are: the ratio leaves them out and says nothing of
     them. ``uneven_ratio`` is the ratio of the body with the energy of each region's mean stress left out: it falls far below
-    ``deflection_ratio`` where most of the energy strains one layer evenly and hides that the rest bends. ``bent_share`` is the part of its
-    ``displacement`` (root mean square) that is not linear in the coordinates, 1 without a ``displacement``: small in a body that only stretches."""
+    ``deflection_ratio`` where most of the energy strains one layer evenly and hides the error of the rest."""
 
     deflection_ratio: float
     cells: np.ndarray
@@ -43,12 +40,6 @@ class LinearCellStiffness:
     largest_poisson_ratio: float
     held_share: float = 0.0
     uneven_ratio: float = 1.0
-    bent_share: float = 1.0
-
-    @property
-    def hides_bending(self) -> bool:
-        """Whether a bending on too few cells is hidden in an even strain: ``uneven_ratio`` below 0.82 and ``bent_share`` above 0.055."""
-        return self.uneven_ratio < HIDDEN_UNEVEN and self.bent_share > HIDDEN_BENT
 
 
 def _per_cell(mesh, value, name, count):
@@ -193,17 +184,6 @@ def linear_cell_stiffness(mesh, *, stress, youngs_modulus=None, poisson_ratio=No
             rest -= float(energy(total[None]/share.sum(), here[:1])[0])*share.sum()/stiff[here[0]]
         return float(max(0.0, 1 - error[mine].sum()/rest)) if rest > ROUNDING*whole else 1.0
 
-    def bent(mine):
-        """``bent_share`` of a body's cells, its nodes weighted by their volume."""
-        moved, node = np.asarray(displacement, dtype=float), cells[mine]
-        weight = np.sqrt(np.bincount(node.ravel(), np.repeat(size[mine], corners), len(x)))
-        nodes = np.flatnonzero(weight)
-        weight, moved, place = weight[nodes, None], moved[nodes], x[nodes] - x[nodes].mean(axis=0)
-        linear = weight*np.column_stack([np.ones(len(nodes)), place/np.abs(place).max()])
-        rest = weight*moved - linear @ np.linalg.lstsq(linear, weight*moved, rcond=None)[0]
-        whole = np.linalg.norm(weight*moved)
-        return float(np.linalg.norm(rest)/whole) if whole > 0 else 0.0
-
     regions = getattr(mesh, "regions", None)
     layer = material if regions is None else np.asarray(regions)
     links = coo_array((np.ones(cells[:, 1:].size, dtype=np.int8), (np.repeat(cells[:, 0], corners - 1), cells[:, 1:].ravel())),
@@ -225,6 +205,5 @@ def linear_cell_stiffness(mesh, *, stress, youngs_modulus=None, poisson_ratio=No
                         / np.linalg.norm(np.ptp(x[nodes], axis=0)))
         judged = whole > 0 and rms > ROUNDING*least
         deflection = float(max(0.0, 1 - error[solved].sum()/whole)) if judged else 1.0
-        found.append(LinearCellStiffness(deflection, mine, rms, float(poisson[mine].max()), share, uneven(solved, whole) if judged else 1.0,
-                                         1.0 if displacement is None else bent(mine)))
+        found.append(LinearCellStiffness(deflection, mine, rms, float(poisson[mine].max()), share, uneven(solved, whole) if judged else 1.0))
     return sorted(found, key=lambda one: one.deflection_ratio)

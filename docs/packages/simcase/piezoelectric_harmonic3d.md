@@ -45,9 +45,9 @@ They are frequency independent and reach the engine as region tables (see
 
 **Use `element_order: 2` for anything that bends.** At order 1 the run reports `W-P1-LOCKING` when linear tetrahedra are too stiff at half of
 the frequencies or more: where [the estimate](../galerkin/structural_harmonic3d.md#when-linear-tetrahedra-are-too-stiff), on c^E times the strain, passes 5 %, or 17 % when
-[each layer's even strain](../galerkin/stress_recovery.md#an-even-strain-that-hides-a-bending) is left out and the inertia is set against the rest. In 121 new
-strips, patches and plates 60 of the 62 responses more than 10 % wrong were reported, for a sweep by its median error, 20 of the 35 between 2 and
-10 %, and 9 of the 24 within 2 %. A warning on 8 or more elements through the thickness can mean 1 to 2 %.
+[each layer's even strain](../galerkin/stress_recovery.md#an-even-strain-that-hides-the-rest) is left out and the inertia is set against the rest. Of 122 new
+strips and patches more than 10 % off at one frequency, against ten-node tetrahedra on the same mesh, 119 were reported; the three silent ones were
+single strips on 6 and 8 elements, 11 to 18 % off. No right answer was among the 130, so how often one is reported is not known.
 
 Refused by name: the viscous damping keys (`loss_factor`, `damping_ratio`, `mass_proportional_damping_coefficient`,
 `stiffness_proportional_damping_coefficient`; the message names the material losses), the material loss keys on the

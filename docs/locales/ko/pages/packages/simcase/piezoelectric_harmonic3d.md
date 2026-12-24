@@ -41,10 +41,9 @@
 | `element_order` | 1(기본) 또는 2 |
 
 **굽는 것에는 `element_order: 2`를 쓰십시오.** 차수 1에서는 절반 이상의 진동수에서 선형 사면체가 지나치게 뻣뻣하면 `W-P1-LOCKING`이 납니다. c^E에 변형률을 곱한
-값으로 잰 [추정](../galerkin/structural_harmonic3d.md#선형-사면체가-지나치게-뻣뻣할-때)이 5 %를 넘거나, [층마다의 고른 변형](../galerkin/stress_recovery.md#고른-변형이-가린-굽힘)을 빼고
-나머지를 관성과 견준 값이 17 %를 넘는 진동수를 셉니다. 새 띠, 패치, 판 121개에서 10 % 넘게 틀린(훑기는 오차의 가운데값)
-62개 가운데 60개, 2~10 % 틀린 35개 가운데 20개를 알렸고, 2 % 안의 24개 가운데 9개에 경고가 났습니다. 두께에 요소가 8개 이상일 때의 경고는 1~2 %를 뜻할 수
-있습니다.
+값으로 잰 [추정](../galerkin/structural_harmonic3d.md#선형-사면체가-지나치게-뻣뻣할-때)이 5 %를 넘거나, [층마다의 고른 변형](../galerkin/stress_recovery.md#고른-변형이-가린-나머지)을 빼고
+나머지를 관성과 견준 값이 17 %를 넘는 진동수를 셉니다. 한 진동수에서 같은 메시의 10절점 사면체와 10 % 넘게 다른 새 띠와 패치 122개 가운데 119개를 알렸고, 조용했던
+셋은 두께에 요소가 6개와 8개인 한 겹 띠로 11~18 % 틀렸습니다. 130개 가운데 맞은 답이 없어, 맞은 답에 경고가 얼마나 나는지는 모릅니다.
 
 이름으로 거부: 점성 감쇠 키(`loss_factor`, `damping_ratio`, `mass_proportional_damping_coefficient`,
 `stiffness_proportional_damping_coefficient`; 메시지가 재료 손실을 알려 줌), 항목 안의 재료 손실 키, `mode_count`, `ground_electrodes`,
