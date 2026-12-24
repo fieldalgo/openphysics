@@ -2633,7 +2633,7 @@ flat elements" ("납작한 요소를 뺀 최대 폰 미제스"), with the summar
 
 ## 24. The element limit by kind of run
 
-**Status: built in the server; Studio does not show `heat_electric_only` yet.** A CAD mesh had at most 600,000
+**Status: built in the server and Studio.** Studio shows `heat_electric_only` under the mesh's counts, words `structure_elements`, and weighs the count line against these limits (the [workspace guide](workspace.md)). A CAD mesh had at most 600,000
 tetrahedra for every run. A heat or electric solve on more fits in the time and memory limits of version 12
 section 8, and a structure near 600,000 is already held back by them. This section raises the limit for heat and
 electric runs only. It changes no other 3D document's limit (`mesh.element_count_limit`, 600,000 by default), the

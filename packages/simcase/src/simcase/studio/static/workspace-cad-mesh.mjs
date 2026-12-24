@@ -82,7 +82,12 @@ export function createCadMeshControls(){
   const useSize=counted?.suggest>0?document.createElement('button'):null;
   if(useSize){useSize.type='button';useSize.id='cad-mesh-count-use';useSize.textContent=word(`Use ${counted.suggest} mm`,`${counted.suggest} mm 쓰기`);
    useSize.onclick=()=>{input.value=String(counted.suggest);input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));};}
-  const stale=()=>{if(counted||counting){countTicket++;counted=null;counting=false;countLine.textContent='';delete countLine.dataset.verdict;useSize?.remove();
+  // version 16 sections 21.4 and 24: the size the count found for a run with a structure, typed in the same way
+  const useStructure=counted?.suggestStructure>0?document.createElement('button'):null;
+  if(useStructure){useStructure.type='button';useStructure.id='cad-mesh-count-use-structure';
+   useStructure.textContent=word(`Use ${counted.suggestStructure} mm for a structural run`,`구조 실행에 ${counted.suggestStructure} mm 쓰기`);
+   useStructure.onclick=()=>{input.value=String(counted.suggestStructure);input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));};}
+  const stale=()=>{if(counted||counting){countTicket++;counted=null;counting=false;countLine.textContent='';delete countLine.dataset.verdict;useSize?.remove();useStructure?.remove();
    countButton.disabled=busy;countButton.textContent=word('Count tetrahedra','사면체 세기');}};
   countButton.onclick=async()=>{
    const blocked=meshBlock(doc);
@@ -129,7 +134,7 @@ export function createCadMeshControls(){
     const stopped=e?.code==='CAD_CANCELLED'?cadRefusal({code:e.code,params:e.params},doc):null;error=stopped?word(stopped.en,stopped.ko):e.message;}}
    finally{if(ticket===generation){busy=false;ctx.render();}}
   };
-  form.append(heading,label,...(chosenNote?[chosenNote]:[]),...(v6?[' ',tolLabel]:[]),go,' ',countButton,status,countLine,...(useSize?[useSize]:[]));inspector.append(form);
+  form.append(heading,label,...(chosenNote?[chosenNote]:[]),...(v6?[' ',tolLabel]:[]),go,' ',countButton,status,countLine,...(useSize?[useSize]:[]),...(useStructure?[' ',useStructure]:[]));inspector.append(form);
   const show=error&&select?refusalFacesButton(errorFaces,select,word):null;if(show){show.id='cad-mesh-refusal-faces';form.append(show);}
   if(!result)return null;
   const {stats,reused}=result;
@@ -140,7 +145,12 @@ export function createCadMeshControls(){
   const toggle=document.createElement('button');toggle.type='button';
   toggle.textContent=visible?word('Show CAD solid','CAD 입체 보기'):word('Show mesh','메시 보기');
   toggle.onclick=()=>{visible=!visible;ctx.render();};
-  form.append(summary,toggle);
+  // version 16 section 24: a mesh over a structure run's limit serves heat and electric runs only
+  const only=result.heat_electric_only===true?document.createElement('p'):null;
+  if(only){only.id='cad-mesh-heat-electric-only';
+   only.textContent=word(`This mesh serves heat and electric runs only: it has more tetrahedra than a run with a structure takes. Use a larger size for one.`,
+    `이 메시는 열·전기 실행에만 쓰입니다. 구조가 든 실행이 받는 것보다 사면체가 많으므로, 그런 실행에는 크기를 키우세요.`);}
+  form.append(summary,...(only?[only]:[]),toggle);
   return visible?result.display:null;
  }
  /** The run settings shown (section 9): h_mm, and curve_tolerance_mm when given. */
