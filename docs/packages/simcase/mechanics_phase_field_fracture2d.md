@@ -208,6 +208,8 @@ test asserts â‰¤ 1e-20; the same body with split `"none"` damages everywhere, â‰
 
 - The engine's limits apply ([phase-field fracture](../galerkin/phase_field_fracture2d.md)): quasi-static, small
   strain, P1, no adaptive refinement, alternate minimisation that slows near a critical load.
+- The load at which a crack runs is not Griffith's: 10 % below to 28 % above in edge-cracked plates, by parts that are
+  [known](../galerkin/phase_field_fracture2d.md#against-griffiths-load). `"AT1"` and a small `length_scale` come nearest.
 - One material per component; straight initial cracks only (no curved or branched cracks); loads proportional to
   one load factor (no moving boundary field); no history-field irreversibility; plane stress takes split
   `"none"` only.

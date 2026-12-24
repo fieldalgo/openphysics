@@ -233,6 +233,26 @@ remaining error (the damage change times q/(1 − q), q the ratio of the last tw
 adopted: at 0.96 U_c it reached R 1.3e-5 in 2455 iterations, more than `damage_tolerance` 1e-6 needs for 3.2e-5,
 and it did not lower the G2b floor.
 
+## Against Griffith's load
+
+Take a plate with an edge crack of length a, and U_c(a) = U √(Gc / J(U)), the displacement at which the J of a sharp crack reaches Gc. The phase-field crack
+ran at 0.90 to 1.28 times U_c(a) in 30 random plates (a = 0.1 to 0.6 of the width, a/l = 2.5 to 12, h/l = 0.18 to 0.42, height 1.2 to 2.5 widths, pulled by the top side, no split,
+ν = 0.3, load steps of 1 %, triangles of size h along the path). "Ran" means that the tip has passed a + 2 l. The parts:
+
+| Part | Share of the load | How it was separated |
+|---|---|---|
+| The mesh makes the crack dearer, by √(1 + c h/l), c = 0.5 (AT2) and 0.42 (AT1), from G2b | +4 to +10 % | h/l = 0.4, 0.2 and 0.1 on one plate (a = 0.5, l = 0.06): 1.19, 1.13, 1.10 (AT2) and 1.10, 1.06, 1.03 (AT1) |
+| The tip creeps about 2 l ahead before the crack runs, so the load is that of a crack of a + 2 l, U_c(a + 2 l) / U_c(a) | −17 % for a short crack, to +5 % where U_c rises with a | l = 0.12, 0.06 and 0.03 at two lengths |
+| AT2 only: the whole body is damaged a little and softer, by f with f = 1 + x f², x = 2 ψ l / Gc (ψ: strain energy over area of the plate at U_c) | up to +29 % for l near 0.2 of the width; +4 to +5 % at 0.03 | AT1, which has an elastic stage, does not show it |
+| The load step | 0 to +4 % for steps of 5 % | steps of 1 and 5 % on four plates |
+
+- **AT1:** U_c(a) times the first two parts gave the load within 5 % in all 14 random plates. Use AT1, or a small l, when the load itself is what you ask for.
+- **AT2:** U_c(a) times the three parts was too high, by 5 % in the mean and 10 % at most: the softening is estimated for a body damaged evenly.
+- The 2 l was chosen after the first 24 runs; the 30 plates were run afterwards. The criterion registered for them, both models within 5 % in 90 % of the plates and 2 % in the mean, is **registered, not met**:
+  22 of 30, and 0.972 in the mean. The softening of the whole body is estimated too high. Next: nothing is planned.
+- An initial crack drawn as a slit in the mesh, without damage, ran 17 to 30 % above U_c(a), because damage has to start at its end. Give initial cracks as damage (`prescribed_damage`, a document's `initial_cracks`).
+- Take J from a fine grid. With 8 to 13 cells in the crack J itself was 3 to 5 % too low.
+
 ## Limits
 
 - 2D, P1, small strain, quasi-static, one isotropic material. No dynamics, plasticity, cohesive or anisotropic
@@ -251,6 +271,8 @@ and it did not lower the G2b floor.
 - The broken element row costs about Gc c / (c_w l) per unit crack length beyond Gc (G2b): the effective
   toughness of a structured band at c = l/4 is 1.14 Gc (AT2) and 1.11 Gc (AT1). Compare loads with Gc_eff, or
   refine the band.
+- **The load at which a crack runs is not Griffith's load**: it was 10 % below to 28 % above in edge-cracked plates. See
+  [Against Griffith's load](#against-griffiths-load).
 - Where a step is unstable (a crack runs and the energy drops at once), the over-relaxed default and plain
   alternate minimisation can stop on different branches, both stationary points: one step of a growing crack at
   50,176 triangles ended with the crack 3.7 l further and the energy 1.8e-4 lower under the default (see
