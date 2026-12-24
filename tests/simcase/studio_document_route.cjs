@@ -88,6 +88,8 @@ test('a view that comes up closes the other pages, whichever way it was opened',
  assert.deepEqual([...list,'multiView'].sort(),drawn.sort());                      // every view renderPanels may draw
  for(const view of list)assert.ok(app.includes(`onShow:()=>onlyPage(${view})`),view);
  assert.ok(app.includes('onOpen:()=>{onlyPage(multiView);'));
+ const shown=/cadLanguage\.show\((.*?),magView/.exec(app)[1];                       // the pages that have their Korean ask for it
+ for(const view of ['m3View.active()','frameView.active()','traceView.active()','magView.korean()','p2dView.korean()'])assert.ok(shown.includes(view),view);
  for(const name of ['magnetics2d','shell','physics2d','tracing','model3d']){
   const shows=[...read(`workspace-${name}-view.mjs`).matchAll(/[;{ ](?:shown|visible)=true;(.{0,16})/g)].map(m=>m[1]);
   assert.ok(shows.length>=2,name);for(const next of shows)assert.equal(next,'ctx.onShow?.();'+next.slice(15),name);
