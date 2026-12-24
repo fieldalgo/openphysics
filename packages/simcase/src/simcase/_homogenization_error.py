@@ -11,7 +11,8 @@ Two parts per pair of macroscopic loads, each a matrix like the tensor:
   face has the wrong material. It adds minus its size times e_out . (D_in - D_out) e_in, with the strains (or gradients) of
   the two elements at the face.
 
-The tensor less both is compared with the tensor, on the diagonal and, in elasticity, in the moduli of the inverse. It does not see the field concentrate in a gap between two
+A 3D elastic cell whose materials have thermal properties is judged by its conductivity and its expansion as well
+(``thermal_values``). The tensor less both is compared with the tensor, on the diagonal and, in elasticity, in the moduli of the inverse. It does not see the field concentrate in a gap between two
 curved surfaces that the flat faces widen; ``narrow_gap`` finds such a gap from the drawing.
 """
 from __future__ import annotations
@@ -223,6 +224,16 @@ def estimate(result, component, scale, mirrored, given) -> tuple:
             narrow_gap(mesh, cells, laws, curved, interfaces))
 
 
+def _shape_of(result, component, mirrored, stress, laws) -> np.ndarray:
+    """``shape_error`` of another solution on the cell of ``result``."""
+    curved = curved_features(component, 1e-12, mirrored)
+    if not curved:
+        return np.zeros((len(stress),) * 2)
+    cells = np.asarray(result._cells(), dtype=np.int64)
+    return shape_error(result.mesh, cells, np.asarray(result._measures(), dtype=float), stress, laws, curved,
+                       _interfaces(cells, np.asarray(result.mesh.regions)))
+
+
 def effective_values(tensor, order, elastic) -> dict:
     """``{name: value}`` of what is read off a tensor: its diagonal and, in elasticity, the moduli in its inverse."""
     what = "stiffness" if elastic else "conductivity"
@@ -250,15 +261,48 @@ def worst_value(tensor, error, order, elastic) -> tuple:
     return name, off[name]
 
 
+#: the part of the largest expansion of a cell's materials that its effective expansion is compared with at least: one that
+#: nearly cancels is not off by 100 % for a small error
+LEAST_EXPANSION = 0.1
+
+
+def thermal_values(result, given, shape) -> dict:
+    """``{name: share}`` for what a 3D elastic cell gives beside its stiffness, the conductivity and the free expansion of
+    ``result.conductivity`` and ``result.expansion``. ``shape(stress, laws)``: the part of the flat faces, of the conductivity only."""
+    from galerkin.stress_recovery import recovered_cell_expansion, recovered_cell_tensor
+    materials, mesh, out = result.doc.si["materials"], result.mesh, {}
+    value = lambda key: {region: float(materials[m][key]) for region, m in result.region_materials.items()}
+    conductivity, expansion = getattr(result, "conductivity", None), getattr(result, "expansion", None)
+    if conductivity is not None:
+        k = value("thermal_conductivity")
+        tensor = np.asarray(conductivity.thermal_conductivity, dtype=float)
+        error = tensor - recovered_cell_tensor(mesh, conductivity, thermal_conductivity=k)
+        error = error + shape(np.asarray(conductivity.heat_flux, dtype=float), [np.eye(3) * k.get(r, 1.0) for r in mesh.region_names])
+        out.update(_off(tensor, error, "xyz", False))
+    if expansion is not None:
+        alpha = value("linear_expansion_coefficient")
+        found = np.asarray(expansion.linear_expansion_coefficient, dtype=float)
+        left = recovered_cell_expansion(mesh, (result.solution, expansion), linear_expansion_coefficient=alpha,
+                                        **{k: given[k] for k in ("youngs_modulus", "poisson_ratio")})
+        least = LEAST_EXPANSION * max(abs(a) for a in alpha.values())
+        out.update({f"linear expansion along {'xyz'[i]}": float((found[i] - left[i]) / max(abs(found[i]), least, 1e-300)) for i in range(3)})
+    return out
+
+
 def warn(doc, result, element_size, order, given) -> None:
     """Append ``W-CELL-MESH`` when an effective value is estimated further off than ``LIMIT``, or a gap is left unresolved.
     ``element_size`` in metres; ``order``: the tensor's component names; ``given``: see ``estimate``."""
     from physmat.units import Diagnostic
     from ._moisture_resolution import _length
-    solution, shape, gap = estimate(result, doc.component, 1e-12, doc.sole_physics()[1]["cell"] != "whole", given)
+    mirrored = doc.sole_physics()[1]["cell"] != "whole"
+    solution, shape, gap = estimate(result, doc.component, 1e-12, mirrored, given)
     tensor, what = np.asarray(result.tensor), "stiffness" if result.elastic else "conductivity"
     name, off = worst_value(tensor, solution + shape, order, result.elastic)
     flat = off - _off(tensor, solution, order, result.elastic)[name]
+    thermal = thermal_values(result, given, lambda stress, laws: _shape_of(result, doc.component, mirrored, stress, np.array(laws)))
+    other = max(thermal, key=lambda k: abs(thermal[k]), default=None)
+    if other is not None and abs(thermal[other]) > abs(off):
+        name, off, flat = other, thermal[other], 0.0
     materials = doc.si["materials"]
     soft = max(float(materials[m]["poisson_ratio"]) for m in result.region_materials.values()) if result.elastic else 0.0
     if abs(off) > LIMIT:

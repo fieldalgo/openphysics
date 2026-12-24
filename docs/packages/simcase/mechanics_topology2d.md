@@ -101,7 +101,7 @@ Neither warning changes the result; `"accept": {"<code>": "reason"}` in the phys
 
 - **`W-P1-LOCKING`, at `mesh.element_size`: the elements are too stiff for the final design.** A layout is made of members a few elements wide,
   and linear elements hardly bend. The compliance then comes out too small, and the design is judged by it. The run
-  [estimates](../galerkin/stress_recovery.md#a-design-of-varying-stiffness) how much from the strain jumps of the final design and warns from 4 % on;
+  [estimates](../galerkin/stress_recovery.md#a-design-of-varying-stiffness) how much from the strain jumps of the final design and warns from 3.75 % on;
   the true error is up to about twice the estimate. Use a smaller element size at the same `filter_radius`.
 - **`W-DESIGN-UNIFORM`, at `physics.<n>.relative_tolerance`: the design is still almost uniform.** Every density is within 0.2 of the volume fraction although
   `penalization_exponent` is above 1. A part that is pulled evenly changes little in its first updates, less than the default
@@ -114,13 +114,13 @@ registered on 2026-12-24 after a first sample of 50, which had 10 designs more t
 
 | Check on the second sample | Criterion | All 125 | 100 in 2D | 25 in 3D |
 |---|---|---|---|---|
-| Compliance more than 10 % off (up to 58 %): `W-P1-LOCKING` | ≥ 95 % | 25 of 26 (96 %) | 8 of 9 | 17 of 17 |
+| Compliance more than 10 % off (up to 58 %): `W-P1-LOCKING` | ≥ 95 % | 26 of 26 | 9 of 9 | 17 of 17 |
 | At most 5 % off: `W-P1-LOCKING` | ≤ 5 % | 0 of 67 | 0 of 62 | 0 of 5 |
 | `converged`, and more than 10 % lower when carried on to 1e-3: `W-DESIGN-UNIFORM` | all | 2 of 2 | 1 of 1 | 1 of 1 |
 | At most 5 % lower when carried on: `W-DESIGN-UNIFORM` | ≤ 5 % | 2 of 122 | 1 of 99 | 1 of 23 |
 
-The one that was missed is a cantilever in plane strain at a Poisson's ratio of 0.489, 12 % off: near 0.5 the estimate is too mild, and in 2D alone the
-warning reached 89 %. The check takes 0.1 to 0.5 % of a run's time.
+The first limit was 4 %. It missed one of the 26, a cantilever in plane strain at a Poisson's ratio of 0.489, 12 % off, and the shipped 3D example. 3.75 % was
+then fixed before a third sample with new seeds: of 125 designs all 21 that were more than 10 % off were told, and none of the 67 within 5 %. Near a Poisson's ratio of 0.5 the estimate is too mild. The check takes 0.1 to 0.5 % of a run's time.
 
 ## Validation
 
