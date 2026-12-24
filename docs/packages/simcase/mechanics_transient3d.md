@@ -70,7 +70,7 @@ coefficient is `E-DOMAIN` at its key; a material without a density is refused as
 `frequency`, `plane`, the material keys on the entry and every heat key.
 
 **Choosing the times.** The step has to resolve the first period: 40 steps a period lengthen it by 0.2 %. If you do not
-know the period, find the first resonance with [`mechanics.harmonic3d`](mechanics_harmonic3d.md#finding-a-resonance) on the
+know the period, find the first frequency with [`mechanics.modes3d`](mechanics_modes3d.md) at `element_order: 2` on the
 same body.
 
 ## Element order

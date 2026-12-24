@@ -452,7 +452,8 @@ Studio writes its one physics entry as `physics.solid`.
   imbalance. The fields are those of the thermal stress run without `temperature`;
   `displacement_magnitude` is the default. The record (`mechanics-elasticity3d-run-v1`) keeps `u` per
   surface node and the von Mises stress per surface triangle, with their ranges.
-- **Natural frequencies (`mechanics.modes3d`).** `supports` and `mode_count` (1 to 100); no loads. The
+- **Natural frequencies (`mechanics.modes3d`).** `supports` and `mode_count` (1 to 100); no loads. A document at
+  `element_order` 2 runs too; the views, the probe and the record then show its modes at the vertices. The
   values list each mode's frequency (Hz) and relative residual, the close pairs and the total mass. A
   field answer (`surface`, `cut`, `probe`, the CSV exports) is of one mode: `mode`, 1 to the mode
   count, mode 1 when none is named. The fields are `mode_shape` (the vector), `mode_shape_magnitude`

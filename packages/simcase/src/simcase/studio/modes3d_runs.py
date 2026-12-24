@@ -92,13 +92,14 @@ def check_on_mesh(doc: dict, mesh, refused) -> None:
 
 
 class ModeView:
-    """One mode of a result, as the field functions read it: the mesh, the mode's shape (nodes x 3), its
-    number (1-based) and frequency."""
+    """One mode of a result, as the field functions read it: the mesh, the mode's shape at its vertices
+    (nodes x 3; at element_order 2 the edge midpoints, which follow them, are left out), its number (1-based) and
+    frequency."""
 
     def __init__(self, result, mode: int):
         self.mesh = result.mesh
         self.mode = mode
-        self.shape = np.asarray(result.mass_normalized_displacement, dtype=np.float64)[mode - 1]
+        self.shape = np.asarray(result.mass_normalized_displacement, dtype=np.float64)[mode - 1, :self.mesh.num_nodes]
         self.frequency = float(np.asarray(result.frequency)[mode - 1])
 
 
