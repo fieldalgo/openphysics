@@ -90,7 +90,21 @@ def resolutions(mesh, history, stored, faces, inputs) -> list:
 
     def per_region(key):
         return np.array([inputs[key].get(r, math.nan) for r in names])
-    diffusion, saturated = per_region("diffusion_coefficient"), per_region("saturated_moisture_concentration")
+    saturated = per_region("saturated_moisture_concentration")
+    # a region's coefficient is a number, or a (3, 3) tensor: then the least of its directions, and ``along`` the one that counts
+    given = [np.asarray(inputs["diffusion_coefficient"].get(r, math.nan), dtype=float) for r in names]
+    diffusion = np.array([float(np.linalg.eigvalsh(d)[0]) if d.ndim else float(d) for d in given])
+
+    def along(directions, of):
+        """The coefficient of the regions ``of`` along unit vectors, one each; the least where a vector is 0."""
+        out = diffusion[of]
+        for k, d in enumerate(given):
+            if d.ndim:
+                mine = of == k
+                value = np.einsum("fi,ij,fj->f", directions[mine], d, directions[mine])
+                out[mine] = np.where(value > 0, value, out[mine])
+        return out
+
     start = float(inputs["initial_relative_humidity"])
     jump = np.zeros(len(nodes))
     held = inputs["prescribed_relative_humidity"]
@@ -108,9 +122,16 @@ def resolutions(mesh, history, stored, faces, inputs) -> list:
     area = np.linalg.norm(normal, axis=1)
     volume = np.bincount(regions, np.abs(np.linalg.det(edges)) / 6, len(names))
     exposed = np.unique(behind)
-    facing = {r: np.einsum("fi,fj->ij", normal[behind == r] / area[behind == r, None], normal[behind == r]) / volume[r]
-              for r in exposed}
-    intake = area * np.abs(jump[faces]).mean(axis=1) * saturated[behind] * np.sqrt(diffusion[behind])
+    inward = along(normal / area[:, None], behind)
+    deeper = np.sqrt(inward / diffusion[behind])                    # the depth reached over that of the least coefficient
+    facing = {r: np.einsum("fi,fj->ij", normal[behind == r] / area[behind == r, None] * deeper[behind == r, None],
+                           normal[behind == r]) / volume[r] for r in exposed}
+    intake = area * np.abs(jump[faces]).mean(axis=1) * saturated[behind] * np.sqrt(inward)
+    slowest = diffusion.copy()                                      # what a region's element size is advised for
+    for r in exposed:
+        wetted = (behind == r) & (intake > 0)
+        if wetted.any():
+            slowest[r] = inward[wetted].min()
     intake = np.bincount(behind, intake, len(names)) * 2 / math.sqrt(math.pi)
     time, humidity = np.asarray(history.time), history.relative_humidity
     # what the nodes alone bound: with every tetrahedron's longest edge for its extent, ``space`` and ``step`` can only be
@@ -140,7 +161,7 @@ def resolutions(mesh, history, stored, faces, inputs) -> list:
         slope /= np.where(size > 0, size, 1.0)[:, None]
         extent = np.ptp(np.einsum("eij,ej->ei", corners, slope), axis=1)
         rate = gained / float(time[i] - time[i - 1])
-        shares = np.bincount(regions, rate * extent ** 2 / diffusion[regions], len(names)) / taken
+        shares = np.bincount(regions, rate * extent ** 2 / along(slope, regions), len(names)) / taken
         space = float(shares.sum())
         planar = float(intake.sum()) * math.sqrt(t)
         exposure = at_once / planar
@@ -153,9 +174,9 @@ def resolutions(mesh, history, stored, faces, inputs) -> list:
             excess = part / (1 + part)
         # the regions that need small elements: exposed, or holding a share of their own; the least diffusive decides
         need = (intake > 0) | (shares >= SPACE_LIMIT / 4)
-        worst = int(np.argmin(np.where(need, diffusion, np.inf)))
+        worst = int(np.argmin(np.where(need, slowest, np.inf)))
         out.append(Resolution(t, space, exposure, float(gained.sum()) / taken, excess, names[worst],
-                              ADVISED * math.sqrt(float(diffusion[worst]) * t)))
+                              ADVISED * math.sqrt(float(slowest[worst]) * t)))
     return out
 
 
