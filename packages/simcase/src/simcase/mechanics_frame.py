@@ -45,8 +45,8 @@ ON_MEMBER_PAIRS = 10_000_000
 MATERIAL_KEYS = ["youngs_modulus", "poisson_ratio", "shear_modulus", "mass_density", "linear_expansion_coefficient"]
 LOAD_KEYS = ("prescribed", "nodal_loads", "member_loads", "gravitational_acceleration")
 ENTRY_KEYS = {
-    STATIC: frozenset({"type", "held", "springs", *LOAD_KEYS, "station_count"}),
-    MODES: frozenset({"type", "held", "springs", "mode_count"}),
+    STATIC: frozenset({"type", "held", "springs", *LOAD_KEYS, "station_count", "accept"}),
+    MODES: frozenset({"type", "held", "springs", "mode_count", "accept"}),
     BUCKLING: frozenset({"type", "held", "springs", *LOAD_KEYS, "mode_count", "torsional_buckling", "accept"})}
 #: the static state has moments whose geometric terms, left out of the buckling solve, could change the load factor
 BENDING_BUCKLING = "W-BENDING-BUCKLING"
@@ -129,7 +129,7 @@ def _slots(kind):
     if kind == BUCKLING:
         out.append(leaf("torsional_buckling", "bool", default=True,
                         default_reason="structural default: the axial-force torsion term is included"))
-        out.append(leaf("accept", "accept"))
+    out.append(leaf("accept", "accept"))
     return out
 
 

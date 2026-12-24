@@ -100,6 +100,19 @@ python -m simcase run copper_wall.json -o copper_wall
 The log names the value used, 396.9 W/(m K) at 293.15 K. The wall's right side is at 319.990 K, as the series resistance
 0.01/396.9 + 0.03/1 + 1/50 m² K/W gives.
 
+A document that names a record is told when the values do not hold where it uses them. The result does not change:
+
+- `I-LIBRARY-TEMPERATURE`: a constant is used more than 1 K from its own temperature (293.15 K, or 300 K for the handbook values of the
+  optical records). Steady heat looks at the solved temperatures of the regions that use the material, buoyant flow at its
+  `reference_temperature`.
+- `W-LIBRARY-TEMPERATURE`: 100 K or more away, or outside the range of the substance's own tables, which for water is 273.15–368.15 K. The
+  records do not know melting points.
+- `W-LIBRARY-DIRECTION`: the value holds along one direction, as the ordinary-ray index of `LiNbO3` does, and the physics uses it in every
+  direction.
+
+If a warning describes what you mean, accept it on the physics entry, with your reason:
+`"accept": {"W-LIBRARY-DIRECTION": "a thin film, heat crosses it"}`. With `--strict` a warning that is not accepted ends the run with exit code 3.
+
 **Every other physics refuses the name** (`E-CONTRACT`; most electromagnetic kinds take `physmat:vacuum` only). There, copy
 the numbers into a record of the document. This prints them, with the keys and units that physics reads and the source of each:
 

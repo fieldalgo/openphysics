@@ -279,6 +279,97 @@ def property_reference(ref: str, key: str, path: str) -> tuple[dict | None, list
                              "its source")]
 
 
+#: physmat's directions in words
+DIRECTION_WORDS = {"in_plane": "in the plane of the laminate or film", "through_thickness": "through the thickness",
+                   "ordinary_ray": "ordinary ray only", "crystal_110": "along <110> of the crystal",
+                   "unknown": "the source does not say which"}
+
+
+def value_direction(material, key: str) -> str | None:
+    """physmat's word for the direction the document property ``key`` of a library material holds along, or None."""
+    if key == "refractive_index":
+        return material.optical_direction
+    prop = material.properties.get(_LIBRARY_PROPERTY[key][0]) if key in _LIBRARY_PROPERTY else None
+    return None if prop is None else prop.direction
+
+
+def direction_diagnostic(name: str, keys, path: str) -> Diagnostic | None:
+    """``W-LIBRARY-DIRECTION`` for a library record that gives one of ``keys`` along one direction only."""
+    material = physmat.material(name)
+    held = [(k, d) for k in keys if (d := value_direction(material, k)) is not None]
+    if not held:
+        return None
+    said = "; ".join(f"{k}: {DIRECTION_WORDS[d]}" for k, d in held)
+    return Diagnostic("W-LIBRARY-DIRECTION", path,
+                      f'"{LIBRARY_PREFIX}{name}" gives values that hold along one direction ({said}), and this physics uses '
+                      "them in every direction; accept W-LIBRARY-DIRECTION on the physics entry if that is meant")
+
+
+#: how far from its own temperature a library constant is used before it is noted, K
+TEMPERATURE_NOTE = 1.0
+#: from how far on it is a warning, K
+TEMPERATURE_WARNING = 100.0
+#: the temperature of an optical record's constants, which have none as a field: the "300 K handbook value" of the summaries
+HANDBOOK_TEMPERATURE = 300.0
+
+
+def _tabulated_range(name: str) -> tuple[float, float] | None:
+    """The widest temperature range of the same substance's tables (``liquid_water``: 273.15 to 368.15 K), or None."""
+    table = f"{name}_vs_temperature"
+    if table not in physmat.temperature_table_names():
+        return None
+    spans = [p.value.range_k for p in physmat.material(table).properties.values() if hasattr(p.value, "range_k")]
+    return (min(s[0] for s in spans), max(s[1] for s in spans)) if spans else None
+
+
+def temperature_diagnostic(name: str, key: str, low: float, high: float, path: str, what: str) -> Diagnostic | None:
+    """``I-LIBRARY-TEMPERATURE`` or ``W-LIBRARY-TEMPERATURE`` where a document uses the constant ``key`` of a library
+    record between ``low`` and ``high`` (K; ``what`` says whose temperatures they are), away from its own temperature."""
+    if library_constant(name, key) is None:
+        return None
+    prop = physmat.material(name).properties[_LIBRARY_PROPERTY[key][0]]
+    at = HANDBOOK_TEMPERATURE if prop.reference_temperature is None else float(prop.reference_temperature)
+    far = max((low, high), key=lambda t: abs(t - at))
+    if not abs(far - at) > TEMPERATURE_NOTE:
+        return None
+    text = f'{key} of "{LIBRARY_PREFIX}{name}" is one constant at {at:g} K, and {what} {far:g} K'
+    span = _tabulated_range(name)
+    outside = span is not None and (low < span[0] or high > span[1])
+    if abs(far - at) < TEMPERATURE_WARNING and not outside:
+        return Diagnostic("I-LIBRARY-TEMPERATURE", path, text)
+    if outside:
+        text += f"; physmat's tables of this substance hold from {span[0]:g} to {span[1]:g} K"
+    table = f"{name}_vs_temperature"
+    if span is not None and library_table(table, key) is not None:
+        text += f'; "{LIBRARY_PREFIX}{table}" gives it over temperature'
+    return Diagnostic("W-LIBRARY-TEMPERATURE", path, text + "; use a value for this temperature, or accept "
+                                                            "W-LIBRARY-TEMPERATURE on the physics entry")
+
+
+def solved_temperature_diagnostics(doc, region_materials: dict, elements, element_regions, region_names, temperature) -> list:
+    """The temperature diagnostics of the library constants of a steady heat document, each judged on the solved
+    temperatures of the regions that use it. ``element_regions`` are indices into ``region_names``."""
+    import numpy as np
+    from .diagnostics import acknowledge
+    elements, element_regions = np.asarray(elements), np.asarray(element_regions)
+    found = []
+    entry = doc.data["physics"][doc.sole_physics()[0]]
+    for material in dict.fromkeys(region_materials.values()):
+        if not isinstance(material, str) or not material.startswith(LIBRARY_PREFIX):
+            continue
+        ids = [i for i, r in enumerate(region_names) if region_materials.get(r) == material]
+        nodes = elements[np.isin(element_regions, ids)]
+        if not nodes.size:
+            continue
+        values = temperature[nodes]
+        d = temperature_diagnostic(material[len(LIBRARY_PREFIX):], "thermal_conductivity", float(values.min()),
+                                   float(values.max()), f"materials.{material}", "its region reaches")
+        if d is not None:
+            reason = (entry.get("accept") or {}).get(d.code)
+            found.append(acknowledge(d, reason) if reason is not None and d.severity == "warning" else d)
+    return found
+
+
 def datum_diagnostic(name: str, path: str) -> Diagnostic | None:
     """``I-DATUM-ASSUMED`` for a library record whose source states no reference temperature."""
     material = physmat.material(name)

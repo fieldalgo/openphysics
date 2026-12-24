@@ -117,6 +117,7 @@ def _entry_slots(kind):
                  "forms": ["BD", "AV"]},
                 {"pattern": f"{p}.consistent_start", "kind": "bool"},
                 {"pattern": f"{p}.save_every", "kind": "index"}]
+    out.append({"pattern": f"{p}.accept", "kind": "accept"})
     return out
 
 

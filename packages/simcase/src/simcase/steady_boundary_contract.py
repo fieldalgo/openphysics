@@ -231,7 +231,8 @@ def heat_slots(physics_type, *, transient=False):
                 q("natural_convection.*.reference_temperature_difference", "temperature_difference", default="1 K",
                   default_reason="the coefficient is given at a 1 K temperature difference"),
                 q("natural_convection.*.exponent", "natural_convection_exponent", ("BD", "AV"), default=0.25,
-                  default_reason="laminar natural convection, h ~ dT^(1/4)")]
+                  default_reason="laminar natural convection, h ~ dT^(1/4)"),
+                {"pattern": f"{p}.accept", "kind": "accept"}]
     # radiation exchange between surfaces: read by steady planar region documents; every other heat entry
     # reads it only to refuse it by name (thermal_nonlinear.refuse_enclosure)
     out += [obj("enclosure_radiation"), obj("enclosure_radiation.*"),

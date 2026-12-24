@@ -23,16 +23,12 @@ from __future__ import annotations
 import physmat
 from physmat.dispersion import OutOfRange
 
-from .materials import _LIBRARY_PROPERTY, LIBRARY_PREFIX, library_names
+from .materials import _LIBRARY_PROPERTY, DIRECTION_WORDS, LIBRARY_PREFIX, library_names, value_direction
 
 #: how far from its own temperature a constant is still taken as holding, K (the I-LIBRARY-TEMPERATURE note's distance)
 TEMPERATURE_MATCH = 1.0
 #: how far from its one frequency a value is still taken as holding (physmat compares two sources within the same share)
 FREQUENCY_MATCH = 0.1
-#: physmat's directions in words
-WORDS = {"in_plane": "in the plane of the laminate or film", "through_thickness": "through the thickness",
-         "ordinary_ray": "ordinary ray only", "crystal_110": "along <110> of the crystal",
-         "unknown": "the source does not say which"}
 HEAT_CAPACITY = "volumetric_heat_capacity"
 AT_FREQUENCY = ("relative_permittivity", "loss_tangent")
 #: the physics types that solve for a static electric field (a test compares them with the types that take a frequency)
@@ -104,9 +100,9 @@ def library_entry(names, physics: str, *, keys=None, temperature: float | None =
     for key in wanted:
         name = givers[key][0]
         entry[key], note = _value(materials[name], key, physics, temperature, wavelength, frequency)
-        held = _direction(materials[name], key)
+        held = value_direction(materials[name], key)
         notes.append(f"{key}: " + (f"{LIBRARY_PREFIX}{name}, " if len(names) > 1 else "")
-                     + (f"holds along one direction ({WORDS[held]}), used as isotropic, " if held else "") + note)
+                     + (f"holds along one direction ({DIRECTION_WORDS[held]}), used as isotropic, " if held else "") + note)
     entry["source"] = (f"{' and '.join(LIBRARY_PREFIX + n for n in names)} (physmat {physmat.__version__}). "
                        + "; ".join(notes))
     return entry
@@ -155,24 +151,16 @@ def _substance(name: str) -> str:
     return name.removesuffix("_vs_temperature").removesuffix("_electrical")
 
 
-def _direction(material, key: str) -> str | None:
-    """The direction a value holds along, or None."""
-    if key == "refractive_index":
-        return material.optical_direction
-    prop = material.properties.get(_LIBRARY_PROPERTY[key][0]) if key in _LIBRARY_PROPERTY else None
-    return None if prop is None else prop.direction
-
-
 def _check_direction(taken: dict, names, direction) -> None:
     """Refuse values along one direction unless ``direction`` names exactly the directions they hold along."""
     holds: dict[str, list[str]] = {}
     for key, material in taken.items():
-        held = _direction(material, key)
+        held = value_direction(material, key)
         if held is not None:
             holds.setdefault(held, []).append(key)
     who = " and ".join(LIBRARY_PREFIX + n for n in names)
     given = [] if direction is None else [d.strip() for d in direction.split(",")]
-    said = "; ".join(f"{', '.join(k)}: " + (WORDS[d]) for d, k in holds.items())
+    said = "; ".join(f"{', '.join(k)}: " + (DIRECTION_WORDS[d]) for d, k in holds.items())
     if given and not holds:
         raise LibraryMaterialError(f"{who}: its values are not given along one direction; leave --direction out")
     if set(given) != set(holds) or len(given) != len(set(given)):

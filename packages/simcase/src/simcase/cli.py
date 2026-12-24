@@ -309,7 +309,7 @@ LATE_WARNINGS = frozenset({"W-P1-LOCKING", "W-MODES-INCOMPLETE", "W-FATIGUE-UNBO
                            "W-LAMINATE-ENGINE", "W-ULTIMATE-LOAD-MESH", "W-DEFLECTION-LARGE", "W-STRENGTH-LOW",
                            "W-LAMINATE-DAMAGE-EXPERIMENTAL", "W-ULTIMATE-NOT-REACHED", "W-CRACK-MESH-LINES",
                            "W-CRACKS-SIDE-BY-SIDE", "W-WINDOW-ENERGY", "W-STRENGTH-LOWERED", "W-TOOTH-COUNT", "W-PRESTRESS-UNSTABLE",
-                           "W-LARGE-STATIC-DEFORMATION", "W-BENDING-BUCKLING"})
+                           "W-LARGE-STATIC-DEFORMATION", "W-BENDING-BUCKLING", "W-LIBRARY-TEMPERATURE"})
 
 
 # -- format 0.3 -----------------------------------------------------------------------------------

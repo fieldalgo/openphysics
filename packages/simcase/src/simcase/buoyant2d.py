@@ -93,6 +93,7 @@ def buoyant_slots(type_name=TYPE, refused=None, limits=LIMITS, transient=False):
 
     out = [{"pattern": f"{p}.type", "kind": "enum", "values": [type_name], "required": True},
            q("reference_temperature", "reference_temperature", required=True),
+           {"pattern": f"{p}.accept", "kind": "accept"},
            q("gravitational_acceleration", "gravitational_acceleration", ("SL", "TA"), required=True),
            obj("flow", required=True),
            obj("flow.prescribed_velocity", required=True),
@@ -942,11 +943,22 @@ def material_notes(doc, prep, solid="a solid here (conduction only, steady)", re
     I-UNUSED-PROPERTY (fluid keys on a solid region's material), for this kind and its transient twin (``read``: the
     keys a solid's heat capacity was taken from are read, and only the others are noted)."""
     from physmat.units import Diagnostic
+    from .diagnostics import acknowledge
+    from .materials import temperature_diagnostic
     _name, p, _path = common.entry(doc)
+    p = {**p, "accept": doc.data["physics"][_name].get("accept")}
     notes = []
     for m, entry in prep.material_values.items():
         for key, v in entry.items():
             at = v["temperature"]
+            if m.startswith("physmat:"):
+                t_ref = float(p["reference_temperature"])
+                far = temperature_diagnostic(m[len("physmat:"):], key, t_ref, t_ref, f"materials.{m}",
+                                             "reference_temperature is") if key != "volumetric_heat_capacity" else None
+                if far is not None and (far.severity == "warning" or at is None):
+                    reason = (p.get("accept") or {}).get(far.code)
+                    notes.append(acknowledge(far, reason) if reason and far.severity == "warning" else far)
+                    continue
             if (v["source"].startswith("physmat") and at is not None
                     and abs(at - float(p["reference_temperature"])) > LIBRARY_TEMPERATURE_NOTE):
                 notes.append(Diagnostic("I-LIBRARY-TEMPERATURE", f"materials.{m}",

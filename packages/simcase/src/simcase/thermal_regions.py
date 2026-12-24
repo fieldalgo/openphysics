@@ -573,7 +573,7 @@ def validate_region_thermal_03(doc):
     """thermal.steady2d on regions and axisymmetric regions, format 0.3."""
     name, p, path = _region_entry_03(doc, 'steady heat', {'type', 'heat_source_density', 'prescribed_temperature',
                                                           'inward_heat_flux', 'convection', 'radiation',
-                                                          'natural_convection', 'enclosure_radiation'})
+                                                          'natural_convection', 'enclosure_radiation', 'accept'})
     region_mesh_settings_03(doc)
     h = handoff_03(doc)
     if is_axisymmetric(h):
@@ -1188,6 +1188,11 @@ def run_region_thermal(doc, verbose=True, *, mesh_limits=None, prepared=None, el
     t_solve = time.perf_counter()-t0
     if doc.canonical_json(separators=(',', ':')) != calculation_json:
         raise ValueError('thermal calculation inputs changed during the solve')
+    from .materials import solved_temperature_diagnostics
+    notes = solved_temperature_diagnostics(doc, region_materials, mesh.triangles, mesh.regions, mesh.region_names,
+                                           solution.temperature)
+    for target in (given, doc):
+        target.diagnostics.extend(notes)
     fixed = np.array(list(kwargs['dirichlet']), dtype=int)
     G = views.heat_field(solution, 'outward_prescribed_heat_rate_per_depth')
     C = views.heat_field(solution, 'outward_convective_heat_rate_per_depth')

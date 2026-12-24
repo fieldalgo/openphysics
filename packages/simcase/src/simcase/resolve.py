@@ -964,7 +964,11 @@ class _Walker:
                     self.extend(from_exception(exc), ["geometry"])
 
     def materials(self) -> None:
-        from .materials import datum_diagnostic, is_thermomechanical, resolve_reference
+        from .materials import datum_diagnostic, direction_diagnostic, is_thermomechanical, resolve_reference
+        directed, accept = set(), {}
+        for p in (self.tree.get("physics") or {}).values() if isinstance(self.tree.get("physics"), dict) else ():
+            if isinstance(p, dict) and isinstance(p.get("accept"), dict):
+                accept.update(p["accept"])
         policy = self.table.policy()
         local = self.tree.get("materials") if isinstance(self.tree.get("materials"), dict) else {}
         for path, value in self.refs:
@@ -988,6 +992,11 @@ class _Walker:
                 if datum is not None:
                     self.add(datum, path)
                 self.library_properties(target[1], policy.get("library_properties") or ())
+                one_way = None if target[1] in directed or policy.get("library") != "any" else \
+                    direction_diagnostic(target[1], keys or ("refractive_index",), where)
+                if one_way is not None:                    # once a record, at the first place that names it
+                    directed.add(target[1])
+                    self.extend([one_way], path, accept)
         reads = policy.get("reads")
         if reads is None:
             return

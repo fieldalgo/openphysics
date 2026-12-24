@@ -44,7 +44,7 @@ RESULT_FORMAT_CONVECTION = "thermal.steady3d-result-v3"
 RESULT_FORMAT_NONLINEAR = "thermal.steady3d-result-v4"
 FIELD_LAYOUT_03 = "thermal3d-p1-node-tet-regions-v1"
 ALLOWED_KEYS = frozenset({"type", "prescribed_temperature", "convection", "radiation", "natural_convection",
-                          "enclosure_radiation", "heat_source_density"})
+                          "enclosure_radiation", "heat_source_density", "accept"})
 #: galerkin's limit on the faces enclosure_radiation lists (refused before any view factor)
 MAXIMUM_ENCLOSURE_FACES = 3000
 
@@ -1195,6 +1195,10 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
                                 solver_mesh)
         raise (refusal or solver_refusal(name, PHYSICS, exc)) from exc
     t_solve = time.perf_counter() - t0
+    from .materials import solved_temperature_diagnostics
+    doc.diagnostics.extend(solved_temperature_diagnostics(
+        doc, _region_materials(doc, solver_mesh), solver_mesh.tets, solver_mesh.regions, solver_mesh.region_names,
+        solution.temperature))
     result = Thermal3DRunResult(doc, mesh, solution, route, kwargs, by_key,
                                 {"mesh": t_mesh, "solve": t_solve}, built)
     printed = [doc.summary(),

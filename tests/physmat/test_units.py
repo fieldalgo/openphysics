@@ -1008,9 +1008,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-LARGE-STATIC-DEFORMATION of mechanics.rotating_modes3d (the static shape is outside the chosen form's range): 95.
     # W-BENDING-BUCKLING of mechanics.frame_buckling3d (moments whose geometric terms the solve leaves out): 111 until then.
     # W-ACTUATION-UNJUDGED-MOTION of em.electrostatic_actuation2d (a motion the mesh is too coarse to judge): 150 and 73 until then.
-    assert len(codes) == 196
+    # W-LIBRARY-TEMPERATURE and W-LIBRARY-DIRECTION of simcase documents that name a library material (a constant far from
+    # its temperature; a value that holds along one direction): 196 and 108 until then.
+    assert len(codes) == 198
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 57
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 108
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 110
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 31
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])

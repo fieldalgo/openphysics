@@ -107,6 +107,7 @@ def modes_slots() -> tuple[dict, ...]:
            enum(f"{p}.formulation", FORMULATIONS, default="scalar",
                 default_reason="structural default: the scalar (semi-vectorial) formulation"),
            q("vacuum_wavelength", "vacuum_wavelength", required=True),
+           {"pattern": f"{p}.accept", "kind": "accept"},
            q("mode_count", "mode_count", ("BC",), default=1, default_reason="count default: one mode"),
            q("target_effective_index", "target_effective_index", ("BD",)),
            q("effective_index_threshold", "effective_index_threshold", ("BD",)),
