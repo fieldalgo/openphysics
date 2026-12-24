@@ -50,7 +50,7 @@ def solve_structural_modes_3d(mesh, *, youngs_modulus, poisson_ratio, mass_densi
     stiffness = _elasticity3d.stiffness_matrix(mesh, gradients, volumes, shear, lame)[free][:, free]
     mass = _elasticity3d.mass_matrix(mesh, density)[free][:, free]
 
-    values, vectors = _structural_eigen.lowest_modes(stiffness, mass, count)
+    values, vectors = _structural_eigen.lowest_modes(stiffness, mass, count, nodes=mesh.nodes, free=free)
     if not np.all(np.isfinite(values) & (values > 0)):
         raise ValueError("expected finite positive eigenvalues for a supported solid")
 

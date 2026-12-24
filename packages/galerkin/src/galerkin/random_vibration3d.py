@@ -195,7 +195,7 @@ def solve_random_vibration_3d(mesh, *, youngs_modulus, poisson_ratio, mass_densi
     load = inertia[free]
     all_mode_mass = float(load @ splu(mass.tocsc()).solve(load))
 
-    eigenvalues, vectors = _structural_eigen.lowest_modes(stiffness, mass, count)
+    eigenvalues, vectors = _structural_eigen.lowest_modes(stiffness, mass, count, nodes=mesh.nodes, free=free)
     if not np.all(np.isfinite(eigenvalues) & (eigenvalues > 0)):
         raise ValueError("expected finite positive eigenvalues for a supported solid")
     elastic = stiffness @ vectors

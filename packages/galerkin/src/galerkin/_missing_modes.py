@@ -6,20 +6,30 @@ One Lanczos start vector meets the second copy of a repeated eigenvalue, or a mo
 rounding alone. A search can then return the next higher mode in its place and say nothing.
 """
 import numpy as np
-from scipy.sparse.linalg import LinearOperator, eigsh, splu
+from scipy.sparse.linalg import ArpackNoConvergence, LinearOperator, eigsh, splu
 
+from ._pivot_check import PIVOT_TOLERANCE
+from .core.dissection import backward_error
 from .core.eigen import arpack_rng
 from .core.solve import spd_options
 
 #: the modes are counted this far (relative to the distance from the shift) below the highest returned one
 MARGIN = 1e-6
+#: largest backward error of a check solve with a factor whose pivots are counted
+BACKWARD_ERROR = 1e-10
 #: searches in a row that may find none of the missing modes
 FRUITLESS = 3
+#: modes looked for in one search, and its iterations
+AT_ONCE, ITERATIONS = 3, 200
+
+
+class Uncounted(ValueError):
+    """Rounding hides how many modes lie below the highest returned one."""
 
 
 def negative_eigenvalues(matrix, order=None):
-    """How many eigenvalues of a sparse symmetric matrix are negative, or None if a pivot vanished: with diagonal pivots
-    only, the signs of U's diagonal are the inertia (Sylvester). ``order``: a fill-reducing one (``core.dissection``)."""
+    """How many eigenvalues of a sparse symmetric matrix are negative, or None if a pivot vanished or is what rounding left
+    of its diagonal entry: with diagonal pivots only, the signs of U's diagonal are the inertia (Sylvester). ``order``: a fill-reducing one (``core.dissection``)."""
     options = spd_options()
     if order is not None:
         matrix, options["permc_spec"] = matrix.tocsr()[order][:, order], "NATURAL"
@@ -27,33 +37,35 @@ def negative_eigenvalues(matrix, order=None):
         factor = splu(matrix.tocsc(), **options)
     except RuntimeError:
         return None
-    return int(np.sum(factor.U.diagonal() < 0)) if np.array_equal(factor.perm_r, factor.perm_c) else None
+    if not backward_error(matrix.tocsc(), factor) <= BACKWARD_ERROR:       # a small pivot on the way spoils those after it
+        return None
+    pivots, given = factor.U.diagonal(), np.abs(matrix.diagonal())[np.argsort(factor.perm_c)]
+    if not np.array_equal(factor.perm_r, factor.perm_c) or np.any(np.abs(pivots) <= PIVOT_TOLERANCE * given):
+        return None
+    return int(np.sum(pivots < 0))
 
 
 def complete(values, vectors, *, mass, shift, inverse, count_below):
-    """The ``len(values)`` lowest eigenpairs, given those that a search about ``shift`` < 0 returned, ascending.
+    """The ``len(values)`` lowest eigenpairs, given those that a search about ``shift`` <= 0 returned, ascending.
 
     ``inverse(x)`` applies (K - shift M)^-1 and ``count_below(cut)`` counts the eigenvalues of K x = lambda M x below
     ``cut`` (None: unknown). A complete set is returned as it came. Otherwise the search is repeated with the modes found
-    so far deflated. ``vectors`` are M-orthonormal columns."""
+    so far deflated, a few at a time: a start vector meets the copies of one eigenvalue only one by one. ``vectors`` are
+    M-orthonormal columns."""
     count, size = len(values), len(vectors)
+    highest = values[count - 1]
+    for margin in (MARGIN, 2 * MARGIN, 5 * MARGIN):                  # another cut where a pivot vanishes
+        cut = highest - margin * (highest - shift)
+        below = count_below(cut)
+        if below is not None:
+            break
+    else:
+        raise Uncounted("the modes below the highest returned frequency could not be counted; ask for another mode_count")
     rng = np.random.default_rng(1)
     fruitless = 0
-    while True:
-        highest = values[count - 1]
-        if highest <= abs(shift):                              # zero modes only: any of them will do
-            return values[:count], vectors[:, :count]
-        for margin in (MARGIN, 2 * MARGIN, 5 * MARGIN):              # another cut where a pivot vanishes
-            cut = highest - margin * (highest - shift)
-            below = count_below(cut)
-            if below is not None:
-                break
-        else:
-            raise ValueError("the modes below the highest returned frequency could not be counted; ask for another mode_count")
-        missing = below - int(np.sum(values < cut))
-        if missing <= 0:
-            return values[:count], vectors[:, :count]
-        if fruitless == FRUITLESS or vectors.shape[1] + missing >= size - 1:
+    while (missing := below - int(np.sum(values < cut))) > 0:
+        wanted = min(missing, AT_ONCE, size - 2 - vectors.shape[1])
+        if fruitless == FRUITLESS or wanted < 1:
             raise ValueError(f"{missing} mode(s) below the highest returned frequency were not found")
         weighted = mass @ vectors
 
@@ -61,9 +73,14 @@ def complete(values, vectors, *, mass, shift, inverse, count_below):
             y = inverse(np.ravel(x))
             return y - found @ (weighted.T @ y)
         operator = LinearOperator((size, size), matvec=deflated, dtype=float)
-        more, new = eigsh(operator, k=missing, M=mass, sigma=shift, which="LM", OPinv=operator,
-                          v0=deflated(rng.standard_normal(size)), **arpack_rng("eigsh"))
-        fruitless = 0 if np.min(more) < highest else fruitless + 1
+        try:
+            more, new = eigsh(operator, k=wanted, M=mass, sigma=shift, which="LM", OPinv=operator, maxiter=ITERATIONS,
+                              v0=deflated(rng.standard_normal(size)), **arpack_rng("eigsh"))
+        except ArpackNoConvergence as stopped:                       # what has converged is kept
+            more, new = stopped.eigenvalues, stopped.eigenvectors
+        fruitless = 0 if np.any(more < cut) else fruitless + 1
         values, vectors = np.concatenate([values, more]), np.column_stack([vectors, new])
         order = np.argsort(values, kind="stable")
         values, vectors = values[order], vectors[:, order]
+    # everything below the cut is there, so the lowest ``count`` are
+    return values[:count], vectors[:, :count]
