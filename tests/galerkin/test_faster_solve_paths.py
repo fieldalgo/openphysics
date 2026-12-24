@@ -7,7 +7,6 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 import scipy.sparse as sp
-from scipy.sparse.linalg import splu
 from scipy.spatial import Delaunay
 
 from galerkin import _plate_common, compressible_flow, explicit_dynamics3d
@@ -74,7 +73,12 @@ def test_a_plate_whose_factor_is_poor_is_solved_with_partial_pivoting(monkeypatc
     a = sp.random(60, 60, 0.1, random_state=rng)
     matrix = (a @ a.T + sp.eye(60)).tocsc()
     exact = rng.normal(size=60)
-    good = _plate_common.solve_refined(matrix, matrix @ exact)
-    np.testing.assert_allclose(good, exact, rtol=1e-10)
-    monkeypatch.setattr(_plate_common, "spd_splu", lambda m: splu((m + 3*sp.eye(60)).tocsc()))       # the factor of another matrix
-    np.testing.assert_allclose(_plate_common.solve_refined(matrix, matrix @ exact), exact, rtol=1e-10)
+    np.testing.assert_allclose(_plate_common.positive_solver(matrix)(matrix @ exact), exact, rtol=1e-10)
+    pivoted, real = [], _plate_common.spla.splu
+
+    def factor(m, **options):
+        pivoted.append(not options)
+        return real((m + 3*sp.eye(60)).tocsc() if options else m, **options)         # in the symmetric order that of another matrix
+    monkeypatch.setattr(_plate_common.spla, "splu", factor)
+    np.testing.assert_allclose(_plate_common.positive_solver(matrix)(matrix @ exact), exact, rtol=1e-10)
+    assert pivoted == [False, True]

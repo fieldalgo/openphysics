@@ -416,7 +416,7 @@ def summary_shell_modes(doc) -> str:
 
 
 KIND = register(PhysicsKind(
-    name=KIND_NAME, types=frozenset(TYPES), precedence=94,
+    name=KIND_NAME, types=frozenset(TYPES), precedence=115,
     validate=validate_shell_modes, run=run_shell_modes, summary=summary_shell_modes,
     result_types=(ShellModesRunResult,), fresh_output=True,
     stage_refusal="{stage} is an EM 2D stage; use run(document) for the plate and shell modes and buckling types",
