@@ -61,8 +61,8 @@ def test_a_rod_at_ten_times_the_frequency(name, drive):
         data["physics"][entry][kind][port]["current"]["frequency"] = "174692 Hz"
         data["study"]["time"]["values"] = data["study"]["time"]["values"][:6]
     [note] = notes(data, SKIN)[1]
-    assert note.path == "mesh.element_size" and "conductor 'rod' are 0.99 skin depths high" in note.message
-    assert "two meshes can agree and both be wrong" in note.message
+    # one note, though galerkin says so too: the judgement of the solved loss takes its place (simcase.skin_depth)
+    assert note.path == "mesh.element_size" and "where region 'rod' carries its loss" in note.message
 
 
 @pytest.mark.parametrize("kind", ["em.induction_heating3d", "em.eddy_current3d"])

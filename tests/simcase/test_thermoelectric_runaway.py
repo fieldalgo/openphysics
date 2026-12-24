@@ -5,7 +5,9 @@
 A leg between two ends at one temperature whose resistivity rises as rho0 (1 + a theta) has theta = (cos(m (x - L/2)) / cos(m L/2) - 1) / a
 with m = J (rho0 a / k)^(1/2): no current density above (pi / L) (k / (rho0 a))^(1/2) has a steady state."""
 import copy
+import json
 import math
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -84,6 +86,31 @@ def test_a_steady_leg_is_left_alone():
         result, notes = told(leg(share, count, seebeck="200 uV/K"))
         assert not notes and result.solution.temperature.max() > 350
     assert not told(leg(0.8, 4))[1]
+
+
+@pytest.mark.parametrize("name", ["thermoelectric_generator_leg", "verification_thermoelectric_generator"])
+def test_a_generator_is_left_alone(name):
+    """Only an external resistor and 0 V: no current or voltage is given that could be beyond an end. Both examples were told
+    that every temperature of their mesh is given."""
+    document = json.loads((Path(__file__).resolve().parents[2] / f"examples/simcase/{name}.json").read_text(encoding="utf-8"))
+    document["results"] = {**document.get("results", {}), "save_fields": False, "plots": False}
+    result, notes = told(document)
+    assert np.any(result.solution.current_density) and not notes
+
+
+@pytest.mark.parametrize("volts", ["0 V", "50 mV"])
+@pytest.mark.parametrize("count", [1, 2, 4])
+def test_equal_voltages_across_a_warm_leg_are_left_alone(volts, count):
+    """The Seebeck voltage of 200 K drives a current through the short circuit; raising both voltages does nothing to it. The
+    properties change by more than half over the rise, so the end is looked for."""
+    document = leg(0.5, count, seebeck="200 uV/K")
+    entry = document["physics"]["te"]
+    del entry["inward_current"]
+    entry["prescribed_temperature"]["z1"] = "500 K"
+    entry["prescribed_electric_potential"] = {"z0": volts, "z1": volts}
+    result, notes = told(document)
+    assert np.any(result.solution.current_density)
+    assert not notes
 
 
 def test_accept_acknowledges_and_no_number_changes(monkeypatch):

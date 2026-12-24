@@ -99,9 +99,10 @@ def test_a_coarse_iron_ball_is_reported_though_its_skin_is_deep():
 
 
 def test_the_volume_of_a_ball_is_left_to_its_own_warning():
-    """A copper ball turns with its field exactly: only its volume is wrong, which W-CURVED-VOLUME says."""
+    """A copper ball turns with its field exactly: only its volume is wrong, which W-CURVED-VOLUME says. galerkin's own note, of the
+    cells on the surface alone, stays."""
     result, found = solved(ball("1 mm"))
-    assert not found and "W-CURVED-VOLUME" in {d.code for d in result.doc.diagnostics}
+    assert not [d for d in found if "carries its loss" in d.message] and "W-CURVED-VOLUME" in {d.code for d in result.doc.diagnostics}
 
 
 def test_a_size_over_the_limit_of_elements_is_not_given():

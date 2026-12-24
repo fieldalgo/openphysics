@@ -1,0 +1,10 @@
+{
+ "slow_tests": {
+  "left_sharing_work": {
+   "tests/simcase/test_strict_late_warnings.py::test_the_locking_advice_of_a_dynamics_document_names_its_own_key": null
+  },
+  "other_tests_seconds": {
+   "tests/simcase/test_strict_late_warnings.py": 93.6
+  }
+ }
+}
