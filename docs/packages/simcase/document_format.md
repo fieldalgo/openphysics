@@ -456,6 +456,7 @@ offers is then wrong: keep yours and write the reason beside it. In a review wit
 | a metal foam, a stretchable conductor | E beside σ |
 | an arc plasma, hydrogen at 2000 K | k/(ρc), ρ beside k |
 | foam, or water with bubbles | viscosity, speed of sound |
+| helium or hydrogen vapour at 4 to 20 K in a flow document that gives no temperature | viscosity |
 
 What it does not see:
 
