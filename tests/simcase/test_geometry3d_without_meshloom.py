@@ -189,6 +189,12 @@ TIMES = {"study": {"type": "transient", "time": {"unit": "s", "values": [0, 1, 2
 ENTRIES = {
     "thermal.steady3d": (HELD, {}),
     "thermal.transient3d": ({**HELD, "initial_temperature": "300 K"}, TIMES),
+    "thermal.state_space3d": ({"initial_temperature": "300 K",
+                               "inputs": {"heat": {"type": "heat_rate", "region": "background"},
+                                          "coolant": {"type": "ambient_temperature", "boundary": "x0", "start": "300 K",
+                                                      "heat_transfer_coefficient": "500 W/(m^2 K)"}},
+                               "outputs": {"mean": {"type": "mean_temperature", "region": "background"}},
+                               "time_range": ["0.1 s", "1000 s"]}, {}),
     "joule.steady3d": ({**HELD, "prescribed_electric_potential": {"x0": "0 V", "x1": "1 V"}}, {}),
     "joule.transient3d": ({**HELD, "initial_temperature": "300 K",
                            "prescribed_electric_potential": {"x0": "0 V", "x1": "1 V"},
