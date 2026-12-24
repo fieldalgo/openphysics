@@ -274,4 +274,9 @@ S8 hash comparison, a measurement outside the test suite).
 - One sparse LU factorization (SuperLU) per Newton update, on a 4-core Linux machine: H2's
   P1 n = 16 (14,739 unknowns) takes 13 s for four load steps, P1 n = 32 (107,811) 26 min and
   P2 n = 16 (107,811) 52 min; the H7 P2 20×4×4 cantilever (9,963) about 1 min for five steps.
-  Large meshes are slow; there is no iterative solver.
+  Large meshes are slow; there is no iterative solver. Those times are from before 2026-12-24. Since then the tangents
+  of all but small and slender meshes are factored with diagonal pivots in a nested-dissection order made once from the
+  node positions: one load step of a block with 11,000 nodes went from 33 to 12 s and from 0.95 to 0.78 GB. A factor
+  that fails its pivot test or a check solve is made again as before. Results change by rounding (at most 8e-13 of the
+  largest value in the compared cases, with the same load steps and Newton iterations); below about 80 cells in the
+  section of the mesh they keep their bits.
