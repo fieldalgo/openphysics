@@ -129,14 +129,12 @@
    "quantiles": {
     "0.05": {
      "value": 2.626430098908481,
-     "interval": [
-      -15.248710719723041,
-      20.501570917540004
-     ],
+     "interval": null,
      "replicates": [
       4.0332341910651905,
       1.2196260067517717
-     ]
+     ],
+     "interval_withheld": "q = 0.05 uses the outermost samples of N = 16 per replicate (the smallest replicate), so the estimate is biased; an interval needs at least 30 samples per replicate"
     },
     "0.5": {
      "value": 7.186655315662387,
@@ -151,14 +149,12 @@
     },
     "0.95": {
      "value": 11.061375687165018,
-     "interval": [
-      9.927230388503421,
-      12.195520985826615
-     ],
+     "interval": null,
      "replicates": [
       11.150634857956803,
       10.972116516373234
-     ]
+     ],
+     "interval_withheld": "q = 0.95 uses the outermost samples of N = 16 per replicate (the smallest replicate), so the estimate is biased; an interval needs at least 30 samples per replicate"
     }
    },
    "exceedance": {
