@@ -136,6 +136,14 @@
     "cache test_cad_transfer_runner.py:RUNNERS"
    ]
   },
+  "tests/simcase/test_fit_correlated.py": {
+   "split": true,
+   "why": "both caches (the c1 fits and the slab's temperatures) are read by fast tests only, and the fast tests stay together; every slow test draws its own samples from its own seed",
+   "shares": [
+    "cache test_fit_correlated.py:c1",
+    "cache test_fit_correlated.py:slab_temperatures"
+   ]
+  },
   "tests/simcase/test_open_boundary_filter.py": {
    "split": true,
    "why": "the cache only spares repeats within a process: a part that needs a value computes it itself, as every test did before the cache",
