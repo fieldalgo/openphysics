@@ -48,11 +48,16 @@ test('the results: element means at either order, and a run at second order',()=
  assert.match(O.ELEMENT_MEANS.ko,/^응력은 사면체마다의 평균이며/);
  // how far a listed stress may be from a peak: said of a first-order run and of the nodal value, with what was measured
  const first=O.stressReadingText({mesh:{nodes:100}},false),straight=O.stressReadingText({mesh:{element_order:2}},false),curved=O.stressReadingText({mesh:{element_order:2}},true);
- assert.deepEqual(first,{en:`${O.ELEMENT_MEANS.en} In the fillet of the one stepped bar measured, first-order elements gave 9 to 32 % less than the reference at the default curve tolerance. To read a peak stress, use second order with curved edges.`,
-  ko:`${O.ELEMENT_MEANS.ko} 측정한 단 붙은 판 하나의 필렛에서 1차 요소의 값은 기본 곡선 허용오차에서 기준보다 9~32 % 낮았습니다. 최대 응력은 휘어진 2차 요소로 보십시오.`});
+ assert.deepEqual(first,{en:`${O.ELEMENT_MEANS.en} To read a peak stress, use second order with curved edges. Measured on one test part, a stepped bar with fillets of 1 to 10 mm: in its fillets first-order elements gave 9 to 32 % less than a fine reference solve at the default curve tolerance.`,
+  ko:`${O.ELEMENT_MEANS.ko} 최대 응력은 휘어진 2차 요소로 보세요. 시험 부품 하나(필렛 1~10 mm의 계단형 막대)에서 잰 값으로, 그 필렛에서 1차 요소의 값은 기본 곡선 허용오차에서 정밀한 기준 해보다 9~32 % 낮았습니다.`});
  assert.deepEqual(straight,O.ELEMENT_MEANS);
- assert.deepEqual(curved,{en:`${O.NODAL_MEANS.en} In the fillet of the one stepped bar measured, the nodal value was within 2 % of the reference with six or more pieces in the quarter turn, and 2 to 31 % low with two. A smaller curve tolerance of the mesh gives more pieces.`,
-  ko:`${O.NODAL_MEANS.ko} 측정한 단 붙은 판 하나의 필렛에서 절점 값은 90도를 여섯 조각 이상으로 나누면 기준과 2 % 안이었고, 두 조각이면 2~31 % 낮았습니다. 메시의 곡선 허용오차를 줄이면 조각이 늘어납니다.`});
+ assert.deepEqual(curved,{en:`${O.NODAL_MEANS.en} For a peak stress in a fillet, set Curve tolerance (mm, optional) to at most 0.012 times the fillet's radius: 0.012 mm for a radius of 1 mm. That cuts its quarter turn into 6 pieces or more. Measured on one test part, a stepped bar with fillets of 1 to 10 mm: in its fillets the nodal value was within 2 % of a fine reference solve with 6 pieces or more, and 2 to 31 % low with 2.`,
+  ko:`${O.NODAL_MEANS.ko} 필렛의 최대 응력은 곡선 허용오차 (mm, 선택)를 필렛 반지름의 0.012배 이하로 넣어 읽으세요. 반지름 1 mm이면 0.012 mm입니다. 그러면 90도가 6조각 이상으로 나뉩니다. 시험 부품 하나(필렛 1~10 mm의 계단형 막대)에서 잰 값으로, 그 필렛에서 절점 값은 6조각 이상이면 정밀한 기준 해와 2 % 안이었고, 2조각이면 2~31 % 낮았습니다.`});
+ // the advice reads first and the measured figure last; the curved advice is the imported-part guide's sentence
+ const guide=require('node:fs').readFileSync(require('node:path').join(__dirname,'../../docs/packages/simcase/cad_imported_part_guide.md'),'utf8').replace(/\s+/g,' ');
+ assert.ok(guide.includes("to at most 0.012 times the fillet's radius: 0.012 mm for a radius of 1 mm. That cuts its quarter turn into 6 pieces or more."));
+ const guideKo=require('node:fs').readFileSync(require('node:path').join(__dirname,'../../docs/locales/ko/pages/packages/simcase/cad_imported_part_guide.md'),'utf8').replace(/\s+/g,' ');
+ assert.ok(guideKo.includes('필렛 반지름의 0.012배 이하로 넣으십시오. 반지름 1 mm이면 0.012 mm입니다. 그러면 90도가 6조각 이상으로 나뉩니다.'));
  assert.equal(O.recordOrderText({mesh:{nodes:100,tetrahedra:400}}),null);
  assert.deepEqual(O.recordOrderText({mesh:{nodes:3831,tetrahedra:16891,element_order:2,quadratic_nodes:20722}}),
   {en:'Solved at second order: ten-node tetrahedra, 20,722 edge nodes added to the mesh\'s 3,831.',ko:'2차로 풀었습니다: 10절점 사면체, 메시의 절점 3,831개에 모서리 절점 20,722개를 더함.'});
