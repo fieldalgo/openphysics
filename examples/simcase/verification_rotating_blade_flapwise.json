@@ -18,6 +18,9 @@
         "background": {
           "material": null
         },
+        "accept": {
+          "W-TOP-IS-A-SIDE": "the blade stands on the wheel at its side y = 150 mm; z is its thickness"
+        },
         "features": [
           {
             "name": "stack",
