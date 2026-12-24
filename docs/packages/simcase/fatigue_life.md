@@ -93,6 +93,28 @@ far above the S-N curve. The run finishes, warns with `W-FATIGUE-UNBOUNDED` and 
 the largest finite sum. The arrays hold the infinity; the summary writes `null`. With `--strict` the exit code
 is 3.
 
+## Study times far apart
+
+The life goes with a high power of the stress, so study times that look close enough for the temperature can put it off by a large
+factor. Two errors add up: the temperature lags behind (backward Euler), and a stress can peak between two study times. In 219 random
+documents of a bar cooled on one face the life came out up to 23 times too long, and nothing said so.
+
+A `mechanics.transient_thermoelastic3d` run with `results.fatigue` therefore estimates the shortest life that closer study times would
+give, and warns with `W-TIME-STEP` at `results.fatigue` when its own is off by more than a factor of 1.17:
+
+```text
+W-TIME-STEP at results.fatigue: the shortest life, 5.85e+07 repeats, is about 2.9 times too long because the study times
+  are far apart: solves with every step cut into 4 and more put it near 2e+07 repeats. Cut every step of study.time into 16
+```
+
+- The run solves the heat again with every step cut into quarters, and again with these halved. The first quarter of a step after a
+  sudden change (the start, a source that switches) is cut down to 1/64 of the step. The stress is solved only at the times that begin and
+  end the damaging cycles, usually 8 to 20. The two lives are extrapolated. The stored result does not change.
+- **The estimate is not a substitute for the run it asks for.** Where more than 200 study times would be needed, cut the steps after a
+  sudden change most, and the slow ones little.
+- It costs time: two heat solves with 4 and 8 times the steps and the extra stresses. A run took 1.8 to 3 times as long.
+- `"signed_von_mises"` jumps where the trace of the stress changes sign, so there the life itself depends on where the times fall.
+
 ## Validation
 
 `tests/simcase/test_fatigue_life.py` holds the checks fixed before implementation (2026-12-23). Measured on
@@ -108,6 +130,21 @@ All are met.
 | F3 | F1 in tension with each of the four corrections, against the corrected amplitude's closed form | 1e-9 | 1.4e-13 |
 | F4 | The vibration after a step load, 16 to 68 cycles per tetrahedron, against another definition of rainflow written in the test | 1e-12 | 2.4e-15 |
 | U1 | The example in m, Pa, GPa and ms | 1e-9 | identical |
+
+**The warning for study times** (2026-12-24), judged with criteria registered first on 380 random documents that were not used to choose
+the rule: 260 bars that warm evenly, against the closed form, and 120 bodies with uneven temperatures (Biot number 0.05 to 5, a heated
+face, a wall at a fixed temperature, one or both ends held), against the same document with every step cut into 8 and 16, extrapolated.
+All four mean stress corrections, 1/b from −6.7 to −20. "Wrong" is off by more than a factor of 1.25, "right" within 1.1.
+
+| Criterion | Measured |
+|---|---|
+| no wrong life without the warning | **registered, not met**: 1 of 224 missed, at a factor of 1.254 |
+| at most 5 % of the right lives warned | 2 of 107 |
+| the life it names within a factor of 2 for 90 % | 241 of 250 |
+| the steps it names give a life within 1.25 | **registered, not met**: 184 of 186, the other two 1.48 and 1.65 off; for 64 of 250 warnings they exceed 200 study times |
+| added time at most that of the run's elastic solves | **registered, not met**: 0.9 times with 36 study times and 18,432 tetrahedra, 1.7 to 2.2 times with 7 to 11, about 6 times on small meshes |
+| no warning without cooling | none in 60 bars |
+| arrays and summary unchanged | bit for bit in 20 documents |
 
 Seven deliberate mistakes each make the test file fail: the first time dropped, `periodic` flipped, one
 material's constants for every region, the correction or the measure ignored, tetrahedra mixed up, and fatigue
@@ -128,14 +165,9 @@ stress to the power 1/b = −8.3. With the 12 times the bar was 1.6 K too cool a
 
 ## Limitations
 
-- **Only the stored study times count.** A peak between two of them is not seen, and the life comes out too
-  long. Put study times at the expected peaks, such as the moment a source switches off.
-- **The time steps of the solve make the life of a cooled body too long.** The temperature is stepped from one study time
-  to the next (backward Euler), which underestimates a rise that slows down, and the life goes with a high power of the stress. No
-  warning says so. Against the closed form of a bar held between two walls and cooled on one face (219 random documents,
-  1/b from −6.7 to −20, the moment the source switches off always a study time), the peak stress came out 1 to 21 % low and
-  **the life 1.07 to 23 times too long**: up to 1.4 times with steps below 0.05 of the thermal time constant, 1.8 times below 0.1 and
-  5.7 times below 0.5. Without cooling the life was exact. Halve every interval and compare the life, until it stays.
+- **Only the stored study times count**, and the temperature is stepped from one to the next. With `mechanics.transient_thermoelastic3d`
+  the run [estimates what that does to the life](#study-times-far-apart) and warns; with `mechanics.transient3d` nothing does. Put study
+  times at the expected peaks, such as the moment a source switches off.
 - **Linear tetrahedra hold one stress each**, so the peak at a notch or a corner is underestimated and the life
   there can be far too long. Refine at the notch and compare. There is no notch (Neuber) correction.
 - **The signed von Mises stress is one number for a whole tensor.** Its sign jumps where the trace changes

@@ -2756,6 +2756,21 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** 3D transient eddy currents (`em.transient_eddy3d`): not established: "J2 the conductor's terminals swapped"
 
+### [fatigue_life.md](../packages/simcase/fatigue_life.md)
+
+- **Item** ([Validation](../packages/simcase/fatigue_life.md#validation)): Criterion: no wrong life without the warning; Measured: **registered, not met**: 1 of 224 missed, at a factor of 1.254
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Fatigue life from a document's stress history (`results.fatigue`): not established: "no wrong life without the warning"
+- **Item** ([Validation](../packages/simcase/fatigue_life.md#validation)): Criterion: the steps it names give a life within 1.25; Measured: **registered, not met**: 184 of 186, the other two 1.48 and 1.65 off; for 64 of 250 warnings they exceed 200 study times
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Fatigue life from a document's stress history (`results.fatigue`): not established: "the steps it names give a life within 1.25"
+- **Item** ([Validation](../packages/simcase/fatigue_life.md#validation)): Criterion: added time at most that of the run's elastic solves; Measured: **registered, not met**: 0.9 times with 36 study times and 18,432 tetrahedra, 1.7 to 2.2 times with 7 to 11, about 6 times on small meshes
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Fatigue life from a document's stress history (`results.fatigue`): not established: "added time at most that of the run's elastic solves"
+
 ### [flow2d.md](../packages/simcase/flow2d.md)
 
 - **Item** ([Validation (2026-12-15)](../packages/simcase/flow2d.md#validation-2026-12-15)): Check: Q2: Stokes flow more than three diameters from the inlet has the Poiseuille pressure gradient at v A within 1e-4, three element sizes; Result: **registered, not met** as first measured: 1.2e-4 for the channel at 1.6 mm, every other case met. The window ended 1 H from the outlet, whose stress-free end turns the flow. Post hoc, in a longer channel with the window ending 2 H from the outlet: 1.5e-8
