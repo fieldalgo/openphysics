@@ -147,3 +147,68 @@ def test_a_path_that_agrees_with_its_limit_points_does_not_warn():
     assert [c for c in r.solved.critical_points if c.kind == "limit"]
     assert mfl.limit_contradictions(r) == {"a": None, "b": None}
     assert "W-LIMIT-POINT-CONTRADICTED" not in [x.code for x in r.doc.diagnostics]
+
+
+# ---------------------------------------------------------------------------------------- limit points of one class in a row
+
+TWO_MAXIMA = [0.0, 0.15, 0.2138, 0.212, 0.20, 0.19, 0.195, 0.205, 0.2139, 0.21, 0.18]   # maxima after 2 and 8
+TWO_MAXIMA_COUNT = [0, 0, 0, 1, 1, 2, 2, 2, 2, 3, 3]          # bifurcations between them change the count
+TWO_MAXIMA_SIGN = [1, 1, 1, -1, -1, 1, 1, 1, 1, -1, -1]
+
+
+def _two_maxima(lam=TWO_MAXIMA):
+    return _result(lam, TWO_MAXIMA_COUNT, TWO_MAXIMA_SIGN,
+                   limits=[_limit(0.21385, 2), _limit(0.2139, 5, kind="bifurcation"), _limit(0.21395, 8)])
+
+
+def test_two_maxima_in_a_row_bound_the_states_between_them_from_above_only():
+    """Two maxima placed in a row with bifurcations between them: the states fall to 0.19 between them, where an
+    unplaced minimum lies; that is no contradiction (it was one of the rule before, a false warning on domes)."""
+    assert mfl.limit_contradictions(_two_maxima()) == {"a": None, "b": None}
+
+
+def test_a_state_above_two_maxima_in_a_row_still_contradicts_them():
+    lam = list(TWO_MAXIMA)
+    lam[6] = 0.25                                         # a third maximum between them, above both
+    found = mfl.limit_contradictions(_two_maxima(lam))
+    assert found["a"][0] == 6 and "lies above the limit point at 0.21395 placed after state 8" in found["a"][1]
+
+
+def test_two_minima_in_a_row_bound_the_states_between_them_from_below_only():
+    lam = [-v for v in TWO_MAXIMA]
+    r = _result(lam, TWO_MAXIMA_COUNT, TWO_MAXIMA_SIGN, limits=[_limit(-0.21385, 2), _limit(-0.21395, 8)])
+    assert mfl.limit_contradictions(r)["a"] is None
+    lam[6] = -0.25
+    r = _result(lam, TWO_MAXIMA_COUNT, TWO_MAXIMA_SIGN, limits=[_limit(-0.21385, 2), _limit(-0.21395, 8)])
+    assert mfl.limit_contradictions(r)["a"][0] == 6
+
+
+def test_two_maxima_in_a_row_name_the_minimum_that_is_not_placed():
+    found = mfl.unplaced_limits(_two_maxima())
+    assert found[0] == 2
+    assert found[1] == ("between the limit points placed after states 2 and 8 the load factor falls to 0.19 (state "
+                        "5): a minimum there is not placed")
+
+
+def test_two_minima_in_a_row_name_the_maximum_that_is_not_placed():
+    lam = [-v for v in TWO_MAXIMA]
+    r = _result(lam, TWO_MAXIMA_COUNT, TWO_MAXIMA_SIGN, limits=[_limit(-0.21385, 2), _limit(-0.21395, 8)])
+    assert mfl.unplaced_limits(r)[1] == ("between the limit points placed after states 2 and 8 the load factor rises "
+                                         "to -0.19 (state 5): a maximum there is not placed")
+
+
+def test_limit_points_that_alternate_leave_nothing_unplaced():
+    assert mfl.unplaced_limits(_result(LAM, COUNT, SIGN, limits=[_limit(0.95, 2), _limit(-0.19, 8)])) is None
+    assert mfl.unplaced_limits(_result(LAM, control="load", limits=[_limit(0.95, 2), _limit(0.9, 8)])) is None
+
+
+def test_the_kind_gives_the_unplaced_extremum_as_an_info(monkeypatch):
+    d = cases.parabolic_arch({"control": "arc_length", "arc_length": {"maximum": "5 mm", "max_steps": 60}})
+    assert "I-LIMIT-POINT-UNPLACED" not in [x.code for x in _run(d).doc.diagnostics]
+    monkeypatch.setattr(mfl, "unplaced_limits", lambda result: (3, "between the limit points placed after states 3 "
+                                                                   "and 9 the load factor falls to 0.5 (state 6): a "
+                                                                   "minimum there is not placed"))
+    (info,) = [x for x in _run(d).doc.diagnostics if x.code == "I-LIMIT-POINT-UNPLACED"]
+    assert info.path == "physics.frame.path" and info.severity == "info"
+    assert info.message.startswith("between the limit points placed after states 3 and 9")
+    assert "smaller path.arc_length.maximum" in info.message
