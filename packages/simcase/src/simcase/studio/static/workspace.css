@@ -638,6 +638,21 @@ svg.m3-triad{position:absolute;left:8px;bottom:8px;width:56px;height:56px;max-wi
 .m3-graph-line{stroke-width:1.5}
 .m3-graph-line-0{stroke:#b4041f}.m3-graph-line-1{stroke:#1a5fb4}.m3-graph-line-2{stroke:#26a269}
 .m3-graph-line-3{stroke:#c64600}.m3-graph-line-4{stroke:#613583}.m3-graph-line-5{stroke:#865e3c}
+/* reduced models: the forms, the error table, the curve (workspace-model3d-reduced.mjs) */
+.m3-rd-form{margin:8px 0}.m3-rd-form fieldset{display:flex;flex-direction:column;gap:6px;min-width:0;margin:0;padding:6px 8px;border:1px solid #cfd8dc}
+.m3-rd-form label,.m3-rd-form fieldset>span{display:flex;flex-wrap:wrap;gap:4px 6px;align-items:center;min-width:0}
+.m3-rd-form [hidden]{display:none}
+.m3-rd-form input,.m3-rd-form select{flex:1 1 110px;min-width:0;max-width:100%}
+.m3-rd-form small{color:#52616b}
+.m3-rd-downloads{margin:8px 0;padding:4px 8px;border:1px solid #cfd8dc}.m3-rd-downloads h4,.m3-rd-downloads p{margin:4px 0}
+.m3-rd-scroll{max-width:100%;max-height:280px;overflow:auto}
+.m3-rd-errors th{min-width:64px}
+.m3-rd-errors tbody th{position:sticky;left:0;z-index:1;background:#fff}
+.m3-rd-errors button{font:inherit;white-space:nowrap}
+.m3-rd-errors button.above{background:#fbe3df;border-color:#a33a2c;color:#7c1d10;font-weight:600}
+.m3-rd-errors button[aria-pressed=true]{outline:2px solid #1a5fb4;outline-offset:1px}
+#m3-rd-curve figure{margin:8px 0}#m3-rd-curve figcaption{font-size:12px}
+.m3-rd-grid{stroke:#dde3e6;stroke-width:1}
 
 .sketch-tools,.sketch-actions{display:flex;gap:.55rem;align-items:center;flex-wrap:wrap;margin:.5rem 0}
 .sketch-tools a{color:#175e91;margin-right:.35rem}

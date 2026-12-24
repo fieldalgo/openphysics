@@ -5,6 +5,8 @@ import {model3dKorean} from './workspace-model3d-ko.mjs';
 
 /** A text's Korean: the CAD table's, else the 3D physics modules' own Korean (review), else the text. */
 export function koreanOf(english) {
+  const place = /^Model \/ (.+)$/.exec(english);        // the breadcrumb: the node's own name may be a 3D module's
+  if (place) return '모델 / ' + koreanOf(place[1]);
   const cad = korean(english);
   return cad !== english ? cad : (model3dKorean(english) ?? english);
 }

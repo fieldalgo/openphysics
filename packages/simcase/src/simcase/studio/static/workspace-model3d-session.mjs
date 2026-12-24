@@ -57,6 +57,9 @@ export const FINITE_RECORD='mechanics-finite-strain-plasticity3d-run-v1';   // l
 export const FINITE_KIND='mechanics.finite_strain_plasticity3d';
 export const EXPLICIT_RECORD='mechanics-explicit-dynamics3d-run-v1';   // X1: explicit dynamics, one output time at a time
 export const EXPLICIT_KIND='mechanics.explicit_dynamics3d';
+export const REDUCED_RECORD='state-space3d-run-v1';       // a reduced model of heat or of a vibrating part: one record for both kinds
+export const REDUCED_HEAT_KIND='thermal.state_space3d';
+export const REDUCED_PART_KIND='mechanics.state_space3d';
 // W1: the electromagnetic and acoustic kinds
 export const DRIVEN_RECORD='em-driven3d-run-v1';
 export const DRIVEN_KIND='em.driven3d';
@@ -129,7 +132,10 @@ const KIND_TABLE=Object.freeze([
  // moving conductors: |B|, |J|, the Joule power density, |v| and the magnetic Péclet number per surface triangle
  {kind:MOVING_KIND,record:MOVING_RECORD,version:2,fields:['magnetic_flux_density_magnitude','current_density_magnitude','joule_power_density','speed','magnetic_peclet_number'],heat:false},
  // X1: u and |u| per surface node at the last output time; the kept instants are in steps
- {kind:EXPLICIT_KIND,record:EXPLICIT_RECORD,version:2,fields:['displacement','displacement_magnitude'],heat:false}]);
+ {kind:EXPLICIT_KIND,record:EXPLICIT_RECORD,version:2,fields:['displacement','displacement_magnitude'],heat:false},
+ // a reduced model: the field of one unit of each input per surface node; no temperature
+ {kind:REDUCED_HEAT_KIND,record:REDUCED_RECORD,version:2,fields:['input_fields'],heat:false},
+ {kind:REDUCED_PART_KIND,record:REDUCED_RECORD,version:2,fields:['input_fields'],heat:false}]);
 export const MODEL3D_KINDS=Object.freeze([...new Set(KIND_TABLE.map(k=>k.kind))]);   // F1: a kind may have two records
 const rowOfKind=kind=>KIND_TABLE.find(k=>k.kind===kind)||null;
 const rowOfRecord=result=>KIND_TABLE.find(k=>k.record===result)||null;
@@ -172,7 +178,7 @@ export function documentKind(document){
  * (thermal.transient3d, and since J1 joule.steady3d, since S1 mechanics.thermoelastic3d), else 1. */
 export const sessionVersion=(document,runs=[])=>
  (rowOfKind(documentKind(document))?.version??1)>1||runs.some(r=>isObject(r)&&r.result!==RUN_RECORD)?2:1;
-const recordWords=version=>orList(KIND_TABLE.filter(k=>k.version<=version).map(k=>k.record));
+const recordWords=version=>orList([...new Set(KIND_TABLE.filter(k=>k.version<=version).map(k=>k.record))]);
 
 // ---- one copy of each STEP file text (version 3) ----------------------------------------------------
 const hasTexts=doc=>isObject(doc)&&Array.isArray(doc.files)&&doc.files.some(f=>isObject(f)&&typeof f.text==='string');

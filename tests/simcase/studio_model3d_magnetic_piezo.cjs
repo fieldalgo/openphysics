@@ -187,7 +187,7 @@ test('R2: the setters refuse values outside their form in named words before the
 
 test('K5: version 2 digests; a Studio before this change refuses each new session in its own words',async()=>{
  const source=fs.readFileSync(path.join(STATIC_DIR,'workspace-model3d-session.mjs'),'utf8');
- const before=source.split('\n').filter(l=>!/^ \{kind:(MAGNETOSTATICS|EDDY|PIEZO_MODES|PIEZO_HARMONIC|TOPOLOGY|CONJUGATE|STOKES3D|NAVIER_STOKES3D|EXPLICIT|MOVING)_KIND,/.test(l)&&!/^ \/\/ (M2|R12|C1|3D flow|X1|moving conductors): /.test(l)).join('\n')
+ const before=source.split('\n').filter(l=>!/^ \{kind:(MAGNETOSTATICS|EDDY|PIEZO_MODES|PIEZO_HARMONIC|TOPOLOGY|CONJUGATE|STOKES3D|NAVIER_STOKES3D|EXPLICIT|MOVING|REDUCED_HEAT|REDUCED_PART)_KIND,/.test(l)&&!/^ \/\/ (M2|R12|C1|3D flow|X1|moving conductors): /.test(l)).join('\n')
   .replace(/^( \{kind:AMODES_KIND,.*\}),$/m,'$1]);')
   .replace(/from '\.\//g,`from '${pathToFileURL(STATIC_DIR).href}/`);
  assert.notEqual(before,source);
@@ -195,7 +195,7 @@ test('K5: version 2 digests; a Studio before this change refuses each new sessio
  try{
   const file=path.join(dir,'session-before.mjs');fs.writeFileSync(file,before);
   const Old=await import(pathToFileURL(file).href);
-  assert.equal(Old.MODEL3D_KINDS.length,S.MODEL3D_KINDS.length-10);   // the four kinds of M2, since R12 topology and since C1 conjugate heat, the two flow kinds, moving conductors and X1 explicit dynamics
+  assert.equal(Old.MODEL3D_KINDS.length,S.MODEL3D_KINDS.length-12);   // the four kinds of M2, since R12 topology and since C1 conjugate heat, the two flow kinds, moving conductors and X1 explicit dynamics; the two reduced models
   for(const [k,name] of Object.entries(RECORDS)){
    const r=read(FIXTURES,name),t=S.writeModel3dSession(r.document,null,[r]),back=S.readModel3dSession(JSON.parse(t));
    const again=S.writeModel3dSession(back.document,back.view,back.runs);

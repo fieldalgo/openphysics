@@ -11,6 +11,7 @@ import {QUANTITIES as STRUCTURE_QUANTITIES} from './workspace-model3d-structure.
 import {QUANTITIES as MODES_QUANTITIES} from './workspace-model3d-modes.mjs';
 import {isNonlinearRecord,quantitiesOf as nlQuantitiesOf,unitWords as nlUnitWords} from './workspace-model3d-nonlinear.mjs';
 import {isWaveRecord,quantitiesOf as waveQuantitiesOf} from './workspace-model3d-wave.mjs';
+import {isReducedRecord,quantitiesOf as reducedQuantitiesOf} from './workspace-model3d-reduced.mjs';
 import {isExplicitRecord,quantitiesOf as exQuantitiesOf} from './workspace-model3d-explicit.mjs';
 
 export const NO_UNIT='(no unit known)';
@@ -24,6 +25,7 @@ export function quantitiesFor(rec){
  if(isHeatRecord(rec))return [TEMPERATURE];
  if(isWaveRecord(rec))return waveQuantitiesOf(rec);
  if(isNonlinearRecord(rec))return nlQuantitiesOf(rec);
+ if(isReducedRecord(rec))return reducedQuantitiesOf(rec);
  if(isExplicitRecord(rec))return exQuantitiesOf(rec);
  return FIXED[rec?.result]??[];
 }

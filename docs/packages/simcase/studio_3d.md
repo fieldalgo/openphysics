@@ -852,6 +852,21 @@ answers. An Acoustic pressure entry has an **Add narrow duct** form.
 The 3D run takes `thermal.state_space3d` and `mechanics.state_space3d` ([keys and limits](state_space3d.md)). It meshes as `thermal.steady3d` and makes the
 model with `simcase.solve_state_space3d` on the kept mesh.
 
+**On the screen**
+
+1. Select **Heat transfer (3D)** and press **Add Reduced model (heat)** or **Add Reduced model (vibrating part)**. The tree says what is still missing.
+2. Under **Reduced model**, add the inputs, outputs, supports or fixed temperatures. **Use picked face** fills in the boundary of the face picked in the view, **Use probed point** the
+   last point probed in a run. A name can be changed later; the order of the inputs and outputs stays.
+3. Under **Range and accuracy**, give the times or the highest frequency that matter. **Run** makes the model.
+4. The run page starts with one line: the states, the range, the largest estimated error, and how many warnings there are. The warnings follow in full, and beside them the three downloads.
+5. The table has a row for each output and a column for each input. ▲ marks an estimated error above 1 %. A cell shows the curve of its pair, which ends where the range of the model ends, and the
+   field of its input in the view.
+
+A run opened from a file keeps its page, but not the model: recompute it to download that. Constant heat sources and fluxes of a document are shown and not edited. In Korean the warnings and
+refusals of the engine stay in English, below a Korean heading.
+
+**What the server gives**
+
 - **Run.** In a child process that Cancel ends at once, also in the middle of a factorization. A run that may take more than two minutes asks once before it starts.
 - **Values.** The summary of the document: number of states, range, estimated error of every pair of input and output, warnings in full, starts.
 - **Curves** (`GET /api/model3d/runs/<id>/curve?output=1&input=2`). Heat: the change of the output after a unit step of the input, over the time range. Vibrating parts: size and phase
@@ -863,7 +878,9 @@ model with `simcase.solve_state_space3d` on the kept mesh.
 - **Record** (`state-space3d-run-v1`). The values, the field of every input at the surface, and the curves of a model with at most 100 pairs. Not the model: download it.
 - **Refusals.** The engine's words, code and path. Those that need the mesh, such as a point outside the body, come after the mesh step and before the child.
 
-Checks: `tests/simcase/test_studio_state_space3d.py`.
+Checks: `tests/simcase/test_studio_state_space3d.py` (server), `tests/simcase/studio_model3d_reduced.cjs` (page) and, in a real browser and outside CI,
+`tools/studio_browser/model3d_reduced_browser.mjs`: both examples set on screen, undone, redone, run, saved and opened; the keyboard only; English and Korean; 1440 × 900 and
+1024 × 768; a warning, a refusal and Cancel.
 
 ### Conjugate heat
 

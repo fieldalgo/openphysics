@@ -38,9 +38,11 @@ const KIND={'thermal-steady3d-run-v1':['steady','heat transfer'],'thermal-transi
  'mechanics-hyperelasticity3d-run-v1':['load path','large deformation'],   // N1
  'mechanics-contact3d-friction-run-v1':['load path','frictional contact'],   // F1
  'mechanics-explicit-dynamics3d-run-v1':['explicit dynamics','explicit dynamics']};   // X1: a finished run (a stopped one keeps nothing)
+// a reduced model's record is the same for heat and for a vibrating part; its document tells which
+const kindOf=r=>r?.result==='state-space3d-run-v1'?['reduced model',Object.values(r.document?.physics||{})[0]?.type==='thermal.state_space3d'?'reduced heat model':'reduced model of a vibrating part']:KIND[r?.result]||[];
 /** Why Compare does not take runs a and b (record indices), or null. */
 export function pairProblem(records,a,b){
- const [ta,ka]=KIND[records[a]?.result]||[],[tb,kb]=KIND[records[b]?.result]||[];
+ const [ta,ka]=kindOf(records[a]),[tb,kb]=kindOf(records[b]);
  if(ta!==tb)return `Compare takes two runs of one study type; Run ${b+1} is ${tb}, Run ${a+1} is ${ta}.`;
  if(ka!==kb)return `Compare takes two runs of one kind; Run ${b+1} is ${kb}, Run ${a+1} is ${ka}.`;
  if(ta==='time dependent')return 'Compare of two time-dependent runs comes later.';

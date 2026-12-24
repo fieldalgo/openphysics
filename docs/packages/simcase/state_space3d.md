@@ -184,4 +184,4 @@ Vibrating parts:
 - The model does not contain the error of the mesh. Compare two element sizes.
 - **Linear tetrahedra can be far too stiff without a warning**, up to 31 % in the cases of a review, in nearly incompressible or thick bodies; see the [engine's page](../galerkin/structural_state_space3d.md#validation).
 - One component. Heat uses linear tetrahedra. Models of several vibrating parts are joined in Python with `join_state_space`; heat models cannot be joined.
-- Studio's server [runs these types](studio_3d.md#reduced-models); its 3D page has no form for them yet.
+- [Studio](studio_3d.md#reduced-models) sets, runs and shows both types; it does not run your own histories on a model.

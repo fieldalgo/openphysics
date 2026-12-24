@@ -451,8 +451,18 @@ def registered_types() -> dict[str, str]:
     return {t: kind.name for kind in registry.kinds() for t in kind.types}
 
 
+def run_kinds() -> set[str]:
+    return set(importlib.import_module("simcase.studio.run_kinds").RUN_KINDS)
+
+
+def page_kinds() -> set[str]:
+    """The document types the 3D page has a form for: the names in the module that holds its table of kinds."""
+    return set(re.findall(r"'([a-z_]+\.[a-z_0-9]+)'", (STUDIO_DIR / "static" / "workspace-model3d-session.mjs").read_text(encoding="utf-8")))
+
+
 def studio_types() -> set[str]:
-    """The document types some Studio route runs, read from the constants it dispatches on."""
+    """The document types some Studio route runs, read from the constants it dispatches on. A 3D run that the page has no
+    form for does not count: a user cannot start it."""
     found: set[str] = set()
     for module, attribute, how in STUDIO_SOURCES:
         value = getattr(importlib.import_module(module), attribute)
@@ -460,7 +470,7 @@ def studio_types() -> set[str]:
             found.add(value)
         else:
             found.update(value.keys() if how == "keys" else value)
-    return found
+    return found - (run_kinds() - page_kinds())
 
 
 def public_modules() -> set[str]:
