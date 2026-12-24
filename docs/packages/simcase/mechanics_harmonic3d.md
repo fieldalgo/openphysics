@@ -177,6 +177,8 @@ mechanics kinds, the loads as given (SI), both damping coefficients, and per fre
 | `maximum_relative_residual` | the largest of them |
 | `rounding_correction` | only when the engine [corrected](../galerkin/structural_harmonic3d.md#slender-bodies) a frequency, in a slender body or [beside a resonance](../galerkin/structural_harmonic3d.md#beside-a-resonance): by frequency null, or how far rounding can still have moved the displacement and the strain, relative |
 
+The reaction of a fixed bolt hole is not the force of its bolt: see [the force in the bolts of a bracket](mechanics_connections3d.md#the-force-in-the-bolts-of-a-bracket).
+
 Export to other formats refuses this layout as unsupported; read `fields.npz`.
 
 ### Response points
