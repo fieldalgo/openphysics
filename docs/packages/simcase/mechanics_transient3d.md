@@ -116,7 +116,7 @@ coefficients, `time_integration`, and per time: `maximum_displacement_magnitude`
 `maximum_displacement_node`, `reaction_force_by_support` (per support, (S, 3) N) and the four energies. When the engine
 [corrected](../galerkin/structural_transient3d.md#slender-bodies) the path of a slender body, `rounding_correction` says how
 much one step can have left in the velocity and the strain rate, relative.
-Export to other formats refuses this layout as unsupported; read `fields.npz`.
+Export to other formats refuses this layout as unsupported; read `fields.npz`. The reaction of a fixed bolt hole is not the force of its bolt: see [the force in the bolts of a bracket](mechanics_connections3d.md#the-force-in-the-bolts-of-a-bracket).
 
 ### Response points
 
