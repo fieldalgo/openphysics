@@ -6,13 +6,18 @@ Each case appends one JSON line to --out with the command, the date, the version
 it asserts nothing (the gates and their verdicts are on the docs page). Run from the repository root, one thread:
 
     OPENBLAS_NUM_THREADS=1 python studies/phase_field_ductile2d_gates.py cost --out runs.jsonl
-        one step of the edge-cracked plate (G4 mesh, l/a = 0.05) to 0.9 U_c from zero, brittle and ductile
+        one step of the edge-cracked plate (G4 mesh, l/a = 0.05) to --factor U_c from zero, brittle and ductile;
+        --profile prints each one's cProfile (cumulative)
     ... d4 [--model AT1] [--brittle-factor 0.968] [--cells 4]   ductile delay of initiation (D4, D7)
     ... d5 precheck|brittle|ductile|brittle-branch [--model AT1] [--sigma-y PA]   the double-edge-notched plate (D5)
-    ... d6 [--model AT1] [--cells 2 4 8]   the load-displacement curve of D4 per mesh (D6)
+    ... d6 [--model AT1] [--cells 2 4 8] [--ell-over-a 0.05] [--brittle-factor F]   the load-displacement curve of D4
+        per mesh (D6); amendment 2 runs --cells 4 8 16 --ell-over-a 0.2 --brittle-factor 1
 """
 import argparse
+import cProfile
+import io
 import json
+import pstats
 import platform
 import sys
 import time
@@ -193,7 +198,7 @@ def d4(args):
 
 
 def d6(args):
-    ell = 0.05 * cases.PLATE_A
+    ell = args.ell_over_a * cases.PLATE_A
     tough = 1 + cases.g2b_run(args.model, 4)["excess"]
     u_c, _ = cases.griffith_displacement(ell, tough)
     sigma_y, _ = irwin_yield_stress(tough, args.brittle_factor or BRITTLE_ONSET[args.model])
@@ -212,10 +217,11 @@ def d6(args):
             if curve[-1][1] < 0.5 * peak:
                 break
         k = int(np.argmax([f for _, f, _, _ in curve]))
-        out[cells] = dict(triangles=len(mesh.triangles), peak=curve[k][1], peak_factor=curve[k][0], curve=curve)
+        out[cells] = dict(triangles=len(mesh.triangles), peak=curve[k][1], peak_factor=curve[k][0], curve=curve,
+                          iterations=int(sum(c[2] for c in curve)), wall=float(sum(c[3] for c in curve)))
     peaks = [out[cells]["peak"] for cells in args.cells]
     diffs = np.abs(np.diff(peaks))
-    return dict(yield_stress=sigma_y, runs=out, peaks=peaks, differences=diffs.tolist(),
+    return dict(yield_stress=sigma_y, griffith_displacement=u_c, toughness=tough, runs=out, peaks=peaks, differences=diffs.tolist(),
                 ratio=float(diffs[0] / diffs[1]) if len(diffs) == 2 and diffs[1] > 0 else None)
 
 
@@ -350,11 +356,19 @@ def cost(args):
     mesh, c, held = plate(ell, 4)
     out = {}
     for name, extra in (("brittle", {}), ("ductile", dict(yield_stress=sigma_y, isotropic_hardening_modulus=HARD))):
+        profile = cProfile.Profile() if args.profile else None
+        if profile:
+            profile.enable()
         start = time.perf_counter()
         r = _solve(mesh, ell, model=args.model, prescribed_displacement={
             ("bottom", 0): 0.0, ("bottom", 1): 0.0, ("top", 1): args.factor * u_c}, load_factors=[1.0],
             prescribed_damage=held, staggered_iteration_limit=20000, **extra)
         wall = time.perf_counter() - start
+        if profile:
+            profile.disable()
+            text = io.StringIO()
+            pstats.Stats(profile, stream=text).sort_stats("cumulative").print_stats(40)
+            print(text.getvalue(), flush=True)
         out[name] = dict(triangles=len(mesh.triangles), iterations=int(r.staggered_iterations[-1]), wall=wall,
                          per_iteration=wall / int(r.staggered_iterations[-1]))
         print(name, out[name], flush=True)
@@ -374,6 +388,8 @@ def main():
     parser.add_argument("--total", type=float, default=None)
     parser.add_argument("--steps", type=int, default=None)
     parser.add_argument("--factor", type=float, default=0.5)
+    parser.add_argument("--ell-over-a", type=float, default=0.05)
+    parser.add_argument("--profile", action="store_true")
     args = parser.parse_args()
     if args.cells is None:
         args.cells = [2, 4, 8] if args.case == "d6" else 4
