@@ -193,11 +193,11 @@ def test_a_count_that_cannot_be_verified_stops_the_path_naming_the_state(monkeyp
     monkeypatch.setattr(nl, "DENSE_LIMIT", 0)
     calls = []
 
-    def fail_third(ksym, _f=nl.lanczos_count):
+    def fail_third(ksym, sign=None, _f=nl.lanczos_count):
         calls.append(1)
         if len(calls) == 3:
             raise nl.CountError("the smallest eigenvalue did not converge (injected)")
-        return _f(ksym)
+        return _f(ksym, sign)
 
     monkeypatch.setattr(nl, "lanczos_count", fail_third)
     monkeypatch.setattr(nl, "diagonal_pivot_factor", lambda k: DiagonalPivotFactor(None, None, False, "refused"))
@@ -247,3 +247,124 @@ def test_an_exactly_singular_factor_falls_back_to_method_b(monkeypatch):
     assert not fac.accepted and "exactly singular" in fac.reason
     count = nl.inertia(k, dense_limit=10)
     assert count == 2 and count.method == "lanczos"
+
+
+# ------------------------------------------------------------------------------------------- method B's completion
+
+def _equal_blocks(block, copies, seed):
+    """``copies`` equal copies of ``block`` on the diagonal under a random symmetric permutation (seeded), as CSC:
+    every eigenvalue of the block repeated ``copies`` times."""
+    k = sp.block_diag([sp.csr_matrix(block)] * copies, format="csr")
+    p = np.random.default_rng(seed).permutation(k.shape[0])
+    return sp.csc_matrix(k[p][:, p])
+
+
+def _random_block(size, negative, seed):
+    """(G + Gᵀ)/2, G standard normal (seeded), shifted to have ``negative`` negative eigenvalues."""
+    g = np.random.default_rng(seed).standard_normal((size, size))
+    a = 0.5 * (g + g.T)
+    w = np.linalg.eigvalsh(a)
+    return a - 0.5 * (w[negative - 1] + w[negative]) * np.eye(size)
+
+
+def _provoking_block(size, negative, small, seed):
+    """``negative`` eigenvalues in [-2, -1], ``small`` positive ones in [0.01, 0.9] (all nearer 0 than any negative
+    one), the rest in [3, 10], turned by a random orthogonal matrix (seeded)."""
+    rng = np.random.default_rng(seed)
+    w = np.r_[-rng.uniform(1, 2, negative), rng.uniform(0.01, 0.9, small), rng.uniform(3, 10, size - negative - small)]
+    q = np.linalg.qr(rng.standard_normal((size, size)))[0]
+    a = (q * w) @ q.T
+    return 0.5 * (a + a.T)
+
+
+def _first_count(monkeypatch):
+    """Method B without its direct question (the count before it was added): ``_missed`` answers "none missing"."""
+    monkeypatch.setattr(nl, "_missed", lambda ksym, v, lam_min, question: (np.inf, None))
+
+
+def _nearest_form(ksym, v, lam_min, question):
+    """The deliberate fault: a deflated search for the LANCZOS_FIRST eigenvalues nearest 0 of
+    (I − V Vᵀ) K⁻¹ (I − V Vᵀ), whose negative values within [λ_min (1 + 1e-8), 0) are the only ones that may join V."""
+    import scipy.sparse.linalg as spla
+    n = ksym.shape[0]
+    lu = spla.splu(sp.csc_matrix(ksym))
+    out = lambda x: x - v @ (v.T @ x)
+    op = spla.LinearOperator((n, n), matvec=lambda x: out(lu.solve(out(x))), dtype=float)
+    theta, y = spla.eigsh(op, k=nl.LANCZOS_FIRST, which="LM",
+                          v0=np.random.default_rng((2, question)).standard_normal(n))
+    vals = 1.0 / theta
+    found = np.flatnonzero((vals < 0) & (vals >= lam_min * (1.0 + 1e-8)))
+    return (float(vals[found[0]]), y[:, found[0]]) if found.size else (np.inf, None)
+
+
+#: 5 equal blocks of 40 with 3 negative eigenvalues each (15 in all): the first count misses two copies (13)
+EQUAL = dict(block=dict(size=40, negative=3, seed=13), copies=5, seed=113)
+#: 4 equal blocks of 30, 2 negative eigenvalues each behind 28 small positive ones (8 in all): the first count gives 6
+PROVOKING = dict(block=dict(size=30, negative=2, small=28, seed=386654399), copies=4, seed=386654400)
+
+
+def test_method_b_finds_the_copies_of_a_repeated_eigenvalue_that_it_missed(monkeypatch):
+    """Equal blocks: the first count misses an even number of copies (so the determinant's sign cannot see it); the
+    direct question finds them, one per question, and the count is exact."""
+    k = _equal_blocks(_random_block(**EQUAL["block"]), EQUAL["copies"], EQUAL["seed"])
+    count = nl.lanczos_count(k)
+    assert count == 15 == int(np.sum(np.linalg.eigvalsh(k.toarray()) < 0)) and count.method == "lanczos"
+    assert count.questions == 3 and not count.critical
+    assert nl.lanczos_count(k, sign=-1) == 15                         # det K < 0 for 15: the check passes
+    _first_count(monkeypatch)
+    assert nl.lanczos_count(k) == 13 and nl.lanczos_count(k, sign=-1) == 13       # an even miss: the sign agrees
+
+
+def test_the_direct_question_is_not_crowded_out_by_small_positive_eigenvalues(monkeypatch):
+    """Eight negative eigenvalues (four copies of two) behind 112 small positive ones: the first count gives 6. The
+    direct question gives 8. The deliberate fault, a deflated search for the 12 eigenvalues nearest 0 whose negative
+    ones alone may join, sees only small positive ones and leaves 6."""
+    k = _equal_blocks(_provoking_block(**PROVOKING["block"]), PROVOKING["copies"], PROVOKING["seed"])
+    assert int(np.sum(np.linalg.eigvalsh(k.toarray()) < 0)) == 8
+    count = nl.lanczos_count(k)
+    assert count == 8 and count.questions == 3
+    assert count.smallest == pytest.approx(np.linalg.eigvalsh(k.toarray())[0], rel=1e-8)
+    monkeypatch.setattr(nl, "_missed", _nearest_form)
+    assert nl.lanczos_count(k) == 6
+    _first_count(monkeypatch)
+    assert nl.lanczos_count(k) == 6
+
+
+def test_a_count_that_disagrees_with_the_sign_of_det_k_is_an_error(monkeypatch):
+    """With the direct question switched off (monkeypatch), an odd miss: 5 blocks of one negative eigenvalue among
+    38 small positive ones, counted 2. The sign of det K (−1 for 5) catches it; without a sign it is not checked."""
+    k = _equal_blocks(_provoking_block(size=46, negative=1, small=38, seed=5818709), 5, 5818710)
+    assert nl.lanczos_count(k, sign=-1) == 5
+    _first_count(monkeypatch)
+    assert nl.lanczos_count(k) == 2
+    with pytest.raises(nl.CountError, match=r"the count, 2, disagrees with the sign of det K, -1"):
+        nl.lanczos_count(k, sign=-1)
+
+
+def test_the_direct_question_gives_up_after_its_rounds(monkeypatch):
+    """A question that keeps finding a negative eigenvalue (monkeypatch: always a new direction at −1) ends after
+    DEFLATION_ROUNDS questions as a CountError, not a count."""
+    k = _known([-1.0, -2.0], np.linspace(3.0, 4.0, 100))
+    assert nl.lanczos_count(k) == 2
+    rng = np.random.default_rng(0)
+    monkeypatch.setattr(nl, "_missed", lambda ksym, v, lam_min, question: (-1.0, rng.standard_normal(ksym.shape[0])))
+    with pytest.raises(nl.CountError, match=f"after {nl.DEFLATION_ROUNDS} rounds"):
+        nl.lanczos_count(k)
+
+
+def test_a_wrong_determinant_sign_stops_the_path_naming_the_state(monkeypatch):
+    """Contrived by monkeypatch: method B on every state (DENSE_LIMIT 0, method A refused) and the LU's sign of
+    det K flipped. The dead-load arch is symmetric, so the sign is checked and the first state's count disagrees."""
+    from galerkin.frame3d import FrameNonlinearError
+    monkeypatch.setattr(nl, "DENSE_LIMIT", 0)
+    monkeypatch.setattr(nl, "diagonal_pivot_factor", lambda k: DiagonalPivotFactor(None, None, False, "refused"))
+    original = nl.Factor.__init__
+
+    def flipped(self, kff):
+        original(self, kff)
+        self.sign = -self.sign
+
+    monkeypatch.setattr(nl.Factor, "__init__", flipped)
+    with pytest.raises(FrameNonlinearError, match=r"could not be verified: the count, \d+, disagrees with the sign "
+                                                  r"of det K"):
+        _arch()
