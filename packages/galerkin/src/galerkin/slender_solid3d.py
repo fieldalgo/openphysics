@@ -17,6 +17,7 @@ from scipy.sparse.csgraph import connected_components
 from scipy.spatial import cKDTree
 
 from ._public import refuse_text
+from .curved_mesh3d import CurvedMesh3D
 from .mesh3d import Mesh3D
 from .quadratic_mesh3d import QuadraticMesh3D
 
@@ -145,14 +146,16 @@ def cells_across(mesh, *, prescribed_displacement):
 
 
 def slender_solids(mesh, *, prescribed_displacement) -> list:
-    """The solids of a ``Mesh3D`` or ``QuadraticMesh3D`` (metres) that bend on too few or too long elements, worst first.
+    """The solids of a ``Mesh3D``, ``QuadraticMesh3D`` or ``CurvedMesh3D`` (metres) that bend on too few or too long
+    elements, worst first.
 
     ``prescribed_displacement`` is the solvers': its (node, component) keys are the supports, whatever their values. A
     solid is a set of tetrahedra joined by shared nodes. Along each axis its thickness is its extent and its reach
     is the largest distance, in the plane normal to the axis, from its nodes to the nearest one whose displacement along
     the axis is prescribed: 0 for a solid held over its base. A solid is reported when its reach is at least 2
     thicknesses and, on four-node tetrahedra, fewer than 6 elements lie across the thickness; on ten-node tetrahedra,
-    size^2 / (thickness reach) exceeds 1 in a solid at least 2 elements wide in both other directions.
+    size^2 / (thickness reach) exceeds 1 in a solid at least 2 elements wide in both other directions. The elements of
+    a curved mesh are measured between their vertices.
 
     The load is not looked at, so a bar in pure tension is reported too. The outer box of each solid is read, so a thin
     part of a thick solid, a tube, a shell or an L-shape is not.
@@ -162,12 +165,12 @@ def slender_solids(mesh, *, prescribed_displacement) -> list:
 
 def _slender(mesh, prescribed_displacement, ties=None):
     """``slender_solids``, with the solids that the node pairs ``ties`` join read as one."""
-    if isinstance(mesh, QuadraticMesh3D):
+    if isinstance(mesh, (QuadraticMesh3D, CurvedMesh3D)):
         order, linear = 2, mesh.linear_mesh
     elif isinstance(mesh, Mesh3D):
         order, linear = 1, mesh
     else:
-        raise TypeError("slender_solids takes a galerkin.Mesh3D or QuadraticMesh3D")
+        raise TypeError("slender_solids takes a galerkin.Mesh3D, QuadraticMesh3D or CurvedMesh3D")
     refuse_text("prescribed_displacement", prescribed_displacement)
     nodes = np.asarray(mesh.nodes, dtype=float)
     tets = np.asarray(mesh.tets, dtype=np.int64)
