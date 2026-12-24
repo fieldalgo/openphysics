@@ -4063,6 +4063,12 @@ fn build_with(
     }
     // A planar facet's points must lie exactly in one plane (the mesher checks it exactly, on the
     // doubles): on a plane normal to a coordinate axis every vertex takes the plane's coordinate.
+    // Planes normal to one axis that share points and whose coordinates lie within the pool's tolerance of each other
+    // (the distance points are welded at) are one plane, and all take the coordinate of the first of them: else the
+    // shared points take the last one's, and the others' facets are no longer exactly in one plane (a plate's top at
+    // z 20 and a pin's top through its hole at 19.999999999999993, both of one 20 mm extrusion: the plate's top was
+    // given as 22 locked triangles at every size).
+    let snaps = flush_levels(snaps, s.pool.tol);
     for (k, value) in snaps {
         for v in k {
             let p = &mut s.pool.points[v as usize];
@@ -4548,6 +4554,36 @@ fn seed(body: &kernel::Body, owned: &[(usize, f64)], facets: &[Vec<Vec<u32>>], p
         }
     }
     None
+}
+
+/// `snaps` (each a facet's points and its plane's axis and coordinate) with the coordinate of every group of planes
+/// normal to one axis that share points, each within `tol` of the one it shares with, set to that of the group's first.
+fn flush_levels(snaps: Vec<(Vec<u32>, (usize, f64))>, tol: f64) -> Vec<(Vec<u32>, (usize, f64))> {
+    fn root(parent: &mut [usize], mut i: usize) -> usize {
+        while parent[i] != i {
+            parent[i] = parent[parent[i]];
+            i = parent[i];
+        }
+        i
+    }
+    let mut parent: Vec<usize> = (0..snaps.len()).collect();
+    let mut first: HashMap<(u32, usize), usize> = HashMap::new();
+    for (i, (points, (axis, value))) in snaps.iter().enumerate() {
+        for &v in points {
+            match first.get(&(v, *axis)) {
+                Some(&j) if (snaps[j].1.1 - value).abs() <= tol => {
+                    let (a, b) = (root(&mut parent, i), root(&mut parent, j));
+                    parent[a.max(b)] = a.min(b);
+                }
+                Some(_) => {}
+                None => {
+                    first.insert((v, *axis), i);
+                }
+            }
+        }
+    }
+    let levels: Vec<(usize, f64)> = (0..snaps.len()).map(|i| snaps[root(&mut parent, i)].1).collect();
+    snaps.into_iter().zip(levels).map(|((points, _), level)| (points, level)).collect()
 }
 
 /// Whether every point of `loops` lies exactly in one plane on the doubles: the exact sign of
@@ -5113,6 +5149,26 @@ mod tests {
         let mut stray = std::collections::HashMap::new();
         super::crowded(&triangles, vec![0, 5], &positions, 1e-3, &mut stray);
         assert!(stray.is_empty(), "{stray:?}");
+    }
+
+    #[test]
+    fn planes_normal_to_one_axis_that_share_points_within_the_tolerance_take_the_first_level() {
+        let z = 20.;
+        let lower = 19.999999999999993;
+        // a plate's top (points 0 to 5, its hole's rim 2 to 5) and a pin's top on the rim, 7e-15 apart: one level
+        let snaps = vec![(vec![0, 1, 2, 3, 4, 5], (2, z)), (vec![2, 3, 4, 5], (2, lower))];
+        let flush = super::flush_levels(snaps, 1e-6);
+        assert_eq!(flush.iter().map(|(_, l)| *l).collect::<Vec<_>>(), vec![(2, z), (2, z)]);
+        // a third plane sharing a point with the pin's only takes it too
+        let snaps = vec![(vec![0, 1], (2, z)), (vec![1, 2], (2, lower)), (vec![2, 3], (2, z - 5e-7))];
+        assert!(super::flush_levels(snaps, 1e-6).iter().all(|(_, l)| *l == (2, z)));
+        // further apart than the tolerance, on another axis, or sharing no point: each keeps its own
+        for (other, tol) in [((2, z - 1e-3), 1e-6), ((1, lower), 1e-6)] {
+            let snaps = vec![(vec![0, 1, 2], (2, z)), (vec![2, 3], other)];
+            assert_eq!(super::flush_levels(snaps, tol)[1].1, other);
+        }
+        let snaps = vec![(vec![0, 1], (2, z)), (vec![2, 3], (2, lower))];
+        assert_eq!(super::flush_levels(snaps, 1e-6)[1].1, (2, lower));
     }
 
     #[test]
