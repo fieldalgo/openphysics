@@ -115,6 +115,15 @@ interface; the six of each interface count towards the limits of 50 and 200.
 - **Every warning of the run is also written into the model files** as `notes`, with the reason when the document acknowledges it. In the FMU they are
   part of the description. Someone who gets only the file can read them.
 
+### Another format later
+
+```sh
+python -m simcase state-space chip --format fmu --name chip_on_plate -o chip.fmu
+```
+
+This writes the model of a result folder again, as `npz`, `mat` or `fmu`, without reducing the mesh again. The FMU keeps the starts and the warnings; `--name` defaults to
+the name of the document. Without `-o` the file is `state_space.<format>` in the folder. A file that exists is not replaced.
+
 ## Refused before any solve
 
 - An unknown type, boundary or region; a name used twice, with a point, or `time`; no input or no output; more than 50 or 200 of them; a point outside
@@ -141,6 +150,7 @@ Heat:
 | E2. The example in metres, inputs and outputs reversed | 1e-9, matched by name | met |
 | E3. 10 W and a coolant of 290 K from 290 K and from 330 K, against `thermal.transient3d` with 50, 99 and 197 steps | 1 % of the range at 197 steps | 0.62 % and 0.70 % |
 | E5. The saved archives, and the starts in the FMU | the numbers of the run | the same |
+| E5. The files of the command against those of the run | same numbers; the FMU byte for byte | the same |
 | E6. The refusals above | code and path, no matrix factored | all |
 
 In E3 the difference halves with the steps of the full solve, so most of it is the error of those steps.
