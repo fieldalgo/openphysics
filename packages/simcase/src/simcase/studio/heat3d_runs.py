@@ -48,7 +48,7 @@ from fastapi import APIRouter, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse, Response
 
-from simcase import Document, DocumentError, GeometryError, mesh3d_from_arrays, parse_geometry, reader
+from simcase import Document, DocumentError, GeometryError, check_csv_name, mesh3d_from_arrays, parse_geometry, reader
 from . import heat3d_slice, heat3d_transient, joule3d_runs, mesh3d_jobs, run_kinds, run_warnings
 from .bodies import RequestRefused, exact_json, read_envelope
 from .thermal_regions_api import ENCLOSURE_REFUSED, TABLE_REFUSED, conductivity_table_path, enclosure_path
@@ -1168,7 +1168,6 @@ def _extremes(values, unit: str) -> dict:
 def _face_names_checked(doc: dict) -> None:
     """The feature and part names the face provenance names of surface.csv are built from (``feature.part.face``):
     one that a spreadsheet reads as a formula is refused with ``E-NAME-FORMULA`` before anything runs."""
-    from simcase._csv_names import check
     components = (doc.get("geometry") or {}).get("components") if isinstance(doc.get("geometry"), dict) else None
     for cname, comp in (components or {}).items():
         for i, feature in enumerate((comp or {}).get("features") or [] if isinstance(comp, dict) else []):
@@ -1176,12 +1175,12 @@ def _face_names_checked(doc: dict) -> None:
                 continue
             at = f"geometry.components.{cname}.features[{i}]"
             try:
-                check(feature.get("name"), f"{at}.name")
+                check_csv_name(feature.get("name"), f"{at}.name")
                 for key, parts in feature.items():
                     if isinstance(parts, list):
                         for j, part in enumerate(parts):
                             if isinstance(part, dict):
-                                check(part.get("name"), f"{at}.{key}[{j}].name")
+                                check_csv_name(part.get("name"), f"{at}.{key}[{j}].name")
             except DocumentError as exc:
                 raise Refused(400, str(exc), code=exc.code, path=exc.path) from None
 

@@ -201,7 +201,8 @@ def test_c1_every_csv_writer_is_listed():
     assert found == set(_csv_names.WRITERS) | set(NAMELESS), sorted(found ^ (set(_csv_names.WRITERS) | set(NAMELESS)))
     for module in _csv_names.WRITERS:
         text = (PACKAGE / module).read_text(encoding="utf-8")
-        assert module == "studio/driven3d_runs.py" or "_csv_names import check" in text, module
+        assert module == "studio/driven3d_runs.py" or "_csv_names import check" in text \
+            or "check_csv_name(" in text, module
 
 
 @pytest.mark.parametrize("name, words", [("=1+1", "'='"), ("@sum", "'@'"), ("\tx", "a tab"), ("\rx", "a carriage return")])
