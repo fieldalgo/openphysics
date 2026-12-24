@@ -2610,6 +2610,28 @@ semiconductors, `semiconductor.steady2d` ([below](#semiconductors-on-the-2d-page
   refusal goes when an edit of the form is accepted or another row is opened. Checked with
   `tests/simcase/studio_physics2d_refused_edit.cjs` and `tools/studio_browser/physics2d_access_browser.mjs` (A1, at 1440
   and 390 pixels wide).
+- **Confirmation.** The question asked before a long run is a modal dialog: the rest of the page is inert while it
+  shows, so Tab stays in it. It is named *Confirm the run* and described by its question, focus starts on **Not now**,
+  and Escape (also with focus on the page) is Not now; either gives focus back to **Run**. Its **Run** starts the run
+  with focus on **Cancel**. Checked with `tools/studio_browser/physics2d_access_browser.mjs` (A10).
+- **Names and announcements.** An accepted **Apply** says *Applied: <the form's legend>.* in the inspector and the
+  page's message line (both status regions), and the run label, also a status region, changes in place when the edit
+  puts the shown result out of date. The map's name gives the
+  field and its range with the unit once, says which colour range it uses (over all instants, over the kept ones, at
+  this instant, or held from an earlier one) and names what is drawn grey (outside a porous electrode, the solver's
+  start at t = 0). A step of the time slider changes the slider's own value text (the time written beside it is hidden
+  from screen readers); the page's live regions (the run label, the probe line, the export note) stay the same nodes
+  through a redraw, so a region whose words do not change is not new to a screen reader, and Enter on the map writes
+  its reading into the same probe line. The view help under the map
+  names a streamline seed only for a record with a vector field. The **Over time** history's text alternative names
+  the shown instant (the dashed line) and each boundary's value there; its legend and axis title are 12 units (11.8 px
+  at 390 pixels wide). Each inspector field is named once, by its visible name (`aria-labelledby`); a unit list of four
+  or more units and the hint beside a field are its description, not its name.
+- **Targets and the colour bar.** The time slider, **Open document**, **Open session** and the footer's *Workspace
+  tools* and *Installed physics* are at least 24 pixels high on this page. The colour bar is as wide as its longest
+  label, so a label such as *-0.00863675 V* stays on one line inside the map's stage. Checked with
+  `tests/simcase/studio_physics2d_minor_access.cjs` and `tools/studio_browser/physics2d_access_browser.mjs` (A5 to
+  A13, at 1440 and 390 pixels wide).
 
 The boundary force is the direct integral of the stress on the edges. On an axisymmetric component the summary's
 `reaction_force` is the engine's consistent nodal reaction instead. The two differ in two ways: `reaction_force`

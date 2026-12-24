@@ -215,7 +215,7 @@ async function b18(browser, v) {
   await page.screenshot({path: join(out, `b18-form-${v.name}.png`), fullPage: true});
   // every field that shows is reached by Tab from the first one, and has a name for a screen reader
   await page.focus(`${form} select[name="what"]`); const reached = [];
-  for (let i = 0; i < d.moving.length + 3; i++) { const at = await page.evaluate(() => ({name: document.activeElement?.name ?? '', tag: document.activeElement?.tagName, label: document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.textContent ?? ''})); reached.push(at); await page.keyboard.press('Tab'); }
+  for (let i = 0; i < d.moving.length + 3; i++) { const at = await page.evaluate(() => ({name: document.activeElement?.name ?? '', tag: document.activeElement?.tagName, label: (e => e?.getAttribute('aria-label') ?? ((e?.getAttribute('aria-labelledby') ?? '').split(/\s+/).map(id => document.getElementById(id)?.textContent ?? '').join(' ').trim() || e?.textContent || ''))(document.activeElement)})); reached.push(at); await page.keyboard.press('Tab'); }
   d.keyboard = d.moving.every(name => reached.some(r => r.name === name && r.label)) && reached.some(r => r.tag === 'SUMMARY') && reached.some(r => r.tag === 'BUTTON');
   const fill = {porosity: '0.97', airflow_resistivity: '57000 Pa s/m^2', tortuosity: '1.54', viscous_characteristic_length: '24.6 um', thermal_characteristic_length: '73.8 um',
     frame_mass_density: '46 kg/m^3', frame_youngs_modulus: '214 kPa', poisson_ratio: '0.3', mechanical_loss_factor: '0.115', 'film:lining::background|lining': '0.5 kg/m^2'};
