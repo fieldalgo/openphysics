@@ -320,7 +320,7 @@ def mesh(comp: Component, ho: Handoff, info):
     import meshloom
     from galerkin.mesh3d import Mesh3D
 
-    from .geometry_engine3d import Mesh3DError, Mesh3DResult, check_element_count, point_cap, point_cap_note
+    from .geometry_engine3d import Mesh3DError, Mesh3DResult, check_element_count, point_cap, point_cap_note, without_flat
 
     shape, curved, kwargs, h, surfaces = ho.shape, ho.curved, ho.kwargs, ho.h, ho.surfaces
     exterior, interior, estimate = ho.exterior, ho.interior, ho.estimate
@@ -331,6 +331,7 @@ def mesh(comp: Component, ho: Handoff, info):
         raise Mesh3DError(f"component {comp.name!r}: meshloom {type(exc).__name__}: {exc}; the sampled surfaces are "
                           f"{', '.join(prov)} (builder.{shape}){point_cap_note(str(exc), ho.max_points)}",
                           cause=exc, provenance=prov) from exc
+    raw = without_flat(comp, raw, h)
 
     names = list(raw["region_names"])
     nodes = np.asarray(raw["nodes"], dtype=np.float64)
