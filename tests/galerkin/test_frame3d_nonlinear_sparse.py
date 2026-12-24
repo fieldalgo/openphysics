@@ -247,3 +247,44 @@ def test_an_exactly_singular_factor_falls_back_to_method_b(monkeypatch):
     assert not fac.accepted and "exactly singular" in fac.reason
     count = nl.inertia(k, dense_limit=10)
     assert count == 2 and count.method == "lanczos"
+
+
+# ------------------------------------------------------------------------------------------- the two-shift count
+
+def _indefinite(seed=0, blocks=200):
+    rng = np.random.default_rng(seed)
+    parts = []
+    for _ in range(blocks):
+        q = np.linalg.qr(rng.standard_normal((3, 3)))[0]
+        parts.append(sp.csr_matrix(q @ np.diag(rng.choice([-1.0, 1.0], 3) * rng.uniform(0.5, 2.0, 3)) @ q.T))
+    m = sp.csc_matrix(sp.block_diag(parts))
+    p = rng.permutation(m.shape[0])
+    return sp.csc_matrix(m[p][:, p])
+
+
+def test_the_two_shift_count_is_certified_where_the_factors_hold():
+    k = _indefinite()
+    d = nl.shifted_detail(k)
+    assert d["count"] == int(np.sum(np.linalg.eigvalsh(k.toarray()) < 0)) and d["count"].certified
+    assert d["count"].method == "ldl-diag" and d["a_counts"][0] == d["a_counts"][1]
+    assert all(e <= 0.5 * d["delta"] for e in d["a_errors"])
+
+
+def test_an_eigenvalue_at_rounding_level_gives_no_count():
+    """J's eigenvalue nearest 0 moved by a shift to 0.1 δ: the two shifted counts differ, so -1 (critical)."""
+    j = nl._scaled(_indefinite(1)).toarray()
+    j = 0.5 * (j + j.T)
+    n = j.shape[0]
+    w = np.linalg.eigvalsh(j)
+    lam = w[np.argmin(np.abs(w))]
+    delta = nl.SHIFT_C * nl._EPS * n * float(np.abs(j).sum(axis=0).max())
+    for sign in (1.0, -1.0):
+        count = nl.shifted_count(sp.csc_matrix(j + (sign * 0.1 * delta - lam) * np.eye(n)))
+        assert count == -1 and count.critical
+
+
+def test_where_superlu_leaves_the_symmetric_order_method_a_gives_no_count():
+    zero = sp.csc_matrix(sp.block_diag([sp.csr_matrix([[0.0, 1.0], [1.0, 0.0]])] * 30))
+    d = nl.shifted_detail(zero)
+    assert d["a_counts"] == [] and d["a_reason"] is not None
+    assert d["count"].method == "lanczos" and not d["count"].certified

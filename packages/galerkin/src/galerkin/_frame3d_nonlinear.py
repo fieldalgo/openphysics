@@ -669,11 +669,12 @@ LANCZOS_ALL = 200
 
 class Count(int):
     """A negative-eigenvalue count (-1 when none is given) with the method that gave it ("dense", "ldl-diag",
-    "lanczos") and ``critical`` True when the tangent is singular to rounding (no count given)."""
+    "lanczos"), ``critical`` True when the tangent is singular to rounding (no count given), and ``certified``
+    False for a count that no error bound proves (method B's)."""
 
-    def __new__(cls, value, method, critical=False):
+    def __new__(cls, value, method, critical=False, certified=True):
         out = super().__new__(cls, value)
-        out.method, out.critical = method, critical
+        out.method, out.critical, out.certified = method, critical, certified
         return out
 
 
@@ -753,6 +754,90 @@ def _all_count(ksym, floor):
     if w.size and _bound(ksym, v[:, int(np.argmin(np.abs(w)))]) <= floor:
         return Count(-1, "lanczos", True)
     return Count(int(np.sum(w < 0)), "lanczos")
+
+
+#: the two-shift count above DENSE_LIMIT (amendment 3 of the sparse count, with its review): δ = SHIFT_C · eps · n ·
+#: ‖J‖₁ for the scaled tangent J = D K_s D; the smallest of 1, 10, 100, 1000 with no wrong count on 8,800 development
+#: tangents (200 frame tangents and their small-diagonal twins, moved to ±t eps n ν; error formed with L D Lᵀ)
+SHIFT_C = 1.0
+_EPS = float(np.finfo(float).eps)
+
+
+def _scaled(ksym):
+    """J = D K_s D, D = diag(|K_s,ii|)^(-1/2) (1 where K_s,ii = 0): a congruence, so J has the inertia of K_s."""
+    d = np.abs(ksym.diagonal())
+    s = np.ones_like(d)
+    s[d > 0] = 1.0 / np.sqrt(d[d > 0])
+    scale = sp.diags(s)
+    return sp.csc_matrix(scale @ ksym @ scale)
+
+
+def _one_norm(m):
+    return float(abs(m).sum(axis=0).max()) if m.shape[0] else 0.0
+
+
+def _factor_error(m, lu):
+    """‖E‖₁, E = M − Pᵀ L D Lᵀ P with D = diag(U): what the symmetric factorization whose pivots give the count misses,
+    in M's own order (SuperLU: Pr M Pc = L U; only with perm_r == perm_c, so Pc = Prᵀ). It is formed with L D Lᵀ, not
+    L U: the count is the inertia of L D Lᵀ, and the computed U is not exactly D Lᵀ. None when the orders differ."""
+    if not np.array_equal(lu.perm_r, lu.perm_c):
+        return None
+    n = m.shape[0]
+    pr = sp.csc_matrix((np.ones(n), (lu.perm_r, np.arange(n))), shape=(n, n))
+    low = sp.csc_matrix(lu.L)
+    ldl = low @ sp.diags(lu.U.diagonal()) @ low.T
+    return _one_norm(m - pr.T @ ldl @ pr)
+
+
+def shifted_detail(ksym, c=None):
+    """The two-shift count of a sparse symmetric K_s, with what it rests on (a dict; ``shifted_count`` gives the
+    Count). J = D K_s D, δ = c · eps · n · ‖J‖₁ (c = SHIFT_C). Method A factors J + δI and J − δI with diagonal
+    pivots; each factor's error ‖E‖₁ = ‖(J ± δI) − Pᵀ L D Lᵀ P‖₁ (D = diag(U)) must be at most δ/2. Then
+    J + δI + E₊ ≥ J ≥ J − δI + E₋, so the inertia of J (that of K_s) lies between the two counts: when they agree
+    the count is proved (certified), when they differ J has an eigenvalue within about δ of 0 and the tangent is
+    critical (-1). When A refuses or fails the error check, method B (``lanczos_count``) counts J ± δI: an agreeing
+    count is given uncertified (B has no error bound), else -1 critical."""
+    c = SHIFT_C if c is None else c
+    if c is None:
+        raise ValueError("SHIFT_C is not fixed")
+    j = _scaled(sp.csc_matrix(ksym))
+    n = j.shape[0]
+    nu = _one_norm(j)
+    delta = c * _EPS * n * nu
+    eye = sp.identity(n, format="csc")
+    out = {"n": n, "nu": nu, "delta": delta, "a_counts": [], "a_errors": [], "a_reason": None, "b_counts": None}
+    for sign in (1.0, -1.0):
+        m = sp.csc_matrix(j + sign * delta * eye)
+        _FACTORIZATIONS[0] += 1
+        fac = diagonal_pivot_factor(m)
+        if not fac.accepted:
+            out["a_reason"] = fac.reason
+            break
+        e = _factor_error(m, fac.lu)
+        if e is None:
+            out["a_reason"] = "the row and column orders differ"
+            break
+        out["a_errors"].append(e)
+        if not e <= 0.5 * delta:
+            out["a_reason"] = f"factorization error {e:.3g} above δ/2 = {0.5 * delta:.3g}"
+            break
+        out["a_counts"].append(int(np.sum(fac.pivots < 0)))
+    if out["a_reason"] is None:
+        a, b = out["a_counts"]
+        out["count"] = Count(a, "ldl-diag") if a == b else Count(-1, "ldl-diag", True)
+        return out
+    counts = [lanczos_count(sp.csc_matrix(j + sign * delta * eye)) for sign in (1.0, -1.0)]
+    out["b_counts"] = [int(x) for x in counts]
+    if any(x.critical for x in counts) or int(counts[0]) != int(counts[1]):
+        out["count"] = Count(-1, "lanczos", True, certified=False)
+    else:
+        out["count"] = Count(int(counts[0]), "lanczos", certified=False)
+    return out
+
+
+def shifted_count(ksym, c=None):
+    """The two-shift count (``shifted_detail``) as a Count."""
+    return shifted_detail(ksym, c)["count"]
 
 
 def inertia(ksym, dense_limit=None):
