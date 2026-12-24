@@ -279,7 +279,7 @@ def solve_viscoelastic_history_3d(mesh, *, time, temperature, material, prescrib
 
     def internal_force(stress):
         force = np.zeros(n_dof)
-        np.add.at(force, dofs, np.einsum("tji,tj->ti", b, stress) * volumes[:, None])
+        np.add.at(force, dofs, (stress[:, None] @ b)[:, 0] * volumes[:, None])
         return force
 
     disp = np.zeros((count, n_dof))
@@ -307,8 +307,8 @@ def solve_viscoelastic_history_3d(mesh, *, time, temperature, material, prescrib
         u[constraints.fixed] = constraints.fixed_values[k]
 
         def stress_of(u_):
-            eps_ = np.einsum("tij,tj->ti", b, u_[dofs])
-            return eps_, np.einsum("tij,tj->ti", tangent, eps_ - thermal) + sigma_h
+            eps_ = (b @ u_[dofs][:, :, None])[:, :, 0]
+            return eps_, (tangent @ (eps_ - thermal)[:, :, None])[:, :, 0] + sigma_h
 
         eps, sig = stress_of(u)
         internal = internal_force(sig)
@@ -317,7 +317,7 @@ def solve_viscoelastic_history_3d(mesh, *, time, temperature, material, prescrib
         if constraints.unknowns:
             key = None if dxi is None else dxi.tobytes()
             if solver is None or key is None or key != solver_key:
-                k_el = np.einsum("tki,tkl,tlj->tij", b, tangent, b) * volumes[:, None, None]
+                k_el = (np.swapaxes(b, 1, 2) @ tangent @ b) * volumes[:, None, None]
                 kt = sparse.csr_matrix((k_el.ravel(), (rows, cols)), shape=(n_dof, n_dof))
                 solver, solver_key = splu((p.T @ kt @ p).tocsc()), key
             u = u - p @ solver.solve(residual)

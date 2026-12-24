@@ -56,9 +56,8 @@ def point_update(h, deviation, equivalent, lame, shear, yield_stress, h_iso, *, 
     tau_p = np.diagonal(stress[:, 0], axis1=-2, axis2=-1).reshape(lead + (3,))
     plastic_p = np.diagonal(new.plastic_strain[:, 0], axis1=-2, axis2=-1).reshape(lead + (3,))
     e_elastic = e_trial - plastic_p
-    outer = np.einsum("...ia,...ja->...aij", vec, vec)                   # m_a = v_a v_a^T
-    tau = np.einsum("...a,...aij->...ij", tau_p, outer)
-    b_excess = np.einsum("...a,...aij->...ij", np.expm1(2 * e_elastic), outer)
+    tau = (tau_p[..., None, :] * vec) @ transposed(vec)
+    b_excess = (np.expm1(2 * e_elastic)[..., None, :] * vec) @ transposed(vec)
     f = _EYE + h
     f_inv = np.linalg.inv(f)
     c_inv = f_inv @ transposed(f_inv)
@@ -75,16 +74,19 @@ def point_update(h, deviation, equivalent, lame, shear, yield_stress, h_iso, *, 
     two_mu_theta = 2 * c[..., 0, 1, 0, 1]                                 # tau_a - tau_b = 2 mu theta (e_a - e_b)
     # d tau / d be_tr (symmetric in its last pair): T_ijkl
     diag = modulus / (2 * lam[..., None, :])                              # d tau_a / d lambda_b
-    t = np.einsum("...ab,...aij,...bkl->...ijkl", diag, outer, outer)
+    axes = transposed(vec)
+    outer = (axes[..., :, None] * axes[..., None, :]).reshape(lead + (3, 9))     # m_a = v_a v_a^T
+    t = transposed(outer) @ diag @ outer                                  # [ij, kl]
     off = two_mu_theta[..., None, None] * _log_divided_difference(mu_b[..., :, None], mu_b[..., None, :])
     off = off * (1 - _EYE)
-    pair = np.einsum("...ia,...jb->...abij", vec, vec)                    # v_a v_b^T
+    pair = axes[..., :, None, :, None] * axes[..., None, :, None, :]      # v_a v_b^T
     pair_sym = (pair + np.swapaxes(pair, -3, -4)) / 2
-    t = t + np.einsum("...ab,...abij,...abkl->...ijkl", off, pair, pair_sym)
+    t = t + transposed(pair.reshape(lead + (9, 9))) @ (off.reshape(lead + (9, 1)) * pair_sym.reshape(lead + (9, 9)))
     fa = f @ (_EYE + deviation)
-    dtau = 2 * np.einsum("...ijml,...lN->...ijmN", t, fa)
-    tangent_p = (np.einsum("...ikmN,...Jk->...iJmN", dtau, f_inv)
-                 - np.einsum("...iN,...Jm->...iJmN", piola, f_inv))
+    dtau = 2 * (t.reshape(lead + (9, 3, 3)) @ fa[..., None, :, :])        # [ij, m, N]
+    tangent_p = ((f_inv[..., None, :, :] @ dtau.reshape(lead + (3, 3, 9))).reshape(lead + (3, 3, 3, 3))
+                 - piola[..., :, None, None, :] * f_inv[..., None, :, :, None])
+    dtau = dtau.reshape(lead + (3, 3, 3, 3))
     return piola, tau, _EYE + b_excess, deviation_new, ep_new, active, (tangent_p, dtau)
 
 

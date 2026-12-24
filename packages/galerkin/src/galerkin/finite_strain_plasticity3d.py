@@ -146,7 +146,7 @@ class _FiniteBody(Body):
     def displacement_gradient(self, u, part=slice(None)):
         """Displacement gradients F - I (t, Q, 3, 3) of displacement u (3N,)."""
         local = u.reshape(-1, 3)[self.tets[part]]
-        return np.einsum("tai,tqaj->tqij", local - local[:, :1], self.grad[part])
+        return np.swapaxes(local - local[:, :1], 1, 2)[:, None] @ self.grad[part]
 
     def gradient(self, u, part=slice(None)):
         """Deformation gradients (t, Q, 3, 3) of displacement u (3N,)."""
@@ -208,15 +208,16 @@ class _FiniteBody(Body):
                  - delta[None, :, :, None, None, None, None] * np.einsum("triJ,trmN->triJmN", f / 3, f_inv_t)
                  [:, :, None]))
         # d tau_r / dF_s through F_bar_r
-        dtau_s = np.einsum("trikaB,trsaBmN->trsikmN", dtau, lmap)
+        shape = f.shape[:2]
+        dtau_s = (dtau.reshape(shape + (1, 9, 9)) @ lmap.reshape(shape + (q, 9, 9))).reshape(shape + (q, 3, 3, 3, 3))
         trace_s = np.einsum("trsiimN->trsmN", dtau_s)
         ddev = dtau_s - trace_s[..., None, None, :, :] / 3 * _EYE[None, None, None, :, :, None, None]
         dp_mean = np.einsum("tr,trsmN->tsmN", wn, trace_s / 3)
         # d Finv_r^T / dF_r: -Finv_r[J, m] Finv_r[N, i] as [i, J, m, N]
         dfit = -np.einsum("tJm,tNi->tiJmN", f_inv.reshape(-1, 3, 3), f_inv.reshape(-1, 3, 3)).reshape(
             f.shape[:2] + (3, 3, 3, 3))
-        hess = np.einsum("trsikmN,trkJ->trsiJmN", ddev, f_inv_t)
-        local = np.einsum("trik,trkJmN->triJmN", dev, dfit) + (p_mean[:, None] * ratio)[..., None, None, None, None] \
+        hess = (f_inv[:, :, None, None] @ ddev.reshape(shape + (q, 3, 3, 9))).reshape(ddev.shape)
+        local = (dev @ dfit.reshape(shape + (3, 27))).reshape(dfit.shape) + (p_mean[:, None] * ratio)[..., None, None, None, None] \
             * dfit
         hess = hess + delta[None, :, :, None, None, None, None] * local[:, :, None]
         hess = hess + np.einsum("tsmN,triJ->trsiJmN", dp_mean, ratio[..., None, None] * f_inv_t)
@@ -240,7 +241,7 @@ class _FiniteBody(Body):
             cps.append(out["cp"])
             eps.append(out["ep"])
             w = self._point_weights(part)
-            local = np.einsum("tq,tqij,tqaj->tai", w, out["effective"], self.grad[part])
+            local = (self.grad[part] @ np.swapaxes(w[:, :, None, None] * out["effective"], 2, 3)).sum(axis=1)
             np.add.at(force, self.dofs[part], local.reshape(len(local), -1))
             # rounding of the stress: 2G times the size of the logarithms that are subtracted in eps_e
             h = out["f"] - _EYE
