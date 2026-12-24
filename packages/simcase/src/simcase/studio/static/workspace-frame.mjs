@@ -287,13 +287,19 @@ export function memberRemoval(doc,name){
 export const applyEdits=(doc,ops)=>ops.reduce((d,op)=>edit(d,op),doc);
 
 // -- units: the server rewrites; the page lists what to rewrite and writes the answers back
-/** Every quantity text of the document: [{path, index (null or the list item), quantity, text}]. */
+/** Every quantity text of the document: [{path, index (null or the list item), quantity, text}]. A value with an accepted
+ * warning is at its ``value``; a component of {unit, values} has ``tagged`` and the text the reader makes of it. */
 export function quantityTexts(form,doc){
  const out=[];
+ const read=(v,path,quantity)=>{
+  if(typeof v==='string')out.push({path,index:null,quantity,text:v});
+  else if(Array.isArray(v))v.forEach((x,index)=>{if(typeof x==='string')out.push({path,index,quantity,text:x});});
+  else if(isObject(v)&&Array.isArray(v.values)&&typeof v.unit==='string')v.values.forEach((x,index)=>out.push({path,index,quantity,text:`${x} ${v.unit}`,tagged:true}));
+  else if(isObject(v)&&v.accept!==undefined)read(v.value,[...path,'value'],quantity);
+ };
  const walk=(v,segs)=>{
   const f=fieldOf(form,segs);
-  if(f?.quantity&&typeof v==='string')out.push({path:segs,index:null,quantity:f.quantity,text:v});
-  else if(f?.quantity&&Array.isArray(v))v.forEach((x,i)=>{if(typeof x==='string')out.push({path:segs,index:i,quantity:f.quantity,text:x});});
+  if(f?.quantity)read(v,segs,f.quantity);
   else if(Array.isArray(v))v.forEach((x,i)=>walk(x,[...segs,i]));
   else if(isObject(v))for(const [k,x] of Object.entries(v))walk(x,[...segs,k]);
  };
@@ -319,6 +325,8 @@ export function applyConverted(doc,items,answers){
  items.forEach((t,i)=>{
   const a=answers[i];if(a.error)fail(`${pathText(t.path)}: ${a.error}`);
   if(t.index===null)out=setAt(out,t.path,a.text);
+  else if(t.tagged){const at=a.text.indexOf(' '),v=getAt(out,t.path),values=[...v.values];
+   values[t.index]=Number(a.text.slice(0,at));out=setAt(out,t.path,{...v,unit:a.text.slice(at+1),values});}
   else{const list=[...getAt(out,t.path)];list[t.index]=a.text;out=setAt(out,t.path,list);}
  });
  return out;
