@@ -207,6 +207,8 @@ def test_e2a_3d_flow_rates_against_the_exact_fluxes(record_property):
     order = math.log2(errors[3] / errors[6])
     record_property("e2a_3d", (errors, order))
     assert order >= 2.8, (errors, order)
+    # post hoc (2026-12-24, not the gate): the order alone lets flow rates 9e-5 too large pass, 3e-5 from 4 and 8 cells; with this, 6e-7
+    assert abs(errors[6] / 6.0703e-5 - 1) <= 0.01, errors
 
 
 def _lid(x, y, t):
