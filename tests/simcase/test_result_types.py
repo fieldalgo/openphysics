@@ -113,6 +113,7 @@ DOCUMENTS = {
     "thermal.conjugate3d": lambda: examples.EXAMPLES["conjugate_block_duct3d"],
     "mechanics_contact2d": lambda: examples.EXAMPLES["contact_cylinder_on_block"],
     "thermal_phase_change2d": lambda: examples.EXAMPLES["phase_change_neumann_strip"],
+    "thermal_phase_change3d": lambda: __import__("test_phase_change3d_kind").k1_data(),
     "acoustics_thermoviscous2d": lambda: examples.EXAMPLES["thermoviscous_microphone_gap"],
     "species_transport2d": lambda: examples.EXAMPLES["species_tubular_reactor"],
     "participating_radiation2d": lambda: examples.EXAMPLES["participating_fibrous_insulation"],
