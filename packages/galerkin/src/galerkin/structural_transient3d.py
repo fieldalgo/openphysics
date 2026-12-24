@@ -30,13 +30,13 @@ STEPS_PER_PERIOD = 10
 class FewStepsWarning(UserWarning):
     """The motion solved has fewer than 10 time steps per period: the method lengthens the period, by 3.2 % at 10 steps and
     12 % at 5, and the times saved can miss the peaks. Given by solve_structural_transient_3d; the result does not change.
-    ``steps`` is the number of steps per period."""
+    ``steps_per_period`` is the number of steps per period."""
 
-    def __init__(self, steps):
-        super().__init__(f"the motion has only {steps:.2g} time steps per period: its period comes out about "
-                         f"{100*_lengthening(steps):.2g} % too long, and the times can miss its peaks; use at least 20 steps "
+    def __init__(self, steps_per_period):
+        super().__init__(f"the motion has only {steps_per_period:.2g} time steps per period: its period comes out about "
+                         f"{100*_lengthening(steps_per_period):.2g} % too long, and the times can miss its peaks; use at least 20 steps "
                          "per period")
-        self.steps = steps
+        self.steps_per_period = steps_per_period
 
 
 def _lengthening(steps):
