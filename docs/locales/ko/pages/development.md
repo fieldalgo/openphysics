@@ -287,13 +287,15 @@ Studio 3D 페이지의 호출 지점 여섯 곳을 지키는 유일한 검사입
 34~35초)도 돌립니다. 전에는 어떤 job도 이 둘을 돌리지 않았고, 서버의 응답이 바뀐 것을 아무도 보지 못했습니다.
 2026-12-04부터는 `model3d_recovery_browser.mjs`(브라우저 복구의 3D 모델: RC6, RC7, RC9, RC10; 22~23초)도 돌립니다.
 2026-12-23부터는 `open_document_browser.mjs`(File › Open으로 연 JSON 문서와 그 실행, 모든 화면에서 모든 종류의 파일 열기, 검사 15개, 52초)도 돌립니다.
-다섯 단계는 각각 자기 포트(8765~8769)에 자기 Studio 서버를 띄우며, 서버를 띄우기 전에 그 포트가 이미
+2026-12-24부터는 `typing_browser.mjs`(서버의 답이 곧바로, 늦게, 오류로 오는 동안 칸에 친 값, 검사 21개, 105초)와
+`page_files_browser.mjs`(따로 된 화면의 저장과 내보내기, 검사 12개, 20초)도 돌립니다.
+일곱 단계는 각각 자기 포트(8765~8771)에 자기 Studio 서버를 띄우며, 서버를 띄우기 전에 그 포트가 이미
 응답하거나 기다리는 동안 서버가 끝나면 실패하고, 끝날 때 자기 서버를 멈추고 기다립니다. 그래서 어떤 서버도
-다른 단계 대신 응답할 수 없습니다. job의 artifact에는 출력 폴더 다섯 개가 들어 있습니다. 로컬에서 돌리려면 저장소 루트에서
+다른 단계 대신 응답할 수 없습니다. job의 artifact에는 출력 폴더 일곱 개가 들어 있습니다. 로컬에서 돌리려면 저장소 루트에서
 `(cd tools/studio_browser && npm ci && npx playwright install chromium)` 다음
 `python -m simcase.studio --no-browser --port 8765 &`와
 `node tools/studio_browser/model3d_faces_browser.mjs http://127.0.0.1:8765 out-dir`(또는 새 서버에 대고
-`model3d_builder_browser.mjs`, `model3d_heat_browser.mjs`, `model3d_recovery_browser.mjs`, `open_document_browser.mjs`)를 실행합니다.
+`model3d_builder_browser.mjs`, `model3d_heat_browser.mjs`, `model3d_recovery_browser.mjs`, `open_document_browser.mjs`, `typing_browser.mjs`, `page_files_browser.mjs`)를 실행합니다.
 
 CI에 없는 것: `leave_page_browser.mjs`(다른 모델을 열며 화면을 떠날 때 잃는 것이 없음, 1분)와 `apply_browser.mjs`,
 `apply_documents.py`(모든 종류의 문서를 다른 단위로, 또 이유를 적어 받아들인 값으로 써서, 고치지 않고 적용하기와 숫자 하나씩
