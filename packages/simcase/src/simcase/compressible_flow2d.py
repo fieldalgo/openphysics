@@ -636,6 +636,11 @@ def wall_changes(solved, walls, window, mesh) -> dict:
     return out
 
 
+def percent(share) -> str:
+    """``share`` in percent, two digits below 100 and whole numbers above."""
+    return f"{100 * share:.0f}" if 100 * share >= 99.5 else f"{100 * share:.2g}"
+
+
 def _still_moving(changes, window) -> str:
     """The wall whose pressure or force changed the most over the ``window``, in words with numbers. The force's change counts against
     the pressure times the wall's length: the force itself can cancel to nothing, as on two facing walls of one name."""
@@ -652,7 +657,7 @@ def _still_moving(changes, window) -> str:
         if abs(c["force"][axis]) > 0.01 * size:
             parts.append(f"{'its force' if len(parts) == 1 else 'the one'} along {'xy'[axis]} from {c['force_before'][axis]:.4g} to {c['force'][axis]:.4g} N per metre of depth")
     return (f" In the last {window:.3g} s {', '.join(parts[:-1])}{' and ' if len(parts) > 1 else ''}{parts[-1]} (a range of up to "
-            f"{100 * share(c):.2g} % of the pressure, or of the pressure times the wall's length); what is left to change can be several times that.")
+            f"{percent(share(c))} % of the pressure, or of the pressure times the wall's length); what is left to change can be several times that.")
 
 
 def _check_steady(doc, path, solved, mesh):
@@ -674,7 +679,7 @@ def _check_steady(doc, path, solved, mesh):
         window = min(transit, end / 2)
         moving = _still_moving(wall_changes(solved, entry.get("slip_wall") or (), window, mesh), window)
         _note(doc, "W-NOT-STEADY", f"{path}.end_time",
-              f"the flow is still changing at end_time {end:.6g} s: at the last rate the density would change by {100 * share:.2g} % while the "
+              f"the flow is still changing at end_time {end:.6g} s: at the last rate the density would change by {percent(share)} % while the "
               f"gas crosses the domain once ({transit:.3g} s), so the last state is not yet the steady one."
               f"{moving} Give a longer end_time and compare; {2 * max(end, 4 * transit):.2g} s is often enough. A flow that sheds "
               "vortices or oscillates never becomes steady: use a transient study", run_time=True)
