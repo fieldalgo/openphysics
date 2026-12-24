@@ -34,9 +34,11 @@ SLOPES = {"steady_heat": 1.851, "transient_heat": 2.493, "electric": 3.262, "str
 #: the same rule over the order 2 runs of tests/simcase/data/cad_memory_calibration_p2.json (each run's measured MB
 #: less the smallest order 1 run measured with it, so that the base is the order 1 model's); a thermo_structural
 #: study's own steady heat is ``steady_heat_p2`` (measured as the whole thermo_structural run, its peak)
-#: The structure's slope is that of the runs the iteration solves (stacked_bond at h 1 mm); a run whose solve
-#: factors (a cantilever, factored at once for its supports' reach) is covered by memory_mb's factorization term
-SLOPES_P2 = {"steady_heat_p2": 20.759, "structural_p2": 20.522}
+#: The structure's slope is that of the runs the two-level AMG cycle solves (tests/simcase/data/
+#: cad_order2_two_level.json: 20.3 to 24.0 on public parts, NIST FTC-11 AP242 the largest), above the 20.522 of the
+#: diagonal iteration without PyAMG, which it covers too; a run whose solve factors is covered by memory_mb's
+#: factorization term
+SLOPES_P2 = {"steady_heat_p2": 20.759, "structural_p2": 23.969}
 #: MB, the base of the order 2 lines and of the factorization's term in a run's estimate: a multi-body chip
 #: package of 1,531 tetrahedra (thermo_structural, factored) peaked at 199.7 MB where BASE_MB's line gives 176.9,
 #: and one of 2,523 at 238.4 MB, 0.97 of the factorization's model; the excess (167.9 MB at the first, its line
@@ -55,6 +57,10 @@ BASE_MB_P2 = 190.0
 AMG_SLOPE_P2 = 36.0
 #: section 15.6 and mechanics.thermoelastic3d (Limitations): the displacement unknowns of an order 2 solve, at most
 MAXIMUM_UNKNOWNS_P2 = 820_000
+#: an order 2 structure's unknowns per tetrahedron, at least. 3 (N + E) = 3 T + 6 N + 1.5 B - 3 chi (Euler's relation, B the
+#: boundary triangles), and N is at least T / 6.75 where on average at most 27 tetrahedra meet at a vertex, as in a
+#: Delaunay mesh of random points; 269 meshes have 4.25 or more
+LEAST_UNKNOWNS_PER_TETRAHEDRON = 3.88
 #: section 15.4: the peak memory of factoring an order 2 elastic system of n unknowns, ADVICE_BASE_MB + c n^e MB,
 #: (c, e) set so that every factorization of tests/simcase/data/cad_factor_calibration_p2.json is at or below 0.95
 #: of it; the most compact body measured (a curved cylinder, 9379 MB at 139,968 unknowns) sets it, a slender one
@@ -366,6 +372,15 @@ def before_meshing(estimate):
     return tetrahedra, NODES_PER_TETRAHEDRON * tetrahedra
 
 
+def expected_memory_mb(kinds, tetrahedra, nodes, steps=0):
+    """``memory_mb`` before meshing, from ``before_meshing``'s counts. ``ESTIMATE_FACTOR`` can put an order 2 mesh above every
+    mesh that the unknowns' limit lets through; such a mesh is refused by its unknowns after meshing, so the structure is
+    taken at no more tetrahedra than that limit can hold (section 15.6)."""
+    if "structural_p2" in kinds:
+        tetrahedra = min(tetrahedra, MAXIMUM_UNKNOWNS_P2 / LEAST_UNKNOWNS_PER_TETRAHEDRON)
+    return memory_mb(kinds, tetrahedra, nodes, steps)
+
+
 def _refused(code, message, **params):
     return dict(ok=False, code=code, refused=message, params=params)
 
@@ -391,7 +406,7 @@ def before_meshing_refusal(estimate, kinds, steps=0, volume=None, graded_share=N
                             tetrahedra=math.ceil(estimate),
                             **({} if volume is None else {"volume_tetrahedra": math.ceil(volume)}),
                             **({} if graded_share is None else {"graded_share": graded_share}))
-    expected, limit = memory_mb(kinds, tetrahedra, nodes, steps), limit_mb()
+    expected, limit = expected_memory_mb(kinds, tetrahedra, nodes, steps), limit_mb()
     if expected <= limit:
         return None
     # the estimate route's memory_mb: rounded up to whole MB; with a whole limit, ceil(x) > limit exactly when x > limit
@@ -430,6 +445,12 @@ TIME_SLOPES = {"steady_heat": 0.169, "transient_heat": 0.370, "electric": 0.281,
 #: cad_document_v16.md section 15.6: the order 2 solves, by the same rule over the order 2 calibration runs (the
 #: heat slope the thermo_structural runs' time less the structural slope's part)
 TIME_SLOPES_P2 = {"steady_heat_p2": 0.665, "structural_p2": 4.925}
+#: the structure's slope where PyAMG loads and the two-level cycle solves it (simcase[studio] installs PyAMG on most
+#: platforms): the largest over the runs of tests/simcase/data/cad_order2_two_level.json, public parts included, but for
+#: one repeat. The calibration's own runs reach 2.182 and parts over 100,000 tetrahedra 1.9 to 3.8, since their iteration counts differ (50 to 643), so it was
+#: not fitted on the calibration alone. The repeat took 619 s against 510 s, 12 % above this line: such a spread,
+#: about 20 %, is not in this number
+TIME_SLOPE_P2_AMG = 3.801
 #: s per 1000 tetrahedra and step beyond CALIBRATED_STEPS of a transient heat solve: the largest increase over the
 #: same mesh's 10-step run, measured at 40 and 100 steps (0.00052 to 0.00093), rounded up at the third decimal
 TIME_STEP_SLOPE = 0.001
@@ -474,9 +495,14 @@ def time_s(kinds, tetrahedra, steps=0):
     solves' slopes (a Joule or thermo-structural run does each solve in turn; measured at 0.56 to 0.67 of this
     sum) and, for a transient heat solve, ``TIME_STEP_SLOPE`` per step beyond ``CALIBRATED_STEPS``. Data:
     tests/simcase/data/cad_memory_calibration.json and cad_time_calibration.json; every run is at or below its
-    line. Not measured: more than 112 414 tetrahedra, more than 100 steps, other processors."""
-    value = TIME_BASE_S + sum(TIME_SLOPES_P2[kind] if kind in TIME_SLOPES_P2 else TIME_SLOPES[kind]
-                              for kind in kinds) * tetrahedra / 1000.0
+    line. Not measured: more than 112 414 tetrahedra (order 2: 162 160), more than 100 steps, other processors. An order 2
+    structure takes ``TIME_SLOPE_P2_AMG`` where PyAMG loads."""
+    slopes = {**TIME_SLOPES, **TIME_SLOPES_P2}
+    if "structural_p2" in kinds:
+        from .cad_structure_p2 import preconditioner
+        if preconditioner() == "amg":
+            slopes["structural_p2"] = TIME_SLOPE_P2_AMG
+    value = TIME_BASE_S + sum(slopes[kind] for kind in kinds) * tetrahedra / 1000.0
     if "transient_heat" in kinds:
         value += TIME_STEP_SLOPE * tetrahedra / 1000.0 * max(0, int(steps) - CALIBRATED_STEPS)
     return value
