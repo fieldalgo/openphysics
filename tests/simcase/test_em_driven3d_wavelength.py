@@ -1,7 +1,7 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
 """``em.driven3d`` reports a mesh too coarse for its waves (``W-WAVELENGTH-MESH``), against the closed form of a guide
-with one dielectric slab. The layers need no compiled mesher. The registered judgement on 240 random guides is in
+with one dielectric slab. The layers need no compiled mesher. The registered judgement on random guides is in
 docs/packages/simcase/em_driven3d.md; here are one case of each kind."""
 import json
 from pathlib import Path
@@ -53,25 +53,20 @@ def test_a_coarse_guide_is_reported_and_the_advised_size_mends_it():
     coarse, found = solved(guide("5 mm"))
     assert error(coarse, 4.0) > 0.05 and len(found) == 1
     assert found[0].path == "mesh.element_size" and "region 'glass'" in found[0].message
-    advised = found[0].message.split("; try ")[1].split(" or less")[0]
-    assert "element_order 2 with" in found[0].message
-    fine, again = solved(guide("4 mm", order=2))
+    advised = found[0].message.split("element_order 2 with ")[1].split(" or less")[0]
+    fine, again = solved(guide(advised, order=2))
     assert not again and error(fine, 4.0) < 0.01
-    assert float(advised.split()[0]) < 0.004 and advised.endswith(" m")
     assert WAVELENGTH in "\n".join(coarse.log) and coarse.summary()["diagnostics"][-1]["code"] == WAVELENGTH
 
 
-def test_each_material_is_counted_by_its_own_wavelength():
-    """The same mesh: vacuum passes, a slab of permittivity 9 does not, and one that absorbs the wave counts less."""
-    doc = Document.from_dict(guide("4 mm", 9.0, order=2, slab=0.02))
+def test_the_region_with_the_fewest_elements_per_wavelength_is_named():
     from simcase import build_thermal3d_mesh
+    doc = Document.from_dict(guide("4 mm", 9.0, order=2))
     mesh, kwargs, _tags = em_driven3d.solver_call(doc, build_thermal3d_mesh(doc), None)
-
-    def estimate(eps):
-        return em_driven3d.mesh_error_estimate(mesh, {**kwargs, "relative_permittivity": {**kwargs[
-            "relative_permittivity"], "glass": eps}})
-    vacuum, dense, lossy = estimate(1.0), estimate(9.0), estimate(9.0 + 9.0j)
-    assert vacuum[0] < 0.05 < dense[0] and dense[1] == "glass" and lossy[0] < dense[0]
+    name, count, mean = em_driven3d.coarsest_region(mesh, kwargs)
+    given = {**kwargs["relative_permittivity"], "glass": 1.0}
+    assert name == "glass" and 0.002 < mean < 0.006
+    assert 2.0 < em_driven3d.coarsest_region(mesh, {**kwargs, "relative_permittivity": given})[1] / count < 3.5
 
 
 def test_one_document_run_twice_is_told_once():

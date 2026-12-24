@@ -438,6 +438,9 @@ through the layer code with no layer changes the B0 hashes.
   the TE10 β, so ports must be far enough from discontinuities for those modes to have
   decayed. `scattering_matrix_3d` returns `higher_mode_error`, (P, P): what each port adds to the error of S by it, estimated
   from the modes on the port. Above about 0.03 in all, lengthen the guide; no mesh mends it (0.54 was measured).
+- `scattering_matrix_3d` also returns `mesh_error`, (P, P), an estimate of the error of S from the mesh, taken from the jumps of the
+  field between tetrahedra (nan with a perfectly matched layer). It is an estimate, not a bound: compare two meshes above about 0.02
+  ([how it was judged](../simcase/em_driven3d.md#is-the-mesh-fine-enough)).
 - The absorbing condition is first order; the optional perfectly matched layer is Cartesian, with
   vacuum inside it, and not offered for modal ports or sweeps.
 - A perfectly matched layer needs at least 6 cells through its thickness on order-1 elements; `AbsorbingLayerWarning` says when it has
