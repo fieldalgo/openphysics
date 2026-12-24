@@ -12,9 +12,11 @@ their names, face tags, interfaces) and its inputs, and a file whose signature d
 Callables among the inputs (loads, drives, surface motions) are signed by what can be read off them: the module and
 qualified name, the code (bytecode, constants and names, nested code included), the defaults, the values in the
 closure, the bound object of a method, and for a callable object its type and attributes; a functools.partial by its
-function, arguments and keywords. Not signed: module-level globals a function reads, and callables without Python
-code (built-ins, compiled extensions), which enter by their repr only. A run whose load reads a global, or calls
-compiled code, that changed between the two calls is not refused: keep those the same.
+function, arguments and keywords. The module-level numbers, strings and arrays a
+function reads by name are signed with it. Not signed: other module-level objects it reads (a dict, a list, an
+object), and callables without Python code (built-ins, compiled extensions), which enter by their repr only. A run
+whose load reads such an object, or calls compiled code, that changed between the two calls is not refused: keep
+those the same.
 
 The file is a header line (the format, a space, the signature) followed by a pickle; the header is read and checked
 first, so a file of another format or signature is refused by name before anything is unpickled. Past the header
@@ -88,9 +90,11 @@ def _describe(value, seen=None):
         return f"<method {_describe(value.__func__, seen)} of {_describe(value.__self__, seen)}>"
     if isinstance(value, types.FunctionType):
         cells = [_describe(c.cell_contents, seen) if _filled(c) else "<empty>" for c in (value.__closure__ or ())]
+        values = {name: value.__globals__[name] for name in sorted(_names(value.__code__))
+                  if name in value.__globals__ and isinstance(value.__globals__[name], _VALUES)}
         return (f"<function {value.__module__}.{value.__qualname__} {_describe_code(value.__code__, seen)} "
                 f"defaults={_describe(value.__defaults__, seen)} kwdefaults={_describe(value.__kwdefaults__, seen)} "
-                f"closure=[{', '.join(cells)}]>")
+                f"closure=[{', '.join(cells)}] globals={_describe(values, seen)}>")
     if hasattr(value, "__dataclass_fields__"):
         return f"{type(value).__qualname__}(" + ", ".join(f"{k}={_describe(getattr(value, k), seen)}"
                                                           for k in value.__dataclass_fields__) + ")"
@@ -100,6 +104,19 @@ def _describe(value, seen=None):
         slots = [k for k in value.__slots__ if hasattr(value, k)]
         return f"<{type(value).__qualname__} {_describe({k: getattr(value, k) for k in slots}, seen)}>"
     return f"<unsigned {type(value).__qualname__} {value!r}>"
+
+
+#: the module-level values a function reads that are signed with it: plain numbers, strings and arrays
+_VALUES = (bool, int, float, complex, str, bytes, np.ndarray, np.generic)
+
+
+def _names(code):
+    """The global names a code object and its nested code read."""
+    out = set(code.co_names)
+    for c in code.co_consts:
+        if isinstance(c, types.CodeType):
+            out |= _names(c)
+    return out
 
 
 def _filled(cell):
@@ -185,7 +202,8 @@ def read(path, sig, live):
         if found != sig:
             raise ResumeMismatchError(f"{path}: written by another engine version, machine or run (its signature "
                                       "differs); a resume file is only for the same version, machine and inputs "
-                                      "(module-level globals read by a load and compiled callables are not signed)")
+                                      "(not signed: module-level objects other than numbers, strings and arrays that "
+                                      "a load reads, and compiled callables)")
         try:
             return _Unpickler(fh, live).load()
         except (EOFError, pickle.UnpicklingError, ValueError, TypeError, AttributeError, KeyError, IndexError) as exc:
