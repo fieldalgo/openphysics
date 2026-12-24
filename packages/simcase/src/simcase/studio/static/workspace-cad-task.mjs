@@ -75,7 +75,9 @@ const newId=()=>globalThis.crypto?.randomUUID?.()??Array.from({length:4},()=>Mat
  */
 /** How many replies of replays the page keeps, by their exact request: an edit that carries conditions across
  * replays the edited document without its conditions and then the result; with no condition to carry the two
- * requests are the same, and a previewed edit asked the same once more before Apply. */
+ * requests are the same, and a previewed edit asked the same once more before Apply. The key is the request text
+ * alone: a page left open while the server restarts with another worker shows the older worker's rebuild of a kept
+ * document until an edit asks a new one (meshes, counts and runs always go to the server). */
 export const REPLAY_MEMO=3;
 
 export function createCadTasks({send,word,host=null,now=()=>performance.now(),every=(f,ms)=>setInterval(f,ms),clear=id=>clearInterval(id),later=(f,ms)=>setTimeout(f,ms),cancelLater=id=>clearTimeout(id)}){
