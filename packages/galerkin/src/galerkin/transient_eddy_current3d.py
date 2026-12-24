@@ -47,6 +47,7 @@ from scipy.sparse.linalg import splu
 from . import _magnetostatics3d_common as _common
 from . import _mesh_holes3d
 from ._coincident_faces3d import warn_coincident_boundary_faces
+from ._magnetostatics3d_common import check_driven_metal as _check_driven_metal
 from ._magnetostatics3d_common import curls as _curls
 from ._magnetostatics3d_common import current_load as _load
 from ._magnetostatics3d_common import gauge as _gauge
@@ -424,8 +425,8 @@ def _solve(mesh, *, time, electrical_conductivity, relative_permeability, flux_w
     gauge = _gauge(space, walls, tree, merged_edges=merged)
     wall_nodes = np.unique(walls) if len(gauge.wall_edges) else np.zeros(0, dtype=int)
 
-    potentials = []
-    for c in conductors:
+    potentials, driven = [], {}
+    for k, c in enumerate(conductors):
         if not isinstance(c, Conductor):
             raise TypeError("conductors must be galerkin.eddy_current3d.Conductor(regions, terminals) entries")
         mask = _region_mask(mesh, c.regions)
@@ -434,8 +435,11 @@ def _solve(mesh, *, time, electrical_conductivity, relative_permeability, flux_w
         for f in c.terminals:
             if not np.isin(np.unique(np.asarray(f, dtype=int)), wall_nodes).all():
                 raise ValueError("a driven conductor's terminals must lie on flux walls")
+        driven[f"conductor {k} (region {c.regions!r})"] = (mask, c.terminals)
         _, info = conduction_current_density(mesh, c.regions, current=1.0, terminals=c.terminals)
         potentials.append(info["potential"])
+    if driven:
+        _check_driven_metal(mesh, sigma, walls, driven)
     n, m = len(conductors), len(stranded)
     phi = np.stack(potentials, axis=1) if potentials else np.zeros((mesh.num_nodes, 0))
     d = phi[space.edges[:, 1]] - phi[space.edges[:, 0]]          # (E, n): grad phi0 as edge dofs

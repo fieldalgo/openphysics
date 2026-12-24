@@ -31,7 +31,7 @@ from . import _mesh_holes3d
 from . import circuit_eddy_current as _circuit
 from . import transient_eddy_current3d as _engine
 from ._coincident_faces3d import warn_coincident_boundary_faces
-from ._magnetostatics3d_common import current_load, curls, reluctivity, region_mask, wall_faces
+from ._magnetostatics3d_common import check_driven_metal, current_load, curls, reluctivity, region_mask, wall_faces
 from ._magnetostatics3d_common import gauge as _gauge
 from .core.backend import is_live
 from .core.checks import readonly_copy, real_array
@@ -217,8 +217,8 @@ def _regular_edges(space, gauge, conducting, loads):
                                        conducting=conducting, measure=local)
 
 
-def _conductor_potentials(mesh, conductors, sigma, wall_nodes):
-    potentials, owner = {}, np.full(mesh.num_nodes, -1)
+def _conductor_potentials(mesh, conductors, sigma, wall_nodes, walls):
+    potentials, driven, owner = {}, {}, np.full(mesh.num_nodes, -1)
     names = list(conductors)
     for k, (name, conductor) in enumerate(conductors.items()):
         mask = region_mask(mesh, conductor.regions)
@@ -234,8 +234,11 @@ def _conductor_potentials(mesh, conductors, sigma, wall_nodes):
         for faces in conductor.terminals:
             if not np.isin(np.unique(np.asarray(faces, dtype=int)), wall_nodes).all():
                 raise ValueError(f"the terminals of the conductor {name!r} must lie on flux walls")
+        driven[f"the conductor {name!r}"] = (mask, conductor.terminals)
         _, info = conduction_current_density(mesh, conductor.regions, current=1.0, terminals=conductor.terminals)
         potentials[name] = info["potential"]
+    if driven:
+        check_driven_metal(mesh, sigma, walls, driven)
     return potentials
 
 
@@ -294,7 +297,7 @@ def solve_circuit_eddy_current_3d(mesh: Mesh3D, *, time, circuit, coils=None, co
     edges = _regular_edges(space, gauge, conducting, loads)
     branches = {name: _circuit.Branch(load, 1.0) for name, load in loads.items()}
     gradients = {}
-    for name, phi in _conductor_potentials(mesh, conductors, sigma, wall_nodes).items():
+    for name, phi in _conductor_potentials(mesh, conductors, sigma, wall_nodes, walls).items():
         d = gradients[name] = phi[space.edges[:, 1]] - phi[space.edges[:, 0]]
         branches[name] = _circuit.Branch(-(mass @ d), 1.0, INJECT["conductance"]*float(d @ (mass @ d)))
 

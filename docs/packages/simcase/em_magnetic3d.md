@@ -107,9 +107,20 @@ leaves through perfect conductors, which close its loop. In `em.magnetostatics3d
 conduction current of `galerkin.magnetostatics3d.conduction_current_density` (uniform conductivity in the region); in
 `em.eddy_current3d` it is a galerkin `Conductor` driven between the same faces, whose current redistributes by the
 skin and proximity effects. In `em.eddy_current3d` (and in
-[`em.transient_eddy3d`](em_transient_eddy3d.md)) give each conductor once: two entries of one region between the same
-terminals have no impedance matrix and are refused. Name the region by its feature id, and the terminals by boundary names such as
-`rod.bottom` and `rod.top` (a feature's own faces on the domain's z planes).
+[`em.transient_eddy3d`](em_transient_eddy3d.md)) give each piece of metal one entry.
+Name the region by its feature id, and the terminals by boundary names such as `rod.bottom` and `rod.top` (a feature's own
+faces on the domain's z planes).
+
+These are refused in the two eddy-current types, because their resistances were wrong:
+
+- **Two entries that drive one piece of metal.** Between the same terminals they have no impedance matrix; between others
+  the current of one passes through the other (a cross-shaped conductor had its resistance 37 % high). Faces at one
+  potential can be one terminal, through a selection such as `{"boundary": {"any": ["bar.e1", "bar.e3"]}}`. Separate
+  currents at three or more terminals of one piece are not available.
+- **Two conductors that touch**, though they are two regions: each of two copper bars had a fifth of its resistance.
+  Leave a gap that does not conduct, or make them one region.
+- **Metal that touches a conductor and meets a flux wall**, though nothing drives it: the wall holds it at 0 V beside the
+  terminals. Metal that ends short of the flux walls may touch a conductor and takes a part of its current.
 
 ## B-H curves
 

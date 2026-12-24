@@ -71,7 +71,7 @@ iteratively instead (see [iterative solve](#iterative-solve-hx-pcg)) and reports
 default `"direct"` path is unchanged. Without PyAMG it raises `galerkin._amg.AMGUnavailableError`, an
 `ImportError` that names `solver="hx-pcg"` and the extra.
 
-Refused: `omega < 0` (`omega = 0` only as the steady problem of [moving conductors](#moving-conductors)); `sigma < 0`, complex or a mapping; a driven conductor with a non-conducting
+Refused: `omega < 0` (`omega = 0` only as the steady problem of [moving conductors](#moving-conductors)); `sigma < 0`, complex or a mapping; a driven conductor that shares or touches another's metal, or touches undriven metal that meets a flux wall; a driven conductor with a non-conducting
 tetrahedron or terminals off the flux walls; a stranded current density that does not vanish where
 `sigma > 0` (to 1e-9 of its largest value) or is not divergence free on the mesh (compatibility above
 1e-10); a negative or non-finite DC resistance; no excitation.
