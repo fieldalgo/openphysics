@@ -15,6 +15,9 @@ const MIB=1024*1024;
 /** The server's limits (cad_replay.py and cad_mesh.py): the worker 60 s plus 3 s per MiB of file text; its
  * replay for meshing the same, then meshing itself at most 180 s. */
 export const WORKER_BASE_S=60,PLC_BASE_S=60,PER_MIB_S=3,MESHING_S=180;
+/** cad_mesh.SEARCH_S (version 16 section 21.4): a count over the limit may start another size within this many seconds
+ * of the request, so the count's longest wait is one replay's limit plus it. */
+export const SEARCH_S=20;
 
 const ROUTES={
  '/api/model3d/cad/replay':'replay','/api/model3d/cad/step-list':'list','/api/model3d/cad/step-export':'export','/api/model3d/cad/mesh':'mesh',
@@ -31,7 +34,7 @@ export function cadTaskBytes(body){
 /** The longest the server lets a request of this kind wait on the worker, to the nearest second. */
 export function cadTaskLimit(kind,bytes){
  const mib=PER_MIB_S*bytes/MIB;
- return Math.round(kind==='mesh'?PLC_BASE_S+mib+MESHING_S:WORKER_BASE_S+mib);
+ return Math.round(kind==='mesh'?PLC_BASE_S+mib+MESHING_S:kind==='count'?WORKER_BASE_S+mib+SEARCH_S:WORKER_BASE_S+mib);
 }
 
 /** What a request is doing, {en, ko}. */
