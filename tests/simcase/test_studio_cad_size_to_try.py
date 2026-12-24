@@ -106,6 +106,56 @@ def test_the_route_adds_a_size_only_over_the_limit(monkeypatch):
     assert "suggested_h_mm" not in cad_mesh.count({}, 2.0)
 
 
+def test_a_structure_size_is_compared_with_the_structure_limit(monkeypatch):
+    # section 24: a structure run's limit, 600,000, not the count's own 900,000; 2 (700,000 x 1.86 / 600,000)^(1/3)
+    # = 2.589, so 2.6 first, where 330,000 x 1.86 = 613,800 fits 900,000 but not 600,000, then 3.3
+    asked = stand_in(monkeypatch, lambda h: found(h, 330000 if h < 3 else 300000, 200000, limit=900000))
+    got = cad_mesh.size_to_try({}, found(2.0, 700000, 600000, limit=900000), None, MARGIN, limit=600000)
+    assert [h for h, _ in asked] == [2.6, 3.3] and got == {"suggested_h_mm": 3.3, "suggested_estimate": 300000}
+    # the count's own limit took the first size
+    asked.clear()
+    got = cad_mesh.size_to_try({}, found(2.0, 1000000, 900000, limit=900000), None, MARGIN)
+    assert got == {"suggested_h_mm": asked[0][0], "suggested_estimate": 330000}
+
+
+def counted(h, estimate=1200000, limit=900000):
+    """A stand-in count that goes as 1 / h³ from ``estimate`` at 2 mm, with section 24's limits."""
+    return dict(found(h, math.ceil(estimate * (2 / h) ** 3), 1000000, limit=limit), structure_limit=600000)
+
+
+def test_the_route_names_a_size_for_each_limit_the_count_is_over(monkeypatch):
+    # over both: the heat and electric runs' size (900,000 at the margin) and a larger one for a structure (600,000)
+    stand_in(monkeypatch, counted)
+    over = cad_mesh.count({}, 2.0)
+    assert (over["suggested_h_mm"], over["suggested_structure_h_mm"]) == (2.8, 3.1)
+    assert over["suggested_estimate"] * MARGIN <= 900000 and over["suggested_structure_estimate"] * MARGIN <= 600000
+    assert over["suggested_structure_estimate"] == counted(3.1)["estimate"]
+    # over a structure's limit only: a heat run's count fits, a structure's size is named alone
+    stand_in(monkeypatch, lambda h: counted(h, 700000))
+    over = cad_mesh.count({}, 2.0)
+    assert "suggested_h_mm" not in over and over["suggested_structure_h_mm"] == 2.6
+    # within both: no size
+    stand_in(monkeypatch, lambda h: counted(h, 500000))
+    assert not any(k.startswith("suggested") for k in cad_mesh.count({}, 2.0))
+
+
+def test_the_two_searches_share_the_time_and_one_size_is_named_once(monkeypatch):
+    stand_in(monkeypatch, counted)
+    calls = []
+
+    def search(doc, found_, tol, margin, started=None, clock=None, limit=None):
+        calls.append((started, limit, margin))
+        return {"suggested_h_mm": 4.0, "suggested_estimate": 100000}
+    monkeypatch.setattr(cad_mesh, "size_to_try", search)
+    over = cad_mesh.count({}, 2.0)
+    # one start for both searches, the same margin, the structure's limit for the second
+    assert len(calls) == 2 and calls[0][0] == calls[1][0] is not None
+    assert [c[1] for c in calls] == [None, 600000] and {c[2] for c in calls} == {cad_limits.ESTIMATE_FACTOR}
+    # the same size for both is given once, as the heat and electric runs'
+    assert over["suggested_h_mm"] == 4.0 and "suggested_structure_h_mm" not in over
+    assert "suggested_structure_estimate" not in over
+
+
 def test_the_mesher_cap_gains_the_counts(monkeypatch):
     prepared = {"settings": {"h_mm": 4.0}}
     monkeypatch.setattr(cad_mesh, "_counts_key", lambda p: "k")
@@ -152,6 +202,23 @@ def test_the_size_to_try_asked_again_is_within_the_limit(native, monkeypatch):
     again = cad_mesh.count(flat_plate(), h)
     assert again["ok"] and again["estimate"] == over["suggested_estimate"]
     assert again["estimate"] * cad_limits.ESTIMATE_FACTOR <= again["limit"] and "suggested_h_mm" not in again
+
+
+def test_the_structure_size_asked_again_clears_a_structure_runs_limit(native, monkeypatch):
+    # a structure run's limit under the plate's count at 3 mm, a heat run's well above it: only a structure size
+    within = cad_mesh.count(flat_plate(), 3.0)
+    monkeypatch.setattr(cad_mesh, "DEFAULT_ELEMENT_COUNT_LIMIT", math.floor(within["estimate"] * 0.8))
+    cad_mesh._counts.clear()
+    over = cad_mesh.count(flat_plate(), 3.0)
+    assert over["ok"] and over["estimate"] <= over["limit"] and over["estimate"] > over["structure_limit"]
+    assert "suggested_h_mm" not in over
+    h = over["suggested_structure_h_mm"]
+    assert h > 3.0 and h == cad_mesh._two_digits_up(h)
+    again = cad_mesh.count(flat_plate(), h)
+    # the before-meshing test (the count within 600,000 here) and the mesh test, at the margin, as for a heat size
+    assert again["ok"] and again["estimate"] == over["suggested_structure_estimate"]
+    assert again["estimate"] * cad_limits.ESTIMATE_FACTOR <= again["structure_limit"]
+    assert not any(k.startswith("suggested") for k in again)
 
 
 def test_no_size_where_curved_surfaces_set_the_count(native, monkeypatch):
