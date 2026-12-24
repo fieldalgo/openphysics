@@ -13,6 +13,7 @@
 - [과도 열전도 튜토리얼: 입력 에너지는 어디에 저장될까?](../packages/galerkin/transient_tutorial.md)
 
 - [첫 냉각 해석: 공기 채널 속의 칩](../packages/galerkin/conjugate_heat_tutorial.md)
+- [첫 3D 열 문서: 냉각판 위의 칩](../packages/simcase/thermal_steady3d_tutorial.md)
 - [첫 응고 해석: 차가운 벽에서 자라는 얼음](../packages/galerkin/phase_change_tutorial.md)
 
 ## 실행 경로와 한계

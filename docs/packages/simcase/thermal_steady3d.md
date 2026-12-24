@@ -4,6 +4,8 @@
 
 [Documentation home](../../README.md)
 
+New to this? Start with the [guided example](thermal_steady3d_tutorial.md).
+
 `thermal.steady3d` solves steady heat conduction, −∇·(k∇T) = Q, on one `3d` component of
 a version 1 geometry block ([geometry document](geometry_document.md)), in format 0.3
 documents. It is a thin kind: it takes the keys of

@@ -4,6 +4,8 @@
 
 [문서 홈](../../index.md)
 
+처음이라면 [따라 하는 안내](mechanics_elasticity3d_tutorial.md)부터 보세요.
+
 `mechanics.elasticity3d`는 버전 1 형상 블록의 `3d` 구성 요소 하나에서 표면 견인력, 게이지 압력, 균일한 체적력을
 받는 소변형률 선형 탄성을 풉니다. 재료는 등방이거나 [직교이방성](mechanics_thermoelastic3d.md#직교이방성-재료)입니다. 열은 없습니다. 종류 이름은 `mechanics3d`입니다. 형상, 메시 경로, 경계 이름,
 지지는 같은 모듈에 있는 [`mechanics.thermoelastic3d`](mechanics_thermoelastic3d.md)와 같습니다. 풀이는 선형

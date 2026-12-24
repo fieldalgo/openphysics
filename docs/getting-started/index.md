@@ -42,6 +42,8 @@ and Studio support differ; check the overview feature matrix and each workflowâ€
 - [First spinning part: when does a blade resonate?](../packages/galerkin/rotating_modes3d_tutorial.md)
 - [First electrostatic actuator: a beam that snaps down](../packages/galerkin/electrostatic_actuation_tutorial.md)
 - [First ray tracing: a flat rod that focuses light](../packages/galerkin/ray_tracing_tutorial.md)
+- [First 3D heat document: a chip on a cooled plate](../packages/simcase/thermal_steady3d_tutorial.md)
+- [First 3D stress document: a loaded steel arm](../packages/simcase/mechanics_elasticity3d_tutorial.md)
 
 ## 3. Choose the next workflow
 

@@ -32,6 +32,8 @@
 | `docs/gallery/spinning_blade.png` | `examples/galerkin/spinning_blade.py`가 그린 그림(기본 메시 중 가장 촘촘한 것). 숫자는 [안내](packages/galerkin/rotating_modes3d_tutorial.md)에 있음. 재료값은 근사 예제 입력 |
 | `docs/gallery/beam_pull_in.png` | `examples/galerkin/beam_pull_in.py`가 그린 그림(기본 메시 중 가장 촘촘한 것). 숫자는 [안내](packages/galerkin/electrostatic_actuation_tutorial.md)에 있음. 재료값은 근사 예제 입력 |
 | `docs/gallery/graded_rod_lens.png` | `examples/galerkin/graded_rod_lens.py`가 그린 그림(가장 짧은 간격). 숫자는 [안내](packages/galerkin/ray_tracing_tutorial.md)에 있음. 재료값은 근사 예제 입력 |
+| `docs/gallery/chip_stack.png` | `examples/simcase/chip_stack.py`가 `thermal_chip_stack3d.json`으로 그린 그림. 숫자는 [안내](packages/simcase/thermal_steady3d_tutorial.md)에 있음. 재료값은 근사 예제 입력 |
+| `docs/gallery/elastic_arm.png` | `examples/simcase/elastic_arm.py`가 `elastic_arm3d.json`으로 그린 그림. 숫자는 [안내](packages/simcase/mechanics_elasticity3d_tutorial.md)에 있음. 재료값은 근사 예제 입력 |
 | `tests/gmshio/data/unit_square.geo`, `unit_square.msh` | reader·검사와 함께 커밋 `b2fe26a`에 도입한 단위 정사각형 형상과 메시 fixture. `.geo`에 점·변·physical tag를 명시함 |
 | `tests/gmshio/data/meshine_utf8_names.msh` | meshine `write_msh`가 쓴 사면체 하나(영역 `공동`, 경계 `é`), UTF-8 365바이트. gmshio 시험이 meshine을 import하지 않도록 `tests/gmshio/test_gmshio_file_encoding.py`가 읽음 |
 

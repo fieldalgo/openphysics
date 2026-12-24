@@ -173,7 +173,7 @@ OPTICAL_EXAMPLES = [name for name in STUDIO_EXAMPLES
 
 def test_the_round_trip_covers_the_studio_examples():
     # every em.modes2d, em.cavity3d and heat example has a Studio validation route
-    assert len(STUDIO_EXAMPLES) == 27 and len(OPTICAL_EXAMPLES) == 16, STUDIO_EXAMPLES
+    assert len(STUDIO_EXAMPLES) == 29 and len(OPTICAL_EXAMPLES) == 16, STUDIO_EXAMPLES
     assert {"soi_strip.json", "cavity_box.json", "thermal_regions.json",
             "transient_thermal_uniform.json"} <= set(STUDIO_EXAMPLES)
 
