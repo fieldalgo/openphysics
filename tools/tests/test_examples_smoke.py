@@ -25,6 +25,7 @@ on ``sys.path``. This file runs from the source tree only:
 the units batch's fixture documents and runs ``tests/``, not ``tools/tests/``.
 """
 from pathlib import Path
+import json
 import os
 import shutil
 import subprocess
@@ -40,8 +41,9 @@ EXAMPLES = ROOT / "examples"
 PACKAGE_SOURCES = sorted(p / "src" for p in (ROOT / "packages").iterdir() if (p / "src").is_dir())
 
 TIMEOUT_S = 900.
-#: the documents that need more: 921 s alone on one thread of a slow machine (2026-12-23)
-LONG_S = {"published_square_cylinder_shedding.json": 3600.}
+#: transient documents that run here for their first steps only: the whole run, a quarter of an hour, is a slow test of
+#: tests/simcase/test_published_problems.py, with its published values
+FIRST_STEPS = {"simcase/published_square_cylinder_shedding.json": 10}
 
 # Command-line arguments. ``{out}`` is a fresh, not yet existing folder under the
 # working directory, named after the example.
@@ -84,7 +86,6 @@ SLOW = {
     "simcase/gallery_box_cavity.json",       # 32 s
     "simcase/flow_duct_navier_stokes3d.json",  # 45 s (2026-12-16, one thread)
     "simcase/flow_duct_navier_stokes3d_gmres.json",  # 33 s (2026-12-23, one thread)
-    "simcase/published_square_cylinder_shedding.json",  # 921 s (2026-12-23, one thread)
 }
 SLOW |= {consumer for consumer, producers in NEEDS.items() if set(producers) & SLOW}
 
@@ -132,16 +133,15 @@ def _environment():
 
 def _run(workspace, *command):
     started = time.perf_counter()
-    limit = max(LONG_S.get(Path(str(part)).name, TIMEOUT_S) for part in command)
     try:
         if workspace["python"] is not None:              # a process of its own, forked after NumPy, SciPy, Matplotlib
-            completed = workspace["python"].run(command, cwd=workspace["cwd"], timeout=limit)
+            completed = workspace["python"].run(command, cwd=workspace["cwd"], timeout=TIMEOUT_S)
         else:
             completed = subprocess.run([sys.executable, *map(str, command)], cwd=workspace["cwd"],
                                        env=_environment(), capture_output=True, text=True,
-                                       encoding="utf-8", errors="replace", timeout=limit)
+                                       encoding="utf-8", errors="replace", timeout=TIMEOUT_S)
     except subprocess.TimeoutExpired as exc:
-        pytest.fail(f"{command[0]} did not finish within {limit:.0f} s\n{exc.stderr or ''}")
+        pytest.fail(f"{command[0]} did not finish within {TIMEOUT_S:.0f} s\n{exc.stderr or ''}")
     seconds = time.perf_counter() - started
     print(f"{' '.join(map(str, command))}: {seconds:.1f} s")
     assert completed.returncode == 0, (f"exit code {completed.returncode}\n--- stdout ---\n"
@@ -172,6 +172,10 @@ def test_example_runs(workspace, name):
     if name.endswith(".json"):
         document = workspace["root"] / "examples" / name
         out = workspace["cwd"] / (Path(name).stem + "_results")
+        if name in FIRST_STEPS:                          # the copy in the temporary directory
+            tree = json.loads(document.read_text(encoding="utf-8"))
+            tree["study"]["time"]["values"] = tree["study"]["time"]["values"][:FIRST_STEPS[name] + 1]
+            document.write_text(json.dumps(tree), encoding="utf-8")
         _run(workspace, "-m", "simcase", "validate", document)
         _run(workspace, "-m", "simcase", "run", document, "-q", "-o", out)
         assert out.is_dir() and any(out.iterdir()), f"{name}: simcase run saved nothing"
