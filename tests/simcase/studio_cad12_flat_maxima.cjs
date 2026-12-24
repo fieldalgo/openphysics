@@ -16,8 +16,8 @@ const record=(flat,extra={})=>({result:'cad-structural-v2',values:{bodies:{body3
 test('the warning: the largest value stays, the value without nearly flat elements beside it, and the check',()=>{
  const t=S.flatMaximaText(record({shape_limit:0.05,bodies:{body3:{shape:0.023,elements:12,max_von_mises_without_flat_pa:4.26e6}}}));
  assert.deepEqual(Object.keys(t.bodies),['body3']);
- assert.equal(t.en,'The largest von Mises stress of body3, 11.93 MPa, sits in a nearly flat element, so it is hard to trust; stresses in such elements, principal stresses included, cannot be trusted. Without nearly flat elements its largest value is 4.26 MPa. Solve again with a smaller mesh size to check.');
- assert.equal(t.ko,'body3의 최댓값 11.93 MPa이(가) 거의 납작한 요소에 있어 믿기 어렵습니다(그런 요소의 응력은 주응력도 믿기 어렵습니다). 납작한 요소를 빼면 4.26 MPa입니다. 메시 크기를 줄여 다시 풀어 확인하세요.');
+ assert.equal(t.en,'The largest von Mises stress of body3, 11.93 MPa, sits in a nearly flat element, so it is hard to trust; stresses in such elements, principal stresses included, cannot be trusted. Without nearly flat elements its largest value is 4.26 MPa. Solve again with a smaller mesh size to check; if this note stays, make the curve tolerance smaller too.');
+ assert.equal(t.ko,'body3의 최댓값 11.93 MPa이(가) 거의 납작한 요소에 있어 믿기 어렵습니다(그런 요소의 응력은 주응력도 믿기 어렵습니다). 납작한 요소를 빼면 4.26 MPa입니다. 메시 크기를 줄여 다시 풀어 확인하세요. 이 안내가 그대로면 곡선 허용 오차도 줄이세요.');
  assert.doesNotMatch(t.en+t.ko,/right|correct|옳|0\.05|0\.023|5 %|1 %/);
 });
 
@@ -25,6 +25,7 @@ test('a body whose elements are all nearly flat has no value without them',()=>{
  const t=S.flatMaximaText(record({shape_limit:0.05,bodies:{body3:{shape:0.01,elements:40}}}));
  assert.match(t.en,/All its elements are nearly flat, so there is no value without them\. Solve again/);
  assert.match(t.ko,/모든 요소가 거의 납작해 그것을 뺀 값이 없습니다\. 메시 크기를/);
+ assert.ok(t.en.endsWith(S.FLAT_MAXIMA_ADVICE.en)&&t.ko.endsWith(S.FLAT_MAXIMA_ADVICE.ko));
  assert.equal(t.bodies.body3.without,null);
 });
 
@@ -32,8 +33,17 @@ test('no key, no words; the colour note gives the warning instead of a spread pe
  assert.equal(S.flatMaximaText(record(null)),null);
  const plain=S.nodalAverageText(record(null),null,5e6);
  assert.match(plain.en,/spreads such a peak/);
+ // the value without flat elements (4.26 MPa) is below the colours' top (5 MPa): the first sentence only
  const noted=S.nodalAverageText(record({shape_limit:0.05,bodies:{body3:{shape:0.023,elements:12,max_von_mises_without_flat_pa:4.26e6}}}),null,5e6);
- assert.doesNotMatch(noted.en,/spreads/);assert.match(noted.en,/sits in a nearly flat element/);
+ assert.equal(noted.en,"The table's largest value, 11.93 MPa, sits in a nearly flat element (see the note by the Bodies table).");
+ assert.equal(noted.ko,'표의 최댓값 11.93 MPa은(는) 거의 납작한 요소에 있습니다(바디 표 옆의 알림).');
+ // above the colours' top (CTC-03 rc: 1.369 GPa, 1.142 GPa without, colours to 847.2 MPa): both reasons
+ const both=S.nodalAverageText({result:'cad-structural-v2',values:{bodies:{body3:{max_von_mises_pa:1.369e9}}},
+  flat_maxima:{shape_limit:0.05,bodies:{body3:{shape:0.01,elements:5,max_von_mises_without_flat_pa:1.142e9}}}},null,847.2e6);
+ assert.equal(both.en,"The table's largest value, 1.369 GPa, sits in a nearly flat element (see the note by the Bodies table). Without those it is 1.142 GPa, still one tetrahedron's mean; the colours average the tetrahedra around each surface node, so their top is lower (847.2 MPa).");
+ assert.equal(both.ko,'표의 최댓값 1.369 GPa은(는) 거의 납작한 요소에 있습니다(바디 표 옆의 알림). 그것을 뺀 1.142 GPa도 사면체 하나의 평균이고, 색은 표면 절점마다 둘레 사면체를 평균하므로 색의 최댓값이 더 낮습니다(847.2 MPa).');
+ // every element flat: the first sentence only
+ assert.match(S.nodalAverageText(record({shape_limit:0.05,bodies:{body3:{shape:0.01,elements:40}}}),null,5e6).en,/\(see the note by the Bodies table\)\.$/);
  // a noted body that does not hold the shown peak leaves the spreading explained
  const other=S.nodalAverageText(record({shape_limit:0.05,bodies:{body4:{shape:0.02,elements:3,max_von_mises_without_flat_pa:2e6}}}),null,5e6);
  assert.match(other.en,/spreads such a peak/);
