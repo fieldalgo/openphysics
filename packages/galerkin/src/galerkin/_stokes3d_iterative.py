@@ -8,10 +8,11 @@ K = [[A, B^T], [B, 0]] on the free velocity components and every pressure vertex
 P = diag(P_v, P_p), symmetric positive definite:
 
 - P_v: per velocity component, an L D L^T of the mu-weighted scalar P2 stiffness S restricted to that component's
-  free nodes, exact in practice: spilu with drop_tol 0 and fill_factor 1000 (an incomplete factor at drop 1e-4 lost
-  its quality as h fell, and the iteration count grew). The spilu L U is not symmetric; it is taken
+  free nodes, exact by default: DROP_TOLERANCE 0 takes the complete factor (splu) and solves with it as it is (an
+  incomplete factor at drop 1e-4 lost its quality as h fell, and the iteration count grew). A positive drop tolerance,
+  for the tests that compare the two, takes spilu, whose L U is not symmetric. Either is made
   with a symmetric ordering (MMD_AT_PLUS_A), no pivoting and no equilibration, S[q][:, q] = L U with q the inverse
-  column permutation, and only L and D = diag(U) are used: P_v = Q^T L D L^T Q, symmetric, positive definite when
+  column permutation, and of spilu's only L and D = diag(U) are used: P_v = Q^T L D L^T Q, symmetric, positive definite when
   D > 0 (refused otherwise, as are unequal row and column permutations). Components with the same free nodes share
   one factor.
 - P_v with velocity_block="amg" (solver="minres-amg" of galerkin.stokes3d): instead of the factor, one V-cycle of
@@ -26,7 +27,7 @@ caller shifts the pressure to zero mean.
 """
 import numpy as np
 import scipy.sparse as sp
-from scipy.sparse.linalg import LinearOperator, minres, spilu, spsolve_triangular
+from scipy.sparse.linalg import LinearOperator, minres, spilu, splu, spsolve_triangular
 
 DROP_TOLERANCE = 0.0
 FILL_FACTOR = 1000
@@ -41,15 +42,29 @@ INJECT = {"identity": False, "pressure_scale": 1.0}
 
 
 class _SymmetricILU:
-    """y = (Q^T L D L^T Q)^-1 x from spilu's L and the diagonal of U."""
+    """y = (Q^T L D L^T Q)^-1 x from the factor's L and the diagonal of U; of the complete factor, U = D L^T."""
 
     def __init__(self, matrix):
-        factor = spilu(matrix.tocsc(), drop_tol=DROP_TOLERANCE, fill_factor=FILL_FACTOR,
-                       permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0, options=dict(Equil=False))
+        options = dict(permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0)
+        self.complete = DROP_TOLERANCE == 0
+        if self.complete:
+            try:
+                factor = splu(matrix.tocsc(), options=dict(Equil=False, SymmetricMode=True), **options)
+            except RuntimeError as exc:
+                raise ValueError("the velocity block is not positive definite (a zero pivot)") from exc
+        else:
+            factor = spilu(matrix.tocsc(), drop_tol=DROP_TOLERANCE, fill_factor=FILL_FACTOR,
+                           options=dict(Equil=False), **options)
         if not np.array_equal(factor.perm_r, factor.perm_c):
-            raise ValueError("the incomplete factor of the velocity block has different row and column orderings")
+            raise ValueError("the factor of the velocity block has different row and column orderings")
         self.order = np.argsort(factor.perm_c)
         self.fill = (int(matrix.nnz), int(factor.L.nnz))
+        self.diagonal = np.asarray(factor.U.diagonal())
+        if not np.all(self.diagonal > 0):
+            raise ValueError("the L D L^T of the velocity block is not positive definite (D <= 0)")
+        self.factor = factor
+        if self.complete:
+            return
         self.lower = sp.csr_matrix(factor.L)
         self.upper_t = sp.csr_matrix(factor.L.T)
         # SuperLU returns L with unsorted row indices, and spsolve_triangular sorts them in a copy at every call:
@@ -57,12 +72,11 @@ class _SymmetricILU:
         # below spares the copy itself: SciPy then sets the stored unit diagonal, which every call sets again.
         self.lower.sort_indices()
         self.upper_t.sort_indices()
-        self.diagonal = np.asarray(factor.U.diagonal())
-        if not np.all(self.diagonal > 0):
-            raise ValueError("the incomplete L D L^T of the velocity block is not positive definite (D <= 0)")
 
     def solve(self, x):
         """y for a vector x, or for each column of x (the numbers of separate solves, to the bit)."""
+        if self.complete:
+            return self.factor.solve(np.asarray(x, dtype=float))
         z = x[self.order]
         y = spsolve_triangular(self.lower, z, lower=True, unit_diagonal=True, overwrite_A=True)
         diagonal = self.diagonal if y.ndim == 1 else self.diagonal[:, None]
