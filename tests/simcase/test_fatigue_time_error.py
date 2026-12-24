@@ -73,6 +73,22 @@ def test_a_life_too_long_is_told_with_a_better_one_and_steps_that_give_it(steps)
     assert better == pytest.approx(exact(), rel=0.25) and not again
 
 
+def test_the_warning_can_be_accepted_in_the_physics_entry():
+    """``simcase run --strict`` stops at a warning that is not accepted and says how to accept it."""
+    document = bar(even(2))
+    document["physics"]["cycle"]["accept"] = {"W-TIME-STEP": "only the order of the life is asked for"}
+    told = [d for d in life(document)[2].doc.diagnostics if d.code == "W-TIME-STEP" and d.path == "results.fatigue"]
+    assert [d.acknowledged for d in told] == ["only the order of the life is asked for"]
+
+
+def test_lives_beyond_any_use_are_said_to_be_so():
+    document = bar(even(2))
+    assert "too long for the factor" not in life(document)[1][0]
+    document["materials"]["m"]["fatigue_strength_coefficient"] = "20 GPa"
+    found, told, _result = life(document)
+    assert found > 1e18 and told[0].endswith("Both lives are above 1e+18 repeats, too long for the factor to matter")
+
+
 def test_a_right_life_is_not_doubted():
     found, told, _result = life(bar(even(60)))
     assert found == pytest.approx(exact(), rel=0.17) and not told
@@ -160,8 +176,8 @@ def test_the_switch_of_the_source_is_a_sudden_change(monkeypatch):
 def test_the_named_steps_are_as_short_as_the_first_telling_time(monkeypatch):
     """The two lives agree, but the damage is done 1/128 into the first step."""
     monkeypatch.setattr(fte, "shortest_life", lambda *_a: (1.0, {1, 20}))
-    assert life(bar(even(1)))[1][0].endswith("Cut every step of study.time into 128 where the temperature changes fast; "
-                                             "everywhere it would be 257 times, and a document takes 200")
+    assert life(bar(even(1)))[1][0].endswith("Cut every step of study.time into 128 where the temperature changes fast, first from "
+                                             "0 to 17 s and from 17 to 51 s; everywhere it would be 257 times, and a document takes 200")
 
 
 def test_the_times_beside_a_telling_one_are_solved_and_chosen_again(monkeypatch):
