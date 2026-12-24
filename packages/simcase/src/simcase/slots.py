@@ -138,7 +138,7 @@ MATERIAL_READERS.update({
            "unread_message": f"{name} is read by mechanics.plasticity3d, mechanics.finite_strain_plasticity3d and "
                              "mechanics.explicit_dynamics3d (model j2_plasticity) only; give the property the physics "
                              "reads"}
-    for name in ("isotropic_hardening_modulus")})
+    for name in ("isotropic_hardening_modulus",)})
 #: the hardening laws only the explicit J2 plasticity takes: Voce's saturation and a flow-stress table
 EXPLICIT_PLASTICITY_TYPES = ["mechanics.explicit_dynamics3d"]
 MATERIAL_READERS.update({
@@ -149,9 +149,9 @@ MATERIAL_READERS.update({
 #: yield_stress is also read by the large-displacement frame type, whose material stays elastic: it marks the state
 #: where the largest fibre stress passes it (W-YIELD-EXCEEDED)
 MATERIAL_READERS["yield_stress"] = {
-    "read_types": ["mechanics.plasticity3d", "mechanics.finite_strain_plasticity3d",
-                   "mechanics.frame_large_displacement3d"],
-    "unread_message": "yield_stress is read by mechanics.plasticity3d, mechanics.finite_strain_plasticity3d and "
+    "read_types": [*PLASTICITY_READ_TYPES, "mechanics.frame_large_displacement3d"],
+    "unread_message": "yield_stress is read by mechanics.plasticity3d, mechanics.finite_strain_plasticity3d, "
+                      "mechanics.explicit_dynamics3d (model j2_plasticity) and "
                       "mechanics.frame_large_displacement3d only; give the property the physics reads"}
 MATERIAL_READERS.update({
     name: {"read_types": ["piezoelectric.harmonic3d"],
