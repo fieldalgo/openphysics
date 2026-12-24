@@ -282,7 +282,8 @@ sand with clean rain for two days and then salts it again for ten days of evapor
 - Diagnostics: `I-RICHARDS-SOLUTE-SUBSTEPS` (a step took more than one transport substep at the Courant limit 1),
   `W-RICHARDS-SOLUTE-DISPERSION` (the ratio of numerical to physical dispersion along the flow, or across it where the
   concentration varies across the flow, above 0.22, with the number, the direction and the width it adds; and at the
-  species, upwind's measure under an evaporating surface above 0.2, about 3 % of the salt built up there:
+  species, upwind's longitudinal ratio above 0.1 where salt has built up under an evaporating surface, which may then
+  be up to about 50 `r` % low:
   [the engine](../galerkin/richards_solute.md#results-and-warnings)), `W-RICHARDS-SOLUTE-RANGE` (at the species: the
   concentration leaves the range of its initial, inflow and prescribed values where nothing can raise or lower it, as
   central advection does at a sharp front) and `W-RICHARDS-SOLUTE-NEGATIVE` (a concentration below −1e-3 of its

@@ -92,6 +92,6 @@ RICHARDS_COLUMN_SALT = {
                                  'transverse_dispersivity': '5 mm'}},
             'initial_concentration': {'salt': '2 mol/m^3'},
             'inflow_concentration': {'top': {'salt': '0 mol/m^3'}, 'bottom': {'salt': '1 mol/m^3'}}}}},
-    'mesh': {'subdivision_count': [2, 100]},
+    'mesh': {'subdivision_count': [2, 200]},
     'study': {'type': 'transient', 'time': {'unit': 'h', 'values': list(range(0, 12 * 24 + 1, 3))}},
     'results': {'save_fields': True, 'plots': False}}

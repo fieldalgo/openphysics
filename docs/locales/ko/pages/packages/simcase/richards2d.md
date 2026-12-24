@@ -261,7 +261,7 @@ Celia 모래의 짠 기둥을 이틀 동안 깨끗한 비로 씻은 뒤, 지하�
 - 진단: `I-RICHARDS-SOLUTE-SUBSTEPS`(어떤 단계가 Courant 한계 1에서 수송 부분 단계를 둘 이상 씀),
   `W-RICHARDS-SOLUTE-DISPERSION`(흐름을 따라, 또는 농도가 흐름을 가로질러 변하는 곳에서 흐름을 가로질러 수치 분산과
   물리 분산의 비가 0.22를 넘음, 그 수와 방향과 더해지는 넓이와 함께; 그리고 화학종에서, 증발하는 표면 아래 상류 기법의
-  척도가 0.2를 넘음, 그곳에 쌓인 염의 약 3 %: [엔진](../galerkin/richards_solute.md#결과와-경고)),
+  종방향 비가 염이 쌓인 증발 표면 아래에서 0.1을 넘음, 그 염은 최대 약 50 `r` % 낮을 수 있음: [엔진](../galerkin/richards_solute.md#결과와-경고)),
   `W-RICHARDS-SOLUTE-RANGE`(화학종에서: 무엇도 올리거나 내릴 수 없는 곳에서 농도가 초기·유입·지정 값의 범위를 벗어남,
   가파른 전선의 중앙 이류처럼), `W-RICHARDS-SOLUTE-NEGATIVE`(농도가 가장 큰 값의 −1e-3 아래; 잘라내지 않음). 비를 가져오는
   이름만 `inflow_concentration`이 필요합니다.
