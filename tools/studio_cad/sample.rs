@@ -4402,14 +4402,20 @@ fn crowded(triangles: &[[u32; 3]], mut inner: Vec<u32>, positions: &[Vec3], floo
         if !tris.iter().any(|&n| cur[n].contains(&a) && cur[n].contains(&b)) {
             continue;
         }
+        // diagnostic (not for landing): OPENPHYSICS_CAD_FOLD_TEST=1 writes each edge passed over and why
+        let mut why: Vec<String> = Vec::new();
+        let mut done = false;
         for (k, r) in [(b, a), (a, b)] {
             if !movable(k) {
+                why.push(format!("{k} onto {r}: on an edge"));
                 continue;
             }
             let after: Vec<Option<[u32; 3]>> = tris.iter().map(|&n| whole(cur[n].map(|x| if x == k { r } else { x }))).collect();
             let before: Vec<[u32; 3]> = tris.iter().map(|&n| cur[n]).collect();
             let turned = before.iter().zip(&after).any(|(b, a)| matches!(a, Some(a) if a != b && dot(normal(*a), normal(*b)) <= 0.));
             if turned {
+                let n = before.iter().zip(&after).filter(|(b, a)| matches!(a, Some(a) if a != *b && dot(normal(*a), normal(**b)) <= 0.)).count();
+                why.push(format!("{k} onto {r}: turns {n}"));
                 continue;
             }
             let mut delta: HashMap<(u32, u32), i64> = HashMap::new();
@@ -4427,6 +4433,12 @@ fn crowded(triangles: &[[u32; 3]], mut inner: Vec<u32>, positions: &[Vec3], floo
                 f1 <= f0.max(1) && b1 <= b0.max(1) && (f1 + b1 == f0 + b0 || f1 + b1 == 0 || (f1 == 1 && b1 == 1))
             });
             if !closed {
+                let open = delta.keys().filter(|&&(u, w)| {
+                    let (f0, b0) = (count((u, w)), count((w, u)));
+                    let (f1, b1) = (f0 + delta.get(&(u, w)).unwrap_or(&0), b0 + delta.get(&(w, u)).unwrap_or(&0));
+                    !(f1 <= f0.max(1) && b1 <= b0.max(1) && (f1 + b1 == f0 + b0 || f1 + b1 == 0 || (f1 == 1 && b1 == 1)))
+                }).count();
+                why.push(format!("{k} onto {r}: opens {open} edges"));
                 continue;
             }
             for (e, d) in delta {
@@ -4447,7 +4459,12 @@ fn crowded(triangles: &[[u32; 3]], mut inner: Vec<u32>, positions: &[Vec3], floo
             for w in next {
                 push(&mut heap, r, w);
             }
+            done = true;
             break;
+        }
+        if !done && std::env::var("OPENPHYSICS_CAD_FOLD_TEST").is_ok_and(|v| v == "1") {
+            let (p, q) = (positions[a as usize], positions[b as usize]);
+            eprintln!("fold passed over: {a}-{b} at ({:.6}, {:.6}, {:.6}), {:.3e} long: {}", (p.x + q.x) / 2., (p.y + q.y) / 2., (p.z + q.z) / 2., dist(a, b), why.join("; "));
         }
     }
     for (&r, ks) in &members {
