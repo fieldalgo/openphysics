@@ -1,0 +1,8 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/galerkin/test_buoyant_flow_field.py": 14.0,
+   "tests/galerkin/test_duct_buoyancy.py": 50.0
+  }
+ }
+}

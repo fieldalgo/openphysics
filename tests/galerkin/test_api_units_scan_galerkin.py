@@ -1876,6 +1876,16 @@ def _duct_heat_entry():
                                        axially_uniform_heat={"bottom": 10.0}, prescribed_temperature={})
 
 
+def _buoyant_mhd_duct():
+    from galerkin.duct_buoyancy import solve_buoyant_mhd_duct
+    _solve, arguments = _mhd_duct()
+    arguments = {name: value for name, value in arguments.items() if name != "pressure_gradient"}
+    return solve_buoyant_mhd_duct, dict(
+        arguments, volumetric_flow_rate=1e-4, mass_density=500.0, isobaric_expansion_coefficient=2e-4,
+        axial_gravitational_acceleration=-9.81, thermal_conductivity=40.0, volumetric_heat_capacity=2e6,
+        inward_heat_flux={"top": 1e3}, axially_uniform_heat={"bottom": 10.0}, heat_source_density=1e3)
+
+
 def _mhd_pressure_drop():
     solve, arguments = _mhd_duct()
     return solve(**arguments).pressure_drop, dict(length=2.0)
@@ -3436,6 +3446,7 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.mhd_duct:solve_mhd_duct": _mhd_duct,
                 "galerkin.mhd:solve_mhd_flow": _mhd_flow,
                 "galerkin.mhd3d:solve_mhd_flow_3d": _mhd_flow_3d,
+                "galerkin.duct_buoyancy:solve_buoyant_mhd_duct": _buoyant_mhd_duct,
                 "galerkin.duct_heat:solve_duct_heat": _duct_heat,
                 "galerkin.duct_heat:solve_duct_heat_entry": _duct_heat_entry,
                 "galerkin.mhd_duct:rectangular_duct_mesh": _mhd_duct_mesh,

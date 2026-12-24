@@ -418,6 +418,8 @@ ROWS: tuple[Row, ...] = (
         "2D", "steady", "linear", G + "mhd_duct.md#validation"),
     Row("fluids", "Temperature in a liquid-metal duct", "액체금속 관로의 온도", ("duct_heat",), (),
         "2D", "steady", "linear", G + "duct_heat.md#validation"),
+    Row("fluids", "Buoyant liquid-metal flow in a vertical duct", "수직 관로의 부력 있는 액체금속 유동",
+        ("duct_buoyancy",), (), "2D", "steady", "linear", G + "duct_buoyancy.md#validation"),
     Row("fluids", "Liquid-metal flow in a magnetic field", "자기장 속 액체금속 유동", ("mhd",), ("flow.mhd2d",),
         "2D", "steady", "nonlinear", G + "mhd.md#validation"),
     Row("fluids", "Liquid-metal flow in a magnetic field", "자기장 속 액체금속 유동", ("mhd3d",), (),
