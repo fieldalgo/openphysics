@@ -207,3 +207,23 @@ def test_a_mesh_too_large_for_quadratic_elements_is_judged_by_its_own(monkeypatc
     assert "probably has no steady state" in told(document)[1][0].message
     monkeypatch.setattr(joule_runaway, "LARGEST", 10)
     assert "too coarse to tell" in told(document)[1][0].message
+
+
+def test_a_large_system_solved_by_iteration_is_the_same(monkeypatch):
+    """The nodes' part and the edges' diagonal precondition the quadratic elements of a solid, two materials a million apart; where
+    too few steps are allowed the whole matrix is factored."""
+    from galerkin import box_mesh
+    mesh = box_mesh(1.0, 1.0, 2.0, 4, 4, 6)
+    size, nodes = len(mesh.nodes), np.asarray(mesh.nodes)
+    ends = [(np.flatnonzero(nodes[:, 2] == z), value) for z, value in ((0.0, 1.0), (2.0, 0.0))]
+    lower = nodes[np.asarray(mesh.tets)].mean(axis=1)[:, 2] < 1
+    monkeypatch.setattr(joule_runaway, "SPLIT_FROM", 0)
+    problem = joule_runaway.problem_of(mesh, [(slice(None), lambda t: np.ones_like(t))], np.zeros(size), np.where(lower, 1e6, 1.0),
+                                       ends, {"x1": (3.0, 0.5)}, {}, ends, {})
+    split = problem.heat
+    assert isinstance(split, joule_runaway.Split)
+    right = np.random.default_rng(1).normal(size=split.matrix.shape[0])
+    exact = joule_runaway.factored(split.matrix).solve(right)
+    assert split.solve(right) == pytest.approx(exact, rel=1e-6, abs=1e-7 * np.abs(exact).max()) and split.whole is None
+    monkeypatch.setattr(joule_runaway, "SPLIT_STEPS", 2)
+    assert np.array_equal(split.solve(right), exact) and split.whole is not None
