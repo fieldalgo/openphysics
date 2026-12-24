@@ -278,6 +278,22 @@ fixed before new cells were drawn from the same ranges, with walls and cylinders
 Of 50 cells in 3D, 8 are left out because their two reference meshes differ by more than 1.5 % (all 8 are more than 5 % off and told) and 2 because they
 have no reference. The size is stated too small beside cylinders on 4 to 6 elements: 11 % for a true 27 %.
 
+The conductivity and the expansion of 3D elastic cells were judged on 40 more cells (criteria first, 2026-12-24): materials up to 1,000 times apart in
+conductivity and 100 times in expansion, 3 to 7 elements across, references extrapolated from finer meshes. That left 18, of which 14 are boxes and
+layers: for 21 round cells and one box the references did not agree within 2 %. A review then found a sphere whose expansion was 10.9 % off without the warning.
+The slivers were added to the expansion after that (post hoc) and judged on 60 new cells with one or two spheres or cylinders, both materials of one stiffness, where the expansion is known exactly:
+
+| Criterion | 18 cells, before | 60 round cells, after |
+|---|---|---|
+| more than 10 % off is told: at least 95 % | 1 of 1 | 3 of 3 |
+| at most 10 % warnings where the error is below 2 % | 0 of 7 | 0 of 28 |
+| the estimate is 0.5 to 2 times an error of over 3 % | not a criterion | 1.0 to 1.4 times |
+| arrays unchanged | not measured | bit for bit in 3 |
+| at most 5 % of the time of runs of over 1 s | not measured | **registered, not met**: 0.4 s of runs of 2.2 and 2.4 s, 15 and 16 %; 6 % of 13 s |
+
+With different stiffnesses the same criterion is not decided: of 16 round cells 12 had a reference, and none of these was more than 10 % off. The other four, cylinders
+softer than their surroundings, were 7 to 17 % off by a rough reference and told, with the size stated as 0.3 to 0.7 of that.
+
 The references of spheres are themselves drawn with flat faces, so the true errors there are somewhat larger than judged.
 
 ### As a material
