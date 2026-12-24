@@ -81,6 +81,12 @@ end and the stiffness of linear tetrahedra in bending, which decreases with refi
 - Static, linear, P1 tetrahedra only. Resonance and antiresonance are
   [`piezoelectric.modes3d`](piezoelectric_modes3d.md); the lossless harmonic response is
   [`piezoelectric.harmonic3d`](piezoelectric_harmonic3d.md).
+- **Linear tetrahedra are too stiff in bending**, and there is no second-order element here. In 100 random strips against the engine's
+  second-order element, voltage-driven bimorphs with 2, 4, 6 and 8 elements through the thickness bent 0.56 to 0.62, 0.82, 0.90 to 0.91 and
+  0.94 to 0.95 of the true amount, layers bonded to metal 0.45 to 0.66, 0.76 to 0.86, 0.86 to 0.93 and 0.93 to 0.95. The run reports `W-P1-LOCKING` at
+  `mesh.element_size` below 0.96 of [the estimate](../galerkin/stress_recovery.md), taken on c^E times the strain because a voltage leaves
+  little stress: all 55 strips more than 10 % off were reported, 64 of the 76 more than 5 % off, and none of the 15 right within 2 %.
+  The example accepts it.
 - The coupled system is factored, so the mesh is bounded at 100,000 displacement unknowns
   (`E-MESH-COUNT`).
 - An electrode is one boundary; an electrode inside the body (between layers) is not available.

@@ -309,3 +309,20 @@ def test_report_tip_deflection_against_the_1d_series_bimorph(example, record_pro
     record_property("report", dict(fe_tip=fe, formula=float(formula), magnitude_ratio=abs(fe / float(formula)),
                                    d31=float(d31)))
     assert np.isfinite(fe) and fe != 0.0
+
+
+def _locking(result):
+    return [d for d in result.doc.diagnostics if d.code == "W-P1-LOCKING"]
+
+
+def test_a_bimorph_on_few_elements_says_it_is_too_stiff(example):
+    """2 elements through the thickness: 0.61 of the beam formula (the report above); the shipped document accepts the warning."""
+    [shipped] = _locking(example)
+    assert shipped.path == "mesh.element_size" and "strain energy is about 39 % off" in shipped.message and shipped.acknowledged
+    [plain] = _locking(run(Document.from_dict(bimorph(accept=None)), verbose=False))
+    assert plain.acknowledged is None
+
+
+def test_a_plate_that_only_thickens_says_nothing():
+    """The thickness mode of D4, exact on linear tetrahedra; its material is strained evenly and stressed only by its supports."""
+    assert not _locking(run(Document.from_dict(_plate()), verbose=False))
