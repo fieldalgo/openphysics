@@ -5,8 +5,10 @@
 // values only (shapes are edited in the document) and refuse in named words before the document changes; what a kind
 // allows beyond a number and its unit is said by the check, at the row its path names.
 // The unit spellings accepted are the reader's own (each is checked against Document.validate by the tests).
-import {writtenNumber} from './workspace-number.mjs';
 
+import {writtenNumber} from './workspace-number.mjs';
+import {unchangedForm} from './workspace-form.mjs';
+import {unitsOf} from './workspace-units.mjs';
 export const TOPOLOGY='mechanics.topology2d',ELASTIC='mechanics.homogenization2d',HEAT='thermal.homogenization2d';
 
 export const STRINGS=Object.freeze({
@@ -43,8 +45,8 @@ const copy=doc=>JSON.parse(JSON.stringify(doc));
 
 // -- values: the reader's spellings, the first the default
 export const UNITS=Object.freeze({
- youngs_modulus:{GPa:1e9,MPa:1e6,kPa:1e3,Pa:1},thermal_conductivity:{'W/(m K)':1},traction:{MPa:1e6,kPa:1e3,Pa:1},
- body_force_density:{'N/m^3':1,'kN/m^3':1e3},length:{mm:1e-3,um:1e-6,nm:1e-9,cm:1e-2,m:1}});
+ youngs_modulus:unitsOf(['youngs_modulus'],['GPa','MPa','kPa','Pa']),thermal_conductivity:unitsOf(['thermal_conductivity'],['W/(m K)']),traction:unitsOf(['traction'],['MPa','kPa','Pa']),
+ body_force_density:unitsOf(['body_force_density'],['N/m^3','kN/m^3']),length:unitsOf(['element_size','filter_radius'],['mm','um','nm','cm','m'])});
 const QNUM=/^\s*([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)\s*(\S.*)?$/;
 /** "<number> <unit>" as the document writes it; refused in named words. */
 export function quantity(raw,units,what,{positive=false}={}){
@@ -208,7 +210,7 @@ export function cellSettings(doc,selection,h){
 }
 /** Bind the settings forms: edit(fn) applies a setter (its refusal is shown, the document unchanged). */
 export function bindSettingsOf(host,edit){
- const on=(sel,fn)=>host.querySelectorAll(sel).forEach(f=>f.onsubmit=ev=>{ev.preventDefault();fn(f,Object.fromEntries(new FormData(f)));});
+ const on=(sel,fn)=>host.querySelectorAll(sel).forEach(f=>f.onsubmit=ev=>{ev.preventDefault();if(!unchangedForm(f))fn(f,Object.fromEntries(new FormData(f)));});
  on('[data-solid-material]',(f,d)=>edit(x=>setMaterial(x,f.dataset.solidMaterial,d)));
  on('[data-solid-design]',(f,d)=>edit(x=>setDesign(x,d)));
  on('[data-solid-boundary]',(f,d)=>edit(x=>setBoundary(x,f.dataset.solidBoundary,{held:d.held,traction:[d.t0,d.t1]})));
