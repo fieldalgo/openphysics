@@ -2654,6 +2654,13 @@
   - **다음 조치:** 문서에 없음
   - **영향:** 실험 단계: 부서질 때까지 당긴 적층판 (`mechanics.laminate_damage2d`): 확립되지 않음: "같은 계산, 10 mm 구멍"
 
+### [mechanics_phase_field_fracture2d.md](../packages/simcase/mechanics_phase_field_fracture2d.md)
+
+- **항목** ([실행](../packages/simcase/mechanics_phase_field_fracture2d.md#실행)): 다음 경우는 조용하며, 엔진 페이지에 미충족으로 기록되어 있습니다.
+  - **원인:** 문서에 없음
+  - **다음 조치:** 문서에 없음
+  - **영향:** 2D 구성 요소의 상장 취성 파괴(`mechanics.phase_field_fracture2d`): 확립되지 않음: "다음 경우는 조용하며"
+
 ### [mechanics_thermoelastic3d.md](../packages/simcase/mechanics_thermoelastic3d.md)
 
 - **항목** ([10절점 사면체(element_order 2)](../packages/simcase/mechanics_thermoelastic3d.md#10절점-사면체element_order-2)): 검사: ; 기준: e_σ 기울기 ≥ 1.7; 측정: L1 2.08(extrude), **1.54(meshloom, 미충족)**; L3 2.08, 2.35

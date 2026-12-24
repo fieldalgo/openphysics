@@ -855,3 +855,31 @@ def test_a_crack_open_at_one_end_and_closed_and_sliding_at_the_other_meets_both_
     assert closing and not locking
     _r, closing, locking = _review_run(mesh, held, pd, "spectral")
     assert locking and not closing
+
+
+def test_an_open_sheared_crack_warns_where_spectral_is_too_stiff():
+    """Re-review F1 (amendment 4): an edge crack of half the width, its top moved 0.1 um in x and in y. The crack is
+    open, so split "none" with the same damage is the reference; spectral's reaction is 11 % above it (in the norm
+    over the prescribed degrees of freedom) and warns PhaseFieldBandLockingWarning with the percentage;
+    volumetric-deviatoric is within 1 % and silent."""
+    h = 0.016e-3
+    mesh = rectangle_mesh(1e-3, 1e-3, 62, 62)
+    x, y = mesh.nodes.T
+    held = {int(i): 1.0 for i in np.flatnonzero((x <= 0.5e-3 + 0.75 * h) & (np.abs(y - 0.5e-3) <= 0.75 * h))}
+    pd = {}
+    for i in mesh.boundary["bottom"]:
+        pd[(int(i), 0)] = pd[(int(i), 1)] = 0.0
+    for i in mesh.boundary["top"]:
+        pd[(int(i), 0)] = pd[(int(i), 1)] = 1e-7
+    for split, warns in (("spectral", True), ("volumetric-deviatoric", False)):
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            solve_phase_field_fracture_2d(mesh, youngs_modulus=210e9, poisson_ratio=0.3, plane="strain",
+                                          critical_energy_release_rate=2.7e3, length_scale=0.05e-3, split=split,
+                                          load_factors=[1.0], prescribed_displacement=pd, prescribed_damage=held,
+                                          residual_stiffness=1e-4)
+        stiff = [str(w.message) for w in caught if issubclass(w.category, PhaseFieldBandLockingWarning)
+                 and "differs by" in str(w.message)]
+        assert bool(stiff) == warns, (split, stiff)
+        if warns:
+            assert "split 'none' with the same damage" in stiff[0]

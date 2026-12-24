@@ -132,10 +132,23 @@ W-RESOLUTION at physics.crack.load_factors: load steps [2] leave damaged triangl
 있는 단계(거친 균열 끝은 더 큰 하중을 견딤)는 `physics.<name>.load_factors`에서 `W-RESOLUTION`, 하중이 10 % 넘게 오르며
 균열이 2 l 넘게 자란 단계(그러면 균열 경로와 길이가 단계에 따라 달라짐)는 같은 곳에서 `W-LOAD-STEP`, l이 몸체의 작은 쪽
 길이의 4분의 1을 넘으면 `physics.<name>.length_scale`에서 `W-LENGTH-SCALE`, 분할 `"none"`이나 `"volumetric-deviatoric"`에서
-균열이 눌려 닫히고 근처 변형 에너지의 1 % 이상을 잃은 접촉으로 버리면 `physics.<name>.split`에서 `W-CRACK-CLOSING`입니다(그곳의
-반력이 너무 낮음; `"spectral"`을 쓰고, 그 변위 풀이가 수렴하지 않으면 `residual_stiffness` 1e-4). 부서진 띠가 마찰 없는 균열이
-견딜 수 없는 견인력(전단, 열린 띠를 가로지르는 견인력; 미끄러지는 `"spectral"`)을 지니면 같은 곳에서 `W-BAND-LOCKING`입니다(반력이
-너무 크며, 엔진의 어떤 분할도 그 접촉을 모형화하지 못함). 경로가
+균열이 눌려 닫히고 근처 변형 에너지의 1 % 이상을 잃은 접촉으로 버리면 `physics.<name>.split`에서 `W-CRACK-CLOSING`입니다. 그곳의
+반력은 너무 낮습니다. `"spectral"`을 쓰고, 그 변위 풀이가 수렴하지 않으면 `residual_stiffness` 1e-4를 쓰세요. 스펙트럼은 열린
+비스듬하거나 전단된 균열에서 5–27 % 너무 뻣뻣한데, 아래 `W-BAND-LOCKING` 말고는 따로 오차 추정이 없습니다.
+
+`W-BAND-LOCKING`은 같은 곳에서 두 경우에 납니다.
+- 부서진 띠가 마찰 없는 균열이 견딜 수 없는 견인력(전단, 열린 띠를 가로지르는 견인력; 미끄러지는 `"spectral"`)을 지닐 때;
+- 닫힌 균열이 없고, 반력이 같은 손상의 분할 `"none"`과 5 % 넘게 다를 때.
+
+그때 반력은 너무 크며, 엔진의 어떤 분할도 그 접촉을 모형화하지 못합니다.
+
+다음 경우는 조용하며, 엔진 페이지에 미충족으로 기록되어 있습니다.
+- 누른 폭 절반 균열, 누르고 전단한 균열, 누른 비스듬한 균열에서 11–19 % 낮은 스펙트럼(마지막은 잠김을 경고);
+- 벌리고 미끄러뜨린 균열을 가로질러 작은 누르는 힘(−46 대 23 N/m)을 지니는 volumetric-deviatoric;
+- "닫힘"을 띠에 걸쳐 읽을 때(쓰지 않음) 누른 비스듬한 균열과 누르고 전단한 가장자리 균열에서 23 %와 8 % 낮은
+  volumetric-deviatoric.
+
+날카로운 균열과 견주면 분할 "none" 자체가 11–29 % 더 부드럽습니다. 경로가
 멈춰도 남고, `simcase run --strict`는 승인되지 않은 이 경고가 하나라도 난 실행을 거부합니다. `physics.<name>.accept`
 (`{코드: 이유}`)는 그 이유로 경고를 승인합니다. 예: `"accept": {"W-RESOLUTION": "the far field is coarse on purpose"}`.
 승인된 경고도 출력되고 저장되며, `--strict`는 그것을 통과시킵니다.

@@ -144,10 +144,26 @@ forces lie in coarse triangles (a coarse crack tip carries a larger load), `W-LO
 which the crack grew by more than 2 l while the load rose by more than 10 % (the crack path and length then depend
 on the step), `W-LENGTH-SCALE` at `physics.<name>.length_scale` when l is above a quarter of the body's smaller extent, and
 `W-CRACK-CLOSING` at `physics.<name>.split` when a crack is pressed shut and split `"none"` or
-`"volumetric-deviatoric"` drops at least 1 % of the strain energy near it as lost contact (the reaction there is too
-low; use `"spectral"`, with `residual_stiffness` 1e-4 if its displacement solve does not converge), and
-`W-BAND-LOCKING` there when the broken band carries a traction a frictionless crack cannot (shear, or across an open
-band; split `"spectral"` under sliding): the reaction is too large, and no split of the engine models that contact. They are kept also when the path stops,
+`"volumetric-deviatoric"` drops at least 1 % of the strain energy near it as lost contact. The reaction there is
+too low. Use `"spectral"`, with `residual_stiffness` 1e-4 if its displacement solve does not converge. Spectral has
+no error estimate of its own on open oblique or sheared cracks, where it is 5 to 27 % too stiff, except through
+`W-BAND-LOCKING` below.
+
+`W-BAND-LOCKING`, at the same path, comes in two cases:
+- the broken band carries a traction a frictionless crack cannot (shear, or a traction across an open band; split
+  `"spectral"` under sliding);
+- no crack is closed, and the reaction differs by more than 5 % from split `"none"` with the same damage.
+
+The reaction is then too large, and no split of the engine models that contact.
+
+These cases stay silent and are recorded on the engine page as not met:
+- spectral 11 to 19 % low on a pressed half-width, pressed and sheared, or pressed oblique crack (the last warns
+  locking);
+- volumetric-deviatoric with a small pressing force (−46 against 23 N/m) across an opened and slid crack;
+- volumetric-deviatoric 23 % and 8 % low on a pressed oblique and a pressed and sheared edge crack, when "closed" is
+  read over the band (not used).
+
+Against a sharp crack, split "none" itself is 11 to 29 % softer. They are kept also when the path stops,
 and `simcase run --strict` refuses a run that raised any of them unacknowledged. `physics.<name>.accept`,
 `{code: reason}`, acknowledges them with the reason, for example
 `"accept": {"W-RESOLUTION": "the far field is coarse on purpose"}`; an acknowledged warning is still printed and
