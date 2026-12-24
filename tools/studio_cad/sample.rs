@@ -22,10 +22,11 @@ use std::collections::{HashMap, HashSet};
 #[path = "lattice.rs"]
 mod lattice;
 
-/// Most triangles on curved faces (all bodies together) before sampling is refused as `surface`:
-/// a closed boundary of this many triangles already bounds about as many tetrahedra as Studio's
-/// element limit allows.
-const MAX_TRIANGLES: usize = 300_000;
+/// Most surface triangles (all faces of all bodies together) before sampling is refused as `triangles`
+/// ([`too_many_triangles`]): on a thick body a closed boundary of this many triangles already bounds about as many
+/// tetrahedra as Studio's element limit allows. A thin plate has about 1.5 tetrahedra a triangle (about 450,000 here),
+/// so thin plates that would fit the element limit can be refused here first (cad_document_v16.md section 21.1).
+pub const MAX_TRIANGLES: usize = 300_000;
 
 /// On a contact area, the least shape quality (4√3 · area / sum of squared sides, 1 for an
 /// equilateral triangle) of the triangles a flat quad is replaced with; a thinner quad is kept.
@@ -346,7 +347,32 @@ pub fn loose_tori(body: &kernel::Body, tol: f64, chord: f64) -> HashMap<usize, f
 /// worker cannot sample (contract section 8, `surface`), and the cause when the contract names one
 /// (`Some("display")`: the kernel's tessellation gives the face no triangle, contract version 6
 /// section 8's first `surface` cause).
+/// With cause [`TRIANGLES`] no face is to blame: the second field is then the number of triangles the sampling
+/// had when it stopped, and the first is `usize::MAX` ([`Unsampled::triangles`]).
 pub struct Unsampled(pub usize, pub usize, pub Option<&'static str>, pub Option<OffSurface>);
+
+/// The cause of a sampling stopped for its number of triangles ([`MAX_TRIANGLES`]), refused as
+/// [`too_many_triangles`] and not at a face.
+pub const TRIANGLES: &str = "triangles";
+
+impl Unsampled {
+    /// A sampling stopped with `count` triangles, more than [`MAX_TRIANGLES`].
+    fn triangles(count: usize) -> Unsampled {
+        Unsampled(usize::MAX, count, Some(TRIANGLES), None)
+    }
+}
+
+/// The refusal of a model whose surfaces need more than [`MAX_TRIANGLES`] triangles (all bodies together), with the
+/// count the sampling had when it stopped (`triangles`, more than `limit`, and a lower bound of the whole) and the
+/// limit (cad_document_v16.md section 21.1). No face is named: every face may be sampled well, and the last one
+/// sampled is not the cause.
+pub fn too_many_triangles(count: usize) -> Error {
+    Error::coded(
+        "CAD_MESH_UNSUPPORTED",
+        format!("The model's surfaces need more than {MAX_TRIANGLES} triangles at this size ({count} when sampling stopped)."),
+    )
+    .with_params(json!({"reason": "triangles", "triangles": count, "limit": MAX_TRIANGLES}))
+}
 
 /// A face refused because a sample of its boundary lies farther from its surface than the curve tolerance
 /// (contract version 6 section 8, `surface`, cause `off_surface`): the distance, and the faces (body, face) of
@@ -979,12 +1005,11 @@ impl Sampler {
                 }
                 self.split(a, b, m);
                 if self.tris.len() > 2 * MAX_TRIANGLES && self.triangles() > MAX_TRIANGLES {
-                    return Err(self.unsampled(a, b));
+                    return Err(Unsampled::triangles(self.triangles()));
                 }
             }
             if self.triangles() > MAX_TRIANGLES {
-                let t = self.alive.iter().rposition(|&x| x).unwrap_or(0);
-                return Err(Unsampled(self.pieces[self.tri_piece[t]].face.0, self.pieces[self.tri_piece[t]].face.1, None, None));
+                return Err(Unsampled::triangles(self.triangles()));
             }
         }
     }
