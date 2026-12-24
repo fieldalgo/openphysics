@@ -69,6 +69,7 @@ def test_the_absorption_of_a_layer_with_and_without_a_film(bare, filmed):
         assert abs(row["sound_absorption_coefficient"]["value"] - coefficient(367.0, film)) <= 5e-3
         assert 0 < row["frame_dissipation"]["value"] < row["porous_dissipation"]["value"]
         assert r.doc.diagnostics.of_severity("warning") == []
+        assert not [d for d in r.doc.diagnostics if d.code == "I-UNUSED-PROPERTY"]                  # the frame reads all of the foam
     assert abs(coefficient(367.0) - coefficient(367.0, 0.5)) > 0.1
 
 

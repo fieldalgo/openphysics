@@ -155,7 +155,7 @@ def all_slots():
     """The physics slots of both types and the document entries they share (``simcase.slots``), data only."""
     out = _slots(PRESSURE) + _slots(MODES)
     out += [{"pattern": "materials.*", "kind": "override", "library": "none",
-             "reads": {PRESSURE: list(MATERIAL_KEYS + NARROW_MATERIAL_KEYS + porous.PROPERTIES), MODES: list(MATERIAL_KEYS)}},
+             "reads": {PRESSURE: list(MATERIAL_KEYS + NARROW_MATERIAL_KEYS + porous.PROPERTIES + porous.FRAME_PROPERTIES), MODES: list(MATERIAL_KEYS)}},
             {"pattern": "name", "kind": "override", "default": "untitled",
              "default_reason": "structural default: the document has no name"},
             {"pattern": "results", "kind": "override", "default": {"save_fields": True, "plots": False},
