@@ -2,7 +2,7 @@
  "durations": {
   "seconds": {
    "tests/galerkin/test_double_wall.py": 2.0,
-   "tests/galerkin/test_layered_acoustics.py": 22.0
+   "tests/galerkin/test_layered_acoustics.py": 40.0
   }
  }
 }

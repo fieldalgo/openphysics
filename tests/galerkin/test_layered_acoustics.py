@@ -183,6 +183,55 @@ def test_a1_a_rectangle_in_a_diffuse_field(width, length, f):
     assert r.relative_error_estimate <= 3e-3 and r.units["sound_absorption_coefficient"] == "1"
 
 
+@pytest.mark.parametrize("filling, f, width, length, angle, azimuth", [
+    ("foam", 800.0, 0.45, 0.35, 1.0, 0.5),                                 # fixed before anybody had run it
+    ("foam", 500.0, 0.6, 0.6, 0.5, 0.3), ("foam", 500.0, 0.3, 0.5, 1.2, 1.0), ("foam", 1000.0, 0.4, 0.3, 1.4, 0.7),
+    ("cloth", 500.0, 0.6, 0.6, 0.5, 0.3), ("cloth", 250.0, 0.6, 0.4, 0.0, 0.0), ("cloth", 1000.0, 0.4, 0.3, 1.4, 0.7)])
+def test_a8_a_rectangle_by_collocation(filling, f, width, length, angle, azimuth):
+    """The independent reviewer's route, 24 by 24 cells; ``cloth``: 400 Pa s/m and 0.3 kg/m^2 on 40 mm of wool and 50 mm of gas."""
+    wool = (0.98, 10000.0, 1.05, 100e-6, 200e-6)
+    if filling == "foam":
+        built, layers = stack(FOAM), [(R.pores(f, *R.FOAM), 0.05)]
+    else:
+        moves = -2j * np.pi * f * 0.3
+        built = stack(AcousticSheet(specific_acoustic_impedance=400.0, surface_mass_density=0.3), AcousticLayer(thickness=0.04, material=material(wool)),
+                      AcousticLayer(thickness=0.05))
+        layers = [400 * moves / (400 + moves), (R.pores(f, *wool), 0.04), (R.GAS, 0.05)]
+    r = built.finite_sample_absorption(frequency=f, width=width, length=length, incidence_angle=angle, azimuth_angle=azimuth)
+    assert r.sound_absorption_coefficient == pytest.approx(R.rectangle_by_collocation(layers, f, width, length, angle, azimuth, 24), rel=2e-3)
+
+
+@pytest.mark.parametrize("width, length, f", [(1.0, 1.2, 340.0), (1.2, 1.0, 340.0), (1.0, 1.0, 170.0), (0.5, None, 340.0)])
+def test_a_half_wave_that_fits_the_sample_exactly(width, length, f):
+    """A cloth on gas on the hard wall: that mode runs along the wall and does not move the gas across it. The value is the limit from both sides."""
+    built = AcousticStack(layers=[AcousticSheet(specific_acoustic_impedance=400.0), AcousticLayer(thickness=0.1)], mass_density=1.2, speed_of_sound=340.0)
+
+    def values(at):
+        size = dict(frequency=at, width=width, length=length)
+        found = [built.finite_sample_absorption(**size, incidence_angle=0.7, azimuth_angle=None if length is None else 0.4)]
+        found += [] if length is None else [built.diffuse_finite_sample_absorption(**size)]
+        return np.array([(r.sound_absorption_coefficient, r.thomasson_sound_absorption_coefficient) for r in found])
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        below, fit, above = values(f * (1 - 1e-7)), values(f), values(f * (1 + 1e-7))
+    np.testing.assert_allclose(fit, below, rtol=1e-5)
+    np.testing.assert_allclose(fit, above, rtol=1e-5)
+    assert np.all(fit > 0.1)
+
+
+def test_a_layer_whose_face_has_no_pressure_or_no_motion():
+    """Gas alone on the wall: a quarter wave deep its face has no pressure, half a wave deep no motion. A cloth before it takes the known shares."""
+    f = 850.0
+    air = dict(mass_density=1.2, speed_of_sound=340.0)
+    quarter, half = (AcousticStack(layers=[AcousticSheet(specific_acoustic_impedance=408.0), AcousticLayer(thickness=t)], **air) for t in (0.1, 0.2))
+    assert quarter.sound_absorption_coefficient(frequency=f, incidence_angle=0.0) == pytest.approx(1.0, abs=1e-12)
+    assert half.sound_absorption_coefficient(frequency=f, incidence_angle=0.0) == pytest.approx(0.0, abs=1e-12)
+    bare = AcousticStack(layers=[AcousticLayer(thickness=0.1)], **air)
+    assert abs(bare.surface_impedance(frequency=f, incidence_angle=0.0)) <= 1e-9 * 408
+    r = bare.finite_sample_absorption(frequency=f, width=0.5, length=0.4, incidence_angle=0.3, azimuth_angle=0.2)
+    assert abs(r.sound_absorption_coefficient) <= 1e-9
+
+
 def test_a7_the_held_out_sample():
     """Its data were fixed before the code, and the reference was run after the code was done: cloth, wool, gap; 0.90 by 0.45 m, 630 Hz."""
     built = stack(AcousticSheet(specific_acoustic_impedance=200.0), AcousticLayer(thickness=0.03, material=material((0.95, 25000.0, 1.2, 60e-6, 130e-6))),

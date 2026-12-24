@@ -124,7 +124,10 @@ The criteria were fixed before the code was written. The references are transfer
 | C3 order of the planar solve; C5 its power | ≥ 3; 1e-10 | 3.96; 8e-14 |
 | A6 half as many modes and angles again | 3e-3 | 1e-3 |
 | A7 a held-out sample (cloth, wool, gap), fixed before the code and computed by the reference after it | 1e-3 | 1.2e-4 |
+| A8 seven rectangles by a second route: the pressure at the midpoints of 24 × 24 cells, without modal radiation integrals | 2e-3 | 9.5e-4 |
+| Half waves that fit a side exactly, over a gas gap, against frequencies just beside | 1e-5 | met |
 
-- **The rectangle has no second route yet**, only the separate modal code. A solve on a mesh is planned.
+- A8 was written by the independent reviewer of this module, from the equation above. Like the modal code it applies the layers through a cosine transform; the radiation, the cells and the layers are its own. Six of its cases were known when the threshold was set. The seventh, 0.45 × 0.35 m at 800 Hz, was fixed before anybody ran it: 7.6e-4.
+- The review found that a sample which half waves fit exactly over a gas gap gave no number. That is repaired, and the last row tests it.
 - Nineteen errors put into the code each fail a check. One of them, the search for sharp peaks, did so only after a check was added: between plates of 50 kg/m² at 2000 Hz a plain adaptive quadrature gives 92 dB for 57 dB.
 - No measurement was compared.
