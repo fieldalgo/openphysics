@@ -44,11 +44,6 @@ pub struct Sizing {
 }
 
 impl Sizing {
-    /// The target element size at `x` (mm). `mesh_size` conditions of version 6 documents are
-    /// not read by this worker yet, so the size is `h` everywhere.
-    fn at(&self, _x: Vec3) -> f64 {
-        self.h
-    }
 }
 
 fn len(a: Vec3) -> f64 {
@@ -293,6 +288,9 @@ struct Piece {
     sense: f64,
     /// Whether the piece is kept (a contact piece is kept once, on the body that comes first).
     kept: bool,
+    /// The size (mm) it is sampled to: the run's, or that of a `mesh_size` condition on its face, or on the face it lies
+    /// on in a contact, where smaller (contract version 16 section 23).
+    h: f64,
     /// For a planar piece whose plane is normal to a coordinate axis: that axis and the plane's
     /// coordinate on it.
     level: Option<(usize, f64)>,
@@ -402,6 +400,10 @@ struct Sampler {
     centroids_from: usize,
     cuts: Vec<kernel::Body>,
     sizing: Sizing,
+    /// Whether a piece has a size of its own ([`Piece::h`]).
+    sized: bool,
+    /// Whether points are being added to grade the faces ([`grade`]).
+    grading: bool,
     /// Edge polylines (vertices along the edge), their curves and the face they bound (for refusals).
     lines: Vec<Vec<u32>>,
     curves: Vec<Curve>,
@@ -412,6 +414,8 @@ struct Sampler {
     /// The lattice step of the pieces a sampled polyline bounds (the size, shortened on a
     /// curved piece to meet the curve tolerance), at which it is sampled again.
     line_step: Vec<f64>,
+    /// The size each polyline is sampled to: the least of the pieces its edge bounds ([`Piece::h`]).
+    line_h: Vec<f64>,
     /// The longest a piece of each polyline may be, below the size: a free-form band laid on the lattice of the
     /// cylinder fitted to it caps its edges at its rows' spacing ([`fitted_band`]); infinite on every other line.
     line_cap: Vec<f64>,
@@ -954,6 +958,17 @@ impl Sampler {
         out
     }
 
+    /// The size a segment is sampled to: the least of the edges and the pieces it is a segment of.
+    fn size_of(&self, a: u32, b: u32) -> f64 {
+        if !self.sized {
+            return self.sizing.h;
+        }
+        let k = key(a, b);
+        let lines = self.segs.get(&k).into_iter().flatten().map(|&l| self.line_h[l]);
+        let sides = self.sides.get(&k).into_iter().flatten().map(|&t| self.pieces[self.tri_piece[t]].h);
+        lines.chain(sides).fold(self.sizing.h, f64::min)
+    }
+
     /// Splits every segment longer than the size at its midpoint, or farther from its geometry
     /// than the curve tolerance, until none is; the longest first in each pass.
     fn refine(&mut self) -> Result<(), Unsampled> {
@@ -968,7 +983,7 @@ impl Sampler {
                 let l = len(pb - pa);
                 // a piece of an edge of a fitted free-form band: no longer than its cap ([`fitted_band`])
                 let cap = self.segs.get(&key(a, b)).into_iter().flatten().map(|&l| self.line_cap[l]).fold(f64::INFINITY, f64::min);
-                let long = l > self.sizing.at(mid(pa, pb)).min(cap) * (1. + 1e-9);
+                let long = l > self.size_of(a, b).min(cap) * (1. + 1e-9);
                 let off = match self.sizing.tolerance {
                     Some(tol) => self.deviation(a, b).ok_or_else(|| self.unsampled(a, b))? > tol,
                     None => false,
@@ -1085,7 +1100,7 @@ impl Sampler {
                     .map(|(_, other)| length(other))
                     .fold(f64::INFINITY, f64::min)
             };
-            let spacing = self.sizing.at(mid(self.p(first), self.p(last))).min(self.line_step[l]) * 3f64.sqrt() / 2.;
+            let spacing = self.line_h[l].min(self.line_step[l]) * 3f64.sqrt() / 2.;
             for (end, from_last) in [(first, false), (last, true)] {
                 let e = short(end);
                 if !(e < spacing / 2. && e < total / 4.) {
@@ -1332,11 +1347,13 @@ impl Sampler {
                     }
                     // A planar face's triangles come from a Delaunay triangulation in its own plane
                     // already; flipping them by angles measured on rounded points only cycles.
-                    if matches!(self.pieces[self.tri_piece[t]].surf, Some(Surf::Plane { .. })) {
+                    // While a face is graded its new points are joined by flips alone, with a margin far above rounding.
+                    let plane = matches!(self.pieces[self.tri_piece[t]].surf, Some(Surf::Plane { .. }));
+                    if plane && !self.grading {
                         continue;
                     }
                     let (pp, pq, pb, pd) = (self.p(p), self.p(q), self.p(b), self.p(d));
-                    let limit = std::f64::consts::PI * (1. + 1e-9);
+                    let limit = std::f64::consts::PI * (1. + if plane { 1e-6 } else { 1e-9 });
                     if angle(pb, pp, pq) + angle(pd, pp, pq) <= limit {
                         continue;
                     }
@@ -1396,7 +1413,7 @@ impl Sampler {
     /// as refine measures a face's side (the chart foot of its midpoint, else the surface's sagitta).
     fn reopens(&self, piece: usize, b: u32, d: u32) -> bool {
         let (pb, pd) = (self.p(b), self.p(d));
-        if len(pd - pb) > self.sizing.at(mid(pb, pd)) * (1. + 1e-9) {
+        if len(pd - pb) > self.pieces[piece].h * (1. + 1e-9) {
             return true;
         }
         let (Some(tol), Some(surf)) = (self.sizing.tolerance, self.pieces[piece].surf) else { return false };
@@ -1437,7 +1454,7 @@ impl Sampler {
                 }
             }
         }
-        let h = self.sizing.h;
+        let h = self.line_h[l];
         let new_points: Vec<Vec3> = match curve {
             Curve::Line { .. } => {
                 let (a, b) = (self.p(first), self.p(last));
@@ -1469,7 +1486,7 @@ impl Sampler {
                 let mut out = Vec::new();
                 for (i, w) in at.windows(2).enumerate() {
                     let piece = (w[1] - w[0]) * total;
-                    let size = self.sizing.at(a + (b - a) * ((w[0] + w[1]) / 2.)).min(self.line_step[l]);
+                    let size = h.min(self.line_step[l]);
                     let spacing = size * 3f64.sqrt() / 2.;
                     // Ends beside an edge shorter than half the spacing: the spacing there is that
                     // edge's length and grows by GRADE of the distance along, up to the spacing.
@@ -2434,9 +2451,35 @@ struct Prepared {
     pairs: std::collections::BTreeMap<(usize, usize), Vec<(usize, usize)>>,
     /// The measured contacts ([`super::Contact::measured`]), by their two bodies.
     measured: std::collections::BTreeSet<(usize, usize)>,
+    /// The faces with a size of their own ([`super::Meeting::face_sizes`]).
+    sizes: std::collections::BTreeMap<(usize, usize), f64>,
 }
 
 impl Prepared {
+    /// The size the conditions give a piece of `face` (body, face) that lies on body `contact` at `p`: the smaller of its
+    /// face's and the other body's there; infinite without one. Where the piece's face touches several faces of that
+    /// body, the one the point lies on ([`faces_at`]).
+    fn size_at(&self, bodies: &[&kernel::Body], face: (usize, usize), contact: Option<usize>, p: Vec3, tol: f64) -> f64 {
+        if self.sizes.is_empty() {
+            return f64::INFINITY;
+        }
+        let of = |face: &(usize, usize)| self.sizes.get(face).copied().unwrap_or(f64::INFINITY);
+        let Some(j) = contact else { return of(&face) };
+        let (i, own) = face;
+        let there: Vec<usize> = if i < j {
+            self.pairs.get(&(i, j)).into_iter().flatten().filter(|pair| pair.0 == own).map(|pair| pair.1).collect()
+        } else {
+            self.pairs.get(&(j, i)).into_iter().flatten().filter(|pair| pair.1 == own).map(|pair| pair.0).collect()
+        };
+        let least = there.iter().map(|&g| of(&(j, g))).fold(f64::INFINITY, f64::min);
+        let other = if there.len() > 1 && least < f64::INFINITY {
+            faces_at(bodies[j], &[Some(p)], tol)[0].filter(|g| there.contains(g)).map_or(least, |g| of(&(j, g)))
+        } else {
+            least
+        };
+        of(&face).min(other)
+    }
+
     fn new(bodies: &[&kernel::Body], meeting: &Meeting) -> Prepared {
         let size = bodies.iter().map(|b| b.size()).fold(0., f64::max);
         // The bodies' cuts, on up to as many threads as the machine has cores, read in body order by each sampling:
@@ -2451,7 +2494,7 @@ impl Prepared {
             .collect();
         let pairs = meeting.contacts.iter().map(|c| ((c.a, c.b), c.pairs())).collect();
         let measured = meeting.contacts.iter().filter(|c| c.measured).map(|c| (c.a, c.b)).collect();
-        Prepared { cuts, against, shared, pairs, measured }
+        Prepared { cuts, against, shared, pairs, measured, sizes: meeting.face_sizes.clone() }
     }
 }
 
@@ -2561,6 +2604,22 @@ struct Relay {
     folded: std::cell::RefCell<HashSet<String>>,
 }
 
+/// A lower bound of the triangles that the kept curved pieces of a body with a size of their own (`Piece::h` below the
+/// run's) are sampled to: no triangle whose sides are at most h has more area than an equilateral one of side h, and every
+/// segment of a curved edge is a side of one triangle at least, which has three.
+fn least_triangles(s: &Sampler, cut: &kernel::Body, pieces: &[usize], lines: &[Option<usize>]) -> f64 {
+    let faces: f64 = pieces
+        .iter()
+        .enumerate()
+        .map(|(f, &p)| (f, &s.pieces[p]))
+        .filter(|(_, p)| p.kept && p.surf.is_some() && p.h < s.sizing.h)
+        .map(|(f, p)| cut.face_area(f).ok().flatten().unwrap_or(0.) / (3f64.sqrt() / 4. * p.h * p.h))
+        .sum();
+    let length = |l: usize| s.lines[l].windows(2).map(|w| len(s.p(w[1]) - s.p(w[0]))).sum::<f64>();
+    let edges: f64 = lines.iter().flatten().filter(|&&l| s.curved_line[l] && s.line_h[l] < s.sizing.h).map(|&l| length(l) / s.line_h[l]).sum();
+    faces.max(edges / 3.)
+}
+
 fn build_with(
     ids: &[&str],
     bodies: &[&kernel::Body],
@@ -2580,12 +2639,15 @@ fn build_with(
         pool: Pool::new(merge_distance(bodies)),
         cuts: Vec::new(),
         sizing,
+        sized: !pre.sizes.is_empty(),
+        grading: false,
         lines: Vec::new(),
         curves: Vec::new(),
         along: Default::default(),
         curved_line: Vec::new(),
         line_sampled: Vec::new(),
         line_step: Vec::new(),
+        line_h: Vec::new(),
         line_cap: Vec::new(),
         line_rows: Vec::new(),
         line_graded: Vec::new(),
@@ -2622,6 +2684,9 @@ fn build_with(
     let mut body_normals: Vec<Vec<Option<Vec3>>> = Vec::new();
     let mut regions = Vec::new();
     let mut named: Vec<(usize, usize, Option<usize>)> = Vec::new();
+    // The least number of triangles the faces with a size of their own take ([`least_triangles`]): refused at once, not
+    // after sampling up to the limit.
+    let mut least = 0.;
     // The step each lattice face of revolution itself gives each of its edges, by (piece, line), before its
     // neighbours' steps are taken into account (for the rims of a face laid again: `Relay::rims`).
     let mut own_step: HashMap<(usize, usize), f64> = HashMap::new();
@@ -2704,7 +2769,8 @@ fn build_with(
                 (Some(j), Some(at)) if measured => Some((j, pre.pairs[&(i, j)][at].1)).filter(|&(j, g)| super::super::faces::freeform(bodies[i], original) || super::super::faces::freeform(bodies[j], g)),
                 _ => None,
             };
-            s.pieces.push(Piece { tag, face: (i, original), pair, partner, surf, sense, kept, level, lattice: None });
+            let h = pre.size_at(bodies, (i, original), contact, p, (size * 1e-6).max(1e-6)).min(sizing.h);
+            s.pieces.push(Piece { tag, face: (i, original), pair, partner, surf, sense, kept, h, level, lattice: None });
         }
         // The first samples, welded into the shared pool.
         let mesh = cut.mesh(&kernel::MeshTolerance::chord(chord)).map_err(|e| e.to_string())?;
@@ -2790,12 +2856,19 @@ fn build_with(
             s.curved_line.push(curved);
             s.line_sampled.push(false);
             s.line_step.push(f64::INFINITY);
+            s.line_h.push(faces_of_edge.get(e).into_iter().flatten().filter_map(|&g| pieces.get(g)).map(|&p| s.pieces[p].h).fold(s.sizing.h, f64::min));
             s.line_cap.push(f64::INFINITY);
             s.line_rows.push(None);
             s.line_body.push(i);
             s.line_face.push(face);
             s.line_faces.push(faces_of_edge.get(e).map_or_else(Vec::new, |g| g.iter().filter_map(|&g| pieces.get(g).map(|&p| s.pieces[p].face)).collect()));
             lines[e] = Some(l);
+        }
+        if s.sized {
+            least += least_triangles(&s, &cut, &pieces, &lines);
+            if least > MAX_TRIANGLES as f64 {
+                return Ok(Err(Unsampled::triangles(least.min(1e15) as usize)));
+            }
         }
         // The pieces on a surface of revolution whose boundary allows the lattice (version 7
         // section 8): their edges are sampled to the size, and their kernel triangles left out.
@@ -2901,18 +2974,20 @@ fn build_with(
             }
             // a thin wall's face less than half the size over THIN_FLOOR_THICKNESSES thick (by more than THIN_FLOOR_TIE)
             // at the size over THIN_FLOOR_SHARE: its lattice, and its edges (capped, so that refinement keeps them)
+            // the face's own size (`Piece::h`, a `mesh_size` condition's, else the run's) is the size the floor is taken of
+            let ph = s.pieces[piece].h;
             let step = match thin_gap.get(&f) {
-                Some(&g) if thin.contains(&f) && THIN_FLOOR_THICKNESSES * g < (1. - THIN_FLOOR_TIE) * s.sizing.h / THIN_FLOOR_SHARE => s.sizing.h / THIN_FLOOR_SHARE,
-                _ => s.sizing.h,
+                Some(&g) if thin.contains(&f) && THIN_FLOOR_THICKNESSES * g < (1. - THIN_FLOOR_TIE) * ph / THIN_FLOOR_SHARE => ph / THIN_FLOOR_SHARE,
+                _ => ph,
             };
-            if step < s.sizing.h {
+            if step < ph {
                 s.piece_step.insert(piece, step);
             }
             for edge in edges_of(f) {
                 if let Some(l) = lines[edge as usize] {
                     s.line_sampled[l] = true;
-                    s.line_step[l] = s.line_step[l].min(s.sizing.h);
-                    if step < s.sizing.h {
+                    s.line_step[l] = s.line_step[l].min(ph);
+                    if step < ph {
                         floored.push((l, step));
                     }
                 }
@@ -3005,7 +3080,7 @@ fn build_with(
                 if s.pieces[piece].kept {
                     s.pieces[piece].lattice = Some(lattice::Domain::Sphere(rev, area, inner));
                 }
-                let step = lattice::sphere_step(radius, s.sizing.h, s.sizing.tolerance);
+                let step = lattice::sphere_step(radius, s.pieces[piece].h, s.sizing.tolerance);
                 for &e in &edges {
                     if let Some(l) = lines[e] {
                         s.line_sampled[l] = true;
@@ -3027,7 +3102,7 @@ fn build_with(
             if let Surf::Other { .. } = surf {
                 let triangles: Vec<[Vec3; 3]> =
                     mesh.triangles.iter().zip(&mesh.tri_face).filter(|(_, g)| **g as usize == f).map(|(t, _)| t.map(|k| mesh.positions[k as usize])).collect();
-                let Some((rev, step)) = fitted_band(&s, &triangles, &rings) else { continue };
+                let Some((rev, step)) = fitted_band(&s, s.pieces[piece].h, &triangles, &rings) else { continue };
                 let Some(area) = cut.face_area(f).ok().flatten() else { continue };
                 let loops: Vec<Vec<(u32, Vec3)>> = rings.iter().map(|r| r.iter().map(|&v| (v, s.p(v))).collect()).collect();
                 if lattice::eligible(&rev, &loops, size, area).is_err() {
@@ -3044,10 +3119,11 @@ fn build_with(
                 }
                 continue;
             }
+            let h = s.pieces[piece].h;
             let (rev, step) = match surf {
                 Surf::Cylinder { origin, axis, radius } => (
                     lattice::Revolution::cylinder(origin, axis, radius),
-                    s.sizing.tolerance.map_or(s.sizing.h, |tol| s.sizing.h.min((8. * radius * tol).sqrt())),
+                    s.sizing.tolerance.map_or(h, |tol| h.min((8. * radius * tol).sqrt())),
                 ),
                 Surf::Cone { apex, axis, half_angle } => {
                     // the smallest radius of curvature on the face: its least distance from the
@@ -3065,7 +3141,7 @@ fn build_with(
                     let radius = least / half_angle.cos().abs().max(f64::MIN_POSITIVE);
                     (
                         lattice::Revolution::cone(apex, axis, half_angle),
-                        s.sizing.tolerance.map_or(s.sizing.h, |tol| s.sizing.h.min((8. * radius * tol).sqrt())),
+                        s.sizing.tolerance.map_or(h, |tol| h.min((8. * radius * tol).sqrt())),
                     )
                 }
                 // A torus (stage 5d2): its step is that of its least radius of curvature, the tube's
@@ -3073,9 +3149,9 @@ fn build_with(
                 // is negative and the root was NaN (the step fell back to h, NIST CTC-02 face 16745).
                 Surf::Torus { center, axis, major, minor } => (
                     lattice::Revolution::torus(center, axis, major, minor),
-                    s.sizing.tolerance.map_or(s.sizing.h, |tol| s.sizing.h.min((8. * minor.min((major - minor).abs()) * tol).sqrt())),
+                    s.sizing.tolerance.map_or(h, |tol| h.min((8. * minor.min((major - minor).abs()) * tol).sqrt())),
                 ),
-                _ => (None, s.sizing.h),
+                _ => (None, h),
             };
             let Some(rev) = rev else { continue };
             let Some(area) = cut.face_area(f).ok().flatten() else { continue };
@@ -3096,8 +3172,8 @@ fn build_with(
                         let edge_step = match (surf, s.curves[l]) {
                             (Surf::Cone { half_angle, .. }, Curve::Circle { radius, .. }) if radius > 0. => {
                                 // the rim's own step (its radius of curvature), as the cone's rows have
-                                let local = s.sizing.tolerance.map_or(s.sizing.h, |tol| {
-                                    s.sizing.h.min((8. * radius / half_angle.cos().abs().max(f64::MIN_POSITIVE) * tol).sqrt())
+                                let local = s.sizing.tolerance.map_or(h, |tol| {
+                                    h.min((8. * radius / half_angle.cos().abs().max(f64::MIN_POSITIVE) * tol).sqrt())
                                 });
                                 2. * std::f64::consts::PI * radius / lattice::cone_count(radius, local) as f64 * (1. + 1e-9)
                             }
@@ -3108,7 +3184,7 @@ fn build_with(
                                     2. * std::f64::consts::PI * radius / lattice::cone_count(radius, step) as f64 * (1. + 1e-9)
                                 } else {
                                     let (a, b) = (s.p(s.lines[l][0]), s.p(*s.lines[l].last().expect("a polyline has points")));
-                                    lattice::torus_seam_step(&rev, a, b, s.sizing.h, s.sizing.tolerance, size).unwrap_or(step)
+                                    lattice::torus_seam_step(&rev, a, b, h, s.sizing.tolerance, size).unwrap_or(step)
                                 }
                             }
                             _ => step,
@@ -3118,7 +3194,7 @@ fn build_with(
                         // a cone's seam: sampled on the cone's graded rows
                         if let (Surf::Cone { .. }, Curve::Line { .. }) = (surf, s.curves[l]) {
                             let (a, b) = (s.p(s.lines[l][0]), s.p(*s.lines[l].last().expect("a polyline has points")));
-                            if let Some(rows) = lattice::seam_rows(&rev, a, b, s.sizing.h, s.sizing.tolerance, size) {
+                            if let Some(rows) = lattice::seam_rows(&rev, a, b, h, s.sizing.tolerance, size) {
                                 s.line_rows[l] = Some(rows);
                             }
                         }
@@ -3337,7 +3413,7 @@ fn build_with(
                         len(d - along * dot(d, along))
                     })
                     .fold(0f64, f64::max);
-                let own = s.line_step[l].min(s.sizing.at(mid(ends.0, ends.1)));
+                let own = s.line_step[l].min(s.line_h[l]);
                 if !(width > 0. && width < own) {
                     continue;
                 }
@@ -3422,8 +3498,16 @@ fn build_with(
             }
         }
     }
+    // one size for the lines of one edge, each body's of a contact among them: a size on a face of one body alone would
+    // else sample the edge twice
+    let mut least_h = vec![f64::INFINITY; s.lines.len()];
     for l in 0..s.lines.len() {
         let g = root(&mut group, l);
+        least_h[g] = least_h[g].min(s.line_h[l]);
+    }
+    for l in 0..s.lines.len() {
+        let g = root(&mut group, l);
+        s.line_h[l] = least_h[g];
         s.line_step[l] = step[g];
         wanted[g] |= s.line_sampled[l];
         blocked[g] |= kernel_line[l] || matches!(s.curves[l], Curve::Other { .. });
@@ -3457,6 +3541,11 @@ fn build_with(
             }
         }
     }
+    if todo.is_empty() {
+        if let Err(u) = grade(&mut s) {
+            return Ok(Err(u));
+        }
+    }
     for _ in 0..4 {
         if todo.is_empty() {
             break;
@@ -3467,7 +3556,7 @@ fn build_with(
             let found = rings(&s, s.cuts[i].topology(), &body_lines[i], f);
             let Some(rings) = found else { return Ok(Err(Unsampled(face.0, face.1, None, None))) };
             let loops: Vec<Vec<(u32, Vec3)>> = rings.iter().map(|r| r.iter().map(|&v| (v, s.p(v))).collect()).collect();
-            let (h, tolerance) = (s.piece_step.get(&piece).copied().unwrap_or(s.sizing.h).min(s.sizing.h), s.sizing.tolerance);
+            let (h, tolerance) = (s.piece_step.get(&piece).copied().unwrap_or(s.pieces[piece].h).min(s.pieces[piece].h), s.sizing.tolerance);
             let again = relay.faces.contains(&s.pieces[piece].tag);
             // a free-form band on its fitted cylinder's lattice ([`fitted_band`]): each new point on the face itself
             let onto = s.pieces[piece].surf.filter(|sf| matches!(sf, Surf::Other { .. }));
@@ -3484,6 +3573,9 @@ fn build_with(
             }
         }
         if let Err(u) = settle(&mut s) {
+            return Ok(Err(u));
+        }
+        if let Err(u) = grade(&mut s) {
             return Ok(Err(u));
         }
         todo.clear();
@@ -4374,8 +4466,7 @@ fn edge_faces(topo: kernel::topology::BodyTopology<'_>) -> Vec<Option<usize>> {
 /// tolerance of the cylinder fitted to them (`lattice::fit_cylinder`), of a radius at most ten widths. The cylinder only
 /// places the lattice's points: each is put on the face's own surface, and the face keeps its kind. Any other face:
 /// None, and it is sampled as before.
-fn fitted_band(s: &Sampler, triangles: &[[Vec3; 3]], rings: &[Vec<u32>]) -> Option<(lattice::Revolution, f64)> {
-    let h = s.sizing.h;
+fn fitted_band(s: &Sampler, h: f64, triangles: &[[Vec3; 3]], rings: &[Vec<u32>]) -> Option<(lattice::Revolution, f64)> {
     let area: f64 = triangles.iter().map(|[a, b, c]| len(cross(*b - *a, *c - *a)) / 2.).sum();
     let perimeter: f64 = rings.iter().map(|r| (0..r.len()).map(|k| len(s.p(r[(k + 1) % r.len()]) - s.p(r[k]))).sum::<f64>()).sum();
     if !(area > 0. && perimeter > 0.) {
@@ -4411,6 +4502,133 @@ const BAND_NARROW: f64 = 8.;
 /// ([`fitted_band`]): the lattice it places is then off the face by far less than the tolerance before its points are
 /// put on the face.
 const FIT_SHARE: f64 = 0.01;
+
+/// The size near the faces with a size of their own (contract version 16 section 23): at distance d from a sample of such a
+/// face, that face's size and d / 2, as the mesher grades the volume (version 6 section 8). Its samples, by a balanced
+/// k-d tree in one array: the median of each range splits it, by x, y and z in turn.
+struct SizeNear {
+    points: Vec<([f64; 3], f64)>,
+    /// The least size of all.
+    least: f64,
+}
+
+impl SizeNear {
+    fn new(mut points: Vec<([f64; 3], f64)>) -> Option<SizeNear> {
+        fn arrange(points: &mut [([f64; 3], f64)], axis: usize) {
+            if points.len() > 1 {
+                let m = points.len() / 2;
+                points.select_nth_unstable_by(m, |p, q| p.0[axis].total_cmp(&q.0[axis]));
+                let (low, high) = points.split_at_mut(m);
+                arrange(low, (axis + 1) % 3);
+                arrange(&mut high[1..], (axis + 1) % 3);
+            }
+        }
+        arrange(&mut points, 0);
+        let least = points.iter().map(|p| p.1).reduce(f64::min)?;
+        Some(SizeNear { points, least })
+    }
+
+    /// The least of `h` and every sample's size and half its distance from `x`.
+    fn at(&self, x: Vec3, h: f64) -> f64 {
+        fn visit(points: &[([f64; 3], f64)], axis: usize, x: &[f64; 3], least: f64, best: &mut f64) {
+            if points.is_empty() {
+                return;
+            }
+            let m = points.len() / 2;
+            let (p, size) = &points[m];
+            let d = (0..3).map(|k| (p[k] - x[k]) * (p[k] - x[k])).sum::<f64>().sqrt();
+            *best = best.min(size + d / 2.);
+            let side = x[axis] - p[axis];
+            let (near, far) = if side < 0. { (&points[..m], &points[m + 1..]) } else { (&points[m + 1..], &points[..m]) };
+            visit(near, (axis + 1) % 3, x, least, best);
+            if least + side.abs() / 2. < *best {
+                visit(far, (axis + 1) % 3, x, least, best);
+            }
+        }
+        let mut best = h;
+        visit(&self.points, 0, &[x.x, x.y, x.z], self.least, &mut best);
+        best
+    }
+}
+
+/// How near another sample a point that grades a face may lie ([`grade`]), in the size there.
+const GRADE_APART: f64 = 0.6;
+
+/// Adds samples to the faces beside those with a size of their own, so that their triangles grow from the shared fine edge
+/// as the size does ([`SizeNear`]): without them such a face is fanned out from that edge to its own far samples (a hole's
+/// wall under a rounded edge sampled 7 times finer: 3.6 degrees). First the edges, each segment longer than the size at its
+/// middle split there; then the sides inside the faces, the longest first, but none whose middle lies nearer than
+/// [`GRADE_APART`] of the size to another sample, the triangles flipped after each pass, until no side is left to split.
+/// (Every long side split at once, as [`Sampler::refine`] does, puts a row of points as close as the fine edge's own half
+/// way along the fan.) Nothing where no face has a size of its own.
+fn grade(s: &mut Sampler) -> Result<(), Unsampled> {
+    if !s.sized {
+        return Ok(());
+    }
+    let mut sizes: std::collections::BTreeMap<u32, f64> = std::collections::BTreeMap::new();
+    let mut give = |v: u32, h: f64| {
+        let least = sizes.entry(v).or_insert(h);
+        *least = h.min(*least);
+    };
+    for (line, &h) in s.lines.iter().zip(&s.line_h).filter(|(_, h)| **h < s.sizing.h) {
+        line.iter().for_each(|&v| give(v, h));
+    }
+    for (t, tri) in s.tris.iter().enumerate().filter(|&(t, _)| s.alive[t]) {
+        let h = s.pieces[s.tri_piece[t]].h;
+        if h < s.sizing.h {
+            tri.iter().for_each(|&v| give(v, h));
+        }
+    }
+    let Some(near) = SizeNear::new(sizes.into_iter().map(|(v, h)| (s.p(v), h)).map(|(p, h)| ([p.x, p.y, p.z], h)).collect()) else { return Ok(()) };
+    for edges in [true, false] {
+        loop {
+            if past_deadline() {
+                return Err(Unsampled(0, 0, Some(OUT_OF_TIME), None));
+            }
+            let mut todo: Vec<(f64, u32, u32, f64)> = Vec::new();
+            for (a, b) in s.segments() {
+                if s.segs.contains_key(&key(a, b)) != edges {
+                    continue;
+                }
+                let (pa, pb) = (s.p(a), s.p(b));
+                let (l, size) = (len(pb - pa), near.at(mid(pa, pb), s.size_of(a, b)));
+                if l > size * (1. + 1e-9) {
+                    todo.push((l, a, b, size));
+                }
+            }
+            todo.sort_by(|x, y| y.0.total_cmp(&x.0).then((x.1, x.2).cmp(&(y.1, y.2))));
+            let mut placed: Vec<Vec3> = Vec::new();
+            for (_, a, b, size) in todo {
+                let sides = s.sides.get(&key(a, b)).cloned().unwrap_or_default();
+                if !edges && sides.is_empty() {
+                    continue;
+                }
+                let p = s.split_point(a, b).ok_or_else(|| s.unsampled(a, b))?;
+                let apart = |q: Vec3| len(q - p) >= GRADE_APART * size;
+                if !edges && !(placed.iter().all(|&q| apart(q)) && sides.iter().flat_map(|&t| s.tris[t]).all(|v| v == a || v == b || apart(s.p(v)))) {
+                    continue;
+                }
+                let m = s.pool.at(p);
+                if m == a || m == b {
+                    continue;
+                }
+                s.split(a, b, m);
+                placed.push(p);
+            }
+            if s.triangles() > MAX_TRIANGLES {
+                return Err(Unsampled::triangles(s.triangles()));
+            }
+            if placed.is_empty() {
+                break;
+            }
+            s.share();
+            s.grading = true;
+            s.flip();
+            s.grading = false;
+        }
+    }
+    settle(s)
+}
 
 fn settle(s: &mut Sampler) -> Result<(), Unsampled> {
     let mut from = 0;
@@ -4668,6 +4886,24 @@ mod tests {
                 assert_eq!(format!("{:?}", (&one.found, &one.originals, &one.on_boundary)), format!("{:?}", (&two.found, &two.originals, &two.on_boundary)));
             }
         }
+    }
+
+    #[test]
+    fn the_size_near_sized_samples_is_the_least_of_all_of_them() {
+        // points of a pseudo-random walk, of three sizes
+        let mut state = 7u64;
+        let mut next = || {
+            state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (state >> 40) as f64 / (1u64 << 24) as f64
+        };
+        let points: Vec<([f64; 3], f64)> = (0..500).map(|k| ([next() * 10., next() * 10., next()], [0.1, 0.5, 2.][k % 3])).collect();
+        let near = super::SizeNear::new(points.clone()).expect("points");
+        for _ in 0..300 {
+            let x = [next() * 14. - 2., next() * 14. - 2., next() * 6. - 3.];
+            let all = points.iter().map(|(p, h)| h + (0..3).map(|k| (p[k] - x[k]).powi(2)).sum::<f64>().sqrt() / 2.).fold(1.5, f64::min);
+            assert_eq!(near.at(Vec3::new(x[0], x[1], x[2]), 1.5), all);
+        }
+        assert!(super::SizeNear::new(Vec::new()).is_none());
     }
 
     #[test]
