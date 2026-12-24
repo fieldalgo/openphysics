@@ -87,10 +87,29 @@ mass of the whole wheel. Region interfaces are not copied to that mesh.
 
 ## Validation
 
-**The acceptance criteria are registered but have not been run.** During development, a 4-sector ring and disc, linear and quadratic, agreed with the whole
-wheel to 4e-14 in static displacement, and the linear ones to 2e-14 in frequency and
-1e-14 of the temperature range. This shows consistency with the existing solvers, not
-accuracy against a closed form.
+The criteria were fixed before the runs. Tests: `tests/galerkin/test_cyclic_symmetry3d.py` and `test_cyclic_symmetry_blade3d.py`. Largest relative errors:
+
+| Case | Criterion | Measured |
+|---|---|---|
+| All frequencies of rings and discs of 2, 3, 5 and 6 sectors, against the whole wheel | 1e-12 | 9.5e-15 |
+| Recovered modes in the whole wheel's equations: residual / orthonormality | 1e-12 / 1e-9 | 2.1e-15 / 2.9e-15 |
+| Static loads against the whole wheel: displacement / stress / reactions | 1e-9 / 1e-8 / 1e-9 | 3.7e-14 / 3.0e-14 / 1.4e-13 |
+| 7 sectors with an asymmetric blade, run once: residual of index 2 / displacement under a load on one blade | 1e-9 / 1e-9 | 3.2e-16 / 9.3e-14 |
+| In-plane frequencies of a ring and a disc in plane strain, closed form, indices 0 to 3 | 1e-3, order ≥ 1.7 | 2.3e-4, order ≥ 2.2 |
+| Spinning disc, closed form, with and without a bore, plane strain and thin | 7e-3, order ≥ 1.7 | 5.6e-3, order ≥ 1.8 |
+| Harmonic heat flux on the rim, closed form, one wave around the wheel | 1e-2, order ≥ 1.7 | 5.2e-4, order 1.75 |
+| The same with two and with seven waves | 1e-2, order ≥ 1.7 | not met, see below |
+
+On the next finer mesh the spinning disc is within 1.4e-3.
+
+**Registered, not met:** a heat flux with two and with seven waves around the rim was to converge with order 1.7 to within 1 %. Two waves reached
+0.12 % with order 1.31, seven waves 2.2 % with order 1.23. The registered meshes were refined in the plane but kept one axial cell 0.1 thick, so
+their tetrahedra became more and more stretched. The whole wheel, assembled independently on the same mesh, has the same error to 6e-15, so it does not come from the
+cyclic symmetry. When the thickness was made to fall with the cells, after this result, the orders were 2.00 and 1.94 and the errors 0.05 % and 0.97 %.
+
+Faults were put into the code on purpose: reversed phase in the joint, missing rotation, cut-face loads or mass counted twice, wrong treatment of the axis or of index N/2, wrong
+Fourier factors, loose parts not counted. The tests caught each of them. They did not catch the removal of the check for missed copies of a
+frequency, because the search missed none in these cases. Reversing the phase everywhere only renames the indices and is no fault.
 
 ## Limits
 
