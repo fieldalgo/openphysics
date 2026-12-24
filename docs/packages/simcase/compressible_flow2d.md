@@ -115,6 +115,7 @@ study keeps the rule of the last output interval, and every warning gives the ti
 | `W-OUTFLOW-BACKFLOW` | validate: the initial state enters a `subsonic_outflow` side; run: `outflow_backflow_edge_stages` > 0 | `physics.<n>.subsonic_outflow.<b>` |
 | `W-OUTFLOW-SHOCK-HELD` | run: the engine warns at the end that a shock driven by the outflow's pressure may be held at the exit by the mesh (gas within four cells still supersonic toward it, and the shock the pressure drives into that gas should have moved more than two cells upstream by the end); `accept` acknowledges it, and `run --strict` then exits 0 | `physics.<n>.subsonic_outflow.<b>.pressure` |
 | `W-INFLOW-CLIPPED` | run: `clipped_inflow_edge_stages` > 0 | `physics.<n>.subsonic_inflow.<b>` |
+| `W-INFLOW-SHOCKED` | run: `shocked_inflow_edge_stages` > 0, a shock reached a `supersonic_inflow` (below). The words give how many of the side's supersonically entering edges fail at the end and the side's mass flow over the judged window against the prescribed state's | `physics.<n>.supersonic_inflow.<b>` |
 | `E-DOMAIN` | no inflow is possible: every `subsonic_inflow` total pressure is at most the lowest `subsonic_outflow` pressure, there is no `supersonic_inflow` and the initial state is at rest (single study; refused before meshing). With a supersonic exit (`supersonic_outflow` only) the rule does not apply | `physics.<n>.subsonic_inflow.<b>.total_pressure` |
 | `I-STARTUP-MISUSE` | single study: a misuse count that last grew at or before 0.9 × `end_time` | the count's path above |
 | `W-NOT-STEADY` | single study: the flow has not settled over the last tenth (below) | `physics.<n>.end_time` |
@@ -129,6 +130,20 @@ names: a periodic pair whose edges do not match under its translation is refused
 step, stage and cell centroid, or `max_steps` reached; no partial result). A refusal after meshing reads
 `<path>: <message> (<code>)`, as `simcase run` prints it. The warnings a run raises that validate did not are printed
 after the run, and `simcase run --strict` exits 3 for any unacknowledged one, with the results written.
+
+**A shock that reaches a supersonic inflow.** A `supersonic_inflow` fixes every quantity, which is right only while the
+gas next to it enters supersonically. When a duct cannot swallow its inflow (a throat below what the inflow can pass)
+or a back pressure drives a shock upstream, the shock reaches the inflow; the edge's Riemann problem then puts the
+shock outside the domain, the gas next to the inflow turns subsonic and the flow settles at a smaller mass flow, which
+is not the flow of the given inflow. The engine counts every edge-stage where the prescribed state enters at a normal
+Mach number of at least 1 and the state inside does not, and the run warns `W-INFLOW-SHOCKED`, with the rules above
+(start-up only: `I-STARTUP-MISUSE`). Example: a 1 m × 0.3 m duct at Mach 1.6 whose top wall narrows to an 80 % throat
+settles with its inlet cells at Mach 0.55 and 0.916 of the inflow's mass flow, and warns. Start the domain far enough
+upstream that the shock can stand inside it. As a rule of thumb a duct swallows a normal shock (starts) when its
+throat is above the Kantrowitz limit (0.893 of the inlet at Mach 1.6), and passes a started flow above the isentropic
+limit A*/A (0.80 at Mach 1.6). **Not covered:** a `supersonic_inflow` that the stream crosses at a normal Mach number
+below 1 (a side inclined to the stream, or a far-field top that a shock reaches) also has its whole state fixed, and
+nothing is counted there.
 
 **The back pressure of a supersonic exit.** A `subsonic_outflow` that supersonic gas leaves applies its pressure only
 above the normal-shock pressure of the state inside, `p (1 + 2 γ/(γ + 1) (M_n² − 1))`; at or below it the pressure is
@@ -184,9 +199,17 @@ inflow or outflow that lets waves leave (as both ends of a through-flow channel 
 Any measure above its limit is `W-NOT-STEADY`: march longer, or the flow is unsteady (a slow resonance whose window
 means agree is caught by the ranges). The mass measures count only the boundaries gas can cross, and are null in a
 closed domain; with fewer than two steps in either window the measures are null and the warning says so.
-`summary.steady_state` gives the five values, the windows and a line "settled to 1e-2 over the last tenth" or "not
-settled (…)". These are measures of settling, not of accuracy: a settled run on a coarse mesh still has the mesh's
-error.
+`summary.steady_state` gives the five values, the windows, `inflow_shocked` (a `W-INFLOW-SHOCKED` in the judged
+tenth) and a line "the mass flow and the force on the boundaries have settled to 1e-2 over the judged windows; the
+flow inside is not judged" or "not settled (…)"; with a shocked inflow the line adds "but a supersonic inflow is
+shocked (W-INFLOW-SHOCKED): this is not the flow of the given inflow". These are measures of settling, not of
+accuracy: a settled run on a coarse mesh still has the mesh's error.
+
+**What is not judged: the flow inside.** The measures see the boundaries only. A slow recirculation that the
+boundaries hardly feel (a cavity beside a duct, a wake, a dead corner) can still be spinning up when they have
+settled: in a review, the gas in a 0.2 m × 0.4 m cavity beside a 1 m duct at Mach 0.4 moved at 35.5 m/s on average at
+30 transits, when the boundaries were settled, and at 48.4 m/s at 60. Where such a region matters, march longer and
+compare.
 
 ## Results
 
