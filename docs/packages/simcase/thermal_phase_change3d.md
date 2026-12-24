@@ -184,7 +184,9 @@ bar, 1,625 × 150, about 3 s; the K10 (a) bar, 861 × 10, under 1 s; a 40 mm wax
 Criteria registered before the kind's code, with one amendment, on 2026-12-24; tests in
 `tests/simcase/test_phase_change3d_kind.py`. Linux, Python 3.12, one thread, OpenBLAS SkylakeX and Haswell: a
 criterion is met only when it is met under both. The two kernels give the same verdicts; where the measured values
-differ, both are given (SkylakeX first).
+differ, both are given (SkylakeX first). A criterion that is met is asserted at its registered threshold; one listed
+in the register of missed criteria is computed, printed and recorded by its test (slow), which asserts what was
+measured, not the threshold.
 
 | Criterion | Case | Threshold | Measured | Verdict |
 |---|---|---|---|---|
