@@ -31,6 +31,14 @@ const MAX_TRIANGLES: usize = 300_000;
 /// equilateral triangle) of the triangles a flat quad is replaced with; a thinner quad is kept.
 const MIN_CONTACT_FAN_QUALITY: f64 = 0.5;
 
+/// The share of the size within which the kernel's points inside a face are taken for one (`build_with`'s seeding):
+/// a thousandth, set before it was measured; the kernel's chords are a quarter of the size or the curve tolerance.
+const CLUSTER_SHARE: f64 = 1e-3;
+
+/// The share of the size under which a flat quad is not split about its centre ([`Sampler::unflatten`]): a thousandth,
+/// set before it was measured.
+const UNFLATTEN_FLOOR: f64 = 1e-3;
+
 /// The run's sizes (contract section 8): `h` and the curve tolerance.
 #[derive(Clone, Copy, Debug)]
 pub struct Sizing {
@@ -1162,6 +1170,13 @@ impl Sampler {
             let Some(k) = (0..3).find(|&k| key(tri[k], tri[(k + 1) % 3]) == (a, c)) else { continue };
             let (p, q, b) = (tri[k], tri[(k + 1) % 3], tri[(k + 2) % 3]);
             let Some(d) = self.tris[t2].into_iter().find(|&v| v != p && v != q) else { continue };
+            // A quad smaller than UNFLATTEN_FLOOR of the size is left: its centre's fan holds flat quads of a quarter
+            // its size, which the next round splits again, without end, converging on one spot (NIST FTC-07 rd at h
+            // 4.5 and 0.15 mm: centres 9.2e-3, 2.4e-3, 6.0e-4 and 1.5e-4 mm apart).
+            let quad_longest = [(p, q), (q, b), (b, p), (p, d), (d, q)].iter().map(|&(u, w)| len(self.p(w) - self.p(u))).fold(0., f64::max);
+            if quad_longest < UNFLATTEN_FLOOR * self.sizing.h {
+                continue;
+            }
             let centre = (self.p(p) + self.p(q) + self.p(b) + self.p(d)) * 0.25;
             let at = surf.project(&self.cuts, centre).ok_or_else(|| self.unsampled(a, c))?.0;
             // A centre that stays in the quad's plane leaves four flat quads where there was one, and the rounds
@@ -3098,7 +3113,44 @@ fn build_with(
                 }
             }
             let triangles: Vec<[u32; 3]> = mesh.triangles.iter().zip(&mesh.tri_face).filter(|(_, f)| curved(**f as usize).is_some()).map(|(t, _)| *t).collect();
-            collapsed(&triangles, &off, &mesh.positions)
+            let mut stray = collapsed(&triangles, &off, &mesh.positions);
+            // The kernel's points inside a face (on no edge) crowded within CLUSTER_SHARE of the size of one another
+            // are one point, the first of them: the kernel's triangles can gather dozens at one spot (NIST FTC-07 rd
+            // at h 6.8 and a curve tolerance of 0.2 mm, about 50 within 0.05 mm, two 4.8e-7 mm apart, at three
+            // symmetric corners of faces 3322, 3357 and 4416), which the mesher fills with flat tetrahedra. A
+            // triangle two of whose points become one is left out ("v[0] != v[1]" below).
+            let floor = CLUSTER_SHARE * s.sizing.h;
+            let mut inner: Vec<u32> = triangles.iter().flatten().copied().filter(|&k| !s.pool.find(mesh.positions[k as usize]).is_some_and(|v| on_line.contains(&v))).collect();
+            inner.sort_unstable();
+            inner.dedup();
+            let cell = |q: Vec3| [(q.x / floor).floor() as i64, (q.y / floor).floor() as i64, (q.z / floor).floor() as i64];
+            let mut firsts: HashMap<[i64; 3], Vec<u32>> = HashMap::new();
+            for k in inner {
+                let target = *stray.get(&k).unwrap_or(&k);
+                let q = mesh.positions[target as usize];
+                let c = cell(q);
+                let mut near = None;
+                'search: for dx in -1..=1 {
+                    for dy in -1..=1 {
+                        for dz in -1..=1 {
+                            for &r in firsts.get(&[c[0] + dx, c[1] + dy, c[2] + dz]).into_iter().flatten() {
+                                if len(mesh.positions[r as usize] - q) <= floor {
+                                    near = Some(r);
+                                    break 'search;
+                                }
+                            }
+                        }
+                    }
+                }
+                match near {
+                    Some(r) if r != target => {
+                        stray.insert(k, r);
+                    }
+                    Some(_) => {}
+                    None => firsts.entry(c).or_default().push(target),
+                }
+            }
+            stray
         };
         let mut meshed = vec![false; points.len()];
         // A sphere face seeded again (`Relay::seed`: the first sampling refused it): from its edge samples and the
