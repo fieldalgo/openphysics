@@ -116,7 +116,7 @@ arrays, unchanged:
   `acceleration_spectral_density` (F, P, 3), in the order of the document.
 
 The grid has 8 points across the half-power bandwidth of the least damped mode, galerkin's default, and the
-breakpoints. A grid of more than two million points is refused at `frequency`. Densities of the element
+breakpoints, with more points between two breakpoints where the density climbs or falls steeply. A grid of more than two million points is refused at `frequency`. Densities of the element
 stresses are not saved; the RMS stress is.
 
 `summary.json` has the envelope, field maps, route, regions, materials, mesh and supports of the 3D mechanics
