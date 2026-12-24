@@ -1846,7 +1846,7 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [semiconductor.md](../packages/galerkin/semiconductor.md)
 
-- **Item** ([Limits](../packages/galerkin/semiconductor.md#limits)): - **Impact ionisation is Chynoweth's local-field model.** `alpha` follows the field on the edge, with no dead space and no history of the field, and with no temperature dependence. In junctions narrower than about 0.1 µm, the distance a carrier needs to gain the ionisation energy is not small next to the depleted width, and the model overestimates the multiplication there. Past breakdown the solver can still converge, to a state whose current is limited by the series resistance and space charge: on the validation diode at -52 V, `I/I_0` was 1.9e8 after about 27,000–54,000 Newton iterations. The registered stop with an error there is not met (A5 under "Impact ionisation" below). Instead, a sweep warns once when a point's `multiplication_estimate` exceeds 1e3, and a bias point stops after `iteration_limit` Newton iterations (11,000 by default) with `DriftDiffusionIterationLimitError`, which holds the points solved before it.
+- **Item** ([Limits](../packages/galerkin/semiconductor.md#limits)): - **Impact ionisation is Chynoweth's local-field model.** `alpha` follows the local field, with no dead space and no history of the field, and with no temperature dependence. In junctions narrower than about 0.1 µm, the distance a carrier needs to gain the ionisation energy is not small next to the depleted width, and the model overestimates the multiplication there. Past breakdown the solver can still converge, to a state whose current is limited by the series resistance and space charge: on the validation diode at -52 V, `I/I_0` was 1.9e8 after about 27,000–54,000 Newton iterations. The registered stop with an error there is not met (A5 under "Impact ionisation" below). Instead, a sweep warns once when a point's `multiplication_estimate` exceeds 1e3, and a bias point stops after `iteration_limit` Newton iterations (11,000 by default) with `DriftDiffusionIterationLimitError`, which holds the points solved before it.
   - **Cause:** "limited by the series resistance and space charge"
   - **Next action:** "a sweep warns once when a point's `multiplication_estimate` exceeds 1e3"
   - **Impact:** 2D semiconductor drift–diffusion (steady): not established: "The registered stop with an error there is not met"
@@ -1898,6 +1898,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The rerun without the predictor had reached the limit before the first run's failure point"
   - **Next action:** "the first run's error is raised (it got further), with the rerun as a note"
   - **Impact:** 2D semiconductor drift–diffusion (steady): not established: "naming ionisation and an estimate of at least 100"
+- **Item** ([Impact ionisation](../packages/galerkin/semiconductor.md#impact-ionisation)): Id: R4; Case: A square p+ corner (1e24 into 3e22) on the documents' tensor grid, h = 40, 20, 10 nm: `V_BR` from the 1/M line against the ionisation integral along the diagonal field line of the engine's psi; Gate: within 3e-2; mesh change under 1e-2; Measured: **registered, not met.** At 40 nm, 5.3e-2 (points at integral 0.8, 0.9, 0.95). With points at 0.97, 0.985, 0.995 (post hoc): 1.4e-2 at 40 nm, 5.6e-2 at 20 nm. See below
+  - **Cause:** "only the worst line reaches the breakdown condition"
+  - **Next action:** "The rounded junction is the case the next registration gates"
+  - **Impact:** 2D semiconductor drift–diffusion (steady): not established: "mesh change under 1e-2"
 
 ### [semiconductor_small_signal.md](../packages/galerkin/semiconductor_small_signal.md)
 

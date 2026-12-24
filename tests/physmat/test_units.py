@@ -1026,9 +1026,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-SMALL-STRAIN of the linear mechanics kinds and W-FEW-TIME-STEPS of mechanics.transient3d: 192 and 105 until then.
     # W-AVALANCHE-BREAKDOWN of semiconductor.steady2d (a point past avalanche breakdown, after the solve): 196 and 108
     # until then.
-    assert len(codes) == 197
+    # W-AVALANCHE-CONTACT and W-AVALANCHE-MESH of semiconductor.steady2d (the element generation's reach-through and
+    # mesh checks, after the solve): 197 and 109 until then.
+    assert len(codes) == 199
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 57
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 109
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 111
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 31
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])

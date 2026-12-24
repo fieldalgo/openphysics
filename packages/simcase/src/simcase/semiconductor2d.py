@@ -860,9 +860,12 @@ def solve(doc, mesh):
                                     category=RuntimeWarning)
             warnings.filterwarnings("ignore", message=r"bias point \d+ of \d+ .* is past avalanche breakdown",
                                     category=RuntimeWarning)
+            warnings.filterwarnings("ignore", message=r"bias point \d+ of \d+ .*: (impact ionisation is left out|the "
+                                    r"mesh has .* cells across the ionisation length)", category=RuntimeWarning)
             sweep = solve_drift_diffusion(mesh, **kwargs)
         _debye_layer(doc, mesh, sweep)
         _avalanche_breakdown(doc, contacts, sweep)
+        _avalanche_resolution(doc, contacts, sweep)
         return sweep, kwargs
     except DriftDiffusionConvergenceError as exc:
         _stopped(doc, contacts, exc)
@@ -945,6 +948,38 @@ def _avalanche_breakdown(doc, contacts, sweep) -> None:
         f"model is outside its range"))
     reason = ((doc.data.get("physics") or {}).get(name, {}).get("accept") or {}).get("W-AVALANCHE-BREAKDOWN")
     doc.diagnostics.append(found if reason is None else acknowledge(found, reason))
+
+
+def _avalanche_resolution(doc, contacts, sweep) -> None:
+    """``W-AVALANCHE-CONTACT`` and ``W-AVALANCHE-MESH`` (late): the engine's two resolution checks of the element
+    generation (``solver["contact_ionisation"]``, ``solver["ionisation_cells"]``), each once per run at its first point."""
+    from galerkin.semiconductor import CONTACT_IONISATION_LIMIT, IONISATION_CELLS_LIMIT
+    from physmat.units import Diagnostic
+    from .diagnostics import acknowledge
+    name, _p, path = _entry(doc)
+    tags = {tag: c for c, (_kind, tag, _v, _phi) in contacts.items()}
+
+    def at(r):
+        return ", ".join(f"{tags.get(t, t)} {r.electrode_potential[t]:.6g} V" for t in r.electrode_potential)
+    accept = (doc.data.get("physics") or {}).get(name, {}).get("accept") or {}
+    checks = (("W-AVALANCHE-CONTACT", f"{path}.contacts", "contact_ionisation",
+               lambda v: v > CONTACT_IONISATION_LIMIT,
+               lambda v: f"impact ionisation is left out in the elements next to an ohmic contact, and there alpha h is "
+                         f"{v:.3g} (above {CONTACT_IONISATION_LIMIT:g}): the depleted region reaches the contact "
+                         f"(reach-through), so the multiplication in those cells is not counted; move the contact "
+                         f"away from the depleted region or refine the cells next to it"),
+              ("W-AVALANCHE-MESH", "mesh.element_size", "ionisation_cells", lambda v: v < IONISATION_CELLS_LIMIT,
+               lambda v: f"the mesh has {v:.3g} cells across the ionisation length 1 / alpha at the peak field (fewer "
+                         f"than {IONISATION_CELLS_LIMIT:g}), so the multiplication is not resolved; refine the cells "
+                         f"across the high-field region"))
+    for code, where, key, bad, words in checks:
+        flagged = [k for k, r in enumerate(sweep.results) if r.solver.get(key) is not None and bad(r.solver[key])]
+        if not flagged:
+            continue
+        r = sweep.results[flagged[0]]
+        found = Diagnostic(code, where, f"bias point {flagged[0] + 1} of {len(sweep.results)} ({at(r)}): "
+                                        + words(r.solver[key]))
+        doc.diagnostics.append(found if accept.get(code) is None else acknowledge(found, accept[code]))
 
 
 def semiconductor2d_mesh(doc):
