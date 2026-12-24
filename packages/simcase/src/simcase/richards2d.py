@@ -1872,6 +1872,7 @@ class Richards2DRunResult:
         if not self.steady:
             out["time"] = np.asarray(s.time, dtype=float)
         out["pressure_head"] = np.asarray(s.pressure_head, dtype=float)
+        out["hydraulic_head"] = out["pressure_head"] + self.elevation()
         out["water_content"] = np.asarray(s.water_content, dtype=float)
         out["degree_of_saturation"] = np.asarray(s.saturation, dtype=float)
         out["darcy_velocity"] = np.asarray(s.darcy_flux, dtype=float)
@@ -1879,6 +1880,14 @@ class Richards2DRunResult:
         if self.solved.atmospheric_nodes:                       # documents without one keep their fields
             out["atmospheric_state"] = self.atmospheric_state()
         return out
+
+    def elevation(self) -> np.ndarray:
+        """(N,) m: each node's elevation z = -g_hat . x along -gravity_direction from the coordinate origin, the level
+        water_level_elevation counts from (0 with gravity_direction [0, 0])."""
+        _name, p, _path = _entry(self.doc)
+        gx, gy = (float(v) for v in p["gravity_direction"])
+        nodes = np.asarray(self.mesh.nodes, dtype=float)
+        return -(nodes[:, 0] * gx + nodes[:, 1] * gy)
 
     def atmospheric_state(self) -> np.ndarray:
         """(S+1, N) (steady: (N,)) int8: 0 flux (and every node not on an atmospheric name), 1 ponded, -1 limited."""
@@ -1901,7 +1910,7 @@ class Richards2DRunResult:
                                        "shape": list(a["triangle_regions"].shape)}
         if not self.steady:
             out["time"] = {"quantity": "time", "location": "times", "shape": list(a["time"].shape)}
-        for key in ("pressure_head", "water_content", "degree_of_saturation"):
+        for key in ("pressure_head", "hydraulic_head", "water_content", "degree_of_saturation"):
             out[key] = {"quantity": key, "location": t + "nodes", "shape": list(a[key].shape), **timed}
         out["darcy_velocity"] = {"quantity": "darcy_velocity", "location": t + "triangles",
                                  "shape": list(a["darcy_velocity"].shape), "components": ["x", "y"], **timed}
