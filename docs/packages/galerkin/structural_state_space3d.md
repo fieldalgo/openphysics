@@ -143,7 +143,19 @@ The last four columns compare with the same formulation in 80-bit arithmetic. Th
 | Blade of 0.04 mm | 0.1 % | 0.40 % | 5.3e-8 | 33 % |
 
 Until 2026-12-23 the lowest resonance was checked only when it was among the five worst, so some of these errors were silent. A warning here is often a false alarm, but not always. With
-much softer supports the model itself fails: a review measured a response 1.1 % off on a pad of 70 kPa, and a static response about 100 % off on 700 Pa.
+much softer supports the model itself fails, and **a model with an estimate above 10 is refused**. The strip on the pad, damping 0.1 %:
+
+| Pad | Error | Estimate | Result |
+|---|---|---|---|
+| 1 MPa | 0.4 % | 2.7 | given, with a large estimate |
+| 300 kPa | 2 % | 9.6 | given, close to the limit |
+| 70 kPa | 28 % | 17 | refused |
+| 7 kPa | 96 % | 130 | refused |
+| 700 Pa | 110 % | 1700 | refused |
+
+The rule was registered after these numbers were seen. Two cases were held out: a 100 mm steel cube on a rubber pad 5 mm thick of 1 MPa, 10 kPa and 100 Pa, and a steel block on two unequal
+rubber feet. Their errors are at most 1.2e-5 and none is refused: a soft support alone does no harm. **Without damping no resonance is checked**, so neither the estimate nor this rule says
+anything there.
 
 **Registered, not met:** no estimate was to become smaller when the lowest resonance was added. For the shipped arm with a limit of 30 kHz the largest fell from 2.2e-5 to 1.6e-5.
 The estimate is relative to the largest response, which is at that resonance and was not seen before.
