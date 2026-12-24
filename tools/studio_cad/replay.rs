@@ -387,6 +387,16 @@ fn replay_imports(doc: Document) -> Result<Value, Error> {
     Ok(json!({"ok": true, "protocol": PROTOCOL, "kernel_commit": env!("SOLIDCRAFT_REVISION"), "imports": imports}))
 }
 
+/// Each face of the `mesh_size` conditions with its size in mm (cad_document_v16.md section 23).
+fn face_sizes(conditions: &[document::Condition], scale: f64) -> Result<Vec<(String, f64)>, Error> {
+    let mut out = Vec::new();
+    for c in conditions.iter().filter(|c| c.kind == "mesh_size") {
+        let size = length(c.size.unwrap_or_default(), scale)?;
+        out.extend(c.faces.iter().map(|face| (face.clone(), size)));
+    }
+    Ok(out)
+}
+
 /// One reply per size of a `--plc` request (`--h-list`), from replies that may stand for every size at once:
 /// a refusal before the sampling, or a reply that has no sampling (an empty model, sketches only).
 fn each_size(n: usize, replies: Result<Vec<Result<Value, Error>>, Error>) -> Vec<String> {
@@ -438,6 +448,7 @@ fn replay_keyed(
         .filter(|c| c.kind != "fixed_temperature")
         .flat_map(|c| c.faces.iter().cloned())
         .collect();
+    let sizes = face_sizes(&doc.conditions, scale)?;
     let pending: Vec<(usize, usize, &document::Unresolved)> = doc
         .conditions
         .iter()
@@ -501,7 +512,7 @@ fn replay_keyed(
     }
     // the survey's body and face names, before the build takes the model (it runs after the reply)
     let surveyed = survey.map(|body| model.survey_input(body).ok_or_else(|| unknown(body)));
-    let replies = model.build(&sketches, &conditions, pending, requests)?;
+    let replies = model.build(&sketches, &conditions, pending, &sizes, requests)?;
     // Every face of a condition of the other kinds resolves to a face of the model, as the faces of
     // a fixed temperature do in faces.rs (version 6 section 6: the transfer rule applies to every kind).
     let resolved = |reply: &Value| {
