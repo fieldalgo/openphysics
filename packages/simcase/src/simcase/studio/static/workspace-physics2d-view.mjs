@@ -19,7 +19,7 @@ import {CONJUGATE_ADAPTER} from './workspace-physics2d-conjugate.mjs';
 import {POROUS_ADAPTER} from './workspace-physics2d-porous.mjs';
 import {SEMICONDUCTOR_ADAPTER} from './workspace-physics2d-semiconductor.mjs';
 import {writePhysics2dSession,readPhysics2dSession,sessionFileName} from './workspace-physics2d-session.mjs';
-import {drawPanel} from './workspace-keep-field.mjs';
+import {drawPanel,notApplied} from './workspace-keep-field.mjs';
 
 registerAdapter(FLOW_ADAPTER);
 registerAdapter(CONJUGATE_ADAPTER);
@@ -149,6 +149,7 @@ export function createPhysics2dView(ctx){
  async function run(){
   if(running)return say(W.running);
   if(!doc)return;
+  const kept=notApplied($('inspector'),'run');if(kept)return say(kept,'error');
   if(refusal)return say(refusal.detail,'error');
   const mine=running={started:Date.now(),id:null},asked=doc;render();
   // S0: the answer of a run belongs to the document it ran. Another document opened: nothing of it is kept.
@@ -188,9 +189,11 @@ export function createPhysics2dView(ctx){
   catch(e){say(e.message,'error');}
  }
  const download=(text,name)=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'application/json'}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);};
+ /** What it said when the file was written, or null. */
  function saveSession(){
-  try{const text=writePhysics2dSession(doc,records),name=sessionFileName(title);download(text,name);say(words('saved',{file:name}));}
-  catch(e){say(e.message,'error');}
+  const kept=notApplied($('inspector'),'save');if(kept){say(kept,'error');return null;}
+  try{const text=writePhysics2dSession(doc,records),name=sessionFileName(title);download(text,name);const said=words('saved',{file:name});say(said);return said;}
+  catch(e){say(e.message,'error');return null;}
  }
  async function openFile(file,asSession){
   try{
@@ -368,7 +371,7 @@ export function createPhysics2dView(ctx){
   $('breadcrumb').textContent=`${W.app} / ${selection}`;
   const note=document.querySelector('.workspace > .note');if(note)note.textContent=words('page_scope',{types:typesOf().join(', ')});
   drawTree();
-  const inspector=$('inspector');drawPanel(inspector,`${page}/${selection}/${title}`,()=>{inspector.innerHTML=settings();if(doc)adapter().bindSettingsOf(inspector,edit);},()=>render());
+  const inspector=$('inspector');drawPanel(inspector,title,`${page}/${selection}`,()=>{inspector.innerHTML=settings();if(doc)adapter().bindSettingsOf(inspector,edit);},()=>render());
   const host=$('canvas');
   if(page==='Applications'){resize?.disconnect();ctx.applications(host);return;}
   if(!examples)loadExamples().then(()=>render(),e=>say(e.message,'error'));

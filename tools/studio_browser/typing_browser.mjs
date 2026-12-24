@@ -9,7 +9,8 @@
 // On each page one field is changed and the next is typed in at a person's pace, while the server's answer to the
 // first change is on its way: it comes at once, 0.45 s late, or late and as an error. The second field must keep every
 // key and the focus, and the document the page then holds must have both values. The multiphysics page is also typed
-// in with an input method (Korean, a composition open when the answer comes). Exits non-zero if one fails.
+// in with an input method (Korean, a composition open when the answer comes). A run that is done meanwhile must not take
+// the field either, and a value typed but not applied must stop Save, Export and Run. Exits non-zero if one fails.
 import {createRequire} from 'node:module';
 import {readFileSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
@@ -81,6 +82,40 @@ for (const [title, name, select, first, a, second, b, key, read] of CASES) {
     record(`${title} · answer ${answer}`, typed === b && focus && JSON.stringify(document) === JSON.stringify([value(a), value(b)]), {typed, focus, document});
     await page.close();
   }
+}
+// a value typed and not applied yet: on the pages with an Apply button, Save (Ctrl+S, File › Export, the page's own
+// button) and Run say so and write or start nothing; the text stays, also over an answer; after Apply it is saved
+for (const [title, name, select, first, a, second, b, key, read] of CASES.filter(c => c[7] === 'Enter')) {
+  const page = await open(browser, name), files = [], runs = [];
+  page.on('download', d => files.push(d)); page.on('request', r => { if (/\/run$/.test(r.url())) runs.push(r.url()); });
+  await select(page); await page.waitForTimeout(400);
+  const said = [], status = () => page.locator('#file-status').innerText();
+  await page.locator(second).fill(b); await page.keyboard.press('Control+s'); await page.waitForTimeout(500); said.push(await status());
+  for (const press of ['#menu-export-session', '#save-project', '[data-p2d-save],[data-mag-save],[data-shell-save],[data-frame-save]', '[data-p2d-run],[data-mag-run],[data-shell-run],[data-frame-run]']) {
+    await page.evaluate(s => document.querySelector(s).click(), press); await page.waitForTimeout(300); said.push(await status());
+  }
+  const stopped = !files.length && !runs.length && said.every(s => /not applied/.test(s));
+  await page.locator(first).fill(a); await page.locator(first).press(key); await page.waitForTimeout(900);
+  const kept = await page.locator(second).inputValue();
+  await page.locator(second).press(key); await page.waitForTimeout(900);
+  const document = read(await held(page).catch(() => null) ?? {geometry: {}, materials: {}, study: {}});
+  // the last two are fields of one form on two of the pages: Enter in the first applies both
+  record(`${title} · typed, not applied`, stopped && kept === b && JSON.stringify(document) === JSON.stringify([value(a), value(b)]), {files: files.length, runs, said, kept, document});
+  await page.close();
+}
+// a run that is done shows its results, but not in place of a field that is being typed in
+for (const [title, name, select, second, b, read] of CASES.slice(0, 2).map(([title, name, select, , , ...rest], n) => [title, n ? 'flow_duct_stokes3d' : name, select, rest[0], rest[1], rest[3]])) {
+  const page = await open(browser, name);
+  await select(page); await page.waitForTimeout(400);
+  await page.locator(name.startsWith('multi') ? '#run-multiphysics' : '#m3-run').click({timeout: 60000});
+  await page.locator(second).click(); await page.keyboard.press('Control+a'); await page.keyboard.type(b.slice(0, 3));
+  await page.waitForFunction(() => document.getElementById('breadcrumb').textContent.match(/^Results|Run 1/), null, {timeout: 120000});
+  await page.waitForTimeout(600); await page.keyboard.type(b.slice(3), {delay: 60});
+  const typed = await page.locator(second).inputValue();
+  await page.keyboard.press('Tab'); await page.waitForTimeout(1200);
+  const document = read(await held(page))[1];
+  record(`${title} · a run done meanwhile`, typed === b && document === value(b), {typed, document});
+  await page.close();
 }
 // Tab alone, from one changed field to the next, where a field is applied as it is left
 for (const [title, name, select, first, a, second, b, , read] of CASES.slice(0, 2)) {
