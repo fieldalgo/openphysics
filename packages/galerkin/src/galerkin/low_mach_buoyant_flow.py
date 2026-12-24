@@ -764,6 +764,7 @@ def _newton(system, state, s, iterations):
             break
         try:
             step, lu = system.newton_step(splu, J, vector)
+            entries = J.nnz                              # of the factored J: a sum that cancels leaves the next one without it
         except RuntimeError:
             break
         u, pressure, unknowns, temperature = system.advance(u, pressure, unknowns, temperature, step)
@@ -774,7 +775,7 @@ def _newton(system, state, s, iterations):
     if stop is None:
         stop = rounding_stop(own, TOLERANCE, at_its_rounding())
     if lu is not None:
-        system.factor_fill = float(lu.L.nnz + lu.U.nnz) / max(J.nnz, 1)       # J's pattern is every step's
+        system.factor_fill = float(lu.L.nnz + lu.U.nnz) / max(entries, 1)
     system.stopped_at_rounding = stop == STOP_ROUNDING
     system.stop_rounding_multiple = system.rounding_multiple if system.stopped_at_rounding else 0.0
     return (u, pressure, unknowns, temperature), history, stop is not None
