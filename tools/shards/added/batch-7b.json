@@ -363,6 +363,7 @@
    "tests/simcase/test_surface_crack_life.py::test_the_surface_value_follows_the_shape_and_size_of_the_equation[0.4-0.6]": 221.0,
    "tests/simcase/test_surface_crack_life.py::test_the_surface_value_follows_the_shape_and_size_of_the_equation[0.6-0.4]": 158.4,
    "tests/simcase/test_surface_crack_life.py::test_the_surface_value_follows_the_shape_and_size_of_the_equation[1.0-0.2]": 120.1,
+   "tests/simcase/test_surface_crack_life.py::test_the_table_is_separate_documents": 11.3,
    "tests/simcase/test_surface_crack_life.py::test_twice_the_intervals_change_less_than_the_estimate": 84.2,
    "tests/simcase/test_units_closure.py::test_p2_11_covers_every_example": 155.2,
    "tests/simcase/test_units_closure.py::test_p2_11_result_names_and_units_over_every_example[compressible_wedge_oblique_shock]": 54.2,
@@ -479,7 +480,6 @@
    "tests/simcase/test_subspace_fiber_validation.py::test_he11_cluster_mean_group_index_meets_the_preregistered_budget": 6.4,
    "tests/simcase/test_subspace_fiber_validation.py::test_nonuniform_and_reversed_wavelengths": 1.3,
    "tests/simcase/test_subspace_fiber_validation.py::test_scaled_coordinates_give_the_same_cluster_statistics": 6.0,
-   "tests/simcase/test_surface_crack_life.py::test_the_table_is_separate_documents": 11.5,
    "tests/simcase/test_topology3d.py::test_t2_the_bar_s_closed_form_optimum": 12.5,
    "tests/simcase/test_topology3d.py::test_t3_the_cantilever_keeps_its_volume_and_never_stiffens_back": 11.3
   },
@@ -519,6 +519,9 @@
    "tools/tests/test_examples_smoke.py::test_example_runs[simcase/published_duct_startup.json]",
    "tools/tests/test_examples_smoke.py::test_example_runs[simcase/published_problems.py]",
    "tools/tests/test_examples_smoke.py::test_example_runs[simcase/semiconductor_mos_capacitor.json]"
-  ]
+  ],
+  "listed_below_the_limit": {
+   "tests/simcase/test_surface_crack_life.py::test_the_table_is_separate_documents": "on a pull request it would make the run of three sizes (solved, a minute and a half) by itself"
+  }
  }
 }
