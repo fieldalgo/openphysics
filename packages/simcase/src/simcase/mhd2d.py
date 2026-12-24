@@ -360,7 +360,7 @@ def solver_arguments(doc, mesh, region_materials):
         if solid:
             out["solid_regions"] = tuple(p["solid_regions"])
         return out, {}
-    velocities = flow2d.document_velocities(doc)
+    velocities = flow2d.document_velocities(doc, mesh)
     refuse_contradictions(mesh.boundary_edges.__getitem__, velocities, f"{path}.prescribed_velocity")
     prescribed, taken, _flow = flow2d.boundary_values(mesh, velocities)
     out.update(mass_density=density if p["inertia"] else 0.0, prescribed_velocity=prescribed)
@@ -451,7 +451,7 @@ def _caution(doc, path, solved, mesh, kwargs):
 
 def _flag_flow(doc, path, mesh, solved):
     """``W-PRESCRIBED-FLOW`` of a boundary whose solved flow rate is off its prescribed one, as in ``flow2d``."""
-    flow = flow2d.boundary_values(mesh, flow2d.document_velocities(doc))[2]
+    flow = flow2d.boundary_values(mesh, flow2d.document_velocities(doc, mesh))[2]
     for tag, asked in flow.items():
         actual, requested = float(solved.volumetric_flow_rate_per_depth[tag]), asked["requested"]
         off = actual/requested-1

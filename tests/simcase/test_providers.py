@@ -197,9 +197,10 @@ def test_a_fake_provider_adds_a_kind_a_document_runs_on(fresh):
         "electrochemistry2d", "em.transient_eddy3d", "porous2d", "frame3d", "structural_dynamics3d",
         "thermal.conjugate3d", "transient_flow", "semiconductor2d", "thermal.conjugate2d", "tracing3d",
         "thermal_phase_change2d", "species_transport2d", "phase_field_fracture2d", "thin_film2d", "homogenization",
-        "topology2d", "thermoelectric3d", "moisture3d", "cohesive2d", "em.electrostatic_actuation2d", "richards2d",
+        "topology2d", "thermoelectric3d", "moisture3d", "cohesive2d", "em.electrostatic_actuation2d", "em.eddy_current2d",
+        "em.induction_heating_axisymmetric", "richards2d",
         "mechanics.explicit_dynamics3d", "mechanics_contact2d", "fsi2d", "participating_radiation2d",
-        "acoustics_thermoviscous2d", "thermal.buoyant2d", "em.eddy_current2d", "em.induction_heating_axisymmetric", "mhd_duct2d", "mhd2d", "thermal.transient_buoyant2d",
+        "acoustics_thermoviscous2d", "thermal.buoyant2d", "mhd_duct2d", "mhd2d", "thermal.transient_buoyant2d",
         "em.moving_conductor3d", "thermal.state_space3d", "mechanics.state_space3d", "laminate_damage2d", "em.modes2d",
         "compressible_flow2d", "frame_large_displacement3d", "em.transient_electroquasistatic2d",
         "em.electroquasistatic2d", "em.transient_electroquasistatic3d", "em.electroquasistatic3d"]
