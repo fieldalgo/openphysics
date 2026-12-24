@@ -378,7 +378,9 @@ def _judge(check, index, step, pr, systems, offsets, u, free, active, multiplier
     check.add(index, step, nodes=pr["nodes"][keep], active=active, force=multiplier*pr["weight"][keep],
               pressure=multiplier, points=systems[pr["si"]]["p"], facets=faces,
               edges=faces[:, [0, 1, 1, 2, 2, 0]].reshape(-1, 2), shortest=pr["shortest"],
-              least_gap=lambda: _least_gap(pr, systems, offsets, u, free, pr["rigid"]))
+              least_gap=lambda: _least_gap(pr, systems, offsets, u, free, pr["rigid"]),
+              bodies=[(systems[i]["p"] + u[offsets[i]:offsets[i + 1]].reshape(-1, 3), systems[i]["tets"], surface)
+                      for i, surface in ((pr["si"], faces), (pr["mi"], pr["mfaces"])) if i is not None])
 
 
 def _positive_area(values, area):
@@ -412,7 +414,7 @@ def _body_system(index, body):
     values = np.fromiter(prescribed.values(), dtype=float, count=len(prescribed))
     order = np.argsort(fixed)
     young = _elasticity3d.elastic_moduli(mesh, body.youngs_modulus, body.poisson_ratio)[0]
-    return dict(p=np.asarray(mesh.nodes, float), gradients=gradients, shear=shear, lame=lame, k=k,
+    return dict(p=np.asarray(mesh.nodes, float), tets=mesh.tets, gradients=gradients, shear=shear, lame=lame, k=k,
                 load=load.ravel(), fixed=fixed[order], values=values[order], e_max=float(np.max(young)))
 
 

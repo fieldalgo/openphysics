@@ -114,7 +114,7 @@ slave nodes, the run is refused: `E-DOMAIN` at `physics.<name>.contact.<pair>`, 
 ### Elements across the contact
 
 `elements_to_edge` in the summary of each pair counts the elements from the middle of its contact patch to its edge (`null` without
-contact, and for a patch that covers its whole slave face). A rigid sphere on a deep block gave, for Poisson's ratios up to 0.35:
+contact, and for a patch that covers its whole slave face or every node that faces the master). A rigid sphere on a deep block gave, for Poisson's ratios up to 0.35:
 
 | Elements to the edge | Force | Largest pressure, against Hertz | Said |
 |---:|---:|---:|---|
@@ -128,9 +128,14 @@ At Poisson's ratios of 0.45 and 0.49 linear tetrahedra are too stiff as well: wi
 and the largest pressure 1.7 to 2.4 times Hertz's.
 
 - **`W-CONTACT-COARSE`**: fewer than 3 elements to the edge, or a patch of fewer than 3 slave nodes across. The force can be wrong too.
-- **`W-CONTACT-PRESSURE`**: the force is within about 5 % (but see 0.45 and 0.49 above) and the largest pressure is not right: 3 to 6 elements to the edge, or a largest pressure more
+- **`W-CONTACT-PRESSURE`**: the contact itself is within about 5 % (but see 0.45 and 0.49 above) and the largest pressure is not right: 3 to 6 elements to the edge, or a largest pressure more
   than 12 % above the average around its node, because the pressures of neighbouring nodes alternate (a Poisson's ratio near 0.5).
   Accept this code when only the force, the approach or the contact area is used.
+- **Below the surface**: the elements of both bodies count to a depth of half the contact width. Fewer than 2 to that depth raise
+  `W-CONTACT-PRESSURE`, less than 1 `W-CONTACT-COARSE`, however fine the surface is. `elements_to_edge` counts the surface only.
+- **Not counted**: bending elsewhere in the bodies, which can put the force further off. A narrow block that presses a wide slave face
+  leaves no open node beside the contact, so `elements_to_edge` is `null` and nothing is said of the very high pressure at the
+  block's edge, which grows with every refinement.
 
 **The example has 2.8 elements to the edge.** Its force is about 10 % above that of a fine mesh and its largest pressure is 1.8 times
 Hertz's: do not read the largest pressure from it. It shows how to write the document, and its `accept` says so.
