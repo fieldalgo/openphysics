@@ -1,12 +1,16 @@
 {
  "durations": {
   "seconds": {
-   "tests/simcase/test_elastohydrodynamic_contact.py": 27.0
+   "tests/simcase/test_elastohydrodynamic_contact.py": 33.0,
+   "tests/simcase/test_elastohydrodynamic_contact_heat.py": 21.9
   }
  },
  "slow_tests": {
+  "tests": {
+   "tests/simcase/test_elastohydrodynamic_contact.py::test_k7_a_contact_of_hamrock_and_dowson_as_a_document": 31.5
+  },
   "other_tests_seconds": {
-   "tests/simcase/test_elastohydrodynamic_contact.py": 77.1
+   "tests/simcase/test_elastohydrodynamic_contact.py": 98.1
   }
  }
 }

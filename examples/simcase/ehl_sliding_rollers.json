@@ -1,0 +1,79 @@
+{
+  "openphysics": "0.3",
+  "name": "Oil film between two sliding steel rollers, with its heat",
+  "geometry": {
+    "contact": {
+      "version": 1,
+      "shape": "line",
+      "length": "10 mm",
+      "bodies": {
+        "driver": {
+          "radius": [
+            "20 mm"
+          ],
+          "material": "steel",
+          "rms_roughness": "0.03 um"
+        },
+        "follower": {
+          "radius": [
+            "20 mm"
+          ],
+          "material": "steel",
+          "rms_roughness": "0.03 um"
+        }
+      }
+    }
+  },
+  "materials": {
+    "steel": {
+      "youngs_modulus": "207 GPa",
+      "poisson_ratio": 0.3,
+      "source": "document values",
+      "thermal_conductivity": "47 W/(m K)",
+      "mass_density": "7850 kg/m^3",
+      "specific_heat_capacity": "460 J/(kg K)"
+    },
+    "oil": {
+      "data_sheet": {
+        "temperature": [
+          "40 degC",
+          "100 degC"
+        ],
+        "kinematic_viscosity": [
+          "46 mm^2/s",
+          "6.8 mm^2/s"
+        ],
+        "mass_density": "870 kg/m^3",
+        "density_temperature": "15 degC",
+        "isobaric_expansion_coefficient": "7e-4 1/K"
+      },
+      "pressure_viscosity_coefficient": "2e-8 1/Pa",
+      "source": "document values of the size of those of an ISO VG 46 mineral oil; not a product's data",
+      "thermal_conductivity": "0.14 W/(m K)",
+      "specific_heat_capacity": "2000 J/(kg K)"
+    }
+  },
+  "physics": {
+    "contact": {
+      "type": "mechanics.elastohydrodynamic_contact",
+      "lubricant": "oil",
+      "temperature": "60 degC",
+      "force": "500 N",
+      "wall_velocity": {
+        "driver": "3 m/s",
+        "follower": "2 m/s"
+      },
+      "heat": true,
+      "accept": {
+        "W-EHL-FRICTION": "the oil does not thin or yield here"
+      }
+    }
+  },
+  "study": {
+    "type": "single"
+  },
+  "results": {
+    "save_fields": true,
+    "plots": false
+  }
+}
