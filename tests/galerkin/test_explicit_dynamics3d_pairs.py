@@ -321,3 +321,17 @@ def test_a_head_on_collision_of_matching_bars_names_no_crossing():
         warnings.simplefilter("always")
         cases.bars(10, outputs=101)
     assert not [w for w in caught if issubclass(w.category, ed.EdgeCrossingWarning)]
+
+
+
+@pytest.mark.parametrize("cells, warns", [((2, 2), True), ((4, 5), True), ((8, 8), False)])
+def test_v1_the_energy_warning_on_offset_cubes(cells, warns):
+    # review of 2026-12-23, V1 (registered): the warning fires where the error is above 1e-2 of the stored energy;
+    # measured 13.0 % (2 on 2), 2.8 % (4 on 5) and 0.90 % (8 on 8)
+    r, caught = cases.offset_cubes(*cells)
+    warned = [w for w in caught if issubclass(w.category, ed.EnergyBalanceWarning)]
+    ratio = r.largest_energy_balance_error/r.energy_scale
+    assert (ratio > ed.ENERGY_BALANCE_LEVEL) is warns and bool(warned) is warns
+    assert r.largest_energy_balance_error >= np.max(np.abs(r.energy_balance_error))
+    if warns:
+        assert "changes the energies, and what follows from them" in str(warned[0].message)

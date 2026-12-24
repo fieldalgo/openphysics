@@ -1440,8 +1440,9 @@ class ExplicitDynamics3DRunResult:
             add("W-EXPLICIT-ENERGY-BALANCE", path,
                 f"the largest |energy_balance_error| over the steps is {self.energy_error:.6g} J at "
                 f"t = {float(self.solved.largest_energy_balance_error_time):.6g} s, {self.energy_ratio:.3g} of the "
-                f"energy scale {self.energy_scale:.6g} J (the largest K + W + E_c + |W_ext| + |W_s| over the steps), "
-                f"above {ENERGY_LEVEL:g}, the engine's ENERGY_BALANCE_LEVEL")
+                f"energy scale {self.energy_scale:.6g} J (the largest stored energy K + W + E_c over the steps), "
+                f"above {ENERGY_LEVEL:g}, the engine's ENERGY_BALANCE_LEVEL: an error of this size changes the "
+                f"energies, and what follows from them, by about {self.energy_ratio:.1%}")
         ratio = self.penetration_ratio
         if ratio is not None and ratio > PENETRATION_FRACTION:
             add("W-PENETRATION", f"{path}.contact",
