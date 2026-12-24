@@ -271,8 +271,8 @@ The triaxial example ends at the Mohr–Coulomb strength of its confining pressu
   have their own bound ([Run](#run)).
 
 - **The number of load factors changes the answer** where plastic flow is not in one fixed direction. A steel bar with the Chaboche
-  model pulled to 380 MPa in one go is 31 % off in displacement with 1 or 2 factors, 17 % with 5, 8.5 % with 10 and 4 % with 20.
-  A 10 mm cube pulled by 0.05 mm and then sheared by 0.1 mm with `load_cases`, reaction against a fine path:
+  model pulled to 380 MPa in one go has a plastic strain that is 31 % off with 1 or 2 factors, 17 % with 5, 8.5 % with 10 and 4 % with 20.
+  A 10 mm cube pulled by 0.05 mm and then sheared by 0.1 mm with `load_cases`, stress against a fine path:
 
   | Factors | J2 | Chaboche | Drucker–Prager |
   |---|---|---|---|
