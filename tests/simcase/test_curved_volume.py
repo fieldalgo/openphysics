@@ -188,3 +188,26 @@ def test_a_ball_that_focuses_rays_is_judged_by_its_focal_distance():
         assert len(found) == (share is not None), (size, found)
         if share:
             assert f"focuses rays is short by about {share}" in found[0] and "below 6 %" in found[0]
+
+
+def test_a_bar_is_judged_by_its_bending_stiffness_and_an_inclusion_by_its_volume():
+    """The second moment of the meshed section falls by twice the volume: 3.8 % for 1.92 %. Both shares are in the sentence."""
+    data = document("cylinder", 1.2)
+    data["physics"] = {"p": {"type": "mechanics.elasticity3d", "supports": {"z0": "fixed"}, "traction": {"z1": ["0 Pa", "0 Pa", "1 MPa"]}}}
+    data["materials"] = {m: {"youngs_modulus": "200 GPa", "poisson_ratio": 0.3} for m in "ab"}
+    for background, warns in ((None, True), ("a", False)):
+        data["geometry"]["components"]["c"]["background"]["material"] = background
+        if background is None:
+            data["materials"].pop("a", None)
+        else:
+            data["materials"]["a"] = data["materials"]["b"]
+        doc = Document.from_dict(data)
+        mesh, route, built = thermal3d.build(doc)
+        found = [d.message for d in thermal3d.mesh_diagnostics(doc, mesh, route, built) if d.code == "W-CURVED-VOLUME"]
+        assert bool(found) is warns
+        if warns:
+            x, volumes = mesh.nodes[mesh.tets][:, :, 0] - 4e-3, mesh.volumes()
+            moment = (volumes / 20 * ((x ** 2).sum(axis=1) + x.sum(axis=1) ** 2)).sum() / 6e-3
+            lost = 100 * (1 - moment / (math.pi / 4 * (RADIUS * 1e-3) ** 4))
+            assert lost == pytest.approx(3.8, abs=0.1)
+            assert "bending and torsion is short by about 3.8 %, its axial stiffness and its mass by about 1.9 %" in found[0]
