@@ -15,7 +15,7 @@ import {cadDimensions,changeCadUnit,editCad,extrudeCad,insertVertex,removeVertex
 import {CAD_UNITS} from './workspace-cad-schema.mjs';
 import {mountCadPlane} from './workspace-cad-plane.mjs';
 
-import {mountBoundaryEditor} from './workspace-cad-boundaries.mjs';
+import {cadBodyName,mountBoundaryEditor} from './workspace-cad-boundaries.mjs';
 import {mountPhysicsPanels,pairRows} from './workspace-cad-materials.mjs';
 import {rebuildingLine} from './workspace-cad-library.mjs';
 import {mountEdgeEditor} from './workspace-cad-edges.mjs';
@@ -37,7 +37,7 @@ import {mountStepFiles} from './workspace-cad-import.mjs';
  * shown (HIDDEN_BODIES): a body left out here is left out of every result too, and the other way round. With two
  * or more bodies a "Bodies shown" choice stands above the view; a body the model does not hold is ignored.
  */
-function modelBodies(host,target,display,word,ctx){
+function modelBodies(host,target,display,word,ctx,doc){
  const names=(display?.regions??[]).filter(r=>!r.void).map(r=>r.name);
  const hidden=names.filter(b=>HIDDEN_BODIES.has(b));
  const now=[...(target.hidden??[])].sort();
@@ -48,7 +48,7 @@ function modelBodies(host,target,display,word,ctx){
  for(const b of names){
   const label=document.createElement('label'),tick=document.createElement('input');tick.type='checkbox';tick.dataset.body=b;
   tick.checked=!HIDDEN_BODIES.has(b);tick.onchange=()=>{if(tick.checked)HIDDEN_BODIES.delete(b);else HIDDEN_BODIES.add(b);ctx.render();};
-  label.append(tick,' ',b);label.translate=false;box.append(label,' ');
+  label.append(tick,' ',cadBodyName(doc,b));label.translate=false;box.append(label,' ');
  }
  if(hidden.length===names.length){const p=document.createElement('p');p.id='cad-model-bodies-none';p.setAttribute('role','status');
   p.textContent=word('Every body is hidden: choose one to show.','모든 바디가 숨겨졌습니다. 보일 바디를 고르세요.');box.append(p);}
@@ -181,7 +181,7 @@ export function createCadPanel({ops=null,physics=null,assembly=null}={}){
     if(activeViewer && target!==activeViewer)target.cam=structuredClone(activeViewer.cam);
     target.load(display,{keep:!!activeViewer});activeViewer=target;
    }else target.render();
-   modelBodies(host,target,display,word,ctx);
+   modelBodies(host,target,display,word,ctx,doc);
    if(!surface&&reply.bodies?.length===1){
     const toggle=document.createElement('button');toggle.type='button';toggle.id='cad-pull-mode';
     toggle.textContent=word('Push/pull face','면 밀기/당기기');toggle.setAttribute('aria-pressed',String(pullEnabled));
@@ -232,7 +232,7 @@ export function createCadPanel({ops=null,physics=null,assembly=null}={}){
     if(activeViewer&&target!==activeViewer)target.cam=structuredClone(activeViewer.cam);
     target.load(display,{keep:!!activeViewer});activeViewer=target;
    }else target.render();
-   modelBodies(host,target,display,word,ctx);
+   modelBodies(host,target,display,word,ctx,doc);
    // a pick names the instance and the face (section 6): the display's face names are qualified
    editor=mountBoundaryEditor(inspector,host,target,doc,reply,selection,{word,apply,drafts,onDraft,discard});
   }
@@ -337,7 +337,7 @@ export function createCadPanel({ops=null,physics=null,assembly=null}={}){
     if(activeViewer && target!==activeViewer)target.cam=structuredClone(activeViewer.cam);
     target.load(display,{keep:!!activeViewer});activeViewer=target;
    }else target.render();
-   modelBodies(host,target,display,word,ctx);
+   modelBodies(host,target,display,word,ctx,doc);
    pickNote=document.createElement('p');pickNote.id='cad-face-pick-note';pickNote.setAttribute('role','status');
    if(facePick){
     pickNote.textContent=word('Click a planar face to sketch on. Esc cancels.','스케치할 평면 면을 클릭하세요. Esc로 취소합니다.');

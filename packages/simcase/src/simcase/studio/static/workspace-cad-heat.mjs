@@ -5,7 +5,7 @@ import {isCadHeatRecord,cadResultName} from './workspace-cad-heat-record.mjs';
 import {MAX_RUNS} from './workspace-model3d-session.mjs';
 import {CAD_UNITS} from './workspace-cad-schema.mjs';
 import {fixedFaces,hasFixedTemperature,meshBlock} from './workspace-cad-selection.mjs';
-import {refusalText} from './workspace-cad-boundaries.mjs';
+import {cadBodyName,refusalText} from './workspace-cad-boundaries.mjs';
 import {refusalError,refusalFacesButton} from './workspace-cad-mesh.mjs';
 import {cadRefusal,cadText} from './workspace-cad-ko.mjs';
 import {enclosureBodies,bodyRows,runStatus} from './workspace-cad-materials.mjs';
@@ -328,7 +328,7 @@ export function createCadHeatControls(){
     for(const b of bodies){
      const label=document.createElement('label'),tick=document.createElement('input');tick.type='checkbox';tick.checked=!hiddenBodies.has(b);tick.dataset.body=b;
      tick.onchange=()=>{if(tick.checked)hiddenBodies.delete(b);else hiddenBodies.add(b);ctx.render();};
-     label.append(tick,' ',b);label.translate=false;box.append(label,' ');
+     label.append(tick,' ',cadBodyName(r.document,b));label.translate=false;box.append(label,' ');
     }
     host.append(box);
     const hiddenAir=air.filter(b=>hiddenBodies.has(b));

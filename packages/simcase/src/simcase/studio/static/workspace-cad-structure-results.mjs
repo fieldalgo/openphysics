@@ -13,7 +13,7 @@ import {cadText,STRUCTURAL_KINDS} from './workspace-cad-ko.mjs';
 import {timeText} from './workspace-cad-studies.mjs';
 import {cadResultName} from './workspace-cad-heat-record.mjs';
 import {recordMemoryStopText,recordOrderText,recordShapeText,recordSolverText,straightFaceText,straightFacesWarning,stressReadingText} from './workspace-cad-element-order.mjs';
-import {cadFaceLabel} from './workspace-cad-boundaries.mjs';
+import {cadBodyName,cadFaceLabel} from './workspace-cad-boundaries.mjs';
 import {bodyFieldSurface,bodyChoice,shownBodies,partialScaleText,NO_BODY_TEXT,HIDDEN_BODIES} from './workspace-cad-body-surface.mjs';
 
 export const STRUCTURAL_RECORD='cad-structural-v2';
@@ -387,6 +387,9 @@ export function mountStructureResults(host,record,state,{word,render=()=>{},titl
  const table=(caption,head,rows)=>{const t=el('table',{},el('caption',{},caption));t.append(el('tr',{},...head.map(h=>el('th',{},h))));
   for(const r of rows)t.append(el('tr',{},...r.map(c=>el('td',{translate:false},c))));return t;};
  const kindWord=kind=>{const w=STRUCTURAL_KINDS[kind];return w?word(w[0],w[1]):String(kind??'');};
+ // stage 13: a support or load reads by its kind, its id after it ("fixed (bc9)"); the id alone where the kind is unknown
+ const byKind=r=>r.kind?`${kindWord(r.kind)} (${r.condition})`:r.condition;
+ const shown=b=>cadBodyName(record.document,b);
  const key=record.run??'run';
  const box=el('div',{className:'cad-structure-results',dataset:{run:key}});
  // version 16 section 15.5: a run at second order says so
@@ -427,9 +430,9 @@ export function mountStructureResults(host,record,state,{word,render=()=>{},titl
  for(const t of coveredLoadTexts(record,contacts)){const p=el('p',{className:'cad-structure-covered',dataset:{load:t.load}});cadText(p,t);box.append(p);}
  const {reactions,loads}=forceRows(record);
  box.append(table(word('Reactions at the supports (the force each support exerts on the solid)','지지 반력(지지 조건이 입체에 주는 힘)'),
-  [word('Support','지지'),word('Kind','종류'),word('Force','힘')],reactions.map(r=>[r.condition,kindWord(r.kind),forceText(r.n)])));
- if(loads.length)box.append(table(word('Applied loads','가한 하중'),[word('Load','하중'),word('Kind','종류'),word('Force','힘')],
-  loads.map(r=>[r.condition,kindWord(r.kind),forceText(r.n)])));
+  [word('Support','지지'),word('Force','힘')],reactions.map(r=>[byKind(r),forceText(r.n)])));
+ if(loads.length)box.append(table(word('Applied loads','가한 하중'),[word('Load','하중'),word('Force','힘')],
+  loads.map(r=>[byKind(r),forceText(r.n)])));
  const c=structureChecks(record);
  if(c){
   const p=el('p',{className:'cad-structure-checks'});
@@ -460,7 +463,7 @@ export function mountStructureResults(host,record,state,{word,render=()=>{},titl
  box.append(table(word('Bodies','바디'),[word('Body','바디'),word('Largest displacement','최대 변위'),nodal?word('Largest von Mises (element mean)','최대 폰 미제스(요소 평균)'):word('Largest von Mises','최대 폰 미제스'),
   ...nodal?[word('Largest von Mises read at the nodes','절점에서 읽은 최대 폰 미제스')]:[],
   word('Principal stress range','주응력 범위'),...energy?[word('Strain energy','변형 에너지')]:[],...weighs?[word('Weight','무게')]:[]],
-  bodies.map(b=>[b.body,lengthMm(b.max_displacement_mm)+(bendsLittle.has(b.body)?' '+word('(bends too little)','(덜 휨)'):''),stressText(b.max_von_mises_pa)+flatCell(b),
+  bodies.map(b=>[shown(b.body),lengthMm(b.max_displacement_mm)+(bendsLittle.has(b.body)?' '+word('(bends too little)','(덜 휨)'):''),stressText(b.max_von_mises_pa)+flatCell(b),
    ...nodal?[Number.isFinite(b.max_von_mises_nodal_pa)?`${stressText(b.max_von_mises_nodal_pa)} ${word('at','위치')} ${at(b.max_von_mises_nodal_at_mm)}`:'—']:[],
    `${stressText(b.min_principal_pa)} — ${stressText(b.max_principal_pa)}`,...energy?[`${g(b.strain_energy_j)} J`]:[],...weighs?[Array.isArray(b.weight_n)?`${g(Math.hypot(...b.weight_n))} N`:'—']:[]])));
  // section 15.5 (Q15): the stresses listed are element means, at either order; on curved edges the nodal value is beside
@@ -470,10 +473,10 @@ export function mountStructureResults(host,record,state,{word,render=()=>{},titl
  if(overlaps.length){
   const over=overlaps.filter(o=>o.max_overlap_mm>0);
   const p=el('p',{className:'cad-structure-overlap',dataset:{overlap:String(over.length>0)}});
-  cadText(p,over.length?{en:`Separated bodies pass no force in this version, and under this load they overlap: ${over.map(o=>`${o.bodies.join(' · ')} by up to ${lengthMm(o.max_overlap_mm)}`).join('; ')}. Bond them, or read the result as if they could pass through each other.`,
-   ko:`이 버전에서 분리된 바디는 힘을 전하지 않으며, 이 하중에서 서로 겹칩니다: ${over.map(o=>`${o.bodies.join('·')} 최대 ${lengthMm(o.max_overlap_mm)}`).join(', ')}. 접합하거나, 서로 통과할 수 있는 것으로 보고 결과를 읽으세요.`}
-   :{en:`Separated bodies that touch (${overlaps.map(o=>o.bodies.join(' · ')).join(', ')}) part under this load; they do not overlap.`,
-    ko:`맞닿은 분리 바디(${overlaps.map(o=>o.bodies.join('·')).join(', ')})는 이 하중에서 떨어지며 겹치지 않습니다.`});
+  cadText(p,over.length?{en:`Separated bodies pass no force in this version, and under this load they overlap: ${over.map(o=>`${o.bodies.map(shown).join(' · ')} by up to ${lengthMm(o.max_overlap_mm)}`).join('; ')}. Bond them, or read the result as if they could pass through each other.`,
+   ko:`이 버전에서 분리된 바디는 힘을 전하지 않으며, 이 하중에서 서로 겹칩니다: ${over.map(o=>`${o.bodies.map(shown).join('·')} 최대 ${lengthMm(o.max_overlap_mm)}`).join(', ')}. 접합하거나, 서로 통과할 수 있는 것으로 보고 결과를 읽으세요.`}
+   :{en:`Separated bodies that touch (${overlaps.map(o=>o.bodies.map(shown).join(' · ')).join(', ')}) part under this load; they do not overlap.`,
+    ko:`맞닿은 분리 바디(${overlaps.map(o=>o.bodies.map(shown).join('·')).join(', ')})는 이 하중에서 떨어지며 겹치지 않습니다.`});
   box.append(p);
  }
  // the maps on the deformed shape, von Mises first; the scale is automatic unless the user gives one
