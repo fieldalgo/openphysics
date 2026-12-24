@@ -36,7 +36,7 @@ from galerkin.circuit_eddy_current import (Circuit, CircuitInterruptionError, Cu
 from galerkin.circuit_eddy_current3d import CircuitFieldSolveError, solve_circuit_eddy_current_3d
 from galerkin.core.spaces import EdgeSpace3D
 from galerkin.eddy_current3d import Conductor, StrandedCoil
-from galerkin.edge3d import assemble_curlcurl_3d
+from galerkin.edge3d import assemble_curlcurl_3d, assemble_edge_mass_3d
 from galerkin.magnetostatics3d import curl_current_density
 from galerkin.mesh3d import Mesh3D, box_mesh
 from galerkin.transient_eddy_current3d import solve_transient_eddy_current_3d
@@ -392,6 +392,94 @@ def test_the_factor_is_made_in_the_symmetric_mode(monkeypatch):
     monkeypatch.setattr(c3, "splu", lambda matrix, **options: seen.append(options) or splu(matrix, **options))
     _switched_wire()
     assert seen and all(options["options"] == {"SymmetricMode": True} for options in seen)
+
+
+def _poor_metal(sigma, post=0.0, dt=1.0, **more):
+    """A run of the toroid on 1 V and 1 Ohm around floating metal of conductivity ``sigma``, with a wall-to-wall post beside
+    it if ``post``; returns (result, edges of the metal, sigma per tetrahedron)."""
+    mesh = g3.toroid_mesh(7)
+    density = curl_current_density(mesh, lambda p: d3._ring(p, 0.3, 0.4, 0.5, 0.6, -0.1, 0.7))
+    x, y, z = mesh.nodes[mesh.tets].mean(axis=1).T
+    metal = (np.abs(x) < 0.1) & (np.abs(y) < 0.1) & (z > 0.0) & (z < 0.6)
+    beside = (x > 0.5) & (y > 0.5)
+    assert metal.any() and np.abs(density[metal | beside]).max() < 1e-12*np.abs(density).max()
+    r = solve_circuit_eddy_current_3d(
+        mesh, time=np.linspace(0, 3*dt, 4), flux_walls=g3.BOX_WALLS, coils={"a": StrandedCoil(density)},
+        electrical_conductivity=np.where(metal, sigma, np.where(beside, post, 0.0)),
+        circuit=Circuit([VoltageSource("v", "s", "0", electric_potential=1.0), Resistor("r", "s", "y", resistance=1.0),
+                         FieldBranch("a", "y", "0")]), **more)
+    return r, np.unique(r.space.tet_edges[metal]), np.where(metal, sigma, 0.0)
+
+
+def _held(result, sigma):
+    """The largest net current at a node of the metal over the sum of the edge terms there, first step."""
+    mass, space = assemble_edge_mass_3d(result.space, sigma).tocsr(), result.space
+    e, n = result.electric_field[1], result.mesh.num_nodes
+    flow, size = np.zeros(n), np.zeros(n)
+    for k, sign in ((1, 1.0), (0, -1.0)):
+        np.add.at(flow, space.edges[:, k], sign*(mass @ e))
+        np.add.at(size, space.edges[:, k], abs(mass) @ np.abs(e))
+    return float(np.max(np.abs(flow)[size > 0]/size[size > 0]))
+
+
+@pytest.mark.parametrize("post", [0.0, 1e7])
+@pytest.mark.parametrize("mode, conductivities", [("two", (1e-5, 1e-9, 1e-14)), ("one", (1e-5,))])
+def test_the_field_in_a_poor_conductor(post, mode, conductivities):
+    """Far below the skin effect the metal does not change the field, so A and E do not depend on its conductivity and the
+    losses are proportional to it. The factorization alone left A in the metal to rounding, 270 times too large beside the
+    post, or was refused."""
+    fine, edges, sigma = _poor_metal(1e-2, post, factorizations=mode)
+    assert _held(fine, sigma) < 1e-9
+    for poor in conductivities:
+        r, _, sigma = _poor_metal(poor, post, factorizations=mode)
+        assert _held(r, sigma) < 1e-9
+        assert off(r.vector_potential[:, edges], fine.vector_potential[:, edges]) < 1e-7
+        assert off(r.electric_field[1, edges], fine.electric_field[1, edges]) < 1e-7
+        assert off(r.current["a"], fine.current["a"]) < 1e-7
+        if not post:
+            assert r.joule_power[1] == pytest.approx(fine.joule_power[1]*poor/1e-2, rel=1e-6)
+
+
+def test_the_field_in_a_poor_conductor_injected_faults(monkeypatch):
+    """What the test above sees without the correction, with it on the scale of the whole model, and with a load's rounding."""
+    fine, edges, _ = _poor_metal(1e-2)
+
+    def wrong(name, change, owner=c3._Gradients, post=0.0):
+        with monkeypatch.context() as patch:
+            patch.setattr(owner, name, change)
+            try:
+                return off(_poor_metal(1e-14, post)[0].vector_potential[:, edges], fine.vector_potential[:, edges])
+            except CircuitFieldSolveError:
+                return np.inf
+    left, made = c3._Gradients._left, c3._Field3D.__init__
+
+    def overall(self, c, x, load):
+        rest = left(self, c, x, load)[0]
+        size = c*(self.test_size @ (self.size @ np.abs(x))) + np.abs(load)
+        return rest, float(np.max(np.abs(rest))/max(np.max(size), 1e-300))
+
+    def rounding(self, *args, **more):
+        made(self, *args, **more)
+        self.gradient_response = self.gradients.test @ (self.reaction*self.load[self.free])
+    assert wrong("corrected", lambda self, c, x, load: x) > 1e-6
+    assert wrong("_left", overall, post=1e7) > 1e-6
+    assert wrong("__init__", rounding, c3._Field3D) > 1e-6
+
+
+def test_sound_solves_are_not_touched_and_unresolved_ones_are_said(posts, monkeypatch):
+    kept, corrected = [], c3._Gradients.corrected
+    with monkeypatch.context() as patch:
+        patch.setattr(c3._Gradients, "corrected", lambda self, c, x, load: kept.append(
+            corrected(self, c, x, load) is x) or x)
+        mesh, field, densities = posts
+        solve_circuit_eddy_current_3d(
+            mesh, time=np.linspace(0, 3e-3, 4), coils={"a": StrandedCoil(densities["a"])}, circuit=Circuit([
+                VoltageSource("v", "s", "0", electric_potential=1.0), FieldBranch("p", "s", "0"), FieldBranch("q", "s", "0"),
+                Resistor("r", "s", "y", resistance=1.0), FieldBranch("a", "y", "0")]), **field)
+    assert len(kept) > 3 and all(kept)
+    monkeypatch.setattr(c3, "_GRADIENT", 1e-25)                                      # below rounding: never reached
+    with pytest.warns(c3.ConductorPotentialWarning, match="only good to about"):
+        _poor_metal(1e-9)
 
 
 def test_v8_one_factorization(record_property):
