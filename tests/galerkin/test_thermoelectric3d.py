@@ -209,6 +209,23 @@ def test_a_reversed_current_past_the_conductance_is_an_error():
               prescribed_electric_potential={"x1": 0.}, inward_current={"x0": -.8})
 
 
+@pytest.mark.parametrize("electric, thermal", [(600., 250.), (1e5, 1e4)])
+def test_an_insulated_metal_plate_does_not_shorten_the_newton_steps(electric, thermal):
+    """The current leaves through a plate that conducts far better than the leg. Its temperature follows from K, S, R
+    and I alone: (K + S I) T = K Th + I^2 R/2 with I positive out of the cold plate."""
+    side, length, current = 4e-4, 1.6e-3, .2
+    mesh = layered_bar([4e-4, 4e-4 + length], [2, 8], ["plate", "leg"], side=side)
+    result = solve(mesh, electrical_conductivity={"plate": 1e5*electric, "leg": 1e5},
+                   thermal_conductivity={"plate": 1.5*thermal, "leg": 1.5}, seebeck_coefficient={"plate": 0., "leg": 2e-4},
+                   prescribed_temperature=on_faces(mesh, x1=300.), initial_temperature=300.,
+                   prescribed_electric_potential={"x1": 0.}, inward_current={"x0": current})
+    conductance, resistance = 1.5*side**2/length, length/(1e5*side**2)
+    cold = (conductance*300. + .5*current**2*resistance)/(conductance + 2e-4*current)
+    assert cold < 260.
+    assert abs(result.temperature.min() - cold) <= .01*(300. - cold)
+    assert len(result.history) <= 6
+
+
 def test_thermal_runaway_is_an_error():
     """delta = 1 is past the critical 0.878458 of k T'' + j^2/sigma0 exp((T - 300)/50) = 0."""
     mesh = bar(16)
