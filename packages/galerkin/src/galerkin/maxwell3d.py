@@ -461,7 +461,8 @@ def solve_time_harmonic_electric_field_3d(mesh, *, frequency, relative_permittiv
     (preconditioned GMRES; element_order 1 without a pml needs the optional PyAMG extra, otherwise galerkin's
     AMGUnavailableError; element_order 2 without a pml is refused); relative_tolerance ("gmres" only, 0 < value < 1): a solve is accepted when
     ||b - A x|| <= relative_tolerance ||b||, refused otherwise; with a pml it is also refused when
-    the estimated relative error is above 1000 relative_tolerance, which happens near a resonance. pml: an optional
+    the estimated relative error is above 1000 relative_tolerance or 0.01, which happens near a resonance; long paths
+    through a lossless dielectric converge slowly or are refused. pml: an optional
     ``PMLBox`` (the class of ``galerkin.acoustics3d``): a Cartesian perfectly matched layer whose tetrahedra must be
     vacuum and whose outer faces are perfect conductors; ports and absorbing faces must lie in its inner box.
     Returns a TimeHarmonicElectricField3DResult.

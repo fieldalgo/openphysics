@@ -368,7 +368,7 @@ ValueError: GMRES stopped after 3000 iterations at a relative residual of 4.893e
 Near a resonance of a closed structure the iteration also stops this way; with five absorbing faces that is unlikely here, and
 the cause is not established. For such an open domain use `solver="direct"`: a compact shape takes more memory than a guide
 of the same size (6.1 GiB at 100,332 free edges here). Or replace the absorbing faces by a perfectly matched layer: the option
-then uses [another preconditioner](#iterative-solve-with-a-layer), which solved this shape in 10 to 14 iterations. The smaller cube fails too, so fewer wavelengths is no remedy; whether material
+then uses [another preconditioner](#iterative-solve-with-a-layer), which solved this shape in vacuum in 10 to 14 iterations. The smaller cube fails too, so fewer wavelengths is no remedy; whether material
 loss helps was not measured.
 
 ## Perfectly matched layer
@@ -430,11 +430,14 @@ refused (last table row below).
   other, forward and then backward.
 - **Acceptance:** first the recomputed residual, ‖b − A x‖ ≤ `relative_tolerance` ‖b‖. A small residual does not bound the error
   near a resonance, so ‖A⁻¹‖ is then estimated by three steps of inverse iteration, and the call is refused when
-  ‖A⁻¹‖ ‖b − A x‖ / ‖x‖ exceeds 1000 `relative_tolerance`. The estimate costs 1.2 to 2.9 times the iteration itself; the times below include it.
+  ‖A⁻¹‖ ‖b − A x‖ / ‖x‖ exceeds 1000 `relative_tolerance` or 1 %, whichever is smaller. The estimate costs 1.2 to 3 times
+  the iteration itself in vacuum and up to 5 times with a lossless dielectric; the times below include it.
 - **Refusals:** a ValueError, never a field and never a silent direct solve. It names the residual or the resonance and what to do next:
-  `solver="direct"`, a coarser mesh, or a frequency shifted by 1 % or more.
+  `solver="direct"`, a coarser mesh, a frequency shifted by 1 % or more, or a larger `relative_tolerance` when rounding is the limit (it is near 1e-14).
+  A refusal for lack of convergence comes after 1,000 iterations, so it costs far more than a solve (table on dielectrics below).
+- **Memory:** up to 3.2 kB per unknown for the stored vectors (100 iterations before a restart), besides the slab factors.
 
-**When it pays** (one BLAS thread, 4 vCPUs, 15 GiB, each run alone, one port; time from the call to the field, without the mesh). Shapes:
+**When it pays in vacuum** (one BLAS thread, 4 vCPUs, 15 GiB, each run alone, one port; time from the call to the field, without the mesh). Shapes:
 *ended guide* as in Validation above; *open cube* with the 0.02 × 0.01 m port in the middle of z0 and a layer of four
 elements on the other five sides, 1.5 f_c, inner edge as given; *long guide* with 0.32 m in front of the layer.
 
@@ -452,8 +455,29 @@ elements on the other five sides, 1.5 f_c, inner edge as given; *long guide* wit
 | open cube 0.04 m, order 2 | 110,492 | 157 s, 3.4 GiB | 68 s, 1.7 GiB | 7 |
 | open cube 0.08 m, order 2 | 422,604 | above 13 GiB | 446 s, 8.1 GiB | 9 |
 
-So it pays for compact shapes from the smallest size measured, about 80,000 unknowns. For an ended guide of order 2 the times
+So in vacuum it pays for compact shapes from the smallest size measured, about 80,000 unknowns. For an ended guide of order 2 the times
 are about even at 90,000, with 40 % less memory. It does not pay for a long narrow guide, whose direct factor stays small. Every further port adds the iteration and most of the estimate again.
+Up to four elements along the longest axis give one slab, that is a direct solve in single precision, and up to eight give two that
+overlap over most of the mesh: little or no memory is saved.
+
+**With a dielectric it can be far slower, or fail.** The guide has order 1 at m = 4 or order 2 at m = 3, 11 GHz, 0.01 m of vacuum in front of and
+behind the dielectric, then the layer. The cube is the open cube 0.04 m of order 1 with a dielectric block of 0.02 m edge in its middle. Measured as above.
+
+| Case | Free unknowns | `solver="direct"` | `solver="gmres"` | Iterations |
+|---|---|---|---|---|
+| guide, ε_r = 4 over 0.08 m, order 1 | 9,072 | 0.6 s | 2.7 s | 32 |
+| guide, ε_r = 4 over 0.32 m, order 1 | 27,216 | 1.5 s | 20 s | 77 |
+| guide, ε_r = 10 over 0.08 m, order 1 | 9,072 | 0.6 s | 5.7 s | 58 |
+| guide, ε_r = 10 over 0.16 m, order 1 | 15,120 | 1.0 s | **refused** after 26 s, residual 0.61 | 1,000 |
+| guide, ε_r = 10 + 1i over 0.16 m, order 1 | 15,120 | 1.0 s | 1.9 s | 10 |
+| guide, ε_r = 4 over 0.16 m, order 2 | 35,760 | 4.7 s | 30 s | 38 |
+| guide, ε_r = 10 over 0.16 m, order 2 | 35,760 | 5.7 s | 68 s | 81 |
+| open cube, vacuum | 76,184 | 82 s | 30 s | 10 |
+| open cube, block ε_r = 4 | 76,184 | 101 s | 35 s | 15 |
+| open cube, block ε_r = 10 | 76,184 | 121 s | 67 s | 33 |
+
+The iterations grow with the length and the permittivity of a lossless dielectric; material loss removes the growth. For a guide filled with a lossless
+dielectric use `solver="direct"`. Every field returned here agreed with the direct solve to 1.1e-10. The cause is not established.
 
 **Validation.** Cases and gates were registered before the code, and every judged run was made with two kernels (OpenBLAS and
 NumPy as detected, and Haswell without AVX-512). The table gives the worse of the two.
@@ -462,7 +486,7 @@ NumPy as detected, and Haswell without AVX-512). The table gives the worse of th
 |---|---|---|
 | H1 against the direct solve: ended, long, compact and unstructured meshes | field relative difference and \|S − S_direct\| ≤ 1e-8 | field ≤ 1.7e-11, S ≤ 2.9e-12 — met. Where the direct solve did not fit or was not run (0.08 m and 0.10 m), runs at tolerances 1e-10 and 1e-12 agree to 1.3e-11, which is no comparison with a direct solution |
 | H2 near a resonance: a cavity behind an iris (order 2, no layer) and a closed box beside the guide, at (1 + d) times the discrete resonance | refused, or within 1e-6 of the direct field; a field at d = 1e-2 | d = 1e-2 and 1e-3: errors ≤ 1.3e-10; from d = 1e-4 refused; the closed box refused at d = 0 — met |
-| H3 iterations | ≤ 300 | ≤ 23 — met |
+| H3 iterations | ≤ 300 | ≤ 23 on the registered cases (vacuum, and a slab of 0.02 m in a guide at order 2) — met. Longer lossless dielectrics, found by a review afterwards, take more (table above) |
 | H4 one halving of the elements, open cube 0.04 m, order 1 | ratio ≤ 1.5 | 8, 10: 1.25 — met |
 | H5 ended guide 0.32 m against 0.16 m long | ratio ≤ 2.5 | 1.27 (order 1), 1.25 (order 2) — met |
 | H7 time against the direct solve, ended guide, order 1, m = 12 | ≤ 0.5 | 0.24 — met; the size had been seen before the code |
@@ -473,6 +497,7 @@ correction reduced by 1,000 still gives the right field, in 34 iterations. The l
 
 Limits of this option:
 
+- A lossless dielectric over a long path converges slowly or not at all (table above).
 - Near a resonance it refuses good answers too: at d = 1e-4 to 1e-6 the refused fields were within 9e-10 to 7e-9 of the direct one.
 - On the ended guide of order 1 the iterations grew from 12 to 23 (1.92 times) from m = 6 to m = 12. This was known when the gates
   were set and is not one of them.
@@ -497,5 +522,6 @@ Limits of this option:
 - The direct solve limits the problem size. `solver="gmres"` (order 1 without a layer) reaches larger meshes (756,888 unknowns measured in 2,597 s and 8.1 GiB), but its
   iteration count grows with the mesh faster than registered (M2: 1.77 from m = 12 to 24 after the 2026-12-20 fix), and a cube
   with five absorbing faces did not converge in 3,000 iterations ([measured](#iterative-solver-gmres)).
+- With a layer, `solver="gmres"` is slow or refused for long lossless dielectrics ([measured](#iterative-solve-with-a-layer)).
 - `sweep_scattering_3d` takes frequency-independent materials and Whitney edges only; its
   residual is an error estimate, not a guaranteed bound.
