@@ -3468,7 +3468,8 @@ switch being megabytes; the other pages' body routes keep 1 MiB.
   the document as typed (a number and its unit; a bare number for a coordinate or a value without a unit) and
   `POST /api/frame/check` answers every edit. The items of a vector are separated by commas and the points of a
   general section by semicolons (`150 mm, 50 mm; -150 mm, -50 mm`). **Apply** without a change keeps the value in the
-  form the document writes it, such as `{"unit": "kN", "values": [0, 0, -20]}`. The page itself
+  form the document writes it, such as `{"unit": "kN", "values": [0, 0, -20]}`; a count or a coordinate written as text (`"4"`) becomes the number. The
+  page itself
   checks only that a field is filled and the structure it adds or removes: a node, a member, a section, a nodal or
   member load, a spring, a held list, a release, or a key the slot table offers there.
 - **Language.** The page follows the workspace's language choice (English or Korean) at once. A change keeps the
