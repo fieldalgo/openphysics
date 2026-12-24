@@ -53,6 +53,7 @@ SPIKE_STEP_LIMIT = 0.1
 SLOPE_LIMIT = 0.3
 WIDTH_LIMIT = 0.1
 THINNEST = 1e-9                                                          # m; below it a film is a few molecules, no continuum
+SOFTEST = 1e3                                                            # Pa; the softest gels have about that
 STEEPEST = 1e-6                                                          # 1/Pa; oils have 5e-9 to 5e-8
 OUTLET_NODES = 10
 STARVED_ELASTIC, STARVED_RIGID = 9.0, 45.0                              # there the smallest film is about 1 % low, measured
@@ -498,7 +499,9 @@ def _elastic_modulus(youngs_modulus, poisson_ratio):
         nu = _number(nu, "poisson_ratio", sign=True)
         if not -1.0 < nu <= 0.5:
             raise ValueError("poisson_ratio must lie above -1 and at most at 0.5")
-        compliance += (1 - nu**2) / _number(e, "youngs_modulus")
+        if _number(e, "youngs_modulus") < SOFTEST:
+            raise ValueError(f"youngs_modulus is {e:g} Pa, softer than a gel: is it written in GPa? 210 GPa is 2.1e11 Pa")
+        compliance += (1 - nu**2) / float(e)
     return 2 / compliance
 
 
@@ -965,9 +968,10 @@ def _calculate_point(oil, across, elastic, edges, load, drag, inlet, counts, fir
         finer = grid(level, reach, math.hypot(side_edge, root * entry) + SIDE_REACH * wider)
         trial = finer.solve(_moved(contact, state[0], finer), state[1], load, 1.0, haste * drag)
         if trial is None:
+            on = lambda grid: f"{grid.shape[0]} by {grid.shape[1] * 2 - 1 if half else grid.shape[1]} nodes"
             raise ElastohydrodynamicConvergenceError(
-                f"at full load, wall speed and viscosity Newton's method converged on {contact.shape[0]} nodes along the motion and not on "
-                f"{finer.shape[0]}; the largest pressure had reached {float(np.max(state[0]) / state[0][_middle(contact)]):.3g} of the central pressure. "
+                f"at full load, wall speed and viscosity Newton's method converged on {on(contact)} and not on the next grid, {on(finer)} "
+                f"fitted to the film just found; the largest pressure had reached {float(np.max(state[0]) / state[0][_middle(contact)]):.3g} of the central pressure. "
                 f"{_point_advice(oil, elastic)}")
         contact = finer
         state, haste, total = _slowed(contact, trial, load, drag, haste, total + trial[2])
