@@ -13,7 +13,7 @@ import time
 
 import numpy as np
 
-from . import mechanics3d as m3, mesh3d_hexahedra as grid3, thermal3d as t3, thermal3d_natural
+from . import _small_strain, mechanics3d as m3, mesh3d_hexahedra as grid3, thermal3d as t3, thermal3d_natural
 from .diagnostics import DocumentError
 
 #: displacement unknowns (3 x nodes) by element_order: at most this many in a static solve, and at most this many
@@ -336,10 +336,12 @@ def solve_elastic(doc, verbose):
         **kwargs), nonfinite, "elastic solve", mesh)
     _finite(name, solid, nonfinite)
     m3._check_solved(name, solid, fixed, m3._load_scale(grid.linear, solid))
-    result = HexElasticity3DRunResult(doc, _Mesh(grid, mesh, order), solid, grid3.ROUTE, by_key,
-                                      {"mesh": meshed - start, "solve": time.perf_counter() - meshed}, None, axes)
+    timing = {"mesh": meshed - start, "solve": time.perf_counter() - meshed}
+    _small_strain.note_hexahedra(doc, mesh, solid.displacement)
+    checked = _small_strain.note_stretching(doc, mesh, solid.displacement, kwargs, direct_fallback=may_factor)
+    result = HexElasticity3DRunResult(doc, _Mesh(grid, mesh, order), solid, grid3.ROUTE, by_key, {**timing, **checked}, None, axes)
     result.support_faces, result.field_layout = faces, grid3.layout("elasticity3d", order)
-    return _finish(result, [doc.summary(), _solid_line(result)], verbose)
+    return _finish(result, [doc.summary(), _solid_line(result), *_small_strain.note_time(checked)], verbose)
 
 
 def solve_modes(doc, verbose):
@@ -453,6 +455,7 @@ def solve_thermoelastic(doc, verbose):
                                                                 **mech), nonfinite, "elastic solve", mesh)
     _finite(name, solid, nonfinite)
     m3._check_solved(name, solid, fixed, scale)
+    _small_strain.note_hexahedra(doc, mesh, solid.displacement)         # the stretching of a heated body is not estimated
     result = HexThermoelastic3DRunResult(doc, _Mesh(grid, mesh, order), heat, solid, grid3.ROUTE, heat_kwargs, None, by_key,
                                          {"mesh": meshed - start, "solve": time.perf_counter() - meshed}, None, axes)
     result.support_faces, result.heat_faces = faces, heat_faces

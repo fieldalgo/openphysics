@@ -75,6 +75,15 @@ def note_cells(doc, nodes, cells, displacement, **words) -> None:
         note(doc, *_measures(gradient, size), **words)
 
 
+def note_hexahedra(doc, mesh, displacement) -> None:
+    """``note`` of the deformation of hexahedra (galerkin's ``HexMesh3D`` or ``QuadraticHexMesh3D``), at their Gauss points."""
+    from galerkin.hexahedra import displacement_gradients_hex_3d
+    gradient, size = displacement_gradients_hex_3d(mesh, displacement)
+    gradient, size = gradient.reshape(-1, 3, 3), size.ravel()
+    if np.einsum("tij,tij->t", gradient, gradient).max() > min(LARGEST_ROTATION, LARGEST_STRAIN)**2:   # above both measures
+        note(doc, *_measures(gradient, size))
+
+
 def note(doc, rotation, strain=0.0, instead="mechanics.hyperelasticity3d, which follows large deformation") -> None:
     """Append the diagnostic at the physics entry when ``rotation`` (rad) or ``strain`` is above its bound."""
     if not (rotation > LARGEST_ROTATION or strain > LARGEST_STRAIN):
@@ -135,17 +144,19 @@ def note_plate(doc, mesh, solved, membrane_stiffness) -> None:
 def note_stretching(doc, mesh, displacement, inputs, *, plane=None, direct_fallback=True) -> dict:
     """Append the diagnostic when ``galerkin.large_deflection`` takes the deflection more than ``LARGEST_CHANGE`` away from the
     linear one, or when that check needs a second solve too large to make; not when the document has the diagnostic already.
-    ``inputs``: the solver's arguments; a support that moves and an elasticity tensor (an orthotropic material) are not judged. Returns the wall time of a second solve as
+    ``mesh``: linear triangles or tetrahedra, or the hexahedra of the solve. ``inputs``: the solver's arguments; a support that moves and an elasticity tensor (an orthotropic material) are not judged. Returns the wall time of a second solve as
     ``{"large_deflection_check": s}``, empty without one."""
+    from galerkin.hexahedra import estimate_large_deflection_hex_3d
     from galerkin.large_deflection import UNKNOWNS, estimate_large_deflection
     held = inputs["prescribed_displacement"]
     if ("elasticity_tensor" in inputs or any(d.code == CODE for d in doc.diagnostics)
             or any(float(value) for value in held.values())):
         return {}
     start = time.perf_counter()
-    found = estimate_large_deflection(mesh, displacement=displacement, youngs_modulus=inputs["youngs_modulus"],
-                                      poisson_ratio=inputs["poisson_ratio"], prescribed_displacement=held, plane=plane,
-                                      direct_fallback=direct_fallback)
+    given = {"displacement": displacement, "youngs_modulus": inputs["youngs_modulus"], "poisson_ratio": inputs["poisson_ratio"],
+             "prescribed_displacement": held, "direct_fallback": direct_fallback}
+    found = (estimate_large_deflection_hex_3d(mesh, **given) if hasattr(mesh, "hexes") else
+             estimate_large_deflection(mesh, plane=plane, **given))
     spent = {"large_deflection_check": time.perf_counter() - start} if found.second_solve else {}
     ratio, where = found.ratio, f"physics.{next(iter(doc.si['physics']))}"
     follow = "use mechanics.hyperelasticity3d" if plane is None else FOLLOW
