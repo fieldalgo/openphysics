@@ -153,6 +153,8 @@ def test_p3_every_shown_number_is_the_engine_value_to_the_digits_shown(client, n
     assert values["Largest displacement"] == f"{p(summary['maximum_displacement']['value'])} m"
     total = summary["reaction_force_total"]
     assert values["Summed reaction"] == (f"{p(total[0])} N" if len(total) == 1 else f"[{', '.join(map(p, total))}] N")
+    rows = side_rows(record["document"], summary, p)
+    assert [r for r in answer["values"] if "from its support" in r[0]] == rows and len(rows) >= len(summary.get("supports", {}))
     if "laminate" in summary:
         for key, matrix in summary["laminate"].items():
             assert answer["laminate"][key]["rows"] == [[p(v) for v in row] for row in matrix], key
@@ -181,6 +183,26 @@ def test_p3_every_shown_number_is_the_engine_value_to_the_digits_shown(client, n
         assert bar == {"min": f"{p(vals_all(rows, comp, spec).min())} {spec['unit']}",
                        "max": f"{p(vals_all(rows, comp, spec).max())} {spec['unit']}"}, key
     print(f"P3 {name}: {count} probe texts, {len(answer['bars'])} colour bars")
+
+
+def side_rows(doc, summary, p):
+    """The rows of the forces and moments that each side's support exerts on a shell, written here from the summary."""
+    sides, out = summary.get("supports", {}), []
+    held = next(iter(doc["physics"].values())).get("held", {})
+    largest = {k: max((abs(v) for s_ in sides.values() for v in s_[k]["values"]), default=0) for k in ("support_force", "support_moment")}
+    for side in ("left", "right", "bottom", "top"):
+        if side not in sides:
+            continue
+        values = held[side] if isinstance(held[side], dict) else {}
+        given = [f"{k} = {v}" for k, v in values.items() if float(v.split()[0]) != 0]
+        moved = f" (moved: {', '.join(given)})" if given else ""
+        for key, words, unit in (("support_force", f"Force on the shell from its support, side {side}", "N"),
+                                 ("support_moment", f"Moment on the shell from its support about the origin, side {side}", "N m")):
+            if key == "support_moment" and not any(k == "clamped" or k[0] == "r" for k in held[side]):
+                continue
+            texts = [p(v) if abs(v) > 1e-9 * largest[key] else p(0) for v in sides[side][key]["values"]]
+            out.append([words + moved, f"[{', '.join(texts)}] {unit}"])
+    return out
 
 
 def vals_all(rows, comp, spec):
@@ -293,6 +315,7 @@ def test_a_side_moved_by_values_runs_and_a_refused_value_is_shown_at_the_held_ro
     ((name, entry),) = doc["physics"].items()
     entry.pop("traction")
     entry["held"]["left"] = {"uy": "0 mm", "uz": "-0.5 mm"}
+    entry["held"]["right"] = ["ux", "uz", "ry", "rz"]             # else the roof would move down as a whole, without a force
     doc["mesh"]["subdivision_count"] = [8, 8]
     run_id, status = c.done(client, doc)
     assert status["status"] == "done", status
@@ -303,6 +326,14 @@ def test_a_side_moved_by_values_runs_and_a_refused_value_is_shown_at_the_held_ro
     assert np.array_equal(got, want.astype("f4"))
     left = np.isclose(np.asarray(s.runs.get(run_id).result.mesh.nodes)[:, 0], 0.0)
     assert np.allclose(got[left, 2], -5e-4, rtol=1e-6) and np.abs(got).max() > 4e-4
+    summary = direct(doc).summary()
+    shown = c.page({"action": "shown", "record": record, "vertices": [0], "triangles": [0]})["values"]
+    rows = [r for r in shown if "from its support" in r[0]]
+    assert rows == side_rows(doc, summary, c.js_precision)
+    assert rows[0][0] == "Force on the shell from its support, side left (moved: uz = -0.5 mm)"
+    # the left side pushes the shell down and the right one holds it up, so that the sum alone shows nothing
+    down = summary["supports"]["left"]["support_force"]["values"][2]
+    assert down < 0 and abs(summary["reaction_force_total"][2]) < 1e-6 * abs(down)
     entry["held"]["left"]["uz"] = "-0.5 kg"
     answer = client.post("/api/shell/check", json={"doc": doc}).json()
     assert not answer["ok"] and answer["path"] == f"physics.{name}.held.left.uz"
