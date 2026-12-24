@@ -377,9 +377,11 @@ class ContactRunResult:
                   "the height of the pressure spike. The film is hardly affected")
 
     def arrays(self) -> dict:
+        """The fields on the grid; a point contact's nodes are ``node_coordinates`` (along, across, 2), a line's ``position``."""
         s = self.solved
-        names = ("position_x", "position_y") if self.shape == "point" else ("position",)
-        return {k: np.asarray(getattr(s, k), dtype=float) for k in (*names, "pressure", "gap", "film_fraction")}
+        where = {"position": np.asarray(s.position, dtype=float)} if self.shape == "line" else {
+            "node_coordinates": np.stack(np.meshgrid(s.position_x, s.position_y, indexing="ij"), axis=-1)}
+        return {**where, **{k: np.asarray(getattr(s, k), dtype=float) for k in ("pressure", "gap", "film_fraction")}}
 
     def result_lines(self):
         s, ratio = self.solved, self.smallest_film_parameter
@@ -397,10 +399,7 @@ class ContactRunResult:
         name, p, _path = common.entry(doc)
         block = doc.si["geometry"]["contact"]
         grid = ["along"] if self.shape == "line" else ["along", "across"]
-        where = {"position": "grid_along", "position_x": "grid_along", "position_y": "grid_across"}
-        units = {"position": "position", "position_x": "position", "position_y": "position", "pressure": "pressure", "gap": "gap",
-                 "film_fraction": "film_fraction"}
-        maps = results_common.field_maps({k: {"quantity": units[k], "location": where.get(k, "grid"), "shape": list(a.shape)}
+        maps = results_common.field_maps({k: {"quantity": k, "location": "grid", "shape": list(a.shape)}
                                           for k, a in self.arrays().items()})
         del maps["field_time_axes"], maps["field_components"]
         used = [p["lubricant"], *(b["material"] for b in block["bodies"].values())]
