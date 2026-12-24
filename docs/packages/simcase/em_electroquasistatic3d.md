@@ -17,6 +17,10 @@ skin effect, no inductance, no wave propagation. Breakdown and discharges are no
     "domain": {"xmin": -6, "xmax": 6, "ymin": -4, "ymax": 4, "zmin": -4, "zmax": 4},
     "background": {"material": "liquid"},
     "features": [
+      {"name": "near_west", "type": "box", "xmin": -3.7, "xmax": -1.3, "ymin": -1.2, "ymax": 1.2,
+       "zmin": -1.2, "zmax": 1.2, "material": "liquid", "element_size": "0.2 mm"},
+      {"name": "near_east", "type": "box", "xmin": 1.3, "xmax": 3.7, "ymin": -1.2, "ymax": 1.2,
+       "zmin": -1.2, "zmax": 1.2, "material": "liquid", "element_size": "0.2 mm"},
       {"name": "west_electrode", "type": "sphere", "cx": -2.5, "cy": 0, "cz": 0, "r": 1, "material": null},
       {"name": "east_electrode", "type": "sphere", "cx": 2.5, "cy": 0, "cz": 0, "r": 1, "material": null}]}}},
   "materials": {"liquid": {"relative_permittivity": 80, "electrical_conductivity": "0.01 S/m"}},
@@ -30,7 +34,9 @@ skin effect, no inductance, no wave propagation. Breakdown and discharges are no
 }
 ```
 
-This is `examples/simcase/em_electrode_pair3d.json`. `examples/simcase/em_charging_layered_plate3d.json` is the two-layer
+This is `examples/simcase/em_electrode_pair3d.json`. The two `near_` boxes are liquid with smaller elements: with 1 mm elements
+everywhere the spheres lose 12.7 % of their volume (`W-CURVED-VOLUME`) and the conductance of one electrode is 8.5 % above its
+value on the finest mesh tried (41,392 nodes); here it is 1.3 % above. `examples/simcase/em_charging_layered_plate3d.json` is the two-layer
 relaxation of the 2D example as a plate.
 
 ## What differs from 2D
