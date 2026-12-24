@@ -16,7 +16,8 @@ use std::collections::HashMap;
 const MAGIC: &[u8] = b"openphysics mesh input 1\n";
 
 /// The keys of a document that no `--plc` replay reads into its reply, beside the fixed temperatures that
-/// [`put_conditions`] writes: the name, the next ID, and what the mesh, the solve and the studies read. Every
+/// [`put_conditions`] writes and the sizes of the `mesh_size` conditions' faces, which [`geometry`] adds: the name, the
+/// next ID, and what the mesh, the solve and the studies read. Every
 /// other key of the document counts, one added later included.
 const NOT_GEOMETRY: [&str; 7] = ["name", "next_id", "materials", "bodies", "interfaces", "conditions", "studies"];
 
@@ -59,6 +60,16 @@ fn geometry(doc: &Value) -> Value {
     }
     // an instance's name and its source (version 16 section 4.2.4) are not geometry
     thin(&mut out, "instances", &["name", "source"]);
+    // the size of each face of a `mesh_size` condition is what its faces are sampled to (section 23); the conditions'
+    // own grouping, names and order are not. A document without one keeps the key it had.
+    let mut sizes: Vec<(String, String)> = Vec::new();
+    for c in doc["conditions"].as_array().into_iter().flatten().filter(|c| c["kind"] == json!("mesh_size")) {
+        sizes.extend(c["faces"].as_array().into_iter().flatten().filter_map(Value::as_str).map(|f| (f.to_string(), c["size"].to_string())));
+    }
+    if let (false, Some(entry)) = (sizes.is_empty(), out.as_object_mut()) {
+        sizes.sort();
+        entry.insert("mesh_sizes".into(), json!(sizes));
+    }
     out
 }
 
@@ -212,6 +223,26 @@ mod tests {
         let mut doc = document();
         doc["commands"][0]["accept"] = json!("kernel_check");
         assert_ne!(geometry(&doc), same);
+        // the size of a `mesh_size` condition's faces counts, each face's; the other conditions, and how the faces are
+        // grouped and named, do not
+        let sized = |conditions: Value| {
+            let mut doc = document();
+            doc["conditions"] = conditions;
+            geometry(&doc)
+        };
+        let size = |id: &str, size: f64, faces: &[&str]| json!({"id": id, "kind": "mesh_size", "size": size, "faces": faces, "unresolved": []});
+        let one = sized(json!([size("c1", 0.5, &["a", "b"])]));
+        assert_ne!(one, same);
+        assert_eq!(sized(json!([size("c7", 0.5, &["b"]), {"id": "c8", "kind": "fixed_temperature", "kelvin": 300, "faces": ["d"]}, size("c9", 0.5, &["a"])])), one);
+        for other in [
+            json!([size("c1", 0.25, &["a", "b"])]),
+            json!([size("c1", 0.5000000000000001, &["a", "b"])]),
+            json!([size("c1", 0.5, &["a"])]),
+            json!([size("c1", 0.5, &["a", "c"])]),
+            json!([size("c1", 0.5, &["a"]), size("c2", 0.25, &["b"])]),
+        ] {
+            assert_ne!(sized(other), one);
+        }
         // only an import's name is display: another command's is kept
         let mut doc = document();
         doc["commands"][1]["name"] = json!("round");
