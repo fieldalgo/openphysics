@@ -1,6 +1,6 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""The nested-dissection factors of 3D hyperelasticity, structural harmonics and transient sound
+"""The nested-dissection factors of 3D hyperelasticity, structural harmonics, transient sound and transient heat
 (galerkin._elimination): where they are used, that the answers agree, and the way back to the former factors."""
 import dataclasses
 
@@ -8,8 +8,9 @@ import numpy as np
 import pytest
 from scipy.sparse.linalg import splu
 
-from galerkin import _elimination, acoustics3d, hyperelasticity3d, structural_harmonic3d
+from galerkin import _elimination, _thermal3d, acoustics3d, hyperelasticity3d, structural_harmonic3d
 from galerkin.mesh3d import box_mesh
+from galerkin.transient_heat3d import solve_transient_heat_3d
 
 
 def _end(mesh, side, value=0.0, components=(0, 1, 2)):
@@ -37,10 +38,19 @@ def _sound(cells):
         initial_acoustic_pressure=np.cos(np.pi*mesh.nodes[:, 0]))
 
 
+def _heat(cells):
+    mesh = box_mesh(1.0, 0.9, 0.8, cells, cells, cells)
+    return solve_transient_heat_3d(
+        mesh, thermal_conductivity=2.0, volumetric_heat_capacity=1.0, time=[0.0, 0.01, 0.02, 0.05],
+        initial_temperature=np.full(mesh.num_nodes, 300.0), heat_source_density=1e3,
+        prescribed_temperature={int(i): 300.0 for i in np.flatnonzero(mesh.nodes[:, 0] == 0.0)})
+
+
 #: solve, the module that factors and the name it uses, large and small cells per side, factors, the former ordering
 CASES = {"hyperelastic": (_hyperelastic, hyperelasticity3d, "splu", 10, 6, None, "default"),
          "harmonic": (_harmonic, structural_harmonic3d, "splu", 9, 6, 2, "default"),
-         "sound": (_sound, acoustics3d, "splu", 17, 9, 1, "default")}
+         "sound": (_sound, acoustics3d, "splu", 17, 9, 1, "default"),
+         "heat": (_heat, _thermal3d, "_scipy_splu", 23, 9, 2, "MMD_AT_PLUS_A")}
 
 
 def _watch(monkeypatch, module, name, fail=None):
