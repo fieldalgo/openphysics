@@ -277,7 +277,7 @@ heat), 2.493 (transient heat, plus 8 × 10⁻⁶ per node and step beyond 10), 3
 (structural); a Joule or thermo-structural run takes the largest of its solves. Before meshing, T is
 1.86 times the expected tetrahedra and N is 0.35 T. Within the element limit only structural runs can
 reach 8,192 MB: refused before meshing above about 477,000 expected tetrahedra. The estimate route also
-gives the expected time, 2.2 + Σ k T / 1000 s with k = 0.169, 0.370, 0.281 and 0.282, plus 0.001 T /
+gives the expected time, 2.2 + Σ k T / 1000 s with k = 0.298, 0.370, 0.281 and 0.379, plus 0.001 T /
 1000 s per transient step beyond 10. It is an estimate only; nothing is refused for it. When the typical time is
 over the 900 s limit (a run's `time_s`, or any point of a sweep), the estimate adds `warning`
 `time_over_limit` with `{time_s, limit_s}`, plus `iterations` for a coupled study and `points`, the sweep values
@@ -288,10 +288,10 @@ and its estimate times the structure part as one factorization and one back-subs
 9.9 × 10⁻¹² F^1.56 + I (1.5 × 10⁻⁹ F + 0.6 × 10⁻⁶ T) s, with F the structural factor entries below and I every
 structure solve of the run (the iterations times the heat study's steps; `iterations` for the worst case).
 It holds only where the path is known to be direct before meshing (3N at most 10,000 free unknowns on the
-structure's mesh); above, and with a table on E, the structure part stays 0.282 T / 1000 s times the
+structure's mesh); above, and with a table on E, the structure part stays 0.379 T / 1000 s times the
 iterations, as before. The heat part and the base are unchanged; on several meshes T, N and F are the
 structure mesh's (version 14 section 9, version 15 section 8). It lowers the time of most runs on a known
-direct path, and raises it slightly only for one with very many intervals (for example 200 heat steps).
+direct path, and raises it slightly only for one with very many intervals (for example 400 heat steps).
 Beside `memory_mb` (the model above, which alone refuses), the estimate gives `memory_advice_mb`, advice
 only: the largest of the model, a term per solver path (on galerkin's direct path 145 + 3.0 T / 1000 +
 14 F / 10⁶ MB with the factor's entries F = 1.80 n^1.65 electric and, since stage 7d, F = max(1.62 n^1.65,

@@ -1713,7 +1713,13 @@ model that runs at 1 can be refused at 2. Both are known before meshing:
   over 100,000 tetrahedra need 1.9 to 3.8, as their iterations differ (50 to 643 in all), so it cannot be read
   from the generated parts alone. The repeat took 619 s against 510 s, 12 % above this line: a spread of about 20 %
   between runs is not in the number. A computer with fewer cores can take longer: two of the parts took 396 and
-  433 s on four cores, and 509 to 566 and 612 to 639 s on one. The order 1 coefficients are unchanged. The memory limit and its refusals are version 12's.
+  433 s on four cores, and 509 to 566 and 612 to 639 s on one. At order 1 the
+  memory coefficients are unchanged, and the time's are 0.379 s for the structure (0.282 in version 12) and 0.298 s
+  for steady heat (0.169): the largest of 30 public parts of up to 402,249 tetrahedra, each measured alone on four
+  cores (`tests/simcase/data/cad_time_public_parts.json`); the small parts they were fitted on before need less. No
+  part's estimate reaches the 900 s of the warning. **Two of the 30 parts are not foreseen by their size**: the first-order
+  structure of NIST FTC-07 took 545 s and that of STC-07 622 s, 3.8 and 4.0 times the line at their mesh, and no
+  warning comes. Transient heat and electric keep the values of the small parts. The memory limit and its refusals are version 12's.
 - **A system that is not solved.** Where the iteration is not accepted and a factorization would not fit the
   memory limit (section 15.4), the run is refused with `CAD_STRUCTURE` `reason` `unsolved`, `params`
   `{"reason", "unknowns", "factor_mb", "limit_mb", "preconditioner", "element_order"}` (`factor_mb` the
