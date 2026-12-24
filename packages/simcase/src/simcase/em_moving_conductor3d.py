@@ -89,6 +89,8 @@ FIELDS = {
 #: Pe 0.70 with 2.24 skin cells had its drag 21.5 % high without a warning)
 RESOLUTION_PECLET = 0.25
 RESOLUTION_SKIN_CELLS = 4.0
+#: W-MOVING-AXIAL-FIELD when the loss that the mesh makes of the field along the axis is above this share of the rest
+AXIAL_FIELD_SHARE = 0.05
 #: a natural face may carry the applied field only if |n_hat x B0_hat| is at most this
 APPLIED_FIELD_TOLERANCE = 1e-6
 #: the engine's warnings, by their first words, and the codes they become (anything else: W-MOVING-ENGINE)
@@ -498,7 +500,7 @@ def solver_inputs(doc, mesh, built) -> SimpleNamespace:
                        float(values["angular_velocity"]))
               for _n, region, kind, values in entries]
     return SimpleNamespace(mesh=smesh, flux_walls=[WALL_TAG] if keys else [], relative_permeability=mur,
-                           electrical_conductivity=sigma, stranded_coils=stranded, wall_vector_potential=wall,
+                           electrical_conductivity=sigma, stranded_coils=stranded, wall_vector_potential=wall, masks=masks,
                            wall_centre=centre, motion=motion, entries=entries,
                            accept_peclet=bool(p.get("accept_peclet", False)),
                            space=space if smesh is mesh else None,
@@ -602,6 +604,71 @@ def _resolution_warning(info, inputs):
                        "cells: +10.8 % at Peclet 0.38, +21.5 % at Peclet 0.70). Refine the mesh along the motion")]
 
 
+def axial_field_loss(mesh, mask, sigma, rate, axis, field) -> float:
+    """W: the loss that the mesh alone gives a body of revolution (the tetrahedra ``mask``) spinning at ``rate`` (rad/s)
+    about ``axis`` (a unit vector) in the uniform ``field`` (T) along it.
+
+    There v x B = rate field r, r the vector from the axis, is the gradient of rate field r^2 / 2: the charges cancel it and
+    no current flows, whatever the shape. The linear potential of the mesh cannot follow r^2, so what is left is
+    min over phi of int sigma |v x B - grad phi|^2. Adding a constant vector to r changes nothing."""
+    import scipy.sparse as sp
+    from scipy.sparse.linalg import spsolve
+    corner = np.asarray(mesh.nodes, dtype=float)[np.asarray(mesh.tets)[mask]]
+    edges = corner[:, 1:] - corner[:, :1]
+    volume = np.abs(np.linalg.det(edges)) / 6.0
+    gradient = np.linalg.inv(edges).transpose(0, 2, 1)
+    gradient = np.concatenate([-gradient.sum(axis=1)[:, None], gradient], axis=1)
+    radius = corner - corner.reshape(-1, 3).mean(axis=0)
+    driven = rate * field * (radius - (radius @ axis)[..., None] * axis)                       # v x B at the corners
+    weight = np.asarray(sigma, dtype=float)[mask] * volume
+    used, local = np.unique(np.asarray(mesh.tets)[mask], return_inverse=True)
+    local = local.reshape(-1, 4)
+    rows, cols = np.repeat(local, 4, axis=1).ravel(), np.tile(local, 4).ravel()
+    matrix = sp.csr_matrix((np.einsum("t,tai,tbi->tab", weight, gradient, gradient).ravel(), (rows, cols)),
+                           shape=(len(used),) * 2)
+    load = np.bincount(local.ravel(), np.einsum("t,tai,ti->ta", weight, gradient, driven.mean(axis=1)).ravel())
+    # one constant per connected piece of the body
+    from scipy.sparse.csgraph import connected_components
+    _, piece = connected_components(matrix, directed=False)
+    free = np.ones(len(used), dtype=bool)
+    free[np.unique(piece, return_index=True)[1]] = False
+    potential = np.zeros(len(used))
+    potential[free] = spsolve(matrix[free][:, free].tocsc(), load[free])
+    whole = np.sum(weight / 20.0 * (np.sum(driven ** 2, axis=(1, 2)) + np.sum(driven.sum(axis=1) ** 2, axis=1)))
+    return max(float(whole - load @ potential), 0.0)
+
+
+def _axial_field_warnings(doc, mesh, inputs, solved) -> list:
+    """``W-MOVING-AXIAL-FIELD`` at each rotating entry whose loss in ``applied_flux_density`` is to more than
+    ``AXIAL_FIELD_SHARE`` of the rest that of ``axial_field_loss``."""
+    from physmat.units import Diagnostic
+    name, p = next(iter(doc.si["physics"].items()))
+    if p.get("applied_flux_density") is None:
+        return []
+    out = []
+    applied = np.asarray([float(v) for v in p["applied_flux_density"]], dtype=float)
+    for k, ((entry, _region, kind, values), mask) in enumerate(zip(inputs.entries, inputs.masks)):
+        if kind != "rotation" or not float(values["angular_velocity"]):
+            continue
+        axis = np.asarray(values["axis_direction"], dtype=float)
+        axis = axis / np.linalg.norm(axis)
+        field = float(applied @ axis)
+        total = float(np.real(np.ravel(np.asarray(solved.body_loss)[k])[0]))
+        if not field or not total > 0:
+            continue
+        false = axial_field_loss(mesh, mask, inputs.electrical_conductivity, float(values["angular_velocity"]), axis, field)
+        rest = max(total - false, 0.0)
+        if false > AXIAL_FIELD_SHARE * rest:
+            size = float(doc.si["mesh"]["element_size"]) * math.sqrt(0.8 * AXIAL_FIELD_SHARE * rest / false)
+            advice = f", or try an element_size of {size:.2g} m or less" if rest > 0.01 * total else ""
+            out.append(Diagnostic("W-MOVING-AXIAL-FIELD", f"physics.{name}.motion.{entry}", (
+                f"{min(false / total, 1.0):.0%} of the loss and of the torque about the axis comes from the mesh: the part of "
+                f"the applied field along the axis, {abs(field):.3g} T, drives no current in a body of revolution, but gives "
+                f"{false:.3g} W on these elements. Leave that part out of applied_flux_density (it changes neither "
+                f"of the two){advice}")))
+    return out
+
+
 def _refusal_path(path, message, entries):
     """Where an engine refusal belongs: the motion entry it names, accept_peclet for the Peclet refusal."""
     if message.startswith("motion[") and "]" in message:
@@ -650,6 +717,7 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
         notes.append(Diagnostic(code, where, text))
     late = _resolution_warning(solved.motion_info, inputs)
     notes.extend(late)
+    notes.extend(_axial_field_warnings(doc, mesh, inputs, solved))
     notes = [accepted(doc, n) for n in notes]
     doc.diagnostics.extend(notes)
     result = MovingConductor3DRunResult(doc, mesh, inputs, solved, route,
