@@ -913,31 +913,36 @@ def solve_coupled(flow, electric, *, initial_velocity=None, loose=False):
 #: iterations from which a flow that a current alone holds is looked at for further steady states, the multiples of its velocity that
 #: the further solves start from, and the part of the velocity by which a state counts as another one
 STATES_FROM, STARTS, ANOTHER = 5, (-1.0, 0.5, 2.0), 0.01
+#: a further solve stops once it is within this part of the known state: it has come back
+BACK = ANOTHER
 
 
 def warn_steady_states(flow, electric, solution, loose, *, stacklevel):
     """Warn where a flow with inertia, held as a whole by a current alone (``loose``), has another steady state, or where a solve
-    from another start does not converge. Such a flow is solved three times more; every other one costs nothing. The solution stays."""
+    from another start does not converge. Such a flow is solved up to three times more; every other one costs nothing. The solution stays."""
     u, history = solution[0], solution[3]
     if not loose or flow.oseen is None or len(history) < STATES_FROM:
         return
     ordering, kept = flow.ordering, None if flow.ordering is None else (flow.ordering.used, flow.ordering.failed)
-    top, others, stopped = float(np.max(abs(u))), [], False
+    top, other, stopped = float(np.max(abs(u))), None, False
     for start in STARTS:
         try:
-            v = _iterate(_Coupled(flow, electric), start*u)[0]
+            found = _iterate(_Coupled(flow, electric), start*u, known=u)
         except (ValueError, MhdConvergenceError):
             stopped = True
             continue
+        if found is None:
+            continue
+        v = found[0]
         size = float(np.max(abs(v)))
         if np.max(abs(v-u)) > ANOTHER*max(size, top):
-            others.append(size)
+            other = size
+            break
     if ordering is not None:
         ordering.used, ordering.failed = kept
     advice = ("Only the current holds the liquid as a whole here, and its inertia is large. Start from a flow that you know through "
               "initial_velocity, compare with mass_density=0, or hold the liquid with prescribed_velocity")
-    if others:
-        other = max(others, key=lambda size: abs(size-top))
+    if other is not None:
         warnings.warn(MhdSteadyStatesWarning(
             f"this flow has more than one steady state: the one returned has a largest velocity component of {top:.4g} m/s, and another start "
             f"converges to one of {other:.4g} m/s. Which one comes back can depend on rounding. {advice}", other), stacklevel=stacklevel+1)
@@ -947,13 +952,16 @@ def warn_steady_states(flow, electric, solution, loose, *, stacklevel):
             stacklevel=stacklevel+1)
 
 
-def _iterate(coupled, initial_velocity):
+def _iterate(coupled, initial_velocity, known=None):
     """Picard, then Newton, on velocity, pressure and trace together: (u, p, trace, history).
 
     The current is part of every linear system. A force taken from the last step's current would diverge at
-    large interaction parameters.
+    large interaction parameters. None once the velocity is back within BACK of a ``known`` one.
     """
     flow, history = coupled.flow, []
+
+    def back():
+        return known is not None and np.max(abs(u-known)) <= BACK*np.max(abs(known))
     if initial_velocity is None:
         u, p, gauge, trace = coupled.solve(coupled.linear, flow.load)
         if flow.oseen is None:
@@ -971,6 +979,8 @@ def _iterate(coupled, initial_velocity):
         history.append(coupled.residual(u, p, gauge, trace, flow.oseen(u)))
         if history[-1] <= TOLERANCE:
             return u, p, trace, history
+        if back():
+            return None
         if update < PICARD_UPDATE:
             break
     slow = 0
@@ -981,6 +991,8 @@ def _iterate(coupled, initial_velocity):
         history.append(coupled.residual(u, p, gauge, trace, flow.oseen(u)))
         if history[-1] <= TOLERANCE:
             return u, p, trace, history
+        if back():
+            return None
         slow = slow+1 if not history[-1] <= STAGNATION[1]*history[-2] else 0
         if slow >= STAGNATION[0]:
             break
