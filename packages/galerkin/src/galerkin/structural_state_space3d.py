@@ -35,12 +35,8 @@ CHECKS = 5
 USABLE = 1 / 3
 #: relative size of a singular value that counts as zero, and of damping between two modes that counts as none
 RANK, UNCOUPLED = 1e-9, 1e-8
-#: part of an input's root mean square above the frequency limit that warns
-FAST = 0.1
 #: a loaded history shorter than this many periods of the frequency limit warns
 SHORT = 0.2
-#: at most this many elastic modes are examined for locking of linear tetrahedra
-EXAMINED = 10
 _AXES = "xyz"
 FORCES = tuple(f"{kind}_{axis}" for kind in ("force", "moment") for axis in _AXES)
 MOTIONS = tuple(f"{kind}_{axis}" for kind in ("displacement", "rotation") for axis in _AXES)
@@ -180,15 +176,14 @@ class StructuralStateSpaceModel(ResultSurface):
         t, table = _state_space3d.history(self.input_names, time, inputs)
         names = _state_space3d.jumping(self.input_names, t, table, 1 / (2 * np.pi * self.frequency_limit))
         if names:
-            self._warn_fast(f"the input(s) {names} jump within {np.diff(t).min():.3g} s")
+            self._warn_fast(f"the input(s) {names} change by more than half their range within {1 / (2 * np.pi * self.frequency_limit):.3g} s")
         elif table.any() and t[-1] - t[0] < SHORT / self.frequency_limit:
             self._warn_fast(f"the history lasts {t[-1] - t[0]:.3g} s, less than {SHORT:g} periods of the limit, and starts from rest: the modes left "
                             "out are still under way")
         else:
-            share = _state_space3d.share_above(t, table, self.frequency_limit)
-            if np.any(share > FAST):
-                listed = ", ".join(f"{name!r} {part:.0%}" for name, part in zip(self.input_names, share) if part > FAST)
-                self._warn_fast(f"part of the root mean square of the input(s) {listed} oscillates above the limit")
+            fast = _state_space3d.fast_parts(self.input_names, t, table, self.frequency_limit)
+            if fast:
+                self._warn_fast(f"part of the root mean square of the input(s) {fast} oscillates above the limit")
         forcing = table @ self.input_matrix.T
         modes = len(self.natural_frequency)
         # Columns: displacement, velocity, forcing, and the change of the forcing over the step.
@@ -462,8 +457,11 @@ def reduce_structure_3d(mesh, *, youngs_modulus, poisson_ratio, mass_density, ri
     both, small = tie.T @ np.column_stack([load, sense.T]), np.column_stack([gain, read.T])
     full = np.stack([both.T @ _state_space3d.factor(k_tied + w * m_tied).solve(both.astype(complex)) for w in dynamic], axis=2) / scale
     reduced = np.einsum("na,nf,nb->abf", small, 1 / (squares[:, None] + dynamic) / scale, small)
-    shown = np.flatnonzero(usable)[:EXAMINED] if np.any(usable) else [0]
-    _structural_eigen.warn_locking(mesh, basis[:body.size, zeros + np.asarray(shown)].T.reshape(len(shown), -1, 3), youngs_modulus, poisson_ratio)
+    # What the model answers with: its modes in the range, and the elastic part of the static response to each input.
+    static = basis[:, zeros:] @ (gain[zeros:] / squares[zeros:, None])
+    static = static[:, np.linalg.norm(gain[zeros:], axis=0) > RANK * np.linalg.norm(gain, axis=0)]
+    for shapes, loads in ((basis[:, zeros:][:, usable if np.any(usable) else [0]], False), (static, True)):
+        _structural_eigen.warn_locking(mesh, shapes[:body.size].T.reshape(-1, mesh.num_nodes, 3), youngs_modulus, poisson_ratio, loads=loads)
     return StructuralStateSpaceModel(
         np.sqrt(squares) / (2 * np.pi), _damping(squares, alpha, beta, modal_damping_ratio), gain, read, zeros,
         (*(f"{name}.{part}" for name in interfaces for part in FORCES), *inputs),

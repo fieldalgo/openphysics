@@ -1971,6 +1971,17 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "Next action: a crosswind or element-diagonal-aware τ, registered as a stage-2 case"
   - **Impact:** 2D transport of diluted species with reactions: not established: "SUPG: min −0.1375, max nodal error 0.1925"
 
+### [state_space3d.md](../packages/galerkin/state_space3d.md)
+
+- **Item** ([Validation](../packages/galerkin/state_space3d.md#validation)): Case: Range 1–1000 s: sine of 0.143 and 0.016 Hz; ramp over 5 s; Reference: the same; Measured: silent; 8.7, 4.4 and 3.3 % off; Criterion: silent, 2 % of the largest output: not met, see below
+  - **Cause:** "25 to 80 times smaller than the steady response, to which the tolerance refers"
+  - **Next action:** "With `relative_tolerance=1e-4` the model has 20 states instead of 8"
+  - **Impact:** State-space models: a heat problem as a small system: not established: "sine of 0.143 and 0.016 Hz; ramp over 5 s"
+- **Item** ([Validation](../packages/galerkin/state_space3d.md#validation)): **Registered, not met:** inputs inside the range were to give outputs within 2 % of the largest output of the history. Three do not: a flux as a sine at 0.9 and 0.1 times the highest frequency of the range is 8.7 and 4.4 % off, and a ramp over five times the shortest time 3.3 %. The outputs there are 25 to 80 times smaller than the steady response, to which the tolerance refers; relative to that response the errors are below 0.2 %. With `relative_tolerance=1e-4` the model has 20 states instead of 8 and the three errors are at most 0.06 %.
+  - **Cause:** "25 to 80 times smaller than the steady response, to which the tolerance refers"
+  - **Next action:** "With `relative_tolerance=1e-4` the model has 20 states instead of 8"
+  - **Impact:** State-space models: a heat problem as a small system: not established: "inputs inside the range were to give outputs within 2 % of the largest output of the history"
+
 ### [stokes.md](../packages/galerkin/stokes.md)
 
 - **Item** ([Axisymmetric form](../packages/galerkin/stokes.md#axisymmetric-form)): Case: Injection: the axis condition off; Criterion: must break the manufactured case; Measured: **not met**: still converges at 2.90 and 2.98

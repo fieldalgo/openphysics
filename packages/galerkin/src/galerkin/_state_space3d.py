@@ -11,6 +11,8 @@ from .core.checks import real_array
 
 #: a vector is dropped when less than this fraction of it is new
 DEPENDENT = 1e-10
+#: part of an input's root mean square above the range of a model that warns
+FAST = 0.1
 #: cells per block of ``share_above``
 BLOCK = 2 ** 16
 
@@ -40,10 +42,28 @@ def history(names, time, inputs):
 
 
 def jumping(names, t, table, shortest):
-    """The names of the inputs that change by more than half their range within less than ``shortest``, as text."""
-    change = np.abs(np.diff(table, axis=0))
-    jumps = np.any((change > 0.5 * np.ptp(table, axis=0)) & (change > 0) & (np.diff(t)[:, None] < shortest * (1 - 1e-9)), axis=0)
+    """The names of the inputs that change by more than half their range within some window shorter than ``shortest``, as text."""
+    last = np.searchsorted(t, t + shortest * (1 - 1e-9), side="left") - 1
+    first = np.arange(len(t))
+    # Largest and smallest value in windows of 2^level times; two of them cover any window.
+    level = np.frexp(last - first + 1)[1] - 1
+    high = low = table
+    change = np.zeros_like(table)
+    for power in range(int(level.max()) + 1):
+        if power:
+            half = 2 ** (power - 1)
+            high, low = np.maximum(high[:-half], high[half:]), np.minimum(low[:-half], low[half:])
+        at = np.flatnonzero(level == power)
+        end = last[at] - 2 ** power + 1
+        change[at] = np.maximum(high[at], high[end]) - np.minimum(low[at], low[end])
+    jumps = np.any((change > 0.5 * np.ptp(table, axis=0)) & (change > 0), axis=0)
     return ", ".join(repr(name) for name, jump in zip(names, jumps) if jump)
+
+
+def fast_parts(names, t, table, limit):
+    """The inputs with more than ``FAST`` of their root mean square above ``limit`` (Hz), with that part, as text."""
+    share = share_above(t, table, limit)
+    return ", ".join(f"{name!r} {part:.0%}" for name, part in zip(names, share) if part > FAST)
 
 
 def share_above(t, table, limit):

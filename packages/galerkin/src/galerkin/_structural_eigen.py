@@ -118,22 +118,22 @@ def jump_energy(mesh, displacement, youngs_modulus, poisson_ratio):
     return np.reshape(parts, (-1, 2)).T
 
 
-def warn_locking(mesh, displacement, youngs_modulus, poisson_ratio, stacklevel=3):
-    """Warn when modes (count, nodes, 3) on linear tetrahedra are much too stiff. Quadratic meshes pass."""
+def warn_locking(mesh, displacement, youngs_modulus, poisson_ratio, stacklevel=3, *, loads=False):
+    """Warn when modes (count, nodes, 3) on linear tetrahedra, or with ``loads`` static responses, are much too stiff. Quadratic meshes pass."""
     if not isinstance(mesh, Mesh3D) or not len(displacement):
         return
+    what = "motions under a load may be several times too small" if loads else "frequencies may be several times too high"
     part, pressure = (float(row.max()) for row in jump_energy(mesh, displacement, youngs_modulus, poisson_ratio))
     if pressure > PRESSURE_LOCKING and pressure > part + 0.1:
-        warnings.warn("linear tetrahedra are too stiff for this nearly incompressible body: the pressure jumps between elements, so frequencies may be "
-                      "several times too high, by an amount that cannot be told here, and more cells help little. Use a QuadraticMesh3D "
-                      "(solve_prestressed_modes_3d without a load takes one); the rounding estimate does not contain this error", LockingWarning,
-                      stacklevel=stacklevel)
+        warnings.warn(f"linear tetrahedra are too stiff for this nearly incompressible body: the pressure jumps between elements, so {what}, by an "
+                      "amount that cannot be told here, and more cells help little. Use a QuadraticMesh3D (solve_prestressed_modes_3d without a load "
+                      "takes one); the rounding estimate does not contain this error", LockingWarning, stacklevel=stacklevel)
     elif part > LOCKING:
-        worst = part
-        warnings.warn(f"linear tetrahedra are too stiff for this body: stress jumps between elements hold {worst:.0%} of the strain energy of a "
-                      f"mode, so its frequency is too high, by roughly {1 / np.sqrt(1 - min(worst, 0.99)) - 1:.0%}. Use a QuadraticMesh3D "
-                      "(solve_prestressed_modes_3d without a load takes one) or more cells across the thickness; the rounding estimate does not "
-                      "contain this error", LockingWarning, stacklevel=stacklevel)
+        what = (f"the static response to a load, so that motion is too small, by roughly {part:.0%}" if loads else
+                f"a mode, so its frequency is too high, by roughly {1 / np.sqrt(1 - min(part, 0.99)) - 1:.0%}")
+        warnings.warn(f"linear tetrahedra are too stiff for this body: stress jumps between elements hold {part:.0%} of the strain energy of {what}. "
+                      "Use a QuadraticMesh3D (solve_prestressed_modes_3d without a load takes one) or more cells across the thickness; the rounding "
+                      "estimate does not contain this error", LockingWarning, stacklevel=stacklevel)
 
 
 class Inseparable(ValueError):
