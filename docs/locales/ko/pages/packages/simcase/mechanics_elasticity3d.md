@@ -169,7 +169,8 @@ V^(2/3)의 최댓값, 즉 응력 × 요소 면적입니다. 하중이 없으면 
 | 형식 | 알리는 때 |
 |---|---|
 | `mechanics.elasticity2d`, `mechanics.thermoelastic2d`, `mechanics.elasticity3d`, `mechanics.thermoelastic3d`, `mechanics.transient3d`(처짐이 가장 클 때) | 부피의 1 %가 0.3 rad보다 크게 돌거나 5 %보다 크게 변형됨 |
-| `mechanics.frame3d`, `mechanics.plate2d`, `mechanics.shell3d` | 회전이 0.3 rad보다 큼 |
+| `mechanics.plate2d`, `mechanics.shell3d` | 회전이 0.3 rad보다 큼 |
+| `mechanics.frame3d` | 변형된 골조의 평형을 풀면 변위, 한 부재의 처짐, 지지를 움직이는 힘이 몇 % 넘게 달라지거나 하중이 좌굴 하중을 넘음([자기 검사](frame3d.md#실행이-자기-답에-대해-알리는-것)) |
 | 온도가 있는 `mechanics.plate2d` | 처짐이 두께의 절반보다 클 때도 |
 | `mechanics.elasticity2d`(지지가 0), `mechanics.elasticity3d`, 온도가 없는 `mechanics.shell3d`와 `mechanics.plate2d` | 큰 변형 이론이 처짐을 10 %쯤보다 크게 바꿀 때도. 직교이방성 재료가 있으면 보지 않음 |
 
@@ -177,8 +178,8 @@ V^(2/3)의 최댓값, 즉 응력 × 요소 면적입니다. 하중이 없으면 
 말없이 풀렸습니다. `"accept": {"W-SMALL-STRAIN": "이유"}`가 이를 인정합니다.
 [`mechanics.hyperelasticity3d`](mechanics_hyperelasticity3d.md)는 큰 변형을 따라갑니다.
 
-**경고가 없다고 좌굴하지 않는다는 뜻은 아닙니다.** 좌굴 하중을 넘은 기둥은 옆 하중이 충분히 굽힐 때만 알리고, `mechanics.frame3d`에서는
-0.3 rad보다 크게 돌 때만 알립니다. [`mechanics.buckling3d`](mechanics_buckling3d.md)나
+**경고가 없다고 좌굴하지 않는다는 뜻은 아닙니다.** 좌굴 하중을 넘은 기둥은 옆 하중이 충분히 굽힐 때만
+알립니다. 이를 검사하는 `mechanics.frame3d`만 다릅니다. [`mechanics.buckling3d`](mechanics_buckling3d.md)나
 [`mechanics.frame_buckling3d`](frame3d.md)를 쓰십시오.
 
 **끝이 안으로 움직일 수 없는 얇은 물체**는 회전이 기준보다 훨씬 작을 때도 굽으면서 늘어납니다. 길이가 두께의 20배이고 양 끝을 고정한
