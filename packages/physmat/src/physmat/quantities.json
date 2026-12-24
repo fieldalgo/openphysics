@@ -330,6 +330,7 @@
   "W-MHD-WALL": {"severity": "warning", "en": "A thin wall that joins electrodes conducts so well that rounding spoils its current; make the wall and the electrodes one floating conductor.", "ko": "전극들을 잇는 얇은 벽의 전도도가 너무 커서 반올림이 그 전류를 망침. 벽과 전극을 떠 있는 도체 하나로 만들 것.", "raised_by": ["simcase.mhd2d"]},
   "W-MHD-ENGINE": {"severity": "warning", "en": "Another warning of the solver for liquid metals in a magnetic field.", "ko": "자기장 속 액체금속 해석기의 그 밖의 경고.", "raised_by": ["simcase.mhd2d"]},
   "W-MAGNITUDE": {"severity": "warning", "en": "The value is outside the quantity's plausibility band.", "ko": "값이 물리량의 타당 범위를 벗어남.", "raised_by": ["physmat.units"]},
+  "W-MATERIAL-PAIR": {"severity": "warning", "en": "No real material has these properties together; one of them may be written with a wrong unit.", "ko": "실제 재료가 함께 가질 수 없는 물성의 조합이며, 하나의 단위가 틀렸을 수 있음.", "raised_by": ["simcase.material_pairs"]},
   "W-GEOMETRY-SCALE": {"severity": "warning", "en": "The geometry scale looks wrong.", "ko": "형상 축척이 이상해 보임."},
   "W-DEPTH-RATIO": {"severity": "warning", "en": "Depth over in-plane size is outside the usual range.", "ko": "깊이와 면내 크기의 비가 흔한 범위를 벗어남."},
   "W-TIME-SCALE": {"severity": "warning", "en": "The time scale of a transient looks wrong.", "ko": "과도 해석의 시간 축척이 이상해 보임."},
