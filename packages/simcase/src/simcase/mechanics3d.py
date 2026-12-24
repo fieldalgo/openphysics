@@ -1883,8 +1883,10 @@ def _solve_elastic(doc, mesh, route, built, t_mesh, verbose, direct=None):
         _refuse(nonfinite, f"physics.{name}", "E-DOMAIN")
     t_solve = time.perf_counter() - t0
     _check_solved(name, solid, tied, _load_scale(solve_mesh, solid))
-    if model is None:
-        _stiff_cells.note(doc, solve_mesh, solid, kwargs, "mesh.element_size", _unlocked(doc))
+    if model is None:                               # neither plasticity3d nor the hexahedra take an orthotropic material
+        _stiff_cells.note(doc, solve_mesh, solid, kwargs, "mesh.element_size",
+                          "second-order tetrahedra in Python (galerkin's QuadraticMesh3D)" if "elasticity_tensor" in kwargs else
+                          _unlocked(doc))
     else:
         connected.note_stiffness(doc, model, kwargs, tightened, solid, _unlocked(doc))
     _small_strain.note_cells(doc, solve_mesh.nodes, solve_mesh.tets, solid.displacement)
