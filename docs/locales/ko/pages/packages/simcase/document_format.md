@@ -229,7 +229,7 @@ geometry (length_unit mm): 40 mm x 20 mm = 0.04 m x 0.02 m; depth per metre (nul
 | `W-MESH-CHANGE` | `results.mesh_check`가 있는 결과의 변위(강체 운동을 넣거나 뺀 채로)나 온도, 또는 상한이 없는 점에서 떨어진 최대 응력이나 최대 열유속이 두 메시 사이에서 5 % 넘게 달라짐: 메시가 옳다고 확인되지 않음. `mesh.subdivision_count`나 `mesh.element_size` 경로에서 다음에 시도할 메시를 알림([판과 쉘](mechanics_shell.md#메시가-충분히-고운가), [열·탄성](mesh_check.md)). 3D에서는 최대 응력이나 최대 열유속에만 |
 | `W-PEAK-UNBOUNDED` | `results.mesh_check`가 있는 열·탄성 결과의 최대 응력이나 최대 열유속이, 정확한 값에 상한이 없는 모서리·지지의 끝·재료 경계의 모서리(3D에서는 모서리선이나 경계선)에 있고 그곳에서 커져야 하는 만큼 커짐: 메시를 곱게 해도 자리 잡지 않으므로 인용할 수가 아님([규칙](mesh_check.md#최대-응력과-최대-열유속)) |
 | `W-PRESSURE-UNCERTAIN` | 2D나 3D 유동을 푼 뒤. 복합 열전달, `species.transport2d`, `fsi.steady2d` 문서의 유동도 마찬가지(유체–구조에서는 고체가 받는 하중임). 반올림 때문에 어느 영역의 압력이나 `reaction_force`가 그 눈금의 약 1e-4보다 크게 불확실함. 영역의 나머지보다 훨씬 얇은 채널이나 크게 다른 점도가 있을 때 생김. 문구는 크기와, 기준 높이만 불확실한지 압력 차이도 그런지 말함. 결과는 그대로 돌려줌. `simcase run --strict`는 결과를 쓰고 3으로 끝남([압력의 오차](../galerkin/stokes.md#압력의-오차)) |
-| `W-CELSIUS-AS-KELVIN` | 다른 절대 온도가 250 K 이상인데 K나 mK로 쓴 절대 온도가 150 K 미만. `thermal.phase_change2d`나 `thermal.phase_change3d` 문서에서는 다른 온도와 상관없이 그런 온도가 150 K 미만이면 경로마다 한 번 경고하며, 연구 시각마다 주는 목록은 값 하나하나를 봅니다([범위 경고](thermal_phase_change2d.md#범위-경고)) |
+| `W-CELSIUS-AS-KELVIN` | 다른 절대 온도가 250 K 이상인데 K나 mK로 쓴 절대 온도가 150 K 미만. 온도 목록(연구 시각마다 주는 고정 온도 목록, 표의 온도 축, `valid` 범위)은 원소 하나하나를 세고 그 경로에서 한 번 경고하며, 축은 모든 점이 150 K 미만일 때만 경고합니다([목록](#목록에서-k로-쓴-섭씨-값)). `thermal.phase_change2d`나 `thermal.phase_change3d` 문서에서는 다른 온도와 상관없이 그런 온도가 150 K 미만이면 경로마다 한 번 경고하며, 연구 시각마다 주는 목록은 값 하나하나를 봅니다([범위 경고](thermal_phase_change2d.md#범위-경고)) |
 | `E-TEMPERATURE-NONPOSITIVE` | 과도 3D 결과의 풀이 온도가 0 K 이하. 돌려주기 전에 `physics.<name>`에서 거부하며, 메시지는 가장 낮은 값, 그 시각, 그 절점 위치를 알림(유한하지 않은 온도는 그 전에 `E-CONTRACT`로 거부) |
 | `W-PHASE-STEP` | 한 걸음 안에서 절점(영역 형식에서는 녹는 영역의 절점)의 5 %보다 많이 완전 고체에서 완전 액체로(또는 그 반대로) 바뀐 `thermal.phase_change2d` 결과. `study.time`에서, 가장 나쁜 걸음의 끝 시각과 비율, 5 %를 넘은 걸음 수를 밝힘([상변화](thermal_phase_change2d.md#결과)) |
 | `W-PHASE-INEXACT` | 어떤 걸음이 부정확한 Newton 방향(엔진의 직접 풀이 대체 크기보다 커서 받아들여지지 않은 반복 선형 풀이)을 쓴 `thermal.phase_change3d` 결과. `study.time`에서, 개수와 걸음을 밝힘([3D 상변화](thermal_phase_change3d.md#결과)) |
@@ -291,6 +291,55 @@ geometry (length_unit mm): 40 mm x 20 mm = 0.04 m x 0.02 m; depth per metre (nul
 `W-EFFECTIVE-INDEX-RANGE`, `W-ANISOTROPY-MISSING`,
 `I-VERTEX-SNAPPED`, `E-SCALE-MISMATCH`. 직사각형 문서에는 태그된 길이가 없으므로 잘못 밝힌
 직사각형은 extent 줄과 밀리미터를 미터로 쓴 유형으로만 드러납니다.
+
+### 목록에서 K로 쓴 섭씨 값
+
+공용 `W-CELSIUS-AS-KELVIN`은 단일 값뿐 아니라 판독기가 변환하는 온도 목록도 읽습니다. 태그 배열
+(`{"unit": "K", "values": [...]}`), 양 문자열의 짧은 목록, `valid.temperature` 범위 `[lo, hi]`입니다. 슬롯 표에서
+절대 온도 목록을 받는 슬롯은 아홉 개입니다. `thermal_conductivity`, `electrical_conductivity`,
+`seebeck_coefficient` 표의 온도 축(`materials.<m>.<property>.temperature`), `linear_resistivity` 전도도의
+`valid.temperature` 범위(`materials`와 `joule.temperature2d` 항목), 그리고 `thermal.transient2d`,
+`thermal.transient_buoyant2d`, `thermal.phase_change2d`, `thermal.phase_change3d`의
+`prescribed_temperature.<boundary>`입니다.
+
+- 목록의 모든 원소는 어떤 단위로 썼든 "250 K 이상인 다른 온도"로 셉니다.
+- 고정 온도 목록은 K나 mK로 쓴 원소 하나라도 150 K 미만이면 경고합니다. 300 K 주위 온도 옆의 벽 목록
+  `{"unit": "K", "values": [295, 70, 70]}`은 경고합니다.
+- 표의 온도 축과 `valid` 범위는 모든 점이 150 K 미만일 때만 경고합니다. 4 K나 77 K에서 시작해 상온까지 가는
+  극저온 표는 300 K 벽 옆에서도 조용하고, K로 쓴 °C 축 20~120은 잡힙니다.
+- 목록 경로마다 경고는 하나입니다. 150 K 미만인 원소를 자리와 값으로(`values[1] = 70 K`) 밝히고, 목록을 °C로
+  쓴 것을 제안합니다. 태그 배열은 `unit`이 `degC`가 되고, 짧은 목록이나 범위는 K나 mK로 쓴 원소마다 숫자를
+  그대로 두고 `degC`를 붙입니다.
+- 목록의 값 객체에 둔 `accept`로 인정합니다:
+  `{"value": {"unit": "K", "values": [...]}, "accept": {"W-CELSIUS-AS-KELVIN": "<이유>"}}`. 물리 항목의
+  `accept`는 다른 값 경고처럼 이 경고를 인정하지 않습니다(`I-ACCEPT-UNUSED`). `--strict`에서는 열린 경고가 있으면
+  종료 코드가 3입니다.
+- `thermal.phase_change2d`나 `thermal.phase_change3d` 문서에서는 종류 자신의 규칙([범위 경고](thermal_phase_change2d.md#범위-경고))이
+  고정 온도 목록에 먼저 경고하고, 이 규칙은 그 경로에 경고를 더하지 않으므로 경로마다 경고가 하나입니다.
+- 표의 축이나 `valid` 범위 밖의 문서 온도를 거부하는 종류(`E-OUTSIDE-VALID`, 예를 들어 `thermoelectric.steady3d`와
+  `joule.temperature2d`)는 300 K 온도 옆에 K로 쓴 °C 축을 거부합니다. 경고는 그 거부 옆에 함께 나와 이유를 밝힙니다.
+
+조용한 경우:
+
+- 모든 원소가 150 K 이상인 목록. 예를 들어 °C로 뜻했지만 K로 쓴 160~400;
+- 어디서든 150 K 이상에 닿는 표의 축. 예를 들어 K로 쓴 °C 축 20~200;
+- °C나 °F로 쓴 목록: K로 쓴 것이 아니라 변환됩니다;
+- 250 K 이상인 다른 온도가 없는 문서의 목록(상변화 종류는 제외. 그 종류의 규칙은 다른 온도와 상관없이 150 K
+  미만에서 경고합니다).
+
+150 K와 250 K는 단일 값의 수치 그대로입니다. 종류가 슬롯 표 밖에서 읽는 온도와 매개변수 훑기의 `study.values`는
+목록으로 검사하지 않습니다.
+
+저장소의 문서는 이 규칙이 목록을 읽기 전에도 후에도 `W-CELSIUS-AS-KELVIN`을 내지 않습니다. 654개 문서입니다.
+`examples/`와 `tests/` 아래의 JSON(고정 자료 안의 문서 포함), 예제 목록과 모든 `*_examples.py` 모듈, Studio 예제,
+그리고 physmat의 온도 표와 열·기계 기록마다 그것을 읽는 종류의 문서를 300 K 경계 온도 옆에 두었고, 각 표의 온도
+점은 k(T) 축으로도 직접 썼습니다. 열·기계 기록 `tin`, `silicon_carbide`, `fr4_in_plane`, `underfill_generic`
+넷은 열전도도가 없어 온도를 읽는 어떤 종류도 이름으로 부르지 못하며, 넷 모두 온도 축이 없습니다.
+
+C1 (g), 세 극저온 표는 한 가지 점에서 등록했으나 충족하지 못함입니다. 등록은 실제 표를, 각 출처가 주는 범위로 쓰고
+시험에 출처를 밝히도록 했습니다. 시험은 구리(4~300 K), 규소(77~400 K), 텔루르화 비스무트(100~400 K)의 온도
+범위를 지어낸 물성값과 함께 쓰고 출처를 밝히지 않습니다. 규칙이 온도 축만 읽으므로 시험을 쓰기 전에 프로젝트가 그렇게
+정했습니다. 세 표는 등록한 대로 300 K 경계 온도 옆에서 경고하지 않습니다.
 
 ## 진단
 
