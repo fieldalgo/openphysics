@@ -694,4 +694,5 @@ implementing parts.
   cavity (an outer surface gives 0). That point, a face's interior point stepped along its outward
   normal, is the cavity's hole when every body classifies it as outside and every body's facets wind
   0 about it.
-  `mesh_size` conditions are not read by the worker yet: the size is `h` everywhere.
+  The worker reads `mesh_size` conditions since version 16 section 23. A body's `mesh_size` it does not read: the
+  size of its curved faces is `h`.

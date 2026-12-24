@@ -2409,7 +2409,7 @@ It is now refused with `CAD_MESH_UNSUPPORTED` `reason` `triangles`, and no face 
 
 | Key | Meaning |
 |---|---|
-| `triangles` | the number of surface triangles when the sampling stopped, more than `limit`: a lower bound of what the model needs, since the sampling stops once the count has passed the limit |
+| `triangles` | the number of surface triangles when the sampling stopped, more than `limit`: a lower bound of what the model needs, since the sampling stops once the count has passed the limit; for faces with a size far too small, the least they need, before any sampling (section 23) |
 | `limit` | the worker's limit, 300,000 |
 
 A larger mesh size or curve tolerance lowers the count, as for the element limit above.
@@ -2523,3 +2523,45 @@ The comparison and a sweep's table name the new summary lines in the page's lang
 flat elements" ("납작한 요소를 뺀 최대 폰 미제스"), with the summary name as the title. No number of the shape limit or of
 `FLAT_DROP` is written in the words.
 
+## 23. A mesh size on a curved face
+
+**Status: built in the worker.** The size a `mesh_size` condition gives a face also divides the face itself when it is curved
+(the user's decision of 2026-12-24). Before, the worker sampled every curved face to the run's `h` and curve tolerance alone,
+although version 6 section 8 asks for `size(x)`; the condition only refined the volume beside it, and a larger count of
+elements round a fillet left the fillet as coarse as it was.
+
+- **The size.** A face with the condition, and the edges round it, are sampled to the smallest of `h`, the condition's size and
+  what the curve tolerance gives. A size above what the tolerance already gives changes nothing: a fillet of radius 4 mm has 4
+  pieces across a quarter turn at 0.1 mm, whatever larger size it is given.
+- **A contact.** The faces of two bodies that touch are one surface of the mesh, sampled once: to the smaller of the two faces'
+  sizes. An edge that several faces share, of one body or of both, has the smallest size of them.
+- **The faces beside it.** Their triangles grow from the shared edge as the volume's do, by half the distance: at distance `d` from
+  the samples of a sized face the size is at most its size and `d / 2`. Without this a hole's wall under a rounded edge sampled at
+  0.25 mm is fanned out from it, with angles down to 3.6 degrees; with it, 15.7. The distance is to the sized face's samples; a
+  planar face has them on its edges only. A curved face that lies close to a sized planar face without touching its edges can so
+  be coarser than `size(x)`.
+- **A planar face** is still divided by the mesher, which reads the same sizes; the worker samples its curved edges to the size.
+- **Too small a size.** The least number of triangles the sized faces need follows from their areas and edges. Above the limit of
+  section 21.1 the model is refused with `reason` `triangles` before any sampling, and `triangles` is that number.
+- **The kept mesh.** The worker's kept meshing input is keyed by each face's size too. How the faces are grouped into conditions,
+  and the conditions' names and order, do not matter. The server's mesh key held the sizes already.
+- A document without a `mesh_size` condition gives the same reply as before, to the byte.
+
+**Not read.** A body's own `mesh_size` still sizes only the volume and the planar faces: the worker samples the body's curved faces to
+`h`. Give the size to the faces to divide them.
+
+**A worked example.** A strip 40 mm wide, 120 mm long and 4 mm thick, with a hole of 8 mm at its middle, is held at one end and
+pulled at the other (Poisson's ratio 0, second-order elements, `h` 8 mm). Howland's solution for a hole of a fifth of the
+width in a long strip (R. C. J. Howland, 1930) gives a largest stress of about 3.14 times the applied one; 3 is the value for an
+infinitely wide plate.
+
+| Size on the hole's wall | Largest von Mises stress over the applied stress | Nodes |
+|---|---|---|
+| none, or 2 mm | 2.63, 2.62 | 498, 519 |
+| 1 mm | 2.75 | 783 |
+| 0.5 mm | 3.00 | 1,514 |
+| 0.25 mm | 3.06 | 4,300 |
+| none, `h` 2 mm and a curve tolerance of 0.05 mm everywhere | 2.79 | 5,268 |
+
+The size of 2 mm changes little because the curve tolerance of 0.1 mm already divides this wall at 1.79 mm. The stress still rises
+at 0.25 mm; the strip is finite in length and held at its end, so 3.14 is a guide, not the exact value of this model.
