@@ -1980,6 +1980,12 @@ fn originals(cut: &kernel::Body, body: &kernel::Body, points: &[Option<Vec3>], t
         // the kernel is not asked: its first question about a face costs up to 0.3 s on an imported part
         return points.iter().enumerate().map(|(f, p)| p.map(|_| f)).collect();
     }
+    faces_under(cut, body, points, tol)
+}
+
+/// The face of `body` that each face of `cut` lies on at its point: [`faces_at`]'s, or, where that is on another surface
+/// than the face of `cut` (a tangent neighbour, at distance 0 too), the one face of `body` on its surface there.
+pub(super) fn faces_under(cut: &kernel::Body, body: &kernel::Body, points: &[Option<Vec3>], tol: f64) -> Vec<Option<usize>> {
     let mut found = faces_at(body, points, tol);
     for (f, p) in points.iter().enumerate() {
         let Some(p) = *p else { continue };
@@ -4521,6 +4527,9 @@ mod tests {
         let flat = kernel::box_solid(Vec3::new(0., -2., 0.), Vec3::new(10., 2., 3.)).expect("a box");
         let body = union(&union(&flat, &round(0.)), &round(10.));
         let n = body.face_count();
+        // the same faces on another body, in an order of its own: the walls of the hole the plate leaves in a block
+        let around = kernel::box_solid(Vec3::new(-5., -5., 0.), Vec3::new(15., 5., 3.)).expect("a box");
+        let hole = kernel::boolean(&around, &body, kernel::api::BoolOp::Cut).expect("the cut").expect("a hole");
         let edges = [Vec3::new(0., 2., 1.5), Vec3::new(0., -2., 1.5), Vec3::new(10., 2., 1.5), Vec3::new(10., -2., 1.5)];
         let mut neighbours = 0;
         for p in edges {
@@ -4532,6 +4541,12 @@ mod tests {
             for imprinted in [false, true] {
                 let own = super::originals(&body, &body, &points, 1e-5, imprinted);
                 assert!((0..n).all(|f| own[f] == points[f].map(|_| f)), "{p:?} {imprinted} {own:?}");
+            }
+            // and the face of the other body that a contact pairs it with
+            let other = super::faces_under(&body, &hole, &points, 1e-5);
+            for f in (0..n).filter(|&f| points[f].is_some()) {
+                let g = other[f].expect("a wall of the hole");
+                assert_eq!(super::super::same_surface(&body, f, &hole, g, 1e-5), Some(true), "{p:?} {f} {g}");
             }
         }
         // the nearest face alone, as before, names one of the two after the other at each edge
