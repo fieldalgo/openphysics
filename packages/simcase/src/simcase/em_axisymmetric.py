@@ -15,6 +15,9 @@ edges under that name, which is the tag the solver receives. Materials are local
 
 from __future__ import annotations
 
+import contextlib
+import warnings
+
 from .diagnostics import DocumentError
 
 VACUUM = "physmat:vacuum"
@@ -203,6 +206,23 @@ def solver_refusal(exc, path):
     """A solver ValueError as ``E-CONTRACT`` at the physics entry (the solver names the document's own
     boundary and region names, which are its mesh tags)."""
     raise DocumentError(f"{path}: {exc}", path=path, code="E-CONTRACT") from exc
+
+
+@contextlib.contextmanager
+def flux_diagnostic(doc, path):
+    """The engine's AxisymmetricFluxWarning in the block as ``W-AXISYMMETRIC-FLUX`` of the document; any other warning is passed on."""
+    from galerkin.magnetostatics import AxisymmetricFluxWarning
+    from physmat.units import Diagnostic
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        yield
+    for w in caught:
+        if not isinstance(w.message, AxisymmetricFluxWarning):
+            warnings.warn_explicit(w.message, w.category, w.filename, w.lineno)
+            continue
+        found = Diagnostic("W-AXISYMMETRIC-FLUX", path, str(w.message))
+        if not any(d.code == found.code and d.path == path for d in doc.diagnostics):
+            doc.diagnostics.append(found)
 
 
 def shown(doc, where):

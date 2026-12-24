@@ -341,7 +341,8 @@ def solve(doc, mesh, region_materials):
     engine = (solve_transient_axisymmetric_eddy_current if doc.component.dimension == "axisymmetric"
               else solve_transient_eddy_current)
     try:
-        return engine(mesh, **kwargs), kwargs
+        with common.flux_diagnostic(doc, path):
+            return engine(mesh, **kwargs), kwargs
     except ValueError as exc:
         common.solver_refusal(exc, path)
 

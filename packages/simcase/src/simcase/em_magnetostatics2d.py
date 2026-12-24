@@ -268,7 +268,8 @@ def run(doc, verbose=True):
     kwargs, taken = solver_arguments(doc, mesh, region_materials)
     start = time.perf_counter()
     try:
-        solved = solve_magnetostatics(mesh, **kwargs)
+        with common.flux_diagnostic(doc, path):
+            solved = solve_magnetostatics(mesh, **kwargs)
     except ValueError as exc:
         common.solver_refusal(exc, path)
     result = Magnetostatics2DRunResult(doc, mesh, region_materials, kwargs, taken, solved,

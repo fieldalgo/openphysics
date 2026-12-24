@@ -163,7 +163,8 @@ def run(doc, verbose=True):
     _refuse_lost_coils(doc, mesh, kwargs)
     start = time.perf_counter()
     try:
-        matrix = coil_impedance_matrix(mesh, **kwargs)
+        with common.flux_diagnostic(doc, path):
+            matrix = coil_impedance_matrix(mesh, **kwargs)
     except ValueError as exc:
         common.solver_refusal(exc, path)
     result = EddyAxisymmetricRunResult(doc, mesh, region_materials, kwargs, matrix,
