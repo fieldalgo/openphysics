@@ -1149,9 +1149,10 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-CELL-MEAN-STRESS of those grids (few cells across a body that bends): 103 until then.
     # W-JOINT-OPENS, W-BOLT-PUSHES and I-JOINT-UNCHECKED of the bolts and joints of mechanics.elasticity3d: 163 until then.
     # W-CRACK-END, W-CRACK-TUBES, W-CRACK-GROWTH-SCALE and W-CRACK-LENGTHS of mechanics.crack3d: 281 and 184 until then.
-    assert len(codes) == 293
+    # W-JOINT-SLIPS of the bolted joints of mechanics.elasticity3d (more shear than friction may hold): 285 and 188 until then.
+    assert len(codes) == 294
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 59
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 196
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 197
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 38
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
