@@ -191,7 +191,7 @@ PATH 순서로 찾았다는 것을 덧붙입니다.
 | 시간: 작업기의 메시용 재생에서 센 구멍 도구와 패턴 복사본의 해석 곡면 수 F | 400 이하 | `CAD_MESH_LIMIT` `reason` `time`, `params` `{estimate: F, limit: 400}` |
 | 요소: 예상 사면체 수(버전 6 8절) | 600,000 이하 | `CAD_MESH_LIMIT` `reason` `elements` |
 | 메모리: 메시 전 보정한 풀이 최대 메모리 | 메모리 한도 이하 | `CAD_MESH_LIMIT` `reason` `memory` |
-| 메시 품질: 양의 부피, 모든 바디와 면이 있음, 면 넓이 10⁻⁶ 이내, 바디 부피 10⁻⁶에 곡면 편차를 더한 값 이내, 슬리버 없음(`V / h³` 10⁻¹² 이상. 납작한 사면체는 가능하면 먼저 없앰, 버전 9 7절), 격자로 표본을 뜬 원뿔 면의 각 15도 이상 | 버전 6과 9대로 | `CAD_MESH_QUALITY` `reason` `orientation`, `missing`, `area`, `volume`, `sliver`, `angle`, `mesher` |
+| 메시 품질: 양의 부피, 모든 바디와 면이 있음, 면 넓이 10⁻⁶ 이내, 바디 부피 10⁻⁶에 곡면 편차를 더한 값 이내, 슬리버 없음(`V / h³` 10⁻¹² 이상. 납작한 사면체는 가능하면 먼저 없앰, 버전 9 7절), 격자로 표본을 뜬 원뿔이나 구 면의 각 15도 이상 | 버전 6과 9대로 | `CAD_MESH_QUALITY` `reason` `orientation`, `missing`, `area`, `volume`, `sliver`, `angle`, `mesher` |
 | 한도보다 긴 작업기 요청 | 60 s와 파일 텍스트 MiB당 3 s | `CAD_WORKER` `timeout` |
 | 답 없이 끝난 작업기(프로그램의 결함), 모든 요청에서 | — | `CAD_WORKER` `stopped`, `params` `{exit}`. 작업기가 남긴 글은 서버 로그에 있음 |
 
@@ -236,6 +236,20 @@ PATH 순서로 찾았다는 것을 덧붙입니다.
 | 동시 실행 | 계산 슬롯 하나 | `CAD_HEAT_BUSY` |
 | CAD 요청 본문(문서와 파일) | 128 KiB + 20 MiB | HTTP 413 |
 | 내보내기 요청 본문(맵을 담은 기록) | 256 MiB | HTTP 413 |
+
+**버전 14부터 16까지 더해진 검사.**
+
+| 검사 | 값 | 거부 |
+|---|---|---|
+| 재료 표의 온도(버전 14) | 표의 첫 온도와 끝 온도 사이. 온도를 풀지 않는 연구의 표는 거부 | `CAD_MATERIAL_RANGE` `range`, `no_temperature` |
+| 결합된 열탄성의 변형률 일정 열용량(버전 14) | `ρc − 3 T₀ α β`가 양수 | `CAD_MATERIAL_PROPERTY` `capacity` |
+| 결합 고리(버전 14) | 연구의 `iterations` 안에 수렴 | `CAD_COUPLING` `iterations` |
+| 요소 차수 2(버전 16 15.3절) | `heat`가 없는 `thermo_structural` 연구, 재료 표 없음, 열과 구조가 한 메시 | `CAD_ELEMENT_ORDER` `heat_study`, `tables`, `meshes` |
+| 요소 차수 2의 변위 미지수(버전 16 15.6절) | 820,000 이하, 잠정(엔진의 한계) | 메시 전 `CAD_MESH_LIMIT` `unknowns`, 메시 뒤 `CAD_RESULT_LIMIT` `unknowns` |
+| 조건의 면이 체적 메시에 있음(버전 16 11절) | 삼각형 하나 이상 | `CAD_MESH_UNSUPPORTED` `no_triangle` |
+| 메시를 위한 작업기의 표본(버전 16 10절) | 지금까지 가장 긴 회차의 1.1배가 남아 있을 때만 다음 회차, 요청 한도 2 s 전에 멈춤 | `CAD_WORKER` `timeout`, `during` `sampling` |
+| 연구의 바디(버전 16 18절) | 지정한 바디와 빠진 바디의 면에 걸친 구조 조건 없음, 구조로 되돌아오는 결합 열 없음, 연구가 한 메시 | `CAD_STUDY_BODIES` `condition`, `coupled`, `not_built` |
+| 실행에 필요한 선택 사항이 없는 작업기(버전 16 17절과 18절) | 작업기가 `edge_points`나 `contact_pairs`를 줌 | `CAD_VERSION` `worker_feature` |
 
 메모리 모형은 사면체 T개, 절점 N개일 때 MB 단위로 145 + k T / 1000이고, k는 정상 열 1.851, 과도 열
 2.493(10걸음을 넘는 걸음마다 절점당 8 × 10⁻⁶ 추가), 전기 3.262, 구조 9.061입니다. Joule과 열-구조
