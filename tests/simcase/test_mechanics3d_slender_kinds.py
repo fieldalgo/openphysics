@@ -55,6 +55,11 @@ def kinds():
         "topology3d": ({**PUSH, "volume_fraction": 0.5, "filter_radius": "0.8 mm", "iteration_limit": 2}, STEEL, None)}
 
 
+#: at element_order 1 these warn before the solve; mechanics.prestressed_modes3d is judged by its own modes instead
+#: (galerkin's LockingWarning), as mechanics.modes3d is
+FIRST_ORDER = [kind for kind in kinds() if kind != "prestressed_modes3d"]
+
+
 def document(kind, *, dims=(5, 1, 1), size=0.5, support=None, **more):
     physics, material, study = kinds()[kind]
     L, W, t = dims
@@ -83,7 +88,7 @@ def found(result):
     return [d for d in result.doc.diagnostics if d.code in (P1, P2)]
 
 
-@pytest.mark.parametrize("kind", kinds())
+@pytest.mark.parametrize("kind", FIRST_ORDER)
 def test_every_kind_warns_once_and_the_warning_changes_no_array(kind, monkeypatch):
     warned = solve(document(kind))
     only, = found(warned)
@@ -98,7 +103,7 @@ def test_every_kind_warns_once_and_the_warning_changes_no_array(kind, monkeypatc
     assert list(a) == list(b) and all(np.array_equal(a[k], b[k]) for k in a)
 
 
-@pytest.mark.parametrize("kind", kinds())
+@pytest.mark.parametrize("kind", FIRST_ORDER)
 def test_a_body_held_on_its_base_does_not_warn(kind):
     assert found(solve(document(kind, support={"z0": "fixed"}))) == []
 

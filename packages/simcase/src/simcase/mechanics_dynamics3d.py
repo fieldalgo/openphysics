@@ -844,8 +844,8 @@ def _solve_prestressed(doc, mesh, route, built, t_mesh, verbose):
     doc.diagnostics.extend(t3.mesh_diagnostics(doc, mesh, route, built))
     t0 = time.perf_counter()
     quadratic, solve_mesh, kwargs, heat_inputs, supports, held_by = _prepared_prestressed(doc, mesh, route, built)
-    mesh3d_locking.warn(doc, mesh if quadratic is None else quadratic, kwargs["prescribed_displacement"],
-                        "use element_order 2" if quadratic is None else m3.THIN_PLATE)
+    if quadratic is not None:                    # linear tetrahedra are judged by the solve
+        mesh3d_locking.warn(doc, quadratic, kwargs["prescribed_displacement"], m3.THIN_PLATE)
     t_mesh += time.perf_counter() - t0
     t0 = time.perf_counter()
     heat = None
