@@ -769,7 +769,19 @@ main:has(.p2d-tree) #inspector [aria-invalid=true]:focus{outline:2px solid #285d
 [data-frame-end-rows],[data-frame-node-rows]{display:block;max-width:100%;overflow-x:auto}
 @media (max-width:520px){.frame-canvas{height:320px}}
 .p2d-time{display:inline-flex;align-items:center;gap:6px;min-width:0}
-.p2d-time input[type=range]{width:min(240px,50vw)}
+/* 24px targets on the 2D page: the time slider, the two file inputs, and the footer's two summaries */
+.p2d-time input[type=range]{width:min(240px,50vw);height:24px;margin:0}
+main:has(.p2d-tree) .p2d-toolbar input[type=file]{min-height:24px;box-sizing:border-box}
+main:has(.p2d-tree) .p2d-toolbar input[type=file]::file-selector-button{min-height:24px}
+body:has(.p2d-tree) #workspace-tools>summary,body:has(.p2d-tree) #installed-physics>summary{display:inline-flex;align-items:center;min-height:24px}
+/* the colour bar's labels stay on one line: the bar is as wide as its longest label, and the map gives way */
+.p2d-stage .shell-bar{width:auto;min-width:64px}
+.p2d-stage .shell-bar>span:not(.shell-gradient){white-space:nowrap}
+/* the cost confirmation, a modal dialog over the page */
+.p2d-confirm{max-width:min(440px,calc(100vw - 32px));border:1px solid #bbc8db;border-radius:4px;padding:14px 16px;box-shadow:0 8px 30px #1e345e33;font-size:13px}
+.p2d-confirm::backdrop{background:#1e345e33}
+.p2d-confirm p{margin:0 0 12px}
+.p2d-confirm button{min-height:28px;padding:2px 12px}
 /* stage 8: a CAD request that waits on the worker (workspace-cad-task.mjs), with its seconds, its limit and Stop */
 .cad-task{position:fixed;right:16px;top:164px;z-index:60;max-width:min(640px,calc(100vw - 32px));display:flex;align-items:center;gap:10px;
  background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:var(--radius);padding:8px 12px;box-shadow:0 2px 8px rgba(0,0,0,.15)}

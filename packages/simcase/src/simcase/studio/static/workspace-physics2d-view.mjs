@@ -42,7 +42,9 @@ const POLL_MS=200,DEADLINE_MS=15*60*1000,MAX_RECORDS=4;
 
 const SERIES_COLOURS=['#2f5f9e','#b5452b','#3c7d3a','#7a4ea0','#a1761b','#2b7f86'];
 /** A transient history: each series against time, a shared axis, a legend; the shown instant marked. `from` (S20, a
- * time): only the points at or after it; a logarithmic history (`log`) draws log10 of its values. */
+ * time): only the points at or after it; a logarithmic history (`log`) draws log10 of its values. Its text alternative
+ * (aria-label) gives each series' first and last value, and, with a mark, each series' value at the mark and where the
+ * mark is. */
 /** One history under the map: its title and plot, or, when the adapter's collapsedHistory(history) says so (a
  * residual), a closed <details> with the title as its summary, kept open once the reader opens it (open: a Set of
  * titles). */
@@ -84,14 +86,17 @@ export function seriesSvg(h,{width=360,height=170,at=null,from=null}={}){
  const all=h.series.flatMap(s=>s.points),xs=all.map(p=>p[0]),ys=all.map(p=>p[1]);
  const x0=Math.min(...xs),x1=Math.max(...xs),lo=h.log?Math.min(...ys):Math.min(...ys,0),hi=h.log?Math.max(...ys):Math.max(...ys,0);
  const x=t=>40+(width-50)*(x1>x0?(t-x0)/(x1-x0):0.5),y=v=>10+(height-46)*(hi>lo?(hi-v)/(hi-lo):0.5);
- const label=`${h.title}: `+h.series.map(s=>`${s.name} from ${sig(s.points[0][1],3)} to ${sig(s.points.at(-1)[1],3)} ${h.unit}`).join('; ');
+ const nearest=s=>s.points.reduce((a,p)=>Math.abs(p[0]-at)<Math.abs(a[0]-at)?p:a);
+ const label=`${h.title}: `+h.series.map(s=>`${s.name} from ${sig(s.points[0][1],3)} to ${sig(s.points.at(-1)[1],3)} ${h.unit}`+
+  (at!==null?`, ${words('history_at_mark',{value:sig(nearest(s)[1],3),unit:h.unit})}`:'')).join('; ')+
+  (at!==null?`; ${words('history_mark',{x:h.x.title??'t',value:sig(at,4),unit:h.x.unit??''}).trim()}`:'');
  return `<svg class="p2d-history" viewBox="0 0 ${width} ${height}" role="img" aria-label="${esc(label)}">`+
   (h.log?'':`<line x1="40" x2="${width-10}" y1="${y(0).toFixed(1)}" y2="${y(0).toFixed(1)}" stroke="#c8ccd2"/>`)+
   h.series.map((s,i)=>`<polyline fill="none" stroke="${SERIES_COLOURS[i%SERIES_COLOURS.length]}" stroke-width="1.5" points="${s.points.map(([t,v])=>`${x(t).toFixed(1)},${y(v).toFixed(1)}`).join(' ')}"/>`).join('')+
   (at!==null?`<line data-p2d-history-at x1="${x(at).toFixed(1)}" x2="${x(at).toFixed(1)}" y1="10" y2="${height-36}" stroke="#111827" stroke-dasharray="3 2"/>`:'')+
   [hi,lo].map(v=>`<text x="2" y="${(y(v)+4).toFixed(1)}" font-size="10">${sig(v,3)}</text>`).join('')+
-  `<text x="${width/2}" y="${height-24}" font-size="10" text-anchor="middle">${esc(`${h.x.title??'t'} (${h.x.unit}), ${sig(x0,3)} to ${sig(x1,3)}; ${h.unit}`)}</text>`+
-  h.series.map((s,i)=>`<text x="${40+i*Math.floor((width-50)/Math.max(1,h.series.length))}" y="${height-6}" font-size="10" fill="${SERIES_COLOURS[i%SERIES_COLOURS.length]}">${esc(s.name)}</text>`).join('')+`</svg>`+table;
+  `<text x="${width/2}" y="${height-22}" font-size="12" text-anchor="middle">${esc(`${h.x.title??'t'} (${h.x.unit}), ${sig(x0,3)} to ${sig(x1,3)}; ${h.unit}`)}</text>`+
+  h.series.map((s,i)=>`<text x="${40+i*Math.floor((width-50)/Math.max(1,h.series.length))}" y="${height-5}" font-size="12" fill="${SERIES_COLOURS[i%SERIES_COLOURS.length]}">${esc(s.name)}</text>`).join('')+`</svg>`+table;
 }
 
 /** A node mark (S12) in SVG at (x, y): shapes, not only colours. */
@@ -215,8 +220,10 @@ export function focusKey(el,roots=['canvas','inspector','tree']){
  if(tag==='button'&&el.type==='submit')return {root:root.id,selector:`form${formKey} button[type="submit"]`};
  return el.name?{root:root.id,selector:`form${formKey} [name=${q(el.name)}]`}:null;
 }
-//: while a run starts or ends Run and Cancel trade places: focus on the one that is gone moves to the other
-const FOCUS_INSTEAD={'button[data-p2d-run]':'button[data-p2d-cancel]','button[data-p2d-cancel]':'button[data-p2d-run]'};
+//: while a run starts or ends Run and Cancel trade places: focus on the one that is gone moves to the other; the
+//: confirmation's Run moves it to Cancel (the run has started), its Not now back to Run
+const FOCUS_INSTEAD={'button[data-p2d-run]':'button[data-p2d-cancel]','button[data-p2d-cancel]':'button[data-p2d-run]',
+ 'button[data-p2d-confirm-run]':'button[data-p2d-cancel]','button[data-p2d-confirm-no]':'button[data-p2d-run]'};
 /** Focus the control `key` names after a redraw (or its stand-in), when focus fell to the page. */
 export function restoreFocus(key,doc=globalThis.document){
  if(!key)return;const active=doc.activeElement;if(active&&active!==doc.body&&active.isConnected)return;
@@ -261,16 +268,63 @@ export function showRefusedEdit(root,refused,doc=globalThis.document){
   c.setAttribute('aria-describedby',[...by,EDIT_REFUSAL_ID].join(' '));}
  return {form,invalid,message};
 }
+/** The map's name for a screen reader (its aria-label), from its colour model (fieldModel, heldModel): the field and
+ * its range with the unit once; with a colour range choice (a run with instants) the range note, which says over which
+ * instants (or at this one, or held from which) and gives the range; then what is drawn grey (a mask, no value, the
+ * solver's start) and a log scale. No range (no value at this instant) reads as the range note alone, after the field. */
+export function mapLabel(m){
+ const unit=m.unit&&m.unit!=='1'?` ${m.unit}`:'',parts=[];
+ if(m.absent)parts.push(`${words('map_label',{title:m.title})}: ${m.absentNote}`);
+ else if(m.flat&&m.flatNote)parts.push(`${words('map_label',{title:m.title})}: ${m.flatNote}`);
+ else if(m.rangeNote&&m.range!=='fixed')parts.push(`${words('map_label',{title:m.title})}: ${m.rangeNote}`);
+ else if(m.none)parts.push(words('map_label',{title:m.title}));
+ else parts.push(words('map_range',{title:m.title,min:sig(m.min),max:sig(m.max),unit}));
+ const grey=m.maskNote||m.noValueNote;if(grey)parts.push(`${grey} ${W.grey}`);
+ if(m.logNote)parts.push(m.logNote);
+ return parts.join('; ');
+}
+/** A redraw of `host` keeps its live regions (role=status, aria-live; text only): each new one takes the place of the
+ * old one with the same data-* attribute, so new words are a change of that region (not a new region), and a region
+ * whose words are the same does not change. `quiet(node)`: a new node that stands as it is (a reading cleared
+ * back to its hint is not announced). */
+export function keepLive(old,host,quiet=()=>false){
+ const keyOf=e=>[...e.attributes].find(a=>a.name.startsWith('data-'))?.name??null;
+ const before=new Map(old.filter(e=>!e.children.length).map(e=>[keyOf(e),e]).filter(([k])=>k));
+ for(const n of host.querySelectorAll('[role=status],[aria-live]')){
+  const o=before.get(keyOf(n));if(!o||n.children.length||o.tagName!==n.tagName||(o.textContent!==n.textContent&&quiet(n)))continue;
+  for(const a of [...o.attributes])if(!n.hasAttribute(a.name))o.removeAttribute(a.name);
+  for(const a of [...n.attributes])if(o.getAttribute(a.name)!==a.value)o.setAttribute(a.name,a.value);
+  if(o.textContent!==n.textContent)o.textContent=n.textContent;
+  n.replaceWith(o);
+ }
+}
 /** The words comparing a run's result with the opened run's: equal when every array's SHA-256 is. */
 export function sameResult(opened,now){
  const names=[...new Set([...Object.keys(opened||{}),...Object.keys(now||{})])],n=names.filter(k=>opened?.[k]!==now?.[k]).length;
  return n?words('export_differs',{n,m:names.length}):W.export_same;
 }
+/** A field's label as its name and its unit list: "Element size (pm, nm, …, mil)" with LONG_UNIT_LIST units or more
+ * is the name "Element size" and the units "pm, nm, …, mil"; a shorter list ("Value (mV, V)") stays in the name. */
+export const LONG_UNIT_LIST=4;
+export function labelParts(label){
+ const m=/^(.*\S)\s*\(([^()]*)\)$/.exec(String(label));
+ if(!m||m[2].split(',').length<LONG_UNIT_LIST)return {name:String(label),units:''};
+ return {name:m[1],units:m[2]};
+}
+let fieldIds=0;
+/** A field's label markup, named once: the visible name (aria-labelledby), a long unit list and the hint beside it
+ * as its description (aria-describedby). */
+function labelled(label,control,hint=''){
+ const id=`p2d-field-${++fieldIds}`,{name,units}=labelParts(label);
+ const by=[...(units?[`${id}-units`]:[]),...(hint?[`${id}-hint`]:[])].join(' ');
+ return `<label><span id="${id}">${esc(name)}</span>${units?` <span id="${id}-units">(${esc(units)})</span>`:''} `+
+  control(` aria-labelledby="${id}"${by?` aria-describedby="${by}"`:''}`)+(hint?` <small class="p2d-hint" id="${id}-hint">${esc(hint)}</small>`:'')+`</label>`;
+}
 export function settingsHelpers(refusal=()=>null){
  return {esc,
   // `hint`: a line beside the field (the values it can have)
-  input:(name,label,value,extra='',hint='')=>`<label>${esc(label)} <input name="${esc(name)}" value="${esc(value??'')}" spellcheck="false" aria-label="${esc(label)}"${extra}>${hint?` <small class="p2d-hint">${esc(hint)}</small>`:''}</label>`,
-  select:(name,label,options,value)=>`<label>${esc(label)} <select name="${esc(name)}" aria-label="${esc(label)}">${options.map(([v,t])=>`<option value="${esc(v)}"${v===value?' selected':''}>${esc(t)}</option>`).join('')}</select></label>`,
+  input:(name,label,value,extra='',hint='')=>labelled(label,names=>`<input name="${esc(name)}" value="${esc(value??'')}" spellcheck="false"${names}${extra}>`,hint),
+  select:(name,label,options,value)=>labelled(label,names=>`<select name="${esc(name)}"${names}>${options.map(([v,t])=>`<option value="${esc(v)}"${v===value?' selected':''}>${esc(t)}</option>`).join('')}</select>`),
   form:(attr,legend,body)=>`<form ${attr}><fieldset><legend>${esc(legend)}</legend>${body}<button type="submit">Apply</button></fieldset></form>`,
   // optional fields behind one line, closed unless `open` (a value or a refusal is inside); its fields are part of the form either way
   more:(title,html,open=false)=>`<details class="p2d-more"${open?' open':''}><summary>${esc(title)}</summary>${typeof html==='function'?html():html}</details>`,
@@ -289,7 +343,8 @@ export function createPhysics2dView(ctx){
  const live=new Set();let openedSha=null,exportScope='instant',exportTable='nodes',exportNote='';
  let visible=false,doc=null,title='',examples=null,records=[],viewed=null,field=null,running=null,message='',refusal=null,checked=null,
   selection='type',probe='',showArrows=true,clickMode='probe',seeds=[],lines=[],zoom=1,center=null,resize=null,instant=null,colourRange='all',shownMap=null,historyFrom=null,hiddenIsolines=new Set(),openHistories=new Set(),
-  asking=false,   // S9: the cost confirmation is showing
+  drawing=0,   // each drawing of the graphics counts on (a map of an earlier drawing does not draw again)
+  asking=false,askFocus=false,keptFocus=null,   // S9: the cost confirmation is showing; it is new (focus goes to Not now); the focus a redraw keeps
   shownExample=null,chosen={type:null,example:null},   // the example open (its index), and a choice made in a list but not yet opened
   submitting=null,refusedEdit=null,   // the settings form whose submit is being applied; a refused edit shown at its form
   opened=0,   // the open document's token (S0): open() moves it on; a run or check answer for an earlier token is dropped
@@ -372,7 +427,11 @@ export function createPhysics2dView(ctx){
  }
  function edit(fn,announce=''){
   const form=submitting;submitting=null;
-  try{const next=fn(doc);adapterFor(next);doc=next;message=announce;refusedEdit=null;check();}
+  try{const next=fn(doc);adapterFor(next);doc=next;refusedEdit=null;
+   // a form's Apply says what it applied, in the inspector's status line and the page's message line (role=status)
+   const legend=form?.querySelector?.('legend')?.textContent?.trim();
+   if(!announce&&legend)say(words('applied',{what:legend}));else message=announce;
+   check();}
   catch(e){
    // a form's refusal is shown at its fields, with what was typed kept; one without a form (a button) in the status line
    refusedEdit=form?refusedEditOf(form,e.message,globalThis.document?.activeElement??null):null;
@@ -409,7 +468,7 @@ export function createPhysics2dView(ctx){
   if(running)return say(W.running);
   if(!doc)return;
   if(refusal)return say(refusal.detail,'error');
-  if(!confirmed&&needsConfirm()){asking=true;render();return;}
+  if(!confirmed&&needsConfirm()){asking=true;askFocus=true;render();return;}
   asking=false;
   const mine=running={started:Date.now(),id:null},asked=doc;render();
   // S0: the answer of a run belongs to the document it ran. Another document opened: nothing of it is kept.
@@ -532,7 +591,7 @@ export function createPhysics2dView(ctx){
    `<div class="shell-stage p2d-stage"><canvas class="shell-canvas p2d-canvas" data-p2d-canvas tabindex="0" aria-describedby="p2d-view-help"></canvas><div class="shell-bar" data-p2d-bar></div></div>`+
    `<p class="note" data-p2d-flat hidden></p><p class="note" data-p2d-range-note hidden></p><p class="note" data-p2d-log-note hidden></p><p class="note" data-p2d-mask-note hidden></p><p class="note" data-p2d-absent-note hidden></p>`+
    isolinesOf(rec).map((s,i)=>`<p class="note" data-p2d-isoline="${esc(s.title)}"><label><input type="checkbox" data-p2d-isoline-show="${i}"${hiddenIsolines.has(s.title)?'':' checked'}> ${esc(isolineText(rec,s))}</label></p>`).join('')+   // S21
-   `<p class="note" id="p2d-view-help">${esc(W.view_help)}</p><p class="note" data-p2d-probe aria-live="polite">${esc(probe||W.probe)}</p>`;
+   `<p class="note" id="p2d-view-help">${esc(rec.vector?W.view_help:W.view_help_scalar)}</p><p class="note" data-p2d-probe aria-live="polite">${esc(probe||W.probe)}</p>`;
   const table=boundaryTable(rec);
   // the table's scroller is a named region and one tab stop (it scrolls sideways at phone width)
   if(table)html+=`<h3>${esc(W.boundaries)}</h3><div class="p2d-table" role="region" aria-label="${esc(W.boundaries)}" tabindex="0" data-p2d-boundaries-scroll><table class="mag-values" data-p2d-boundaries><thead><tr>${table.head.map(h=>`<th scope="col">${esc(h)}</th>`).join('')}</tr></thead><tbody>${table.rows.map((r,k)=>`<tr data-p2d-row="${esc(r[0])}"${table.marks?.[k]?.length?` class="p2d-warned" data-p2d-row-warned="${esc(table.marks[k].join('; '))}"`:''}>${r.map((v,i)=>i?`<td>${esc(v)}</td>`:`<th scope="row">${esc(v)}</th>`).join('')}</tr>`).join('')}</tbody></table></div>`+(table.note?`<p class="note" data-p2d-force-note>${esc(table.note)}</p>`:'');
@@ -624,11 +683,14 @@ export function createPhysics2dView(ctx){
   const rec=record();
   let html=toolbar();
   if(running)html+=`<p role="status" data-p2d-running>${esc(W.running)}</p>`;
-  if(asking&&!running)html+=`<div class="p2d-confirm" role="alertdialog" aria-labelledby="p2d-confirm-text" data-p2d-confirm><p id="p2d-confirm-text">${esc(words('confirm_run',{seconds:sig(checked?.estimated_seconds??0,2)}))}</p>`+
-   `<button type="button" data-p2d-confirm-run>${esc(W.confirm_yes)}</button> <button type="button" data-p2d-confirm-no>${esc(W.confirm_no)}</button></div>`;
+  // S9's confirmation is a modal dialog (showModal: the rest of the page is inert); Not now, the safe choice, has focus
+  if(asking&&!running)html+=`<dialog class="p2d-confirm" role="alertdialog" aria-modal="true" aria-label="${esc(W.confirm_title)}" aria-describedby="p2d-confirm-text" data-p2d-confirm><p id="p2d-confirm-text">${esc(words('confirm_run',{seconds:sig(checked?.estimated_seconds??0,2)}))}</p>`+
+   `<button type="button" data-p2d-confirm-run>${esc(W.confirm_yes)}</button> <button type="button" data-p2d-confirm-no>${esc(W.confirm_no)}</button></dialog>`;
   if(doc)html+=`<p class="note" data-p2d-scope>${esc(words('page_scope',{types:typesOf().join(', ')}))}</p>`;
   if(rec)html+=results(rec);else if(doc)html+=`<p class="note">${esc(W.no_run)}</p>`;
+  const live=[...host.querySelectorAll('[role=status],[aria-live]')],drawn=++drawing;
   host.innerHTML=html;
+  keepLive(live,host,n=>n.matches('[data-p2d-probe]')&&!probe);
   // the two lists keep their choice through a redraw; only Open acts on it
   host.querySelector('[data-p2d-type]')?.addEventListener('change',ev=>{chosen.type=ev.target.value;});
   host.querySelector('[data-p2d-example]')?.addEventListener('change',ev=>{chosen.example=ev.target.value;});
@@ -638,11 +700,19 @@ export function createPhysics2dView(ctx){
   host.querySelector('[data-p2d-file]')?.addEventListener('change',ev=>{const f=ev.target.files?.[0];if(f)openFile(f,false);});
   host.querySelector('[data-p2d-session]')?.addEventListener('change',ev=>{const f=ev.target.files?.[0];if(f)openFile(f,true);});
   host.querySelector('[data-p2d-run]')?.addEventListener('click',()=>run());
-  const decline=()=>{asking=false;say(W.confirm_declined);render();requestAnimationFrame(()=>$('canvas').querySelector('[data-p2d-run]')?.focus());};
+  // declining (Not now, Escape) gives focus back to Run, which opened the dialog
+  const decline=()=>{if(!asking)return;asking=false;say(W.confirm_declined);render();requestAnimationFrame(()=>$('canvas').querySelector('[data-p2d-run]')?.focus());};
   host.querySelector('[data-p2d-confirm-run]')?.addEventListener('click',()=>run({confirmed:true}));
   host.querySelector('[data-p2d-confirm-no]')?.addEventListener('click',decline);
-  host.querySelector('[data-p2d-confirm]')?.addEventListener('keydown',ev=>{if(ev.key==='Escape'){ev.preventDefault();decline();}});
-  if(asking)requestAnimationFrame(()=>$('canvas').querySelector('[data-p2d-confirm-run]')?.focus());
+  const dialog=host.querySelector('[data-p2d-confirm]');
+  if(dialog){
+   dialog.addEventListener('keydown',ev=>{if(ev.key==='Escape'){ev.preventDefault();decline();}});
+   dialog.addEventListener('cancel',ev=>{ev.preventDefault();decline();});   // the browser's close request (Escape, a back gesture)
+   if(!dialog.open)dialog.showModal?.();
+   // a fresh dialog puts focus on Not now; a redraw while it shows keeps focus where it was in it
+   const was=askFocus?null:keptFocus&&host.querySelector(keptFocus.selector);askFocus=false;
+   (was&&dialog.contains(was)?was:dialog.querySelector('[data-p2d-confirm-no]'))?.focus();
+  }
   host.querySelector('[data-p2d-cancel]')?.addEventListener('click',()=>cancel());
   host.querySelector('[data-p2d-save]')?.addEventListener('click',()=>saveSession());
   // no record shown (another document opened): the last map's resize observer stops, or it would redraw that map
@@ -677,8 +747,8 @@ export function createPhysics2dView(ctx){
   host.querySelector('[data-p2d-bar]').innerHTML=`<span data-p2d-bar-max>${esc(top)}</span><span class="shell-gradient${model.flat?' p2d-flat':''}" aria-hidden="true"></span><span data-p2d-bar-min>${esc(bottom)}</span>`;
   const rangeLine=host.querySelector('[data-p2d-range-note]');if(rangeLine){rangeLine.hidden=!model.rangeNote;rangeLine.textContent=model.rangeNote??'';}
   const flatLine=host.querySelector('[data-p2d-flat]');if(flatLine){flatLine.hidden=!model.flat||!model.flatNote;flatLine.textContent=model.flatNote;}
-  for(const [sel,text] of [['[data-p2d-log-note]',model.logNote],['[data-p2d-mask-note]',model.maskNote||model.noValueNote?`${model.maskNote||model.noValueNote} (grey)`:''],['[data-p2d-absent-note]',model.absentNote]]){const line=host.querySelector(sel);if(line){line.hidden=!text;line.textContent=text??'';}}
-  canvas.setAttribute('aria-label',model.absent?model.absentNote:model.flat?model.flatNote:model.none?model.rangeNote:`${model.title}${model.unit?` (${model.unit})`:''} from ${sig(model.min)} to ${sig(model.max)}${unit}`);
+  for(const [sel,text] of [['[data-p2d-log-note]',model.logNote],['[data-p2d-mask-note]',model.maskNote||model.noValueNote?`${model.maskNote||model.noValueNote} ${W.grey}`:''],['[data-p2d-absent-note]',model.absentNote]]){const line=host.querySelector(sel);if(line){line.hidden=!text;line.textContent=text??'';}}
+  canvas.setAttribute('aria-label',mapLabel(model));
   let view=draw(canvas,at);
   resize?.disconnect();resize=new ResizeObserver(()=>{view=draw(canvas,at);});resize.observe(canvas);
   const worldAt=ev=>{const r=canvas.getBoundingClientRect();return view.tr.toWorld([(ev.clientX-r.left)*view.dpr,(ev.clientY-r.top)*view.dpr]);};
@@ -691,7 +761,8 @@ export function createPhysics2dView(ctx){
   canvas.addEventListener('pointerup',ev=>{const was=drag;drag=null;if(!was||was.moved)return;const p=worldAt(ev);
    if(clickMode==='seed'&&at.vector)seed(at,p);else{probe=probeText(at,field,p);const line=host.querySelector('[data-p2d-probe]');if(line)line.textContent=probe;}});
   canvas.addEventListener('wheel',ev=>{ev.preventDefault();zoomBy(ev.deltaY>0?1/1.25:1.25,worldAt(ev));},{passive:false});
-  canvas.addEventListener('focus',()=>{view=draw(canvas,at);});canvas.addEventListener('blur',()=>{view=draw(canvas,at);});
+  // a redraw removes the focused map: its blur draws nothing (the next document's field is not this record's)
+  canvas.addEventListener('focus',()=>{view=draw(canvas,at);});canvas.addEventListener('blur',()=>{if(drawn===drawing)view=draw(canvas,at);});
   canvas.addEventListener('keydown',ev=>{const k=ev.key,c=view.tr.center,step=0.1*Math.min(canvas.width,canvas.height)/view.tr.scale;
    if(k==='ArrowLeft')center=[c[0]-step,c[1]];else if(k==='ArrowRight')center=[c[0]+step,c[1]];else if(k==='ArrowUp')center=[c[0],c[1]+step];else if(k==='ArrowDown')center=[c[0],c[1]-step];
    else if(k==='+'||k==='='){ev.preventDefault();zoomBy(2);return;}else if(k==='-'){ev.preventDefault();zoomBy(0.5);return;}
@@ -702,6 +773,7 @@ export function createPhysics2dView(ctx){
  function render(){if(visible)ctx.render();}
  function renderPage(){
   const kept=focusKey(document.activeElement);   // every change redraws the page: focus comes back to its control
+  keptFocus=kept?.root==='canvas'?kept:null;
   drawPage();restoreFocus(kept);
  }
  function drawPage(){
