@@ -64,7 +64,7 @@ result.external_work                    # (81,) J; kinetic_energy, strain_energy
 모든 열 키도 그렇습니다.
 
 **시각 고르기.** 시간 간격이 첫 주기를 풀 수 있어야 합니다. 주기당 40 단계면 주기가 0.2 % 길어집니다. 주기를 모르면 같은 물체의
-첫 공진을 [`mechanics.harmonic3d`](mechanics_harmonic3d.md#공진-찾기)로 찾으십시오.
+첫 진동수를 [`mechanics.modes3d`](mechanics_modes3d.md)의 `element_order: 2`로 찾으십시오.
 
 ## 요소 차수
 

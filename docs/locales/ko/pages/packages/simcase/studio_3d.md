@@ -384,7 +384,8 @@ heated by its current only. Undo restores them.*라는 알림과 함께 사라�
   불균형입니다. 필드는 열응력 실행의 필드에서 `temperature`를 뺀 것이고 기본은
   `displacement_magnitude`입니다. 기록(`mechanics-elasticity3d-run-v1`)은 표면 절점의 `u`와 표면
   삼각형의 von Mises 응력을 범위와 함께 둡니다.
-- **고유진동수(`mechanics.modes3d`).** `supports`와 `mode_count`(1–100). 하중은 받지 않습니다. 값은
+- **고유진동수(`mechanics.modes3d`).** `supports`와 `mode_count`(1–100). 하중은 받지 않습니다. `element_order` 2인
+  문서도 실행하며, 그때 화면, 탐침, 기록은 꼭짓점에서의 모드를 보입니다. 값은
   모드별 진동수(Hz)와 상대 잔차, 가까운 쌍, 전체 질량입니다. 필드 답(`surface`, `cut`, `probe`, CSV
   내보내기)은 한 모드의 것입니다: `mode`, 1부터 모드 수까지, 없으면 모드 1. 필드는
   `mode_shape`(벡터), `mode_shape_magnitude`(기본), `mode_shape_x`, `mode_shape_y`,

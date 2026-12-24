@@ -76,8 +76,8 @@ Boundaries of other shapes than a box carry the feature's name: the face of an e
 
 ## Finding a resonance
 
-`mechanics.modes3d` has linear tetrahedra only, so its frequencies of a part that bends are too high. At `element_order: 2` a
-sweep without damping finds a resonance: a displacement component of the response changes its sign through infinity there, so
+[`mechanics.modes3d`](mechanics_modes3d.md) gives the natural frequencies; use `element_order: 2` there for a part that
+bends. A sweep without damping finds a resonance too: a displacement component of the response changes its sign through infinity there, so
 its inverse crosses zero.
 
 A steel L-bracket, 6 × 25 mm in section, 100 mm long and 80 mm high, clamped at the foot and loaded with 15 N at the tip,

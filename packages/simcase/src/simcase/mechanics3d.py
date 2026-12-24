@@ -1673,6 +1673,8 @@ def summary_elasticity3d(doc) -> str:
 MODES = "mechanics.modes3d"
 RESULT_FORMAT_MODES = "mechanics.modes3d-result-v1"
 FIELD_LAYOUT_MODES = "modes3d-p1-node-regions-v1"
+#: element_order 2: node arrays over every ten-node dof, ``tetrahedra`` (T, 10)
+FIELD_LAYOUT_MODES_P2 = "modes3d-p2-node-regions-v1"
 MODES_KEYS = ("youngs_modulus", "poisson_ratio", "mass_density")
 #: the largest mode_count: ARPACK's (2k + 1) n workspace and the k n shapes stay near 0.25 GB at the size bound
 MAXIMUM_MODES = 100
@@ -1703,6 +1705,7 @@ def _slots_modes():
            {"pattern": f"{p}.supports.*", "kind": "enum", "values": list(SUPPORT_KINDS)},
            {"pattern": f"{p}.mode_count", "kind": "quantity", "quantity": "mode_count", "forms": ["BC"],
             "required": True},
+           {"pattern": f"{p}.element_order", "kind": "enum", "values": list(ELEMENT_ORDERS)},
            refused("absolute_pressure", "an absolute pressure is not a load; give the gauge_pressure (the pressure "
                    "above the surroundings)", "E-ABSOLUTE-AS-LOAD"),
            refused("plane", f"{MODES} solves the 3d body; plane is a 2D key")]
@@ -1794,6 +1797,14 @@ def modes_inputs(doc, mesh, fixed):
             "mode_count": int(p["mode_count"])}
 
 
+def _held_components(doc, mesh, route, built, quadratic):
+    """``support_inputs`` on the vertices, with the rigid motions checked there; with ``quadratic`` then on every
+    ten-node dof of the supports' faces."""
+    held = support_inputs(doc, mesh, built)
+    check_rigid_motions(doc, mesh, held[0], route)
+    return held if quadratic is None else support_inputs(doc, mesh, built, quadratic)
+
+
 def run_modes3d(doc, verbose=True):
     doc.validate()
     doc = doc.copy()
@@ -1826,10 +1837,9 @@ def check_modes3d(document, mesh) -> None:
     """Refuse a ``mechanics.modes3d`` document on a mesh as ``run`` refuses it before the solve: the size
     bound, the supports, a free motion, and a mode count above the free displacement components."""
     doc, mesh, route, built = _accepted(document, mesh, "check_modes3d", MODES)
-    check_size(mesh, _modes_bound())
-    fixed, _by_key, _axes = support_inputs(doc, mesh, built)
-    check_rigid_motions(doc, mesh, fixed, route)
-    _check_mode_count(doc, mesh, fixed)
+    quadratic = quadratic_space(doc, mesh)
+    fixed = _held_components(doc, mesh, route, built, quadratic)[0]
+    _check_mode_count(doc, mesh, fixed, quadratic)
 
 
 def _solve_modes(doc, mesh, route, built, t_mesh, verbose):
@@ -1837,16 +1847,15 @@ def _solve_modes(doc, mesh, route, built, t_mesh, verbose):
     name, _p = doc.sole_physics()
     doc.diagnostics.extend(t3.mesh_diagnostics(doc, mesh, route, built))
     t0 = time.perf_counter()
-    check_size(mesh, _modes_bound())
-    fixed, supports, axes = support_inputs(doc, mesh, built)
-    check_rigid_motions(doc, mesh, fixed, route)
-    _check_mode_count(doc, mesh, fixed)
+    quadratic = quadratic_space(doc, mesh)
+    fixed, supports, axes = _held_components(doc, mesh, route, built, quadratic)
+    _check_mode_count(doc, mesh, fixed, quadratic)
     kwargs = modes_inputs(doc, mesh, fixed)
     t_mesh += time.perf_counter() - t0
     t0 = time.perf_counter()
     nonfinite = (f"physics.{name}: the eigen solve is not finite; check youngs_modulus and mass_density")
     try:
-        modes = solve_structural_modes_3d(mesh, **kwargs)
+        modes = solve_structural_modes_3d(mesh if quadratic is None else quadratic, **kwargs)
     except ValueError as exc:
         if "nonfinite" in str(exc) or "floating-point range" in str(exc):
             _refuse(nonfinite, f"physics.{name}", "E-DOMAIN")
@@ -1855,7 +1864,8 @@ def _solve_modes(doc, mesh, route, built, t_mesh, verbose):
     if not (np.isfinite(modes.frequency).all() and np.isfinite(modes.mass_normalized_displacement).all()):
         _refuse(nonfinite, f"physics.{name}", "E-DOMAIN")
     t_solve = time.perf_counter() - t0
-    result = Modes3DRunResult(doc, mesh, modes, route, supports, {"mesh": t_mesh, "solve": t_solve}, built, axes)
+    result = Modes3DRunResult(doc, mesh, modes, route, supports, {"mesh": t_mesh, "solve": t_solve}, built, axes,
+                              quadratic)
     printed = [doc.summary(), "frequencies " + ", ".join(f"{f:.12g}" for f in modes.frequency) + " Hz"]
     from .thermal import log_lines_03
     result.log = log_lines_03(doc, printed)
@@ -1870,12 +1880,12 @@ class Modes3DRunResult:
     route."""
 
     result_format = RESULT_FORMAT_MODES
-    field_layout = FIELD_LAYOUT_MODES
     save = _SolidResult.save
 
-    def __init__(self, doc, mesh, modes, route, supports, timings, built=None, axes=None):
+    def __init__(self, doc, mesh, modes, route, supports, timings, built=None, axes=None, quadratic=None):
         self.doc = doc
         self.mesh = mesh
+        self.quadratic = quadratic
         self.modes = modes
         self.route = route
         self.supports = supports
@@ -1883,6 +1893,15 @@ class Modes3DRunResult:
         self.timings = timings
         self.built = built
         self.log = []
+
+    @property
+    def field_layout(self):
+        return FIELD_LAYOUT_MODES if self.quadratic is None else FIELD_LAYOUT_MODES_P2
+
+    @property
+    def node_coordinates(self):
+        """m: the vertices, then at element_order 2 the edge midpoints."""
+        return self.mesh.nodes if self.quadratic is None else self.quadratic.nodes
 
     @property
     def frequency(self):
@@ -1911,8 +1930,8 @@ class Modes3DRunResult:
 
     def arrays(self) -> dict:
         dofs = sorted(pair for pairs in self.supports.values() for pair in pairs)
-        return {"node_coordinates": np.asarray(self.mesh.nodes, dtype=float),
-                "tetrahedra": np.asarray(self.mesh.tets, dtype=np.int64),
+        return {"node_coordinates": np.asarray(self.node_coordinates, dtype=float),
+                "tetrahedra": np.asarray((self.mesh if self.quadratic is None else self.quadratic).tets, dtype=np.int64),
                 "tetrahedron_regions": np.asarray(self.mesh.regions, dtype=np.int64),
                 "frequency": np.asarray(self.modes.frequency, dtype=float),
                 "mass_normalized_displacement": np.asarray(self.modes.mass_normalized_displacement, dtype=float),
@@ -1948,6 +1967,10 @@ class Modes3DRunResult:
                            "boundary_tags": sorted(self.mesh.tagged_faces)},
                   "study": {"type": "single"}}
         result["supports"] = dict(p["supports"])
+        if "element_order" in p:
+            result["element_order"] = int(p["element_order"])
+        if self.quadratic is not None:
+            result["mesh"]["quadratic_nodes"] = int(self.quadratic.num_nodes)
         result["mode_count"] = int(p["mode_count"])
         result["modes"] = [{"index": i + 1, "frequency": vo(float(f), "frequency"),
                             "relative_residual": float(r)}
@@ -1971,7 +1994,9 @@ def summary_modes3d(doc) -> str:
         f"  component {comp.name}: {len(comp.features)} feature(s), mesh route {route}; element_size "
         f"{_authored(doc, 'mesh.element_size')}",
         f"  supports {dict(p.get('supports') or {})}; other exterior faces free",
-        f"  result: {RESULT_FORMAT_MODES}; layout: {FIELD_LAYOUT_MODES}"])
+        *(["  element_order 2 (ten-node tetrahedra)"] if p.get("element_order") == 2 else []),
+        f"  result: {RESULT_FORMAT_MODES}; layout: "
+        f"{FIELD_LAYOUT_MODES_P2 if p.get('element_order') == 2 else FIELD_LAYOUT_MODES}"])
 
 
 # ============================================================================= mechanics.buckling3d

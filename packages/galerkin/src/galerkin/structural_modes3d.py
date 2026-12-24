@@ -8,7 +8,7 @@ import numpy as np
 
 from . import _elasticity3d, _structural_eigen
 from ._public import ResultSurface, refuse_text
-from ._tetra_materials import region_property
+from ._solid_operators3d import SolidOperators, accepts
 from .core.checks import positive_integer
 
 __all__ = ["StructuralModes3DResult", "solve_structural_modes_3d"]
@@ -29,7 +29,8 @@ class StructuralModes3DResult(ResultSurface):
 
 def solve_structural_modes_3d(mesh, *, youngs_modulus, poisson_ratio, mass_density,
                               prescribed_displacement, mode_count=1):
-    """Solve K u = (2 pi f)^2 M u on the free DOFs of a tetrahedral Mesh3D in metres.
+    """Solve K u = (2 pi f)^2 M u on the free DOFs of a tetrahedral mesh in metres: a Mesh3D
+    (linear tetrahedra, which lock in bending) or a straight-sided QuadraticMesh3D.
 
     E (Pa), Poisson ratio and density (kg/m^3) are scalars or region mappings.
     Use zero prescribed displacements to remove the six rigid motions of each
@@ -41,14 +42,13 @@ def solve_structural_modes_3d(mesh, *, youngs_modulus, poisson_ratio, mass_densi
                         ("mode_count", mode_count)):
         refuse_text(name, value)
     count = positive_integer(mode_count, "mode_count")
-    gradients, volumes = _elasticity3d.element_geometry(mesh)
-    _, _, shear, lame = _elasticity3d.elastic_moduli(mesh, youngs_modulus, poisson_ratio)
-    density = region_property(mesh, mass_density, "mass_density", positive=True)
+    accepts(mesh, "structural modes")
+    solid = SolidOperators(mesh, youngs_modulus, poisson_ratio, mass_density)
     _, free = _elasticity3d.supported_dofs(mesh, prescribed_displacement)
     if count > free.size:
         raise ValueError(f"mode_count must not exceed the number of free displacement components ({free.size})")
-    stiffness = _elasticity3d.stiffness_matrix(mesh, gradients, volumes, shear, lame)[free][:, free]
-    mass = _elasticity3d.mass_matrix(mesh, density)[free][:, free]
+    stiffness, mass = solid.stiffness[free][:, free], solid.mass[free][:, free]
+    del solid
 
     values, vectors = _structural_eigen.lowest_modes(stiffness, mass, count)
     if not np.all(np.isfinite(values) & (values > 0)):
