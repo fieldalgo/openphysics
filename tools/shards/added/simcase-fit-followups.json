@@ -1,7 +1,12 @@
 {
  "durations": {
   "seconds": {
-   "tests/simcase/test_fit_followups.py": 2.0
+   "tests/simcase/test_fit_followups.py": 11.0
   }
+ },
+ "cad_worker_files": {
+  "files_that_only_name_it": [
+   "tests/simcase/test_fit_followups.py"
+  ]
  }
 }
