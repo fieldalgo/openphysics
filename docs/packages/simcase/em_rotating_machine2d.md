@@ -31,10 +31,10 @@ cogging.torque                     # (9,) N m over one 15° cogging period
 (rotor iron, a radial sinusoidal magnet, a 4-side winding band and a yoke; N = 96) turning at 9000 deg/s,
 one pitch per step, over one electrical period. Its back-EMF peaks at 3.22 V.
 [`machine_cogging_12s8p.json`](../../../examples/simcase/machine_cogging_12s8p.json) has 12 slots and 8 surface
-poles (N = 192), swept over one cogging period. Its peak cogging torque is 0.322 N m, and zero at 0°, 7.5° and 15° as
-its symmetry requires. That mesh is coarse: the peak converges to about 0.271 N m, so 0.322 is 19 % too high
-([mesh convergence](#mesh-convergence-of-the-cogging-torque)). Until 2026-12-23 this page gave 0.730 N m, which was wrong
-([cell diagonals](#cell-diagonals)).
+poles (N = 192), swept over one cogging period. Its peak cogging torque is 0.273 N m, and zero at 0°, 7.5° and 15° as
+its symmetry requires. The peak converges to about 0.271 N m ([mesh convergence](#mesh-convergence-of-the-cogging-torque)).
+**The example's answer has changed twice:** until 2026-12-24 it had a quarter of its radial divisions and gave 0.322 N m, 19 % too high;
+until 2026-12-23 the page gave 0.730 N m, which was wrong ([cell diagonals](#cell-diagonals)).
 
 ## The machine block
 
@@ -75,7 +75,7 @@ its symmetry requires. That mesh is coarse: the peak converges to about 0.271 N 
 
 With `"alternating"` neighbouring quadrilaterals are cut along opposite diagonals, and the mesh is its own mirror image
 about every node line, and about no other line. With `"one_direction"` all are cut the same way; the mesh then has a handedness, and the torque
-carries an offset that a symmetric machine does not have. The cogging example on both, in N m:
+carries an offset that a symmetric machine does not have. The coarse cogging machine (m3), the example with a quarter of its radial divisions, on both, in N m:
 
 | `cell_diagonals` | 0° | 1.875° | 3.75° | 5.625° | 7.5° | 9.375° | 11.25° | 13.125° | 15° |
 |---|---|---|---|---|---|---|---|---|---|
@@ -89,7 +89,7 @@ carries an offset that a symmetric machine does not have. The cogging example on
 - **The zero is exact** (to rounding) only when the machine is symmetric about node lines. For any other machine no exact
   cancellation is claimed.
 - **`W-SECTOR-ODD-CELLS`: a sector, or a gap between two, of an odd number of cells.** Its middle is then no node line, and
-  a symmetric machine gets a false torque on the alternating mesh too. The cogging example with magnets of 35.625° (19
+  a symmetric machine gets a false torque on the alternating mesh too. The coarse cogging machine with magnets of 35.625° (19
   cells, centre 0.9375°) and slots of 13.125° (7 cells, centre 15.9375°) gives 0.080 N m at 0°, where it must be 0, a peak
   of 0.201 N m and a mean of 0.070 N m over a period; the co-energy gives a peak of 0.137 N m and
   −1e-5 N m at 0°. Magnets alone or slots alone
@@ -143,7 +143,7 @@ torque is the difference of `magnetic_coenergy` over the difference of `rotor_an
 `tests/simcase/test_em_rotating_machine2d.py` holds the checks registered before implementation (2026-12-21;
 amendments A1 and A2 changed key forms only). (m1) is the engine's SL machine as a document at N = 192, turning at
 50π rad/s, one pitch per step, one electrical period, open circuit, from the magnetostatic state. (m2) is (m1)
-without the magnet, still, its winding driven by 1 V through 0.1 Ω. (m3) is the cogging example. (m4) is (m1) at
+without the magnet, still, its winding driven by 1 V through 0.1 Ω. (m3) is the cogging example with a quarter of its radial divisions, as it was shipped until 2026-12-24. (m4) is (m1) at
 N = 96, static, with 10 A over 24 angles. Measured on Linux, 2026-12-21, and again with alternating diagonals on
 2026-12-23; no threshold changed. C1 to C3 were added that day, their gates set after a probe of the same case:
 
@@ -164,13 +164,13 @@ N = 96, static, with 10 A over 24 angles. Measured on Linux, 2026-12-21, and aga
 
 ### Mesh convergence of the cogging torque
 
-The cogging example with every division count, angular and radial, multiplied by 1, 2, 4 and 8. The co-energy column is a
+The coarse cogging machine, the example with a quarter of its radial divisions, with every division count, angular and radial, multiplied by 1, 2, 4 and 8. The co-energy column is a
 second route through the same fields: the central difference of the co-energy over one pitch (N = 192: 1.875°; N = 384: 0.9375°;
 N = 768: 0.46875°; N = 1536: 0.234375°) each side. It checks the torque formula, not the fields.
 
 | N | Torque at 3.75° | Co-energy difference | From 0.271 |
 |---|---|---|---|
-| 192 (the example) | 0.3223 | 0.3211 | +19 % |
+| 192 (the example until 2026-12-24) | 0.3223 | 0.3211 | +19 % |
 | 384 | 0.2827 | 0.2827 | +4 % |
 | 768 | 0.2734 | 0.2736 | +0.9 % |
 | 1536 | 0.2717 | 0.2719 | +0.3 % |
@@ -178,6 +178,7 @@ N = 768: 0.46875°; N = 1536: 0.234375°) each side. It checks the torque formul
 The changes are 0.040, 0.009 and 0.002 N m, so the limit is about 0.271 N m; the last digit is an extrapolation. At N = 768
 and 1536 the largest value among the angles tried is also the one at 3.75°. In one direction the peak was 0.730, 0.431 and
 0.327 N m at N = 192, 384 and 768. No outside tool has checked this value.
+The example itself has N = 192 and four times the radial divisions of the first row: 0.2734 N m, +0.9 %, in half a second.
 
 **Refine both directions.** With the angular divisions alone multiplied by 4 and 8 the peak goes to 0.331 and 0.332 N m, a
 wrong limit 22 % too high: the layers stay one to four elements thick.
