@@ -8,7 +8,9 @@
    "tests/galerkin/test_explicit_dynamics3d_pairs_tipping.py": 633.6,
    "tests/galerkin/test_structural_harmonic3d_p2.py": 5.7,
    "tests/galerkin/test_structural_time_and_base_p2.py": 1.0,
-   "tests/simcase/test_element_order_2_dynamics3d.py": 27.0
+   "tests/simcase/test_element_order_2_dynamics3d.py": 27.0,
+   "tests/simcase/test_mechanics_explicit3d_contact_checks.py": 31.3,
+   "tests/simcase/test_mechanics_modes3d_order_2.py": 6.5
   }
  }
 }
