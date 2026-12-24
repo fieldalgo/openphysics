@@ -145,6 +145,14 @@ def one_curve_flag(curve: str, name: str, factor: float | None = None) -> str:
             f"{float(f'{factor:.2g}'):g} times larger")
 
 
+def _flag_scale(model: "_Model", Jf, r, rows, tau: float, fallback: float) -> float:
+    """A curve's noise scale for the one-curve factor only, without sigma (fit amendment 6c, R1): its rows' residuals
+    projected off its own Jacobian columns, SSR / (n - rank), so that another curve's error in the shared parameters
+    does not inflate it; the fit's scale when n - rank <= 0. The intervals keep the fit's scales."""
+    ssr, n, rank = _own_fit(model, Jf, r, rows, tau)
+    return ssr / (n - rank) if n > rank and ssr > 0 else fallback
+
+
 def _split_standard_error(X, j: int, rows, tau: float) -> float:
     """SE of parameter j from the other curves (amendment 6a): the rows ``rows`` take their own copy of j, every other
     row keeps j, every other parameter is shared; j's standard error from that split information with amendment 5e's
@@ -1947,7 +1955,7 @@ def _curve_blocks(model: "_Model", parameters, J, r, model_values, unc: dict, se
     # the parameter and every other parameter shared)
     unc["one_curve"] = {}
     v = np.ones(m) if absolute or extra is None or extra.get("scale") is None else \
-        np.array([extra["scale"][cv.index] for cv in model.curves])[rc]
+        np.array([_flag_scale(model, Jf, r, rc == cv.index, tau, extra["scale"][cv.index]) for cv in model.curves])[rc]
     X = (Jf / sw[:, None]) / np.sqrt(v)[:, None]
     for a, j in enumerate(free):
         alone = [cv for cv, b in zip(model.curves, blocks) if j in cv.takes and names[j] not in b["unseen"]]
