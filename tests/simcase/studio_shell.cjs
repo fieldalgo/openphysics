@@ -134,7 +134,7 @@ test('held sides with values: shown, edited, switched in unit, and never changed
   [()=>M.setHeld(doc,'left',['ux'],{ux:'0.5'}),/Write the unit of ux of the side left with its value, such as 0.1 mm/],
   [()=>M.setHeld(doc,'left',['ux'],{ux:'1 cm'}),/cm is not a unit of ux of the side left/],[()=>M.setHeld(doc,'left',['ry'],{ry:'1 mm'}),/mm is not a unit of ry/]])assert.throws(f,re);
  assert.equal(M.documentText(doc),text);
- e.held.left={ux:{value:1,unit:'mm'}};assert.throws(()=>M.entryOf(doc),/held\.left\.ux of this document is/);
+ for(const v of [{value:'1 mm'},0]){e.held.left={ux:v};assert.throws(()=>M.entryOf(doc),/written as one text such as "0\.1 mm" or "5 deg": held\.left\.ux of this document is .*simcase does not read it either/);}
 });
 
 test('the record helpers: fields, components and the A1 facet are the record\'s own',()=>{
