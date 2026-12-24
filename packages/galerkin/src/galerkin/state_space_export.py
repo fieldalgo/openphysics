@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """State-space models as files: NumPy and MATLAB archives that can be read back, and Functional Mock-up Units for other tools.
 
-An archive holds numbers and one JSON text; reading it runs no code. The FMU is an FMI 3.0 Co-Simulation unit with C sources only, which
-the importing tool compiles.
+An archive holds numbers and one JSON text; reading it runs no code. The FMU is a Co-Simulation unit of FMI 3.0 or 2.0 with C sources only,
+which the importing tool compiles.
 """
 import errno
 import hashlib
@@ -15,12 +15,12 @@ import zipfile
 from contextlib import contextmanager
 from pathlib import Path
 from types import MappingProxyType
-from xml.sax.saxutils import quoteattr
+from xml.sax.saxutils import escape, quoteattr
 
 import numpy as np
 from scipy import io
 
-from . import _fmu_source
+from . import _fmu2_source, _fmu_source
 from .core.checks import finite_scalar
 from .state_space3d import StateSpaceModel
 from .structural_state_space3d import FORCES, MOTIONS, StructuralStateSpaceModel
@@ -235,7 +235,7 @@ def _c_table(name, values):
     return f"static const double {name}{size} = {body};\n"
 
 
-def _c_source(model, kind, identifier, start):
+def _c_source(model, kind, identifier, start, version):
     tables = {"input_matrix": model.input_matrix, "output_matrix": model.output_matrix, "input_start": start}
     if kind == "heat":
         tables |= {"decay_rate": model.decay_rate, "output_offset": model.output_offset, "initial_state": model.initial_state}
@@ -248,7 +248,7 @@ def _c_source(model, kind, identifier, start):
              "STEP": _fmu_source.HEAT_STEP if kind == "heat" else _fmu_source.STRUCTURE_STEP,
              # Last, since notes are free text: a mark in them stays as it is, and they cannot end the comment.
              "DESCRIPTION": _description(model, kind).replace("*/", "* /").replace("/*", "/ *")}
-    text = _fmu_source.SOURCE
+    text = _fmu_source.SOURCE if version == "3.0" else _fmu2_source.SOURCE
     for mark, value in marks.items():
         text = text.replace(f"@{mark}@", str(value).strip() + ("\n" if mark in ("DATA", "STEP") else ""))
     return text
@@ -263,17 +263,44 @@ def _description(model, kind):
     return ". ".join([text, *_notes(model.notes)])
 
 
+def _units(model):
+    lines = []
+    for unit in dict.fromkeys((*model.input_units, *model.output_units)):
+        base = " ".join(f'{name}="{power}"' for name, power in zip(("kg", "m", "s", "K", "rad"), _UNITS[unit]) if power)
+        lines.append(f"    <Unit name={quoteattr(unit)}><BaseUnit {base}/></Unit>")
+    return ["  <UnitDefinitions>", *lines, "  </UnitDefinitions>"]
+
+
+def _model_description_2(model, kind, model_name, identifier, token, start):
+    """modelDescription.xml of FMI 2.0, whose lists of outputs count the variables from 1 and do not use value references."""
+    lines = ['<?xml version="1.0" encoding="UTF-8"?>',
+             f'<fmiModelDescription fmiVersion="2.0" modelName={quoteattr(model_name)} guid="{token}"',
+             f'  description={quoteattr(_description(model, kind))} generationTool="galerkin" variableNamingConvention="flat">',
+             f'  <CoSimulation modelIdentifier="{identifier}" canHandleVariableCommunicationStepSize="true" canNotUseMemoryManagementFunctions="true">',
+             f'    <SourceFiles><File name="{identifier}.c"/></SourceFiles>', "  </CoSimulation>", *_units(model),
+             '  <LogCategories><Category name="logStatusError" description="Errors"/></LogCategories>', "  <ModelVariables>",
+             '    <ScalarVariable name="time" valueReference="0" causality="independent" variability="continuous"><Real/></ScalarVariable>']
+    first = 1 + len(model.input_names)
+    for i, (name, unit) in enumerate(zip(model.input_names, model.input_units)):
+        lines.append(f'    <ScalarVariable name={quoteattr(name)} valueReference="{1 + i}" causality="input" variability="continuous">'
+                     f'<Real unit={quoteattr(unit)} start="{float(start[i])!r}"/></ScalarVariable>')
+    for i, (name, unit) in enumerate(zip(model.output_names, model.output_units)):
+        lines.append(f'    <ScalarVariable name={quoteattr(name)} valueReference="{first + i}" causality="output" variability="continuous" initial="calculated">'
+                     f'<Real unit={quoteattr(unit)}/></ScalarVariable>')
+    lines += ["  </ModelVariables>", "  <ModelStructure>"]
+    # No output depends on an input at the same instant.
+    for element in ("Outputs", "InitialUnknowns"):
+        unknown = [f'      <Unknown index="{1 + first + i}" dependencies=""/>' for i in range(len(model.output_names))]
+        lines += [f"    <{element}>", *unknown, f"    </{element}>"] if unknown else []
+    return "\n".join([*lines, "  </ModelStructure>", "</fmiModelDescription>", ""])
+
+
 def _model_description(model, kind, model_name, identifier, token, start):
-    used = dict.fromkeys((*model.input_units, *model.output_units))
     lines = ['<?xml version="1.0" encoding="UTF-8"?>',
              f'<fmiModelDescription fmiVersion="3.0" modelName={quoteattr(model_name)} instantiationToken="{token}"',
              f'  description={quoteattr(_description(model, kind))} generationTool="galerkin" variableNamingConvention="flat">',
-             f'  <CoSimulation modelIdentifier="{identifier}" canHandleVariableCommunicationStepSize="true"/>', "  <UnitDefinitions>"]
-    for unit in used:
-        base = " ".join(f'{name}="{power}"' for name, power in zip(("kg", "m", "s", "K", "rad"), _UNITS[unit]) if power)
-        lines.append(f"    <Unit name={quoteattr(unit)}><BaseUnit {base}/></Unit>")
-    lines += ["  </UnitDefinitions>", "  <ModelVariables>",
-              '    <Float64 name="time" valueReference="0" causality="independent" variability="continuous"/>']
+             f'  <CoSimulation modelIdentifier="{identifier}" canHandleVariableCommunicationStepSize="true"/>', *_units(model), "  <ModelVariables>",
+             '    <Float64 name="time" valueReference="0" causality="independent" variability="continuous"/>']
     for i, (name, unit) in enumerate(zip(model.input_names, model.input_units)):
         lines.append(f'    <Float64 name={quoteattr(name)} valueReference="{1 + i}" causality="input" unit={quoteattr(unit)} start="{float(start[i])!r}"/>')
     first = 1 + len(model.input_names)
@@ -286,16 +313,26 @@ def _model_description(model, kind, model_name, identifier, token, start):
     return "\n".join([*lines, "  </ModelStructure>", "</fmiModelDescription>", ""])
 
 
+def _build_description(identifier):
+    return "\n".join(['<?xml version="1.0" encoding="UTF-8"?>', '<fmiBuildDescription fmiVersion="3.0">',
+                      f'  <BuildConfiguration modelIdentifier="{identifier}">', '    <SourceFileSet language="C99">',
+                      f'      <SourceFile name="{identifier}.c"/>',
+                      # The names of a shared library have no prefix; the headers of FMI drop it when this is defined.
+                      '      <PreprocessorDefinition name="FMI3_OVERRIDE_FUNCTION_PREFIX" optional="true" '
+                      'description="Define it for a shared library, whose functions have no prefix"/>', "    </SourceFileSet>", "  </BuildConfiguration>",
+                      "</fmiBuildDescription>", ""])
+
+
 def export_fmu(model, path, *, model_name, input_start=None, version="3.0"):
-    """Write a model as a Functional Mock-up Unit for Co-Simulation, FMI ``version`` "3.0", with C sources and no binaries.
+    """Write a model as a Functional Mock-up Unit for Co-Simulation, FMI ``version`` "3.0" or "2.0", with C sources and no binaries.
 
     ``path`` ends in ``.fmu``. ``model_name`` appears in the importing tool. Inputs are constant over a communication step, as with
     ``simulate(..., hold=True)``, and the step is then exact for any size. ``input_start`` {input name: value} sets inputs before the tool
     does; it is needed for ambient temperatures, whose start would otherwise be 0 K, and is 0 for the others.
     """
     kind = _kind(model)
-    if version != "3.0":
-        raise ValueError(f"version {version!r} of FMI is not supported; use '3.0'")
+    if version not in ("3.0", "2.0"):
+        raise ValueError(f"version {version!r} of FMI is not supported; use '3.0' or '2.0'")
     if Path(path).suffix.lower() != ".fmu":
         raise ValueError(f"path must end in .fmu, got {str(path)!r}")
     if not isinstance(model_name, str) or not model_name.strip() or not model_name.isprintable():
@@ -318,19 +355,17 @@ def export_fmu(model, path, *, model_name, input_start=None, version="3.0"):
     start = np.array([finite_scalar(given.get(name, 0.0), f"input_start[{name!r}]") for name in model.input_names])
     identifier = re.sub(r"\W", "_", model_name, flags=re.ASCII)
     identifier = identifier if identifier[0].isalpha() else "m" + identifier
-    source = _c_source(model, kind, identifier, start)
+    source = _c_source(model, kind, identifier, start, version)
+    describe = _model_description if version == "3.0" else _model_description_2
     # The token ties the description to the code: it changes with either.
-    draft = _model_description(model, kind, model_name, identifier, "", start)
+    draft = describe(model, kind, model_name, identifier, "", start)
     token = "{" + hashlib.sha256((source + draft).encode()).hexdigest() + "}"
-    build = "\n".join(['<?xml version="1.0" encoding="UTF-8"?>', '<fmiBuildDescription fmiVersion="3.0">',
-                       f'  <BuildConfiguration modelIdentifier="{identifier}">', '    <SourceFileSet language="C99">',
-                       f'      <SourceFile name="{identifier}.c"/>',
-                       # The names of a shared library have no prefix; the headers of FMI drop it when this is defined.
-                       '      <PreprocessorDefinition name="FMI3_OVERRIDE_FUNCTION_PREFIX" optional="true" '
-                       'description="Define it for a shared library, whose functions have no prefix"/>', "    </SourceFileSet>", "  </BuildConfiguration>",
-                       "</fmiBuildDescription>", ""])
-    files = {"modelDescription.xml": _model_description(model, kind, model_name, identifier, token, start),
-             "sources/buildDescription.xml": build, f"sources/{identifier}.c": source.replace("@TOKEN@", token)}
+    if version == "3.0":
+        extra = {"sources/buildDescription.xml": _build_description(identifier)}
+    else:
+        marks = {"ID": identifier, "NAME": escape(model_name), "DESCRIPTION": escape(_description(model, kind))}
+        extra = {"documentation/index.html": re.sub("@(ID|NAME|DESCRIPTION)@", lambda mark: marks[mark[1]], _fmu2_source.NOTES)}
+    files = {"modelDescription.xml": describe(model, kind, model_name, identifier, token, start), **extra, f"sources/{identifier}.c": source.replace("@TOKEN@", token)}
     with _replacing(path) as file, zipfile.ZipFile(file, "w", zipfile.ZIP_DEFLATED) as archive:
         for name, text in files.items():
             # A fixed date: the same model gives the same file.

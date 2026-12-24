@@ -37,7 +37,10 @@ export_fmu(model, "plate.fmu", model_name="plate", input_start={"air": 300.0})
 
 ## FMU
 
-`export_fmu`는 **Co-Simulation용 FMI 3.0 FMU를 C 소스만 넣고 실행 파일 없이** 만듭니다. 가져오는 도구가 컴파일할 수 있어야 합니다.
+`export_fmu`는 **Co-Simulation용 FMI 3.0 또는 2.0 FMU를 C 소스만 넣고 실행 파일 없이** 만듭니다. 가져오는 도구가 컴파일할 수 있어야 합니다.
+
+- **도구가 읽으면 기본값인 3.0을, 아니면 `version="2.0"`을 쓰십시오.** 둘은 비트까지 같은 값을 냅니다. 2.0 FMU에는 공유 라이브러리를 직접 만드는 명령이 적힌 `documentation/index.html`도
+  들어 있습니다. FMI 2.0을 읽는 도구가 모두 소스를 컴파일하지는 않습니다.
 
 - 입력과 출력의 이름과 단위는 모델과 같습니다.
 - **입력은 통신 간격 동안 일정합니다.** `simulate(..., hold=True)`와 같습니다. 그러면 간격이 얼마이든, 간격이 변해도 계산은 정확합니다. 매끄럽게 변하는 입력은 그 변화를 따라갈 만큼
@@ -48,13 +51,14 @@ export_fmu(model, "plate.fmu", model_name="plate", input_start={"air": 300.0})
 - 유한한 수가 아닌 입력과, FMU가 도달한 시각에서 시작하지 않는 간격은 거부합니다.
 - `input_start`는 도구가 값을 주기 전의 입력입니다. 주위 온도에는 반드시 주어야 합니다. 주지 않으면 0 K에서 시작하기 때문입니다. 다른 입력은 0에서 시작합니다.
 - C 파일은 C99 수학 함수 말고는 라이브러리가 필요 없습니다. galerkin의 Apache-2.0 고지가 들어 있습니다. 표준이 요구하는 대로 FMI 헤더는 넣지 않습니다.
-  FMI 함수의 선언은 FMI 3.0.2의 `fmi3FunctionTypes.h`(2-Clause BSD)에서 생성했고 그 고지는 C 파일에 있습니다.
+  FMI 함수의 선언은 FMI 3.0.2의 `fmi3FunctionTypes.h`나 FMI 2.0.5의 `fmi2FunctionTypes.h`(2-Clause BSD)에서 생성했고 그 고지는 C 파일에 있습니다.
   [제3자 구성 요소](../../third-party.md#데이터와-출판-수치)를 보십시오.
-- Model Exchange, 상태 저장과 복원, 도함수, FMI 2.0은 지원하지 않습니다.
+- 거부한 호출이나 단계 뒤에도 FMU는 바뀌지 않은 상태에서 계속합니다. 입력 때문에 상태가 무한대나 숫자가 아닌 값이 되면 초기화해야 합니다.
+- Model Exchange, 상태 저장과 복원, 도함수는 지원하지 않습니다.
 
 ## 검증
 
-판정 기준은 첫 실행 전에 등록했습니다. 시험은 `tests/galerkin/test_state_space_export.py`입니다.
+판정 기준은 첫 실행 전에 등록했습니다. 시험은 `tests/galerkin/test_state_space_export.py`이고, FMI 2.0은 `test_state_space_export_fmi2.py`입니다.
 
 | 경우 | 측정 | 판정 기준 |
 |---|---|---|
@@ -62,11 +66,14 @@ export_fmu(model, "plate.fmu", model_name="plate", input_start={"air": 300.0})
 | C 텍스트의 모든 수를 Python에서 다시 읽음 | 모델과 같음 | 같음 |
 | 컴파일한 C와 `simulate`, 고르지 않은 200단계, 출력마다 그 범위에 대해 | 9.2e-15 | 1e-12 |
 | 컴파일한 C, 강체부터 큰 감쇠까지 단일 모드 12개, 간격 10가지, 40자리 계산과 비교 | 6.9e-14 | 1e-12 |
-| FMPy 0.3.32에서 FMU 3개: 검사 | 메시지 없음 | 메시지 없음 |
+| FMI 2.0, 컴파일한 C와 `simulate`, 고르지 않은 200단계 | 4.7e-15 | 1e-12 |
+| FMI 2.0과 3.0, 같은 단계 | 비트까지 같음 | 비트까지 같음 |
+| FMPy 0.3.32에서 버전마다 FMU 3개: 검사 | 메시지 없음 | 메시지 없음 |
 | 같은 FMU: 고르지 않은 300단계의 시뮬레이션과 `simulate` | 9.8e-15 | 1e-9 |
 
 - **컴파일한 C는 Windows에서 확인하지 않았습니다.** Windows의 시험 환경에는 C 컴파일러가 없습니다. Linux와 macOS에서는 시험이 `cc`로 컴파일해 실행합니다. 지금까지는 Linux에서만
   실행했고(GCC와 Clang), macOS의 실행 결과는 아직 읽지 않았습니다.
-- FMPy는 시험이 아니라 별도 연구에서 실행했습니다. 두 XML 파일은 FMI 3.0.2의 스키마도 통과합니다.
+- FMPy는 시험이 아니라 별도 연구에서 실행했습니다. XML 파일은 FMI 3.0.2와 2.0.5의 스키마도 통과합니다. 2.0.5의 헤더로 컴파일하면 GCC와 Clang에서 경고가 없고,
+  표준의 함수 44개만 정확히 정의합니다.
 - `.mat` 파일은 SciPy로만 다시 읽었고 MATLAB으로는 읽어 보지 않았습니다.
 - **다른 도구는 시험하지 않았습니다.** Simulink, OpenModelica 등이 소스만 든 FMU를 가져오는지는 확인하지 않았습니다.
