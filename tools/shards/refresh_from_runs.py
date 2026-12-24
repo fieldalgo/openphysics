@@ -20,7 +20,8 @@ With --times and five or more recent runs, of any branch, it only gives every fi
 them, which keeps the parts even as the suite changes. List the slow tests first.
 
 With --main and full runs of main it only corrects the times of the listed tests and of whole files. It reads the installed
-parts too, so that every test was timed on two runners, and takes out how fast each runner was. Without --main or --times the runs have to be of pull requests: on main the listed tests
+parts too, so that most tests were timed on two runners, takes out how fast each runner was, and averages the runs given; of a
+test that changed only the runs since then count. Without --main or --times the runs have to be of pull requests: on main the listed tests
 do the work that the others of their file share.
 """
 import argparse
@@ -110,7 +111,7 @@ def main(argv=None):
         return
     with tempfile.TemporaryDirectory(prefix="openphysics-shard-runs-") as directory:
         folders = []
-        for run in args.runs:
+        for run in sorted(set(args.runs), key=int):  # oldest first
             folder = Path(directory) / run
             folder.mkdir()
             print(f"run {run}: {download(args.repository, run, folder, args.main)} parts")

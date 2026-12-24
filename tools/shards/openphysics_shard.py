@@ -1176,29 +1176,54 @@ def part_speeds(parts, rounds=20):
     return {part: speed.get(part, 1.0) for part in parts}
 
 
+def typical_times(runs):
+    """{test: the times to average} from {test: {number of the run: times}}, a higher number for a newer run.
+
+    A test changed when an older run differs from its newest one by more than MARGIN: only the runs since then count.
+    A test that the newest run of its file does not have is gone."""
+    newest, times = {}, {}
+    for name, by_run in runs.items():
+        file = name.split("::")[0]
+        newest[file] = max(newest.get(file, -1), *by_run)
+    for name, by_run in runs.items():
+        last = max(by_run)
+        if last < newest[name.split("::")[0]]:
+            continue
+        now = statistics.fmean(by_run[last])
+        times[name] = []
+        for number in sorted(by_run, reverse=True):
+            value = statistics.fmean(by_run[number])
+            if not now / MARGIN <= value <= now * MARGIN and max(now, value) >= 10:
+                break
+            times[name] += by_run[number]
+    return times
+
+
 def set_main_times(run_dirs, slow_tests=SLOW_TESTS, durations=DURATIONS, root=Path("."), piece=None):
     """Correct what full runs of main measure: the times of the listed tests and of the whole files.
     Return {name: (old, new)}.
 
     A run has every test twice, in a source part and in an installed one, each on its own runner, and the runners differ
-    by up to 1.7 times; part_speeds takes that out. A value measured twice or more stays when it is within CLOSE of
+    by up to 1.7 times; part_speeds takes that out, and typical_times averages the runs, given oldest first. A value measured twice or more stays when it is within CLOSE of
     the new one, and one measured once when it is within MARGIN. The times of the unlisted tests of a file with listed
     ones stay too: there the listed ones pay for the work they share."""
     data, table = read_table(slow_tests), read_table(durations)
-    parts = {}
-    for run_dir in run_dirs:
+    parts, run_of = {}, {}
+    for number, run_dir in enumerate(run_dirs):
         for xml_path in sorted(Path(run_dir).rglob("*.xml")):
             tests = parts.setdefault(xml_path, {})
+            run_of[xml_path] = number
             for case in ET.parse(xml_path).getroot().iter("testcase"):
                 file = _case_file(case.get("classname", ""), root)
                 if file is not None:
                     classes = case.get("classname").split(".")[len(Path(file).parts):]
                     name = "::".join([file, *classes, case.get("name")])
                     tests[name] = tests.get(name, 0.0) + float(case.get("time", 0) or 0)
-    speed, times = part_speeds(parts), {}
+    speed, runs = part_speeds(parts), {}
     for part, tests in parts.items():
         for name, value in tests.items():
-            times.setdefault(name, []).append(value / speed[part])
+            runs.setdefault(name, {}).setdefault(run_of[part], []).append(value / speed[part])
+    times = typical_times(runs)
     ran = data["tests"].keys() & times.keys()
     if 2 * len(ran) < len(data["tests"]):
         raise SystemExit(f"{len(ran)} of {len(data['tests'])} listed tests ran: these are no full runs of main")

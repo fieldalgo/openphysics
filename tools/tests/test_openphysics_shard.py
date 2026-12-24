@@ -809,6 +809,17 @@ def test_the_speed_of_each_runner_is_taken_out_of_the_times(tmp_path):
     assert speeds == {"x": pytest.approx(2 / 3), "y": pytest.approx(4 / 3), "z": 1.0}
 
 
+def test_several_runs_are_averaged_from_the_last_change_of_each_test():
+    runs = {"a.py::steady": {0: [90.0, 110.0], 1: [120.0], 2: [100.0]},
+            "a.py::faster": {0: [300.0], 1: [100.0], 2: [110.0]},          # changed after run 0
+            "a.py::back": {0: [100.0], 1: [300.0], 2: [100.0]},            # nothing before a change counts
+            "a.py::quick": {0: [0.1], 2: [0.5]}, "a.py::gone": {0: [50.0], 1: [50.0]},
+            "a.py::new": {2: [70.0]}, "b.py::only_older": {1: [40.0]}}
+    assert {name: sorted(values) for name, values in shard.typical_times(runs).items()} == {
+        "a.py::steady": [90.0, 100.0, 110.0, 120.0], "a.py::faster": [100.0, 110.0], "a.py::back": [100.0],
+        "a.py::quick": [0.1, 0.5], "a.py::new": [70.0], "b.py::only_older": [40.0]}
+
+
 def cad_suite(tree):
     """A suite in which test_cad.py runs the worker and test_hidden.py does too, unlisted."""
     plugin = tree / "plugin"
