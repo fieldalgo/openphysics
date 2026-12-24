@@ -46,9 +46,7 @@ class System:
         self.problem, self.n2, self.nv = problem, problem.n2, problem.nv
         mesh = problem.mesh
         self.tets = mesh.tets
-        values, deriv = adapter.tet10_basis(_POINTS)                             # (Q, 10), (Q, 10, 4)
-        self.values = values
-        self.deriv = deriv
+        self.values = adapter.tet10_basis(_POINTS)[0]                            # (Q, 10)
         self.scale = 6*problem.volumes*density                                    # (T,)
         self.weights = _WEIGHTS[None, :]*(6*problem.volumes*density)[:, None]   # (T, Q)
         self.density = density
