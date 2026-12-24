@@ -211,3 +211,40 @@ def transient_mesh_errors(result) -> dict:
                              for part, n, error in _currents(row, scale * volts)], where, e.names)
         _worst(found, "loss", [(_size(error) / most[n], _region(n), error) for n, (_value, error) in lost.items()], where, e.names)
     return found
+
+
+def electrostatic_mesh_errors(result, alone) -> dict:
+    """``{"charge" | "capacitance" | "energy": (the largest estimated relative error, what it is of, the region that adds most to it,
+    that region's share)}`` of an ``em.electrostatics3d`` result.
+
+    ``alone(name)`` is the potential (N,) with one conductor at 1 V and the others at 0 V, from the factor of the solve; None after an
+    iteration that factored nothing, and then the energy alone is judged. The energy of the mesh is too large by the energy of
+    the error itself."""
+    from scipy.constants import epsilon_0
+    e, found = _Estimate(result), {}
+    weight = epsilon_0 * e.table(result.solver_arguments["relative_permittivity"])
+    off = e.off(e.field(result.electric_potential))
+    energy = result.stored_energy
+    if not energy > 0:
+        return found
+    error = e.product(off, off, weight) / 2
+    _worst(found, "energy", [(_size(error) / energy, "the stored energy", error)], "", e.names)
+    if alone is None:
+        return found
+    *others, last = e.conductors
+    smooth, rest = {}, np.zeros_like(off)
+    for n in others:
+        smooth[n] = e.off(e.field(alone(n)))
+        rest -= smooth[n]
+    smooth[last] = rest                         # all of them at 1 V make no field
+    row = {n: (float(result.solved.charge[n]), e.product(off, smooth[n], weight)) for n in e.conductors}
+    _worst(found, "charge", [(part, f"the charge of {n!r}", error) for part, n, error in _currents(row, 0.0)], "", e.names)
+    names, matrix = result.matrix_conductors, result.capacitance_matrix
+    parts = []
+    for i, a in enumerate(names):
+        for j, b in enumerate(names[i:], i):
+            if abs(matrix[i, j]) > SMALL * np.sqrt(abs(matrix[i, i] * matrix[j, j])):
+                error = e.product(smooth[a], smooth[b], weight)
+                parts.append((_size(error) / abs(matrix[i, j]), f"the capacitance matrix's entry {a!r}, {b!r}", error))
+    _worst(found, "capacitance", parts, "", e.names)
+    return found
