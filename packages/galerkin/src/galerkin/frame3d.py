@@ -37,6 +37,7 @@ from .core.eigen import arpack_rng
 from ._pivot_check import pivots_accepted as _pivots_accepted
 from ._public import ResultSurface, refuse_text
 from ._plate_common import refine
+from ._stress_level import stress_level
 from ._structural_eigen import lowest_modes
 
 __all__ = ["COMPONENTS", "BUCKLING_ELEMENTS_PER_MEMBER", "Section", "rectangle_section", "circle_section", "tube_section", "i_section",
@@ -1660,22 +1661,28 @@ def _geometric(model, ends, loads, torsional_buckling=True, bent=True):
 
 
 def _stress_limit(model, pre):
-    """The load factor at which the largest principal stress of the static state reaches its member's Young's modulus.
+    """The load factor at which the stress of the static state reaches Young's modulus, measured by ``stress_level`` as for
+    3D solids.
 
-    The stress is N/A and that of the moments at the section points (at the radii of gyration for a section without any),
-    with the shear stress of the torque taken as T/sqrt(J A): 1.4 times too small for a circle, 1.7 for a thin strip. The
-    shear forces are left out."""
-    worst = 0.0
+    The stress of a section is the largest principal one of N/A and the moments at the section points (at the radii of
+    gyration for a section without any), with the shear stress of the torque taken as T/sqrt(J A): 1.4 times too small for a
+    circle, 1.7 for a thin strip. The shear forces are left out."""
+    ratios, volumes = [], []
+    fine = np.linspace(0.0, 1.0, 101)
     for i, member in enumerate(model.members):
-        sec = member.section
+        sec, x = member.section, pre.position[i]
         area, (iy, iz) = sec.cross_section_area, sec.second_moment_of_area
         y, z = sec.section_points.T if len(sec.section_points) else (
             np.sqrt(iz / area) * np.array([1, 1, -1, -1]), np.sqrt(iy / area) * np.array([1, -1, 1, -1]))
         my, mz = pre.bending_moment[i][:, :1], pre.bending_moment[i][:, 1:]
         half = 0.5 * np.abs(pre.normal_force[i][:, None] / area - mz * y / iz + my * z / iy)
         shear = pre.torsional_moment[i][:, None] / math.sqrt(sec.torsion_constant * area)
-        worst = max(worst, float(np.max(half + np.hypot(half, shear))) / member.youngs_modulus)
-    return 1.0 / worst if worst > 0 else math.inf
+        at_stations = np.max(half + np.hypot(half, shear), axis=1) / member.youngs_modulus
+        ratio = np.interp(fine, x / x[-1], at_stations)
+        ratios.append(0.5 * (ratio[1:] + ratio[:-1]))
+        volumes.append(np.full(len(fine) - 1, area * x[-1] / (len(fine) - 1)))
+    level = stress_level(np.concatenate(ratios), np.concatenate(volumes))
+    return 1.0 / level if level > 0 else math.inf
 
 
 def _definite(matrix):
@@ -1706,8 +1713,8 @@ def solve_frame_buckling_3d(nodes, members, *, held=None, prescribed=None, force
     leaves the second term out; with the default, ask for more modes
     than the member has free twist unknowns, or read ``torsion_energy_fraction`` to tell the modes apart.
 
-    A frame whose lowest factor would take the largest stress of the static state beyond Young's modulus is refused as one
-    that does not buckle (``_stress_limit``)."""
+    Beyond the load at which the static stress reaches Young's modulus linear buckling has no meaning, so a frame whose
+    lowest factor is larger is refused (``_stress_limit``)."""
     need_alpha = temperature_change is not None or temperature_gradient is not None
     model = _Model(nodes, members, need_alpha=need_alpha)
     h = _held(held, model.n)
@@ -1730,8 +1737,9 @@ def solve_frame_buckling_3d(nodes, members, *, held=None, prescribed=None, force
     # K + lambda K_G is positive definite up to the lowest factor. A factor beyond the limit follows the subdivision of
     # the members, not the frame, and the search for it can take minutes.
     limit = _stress_limit(model, pre)
-    nothing = ("no positive load factor: the loads do not buckle the frame before its largest stress reaches Young's modulus"
-               + (f", at {limit:.4g} times the loads" if math.isfinite(limit) else ""))
+    nothing = ("no positive load factor: the loads do not buckle the frame" if math.isinf(limit) else
+               f"no positive load factor up to {limit:.3g}, the load at which the stress of the frame reaches Young's modulus: "
+               "linear buckling has no meaning beyond it, and a larger factor of the discrete equations is not returned")
     if n > 3000 and math.isfinite(limit) and _definite(ks + limit * gs):
         raise ValueError(nothing)
     if n <= 3000:
