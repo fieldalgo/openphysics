@@ -170,9 +170,9 @@ def _length(value) -> str:
     return f"{value / scale:.2g} {unit}"
 
 
-def warn(doc, found, *, maximum_step, stress) -> None:
+def warn(doc, found, *, maximum_step, stress, linear=False) -> None:
     """Append ``W-EXPOSURE-MESH`` and, for a given ``maximum_step`` that is too long, ``W-STEP-UNBOUNDED``. Times are
-    counted from the first study time."""
+    counted from the first study time. ``linear``: the stress is on four-node tetrahedra."""
     from physmat.units import Diagnostic
     coarse = [r for r in found if r.coarse_mesh]
     if coarse:
@@ -181,10 +181,12 @@ def warn(doc, found, *, maximum_step, stress) -> None:
                 f"{max(100 * worst.excess, 1):.2g} % too high")
         doc.diagnostics.append(Diagnostic(
             MESH_CODE, "mesh.element_size",
-            f"the moisture taken up {_times(coarse, len(found))} is too high{', and so is its swelling' if stress else ''}"
+            f"the moisture taken up {_times(coarse, len(found))} is too high{', and so is its swelling, while the largest stress at the surface can be too low' if stress else ''}"
             f": by estimate up to about {much}, at t = {worst.time:.4g} s. The elements at the surface fill at once, and "
             f"the moisture has not yet gone deeper than they are. For t = {first.time:.4g} s region {first.region} needs an "
-            f"element_size of about {_length(first.element_size)}, 0.6 sqrt(D t); or do not use these times"))
+            f"element_size of about {_length(first.element_size)}, 0.6 sqrt(D t); or do not use these times"
+            + (". A part that bends is also too stiff on linear tetrahedra, and its bending can come out too small instead: use "
+               "element_order 2" if stress and linear else "")))
     long = [r for r in found if r.long_step] if maximum_step is not None else []
     if long:
         worst = max(long, key=lambda r: r.step)
