@@ -40,6 +40,11 @@
 | `traction`, `gauge_pressure`, `body_force_density`, `surface_charge_density` | 같은 위상의 하중 진폭, `piezoelectric.static3d`와 같음 |
 | `element_order` | 1(기본) 또는 2 |
 
+**굽는 것에는 `element_order: 2`를 쓰십시오.** 차수 1에서는 절반 이상의 진동수에서 선형 사면체가 지나치게 뻣뻣하면 `W-P1-LOCKING`이 납니다. c^E에 변형률을 곱한
+값으로 잰 [추정](../galerkin/structural_harmonic3d.md#선형-사면체가-지나치게-뻣뻣할-때)이 5 %를 넘거나, [층마다의 고른 변형](../galerkin/stress_recovery.md#고른-변형이-가린-나머지)을 빼고
+나머지를 관성과 견준 값이 17 %를 넘는 진동수를 셉니다. 한 진동수에서 같은 메시의 10절점 사면체와 10 % 넘게 다른 새 띠와 패치 122개 가운데 119개를 알렸고, 조용했던
+셋은 두께에 요소가 6개와 8개인 한 겹 띠로 11~18 % 틀렸습니다. 2 % 안으로 맞은 44개 가운데 4개에도 경고가 났습니다.
+
 이름으로 거부: 점성 감쇠 키(`loss_factor`, `damping_ratio`, `mass_proportional_damping_coefficient`,
 `stiffness_proportional_damping_coefficient`; 메시지가 재료 손실을 알려 줌), 항목 안의 재료 손실 키, `mode_count`, `ground_electrodes`,
 `terminal_electrode`(모드 타입의 키), `prescribed_displacement`, `prescribed_electric_potential`, 항목 안의 재료 키,

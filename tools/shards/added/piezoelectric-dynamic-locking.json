@@ -1,0 +1,8 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/galerkin/test_piezoelectric_dynamic_locking.py": 3.0,
+   "tests/simcase/test_piezoelectric_dynamic_locking_diagnostic.py": 2.0
+  }
+ }
+}
