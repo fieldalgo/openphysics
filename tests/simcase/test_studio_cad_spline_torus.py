@@ -115,6 +115,23 @@ def test_a_contact_on_a_loosely_fitted_torus_between_independent_bodies_is_refus
     assert [c["surface"] for c in meshed["plc"]["curved"] if c["tag"] == "~body3|body24"] == ["torus"]
 
 
+def test_a_contact_on_a_loosely_fitted_torus_in_the_hole_its_copy_cut_is_shared(worker):
+    """Section 6.3: a block cut with a second import of the band, the band wholly inside it. The two imports are one solid to
+    the last bit, so the hole's wall is the band's face, sampled on its spline once."""
+    doc = band(20.014, second_import)
+    doc["workplanes"] = [E.wp(30, -30)]
+    doc["commands"] += [E.rect("s22", "wp30", -10, -10, 250, 250, "B"), E.ext("e23", "s22", "body24", "new", 60),
+                        {"op": "boolean", "id": "b25", "body": "body24", "operation": "cut", "tools": ["body21"]}]
+    reply = plc(worker, doc, 0.02)
+    assert reply.get("ok") is not False, reply
+    curved = [c for c in reply["plc"]["curved"] if c["surface"] == "torus"]
+    assert [(c["tag"], c["sampling"]) for c in curved] == [("~body3|body24", "projection")]
+    assert curved[0]["deviation_mm"] <= 0.02
+    # the whole surface of the band is the contact
+    table = next(b for b in reply["bodies"] if b["id"] == "body3")["face_table"]
+    assert abs(reply["contacts"][0]["area_mm2"] / sum(f["area_mm2"] for f in table) - 1) < 1e-9
+
+
 def test_a_plate_cut_by_a_well_fitted_torus_shares_its_edge_samples(worker):
     """The well-fitted band in a plate cut by its second import: the contact on the torus is meshed (an analytic face),
     and the plate's top edge across the band is one row of samples for both bodies, so neither face has a needle

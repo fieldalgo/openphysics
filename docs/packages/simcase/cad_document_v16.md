@@ -1040,6 +1040,13 @@ Where the kernel fails to imprint one body of a part on the other, or gives a pi
 refused `contact` with `cause` `"kernel"` and the two bodies. A region made by an enclosure or a cavity takes its
 contacts from its construction where that accounts for them, so it does not need that imprint.
 
+**A part in the hole its own copy cut.** Where a `boolean` `cut` made a body with a tool that is a body still in the
+part to the last bit (a second import of the same solid at the same place: every surface, curve, point and tolerance the
+same), and neither has changed since, the walls of the hole are that body's faces. Their contact is then found from the
+faces themselves, without the imprint, and the two are not independent for the rule of `"loose_torus"`. The pieces and
+areas are those of the imprint. This needs the body to stand wholly inside the box of the other and every contact face to
+be whole on both; any other pair, a copy that was moved, scaled or repaired among them, is imprinted.
+
 This does not close a gap. Free-form faces that agree only to 1e-6 mm or worse, as in files written with few digits, are
 not one surface: faces apart by that much are not found as a contact and `gap` refuses them, faces that press into each
 other are an `overlap`, and between the limit above and about 1e-6 mm the refusal can also be `surface`. Cylinders and

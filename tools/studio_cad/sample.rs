@@ -4576,7 +4576,7 @@ mod tests {
         let around = kernel::box_solid(Vec3::new(-3., -3., -3.), Vec3::new(23., 13., 8.)).expect("a box");
         let region = kernel::boolean(&around, &body, kernel::api::BoolOp::Cut).expect("the cut").expect("a region");
         let bodies = [&body, &region];
-        let meeting = super::super::meeting(&bodies, &[Vec::new(), vec![0]]).unwrap_or_else(|_| panic!("the contacts"));
+        let meeting = super::super::meeting(&bodies, &[Vec::new(), vec![0]], &[]).unwrap_or_else(|_| panic!("the contacts"));
         let (part, air) = (own(&bodies, &meeting, 0), own(&bodies, &meeting, 1));
         assert!(part.paired == [true] && air.paired == [true]);
         assert_eq!(part.on_boundary[0].iter().filter(|&&on| on).count(), 6);
@@ -4590,9 +4590,9 @@ mod tests {
         let high = kernel::box_solid(Vec3::new(4., 3., 5.), Vec3::new(9., 7., 8.)).expect("a box");
         let post = kernel::cylinder(Vec3::new(15., 5., 5.), Vec3::new(0., 0., 1.), 2., 3.).expect("a cylinder");
         for bodies in [&[&low, &high][..], &[&low, &high, &post][..]] {
-            let kept = super::super::meeting(bodies, &vec![Vec::new(); bodies.len()]).unwrap_or_else(|_| panic!("the contacts"));
+            let kept = super::super::meeting(bodies, &vec![Vec::new(); bodies.len()], &[]).unwrap_or_else(|_| panic!("the contacts"));
             assert_eq!(kept.imprints.keys().copied().collect::<Vec<_>>(), [(0, 1), (1, 0), (2, 0)][..bodies.len()]);
-            let again = super::Meeting { imprints: Default::default(), ..super::super::meeting(bodies, &vec![Vec::new(); bodies.len()]).unwrap_or_else(|_| panic!("the contacts")) };
+            let again = super::Meeting { imprints: Default::default(), ..super::super::meeting(bodies, &vec![Vec::new(); bodies.len()], &[]).unwrap_or_else(|_| panic!("the contacts")) };
             for i in 0..bodies.len() {
                 let of = |m: &super::Meeting| super::cut_with_neighbours(bodies, m, i, 1e-5).unwrap_or_else(|e| panic!("{e}"));
                 let (one, two) = (of(&kept), of(&again));
