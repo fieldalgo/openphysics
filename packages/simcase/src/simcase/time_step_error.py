@@ -69,8 +69,9 @@ def _derivative(rate, spacing, last=1):
 
 
 def time_step_note(time, values, *, span, path="study.time", what="value", unit="", scheme="backward_euler", memory=None,
-                   exact=None, limit=ERROR_LIMIT):
-    """The ``Diagnostic`` for a history whose largest estimate exceeds ``limit`` times ``span``, or None."""
+                   exact=None, limit=ERROR_LIMIT, changing=False):
+    """The ``Diagnostic`` for a history whose largest estimate exceeds ``limit`` times ``span``, or None. ``changing``: what
+    drives the history changes during it, so that the estimate is told as a most."""
     from physmat.units import Diagnostic
     error = np.abs(time_error(time, values, scheme=scheme, memory=memory, exact=exact)).reshape(len(time), -1)
     k = int(np.argmax(error.max(axis=1)))
@@ -78,7 +79,7 @@ def time_step_note(time, values, *, span, path="study.time", what="value", unit=
     if not worst > limit * span:
         return None
     step = float(time[k] - time[k - 1])
-    about = "up to" if len(time) == 2 else "an estimated"
+    about = "at most about" if changing or len(time) == 2 else "an estimated"
     order = 1 if scheme == "backward_euler" else 2
     advised = step * (0.4 * limit * span / worst) ** (1 / order)
     return Diagnostic(CODE, path, (

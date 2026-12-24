@@ -86,6 +86,12 @@ def add_range_note(docs, p, time, temperature, nodes, cells, diffusivity):
         add_late(doc, note)
 
 
+def _changing(p):
+    """Whether a prescribed temperature changes after the first step, or a source is switched on or off."""
+    series = (np.atleast_1d(np.asarray(v, dtype=float))[1:] for v in (p.get("prescribed_temperature") or {}).values())
+    return p.get("heat_source_window") is not None or any(len(v) and np.ptp(v) > 0 for v in series)
+
+
 def add_time_note(docs, p, time, temperature, nodes, diffusivity, held):
     """Append ``W-TIME-STEP`` (``time_step_error``) to each document that does not hold it yet. ``held``: the nodes whose
     temperature is given; with any, heat crosses the body to them within 4 d^2 / (pi^2 k / (rho c)), d its diagonal."""
@@ -97,6 +103,7 @@ def add_time_note(docs, p, time, temperature, nodes, diffusivity, held):
     memory = 4 * float(np.sum(np.ptp(nodes, axis=0) ** 2)) / (np.pi ** 2 * float(np.min(diffusivity))) if given.any() else None
     lowest, highest = (float(v[-1]) for v in _limits(p, temperature))
     span = max(float(temperature.max()), highest) - min(float(temperature.min()), lowest)
-    note = time_step_note(time, temperature, span=span, what="temperature", unit="K", memory=memory, exact=given)
+    note = time_step_note(time, temperature, span=span, what="temperature", unit="K", memory=memory, exact=given,
+                          changing=_changing(p))
     for doc in docs if note is not None else ():
         add_late(doc, note)
