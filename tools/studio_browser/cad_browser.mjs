@@ -2984,8 +2984,8 @@ try {
     const en = result.en ?? {}, ko = result.ko ?? {};
     const range = t => { const m = (t ?? '').match(/(\d[\d.]*)–(\d[\d.]*) K/); return m ? [Number(m[1]), Number(m[2])] : null; };
     check('HE Estimate size beside Run steady heat, with no study: the steady heat run\'s tetrahedra, nodes, memory and time against the limits, in English and Korean',
-      /^About [\d,]+ tetrahedra, [\d,]+ nodes, [\d,]+ MB and [\d,]+ s \(limits 600,000 tetrahedra, [\d,]+ MB, [\d,]+ s\)\.$/.test(en.estimate ?? '')
-      && /^사면체 약 [\d,]+개, 절점 [\d,]+개, [\d,]+ MB, [\d,]+초\(한도 사면체 600,000개, [\d,]+ MB, [\d,]+초\)\.$/.test(ko.estimate ?? ''),
+      /^Up to about [\d,]+ tetrahedra, [\d,]+ nodes, [\d,]+ MB and [\d,]+ s \(limits 600,000 tetrahedra, [\d,]+ MB, [\d,]+ s\)\. These are upper figures, set so that a run is not refused late; a run usually needs less\.$/.test(en.estimate ?? '')
+      && /^많아야 사면체 약 [\d,]+개, 절점 [\d,]+개, [\d,]+ MB, [\d,]+초\(한도 사면체 600,000개, [\d,]+ MB, [\d,]+초\)\. 실행이 늦게 거부되지 않도록 넉넉히 잡은 수치이며, 실제 실행은 대개 이보다 적게 듭니다\.$/.test(ko.estimate ?? ''),
       {en: en.estimate, ko: ko.estimate, mesh: en.mesh});
     check('CP the customer\'s path: an imported plate cleaned up, in an air region, with materials, 300 K outside, meshed and run, in English and Korean',
       result.made && /^Imported 1 solid from cp-plate\.step into the new model cp-plate: body3\./.test(en.imported?.message ?? '')
@@ -3637,7 +3637,7 @@ try {
       /Second-order elements: about [\d,]+ unknowns/.test(en.fits?.text ?? '') && /At first order: about [\d,]+ MB and [\d,.]+ s\.$/.test(en.fits.text) && en.fits.button === null
       && en.over?.refused === 'true' && /unknowns/.test(en.over.text) && /At first order: about [\d,]+ MB and [\d,.]+ s\.$/.test(en.over.text) && en.over.button === 'Solve at first order'
       && en.after?.order === '1' && en.after.button === false
-      && en.again?.refused === 'false' && !/At first order/.test(en.again.text) && /^About [\d,]+ tetrahedra/.test(en.again.text)
+      && en.again?.refused === 'false' && !/At first order/.test(en.again.text) && /^Up to about [\d,]+ tetrahedra/.test(en.again.text)
       && /1차이면 약 [\d,]+ MB, [\d,.]+초입니다\.$/.test(ko.over?.text ?? '') && ko.over.button === '1차로 풀기' && ko.after?.order === '1',
       result);
   }
