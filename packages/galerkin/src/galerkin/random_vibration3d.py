@@ -21,6 +21,7 @@ from .core.checks import optional_nonnegative_scalar, positive_integer, real_arr
 __all__ = ["RandomVibration3DResult", "solve_random_vibration_3d"]
 
 _GRID_LIMIT = 2_000_000
+_DENSITY_STEP = 0.2    # the largest change of ln(density) from one grid point to the next: its power within 0.4 %
 _GRID_RATIO = 0.1    # with 8 points per bandwidth, RMS of one mode within 1e-4 of the closed form from here to a ratio of 50
 
 
@@ -89,7 +90,7 @@ def _interpolate_loglog(knots, values, frequency):
     return result
 
 
-def _automatic_grid(knots, smallest_ratio, points):
+def _automatic_grid(knots, smallest_ratio, points, values=None):
     # A wide response still has to be resolved over its decades: above this ratio the grid stays as fine as at it.
     smallest_ratio = min(smallest_ratio, _GRID_RATIO)
     ratio = 1 + 2 * smallest_ratio / points
@@ -98,7 +99,11 @@ def _automatic_grid(knots, smallest_ratio, points):
         raise ValueError(f"the automatic frequency grid would need {count} points; integrate on the given "
                          "frequency points (points_per_half_power_bandwidth=None) or raise the smallest damping ratio")
     grid = knots[0] * ratio ** np.arange(count + 1)
-    grid = np.concatenate([grid[grid < knots[-1]], knots])
+    # Where the density climbs or falls steeply the response follows it: more points between those two breakpoints.
+    climb = np.zeros(knots.size - 1) if values is None else np.abs(np.diff(np.log(values)))
+    steep = climb * np.minimum(1.0, np.log(ratio) / np.diff(np.log(knots))) > _DENSITY_STEP
+    extra = [np.geomspace(knots[k], knots[k + 1], int(np.ceil(climb[k] / _DENSITY_STEP)) + 1)[1:-1] for k in np.flatnonzero(steep)]
+    grid = np.concatenate([grid[grid < knots[-1]], knots, *extra])
     return np.unique(grid)
 
 
@@ -237,7 +242,7 @@ def solve_random_vibration_3d(mesh, *, youngs_modulus, poisson_ratio, mass_densi
                      stiffness_proportional_damping_coefficient)
     participation = vectors.T @ load
 
-    grid = knots if points is None else _automatic_grid(knots, float(ratio.min()), points)
+    grid = knots if points is None else _automatic_grid(knots, float(ratio.min()), points, values)
     psd = _interpolate_loglog(knots, values, grid)
     weighted = _trapezoid_weights(grid) * psd
 
