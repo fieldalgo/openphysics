@@ -249,18 +249,22 @@ Celia 모래의 짠 기둥을 이틀 동안 깨끗한 비로 씻은 뒤, 지하�
   `distribution_coefficient`는 물리 항목의 `bulk_mass_density`(kg/m³, 값 하나)가 필요합니다.
 - `inflow_concentration`은 이름을 통해 들어오는 물의 농도이며 상수 또는 시간 표입니다. 지정 수두와 수위 이름, 비가
   있는 이름, 값이 표이거나 0보다 큰 유입 유속 이름마다 모든 화학종에 필요합니다(깨끗한 물은 0). 침출이나 배수 이름은
-  거부합니다. 표는 그 보간 함수로 넘기며 각 단계는 3점 Gauss–Legendre 평균을 씁니다. 한 단계에 들어오는 용질은 그
+  거부합니다. 표는 정확한 적분과 함께 넘기며 각 단계는 정확한 평균을 씁니다(사후, 검토: 3점 규칙은 점 사이의 펄스를 놓쳤습니다). 한 단계에 들어오는 용질은 그
   평균과 단계의 물의 곱이므로, 한 단계 안의 농도 펄스와 비 펄스는 따로 평균됩니다. `W-RICHARDS-STEP-PEAK`는 단계
   평균이 용질 부하 `∫ c q dt`의 1 %보다 많이 가리는 농도 표를 밝힙니다(단계마다 `|∫ c q dt − Δt c̄ q̄|`의 합, `q`는
-  그 이름의 물 표). 물 유입이 상수면 가려지는 것이 없습니다.
+  그 이름의 물 표). 평균이 정확하므로 물 유입이 상수면 가려지는 것이 없습니다. 농도는 `>= 0`입니다(`E-DOMAIN`).
 - 대기 이름에서 이 유형은 잠재 유속의 비 부분(투영한 `rainfall_rate`)을 따로 넘기므로 한 단계 안의 비와 증발도
   비의 염을 모두 남기며, 증발은 용질을 싣지 않습니다. `critical_pressure_head`보다 마른 절점에 내린 비는
   퇴적(`deposited_species_amount`)으로 두었다가 첫 물에 녹입니다.
 - 어떤 이름으로든 나가는 물은 그 자리 농도로 나갑니다. 바깥 방향 `inward_volumetric_flux`는 양수이며
   `I-RICHARDS-SOLUTE-WITHDRAWAL`이 알려 줍니다.
 - 진단: `I-RICHARDS-SOLUTE-SUBSTEPS`(어떤 단계가 Courant 한계 1에서 수송 부분 단계를 둘 이상 씀),
-  `W-RICHARDS-SOLUTE-DISPERSION`(흐름을 따라 또는 가로질러 수치 분산과 물리 분산의 비가 0.22를 넘음, 그 수와 함께),
-  `W-RICHARDS-SOLUTE-NEGATIVE`(농도가 가장 큰 값의 −1e-3 아래; 잘라내지 않음).
+  `W-RICHARDS-SOLUTE-DISPERSION`(흐름을 따라, 또는 농도가 흐름을 가로질러 변하는 곳에서 흐름을 가로질러 수치 분산과
+  물리 분산의 비가 0.22를 넘음, 그 수와 방향과 더해지는 넓이와 함께; 그리고 화학종에서, 증발하는 표면 아래 상류 기법의
+  척도가 0.2를 넘음, 그곳에 쌓인 염의 약 3 %: [엔진](../galerkin/richards_solute.md#결과와-경고)),
+  `W-RICHARDS-SOLUTE-RANGE`(화학종에서: 무엇도 올리거나 내릴 수 없는 곳에서 농도가 초기·유입·지정 값의 범위를 벗어남,
+  가파른 전선의 중앙 이류처럼), `W-RICHARDS-SOLUTE-NEGATIVE`(농도가 가장 큰 값의 −1e-3 아래; 잘라내지 않음). 비를 가져오는
+  이름만 `inflow_concentration`이 필요합니다.
 - 거부: 정상 해석의 블록; 모르는 키, 화학종, 이름; `retardation_factor`, `dispersivity`, `tortuosity`, `decay_rate`,
   `porosity`는 써야 할 키를 알려 주며 거부; 한 화학종에 대해 두 농도 맵에 모두 있는 이름; `kg/m^3`의 물질량
   농도(`E-UNIT-DIMENSION`)나 리터 단위(`E-UNIT-UNKNOWN`: 등록부는 `mol/m^3`과 `mmol/cm^3`을 읽음). 수송의 Courant

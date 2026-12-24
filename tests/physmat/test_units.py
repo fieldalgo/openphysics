@@ -1124,9 +1124,10 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # until then.
     # I-RICHARDS-SOLUTE-SUBSTEPS, I-RICHARDS-SOLUTE-WITHDRAWAL, W-RICHARDS-SOLUTE-DISPERSION and
     # W-RICHARDS-SOLUTE-NEGATIVE of flow.richards2d's solute block: 274, 179 and 37 until then.
-    assert len(codes) == 278
+    # W-RICHARDS-SOLUTE-RANGE of the same block (its review): 278 and 181 until then.
+    assert len(codes) == 279
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 58
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 181
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 182
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 39
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])

@@ -269,20 +269,24 @@ sand with clean rain for two days and then salts it again for ten days of evapor
 - `inflow_concentration` is the concentration of the water entering through a name, a constant or a time table. It is
   required, for every species, on each prescribed-head and water-level name, each name with rain, and each
   inward-flux name whose value is a table or above 0 (give 0 for clean water); a seepage or drainage name is refused.
-  A table is passed as its interpolant and each step takes its 3-point Gauss–Legendre mean; the solute entering in a
-  step is that mean times the step's water, so a concentration pulse and a rain pulse inside one step are averaged
-  separately. `W-RICHARDS-STEP-PEAK` names a concentration table whose step means hide more than 1 % of the solute
+  A table is passed with its exact integral, and each step takes its exact mean (post hoc, review: a 3-point rule
+  missed a pulse between its points); the solute entering in a step is that mean times the step's water, so a
+  concentration pulse and a rain pulse inside one step are averaged separately. `W-RICHARDS-STEP-PEAK` names a concentration table whose step means hide more than 1 % of the solute
   load `∫ c q dt` (the sum over the steps of `|∫ c q dt − Δt c̄ q̄|`, `q` the name's water table); with a constant
-  water inflow nothing is hidden.
+  water inflow nothing is hidden, since the means are exact. A concentration is `>= 0` (`E-DOMAIN`).
 - On an atmospheric name the kind passes the rain part of the potential separately (its projected `rainfall_rate`),
   so rain and evaporation in one step keep all the rain's salt; evaporation carries none. Rain on a node drier than
   `critical_pressure_head` is kept as a deposit (`deposited_species_amount`) and dissolves with the first water.
 - Water leaving through any name leaves at the resident concentration; an outward `inward_volumetric_flux` is a
   withdrawal, named by `I-RICHARDS-SOLUTE-WITHDRAWAL`.
 - Diagnostics: `I-RICHARDS-SOLUTE-SUBSTEPS` (a step took more than one transport substep at the Courant limit 1),
-  `W-RICHARDS-SOLUTE-DISPERSION` (the ratio of numerical to physical dispersion along or across the flow above 0.22,
-  with the number) and `W-RICHARDS-SOLUTE-NEGATIVE` (a concentration below −1e-3 of its largest value; nothing is
-  clipped).
+  `W-RICHARDS-SOLUTE-DISPERSION` (the ratio of numerical to physical dispersion along the flow, or across it where the
+  concentration varies across the flow, above 0.22, with the number, the direction and the width it adds; and at the
+  species, upwind's measure under an evaporating surface above 0.2, about 3 % of the salt built up there:
+  [the engine](../galerkin/richards_solute.md#results-and-warnings)), `W-RICHARDS-SOLUTE-RANGE` (at the species: the
+  concentration leaves the range of its initial, inflow and prescribed values where nothing can raise or lower it, as
+  central advection does at a sharp front) and `W-RICHARDS-SOLUTE-NEGATIVE` (a concentration below −1e-3 of its
+  largest value; nothing is clipped). Only names that bring rain need an `inflow_concentration`.
 - Refused: the block in a steady study; an unknown key or species or name; `retardation_factor`, `dispersivity`,
   `tortuosity`, `decay_rate` and `porosity` by name with the keys to write; a name under both concentration maps for
   one species; an amount concentration in `kg/m^3` (`E-UNIT-DIMENSION`) or in litre units (`E-UNIT-UNKNOWN`: the

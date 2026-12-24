@@ -6,6 +6,8 @@ A document without ``solute`` is unchanged. With it, the transient study runs ``
 flow's keywords; the flow's summary and fields stay as they are and the block adds a ``solute`` summary row per
 species and a ``concentration`` field with a component per species. See docs/packages/simcase/richards2d.md#solutes.
 """
+import math
+
 import numpy as np
 
 from . import em_axisymmetric as common
@@ -128,6 +130,16 @@ def validate(doc, p, path, steady):
             if n in prescribed.get(b, {}):
                 _refuse(f"{at}.prescribed_concentration.{b}.{n}: {n!r} on {b!r} has an inflow_concentration too; "
                         "give one of them", f"{at}.prescribed_concentration.{b}.{n}")
+    # a concentration is an amount per volume of water: >= 0 (post hoc, review N1)
+    for key, mapping in (("initial_concentration", {"": init}), ("inflow_concentration", inflow),
+                         ("prescribed_concentration", prescribed)):
+        for b, per in mapping.items():
+            for n, v in per.items():
+                values = _table(v)[1] if _is_table(v) else np.array([float(v)])
+                if np.any(values < 0):
+                    where = f"{at}.{key}.{b}.{n}" if b else f"{at}.{key}.{n}"
+                    _refuse(f"{where}: a concentration is >= 0 mol/m^3 (got {float(np.min(values)):g})", where,
+                            "E-DOMAIN")
     for b, kind in kinds.items():
         if not _takes_water(p, b, kind):
             continue
@@ -161,11 +173,24 @@ def notes(doc, p, path, note):
                  "concentration; evaporation, which leaves the solute behind, belongs in atmospheric_boundary")
 
 
+class TableConcentration:
+    """A concentration table: its value at t, held at both ends, and its exact integral over [t0, t1], which the
+    engine takes as the step mean (post hoc, review: a 3-point rule missed or multiplied a pulse inside a step)."""
+
+    def __init__(self, spec):
+        self.t, self.v = _table(spec)
+
+    def __call__(self, x):
+        return float(np.interp(float(x), self.t, self.v))
+
+    def integral(self, t0, t1):
+        return _product_integral(self.t, self.v, np.array([t0]), np.array([1.0]), float(t0), float(t1))
+
+
 def _step_mean_callback(spec):
     if not _is_table(spec):
         return float(spec)
-    t, v = _table(spec)
-    return lambda x: float(np.interp(float(x), t, v))
+    return TableConcentration(spec)
 
 
 def arguments(doc, p, gravity, atmospheric_potential):
@@ -252,9 +277,9 @@ def check_concentration_tables(doc, p, path, note, rain_factor_of):
 
 
 def solute_notes(doc, result, path, note):
-    """The diagnostics of a solved block: I-RICHARDS-SOLUTE-SUBSTEPS, W-RICHARDS-SOLUTE-DISPERSION and
-    W-RICHARDS-SOLUTE-NEGATIVE."""
-    from galerkin.richards_solute import NUMERICAL_DISPERSION_RATIO_LIMIT
+    """The diagnostics of a solved block: I-RICHARDS-SOLUTE-SUBSTEPS, W-RICHARDS-SOLUTE-DISPERSION (also at an
+    evaporating surface), W-RICHARDS-SOLUTE-RANGE and W-RICHARDS-SOLUTE-NEGATIVE."""
+    from galerkin.richards_solute import EVAPORATION_LAYER_SENTENCE, NUMERICAL_DISPERSION_RATIO_LIMIT, RANGE_SENTENCE
     from galerkin.species_transport import NEGATIVE_CONCENTRATION_TOLERANCE
     at = f"{path}.{KEY}"
     steps = np.asarray(result.transport_substeps)
@@ -264,10 +289,19 @@ def solute_notes(doc, result, path, note):
     rl = float(np.max(result.maximum_numerical_dispersion_ratio))
     rt = float(np.max(result.maximum_transverse_numerical_dispersion_ratio))
     if max(rl, rt) > NUMERICAL_DISPERSION_RATIO_LIMIT:
+        which = "along" if rl >= rt else "across"
         note(doc, "W-RICHARDS-SOLUTE-DISPERSION", at,
-             f"the ratio of numerical to physical dispersion reaches {max(rl, rt):.3g} (longitudinal {rl:.3g}, "
-             f"transverse {rt:.3g}), above {NUMERICAL_DISPERSION_RATIO_LIMIT:g}: a front spreads about 10 % wider "
-             "than it should; refine the mesh or shorten the steps")
+             f"the ratio of numerical to physical dispersion {which} the flow reaches {max(rl, rt):.3g} (longitudinal "
+             f"{rl:.3g}, transverse {rt:.3g}, counted where the concentration varies across the flow), above "
+             f"{NUMERICAL_DISPERSION_RATIO_LIMIT:g}: a front spreads about {100 * (math.sqrt(1 + max(rl, rt)) - 1):.0f} % "
+             f"wider {which} the flow than it should; refine the mesh or shorten the steps")
+    for sentence in result.warnings:
+        named = [n for n in result.concentration if f"{n!r}" in sentence]
+        where = f"{at}.species.{named[0]}" if named else at
+        if sentence.startswith(EVAPORATION_LAYER_SENTENCE):
+            note(doc, "W-RICHARDS-SOLUTE-DISPERSION", where, sentence)
+        elif sentence.startswith(RANGE_SENTENCE):
+            note(doc, "W-RICHARDS-SOLUTE-RANGE", where, sentence)
     for n, c in result.concentration.items():
         a = np.asarray(c)
         finite = a[np.isfinite(a)]
