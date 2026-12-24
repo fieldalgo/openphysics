@@ -1520,7 +1520,7 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [piezoelectric3d.md](../packages/galerkin/piezoelectric3d.md)
 
-- **Item** ([Beside a resonance](../packages/galerkin/piezoelectric3d.md#beside-a-resonance)): Check: Error of displacement, potential and charge; Criterion: `<= 1e-6`; Measured: **registered, not met**: the 3832 accepted solves with a reference were within 1.9e-7 (127 more had none), but one of 1506 in an independent review was 1.3e-6 off, a P2 bar of ratio 168 at 1.6e-7. The charge was judged on shorted electrodes; an open one has none. Where the parts of an electrode's charge nearly cancel, compare it with the sum of their sizes: against the small total it can be 0.3 % off. Before, 816 of the same displacements were more than 1 % off
+- **Item** ([Beside a resonance](../packages/galerkin/piezoelectric3d.md#beside-a-resonance)): Check: Error of displacement, potential and charge; Criterion: `<= 1e-6`; Measured: **registered, not met**: the 3832 accepted solves with a reference were within 1.9e-7 (127 more had none), but 4 of 2299 in an independent review were 1.1e-6 to 2.9e-6 off. The charge was judged on shorted electrodes; an open one has none. Where the parts of an electrode's charge nearly cancel, compare it with the sum of their sizes: against the small total it can be 0.3 % off. Before, 816 of the same displacements were more than 1 % off
   - **Cause:** not documented
   - **Next action:** not documented
   - **Impact:** 3D piezoelectricity: not established: "`<= 1e-6`"
