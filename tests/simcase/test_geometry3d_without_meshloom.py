@@ -223,12 +223,15 @@ ENTRIES = {
     "em.transient_electroquasistatic3d": ({"prescribed_electric_potential": {"x0": "0 V", "x1": "1 V"}}, TIMES),
     "em.electroquasistatic3d": ({"prescribed_electric_potential": {"x0": "0 V", "x1": "1 V"}, "frequency": "50 Hz"}, {}),
     "em.rays3d": (RAYS, {}),
+    "thermal.phase_change3d": ({"initial_temperature": "300 K",
+                                "prescribed_temperature": {"x0": {"unit": "K", "values": [300, 330, 330]}}}, TIMES),
 }
-#: no plain box of one material: two materials needed (a unit cell with an inclusion), or no 3d component
+#: no plain box of one material: two materials needed (a unit cell with an inclusion), or no 3d component; or a type
+#: that needs no meshloom, as it lays its own grid on the box (flow.mhd3d)
 NOT_A_PLAIN_BOX = {"mechanics.vibroacoustic3d", "piezoelectric.static3d", "mechanics.shell3d", "mechanics.frame3d",
                    "mechanics.frame_modes3d", "mechanics.frame_buckling3d", "mechanics.frame_large_displacement3d",
                    "mechanics.homogenization3d", "thermal.homogenization3d",
-                   "thermal.conjugate3d"}
+                   "thermal.conjugate3d", "flow.mhd3d"}
 
 
 def _renamed(value, names):
@@ -240,13 +243,17 @@ def _renamed(value, names):
 
 
 def _plain_boxes():
-    """{type: a document whose 3d component is one material filling its domain}."""
+    """{type: a document whose 3d component is one material filling its domain}, without ``NOT_A_PLAIN_BOX``."""
     found = {}
     for type_, (entry, more) in ENTRIES.items():
         d = plain_box(background={"material": "steel"})
         matter = {**MATTER, **MOISTURE} if "initial_relative_humidity" in entry else dict(MATTER)
         if type_ == "em.rays3d":
             matter = {"refractive_index": 1.5, "source": "document value"}
+        if type_ == "thermal.phase_change3d":
+            phase = {"thermal_conductivity": "0.2 W/(m K)", "volumetric_heat_capacity": "2e6 J/(m^3 K)"}
+            matter = {"source": "document values", "phase_change": {
+                "solid": phase, "liquid": phase, "volumetric_latent_heat": "1.5e8 J/m^3", "melting_temperature": "310 K"}}
         found[type_] = {**d, "materials": {"steel": matter}, "physics": {"p": {"type": type_, **entry}}, **more}
     for path in sorted(EXAMPLES.glob("*.json")):
         d = json.loads(path.read_text(encoding="utf-8"))
@@ -267,7 +274,7 @@ def _plain_boxes():
             names = {v: k for k, v in SIDES.items()} | {layers[0].get("name", layers[0]["material"]): "background"}
             d["physics"] = _renamed(d["physics"], names)
             found.setdefault(next(iter(d["physics"].values()))["type"], d)
-    return found
+    return {type_: d for type_, d in found.items() if type_ not in NOT_A_PLAIN_BOX}
 
 
 BOXES = _plain_boxes()
@@ -288,6 +295,14 @@ def test_a_document_changed_as_the_hint_says_is_accepted(no_meshloom, type_):
     layer = written["features"][0]["layers"][0]   # the box's region is then named by the layer's material
     d["physics"] = _renamed(d["physics"], SIDES | {"background": layer["material"]})
     assert mesher_missing(Document.from_dict(d)) == []
+
+
+def test_a_type_with_its_own_grid_runs_without_meshloom(no_meshloom, tmp_path, capsys):
+    """flow.mhd3d lays its own grid: validate does not say that run will refuse it, and run does not."""
+    d = json.loads((EXAMPLES / "mhd_magnet_exit3d.json").read_text(encoding="utf-8"))
+    code, out = _validate(tmp_path, capsys, d)
+    assert code == 0 and "W-MESHER-MISSING" not in out
+    assert run(Document.from_dict(d), verbose=False) is not None
 
 
 def test_the_types_that_need_a_background_get_no_hint(no_meshloom, tmp_path, capsys):
