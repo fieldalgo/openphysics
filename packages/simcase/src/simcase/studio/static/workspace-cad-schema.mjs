@@ -264,11 +264,18 @@ export const CAD_ELEMENT_SHAPES=Object.freeze(['curved']);
 /** The first document version whose structural and thermo-structural studies take `bodies` (version 16 section
  * 18.1). One constant, so that moving the key to version 17, should version 16 be released first, is one change. */
 export const CAD_STUDY_BODIES_SINCE=16;
-/** The keys that follow a study's `bodies` (version 16 section 18.1): its mesh settings, then its coupling. */
-const AFTER_STUDY_BODIES=Object.freeze(['mesh','electric_mesh','heat_mesh','coupling']);
+/** The first document version whose structural and thermo-structural studies take `acceleration_m_s2` (version 16
+ * section 19.1). One constant, so that moving the key to version 17, should version 16 be released first, is one change. */
+export const CAD_ACCELERATION_SINCE=16;
+/** Earth's standard gravity in m/s², the size of the vector Studio's gravity writes (version 16 section 19.1). */
+export const CAD_GRAVITY_M_S2=9.80665;
+/** The keys that follow a study's `acceleration_m_s2` (version 16 section 19.1): its mesh settings, then its coupling. */
+const AFTER_ACCELERATION=Object.freeze(['mesh','electric_mesh','heat_mesh','coupling']);
+/** The keys that follow a study's `bodies` (version 16 section 18.1): its acceleration, its mesh settings, then its coupling. */
+const AFTER_STUDY_BODIES=Object.freeze(['acceleration_m_s2',...AFTER_ACCELERATION]);
 /** The keys that follow a study's `element_order` (version 15 section 5, version 16 section 15.1): its mesh
  * settings, then its coupling. Its `element_shape` and `bodies` come between and are checked on their own. */
-const AFTER_ELEMENT_ORDER=AFTER_STUDY_BODIES;
+const AFTER_ELEMENT_ORDER=AFTER_ACCELERATION;
 /** The keys of a study's mesh settings, in the writers' order (version 15 section 5). */
 export const CAD_MESH_SETTING_KEYS=Object.freeze(['h_mm','curve_tolerance_mm']);
 /** A material property value of grammar `grammar` that is a temperature table (version 14 section 4). */
@@ -774,9 +781,12 @@ function checkStudy(x,q,grammar,assembly=false){
  const ordered=grammar>=CAD_ELEMENT_ORDER_SINCE&&CAD_ELEMENT_ORDER_KINDS.includes(x.kind);
  const shaped=ordered&&grammar>=CAD_ELEMENT_SHAPE_SINCE;
  const bodied=grammar>=CAD_STUDY_BODIES_SINCE&&CAD_ELEMENT_ORDER_KINDS.includes(x.kind);
- shape(x,q,CAD_STUDY_KEYS[x.kind],[...(CAD_STUDY_OPTIONAL[x.kind]??[]),...(ordered?['element_order']:[]),...(shaped?['element_shape']:[]),...(bodied?['bodies']:[]),...meshes,...(coupled?['coupling']:[])]);text(x.id,q+'/id');
+ const weighed=grammar>=CAD_ACCELERATION_SINCE&&CAD_ELEMENT_ORDER_KINDS.includes(x.kind);
+ shape(x,q,CAD_STUDY_KEYS[x.kind],[...(CAD_STUDY_OPTIONAL[x.kind]??[]),...(ordered?['element_order']:[]),...(shaped?['element_shape']:[]),...(bodied?['bodies']:[]),...(weighed?['acceleration_m_s2']:[]),...meshes,...(coupled?['coupling']:[])]);text(x.id,q+'/id');
  if(Object.hasOwn(x,'element_order'))checkElementOrder(x,q);
  if(Object.hasOwn(x,'element_shape'))checkElementShape(x,q);
+ // version 16 section 19.1: the acceleration's own place is checked first, so a key out of order is named there
+ if(Object.hasOwn(x,'acceleration_m_s2'))checkAcceleration(x,q);
  if(Object.hasOwn(x,'bodies'))checkStudyBodies(x,q);
  for(const key of meshes)if(Object.hasOwn(x,key)){
   if(key==='heat_mesh'&&Object.hasOwn(x,'heat'))
@@ -816,9 +826,9 @@ function checkStudy(x,q,grammar,assembly=false){
  * or 2 (CAD_RANGE). A whole number is judged as a coupling's iterations are.
  */
 function checkElementOrder(x,q){
- const keys=Object.keys(x).filter(k=>k!=='element_shape'&&k!=='bodies'),at=keys.indexOf('element_order');
+ const keys=Object.keys(x).filter(k=>k!=='element_shape'&&k!=='bodies'&&k!=='acceleration_m_s2'),at=keys.indexOf('element_order');
  if(keys.slice(0,at).some(k=>AFTER_ELEMENT_ORDER.includes(k))||keys.slice(at+1).some(k=>!AFTER_ELEMENT_ORDER.includes(k)))
-  fail('CAD_SCHEMA',q+'/element_order','A study\'s element_order follows its other keys and comes before its mesh settings and coupling.');
+  fail('CAD_SCHEMA',q+'/element_order','A study\'s element_order follows its other keys and comes before its acceleration, mesh settings and coupling.');
  if(!Number.isSafeInteger(x.element_order))fail('CAD_SCHEMA',q+'/element_order','A study\'s element_order is a whole number.');
  if(!CAD_ELEMENT_ORDERS.includes(x.element_order))fail('CAD_RANGE',q+'/element_order','A study\'s element_order is 1 or 2.');
 }
@@ -843,13 +853,29 @@ function checkElementShape(x,q){
 function checkStudyBodies(x,q){
  const keys=Object.keys(x),at=keys.indexOf('bodies'),p=q+'/bodies';
  if(keys.slice(0,at).some(k=>AFTER_STUDY_BODIES.includes(k))||keys.slice(at+1).some(k=>!AFTER_STUDY_BODIES.includes(k)))
-  fail('CAD_SCHEMA',p,'A study\'s bodies follow its other keys and its element order and shape, and come before its mesh settings and coupling.');
+  fail('CAD_SCHEMA',p,'A study\'s bodies follow its other keys and its element order and shape, and come before its acceleration, mesh settings and coupling.');
  if(!Array.isArray(x.bodies)||!x.bodies.length)fail('CAD_SCHEMA',p,'A study\'s bodies are a list of one or more bodies, or the key is left out.');
  x.bodies.forEach((b,j)=>{
   if(typeof b!=='string')fail('CAD_SCHEMA',`${p}/${j}`,'A study\'s bodies are body IDs.');
   if(x.bodies.indexOf(b)<j)fail('CAD_SCHEMA',`${p}/${j}`,`A study names the body ${b} twice.`);
  });
 }
+/**
+ * A structural or thermo-structural study's `acceleration_m_s2` (version 16 section 19.1), all CAD_SCHEMA at
+ * S/acceleration_m_s2: after the study's other keys, its element order and shape and its `bodies`, and before its mesh
+ * settings and coupling; a list of three finite numbers in m/s² (a boolean is not a number). `[0, 0, 0]` is read
+ * as no key; writers leave it out.
+ */
+function checkAcceleration(x,q){
+ const keys=Object.keys(x),at=keys.indexOf('acceleration_m_s2'),p=q+'/acceleration_m_s2';
+ if(keys.slice(0,at).some(k=>AFTER_ACCELERATION.includes(k))||keys.slice(at+1).some(k=>!AFTER_ACCELERATION.includes(k)))
+  fail('CAD_SCHEMA',p,'A study\'s acceleration_m_s2 follows its other keys, its element order and shape and its bodies, and comes before its mesh settings and coupling.');
+ const a=x.acceleration_m_s2;
+ if(!Array.isArray(a)||a.length!==3||!a.every(v=>typeof v==='number'&&Number.isFinite(v)))
+  fail('CAD_SCHEMA',p,'A study\'s acceleration_m_s2 is three finite numbers in m/s², or the key is left out.');
+}
+/** Whether a study carries a nonzero acceleration (version 16 section 19.1): `[0, 0, 0]` and no key load nothing. */
+export const cadStudyAccelerated=x=>Array.isArray(x?.acceleration_m_s2)&&x.acceleration_m_s2.some(v=>v!==0);
 /** Each entry of every study's `bodies` names a body of the model, `live` the model's bodies (version 16 section
  * 18.1; in an assembly, `<instance>:<body>`), else CAD_SCHEMA at S/bodies/<j>. */
 function checkStudyBodyNames(doc,live){

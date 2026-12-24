@@ -363,7 +363,7 @@ export function resolveConditionItem(doc,id,index,chosen){
 // ---- studies (version 10 section 5) -----------------------------------------------------------------
 /** The keys a study may hold, in the writers' order, and those of its time grid. */
 const STUDY_ORDER=['id','name','kind','initial_kelvin','time','reference_kelvin','heat','study','parameter','values',
- 'element_order','element_shape','bodies','mesh','electric_mesh','heat_mesh','coupling'],TIME_ORDER=['end_s','steps','save_every'];
+ 'element_order','element_shape','bodies','acceleration_m_s2','mesh','electric_mesh','heat_mesh','coupling'],TIME_ORDER=['end_s','steps','save_every'];
 /** A study's fields in the writers' order; a `save_every` of 1, its default, set by an operation is not
  * written (version 6 section 1), nor a coupling field set to its default, nor a coupling left empty
  * (version 14 section 7), nor empty mesh settings (version 15 section 7), nor an `element_order` of 1, its
@@ -372,6 +372,8 @@ function studyOf(fields,setEvery,setCoupling=false,setOrder=false){
  const out={};
  for(const k of STUDY_ORDER)if(fields[k]!==undefined&&fields[k]!==null)out[k]=fields[k];
  if(setOrder&&out.element_order===1)delete out.element_order;
+ // version 16 section 19.1: a zero acceleration is written as no key
+ if(Array.isArray(out.acceleration_m_s2)&&out.acceleration_m_s2.length===3&&out.acceleration_m_s2.every(v=>v===0))delete out.acceleration_m_s2;
  // a sweep's parameter: `kind`, then the keys of its kind (version 12 section 5)
  const r=out.parameter;
  if(r&&typeof r==='object'&&!Array.isArray(r)&&Object.hasOwn(CAD_SWEEP_PARAMETERS,r.kind)){
@@ -447,7 +449,7 @@ export function editStudy(doc,id,changes){
  let fields={...old,...changes,id};
  const kind=fields.kind;
  if(Object.hasOwn(CAD_STUDY_KEYS,kind)&&kind!==old.kind){
-  const takes=[...CAD_STUDY_KEYS[kind],...(CAD_STUDY_OPTIONAL[kind]??[]),...(CAD_ELEMENT_ORDER_KINDS.includes(kind)?['element_order','element_shape','bodies']:[]),
+  const takes=[...CAD_STUDY_KEYS[kind],...(CAD_STUDY_OPTIONAL[kind]??[]),...(CAD_ELEMENT_ORDER_KINDS.includes(kind)?['element_order','element_shape','bodies','acceleration_m_s2']:[]),
    ...CAD_STUDY_MESH_KEYS[kind],...(CAD_COUPLING_KEYS[kind]?['coupling']:[])];
   fields=Object.fromEntries(Object.entries(fields).filter(([k])=>takes.includes(k)));
   if(isPlain(fields.coupling)&&!Object.hasOwn(changes,'coupling')){
