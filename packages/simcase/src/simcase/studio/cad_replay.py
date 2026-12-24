@@ -683,7 +683,8 @@ CACHE_BUDGET_ENV = "OPENPHYSICS_CAD_STEP_CACHE_BUDGET_S"
 #: contact route made to fail as a kernel failure would (plc.rs). Tests run the worker directly with them; the server
 #: never passes them on (``worker_env``).
 WORKER_TEST_ONLY_ENV = ("OPENPHYSICS_CAD_TEST_SAMPLING_LIMIT_S", "OPENPHYSICS_CAD_TEST_NO_SECOND_SAMPLING",
-                        "OPENPHYSICS_CAD_DEFEATURE_TEST_CALLS", "OPENPHYSICS_CAD_FORCE_GROUP_FAILURE")
+                        "OPENPHYSICS_CAD_DEFEATURE_TEST_CALLS", "OPENPHYSICS_CAD_FORCE_GROUP_FAILURE",
+                        "OPENPHYSICS_CAD_TEST_SAMPLING_CACHE_OFF")
 
 
 def worker_env(budget):
