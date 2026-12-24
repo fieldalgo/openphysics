@@ -8,6 +8,7 @@ in both and does not depend on the tangent axes. Formulas and references: docs/p
 """
 from __future__ import annotations
 
+import copy
 import warnings
 
 import numpy as np
@@ -268,6 +269,57 @@ def warn_of_coarse_interface(steps, counts, stacklevel):
                   "the interface elements shorter in the direction of growth", RuntimeWarning, stacklevel=stacklevel)
 
 
+def release_beyond_the_crack(path, steps, loads, faces):
+    """(load step, energy release rate, fracture energy, largest separation over that at the strength) next to a crack that never grew.
+
+    None when anything softened on the path or no crack was there at the start. The stress ahead of a crack reaches the strength
+    over the length of the softening zone only. Its mean over a much longer element can stay below the strength at any load, and
+    ``warn_of_coarse_interface`` counts only elements that soften. So, at the step with the largest load, the crack is lengthened
+    by the row of elements next to it: half the squared load times the change of the compliance f . u / P, over the row's area, is
+    the mean energy release rate. The fracture energy is the law's at the mode mixity the row had before.
+    faces (E, C): the nodes of the interface elements on one side. A path without damage costs two more linear solves."""
+    if path.dissipated > 0:
+        return None
+    damage = path.d_hist.reshape(len(path.area), -1)
+    cracked, sound = np.all(damage >= 1, axis=1), np.all(damage <= 0, axis=1)
+    row = sound & np.any(np.isin(faces, faces[cracked]), axis=1)
+    worst = int(np.argmax(np.abs(loads)))
+    if not np.all(cracked | sound) or not row.any() or loads[worst] == 0:
+        return None
+    compliance, states = [], []
+    for grown in (False, True):
+        trial = copy.copy(path)
+        trial.d_hist = np.where(np.repeat(cracked | row & grown, damage.shape[1]), 1.0, 0.0)
+        trial.u, trial.lam = np.zeros_like(path.u), 0.0
+        solved = trial.newton_at_fixed_damage(steps[worst], may_soften=True)
+        if solved is None or solved[1] == 0:
+            return None
+        compliance.append(float(path.f @ solved[0]) / solved[1])
+        states.append(solved[2])
+    rate = 0.5 * loads[worst] ** 2 * (compliance[1] - compliance[0]) / path.area[row].sum()
+    ahead = np.repeat(row, damage.shape[1])
+    separation, traction, _, _, onset, final = (part[ahead] for part in states[0])
+    stored = path.weight[ahead] * np.abs(np.sum(separation * traction, axis=1))
+    if not stored.sum() > 0:
+        return None
+    toughness = float(stored @ (0.5 * path.params[0] * onset * final) / stored.sum())
+    size = np.sqrt(np.sum(separation[:, :-1] ** 2, axis=1) + np.maximum(separation[:, -1], 0.0) ** 2)
+    return worst, float(rate), toughness, float(np.max(size / onset))
+
+
+def warn_of_unseen_crack(path, steps, loads, faces, stacklevel):
+    """Warn when nothing softened although, on this mesh, the crack releases more than the fracture energy."""
+    found = release_beyond_the_crack(path, steps, loads, faces)
+    if found is None or not found[1] > found[2]:
+        return
+    worst, rate, toughness, share = found
+    warnings.warn(f"nothing of the interface softens, but at load step {worst} (control_displacement {float(steps[worst])!r} m) the "
+                  f"crack would release {rate / toughness:.2g} times the fracture energy on this mesh if it grew by one row of interface "
+                  f"elements: it should have grown by then, and the force is too large. The elements are too long to show it: averaged "
+                  f"over one, the stress ahead of the crack reaches only {100 * share:.2g} % of the strength. Make them shorter in the "
+                  f"direction of growth, about {share ** 2 / 4:.1g} times as long", RuntimeWarning, stacklevel=stacklevel)
+
+
 class LoadPath:
     """Equilibrium of a linear body with a cohesive interface under a controlled displacement.
 
@@ -407,8 +459,8 @@ class LoadPath:
                 return None if self.loose else (u, lam, state, it)
         return None
 
-    def newton_at_fixed_damage(self, target):
-        """Solve c . u = target with the damage held, or None when the solution would add damage.
+    def newton_at_fixed_damage(self, target, may_soften=False):
+        """Solve c . u = target with the damage held, or None when the solution would add damage, unless it ``may_soften``.
 
         With the damage held the potential is convex (the closing slope lies in [0, 1]), and each Newton direction
         descends the potential less the work of the updated load P f . u. A line search on that does not cycle
@@ -449,7 +501,7 @@ class LoadPath:
             if self.balanced(u, fi, lam):
                 state = self.interface_state(u, hist)
                 self.loose = self.leaves_a_loose_part(state)
-                return (u, lam, state, it) if np.array_equal(state[2], hist) and not self.loose else None
+                return (u, lam, state, it) if (may_soften or np.array_equal(state[2], hist)) and not self.loose else None
         return None
 
     def released(self, state):

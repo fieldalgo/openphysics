@@ -138,6 +138,25 @@ def test_c1_c2_run_command_line_and_engine_have_one_sha(peel, tmp_path):
     assert summary["complete"] is True
 
 
+def test_a_crack_the_mesh_cannot_show_reaches_the_summary_and_strict(tmp_path):
+    """60 times the strength: the softening zone is some um long, nothing softens, and the path would end without a word."""
+    d = example()
+    d["physics"]["peel"]["control_displacement"] = {"unit": "mm", "values": [0.1, 0.3]}
+    d["physics"]["peel"]["interface"].update(cohesive_normal_strength="1800 MPa", cohesive_shear_strength="2545 MPa",
+                                             cohesive_stiffness="3.6e10 MPa/mm")
+    result = solve(d)
+    assert result.solution.dissipated_energy_per_depth[-1] == 0
+    message, = result.summary()["warnings"]
+    assert message.startswith("nothing of the interface softens, but at load step 1 ")
+    source = tmp_path / "d.json"
+    source.write_text(json.dumps(d), encoding="utf-8")
+    ended = subprocess.run([sys.executable, "-m", "simcase", "run", str(source), "-o", str(tmp_path / "out"), "--strict"],
+                           capture_output=True, text=True, encoding="utf-8")
+    assert ended.returncode == 3, ended.stderr
+    noted = json.loads((tmp_path / "out" / "summary.json").read_text(encoding="utf-8"))["diagnostics"]
+    assert ["nothing of the interface softens" in n["message"] for n in noted if n["code"] == "W-ENGINE"] == [True]
+
+
 def test_example_file_is_the_example_python_lists():
     from simcase.examples import EXAMPLES
     assert EXAMPLES["cohesive_double_cantilever_beam"] == example()

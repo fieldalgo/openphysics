@@ -511,11 +511,11 @@ def test_a_front_in_coarse_elements_warns():
         small_dcb(steps=np.r_[0.03, 0.1, 0.2, 0.3, 0.4] * 1e-3)
 
 
-def coarse_dcb(steps, x=(0, 3.5, 6, 8.5, 11, 14), thickness=1.5e-3, toughness=150.0):
+def coarse_dcb(steps, x=(0, 3.5, 6, 8.5, 11, 14), thickness=1.5e-3, toughness=150.0, strength=90e6, stiffness=1e15):
     """2.5 mm elements along the crack and a softening zone of about 1.4 mm."""
     mesh = two_bodies(np.array(x) * 1e-3, np.array([0, 4e-3]), np.array([0, thickness]))
     crack = mesh.nodes[mesh.tagged_faces["lo_z0"][:, :3]].mean(axis=1)[:, 0] < 6e-3
-    law = CohesiveLaw3D(cohesive_stiffness=1e15, cohesive_normal_strength=90e6, cohesive_shear_strength=90e6,
+    law = CohesiveLaw3D(cohesive_stiffness=stiffness, cohesive_normal_strength=strength, cohesive_shear_strength=strength,
                         mode_i_fracture_energy=toughness, mode_ii_fracture_energy=toughness)
     ends = {("up_x0", 2): 1.0, ("lo_x0", 2): -1.0}
     return solve_cohesive_zone_3d(
@@ -529,6 +529,20 @@ def test_a_zone_shorter_than_an_element_warns():
     with pytest.warns(RuntimeWarning, match=r"has (about 0\.\d|less than one) interface elements? across the zone"):
         r = coarse_dcb([0.21e-3, 0.42e-3])
     assert r.softening_zone_element_count.min() < 1 and set(np.unique(r.damage[-1])) == {0.0, 1.0}
+
+
+def test_a_crack_that_elements_far_longer_than_its_zone_cannot_show_is_told():
+    """60 times the strength of the small beam: nothing softens at any load, and the beam would never fail."""
+    def solve(opening):
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            r = coarse_dcb([opening], strength=90e6 * 60, stiffness=1e15 * 3600)
+        assert set(np.unique(r.damage[-1])) == {0.0, 1.0} and r.dissipated_energy[-1] == 0
+        return [str(w.message) for w in caught]
+    # beam theory with rigid roots: the crack grows from 2 a^2 / 3 (G / (E I))^(1/2) = 0.066 mm on
+    assert solve(0.03e-3) == []
+    message, = solve(0.13e-3)
+    assert message.startswith("nothing of the interface softens, but at load step 0 (control_displacement 0.00013 m)")
 
 
 @pytest.mark.filterwarnings("ignore:load step:RuntimeWarning")

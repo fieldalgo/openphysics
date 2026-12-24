@@ -68,7 +68,7 @@ import numpy as np
 import scipy.sparse as sp
 
 from ._cohesive import (CohesiveConvergenceError, LoadPath, cohesive_scalar, evaluate_law, law_parameters,
-                        rigid_motions, warn_of_coarse_interface, warn_of_work_defect)
+                        rigid_motions, warn_of_coarse_interface, warn_of_unseen_crack, warn_of_work_defect)
 from .core.checks import contains_live, one_of
 from .core.triangles import vector_strain
 from .mesh import Mesh
@@ -448,6 +448,7 @@ def solve_cohesive_zone_2d(mesh, *, youngs_modulus, poisson_ratio, plane, interf
     columns = list(zip(*history))
     warn_of_work_defect(steps, columns[7], columns[8], columns[6], stacklevel=3)
     warn_of_coarse_interface(steps, columns[9], stacklevel=3)
+    warn_of_unseen_crack(path, steps, np.array(columns[1]), interface.lower_edges, stacklevel=3)
 
     def frozen(a, dtype=float):
         a = np.array(a, dtype=dtype)

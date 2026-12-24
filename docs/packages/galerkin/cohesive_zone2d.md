@@ -380,6 +380,31 @@ The module now also gives a `RuntimeWarning` when fewer than 2 interface element
 [3D page](cohesive_zone3d.md#solution). In the runs above the fewest are 5.6 (DCB, n_t = 4), 10.7 (n_t = 8), 12 and 23 (ENF), so none
 warns. The jump to another equilibrium described above had 6 and did not warn either.
 
+### A crack that the mesh cannot show
+
+The stress ahead of a crack reaches the strength over the length of the softening zone only. Its mean over a much longer interface element can
+stay below the strength at any load. Then nothing softens, the crack never grows, the force rises without limit, and the count above has nothing to
+count: a document whose crack had to grow ended with damage 0 and no word.
+
+A path that starts with a crack and ends without any new damage is therefore checked once, at the step with the largest load. The crack is lengthened by the
+row of interface elements next to it, and G = ½P²·ΔC/A, with the compliance C = f·u/P and the row's area A, is compared with the fracture energy
+of the law at the mode mixity of that row. A larger G gives a `RuntimeWarning` with the ratio, the load step and an element length to try. The check is two linear solves (0.16 s on
+the shipped DCB document with 60 times its strength); a path that softens anywhere is not checked and keeps its time and its bits.
+
+Criteria registered before the runs, with random DCB, one-arm and end-loaded split documents of a zone far shorter than their elements. The true ratio is that of the same document on a mesh of a
+quarter (2D) or half (3D) of the element size:
+
+| Check | Threshold | Measured |
+|---|---|---|
+| U1 told where the true ratio is above 1.5 | all | 2D 18 of 18, 3D 5 of 5 |
+| U2 told where the true ratio is below 0.7, 3D | none | 0 of 10 |
+| U2 told where the true ratio is below 0.7, 2D | none | 1 of 23: **registered, not met** |
+| U4 told without an initial crack, 2D | none | 0 of 40 |
+
+The one false alarm has 1.8 triangles through each arm. Such arms are too stiff: at the same displacement the force was 42 % and the ratio 1.8 times too large, 1.10
+instead of 0.60. The ratio is that of the given mesh, 0.90 to 2.02 times the true one in 2D and 0.97 to 1.35 times in 3D, whose elements are quadratic. Next: refine the arms before reading a ratio between 1 and 2.
+Five of the 60 documents in 2D and two of the 24 in 3D softened on their own mesh and were left out. A path whose crack grows on one part of its front only is not checked.
+
 ## Limits
 
 - 2D, P1 triangles, plane strain or plane stress, isotropic linear elastic regions.
@@ -390,7 +415,8 @@ warns. The jump to another equilibrium described above had 6 and did not warn ei
   cohesive zone with several interface elements (the study used 7.6 to 43 per estimated
   cohesive-zone length).
 - With few interface elements across the softening zone, where the traction falls from its peak to zero, the force saws and a step can end in
-  `CohesiveConvergenceError`; divide the path into more load steps, or use smaller interface elements. Fewer than two give a `RuntimeWarning`.
+  `CohesiveConvergenceError`; divide the path into more load steps, or use smaller interface elements. Fewer than two give a `RuntimeWarning`, and so does
+  a crack that should have grown while [nothing softened](#a-crack-that-the-mesh-cannot-show).
 - Straight interface edges matching node to node; one interface per call (several disjoint
   interface segments may be listed in it).
 - No viscous regularisation, no rate effects, no friction on closed crack faces, no
