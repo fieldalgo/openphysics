@@ -35,11 +35,11 @@ import test_em_rotating_machine2d as machine
 import test_fsi2d as fsi
 import test_mechanics_contact2d as contact
 import test_mechanics_explicit3d as explicit
-import test_mechanics_finite_plasticity3d as plasticity
 import test_mechanics_laminate as laminate
 import test_mechanics_phase_field_fracture2d as fracture
 import test_mhd2d as mhd
 import test_participating_radiation2d as radiation
+import test_plastic_locking_diagnostic as locking
 import test_species_transport2d as species
 import test_thermal_phase_change2d as phase_change
 import test_thin_film2d as thin_film
@@ -123,7 +123,7 @@ CASES = {
                                           "W-RADIATION-LAYER"),
     "mechanics.phase_field_fracture2d": (lambda: fracture.resolution_bar(0.3, 0.6), "W-RESOLUTION"),
     "species.transport2d": (species_document, "W-CELL-PECLET-UNSTABILIZED"),
-    "mechanics.finite_strain_plasticity3d": (lambda: plasticity.bar(element_order=1), "W-P1-LOCKING"),
+    "mechanics.finite_strain_plasticity3d": (lambda: locking.pad(locking.FINITE, .02), "W-P1-LOCKING"),
     "mechanics.contact2d": (contact_document, "W-CONTACT-LARGE-SLIDING"),
     "flow.thin_film2d": (film_document, "W-THIN-FILM"),
     "flow.mhd2d": (lambda: mhd.changed(mhd.BRAKE, {"mesh": {"element_size": "5 mm"}}), "W-MHD-HARTMANN-LAYER"),
@@ -428,20 +428,36 @@ def test_every_engine_warning_class_a_run_can_reach_is_mapped():
     """Each warning class of galerkin has a code, or is here with the reason that no document run raises it."""
     from simcase.engine_warnings import CODES
     elsewhere = {
+        "AbsorbingLayerWarning": "maxwell3d's absorbing layer: no document type",
+        "AcousticDispersionWarning": "acoustics3d documents: W-ENGINE",
+        "CellsAcrossWarning": "the kind gives it its own code, W-CELLS-ACROSS",
         "CircuitChatterWarning": "circuit_eddy_current: no document type",
+        "CircuitStepWarning": "circuit_eddy_current: no document type",
+        "CoarseContactWarning": "the kind gives it its own code, W-CONTACT-COARSE",
+        "ConjugateHeat3DResolutionWarning": "the kind gives it its own codes, for the cell Peclet number and W-TEMPERATURE-OUTSIDE-DATA",
+        "ConjugateHeatResolutionWarning": "as ConjugateHeat3DResolutionWarning",
         "CrackBandExperimentalWarning": "the kind gives it its own code, W-LAMINATE-DAMAGE-EXPERIMENTAL",
+        "CreepLayerWarning": "creep in 3D: no document type",
         "DegenerateModeWarning": "mode derivatives: no document asks for them; W-ENGINE if one does",
+        "EnclosureBalanceWarning": "the kind gives it its own code, W-ENCLOSURE-BALANCE",
+        "FewStepsWarning": "the kind gives it its own code, W-FEW-TIME-STEPS",
         "HexDistortionWarning": "hexahedra: no document type",
         "LargeStaticDeformationWarning": "rotating_modes3d: no document type",
+        "LoadResolutionWarning": "transient species documents: W-ENGINE",
         "MhdFactorizationWarning": "mhd3d: no document type",
         "MhdLayerWarning": "the kind gives it its own codes, W-MHD-HARTMANN-LAYER and W-MHD-SIDE-LAYER",
         "MhdSizeWarning": "mhd3d: no document type",
         "MhdWallWarning": "the kind gives it its own code, W-MHD-WALL",
+        "MissedContactWarning": "the kind gives it its own code, W-CONTACT-MISSED",
         "MissingInitialConcentrationWarning": "the kind refuses such a document (E-KEY-MISSING)",
         "MovingConductorBoundaryWarning": "the kind gives it one of its codes by its text, W-MOVING-ENGINE if none fits",
         "MovingConductorPecletWarning": "the kind gives it its own code, W-MOVING-PECLET",
         "ParticipatingRadiationWarning": "the kind gives it one of four codes by its topic",
-        "RansExperimentalWarning": "rans: no document type"}
+        "RansExperimentalWarning": "rans: no document type",
+        "RansInflowWarning": "rans: no document type",
+        "RansResolutionWarning": "rans: no document type",
+        "ResolutionWarning": "the base of the two conjugate heat classes, never raised itself",
+        "ViscoelasticLayerWarning": "viscoelasticity in 3D: no document type"}
     source = Path(galerkin.__file__).parent
     classes = {name for path in source.rglob("*.py")
                for name in re.findall(r"^class (\w+Warning)\(", path.read_text(encoding="utf-8"), re.M)}

@@ -37,7 +37,7 @@ from scipy.sparse.linalg import splu
 
 from . import _p2_geometry as _p2
 from . import _stokes_common as _stokes
-from ._public import ResultSurface, refuse_text
+from ._public import ResultSurface, refuse_tagged_text, refuse_text
 from .core.checks import readonly_copy, uniform_step
 from .core.quadrature import triangle_symmetric_rule
 from .mesh import Mesh, refuse_untagged
@@ -852,6 +852,7 @@ def _boundary_conditions(mesh, tags, prescribed_velocity, traction):
     against ``mesh.boundary_edges``."""
     own = set(tags)
     for name, given in (("prescribed_velocity", prescribed_velocity), ("traction", traction)):
+        refuse_tagged_text(name, given)
         if given is not None and not isinstance(given, Mapping):
             raise ValueError(f"{name} must map boundary tags to values")
         for tag in given or {}:
