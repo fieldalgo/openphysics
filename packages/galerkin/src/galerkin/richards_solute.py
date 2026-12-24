@@ -47,16 +47,17 @@ NUMERICAL_DISPERSION_RATIO_LIMIT = 0.22
 CROSSWIND_FACTOR = 0.706
 #: the transverse ratio counts where the solved concentration's gradient across the flow is at least this share of its
 #: largest gradient in the body, weighed by the crosswind share of the physical dispersive flux (post hoc, review: a
-#: vertical column has nothing to spread sideways)
+#: vertical column has nothing to spread sideways); and only where the concentration's range over the body is above
+#: RANGE_TOLERANCE of its largest |c| (a uniform concentration's gradient is rounding), and where the body is wider
+#: across the flow than 1.5 element widths (a strip one element wide has no width to spread into)
 TRANSVERSE_GRADIENT_SHARE = 0.1
-#: upwind under an evaporating surface: the measure E = sum r |d ln c| of the salt built up under the surface (the
-#: steady layer's per-cell error r Pe; over the rising water above the mean concentration, per unit of atmospheric
-#: length) warns above this (post hoc, review). On the reviewer's 100-day loam column the surface salt was low by
-#: about EVAPORATION_LAYER_ERROR_SHARE E (E 0.635, 0.47, 0.381 at nz 30, 45, 60 for 10, 7, 5 %), so the limit is about
-#: 3 %; in a short build-up the measure overstates (the example: E 0.136, upwind within 0.4 % of central)
-EVAPORATION_LAYER_LIMIT = 0.2
-#: ... the share of E by which that column's surface salt was low (post hoc, from the reviewer's three meshes)
-EVAPORATION_LAYER_ERROR_SHARE = 0.15
+#: upwind under an evaporating surface where salt has built up above every supplied concentration: the longitudinal
+#: ratio r at an evaporating node warns above this (post hoc, second review: a build-up layer holds its salt over a
+#: thickness D/v that upwind widens by about r; in the reviewer's 12 columns the surface salt was low by 0.34 to 0.51
+#: r, every error above 5 % at r > 0.1)
+EVAPORATION_LAYER_LIMIT = 0.1
+#: ... the sentence says "up to about" this share of r (post hoc, from those 12 columns)
+EVAPORATION_LAYER_ERROR_SHARE = 0.5
 #: the start of the result's sentence for that estimate
 EVAPORATION_LAYER_SENTENCE = "numerical dispersion at an evaporating surface"
 #: the start of the result's sentence when a concentration leaves the range of the supplied values where neither
@@ -485,7 +486,11 @@ def _transport(p, times, record, steps_of, solutes, init, inflow, prescribed, ra
         keep[nodes_n] = 0.0
         held[n] = (mine, nodes_n, count, keep, sp.diags(keep), sp.diags(1.0 - keep))
     supplied = {n: [float(np.min(init[n])), float(np.max(init[n]))] for n in names}
-    atm_length = sum(float(np.sum(entry[2])) for entry in p.atmospheric.values())
+    from scipy.spatial import ConvexHull
+    try:
+        hull = p.nodes[ConvexHull(p.nodes).vertices]
+    except Exception:                          # a degenerate node set: its points are its hull
+        hull = p.nodes
     raised = {n: False for n in names}         # evaporation or a dissolving deposit can raise c above the supply
     layer = {n: (0.0, None) for n in names}    # the largest evaporating-surface estimate and where
     c = {n: init[n].copy() for n in names}
@@ -636,27 +641,29 @@ def _transport(p, times, record, steps_of, solutes, init, inflow, prescribed, ra
                         # ... where the concentration's crosswind gradient matters in the body: at least
                         # TRANSVERSE_GRADIENT_SHARE of its largest gradient (a flat region's crosswind noise does not)
                         largest = float(np.max(np.hypot(gc[:, 0], gc[:, 1])))
-                        counted = across >= TRANSVERSE_GRADIENT_SHARE * largest if largest > 0 else np.zeros(p.M, bool)
+                        span = float(np.max(new) - np.min(new))
+                        varies = span > RANGE_TOLERANCE * float(np.max(np.abs(new)))
+                        counted = (across >= TRANSVERSE_GRADIENT_SHARE * largest if largest > 0 and varies
+                                   else np.zeros(p.M, bool))
+                        if counted.any():
+                            with np.errstate(divide="ignore", invalid="ignore"):
+                                dperp = np.where(mv[:, None], np.stack([-q[:, 1], q[:, 0]], axis=1) / speed[:, None], 0.0)
+                            extent = np.ptp(hull @ dperp.T, axis=0)
+                            counted &= extent > 1.5 * ellp
                         if counted.any():
                             rt_i = max(rt_i, float(np.max(weighed[counted])))
                     if advection == "upwind" and mv.any():
                         evaporating = [node for node, _tags, _Pn, En, _a, dry, _w in st.atm if En > 0 and not dry]
                         if evaporating:
-                            # the steady layer's log error of upwind, sum over cells of r |d ln c| (r the cell's
-                            # ratio, Pe - ln(1 + Pe) = r Pe per cell): over the elements where water rises against
-                            # gravity and c is above its water-weighted mean, per unit of atmospheric length
-                            mean = float(np.sum(Sk * new) / np.sum(Sk)) if np.sum(Sk) > 0 else 0.0
-                            ce = new[p.tris].mean(axis=1)
-                            rising = mv & (q @ p.g < 0) & (ce > mean) & (mean > 0)
-                            if rising.any():
-                                gc_ = np.einsum("tid,ti->td", p.grad, new[p.tris])
-                                dlog = np.abs(np.einsum("td,td->t", gc_, q)) / speed
-                                e = float(np.sum(((spatial + temporal) * dlog / np.where(rising, ce, 1.0)
-                                                  * p.area)[rising]) / atm_length)
-                                if e > layer[n][0]:
-                                    node = max(evaporating, key=lambda v: new[v])
-                                    layer[n] = (e, (int(node), float(st.t1), float(np.max((spatial + temporal)[rising])),
-                                                    float(new[node]), mean))
+                            # the longitudinal ratio at the evaporating nodes where salt has built up above every
+                            # supplied concentration (second review)
+                            node_ratio = np.zeros(N)
+                            np.maximum.at(node_ratio, p.tris, np.repeat((spatial + temporal)[:, None], 3, axis=1))
+                            above = supplied[n][1] * (1 + RANGE_TOLERANCE)
+                            for node in evaporating:
+                                if new[node] > above and node_ratio[node] > layer[n][0]:
+                                    layer[n] = (float(node_ratio[node]), (int(node), float(st.t1),
+                                                                          float(new[node]), supplied[n][1]))
                     for nodes, x, tag in st.given:
                         a_["inward"][tag] = (a_["inward"].get(tag, 0.0)
                                               + delta * float(np.sum(x)) * conc.get(tag, {}).get(n, 0.0))
@@ -889,14 +896,13 @@ def _result(flow, times, solutes, hist, Pcap, substeps, crmax, ratio, ratio_t, a
                 + ("; central advection overshoots at a front sharper than the mesh: use upwind or a finer mesh"
                    if advection == "central" else "; dispersion on obtuse or anisotropic elements can overshoot"))
         if where is not None and layer_e > EVAPORATION_LAYER_LIMIT:
-            node, t_at, r_at, c_at, mean = where
+            node, t_at, c_at, supply = where
             sentences.append(
-                f"{EVAPORATION_LAYER_SENTENCE}: upwind's measure for {n!r} under an evaporating surface, "
-                f"the sum of r |d ln c| over the rising water, = {layer_e:.3g} (at t = {t_at:g} s; largest r {r_at:.3g}, "
-                f"surface c {c_at:.4g} against the water-weighted mean {mean:.4g} mol/m^3), is above "
-                f"{EVAPORATION_LAYER_LIMIT:g}: the salt built up under the surface may be about "
-                f"{100 * EVAPORATION_LAYER_ERROR_SHARE * layer_e:.0f} % low (a steady layer; less in a short build-up); "
-                'refine the mesh under the surface or use advection="central"')
+                f"{EVAPORATION_LAYER_SENTENCE}: where salt of {n!r} has built up under an evaporating surface "
+                f"(node {node} at t = {t_at:g} s: {c_at:.4g} mol/m^3 against at most {supply:.4g} supplied), upwind's "
+                f"longitudinal ratio there is {layer_e:.3g}, above {EVAPORATION_LAYER_LIMIT:g}: the salt there may be "
+                f"up to about {100 * EVAPORATION_LAYER_ERROR_SHARE * layer_e:.0f} % low; refine the mesh under the "
+                'surface or use advection="central"')
     floor = 64 * _EPS * max((w[2] for w in worst), default=0.0)
     named = [f"{n!r} to {low:.3g} mol/m^3 (its largest |c| {own:.3g})" for n, low, own in worst
              if low < -max(NEGATIVE_CONCENTRATION_TOLERANCE * own, floor)]

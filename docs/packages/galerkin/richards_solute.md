@@ -76,7 +76,9 @@ res.concentration["chloride"]              # (S+1, N) mol/m^3
   defined and `concentration` holds NaN there; the minimum, maximum and negative counts use the finite values.
 - **Inflow concentrations** are a constant, an object with `integral(t0, t1)` (its exact step mean; simcase passes
   its tables so), or a callback `(t)` whose 3-point Gauss–Legendre step mean is taken (post hoc, review: that rule
-  missed a short pulse between its points or counted it several times). The solute entering in a step is the step
+  misses a short pulse between its points or counts it several times; a plain callback still does, with no warning:
+  a pulse over 0.52–0.58 or 0.20–0.45 of one step enters as 0, one over 0.45–0.55 4.4 times too strongly; give an
+  `integral` for anything that changes inside a step). The solute entering in a step is the step
   mean of `c` times the step mean of the water: a concentration pulse and a rain pulse inside one step are averaged
   separately.
 - `prescribed_concentration={tag: {name: value or callback (points[, t])}}` holds `c` at the tag's nodes (first-type
@@ -103,16 +105,21 @@ out: no molecular diffusion); and `transport_substeps`, `maximum_courant_number`
   its ratio is `CROSSWIND_FACTOR |q| l_perp/(2 (theta D)_T)`, `CROSSWIND_FACTOR` = 0.706, with the same limit. It is
   weighed by the solved gradient, `rho_T D_T |g_perp| / (D_L |g_par| + D_T |g_perp|)`, and counts only where the
   gradient across the flow is at least `TRANSVERSE_GRADIENT_SHARE` = 0.1 of the body's largest gradient (post hoc,
-  review: a vertical column, where nothing spreads sideways, warned at 3.25; it reads 0.019 now). On elements
+  review: a vertical column, where nothing spreads sideways, warned at 3.25). It is 0 where the concentration's range
+  over the body is below `RANGE_TOLERANCE` of its largest `|c|` (a uniform concentration's gradient is rounding: the
+  second review's ditch with 3 mol/m^3 everywhere warned at 2.36) and on elements across whose flow the body is not
+  wider than 1.5 element widths (a strip one element wide has no width to spread into). On elements
   elongated along the flow the transverse ratio overstates the crosswind part by about 2 (H2 below), so the warning
   comes early there, never late in the cases checked.
-- **Under an evaporating surface** (post hoc, review) upwind can underestimate the salt built up beneath it even at a
-  small ratio: in a steady layer the error per cell is `r Pe`. The measure `E = sum r |d ln c|` over the elements
-  where water rises against gravity and `c` is above its water-weighted mean, per unit of atmospheric length, warns
-  above `EVAPORATION_LAYER_LIMIT` = 0.2. On the review's 100-day loam column the surface salt was low by about
-  `EVAPORATION_LAYER_ERROR_SHARE` = 0.15 `E` (E 0.635, 0.47 and 0.381 at nz 30, 45 and 60, for 10, 7 and 5 %), so the
-  limit is about 3 %. In a short build-up it overstates: the example reads 0.136 at nz 100, where upwind is within
-  0.4 % of central.
+- **Under an evaporating surface** (post hoc, second review) upwind underestimates the salt built up beneath it even
+  at a small ratio: the build-up layer holds its salt over a thickness `D/v`, which upwind widens by about `r`. Where
+  an evaporating node's concentration has risen above every supplied one, its longitudinal ratio `r` (the largest of
+  its elements') warns above `EVAPORATION_LAYER_LIMIT` = 0.1, and the sentence says the salt there may be up to about
+  `EVAPORATION_LAYER_ERROR_SHARE` = 0.5 `r` low. In the reviewer's 12 columns (0.3 to 1 m of loam over a water table,
+  0.3 to 3 mm/day, 20 to 400 days, `r` 0.094 to 0.193) the surface salt was low by 0.34 to 0.51 `r`, and every error
+  above 5 % had `r > 0.1`. A first measure, calibrated on a misread column, is withdrawn. The surface salt also varies
+  across a column's width at its end nodes; read its mean over the surface. The example uses 2 × 200 cells, where
+  `r` at its surface is 0.07.
 - **The supplied range** (post hoc, review). Where no water evaporates, no deposit dissolves and (for the lower end)
   nothing decays, the concentration stays within the range of its initial, inflow and prescribed values; when it
   leaves that range by more than `RANGE_TOLERANCE` = 1e-6 of the range's largest magnitude, `warnings` says so. Central
