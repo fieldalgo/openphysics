@@ -162,6 +162,70 @@ def test_d4_units(solved):
     assert np.array_equal(a.solved.event_mode, b.solved.event_mode)
 
 
+# -- D13 to D17: a moving side that may get narrower ----------------------------------------------------------------
+
+FREE = {PULL+"prescribed_displacement": {"top": {"y": "0.01 mm"}}, PULL+"held": {"bottom": ["y"], "left": ["x"]}}
+
+
+def test_d13_a_ply_pulled_across_its_fibres_breaks_at_its_strength(solved):
+    """62.3 MPa on 4 mm x 0.131 mm. The clamped grip of the shipped strip starts 2 % lower, at its corner."""
+    r = run(changed(STRIP, FREE))
+    strength = 62.3e6*4e-3*0.131e-3
+    assert r.force[0] == pytest.approx(strength, rel=1e-9) and r.force.max() == pytest.approx(strength, rel=1e-9)
+    assert r.first_damage()["at_grip"] is None and r.summary()["moving_side_free"] == ["x"]
+    assert "top moves by y 0.01 mm, x free at load factor 1" in r.doc.summary()
+    assert solved["strip"].force.max() < 0.99*strength and solved["strip"].first_damage()["at_grip"]
+    assert solved["strip"].summary()["moving_side_free"] == []
+
+
+@pytest.mark.parametrize("angles", [(0, 90, 90, 0), (0, 45, -45, 90, 90, -45, 45, 0)])
+@pytest.mark.parametrize("cooling", [0.0, -155.0])
+def test_d14_first_damage_of_a_laminate_in_plain_tension(angles, cooling):
+    """Against laminate theory written out here: no force across the pull, Hashin-Rotem in every ply."""
+    r = run(changed(STRIP, {**FREE, PLIES+"plies": [ply(a) for a in angles], PULL+"step_limit": 1,
+                            PULL+"temperature_change": f"{cooling} K"}))
+    e1, e2, nu, g, t = 171.42e9, 9.08e9, 0.32, 5.29e9, 0.131e-3
+    d = 1-nu**2*e2/e1
+    q = np.array([[e1/d, nu*e2/d, 0], [nu*e2/d, e2/d, 0], [0, 0, g]])
+    plies = []
+    for a in np.deg2rad(angles):                          # strain (along the pull, across it, shear) to the ply's axes
+        c, s = np.cos(a), np.sin(a)
+        plies.append(np.array([[c*c, s*s, c*s], [s*s, c*c, -c*s], [-2*c*s, 2*c*s, c*c-s*s]]))
+    free = cooling*np.array([-5.5e-6, 25.8e-6, 0])
+    stiffness = sum(t*m.T@q@m for m in plies)
+    heat = sum(t*m.T@q@free for m in plies)
+
+    def strain(pull):
+        across = np.linalg.solve(stiffness[1:, 1:], heat[1:]-stiffness[1:, 0]*pull)
+        return np.array([pull, *across])
+    fixed, whole = strain(0.0), strain(1.0)
+    found = []
+    for m in plies:
+        s0, s1 = q@(m@fixed-free), q@(m@(whole-fixed))
+        for sign, x in ((1, 2326.2e6), (-1, 1200.1e6)):
+            found.append((sign*x-s0[0])/s1[0])
+        for sign, y in ((1, 62.3e6), (-1, 199.8e6)):
+            a, b, c = (sum(k) for k in zip(*((s1[i]**2/w**2, 2*s0[i]*s1[i]/w**2, s0[i]**2/w**2) for i, w in ((1, y), (2, 92.3e6)))))
+            found += [z for z in np.roots([a, b, c-1]).real if sign*(s0[1]+z*s1[1]) > 0]
+    pull = min(z for z in found if z > 0)
+    force = 4e-3*(stiffness[0]@strain(pull)-heat[0])
+    assert r.force[0] == pytest.approx(force, rel=1e-9)
+    assert r.grip_displacement[0] == pytest.approx(pull*6e-3, rel=1e-9)
+
+
+def test_d15_d16_the_object_is_the_engines_and_the_unit_does_not_matter():
+    r = run(changed(STRIP, FREE))
+    same(r.solved, by_hand(r, [90], [0.131e-3], held={"all": ("uz", "rx", "ry"), "bottom": ("uy",), "left": ("ux",)},
+                           prescribed={"top": {"uy": 1e-5}}))
+    metres = run(changed(STRIP, {**FREE, PULL+"prescribed_displacement": {"top": {"y": "1e-5 m"}}}))
+    assert np.abs(metres.force/r.force-1).max() <= 1e-9
+
+
+def test_d17_a_part_that_can_still_slide_is_refused_with_the_motion():
+    with pytest.raises(DocumentError, match="it can move along x"):
+        run(changed(STRIP, {**FREE, PULL+"held": {"bottom": ["y"]}}))
+
+
 # -- D6: refusals -------------------------------------------------------------------------------------------------
 
 HOLES = HOLE["geometry"]["components"]["coupon"]["features"]
@@ -185,6 +249,12 @@ REFUSED = [
      PULL+"prescribed_displacement.top"),
     (STRIP, {PULL+"prescribed_displacement": {"top": ["0 mm", "1 um"], "left": ["0 mm", "2 um"]}}, "E-CONTRACT",
      PULL+"prescribed_displacement.left"),
+    (STRIP, {PULL+"prescribed_displacement": {"top": {}}}, "E-KEY-MISSING", PULL+"prescribed_displacement.top"),
+    (STRIP, {PULL+"prescribed_displacement": {"top": {"z": "1 um"}}}, "E-KEY-UNKNOWN", PULL+"prescribed_displacement.top.z"),
+    (STRIP, {PULL+"prescribed_displacement": {"top": {"y": "0 mm"}}}, "E-DOMAIN", PULL+"prescribed_displacement.top"),
+    (STRIP, {PULL+"prescribed_displacement": {"top": ["1 um"]}}, "E-VALUE-FORM", PULL+"prescribed_displacement.top"),
+    (STRIP, {PULL+"prescribed_displacement": {"top": {"y": "1 um"}}, PULL+"held": {"bottom": ["y"], "right": ["y"]}},
+     "E-CONTRACT", PULL+"held.right"),
     (STRIP, {PULL+"held": {"top": ["x"]}}, "E-CONTRACT", PULL+"held.top"),
     (STRIP, {PULL+"held": {"lid": ["x"]}}, "E-SELECTION-UNKNOWN", PULL+"held.lid"),
     (STRIP, {COUPON+"depth": "1 mm"}, "E-CONTRACT", COUPON+"depth"),

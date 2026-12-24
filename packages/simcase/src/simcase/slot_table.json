@@ -2200,7 +2200,7 @@
 {"code": "E-CONTRACT", "kind": "refused", "message": "mechanics.laminate_damage2d is a laminate in its plane; it takes no plane", "pattern": "physics.*{mechanics.laminate_damage2d}.plane", "physics_kind": "laminate_damage2d"},
 {"code": "E-CONTRACT", "kind": "refused", "message": "mechanics.laminate_damage2d is loaded by the displacement of one side (prescribed_displacement)", "pattern": "physics.*{mechanics.laminate_damage2d}.point_forces", "physics_kind": "laminate_damage2d"},
 {"forms": ["OBJECT"], "kind": "structural", "pattern": "physics.*{mechanics.laminate_damage2d}.prescribed_displacement", "physics_kind": "laminate_damage2d", "required": true},
-{"forms": ["SL", "TA", "AV"], "kind": "quantity", "pattern": "physics.*{mechanics.laminate_damage2d}.prescribed_displacement.*", "physics_kind": "laminate_damage2d", "quantity": "prescribed_displacement"},
+{"components": ["x", "y"], "forms": ["SL", "TA", "CO", "AV"], "kind": "quantity", "pattern": "physics.*{mechanics.laminate_damage2d}.prescribed_displacement.*", "physics_kind": "laminate_damage2d", "quantity": "prescribed_displacement"},
 {"default": 10000, "default_reason": "the engine's limit of steps", "forms": ["BC", "AV"], "kind": "quantity", "pattern": "physics.*{mechanics.laminate_damage2d}.step_limit", "physics_kind": "laminate_damage2d", "quantity": "load_step_count"},
 {"forms": ["LIST"], "kind": "structural", "pattern": "physics.*{mechanics.laminate_damage2d}.symmetry", "physics_kind": "laminate_damage2d"},
 {"kind": "string", "pattern": "physics.*{mechanics.laminate_damage2d}.symmetry[]", "physics_kind": "laminate_damage2d"},
