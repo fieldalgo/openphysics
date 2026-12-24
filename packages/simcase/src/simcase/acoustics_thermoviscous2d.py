@@ -38,6 +38,7 @@ from . import _porous_absorbers as porous
 from . import em_axisymmetric as common
 from . import results_common
 from .registry import PhysicsKind, register
+from .schema import Document
 
 PHYSICS = "acoustics.thermoviscous2d"
 KIND_NAME = "acoustics_thermoviscous2d"
@@ -384,7 +385,11 @@ def _check_layers(doc, mesh, p, path, axisymmetric, sides=None):
 
 
 def thermoviscous2d_mesh(doc):
-    """``(mesh, corner triangles split, {region: material}, seconds)``: the mesh ``run`` solves on, checked."""
+    """``(mesh, corner triangles split, {region: material}, seconds)``: the mesh ``run`` solves on, checked (refused
+    after meshing as ``run`` refuses). ``doc`` is a Document or its dict; with ``solve_thermoviscous2d`` it is the split
+    route of ``run``, so that a caller (Studio's 2D page) can bound the mesh before solving."""
+    if not isinstance(doc, Document):
+        doc = Document.from_dict(doc)
     doc.validate()
     _name, p, path = common.entry(doc)
     mesh, region_materials, seconds = common.mesh(doc)
@@ -480,9 +485,23 @@ def _check_transmission(doc, result, path):
               f"{ends['from']!r} is not a plane wave; transmission_loss is then not a loss")
 
 
+def solve_thermoviscous2d(doc, meshed, verbose=False):
+    """Solve a document on ``meshed`` = ``thermoviscous2d_mesh(doc)``: what ``run`` returns on the same mesh (equal
+    arrays and summary but for the timing)."""
+    if not isinstance(doc, Document):
+        doc = Document.from_dict(doc)
+    doc.validate()
+    mesh, split, region_materials, _seconds = meshed
+    return _finish(doc, mesh, split, region_materials, 0.0, verbose)
+
+
 def run(doc, verbose=True):
-    from galerkin import thermoviscous_acoustics as engine
     mesh, split, region_materials, mesh_seconds = thermoviscous2d_mesh(doc)
+    return _finish(doc, mesh, split, region_materials, mesh_seconds, verbose)
+
+
+def _finish(doc, mesh, split, region_materials, mesh_seconds, verbose):
+    from galerkin import thermoviscous_acoustics as engine
     _name, p, path = common.entry(doc)
     kwargs = solver_arguments(doc, mesh)
     resolved = p["wall_model"] == "resolved"

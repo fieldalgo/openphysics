@@ -39,6 +39,7 @@ __all__ = ["Document", "DocumentError", "FORMAT", "examples", "__version__",
            "porous2d_mesh", "solve_porous2d",
            "solve_contact2d", "frame_model", "frame_member_axes",
            "semiconductor2d_mesh", "solve_semiconductor2d",
+           "thermoviscous2d_mesh", "solve_thermoviscous2d",
            "solve_explicit_dynamics3d", "check_explicit_dynamics3d",
            "build_moving_conductor3d_mesh", "solve_moving_conductor3d",
            "providers", "multiphysics", "registry", "result_types", "slots", "sweep_point", "sweep_values", "export",
@@ -134,6 +135,7 @@ def _import_runner() -> None:
     from .conjugate_heat2d import conjugate_heat2d_mesh, solve_conjugate_heat2d
     from .porous2d import porous2d_mesh, solve_porous2d
     from .semiconductor2d import semiconductor2d_mesh, solve_semiconductor2d
+    from .acoustics_thermoviscous2d import solve_thermoviscous2d, thermoviscous2d_mesh
     from .em_rotating_machine2d import machine_meshes, solve_rotating_machine2d
     from .em_transient_eddy2d import solve_transient_eddy2d, transient_eddy2d_mesh
     from .flow2d import flow2d_mesh, solve_flow2d
