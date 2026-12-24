@@ -46,7 +46,7 @@ from ._public import refuse_text
 from .core.checks import finite_scalar, positive_real, real_array
 
 __all__ = ["RainflowCycles", "FatigueDamage", "rainflow_count", "basquin_damage", "coffin_manson_damage",
-           "equivalent_stress"]
+           "equivalent_stress", "reference_stress"]
 
 MEAN_STRESS_CORRECTIONS = (None, "goodman", "gerber", "swt")
 MEASURES = ("signed_von_mises", "maximum_principal")
@@ -289,3 +289,36 @@ def equivalent_stress(*, stress, measure):
     dev = s - (trace / 3.0)[..., None, None] * np.eye(3)
     vm = np.sqrt(1.5 * np.sum(dev * dev, axis=(-2, -1)))
     return np.where(trace >= 0, vm, -vm)
+
+
+def reference_stress(*, stress, measure):
+    """The history of ``measure`` with the sign taken from one state of the history: stress (S, ..., 3, 3), Pa, over S
+    times gives (S, ...), Pa.
+
+    ``equivalent_stress`` gives each time's sign without looking at the others, and cannot follow every reversal:
+    "maximum_principal" reads compression as 0, and "signed_von_mises" reads both senses of a pure shear as positive. Here
+    the state with the largest principal stress in magnitude is the reference of each point. "maximum_principal" gives the
+    normal stress on the plane of that principal stress, "signed_von_mises" the von Mises stress, negative while the
+    deviator points against the reference's and with the trace's sign at the reference. For a stress that keeps its
+    direction, s(t) = f(t) s0, both follow f(t), so the range is the true one. A comparison, not a critical-plane criterion.
+    """
+    refuse_text("stress", stress)
+    if not isinstance(measure, str) or measure not in MEASURES:
+        raise ValueError(f"measure must be one of {MEASURES}")
+    s = real_array(stress, "stress")
+    if s.ndim < 3 or s.shape[-2:] != (3, 3) or s.shape[0] == 0:
+        raise ValueError("stress must have shape (S, ..., 3, 3) with S >= 1 times")
+    s = 0.5 * (s + np.swapaxes(s, -1, -2))
+    principal = np.linalg.eigvalsh(s)
+    at = np.argmax(np.maximum(np.abs(principal[..., 0]), np.abs(principal[..., -1])), axis=0)
+    reference = np.take_along_axis(s, at[None, ..., None, None], axis=0)[0]
+    if measure == "maximum_principal":
+        value, vector = np.linalg.eigh(reference)
+        column = np.where(np.abs(value[..., 0]) > np.abs(value[..., -1]), 0, 2)
+        normal = np.take_along_axis(vector, column[..., None, None], axis=-1)[..., 0]
+        return np.einsum("...i,s...ij,...j->s...", normal, s, normal)
+    dev = s - (np.trace(s, axis1=-2, axis2=-1) / 3.0)[..., None, None] * np.eye(3)
+    along = np.sum(dev * np.take_along_axis(dev, at[None, ..., None, None], axis=0), axis=(-2, -1))
+    vm = np.sqrt(1.5 * np.sum(dev * dev, axis=(-2, -1)))
+    sign = np.where(np.trace(reference, axis1=-2, axis2=-1) >= 0, 1.0, -1.0)
+    return sign * np.where(along >= 0, vm, -vm)

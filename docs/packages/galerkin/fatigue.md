@@ -42,6 +42,7 @@ for your material.
 | `basquin_damage(*, stress, fatigue_strength_coefficient, fatigue_strength_exponent, mean_stress_correction=None, ultimate_tensile_strength=None, periodic=False)` | a stress history (S,) or (S, P), Pa | `FatigueDamage` |
 | `coffin_manson_damage(*, plastic_strain, fatigue_ductility_coefficient, fatigue_ductility_exponent, periodic=False)` | a plastic strain history (S,) or (S, P) | `FatigueDamage` |
 | `equivalent_stress(*, stress, measure)` | stress tensors (..., 3, 3), Pa | signed scalars (...), Pa |
+| `reference_stress(*, stress, measure)` | a stress history (S, ..., 3, 3), Pa | signed scalars (S, ...), Pa |
 
 `RainflowCycles` holds one entry per counted range, in counting order:
 
@@ -111,6 +112,12 @@ A rainflow count needs one signed number per time. `equivalent_stress` reduces e
 - `"signed_von_mises"` is the von Mises stress with the sign of the trace (a zero trace counts as
   positive). It keeps tension and compression apart, so a mean stress correction sees the sign.
 - `"maximum_principal"` is the algebraically largest principal stress.
+
+Neither follows every reversal: `"maximum_principal"` reads compression as 0, and `"signed_von_mises"` reads both senses of a pure
+shear as positive. `reference_stress(stress=..., measure=...)` takes a whole history (S, …, 3, 3) and the sign from the state with the
+largest principal stress in magnitude: the normal stress on the plane of that principal stress, or the von Mises stress,
+negative while the deviator points against that state's. For a stress that keeps its direction the range is then the true
+one. Compare the two damages when a stress changes sign.
 
 This is a scalar reduction, not a multiaxial fatigue criterion. When the principal directions rotate
 during the history, both reductions can miss damage that a critical-plane method would find.
