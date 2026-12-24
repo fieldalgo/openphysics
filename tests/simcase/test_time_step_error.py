@@ -83,7 +83,7 @@ def test_bad_input_is_refused(bad):
 def test_the_advised_step_brings_the_error_under_the_limit():
     t, y, exact = decay(0.5, 8)
     note = time_step_note(t, y, span=1.0)
-    step = float(note.message.split("steps of ")[1].split(" s")[0])
+    step = float(note.message.split("Use steps of ")[1].split(" s")[0])
     t, y, exact = decay(step, int(4/step))
     assert np.abs(y-exact).max() < 0.015 and time_step_note(t, y, span=1.0) is None
 
@@ -207,7 +207,7 @@ def test_the_electrothermal_documents_warn_about_long_steps_only(kind):
     fine, _ = told(electrothermal(kind, np.linspace(0, 12, 33)))
     off = np.abs(coarse.temperature-fine.temperature[::8]).max()/np.ptp(coarse.temperature)
     assert off > 0.05 and [d["path"] for d in note] == ["study.time"]
-    assert float(note[0]["message"].split("(")[1].split(" of")[0]) > off
+    assert float(note[0]["message"].split(" % of its range")[0].split()[-1])/100 > off
     assert told(electrothermal(kind, np.geomspace(1, 13, 90)-1))[1] == []
 
 
@@ -239,7 +239,7 @@ def test_the_advice_can_be_followed_within_the_study_times_of_a_document():
         if not note:
             break
         assert "let them grow" in note[0]["message"]
-        steps.append(float(note[0]["message"].split("; steps of ")[1].split(" s ")[0]))
+        steps.append(float(note[0]["message"].split("Use steps of ")[1].split(" s,")[0]))
         times = [0.0]
         while times[-1] < 1000:
             times.append(times[-1]+steps[-1]*1.05**(len(times)-1))

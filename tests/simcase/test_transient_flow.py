@@ -554,6 +554,9 @@ def test_long_steps_are_w_time_step():
     (coarse, (found,)), (fine, none) = solved(pressed(4)), solved(pressed(128))
     assert np.abs(coarse - fine[::32]).max() > 0.05 * np.linalg.norm(fine, axis=-1).max() and none == []
     assert found.path == "study.time" and "the velocity is off" in found.message and "sudden start" in found.message
+    assert "equal steps only" in found.message and "let them grow" not in found.message        # unequal ones are refused
+    advised = float(found.message.split("Use steps of ")[1].split(" s")[0])
+    assert solved(pressed(int(np.ceil(0.4 / advised))))[1] == []
     assert solved(pressed(4, accept={"W-TIME-STEP": "a trial"}))[1][0].acknowledged == "a trial"
     assert solved(pressed(4, inlet=True))[1] == []
 
