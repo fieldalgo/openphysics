@@ -66,12 +66,12 @@ python examples/simcase/current_strip.py --output current_strip.png
 | Current | 232.00 A | 232.00 A |
 | Heat made | 9.280 W | 9.280 W |
 | Middle, steady | 329.75 K | 329.74 K |
-| Middle after 10 s | 318.79 K | 319.68 K |
-| Middle at 30 s, end of the current | 328.16 K | 328.66 K |
-| Middle at 60 s | 301.59 K | 301.04 K |
+| Middle after 10 s | 319.22 K | 319.68 K |
+| Middle at 30 s, end of the current | 328.42 K | 328.66 K |
+| Middle at 60 s | 301.32 K | 301.04 K |
 
 **The run over time lags a little**, both when it warms up and when it cools down. That is the error of the time steps: with each step cut in
-four the middle is at 319.45 K after 10 s and at 301.18 K after 60 s.
+two the middle is at 319.45 K after 10 s and at 301.18 K after 60 s.
 
 ## 4. Change one input
 
