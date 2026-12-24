@@ -257,4 +257,6 @@ def solve_linear_buckling_3d(mesh, *, youngs_modulus, poisson_ratio, prescribed_
         flat = shapes[k].ravel()
         big = flat[np.argmax(np.abs(flat))]
         shapes[k] /= big
+    from ._structural_eigen import warn_buckling_locking              # it imports this module
+    warn_buckling_locking(mesh, shapes, youngs_modulus, poisson_ratio)
     return LinearBuckling3DResult(factor, shapes, residual)

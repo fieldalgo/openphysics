@@ -1200,7 +1200,11 @@ Post hoc, after the first review:
 
 - **Linear tetrahedra only.** `QuadraticMesh3D` is refused. P1 tetrahedra lock in bending on coarse meshes
   and volumetrically as ν approaches 0.5: ν above 0.45 is refused (`MAX_POISSON_RATIO`). There is no
-  reduced integration, hourglass control or mixed formulation.
+  reduced integration, hourglass control or mixed formulation. A run gives a `LockingWarning` when, at the output with the most strain
+  energy, more than 7 % of a body's energy lies in the stress jumps between its elements
+  ([the estimate](structural_harmonic3d.md#when-linear-tetrahedra-are-too-stiff), here on the stress of the Green strain, which does
+  not turn with the body). It is not judged once the material has yielded, nor where
+  the strain energy stays below 10 % of the largest stored energy (a body that all but moves as a rigid one), nor where a contact patch already warns that it is too coarse, nor from outputs that miss the largest deformation.
 - **Strain-energy rounding at small strain.** The energy functions of `hyperelasticity3d` are reused
   unchanged. `W = mu/2 (tr C - 3) - mu ln J + ...` cancels to O(eps^2), so W carries a relative rounding error
   of about eps_mach/eps^2: about 1e-2 at a strain of 1e-7. The forces are unaffected, but the energy balance

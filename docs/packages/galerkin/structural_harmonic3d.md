@@ -37,3 +37,21 @@ Here F, N and T are the counts of frequencies, nodes and tetrahedra. Stress is r
 The runnable example applies a 1 N downward load to the end of a 120 × 18 × 12 mm cantilever. Its 10,368-tetrahedron mesh gives a first bending frequency of 719.92 Hz. With 2% damping specified for that mode, the mean downward tip displacement has an amplitude of 2.855 µm at zero frequency and 69.197 µm at the first natural frequency, where it lags the load by 89.92°. At 34,992 tetrahedra (refinement 9), the first frequency is 698.76 Hz. The corresponding static and resonant amplitudes are 3.033 and 73.518 µm. The tests also refine a rod against its analytical axial wave solution and compare displacement, elastic stress and support reactions on a two-material solid with an independent scikit-fem modal expansion.
 
 [Runnable cantilever sweep](../../../examples/galerkin/cantilever_frequency_response_3d.py) · [Analytical tests](../../../tests/galerkin/test_structural_harmonic3d.py) · [Independent finite element comparison](../../../tests/galerkin/test_crosscheck_skfem_structural_harmonic3d.py) · [Natural frequencies and mode shapes](structural_modes3d.md)
+
+## When linear tetrahedra are too stiff
+
+On linear tetrahedra the solve gives a `LockingWarning` when the response is wrong by roughly more than 7 % at half of the frequencies
+or more, or when at one of them more than 10 % of the strain energy lies in the stress jumps between elements. A document reports it as
+`W-P1-LOCKING`.
+
+The estimate at a frequency is that energy over the work of the load, |f·u|: a stiffness too large by δK changes f·u by −u·δK·u to
+first order, and the energy of the jumps stands for u·δK·u. It has no fitted constant; the 7 % was chosen on 170 cases. It sees bending
+on few elements and too few elements to a wavelength alike: rods needed 10 to 16 elements to a wavelength, bent bars 8 through the
+thickness. Near a resonance |f·u| is small beside the energy, and a small error of the stiffness is a large one of the response. A sweep
+crosses such places on any mesh, so a few of them alone do not warn: **on a fine mesh the response close to an undamped resonance can
+still be far off without a warning.** In 200 new rods and cantilevers all 118 that were more than 10 % wrong were reported, for a sweep
+by its median error, and none of the 59 within 2 %.
+
+`solve_vibroacoustic_3d` does the same for its solid. `solve_structural_transient_3d` warns above 7 % of the strain energy, at the
+stored time with the most of it, `solve_explicit_dynamics_3d` likewise until the material yields,
+and `solve_linear_buckling_3d` above 7 % in a mode.

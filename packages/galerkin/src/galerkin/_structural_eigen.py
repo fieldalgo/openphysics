@@ -33,6 +33,10 @@ LOCKING = 0.2
 STATIC_LOCKING = 0.1
 #: ... and the same part with Poisson's ratio at most ``CAPPED``, which keeps the pressure jumps of nearly incompressible solids
 PRESSURE_LOCKING, CAPPED = 0.5, 0.3
+#: the same part of a buckling mode: its load factor is at least about that much too high
+BUCKLING_LOCKING = 0.07
+#: the estimated relative error of a harmonic response above which a frequency counts as wrong
+RESPONSE_ERROR = 0.07
 
 
 def solve_block(stiffness, mass, count):
@@ -124,8 +128,9 @@ def jump_energy(mesh, displacement, youngs_modulus, poisson_ratio):
     return np.reshape(parts, (-1, 2)).T
 
 
-def warn_locking(mesh, displacement, youngs_modulus, poisson_ratio, stacklevel=3, *, loads=False):
-    """Warn when modes (count, nodes, 3) on linear tetrahedra, or with ``loads`` static responses, are much too stiff. Quadratic meshes pass."""
+def warn_locking(mesh, displacement, youngs_modulus, poisson_ratio, stacklevel=3, *, loads=False, limit=None):
+    """Warn when modes (count, nodes, 3) on linear tetrahedra, or with ``loads`` static responses, are much too stiff. Quadratic meshes pass.
+    ``limit``: the part above which responses warn, ``STATIC_LOCKING`` when None."""
     if not isinstance(mesh, Mesh3D) or not len(displacement):
         return
     what = "motions under a load may be several times too small" if loads else "frequencies may be several times too high"
@@ -134,7 +139,7 @@ def warn_locking(mesh, displacement, youngs_modulus, poisson_ratio, stacklevel=3
         warnings.warn(f"linear tetrahedra are too stiff for this nearly incompressible body: the pressure jumps between elements, so {what}, by an "
                       "amount that cannot be told here, and more cells help little. Use a QuadraticMesh3D (solve_prestressed_modes_3d without a load "
                       "takes one); the rounding estimate does not contain this error", LockingWarning, stacklevel=stacklevel)
-    elif loads and part > STATIC_LOCKING:
+    elif loads and part > (STATIC_LOCKING if limit is None else limit):
         warnings.warn(f"linear tetrahedra are about {part:.0%} too stiff for this body: a load moves it too little by at least roughly that "
                       "much (estimated from the stress jumps between elements). Use a QuadraticMesh3D, which removes this, or a finer mesh; the rounding estimate does not "
                       "contain this error", LockingWarning, stacklevel=stacklevel)
@@ -143,6 +148,70 @@ def warn_locking(mesh, displacement, youngs_modulus, poisson_ratio, stacklevel=3
                       f"frequency is too high, by roughly {1 / np.sqrt(1 - min(part, 0.99)) - 1:.0%}. Use a QuadraticMesh3D (solve_prestressed_modes_3d "
                       "without a load takes one) or more cells across the thickness; the rounding estimate does not contain this error",
                       LockingWarning, stacklevel=stacklevel)
+
+
+def warn_buckling_locking(mesh, shapes, youngs_modulus, poisson_ratio, stacklevel=3):
+    """Warn when buckling modes (count, nodes, 3) on linear tetrahedra are much too stiff. Quadratic meshes pass."""
+    if not isinstance(mesh, Mesh3D):
+        return
+    part = jump_energy(mesh, shapes, youngs_modulus, poisson_ratio)[0]
+    worst = int(np.argmax(part))
+    if part[worst] > BUCKLING_LOCKING:
+        warnings.warn(f"linear tetrahedra are too stiff for this body: stress jumps between elements hold {part[worst]:.0%} of the strain energy of "
+                      f"buckling mode {worst + 1}, so its load factor is too high, by at least roughly {1/(1 - min(part[worst], 0.99)) - 1:.0%}: the "
+                      "body buckles below the load computed. Use a QuadraticMesh3D or a finer mesh, at least 8 cells across the thickness that bends",
+                      LockingWarning, stacklevel=stacklevel)
+
+
+def warn_large_motion_locking(mesh, displacement, time, youngs_modulus, poisson_ratio, stacklevel=3):
+    """Warn when linear tetrahedra are much too stiff at a displacement (N, 3) of any size: the stress of the Green strain does not turn
+    with the body."""
+    from .stress_recovery import linear_cell_stiffness
+    gradients, volumes = _elasticity3d.element_geometry(mesh)
+    _, _, shear, lame = _elasticity3d.elastic_moduli(mesh, youngs_modulus, poisson_ratio)
+    h = np.einsum("tai,taj->tij", displacement[mesh.tets], gradients)
+    strain = (h + h.swapaxes(1, 2) + h.swapaxes(1, 2) @ h)/2
+    shear, lame = (np.broadcast_to(value, volumes.shape)[:, None, None] for value in (shear, lame))
+    stress = 2*shear*strain + lame*np.trace(strain, axis1=1, axis2=2)[:, None, None]*np.eye(3)
+    part = 1 - linear_cell_stiffness(mesh, stress=stress, youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio,
+                                     displacement=displacement)[0].deflection_ratio
+    if part > RESPONSE_ERROR:
+        warnings.warn(f"linear tetrahedra are about {part:.0%} too stiff for this motion (estimated from the stress jumps between elements at "
+                      f"t = {time:.6g} s, the output with the most strain energy): it deforms too little by at least roughly that much, or its forces are too large. "
+                      "Use smaller elements, at least 8 through a thickness that bends", LockingWarning, stacklevel=stacklevel)
+
+
+def response_error(mesh, displacement, youngs_modulus, poisson_ratio, energy, work):
+    """(part, error), each (F,), of complex harmonic responses (F, nodes, 3) on a linear mesh.
+
+    ``part`` is that of ``jump_energy`` in the strain energy. ``energy`` (F, 2) is u.K.u of the real and of the imaginary displacement and
+    ``work`` (F,) the size of f.u. A stiffness too large by dK changes f.u by -u.dK.u to first order, so with u.dK.u the energy of the
+    jumps the response is wrong by about error = part*energy/work. Near a resonance the energy is many times the work and a small part
+    makes a large error, as it does over many wavelengths.
+    """
+    parts = jump_energy(mesh, np.concatenate([displacement.real, displacement.imag]), youngs_modulus, poisson_ratio)[0]
+    jumps = np.sum(parts.reshape(2, -1).T*energy, axis=1)
+    whole = energy.sum(axis=1)
+    return (np.divide(jumps, whole, out=np.zeros_like(jumps), where=whole > 0),
+            np.divide(jumps, work, out=np.where(jumps > 0, np.inf, 0.0), where=work > 0))
+
+
+def warn_response_locking(frequency, part, error, stacklevel=3):
+    """Warn when linear tetrahedra make a harmonic response wrong at half of its frequencies or more, or are much too stiff at one.
+
+    A sweep crosses resonances, where any mesh is wrong at a given frequency because its resonance is slightly off: those few do not count.
+    """
+    wrong = np.count_nonzero(error > RESPONSE_ERROR)
+    k = int(np.argmax(part))
+    if 2*wrong < len(frequency) and part[k] <= STATIC_LOCKING:
+        return
+    j = int(np.argmin(np.abs(error - np.median(error))))
+    about = "by 100% or more" if error[j] >= 1 else f"by about {error[j]:.0%}"
+    warnings.warn(f"linear tetrahedra are too stiff for this response: the stress jumps between elements, which hold up to {part[k]:.0%} of the "
+                  f"strain energy (at {frequency[k]:.6g} Hz). The displacement is wrong by roughly more than {RESPONSE_ERROR:.0%} at {wrong} of "
+                  f"{len(frequency)} frequencies, {about} at {frequency[j]:.6g} Hz, and resonances lie up to roughly {1/np.sqrt(1 - min(part[k], 0.99)) - 1:.0%} too high. Use a "
+                  "QuadraticMesh3D or a finer mesh, at least 8 cells across a thickness that bends and 16 to a wavelength",
+                  LockingWarning, stacklevel=stacklevel)
 
 
 class Inseparable(ValueError):

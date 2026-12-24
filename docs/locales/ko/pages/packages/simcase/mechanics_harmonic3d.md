@@ -91,6 +91,8 @@ body_force_density (each is the amplitude of an in-phase load)"(`physics.<name>`
 `harmonic3d-p2-node-tet-regions-v1`이며, 요약에 `element_order`와 `mesh.quadratic_nodes`가 더해집니다. 없거나 `1`이면 문서는
 전과 비트까지 같게 돕니다.
 
+차수 1에서는 굽힘에서든 파장당 요소가 모자라서든 선형 사면체가 지나치게 뻣뻣하면 `W-P1-LOCKING`이 납니다([추정과 한계](../galerkin/structural_harmonic3d.md#선형-사면체가-지나치게-뻣뻣할-때)).
+
 크기 상한은 차수 2에서 인수분해하는 다른 형식처럼 변위 미지수 76,000개입니다. 이 형식으로 꽉 찬 정육면체에서 측정했습니다
 (주파수 하나, 점마다 새 프로세스, BLAS 스레드 하나, VmHWM, 4코어 15 GiB Linux 컨테이너, 2026-12-23): 자유 미지수 66,528개
 3,168 MiB와 인수분해 87초, 72,864개(모두 75,141개) 3,833 MiB와 141초, 79,200개 4,352 MiB로 상한을 정하는 4 GiB 선을 넘습니다.

@@ -1895,7 +1895,8 @@ def _solve_modes(doc, mesh, route, built, t_mesh, verbose):
     t0 = time.perf_counter()
     nonfinite = (f"physics.{name}: the eigen solve is not finite; check youngs_modulus and mass_density")
     try:
-        modes = solve_structural_modes_3d(mesh if quadratic is None else quadratic, **kwargs)
+        with _stiff_cells.engine_locking(doc, f"physics.{name}.element_order"):
+            modes = solve_structural_modes_3d(mesh if quadratic is None else quadratic, **kwargs)
     except ValueError as exc:
         if "nonfinite" in str(exc) or "floating-point range" in str(exc):
             _refuse(nonfinite, f"physics.{name}", "E-DOMAIN")
@@ -2358,7 +2359,8 @@ def _solve_buckling(doc, mesh, route, built, t_mesh, verbose):
     nonfinite = (f"{path}: the buckling solve is not finite; check youngs_modulus, the traction, the gauge_pressure "
                  "and the body_force_density")
     try:
-        buckling = solve_linear_buckling_3d(solve_mesh, traction=traction or None, **kwargs)
+        with _stiff_cells.engine_locking(doc, f"{path}.element_order"):
+            buckling = solve_linear_buckling_3d(solve_mesh, traction=traction or None, **kwargs)
     except ValueError as exc:
         text = str(exc)
         if "nonfinite" in text or "floating-point range" in text or "not finite" in text:
@@ -2753,7 +2755,8 @@ def _solve_harmonic(doc, mesh, route, built, t_mesh, verbose):
     nonfinite = (f"{path}: the harmonic solve is not finite; check the materials, the loads, the frequencies and "
                  "the damping")
     try:
-        response = solve_structural_harmonic_3d(solve_mesh, traction=traction or None, **kwargs)
+        with _stiff_cells.engine_locking(doc, f"{path}.element_order"):
+            response = solve_structural_harmonic_3d(solve_mesh, traction=traction or None, **kwargs)
     except ValueError as exc:
         text = str(exc)
         if "singular" in text:
@@ -3147,7 +3150,8 @@ def _solve_transient(doc, mesh, route, built, t_mesh, verbose):
     try:
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
-            history = solve_structural_transient_3d(solve_mesh, traction=traction or None, **kwargs)
+            with _stiff_cells.engine_locking(doc, f"{path}.element_order"):
+                history = solve_structural_transient_3d(solve_mesh, traction=traction or None, **kwargs)
     except ValueError as exc:
         text = str(exc)
         if "floating-point range" in text or "nonfinite" in text or "not finite" in text:
@@ -3695,7 +3699,8 @@ def _solve_vibro(doc, mesh, route, built, t_mesh, verbose):
     t0 = time.perf_counter()
     nonfinite = f"{path}: the vibro-acoustic solve is not finite; check the materials, the loads and the frequencies"
     try:
-        response = solve_vibroacoustic_3d(load_mesh, **kwargs)
+        with _stiff_cells.engine_locking(doc, f"{path}.element_order"):
+            response = solve_vibroacoustic_3d(load_mesh, **kwargs)
     except ValueError as exc:
         text = str(exc)
         if "singular" in text:

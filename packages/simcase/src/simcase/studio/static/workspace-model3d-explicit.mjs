@@ -435,7 +435,7 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 /** The page's element id of each warning the kind raises (one per code). */
 export const WARNING_IDS=Object.freeze({'W-EXPLICIT-ENERGY-BALANCE':'energy-warning','W-PENETRATION':'penetration',
  'W-CONTACT-SPHERE-SIZE':'sphere-size','W-CONTACT-RESOLUTION':'contact-resolution','W-CONTACT-STEP':'contact-step',
- 'W-EXPLICIT-PLASTIC-SHOCK':'plastic-shock'});
+ 'W-EXPLICIT-PLASTIC-SHOCK':'plastic-shock','W-P1-LOCKING':'p1-locking'});
 export function warningRows(r){
  const list=r?.values?.warnings||[];
  return list.map(w=>`<p class="m3-warning" id="m3-ex-${WARNING_IDS[w.code]??'energy-warning'}" role="note">${esc(W.warning)} ${esc(w.code)}: ${esc(w.message)}`+

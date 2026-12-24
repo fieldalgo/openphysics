@@ -80,6 +80,9 @@ edge node of its faces. Nodal arrays are on every ten-node dof, `tetrahedra` is 
 each tetrahedron, the layout is `transient3d-p2-node-tet-regions-v1`, and the summary adds `element_order` and `mesh.quadratic_nodes`. Absent
 or `1`, a document runs as before, to the bit.
 
+At order 1 the run reports `W-P1-LOCKING` when its linear tetrahedra are too stiff at the stored time with the most strain energy
+([estimate and limits](../galerkin/structural_harmonic3d.md#when-linear-tetrahedra-are-too-stiff)).
+
 The size bound is 76,000 displacement unknowns: a compact cube of 75,141 peaks at 2,974 MiB, under the 4 GiB line of the
 bound (one BLAS thread, 4-core 15 GiB Linux container, 2026-12-24). How wide elements may be against the thickness is on
 the [harmonic page](mechanics_harmonic3d.md#element-order).

@@ -74,6 +74,8 @@ result.external_work                    # (81,) J; kinetic_energy, strain_energy
 `transient3d-p2-node-tet-regions-v1`이며, 요약에 `element_order`와 `mesh.quadratic_nodes`가 더해집니다. 없거나 `1`이면
 문서는 전과 비트까지 같게 돕니다.
 
+차수 1에서는 변형 에너지가 가장 큰 저장 시각에 선형 사면체가 지나치게 뻣뻣하면 `W-P1-LOCKING`이 납니다([추정과 한계](../galerkin/structural_harmonic3d.md#선형-사면체가-지나치게-뻣뻣할-때)).
+
 크기 상한은 변위 미지수 76,000개입니다. 75,141개의 꽉 찬 정육면체가 2,974 MiB로 상한을 정하는 4 GiB 선 아래입니다(BLAS
 스레드 하나, 4코어 15 GiB Linux 컨테이너, 2026-12-24). 두께에 비해 요소가 얼마나 넓어도 되는지는
 [조화 응답 문서](mechanics_harmonic3d.md#요소-차수)에 있습니다.

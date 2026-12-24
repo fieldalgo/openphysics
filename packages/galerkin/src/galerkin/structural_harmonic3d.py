@@ -8,7 +8,7 @@ import numpy as np
 from scipy import linalg, sparse
 from scipy.sparse.linalg import splu
 
-from . import _elasticity3d
+from . import _elasticity3d, _structural_eigen
 from ._dynamic_stiffness import SYMMETRIC_ORDERING, inverse_one_norm as _inverse_one_norm
 from ._public import ResultSurface, refuse_text
 from ._solid_operators3d import SolidOperators, accepts
@@ -107,6 +107,7 @@ def solve_structural_harmonic_3d(mesh, *, youngs_modulus, poisson_ratio, mass_de
     stress = np.empty((count, mesh.num_tets, 3, 3), dtype=complex)
     reaction = np.zeros_like(displacement)
     relative = np.zeros(count)
+    energy, work = np.zeros((count, 2)), np.zeros(count)
     for j, hz in enumerate(frequencies):
         omega = 2 * np.pi * hz
         k_weight = 1 - 1j * (omega * beta)
@@ -118,7 +119,10 @@ def solve_structural_harmonic_3d(mesh, *, youngs_modulus, poisson_ratio, mass_de
             displacement[j].ravel()[free] = u
         else:
             u = np.empty(0, dtype=complex)
-        elastic = k_weight * (stiffness @ u)
+        spring = stiffness @ u
+        energy[j] = u.real @ spring[free].real, u.imag @ spring[free].imag
+        work[j] = abs(f_free @ u)
+        elastic = k_weight * spring
         inertial = m_weight * (mass @ u)
         residual = elastic + inertial - force
         reaction[j].ravel()[fixed] = residual[fixed]
@@ -132,4 +136,7 @@ def solve_structural_harmonic_3d(mesh, *, youngs_modulus, poisson_ratio, mass_de
             relative[j] = linalg.norm(residual[free]) / denominator
         if not np.isfinite(relative[j]) or relative[j] > 1e-6:
             raise ValueError(f"structural harmonic residual exceeds 1e-6 at {hz:g} Hz")
+    if not solid.quadratic:
+        _structural_eigen.warn_response_locking(frequencies, *_structural_eigen.response_error(
+            mesh, displacement, youngs_modulus, poisson_ratio, energy, work))
     return StructuralHarmonic3DResult(frequencies, displacement, stress, reaction, relative)
