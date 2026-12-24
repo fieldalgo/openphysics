@@ -191,8 +191,8 @@ def _warn_reaction_layer(problem, c):
     if sharp:
         finer = float(np.sqrt(max(sharp.values()) / REACTION_LAYER_ADVICE))
         warnings.warn("a reaction or source changes " + ", ".join(f"{n!r} ({v:.3g})" for n, v in sharp.items())
-                      + f" within one element (h^2 |net source| / (D |c|), limit {REACTION_LAYER_LIMIT:g}): its inflow is "
-                      f"too large; make the elements about {finer:.2g} times smaller where it changes",
+                      + f" within one element (h^2 |net source| / (D |c|), limit {REACTION_LAYER_LIMIT:g}): its inflow can "
+                      f"be too large; make the elements about {finer:.2g} times smaller where it changes",
                       UnresolvedReactionLayerWarning, stacklevel=3)
 
 

@@ -348,6 +348,13 @@ the diffusivity along the gradient, |c| the species' largest. A reaction that ba
 | runs within 1 % that get this warning | at most 1 % | 0 of 636: met. The second form warned on the shipped channel, whose production changes by 0.05 % on finer meshes; the definition above came after that |
 | after the advice the error is within 5 %, and at most 10 % still warn | all | **registered, not met**: one of 64 is 6.7 % off, and 14 still warn (within 4.9 %) because the mesh does not shrink evenly |
 
+**What it misses and overstates** (an independent review, 1,198 further steady runs of eight kinds, against 1,200 even elements):
+
+- 6 of 358 runs more than 5 % off were not warned of, the worst 9.1 %, all with an advection. `diffusive_inflow` is then only a part of what enters: where it was 9.1 % off, the whole
+  inflow, advection included, was 2.2 % off.
+- 37 of 612 runs within 1 % were warned of. In 21 of them a mass-transfer film limits the inflow, which is then nearly right however coarse the layer; in 11 two species meet and react
+  from both ends. `simcase run --strict` stops there: refine once, and if the inflow stays, acknowledge the warning.
+
 ## Limits
 
 - **Diluted species only:** no migration (use `electrochemistry`), no Maxwell–Stefan, no porous retardation.
