@@ -32,8 +32,7 @@ print(f"steps {result.step_count}, peak far-end velocity {result.velocity[:, far
 
 It prints `steps 180, peak far-end velocity 1.019 m/s (2 x 0.5 m/s for a free end), energy balance
 7.63e-04 J`. On this 40-cell mesh the reflected peak is 1.9 % high; the C1 ladder below reaches 0.02 % at 160
-cells. On 20 cells the peak is 4.5 % low and the balance 2.6e-3 of the energy scale, and the run ends with an
-`EnergyBalanceWarning`.
+cells. On 20 cells the peak is 4.5 % low and the balance error 2.6e-3 of the energy (J) the bar takes in.
 
 ## Scheme
 
@@ -163,10 +162,12 @@ strains, `strain_energy` and `energy_balance_error` can look wrong while the mot
 displacements and velocities are not affected. Judge the energy at strains of about 1e-4 or more.
 
 **EnergyBalanceWarning.** A run whose largest `|energy_balance_error|` over its steps is above
-`ENERGY_BALANCE_LEVEL = 1e-3` of its energy scale ends with an `EnergyBalanceWarning`. The scale is the largest
-`K + W + E_c + |W_ext| + |W_s|` over the steps. The warning names the error, its time and the ratio, and the result
-keeps them: `largest_energy_balance_error` (J), `largest_energy_balance_error_time` (s), `energy_scale` (J) and
-`energy_balance_status`.
+`ENERGY_BALANCE_LEVEL = 1e-2` of its energy scale ends with an `EnergyBalanceWarning`. The scale is the largest
+stored energy `K + W + E_c` over the steps; the works are left out, since the work of a driven run grows without
+bound and would hide an error. An error of a fraction r of the scale changes the energies, and what follows from
+them (rebound speeds, the work into plasticity or friction), by about r, and the warning says so with the error,
+its time and the ratio. The result keeps them: `largest_energy_balance_error` (J),
+`largest_energy_balance_error_time` (s), `energy_scale` (J) and `energy_balance_status`.
 - It is judged at every step, so an error that cancels by the end is still named; a step redone after a rollback
   does not count.
 - Rounding floor. The balance is not judged when the energy scale is below the strain energy of the strain that
@@ -174,16 +175,18 @@ keeps them: `largest_energy_balance_error` (J), `largest_energy_balance_error_ti
   over the smallest element height. `energy_balance_status` then says `"not judged: below rounding"` (otherwise
   `"judged"`). A body at rest is below it; a run at a strain of 1e-9 is far above it and is judged.
 - The document kind's `W-EXPLICIT-ENERGY-BALANCE` is this judgement (the same numbers and level), and the kind does
-  not repeat the engine's warning: one warning per run.
-- Runs of the tests that warn (largest ratio), the limit left as it is:
-  - the plasticity example (1.7e-3, below): its coarse 2 x 2 x 20 bar is not converged in energy; 4 x 4 x 40 is at
-    9e-4 and silent but takes 23 s;
-  - C5e 1.5e-3, C10 2.6e-3, K1 1.6e-3, K10 and the short bar rebound 1.5e-3, the contact step-cap tests 1.1e-3 and
-    9.4e-3, the large vibration 1.6e-2, P12 3.6e-3;
-  - pairs: D3 1.0e-3, D7t 2.2e-3, D9-c 2.8e-3, D14 and the search-skin test 1.0e-3, a refused starting penetration
-    2.4e-2;
-  - runs above the stable step on purpose: C5b (561) and K7 (1.0);
-  - the strain-rounding and unresolved-drive cases of the document kind's G5 (0.95 and 0.13), which warn by design.
+  not repeat the engine's warning: one warning per run. `simcase run --strict` refuses it (exit 3) unless the
+  document accepts it.
+- **The level (V1, registered after a review).** At 1e-3 of the old scale (with the works) the warning fired on
+  about 25 of a review's 38 contact runs. On its family of two free 50 mm cubes meeting off-centre (overlap 24.9 x
+  25.1 mm, 1 m/s, frictionless), the error over the stored energy is 13.0 %, 11.8 %, 1.6 %, 2.8 % and 0.90 % on 2 on
+  2, 2 on 3, 4 on 4, 4 on 5 and 8 on 8 cells; the first four warn and 8 on 8 does not, as registered. Over the
+  initial kinetic energy they are 15.0, 13.3, 1.6, 2.9 and 0.90 % (the review: 15, 13, 1.6, 2.9 and 0.93 %).
+- Runs of the tests that warn, the level left as it is: the large vibration (1.6e-2) and a refused starting
+  penetration (2.4e-2); D4, the patch test (up to 0.77), whose strain p/E = 1e-8 puts the strain energy at its
+  rounding (see Limits): the motion and the tractions are right, the energies cannot be judged; runs above the stable
+  step on purpose (C5, K7: 1.0; C5b: 561); and, by design, the document kind's strain-rounding and unresolved-drive cases of
+  G5 (0.97 and 0.23).
 
 ## Validation
 
@@ -305,7 +308,7 @@ print(f"contact from {touching[0] * c:.2f} to {touching[-1] * c:.2f} L/c, reboun
 
 It prints `contact from 0.02 to 2.04 L/c, rebound 0.983 m/s, energy balance 6.5e-03 J`: the exact contact time is
 2 L/c and the exact rebound 1 m/s. The energy balance error is 6.7e-4 of the impact energy (9.75 J) on this 40-cell
-bar; on 20 cells it is 1.5e-3 and the run ends with an `EnergyBalanceWarning`.
+bar, and 1.5e-3 on 20 cells.
 
 ### Surfaces and contact
 
@@ -622,9 +625,9 @@ print(f"after 20 us: length {x[:, 2].max() * 1e3:.2f} mm, largest ep {result.equ
 ```
 
 On this coarse 2 × 2 × 20 bar it prints `after 20 us: length 28.11 mm, largest ep 2.06, plastic work 0.39 of the
-impact energy, energy balance 2e-03`. The Taylor bar of P5 below is the judged version on a round section. The run ends with an `EnergyBalanceWarning` (1.7e-3 of its
-energy scale): on this coarse bar the energy is not converged in the mesh. On 4 × 4 × 40 cells the balance is 9e-4
-and the run is silent (23 s).
+impact energy, energy balance 2e-03`. The Taylor bar of P5 below is the judged version on a round section. On this coarse bar the energy is not converged in the
+mesh (2e-3 of the impact energy; 9e-4 on 4 × 4 × 40 cells, 23 s), well below the level of the energy balance
+warning.
 
 ### Law
 

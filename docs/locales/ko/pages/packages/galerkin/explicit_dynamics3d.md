@@ -30,7 +30,7 @@ print(f"steps {result.step_count}, peak far-end velocity {result.velocity[:, far
 
 출력은 `steps 180, peak far-end velocity 1.019 m/s (2 x 0.5 m/s for a free end), energy balance
 7.63e-04 J`입니다. 이 40칸 메시에서 반사된 정점은 1.9 % 높고, 아래 C1 사다리는 160칸에서 0.02 %에 이릅니다. 20칸에서는
-정점이 4.5 % 낮고 수지가 에너지 척도의 2.6e-3이며, 실행은 `EnergyBalanceWarning`으로 끝납니다.
+정점이 4.5 % 낮고 수지 오차가 막대가 받는 에너지(J)의 2.6e-3입니다.
 
 ## 기법
 
@@ -147,24 +147,25 @@ eps = 1e-6에서 약 1e-4, eps = 1e-7에서 1e-2입니다. 이런 변형의 파�
 판정하십시오.
 
 
-**EnergyBalanceWarning.** 단계에 대한 `|energy_balance_error|`의 최대가 그 실행의 에너지 척도의 `ENERGY_BALANCE_LEVEL = 1e-3`을
-넘는 실행은 `EnergyBalanceWarning`으로 끝납니다. 척도는 단계에 대한 `K + W + E_c + |W_ext| + |W_s|`의 최대입니다. 경고는 오차,
-그 시각, 비율을 밝히며 결과도 이를 지닙니다: `largest_energy_balance_error`(J), `largest_energy_balance_error_time`(s),
-`energy_scale`(J), `energy_balance_status`.
+**EnergyBalanceWarning.** 단계에 대한 `|energy_balance_error|`의 최대가 그 실행의 에너지 척도의 `ENERGY_BALANCE_LEVEL = 1e-2`를
+넘는 실행은 `EnergyBalanceWarning`으로 끝납니다. 척도는 단계에 대한 저장 에너지 `K + W + E_c`의 최대입니다; 일은 뺍니다. 구동하는
+실행의 일은 한없이 커져 오차를 가리기 때문입니다. 척도의 r만큼의 오차는 에너지와 그로부터 나오는 것(반발 속도, 소성이나 마찰로
+가는 일)을 약 r만큼 바꾸며, 경고는 오차, 그 시각, 비율과 함께 그렇게 말합니다. 결과도 이를 지닙니다:
+`largest_energy_balance_error`(J), `largest_energy_balance_error_time`(s), `energy_scale`(J), `energy_balance_status`.
 - 단계마다 판정하므로 끝에서 상쇄되는 오차도 밝혀지며, 되돌림 뒤 다시 한 단계는 세지 않습니다.
 - 반올림 바닥. 에너지 척도가 위치의 반올림이 만드는 변형, 곧 `ENERGY_BALANCE_ROUNDING_MARGIN`(100) 곱하기 eps 곱하기 가장 큰
   |좌표| 나누기 가장 작은 요소 높이의 변형 에너지보다 작으면 수지를 판정하지 않습니다. 그때 `energy_balance_status`는
   `"not judged: below rounding"`이고, 그 밖에는 `"judged"`입니다. 정지한 물체는 그 아래이고, 변형 1e-9의 실행은 훨씬 위라
   판정됩니다.
 - 문서 종류의 `W-EXPLICIT-ENERGY-BALANCE`는 이 판정(같은 값과 수준)이며, 엔진의 경고를 되풀이하지 않습니다: 실행마다 경고 하나.
-- 경고하는 시험 실행(가장 큰 비율), 기준은 그대로 둠:
-  - 소성 예제(1.7e-3, 아래): 성긴 2 x 2 x 20 막대는 에너지가 수렴하지 않았습니다; 4 x 4 x 40은 9e-4로 조용하지만 23 s가
-    걸립니다;
-  - C5e 1.5e-3, C10 2.6e-3, K1 1.6e-3, K10과 짧은 막대 되튐 1.5e-3, 접촉 간격 상한 시험 1.1e-3과 9.4e-3, 큰 진동 1.6e-2,
-    P12 3.6e-3;
-  - 짝: D3 1.0e-3, D7t 2.2e-3, D9-c 2.8e-3, D14와 검색 여유 시험 1.0e-3, 거부되는 시작 침투 2.4e-2;
-  - 일부러 안정 간격을 넘는 실행: C5b(561)와 K7(1.0);
-  - 문서 종류 G5의 변형 반올림과 분해되지 않는 구동 사례(0.95와 0.13), 설계대로 경고합니다.
+  `simcase run --strict`는 문서가 받아들이지 않으면 이를 거부합니다(종료 코드 3).
+- **수준(V1, 검토 뒤 등록).** 예전 척도(일 포함)의 1e-3에서 경고는 검토의 접촉 실행 38개 가운데 약 25개에서 났습니다. 검토의
+  사례군인, 어긋나게 만나는 자유 50 mm 정육면체 둘(겹침 24.9 x 25.1 mm, 1 m/s, 마찰 없음)에서 저장 에너지에 대한 오차는 2 대 2,
+  2 대 3, 4 대 4, 4 대 5, 8 대 8셀에서 13.0 %, 11.8 %, 1.6 %, 2.8 %, 0.90 %입니다; 등록대로 앞의 넷은 경고하고 8 대 8은 하지
+  않습니다. 초기 운동 에너지에 대해서는 15.0, 13.3, 1.6, 2.9, 0.90 %입니다(검토: 15, 13, 1.6, 2.9, 0.93 %).
+- 경고하는 시험 실행, 수준은 그대로 둠: 큰 진동(1.6e-2)과 거부되는 시작 침투(2.4e-2); 패치 시험 D4(0.77까지), 그 변형
+  p/E = 1e-8에서는 변형 에너지가 반올림 크기입니다(한계 참고): 운동과 견인력은 맞고 에너지는 판정할 수 없습니다; 일부러 안정
+  간격을 넘는 실행(C5, K7: 1.0; C5b: 561); 그리고 설계대로 문서 종류 G5의 변형 반올림과 분해되지 않는 구동 사례(0.97과 0.23).
 
 ## 검증
 
@@ -275,8 +276,7 @@ print(f"contact from {touching[0] * c:.2f} to {touching[-1] * c:.2f} L/c, reboun
 ```
 
 출력은 `contact from 0.02 to 2.04 L/c, rebound 0.983 m/s, energy balance 6.5e-03 J`입니다. 정확한 접촉 시간은 2 L/c이고 정확한
-반발 속도는 1 m/s입니다. 에너지 수지 오차는 이 40칸 막대에서 충돌 에너지(9.75 J)의 6.7e-4이며, 20칸에서는 1.5e-3이고 실행은
-`EnergyBalanceWarning`으로 끝납니다.
+반발 속도는 1 m/s입니다. 에너지 수지 오차는 이 40칸 막대에서 충돌 에너지(9.75 J)의 6.7e-4이며, 20칸에서는 1.5e-3입니다.
 
 ### 면과 접촉
 
@@ -557,9 +557,8 @@ print(f"after 20 us: length {x[:, 2].max() * 1e3:.2f} mm, largest ep {result.equ
 ```
 
 이 성긴 2 × 2 × 20 막대에서 `after 20 us: length 28.11 mm, largest ep 2.06, plastic work 0.39 of the impact energy,
-energy balance 2e-03`을 출력합니다. 아래 P5의 Taylor 막대가 둥근 단면에서 판정한 판입니다. 실행은 `EnergyBalanceWarning`(에너지 척도의
-1.7e-3)으로 끝납니다: 이 성긴 막대에서는 에너지가 메시에 대해 수렴하지 않았습니다. 4 × 4 × 40셀에서는 수지가 9e-4이고 실행은
-조용합니다(23 s).
+energy balance 2e-03`을 출력합니다. 아래 P5의 Taylor 막대가 둥근 단면에서 판정한 판입니다. 이 성긴 막대에서는 에너지가
+메시에 대해 수렴하지 않았지만(충돌 에너지의 2e-3; 4 × 4 × 40셀에서 9e-4, 23 s) 에너지 수지 경고의 수준보다 훨씬 아래입니다.
 
 ### 법칙
 

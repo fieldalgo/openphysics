@@ -344,6 +344,27 @@ def tipping(case, cell):
                 warnings=[(w.category.__name__, str(w.message)[:160]) for w in caught])
 
 
+# -- V1: two offset cubes, the family that sets the energy balance level (review of 2026-12-23) -----------------
+
+def offset_cubes(cells_a, cells_b, outputs=61):
+    """Two free 50 mm cubes (E = 1e7, nu = 0.3, rho = 1000), frictionless, 0.01 mm apart, the second shifted by
+    25.1 mm in y and 24.9 mm in z (overlap 24.9 x 25.1 mm), the first at +1 m/s toward the second at rest, to three
+    axial transits after first touch. Returns the result and the warnings."""
+    import warnings
+    e, nu, rho, s, gap = 1e7, 0.3, 1000.0, 0.05, 1e-5
+    c = np.sqrt(e*(1 - nu)/((1 + nu)*(1 - 2*nu))/rho)
+    a, b = box_mesh(s, s, s, cells_a, cells_a, cells_a), box_mesh(s, s, s, cells_b, cells_b, cells_b)
+    mesh, (_, ob) = join((a, (0, 0, 0), "a"), (b, (s + gap, 0.0251, 0.0249), "b"))
+    v0 = np.zeros((mesh.num_nodes, 3))
+    v0[:ob, 0] = 1.0
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        r = ed.solve_explicit_dynamics_3d(mesh, youngs_modulus=e, poisson_ratio=nu, mass_density=rho,
+                                          time=np.linspace(0.0, gap + 3*s/c, outputs), initial_velocity=v0,
+                                          contact={("a_x1", "b_x0"): ed.SurfacePair3D()})
+    return r, list(caught)
+
+
 # -- V2: two beams crossing between their nodes (review of 2026-12-23) -------------------------------------------
 
 def crossing_beams(speed=1.0, outputs=31, end=0.03):
