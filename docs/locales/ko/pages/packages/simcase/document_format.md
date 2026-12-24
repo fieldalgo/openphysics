@@ -227,7 +227,7 @@ geometry (length_unit mm): 40 mm x 20 mm = 0.04 m x 0.02 m; depth per metre (nul
 | `W-PRESCRIBED-FLOW` | 2D나 3D 유동을 푼 뒤, 두 이름이 함께 갖는 점이 먼저 적힌 이름의 속도를 가져 유량이 `prescribed_velocity`와 다름. 입구가 1 % 넘게 다르면 요소가 너무 적은 것이니 벽 근처 메시를 촘촘히 하세요. 벽으로 가장 큰 지정 유량의 1 %를 넘게 지나가면 입구를 그 벽보다 먼저 적은 것입니다. 벽을 먼저 적으세요. 입구를 먼저 적는 것은 벽이 입구의 속도와 나란하고 입구의 유량 경고가 날 때만입니다. 결과는 돌려줍니다 |
 | `W-MESH-CHANGE` | `results.mesh_check`가 있는 결과의 변위(강체 운동을 넣거나 뺀 채로)나 온도, 또는 상한이 없는 점에서 떨어진 최대 응력이나 최대 열유속이 두 메시 사이에서 5 % 넘게 달라짐: 메시가 옳다고 확인되지 않음. `mesh.subdivision_count`나 `mesh.element_size` 경로에서 다음에 시도할 메시를 알림([판과 쉘](mechanics_shell.md#메시가-충분히-고운가), [열·탄성](mesh_check.md)). 3D에서는 최대 응력이나 최대 열유속에만 |
 | `W-PEAK-UNBOUNDED` | `results.mesh_check`가 있는 열·탄성 결과의 최대 응력이나 최대 열유속이, 정확한 값에 상한이 없는 모서리·지지의 끝·재료 경계의 모서리(3D에서는 모서리선이나 경계선)에 있고 그곳에서 커져야 하는 만큼 커짐: 메시를 곱게 해도 자리 잡지 않으므로 인용할 수가 아님([규칙](mesh_check.md#최대-응력과-최대-열유속)) |
-| `W-CELSIUS-AS-KELVIN` | 다른 절대 온도가 250 K 이상인데 K나 mK로 쓴 절대 온도가 150 K 미만 |
+| `W-CELSIUS-AS-KELVIN` | 다른 절대 온도가 250 K 이상인데 K나 mK로 쓴 절대 온도가 150 K 미만. `thermal.phase_change2d`나 `thermal.phase_change3d` 문서에서는 다른 온도와 상관없이 그런 온도가 150 K 미만이면 경로마다 한 번 경고하며, 연구 시각마다 주는 목록은 값 하나하나를 봅니다([범위 경고](thermal_phase_change2d.md#범위-경고)) |
 | `E-TEMPERATURE-NONPOSITIVE` | 과도 3D 결과의 풀이 온도가 0 K 이하. 돌려주기 전에 `physics.<name>`에서 거부하며, 메시지는 가장 낮은 값, 그 시각, 그 절점 위치를 알림(유한하지 않은 온도는 그 전에 `E-CONTRACT`로 거부) |
 | `W-PHASE-STEP` | 한 걸음 안에서 절점(영역 형식에서는 녹는 영역의 절점)의 5 %보다 많이 완전 고체에서 완전 액체로(또는 그 반대로) 바뀐 `thermal.phase_change2d` 결과. `study.time`에서, 가장 나쁜 걸음의 끝 시각과 비율, 5 %를 넘은 걸음 수를 밝힘([상변화](thermal_phase_change2d.md#결과)) |
 | `W-PHASE-INEXACT` | 어떤 걸음이 부정확한 Newton 방향(엔진의 직접 풀이 대체 크기보다 커서 받아들여지지 않은 반복 선형 풀이)을 쓴 `thermal.phase_change3d` 결과. `study.time`에서, 개수와 걸음을 밝힘([3D 상변화](thermal_phase_change3d.md#결과)) |

@@ -21,7 +21,7 @@
    "phase_change": {
      "solid":  {"thermal_conductivity": "2 W/(m K)", "volumetric_heat_capacity": {"value": "1.5 J/(m^3 K)", "accept": {"W-MAGNITUDE": "nondimensional benchmark values"}}},
      "liquid": {"thermal_conductivity": "1 W/(m K)", "volumetric_heat_capacity": {"value": "1 J/(m^3 K)", "accept": {"W-MAGNITUDE": "nondimensional benchmark values"}}},
-     "volumetric_latent_heat": "10 J/m^3", "melting_temperature": "273.15 K"}}},
+     "volumetric_latent_heat": {"value": "10 J/m^3", "accept": {"W-MAGNITUDE": "nondimensional benchmark values"}}, "melting_temperature": "273.15 K"}}},
  "physics": {"pc": {"type": "thermal.phase_change2d", "material": "pcm", "initial_temperature": "263.15 K",
    "prescribed_temperature": {"left": {"unit": "K", "values": [263.15, 283.15, 283.15, "..."]}}}},
  "mesh": {"subdivision_count": [400, 1]},
@@ -59,6 +59,65 @@ projection"). 메시지는 연구 시각으로 만든, 대신 쓸 배열을 줍�
 
 수렴하지 않는 걸음은 `physics.<n>`에서 거부하며(`E-DOMAIN`), 그 걸음의 끝 시각, 번호, 엔진의 이유를 밝힙니다.
 
+## 범위 경고
+
+상변화 기록에는 그대로 두면 조용히 통과할 실수가 셋 있습니다. 각각은 거부가 아니라 경고입니다. 그래서 실제로
+특이한 값은 다른 `W-MAGNITUDE`처럼 값 옆에서 인정합니다:
+`{"value": "2e5 J/m^3", "accept": {"W-MAGNITUDE": "<이유>"}}`.
+이 종류와 그 영역 형식, [`thermal.phase_change3d`](thermal_phase_change3d.md#범위-경고)는 기록 검사를 함께 쓰므로,
+세 실수를 모두 각자의 경로에서 잡습니다:
+
+| 값 | 경고 | 조건 |
+|---|---|---|
+| `phase_change.solid.volumetric_heat_capacity`, `phase_change.liquid.volumetric_heat_capacity` | `W-MAGNITUDE` | 1e5~1e7 J/(m³ K) 밖. 메시지는 질량당 값에 밀도를 곱하라고(ρ c_p) 제안합니다 |
+| `phase_change.volumetric_latent_heat` | `W-MAGNITUDE` | 2e6~2e10 J/m³ 밖. 0(잠열 없음)은 통과합니다. 메시지는 ρ L을 제안합니다 |
+| K나 mK로 쓴 모든 절대 온도: 녹는점, 고상선·액상선 온도, 초기 온도(균일하거나 영역마다), 고정 온도의 각 값(상수, 또는 연구 시각마다 주는 목록의 값 하나하나), 대류와 복사의 주변 온도 | `W-CELSIUS-AS-KELVIN` | 다른 온도와 상관없이 150 K 미만. 메시지는 그 값이 극저온이라고 알리고, °C로 쓰려던 값이 아닌지 확인하라고 합니다 |
+
+비활성 영역은 검사하지 않습니다. 비활성 영역은 기체일 수 있기 때문입니다. `W-CELSIUS-AS-KELVIN`은 경로마다 하나만
+냅니다. 문서 전체 규칙(150 K 미만인 값과 250 K 이상인 다른 값이 함께 있을 때)은 이 규칙이 경고한 경로에는 경고를
+더하지 않으며, 다른 종류에서는 그대로입니다. `volumetric_heat_capacity`의 공용 범위(1e3~1e7)가 이미 경고하는
+곳에는 그 경고 하나만 남습니다. 물리 항목의 `accept`는 판독기의 경고처럼 이 경고들도 인정하지 않고,
+`I-ACCEPT-UNUSED`로 알립니다. `--strict`에서는 열린 경고가 있으면 종료 코드가 3입니다.
+
+이 범위의 근거는 한 출처가 아니라 크기의 자릿수입니다:
+
+- 고체와 액체의 부피당 열용량은 약 4.4e5 J/(m³ K)(가장 낮은 금속인 세슘)에서 4.2e6 J/(m³ K)(물) 사이입니다.
+  질량당 값 J/(kg K)는 2e4보다 작습니다. 공용 범위는 기체를 받으려고 1e3에서 시작하므로, 2000 J/(m³ K)인 왁스가
+  그 범위를 통과했습니다.
+- 부피당 융해 잠열은 약 3e7 J/m³(세슘)에서 약 1e10 J/m³(붕소) 사이입니다. 왁스와 염은 1e8~1e9이고 얼음은
+  3.1e8입니다. 실제로 쓰는 두 경우가 2e6과 1e7 사이에 있습니다. 부피로 몇 퍼센트의 얼음을 품은 젖은 땅과 고체
+  수소입니다. 그래서 하한은 1e7이 아니라 2e6입니다. 질량당 잠열은 왁스, 얼음, 리튬, LiF, 규소에서 2e6보다
+  작습니다.
+
+여전히 통과하고 잡히지 않는 것:
+
+- 처음부터 끝까지 섭씨로 쓴 문서 가운데 값이 모두 150과 250 사이이거나 150 미만인 값이 없는 문서. 예를 들어
+  180에서 시작해 307에서 녹는 염을 둘 다 K로 쓴 문서입니다;
+- 붕소의 질량당 잠열(약 4.6e6 J/kg). 이 값은 부피당 범위 안에 있습니다.
+
+기준은 코드보다 먼저 등록했습니다. `tests/simcase/test_phase_change_ranges.py`에서 확인합니다:
+
+- R1: 밀도와 비열이 있는 physmat 재료 모두를, 그 표가 다루는 온도에서 봅니다. 고체와 액체 23종은
+  1.62e6(주석)에서 4.20e6(물)이고, 범위 밖은 0개입니다. 기체인 건조 공기는 적어 두되 세지 않습니다.
+- R1b: 실제 재료 17종의 표입니다. 값마다 출처가 있고, 찾은 경우에는 둘째 출처도 있습니다:
+  - 재료는 세슘, 수은, 리튬, 칼륨, 갈륨, 파라핀 왁스, 얼음과 물, NaNO3, LiF, 규소, 텅스텐, 붕소, 질소, 아르곤,
+    수소, 부피로 얼음 2 %를 품은 젖은 땅, 질량으로 왁스 10 %를 품은 벽판입니다;
+  - 부피당 값은 경고가 0개입니다;
+  - 질량당 값을 부피당 자리에 쓰면 붕소의 잠열만 빼고 모두 경고합니다.
+
+  찾은 출처에 표로 나오지 않은 값이 하나 있습니다. 삼중점에서 고체 수소의 열용량입니다. 시험은 θ = 122 K인
+  Debye T³ 법칙을 하한으로 쓰고, 그 값은 1.2e5 J/(m³ K)입니다.
+- R2: 저장소의 상변화 문서를 모두 검증했습니다. 새 경고는 무차원 기준 문제 둘, 곧 Neumann 띠와 영역 형식의 접촉
+  용융 문서의 잠열 10 J/m³뿐입니다. 일부러 정한 값이며, 배포 예제와 시험에서 값 옆에서 인정합니다.
+- R3: 두 종류 모두에서, 범위마다 양쪽 끝을 포함해 실수를 잡습니다:
+  - 2000 J/(m³ K)인 왁스;
+  - 2e5 J/m³인 잠열;
+  - 녹는점이 50 K이고 나머지는 섭씨인 문서;
+  - 183에서 녹고 25에서 시작하며 히터가 220인 땜납을 모두 K로 쓴 문서. 250 K에 닿는 값이 없어도 시작 온도가
+    경고합니다;
+  - 두 규칙이 모두 걸리는 경로에서 경고가 정확히 하나인 경우.
+- R4: 값 옆의 accept가 각 코드를 인정하면 `validate --strict`가 0으로 끝나고, 없으면 3으로 끝납니다. 경우는 잠열
+  하나와, 바르게 쓴 질소 문서(63.151 K에서 녹고 60 K에서 시작)입니다.
 ## 결과
 
 `thermal.phase_change2d-result-v1`, `summary.json`, `fields.npz`, `model.json`, `log.txt`로 저장합니다.
