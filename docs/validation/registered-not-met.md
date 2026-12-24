@@ -3199,6 +3199,22 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "No conduction has happened yet at index 0, so this is what the model says, and the registration was wrong to include it."
   - **Next action:** "The test checks from the first step on (post hoc)."
   - **Impact:** 2D electroquasistatics documents (`em.transient_electroquasistatic2d`, `em.electroquasistatic2d`): not established: "one potential at index 0"
+- **Item** ([Validation (2026-12-24)](../packages/simcase/em_electroquasistatic2d.md#validation-2026-12-24)): - Warnings within 1 %, at most 5 % of them: **registered, not met** in the 579 documents, 6.6 %. In 9 of the 15 the warning names something smaller than 1 % of the largest that is 2.5 to 48 % off; the count leaves such small things out.
+  - **Cause:** "In 9 of the 15 the warning names something smaller than 1 % of the largest that is 2.5 to 48 % off; the count leaves such small things out."
+  - **Next action:** not documented
+  - **Impact:** 2D electroquasistatics documents (`em.transient_electroquasistatic2d`, `em.electroquasistatic2d`): not established: "Warnings within 1 %, at most 5 % of them"
+- **Item** ([Validation (2026-12-24)](../packages/simcase/em_electroquasistatic2d.md#validation-2026-12-24)): - The named mesh and steps leave at most 5 %: **registered, not met**: 3 of 344 element sizes left 5.2 to 6.2 %, and 2 of 335 divisions of the steps 5.3 and 5.6 %. Look at the warning again after the change.
+  - **Cause:** not documented
+  - **Next action:** "Look at the warning again after the change."
+  - **Impact:** 2D electroquasistatics documents (`em.transient_electroquasistatic2d`, `em.electroquasistatic2d`): not established: "The named mesh and steps leave at most 5 %"
+- **Item** ([Validation (2026-12-24)](../packages/simcase/em_electroquasistatic2d.md#validation-2026-12-24)): - The estimate takes at most as long as the solve: met in 2D; **registered, not met** in 3D, 1.1 times.
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** 2D electroquasistatics documents (`em.transient_electroquasistatic2d`, `em.electroquasistatic2d`): not established: "The estimate takes at most as long as the solve"
+- **Item** ([Validation (2026-12-24)](../packages/simcase/em_electroquasistatic2d.md#validation-2026-12-24)): - Warnings within 1 %, at most 5 % of them, with sizes of their own: **registered, not met**, 7.4 %. In 4 of the 6 the warning names a loss below 1 % of the largest that is 3 to 4 % off; in the other two the estimate is too large, once 9 % for 0.1 %.
+  - **Cause:** "In 4 of the 6 the warning names a loss below 1 % of the largest that is 3 to 4 % off; in the other two the estimate is too large, once 9 % for 0.1 %."
+  - **Next action:** not documented
+  - **Impact:** 2D electroquasistatics documents (`em.transient_electroquasistatic2d`, `em.electroquasistatic2d`): not established: "Warnings within 1 %, at most 5 % of them, with sizes of their own"
 
 ### [em_electroquasistatic3d.md](../packages/simcase/em_electroquasistatic3d.md)
 

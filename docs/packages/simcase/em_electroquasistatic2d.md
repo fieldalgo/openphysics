@@ -53,15 +53,15 @@ frequencies.
   `{"waveform": "sine", "amplitude", "frequency", "phase"}`, amplitude · **sin**(2πft + phase), or
   `{"waveform": "table", "time", "values"}`. `study` is `{"type": "transient", "time": ...}` with any spacing, at most
   20,001 instants. `time_integration` is `"sdirk2"` (default, second order) or `"backward_euler"` (first order).
-  Backward Euler never reverses a charge, and nothing warns when its steps are long: one step of a relaxation time leaves
-  50 % of a charge where 37 % is right, two of half of it 44 %.
+  Backward Euler never reverses a charge but needs far shorter steps: one step of a relaxation time leaves 50 % of a charge
+  where 37 % is right.
 - **At a frequency**, a potential is a peak value or `{"amplitude", "phase"}`, amplitude · **cos**(2πft + phase).
   `frequency` is one value above 0 Hz or a tagged array. `admittance_matrix: {"ground": [names]}` also gives the matrix of
   the other conductors against those names.
 
 **A run in time starts uncharged**, and the voltages act at its first instant. Index 0 is the state just after, before any
 conduction: potentials divide as between capacitors, **and a floating metal is not yet one potential there**. It is from
-the first step on. Start a table from 0 V if the rise matters.
+the first step on. The loss at index 0 is therefore no use in a model with floating metal. Start a table from 0 V if the rise matters.
 
 Not taken, and refused by name: `free_charge_density`, `initial_electric_potential`, `reference_electric_potential`,
 `element_order`, `open_boundary`, library materials other than vacuum, tensors, conductivities that depend on temperature,
@@ -102,6 +102,11 @@ With two conductors at different potentials the summary has `two_terminal`: tan 
 and capacitance (a planar component without a `depth` gives the parallel conductance and capacitance per metre). Mesh
 arrays and `time` or `frequency` are saved too.
 
+**The largest field** of an element is a mean over it, and converges slower than everything above: beside a round electrode in
+a coarse mesh it was up to 45 % low while the admittance was right to 5 %. At a sharp edge it has no limit. **The energy lost** in
+a run in time is not the trapezoid of `joule_power`: with few steps that was up to 2.8 times the right value. Between two instants
+at constant potentials it is the sum of V × the change of `charge` over the conductors, less the change of `stored_energy`.
+
 ## Warnings
 
 `--strict` ends with 3 for each of them. Once you have judged one, give its reason in the physics entry:
@@ -112,6 +117,25 @@ arrays and `time` or `frequency` are saved too.
   times, or `"backward_euler"`.
 - **`W-WAVEFORM-SAMPLING`** (`study.time`, before the solve): the longest step leaves fewer than 20 steps in a period of a
   sine. At 20 steps the charge of a two-layer plate was 0.06 % off, at 10 0.3 %, at 5 1.3 %.
+- **`W-CHARGE-TIME-STEP`** (`study.time`): the steps are too long. Where a step changes a charge or a conduction current by
+  more than 20 % of its largest value (`sdirk2`; 4 % with `backward_euler`), the run is repeated with every step halved,
+  which takes two to three times as long again. The warning comes above an estimated error of 3 % of the largest value, and
+  says how many times shorter the steps should be. The summary has the estimate as `estimated_time_error`.
+- **`W-FIELD-RESOLUTION`** (`mesh.element_size`): the mesh is too coarse. The errors of each conductor's current and charge, of the
+  loss, in all and in each region, and of each entry of `admittance_matrix` are estimated one by one. The warning comes above
+  2 %, says which of them are off by how much, and names an element size. **Shapes, a background or `mesh.controls` with sizes of their
+  own** do not follow `mesh.element_size`: the message then names each size, all smaller by the same factor, and the region that makes the
+  largest part of the error. The summary has the largest as
+  `estimated_mesh_error` and what it belongs to as `estimated_mesh_error_of`.
+  - Each error is the product of the solution's error and that of a second solution, such as one conductor alone at 1 V. This takes
+    about half as long again as the solve in 2D, and about as long as the solve in 3D.
+  - It is judged at the lowest, the middle and the highest frequency; in time at the first and last instants and at those
+    of the largest energy and loss. The loss is often the largest at the first instant, before charge has gathered.
+  - It is an estimate, not a bound: some errors were twice as large, and with one or two elements across a gap more. In time the
+    loss of a small body whose charge has almost relaxed was up to four times as far off: one 6.2 % off was estimated at 1.9 %.
+- Neither warning looks at **what is small**: a charge, a current, a region's loss or an entry below 0.5 % of the largest of its
+  kind. Nor do they judge the field at a point. `W-FIELD-RESOLUTION` does not see an interface's charge split by sign: in 14 of a review's 300
+  documents such a charge, 0.1 to 6 % of the conductors', was 6 to 33 % off because of the mesh.
 - **`W-QUASISTATIC`** (`frequency`): what this model leaves out matters for a region, for any of the reasons below.
 - **`W-POTENTIAL-JUMP`**: two conductors at different potentials, at any instant or phase, meet without a gap. Near the
   corner their charge grows by the same amount at every halving of the elements, so it is a value of the mesh: leave a gap. At
@@ -158,6 +182,41 @@ Registered before the implementation; `tests/simcase/test_em_electroquasistatic2
 After an independent review (post hoc): two joined copper sheets 0.1 mm thick and 4 mm apart have a missing reactance of 89 %
 of the impedance at 10 kHz by the estimate and 83 % by the review's own calculation, two tubes 85 % and 82 %; the charges of
 both faces of a board between oil layers agree with the closed form within 1e-4.
+
+**A search for wrong answers without a warning**, on random documents. Its first round, against closed forms, found errors over 5 %
+in 87 of 250 voltage steps on two layers (up to 23 % without a warning), in 32 of 100 round sections on coarse meshes, and in 22 of 37
+strip electrodes. A review of the first form of the two warnings then found small electrodes, small lossy bodies and matrix
+entries that passed. The present rule was judged on new documents, with criteria registered first, against 4 to 8 times finer meshes and
+16 times shorter steps:
+
+| New documents | Off by more than 5 % | Passed without a warning | Warned within 1 % |
+|---|---|---|---|
+| 400 with 2 to 4 layers, five waveforms, 3 to 24 steps | 293 | 0 | 0 of 43 |
+| 262 of them with 20 to 119 steps | 147 | 0 | 1 of 71 |
+| 114 with a small electrode or lossy body, planar and axisymmetric, at up to four frequencies or in time | 29 | 0 | 1 of 49 |
+| 579 more of these, before the last change of the rule | 130 | 1, 17.8 % off | 15 of 228 |
+
+- The one that passed had a loss far below the terminals' power, which the rule took for rounding; it does so no longer. The limits, too,
+  were changed between the rounds after their results were seen (post hoc), and each time new documents were judged.
+- Warnings within 1 %, at most 5 % of them: **registered, not met** in the 579 documents, 6.6 %. In 9 of the 15 the
+  warning names something smaller than 1 % of the largest that is 2.5 to 48 % off; the count leaves such small things out.
+- The named mesh and steps leave at most 5 %: **registered, not met**: 3 of 344 element sizes left 5.2 to 6.2 %, and 2 of 335 divisions of
+  the steps 5.3 and 5.6 %. Look at the warning again after the change.
+- The estimate takes at most as long as the solve: met in 2D; **registered, not met** in 3D, 1.1 times.
+
+**After a second review** of `W-FIELD-RESOLUTION` (post hoc) the loss at the first instant is judged too, sizes of their own are named, and the
+named sizes aim at 1.5 % instead of 2 %. The review had found losses at that instant 18.7 and 12.3 % off without a word. New documents, criteria first:
+
+| New documents | Off by more than 5 % because of the mesh | Passed without the warning | Warned within 1 % |
+|---|---|---|---|
+| 200 with one to four dielectrics, weak conductors, floating copper and hollow electrodes | 14 | 0 | 5 of 122 |
+| 30 in 3D | 17 | 0 | 0 of 4 |
+| 120 whose shapes, background or controls have sizes of their own | 7 | 0 | 6 of 81 |
+
+- With all the named sizes no document was more than 5 % off (101 followed), and 4 were still warned about. With `mesh.element_size` alone 10 of 34
+  with sizes of their own were.
+- Warnings within 1 %, at most 5 % of them, with sizes of their own: **registered, not met**, 7.4 %. In 4 of the 6 the warning names a loss below 1 %
+  of the largest that is 3 to 4 % off; in the other two the estimate is too large, once 9 % for 0.1 %.
 
 The thresholds of the warnings, 21 refusals before meshing, saving and reading back, and six injected faults (rad/s for Hz, a
 flipped phase, a forgotten depth, the conduction current passed off as the total, electrode nodes in the interface charge,
