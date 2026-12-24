@@ -250,7 +250,8 @@ A rectangle ends with `subdivision_count 32 x 16 = 1024 triangles`, a cavity wit
 | `W-POROUS-MESH` | the same documents, when the longest element edge in a porous region is too long for the wave in the material at the highest frequency; at `mesh.element_size` |
 | `W-POROUS-FRAME` | the same documents, when `outward_normal_velocity` drives a face of a porous region: a frame on a vibrating wall moves with it, which the models leave out; at `physics.<name>.porous_regions.<region>` ([when the frame matters](../galerkin/porous_acoustics.md#when-the-frame-matters)) |
 | `W-ABSORPTION-PLANE-WAVE` | the same documents with `absorption`, when the sound at that boundary is not a plane wave (no coefficient is given) or the frequency is above its first cut-on; at `physics.<name>.absorption` ([results](acoustics_porous_regions.md#results)) |
-| `W-PERFORATED-PLATE-RANGE` | an `acoustics.thermoviscous2d` document whose perforated plate is outside the range of its model; at `physics.<name>.perforated_plates.<plate>` ([perforated plates](acoustics_perforated_plates.md#warnings-and-refusals)) |
+| `W-PERFORATED-PLATE-RANGE` | an `acoustics.thermoviscous2d` or `acoustics.pressure3d` document whose perforated plate is outside the range of its model; at `physics.<name>.perforated_plates.<plate>` ([perforated plates](acoustics_perforated_plates.md#warnings-and-refusals)) |
+| `W-PERFORATED-PLATE-RIM` | an `acoustics.pressure3d` document, after meshing, whose perforated plate ends inside the gas, where its linear elements are inaccurate; the same path ([three dimensions](acoustics_perforated_plates.md#three-dimensions)) |
 | `W-PERFORATED-PLATE-LEVEL` | the same documents, after the solve, when the gas in the holes moves so fast that jets are estimated to add more than 10 % to the plate's resistance ([loud sound](acoustics_perforated_plates.md#loud-sound)) |
 
 Not checked yet: `W-TIME-SCALE`, `W-WIEDEMANN-FRANZ`, `W-SOUND-SPEED`, `W-STRAIN-LARGE`,

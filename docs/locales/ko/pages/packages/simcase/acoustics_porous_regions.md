@@ -109,4 +109,4 @@
 
 ## 한계
 
-타공판은 [따로](acoustics_perforated_plates.md) 놓습니다(2D). Studio 화면, 탄성 골격, 다른 형식으로 내보내기는 없습니다. macOS와 Windows에서는 확인하지 않았습니다.
+타공판은 [따로](acoustics_perforated_plates.md) 놓습니다. Studio 화면, 탄성 골격, 다른 형식으로 내보내기는 없습니다. macOS와 Windows에서는 확인하지 않았습니다.

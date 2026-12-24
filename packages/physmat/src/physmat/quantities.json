@@ -293,6 +293,7 @@
   "W-POROUS-FRAME": {"severity": "warning", "en": "A wall that may vibrate touches a porous absorber whose model has a frame that does not follow it.", "ko": "진동할 수 있는 벽이, 골격이 벽을 따라 움직이지 않는 모델의 다공성 흡음재에 닿아 있음."},
   "W-ABSORPTION-PLANE-WAVE": {"severity": "warning", "en": "A sound absorption coefficient is asked for where the sound may not be a plane wave.", "ko": "평면파가 아닐 수 있는 곳에서 흡음 계수를 구함."},
   "W-PERFORATED-PLATE-RANGE": {"severity": "warning", "en": "A perforated plate is outside the range of its model.", "ko": "타공판이 모델의 적용 범위 밖에 있음."},
+  "W-PERFORATED-PLATE-RIM": {"severity": "warning", "en": "A perforated plate of a 3D document ends inside the gas, where its linear elements are inaccurate.", "ko": "3D 문서의 타공판이 기체 안에서 끝나며, 거기서는 선형 요소가 부정확함."},
   "W-PERFORATED-PLATE-LEVEL": {"severity": "warning", "en": "The sound is so loud that jets at the holes of a perforated plate would add to its resistance.", "ko": "소리가 커서 타공판 구멍의 제트가 저항을 늘리는 수준임."},
   "W-INFLOW-NO-INLET": {"severity": "warning", "en": "The velocity enters a boundary where a species has no inlet value.", "ko": "화학종의 유입 값이 없는 경계로 속도가 들어옴."},
   "E-INFLOW-DIRECTION": {"severity": "error", "en": "A subsonic inflow's flow_direction does not point into the domain at some edge of its boundary, or a supersonic inflow's state enters at no edge of its boundary and leaves at some.", "ko": "아음속 유입의 flow_direction이 경계의 어떤 모서리에서 영역 안을 향하지 않거나, 초음속 유입의 상태가 경계의 어느 모서리로도 들어오지 않고 어떤 모서리로 나감.", "raised_by": ["simcase.compressible_flow2d"]},

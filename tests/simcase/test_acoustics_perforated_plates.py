@@ -299,9 +299,10 @@ def test_t9_refused_beside_an_absorber(monkeypatch):
     assert error.path == FACING and "boundary of the gas or of a void" in str(error)
 
 
-def test_t9_refused_in_3d_documents():
+def test_t9_an_entry_of_2d_in_a_3d_document():
+    """3D documents take plates by ``between`` (test_acoustics3d_perforated_plates.py): the 2D form alone is refused."""
     tree = json.loads((ROOT / "examples" / "simcase" / "porous_impedance_tube.json").read_text(encoding="utf-8"))
-    with pytest.raises(DocumentError, match="takes no perforated plate yet"):
+    with pytest.raises(DocumentError, match="plate needs between"):
         Document.from_dict(edited(tree, {f"{SOUND}.perforated_plates": {"plate": given()}})).validate()
 
 
