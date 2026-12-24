@@ -7,6 +7,8 @@
 import * as THREE from '/vendor/three-0.186.1/three.module.js';
 import {SHADE,VIEWS,cross,curvedShade,decode,drawn,faceRegion,faceShown,fit,frameOf,norm,orbit,pan,pick,rayAt,
  clickAction,regionColor,segmentFaces,toFrame,triadAxes,triadPlacement,viewCamera,wheelZooms,zoomBy} from '/model3d-assets/model3d-model.mjs';
+/** How a body a study leaves out is drawn: its colour this far toward the background (CAD version 16 section 18). */
+const DIM_TOWARD=new THREE.Color(0xfbfcfd),DIM_SHARE=0.72;
 
 const STEP=Math.PI/12;                       // 15 degrees per arrow key
 const SELECTED=new THREE.Color('#d1242f');
@@ -14,6 +16,7 @@ const SELECTED=new THREE.Color('#d1242f');
 const TRIAD={size:56,centre:28,length:18,colour:{x:'#d1242f',y:'#1a7f37',z:'#0969da'}};
 const SVG='http://www.w3.org/2000/svg';
 
+export {DIM_TOWARD,DIM_SHARE};
 export class View3D{
  /** canvas: the drawing surface; onPick(faceId|null) is called on a pick or a keyboard select. */
  constructor(canvas,{onPick=()=>{},onCamera=()=>{}}={}){
@@ -30,6 +33,8 @@ export class View3D{
   this.edgeMaterial=new THREE.LineBasicMaterial({color:0x374151});
   this.outlineMaterial=new THREE.LineBasicMaterial({color:0xd1242f});
   this.view=null;this.hidden=new Set();this.section=null;this.selected=null;this.marked=new Set();this.cam=null;
+  // CAD version 16 section 18: the bodies a study leaves out, drawn washed out
+  this.dimmed=new Set();
   this.mesh=null;this.edges=null;this.outline=null;
   // CAD stage 5a: edge picking (edgePick(px, py) while edge mode is on) and the highlighted edges
   this.edgePick=null;this.picked=null;this.pickedMaterial=new THREE.LineBasicMaterial({color:0xd1242f,depthTest:false});
@@ -70,6 +75,7 @@ export class View3D{
    const region=faceRegion(f,this.regionsByName,this.hidden);
    const on=this.isLit(f.id);
    c.set(on?SELECTED:regionColor(v,region));
+   if(!on&&this.dimmed.has(region))c.lerp(DIM_TOWARD,DIM_SHARE);
    const normals=f.axis==null&&!on?this.vertexNormals(f):null;     // a curved face
    if(!on&&!normals)c.multiplyScalar(SHADE[f.axis]);
    for(let t=f.first_triangle;t<f.first_triangle+f.triangle_count;t++)
@@ -143,6 +149,12 @@ export class View3D{
   this.material.needsUpdate=true;this.edgeMaterial.needsUpdate=true;
  }
 
+ /** Bodies (regions) drawn washed out, as a study that leaves them out shows them; [] or null draws every body as before. */
+ setDimmed(names){
+  const next=new Set(names??[]);
+  if(next.size===this.dimmed.size&&[...next].every(n=>this.dimmed.has(n)))return;
+  this.dimmed=next;if(this.view)this.rebuild();
+ }
  setHidden(names){
   this.hidden=new Set(names);if(!this.view)return;
   if(this.selected!==null&&!this.shownFaces().has(this.selected))this.selected=null;
