@@ -562,6 +562,9 @@ def _finish(doc, mesh, region_materials, mesh_seconds, verbose):
     solved, kwargs = solve(doc, mesh, region_materials)
     result = PorousRunResult(doc, mesh, region_materials, kwargs, solved,
                              {"mesh": mesh_seconds, "solve": time.perf_counter() - start}, [])
+    if _entry(doc)[3] != DARCY:
+        from .porous_steps import add_step_notes
+        add_step_notes(doc, result)
     result.log = [results_common.log_header(doc).rstrip("\n"), *result.result_lines()]
     if verbose:
         print("\n".join(result.log))
