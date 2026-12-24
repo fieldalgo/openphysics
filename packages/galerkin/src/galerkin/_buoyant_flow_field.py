@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """The force of a uniform magnetic field in the plane on the liquid of ``galerkin.buoyant_flow`` (package-private).
 
-The current runs out of the plane, J = sigma (E + (u x B)_z), with one spanwise electric field E for every connected part
-of the liquid, as in ``galerkin.mhd``. E is given, or that of no net current; the walls insulate.
+The current runs out of the plane, J = sigma (E + (u x B)_z), with one spanwise electric field E for every connected
+part of the liquid, as in ``galerkin.mhd``. E is given, or that of no net current; the walls insulate.
 """
 import numpy as np
 from scipy.sparse import csc_array
@@ -61,8 +61,8 @@ def field_inputs(magnetic_flux_density, electrical_conductivity, spanwise_electr
     if field.shape == (3,) and field[2] == 0:
         field = field[:2]
     if field.shape != (2,) or not np.all(np.isfinite(field)):
-        raise ValueError("magnetic_flux_density must be (Bx, By) in T, in the plane: a field normal to it is not covered "
-                         "with buoyancy")
+        raise ValueError("magnetic_flux_density must be (Bx, By) in T, in the plane: a field normal to it is not "
+                         "covered with buoyancy")
     if spanwise_electric_field is not None:
         spanwise_electric_field = finite_scalar(spanwise_electric_field, "spanwise_electric_field")
     return field, electrical_conductivity, spanwise_electric_field
@@ -74,15 +74,13 @@ class MagneticForce:
     def set_field(self, field, conductivity, electric_field):
         sigma = fluid_property(self.fluid, conductivity, "electrical_conductivity", positive=True)
         self.flux_density, self.conductivity, self.given_field = field, sigma, electric_field
-        self.electric = {}
-        for k, part in enumerate(self.parts):
+        for part in self.parts:
             fl = part.flow
-            cross = np.broadcast_to([field[1], -field[0]], (*fl.weights.shape, 2))              # (u x B)_z = ux By - uy Bx
-            self.electric[k] = SpanwiseField(
+            cross = np.broadcast_to([field[1], -field[0]], (*fl.weights.shape, 2))      # (u x B)_z = ux By - uy Bx
+            part.electric = SpanwiseField(
                 conductivity=sigma[part.triangles], cross=cross, basis=fl.p2_values, weights=fl.weights,
                 dofs=np.stack([fl.space.cells, fl.space.cells+fl.n2], axis=-1), size=2*fl.n2,
                 electric_field=electric_field)
-            part.electric = self.electric[k]
 
     def spanwise_field(self, part, u_k):
         """E of a part at its velocity."""

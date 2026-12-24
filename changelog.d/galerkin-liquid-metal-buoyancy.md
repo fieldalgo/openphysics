@@ -1,0 +1,9 @@
+# Added
+
+## English
+
+- `galerkin`: **Buoyancy in liquid-metal flow.** `galerkin.duct_buoyancy.solve_buoyant_mhd_duct` solves velocity, potential and temperature of a heated vertical duct in a magnetic field together, fully developed. Where heating holds the flow back it finds the critical heating at which that flow stops being unique, refuses more, and warns on a half or a quarter section where the whole duct has lost its symmetric flow before. `solve_buoyant_flow` takes a uniform field in the plane with `magnetic_flux_density`, `electrical_conductivity` and `spanwise_electric_field`; results without a field are unchanged. Registered before the code and met: the duct within 2e-3 of closed solutions between plates and within 2.2e-3 of a spectral solution of the square duct, the side-heated cavity within 6e-3 of a scikit-fem solution at Hartmann numbers up to 100. No comparison with an experiment. Not covered: the entry length with buoyancy, inclined ducts, a field normal to the plane, steadiness, and the flow's own heat, which is only compared with the heating. [Heated vertical ducts](docs/packages/galerkin/duct_buoyancy.md), [plane flow](docs/packages/galerkin/buoyant_flow.md#a-magnetic-field-in-the-plane).
+
+## 한국어
+
+- `galerkin`: **액체금속 유동의 부력.** `galerkin.duct_buoyancy.solve_buoyant_mhd_duct`는 자기장 속의 가열되는 수직 관로에서 완전히 발달한 속도·전위·온도를 함께 풉니다. 가열이 유동을 막으면 해가 하나가 아니게 되는 임계 가열을 찾아 그 너머를 거부하고, 절반이나 사분의 일 단면에서는 전체 관로가 먼저 대칭 유동을 잃는 경우를 경고합니다. `solve_buoyant_flow`는 `magnetic_flux_density`, `electrical_conductivity`, `spanwise_electric_field`로 면 안의 균일한 자기장을 받습니다. 자기장이 없는 결과는 그대로입니다. 코드를 쓰기 전에 등록한 기준을 충족합니다: 관로는 평판 사이의 닫힌 해와 2e-3, 정사각형 관로의 스펙트럼 해와 2.2e-3 안에서 맞고, 옆에서 가열한 공동은 Hartmann 수 100까지 scikit-fem 해와 6e-3 안에서 맞습니다. 실험과 비교한 것은 없습니다. 부력이 있는 입구 길이, 기울어진 관로, 면에 수직인 자기장, 정상인지 여부는 다루지 않고, 유동 자신의 발열은 가열과 견주기만 합니다. [가열되는 수직 관로](packages/galerkin/duct_buoyancy.md), [평면 유동](packages/galerkin/buoyant_flow.md#면-안의-자기장).

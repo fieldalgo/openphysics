@@ -112,7 +112,7 @@ def _number_or_callback(value, name):
     return lambda z: _number(value(z), f"{name}, the callback's value at z = {z:.6g} m,")
 
 
-def _wall_conditions(boundary, known, flux, uniform, fixed=None, read=_number):
+def wall_conditions(boundary, known, flux, uniform, fixed=None, read=_number):
     """({tag: W/m^2}, [(tags, W/m)], {tag: K}) after the checks: known walls, one condition an edge.
     ``known`` are the mesh's tags."""
     for name, value in (("inward_heat_flux", flux), ("axially_uniform_heat", uniform),
@@ -230,7 +230,7 @@ class DuctHeatEntryResult(ResultSurface):
         "peclet_number": "1", "developed_length": "m", "relative_energy_balance": "1"})
 
 
-class _Section:
+class HeatSection:
     """The section's geometry, properties and matrices, and the flow's own heat, for both solvers."""
 
     def __init__(self, flow, thermal_conductivity, volumetric_heat_capacity, joule_heating, viscous_heating):
@@ -308,17 +308,17 @@ class _Section:
             first.append(dofs[0])
         return index, first
 
-    def _square(self, local):
+    def square(self, local):
         return coo_array((local.ravel(), (np.repeat(self.cells, 6, axis=1).ravel(),
                                           np.tile(self.cells, (1, 6)).ravel())), shape=(self.size, self.size)).tocsr()
 
     def stiffness(self):
-        return self._square(np.einsum("tqia,tqja,tq->tij", self.slopes, self.slopes,
+        return self.square(np.einsum("tqia,tqja,tq->tij", self.slopes, self.slopes,
                                       self.conduction[:, None]*self.weights, optimize=True))
 
     def transport(self):
         """int rho_c u N_i N_j, the matrix in front of dT/dz."""
-        return self._square(np.einsum("qi,qj,tq->tij", self.shapes, self.shapes, self.weights*self.carried,
+        return self.square(np.einsum("qi,qj,tq->tij", self.shapes, self.shapes, self.weights*self.carried,
                                       optimize=True))
 
     def sides(self):
@@ -405,9 +405,9 @@ def solve_duct_heat(flow, *, thermal_conductivity, volumetric_heat_capacity, inw
     """
     refuse_text("heat_source_density", heat_source_density)
     refuse_live(heat_source_density, "heat_source_density")
-    section = _Section(flow, thermal_conductivity, volumetric_heat_capacity, joule_heating, viscous_heating)
+    section = HeatSection(flow, thermal_conductivity, volumetric_heat_capacity, joule_heating, viscous_heating)
     mesh, record, net = section.mesh, section.record, section.net
-    fluxes, groups, _none = _wall_conditions(section.boundary, mesh.boundary_edges, inward_heat_flux,
+    fluxes, groups, _none = wall_conditions(section.boundary, mesh.boundary_edges, inward_heat_flux,
                                              axially_uniform_heat)
     source, liquid_source = section.source(heat_source_density)
     loads = {"source": source, **section.own_loads(), "walls": section.flux_load(fluxes)}
@@ -523,7 +523,7 @@ def solve_duct_heat_entry(flow, *, positions, inlet_temperature, thermal_conduct
     if not callable(heat_source_density):
         refuse_text("heat_source_density", heat_source_density)
         refuse_live(heat_source_density, "heat_source_density")
-    section = _Section(flow, thermal_conductivity, volumetric_heat_capacity, joule_heating, viscous_heating)
+    section = HeatSection(flow, thermal_conductivity, volumetric_heat_capacity, joule_heating, viscous_heating)
     places = _positions(positions)
     inlet = _number(inlet_temperature, "inlet_temperature")
     if isinstance(steps_per_interval, (bool, np.bool_)) or not isinstance(steps_per_interval, (int, np.integer)) \
@@ -536,7 +536,7 @@ def solve_duct_heat_entry(flow, *, positions, inlet_temperature, thermal_conduct
     if backward > BACKWARD*float(abs(flow.axial_velocity).max()):
         raise ValueError(f"the flow runs backward somewhere on the section, up to {backward:.3g} m/s against the net "
                          "flow: its temperature there comes from downstream and cannot be marched from the inlet")
-    fluxes, groups, fixed = _wall_conditions(boundary, mesh.boundary_edges, inward_heat_flux, axially_uniform_heat,
+    fluxes, groups, fixed = wall_conditions(boundary, mesh.boundary_edges, inward_heat_flux, axially_uniform_heat,
                                              prescribed_temperature, _number_or_callback)
     index, first = section.group([tags for tags, _value in groups])
     holder = np.full(size, -1)

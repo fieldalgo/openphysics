@@ -1,7 +1,8 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""``galerkin.duct_buoyancy`` against closed solutions between plates and a spectral solution of the square duct. The names
-B1 to B16 are the registered checks (docs/packages/galerkin/duct_buoyancy.md#validation); the larger ones ran by hand."""
+"""``galerkin.duct_buoyancy`` against closed solutions between plates and a spectral solution of the square duct. The
+names B1 to B16 are the registered checks (docs/packages/galerkin/duct_buoyancy.md#validation); the larger ones ran by
+hand."""
 import warnings
 
 import numpy as np
@@ -80,8 +81,7 @@ def test_b8_b15_the_square_duct_against_the_spectral_solution(kind, ha, paramete
     assert numbers(result) == (pytest.approx(nusselt, rel=1e-2), pytest.approx(axis, rel=1e-2))
     assert max(result.relative_force_balance, result.heat.relative_energy_balance) <= 1e-9
     flow = result.flow
-    supplied = flow.pressure_gradient*flow.volumetric_flow_rate+result.buoyancy_power_per_depth
-    assert supplied == pytest.approx(flow.viscous_dissipation_per_depth+flow.joule_power_per_depth, rel=1e-9)
+    assert flow.pressure_gradient*flow.volumetric_flow_rate == pytest.approx(flow.viscous_dissipation_per_depth+flow.joule_power_per_depth, rel=1e-9)
 
 
 @pytest.mark.parametrize("kind, ha, own, whole", [
@@ -123,6 +123,30 @@ def test_b16_without_gravity_it_is_the_forced_flow():
     assert result.flow.pressure_gradient == pytest.approx(flow.pressure_gradient, rel=1e-12)
 
 
+@pytest.mark.parametrize("ha, parameter, gradient", [(0, 100, 8.75706), (10, 1e3, 68.8418), (20, -550.201, 39.4997)])
+def test_the_pressure_gradient_is_counted_from_the_weight_at_the_bulk_temperature(ha, parameter, gradient):
+    """-v'(1) - L mean(theta) of the closed solution; from another temperature every other check here still passes."""
+    assert solve("plates", ha, parameter)[0].flow.pressure_gradient == pytest.approx(gradient, rel=2e-4)
+
+
+def test_solid_walls_conduct_and_do_not_float():
+    """A square with solid walls at its sides, heated outside: the wall does not feel the weight, the balances close."""
+    x = np.unique(np.concatenate([np.linspace(-1, 1, 21), [-1.2, -1.1, 1.1, 1.2]]))
+    mesh = tensor(x, np.linspace(-1, 1, 21))
+    wall = np.abs(np.asarray(mesh.nodes)[np.asarray(mesh.triangles)].mean(axis=1)[:, 0]) > 1
+    mesh = Mesh(mesh.nodes, mesh.triangles, mesh.boundary, mesh.boundary_edges, wall.astype(int), ["liquid", "wall"])
+    result = solve_buoyant_mhd_duct(mesh, **{
+        **UNIT, "electrical_conductivity": {"liquid": 1.0, "wall": 0.5}, "volumetric_heat_capacity": {"liquid": 1.0},
+        "thermal_conductivity": {"liquid": 1.0, "wall": 3.0}, "magnetic_flux_density": (0.0, 5.0)},
+        solid_regions=("wall",), volumetric_flow_rate=4.0, axial_gravitational_acceleration=-50.0,
+        inward_heat_flux={"left": 1.0, "right": 1.0})
+    assert max(result.relative_force_balance, result.heat.relative_energy_balance) <= 1e-9
+    flow = result.flow
+    lost = flow.viscous_dissipation_per_depth+flow.joule_power_per_depth+flow.wall_joule_power_per_depth
+    assert flow.pressure_gradient*flow.volumetric_flow_rate == pytest.approx(lost, rel=1e-9)
+    assert np.all(flow.axial_velocity[np.unique(np.asarray(mesh.triangles)[wall])] == 0)
+
+
 def test_turning_the_duct_upside_down_or_cooling_it_changes_the_sign():
     """Heated upwards = cooled downwards; and a duct with z pointing down is the same duct."""
     up = solve("square", 5, 30)[0]
@@ -143,8 +167,7 @@ def test_walls_of_one_temperature_volume_heat_and_electrodes():
     assert sum(result.heat.heat_rate_per_depth.values()) == pytest.approx(2+2+0.5*4)
     assert max(result.relative_force_balance, result.heat.relative_energy_balance) <= 1e-9
     flow = result.flow
-    given = (flow.pressure_gradient*flow.volumetric_flow_rate+result.buoyancy_power_per_depth
-             + flow.inward_electric_power_per_depth)
+    given = flow.pressure_gradient*flow.volumetric_flow_rate+flow.inward_electric_power_per_depth
     assert given == pytest.approx(flow.viscous_dissipation_per_depth+flow.joule_power_per_depth
                                   + flow.wall_joule_power_per_depth, rel=1e-9)
 
