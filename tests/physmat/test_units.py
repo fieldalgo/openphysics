@@ -1255,9 +1255,10 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-PLATE-MESH of mechanics.plate2d (a mesh too coarse, or cells too long, for the answer): 266 and 171 until then.
     # W-SELECTION-VOID (faces on void left out of a selection): 271 and 176 until then.
     # W-CURVED-VOLUME (a cylinder or sphere that its mesh makes over 2 % smaller): 272 and 177 until then.
-    assert len(codes) == 401
+    # W-LOAD-STEPS of mechanics.plasticity3d (too few load factors on a plastic path): 278 and 182 until then.
+    assert len(codes) == 402
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 66
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 278
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 279
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 57
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
@@ -1871,7 +1872,8 @@ EHL_DOCUMENT_OUTPUT_ONLY = {"film_parameter": "1", "film_friction_coefficient": 
                             "surface_temperature_rise": "K", "column_position": "m", "layer_position": "1"}
 EHL_OUTPUT_ONLY = {"hertz_pressure": "Pa", "film_friction_force_per_depth": "N/m"}
 # The registry additions of galerkin's Chaboche and Drucker-Prager solvers: the hardening constants of the first, the
-# angles and cohesion of the second (all api; the cohesion is a result as well).
+# angles and cohesion of the second (all api, material properties of
+# simcase's mechanics.plasticity3d, and echoed in its results).
 # The registry addition of galerkin.participating_radiation.
 PARTICIPATING_RADIATION_MENUS = {"absorption_coefficient": ("1/m", "1/cm"), "scattering_coefficient": ("1/m", "1/cm"),
                                  "radiative_heat_source_density": ("W/m^3", "W/cm^3", "W/mm^3"),
@@ -3006,7 +3008,7 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     assert units.quantity("reference_magnetic_flux_density").unit == "T"
     # galerkin's Chaboche and Drucker-Prager solvers take eight new quantities: 597 and 783 until then.
     for name in PLASTIC_MODELS_MENUS:
-        assert units.quantity(name).places == (("api", "result") if name == "cohesion" else ("api",)), name
+        assert units.quantity(name).places == ("material", "api", "result"), name
     # galerkin.circuit_eddy_current's diodes and switches add blocking_resistance (api): 605 and 791 until then.
     assert units.quantity("blocking_resistance").places == ("document", "api")
     # galerkin.thermoelectric3d takes the Seebeck coefficient and the electrical contact conductance: 606 and

@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """How much too stiff linear tetrahedra were along a plastic load path, from the path's own displacements.
 
-Plastic flow keeps the volume, and linear tetrahedra cannot: they answer with a false pressure, the force is too large, and the
+Plastic flow keeps the volume or changes it in a fixed ratio to the shear, and linear tetrahedra cannot: they answer with a false pressure, the force is too large, and the
 plastic strain stays small, so that nothing in the result looks wrong. ``estimate_plastic_locking`` repeats each load step once
 as a linear problem in which the volumetric strain is averaged over the cells around every node (Bonet and Burton, 1998),
 which removes that pressure, and adds the jumps of the stress increment that galerkin.stress_recovery looks at, which show cells
@@ -14,6 +14,7 @@ import numpy as np
 from scipy.sparse import csr_array, dia_array
 from scipy.sparse.linalg import splu
 
+from ._plastic_body import plastic_body, plastic_model
 from ._public import refuse_text
 
 __all__ = ["PlasticLocking", "estimate_plastic_locking"]
@@ -22,6 +23,8 @@ __all__ = ["PlasticLocking", "estimate_plastic_locking"]
 GROUPS = 3
 #: with more displacement unknowns than this no solve is made
 UNKNOWNS = 100_000
+#: with load cases, a path turns where the cosine between two steps of the factors falls below this
+TURN = 0.9
 _EYE = np.eye(3)
 
 
@@ -76,12 +79,17 @@ def _strain(slope, finite):
 
 def _ends(factors, flows):
     """The indices of the load factors that end a group: the last elastic one, the turns of the path, and an even split of the
-    rest. ``flows``: whether plastic flow takes place in each step."""
+    rest. ``factors`` (K,), or (K, C) with one column per load case; ``flows``: whether plastic flow takes place in each step."""
     if not np.any(flows):
         return np.array([len(factors) - 1])
     first = int(np.argmax(flows))
-    steps = np.diff(np.r_[0.0, factors])
-    turns = np.flatnonzero(steps[1:]*steps[:-1] < 0)
+    if factors.ndim == 1:
+        steps = np.diff(np.r_[0.0, factors])
+        turns = np.flatnonzero(steps[1:]*steps[:-1] < 0)
+    else:
+        steps = np.diff(np.vstack([np.zeros(factors.shape[1]), factors]), axis=0)
+        steps = steps/np.maximum(np.linalg.norm(steps, axis=1), np.finfo(float).tiny)[:, None]
+        turns = np.flatnonzero(np.sum(steps[1:]*steps[:-1], axis=1) < TURN)
     if len(turns) > 2*GROUPS:
         turns = turns[np.unique(np.linspace(0, len(turns) - 1, 2*GROUPS).round().astype(int))]
     even = first + np.linspace(0, len(factors) - first, min(GROUPS, len(factors) - first) + 1).round().astype(int)[1:] - 1
@@ -98,9 +106,9 @@ def _jumps(ds, de, volume, tets, material, count):
     return float(np.sum(volume/20*(np.einsum("tki,tki->t", a, b) + np.einsum("ti,ti->t", a.sum(axis=1), b.sum(axis=1)))))
 
 
-def _averaged_step(gradients, volume, tets, count, shear, bulk, material, held, value, load):
+def _averaged_step(gradients, volume, tets, count, shear, bulk, material, held, value, load, swelling=None):
     """The displacement of one linear step with the volumetric strain averaged over the cells around each node, and twice its
-    energy."""
+    energy. With ``swelling`` (T,), the plastic volume change of the step, the work of the held displacements instead."""
     dofs = (3*tets[:, :, None] + np.arange(3)).reshape(-1, 12)
     flat = gradients.reshape(-1, 12)
     outer = np.einsum("tak,tbk->tab", gradients, gradients)
@@ -115,6 +123,9 @@ def _averaged_step(gradients, volume, tets, count, shear, bulk, material, held, 
     spread = csr_array((np.repeat((volume/4)[:, None]*flat, 4, axis=0).ravel(), (np.repeat(node, 12), np.repeat(dofs, 4, axis=0).ravel())),
                        shape=(len(around), size))
     matrix = (matrix + spread.T @ (dia_array((stiff[None], [0]), shape=(len(stiff),)*2) @ spread)).tocsr()
+    if swelling is not None:                         # it takes no pressure: an initial strain of the averaged volume
+        swell = spread.T @ (stiff*np.bincount(node, np.repeat(volume*swelling/4, 4), len(around)))
+        load = load + swell
     motion = np.zeros(size)
     motion[held] = value
     loose = np.zeros(size, dtype=bool)
@@ -125,18 +136,23 @@ def _averaged_step(gradients, volume, tets, count, shear, bulk, material, held, 
         rows = matrix[free]
         motion[free] = splu(rows[:, free].tocsc(), permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0,
                             options={"SymmetricMode": True}).solve(load[free] - rows[:, held] @ value)
+    if swelling is not None:
+        return motion, float(value @ (matrix[held] @ motion - swell[held]))
     return motion, float(motion @ (matrix @ motion))
 
 
-def estimate_plastic_locking(mesh, *, displacement, load_factors, youngs_modulus, poisson_ratio, yield_stress,
-                             isotropic_hardening_modulus=None, kinematic_hardening_modulus=None, prescribed_displacement,
-                             applied_force, finite_strain=False):
-    """The ``PlasticLocking`` of a von Mises (J2) solution on a ``Mesh3D`` of linear tetrahedra.
+def estimate_plastic_locking(mesh, *, displacement, load_factors, youngs_modulus, poisson_ratio, yield_stress=None,
+                             isotropic_hardening_modulus=None, kinematic_hardening_modulus=None, back_stress_modulus=None,
+                             back_stress_recovery=None, isotropic_saturation_stress=None, isotropic_saturation_rate=None,
+                             friction_angle=None, dilation_angle=None, cohesion=None, cohesion_hardening_modulus=None, cone=None,
+                             prescribed_displacement, applied_force, load_cases=None, finite_strain=False):
+    """The ``PlasticLocking`` of a plastic solution on a ``Mesh3D`` of linear tetrahedra.
 
     displacement (K, N, 3) m, the displacement_history, load_factors (K,), its load_factor, and applied_force (N, 3) N at factor 1 are
-    those of the result of
-    ``solve_j2_plasticity_3d`` or, with finite_strain, of ``solve_finite_strain_j2_plasticity_3d``; the materials and the
-    prescribed_displacement {(node, component): m} those given to it. Up to 3 linear solves, more on a path that turns often.
+    those of the result of ``solve_j2_plasticity_3d``, ``solve_chaboche_plasticity_3d`` or ``solve_drucker_prager_3d`` or, with
+    finite_strain, of ``solve_finite_strain_j2_plasticity_3d``; the materials, the prescribed_displacement {(node, component): m}
+    and the load_cases those given to it. With load_cases, load_factors is (K, C) and applied_force (C, N, 3), as in the result.
+    Up to 3 linear solves, more on a path that turns often.
     """
     for name, value in (("displacement", displacement), ("prescribed_displacement", prescribed_displacement), ("applied_force", applied_force)):
         refuse_text(name, value)
@@ -145,27 +161,53 @@ def estimate_plastic_locking(mesh, *, displacement, load_factors, youngs_modulus
     history, factors = np.asarray(displacement, dtype=float), np.asarray(load_factors, dtype=float)
     if history.shape != (len(factors), *nodes.shape) or not len(factors):
         raise ValueError("displacement must hold one (N, 3) displacement per load factor")
+    if factors.shape != ((len(factors),) if load_cases is None else (len(factors), len(load_cases))):
+        raise ValueError("load_factors must be (K,), or (K, C) with one column for each of the load_cases")
+    general = dict(back_stress_modulus=back_stress_modulus, back_stress_recovery=back_stress_recovery,
+                   isotropic_saturation_stress=isotropic_saturation_stress, isotropic_saturation_rate=isotropic_saturation_rate,
+                   friction_angle=friction_angle, dilation_angle=dilation_angle, cohesion=cohesion,
+                   cohesion_hardening_modulus=cohesion_hardening_modulus, cone=cone)
+    linear = dict(isotropic_hardening_modulus=isotropic_hardening_modulus, kinematic_hardening_modulus=kinematic_hardening_modulus)
+    kind = plastic_model(yield_stress=yield_stress, **linear, **general)
+    if finite_strain and kind != "j2":
+        raise ValueError("finite_strain takes von Mises plasticity with linear hardening only")
     if nodes.size > UNKNOWNS:
         return PlasticLocking(None, None)
+    body = None if kind == "j2" else plastic_body(mesh, youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio,
+                                                  yield_stress=yield_stress, **linear, **general)
     young, poisson = _cells(youngs_modulus, mesh, "youngs_modulus"), _cells(poisson_ratio, mesh, "poisson_ratio")
-    limit = _cells(yield_stress, mesh, "yield_stress")
+    limit = _cells(cohesion if yield_stress is None else yield_stress, mesh, "yield_stress")
     isotropic = _cells(isotropic_hardening_modulus, mesh, "isotropic_hardening_modulus")
     kinematic = _cells(kinematic_hardening_modulus, mesh, "kinematic_hardening_modulus")
     shear, bulk = young/(2*(1 + poisson)), young/(3*(1 - 2*poisson))
-    _, material = np.unique(np.column_stack([young, poisson, limit]), axis=0, return_inverse=True)
+    if body is None:
+        _, material = np.unique(np.column_stack([young, poisson, limit]), axis=0, return_inverse=True)
+    else:
+        _, material = np.unique(np.asarray(mesh.regions), return_inverse=True)
     material = material.ravel()
-    held = np.array([3*int(n) + int(c) for n, c in prescribed_displacement], dtype=np.int64)
-    given = np.array([float(v) for v in prescribed_displacement.values()])
-    force = np.asarray(applied_force, dtype=float).ravel()
+    if load_cases is None:
+        held = np.array([3*int(n) + int(c) for n, c in prescribed_displacement], dtype=np.int64)
+        given = np.array([float(v) for v in prescribed_displacement.values()])
+        force = np.asarray(applied_force, dtype=float).ravel()
+    else:
+        cases = [case.get("prescribed_displacement") or {} for case in load_cases.values()]
+        pairs = sorted({(int(n), int(c)) for case in (prescribed_displacement or {}, *cases) for n, c in case})
+        held = np.array([3*n + c for n, c in pairs], dtype=np.int64)
+        given = np.array([[float(case.get(pair, 0.0)) for pair in pairs] for case in cases])
+        force = np.asarray(applied_force, dtype=float).reshape(len(cases), -1)
     moved, loaded = bool(np.any(given)), bool(np.any(force))
 
     gradients, volume = _geometry(nodes, tets)
+
+    def strains():
+        for u in history:
+            yield _strain(np.einsum("tai,taj->tij", gradients, u[tets]), finite_strain)
+
     def path():
         """The strain, the plastic strain and whether plastic flow takes place, at every load factor (radial return)."""
         plastic, back = np.zeros((2, len(tets), 3, 3))
         hardened = np.zeros(len(tets))
-        for u in history:
-            strain = _strain(np.einsum("tai,taj->tij", gradients, u[tets]), finite_strain)
+        for strain in strains():
             trial = 2*shear[:, None, None]*(_deviator(strain) - plastic) - back
             size = np.sqrt(_dot(trial, trial))
             flow = np.maximum(size - np.sqrt(2/3)*(limit + isotropic*hardened), 0.0)/(2*shear + 2/3*(isotropic + kinematic))
@@ -175,19 +217,34 @@ def estimate_plastic_locking(mesh, *, displacement, load_factors, youngs_modulus
             hardened = hardened + np.sqrt(2/3)*flow
             yield strain, plastic, bool(np.any(flow > 1e-9*limit/young))
 
-    flows = np.array([flowed for _, _, flowed in path()])
+    def model_path():
+        """The same with the point update of the Chaboche or the Drucker-Prager solver, whose first state is the plastic strain."""
+        state = body.initial_state()
+        for strain in strains():
+            _, new, _ = body.update(strain[:, None], state, slice(None), tangent=False)
+            flow = new[0][:, 0] - state[0][:, 0]
+            state = new
+            yield strain, state[0][:, 0], bool(np.any(np.sqrt(_dot(flow, flow)) > 1e-9*limit/young))
+
+    walk = path if body is None else model_path
+    flows = np.array([flowed for _, _, flowed in walk()])
     ends = _ends(factors, flows)
-    strain0 = stress0 = np.zeros((len(tets), 3, 3))
-    start, last, after = np.zeros_like(nodes), 0.0, 0
+    strain0 = stress0 = plastic0 = np.zeros((len(tets), 3, 3))
+    start, last, after = np.zeros_like(nodes), np.zeros(factors.shape[1:]), 0
     weights, jumping, locking = [], [], []
-    for k, (strain, plastic, _) in enumerate(path()):
+    for k, (strain, plastic, _) in enumerate(walk()):
         if k not in ends:
             continue
-        stress = 2*shear[:, None, None]*(_deviator(strain) - plastic) + (bulk*np.trace(strain, axis1=1, axis2=2))[:, None, None]*_EYE
+        if body is None:
+            stress = 2*shear[:, None, None]*(_deviator(strain) - plastic) + (bulk*np.trace(strain, axis1=1, axis2=2))[:, None, None]*_EYE
+        else:
+            elastic = strain - plastic
+            stress = 2*shear[:, None, None]*_deviator(elastic) + (bulk*np.trace(elastic, axis1=1, axis2=2))[:, None, None]*_EYE
         ds, de = stress - stress0, strain - strain0
         step, motion = factors[k] - last, history[k] - start
         work = float(volume @ _dot(ds, de))
-        if work > 0 and step:
+        size = abs(step) if load_cases is None else float(np.linalg.norm(step))
+        if work > 0 and size:
             ratio = 1.0
             if np.any(flows[after:k + 1]):
                 soft, bent = _dot(_deviator(ds), _deviator(de)), _dot(_deviator(de), _deviator(de))
@@ -196,14 +253,20 @@ def estimate_plastic_locking(mesh, *, displacement, load_factors, youngs_modulus
                 slope = np.einsum("tai,taj->tij", b, motion[tets])
                 rate = (slope + slope.swapaxes(1, 2))/2
                 own = float(np.sum(v*(2*secant*_dot(_deviator(rate), _deviator(rate)) + bulk*np.trace(rate, axis1=1, axis2=2)**2)))
-                free, energy = _averaged_step(b, v, tets, len(nodes), secant, bulk, material, held, given*step, force*step)
+                value, push = (given*step, force*step) if load_cases is None else (step @ given, step @ force)
+                swelling = None if yield_stress is not None else np.trace(plastic - plastic0, axis1=1, axis2=2)
+                if swelling is not None:
+                    own -= float(np.sum(v*bulk*swelling*np.trace(rate, axis1=1, axis2=2)))
+                free, energy = _averaged_step(b, v, tets, len(nodes), secant, bulk, material, held, value, push, swelling)
                 ratio = energy/own
-                if loaded:
+                if load_cases is None and loaded:
                     ratio = min(ratio, 1/ratio) if moved else own/float(force @ free*step)
-            weights.append(work/abs(step))
+                elif load_cases is not None and np.any(push):
+                    ratio = min(ratio, 1/ratio) if np.any(value) else own/float(push @ free)
+            weights.append(work/size)
             jumping.append(min(max(1 - _jumps(ds, de, volume, tets, material, len(nodes))/work, 1e-3), 1.0))
             locking.append(min(max(ratio, 1e-3), 1.0))
-        strain0, stress0, start, last, after = strain, stress, history[k], factors[k], k + 1
+        strain0, stress0, plastic0, start, last, after = strain, stress, plastic, history[k], factors[k], k + 1
     if not weights:
         return PlasticLocking(1.0, 1.0)
     fast = np.zeros(nodes.size, dtype=bool)

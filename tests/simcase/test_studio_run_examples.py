@@ -34,12 +34,15 @@ LONG = {"contact_sphere_on_block", "em_actuated_beam", "em_driven3d_dielectric_s
 ABOVE_BOUND = {"moving_conductor3d_falling_magnet": ("E-MESH-COUNT", "mesh.element_size")}
 BASE = {"physics2d": "physics2d", "transient-magnetics": "magnetics2d", "plates-shells": "shell", "model3d": "model3d", "tracing": "tracing",
         "frames": "frame"}
+#: the keys of mechanics.plasticity3d documents that Studio refuses by name, as the examples write them
+PLASTIC_MODELS = ("cycle.model", "triaxial.load_cases", "load.load_cases")
 #: how the page of a route says that it does not run a document
 SAID = {"multiphysics": ("This workspace does not run ",
                          "Studio runs heat transfer and optical modes in a multiphysics model; this model also has ",
                          "This view runs one point. "),
         "plates-shells": ("Studio does not show named laminates or ply failure yet: ",),
-        "model3d": ("physics.flow.solver: Studio has no bound for the 'gmres' solver yet; ",)}
+        "model3d": ("physics.flow.solver: Studio has no bound for the 'gmres' solver yet; ",
+                    *(f"physics.{key}: Studio runs J2 plasticity along one load path; " for key in PLASTIC_MODELS))}
 #: the 3D examples that the 3D page does not run, each with what it says
 NOT_ON_THE_3D_PAGE = {"bolted_plates": "The 3D model does not run a document with bolts yet. Run it with simcase run.",
                       "motor_bracket_modes": "The 3D model does not run a document with connections yet. Run it with simcase run."}
