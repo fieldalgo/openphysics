@@ -1142,9 +1142,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # I-MHD-FIELD-IDLE and I-MHD-FIELD-ALONG-FLOW of flow.mhd2d (a field that does not brake): 283 and 37 until then.
     # W-CONTACT-ROTATION of mechanics.contact3d (a body of a large-sliding run that turned or bent beyond the
     # small-strain limits): 285 and 187 until then.
-    assert len(codes) == 286
+    # W-CONTACT-SURFACE-EDGE of mechanics.contact3d (a slave node beside its rigid surface, behind its continuation):
+    # 286 and 188 until then.
+    assert len(codes) == 287
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 59
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 188
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 189
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 39
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])

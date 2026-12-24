@@ -249,6 +249,24 @@ The example: 296 nodes, 1,026 tetrahedra, 74 slave nodes; 9, 4, 2, 1 and 1 Newto
 slid row carries (−9.9153, 0, 33.0512) N, |Q/N| = 0.3, 65 nodes slipping and the trailing 9 open; about 5 s at one
 thread, no warning.
 
+### A slave beside its rigid surface
+
+After the solve, for every pair with a rigid master and every row (the one
+solve of a frictionless small-sliding run), a slave node is *beside* the surface when its current position, less the
+surface's motion in that row, lies outside the footprint of the surface's facets and on or behind the surface's
+continuation: its signed distance to the whole plane or sphere is at most 10⁻⁹ of the component's extent, or the row
+has it in contact (the solve leaves a node in contact about 10⁻¹⁰ m from the surface, so distance alone would decide
+by round-off). The footprint of a plane is its square grown by 10⁻⁹ of its side; that of a sphere the cap's kept
+triangles projected onto the plane normal to the sphere's axis, with barycentric coordinates down to −10⁻⁹, so no
+point falls out along an edge two cells share. Any such node gives **`W-CONTACT-SURFACE-EDGE`** at
+`physics.<name>.contact.<pair>`, naming the rows and, per row, how many slave nodes are beside the surface. With large
+sliding the force there is missing (the surface's edge is not a real edge) and the whole pair's force is not reliable
+in those rows. With small sliding the surfaces are paired in the reference, so the result is that of a surface
+without an edge; a silent check does not make a long motion right there, since the result stays that of the
+reference pairing. The square is convex, so a slave face partly outside it always has a node outside; the cap's
+cells are not, and a face can straddle a notch of them with all its nodes inside. A master body is not checked (its
+edge is real). `simcase run --strict` exits 3 on it unless `accept` names it with a reason.
+
 ## Results
 
 `mechanics.contact3d-result-v1`, layout `contact3d-p1-node-tet-regions-v1`.
@@ -318,6 +336,25 @@ rigid surfaces, the result formats and the cost bound). Tests: `tests/simcase/te
 | K10 | injected faults: the translation scaled by the factor; the rows shifted by one; the plane not extended; the names of two pairs' warnings swapped | each fails a test | 3, 6, 3 and 1 tests fail |
 | — | the cost bound: one row past the work bound is refused before the solve; the size bound's words | code and path | met |
 
+The warning `W-CONTACT-SURFACE-EDGE`: criteria registered before its implementation (2026-12-24), tests in
+`tests/simcase/test_mechanics_contact3d_surface_edge.py` (8 tests, about 9 s). Two changes after its first run, both
+post hoc: a node the row has in contact counts as on the continuation (the registered distance test, below −10⁻⁹ of the
+extent, flagged nodes in contact by the sign of round-off: 32 of the 74 at the last row of E1a where all 74 touch); and
+the registered sphere case, a sphere dragged with the reach fault, cannot warn (the cap moves with the sphere and the
+contact stays over its cells), so the sphere branch is checked on its geometry.
+
+| | Check | Criterion | Measured |
+|---|---|---|---|
+| E1a | the block (μ 0.3) on a plane carried by its own displacement (−18 mm, 0, 3 µm) along factors 0.2 to 1, small sliding | the warning at the rows, with the counts, a count in the test gives | rows 1–4, 31, 65, 65, 65 of 74 (the last row's 9 others lifted); the force stays 6.61 … 33.05 N |
+| E1b | the same with large sliding and the reach fault fixed in the code review put back | the rows whose force falls short, not the others | rows 2, 3, 4 (33, 74, 74 nodes beside; 24, 74, 74 unpaired: 9 beside nodes still paired by partly covered faces); silent with the reach as it is |
+| E1c | a plane tilted 0.002 rad | warns | rows 1–4 |
+| E1e | the plane carried off lowered by 10 µm | silent | silent |
+| — | the sphere branch: inside the ball beyond the cells, on an edge two cells share, outside the ball, active just in front | beside, not, not, beside | met |
+| E2 | without the check | no diagnostic | none |
+| E3 | false alarms over 21 documents: the test documents of the two modules, both examples, the K documents and the review's two paths | none | none |
+| E4 | every array and every other diagnostic of those 21 against the code before | equal | 21/21 |
+| E5 | the check's time | ≤ 2 % of the solve | at most 0.23 % |
+
 The cost bound (registered in the second amendment): a large-sliding run is refused with `E-MESH-COUNT` before the
 solve when the masters have more than 100,000 facets (rigid facets and the faces of a master body; measured up to 37,472), when rows × displacement unknowns exceeds 2,500,000, or when rows × (U^1.5 / 10⁶ + facets / 10⁴) exceeds 250; the refusal names the limit and the rows that would pass.
 The second is about the seconds of one Newton iteration of every row at one thread: measured, an iteration took
@@ -344,8 +381,8 @@ sizes took 1.8, 4.3 and 28.6 s and at most 780 MiB. H1 has little power at h = a
   bends far is not modelled (`W-CONTACT-ROTATION` says when); the Newton iteration is not globally convergent, and a
   row that does not settle ends the run without the rows before it. Rigid surfaces only translate (no rotation), and
   their extent is fixed before the solve from the path, not from the solved motion: a body that the contact itself
-  carries further than its prescribed displacements and the translations can leave the surface. No warning says so:
-  its force falls without a diagnostic, and only the result's `contact_paired` shows it. The checks through the document are uniform states on a rigid plane and the bit-for-bit
+  carries further than its prescribed displacements and the translations can leave the surface:
+  `W-CONTACT-SURFACE-EDGE` says so ([A slave beside its rigid surface](#a-slave-beside-its-rigid-surface)).
   agreement with the engine; curved contact under large frictional sliding is checked only in the engine.
 - With friction, the engine's limits also apply ([Coulomb friction](../galerkin/contact3d.md#coulomb-friction)): one
   coefficient for stick and slip, Coulomb per node, a Newton iteration that is not globally convergent (a step that
