@@ -1,0 +1,8 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/galerkin/test_dynamic_rounding3d.py": 9.0,
+   "tests/simcase/test_dynamic_rounding_documents.py": 5.0
+  }
+ }
+}

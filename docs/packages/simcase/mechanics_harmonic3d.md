@@ -62,7 +62,7 @@ result.summary()["frequencies"][1]       # {"index": 2, "frequency": ..., "react
 | `physics.<name>.mass_proportional_damping_coefficient` | α ≥ 0 (1/s); absent means 0 |
 | `physics.<name>.stiffness_proportional_damping_coefficient` | β ≥ 0 (s); absent means 0 |
 | `physics.<name>.element_order` | 1 (linear tetrahedra, the default) or 2 (ten-node tetrahedra, which do not lock in bending; [element order](#element-order)) |
-| `physics.<name>.accept` | `{"W-RESONANCE-SKIPPED": "reason"}`: acknowledges the warning of a [skipped resonance](#finding-a-resonance) |
+| `physics.<name>.accept` | `{"W-RESONANCE-SKIPPED": "reason"}`: acknowledges the warning of a [skipped resonance](#finding-a-resonance); `{"W-ROUNDING-UNCERTAIN": "reason"}` that of [rounding beside a resonance](#supports-and-run) |
 | `mesh.element_size` | required |
 
 A document with no load is refused before the solve: "a harmonic response needs a load: give a traction,
@@ -147,7 +147,12 @@ or its read-back; `simcase.harmonic3d_supports` and `simcase.check_harmonic3d` m
 At a natural frequency without damping the system is singular. The engine refuses a singular or
 numerically singular factorization, and `run` reports it at `physics.<name>.frequency` (`E-DOMAIN`) with
 the engine's sentence and "a natural frequency without damping; move the frequency or give damping". Close
-to a natural frequency with little damping the response is large but finite; nothing refuses it.
+to a natural frequency with little damping the response is large but finite. The engine
+[corrects it](../galerkin/structural_harmonic3d.md#beside-a-resonance) for the rounding that moves the resonance. When rounding can
+still have moved the result by more than 1e-6 of itself the run warns with `W-ROUNDING-UNCERTAIN` (refused by `--strict`; accept it
+with `physics.<name>.accept`), and above 1e-4 of the displacement it is refused at `physics.<name>.frequency`: move the frequency
+or give damping.
+A skipped resonance beside such a frequency is named in the same warning.
 
 ## Results
 
@@ -166,6 +171,7 @@ mechanics kinds, the loads as given (SI), both damping coefficients, and per fre
 | `frequencies[j].reaction_force_by_support` | per support `{"unit": "N", "re": [x, y, z], "im": [x, y, z], "time_convention": …}` |
 | `frequencies[j].relative_residual` | the engine's free-equation residual |
 | `maximum_relative_residual` | the largest of them |
+| `rounding_correction` | only when the engine [corrected](../galerkin/structural_harmonic3d.md#slender-bodies) a frequency, in a slender body or [beside a resonance](../galerkin/structural_harmonic3d.md#beside-a-resonance): by frequency null, or how far rounding can still have moved the displacement and the strain, relative |
 
 Export to other formats refuses this layout as unsupported; read `fields.npz`.
 

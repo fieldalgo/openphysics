@@ -104,6 +104,48 @@ the solution itself, weighted by displacement. On a bar with a step load it read
 - A run shorter than half a period reads too few steps (9.5 for a true 20 in a quarter period), and a run that is meant to
   reach rest in a few long steps is reported.
 
+## Slender bodies
+
+Every step and every endpoint is checked for equilibrium. In a body much longer than it is thick the rounding of the
+assembled stiffness alone fails these checks: a bar of 40 cells 200 times as long as thick was refused with 20 steps a
+period although its displacement was right to 2e-7. When a check fails, the path is now taken again from the start. All
+elastic forces are then those of the element stresses, from displacements relative to each element's first vertex, and
+every step is corrected with its factor until it settles, as in
+[static solves](elasticity3d.md#rounding-in-slender-bodies). The acceleration follows from the change of the velocity over the
+step, because solving for it would amplify the last digits of the displacement. Load functions are called a second time.
+
+`rounding_correction` is empty for a path without corrections. Otherwise it is `(velocity, strain rate)`: the largest that one
+step left uncorrected, relative. A path is refused when more than 1e-4 or 1e-2 is left. Paths that pass every check keep their
+result bit for bit.
+
+Criteria registered before the implementation (2026-12-23), for bars 300 to 5000 times as long as thick, held at one end or
+both, Poisson ratios 0.3 and 0.49, with and without damping, 20, 200 and 2000 steps a period, in metres and millimetres, on
+OpenBLAS's SkylakeX, Haswell and Prescott kernels, against the same steps with element forces in 80-bit arithmetic:
+
+| Check | Criterion | Measured |
+|---|---|---|
+| Range, 40 steps | no refusal | met, 360 paths |
+| Displacement of corrected paths | ≤ 1e-9 of its largest | 2.0e-12 |
+| 400 steps, with and without damping | the same, and the energy balance holds | 2.9e-13; met |
+| Free bars of ratio 100 to 3000 | no refusal, momentum within 1e-10, displacement within 1e-9 | 2.9e-15 and 1.9e-14; none needed a correction |
+| Estimate | no error above 1e-12 is more than 10 times it | **registered, not met**: one of 329 corrected paths, an error of 2.0e-12 with an estimate of 1.9e-13 |
+| Time | at most 3 % more without a correction | within the scatter; corrected paths took 4.5 and 5.0 times as long at 11,325 and 44,247 unknowns |
+
+The acceleration of corrected paths was within 1.4e-9 (not a registered criterion). That of a slender path that passes the
+checks is less exact than its displacement: up to 2.6e-5 off, with a displacement 1.1e-7 off.
+
+**A slender path that passes the checks is not corrected and can be less exact than that**, with an empty `rounding_correction`,
+above all when the body moves far. A bar released from a bent shape 0.1 x² m (1 m long) was off by, in displacement:
+
+| Length/thickness | 60 steps of T/20 | 600 steps of T/20 | 600 steps of T/200 |
+|---|---|---|---|
+| 300 | 1.7e-6 | 1.7e-5 | 6.5e-7 |
+| 1000 | 1.3e-5 | 7.8e-5 | 6.9e-5 |
+
+T is the first period. The error grows with the number of steps. Shorten the path, or use a frame document for such a body.
+
+The [3D section loads guide](solid_section3d.md) shows how to measure force and moment through a solid.
+
 ## Pulse and release of a cantilever
 
 The [runnable example](../../../examples/galerkin/structural_transient_3d.py)

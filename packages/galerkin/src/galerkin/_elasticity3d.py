@@ -51,12 +51,17 @@ ROUNDING_KEPT = np.array([1e-8, 1e-6])
 ROUNDING_SETTLED = np.array([1e-12, 1e-9])
 ROUNDING_REFUSED = np.array([1e-4, 1e-2])
 ROUNDING_STEPS = 30
+ROUNDING_ADVICE = ("The body is too slender or its stiffness contrast too large for double precision; use a frame, plate or shell "
+                   "model of the slender part, or shorten its unsupported length")
 ROUNDING_PATIENCE = 3
 # What is left after the last correction is its size times r + r^2 + ... = r / (1 - r) when each correction is r times
 # the one before: more than the correction itself above r = 0.5. Larger ratios than this are taken as this.
 ROUNDING_RATE = 0.99
 # Strains below this many ulps of displacement per element size are noise around zero, not a part's own strain.
 ROUNDING_STRAIN_FLOOR = 1e3 * np.finfo(float).eps
+# Nodal displacements are stored to an ulp of themselves, which in a slender body already unbalances the forces by about
+# eps |K| |u|. After a correction a residual up to this many times that is rounding, and the correction judges the solution.
+ROUNDING_RESIDUAL = 64 * np.finfo(float).eps
 # Elements whose strains are compared at once.
 ROUNDING_BLOCK = 65_536
 REACH_LIMIT = 3.5
@@ -672,18 +677,18 @@ def _following(before, applied):
     if not largest > 0.0:
         return 1.0
     before = before / largest
-    ratio = min(before @ (applied / largest) / (before @ before), ROUNDING_RATE)
+    ratio = min(np.vdot(before, applied / largest).real / np.vdot(before, before).real, ROUNDING_RATE)
     return max(1.0, ratio / (1 - ratio))
 
 
-def accepted_rounding(sizes):
-    """``sizes`` of the last correction as a tuple; ``ValueError`` above ``ROUNDING_REFUSED``."""
+def accepted_rounding(sizes, what="elasticity", fields=("displacement", "strain"), advice=ROUNDING_ADVICE):
+    """``sizes`` of the last correction as a tuple; ``ValueError`` above ``ROUNDING_REFUSED``. ``what``: the solve;
+    ``fields``: what the two sizes measure; ``advice``: what to do about it."""
     if not np.all(sizes <= ROUNDING_REFUSED):
-        raise ValueError("elasticity: rounding leaves the displacement unresolved: the correction left is "
-                         f"{sizes[0]:.1e} of the largest displacement (limit {ROUNDING_REFUSED[0]:g}) and "
-                         f"{sizes[1]:.1e} of the largest strain among similar elements (limit {ROUNDING_REFUSED[1]:g}). "
-                         "The body is too slender or its stiffness contrast too large for double precision; use a "
-                         "frame, plate or shell model of the slender part, or shorten its unsupported length")
+        raise ValueError(f"{what}: rounding leaves the {fields[0]} unresolved: the correction left is "
+                         f"{sizes[0]:.1e} of the largest {fields[0]} (limit {ROUNDING_REFUSED[0]:g}) and "
+                         f"{sizes[1]:.1e} of the largest {fields[1]} among similar elements (limit {ROUNDING_REFUSED[1]:g}). "
+                         + advice)
     return tuple(float(v) for v in sizes)
 
 
