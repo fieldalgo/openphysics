@@ -126,6 +126,15 @@ export function failedGroups(params){
  return {rows,refs,unkeepable:rows.filter(r=>!r.keepable).length,complete:params?.complete!==false};
 }
 
+/**
+ * Survey rows with the groups a preview found the CAD kernel cannot remove (`cannot`, a set of face references) marked:
+ * such a row that the sizes would remove gets {removed: false, cannot: true}; the others are as they were.
+ */
+export function cannotRemove(rows,cannot){
+ if(!cannot||!cannot.size)return rows;
+ return rows.map(r=>r.removed&&r.faces.some(f=>cannot.has(f))?{...r,removed:false,cannot:true}:r);
+}
+
 /** The rows of the groups a defeature found: {group, kind, size_mm, faces, kept, keepable (it has a face
  * reference to keep it by), words {en, ko}}, in group order. */
 export function groupRows(feature){
@@ -344,7 +353,8 @@ export function mountPrepEditor(host,doc,state,{word,ops,label,preview,meshSize=
   if(!found.complete)surveyBox.append(el('p',{className:'muted',id:'cad-defeature-survey-partial'},word('The search stopped at its time limit: the groups below are only those found so far, and this answer is not kept.',
    '검색이 시간 한도에서 멈췄습니다. 아래 묶음은 그때까지 찾은 것뿐이며, 이 답은 보관하지 않습니다.')));
   if(!found.groups.length){return [];}
-  const rows=surveyRows(found,{holes_mm:F.holes_mm,fillets_mm:F.fillets_mm,chamfers_mm:F.chamfers_mm},F.keep??[]);
+  // the walk of batch 13: a group a preview found the kernel cannot remove is not counted as removed, and says so
+  const rows=cannotRemove(surveyRows(found,{holes_mm:F.holes_mm,fillets_mm:F.fillets_mm,chamfers_mm:F.chamfers_mm},F.keep??[]),state.cannot);
   const removed=rows.filter(r=>r.removed).length;
   surveyBox.append(el('p',{id:'cad-defeature-survey-count'},word(`At these sizes ${removed} of ${rows.length} group${rows.length===1?'':'s'} would be removed (lit in the view). The preview shows what the removal does.`,
    `이 크기로는 묶음 ${rows.length}개 중 ${removed}개를 지웁니다(보기에서 강조). 지운 결과는 미리보기가 보여 줍니다.`)));
@@ -368,7 +378,8 @@ export function mountPrepEditor(host,doc,state,{word,ops,label,preview,meshSize=
    keep.onchange=()=>{F.keep=surveyKeep(F.keep,r,keep.checked);showSurvey();};
    list.append(el('li',{dataset:{group:String(r.group),kind:r.kind,removed:String(r.removed),kept:String(r.kept)}},
     el('label',{},keep,' ',word('Keep','남기기')),' ',word(r.words.en,r.words.ko),' · ',
-    r.removed?el('strong',{},word('removed','지움')):el('span',{className:'muted'},r.kept?word('kept','남김'):word('stays (larger than the size)','남음(크기보다 큼)')),
+    r.removed?el('strong',{},word('removed','지움')):r.cannot?el('span',{className:'cad-refusal',dataset:{cannot:'true'}},word('cannot be removed (the CAD kernel refused it in the preview)','지울 수 없음(미리보기에서 CAD 커널이 거부함)'))
+     :el('span',{className:'muted'},r.kept?word('kept','남김'):word('stays (larger than the size)','남음(크기보다 큼)')),
     ...(r.keepable?[]:[' ',el('span',{className:'muted'},word('(no face reference to keep it by)','(남길 면 참조가 없음)'))])));
   }
   surveyBox.append(list);
