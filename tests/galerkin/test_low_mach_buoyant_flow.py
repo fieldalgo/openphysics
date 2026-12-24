@@ -970,3 +970,22 @@ def test_the_heat_balance_warning_fires_on_a_coarse_mesh():
               f"warned {bool(warned)}")
         assert bool(warned) == (result.relative_energy_balance > lm.HEAT_BALANCE)
         assert bool(warned) == (rows < 16)
+
+
+def test_the_gas_density_warning_fires_on_a_pressure_in_kpa_and_on_liquid_data():
+    # A fill pressure of 101.325 (meant as kPa) or liquid data solved silently before the fix (review: Q 1.02 against
+    # 7.32 W/m for the kPa slip).
+    mesh, data, _s = lcases.benchmark_data(8, 1e3, 0.2, case="T1", t0=300.0)
+    cases_ = {"kPa": dict(fill_absolute_pressure=101.325),
+              "water": dict(specific_gas_constant=101325.0 / (998.0 * 300.0), specific_heat_capacity=4180.0,
+                            gravitational_acceleration=(0.0, -1e-6)),        # weak gravity keeps this stiff case steady
+              "air": {}}
+    for name, change in cases_.items():
+        result = solve_low_mach_buoyant_flow(mesh, **dict(data, **change))
+        warned = [w for w in result.warnings if w.startswith("gas density")]
+        print(f"gas density, {name}: {np.max(result.density):.4g} kg/m^3 at most; "
+              f"warned {bool(warned)}")
+        assert bool(warned) == (name != "air")
+    vented = {k: v for k, v in data.items() if not k.startswith("fill_")}
+    result = solve_low_mach_buoyant_flow(mesh, **dict(vented, thermodynamic_pressure=101.325))
+    assert any(w.startswith("gas density") for w in result.warnings)
