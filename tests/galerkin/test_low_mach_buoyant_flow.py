@@ -737,31 +737,32 @@ def _v6_injected(case, label, honest):
     return max(abs(hot / nu_ref - 1), abs(cold / nu_ref - 1)) > 5e-4 or abs(ratio / p_ref - 1) > 5e-5
 
 
+def _sutherland_injected(patch, law, slope):
+    patch.setattr(laws, "_sutherland", law)
+    patch.setattr(laws, "_sutherland_slope", slope)
+
+
+V6_INJECTIONS = {
+    "T1": {"g": _pressure_at_fill,
+           "o": lambda patch: patch.setattr(lm._System, "buoyancy_terms", _boussinesq_buoyancy)},
+    "T2": {"a": lambda patch: _sutherland_injected(patch, _sutherland_exponent_half,
+                                                   lambda T, value, s: value * (0.5 / T - 1 / (T + s))),
+           "b": lambda patch: _sutherland_injected(patch, _sutherland_celsius,
+                                                   lambda T, value, s: value * (1.5 / T - 1 / (T + s - 273.15))),
+           "c": lambda patch: patch.setattr(lm._System, "conductivity", _k_at_reference),
+           "n": lambda patch: patch.setattr(lm._System, "energy_density", _energy_density_at_fill)}}
+
+
 @pytest.mark.slow
-def test_injections_caught_by_v6(monkeypatch):
-    honest = {case: _v6(case, 64)[1] for case in ("T1", "T2")}          # solved before anything is patched
+@pytest.mark.parametrize("case", ["T1", "T2"])
+def test_injections_caught_by_v6(case, monkeypatch):
+    honest = _v6(case, 64)[1]                                           # solved before anything is patched
     caught = {}
-    with monkeypatch.context() as patch:
-        patch.setattr(laws, "_sutherland", _sutherland_exponent_half)
-        patch.setattr(laws, "_sutherland_slope", lambda T, value, s: value * (0.5 / T - 1 / (T + s)))
-        caught["a"] = _v6_injected("T2", "a", honest["T2"])
-    with monkeypatch.context() as patch:
-        patch.setattr(laws, "_sutherland", _sutherland_celsius)
-        patch.setattr(laws, "_sutherland_slope", lambda T, value, s: value * (1.5 / T - 1 / (T + s - 273.15)))
-        caught["b"] = _v6_injected("T2", "b", honest["T2"])
-    with monkeypatch.context() as patch:
-        patch.setattr(lm._System, "conductivity", _k_at_reference)
-        caught["c"] = _v6_injected("T2", "c", honest["T2"])
-    with monkeypatch.context() as patch:
-        _pressure_at_fill(patch)
-        caught["g"] = _v6_injected("T1", "g", honest["T1"])
-    with monkeypatch.context() as patch:
-        patch.setattr(lm._System, "energy_density", _energy_density_at_fill)
-        caught["n"] = _v6_injected("T2", "n", honest["T2"])
-    with monkeypatch.context() as patch:
-        patch.setattr(lm._System, "buoyancy_terms", _boussinesq_buoyancy)
-        caught["o"] = _v6_injected("T1", "o", honest["T1"])
-    print(f"injections against V6: {caught}")
+    for label, inject in V6_INJECTIONS[case].items():
+        with monkeypatch.context() as patch:
+            inject(patch)
+            caught[label] = _v6_injected(case, label, honest)
+    print(f"injections against V6 {case}: {caught}")
     assert all(caught.values()), caught
 
 
