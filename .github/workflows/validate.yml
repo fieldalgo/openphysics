@@ -367,9 +367,9 @@ jobs:
   installed-tests:
     # The whole tests/ folder against wheels built from the sdists and installed
     # outside the checkout, in twenty-eight parts on as many runners at once. Each part builds and
-    # installs its own wheels (about 2 min) and runs the test files that
+    # installs its own wheels (about 2 min) and runs the test files, and of the large ones the tests, that
     # tools/shards/openphysics_shard.py assigns to it from every copied test file, so the
-    # parts together run every test file once. No test is selected by name. Main pushes and manual
+    # parts together run every test once. No test is selected by name. Main pushes and manual
     # dispatch only: on a pull request linux-py312 still builds the nine distributions and checks the wheels.
     name: installed-tests (${{ matrix.shard }}/${{ strategy.job-total }})
     if: github.event_name != 'pull_request'
