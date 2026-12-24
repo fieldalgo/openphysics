@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import pytest
 
-from open_boundary_fixtures import TOP_BOTTOM, build, db_per_cm, scaled, slab_reference, solve
+from open_boundary_fixtures import TOP_BOTTOM, build, db_per_cm, nearest, scaled, slab_reference, solve
 
 
 # -- V1/V2: leaky slab in the app's window -------------------------------------------------------
@@ -25,7 +25,9 @@ def test_v1_v2_leaky_slab_converges_to_the_analytic_pole(pol, target):
         d = scaled(text, factor)
         if pol == "TM":
             d["physics"]["em1"]["boundary"].update(left="pmc", right="pmc")
-        n, loss, _, _ = solve(d)
+        n, loss, _, _ = solve(d if factor == 1 else nearest(d))
+        if factor == 1:
+            assert abs(solve(nearest(d))[0][0] / n[0] - 1) <= 1e-11            # the mode does not depend on the search
         loss_errors.append(abs(loss[0] / db_per_cm(expected) - 1))
         re_errors.append(abs(n[0].real - expected.real))
     print(f"V1/V2 {pol}: loss errors {loss_errors}, Re errors {re_errors}")
