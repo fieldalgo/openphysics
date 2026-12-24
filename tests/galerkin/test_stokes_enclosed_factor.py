@@ -13,8 +13,8 @@ from galerkin.stokes import solve_stokes
 WALLS = ("bottom", "right", "top", "left")
 
 
-def _whole(system, first_pressure, mean, ordering):
-    return splu(system, permc_spec=ordering)
+def _whole(system, first_pressure, mean, factor):
+    return factor(system)
 
 
 def _cavity(n=12, axisymmetric=False):

@@ -237,6 +237,7 @@ class Stokes:
             bvals.append(block.ravel())
         self.B = sp.csr_matrix((np.concatenate(bvals), (np.concatenate(brows), np.concatenate(bcols))), (self.n1, n_u))
         self.aspect = _saddle_point.thinness(self.B, [slice(self.n2), slice(self.n2, None)])
+        self.elimination = None                                # of its systems, which share a pattern
         if self.axisymmetric:                                  # int psi_q 2 pi r: not a third of the weighted area
             self.mean = np.bincount(t.ravel(), weights=np.einsum("tq,qa->ta", weights, p1).ravel(), minlength=self.n1)
         else:
@@ -339,11 +340,14 @@ class Stokes:
         load = self.load if load is None else load
         rhs_u = (load - A @ u)[free]
         rhs_p = -(B @ u)
+        if self.elimination is None:
+            nodes = np.concatenate([free % self.n2, np.arange(1 if gauge else 0, self.n1)])
+            self.elimination = _saddle_point.Elimination(self.coords[nodes], nodes, np.arange(len(nodes)) >= len(free))
         u[free], pressure, multiplier = _saddle_point.solve(A[free][:, free], B[:, free], self.mean if gauge else None,
                                                             rhs_u, rhs_p, self.aspect, _ORDERING,
                                                             _REFINEMENT_STEPS, held=u,
                                                             keep=self.factors if self.keep_factors else None, solver=self.solver,
-                                                            speed=self.earlier_speed)
+                                                            speed=self.earlier_speed, elimination=self.elimination)
         self.last_matrix = A if self.keep_factors else None
         reaction = A @ u + B.T @ pressure - load             # consistent forces at the held dofs (N/m)
         return u, pressure, multiplier, reaction
