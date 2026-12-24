@@ -62,7 +62,12 @@ s["energy_balance"]["relative_energy_balance"]
 | `stabilization` | `supg`(기본) 또는 `none` |
 
 메시 변을 공유하는 이름은 그 변에 같은 속도를 주어야 하며, 속도를 지정한 변의 견인력은 거부합니다.
-`flow.prescribed_velocity`도 `flow.traction`도 없는 유체 면은 미끄럼 없는 벽이고, 유체–고체 경계면은 언제나 미끄럼이
+`flow.prescribed_velocity`도 `flow.traction`도 없는 유체 면은 미끄럼 없는 벽입니다. 선택이 변의 일부만 가리키면 그
+나머지도 벽이며, `I-DEFAULT-BOUNDARY`가 이런 경계의 이름을 알립니다. 이름 붙은 경계와 공유하는 점은 벽의 속도 0을 갖습니다.
+면을 여는 것은 `flow.traction`뿐이므로, 그것이 없는 입구는 거부합니다(`physics.<n>.flow.traction`에서 `E-CONTRACT`).
+[`flow.navier_stokes2d`](flow2d.md)와 [`3d`](flow3d.md)는 이런 면을 응력 없는 면으로 두므로 서로 다릅니다. 2026-12-24
+전에는 실행이 이 규칙과 달리 이 면도 열어 두었습니다. 그것에 기댄 문서는 그 면에 0인 `flow.traction`을 적어야 하며, 그러면
+이전과 같은 결과를 줍니다. 유체–고체 경계면은 언제나 미끄럼이
 없습니다(이름 `interface`는 예약). 열 조건이 없는 바깥 면은 단열입니다. 유동의 모서리 규칙은 유동 종류의 것입니다
 (꼭짓점이 모두 벽에 있는 유체 요소는 나누고, 2D에서 벽 옆의 입구 변은 지정한 유량을 나릅니다).
 
