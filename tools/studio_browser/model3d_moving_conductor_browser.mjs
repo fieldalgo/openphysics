@@ -6,7 +6,7 @@
 // (not a repository dependency). From the repository root, with a Studio server running:
 //   python -m simcase.studio --no-browser --port 8765 &
 //   node tools/studio_browser/model3d_moving_conductor_browser.mjs http://127.0.0.1:8765 out-dir
-// Checks, at 1440 × 900 and 390 × 844, on the shipped rotating sphere (written as a file):
+// Checks, at 1440 × 900 and 390 × 844, on the rotating sphere at 40 mm throughout (written as a file):
 //  Open, Run, every colour quantity drawn with its unit (T, A/m², W/m³, m/s, 1), the probe, the values with each moving
 //  body's Lorentz force, torque and loss and the acknowledged warning; no console error, no CSP violation, a drawn
 //  canvas, no horizontal scroll at 390.
@@ -63,7 +63,7 @@ async function canvasState(page, selector) {
 
 const browser = await chromium.launch();
 try {
-  const shipped = JSON.parse(await readFile(join(EXAMPLES, 'moving_conductor3d_rotating_sphere.json'), 'utf8'));
+  const shipped = JSON.parse(await readFile(join(EXAMPLES, '..', '..', 'tests', 'simcase', 'moving_sphere_40mm.json'), 'utf8'));
   for (const viewport of [{width: 1440, height: 900}, {width: 390, height: 844}]) {
     const tag = `sphere-${viewport.width}`;
     const {page, seen} = await open(browser, viewport);
