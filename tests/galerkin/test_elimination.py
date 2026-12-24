@@ -6,9 +6,11 @@ import dataclasses
 
 import numpy as np
 import pytest
+from scipy import sparse
 from scipy.sparse.linalg import splu
 
 from galerkin import _elasticity3d, _elimination, _thermal3d, acoustics3d, buckling3d, hyperelasticity3d, structural_harmonic3d
+from galerkin.core import cholesky
 from galerkin.elasticity3d import solve_elasticity_3d
 from galerkin.mesh3d import box_mesh
 from galerkin.transient_heat3d import solve_transient_heat_3d
@@ -57,7 +59,7 @@ def _buckling(cells):
     """The static solve of the prestress keeps its former factor, so that the eigensolve's is watched alone."""
     mesh = box_mesh(1.0, 0.9, 0.8, cells, cells, cells)
     with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(_elasticity3d, "DISSECTION_COUPLINGS", np.inf)
+        patch.setattr(_elasticity3d, "DEFINITE_COUPLINGS", np.inf)
         return buckling3d.solve_linear_buckling_3d(
             mesh, youngs_modulus=2e11, poisson_ratio=0.3, mode_count=2, prescribed_displacement=_end(mesh, 0.0),
             traction={"x1": (-1e6, 0.0, 0.0)})
@@ -70,6 +72,8 @@ CASES = {"static": (_static, _elasticity3d, "_scipy_splu", 10, 6, 1, "MMD_AT_PLU
          "harmonic": (_harmonic, structural_harmonic3d, "splu", 9, 6, 2, "default"),
          "sound": (_sound, acoustics3d, "splu", 17, 9, 1, "default"),
          "heat": (_heat, _thermal3d, "_scipy_splu", 23, 9, 2, "MMD_AT_PLUS_A")}
+#: those with positive definite matrices, factored by dense fronts (core.cholesky), not by SuperLU in the same order
+DEFINITE = {"static", "buckling"}
 
 
 def _watch(monkeypatch, module, name, fail=None):
@@ -93,6 +97,20 @@ def _watch(monkeypatch, module, name, fail=None):
     def order(*args):
         seen.append("order")
         return dissection(*args)
+
+    class Fronts(cholesky.Fronts):
+        def __init__(self, *args):
+            seen.append("order")
+            super().__init__(*args)
+
+        def factor(self, matrix):
+            seen.append("CHOLESKY")
+            if fail == "zero pivot":
+                raise cholesky.NotPositive("a pivot of the matrix is at rounding level")
+            return super().factor(matrix)
+    monkeypatch.setattr(_elimination, "Fronts", Fronts)
+    if fail == "residual":
+        monkeypatch.setattr(cholesky, "backward_error", lambda matrix, lu: 1e-6)
     monkeypatch.setattr(module, name, factor)
     monkeypatch.setattr(_elimination, "nested_dissection", order)
     return seen
@@ -115,7 +133,7 @@ def test_a_large_solve_agrees_with_the_former_factor_and_orders_once(name, monke
     before = _former(monkeypatch, solve, large)
     seen = _watch(monkeypatch, module, attribute)
     result = solve(large)
-    assert seen[0] == "order" and set(seen[1:]) == {"NATURAL"} and len(seen) == 1 + (factors or len(seen) - 1)
+    assert seen[0] == "order" and set(seen[1:]) == {"CHOLESKY" if name in DEFINITE else "NATURAL"} and len(seen) == 1 + (factors or len(seen) - 1)
     after, worst = _arrays(result), {}
     for key, old in _arrays(before).items():
         if key not in ("residual_force", "relative_residual", "residual_heat_rate"):            # rounding alone
@@ -133,8 +151,39 @@ def test_a_failed_factor_goes_back_to_the_former_one(name, fail, monkeypatch):
     before = _former(monkeypatch, solve, large)
     seen = _watch(monkeypatch, module, attribute, fail)
     after = _arrays(solve(large))
-    assert seen[0] == "order" and seen[1:] == ["NATURAL", ordering]*(len(seen)//2)
+    assert seen[0] == "order" and seen[1:] == ["CHOLESKY" if name in DEFINITE else "NATURAL", ordering]*(len(seen)//2)
     assert all(np.array_equal(after[key], old) for key, old in _arrays(before).items())
+
+
+def test_a_definite_matrix_that_is_not_or_is_nearly_singular_gets_no_factor(monkeypatch):
+    """The former factor then decides on the answer and the refusal."""
+    mesh = box_mesh(1.0, 1.0, 1.0, 6, 6, 6)
+    free = np.arange(3*mesh.num_nodes)
+    stiffness = buckling3d.elastic_stiffness(mesh, 1.0, 0.3).tocsc()
+    unit = sparse.eye_array(len(free), format="csc")
+    made = lambda matrix: _elimination.of_components(mesh.nodes, free, 0, definite=True)(None, matrix)          # noqa: E731
+    assert made(stiffness + unit) is not None
+    assert made(stiffness - 1e-3*unit) is None
+    lopsided = (stiffness + unit).tocsc()
+    lopsided.eliminate_zeros()
+    lopsided.data[np.flatnonzero(lopsided.indices[:lopsided.indptr[1]] != 0)[0]] = 0.0     # an exact zero on one side only
+    lopsided.eliminate_zeros()
+    assert made(lopsided) is None
+    monkeypatch.setattr(cholesky, "ROUNDING_PIVOT", 0.0)
+    assert made(stiffness + 1e-13*unit) is None
+
+
+def test_other_values_on_the_pattern_take_its_fronts_and_another_pattern_new_ones():
+    mesh = box_mesh(1.0, 1.0, 1.0, 4, 4, 4)
+    free = np.arange(3*mesh.num_nodes)
+    matrix = buckling3d.elastic_stiffness(mesh, 1.0, 0.3).tocsc() + sparse.eye_array(len(free), format="csc")
+    elimination, b = _elimination.of_components(mesh.nodes, free, 0, definite=True), np.ones(len(free))
+    elimination(None, matrix)
+    fronts = elimination.fronts
+    assert np.allclose(elimination(None, 2.0*matrix).solve(b), splu(2.0*matrix).solve(b), rtol=0, atol=1e-12)
+    assert elimination.fronts is fronts
+    other = sparse.eye_array(len(free), format="csc")
+    assert np.array_equal(elimination(None, other).solve(b), b) and elimination.fronts is not fronts
 
 
 @pytest.mark.parametrize("name", CASES)

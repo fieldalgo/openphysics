@@ -144,7 +144,7 @@ def _elastic_problem_3d(mesh, youngs_modulus, poisson_ratio, prescribed_displace
     element = _unit_element_matrices(gradients, volumes, nu)
     dofs = (3*mesh.tets[:, :, None] + np.arange(3)).reshape(-1, 12)
     return Problem(element, dofs, load, fixed, mesh.nodes[mesh.tets].mean(axis=1), volumes, radius, e0, ratio,
-                    exponent, "3D elasticity")
+                    exponent, "3D elasticity", nodes=mesh.nodes)
 
 
 def _design(value, count):
