@@ -130,6 +130,7 @@ result.fields_at(points, level=-1)        # 저장한 필드를 점 (P, 2) m에�
   mu나 k로(예컨대 온도 법칙으로) 계산한 정상 결과는 받되 경고합니다: 다른 문제의 상태에서 시작하기 때문입니다. 온도
   법칙 자체는 정상 엔진 전용이며 이 엔진은 거부합니다.
 - **시간에 따른 입력.** `prescribed_velocity`, `traction`, `body_force_density`의 호출 가능 객체는 (x, y, t)를 받고,
+  `free_temperature_dofs`(`{태그: P2 자유도}`)는 그런 태그의 자유도를 고정하지 않습니다(입구라면 고체와 공유하는 점).
   `prescribed_temperature`는 태그마다 상수나 호출 가능 객체 (x, y, t)를 받으며(자유도 번호에는 상수),
   `heat_source_density`는 호출 가능 객체 (점 (Q, 2), t)를 받습니다. (x, y, t)가 필요한 곳의 (x, y) 호출 가능 객체는
   인수 이름을 알리며 거부합니다. 상수는 상수로 남습니다. `inward_heat_flux`, `convection`, 물성은 시간에 따라 바뀌지
