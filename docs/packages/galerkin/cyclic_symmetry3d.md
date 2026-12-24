@@ -74,6 +74,31 @@ On the axis, index 0 leaves only the axial displacement free, index 1 only the t
 - Statics refuses supports that leave a rigid motion free in an index that carries load. Modes accept them: rigid motions
   come first, with frequency exactly 0, and count towards `mode_count`.
 
+## Vibration under a preload
+
+`solve_cyclic_modes_3d` takes `angular_velocity`, `traction`, `body_force_density` and `temperature` (K per node, with `stress_free_temperature` and
+`linear_expansion_coefficient`). Their static stress stiffens or softens the wheel: with the stiffness K, the matrix K_σ of that stress, and the spin
+softening K_c = Ω² (the mass across the axis),
+
+    (K + K_σ − K_c) w = ω² M w        in every harmonic index.
+
+```python
+hot = solve_cyclic_modes_3d(sector, mass_density=7850.0, mode_count=2, angular_velocity=300.0, **wheel)
+print(hot.frequency, hot.coriolis_shift, hot.relative_coriolis_size)
+```
+
+- The loads repeat in every sector and turn with it. A traction keeps its direction while the wheel vibrates. A `WheelLoad3D` is refused.
+- `prestress_displacement` gives other supports, all zero, for the static state. `displacement` of the result is the static one.
+- **The Coriolis force is not in the frequencies.** It splits the two waves of an index that run with and against the spin. `coriolis_shift` (Hz) is
+  that change to first order: add it for the wave in the positive sense about the axis, subtract it for the other. Modes of nearly equal frequency are
+  treated together. Its terms of second order grow with Ω² like K_σ and K_c; `relative_coriolis_size` is their size, not their value. **For motion
+  across the axis the change with Ω² is therefore wrong without them, even in its sign; for motion along the axis it is right.** A `CoriolisWarning` comes when
+  either passes 1 %. Then use [`solve_rotating_modes_3d`](rotating_modes3d.md) on the whole wheel, `modes.wheel().mesh`.
+- **Refused:** loads that have buckled the wheel in any index, also one you did not ask for; a speed above a critical speed of an index you asked for, where only the
+  Coriolis terms give an answer; a spinning wheel that can move across its axis or tilt. A `NearBucklingWarning` comes when less than 10 % of a mode's elastic
+  stiffness is left.
+- The static displacement must be small: a `LargeStaticDeformationWarning` comes above 0.01 rad or a strain of 0.01.
+
 ## Heat conduction
 
 `solve_cyclic_steady_heat_3d` takes linear tetrahedra (`Mesh3D`) only. `thermal_conductivity`, `prescribed_temperature`, `heat_source_density`,
@@ -112,6 +137,21 @@ their tetrahedra became more and more stretched. The whole wheel, assembled inde
 cyclic symmetry. With a thickness that falls with the cells (chosen after the result) the orders were 2.00 and 1.94 and the errors 0.05 % and 0.97 %.
 **Refine through the thickness too**: a single layer of cells that stays thick while the plane is refined costs most of an order.
 
+Modes under a preload (`tests/galerkin/test_cyclic_modes_preload3d.py`, `test_cyclic_modes_preload_blade3d.py`), largest relative errors:
+
+| Case | Criterion | Measured |
+|---|---|---|
+| All ω² of spinning wheels of 2, 3, 5 and 6 sectors against the whole wheel, at a speed that changes the lowest by more than 30 % | 1e-10 | 1.1e-12 |
+| Lowest 8 frequencies under an uneven temperature and under a traction, against `solve_prestressed_modes_3d` on the whole wheel | 1e-8 | 2.2e-13 |
+| 7 sectors with an asymmetric blade, spinning and hot, run once: lowest 14 | 1e-9 | 3.7e-13 |
+| Frequencies plus `coriolis_shift` against `solve_rotating_modes_3d`: order of the difference in Ω | ≥ 1.9 | 2.04 |
+| Thin spinning disc, 2 and 3 nodal diameters, change of ω² over Lamb and Southwell's membrane value, no nodal circle | ≥ 0.98 | 0.998 |
+| The same at 8 times the bending frequency, no and one nodal circle | 0.05 | 0.038 |
+| Clamped disc heated to buckling, against 14.682 D/(h R²) | 3e-2 | 1.0e-2 |
+
+One sector of 24 took 1.1 s where the whole wheel took 9.8 s for 20 modes (8,160 nodes, one thread). Flat thin discs need narrow sectors: with 12 sectors
+the buckling temperature of the last case came out 2.7 times too high, with 36 it was 5 % off, with 60 1 %.
+
 Faults were put into the code on purpose: reversed phase in the joint, missing rotation, cut-face loads or mass counted twice, wrong treatment of the axis or of index N/2, wrong
 Fourier factors, loose parts not counted. The tests caught each of them. The check for missed copies of a
 frequency was never needed, even with 24 identical blocks in one sector; its test makes the search drop a copy. Reversing the phase everywhere only renames the indices and is no fault.
@@ -119,9 +159,8 @@ frequency was never needed, even with 24 identical blocks in one sector; its tes
 ## Limits
 
 - Heat conduction has constant conductivity: no radiation, natural convection or thermal contact.
-- Linear elasticity, small displacements, no damping. The modes are those of the wheel at rest, without stress stiffening, spin
-  softening or gyroscopic terms. The static solve omits spin softening.
-- No thermal strain.
+- Linear elasticity, small displacements, no damping. The Coriolis force is only estimated for the modes. The static solve omits spin softening.
+- `solve_cyclic_elasticity_3d` has no thermal strain; the modes take one as a preload.
 - No contact, bonds or links inside a sector, no hexahedra, and no cut faces with different meshes.
 - Parts of a sector that share no node are refused in modes, with the number of extra rigid motions. Two parts that share only
   nodes along a straight line form a hinge and are refused too.
