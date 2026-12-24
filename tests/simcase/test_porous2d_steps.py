@@ -12,7 +12,7 @@ import pytest
 from refsol.poroelasticity import mandel, terzaghi_consolidation
 from simcase import Document, run
 
-LONG, SHORT = "W-TIME-STEP", "W-TRANSIENT-OVERSHOOT"
+LONG, SHORT, SUDDEN = "W-TIME-STEP", "W-TRANSIENT-OVERSHOOT", "I-SUDDEN-CHANGE"
 C = 0.005                                                       # m^2/s: k / (mu S) of the layer
 SKELETON = dict(youngs_modulus=10e6, poisson_ratio=0.25, biot_coefficient=1.0, storage_coefficient=2e-8, permeability=1e-13,
                 dynamic_viscosity=1e-3)
@@ -25,7 +25,7 @@ def solve(doc):
 
 
 def notes(result):
-    return {d.code: d.message for d in result.doc.diagnostics if d.code in (LONG, SHORT)}
+    return {d.code: d.message for d in result.doc.diagnostics if d.code in (LONG, SHORT, SUDDEN)}
 
 
 def document(physics, times, cells, size=(0.25, 1.0)):
@@ -63,7 +63,7 @@ def test_long_steps_of_a_draining_layer_are_told(scheme):
     said = float(re.search(r"estimated ([\d.]+) of its range", message).group(1))
     error = drained(r)
     assert error.max() > 0.05 and 0.8 * error.max() < said < 4 * error.max()
-    assert error[-1] < 0.05 and "Only the early times are off" in message and SHORT not in notes(r)
+    assert error[-1] < 0.05 and "Only the times up to t = " in message and SHORT not in notes(r)
     step = float(re.search(r"Take steps of about (\S+) s", message).group(1))
     better = solve(layer(np.arange(int(400 / step) + 2) * step, scheme=scheme))
     assert drained(better).max() < 0.05
@@ -78,6 +78,26 @@ def test_the_volume_and_the_pressure_are_both_judged():
     said = step_errors(_Run(r))
     assert set(said) == set(true) and min(true.values()) > 0.05
     assert all(0.8 * true[k] < said[k].max() < 4 * true[k] for k in true)
+
+
+def test_the_named_steps_end_the_warning_and_leave_the_first_instant():
+    """PS-1 of the review: the first instant after a sudden change is off with any step, and is told without a warning."""
+    first = solve(layer(np.arange(11) * 40.0, cells=(2, 16)))
+    step = float(re.search(r"Take steps of about (\S+) s", notes(first)[LONG]).group(1))
+    for length in (step, step / 3):
+        r = solve(layer(np.arange(60) * length, cells=(2, 64)))
+        assert LONG not in notes(r) and drained(r).max() < 0.05
+    message = notes(solve(layer(np.arange(61) * 2.0, cells=(2, 32))))[SUDDEN]
+    assert message.startswith("at t = 2 s, the first instant after a sudden change") and "Everywhere else" in message
+
+
+def test_a_change_on_the_way_is_sudden_only_if_one_step_brings_it():
+    from simcase.porous_steps import _Run, sudden_steps
+    table = {"waveform": "table", "time": {"unit": "s", "values": [0, 100, 101, 200]}, "values": {"unit": "kPa", "values": [10, 10, 0, 0]}}
+    slow = {**table, "time": {"unit": "s", "values": [0, 40, 180, 200]}}
+    marked = [np.flatnonzero(sudden_steps(_Run(solve(layer(np.arange(11) * 20.0, prescribed_pore_pressure={"top": t}))))).tolist()
+              for t in (table, slow)]
+    assert marked == [[1, 6], [1]]
 
 
 def test_steps_and_elements_are_named_together():
