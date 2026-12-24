@@ -67,10 +67,12 @@ def _welded(polygons: list, spans: list, walls: list) -> list:
     """The polygons with each coordinate that misses an earlier one by rounding alone put on it: first the domain's walls,
     then the shapes in document order. ``x + w`` of a rect that ends on the wall x = 2.2 is 2.1999999999999997 for x = -2.6
     and w = 4.8, which left a strip of one rounding error between them that no mesh fills. ``spans``: per shape and axis,
-    the size of the numbers that its coordinates are sums of. A gap wider than ``WELD`` times those numbers stays."""
+    the size of the numbers that its coordinates are sums of. The largest of an axis serves every shape, since either of two that meet
+    may be the one that carries the rounding. A gap wider than ``WELD`` times those numbers stays."""
     known = [np.unique(np.asarray(wall, dtype=float)) for wall in walls]
+    span = np.max(spans, axis=0) if spans else (0.0, 0.0)
     out = []
-    for polygon, span in zip(polygons, spans):
+    for polygon in polygons:
         points = shapely.get_coordinates(polygon)
         for axis in (0, 1):
             values, index = np.unique(points[:, axis], return_inverse=True)
@@ -188,7 +190,7 @@ def resolve_regions(doc: Document) -> list[tuple[str, str, object, float | None,
         if s["type"] == "circle" and not polys[i].is_empty and not _isolated_circle(s, i, polys, clip):
             quad_segs = _quad_segs(doc, i, polys)
             if quad_segs > CIRCLE_QUAD_SEGS:
-                finer = _welded([*whole[:i], shape_polygon(s, quad_segs)], spans[:i + 1], walls)[-1]
+                finer = _welded([*whole[:i], shape_polygon(s, quad_segs)], spans, walls)[-1]
                 polys[i] = _polygonal(finer.intersection(clip))
     min_area = _min_area(doc)
     out = []
