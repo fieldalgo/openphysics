@@ -55,6 +55,7 @@ import contextlib
 import math
 import threading
 import time
+from types import MappingProxyType
 
 import numpy as np
 from .core import threads as _parallel
@@ -351,6 +352,22 @@ def _iterate(A, b, correction_limit, counts, preconditioner="diagonal", stop_ear
             x = np.ldexp(x, back)
             return x if np.all(np.isfinite(x)) else None
     return None
+
+
+class SolverPath:
+    """What the linear solves of one call did, for its result's ``solver_path``: give ``counts`` to ``iterate_dirichlet``, call
+    ``iterated()`` after it, and set ``factorized`` before a factorization."""
+
+    def __init__(self, preconditioner):
+        self.preconditioner, self.counts, self.iterations, self.factorized = preconditioner, {}, 0, False
+
+    def iterated(self):
+        self.iterations += int(self.counts.get("iterations") or 0)
+        self.counts.clear()
+
+    def report(self):
+        return MappingProxyType({"preconditioner": self.preconditioner if self.iterations else None, "iterations": self.iterations,
+                                 "factorized": self.factorized})
 
 
 def iterate_dirichlet(K, f, dirichlet, *, correction_limit, counts=None, preconditioner="diagonal"):

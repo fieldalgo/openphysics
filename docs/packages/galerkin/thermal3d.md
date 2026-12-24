@@ -350,8 +350,12 @@ one material, held on one face and heated throughout, on one thread, one run eac
 | 223,260 | 1,175, 9.5 s, 0.5 GiB | 62, 6.9 s, 0.7 GiB |
 | 1,248,048 | 1,967, 98.9 s, 2.5 GiB | 78, 48.2 s, 3.0 GiB |
 
-Both are accepted by the same rule and their temperatures differ at rounding level. simcase heat documents use the diagonal
-preconditioner and have no key for this choice.
+Both are accepted by the same rule and their temperatures differ at rounding level. `thermal.steady3d` documents take the
+same choice as the key [`preconditioner`](../simcase/thermal_steady3d.md#large-models-and-the-amg-preconditioner).
+
+A result has `solver_path`, a read-only `{preconditioner, iterations, factorized}`: what preconditioned the iteration (`None`
+when nothing was iterated), its iterations, and whether the system was factorized. It is `None` for a Newton solve and with
+`motion`.
 
 ### Iteration for the ten-node solve
 
