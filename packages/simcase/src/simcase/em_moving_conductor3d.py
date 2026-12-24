@@ -796,8 +796,10 @@ def _potential_error_notes(doc, inputs, path, early) -> list:
             words = ("The loss that a quadratic potential removes from the discrete current is not below the loss "
                      "itself, so its estimate of the error cannot be used here: refine the mesh through the body")
         elif gamma is not None and gamma > POTENTIAL_ERROR_LIMIT:
+            share = (f"most of the reported loss is error ({r['G'] / r['P']:.0%} of it comes from the potential)"
+                     if gamma > 1 else f"the loss (and the drag or torque) may be about {gamma:.0%} too high")
             words = (f"A quadratic potential removes {r['G']:.3g} W of the discrete current's {r['P']:.3g} W in this "
-                     f"body, so the loss (and the drag or torque) may be about {gamma:.0%} too high, and {r['P'] - r['G']:.3g} W "
+                     f"body, so {share}, and {r['P'] - r['G']:.3g} W "
                      "is the estimate without that part. It is an estimate of the potential's error only, not of the "
                      "field per element or of a faceted surface, and it is for the shape that is meshed: flat faces make "
                      "a coarse round body smaller, so a round body's loss can lie above it. Measured: a copper disc 10 mm thick spinning in a field "
