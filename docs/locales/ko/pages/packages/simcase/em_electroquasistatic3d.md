@@ -16,6 +16,10 @@ galerkin의 [3D 준정전 해석](../galerkin/electroquasistatic.md)입니다. *
     "domain": {"xmin": -6, "xmax": 6, "ymin": -4, "ymax": 4, "zmin": -4, "zmax": 4},
     "background": {"material": "liquid"},
     "features": [
+      {"name": "near_west", "type": "box", "xmin": -3.7, "xmax": -1.3, "ymin": -1.2, "ymax": 1.2,
+       "zmin": -1.2, "zmax": 1.2, "material": "liquid", "element_size": "0.2 mm"},
+      {"name": "near_east", "type": "box", "xmin": 1.3, "xmax": 3.7, "ymin": -1.2, "ymax": 1.2,
+       "zmin": -1.2, "zmax": 1.2, "material": "liquid", "element_size": "0.2 mm"},
       {"name": "west_electrode", "type": "sphere", "cx": -2.5, "cy": 0, "cz": 0, "r": 1, "material": null},
       {"name": "east_electrode", "type": "sphere", "cx": 2.5, "cy": 0, "cz": 0, "r": 1, "material": null}]}}},
   "materials": {"liquid": {"relative_permittivity": 80, "electrical_conductivity": "0.01 S/m"}},
@@ -29,7 +33,9 @@ galerkin의 [3D 준정전 해석](../galerkin/electroquasistatic.md)입니다. *
 }
 ```
 
-이것은 `examples/simcase/em_electrode_pair3d.json`입니다. `examples/simcase/em_charging_layered_plate3d.json`은 2D 예제의 두 층
+이것은 `examples/simcase/em_electrode_pair3d.json`입니다. `near_` 상자 둘은 요소를 작게 한 액체입니다. 전체를 1 mm로 하면
+구가 부피의 12.7 %를 잃고(`W-CURVED-VOLUME`), 전극 하나의 컨덕턴스가 가장 고운 메시(절점 41,392개)의 값보다 8.5 % 큽니다. 여기서는
+1.3 % 큽니다. `examples/simcase/em_charging_layered_plate3d.json`은 2D 예제의 두 층
 이완을 판으로 푼 것입니다.
 
 ## 2D와 다른 점
