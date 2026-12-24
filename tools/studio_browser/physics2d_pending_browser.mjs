@@ -15,6 +15,8 @@
 //  E4 replace   another example chosen over an edited model asks first: Cancel keeps the model and its runs, OK opens.
 //  E5 frames    the 3D frames page, the portal frame run, the beam's height typed as 450 mm without Apply and Run: the
 //               run uses it (the strain energy changes, the result is not out of date) and the page says so.
+//  E6 cancel    Cancel pressed before the server has answered Run (its answer held 1.5 s): the run is cancelled and
+//               keeps no record. Before the fix the press was dropped and the run completed.
 // It writes report.json and screenshots to out-dir and exits non-zero if a check fails.
 import {createRequire} from 'node:module';
 import {mkdir, writeFile} from 'node:fs/promises';
@@ -116,6 +118,19 @@ try {
       messages: await fp.evaluate(() => document.getElementById('file-status')?.textContent ?? ''), errs};
     record('E5 frames', e5.first !== null && e5.second !== null && e5.first !== e5.second && !e5.stale && e5.field === '450 mm' && !errs.length, e5);
     await fp.close();
+  }
+  // E6: Cancel pressed while the start of the run is still on its way
+  {
+    const {page: cp, seen: cs} = await openPage(browser);
+    await cp.selectOption('[data-p2d-example]', '0'); await settle(cp, 800);
+    await cp.route('**/api/physics2d/run', async r => { await new Promise(f => setTimeout(f, 1500)); await r.continue(); });
+    await cp.click('[data-p2d-run]');
+    await cp.waitForSelector('[data-p2d-cancel]:not([hidden])', {timeout: 10000});
+    await cp.click('[data-p2d-cancel]');
+    await cp.waitForFunction(() => !document.querySelector('[data-p2d-running]'), null, {timeout: 60000}); await settle(cp, 400);
+    const e6 = {status: await status(cp), rows: !!(await cp.$('[data-p2d-row="left"]')), errors: cs.pageErrors};
+    record('E6 cancel', /cancelled/i.test(e6.status) && !/complete/.test(e6.status) && !e6.rows && !cs.pageErrors.length, e6);
+    await cp.close();
   }
   record('no console errors', !seen.console.length && !seen.pageErrors.length, {console: seen.console, pageErrors: seen.pageErrors});
   await page.screenshot({path: join(out, 'pending-1440.png')});
