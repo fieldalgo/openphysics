@@ -97,7 +97,10 @@ Checks registered before implementation (2026-12-15), in `tests/simcase/test_pie
 `d31 = (e s^E)_31`: 7.43 µm. Linear tetrahedra give 4.50 µm at `element_size` 0.5 mm (ratio 0.61) and 5.92 µm at 0.25 mm (0.80), being too stiff in
 bending; ten-node ones 6.84 µm (0.92). The rest is not the mesh: the formula takes the field as even through each layer, while the
 bending strain makes it vary there and stiffens the layer. With the permittivity raised 1000 times, which keeps the field even, a bar as
-wide as it is thick gives 0.996 of the formula at order 2, and 0.90 with the real one (E2d above).
+wide as it is thick gives 0.996 of the formula at order 2, and 0.90 with the real one (E2d above). By hand, with the flux density even
+through each layer instead of the field, the curvature is 1/(1 + k²/(4(1 − k²))) of the formula. In a wide plate k is the planar coupling factor,
+`k_p² = 2 d31² / ((s11 + s12) ε33^T)`, 0.33 here, which gives 0.89; in a very narrow bar it is `k_31² = d31² / (s11 ε33^T)`, 0.11, which gives 0.97.
+A bar as wide as it is thick is already near the plate, because the two layers hold each other sideways.
 
 ## Limits
 
