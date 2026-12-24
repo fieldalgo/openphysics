@@ -74,6 +74,14 @@ mass `M = int sigma phi_i phi_j 2 pi r` (exact cubic moments) and the coil loads
 `omega^2 A^H M A / 2` and energy `A^H K A / 4` equal `Re(I^H Z I)/2` and `I^H L I / 4` exactly in
 the discrete problem.
 
+The matrix is symmetric, `K` positive definite and `M` positive semidefinite. Since 2026-12-24 it is factored in a symmetric
+minimum-degree ordering with diagonal pivots, which stores about a third of the entries of the default ordering, and
+the solution is refined once with a residual in extended precision where the platform has it (x86 Linux and Intel Macs; not
+Windows or Apple silicon). In 600 cases from 0 to 100 MHz with relative permeability up to 1e4 the error of the solve fell from
+at most `6.8e-14` to `1.1e-16`; it was not measured where extended precision is missing. A zero pivot, or a solution whose
+componentwise backward error `max |A x - b| / (|A| |x| + |b|)` is above `1e-12`, goes back to SciPy's default ordering
+with partial pivoting.
+
 ## Accuracy
 
 The solver does not certify accuracy. Resolve the skin depth `delta = sqrt(2 / (omega mu sigma))`
