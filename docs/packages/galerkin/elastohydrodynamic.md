@@ -45,7 +45,7 @@ Steady, isothermal, Newtonian. Each body deforms as a half-space, which holds wh
 ## Results
 
 Position, pressure, gap and film fraction along the line; the smallest and the central gap, the outlet and the spike; Hertz's half width and pressure; Moes' load and material parameters `M` and `L`; the flow; the
-shear force on both walls; and `validity`, the numbers behind the warnings. The friction is that of an isothermal Newtonian oil: with sliding under high pressure it comes out far too large (0.24 of the load in the example), because real oil heats up and yields.
+shear force on both walls; and `validity`, the numbers behind the warnings. The friction is that of an isothermal Newtonian oil: with sliding under high pressure it comes out far too large (0.24 of the load in the example), because real oil heats up and yields. Behind the film it counts the oil that is left on the walls only up to the end of the grid: between rigid bodies the friction was 3.7 % low for that reason.
 
 If the calculation stops, `ElastohydrodynamicConvergenceError` says why and how far it came. No unfinished film is returned.
 

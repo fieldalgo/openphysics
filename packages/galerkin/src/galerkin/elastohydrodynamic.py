@@ -52,6 +52,8 @@ BARUS_LIMIT = 15.0
 SPIKE_STEP_LIMIT = 0.1
 SLOPE_LIMIT = 0.3
 WIDTH_LIMIT = 0.1
+THINNEST = 1e-9                                                          # m; below it a film is a few molecules, no continuum
+STEEPEST = 1e-6                                                          # 1/Pa; oils have 5e-9 to 5e-8
 OUTLET_NODES = 10
 STARVED_ELASTIC, STARVED_RIGID = 9.0, 45.0                              # there the smallest film is about 1 % low, measured
 
@@ -94,6 +96,11 @@ def _number(value, name, *, zero=False, sign=False):
 
 # -- the oil -----------------------------------------------------------------------------------------------------
 
+def _coefficient(value, zero=False):
+    if _number(value, "pressure_viscosity_coefficient", zero=zero) > STEEPEST:
+        raise ValueError(f"pressure_viscosity_coefficient is {value:g} 1/Pa, above {STEEPEST:g}: oils have 5e-9 to 5e-8 1/Pa. A value of 22 1/GPa is 2.2e-8 1/Pa")
+
+
 @dataclass(frozen=True, kw_only=True)
 class BarusViscosity:
     """mu = mu0 exp(alpha p): dynamic_viscosity mu0 in Pa s, pressure_viscosity_coefficient alpha in 1/Pa.
@@ -105,7 +112,7 @@ class BarusViscosity:
 
     def __post_init__(self):
         _number(self.dynamic_viscosity, "dynamic_viscosity")
-        _number(self.pressure_viscosity_coefficient, "pressure_viscosity_coefficient", zero=True)
+        _coefficient(self.pressure_viscosity_coefficient, zero=True)
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -119,7 +126,7 @@ class RoelandsViscosity:
 
     def __post_init__(self):
         mu = _number(self.dynamic_viscosity, "dynamic_viscosity")
-        _number(self.pressure_viscosity_coefficient, "pressure_viscosity_coefficient")
+        _coefficient(self.pressure_viscosity_coefficient)
         if math.log(mu) + 9.67 <= 0:
             raise ValueError("RoelandsViscosity needs a dynamic_viscosity above 6.31e-5 Pa s, the viscosity of its pole")
 
@@ -503,6 +510,11 @@ def _smooth(smallest):
     return f"The surfaces are taken as smooth; the smallest film is {smallest * 1e6:.4g} um. Compare it with their roughness."
 
 
+def _too_thin(smallest):
+    if smallest < THINNEST:
+        _warn(f"the smallest film is {smallest * 1e9:.2g} nm, a few molecules or less: the oil is no continuum there and the surfaces touch")
+
+
 def _oil_warnings(numbers, barus):
     if barus and numbers["pressure_viscosity_exponent"] > BARUS_LIMIT:
         _warn(f"alpha p_H is {numbers['pressure_viscosity_exponent']:.3g}, above {BARUS_LIMIT:g}: the Barus law overstates the viscosity by orders of "
@@ -631,6 +643,7 @@ def solve_line_contact(*, reduced_radius, force_per_depth, wall_velocity, dynami
     shear, push = _wall_shear(x, p * unit, film * thickness, fraction, _Oil(viscosity, compressibility, 1.0), mu, upper - lower)
     push *= sign
     smallest = float(np.min(film)) * thickness
+    _too_thin(smallest)
     turn = (lambda v: v) if sign > 0 else (lambda v: v[::-1])
     parameters = (None, None)
     if modulus is not None:
@@ -654,7 +667,9 @@ def solve_line_contact(*, reduced_radius, force_per_depth, wall_velocity, dynami
 POINT_TOLERANCE = 1e-10
 POINT_COARSEST = 80                                                       # nodes a direction may have on the first grid
 INLET_REACH, SIDE_REACH = 3.5, 2.5                                        # of the grid beyond the contact, in lengths sqrt(2 Rx h)
-POINT_STEP_LIMIT = 0.5                                                   # the film is then within 1 %: this is about the pressure
+POINT_STEP_LIMIT = 0.5                                                   # above it the statement says so; the film was within 1 %
+BALANCE_LIMIT = 1e-8                                                      # of what a finished answer may leave of the equations
+EDGE_LIMIT = 0.01                                                         # 134 sound contacts leave at most 0.0015, a grid cut inside one 0.2 or more
 LOST_LIMIT = 0.02
 GRID_LIMIT = 0.03
 SURROUND_TURNS = 30
@@ -809,6 +824,13 @@ class _Point:
                 return None
         return None
 
+    def left_over(self, p, h0, load, drag):
+        """What the finished (p, h0) leaves of the Reynolds equation where the film is full, and of the load, relative."""
+        along, sideways = self.flow(p, self.film(p, h0), 1.0, drag)
+        balance = (self.net_x @ along.ravel() + self.net_y @ sideways.ravel()).reshape(self.shape)
+        lost = float(np.max(np.abs(balance[self.inner & (p > 0)]), initial=0.0)) * self.dx / float(np.max(np.abs(along)))
+        return max(lost, abs(float(np.sum(self.weight * p)) - load) / load)
+
     def newton(self, p, h0, load, share, drag, rate=0.0, before=None):
         """Newton's method from (p, h0): (p, h0, steps, residual), or None if it stops. ``rate``: 1/dt of a step in time from rho h = ``before``."""
         weight = self.weight.ravel()
@@ -951,7 +973,15 @@ def _calculate_point(oil, across, elastic, edges, load, drag, inlet, counts, fir
         state, haste, total = _slowed(contact, trial, load, drag, haste, total + trial[2])
         film = contact.film(*state[:2])
         films.append((float(film[_middle(contact)]), float(np.min(film))))
-    change = None if levels == 1 or haste > 1 else max(abs(b / a - 1) for a, b in zip(films[-2], films[-1])) / 3   # the scheme is of second order
+    before = films[-2] if levels > 1 and along[-2] < along[-1] and sideways[-2] < sideways[-1] else None
+    if haste == 1 and before is None:                                                              # no grid was coarser in both directions: one is, now
+        coarse = _Point(np.linspace(contact.x[0], contact.x[-1], (along[-1] + 1) // 2), np.linspace(contact.y[0], contact.y[-1], (sideways[-1] + 1) // 2),
+                        across, elastic, oil, half)
+        trial = coarse.newton(_moved(contact, state[0], coarse), state[1], load, 1.0, drag)
+        if trial is not None:
+            total, film = total + trial[2], coarse.film(*trial[:2])
+            before = float(film[_middle(coarse)]), float(np.min(film))
+    change = None if haste > 1 or before is None else max(abs(b / a - 1) for a, b in zip(before, films[-1])) / 3   # the scheme is of second order
     beyond = 0.0
     if inlet is None and haste == 1:                                                               # flooded: the oil goes on outside the grid
         for _ in range(SURROUND_TURNS):
@@ -967,6 +997,10 @@ def _calculate_point(oil, across, elastic, edges, load, drag, inlet, counts, fir
         raise ElastohydrodynamicConvergenceError(
             f"on {contact.shape[0]} nodes along the motion Newton's method stopped at {haste:.3g} times the wall speed (full load and viscosity): the film "
             "is too thin or the oil too thick for this grid. Another node_count, larger first, may get through")
+    left = contact.left_over(*state[:2], load - beyond, drag)
+    if not left < BALANCE_LIMIT:
+        raise ElastohydrodynamicConvergenceError(
+            f"the pressure found leaves {left:.2g} of the flow or of the load unbalanced, more than {BALANCE_LIMIT:g}")
     jump = _largest_step(contact, state[0]) * edge * side_edge * math.pi / (1.5 * load)
     if oil.pr is None and elastic and jump > 1:
         raise ElastohydrodynamicConvergenceError(
@@ -1037,7 +1071,7 @@ class PointContactResult(ResultSurface):
     load_parameter M = F/(E' Rx^2 (2U)^(3/4)), material_parameter L = alpha E' (2U)^(1/4) with U = mu0 u/(E' Rx) (Moes); None for rigid bodies
     without youngs_modulus. film_friction_force {"lower", "upper"}: N, along x, the shear force of the film on that body. force: the load the
     pressure carries, force_beyond_grid of it outside the grid (0 with inlet_length given). iterations: Newton steps in all; residual: the last Newton residual, relative. validity: the numbers behind the warnings.
-    statement: what the result assumes, in a line.
+    statement: what the result assumes, and whether the grid sets the height of the pressure spike, in a line.
     """
     position_x: np.ndarray
     position_y: np.ndarray
@@ -1078,19 +1112,22 @@ def _point_validity(contact, p, film, oil, hertz, edges, barus, inlet, to_slope,
            "inlet_length_ratio": None if inlet is None else inlet / needed,
            "contact_width_ratio": edges[0] * to_slope, "roelands_exponent": oil.z,
            "film_lost_beyond_grid": 2 * beyond * _stiffness(entry, edges[0]) ** 2,                 # between rigid bodies h goes as 1/F^2
-           "grid_error": grid_error}
+           "grid_error": grid_error, "edge_pressure_step": _step_at_the_edge(p, inlet is None)}
     _oil_warnings(out, barus)
-    if jump > POINT_STEP_LIMIT:
-        _warn(f"the pressure is not resolved: neighbouring nodes differ by {jump:.3g} of the Hertz pressure, more than {POINT_STEP_LIMIT:g}. "
-              "The height of a pressure spike is set by the grid; the film thickness is hardly affected")
+    if out["edge_pressure_step"] > EDGE_LIMIT:
+        _warn(f"the grid ends inside the contact: next to its edge the pressure falls by {out['edge_pressure_step']:.2g} of its largest value, above "
+              f"{EDGE_LIMIT:g}. The film near that edge is wrong")
     if slope > SLOPE_LIMIT:
         _warn(f"the gap slope reaches {slope:.3g} in the loaded film, above {SLOPE_LIMIT:g}: the Reynolds equation and the parabolic gap do not hold")
     if out["contact_width_ratio"] > WIDTH_LIMIT:
         _warn(f"the contact's half width is {out['contact_width_ratio']:.3g} of the reduced radius, above {WIDTH_LIMIT:g}: the bodies do not deform as "
               "half-spaces and the gap between them is no paraboloid")
     if grid_error is not None and grid_error > GRID_LIMIT:
-        _warn(f"the film changed so much from the coarser grid to this one that its error is about {grid_error:.2g} of itself, above {GRID_LIMIT:g}: "
-              "raise node_count")
+        _warn(f"the film changed so much from the coarser grid to this one that its error is about {grid_error:.2g} of itself, above {GRID_LIMIT:g}; "
+              f"the true error may be several times this. Raise node_count; the next grid is {2 * max(contact.shape[0], 2 * contact.shape[1] - 1) - 1} "
+              "(with 257 nodes half of the contacts tried took less than 26 s, the longest half an hour)")
+    if grid_error is None:
+        _warn("the error of the film is not estimated, because the coarser grid it is compared with did not converge. Raise node_count")
     if inlet is not None and out["inlet_length_ratio"] < 1:
         _warn(f"the inlet is {out['inlet_length_ratio']:.3g} of the length a flooded inlet needs: the film is starved by the start of the grid; "
               "raise inlet_length, or leave it out")
@@ -1098,6 +1135,18 @@ def _point_validity(contact, p, film, oil, hertz, edges, barus, inlet, to_slope,
         _warn(f"the film is too thin by about {out['film_lost_beyond_grid']:.2g} of itself, more than {LOST_LIMIT:g}: the pressure between stiff bodies fades "
               "slowly, and oil outside the grid would carry a part of the load")
     return MappingProxyType(out)
+
+
+def _coarse_spike(step):
+    return "" if step <= POINT_STEP_LIMIT else (f" Neighbouring nodes differ by {step:.2g} of the Hertz pressure: the grid sets the height of the "
+                                                "pressure spike, and the film is hardly affected.")
+
+
+def _step_at_the_edge(p, inlet):
+    """The largest pressure step between the outermost nodes of the grid and the next ones, over the largest pressure; at the inlet only with ``inlet``
+    (one that was given has its own warning)."""
+    steps = [p[-2] - p[-1], p[:, -2] - p[:, -1]] + [p[1] - p[0]] * inlet
+    return max(float(np.max(np.abs(s))) for s in steps) / float(np.max(p))
 
 
 def _mirrored(field):
@@ -1165,6 +1214,7 @@ def solve_point_contact(*, reduced_radius, force, wall_velocity, dynamic_viscosi
     whole = lambda f: readonly_copy(turn(_mirrored(f)))
     x, y = contact.x * c, contact.y * c
     smallest = float(np.min(film)) * thickness
+    _too_thin(smallest)
     parameters = (None, None)
     if modulus is not None:
         twice = 2 * mu * speed / (modulus * radius)
@@ -1178,4 +1228,4 @@ def solve_point_contact(*, reduced_radius, force, wall_velocity, dynamic_viscosi
         hertz_approach=None if dry is None else dry[3] * radius, load_parameter=parameters[0], material_parameter=parameters[1],
         force=(float(np.sum(contact.weight * p)) + beyond) * unit * c**2, force_beyond_grid=beyond * unit * c**2,
         film_friction_force=MappingProxyType({"lower": shear - push, "upper": -shear - push}), iterations=iterations, residual=residual,
-        validity=validity, statement=_smooth(smallest))
+        validity=validity, statement=_smooth(smallest) + _coarse_spike(validity["spike_step"]))
