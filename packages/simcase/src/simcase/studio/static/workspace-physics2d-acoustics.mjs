@@ -33,7 +33,8 @@ export const STRINGS=Object.freeze({
   porosity:'Porosity',airflow_resistivity:'Airflow resistivity',tortuosity:'Tortuosity',viscous_characteristic_length:'Viscous characteristic length',
   thermal_characteristic_length:'Thermal characteristic length',static_thermal_permeability:'Static thermal permeability',frame_mass_density:'Frame mass density',
   material:'material {name}',mesh:'Element size',accepted:'acknowledged in the document: {codes}',
-  plate:'Perforated plate',plate_read_only:'Perforated plates are shown here, not edited: the document\'s values run as written and Apply keeps them.'}),
+  plate:'Perforated plate',plate_read_only:'Perforated plates are shown here, not edited: the document\'s values run as written and Apply keeps them.',
+  screen:'Screen',sheet:'Bonded sheet',mounting:'Frame mounting',read_only:'Shown here, not edited: the document\'s values run as written and Apply keeps them.'}),
  ko:Object.freeze({title:'경계층 손실이 있는 음향',kind:'음향(경계층 손실)',
   wall_model:'벽 모델',boundary_layer:'경계층을 벽 조건으로',resolved_read_only:'이 문서는 경계층을 풀어 냅니다(wall_model "resolved"). 화면은 읽기 전용으로 보이며, Python과 명령줄에서 실행합니다.',
   gas:'기체',temperature:'주변 온도',frequency:'주파수',frequency_values:'주파수(쉼표로 나눈 목록)',unit:'단위',
@@ -48,7 +49,8 @@ export const STRINGS=Object.freeze({
   porosity:'공극률',airflow_resistivity:'흐름 저항률',tortuosity:'굴곡도',viscous_characteristic_length:'점성 특성 길이',
   thermal_characteristic_length:'열 특성 길이',static_thermal_permeability:'정적 열 투과도',frame_mass_density:'골격 밀도',
   material:'재료 {name}',mesh:'요소 크기',accepted:'문서에서 확인함: {codes}',
-  plate:'타공판',plate_read_only:'타공판은 여기서 보이기만 하고 고치지 않습니다. 문서의 값 그대로 실행되고, 적용해도 그대로 남습니다.'}),
+  plate:'타공판',plate_read_only:'타공판은 여기서 보이기만 하고 고치지 않습니다. 문서의 값 그대로 실행되고, 적용해도 그대로 남습니다.',
+  screen:'막(스크린)',sheet:'붙은 판',mounting:'골격 지지',read_only:'여기서 보이기만 하고 고치지 않습니다. 문서의 값 그대로 실행되고, 적용해도 그대로 남습니다.'}),
 });
 export const W=STRINGS.en;
 const words=(key,vars={})=>String(W[key]??key).replace(/\{(\w+)\}/g,(_,k)=>String(vars[k]??''));
@@ -119,6 +121,10 @@ export function rows(doc){
   add(`porous.${region}`,`${W.porous}: ${region}`,`${W[p.model]??p.model}, ${words('material',{name:m})}`,params);}
  for(const [name,p] of Object.entries(e.perforated_plates??{}))   // read-only: no fields, no form
   add(`plate.${name}`,`${W.plate}: ${name}`,plateText(p),[]);
+ // read-only too: the screens, the bonded sheets and the frame's mounting (the document's values run as written)
+ for(const [name,p] of Object.entries(e.acoustic_screens??{}))add(`screen.${name}`,`${W.screen}: ${name}`,Object.values(p).map(shown).join(', '),[]);
+ for(const [name,p] of Object.entries(e.bonded_sheets??{}))add(`sheet.${name}`,`${W.sheet}: ${name}`,Object.values(p).map(shown).join(', '),[]);
+ if(e.frame_mounting)add('mounting',W.mounting,Object.entries(e.frame_mounting).map(([k,v])=>`${k} ${v}`).join(', '),[]);
  add('mesh',W.mesh,shown(doc.mesh?.element_size),[{path:['mesh','element_size'],root:[],label:W.mesh,quantity:'element_size'}]);
  return out;
 }
@@ -215,6 +221,9 @@ export function rowOfPath(doc,path){
   if(key==='absorption')return 'absorption';
   if(key==='porous_regions'&&tag&&have(`porous.${tag}`))return `porous.${tag}`;
   if(key==='perforated_plates'&&tag&&have(`plate.${tag}`))return `plate.${tag}`;
+  if(key==='acoustic_screens'&&tag&&have(`screen.${tag}`))return `screen.${tag}`;
+  if(key==='bonded_sheets'&&tag&&have(`sheet.${tag}`))return `sheet.${tag}`;
+  if(key==='frame_mounting'&&have('mounting'))return 'mounting';
  }
  return 'type';
 }
@@ -237,6 +246,9 @@ export function settingsOf(doc,selection,h){
  if(selection==='walls')return h.form('data-ac-walls',W.walls,h.input('walls',W.walls_list,(e.slip_walls??[]).join(', ')))+h.refusedAt('walls');
  if(selection==='transmission')return h.form('data-ac-transmission',W.transmission,h.input('from',W.from,e.transmission?.from??'')+h.input('to',W.to,e.transmission?.to??''))+h.refusedAt('transmission');
  if(selection==='absorption')return h.form('data-ac-absorption',W.absorption,h.input('at',W.at,e.absorption?.at??''))+acceptedNote(e.absorption,h)+h.refusedAt('absorption');
+ const readOnly={screen:e.acoustic_screens,sheet:e.bonded_sheets}[selection.split('.')[0]];
+ if(readOnly||selection==='mounting'){const p=selection==='mounting'?e.frame_mounting:readOnly[selection.slice(selection.indexOf('.')+1)];if(!p)return '';
+  return `<p class="note" data-ac-read-only>${h.esc(W.read_only)}</p><ul class="note">${Object.entries(p).map(([k,v])=>`<li>${h.esc(k)}: ${h.esc(shown(v))}</li>`).join('')}</ul>`+h.refusedAt(selection);}
  if(selection.startsWith('plate.')){const p=e.perforated_plates?.[selection.slice(6)];if(!p)return '';
   return `<p class="note" data-ac-plate>${h.esc(W.plate_read_only)}</p><ul class="note">${Object.entries(p).map(([k,v])=>`<li>${h.esc(k)}: ${h.esc(shown(v))}</li>`).join('')}</ul>`+acceptedNote(p,h)+h.refusedAt(selection);}
  const row=rows(doc).find(r=>r[0]===selection);if(!row)return '';
