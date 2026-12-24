@@ -250,7 +250,7 @@ def test_b6_the_power_is_accounted_for(m, film):
                   sliding_walls=("x1:foam", "y0:foam", "y1:foam"))
     assert abs(r.porous_dissipation / input_power(mesh, r, drive) - 1) <= 1e-10
     assert abs(r.frame_dissipation / strain_loss(mesh, r, m, air.omega) - 1) <= 1e-8
-    assert 0 < r.frame_dissipation < r.porous_dissipation and r.cell_error is None
+    assert 0 < r.frame_dissipation < r.porous_dissipation and r.wave_speed_error is None
 
 
 def test_b6_a_layer_elsewhere_in_the_gas():

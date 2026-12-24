@@ -119,7 +119,7 @@ def _path(nodes, cells):
 
 
 def note_pressure(linear, cells, order, rho, c, omega, pressure, judged, unit_mass, rule, solve, stacklevel):
-    """(the estimated relative error of the driven ``pressure``, the largest part of it that one fluid makes alone), and one
+    """(the relative error of the driven ``pressure`` that the wrong speed of its waves makes, estimated; the largest part of it that one fluid makes alone), and one
     AcousticCellsWarning when the first is above ``PRESSURE_ERROR``.
 
     cells: the nodes of every cell, corners first; judged: a mask of the cells in ordinary fluid (not in an absorbing layer nor in a narrow duct); unit_mass: a cell's mass matrix
@@ -179,8 +179,8 @@ def note_modes(linear, cells, order, rho, c, frequency, shapes, rule, stacklevel
     worst = int(np.argmax(shift))
     named = f"mode {over[0] + 1}" if len(over) == 1 else f"{len(over)} modes, from mode {over[0] + 1} ({frequency[over[0]]:.6g} Hz) on"
     warnings.warn(AcousticCellsWarning(
-        f"the cells are too large for the waves of {named}: the frequency of mode {worst + 1} ({frequency[worst]:.6g} Hz) is at most "
-        f"about {100*shift[worst]:.0f} % too high. Cells {(_AIM/2/shift[worst])**(1/(2*order)):.2g} times as long leave at most "
+        f"the cells are too large for the waves of {named}: the frequency of mode {worst + 1} ({frequency[worst]:.6g} Hz) is up to "
+        f"about {100*shift[worst]:.0f} % too high from the speed of its waves alone. Cells {(_AIM/2/shift[worst])**(1/(2*order)):.2g} times as long leave up to "
         f"about {50*_AIM:.1f} %", float(shift[worst])), stacklevel=stacklevel + 1)
 
 
@@ -219,8 +219,8 @@ def skin_message(found):
         return None
     return (f"the cells on the surface of the conductor{f' {name!r}' if name else ''} are {height/depth:.2g} skin depths high "
             f"({height:.3g} m against {depth:.3g} m): on a round rod its losses and resistance come out about 5 % too large with "
-            "cells of 0.6 to 1 skin depths and 40 % too small with 5. The error changes sign in between, so two meshes can agree and both be wrong: compare the cell with the skin "
-            f"depth, not two meshes. Use cells of at most {SKIN_CELLS*depth:.2g} m on that surface")
+            "cells of 0.6 to 1 skin depths and 40 % too small with 5. In a conductor thicker than a skin depth the error changes sign in between, so two meshes can agree and both be wrong: compare the cell with the skin "
+            f"depth, not two meshes. Use cells of at most {SKIN_CELLS*depth:.2g} m on that surface, and several through a thin sheet")
 
 
 def note_skin(mesh, electrical_conductivity, relative_permeability, angular_frequency, stacklevel, *, left_out=()):

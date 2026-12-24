@@ -10,6 +10,7 @@ import pytest
 from galerkin import _wave_cells
 from galerkin._wave_cells import AcousticCellsWarning, SkinDepthWarning, skin_cells
 from galerkin.acoustics3d import NarrowDuct, solve_acoustic_modes_3d, solve_acoustic_pressure_3d
+from galerkin.eddy_current3d import solve_eddy_current_3d
 from galerkin.mesh3d import Mesh3D, box_mesh
 from galerkin.porous_acoustics import JohnsonChampouxAllard
 from galerkin.quadratic_mesh3d import QuadraticMesh3D
@@ -46,14 +47,14 @@ def test_the_estimate_is_the_error_of_a_travelling_wave(length, cells, warned):
     mesh = duct(length, cells)
     result, said = solve(mesh)
     true = off(result, mesh, RHO*C*np.exp(1j*K*mesh.nodes[:, 2]))
-    assert result.cell_error == pytest.approx(true, rel=.08) and result.largest_fluid_cell_error == pytest.approx(result.cell_error)
-    assert len(said) == warned and all(f"about {100*result.cell_error:.0f} % off" in s and "resonance" not in s for s in said)
+    assert result.wave_speed_error == pytest.approx(true, rel=.08) and result.largest_fluid_wave_speed_error == pytest.approx(result.wave_speed_error)
+    assert len(said) == warned and all(f"about {100*result.wave_speed_error:.0f} % off" in s and "resonance" not in s for s in said)
 
 
 def test_the_advised_cells_leave_what_the_warning_says():
     [said] = solve(duct(1.0, 10))[1]
     factor = float(re.search(r"Cells ([\d.]+) times as long", said).group(1))
-    assert solve(duct(1.0, 10/factor))[0].cell_error == pytest.approx(.05, abs=.005)
+    assert solve(duct(1.0, 10/factor))[0].wave_speed_error == pytest.approx(.05, abs=.005)
 
 
 def test_near_a_resonance_the_drive_is_named():
@@ -61,18 +62,18 @@ def test_near_a_resonance_the_drive_is_named():
     mesh = duct(1.21, 20)
     result, [said] = solve(mesh, end=None)
     exact = 1j*RHO*C*np.cos(K*(1.21 - mesh.nodes[:, 2]))/np.sin(K*1.21)
-    assert result.cell_error == pytest.approx(off(result, mesh, exact), rel=.05)
+    assert result.wave_speed_error == pytest.approx(off(result, mesh, exact), rel=.05)
     assert "not usable" in said and "close to a resonance" in said and "0.39 % too high" in said
 
 
 def test_two_fluids_ten_node_cells_and_a_narrow_duct():
     result, said = solve(duct(2.0, 20, gas=True), end=RHO*C/2, sound={"air": C, "gas": C/2})
-    assert said and 0 < result.largest_fluid_cell_error < result.cell_error
+    assert said and 0 < result.largest_fluid_wave_speed_error < result.wave_speed_error
     assert not solve(QuadraticMesh3D.from_mesh(duct(1.0, 10)))[1]
     narrow, _ = solve(duct(2.0, 20, gas=True), sound={"air": C, "gas": C}, narrow_regions={
         "gas": NarrowDuct(cross_section="circle", radius=1e-3, ambient_temperature=293.15, dynamic_viscosity=1.8e-5,
                           thermal_conductivity=.026, specific_heat_capacity=1005.0)})
-    assert narrow.cell_error < result.cell_error
+    assert narrow.wave_speed_error < result.wave_speed_error
 
 
 def test_a_layer_inside_the_mesh_is_judged_with_the_waves_on_both_sides():
@@ -85,7 +86,7 @@ def test_a_layer_inside_the_mesh_is_judged_with_the_waves_on_both_sides():
     cut = Mesh3D(mesh.nodes, mesh.tets, tagged_faces=mesh.tagged_faces, interior_faces={"cloth": faces})
     plain, layered = solve(mesh), solve(cut, interior_impedances={"cloth": 1e-6*RHO*C})
     assert layered[0].node_origin is not None and len(layered[1]) == len(plain[1]) == 1
-    assert layered[0].cell_error == pytest.approx(plain[0].cell_error, rel=1e-3)
+    assert layered[0].wave_speed_error == pytest.approx(plain[0].wave_speed_error, rel=1e-3)
 
 
 def test_porous_cells_are_not_judged():
@@ -94,22 +95,22 @@ def test_porous_cells_are_not_judged():
                                  thermal_characteristic_length=2e-4, dynamic_viscosity=1.8e-5, thermal_conductivity=.026, specific_heat_capacity=1005.0,
                                  ambient_temperature=293.15)
     lined, _ = solve(mesh, porous_regions={"gas": foam})
-    assert 0 < lined.cell_error == lined.largest_fluid_cell_error
+    assert 0 < lined.wave_speed_error == lined.largest_fluid_wave_speed_error
     whole, said = solve(duct(2.0, 5, gas=True), porous_regions={"air": foam, "gas": foam})
-    assert whole.cell_error == 0 and not said
+    assert whole.wave_speed_error == 0 and not said
 
 
 def test_without_a_factorization_the_path_is_judged():
     pytest.importorskip("pyamg")
     direct, _ = solve(duct(1.0, 10))
     result, [said] = solve(duct(1.0, 10), solver="gmres")
-    assert direct.cell_error < result.cell_error < 3*direct.cell_error and "leaves no factorization" in said
+    assert direct.wave_speed_error < result.wave_speed_error < 3*direct.wave_speed_error and "leaves no factorization" in said
 
 
 def test_modes():
     box = lambda n: box_mesh(1.0, .8, .6, *n)                                                       # noqa: E731
     given = dict(mass_density=RHO, speed_of_sound=C, mode_count=6)
-    with pytest.warns(AcousticCellsWarning, match="the frequency of mode . .* is at most about"):
+    with pytest.warns(AcousticCellsWarning, match="the frequency of mode . .* is up to about .* from the speed of its waves alone"):
         solve_acoustic_modes_3d(box((4, 3, 3)), **given)
     with warnings.catch_warnings():
         warnings.simplefilter("error", AcousticCellsWarning)
@@ -129,3 +130,22 @@ def test_the_height_of_a_conductor_s_surface_cells(monkeypatch):
         _wave_cells.note_skin(mesh, bar*5.8e7, np.ones(len(bar)), omega, 1)
     assert _wave_cells.skin_message(skin_cells(mesh, bar*5.8e7, np.ones(len(bar)), omega/20)) is None
     assert skin_cells(mesh, np.zeros(len(bar)), np.ones(len(bar)), omega) == {}
+
+
+def test_the_stated_error_of_a_thin_sheet_in_a_field_along_it():
+    """The loss is too high by (1/n^2 + (l/d)^2)/2 with n cells through the thickness d and cells of length l along the current: the
+    numbers of the page, against the closed form of the sheet at 0.4 skin depths. Nothing warns."""
+    d, sigma, omega = 1e-3, 5.8e7, 2/(4e-7*np.pi*5.8e7*(1e-3/.4)**2)
+    k, z = (1 + 1j)*.4/d, np.linspace(-d/2, d/2, 2001)
+    edge = np.sinh(k*d/2) + k*np.cosh(k*d/2)*d                                                       # at the wall, d from the sheet
+    for through, long in (1, .25), (2, .25), (4, .25), (2, 1.0):
+        mesh = box_mesh(d, 2*long*d, 3*d, 2, 2, 3*through)
+        height = mesh.nodes[mesh.tets].mean(axis=1)[:, 2]
+        sheet = (height > d) & (height < 2*d)
+        mesh = Mesh3D(mesh.nodes, mesh.tets, tagged_faces=mesh.tagged_faces, regions=sheet.astype(int), region_names=["air", "sheet"])
+        exact = .5*sigma*omega**2*np.trapezoid(np.abs(np.sinh(k*z)/edge)**2, z)*2*long*d**2
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", SkinDepthWarning)
+            found = solve_eddy_current_3d(mesh, angular_frequency=omega, electrical_conductivity=sheet*sigma, flux_walls=("y0", "y1", "z0", "z1"),
+                                          wall_vector_potential=lambda p: np.stack([0*p[:, 0], p[:, 2]/(1.5*d) - 1 + 0j, 0*p[:, 0]], axis=1))
+        assert found.dissipated_power[-1]/exact - 1 == pytest.approx((1/through**2 + long**2)/2, rel=.05)

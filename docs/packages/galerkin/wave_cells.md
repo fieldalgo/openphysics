@@ -30,8 +30,18 @@ A δp = −2 ω² Mₑ p        error = rms(δp) / rms(p)
 
 which is one more right-hand side per fluid on the factorization that exists. The path, bends, reflections, losses at the ends and a
 nearby resonance are all in it. **Above 0.1 the solver warns**; from 0.5 on it calls the pressure not usable and gives no number.
-`result.cell_error` holds the estimate, and `result.largest_fluid_cell_error` the largest part that one fluid makes alone: when it is
+`result.wave_speed_error` holds the estimate, and `result.largest_fluid_wave_speed_error` the largest part that one fluid makes alone: when it is
 above the first, the parts of several fluids cancel in it. The summary of a document has both for each frequency.
+
+**This is the error of the waves' speed only, not the whole error.** A neck, slit, hole or edge with too few cells across it is wrong for another reason,
+and nothing warns: a cavity of 0.1 m behind a neck 20 mm wide and long, driven at 180 Hz, gave
+
+| Cells across the neck | 1 | 2 | 3 | 4 |
+|---|---|---|---|---|
+| Pressure in the cavity (Pa) | 2376 | 3060 | 3356 | 3503 |
+| `wave_speed_error` | 0.0006 | 0.0002 | 0.0001 | 0.0001 |
+
+Compare two meshes there, with other numbers of cells across the opening.
 
 | Case, 1 kHz in air | true error | estimate |
 |---|---|---|
@@ -52,7 +62,7 @@ The check takes 0.05 s on 6,000 cells, and 8 % and 2 % of the solve on 48,000 an
 
 ## Acoustic modes
 
-A mode comes out too high in frequency by at most about the same e. **Above 5 % the solver warns** and names the modes. The estimate is
+The speed of its waves alone puts a mode too high in frequency by up to about the same e; the neck of a resonator can put it further off. **Above 5 % the solver warns** and names the modes. The estimate is
 1.6 to 2.8 times too strict: true 0.8 / 5.0 / 5.5 / 15 % give 2.2 / 9.2 / 8.6 / 36 %.
 
 ## Skin depth
@@ -64,8 +74,12 @@ non-conductor, for each region. **Above half a skin depth the solver warns.**
 |---|---|---|---|---|---|
 | Resistance or loss of a round rod | +1.7 % | +5 to 7 % | +9 to 13 % | −4 to −7 % | −40 % |
 
-**The error changes sign, so two meshes can agree and both be wrong.** Compare the cell with the skin depth, not two meshes. Held out: a square bar with cells of 0.74 depths is 4.9 % off and warns,
+**In a conductor thicker than a skin depth the error changes sign, so two meshes can agree and both be wrong.** Compare the cell with the skin depth, not two meshes. Held out: a square bar with cells of 0.74 depths is 4.9 % off and warns,
 with cells for 0.3 depths 0.4 % off and silent.
+
+**A sheet thinner than a skin depth (a lamination, foil or bus bar) in a field along it is not reported.** Its current runs one way on one side and back on the other. With n cells
+through the thickness d and cells of length l along the current, the loss came out too high by about ½ (1/n² + (l/d)²): 53 / 16 / 6 % with 1 / 2 / 4 cells of l = d/4, but still 50 %
+with 8 cells of l = d. Refining through the thickness alone therefore settles on a wrong loss; refine both. A field across the sheet needs far less.
 
 Of the transient documents **only sines are judged**, at the highest frequency. For other currents the rise time was tried as the time scale and left
 out: on the shipped rod with a current step it would warn although the loss is 1.2 % off.
@@ -80,7 +94,10 @@ port that is always so. End the guide with a port.
 ## Not reported
 
 - Round walls made flat, a thin PML, and what happens in a PML, a narrow duct or a [porous region](porous_acoustics.md). A mesh with a moving frame is not judged at all.
+- Necks, slits, holes and edges, for sound; thin sheets in a field along them, for eddy currents (both above).
 - A quiet point: the error is a mean over the domain.
+- Where the loss is: the median counts cells, so large cells away from the source can warn without need, and large cells near it can hide among many small ones.
+- A conductor whose surface is the outer boundary of the mesh, with no non-conductor beside it.
 - Saturated iron: the depth uses the given permeability, and regions with a `bh_model` are not judged. A conductor thinner than its cells is judged by those cells only.
 
 Tests: `tests/galerkin/test_wave_cells.py`, `tests/simcase/test_wave_cells_diagnostic.py`.
