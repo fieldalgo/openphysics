@@ -245,7 +245,7 @@ export function createCadPanel({ops=null,physics=null,assembly=null}={}){
    const separated=pairRows(doc,reply).filter(r=>r.touching&&!r.unknown&&r.state==='separated').map(r=>r.bodies);
    looking(onLook=>mountStudiesPanel(inspector,doc,studyState,{word,ops:physics?.addStudy?physics:null,apply,separated,run:mesh.settings(),onSelect:()=>ctx.render(),meshStats:mesh.stats(),reply,onLook}));
   }
-  if((reply?.display)||records.length)heat.render(inspector,host,ctx,doc,records,!!reply?.display,drafts,mesh.sizeMm,word,isChecking,mesh.settings,studyState,selectFaces(ctx),firstOrderEdit(ctx,doc,apply));
+  if((reply?.display)||records.length)heat.render(inspector,host,ctx,doc,records,!!reply?.display,drafts,mesh.sizeMm,word,isChecking,mesh.settings,studyState,selectFaces(ctx),firstOrderEdit(ctx,doc,apply),mesh.stats());
   if(isChecking())for(const control of [...inspector.querySelectorAll('button,input,select'),...tree.querySelectorAll('button,input,select')])control.disabled=true;
   if(isChecking())rebuildingLine(inspector,word);
   const box=$('mp-messages');box.hidden=false;box.dataset.m3State=reply?'checked':'pending';
@@ -424,7 +424,7 @@ export function createCadPanel({ops=null,physics=null,assembly=null}={}){
   // version 11: the touching pairs set as separated, which a structural study warns about
   const separated=doc.version>=11?pairRows(doc,reply).filter(r=>r.touching&&!r.unknown&&r.state==='separated').map(r=>r.bodies):[];
   looking(onLook=>{if(doc.version>=10&&reply)mountStudiesPanel(inspector,doc,studyState,{word,ops:physics?.addStudy?physics:null,apply,separated,run:mesh.settings(),onSelect:()=>ctx.render(),meshStats:mesh.stats(),reply,onLook});});
-  if((reply?.display)||records.length)heat.render(inspector,host,ctx,doc,records,!!reply?.display,drafts,mesh.sizeMm,word,isChecking,mesh.settings,studyState,selectFaces(ctx),firstOrderEdit(ctx,doc,apply));
+  if((reply?.display)||records.length)heat.render(inspector,host,ctx,doc,records,!!reply?.display,drafts,mesh.sizeMm,word,isChecking,mesh.settings,studyState,selectFaces(ctx),firstOrderEdit(ctx,doc,apply),mesh.stats());
   if(isChecking())for(const control of [...inspector.querySelectorAll('button,input,select'),...tree.querySelectorAll('button,input,select')])control.disabled=true;
   if(isChecking())rebuildingLine(inspector,word);
   const box=$('mp-messages');box.hidden=false;box.dataset.m3State=reply?'checked':'pending';

@@ -9,7 +9,7 @@ import {refusalText} from './workspace-cad-boundaries.mjs';
 import {refusalError,refusalFacesButton} from './workspace-cad-mesh.mjs';
 import {cadRefusal,cadText} from './workspace-cad-ko.mjs';
 import {bodyRows,runStatus} from './workspace-cad-materials.mjs';
-import {startCadRun,isStudyRecord,estimateCadRun,estimateCadSizes,sizeLine} from './workspace-cad-run.mjs';
+import {startCadRun,isStudyRecord,estimateCadRun,estimateCadSizes,sizeLine,meshCountText} from './workspace-cad-run.mjs';
 import {keepAmounts} from './workspace-cad-amounts.mjs';
 import {studyText} from './workspace-cad-studies.mjs';
 import {cadContacts,cadContactWarning,cadContactWarningText} from './workspace-cad-contacts.mjs';
@@ -38,6 +38,8 @@ export function createCadHeatControls(){
  let job=null,jobState=null,jobNotice=null;
  // version 12: the last estimate asked for, by the run it is for (document, study and settings)
  let estimate=null;
+ // batch 13, topic F: the counts of the mesh shown at the run's settings ({nodes, tetrahedra}), or null
+ let shownMesh=null;
  // the size button's answer: the run settings it was asked for, and the two sizes' estimates and verdict
  let sizes=null;
  function reset(record){
@@ -133,6 +135,9 @@ export function createCadHeatControls(){
    const r=await estimateCadRun({post:ctx.request,doc:ran,study,settings});
    estimate={doc:ran,key:JSON.stringify([study?.id??null,settings]),...r};ctx.render();};
   const out2=warn?[ask,out,warn]:[ask,out];
+  // a mesh at these settings, beside an answer on one mesh: its own count, which the run meshes the same way
+  const meshWords=same&&estimate.answer?.ok!==false&&!estimate.refusal&&!Array.isArray(estimate.answer?.meshes)?meshCountText(shownMesh):null;
+  if(meshWords){const m=element('p','');m.id=`${prefix}-estimate-mesh`;cadText(m,meshWords);out2.push(m);}
   // the size button (cad_document_v16.md section 18.5's estimate, at two sizes in one request): the run's size and
   // twice it; it never suggests a size from the estimate's direction alone (the coordinator's decision of 2026-12-23)
   const h=Number(runSettings()?.h_mm);
@@ -165,7 +170,8 @@ export function createCadHeatControls(){
  }
  // runSettings: the run settings shown (the mesh controls' settings()); a version 6 run takes its
  // materials, sources and conditions from the document (cad_document_v6.md section 9)
- function render(inspector,host,ctx,doc,records,canRun,drafts,meshSize,word,isChecking,runSettings=()=>({h_mm:meshSize()}),studyState=null,select=null,toFirstOrder=null){
+ function render(inspector,host,ctx,doc,records,canRun,drafts,meshSize,word,isChecking,runSettings=()=>({h_mm:meshSize()}),studyState=null,select=null,toFirstOrder=null,meshStats=null){
+  shownMesh=meshStats;
   const v6=doc.version>=6;
   // stage 8 (item 9): a study map shown in the centre view since takes the view from the steady heat field
   if(shown!==null&&records[shown]&&!isStudyRecord(records[shown])&&!ownsCentre('heat',records[shown].run??String(shown)))shown=null;

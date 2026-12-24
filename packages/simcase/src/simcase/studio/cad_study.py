@@ -582,6 +582,7 @@ def _estimate_one(doc, study_id, h_mm, curve_tolerance_mm):
     once = cad_limits.time_s(kinds, tetrahedra, steps)
     counts = coupled_iterations(checked) if study_id is not None else None
     # memory_advice_mb (v14 section 9): advice beside the version 12 memory_mb, which alone refuses
+    # cad_document_v16.md section 21.2: the count the figures scale (rounded up) and the factor, after the figures
     out = dict(ok=True, tetrahedra=math.ceil(tetrahedra), nodes=math.ceil(nodes),
                memory_mb=math.ceil(cad_limits.memory_mb(kinds, tetrahedra, nodes, steps)),
                memory_advice_mb=math.ceil(cad_limits.advice_mb(kinds, tetrahedra, nodes, steps,
@@ -597,6 +598,7 @@ def _estimate_one(doc, study_id, h_mm, curve_tolerance_mm):
         out["time_s"] = _tenths(_coupled_time(once, typical, intervals, tetrahedra, nodes))
         out["coupling"] = dict(iterations=typical, iterations_worst=worst,
                                time_worst_s=_tenths(_coupled_time(once, worst, intervals, tetrahedra, nodes)))
+    out.update(counted=math.ceil(expected), margin=cad_limits.ESTIMATE_FACTOR)
     if cad_limits.second_order(kinds):
         # cad_document_v16.md section 15.6: the order 2 counts, and the unknowns' limit beside the others
         unknowns = cad_limits.unknowns_before_meshing(expected)
@@ -641,6 +643,7 @@ def _estimate_listed(checked, kinds, steps):
         out["time_s"] = _tenths(_coupled_time(once, typical, intervals, *solved))
         out["coupling"] = dict(iterations=typical, iterations_worst=worst,
                                time_worst_s=_tenths(_coupled_time(once, worst, intervals, *solved)))
+    out.update(counted=math.ceil(expected), margin=cad_limits.ESTIMATE_FACTOR)
     if cad_limits.second_order(kinds):
         unknowns = cad_limits.unknowns_before_meshing(share)
         _, part_nodes = cad_limits.before_meshing(share)
