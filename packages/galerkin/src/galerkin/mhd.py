@@ -127,7 +127,7 @@ def _flow_system(problem, start):
     return flow, start
 
 
-def _layers(mesh, problem, field, conductivity):
+def plane_layers(mesh, problem, field, conductivity):
     """The layer counts of the walls, at rest or sliding along themselves, for the part of the field in the plane or,
     without one, for the gradient of the part normal to it: that of its linear interpolant in the cell at the wall.
 
@@ -259,7 +259,7 @@ def _solve(mesh, *, mass_density, dynamic_viscosity, electrical_conductivity, ma
     unknowns = 2*problem.n2+problem.n1+electric.trace_size
     if unknowns > MAX_UNKNOWNS:
         raise ValueError(f"the system has {unknowns} unknowns, above the direct-solve limit of {MAX_UNKNOWNS}")
-    layers = _layers(mesh, problem, used, conductivity)
+    layers = plane_layers(mesh, problem, used, conductivity)
     warn_walls(electric, stacklevel=3)
     try:
         solution = solve_coupled(flow, electric, initial_velocity=start)

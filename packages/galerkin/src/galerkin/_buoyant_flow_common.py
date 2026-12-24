@@ -634,6 +634,10 @@ class CoupledSystem:
                   [dT_du[ft][:, fu], None, A_T[ft][:, ft]]]
         return norm, vector, sp.bmat(blocks, format="csc")
 
+    def factor(self, matrix):
+        """The factorization of a Jacobian."""
+        return splu(matrix, permc_spec="COLAMD")
+
     # time-step hooks: none in the steady system (galerkin.transient_buoyant_flow overrides them)
     def momentum_term(self, part, u_k):
         """An extra term of the part's momentum rows and its scale, or None."""
