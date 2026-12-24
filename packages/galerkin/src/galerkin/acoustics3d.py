@@ -63,6 +63,7 @@ from ._acoustics3d_common import complex_value as _complex_value, face_areas as 
 from ._interior_interfaces3d import Jumps as _Jumps, cut as _cut
 from . import _moving_frame3d
 from ._moving_frame3d import cost as moving_frame_cost
+from ._elimination import Elimination
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
 from . import _thermoviscous
 from ._pivot_check import clearly_regular as _clearly_regular, pivots_accepted as _pivots_accepted
@@ -537,6 +538,10 @@ MAX_MOVING_FRAME_UNKNOWNS = 100_000
 #: on 32 P1 and P2 meshes and judged on 28 others, flat, long and graded cells among them: none above lost more than
 #: 0.1 s, and none below would have gained 0.2 s.
 DISSECTION_COUPLINGS = 6200
+
+
+#: The same limit for the real step matrix of the transient solve.
+TRANSIENT_COUPLINGS = 11000
 
 
 def _dissects(matrix, points):
@@ -1181,8 +1186,11 @@ def solve_acoustic_transient_3d(mesh, *, mass_density, speed_of_sound, time, ini
     k_mat, m_mat = k_mat.tocsr(), m_mat.tocsr()
     step = (m_mat / dt + 0.5 * c_mat + 0.25 * dt * k_mat).tocsc()
     keep = (m_mat / dt - 0.5 * c_mat - 0.25 * dt * k_mat).tocsr()
+    points = (linear if quad is None else quad).nodes
     try:
-        lu = splu(step)
+        lu = Elimination(points, TRANSIENT_COUPLINGS)(splu, step)
+        if lu is None:
+            lu = splu(step)
     except RuntimeError as exc:
         raise ValueError("singular transient acoustic system") from exc
     constant = c_mat @ p - load[0]
