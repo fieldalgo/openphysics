@@ -103,7 +103,7 @@ At 1000 Hz the four open edges add a quarter. Between the two finest meshes the 
 | thickness of the layer over the wavelength (thinner was never tried) | 0.02 | 0.02 |
 | absorption or scattering area below zero | any | any |
 
-An edge is that of a tetrahedron: a cube cut into tetrahedra has a diagonal 1.7 times its side, so 0.3 needs cubes of at most 0.17 wavelengths. The width is the second largest extent of each connected piece of the sample.
+An edge is that of a tetrahedron: a cube cut into tetrahedra has a diagonal 1.7 times its side, so 0.3 needs cubes of at most 0.17 wavelengths. The width is the second largest extent of each connected piece of the sample. **That is not the width of a frame, a ring or an L**, which need your own eye: a frame of 1 × 1 m made of a bar 60 mm wide, 60 Hz, gas elements of 0.22 m beside it, loses 17 to 21 % of its absorption at an angle without a warning.
 
 The sample is here its absorbers, its cloths and plates, and hard faces that are no part of the floor. What the signs guard against, on half spheres of absorber:
 
