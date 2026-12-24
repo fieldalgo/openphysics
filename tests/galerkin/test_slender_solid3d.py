@@ -5,13 +5,14 @@
 The four-node rule is measured on documents in tests/simcase/test_mechanics3d_p1_locking.py. Here: the geometry of the
 rule, and the ten-node rule on a plate it was not chosen from, against the Navier series of a thin plate plus shear.
 """
+from contextlib import nullcontext
 import re
 import warnings
 
 import numpy as np
 import pytest
 
-from galerkin import QuadraticMesh3D, slender_solid3d
+from galerkin import CurvedMesh3D, QuadraticMesh3D, slender_solid3d
 from galerkin.adaptive_elasticity3d import solve_elasticity_adaptive_3d
 from galerkin.buckling3d import solve_linear_buckling_3d
 from galerkin.elasticity3d import solve_elasticity_3d
@@ -103,7 +104,7 @@ def test_each_solid_is_read_alone_and_the_worst_comes_first():
 def test_nonzero_prescribed_displacements_are_supports_and_other_meshes_are_refused():
     mesh = box(10, 1, 1, 10, 1, 1)
     assert len(slender_solids(mesh, prescribed_displacement={k: 1e-6 for k in hold(mesh, 0, 0.0)})) == 1
-    with pytest.raises(TypeError, match="Mesh3D or QuadraticMesh3D"):
+    with pytest.raises(TypeError, match="Mesh3D, QuadraticMesh3D or CurvedMesh3D"):
         slender_solids(mesh.nodes, prescribed_displacement={})
 
 
@@ -205,10 +206,17 @@ def arrays(result):
 OWN = {"modes", "prestressed modes", "modes without a prestress"}
 
 
+def unbuckled(name):
+    """A cube has no buckling load of any meaning, and the two buckling solves refuse it."""
+    return pytest.raises(ValueError, match="linear buckling has no meaning") if "buckling" in name else nullcontext()
+
+
 @pytest.mark.parametrize("name", [name for name in SOLVERS if name not in OWN])
 def test_every_solver_warns_once_where_it_is_called_and_gives_the_same_arrays(name, monkeypatch):
     mesh = box(0.05, 0.01, 0.01, 10, 2, 2)
     clamp = hold(mesh, 0, 0.0)
+    if name == "thermal buckling":
+        clamp.update(hold(mesh, 0, 0.05))                   # a bar that is free to expand does not buckle
     with pytest.warns(LinearTetrahedraLockingWarning, match="too stiff in bending.*at least 6 across") as raised:
         warned = SOLVERS[name](mesh, clamp)
     assert len(raised) == 1 and raised[0].filename == __file__
@@ -218,7 +226,8 @@ def test_every_solver_warns_once_where_it_is_called_and_gives_the_same_arrays(na
             plain = SOLVERS[name](mesh, clamp)
         SOLVERS[name](mesh, hold(mesh, 2, 0.0))             # held on its base: nothing bends
         cube = box(0.01, 0.01, 0.01, 2, 2, 2)
-        SOLVERS[name](cube, hold(cube, 0, 0.0))
+        with unbuckled(name):
+            SOLVERS[name](cube, hold(cube, 0, 0.0))
     a, b = arrays(warned), arrays(plain)
     assert len(a) == len(b) > 0 and all(np.array_equal(x, y) for x, y in zip(a, b))
     with pytest.warns(LinearTetrahedraLockingWarning):      # the block above has ended
@@ -425,3 +434,16 @@ def test_a_very_long_bar_is_refused_for_its_length_not_for_springs_it_does_not_h
     with pytest.raises(ValueError, match="very long, thin solids") as refused:
         solve_connected_elasticity_3d(mesh, prescribed_displacement=hold(mesh, 0, 0.0), **end, **ELASTIC)
     assert "spring" not in str(refused.value)
+
+
+def test_a_curved_mesh_is_read_as_the_straight_one():
+    straight = QuadraticMesh3D(box(1.0, 1.0, 0.01, 4, 4, 1))
+    curved = CurvedMesh3D(straight, straight.nodes[straight.linear_mesh.num_nodes:])
+    held = {key: 0.0 for axis in (0, 1) for value in (0.0, 1.0) for key in hold(straight, axis, value)}
+    found = slender_solids(curved, prescribed_displacement=held)
+    assert found and found == slender_solids(straight, prescribed_displacement=held)
+    for solve, heat in ((solve_elasticity_3d, {}),
+                        (solve_thermoelasticity_3d, dict(temperature=np.full(curved.num_nodes, 310.0), stress_free_temperature=300.0,
+                                                         linear_expansion_coefficient=1e-5))):
+        with pytest.warns(CoarseThinPlateWarning):
+            solve(curved, youngs_modulus=2e11, poisson_ratio=0.3, prescribed_displacement=held, **heat)
