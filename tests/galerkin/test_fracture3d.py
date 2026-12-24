@@ -372,6 +372,29 @@ def test_two_fronts(straight):
     assert np.allclose(factors(both), np.tile(factors(single), 2), atol=1e-12)
 
 
+@pytest.mark.parametrize("ratio, marked", [(-0.015, False), (-0.025, True)])
+def test_a_negative_opening_within_the_mesh_error_is_not_an_overlap(straight, ratio, marked):
+    """K_I of a crack in pure shear is 0 but for the mesh, -1.1 % of the largest |K| in two of eleven cracks measured."""
+    mesh, _result = straight
+    fields = ("displacement", "stress", "applied_force", "reaction_force")
+    opening, shear = (solve_straight(mesh, k, free_ends=True, **MATERIAL) for k in ((1.0, 0, 0), (0, 1.0, 0)))
+
+    def front(factor):
+        both = dataclasses.replace(shear, **{n: getattr(shear, n) + factor * getattr(opening, n) for n in fields})
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            found = _front(both, mesh)
+        k = [getattr(found, f"{m}_stress_intensity_factor") for m in ("opening", "sliding", "tearing")]
+        return found, [w for w in caught if w.category is CrackClosureWarning], np.nanmin(k[0]) / np.nanmax(np.abs(k))
+    low, high = -0.2, 0.1
+    for _ in range(12):                                          # the factor that gives the ratio, whatever the mesh adds
+        middle = (low + high) / 2
+        low, high = (middle, high) if front(middle)[2] < ratio else (low, middle)
+    found, told, reached = front((low + high) / 2)
+    assert reached == pytest.approx(ratio, abs=2e-3)
+    assert bool(told) == found.faces_overlap.any() == marked
+
+
 def test_overlapping_faces_are_marked():
     """N1: pure bending closes half of a circular crack. The quarter body sees the open half; its mirror is closed."""
     mesh = quarter_ellipse(0.25, 6, width=4.0, height=4.0, growth=2.0)
