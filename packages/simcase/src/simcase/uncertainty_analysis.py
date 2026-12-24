@@ -126,8 +126,7 @@ NOT_MADE_WORDS = "the odd-curvature check along {direction} could not be made: a
 SKEW_WORDS = " (an estimate: {names} {verb} skewed)"
 SUPPORT_WORDS = "the step μ ± {h:g} σ of {name} leaves its distribution's support"
 FLAT_WORDS = "the output does not vary at the surrogate's points"
-NO_SLOPE_WORDS = ("the output has no slope at the inputs' means, so the delta method cannot estimate its spread; "
-                  "sample the inputs")
+NO_SLOPE_WORDS = "the slope at the centre is zero, so the delta method gives no spread; sample the inputs"
 FAILED_WORDS = "a surrogate run failed ({roles}); the surrogate is withheld"
 DISAGREE_WORDS = "the delta method disagrees with the samples: {which}"
 RANK_WORDS = "the surrogate and the samples rank {a} and {b} differently"
