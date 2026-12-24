@@ -813,7 +813,7 @@ def march(problem, x, held, *, label, max_steps, stokes_start, growth=1.0, watch
         """``system`` x = b of ``factor_solve``: by nested dissection with diagonal pivots and one step of iterative
         refinement for the larger meshes with ``dissection``; with partial pivoting for the others, and when that
         solution leaves more than 1e-10 of a block's terms."""
-        if dissection and elimination.pays():
+        if dissection and elimination.pays(system):
             try:
                 with np.errstate(all="ignore"):                # a wrong factor may overflow
                     if elimination.order is None:              # the held unknowns' rows are empty, their columns not

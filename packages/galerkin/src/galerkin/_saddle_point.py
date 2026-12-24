@@ -17,7 +17,7 @@ import numpy as np
 import scipy.sparse as sp
 from scipy.sparse.linalg import splu
 
-from .core.dissection import OrderedFactor, nested_dissection
+from .core.dissection import OrderedFactor, layers_across, nested_dissection
 
 # The largest entry of s B relative to the largest entry of A. It sets the pivots and with them the fill, not the
 # accuracy: measured on closed and open cavities to 96 x 96 and boxes to 8^3, the fill is least and flat from 2^-2 to
@@ -35,6 +35,11 @@ _TINY = np.finfo(float).tiny
 #: In 2D the order takes about as long as two factors save at 9,000 unknowns, and one saves it at 12,000 (measured on
 #: regular and distorted meshes): a system is dissected from ALWAYS on, and from REPEATED on after a first solve.
 REPEATED, ALWAYS = 7_000, 12_000
+#: ... when the mesh has this many layers (``core.dissection.layers_across``) across its shorter side, about two for a cell.
+#: On long thin meshes the previous order fills little: with 18 cells across and 39,000 unknowns the factor took as long in either
+#: order, and making the new one as long as two factors; from 24 cells on the factor took about 0.6 of the time or less, and
+#: from 44 on order and factor together about as long as the previous factor or less.
+LAYERS_REPEATED, LAYERS_ALWAYS = 45.0, 90.0
 #: The estimated error of the velocity, relative to the largest speed, from which a solution with diagonal pivots is
 #: replaced by one with partial pivoting: in channels 1e7 times as long as their gap it is ten times further off.
 _DISSECTED_ERROR = 1e-10
@@ -158,7 +163,7 @@ class Elimination:
         self.places = np.column_stack([places, np.zeros((len(places), 3 - places.shape[1]))])
         self.pivot, self.kept, self.tail = pivot, kept, np.asarray(tail, dtype=int)
         self.nodes, self.pressure, self.order, self.solves, self.failed = nodes, pressure, None, 0, False
-        self.least = (REPEATED, ALWAYS) if least is None else least
+        self.least, self.layers = least, None
 
     def order_from(self, matrix):
         """Makes the order from the pattern of ``matrix``, or of one that couples the same unknowns symmetrically."""
@@ -168,11 +173,20 @@ class Elimination:
             order = nested_dissection(matrix[self.kept][:, self.kept], self.places, self.nodes, last=self.pressure)
             self.order = np.concatenate([self.kept[order], self.tail])
 
-    def pays(self):
+    def pays(self, matrix):
         """Whether the next system is worth dissecting; called once for each. Not after one has failed: the caller sets
-        ``failed`` when a solution was not good enough."""
+        ``failed`` when a solution was not good enough. matrix: the system, or the block of its first unknowns."""
         self.solves += 1
-        return not self.failed and len(self.nodes) >= self.least[self.solves == 1]
+        first = self.solves == 1
+        least = ((REPEATED, ALWAYS) if self.least is None else self.least)[first]
+        if self.failed or len(self.nodes) < least:
+            return False
+        if not least:
+            return True
+        if self.layers is None:
+            unknowns = np.arange(min(len(self.places), matrix.shape[0])) if self.kept is None else self.kept
+            self.layers = layers_across(matrix[unknowns][:, unknowns].tocsc(), self.places[:len(unknowns)])[1]
+        return self.layers >= (LAYERS_ALWAYS if first else LAYERS_REPEATED)
 
     def factor(self, splu, matrix):
         """The factor of the CSC ``matrix``; RuntimeError when it is singular. ``splu``: SciPy's, as the calling module
@@ -233,7 +247,7 @@ class Factored:
         self.at_rest = False                    # whether that solution was accepted as a fluid at rest
         self.system = sp.bmat(blocks, format="csc")
         self.condition = None if mean is None else condition
-        self.dissected = self.tried = elimination is not None and elimination.pays()
+        self.dissected = self.tried = elimination is not None and elimination.pays(A)
         if self.dissected:
             try:
                 self.lu = self._factor(lambda matrix: elimination.factor(splu, matrix))

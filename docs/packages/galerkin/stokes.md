@@ -182,7 +182,8 @@ integrands with element-constant `mu`; a callback force is sampled at its points
 loads by 5-point Gauss on each edge. The saddle-point system `[[A, B^T], [B, 0]]` (with the mean
 constraint when needed) is solved by sparse LU followed by two steps of iterative refinement,
 with a normalised residual check (`1e-10`), for momentum and continuity each against its own terms.
-From 12,000 unknowns on (7,000 after a first solve, when a nonlinear or transient solver repeats it) the unknowns are
+From 12,000 unknowns and about 43 cells across the shorter side on (7,000 and about 21 after a first solve, when a nonlinear
+or transient solver repeats it) the unknowns are
 eliminated by nested dissection of the mesh with diagonal pivots, the velocities of a part before its pressures; below,
 and when that solution fails the check or its velocity is estimated to be off by more than `1e-10` of the largest speed
 (in very thin domains diagonal pivots are less accurate), SuperLU orders by COLAMD with partial pivoting, as everywhere before 2026-12-24.
