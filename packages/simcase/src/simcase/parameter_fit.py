@@ -137,14 +137,36 @@ MAX_REASON = 200
 DATA_CURVE = "data"
 #: the code of a fit that strict ends at a run with an unacknowledged warning
 STRICT_CODE = "E-FIT-STRICT"
+#: the warning of a curve whose residuals are correlated in row order (Durbin-Watson, the fit's own null; registration
+#: and amendment 1 of the correlated-residuals study)
+SERIAL_CODE = "W-FIT-CORRELATED"
+#: the fewest rows and effective degrees of freedom of a curve the test is made on
+SERIAL_ROWS = 10
+SERIAL_DOF = 5.0
+#: a curve whose residuals' RMS is at most this many times its output noise (eps |y_model|, RMS) is not tested
+SERIAL_FLOOR = 10.0
+#: above this many rows in all the probability comes from the moments of d (a beta law on [0, 4]), not Imhof's integral
+SERIAL_EXACT_ROWS = 5000
+#: the absolute error Imhof's integral must reach, or the probability is not given
+SERIAL_ERROR = 1e-6
+#: the mark of each interval when a curve is flagged
+CORRELATED_WARNING = "too narrow if the residuals are correlated (W-FIT-CORRELATED)"
+#: the sentence of a flagged curve (amendment 1, item 8: both causes; no claim that it is the noise)
+SERIAL_WORDS = ("the residuals{of} are correlated in row order (Durbin–Watson d = {d:.3g}, lag-1 correlation about "
+                "{phi:.2g}, p = {p:.2g}): either the noise is correlated or the model misses a smooth trend in the "
+                "data; the intervals assume independent residuals and a right model, and are too narrow then")
+#: said beside every tested curve (amendment 1, item 3)
+SERIAL_TAIL_WORDS = ("only positive correlation is tested; negative correlation would make the intervals too wide, "
+                     "not too narrow")
 #: a document fit's words on what its interval leaves out
 INTERVAL_NOTE = ("the interval counts the data's noise only; mesh and time-step error are not in it; fit again on a "
                  "finer mesh (and with a smaller time step) and compare")
 
 _SPEC_KEYS = {"model", "parameters", "data", "level", "absolute_sigma", "jacobian", "starts", "max_evaluations",
-              "tolerance", "max_nodes", "curves", "left_out"}
+              "tolerance", "max_nodes", "curves", "left_out", "accept"}
 _CURVE_KEYS = {"name", "model", "case", "data", "sigma", "weight", "parameters", "left_out"}
 _LEFT_KEYS = {"row", "reason"}
+_ACCEPT_KEYS = {"code", "curve", "reason"}
 _PARAMETER_KEYS = {"name", "path", "lower", "upper", "start"}
 _ROW_KEYS = {"name", "result", "value", "unit", "sigma"}
 _CSV_KEYS = {"csv", "result"}
@@ -2384,6 +2406,7 @@ def _uncertainty(model: _Model, parameters, rows, x, active, jacobian_at, settin
         out["goodness_of_fit"] = {"dof": dof, "chi_square": None, "reduced_chi_square": None, "probability": None,
                                   "residual_standard_deviation": rsd}
     if not free:
+        out["serial"] = _serial(model, rows, J, support, norms, tau, r, model_values, extra, settings, jac)
         if model.v2:
             out["curves"] = _curve_blocks(model, parameters, J, r, model_values, out, settings, jac, free, extra)
         return out
@@ -2419,6 +2442,7 @@ def _uncertainty(model: _Model, parameters, rows, x, active, jacobian_at, settin
             out["correlation"][free[a]][free[b]] = rho
             if a < b and rho is not None and abs(rho) > STRONG_CORRELATION:
                 out["strongly_correlated"].append({"pair": [names[free[a]], names[free[b]]], "correlation": rho})
+    out["serial"] = _serial(model, rows, J, support, norms, tau, r, model_values, extra, settings, jac)
     if model.v2:
         out["curves"] = _curve_blocks(model, parameters, J, r, model_values, out, settings, jac, free, extra)
     return out
@@ -2504,6 +2528,8 @@ class FitResult:
             out["format"] = FORMAT_V2
             out.update(curves=self.curves, left_out=self.left_out, disagreeing=self.disagreeing,
                        warnings=self.warnings, misfit_all=self.misfit_all)
+        elif self.warnings:                           # W-FIT-CORRELATED of the current form
+            out["warnings"] = self.warnings
         return out
 
     def save(self, out) -> Path:
@@ -2557,6 +2583,10 @@ class FitResult:
             lines.append(f"  {words}")
         if (gof or {}).get("sigma_check"):
             lines.append(f"  {gof['sigma_check']}")
+        if self.format != FORMAT_V2:
+            lines.extend(warning_lines(self.warnings))
+        if self.serial_tested():
+            lines.append(f"  {SERIAL_TAIL_WORDS}")
         if self.format == FORMAT_V2:
             lines.append(f"  {left_out_line(self.left_out, len(self.residuals), len(self.curves) > 1)}")
         idf = self.identifiability
@@ -2635,9 +2665,22 @@ class FitResult:
             for name in self.disagreeing:
                 p = next(cv for cv in self.curves if cv["name"] == name)["disagreement"]["probability"]
                 lines.append(f"  {disagree_words(name, p)}")
-        for w in self.warnings:
-            lines.append(f"  warning {w['code']} at {w['path']}: {w['message']}")
+        lines.extend(warning_lines(self.warnings))
         return lines
+
+    def serial_tested(self) -> bool:
+        """Whether any curve's residuals were tested for correlation in row order."""
+        gofs = [self.goodness_of_fit] + [cv.get("goodness_of_fit") for cv in self.curves]
+        return any(((g or {}).get("correlation") or {}).get("tested") for g in gofs)
+
+
+def warning_lines(warnings: list) -> list:
+    """The report's line of each of the fit's own warnings, with its acknowledgement when the spec gives one."""
+    out = []
+    for w in warnings:
+        said = f" (acknowledged: {w['acknowledged']})" if w.get("acknowledged") else ""
+        out.append(f"  warning {w['code']} at {w['path']}{said}: {w['message']}")
+    return out
 
 
 def left_out_line(left_out: list, fitted: int, several: bool) -> str:
@@ -2692,8 +2735,38 @@ def _prepare(spec, model, workers=None):
         _case_conflicts(spec, curves, parameters)
     rows = [r for cv in curves for r in cv.rows]
     settings = _settings(spec, parameters, rows, sum(len(cv.takes) + 1 for cv in curves))
+    settings["accept"] = _accept(spec.get("accept"), curves, "curves" in spec)
     jac = _curve_jacobian(spec, curves)
     return spec, curves, parameters, rows, settings, jac, max_nodes, warnings
+
+
+def _accept(entries, curves: list, several: bool) -> dict:
+    """{curve name, or None for every curve: reason} of the spec's ``accept`` list: the fit's own warnings it
+    acknowledges (W-FIT-CORRELATED only; amendment 1 of the correlated-residuals study, item 2)."""
+    if entries is None:
+        return {}
+    _require(entries, list, "accept", "a list of {\"code\", \"curve\", \"reason\"}")
+    names = [cv.name for cv in curves]
+    out: dict = {}
+    for k, entry in enumerate(entries):
+        at = f"accept[{k}]"
+        _require(entry, dict, at, "an object {\"code\", \"curve\", \"reason\"}")
+        _keys(entry, _ACCEPT_KEYS, at)
+        code = entry.get("code")
+        if code != SERIAL_CODE:
+            raise FitError(f"{at}.code", f"the fit acknowledges only {SERIAL_CODE}; got {code!r} (a document run's "
+                                         "warning is acknowledged with accept in the document)")
+        reason = entry.get("reason")
+        if not isinstance(reason, str) or not reason.strip() or len(reason) > MAX_REASON:
+            raise FitError(f"{at}.reason", f"must say why, in 1 to {MAX_REASON} characters")
+        curve = entry.get("curve")
+        if curve is not None and (not several or curve not in names):
+            raise FitError(f"{at}.curve", f"{curve!r} is not a curve of the spec" if several else
+                           "names a curve, and this spec has none (leave curve out)")
+        if curve in out:
+            raise FitError(at, "acknowledges the same curve twice")
+        out[curve] = reason
+    return out
 
 
 def fit(spec, model=None, workers=None, on_run=None, strict=False) -> FitResult:
@@ -2799,7 +2872,14 @@ def fit(spec, model=None, workers=None, on_run=None, strict=False) -> FitResult:
     at = m.final_linear.get(m.key(best["x"])) if best is not None and best.get("x") is not None else None
     if len(m.curves) > 1 and at is not None:
         jac["linear"] = {cv.name: [parameters[j].name for j in cv.takes if at.get((cv.index, j))] for cv in m.curves}
-    return _result(m, parameters, rows, settings, jac, searches, best, uncertainty, began)
+    result = _result(m, parameters, rows, settings, jac, searches, best, uncertainty, began)
+    if strict:                                        # the fit's own warning, judged at the optimum
+        for w in result.warnings:
+            if w["code"] == SERIAL_CODE and w.get("acknowledged") is None:
+                raise FitError(w["path"].removesuffix(".data"), f"the fitted residuals give the unacknowledged "
+                               f"warning {SERIAL_CODE}: {w['message']}; acknowledge it with accept in the spec, or "
+                               "fit without strict", STRICT_CODE)
+    return result
 
 
 def _misfit(data, sigma, model) -> dict:
@@ -2835,6 +2915,182 @@ def _misfit(data, sigma, model) -> dict:
     return out
 
 
+# -- correlated residuals: Durbin-Watson with the fit's own null (registration and amendment 1 of the study) ------
+
+def _imhof(lam) -> float | None:
+    """P(sum lam_k chi2_1 <= 0) by Imhof's integral; None when the integral does not reach SERIAL_ERROR."""
+    import warnings as _w
+    import numpy as np
+    from scipy import integrate
+    lam = np.asarray(lam, dtype=float)
+    top = float(np.max(np.abs(lam))) if lam.size else 0.0
+    if top == 0.0:
+        return None
+    lam = lam / top
+    lam = lam[np.abs(lam) > 1e-14]
+    if lam.min() >= 0:
+        return 0.0
+    if lam.max() <= 0:
+        return 1.0
+
+    def f(u):
+        if u == 0.0:
+            return 0.5 * float(np.sum(lam))
+        theta = 0.5 * float(np.sum(np.arctan(lam * u)))
+        log_rho = 0.25 * float(np.sum(np.log1p((lam * u) ** 2)))
+        return 0.0 if log_rho > 700 else math.sin(theta) / (u * math.exp(log_rho))
+    with _w.catch_warnings():
+        _w.simplefilter("error", integrate.IntegrationWarning)
+        try:
+            value, error = integrate.quad(f, 0.0, math.inf, limit=1000, epsabs=SERIAL_ERROR / 10, epsrel=0.0)
+        except integrate.IntegrationWarning:
+            return None
+    if not error <= SERIAL_ERROR:
+        return None
+    return float(min(1.0, max(0.0, 0.5 - value / math.pi)))
+
+
+def _difference(x):
+    """D x for the first-difference matrix D ((n-1) x n) of the rows, column by column."""
+    return x[1:] - x[:-1]
+
+
+def _serial_basis(sigma):
+    """(G = L^T A L, the eigenvalues s of sigma kept, or the eigenvalues of G when sigma is a projection) for
+    sigma = L L^T, L = Q sqrt(s) over the eigenvalues above 1e-10 of the largest."""
+    import numpy as np
+    s, q = np.linalg.eigh(sigma)
+    keep = s > 1e-10 * s.max()
+    L = q[:, keep] * np.sqrt(s[keep])
+    DL = _difference(L)
+    G = DL.T @ DL
+    if np.allclose(s[keep], 1.0, rtol=0.0, atol=1e-9):    # a projection: the eigenvalues of G - d I are mu - d
+        return G, s[keep], np.linalg.eigvalsh(0.5 * (G + G.T))
+    return G, s[keep], None
+
+
+def _serial_exact(sigma, d: float, basis=None) -> float | None:
+    """P(e^T A e <= d e^T e) for e ~ N(0, sigma) (A = D^T D): the eigenvalues of L^T (A - d I) L, sigma = L L^T."""
+    import numpy as np
+    G, s, mu = _serial_basis(sigma) if basis is None else basis
+    if mu is not None:
+        return _imhof(mu - d)
+    B = G - d * np.diag(s)
+    return _imhof(np.linalg.eigvalsh(0.5 * (B + B.T)))
+
+
+def _serial_moments(Dc, U, W, H, d: float) -> float:
+    """The same probability from the first two moments of d (a beta law on [0, 4]), for sigma = Dc + Z C Z^T with
+    Z = [U, W], C = [[H, -I], [-I, 0]], from traces only (no n x n matrix)."""
+    import numpy as np
+    from scipy import sparse, stats
+    n, k = U.shape
+    main = np.full(n, 2.0)
+    main[0] = main[-1] = 1.0
+    A = sparse.diags([main, -np.ones(n - 1), -np.ones(n - 1)], [0, 1, -1], format="csr")
+    I = sparse.identity(n, format="csr")
+    Dm = sparse.diags(Dc, format="csr")
+    Z = np.hstack([U, W])
+    C = np.block([[H, -np.eye(k)], [-np.eye(k), np.zeros((k, k))]])
+
+    def tr1(X):
+        return float((X @ Dm).diagonal().sum() + np.trace(C @ (Z.T @ (X @ Z))))
+
+    def tr2(X, Y):
+        XDY, YDX = X @ Dm @ Y, Y @ Dm @ X
+        return float((XDY @ Dm).diagonal().sum() + np.trace(C @ (Z.T @ (YDX @ Z)))
+                     + np.trace(C @ (Z.T @ (XDY @ Z))) + np.trace(C @ (Z.T @ (Y @ Z)) @ C @ (Z.T @ (X @ Z))))
+    mu_n, mu_d = tr1(A), tr1(I)
+    var_n, var_d = 2 * tr2(A, A), 2 * tr2(I, I)
+    # E d = E N / E D and E d^2 = E N^2 / E D^2: exact when sigma is a projection (d is then independent of D)
+    mean = mu_n / mu_d
+    second = (var_n + mu_n ** 2) / (var_d + mu_d ** 2)
+    var = second - mean ** 2
+    m1, v = mean / 4, var / 16
+    if not (0 < m1 < 1 and v > 0):
+        return 1.0 if d >= mean else 0.0
+    c = m1 * (1 - m1) / v - 1
+    return float(stats.beta.cdf(d / 4, m1 * c, (1 - m1) * c))
+
+
+def _serial(model: "_Model", rows, J, support: list, norms, tau: float, r, model_values, extra, settings: dict,
+            jac: dict, moments: bool | None = None) -> list:
+    """Each curve's Durbin-Watson test in row order against the fit's own linearized null, with Holm's step-down over
+    the tested curves; {curve, order, d, phi, probability, method, tested, reason, flagged} each. The null projects
+    onto the columns the fit moves at the optimum: the visible parameters not at a bound (``support``), their
+    directions below ``tau`` dropped (amendment 5e's truncation)."""
+    import numpy as np
+    m = len(r)
+    if model.single:
+        sw, var = np.ones(m), np.ones(m)
+    else:
+        sw = np.sqrt(model.row_weight())
+        var = np.ones(m)
+        if extra is not None and extra.get("scale") is not None and not settings["absolute"]:
+            rc0 = model.row_curve()
+            for cv, s2 in zip(model.curves, extra["scale"]):
+                var[rc0 == cv.index] = s2
+    u = r / sw
+    if support:
+        cols = list(support)
+        Jn = J[:, cols] / norms[cols]
+        A = _truncated(Jn, tau)[0]
+        U = (Jn / sw[:, None]) @ A                    # the fit's projection P = U V^T (sigma-scaled rows)
+        V = Jn * sw[:, None]
+    else:
+        U = V = np.zeros((m, 0))
+    H = V.T @ (V * var[:, None])
+    y = np.array([row.value_si for row in rows])
+    rc = model.row_curve()
+    exact = (m <= SERIAL_EXACT_ROWS) if moments is None else not moments
+    out = []
+    for cv in model.curves:
+        idx = np.flatnonzero(rc == cv.index)
+        entry = {"curve": cv.name, "order": "rows", "d": None, "phi": None, "probability": None,
+                 "method": "exact" if exact else "moments", "tested": False, "reason": None, "flagged": False}
+        out.append(entry)
+        e = u[idx]
+        n = idx.size
+        dof = float(n - np.sum(U[idx] * V[idx]))
+        noise = jac["output_noise"] if model.single else cv.noise
+        rms = float(np.sqrt(np.mean((model_values[idx] - y[idx]) ** 2))) if n else 0.0
+        floor = noise * float(np.sqrt(np.mean(model_values[idx] ** 2))) if n else 0.0
+        if n < SERIAL_ROWS:
+            entry["reason"] = f"fewer than {SERIAL_ROWS} rows"
+            continue
+        if dof < SERIAL_DOF:
+            entry["reason"] = f"fewer than {SERIAL_DOF:g} degrees of freedom"
+            continue
+        if not rms > SERIAL_FLOOR * floor:
+            entry["reason"] = "the residuals are at the model's output noise"
+            continue
+        d = float(np.sum(_difference(e) ** 2) / np.sum(e ** 2))
+        entry.update(d=d, phi=1.0 - d / 2)
+        Uc, Wc, Dc = U[idx], V[idx] * var[idx][:, None], var[idx]
+        if exact:
+            sigma = np.diag(Dc) - Wc @ Uc.T - Uc @ Wc.T + Uc @ H @ Uc.T
+            p = _serial_exact(0.5 * (sigma + sigma.T), d)
+        else:
+            p = _serial_moments(Dc, Uc, Wc, H, d)
+        if p is None:
+            entry["reason"] = "the probability did not converge"
+            continue
+        entry.update(probability=p, tested=True)
+    tested = sorted((e["probability"], k) for k, e in enumerate(out) if e["tested"])
+    for rank, (p, k) in enumerate(tested):              # Holm's step-down at MISFIT_PROBABILITY over the tested curves
+        if p < MISFIT_PROBABILITY / (len(tested) - rank):
+            out[k]["flagged"] = True
+        else:
+            break
+    return out
+
+
+def serial_words(entry: dict, several: bool) -> str:
+    """The sentence of a flagged curve (SERIAL_WORDS)."""
+    return SERIAL_WORDS.format(of=f" of curve {entry['curve']}" if several else "", d=entry["d"], phi=entry["phi"],
+                               p=entry["probability"])
+
+
 def _result(m: _Model, parameters, rows, settings, jac, searches, best, unc, began) -> FitResult:
     import numpy as np
     failed = next((s for s in searches if s["status"] == "run_failed"), None)
@@ -2854,6 +3110,17 @@ def _result(m: _Model, parameters, rows, settings, jac, searches, best, unc, beg
         at_bound = any(side != 0 for side in unc["side"])
         if at_bound:
             warning = f"with an estimate at a bound the interval is not a {settings['level'] * 100:g} % one"
+    serial = (unc or {}).get("serial") or []
+    several = len(m.curves) > 1
+    serial_warnings = []
+    for c, entry in enumerate(serial):
+        if entry["flagged"]:
+            reason = settings.get("accept", {}).get(entry["curve"] if several else None,
+                                                    settings.get("accept", {}).get(None))
+            serial_warnings.append({"code": SERIAL_CODE, "path": f"curves[{c}].data" if several else "data",
+                                    "message": serial_words(entry, several), "acknowledged": reason})
+    if serial_warnings:                               # amendment 1, item 6: the intervals are marked too
+        warning = CORRELATED_WARNING if warning is None else f"{warning}; {CORRELATED_WARNING}"
     x = best["x"] if best is not None and failed is None else None
     for j, p in enumerate(parameters):
         entry = {"name": p.name, "path": p.path, "unit": p.unit, "value": None, "value_si": None, "text": None,
@@ -2978,6 +3245,12 @@ def _result(m: _Model, parameters, rows, settings, jac, searches, best, unc, beg
             elif c < len(blocks) and blocks[c].get("goodness_of_fit") is not None:
                 blocks[c]["goodness_of_fit"].update(runs=found["runs"], explained=found["explained"],
                                                     misfit=found["words"])
+        for c, entry in enumerate(serial):
+            shown = {k: v for k, v in entry.items() if k != "curve"}
+            if len(m.curves) == 1:
+                unc["goodness_of_fit"]["correlation"] = shown
+            elif c < len(blocks) and blocks[c].get("goodness_of_fit") is not None:
+                blocks[c]["goodness_of_fit"]["correlation"] = shown
         for gof in [unc["goodness_of_fit"]] + [b["goodness_of_fit"] for b in blocks if b.get("goodness_of_fit")]:
             p = gof.get("probability")
             gof["sigma_check"] = TOO_GOOD_WORDS.format(p=p) if p is not None and p > TOO_GOOD_PROBABILITY else None
@@ -2995,7 +3268,7 @@ def _result(m: _Model, parameters, rows, settings, jac, searches, best, unc, beg
                      {"total_seconds": total, "run_seconds": m.run_seconds,
                       "probe": getattr(m, "probe_seconds", 0.0)}, document,
                      {} if unc is None else unc["identifiability"], None if unc is None else unc["goodness_of_fit"], warning,
-                     FORMAT_V2 if m.v2 else FORMAT, blocks, left_out, disagreeing, list(m.warnings), documents,
+                     FORMAT_V2 if m.v2 else FORMAT, blocks, left_out, disagreeing, list(m.warnings) + serial_warnings, documents,
                      m.warnings_list(x), INTERVAL_NOTE if any(cv.function is None for cv in m.curves) else None,
                      misfit_all)
 

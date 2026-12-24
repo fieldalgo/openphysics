@@ -51,6 +51,7 @@ A model may instead be a Python callable, `fit(spec, model=f)`: `f({name: SI flo
 | `max_nodes` | the node limit each run of a region model meshes under (default 50,000; `null` for none) |
 | `curves` | in place of `model` and `data`: several measured curves; see [Several curves](#several-curves) |
 | `left_out` | points left out of `data`, each with its reason; see [Points left out](#points-left-out) |
+| `accept` | the fit's own warnings acknowledged for `strict`: `[{"code": "W-FIT-CORRELATED", "curve": name (optional), "reason": text}]`; see [Residuals correlated in row order](#residuals-correlated-in-row-order) |
 
 - **A parameter's `path`** is a physics value or a material value that [`sweep_point`](sweep_point.md)
   takes: one quantity of a physics entry (`physics.heat.inward_heat_flux.right`) or a scalar property
@@ -222,6 +223,7 @@ With J the Jacobian of r in SI parameters at the optimum, m rows and n parameter
     local minimum or a wrong model; try other starts" in the report and in `misfit`. A frequency fitted to
     sin(15 t) from a start of 5 ends at a local minimum, w = 5.10 [4.58, 5.62]: its signs look random (runs p =
     0.65), but R² = −0.81. Neither check can prove a fit right.
+  - `correlation`: the test of correlation in row order, below.
 - **The polish.** Trust-region reflective stops short of a bound it approaches, so after the search up to three
   Gauss–Newton steps are taken from its end, the parameters at a bound set on it and held; a step is kept only when
   it lowers the cost (for a linear model the first reaches the constrained optimum). `starts` keeps each search's own
@@ -292,6 +294,50 @@ outside (0, 1), a step or noise level out of range, fewer rows than parameters (
 `data.result` by their place when its row count (rows left out included) is not that list's length: one row lost
 would shift every row after it (`E-CONTRACT` at `data.csv`, with both counts).
 
+## Residuals correlated in row order
+
+The intervals assume independent residuals. A finely sampled time series or profile breaks that: neighbouring
+residuals are positively correlated, and the intervals are too narrow. For the line y = a + b t on 200 evenly spaced
+points with AR(1) noise of lag-1 correlation 0.8, the 95 % interval of b covers the truth in about half the draws
+(0.501 in closed form). So each curve's residuals are tested, in row order, and a curve that fails is flagged. No
+corrected interval is given.
+
+- **The statistic.** Durbin–Watson d = Σ (e_i − e_{i−1})² / Σ e_i² over the curve's fitted rows, where e_i is the
+  weighted residual (r_i / σ_i, or the residual over the curve's scale without σ). `phi` = 1 − d / 2 estimates the
+  lag-1 correlation. The order is the data order: the JSON list's, or the CSV's rows. Rows left out are removed and
+  the rest keep their order, and no difference crosses from one curve to the next. The spec has no time or position
+  column.
+- **The probability.** p = P(d ≤ d observed) under the fit's own linearized null: the residuals are the noise
+  projected off the columns the fit moves at the optimum. Those are the visible parameters not at a bound, with
+  amendment 5e's dropped directions truncated. p is exact by Imhof's integral up to 5,000 rows in all. Above that it
+  comes from the first two moments of d (a beta law on [0, 4]), which at 4,000–5,000 rows agrees with the exact p
+  within 10 % (gate C13). `method` says which was used.
+- **When a curve is tested.** It needs at least 10 rows and 5 effective degrees of freedom, and residuals above the
+  model's output noise: their RMS must be more than 10 × that of ε |ŷ_i|. Exact data would otherwise be judged on
+  solver rounding. `tested` and `reason` say why a curve is not tested.
+- **The decision.** Only the lower tail is used, so only positive correlation is tested: negative correlation would
+  make the intervals too wide, not too narrow. A curve is flagged when p < 0.01; with several curves, by Holm's
+  step-down over the tested curves.
+- **What a flag does.** The curve's `goodness_of_fit.correlation` (`order`, `d`, `phi`, `probability`, `method`,
+  `tested`, `reason`, `flagged`) records it. The fit's `warnings` get `{"code": "W-FIT-CORRELATED", "path": "data"
+  or "curves[c].data", "message", "acknowledged"}`. The message reads:
+
+  "the residuals [of curve B] are correlated in row order (Durbin–Watson d = …, lag-1 correlation about …, p = …):
+  either the noise is correlated or the model misses a smooth trend in the data; the intervals assume independent
+  residuals and a right model, and are too narrow then"
+
+  A wrong model gives correlated residuals too, so the message does not say which cause it is. For a quadratic
+  truth fitted by a line (white noise, gate C14) this warning, the runs test, and the χ² misfit sentence all fire,
+  while R² stays near 1. Every interval is marked "too narrow if the residuals are correlated (W-FIT-CORRELATED)" in
+  `interval_warning`, after the bound sentence when there is one ("; " between them). The status stays `converged`,
+  and the estimates and intervals are unchanged. The report adds, whenever a curve was tested, "only positive
+  correlation is tested; negative correlation would make the intervals too wide, not too narrow".
+- **Strict and accept.** `fit(..., strict=True)` ends a fit with an unacknowledged `W-FIT-CORRELATED` with
+  `FitError` (code `E-FIT-STRICT`, path `data` or `curves[c]`), after the search, since the test needs the optimum.
+  The spec's `accept` acknowledges it, for one curve or for all, with a reason: `[{"code": "W-FIT-CORRELATED",
+  "curve": "B", "reason": "the bench drifts"}]`. `accept` takes no other code; a document run's warnings are
+  acknowledged in the document.
+
 ## Checks and differences without a fit
 
 For a front end (Studio's [fit page](studio_fit.md) uses only these and `fit`):
@@ -303,7 +349,8 @@ For a front end (Studio's [fit page](studio_fit.md) uses only these and `fit`):
   `combine(f0, values)` and the one-sided mask.
 - `fit_read(summary, result)`: a data row's `(value, unit)` in a run's summary.
 - `fit(..., on_run=f)`: `f(point, summary)` after each document run (`summary` `None` for a failed run).
-- `fit(..., strict=True)`: refuse a run with a warning the document does not acknowledge (above).
+- `fit(..., strict=True)`: refuse a run with a warning the document does not acknowledge, and a fit whose residuals
+  are correlated in row order unless the spec's `accept` acknowledges it (above).
 
 ## Several curves
 
@@ -540,3 +587,25 @@ gates registered with their thresholds before the code. Numbers under SkylakeX (
 M19 (b), why the model is not said to fit none of the curves: curve B alone fits within its own noise (own probability 0.049), since a and b of one curve absorb much of the missing offset; only curve A does not (3.3e-4).
 
 M22, the same clause on held-out draws: curve A alone fits within its own noise (own probability 0.0145, above the 0.01 of `MISFIT_PROBABILITY`); curve B does not (0.0015).
+
+### Residuals correlated in row order
+
+Tested in [`tests/simcase/test_fit_correlated.py`](../../../tests/simcase/test_fit_correlated.py). The gates were
+registered with their thresholds before the code; the default draw counts were reduced post hoc to fit the 20 s
+budget, and every registered count runs in the slow set. Each reference is computed in the test: d from the result's
+residuals, and p from a Monte Carlo of the same ratio under a projection built from the model's analytic Jacobian.
+
+| Gate | Check | Threshold | Measured (SkylakeX and Haswell alike) |
+|---|---|---|---|
+| C1a | d and φ̂ against the direct formula on 12 configurations (1–4 linear parameters, an exponential, a parameter at its bound, a product, heteroscedastic σ, no σ, two curves with weights, two curves with their own scales, rows left out) | 1e-12 relative | met in all 12 |
+| C1b | p against a Monte Carlo of the same ratio (10⁵ draws) on the 12 configurations | 3 binomial SD + 1e-4 | met in all 12 |
+| C2 | reference: y = a + b t, n = 200, AR(1) φ = 0.8, σ 0.05 given: coverage of b's 95 % interval; SD of b̂ / reported SE; without σ; white-noise control | closed form 0.501 ± 3 SD and below 0.70; 2.90 ± 10 %; below 0.70; 0.95 ± 3 SD | 501 of 1000 (100 of 200; 27 of 50); 2.928 (2.917 at 200 draws); 519 of 1000; control 944 of 1000 |
+| C3 | false alarms on white noise: the line (n = 50, 200), y = a exp(−b t), y = a b x + 0.1 a x² (n = 100), with σ and without | at most 19 of 1000 each (line also at least 1), 58 of 4000 together | line 10, 5, 14, 15; exponential 11, 6; product model 10 and 10 of 999 converged; together 42 of 3999 |
+| C4 | detection: φ = 0.5, n = 100 (line, exponential); φ = 0.6, n = 200; φ = 0.3 reported | at least 380 of 400; 396 of 400 | 398 and 395 of 400; 400 of 400; φ = 0.3: 289 of 400 (0.72) |
+| C5 | 200 seeded random linear problems (1–4 parameters, 1–3 curves, σ or not, rows left out) | d 1e-12; p within 3 SE + 1e-4 of a 2·10⁴-draw Monte Carlo; `tested` by the rule | met in all 200 |
+| C6 | JSON against CSV; left out against deleted; reversed order | bit for bit; bit for bit; d within 1e-12 | met |
+| C7 | two curves, A AR(1) φ = 0.6, B white; Holm on white noise for 2, 3, 5 curves with and without σ; no difference across a boundary | A at least 396 of 400, B at most 9; each at most 19 of 1000; d per curve within 1e-12 | A 400, B 5; 8, 15, 6, 8, 11, 11 of 1000; met |
+| C8 | strict and accept: a callable, two curves, a slab document | `E-FIT-STRICT` with curve, d and p; accepted with its reason; refusals of `accept` at their paths | met |
+| C9 | exact data, a document's solver noise, too few rows or degrees of freedom | not tested, with the reason; no warning | met |
+| C13 | the moment approximation against the exact p at 4,000 and 5,000 rows (line, exponential, two curves) | within 10 % for p in [1e-4, 0.1] | largest deviation about 1 % (two curves); about 1e-5 for one curve |
+| C14 | a quadratic truth fitted by a line, white noise σ 0.02, n = 100 | the warning, naming both causes | fired (d 0.428); the runs test fired (p 2.3e-10), the χ² misfit fired (p 9.4e-48), R² = 0.9966 did not |

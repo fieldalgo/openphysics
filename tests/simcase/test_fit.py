@@ -605,7 +605,7 @@ def offset_line(v):
 
 def test_f16_near_a_bound_the_other_interval_keeps_its_coverage_and_the_flag_is_given():
     rng = np.random.default_rng(0)
-    covered, at_bound, reaching = 0, 0, 0
+    covered, at_bound, reaching, correlated = 0, 0, 0, 0
     for _ in range(200):
         y = 0.02 + 1.0 * X16 + rng.normal(0, 0.05, X16.size)
         result = fit({"parameters": [{"name": "a", "lower": 0, "upper": 1, "start": 0.5},
@@ -630,13 +630,17 @@ def test_f16_near_a_bound_the_other_interval_keeps_its_coverage_and_the_flag_is_
             reaching += reaches
             assert ("interval reaches the lower bound" in a["flags"]) == reaches
             assert a["interval_reaches"] == (["lower"] if reaches else [])
-            assert result.interval_warning is None
+            # no bound sentence; a draw whose residuals are flagged as correlated in row order carries only that
+            # mark (post hoc, amendment 2 of the correlated-residuals study: a false alarm at its 1 % level)
+            correlated += result.interval_warning is not None
+            assert result.interval_warning in (None, driver.CORRELATED_WARNING)
             if reaches:
                 assert "interval reaches the lower bound" in result.report()
                 assert result.as_dict()["parameters"][0]["interval_reaches"] == ["lower"]
     # registered: the coverage of b at least 92 %. Registered, not met: 183 of 200 (91.5 %), printed, not
     # asserted, as registered-not-met criteria are (the draws with a at its bound cover 47 of 57)
-    print(f"F16 coverage of b: {covered / 200:.3f}" + (" (registered, not met: < 0.92)" if covered / 200 < 0.92 else ""))
+    print(f"F16 coverage of b: {covered / 200:.3f}" + (" (registered, not met: < 0.92)" if covered / 200 < 0.92 else "")
+          + f"; flagged as correlated in row order: {correlated} of {200 - at_bound}")
 
 
 
