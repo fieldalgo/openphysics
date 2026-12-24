@@ -9,10 +9,11 @@ import pytest
 from scipy import sparse
 from scipy.sparse.linalg import splu
 
-from galerkin import _elasticity3d, _elimination, _thermal3d, acoustics3d, buckling3d, hyperelasticity3d, structural_harmonic3d
+from galerkin import _elasticity3d, _elimination, _thermal3d, _topology, acoustics3d, buckling3d, hyperelasticity3d, structural_harmonic3d
 from galerkin.core import cholesky
 from galerkin.elasticity3d import solve_elasticity_3d
 from galerkin.mesh3d import box_mesh
+from galerkin.topology_optimization3d import optimize_compliance_3d
 from galerkin.transient_heat3d import solve_transient_heat_3d
 
 
@@ -65,15 +66,23 @@ def _buckling(cells):
             traction={"x1": (-1e6, 0.0, 0.0)})
 
 
+def _topology_run(cells):
+    mesh = box_mesh(1.0, 0.9, 0.8, cells, cells, cells)
+    return optimize_compliance_3d(mesh, youngs_modulus=2e11, poisson_ratio=0.3, prescribed_displacement=_end(mesh, 0.0),
+                                  traction={"x1": (0.0, 0.0, -1e6)}, volume_fraction=0.4, filter_radius=0.2,
+                                  iteration_limit=2)
+
+
 #: solve, the module that factors and the name it uses, large and small cells per side, factors, the former ordering
 CASES = {"static": (_static, _elasticity3d, "_scipy_splu", 10, 6, 1, "MMD_AT_PLUS_A"),
+         "topology": (_topology_run, _topology, "splu", 10, 5, 3, "MMD_AT_PLUS_A"),
          "buckling": (_buckling, buckling3d, "splu", 10, 6, 1, "default"),
          "hyperelastic": (_hyperelastic, hyperelasticity3d, "splu", 10, 6, None, "default"),
          "harmonic": (_harmonic, structural_harmonic3d, "splu", 9, 6, 2, "default"),
          "sound": (_sound, acoustics3d, "splu", 17, 9, 1, "default"),
          "heat": (_heat, _thermal3d, "_scipy_splu", 23, 9, 2, "MMD_AT_PLUS_A")}
 #: those with positive definite matrices, factored by dense fronts (core.cholesky), not by SuperLU in the same order
-DEFINITE = {"static", "buckling"}
+DEFINITE = {"static", "buckling", "topology"}
 
 
 def _watch(monkeypatch, module, name, fail=None):
