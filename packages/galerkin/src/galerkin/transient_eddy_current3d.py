@@ -77,6 +77,11 @@ _SCHEMES = ("bdf2", "backward_euler")
 DISSECTION_LAYERS, DISSECTION_COUPLINGS = 14, 10500
 
 
+def _same(a, b):
+    """Whether two CSC matrices store the same entries and values."""
+    return all(np.array_equal(getattr(a, part), getattr(b, part)) for part in ("indptr", "indices", "data"))
+
+
 def _dissects(matrix, points):
     layers, couplings = cross_section(matrix, points)
     return layers >= DISSECTION_LAYERS and couplings >= DISSECTION_COUPLINGS
@@ -510,6 +515,7 @@ def _solve(mesh, *, time, electrical_conductivity, relative_permeability, flux_w
                 return lu
         return splu(system, permc_spec="MMD_AT_PLUS_A")
 
+    tangent = []                         # the last Newton matrix and its LU
     lus = {}
 
     def factor(c):
@@ -592,8 +598,12 @@ def _solve(mesh, *, time, electrical_conductivity, relative_permeability, flux_w
             rows = [[b for b, keep in zip(r, (True, bool(cc), bool(kv))) if keep] for r in rows]
             system = sp.bmat(rows, format="csc") if (cc or kv) else Tc.tocsc()
             rhs = np.concatenate([-grad[cot], np.zeros(len(cc) + len(kv))])
-            lu = factorized(system)
-            return _mesh_holes3d.checked(system, lu.solve(rhs), rhs)[:len(cot)]
+            # a step starts from the last state of the step before, whose tangent was factored last: with the same
+            # step coefficient its first tangent is that one, and in a steady state so is every other
+            if not tangent or not _same(tangent[0], system):
+                tangent.clear()                          # released before the next one is built: at most one is held
+                tangent.extend((system, factorized(system)))
+            return _mesh_holes3d.checked(system, tangent[1].solve(rhs), rhs)[:len(cot)]
 
         y = start.copy()
         y[we] = x[we]
