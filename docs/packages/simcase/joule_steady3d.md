@@ -330,3 +330,5 @@ terminal touches runs in both, with the current of one of 1e12 S/m (refused unti
   its neighbours (a void region in series leaves no conducting path).
 - The meshloom and builder routes are experimental, as for `thermal.steady3d`. Studio's 3D view
   draws and meshes the geometry but does not run the kind, and `simcase export` refuses the layout.
+
+[Published problems as documents](published_problems.md) compares this page's documents with published values.

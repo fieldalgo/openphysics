@@ -300,3 +300,5 @@ galerkin의 [검사를 거친 반복](../galerkin/electric_steady3d.md#반복으
   위 문구). 절연 영역의 전도도는 이웃과 1e14 안으로 두십시오(직렬인 void 영역은 전도 경로를 남기지 않음).
 - meshloom과 builder 경로는 `thermal.steady3d`처럼 실험 단계입니다. Studio의 3D 보기는 형상을 그리고
   메시하지만 이 종류를 실행하지는 않고, `simcase export`는 이 배치를 거부합니다.
+
+[공개된 문제를 문서로 풀기](published_problems.md)에서 이 쪽의 문서를 공개된 값과 비교합니다.

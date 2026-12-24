@@ -1,0 +1,64 @@
+{
+  "openphysics": "0.3",
+  "name": "Bare steel wire heated by its current",
+  "geometry": {
+    "version": 1,
+    "components": {
+      "wire": {
+        "dimension": "3d",
+        "length_unit": "mm",
+        "domain": {
+          "xmin": -10,
+          "xmax": 10,
+          "ymin": -10,
+          "ymax": 10,
+          "zmin": 0,
+          "zmax": 25.4
+        },
+        "background": {
+          "material": null
+        },
+        "features": [
+          {
+            "name": "wire",
+            "type": "cylinder",
+            "cx": 0,
+            "cy": 0,
+            "r": 9.525,
+            "zmin": 0,
+            "zmax": 25.4,
+            "material": "steel"
+          }
+        ]
+      }
+    }
+  },
+  "materials": {
+    "steel": {
+      "electrical_conductivity": "10693875.441345198 S/m",
+      "thermal_conductivity": "22.499550662828085 W/(m K)"
+    }
+  },
+  "physics": {
+    "joule": {
+      "type": "joule.steady3d",
+      "prescribed_electric_potential": {
+        "z0": "8.333333333333333 mV",
+        "z1": "0 V"
+      },
+      "convection": {
+        "wire.side": {
+          "heat_transfer_coefficient": "28.391316705567434 W/(m^2 K)",
+          "ambient_temperature": "294.2611111111111 K"
+        }
+      }
+    }
+  },
+  "mesh": {
+    "element_size": "2.0 mm"
+  },
+  "results": {
+    "save_fields": true,
+    "plots": false
+  }
+}

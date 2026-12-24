@@ -1,0 +1,78 @@
+{
+  "openphysics": "0.3",
+  "name": "Shielded microstrip line",
+  "geometry": {
+    "version": 1,
+    "components": {
+      "line": {
+        "dimension": "2d",
+        "length_unit": "cm",
+        "depth": null,
+        "domain": {
+          "xmin": -5,
+          "xmax": 5,
+          "ymin": 0,
+          "ymax": 10
+        },
+        "background": {
+          "material": "air"
+        },
+        "features": [
+          {
+            "name": "substrate",
+            "type": "rect",
+            "x": -5,
+            "y": 0,
+            "w": 10,
+            "h": 1,
+            "material": "substrate"
+          },
+          {
+            "name": "strip",
+            "type": "rect",
+            "x": -0.5,
+            "y": 1,
+            "w": 1,
+            "h": 0.02,
+            "material": null
+          }
+        ]
+      }
+    }
+  },
+  "materials": {
+    "air": {
+      "relative_permittivity": 1
+    },
+    "substrate": {
+      "relative_permittivity": 10
+    }
+  },
+  "physics": {
+    "field": {
+      "type": "em.electrostatics2d",
+      "prescribed_electric_potential": {
+        "outer": "1.5 V",
+        "bottom": "0.5 V",
+        "top": "0.5 V",
+        "left": "0.5 V",
+        "right": "0.5 V"
+      }
+    }
+  },
+  "mesh": {
+    "element_size": "0.4 cm",
+    "controls": [
+      {
+        "select": "outer",
+        "near": "0.01 cm",
+        "far": "0.4 cm",
+        "refinement_distance": "3 cm"
+      }
+    ]
+  },
+  "results": {
+    "save_fields": true,
+    "plots": false
+  }
+}

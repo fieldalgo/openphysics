@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Published problems as documents: run each published_*.json of this folder and compare it with its source.
 
-    python examples/simcase/published_problems.py                        # every quick document, about 5 minutes
+    python examples/simcase/published_problems.py                        # every quick document, about 8 minutes
     python examples/simcase/published_problems.py felix_brick --fine     # one document on its fine mesh
 
 docs/packages/simcase/published_problems.md gives the sources, the bounds and the results of the fine meshes.
@@ -177,6 +177,124 @@ def freezing_square(document, fields, result):
 
 #: document: (its values, {value: (published, unit, bound)}, change to its fine mesh or None, seconds as shipped).
 #: A bound is a share of the published value, or a number with the unit if it is a string.
+def triangle_values(fields, values, points):
+    """A linear field at points of a triangle mesh."""
+    nodes, cells = fields["node_coordinates"], fields["triangles"]
+    corner = nodes[cells]
+    inverse = np.linalg.inv((corner[:, 1:] - corner[:, :1]).transpose(0, 2, 1))
+    out = []
+    for point in np.atleast_2d(points):
+        weight = np.einsum("tij,tj->ti", inverse, point - corner[:, 0])
+        weight = np.column_stack([1 - weight.sum(axis=1), weight])
+        cell = int(np.argmax(weight.min(axis=1)))
+        out.append(float(weight[cell] @ values[cells[cell]]))
+    return out
+
+
+def slot_conductor(document, fields, result):
+    potential, last = fields["magnetic_vector_potential"]/(4e-7*math.pi), len(fields["magnetic_vector_potential"]) - 1
+    points = [(0.5e-3, 0.0), (0.5e-3, 3e-3), (0.5e-3, 6e-3)]
+    return {f"potential at {y} mm, {name} period": value for name, k in (("3/4", 3*last//4), ("1", last))
+            for y, value in zip((0, 3, 6), triangle_values(fields, potential[k], points))}
+
+
+def microstrip(document, fields, result):
+    return {"capacitance": result.summary()["charge_per_depth"]["outer"]["value"]*1e12}       # 1 V between strip and shield
+
+
+def flat_bars(document, fields, result):
+    corner = fields["node_coordinates"][fields["triangles"]]
+    a, b = corner[:, 1] - corner[:, 0], corner[:, 2] - corner[:, 0]
+    area = abs(a[:, 0]*b[:, 1] - a[:, 1]*b[:, 0])/2
+    force, left = -fields["current_density"]*fields["magnetic_flux_density"][:, 1]*area, corner[:, :, 0].mean(axis=1) < 0
+    return {"force on the left bar": float(force[left].sum()*1e3), "force on the right bar": float(-force[~left].sum()*1e3)}
+
+
+def piezoelectric_strip(document, fields, result):
+    nodes = fields["node_coordinates"]*1e3
+    middle = (nodes[:, 0] > 2.499) & (nodes[:, 0] < 3.501) & (abs(nodes[:, 2] - 0.5) < 1e-6)
+    bend = np.polyfit(nodes[middle, 0], fields["displacement"][middle, 2]*1e3, 2)[0]
+    return {"voltage from the face to the middle": float(-fields["electric_potential"][middle].mean()), "curvature": float(2e3*bend)}
+
+
+def strip_load_consolidation(document, fields, result):
+    pressure, tenth = fields["pore_pressure"]/1e5, (len(fields["time"]) - 1)//10
+    depths, times = (1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5), (0.01, 0.02, 0.03, 0.05, 0.09, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1)
+    values = triangle_values(fields, pressure[tenth], [(0.0, -z) for z in depths])
+    return ({f"depth {z}": value for z, value in zip(depths, values)}
+            | {f"time {t}": triangle_values(fields, pressure[round(10*tenth*t)], [(0.0, -0.5)])[0] for t in times})
+
+
+def current_heated_wire(document, fields, result):
+    nodes, warm = fields["node_coordinates"], fields["temperature"]*1.8 - 459.67 - 70         # over the air, in degF
+    radius = np.hypot(nodes[:, 0], nodes[:, 1])
+    return {"rise of the centre": float(warm.max()), "rise of the surface": float(warm[abs(radius - 9.525e-3) < 1e-6].mean()),
+            "heat": float(result.balance()["joule_power"]/25.4e-3*3.412142*0.3048)}
+
+
+RECHARGE = {2: {29.2: 75.8, 99.5: 69.3}, 3: {1.2: 100.2, 69.6: 92.3, 170.2: 76.0}, 4: {1.2: 110.9, 69.6: 100.1, 130.0: 88.5, 169.5: 83.2},
+            8: {0.6: 122.3, 9.8: 122.0, 36.2: 118.8, 69.5: 112.2, 130.1: 99.6, 170.0: 92.6}}       # hours: {x: height}, cm
+
+
+def water_table_recharge(document, fields, result):
+    out, heights = {}, np.linspace(0, 2, 401)
+    for hour, points in RECHARGE.items():
+        k = int(np.argmin(abs(fields["time"] - 3600*hour)))
+        for x in points:
+            head = np.array(triangle_values(fields, fields["pressure_head"][k], np.column_stack([np.full(401, x/100), heights])))
+            i = int(np.flatnonzero((head[:-1] > 0) & (head[1:] <= 0))[0])
+            out[f"{hour} h, {x:g} cm"] = float(100*(heights[i] + (heights[1] - heights[0])*head[i]/(head[i] - head[i + 1])))
+    return out
+
+
+def taylor_cylinder(document, fields, result):
+    start = fields["node_coordinates"]*1e3
+    end = start + fields["displacement"][-1]*1e3
+    back, foot = abs(start[:, 2] - 25.4) < 1e-6, abs(start[:, 2]) < 1e-6
+    edge = foot & (abs(np.hypot(start[:, 0], start[:, 1]) - 3.81) < 1e-6)
+    return {"length over the first length": float(end[back, 2].mean()/25.4),
+            "radius of the foot over the first radius": float(np.hypot(end[edge, 0], end[edge, 1]).mean()/3.81)}
+
+
+def journal_bearing(document, fields, result):
+    bearing, gap = result.bearing(), document["physics"]["bearing"]["gap"]
+    x, pressure = fields["node_coordinates"][:, 0], fields["pressure"]
+    radius, area = 1e-3*float(gap["radius"].split()[0]), np.prod(np.ptp(fields["node_coordinates"], axis=0))/math.pi
+    peak = pressure.argmax()
+    to_gap = math.degrees((1e-3*float(gap["smallest_gap_at"].split()[0]) - x[peak])/radius)
+    attitude = math.degrees(bearing["attitude_angle"])
+    return {"Sommerfeld number": bearing["sommerfeld_number"], "peak pressure over the mean": float(pressure[peak]*area/bearing["load"]),
+            "load line to the peak": attitude - to_gap, "load line to the smallest gap": attitude}
+
+
+def tesla_cell(document, fields, result):
+    corner, frequency, length = fields["node_coordinates"][fields["triangles"][:, :3]], fields["frequency"], 0.1154
+    centre, magnetic, electric = corner.mean(axis=1), fields["magnetic_field"][:, 0], fields["electric_field"][:, 0]
+    k = np.argmin(np.hypot(centre[:, 0] - 0.095, centre[:, 1] - 0.110))                    # 1/H passes through zero at a resonance
+    inverse = np.real(magnetic[0, k]/magnetic[:, k])
+    zero, pi = (frequency[i] - inverse[i]*(frequency[i + 1] - frequency[i])/(inverse[i + 1] - inverse[i]) for i in (0, 2))
+    side = corner[:, 1:] - corner[:, :1]
+    volume = abs(side[:, 0, 0]*side[:, 1, 1] - side[:, 0, 1]*side[:, 1, 0])*math.pi*centre[:, 0]
+    edge = np.sort(fields["triangles"][:, [[0, 1], [1, 2], [2, 0]]], axis=2).reshape(-1, 2)
+    _, first, count = np.unique(edge, axis=0, return_index=True, return_counts=True)      # the edges of one triangle only
+    first = first[count == 1]
+    middle = fields["node_coordinates"][edge[first]].mean(axis=1)
+    wall = first[(middle[:, 0] > 1e-9) & (middle[:, 1] > 1e-9) & (middle[:, 1] < length - 1e-9)]//3      # neither axis nor end planes
+    near = (centre[:, 0] < 0.006) & (centre[:, 1] > 0.004)
+    cosines = np.cos(np.arange(12)*math.pi*centre[near, 1:]/length)
+    basis, z = np.hstack([cosines, cosines*centre[near, :1]**2*1e4]), np.linspace(0, length, 801)
+    figures = []
+    for i in (2, 3):                                     # just below and just above the resonance: the field of the port itself cancels in the mean
+        axis, omega = np.linalg.lstsq(basis, electric[i, near, 1], rcond=None)[0][:12], 2*math.pi*frequency[i]
+        voltage = abs(np.trapezoid(np.cos(np.outer(z, np.arange(12)*math.pi/length)) @ axis*np.cos(omega*z/299792458), z))
+        energy = 2e-7*math.pi*float((abs(magnetic[i])**2*volume).sum())
+        figures.append((voltage**2/(2*omega*energy), np.linalg.norm(electric[i, wall], axis=1).max()*length/voltage,
+                        4e2*math.pi*abs(magnetic[i, wall]).max()*length/voltage))
+    ratio, surface_e, surface_b = np.mean(figures, axis=0)
+    return {"frequency": pi/1e6, "coupling": 2*(pi - zero)/(pi + zero), "R/Q of a cell": ratio,
+            "surface E over accelerating field": surface_e, "surface B over accelerating field": surface_b}
+
+
 CASES = {
     "conjugate_channel": (conjugate_channel, {"Nusselt number": (5.385, "", 0.01)}, {"": "0.25 mm"}, 1),
     "conjugate_square_duct": (conjugate_square_duct, {"Nusselt number": (3.608, "", 0.03)}, {"": "0.4 mm"}, 30),
@@ -218,6 +336,26 @@ CASES = {
     "roller_on_block": (roller_on_block, {"force": (35.0, "kN/mm", 0.001), "peak pressure": (3585.0, "MPa", 0.03),
                                           "half-width": (6.21, "mm", "0.31")}, None, 3),
     "freezing_square": (freezing_square, {"time to freeze through": (0.625, "", 0.04)}, None, 2),
+    "slot_conductor": (slot_conductor, {                                           # A/mu0; 0.0756 A is 0.5 % of the largest
+        "potential at 0 mm, 3/4 period": (-15.120, "A", "0.0756"), "potential at 3 mm, 3/4 period": (-14.649, "A", "0.0756"),
+        "potential at 6 mm, 3/4 period": (-4.0, "A", "0.0756"), "potential at 0 mm, 1 period": (-2.988, "A", "0.0756"),
+        "potential at 3 mm, 1 period": (-0.867, "A", "0.0756"), "potential at 6 mm, 1 period": (0.0, "A", "0.0756")}, None, 1),
+    "microstrip": (microstrip, {"capacitance": (176.92, "pF/m", 0.015)}, None, 1),
+    "flat_bars": (flat_bars, {"force on the left bar": (9.716, "mN/m", 0.005), "force on the right bar": (9.716, "mN/m", 0.005)}, None, 1),
+    "piezoelectric_strip": (piezoelectric_strip, {"voltage from the face to the middle": (27.379, "V", 0.03), "curvature": (0.2191, "1/m", 0.03)}, None, 25),
+    "strip_load_consolidation": (strip_load_consolidation, {
+        **{f"depth {z}": (p, "", "0.04") for z, p in ((1, 0.57), (1.5, 0.44), (2, 0.35), (2.5, 0.295), (3, 0.26), (3.5, 0.236), (4, 0.22), (4.5, 0.208), (5, 0.2))},
+        **{f"time {t}": (p, "", "0.04") for t, p in ((0.01, 0.77), (0.02, 0.8), (0.03, 0.79), (0.05, 0.73), (0.09, 0.615), (0.1, 0.59), (0.2, 0.42), (0.3, 0.33),
+                                                      (0.4, 0.27), (0.5, 0.23), (0.6, 0.2), (0.7, 0.175), (0.8, 0.16), (0.9, 0.145), (1, 0.135))}}, None, 25),
+    "current_heated_wire": (current_heated_wire, {"rise of the centre": (349.65, "degF", 0.01), "rise of the surface": (347.56, "degF", 0.01),
+                                                  "heat": (341.21, "Btu/(h ft)", 0.01)}, None, 1),
+    "water_table_recharge": (water_table_recharge, {f"{hour} h, {x:g} cm": (height, "cm", "6") for hour, points in RECHARGE.items()
+                                                    for x, height in points.items()}, None, 5),
+    "taylor_cylinder": (taylor_cylinder, {"length over the first length": (0.638, "", 0.10), "radius of the foot over the first radius": (1.78, "", 0.15)}, None, 160),
+    "journal_bearing": (journal_bearing, {"Sommerfeld number": (0.1598, "", 0.002), "peak pressure over the mean": (2.49, "", 0.10),
+                                          "load line to the peak": (20.0, "deg", "5"), "load line to the smallest gap": (60.0, "deg", "6")}, None, 4),
+    "tesla_cell": (tesla_cell, {"frequency": (1300.0, "MHz", 0.003), "coupling": (0.0187, "", 0.05), "R/Q of a cell": (57.56, "ohm", 0.03),
+                                "surface E over accelerating field": (2.0, "", 0.05), "surface B over accelerating field": (4.26, "mT/(MV/m)", 0.03)}, None, 3),
 }
 
 

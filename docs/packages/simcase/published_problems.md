@@ -1,4 +1,4 @@
-# Published problems as documents: heat, flow, species, contact, devices and frames
+# Published problems as documents: heat, flow, soils, fields, contact, impact and more
 
 **English** | [한국어](../../locales/ko/pages/packages/simcase/published_problems.md)
 
@@ -40,6 +40,18 @@ The bounds were fixed before the first run, on the fine meshes. Differences are 
 | `pressed_cylinders` | `mechanics.contact2d` | Hertz, Ansys Verification Manual VM272, table 14 | pressure at five places | [see below](#not-met) | | 3 % |
 | `roller_on_block` | `mechanics.contact2d` | Hertz, a NAFEMS problem (Konter, 2006) quoted in a COMSOL model document | 3585 MPa, half-width 6.21 mm | [see below](#not-met) | | 3 %, 0.31 mm |
 | `freezing_square` | `thermal.phase_change2d` | **computed** by Crowley, Brunel University report TR/69 (1976) | frozen through at t = 0.625 | 0.625 | 0.0 % | 4 % |
+| `slot_conductor` | `em.transient_eddy2d` | Ansys Verification Manual VM186; own exact values from rest | A/µ₀ = −15.120, −14.649, −4.000 A at 3/4 of the period; −2.988, −0.867, 0 at its end | | 0.001 A at most | 0.0756 A |
+| `microstrip` | `em.electrostatics2d` | VM120; own exact value | 176.92 pF/m | 177.95 | +0.6 % | 1.5 % |
+| `flat_bars` | `em.magnetostatics2d` | VM188; own exact value | 9.716 mN/m on each bar | 9.718, 9.715 | +0.02, −0.01 % | 0.5 % |
+| `piezoelectric_strip` | `piezoelectric.static3d` | VM231, closed form | 27.379 V; curvature 0.2191 1/m | 27.226; 0.2168 | −0.6, −1.1 % | 3 % |
+| `current_heated_wire` | `joule.steady3d` | VM173, closed form | 349.65 and 347.56 °F over the air; 341.21 Btu/(h ft) | 348.40, 346.29; 339.56 | −0.4, −0.4, −0.5 % | 1 % |
+| `strip_load_consolidation` | `mechanics.poroelasticity2d` | VM260, a table of pressure over depth and time | 26 values from 0 to 0.8 | | 0.036 at most, [but for one](#not-met) | 0.04 |
+| `water_table_recharge` | `flow.richards2d` | **measured** by Vauclin et al. (1979), read from a figure in arXiv:2404.03603 | height of the water table at fifteen places in 8 h, 69 to 122 cm | | 3.2 cm at most, rms 1.4 cm | 6 cm, rms 3 cm |
+| `taylor_cylinder`, thrown at a wall at 130, 146, 190 m/s | `mechanics.explicit_dynamics3d` | **measured** by Johnson and Cook, table III of Zerilli and Armstrong, J. Appl. Phys. 61, 1816 (1987) | length over the first: 0.770, 0.736, 0.638 | 0.825, 0.790, 0.690 | +7.1, +7.3, +8.1 % | 10 % |
+| the same | | | radius of the foot over the first: 1.30, 1.40, 1.78 | 1.48, 1.59, 1.95 | +14.0, +13.8, +9.5 % | 15 % |
+| `journal_bearing` | `flow.thin_film2d` | **measured**, NACA Report 1157 (1953), "model 2" | peak pressure 2.49 times the mean, 20° after the line of the load; attitude angle 60° | 2.284; 19.8°; 56.2° | −8.3 %, −0.2°, −3.8°; [see the note](#notes) | 10 %, 5°, 6° |
+| `tesla_cell` | `em.tm0_axisymmetric` | design values of the nine-cell TESLA cavity, arXiv:physics/0003011, tables 2 and 3 | 1300 MHz; coupling 1.87 %; R/Q 57.6 Ω a cell | 1300.9; 1.88 %; 56.6 | +0.07, +0.6, −1.6 % | 0.3, 5, 3 % |
+| the same | | | on the wall: E 2.0 times and B 4.26 mT/(MV/m) times the accelerating field | 1.98; 4.21 | −0.9, −1.2 % | 5, 3 % |
 
 ## Not met
 
@@ -51,6 +63,7 @@ The bounds were fixed before the first run, on the fine meshes. Differences are 
 | N6: pressure between two cylinders at five places within 3 % of 9.351, 9.249, 8.937, 8.390, 7.558 MPa | +4.2, +4.5, +4.3, +4.8, +2.9 % | **registered, not met** | +1.5, −0.1, +1.6, +1.7, +1.2 % with a finer mesh inside |
 | N7: roller on a block, peak pressure within 3 % of 3585 MPa and half-width within 0.31 mm of 6.21 mm | 4028 MPa, +12.3 %; 5.82 mm | **registered, not met** | 3634 MPa, +1.4 %; 5.97 mm with a finer mesh inside |
 | N9: elastic bar behind a cylinder, FSI1 of Turek and Hron, `fsi.steady2d`: displacements, drag and lift within 5, 3, 1.5 and 5 % | +3.5, −15.8, −3.4, −15.2 %, with the inlet moved 2.3 m upstream | **registered, not met** | −0.2, +1.3, −0.01, +0.4 % with the parabola held where the benchmark holds it, through the Python interface, on a coarser mesh |
+| Q5: excess pressure under a strip load within 0.04 of the table of VM260 at 26 places and times | 0.578 against 0.635, off by 0.057, at a depth of half the strip's half-width; every other value within 0.036 | **registered, not met** | the manual's second table gives 0.590 for that same place and time |
 
 **The duct.** The first document had a wall that conducted too well. Along a wall of 60 W/(m K) heat runs so far that the temperatures do not settle within the 28 mm of the duct, and the
 flux that reaches the water at the place of comparison is 13 % less than the heat put into the wall there. The shipped document has 15 W/(m K). An own solution of the cross-section, made
@@ -75,6 +88,10 @@ two neighbours differ by up to 5.9 % (1.2 % on average), because both circles ar
 **The elastic bar.** The registered document was not the benchmark. FSI1 holds a parabolic inflow 0.15 m in front of the cylinder, and a document's inlet velocity is one constant.
 A longer channel that lets the parabola form by itself is another problem, since the cylinder then bends the flow in front of it. The document is not shipped. It has to wait until a document can prescribe a velocity profile.
 
+**The strip load.** The manual prints the pressure twice, over depth and over time, and the two tables share one point: 0.635 in one, 0.590 in the other. No solution can meet both within less than 0.022.
+That could have been seen before the bound was fixed, and was not, so the verdict stays. Half the element size and half the time step change no value here by more than 0.0013. The shipped document
+is compared with 0.590 at that point. No change of the software follows.
+
 ## Notes
 
 - **`conjugate_channel`:** water between two plates, heated through a steel plate below, insulated above, compared 45 mm from the start of the plate. The Nusselt number uses twice
@@ -98,5 +115,20 @@ A longer channel that lets the parabola form by itself is another problem, since
   Table 14 has seven places. The two near the edge of the contact, 0.501 and 0.601 mm, were not registered; the shipped document is 0.9 % above and 4.9 % below the table there.
 - **`freezing_square`:** time in units of (half side)²/diffusivity. The report states 3 % between its two meshes. The liquid starts 0.001 K above the freezing point, since a start on it is refused.
 
+- **`slot_conductor`, `microstrip`, `flat_bars`: the printed targets are not exact, so the bounds refer to values computed for this page without the software.** VM186 prints −15.18, −14.68, −4.00 and −3.26, −0.92, 0: up to 1.8 % of the largest value
+  off the exact start from rest. VM120 prints 178.1 pF/m, and VM188 the force between sheets of no thickness, 9.684 mN/m. Halving the mesh brings our values closer to the exact ones.
+- **`microstrip`:** the strip is a slit 0.02 cm high, since a document takes no strip without thickness. Extrapolated to no thickness the capacitance is 0.2 % off.
+- **`flat_bars`:** a document gives no force on a conductor; the script adds it up from the current and the field.
+- **`piezoelectric_strip`:** a document takes no load that varies over a face, so the bending stress is applied in eight steps, scaled to the exact moment.
+- **`water_table_recharge`:** Vauclin et al. were not read. The measured heights come from a figure that copies theirs, exact to about 0.3 cm. The soil is that of the copying paper. The shipped mesh is up to 4.1 cm off.
+- **`taylor_cylinder`:** copper, 25.4 mm long and 7.62 mm across. **The metal's law and not the mesh makes most of the difference:** the program of the law's authors, with the same law, gives 0.812, 0.778, 0.682 and 1.48, 1.58, 1.92, and ours lies within
+  1.6 % of that. A document takes one flow curve, so it has the law at a strain rate of 10⁴ 1/s, heated by its own plastic work. The bar rebounds; measured from its own foot instead of the wall the lengths are 1.3 % of the first length smaller.
+  The document is shipped at 190 m/s and twice the element size, and takes two to three minutes.
+- **`journal_bearing`:** the test bearing had two oil holes, the document has a groove on the unloaded side. The eccentricity was adjusted until the Sommerfeld number was that of the test, 0.160. The report defines its angle for a measured film
+  as that to the place where the pressure ends. In ours the pressure has fallen to 1 % of the peak only at 79°, so the 60° fits the smallest gap and not the end of the film.
+- **`tesla_cell`:** the published figures are for nine cells with two different end cells; the document has one middle cell from equator to equator. The type looks for no resonance: a small coaxial port drives the cell at two frequencies on each side of
+  the two modes, and 1/H passes through zero at a resonance. The field of the port itself cancels in the mean of the two sides.
+- The meshes and time steps of `slot_conductor`, `microstrip`, `flat_bars`, `strip_load_consolidation`, `water_table_recharge` and `tesla_cell` are shipped at twice the size of the fine ones in the table; `--fine` does not change them.
+
 Where a source quotes another, we read only the one that quotes. No table or figure is copied. `tests/simcase/test_published_problems.py` runs the documents as shipped;
-`duct_startup`, `pollu` and `square_cylinder_shedding` are marked `slow`.
+`duct_startup`, `pollu`, `square_cylinder_shedding` and `taylor_cylinder` are marked `slow`.
