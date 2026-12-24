@@ -9,6 +9,7 @@
    "tests/simcase/test_buoyant_open_reference.py::test_a_horizontal_channel_with_its_outlet_in_a_vertical_face_warns_and_only_the_reference_is_advised": 29.3,
    "tests/simcase/test_buoyant_open_reference.py::test_a_reversed_channel_is_judged_by_the_flow_that_enters": 104.3,
    "tests/simcase/test_buoyant_open_reference.py::test_a_temperature_mismatch_below_one_percent_of_the_buoyancy_is_quiet_and_kept_in_the_summary": 26.0,
+   "tests/simcase/test_buoyant_open_reference.py::test_every_shipped_buoyant_example_is_quiet[buoyant_double_glazing]": 4.8,
    "tests/simcase/test_buoyant_open_reference.py::test_every_shipped_buoyant_example_is_quiet[transient_buoyant_cavity]": 11.5,
    "tests/simcase/test_buoyant_open_reference.py::test_every_shipped_buoyant_example_is_quiet[transient_buoyant_glazing_warmup]": 15.1,
    "tests/simcase/test_buoyant_open_reference.py::test_in_time_a_horizontal_channel_warns_and_at_the_entering_temperature_is_quiet": 30.1,
@@ -22,6 +23,7 @@
   "listed_below_the_limit": {
    "tests/simcase/test_buoyant_open_reference.py::test_a_horizontal_channel_with_its_outlet_in_a_vertical_face_warns_and_only_the_reference_is_advised": "a registered case of W-OPEN-REFERENCE; with the others of its file it goes over the 60 s one change may add to a pull request, and its fast versions (test_fast_*) cover the rule there",
    "tests/simcase/test_buoyant_open_reference.py::test_a_temperature_mismatch_below_one_percent_of_the_buoyancy_is_quiet_and_kept_in_the_summary": "a registered case of W-OPEN-REFERENCE; with the others of its file it goes over the 60 s one change may add to a pull request, and its fast versions (test_fast_*) cover the rule there",
+   "tests/simcase/test_buoyant_open_reference.py::test_every_shipped_buoyant_example_is_quiet[buoyant_double_glazing]": "the second steady example: with the quick tests of its file it goes over the 60 s one change may add to a pull request; the cavity example stays in the default run",
    "tests/simcase/test_buoyant_open_reference.py::test_every_shipped_buoyant_example_is_quiet[transient_buoyant_cavity]": "a registered case of W-OPEN-REFERENCE; with the others of its file it goes over the 60 s one change may add to a pull request, and its fast versions (test_fast_*) cover the rule there",
    "tests/simcase/test_buoyant_open_reference.py::test_every_shipped_buoyant_example_is_quiet[transient_buoyant_glazing_warmup]": "a registered case of W-OPEN-REFERENCE; with the others of its file it goes over the 60 s one change may add to a pull request, and its fast versions (test_fast_*) cover the rule there",
    "tests/simcase/test_buoyant_open_reference.py::test_in_time_the_open_channel_warns_and_the_fix_returns_the_flow": "a registered case of W-OPEN-REFERENCE; with the others of its file it goes over the 60 s one change may add to a pull request, and its fast versions (test_fast_*) cover the rule there",
@@ -31,7 +33,7 @@
    "tests/simcase/test_buoyant_open_reference.py::test_the_outside_temperature_an_opening_states_comes_before_a_hot_inlet": "a registered case of W-OPEN-REFERENCE; with the others of its file it goes over the 60 s one change may add to a pull request, and its fast versions (test_fast_*) cover the rule there"
   },
   "other_tests_seconds": {
-   "tests/simcase/test_buoyant_open_reference.py": 56.8
+   "tests/simcase/test_buoyant_open_reference.py": 52.0
   }
  }
 }
