@@ -21,7 +21,7 @@ from scipy.sparse.linalg import splu
 from . import _navier_stokes3d_common as ns_common
 from ._buoyant_flow3d_krylov import block_solve
 from ._rounding_floor import at_rounding, floor_excess, floored_ratio, rounding_multiple
-from .buoyant_flow import TOLERANCE
+from ._buoyant_flow_common import TOLERANCE
 from . import _stokes3d_adapter as adapter
 from . import _stokes3d_common as common
 from ._tetra_materials import refuse_live_3d, region_property
