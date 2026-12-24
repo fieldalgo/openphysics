@@ -88,16 +88,53 @@ def test_k1_the_run_is_a_direct_engine_call(order):
     assert result.heat.accepted_steps == direct.accepted_steps > 3
 
 
+def test_k1b_a_document_in_mm_degc_and_minutes_is_the_engine_with_si_numbers_written_here():
+    """Amendment 1: every number of the direct call in SI by hand; the flow is driven by a traction (no prescribed inlet,
+    so no midpoint correction), and the test solves it itself on the kind's fluid sub-mesh."""
+    from galerkin.navier_stokes import solve_navier_stokes
+    from galerkin.transient_conjugate_heat import solve_transient_conjugate_heat
+    tree = block({"bottom": WALL, "top": WALL}, heat={"prescribed_temperature": {"left": "37 degC"},
+                                                      "heat_source_density": {"block": "1 W/cm^3"}})
+    entry = tree["physics"]["cooling"]
+    entry["flow"]["traction"] = {"left": ["0.1 Pa", "0 Pa"], "right": OPEN}
+    entry["initial_temperature"] = "37 degC"
+    tree["materials"]["water"]["thermal_conductivity"] = "0.006 W/(cm K)"
+    tree["study"]["time"] = {"unit": "min", "values": [0, 0.05, 0.1]}
+    result = solved(tree)
+    mesh, fluid = result.prepared.mesh, result.prepared.fluid_mesh
+    assert np.ptp(np.asarray(mesh.nodes), axis=0) == pytest.approx([0.020, 0.003], rel=1e-12)
+    flow = solve_navier_stokes(fluid, dynamic_viscosity={"background": 1e-3}, mass_density={"background": 1000.0},
+                               prescribed_velocity={"interface": (0.0, 0.0), "bottom": (0.0, 0.0), "top": (0.0, 0.0)},
+                               traction={"left": (0.1, 0.0), "right": (0.0, 0.0)})
+    n = len(mesh.nodes) + len(result.heat.edges)
+    direct = solve_transient_conjugate_heat(
+        mesh, thermal_conductivity={"background": 0.6, "block": 237.0},
+        volumetric_heat_capacity={"background": 4.18e6, "block": 2.42e6}, prescribed_velocity=flow,
+        prescribed_temperature={"left": 310.15}, heat_source_density={"background": 0.0, "block": 1e6},
+        time=np.array([0.0, 3.0, 6.0]), initial_temperature=np.full(n, 310.15), element_order=2)
+    assert np.array_equal(result.flow.velocity, flow.velocity)
+    assert np.mean(np.asarray(flow.velocity)[:, 0]) > 1e-3                # it flows: not water at rest
+    assert np.array_equal(result.heat.temperature, direct.temperature)
+
+
 # -- K2: the steady limit ------------------------------------------------------------------------------------------
 
-def test_k2_a_long_run_ends_at_the_steady_kind():
-    """t_end = 20 L^2 / alpha_min, L = 2 mm the channel height, alpha_min = 0.6 / 4.18e6 m^2/s (water)."""
+@pytest.mark.slow                    # with the rest of the file in the default run it would pass its 60 s budget
+@pytest.mark.parametrize("relative_tolerance", [1e-4, 1e-6])
+def test_k2_a_long_run_ends_at_the_steady_kind(relative_tolerance):
+    """t_end = 20 L^2 / alpha_min = 557.3 s: L = 2 mm the height of the water gap, alpha_min = 0.6 / 4.18e6 m^2/s
+    (water; aluminium's is 9.8e-5). temperature_tolerance is the engine's default, 1e-6 K. The steady kind's own order
+    rule gives the same corner values here (one inlet; the interface is first in both). Amendment 1 (K6): the long
+    run's closure against its largest total."""
     t_end = 20 * 2e-3 ** 2 / (0.6 / 4.18e6)
-    tree = channel(2, times=(0, t_end / 8, t_end / 2, t_end))
-    final = solved(tree).heat.temperature[-1]
+    tree = channel(2, times=(0, t_end / 8, t_end / 2, t_end), relative_tolerance=relative_tolerance)
+    run = solved(tree)
+    energy = run.energy()
+    assert energy["relative_closure"] <= 1e-9 and energy["largest_total"] > 1e4
+    final = run.heat.temperature[-1]
     still = copy.deepcopy(tree)
     still["physics"]["cooling"]["type"] = "thermal.conjugate2d"
-    for key in ("initial_temperature", "element_order"):
+    for key in ("initial_temperature", "element_order", "relative_tolerance"):
         still["physics"]["cooling"].pop(key)
     still["study"] = {"type": "single"}
     steady = solved(still).heat.temperature
@@ -132,12 +169,38 @@ def test_k4_no_key_order_decides_the_run():
     first = None
     for i, keys in enumerate(itertools.permutations(["left", "bottom", "top"])):
         heat = heat_orders[i % 2]                                   # each velocity order once, both heat orders
-        result = solved(block({k: INLET if k == "left" else WALL for k in keys}, heat=heat))
+        result = solved(block({k: INLET if k == "left" else WALL for k in keys}, times=(0, 1), heat=heat))
         carried = result.prescribed_flow()["left"]
         assert carried["actual"] == pytest.approx(carried["requested"], rel=1e-9), keys
+        assert carried["corrected_points"] > 0                  # flow2d's midpoint correction beside the walls
         if first is None:
             first = result.heat.temperature
         assert np.array_equal(result.heat.temperature, first), (keys, list(heat))
+
+
+def test_k4_two_inlets_that_meet_at_a_point_are_refused():
+    """Amendment 1: a document's inlet is uniform per name; two names with different non-zero velocities that share a
+    point (here the lower left corner) would be settled by name order, so they are refused, naming both."""
+    tree = block({"left": INLET, "bottom": ["0 m/s", "3 mm/s"], "top": WALL},
+                 heat={"prescribed_temperature": {"left": "300 K", "bottom": "300 K"},
+                       "heat_source_density": {"block": "1e7 W/m^3"}})
+    with pytest.raises(DocumentError) as error:
+        solved(tree)
+    assert "'left'" in str(error.value) and "'bottom'" in str(error.value) and "velocities" in str(error.value)
+
+
+def test_k4_two_temperatures_that_meet_at_a_point_are_refused_in_any_order():
+    """Amendment 1: an inlet at 310 K beside a wall at 350 K; the same refusal for both key orders."""
+    texts = []
+    for order in (("left", "bottom"), ("bottom", "left")):
+        values = {"left": "310 K", "bottom": "350 K"}
+        tree = block({"left": INLET, "bottom": WALL, "top": WALL},
+                     heat={"prescribed_temperature": {k: values[k] for k in order},
+                           "heat_source_density": {"block": "1e7 W/m^3"}})
+        with pytest.raises(DocumentError) as error:
+            solved(tree)
+        texts.append(str(error.value))
+    assert texts[0] == texts[1] and "left" in texts[0] and "bottom" in texts[0]          # main's corner rule of sides
 
 
 # -- K5: warnings ------------------------------------------------------------------------------------------------
@@ -185,6 +248,23 @@ def test_k5_each_engine_warning_has_its_own_code(name, code):
     from simcase.engine_warnings import CODES
     import galerkin.transient_conjugate_heat as engine
     assert CODES[name] == code and hasattr(engine, name)
+
+
+def test_k5_an_unknown_engine_warning_arrives_as_w_engine(monkeypatch):
+    """Amendment 1: a warning class the table does not know still reaches the document, as W-ENGINE with its name."""
+    import galerkin.transient_conjugate_heat as engine
+
+    class NewEngineWarning(UserWarning):
+        pass
+    solve = engine.solve_transient_conjugate_heat
+
+    def warned(*args, **kwargs):
+        warnings.warn("a warning no table knows yet", NewEngineWarning)
+        return solve(*args, **kwargs)
+    monkeypatch.setattr(engine, "solve_transient_conjugate_heat", warned)
+    doc = coded(channel(1, times=(0, 1)))
+    found = [d for d in doc.diagnostics if d.code == "W-ENGINE" and d.path == "physics.cooling"]
+    assert len(found) == 1 and "NewEngineWarning" in found[0].message
 
 
 def test_k5_the_steady_kinds_notes():
@@ -239,10 +319,45 @@ def test_k7_a_solid_without_a_heat_capacity_is_refused():
     del tree["materials"]["aluminium"]["volumetric_heat_capacity"]
     with pytest.raises(DocumentError) as error:
         Document.from_dict(tree).validate()
-    assert "volumetric_heat_capacity" in str(error.value)
+    assert "materials.aluminium.volumetric_heat_capacity" in str(error.value) and "aluminium" in str(error.value)
+    assert "thermal.conjugate2d" in str(error.value)            # amendment 1: the steady kind runs without it
 
 
 def test_the_p2_dofs_are_the_engines():
     from galerkin.kernels import p2_space
     result = solved(channel(2, times=(0, 1)))
     assert np.array_equal(result.heat.edges, p2_space(result.mesh).edges)
+
+
+# -- K9 (amendment 1): a closed form at document level ------------------------------------------------------------
+
+def test_k9_water_at_rest_heated_at_its_floor_follows_the_slab_series():
+    """Water at rest fills 20 x 2 mm; at t = 0 its floor is set to 320 K from 300 K, the other sides insulated. The
+    slab insulated at y = L: T = 320 - 20 sum 4/((2n+1) pi) sin((2n+1) pi y/(2L)) exp(-((2n+1) pi/(2L))^2 alpha t).
+    Gate: 1e-2 of the 20 K step at t = 2, 5 and 10 s, every node (t = 0 holds the jump), and no node below 300 K by more
+    than that at any output. The jump is told (I-INITIAL-JUMP). A fluid alone, without a solid, is a document of the
+    kind."""
+    alpha, L = 0.6 / 4.18e6, 2e-3
+    tree = {"openphysics": "0.3", "name": "water at rest heated at its floor",
+            "geometry": {"version": 1, "components": {"layer": {
+                "dimension": "2d", "length_unit": "mm", "depth": "10 mm",
+                "domain": {"xmin": 0, "xmax": 20, "ymin": 0, "ymax": 2}, "background": {"material": "water"}}}},
+            "materials": {"water": dict(WATER)},
+            "physics": {"still": {"type": TYPE, "flow": {"model": "flow.stokes2d", "prescribed_velocity": {
+                side: WALL for side in ("left", "right", "bottom", "top")}},
+                "prescribed_temperature": {"bottom": "320 K"}, "initial_temperature": "300 K", "element_order": 2}},
+            "mesh": {"element_size": "0.25 mm"},
+            "study": {"type": "transient", "time": {"unit": "s", "values": [0, 2, 5, 10]}},
+            "results": {"save_fields": False, "plots": False}}
+    result = solved(tree)
+    y = np.asarray(result.mesh.nodes)[:, 1]
+    k = 2 * np.arange(200) + 1
+    for i, t in enumerate(result.time):
+        if t == 0:
+            continue
+        series = 320.0 - 20.0 * np.sum(4 / (k * np.pi) * np.sin(np.outer(y, k) * np.pi / (2 * L))
+                                       * np.exp(-(k * np.pi / (2 * L)) ** 2 * alpha * t), axis=1)
+        assert np.max(np.abs(result.temperature[i] - series)) <= 1e-2 * 20.0, t
+    assert np.min(result.temperature) >= 300.0 - 1e-2 * 20.0
+    assert [d.path for d in result.doc.diagnostics if d.code == "I-INITIAL-JUMP"] == ["physics.still.initial_temperature"]
+

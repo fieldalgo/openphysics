@@ -1141,11 +1141,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # E-FIT-STRICT of simcase.fit (a strict fit's run with an unacknowledged warning): 282 and 58 until then.
     # I-MHD-FIELD-IDLE and I-MHD-FIELD-ALONG-FLOW of flow.mhd2d (a field that does not brake): 283 and 37 until then.
     # W-HEAT-CAPACITY-RANGE, W-TEMPERATURE-EXCURSION, W-LOAD-RESOLUTION and W-ADVECTED-REGIONS of the transient
-    # conjugate heat documents: 285 and 187 until then.
-    assert len(codes) == 289
+    # conjugate heat documents: 285 and 187 until then; and I-INITIAL-JUMP of the same documents: 39 infos until then.
+    assert len(codes) == 290
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 59
     assert sum(1 for c in codes.values() if c["severity"] == "warning") == 191
-    assert sum(1 for c in codes.values() if c["severity"] == "info") == 39
+    assert sum(1 for c in codes.values() if c["severity"] == "info") == 40
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
         assert c["en"] and c["ko"]

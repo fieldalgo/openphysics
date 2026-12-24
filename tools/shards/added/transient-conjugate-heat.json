@@ -3,18 +3,22 @@
   "seconds": {
    "tests/galerkin/test_transient_conjugate_heat.py": 709.1,
    "tests/refsol/test_plug_flow_wall_reference.py": 2.0,
-   "tests/simcase/test_transient_conjugate_heat2d.py": 44.0
+   "tests/simcase/test_transient_conjugate_heat2d.py": 58.0
   }
  },
  "slow_tests": {
   "listed_below_the_limit": {
    "tests/galerkin/test_transient_conjugate_heat.py::test_g3r_a_velocity_per_region[1]": "over 15 s in a local one-thread run: this piece's rule keeps every test over 15 s off the default run",
-   "tests/galerkin/test_transient_conjugate_heat.py::test_g5_time_order_at_a_cell_peclet_number_above_5[2-4]": "over 15 s in a local one-thread run: this piece's rule keeps every test over 15 s off the default run"
+   "tests/galerkin/test_transient_conjugate_heat.py::test_g5_time_order_at_a_cell_peclet_number_above_5[2-4]": "over 15 s in a local one-thread run: this piece's rule keeps every test over 15 s off the default run",
+   "tests/simcase/test_transient_conjugate_heat2d.py::test_k2_a_long_run_ends_at_the_steady_kind[0.0001]": "one of the file's cases that add up: kept off the default run so that the file's default selection stays under this piece's 60 s budget",
+   "tests/simcase/test_transient_conjugate_heat2d.py::test_k2_a_long_run_ends_at_the_steady_kind[1e-06]": "one of the file's cases that add up: kept off the default run so that the file's default selection stays under this piece's 60 s budget"
   },
   "tests": {
    "tests/galerkin/test_transient_conjugate_heat.py::test_g3r_a_velocity_per_region[1]": 29.0,
    "tests/galerkin/test_transient_conjugate_heat.py::test_g3r_a_velocity_per_region[2]": 72.3,
-   "tests/galerkin/test_transient_conjugate_heat.py::test_g5_time_order_at_a_cell_peclet_number_above_5[2-4]": 20.0
+   "tests/galerkin/test_transient_conjugate_heat.py::test_g5_time_order_at_a_cell_peclet_number_above_5[2-4]": 20.0,
+   "tests/simcase/test_transient_conjugate_heat2d.py::test_k2_a_long_run_ends_at_the_steady_kind[0.0001]": 4.9,
+   "tests/simcase/test_transient_conjugate_heat2d.py::test_k2_a_long_run_ends_at_the_steady_kind[1e-06]": 6.2
   }
  }
 }
