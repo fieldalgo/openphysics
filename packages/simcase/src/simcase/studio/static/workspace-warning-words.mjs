@@ -138,6 +138,7 @@ export const KOREAN=Object.freeze({
  "W-LOW-MACH-RANGE":"기체의 온도 차이가 저마하 풀이기를 발표된 해와 비교한 범위를 넘음((T_hot - T_cold) / (T_hot + T_cold)가 0.6 초과).",
  "W-LOW-MACH-SPEED":"저마하 기체 유동의 최대 마하수가 0.1을 넘음: 밀도를 균일한 열역학적 압력에서 얻으며, 유동 자신의 압력에 따른 변화(마하수 제곱 정도)는 빠짐.",
  "W-MAGNITUDE":"값이 물리량의 타당 범위를 벗어남.",
+ "W-MEAN-DILATATION-SOFT":"평균 팽창을 쓴 10절점 사면체가 굽힘에 비해 너무 거침. 결과가 크게 지나치게 무를 수 있음.",
  "W-MESH-ASPECT":"육면체 격자의 셀이 두께에 비해 지나치게 긺. 형상의 두 면이 거의 겹침.",
  "W-MESH-CHANGE":"두 메시 사이에서 결과가 크게 달라짐: 메시가 옳다고 확인되지 않음.",
  "W-MESH-INPUT-UNUSED":"문서에 효과가 없는 메시 입력이 있음: 읽는 물리가 없는 mesh.grading, 또는 선분이나 메시하는 영역과 닿지 않는 빈 곳의 element_size.",

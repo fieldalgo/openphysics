@@ -273,7 +273,7 @@ error E-UNIT-NOT-ACCEPTED at physics.solid.conditions.bore.gauge_pressure
 가리키는 경고에 닿지 않는 `accept`의 `I-ACCEPT-UNUSED`,
 전기화학 문서의 `W-NEGATIVE-CONCENTRATION`, `W-STEP-HALVES-DISAGREE`, `W-STEP-ERROR-ESTIMATE`, `W-LAYER-UNRESOLVED`, `W-STOICHIOMETRY-SIGN`, `W-REACTION-NO-SPECIES`, `W-REACTION-CONCENTRATION-INDEPENDENT`, `W-ELECTRONS-MISMATCH`, `I-FIRST-STEP-RESTARTED`, 골조 문서의 `I-NODE-ON-MEMBER`,
 `W-NODE-ON-MEMBER`, `W-FRAME-SUBDIVISION`,
-`mechanics.finite_strain_plasticity3d`의 `E-PATH-STOPPED`, 이 형식과 3D 구조 문서의 `W-P1-LOCKING`, `mechanics.thermoelastic3d`와 `mechanics.buckling3d`의 `W-P2-THIN-PLATE`, 육면체 격자의 `W-MESH-ASPECT`와 `W-CELL-MEAN-STRESS`,
+`mechanics.finite_strain_plasticity3d`의 `E-PATH-STOPPED`와 `W-MEAN-DILATATION-SOFT`, 이 형식과 3D 구조 문서의 `W-P1-LOCKING`, `mechanics.thermoelastic3d`와 `mechanics.buckling3d`의 `W-P2-THIN-PLATE`, 육면체 격자의 `W-MESH-ASPECT`와 `W-CELL-MEAN-STRESS`,
 볼트로 조인 고체의 `W-JOINT-OPENS`, `W-JOINT-SLIPS`, `W-BOLT-PUSHES`, `I-JOINT-UNCHECKED`,
 `mechanics.response_spectrum3d`와 `mechanics.random_vibration3d`의 `W-MODES-INCOMPLETE`,
 `results.fatigue`의 `W-FATIGUE-UNBOUNDED`, `mechanics.prestressed_modes3d`와 `mechanics.rotating_modes3d`의 `W-PRESTRESS-SUPPORT-RELEASED`와
@@ -282,7 +282,7 @@ error E-UNIT-NOT-ACCEPTED at physics.solid.conditions.bore.gauge_pressure
 직교이방성 3D 고체의 `I-DEFAULT-AXES`, 수분 문서의 `W-STEP-UNBOUNDED`,
 위상 최적화 문서의 `W-FILTER-RADIUS`와 `W-ITERATION-LIMIT`,
 `em.electrostatic_actuation2d`의 `W-ACTUATION-EARLY-INSTABILITY`·`W-ACTUATION-CORNERS`·`W-ACTUATION-MESH-MODES`·`W-ACTUATION-ABOVE-LIMIT`·`W-ACTUATION-NEAR-LIMIT`, 추적 문서의 `W-TRACE-LIMITED`,
-`em.transient_eddy3d`의 `W-CURRENT-STEP`, 와전류 문서의 `W-SKIN-DEPTH`, `thermal.phase_change2d`의 `W-PHASE-STEP`, `thermal.phase_change3d`의 `E-SOLVE`, `W-PHASE-INEXACT`, `W-PHASE-BOUNDS`, `I-PHASE-CONDUCTION-ONLY`, `I-PHASE-HEAT-STEP`, `I-PHASE-NOT-REACHED`, `thermal.phase_change2d`와 `thermal.phase_change3d`의 `I-TIME-STEP-NO-VERDICT`와 `I-TIME-STEP-CHECK-OFF`, `thermal.transient2d`와 `thermal.transient3d`의 `W-TRANSIENT-OVERSHOOT`와 `W-TIME-STEP`(뒤의 것은 `results.fatigue`와 상변화 종류도), `thermal.steady2d`와 `thermal.steady3d`의 `W-SOURCE-RESOLUTION`과 `W-CONDUCTIVITY-RESOLUTION`, `species.transport2d`의`species.transport2d`의 `W-CONCENTRATION-LAYER`·`W-CONCENTRATION-RANGE`·
+`em.transient_eddy3d`의 `W-CURRENT-STEP`, 와전류 문서의 `W-SKIN-DEPTH`, `thermal.phase_change2d`의 `W-PHASE-STEP`, `thermal.phase_change3d`의 `E-SOLVE`, `W-PHASE-INEXACT`, `W-PHASE-BOUNDS`, `I-PHASE-CONDUCTION-ONLY`, `I-PHASE-HEAT-STEP`, `I-PHASE-NOT-REACHED`, `thermal.phase_change2d`와 `thermal.phase_change3d`의 `I-TIME-STEP-NO-VERDICT`와 `I-TIME-STEP-CHECK-OFF`, `thermal.transient2d`와 `thermal.transient3d`의 `W-TRANSIENT-OVERSHOOT`와 `W-TIME-STEP`(뒤의 것은 `results.fatigue`와 상변화 종류도), `thermal.steady2d`와 `thermal.steady3d`의 `W-SOURCE-RESOLUTION`과 `W-CONDUCTIVITY-RESOLUTION`, `species.transport2d`의 `W-CONCENTRATION-LAYER`·`W-CONCENTRATION-RANGE`·
 `W-INFLOW-NO-INLET`, `em.driven3d`·`em.cavity3d`와 3D 음향 문서의 `W-WAVELENGTH-MESH`, `em.driven3d`의 `W-EDGE-ORDER`와 `W-LAYER-RETURN`, `em.moving_conductor3d`의 `W-MOVING-AXIAL-FIELD`, `em.driven3d`·`em.tm0_axisymmetric`의 `W-PORT-NEAR`, `acoustics.thermoviscous2d`의 `W-BOUNDARY-LAYER-MESH`·`W-BOUNDARY-LAYER-RANGE`·`W-TRANSMISSION-END`,
 `acoustics.pressure3d`·`acoustics.thermoviscous2d`의 `W-POROUS-RANGE`·`W-POROUS-MESH`·`W-POROUS-FRAME`·`W-ABSORPTION-PLANE-WAVE`·`W-BAND-RESOLUTION`,
 `acoustics.thermoviscous2d`·`acoustics.pressure3d`의 `W-PERFORATED-PLATE-RANGE`·`W-PERFORATED-PLATE-LEVEL`,
