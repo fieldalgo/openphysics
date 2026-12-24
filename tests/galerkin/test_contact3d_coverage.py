@@ -13,7 +13,8 @@ import numpy as np
 import pytest
 
 from galerkin.contact3d import (CoarseContactWarning, ContactLoadStep3D, ContactPair3D, ContactRotationWarning,
-                                ElasticBody3D, MissedContactWarning, RigidSurface3D, solve_large_sliding_contact_3d)
+                                ElasticBody3D, MissedContactWarning, RigidSurface3D, solve_large_sliding_contact_3d,
+                                solve_large_sliding_frictional_contact_3d)
 from galerkin.mesh3d import Mesh3D, box_mesh
 
 R, DEPTH, E, NU = 50.0, 0.02, 1e9, 0.3
@@ -92,7 +93,7 @@ def test_a_rolled_body_warns_and_a_pressed_one_does_not():
         warnings.simplefilter("error", ContactRotationWarning)
         warnings.simplefilter("ignore", CoarseContactWarning)
         solve_large_sliding_contact_3d(_wheel(0.0, 1))
-    with pytest.warns(ContactRotationWarning, match="turns by 0.0"):
+    with pytest.warns(ContactRotationWarning, match="as a whole 0.0"):
         warnings.simplefilter("ignore", CoarseContactWarning)
         solve_large_sliding_contact_3d(_wheel(0.05, 2))
 
@@ -112,6 +113,66 @@ def _stacked(shift):
 
 def test_coinciding_mesh_lines_settle_on_a_fixed_topology():
     exact, offset = _stacked(0.0), _stacked(1e-9)
-    assert exact.frozen_topology_steps >= 1 and offset.frozen_topology_steps == 0
+    assert exact.fixed_topology and not offset.fixed_topology
     scale = max(np.abs(u).max() for u in offset.displacement)
     assert max(np.abs(a - b).max() for a, b in zip(exact.displacement, offset.displacement)) <= 1e-8 * scale
+
+
+def test_the_frictional_solver_warns_too():
+    body, pair = _block(4), ContactPair3D((0, "z1"), _cap())
+    with pytest.warns(MissedContactWarning):
+        solve_large_sliding_frictional_contact_3d([ContactLoadStep3D([body], [pair])], friction_coefficient=0.3)
+
+
+def _down(nodes, tris):
+    nodes, tris = np.asarray(nodes, float), np.asarray(tris)
+    up = np.cross(nodes[tris[:, 1]] - nodes[tris[:, 0]], nodes[tris[:, 2]] - nodes[tris[:, 0]])[:, 2] > 0
+    tris[up] = tris[up][:, [0, 2, 1]]
+    return nodes, tris
+
+
+def test_a_ridge_without_a_vertex_inside_the_block_warns():
+    """A rigid ridge along y, apex 0.02 deep between two node lines, slopes 0.1, ends 25 m outside the block: no
+    master vertex lies inside, only its edge and faces."""
+    h = 10.0 / 8
+    x0 = -5 + 4 * h + h / 2
+    nodes, tris = _down([[x, y, -0.02 + 0.1 * abs(x - x0)] for x in (x0 - 25, x0, x0 + 25) for y in (-30, 30)],
+                        [[0, 2, 3], [0, 3, 1], [2, 4, 5], [2, 5, 3]])
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        force = solve_large_sliding_contact_3d([ContactLoadStep3D([_block(8)], [ContactPair3D(
+            (0, "z1"), RigidSurface3D(nodes, tris))])]).steps[0].contact[0].contact_force
+    assert force[2] == 0.0
+    assert MissedContactWarning in {w.category for w in caught}
+
+
+def test_a_line_contact_one_node_wide_warns():
+    """A rigid cylinder (R 10, 0.02 deep) with its axis over a node line: 9 active nodes in one line, 1.19e8 N."""
+    x = np.linspace(-3, 3, 241)
+    nodes = [[xi, yi, 10 - np.sqrt(100 - xi * xi) - 0.02] for xi in x for yi in (-6.0, 6.0)]
+    tris = [t for i in range(len(x) - 1) for t in ([2 * i, 2 * i + 2, 2 * i + 3], [2 * i, 2 * i + 3, 2 * i + 1])]
+    nodes, tris = _down(nodes, tris)
+    m = box_mesh(10.0, 10.0, 5.0, 16, 8, 6)
+    mesh = Mesh3D(m.nodes + np.array([-5.0, -5.0, -5.0]), m.tets, tagged_faces=m.tagged_faces)
+    body = ElasticBody3D(mesh, youngs_modulus=E, poisson_ratio=NU, prescribed_displacement={
+        (int(i), c): 0.0 for i in np.unique(mesh.tagged_faces["z0"]) for c in range(3)})
+    with pytest.warns(CoarseContactWarning, match="one slave node wide"):
+        solve_large_sliding_contact_3d([ContactLoadStep3D([body], [ContactPair3D((0, "z1"), RigidSurface3D(nodes, tris))])])
+
+
+def test_a_bent_strip_warns_although_it_does_not_turn_as_a_whole():
+    """A strip 1 x 0.1 x 0.05 clamped at both ends, pressed by one thickness at mid-span by a rigid cylinder (R 0.3):
+    its elements turn by 0.15 rad, the body as a whole by 1.4e-4 rad."""
+    m = box_mesh(1.0, 0.1, 0.05, 40, 4, 2)
+    mesh = Mesh3D(m.nodes + np.array([-0.5, -0.05, -0.05]), m.tets, tagged_faces=m.tagged_faces)
+    ends = np.unique(np.concatenate([mesh.tagged_faces["x0"].ravel(), mesh.tagged_faces["x1"].ravel()]))
+    body = ElasticBody3D(mesh, youngs_modulus=1e9, poisson_ratio=0.0,
+                         prescribed_displacement={(int(i), c): 0.0 for i in ends for c in range(3)})
+    x = np.linspace(-0.25, 0.25, 101)
+    nodes = [[xi, yi, 0.3 - np.sqrt(0.09 - xi * xi)] for xi in x for yi in (-0.1, 0.1)]
+    tris = [t for i in range(len(x) - 1) for t in ([2 * i, 2 * i + 2, 2 * i + 3], [2 * i, 2 * i + 3, 2 * i + 1])]
+    nodes, tris = _down(nodes, tris)
+    steps = [ContactLoadStep3D([body], [ContactPair3D((0, "z1"), RigidSurface3D(
+        nodes, tris, prescribed_displacement=(0, 0, -0.05 * k / 4)))]) for k in range(1, 5)]
+    with pytest.warns(ContactRotationWarning, match="95th percentile"):
+        solve_large_sliding_contact_3d(steps)
