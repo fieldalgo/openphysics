@@ -217,9 +217,8 @@ def direct_with_factor(mesh, kwargs):
     made, factor = [], _stokes3d_dissection.factor
 
     def recorded(splu_, system, *args):
-        lu, order = factor(splu_, system, *args)
-        made.append((system, lu))
-        return lu, order
+        made.append((system, factor(splu_, system, *args)))
+        return made[-1][1]
 
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(_stokes3d_dissection, "factor", recorded)

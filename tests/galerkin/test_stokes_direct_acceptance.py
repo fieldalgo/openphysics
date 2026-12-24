@@ -46,7 +46,7 @@ SCALES = [(1.0, 10.0**k) for k in (-15, -6, 6, 9, 12, 13, 14, 15, 16, 18)] + [(1
 @pytest.mark.parametrize("solve", [_cavity, _box])
 def test_a_wrong_velocity_is_refused(solve, monkeypatch):
     """With partial pivoting, which the 3D solve uses only when its factor with diagonal pivots fails."""
-    monkeypatch.setattr(_stokes3d_dissection, "solve", lambda *args: (None, None))
+    monkeypatch.setattr(_stokes3d_dissection, "solve", lambda *args: None)
     reference, accepted, refused = solve(1.0, 1.0), 0, 0
     for length, viscosity in SCALES:
         try:

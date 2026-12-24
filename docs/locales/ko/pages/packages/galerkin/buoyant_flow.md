@@ -51,7 +51,7 @@ result.relative_energy_balance, result.continuation, result.warnings
   P1(Taylor–Hood), 메시 전체에서 온도 P2. 열 항, SUPG 안정화(`stabilization="supg"`, 기본, 또는 `"none"`), 경계 조건은
   `element_order=2`인 `galerkin.conjugate_heat`의 것이고, 유동 항은 `galerkin.navier_stokes`의 것입니다.
 - **Newton.** (u, p, T)를 한 계로 전체 야코비안의 Newton 방법으로 풉니다: 대류, 부력의 T 의존, 열 이류의 u 의존을
-  모두 넣습니다. SUPG 매개변수 tau만 현재 반복값에서 계산하고 미분하지 않으므로 `stabilization="none"`이면 야코비안이
+  모두 넣습니다. 분해는 [2D Stokes](stokes.md#정식화)와 같이 고릅니다: 큰 계는 중첩 분할 순서와 대각 피벗, 나머지는 COLAMD. SUPG 매개변수 tau만 현재 반복값에서 계산하고 미분하지 않으므로 `stabilization="none"`이면 야코비안이
   정확합니다(2차 수렴, 검사 B8a). 정규화 잔차 1e-10에서 수렴으로 봅니다: 행 묶음(유체 부분의 운동량 행, 연속 행, 자유
   온도 행)마다 max|r|를 가장 큰 행 척도, 곧 그 행 항들의 합 |A||x| + |b|로 나눕니다. 열 행과 운동량 행의 척도는 절대 온도
   수준에서 같은 항(|A_T||T|, |T| + |T_ref|로 셈한 부력)의 100 eps / 1e-10배 이상입니다. 켈빈 온도는 그 수준에 저장되므로,

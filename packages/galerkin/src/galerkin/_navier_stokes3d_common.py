@@ -41,7 +41,7 @@ class System:
         self.weights = _WEIGHTS[None, :]*(6*problem.volumes*density)[:, None]   # (T, Q)
         self.density = density
         self.pairs = None
-        self.order = None                       # the elimination order, made from the first system
+        self.elimination = None                 # of its systems, which share a pattern
 
     def _blocks(self, u, newton):
         """COO triples of C(u) (newton False) or N(u) (newton True), assembled per block of tetrahedra."""
@@ -93,9 +93,13 @@ class System:
             parts.append(np.zeros(1))
         system = sp.bmat(blocks, format="csc")
         b = np.concatenate(parts)
-        x, self.order = _dissection.solve(splu, system, b, problem.mesh.nodes, free, self.nv,
-                                          problem.mean if setup.enclosed else None, _REFINEMENT_STEPS, self.order)
-        if x is None:
+        if self.elimination is None:
+            self.elimination = _dissection.elimination_of(problem.mesh.nodes, free, self.nv, setup.enclosed)
+        tried = not self.elimination.failed
+        x = _dissection.solve(splu, system, b, self.elimination, len(free), self.nv,
+                              problem.mean if setup.enclosed else None, _REFINEMENT_STEPS)
+        pivoted = x is None
+        if pivoted:
             lu = splu(system, permc_spec=_ORDERING)
             x = lu.solve(b)
             for _ in range(_REFINEMENT_STEPS):
@@ -105,6 +109,8 @@ class System:
         if not np.all(np.isfinite(x)) or np.max(np.abs(residual)) > 1e-10*scale:
             raise ValueError("Navier-Stokes linear solve failed the normalized residual tolerance (singular or "
                              "ill-conditioned)")
+        if pivoted and tried:
+            self.elimination.pivoted()
         u[free] = x[:len(free)]
         pressure = x[len(free):len(free) + self.nv]
         multiplier = float(x[-1]) if setup.enclosed else 0.0

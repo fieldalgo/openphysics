@@ -19,7 +19,7 @@ from .core.checks import readonly_copy
 from .core.materials import region_property
 from .core.triangles import triangle_geometry
 from .mesh import Mesh
-from ._saddle_point import refusal, unresolved
+from ._saddle_point import Elimination, refusal, unresolved
 from ._public import refuse_text
 from ._shared_edges import refuse_dropped, refuse_shared_edges
 
@@ -46,14 +46,13 @@ class EnclosedFactor:
     solved exactly instead: the sum of the pressure rows gives the multiplier, K without its first pressure row and
     column gives the fields with that pressure zero, and a constant shift gives the mean.
 
-    factor: matrix -> an object with ``solve``, for that K (None: SuperLU with partial pivoting)."""
+    factor: matrix -> an object with ``solve``, for that K."""
 
-    def __init__(self, system, first_pressure, mean, factor=None):
+    def __init__(self, system, first_pressure, mean, factor):
         n = system.shape[0] - 1
         self.first, self.mean, self.total = first_pressure, mean, float(np.sum(mean))
         self.kept = np.delete(np.arange(n), first_pressure)
-        matrix = system[:, self.kept][self.kept]
-        self.lu = splu(matrix, permc_spec=_ORDERING) if factor is None else factor(matrix)
+        self.lu = factor(system[:, self.kept][self.kept])
 
     def solve(self, b):
         x = np.zeros(len(b))
@@ -121,6 +120,7 @@ class Stokes:
         refuse_shared_edges(lambda tag: self.traction[tag][0], "traction", tuple(self.traction))
         refuse_dropped(lambda tag: self.tag_edges(tag, "boundary"), "traction", tuple(self.traction), "prescribed_velocity", tuple(prescribed or ()))
         self._assemble(force)
+        self.elimination = None         # of its systems, which share a pattern
 
     # boundary -------------------------------------------------------------------------------
     def _exterior(self):
@@ -366,11 +366,7 @@ class Stokes:
             rhs.append(np.zeros(1))
         system = sp.bmat(blocks, format="csc")
         b = np.concatenate(rhs)
-        lu = EnclosedFactor(system, len(free), self.mean) if gauge else splu(system, permc_spec=_ORDERING)
-        x = lu.solve(b)
-        for _ in range(_REFINEMENT_STEPS):          # iterative refinement: removes the fill-reducing ordering's
-            x += lu.solve(b - system @ x)           # round-off spread from the pressure (measured after results)
-        part = unresolved(system, x, b, len(free), n1)
+        x, part = self._solve_system(system, b, free, gauge)
         if part is not None:
             raise ValueError(refusal(part))
         u[free] = x[:len(free)]
@@ -378,6 +374,33 @@ class Stokes:
         multiplier = float(x[-1]) if gauge else 0.0
         reaction = A @ u + B.T @ pressure - load             # consistent forces at the held dofs (N/m)
         return u, pressure, multiplier, reaction
+
+    def _solve_system(self, system, b, free, gauge):
+        """(x, the equation it does not solve or None): by nested dissection with diagonal pivots when the system is
+        large enough, and with partial pivoting when it is not or when that solution fails."""
+        def solution(factor):
+            lu = EnclosedFactor(system, len(free), self.mean, factor) if gauge else factor(system)
+            x = lu.solve(b)
+            for _ in range(_REFINEMENT_STEPS):      # iterative refinement: removes the fill-reducing ordering's
+                x += lu.solve(b - system @ x)       # round-off spread from the pressure (measured after results)
+            return x, unresolved(system, x, b, len(free), self.n1)
+        if self.elimination is None:
+            nodes = np.concatenate([free % self.n2, np.arange(1 if gauge else 0, self.n1)])
+            self.elimination = Elimination(self.coords[nodes], nodes, np.arange(len(nodes)) >= len(free))
+        if self.elimination.pays():
+            try:
+                with np.errstate(all="ignore"):     # a wrong factor may overflow
+                    x, part = solution(lambda matrix: self.elimination.factor(splu, matrix))
+                if part is None:
+                    return x, part
+            except RuntimeError:
+                pass
+            self.elimination.failed = True
+            x, part = solution(lambda matrix: splu(matrix, permc_spec=_ORDERING))
+            if part is None:
+                self.elimination.pivoted()
+            return x, part
+        return solution(lambda matrix: splu(matrix, permc_spec=_ORDERING))
 
     def enclosed(self):
         """Whether the velocity is prescribed on every exterior edge (nodes and midpoint): no natural

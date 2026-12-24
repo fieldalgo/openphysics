@@ -159,8 +159,9 @@ def solve_stokes_3d(mesh, *, dynamic_viscosity, prescribed_velocity=None, tracti
         rhs.append(np.zeros(1))
     system = sp.bmat(blocks, format="csc")
     b = np.concatenate(rhs)
-    x, _ = _dissection.solve(splu, system, b, mesh.nodes, free, problem.nv, problem.mean if enclosed else None,
-                             _REFINEMENT_STEPS)
+    elimination = _dissection.elimination_of(mesh.nodes, free, problem.nv, enclosed)
+    x = _dissection.solve(splu, system, b, elimination, len(free), problem.nv, problem.mean if enclosed else None,
+                          _REFINEMENT_STEPS)
     if x is None:
         lu = splu(system, permc_spec=_ORDERING)
         x = lu.solve(b)
@@ -169,6 +170,7 @@ def solve_stokes_3d(mesh, *, dynamic_viscosity, prescribed_velocity=None, tracti
         part = unresolved(system, x, b, len(free), problem.nv)
         if part is not None:
             raise ValueError(refusal(part))
+        elimination.pivoted()
     u[free] = x[:len(free)]
     pressure = x[len(free):len(free) + problem.nv]
     return _result(problem, mesh, u, pressure)
