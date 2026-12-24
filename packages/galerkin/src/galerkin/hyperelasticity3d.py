@@ -27,6 +27,7 @@ from scipy import sparse
 from scipy.sparse.linalg import splu
 
 from . import _elasticity3d
+from ._elimination import of_components
 from ._public import ResultSurface, refuse_text
 from ._quadratic_bulk3d import tet10_basis
 from .buckling3d import RULE14
@@ -534,6 +535,10 @@ def _positive_integer(value, name, *, minimum):
     return int(value)
 
 
+#: The tangents are factored by nested dissection (``_elimination``) from this many couplings in a section on.
+DISSECTION_COUPLINGS = 10000
+
+
 class _Newton:
     """Newton iterations of one load step on the free components."""
 
@@ -543,6 +548,13 @@ class _Newton:
         mask[fixed] = False
         self.free = np.flatnonzero(mask)
         self.rtol, self.max_iterations = rtol, max_iterations
+        self.dissected = of_components(solid.mesh.nodes, self.free, DISSECTION_COUPLINGS)
+
+    def _factor(self, k):
+        """The factor of the free block of the tangent ``k``; RuntimeError when it is exactly singular."""
+        block = k[self.free][:, self.free].tocsc()
+        lu = self.dissected(splu, block)
+        return splu(block) if lu is None else lu
 
     def _residual(self, u, s):
         force, _ = self.solid.internal(u)
@@ -564,13 +576,12 @@ class _Newton:
         fractions = []
         increment = np.zeros(solid.size)
         increment[fixed] = (s - s_start) * self.values
-        k_free = k[free][:, free]
         try:
-            lu = splu(k_free.tocsc())
+            lu = self._factor(k)
             increment[free] = lu.solve(-(residual[free] + k[free][:, fixed] @ increment[fixed]))
         except RuntimeError:
             return None, history, fractions
-        del lu, k, k_free                     # one factorization in memory at a time
+        del lu, k                     # one factorization in memory at a time
         u = u_start + increment
         if not np.all(np.isfinite(u)) or not solid.jacobians_positive(u):
             return None, history, fractions
@@ -582,7 +593,7 @@ class _Newton:
                 return u, history, fractions
             _, _, k = solid.internal(u, tangent=True)
             try:
-                direction = splu(k[free][:, free].tocsc()).solve(-residual[free])
+                direction = self._factor(k).solve(-residual[free])
             except RuntimeError:
                 return None, history, fractions
             if not np.all(np.isfinite(direction)):
