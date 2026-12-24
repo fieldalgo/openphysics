@@ -7,6 +7,8 @@ runner and independent reference solutions. Read along the calculation lifecycle
 **build a model → choose physics → run → verify results**. Find APIs by package
 and formulations/evidence by physical problem.
 
+New here? [What is in the first release](first-release.md) is a two-minute summary.
+
 <a id="getting-started"></a>
 
 ## Follow a calculation
