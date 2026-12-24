@@ -418,15 +418,16 @@ new documents, criteria first; constant heads on the top keep their estimate:
 **A second review** found thin crusts, one or two elements thick, that let 14 to 27 % too much in without a word, and one of two layers 218 %. The point on passed soils was added (post hoc), changed once after a first judgement missed one document (43 % off), and judged again on
 new documents, criteria first: crusts of 3 to 25 cm, about one to eight elements thick, over another soil, a quarter with a rising head, and two layers at any depth. The crusts' reference is a mesh 10 times finer with 5 times the steps, extrapolated:
 
-| Criterion | 146 crusts | 99 of two layers |
-|---|---|---|
-| more than 10 % off: passed without a warning | **registered, not met**: 2 of 41 | 0 of 4: met |
-| 5 to 10 % off: passed, at most 5 % | 1 of 25: met | **registered, not met**: 1 of 16 |
-| within 2 %: warned, at most 10 % | **registered, not met**: 20 of 54 | **registered, not met**: 12 of 64 |
-| within a factor of 2 in 80 %, of 3 in 95 %, of those over 5 % | **registered, not met**: 74 and 89 % | 80 %: met; **registered, not met** for the second: 90 % |
-| the named height and steps leave at most 5 % in 90 % | 93 of 95: met | 40 of 41: met |
+| Criterion | 146 crusts | 99 of two layers | 141 crusts of a third review |
+|---|---|---|---|
+| more than 10 % off: passed without a warning | **registered, not met**: 2 of 41 | 0 of 4: met | **registered, not met**: 3 of 36 |
+| 5 to 10 % off: passed, at most 5 % | 1 of 25: met | **registered, not met**: 1 of 16 | **registered, not met**: 4 of 23 |
+| within 2 %: warned, at most 10 % | **registered, not met**: 20 of 54 | **registered, not met**: 12 of 64 | **registered, not met**: 7 of 43 |
+| within a factor of 2 in 80 %, of 3 in 95 %, of those over 5 % | **registered, not met**: 74 and 89 % | 80 %: met; **registered, not met** for the second: 90 % | not judged |
+| the named height and steps leave at most 5 % in 90 % | 93 of 95: met | 40 of 41: met | not judged |
 
-- **The warning is therefore not complete for crusts.** The four that passed (13, 14, 6.4 and 6.5 % off) all rest on the share, so the sentence that this is not judged was added after the judgement (post hoc). On the same documents it is given to all four, to 26 of the 118 within 2 % and to 9 between 2 and 5 %; it was not judged on others.
+- **The warning is therefore not complete for crusts.** The four that passed (13, 14, 6.4 and 6.5 % off) all rest on the share, so the sentence that this is not judged was added after the judgement (post hoc). On the same documents it is given to all four, to 26 of the 118 within 2 % and to 9 between 2 and 5 %; in the third review's crusts all seven that passed got it too.
+- **The share is read too small where the soil dries below the crust**: it takes the conductivity at the wettest head of the crust's upper side, but its lower side may conduct only 10 to 18 % of that. The three over 10 % off that got only the info (36, 24 and 14 %) were estimated at 4.9, 3.8 and 2.9 %.
 - A single soil keeps its estimate. Soils whose van Genuchten exponent is below 1.18 were left out of the crusts: their refined runs often did not converge.
 
 The engine's

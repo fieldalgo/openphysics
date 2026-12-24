@@ -1880,8 +1880,9 @@ class Richards2DRunResult:
                 key = "prescribed_pressure_head" if name in (p.get("prescribed_pressure_head") or {}) else LEVEL_KEY
                 message = richards_front.text(name, front)
                 _note(self.doc, "W-RICHARDS-FRONT-RESOLUTION", f"{path}.{key}.{name}", f"{message[0].upper()}{message[1:]}; the "
-                      "water balance does not reveal this error. Or set resolution_check: true, which solves once more on a finer "
-                      "mesh with half the steps and compares.")
+                      "water balance does not reveal this error. The estimate is rough, in three of four cases between half and twice "
+                      "the error: to check it set resolution_check: true, which solves once more on a finer mesh with half the steps "
+                      "and compares.")
         for name, front in self.fronts.items():
             if richards_front.unsure(front):
                 message = richards_front.unsure_text(name, front)

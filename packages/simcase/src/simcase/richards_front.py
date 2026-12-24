@@ -242,7 +242,7 @@ def unsure_text(name, front) -> str:
     layer = unsure(front)
     return (f"how far off the water that entered at {name!r} is was not judged: the front has passed {layer['name']!r}, "
             f"{layer['depth']:.3g} m thick and {layer['depth'] / layer['height']:.2g} elements of {layer['height']:.3g} m, and how much "
-            f"of its elements' error (up to {100 * _ahead(layer):.2g} %) stays in the amount is not known; halve the elements there, "
+            f"of its elements' error (about {100 * _ahead(layer):.2g} %) stays in the amount is not known; halve the elements there, "
             "or set resolution_check: true")
 
 
