@@ -20,6 +20,7 @@ from scipy.sparse.csgraph import connected_components
 
 from .assembly3d import assemble_stiffness_3d as _assemble_stiffness_3d
 from ._heat_balance import FloorOnlyAcceptance, balance_decision
+from ._heat_flux3d import temperature_correction
 from .core.p1csr import edges as _p1_edges
 from .core.tets import refuse_subnormal_volumes as _refuse_subnormal_volumes
 from .core.tets import tet_gradients as _tet_gradients
@@ -494,7 +495,7 @@ def _solve_steady_heat_3d(mesh, *, iterate, thermal_conductivity, prescribed_tem
             raise ValueError("assembled heat system exceeds floating-point range")
         fixed_values = {node: value - node_offsets[node] for node, value in prescribed.items()}
 
-        def finish(increment, bulk_increment, contact_rate, final):
+        def finish(increment, bulk_increment, contact_rate, final, correct):
             temperature = increment + node_offsets
             temperature[fixed] = fixed_temperatures
             residual = stiffness @ bulk_increment - rhs
@@ -543,6 +544,12 @@ def _solve_steady_heat_3d(mesh, *, iterate, thermal_conductivity, prescribed_tem
             gradients, _ = _tet_gradients(mesh)
             # The reference differences inside a tetrahedron are exact, and zero inside a region.
             local = bulk_increment[mesh.tets] + (node_offsets[mesh.tets] - node_offsets[mesh.tets[:, :1]])
+            if contact is None:
+                given = rhs if cross_scale is None else rhs + cross
+                correction = temperature_correction(conduction, robin if samples else None, given, bulk_increment,
+                                                    node_offsets, free, correct)
+                if correction is not None:
+                    local += correction[mesh.tets] - correction[mesh.tets[:, :1]]
             flux = conduction_flux(k, np.einsum("tnd,tn->td", gradients, local))
             result = SteadyHeat3DResult(temperature, flux, load, reaction, residual, k, source,
                                         balance_error, fixed, outward, convective, contact_rate,
@@ -557,12 +564,20 @@ def _solve_steady_heat_3d(mesh, *, iterate, thermal_conductivity, prescribed_tem
             # check below fails on its result, the direct solve of smaller systems follows and decides.
             # the default call is the one of earlier releases; "amg" adds only the keyword
             extra = {} if preconditioner == "diagonal" else {"preconditioner": preconditioner}
+
+            def iterated_correction(rates):
+                change = _spd_solve.iterate_dirichlet(stiffness, rates, dict.fromkeys(fixed_values, 0.0),
+                                                      correction_limit=_CORRECTION_LIMIT, **extra)
+                if change is None:
+                    raise ValueError("the correction of the heat solve was not accepted")
+                return change
+
             accepted = _spd_solve.iterate_dirichlet(stiffness, rhs, fixed_values,
                                                     correction_limit=_CORRECTION_LIMIT, counts=path.counts, **extra)
             path.iterated()
             if accepted is not None:
                 try:
-                    return finish(accepted, accepted, None, False)
+                    return finish(accepted, accepted, None, False, iterated_correction)
                 except ValueError:
                     pass
             if not direct_fallback:
@@ -570,7 +585,12 @@ def _solve_steady_heat_3d(mesh, *, iterate, thermal_conductivity, prescribed_tem
                                  "iteration was not accepted, and direct_fallback is off, so nothing was factorised")
         solved.clear()
         path.factorized = True
-        contact_rate = None
+        contact_rate, factor = None, {}
+
+        def direct_correction(rates):
+            return _scipy_solve_dirichlet(stiffness, rates, dict.fromkeys(fixed_values, 0.0), factor=True, cache=factor,
+                                          spd=True)
+
         try:
             if contact is None:
                 increment = _solve_dirichlet(stiffness, rhs, fixed_values)
@@ -581,7 +601,7 @@ def _solve_steady_heat_3d(mesh, *, iterate, thermal_conductivity, prescribed_tem
                                                                        contact_anchored)
         except (RuntimeError, ValueError) as exc:
             raise ValueError("singular or ill-conditioned constrained heat system") from exc
-        return finish(increment, bulk_increment, contact_rate, final)
+        return finish(increment, bulk_increment, contact_rate, final, direct_correction)
 
     # A reference guessed before the solve (an ambient, a parent's value) can sit far from a region
     # held by convection, and one reference cannot serve a soft region whose faces a large h holds
