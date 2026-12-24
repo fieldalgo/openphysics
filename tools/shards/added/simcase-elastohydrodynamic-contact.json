@@ -1,0 +1,12 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/simcase/test_elastohydrodynamic_contact.py": 27.0
+  }
+ },
+ "slow_tests": {
+  "other_tests_seconds": {
+   "tests/simcase/test_elastohydrodynamic_contact.py": 77.1
+  }
+ }
+}
