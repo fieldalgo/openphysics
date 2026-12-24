@@ -456,7 +456,7 @@ UNCAPPED_POST_ROUTES = frozenset({
     "/api/frame/runs/{run_id}/cancel", "/api/model3d/cad/runs/{run_id}/cancel", "/api/model3d/cad/tasks/{task}/cancel",
     "/api/model3d/jobs/{job_id}/cancel", "/api/model3d/runs/{run_id}/cancel", "/api/multiphysics/jobs/{job_id}/stop",
     "/api/physics2d/runs/{run_id}/cancel", "/api/tracing/runs/{run_id}/cancel",
-    "/api/model3d/cad/amounts", "/api/model3d/cad/estimate", "/api/model3d/cad/estimate-sizes",
+    "/api/model3d/cad/amounts", "/api/model3d/cad/count", "/api/model3d/cad/estimate", "/api/model3d/cad/estimate-sizes",
     "/api/model3d/cad/export/bundle",
     "/api/model3d/cad/export/csv", "/api/model3d/cad/export/msh", "/api/model3d/cad/export/vtu",
     "/api/model3d/cad/heat", "/api/model3d/cad/mesh", "/api/model3d/cad/replay", "/api/model3d/cad/runs",
