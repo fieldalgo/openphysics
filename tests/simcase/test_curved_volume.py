@@ -137,3 +137,21 @@ def test_a_pipe_is_judged_by_its_flow_which_loses_twice_the_section():
 
 def test_a_hexagonal_duct_is_not_warned():
     assert not warned(pipe(1, hexagon=True))[1]
+
+
+def test_a_body_with_induced_currents_is_judged_by_their_loss():
+    """1.52 % less volume is 2.5 % less loss in a sphere: reported at 21 mm where currents are induced, not for heat; not at 17 mm."""
+    data = json.loads((EXAMPLES / "moving_conductor3d_rotating_sphere.json").read_text(encoding="utf-8"))
+    component = data["geometry"]["components"]["box"]
+    component["features"] = component["features"][1:]
+    del component["background"]["element_size"]
+    component["domain"] = {k: math.copysign(120, v) for k, v in component["domain"].items()}
+    heat = {**data, "physics": {"p": {"type": "thermal.steady3d", "prescribed_temperature": {"z0": "300 K"}}},
+            "materials": {m: {"thermal_conductivity": "1 W/(m K)"} for m in ("copper", "air")}}
+    for document_, size, share in ((data, 21, "2.5 %"), (heat, 21, None), (data, 17, None)):
+        doc = Document.from_dict({**document_, "mesh": {"element_size": f"{size} mm"}})
+        mesh, route, built = thermal3d.build(doc)
+        found = [d.message for d in thermal3d.mesh_diagnostics(doc, mesh, route, built) if d.code == "W-CURVED-VOLUME"]
+        assert len(found) == (share is not None), (size, found)
+        if share:
+            assert f"induced in it is short by up to about {share}" in found[0] and "below 1.2 %" in found[0]
