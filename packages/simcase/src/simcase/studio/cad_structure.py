@@ -845,7 +845,7 @@ def solve(volume_mesh, inputs, report, kept=None):
         # electric part stay the whole model's
         if meshes is not None:
             from .cad_study import bodies_refusal
-            return bodies_refusal(inputs["study"])           # with several meshes: not built
+            return bodies_refusal(inputs["study"], several=True)  # with several meshes: not built
         mesh = hmesh.listed(listed, inputs.get("contact_faces"))
     s = inputs["structure"]
     if cad_structure_p2.element_order(inputs["study"]) == 2:
