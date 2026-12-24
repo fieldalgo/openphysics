@@ -80,7 +80,7 @@ result.save("out/")                                         # summary.json, fiel
 | `physics.<name>.linear_solver` | `"auto"`(없을 때: 자유 변위 미지수 60,000개까지 SuperLU, 그 위는 AMG-CG), `"direct"` 또는 `"amg-cg"`(PyAMG 필요, `galerkin[amg]`) |
 | `physics.<name>.save_history` | `"damage"`(없을 때), `"all"` 또는 `"none"`: `fields.npz`가 담는 단계별 필드 |
 | `physics.<name>.maximum_saved_bytes` | 1 이상, 없으면 1 GiB: `fields.npz`(압축 전)의 최대 크기 |
-| `physics.<name>.accept` | `{code: reason}`: 경고(예: `W-PHASE-FIELD-COST`)를 확인함. 모든 physics 항목이 받음 |
+| `physics.<name>.accept` | `{code: reason}`: `--strict`를 위해 경고를 확인함. `--strict`는 실행이 더한 경고를 모두 거부함(`W-RESOLUTION`, `W-LENGTH-SCALE`, `W-LOAD-STEP`, `W-CRACK-CLOSING`, `W-BAND-LOCKING`, `W-STRENGTH`, `W-POISSON`, `W-PHASE-FIELD-STORAGE`, `W-PHASE-FIELD-COST`; `W-PHASE-FIELD-ENGINE`은 `{클래스나 글: 이유}`로). 모든 physics 항목이 받음 |
 | `mesh.element_size`, `mesh.controls` | 3D 경로; 균열이 달릴 수 있는 곳을 세분(같은 재료의 상자 특징과 그 자신의 `element_size`) |
 
 구성 요소의 재료는 하나입니다(빈 공간 특징은 구멍). 두 번째 재료, `plane`, `gauge_pressure`, 체적력, 중력, 열 키,
