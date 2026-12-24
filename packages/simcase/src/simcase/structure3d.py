@@ -141,7 +141,7 @@ def _by_tet(mesh, value):
 
 def solve_linear_elastic3d(mesh, prescribed_displacement, youngs_modulus, poisson_ratio, traction=None,
                            temperature=None, stress_free_temperature=None, linear_expansion_coefficient=None,
-                           thermal_strain=None):
+                           thermal_strain=None, body_force_density=None):
     """Static small-strain elasticity on ``mesh`` (``mesh3d_from_mesher``, metres; P1 tetrahedra).
 
     ``prescribed_displacement`` maps ``(node, component)`` (component 0, 1 or 2 along x, y, z) to metres;
@@ -150,7 +150,9 @@ def solve_linear_elastic3d(mesh, prescribed_displacement, youngs_modulus, poisso
     galerkin takes it. With ``temperature`` (K per node), the solve adds the thermal strain
     ``linear_expansion_coefficient (T̄_e - stress_free_temperature) I`` of each tetrahedron (T̄_e the mean of
     its four nodal temperatures, as galerkin computes it). Bonded bodies share nodes; separated faces are
-    traction-free. There is no body force.
+    traction-free. ``body_force_density`` (N/m³), a constant (3,) vector or one per tetrahedron (T, 3), loads the
+    solid as galerkin takes it (a density times an acceleration, cad_document_v16.md section 19); its nodal loads
+    are in the applied force, so the balance and the work below include them.
 
     Before the solve, each connected part of the mesh (tetrahedra joined through shared nodes) must hold
     all six rigid motions with its prescribed components, or ``ValueError`` is raised with ``bodies`` (the
@@ -177,6 +179,8 @@ def solve_linear_elastic3d(mesh, prescribed_displacement, youngs_modulus, poisso
     _check_supports(mesh, prescribed)
     common = dict(youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio, prescribed_displacement=prescribed,
                   traction=traction or None)
+    if body_force_density is not None:
+        common["body_force_density"] = np.asarray(body_force_density, dtype=float)
     if temperature is None:
         from galerkin.elasticity3d import solve_elasticity_3d
         solution = solve_elasticity_3d(mesh, **common)
@@ -198,10 +202,14 @@ class LinearElastic3D:
     returns what ``solve_linear_elastic3d`` returns for the same arguments, to the bit, with the same errors
     (those of the supports and the operator come at the first solve, before the temperature's). The supports
     are checked and galerkin's operator (``ThermoelasticOperator3D``) is built once, at the first solve, and
-    reused: only the temperature or the thermal strain may differ between solves."""
+    reused: only the temperature or the thermal strain may differ between solves. ``body_force_density`` as
+    ``solve_linear_elastic3d`` takes it, the same at every solve."""
 
-    def __init__(self, mesh, prescribed_displacement, youngs_modulus, poisson_ratio, traction=None):
+    def __init__(self, mesh, prescribed_displacement, youngs_modulus, poisson_ratio, traction=None,
+                 body_force_density=None):
         self.mesh = mesh
+        self.body = {} if body_force_density is None else dict(
+            body_force_density=np.asarray(body_force_density, dtype=float))
         self.prescribed = {(int(n), int(c)): float(v) for (n, c), v in prescribed_displacement.items()}
         self.youngs_modulus, self.poisson_ratio, self.traction = youngs_modulus, poisson_ratio, traction
         self._operator = None
@@ -213,7 +221,7 @@ class LinearElastic3D:
             _check_supports(self.mesh, self.prescribed)
             self._operator = ThermoelasticOperator3D(
                 self.mesh, youngs_modulus=self.youngs_modulus, poisson_ratio=self.poisson_ratio,
-                prescribed_displacement=self.prescribed, traction=self.traction or None)
+                prescribed_displacement=self.prescribed, traction=self.traction or None, **self.body)
         extra = {} if thermal_strain is None else dict(thermal_strain=np.asarray(thermal_strain, dtype=float))
         solution = self._operator.solve(temperature=np.asarray(temperature, dtype=float),
                                         stress_free_temperature=float(stress_free_temperature),
