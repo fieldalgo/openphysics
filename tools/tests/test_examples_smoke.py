@@ -5,9 +5,11 @@
 Each Python script runs in its own interpreter (``sys.executable``) from a
 temporary working directory, and each JSON document goes through the public
 ``python -m simcase validate`` and ``python -m simcase run`` commands the
-documentation gives. Nothing here checks numbers: the worked-tutorial tests and
-the package suites do that. This test only shows that the shipped examples
-still run against this checkout's code.
+documentation gives. A document of ``RUN_ELSEWHERE`` is only validated here: a
+test that judges its numbers runs it with the same command. Nothing here
+checks numbers: the worked-tutorial tests and the package suites do that. This
+test only shows that the shipped examples still run against this checkout's
+code.
 
 The whole ``examples/`` tree is copied into the temporary directory first,
 because three examples save their figure next to their own file
@@ -40,8 +42,9 @@ EXAMPLES = ROOT / "examples"
 PACKAGE_SOURCES = sorted(p / "src" for p in (ROOT / "packages").iterdir() if (p / "src").is_dir())
 
 TIMEOUT_S = 900.
-#: the documents that need more: 921 s alone on one thread of a slow machine (2026-12-23)
-LONG_S = {"published_square_cylinder_shedding.json": 3600.}
+#: documents too long to run twice (921 s, 2026-12-23, one thread): this test only validates them, and the named test runs
+#: them by the same command in a process and folder of its own
+RUN_ELSEWHERE = {"simcase/published_square_cylinder_shedding.json": "tests/simcase/test_published_problems.py"}
 
 # Command-line arguments. ``{out}`` is a fresh, not yet existing folder under the
 # working directory, named after the example.
@@ -84,7 +87,6 @@ SLOW = {
     "simcase/gallery_box_cavity.json",       # 32 s
     "simcase/flow_duct_navier_stokes3d.json",  # 45 s (2026-12-16, one thread)
     "simcase/flow_duct_navier_stokes3d_gmres.json",  # 33 s (2026-12-23, one thread)
-    "simcase/published_square_cylinder_shedding.json",  # 921 s (2026-12-23, one thread)
 }
 SLOW |= {consumer for consumer, producers in NEEDS.items() if set(producers) & SLOW}
 
@@ -103,6 +105,12 @@ def _examples():
             ordered.append(name)
     assert sorted(ordered) == scripts
     return ordered + documents
+
+
+def test_the_documents_run_elsewhere_are_run_there():
+    for name, test in RUN_ELSEWHERE.items():
+        short = Path(name).stem.removeprefix("published_")
+        assert f'BY_COMMAND = {{"{short}"}}' in (ROOT / test).read_text(encoding="utf-8")
 
 
 def _param(name):
@@ -132,16 +140,15 @@ def _environment():
 
 def _run(workspace, *command):
     started = time.perf_counter()
-    limit = max(LONG_S.get(Path(str(part)).name, TIMEOUT_S) for part in command)
     try:
         if workspace["python"] is not None:              # a process of its own, forked after NumPy, SciPy, Matplotlib
-            completed = workspace["python"].run(command, cwd=workspace["cwd"], timeout=limit)
+            completed = workspace["python"].run(command, cwd=workspace["cwd"], timeout=TIMEOUT_S)
         else:
             completed = subprocess.run([sys.executable, *map(str, command)], cwd=workspace["cwd"],
                                        env=_environment(), capture_output=True, text=True,
-                                       encoding="utf-8", errors="replace", timeout=limit)
+                                       encoding="utf-8", errors="replace", timeout=TIMEOUT_S)
     except subprocess.TimeoutExpired as exc:
-        pytest.fail(f"{command[0]} did not finish within {limit:.0f} s\n{exc.stderr or ''}")
+        pytest.fail(f"{command[0]} did not finish within {TIMEOUT_S:.0f} s\n{exc.stderr or ''}")
     seconds = time.perf_counter() - started
     print(f"{' '.join(map(str, command))}: {seconds:.1f} s")
     assert completed.returncode == 0, (f"exit code {completed.returncode}\n--- stdout ---\n"
@@ -165,6 +172,7 @@ def _run_script(workspace, name):
 
 @pytest.mark.parametrize("name", [_param(n) for n in _examples()])
 def test_example_runs(workspace, name):
+    """Documents of RUN_ELSEWHERE are only validated here."""
     if name in GMSH:
         from gmshio import find_gmsh
         if find_gmsh() is None:
@@ -173,6 +181,8 @@ def test_example_runs(workspace, name):
         document = workspace["root"] / "examples" / name
         out = workspace["cwd"] / (Path(name).stem + "_results")
         _run(workspace, "-m", "simcase", "validate", document)
+        if name in RUN_ELSEWHERE:
+            return
         _run(workspace, "-m", "simcase", "run", document, "-q", "-o", out)
         assert out.is_dir() and any(out.iterdir()), f"{name}: simcase run saved nothing"
     else:
