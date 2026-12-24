@@ -425,6 +425,78 @@ Injected defects, each run once and not committed: a flipped sign of σ (W1a 97)
 (W1a 1.03) and an unstretched mass term (W1a 11.4) all fail W1a and W2; the default path assembled
 through the layer code with no layer changes the B0 hashes.
 
+## Sharp metal edges: grade the mesh
+
+At a sharp metal edge the field is singular. Even elements then lose their order: halving them divides the error of the
+scattering parameters by about 2.5 to 3, for order 2 as for order 1, where a smooth field gives about 4 and 16. **Before you take more elements or another solver, make the elements small at the
+edges and large elsewhere, with `element_order=2`.** Measured on 2026-12-24 with `solver="direct"`, one thread, each run alone; the error is
+the largest of |ΔS| over the entries of the driven port:
+
+| Case | Elements | Unknowns | Error of S | Solve |
+|---|---|---|---|---|
+| window, order 1 | even, 1 mm | 62,102 | 0.042 | 7.6 s, 0.6 GiB |
+| | even, 0.5 mm | 477,844 | 0.017 | 229 s, 7.9 GiB |
+| | **graded 0.25 → 1.25 mm** | 67,269 | 0.014 | 7.2 s, 0.6 GiB |
+| window, order 2 | even, 2 mm | 42,882 | 0.021 | 4.1 s, 0.5 GiB |
+| | even, 1 mm | 327,164 | 0.0085 | 129 s, 6.3 GiB |
+| | **graded 1 → 5 mm** | 16,232 | 0.0078 | 1.0 s, 0.2 GiB |
+| | **graded 0.25 → 5 mm** | 42,582 | 0.0011 | 2.8 s, 0.4 GiB |
+| | **meshloom, 0.5 → 4 mm** | 42,906 | 0.0037 | 8.3 s |
+| open box, order 1 | even, 1.25 mm | 334,768 | 0.014 | 179 s, 7.1 GiB |
+| | **graded 0.5 → 2.5 mm** | 120,231 | 0.011 | 24 s, 1.4 GiB |
+| open box, order 2 | even, 2.5 mm | 229,072 | 0.010 | 113 s, 4.3 GiB |
+| | **graded 2 → 5 mm** | 63,998 | 0.008 | 12 s, 0.8 GiB |
+| | **graded 0.5 → 5 mm** | 268,574 | 0.002, below the reference's own 0.004 | 172 s, 5.7 GiB |
+
+With order 2 the graded window mesh reaches in 1 s what even elements need 129 s for. "Graded 1 → 5 mm" means 1 mm at the edges, 1.6 times more with every element,
+at most 5 mm. Unknowns include those on the conductors.
+
+- **Window:** a guide 0.02 × 0.01 m at 1.5 f_c with a symmetric opening 0.01 m wide in a wall 0.002 m thick. Reference: mode matching
+  (`tests/galerkin/test_maxwell3d_graded_window.py`, which also asserts three graded rows).
+- **Open box:** a 0.02 × 0.01 m port in a conducting plane, 0.04 × 0.03 × 0.02 m of vacuum and a layer of 0.01 m on the other five sides, 1.7 f_c. The
+  singular edge is the port's own. Reference: a spectral integral over the port's modes for an infinite plane, confirmed to 0.004 by a second method.
+
+**How to make such a mesh.** `box_mesh` makes even elements only; you can move its node planes, as the test does. For other shapes give
+[meshloom](../meshloom/overview.md) a size function:
+
+```python
+import meshloom
+import numpy as np
+
+from galerkin.maxwell3d import scattering_matrix_3d
+from galerkin.mesh3d import Mesh3D
+
+a, b, z0, z1, end = 0.02, 0.01, 0.02, 0.022, 0.042        # guide; the window between z0 and z1 is open for x0 < x < x1
+x0, x1 = 0.005, 0.015
+outline = [(0, 0), (a, 0), (a, z0), (x1, z0), (x1, z1), (a, z1), (a, end), (0, end), (0, z1), (x0, z1), (x0, z0), (0, z0)]
+n = len(outline)
+points = np.array([(x, y, z) for y in (0.0, b) for x, z in outline])
+facets = [[[i, i + n, (i + 1) % n + n, (i + 1) % n]] for i in range(n)] + [[list(range(n))], [list(range(2 * n - 1, n - 1, -1))]]
+tags = ["in" if i == 0 else "out" if i == 6 else "wall" for i in range(n + 2)]
+edges = np.array([(x, z) for x in (x0, x1) for z in (z0, z1)])
+
+
+def size(p):                                              # 0.5 mm at the four edges, growing to 4 mm away from them
+    distance = np.linalg.norm(p[:, None, [0, 2]] - edges, axis=2).min(axis=1)
+    return np.minimum(4e-3, 0.5e-3 + 0.6 * distance)
+
+
+raw = meshloom.generate3d(points, facets, facet_tags=tags, h=size)
+mesh = Mesh3D(raw["nodes"], raw["tetrahedra"], tagged_faces=raw["facet_faces_by_tag"])
+mesh.check()
+result = scattering_matrix_3d(mesh, frequency=11.24e9, relative_permittivity=1.0, port_faces=["in", "out"], element_order=2)
+print(np.abs(result.scattering_parameter[:, 0]))
+```
+
+It prints |S11| = 0.844 and |S21| = 0.537; mode matching gives 0.842 and 0.539.
+
+**What is missing.** Nothing finds the sharp edges for you, and there is no error-driven refinement for this solver. In a simcase
+[`em.driven3d`](../simcase/em_driven3d.md) document, `mesh.controls` grades towards a region, not towards an edge or a boundary; the kind takes no metal body inside
+the guide (a feature with material null is refused) and no matched layer, so the two cases above cannot be written as documents.
+
+**Do not put a port at an opening.** The port condition uses the TE10 constant for every mode. In the open box above that changes S11 by 0.04 against
+a guide that goes on behind the opening (computed without finite elements). Put the port some way down the guide.
+
 ## Limits
 
 - Edge elements of order 1 and 2 on straight-sided tetrahedra only; no curved geometry.
