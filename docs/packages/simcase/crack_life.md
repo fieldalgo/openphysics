@@ -169,8 +169,8 @@ Each of these faults, put in on purpose, fails a test: β left out or taken outs
 - Not compared with an independent code or with a test. Not in Studio. Not run on macOS or Windows.
 
 ```sh
-python -m pytest -q -m "not slow" tests/simcase/test_crack_life.py     # about 35 seconds
+python -m pytest -q -m "not slow" tests/simcase/test_crack_life.py     # about 25 seconds
 python -m pytest -q -s -m slow tests/simcase/test_crack_life.py        # about 4 minutes
-python -m pytest -q -m "not slow" tests/simcase/test_surface_crack_life.py     # about a minute
+python -m pytest -q -m "not slow" tests/simcase/test_surface_crack_life.py     # about 25 seconds
 python -m pytest -q -s -m slow tests/simcase/test_surface_crack_life.py        # about an hour
 ```

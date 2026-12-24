@@ -129,6 +129,20 @@
     "cache open_boundary_fixtures.py:reference_modes"
    ]
   },
+  "tests/simcase/test_surface_crack_life.py": {
+   "split": true,
+   "why": "the two slow tests on the run of three sizes (solved) stay together; the quick tests share a run with one solve (one_solve, 15 s), which no slow test uses",
+   "together": [
+    [
+     "test_twice_the_intervals_change_less_than_the_estimate",
+     "test_the_table_is_separate_documents"
+    ]
+   ],
+   "shares": [
+    "fixture one_solve",
+    "fixture solved"
+   ]
+  },
   "tests/simcase/test_uncertainty_documents.py": {
    "split": true,
    "why": "the cache only spares repeats within a process: a part that needs a value computes it itself, as every test did before the cache",
