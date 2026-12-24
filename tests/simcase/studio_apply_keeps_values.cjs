@@ -19,6 +19,12 @@ test('every form that writes over values asks first whether anything was changed
  const view=source('model3d-view');for(const form of ['times','win','at','body','f'])assert.ok(view.includes(`unchangedForm(${form})`),form);
  assert.match(source('multiphysics-view'),/if\(JSON\.stringify\(getPath\(path\)\)===JSON\.stringify\(value\)\)\{ctx\.render\(\);return;\}/);
 });
+test('3D explicit dynamics: a value the document does not have is an empty field with a sample, and setting it empty is no edit',()=>{
+ const view=source('model3d-view');
+ assert.match(view,/return v===undefined\?'':explicitVectorText\(v\);/);assert.match(view,/bfNow===undefined\?'':explicitVectorText\(/);
+ for(const sample of ['1 m/s, 0 m/s, 0 m/s','0 mm, 0 mm, 0 mm','0 N/m^3, 0 N/m^3, -76500 N/m^3'])assert.ok(!view.includes(`undefined?'${sample}'`),sample);
+ assert.match(view,/\['iv','id','bf'\]\.includes\(f\.dataset\.m3ExForm\)&&unchangedForm\(f\)\)return;/);
+});
 test('3D fields take the unit a value is written in, check its range in SI and keep the text',async()=>{
  const [M,T,S,J]=await Promise.all(['','-transient','-stress','-joule'].map(n=>import(`${DIR}model3d${n}.mjs`)));
  const doc={openphysics:'0.3',geometry:{version:1,components:{c:{dimension:'3d',length_unit:'mm',domain:{},features:[]}}},materials:{cu:{}},physics:{heat:{type:'joule.steady3d',prescribed_electric_potential:{}}},mesh:{element_size:'1 mm'}};
