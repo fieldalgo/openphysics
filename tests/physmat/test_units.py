@@ -3717,6 +3717,8 @@ def test_p2_generator_refuses_broken_name_fields():
         broken(lambda s: s["quantities"]["opening_stress_intensity_factor"].update({"menu": ["N/m^(3/2)", unit]}))
     broken(lambda s: s["display_groups"]["length"].update({"menu": ["m", "s"]}))
     broken(lambda s: s["output_only_words"].append("sideways"))
+    # "static" is a word of outputs, but part of the name of a porous absorber's k0', which a material gives
+    broken(lambda s: s["quantities"].update({"static_porosity": s["quantities"]["static_thermal_permeability"]}))
 
 
 def test_rpm_is_a_unit_of_angular_velocity_and_never_a_frequency():
