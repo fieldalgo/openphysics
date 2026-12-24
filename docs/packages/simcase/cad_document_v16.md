@@ -2453,6 +2453,14 @@ Otherwise it may still exceed the element limit, and the line gives the count at
 takes the line away. A curved study's run multiplies its count by section 17's factor; this route counts for the
 mesh route, which has none.
 
+The estimate route (version 12 section 8) names the count its figures scale: on one mesh, and for a study that lists
+its bodies, its answer adds `counted`, the expected tetrahedra before the factor (rounded up, with a curved study's
+factor of section 17), and `margin`, `ESTIMATE_FACTOR`, after `time_s` and `coupling`. A run on several meshes gives
+neither. Studio adds "They are 1.86 times the count before meshing, about N tetrahedra (the safety factor)." Where
+the mesh form shows a mesh at the run's settings, the estimate also says "This model's mesh at these settings has N
+tetrahedra and M nodes (Generate tetrahedra); a run meshes it the same way. The figures above, and what they refuse,
+are the estimate's." What the estimate refuses is unchanged.
+
 ### 21.3 How the tetrahedra are counted
 
 The expected tetrahedra e of version 12 section 8 are a sum over the bodies, each with its exact volume V and its size s, the
