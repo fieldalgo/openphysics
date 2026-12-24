@@ -31,7 +31,8 @@ EVEN = 0.05
 DEFAULT_LENGTHS, FEWEST_LENGTHS, MOST_LENGTHS = 6, 3, 50
 LAW_KEYS = ("reference_growth_rate", "reference_stress_intensity_range", "paris_exponent")
 SCALE = "W-CRACK-GROWTH-SCALE"
-#: a relative change of the life without every other length above this is warned about; the life itself is off by about a third of
+LENGTHS = "W-CRACK-LENGTHS"
+#: a relative change of the life with every other length left out, either half of them, above this is warned about; the life itself is off by about a third of
 #: the change, since the interpolation of ln K is of second order
 ESTIMATE_WARNED = 0.05
 OPTIONAL_KEYS = ("threshold_stress_intensity_range", "fracture_toughness", "walker_exponent")
@@ -235,12 +236,22 @@ def mean_opening(front) -> tuple[float, np.ndarray]:
     return float(weight[used] @ k[used] / weight[used].sum()), used
 
 
+def largest_change(life, others) -> float:
+    """The largest relative change of ``repeats_to_end`` from ``life`` to ``others``; nan when none has a number, inf when one
+    ends in another way."""
+    if any(other.status != life.status for other in others):
+        return float("inf")
+    if not 0 < life.repeats_to_end < np.inf:
+        return float("nan")
+    return max(abs(other.repeats_to_end / life.repeats_to_end - 1) for other in others)
+
+
 @dataclass
 class CrackGrowth:
     """Growth of the document's crack. ``crack_length`` (P,), ``mean_stress_intensity_factor`` and
     ``largest_stress_intensity_factor`` are the table; ``life`` is the ``galerkin.crack_growth.CrackGrowthLife`` of the
-    mean K_I, ``life_from_largest`` that of the largest K_I on the front, and ``life_from_half`` that of the mean over
-    every other length, which tells whether the lengths are close enough."""
+    mean K_I and ``life_from_largest`` that of the largest K_I on the front. ``lives_from_half`` are those of the mean over
+    every other length (``surface.halves``), which tell whether the lengths are close enough."""
 
     spec: dict
     assumption: str
@@ -252,23 +263,22 @@ class CrackGrowth:
     element_size: np.ndarray
     life: object
     life_from_largest: object
-    life_from_half: object
+    lives_from_half: tuple
     seconds: float
+
     @property
     def warnings(self) -> list[str]:
         change = self.interval_estimate
         if not change > ESTIMATE_WARNED:                                 # nan: a life without a number
             return []
-        return [f"crack growth: without every other crack length the life changes by {100 * change:.2g} % (more than "
-                f"{100 * ESTIMATE_WARNED:g} %); raise {WHERE}.crack_length_count"]
+        return [f"without every other crack length the life {surface.ends_otherwise(change)} (more than {100 * ESTIMATE_WARNED:g} %); "
+                f"raise {WHERE}.crack_length_count"]
 
     @property
     def interval_estimate(self) -> float:
-        """Relative change of the life when every other length is left out; nan when either life has no number."""
-        full, half = self.life.repeats_to_end, self.life_from_half.repeats_to_end
-        if not (np.isfinite(full) and np.isfinite(half) and full > 0) or self.life.status != self.life_from_half.status:
-            return float("nan")
-        return abs(half / full - 1)
+        """The larger relative change of the life when every other length is left out; nan when the lives have no number, inf
+        when one of them ends in another way."""
+        return largest_change(self.life, self.lives_from_half)
 
     def arrays(self) -> dict:
         return {"table_crack_length": self.crack_length,
@@ -289,7 +299,7 @@ class CrackGrowth:
                 f"  assumed: {self.assumption}; K_I along the front differs by {100 * self.variation.max():.2g} % at most "
                 f"(refused above {100 * EVEN:g} %)",
                 "  without every other crack length the life "
-                + ("has no number to compare" if np.isnan(estimate) else f"changes by {100 * estimate:.2g} %")]
+                + ("has no number to compare" if np.isnan(estimate) else f"{surface.ends_otherwise(estimate)}")]
 
     def summary(self) -> dict:
         from .results_common import tagged_array as ta, value_object as vo
@@ -302,7 +312,7 @@ class CrackGrowth:
                 "assumption": self.assumption, "allowed_variation_along_front": EVEN,
                 "largest_variation_along_front": float(self.variation.max()),
                 "relative_change_without_every_other_length": (
-                    None if np.isnan(self.interval_estimate) else self.interval_estimate),
+                    self.interval_estimate if np.isfinite(self.interval_estimate) else None),
                 "load_below_zero": "closes the crack; only the part of a cycle above zero load grows it",
                 "periodic": bool(self.spec["periodic"]),
                 "load_factor": ta(self.spec["load_factor"], "load_factor"),
@@ -358,7 +368,7 @@ def prepare(doc) -> list:
 
 def grow(doc, first, longer, solve):
     """``_grow``; what the engine says of the scales of its input becomes one ``W-CRACK-GROWTH-SCALE`` of the document,
-    however many lives were computed."""
+    however many lives were computed, and lengths too far apart a ``W-CRACK-LENGTHS``."""
     if requested(doc) is None:
         return None
     from galerkin.crack_growth import CrackGrowthScaleWarning
@@ -374,6 +384,8 @@ def grow(doc, first, longer, solve):
             warnings.warn_explicit(w.message, w.category, w.filename, w.lineno)
     if told:
         doc.diagnostics.append(Diagnostic(SCALE, WHERE, told[0]))
+    for text in growth.warnings if growth is not None else ():
+        doc.diagnostics.append(Diagnostic(LENGTHS, f"{WHERE}.crack_length_count", text))
     return growth
 
 
@@ -397,9 +409,9 @@ def _grow(doc, first, longer, solve):
     for length, (document, (mesh, _front)) in zip(a[1:], longer):
         rows.append(_row(solve(document, mesh), length))
     mean, largest, variation, other = (np.array(v) for v in zip(*rows))
-    half = np.unique(np.append(np.arange(0, len(a), 2), len(a) - 1))
-    lives = [crack_growth_life(crack_length=a[i], stress_intensity_factor=k[i], **law)
-             for k, i in ((mean, slice(None)), (largest, slice(None)), (mean, half))]
+    life, from_largest, *from_half = [
+        crack_growth_life(crack_length=a[i], stress_intensity_factor=k[i], **law)
+        for k, i in ((mean, slice(None)), (largest, slice(None)), *((mean, half) for half in surface.halves(len(a))))]
     sizes = np.array([float(d.si["mesh"]["element_size"]) for d in (doc, *(d for d, _m in longer))])
     return CrackGrowth({**spec, "load_factor": history.tolist()}, assumption(doc), a, mean, largest, variation, other,
-                       sizes, *lives, time.perf_counter() - start)
+                       sizes, life, from_largest, tuple(from_half), time.perf_counter() - start)

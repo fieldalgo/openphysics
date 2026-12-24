@@ -253,6 +253,20 @@ def integrate(near, depths, start, ratio, power, law, toughness):
     return a, c, *life_of(a, deepest, surface, law, toughness)
 
 
+def halves(count) -> list[np.ndarray]:
+    """Every other of ``count`` rows, and the others; both keep the first and the last, so each interval but at an end is doubled
+    in one of them."""
+    return [np.unique(np.concatenate([[0], np.arange(start, count, 2), [count - 1]])) for start in (0, 1)]
+
+
+def ends_otherwise(change) -> str:
+    return "ends in another way" if change == np.inf else f"changes by {100 * change:.2g} %"
+
+
+#: the names in ``others`` of the lives with every other solved depth left out
+EVERY_OTHER = ("every other depth", "the other depths")
+
+
 def path_and_life(opening, depths, start, ratio, law, toughness) -> dict:
     """Everything of a ``SurfaceCrackGrowth`` that comes from the K of ``opening(a, c)`` alone, by the names of its
     fields. ``depths`` are the depths asked for."""
@@ -261,19 +275,21 @@ def path_and_life(opening, depths, start, ratio, law, toughness) -> dict:
     at = np.array([0, (len(a) - 1) // 2, len(a) - 1])
     powers = np.array([[np.log(new / old) / np.log1p(NUDGE) for new, old in zip(
         opening(float(a[i]), float(c[i] * (1 + NUDGE))), (deepest[i], surface[i]))] for i in at])
-    few = np.unique(np.append(np.arange(0, len(a), 2), len(a) - 1))
-    near, coarse = (NearPath(a[i], c[i], deepest[i], surface[i], a[at], powers) for i in (slice(None), few))
+    near, even, odd = (NearPath(a[i], c[i], deepest[i], surface[i], a[at], powers) for i in (slice(None), *halves(len(a))))
     path, half, life, ends_at = integrate(near, a, start, ratio, power, law, toughness)
     # another K_B changes the shape and where the toughness is reached; no correction changes the shape only
     others = {name: integrate(model, a, start, factor, power, law, toughness) for name, model, factor in (
         ("surface K lower", near.with_surface(1 - K_BAND), ratio),
         ("surface K higher", near.with_surface(1 + K_BAND), ratio),
-        ("no correction", near, 1.0), ("every other depth", coarse, ratio))}
+        ("no correction", near, 1.0), ("every other depth", even, ratio),
+        ("the other depths", odd, ratio))}
+    coarse = [others[name] for name in EVERY_OTHER]
     return dict(crack_length=a, surface_half_length=c, deepest_stress_intensity_factor=deepest,
                 surface_stress_intensity_factor=surface, sensitivity_depth=a[at], sensitivity=powers,
                 path_crack_length=path, path_surface_half_length=half, life=life, ends_at=ends_at,
                 others={name: float(v[2].repeats_to_end) for name, v in others.items()},
-                half_length_change=abs(float(others["every other depth"][1][-1]) / float(half[-1]) - 1))
+                ends_alike=all(v[2].status == life.status for v in coarse),
+                half_length_change=max(abs(float(v[1][-1]) / float(half[-1]) - 1) for v in coarse))
 
 
 def _even() -> float:
@@ -306,6 +322,7 @@ class SurfaceCrackGrowth:
     ends_at: str
     others: dict
     half_length_change: float
+    ends_alike: bool
     ends_differ: float
     leverage: float
     power: float
@@ -319,16 +336,19 @@ class SurfaceCrackGrowth:
 
     @property
     def interval_estimate(self) -> float:
+        """The larger relative change of the life when every other solved depth is left out; inf when it then ends in another way."""
         n = self.life.repeats_to_end
-        return abs(self.others["every other depth"] / n - 1) if n else float("nan")
+        if not self.ends_alike:
+            return float("inf")
+        return max(abs(self.others[name] / n - 1) for name in EVERY_OTHER) if 0 < n < np.inf else float("nan")
 
     @property
     def warnings(self) -> list[str]:
         life, half = self.interval_estimate, self.half_length_change
-        if not max(np.nan_to_num(life), half) > ESTIMATE_WARNED:
+        if not max(np.nan_to_num(life, posinf=np.inf), half) > ESTIMATE_WARNED:
             return []
-        return [f"crack growth: without every other solved depth the life changes by {100 * np.nan_to_num(life):.2g} % and "
-                f"the half length by {100 * half:.2g} % (more than {100 * ESTIMATE_WARNED:g} %); raise "
+        return [f"without every other solved depth the life {ends_otherwise(np.nan_to_num(life, posinf=np.inf))} and "
+                f"the half length changes by {100 * half:.2g} % (more than {100 * ESTIMATE_WARNED:g} %); raise "
                 f"{WHERE}.crack_length_count"]
 
     def arrays(self) -> dict:
@@ -361,7 +381,7 @@ class SurfaceCrackGrowth:
                    f"above {100 * _even():g} %)"] if self.ends_differ else []),
                 "  without every other solved depth the life "
                 + ("has no number to compare" if np.isnan(self.interval_estimate) else
-                   f"changes by {100 * self.interval_estimate:.2g} %, the half length by "
+                   f"{ends_otherwise(self.interval_estimate)}, the half length changes by "
                    f"{100 * self.half_length_change:.2g} %")]
 
     def summary(self) -> dict:
@@ -383,7 +403,7 @@ class SurfaceCrackGrowth:
                 "repeats_to_end_with_surface_k_lower": repeats("surface K lower"),
                 "repeats_to_end_with_surface_k_higher": repeats("surface K higher"),
                 "relative_change_without_every_other_depth": (
-                    None if np.isnan(self.interval_estimate) else self.interval_estimate),
+                    self.interval_estimate if np.isfinite(self.interval_estimate) else None),
                 "relative_change_of_half_length_without_every_other_depth": self.half_length_change,
                 "load_below_zero": "closes the crack; only the part of a cycle above zero load grows it",
                 "periodic": bool(self.spec["periodic"]),

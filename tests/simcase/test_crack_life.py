@@ -234,16 +234,17 @@ def test_the_mean_along_a_closed_front_takes_the_edge_from_the_last_vertex_to_th
         (7 * inner + 5 * closing) / (3 * inner + closing), rel=1e-12)
 
 
-@pytest.mark.parametrize("count, kept", [(3, [0, 2]), (6, [0, 2, 4, 5]), (7, [0, 2, 4, 6])])
-def test_the_estimate_leaves_out_every_other_length_and_never_the_last(count, kept, monkeypatch):
+@pytest.mark.parametrize("count, evens, odds", [
+    (3, [0, 2], [0, 1, 2]), (6, [0, 2, 4, 5], [0, 1, 3, 5]), (7, [0, 2, 4, 6], [0, 1, 3, 5, 6])])
+def test_the_estimate_leaves_out_every_other_length_and_never_the_last(count, evens, odds, monkeypatch):
     doc = grown(strip(), count=count)
     a = crack_life.lengths(doc)
     k = 1e6 * np.exp(3 * a ** 2)
     monkeypatch.setattr(crack_life, "_row", lambda _run, length: (k[np.argmin(abs(a - length))],) * 2 + (0.0, 0.0))
     growth = crack_life.grow(doc, None, [(doc, (None, None))] * (count - 1), lambda *_a: None)
-    direct = crack_growth_life(crack_length=a[kept], stress_intensity_factor=k[kept], load_factor=[0, 1], **RATE)
-    assert growth.life_from_half.repeats_to_end == direct.repeats_to_end
-    assert growth.life_from_half.final_crack_length == 0.6
+    for kept, half in zip((evens, odds), growth.lives_from_half, strict=True):
+        direct = crack_growth_life(crack_length=a[kept], stress_intensity_factor=k[kept], load_factor=[0, 1], **RATE)
+        assert half.repeats_to_end == direct.repeats_to_end and half.final_crack_length == 0.6
 
 
 @pytest.mark.parametrize("doc, words", [
@@ -380,11 +381,35 @@ def test_values_in_another_unit_are_one_diagnostic(stored):
 def test_too_few_lengths_are_warned_about(grew):
     g = copy.copy(grew.growth)
     assert g.interval_estimate < crack_life.ESTIMATE_WARNED and g.warnings == []
-    g.life_from_half = SimpleNamespace(repeats_to_end=1.16 * g.life.repeats_to_end, status=g.life.status)
+    life = lambda factor=1.0, status=g.life.status: SimpleNamespace(repeats_to_end=factor * g.life.repeats_to_end, status=status)
+    for pair in ((life(1.16), life()), (life(), life(1.16))):                      # either half of the lengths
+        g.lives_from_half = pair
+        told, = g.warnings
+        assert "changes by 16 %" in told and "crack_length_count" in told
+    g.lives_from_half = (life(), life(status="fracture"))
     told, = g.warnings
-    assert "changes by 16 %" in told and "crack_length_count" in told
-    g.life_from_half = SimpleNamespace(repeats_to_end=np.inf, status="arrested")
-    assert g.warnings == []
+    assert "ends in another way" in told and "ends in another way" in g.lines()[-1]
+    assert g.summary()["relative_change_without_every_other_length"] is None
+
+
+def test_six_lengths_that_keep_the_last_interval_are_told(monkeypatch):
+    """K rises and falls again, so the last interval decides much of the life. The even lengths keep that interval: they change the
+    life by 0.5 % where it is 5 % off, and nothing was said."""
+    doc = grown(strip(), count=6, law={**LAW, "paris_exponent": 4.0})
+
+    def opening(length):
+        part = np.log(length / 0.5) / np.log(1.2)
+        return 1e6 * np.exp(0.3 * (part - 1.5 * (np.maximum(part - 0.75, 0) / 0.25) ** 2))
+    monkeypatch.setattr(crack_life, "_row", lambda _run, length: (float(opening(length)),) * 2 + (0.0, 0.0))
+    growth = crack_life.grow(doc, None, [(doc, (None, None))] * 5, lambda *_a: None)
+    fine = crack_life.lengths(grown(strip(), count=50))
+    record = doc.si["materials"]["steel"]
+    exact = crack_growth_life(crack_length=fine, stress_intensity_factor=opening(fine), load_factor=[0, 1], periodic=True,
+                              **{key: float(record[key]) for key in crack_life.LAW_KEYS}).repeats_to_end
+    evens, odds = (abs(half.repeats_to_end / growth.life.repeats_to_end - 1) for half in growth.lives_from_half)
+    assert abs(growth.life.repeats_to_end / exact - 1) > 0.05 > 0.01 > evens and growth.interval_estimate == odds > 0.05
+    told, = [d for d in doc.diagnostics if d.code == "W-CRACK-LENGTHS"]
+    assert told.path == HERE + ".crack_length_count" and "raise results.crack_growth.crack_length_count" in told.message
 
 
 def test_a_right_document_has_no_scale_diagnostic_and_other_warnings_pass(grew, monkeypatch):
