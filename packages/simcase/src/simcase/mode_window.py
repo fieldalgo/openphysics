@@ -59,12 +59,13 @@ def deficit(nodes, triangles, permittivity, k, cladding, index, boundary, formul
     """How far a mode of effective ``index`` lies below the ``cladding`` index, over what the walls alone take from the lowest mode of the
     box without a guide: (pi / w)^2 for each pair of walls that a scalar mode meets as zeros, a quarter of it for one such wall, and for
     each pair in a vector mode. Below 1 the guide holds the mode up, and in a larger box it may be guided. A pair of which one touches a
-    material above the cladding index cuts the guide, as a plane of symmetry does, and does not count. None when no pair counts."""
+    material above the cladding index cuts the guide, as a plane of symmetry does, and does not count for a vector mode; a scalar mode is
+    zero at an electric wall whatever it touches. None when no pair counts."""
     corner, eps = np.asarray(nodes, dtype=float)[np.asarray(triangles)], np.asarray(permittivity).real
     lowest = 0.0
     for pair in (("left", "right"), ("bottom", "top")):
         touched = np.concatenate([_beside(corner, *WALLS[name])[1] for name in pair])
-        if np.any(eps[touched] > cladding ** 2 * (1.0 + 1e-9)):
+        if formulation == "vector" and np.any(eps[touched] > cladding ** 2 * (1.0 + 1e-9)):
             continue
         zeros = 2 if formulation == "vector" else sum(boundary[name] == "pec" for name in pair)
         lowest += (zeros * math.pi / (2.0 * np.ptp(corner[:, :, WALLS[pair[0]][0]]))) ** 2
@@ -144,7 +145,8 @@ def errors(nodes, triangles, regions, permittivity, k, index, field, boundary, f
 def study_point(where, tri, permittivity, wavelength, boundary, result, cladding) -> tuple:
     """``(where, worst errors, its mode, modes found, deficit of the next)`` of one closed solve ``result`` of ``physics_em_modes2d.solve``.
     ``cladding`` is None for a scalar solve, which returns its modes below the cladding with the others: the cladding is then the largest
-    index at the walls, unless the guide itself reaches them."""
+    index at the walls that the material of the guide does not reach, such as the substrate below a rib whose slab goes through the side
+    walls."""
     k, eps = 2.0 * np.pi / wavelength, np.asarray(permittivity).real
     vector = "vector_field" in result
     neff, below = np.real(np.asarray(result["neff"])), result.get("below")
@@ -153,9 +155,12 @@ def study_point(where, tri, permittivity, wavelength, boundary, result, cladding
     else:
         field = np.asarray(result["fields"])[np.asarray(tri.triangles)].mean(axis=1)[:, :, None]
         corner = np.asarray(tri.nodes, dtype=float)[np.asarray(tri.triangles)]
-        at_walls = np.concatenate([_beside(corner, *wall)[1] for wall in WALLS.values()])
-        cladding = float(np.sqrt(max(eps[at_walls].max(), 0.0)))
-        if cladding ** 2 < eps.max():
+        at_walls = [eps[_beside(corner, *wall)[1]].max() for wall in WALLS.values()]
+        regions = np.asarray(tri.regions)
+        spread = max(float(np.ptp(eps[regions == r])) for r in np.unique(regions))        # of one material, as a temperature makes it
+        outside = [e for e in at_walls if 0 < e < eps.max() * (1.0 - 1e-9) - spread]
+        if outside:
+            cladding = math.sqrt(max(outside))
             low = neff[neff <= cladding]
             below = float(low.max()) if len(low) and low.max() > 0 else None
         else:
@@ -194,6 +199,11 @@ def findings(doc, points, names, requested) -> list:
             f"the mesh is coarse for mode {mode + 1} ({where}): its normalized index b may be off by about {min(e['mesh'], 1.0):.2g}. The "
             f"largest part comes from region {names[e['region']]!r}, whose elements are {_metres(e['length'])} long; try "
             f"{_metres(size)} or less there, and compare")))
+    none = next((p for p in points if p[3] == 0 and not (p[4] is not None and p[4] < PUSHED)), None)
+    if none is not None:
+        out.append(Diagnostic("W-MODE-WINDOW", f"{path}.mode_count", (
+            f"no mode is guided ({none[0]}): the first lies below the largest index at the walls beside the guide, so it is a mode of the box "
+            "and moves with the walls. If the guide should hold one, make the box larger and compare")))
     pushed = [p for p in points if p[4] is not None and p[3] < requested and p[4] < PUSHED]
     if pushed:
         where, _e, _mode, found, low = min(pushed, key=lambda p: p[4])
