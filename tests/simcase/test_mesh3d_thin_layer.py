@@ -35,6 +35,7 @@ it"; on the meshloom route they are unchanged.
   at most four times), removes the diagnostic.
 """
 import copy
+import functools
 import hashlib
 import json
 import re
@@ -91,6 +92,12 @@ def e1(size_mm):
     return d
 
 
+@functools.lru_cache(maxsize=None)
+def built(size):
+    """card 1 at ``size`` um, meshed once for the tests that read its mesh or its notes."""
+    return build_mesh3d(card1(size))
+
+
 def thin(diagnostics, words=WORDS):
     out = {}
     for d in diagnostics:
@@ -104,7 +111,7 @@ def thin(diagnostics, words=WORDS):
 
 @pytest.mark.parametrize("size", [40, 20])
 def test_t1_card1_names_the_oxide_and_the_via(size):
-    found = thin(build_mesh3d(card1(size)).diagnostics)
+    found = thin(built(size).diagnostics)
     print(f"card 1 at {size} um:", {r: (m["t"], m["n"]) for r, m in found.items()})
     assert sorted(found) == ["SiO2", "via"]
     for region, m in found.items():
@@ -118,7 +125,7 @@ def test_t2_card1_at_10_um_names_the_oxide_and_the_via_too():
     tetrahedra still span the whole 10 um, so n = 1 there as at 40 and 20 um. By the coordinator's
     decision of that day the definition and the threshold stay, and T2 pins this result; T6 is the
     pre-registered negative case."""
-    found = thin(build_mesh3d(card1(10)).diagnostics)
+    found = thin(built(10).diagnostics)
     print("card 1 at 10 um:", {r: (m["t"], m["n"]) for r, m in found.items()})
     assert sorted(found) == ["SiO2", "via"]
     for region, m in found.items():
@@ -156,16 +163,15 @@ def _digest(mesh):
     return h.hexdigest()
 
 
-@pytest.mark.parametrize("make", [lambda: card1(40), lambda: card1(20), lambda: card1(10),
-                                  lambda: e1(0.8), lambda: e1(0.4)], ids=["card1-40", "card1-20", "card1-10",
-                                                                          "e1-0.8", "e1-0.4"])
-def test_t4_the_meshes_are_unchanged(make, monkeypatch):
-    def mesh_of(built):
-        return getattr(built, "mesh", built)
-    with_it = _digest(mesh_of(build_thermal3d_mesh(make())))
+@pytest.mark.parametrize("make, size", [(card1, 40), (card1, 20), (card1, 10), (e1, 0.8), (e1, 0.4)],
+                         ids=["card1-40", "card1-20", "card1-10", "e1-0.8", "e1-0.4"])
+def test_t4_the_meshes_are_unchanged(make, size, monkeypatch):
+    def mesh_of(result):
+        return getattr(result, "mesh", result)
+    with_it = _digest(mesh_of(built(size) if make is card1 else build_thermal3d_mesh(make(size))))
     monkeypatch.setattr(mesh3d_thin, "meshloom_route", lambda *a, **k: [])
     monkeypatch.setattr(mesh3d_thin, "extrude_route", lambda *a, **k: [])
-    assert _digest(mesh_of(build_thermal3d_mesh(make()))) == with_it
+    assert _digest(mesh_of(build_thermal3d_mesh(make(size)))) == with_it
 
 
 def test_t5_run_and_studio_report_it():
@@ -218,7 +224,7 @@ def test_h1_the_layers_only_hint_names_what_works_there_and_following_it_works()
 
 def test_h2_the_meshloom_hint_works_when_followed():
     document = card1(40)
-    found = thin(build_mesh3d(document).diagnostics)
+    found = thin(built(40).diagnostics)
     assert sorted(found) == ["SiO2", "via"]
     sizes = {region: float(m["t"]) / 2 for region, m in found.items()}
     for _ in range(5):
