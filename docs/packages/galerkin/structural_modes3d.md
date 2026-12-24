@@ -30,7 +30,14 @@ solver does. `relative_rounding_estimate` estimates the relative change of each 
 $$b = |u|^T (\varepsilon\,|K|\,|u| + |r|) / (2\lambda), \qquad r = Ku - \lambda Mu.$$
 
 - Above 1 % the solve gives a `FrequencyRoundingWarning`. Above 10 % it is refused.
-- The refusal names two causes: a mechanism, such as two parts that share only a line of nodes, or a body too slender for double precision.
+- The refusal names its causes: a mechanism, such as two parts that share only a line of nodes, or a body too slender for double precision. Very different
+  stiffnesses in one body and a Poisson ratio near 0.5 add to the rounding.
+- Where the estimate exceeds 3.1 %, the check that no mode was skipped is off.
+
+**The estimate does not contain the error of the mesh.** Linear tetrahedra are far too stiff in bending: a clamped bar 300 times longer than thick, with 300 cells
+along it, gives 1.91 times the true frequency, and one 1000 times longer, with 80 cells, 12.9 times. The solve then gives a `LockingWarning` with the approximate
+size of the error, taken from the stress jumps between elements (above 20 % of the strain energy, a frequency roughly 12 % too high). For modes other
+than bending the true error can be larger than it says. **For slender bodies use `solve_prestressed_modes_3d` without a load on a `QuadraticMesh3D`**, as in the table below.
 
 The estimate is cautious, but not a strict bound. A clamped square bar of 80 ten-node cells along its length, solved with
 [`solve_prestressed_modes_3d`](prestressed_modes3d.md) without a load (four lowest modes):

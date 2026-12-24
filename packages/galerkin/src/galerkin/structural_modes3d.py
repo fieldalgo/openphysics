@@ -9,10 +9,10 @@ import numpy as np
 from . import _elasticity3d, _structural_eigen
 from ._public import ResultSurface, refuse_text
 from ._tetra_materials import region_property
-from ._structural_eigen import FrequencyRoundingWarning
+from ._structural_eigen import FrequencyRoundingWarning, LockingWarning
 from .core.checks import positive_integer
 
-__all__ = ["FrequencyRoundingWarning", "StructuralModes3DResult", "solve_structural_modes_3d"]
+__all__ = ["FrequencyRoundingWarning", "LockingWarning", "StructuralModes3DResult", "solve_structural_modes_3d"]
 
 
 @dataclass(frozen=True, eq=False)
@@ -39,7 +39,9 @@ def solve_structural_modes_3d(mesh, *, youngs_modulus, poisson_ratio, mass_densi
     Use zero prescribed displacements to remove the six rigid motions of each
     component. Modes have unit generalized mass. Their sign and the basis of a
     repeated frequency have no physical significance. Very slender bodies: a ``FrequencyRoundingWarning`` above a
-    rounding estimate of 1 %, a refusal above 10 %.
+    rounding estimate of 1 %, a refusal above 10 %. That estimate does not contain the error of the mesh: linear tetrahedra are
+    far too stiff in bending, and a ``LockingWarning`` tells when. For slender bodies use ``solve_prestressed_modes_3d`` without a load
+    on a ``QuadraticMesh3D``.
     """
     for name, value in (("youngs_modulus", youngs_modulus), ("poisson_ratio", poisson_ratio),
                         ("mass_density", mass_density), ("prescribed_displacement", prescribed_displacement),
@@ -64,5 +66,6 @@ def solve_structural_modes_3d(mesh, *, youngs_modulus, poisson_ratio, mass_densi
     _structural_eigen.warn_rounding(estimate)
     shapes = np.zeros((count, 3 * mesh.num_nodes))
     shapes[:, free] = vectors.T
-    return StructuralModes3DResult(np.sqrt(values) / (2 * np.pi),
-                                   shapes.reshape(count, mesh.num_nodes, 3), residual, estimate)
+    shapes = shapes.reshape(count, mesh.num_nodes, 3)
+    _structural_eigen.warn_locking(mesh, shapes, youngs_modulus, poisson_ratio)
+    return StructuralModes3DResult(np.sqrt(values) / (2 * np.pi), shapes, residual, estimate)
