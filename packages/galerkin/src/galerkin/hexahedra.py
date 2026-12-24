@@ -16,7 +16,7 @@ from scipy import sparse
 from scipy.sparse.csgraph import connected_components
 
 from . import _hex_elements as _cells
-from . import _spd_solve, _structural_eigen
+from . import _spd_solve, _structural_eigen, large_deflection
 from ._elasticity3d import (CORRECTION_LIMIT, REACH_LIMIT, ROUNDING_KEPT, accepted_rounding, check_constraints,
                             check_parts_held, constrained_dofs, correction_sizes, direct_fallback_option, elastic_moduli,
                             factor_operator, load_vector, refine, refuse_factor, refuse_mechanical_text, similar_elements,
@@ -35,7 +35,8 @@ from .mesh3d import MeshCheckError
 __all__ = ["HexMesh3D", "QuadraticHexMesh3D", "HexDistortionWarning", "HexSteadyHeat3DResult",
            "HexElasticity3DResult", "HexStructuralModes3DResult", "box_hex_mesh", "extrude_quads",
            "solve_steady_heat_hex_3d", "solve_elasticity_hex_3d", "solve_thermoelasticity_hex_3d",
-           "solve_structural_modes_hex_3d"]
+           "solve_structural_modes_hex_3d", "displacement_gradients_hex_3d",
+           "estimate_large_deflection_hex_3d"]
 
 _RESIDUAL_TOLERANCE = 1e-10
 #: above this ``bending_distortion`` a first-order elastic cell can lose more than about a tenth of its bending
@@ -764,6 +765,33 @@ def solve_thermoelasticity_hex_3d(mesh, *, temperature, stress_free_temperature,
                         body_force_density, traction, expansion, direct_fallback)
 
 
+def _solver(operator, nodes, supports, fallback):
+    """What solves the stiffness of the free degrees of freedom, by its size and the reach of the body from its supports."""
+    count = operator.shape[0]
+    large = count > _spd_solve.ITERATIVE_ABOVE
+    if large and not fallback:                      # the iteration alone, whatever the reach
+        return _spd_solve.RepeatedSolve(operator, lambda: refuse_factor(count), correction_limit=CORRECTION_LIMIT, stop_early=False)
+    if large and support_reach(nodes, supports) <= REACH_LIMIT:
+        return _spd_solve.RepeatedSolve(operator, lambda: factor_operator(operator), correction_limit=CORRECTION_LIMIT)
+    return factor_operator(operator)
+
+
+def displacement_gradients_hex_3d(mesh, displacement):
+    """``(gradients (H, Q, 3, 3), volumes (H, Q) m^3)``: d u_j / d x_i of a nodal displacement (N, 3) m at the Gauss points of the
+    cells, 8 of a ``HexMesh3D`` and 27 of a ``QuadraticHexMesh3D``, and the volume that each stands for."""
+    linear, order, _view = _solver_mesh(mesh, "displacement_gradients_hex_3d")
+    u = real_array(displacement, "displacement")
+    if u.shape != (mesh.num_nodes, 3):
+        raise ValueError(f"displacement must have shape ({mesh.num_nodes}, 3) in mesh node order, got {u.shape}")
+    rule, corners, cells = _cells.Rule(order), linear.nodes[linear.hexes], mesh.hexes
+    out, volumes = np.empty((len(cells), len(rule.points), 3, 3)), np.empty((len(cells), len(rule.points)))
+    for part in _cells.chunks(len(cells), cells.shape[1], 3):
+        gradients, volumes[part], _ = rule.geometry(corners[part])
+        local = u[cells[part]]
+        out[part] = np.einsum("eqai,eaj->eqij", gradients, local - local[:, :1], optimize=True)
+    return out, volumes
+
+
 def _equilibrium(mesh, caller, youngs_modulus, poisson_ratio, prescribed_displacement, body_force_density, traction,
                  expansion, direct_fallback):
     """The static solve; ``expansion(mesh, linear, view)`` gives the thermal strain at each cell's nodes (H, n)."""
@@ -815,15 +843,7 @@ def _equilibrium(mesh, caller, youngs_modulus, poisson_ratio, prescribed_displac
         operator, load = rows[:, free].tocsc(), loads.ravel()[free] - rows[:, supports] @ solution[supports]
         if not (np.all(np.isfinite(operator.data)) and np.all(np.isfinite(load))):
             raise ValueError("elastic stiffness or prescribed displacement load exceeds floating-point range")
-        large = len(free) > _spd_solve.ITERATIVE_ABOVE
-        if large and not fallback:                  # the iteration alone, whatever the reach
-            solver = _spd_solve.RepeatedSolve(operator, lambda: refuse_factor(len(free)),
-                                              correction_limit=CORRECTION_LIMIT, stop_early=False)
-        elif large and support_reach(mesh.nodes, supports) <= REACH_LIMIT:
-            solver = _spd_solve.RepeatedSolve(operator, lambda: factor_operator(operator),
-                                              correction_limit=CORRECTION_LIMIT)
-        else:
-            solver = factor_operator(operator)
+        solver = _solver(operator, mesh.nodes, supports, fallback)
         solution[free] = solver.solve(load)
 
     def evaluate():
@@ -876,6 +896,78 @@ def _equilibrium(mesh, caller, youngs_modulus, poisson_ratio, prescribed_displac
     return HexElasticity3DResult(displacement=displacement, strain=total, stress=stress, applied_force=applied,
                                  reaction_force=reaction, residual_force=residual, corner_stress=corner,
                                  _rounding=None if sizes is None else accepted_rounding(sizes))
+
+
+def estimate_large_deflection_hex_3d(mesh, *, displacement, youngs_modulus, poisson_ratio, prescribed_displacement,
+                                      direct_fallback=True):
+    """``large_deflection.estimate_large_deflection`` of a ``solve_elasticity_hex_3d`` solution, with the strains and the stiffness of its cells.
+
+    mesh: the solver's ``HexMesh3D`` or ``QuadraticHexMesh3D``. displacement: the solution's, (N, 3) m. The other arguments are
+    those of ``estimate_large_deflection``. Cut into linear tetrahedra the cells of a thin plate would bend much too stiffly, and
+    the stretching beside that energy would look small.
+    """
+    for name, value in (("displacement", displacement), ("youngs_modulus", youngs_modulus), ("poisson_ratio", poisson_ratio),
+                        ("prescribed_displacement", prescribed_displacement)):
+        refuse_text(name, value)
+    linear, order, view = _solver_mesh(mesh, "estimate_large_deflection_hex_3d")
+    u = np.asarray(displacement, dtype=float)
+    if u.shape != (mesh.num_nodes, 3):
+        raise ValueError("displacement must hold one row per node of the mesh")
+    if any(float(value) for value in prescribed_displacement.values()):
+        raise ValueError("prescribed_displacement must be zero: with a support that moves the deflection is not what changes")
+    _, _, shear, lame = elastic_moduli(view, youngs_modulus, poisson_ratio)
+    rule, cells, corners = _cells.Rule(order), mesh.hexes, linear.nodes[linear.hexes]
+    parts = _cells.chunks(len(cells), cells.shape[1], 3)
+
+    def cell(part):
+        return _cells.ElasticCells(rule, corners[part], shear[part], lame[part])
+
+    whole = cubic = extra = 0.0
+    for part in parts:
+        chunk = cell(part)
+        strain, dropped = chunk.tensors(u[cells[part]]), chunk.quadratic_strain(u[cells[part]])
+        dropped = dropped, chunk.dilatation(dropped)
+        whole += float(chunk.work(strain, strain).sum())
+        cubic += float(chunk.work(strain, dropped).sum())
+        extra += float(chunk.work(dropped, dropped).sum())
+    if not whole > 0:
+        return large_deflection.LargeDeflection(1.0, False)
+    cubic /= whole
+    if 3*abs(cubic) < large_deflection.NEGLIGIBLE:
+        faces = linear.nodes[linear.outward_boundary_faces()]
+        surface = sum(np.linalg.norm(np.cross(faces[:, a] - faces[:, 0], faces[:, b] - faces[:, 0]), axis=1).sum()/2
+                      for a, b in ((1, 2), (2, 3)))
+        thickness = 2*linear.volumes().sum()/surface
+        if 3*abs(cubic) + 2*(extra/whole + cubic**2) < large_deflection.NEGLIGIBLE or np.linalg.norm(u, axis=1).max() < large_deflection.LEAST_DEFLECTION*thickness:
+            return large_deflection.LargeDeflection(1.0, False)
+    if u.size > large_deflection.UNKNOWNS:
+        return large_deflection.LargeDeflection(None, False)
+    count = 3*mesh.num_nodes
+    stiffness = _cells.assemble(cells, corners, mesh.num_nodes, 3, lambda part, _x: cell(part).condensed())
+    load, inner = np.zeros((mesh.num_nodes, 3)), []
+    for part in parts:                                           # the displacement that relaxes the dropped strain most
+        chunk = cell(part)
+        force, internal = chunk.initial(-chunk.quadratic_strain(u[cells[part]]))
+        inner.append(internal)
+        np.add.at(load, cells[part], force.reshape(-1, cells.shape[1], 3))
+    supports = np.unique([3*int(node) + int(axis) for node, axis in prescribed_displacement])
+    free = np.setdiff1d(np.arange(count), supports)
+    motion = np.zeros(count)
+    try:
+        if len(free):
+            operator = stiffness[free][:, free].tocsc()
+            motion[free] = _solver(operator, mesh.nodes, supports, direct_fallback).solve(load.ravel()[free])
+    except ValueError:                                           # the iteration of a large mesh did not converge
+        return large_deflection.LargeDeflection(None, True)
+    if not np.isfinite(motion).all():
+        return large_deflection.LargeDeflection(None, True)
+    motion, quartic = motion.reshape(-1, 3), 0.0
+    for part, internal in zip(parts, inner):
+        chunk = cell(part)
+        dropped, relaxed = chunk.quadratic_strain(u[cells[part]]), chunk.tensors(motion[cells[part]], internal)
+        left = dropped + relaxed[0], chunk.dilatation(dropped) + relaxed[1]
+        quartic += float(chunk.work(left, left).sum())
+    return large_deflection.LargeDeflection(large_deflection.amplitude(cubic, quartic/whole + cubic**2), True)
 
 
 @dataclass(frozen=True, eq=False)
