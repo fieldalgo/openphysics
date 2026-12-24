@@ -630,6 +630,18 @@ def solve_magnetic3d(doc, mesh, verbose=True):
     return _solve(doc, mesh, route, built, 0.0, verbose)
 
 
+def _flag_saturation(doc, mesh, inputs, magnetic_flux_density):
+    """``W-SATURATION`` (``saturation``) of the regions without a B-H curve."""
+    from .saturation import saturation_notes
+    regions, names, table = np.asarray(mesh.regions), list(mesh.region_names), t3._region_materials(doc, mesh)
+    constant = {r: float(inputs.relative_permeability[np.argmax(regions == i)]) for i, r in enumerate(names)
+                if r not in (inputs.curves or {}) and np.any(regions == i)}
+    doc.diagnostics.extend(saturation_notes(
+        np.asarray(magnetic_flux_density), constant, np.asarray(mesh.volumes()),
+        np.asarray(mesh.nodes)[np.asarray(mesh.tets)].mean(axis=1), regions, names, table, axes=("x", "y", "z"),
+        advice="Give the material its B-H curve instead (bh_model)"))
+
+
 #: the starts of galerkin.magnetostatics3d's words for a nonlinear Newton that stopped (it raises ValueError for them)
 _NOT_CONVERGED = ("Newton did not reach", "the line search found no decrease", "nonfinite residual at Newton iteration")
 
@@ -677,6 +689,7 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
             f"{r} {v:.6g} W" for r, v in result.region_power.items() if v)]
     else:
         result = Magnetostatics3DRunResult(doc, mesh, inputs, solved, route, timings, built)
+        _flag_saturation(doc, mesh, inputs, result.magnetic_flux_density)
         printed = [doc.summary(), f"magnetic_energy {result.magnetic_energy:.12g} J"]
         if result.newton_history:
             last = result.newton_history[-1]

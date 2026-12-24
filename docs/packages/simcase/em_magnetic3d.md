@@ -226,6 +226,9 @@ loss and resistance: of 14 square bars whose inductance was off by more than 0.0
 - `table`: galerkin's `BHCurve`, H(B) the shape-preserving PCHIP interpolant of the table, which starts at (0, 0), has
   at least 3 strictly increasing points and a last segment no flatter than μ0; beyond the last point the slope is μ0.
 
+A region with a **constant** `relative_permeability` of 100 or more that is above 2 T in 1 % or more of its volume gets `W-SATURATION` in `em.magnetostatics3d`: give it a
+`bh_model` ([what the limit rests on](em_magnetostatics2d.md#iron-past-saturation)). The eddy-current kinds do not check this.
+
 A nonlinear document is solved by galerkin's Newton iteration (an Armijo line search on the energy) for one
 excitation, so it takes exactly one port. Its result has no inductance matrix: the summary gives the energy, the
 coenergy, the flux linkage of the port and the Newton record (`newton`: iterations, relative residual and correction).

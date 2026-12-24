@@ -215,6 +215,9 @@ I^T Z I는 장의 이차 범함수라, 그 오차는 장의 오차 e를 같은 �
 - `table`: galerkin `BHCurve`, H(B)는 표의 모양 보존 PCHIP 보간입니다. 표는 (0, 0)에서 시작하고, 엄격히 증가하는 점이
   3개 이상이며, 마지막 구간의 기울기가 μ0보다 작지 않아야 합니다. 마지막 점 너머의 기울기는 μ0입니다.
 
+`em.magnetostatics3d`에서 **상수** `relative_permeability`가 100 이상인 영역이 부피의 1 % 이상에서 2 T를 넘으면 `W-SATURATION`을 냅니다. 그 재료에 `bh_model`을 주십시오
+([한계의 근거](em_magnetostatics2d.md#포화를-넘은-철)). 와전류 형식은 이것을 확인하지 않습니다.
+
 비선형 문서는 galerkin의 Newton 반복(에너지에 대한 Armijo 선 탐색)으로 여기(excitation) 하나에 대해 풀므로, 포트를
 정확히 하나 받습니다. 결과에는 인덕턴스 행렬이 없습니다: 요약은 에너지, 공에너지, 포트의 쇄교 자속, Newton
 기록(`newton`: 반복 수, 상대 잔차, 상대 보정)을 줍니다. `magnetic_field()`는 곡선마다의 H(|B|)를 B 방향으로 계산하며,
