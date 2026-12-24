@@ -32,7 +32,7 @@ PyAMG 5.4.1; OPENBLAS_CORETYPE x OPENBLAS_NUM_THREADS; every run iterated, one c
     case      free     Haswell 1/4  SkylakeX 1/4  Sandybridge 1/4  Nehalem 1/4   max   bound
     A_cube    13,872     54  54       54  54        54  55           55  54        55    61
     A_bonded  13,872    102 102      103 102       101 103          102 103       103   114
-    A_p2      13,872    182 183      182 182       182 182          182 182       183   202
+    A_p2      13,872    117 117      117 117       117 117          117 117       117   129
     K16       10,125     31  31       31  31        31  31           31  31        31    35
     K24       36,501     42  42       42  42        42  42           42  42        42    47
     L12       11,687     57  58       58  58        58  58           58  58        58    64
@@ -42,6 +42,9 @@ PyAMG 5.4.1; OPENBLAS_CORETYPE x OPENBLAS_NUM_THREADS; every run iterated, one c
     W32      104,544     83  83       82  83        83  82           83  83        83    92
     W40      201,720     94  94       94  94        94  93           94  94        94   104
     W48      345,744    106 105      106 106       106 106          106 106       106   117
+
+A_p2 was measured again with the two-level cycle of ten-node tetrahedra (2026-12-24, the same eight configurations);
+with the hierarchy of the ten-node operator used before it took 182 or 183 iterations, bound 202.
 
 NOT MET (recorded, not asserted; no threshold changed):
 
@@ -82,7 +85,7 @@ FULL = os.environ.get("OPENPHYSICS_ELASTIC3D_AMG_GATES") == "1"     # main tier
 AMG = {"preconditioner": "amg"}
 
 # W3: ceil(1.1 x the largest count over the eight kernel x thread configurations) (module docstring).
-ITERATION_BOUNDS = {"A_cube": 61, "A_bonded": 114, "A_p2": 202, "K16": 35, "K24": 47, "L12": 64, "L24": 97,
+ITERATION_BOUNDS = {"A_cube": 61, "A_bonded": 114, "A_p2": 129, "K16": 35, "K24": 47, "L12": 64, "L24": 97,
                     "W16": 62, "W24": 85, "W32": 92, "W40": 104, "W48": 117}
 
 
