@@ -58,12 +58,19 @@ def nested_dissection(matrix, points, groups=None):
     groups: (N,) integers, equal for unknowns that sit at one point and are kept together (None: each alone).
     The planes are normal to the coordinate axes, or to the body's own (``along_the_body``), and chosen in coordinates
     rounded to 1e-9 of the extent, so rounding does not move them."""
+    return separator_tree(matrix, points, groups)[0]
+
+
+def separator_tree(matrix, points, groups=None):
+    """``(order, ends, parent)``: the order of ``nested_dissection`` and the parts it is made of. Part i holds the
+    places ``ends[i]`` to ``ends[i + 1]`` of the order; ``parent[i]``, a later part or -1, is the separator that cut it
+    off. The matrix couples a part only to its own unknowns, those of the parts below it and those of the separators above it."""
     points = np.asarray(points, dtype=float)
     size = matrix.shape[0]
     if points.shape != (size, 3):
         raise ValueError(f"points must have shape ({size}, 3)")
     if not size:
-        return np.zeros(0, dtype=int)
+        return np.zeros(0, dtype=int), np.zeros(1, dtype=int), np.zeros(0, dtype=int)
     points = along_the_body(points)
     _, first, group = np.unique(np.arange(size) if groups is None else groups, return_index=True, return_inverse=True)
     low = points.min(axis=0)
@@ -72,20 +79,24 @@ def nested_dissection(matrix, points, groups=None):
     entries = matrix.tocoo()
     count = len(first)
     graph = sp.csr_array((np.ones(entries.nnz), (group[entries.row], group[entries.col])), shape=(count, count))
-    parts, stack = [], [np.arange(count)]
+    parts, above, stack = [], [], [(np.arange(count), -1)]
     # depth first, the separator eliminated last: the parts are collected in reverse
     while stack:
-        part = stack.pop()
+        part, cut_by = stack.pop()
         split = _split(graph, position, part) if len(part) > LEAF else None
+        above.append(cut_by)
         if split is None:
             parts.append(part)
         else:
             separator, halves = split
+            stack.extend((half, len(parts)) for half in halves)
             parts.append(separator)
-            stack.extend(halves)
+    parts, above = parts[::-1], np.array(above[::-1])
     rank = np.empty(count, dtype=int)
-    rank[np.concatenate(parts[::-1])] = np.arange(count)
-    return np.argsort(rank[group], kind="stable")
+    rank[np.concatenate(parts)] = np.arange(count)
+    unknowns = np.bincount(group)
+    ends = np.concatenate([[0], np.cumsum([unknowns[part].sum() for part in parts])])
+    return np.argsort(rank[group], kind="stable"), ends, np.where(above < 0, -1, len(parts) - 1 - above)
 
 
 def _split(graph, position, part):
