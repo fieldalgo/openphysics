@@ -22,8 +22,19 @@
    "tests/simcase/test_materials_first_use.py": 11.4,
    "tests/simcase/test_porous2d_parts_held.py": 0.2,
    "tests/simcase/test_potential_jump.py": 14.3,
+   "tests/simcase/test_published_problems.py": 1207.0,
    "tests/simcase/test_species_transport2d_corners.py": 6.2,
    "tests/simcase/test_species_transport2d_overshoot.py": 1.2
+  }
+ },
+ "slow_tests": {
+  "other_tests_seconds": {
+   "tests/simcase/test_published_problems.py": 120.0
+  },
+  "tests": {
+   "tests/simcase/test_published_problems.py::test_published_values[duct_startup]": 121.0,
+   "tests/simcase/test_published_problems.py::test_published_values[pollu]": 44.7,
+   "tests/simcase/test_published_problems.py::test_published_values[square_cylinder_shedding]": 921.3
   }
  }
 }
