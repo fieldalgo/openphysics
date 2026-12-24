@@ -322,7 +322,7 @@ def capture(result, identity, limits, rlimits, spec):
         det = v[:, 0, 0]*v[:, 1, 1]-v[:, 0, 1]*v[:, 1, 0]
     _require(np.isfinite(det).all() and np.all(det > 0), "triangles must be finite nondegenerate CCW")
     mesh = summary.get("mesh")
-    size = summary.get("resolved_inputs", {}).get("mesh.element_size", {})
+    size = common.size_input(summary)
     _require(isinstance(mesh, dict) and mesh.get("nodes") == n and type(mesh.get("nodes")) is int
              and mesh.get("triangles") == m and type(mesh.get("triangles")) is int
              and size.get("value") == doc.si["mesh"]["element_size"], "summary mesh disagrees with the result")

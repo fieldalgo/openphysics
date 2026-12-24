@@ -355,6 +355,12 @@ def domain_input(summary, doc):
     return summary.get("resolved_inputs", {}).get(geometry_block(doc)[0] + ".domain.xmin", {})
 
 
+
+def size_input(summary):
+    """The ``resolved_inputs`` entry of ``mesh.element_size``; a size with an accepted warning is written at its ``value``."""
+    inputs = summary.get("resolved_inputs", {})
+    return inputs.get("mesh.element_size", inputs.get("mesh.element_size.value", {}))
+
 def nonlinear_keys(result):
     """The arrays of ``NONLINEAR_FIELDS`` whose document key the result's document gives (nonempty)."""
     p = next(iter(result.doc.si["physics"].values()))
