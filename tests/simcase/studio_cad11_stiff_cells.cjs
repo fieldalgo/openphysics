@@ -13,8 +13,8 @@ test.before(async()=>{S=await import(root+'workspace-cad-structure-results.mjs')
 test('of deflection: bends too little, about 1 / ratio times as far, the bodies and the advice',()=>{
  const t=S.stiffCellsText({stiff_cells:{bodies:['body1'],ratio:0.27,of:'deflection',poisson_ratio:0.3}});
  assert.equal(t.key,'deflection');assert.deepEqual(t.bodies,['body1']);
- assert.equal(t.en,'First-order elements are too stiff on this mesh, so this result bends too little: body1 really bends about 3.7 times as far (an estimate, from the jumps of the stress between elements). Solve the study with second-order elements, or with a finer mesh.');
- assert.equal(t.ko,'이 메시에서는 1차 요소가 너무 뻣뻣해 이 결과는 덜 휩니다. body1은(는) 실제로 약 3.7배만큼 휩니다(요소 사이 응력의 끊김으로 낸 추정). 스터디를 2차 요소로, 또는 더 촘촘한 메시로 푸세요.');
+ assert.equal(t.en,'First-order elements are too stiff on this mesh, so this result bends too little: body1 really bends about 3.7 times as far (an estimate, from the jumps of the stress between elements). Its bending stresses are usually too low as well. Solve the study with second-order elements, or with a finer mesh.');
+ assert.equal(t.ko,'이 메시에서는 1차 요소가 너무 뻣뻣해 이 결과는 덜 휩니다. body1은(는) 실제로 약 3.7배만큼 휩니다(요소 사이 응력의 끊김으로 낸 추정). 굽힘 응력도 대개 실제보다 낮게 나옵니다. 스터디를 2차 요소로, 또는 더 촘촘한 메시로 푸세요.');
  assert.match(S.stiffCellsText({stiff_cells:{bodies:['body1','body2','body5'],ratio:0.72,of:'deflection',poisson_ratio:0.33}}).en,
   /: body1, body2 and body5 really bend about 1\.4 times as far \(/);
  assert.match(S.stiffCellsText({stiff_cells:{bodies:['body1'],ratio:0,of:'deflection',poisson_ratio:0.3}}).en,/really bends much farther \(/,'a ratio of 0');
