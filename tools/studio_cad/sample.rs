@@ -270,6 +270,9 @@ struct Piece {
     /// For a kept contact piece, when the request asks for the pairs (`Sizing::contact_pairs`): the place
     /// in the contact's `faces` of the pair of faces it lies on.
     pair: Option<usize>,
+    /// For a kept piece of a measured contact ([`super::Contact::measured`]) with a free-form face on either side: the
+    /// other body and its face there.
+    partner: Option<(usize, usize)>,
     /// Its surface when it is not planar.
     surf: Option<Surf>,
     /// +1 when the surface's own normal points out of the body, -1 when the reverse.
@@ -1648,6 +1651,106 @@ fn misnamed(faces: &[usize], shared: &std::collections::BTreeSet<(usize, usize, 
     touching.symmetric_difference(shared).next().map(|&(i, f, _)| (i, f, Some(UNSHARED)))
 }
 
+/// The cause of an [`Unsampled`] face of a measured contact ([`super::Contact::measured`]) with a point farther from the
+/// other body's face than [`super::contact_limit`] (contract version 16 section 6.3, `contact`, cause `distance`).
+pub const APART: &str = "distance";
+
+/// The distance within which the PLC takes two points for one.
+pub(super) fn merge_distance(bodies: &[&kernel::Body]) -> f64 {
+    (bodies.iter().map(|b| b.size()).fold(0., f64::max) * 1e-9).max(1e-9)
+}
+
+/// The cause of an [`Unsampled`] measured contact round which a body's facets do not close (contract version 16 section 6.3,
+/// `contact`, cause `rim`).
+pub const RIM: &str = "rim";
+
+/// How far apart the open sides of a body's facets (`owned_facets`) run: the largest distance from the middle of one to the
+/// nearest that runs against it, as the side that should close it does. `None` where every side is used once each way, so
+/// that the facets close.
+fn open_rim(list: &[(usize, f64)], facets: &[Vec<Vec<u32>>], points: &[Vec3]) -> Option<f64> {
+    let mut uses: std::collections::BTreeMap<(u32, u32), i32> = std::collections::BTreeMap::new();
+    for &(f, sign) in list {
+        for ring in &facets[f] {
+            for (k, &a) in ring.iter().enumerate() {
+                let b = ring[(k + 1) % ring.len()];
+                *uses.entry(key(a, b)).or_default() += if (a < b) == (sign > 0.) { 1 } else { -1 };
+            }
+        }
+    }
+    // each open side in the direction its facet uses it
+    let at = |v: u32| points[v as usize];
+    let open: Vec<(Vec3, Vec3)> = uses.into_iter().filter(|&(_, n)| n != 0).map(|((a, b), n)| if n > 0 { (at(a), at(b)) } else { (at(b), at(a)) }).collect();
+    if open.is_empty() {
+        return None;
+    }
+    let to = |p: Vec3, (a, b): (Vec3, Vec3)| {
+        let along = b - a;
+        len(a + along * (dot(p - a, along) / dot(along, along)).clamp(0., 1.) - p)
+    };
+    let nearest = open.iter().map(|&(a, b)| {
+        let against = open.iter().filter(|&&(c, d)| dot(b - a, d - c) < -0.5 * len(b - a) * len(d - c));
+        against.map(|&side| to((a + b) / 2., side)).fold(f64::INFINITY, f64::min)
+    });
+    Some(nearest.filter(|d| d.is_finite()).fold(0., f64::max))
+}
+
+/// How far apart face `one` and face `other` (body, face) are at each of `points`: from the point's foot on the one surface
+/// to its foot on the other. A point on an edge can lie off both faces alike (an imported file's edges do, by up to its
+/// tolerance), and its feet are then one point if the surfaces are one; between two surfaces, however near the middle, its
+/// feet are as far apart as they are. The feet are the kernel's on the faces' whole surfaces.
+///
+/// Beside one of the surfaces, a hair past the side of its domain, a point has no foot there: a point of the rim, where two
+/// edges that are one may lie as far apart as the bodies' edges are uncertain. The nearest points of the two faces, on
+/// their rims, are taken there, and count as one within the larger edge tolerance.
+fn surfaces_apart(bodies: &[&kernel::Body], one: (usize, usize), other: (usize, usize), points: &[Vec3]) -> Result<Vec<f64>, String> {
+    let feet = |(k, f): (usize, usize)| -> Result<Vec<Option<Vec3>>, String> {
+        let form = bodies[k].ops_body().ok_or("a contact face cannot be measured")?;
+        let (ops, order) = &*form;
+        let id = solidcore_ops::order::face(order, f).map_err(|e| e.to_string())?;
+        let at: Vec<solidcore::Point3> = points.iter().map(|p| solidcore::Point3::new(p.x, p.y, p.z)).collect();
+        // a list of none or one point each: the answer has to be one the kernel's session can carry
+        let found: Vec<Vec<[f64; 3]>> = solidcore_ops::session::with_body("contact feet", ops, |k, b| {
+            let feet = solidcore::query::face_surface_feet(k, b, id, &at)?;
+            Ok(feet.into_iter().map(|f| f.into_iter().map(|f| [f.point.x, f.point.y, f.point.z]).collect()).collect())
+        })
+        .map_err(|e| format!("a contact face cannot be measured: {e}"))?;
+        Ok(found.into_iter().map(|f| f.first().map(|q| Vec3::new(q[0], q[1], q[2]))).collect())
+    };
+    let uncertain = bodies[one.0].ray_tolerance().max(bodies[other.0].ray_tolerance());
+    points
+        .iter()
+        .zip(feet(one)?.into_iter().zip(feet(other)?))
+        .map(|(&p, feet)| match feet {
+            (Some(a), Some(b)) => Ok(len(a - b)),
+            _ => {
+                let away = len(super::onto_face(bodies[one.0], one.1, p)? - super::onto_face(bodies[other.0], other.1, p)?);
+                Ok(if away <= uncertain { 0. } else { away })
+            }
+        })
+        .collect()
+}
+
+/// The first measured contact piece whose face is not the other body's, and the largest distance between the two
+/// ([`surfaces_apart`]): at its triangles' corners, and with `between` also at their centres, moved onto the piece's face.
+/// That the points lie on the faces themselves, not beyond their trims, is what the contact's equal areas say.
+fn apart(s: &Sampler, bodies: &[&kernel::Body], between: bool) -> Result<Option<Unsampled>, String> {
+    let limit = super::contact_limit(bodies);
+    for (piece, p) in s.pieces.iter().enumerate() {
+        let Some(partner) = p.partner else { continue };
+        let tris: Vec<[u32; 3]> = (0..s.tris.len()).filter(|&t| s.alive[t] && s.tri_piece[t] == piece).map(|t| s.tris[t]).collect();
+        let corners: std::collections::BTreeSet<u32> = tris.iter().flatten().copied().collect();
+        let mut points: Vec<Vec3> = corners.into_iter().map(|v| s.p(v)).collect();
+        if let (true, Some(surf)) = (between, p.surf) {
+            points.extend(tris.iter().filter_map(|t| surf.project(&s.cuts, (s.p(t[0]) + s.p(t[1]) + s.p(t[2])) / 3.)).map(|(q, _)| q));
+        }
+        let far = surfaces_apart(bodies, p.face, partner, &points)?.into_iter().fold(0., f64::max);
+        if far > limit {
+            return Ok(Some(Unsampled(p.face.0, p.face.1, Some(APART), Some(OffSurface { distance: far, edge_faces: vec![p.face, partner] }))));
+        }
+    }
+    Ok(None)
+}
+
 /// The place in its contact's `faces` (`pairs`, by the two bodies) of the pair that a piece of face `own` (body, face) lies
 /// on with body `j`, the piece's point being `p`: the only pair that has the face, else that of the other body's face at
 /// the point ([`faces_at`], as the contact's own pieces were named), or the only one of the pairs' faces the point lies
@@ -2270,6 +2373,8 @@ struct Prepared {
     shared: std::collections::BTreeSet<(usize, usize, usize)>,
     /// Each contact's pairs of faces ([`super::Contact::pairs`]), by its two bodies.
     pairs: std::collections::BTreeMap<(usize, usize), Vec<(usize, usize)>>,
+    /// The measured contacts ([`super::Contact::measured`]), by their two bodies.
+    measured: std::collections::BTreeSet<(usize, usize)>,
 }
 
 impl Prepared {
@@ -2286,7 +2391,8 @@ impl Prepared {
             .flat_map(|c| c.pieces_a.iter().map(|p| (c.a, p.face, c.b)).chain(c.pieces_b.iter().map(|p| (c.b, p.face, c.a))))
             .collect();
         let pairs = meeting.contacts.iter().map(|c| ((c.a, c.b), c.pairs())).collect();
-        Prepared { cuts, against, shared, pairs }
+        let measured = meeting.contacts.iter().filter(|c| c.measured).map(|c| (c.a, c.b)).collect();
+        Prepared { cuts, against, shared, pairs, measured }
     }
 }
 
@@ -2412,7 +2518,7 @@ fn build_with(
     let size = bodies.iter().map(|b| b.size()).fold(0., f64::max);
     let mut s = Sampler {
         centroids_from: 0,
-        pool: Pool::new((size * 1e-9).max(1e-9)),
+        pool: Pool::new(merge_distance(bodies)),
         cuts: Vec::new(),
         sizing,
         lines: Vec::new(),
@@ -2522,14 +2628,19 @@ fn build_with(
             }
             pieces.push(s.pieces.len());
             let level = if surf.is_none() { level(&cut, f) } else { None };
-            let pair = match contact.filter(|_| kept && sizing.contact_pairs) {
+            let measured = contact.is_some_and(|j| pre.measured.contains(&(i, j)));
+            let pair = match contact.filter(|_| kept && (sizing.contact_pairs || measured)) {
                 Some(j) => match pair_at(&pre.pairs, bodies, (i, original), j, p, (size * 1e-6).max(1e-6)) {
                     Some(at) => Some(at),
                     None => return Ok(Err(Unsampled(i, original, Some(UNSHARED), None))),
                 },
                 None => None,
             };
-            s.pieces.push(Piece { tag, face: (i, original), pair, surf, sense, kept, level, lattice: None });
+            let partner = match (contact, pair) {
+                (Some(j), Some(at)) if measured => Some((j, pre.pairs[&(i, j)][at].1)).filter(|&(j, g)| super::super::faces::freeform(bodies[i], original) || super::super::faces::freeform(bodies[j], g)),
+                _ => None,
+            };
+            s.pieces.push(Piece { tag, face: (i, original), pair, partner, surf, sense, kept, level, lattice: None });
         }
         // The first samples, welded into the shared pool.
         let mesh = cut.mesh(&kernel::MeshTolerance::chord(chord)).map_err(|e| e.to_string())?;
@@ -2994,6 +3105,11 @@ fn build_with(
     if let Some((k, f, cause)) = misnamed(&bodies.iter().map(|b| b.face_count()).collect::<Vec<_>>(), &pre.shared, &named) {
         return Ok(Err(Unsampled(k, f, cause, None)));
     }
+    // The faces of a contact that were not made by one operation, before their edges share samples (which they could not
+    // where they lie apart), at the first samples and between them.
+    if let Some(u) = apart(&s, bodies, true)? {
+        return Ok(Err(u));
+    }
     // Coincident edges share samples; then every segment is refined, and shared again.
     // Flat quads of locked triangles are split, and refined and shared again, until none is left.
     // A straight or circular edge that bounds a lattice piece, and no piece with kernel triangles,
@@ -3454,6 +3570,10 @@ fn build_with(
             }
         }
     }
+    // and at every point the contact has now
+    if let Some(u) = apart(&s, bodies, false)? {
+        return Ok(Err(u));
+    }
     // Curved pieces: their triangles, locked, and the largest deviation of each tag.
     // Each sampled tag's largest deviation and its number of triangles (version 7 section 8: a
     // face's triangle count can be compared with its area / (0.433 size²)).
@@ -3660,6 +3780,13 @@ fn build_with(
     // One point strictly inside each body and inside its facets: the facets of a curved face cut
     // the chords of the exact surface, so a point just inside the exact body may lie outside them.
     let owned = owned_facets(&tags, ids);
+    // The faces of a measured contact may be one surface and its two rims still not one line: the facets of a body then do
+    // not close there.
+    for &(i, j) in &pre.measured {
+        if let Some(distance) = [i, j].into_iter().find_map(|k| open_rim(&owned[k], &facets, &s.pool.points)) {
+            return Ok(Err(Unsampled(i, 0, Some(RIM), Some(OffSurface { distance, edge_faces: vec![(i, 0), (j, 0)] }))));
+        }
+    }
     let (points, h) = (&s.pool.points, s.sizing.h);
     let seeds = super::each_at_once(bodies.len(), |i| seed(bodies[i], &owned[i], &facets, points, h));
     for (i, sd) in seeds.into_iter().enumerate() {
@@ -4216,6 +4343,35 @@ mod tests {
     use super::{FACE_COPY_FACES, face_alone, face_body, one_face_record};
     use kernel::api::record::Vec3;
     use solidcraft_kernel as kernel;
+
+    #[test]
+    fn a_rim_of_two_lines_is_open_by_their_distance() {
+        // a unit square with a square lid on it whose one side runs 0.01 from the square's
+        let points: Vec<Vec3> = [(0., 0.), (1., 0.), (1., 1.), (0., 1.), (1., 1.01), (0., 1.01)].map(|(x, y)| Vec3::new(x, y, 0.)).to_vec();
+        let closed = [vec![vec![0, 1, 2, 3]], vec![vec![0, 1, 2, 3]]];
+        assert_eq!(super::open_rim(&[(0, 1.), (1, -1.)], &closed, &points), None);
+        let open = [vec![vec![0, 1, 2, 3]], vec![vec![0, 1, 4, 5]]];
+        let far = super::open_rim(&[(0, 1.), (1, -1.)], &open, &points).expect("open");
+        assert!((far - 0.01).abs() < 1e-12, "{far}");
+    }
+
+    #[test]
+    fn a_point_half_way_between_two_surfaces_measures_their_gap() {
+        // two boxes 1e-5 mm apart, their facing planes at z = 1 and z = 1 + 1e-5
+        let gap = 1e-5;
+        let low = kernel::box_solid(Vec3::new(0., 0., 0.), Vec3::new(4., 4., 1.)).expect("a box");
+        let high = kernel::box_solid(Vec3::new(0., 0., 1. + gap), Vec3::new(4., 4., 2.)).expect("a box");
+        let bodies = [&low, &high, &low];
+        let at = |body: &kernel::Body, z: f64| (0..6).find(|&f| matches!(body.face_normal_at(f, Vec3::new(2., 2., z)), Ok(Some(_)))).expect("a face");
+        let (top, foot) = ((0, at(&low, 1.)), (1, at(&high, 1. + gap)));
+        let points = [1., 1. + gap / 2., 1. + gap].map(|z| Vec3::new(2., 1., z));
+        for far in super::surfaces_apart(&bodies, top, foot, &points).expect("measured") {
+            assert!((far - gap).abs() < 1e-12, "{far:e}");
+        }
+        // off both faces alike, when the two are one surface: nothing between them
+        let off = [Vec3::new(2., 1., 1. + 3e-4), Vec3::new(1., 3., 1. - 5e-5)];
+        assert!(super::surfaces_apart(&bodies, top, (2, top.1), &off).expect("measured").iter().all(|&far| far < 1e-15));
+    }
 
     #[test]
     fn a_sampling_again_starts_only_with_1_1_times_the_longest_sampling_left() {
