@@ -9,7 +9,7 @@ linearized stiffness singular.
 **These are the bifurcation loads of the perfect shape. Imperfection sensitivity is not solved.**
 A real shell can collapse far below its linear buckling load; an axially compressed cylinder is
 the best-known case. Do not use a factor from here as an allowable load: apply the reduction
-that your design rules prescribe, or run a nonlinear analysis with imperfections.
+that your design rules prescribe, or follow a [load path with an imperfection](shell_path.md).
 
 | Function | Prestress |
 |---|---|
@@ -118,7 +118,7 @@ OPENPHYSICS_PLATE_SHELL_FULL=1 python -m pytest -q tests/galerkin/test_plate_she
 
 ## Limits
 
-- **No imperfections, no post-buckling path**, no plasticity, no large prebuckling deflection.
+- **No imperfections, no post-buckling path** (shells: [load paths](shell_path.md)), no plasticity, no large prebuckling deflection.
 - **A symmetric model can overstate the buckling load**, because it leaves out the modes that
   break its symmetry: the one-eighth cylinder above gives 0.930 of the classical load at
   h/R = 0.05 where the whole cylinder gives 0.841. Solve the whole structure, or every
