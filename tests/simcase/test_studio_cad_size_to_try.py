@@ -114,7 +114,7 @@ def test_the_mesher_cap_gains_the_counts(monkeypatch):
     cap = dict(ok=False, code="CAD_MESH_LIMIT", refused="The tetrahedron count exceeds the Studio limit.", params={})
     got = cad_mesh.after_meshing_counts(cap, prepared, 480000.2)
     assert got["params"] == dict(reason="elements", after_meshing=True, estimate=480001,
-                                 limit=cad_mesh.DEFAULT_ELEMENT_COUNT_LIMIT, tetrahedra=480001, volume_tetrahedra=1000,
+                                 limit=cad_mesh.HEAT_ELECTRIC_LIMIT, tetrahedra=480001, volume_tetrahedra=1000,
                                  whole=True, h_mm=4.0, curve_tolerance_mm=0.1, graded_share=0.712)
     assert got["code"] == "CAD_MESH_LIMIT" and got["refused"] == cap["refused"]
     # other answers, a cap that has its params, and counts no longer kept are returned as they are
@@ -145,7 +145,7 @@ def test_the_size_to_try_asked_again_is_within_the_limit(native, monkeypatch):
     # the search's stop by the clock has its own test above: on a busy machine it would leave no size to ask again
     monkeypatch.setattr(cad_mesh, "SEARCH_S", math.inf)
     within = cad_mesh.count(flat_plate(), 3.0)
-    monkeypatch.setattr(cad_mesh, "DEFAULT_ELEMENT_COUNT_LIMIT", math.floor(within["estimate"] * 0.8))
+    monkeypatch.setattr(cad_mesh, "HEAT_ELECTRIC_LIMIT", math.floor(within["estimate"] * 0.8))
     cad_mesh._counts.clear()
     over = cad_mesh.count(flat_plate(), 3.0)
     assert over["ok"] and over["estimate"] > over["limit"] and over["graded_share"] < 0.2
@@ -161,7 +161,7 @@ def test_no_size_where_curved_surfaces_set_the_count(native, monkeypatch):
     within = cad_mesh.count(copy.deepcopy(doc), 4.0)
     assert within["graded_share"] >= 0.5 and within["tetrahedra"] >= 2 * within["volume_tetrahedra"]
     # a limit under the curved surfaces' part of the count: no larger size leaves room for it
-    monkeypatch.setattr(cad_mesh, "DEFAULT_ELEMENT_COUNT_LIMIT",
+    monkeypatch.setattr(cad_mesh, "HEAT_ELECTRIC_LIMIT",
                         math.floor((within["tetrahedra"] - within["volume_tetrahedra"]) * cad_limits.ESTIMATE_FACTOR / 2))
     cad_mesh._counts.clear()
     over = cad_mesh.count(copy.deepcopy(doc), 4.0)
