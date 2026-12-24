@@ -1179,10 +1179,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-CONTACT-ROTATION of mechanics.contact3d (a body of a large-sliding run that turned or bent beyond the
     # small-strain limits): 308 and 207 until then.
     # Seven warnings and I-EHL-SPIKE of mechanics.elastohydrodynamic_contact: 309, 208 and 42 until then.
-    assert len(codes) == 317
+    # W-EHL-HEAT and I-EHL-HEAT-UNUSED of the same kind: 317, 215 and 43 until then.
+    assert len(codes) == 319
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 59
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 215
-    assert sum(1 for c in codes.values() if c["severity"] == "info") == 43
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 216
+    assert sum(1 for c in codes.values() if c["severity"] == "info") == 44
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
         assert c["en"] and c["ko"]
@@ -1760,7 +1761,8 @@ EHL_MENUS = {"reduced_radius": L_MENU, "inlet_length": L_MENU, "pressure_viscosi
 #: the registry additions of simcase's mechanics.elastohydrodynamic_contact documents
 EHL_DOCUMENT_MENUS = {"radius_of_curvature": L_MENU, "kinematic_viscosity": ("m^2/s", "mm^2/s"), "contact_load": ("mN", "N", "kN"),
                       "grid_node_count": ("1",)}
-EHL_DOCUMENT_OUTPUT_ONLY = {"film_parameter": "1", "film_friction_coefficient": "1", "slide_to_roll_ratio": "1"}
+EHL_DOCUMENT_OUTPUT_ONLY = {"film_parameter": "1", "film_friction_coefficient": "1", "slide_to_roll_ratio": "1",
+                            "surface_temperature_rise": "K", "column_position": "m", "layer_position": "1"}
 EHL_OUTPUT_ONLY = {"hertz_pressure": "Pa", "film_friction_force_per_depth": "N/m"}
 # The registry additions of galerkin's Chaboche and Drucker-Prager solvers: the hardening constants of the first, the
 # angles and cohesion of the second (all api; the cohesion is a result as well).
@@ -3206,14 +3208,14 @@ def test_p2_names_are_legal_with_their_unit_and_places():
                  "sorbed_first_order_rate_constant", "maximum_courant_number"):
         assert "api" in units.quantity(name).places, name
     # galerkin.elastohydrodynamic's line contact with heat adds temperature_viscosity_coefficient (api): 913 and 1218 until then.
-    assert units.quantity("temperature_viscosity_coefficient").places == ("api",)
-    # simcase's mechanics.elastohydrodynamic_contact documents add the 7 bases of EHL_DOCUMENT_MENUS and
+    assert units.quantity("temperature_viscosity_coefficient").places == ("material", "api", "result")
+    # simcase's mechanics.elastohydrodynamic_contact documents add the 10 bases of EHL_DOCUMENT_MENUS and
     # EHL_DOCUMENT_OUTPUT_ONLY, and give inlet_length and pressure_viscosity_coefficient the places of a document:
     # 914 and 1219 until then.
     assert units.quantity("inlet_length").places == ("document", "api")
     assert units.quantity("pressure_viscosity_coefficient").places == ("material", "api", "result")
     assert units.quantity("reduced_radius").places == ("api", "result")
-    assert len(units._ENTRIES) == 921 and len(names) == 1226
+    assert len(units._ENTRIES) == 924 and len(names) == 1230
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal

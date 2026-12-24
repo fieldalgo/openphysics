@@ -6,6 +6,7 @@ The oil has round numbers of the size of an ISO VG 46 mineral oil; they are docu
 
 - ``ehl_ball_on_race``: one ball of a deep groove bearing on its inner race at 70 degC.
 - ``ehl_roller_on_flat``: a steel roller on a flat, a line contact.
+- ``ehl_sliding_rollers``: two steel rollers that slide on each other, with the heat of the film.
 """
 
 _STEEL = {"youngs_modulus": "207 GPa", "poisson_ratio": 0.3, "source": "document values"}
@@ -36,3 +37,13 @@ EHL_ROLLER_ON_FLAT = _document(
         "roller": {"radius": ["10 mm"], "material": "steel", "rms_roughness": "0.05 um"},
         "flat": {"radius": ["flat"], "material": "steel", "rms_roughness": "0.05 um"}}},
     {"temperature": "60 degC", "force": "1 kN", "wall_velocity": {"roller": "2 m/s", "flat": "2 m/s"}})
+
+EHL_SLIDING_ROLLERS = _document(
+    "Oil film between two sliding steel rollers, with its heat",
+    {"shape": "line", "length": "10 mm", "bodies": {
+        "driver": {"radius": ["20 mm"], "material": "steel", "rms_roughness": "0.03 um"},
+        "follower": {"radius": ["20 mm"], "material": "steel", "rms_roughness": "0.03 um"}}},
+    {"temperature": "60 degC", "force": "500 N", "wall_velocity": {"driver": "3 m/s", "follower": "2 m/s"}, "heat": True,
+     "accept": {"W-EHL-FRICTION": "the oil does not thin or yield here"}})
+EHL_SLIDING_ROLLERS["materials"]["steel"].update(thermal_conductivity="47 W/(m K)", mass_density="7850 kg/m^3", specific_heat_capacity="460 J/(kg K)")
+EHL_SLIDING_ROLLERS["materials"]["oil"].update(thermal_conductivity="0.14 W/(m K)", specific_heat_capacity="2000 J/(kg K)")
