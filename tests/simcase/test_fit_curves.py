@@ -446,6 +446,41 @@ def test_m4_a_parameter_that_no_curve_sees_has_no_interval():
         assert p["interval"] is not None and p["conditional_on"] == ["c"]
 
 
+def test_a_parameter_one_curve_alone_determines_is_named_only_when_no_other_rows_check_it():
+    """With the M4 pair, a curve C that sees a alone does not get a named: A and B together determine a. A curve D
+    that alone takes d does: nothing else in the data checks d. In M2, t3 is fixed by B alone and t4 by C alone,
+    while t1 and t2 are each seen by two curves."""
+    spec = m4_spec()
+    rng = np.random.default_rng(2)
+    spec["parameters"].append({"name": "d", "lower": -5, "upper": 5, "start": 0})
+    spec["curves"] += [{"name": "C", "model": lambda v: {"y": v["a"] * X4}, "parameters": ["a"],
+                        "data": curve_rows("C", 2 * X4 + rng.normal(0, 0.01, 10)), "sigma": 0.01},
+                       {"name": "D", "model": lambda v: {"y": v["a"] + v["d"] * X4}, "parameters": ["a", "d"],
+                        "data": curve_rows("D", 2 + 0.5 * X4 + rng.normal(0, 0.01, 10)), "sigma": 0.01}]
+    result = fit(spec)
+    assert result.status == "converged", result.message
+    flags = {p["name"]: p["flags"] for p in result.parameters}
+    assert flags["d"] == [driver.one_curve_flag("D", "d")], flags
+    assert not any("determines" in f for name in ("a", "b") for f in flags[name]), flags
+    lines = result.report().splitlines()
+    assert any(t.startswith("  d = ") and t.endswith("only curve 'D' determines d; nothing else in these data checks it")
+               for t in lines), lines
+    flags = {p["name"]: p["flags"] for p in fit(m2_spec()).parameters}
+    assert driver.one_curve_flag("B", "t3") in flags["t3"] and driver.one_curve_flag("C", "t4") in flags["t4"]
+    assert not any("determines" in f for name in ("t1", "t2") for f in flags[name]), flags
+    # only A determines a and b, but B checks a + b, which reaches both: neither is named
+    rng = np.random.default_rng(3)
+    checked = {"parameters": [{"name": "a", "lower": 0, "upper": 5, "start": 1},
+                              {"name": "b", "lower": 0, "upper": 5, "start": 1}],
+               "curves": [{"name": "A", "model": lambda v: {"y": v["a"] + v["b"] * X4},
+                           "data": curve_rows("A", 1 + 2 * X4 + rng.normal(0, 0.01, 10)), "sigma": 0.01},
+                          {"name": "B", "model": lambda v: {"y": (v["a"] + v["b"]) * X4},
+                           "data": curve_rows("B", 3 * X4 + rng.normal(0, 0.01, 10)), "sigma": 0.01}]}
+    result = fit(checked)
+    assert result.status == "converged", result.message
+    assert not any("determines" in f for p in result.parameters for f in p["flags"]), result.parameters
+
+
 # -- M6 and M7: goodness of fit per curve, disagreement ----------------------------------------------
 
 X6A, X6B = np.linspace(0, 1, 12), np.linspace(0, 1, 8)
