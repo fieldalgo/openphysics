@@ -17,7 +17,6 @@
 
 import {writtenNumber} from './workspace-number.mjs';
 import {orthotropicWords} from './workspace-model3d-moisture.mjs';
-import {writtenNumber} from './workspace-number.mjs';
 import {unitsOf,inSi} from './workspace-units.mjs';
 import {axesNote} from './workspace-model3d-directions.mjs';
 export const STRESS='mechanics.thermoelastic3d';

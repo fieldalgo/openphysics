@@ -1,0 +1,22 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/galerkin/test_prestressed_harmonic3d.py": 220.0,
+   "tests/simcase/test_crosscheck_skfem_prestressed_modes3d_documents.py": 4.8,
+   "tests/simcase/test_mechanics_prestressed_modes3d.py": 45.6,
+   "tests/simcase/test_preview_mesh2d.py": 13.0,
+   "tests/simcase/test_studio_directions.py": 3.6,
+   "tests/simcase/test_studio_homogenization3d.py": 15.6,
+   "tests/simcase/test_studio_homogenized_material.py": 8.3,
+   "tests/simcase/test_studio_magnetics2d_harmonic.py": 26.7,
+   "tests/simcase/test_studio_model3d_units.py": 0.3,
+   "tests/simcase/test_studio_physics2d_actuation.py": 25.9,
+   "tests/simcase/test_studio_physics2d_solids.py": 32.0,
+   "tests/simcase/test_studio_prestressed_modes3d.py": 35.6,
+   "tests/simcase/test_studio_rotating_modes3d.py": 44.6,
+   "tests/simcase/test_studio_study_step3d.py": 12.6,
+   "tests/simcase/test_studio_thermoelectric3d.py": 58.0,
+   "tests/simcase/test_engine_warnings_threads.py": 1.0
+  }
+ }
+}

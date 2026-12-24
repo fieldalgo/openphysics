@@ -11,7 +11,6 @@
 // file draws every mode.
 import {writtenNumber} from './workspace-number.mjs';
 import {keepElementOrder,recordKind} from './workspace-model3d-cells.mjs';
-import {writtenNumber} from './workspace-number.mjs';
 import {replacePhysics,solidOf,STRINGS} from './workspace-model3d-structure.mjs';
 import {domainDiagonal} from './workspace-model3d-stress.mjs';
 
