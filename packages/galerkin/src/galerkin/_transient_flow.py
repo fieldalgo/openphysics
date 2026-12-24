@@ -101,10 +101,10 @@ class Transient(_ns_common.NavierStokes):
         C = self.oseen(u if advecting is None else advecting)
         mu_ = mass_coefficient * (self.M @ u)
         momentum = mu_ + self.A @ u + C @ u + self.B.T @ pressure - self.load - history_load
-        scale = (mass_coefficient * (abs(self.M) @ np.abs(u)) + abs(self.A) @ np.abs(u) + abs(C) @ np.abs(u)
-                 + abs(self.B.T) @ np.abs(pressure) + np.abs(self.load) + np.abs(history_load))
+        scale = (mass_coefficient * (self._absolute("M") @ np.abs(u)) + self._absolute("A") @ np.abs(u)
+                 + abs(C) @ np.abs(u) + self._absolute("B").T @ np.abs(pressure) + np.abs(self.load) + np.abs(history_load))
         parts = [momentum[free], self.B @ u + (multiplier * self.mean if gauge else 0.0)]
-        scales = [scale[free], abs(self.B) @ np.abs(u) + (abs(multiplier) * self.mean if gauge else 0.0)]
+        scales = [scale[free], self._absolute("B") @ np.abs(u) + (abs(multiplier) * self.mean if gauge else 0.0)]
         if gauge:
             parts.append(np.array([self.mean @ pressure]))
             scales.append(np.array([self.mean @ np.abs(pressure)]))
