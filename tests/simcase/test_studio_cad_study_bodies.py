@@ -705,3 +705,30 @@ def test_the_upper_block_alone_on_the_face_the_lower_covers_is_compressed_and_it
     assert misfit <= 1e-12
     assert np.abs(np.diag(coef[:3]) - np.array([NU, NU, -1.0]) * 1e7 / E).max() <= 1e-9 * 1e7 / E
     assert _studio_reads(record, tmp_path)["read"] is True
+
+
+def test_a_face_covered_by_a_listed_body_and_a_left_out_one_carries_its_condition_on_the_left_out_part(native, built):
+    """The plate (body3) and a block (body6) on half of its +x face, both listed, in a box of air left out: that face
+    has no exposed part, and it is covered for the study only where body6 lies (section 18.2: every pair with a listed
+    body). A pressure on it acts on the 25 mm² under the air alone, its resultant exactly p A along -x, and the run
+    balances; before, the check refused it with CAD_CONDITION_INTERFACE."""
+    import cad_enclosure_docs as D
+    import test_cad_contact_faces as F
+    doc = F.plate_with([D.rect("s4", "XY", 20, 0, 30, 5, "B"), D.ext("e5", "s4", "body6", "new", 5)])
+    steel = dict(O.bimetal_cantilever(2.0)["materials"][0])
+    air = dict(id="mat91", name="Air", thermal_conductivity=0.026, density=1.2, specific_heat=1005.0)
+    plate, p = "body3/e2/s1/", 1e6
+    rollers = [dict(id=f"bc{i}", kind="symmetry", faces=[plate + face], unresolved=[])
+               for i, face in enumerate(("side/Al3", "side/Al0", "start"), start=1)]
+    side = dict(id="bc4", kind="pressure", pa=p, faces=[plate + "side/Al1"], unresolved=[])
+    study = dict(id="study99", name="S", kind="structural", bodies=["body3", "body6"])
+    doc = dict(doc, materials=[steel, air], conditions=rollers + [side], studies=[study],
+               bodies=[dict(body="body3", material="mat90"), dict(body="body6", material="mat90"),
+                       dict(body="body51", material="mat91")])
+    checked = cad_study.check(doc, "study99", 2.0, None)
+    assert "refusal" not in checked, checked["refusal"]
+    record = cad_study.run(doc, "study99", 2.0, jobs=O.Jobs())
+    assert record["ok"], record
+    structure = record["record"]["values"]                        # a structural record: the structure's values
+    assert structure["loads_n"]["bc4"] == pytest.approx([-p * 25e-6, 0.0, 0.0], abs=1e-9 * p * 25e-6)
+    assert np.abs(structure["force_balance_n"]).max() <= 1e-9 * p * 25e-6
