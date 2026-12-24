@@ -281,12 +281,14 @@ def accurate_residual(A, x, b):
 
 
 def _iterate(A, b, correction_limit, counts, preconditioner="diagonal", stop_early=False, cap=None, budget=None,
-             accurate_rounds=0):
+             accurate_rounds=0, last=None):
     """The accepted solution of ``A x = b`` or None; ``counts`` receives what was done. ``cap``: the
     iterations of the call, ``iteration_cap(n)`` when None. ``budget`` (``TimeBudget``): stopped when it is over
     (``counts["stopped"]`` "time"). ``accurate_rounds``: after ``CORRECTION_ROUNDS`` ordinary corrections that did
     not meet the test, up to that many more whose residual is ``accurate_residual`` (``counts["accurate"]`` how
-    many); a result accepted by an ordinary correction is the same as with 0."""
+    many); a result accepted by an ordinary correction is the same as with 0. ``last``, a list, receives the latest
+    iterate (unscaled) when the result is not accepted after an iteration ran (the 3D phase-change solve uses it as
+    an inexact direction); it changes nothing else."""
     n = A.shape[0]
     cap = iteration_cap(n) if cap is None else int(cap)
     first = first_solve_limit(cap) if stop_early else cap
@@ -318,6 +320,8 @@ def _iterate(A, b, correction_limit, counts, preconditioner="diagonal", stop_ear
     if not converged:
         if budget is not None and budget.stopped is not None:
             counts["stopped"] = "time"
+        if last is not None:
+            last.append(np.ldexp(x, back))
         return None
     for round_ in range(CORRECTION_ROUNDS + int(accurate_rounds)):
         if round_ < CORRECTION_ROUNDS:
@@ -341,6 +345,8 @@ def _iterate(A, b, correction_limit, counts, preconditioner="diagonal", stop_ear
         if not converged:
             if budget is not None and budget.stopped is not None:
                 counts["stopped"] = "time"
+            if last is not None:
+                last.append(np.ldexp(x + correction, back))
             return None
         x = x + correction
         largest = float(np.max(np.abs(x)))
@@ -350,6 +356,8 @@ def _iterate(A, b, correction_limit, counts, preconditioner="diagonal", stop_ear
         if counts["last_correction"] <= correction_limit:
             x = np.ldexp(x, back)
             return x if np.all(np.isfinite(x)) else None
+    if last is not None:
+        last.append(np.ldexp(x, back))
     return None
 
 
