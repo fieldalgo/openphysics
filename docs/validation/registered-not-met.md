@@ -1273,6 +1273,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "No triple above the floor lies in that last phase, so the estimate measures the pre-asymptotic iterations"
   - **Next action:** "a convergence-order measure that does not rest on the pre-asymptotic residual, registered before it is used"
   - **Impact:** 3D frames: beams and truss bars: not established: "The order estimate needs three successive scaled residuals above 100 F"
+- **Item** ([Validation of plastic hinges](../packages/galerkin/frame3d.md#validation-of-plastic-hinges)): check: P8; case: the span warning: the propped cantilever under uniform q warns at every n; its ratio falls with n; result: warns at every n; ratio 1.04, 1.04125, 1.00925, 1.0031, 1.00036 for n = 2, 4, 8, 16, 32: **registered, not met** from 2 to 4. Both n put the span hinge at the node L/2 (the best node at both), so the moment diagram at collapse is the same and the stations of n = 4 sample nearer its peak
+  - **Cause:** "Both n put the span hinge at the node L/2 (the best node at both), so the moment diagram at collapse is the same and the stations of n = 4 sample nearer its peak"
+  - **Next action:** not documented
+  - **Impact:** 3D frames: beams and truss bars: not established: "its ratio falls with n"
 - **Item** ([Validation](../packages/galerkin/frame3d.md#validation)): check: S9; case: cantilever, L/h = 1000, against Euler–Bernoulli; result: **registered, not met**: 1.9e-7 (gate 1e-9). The difference is exactly the shear term E/(4κG)(h/L)², which a correct Timoshenko element keeps. Against the Timoshenko closed form: 4e-16 and 5e-13 with 1 and 10 elements (post hoc)
   - **Cause:** "The difference is exactly the shear term E/(4κG)(h/L)², which a correct Timoshenko element keeps"
   - **Next action:** not documented
