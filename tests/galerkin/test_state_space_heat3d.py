@@ -308,6 +308,26 @@ def fast_model():
     return model, rate, sense @ modes, modes.T @ load
 
 
+def mode_by_mode(rate, read, gain, time, values):
+    """The outputs (time, output) of the full problem from rest, exact for an input that is linear between the times."""
+    state, rows = np.zeros(len(rate)), [np.zeros(len(read))]
+    for step, low, high in zip(np.diff(time), values[:-1], values[1:]):
+        z = rate * step
+        first = -np.expm1(-z) / z
+        second = np.where(z > 1e-3, (1 - first) / np.where(z > 0, z, 1.0), 0.5 - z / 6 + z * z / 24)
+        state = np.exp(-z) * state + step * gain * (first * low + second * (high - low))
+        rows.append(read @ state)
+    return np.array(rows)
+
+
+def assert_each_output(found, exact, steady, values):
+    """Gate S2: each output by itself, relative to its largest value or a hundredth of its steady response."""
+    size = np.maximum(np.abs(exact).max(axis=0), 0.01 * np.abs(steady) * np.max(np.abs(values)))
+    each = np.abs(found - exact).max(axis=0) / size
+    print("    each output", each)
+    assert np.all(each <= 0.02)
+
+
 def sine(hertz):
     time = np.linspace(0, 40 / hertz, 801)
     return time, np.sin(2 * np.pi * hertz * time)
@@ -341,15 +361,7 @@ def test_q1_to_q4_q6_inputs_faster_than_the_range_warn(case):
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         found = model.simulate(time=time, inputs={"flux": flux, "air": 0.0}).output
-    # The full problem mode by mode, exact for inputs that are linear between the times.
-    state, rows = np.zeros(len(rate)), [np.zeros(3)]
-    for step, low, high in zip(np.diff(time), flux[:-1], flux[1:]):
-        z = rate * step
-        first = -np.expm1(-z) / z
-        second = np.where(z > 1e-3, (1 - first) / np.where(z > 0, z, 1.0), 0.5 - z / 6 + z * z / 24)
-        state = np.exp(-z) * state + step * gain[:, 0] * (first * low + second * (high - low))
-        rows.append(read @ state)
-    exact = np.array(rows)
+    exact = mode_by_mode(rate, read, gain[:, 0], time, flux)
     error = np.max(np.abs(found - exact)) / np.max(np.abs(exact))
     steady = np.max(np.abs((read / rate) @ gain[:, 0])) * np.max(np.abs(flux))
     print(case, "error", error, "of the steady response", np.max(np.abs(found - exact)) / steady, [str(w.message)[:90] for w in caught])
@@ -357,11 +369,9 @@ def test_q1_to_q4_q6_inputs_faster_than_the_range_warn(case):
     if warns:
         assert "'flux'" in str(caught[0].message) and caught[0].filename == __file__
     else:
-        # Registered as 2 % of the largest output for all of Q4. These three miss it (the page has the numbers); what the model promises
-        # is 1 % of its largest response, which is the steady one.
-        if case not in ("Q4 sine 0.9", "Q4 sine 0.1", "Q4 ramp 5 s"):
-            assert error <= 0.02
-        assert np.max(np.abs(found - exact)) <= 0.01 * steady
+        # The first version missed this for the two sines and the short ramp: its error was relative to the steady response alone.
+        assert error <= 0.02
+        assert_each_output(found, exact, (read / rate) @ gain[:, 0], flux)
 
 
 @pytest.mark.parametrize("hertz,warns", [(1.0, True), (0.1 * EDGE, False)])
@@ -387,3 +397,65 @@ def test_a_fast_ripple_on_a_slowly_varying_ambient_temperature_warns():
     time = np.linspace(0, 100, 5001)
     with pytest.warns(StateSpaceRangeWarning, match="'air' .* oscillates faster than 0.159 Hz"):
         model.simulate(time=time, inputs={"flux": 0.0, "air": 300 + 20 * np.sin(0.02 * np.pi * time) + 3 * np.sin(4 * np.pi * time)})
+
+
+# ---- error relative to the response at each frequency: gates S1 to S5, registered before the first run --------------
+# S1 and S2 are in the Q4 cases above.
+
+@pytest.mark.parametrize("span", [(1.0, 1000.0), (20.0, 1e5)])
+def test_s3_the_estimate_holds_between_the_checked_frequencies(span):
+    model = slab(40, time_range=span)
+    omega = np.geomspace(1 / span[1], 1 / span[0], 50)
+    full, steady = full_response(40, omega)[0], np.abs(full_response(40, [0.0])[0])
+    size = np.maximum(np.abs(full), 1e-3 * np.maximum(steady, np.abs(full).max(axis=2, keepdims=True)))
+    error = (np.abs(model.frequency_response(frequency=omega / (2 * np.pi)) - full) / size).max(axis=2)
+    print(span, "states", model.order, "error", error, "estimate", model.estimated_relative_error)
+    assert np.all(error <= 3 * model.estimated_relative_error)
+
+
+def cube(time_range, cells=8):
+    """(model, stiffness, capacity, load, reading) of a cube heated in one corner region and cooled at the bottom."""
+    box = box_mesh(LENGTH, LENGTH, LENGTH, cells, cells, cells)
+    corner = np.all(box.nodes[box.tets].mean(axis=1) < LENGTH / 4, axis=1)
+    mesh = Mesh3D(box.nodes, box.tets, tagged_faces=box.tagged_faces, regions=corner.astype(int), region_names=["body", "chip"])
+    model = reduce_heat_3d(mesh, thermal_conductivity=K, volumetric_heat_capacity=RHO_C, convection={"z0": (H, 0.0)}, initial_temperature=0.0,
+                           inputs={"power": HeatRateInput(region="chip")}, time_range=time_range,
+                           outputs={"far": PointTemperatureOutput(position=(LENGTH,) * 3), "chip": MeanTemperatureOutput(region="chip")})
+    a, mean = assemble_stiffness_3d(mesh, K).tolil(), np.zeros(mesh.num_nodes)
+    for face in mesh.tagged_faces["z0"]:
+        p = mesh.nodes[face]
+        area = np.linalg.norm(np.cross(p[1] - p[0], p[2] - p[0])) / 2
+        a[np.ix_(face, face)] = a[np.ix_(face, face)].toarray() + H * area / 12 * (1 + np.eye(3))
+    np.add.at(mean, mesh.tets[corner], mesh.volumes()[corner][:, None] / 4 / mesh.volumes()[corner].sum())
+    far = np.zeros(mesh.num_nodes)
+    far[np.argmax(mesh.nodes.sum(axis=1))] = 1
+    return model, a.toarray(), assemble_mass_3d(mesh, RHO_C).toarray(), mean, np.array([far, mean])
+
+
+def test_s4_inputs_inside_the_range_on_a_cube_heated_in_a_corner():
+    model, a, e, load, sense = cube(FAST_RANGE)
+    rate, modes = eigh(a, e)
+    read, gain = sense @ modes, modes.T @ load
+    for name, (time, power) in {"sine 0.9": sine(0.9 * EDGE), "sine 0.1": sine(0.1 * EDGE), "ramp 5 s": ramp(5.0)}.items():
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            found = model.simulate(time=time, inputs={"power": power}).output
+        exact = mode_by_mode(rate, read, gain, time, power)
+        error = np.max(np.abs(found - exact)) / np.max(np.abs(exact))
+        print("cube", name, "states", model.order, "error", error)
+        assert error <= 0.02
+        assert_each_output(found, exact, (read / rate) @ gain, power)
+
+
+def test_s5_a_range_of_seven_decades_is_built():
+    models = slab(40, time_range=(0.1, 1e6)), cube((0.1, 1e6))[0]
+    print("seven decades: states", [m.order for m in models], "estimates", [m.estimated_relative_error.max() for m in models])
+    assert all(m.estimated_relative_error.max() <= 0.01 for m in models)
+
+
+def test_a_tight_tolerance_is_reached_and_kept():
+    # Added with S1 to S5: vectors that each start from the load again lose their new part in rounding and stop near 1e-4 here.
+    model = slab(40, time_range=FAST_RANGE, relative_tolerance=1e-7)
+    assert model.estimated_relative_error.max() <= 1e-7
+    full = full_response(40, [2 * np.pi * EDGE])[0][0, 0, 0]
+    assert abs(model.frequency_response(frequency=EDGE)[0, 0, 0] - full) <= 1e-6 * abs(full)

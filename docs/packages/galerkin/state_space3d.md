@@ -50,10 +50,9 @@ print(model.rebuild(history.state).max())                       # the largest no
 estimated errors are at most `relative_tolerance` (default 1 %).
 
 - `estimated_relative_error` compares the frequency response with full solves at nine frequencies. **It is measured there; it is not a bound.**
-  The 1 % is relative to the largest response of each pair of input and output over the range, not to the output at a given time.
-  With an input that varies fast, all outputs can be far smaller than that, and their relative error larger: see the last rows below. A smaller
-  `relative_tolerance` helps.
-- `estimated_relative_error_of_start` is the same for the decay of the initial temperature. A start with fine detail takes more states.
+  The 1 % is relative to the response of each pair of input and output at that frequency, since fast inputs give outputs far below the steady one.
+  Responses below a thousandth of the largest one are judged by that thousandth, so **such small outputs can be far off without a warning**.
+- `estimated_relative_error_of_start` is the difference for the decay of the initial temperature, relative to its largest value. A start with fine detail takes more states.
 - The steady response is that of the full mesh, and no state can grow.
 - Before the shortest time after a jump, the start included, the outputs are less accurate. These give a `StateSpaceRangeWarning`: an input that
   changes by more than half its range within the shortest time t, in any number of steps; an input with more than a tenth of its root mean square
@@ -64,28 +63,30 @@ estimated errors are at most `relative_tolerance` (default 1 %).
 ## Validation
 
 The criteria were registered before the first run. "Full" is the full discrete problem with matrices assembled in the test, or
-`solve_transient_heat_3d`; the other references do not use the engine. The slab has 40 cells unless stated and gives 6 states.
+`solve_transient_heat_3d`; the other references do not use the engine. The slab has 40 cells unless stated and gives 12 states.
 
 | Case | Reference | Measured | Criterion |
 |---|---|---|---|
 | Steady response, condition number 1.4e4 | full | 2e-14 | 1e-9 |
-| Frequency response, 50 frequencies | full | 0.54 %, estimate 0.54 % | 1 %, and at most 3 times the estimate |
-| The same, 20 / 40 / 80 cells | closed form (hyperbolic functions) | 0.52 / 0.27 / 0.14 % | 1 % on the finest, falling |
-| Step of a flux and of the air temperature, 20 cells | all 189 eigenvectors of the full problem | 0.29 % of the range | 1 % |
-| The same, 20 / 40 / 80 cells | eigenfunction series | 0.48 / 0.30 / 0.28 % | 1 % on the finest, falling |
-| Decay of five starts without input: hot spot, three half waves, hot slice, uniform, noise | all 369 eigenvectors of the full problem | at most 0.62 % of the largest value | 1 %, estimate as above |
+| Frequency response, 50 frequencies | full | 0.0009 % of the largest response, estimate 0.88 % by the stricter rule above | 1 %, and at most 3 times the estimate |
+| The same, 20 / 40 / 80 cells | closed form (hyperbolic functions) | 0.47 / 0.23 / 0.12 % | 1 % on the finest, falling |
+| Step of a flux and of the air temperature, 20 cells | all 189 eigenvectors of the full problem | 3e-7 of the range | 1 % |
+| The same, 20 / 40 / 80 cells | eigenfunction series | 0.41 / 0.20 / 0.10 % | 1 % on the finest, falling |
+| Decay of five starts without input: hot spot, three half waves, hot slice, uniform, noise | all 369 eigenvectors of the full problem | at most 0.20 % of the largest value | 1 %, estimate as above |
 | Two blocks with a weak link, Biot number 1e-3 | two-body RC chain, closed form | 0.06 % | 1 % |
 | Ramp, sine and pulses of a source | `solve_transient_heat_3d`, 2.5 s steps | 0.08 / 0.17 / 0.20 % | 1 % |
 | 20 random boxes without input | stored energy | never grows | 1e-12 |
-| Metres against millimetres; names in another order | itself | 7e-14, 2e-14 | 1e-9 |
-| Range 1–1000 s: flux as sine of 1–100 Hz, ramp over 0.01–0.1 s, jump in 3 steps over 0.03–0.3 s | all eigenvectors of the full problem | all warn; 14–18, 15–17 and 0.3 % off | must warn |
-| Range 1–1000 s: ramp over 1000 s; jump between times 1 s apart | the same | silent; 0.009, 0.8 % off | silent, 2 % of the largest output |
-| Range 1–1000 s: sine of 0.143 and 0.016 Hz; ramp over 5 s | the same | silent; 8.7, 4.4 and 3.3 % off | silent, 2 % of the largest output: not met, see below |
+| Metres against millimetres; names in another order | itself | 6e-14, 1e-14 | 1e-9 |
+| Range 1–1000 s: flux as sine of 1–100 Hz, ramp over 0.01–0.1 s, jump in 3 steps over 0.03–0.3 s | all eigenvectors of the full problem | all warn; first version 14–18, 15–17 and 0.3 % off | must warn |
+| Range 1–1000 s: ramp over 1000 s; jump between times 1 s apart | the same | silent; 7e-9, 3e-5 off | silent, 2 % of the largest output |
+| Range 1–1000 s: sine of 0.143 and 0.016 Hz; ramp over 5 s | the same | silent; 0.06, 0.0009 and 0.004 % off | silent, 2 % of the largest output |
+| Each output of the last two rows by itself | the same | at most 0.07 % | 2 % of its largest value or of a hundredth of its steady response |
+| Those three inputs on a cube heated in one corner | the same | at most 0.009 % for each output | the same |
+| Error by the rule of the estimate at 50 other frequencies, ranges 1–1000 and 20–1e5 s | full | 1.0 times the estimate | 3 times |
 
-**Registered, not met:** inputs inside the range were to give outputs within 2 % of the largest output of the history. Three do not: a flux as a sine at 0.9 and 0.1
-times the highest frequency of the range is 8.7 and 4.4 % off, and a ramp over five times the shortest time 3.3 %. The outputs there are 25 to 80 times
-smaller than the steady response, to which the tolerance refers; relative to that response the errors are below 0.2 %. With
-`relative_tolerance=1e-4` the model has 20 states instead of 8 and the three errors are at most 0.06 %.
+The first version missed the criterion for the two sines and the short ramp: 8.7, 4.4 and 3.3 % off. Its error was relative to the largest response of a pair,
+the steady one, and the outputs there are 25 to 80 times smaller. The rule was changed after that result, with new criteria registered before its first run. The slab
+now has 20 states instead of 8 for the range 1–1000 s, and builds took 1.0 to 1.4 times as long on meshes of 3,213 to 18,081 nodes.
 
 The full solver's error halves with its time step in the ramp, sine and pulse cases, so most of the difference there is its own.
 

@@ -31,6 +31,8 @@ __all__ = ["AmbientTemperatureInput", "HeatFluxInput", "HeatRateInput", "HeatSou
 CHECKS = 9
 #: a start counts as steady when its distance from the steady state is below this part of both
 STEADY = 1e-6
+#: the error at a frequency is relative to the response there, but to no less than this part of the largest response
+FLOOR = 1e-3
 #: an output that a start field moves by less than this part of what its size allows is not moved: rounding
 NO_RESPONSE = 1e-9
 #: numbers of nonzero expansion points tried in turn; each set holds the one before it
@@ -147,8 +149,8 @@ class StateSpaceModel(ResultSurface):
     Rows and columns follow ``input_names`` and ``output_names``; u and y are in ``input_units`` and ``output_units``. The model was built
     for responses between the two times of ``time_range`` (s) after a change of an input. ``estimated_relative_error``
     (output, input) is the largest difference from the full mesh in the frequency response at ``checked_frequency`` (Hz), relative to
-    the largest response of that pair. ``estimated_relative_error_of_start`` (output,) is the same for the decay of the initial temperature, whose
-    transform is multiplied by the angular frequency. Both are measured there and are not bounds.
+    the response of that pair there, or to a thousandth of its largest one where that is more. ``estimated_relative_error_of_start`` (output,)
+    is the difference for the decay of the initial temperature, whose transform is multiplied by the angular frequency, relative to its largest value. Both are measured there and are not bounds.
     """
 
     decay_rate: np.ndarray
@@ -290,8 +292,9 @@ def reduce_heat_3d(mesh, *, thermal_conductivity, volumetric_heat_capacity, inpu
 
     ``time_range`` (s) holds the shortest and longest time after a change of an input at which the response matters. States are added
     until the estimated relative error of the inputs and of the decay of the initial temperature is at most ``relative_tolerance``: the
-    frequency response against full solves at nine frequencies from 1/longest to 1/shortest (rad/s), relative to the largest response
-    of each pair of input and output, not to the output at a given time. The steady response is that of the full mesh.
+    frequency response against full solves at nine frequencies from 1/longest to 1/shortest (rad/s), for each pair of input and output
+    relative to the response at that frequency, or to a thousandth of the largest one where that is more. The decay of the start is
+    judged by its largest value. The steady response is that of the full mesh.
     """
     for name, value in (("thermal_conductivity", thermal_conductivity), ("volumetric_heat_capacity", volumetric_heat_capacity),
                         ("time_range", time_range), ("initial_temperature", initial_temperature),
@@ -388,8 +391,6 @@ def reduce_heat_3d(mesh, *, thermal_conductivity, volumetric_heat_capacity, inpu
         raise ValueError(f"initial_temperature must be one number or one per node, ({nodes},)")
     departure = np.broadcast_to(start, (nodes,))[free] - offset[free]
     response = steady.solve(load)
-    # The steady responses enter first and are never dropped: they keep the static answer of the full mesh.
-    static = _state_space3d.extend(np.empty((len(free), 0)), response, e)
     decay = np.column_stack([load, e @ departure])
 
     omega = np.geomspace(1 / span[1], 1 / span[0], CHECKS)
@@ -402,19 +403,33 @@ def reduce_heat_3d(mesh, *, thermal_conductivity, volumetric_heat_capacity, inpu
     full = np.array([sense @ x for x in fields])
     largest = np.abs(full).max(axis=0)
     largest[:, :-1] = np.maximum(largest[:, :-1], np.abs(sense @ response))
+    # An input is judged by the response at each frequency, since fast inputs give outputs far below the steady one; the start by its largest.
+    size = np.broadcast_to(largest, full.shape).copy()
+    size[..., :-1] = np.maximum(np.abs(full[..., :-1]), FLOOR * largest[:, :-1])
     unmoved = largest[:, -1] <= NO_RESPONSE * np.max([np.abs(sense) @ np.abs(x[:, -1]) for x in fields], axis=0)
-    basis = _state_space3d.extend(static, departure[:, None], e)
+    # The steady responses enter first: they keep the static answer of the full mesh. Each further vector comes from the last one of its column, not from the load again (rational Krylov): the same space, but the new part of
+    # a vector is then not lost in rounding.
+    basis, latest = np.empty((len(free), 0)), []
+    for column in (*response.T, departure):
+        kept = basis.shape[1]
+        basis = _state_space3d.extend(basis, column[:, None], e)
+        if basis.shape[1] > kept:
+            latest.append(kept)
     for level, count in enumerate(POINTS):
         points = np.geomspace(1 / span[1], 1 / span[0], count)
         for s in points if level == 0 else points[1::2]:
-            basis = _state_space3d.extend(basis, _state_space3d.factor(a + s * e).solve(decay), e)
+            for place, column in enumerate(_state_space3d.factor(a + s * e).solve(e @ basis[:, latest]).T):
+                kept = basis.shape[1]
+                basis = _state_space3d.extend(basis, column[:, None], e)
+                if basis.shape[1] > kept:
+                    latest[place] = kept
         projected = basis.T @ (a @ basis)
         rate, turn = linalg.eigh((projected + projected.T) / 2)
         shapes = basis @ turn
         gain, read = shapes.T @ decay, sense @ shapes
         reduced = np.einsum("pn,nf,nm,fm->fpm", read, 1 / (rate[:, None] - 1j * omega), gain, weight, optimize=True)
         with np.errstate(divide="ignore", invalid="ignore"):
-            error = np.where(largest > 0, np.abs(reduced - full).max(axis=0) / largest, 0.0)
+            error = np.where(size > 0, np.abs(reduced - full) / size, 0.0).max(axis=0)
         error[unmoved, -1] = 0.0
         if error.max() <= tolerance or basis.shape[1] == len(free):
             break
