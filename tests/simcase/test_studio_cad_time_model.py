@@ -13,6 +13,7 @@ from simcase.studio import cad_limits
 HERE = Path(__file__).parent / "data"
 BASE = json.loads((HERE / "cad_memory_calibration.json").read_text())["runs"]
 MORE = json.loads((HERE / "cad_time_calibration.json").read_text())["runs"]
+PARTS = json.loads((HERE / "cad_time_public_parts.json").read_text())
 #: the solves of the base runs' kinds (the cantilevers are structural runs)
 SOLVES = {"steady_heat": ["steady_heat"], "transient_heat": ["transient_heat"], "electric": ["electric"],
           "structural": ["structural"], "cantilever": ["structural"]}
@@ -43,8 +44,26 @@ def test_the_step_term_is_the_largest_measured_increase_rounded_up():
 
 
 def test_the_time_sums_the_solves_and_counts_only_steps_beyond_ten():
-    assert cad_limits.time_s(["electric", "steady_heat"], 1000) == pytest.approx(2.2 + 0.281 + 0.169)
+    assert cad_limits.time_s(["electric", "steady_heat"], 1000) == pytest.approx(2.2 + 0.281 + 0.298)
     ten = cad_limits.time_s(["transient_heat"], 2000, 10)
     assert cad_limits.time_s(["transient_heat"], 2000, 5) == ten
     assert cad_limits.time_s(["transient_heat"], 2000, 110) == pytest.approx(ten + 0.001 * 2 * 100)
     assert cad_limits.time_s(["steady_heat"], 2000, 110) == cad_limits.time_s(["steady_heat"], 2000)
+
+
+def test_the_public_parts_are_at_or_below_their_lines_but_for_two_named_structures():
+    over = {(r["file"], r["solve"]) for r in PARTS["runs"] if r["seconds"] > cad_limits.time_s([r["solve"]], r["tetrahedra"])}
+    assert over == {(name, "structural") for name in PARTS["not_foreseen"]} and len(over) == 2
+    assert all(r["peak_mb"] <= cad_limits.memory_mb([r["solve"]], r["tetrahedra"], 0) for r in PARTS["runs"])
+    for solve in ("steady_heat", "structural"):               # the slope is the largest measured, rounded up
+        need = max((r["seconds"] - cad_limits.TIME_BASE_S) / r["tetrahedra"] * 1000 for r in PARTS["runs"]
+                   if r["solve"] == solve and r["tetrahedra"] > 5000 and (r["file"], solve) not in over)
+        assert need <= cad_limits.TIME_SLOPES[solve] < need + 0.001
+
+
+def test_no_public_part_is_warned_of_the_time_limit():
+    """The expected time from the count before meshing times ``ESTIMATE_FACTOR``: at most 333 s of the 900 on these parts,
+    each of which was solved within it."""
+    counted = [r for r in PARTS["runs"] if "count" in r]
+    expected = [cad_limits.time_s([r["solve"]], cad_limits.before_meshing(r["count"])[0]) for r in counted]
+    assert len(counted) == 56 and max(r["seconds"] for r in counted) < 900 and max(expected) < 340

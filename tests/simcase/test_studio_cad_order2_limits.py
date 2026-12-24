@@ -134,7 +134,7 @@ def test_the_time_without_pyamg_and_at_order_1_is_as_before(monkeypatch):
     assert cad_limits.time_s(["structural_p2"], 100_000) == pytest.approx(2.2 + 492.5)
     for name in ("diagonal", "amg"):
         monkeypatch.setattr(cad_structure_p2, "preconditioner", lambda name=name: name)
-        assert cad_limits.time_s(["steady_heat", "structural"], 100_000) == pytest.approx(2.2 + 45.1)
+        assert cad_limits.time_s(["steady_heat", "structural"], 100_000) == pytest.approx(2.2 + 67.7)
     assert cad_limits.time_s(["steady_heat_p2", "structural_p2"], 100_000) == pytest.approx(2.2 + 66.5 + 380.1)
 
 

@@ -638,8 +638,8 @@ Added by the parts as they land, in the order schema, worker, solve, Studio.
   cantilevers only, on one processor and on Linux. Before meshing T is 1.86 times the expected count and
   N is 0.35 T; after meshing the real T and N are used. The default limit is 8192 MB.
 - **Time model.** The estimate route's `time_s` is the expected wall time of a run in s, with T
-  the tetrahedra: `2.2 + Σ k × T / 1000` over the run's solves, k 0.169 for steady heat, 0.370 for
-  transient heat (10 steps), 0.281 for electric and 0.282 for structural, plus `0.001 × T / 1000` for each
+  the tetrahedra: `2.2 + Σ k × T / 1000` over the run's solves, k 0.169 for steady heat (0.298 since
+  version 16, section 15.6), 0.370 for transient heat (10 steps), 0.281 for electric and 0.282 for structural (0.379), plus `0.001 × T / 1000` for each
   step of a transient heat solve beyond 10. Before meshing T is 1.86 times the expected count, as for
   memory. It is an estimate only: a run is refused for time by the worker's bound F > 400 during the
   replay for meshing (section 8) and by the 900 s study limit, not by this value. It is fitted as the
