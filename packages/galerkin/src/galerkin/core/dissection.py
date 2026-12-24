@@ -130,17 +130,14 @@ def _split(graph, position, part):
     return part[separator], (part[side & ~separator], part[~side])
 
 
-def cross_section(matrix, points):
-    """(layers, couplings) of a mesh through its unknowns' ``points`` and the CSC ``matrix`` that couples them.
-
-    Along each axis (``along_the_body``) the layers are the extent over the mean distance of coupled unknowns, so flat and long cells
-    count as they are. layers: the fewest of the three axes; couplings: the layers of the two shorter axes and the
-    entries per unknown multiplied, a measure of the matrix entries that cross a section. What a dissection gains
-    grows with both, while making the order costs a time per unknown, so callers keep small, thin and slender meshes
-    on SuperLU's own ordering by limits measured for their matrices. The distances are those of up to 500 columns."""
+def layers_across(matrix, points):
+    """(3,) the layers of a mesh along each axis of its body (``along_the_body``), the fewest first, through its unknowns'
+    ``points`` (N, 3) and the CSC ``matrix`` that couples them: the extent over the mean distance of coupled unknowns, so
+    flat and long cells count as they are. A plane mesh has none along its normal. The distances are those of up to 500
+    columns."""
     size = matrix.shape[0]
     if not size:
-        return 0.0, 0.0
+        return np.zeros(3)
     columns = np.unique(np.linspace(0, size - 1, 500).astype(int))
     starts, counts = matrix.indptr[columns], np.diff(matrix.indptr)[columns]
     column = np.repeat(columns, counts)
@@ -148,11 +145,23 @@ def cross_section(matrix, points):
     row = matrix.indices[entry]
     apart = row != column
     if not apart.any():
-        return 0.0, 0.0
+        return np.zeros(3)
     points = along_the_body(points)
     distance = np.abs(points[row[apart]] - points[column[apart]]).mean(axis=0)
-    layers = np.sort(np.ptp(points, axis=0) / np.where(distance > 0, distance, 1.0))
-    return float(layers[0]), float(layers[0] * layers[1] * matrix.nnz / size)
+    return np.sort(np.ptp(points, axis=0) / np.where(distance > 0, distance, 1.0))
+
+
+def cross_section(matrix, points):
+    """(layers, couplings) of a mesh through its unknowns' ``points`` and the CSC ``matrix`` that couples them.
+
+    layers: the fewest of the three axes (``layers_across``); couplings: the layers of the two shorter axes and the
+    entries per unknown multiplied, a measure of the matrix entries that cross a section. What a dissection gains
+    grows with both, while making the order costs a time per unknown, so callers keep small, thin and slender meshes
+    on SuperLU's own ordering by limits measured for their matrices."""
+    if not matrix.shape[0]:
+        return 0.0, 0.0
+    layers = layers_across(matrix, points)
+    return float(layers[0]), float(layers[0] * layers[1] * matrix.nnz / matrix.shape[0])
 
 
 class OrderedFactor:
