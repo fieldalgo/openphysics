@@ -65,6 +65,7 @@ bit, with no mesh time ([on an existing mesh](thermal_steady3d.md#on-an-existing
 | `materials.<m>.electrical_conductivity` | one constant value in S/m, more than zero, for every region whose material is `m`; or a `linear_resistivity` model ([below](#temperature-dependent-conductivity)); or a physmat sigma(T) table, `"physmat:copper_vs_temperature"` (read as in [`joule.temperature2d`](electric_joule.md), 1/sigma linear, not extrapolated) |
 | `physics.<name>.initial_temperature` | K, where the Picard iteration starts; required with a conductivity model and taken only then |
 | `physics.<name>.iteration` | `temperature_tolerance` (required), `relative_tolerance` (1e-10), `iteration_limit` (100), `relaxation_factor` (0.5, in (0, 1]; Picard only), `method` (`"picard"` by default, or `"newton"`); required with a conductivity model and taken only then |
+| `physics.<name>.preconditioner` | `"diagonal"` or `"amg"`: solve a large model by iteration. [Below](#large-models-by-iteration) |
 | `materials.<m>.thermal_conductivity` | in W/(m K), for every region whose material is `m` |
 | `mesh.element_size` | required, as for `thermal.steady3d` |
 
@@ -196,6 +197,27 @@ Report only (not gates): the Picard validation's analytic gates measured with Ne
 1.7e-4, 4.1e-5; meshloom 9.1e-3, 3.2e-3, 8.6e-4, orders 1.49, 1.91; G-K2 meshloom orders 1.32, 1.81; G-K3
 1.6e-2, 6.9e-3). Strong feedback at 2 V and 3 V of the bar (h 0.625 mm, valid range widened to 2000 K):
 Newton 5 states, Picard 31 and 32 iterations, the same maximum temperature (465.3 K, 606.8 K).
+
+## Large models by iteration
+
+Without `preconditioner` the electric system is factorized at every size. With `"diagonal"` or `"amg"` a system of more than 10,000
+free potentials is solved by galerkin's [accepted iteration](../galerkin/electric_steady3d.md#solving-by-iteration), and factorized
+when the iteration is not accepted or its result fails the power balance. The heat solve takes the same choice, as in
+[`thermal.steady3d`](thermal_steady3d.md#large-models-and-the-amg-preconditioner). `"amg"` needs the optional PyAMG
+(`galerkin[amg]`); without it the document is refused before meshing.
+
+A 10 mm cube of two metals, on one thread of a 4-core Linux x86-64 machine: the document with its files at 73,955 nodes (three runs each),
+and the electric solve alone at the larger sizes (one run each):
+
+| Nodes | Factorized | `"diagonal"` | `"amg"` |
+|---|---|---|---|
+| 73,955 | 21 to 23 s, 1.1 GiB | 9 to 11 s, 0.35 GiB | 9 s, 0.4 GiB |
+| 215,475, electric solve | 119 s | 11 s | 8 s |
+| 565,794 with a film 0.02 mm thin, electric solve | not run | 163 s | 49 s |
+
+The summary of a document that gives the key says in `solver` what was `requested` and, for the `electric` and the `heat` solve, the
+`preconditioner` its iteration used (null when it was factorized without one), `iterations` and `factorized`; with a conductivity model, of
+the last pass. The steps of `method: "newton"` are factorized and do not take the key. Neither does `joule.transient3d`.
 
 ## Results
 
