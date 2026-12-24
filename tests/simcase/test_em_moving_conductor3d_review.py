@@ -256,3 +256,20 @@ def test_an_applied_field_mostly_along_the_spin_axis_warns_and_can_be_accepted()
     total = float(np.ravel(r.solved.body_loss)[0])
     share = float(found.message.split("%")[0]) / 100.0
     assert total * (1.0 - share) == pytest.approx(1.13e-4, rel=0.04)
+
+
+def test_the_axial_field_in_a_magnetic_body_is_the_solved_one():
+    """In a sphere of relative permeability 10 the field is 3 mu_r / (mu_r + 2) = 2.5 times the applied one, and the loss that
+    the mesh makes of its axial part 6.25 times that of a copper sphere: it was counted with the applied field."""
+    from simcase.em_moving_conductor3d import _axial_field_in_body, axial_field_loss
+    data = json.loads(SPHERE.read_text(encoding="utf-8"))
+    copper = next(m for m in data["materials"].values() if "electrical_conductivity" in m)
+    copper["relative_permeability"] = 10
+    data["physics"]["spin"].update(applied_flux_density=["0 mT", "0 mT", "1.4 mT"], accept_peclet=True)
+    r = quiet_run(data)
+    axis, sigma = np.array([0.0, 0.0, 1.0]), r.inputs.electrical_conductivity
+    field = _axial_field_in_body(r.mesh, r.inputs.masks[0], sigma, axis, r.solved)
+    assert field == pytest.approx(2.5 * 1.4e-3, rel=0.1)                       # the walls are near: below the free sphere's
+    made = axial_field_loss(r.mesh, r.inputs.masks[0], sigma, 0.6860126858, axis, field)
+    assert float(np.ravel(r.solved.body_loss)[0]) == pytest.approx(made, rel=0.03)
+    assert "W-MOVING-AXIAL-FIELD" in [w.code for w in r.warnings]

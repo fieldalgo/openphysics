@@ -641,9 +641,20 @@ def axial_field_loss(mesh, mask, sigma, rate, axis, field) -> float:
     return max(float(whole - load @ potential), 0.0)
 
 
+def _axial_field_in_body(mesh, mask, sigma, axis, solved) -> float:
+    """The part along ``axis`` (T) of the solved field in the tetrahedra ``mask``, averaged with sigma r^2, as it enters the loss: in
+    a body of high permeability it is up to three times the applied one (a sphere)."""
+    centre = np.asarray(mesh.nodes, dtype=float)[np.asarray(mesh.tets)[mask]].mean(axis=1)
+    weight = np.asarray(sigma, dtype=float)[mask] * np.asarray(mesh.volumes())[mask]
+    centre = centre - np.average(centre, axis=0, weights=weight)
+    radius = centre - np.outer(centre @ axis, axis)
+    flux = np.real(np.asarray(solved.magnetic_flux_density).reshape(len(mask), 3, -1)[mask, :, 0]) @ axis
+    return float(np.average(flux, weights=weight * np.sum(radius ** 2, axis=1)))
+
+
 def _axial_field_warnings(doc, mesh, inputs, solved) -> list:
     """``W-MOVING-AXIAL-FIELD`` at each rotating entry whose loss in ``applied_flux_density`` is to more than
-    ``AXIAL_FIELD_SHARE`` of the rest that of ``axial_field_loss``."""
+    ``AXIAL_FIELD_SHARE`` of the rest that of ``axial_field_loss`` in the solved field of the body."""
     from physmat.units import Diagnostic
     name, p = next(iter(doc.si["physics"].items()))
     if p.get("applied_flux_density") is None:
@@ -655,10 +666,11 @@ def _axial_field_warnings(doc, mesh, inputs, solved) -> list:
             continue
         axis = np.asarray(values["axis_direction"], dtype=float)
         axis = axis / np.linalg.norm(axis)
-        field = float(applied @ axis)
+        given = float(applied @ axis)
         total = float(np.real(np.ravel(np.asarray(solved.body_loss)[k])[0]))
-        if not field or not total > 0:
+        if not given or not total > 0:
             continue
+        field = _axial_field_in_body(mesh, mask, inputs.electrical_conductivity, axis, solved)
         false = axial_field_loss(mesh, mask, inputs.electrical_conductivity, float(values["angular_velocity"]), axis, field)
         rest = max(total - false, 0.0)
         if false > AXIAL_FIELD_SHARE * rest:
@@ -666,7 +678,7 @@ def _axial_field_warnings(doc, mesh, inputs, solved) -> list:
             advice = f", or try an element_size of {size:.2g} m or less" if rest > 0.01 * total else ""
             out.append(Diagnostic("W-MOVING-AXIAL-FIELD", f"physics.{name}.motion.{entry}", (
                 f"{min(false / total, 1.0):.0%} of the loss and of the torque about the axis comes from the mesh: the part of "
-                f"the applied field along the axis, {abs(field):.3g} T, drives no current in a body of revolution, but gives "
+                f"the applied field along the axis, {abs(given):.3g} T, drives no current in a body of revolution, but gives "
                 f"{false:.3g} W on these elements. Leave that part out of applied_flux_density (it changes neither "
                 f"of the two){advice}")))
     return out
