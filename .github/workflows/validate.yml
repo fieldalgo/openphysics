@@ -419,11 +419,23 @@ jobs:
       - name: Install Gmsh system libraries
         timeout-minutes: 8
         uses: ./.github/actions/gmsh-libraries
+      # meshloom's sdist and wheel, a minute of compiling in every part, are kept while its files and the build tools
+      # do not change; run_installed_tests.py builds them again when they are of other sources.
+      - id: meshloom
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ${{ runner.temp }}/meshloom-dist
+          key: installed-meshloom-${{ runner.os }}-rust1.97.0-${{ hashFiles('packages/meshloom/**', 'tools/requirements-py312-linux.txt') }}
       # meshloom's compiled kernel: the toolchain pinned in packages/meshloom/rust-toolchain.toml.
       - name: Install the Rust toolchain
+        if: steps.meshloom.outputs.cache-hit != 'true'
         run: rustup toolchain install 1.97.0 --profile minimal --component rust-src --no-self-update
       - name: Install pinned build and validation tools
-        run: python -m pip install -r tools/requirements-py312-linux.txt
+        env:
+          UV_HTTP_RETRIES: "10"
+        run: |
+          python -m pip install --require-hashes --target "$RUNNER_TEMP/uv" -r tools/requirements-uv.txt
+          "$RUNNER_TEMP/uv/bin/uv" pip install --python "$(command -v python)" -r tools/requirements-py312-linux.txt
       - name: Record CPU model and BLAS kernel
         run: |
           mkdir -p .validation
@@ -435,7 +447,7 @@ jobs:
           PHYSMAT_RII_PATH: ${{ runner.temp }}/rii/database
           OPENPHYSICS_REQUIRE_CROSSCHECK: "1"
           OPENPHYSICS_CROSSCHECK_DIR: .validation/installed-crosscheck
-        run: python tools/run_installed_tests.py --output .validation/installed --shard ${{ matrix.shard }}/${{ strategy.job-total }} --processes 2 --minutes 75 ${{ (vars.INSTALLED_SLOW_TESTS == 'run' || inputs.installed_slow_tests) && ' ' || '--without-slow-tests' }}
+        run: python tools/run_installed_tests.py --output .validation/installed --kept-meshloom "$RUNNER_TEMP/meshloom-dist" --shard ${{ matrix.shard }}/${{ strategy.job-total }} --processes 2 --minutes 75 ${{ (vars.INSTALLED_SLOW_TESTS == 'run' || inputs.installed_slow_tests) && ' ' || '--without-slow-tests' }}
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: always()
         with:

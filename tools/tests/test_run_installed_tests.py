@@ -251,3 +251,25 @@ def test_the_plan_of_every_split_file_of_the_checkout_reads_back_the_same(tmp_pa
             assert read[file][1] == units and shards._file_units(file, read[file][0]) == shards._file_units(file, how)
             for test in [name for name in slow if name.split("::")[0] == file] + [f"{file}::test_not_listed[a-1]"]:
                 assert shards.unit_of(test, {file: read[file][0]}) == shards.unit_of(test, {file: how})
+
+
+def test_meshlooms_wheel_is_kept_for_the_same_sources_only(tmp_path):
+    kept, built = tmp_path / "kept", tmp_path / "built"
+    built.mkdir()
+    for name in ("meshloom-1.tar.gz", "meshloom-1-cp312-abi3-linux_x86_64.whl", "galerkin-1.tar.gz"):
+        (built / name).write_text(name, encoding="utf-8")
+    assert not installed.take_kept(kept, tmp_path / "none", "a")               # nothing kept yet
+    installed.keep(kept, built, "")                                            # a changed checkout keeps nothing
+    assert not kept.exists()
+    installed.keep(kept, built, "a")
+    assert sorted(file.name for file in kept.iterdir()) == ["meshloom-1-cp312-abi3-linux_x86_64.whl", "meshloom-1.tar.gz",
+                                                            "sources.sha256"]
+    for sources in ("b", ""):
+        assert not installed.take_kept(kept, tmp_path / "none", sources)
+    assert not (tmp_path / "none").exists()
+    assert installed.take_kept(kept, tmp_path / "dist", "a")
+    assert {file.name: file.read_text(encoding="utf-8") for file in (tmp_path / "dist").iterdir()} == {
+        name: name for name in ("meshloom-1.tar.gz", "meshloom-1-cp312-abi3-linux_x86_64.whl")}
+    (kept / "meshloom-1.tar.gz").unlink()                                      # half a pair is not used
+    assert not installed.take_kept(kept, tmp_path / "again", "a")
+    assert re.fullmatch("[0-9a-f]{64}|", installed.meshloom_sources())
