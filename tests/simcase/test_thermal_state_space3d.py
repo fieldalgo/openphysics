@@ -169,7 +169,7 @@ def full(steps, initial):
     return np.array(times), np.column_stack([mean, result.temperature[:, corner]])
 
 
-@pytest.mark.parametrize("initial", ["290 K", "330 K"])
+@pytest.mark.parametrize("initial", [pytest.param("290 K", marks=pytest.mark.slow), "330 K"])
 def test_e3_a_step_agrees_with_the_transient_kind(initial):
     # 290 K is the coolant, but the air is at 300 K: both starts decay, the second one far more.
     model = solve(coarse(initial_temperature=initial)).model
