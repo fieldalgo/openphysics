@@ -33,7 +33,7 @@ warning W-P1-LOCKING at mesh.subdivision_count
 3. 경고가 없어졌는지만 보지 말고, 필요한 수를 비교합니다.
 
 경고가 없다고 결과가 맞는 것은 아닙니다. 검사는 저마다 한 가지 오류만 찾고, 대부분 어느 크기까지는 말하지 않습니다. 실린 문서로
-돌린 네 가지 예입니다.
+돌린 다섯 가지 예입니다.
 
 | 경고 | 실행한 것 | 경고가 났을 때 | 바꾼 뒤 |
 |---|---|---|---|
@@ -41,9 +41,11 @@ warning W-P1-LOCKING at mesh.subdivision_count
 | `W-TIME-STEP` | `transient_thermal_boundary.json`을 80 s 한 걸음으로 | 식는 쪽 373.1 K | 실린 대로 5 s 간격: 370.5 K |
 | `W-SKIN-DEPTH` | `eddy_current_busbar_pair.json`을 100 kHz로 | 요소 0.5 mm: 손실 9.42 mW/m | 두 막대의 `element_size` 0.1 mm: 8.71 mW/m, 0.05 mm: 8.66 mW/m |
 | `W-PEAK-UNBOUNDED` | `elastic_plate.json`, 왼쪽 고정, `results`에 `"mesh_check": true` | 최대 응력 1.083 MPa | 칸을 두 배로: 1.181 MPa, 계속 커짐 |
+| `W-CONTACT-LARGE-SLIDING` | `sliding_cylinder_on_block.json`(2 mm 미끄러짐)을 `"sliding": "small"`로 | 접촉 위치 −0.05 mm, 최대 압력 5.49 MPa | 실린 대로 `"large"`: 접촉 위치 1.95 mm, 5.50 MPa |
 
-첫 줄에서 40 × 8이면 경고가 없어지지만 처짐은 아직 160 × 32보다 5 % 작습니다. 그러니 경고가 없어도 두 메시를 비교하세요. 마지막
-줄은 어떤 메시로도 해결되지 않습니다. 모서리에서 정한 거리만큼 떨어진 곳의 응력을 읽으세요.
+첫 줄에서 40 × 8이면 경고가 없어지지만 처짐은 아직 160 × 32보다 5 % 작습니다. 그러니 경고가 없어도 두 메시를 비교하세요. `W-PEAK-UNBOUNDED`는
+어떤 메시로도 해결되지 않습니다. 모서리에서 정한 거리만큼 떨어진 곳의 응력을 읽으세요. 마지막 줄은 수가 맞아 보여도 경고를 읽어야
+하는 까닭입니다. 압력은 같은데 접촉이 제자리에서 2 mm 벗어나 있습니다.
 
 ## 3. 판단한 경고를 받아들이기
 
@@ -73,6 +75,18 @@ warning W-P1-LOCKING at mesh.subdivision_count
   3으로 끝납니다. 풀기 전부터 문서에 그런 경고가 있으면 아무것도 실행하지 않습니다.
 
 전체 규칙은 [진단](../packages/simcase/document_format.md#진단)에 있습니다. `W-ENGINE`의 규칙도 거기 있습니다.
+
+**받아들여도 되는 때**
+
+- 더 고운 메시나 더 짧은 시간 간격으로 한 번 더 돌렸더니, 목적에 비추어 같은 수가 나왔을 때. 그 수를 이유에 적으세요.
+- 경고가 말하는 수를 쓰지 않을 때. 예를 들어 온도만 필요한데 처짐에 대한 경고가 난 경우입니다.
+
+**받아들이면 안 되는 때**
+
+- 그 수로 결정을 내리는데 두 번째 실행과 비교하지 않았을 때.
+- 답이 내 모델의 답이 아닐 때: `W-FORCE-BALANCE`, `W-ENERGY-BALANCE`, `W-CONTACT-MISSED`, 그리고 필요한 부분이 빠진 `W-PIECE-DROPPED`.
+  아래 목록의 할 일을 따르세요.
+- `W-PEAK-UNBOUNDED`의 최대 응력을 인용하려 할 때. 그 결과의 나머지는 써도 됩니다.
 
 ## 코드 찾기
 

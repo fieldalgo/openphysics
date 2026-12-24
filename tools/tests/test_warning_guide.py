@@ -1,7 +1,7 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
 """docs/guide/warnings.md lists every warning code of the register once, in both languages (tools/warning_guide.py), and
-its four runs give the numbers it prints. A new code in physmat's quantities.json needs one row in each page."""
+its five runs give the numbers it prints. A new code in physmat's quantities.json needs one row in each page."""
 import copy
 import importlib
 from importlib import resources
@@ -59,7 +59,7 @@ def test_the_reserved_codes_are_those_that_no_code_raises():
     assert set(listed("en")[1]) == set(CODES) - quoted - named
 
 
-# -- the four runs of section 2 ----------------------------------------------------------------------------------
+# -- the five runs of section 2 ----------------------------------------------------------------------------------
 
 def solve(document):
     from simcase import Document, run
@@ -129,6 +129,21 @@ def test_the_unbounded_peak_run():
     assert codes == ["W-PEAK-UNBOUNDED"]
     assert [f"{peak[key]['value'] / 1e6:.3f}" for key in ("value", "second_value")] == ["1.083", "1.181"]
     printed("1.083 MPa", "1.181 MPa")
+
+
+def test_the_sliding_contact_run():
+    """Only the run with the warning, in fewer steps to the same end: the shipped one, with "large", takes 44 s."""
+    document = example("sliding_cylinder_on_block")
+    slide = document["physics"]["slide"]
+    top = slide["load_path"]["translation"]["top"]
+    slide["sliding"], slide["load_path"]["translation"]["top"] = "small", top[::6][:3] + top[-1:]
+    result, _, codes = solve(document)
+    pressure = result.fields["contact_pressure"][-1]
+    x = result.fields["node_coordinates"][result.fields["contact_node_ids"], 0]
+    assert codes == ["W-CONTACT-LARGE-SLIDING"]
+    assert 1e3 * float(x @ pressure / pressure.sum()) == pytest.approx(-0.05, abs=0.005)
+    assert 1e-6 * pressure.max() == pytest.approx(5.49, abs=0.01)
+    printed("−0.05 mm", "1.95 mm", "5.49 MPa", "5.50 MPa")
 
 
 def test_the_accept_of_section_3_reaches_the_warning():
