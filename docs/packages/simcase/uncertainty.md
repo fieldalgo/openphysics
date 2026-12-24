@@ -125,14 +125,21 @@ The estimates, per replicate:
   narrow interval that is wrong (q 0.9999 at N × R = 256 × 8 of a standard normal: 2.97 against 3.72, 0 of 40
   intervals covering). Such a quantile is withheld: `value`, `interval` and `replicates` are `null`, and
   `withheld` says that it needs at least ⌈1/(2 min(q, 1 − q))⌉ samples per replicate (q 0.999: 500; q 0.9999:
-  5000), in exact rationals of q as written. The report adds a line for it. The ends themselves are kept.
+  5000), in exact rationals of q as written. The report adds a line for it. The ends themselves are kept. Next to the
+  ends, for 1/(2N) ≤ min(q, 1 − q) < 3/(2N), the estimate still interpolates with the outermost sample and is biased,
+  and more replicates only narrow the interval around it (coverage 35 % at (1 − q) N = 1 with 64 × 16; a lognormal's
+  value 16–22 % high). There the value and the replicates are kept, `interval` is `null`, and `interval_withheld`
+  says that an interval needs at least ⌈3/(2 min(q, 1 − q))⌉ samples per replicate (q 0.99 at N = 64: 150).
+  `--strict` exits 0 with a withheld quantile or interval, as with withheld Sobol indices.
 - **Exceedance P(Y > t).** The fraction of samples above t. When no sample exceeds t, the upper limit
   3/(N R) is reported as a conservative figure from the rule of three. The rule assumes independent
-  samples, so this is not an exact bound for these designs. When every replicate counts the same nonzero
-  number of samples above t, the replicates give no spread and the t interval would have zero width (at N = 64,
-  R = 4: 19 of 100 seeds at P = 0.0234, each missing the truth). The interval is then p ± 1/N, clipped to
-  [0, 1], the resolution of a count of N samples, and its `note` says it is not a confidence interval; a note
-  alone would leave a zero width to every program that reads the interval.
+  samples, so this is not an exact bound for these designs. When every sample exceeds t the interval mirrors it,
+  [1 − 3/(N R), 1], with the same note. When every replicate counts the same number of samples above t, between
+  none and all, the replicates give no spread and the t interval would have zero width (at N = 64, R = 4: 19 of 100
+  seeds at P = 0.0234, each missing the truth). The interval is then the wider of p ± 1/N and the Clopper–Pearson
+  interval of all N R samples at the stated confidence, clipped to [0, 1]: conservative, and computed as if the
+  samples were independent, which its `note` says. p ± 1/N alone covered only half of such seeds with six inputs at
+  R = 2. The report gives each exceedance with its interval and note.
 - **First-order index S_i.** mean(y(B) (y(AB_i) − y(A))) / V (Saltelli 2010). y is the output centred
   by its replicate mean over every row (A, B and all AB_i), and V is the variance (`ddof = 0`) of the A
   and B rows.
@@ -256,9 +263,14 @@ thread). The analytic models are Python callables through `uncertainty()`.
 | G11 SALib 1.6.0 on the same outputs | S, S_T ≤ 1e-12; Morris ≤ 1e-12 relative | 2.2e-16; 2.5e-16 |
 | G12 k ~ uniform(40, 60) W/(m K) in the material record | G6's thresholds | 3.8e-12; 2.3e-3 σ, 3.4e-3, 6.6e-4; S and S_T ≤ 4.8e-3 |
 | T1 q 0.999 and 0.9999 at 64 × 4, q 0.9999 at 256 × 8, standard normal, Sobol, 40 seeds | withheld in 40 of 40; 500, 5000, 5000 samples named | 40 of 40 in each; as named |
-| T2 N = 64: q = 1/(2N), 1 − 1/(2N), 0.99, 0.01 kept; 0.0078, 0.9922 withheld; N the smallest replicate (63) | exactly | met |
+| T2 N = 64: q = 1/(2N), 1 − 1/(2N), 0.99, 0.01 kept (value; interval withheld beside the ends); 0.0078, 0.9922 withheld; N the smallest replicate (63) | exactly | met |
 | T3 P = 0.0234 and 0.01 at 64 × 4, seeds 0–99: coverage of the 95 % interval | at least 89 of 100 each (0.95 − 3 binomial SD) | 100 and 100 (equal fractions in 19 and 21); main 81 and 79 |
-| T4 equal fractions; all above; none above | p ± 1/N clipped with the note; [1 − 1/N, 1]; the rule of three | met |
+| T4 equal fractions; all above; none above | the wider of p ± 1/N and Clopper–Pearson with the note; [1 − 3/(N R), 1]; the rule of three | met |
+| T7 standard normal, Sobol, 100 seeds, 64 × 4, 64 × 16, 256 × 8, (1 − q) N = 0.5, 0.75, 1, 1.5, 2.5, 5 | below 1.5 interval withheld in 100 of 100, the count named; from 1.5 coverage at least 89 of 100 | withheld 100 of 100; coverage 90, 97, 95 (1.5), 93, 93, 93 (2.5), 99, 92, 91 (5) |
+| T8 lognormal (s = 1), 64 × 4 and 64 × 16, (1 − q) N = 1 | interval withheld in 100 of 100 | 100 of 100 |
+| T9 sum of six standard normals, 64 × 2: Sobol P 0.3 and 0.95, LHS P 0.05 and 0.3, 100 seeds | coverage at least 89 of 100; of the seeds with equal fractions at least 0.95 − 3 binomial SD | 100 of 100 each; equal 12, 29, 19, 17, all covered |
+| T10 all above at 64 × 2 and 64 × 4 | [1 − 3/(N R), 1] with its note, the mirror of none above | met |
+| T11 the report's exceedance line | present, with interval and note | met |
 | T5 200 seeded configurations inside the range | bit for bit against numpy's Hazen quantile and the t interval | identical |
 
 G6's standard deviation is 0.0204 against the registered 0.02: registered, not met. The exact σ_Y was
@@ -270,7 +282,7 @@ bias is −0.0016 ± 0.0009 and its spread is 0.018 (one replicate's: 0.036), so
 
 Tests: `tests/simcase/test_uncertainty.py`, `test_uncertainty_documents.py`,
 `test_uncertainty_salib.py`, `test_uncertainty_edges.py` (the cases above found in review), `test_uncertainty_tails.py`
-(T1–T5, registered with their thresholds before the code; SkylakeX and Haswell alike), and the material cases of `test_sweep_point.py`. SALib is not a
+(T1–T11, registered with their thresholds before the code, T7–T11 at review; SkylakeX and Haswell alike), and the material cases of `test_sweep_point.py`. SALib is not a
 dependency: `studies/uncertainty_salib_reference.py` ran it once and stored its values.
 
 ## Limits
