@@ -6,7 +6,8 @@
 
 이 문서 유형은 하중이 커지는 동안 쉘을 따라갑니다. 크게 휘고, 좌굴하고, 뛰어넘은(snap-through) 뒤에도 따라갑니다.
 [`mechanics.shell3d`](mechanics_shell.md)의 문서를 받아 Python 없이 [`galerkin.shell_path`](../galerkin/shell_path.md)로 풉니다.
-`simcase.run`과 명령줄이 실행합니다. Studio는 아직 열지 않습니다.
+`simcase.run`과 명령줄이 실행합니다. Studio는 아직 열지 않습니다. `run(doc, on_event=콜백)`은
+상태가 수렴할 때마다 알리며, 콜백이 문자열을 돌려주면 경로가 거기서 끝납니다. [대변위 골조](overview.md)와 같습니다.
 
 ## 작은 처짐에서 큰 처짐으로
 
@@ -62,7 +63,7 @@
 | 키 | 뜻 |
 |---|---|
 | `control` | `"arc_length"`는 극한점을 지남. `"load"`는 적은 계수에서 풀며 극한점을 지나지 못함 |
-| `load_factors` | `"load"`일 때 0보다 크고 커지는 목록. 여러 개를 주십시오. `held` 값으로 움직일 때, 긴 단계의 끝 무렵에 힘이 조금 줄거나 한 단계 안에서 줄었다가 되돌아오면 알리지 못합니다 |
+| `load_factors` | `"load"`일 때 0보다 크고 커지는 목록. 여러 개를 주십시오. `held` 값으로 움직일 때, 힘이 한 단계 안에서 줄었다가 되돌아오면 알리지 못합니다 |
 | `arc_length.initial_load_factor` | 첫 단계(없으면 0.05) |
 | `arc_length.maximum` | 가장 긴 단계, 길이: 변위의 제곱평균제곱근(없으면 두께, 쉘 크기의 1/200이 더 크면 그 값) |
 | `arc_length.max_steps` | 없으면 200 |
@@ -90,6 +91,7 @@ amplitude · sin(m π (x − xmin)/Lx) · sin(n π (y − ymin)/Ly).
 | `displacement`, `rotation` | (S, N + E, 3) | m, rad: 꼭짓점, 그다음 `edges`의 가운데 점 |
 | `maximum_displacement`, `strain_energy` | (S,) | m, 꼭짓점 가운데 가장 큰 값; J |
 | `prescribed_value_work` | (S,) | J, 커지는 `held` 값이 있을 때만: 그 값을 움직이는 데 λ 1당 드는 일 |
+| `prescribed_value_stiffness` | (S,) | J, 그 기울기: 힘이 줄어드는 곳에서 음수 |
 | `support_force`, `support_moment` | (S, K, 3) | N; 원점에 대한 N m: 변의 순서는 요약의 `support_names` |
 | `membrane_force_per_width`, `moment_per_width`, `shear_force_per_width` | (S, T, 3 또는 2) | 삼각형마다 함께 돈 좌표계에서 |
 | `negative_eigenvalue_count` | (S,) | 안정한 상태에서 0 |

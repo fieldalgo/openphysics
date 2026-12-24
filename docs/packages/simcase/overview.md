@@ -590,11 +590,11 @@ synchronously, in the calling thread, with a new dict each time; its return valu
 an exception it raises ends the run with that exception. The events report progress only: a
 result is the same with or without them, bit for bit. Only kinds whose
 `PhysicsKind.accepts_on_event` is true take a callback (in this release `em.modes2d` and
-`mechanics.frame_large_displacement3d`); every other kind runs as without one and never calls it
+`mechanics.frame_large_displacement3d` and `mechanics.shell_large_displacement3d`); every other kind runs as without one and never calls it
 (see [providers](providers.md)). A value that is not callable is a `TypeError`.
 
-A large-displacement frame run sends `{"event": "state_converged", "state": k, "load_factor": λ}`
-after each converged state of its path (k = 1, 2, ...; state 0 is the undeformed frame). For this
+A large-displacement frame or shell run sends `{"event": "state_converged", "state": k, "load_factor": λ}`
+after each converged state of its path (k = 1, 2, ...; state 0 is the undeformed structure). For this
 event alone the return value counts: a non-empty string ends the path after that state, and the
 run raises `DocumentError` `E-PATH-STOPPED` with the converged part in `error.partial` and the
 string as the reason (`summary()["stopped"]["reason"]`), as for any stopped path. On the last

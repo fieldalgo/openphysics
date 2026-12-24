@@ -65,7 +65,8 @@ isotropic shell.
 | `first_load_factor_step` | load factor of the first step; default 0.05. A `largest_step` that you give bounds this step too |
 | `largest_step` | m, root mean square displacement; default: the thickness, or 1/200 of the shell's size if that is more |
 | `stop_load_factor`, `stop_displacement`, `step_limit` | where the path ends: 1; none, or (vertex, `"ux"` \| `"uy"` \| `"uz"`, m); 200 steps |
-| `load_factors` | instead of the arc length: these load factors, without the four entries above. This cannot pass a limit point. Give several: with one value a shell that is pushed by `prescribed` can snap between two states, and nothing shows that its force fell |
+| `load_factors` | instead of the arc length: these load factors, without the four entries above. This cannot pass a limit point. Give several: with one value a shell that is pushed by `prescribed` can snap and recover between two states unseen |
+| `on_state` | a callable, called as `on_state(index, load_factor)` after each converged state is kept, to show progress. `None` goes on; a non-empty `str` ends the path there with `end` `"caller"`; on the last state it is ignored. The path is the same with or without it |
 
 ## Results
 
@@ -74,7 +75,7 @@ isotropic shell.
 facet's **turned** frame; `support_force` and `support_moment` {tag: (S, 3)}, on the deformed shell and about the origin;
 A support reports forces only along the components that it holds.
 `strain_energy` (S,). With `prescribed` values, `prescribed_value_work` (S,) is the work of moving them per unit of the load
-factor: where it falls, a shell pushed by a force would have snapped. `end` and `end_reason` say why the path stopped; an early end keeps all states and warns.
+factor, and `prescribed_value_stiffness` (S,) its slope: where that is negative, a shell pushed by a force has snapped. `end` and `end_reason` say why the path stopped; an early end keeps all states and warns.
 
 `largest_strain` and `largest_facet_rotation` (S,) show how far the theory is stretched. The function warns above 2 %
 strain and above 0.1 rad between a point and its facet (refine the mesh there), and refuses 0.5 rad and a total rotation
