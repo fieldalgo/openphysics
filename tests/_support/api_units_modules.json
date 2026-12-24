@@ -58,6 +58,7 @@
       "galerkin.buoyant_flow",
       "galerkin.porous_flow",
       "galerkin.richards",
+      "galerkin.richards_solute",
       "galerkin.participating_radiation",
       "galerkin.poroelasticity",
       "galerkin.joule_heating",

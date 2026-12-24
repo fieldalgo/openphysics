@@ -1589,6 +1589,29 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "an air-entry form of the law is the proposed remedy and is not offered"
   - **Impact:** 2D variably saturated flow (Richards equation): not established: "Newton is refused at some resolutions"
 
+### [richards_solute.md](../packages/galerkin/richards_solute.md)
+
+- **Item** ([Misses against the registered criteria](../packages/galerkin/richards_solute.md#misses-against-the-registered-criteria)): - TM1 (SM1 ≤ 1e-11): registered, not met on TE1 (5.28e-10) and on TX2 at nz 100 and 200 (1.03e-11, 1.57e-11 upwind; 1.30e-11 central at nz 200); the 100 eps floor does not move them.
+  - **Cause:** "The defect of SM1 on a run that exchanges almost no solute is the rounding of the stored amount itself"
+  - **Next action:** not documented
+  - **Impact:** Solutes in variably saturated flow: not established: "SM1 ≤ 1e-11"
+- **Item** ([Misses against the registered criteria](../packages/galerkin/richards_solute.md#misses-against-the-registered-criteria)): - TA1, TA2, TK1 with central advection at Courant 0.05: registered order ≥ 1.6, not met (1.33–1.39 at the first mark); with the substep proportional to h² the order is 2.03 (TA2c).
+  - **Cause:** "backward Euler's error is first order in h and wins on fine meshes"
+  - **Next action:** not documented
+  - **Impact:** Solutes in variably saturated flow: not established: "registered order ≥ 1.6"
+- **Item** ([Misses against the registered criteria](../packages/galerkin/richards_solute.md#misses-against-the-registered-criteria)): - TW1 upwind: registered order ≥ 0.8, not met (0.67 and 0.61); TW2: the two lateral spreads differ by 1.83, registered more than 3.78 (5 × the finest error), not met.
+  - **Cause:** "The crosswind dispersion of the upwind scheme exceeds the small transverse dispersion of TW1 and TW2"
+  - **Next action:** not documented
+  - **Impact:** Solutes in variably saturated flow: not established: "registered order ≥ 0.8"
+- **Item** ([Misses against the registered criteria](../packages/galerkin/richards_solute.md#misses-against-the-registered-criteria)): - TT1 (b): registered within 10 % of the run on 60 s flow steps, not met (−18.1 %, −14.7 %; that run has the larger time error).
+  - **Cause:** "that run has the larger time error"
+  - **Next action:** not documented
+  - **Impact:** Solutes in variably saturated flow: not established: "registered within 10 % of the run on 60 s flow steps"
+- **Item** ([Misses against the registered criteria](../packages/galerkin/richards_solute.md#misses-against-the-registered-criteria)): - H2 (the transverse ratio on cells twice as long along the flow): registered within 25 %, not met (−49 %).
+  - **Cause:** "it depends on the elements' shape"
+  - **Next action:** not documented
+  - **Impact:** Solutes in variably saturated flow: not established: "registered within 25 %"
+
 ### [rotating_machine.md](../packages/galerkin/rotating_machine.md)
 
 - **Item** ([Validation](../packages/galerkin/rotating_machine.md#validation)): Id: T2; Case: SL torque at 10 A over 24 angles against `T_max sin 2(theta - theta_0)` (`T_max` = 0.204 N m); Gate: max error / `T_max` ≤ 5e-3 at N = 192; error falls ≥ 3 times 192 → 384; Measured: 3.5e-2, **8.9e-3: registered, not met**, 2.2e-3; ratio 3.99: met

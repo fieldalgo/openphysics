@@ -212,6 +212,8 @@ I7의 첫 실행은 통과했습니다. 당시 `closure`는 잔차 행의 합이
 
 ## 한계
 
+- 함수율이 바뀌는 변포화 토양의 용질은 [`galerkin.richards_solute`](richards_solute.md)가 Richards 흐름 위에서
+  보존형으로 수송합니다. 이 엔진의 저장에는 함수율과 지연이 없습니다.
 - **희석 화학종만:** 이동(migration)은 없고(`electrochemistry`를 쓰십시오), Maxwell–Stefan과 다공성 지연도 없습니다.
 - **이류형:** 유입 경계에는 농도나 Danckwerts 물질 전달 조건을 주십시오. 유입 경계의 자연 조건(확산 플럭스 0)이나
   플럭스 조건은 이 형식에서 강제적(coercive)이지 않아 Newton이 멈출 수 있습니다. `solve_species_transport`는 풀기 전에

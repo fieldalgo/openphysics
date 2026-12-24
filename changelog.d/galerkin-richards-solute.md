@@ -1,0 +1,9 @@
+# Added
+
+## English
+
+- `galerkin`: **Solutes in variably saturated flow.** `galerkin.richards_solute.solve_richards_solute` runs `solve_richards` with the same keywords (its result is `flow`, bit for bit) and transports dissolved solutes on the flow's accepted steps and substeps: the conservative equation with the flow's lumped storage and element fluxes, upwind or central advection, Bear's dispersion tensor with Millington–Quirk diffusion, linear sorption and first-order decay in either phase, backward-Euler transport substeps under a Courant limit. A uniform concentration stays uniform to rounding where no water evaporates. Water leaves at the resident concentration and enters at each tag's `inflow_concentration`; evaporation carries no solute; with `atmospheric_rain` the rain part of an atmospheric potential is taken apart from the evaporation, so rain and evaporation in one step keep all the rain's salt; rain on a dry atmospheric node is kept as a deposit that dissolves with the first water. The result reports the solute balances, the deposit, and the ratios of numerical to physical dispersion along and across the flow, with a warning above 0.22. [Solutes in variably saturated flow](docs/packages/galerkin/richards_solute.md).
+
+## 한국어
+
+- `galerkin`: **변포화 유동의 용질.** `galerkin.richards_solute.solve_richards_solute`는 같은 키워드로 `solve_richards`를 풀고(그 결과가 `flow`, 비트 단위로 같음) 흐름이 받아들인 단계와 부분 단계 위에서 녹은 용질을 수송합니다: 흐름의 집중 저장과 요소 유속을 쓰는 보존형 식, 상류 또는 중앙 이류, Millington–Quirk 확산을 더한 Bear의 분산 텐서, 선형 흡착과 두 상의 1차 붕괴, Courant 한계를 따르는 후진 Euler 수송 부분 단계. 물이 증발하지 않는 곳에서 균일 농도는 반올림 오차까지 균일하게 남습니다. 물은 그 자리 농도로 나가고 각 이름의 `inflow_concentration`으로 들어오며, 증발은 용질을 싣지 않습니다. `atmospheric_rain`으로 대기 잠재 유속의 비 부분을 증발과 떼어 내므로 한 단계 안의 비와 증발도 비의 염을 모두 남기며, 마른 대기 절점에 내린 비는 퇴적으로 두었다가 첫 물에 녹입니다. 결과는 용질 수지, 퇴적, 흐름을 따라와 가로지르는 수치 분산과 물리 분산의 비를 보고하며, 0.22를 넘으면 경고합니다. [변포화 유동의 용질](packages/galerkin/richards_solute.md).

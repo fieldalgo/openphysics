@@ -129,6 +129,7 @@ Studio runs those documents. The last column links the page that holds its valid
 | Two-phase flow with surface tension (level set) | 2D | transient | nonlinear | `level_set` | Python only | no | [page](packages/galerkin/level_set.md#validation) |
 | Darcy flow in porous media | 2D | steady, transient | linear | `porous_flow` | `flow.darcy2d`, `flow.darcy_transient2d` | yes | [page](packages/simcase/porous2d.md#validation) |
 | Variably saturated flow in soils (Richards equation) | 2D | steady, transient | nonlinear | `richards` | `flow.richards2d` | no | [page](packages/galerkin/richards.md#validation) |
+| Solutes in variably saturated soils: advection, dispersion, sorption, decay | 2D | transient | linear | `richards_solute` | Python only | no | [page](packages/galerkin/richards_solute.md#validation) |
 | Thin-film flow (Reynolds): bearings, gas films, squeeze films | 2D | steady, transient, frequency | linear; nonlinear | `thin_film` | `flow.thin_film2d` | no | [page](packages/galerkin/thin_film.md#validation) |
 | Fluid-structure interaction | 2D | steady | nonlinear | `fsi` | `fsi.steady2d`, `fsi.transient2d` | no | [page](packages/galerkin/fsi.md#validation) |
 | Compressible inviscid flow (Euler equations) | 2D | transient | nonlinear | `compressible_flow` | Python only | no | [page](packages/galerkin/compressible_flow.md#validation) |

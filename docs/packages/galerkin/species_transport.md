@@ -233,6 +233,9 @@ the judged runs; that change is post hoc and is reported here.
 
 ## Limits
 
+- Solutes in a variably saturated soil, where the water content changes, are transported by
+  [`galerkin.richards_solute`](richards_solute.md) in conservative form on the Richards flow; this engine has no
+  water content or retardation in its storage.
 - **Diluted species only:** no migration (use `electrochemistry`), no Maxwell–Stefan, no porous retardation.
 - **Advective form:** at an inflow boundary, give the concentration or a Danckwerts mass-transfer condition. A natural
   (zero diffusive flux) or flux condition at an inflow boundary is not coercive in this form, and Newton can stall

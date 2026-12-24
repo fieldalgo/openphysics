@@ -1680,6 +1680,26 @@ def _richards():
                                 residual_tolerance=1e-10, iteration_limit=100)
 
 
+def _richards_solute():
+    from galerkin.mesh import rectangle_mesh
+    from galerkin.richards_solute import Solute, solve_richards_solute
+    vg, kw, _, _ = _richards_soils()
+    return solve_richards_solute, dict(mesh=rectangle_mesh(1.0, 1.0, 2, 2), solutes=(Solute(name="u"),),
+                                       initial_concentration={"u": 1.0},
+                                       inflow_concentration={"top": {"u": 1.0}, "bottom": {"u": 1.0}},
+                                       prescribed_concentration={"left": {"u": 1.0}}, bulk_mass_density=1500.0,
+                                       maximum_courant_number=1.0, soil=vg(**kw), gravity_direction=(0.0, -1.0),
+                                       time=[0.0, 1.0], initial_pressure_head=-1.0,
+                                       prescribed_pressure_head={"bottom": -1.0}, inward_volumetric_flux={"top": 1e-7})
+
+
+def _solute_record():
+    from galerkin.richards_solute import Solute
+    return Solute, dict(name="u", diffusion_coefficient=2e-9, longitudinal_dispersivity=0.02,
+                        transverse_dispersivity=0.002, distribution_coefficient=1e-4,
+                        liquid_first_order_rate_constant=1e-5, sorbed_first_order_rate_constant=1e-5)
+
+
 def _steady_richards():
     from galerkin.mesh import rectangle_mesh
     from galerkin.richards import solve_steady_richards
@@ -2846,6 +2866,9 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 # 2D Richards equation (2026-12-23)
                 "galerkin.richards:solve_richards": _richards,
                 "galerkin.richards:solve_steady_richards": _steady_richards,
+                # solutes in variably saturated flow (2026-12-24)
+                "galerkin.richards_solute:solve_richards_solute": _richards_solute,
+                "galerkin.richards_solute:Solute": _solute_record,
                 "galerkin.richards:AtmosphericBoundary": _atmospheric_boundary,
                 "galerkin.richards:VanGenuchtenMualem": _richards_soil("vg"),
                 "galerkin.richards:ExponentialGardner": _richards_soil("gardner"),

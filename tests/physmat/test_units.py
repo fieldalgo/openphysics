@@ -1600,6 +1600,11 @@ RICHARDS_MENUS = {"pressure_head": ("cm", "m"), "head_tolerance": ("cm", "m"), "
 RICHARDS_DOCUMENT_MENUS = {"rainfall_rate": ("mm/h", "mm/day", "cm/day", "m/day", "m/s"), "air_entry_head": ("cm", "m"),
                            "elevation": ("cm", "m")}
 RICHARDS_DOCUMENT_OUTPUT_ONLY = {"water_content": "1", "degree_of_saturation": "1", "cumulative_inflow_per_depth": "m^2"}
+#: galerkin.richards_solute: the dispersivity (longitudinal_, transverse_) and the distribution coefficient (inputs),
+#: the stored and deposited amounts and the two numerical-dispersion ratios (outputs)
+SOLUTE_MENUS = {"dispersivity": ("m", "cm", "mm"), "distribution_coefficient": ("m^3/kg", "cm^3/g")}
+SOLUTE_OUTPUT_ONLY = {"stored_species_per_depth": "mol/m", "deposited_species_per_depth": "mol/m",
+                      "numerical_dispersion_ratio": "1", "transverse_numerical_dispersion_ratio": "1"}
 #: galerkin.topology_optimization3d's MMA step: the optimality residual (output) and its stop tolerance (api)
 TOPOLOGY_MMA_OUTPUT_ONLY = {"optimality_residual": "1"}
 TOPOLOGY_MMA_MENUS = {"optimality_tolerance": ("1",)}
@@ -1825,7 +1830,7 @@ def test_r11_every_menu_equals_the_design_table():
               SHELL_SUPPORT_OUTPUT_ONLY,
               THIN_FILM_OUTPUT_ONLY, THIN_FILM_DOCUMENT_MENUS, THERMOVISCOUS_MENUS, THERMOVISCOUS_OUTPUT_ONLY,
               EXPLICIT_PLASTICITY_MENUS, FSI_DOCUMENT_OUTPUT_ONLY, RICHARDS_MENUS, RICHARDS_DOCUMENT_MENUS,
-              RICHARDS_DOCUMENT_OUTPUT_ONLY)
+              RICHARDS_DOCUMENT_OUTPUT_ONLY, SOLUTE_MENUS, SOLUTE_OUTPUT_ONLY)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -1851,7 +1856,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **COMPRESSIBLE_FLOW_MENUS, **EXPLICIT_CONTACT_CAP_MENUS, **PHASE_FIELD_MENUS,
                        **PARTICIPATING_RADIATION_MENUS, **LAMINATE_FAILURE_MENUS, **FRACTURE_ANGLE_MENUS,
                        **THIN_FILM_MENUS, **THIN_FILM_DOCUMENT_MENUS, **THERMOVISCOUS_MENUS,
-                       **EXPLICIT_PLASTICITY_MENUS, **RICHARDS_MENUS, **RICHARDS_DOCUMENT_MENUS,
+                       **EXPLICIT_PLASTICITY_MENUS, **RICHARDS_MENUS, **RICHARDS_DOCUMENT_MENUS, **SOLUTE_MENUS,
                        **DESIGN_AMENDMENTS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
@@ -1876,7 +1881,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **STRUCTURAL_DYNAMICS_DOCUMENT_OUTPUT_ONLY, **TRANSIENT_FLOW_OUTPUT_ONLY,
                        **TRANSIENT_EDDY3D_OUTPUT_ONLY, **PHASE_FIELD_OUTPUT_ONLY, **LAMINATE_FAILURE_OUTPUT_ONLY,
                        **FSI_DOCUMENT_OUTPUT_ONLY, **SHELL_SUPPORT_OUTPUT_ONLY,
-                       **RICHARDS_DOCUMENT_OUTPUT_ONLY}.items():
+                       **RICHARDS_DOCUMENT_OUTPUT_ONLY, **SOLUTE_OUTPUT_ONLY}.items():
         assert units.menu(base) == (unit,), (base, units.menu(base), unit)
         assert units.quantity(base).places == ("result",) or base in OUTPUT_AND_API, base
 
@@ -2605,7 +2610,16 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # flow.richards2d's level key follows (water_level_elevation; water_level_height is refused with a hint), and
     # height loses the role water_level_: 763 and 1029 until then.
     assert "water_level_height" not in names
-    assert len(units._ENTRIES) == 763 and len(names) == 1028
+    # galerkin.richards_solute adds the bases dispersivity, distribution_coefficient, stored_species_per_depth,
+    # deposited_species_per_depth, numerical_dispersion_ratio and transverse_numerical_dispersion_ratio, the roles
+    # inflow_ (concentration), bulk_ (mass_density), liquid_ and sorbed_ (first_order_rate_constant), runoff_,
+    # rejected_, decay_ and residual_ (species_rate_per_depth), cumulative_ (relative_species_balance) and the
+    # statistic maximum_ of courant_number: 763 and 1028 until then.
+    for name in ("longitudinal_dispersivity", "transverse_dispersivity", "distribution_coefficient",
+                 "inflow_concentration", "bulk_mass_density", "liquid_first_order_rate_constant",
+                 "sorbed_first_order_rate_constant", "maximum_courant_number"):
+        assert "api" in units.quantity(name).places, name
+    assert len(units._ENTRIES) == 769 and len(names) == 1048
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal

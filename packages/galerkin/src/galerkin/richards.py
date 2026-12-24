@@ -22,6 +22,7 @@ import scipy.sparse as sp
 from scipy.sparse.linalg import splu
 
 from . import _porous_common as pc
+from . import _richards_shared as _shared
 from .core.checks import finite_scalar, readonly_copy
 from .core.materials import is_per_region, region_index
 from .mesh import Mesh
@@ -1529,6 +1530,26 @@ def solve_richards(mesh, *, soil, gravity_direction, time, initial_pressure_head
         RichardsConvergenceError; under Picard its message adds that nonlinear_solver="newton" may converge.
     element_order and time_integration are refused: P1 and backward Euler only.
     """
+    return _solve_richards(mesh, soil=soil, gravity_direction=gravity_direction, time=time,
+                           initial_pressure_head=initial_pressure_head,
+                           prescribed_pressure_head=prescribed_pressure_head,
+                           inward_volumetric_flux=inward_volumetric_flux, free_drainage=free_drainage,
+                           seepage_face=seepage_face, specific_storage=specific_storage, mass=mass,
+                           nonlinear_solver=nonlinear_solver, head_tolerance=head_tolerance,
+                           residual_tolerance=residual_tolerance, iteration_limit=iteration_limit,
+                           step_halvings=step_halvings, seepage_passes=seepage_passes, element_order=element_order,
+                           time_integration=time_integration, atmospheric_boundary=atmospheric_boundary,
+                           water_level_elevation=water_level_elevation)
+
+
+def _solve_richards(mesh, *, soil, gravity_direction, time, initial_pressure_head, prescribed_pressure_head=None,
+                   inward_volumetric_flux=None, free_drainage=(), seepage_face=(), specific_storage=None,
+                   mass="lumped", nonlinear_solver="newton", head_tolerance=None, residual_tolerance=1e-10,
+                   iteration_limit=100, step_halvings=8, seepage_passes=20, element_order=None,
+                   time_integration=None, atmospheric_boundary=None, water_level_elevation=None, recorder=None):
+    """solve_richards, and, when ``recorder`` is a list, each accepted (sub)step appended to it as a dict (t0, t1,
+    h0, h1, st, R) with ``recorder.problem`` the discrete problem: the record of galerkin.richards_solute. The
+    recorder does not change the arithmetic."""
     _refuse_text_all(soil=soil, gravity_direction=gravity_direction, time=time,
                      initial_pressure_head=initial_pressure_head, prescribed_pressure_head=prescribed_pressure_head,
                      inward_volumetric_flux=inward_volumetric_flux, specific_storage=specific_storage,
@@ -1558,6 +1579,8 @@ def solve_richards(mesh, *, soil, gravity_direction, time, initial_pressure_head
                          "seepage_face: the storage has no derivative and the head has no level")
     stepper = _Stepper(problem, solver == "newton", head_tol, res_tol, limit, passes)
     first = problem.node_state(h, times[0])
+    if recorder is not None:
+        recorder.problem = problem
 
     def advance(h, t0, t1, st, depth):
         dt = t1 - t0
@@ -1591,6 +1614,8 @@ def solve_richards(mesh, *, soil, gravity_direction, time, initial_pressure_head
                     "ponded": ponded}
         h1, R, store, st1, its, npass, given, drain_rates = out
         problem.refuse_evaporation(h1, t1)
+        if recorder is not None:
+            recorder.append({"t0": float(t0), "t1": float(t1), "h0": h, "h1": h1, "st": st1, "R": R.copy()})
         rates, parts, seep_part = problem.rates(R, st1, given, drain_rates)
         return {"h": h1, "st": st1, "iterations": its, "substeps": 1, "passes": npass, "rates": rates,
                 "parts": parts, "seep_part": seep_part, "ponded": problem.infiltration_heads(h1)}
@@ -1800,3 +1825,9 @@ def solve_steady_richards(mesh, *, soil, gravity_direction, prescribed_pressure_
 
 def _scaled(fn, s):
     return lambda points, normals, t: s * fn(points, normals, t)
+
+
+# the parts galerkin.richards_solute reuses (galerkin._richards_shared)
+_shared.solve, _shared.common, _shared.flux_mean = _solve_richards, _common, _flux_mean
+_shared.mapping, _shared.tags, _shared.required_positionals = _mapping, _tags, _required_positionals
+_shared.theta, _shared.GAUSS_TIME = _theta, _GAUSS_TIME

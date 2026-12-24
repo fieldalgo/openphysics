@@ -81,6 +81,7 @@
     {"module": "galerkin.porous_flow", "class": "TransientDarcyResult", "reason": "returned by solve_transient_darcy"},
     {"module": "galerkin.richards", "class": "RichardsResult", "reason": "returned by solve_richards"},
     {"module": "galerkin.richards", "class": "SteadyRichardsResult", "reason": "returned by solve_steady_richards"},
+    {"module": "galerkin.richards_solute", "class": "RichardsSoluteResult", "reason": "returned by solve_richards_solute"},
     {"module": "galerkin.participating_radiation", "class": "RadiativeTransferResult", "reason": "returned by solve_radiative_transfer"},
     {"module": "galerkin.participating_radiation", "class": "ConductionRadiationResult", "reason": "returned by solve_conduction_radiation"},
     {"module": "refsol.participating_radiation", "class": "EquilibriumSlab", "reason": "returned by equilibrium_slab"},
