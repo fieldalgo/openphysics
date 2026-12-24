@@ -527,9 +527,10 @@ class Mhd3DRunResult:
             add = max(length*np.log(pressure/aim) if pressure > aim else 0.0, end.transition+2*width-r)
             if add > 0:
                 more.append(f"{add:.2g} m at {side}")
-        share = f", {100*missing/part:.0f} % of what is reported," if part else ""
-        why = [f"at its ends the flow is not yet the developed one, and about {missing:.3g} Pa of the 3D part of the "
-               f"pressure drop{share} lies beyond the planes"]*tail
+        size = (f": the reported one may be up to about {1+missing/part:.2g} times too small" if missing > 0.5*part > 0
+                else f", {100*missing/part:.0f} % of what is reported" if part else "")
+        why = [f"at its ends the flow is not yet the developed one, and up to about {missing:.3g} Pa of the 3D part of "
+               f"the pressure drop lies beyond the planes{size}"]*tail
         why += ["its end cuts off the currents that return "+" and ".join(
             where for where, close in zip(("before", "behind"), near, strict=True) if close)
             + " the change of the field, which makes the 3D part of the pressure drop too small"]*any(near)

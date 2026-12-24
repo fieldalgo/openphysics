@@ -406,6 +406,7 @@ def test_a_duct_too_short_for_its_currents_says_so_and_how_much_to_add(solved):
     short, long = run(SHORT["exit"]), solved["exit"]
     found, = [d for d in short.doc.diagnostics if d.code == mhd3d.SHORT]
     assert found.path == DOMAIN and "0.091 m at left" in found.message and "right" not in found.message
+    assert "23 % of what is reported" in found.message
     assert short.three_dimensional_pressure_drop < 0.86*long.three_dimensional_pressure_drop
     missing = long.three_dimensional_pressure_drop-short.three_dimensional_pressure_drop
     assert 0.7 < short.pressure_drop_beyond/missing < 4
@@ -426,7 +427,7 @@ def test_an_end_close_behind_the_magnet_is_named_though_the_gradient_shows_littl
 
 def test_with_inertia_the_flow_needs_its_own_length_downstream():
     found = {d.code: d.message for d in run(SHORT["entry"]).doc.diagnostics}[mhd3d.SHORT]
-    assert "m at left and 0.4 m at right" in found
+    assert "m at left and 0.4 m at right" in found and "up to about 2.1 times too small" in found
 
 
 def test_the_developed_part_of_a_long_duct():
