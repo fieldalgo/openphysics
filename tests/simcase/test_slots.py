@@ -93,6 +93,7 @@ def test_the_frozen_table_equals_its_generator():
                               "frame_large_displacement3d": ["mechanics.frame_large_displacement3d"],
                               "thermal.conjugate2d": ["thermal.conjugate2d"],
                               "thermal.buoyant2d": ["thermal.buoyant2d"],
+                              "thermal.low_mach_buoyant2d": ["thermal.low_mach_buoyant2d"],
                               "thermal.transient_buoyant2d": ["thermal.transient_buoyant2d"],
                               "compressible_flow2d": ["flow.compressible2d"],
                               "thermal.state_space3d": ["thermal.state_space3d"],

@@ -33,6 +33,7 @@ Python과 JSON/CLI는 직사각형·영역 모델을 지원하고, Studio는 직
 - [층류 유동 속 공액 열전달(`thermal.conjugate2d`, `thermal.conjugate3d`)](../packages/simcase/conjugate_heat.md)
 - [2D 문서의 자연 대류(`thermal.buoyant2d`)](../packages/simcase/buoyant_flow.md)
 - [2D 문서의 시간에 따른 자연 대류(`thermal.transient_buoyant2d`)](../packages/simcase/transient_buoyant_flow.md)
+- [온도 차이가 큰 기체의 자연 대류(`thermal.low_mach_buoyant2d`)](../packages/simcase/low_mach_buoyant_flow.md)
 - [문서로 만드는 상태 공간 모델(`thermal.state_space3d`)](../packages/simcase/state_space3d.md)
 - [튜토리얼: 셀 하나의 유효 물성과 층판 이론 비교](../packages/galerkin/unit_cell_tutorial.md)
 - [다중물리 문서: 광 모드와 결합한 정상 상태 열](../packages/simcase/multiphysics_document.md)

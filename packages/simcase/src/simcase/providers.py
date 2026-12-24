@@ -492,6 +492,10 @@ _BUILTIN_MANIFEST = {
     "thermal.transient_buoyant2d": {"field": "heat", "engine": "galerkin", "process": "in_process",
                                     "ports": [_out("temperature", "temperature", "K", "node"),
                                               _out("velocity", "velocity", "m/s", "node")]},
+    # 2D low-Mach natural convection of a gas: the same ports
+    "thermal.low_mach_buoyant2d": {"field": "heat", "engine": "galerkin", "process": "in_process",
+                                   "ports": [_out("temperature", "temperature", "K", "node"),
+                                             _out("velocity", "velocity", "m/s", "node")]},
     # a state-space model: saved as files, no field to pass on
     "thermal.state_space3d": {"field": "heat", "engine": "galerkin", "process": "in_process", "ports": []},
     "mechanics.state_space3d": {"field": "structure", "engine": "galerkin", "process": "in_process", "ports": []},
