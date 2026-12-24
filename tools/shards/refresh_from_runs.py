@@ -18,6 +18,10 @@ are. Without it this script also moves all pieces into the tables; that belongs 
 
 With --times and five or more recent runs, of any branch, it only gives every file the mean time of its fast tests over
 them, which keeps the parts even as the suite changes. List the slow tests first.
+
+With --main and full runs of main it only corrects the times of the listed tests and of the whole files that hold one,
+which no pull request measures. Without --main or --times the runs have to be of pull requests: on main the listed tests
+do the work that the others of their file share.
 """
 import argparse
 import collections
@@ -74,8 +78,12 @@ def main(argv=None):
     parser.add_argument("--repository", default="fieldalgo/openphysics")
     parser.add_argument("--times", action="store_true",
                         help="only set each file's time to its mean over these runs (five or more)")
+    parser.add_argument("--main", action="store_true",
+                        help="only correct the times of the listed tests and their files, from full runs of main")
     parser.add_argument("--piece", metavar="TOPIC", help="write tools/shards/added/TOPIC.json and leave the tables alone")
     args = parser.parse_args(argv)
+    if args.main and (args.times or not args.runs):
+        parser.error("--main needs a run and goes without --times")
     if args.piece is not None and not re.fullmatch(r"[a-z0-9][a-z0-9-]*", args.piece):
         parser.error("--piece takes lower-case letters, digits and hyphens, such as the name of the branch")
     piece = shard.SLOW_TESTS.parent / "added" / f"{args.piece}.json" if args.piece else None
@@ -104,14 +112,15 @@ def main(argv=None):
             folder.mkdir()
             print(f"run {run}: {download(args.repository, run, folder)} source parts")
             folders.append(folder)
-        changed = shard.set_fast_times(folders, piece=piece) if args.times else {}
-        report = {} if args.times else shard.add_fast_runs(folders, piece=piece)
+        times = shard.set_main_times if args.main else shard.set_fast_times if args.times else None
+        changed = times(folders, piece=piece) if times else {}
+        report = {} if times else shard.add_fast_runs(folders, piece=piece)
     for title, names in report.items():
         print(f"{title}: {len(names)}")
         for file, count in sorted(collections.Counter(name.split("::")[0] for name in names).items()):
             print(f"  {file}" + (f" ({count} tests)" if "::" in names[0] else ""))
-    if args.times:
-        print(f"file times set: {len(changed)}; the largest changes:")
+    if times:
+        print(f"times set: {len(changed)}; the largest changes:")
         for file, (old, new) in sorted(changed.items(), key=lambda item: -abs(item[1][1] - (item[1][0] or 0)))[:20]:
             print(f"  {file}: {old} -> {new}")
 
