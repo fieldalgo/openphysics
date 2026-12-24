@@ -120,7 +120,7 @@ def warn_locking(mesh, displacement, youngs_modulus, poisson_ratio, stacklevel=3
     worst = float(part.max())
     if worst > LOCKING:
         warnings.warn(f"linear tetrahedra are too stiff for this body: stress jumps between elements hold {worst:.0%} of the strain energy of a "
-                      f"mode, so its frequency is too high, by roughly {1 / np.sqrt(1 - min(worst, 0.99)) - 1:.0%} or more. Use a QuadraticMesh3D "
+                      f"mode, so its frequency is too high, by roughly {1 / np.sqrt(1 - min(worst, 0.99)) - 1:.0%}. Use a QuadraticMesh3D "
                       "(solve_prestressed_modes_3d without a load takes one) or more cells across the thickness; the rounding estimate does not "
                       "contain this error", LockingWarning, stacklevel=stacklevel)
 
