@@ -247,6 +247,7 @@ def _slots_contact():
             rigid.append(q(f"{c}.{shape}.displacement", "displacement", ("SL",), default=None,
                            default_reason="absent: the rigid surface does not move"))
         return [obj("gauge_pressure"), q("gauge_pressure.*", "gauge_pressure"),
+                {"pattern": f"{p}.accept", "kind": "accept"},
                 obj("contact", required=True), obj(c),
                 {"pattern": f"{p}.{c}.slave", "kind": "string", "required": True},
                 {"pattern": f"{p}.{c}.master", "kind": "string"},
@@ -1174,12 +1175,35 @@ def _solve_contact(doc, mesh, route, built, t_mesh, verbose):
                        for pair, c in zip(p["contact"], solved.contact))
     printed = [doc.summary(), f"active-set iterations {solved.iterations}; contact force {forces}; "
                               f"maximum_displacement {result.maximum_displacement:.12g} m"]
+    printed += _judge_contact(doc, mesh, [(elastic, pairs)], [(solved.displacement, solved.contact)])
     from .thermal import log_lines_03
     result.log = log_lines_03(doc, printed)
     if verbose:
         print("\n".join(printed))
     result.summary()
     return result
+
+
+def _judge_contact(doc, mesh, steps, solved):
+    """Add ``W-CONTACT-RESOLUTION`` to the document for each pair whose contact zone holds too few elements."""
+    from ._contact_checks import WARNING, messages
+    from .diagnostics import render_text
+    from .mechanics_laminate import note
+    name, p = next(iter(doc.si["physics"].items()))
+    tips = {}
+    for pair, (slave, _tag) in zip(p["contact"], (q.slave for q in steps[0][1])):
+        ball = p["contact"][pair].get("rigid_sphere")
+        if ball is not None:                                 # the point of the sphere nearest the plane slave face
+            centre, x = np.array([float(v) for v in ball["center"]]), np.asarray(steps[0][0][slave].mesh.nodes)
+            face = x[np.unique(steps[0][0][slave].mesh.tagged_faces[_tag])]
+            axis = int(np.argmin(np.ptp(face, axis=0)))
+            tips[pair] = centre + np.eye(3)[axis] * np.sign(face[0, axis] - centre[axis]) * float(ball["radius"])
+    extent = float(np.ptp(np.asarray(mesh.nodes), axis=0).max())
+    first = len(doc.diagnostics)
+    for pair, text in messages(list(p["contact"]), steps, solved, extent, float(doc.si["mesh"]["element_size"]), tips):
+        note(doc, WARNING, f"physics.{name}.contact.{pair}", text)
+    found = doc.diagnostics[first:]
+    return [render_text(found)] if found else []
 
 
 def _solve_friction(doc, mesh, route, built, t_mesh, verbose):
@@ -1220,6 +1244,8 @@ def _solve_friction(doc, mesh, route, built, t_mesh, verbose):
     printed = [doc.summary(), f"load factors {len(factors)}; Newton iterations "
                               f"{[int(s.iterations) for s in solved.steps]}; contact force at the end {forces}; "
                               f"maximum_displacement {result.maximum_displacement:.12g} m"]
+    printed += _judge_contact(doc, mesh, [(s.bodies, s.contact_pairs) for s in steps],
+                              [(s.displacement, s.contact) for s in solved.steps])
     from .thermal import log_lines_03
     result.log = log_lines_03(doc, printed)
     if verbose:

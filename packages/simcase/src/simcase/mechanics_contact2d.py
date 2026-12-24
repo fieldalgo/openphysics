@@ -933,6 +933,20 @@ def _solve(doc, mesh, region_materials, verbose=True, *, mesh_time=0.0, minimum_
             warnings.append({"code": NO_PAIRED_WARNING, "path": f"{path}.contact.{pair}",
                              "message": f"contact.{pair}: no slave node is paired with the master at any step, so the "
                                         "pair carries no force; check that the master faces the slave and overlaps it"})
+    from . import _contact_checks
+    tips = {}
+    for pair, entry in p["contact"].items():
+        ball = entry.get("rigid_cylinder")
+        if ball is not None:                                 # the point of the cylinder nearest the straight slave
+            normal = outward_normals(mesh, inputs["slave_edges"][pair])[0]
+            tips[pair] = np.array([float(v) for v in ball["center"]]) - float(ball["radius"]) * normal
+    extent = float(np.ptp(np.asarray(mesh.nodes, dtype=float), axis=0).max())
+    unpaired = {w["path"] for w in warnings if w["code"] == NO_PAIRED_WARNING}
+    for pair, text in _contact_checks.messages(
+            list(p["contact"]), [(s.bodies, s.contact_pairs) for s in inputs["steps"]],
+            [(s.displacement, s.contact) for s in steps], extent, float(doc.si["mesh"]["element_size"]), tips):
+        if f"{path}.contact.{pair}" not in unpaired:
+            warnings.append({"code": _contact_checks.WARNING, "path": f"{path}.contact.{pair}", "message": text})
     # the run's warnings are also the document's diagnostics: --strict refuses them unless physics.<name>.accept names
     # the code with a reason
     from physmat.units import Diagnostic

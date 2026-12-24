@@ -21,6 +21,7 @@
   "physics": {
     "indent": {
       "type": "mechanics.contact3d",
+      "accept": {"W-CONTACT-RESOLUTION": "the example uses the force and the contact radius only: with 3 elements in the radius the largest pressure is 1.8 times Hertz's"},
       "supports": {"left": "roller", "bottom": "roller", "z0": "roller"},
       "contact": {
         "ball": {

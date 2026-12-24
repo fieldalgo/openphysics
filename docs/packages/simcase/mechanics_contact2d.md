@@ -153,13 +153,22 @@ refusal names the document's pairs. A slave node whose prescribed displacements 
 the redundant refusal only when it is active on the converged sets: a held node that ends open, such as the
 y-held corner of the Hertz half model, is solved.
 
-The run's warnings (`W-CONTACT-LARGE-SLIDING`, `W-CONTACT-NO-PAIRED`, `W-CONTACT-CIRCLE-SIDES`) are also the
+The run's warnings (`W-CONTACT-LARGE-SLIDING`, `W-CONTACT-NO-PAIRED`, `W-CONTACT-CIRCLE-SIDES`,
+`W-CONTACT-RESOLUTION`) are also the
 document's diagnostics: `openphysics run --strict` exits 3 on them unless `physics.<name>.accept` names the code
 with a reason (`"accept": {"W-CONTACT-NO-PAIRED": "the pair is a placeholder"}`).
 
 With large sliding and friction, slip in the first step is measured from the reference configuration (the engine's
 definition): tangential motion before the surfaces touch counts as slip. Give a first row without tangential motion
 (press, then slide), as the sliding example does.
+
+**`W-CONTACT-RESOLUTION`** says that the elements are too large for the contact: the surfaces overlap and no node is in
+contact at some step, so the pair carries no force (a contact smaller than about a third of an element is missed); or the
+contact zone has fewer than 6 elements from its middle to its edge; or, with enough elements, the largest pressure is more
+than 12 % above the average around its node, because the pressures of neighbouring nodes alternate (a Poisson's ratio near
+0.5). No result changes. Under a rigid cylinder the largest pressure is 0.8 to 1.6 times the right one at 1 element, up to
+1.3 times at 2 and up to 1.2 times at 4. The force is within 13 % at 1 element and 2 % at 2. A contact that covers its
+whole slave is not reported.
 
 ## Sliding and friction
 

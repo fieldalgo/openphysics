@@ -59,6 +59,7 @@ result.summary()["contact"]["ball"]                   # force, area, largest pre
 | `contact.<pair>.rigid_sphere` | `{"center": [L, L, L], "radius": L, "displacement"?: [L, L, L]}` |
 | `physics.<name>.friction_coefficient`, `contact.<pair>.friction_coefficient` | a bare number ≥ 0 for every pair, and for one pair (overriding it); either makes the run frictional ([Coulomb friction](#coulomb-friction)) |
 | `physics.<name>.load_factors` | with friction only: the load path, 1 to 200 finite factors; absent: `[1]` |
+| `physics.<name>.accept` | `{"W-CONTACT-RESOLUTION": "reason"}`: acknowledges the warning |
 | `mesh.element_size` | required |
 
 Each pair gives exactly one of `master`, `rigid_plane` and `rigid_sphere` (none: `E-KEY-MISSING`; two:
@@ -168,6 +169,27 @@ forces) and, per pair, the slave and master, the slave and master bodies, the ri
 
 The example: 1,305 nodes, 6,144 tetrahedra, 7 active nodes after 3 active-set iterations, 1.8 s (one thread); the
 quarter's contact force 9.478 N, the bodies balanced to 4 × 10⁻¹⁴ N.
+
+**`W-CONTACT-RESOLUTION`** at `physics.<name>.contact.<pair>` says that the elements are too large for the contact. No
+result changes. `openphysics run --strict` exits 3 on it unless `physics.<name>.accept` names the code with a reason, as
+the example does: it uses the force and the contact radius only. There are three cases:
+
+- **The surfaces overlap and no node is in contact**, at any load factor. The solve judges contact by the gap averaged
+  around a node, so a zone smaller than about half an element is missed and the pair carries no force.
+- **Fewer than 6 elements from the middle of the contact zone to its edge.** Measured with a rigid sphere on a deep block,
+  against Hertz (force: against 8 elements):
+
+  | Elements in the contact radius | Force | Largest pressure |
+  |---:|---:|---:|
+  | 1 | 25 to 50 % high | 0.9 to 2.6 times |
+  | 2 | 10 % high | 1.4 to 2.1 times |
+  | 4 | 3 % high | 1.1 to 1.6 times |
+  | 6 | 1 % | 1.1 to 1.2 times (1.5 at a Poisson's ratio of 0.45) |
+
+- **With enough elements, a largest pressure more than 12 % above the average around its node.** The pressures of
+  neighbouring nodes then alternate, as they do with linear elements at a Poisson's ratio near 0.5. The force is right.
+
+A contact that covers its whole slave face has no edge and is not reported.
 
 ## Validation
 
