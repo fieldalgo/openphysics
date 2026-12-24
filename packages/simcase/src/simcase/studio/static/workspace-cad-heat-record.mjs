@@ -790,23 +790,35 @@ export function studyUnusedConditions(d,solved){
  return d.conditions.filter(c=>conditionCategory(c.kind)==='structural'&&Array.isArray(c.faces)&&c.faces.length
   &&c.faces.every(f=>!on.has(String(f).split('/')[0]))).map(c=>c.id);
 }
-function structureValues(v,d,bodies,thermo,strains=false,nodal=false,unused=null){
+/**
+ * Version 16 section 19.5: what a study's nonzero acceleration `a` weighs, for the reader: {a, density(body)}, the
+ * body's material density in kg/m³ (null when it is a table against temperature, whose weight is not checked here).
+ */
+function weighing(d,study){
+ const a=study?.acceleration_m_s2;
+ if(!Array.isArray(a)||!a.some(x=>x!==0))return null;
+ const mats=new Map(d.materials.map(m=>[m.id,m])),entry=new Map(d.bodies.map(b=>[b.body,b.material]));
+ return {a,density:b=>{const x=mats.get(entry.get(b))?.density;return typeof x==='number'?x:null;}};
+}
+function structureValues(v,d,bodies,thermo,strains=false,nodal=false,unused=null,weight=null){
  // version 16 section 18.4: the structural conditions on unlisted bodies take no part and are listed last instead
  const out=new Set(unused??[]),taking=d.conditions.filter(c=>!out.has(c.id));
  const supports=taking.filter(c=>CAD_SUPPORT_KINDS.includes(c.kind));
  const loads=taking.filter(c=>conditionCategory(c.kind)==='structural'&&!CAD_SUPPORT_KINDS.includes(c.kind));
- const keys=['reactions_n','loads_n','force_balance_n',...(thermo?['load_time_s','thermal_force_n','thermal_work_j']:[]),
+ const keys=['reactions_n','loads_n',...(weight?['weight_n']:[]),'force_balance_n',...(thermo?['load_time_s','thermal_force_n','thermal_work_j']:[]),
   'overlaps','bodies','load_work_j','stress_work_j',...(strains?['thermal_strain_min','thermal_strain_max']:[]),...(unused?.length?['unused_conditions']:[])];
  if(!exactly(v,keys)||(unused?.length&&(Object.keys(v).at(-1)!=='unused_conditions'||JSON.stringify(v.unused_conditions)!==JSON.stringify(unused))))return false;
  if(strains&&!(finite(v.thermal_strain_min)&&finite(v.thermal_strain_max)&&v.thermal_strain_min<=v.thermal_strain_max))return false;
  if(!exactly(v.reactions_n,supports.map(c=>c.id))||!supports.every(c=>triple(v.reactions_n[c.id])))return false;
  if(!exactly(v.loads_n,loads.map(c=>c.id))||!loads.every(c=>triple(v.loads_n[c.id])))return false;
  if(!loads.every(c=>c.kind!=='force'||[c.fx,c.fy,c.fz].every((f,k)=>agrees(v.loads_n[c.id][k],f,Math.abs(f)))))return false;
- const forces=[...Object.values(v.reactions_n),...Object.values(v.loads_n)];
+ // section 19.5: the weight is one force more in the balance, and each body's weight is in its scale
+ if(weight&&!triple(v.weight_n))return false;
+ const forces=[...Object.values(v.reactions_n),...Object.values(v.loads_n),...(weight?[v.weight_n]:[])];
  if(!triple(v.force_balance_n)||![0,1,2].every(k=>agrees(v.force_balance_n[k],sum(forces.map(f=>f[k])),sum(forces.map(f=>Math.abs(f[k]))))))return false;
  if(thermo&&!(v.load_time_s===thermo.load_time_s&&finite(v.thermal_force_n)&&v.thermal_force_n>=0
   &&finite(v.thermal_work_j)&&v.thermal_work_j>=0))return false;
- const forceScale=sum(forces.map(norm))+(thermo?v.thermal_force_n:0);
+ const forceScale=sum(forces.map(norm))+(thermo?v.thermal_force_n:0)+(weight?sum(bodies.map(b=>norm(v.bodies?.[b]?.weight_n??[0,0,0]))):0);
  if(!v.force_balance_n.every(x=>within(x,forceScale)))return false;
  // every key a separated pair of live bodies, named in their feature order
  const live=new Set(bodies),separated=d.interfaces.filter(i=>i.state==='separated');
@@ -816,7 +828,7 @@ function structureValues(v,d,bodies,thermo,strains=false,nodal=false,unused=null
    &&separated.some(i=>i.bodies.includes(pair[0])&&i.bodies.includes(pair[1]))
    &&exactly(x,['max_overlap_mm'])&&finite(x.max_overlap_mm)&&x.max_overlap_mm>=0;}))return false;
  // version 16 section 17.4: on curved edges, each body's largest von Mises read at the nodes and where, after the mean's
- const bodyKeys=['volume_mm3','max_displacement_mm','max_von_mises_pa',...(nodal?['max_von_mises_nodal_pa','max_von_mises_nodal_at_mm']:[]),
+ const bodyKeys=['volume_mm3',...(weight?['weight_n']:[]),'max_displacement_mm','max_von_mises_pa',...(nodal?['max_von_mises_nodal_pa','max_von_mises_nodal_at_mm']:[]),
   'min_principal_pa','max_principal_pa',...(thermo?[]:['strain_energy_j'])];
  if(!exactly(v.bodies,bodies)||!bodies.every(b=>{
   const x=v.bodies[b];
@@ -824,6 +836,16 @@ function structureValues(v,d,bodies,thermo,strains=false,nodal=false,unused=null
    &&finite(x.max_von_mises_pa)&&x.max_von_mises_pa>=0&&finite(x.min_principal_pa)&&finite(x.max_principal_pa)
    &&x.min_principal_pa<=x.max_principal_pa&&(thermo||(finite(x.strain_energy_j)&&x.strain_energy_j>=0))
    &&(!nodal||(finite(x.max_von_mises_nodal_pa)&&x.max_von_mises_nodal_pa>=0&&triple(x.max_von_mises_nodal_at_mm)));}))return false;
+ // section 19.5: each body's weight is its density times the vector times its volume, the total their sum, within 1e-12
+ // of the largest
+ if(weight){
+  const each=bodies.map(b=>v.bodies[b].weight_n);
+  if(!each.every(triple))return false;
+  const big=Math.max(...each.flatMap(w=>w.map(Math.abs)),...v.weight_n.map(Math.abs));
+  const close=(x,y)=>Math.abs(x-y)<=1e-12*big+Number.MIN_VALUE;
+  if(![0,1,2].every(k=>close(v.weight_n[k],sum(each.map(w=>w[k])))))return false;
+  if(!bodies.every(b=>{const rho=weight.density(b);return rho===null||[0,1,2].every(k=>close(v.bodies[b].weight_n[k],rho*weight.a[k]*v.bodies[b].volume_mm3*1e-9));}))return false;
+ }
  const lw=v.load_work_j,sw=v.stress_work_j;
  if(!finite(lw)||!finite(sw))return false;
  const workScale=Math.max(Math.abs(lw),Math.abs(sw),thermo?v.thermal_work_j:0);
@@ -956,7 +978,7 @@ export function isCadStructuralRecord(r){
   if(looped&&!couplingValues(v.coupling,thermoelastic?study.coupling:source.coupling,time,
    [...(thermoelastic?['displacement_change_rel']:[]),...(coupledJoule?['conductivity_change_rel']:[])]))return false;
  }
- if(!structureValues(sv,d,solved,thermal?{load_time_s:time?time.end_s:null}:null,v3,curved,unused))return false;
+ if(!structureValues(sv,d,solved,thermal?{load_time_s:time?time.end_s:null}:null,v3,curved,unused,weighing(d,study)))return false;
  if(thermal&&time&&sv.load_time_s!==hv.times_s.at(-1)&&!agrees(sv.load_time_s,hv.times_s.at(-1),time.end_s))return false;
  // a split surface is a surface's: a record without its maps is analysis_adapter 2
  if(split&&(r.maps!=='kept'||solved.length<2))return false;
