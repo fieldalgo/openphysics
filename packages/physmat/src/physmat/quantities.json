@@ -4709,7 +4709,7 @@
    "rank": ["scalar"],
    "domain": {"min": "0"},
    "band": null,
-   "places": ["api"],
+   "places": ["document", "api"],
    "description": {"en": "Linear factor of explicit bulk viscosity: the viscous pressure term proportional to the element length, the wave speed and the volumetric strain rate.", "ko": "명시적 체적 점성의 선형 계수: 요소 길이, 파동 속도, 체적 변형률 속도에 비례하는 점성 압력 항."}
   },
   "quadratic_bulk_viscosity_coefficient": {
@@ -4720,7 +4720,7 @@
    "rank": ["scalar"],
    "domain": {"min": "0"},
    "band": null,
-   "places": ["api"],
+   "places": ["document", "api"],
    "description": {"en": "Quadratic factor of explicit bulk viscosity: its square times the squared element length and squared volumetric strain rate gives the von Neumann-Richtmyer pressure term.", "ko": "명시적 체적 점성의 2차 계수: 그 제곱에 요소 길이의 제곱과 체적 변형률 속도의 제곱을 곱하면 von Neumann-Richtmyer 압력 항이 된다."}
   },
   "plastic_dissipated_energy": {

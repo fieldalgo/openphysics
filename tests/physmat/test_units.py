@@ -2001,7 +2001,7 @@ EXPLICIT_PLASTICITY_MENUS = {"flow_stress": ("Pa", "kPa", "MPa", "GPa", "psi", "
 STATE_SPACE_MENUS = {"time_range": ("us", "ms", "s", "min", "h"), "load_direction": ("1",)}
 #: contact between deformable bodies in explicit dynamics: the Gershgorin frequency of the pair springs (result)
 EXPLICIT_PAIR_CONTACT_MENUS = {"contact_frequency": ("rad/s",)}
-#: bulk viscosity in explicit dynamics: its two factors (api) and its dissipated work (result)
+#: bulk viscosity in explicit dynamics: its two factors (document, api) and its dissipated work (result)
 EXPLICIT_BULK_VISCOSITY_MENUS = {"linear_bulk_viscosity_coefficient": ("1",),
                                  "quadratic_bulk_viscosity_coefficient": ("1",),
                                  "viscous_dissipated_energy": ("mJ", "J", "kJ")}
@@ -3275,9 +3275,10 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # contact between deformable bodies in explicit dynamics adds contact_frequency (result): 798 and 1054 until then.
     assert units.quantity("contact_frequency").places == ("result",)
     # bulk viscosity in explicit dynamics adds linear_bulk_viscosity_coefficient and
-    # quadratic_bulk_viscosity_coefficient (api) and viscous_dissipated_energy (result): 799 and 1055 until then.
+    # quadratic_bulk_viscosity_coefficient (api; document too since artificial_viscosity) and viscous_dissipated_energy (result): 799 and 1055 until then.
     assert units.quantity("viscous_dissipated_energy").places == ("result",)
-    assert units.quantity("linear_bulk_viscosity_coefficient").places == ("api",)
+    assert units.quantity("linear_bulk_viscosity_coefficient").places == ("document", "api")
+    assert units.quantity("quadratic_bulk_viscosity_coefficient").places == ("document", "api")
     # the energy balance warning of explicit dynamics adds largest_energy_balance_error, its time and energy_scale
     # (results): 802 and 1058 until then.
     assert units.quantity("energy_scale").places == ("result",)
