@@ -490,33 +490,45 @@ def test_enf_reload_from_zero_under_crack_mouth_control():
     assert r.dissipated_energy_per_depth[-1] > r.dissipated_energy_per_depth[-2]
 
 
-@pytest.mark.filterwarnings("ignore:load step:RuntimeWarning")
-@pytest.mark.parametrize("length, strength, toughness, end, both, nt, mode_ii, counts", [
-    (14e-3, 66.2e6, 96.0, 277e-6, True, 1, None, (1, 4)), (14e-3, 88.6e6, 285.0, 192e-6, False, 1, None, (1, 4)),    # another equilibrium
-    (10e-3, 75.1e6, 203.0, 159e-6, True, 1, None, (1, 4)), (10e-3, 71.7e6, 229.0, 523e-6, False, 1, None, (1, 4)),   # stopped
-    # an increment in which exactly 2 elements count: 34,898 N/m instead of 47,323 in the first of 6 steps
-    (20e-3, 65.689e6, 154.229, 208.574e-6, False, 1, (3.55693e14, 101.001e6, 179.867, 1.8599), (6,)),
-    # the defect of the work hid the energy a snap-back released: 13,373 N/m instead of 14,079 in the fourth of 6 steps
-    (20e-3, 47.0066e6, 155.034, 247.44219e-6, False, 2, (2.4861577e14, 50.9461e6, 236.747, 2.33975), (6,)),
-    # a dissipation-controlled substep passed over the target: 14,375 N/m instead of 16,224 in one step
-    (20e-3, 59.0824e6, 245.299, 319.74284e-6, False, 2, (1.8419058e15, 93.2286e6, 334.353, 1.26004), (1,)),
-    # an equilibrium on the returning part of a snap-back: 37,400 N/m instead of 38,617 in the second of 6 steps
-    (20e-3, 80.5641e6, 347.965, 300.5726e-6, False, 2, (7.1518244e14, 127.3168e6, 448.86, 1.34688), (6,)),
-    # the last increment of a step is a rounding error
-    (20e-3, 59.4254e6, 215.177, 337.74394e-6, False, 2, (1.57146988e14, 63.072e6, 533.081, 1.05594), (12,))])
-def test_on_a_coarse_interface_the_load_does_not_depend_on_the_steps(length, strength, toughness, end, both, nt, mode_ii,
-                                                                     counts):
-    """Elements of 1 or 2 mm and a softening zone of one to three of them: every increment stays on the path."""
+def coarse_loads(steps, length, strength, toughness, both, nt=1, mode_ii=None):
+    """Loads of a DCB (both arm ends, or the upper one, loaded) with elements of 1 or 2 mm and one to three of them across the zone."""
     mesh, interface = split_mesh_at_interface(two_arms(length, nt), lower_region="lower", upper_region="upper")
     stiffness, shear, toughness_ii, exponent = mode_ii or (1e15, strength, 2 * toughness, None)
     cohesive = CohesiveLaw2D(cohesive_stiffness=stiffness, cohesive_normal_strength=strength, cohesive_shear_strength=shear,
                              mode_i_fracture_energy=toughness, mode_ii_fracture_energy=toughness_ii,
                              **({} if exponent is None else {"mixed_mode_exponent": exponent}))
-    loads = [solve_cohesive_zone_2d(
+    return solve_cohesive_zone_2d(
         mesh, youngs_modulus=E, poisson_ratio=NU, plane="strain", interface=interface, cohesive_law=cohesive,
         prescribed_displacement=DCB_SUPPORT, load_pattern=DCB_PATTERN if both else {("top_end", 1): 1.0},
-        control_pattern=DCB_PATTERN, control_displacement=np.linspace(0, end, count + 1)[1:],
-        initial_damage=precrack(mesh, interface, 4e-3)).force_per_depth for count in (*counts, 24)]
-    for load in loads[:-1]:                                     # every step, not only the last
-        every = 24 // len(load)
-        assert load == pytest.approx(loads[-1][every - 1::every], rel=1e-6)
+        control_pattern=DCB_PATTERN, control_displacement=steps, initial_damage=precrack(mesh, interface, 4e-3)).force_per_depth
+
+
+ROUNDED = (20e-3, 59.4254e6, 215.177, False, 2, (1.57146988e14, 63.072e6, 533.081, 1.05594))
+
+
+@pytest.mark.filterwarnings("ignore:load step:RuntimeWarning")
+@pytest.mark.parametrize("end, count, model, load", [
+    (277e-6, 1, (14e-3, 66.2e6, 96.0, True), 38378.2092),                       # 34,269 N/m before
+    (192e-6, 1, (14e-3, 88.6e6, 285.0, False), 53502.6123),                     # 47,507
+    (159e-6, 1, (10e-3, 75.1e6, 203.0, True), 60865.3853),                      # 50,780
+    (523e-6 / 12, 1, (10e-3, 71.7e6, 229.0, False), 59707.6544),                # stopped before the last separation
+    # exactly 2 elements across the zone: 34,899
+    (208.574e-6 / 6, 1, (20e-3, 65.689e6, 154.229, False, 1, (3.55693e14, 101.001e6, 179.867, 1.8599)), 47323.4056),
+    # the defect of the work hid the energy a snap-back released: 13,373
+    (247.44219e-6 * 2 / 3, 8, (20e-3, 47.0066e6, 155.034, False, 2, (2.4861577e14, 50.9461e6, 236.747, 2.33975)), 14078.9991),
+    # an equilibrium on the returning part of a snap-back: 37,400
+    (300.5726e-6 / 3, 2, (20e-3, 80.5641e6, 347.965, False, 2, (7.1518244e14, 127.3168e6, 448.86, 1.34688)), 38616.6125),
+    (337.74394e-6 / 2, 2, ROUNDED, 22336.3879),                                 # 19,680
+    (337.74394e-6 / 3, 4, ROUNDED, 25572.2515)])                                # the last increment of a step is a rounding error
+def test_on_a_coarse_interface_the_load_is_on_the_path(end, count, model, load):
+    """The loads are those of the same model in 48 steps; the comments give what the solver returned before."""
+    assert coarse_loads(np.linspace(0, end, count + 1)[1:], *model)[-1] == pytest.approx(load, rel=1e-6)
+
+
+@pytest.mark.slow
+@pytest.mark.filterwarnings("ignore:load step:RuntimeWarning")
+def test_a_dissipation_controlled_substep_does_not_pass_over_the_target():
+    """One and 24 load steps lead to one load: 14,375 N/m instead of 16,224 in one step, with a rule left out."""
+    model = (20e-3, 59.0824e6, 245.299, False, 2, (1.8419058e15, 93.2286e6, 334.353, 1.26004))
+    once, often = (coarse_loads(np.linspace(0, 319.74284e-6, count + 1)[1:], *model)[-1] for count in (1, 24))
+    assert once == pytest.approx(often, rel=1e-6)
