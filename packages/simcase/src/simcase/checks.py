@@ -18,9 +18,14 @@ is visible before any warning. Then the scale checks the tagged element size mak
 - ``W-CAVITY-SCALE``: cavity size times target frequency over c outside 0.1..100;
 - ``W-DEPTH-RATIO``: depth over the in-plane diagonal outside 1e-6..1e6;
 - ``W-CELSIUS-AS-KELVIN``: an absolute temperature written in K or mK below 150 K while
-  another one of the document is at least 250 K. A phase-change document has its kind's own rule
-  (every such temperature below 150 K, ``phase_change2d.range_warnings``); this rule adds none at
-  a path where that one warned.
+  another one of the document is at least 250 K. A list of temperatures (a tagged array, a short
+  list or a ``valid`` range) counts element by element for the 250 K, and gives one warning at its
+  path, naming its elements below 150 K: a list of prescribed temperatures when any element is
+  below 150 K, a table's temperature axis (``temperature`` of a k(T), sigma(T) or Seebeck table,
+  and the ``valid.temperature`` ranges) only when every point is, so a cryogenic table that
+  reaches room temperature stays silent. A list in degC or degF is not checked. A phase-change
+  document has its kind's own rule (every such temperature below 150 K,
+  ``phase_change2d.range_warnings``); this rule adds none at a path where that one warned.
 
 A geometry-level warning is acknowledged by ``accept`` on its block or component; a value's
 warning by an annotated value. Errors cannot be acknowledged.
@@ -426,19 +431,71 @@ def _kind_owned_celsius(result) -> set:
     return {d.path for d in result.diagnostics if d.code == "W-CELSIUS-AS-KELVIN"}
 
 
+#: the quantity of the lists checked element by element (``prescribed_temperature.*``); every other list of absolute
+#: temperatures is a table's temperature axis, checked as a whole
+_PRESCRIBED_LISTS = ("prescribed_temperature",)
+_CELSIUS_BELOW, _ROOM_FROM = 150, 250
+
+
 def _celsius_as_kelvin(result) -> list[Diagnostic]:
     temps = [(path, c) for path, c in result.conversions.items()
              if c.value is not None and units.quantity(c.quantity).unit == "K"
              and units.quantity(c.quantity).kind == "absolute"]
-    if not any(c.value >= 250 for _p, c in temps):
+    lists = list(getattr(result, "temperature_lists", {}).items())
+    elements = [c.value for _p, t in lists for _label, c in t.elements if c.value is not None]
+    if not any(v >= _ROOM_FROM for v in [c.value for _p, c in temps] + elements):
         return []
     owned = _kind_owned_celsius(result)
     out = []
     for path, c in temps:
-        if c.unit_text in ("K", "mK") and c.value < 150 and path not in owned:
+        if c.unit_text in ("K", "mK") and c.value < _CELSIUS_BELOW and path not in owned:
             hint = f"{c.number_text} degC"
             out.append(Diagnostic("W-CELSIUS-AS-KELVIN", path, (
                 f"{c.number_text} {c.unit_text} is {_g(c.value)} K, while another temperature of this document is "
                 "at least 250 K: a Celsius value written in K?"),
                 suggestions=(Suggestion(hint, c.value, units.convert(hint, c.quantity).value, "K"),)))
+    for path, t in lists:
+        if path in owned:
+            continue
+        out += _celsius_list(path, t)
     return out
+
+
+def _low(c) -> bool:
+    return c.unit_text in ("K", "mK") and c.value is not None and c.value < _CELSIUS_BELOW
+
+
+def _celsius_list(path: str, t) -> list[Diagnostic]:
+    """One warning for a list of temperatures: a prescribed list with any element below 150 K in K or mK, an axis
+    with every point so."""
+    low = [(label, c) for label, c in t.elements if _low(c)]
+    axis = t.quantity not in _PRESCRIBED_LISTS
+    if not low or (axis and len(low) != len(t.elements)):
+        return []
+    named = ", ".join(f"{label} = {c.number_text} {c.unit_text}" for label, c in low)
+    if axis:
+        head = f"every point of this temperature axis is below 150 K ({named})"
+    else:
+        head = f"{len(low)} of the {len(t.elements)} values are below 150 K ({named})"
+    return [Diagnostic("W-CELSIUS-AS-KELVIN", path, (
+        f"{head}, while another temperature of this document is at least 250 K: a list in degC written in K? "
+        "If degC is meant, write the list in degC."), suggestions=_in_celsius(t))]
+
+
+def _in_celsius(t) -> tuple[Suggestion, ...]:
+    """The list as written with its numbers read in degC: a tagged array's unit becomes degC; in a short list or a
+    range each element written in K or mK keeps its number with degC."""
+    elements = iter(c for _label, c in t.elements)
+
+    def walk(node):
+        if isinstance(node, (list, tuple)):
+            return [walk(x) for x in node]
+        return json.loads(next(elements).number_text)
+
+    if isinstance(t.written, dict):
+        return (Suggestion({"unit": "degC", "values": walk(t.written["values"])}, None, None, "K"),)
+    out = []
+    for v in t.written:
+        c = None if v is None else next(elements)
+        out.append(v if c is None or c.unit_text not in ("K", "mK") else f"{c.number_text} degC")
+    return (Suggestion(out, None, None, "K"),)
