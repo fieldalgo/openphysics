@@ -572,7 +572,7 @@ def test_a2_an_overshoot_is_reported_and_warned():
 
 
 def test_a2_a_quench_at_a_held_wall_is_not_an_overshoot():
-    """Review item 6 (a): water at 400 K whose left edge is held at 300 K from the start warned of an excursion of
+    """Water at 400 K whose left edge is held at 300 K from the start warned of an excursion of
     3.4 % (8 cells), 3.7 % (16) and 3.8 % (32), which refining did not remove. The cause: the excursion was taken over
     the state of every accepted step, and the first steps after an initial field that disagrees with a prescribed
     temperature (here by 100 K) overshoot with the Galerkin mass for a few diffusion times of a cell; the adaptive
@@ -770,7 +770,7 @@ def pulse(t0, t1, value):
     (dict(prescribed_temperature={"left": lambda t: 300.0 + pulse(620.0, 650.0, 50.0)(t)}), "reaction_heat_per_depth"),
 ])
 def test_a_load_pulse_between_steps_is_cut_or_warned(loads, total):
-    """Review 1: at equilibrium the error estimate is 0 and the steps grew past a pulse (0 J/m of a 5000 J/m source
+    """At equilibrium the error estimate is 0 and the steps grew past a pulse (0 J/m of a 5000 J/m source
     pulse). The time-data probe cuts an adaptive step whose stage times do not resolve a load callable: each pulse's
     total is that of the run with its switching times as breakpoint_times, within 1e-2 (measured: 1.7e-6, 3.8e-8,
     5.4e-6), and a fixed run of one step per output interval warns once, naming the load."""
@@ -789,7 +789,7 @@ def test_a_load_pulse_between_steps_is_cut_or_warned(loads, total):
 
 
 def test_a_time_step_limit_resolves_a_source_pulse():
-    """Review 1: with time_step_limit = 1 s the 20 s pulse of 1e7 W/m^3 over 2.5e-5 m^2 delivers 5000 J/m (within 10 %),
+    """With time_step_limit = 1 s the 20 s pulse of 1e7 W/m^3 over 2.5e-5 m^2 delivers 5000 J/m (within 10 %),
     without a warning; fixed steps are split to the same bound. Its switching times fall on fixed step edges, where a
     step's end stage sees the switched value: the fixed run warns of the two steps that end there, and with the times
     as breakpoint_times it is silent (each side is evaluated just inside its step) and exact to 1e-12."""
@@ -838,7 +838,7 @@ def test_one_velocity_that_moves_the_solid_too_warns():
 
 @pytest.mark.parametrize("stepping", ["fixed", "adaptive"])
 def test_a_velocity_ramped_from_rest_that_moves_the_solid_too_warns(stepping):
-    """Review item 3: the check looked at the velocity at time[0] only, so one ramped from 0 within 1 s moved the
+    """The moving-solid check looked at the velocity at time[0] only, so one ramped from 0 within 1 s moved the
     plastic wall with the water without a word (a 36.3 K wall rise where the resting wall rises 42.6 K). The rule now
     runs on the velocity at the stage times of every accepted step and warns once; the region form stays silent."""
     from galerkin.conjugate_heat import AdvectedRegionsWarning
@@ -916,6 +916,27 @@ def test_an_explicit_zero_source_or_flux_keeps_the_excursion_check():
                                            volumetric_heat_capacity=4.18e6, prescribed_velocity=(1e-3, 0.0),
                                            prescribed_temperature={"left": 310.0}, time=np.linspace(0.0, 20.0, 11),
                                            initial_temperature=300.0, element_order=2, stabilization="none", **loads)
+
+
+def test_a_source_explains_only_the_rise_it_can_give():
+    """Any heat source, even 1 W/m^3, turned the excursion warning off, so the overshoot of the
+    coarse P2 front (A2) went unreported beside it. The excursion is now judged against the data's range widened by
+    the most the source can heat or cool: the integral over the run of the largest Q / rho_c (and of the largest
+    -Q / rho_c). 1 W/m^3 for 20 s explains 4.8e-6 K, and the front's overshoot still warns; a strip heated by
+    1e5 W/m^3 for 1000 s rises within its 23.9 K and does not warn."""
+    mesh = rectangle_mesh(0.05, 0.005, 10, 1)
+    for source in (1.0, lambda p, t: np.ones(len(p))):
+        with pytest.warns(ExcursionWarning, match="leaves the data's range"):
+            r = solve_transient_conjugate_heat(mesh, time_stepping="fixed", thermal_conductivity=0.6,
+                                               volumetric_heat_capacity=4.18e6, prescribed_velocity=(1e-3, 0.0),
+                                               prescribed_temperature={"left": 310.0}, time=np.linspace(0.0, 20.0, 11),
+                                               initial_temperature=300.0, element_order=2, stabilization="none",
+                                               heat_source_density=source)
+        assert r.temperature_excursion > 0.1
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", ExcursionWarning)
+        heated = water_strip(heat_source_density=1e5)
+    assert 300.0 < np.max(heated.temperature) <= 300.0 + 1e5 * 1000.0 / 4.18e6
 
 
 def test_a_wall_oscillating_between_outputs_is_inside_the_data_range():
