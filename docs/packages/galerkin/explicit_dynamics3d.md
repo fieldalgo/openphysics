@@ -406,8 +406,10 @@ bar, and 1.5e-3 on 20 cells.
   - `D_f = frictional_dissipated_energy`.
 
   `contact_force` (S, N, 3) N holds the nodal contact forces. `minimum_gap` (S,) m is the smallest gap over the
-  contact nodes; it is negative while a node penetrates, and NaN without contact.
-- **Interpolated outputs.** `contact_force` and the energies are linear between the two steps. `minimum_gap` comes
+  contact nodes; it is negative while a node penetrates, and NaN without contact. `contact_impulse` (S, 3) N s is
+  the accumulated impulse of the contact forces alone, trapezoidal per step: its change over a time divided by that
+  time is the mean contact force there, which the sampled `contact_force`, chattering at the penalty frequency, is not.
+- **Interpolated outputs.** `contact_force`, `contact_impulse` and the energies are linear between the two steps. `minimum_gap` comes
   from the interpolated positions.
 - **Without `contact`.** The run is bit for bit the stage-1 run: C1 to C5 and C13 at reduced size against the batch
   head 616f35a9.

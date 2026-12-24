@@ -361,8 +361,10 @@ print(f"contact from {touching[0] * c:.2f} to {touching[-1] * c:.2f} L/c, reboun
   - `D_f = frictional_dissipated_energy`입니다.
 
   `contact_force` (S, N, 3) N은 절점 접촉력입니다. `minimum_gap` (S,) m은 접촉 절점의 가장 작은 간격이며, 침투하는 동안은
-  음수이고 접촉이 없으면 NaN입니다.
-- **보간한 출력.** `contact_force`와 에너지는 두 단계 사이에서 선형입니다. `minimum_gap`은 보간한 위치에서 구합니다.
+  음수이고 접촉이 없으면 NaN입니다. `contact_impulse` (S, 3) N s는 접촉력만의 누적 충격량이며 단계마다 사다리꼴로 셉니다:
+  어떤 시간 동안의 변화를 그 시간으로 나누면 그때의 평균 접촉력이며, 벌칙 진동수로 떨리는 출력의 `contact_force`는 그렇지
+  않습니다.
+- **보간한 출력.** `contact_force`, `contact_impulse`와 에너지는 두 단계 사이에서 선형입니다. `minimum_gap`은 보간한 위치에서 구합니다.
 - **`contact`가 없으면** 실행은 1단계 실행과 비트 단위로 같습니다. 축소한 C1–C5와 C13을 배치 머리 616f35a9와 비교했습니다.
 
 ### 접촉의 검증

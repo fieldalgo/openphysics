@@ -113,6 +113,9 @@ class ExplicitDynamics3DResult(ResultSurface):
     minimum_gap (m) the smallest gap of the contact nodes (negative while one penetrates; NaN without contact).
     contact_step_limited marks the outputs whose last step was set by the contact step cap, and
     contact_step_product is omega_c dt of that step.
+    contact_impulse (S, 3) is the accumulated impulse (N s) of the contact forces alone, trapezoidal per step:
+    its change over a time divided by that time is the mean contact force, which the sampled contact_force (it
+    chatters at the penalty frequency) is not.
     """
 
     time: np.ndarray
@@ -142,6 +145,7 @@ class ExplicitDynamics3DResult(ResultSurface):
     contact_step_limited: np.ndarray
     contact_step_product: np.ndarray
     contact_frequency: np.ndarray
+    contact_impulse: np.ndarray
     largest_energy_balance_error: float
     largest_energy_balance_error_time: float
     energy_scale: float
@@ -158,7 +162,8 @@ class ExplicitDynamics3DResult(ResultSurface):
         "frictional_dissipated_energy": "J", "rigid_surface_work": "J", "minimum_gap": "m",
         "plastic_dissipated_energy": "J", "viscous_dissipated_energy": "J", "equivalent_plastic_strain": "1",
         "pressure": "Pa",
-        "contact_step_product": "1", "contact_frequency": "rad/s", "largest_energy_balance_error": "J",
+        "contact_step_product": "1", "contact_frequency": "rad/s", "contact_impulse": "N s",
+        "largest_energy_balance_error": "J",
         "largest_energy_balance_error_time": "s", "energy_scale": "J"})
 
 
@@ -1561,12 +1566,15 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
     record = {k: [] for k in ("time", "u", "v", "k", "w", "ext", "damp", "err", "lin", "ang", "imp", "est", "dt",
                               "reaction", "interp", "fc", "ec", "df", "ws", "gap", "dp", "dv", "ep", "p", "climit",
                               "cprod",
-                              "cfreq", "cross")}
+                              "cfreq", "cross", "cimp")}
     last_reaction = [np.zeros(3*n)]
     acc = dict(ext=0.0, damp=0.0, imp=np.zeros(3), fric=0.0, surf=0.0, plastic=0.0, visc=0.0)
     # EnergyBalanceWarning: the largest |balance error| over the steps (and its time) and the largest energy scale;
     # kept in acc so that a step redone from the checkpoint drops its values
     acc.update(err_max=0.0, err_t=float(t), scale_max=0.0)
+    # the impulse of the contact forces alone (N s), trapezoidal per step as impulse
+    acc["cimp"] = np.zeros(3)
+    cimp_books = [None]
     # the contact state at the current step: nodal contact force, pair forces, stick forces, energy, smallest gap
     cs = dict(f_c=np.zeros(3*n), pair=None, stick=None, energy=0.0, gap=np.nan, pstate=pair_state,
               pomega=float(np.sqrt(pair_omega_sq)), fsurf=face_force0, peaks={}, f_q=np.zeros(3*n),
@@ -1633,6 +1641,7 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
         # EdgeCrossingWarning: per pass, the edges of its slave tag through the master tag's faces with no formed
         # pair at either end, at this output (kept in the record, so that a rollback drops it)
         record["cross"].append(None if pairs is None else pairs.crossings(x, cs["pstate"]["status"]))
+        record["cimp"].append(acc["cimp"].copy() if books is None else cimp_books[0])
 
     # the strain energy of the strain that rounding of the positions makes: below it the balance is not judged
     rounding_strain = (ENERGY_BALANCE_ROUNDING_MARGIN*np.finfo(float).eps*float(np.max(np.abs(mesh.nodes)))
@@ -1658,7 +1667,7 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
             viscous_dissipated_energy=arrays["dv"],
             equivalent_plastic_strain=arrays["ep"], pressure=arrays["p"],
             contact_step_limited=arrays["climit"].astype(bool), contact_step_product=arrays["cprod"],
-            contact_frequency=arrays["cfreq"],
+            contact_frequency=arrays["cfreq"], contact_impulse=np.array(record["cimp"], dtype=float).reshape(-1, 3),
             largest_energy_balance_error=float(acc["err_max"]), largest_energy_balance_error_time=float(acc["err_t"]),
             energy_scale=float(acc["scale_max"]), energy_balance_status=energy_status(),
             step_count=steps[0],
@@ -1668,7 +1677,7 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
                      "impulse", "stable_time_step", "time_step", "reaction_force", "interpolated", "contact_force",
                      "contact_energy", "frictional_dissipated_energy", "rigid_surface_work", "minimum_gap",
                      "plastic_dissipated_energy", "viscous_dissipated_energy", "equivalent_plastic_strain", "pressure",
-                     "contact_step_limited", "contact_step_product", "contact_frequency"):
+                     "contact_step_limited", "contact_step_product", "contact_frequency", "contact_impulse"):
             getattr(out, name).flags.writeable = False
         return out
 
@@ -1702,7 +1711,7 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
     output = 1
     while output < len(times):
         if checkpoint is None:
-            checkpoint = (t, u.copy(), v.copy(), f_int.copy(), f_ext.copy(), energy, dict(acc, imp=acc["imp"].copy()),
+            checkpoint = (t, u.copy(), v.copy(), f_int.copy(), f_ext.copy(), energy, dict(acc, imp=acc["imp"].copy(), cimp=acc["cimp"].copy()),
                           steps[0], output, {k: len(x) for k, x in record.items()}, h,
                           None if plan is None else list(plan), on_output, last_reaction[0].copy(),
                           {key: (value.copy() if isinstance(value, np.ndarray) else value) for key, value in cs.items()},
@@ -1854,6 +1863,7 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
             # the contact force on a prescribed component is taken by its reaction
             r1 = np.where(free, 0.0, mass*(v_half - v)/(0.5*dt) - (f_ext + cs["f_c"] - f_int))
             r2 = np.where(free, 0.0, mass*(v_new - v_half)/(0.5*dt) - (f_ext_new + f_c_new - f_int_new))
+        cimp_before = acc["cimp"].copy()
         before = (acc["ext"], acc["damp"], acc["imp"].copy(), balance(0.5*float(mass @ (v*v)), energy, cs["energy"]),
                   last_reaction[0], cs["f_c"], cs["energy"], acc["fric"], acc["surf"], acc["plastic"], acc["visc"])
         if plastic:
@@ -1871,7 +1881,9 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
             acc["damp"] += alpha*0.5*dt*float(m_free @ (0.25*(v + v_half)**2 + 0.25*(v_half + v_new)**2))
         acc["imp"] += (0.5*dt*(f_ext + f_ext_new + r1 + r2)).reshape(-1, 3).sum(axis=0)
         if contact_on:
-            acc["imp"] += (0.5*dt*(cs["f_c"] + f_c_new)).reshape(-1, 3).sum(axis=0)
+            step_contact_impulse = (0.5*dt*(cs["f_c"] + f_c_new)).reshape(-1, 3).sum(axis=0)
+            acc["imp"] += step_contact_impulse
+            acc["cimp"] = acc["cimp"] + step_contact_impulse
             acc["fric"] += friction
         if touch is not None:
             # the work of the moving surfaces on the body: the pair forces along the surface translations
@@ -1916,6 +1928,7 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
                      body.pressure(u_i.reshape(-1, 3)) if plastic else _NONE,
                      (1 - q)*before[10] + q*acc["visc"])
             last_dt[0] = dt
+            cimp_books[0] = (1 - q)*cimp_before + q*acc["cimp"]
             store(tau, u_i, v_i, w_i, estimate, interpolated=True, books=books)
             output += 1
         t, u, v, f_int, f_ext, energy = t_new, u_new, v_new, f_int_new, f_ext_new, energy_new
@@ -1984,7 +1997,7 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
                 u, v, f_int, f_ext = u.copy(), v.copy(), f_int.copy(), f_ext.copy()
                 plan = None if plan is None else list(plan)
                 last_reaction[0] = reaction_saved.copy()
-                acc.update(acc_saved, imp=acc_saved["imp"].copy())
+                acc.update(acc_saved, imp=acc_saved["imp"].copy(), cimp=acc_saved["cimp"].copy())
                 for key, length in lengths.items():
                     del record[key][length:]
                 checkpoint = None

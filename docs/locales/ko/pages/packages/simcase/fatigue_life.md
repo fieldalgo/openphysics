@@ -7,6 +7,8 @@
 `results.fatigue`는 방금 계산한 응력 이력을 부품이 몇 번 견디는지 묻습니다. 물리 유형이 아니라 후처리입니다. 연구
 시각마다 응력을 저장하는 3D 유형 둘이 이 요청을 받습니다.
 
+면 이름: `layers` 물체에서 `left`와 `right`는 x 최소와 최대의 옆면, `bottom`과 `top`은 y 최소와 최대의 옆면, `z0`와 `z1`은 z 최소와 최대의 끝면입니다([3D에서 layers 물체의 면 이름](geometry_document.md#3d에서-layers-물체의-면-이름)).
+
 - [`mechanics.transient_thermoelastic3d`](mechanics_transient_thermoelastic3d.md): 켜졌다 꺼지는 발열 같은 열 사이클
 - [`mechanics.transient3d`](mechanics_transient3d.md): 계단 하중 뒤의 진동
 

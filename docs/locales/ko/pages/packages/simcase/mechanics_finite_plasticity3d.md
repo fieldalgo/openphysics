@@ -13,6 +13,8 @@
 [`mechanics.hyperelasticity3d`](mechanics_hyperelasticity3d.md)와 같습니다(사하중, 공칭). Studio는 이 형식을
 힘–변위 곡선과 함께 실행합니다: [Studio 3D](studio_3d.md#대변형-소성과-하중-경로-곡선).
 
+면 이름: `layers` 물체에서 `left`와 `right`는 x 최소와 최대의 옆면, `bottom`과 `top`은 y 최소와 최대의 옆면, `z0`와 `z1`은 z 최소와 최대의 끝면입니다([3D에서 layers 물체의 면 이름](geometry_document.md#3d에서-layers-물체의-면-이름)).
+
 ```json
 {
   "openphysics": "0.3",

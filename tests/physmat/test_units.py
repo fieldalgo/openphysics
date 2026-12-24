@@ -1067,10 +1067,13 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-PATH-END-UNSTABLE and W-PATH-BRANCH-UNSURE of the same kind (an arc-length path that ends on an unstable
     # state; an arc-length step at the minimum arc length that fails the branch-continuity test): 220 and 131 until
     # then.
-    assert len(codes) == 223
+    # W-CONTACT-FACING, W-CONTACT-OUTSIDE-FACE and I-CONTACT-NOT-TOUCHED of mechanics.explicit_dynamics3d (a contact
+    # face that does not face its surface, the body passing behind it outside the face, a surface never touched): 187,
+    # 100 and 30 until then.
+    assert len(codes) == 226
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 58
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 134
-    assert sum(1 for c in codes.values() if c["severity"] == "info") == 31
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 136
+    assert sum(1 for c in codes.values() if c["severity"] == "info") == 32
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
         assert c["en"] and c["ko"]
@@ -1723,6 +1726,8 @@ EXPLICIT_BULK_VISCOSITY_MENUS = {"linear_bulk_viscosity_coefficient": ("1",),
 EXPLICIT_ENERGY_CHECK_MENUS = {"largest_energy_balance_error": ("mJ", "J", "kJ"),
                                "largest_energy_balance_error_time": ("ns", "us", "ms", "s"),
                                "energy_scale": ("mJ", "J", "kJ")}
+#: explicit dynamics: the impulse of the contact forces alone (result), for the averaged contact force
+EXPLICIT_CONTACT_IMPULSE_OUTPUT_ONLY = {"contact_impulse": "N s"}
 #: galerkin.piezoelectric3d's harmonic loss: the mechanical loss factor (material and api)
 PIEZO_LOSS_MENUS = {"mechanical_loss_factor": ("1",)}
 #: galerkin.topology_optimization3d: the compliance of a solid and its design derivative (output only)
@@ -1975,7 +1980,7 @@ def test_r11_every_menu_equals_the_design_table():
               DUCT_HEAT_MENUS, DUCT_HEAT_OUTPUT_ONLY, MHD_FLOW_MENUS, MHD_FLOW_OUTPUT_ONLY,
               FLOW3D_LINEAR_OUTPUT_ONLY, STATE_SPACE_MENUS, FRAME_LARGE_DISPLACEMENT_MENUS,
               EXPLICIT_PAIR_CONTACT_MENUS, EXPLICIT_BULK_VISCOSITY_MENUS, EXPLICIT_ENERGY_CHECK_MENUS,
-              EHL_MENUS, EHL_OUTPUT_ONLY)
+              EHL_MENUS, EHL_OUTPUT_ONLY, EXPLICIT_CONTACT_IMPULSE_OUTPUT_ONLY)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -2032,7 +2037,8 @@ def test_r11_every_menu_equals_the_design_table():
                        **CRACK_BAND_OUTPUT_ONLY,
                        **FSI_DOCUMENT_OUTPUT_ONLY, **SHELL_SUPPORT_OUTPUT_ONLY,
                        **RICHARDS_DOCUMENT_OUTPUT_ONLY, **COMPRESSIBLE_FLOW_OUTPUT_ONLY,
-                       **MOVING_CONDUCTOR3D_OUTPUT_ONLY, **FLOW3D_LINEAR_OUTPUT_ONLY}.items():
+                       **MOVING_CONDUCTOR3D_OUTPUT_ONLY, **FLOW3D_LINEAR_OUTPUT_ONLY,
+                       **EXPLICIT_CONTACT_IMPULSE_OUTPUT_ONLY}.items():
         assert units.menu(base) == (unit,), (base, units.menu(base), unit)
         assert units.quantity(base).places == ("result",) or base in OUTPUT_AND_API, base
 
@@ -2828,7 +2834,10 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # galerkin.elastohydrodynamic adds reduced_radius, inlet_length and pressure_viscosity_coefficient (api),
     # hertz_pressure and film_friction_force_per_depth (results): 799 and 1055 until then.
     assert units.quantity("hertz_pressure").places == ("result",) != units.quantity("reduced_radius").places
-    assert len(units._ENTRIES) == 825 and len(names) == 825
+    # explicit dynamics adds contact_impulse (result), the averaged contact force of the documents: 805 and 1061 until
+    # then.
+    assert units.quantity("contact_impulse").places == ("result",)
+    assert len(units._ENTRIES) == 826 and len(names) == 826
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal

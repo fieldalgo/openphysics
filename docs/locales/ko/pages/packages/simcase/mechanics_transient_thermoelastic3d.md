@@ -10,6 +10,8 @@
 단방향입니다. 변형은 열을 더하지도 열 물성을 바꾸지도 않습니다. 3D 과도 열이 P1이므로 선형 사면체만 씁니다. 이 종류는
 헤드리스입니다.
 
+면 이름: `layers` 물체에서 `left`와 `right`는 x 최소와 최대의 옆면, `bottom`과 `top`은 y 최소와 최대의 옆면, `z0`와 `z1`은 z 최소와 최대의 끝면입니다([3D에서 layers 물체의 면 이름](geometry_document.md#3d에서-layers-물체의-면-이름)).
+
 ```json
 {
   "openphysics": "0.3",

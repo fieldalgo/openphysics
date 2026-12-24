@@ -1,0 +1,9 @@
+# Fixed
+
+## English
+
+- `simcase`: **`mechanics.explicit_dynamics3d` no longer lets a wrongly named contact face pass in silence.** A rod dropped onto a floor with its contact named `bottom`, which on a 3D `layers` body is the side y = ymin, sank 0.25 mm through the plane and rebounded at half speed, with no warning and exit 0 under `--strict`. Now `W-CONTACT-FACING` (before the solve: no face of the boundary within 60° of facing its surface) and `W-CONTACT-OUTSIDE-FACE` (after it: nodes outside the boundary passed behind the surface; `run --strict` exits 3) name it; a tilted floor and a sphere are not named. A run that ends before contact gives `I-CONTACT-NOT-TOUCHED` with the time it would touch. The summary gains `peak_averaged_total_force`, from the engine's new `contact_impulse` over one period of the element row at the face: 863 to 909 N against 837 N by hand on the rod, where the single largest output is 1,263 to 4,123 N. The explicit and the 3D kind pages list the six face names of a `layers` body; the geometry page says what they mean and that features use `name`. [Explicit dynamics documents](docs/packages/simcase/mechanics_explicit3d.md).
+
+## 한국어
+
+- `simcase`: **`mechanics.explicit_dynamics3d`가 잘못 이름 붙인 접촉 면을 더는 조용히 넘기지 않습니다.** 3D `layers` 물체에서 y = ymin 옆면인 `bottom`으로 접촉을 이름 붙여 바닥에 떨어뜨린 막대는 평면 속으로 0.25 mm 가라앉고 절반 속도로 튀었으나, 경고가 없고 `--strict`에서 0으로 끝났습니다. 이제 `W-CONTACT-FACING`(풀기 전: 경계의 어느 면도 면 쪽으로 60° 안에 있지 않음)과 `W-CONTACT-OUTSIDE-FACE`(푼 뒤: 경계 밖 절점이 면 뒤로 지나감; `run --strict`는 3으로 끝남)가 이를 밝히며, 기운 바닥과 구는 밝히지 않습니다. 접촉 전에 끝나는 실행은 닿을 시각과 함께 `I-CONTACT-NOT-TOUCHED`를 줍니다. 요약에 엔진의 새 `contact_impulse`로 면의 요소 줄 한 주기에 걸쳐 평균한 `peak_averaged_total_force`가 생겼습니다: 막대에서 손 계산 837 N에 대해 863–909 N이며, 한 출력의 최댓값은 1,263–4,123 N입니다. 양해법 쪽과 3D 종류 쪽에 `layers` 물체의 면 이름 여섯을 적었고, 형상 쪽은 그 뜻과 피처가 `name`을 쓴다는 것을 밝힙니다. [양해법 동역학 문서](packages/simcase/mechanics_explicit3d.md).

@@ -14,6 +14,8 @@ materials are those of `mechanics.modes3d`. The solve is
 [`galerkin.structural_harmonic3d.solve_structural_harmonic_3d`](../galerkin/structural_harmonic3d.md).
 Studio does not open this type.
 
+Face names: for a `layers` body, `left` and `right` are the sides at x min and max, `bottom` and `top` the sides at y min and max, and `z0` and `z1` the ends at z min and max ([face names of a layers body in 3D](geometry_document.md#face-names-of-a-layers-body-in-3d)).
+
 The example [`examples/simcase/harmonic_plate.json`](../../../examples/simcase/harmonic_plate.json) is a
 100 × 20 × 5 mm aluminium plate clamped at one end with a 1 kPa pressure amplitude on its top face, at
 100, 500 and 1000 Hz (its first natural frequency is 417 Hz), on ten-node tetrahedra:

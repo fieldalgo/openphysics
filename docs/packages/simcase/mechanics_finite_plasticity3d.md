@@ -14,6 +14,8 @@ It is a type of the kind `mechanics_nonlinear3d`, beside its small-strain counte
 prescribed displacements are those of `mechanics.plasticity3d`; the loads are those of
 [`mechanics.hyperelasticity3d`](mechanics_hyperelasticity3d.md) (dead, nominal). Studio runs it, with its force–displacement curve: [Studio 3D](studio_3d.md#large-strain-plasticity-and-the-load-path-curve).
 
+Face names: for a `layers` body, `left` and `right` are the sides at x min and max, `bottom` and `top` the sides at y min and max, and `z0` and `z1` the ends at z min and max ([face names of a layers body in 3D](geometry_document.md#face-names-of-a-layers-body-in-3d)).
+
 ```json
 {
   "openphysics": "0.3",

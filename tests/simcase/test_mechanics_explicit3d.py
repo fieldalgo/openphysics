@@ -855,3 +855,4 @@ def test_the_kind_takes_its_energy_level_from_the_engine():
     from galerkin import explicit_dynamics3d as engine
     from simcase import mechanics_explicit3d
     assert mechanics_explicit3d.ENERGY_LEVEL is engine.ENERGY_BALANCE_LEVEL
+

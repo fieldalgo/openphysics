@@ -11,6 +11,8 @@ stress-free temperature and the supports of [`mechanics.thermoelastic3d`](mechan
 coupling is one-way: the deformation adds no heat and changes no thermal property. Linear tetrahedra only, since
 the 3D transient heat is P1. The kind is headless.
 
+Face names: for a `layers` body, `left` and `right` are the sides at x min and max, `bottom` and `top` the sides at y min and max, and `z0` and `z1` the ends at z min and max ([face names of a layers body in 3D](geometry_document.md#face-names-of-a-layers-body-in-3d)).
+
 ```json
 {
   "openphysics": "0.3",

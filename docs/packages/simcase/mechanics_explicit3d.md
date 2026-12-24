@@ -9,6 +9,8 @@ central difference of [`galerkin.explicit_dynamics3d`](../galerkin/explicit_dyna
 drops and fast transients. Rigid planes and spheres can touch the body, with Coulomb friction, and can move. The kind calls only
 the engine's public function and classes.
 
+Face names: for a `layers` body, `left` and `right` are the sides at x min and max, `bottom` and `top` the sides at y min and max, and `z0` and `z1` the ends at z min and max ([face names of a layers body in 3D](geometry_document.md#face-names-of-a-layers-body-in-3d)).
+
 ```python
 from simcase import Document, run
 from simcase.mechanics_explicit3d import explicit_dynamics3d_cost
@@ -99,7 +101,16 @@ does not hold) is not compared. The elastic constants may differ by region.
   Two names that share mesh faces may not both carry a traction or a contact.
 - `mass_proportional_damping_coefficient` (1/s).
 - **`contact: {name: {...}}`:**
-  - `boundary`;
+  - `boundary`, the face that meets the surface. A `layers` body has six face names:
+
+    | Name | Face | Outward normal |
+    |---|---|---|
+    | `left`, `right` | x = xmin, x = xmax | −x, +x |
+    | `bottom`, `top` | y = ymin, y = ymax (sides, as in the 2D profile) | −y, +y |
+    | `z0`, `z1` | z = zmin, z = zmax (the stack's base and top) | −z, +z |
+
+    A body dropped onto a floor at z = zmin meets it with `z0`, not `bottom`
+    ([face names of a layers body in 3D](geometry_document.md#face-names-of-a-layers-body-in-3d));
   - one of `rigid_plane: {point, normal}`, where the normal points toward the body, and
     `rigid_sphere: {center, radius}`, which the body stays outside of;
   - `friction_coefficient` (default 0);
@@ -182,6 +193,21 @@ initial displacement holds that region) names the tetrahedron and both stresses.
 - **`W-PENETRATION`** at `physics.<e>.contact`: the largest penetration is above 5 % of the smallest edge of the
   contact faces. A penalty contact force is low by about the penetration over the motion that drives the contact.
   Double `contact_penalty_factor` and compare.
+
+- **`W-CONTACT-OUTSIDE-FACE`** at `physics.<e>.contact.<c>.boundary`: nodes of the body outside the named boundary
+  pass behind that entry's surface (deeper than 5 % of the smallest contact-face edge) at some output. Only the named
+  faces are pressed against the surface, so the body went through it there, and `smallest_gap`, which covers the
+  named faces only, does not show it. Nodes that another entry presses against the same surface are covered there.
+  `simcase run --strict` exits 3 on it. The case that raised it: the rod above with its contact named `bottom` (the
+  side y = ymin): it sank 0.25 mm through the plane and rebounded at 0.48 of its speed (0.93 with `z0`), with
+  exit 0 before.
+- **`I-CONTACT-NOT-TOUCHED`** at `physics.<e>.contact.<c>`: the entry's boundary carried no force at any output. Its
+  words give the boundary's gap at the end, its closing speed, and the time at which it would touch at that speed.
+
+Before the solve, **`W-CONTACT-FACING`** at `physics.<e>.contact.<c>.boundary`: no face of the boundary turns toward
+its surface within 60° at the start (for a plane, against its normal; for a sphere, toward its centre). A vertical
+side named for a floor is at 90°: only its edge can touch. A block tilted 45° and a sphere face their surfaces within
+it and are not named.
 
 Before the solve, **`W-CONTACT-SPHERE-SIZE`** at `physics.<e>.contact.<c>.rigid_sphere.radius`: a rigid sphere's
 radius is below twice the median edge of its boundary's faces. Such a sphere can sit between the face nodes; the
@@ -267,7 +293,8 @@ regions. Other engine refusals become `E-VALUE` with the engine's words.
   - the energy check;
   - the final energies and momenta;
   - the largest displacement and velocity;
-  - with contact: the peak total contact force, the smallest gap and the penetration ratio;
+  - with contact: the peak total contact force, the peak averaged total contact force and its averaging time, the
+    smallest gap and the penetration ratio;
   - with `j2_plasticity`, `plasticity`: the hardening, the nodal volume, the yield stress, the final plastic work
     and its ratio to the energy scale, the largest equivalent plastic strain with its time, tetrahedron and region,
     and the pressure range.
@@ -276,6 +303,14 @@ regions. Other engine refusals become `E-VALUE` with the engine's words.
 at the penalty frequency. So a sampled contact force, its mean over the outputs and its median are not the contact
 force; in the bar example the sampled peak is 2.3 times ρcVA. The impulse, which is the change of the body's
 momentum, is the quantity to use.
+- **`peak_averaged_total_force`** is that: the change of the engine's `contact_impulse` over `averaging_time`,
+  divided by it, at its largest. `averaging_time` is one period 2π h / c of the element row at the contact faces
+  (h the mean height of their elements, c the fastest dilatational speed), the period at which the face nodes ring.
+  The impulse is integrated every step, so the average does not depend on the outputs.
+- **`peak_total_force`** stays the largest single output; it carries the chatter.
+- A rod 10 × 10 × 50 mm (E 3 GPa, ρ 1190 kg/m³) dropped at 4.43 m/s onto a plane on its `z0` face, 2.5 mm cells
+  (averaging time 7.8 µs): ρcVA = 837 N. `peak_averaged_total_force` is 863, 873 and 909 N with 31, 151 and 1,501
+  outputs; `peak_total_force` is 1,263, 2,367 and 4,123 N.
 
 ## Validation
 
