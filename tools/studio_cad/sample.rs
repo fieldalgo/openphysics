@@ -3621,18 +3621,26 @@ fn build_with(
             // sampled to the size now, as a lattice piece's edges were before its laying, else the lattice is laid
             // across a side as long as the edge and refined into needles from its two ends (NIST FTC-07 rd face 730
             // and STC-07 e3 face 8528 at h 20.32: a 232 mm side beside one sampled every 0.51 mm, 5,472 triangles).
-            // Only an edge no triangle has a side on and no other body's edge lies along; others keep their samples.
+            // Only an edge no triangle has a side on and no other body's edge lies along, or only its twin (`line_twin`, an
+            // edge of a contact: a part in the hole its copy cut, NIST STC-07 e3 face 8528 and FTC-07 rd face 730 at h 13.5,
+            // 9,159 triangles under 1 degree) where the twin is as free; others keep their samples. A twin is sampled with
+            // the edge, as one row ([`Sampler::twin_row`]).
             let edges: Vec<usize> = s.cuts[i].topology().face_edge_loops(f).into_iter().flatten().flatten().filter_map(|(e, _)| body_lines[i][e as usize]).collect();
+            let used = |s: &Sampler, l: usize| {
+                let sides: std::collections::HashSet<(u32, u32)> = s.lines[l].windows(2).map(|w| key(w[0], w[1])).collect();
+                s.tris.iter().enumerate().any(|(t, tri)| s.alive[t] && (0..3).any(|k| sides.contains(&key(tri[k], tri[(k + 1) % 3]))))
+            };
             for l in edges {
                 if s.line_sampled[l] || kernel_line[l] || !matches!(s.curves[l], Curve::Line { .. }) {
                     continue;
                 }
-                if (0..s.lines.len()).any(|j| j != l && coincident(&s, l, j)) {
-                    continue;
-                }
-                let sides: std::collections::HashSet<(u32, u32)> = s.lines[l].windows(2).map(|w| key(w[0], w[1])).collect();
-                let used = s.tris.iter().enumerate().any(|(t, tri)| s.alive[t] && (0..3).any(|k| sides.contains(&key(tri[k], tri[(k + 1) % 3]))));
-                if used {
+                let along: Vec<usize> = (0..s.lines.len()).filter(|&j| j != l && coincident(&s, l, j)).collect();
+                let twin = match along[..] {
+                    [] => None,
+                    [j] if s.line_twin.get(l).copied().flatten() == Some(j) && !s.line_sampled[j] && !kernel_line[j] && !used(&s, j) => Some(j),
+                    _ => continue,
+                };
+                if used(&s, l) {
                     continue;
                 }
                 // A face narrower than the size (a band): the edge at the face's width, the largest distance of its
@@ -3649,8 +3657,16 @@ fn build_with(
                     }
                 }
                 s.line_sampled[l] = true;
-                s.resample(l);
-                s.settle_twins(&[l]);
+                match twin {
+                    Some(j) => {
+                        s.line_sampled[j] = true;
+                        s.twin_row(l, j);
+                    }
+                    None => {
+                        s.resample(l);
+                        s.settle_twins(&[l]);
+                    }
+                }
             }
             s.pieces[piece].surf = Some(surf);
             s.pieces[piece].sense = sense;
