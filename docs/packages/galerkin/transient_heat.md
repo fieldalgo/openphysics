@@ -248,9 +248,13 @@ component's sum of |M| |rate| + |K| |centered T| + |load| (with the convective a
 [steady 3D heat](thermal3d.md)), else the step raises. The floor counts at most 1e-6 of those rates; an imbalance
 within 4 eps of the convection term's own summands (|H| |u|, |shifted B| and |G| of the component) is accepted
 beyond that cap, as in [phase change](phase_change.md). A body cooled to its ambient has net rates of rounding
-size while those summands stay at h A |T_start - T_a|: a copper-like square at its ambient was refused from
-1.65e5 s on before this rule. It adds an acceptance only at net rates below about 1e-9 of the summands, and an
-imbalance just above the earlier limit is still refused while heat flows.
+size while those summands stay at h A |T_start - T_a|. The rule adds an acceptance only at net rates below about
+1e-9 of the summands, and an imbalance just above the earlier limit is still refused while heat flows. The step's
+refinement keeps the candidate of the smallest score and, among equal scores, of the smallest free residual:
+near the ambient a first solve with a uniform error (cond x eps x |T - T_start|) and its refinement can both
+score 1, and the first solve was kept. With both, bodies of steel, aluminium, copper (5 mm to 50 um), silicon
+and a casting (h L/k 6e-5 to 0.17) cooled for 60 to 200 time constants run through; before, they were refused
+after some 30 to 50 time constants. Other bodies, meshes and step counts are not covered by these cases.
 Positive reaction injects heat. H is the linear constant-capacity sensible
 content with a chosen zero at0K, not a universal absolute enthalpy model.
 V is a quadratic functional, **not stored heat**. For homogeneous zero

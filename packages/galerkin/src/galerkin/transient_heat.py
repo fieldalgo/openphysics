@@ -961,8 +961,11 @@ def solve_transient_heat_outward(mesh, *, conductivity, volumetric_heat_capacity
             # correction zero. Do not stop on the wide original K|u| scale.
             # Retain the best physical residual of six fixed evaluations;
             # no exact-scenario substitution or mean overwrite is used.
+            # Candidates are ranked by their score, then by their free residual: near an ambient the throughput is
+            # itself rounding, a refined state and the first solve can both score 1, and the tie went to the first
+            # solve (an uniform error of cond x eps x |u|, 7e-12 K on a steel square at its ambient).
             best = current.copy()
-            best_score = np.inf
+            best_score = (np.inf, np.inf)
             for refinement in range(6):
                 trial_rate = (current-previous)/step
                 trial_storage = mass@trial_rate
@@ -978,7 +981,8 @@ def solve_transient_heat_outward(mesh, *, conductivity, volumetric_heat_capacity
                 _finite(trial_rate, trial_storage, trial_spatial, trial_residual)
                 _finite(physical_terms)
                 physical_scale = max(float(np.max(physical_terms)), np.finfo(float).tiny)
-                score = float(np.max(abs(trial_residual[free])))/physical_scale
+                free_score = float(np.max(abs(trial_residual[free])))/physical_scale
+                score = free_score
                 for component in range(count):
                     selected = labels == component
                     trial_reaction = np.zeros(n)
@@ -994,8 +998,8 @@ def solve_transient_heat_outward(mesh, *, conductivity, volumetric_heat_capacity
                     _finite(balance, balance_scale)
                     score = max(score, abs(balance)/balance_scale)
                 _finite(score)
-                if score < best_score:
-                    best_score = score
+                if (score, free_score) < best_score:
+                    best_score = (score, free_score)
                     best = current.copy()
                 if refinement != 5:
                     correction = factor.solve(-trial_residual[free])

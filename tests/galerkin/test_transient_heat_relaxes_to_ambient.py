@@ -2,12 +2,15 @@
 # SPDX-License-Identifier: Apache-2.0
 """A body cooled to its ambient by convection is not refused by the transient solve's component heat balance.
 
-The case: a copper-like square of side 0.1 m (k 70 W/(m K), rho c 2.1e6 J/(m^3 K)) with h = 12.3 W/(m^2 K) on every
+Two faults, both needed for the repair. First case: a copper-like square of side 0.1 m (k 70 W/(m K), rho c 2.1e6 J/(m^3 K)) with h = 12.3 W/(m^2 K) on every
 side, from 343.15 K to an ambient of 293.15 K, 60 steps to 3e5 s. Its convective rate h (T - T_a) is formed from
 summands of about 246 W that cancel; once the net rates fell to about 4e-9 W the floor cap (1e-6 of the rates)
 refused the exact discrete solution at 1.65e5 s. The balance now also accepts an imbalance within 4 eps of the
 convection term's own summands (the phase-change solve's rule, shared), and an imbalance just above the old limit
-is still refused while heat flows.
+is still refused while heat flows. Second (review cases): later, at some 47 time constants, the first direct solve of
+a step left a uniform error of cond x eps x |u| (7e-12 K on a steel square, imbalance equal to the throughput); its
+refinement removed it but scored the same 1.0, because the throughput is then itself rounding, and the tie went to
+the first solve. Candidates are now ranked by score, then by free residual.
 """
 import numpy as np
 import pytest
@@ -86,3 +89,50 @@ def test_a_lost_heat_equal_to_the_rates_is_refused_at_the_ambient(monkeypatch):
 ])
 def test_the_rule(imbalance, throughput, nodal, level, accepted):
     assert th._balance_kept(imbalance, throughput, nodal, level) is accepted
+
+
+#: review cases (side m, k W/(m K), h W/(m^2 K), start above the ambient K, rho c J/(m^3 K)): every side convective,
+#: 8 x 8 cells, 100 steps to 60 time constants rho c L / (4 h)
+BODIES = {"steel": (0.1, 45.0, 10.0, 50.0, 3.6e6), "aluminium": (0.02, 237.0, 10.0, 50.0, 2.4e6),
+          "copper 5 mm": (0.005, 400.0, 5.0, 80.0, 3.45e6), "silicon 0.5 mm": (5e-4, 150.0, 10.0, 100.0, 1.6e6),
+          "casting": (0.1, 30.0, 50.0, 1500.0, 3.9e6)}
+
+
+def body(name, cells=8, spans=60, steps=101, **options):
+    side, k, h, rise, rc = BODIES[name]
+    m = rectangle_mesh(side, side, cells, cells)
+    span = spans * rc * side / (4 * h)
+    kw = dict(thermal_conductivity=k, volumetric_heat_capacity=rc, time=np.linspace(0.0, span, steps),
+              initial_temperature=np.full(m.num_nodes, TA + rise), prescribed_temperature={},
+              convection={t: (h, TA) for t in SIDES})
+    kw.update(options)
+    return solve_transient_heat(m, **kw)
+
+
+@pytest.mark.parametrize("name", sorted(BODIES))
+def test_review_bodies_run_through_sixty_time_constants(name):
+    result = body(name)
+    assert np.max(np.abs(np.asarray(result.temperature)[-1] - TA)) < 1e-9
+
+
+def test_held_out_a_thin_foil_long_run_and_a_finer_mesh():
+    # Cases not used to find the repair: a 50 um copper foil over 200 time constants, steel on 32 x 32 cells.
+    BODIES["copper 50 um"] = (5e-5, 400.0, 10.0, 80.0, 3.45e6)
+    try:
+        for result in (body("copper 50 um", spans=200, steps=401), body("steel", cells=32)):
+            assert np.max(np.abs(np.asarray(result.temperature)[-1] - TA)) < 1e-9
+    finally:
+        del BODIES["copper 50 um"]
+
+
+def test_a_lost_heat_of_1e_7_of_the_largest_throughput_late_in_the_run_is_refused(monkeypatch):
+    calls, kept = [], th._balance_kept
+
+    def injected(imbalance, throughput, nodal, level):
+        calls.append(throughput)
+        if len(calls) == 90:
+            imbalance = 1e-7 * max(calls)
+        return kept(imbalance, throughput, nodal, level)
+    monkeypatch.setattr(th, "_balance_kept", injected)
+    with pytest.raises(ValueError):
+        body("steel")
