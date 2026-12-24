@@ -5,10 +5,14 @@
 The integrator writes its whole loop state at a checked state, at most every given number of seconds of wall time,
 and a later call with the same file resumes from there. The resumed run is bit-identical to an uninterrupted one.
 
-The file is only for the same version and machine: it carries a signature of the engine's source files, Python,
-NumPy, the machine, the OpenBLAS kernel setting and the run's mesh and output times, and a file whose signature
-differs is refused. The loads, laws and contact surfaces are the caller's to keep the same (callables cannot be
-compared); the signature holds their reprs with callables reduced to their qualified names.
+The file is only for the same version and machine: it carries a signature of every source file of the galerkin
+package, Python, NumPy, SciPy, the machine, the OpenBLAS kernel setting and the run's mesh and inputs, and a file whose
+signature differs is refused. The loads, laws and contact surfaces are the caller's to keep the same (callables cannot
+be compared); the signature holds their reprs with callables reduced to their qualified names.
+
+The file is a header line (the format, a space, the signature) followed by a pickle; the header is read and checked
+first, so a file of another format or signature is refused by name before anything is unpickled. Past the header
+the file is a pickle, and loading a pickle runs code: use only resume files you wrote yourself.
 """
 
 from __future__ import annotations
@@ -22,11 +26,13 @@ import sys
 from pathlib import Path
 
 import numpy as np
+import scipy
 
-FORMAT = "galerkin-explicit-resume-1"
-#: the engine files whose bytes enter the signature
-SOURCES = ("explicit_dynamics3d.py", "_pair_contact.py", "_explicit_plasticity.py", "_contact_search.py",
-           "_contact_patch.py", "_explicit_resume.py")
+FORMAT = "galerkin-explicit-resume-2"
+#: the package whose every .py file (by its path below it and its bytes) enters the signature
+ROOT = Path(__file__).resolve().parent
+#: the longest header line read before the format is known
+_HEADER_LIMIT = 256
 
 
 class ResumeMismatchError(ValueError):
@@ -50,13 +56,12 @@ def _describe(value):
 
 
 def signature(mesh, inputs):
-    """The signature of a run: the engine sources, Python, NumPy, the machine, OPENBLAS_CORETYPE, the mesh and the
-    described inputs (a dict of the call's keywords)."""
+    """The signature of a run: every .py file of the galerkin package, Python, NumPy, SciPy, the machine,
+    OPENBLAS_CORETYPE, the mesh and the described inputs (a dict of the call's keywords)."""
     h = hashlib.sha256()
-    here = Path(__file__).resolve().parent
-    for name in SOURCES:
-        h.update(name.encode() + b"\0" + (here/name).read_bytes())
-    for part in (sys.version, np.__version__, platform.machine(), platform.processor(),
+    for source in sorted(ROOT.rglob("*.py")):
+        h.update(source.relative_to(ROOT).as_posix().encode() + b"\0" + source.read_bytes() + b"\0")
+    for part in (sys.version, np.__version__, scipy.__version__, platform.machine(), platform.processor(),
                  os.environ.get("OPENBLAS_CORETYPE", ""), FORMAT):
         h.update(str(part).encode() + b"\0")
     h.update(np.ascontiguousarray(np.asarray(mesh.nodes, dtype=float)).tobytes())
@@ -97,22 +102,26 @@ def attributes(obj, live):
 
 
 def write(path, sig, state, live):
-    """Write state (a dict) atomically, with the live objects pickled as references."""
+    """Write state (a dict) atomically, after the header line, with the live objects pickled as references."""
     path = Path(path)
     buffer = io.BytesIO()
-    _Pickler(buffer, live).dump({"format": FORMAT, "signature": sig, "state": state})
+    buffer.write(f"{FORMAT} {sig}\n".encode("ascii"))
+    _Pickler(buffer, live).dump(state)
     tmp = path.with_name(path.name + ".tmp")
     tmp.write_bytes(buffer.getvalue())
     os.replace(tmp, path)
 
 
 def read(path, sig, live):
-    """The state of a resume file; a file of another format or signature is refused."""
+    """The state of a resume file. Its header is checked before anything is unpickled: a file of another format or
+    signature is refused. Unpickling runs code: a resume file must be one you wrote yourself."""
     with open(path, "rb") as fh:
-        data = _Unpickler(fh, live).load()
-    if data.get("format") != FORMAT:
-        raise ResumeMismatchError(f"{path}: not a resume file of this engine ({data.get('format')!r})")
-    if data.get("signature") != sig:
-        raise ResumeMismatchError(f"{path}: written by another engine version, machine or run (its signature "
-                                  "differs); a resume file is only for the same version, machine and inputs")
-    return data["state"]
+        header = fh.readline(_HEADER_LIMIT)
+        fmt, _, found = header.rstrip(b"\n").decode("ascii", "replace").partition(" ")
+        if not header.endswith(b"\n") or fmt != FORMAT:
+            raise ResumeMismatchError(f"{path}: not a resume file of this engine format (its header names "
+                                      f"{fmt[:60]!r}, this engine writes {FORMAT!r})")
+        if found != sig:
+            raise ResumeMismatchError(f"{path}: written by another engine version, machine or run (its signature "
+                                      "differs); a resume file is only for the same version, machine and inputs")
+        return _Unpickler(fh, live).load()

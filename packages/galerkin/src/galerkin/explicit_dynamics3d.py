@@ -1367,7 +1367,7 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
     _checkpoint=(path, seconds), private: the whole loop state is written to path at a checked state at most every
     seconds of wall time, and a call with an existing file at path resumes from it, bit-identically to an
     uninterrupted run. The file is only for the same engine version, machine and inputs (_explicit_resume); a
-    mismatch is refused."""
+    mismatch is refused before the file is unpickled. Past its header the file is a pickle: use only one you wrote."""
     call = {k: v for k, v in locals().items() if k not in ("mesh", "_hook", "_checkpoint")}
     for name, value in (("youngs_modulus", youngs_modulus), ("poisson_ratio", poisson_ratio),
                         ("mass_density", mass_density), ("time", time), ("initial_displacement", initial_displacement),
