@@ -68,7 +68,7 @@ p = n + m ports (solid conductors first; `admittance` is `None` for dependent po
 and resistances, their `compatibility`, the unit potentials and the matrices. Columns: the n solid
 conductors at 1 V, the m stranded coils at 1 A, then the wall field if any. `solver="hx-pcg"` solves
 iteratively instead (see [iterative solve](#iterative-solve-hx-pcg)) and reports `solver_info`; the
-default `"direct"` path is unchanged. Without PyAMG it raises `galerkin._amg.AMGUnavailableError`, an
+default `"direct"` factors the cotree block with SuperLU ([factorization order](#factorization-order)). Without PyAMG it raises `galerkin._amg.AMGUnavailableError`, an
 `ImportError` that names `solver="hx-pcg"` and the extra.
 
 Refused: `omega < 0` (`omega = 0` only as the steady problem of [moving conductors](#moving-conductors)); `sigma < 0`, complex or a mapping; a driven conductor with a non-conducting
@@ -403,9 +403,26 @@ the nodes if the bodies touch. The results are the same with the warning ignored
   builder is far cheaper than the check. A direct solve of an 18,000-tetrahedron mesh takes about 1 s, against
   3–4 ms for the check.
 
+## Factorization order
+
+Without motion the cotree block is complex symmetric. When the mesh has at least about 5 cells through its thinnest
+direction and 100 in the section of its two shorter ones (a cube of 10 cells a side; the cells are
+counted along each axis, whatever their shape), the direct solve factors it
+with diagonal pivots in a nested-dissection order made from the edge midpoints: for 102,731 unknowns in
+a cube, 60 instead of 145 million factor entries and 23 s instead of 136 s. A factor with a
+rounding-sized pivot, or with a backward error above 1e-10 on a check solve, is made again in SuperLU's
+minimum-degree order without pivoting. That is also the factor of smaller, thinner and slender meshes,
+whose results are bit-for-bit those before 2026-12-23.
+
+The other results changed by rounding: by at most 5.8e-11 of the largest value in the tests, except a
+conductor around a void at 1e-3 rad/s, close to the static problem that has no solution there. Its
+potential, electric field and impedance differ by 6.3e-10 and its flux density by 3.5e-9: the criterion registered for the change,
+1e-10, is **registered, not met** there. Against an iteratively refined solution the previous factor is
+off by up to 7.7e-10 in the potential and 2.7e-9 in the flux density, the new one by 2.4e-10 and 9.6e-10.
+
 ## Size limits
 
-Complex SuperLU on the cotree block, peak memory of the whole process. The planned meshes were
+Complex SuperLU on the cotree block in the minimum-degree order, before the order above; peak memory of the whole process. The planned meshes were
 counted before solving against a 250,000-unknown cap for graded meshes; E1 at a/delta = 5 exceeded it
 at s = 0.63 (365,083) and 0.5 (711,060), so that series moved to s = 1.6 → 0.8 as registered.
 

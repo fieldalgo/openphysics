@@ -145,13 +145,17 @@ Integration:
 - **Face matrices, port load and projections:** a collapsed 6 × 6 Gauss–Legendre
   rule, exact to degree 10.
 
-The second-order matrix is denser per row, so it is factorized in SuperLU's symmetric
-mode, which prefers diagonal pivots. With plain partial pivoting the fill-reducing
-ordering was lost. First order keeps its factorization and its results bit for bit. When the symmetric-mode factor meets an exact zero pivot, has a pivot at rounding level of the largest, or a
-check solve has a backward error above 1e-10 (measured 8e-16 to 6e-15), the matrix is factored again with
-partial pivoting in the same ordering: without pivoting, a matrix can meet a zero pivot under one platform's
-floating-point order and not another's. Without such a failure the factor and the results are unchanged bit for
-bit. The fallback is tested by injecting the failure; it has not been observed on Linux.
+The matrix of both orders is factorized in SuperLU's symmetric
+mode, which prefers diagonal pivots. The unknowns are eliminated in a nested-dissection order made
+from the mesh positions, which fills the factor less than SuperLU's minimum degree. With plain partial pivoting the
+fill-reducing ordering was lost. First order without a layer took this factorization on 2026-12-23: its results no longer agree with the
+earlier ones bit for bit. On well-conditioned problems they agree within the registered 1e-10 (largest measured difference 1.7e-13).
+On ill-conditioned ones both are less accurate and differ by more: 2.6e-9 for a radiation problem in a box of about 1/1000 of a
+wavelength, and more than 1e-6 at lower frequencies. Each second-order solve with the symmetric-mode factor takes one step of iterative
+refinement: without it, flat second-order meshes (1:100) lost two to three digits at some frequencies. When the symmetric-mode factor meets an exact zero pivot, has a pivot at rounding level of the largest, or a
+check solve has a backward error above 1e-10 (measured 8e-16 to 6e-15 on well-conditioned problems, 1e-11 on flat second-order elements), the matrix is factored again with
+partial pivoting in SuperLU's minimum-degree ordering: without pivoting, a matrix can meet a zero pivot under one platform's
+floating-point order and not another's. The fallback is tested by injecting the failure; it has not been observed on Linux.
 
 The second-order criteria were registered before the second-order code.
 
@@ -257,7 +261,10 @@ port's single-mode band. Given modes, it takes the TEM ports of `solve_modal_por
 The system is affine in the coefficient functions 1, −k0², −ik0 and −iβ_p(k0), where
 β_p = √(k0² − (π/a)²) for a TE10 port. At each sample frequency, one factorization gives
 the field and its k0-derivative for every drive (multipoint Hermite moment matching).
-Their real and imaginary parts form a real orthonormal basis V, and the reduced system is
+Their real and imaginary parts form a real orthonormal basis V; a part is left out only when
+the relative residual the model keeps without it is at most a hundredth of
+`relative_tolerance` (before 2026-12-23, when it was below 1e-10 of its field, which could stop a
+sweep above its tolerance). The reduced system is
 the congruence VᵀA(k0)V. This keeps it complex symmetric, so S = Sᵀ to rounding, and keeps
 the semidefinite structure of every term. The samples start at the two ends and the middle
 of the requested frequencies. The greedy then adds the frequency where the relative
@@ -379,12 +386,13 @@ layer is the anisotropic medium ε = μ = Λ, Λ = diag(s_y s_z/s_x, s_x s_z/s_y
 
 - ∫ (Λ⁻¹ ∇×E)·∇×F − k0² (ΛE)·F dV in the layer; the system stays complex symmetric.
 - Tetrahedra with every vertex in the inner box keep the exact matrices; the others are integrated
-  with the Grundmann–Moeller degree-5 rule. The PML system is factored in SuperLU's symmetric mode,
-  with the partial-pivoting fallback of the second-order system.
+  with the Grundmann–Moeller degree-5 rule. The PML system is factored in SuperLU's symmetric mode
+  and the same order, with the partial-pivoting fallback of the second-order system.
 - The layer's tetrahedra must be vacuum, its outer faces are perfect conductors, and ports and
   absorbing faces must lie in the inner box. Otherwise the call is refused.
-- `pml=None` (the default) runs the unchanged code: its results are bit-identical to those before
-  the layer existed (sha256 of nine result sets, OpenBLAS Haswell and SkylakeX).
+- `pml=None` (the default) never runs the layer's code: when the layer was added its results stayed bit-identical
+  (sha256 of nine result sets, OpenBLAS Haswell and SkylakeX). Since the factorization of 2026-12-23 they agree with those
+  within the registered 1e-10 on well-conditioned problems.
 - Not offered: modal ports, `sweep_scattering_3d` (the layer is not affine in k0), media inside the
   layer, and `solver="gmres"`: the layer with GMRES is refused with a ValueError, because the
   auxiliary-space preconditioner is built from K + k0² M_|ε| without the layer and is not validated with it.

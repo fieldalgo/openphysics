@@ -27,6 +27,7 @@ from ._nedelec2_3d import TET_EDGES as _P2_EDGES, TET_FACES as _P2_FACES, VOLUME
 from ._nedelec2_3d import VOLUME_WEIGHTS as _P2_WEIGHTS, local_functions as _p2_functions
 from ._pivot_check import pivots_accepted as _pivots_accepted
 from .acoustics3d import PMLBox
+from .core.dissection import backward_error as _backward_error, dissected_factor
 from .core.spaces import TET_LOCAL_EDGES as _LOCAL_EDGES
 from .core.tets import tet_gradients as _tet_gradients
 from .edge3d import assemble_curlcurl_3d as _assemble_curlcurl_3d, assemble_edge_mass_3d as _assemble_edge_mass_3d
@@ -227,28 +228,17 @@ def nedelec2_system(space, k0, eps, layer):
     return (system + nedelec2_layer_matrix(space, k0, layer)).tocsr()
 
 
-def _backward_error(matrix, lu):
-    """Backward error of ``lu`` on A x = A v with v_k = exp(i k) (max norms); inf for a non-finite x."""
-    v = np.exp(1j * np.arange(matrix.shape[0]))
-    b = matrix @ v
-    x = lu.solve(b)
-    if not np.all(np.isfinite(x)):
-        return np.inf
-    scale = abs(matrix).sum(axis=1).max() * np.abs(x).max() + np.abs(b).max()
-    return float(np.abs(matrix @ x - b).max() / scale)
-
-
-def symmetric_factor(matrix):
+def symmetric_factor(matrix, points, groups=None):
     """SuperLU's factor of a complex-symmetric CSC ``matrix`` in symmetric mode (diagonal pivots preferred,
     threshold 0.01), or, when that factor meets an exact zero pivot (RuntimeError), fails the pivot test or
     has a backward error above ``SYMMETRIC_BACKWARD_ERROR`` on its check solve, the factor with partial pivoting
     in the same ordering. Without pivoting a matrix can meet a zero pivot on one platform's floating-point order
-    and not on another's. When the symmetric factor is accepted it is returned unchanged; a RuntimeError of the
-    partial-pivoting factor propagates."""
-    try:
-        lu = _splu(matrix, permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.01, options={"SymmetricMode": True})
-    except RuntimeError:
-        lu = None
-    if lu is not None and _pivots_accepted(matrix, lu) and _backward_error(matrix, lu) <= SYMMETRIC_BACKWARD_ERROR:
-        return lu
-    return _splu(matrix, permc_spec="MMD_AT_PLUS_A")
+    and not on another's. The symmetric factor eliminates in the order ``core.dissection`` makes from the
+    positions ``points`` (N, 3) of the unknowns (``groups``: those at one point); partial pivoting keeps
+    SuperLU's minimum degree. With ``groups`` (second order) the symmetric factor's solves take one step of
+    iterative refinement (``core.dissection``). First order loses less and stays without it: with it the greedy of
+    ``sweep_scattering_3d`` needs one sample, a whole factorization, more on the coaxial section of its tests.
+    A RuntimeError of the partial-pivoting factor propagates."""
+    lu = dissected_factor(_splu, matrix, points, groups, SYMMETRIC_BACKWARD_ERROR, refine=groups is not None,
+                          accepted=_pivots_accepted)
+    return _splu(matrix, permc_spec="MMD_AT_PLUS_A") if lu is None else lu

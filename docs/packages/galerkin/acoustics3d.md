@@ -111,8 +111,28 @@ coefficients vary inside the element. Velocity faces touching a layer are integr
 with the 7-point Radon rule of degree 5: weight 9/40 at the centroid, (155 − √15)/1200 at
 the three permutations of ((6 − √15)/21, (6 − √15)/21, (9 + 2√15)/21), and (155 + √15)/1200
 at those of ((6 + √15)/21, (6 + √15)/21, (9 − 2√15)/21), in barycentric coordinates with
-weights summing to 1. Without `pml` the matrices and
-the solution are bit-for-bit those of the code before the PML.
+weights summing to 1. Without `pml` the matrices are bit-for-bit those of the code before the
+PML. The solution was too until 2026-12-23; since then, on all but small or slender meshes, it
+changes by rounding.
+
+The largest measured differences, relative to the largest pressure, are
+8.2e-11 in the tests, except the narrow ducts of R3-C5 on their finest meshes at 1 kHz: 1.0e-9 with
+the rigid end and 2.3e-10 with the anechoic one in P2, 3.8e-10 with the rigid end in P1. The
+criterion registered for the change, 1e-10, is **registered, not met** there. Those meshes sit on
+the rounding floor of the previous solve (below): against an iteratively refined solution the
+previous one is off by 1.0e-9, 2.1e-10 and 3.8e-10, the new one by 3.1e-11, 1.4e-11 and 5.5e-12.
+
+The direct solve factors the complex-symmetric matrix with diagonal pivots, in a
+nested-dissection order made from the mesh positions: always with `pml`, and without it from a
+certain mesh size on (a cube of 13 first-order or 7 second-order cells a side; the cells are
+counted along each axis, whatever their shape). On smaller or more slender meshes making the order takes longer than it saves, and the
+factor and the solution stay bit-for-bit those of before. A factor with a zero or rounding-sized
+pivot, or with a backward error above 1e-10 on a check solve, is made again with SciPy's default
+ordering and partial pivoting. Each solve with the accepted factor takes one step of iterative
+refinement: without it some frequencies away from any resonance lost two to three digits.
+Within about 1e-13 of a computed eigenfrequency, rounding decides whether a solve is refused as
+singular, with either order: of 49 such frequencies on a first-order box of 15,525 nodes, the
+former order refused 24 and this one 19. A solution returned there is not accurate.
 
 ## Validation
 
@@ -554,6 +574,8 @@ threshold.
   with the nodes renumbered moves the field by 4.3e-10 of its peak, against an error of 1.1e-9 (a ratio of 0.4:
   the same order, not larger than the error). The lossless solve on the same meshes rises the same way, 3.4e-10 to 4.1e-9. At 10 kHz, where the error
   is 1.5e-8 at k = 8, the orders are 2.99 and 2.98. The 1 kHz order cannot be measured on this ladder.
+  With the factorization order of 2026-12-23 the k = 8 errors at 1 kHz are 6.1e-10 and 1.6e-10 (orders −3.13 and 0.44,
+  against ≥ 2.8): the verdict above is unchanged.
 - **P1.** The max-norm orders rise along the ladder (1.59, 1.63, 1.70, 1.74 at 1 kHz, rigid) and stay below 1.8
   at k = 16. Post hoc, rigid end: the RMS nodal error converges at order 1.94–2.02 at both frequencies, and the
   largest error sits at a corner node of the far end, on two side walls. That locates the lag; no test here shows
