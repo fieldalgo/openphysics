@@ -28,6 +28,8 @@ current. Conductors are named groups of elements carrying a total current I (A),
 distributed as a uniform current density I/S over their meridional or cross-sectional
 area S (one turn). See docs/packages/galerkin/magnetostatics.md.
 """
+import hashlib
+import threading
 from collections.abc import Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
@@ -354,14 +356,14 @@ def _ray_integrals(a, b, kmax):
         xs, as_ = x[small], a[small]
         order = np.argsort(-np.abs(xs), kind="stable")
         ratio = -xs[order]
-        size = np.abs(ratio)
+        falling = -np.abs(ratio)
         ordered = np.zeros((len(xs), kmax + 1))
         power = np.ones_like(xs)
         count = len(xs)
         for n in range(56):                               # 0.5^56 < 1.4e-17
             # The sums stay above 1/(1.5 (kmax + 1)), so a term below 1e-18 (kmax <= 3) no longer changes them: only
             # the leading rows, those of larger |x|, go on. The sums are those of all 56 terms bit for bit.
-            count = int(np.count_nonzero(size[:count]**n > 1e-18))
+            count = count if n == 0 else int(np.searchsorted(falling[:count], -1e-18**(1.0/n)))
             if not count:
                 break
             power = power[:count]
@@ -381,7 +383,26 @@ def _ray_integrals(a, b, kmax):
     return out
 
 
+#: the axisymmetric masses of the last meshes, by content (``_inverse_radius_mass``)
+_masses, _mass_lock = {}, threading.Lock()
+
+
 def _inverse_radius_mass(nodes, triangles):
+    """``_inverse_radius_mass_of`` a mesh, read-only; the last few meshes' are kept, so solves on one mesh make it once."""
+    key = hashlib.sha256(np.ascontiguousarray(nodes).tobytes() + np.ascontiguousarray(triangles).tobytes()).digest(), nodes.shape
+    with _mass_lock:
+        found = _masses.get(key)
+    if found is None:
+        found = _inverse_radius_mass_of(nodes, triangles)
+        found.flags.writeable = False
+        with _mass_lock:
+            _masses[key] = found
+            while len(_masses) > 4:
+                _masses.pop(next(iter(_masses)))
+    return found
+
+
+def _inverse_radius_mass_of(nodes, triangles):
     """(M,3,3) ``int_T phi_i phi_j / r dr dz`` of P1 triangles in r >= 0.
 
     Entries of a vertex on the axis r = 0 are set to 0 (that unknown is held at 0; the
