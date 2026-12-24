@@ -42,15 +42,17 @@ def test_a_thin_plate_counts_its_volume_at_cells_of_its_thickness(t, h):
     assert excess == pytest.approx(want, rel=0.05)
 
 
-@pytest.mark.parametrize("solid", [single_box((0, 0, 0), (20, 20, 5)), slotted_block(0.5)],
+@pytest.mark.parametrize("solid, area", [(single_box((0, 0, 0), (20, 20, 5)), 1200.0),
+                                         # the block's 2400, the slot's two walls and floor in, its mouths out
+                                         (slotted_block(0.5), 2400.0 + 2 * 10 * 20 - 2 * 0.5 * 10)],
                          ids=["thick block", "slot of air"])
-def test_no_thin_wall_adds_nothing(solid):
+def test_no_thin_wall_adds_nothing(solid, area):
     """A 5 mm plate at size 2 is no thin wall; a 0.5 mm slot is air between thick prongs, not a wall
-    (its sides' inward normals point apart)."""
+    (its sides' inward normals point apart). The count is the volume and surface terms alone."""
     plc = cad_mesh.Plc(solid)
     assert cad_mesh.thin_wall_excess(plc, "A", 2.0) == (0.0, 0)
     got, _ = estimate(solid, 2.0)
-    assert got == pytest.approx(TETRAHEDRA_PER_VOLUME * plc.measures["A"]["volume"] / 8)
+    assert got == pytest.approx(4.734 * plc.measures["A"]["volume"] / 8 + 2.415 * area / 4)
 
 
 def test_a_wall_at_the_threshold_is_not_thin():
