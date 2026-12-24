@@ -19,6 +19,8 @@ Pre-registered criteria:
       is not run.
 The old query stays below as a private reference, so nothing is stored.
 """
+from collections import Counter
+
 import numpy as np
 import pytest
 from scipy.spatial import Delaunay, cKDTree
@@ -351,6 +353,9 @@ def test_the_boundary_triangles_give_the_verdict_of_all_pairs():
         some = triangles._boundary_triangles(t, det, counts, slots)
         verdict = triangles._interiors_overlap(q, centers, radii)
         assert triangles._interiors_overlap(q, centers, radii, chosen=some, block=int(rng.integers(1, 40))) == verdict, trial
-        assert some is None or len(some) <= len(t)
+        if some is not None:
+            uses = Counter(frozenset((int(one[i-1]), int(one[i]))) for one in t for i in range(3))
+            assert some.tolist() == [k for k, one in enumerate(t)
+                                     if any(uses[frozenset((int(one[i-1]), int(one[i])))] == 1 for i in range(3))]
         verdicts[make].append(verdict)
     assert all(0.1 < np.mean(v) < 0.9 for v in verdicts.values()), {k.__name__: np.mean(v) for k, v in verdicts.items()}
