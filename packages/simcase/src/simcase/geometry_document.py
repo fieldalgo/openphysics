@@ -1247,6 +1247,97 @@ def any_members(value, where: str):
     raise GeometryError(f'{where}: under "any" expected a list of selections, got {shown}', code="E-VALUE-FORM")
 
 
+def empty_members(comp, expr, kind: str, resolve, at: str = ""):
+    """The members of every ``any`` of ``expr`` that match nothing, as ``(where it stands, the member)``.
+    ``expr`` has been resolved as a ``kind`` ("region" or "boundary") without a refusal, and
+    ``resolve(expr, kind)`` gives the set of a part of it. An ``any`` is searched also under ``any``, ``of``
+    and ``between``; a member that names a selection is not opened, since that selection answers for its own
+    members, and it may be empty when it is marked ``optional``."""
+    if isinstance(expr, str):
+        return
+    (k, v), = expr.items()
+    if k == "of":
+        yield from empty_members(comp, v, "region", resolve, f"{at}.of")
+    elif k == "between":
+        for i, e in enumerate(v):
+            if e != "exterior":
+                yield from empty_members(comp, e, "region", resolve, f"{at}.between[{i}]")
+    elif k == "any":
+        for i, e in enumerate(v):
+            inner = list(empty_members(comp, e, kind, resolve, f"{at}.any[{i}]"))
+            yield from inner
+            if inner or resolve(e, kind):
+                continue
+            named = comp.selections.get(e) if isinstance(e, str) else None
+            if named is None or kind not in named or not named.get("optional", False):
+                yield f"{at}.any[{i}]", e
+
+
+def refuse_empty(comp, expr, kind: str, chosen, resolve, names, where: str, path: str | None = None,
+                 optional: bool | None = False) -> list:
+    """Refuse a resolved selector that matches nothing, whole or in one member of an ``any``: a misspelled part
+    name is known only by that. ``optional`` is the selection's own flag, which allows both; None for a
+    selector without one (``mesh.controls``), whose caller refuses the empty whole itself. ``names`` are the
+    boundary names of the evaluated geometry, given by a call, and ``where`` opens the words. Returns what an
+    ``optional`` allowed, as ``(path, words)``, for ``I-SELECTION-EMPTY``."""
+    found = [(at[len(kind) + 2:], f"{path}{at}", member)
+             for at, member in empty_members(comp, expr, kind, resolve, f".{kind}")]
+    if optional:
+        if not chosen:
+            return [(path, f"{where} selects nothing{_known(comp, expr, names)}; \"optional\": true allows it")]
+        return [(at, f"{where}: {short}, {written(member)}, selects nothing{_known(comp, member, names)}; "
+                 '"optional": true allows it') for short, at, member in found]
+    if found:
+        short, at, member = found[0]
+        raise GeometryError(f"{where}: {short}, {written(member)}, selects nothing{_known(comp, member, names)}. "
+                            + _MAY_BE_ABSENT[optional is None], path=path and at, code="E-SELECTION-UNKNOWN")
+    if not chosen and optional is not None:
+        raise GeometryError(f"{where} selects nothing", path=path)
+    return []
+
+
+def empty_selection_notes(model) -> list:
+    """I-SELECTION-EMPTY: each selection, boundary tag or member of an ``any`` that matches nothing and that
+    ``"optional": true`` allows. Only a component that uses the flag is evaluated for it; one that is refused
+    says so itself."""
+    out = []
+    for name, comp in model.components.items():
+        if not any(sel.get("optional", False) for sel in [*comp.selections.values(),
+                                                          *(e["select"] for e in comp.boundary_tags)]):
+            continue
+        if comp.dimension == "3d":
+            from .geometry_engine3d import display_complex3d as evaluated
+        else:
+            from .geometry_engine import evaluate as evaluated
+        try:
+            absent = evaluated(model, name).absent
+        except GeometryError:
+            continue
+        out += [Diagnostic("I-SELECTION-EMPTY", path, words) for path, words in absent]
+    return out
+
+
+#: how a document says that a member may match nothing, by whether the selector has no flag of its own
+_MAY_BE_ABSENT = {False: 'If it may be absent, give the selection "optional": true',
+                  True: 'If it may be absent, name it in the component\'s selections with "optional": true and list '
+                        "that name"}
+
+
+def _known(comp, member, names) -> str:
+    """The names a dotted member could have meant, for its refusal."""
+    if isinstance(member, dict):
+        member = member.get("provenance", "")
+    if not isinstance(member, str) or "." not in member:
+        return ""
+    head = member.split(".", 1)[0]
+    own = sorted(n for n in names() if n.split(".", 1)[0] == head)
+    if own:
+        return f"; the names of {head!r} here are " + ", ".join(own[:12]) + (", ..." if len(own) > 12 else "")
+    if head != "domain" and all(f.id != head for f in comp.features):
+        return f"; {head!r} is not a feature id of the component"
+    return f"; {head!r} has no boundary here"
+
+
 def _expr_keys(expr, path: str):
     """Validate a selector expression's syntax and return the string names it mentions."""
     if isinstance(expr, str):

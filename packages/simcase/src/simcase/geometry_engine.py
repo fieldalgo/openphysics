@@ -35,7 +35,8 @@ from fractions import Fraction
 from functools import cmp_to_key
 from math import isqrt
 
-from .geometry_document import _MISSING, Component, Feature, GeometryError, GeometryModel, _pick, any_members, written
+from .geometry_document import (_MISSING, Component, Feature, GeometryError, GeometryModel, _pick, any_members, refuse_empty,
+                                written)
 
 ZERO = Fraction(0)
 
@@ -731,6 +732,7 @@ class RegionComplex:
     _dcel: object = field(default=None, repr=False)
     _handoff: object = field(default=None, repr=False)      # the polylines of the last to_domain
     _component: object = field(default=None, repr=False)    # the parsed Component, for select()
+    absent: list = field(default_factory=list, repr=False)  # (path, words) of what "optional" let match nothing
 
     def region_names(self) -> list[str]:
         """The surviving regions in feature order, the background last (the 0.2 route's order)."""
@@ -764,12 +766,14 @@ class RegionComplex:
         if where is None:
             where = f"mesh.controls: select {written(expr)}"      # the select as the document writes it
         try:
-            return "region", frozenset(_resolve_region(self, comp, expr, where, ()))
+            kind, chosen = "region", frozenset(_resolve_region(self, comp, expr, where, ()))
         except GeometryError as region_error:
             try:
-                return "boundary", frozenset(_resolve_boundary(self, comp, expr, where, ()))
+                kind, chosen = "boundary", frozenset(_resolve_boundary(self, comp, expr, where, ()))
             except GeometryError:
                 raise region_error from None
+        _refuse_empty(self, comp, expr, kind, chosen, where, optional=None)
+        return kind, chosen
 
     def is_exterior(self, cell: int | None) -> bool:
         """The exterior for the mesh: outside the domain, or a void cell."""
@@ -1440,12 +1444,32 @@ def _default_tags(rc: RegionComplex) -> None:
 def _apply_boundary_tags(rc: RegionComplex, comp: Component) -> None:
     exterior = set(rc.exterior_curves())
     tagged: set[int] = set()
-    for entry in comp.boundary_tags:
+    sides = {rc.curves[i].tag for i in exterior}      # before any entry takes an edge
+    for n, entry in enumerate(comp.boundary_tags):
         tag = entry["tag"]
-        for i in _resolve_boundary(rc, comp, entry["select"]["boundary"], f"boundary_tags {tag!r}", ()):
+        chosen = _resolve_boundary(rc, comp, entry["select"]["boundary"], f"boundary_tags {tag!r}", ())
+        _refuse_empty(rc, comp, entry["select"]["boundary"], "boundary", chosen,
+                      f"component {comp.name!r}: boundary_tags[{n}] {tag!r}",
+                      f"geometry.components.{comp.name}.boundary_tags[{n}].select",
+                      entry["select"].get("optional", False), sides)
+        for i in chosen:
             if i in exterior and i not in tagged:
                 rc.curves[i].tag = tag
                 tagged.add(i)
+
+
+def _refuse_empty(rc, comp: Component, expr, kind: str, chosen, where: str, path: str | None = None,
+                  optional: bool | None = False, taken=frozenset()) -> None:
+    """``refuse_empty`` of the geometry document on this complex, which keeps what an ``optional`` allowed. A name
+    in ``taken`` counts as matched: a side whose edges or faces earlier ``boundary_tags`` entries took."""
+    def resolve(e, k):
+        if k == "boundary" and isinstance(e, str) and e in taken:
+            return taken
+        if taken and isinstance(e, dict) and "any" in e:
+            return set().union(*(resolve(m, k) for m in e["any"]))
+        return (_resolve_region if k == "region" else _resolve_boundary)(rc, comp, e, where, ())
+    rc.absent += refuse_empty(comp, expr, kind, chosen or resolve(expr, kind), resolve,
+                              lambda: {p for f in rc.curves for p in f.provenance}, where, path, optional)
 
 
 def _resolve_selections(rc: RegionComplex, comp: Component) -> dict:
@@ -1454,8 +1478,8 @@ def _resolve_selections(rc: RegionComplex, comp: Component) -> dict:
         kind = "region" if "region" in sel else "boundary"
         resolve = _resolve_region if kind == "region" else _resolve_boundary
         chosen = resolve(rc, comp, sel[kind], f"selection {name!r}", (name,))
-        if not chosen and not sel.get("optional", False):
-            raise GeometryError(f"component {comp.name!r}: selection {name!r} selects nothing")
+        _refuse_empty(rc, comp, sel[kind], kind, chosen, f"component {comp.name!r}: selection {name!r}",
+                      f"geometry.components.{comp.name}.selections.{name}", sel.get("optional", False))
         out[name] = (kind, frozenset(chosen))
     return out
 
