@@ -104,7 +104,13 @@ export function createShellView(ctx){
  }
  function edit(fn,announce=''){
   try{doc=fn(doc);message=announce;check();}
-  catch(e){say(e.message,'error');render();}
+  catch(e){say(e.message,'error');keepTyped(render);}
+ }
+ /** Draws the page again after a refused Apply with what the user had typed, ticked and chosen still in the settings. */
+ function keepTyped(draw){
+  const fields=()=>[...$('inspector').querySelectorAll('input[name],select[name]')],before=fields().map(n=>[n.name,n.value,n.checked]);
+  draw();const after=fields();
+  if(after.length===before.length&&after.every((n,i)=>n.name===before[i][0]))after.forEach((n,i)=>{n.value=before[i][1];n.checked=before[i][2];});
  }
  /** A run belongs to the document it was started from (`opened`): when another is open at its end, its result is dropped.
   *  Its refusal is put at a row only while the document still has the values (`doc`) that were run. */

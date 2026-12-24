@@ -94,7 +94,7 @@ export function entryOf(doc){
  const newer=LAMINATE_KEYS.find(k=>k in e)??(isObject(doc.study)&&doc.study.type==='ply_discount'?'ply_discount':null);
  if(newer)fail(`Studio does not show named laminates or ply failure yet: this document uses ${JSON.stringify(newer)}. Run it with simcase; the file is unchanged.`);
  for(const [side,held] of Object.entries(isObject(e.held)?e.held:{}))for(const [c,v] of Object.entries(isObject(held)?held:{}))
-  if(typeof v!=='string')fail(`Studio shows a held value as a number with its unit, such as "0.1 mm": held.${side}.${c} of this document is ${JSON.stringify(v)}. Run it with simcase; the file is unchanged.`);
+  if(typeof v!=='string')fail(`A held value is a number with its unit, written as one text such as "0.1 mm" or "5 deg": held.${side}.${c} of this document is ${JSON.stringify(v)}. Correct it in the file; simcase does not read it either.`);
  return {name,e,path:`physics.${name}`};
 }
 export const kindOf=doc=>{try{return entryOf(doc).e.type;}catch{return null;}};
