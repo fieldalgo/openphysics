@@ -366,6 +366,74 @@ def crack_tip_block(mesh, solved, inputs, crack, tip):
                'loads_checked': bool(r.loads_checked)}
 
 
+#: an estimated error of K_I above this is warned about; it is low enough that no error above 5 % went unseen
+CRACK_ERROR_WARNED = 0.042
+#: the grid the warning names is to bring the estimate to this
+CRACK_ERROR_AIM = 0.03
+CRACK_GRID = 'W-CRACK-GRID'
+
+
+def shorter_side_of_tip(crack):
+    """``(cells, their size)`` along the crack line, in the crack or in the width ahead of it, whichever has fewer."""
+    along = 0 if crack['direction'][0] else 1
+    return min(crack['steps'], crack['grid'][along] - crack['steps']), float(crack['spacing'][along])
+
+
+def crack_error_estimate(mesh, stress, crack, tip, *, poisson_ratio, plane):
+    """Estimated part by which the grid makes K_I too low.
+
+    The energy of the difference between each triangle's stress and its nodal average, over the energy of the stress,
+    in the disc around the tip that reaches the mouth or the far side, whichever is nearer. In plane strain the
+    average hides part of the locking of these triangles as nu approaches 0.5; the last factor, fitted to closed-form
+    cases, adds it."""
+    tri, nu = np.asarray(mesh.triangles), float(poisson_ratio)
+    corners = np.asarray(mesh.nodes, dtype=float)[tri]
+    a, b = corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0]
+    area = np.abs(a[:, 0] * b[:, 1] - a[:, 1] * b[:, 0]) / 2
+    s = np.asarray(stress, dtype=float)[:, :3]
+    s = s / (np.abs(s).max() or 1.0)
+    weight, average = np.zeros(len(mesh.nodes)), np.zeros((len(mesh.nodes), 3))
+    for corner in tri.T:
+        np.add.at(weight, corner, area)
+        np.add.at(average, corner, area[:, None] * s)
+    off = (average / weight[:, None])[tri] - s[:, None]
+    ratio = nu / (1 - nu) if plane == 'strain' else nu             # plane strain is plane stress with nu / (1 - nu)
+
+    def energy(v):
+        return v[..., 0] ** 2 + v[..., 1] ** 2 - 2 * ratio * v[..., 0] * v[..., 1] + 2 * (1 + ratio) * v[..., 2] ** 2
+    cells, size = shorter_side_of_tip(crack)
+    reach = cells * size
+    near = np.linalg.norm(corners.mean(axis=1) - mesh.nodes[tip], axis=1) < reach
+    whole = float((energy(s) * area)[near].sum())
+    if not whole > 0:
+        return 0.0
+    between = (off + np.roll(off, 1, axis=1)) / 2                  # at the middles of the edges, exact for a square
+    locking = 1.3 * (1 / np.sqrt(1 - 2 * nu) - 1) / cells if plane == 'strain' and nu > 0 else 0.0
+    return float((energy(between).mean(axis=1) * area)[near].sum()) / whole * (1 + locking)
+
+
+def warn_crack_grid(doc, mesh, solved, inputs, crack, tip):
+    """``W-CRACK-GRID`` where the grid is too coarse for the K_I of the document's edge crack."""
+    from physmat.units import Diagnostic
+    nu, plane = float(inputs['poisson_ratio']), inputs['plane']
+    error = crack_error_estimate(mesh, solved.stress, crack, tip, poisson_ratio=nu, plane=plane)
+    if not error > CRACK_ERROR_WARNED:
+        return
+    cells, _size = shorter_side_of_tip(crack)
+    times = int(np.ceil(error / CRACK_ERROR_AIM))
+    nx, ny = (times * int(n) for n in crack['grid'])
+    much = f'about {100 * error:.2g} %' if error < 0.5 else 'by about half or more'
+    text = (f'K_I at the crack tip is {much} too low, and J twice as far: the shorter of the crack '
+            f'and the width ahead of it has {cells} cell{"s" * (cells > 1)}. ')
+    if plane == 'strain' and nu > 0.4:
+        text += f'These triangles are also too stiff in plane strain at a poisson_ratio of {nu:g}. '
+    text += f'About [{nx}, {ny}] brings the error below 5 %'
+    if 2 * nx * ny > MAX_TRIANGLES:
+        text += (f', but the limit is {MAX_TRIANGLES:,} triangles: shorten the body along the load where the ends do not '
+                 'matter, or do not use these values')
+    doc.diagnostics.append(Diagnostic(CRACK_GRID, 'mesh.subdivision_count', text))
+
+
 # -- validation (format 0.3) ----------------------------------------------------------------------
 
 def rigid_modes_fixed(fixed):
@@ -870,6 +938,7 @@ def run_mechanics(doc, verbose=True, *, mesh_limits=None):
     extra = None
     if crack is not None:
         extra = {'crack_tip': crack_tip_block(mesh, solved, inputs, crack, tip)[1]}
+        warn_crack_grid(doc, mesh, solved, inputs, crack, tip)
     solve_time = time.perf_counter()-start
     fixed = inputs['prescribed_displacement']
     arrays = result_arrays(mesh, solved, fixed, thermal=thermal, heat=heat,
