@@ -103,8 +103,9 @@ class AcousticPressure3DResult(ResultSurface):
     With a MovingFrame in ``porous_regions``, else None or 0: frame_displacement (N, 3) m, nan off the frames, and
     frame_dissipation (W), the part of porous_dissipation that is lost in the frame's own damping.
 
-    ``cell_error`` estimates the relative error of the pressure (root mean square) from cells that are too large for the waves, and
-    ``largest_fluid_cell_error`` the largest part of it that one fluid makes alone: above the first, the parts of several fluids cancel in it.
+    ``wave_speed_error`` estimates the part of the relative error of the pressure (root mean square) that comes from waves running too fast in large
+    cells. It is not the whole error: necks, slits, holes and edges need cells of their own across them and are not in it.
+    ``largest_fluid_wave_speed_error`` is the largest part of it that one fluid makes alone: above the first, the parts of several fluids cancel in it.
     Both are None with a MovingFrame, which is not judged."""
 
     acoustic_pressure: np.ndarray
@@ -116,13 +117,13 @@ class AcousticPressure3DResult(ResultSurface):
     node_origin: np.ndarray = None
     frame_displacement: np.ndarray = None
     frame_dissipation: float = 0.0
-    cell_error: float | None = None
-    largest_fluid_cell_error: float | None = None
+    wave_speed_error: float | None = None
+    largest_fluid_wave_speed_error: float | None = None
 
     BASIS = "3d"
     UNITS = MappingProxyType({"acoustic_pressure": "Pa", "porous_dissipation": "W", "interior_impedance_dissipation": "W",
                               "interior_transfer_impedance": "Pa s/m", "frame_displacement": "m", "frame_dissipation": "W",
-                              "cell_error": "1", "largest_fluid_cell_error": "1"})
+                              "wave_speed_error": "1", "largest_fluid_wave_speed_error": "1"})
 
 
 class AcousticDispersionWarning(UserWarning):
@@ -936,7 +937,7 @@ def solve_acoustic_pressure_3d(mesh, *, frequency, mass_density, speed_of_sound,
         return AcousticPressure3DResult(
             acoustic_pressure=p, porous_dissipation=0.0 if fluids is None else _porous_dissipation(linear, quad, fluids, p, omega),
             interior_impedance_dissipation=lost, interior_transfer_impedance=layers, interior_impedance_faces=cut.faces,
-            cells=cut.cells, node_origin=cut.origin, cell_error=error[0], largest_fluid_cell_error=error[1])
+            cells=cut.cells, node_origin=cut.origin, wave_speed_error=error[0], largest_fluid_wave_speed_error=error[1])
     free = np.flatnonzero(~fixed)
     rhs = rhs - system @ p
     if solver == "gmres":
@@ -953,7 +954,7 @@ def solve_acoustic_pressure_3d(mesh, *, frequency, mass_density, speed_of_sound,
         p[free] = sol
         error = judge(p, None)
         p.flags.writeable = False
-        return AcousticPressure3DResult(acoustic_pressure=p, cell_error=error[0], largest_fluid_cell_error=error[1])
+        return AcousticPressure3DResult(acoustic_pressure=p, wave_speed_error=error[0], largest_fluid_wave_speed_error=error[1])
     nodes = linear.nodes if quad is None else quad.nodes
     p[free], factor = _solve_direct(system[free][:, free].tocsc(), rhs[free], nodes[free], pml is not None)
 
@@ -963,7 +964,7 @@ def solve_acoustic_pressure_3d(mesh, *, frequency, mass_density, speed_of_sound,
         return change
     error = judge(p, again)
     p.flags.writeable = False
-    return AcousticPressure3DResult(acoustic_pressure=p, cell_error=error[0], largest_fluid_cell_error=error[1], porous_dissipation=0.0 if fluids is None else
+    return AcousticPressure3DResult(acoustic_pressure=p, wave_speed_error=error[0], largest_fluid_wave_speed_error=error[1], porous_dissipation=0.0 if fluids is None else
                                     _porous_dissipation(linear, quad, fluids, p, omega))
 
 

@@ -582,7 +582,7 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
                         layers = {} if not cloths else {"interior_impedances": {**kwargs["interior_impedances"], **{
                             plates.SCREEN_TAG + name: screens.impedance(entry, float(fj)) for name, entry in cloths.items()}}}
                         solved = solve_acoustic_pressure_3d(solve_mesh, frequency=float(fj), **{**kwargs, **layers})
-                    errors.append((solved.cell_error, solved.largest_fluid_cell_error))
+                    errors.append((solved.wave_speed_error, solved.largest_fluid_wave_speed_error))
                     if moves:
                         extra["frame_dissipation"][j] = solved.frame_dissipation
                         corners = frames.AtVertices(solved, opened, solve_mesh.tets if solved.cells is None else solved.cells)
@@ -629,7 +629,7 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
                                     {name: extra["hole_velocity"][name]})
         if holes or cloths or sheets:                                        # both sides are saved, under the mesh's own tags
             mesh = plates.opened3d(plates.tagged3d(mesh, p, path), p, path).linear
-        response = {"frequency": f, "acoustic_pressure": pressure, "cell_error": errors, **extra}
+        response = {"frequency": f, "acoustic_pressure": pressure, "wave_speed_error": errors, **extra}
     else:
         try:
             with noted(doc, AcousticCellsWarning, WAVES):
@@ -844,8 +844,8 @@ class AcousticPressure3DRunResult(_AcousticResult):
                              "maximum_acoustic_pressure_node": int(node[j]),
                              "maximum_acoustic_pressure_position": results_common.tagged_array(
                                  self.mesh.nodes[int(node[j])], "position"),
-                             "cell_error": self.response["cell_error"][j][0],
-                             "largest_fluid_cell_error": self.response["cell_error"][j][1], **added(j)}
+                             "wave_speed_error": self.response["wave_speed_error"][j][0],
+                             "largest_fluid_wave_speed_error": self.response["wave_speed_error"][j][1], **added(j)}
                             for j, fj in enumerate(self.frequency)]})
 
 

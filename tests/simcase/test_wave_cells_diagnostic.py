@@ -28,7 +28,7 @@ def test_a_duct_at_high_frequencies(tmp_path):
     data = example("acoustic_duct")
     result, found = notes(data, WAVES)
     rows = result.summary()["frequencies"]
-    assert not found and all(0 < r["cell_error"] < .1 and r["largest_fluid_cell_error"] == pytest.approx(r["cell_error"]) for r in rows)
+    assert not found and all(0 < r["wave_speed_error"] < .1 and r["largest_fluid_wave_speed_error"] == pytest.approx(r["wave_speed_error"]) for r in rows)
     high = example("acoustic_duct", frequency={"unit": "Hz", "values": [200, 1000, 1200]})
     result, [note] = notes(high, WAVES)
     assert note.path == "mesh.element_size" and "at 1200 Hz" in note.message and "2 of the frequencies are above the limit" in note.message
@@ -44,7 +44,7 @@ def test_high_modes_of_a_room():
     assert not notes(data, WAVES)[1]
     data["mesh"]["element_size"] = "100 mm"
     [note] = notes(data, WAVES)[1]
-    assert "modes, from mode" in note.message and "at most about" in note.message
+    assert "modes, from mode" in note.message and "is up to about" in note.message
 
 
 @pytest.mark.parametrize("name, drive", [("eddy_current_coaxial_line", None), ("induction_rod_in_solenoid", None),
