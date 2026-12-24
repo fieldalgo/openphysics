@@ -4,11 +4,11 @@
 
 [Documentation home](../../README.md) · [Experimental workspace](workspace.md#dimensioned-cad-documents) · [Version 15](cad_document_v15.md) · [Version 13](cad_document_v13.md) · [Version 7](cad_document_v7.md) · [Support](cad_support.md)
 
-**Status: implemented, apart from three parts.** The CAD worker and Studio read, check and run sections 3 to 7:
+**Status: implemented, apart from two parts.** The CAD worker and Studio read, check and run sections 3 to 7:
 the IGES listing and import, the listing's `issues`, per-solid keys and open-shell keys, and the `repair`,
-`defeature`, `enclosure` and `cavity` commands. Not built yet: a STEP assembly imported as an assembly document
-(sections 4.2 and 4.3, a draft), the enclosure around an assembly (section 6.1,
-planned) and the import preview (section 10, planned, Q11). Second-order elements (section 15) are built;
+`defeature`, `enclosure` and `cavity` commands. A STEP assembly
+opens as an assembly document, and its file can be replaced (sections 4.2 and 4.3). Not built yet: the enclosure
+around an assembly (section 6.1, planned) and the import preview (section 10, planned, Q11). Second-order elements (section 15) are built;
 curved second-order elements (section 17) are built, with the key opt-in, and a
 study's bodies (section 18) is built. This page is the contract for stage 8 of Studio CAD, its
 first round: what a STEP file brings into a model (stage 8b), the operations that prepare an imported or
@@ -96,12 +96,9 @@ A version 15 import (neither key) reads and replays as before.
 
 ### 4.2 An assembly file as an assembly document
 
-**Status: draft, accepted by the coordinator on 2026-12-23 for review; only the readers are built.** Studio's reader
-and the worker's take the keys of sections 4.2.3 and 4.2.4 and give their refusals; the listing has no `tree`, the
-worker does not read `unplaced` yet, and an assembly file's solids are listed and imported into a part document as
-in section 4.1; of the refusals below only IGES's `placement` (an IGES 124 on a 186) is built. Importing chosen
-solids into a part document stays offered beside the assembly, and stays the default until the cases of section 12
-(IA) pass.
+**Status: built.** The worker lists the file's tree and reads an import `unplaced`, the readers take the keys of
+sections 4.2.3 and 4.2.4 and give their refusals, and Studio builds the document and replaces its file (section 4.3).
+Importing chosen solids into a part document stays offered beside the assembly, and is the import dialog's default.
 
 Importing a STEP file whose product tree places parts (`NEXT_ASSEMBLY_USAGE_OCCURRENCE`) may make an
 **assembly document** (version 13) instead of bodies of one part. The worker lists the tree (section 4.2.1);
@@ -219,7 +216,10 @@ files and every part definition's: 10 MiB of file text in all, and 128 KiB of do
 instances, 218 to 256 imports within the 256 bodies, every name 80 characters, every import coloured, placements with
 a rotation and sources): with an import `name` on every import, 79 to 81 KiB when the names are Latin letters and
 127 to 129 KiB when they are Hangul (3 bytes each in UTF-8), so the limit can be met; with import names only
-where they differ (above) and none differing, 66 to 77 KiB in Hangul. Where a built document would exceed 128 KiB,
+where they differ (above) and none differing, 66 to 77 KiB in Hangul. The documents Studio builds are larger, mostly
+by the `"surfaces": "analytic"` it writes on every new import (section 4.8): at 32 part definitions, 64 instances and
+218 imports with Hangul names of 80 characters, 138.9 KiB with an import name on every import, which is refused, and
+85.6 KiB with none (**IA12**). Where a built document would exceed 128 KiB,
 Studio refuses it with `CAD_SIZE` before any part is read, the message naming the size, and the user can import
 chosen solids into a part or fewer products. The
 server's time limit of a request (60 s + 3 s per MiB) counts each file once too. The worker gives a part
@@ -1294,7 +1294,7 @@ The acceptance cases of stage 8 were registered before implementation, against t
 their own (`tests/simcase/cad_cleanup_cases.json`). Each case names its independent reference (an exact volume,
 area or count from the file's construction, or a closed form for the analysis after clean-up). The families:
 
-- **IA**: STEP assemblies (section 4.2, a draft). No file of the 49 public STEP files of the corpus holds an
+- **IA**: STEP assemblies (section 4.2). No file of the 49 public STEP files of the corpus holds an
   assembly, so every case is a hand-made file whose transforms are written independently of the worker, from
   explicit matrices; the tolerances are those of an exact construction read back, with the model size the diagonal
   of the whole assembly's placed bounding box. Two public assemblies check product identity on real files beside
