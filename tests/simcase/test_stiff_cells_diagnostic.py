@@ -160,6 +160,44 @@ def test_a_bar_that_only_moves_is_not_reported():
     assert not locking(data)
 
 
+# ----------------------------------------------------------------------------- cells with every node held
+
+UNJUDGED = "all the elastic energy of a body is in linear"
+PAD = {"pad": (0, 40, 0, 40, 0, 5)}
+
+
+def test_a_pad_between_two_held_faces_with_no_node_inside_is_reported():
+    """Pulled at one side it does not move at all, also with a node or two inside it elsewhere (the second pad); with cells inside
+    the pad the estimate judges it again."""
+    data = solid(PAD, {"pad.z0": "fixed", "pad.z1": "fixed"}, {"pad.x1": ["1 MPa", "0 MPa", "0 MPa"]}, "12 mm")
+    other = solid({"pad": (0, 48, 0, 42, 0, 6)}, {"pad.z0": "fixed", "pad.z1": "fixed"},
+                  {"pad.x1": ["-1 MPa", "0 MPa", "0 MPa"]}, "15.6 mm")
+    for one in (data, other):
+        [found] = locking(one)
+        assert "its linear tetrahedra show no stress" in found.message and "at least 4 cells between the held faces" in found.message
+    data["mesh"]["element_size"] = "1.7 mm"
+    assert not any("every node held" in d.message for d in locking(data))
+    assert not locking(solid(PAD, {"pad.z0": "fixed"}, {"pad.z1": ["0 MPa", "0 MPa", "-1 MPa"]}, "12 mm"))      # one face held
+
+
+def test_a_heated_pad_between_two_held_faces():
+    metal = {"steel": {**STEEL, "linear_expansion_coefficient": "12 ppm/K", "thermal_conductivity": "50 W/(m K)"}}
+    data = solid(PAD, {"pad.z0": "fixed", "pad.z1": "fixed"}, None, "12 mm", "mechanics.thermoelastic3d", metal,
+                 stress_free_temperature="293.15 K", prescribed_temperature={"pad.z0": "393.15 K", "pad.z1": "393.15 K"})
+    [found] = locking(data)
+    assert UNJUDGED in found.message
+    data["physics"]["p"]["prescribed_temperature"] = {"pad.z0": "293.15 K", "pad.z1": "293.15 K"}                  # no stress, no load
+    assert not locking(data)
+
+
+@pytest.mark.parametrize("cells, warned", [(1, True), (2, False)])
+def test_a_plane_strip_pressed_between_two_held_sides(cells, warned):
+    data = plate([20, cells])
+    del data["physics"]["plate"]["traction"]
+    data["physics"]["plate"]["prescribed_displacement"] = {"bottom": {"x": "0 mm", "y": "0 mm"}, "top": {"x": "0 mm", "y": "-0.01 mm"}}
+    assert [UNJUDGED + " triangles" in d.message for d in locking(data)] == [True]*warned
+
+
 # ----------------------------------------------------------------------------- orthotropic materials and swelling
 
 def ply(nu23=0.4, **more):

@@ -29,12 +29,15 @@ BLOCK = 65536
 class LinearCellStiffness:
     """One connected body. ``deflection_ratio`` estimates the computed over the true deflection under given loads, 1 for a stress
     that linear cells hold; ``cells`` are its cell indices; ``stress`` is the root mean square of its stress (Pa);
-    ``largest_poisson_ratio`` that of its materials, NaN with an ``elasticity_tensor``."""
+    ``largest_poisson_ratio`` that of its materials, NaN with an ``elasticity_tensor``. ``held_share`` is the part of its elastic
+    energy in cells with every node in ``held_nodes``, 1 when all its cells are: the ratio leaves them out and says nothing of
+    them."""
 
     deflection_ratio: float
     cells: np.ndarray
     stress: float
     largest_poisson_ratio: float
+    held_share: float = 0.0
 
 
 def _per_cell(mesh, value, name, count):
@@ -75,7 +78,8 @@ def _sums(at, values, count):
     return out
 
 
-def linear_cell_stiffness(mesh, *, stress, youngs_modulus=None, poisson_ratio=None, elasticity_tensor=None, plane=None, displacement=None):
+def linear_cell_stiffness(mesh, *, stress, youngs_modulus=None, poisson_ratio=None, elasticity_tensor=None, plane=None, displacement=None,
+                          held_nodes=None):
     """The ``LinearCellStiffness`` of every connected body of a linear mesh, the stiffest first.
 
     mesh: a ``Mesh`` (triangles; plane 'stress' or 'strain') or a ``Mesh3D`` (plane None). stress: the solver's, one per cell:
@@ -83,7 +87,9 @@ def linear_cell_stiffness(mesh, *, stress, youngs_modulus=None, poisson_ratio=No
     scalars or {region name: value}, isotropic. elasticity_tensor (Pa), in their place on a Mesh3D: a symmetric positive definite
     (6, 6) matrix on the strains xx, yy, zz, yz, xz, xy with engineering shear, or {region name: matrix}. displacement (m, a row per node; further rows are ignored): with it a body that
     moves without strain gets ratio 1 instead of one from the rounding of its stress. A body whose stress is below 1e-9 of the
-    largest body's gets 1 as well.
+    largest body's gets 1 as well. held_nodes: a boolean per node, True where every displacement component is prescribed. The strain
+    of a cell with only such nodes is given and not solved for, and its stress can be uniform however wrong it is, so those cells
+    are left out of the ratio; ``held_share`` says how much of the body they are. Without held_nodes every cell counts.
 
     The ratio is 1 - e/U, not below 0, with U the elastic energy of the stress and e that of its difference from the averaged
     one. It has no fitted constant. Under prescribed displacements the reactions are 1/ratio times too large,
@@ -91,7 +97,7 @@ def linear_cell_stiffness(mesh, *, stress, youngs_modulus=None, poisson_ratio=No
     about 0.03 above 0.8 and to 0.2 below, but far too mild when a nearly incompressible body bends.
     """
     for name, value in (("stress", stress), ("youngs_modulus", youngs_modulus), ("poisson_ratio", poisson_ratio),
-                        ("elasticity_tensor", elasticity_tensor), ("displacement", displacement)):
+                        ("elasticity_tensor", elasticity_tensor), ("displacement", displacement), ("held_nodes", held_nodes)):
         refuse_text(name, value)
     solid = hasattr(mesh, "tets")
     cells = np.asarray(mesh.tets if solid else mesh.triangles, dtype=np.int64)
@@ -110,6 +116,10 @@ def linear_cell_stiffness(mesh, *, stress, youngs_modulus=None, poisson_ratio=No
     if solid and stress.shape != (len(cells), 3, 3) or not solid and (stress.ndim != 2 or stress.shape[0] != len(cells)
                                                                       or stress.shape[1] < 3):
         raise ValueError("stress must hold one value per cell of the mesh: (T, 3, 3) on tetrahedra, (T, 3) on triangles")
+    if held_nodes is not None:
+        held_nodes = np.asarray(held_nodes)
+        if held_nodes.dtype != bool or held_nodes.shape != (len(x),):
+            raise ValueError("held_nodes must be one boolean per node of the mesh")
     if elasticity_tensor is None:
         young = _per_cell(mesh, youngs_modulus, "youngs_modulus", len(cells))
         poisson = _per_cell(mesh, poisson_ratio, "poisson_ratio", len(cells))
@@ -169,10 +179,15 @@ def linear_cell_stiffness(mesh, *, stress, youngs_modulus=None, poisson_ratio=No
     found = []
     for mine, rms in zip(parts, level):
         whole, least = held[mine].sum(), max(level)
+        solved, share = mine, 0.0                                                          # the cells whose strain was solved for
+        if held_nodes is not None and (given := held_nodes[cells[mine]].all(axis=1)).any():
+            solved = mine[~given]
+            share = 1.0 if given.all() else float(held[mine[given]].sum()/whole) if whole > 0 else 0.0
+            whole = held[solved].sum()
         if displacement is not None:
             nodes = np.unique(cells[mine])
             least = max(least, young[mine].max()*np.linalg.norm(np.asarray(displacement, dtype=float)[nodes], axis=1).max()
                         / np.linalg.norm(np.ptp(x[nodes], axis=0)))
-        ratio = float(max(0.0, 1 - error[mine].sum()/whole)) if whole > 0 and rms > ROUNDING*least else 1.0
-        found.append(LinearCellStiffness(ratio, mine, rms, float(poisson[mine].max())))
+        ratio = float(max(0.0, 1 - error[solved].sum()/whole)) if whole > 0 and rms > ROUNDING*least else 1.0
+        found.append(LinearCellStiffness(ratio, mine, rms, float(poisson[mine].max()), share))
     return sorted(found, key=lambda one: one.deflection_ratio)
