@@ -1,0 +1,7 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/galerkin/test_explicit_dynamics3d_crossings.py": 17.5
+  }
+ }
+}

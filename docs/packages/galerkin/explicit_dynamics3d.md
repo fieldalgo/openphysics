@@ -852,22 +852,40 @@ are those of the judged runs.
 ### Use and refusals
 
 - `SurfacePair3D(*, friction_coefficient=0.0)`: Coulomb's mu between the two tags.
-- **EdgeCrossingWarning.** At every output, the edges of each tag are checked against the exterior faces of the
-  other tag's body. A run ends with an `EdgeCrossingWarning` per pair when an edge with no formed pair at either end
-  crosses such a face deeply: both its ends farther than `FIRST_DEPTH` (0.25) of the face's shortest edge from the
-  face's plane, and the crossing point farther than that from the face's sides. Those are bodies passing through
-  each other between their nodes, which node-to-face contact does not see. The message names the pair, the first
-  output and the most edges at an output.
-  - **Often not reported** (a review, 2026-12-24): only crossings farther than `FIRST_DEPTH` of the shortest edge
-    from all three sides of the face count, about 2 % of a right triangle's area. Two plates crossing in an X with no
-    node of one inside the other were silent in 10 of 12 placements (1, 2 and 4 cells across), a square bar of one
-    cell through a block in 6 of 19; widening the check made correct runs warn too.
-  - A review's case (V2): two beams 100 x 10 x 10 mm in 20 mm cells crossing at right angles, the upper one falling
-    at 1 m/s. No node lies over the other's face; the upper beam passes through with zero force, and the run warns
-    once it is 2.9 mm in.
-  - Shallow crossings are left out: a face bulging past the other's rim by a contact penetration, or the 2 mm
-    edge-to-edge overlap of the stated limit below. None of the pair tests warns.
-  - Cost: 0.35 % of D17a (786 outputs), 0.45 % of D2 at a*/h = 4 (401 outputs); 7.2 % of D1 at 40 cells, whose 1,301 outputs of a small mesh come every second step.
+- **EdgeCrossingWarning** (registration XW, 2026-12-24, version 2 and its review). At every output, each edge of
+  a tag with no formed pair at either end is cut by the exterior faces of the other tag's body (for self-contact:
+  its own body, leaving out the faces at the edge's ends), with no margin from their sides. The crossings, merged
+  where they coincide on an edge or corner shared by faces, are paired as entry and exit along the edge; a chord
+  runs from an entry to the next exit, or between a crossing and an end of the edge inside the body. The edge
+  counts if a point of a chord at 1/4, 1/2 or 3/4 lies deeper below the body's surface than `DEPTH` (0.25) of the
+  reference length of the faces it crosses (the smaller of the shortest edge and the element's height); for
+  self-contact the faces holding a node that shares an element with an end of the edge are left out of that
+  distance. A contact penetration, however long its chord (an edge running under a pressed cube spans the cube),
+  stays shallow. The run ends with one warning per pair or self-contact tag, naming the first output and the most
+  edges at an output.
+  - Not checked: an edge with a formed pair at either end, so a bar that touches with one end and passes through
+    elsewhere is not named; and for self-contact, crossings within the excluded faces near a fold's root.
+  - Before 2026-12-24 an edge counted only if it crossed farther than `FIRST_DEPTH` of the shortest edge from all
+    three sides of a face, about 2 % of a right triangle's area: a review found two plates crossing in an X silent in
+    10 of 12 placements, a bar of one cell through a block in 6 of 18 (6 of 19 as a pair).
+  - V2: two beams 100 x 10 x 10 mm in 20 mm cells crossing at right angles, the upper one falling at 1 m/s, still
+    warn; so does SC8(a).
+  - Validation (`tests/galerkin/test_explicit_dynamics3d_crossings.py`; XW2 and most of XW3(c) with
+    `OPENPHYSICS_EXPLICIT_CROSSING_LARGE=1`, about 9 minutes):
+
+| | case | criterion | result |
+|---|---|---|---|
+| XW1 | two plates 40 × 40 × 4 mm one element thick crossing at right angles, the upper falling at 1 m/s; 1, 2 and 4 cells across, the crossing 0, 0.25, 0.5 and 0.75 of a cell off a node line; as a pair and as self-contact | all 24 warn before the plates have passed by 2 mm | 18 warn, at 1.1 to 1.2 ms. **Registered, not met**: the 6 at offset 0, where a node line of each plate lies on the other's face: those nodes pair, the edges at them are not checked, and the plates go 1.4 to 1.8 mm into each other carried by the pairs |
+| XW2 | a square bar of one cell (5 mm, 10 cells long) at 1 m/s into a block 30 mm in 6³ cells, 20 seeded placements, as a pair and as self-contact | every run that starts warns before the tip has passed 5 mm | **registered, not met as a test of the warning**: contact stops the bar in all 40 runs (its tip stays 0.7 to 1.5 mm above the block), so nothing passes and the silence is right. Post hoc: a bar 3 × 3 mm of one element along its 50 mm standing through the block with both ends outside, moving sideways, warns in 40 of 40 runs (the check before XW also: 40 of 40) |
+| XW3 | (a) the pair tests D1 to D7, D3, the tipping and table cases, V1; (b) SC1 to SC9 and HO; (c) the review's correct runs: coarse/fine at cell ratios 5 and 8, above and below; drops of a 4³-cell cube flat, at 45, 80 and 88 degrees, tilted 3 and 2 degrees and on a corner; slides over an edge and side-on; three loose sheets pressed together; a sheet's bent corner | silent; the bent corner silent unless a run at twice the cells shows a bent skin node inside the flat part deeper than 0.25 of the reference length | (a) silent; (c) silent, pair and self-contact; the bent corner warns, and at 24 cells a bent node lies 0.73 mm inside the flat part (above 0.375 mm): the warning is right. **Registered, not met** for (b): SC3(e), dished and domed, warns at 33 and 35 outputs (its coarse face's edges lie 1.35 mm inside the fine block, a contact pressed deeper than a fine cell on purpose), and SC5(b) at one output before its stop (the arms passing through each other) |
+| XW4 | V2 and SC8(a) | still warn | warn |
+| XW5 | the check's cost | at most 1.5 times the check before XW on D17a and on D1 at 40 cells; at most 10 % of D1 | D1: 1.56 against 1.35 s (1.16 times), 8.3 % of the run. **Registered, not met**: D17a 3.92 against 1.44 s (2.7 times; 0.8 % of the run), measured with another run beside it. Measured beyond the registration: on self-contact over a whole skin the check is far dearer, 4.0 of 9.8 s on SC4's tube (41 %), since most skin edges near the contact have a chord |
+| XW6 | the results of every run | bit for bit unchanged | the digests of an elastic, a rigid-contact, a pair and a plastic run are unchanged |
+
+  - Faults injected: the margin restored fails XW1; entry and exit not paired, `DEPTH` at 0, and the chord's
+    length in place of its depth each fail XW3(c) (the flat drop warns); the self-contact distance without its
+    excluded faces fails XW1 for self-contact. **Not caught**: the inside-end rule left out, since no case has an
+    edge ending inside the other body without a pair at that end.
 - **Refused:**
   - two self-contact entries that share a face;
   - unknown or empty tags, a key that is not a tuple of two tags, a value that is not a `SurfacePair3D`, a pair
@@ -1149,8 +1167,8 @@ contact = {("skin", "skin"): ed.SurfacePair3D()}
   corner, with equal pair counts but for 28 against 29 at 3 degrees; a block sliding over an edge, and one striking
   side-on with 0.1 and 0.3 of a cell of height overlap, within 0.013 m/s at 2 to 4 m/s, energy errors at most
   1.3e-3. Those cases are not in the tests.
-- **Held out** (HO, registered after the review and before any run, not used to set the constants; edge and
-  corner in the default tests, flat and tilted behind the switch): a 10 mm cube in 2 × 2 × 2 cells dropped at
+- **Held out** (HO, registered after the review and before any run, not used to set the constants; behind the
+  switch since the depth check (XW) lengthened the default tests): a 10 mm cube in 2 × 2 × 2 cells dropped at
   1 m/s onto a block 30 × 30 × 10 mm as one tag, against the declared pair (the cube's skin, the block's top); its
   final velocity within 0.03 m/s of the pair's (HO-a), both energy errors at most 1e-2 (HO-b), both rebounding
   (HO-c), the cube gone from the block at the end. The review amended the case after its first run: the cube
@@ -1158,9 +1176,9 @@ contact = {("skin", "skin"): ed.SurfacePair3D()}
   condition added. The first run: flat 0.038 m/s, tilted 0.0048 (energy 2.4e-2), edge 0.0147, corner 0.0002. As
   amended: flat 0.0076 m/s, edge 0.0036, corner 0.0012, every energy error at most 2.1e-3, all rebounding and gone
   from the block. **Registered, not met**: tilted, 0.0325 m/s (0.881 against 0.849).
-- **Validation** (`tests/galerkin/test_explicit_dynamics3d_self_contact.py`; SC3(b), SC6 and SC9 run with
+- **Validation** (`tests/galerkin/test_explicit_dynamics3d_self_contact.py`; SC3(b), SC3(e), SC6, SC9 and HO run with
   `OPENPHYSICS_EXPLICIT_SELF_CONTACT_LARGE=1 python -m pytest -q tests/galerkin/test_explicit_dynamics3d_self_contact.py`
-  from the repository root, about 120 s in all; no workflow runs them yet):
+  from the repository root, about 130 s in all; no workflow runs them yet):
 
 | | case | criterion | result |
 |---|---|---|---|
@@ -1179,7 +1197,7 @@ contact = {("skin", "skin"): ed.SurfacePair3D()}
   the nearest taken before the facing test (SC3(e)); the area over the whole skin (SC2); the element-neighbour
   rule left out (SC3, the blade). **Not caught**: no
   one-ring exclusion, since a node does not look toward its own triangles and the facing test leaves them out too.
-- **Limits.** No edge-to-edge self-contact. A crossing between the nodes is often not reported: the crossing check counts a crossing only farther than 0.25 of the shortest edge from all three sides of the triangle, about 2 % of a right triangle's area. A review found two plates crossing in an X, with no node of one inside the other, silent in 10 of 12 placements (1, 2 and 4 cells across), and a square bar of one cell through a block silent in 6 of 18 placements; a declared pair does the same (10 of 12, 6 of 19). **Registered, not met** (a review's case): the X plates. Widening the check made correct runs warn too; a better check needs its own registration. A node does not pair with a triangle
+- **Limits.** No edge-to-edge self-contact; a crossing between the nodes is named by `EdgeCrossingWarning` (above), except at a node that pairs (XW1, registered, not met). A node does not pair with a triangle
   that contains it, nor with one it does not look toward (-n_v . n_T below 0.05): the flanks of a fold sharper than
   a cell at a vertex, or of a notch that meets at its root, are not seen. The facing and beside tolerances are
   fixed numbers, set on the cases above. Next to the root of a fold the element holding a node can share a
@@ -1322,7 +1340,7 @@ Post hoc, after the first review:
 - **Contact** is node-to-surface penalty contact with prescribed rigid planes and spheres, and two-pass
   node-to-face penalty contact between declared pairs of face tags (deformable bodies, above). Self-contact
   (below) leaves out what its node's own faces do not look toward. There is no edge-to-edge contact (two crossing edges with no node inside a face pass each other without
-  force; a crossing is often not reported, below), no mortar formulation, no triangulated or rotating rigid surfaces, no free rigid impactor and no
+  force; a deep crossing is named, above, except at a node that pairs), no mortar formulation, no triangulated or rotating rigid surfaces, no free rigid impactor and no
   adhesion. Between unlike meshes the interface traction is not exact (up to 6.4 % in the patch test, above).
   Only the declared tags are searched: a body that slides in sideways past the rim of the other tag is never
   found (a review: no force, a final overlap of 8 × 6 mm). Tag every face that can touch.

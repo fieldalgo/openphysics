@@ -80,10 +80,11 @@ def test_sc3d_an_l_at_rest_has_no_contact_force():
     assert r["steps"] >= 100 and r["force"] == 0.0 and r["formed"] == 0
 
 
-@pytest.mark.parametrize("shape", [1, -1] if LARGE else [1], ids=["dished", "domed"] if LARGE else ["dished"])
-def test_sc3e_a_fine_skin_pressed_deep_into_a_coarse_face_stays_paired_with_it(shape):
-    r = sc.fine_on_coarse(shape)
-    assert r["depth"] >= 1.1e-3 and r["share"] == 1.0
+if LARGE:
+    @pytest.mark.parametrize("shape", [1, -1], ids=["dished", "domed"])
+    def test_sc3e_a_fine_skin_pressed_deep_into_a_coarse_face_stays_paired_with_it(shape):
+        r = sc.fine_on_coarse(shape)
+        assert r["depth"] >= 1.1e-3 and r["share"] == 1.0
 
 
 def test_sc3f_a_tapered_blade_one_element_thick_forms_no_pair_with_its_own_back():
@@ -167,15 +168,16 @@ if LARGE:
 
 
 
-@pytest.mark.parametrize("orientation", ["edge", "corner"] + (["flat", "tilted"] if LARGE else []))
-def test_ho_held_out_cube_drops_against_the_declared_pair(orientation):
-    # held out (registered after the review; amended by it after the first run, whose numbers the page keeps: off
-    # the block's grid, the cube gone from the block at the end, rebounding): HO-a within 0.03 m/s, HO-b energy 1e-2,
-    # HO-c upward. Registered, not met (the page): HO-a tilted, 0.0325 m/s; measured, not gated there
-    own = sc.cube_drop(orientation)
-    pair = sc.cube_drop(orientation, self_contact=False)
-    assert own["formed_at_end"] == 0 and pair["formed_at_end"] == 0
-    if orientation != "tilted":
-        assert abs(own["vz"] - pair["vz"]) <= 0.03                                              # HO-a
-    assert own["energy"] <= 1e-2 and pair["energy"] <= 1e-2                                     # HO-b
-    assert own["vz"] > 0 and pair["vz"] > 0                                                     # HO-c
+if LARGE:
+    @pytest.mark.parametrize("orientation", ["edge", "corner", "flat", "tilted"])
+    def test_ho_held_out_cube_drops_against_the_declared_pair(orientation):
+        # held out (registered after the review; amended by it after the first run, whose numbers the page keeps: off
+        # the block's grid, the cube gone from the block at the end, rebounding): HO-a within 0.03 m/s, HO-b energy 1e-2,
+        # HO-c upward. Registered, not met (the page): HO-a tilted, 0.0325 m/s; measured, not gated there
+        own = sc.cube_drop(orientation)
+        pair = sc.cube_drop(orientation, self_contact=False)
+        assert own["formed_at_end"] == 0 and pair["formed_at_end"] == 0
+        if orientation != "tilted":
+            assert abs(own["vz"] - pair["vz"]) <= 0.03                                              # HO-a
+        assert own["energy"] <= 1e-2 and pair["energy"] <= 1e-2                                     # HO-b
+        assert own["vz"] > 0 and pair["vz"] > 0                                                     # HO-c
