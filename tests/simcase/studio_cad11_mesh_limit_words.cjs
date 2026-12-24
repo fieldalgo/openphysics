@@ -11,7 +11,7 @@ const say=params=>K.cadRefusal({code:'CAD_MESH_LIMIT',params:{reason:'elements',
 
 test('the surfaces set the count: a larger curve tolerance, twice the present one as an example, and its cost',()=>{
  const t=say({estimate:630402,tetrahedra:630402,volume_tetrahedra:190000,whole:true,h_mm:7.5,curve_tolerance_mm:0.1});
- assert.equal(t.en,'The mesh would exceed the element limit (about 630,402 tetrahedra, limit 600,000). Small features (holes, fillets, thin walls) hold the mesh fine: at the target size alone it would have about 190,000 tetrahedra, with them about 630,402, so a larger mesh size changes little. A larger curve tolerance does help, for example 0.2 mm, twice the present 0.1 mm; small fillets then get fewer pieces, so a peak stress in them reads lower. Or remove small features (Clean-up and regions › Remove small features).');
+ assert.equal(t.en,'The mesh would exceed the element limit (about 630,402 tetrahedra, limit 600,000). Small features (holes, fillets, thin walls) make the mesh fine: at the target size alone it would have about 190,000 tetrahedra, with them about 630,402, so a larger mesh size changes little. A larger curve tolerance does help, for example 0.2 mm, twice the present 0.1 mm; small fillets then get fewer pieces, so a peak stress in them reads lower. Or remove small features (Clean-up and regions › Remove small features).');
  assert.equal(t.ko,'메시가 요소 한도를 넘습니다(사면체 약 630,402개, 한도 600,000개). 작은 형상(구멍, 필렛, 얇은 벽)이 메시를 잘게 만들고 있습니다: 목표 크기만으로는 사면체가 약 190,000개인데 그것들 때문에 약 630,402개가 되므로, 메시 크기를 키워도 거의 바뀌지 않습니다. 곡선 허용오차를 키우면 줄어듭니다. 예를 들어 지금 0.1 mm의 두 배인 0.2 mm로 해 보세요. 다만 작은 필렛이 더 적은 조각으로 나뉘어 그 안의 최대 응력이 낮게 나옵니다. 아니면 작은 형상을 지우세요(정리와 영역 › 작은 형상 지우기).');
 });
 
