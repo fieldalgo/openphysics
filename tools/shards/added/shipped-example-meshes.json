@@ -1,0 +1,16 @@
+{
+ "slow_tests": {
+  "left_sharing_work": {
+   "tests/simcase/test_em_transient_eddy3d_saturable.py::test_s2_s3_the_inrush_against_the_circuit_equation": null
+  },
+  "removed": {
+   "left_sharing_work": [
+    "tests/simcase/test_em_transient_eddy3d_saturable.py::test_s13_the_energy_balance_in_the_summary",
+    "tests/simcase/test_em_transient_eddy3d_saturable.py::test_s1_the_example_equals_the_direct_engine_call",
+    "tests/simcase/test_em_transient_eddy3d_saturable.py::test_s2_s3_the_example_against_the_circuit_equation",
+    "tests/simcase/test_em_transient_eddy3d_saturable.py::test_s6_the_saturable_iron_results",
+    "tests/simcase/test_em_transient_eddy3d_saturable.py::test_s9_explain_and_fix"
+   ]
+  }
+ }
+}
