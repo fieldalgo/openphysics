@@ -126,3 +126,17 @@ def test_n4_one_face_with_two_values_is_refused(data, path, words):
         solve(data)
     assert (caught.value.code, caught.value.path) == ("E-CONTRACT", path)
     assert words in str(caught.value)
+
+
+@pytest.mark.parametrize("first, second", [("roof", "ends"), ("z1", "roof"), ("ends", "z1")])
+def test_names_that_share_a_face_of_a_driven_piezoelectric_body_are_refused_with_the_way_out(first, second):
+    data = piezo(first, [second])
+    material = data["materials"]["m"]
+    material["mass_density"] = "7500 kg/m^3"
+    data["physics"]["p"].update(type="piezoelectric.harmonic3d", frequency="1 kHz")
+    with pytest.raises(DocumentError) as caught:
+        solve(data)
+    assert caught.value.code == "E-CONTRACT"
+    words = str(caught.value)
+    assert first in words and second in words and "name the shared faces by one boundary" in words
+    assert "tagged more than once" not in words

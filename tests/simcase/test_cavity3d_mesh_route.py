@@ -219,6 +219,31 @@ def test_two_conductivities_of_one_wall_face_are_refused(first, second, no_solve
     assert f"{second!r} shares mesh faces with {first!r}; give each face one conductivity" in words
 
 
+def test_one_conductivity_under_two_names_is_that_of_their_faces():
+    """Two names that agree on their shared faces leave nothing to decide (review of 2026-12-23)."""
+    selections = {"side": {"boundary": "domain.x0"}, "again": {"boundary": "domain.x0"}, **PAIR}
+
+    def quality(*names):
+        result = run(Document.from_dict(cavity(
+            features=SLAB, materials=DIELECTRIC, selections=selections, count=2, target=frequency(0.5 * math.pi ** 2),
+            boundary={"electrical_conductivity": dict.fromkeys(names, "58 MS/m")})), verbose=False)
+        return result.summary()["quality_factor"]["values"]
+    for names in (("x0", "side"), ("side", "x0"), ("side", "again")):
+        assert quality(*names) == pytest.approx(quality("x0"), rel=1e-9)
+    for names in (("floor_and_side", "side"), ("x0", "floor_and_side"), ("side", "floor_and_side")):
+        assert quality(*names) == pytest.approx(quality("floor_and_side"), rel=1e-9)
+
+
+def test_magnetic_walls_named_twice_are_one_wall():
+    selections = {"side": {"boundary": "domain.x0"}, "again": {"boundary": "domain.x0"}, **PAIR}
+
+    def frequencies(*names):
+        result = run(Document.from_dict(cavity(selections=selections, magnetic=list(names), count=2)), verbose=False)
+        return np.asarray(result.resonant_frequency)
+    assert frequencies("side", "again") == pytest.approx(frequencies("x0"), rel=1e-9)
+    assert frequencies("x0", "floor_and_side") == pytest.approx(frequencies("x0", "z0"), rel=1e-9)
+
+
 def test_qe7_a_missing_target_and_both_mesh_keys_are_refused():
     data = cavity()
     del data["physics"]["em1"]["target_frequency"]
