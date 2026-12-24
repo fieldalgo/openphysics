@@ -246,6 +246,26 @@ test('X13: the contact warnings each with its own id, on the row whose path they
  assert.doesNotMatch(plain[`ex:contact:${c}`].note,/W-CONTACT/);assert.equal(plain['ex:step'].warning,null);
 });
 
+test('X15: the artificial viscosity: one field, off when empty, on the step row, its work graphed, the note on the largest speed',()=>{
+ const doc=record().document,was=text(doc),k=Object.keys(doc.physics)[0],field=d=>d.physics[k].artificial_viscosity;
+ const both=X.setExplicitValue(doc,'viscosity','0.06, 1.2');
+ assert.deepEqual(field(both),{linear_bulk_viscosity_coefficient:0.06,quadratic_bulk_viscosity_coefficient:1.2});
+ const one=X.setExplicitValue(doc,'viscosity','0.3');
+ assert.deepEqual(field(one),{linear_bulk_viscosity_coefficient:0.3});assert.equal(X.viscosityText(one.physics[k]),'0.3, 1.2');
+ assert.equal(X.viscosityText(doc.physics[k]),'');assert.equal(X.viscosityText({artificial_viscosity:{}}),'0.06, 1.2');
+ assert.equal(text(X.setExplicitValue(one,'viscosity','')),was);
+ assert.match(X.explicitRows(one).find(r=>r.key==='ex:step').note,/ · C 0\.3, 1\.2/);
+ assert.doesNotMatch(X.explicitRows(doc).find(r=>r.key==='ex:step').note,/ · C /);
+ for(const bad of ['-0.1','0.06, -1','0.06, 1.2, 3','0.06,'])assert.throws(()=>X.setExplicitValue(doc,'viscosity',bad),/artificial viscosity/i,bad);
+ const r=record(),series=r.values.history.series;series.viscous_dissipated_energy=series.dissipated_energy;
+ assert.match(X.historyGraphs(r,0),/D_q \(artificial viscosity\)/);
+ const rows=v=>Object.fromEntries(X.explicitValueRows(v));
+ const without={...r.values};delete without.maximum_velocity_note;
+ assert.equal(rows(without)[X.STRINGS.en.ringing],undefined);
+ assert.match(rows({...without,maximum_velocity_note:'kept'})[X.STRINGS.en.ringing],/11 to 53 %/);
+ for(const lang of ['en','ko'])for(const key of ['viscosity','viscosity_empty','D_q','ringing','ringing_note'])assert.ok(X.STRINGS[lang][key],`${lang} ${key}`);
+});
+
 test('X14: J2 plasticity: the model on the material row, the shock warning on its row, D_p graphed, the values',()=>{
  const r=record(),k=Object.keys(r.document.physics)[0],e=X.explicitOf(r.document);
  e.model={type:'j2_plasticity',hardening:'voce'};

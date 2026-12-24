@@ -38,8 +38,8 @@ Shipped examples:
   copper's v_HEL of 21.2 m/s.
   - At 80 µs its length is 21.83 mm and its foot radius 7.38 mm. These are this example's numbers, not a
     validation. With one element across the radius, **the foot radius is not converged**.
-  - The example accepts that warning with a reason in numbers. The same mesh run in the engine with its default
-    artificial viscosity (0.06 and 1.2), which a document cannot ask for, gives a largest equivalent plastic strain of
+  - The example accepts that warning with a reason in numbers. The same document with `artificial_viscosity: {}` (the
+    engine's factors 0.06 and 1.2) gives a largest equivalent plastic strain of
     1.60 instead of 1.79 (−11 %), a foot radius of 6.91 instead of 7.38 mm (−6 %) and a length of 21.99 instead of
     21.83 mm (+0.7 %). The mesh costs more: 1.6 mm elements without viscosity give a largest plastic strain of 2.46.
     Do not read the plastic strain at the foot from this example.
@@ -129,6 +129,11 @@ does not hold) is not compared. The elastic constants may differ by region.
 - `contact_step_limit` β (default 0.5, the engine's; `null` for none): while contact is declared, the step also keeps
   ω_c dt ≤ β, with ω_c² = κ ω_0² p_max the contact springs' term of the stable step. See
   [the contact step cap](../galerkin/explicit_dynamics3d.md#formulation).
+- `artificial_viscosity` (off unless given): `{linear_bulk_viscosity_coefficient (default 0.06),
+  quadratic_bulk_viscosity_coefficient (default 1.2)}`, the engine's [bulk viscosity](../galerkin/explicit_dynamics3d.md#bulk-viscosity);
+  `{}` takes both defaults. Both are plain numbers, finite and at least 0. It lowers the ringing behind a step front
+  and costs a smooth pulse some of its height ([Step fronts ring](#step-fronts-ring)). A document without the key runs
+  as before, bit for bit.
 - `maximum_element_steps` (default 1e10).
 - `accept`.
 
@@ -242,7 +247,7 @@ The engine's own contact warnings reach the document at its paths:
   above that of elements of half the size.
 
 Before the solve, with `j2_plasticity`, **`W-EXPLICIT-PLASTIC-SHOCK`**: a velocity step above the Hugoniot elastic
-limit's particle velocity. The engine has no artificial viscosity, so behind a plastic shock the ringing of the
+limit's particle velocity. Without `artificial_viscosity`, behind a plastic shock the ringing of the
 central difference is locked into `equivalent_plastic_strain`, and the energy balance does not show it (Limitations).
 - **The threshold.** A stepped velocity drives a plastic shock only above v_HEL = σ_HEL/(ρ c_L), with
   σ_HEL = σ_y (1 − ν)/(1 − 2ν) and c_L = √(E (1 − ν)/((1 + ν)(1 − 2ν) ρ)), exact in uniaxial strain with linear
@@ -280,6 +285,9 @@ central difference is locked into `equivalent_plastic_strain`, and the energy ba
   drives. For those, ramp by hand and read the plastic strain behind a shock as an upper bound.
 - The words give v, v_HEL, σ_HEL, c_L and how long to ramp. The Taylor example raises it (227 m/s against 21.2 m/s);
   its judged length and foot radius are the engine page's P5, not its plastic strain.
+- **With `artificial_viscosity`** the warning stays and its words change: the viscosity lowers the error but does not
+  remove it. In the engine page's aluminium case (400 m/s) the plastic strain was +13.4, +5.8 and +3.4 % off on 100,
+  200 and 400 cells with the default factors, and +29.7, +17.0 and +10.1 % without.
 
 All of them can be acknowledged with `accept`.
 
@@ -304,7 +312,7 @@ regions. Other engine refusals become `E-VALUE` with the engine's words.
   - the cost against `step_count`, `rollback_count` and the engine's first estimate;
   - the energy check;
   - the final energies and momenta;
-  - the largest displacement and velocity;
+  - the largest displacement and velocity, with a note when a step front [rings](#step-fronts-ring) in it;
   - with contact: the peak total contact force, the peak averaged total contact force and its averaging time, the
     smallest gap and the penetration ratio;
   - with `j2_plasticity`, `plasticity`: the hardening, the nodal volume, the yield stress, the final plastic work
@@ -323,6 +331,48 @@ momentum, is the quantity to use.
 - A rod 10 × 10 × 50 mm (E 3 GPa, ρ 1190 kg/m³) dropped at 4.43 m/s onto a plane on its `z0` face, 2.5 mm cells
   (averaging time 7.8 µs): ρcVA = 837 N. `peak_averaged_total_force` is 863, 873 and 909 N with 31, 151 and 1,501
   outputs; `peak_total_force` is 1,263, 2,367 and 4,123 N.
+
+### Step fronts ring
+
+An impact, a body thrown onto its own support and a motion that starts at full speed send a velocity step into the
+body. On any mesh the front of that step rings, so **the largest speed and the largest stress are too high, and
+smaller elements do not help**. `maximum_velocity` carries this, and `maximum_velocity_note` beside it says so when the
+document has a rigid contact, or a support or prescribed motion whose velocity at time[0] differs from the initial
+velocity. A traction that starts at once rings as well and is not named.
+
+Elastic bars two elements thick against the exact one-dimensional solution (samples and measures registered before
+measuring; engine runs on regular meshes):
+
+| | Largest value, against the exact one | Mean behind the front |
+|---|---|---|
+| Speed of the far end, 32 bars, one end moving at first or thrown at a rigid wall | +9 to +53 %; above +10 % in 31 | within 5 % in 30 |
+| Axial stress halfway, mean over the section, 48 other bars, half of them with ν from 0.1 to 0.45 and held sides | +23 to +48 %; above +10 % in all 48 | within 2.2 % in all 48 |
+
+- Six of the bars again with elements half the size: +25 to +27 % and +50 to +53 %, as before.
+- **Read a level as a mean over time behind the front.** The two bars whose mean was off by more than 5 % (+10.6 and
+  −11.9 %) had a moving end only 4 and 2 elements long: give a short striker more elements than that.
+- A smooth start does not ring: in 16 bars with a smooth initial velocity, whose pulse was 14 or more elements wide, the
+  largest speed was within 4 %.
+
+**`artificial_viscosity` lowers the ringing, at a price.** Three bars, for orientation and not a registered check:
+
+| `linear_bulk_viscosity_coefficient` | Speed step, one end moving | Speed step, thrown at a wall | Smooth pulse 20 elements wide, 44 travelled |
+|---|---|---|---|
+| off | +26 % | +51 % | −0.5 % |
+| 0.06 (default) | +12 % | +26 % | −4 % |
+| 0.3 | +0.1 % | +0.4 % | −14 % |
+
+- One document on an unstructured mesh (a 4 × 4 × 40 mm bar of 2 mm elements, ν = 0, thrown at a wall): +38 % off,
+  +22 % at 0.06 and +4 % at 0.3.
+- **The step shrinks.** At rest the body's stable step is √(1 + C_l²) − C_l of what it is without, 0.94 at 0.06 and 0.74
+  at 0.3. Under contact the penalty springs stiffen with it: a small bar thrown at a wall kept 0.91 and 0.63, and took
+  1,056 and 1,338 steps instead of 996. In strong compression it shrinks further. The cost before the run counts the
+  part at rest. The Taylor example takes 2,728 and 3,456 steps instead of 2,568.
+- **Its work** is `viscous_dissipated_energy_J` in `history.csv`, before the error, and `artificial_viscosity` in the
+  summary gives the factors and the final work.
+- **Do not use it to carry short waves**: it takes their height as it takes the ringing.
+- **Not measured:** two bodies in contact, unstructured meshes beyond that one bar, and bars with free sides and ν > 0. In those last ones
+  a step front rings in the material too (the lateral inertia of a rod), and no viscosity should remove that part.
 
 ## Validation
 
@@ -495,14 +545,14 @@ Injected faults, each applied to the kind's module and run against the file:
 - **A rigid sphere needs faces smaller than itself.** A sphere smaller than about two face edges sits between the
   face nodes, and the engine's check of the faces then gives a force far too large (`W-CONTACT-SPHERE-SIZE`).
 - **No study loops** over these documents.
-- **No artificial viscosity (J2 plasticity).** Behind a strong shock the ringing of the central difference is locked
+- **Artificial viscosity is off by default (J2 plasticity).** Without it, behind a strong shock the ringing of the central difference is locked
   into `equivalent_plastic_strain`, and the energy balance does not show it. The engine review's numbers (its
   inputs are not given): aluminium in uniaxial strain under a 400 m/s velocity step gave 0.0604, 0.0555 and 0.0526
   on 100, 200 and 400 cells against 0.04665 of the two-shock solution, at 150 m/s +14 % and +8.5 %, and ramped
   +0.5 %. This kind's aluminium case (above): a 400 m/s step +46.6 / +33.4 % at 1.5 / 0.75 mm, ramped over
   18 h_min/c_L +3.1 / +5.8 %. On the kind's own ladder (above) a ramp over
   3 h_min/c_L still left +14 to +39 %, over 18 h_min/c_L +3 to +7 %. Ramp strong impacts over at least
-  18 h_min/c_L, as `W-EXPLICIT-PLASTIC-SHOCK` advises, or read the plastic strain behind a shock as an upper bound. The warning does
+  18 h_min/c_L, as `W-EXPLICIT-PLASTIC-SHOCK` advises, give `artificial_viscosity`, or read the plastic strain behind a shock as an upper bound. The warning does
   not see a rigid surface that moves onto a body at rest.
 - **Coarse meshes overstate the force of plastic flow.** In a review, a 10 mm copper cube pressed by 30 % between
   rigid plates with μ = 0.3 needed 123.3, 85.6 and 76.0 kN at h = 5, 2.5 and 1.25 mm with the nodal volume (the
