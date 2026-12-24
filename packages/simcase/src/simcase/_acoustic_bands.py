@@ -9,7 +9,8 @@ over frequency between the edges: what a source with the same power in every her
 ``band_average`` integrates the values as they are (trapezoid). A resonance narrower than the step makes that wrong, and halving the
 step can miss it: a peak midway between two frequencies is passed over by both. So the complex amplitude, which is nearly a
 rational function of frequency, is fitted by the AAA algorithm (Nakatsukasa, Sete, Trefethen, SIAM J. Sci. Comput. 40, A1494,
-2018), and the band is reported as unresolved where the fitted curve has another band value. The fit judges; it is never the value."""
+2018), and the band is reported as unresolved where the fitted curve has another band value. The fit judges; it is never the value. A fit
+with too many terms for its frequencies goes through all of them and says nothing about what lies between: it calls no band resolved. Nor does one that fails to predict the frequencies that are left out of it in turn."""
 import math
 
 import numpy as np
@@ -25,6 +26,12 @@ LEAST_POINTS = 8
 #: the fit stops at this residual over the largest value; it is settled at or below the second with at most half as many
 #: terms as there are frequencies
 FIT_TOLERANCE, SETTLED = 1e-9, 1e-5
+#: a fit calls a band resolved only with at most this many terms per frequency, and with at least so many frequencies (steps) in the band. With
+#: 14 terms for 33 frequencies one went through all to 1e-9 and was 100 % off between them, in bands wrong by up to 57 dB
+MOST_TERMS, LEAST_STEPS = 0.4, 3
+#: every so many-th frequency is left out in turn, and the fit of the others predicts it to this share of the largest amplitude in the band (of 1
+#: for a reflection factor): films in a duct gave a fit with 0.34 terms per frequency and a band 55 dB wrong that only this shows
+LEFT_OUT, PREDICTED = 5, 1e-3
 #: a fitted amplitude above 1 by more, where the solved ones are not, is no wave: the band is not judged
 LARGEST_EXCESS = 1e-3
 #: most steps in a band that are ever advised
@@ -144,6 +151,16 @@ def _fitted_mean(fit, low, high, poles):
     return float(np.sum(size ** 2 * (half[:, None] * w).ravel())) / (high - low), float(size.max())
 
 
+def _left_out(points, values):
+    """How far the fit of the other frequencies is from each value, (N,), every ``LEFT_OUT``-th left out in turn; the two ends never are."""
+    off, turn = np.zeros(len(points)), np.arange(len(points)) % LEFT_OUT
+    turn[[0, -1]] = -1
+    for k in range(LEFT_OUT):
+        out = turn == k
+        off[out] = np.abs(RationalFit(points[~out], values[~out])(points[out]) - values[out])
+    return off
+
+
 def _trapezoid(x, y):
     return float(np.sum(np.diff(x) * (y[1:] + y[:-1])) / 2 / (x[-1] - x[0]))
 
@@ -157,6 +174,13 @@ def _far(one, two, loss):
     if one <= 0 or two <= 0:
         return 0.0 if one == two else math.inf
     return abs(10 * math.log10(one / two)) / DECIBELS
+
+
+def _predicted(astray, f, a, low, high, loss):
+    """The largest error of a prediction in the band, over the largest amplitude there for a transmission, over 1 for a reflection."""
+    own = (f >= low) & (f <= high)
+    size = np.abs(a[own]).max() if loss else 1.0
+    return float(astray[own].max() / size) if size > 0 else 0.0
 
 
 def _advice(fit, low, high, poles, exact, loss, reflected):
@@ -184,9 +208,10 @@ def band_average(frequency, coefficient, amplitude=None, *, transmission_loss=Fa
     each band be judged. With ``transmission_loss`` the result is -10 log10 of the mean and carries the unit dB.
 
     A list with one entry per band that the frequencies touch, each ``{"nominal", "midband", "lower", "upper", "value", "reason",
-    "resolution", "fitted_value", "resonances", "advised_steps", "impossible"}``: ``value`` is None with a ``reason`` where the frequencies do
+    "resolution", "fitted_value", "resonances", "advised_steps", "impossible", "doubt"}``: ``value`` is None with a ``reason`` where the frequencies do
     not cover the band; ``resolution`` is "resolved", "unresolved" or "not judged", the last also where the fitted wave is
-    larger than the one that arrives (``impossible``)."""
+    larger than the one that arrives (``impossible``) and where the fit cannot vouch for the band: ``doubt`` says why, with fewer than 3 steps in the
+    band, more than 0.4 terms in the fit per frequency, or a fit that does not predict the frequencies left out of it. An unresolved band stays so then, without a ``fitted_value``."""
     f = np.asarray(frequency, dtype=float)
     if f.ndim != 1 or len(f) != len(coefficient) or len(f) and not (np.isfinite(f).all() and (f > 0).all()) or len(set(f.tolist())) != len(f):
         raise ValueError("band_average: frequency holds different finite values above 0 Hz, one for each coefficient")
@@ -203,6 +228,8 @@ def band_average(frequency, coefficient, amplitude=None, *, transmission_loss=Fa
         if good.sum() >= LEAST_POINTS:
             fit = RationalFit(f[good], a[good])
             poles = fit.poles() if fit.settled else None
+            astray = _left_out(f[good], a[good]) if fit.settled else None
+            crowded = len(fit.z) > MOST_TERMS * good.sum()
             passive = np.abs(a[good]).max() <= 1 + LARGEST_EXCESS
     slack = 1e-9
     first = math.floor(10 * math.log10(f[0] / 1000.0) + 0.5)
@@ -213,7 +240,7 @@ def band_average(frequency, coefficient, amplitude=None, *, transmission_loss=Fa
         if not np.any((f > low * (1 + slack)) & (f < high * (1 - slack))):
             continue                                                         # at most an edge of it
         row = {"nominal": nominal(x), "midband": midband(x), "lower": low, "upper": high, "value": None, "reason": None, "resolution": None,
-               "fitted_value": None, "resonances": [], "advised_steps": None, "impossible": False}
+               "fitted_value": None, "resonances": [], "advised_steps": None, "impossible": False, "doubt": None}
         out.append(row)
         if f[0] > low * (1 + slack) or f[-1] < high * (1 - slack):
             row["reason"] = f"the frequencies do not reach from edge to edge, {low:.6g} to {high:.6g} Hz"
@@ -237,10 +264,18 @@ def band_average(frequency, coefficient, amplitude=None, *, transmission_loss=Fa
             row["resolution"], row["impossible"] = "not judged", True
             continue
         own, fitted = (own, size) if transmission_loss else (1 - own, 1 - size)
-        row["fitted_value"] = _value(mean * fitted / own if own > 0 else fitted, True) if transmission_loss else mean + fitted - own
-        row["resolution"] = "unresolved" if _far(own, fitted, transmission_loss) > 1 else "resolved"
+        if len(held) - 1 < LEAST_STEPS:
+            row["doubt"] = f"fewer than {LEAST_STEPS} frequencies per band"
+        elif crowded:
+            row["doubt"] = f"the fit takes {len(fit.z)} terms for {good.sum()} frequencies, too many to say what lies between them"
+        elif _predicted(astray, f[good], a[good], low * (1 - slack), high * (1 + slack), transmission_loss) > PREDICTED:
+            row["doubt"] = "the fit does not predict a frequency it is not shown"
+        else:
+            row["fitted_value"] = _value(mean * fitted / own if own > 0 else fitted, True) if transmission_loss else mean + fitted - own
+        row["resolution"] = "unresolved" if _far(own, fitted, transmission_loss) > 1 else "not judged" if row["doubt"] else "resolved"
         if row["resolution"] == "unresolved":
-            row["advised_steps"] = _advice(fit, low, high, poles, fitted, transmission_loss, not transmission_loss)
+            advised = _advice(fit, low, high, poles, fitted, transmission_loss, not transmission_loss)
+            row["advised_steps"] = advised and max(advised, len(held) + len(held) % 2)               # never fewer than were solved
             step = float(np.diff(held).max())
             row["resonances"] = sorted((float(p.real), 2 * abs(float(p.imag))) for p in poles if low <= p.real <= high and 2 * abs(p.imag) < 2 * step)
     return out
@@ -337,16 +372,21 @@ def rows(doc, p, path, key, frequency, coefficient, amplitude):
             continue
         where, what = f"{path}.frequency", f"{NAMES[key]} in the {r['nominal']:g} Hz band"
         if r["resolution"] == "not judged":
-            message = (f"{what} is {r['value']:.4g}{unit}, not judged: " + (f"fewer than {LEAST_POINTS} frequencies" if len(frequency) < LEAST_POINTS else
-                       "the fit between the frequencies is larger than the wave that arrives" if r["impossible"] else
-                       "no fit through the frequencies settles") + ", so a resonance between two of them would go unseen")
+            why = (f"fewer than {LEAST_POINTS} frequencies" if len(frequency) < LEAST_POINTS else r["doubt"] or (
+                "the fit between the frequencies is larger than the wave that arrives" if r["impossible"] else "no fit through the frequencies settles"))
+            message = (f"{what} is {r['value']:.4g}{unit}, not judged: {why}, so a resonance between two of them would go unseen. "
+                       "Solve again with more frequencies per band and compare")
         else:
-            message = f"{what} is {r['value']:.4g}{unit} from the frequencies solved, but about {r['fitted_value']:.4g}{unit} with what lies between them"
-            if r["resonances"]:
-                f0, width = min(r["resonances"], key=lambda v: v[1])
-                message += f": a resonance near {f0:.5g} Hz is about {width:.2g} Hz wide"
-            if r["advised_steps"]:
-                message += f". About {r['advised_steps']} frequencies per band would resolve it"
+            message = f"{what} is {r['value']:.4g}{unit} from the frequencies solved"
+            if r["doubt"]:
+                message += f", which do not resolve it; what it would be is not known ({r['doubt']})"
+            else:
+                message += f", but about {r['fitted_value']:.4g}{unit} with what lies between them"
+                if r["resonances"]:
+                    f0, width = min(r["resonances"], key=lambda v: v[1])
+                    message += f": a resonance near {f0:.5g} Hz is about {width:.2g} Hz wide"
+            message += (f". Solve again with about {r['advised_steps']} frequencies per band and read the warning again" if r["advised_steps"] else
+                        ". Solve again with more frequencies per band and read the warning again")
         note(doc, "W-BAND-RESOLUTION", where, message, accepted(doc, path, "frequency", "bands"))
     return found
 
