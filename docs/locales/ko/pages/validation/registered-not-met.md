@@ -3041,6 +3041,13 @@
   - **다음 조치:** 문서에 없음
   - **영향:** 실험 단계: 부서질 때까지 당긴 적층판 (`mechanics.laminate_damage2d`): 확립되지 않음: "같은 계산, 10 mm 구멍"
 
+### [mechanics_shell.md](../packages/simcase/mechanics_shell.md)
+
+- **항목** ([검사의 검증](../packages/simcase/mechanics_shell.md#검사의-검증)): 기준: 경고가 말한 격자로 풀면 변위와 응력의 크기가 2 % 안; 결과: 300개: 다시 푼 것 가운데 모자란 것 없음. 새 문서: **등록, 미충족, 32개 중 1개**: 변위 2.005 %이고 참값 자체가 아직 1 % 움직이던 문서
+  - **원인:** "참값 자체가 아직 1 % 움직이던 문서"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 판과 쉘(`mechanics.plate2d`, `mechanics.shell3d`): 확립되지 않음: "경고가 말한 격자로 풀면"
+
 ### [mechanics_thermoelastic3d.md](../packages/simcase/mechanics_thermoelastic3d.md)
 
 - **항목** ([10절점 사면체(element_order 2)](../packages/simcase/mechanics_thermoelastic3d.md#10절점-사면체element_order-2)): 검사: ; 기준: e_σ 기울기 ≥ 1.7; 측정: L1 2.08(extrude), **1.54(meshloom, 미충족)**; L3 2.08, 2.35

@@ -2983,6 +2983,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Experimental: a laminate pulled until it breaks (`mechanics.laminate_damage2d`): not established: "the same, 10 mm hole"
 
+### [mechanics_shell.md](../packages/simcase/mechanics_shell.md)
+
+- **Item** ([Validation of the check](../packages/simcase/mechanics_shell.md#validation-of-the-check)): Gate: the grid of the warning, solved: within 2 % in the displacement and the size of the stresses; Result: 300: none of those solved is worse; new documents: **registered, not met, 1 of 32**: 2.005 % in the displacement, where the reference itself still moved by 1 %
+  - **Cause:** "where the reference itself still moved by 1 %"
+  - **Next action:** not documented
+  - **Impact:** Plates and shells (`mechanics.plate2d`, `mechanics.shell3d`): not established: "the grid of the warning, solved: within 2 %"
+
 ### [mechanics_thermoelastic3d.md](../packages/simcase/mechanics_thermoelastic3d.md)
 
 - **Item** ([Ten-node tetrahedra (element_order 2)](../packages/simcase/mechanics_thermoelastic3d.md#ten-node-tetrahedra-element_order-2)): Check: ; Gate: slope e_σ ≥ 1.7; Measured: L1 2.08 (extrude), **1.54 (meshloom, not met)**; L3 2.08, 2.35
