@@ -160,6 +160,7 @@
 | 해의 응력으로 보는 1차 삼각형·사면체의 지나친 뻣뻣함(굽힘, 거의 비압축성) | `galerkin.stress_recovery.linear_cell_stiffness` | [추정, 검증, 한계](stress_recovery.md) | — |
 | 소성 하중 경로에서 선형 사면체가 잠기는 정도 | `galerkin.plastic_locking.estimate_plastic_locking` | [방법, 검증, 한계](plastic_locking.md) | — |
 | 큰 변형 이론이 선형 해의 처짐을 바꾸는 정도(늘어남, 아치, 뒤집힘) | `galerkin.large_deflection.estimate_large_deflection` | [방법, 검증, 한계](large_deflection.md) | — |
+| 과도 3D 열전도를 입력과 출력에 이름이 있는 작은 상태 공간 모델로 | `galerkin.state_space3d.reduce_heat_3d` | [사용법, 검증, 한계](state_space3d.md) | — |
 | 영역별 전도도 스윕을 위한 축소 기저 정상 열(평면·3D P1, greedy 또는 POD, 엄밀한 오차 한계) | `galerkin.reduced_basis.AffineSteadyHeat`, `reduce_steady_heat` | [계약, 검증, 한계](reduced_basis.md) | — |
 | 절점 온도 이력으로 계산하는 3D 준정적 열탄성, 완전 접합 및 접합 부분면의 힘과 모멘트 | `galerkin.transient_thermoelasticity3d.solve_thermoelasticity_history_3d` | [입력과 시각 선택](transient_thermoelasticity3d.md) | [히터 펄스, 휨 및 접합력](../../../../../../examples/galerkin/bonded_heater_3d.py) |
 | 처방 온도장 기계단계의 전체 표면하중 | `galerkin.thermoelasticity.solve_thermoelasticity` | [계약](thermoelastic_traction.md), [검증](thermoelastic_traction_independent_validation.md) | [thermoelastic_traction.py](../../../../../../examples/galerkin/thermoelastic_traction.py) |

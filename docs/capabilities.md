@@ -31,6 +31,7 @@ Studio runs those documents. The last column links the page that holds its valid
 | Conjugate heat transfer in a given flow | 3D | steady | linear | `conjugate_heat3d` | `thermal.conjugate3d` | yes | [page](packages/simcase/conjugate_heat.md#validation) |
 | Adaptive mesh refinement for steady heat | 2D | steady | linear | `adaptive` | Python only | no | [page](packages/galerkin/adaptive2d.md#validation) |
 | Adaptive mesh refinement for steady heat | 3D | steady | linear | `adaptive3d` | Python only | no | [page](packages/galerkin/adaptive3d.md#validation) |
+| State-space model with named inputs and outputs | 3D | transient, frequency | linear | `state_space3d` | Python only | no | [page](packages/galerkin/state_space3d.md#validation) |
 | Reduced-basis sweeps of region conductivity | 2D | steady | linear | `reduced_basis` | Python only | no | [page](packages/galerkin/reduced_basis.md#validation) |
 | Periodic unit cells: effective conductivity and stiffness | 2D, 3D | steady | linear | `homogenization` | `mechanics.homogenization2d`, `mechanics.homogenization3d`, `thermal.homogenization2d`, `thermal.homogenization3d` | no | [page](packages/simcase/homogenization.md#validation) |
 | **Electric conduction and Joule heating** | | | | | | | |

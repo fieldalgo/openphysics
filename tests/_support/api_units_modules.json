@@ -129,6 +129,7 @@
       "galerkin.axisymmetric_inductance",
       "galerkin.axisymmetric_tm0",
       "galerkin.reduced_basis",
+      "galerkin.state_space3d",
       "galerkin.contact2d",
       "galerkin.cohesive_zone2d",
       "galerkin.contact3d",

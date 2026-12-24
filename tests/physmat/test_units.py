@@ -1682,6 +1682,8 @@ EXPLICIT_CONTACT_CAP_MENUS = {"contact_step_limit": ("1",), "contact_step_produc
 EXPLICIT_PLASTICITY_MENUS = {"flow_stress": ("Pa", "kPa", "MPa", "GPa", "psi", "ksi"),
                              "saturation_stress": ("Pa", "kPa", "MPa", "GPa", "psi", "ksi"),
                              "saturation_rate": ("1",), "plastic_dissipated_energy": ("mJ", "J", "kJ")}
+#: galerkin.state_space3d: the times between which a reduced model must be accurate (api and result)
+STATE_SPACE_MENUS = {"time_range": ("us", "ms", "s", "min", "h")}
 #: galerkin.piezoelectric3d's harmonic loss: the mechanical loss factor (material and api)
 PIEZO_LOSS_MENUS = {"mechanical_loss_factor": ("1",)}
 #: galerkin.topology_optimization3d: the compliance of a solid and its design derivative (output only)
@@ -1933,7 +1935,7 @@ def test_r11_every_menu_equals_the_design_table():
               COMPRESSIBLE_FLOW_OUTPUT_ONLY, MOVING_CONDUCTOR3D_MENUS,
               MOVING_CONDUCTOR3D_OUTPUT_ONLY, MHD_DUCT_MENUS, MHD_DUCT_OUTPUT_ONLY,
               DUCT_HEAT_MENUS, DUCT_HEAT_OUTPUT_ONLY,
-              MHD_FLOW_MENUS, MHD_FLOW_OUTPUT_ONLY, FLOW3D_LINEAR_OUTPUT_ONLY)
+              MHD_FLOW_MENUS, MHD_FLOW_OUTPUT_ONLY, FLOW3D_LINEAR_OUTPUT_ONLY, STATE_SPACE_MENUS)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -1962,7 +1964,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **THIN_FILM_MENUS, **THIN_FILM_DOCUMENT_MENUS, **THERMOVISCOUS_MENUS,
                        **EXPLICIT_PLASTICITY_MENUS, **RICHARDS_MENUS, **RICHARDS_DOCUMENT_MENUS,
                        **DESIGN_AMENDMENTS, **COMPRESSIBLE_FLOW_DOCUMENT_MENUS, **MOVING_CONDUCTOR3D_MENUS, **MHD_DUCT_MENUS, **MHD_FLOW_MENUS,
-                       **DUCT_HEAT_MENUS}.items():
+                       **DUCT_HEAT_MENUS, **STATE_SPACE_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, menu in DESIGN_AMENDMENTS.items():            # an amendment only adds units to a design menu
@@ -2756,7 +2758,9 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # galerkin.duct_heat adds the five bases of its tables, two of them also as a maximum with temperature_rise: 798 and
     # 1054 until then.
     assert units.quantity("maximum_temperature_rise").unit == units.quantity("maximum_wall_temperature_rise").unit == "K"
-    assert len(units._ENTRIES) == 806 and len(names) == 1064
+    # galerkin.state_space3d adds time_range (api, result): 798 and 1054 until then.
+    assert units.quantity("time_range").places == ("api", "result")
+    assert len(units._ENTRIES) == 807 and len(names) == 1065
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
