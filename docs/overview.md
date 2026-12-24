@@ -87,7 +87,10 @@ Compared with commercial finite-element tools:
 - **Coverage.** Many capabilities exist only as Python engines, without a JSON document
   or a Studio view; the [table](capabilities.md) marks them "Python only".
 - **Evidence.** Verification is against closed-form solutions, other solvers and mesh
-  convergence ([validation index](validation/index.md)), not against experiments.
+  convergence ([validation index](validation/index.md)). The exceptions are
+  [5 comparisons with measurements](validation/index.md#comparisons-with-measurements), such as the
+  [warpage of a silicon strip](packages/galerkin/public_benchmarks.md#measured-case-warpage-of-a-silicon-strip-with-a-20-µm-copper-film);
+  they are single cases, not a systematic validation against experiments.
 - **Maturity.** The packages are version 0.0.2 and classified Alpha
   ([galerkin metadata](../packages/galerkin/pyproject.toml)); they are not on PyPI, so install
   from the repository.

@@ -66,6 +66,19 @@
 - [직육면체 PEC 111 doublet: 부호 있는 평균 수렴 진단](../packages/galerkin/cavity3d_convergence_diagnosis.md)
 - [galerkin 단계별 검증 결과(2026-09-05)](../packages/galerkin/milestone_validation.md)
 
+## 측정과 비교한 사례
+
+계산한 값을 실험실에서 잰 값과 비교한 사례입니다. 낱낱의 사례이고 체계적인 실험 검증은 아닙니다. 측정값은 모두
+논문이나 보고서에서 옮긴 것이며, 여기서 직접 잰 것은 없습니다.
+
+| 사례 | 측정 | 차이 |
+|---|---|---|
+| [구리막을 올린 실리콘 띠의 휨](../packages/galerkin/public_benchmarks.md#측정-사례-20-µm-구리막을-올린-실리콘-띠의-휨) | Calabretta 외(2021) | −3.1 % |
+| [절반 높이 벽이 있는 공동의 주파수 여섯 개](../packages/galerkin/verification_collection.md#절반-높이-벽이-있는-단단한-공동) | Petyt 외(1977), 다른 자료가 인용한 값 | −0.27 ~ +0.90 % |
+| [압전 정육면체의 주파수 네 개](../packages/galerkin/verification_collection.md#압전-정육면체의-공진) | Boucher 외(1981), 다른 자료가 인용한 값 | −2.25 ~ +0.21 % |
+| [2, 6, 10 mm 구멍이 있는 적층재의 강도](../packages/galerkin/laminate_crack_band.md#구멍-뚫린-시편-시험과-비교)(실험 단계의 방법) | NASA 20070035071 | 톱니 10개로 +4.7 ~ +27.6 %, 수렴하면 더 큼. 실제보다 강하게 나오므로 허용값에 쓰지 마십시오 |
+| [유리섬유/에폭시 시험 일곱 점의 파손 하중](../packages/galerkin/laminate_failure.md#검증)(코드가 아니라 파손 기준을 시험함) | World-Wide Failure Exercise, 다른 자료가 인용한 값 | 평균 오차 8.7 %(Puck) ~ 18.2 %(Tsai–Hill) |
+
 ## 외부 기준해와 저장값
 
 - [레퍼런스 도구 비교](../reference-comparisons.md)

@@ -48,7 +48,7 @@ python -m simcase run examples/simcase/thermal_slab.json -o first_run
 - **다른 프로그램.** 테스트 파일 145개가 교차 검증이고, 대부분 같은 메시에서 [독립된 도구](reference-comparisons.md)와 비교합니다. 이것은 코드를 확인할 뿐 메시의 정확도를 확인하지는 않습니다.
 - **넘지 못한 한계도 남깁니다.** 검증 문서는 한계를 결과보다 먼저 적습니다. 지키지 못한 한계는 그 수와 함께 문서에 남습니다.
 
-**실제 측정값**과 비교한 경우는 드뭅니다. 한 예는 [구리막을 올린 실리콘 띠의 휨](packages/galerkin/public_benchmarks.md#측정-사례-20-µm-구리막을-올린-실리콘-띠의-휨)이며, 측정값보다 3.1 % 작습니다.
+**실제 측정값**과 비교한 경우는 드뭅니다. [5건](validation/index.md#측정과-비교한-사례)뿐이며 체계적인 실험 검증은 아닙니다. 그 하나인 [구리막을 올린 실리콘 띠의 휨](packages/galerkin/public_benchmarks.md#측정-사례-20-µm-구리막을-올린-실리콘-띠의-휨)은 측정값보다 3.1 % 작게 나옵니다.
 
 ## 알려진 한계
 
@@ -65,13 +65,4 @@ python -m simcase run examples/simcase/thermal_slab.json -o first_run
 
 ## 수를 센 방법
 
-저장소 루트에서 실행합니다. 배포할 커밋에서 다시 세십시오.
-
-| 수 | 명령 |
-|---|---|
-| 125, 102, 83, 42, 49 | `python tools/capability_table.py --check`를 실행한 뒤 [`README.md`](../../../../README.md)의 요약을 읽습니다. 분야별 항목 수는 기능 표의 행 수입니다 |
-| 따라 하기 예제 19 | `grep -o "[a-z0-9_]*tutorial[a-z0-9_]*\.md" docs/getting-started/index.md \| sort -u \| wc -l` |
-| 공개된 문제 52 | `sed -n '/^## All problems/,/^## NAFEMS/p' docs/packages/galerkin/verification_collection.md \| grep -c '^\| .*\['` |
-| 스크립트가 있는 44 | `ls examples/galerkin/verification_*.py \| grep -vc common` |
-| 테스트 파일 145 | `ls tests/*/test_crosscheck_*.py \| wc -l` |
-| 기록된 항목 693 | `grep -c '^- \*\*Item\*\*' docs/validation/registered-not-met.md` |
+저장소 루트에서 `python tools/first_release_numbers.py`를 실행하면 이 쪽의 수를 모두 다시 세고, 맞지 않는 문장을 알려 줍니다. `simcase[studio]` 추가 설치가 필요합니다. 수는 코드와 함께 바뀌므로 배포할 커밋에서 다시 셉니다.

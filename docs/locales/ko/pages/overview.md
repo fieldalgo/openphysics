@@ -77,8 +77,9 @@ OpenPhysics는 열전도, 전기 전도와 줄 가열, 전자기, 구조, 음향
   범용 연성 다중물리 해석기는 없습니다.
 - **적용 범위.** 많은 기능이 JSON 문서나 Studio 화면 없이 Python 엔진으로만 있습니다.
   [표](capabilities.md)는 이를 "Python만"으로 표시합니다.
-- **근거.** 검증은 닫힌 형태의 해, 다른 해석기, 메시 수렴에 대한 것이며([검증 색인](validation/index.md))
-  실험과 비교한 것이 아닙니다.
+- **근거.** 검증은 닫힌 형태의 해, 다른 해석기, 메시 수렴에 대한 것입니다([검증 색인](validation/index.md)).
+  예외는 [측정과 비교한 5건](validation/index.md#측정과-비교한-사례)이며, [실리콘 띠의 휨](packages/galerkin/public_benchmarks.md#측정-사례-20-µm-구리막을-올린-실리콘-띠의-휨)이
+  그 하나입니다. 낱낱의 사례이고 체계적인 실험 검증은 아닙니다.
 - **성숙도.** 패키지는 0.0.2 버전이고 Alpha로 분류됩니다([galerkin 메타데이터](../../../../packages/galerkin/pyproject.toml)).
   PyPI에 없으므로 저장소에서 설치합니다.
 
