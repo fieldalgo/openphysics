@@ -17,6 +17,7 @@ import copy
 import functools
 import json
 import math
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -280,8 +281,7 @@ def test_p3c_a_square_of_a_centred_normal_is_refused():
 def test_no_slope_at_the_mean_is_not_called_constant():
     # 1/(1 + x^2) at its peak varies at the steps but has no slope there; a constant output keeps the flat words
     s = uncertainty(spec([("x", normal(0.0, 1.0))]), model=lambda v: {"y": 1 / (1 + np.asarray(v["x"]) ** 2)}).surrogate["y"]
-    assert s == {"withheld": "the output has no slope at the inputs' means, so the delta method cannot estimate its "
-                             "spread; sample the inputs"}
+    assert s == {"withheld": "the slope at the centre is zero, so the delta method gives no spread; sample the inputs"}
     s = uncertainty(spec([("x", normal(0.0, 1.0))]), model=lambda v: {"y": 0 * np.asarray(v["x"]) + 2.5}).surrogate["y"]
     assert s == {"withheld": "the output does not vary at the surrogate's points"}
 
@@ -656,10 +656,19 @@ P12_SPEC = {"inputs": [{"name": "x1", "distribution": {"type": "normal", "mean":
             "analysis": {"sobol_indices": True, "exceedance": {"y": 5.0}}}
 
 
+VERSIONS = re.compile(rb'\n *"versions": \{[^{}]*\}')
+
+
 def test_p12_a_v1_spec_writes_the_stored_record_byte_for_byte(tmp_path):
+    # byte for byte apart from the "versions" block: it records the numpy and scipy that wrote the file, and the
+    # stored record is kept as it was written
     uncertainty(copy.deepcopy(P12_SPEC), model=p12_model, out=tmp_path)
     stored = (HERE / "uncertainty_v1_record.json").read_bytes()
-    assert (tmp_path / "uncertainty.json").read_bytes() == stored
+    written = (tmp_path / "uncertainty.json").read_bytes()
+    assert len(VERSIONS.findall(stored)) == 1 and len(VERSIONS.findall(written)) == 1
+    assert VERSIONS.sub(b"", written) == VERSIONS.sub(b"", stored)
+    assert json.loads(written)["versions"].keys() == json.loads(stored)["versions"].keys()
+    assert json.loads(written)["versions"]["format"] == json.loads(stored)["versions"]["format"]
 
 
 def test_p13_resume_after_the_third_surrogate_point(tmp_path, monkeypatch):
