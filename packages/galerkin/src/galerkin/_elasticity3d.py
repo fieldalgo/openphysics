@@ -601,10 +601,10 @@ def strain_stress(mesh, displacement, gradients, shear, lame, thermal_strain=Non
         if thermal_strain is not None:
             elastic = elastic - thermal_strain
         return strain, _anisotropic3d.stress_tensor(tensor, elastic)
-    return _strain_stress_from_gradient(gradient, shear, lame, thermal_strain)
+    return stress_from_gradient(gradient, shear, lame, thermal_strain)
 
 
-def _strain_stress_from_gradient(gradient, shear, lame, thermal_strain):
+def stress_from_gradient(gradient, shear, lame, thermal_strain):
     strain = (gradient + gradient.transpose(0, 2, 1)) / 2
     elastic_strain = strain
     if thermal_strain is not None:

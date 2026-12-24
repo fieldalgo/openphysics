@@ -2421,6 +2421,8 @@ def summary_buckling3d(doc) -> str:
 HARMONIC = "mechanics.harmonic3d"
 RESULT_FORMAT_HARMONIC = "mechanics.harmonic3d-result-v1"
 FIELD_LAYOUT_HARMONIC = "harmonic3d-p1-node-tet-regions-v1"
+#: element_order 2: node arrays over every ten-node dof, ``tetrahedra`` (T, 10), the stress the volume mean of each
+FIELD_LAYOUT_HARMONIC_P2 = "harmonic3d-p2-node-tet-regions-v1"
 HARMONIC_KEYS = MODES_KEYS
 DAMPING_KEYS = ("mass_proportional_damping_coefficient", "stiffness_proportional_damping_coefficient")
 #: the most frequencies one document asks
@@ -2466,6 +2468,7 @@ def _slots_harmonic():
              default_reason="absent: no mass-proportional damping (alpha = 0)"),
            q("stiffness_proportional_damping_coefficient", "stiffness_proportional_damping_coefficient",
              default=None, default_reason="absent: no stiffness-proportional damping (beta = 0)"),
+           {"pattern": f"{p}.element_order", "kind": "enum", "values": list(ELEMENT_ORDERS)},
            refused("prescribed_displacement", f"{HARMONIC} takes supports: {{boundary: \"fixed\" | \"roller\"}}; "
                    "a harmonic support holds its components at zero"),
            refused("gravitational_acceleration", "gravity is a static load; give a harmonic body force as "
@@ -2558,9 +2561,39 @@ def harmonic_inputs(doc, mesh, fixed):
     return kwargs
 
 
-def _check_harmonic_size(doc, mesh):
+def quadratic_space(doc, mesh):
+    """The ``galerkin.QuadraticMesh3D`` of ``mesh`` at element_order 2, else None; refuses a mesh above the
+    factored bound of its order (the dynamic types factor)."""
+    if element_order(doc) != 2:
+        check_size(mesh, _modes_bound())
+        return None
+    from galerkin import QuadraticMesh3D
+    quadratic = QuadraticMesh3D(mesh)
+    check_size(mesh, min(MAXIMUM_UNKNOWNS_P2, MAXIMUM_FACTORED_UNKNOWNS_P2), quadratic=quadratic)
+    return quadratic
+
+
+def dynamic_inputs(doc, mesh, route, built, quadratic):
+    """``(fixed, {support: pairs}, {support: components}, traction, the mesh to solve on)`` of a dynamic type at
+    either order. The supports, their rigid motions and the loads are checked on the vertices; at element_order 2
+    a support then holds every ten-node dof of its faces."""
+    fixed, supports, axes = support_inputs(doc, mesh, built)
+    check_rigid_motions(doc, mesh, fixed, route)
+    traction, solve_mesh = _load_inputs(doc, mesh, built, axes)
+    if quadratic is not None:
+        fixed, supports, axes = support_inputs(doc, mesh, built, quadratic)
+        if solve_mesh is mesh:
+            solve_mesh = quadratic
+        else:
+            from galerkin import QuadraticMesh3D
+            solve_mesh = QuadraticMesh3D(solve_mesh)
+    return fixed, supports, axes, traction, solve_mesh
+
+
+def _check_harmonic_size(doc, mesh, quadratic=None):
     name, p = next(iter(doc.si["physics"].items()))
-    values = len(harmonic_frequencies(p)) * (3 * int(mesh.num_nodes) + 9 * int(mesh.num_tets))
+    nodes = int((mesh if quadratic is None else quadratic).num_nodes)
+    values = len(harmonic_frequencies(p)) * (3 * nodes + 9 * int(mesh.num_tets))
     if values > MAXIMUM_HARMONIC_VALUES:
         where = f"physics.{name}.frequency"
         _refuse(f"{where}: {len(harmonic_frequencies(p))} frequencies on this mesh hold {values:,} complex values in "
@@ -2600,11 +2633,9 @@ def check_harmonic3d(document, mesh) -> None:
     """Refuse a ``mechanics.harmonic3d`` document on a mesh as ``run`` refuses it before the solve: the size
     bounds, the supports, a free motion and the loads."""
     doc, mesh, route, built = _accepted(document, mesh, "check_harmonic3d", HARMONIC)
-    check_size(mesh, _modes_bound())
-    _check_harmonic_size(doc, mesh)
-    fixed, _by_key, axes = support_inputs(doc, mesh, built)
-    check_rigid_motions(doc, mesh, fixed, route)
-    _load_inputs(doc, mesh, built, axes)
+    quadratic = quadratic_space(doc, mesh)
+    _check_harmonic_size(doc, mesh, quadratic)
+    dynamic_inputs(doc, mesh, route, built, quadratic)
 
 
 def _solve_harmonic(doc, mesh, route, built, t_mesh, verbose):
@@ -2613,18 +2644,16 @@ def _solve_harmonic(doc, mesh, route, built, t_mesh, verbose):
     path = f"physics.{name}"
     doc.diagnostics.extend(t3.mesh_diagnostics(doc, mesh, route, built))
     t0 = time.perf_counter()
-    check_size(mesh, _modes_bound())
-    _check_harmonic_size(doc, mesh)
-    fixed, supports, axes = support_inputs(doc, mesh, built)
-    check_rigid_motions(doc, mesh, fixed, route)
-    traction, load_mesh = _load_inputs(doc, mesh, built, axes)
+    quadratic = quadratic_space(doc, mesh)
+    _check_harmonic_size(doc, mesh, quadratic)
+    fixed, supports, axes, traction, solve_mesh = dynamic_inputs(doc, mesh, route, built, quadratic)
     kwargs = harmonic_inputs(doc, mesh, fixed)
     t_mesh += time.perf_counter() - t0
     t0 = time.perf_counter()
     nonfinite = (f"{path}: the harmonic solve is not finite; check the materials, the loads, the frequencies and "
                  "the damping")
     try:
-        response = solve_structural_harmonic_3d(load_mesh, traction=traction or None, **kwargs)
+        response = solve_structural_harmonic_3d(solve_mesh, traction=traction or None, **kwargs)
     except ValueError as exc:
         text = str(exc)
         if "singular" in text:
@@ -2638,7 +2667,7 @@ def _solve_harmonic(doc, mesh, route, built, t_mesh, verbose):
         _refuse(nonfinite, path, "E-DOMAIN")
     t_solve = time.perf_counter() - t0
     result = Harmonic3DRunResult(doc, mesh, response, route, supports, {"mesh": t_mesh, "solve": t_solve}, built,
-                                 axes)
+                                 axes, quadratic)
     printed = [doc.summary()] + [f"{f:.12g} Hz: max |u| {a:.6g} m" for f, a in
                                  zip(response.frequency, result.maximum_displacement_amplitude)]
     from .thermal import log_lines_03
@@ -2654,12 +2683,13 @@ class Harmonic3DRunResult:
     (``StructuralHarmonic3DResult``) and the route."""
 
     result_format = RESULT_FORMAT_HARMONIC
-    field_layout = FIELD_LAYOUT_HARMONIC
     save = _SolidResult.save
 
-    def __init__(self, doc, mesh, response, route, supports, timings, built=None, axes=None):
+    def __init__(self, doc, mesh, response, route, supports, timings, built=None, axes=None,
+                 quadratic=None):
         self.doc = doc
         self.mesh = mesh
+        self.quadratic = quadratic
         self.response = response
         self.route = route
         self.supports = supports
@@ -2667,6 +2697,15 @@ class Harmonic3DRunResult:
         self.timings = timings
         self.built = built
         self.log = []
+
+    @property
+    def field_layout(self):
+        return FIELD_LAYOUT_HARMONIC if self.quadratic is None else FIELD_LAYOUT_HARMONIC_P2
+
+    @property
+    def node_coordinates(self):
+        """m: the vertices, then at element_order 2 the edge midpoints."""
+        return self.mesh.nodes if self.quadratic is None else self.quadratic.nodes
 
     @property
     def frequency(self):
@@ -2708,8 +2747,8 @@ class Harmonic3DRunResult:
     def arrays(self) -> dict:
         dofs = sorted(pair for pairs in self.supports.values() for pair in pairs)
         r = self.response
-        return {"node_coordinates": np.asarray(self.mesh.nodes, dtype=float),
-                "tetrahedra": np.asarray(self.mesh.tets, dtype=np.int64),
+        return {"node_coordinates": np.asarray(self.node_coordinates, dtype=float),
+                "tetrahedra": np.asarray((self.mesh if self.quadratic is None else self.quadratic).tets, dtype=np.int64),
                 "tetrahedron_regions": np.asarray(self.mesh.regions, dtype=np.int64),
                 "frequency": np.asarray(r.frequency, dtype=float),
                 "displacement": np.asarray(r.displacement, dtype=complex),
@@ -2751,6 +2790,10 @@ class Harmonic3DRunResult:
         for key in BUCKLING_LOADS:
             if p.get(key) is not None:
                 result[key] = copy.deepcopy(p[key])
+        if "element_order" in p:
+            result["element_order"] = int(p["element_order"])
+        if self.quadratic is not None:
+            result["mesh"]["quadratic_nodes"] = int(self.quadratic.num_nodes)
         for key in DAMPING_KEYS:
             result[key] = vo(0.0 if p.get(key) is None else float(p[key]), key)
         amplitude = self.maximum_displacement_amplitude
@@ -2787,7 +2830,9 @@ def summary_harmonic3d(doc) -> str:
         f"{_authored(doc, 'mesh.element_size')}",
         f"  supports {dict(p.get('supports') or {})}; loads {', '.join(loads)} (in-phase amplitudes); {damping}; "
         "other exterior faces free",
-        f"  result: {RESULT_FORMAT_HARMONIC}; layout: {FIELD_LAYOUT_HARMONIC}"])
+        *(["  element_order 2 (ten-node tetrahedra)"] if p.get("element_order") == 2 else []),
+        f"  result: {RESULT_FORMAT_HARMONIC}; layout: "
+        f"{FIELD_LAYOUT_HARMONIC_P2 if p.get('element_order') == 2 else FIELD_LAYOUT_HARMONIC}"])
 
 
 # ============================================================================= mechanics.transient3d
@@ -3168,12 +3213,16 @@ def summary_transient3d(doc) -> str:
 VIBRO = "mechanics.vibroacoustic3d"
 RESULT_FORMAT_VIBRO = "mechanics.vibroacoustic3d-result-v1"
 FIELD_LAYOUT_VIBRO = "vibroacoustic3d-p1-node-tet-regions-v1"
+#: element_order 2: displacement and pressure on every ten-node dof, ``tetrahedra`` (T, 10)
+FIELD_LAYOUT_VIBRO_P2 = "vibroacoustic3d-p2-node-tet-regions-v1"
 #: a solid material gives these; a fluid material gives FLUID_KEYS and none of the elastic keys
 SOLID_KEYS = MODES_KEYS
 FLUID_KEYS = ("speed_of_sound", "mass_density")
 ACOUSTIC_KEYS = ("prescribed_acoustic_pressure", "outward_normal_velocity", "specific_acoustic_impedance")
 #: the most coupled unknowns (3 per solid node + 1 per fluid node) the factored solve takes
 MAXIMUM_VIBRO_UNKNOWNS = MAXIMUM_FACTORED_UNKNOWNS
+#: the same count at element_order 2, from a measured ladder of its own (docs, Element order)
+MAXIMUM_VIBRO_UNKNOWNS_P2 = 76_000
 VIBRO_FIELDS = {
     "node_coordinates": ("node_coordinates", "nodes", ["x", "y", "z"]),
     "tetrahedra": (None, "tetrahedron_connectivity", None),
@@ -3215,6 +3264,7 @@ def _slots_vibro():
            obj("prescribed_acoustic_pressure"), q("prescribed_acoustic_pressure.*", "prescribed_acoustic_pressure"),
            obj("outward_normal_velocity"), q("outward_normal_velocity.*", "outward_normal_velocity"),
            obj("specific_acoustic_impedance"), q("specific_acoustic_impedance.*", "specific_acoustic_impedance"),
+           {"pattern": f"{p}.element_order", "kind": "enum", "values": list(ELEMENT_ORDERS)},
            refused("prescribed_displacement", f"{VIBRO} takes supports: {{boundary: \"fixed\" | \"roller\"}}; "
                    "a harmonic support holds its components at zero"),
            refused("gravitational_acceleration", "gravity is a static load; give a harmonic body force as "
@@ -3353,11 +3403,13 @@ def _medium_faces(faces, owner, medium):
     return faces[keep] if len(faces) else faces
 
 
-def vibro_inputs(doc, mesh, built):
+def vibro_inputs(doc, mesh, built, quadratic=None):
     """``(the mesh the tags are on, keyword arguments of galerkin.solve_vibroacoustic_3d, {support key:
     [(node, component)]}, {support key: components})``. Each boundary name of a solid key takes its faces on
     solid tetrahedra and each of a fluid key its faces on fluid tetrahedra, as a tag ``<medium>:<name>`` of a
-    shallow copy of the mesh; a name with no face in the key's medium is refused."""
+    shallow copy of the mesh; a name with no face in the key's medium is refused. With ``quadratic`` (the
+    ``galerkin.QuadraticMesh3D`` of ``mesh``) that mesh is its ten-node counterpart, and a support holds every
+    ten-node dof of its faces."""
     name, p = next(iter(doc.si["physics"].items()))
     path = f"physics.{name}"
     materials = doc.si["materials"]
@@ -3383,7 +3435,7 @@ def vibro_inputs(doc, mesh, built):
         comps = (0, 1, 2) if kind == "fixed" else (_roller_axis(doc, mesh, faces, where, key),)
         axes[key] = comps
         mine = []
-        for node in np.unique(faces).tolist():
+        for node in np.unique(faces if quadratic is None else lift_faces(quadratic, faces)).tolist():
             for c in comps:
                 if (node, c) not in owned:
                     owned[(node, c)] = key
@@ -3428,6 +3480,9 @@ def vibro_inputs(doc, mesh, built):
     load_mesh = copy.copy(mesh)
     load_mesh.tagged_faces = _retagged(mesh.tagged_faces, extra)
     load_mesh.boundary = {tag: np.unique(faces) for tag, faces in load_mesh.tagged_faces.items()}
+    if quadratic is not None:
+        from galerkin import QuadraticMesh3D
+        load_mesh = QuadraticMesh3D(load_mesh)
     body = p.get("body_force_density")
     solid_regions = [r for r, m in region_medium.items() if m == "solid"]
     fluid_regions = [r for r, m in region_medium.items() if m == "fluid"]
@@ -3450,24 +3505,31 @@ def vibro_inputs(doc, mesh, built):
 
 
 def _check_vibro_size(doc, mesh):
-    tets = np.asarray(mesh.tets)
+    """Refuse a mesh above the bounds of its order; the ``galerkin.QuadraticMesh3D`` at element_order 2, else None."""
+    quadratic, space, what, bound, smaller = None, mesh, "nodes", MAXIMUM_VIBRO_UNKNOWNS, ""
+    if element_order(doc) == 2:
+        from galerkin import QuadraticMesh3D
+        quadratic = space = QuadraticMesh3D(mesh)
+        what, bound, smaller = "ten-node dofs", MAXIMUM_VIBRO_UNKNOWNS_P2, " or element_order 1"
+    tets = np.asarray(space.tets)
     table = t3._region_materials(doc, mesh)
     media = vibro_media(doc)
     solid_region = np.array([media[table[r]] == "solid" for r in mesh.region_names])[np.asarray(mesh.regions)]
     solid_nodes = np.unique(tets[solid_region]).size
     fluid_nodes = np.unique(tets[~solid_region]).size
     unknowns = 3 * solid_nodes + fluid_nodes
-    if unknowns > MAXIMUM_VIBRO_UNKNOWNS:
-        _refuse(f"mesh.element_size: {solid_nodes:,} solid nodes × 3 + {fluid_nodes:,} fluid nodes = {unknowns:,} "
-                f"coupled unknowns; the limit is {MAXIMUM_VIBRO_UNKNOWNS:,}. Use a larger mesh.element_size.",
+    if unknowns > bound:
+        _refuse(f"mesh.element_size: {solid_nodes:,} solid {what} × 3 + {fluid_nodes:,} fluid {what} = {unknowns:,} "
+                f"coupled unknowns; the limit is {bound:,}. Use a larger mesh.element_size{smaller}.",
                 "mesh.element_size", "E-MESH-COUNT")
     name, p = next(iter(doc.si["physics"].items()))
-    values = len(harmonic_frequencies(p)) * 4 * int(mesh.num_nodes)
+    values = len(harmonic_frequencies(p)) * 4 * int(space.num_nodes)
     if values > MAXIMUM_HARMONIC_VALUES:
         where = f"physics.{name}.frequency"
         _refuse(f"{where}: {len(harmonic_frequencies(p))} frequencies on this mesh hold {values:,} complex values in "
                 f"the displacement and pressure arrays, above {MAXIMUM_HARMONIC_VALUES:,}; give fewer frequencies "
                 "or a coarser mesh", where, "E-DOMAIN")
+    return quadratic
 
 
 def run_vibroacoustic3d(doc, verbose=True):
@@ -3494,8 +3556,7 @@ def check_vibroacoustic3d(document, mesh) -> None:
     """Refuse a ``mechanics.vibroacoustic3d`` document on a mesh as ``run`` refuses it before the solve: the size
     bounds and every support, load and acoustic condition with its medium."""
     doc, mesh, _route, built = _accepted(document, mesh, "check_vibroacoustic3d", VIBRO)
-    _check_vibro_size(doc, mesh)
-    vibro_inputs(doc, mesh, built)
+    vibro_inputs(doc, mesh, built, _check_vibro_size(doc, mesh))
 
 
 def _solve_vibro(doc, mesh, route, built, t_mesh, verbose):
@@ -3504,8 +3565,8 @@ def _solve_vibro(doc, mesh, route, built, t_mesh, verbose):
     path = f"physics.{name}"
     doc.diagnostics.extend(t3.mesh_diagnostics(doc, mesh, route, built))
     t0 = time.perf_counter()
-    _check_vibro_size(doc, mesh)
-    load_mesh, kwargs, supports, axes = vibro_inputs(doc, mesh, built)
+    quadratic = _check_vibro_size(doc, mesh)
+    load_mesh, kwargs, supports, axes = vibro_inputs(doc, mesh, built, quadratic)
     t_mesh += time.perf_counter() - t0
     t0 = time.perf_counter()
     nonfinite = f"{path}: the vibro-acoustic solve is not finite; check the materials, the loads and the frequencies"
@@ -3523,7 +3584,7 @@ def _solve_vibro(doc, mesh, route, built, t_mesh, verbose):
         _refuse(nonfinite, path, "E-DOMAIN")
     t_solve = time.perf_counter() - t0
     result = Vibroacoustic3DRunResult(doc, mesh, response, route, supports, {"mesh": t_mesh, "solve": t_solve},
-                                      built, axes)
+                                      built, axes, quadratic)
     printed = [doc.summary()] + [f"{f:.12g} Hz: max |u| {a:.6g} m, max |p| {b:.6g} Pa" for f, a, b in
                                  zip(response.frequency, result.maximum_displacement_amplitude,
                                      result.maximum_pressure_amplitude)]
@@ -3540,12 +3601,13 @@ class Vibroacoustic3DRunResult:
     (``galerkin.vibroacoustics3d.Vibroacoustic3DResult``) and the route."""
 
     result_format = RESULT_FORMAT_VIBRO
-    field_layout = FIELD_LAYOUT_VIBRO
     save = _SolidResult.save
 
-    def __init__(self, doc, mesh, response, route, supports, timings, built=None, axes=None):
+    def __init__(self, doc, mesh, response, route, supports, timings, built=None, axes=None,
+                 quadratic=None):
         self.doc = doc
         self.mesh = mesh
+        self.quadratic = quadratic
         self.response = response
         self.route = route
         self.supports = supports
@@ -3553,6 +3615,15 @@ class Vibroacoustic3DRunResult:
         self.timings = timings
         self.built = built
         self.log = []
+
+    @property
+    def field_layout(self):
+        return FIELD_LAYOUT_VIBRO if self.quadratic is None else FIELD_LAYOUT_VIBRO_P2
+
+    @property
+    def node_coordinates(self):
+        """m: the vertices, then at element_order 2 the edge midpoints."""
+        return self.mesh.nodes if self.quadratic is None else self.quadratic.nodes
 
     @property
     def frequency(self):
@@ -3583,8 +3654,8 @@ class Vibroacoustic3DRunResult:
     def arrays(self) -> dict:
         dofs = sorted(pair for pairs in self.supports.values() for pair in pairs)
         r = self.response
-        return {"node_coordinates": np.asarray(self.mesh.nodes, dtype=float),
-                "tetrahedra": np.asarray(self.mesh.tets, dtype=np.int64),
+        return {"node_coordinates": np.asarray(self.node_coordinates, dtype=float),
+                "tetrahedra": np.asarray((self.mesh if self.quadratic is None else self.quadratic).tets, dtype=np.int64),
                 "tetrahedron_regions": np.asarray(self.mesh.regions, dtype=np.int64),
                 "frequency": np.asarray(r.frequency, dtype=float),
                 "displacement": np.asarray(r.displacement, dtype=complex),
@@ -3627,6 +3698,10 @@ class Vibroacoustic3DRunResult:
         for key in BUCKLING_LOADS + ACOUSTIC_KEYS:
             if p.get(key) is not None:
                 result[key] = copy.deepcopy(p[key])
+        if "element_order" in p:
+            result["element_order"] = int(p["element_order"])
+        if self.quadratic is not None:
+            result["mesh"]["quadratic_nodes"] = int(self.quadratic.num_nodes)
         for key in DAMPING_KEYS:
             result[key] = vo(0.0 if p.get(key) is None else float(p[key]), key)
         u_amp = self.maximum_displacement_amplitude
@@ -3667,7 +3742,9 @@ def summary_vibroacoustic3d(doc) -> str:
         f"{[m for m, k in media.items() if k == 'solid']}, fluid materials {[m for m, k in media.items() if k == 'fluid']}",
         f"  supports {dict(p.get('supports') or {})}; solid loads {', '.join(loads) or 'none'}; fluid conditions "
         f"{', '.join(fluid) or 'none'}; {damping}; other solid faces free, other fluid faces rigid",
-        f"  result: {RESULT_FORMAT_VIBRO}; layout: {FIELD_LAYOUT_VIBRO}"])
+        *(["  element_order 2 (ten-node tetrahedra)"] if p.get("element_order") == 2 else []),
+        f"  result: {RESULT_FORMAT_VIBRO}; layout: "
+        f"{FIELD_LAYOUT_VIBRO_P2 if p.get('element_order') == 2 else FIELD_LAYOUT_VIBRO}"])
 
 
 # ============================================================================= the kind mechanics3d
