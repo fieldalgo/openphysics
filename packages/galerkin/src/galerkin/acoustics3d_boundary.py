@@ -36,6 +36,12 @@ _DEGENERATE = 1e-10
 ELEMENTS_PER_WAVELENGTH = 6.0
 #: facing surfaces of one body closer than this fraction of the longest edge there make the solver warn
 THIN_RATIO = 0.5
+#: ... and closer than this one where they are 30 to 40 degrees from parallel, as the sides of a bar with five are: there
+#: only the integration fails
+THIN_ODD_RATIO = 0.2
+#: sides with one element across, from sharp edge to sharp edge, that make more than this part of a body's surface make the
+#: solver warn
+ACROSS = 0.6
 #: two bodies closer than this fraction of the longest edge there touch
 _TOUCHING = 1e-12
 
@@ -283,11 +289,17 @@ def warn_resolution(surface, k, stacklevel=3):
     i, j = i[~other], j[~other]
     gap = elements.facing_distance(geometry, i, j)
     edge = np.maximum(geometry.longest[i], geometry.longest[j])
-    if np.any(gap < THIN_RATIO * edge):
-        narrow = np.flatnonzero(gap < THIN_RATIO * edge)
-        n = narrow[np.argmin(gap[narrow])]
-        warnings.warn(f"facing surfaces of one body are {gap[n]:.3g} m apart, under {THIN_RATIO:g} of the longest edge "
+    odd = elements.facing_distance(geometry, i, j, 40.0)
+    narrow = np.flatnonzero((gap < THIN_RATIO * edge) | (odd < THIN_ODD_RATIO * edge))
+    if len(narrow):
+        n = narrow[np.argmin(odd[narrow])]
+        ratio = THIN_RATIO if gap[n] < np.inf else THIN_ODD_RATIO
+        warnings.warn(f"facing surfaces of one body are {odd[n]:.3g} m apart, under {ratio:g} of the longest edge "
                       f"there, {edge[n]:.3g} m; refine them", stacklevel=stacklevel)
+    across = elements.one_across(geometry, surface.triangle_body)
+    if across > ACROSS:
+        warnings.warn(f"{across:.0%} of a body's surface is sides with one element across, from sharp edge to sharp edge: the pressure "
+                      "has no node inside them, and the sound can be off by up to a third; split them", stacklevel=stacklevel)
 
 
 def incident_load(geometry, k, alpha, wave):
@@ -335,8 +347,8 @@ def solve_acoustic_exterior_3d(surface, *, frequency, mass_density, speed_of_sou
     integration's temporary arrays, is compared with it before the matrix is allocated; a larger problem raises
     MemoryError. The default is 4 GiB, about 16,000 nodes.
 
-    Warns when the longest edge is over 1/6 of the wavelength, two bodies are closer than an edge there, or facing
-    surfaces of one body are closer than half an edge there.
+    Warns when the longest edge is over 1/6 of the wavelength, two bodies are closer than an edge there, facing
+    surfaces of one body are closer than half an edge there, or most of a body's surface is sides with one element across.
     """
     if not isinstance(surface, ClosedSurface3D):
         raise TypeError("surface must be a ClosedSurface3D")
