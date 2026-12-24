@@ -26,6 +26,11 @@ the outward normal.
   Nédélec). The results have the same fields for both orders.
 - Both also take `solver="direct"` (the default) or `"gmres"` with `relative_tolerance=1e-10`
   ([iterative solver](#iterative-solver-gmres), `element_order=1` only).
+- Both take `higher_modes=False` (the default) or `True`: the ports then absorb each TE and TM mode of cutoff wavenumber up
+  to 5.5 π/a by its own constant, −iγ with γ = β_mn (TE) or k0²/β_mn (TM), in place of the TE10 constant. It is a low-rank
+  change of the factored system, one solve for each mode and no second factorization. A port may then be near a
+  discontinuity ([measured](../simcase/em_driven3d.md#is-a-port-far-enough-from-the-dielectric): 0.54 off without it, 0.001
+  with it). Not offered with `solver="gmres"`.
 
 `frequency` is in Hz. `relative_permittivity` is a real or complex number with
 Im ≥ 0 (passive under exp(−iωt)), or a `{region name: value}` map.
@@ -539,7 +544,7 @@ a guide that goes on behind the opening (computed without finite elements). Put 
   half filled with ε_r = 6 over 1 mm, S was off by 0.12, 0.09, 0.04 and 0.01 at 40 GHz with the ports 0.125, 0.25, 0.5 and 1 mm
   from the filling, and by 0.66, 0.59, 0.46 and 0.24 at 65 GHz, 0.86 of the TE11 cutoff, on meshes of 0.125 and 0.0625 mm alike.
   Compare with the ports farther away.
-- The port condition is first order. Higher modes reaching a port are absorbed with
+- The port condition is first order unless `higher_modes=True`. Higher modes reaching a port are absorbed with
   the TE10 β, so ports must be far enough from discontinuities for those modes to have
   decayed. `scattering_matrix_3d` returns `higher_mode_error`, (P, P): what each port adds to the error of S by it, estimated
   from the modes on the port. Above about 0.03 in all, lengthen the guide; no mesh mends it (0.54 was measured).
