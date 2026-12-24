@@ -113,6 +113,17 @@ def test_coarse_elements_behind_a_thin_permeable_layer_are_told():
     assert error(result) > .3 and "region compound needs an element_size of about 36 um" in said["W-EXPOSURE-MESH"].message
 
 
+@pytest.mark.parametrize("beside", ["1e-13 m^2/s", "1e-11 m^2/s"])
+def test_a_coefficient_of_three_values_is_judged_through_the_exposed_face(beside):
+    """The uptake of the slab goes along z: what the coefficient is beside that must not change what is said."""
+    data = slab(4, 1)
+    data["materials"]["compound"]["diffusion_coefficient"] = [beside, beside, f"{D} m^2/s"]
+    result, said = solve(data)
+    message = said["W-EXPOSURE-MESH"].message
+    stated = float(message.split("up to about ")[1].split(" times")[0]) - 1
+    assert .5 < stated / error(result) < 2 and "element_size of about 36 um" in message
+
+
 def test_a_given_maximum_step_that_is_too_long_is_told():
     result, said = solve(slab(16, 200, step=2))
     assert error(result) < -.05 and said["W-STEP-UNBOUNDED"].path == "study.time.maximum_step"
