@@ -2528,7 +2528,7 @@ Limits:
 - **The mesher's cap.** A mesh that passes the element limit although its count was within it was refused with
   `CAD_MESH_LIMIT` and no params. It now carries `reason` `elements`, `after_meshing` `true`, the count before
   meshing as `estimate`, the `limit` and the keys of the table above, while the server still keeps the counts. The
-  code is unchanged.
+  `limit` is 900,000, where the mesher stops for every run (section 24). The code is unchanged.
 - **The memory refusal.** `CAD_MESH_LIMIT` `reason` `memory` keeps `estimate` and `limit` in MB and adds
   `tetrahedra`, `volume_tetrahedra`, `whole`, `h_mm`, `curve_tolerance_mm` and `graded_share`, of the whole model's
   count.
