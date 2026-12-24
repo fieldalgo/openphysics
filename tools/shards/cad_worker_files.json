@@ -7,6 +7,7 @@
   "tests/simcase/test_cad_contact_groups.py",
   "tests/simcase/test_cad_coupling_runner.py",
   "tests/simcase/test_cad_gap_guard.py",
+  "tests/simcase/test_cad_many_partners.py",
   "tests/simcase/test_cad_part_regression.py",
   "tests/simcase/test_cad_part_runner.py",
   "tests/simcase/test_cad_partial_runner.py",
