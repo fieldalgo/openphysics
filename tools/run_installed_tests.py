@@ -140,6 +140,38 @@ def slow_tests():
     return found
 
 
+def meshloom_sources():
+    """The files of packages/meshloom as git has them, and "" when the checkout differs: then nothing is kept."""
+    def git(*command):
+        return subprocess.run(["git", "-C", str(ROOT), *command, "--", "packages/meshloom"], check=True,
+                              capture_output=True, text=True).stdout
+    return "" if git("status", "--porcelain") else hashlib.sha256(git("ls-files", "-s").encode()).hexdigest()
+
+
+def take_kept(folder, dist, sources):
+    """Copy the sdist and the wheel in folder to dist, if they were kept for these sources. Every check of the built
+    ones follows for them too."""
+    stamp, files = folder / "sources.sha256", sorted(folder.glob("meshloom-*"))
+    if not sources or not stamp.is_file() or stamp.read_text(encoding="utf-8").strip() != sources or len(files) != 2:
+        return False
+    dist.mkdir(parents=True, exist_ok=True)
+    for file in files:
+        shutil.copy2(file, dist / file.name)
+    print(f"meshloom of these sources was built before: {[file.name for file in files]}", flush=True)
+    return True
+
+
+def keep(folder, dist, sources):
+    """Leave meshloom's sdist and wheel in folder for the next run with the same sources."""
+    if not sources:
+        return
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir(parents=True)
+    for file in dist.glob("meshloom-*"):
+        shutil.copy2(file, folder / file.name)
+    (folder / "sources.sha256").write_text(sources + "\n", encoding="utf-8")
+
+
 def check_results(junit, tests, files=None, kept=None):
     """Every test file (of the part, if files is given) produced results, and nothing was
     skipped or xfailed. Of a split file exactly the tests in kept, {file: [test]}, produced them."""
@@ -337,6 +369,9 @@ def main():
     parser.add_argument("--without-slow-tests", action="store_true",
                         help="with --shard: leave out the tests listed in tools/shards/slow_tests.json, which the source "
                              "parts of the same commit run")
+    parser.add_argument("--kept-meshloom", type=Path, default=None, metavar="DIR",
+                        help="take meshloom's sdist and wheel from DIR when they are of this checkout's sources, else "
+                             "build them and keep them there")
     parser.add_argument("--minutes", type=float, default=None, metavar="M",
                         help="stop the tests M minutes after this script began, and say which ones were running")
     args = parser.parse_args()
@@ -355,9 +390,13 @@ def main():
     if any(output.iterdir()):
         parser.error("output must be empty")
     dist = output / "dist"
+    kept = args.kept_meshloom is not None and take_kept(args.kept_meshloom, dist, meshloom_sources())
     for name in distributions.PACKAGES:
-        distributions.run(sys.executable, "-m", "build", "--no-isolation", "--outdir", dist,
-                          ROOT / "packages" / name, cwd=ROOT)
+        if name != "meshloom" or not kept:
+            distributions.run(sys.executable, "-m", "build", "--no-isolation", "--outdir", dist,
+                              ROOT / "packages" / name, cwd=ROOT)
+    if args.kept_meshloom is not None and not kept:
+        keep(args.kept_meshloom, dist, meshloom_sources())
     for sdist in sorted(dist.glob("*.tar.gz")):
         distributions.check_sdist(sdist)
     wheels = sorted(dist.glob("*.whl"))

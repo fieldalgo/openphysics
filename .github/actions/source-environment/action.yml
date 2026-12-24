@@ -8,18 +8,21 @@ description: Install the pinned environment and the packages of the checkout
 runs:
   using: composite
   steps:
+    # The toolchain and the Ubuntu packages install beside Python, Node and the Python packages, which do not need them.
+    # meshloom's compiled kernel: the toolchain pinned in packages/meshloom/rust-toolchain.toml.
+    - name: Start installing the Rust toolchain
+      shell: bash
+      run: bash .github/actions/source-environment/background.sh start rust rustup toolchain install 1.97.0 --profile minimal --component rust-src --no-self-update
+    - name: Start installing Gmsh's system libraries
+      uses: ./.github/actions/gmsh-libraries
+      with:
+        background: gmsh-libraries
     - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
       with:
         python-version: "3.12.14"
     - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
       with:
         node-version: "24.19.0"
-    - name: Install Gmsh system libraries
-      uses: ./.github/actions/gmsh-libraries
-    # meshloom's compiled kernel: the toolchain pinned in packages/meshloom/rust-toolchain.toml.
-    - name: Install the Rust toolchain
-      shell: bash
-      run: rustup toolchain install 1.97.0 --profile minimal --component rust-src --no-self-update
     # uv reads the same requirement files as pip, and compiles the modules on every core: left to the first import,
     # that would fall into the tests' times.
     - name: Install pinned validation environment
@@ -35,6 +38,12 @@ runs:
         # the CPU build (the PyPI Linux wheel pulls CUDA packages).
         "${install[@]}" --index-url https://download.pytorch.org/whl/cpu torch==2.14.1+cpu
         "${install[@]}" -r tools/requirements-py312-linux-backends.txt
+    - name: Wait for the Rust toolchain
+      shell: bash
+      run: bash .github/actions/source-environment/background.sh wait rust
+    - name: Wait for Gmsh's system libraries
+      shell: bash
+      run: bash .github/actions/source-environment/background.sh wait gmsh-libraries
     # meshloom with its compiled kernel, from the cache when no file of the package changed
     - uses: ./.github/actions/meshloom
     - name: Install the other packages and check the environment
