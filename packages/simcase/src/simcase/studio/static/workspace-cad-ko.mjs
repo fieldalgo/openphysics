@@ -314,6 +314,7 @@ const labels = new Map(Object.entries({
   'The CAD document exceeds 128 KiB.': 'CAD 문서가 128 KiB를 넘습니다.',
   'The CAD document, without its files\' text, exceeds 128 KiB.': 'CAD 문서가 파일 텍스트를 빼고도 128 KiB를 넘습니다.',
   'The CAD worker exceeded its time limit.': 'CAD 작업기가 제한 시간을 넘었습니다.',
+  'h_list is 1 to 16 sizes in mm, for a mesh, in place of h_mm.': 'h_list는 메시에서 h_mm 대신 주는 1~16개의 크기(mm)입니다.',
   'The CAD worker stopped unexpectedly before it could answer.': 'CAD 작업기가 답하기 전에 예기치 않게 멈췄습니다.',
   'The CAD request was stopped.': 'CAD 요청을 멈췄습니다.',
   'The SolidCore worker could not return a valid reply.': 'SolidCore 작업기가 올바른 응답을 돌려주지 못했습니다.',
@@ -1969,6 +1970,7 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {k
       if (p.reason === 'worker_feature') {
         const [en, ko] = p.feature === 'edge_points' ? ['gives no points for curved edges', '휘어진 모서리의 점을 주지 않습니다']
           : p.feature === 'contact_pairs' ? ['gives no pairs of faces in its contacts', '접촉의 면 짝을 주지 않습니다']
+          : p.feature === 'listing' ? ['lists a file\'s solids without the keys of CAD document version 16', 'CAD 문서 버전 16의 키 없이 파일의 솔리드를 나열합니다']
           : ['lacks the planar boundary adapter', '평면 경계 변환기가 없습니다'];
         return pair(`The installed CAD worker ${en}.${found[0]} ${WORKER_INSTALL[0]}`, `설치된 CAD 작업기가 ${ko}.${found[1]} ${WORKER_INSTALL[1]}`, false);
       }
