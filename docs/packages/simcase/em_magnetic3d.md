@@ -135,8 +135,22 @@ Two rods had an inductance 0.051 and 0.053 low without the warning. On 40 sine-d
 15 errors above 0.05 was silent (0.061, 17 steps a period), and 1 of 16 solved again stayed 0.083 off with 13 steps: the time step is
 not judged.
 
-Facets are another matter: a rod of 18 sides has 2 % less area, and 0.02 to 0.05 less loss in a coil at low frequency, without a
-warning. A `bh_model` counts with relative permeability 1, and drives other than sines are not judged.
+**No warning does not mean that the mesh is fine enough.** The warning sees elements that are long against the skin depth, not elements
+that are long against the conductor. A second set of shapes, solved in an independent review, shows where that matters (wrong: the loss or
+resistance off by more than 0.05; μ_r up to 2,000 in half of them):
+
+| Shape | Counted | Wrong | Wrong without the warning | Solved again at the size to try |
+|---|---|---|---|---|
+| plate (closed form) | 60 | 5 | 0 | all 10 within 0.036 |
+| tube in a coil (closed form) | 29 | 7 | 0 | 2 of 7 still off, by 0.076 and 0.050 |
+| square bar (fine solve) | 37 | 4 | 0 | all 11 within 0.03 |
+| sphere in a coil (fine solve) | 57 | 50 | **33** | 12 of 19 still wrong; for 6 the same mesh came back |
+| block under a coil (fine solve) | 43 | 22 | **18** | 3 of 5 still off, by 0.053 to 0.086 |
+
+Where the skin depth is about the size of the body or larger, the loss of a sphere was up to 0.35 to 0.40 low and that of a block up to 0.24
+high in silence. Ten spheres with elements of 0.35 to 0.6 of the radius were all wrong, seven of them in silence. The facets of a coarse sphere cut up to 11 % of its volume; a rod of 18 sides has 2 % less area and 0.02
+to 0.05 less loss in a coil at low frequency. So solve such bodies on two meshes and compare, and where the size to try gives the same mesh,
+take a smaller one. The warning speaks of loss and resistance: of 14 square bars whose inductance was off by more than 0.05, 6 were silent. A `bh_model` counts with relative permeability 1, and drives other than sines are not judged.
 
 ## B-H curves
 
