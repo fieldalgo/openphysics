@@ -98,6 +98,12 @@ def solve_magnetostatics_3d_live(mesh, *, solve, current_density, relative_perme
     extra_edges = np.setdiff1d(gauge.cotree_edges, _mesh_holes3d.regular_edges(space, gauge, {}))
     wall_live = (None if wall_vector_potential is None or not len(walls)
                  else _line_integrals(xp, space, wall_vector_potential, walls))
+    midpoints, orders = np.asarray(mesh.nodes)[space.edges].mean(axis=1), []
+
+    def order(pattern, free):                        # the free edges are the same in every column
+        if not orders:
+            orders.append(common.elimination_order(pattern, midpoints[free]))
+        return orders[0]
     potentials, loads = [], []
     for k in range(columns):
         per_edge = xp.sum(whitney * J[:, None, :, k], axis=2)                           # (T, 6)
@@ -111,7 +117,7 @@ def solve_magnetostatics_3d_live(mesh, *, solve, current_density, relative_perme
             wall = (wall_live if wall_live is not None else lift(xp, np.zeros(len(walls)), xp.float64))
             held[tuple(int(e) for e in walls)] = wall - lift(xp, a0[walls, k])
         u0 = lift(xp, a0[:, k])
-        delta = core_solve.solve_dirichlet([K], b - K.matvec(u0), held)
+        delta = core_solve.solve_dirichlet([K], b - K.matvec(u0), held, order=order)
         potentials.append(u0 + delta)
         loads.append(b)
     a = xp.stack(potentials, axis=1)

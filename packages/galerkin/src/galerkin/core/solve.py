@@ -35,6 +35,7 @@ from scipy.sparse.linalg import splu
 from .factor_notes import note as _note
 
 from .backend import Backend, backend_of, lift, live_namespace, scatter_add
+from .dissection import dissected_factor
 from .sparse import CooMatrix
 import scipy.sparse.linalg as spla
 
@@ -71,12 +72,18 @@ def spd_splu(matrix):
     return spd_factor(splu, matrix)
 
 
+#: no elimination order given: SciPy's default ordering with partial pivoting
+NO_ORDER = np.zeros(0, dtype=np.int32)
 #: SciPy's own default column ordering, named where a factor keeps it explicitly
 DEFAULT_ORDERING = "COLAMD"
 
 
-def _factor(rows, cols, values, shape):
+def _factor(rows, cols, values, shape, order=NO_ORDER):
     matrix = sp.coo_array((np.asarray(values), (rows, cols)), shape=shape).tocsc()
+    if len(order):
+        lu = dissected_factor(splu, matrix, None, order=np.asarray(order))
+        if lu is not None:
+            return _note(lu)
     try:
         return _note(splu(matrix))
     except RuntimeError as exc:
@@ -109,24 +116,28 @@ def _check(A, b):
         raise ValueError(f"right-hand side must have shape ({n},) or ({n}, k), got {tuple(b.shape)}")
 
 
-def solve(A: CooMatrix, b):
+def solve(A: CooMatrix, b, order=None):
     """``x`` with ``A x = b``; ``b`` has shape (n,) or (n, k) in the library of ``A.values``.
 
     Duplicate (row, col) entries add, as in :meth:`CooMatrix.to_dense`. A
-    singular matrix raises ValueError.
+    singular matrix raises ValueError. order: for a symmetric A, the order in
+    which to eliminate the unknowns with diagonal pivots, in the solve and in its
+    adjoint (:func:`galerkin.core.dissection.dissected_factor`); a factor that
+    fails its checks, and None, take SciPy's default ordering and pivoting.
     """
+    order = NO_ORDER if order is None else np.asarray(order, dtype=np.int32)
     _check(A, b)
     xp = live_namespace(A.values, b)
     backend = backend_of(xp)
     if backend is Backend.NUMPY:
-        return _apply(_factor(A.rows, A.cols, A.values, A.shape), A.values, b)
+        return _apply(_factor(A.rows, A.cols, A.values, A.shape, order), A.values, b)
     values, b = lift(xp, A.values), lift(xp, b)
     if backend is Backend.JAX:
-        return _jax_solve(A.rows, A.cols, A.shape, values, b)
-    return _torch_function().apply(A.rows, A.cols, A.shape, values, b)
+        return _jax_solve(A.rows, A.cols, A.shape, values, b, order)
+    return _torch_function().apply(A.rows, A.cols, A.shape, order, values, b)
 
 
-def solve_dirichlet(terms, b, dirichlet):
+def solve_dirichlet(terms, b, dirichlet, order=None):
     """``x`` with ``(sum of terms) x = b`` on free nodes and ``x = g`` on fixed ones.
 
     ``terms`` is a CooMatrix or a sequence of them, summed. ``dirichlet`` maps a
@@ -138,7 +149,9 @@ def solve_dirichlet(terms, b, dirichlet):
     ValueError without a warning, so no caller changes the process-wide warning
     filters to catch one. With JAX or PyTorch values the free block is solved
     with :func:`solve`, and the derivative reaches the matrix entries, ``b`` and
-    the prescribed values.
+    the prescribed values. ``order(pattern, free)``, for a symmetric matrix with JAX or PyTorch
+    values: the elimination order of the free block or None, from its pattern (a CSC matrix of
+    ones) and the free nodes.
     """
     terms = [terms] if isinstance(terms, CooMatrix) else list(terms)
     values = [v for v in dirichlet.values()]
@@ -179,7 +192,9 @@ def solve_dirichlet(terms, b, dirichlet):
     fd = np.flatnonzero(free_row & is_fixed[A.cols])
     block = CooMatrix(position[A.rows[ff]], position[A.cols[ff]], A.values[ff], (len(free), len(free)))
     coupling = scatter_add(xp, len(free), position[A.rows[fd]], A.values[fd] * given[A.cols[fd]])
-    x = solve(block, xp.astype(b, dtype)[free] - coupling)
+    if order is not None:
+        order = order(sp.csc_array((np.ones(len(ff)), (block.rows, block.cols)), shape=block.shape), free)
+    x = solve(block, xp.astype(b, dtype)[free] - coupling, order)
     return scatter_add(xp, n, free, x, base=given)
 
 
@@ -191,10 +206,10 @@ def solve_dirichlet(terms, b, dirichlet):
 # solve (memory growing with the number of solves, e.g. time steps).
 
 def _host_solve(trans):
-    def call(rows, cols, values, rhs):
+    def call(rows, cols, order, values, rhs):
         n = rhs.shape[0]
         dtype = np.result_type(values.dtype, rhs.dtype)
-        return _apply(_factor(np.asarray(rows), np.asarray(cols), values, (n, n)), values, rhs, trans).astype(dtype)
+        return _apply(_factor(np.asarray(rows), np.asarray(cols), values, (n, n), order), values, rhs, trans).astype(dtype)
     return call
 
 
@@ -202,37 +217,38 @@ _HOST_SOLVE = {"N": _host_solve("N"), "T": _host_solve("T")}
 _JAX_SOLVE = None
 
 
-def _jax_solve(rows, cols, shape, values, b):
+def _jax_solve(rows, cols, shape, values, b, order):
     global _JAX_SOLVE
     jnp = sys.modules["jax"].numpy
     if _JAX_SOLVE is None:
         _JAX_SOLVE = _build_jax_solve()
-    return _JAX_SOLVE(jnp.asarray(rows, dtype=jnp.int32), jnp.asarray(cols, dtype=jnp.int32), values, b)
+    return _JAX_SOLVE(jnp.asarray(rows, dtype=jnp.int32), jnp.asarray(cols, dtype=jnp.int32),
+                      jnp.asarray(order, dtype=jnp.int32), values, b)
 
 
 def _build_jax_solve():
     jax = sys.modules["jax"]
     jnp = jax.numpy
 
-    def run(rows, cols, v, rhs, trans):
+    def run(rows, cols, order, v, rhs, trans):
         dtype = jnp.result_type(v.dtype, rhs.dtype)
         return jax.pure_callback(_HOST_SOLVE[trans], jax.ShapeDtypeStruct(rhs.shape, dtype),
-                                 rows, cols, v, rhs, vmap_method="sequential")
+                                 rows, cols, order, v, rhs, vmap_method="sequential")
 
     @jax.custom_vjp
-    def solve_jax(rows, cols, v, rhs):
-        return run(rows, cols, v, rhs, "N")
+    def solve_jax(rows, cols, order, v, rhs):
+        return run(rows, cols, order, v, rhs, "N")
 
-    def forward(rows, cols, v, rhs):
-        x = run(rows, cols, v, rhs, "N")
-        return x, (rows, cols, v, rhs, x)
+    def forward(rows, cols, order, v, rhs):
+        x = run(rows, cols, order, v, rhs, "N")
+        return x, (rows, cols, order, v, rhs, x)
 
     def backward(residuals, g):
-        rows, cols, v, rhs, x = residuals
-        lam = run(rows, cols, v, g, "T")                         # A^T lam = g
+        rows, cols, order, v, rhs, x = residuals
+        lam = run(rows, cols, order, v, g, "T")                  # A^T lam = g
         lam2, x2 = (lam, x) if lam.ndim == 2 else (lam[:, None], x[:, None])
         grad_values = -jnp.sum(lam2[rows] * x2[cols], axis=1)
-        return None, None, _jax_like(jnp, grad_values, v.dtype), _jax_like(jnp, lam, rhs.dtype)
+        return None, None, None, _jax_like(jnp, grad_values, v.dtype), _jax_like(jnp, lam, rhs.dtype)
 
     solve_jax.defvjp(forward, backward)
     return solve_jax
@@ -265,14 +281,14 @@ def _torch_function():
     def _backward(ctx, g):
         values, x = ctx.saved_tensors
         entries = values.detach().cpu().numpy()
-        lu = _factor(ctx.rows, ctx.cols, entries, ctx.shape)
+        lu = _factor(ctx.rows, ctx.cols, entries, ctx.shape, ctx.order)
         lam = torch.as_tensor(_apply(lu, entries, g.detach().cpu().numpy(), "H"), device=g.device)
         lam2, x2 = (lam, x) if lam.ndim == 2 else (lam[:, None], x[:, None])
         rows = torch.as_tensor(ctx.rows, device=g.device)
         cols = torch.as_tensor(ctx.cols, device=g.device)
         grad_values = -torch.sum(lam2[rows] * x2[cols].conj(), dim=1)
         value_dtype, rhs_dtype = ctx.dtypes
-        return None, None, None, like(grad_values, value_dtype), like(lam, rhs_dtype)
+        return None, None, None, None, like(grad_values, value_dtype), like(lam, rhs_dtype)
 
     class SparseSolve(torch.autograd.Function):
         # The factor is not kept between the passes: it is computed again in
@@ -280,12 +296,12 @@ def _torch_function():
         # (a Python attribute, not a saved tensor) would stay in memory for every
         # solve, even under torch.utils.checkpoint.
         @staticmethod
-        def forward(ctx, rows, cols, shape, values, b):
+        def forward(ctx, rows, cols, shape, order, values, b):
             entries = values.detach().cpu().numpy()
-            lu = _factor(rows, cols, entries, shape)
+            lu = _factor(rows, cols, entries, shape, order)
             dtype = torch.promote_types(values.dtype, b.dtype)
             x = torch.as_tensor(_apply(lu, entries, b.detach().cpu().numpy()), device=b.device).to(dtype)
-            ctx.rows, ctx.cols, ctx.shape = rows, cols, shape
+            ctx.rows, ctx.cols, ctx.shape, ctx.order = rows, cols, shape, order
             ctx.dtypes = (values.dtype, b.dtype)
             ctx.save_for_backward(values, x)
             return x
