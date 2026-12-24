@@ -48,7 +48,7 @@ from fastapi import APIRouter, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse, Response
 
-from simcase import Document, DocumentError, GeometryError, HomogenizedMaterialError, mesh3d_from_arrays, parse_geometry, reader
+from simcase import Document, DocumentError, GeometryError, HomogenizedMaterialError, mesh3d_from_arrays, parse_geometry, reader, solve_with_warnings
 from . import heat3d_slice, heat3d_transient, hexahedra3d_runs, joule3d_runs, material_api, mesh3d_jobs, run_kinds, run_warnings
 from .bodies import RequestRefused, exact_json, read_envelope
 from .thermal_regions_api import ENCLOSURE_REFUSED, TABLE_REFUSED, conductivity_table_path, enclosure_path
@@ -418,7 +418,8 @@ class Heat3DRuns:
                 result = run_kinds.for_document(doc).solver(doc, kept)
             else:
                 mesh = mesh3d_from_arrays(kept.mesh_arrays, doc, run.component)
-                result = run_kinds.for_document(doc).solver(Document.from_dict(doc), mesh, verbose=False)
+                result = solve_with_warnings(run_kinds.for_document(doc).solver, Document.from_dict(doc), mesh,
+                                               verbose=False)
         except ValueError as exc:                           # DocumentError and GeometryError included
             answers = _answers(run)
             partial = getattr(exc, "partial", None) if getattr(answers, "PARTIAL", False) else None

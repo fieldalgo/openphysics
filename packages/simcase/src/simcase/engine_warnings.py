@@ -13,14 +13,15 @@ from __future__ import annotations
 
 import json
 import sys
+import threading
 import warnings
 from contextlib import contextmanager
 from decimal import Decimal
 from pathlib import Path
 
-from .diagnostics import note_unused_accepts
+from .diagnostics import DocumentError, note_unused_accepts
 
-__all__ = ["collecting", "save"]
+__all__ = ["collecting", "save", "solve_with_warnings"]
 
 #: an engine's warning class -> the diagnostic code
 CODES = {
@@ -51,23 +52,61 @@ ENGINE = "W-ENGINE"
 _NOTICES = (DeprecationWarning, PendingDeprecationWarning, FutureWarning, ImportWarning, ResourceWarning)
 
 
+class _Hook:
+    """The one ``warnings.showwarning`` of all collections that are open. Python's hook and filters belong to the whole
+    process, so two runs in two threads (Studio) cannot each set and restore their own: a warning goes to the innermost
+    collection of the thread that raised it, and one from a thread without a collection (a solve's own workers) to the
+    only collection there is, or on as if nobody collected."""
+
+    def __init__(self):
+        self.lock, self.stacks, self.own, self.shown = threading.Lock(), {}, None, None
+
+    def open(self, keep):
+        with self.lock:
+            if not self.stacks:
+                self.own = warnings.catch_warnings()
+                self.own.__enter__()
+                warnings.simplefilter("always")
+                self.shown, warnings.showwarning = warnings.showwarning, self.show
+            self.stacks.setdefault(threading.get_ident(), []).append(keep)
+
+    def close(self):
+        with self.lock:
+            stack = self.stacks[threading.get_ident()]
+            stack.pop()
+            if not stack:
+                del self.stacks[threading.get_ident()]
+            if not self.stacks:
+                self.own.__exit__(None, None, None)
+
+    def show(self, message, category, filename, lineno, file=None, line=None):
+        with self.lock:
+            mine = self.stacks.get(threading.get_ident())
+            if mine is None and len(self.stacks) == 1 and not getattr(_AGAIN, "now", False):
+                (mine,) = self.stacks.values()
+            keep = mine[-1] if mine else self.shown
+        keep(message, category, filename, lineno, file, line)
+
+
+_HOOK, _AGAIN = _Hook(), threading.local()
+
+
 @contextmanager
 def collecting(doc, name=None):
     """Record the warnings raised inside on ``doc`` at ``physics.<name>`` (its only entry by default), and on every
     document appended to the list this yields (a result's own copy). A warning the run has already recorded word for
     word is not added again; matplotlib's own, about a picture and not a result, are left out. It records when the
-    run raises too."""
+    run raises too. Runs in several threads keep their warnings apart (``_Hook``)."""
     kept, docs = {}, [doc]
     before = len(getattr(doc, "diagnostics", None) or ())
 
     def keep(message, category, filename, lineno, file=None, line=None):
-        kept.setdefault((category, str(message), filename, lineno), (message, _drawing(sys._getframe(1))))
+        kept.setdefault((category, str(message), filename, lineno), (message, _drawing(sys._getframe(2))))
+    _HOOK.open(keep)
     try:
-        with warnings.catch_warnings():
-            warnings.simplefilter("always")
-            warnings.showwarning = keep
-            yield docs
+        yield docs
     finally:
+        _HOOK.close()
         where = name or next(iter(doc.data.get("physics") or {}), None)
         for (category, text, _file, _line), (_message, drawing) in kept.items():
             if not drawing and not issubclass(category, _NOTICES):
@@ -75,8 +114,25 @@ def collecting(doc, name=None):
         for one in docs:
             if getattr(one, "si", None) is not None:
                 note_unused_accepts(one)
-        for (category, _text, filename, line), (message, _drawing_) in kept.items():
-            warnings.warn_explicit(message, category, filename, line)
+        _AGAIN.now = True
+        try:
+            for (category, _text, filename, line), (message, _drawing_) in kept.items():
+                warnings.warn_explicit(message, category, filename, line)
+        finally:
+            _AGAIN.now = False
+
+
+def solve_with_warnings(solver, document, *arguments, **options):
+    """``solver(document, …)`` of a kind, outside ``run``: the solve on a mesh that a caller already has (Studio's 3D
+    page). The warnings it raises are recorded as ``run`` records them, on ``document`` and on the result's."""
+    with collecting(document) as documents:
+        try:
+            result = solver(document, *arguments, **options)
+        except DocumentError as exc:
+            documents.append(getattr(getattr(exc, "partial", None), "doc", None))
+            raise
+        documents.append(getattr(result, "doc", None))
+    return result
 
 
 def _drawing(frame) -> bool:

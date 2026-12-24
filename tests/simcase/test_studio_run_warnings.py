@@ -195,6 +195,31 @@ def test_a_run_solved_in_its_own_process_keeps_every_warning(client):
         assert [(w["code"], w["path"]) for w in record(client, "model3d", doc)["warnings"]] == want, kind
 
 
+def bar(kind, **entry) -> dict:
+    """A 100 x 5 x 5 mm steel bar held at one end, one linear tetrahedron across: far too stiff in bending."""
+    return {"openphysics": "0.3", "name": "bar", "geometry": {"version": 1, "components": {"bar": {
+                "dimension": "3d", "length_unit": "mm", "background": {"material": "steel"}, "features": [],
+                "domain": {"xmin": 0, "xmax": 100, "ymin": 0, "ymax": 5, "zmin": 0, "zmax": 5}}}},
+            "materials": {"steel": {"youngs_modulus": "200 GPa", "poisson_ratio": 0.3, "mass_density": "7850 kg/m^3"}},
+            "physics": {"s": {"type": kind, "supports": {"x0": "fixed"}, **entry}}, "mesh": {"element_size": "5 mm"}}
+
+
+@pytest.mark.filterwarnings("ignore::UserWarning")
+@pytest.mark.parametrize("kind,entry", [("mechanics.elasticity3d", {"traction": {"x1": ["0 Pa", "0 Pa", "1 kPa"]}}),
+                                        ("mechanics.modes3d", {"mode_count": 2}),
+                                        ("mechanics.prestressed_modes3d", {
+                                            "mode_count": 2, "element_order": 1, "traction": {"x1": ["1 kPa", "0 Pa", "0 Pa"]}})])
+def test_a_warning_the_engine_raises_is_in_the_record_as_in_a_run(client, kind, entry):
+    """The page solves on the mesh it keeps, not through ``simcase.run``: until 2026-12-24 it lost what an engine raised as
+    a Python warning, so the frequencies of this bar, far too high, stood on the page without a word."""
+    if not pytest.importorskip("meshloom").kernel_available():
+        pytest.skip("the 3D page meshes with meshloom's kernel")
+    doc = bar(kind, **entry)
+    said = run_warnings.of(simcase.run(Document.from_dict(copy.deepcopy(doc)), verbose=False))
+    assert "W-P1-LOCKING" in [w["code"] for w in said]
+    assert record(client, "model3d", doc)["warnings"] == said
+
+
 @pytest.mark.parametrize("name", ["thermal_slab", "joule_rectangle"])
 def test_the_summary_the_2d_heat_and_joule_pages_read_has_the_diagnostics(name):
     """Those pages show ``summary.diagnostics`` of the solver's reply; the server sent it before too."""

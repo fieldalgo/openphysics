@@ -583,6 +583,9 @@ checks the size of a run with it.
 `prescribed_velocity_vectors(value)` lists the velocities, in m/s, that one `prescribed_velocity` of `Document.si` names: a constant vector
 itself, the mean of a developed flow, those of a table, each at the times it gives. Studio estimates the Reynolds number from them.
 
+`solve_with_warnings(solver, doc, …)` calls a kind's solve on a mesh you already have, such as `solve_modes3d(doc, mesh)`, and records the
+warnings that the solver raises as diagnostics of the document, as `run` does. A direct call of the solve leaves them as Python warnings.
+
 For heat region documents, region electric conduction and steady Joule heating documents and mechanics region documents, `run` also takes optional mesh limits
 (`max_input_vertices`, `max_nodes`, `max_triangles`), and `check_mesh_limits`
 counts the loop vertices a document passes to the mesher without meshing it.

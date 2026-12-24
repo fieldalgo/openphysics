@@ -130,7 +130,8 @@ def child(doc: dict, component: str, workdir: str, conn) -> None:
             arrays = {k: f[k] for k in f.files}
         mesh = simcase.mesh3d_from_arrays(arrays, doc, component)
         conn.send(("step", "solving"))
-        result = simcase.solve_moving_conductor3d(Document.from_dict(copy.deepcopy(doc)), mesh, verbose=False)
+        result = simcase.solve_with_warnings(simcase.solve_moving_conductor3d, Document.from_dict(copy.deepcopy(doc)), mesh,
+                                       verbose=False)
         conn.send(("step", "writing"))
         np.savez(out / "result.npz", **result.arrays())
         (out / "summary.json").write_text(json.dumps(_held_data(result), allow_nan=False), encoding="utf-8")
