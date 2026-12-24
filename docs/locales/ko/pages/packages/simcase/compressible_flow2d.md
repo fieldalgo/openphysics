@@ -6,7 +6,7 @@
 
 이 유형은 열량적으로 완전한 이상기체 하나의 2D Euler 방정식을
 [`galerkin.compressible_flow`](../galerkin/compressible_flow.md)로 풉니다. 삼각형 위의 셀 중심 유한체적법으로
-삼각형마다 값 하나를 두고, 명시적으로 시간 전진하며, SI 단위로 깊이 1 m당 계산합니다. 핵심 규칙은 둘입니다.
+삼각형마다 값 하나를 두고, 명시적으로 시간 전진하며, SI 단위로 깊이 1 m당(축대칭 구성 요소이면 한 바퀴 전체, 아래) 계산합니다. 핵심 규칙은 둘입니다.
 **모든 경계에는 조건이 정확히 하나 있어야 하고**(기본 벽은 없음), **유입·유출 조건의 오용은 이름으로 알립니다**.
 문서만으로 증명되면 첫 걸음 전에 오류이고, 흐름에 따라 달라지면 엔진의 계수에서 나온 경고입니다.
 
@@ -29,8 +29,15 @@ wedge.summary()["step_ratio"]             # 잰 걸음 수 / 예측 걸음 수
 
 ## 형상, 격자, 기체
 
-- 버전 1 블록에 `2d` 구성 요소 하나. [`flow.stokes2d`](flow2d.md)의 영역 경로에서 `mesh.element_size`로
-  격자를 만듭니다. 축대칭 구성 요소는 거부합니다. 빈(void) 형상은 장애물이며 그 경계는 `outer`입니다.
+- 버전 1 블록에 `2d` 또는 `axisymmetric` 구성 요소 하나. [`flow.stokes2d`](flow2d.md)의 영역 경로에서
+  `mesh.element_size`로 격자를 만듭니다. 빈(void) 형상은 장애물이며 그 경계는 `outer`입니다.
+- **축대칭**((r, z) = (x, y), 선회 없음): 엔진의 `coordinate_system="axisymmetric"`
+  ([축대칭 꼴](../galerkin/compressible_flow.md#축대칭-유동)). 벡터는 [r, z]입니다.
+  - r = 0에서 시작하는 영역은 `left` 대신 `axis` 변을 가집니다. 대칭축이라 유속이 지나가지 않고, 조건을 받지 않으며,
+    이름을 주면 거부합니다. r > 0에서 시작하는 영역(환형)은 `left`를 경계로 둡니다.
+  - 기체가 축을 지나게 되므로 거부: 영역이 r = 0에서 시작할 때 `bottom`·`top`의 `supersonic_inflow` 속도나
+    `subsonic_inflow` 방향에 반지름 성분이 있는 것. `periodic` 쌍은 z 방향으로만 옮깁니다.
+  - 합계는 한 바퀴 전체입니다(아래). 정상 상태 척도는 그대로 이 합계를 씁니다.
 - 기체 하나: 모든 영역의 재료가 같은 지역 기록이어야 하고, `heat_capacity_ratio`(맨 숫자, > 1)와
   `specific_gas_constant`(J/(kg K) 또는 kJ/(kg K))를 줍니다. `physmat:` 참조, 두 번째 재료, 빠진 물성은 거부합니다.
 - 영역은 `initial_per_region`(충격파관의 두 반쪽)에만 쓰입니다.
@@ -195,7 +202,12 @@ settled to 1e-2 over the judged windows; the flow inside is not judged" 또는 "
 
 ## 결과
 
-`flow.compressible2d-result-v1`, 필드 배치 `compressible2d-p0-v1`.
+`flow.compressible2d-result-v1`, 필드 배치 `compressible2d-p0-v1`(평면) 또는 `compressible-axisymmetric-p0-v1`
+(축대칭; 요약의 `coordinate_system`이 어느 쪽인지 말함).
+
+**축대칭 합계.** 축대칭 구성 요소에서는 모든 경계 합계가 **한 바퀴 전체**입니다. 아래의 `_per_depth` 키 대신
+`boundary_mass_flow`(kg/s), `boundary_force`(N; 반지름 운동량 유속은 한 바퀴에서 상쇄되므로 r 성분은 0),
+`boundary_impulse`(N s)를 줍니다. 경계의 평균 압력과 Mach 수는 회전 면적 2π r ds로 가중하고, 필드 성분은 [r, z]입니다.
 
 **경계별**(요약), 판정 구간(`boundary_window`: single 연구는 마지막 1/10, transient는 마지막 출력 구간)에서:
 - `boundary_mass_flow_per_depth`(kg/(s m), 영역 밖으로가 양수): 구간 평균과 마지막 걸음 값;
@@ -231,7 +243,7 @@ settled to 1e-2 over the judged windows; the flow inside is not judged" 또는 "
 | K2 | 표에서 손으로 쓴 엔진 직접 호출과 종류의 격자에서 비교: (a) 쐐기, (b) 두 영역의 Sod, (c) 아음속 유입·유출과 미끄럼 벽의 마하 0.5 채널, (d) 주기 쌍 | ρ, u, v, p, 계수, 충격량, 걸음 수가 비트 단위로 같음 | 충족 |
 | K3 | 1 m × 0.05 m 띠의 SI Sod(1 / 0.125 kg/m^3, 100 / 10 kPa, 정지), h = 10 mm, 0.632 ms, 정확한 Riemann 해와 비교 | L1 rel(ρ) ≤ 2.0e-2 | 6.5e-3: 충족 |
 | K4 | 문서 격자(삼각형 4,713개)의 쐐기 예제, 엔진 문서의 척도 | p2/p1 평탄부가 1.7066의 0.3 % 안; 충격파 각이 39.31°의 1.0° 안; 계수 넷이 0; 경고 없음 | −2.5e-4; 39.82°; 0; 없음: 충족 |
-| K5 | 격자와 엔진 호출 없이 적재 시 거부: 위의 `E-` 코드 셋; 빠지거나 겹치거나 모르는 경계; 모르는 키; 두 기체; 라이브러리 기체; 축대칭; γ = 1; Courant 0과 1.5; 점성 키 | 코드와 경로로 거부 | 충족 |
+| K5 | 격자와 엔진 호출 없이 적재 시 거부: 위의 `E-` 코드 셋; 빠지거나 겹치거나 모르는 경계; 모르는 키; 두 기체; 라이브러리 기체; 축대칭(축대칭 구성 요소 전까지; 지금은 `3d` 구성 요소); γ = 1; Courant 0과 1.5; 점성 키 | 코드와 경로로 거부 | 충족 |
 | K6 | 문서 하나씩: 유입 면의 초음속 유출에 아음속으로 들어옴, 자유류 압력의 아음속 유출이 초음속 출구, 기체가 들어오는 아음속 유출, 밀려나는 아음속 유입, 일부 모서리로 아음속으로 들어오는 초음속 유입 | 실행(표가 말하는 곳은 검증도)에서 맞는 경고; 쐐기, K2(c) 채널, Sod에서는 없음 | 충족 |
 | K7 | `W-LOW-MACH` | 마하 0.15 채널은 경고; 마하 0.25와 Sod는 경고 없음 | 충족 |
 | K8 | 비용 | 모든 관문 문서에 `I-EXPLICIT-COST`; 정한 `maximum_cell_steps`에서 `E-EXPLICIT-COST`; `max_steps` 도달은 `E-SOLVE-STOPPED`; 비를 보고 | 충족. 걸음 비: 쐐기 0.960(예측 0.9–1.1), Sod 1.77(1.5–1.8), 채널 1.00, 주기 상자 1.04. 쐐기의 비율 셀-걸음당 5.9e-6 s |
@@ -268,7 +280,7 @@ settled to 1e-2 over the judged windows; the flow inside is not judged" 또는 "
 
 ## 한계
 
-- 비점성, 열량적으로 완전한 이상기체 하나, 평면 2D, 구성 요소 하나, 상수 초기·경계 값.
+- 비점성, 열량적으로 완전한 이상기체 하나, 평면 2D 또는 선회 없는 축대칭, 구성 요소 하나, 상수 초기·경계 값.
 - 전역 시간 간격의 명시적 시간 전진: 정상 상태는 시간 전진으로만 얻습니다.
 - 엔진의 한계가 그대로 적용됩니다. 아음속 조건은 소리를 반사하고, `SupersonicOutflow`는 기체가 들어오는 곳에서
   정확하지 않고, 기본 제한자는 약한 충격파에서 진동을 남기고, 저마하 보정이 없고, 카벙클 처방을 켜면 초음속

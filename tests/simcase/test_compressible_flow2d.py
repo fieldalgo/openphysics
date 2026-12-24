@@ -609,12 +609,14 @@ def test_k5_a_supersonic_inflow_on_a_tag_leaving_the_domain_is_refused_before_th
     assert str(error.value).startswith(where + ": ") and str(error.value).endswith("(E-INFLOW-DIRECTION)")
 
 
-def test_k5_axisymmetric_components_are_refused():
+def test_k5_a_component_other_than_2d_or_axisymmetric_is_refused():
+    # axisymmetric components are taken since the axisymmetric registration (tests in
+    # test_compressible_flow2d_axisymmetric.py); a 3d component is refused by name
     data = channel()
-    data["geometry"]["components"]["box"]["dimension"] = "axisymmetric"
+    data["geometry"]["components"]["box"]["dimension"] = "3d"
     with pytest.raises(DocumentError) as error:
         Document.from_dict(data)
-    assert "axisymmetric components are not taken" in str(error.value)
+    assert "dimension 2d (planar) or axisymmetric" in str(error.value)
 
 
 def test_k5_the_subsonic_inflow_message_gives_the_totals_of_the_state():

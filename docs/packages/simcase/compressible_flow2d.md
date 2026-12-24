@@ -6,7 +6,8 @@
 
 The type solves the 2D Euler equations of one calorically perfect ideal gas through
 [`galerkin.compressible_flow`](../galerkin/compressible_flow.md): cell-centred finite volumes on triangles, one value
-per triangle, explicit time stepping, in SI units, per metre of depth. Its key rules: **every boundary carries exactly
+per triangle, explicit time stepping, in SI units, per metre of depth, or over the full revolution with an axisymmetric component
+(below). Its key rules: **every boundary carries exactly
 one condition** (there is no default wall), and **a misuse of an inflow or outflow condition is reported by name**:
 an error before the first step when the document alone proves it, a warning from the engine's counts when it depends
 on the flow.
@@ -30,9 +31,16 @@ stage. Until then `no_slip_wall`, `transport` and `transport_model` in the physi
 
 ## Geometry, mesh and gas
 
-- A version 1 block with one `2d` component, meshed by `mesh.element_size` on the region route of
-  [`flow.stokes2d`](flow2d.md). An axisymmetric component is refused. A void feature is an obstacle; its border is
-  the boundary `outer`.
+- A version 1 block with one `2d` or `axisymmetric` component, meshed by `mesh.element_size` on the region route
+  of [`flow.stokes2d`](flow2d.md). A void feature is an obstacle; its border is the boundary `outer`.
+- **Axisymmetric** ((r, z) = (x, y), no swirl): the engine's `coordinate_system="axisymmetric"`
+  ([axisymmetric form](../galerkin/compressible_flow.md#axisymmetric-flow)). Vectors are [r, z].
+  - A domain from r = 0 has the side `axis` in place of `left`: the symmetry axis, through which no flux passes.
+    It takes no condition, and naming it is refused. A domain from r > 0 (an annulus) keeps `left` as a boundary.
+  - Refused, because gas would cross the axis: a `supersonic_inflow` velocity or a `subsonic_inflow` direction with
+    a radial component on `bottom` or `top` when the domain starts at r = 0. A `periodic` pair translates along z
+    only.
+  - The totals are over the full revolution (below); the steady-state measures use them unchanged.
 - One gas: every region's material is the same local record with `heat_capacity_ratio` (a bare number, > 1) and
   `specific_gas_constant` (J/(kg K) or kJ/(kg K)). A `physmat:` reference, a second material and a missing property
   are refused.
@@ -215,7 +223,13 @@ compare.
 
 ## Results
 
-`flow.compressible2d-result-v1`, field layout `compressible2d-p0-v1`.
+`flow.compressible2d-result-v1`, field layout `compressible2d-p0-v1` (planar) or `compressible-axisymmetric-p0-v1`
+(axisymmetric; `coordinate_system` in the summary says which).
+
+**Axisymmetric totals.** With an axisymmetric component every boundary total is **over the full revolution**:
+`boundary_mass_flow` (kg/s), `boundary_force` (N; its r component is zero, because the radial momentum flux cancels
+over a turn) and `boundary_impulse` (N s) take the place of the `_per_depth` keys below; the mean pressure and Mach
+number of a boundary are weighted by the area of revolution 2π r ds; the field components are [r, z].
 
 **Per boundary** (summary), over the judged window (`boundary_window`: the last tenth of a single study, the last
 output interval of a transient one):
@@ -255,7 +269,7 @@ slow tests. Units, refusals and the comparisons with direct engine calls stay in
 | K2 | The document against a direct engine call, written by hand from the tables above, on the kind's mesh: (a) the wedge, (b) Sod in two regions, (c) a Mach 0.5 channel with subsonic in- and outflow and slip walls, (d) a periodic pair | bit-identical ρ, u, v, p, counts, impulse and step count | met |
 | K3 | Sod in SI (1 / 0.125 kg/m^3, 100 / 10 kPa, at rest) on a 1 m × 0.05 m strip, h = 10 mm, 0.632 ms, against the exact Riemann solution | L1 rel(ρ) ≤ 2.0e-2 | 6.5e-3: met |
 | K4 | The wedge example on its document mesh (4,713 triangles), the engine page's measures | p2/p1 plateau within 0.3 % of 1.7066; shock angle within 1.0° of 39.31°; the four counts 0; no warning | −2.5e-4; 39.82°; 0; none: met |
-| K5 | Load-time refusals, no mesh and no engine call: the three `E-` codes above; a missing, doubled or unknown boundary; an unknown key; two gases; a library gas; axisymmetric; γ = 1; Courant 0 and 1.5; the viscous keys | refused by code and path | met |
+| K5 | Load-time refusals, no mesh and no engine call: the three `E-` codes above; a missing, doubled or unknown boundary; an unknown key; two gases; a library gas; axisymmetric (until the axisymmetric component; now a `3d` component); γ = 1; Courant 0 and 1.5; the viscous keys | refused by code and path | met |
 | K6 | One document each: a supersonic outflow on an inflow side entered subsonically, a subsonic outflow at a supersonic exit at the free-stream pressure, a subsonic outflow entered by the gas, a subsonic inflow pushed back, a supersonic inflow entering some edges subsonically | the matching warning in run (and in validate where the table says so); none on the wedge, the channel of K2(c) and Sod | met |
 | K7 | `W-LOW-MACH` | a Mach 0.15 channel warns; Mach 0.25 and Sod do not | met |
 | K8 | Cost | `I-EXPLICIT-COST` on every gate document; `E-EXPLICIT-COST` at a set `maximum_cell_steps`; `max_steps` reached is `E-SOLVE-STOPPED`; ratios reported | met. Step ratios: wedge 0.960 (predicted 0.9–1.1), Sod 1.77 (1.5–1.8), channel 1.00, periodic box 1.04. Rate on the wedge 5.9e-6 s per cell-step |
@@ -295,7 +309,8 @@ cell of 50 mm; no warning), a wrong periodic translation refused at its path wit
 
 ## Limits
 
-- Inviscid, one calorically perfect ideal gas, planar 2D, one component; constant initial and boundary values.
+- Inviscid, one calorically perfect ideal gas, planar 2D or axisymmetric without swirl, one component; constant
+  initial and boundary values.
 - Explicit time stepping with a global step: steady states by time marching only.
 - The engine's limits hold: the subsonic conditions reflect sound, `SupersonicOutflow` is not exact where gas enters,
   the default limiter leaves oscillations at weak shocks, there is no low-Mach correction, and with the carbuncle
