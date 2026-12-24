@@ -75,12 +75,12 @@ Windows에서는 명령이 `C:\\path\\to\\venv\\Scripts\\simcase-mcp.exe`입니�
 | `simcase_example` | `name`(예제 이름 중 하나) | `simcase example NAME` | 없음. 파일을 읽지 않음 |
 | `simcase_geometry` | `model`, `component` | `simcase geometry [--component=C] MODEL` | 없음 |
 | `simcase_derive` | `result`, `requests`, `json` | `simcase derive [--json] RESULT REQUESTS` | 단면 VTU 파일(`RESULT` 기준 `output` 위치) |
-| `simcase_material` | `result`, `for`, `keys`, `temperature`, `wavelength`, `direction`, `into`, `name`, `out` | `simcase material [--for=TYPE --keys=A,B --temperature=T --wavelength=W --direction=D] [--into=MODEL --name=NAME --out=OUT] RESULT` | `into`가 있을 때만 새 문서 `out` |
+| `simcase_material` | `result`, `for`, `keys`, `temperature`, `wavelength`, `frequency`, `direction`, `into`, `name`, `out` | `simcase material [--for=TYPE --keys=A,B --temperature=T --wavelength=W --frequency=F --direction=D] [--into=MODEL --name=NAME --out=OUT] RESULT` | `into`가 있을 때만 새 문서 `out` |
 | `simcase_optimize` | `spec`, `out`, `json` | `simcase optimize [--json] [--out=OUT] SPEC` | `out`이 있을 때만 출력 폴더 |
 
 `model`, `out`, `spec`([설계 최적화](optimization.md) spec), `result`(저장된 결과 폴더), `into`([`simcase material`](homogenization.md#결과를-재료로-쓰기)이 베끼는 문서), `requests`([파생값
 요청](overview.md#파생값-프로브-적분-플럭스-단면)의 JSON 목록)는 작업 공간 루트 기준 상대 경로이고, `json`,
-`strict`, `in_place`, `quiet`는 불리언(기본 false)입니다. `simcase_material`의 `result`에는 [라이브러리 재료](../../modeling/materials.md#라이브러리-재료를-문서에-넣기) `physmat:<이름>`을 줄 수도 있으며, `for`, `keys`, `temperature`, `wavelength`, `direction`은 이때 씁니다. 이 경우 파일을 읽지 않습니다. 이 다섯과 `out`, `into`, `name`, `component`는 null일 수 있습니다. 모르는 인수는
+`strict`, `in_place`, `quiet`는 불리언(기본 false)입니다. `simcase_material`의 `result`에는 [라이브러리 재료](../../modeling/materials.md#라이브러리-재료를-문서에-넣기) `physmat:<이름>`을(여럿이면 빈칸으로 띄워) 줄 수도 있으며, `for`, `keys`, `temperature`, `wavelength`, `frequency`, `direction`은 이때 씁니다. 이 경우 파일을 읽지 않습니다. 이 여섯과 `out`, `into`, `name`, `component`는 null일 수 있습니다. 모르는 인수는
 거부합니다. 서버는 `simcase derive`를 시작하기 전에 요청 파일을 읽고, 절대 경로이거나 작업 공간 루트 밖으로
 풀리는 단면 `output`을 거부합니다.
 

@@ -11,6 +11,10 @@ Registered before the code:
 - L4: a document made with ``--into`` runs bit for bit as the one written by hand.
 - L5: nothing is written without ``--into``, over a file, or on a refusal.
 - L6 (the MCP tool gives the same text) is in test_mcp_server.py.
+
+Amendment 1, registered before its code (conditions as physmat fields, several records in one call): M3 the directions, M4
+the frequency rule, M5 and M6 documents run bit for bit as those written by hand, M6 a shared property is refused over every
+pair of records of one substance.
 """
 import json
 import re
@@ -24,7 +28,8 @@ import pytest
 from physmat.units import q
 
 from simcase import Document, run
-from simcase.library_material import DIRECTIONS, UNDIRECTED, LibraryMaterialError, keys_read, library_entry, records
+from simcase.library_material import (AT_FREQUENCY, STATIC_FIELD, UNDIRECTED, LibraryMaterialError, keys_read, library_entry,
+                                      records)
 from simcase.registry import kind_of_type, physics_types
 from simcase.slots import table_for
 
@@ -33,7 +38,14 @@ EXAMPLES = Path(__file__).resolve().parents[2] / "examples" / "simcase"
 PHYSMAT_KEY = {"thermal_conductivity": "thermal_conductivity", "youngs_modulus": "youngs_modulus",
                "poisson_ratio": "poisson_ratio", "mass_density": "density", "linear_expansion_coefficient": "thermal_expansion",
                "electrical_conductivity": "electrical_conductivity", "dynamic_viscosity": "dynamic_viscosity",
-               "specific_heat_capacity": "specific_heat"}
+               "specific_heat_capacity": "specific_heat", "relative_permittivity": "relative_permittivity"}
+
+
+def direction_of(name):
+    """The one direction the record's values hold along, or None."""
+    found = {p.direction for p in physmat.material(name).properties.values()} - {None}
+    assert len(found) <= 1
+    return found.pop() if found else None
 
 
 def command(*args, cwd):
@@ -61,7 +73,7 @@ def expected(material, key, temperature, wavelength):
 def read_back(key, value):
     if key == "refractive_index":
         return complex(value["n"], value["k"]) if isinstance(value, dict) else complex(value)
-    return value if key == "poisson_ratio" else q(value, key)
+    return value if key in ("poisson_ratio", "relative_permittivity") else q(value, key)
 
 
 def inside(material):
@@ -87,9 +99,15 @@ def test_l1_l2_every_physics_type_with_every_record():
                 continue
             wanted = [k for k in read if not (k == "volumetric_heat_capacity"
                                               and {"mass_density", "specific_heat_capacity"} <= set(read))]
-            conditions = {"wavelength": wavelength, "direction": DIRECTIONS.get(name)}
+            conditions = {"wavelength": wavelength}
+            if any(PHYSMAT_KEY.get(k) in material.properties and material.properties[PHYSMAT_KEY[k]].direction for k in wanted):
+                conditions["direction"] = direction_of(name)
             missing = [k for k in wanted if k != "refractive_index" and expected(material, k, temperature or 293.15, wavelength) is None
                        or k == "refractive_index" and material.optical is None]
+            if not missing and set(wanted) & set(AT_FREQUENCY) and physics not in STATIC_FIELD:
+                with pytest.raises(LibraryMaterialError, match="is the static value"):
+                    library_entry(name, physics, temperature=temperature, **conditions)
+                continue
             if missing:
                 with pytest.raises(LibraryMaterialError) as caught:
                     library_entry(name, physics, **conditions)
@@ -157,14 +175,54 @@ def test_l3_wavelength_and_frequency(monkeypatch):
     assert set(library_entry("Au", "em.modes2d", wavelength=1.55e-6)["refractive_index"]) == {"n", "k"}
     with pytest.raises(LibraryMaterialError, match="refractive_index"):
         library_entry("Si", "em.rays3d", wavelength=1e-6)
-    # a permittivity is refused whatever the record says of its frequency
+
+
+def permittivity_record(monkeypatch, frequency):
+    """A made-up record: the library has one permittivity, and it is static."""
     import simcase.library_material as module
-    record = physmat.Material("x", None, "s", properties={"relative_permittivity": physmat.Property(
-        4.0, "-", "s", condition="at 1 GHz")})
-    monkeypatch.setattr(module, "records", lambda: ["x"])
+    record = physmat.Material("made_up", None, "s", properties={"relative_permittivity": physmat.Property(
+        4.0, "-", "s", reference_temperature=293.15, condition="at 1 GHz", frequency=frequency)})
+    monkeypatch.setattr(module, "records", lambda: ["made_up"])
     monkeypatch.setattr(module.physmat, "material", lambda name: record)
-    with pytest.raises(LibraryMaterialError, match="depends on frequency.*at 1 GHz"):
-        library_entry("x", "em.electrostatics3d")
+
+
+STATIC, DRIVEN = "em.electrostatics2d", "em.driven3d"
+
+
+@pytest.mark.parametrize("held, physics, frequency, words", [
+    ((0.0, 0.0), STATIC, None, None), ((0.0, 0.0), STATIC, 1e9, "leave --frequency out"),
+    ((0.0, 0.0), DRIVEN, None, "is the static value"), ((0.0, 0.0), DRIVEN, 1e9, "is the static value"),
+    ((1e9, 2e9), STATIC, None, "holds at 1e.09 to 2e.09 Hz, and em.electrostatics2d is static"),
+    ((1e9, 2e9), DRIVEN, None, "say at which with --frequency"), ((1e9, 2e9), DRIVEN, 1e9, None),
+    ((1e9, 2e9), DRIVEN, 2e9, None), ((1e9, 2e9), DRIVEN, 2.01e9, "not at 2.01e.09 Hz"),
+    ((1e9, 1e9), DRIVEN, 1.1e9, None), ((1e9, 1e9), DRIVEN, 1.12e9, "not at"), ((1e9, 1e9), DRIVEN, 0.89e9, "not at"),
+    ((0.0, 1e9), STATIC, None, None), ((0.0, 1e9), STATIC, 1e6, "leave --frequency out"), ((0.0, 1e9), DRIVEN, 1e6, None),
+    ((0.0, 1e9), DRIVEN, 0.0, "not at 0 Hz"), (None, STATIC, None, "in words only .at 1 GHz."), (None, DRIVEN, 1e9, "in words only .at 1 GHz.")])
+def test_m4_frequency(monkeypatch, held, physics, frequency, words):
+    permittivity_record(monkeypatch, held)
+    if words is None:
+        assert library_entry("made_up", physics, frequency=frequency)["relative_permittivity"] == 4.0
+    else:
+        with pytest.raises(LibraryMaterialError, match=words):
+            library_entry("made_up", physics, frequency=frequency)
+
+
+def test_m4_the_static_types_are_those_that_take_no_frequency():
+    """Every type that reads a permittivity or loss tangent is static, or takes a frequency, or solves for one (modes)."""
+    reading = {t for t in physics_types() if set(reads(t)) & set(AT_FREQUENCY)}
+    assert set(STATIC_FIELD) <= reading
+    taking = set()
+    for physics in reading:
+        entries = table_for(kind_of_type(physics)).entries
+        if any(re.fullmatch(r"physics\.\*(\{[^}]*\b%s\b[^}]*\})?\.(target_)?frequency" % re.escape(physics), e["pattern"])
+               and e["kind"] != "refused" for _c, e in entries):
+            taking.add(physics)
+    assert reading - taking - {"piezoelectric.modes3d"} == set(STATIC_FIELD)
+
+
+def test_frequency_for_what_does_not_depend_on_it():
+    with pytest.raises(LibraryMaterialError, match="leave --frequency out"):
+        library_entry("copper", "thermal.steady3d", frequency=1e9)
 
 
 def test_l3_direction():
@@ -179,9 +237,9 @@ def test_l3_direction():
     library_entry("fr4_in_plane", "mechanics.modes3d", keys=["mass_density"])      # a density has no direction
 
 
-def test_l3_the_records_that_speak_of_a_direction_are_listed():
-    """physmat has no field for it. A record that names a direction in its words is on the list, or is one of those that
-    say their values are averages over all directions."""
+def test_m3_the_records_that_speak_of_a_direction_have_the_field():
+    """A record that names a direction in its words has the field, or is one of those that say their values are averages
+    over all directions."""
     averages = {"tin", "silicon", "aluminum_nitride"}
     speaking = set()
     for name in records():
@@ -189,8 +247,78 @@ def test_l3_the_records_that_speak_of_a_direction_are_listed():
         words = " ".join([material.description, *((p.condition or "") for p in material.properties.values())])
         if re.search(r"in-plane|through-thickness|directi|oriented|parallel", words):
             speaking.add(name)
-    assert speaking == set(DIRECTIONS) | averages
+    directed = {n for n in records() if direction_of(n)}
+    assert directed == {"fr4_in_plane", "fr4_through_thickness", "polyimide", "pet"} and speaking == directed | averages
+    for name in directed:                                                      # each property but those that have none
+        for key, prop in physmat.material(name).properties.items():
+            assert (prop.direction is None) == (key in ("density", "specific_heat")), (name, key)
     assert set(UNDIRECTED) == {"mass_density", "specific_heat_capacity", "volumetric_heat_capacity"}
+
+
+def substance(name):
+    return name.removesuffix("_vs_temperature").removesuffix("_electrical")
+
+
+def test_m6_a_property_two_records_give_is_refused():
+    names, pairs = records(), 0
+    for i, one in enumerate(names):
+        for two in names[i + 1:]:
+            if substance(one) != substance(two):
+                continue
+            have = [set(physmat.material(n).properties) for n in (one, two)]
+            for physics in ("thermal.steady3d", "joule.steady3d", "mechanics.modes3d", "thermal.buoyant2d"):
+                shared = [k for k in reads(physics) if all(PHYSMAT_KEY.get(k) in h for h in have)]
+                if not shared:
+                    continue
+                with pytest.raises(LibraryMaterialError, match=f"more than one of the records gives {shared[0]} "):
+                    library_entry([one, two], physics, keys=shared, temperature=350.0)
+                pairs += 1
+    assert pairs >= 10
+    # heat capacity is one record's: density of one and specific heat of the other do not make it
+    with pytest.raises(LibraryMaterialError, match=r"volumetric_heat_capacity \(density and specific heat of one record\)"):
+        library_entry(["structural_steel", "iron_vs_temperature"], "thermal.transient3d", keys=["volumetric_heat_capacity"],
+                      temperature=350.0)
+    with pytest.raises(LibraryMaterialError, match="named twice"):
+        library_entry(["copper", "physmat:copper"], "thermal.steady3d")
+    with pytest.raises(LibraryMaterialError, match="take one direction at a time"):
+        library_entry(["fr4_in_plane", "fr4_through_thickness"], "mechanics.thermoelastic3d",
+                      keys=["youngs_modulus", "thermal_conductivity"])
+
+
+def same_numbers(ours, theirs, folder):
+    ours.save(folder / "a"), theirs.save(folder / "b")
+    with np.load(folder / "a" / "fields.npz") as a, np.load(folder / "b" / "fields.npz") as b:
+        numbers = [k for k in a if k != "metadata_json"]          # the text of the document (its source) and run times
+        assert sorted(a) == sorted(b) and len(numbers) > 3
+        return all(a[k].tobytes() == b[k].tobytes() for k in numbers)
+
+
+def test_m6_two_records_make_a_joule_document(tmp_path):
+    page = (EXAMPLES.parents[1] / "docs/packages/simcase/joule_steady3d.md").read_text(encoding="utf-8")
+    model = json.loads(re.search(r"```json\n(.*?)```", page, re.S).group(1))
+    assert "copper" in model["materials"]
+    del model["materials"]["copper"]
+    (tmp_path / "model.json").write_text(json.dumps(model), encoding="utf-8")
+    done = command("physmat:copper", "physmat:copper_electrical", "--for", "joule.steady3d", "--into", "model.json",
+                   "--name", "copper", "-o", "new.json", cwd=tmp_path)
+    assert (done.returncode, done.stderr) == (0, "")
+    new = Document.load(tmp_path / "new.json")
+    sigma = new.si["materials"]["copper"]["electrical_conductivity"]
+    model["materials"]["copper"] = {"thermal_conductivity": "396.9 W/(m K)", "electrical_conductivity": f"{sigma!r} S/m"}
+    assert sigma == physmat.material("copper_electrical").properties["electrical_conductivity"].value
+    assert same_numbers(run(new), run(Document.from_dict(model)), tmp_path)
+
+
+def test_m5_water_in_an_electrostatic_document(tmp_path):
+    model = json.loads((EXAMPLES / "em_electrostatics_two_layer_capacitor.json").read_text(encoding="utf-8"))
+    name = list(model["materials"])[0]
+    del model["materials"][name]
+    (tmp_path / "model.json").write_text(json.dumps(model), encoding="utf-8")
+    done = command("physmat:liquid_water_vs_temperature", "--for", "em.electrostatics2d", "--temperature", "25 degC", "--into",
+                   "model.json", "--name", name, "-o", "new.json", cwd=tmp_path)
+    assert (done.returncode, done.stderr) == (0, "")
+    model["materials"][name] = {"relative_permittivity": 78.304}
+    assert same_numbers(run(Document.load(tmp_path / "new.json")), run(Document.from_dict(model)), tmp_path)
 
 
 def test_a_missing_property_is_named_with_where_it_is():
@@ -217,11 +345,7 @@ def test_l4_into_a_document_runs_as_by_hand(tmp_path):
                    "-o", "new.json", cwd=tmp_path)
     assert (done.returncode, done.stderr) == (0, "")
     by_hand = {**model, "materials": {"cu": {"youngs_modulus": "123.5 GPa", "poisson_ratio": 0.35}}}
-    ours, theirs = run(Document.load(tmp_path / "new.json")), run(Document.from_dict(by_hand))
-    ours.save(tmp_path / "a"), theirs.save(tmp_path / "b")
-    with np.load(tmp_path / "a" / "fields.npz") as a, np.load(tmp_path / "b" / "fields.npz") as b:
-        numbers = [k for k in a if k != "metadata_json"]          # the text of the document (its source) and run times
-        assert sorted(a) == sorted(b) and len(numbers) > 5 and all(a[k].tobytes() == b[k].tobytes() for k in numbers)
+    assert same_numbers(run(Document.load(tmp_path / "new.json")), run(Document.from_dict(by_hand)), tmp_path)
 
 
 def test_l5_what_is_written(tmp_path):
@@ -234,6 +358,7 @@ def test_l5_what_is_written(tmp_path):
                         (("physmat:copper", "--for", "mechanics.elasticity2d", *into, "model.json"), "exists"),
                         (("physmat:copper",), "say for which physics with --for"),
                         (("physmat:copper", "--for", "thermal.steady3d", "--temperature", "350"), "has no unit"),
+                        (("physmat:copper", "somewhere", "--for", "thermal.steady3d"), "only library materials"),
                         (("somewhere", "--for", "thermal.steady3d"), "is read as a results folder")):
         done = command(*args, cwd=tmp_path)
         assert (done.returncode, done.stdout) == (2, "") and words in done.stderr, args

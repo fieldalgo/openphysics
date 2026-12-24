@@ -518,7 +518,8 @@ frequencies, where the permittivity of water falls and its loss rises. The sourc
 are not entered because the second source has no partner there or the source has no measurement. Both sources had been
 seen before the tolerance was registered. The two sources' temperatures were paired on ITS-90 to within 0.005 K. The
 equation in the text of the 1956 paper has a misprint (0.4008 for 0.40008, as its abstract prints it), so the table is
-stored, not the equation. No simulation document reads this table: evaluate it and give the number.
+stored, not the equation. No simulation document names this table; [`simcase material`](../../modeling/materials.md#put-a-library-material-into-a-document)
+prints its value at a temperature for the static field kinds.
 
 ```python
 water = physmat.material("liquid_water_vs_temperature").properties

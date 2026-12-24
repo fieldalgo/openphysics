@@ -571,7 +571,8 @@ def _property(name: str, key: str, klass: str, entry: dict) -> Property:
     source = f"{entry['source']}" + (f" <{entry['url']}>" if entry.get("url") else "")
     each = assess_each(key, table, entry) if isinstance(entry["second"], list) else None
     return Property(table, entry["unit"], source, condition=entry["condition"], relative_uncertainty=uncertainty,
-                    cross_check=_cross_check(entry, worst, at, count, wide, each))
+                    cross_check=_cross_check(entry, worst, at, count, wide, each),
+                    frequency=tuple(map(float, entry["frequency_hz"])) if "frequency_hz" in entry else None)
 
 
 def _material(record: dict) -> Material:

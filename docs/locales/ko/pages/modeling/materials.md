@@ -111,13 +111,18 @@ python -m simcase material physmat:copper --for mechanics.elasticity3d --into mo
   않습니다(종료 코드 2). `--keys youngs_modulus,mass_density`는 적은 물성만 가져옵니다. 물리가 선택 물성을 함께 읽거나, 유체와
   고체의 물성을 함께 읽을 때 필요합니다.
 - 온도 표에는 `--temperature "350 K"`가 필요합니다. 상수는 자기 온도에서 성립하며, 1 K 넘게 떨어진 온도를 주면 거부합니다.
-- 굴절률에는 `--wavelength "1550 nm"`가 필요합니다. 비유전율과 손실 탄젠트는 거부합니다. 라이브러리가 그 주파수를 글로만 적기
-  때문입니다.
+- 굴절률에는 `--wavelength "1550 nm"`가 필요합니다.
+- 정적 비유전율(지금 라이브러리에는 물의 값 하나)은 `em.electrostatics2d` 같은 정적 해석에만 줍니다. 주파수에서 잰 비유전율과
+  손실 탄젠트에는 레코드의 범위 안에 있는 `--frequency "1 GHz"`가 필요합니다.
 - FR-4와 필름 레코드는 한 방향의 값인데 문서는 모든 방향에 수 하나를 씁니다. 그래도 쓰려면 `--direction in_plane`이나
   `through_thickness`를 주십시오.
 - `volumetric_heat_capacity`는 그 레코드의 밀도와 비열의 곱이며 `source`에 그렇게 적습니다.
-- 한 번에 레코드 하나를 읽습니다. 상수 레코드의 전기전도율은 다른 레코드(`copper_electrical`)에 있으므로 두 항목을 손으로
-  합치십시오.
+- 레코드 여럿으로 항목 하나를 채울 수 있습니다. 예를 들어 구리의 전기전도율은 별도의 레코드에 있습니다. 두 레코드에 함께 있는
+  물성은 고르지 않고 거부합니다. `--keys`로 빼거나 다른 레코드를 쓰십시오.
+
+```sh
+python -m simcase material physmat:copper physmat:copper_electrical --for joule.steady3d
+```
 
 물리가 표를 읽는 경우에는 물성 하나만 표
 이름으로 줄 수도 있습니다. 예:

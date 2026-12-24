@@ -83,6 +83,9 @@ def test_the_code_and_commands_of_the_guide(page, tmp_path, capsys):
     # the page's physics is 3D; the entry has the same two numbers for this 2D document
     tree = json.loads((tmp_path / "model_with_copper.json").read_text(encoding="utf-8"))
     assert tree["materials"].pop("cu") == json.loads(done[0].stdout) and tree == model
+    joule = next(b for b in re.findall(r"```sh\n(.*?)```", text, re.S) if "copper_electrical" in b)
+    done = simcase(*joule.split()[3:], cwd=tmp_path)
+    assert done.returncode == 0 and set(json.loads(done.stdout)) == {"thermal_conductivity", "electrical_conductivity", "source"}
 
 
 def test_the_wall_of_the_guide_with_copper_by_name():

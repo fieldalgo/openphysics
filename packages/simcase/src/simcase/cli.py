@@ -60,7 +60,7 @@ def main(argv=None) -> int:
     dv.add_argument("--json", action="store_true", help="print the values as JSON")
     hm = sub.add_parser("material", help="print a library material, or the result of a 3D homogenization document, as a "
                                          "materials entry, or add it to a copy of a document")
-    hm.add_argument("result", help="physmat:<name> (with --for), or a saved result directory (fields.npz and "
+    hm.add_argument("result", nargs="+", help="physmat:<name>, one or several (with --for), or a saved result directory (fields.npz and "
                                    "summary.json)")
     hm.add_argument("--for", dest="physics", default=None, metavar="TYPE",
                     help="the physics type whose properties to take from the library, such as mechanics.elasticity3d")
@@ -69,6 +69,8 @@ def main(argv=None) -> int:
                                                                      "temperature, such as \"350 K\"")
     hm.add_argument("--wavelength", default=None, metavar="W", help="the vacuum wavelength of a refractive index, such "
                                                                     "as \"1550 nm\"")
+    hm.add_argument("--frequency", default=None, metavar="F", help="the frequency of a permittivity or loss tangent, such as "
+                                                                   "\"1 GHz\"")
     hm.add_argument("--direction", default=None, choices=("in_plane", "through_thickness"),
                     help="take values that hold along this direction of a laminate or film as isotropic")
     hm.add_argument("--into", default=None, metavar="MODEL", help="the document to copy with the material added")
@@ -162,11 +164,12 @@ def _library_entry(args) -> dict:
     from physmat.units import UnitError, q
     from .library_material import LibraryMaterialError, library_entry
     if args.physics is None:
-        raise LibraryMaterialError(f"{args.result}: say for which physics with --for, such as --for "
+        raise LibraryMaterialError(f"{' '.join(args.result)}: say for which physics with --for, such as --for "
                                    "mechanics.elasticity3d; each reads other properties")
     given = {}
     for option, text, quantity in (("temperature", args.temperature, "temperature"),
-                                   ("wavelength", args.wavelength, "vacuum_wavelength")):
+                                   ("wavelength", args.wavelength, "vacuum_wavelength"),
+                                   ("frequency", args.frequency, "frequency")):
         if text is not None:
             try:
                 given[option] = q(text, quantity)
@@ -185,14 +188,18 @@ def _material(args) -> int:
         return 2
     from .library_material import LibraryMaterialError
     try:
-        material = _library_entry(args) if args.result.startswith("physmat:") else None
+        material = _library_entry(args) if all(r.startswith("physmat:") for r in args.result) else None
         if material is None:
             only = [f"--{o}" for o, v in (("for", args.physics), ("keys", args.keys), ("temperature", args.temperature),
-                                          ("wavelength", args.wavelength), ("direction", args.direction)) if v is not None]
+                                          ("wavelength", args.wavelength), ("frequency", args.frequency),
+                                          ("direction", args.direction)) if v is not None]
+            if len(args.result) > 1:
+                raise LibraryMaterialError("several results: only library materials, each written physmat:<name>, can be "
+                                           "given together")
             if only:
                 raise LibraryMaterialError(f"{', '.join(only)}: for a library material, written physmat:<name>; "
-                                           f"{args.result} is read as a results folder")
-            material = homogenized_material(Path(args.result)).material
+                                           f"{args.result[0]} is read as a results folder")
+            material = homogenized_material(Path(args.result[0])).material
         if args.into is not None:
             out = write_with_material(args.into, args.name, material, args.out)
     except (HomogenizedMaterialError, LibraryMaterialError) as exc:

@@ -119,7 +119,8 @@ def tool_specs() -> list[dict]:
              "(simcase material). Exit code 0 success, 2 a record or cell that does not give the material, a missing "
              "condition or unreadable input. into, name and out go together.",
              {"result": {"type": "string",
-                         "description": "physmat:<name>, or a results folder relative to the workspace root"},
+                         "description": "physmat:<name>, or several separated by spaces, or a results folder relative to "
+                                        "the workspace root"},
               "for": {"type": ["string", "null"], "default": None,
                       "description": "the physics type whose properties to take from the library (--for)"},
               "keys": {"type": ["string", "null"], "default": None,
@@ -128,6 +129,8 @@ def tool_specs() -> list[dict]:
                               "description": "where to read what depends on temperature, such as 350 K (--temperature)"},
               "wavelength": {"type": ["string", "null"], "default": None,
                              "description": "vacuum wavelength of a refractive index, such as 1550 nm (--wavelength)"},
+              "frequency": {"type": ["string", "null"], "default": None,
+                            "description": "frequency of a permittivity or loss tangent, such as 1 GHz (--frequency)"},
               "direction": {"type": ["string", "null"], "default": None,
                             "description": "in_plane or through_thickness: take a directed value as isotropic "
                                            "(--direction)"},
@@ -269,7 +272,7 @@ class Workspace:
         elif "\x00" in arguments["result"]:
             raise Refusal("result contains a NUL byte")
         extra = []
-        for option in ("for", "keys", "temperature", "wavelength", "direction"):
+        for option in ("for", "keys", "temperature", "wavelength", "frequency", "direction"):
             if arguments.get(option) is not None:
                 if "\x00" in arguments[option]:
                     raise Refusal(f"{option} contains a NUL byte")
@@ -283,6 +286,11 @@ class Workspace:
         if arguments.get("out") is not None:
             extra.append(f"--out={self.out_argument(arguments['out'])}")
         result = arguments["result"]
+        if result.startswith("physmat:"):
+            names = result.split()
+            if not all(n.startswith("physmat:") for n in names):
+                raise Refusal(f"result {result!r}: every library material is written physmat:<name>")
+            return [*extra, *names]
         return [*extra, "./" + result if result.startswith("-") else result]
 
     def spec_argument(self, value) -> str:

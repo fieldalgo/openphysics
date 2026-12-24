@@ -149,6 +149,8 @@ CASES = [
      ["material", "--for=thermal.steady3d", "--temperature=350 K", "physmat:copper_vs_temperature"]),
     ("simcase_material", {"result": "physmat:copper", "for": "joule.steady3d"},
      ["material", "--for=joule.steady3d", "physmat:copper"]),
+    ("simcase_material", {"result": "physmat:copper physmat:copper_electrical", "for": "joule.steady3d"},
+     ["material", "--for=joule.steady3d", "physmat:copper", "physmat:copper_electrical"]),
     ("simcase_optimize", {"spec": "optimize_spec.json"}, ["optimize", "optimize_spec.json"]),
 ]
 
@@ -439,7 +441,7 @@ EXPECTED_TOOLS = {
     "simcase_example": ({"name"}, ["name"], True),
     "simcase_geometry": ({"model", "component"}, ["model"], True),
     "simcase_derive": ({"result", "requests", "json"}, ["result", "requests"], False),
-    "simcase_material": ({"result", "for", "keys", "temperature", "wavelength", "direction", "into", "name", "out"},
+    "simcase_material": ({"result", "for", "keys", "temperature", "wavelength", "frequency", "direction", "into", "name", "out"},
                          ["result"], False),
     "simcase_optimize": ({"spec", "out", "json"}, ["spec"], False),
 }

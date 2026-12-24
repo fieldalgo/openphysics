@@ -46,6 +46,10 @@ from . import _si
 from .dispersion import Dispersion, OutOfRange
 
 
+#: the directions a property may hold along
+DIRECTIONS = ("in_plane", "through_thickness")
+
+
 @dataclass
 class Property:
     """One property of a material: a value, its unit string and its source.
@@ -60,6 +64,10 @@ class Property:
     grade), ``relative_uncertainty`` the stated relative uncertainty of the value, and
     ``cross_check`` the independent second source with its value and the relative
     spread between the two.
+
+    Two conditions are fields as well, None where the record states none: ``direction`` (``"in_plane"`` or
+    ``"through_thickness"``), the direction of a laminate or film the value holds along, and ``frequency``, the
+    ``(low, high)`` in Hz it holds between, ``(0.0, 0.0)`` for a static value.
     """
     value: float | Callable[[np.ndarray], np.ndarray]
     unit: str
@@ -69,9 +77,18 @@ class Property:
     condition: str = ""
     relative_uncertainty: float | None = None
     cross_check: str = ""
+    direction: str | None = None
+    frequency: tuple[float, float] | None = None
 
     def __post_init__(self):
         _si.refuse_text("reference_temperature", self.reference_temperature)
+        _si.refuse_text("frequency", self.frequency)
+        if self.direction not in (None, *DIRECTIONS):
+            raise ValueError(f"direction {self.direction!r}: one of {', '.join(DIRECTIONS)}, or None")
+        if self.frequency is not None:
+            low, high = self.frequency
+            if not 0 <= low <= high:
+                raise ValueError(f"frequency {self.frequency!r}: (low, high) in Hz, 0 <= low <= high")
 
     def __call__(self, *, temperature):
         _si.refuse_text("temperature", temperature)

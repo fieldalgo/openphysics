@@ -62,7 +62,8 @@ STRING_CASES = {
     "physmat._material:Property.__call__":
         lambda: (_material("Cu").properties["thermal_conductivity"], {"temperature": 77.0}),
     "physmat._material:Property":
-        lambda: (__import__("physmat").Property, {"value": 1.0, "unit": "-", "reference_temperature": 293.15}),
+        lambda: (__import__("physmat").Property, {"value": 1.0, "unit": "-", "reference_temperature": 293.15,
+                                                      "frequency": (1e9, 2e9)}),
     "physmat._api:ciddor_air": lambda: (__import__("physmat").ciddor_air, _air()),
     "physmat._api:metal_thermal_conductivity":
         lambda: (__import__("physmat").metal_thermal_conductivity,

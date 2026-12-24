@@ -17,6 +17,7 @@
      "scale": "1",
      "temperature_unit": "K",
      "interpolation": "linear",
+     "frequency_hz": ["0", "0"],
      "source_points": [
       [
        "283.15",

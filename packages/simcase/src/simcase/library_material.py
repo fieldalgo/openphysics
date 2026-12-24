@@ -1,19 +1,22 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""A material of the physmat library as a ``materials`` entry of a document of one physics type.
+"""Materials of the physmat library as a ``materials`` entry of a document of one physics type.
 
-``library_entry(name, physics)`` gives the entry with the properties that physics reads, each number with its unit, and a
+``library_entry(names, physics)`` gives the entry with the properties that physics reads, each number with its unit, and a
 ``source`` that says where every one comes from and where it holds. ``simcase material physmat:<name> --for <type>`` is its
 command line. The document then holds the numbers; it names no library record.
 
 - **Which properties**: the reader's own table of the physics type (the ``reads`` of ``slots.table_for(kind).policy()``),
   under physmat's names by the reader's translation (``materials._LIBRARY_PROPERTY``). ``keys`` takes a part of them.
-- **A property the record does not give** is named and refused, never filled in. One value is derived, and says so:
-  ``volumetric_heat_capacity``, density times specific heat of the same record.
+- **Several records** (constants of copper, and its electrical conductivity) fill one entry. A property two of them give is
+  refused: nothing here chooses.
+- **A property no record gives** is named and refused, never filled in. One value is derived, and says so:
+  ``volumetric_heat_capacity``, density times specific heat of one record.
 - **A value that depends on something** asks for it: a table or model over temperature for ``temperature``, a refractive
-  index for ``wavelength``, a value along one direction of a laminate or film for ``direction``. A constant is not given
-  for a temperature more than ``TEMPERATURE_MATCH`` from its own. A permittivity or loss tangent is refused: physmat states
-  its frequency in words, so nothing here could check one.
+  index for ``wavelength``, a value along one direction of a laminate or film for ``direction``, a permittivity or loss
+  tangent for ``frequency``. A constant is not given for a temperature more than ``TEMPERATURE_MATCH`` from its own. A static
+  permittivity goes to the static physics only, and a value at a frequency to the others only. A direction or
+  frequency that no value uses is refused.
 """
 from __future__ import annotations
 
@@ -24,13 +27,15 @@ from .materials import _LIBRARY_PROPERTY, LIBRARY_PREFIX, library_names
 
 #: how far from its own temperature a constant is still taken as holding, K (the I-LIBRARY-TEMPERATURE note's distance)
 TEMPERATURE_MATCH = 1.0
-#: the records whose directed properties hold along one direction (a test compares this with the records' own words)
-DIRECTIONS = {"fr4_in_plane": "in_plane", "fr4_through_thickness": "through_thickness", "polyimide": "in_plane",
-              "pet": "in_plane"}
+#: how far from its one frequency a value is still taken as holding (physmat compares two sources within the same share)
+FREQUENCY_MATCH = 0.1
 #: the properties that have no direction
 UNDIRECTED = ("mass_density", "specific_heat_capacity", "volumetric_heat_capacity")
 HEAT_CAPACITY = "volumetric_heat_capacity"
 AT_FREQUENCY = ("relative_permittivity", "loss_tangent")
+#: the physics types that solve for a static electric field (a test compares them with the types that take a frequency)
+STATIC_FIELD = ("em.electrostatics2d", "em.electrostatics3d", "em.electrostatic_actuation2d", "em.charged_particles3d",
+                "semiconductor.steady2d", "piezoelectric.static3d")
 
 
 class LibraryMaterialError(ValueError):
@@ -58,13 +63,16 @@ def keys_read(physics: str) -> list[str]:
     return keys
 
 
-def library_entry(name: str, physics: str, *, keys=None, temperature: float | None = None,
-                  wavelength: float | None = None, direction: str | None = None) -> dict:
-    """The ``materials`` entry of the library record ``name`` (with or without ``physmat:``) for ``physics``.
-    ``temperature`` in K, ``wavelength`` the vacuum wavelength in m, ``direction`` one of ``DIRECTIONS``' values."""
-    name = name.removeprefix(LIBRARY_PREFIX)
-    if name not in records():
-        raise LibraryMaterialError(_unknown(name))
+def library_entry(names, physics: str, *, keys=None, temperature: float | None = None, wavelength: float | None = None,
+                  direction: str | None = None, frequency: float | None = None) -> dict:
+    """The ``materials`` entry of one library record or several (each with or without ``physmat:``) for ``physics``.
+    ``temperature`` in K, ``wavelength`` the vacuum wavelength in m, ``direction`` one of physmat's, ``frequency`` in Hz."""
+    names = [n.removeprefix(LIBRARY_PREFIX) for n in ([names] if isinstance(names, str) else names)]
+    if not names or len(set(names)) != len(names):
+        raise LibraryMaterialError("name at least one record" if not names else "a record is named twice")
+    for name in names:
+        if name not in records():
+            raise LibraryMaterialError(_unknown(name))
     read = keys_read(physics)
     if keys is None:
         wanted = [k for k in read if not (k == HEAT_CAPACITY and {"mass_density", "specific_heat_capacity"} <= set(read))]
@@ -75,17 +83,28 @@ def library_entry(name: str, physics: str, *, keys=None, temperature: float | No
         extra = [k for k in wanted if k not in read]
         if extra:
             raise LibraryMaterialError(f"{physics} does not read {', '.join(extra)}; it reads {', '.join(read)}")
-    material = physmat.material(name)
-    missing = [k for k in wanted if not _gives(material, k)]
+    materials = {name: physmat.material(name) for name in names}
+    givers = {k: [n for n in names if _gives(materials[n], k)] for k in wanted}
+    missing = [k for k in wanted if not givers[k]]
     if missing:
-        raise LibraryMaterialError(_lacks(name, physics, wanted, missing))
-    _check_direction(name, [k for k in wanted if k not in UNDIRECTED], direction)
+        raise LibraryMaterialError(_lacks(names, physics, wanted, missing))
+    shared = [f"{k} (in {' and in '.join(LIBRARY_PREFIX + n for n in givers[k])})" for k in wanted if len(givers[k]) > 1]
+    if shared:
+        raise LibraryMaterialError(f"more than one of the records gives {', '.join(shared)}; name records that do not share "
+                                   "a property, or leave it out with --keys")
+    _check_direction({k: materials[givers[k][0]] for k in wanted}, names, direction)
+    if frequency is not None and not set(wanted) & set(AT_FREQUENCY):
+        raise LibraryMaterialError("none of the values taken depends on frequency; leave --frequency out")
+    if wavelength is not None and "refractive_index" not in wanted and len(names) > 1:
+        raise LibraryMaterialError("none of the values taken depends on the wavelength; leave --wavelength out")
     entry, notes = {}, []
     for key in wanted:
-        entry[key], note = _value(material, key, temperature, wavelength)
-        notes.append(f"{key}: {note}")
+        name = givers[key][0]
+        entry[key], note = _value(materials[name], key, physics, temperature, wavelength, frequency)
+        notes.append(f"{key}: " + (f"{LIBRARY_PREFIX}{name}, " if len(names) > 1 else "") + note)
     along = f", {direction} values used as isotropic" if direction is not None else ""
-    entry["source"] = f"{LIBRARY_PREFIX}{name} (physmat {physmat.__version__}){along}. " + "; ".join(notes)
+    entry["source"] = (f"{' and '.join(LIBRARY_PREFIX + n for n in names)} (physmat {physmat.__version__}){along}. "
+                       + "; ".join(notes))
     return entry
 
 
@@ -109,13 +128,15 @@ def _gives(material, key: str) -> bool:
     return key in _LIBRARY_PROPERTY and _LIBRARY_PROPERTY[key][0] in material.properties
 
 
-def _lacks(name: str, physics: str, wanted, missing) -> str:
-    parts = [k for k in ("mass_density", "specific_heat_capacity") if not _gives(physmat.material(name), k)]
-    named = [k + (f" (no {' and no '.join(parts)} to make it from)" if k == HEAT_CAPACITY else "") for k in missing]
-    text = f"{LIBRARY_PREFIX}{name} gives no {', '.join(named)}, which {physics} reads"
+def _lacks(names, physics: str, wanted, missing) -> str:
+    parts = [k for k in ("mass_density", "specific_heat_capacity") if not _gives(physmat.material(names[0]), k)]
+    made = f" (no {' and no '.join(parts)} to make it from)" if len(names) == 1 else " (density and specific heat of one record)"
+    named = [k + (made if k == HEAT_CAPACITY else "") for k in missing]
+    text = (f"{' and '.join(LIBRARY_PREFIX + n for n in names)} give{'s' if len(names) == 1 else ''} no {', '.join(named)}, "
+            f"which {physics} reads")
     others = []
     for other in records():
-        if other != name and _substance(other) == _substance(name):
+        if other not in names and _substance(other) in {_substance(n) for n in names}:
             found = [k for k in missing if _gives(physmat.material(other), k)]
             if found:
                 others.append(f"{LIBRARY_PREFIX}{other} gives {', '.join(found)}")
@@ -130,20 +151,26 @@ def _substance(name: str) -> str:
     return name.removesuffix("_vs_temperature").removesuffix("_electrical")
 
 
-def _check_direction(name: str, directed, direction) -> None:
-    holds = DIRECTIONS.get(name)
-    if direction is not None and direction != holds:
-        raise LibraryMaterialError(f"{LIBRARY_PREFIX}{name}: "
-                                   + (f"its values hold {holds}, not {direction}" if holds else
-                                      "its values are not given along one direction; leave --direction out"))
-    if holds and directed and direction is None:
-        raise LibraryMaterialError(f"{LIBRARY_PREFIX}{name}: the record's values of {', '.join(directed)} hold {holds} "
-                                   "only, and a document takes them as the same in every direction; if that is what you "
-                                   "want, say "
-                                   f"--direction {holds}")
+def _check_direction(taken: dict, names, direction) -> None:
+    """Refuse a value along one direction without ``direction``, and a ``direction`` that is not the values'."""
+    holds: dict[str, list[str]] = {}
+    for key, material in taken.items():
+        prop = material.properties.get(_LIBRARY_PROPERTY[key][0]) if key in _LIBRARY_PROPERTY else None
+        if prop is not None and prop.direction is not None:
+            holds.setdefault(prop.direction, []).append(key)
+    who = " and ".join(LIBRARY_PREFIX + n for n in names)
+    if direction is not None and list(holds) != [direction]:
+        raise LibraryMaterialError(f"{who}: " + ("; ".join(f"{', '.join(k)} hold {d}, not {direction}" for d, k in holds.items()
+                                                           if d != direction) if holds else
+                                                 "its values are not given along one direction; leave --direction out"))
+    if holds and direction is None:
+        where = "; ".join(f"{', '.join(k)} hold {d} only" for d, k in holds.items())
+        raise LibraryMaterialError(f"{who}: the record's values of {where}, and a document takes them as the same in every "
+                                   "direction; " + (f"if that is what you want, say --direction {next(iter(holds))}"
+                                                    if len(holds) == 1 else "take one direction at a time with --keys"))
 
 
-def _value(material, key: str, temperature, wavelength):
+def _value(material, key: str, physics: str, temperature, wavelength, frequency):
     """``(what the document holds, the note of its source)`` of one property."""
     if key == HEAT_CAPACITY:
         rho, how_rho = _number(material, "mass_density", temperature)
@@ -152,16 +179,46 @@ def _value(material, key: str, temperature, wavelength):
     if key == "refractive_index":
         return _index(material, wavelength)
     if key in AT_FREQUENCY:
-        raise LibraryMaterialError(f"{LIBRARY_PREFIX}{material.name}: {key} depends on frequency, and the record states "
-                                   f"where it holds in words only ({material.properties[key].condition}); write the "
-                                   "value yourself")
+        held = _check_frequency(material, key, physics, frequency)
+        value, how = _number(material, key, temperature)
+        return value, f"{held}, {how}"
     value, how = _number(material, key, temperature)
     unit = _LIBRARY_PROPERTY[key][1]
     return (value if unit == "-" else f"{value!r} {unit}"), how
 
 
+def _check_frequency(material, key: str, physics: str, frequency) -> str:
+    """Refuse a permittivity or loss tangent where it does not hold; how it holds, for the source."""
+    where, held = f"{LIBRARY_PREFIX}{material.name}: {key}", material.properties[key].frequency
+    if held is None:
+        raise LibraryMaterialError(f"{where} depends on frequency, and the record states where it holds in words only "
+                                   f"({material.properties[key].condition}); write the value yourself")
+    low, high = held
+    if high == 0:
+        if physics not in STATIC_FIELD:
+            raise LibraryMaterialError(f"{where} is the static value, and {physics} solves at a frequency; write a value "
+                                       "that holds there yourself")
+        if frequency is not None:
+            raise LibraryMaterialError(f"{where} is the static value and {physics} is static; leave --frequency out")
+        return "static"
+    span = f"{low:g} Hz" if low == high else f"{low:g} to {high:g} Hz"
+    if physics in STATIC_FIELD:
+        if low > 0:
+            raise LibraryMaterialError(f"{where} holds at {span}, and {physics} is static")
+        if frequency is not None:
+            raise LibraryMaterialError(f"{physics} is static; leave --frequency out")
+        return f"holds at {span}, taken for a static field"
+    if frequency is None:
+        raise LibraryMaterialError(f"{where} depends on frequency ({span}); say at which with --frequency")
+    inside = abs(frequency - low) <= FREQUENCY_MATCH * max(frequency, low) if low == high else low <= frequency <= high and frequency > 0
+    if not inside:
+        raise LibraryMaterialError(f"{where} holds at {span}, not at {frequency:g} Hz")
+    return f"holds at {span}, taken for {frequency:g} Hz"
+
+
 def _number(material, key: str, temperature):
-    prop = material.properties[_LIBRARY_PROPERTY[key][0]]
+    name = key if key in AT_FREQUENCY else _LIBRARY_PROPERTY[key][0]
+    prop = material.properties[name]
     where = f"{LIBRARY_PREFIX}{material.name}: {key}"
     how = prop.source + (f"; {prop.condition}" if prop.condition else "")
     if prop.relative_uncertainty is not None:
@@ -171,7 +228,7 @@ def _number(material, key: str, temperature):
         if temperature is not None and (at is None or abs(temperature - at) > TEMPERATURE_MATCH):
             table = f"{_substance(material.name)}_vs_temperature"
             other = (f"; {LIBRARY_PREFIX}{table} gives it over temperature" if table in physmat.temperature_table_names()
-                     and callable(getattr(physmat.material(table).properties.get(_LIBRARY_PROPERTY[key][0]), "value", None))
+                     and callable(getattr(physmat.material(table).properties.get(name), "value", None))
                      else "")
             raise LibraryMaterialError(f"{where} is one constant "
                                        + (f"at {at:g} K" if at is not None else "whose source states no temperature")

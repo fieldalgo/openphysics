@@ -106,7 +106,8 @@ def _property(name: str, key: str, klass: str, entry: dict) -> Property:
     source = entry["source"] + (f" <{entry['url']}>" if entry.get("url") else "")
     return Property(float(entry["value"]), entry["unit"], source, reference_temperature=REFERENCE_TEMPERATURE,
                     condition=entry["condition"], relative_uncertainty=uncertainty,
-                    cross_check=_cross_check(key, entry, s, wide))
+                    cross_check=_cross_check(key, entry, s, wide),
+                    frequency=(float(entry["frequency_hz"]),) * 2 if "frequency_hz" in entry else None)
 
 
 def _material(record: dict) -> Material:
