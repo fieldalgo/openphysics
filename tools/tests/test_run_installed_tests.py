@@ -3,11 +3,12 @@
 """Tests for the --shard parts of tools/run_installed_tests.py.
 
 The eight installed-test jobs must together run every test file under tests/
-once, and each part's result check must require results from its own files
-only.
+once, a large one by test, and each part's result check must require results from
+its own files and tests only.
 """
 
 import importlib.util
+import json
 import os
 import re
 import subprocess
@@ -34,12 +35,24 @@ def junit(path, classnames, skipped=()):
     return path
 
 
+def units_of(parts):
+    """The files of the parts, sorted; a split file once if the parts have each of its units exactly once."""
+    shards, whole, split, units = installed.load_shards(), [], {}, []
+    for files, _, _, kept in parts:
+        assert set(kept) <= set(files)
+        whole += [file for file in files if file not in kept]
+        for file, (how, mine) in kept.items():
+            assert mine and split.setdefault(file, how) == how
+            units += mine
+    assert sorted(units) == sorted(unit for file, how in split.items() for unit in shards._file_units(file, how))
+    return sorted(whole + list(split))
+
+
 def test_the_parts_of_the_checkout_cover_every_test_file_once():
     tests = ROOT / "tests"
     every = [p.relative_to(ROOT).as_posix() for p in installed.collected_files(tests)]
     parts = [installed.shard_files(tests, f"{k}/8") for k in range(1, 9)]
-    files = [part[0] for part in parts]
-    assert sorted(sum(files, [])) == sorted(every)
+    assert units_of(parts) == sorted(every)
     assert all(part[2] == every for part in parts)
     estimates = [part[1] for part in parts]
     assert max(estimates) - min(estimates) <= max(installed.load_shards().load_durations().values())
@@ -119,8 +132,12 @@ def test_every_module_a_test_may_skip_on_is_installed():
 def test_two_processes_per_part_still_cover_every_file_once():
     tests = ROOT / "tests"
     every = [p.relative_to(ROOT).as_posix() for p in installed.collected_files(tests)]
-    parts = [installed.shard_files(tests, f"{k}/84", 2)[0] for k in range(1, 85)]
-    assert sorted(sum(parts, [])) == sorted(every)
+    parts = [installed.shard_files(tests, f"{k}/84", 2) for k in range(1, 85)]
+    assert units_of(parts) == sorted(every)
+    # no unit bounds the parts: by the table they end within a minute of each other
+    ends = [parts[n][1] + max(parts[n + 1][1], parts[n + 2][1]) for n in range(0, 84, 3)]
+    assert max(ends) - min(ends) < 60
+    parts = [part[0] for part in parts]
     alone, single = installed.load_shards().load_memory_files()
     assert set(sum(parts[::3], [])) == alone & set(every) and not single & set(sum(parts[2::3], []))
 
@@ -168,3 +185,34 @@ def test_tests_that_hang_are_stopped_in_time_and_named(tmp_path, capfd):
     assert "The time is up" in out and "test_two.py::test_other_hang" in out
     assert "in hang_here" in out + err  # where it was
     assert not subprocess.run(["pgrep", "-f", "signal.SIG_IGN\\); time.sleep\\(600"], capture_output=True, text=True).stdout
+
+
+def test_the_tests_of_a_split_file_run_in_one_part_each(tmp_path):
+    """The plugin beside the installed packages, with the plans of three parts, one of which has only the empty rest."""
+    (tmp_path / "suite" / "tests").mkdir(parents=True)
+    (tmp_path / "suite" / "pyproject.toml").write_text("[tool.pytest.ini_options]\ntestpaths = ['tests']\n", encoding="utf-8")
+    (tmp_path / "suite" / "tests" / "test_big.py").write_text(
+        "import pytest\n@pytest.mark.parametrize('n', [1, 2])\ndef test_long(n):\n    pass\ndef test_other():\n    pass\n", encoding="utf-8")
+    (tmp_path / "suite" / "tests" / "test_small.py").write_text("def test_small():\n    pass\n", encoding="utf-8")
+    (tmp_path / "keep_units.py").write_text(installed.KEEP_UNITS, encoding="utf-8")
+    big, tests = "tests/test_big.py", tmp_path / "suite" / "tests"
+    listed = {f"{big}::{name}": f"{big}::{name}" for name in ("test_long[1]", "test_long[2]", "test_other")}
+
+    def run(name, units, *files, how=(listed, [], 1)):
+        plan, report = installed.write_plan(tmp_path / name, {big: (how, units)}), tmp_path / f"{name}.xml"
+        done = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "-p", "keep_units", f"--split-plan={plan}",
+                               f"--junitxml={report}", big, *files], cwd=tmp_path / "suite", capture_output=True, text=True,
+                              env={**os.environ, "PYTHONPATH": str(tmp_path)})
+        kept = json.loads((plan / "kept.json").read_text(encoding="utf-8")) if (plan / "kept.json").exists() else None
+        return done, report, kept
+    done, report, kept = run("a", [f"{big}::test_long[1]", f"{big}::test_other"], "tests/test_small.py")
+    assert done.returncode == 0 and kept == {big: [f"{big}::test_long[1]", f"{big}::test_other"]}, done.stdout
+    assert installed.check_results(report, tests, [big, "tests/test_small.py"], kept) == 3
+    with pytest.raises(RuntimeError, match="2 tests with results, 3 assigned"):
+        installed.check_results(report, tests, [big, "tests/test_small.py"], {big: sorted(listed)})
+    done, report, kept = run("b", [big])                    # every test has a part of its own
+    assert done.returncode == 0 and kept == {big: []} and installed.check_results(report, tests, [big], kept) == 0, done.stdout
+    with pytest.raises(RuntimeError, match="no test results"):
+        installed.check_results(report, tests, [big])
+    done, report, kept = run("c", [f"{big}::test_long[2]"], how=({f"{big}::test_long[2]": f"{big}::test_long[2]"}, [], 1))
+    assert done.returncode == 0 and kept == {big: [f"{big}::test_long[2]"]}

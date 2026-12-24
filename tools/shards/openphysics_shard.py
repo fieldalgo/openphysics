@@ -422,9 +422,13 @@ def _make_plan(config, files):
 
 
 def _unit(config, test):
+    return unit_of(test, config._openphysics_split)
+
+
+def unit_of(test, split):
     """The unit of a test: a file, or for a split file the listed test itself, its group or the rest."""
     file = test.split("::")[0]
-    tests, groups, rest = config._openphysics_split.get(file, ({}, [], 1))
+    tests, groups, rest = split.get(file, ({}, [], 1))
     if test in tests:
         return tests[test]
     for number, group in enumerate(groups):
