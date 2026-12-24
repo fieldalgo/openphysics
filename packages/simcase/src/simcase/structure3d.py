@@ -206,18 +206,30 @@ def solve_linear_elastic3d(mesh, prescribed_displacement, youngs_modulus, poisso
                   traction=traction or None, preconditioner=preconditioner)
     if body_force_density is not None:
         common["body_force_density"] = np.asarray(body_force_density, dtype=float)
-    if temperature is None:
-        from galerkin.elasticity3d import solve_elasticity_3d
-        solution = solve_elasticity_3d(mesh, **common)
-    else:
+
+    def solved(correction):
+        if temperature is None:
+            from galerkin.elasticity3d import solve_elasticity_3d
+            return solve_elasticity_3d(mesh, **common, **({"correction": True} if correction else {}))
         from galerkin.thermoelasticity3d import solve_thermoelasticity_3d
         extra = {} if thermal_strain is None else dict(thermal_strain=np.asarray(thermal_strain, dtype=float))
-        solution = solve_thermoelasticity_3d(mesh, temperature=np.asarray(temperature, dtype=float),
-                                             stress_free_temperature=float(stress_free_temperature),
-                                             linear_expansion_coefficient=linear_expansion_coefficient, **common,
-                                             **extra)
-    check_solution(mesh, solution, youngs_modulus, poisson_ratio, temperature, stress_free_temperature,
-                   linear_expansion_coefficient, thermal_strain)
+        return solve_thermoelasticity_3d(mesh, temperature=np.asarray(temperature, dtype=float),
+                                         stress_free_temperature=float(stress_free_temperature),
+                                         linear_expansion_coefficient=linear_expansion_coefficient, **common,
+                                         **extra, **({"correction": True} if correction else {}))
+
+    checked = lambda solution: check_solution(mesh, solution, youngs_modulus, poisson_ratio, temperature,
+                                              stress_free_temperature, linear_expansion_coefficient, thermal_strain)
+    solution = solved(False)
+    try:
+        checked(solution)
+    except ValueError as exc:
+        if not hasattr(exc, "balance_error"):
+            raise
+        # corrected once (cad_document_v11.md section 10, as v16 says): solved again with galerkin's correction
+        # against the element stresses' residual, every field taken from it, and checked again at the same bound
+        solution = solved(True)
+        checked(solution)
     return solution, solver_version
 
 
@@ -239,23 +251,39 @@ class LinearElastic3D:
         self.prescribed = {(int(n), int(c)): float(v) for (n, c), v in prescribed_displacement.items()}
         self.youngs_modulus, self.poisson_ratio, self.traction = youngs_modulus, poisson_ratio, traction
         self.preconditioner = preconditioner
-        self._operator = None
+        self._operator = self._corrected = None
+
+    def _built(self, correction):
+        from galerkin.thermoelasticity3d import ThermoelasticOperator3D
+        return ThermoelasticOperator3D(
+            self.mesh, youngs_modulus=self.youngs_modulus, poisson_ratio=self.poisson_ratio,
+            prescribed_displacement=self.prescribed, traction=self.traction or None,
+            preconditioner=self.preconditioner, **self.body, **({"correction": True} if correction else {}))
 
     def solve(self, temperature, stress_free_temperature, linear_expansion_coefficient, thermal_strain=None):
+        """A solve whose balance check fails is solved once more with the corrected operator (built at the first
+        such solve and kept) and checked again, as ``solve_linear_elastic3d`` does."""
         from galerkin import __version__ as solver_version
         if self._operator is None:
-            from galerkin.thermoelasticity3d import ThermoelasticOperator3D
             _check_supports(self.mesh, self.prescribed)
-            self._operator = ThermoelasticOperator3D(
-                self.mesh, youngs_modulus=self.youngs_modulus, poisson_ratio=self.poisson_ratio,
-                prescribed_displacement=self.prescribed, traction=self.traction or None,
-                preconditioner=self.preconditioner, **self.body)
+            self._operator = self._built(False)
         extra = {} if thermal_strain is None else dict(thermal_strain=np.asarray(thermal_strain, dtype=float))
-        solution = self._operator.solve(temperature=np.asarray(temperature, dtype=float),
-                                        stress_free_temperature=float(stress_free_temperature),
-                                        linear_expansion_coefficient=linear_expansion_coefficient, **extra)
-        check_solution(self.mesh, solution, self.youngs_modulus, self.poisson_ratio, temperature,
-                       stress_free_temperature, linear_expansion_coefficient, thermal_strain)
+        given = dict(temperature=np.asarray(temperature, dtype=float),
+                     stress_free_temperature=float(stress_free_temperature),
+                     linear_expansion_coefficient=linear_expansion_coefficient, **extra)
+        checked = lambda solution: check_solution(self.mesh, solution, self.youngs_modulus, self.poisson_ratio,
+                                                  temperature, stress_free_temperature, linear_expansion_coefficient,
+                                                  thermal_strain)
+        solution = self._operator.solve(**given)
+        try:
+            checked(solution)
+        except ValueError as exc:
+            if not hasattr(exc, "balance_error"):
+                raise
+            if self._corrected is None:
+                self._corrected = self._built(True)
+            solution = self._corrected.solve(**given)
+            checked(solution)
         return solution, solver_version
 
 

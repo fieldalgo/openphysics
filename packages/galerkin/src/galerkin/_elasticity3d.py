@@ -643,8 +643,10 @@ class ElasticEquilibrium:
     def __init__(self, mesh, *, youngs_modulus=None, poisson_ratio=None, elasticity_tensor=None,
                  prescribed_displacement, body_force_density=None, traction=None, bonded_interfaces=None,
                  interface_normal_stiffness=None, interface_tangential_stiffness=None, preconditioner="diagonal",
-                 direct_fallback=True):
+                 direct_fallback=True, correction=False):
         refuse_mechanical_text(youngs_modulus, poisson_ratio, prescribed_displacement, body_force_density, traction)
+        if not isinstance(correction, bool):
+            raise TypeError("correction must be True or False")
         self.preconditioner = preconditioner_option(preconditioner)
         self.mesh = mesh
         self.direct_fallback = direct_fallback_option(direct_fallback)
@@ -661,7 +663,7 @@ class ElasticEquilibrium:
         geometry = interface_geometry(mesh, bonded_interfaces, interface_normal_stiffness,
                                       interface_tangential_stiffness, traction)
         self.stiffness = stiffness_matrix(mesh, self.gradients, self.volumes, self.shear, self.lame, self.tensor)
-        self._prepare(mesh, prescribed_displacement, geometry)
+        self._prepare(mesh, prescribed_displacement, geometry, refine_unbonded=correction)
 
     def _prepare(self, mesh, prescribed_displacement, geometry, *, refine_unbonded=False):
         """Condense ties, lift prescribed motions, and factor the supported system once."""
