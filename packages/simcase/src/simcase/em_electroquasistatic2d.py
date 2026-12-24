@@ -544,17 +544,21 @@ def _solve_transient(doc, mesh, region_materials, kwargs, taken, touching, solve
 
 #: a region that relaxes in less than this part of the first step is metal for the steps: above it sdirk2 warns of a reversal
 METAL_RELAXATION = 1e-3
+#: a current that carries less than this part of the largest charge in a step is the rounding of a metal's
+ROUNDING_CURRENT = 1e-9
 #: its loss at the first instant is named above this part of the largest later loss of the model
 METAL_LOSS = 0.05
+#: a scheme divides what a metal still carries by at least step / (RESIDUE x its relaxation time) a step
+RESIDUE = 10.0
 
 
 def _metal_start(result) -> tuple:
-    """``([regions], [conductors])``: metal whose charge has not moved yet at the first instant, so that the loss and every conduction
-    current mean nothing there, and the conductors that touch it, whose conduction current means nothing at the second instant either."""
+    """``([regions], {conductor: index})``: metal whose charge has not moved yet at the first instant, so that the loss and every conduction
+    current mean nothing there, and the conductors that touch it, whose conduction current is what the metal still carries until ``index``."""
     from scipy.constants import epsilon_0
     a, t, loss = result.solver_arguments, result.time, result.region_joule_power
     if len(t) < 2:
-        return [], []
+        return [], {}
     later, first = np.max(np.sum(loss[1:], axis=1), initial=0.0), METAL_RELAXATION * (t[1] - t[0])
     regions, nodes = [], np.zeros(len(result.mesh.nodes), dtype=bool)
     for i, (name, own) in enumerate(zip(result.mesh.region_names, result._region_nodes())):
@@ -562,14 +566,30 @@ def _metal_start(result) -> tuple:
         if sigma > 0 and epsilon_0 * a["relative_permittivity"][name] / sigma < first and loss[0, i] > METAL_LOSS * later:
             regions.append(name)
             nodes[own] = True
-    return regions, [n for n, (ids, _v) in a["conductors"].items() if regions and nodes[np.asarray(ids)].any()]
+    return regions, {n: _first_current(result, result.conductors.index(n)) for n, (ids, _v) in a["conductors"].items()
+                     if regions and nodes[np.asarray(ids)].any()}
+
+
+def _first_current(result, j) -> int:
+    """The first index at which the conduction current of a conductor on metal is not what is left of the first instant: that part is
+    below 0.2 % of the largest current from there on, or ``ROUNDING_CURRENT``. The metal's relaxation time in this body is the charge that
+    it conducts in the first step, all that is on the conductor then, over the current that it begins with."""
+    charge, step = result.charge[:, j], np.diff(result.time)
+    largest = float(np.max(np.abs(charge))) or 1.0
+    relaxation = abs(charge[1]) / max(abs(float(result.current[0, j])), 1e-300)
+    carried = np.abs(result.current[1:, j]) * step / largest                     # charge a step, by the largest
+    left = 2 * RESIDUE * np.cumprod(np.concatenate([[1.0], np.minimum(RESIDUE * relaxation / step[1:], 1.0)]))
+    after = np.maximum.accumulate(carried[::-1])[::-1]
+    fine = np.flatnonzero(left[1:] <= np.maximum(0.002 * after[1:], ROUNDING_CURRENT))
+    return int(fine[0]) + 2 if len(fine) else len(result.time)
 
 
 def _warn_metal_start(doc, result) -> None:
     regions, touched = result.metal_start
     if not regions:
         return
-    current = f", and nor does that of {', '.join(map(repr, touched))} at index 1" if touched else ""
+    until = [f"{n!r} {'at index 1' if first == 2 else f'up to index {first - 1}'}" for n, first in touched.items()]
+    current = f", and nor does that of {', '.join(until)}" if touched else ""
     harmonic.warn(doc, "W-METAL-START", "study.time", (
         f"region {', '.join(map(repr, regions))} is metal for these steps: its charge moves in far less than the first one, and has not moved "
         f"yet at the first instant. The loss ({float(result.joule_power[0]):.3g} W{'' if result.totals else '/m'}) and the conduction currents at "
@@ -589,23 +609,22 @@ def _time_error(result, solve):
     is repeated when no step changes any of them by more than ``QUIET_CHANGE``."""
     kwargs, t = result.solver_arguments, result.time
 
-    metal = [result.conductors.index(n) for n in result.metal_start[1]]
-
     def judged(r):
         signed = [column for pair in r.interface_charge_by_sign.values() for column in pair]
         current = np.array(r.current)
         if result.metal_start[0]:                               # without the instants of W-METAL-START
-            for columns, first in ((slice(None), 1), (metal, 2)):
+            for columns, first in ((slice(None), 1), *((result.conductors.index(n), k) for n, k in result.metal_start[1].items())):
                 keep = int(np.searchsorted(r.time, t[min(first, len(t) - 1)]))
                 current[:keep, columns] = current[keep, columns]
+                if first >= len(t):                             # nothing but what the metal carries
+                    current[:, columns] = 0.0
         return np.concatenate([r.charge, current, *[c[:, None] for c in signed]], axis=1)
     mine = judged(result)
     largest, n = np.max(np.abs(mine), axis=0), len(result.conductors)
     current = (np.arange(len(largest)) >= n) & (np.arange(len(largest)) < 2 * n)
-    # a current that would take 1e9 steps to carry the charge there is, is the rounding of a metal's
     step = np.diff(t, prepend=2 * t[0] - t[min(1, len(t) - 1)])
     carried = np.ones(len(largest), dtype=bool)
-    carried[n:2 * n] = np.any(np.abs(mine[:, n:2 * n]) * step[:, None] > 1e-9 * np.max(np.abs(result.charge)), axis=0)
+    carried[n:2 * n] = np.any(np.abs(mine[:, n:2 * n]) * step[:, None] > ROUNDING_CURRENT * np.max(np.abs(result.charge)), axis=0)
 
     def counted(size):
         """Charges and currents are judged apart: one that is small against the largest of its kind is not judged."""
@@ -907,7 +926,7 @@ class TransientElectroquasistatic2DRunResult(_Electroquasistatic2DRunResult):
     #: the estimated error of the time steps, or None, and how it was found (``_time_error``)
     time_error, time_check = None, ""
     #: ``_metal_start``
-    metal_start = ((), ())
+    metal_start = ((), {})
 
     @property
     def time(self) -> np.ndarray:
