@@ -1,7 +1,8 @@
 {
  "durations": {
   "seconds": {
-   "tests/galerkin/test_transient_conjugate_heat.py": 298.2
+   "tests/galerkin/test_transient_conjugate_heat.py": 709.1,
+   "tests/refsol/test_plug_flow_wall_reference.py": 2.0
   }
  }
 }

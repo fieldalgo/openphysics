@@ -21,6 +21,7 @@ ALLOWLIST = Path(__file__).with_name("api_units_allowlist.json")
 # allowlist entries and takes a quantity.
 P2 = [[0.1, 0.2], [0.3, 0.4]]
 SLAB = dict(length=1.0, thermal_conductivity=2.5, volumetric_heat_capacity=4.0)
+PLUG = dict(thickness=(1e-3, 1e-5), velocity=0.14, thermal_conductivity=(0.6, 1.2), volumetric_heat_capacity=(4.18e6, 4.18e8))
 
 
 def _case(module, name, **kwargs):
@@ -37,7 +38,9 @@ def _case(module, name, **kwargs):
 
 def _instances(mod):
     import numpy as np
-    from refsol import reacting_species as rs, transient_heat_multilayer as ml, transient_heat_robin as rb
+    from refsol import plug_flow_wall as pf, reacting_species as rs, transient_heat_multilayer as ml, transient_heat_robin as rb
+    if mod is pf:
+        return {"PlugFlowWall": pf.PlugFlowWall(**PLUG)}
     if mod is rs:
         return {"RotatingGaussian": rs.rotating_gaussian(angular_velocity=6.283185307179586, diffusion_coefficient=1e-4,
                                                          length=0.05, position=(0.25, 0.0), reference_concentration=1.0)}
@@ -94,6 +97,9 @@ _HEAT = [
                                                                         heat_source_density=[2e5, 5e4], terms=3)),
     ("transient_heat_multilayer", "LayeredWall.source_driven", dict(points=[[0.01, 0.0]], time=1.0, initial_temperature=300.0,
                                                                     heat_source_density=[2e5, 5e4], terms=3)),
+    ("plug_flow_wall", "PlugFlowWall", PLUG),
+    ("plug_flow_wall", "PlugFlowWall.validity", dict(position=1.0)),
+    ("plug_flow_wall", "PlugFlowWall.bulk_temperature", dict(position=1.0, time=10.0, temperature_difference=1.0)),
     ("transient_heat_robin", "ConvectiveSlab", dict(SLAB, heat_transfer_coefficient=5.0, ambient_temperature=300.0,
                                                     initial_temperature=350.0)),
     ("transient_heat_robin", "ConvectiveSlab.temperature", dict(points=[0.5], time=0.2, relative_tolerance=1e-13)),
