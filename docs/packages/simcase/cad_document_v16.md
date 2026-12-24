@@ -970,9 +970,9 @@ with `params.reason`, and leaves the model editable, as version 7's feature refu
 its code and `params`. Two kinds are not refusals of a command: the defeature survey's (section 5.2): `CAD_ID_UNKNOWN` at
 `/defeature_survey` with `params` `{"body"}`, and `CAD_DEFEATURE` `kernel` with no path; and `CAD_ELEMENT_SHAPE` (section 17.3), whose `params` carry no `reason`.
 
-## 10. Worker protocol 11
+## 10. Worker protocol 10, extended
 
-Protocol 11 keeps protocol 10's requests ([stage 7c section 1.1](cad_stage7c.md)) and replies and adds: the features of sections 5 and 6 in a
+Version 16 keeps worker protocol 10 ([stage 7c section 1.1](cad_stage7c.md)), its number, requests and replies, and extends it with: the features of sections 5 and 6 in a
 replay; in `--step-list` and `--iges-list` (section 4.6), per solid `name`, `color`, `instance`, `hidden`, `layer`, `unit`, `measure_reliable`, `face_colors`, the open-shell keys
 of section 4.4, then the closed-solid hand-over's `hand_over`, `checks` and `hand_over_gap_mm` (section 4.4, only on a
 solid handed over) `acceptable` (section 4.9, `null` on any other solid) and `judged` (section 4.4: `false`, only on a solid not judged for want of time), in `--iges-list` alone `naming` (section 4.6), the structured `issues` of section 4.5 (beside version 7's `warnings` strings), and the file's product tree (each node's name, its transform in mm and its children); and
@@ -983,7 +983,16 @@ the replies of sections 5 and 6 (`repaired`, with `tolerance_excused` and `large
 the face's surface than the curve tolerance, so no split brings it within; `distance_mm` (a number, the farther
 such end's distance from the surface) and `edge_faces` (the faces of that edge, as face references) follow. They are
 absent with any other cause, in parts and assemblies alike.
-Studio and the Python side check protocol 11 and the pinned kernel, as before. Without a worker, a request is refused
+The number stayed 10 because no worker had been released with protocol 10, so nothing answers in its earlier form,
+and raising it would only change the protocol every stored record and cache key carries; from here on, the first
+change of the requests or replies after a released worker raises it. A worker of protocol 10 without one of these
+extensions is refused by name where a request needs it: a version 16 document it cannot read with its reader's
+`CAD_VERSION_NEWER`, an option it does not know with `CAD_WORKER` (*Unknown worker option …*), and a `--plc` reply
+without the keys its option asks for with `CAD_VERSION` `worker_feature` (below). It is answered without them, and
+not refused, in three places: a listing without the per-solid keys, `issues` or the product tree (Studio then reads
+a solid's measure as reliable and an open solid without its diagnosis), a `surface` refusal without `cause`, and a
+sampling that runs into the limit, which the server stops as `CAD_WORKER` `timeout` without `during`.
+Studio and the Python side check protocol 10 and the pinned kernel, as before. Without a worker, a request is refused
 `CAD_WORKER` with `params` `{"reason": "missing"}`. A replay for meshing whose sampling needs another round when too
 little of the request's time is left for it (version 7 section 8, section 6.3's rounds; another round begins only
 while 1.1 times the longest sampling so far is left), or whose sampling runs into the request's limit less 2 s for
@@ -1023,7 +1032,7 @@ record depends on it; refusals are not kept, and an entry whose checksum fails i
 ([stage 7d2 section 6](cad_stage7d2.md)) makes its mesh and its solves again, and reads the cache as any
 request does. A server without a cache (`OPENPHYSICS_CAD_CACHE` empty) replays every time.
 
-**Changed in protocol 11: `surface_model` → `open_kind`.** The boolean `surface_model` of earlier drafts of
+**Changed in this extension: `surface_model` → `open_kind`.** The boolean `surface_model` of earlier drafts of
 section 4.4 is replaced by `open_kind` (`"surface_model"` or `"open_solid"`), and the free-edge keys are
 `null` for a surface model. A reader of the earlier key breaks, so the worker's listing and Studio's reading
 of it change together, in one change.
@@ -1131,8 +1140,8 @@ area or count from the file's construction, or a closed form for the analysis af
 | Part | Changes |
 |---|---|
 | Contract and readers | this page and its Korean counterpart; the readers (JS, Rust, Python) for version 16, the new keys and features, and the upgrade |
-| Worker | the import tree, names and colours; the open-shell diagnostics; `repair`, `defeature`, `enclosure`, `cavity`; protocol 11; the measurements of section 7 |
-| Server | the protocol 11 check; meshing of region bodies and shared faces; the limits |
+| Worker | the import tree, names and colours; the open-shell diagnostics; `repair`, `defeature`, `enclosure`, `cavity`; protocol 10's extensions; the measurements of section 7 |
+| Server | the protocol 10 check; meshing of region bodies and shared faces; the limits |
 | Studio | the import dialog for assemblies and open solids; the clean-up and region features' forms, their replies and notices |
 | Acceptance | the corpus of section 12 |
 | IGES survey | IGES coverage (section 4.6) and the test that fixes the restatement order |
@@ -1710,8 +1719,8 @@ Refusals, in the reader, with S the path `/studies/<i>`:
   the face's area, which can differ by a few per cent on a file whose boundaries do not close (3 % on small faces
   of NIST FTC-11): a face with no exposed part is covered for the study when every pair it lies in is with a listed
   body.
-- **18.2.1 The worker's contact pairs.** A `--plc` replay with the new option `--contact-pairs` (protocol 11,
-  as `--edge-points`) gives two keys more; without the option neither is written and the reply is byte for byte
+- **18.2.1 The worker's contact pairs.** A `--plc` replay with the new option `--contact-pairs` (an extension of
+  protocol 10, as `--edge-points`) gives two keys more; without the option neither is written and the reply is byte for byte
   today's. Each `contacts` entry (version 6 section 8) gains `pair_areas_mm2` beside `faces` (the worker writes its keys in sorted order): a list as long as
   `faces`, the area in mm² of the contact between each pair of faces, integrated as `area_mm2` is, the sum of
   the areas of the pieces on that pair, the list summing to `area_mm2` within its precision; where `faces` is empty
