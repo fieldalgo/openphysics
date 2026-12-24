@@ -905,11 +905,13 @@ class _Problem:
             size = abs(A)
             x, before = np.zeros(self.N), np.inf
             for _ in range(REFINEMENTS):
-                gap = rhs - A @ x
-                error = float(np.max(np.abs(gap)/np.maximum(size @ np.abs(x) + np.abs(rhs), np.finfo(float).tiny)))
+                # an iterate that runs away, whose step is then halved, may bring a system with an overflow: no refinement for it
+                with np.errstate(over="ignore", invalid="ignore"):
+                    gap = rhs - A @ x
+                    error = float(np.max(np.abs(gap)/np.maximum(size @ np.abs(x) + np.abs(rhs), np.finfo(float).tiny)))
                 if error <= REFINED:
                     return x
-                if not error <= 0.25*before and np.isfinite(before) and before < 1.0:
+                if not np.isfinite(error) or not error <= 0.25*before and np.isfinite(before) and before < 1.0:
                     break
                 before = error
                 x = x + self.last.solve(gap)
