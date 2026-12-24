@@ -506,7 +506,7 @@ result = fit({
   mixed; a `case` on a callable or on a value a parameter of the curve fits; no `start` when the documents hold
   different values.
 - **A warning, not a refusal:** a row that two curves of the same model hold with the same result, value, unit and
-  σ is kept (repeated measurements can agree) and reported as `W-FIT-REPEATED-ROWS` in `warnings` and the report.
+  σ is kept (repeated measurements can agree) and reported as `W-FIT-REPEATED-ROWS` in `warnings` and the report. The spec's `"accept": {"W-FIT-REPEATED-ROWS": "<reason>"}` acknowledges it, as a document's `accept` does for its own warnings: the warning then carries the reason (`acknowledged`, and "(accepted: …)" in the report), and strict does not refuse it. The reason is required; `accept` takes only the fit's own warning codes, and `W-FIT-REPEATED-ROWS` is the only one.
 - **The result** is `simcase-fit-v2`: every field above, with `curves`, `left_out`, `disagreeing`, `warnings`,
   `documents` (each curve's fitted document; `save` writes them as `curve-<k>.json`), a `curve` in each `residuals`
   and `history` entry, and `dof` and `quantile` in each parameter entry. Without σ and with several curves, `cost`
@@ -661,7 +661,7 @@ gates registered with their thresholds before the code. Numbers under SkylakeX (
 | O3 | A a line (σ 0.1), B y = a + b (20 rows, σ 0.1 and 100) | F as the split information in the test within 1e-9; named iff F > 10 | s 0.1: F 1.787 and 0.659, not named; s 100: 518.9 and 303.5, named: met |
 | O4 | an offset only its own curve sees | named with the F = ∞ words | met |
 | O6 | A y = j u + k v with uᵀv = 0.9, B y = k at σ 1e-3 | j named at A with F = ∞; k's factor at B as the split value within 1e-9 | j: ∞; k: F 1026, named at B: met |
-| C1 | every csv writer of simcase | listed, with the names it writes checked | the six writers of the list: met; **Studio's heat3d CSVs write face provenance names from CAD feature and part names, which are not checked: registered, not met** |
+| C1 | every csv writer of simcase | listed, with the names it writes checked | the seven writers of the list, Studio's heat3d face names (from CAD feature and part names) included since fit amendment 6c: met |
 | C2 | names =1+1, @sum, a tab, a CR: response points (harmonic, transient), ports (em.driven3d, em.tm0_axisymmetric), coils, contacts | `E-NAME-FORMULA` at the name's path, at validation | met |
 | C3 | +x, -z, -x face, x, '=a; the fit reading a CSV with names starting "-" | accepted; read back as written | met |
 | C4 | the existing CSV tests | byte-identical | met |
@@ -670,6 +670,7 @@ gates registered with their thresholds before the code. Numbers under SkylakeX (
 | S2 | the same with `accept` | no error; the result as without strict | met |
 | S3 | the Studio page with strict ticked | the record holds the result and the refusal; the page shows both | met |
 | S4 | F23, F24, F23d, F24c, M18 and the page's strict test | rewritten to finish, then refuse | met |
+| A1–A4 | W-FIT-REPEATED-ROWS without and with the spec's `accept`; an accept without a reason or of another code; every fit warning code (fit amendment 6c) | strict refuses after the fit; accepted: no refusal, the reason carried; refused at `accept.<code>` before a run; all acceptable | met |
 | S5 | the fit's command line with `--strict` | files written before exit code 3 | **registered, not decidable**: simcase has no fit command line |
 | M23 | two curves of 2 exp(−0.8 t), 12 points, σ 0.02, each shifted by one draw of N(0, σ), seeds 0–199 (added after the code): b's 95 % interval without and with an offset per curve | at most 160 and at least 182 of 200 | 120 and 190 of 200 |
 | M8 | rows left out of a CSV and of three curves against the data without them; their model value against a run of the fitted document | bit for bit; 1e-12 | identical; equal |

@@ -177,10 +177,8 @@ def writers():
     return found
 
 
-# the other writers, with what they write; heat3d's face provenance names come from CAD feature and part names, which
-# the name check does not cover (C1: registered, not met for that writer)
+# the other writers, with what they write
 NAMELESS = {"mechanics_nonlinear3d.py": "force-displacement numbers and fixed headers",
-            "studio/heat3d_runs.py": "numbers, fixed headers and face provenance names (feature.part.face): NOT CHECKED",
             "studio/modes3d_runs.py": "mode numbers and fixed headers"}
 
 
@@ -190,7 +188,7 @@ def test_c1_every_csv_writer_is_listed():
     assert found == set(_csv_names.WRITERS) | set(NAMELESS), sorted(found ^ (set(_csv_names.WRITERS) | set(NAMELESS)))
     for module in _csv_names.WRITERS:
         text = (PACKAGE / module).read_text(encoding="utf-8")
-        assert module.startswith("studio/") or "_csv_names import check" in text, module
+        assert module == "studio/driven3d_runs.py" or "_csv_names import check" in text, module
 
 
 @pytest.mark.parametrize("name, words", [("=1+1", "'='"), ("@sum", "'@'"), ("\tx", "a tab"), ("\rx", "a carriage return")])
@@ -314,3 +312,101 @@ def test_c5_the_csv_pages_say_to_import_names_as_text(page):
     assert "이름 열은 텍스트로 가져오세요" in ko and "E-NAME-FORMULA" in ko
     for text in (en, ko):
         assert not re.search(r"(?i)safe in (excel|libreoffice|a spreadsheet)", text)
+
+
+# C1 for Studio's heat3d CSVs: the face provenance names (feature.part.face) are built from the CAD feature and part
+# names, so those are checked when the document is read (fit amendment 6c)
+
+def stack(part="b", feature="stack"):
+    """A copy of tests/simcase/test_studio_heat3d_run.py's E1 stack, with the names given."""
+    feats = [{"name": feature, "type": "layers", "z0": 0, "layers": [
+        {"name": "a", "thickness": 1, "material": "lower"}, {"name": part, "thickness": 0.5, "material": "core"},
+        {"name": "c", "thickness": 1, "material": "upper"}]}]
+    return {"openphysics": "0.3", "name": "E1",
+            "geometry": {"version": 1, "components": {"pkg": {
+                "dimension": "3d", "length_unit": "mm",
+                "domain": {"xmin": 0, "xmax": 10, "ymin": 0, "ymax": 10, "zmin": 0, "zmax": 2.5},
+                "background": {"material": None}, "features": feats}}},
+            "materials": {"lower": {"thermal_conductivity": "1 W/(m K)"},
+                          "core": {"thermal_conductivity": "0.01 W/(m K)"},
+                          "upper": {"thermal_conductivity": "1 W/(m K)"}},
+            "physics": {"heat": {"type": "thermal.steady3d", "prescribed_temperature": {"z0": "300 K", "z1": "301 K"}}},
+            "mesh": {"element_size": "0.8 mm"}}
+
+
+@pytest.mark.parametrize("names, path", [({"part": "=x"}, "geometry.components.pkg.features[0].layers[1].name"),
+                                         ({"feature": "@stack"}, "geometry.components.pkg.features[0].name")])
+def test_c1_a_cad_part_or_feature_named_as_a_formula_is_refused_before_a_heat3d_run(names, path):
+    from simcase.studio import heat3d_runs
+    with pytest.raises(heat3d_runs.Refused) as caught:
+        heat3d_runs.read_document(stack(**names))
+    assert caught.value.status == 400 and caught.value.extra == {"code": "E-NAME-FORMULA", "path": path}
+    assert "a spreadsheet reads as a formula" in caught.value.message
+
+
+def test_c1_the_same_stack_with_plain_names_is_read():
+    from simcase.studio import heat3d_runs
+    heat3d_runs.read_document(stack(part="-b"))
+
+
+# -- A1-A4 (fit amendment 6c): the fit's own warning W-FIT-REPEATED-ROWS takes the spec's accept, with a reason ----
+
+def repeated(accept=None):
+    x = np.linspace(0.0, 1.0, 8)
+    rng = np.random.default_rng(12)
+    ya, yb = 1 + 2 * x + rng.normal(0, 0.01, 8), 1 + 2 * x + rng.normal(0, 0.01, 8)
+    rows_a, rows_b = rows("A", ya), rows("B", yb)
+    rows_b[2] = dict(rows_a[2], name="B2")                 # the same result and value as A's row 2
+    model = lambda v: {"y": v["a"] + v["b"] * x}           # noqa: E731
+    spec = {"parameters": [{"name": "a", "lower": -10, "upper": 10, "start": 0},
+                           {"name": "b", "lower": -10, "upper": 10, "start": 0}],
+            "curves": [{"name": "A", "model": model, "data": rows_a, "sigma": 0.01},
+                       {"name": "B", "model": model, "data": rows_b, "sigma": 0.01}]}
+    if accept is not None:
+        spec["accept"] = accept
+    return spec
+
+
+REASON = "B repeats A's third point on purpose: the same specimen measured twice"
+
+
+def test_a1_strict_refuses_an_unaccepted_repeated_row_after_the_fit():
+    plain = fit(repeated())
+    with pytest.raises(FitError) as caught:
+        fit(repeated(), strict=True)
+    assert caught.value.code == "E-FIT-STRICT" and "W-FIT-REPEATED-ROWS at curves[1].data[2] (the fit)" in str(caught.value)
+    assert caught.value.result.as_dict()["parameters"] == plain.as_dict()["parameters"]
+
+
+def test_a2_an_accepted_repeated_row_carries_its_reason_and_strict_does_not_refuse_it():
+    result = fit(repeated({"W-FIT-REPEATED-ROWS": REASON}), strict=True)
+    (w,) = result.warnings
+    assert w["code"] == "W-FIT-REPEATED-ROWS" and w["acknowledged"] == REASON
+    assert f"(acknowledged: {REASON})" in result.report()
+    # the curve's own accept takes it too (the shared form of the correlated fit's accept)
+    spec = repeated()
+    spec["curves"][1]["accept"] = {"W-FIT-REPEATED-ROWS": REASON}
+    (w,) = fit(spec, strict=True).warnings
+    assert w["acknowledged"] == REASON
+    plain = fit(repeated())
+    assert result.as_dict()["parameters"] == plain.as_dict()["parameters"]
+
+
+@pytest.mark.parametrize("accept, path, words", [
+    ({"W-FIT-REPEATED-ROWS": ""}, "accept.W-FIT-REPEATED-ROWS", "must say why"),
+    ({"W-FIT-REPEATED-ROWS": "x" * 201}, "accept.W-FIT-REPEATED-ROWS", "must say why"),
+    ({"W-MAGNITUDE": "a model rubber"}, "accept.W-MAGNITUDE", "the fit acknowledges only"),
+    (["W-FIT-REPEATED-ROWS"], "accept", "as a physics entry's accept")])
+def test_a3_an_accept_without_a_reason_or_of_another_code_is_refused_before_a_run(accept, path, words):
+    from simcase import fit_check
+    with pytest.raises(FitError) as caught:
+        fit_check(repeated(accept))
+    assert caught.value.spec_path == path and words in str(caught.value)
+
+
+def test_a4_every_fit_warning_code_can_be_accepted():
+    # every W- code the catalogue says simcase.parameter_fit raises is one the spec's accept takes
+    from physmat import units
+    fit_codes = sorted(c for c, entry in units.DIAGNOSTIC_CODES.items()
+                       if c.startswith("W-") and "simcase.parameter_fit" in entry.get("raised_by", ()))
+    assert fit_codes == sorted(driver.FIT_WARNINGS), fit_codes

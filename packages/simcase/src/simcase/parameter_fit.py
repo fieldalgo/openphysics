@@ -210,6 +210,8 @@ INTERVAL_NOTE = ("the interval counts the data's noise only; mesh and time-step 
 
 _SPEC_KEYS = {"model", "parameters", "data", "level", "absolute_sigma", "jacobian", "starts", "max_evaluations",
               "tolerance", "max_nodes", "curves", "left_out", "accept"}
+#: the fit's own warning codes, which accept ({code: reason}) acknowledges (fit amendment 6c)
+FIT_WARNINGS = (SERIAL_CODE, REPEATED_ROWS)
 _CURVE_KEYS = {"name", "model", "case", "data", "sigma", "weight", "parameters", "left_out", "accept"}
 _LEFT_KEYS = {"row", "reason"}
 _PARAMETER_KEYS = {"name", "path", "lower", "upper", "start"}
@@ -2803,6 +2805,7 @@ def _prepare(spec, model, workers=None):
     settings = _settings(spec, parameters, rows, sum(len(cv.takes) + 1 for cv in curves))
     settings["accept"] = _accept(spec, curves, "curves" in spec)
     jac = _curve_jacobian(spec, curves)
+    _acknowledge_rows(warnings, curves, settings["accept"], "curves" in spec)
     return spec, curves, parameters, rows, settings, jac, max_nodes, warnings
 
 
@@ -2825,63 +2828,81 @@ def _strict_models(m) -> list:
 
 
 def _strict_refusal(result: "FitResult", documents: list) -> FitError | None:
-    """``E-FIT-STRICT`` carrying the finished ``result``, when a document, a run or the fit gave a warning nobody
-    acknowledged: each code with its path and the number of runs that gave it (amendment 6, section iii)."""
-    said, seen, first = [], set(), None
+    """``E-FIT-STRICT`` carrying the finished ``result``, when a model document, a run or the fit gave a warning nobody
+    acknowledged: each code once at its path, with where it came from and how many runs gave it (fit amendments 6
+    and 6c)."""
+    found: dict = {}                                   # (code, path) -> [sources]
     for code, path, where in documents:
-        if (code, path) not in seen:
-            seen.add((code, path))
-            first = first if first is not None else path
-            said.append(f"{code} at {path} ({where})")
+        found.setdefault((code, path), [])
+        if where not in found[(code, path)]:
+            found[(code, path)].append(where)
     for w in result.run_warnings:
         if w.get("acknowledged") is None:
-            first = first if first is not None else w["path"]
-            said.append(f"{w['code']} at {w['path']} ({w['runs']} run{'s' if w['runs'] != 1 else ''})")
+            found.setdefault((w["code"], w["path"]), []).append(f"{w['runs']} run{'s' if w['runs'] != 1 else ''}")
+    said = [f"{code} at {path} ({'; '.join(where)})" for (code, path), where in found.items()]
+    first = next(iter(found))[1] if found else None
     for w in result.warnings:
         if w.get("acknowledged") is None:
             first = first if first is not None else (w.get("path") or "").removesuffix(".data")
-            said.append(f"{w['code']} at {w.get('path') or 'data'} (the fit)")
+            said.append(f"{w['code']} at {w.get('path') or 'data'} (the fit): {w['message']}")
     if not said:
         return None
     error = FitError(first or "data", "the fit finished, then strict refused its unacknowledged warnings: "
-                     + "; ".join(said) + "; acknowledge them with accept in the document (or the model's physics "
-                     "entry), or fit without strict; the finished result is on the error", STRICT_CODE)
+                     + "; ".join(said) + "; acknowledge each with accept (in the document for the model's and the "
+                     "runs' warnings, in the spec for the fit's own), or fit without strict", STRICT_CODE)
     error.result = result
     return error
 
-
-def _accept_map(entry, at: str) -> str | None:
-    """The reason of one ``accept`` mapping, in the shared form of a physics entry's ``accept``: ``{code: reason}``."""
+def _accept_map(entry, at: str) -> dict:
+    """{code: reason} of one ``accept`` mapping, in the shared form of a physics entry's ``accept``, for the fit's own
+    warnings (``FIT_WARNINGS``; fit amendment 6c adds W-FIT-REPEATED-ROWS to W-FIT-CORRELATED)."""
     if entry is None:
-        return None
+        return {}
     _require(entry, dict, at, f"{{code: reason}}, as a physics entry's accept: {{\"{SERIAL_CODE}\": \"why\"}}")
-    for code in entry:
-        if code != SERIAL_CODE:
-            raise FitError(f"{at}.{code}", f"the fit acknowledges only {SERIAL_CODE}; got {code!r} (a document "
-                                           "run's warning is acknowledged with accept in the document)")
-    reason = entry.get(SERIAL_CODE)
-    if reason is None:
-        return None
-    if not isinstance(reason, str) or not reason.strip() or len(reason) > MAX_REASON:
-        raise FitError(f"{at}.{SERIAL_CODE}", f"must say why, in 1 to {MAX_REASON} characters")
-    return reason
+    out = {}
+    for code, reason in entry.items():
+        if code not in FIT_WARNINGS:
+            raise FitError(f"{at}.{code}", f"the fit acknowledges only {' and '.join(FIT_WARNINGS)}; got {code!r} (a "
+                                           "document run's warning is acknowledged with accept in the document)")
+        if reason is None:
+            continue
+        if not isinstance(reason, str) or not reason.strip() or len(reason) > MAX_REASON:
+            raise FitError(f"{at}.{code}", f"must say why, in 1 to {MAX_REASON} characters")
+        out[code] = reason
+    return out
 
 
 def _accept(spec: dict, curves: list, several: bool) -> dict:
-    """{curve name, or None for every curve: reason}: the fit's own warning it acknowledges (W-FIT-CORRELATED only),
-    from the spec's ``accept`` (every curve) and, with several curves, each curve's own ``accept``. Both take the
-    shared form of a physics entry's ``accept``, ``{code: reason}``."""
+    """{curve name, or None for every curve: {code: reason}}: the fit's own warnings it acknowledges, from the spec's
+    ``accept`` (every curve) and, with several curves, each curve's own ``accept``. Both take the shared form of a
+    physics entry's ``accept``, ``{code: reason}``."""
     out: dict = {}
-    reason = _accept_map(spec.get("accept"), "accept")
-    if reason is not None:
-        out[None] = reason
+    found = _accept_map(spec.get("accept"), "accept")
+    if found:
+        out[None] = found
     if several:
         for c, (cv, entry) in enumerate(zip(curves, spec["curves"])):
-            reason = _accept_map(entry.get("accept"), f"curves[{c}].accept")
-            if reason is not None:
-                out[cv.name] = reason
+            found = _accept_map(entry.get("accept"), f"curves[{c}].accept")
+            if found:
+                out[cv.name] = found
     return out
 
+
+def accepted(accept: dict, curve, code: str):
+    """The reason that acknowledges ``code`` for ``curve`` (a curve's own accept first, then the spec's), or None."""
+    return (accept.get(curve) or {}).get(code, (accept.get(None) or {}).get(code))
+
+
+def _acknowledge_rows(warnings: list, curves: list, accept: dict, several: bool) -> None:
+    """A repeated row's warning takes the reason its own curve's accept, or the spec's, gives (fit amendment 6c)."""
+    for w in warnings:
+        if w["code"] != REPEATED_ROWS:
+            continue
+        found = re.match(r"curves\[(\d+)\]", w["path"])
+        curve = curves[int(found.group(1))].name if found and several else None
+        reason = accepted(accept, curve, REPEATED_ROWS)
+        if reason is not None:
+            w["acknowledged"] = reason
 
 def fit(spec, model=None, workers=None, on_run=None, strict=False) -> FitResult:
     """Fit the parameters ``spec`` describes to its data (a dict, or a JSON file whose ``model`` and data
@@ -3245,8 +3266,7 @@ def _result(m: _Model, parameters, rows, settings, jac, searches, best, unc, beg
     serial_warnings = []
     for c, entry in enumerate(serial):
         if entry["flagged"]:
-            reason = settings.get("accept", {}).get(entry["curve"] if several else None,
-                                                    settings.get("accept", {}).get(None))
+            reason = accepted(settings.get("accept", {}), entry["curve"] if several else None, SERIAL_CODE)
             serial_warnings.append({"code": SERIAL_CODE, "path": f"curves[{c}].data" if several else "data",
                                     "message": serial_words(entry, several), "acknowledged": reason})
     if serial_warnings:                               # amendment 1, item 6: the intervals are marked too
