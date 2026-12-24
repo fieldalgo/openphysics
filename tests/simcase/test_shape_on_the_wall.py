@@ -53,6 +53,21 @@ def test_two_rects_that_meet_leave_nothing_between_them(x0, split, x1):
     assert found["background"].bounds[1] == 0.0                       # no strip of background reaches down between them
 
 
+@pytest.mark.parametrize("wide_first", [True, False])
+def test_a_wide_layer_drawn_first_meets_a_narrow_one(wide_first):
+    """-100.1 + 100.4 misses 0.3 by 1.5e-14, the rounding of the wide layer's numbers and not of the narrow one's."""
+    tree = document(-100.1, 0.5)
+    layers = [{"name": name, "type": "rect", "x": x, "y": -1.0, "w": w, "h": 1.0, "material": "glass"}
+              for name, x, w in (("wide", -100.1, 100.4), ("narrow", 0.3, 0.2))]
+    tree["geometry"]["shapes"] = layers if wide_first else layers[::-1]
+    assert -100.1 + 100.4 != 0.3
+    found = regions(tree)
+    assert found["wide"].bounds[2] == found["narrow"].bounds[0] and found["background"].bounds[1] == 0.0
+    if wide_first:
+        tree["mesh"]["element_size"] = "1 um"
+        assert run(Document.from_dict(tree), verbose=False).effective_index.shape == (1, 1)
+
+
 def test_ninety_nine_random_rects_of_a_few_decimals_mesh():
     rng = np.random.default_rng(3)
     for digits in (1, 2, 3):
