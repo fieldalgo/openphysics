@@ -44,9 +44,11 @@ BEAM_MASS_RATIOS = (0.6131, 0.1883, 0.0647)
 
 
 def example():
-    """The shipped document on the 25 mm mesh it had when these checks were registered; it is shipped on 7.3 mm."""
+    """The shipped document on the linear 25 mm mesh it had when these checks were registered; it is shipped on 20 mm
+    at element_order 2."""
     data = json.loads(EXAMPLE.read_text(encoding="utf-8"))
     data["mesh"]["element_size"] = "25 mm"
+    del data["physics"]["quake"]["element_order"]
     return data
 
 
@@ -297,7 +299,7 @@ REFUSED = {
               "physics.quake.base_acceleration_spectral_density", "not a power"),
     "rayleigh": ({"mass_proportional_damping_coefficient": "1 1/s"}, "E-CONTRACT",
                  "physics.quake.mass_proportional_damping_coefficient", "design_spectrum.modal_damping_ratio"),
-    "order 2": ({"element_order": 2}, "E-CONTRACT", "physics.quake.element_order", "P1"),
+    "order 3": ({"element_order": 3}, "E-VALUE-FORM", "physics.quake.element_order", "2"),
 }
 SPECTRUM_REFUSED = {
     "both abscissae": ({"frequency": ta("Hz", 1, 2, 3, 4, 5)}, "E-CONTRACT", SPEC, "exactly one of frequency and period"),

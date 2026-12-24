@@ -8,6 +8,8 @@
 - 메시 전체의 대역 RMS
 - 모드의 참여 계수와 유효 질량
 
+메시는 `Mesh3D`(선형 사면체, 굽힘에 너무 뻣뻣하다) 또는 모서리가 곧은 `QuadraticMesh3D`(10절점 사면체, 응력은 요소마다의 부피 평균)이다.
+
 ```python
 import numpy as np
 from galerkin.mesh3d import box_mesh

@@ -28,8 +28,9 @@ and its limits. Geometry, mesh routes, boundary names, supports and materials ar
     "base_acceleration_spectral_density": {"unit": "m^2/s^3", "values": [0.9617, 3.847, 3.847, 0.6732]},
     "modal_damping_ratio": 0.02,
     "mode_count": 6,
-    "response_points": {"tip": ["120 mm", "0 mm", "0 mm"]}}},
-  "mesh": {"element_size": "1.6 mm"}
+    "response_points": {"tip": ["120 mm", "0 mm", "0 mm"]},
+    "element_order": 2}},
+  "mesh": {"element_size": "4 mm"}
 }
 ```
 
@@ -63,6 +64,7 @@ result.frequency, result.displacement_spectral_density[:, 0, 2]   # Hz, m^2/Hz a
 | `physics.<name>.mass_proportional_damping_coefficient`, `.stiffness_proportional_damping_coefficient` | Rayleigh damping, such as `"30 1/s"` and `"2e-6 s"`, in place of the ratio |
 | `physics.<name>.response_points` | optional: `{name: [x, y, z]}`, the points whose densities are saved |
 | `physics.<name>.accept` | `{"W-MODES-INCOMPLETE": "reason"}`: acknowledges the warning below |
+| `physics.<name>.element_order` | 1 (linear tetrahedra, the default) or 2 (ten-node tetrahedra, which do not lock in bending; [element order](#element-order)) |
 | `mesh.element_size` | required |
 
 A density in g²/Hz is multiplied by 9.80665² = 96.17 to give m²/s³; `g^2/Hz` itself is refused, because `g` is
@@ -80,7 +82,19 @@ node. It is not moved there.
 warning gives exit code 3. The absence of the warning does not show convergence: compare the effective masses
 with `all_mode_effective_mass`, and repeat with more modes.
 
-Loads, a design spectrum, `response_nodes` and `element_order` are refused by name.
+Loads, a design spectrum and `response_nodes` are refused by name.
+
+## Element order
+
+`element_order: 2` solves on galerkin's ten-node `QuadraticMesh3D` of the mesh. A support then holds every vertex and
+edge node of its faces. Nodal arrays are on every ten-node dof, `tetrahedra` is (T, 10), stresses are the volume mean of
+each tetrahedron, the layout is `random-vibration3d-p2-node-tet-regions-v1`, and the summary adds `element_order` and `mesh.quadratic_nodes`. A response point may
+then be an edge midpoint. Absent
+or `1`, a document runs as before, to the bit.
+
+The size bound is 76,000 displacement unknowns: a compact cube of 75,141 peaks at 3,400 MiB, under the 4 GiB line of the
+bound (one BLAS thread, 4-core 15 GiB Linux container, 2026-12-24). How wide elements may be against the thickness is on
+the [harmonic page](mechanics_harmonic3d.md#element-order).
 
 ## Results
 
@@ -138,17 +152,27 @@ Eight deliberate mistakes each make the test file fail: the direction or the dam
 coefficients swapped, another node taken, a point moved to the nearest node, a coarser grid, and the warning
 given always or never.
 
+At `element_order: 2` (registered 2026-12-23 before the code; `tests/galerkin/test_structural_time_and_base_p2.py`,
+`tests/simcase/test_element_order_2_dynamics3d.py`):
+
+| Check | Case | Threshold | Measured |
+|---|---|---|---|
+| O1, O2 | as for [`mechanics.harmonic3d`](mechanics_harmonic3d.md#validation) | SHA-256 identical | identical |
+| R1 | frequencies and RMS displacements against a hand superposition of the ten-node modes | 1e-8 | 1.6e-11 |
+| R2 | base excitation: the effective masses of all modes of a small mesh against rᵀM_f M_ff⁻¹ M_fᵀr | 1e-8 | 5.6e-16 |
+
 ## Limitations
 
 - One translational base input in one direction. No rotations, correlated axes or several inputs.
 - Only the modes asked respond; there is no correction for the rest. Absolute acceleration and stress near the
   supports converge slowly with `mode_count`.
 - No von Mises RMS, peak factor or fatigue from a density.
-- Linear tetrahedra are stiff in bending; see the [measurements of
-  `mechanics.modes3d`](mechanics_modes3d.md#limitations). The example's first frequency is 701.2 Hz on its 1.6 mm
-  mesh (4.3 % too stiff) and 762.2 Hz on a 4 mm mesh (19 % too stiff, the largest RMS stress 22 % lower), against
-  686.1 Hz on ten-node tetrahedra.
-- The size bound is 100,000 displacement unknowns, and 50,000,000 values in the per-mode arrays.
+- Linear tetrahedra (`element_order: 1`) are stiff in bending; see the [measurements of
+  `mechanics.modes3d`](mechanics_modes3d.md#limitations). The example's first frequency is 762.2 Hz on linear
+  tetrahedra of 4 mm, 701.2 Hz of 1.6 mm (8 s) and 686.1 Hz on its ten-node tetrahedra of 4 mm (2 s), against 685.4 Hz of
+  the Euler–Bernoulli beam. The stress at the edge of a clamped face is singular: its largest element value depends on the
+  mesh (2.34, 3.00 and 2.06 MPa).
+- The size bound is 100,000 displacement unknowns (76,000 at `element_order: 2`), and 50,000,000 values in the per-mode arrays.
 - Parts a few micrometres across: the eigenvalue solve converges less well than on larger parts.
 - Headless only: Studio does not open this type. No multiphysics coupling.
 - Verified on Linux.

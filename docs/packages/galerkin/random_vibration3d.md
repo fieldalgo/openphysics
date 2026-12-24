@@ -2,7 +2,7 @@
 
 [한국어](../../locales/ko/pages/packages/galerkin/random_vibration3d.md)
 
-Use `galerkin.random_vibration3d.solve_random_vibration_3d` when the supports of a solid are shaken by a random acceleration, as on a shaker table. You give a one-sided base-acceleration power spectral density (PSD). The function returns response PSDs of displacement, acceleration and stress at chosen points, RMS values over the band for the whole mesh, and the participation factors and effective masses of the modes.
+Use `galerkin.random_vibration3d.solve_random_vibration_3d` when the supports of a solid are shaken by a random acceleration, as on a shaker table. You give a one-sided base-acceleration power spectral density (PSD). The function returns response PSDs of displacement, acceleration and stress at chosen points, RMS values over the band for the whole mesh, and the participation factors and effective masses of the modes. The mesh is a `Mesh3D` (linear tetrahedra, which are too stiff in bending) or a straight-sided `QuadraticMesh3D` (ten-node tetrahedra, whose stresses are the volume means of each element).
 
 ```python
 import numpy as np

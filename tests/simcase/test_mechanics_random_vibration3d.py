@@ -44,9 +44,10 @@ KNOTS, DENSITY = (20.0, 80.0, 350.0, 2000.0), (0.9617, 3.847, 3.847, 0.6732)
 
 
 def example():
-    """The shipped document on the 4 mm mesh it had when these checks were registered; it is shipped on 1.6 mm."""
+    """The shipped document on the linear 4 mm mesh it had when these checks were registered; it is shipped at
+    element_order 2."""
     data = json.loads(EXAMPLE.read_text(encoding="utf-8"))
-    data["mesh"]["element_size"] = "4 mm"
+    del data["physics"]["shaker"]["element_order"]
     return data
 
 

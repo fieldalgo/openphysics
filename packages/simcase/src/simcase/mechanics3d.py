@@ -2837,6 +2837,8 @@ def summary_harmonic3d(doc) -> str:
 TRANSIENT = "mechanics.transient3d"
 RESULT_FORMAT_TRANSIENT = "mechanics.transient3d-result-v1"
 FIELD_LAYOUT_TRANSIENT = "transient3d-p1-node-tet-regions-v1"
+#: element_order 2: node arrays over every ten-node dof, ``tetrahedra`` (T, 10), the stress the volume mean of each
+FIELD_LAYOUT_TRANSIENT_P2 = "transient3d-p2-node-tet-regions-v1"
 TRANSIENT_KEYS = MODES_KEYS
 #: the most study times one document asks
 MAXIMUM_TRANSIENT_TIMES = 2001
@@ -2886,6 +2888,7 @@ def _slots_transient():
              default_reason="absent: no mass-proportional damping (alpha = 0)"),
            q("stiffness_proportional_damping_coefficient", "stiffness_proportional_damping_coefficient",
              default=None, default_reason="absent: no stiffness-proportional damping (beta = 0)"),
+           {"pattern": f"{p}.element_order", "kind": "enum", "values": list(ELEMENT_ORDERS)},
            refused("initial_displacement", at_rest),
            refused("initial_velocity", at_rest),
            refused("prescribed_displacement", f"{TRANSIENT} takes supports: {{boundary: \"fixed\" | \"roller\"}}; "
@@ -2979,9 +2982,9 @@ def transient_inputs(doc, mesh, fixed):
     return kwargs
 
 
-def _check_transient_size(doc, mesh):
+def _check_transient_size(doc, mesh, quadratic=None):
     s = len(transient_times(doc))
-    values = s * (15 * int(mesh.num_nodes) + 9 * int(mesh.num_tets))
+    values = s * (15 * int((mesh if quadratic is None else quadratic).num_nodes) + 9 * int(mesh.num_tets))
     if values > MAXIMUM_TRANSIENT_VALUES:
         _refuse(f"study.time: {s} times on this mesh hold {values:,} values in the displacement, velocity, "
                 f"acceleration, force and stress arrays, above {MAXIMUM_TRANSIENT_VALUES:,}; give fewer study times or "
@@ -3021,11 +3024,9 @@ def check_transient3d(document, mesh) -> None:
     """Refuse a ``mechanics.transient3d`` document on a mesh as ``run`` refuses it before the solve: the size
     bounds, the supports, a free motion and the loads."""
     doc, mesh, route, built = _accepted(document, mesh, "check_transient3d", TRANSIENT)
-    check_size(mesh, _modes_bound())
-    _check_transient_size(doc, mesh)
-    fixed, _by_key, axes = support_inputs(doc, mesh, built)
-    check_rigid_motions(doc, mesh, fixed, route)
-    _load_inputs(doc, mesh, built, axes)
+    quadratic = quadratic_space(doc, mesh)
+    _check_transient_size(doc, mesh, quadratic)
+    dynamic_inputs(doc, mesh, route, built, quadratic)
 
 
 def _solve_transient(doc, mesh, route, built, t_mesh, verbose):
@@ -3034,16 +3035,14 @@ def _solve_transient(doc, mesh, route, built, t_mesh, verbose):
     path = f"physics.{name}"
     doc.diagnostics.extend(t3.mesh_diagnostics(doc, mesh, route, built))
     t0 = time.perf_counter()
-    check_size(mesh, _modes_bound())
-    _check_transient_size(doc, mesh)
-    fixed, supports, axes = support_inputs(doc, mesh, built)
-    check_rigid_motions(doc, mesh, fixed, route)
-    traction, load_mesh = _load_inputs(doc, mesh, built, axes)
+    quadratic = quadratic_space(doc, mesh)
+    _check_transient_size(doc, mesh, quadratic)
+    fixed, supports, axes, traction, solve_mesh = dynamic_inputs(doc, mesh, route, built, quadratic)
     kwargs = transient_inputs(doc, mesh, fixed)
     t_mesh += time.perf_counter() - t0
     t0 = time.perf_counter()
     try:
-        history = solve_structural_transient_3d(load_mesh, traction=traction or None, **kwargs)
+        history = solve_structural_transient_3d(solve_mesh, traction=traction or None, **kwargs)
     except ValueError as exc:
         text = str(exc)
         if "floating-point range" in text or "nonfinite" in text or "not finite" in text:
@@ -3054,7 +3053,7 @@ def _solve_transient(doc, mesh, route, built, t_mesh, verbose):
         raise DocumentError(f"{path}: the transient solve failed: {text}", path=path, code="E-CONTRACT") from exc
     t_solve = time.perf_counter() - t0
     result = Transient3DRunResult(doc, mesh, history, route, supports, {"mesh": t_mesh, "solve": t_solve}, built,
-                                  axes)
+                                  axes, quadratic)
     result.fatigue = fatigue_life.fatigue_life(doc, mesh, t3._region_materials(doc, mesh), history.stress)
     amplitude = result.maximum_displacement_magnitude
     printed = [doc.summary(), f"{len(history.time)} times, {history.time[0]:.12g} to {history.time[-1]:.12g} s; "
@@ -3078,12 +3077,13 @@ class Transient3DRunResult:
     fatigue = None
 
     result_format = RESULT_FORMAT_TRANSIENT
-    field_layout = FIELD_LAYOUT_TRANSIENT
     save = _SolidResult.save
 
-    def __init__(self, doc, mesh, history, route, supports, timings, built=None, axes=None):
+    def __init__(self, doc, mesh, history, route, supports, timings, built=None, axes=None,
+                 quadratic=None):
         self.doc = doc
         self.mesh = mesh
+        self.quadratic = quadratic
         self.history = history
         self.route = route
         self.supports = supports
@@ -3091,6 +3091,15 @@ class Transient3DRunResult:
         self.timings = timings
         self.built = built
         self.log = []
+
+    @property
+    def field_layout(self):
+        return FIELD_LAYOUT_TRANSIENT if self.quadratic is None else FIELD_LAYOUT_TRANSIENT_P2
+
+    @property
+    def node_coordinates(self):
+        """m: the vertices, then at element_order 2 the edge midpoints."""
+        return self.mesh.nodes if self.quadratic is None else self.quadratic.nodes
 
     def __getattr__(self, name):
         if name in ("time", "displacement", "velocity", "acceleration", "stress", "applied_force",
@@ -3118,8 +3127,8 @@ class Transient3DRunResult:
         dofs = sorted(pair for pairs in self.supports.values() for pair in pairs)
         h = self.history
         s = len(h.time)
-        out = {"node_coordinates": np.asarray(self.mesh.nodes, dtype=float),
-               "tetrahedra": np.asarray(self.mesh.tets, dtype=np.int64),
+        out = {"node_coordinates": np.asarray(self.node_coordinates, dtype=float),
+               "tetrahedra": np.asarray((self.mesh if self.quadratic is None else self.quadratic).tets, dtype=np.int64),
                "tetrahedron_regions": np.asarray(self.mesh.regions, dtype=np.int64),
                "time": np.asarray(h.time, dtype=float)}
         for key in ("displacement", "velocity", "acceleration", "applied_force", "reaction_force"):
@@ -3167,6 +3176,10 @@ class Transient3DRunResult:
         for key in BUCKLING_LOADS:
             if p.get(key) is not None:
                 result[key] = copy.deepcopy(p[key])
+        if "element_order" in p:
+            result["element_order"] = int(p["element_order"])
+        if self.quadratic is not None:
+            result["mesh"]["quadratic_nodes"] = int(self.quadratic.num_nodes)
         for key in DAMPING_KEYS:
             result[key] = vo(0.0 if p.get(key) is None else float(p[key]), key)
         magnitude = self.maximum_displacement_magnitude
@@ -3202,7 +3215,9 @@ def summary_transient3d(doc) -> str:
         f"  supports {dict(p.get('supports') or {})}; loads {', '.join(loads)} (constant from the first time on); "
         f"{damping}; other exterior faces free",
         *fatigue_life.summary_lines(doc),
-        f"  result: {RESULT_FORMAT_TRANSIENT}; layout: {FIELD_LAYOUT_TRANSIENT}"])
+        *(["  element_order 2 (ten-node tetrahedra)"] if p.get("element_order") == 2 else []),
+        f"  result: {RESULT_FORMAT_TRANSIENT}; layout: "
+        f"{FIELD_LAYOUT_TRANSIENT_P2 if p.get('element_order') == 2 else FIELD_LAYOUT_TRANSIENT}"])
 
 
 # ============================================================================= mechanics.vibroacoustic3d

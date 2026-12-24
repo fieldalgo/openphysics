@@ -28,8 +28,8 @@ def tet10_basis(barycentric):
 
 # Positive four-point degree-two rule for the stiffness. The symmetric
 # degree-three rule integrates quadratic eigenstrain times a linear test gradient.
-_GAUSS2 = (1 - 1 / np.sqrt(5)) / 4 + np.eye(4) / np.sqrt(5)
-_, _D2 = tet10_basis(_GAUSS2)
+STIFFNESS_POINTS = (1 - 1 / np.sqrt(5)) / 4 + np.eye(4) / np.sqrt(5)
+_, _D2 = tet10_basis(STIFFNESS_POINTS)
 _GAUSS3 = np.vstack((np.full(4, 1 / 4), (1 + 2 * np.eye(4)) / 6))
 _N3, _D3 = tet10_basis(_GAUSS3)
 _W3 = np.array([-4 / 5, 9 / 20, 9 / 20, 9 / 20, 9 / 20])

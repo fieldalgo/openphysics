@@ -14,7 +14,7 @@ from scipy.sparse.linalg import splu
 
 from . import _elasticity3d, _structural_eigen
 from ._public import ResultSurface, refuse_text
-from ._tetra_materials import region_property
+from ._solid_operators3d import SolidOperators, accepts
 from .core.checks import optional_nonnegative_scalar, positive_integer, real_array
 
 __all__ = ["RandomVibration3DResult", "solve_random_vibration_3d"]
@@ -175,16 +175,15 @@ def solve_random_vibration_3d(mesh, *, youngs_modulus, poisson_ratio, mass_densi
         raise ValueError("excitation_direction must be a finite nonzero Cartesian 3-vector")
     direction = direction / np.linalg.norm(direction)
     knots, values = _spectrum(frequency, base_acceleration_spectral_density)
-    gradients, volumes = _elasticity3d.element_geometry(mesh)
+    accepts(mesh, "random vibration")
+    solid = SolidOperators(mesh, youngs_modulus, poisson_ratio, mass_density)
     nodes = _index_array(response_nodes, mesh.num_nodes, "response_nodes")
     elements = _index_array(response_elements, mesh.num_tets, "response_elements")
-    _, _, shear, lame = _elasticity3d.elastic_moduli(mesh, youngs_modulus, poisson_ratio)
-    density = region_property(mesh, mass_density, "mass_density", positive=True)
     _, free = _elasticity3d.supported_dofs(mesh, prescribed_displacement)
     if count > free.size:
         raise ValueError(f"mode_count must not exceed the number of free displacement components ({free.size})")
-    mass_full = _elasticity3d.mass_matrix(mesh, density)
-    stiffness = _elasticity3d.stiffness_matrix(mesh, gradients, volumes, shear, lame)[free][:, free]
+    mass_full = solid.mass
+    stiffness = solid.stiffness[free][:, free]
     mass = mass_full[free][:, free]
 
     # Rigid influence vector: the base direction at every node component. The free
@@ -226,7 +225,7 @@ def solve_random_vibration_3d(mesh, *, youngs_modulus, poisson_ratio, mass_densi
     shapes = shapes.reshape(count, mesh.num_nodes, 3)
     modal_stress = np.empty((count, mesh.num_tets, 3, 3))
     for i in range(count):
-        _, modal_stress[i] = _elasticity3d.strain_stress(mesh, shapes[i], gradients, shear, lame)
+        modal_stress[i] = solid.stress(shapes[i])
 
     covariance = ((transfer * weighted) @ transfer.conj().T).real
     accel_covariance = ((accel_transfer * weighted) @ accel_transfer.conj().T).real
