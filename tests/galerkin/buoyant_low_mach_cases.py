@@ -31,7 +31,7 @@ VIERENDEELS = {  # Part 2, Tables 1-3, the Vierendeels column: Nu(y = 0.5), Numa
 
 
 def benchmark_data(n, ra, eps=0.6, *, case="T2", t0=T0, constants=vcases.BENCHMARK, viscosity=None,
-                   conductivity="prandtl", stabilization="none", scale=None, length_law=None, **extra):
+                   conductivity="prandtl", stabilization="none", scale=None, length_law=None, grading=None, **extra):
     """(mesh, keyword arguments of solve_low_mach_buoyant_flow, scales) of the low-Mach cavity.
 
     case "T1" (constant mu = mu*) or "T2"/"T3" (Sutherland with ``constants``); viscosity: a law or number in place
@@ -51,7 +51,7 @@ def benchmark_data(n, ra, eps=0.6, *, case="T2", t0=T0, constants=vcases.BENCHMA
     rho0 = p0 / (r_gas * t0)
     t_h, t_c = t0 * (1 + eps), t0 * (1 - eps)
     length = vcases.side(ra, t0, t_h - t_c, mu_l, rho0)
-    m = cases.square(n, width=length, height=length)
+    m = cases.square(n, width=length, height=length) if grading is None else graded_square(n, length, grading)
     data = dict(fluid_regions="fluid", dynamic_viscosity=viscosity, specific_heat_capacity=cp,
                 specific_gas_constant=r_gas, reference_temperature=t0, gravitational_acceleration=(0.0, -G_ABS),
                 fill_absolute_pressure=p0, fill_temperature=t0,
@@ -68,6 +68,16 @@ def benchmark_data(n, ra, eps=0.6, *, case="T2", t0=T0, constants=vcases.BENCHMA
     alpha0 = k0 / (rho0 * cp)
     return m, data, dict(length=length, t0=t0, t_h=t_h, t_c=t_c, k0=k0, alpha0=alpha0, mu0=mu0, rho0=rho0, p0=p0,
                          cp=cp, viscosity=viscosity)
+
+
+def graded_square(n, length, gamma):
+    """The n x n square of side L with its nodes graded towards every wall, x = (L/2)(1 + tanh(gamma (2 xi - 1)) /
+    tanh(gamma)) and the same in y (xi uniform on [0, 1]), the fluid's corners split as cases.square."""
+    from galerkin.mesh import Mesh, rectangle_mesh
+    m = rectangle_mesh(1.0, 1.0, n, n)
+    nodes = 0.5 * length * (1 + np.tanh(gamma * (2 * m.nodes - 1)) / np.tanh(gamma))
+    mesh = Mesh(nodes, m.triangles, m.boundary, m.boundary_edges, np.zeros(len(m.triangles), dtype=int), ["fluid"])
+    return cases.split_fluid_corners(mesh, [0])
 
 
 def benchmark(n, ra, eps=0.6, **kwargs):
