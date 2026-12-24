@@ -61,9 +61,12 @@ exp(−iωt). `rebuild(state)` gives the displacement of all nodes.
 The model holds the static shapes of the interface motions and loads, their first correction for inertia, and the `mode_count` lowest modes with
 the interfaces held. The static response is that of the full mesh.
 
-- `frequency_limit` is a third of the lowest such mode left out. Requests above it, and inputs that jump faster, give a `StateSpaceRangeWarning`.
-- `estimated_relative_error` compares with full solves at five frequencies. **It is measured there; it is not a bound.** A joined model has none.
-- The error of the mesh is not included.
+- `frequency_limit` is a third of the lowest such mode left out. Requests above it give a `StateSpaceRangeWarning`, and
+  so do inputs that jump faster or have more than a tenth of their root mean square above it.
+- `estimated_relative_error` compares with full solves at five frequencies, with the damping of the model: the resonances whose
+  error matters most. **It is measured there; it is not a bound.** With one `modal_damping_ratio` it leaves out what the ratio means for the modes that are
+  not kept (at most 6e-5 at 2 % in the cases below). A joined model has no estimate.
+- The error of the mesh is not included. A `LockingWarning` tells when linear tetrahedra are much too stiff; use a `QuadraticMesh3D` for bending.
 
 ## Validation
 
@@ -78,13 +81,16 @@ The criteria were registered before the first run. "Full" is the full discrete p
 | Frequency response, 50 frequencies, 2 % damping | full | 4.5e-5 | 1e-2 of the largest response of each output |
 | The same, clamped rod in tension | closed form | 3.0e-5 | 1e-2 |
 | The same, beam with a tip mass | beam theory | 9 % | 1e-2: not met, see below |
-| Error estimate against 50 other frequencies | full | at most the estimate | 3 times the estimate |
+| Error estimate against 50 other frequencies and all resonances, damping 0.1 %, 2 % and proportional | full | up to 1.7 times the estimate; with 2 % per mode 6e-5 above it | 3 times the estimate |
 | Two parts joined: frequencies / response | full, one mesh with a rigid section | 1.6e-6 / 1.9e-7 | 5e-3 / 1e-2 |
 | 20 random boxes: stored energy against the work put in | itself | never above | 1e-12 |
 | Metres against millimetres; names in another order | itself | 1.7e-11, 1.8e-11 | 1e-9 |
 
 The first run missed the frequency-response criterion against the full problem by up to 17 %, because the static shapes had no correction for inertia. It was added after that
 result (post hoc), and the table shows the second run.
+
+A review found two silent errors in the first version, which are fixed: a well-sampled input far above the limit (52 % off), and a slender part joined to a tiny
+stiff one (17 % off in frequency).
 
 **Registered, not met:** the response of the beam with a tip mass was to agree with beam theory within 1 % of its largest value. It is off by 9 % on 40 cells and 19 % on
 20, at the first resonance. The first frequencies differ by 0.24 %, since beam theory leaves out shear and the held cross-section, and a resonance with 2 %

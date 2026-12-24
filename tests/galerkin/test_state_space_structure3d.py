@@ -6,6 +6,7 @@ The full reference has its own rigid interfaces, tied here by hand. Closed forms
 clamped rod in tension, which is exact in 3D for Poisson's ratio 0.
 """
 import warnings
+from dataclasses import replace
 from functools import lru_cache
 
 import numpy as np
@@ -14,10 +15,12 @@ from scipy import linalg
 from scipy.optimize import brentq
 
 from galerkin import _pencil3d
+from galerkin._state_space3d import share_above
 from galerkin.buckling3d import elastic_stiffness
 from galerkin.mesh3d import Mesh3D, box_mesh
 from galerkin.quadratic_mesh3d import QuadraticMesh3D
 from galerkin.state_space3d import StateSpaceRangeWarning
+from galerkin.structural_modes3d import LockingWarning
 from galerkin.structural_state_space3d import (BodyForceInput, PointDisplacementOutput, RigidInterface, TractionInput, join_state_space,
                                                reduce_structure_3d)
 
@@ -237,18 +240,22 @@ def test_d4_a_rod_in_tension():
     assert worst[1] <= 0.01 and worst[1] < worst[0]
 
 
-@pytest.mark.parametrize("count", [5, 10, 20])
+@pytest.mark.parametrize("damping", [dict(ratio=0.02), dict(ratio=0.001), dict(alpha=60.0, beta=1e-6)], ids=["2 %", "0.1 %", "proportional"])
+@pytest.mark.parametrize("count", [3, 10, 20])
 @pytest.mark.parametrize("free", [False, True])
-def test_d10_the_estimate_is_honest(free, count):
-    small, full = model(free, count), problem(free)[3]
-    frequency = small.frequency_limit * (np.arange(50) + 0.5) / 50
-    exact = full.response(frequency, full.ports, full.ports, loss=0.02)
-    dynamic = (2 * np.pi * small.natural_frequency[:, None]) ** 2 - (2 * np.pi * frequency) ** 2 * (1 + 0.04j)
-    found = np.einsum("pn,nf,nm->pmf", small.output_matrix, 1 / dynamic, small.input_matrix)
+def test_d10_the_estimate_is_honest(free, count, damping):
+    """With the damping of the model, at 50 other frequencies and at every resonance of the full model in the range."""
+    names = dict(ratio="modal_damping_ratio", alpha="mass_proportional_damping_coefficient", beta="stiffness_proportional_damping_coefficient")
+    small, full = model(free, count, **{names[key]: value for key, value in damping.items()}), problem(free)[3]
+    resonances = full.frequencies(60)
+    resonances = resonances[(resonances > 1.0) & (resonances <= small.frequency_limit)]
+    frequency = np.concatenate([small.frequency_limit * (np.arange(50) + 0.5) / 50, resonances])
+    exact = full.response(frequency, full.ports, full.ports, **damping)
     own = np.sqrt(np.abs(np.einsum("aaf->af", exact)).max(axis=1))
-    error = (np.abs(found - exact).max(axis=2) / np.outer(own, own)).max()
-    print("free" if free else "clamped", count, "true", error, "estimate", small.estimated_relative_error.max())
-    assert error <= 3 * small.estimated_relative_error.max()
+    error = (np.abs(small.frequency_response(frequency=frequency) - exact).max(axis=2) / np.outer(own, own)).max()
+    print("free" if free else "clamped", count, damping, "true", error, "estimate", small.estimated_relative_error.max())
+    # What a ratio per mode means for the modes left out is not in the estimate: 6e-5 for 2 %.
+    assert error <= 3 * small.estimated_relative_error.max() + 5e-3 * damping.get("ratio", 0.0)
 
 
 # ---- D5 -------------------------------------------------------------------------------------------------------------
@@ -368,6 +375,71 @@ def test_d11_units_and_the_order_of_names_do_not_matter():
     errors = [np.max(np.abs(other - results[0]) / size) for other in results[1:]]
     print("units", errors[0], "order", errors[1])
     assert max(errors) <= 1e-9
+
+
+# ---- found by the review --------------------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("points", [8, 20, 200])
+@pytest.mark.parametrize("part,warns", [(0.5, False), (0.98, False), (1.05, True), (4.1, True), (10.0, True)])
+def test_a_well_sampled_input_above_the_limit_warns(part, warns, points):
+    """Four times the limit gave 52 % error without a word."""
+    small = model(False, 3, modal_damping_ratio=0.02)
+    hertz = part * small.frequency_limit
+    time = np.linspace(0, 40 / hertz, 40 * points + 1)
+    inputs = {**{name: 0.0 for name in small.input_names}, "x1.force_z": np.sin(2 * np.pi * hertz * time)}
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        small.simulate(time=time, inputs=inputs)
+    assert bool(caught) == warns, [str(w.message) for w in caught]
+    if warns:
+        assert "'x1.force_z'" in str(caught[0].message) and caught[0].filename == __file__
+
+
+def test_the_share_of_an_input_above_a_frequency():
+    rng = np.random.default_rng(8)
+    time = np.sort(np.concatenate([[0.0, 2.0], rng.uniform(0, 2, 60000)]))
+    slow, fast = np.sin(2 * np.pi * 7.3 * time) + 0.5, np.sin(2 * np.pi * 390.0 * time)
+    table = np.column_stack([slow, slow + 0.3 * fast, fast, np.ones_like(time), 5 * time, 100 + fast, np.zeros_like(time)])
+    exact = [0, np.sqrt(0.045 / (0.5 + 0.25 + 0.045)), 1, 0, 0, np.sqrt(0.5 / 10000.5), 0]
+    share = share_above(time, table, 100.0)
+    print(share)
+    np.testing.assert_allclose(share, exact, atol=0.02)
+    # Longer than one block of cells.
+    long = np.linspace(0, 1000, 400001)
+    np.testing.assert_allclose(share_above(long, (np.sin(2 * np.pi * 3 * long) + 0.5 * np.sin(2 * np.pi * 40 * long))[:, None], 20.0), np.sqrt(0.2), atol=0.02)
+
+
+def test_a_tiny_stiff_part_does_not_spoil_a_slender_one():
+    """The chip has frequencies 1e8 times those of the boom, which came back 17 % off."""
+    place = (10.0, 0.05, 0.05)
+    boom = QuadraticMesh3D(box_mesh(10.0, 0.1, 0.1, 20, 1, 1))
+    chip = box_mesh(1e-4, 1e-4, 1e-4, 1, 1, 1)
+    chip = QuadraticMesh3D(Mesh3D(chip.nodes + place, chip.tets, tagged_faces=chip.tagged_faces))
+    damping = dict(mass_proportional_damping_coefficient=0.1, stiffness_proportional_damping_coefficient=1e-4)
+    long = reduce_structure_3d(boom, interfaces={"tip": RigidInterface("x1", position=place)}, prescribed_displacement=clamp(boom), mode_count=6,
+                               youngs_modulus=2e11, poisson_ratio=0.3, mass_density=7850.0, **damping)
+    small = reduce_structure_3d(chip, interfaces={"tip": RigidInterface("x0", position=place)}, mode_count=4, youngs_modulus=1.6e11, poisson_ratio=0.22,
+                                mass_density=2330.0, **damping)
+    joined = join_state_space({"boom": long, "chip": small}, interfaces=[("boom.tip", "chip.tip")])
+    assert joined.rigid_mode_count == 0
+    np.testing.assert_allclose(joined.natural_frequency[:6], long.natural_frequency[:6], rtol=1e-8)
+    alone, both = (m.frequency_response(frequency=[0.0, 0.5, 0.8]) for m in (long, joined))
+    own = np.sqrt(np.abs(np.einsum("aaf->af", alone[:6, :6])))
+    assert np.max(np.abs(both[:6, :6] - alone[:6, :6]) / (own[:, None] * own[None])) < 1e-7
+    np.testing.assert_allclose(joined.damping_rate[:6], 0.1 + 1e-4 * (2 * np.pi * joined.natural_frequency[:6]) ** 2, rtol=1e-6)
+    # The reference points must agree within the size of the parts, not within their distance from the origin.
+    away = replace(small, interface_position={"tip": np.array([10.0, 0.05, 0.05 + 5e-6])})
+    with pytest.raises(ValueError, match="5e-06 m apart"):
+        join_state_space({"boom": replace(long, extent=1.0), "chip": away}, interfaces=[("boom.tip", "chip.tip")])
+
+
+def test_linear_tetrahedra_that_lock_warn():
+    mesh = bar((20, 1, 1), quadratic=False)
+    with pytest.warns(LockingWarning, match="linear tetrahedra are too stiff"):
+        reduce_structure_3d(mesh, interfaces={"tip": RigidInterface("x1")}, prescribed_displacement=clamp(mesh), mode_count=6, **ALUMINIUM)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        model(False, 6)
 
 
 # ---- warnings and refusals ------------------------------------------------------------------------------------------
