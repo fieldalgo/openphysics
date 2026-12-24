@@ -2751,6 +2751,14 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "the shared study schema of every transient kind takes a tagged time array only"
   - **Next action:** not documented
   - **Impact:** 2D transient eddy currents (`em.transient_eddy2d`): not established: "a second form of the study times"
+- **Item** ([Validation](../packages/simcase/em_transient_eddy2d.md#validation)): - First rule, a warning when the start is at least the largest later change per step, on 80 random documents: registered, not met. It was silent on 7 of the 79 wrong ones.
+  - **Cause:** not documented
+  - **Next action:** "Changed rule, a tenth of that change, on 80 new documents"
+  - **Impact:** 2D transient eddy currents (`em.transient_eddy2d`): not established: "a warning when the start is at least the largest later change per step"
+- **Item** ([Validation](../packages/simcase/em_transient_eddy2d.md#validation)): - Changed rule, a tenth of that change, on 80 new documents: none of the 45 wrong ones is silent, but the gate that at most 5 % of the right documents warn is registered, not met: 4 of 32 warn. Their starts are 0.12, 0.13, 0.14 and 1.25 of the largest change. A warning at any start other than 0 would have warned for 14 of the 32.
+  - **Cause:** "Their starts are 0.12, 0.13, 0.14 and 1.25 of the largest change"
+  - **Next action:** not documented
+  - **Impact:** 2D transient eddy currents (`em.transient_eddy2d`): not established: "at most 5 % of the right documents warn"
 
 ### [em_transient_eddy3d.md](../packages/simcase/em_transient_eddy3d.md)
 

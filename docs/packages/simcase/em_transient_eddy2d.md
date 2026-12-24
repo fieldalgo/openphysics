@@ -38,6 +38,7 @@ In 3D: [3D transient eddy currents (`em.transient_eddy3d`)](em_transient_eddy3d.
 | `physics.<n>.coils` | axisymmetric only: `{name: {"region": r, "turn_count": N, "current": I}}` or `"electric_potential": V` with `"resistance": R` (required then), a stranded coil |
 | `physics.<n>.prescribed_magnetic_vector_potential` | `{boundary: Wb/m}`, flux walls; required on a planar component (the return path), optional on an axisymmetric one (A_phi = 0 on the axis) |
 | `physics.<n>.time_integration` | `"bdf2"` (default) or `"backward_euler"` |
+| `physics.<n>.accept` | `{"W-CURRENT-STEP": "reason"}`: acknowledges that warning, which `simcase run --strict` then passes |
 | `study` | `{"type": "transient", "time": {"unit": "s", "values": [...]}}`, uniformly spaced, at most 20,001 instants |
 
 A drive is a constant (acting from the first step), `{"waveform": "sine", "amplitude", "frequency", "phase"}`
@@ -55,6 +56,13 @@ that is not uniform) come after meshing as `E-CONTRACT` at the physics entry, in
 (axisymmetric) per conductor or coil and instant, and the Joule power and magnetic energy per instant (per metre of
 depth on a planar component). `summary.json` gives per conductor or coil the current and the drive at the last
 instant and their largest magnitudes, the loss and energy at the last instant and the largest loss.
+
+**`W-CURRENT-STEP`.** Every run starts from rest. A current that is not 0 at the first study time (a constant, a sine with a phase, a table
+that starts elsewhere) is switched on within the first time step, and the electric field or potential of that step is about L i/dt. **The largest
+field, potential and Joule power of the summary then depend on the time step:** in the two examples, which start at the peak of a sine to reach the
+steady state soon, half the time step gives 1.9 and 2.0 times the largest field and potential. Start the drive at 0, or read the
+values of the last period. The warning stands at the drive's `current` path. A start below a tenth of the drive's largest later change per step is
+left alone ([how the rule was judged](#validation)).
 
 ## Validation
 
@@ -74,6 +82,13 @@ instant and their largest magnitudes, the loss and energy at the last instant an
 The registration also named a second form of the study times, `{"start", "stop", "steps"}`: registered, not met.
 It is not implemented, because the shared study schema of every transient kind takes a tagged time array only; a
 document lists its times (the examples write them out).
+
+`W-CURRENT-STEP` was registered with two gates before the samples were run (2026-12-24). Truth: a document is wrong when half the time step changes
+its largest field, potential or Joule power by more than 5 %, and right when both change by less than 1 %.
+
+- First rule, a warning when the start is at least the largest later change per step, on 80 random documents: registered, not met. It was silent on 7 of the 79 wrong ones.
+- Changed rule, a tenth of that change, on 80 new documents: none of the 45 wrong ones is silent, but the gate that at most 5 % of the right documents warn is
+  registered, not met: 4 of 32 warn. Their starts are 0.12, 0.13, 0.14 and 1.25 of the largest change. A warning at any start other than 0 would have warned for 14 of the 32.
 
 ## Limitations
 
