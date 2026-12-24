@@ -92,6 +92,7 @@ s["continuation"]                        # Newton이 거친 중력 단계
 | `W-REST-ABOVE-ONSET` | 아래에서 데운 유체 영역의 Rayleigh 추정이 임계값(1708) 위인데도 정지해 있음: Newton이 보통 불안정한 정지 상태를 찾음. 문서에는 초기 상태가 없어 어떤 문서 키로도 대류 상태에 이르지 못함(중력을 1% 기울여도 정지 상태); 메시지가 Python 경로를 알림: 소용돌이 하나 모양의 체적력으로 `galerkin.buoyant_flow.solve_buoyant_flow`를 풀고, 이어 `initial=` |
 | `W-ROUNDING-RESOLUTION` | 온도 차이가 절대 수준 온도의 반올림보다 작음(300 K 벽 사이 대략 1e-7 K부터): 대류가 있든 없든 속도가 적어도 대략 eps T0 / dT만큼 틀릴 수 있음(옆에서 데운 공기 정사각형에서 잼; 벽 열유속이나 체적 열원이 있으면 더 큼); `prescribed_temperature`에서 |
 | `W-BACKFLOW-TEMPERATURE` | 지정 온도가 없는 경계로 유체가 들어옴: 자연 조건이 주는 온도를 가져오며 `reference_temperature`가 아님 |
+| `W-INLET-TEMPERATURE`, `W-INLET-CONDUCTION` | 고체 옆의 입구에서 유체가 적은 온도와 다르게 들어옴; 입구의 온도가, 함께 붙잡은 고체나 유체를 거슬러 열의 큰 몫을 전도로 옮김. 규칙, 한계, 해결은 [`thermal.conjugate2d`](conjugate_heat.md#입구)와 같습니다. 유체에만 있는 입구는 고체와 공유하는 점의 온도를 고정하지 않습니다. `physics.<n>.prescribed_temperature.<이름>`에 붙음 |
 | `W-PRESCRIBED-FLOW` | 입구를 지나는 풀린 유량이 `prescribed_velocity`의 유량과 1 % 넘게 다름: 입구의 끝점이 벽이나 고체의 속도를 갖는데 요소가 너무 적어 메우지 못함(두 고체 사이의 덕트를 요소 하나가 가로지르면 3분의 1을 잃음); `mesh.element_size`를 줄이세요. 위치는 `physics.<n>.flow.prescribed_velocity.<이름>` |
 | `W-ENERGY-BALANCE` | 상대 에너지 수지가 1e-2를 넘음: 너무 거친 메시 |
 | `W-TEMPERATURE-OUTSIDE-DATA` | 열원이 허용하지 않는데 온도가 지정·주변 온도의 범위를 그 범위의 1 % 넘게 벗어남: 얇은 층을 풀지 못함(엔진의 경고) |
@@ -155,10 +156,6 @@ Linux에서 2026-12-23에 측정했습니다.
 
 ## 한계
 
-- **고체와 점을 공유하는 입구는 그 점에서 고체의 열을 경고 없이 빼냅니다.** 입구의 `prescribed_temperature`가 그 점도
-  고정하기 때문입니다. 200 W/m로 가열한 구리판에서 0.25 mm 메시로 161 W/m가 입구로 나갔습니다. 입구의
-  `inward_heat_rate_per_depth`를 넣은 열과 비교하고, 덕트를 고체보다 앞에서 시작하십시오.
-  [`thermal.conjugate2d`](conjugate_heat.md#입구)는 이런 점을 고정하지 않습니다.
 - 엔진의 것: 정상과 층류, 기준 온도의 일정 물성을 쓰는 Boussinesq, 에너지 수지의 Taylor–Hood 발산 항, 거친 메시에서 정지
   유체의 가짜 유동([2D 부력 유동](../galerkin/buoyant_flow.md#한계) 참고).
 - 유체 물성은 기준 온도에서만 얻습니다. 유동을 가로지르는 온도 의존 점성이나 전도도는 모델링하지 않습니다.

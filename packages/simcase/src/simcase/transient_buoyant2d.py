@@ -344,6 +344,10 @@ class TransientPrepared:
         return getattr(self.steady, name)
 
     @property
+    def held_temperatures(self):
+        return self.steady.held_temperatures
+
+    @property
     def heat_kwargs(self):
         return {**self.steady.heat_kwargs, "prescribed_temperature": self.kwargs["prescribed_temperature"]}
 
@@ -363,14 +367,17 @@ def prepare(doc, meshed=None) -> TransientPrepared:
     times = study_times(doc)
     outputs = output_indices(doc, times)
     initial = initial_temperature(doc, base.mesh)
-    prescribed, tables = {}, {}
+    prescribed, tables, free = {}, {}, {}
     from galerkin.kernels import p2_space
     space = p2_space(base.mesh)
     for tag, value in kwargs["prescribed_temperature"].items():
+        dofs = _tag_dofs(base.mesh, space, tag)
+        if tag not in base.held_temperatures:                            # an inlet: its points on a solid are free
+            held = np.isin(dofs, [d for d in base.held_temperatures if not isinstance(d, str)])
+            free[tag], dofs = dofs[~held], dofs[held]
         if isinstance(value, tuple):
             tables[tag] = value
             prescribed[tag] = table_callback(times, value)
-            dofs = _tag_dofs(base.mesh, space, tag)
             first = float(value[0])
             worst = int(np.argmax(np.abs(initial[dofs] - first)))
             there = float(initial[dofs][worst])
@@ -385,6 +392,8 @@ def prepare(doc, meshed=None) -> TransientPrepared:
         else:
             prescribed[tag] = value
     kwargs["prescribed_temperature"] = prescribed
+    if free:
+        kwargs["free_temperature_dofs"] = free
     if isinstance(kwargs["heat_source_density"], tuple):
         tables["heat_source_density"] = kwargs["heat_source_density"]
         kwargs["heat_source_density"] = source_callback(times, kwargs["heat_source_density"])
@@ -708,7 +717,7 @@ class _Instant(steady.BuoyantRunResult):
     """One saved level, as the steady kind's post-processing reads it (heat rates, region temperatures, boundary
     flows, the gap Nusselt number)."""
 
-    def __init__(self, doc, prep, geometry, level, reactions, step):
+    def __init__(self, doc, prep, geometry, level, reactions, step, generated=0.0):
         velocity, pressure, temperature = level
         flow = SimpleNamespace(mesh=geometry.fluid_mesh, velocity=velocity, edges=geometry.velocity_edges,
                                pressure=pressure)
@@ -718,7 +727,7 @@ class _Instant(steady.BuoyantRunResult):
                                  fluid_nodes=geometry.fluid_nodes, fluid_parts=geometry.fluid_parts,
                                  velocity=velocity, pressure=pressure)
         super().__init__(doc, prep, flow, heat, {}, [], engine=engine)
-        self.reactions, self.step = reactions, step
+        self.reactions, self.step, self.generated = reactions, step, generated
 
     def heat_by_tag(self):
         """Per heat boundary name: the heat entering through it at this instant (W/m); a prescribed temperature's
@@ -727,6 +736,20 @@ class _Instant(steady.BuoyantRunResult):
         for tag in self.prepared.kwargs["prescribed_temperature"]:
             out[tag] = float(self.reactions[tag]) if self.reactions is not None else 0.0
         return out
+
+    def freed_inlets(self):
+        time = float(self.prepared.times[self.step])
+        return {t: float(v(np.zeros(1), np.zeros(1), time)[0]) if callable(v) else v
+                for t, v in heat2d.ConjugateRunResult.freed_inlets(self).items()}
+
+    def largest_heat_rate(self):
+        return max(abs(self.generated), *map(abs, self.heat_by_tag().values()), np.finfo(float).tiny)
+
+    def heat_into_held_solids(self, tags):
+        """The engine gives the heat of a whole boundary at an instant, so the fluid's small part is in it."""
+        from .conjugate_common import sides_held
+        heat = self.heat_by_tag()
+        return {t: heat[t] for t in tags if all(sides_held(self.mesh, t, self.prepared.fluid_regions, 2))}
 
 
 @dataclass
@@ -785,7 +808,8 @@ class TransientBuoyantRunResult:
 
     def instant(self, k) -> _Instant:
         return _Instant(self.doc, self.prepared, self.collected.geometry, self.collected.levels[k],
-                        self._reactions_at(k), k)
+                        self._reactions_at(k), k,
+                        float(self.collected.array("generated_heat_rate_per_depth")[k - 1]) if k > 0 else 0.0)
 
     def inflow_at_last_level(self) -> dict:
         """The borders without a prescribed temperature where fluid enters at the last level computed."""
@@ -814,7 +838,9 @@ class TransientBuoyantRunResult:
             code = warning_code(text)
             notes.append(Diagnostic(code, self.warning_path(code), document_advice(code, text)))
         if self.instants and self.instants[-1] > 0:     # the first instant is at rest, whatever the inlet prescribes
-            notes += flow2d.flow_rate_notes(self.instant(self.instants[-1]).prescribed_flow(), f"{path}.flow")
+            last = self.instant(self.instants[-1])
+            notes += flow2d.flow_rate_notes(last.prescribed_flow(), f"{path}.flow")
+            notes += last.inlet_notes(last.boundary_flows(), path)
         entering = {}
         for k in self.instants:
             instant = self.instant(k)

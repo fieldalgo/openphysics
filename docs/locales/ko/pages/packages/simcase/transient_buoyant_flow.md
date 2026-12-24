@@ -110,6 +110,7 @@ s["last_instant"]["maximum_speed"]                  # {"value": 0.01869, "unit":
 | `W-BUOYANT-ENGINE` | 첫 단어에 해당하는 코드가 없는 엔진의 그 밖의 경고; 내용은 메시지에 있고 실행은 성공함 | `physics.<n>` |
 | `W-PRESCRIBED-FLOW` | 첫 시각 뒤의 마지막 출력 시각에서, 입구를 지나는 풀린 유량이 `prescribed_velocity`의 유량과 1 % 넘게 다름: 벽이나 고체 옆 입구의 요소가 너무 적기 때문([정상 종류와 같음](buoyant_flow.md#진단과-오류)) | `physics.<n>.flow.prescribed_velocity.<이름>` |
 | `W-BACKFLOW-TEMPERATURE` | 지정 온도가 없는 경계로 유체가 들어옴, 출력 시각마다 판정(메시지가 그 시각들을 알림) | `physics.<n>.flow` |
+| `W-INLET-TEMPERATURE`, `W-INLET-CONDUCTION` | [`thermal.buoyant2d`](buoyant_flow.md)와 같으며 마지막 출력 시각에 판정 | `physics.<n>.prescribed_temperature.<이름>` |
 | `I-LIBRARY-TEMPERATURE` | 정상 상태 종류와 같음(라이브러리 고체의 밀도와 비열에도) | `materials.<m>` |
 | `I-UNUSED-PROPERTY` | 고체의 재료가 열용량을 가져오지 않는 키를 줌(`volumetric_heat_capacity` 옆의 `mass_density`, 또는 `quasi_static_solids`에 있는 고체의 `mass_density`) | `materials.<m>` |
 | `E-PROPERTY-MISSING` | 고체가 열용량을 주지 않고 `quasi_static_solids`에도 없음 | `materials.<m>.volumetric_heat_capacity`(또는 `.mass_density`) |
@@ -199,8 +200,6 @@ s["last_instant"]["maximum_speed"]                  # {"value": 0.01869, "unit":
 
 ## 한계
 
-- 고체와 점을 공유하는 입구는 [`thermal.buoyant2d`](buoyant_flow.md#한계)에서처럼 그 점에서 고체의 열을 빼냅니다. 덕트를
-  고체보다 앞에서 시작하십시오.
 - 시간에 일정: 들어오는 열유속, 대류, 속도, 견인력, 체적력; 표를 따를 수 있는 것은 지정 온도와 열원뿐.
 - 균일한 걸음, 적응형 없음; 초기 속도는 정지 상태뿐; 저장한 실행에서 다시 시작하지 않음.
 - 엔진의 한계: 층류, 기준 온도에서 물성이 일정한 Boussinesq, 평면 2D, 깊이 1 m당([2D 과도 부력 유동](../galerkin/transient_buoyant_flow.md) 참고).

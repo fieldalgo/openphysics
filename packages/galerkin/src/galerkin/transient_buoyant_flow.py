@@ -439,11 +439,22 @@ def _timed(name, value, what="(x, y, t)", count=3):
                          f"accept {count} positional arguments")
 
 
+def _without(dofs, free, name):
+    """The dofs of tag ``name`` but the ones named in free_temperature_dofs."""
+    free = np.asarray(free)
+    if free.ndim != 1 or free.dtype.kind not in "iu" or not set(free.tolist()) <= set(dofs):
+        raise ValueError(f"free_temperature_dofs[{name!r}] must list P2 dofs of the tag's edges")
+    left = sorted(set(dofs) - set(free.tolist()))
+    if not left:
+        raise ValueError(f"free_temperature_dofs[{name!r}] leaves the tag no dof to hold")
+    return left
+
+
 class _Temperatures:
     """prescribed_temperature resolved to the P2 dofs of ``mesh``: {dof: K} at a time, a tag's callback (x, y, t)
     evaluated at its dofs."""
 
-    def __init__(self, mesh, prescribed):
+    def __init__(self, mesh, prescribed, free=None):
         if not isinstance(prescribed, Mapping):
             raise ValueError("prescribed_temperature must map boundary tags or dof indices to temperatures in K")
         space, t = _p2.space(mesh), triangle_geometry(mesh)[1]
@@ -463,6 +474,8 @@ class _Temperatures:
                     raise ValueError(f"prescribed_temperature tag {name!r} holds no exterior edge")
                 dofs = sorted(set(rows[:, :2].ravel().tolist())
                               | {space.edge_dof[(min(a, b), max(a, b))] for a, b in rows[:, :2].tolist()})
+                if free and name in free:
+                    dofs = _without(dofs, free[name], name)
                 self.tag_dofs[name] = np.array(dofs, dtype=int)
             elif isinstance(name, (bool, np.bool_)) or not isinstance(name, (int, np.integer)):
                 raise ValueError("prescribed_temperature keys must be boundary tags (str) or dof indices (int)")
@@ -509,7 +522,8 @@ def solve_transient_buoyant_flow(mesh, *, fluid_regions, mass_density, dynamic_v
                                  gravitational_acceleration, time, initial_temperature=None,
                                  prescribed_velocity=None, traction=None, prescribed_temperature=None,
                                  inward_heat_flux=None, convection=None, heat_source_density=None,
-                                 body_force_density=None, stabilization="supg", initial_velocity=None, initial=None,
+                                 free_temperature_dofs=None, body_force_density=None, stabilization="supg",
+                                 initial_velocity=None, initial=None,
                                  probes=None, field_interval=1, newton_tolerance=TOLERANCE):
     """Solve 2D transient laminar Boussinesq convection in the fluid regions with conduction in the solids; returns a
     TransientBuoyantFlowResult.
@@ -520,6 +534,9 @@ def solve_transient_buoyant_flow(mesh, *, fluid_regions, mass_density, dynamic_v
     prescribed_velocity, traction, body_force_density: as there, where every callback takes (x, y, t) and is
         evaluated at the new time level (constants are constant in time).
     prescribed_temperature: {tag: K or a callback (x, y, t)} or {dof index: K}, evaluated at the new time level.
+    free_temperature_dofs: {tag of prescribed_temperature: P2 dofs of its edges that it does not hold}. For an inlet: the
+        points it shares with a solid, where no fluid enters and a held temperature would take the solid's heat out.
+        Another entry that names such a dof holds it.
     heat_source_density: W/m^3, a scalar, {region: value} or a callback (points (Q, 2), t) -> (Q,).
     time: (S+1,) instants in s, strictly increasing and uniformly spaced (1e-12 relative, or to the rounding of the
         instants: 4 eps max|t| and 1e-9 of a step, as np.linspace(600, 660, 601)), S >= 1.
@@ -606,8 +623,11 @@ def solve_transient_buoyant_flow(mesh, *, fluid_regions, mass_density, dynamic_v
         or callable(body_force_density)
     # constant prescribed temperatures go to the steady system as given; with a callback, as {dof: value at t[0]}
     temperatures = None
-    if isinstance(prescribed_temperature, Mapping) and any(callable(v) for v in prescribed_temperature.values()):
-        temperatures = _Temperatures(mesh, prescribed_temperature)
+    unknown = set(free_temperature_dofs or {}) - {k for k in prescribed_temperature if isinstance(k, str)}
+    if unknown:
+        raise ValueError(f"free_temperature_dofs names {sorted(map(repr, unknown))}, no tag of prescribed_temperature")
+    if free_temperature_dofs or any(callable(v) for v in prescribed_temperature.values()):
+        temperatures = _Temperatures(mesh, prescribed_temperature, free_temperature_dofs)
         prescribed_temperature = temperatures.at(t[0])
     system = _TransientCoupled(mesh, fluid_regions, mass_density, dynamic_viscosity, isobaric_expansion_coefficient,
                                thermal_conductivity, volumetric_heat_capacity, t_ref, g, prescribed_velocity, traction,

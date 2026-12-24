@@ -137,7 +137,7 @@ def entering_temperatures(mesh, prescribed, openings, order, fluid_regions, dime
 def held_only(ids, sizes, tag, held) -> tuple:
     """``(ids, sizes)`` of ``shared_nodes.divided`` for the facets of ``tag``, without the points that
     ``entering_temperatures`` left free, one point a row; as they are for a tag the engine holds whole."""
-    if held is None or tag in held:
+    if tag in held:
         return ids, sizes
     keep = np.isin(ids, [d for d in held if not isinstance(d, str)])
     return ids[keep][:, None], np.repeat(sizes, ids.shape[1])[keep.ravel()]
