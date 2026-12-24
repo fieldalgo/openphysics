@@ -337,6 +337,46 @@ def _check_entry_values(p, path, d):
     return owner
 
 
+def _tables(p, d) -> dict:
+    """{path below the physics entry: (times, values)} of every time table of the entry."""
+    given = {f"{key}.{b}": v for key in BOUNDARY_KEYS for b, v in (p.get(key) or {}).items()}
+    if p.get("body_force_density") is not None:
+        given["body_force_density"] = p["body_force_density"]
+    return {f"{at}.{c}": (np.asarray(v[c]["time"], dtype=float), np.asarray(v[c]["values"], dtype=float))
+            for at, v in given.items() if isinstance(v, dict) for c in COMPONENTS[:d] if isinstance(v.get(c), dict)}
+
+
+def missed_impulse(time, table_time, table_values) -> float:
+    """The largest part of a table's impulse (its integral from the start) that the straight lines between its values at the
+    instants ``time`` miss or add, over the integral of its size: 1 for a pulse that lies between two instants."""
+    t = np.union1d(time, table_time[(table_time > time[0]) & (table_time < time[-1])])
+    exact = np.interp(t, table_time, table_values)
+    seen = np.interp(t, time, np.interp(time, table_time, table_values))
+
+    def integral(v):
+        return np.concatenate([[0.0], np.cumsum(0.5 * (v[1:] + v[:-1]) * np.diff(t))])
+    size = integral(np.abs(exact))[-1]
+    return float(np.max(np.abs(integral(exact) - integral(seen)))) / size if size > 0 else 0.0
+
+
+#: the part of a table's impulse that the study times may miss without W-WAVEFORM-SAMPLING
+MISSED_IMPULSE = 0.05
+
+
+def _flag_sampling(doc, p, path, d):
+    """``W-WAVEFORM-SAMPLING`` for the table that the study times follow worst, before the solve."""
+    times = study_times(doc)
+    missed = {at: missed_impulse(times, *table) for at, table in _tables(p, d).items()}
+    worst = max(missed, key=missed.get, default=None)
+    if worst is None or missed[worst] <= MISSED_IMPULSE or any(x.code == "W-WAVEFORM-SAMPLING" for x in doc.diagnostics):
+        return
+    from physmat.units import Diagnostic
+    doc.diagnostics.append(Diagnostic("W-WAVEFORM-SAMPLING", "study.time", (
+        f"the study times do not follow the table {path}.{worst}: the solve reads it at those times alone, and what lies between them, "
+        f"{100 * missed[worst]:.2g} % of its impulse, is missed or added without a trace in the result. Put its corners among the study times, "
+        "and some times between them")))
+
+
 def _check_study(doc, kind):
     from .transient_thermal_contract import study_times_03
     if doc.si["study"].get("type") != "transient":
@@ -441,6 +481,7 @@ def validate(doc) -> None:
         _validate3d(doc, name, p, path, kind)
         flow3d.check_solver_keys(doc, p, path, kind)
     _check_study(doc, kind)
+    _flag_sampling(doc, p, path, DIMENSION[kind])
 
 
 # ----------------------------------------------------------------------------- solving
@@ -896,12 +937,27 @@ class TransientFlowRunResult:
         velocity, nodes = self.velocity, self.node_coordinates
         fluids = [self.doc.si["materials"][m] for m in set(self.region_materials.values())]
         slowest = min(float(m["dynamic_viscosity"]) / float(m["mass_density"]) for m in fluids)
-        held = np.all(velocity[1:] == velocity[1:2], axis=(0, 2))
+        p = _entry(self.doc)[1]
+        held = self._prescribed_nodes(p["prescribed_velocity"])
+        changing = bool(_tables(p, self.dimension))
         note = time_step_note(self.time, velocity, span=float(np.sqrt((velocity ** 2).sum(axis=-1)).max()), what="velocity", unit="m/s",
                               scheme="bdf2", memory=4 * float(np.sum(np.ptp(nodes, axis=0) ** 2)) / (np.pi ** 2 * slowest),
-                              exact=np.broadcast_to(held[:, None], velocity[0].shape))
+                              exact=np.broadcast_to(held[:, None], velocity[0].shape), changing=changing)
         if note is not None:
             self.doc.diagnostics.append(note)
+
+    def _prescribed_nodes(self, names) -> np.ndarray:
+        """(N + E,) whether the velocity of a P2 node is given: it follows its table exactly, whatever the step."""
+        held = np.zeros(len(self.node_coordinates), dtype=bool)
+        if self.dimension == 3:
+            for name in names:
+                held[np.unique(self.quadratic.tagged_faces[self.tag_of[name]])] = True
+            return held
+        given = np.concatenate([np.sort(np.asarray(self.mesh.boundary_edges[name], dtype=np.int64), axis=1) for name in names])
+        held[np.unique(given)] = True
+        size = len(self.mesh.nodes)
+        held[size + np.flatnonzero(np.isin(np.sort(self.edges, axis=1) @ [size, 1], given @ [size, 1]))] = True
+        return held
 
     @property
     def wall_force(self) -> dict:

@@ -254,6 +254,7 @@ Where the flow does settle, a longer `end_time` ends the warning. In ten of the 
   10° one stops with the pressure on the floor up from 2.3e5 to 3.6e5 Pa and still rising.
 - It says whether to look, not how far off the state is. In 120 further runs it named all 33 whose fields, wall pressure or wall force were more than 5 % off, and 1 of the 66 within 1 %. The error
   left on the walls was mostly 0.4 to 4 times the change it gave, and far more in one flow that broke up later. Compare with a longer `end_time`.
+- A gas at rest (RMS Mach number up to 1e-6) is not judged. A flow on its way to rest, such as a tank that empties, crosses the domain ever more slowly and can warn at any `end_time`.
 - A flow that sheds vortices or oscillates never becomes steady and can warn at any `end_time`. A shock tube or another flow that is meant to be
   seen at one instant warns too: use a transient study, which is not judged, or `"accept": {"W-NOT-STEADY": "<reason>"}`.
 - **Behind the corner of an expansion the Mach number in the cells next to the wall stays too low on any mesh** (a numerical entropy layer that starts at the corner). On 60

@@ -850,8 +850,11 @@ def _check_fixed_steps(doc, kwargs, solved):
     if not share[worst] > FIXED_STEP_LIMIT:
         return
     step = int(np.argmax(solved.step_error_estimates[:, worst]))
-    _note(doc, CODE, "study.time", f"the concentration of {names[worst]!r} is off by an estimated {total[worst]:.3g} mol/m^3 "
-          f"({share[worst]:.2g} of its largest concentration) because the \"fixed\" steps are long, most of it in the step "
+    size = (f"the concentration of {names[worst]!r} is off by an estimated {total[worst]:.3g} mol/m^3 ({share[worst]:.2g} of its largest "
+            "concentration) because" if share[worst] <= 1 else
+            f"the concentration of {names[worst]!r} cannot be relied on: the errors estimated for the steps add up to more than its largest "
+            "concentration, because")
+    _note(doc, CODE, "study.time", f"{size} the \"fixed\" steps are long, most of it in the step "
           f"ending at {float(np.sum(solved.step_sizes[:step + 1]) + solved.time[0]):.6g} s; it is judged from the integrator's own estimate of each step. Use time_stepping "
           "\"adaptive\", the default, which keeps each step's error small and still gives the results at these times. More fixed steps "
           "help slowly where a boundary value or a reaction switches on")
