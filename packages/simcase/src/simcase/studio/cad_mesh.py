@@ -1548,7 +1548,7 @@ def count(doc, h_mm=None, curve_tolerance_mm=None):
     """``POST /api/model3d/cad/count`` (cad_document_v16.md section 21.2): the count before meshing at these settings,
     with nothing meshed: ``{ok, estimate, limit, margin}`` and the keys of ``limit_counts``, the count over the limit
     included, or a refusal that comes before the count (the replay's, CAD_MESH_SIZE, CAD_MESH, a gap). ``margin`` is
-    ``cad_limits.ESTIMATE_FACTOR``, the largest ratio of a mesh's tetrahedra to its estimate measured."""
+    ``cad_limits.ESTIMATE_FACTOR``, the safety factor the screen multiplies the count by."""
     from . import cad_limits
     prepared, refusal = prepare(doc, h_mm, curve_tolerance_mm)
     if refusal:
