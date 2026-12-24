@@ -345,6 +345,9 @@ result = fit({
   residual), dof_c its effective degrees of freedom from the hat matrix; the covariance is the sandwich with those
   scales, and each interval uses t with the Welch–Satterthwaite degrees of freedom of its parameter (`dof` in its
   entry). A curve with fewer than 3 effective degrees of freedom takes the pooled scale, and the report says so.
+  Weights raise the false alarms of the misfit test: with weight 100 on the longer of two curves, 32 of 300 correct
+  fits said "a local minimum or a wrong model", against 5 of 300 with every weight 1. Test a model with σ only
+  (every weight 1), and add weights after it fits.
 - **Runs.** Each curve runs at its own parameters, and a column of a parameter a curve does not take is exactly 0 in its
   rows. All runs of a Jacobian go to the workers together.
 - **The Jacobian with two curves or more.** At the first Jacobian each curve is run twice more per parameter, at 0.1
@@ -390,6 +393,36 @@ result = fit({
   with two curves the data cannot tell which one is wrong, so both are listed and the report says "curves A and B
   disagree (probability p): with two curves the data cannot tell which one is wrong" (which curve the step-down
   picks can change with the BLAS kernel). Nothing here changes an estimate or an interval.
+- **An error shared by all the points of a curve** (a calibration error per curve: every point of the curve shifted
+  by the same amount) is not in σ, and the intervals do not count it. With such a shift of 0.5, 1 and 2 σ, the 95 %
+  interval of the shared parameter covered its truth in 73, 49 and 25 % of the draws, and 42, 52 and 38 of 200
+  misses came with no warning at all. The remedy is an offset parameter per curve. A callable curve takes one
+  today; each offset then carries the flag above, since only its own curve sees it:
+
+  ```python
+  t = np.linspace(0.0, 4.0, 12)
+
+  def decay(offset):
+      return lambda v: {"y": v["a"] * np.exp(-v["b"] * t) + v[offset]}
+
+  result = fit({
+      "parameters": [{"name": "a", "lower": 0.1, "upper": 10, "start": 1.5},
+                     {"name": "b", "lower": 0.01, "upper": 5, "start": 0.5},
+                     {"name": "off_A", "lower": -1, "upper": 1, "start": 0},
+                     {"name": "off_B", "lower": -1, "upper": 1, "start": 0}],
+      "curves": [{"name": "A", "model": decay("off_A"), "parameters": ["a", "b", "off_A"],
+                  "data": rows_a, "sigma": 0.02},
+                 {"name": "B", "model": decay("off_B"), "parameters": ["a", "b", "off_B"],
+                  "data": rows_b, "sigma": 0.02}]})
+  ```
+
+  On two curves of 2 exp(−0.8 t) with σ 0.02, each shifted by one draw of N(0, σ), b's 95 % interval covered 0.8
+  in 120 of 200 draws without offsets and in 190 of 200 with an offset per curve. A document curve cannot declare
+  an offset today: a parameter is a leaf of the document, and a document has no leaf that adds a constant to a
+  result (see [Limits](#limits)).
+- **A model without an offset the data have.** A decay fitted without the offset its data carry: at 1 σ 112 of 150
+  reports were clean and the amplitude's interval covered its truth in 6 % of the draws; at 2 σ 14 of 150 reports
+  were clean, at 5 σ none. A clean report does not show that the model is complete.
 - **Refused** (`FitError`, `E-CONTRACT`, before any run): a repeated curve name; one CSV file (the same path or the
   same bytes) in two curves; a curve equal to another (the same model and the same rows: a copy); a weight that is 0,
   negative, not finite or not a number; a curve without rows or with every row left out; a parameter no curve takes;
@@ -454,7 +487,12 @@ is evaluated in this process and takes no workers.
   reports such a search `not_converged` in the test case; a misfit probability below 0.01 also says so.
 - **Several curves.** The disagreement test is linearized at the optimum, and its F test without σ uses an
   approximate (Welch–Satterthwaite) number of degrees of freedom. Correlated errors within or across curves, a noise
-  scale per curve with σ given, and refits without each curve are not in this version.
+  scale per curve with σ given, and refits without each curve are not in this version. An offset per curve can be
+  declared for a callable curve only; for a document curve it is the next piece: a curve key that adds a fitted
+  constant to each of its rows.
+- **Two exponentials.** y = a1 exp(−b1 t) + a2 exp(−b2 t) started the other way round converges with the pairs
+  swapped (a1, b1 come out as the other term's a2, b2): the fit is the same, the names are not. Read the terms by
+  their values, or give the two rates bounds that do not overlap.
 - **Studio:** the [parameter-fit page](studio_fit.md) at `/fit` runs a fit of a `thermal.steady2d` or
   `mechanics.elasticity2d` document; there is no command-line command and no MCP tool yet.
 
@@ -542,6 +580,7 @@ gates registered with their thresholds before the code. Numbers under SkylakeX (
 | M16 | a saturating term linear at the start and past its knee at the optimum (a = 7.0006), and a linear second curve | not taken as linear at the end; covariance against the analytic Jacobian within 1e-6 | `jacobian.linear` A: none, B: b; 2.9e-12 |
 | M5c | the M5 slab with `flux` written at 1000 W/m², its data made at 1200 (added after the code) | k's interval misses 2; no misfit; the flag at k in `flags` and the report, not at Q | k = 1.665 [1.655, 1.676], probability 0.85, flagged; and in M5 itself |
 | M4c | one curve alone determines a parameter (added after the code): M4 with a curve of a alone and a curve of a and d; M2; a curve of a and b beside a curve of a + b | named only when no direction shared with the other curves reaches it | d named (D), a and b not; t3 (B) and t4 (C) named, t1 and t2 not; a and b not |
+| M23 | two curves of 2 exp(−0.8 t), 12 points, σ 0.02, each shifted by one draw of N(0, σ), seeds 0–199 (added after the code): b's 95 % interval without and with an offset per curve | at most 160 and at least 182 of 200 | 120 and 190 of 200 |
 | M8 | rows left out of a CSV and of three curves against the data without them; their model value against a run of the fitted document | bit for bit; 1e-12 | identical; equal |
 | R2 | 200 random linear fits of 2–4 curves: cost against the brute-force constrained optimum; left out against deleted; covariance against the closed form | 1e-6; bit for bit; 1e-6 | every converged cost; identical; covariance compared for the 198 seeds without a parameter not determined (144 with a parameter at a bound, whose row and column are `None`; the others against the closed form on the free columns, the bound parameters held): largest 7.1e-8 over the 165 with a free parameter |
 
