@@ -332,6 +332,27 @@ def test_long_solves_are_announced_or_left_out(monkeypatch, capsys):
     assert "twice the cells would decide, but take about 25 min, more than the 10 min" in entry["statement"]
 
 
+
+def test_the_search_for_a_grid_stops_in_time(monkeypatch):
+    """The verdict is solved for whatever it takes; the grids after it only while the check stays within its time, and what was not
+    solved is said to be an extrapolation."""
+    d = panel((6, 6))
+    d["geometry"]["domain"] = {"xmin": 0, "xmax": 1, "ymin": -0.5, "ymax": 0.5}
+    monkeypatch.setattr(mechanics_mesh_check, "SEARCH_SECONDS", 1e9)
+    full = solved(d).summary()["mesh_check"]
+    monkeypatch.setattr(mechanics_mesh_check, "SEARCH_SECONDS", 0.0)
+    monkeypatch.setattr(mechanics_mesh_check, "SEARCH_SHARE", 0.0)
+    result = solved(d)
+    entry, (warning,) = result.summary()["mesh_check"], warnings(result)
+    assert entry["finer_grid"] == full["finer_grid"] and entry["verdict"] == full["verdict"] == "too_coarse"
+    assert full["next_step"]["tried"] is True and "an extrapolation" not in full["statement"]
+    assert entry["next_step"]["tried"] is False and entry["next_step"]["cells"][0] > 12
+    assert "an extrapolation: the search stopped before it solved a grid that is enough" in warning.message
+    clock = mechanics_mesh_check.Clock("shell", 128, 0.1, lambda text: None)
+    clock.allowed, clock.spent = 5.0, 4.0
+    monkeypatch.setattr(mechanics_mesh_check.Clock, "expected", lambda self, cells: 0.9 if cells[0] <= 8 else 1.1)
+    assert clock.search((8, 8), lambda cells: "solved") == "solved" and clock.search((16, 16), lambda cells: "solved") is None
+
 def test_the_blind_side_a_small_change_can_go_with_a_large_error():
     """A sphere part under pressure with every diagonal in one direction (the documents never build it): from 8 to 16 cells
     the displacement changes by much less than the error of the 8 x 8 grid, which is above 100 %."""
