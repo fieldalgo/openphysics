@@ -57,7 +57,7 @@ import scipy.sparse as sp
 from scipy.fft import dct
 from scipy.linalg import eigh
 from scipy.sparse.csgraph import connected_components
-from scipy.sparse.linalg import ArpackNoConvergence, eigsh, splu
+from scipy.sparse.linalg import ArpackError, eigsh, splu
 
 from ._acoustics3d_common import P2_UNIT_MASS as _P2_UNIT_MASS, boundary_matrices as _boundary
 from ._acoustics3d_common import complex_value as _complex_value, face_areas as _face_areas, space as _space
@@ -69,7 +69,7 @@ from ._missing_modes import complete, negative_eigenvalues
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
 from . import _thermoviscous
 from ._pivot_check import clearly_regular as _clearly_regular, pivots_accepted as _pivots_accepted
-from .core.eigen import arpack_rng, arpack_search
+from .core.eigen import arpack_rng, arpack_search, stalled
 from .perforated_plates import PerforatedPlate, PerforatedPlateWarning
 from .perforated_plates import absorber_contact as _absorber_contact, layer_impedance as _layer_impedance
 from .porous_acoustics import (SHEET_RATIO, MovingFrame, PorousMaterialWarning, lies_on as _lies_on, frame_contacts as _frame_contacts,
@@ -982,9 +982,9 @@ def solve_acoustic_modes_3d(mesh, *, mass_density, speed_of_sound, mode_count=1,
     try:
         values, vectors = _lowest_modes(kf, mf, int(mode_count), shift, mesh.nodes[free],
                                         **({} if rooms == 1 else {"search": lambda solver, *args, **options: solver(*args, **options)}))
-    except ArpackNoConvergence:
+    except ArpackError as exc:
         # one start vector meets the copies of equal rooms one by one, and with many it stops: each room by itself
-        if rooms == 1:
+        if rooms == 1 or not stalled(exc):
             raise
         found = []
         for room in range(rooms):
