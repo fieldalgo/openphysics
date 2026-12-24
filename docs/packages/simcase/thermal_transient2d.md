@@ -148,10 +148,11 @@ The gates were registered before the code (2026-12-24). Each case is a random 10
 | BDF2 flow in a channel: 0.5 to 2 times the error of the velocity and the wall force | constant force 0.73 to 1.16; sudden inflow 0.77 to 2.9; inflow that changes with time 0.7 to 34: registered, not met |
 | The estimate takes at most 5 % of the solve time | at most 1 %: met |
 
-- **Limit: a drive that changes.** Prescribed temperatures that follow a sine and sources that `heat_source_window` switches read too large. On
-  180 new cases (post hoc) no error above 5 % was missed. With a sine the estimate was 0.9 to 3.3 times the error, 1.8 in the middle, and none of 10 runs less
-  than 1 % off was warned. With a switched source it was 1.1 to 27 times, 3.3 in the middle, and 15 of 18 such runs were warned. In both the message
-  says *at most about*. Compare with a run at half the steps before you spend more on them.
+- **Limit: a drive that changes.** With prescribed temperatures that follow a sine the estimate reads too large: on 90 new cases (post hoc) 0.9 to 3.3 times the
+  error, 1.8 in the middle. No error above 5 % was missed and none of 10 runs less than 1 % off was warned. The message says *at most about*. Compare with a run at half the steps before you spend more on them.
+- **Switched sources** (`heat_source_window`): the sums start again at each switch, which is always a study time. The rule is post hoc, registered before it was measured on 120 new 3D
+  cases: all 19 errors above 5 % warned, none of 19 below 1 % did (14 without the rule), and 89 % of the estimates were 0.5 to 2 times the error. A window or
+  a rest of a single step has only the upper bound, up to 22 times the error; the message then says *at most about*. `time_error` takes the times as `switches`.
 - The flow gate is **registered, not met.** The velocity follows a changing inflow almost at once, so the error does not add up over the steps as the estimate assumes.
   The flow documents do not use the estimate yet; for a changing inflow compare with a run at half the step.
 
