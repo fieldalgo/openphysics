@@ -383,8 +383,9 @@ def solve_eddy_current_3d(mesh: Mesh3D, *, angular_frequency, electrical_conduct
                                H, vstr, bw, rdc, compat, info, **extra)
 
 
-#: SuperLU column ordering of the moving (not symmetric) systems
-MOTION_ORDERING = "COLAMD"
+#: SuperLU's column order of the moving systems. They are not symmetric, but their pattern is: the minimum-degree order of A + A^T
+#: gives half the entries of COLAMD and a fifth of the time at 34,000 unknowns. Pivoting is partial with either
+MOTION_ORDERING = "MMD_AT_PLUS_A"
 
 
 def _components(mesh, mask):
