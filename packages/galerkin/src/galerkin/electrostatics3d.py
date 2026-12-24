@@ -231,7 +231,7 @@ def _refuse_text(*values):
         refuse_text(name, value)
 
 
-def _iterated(K, load, held, shared, direct_fallback):
+def _iterated(K, load, held, shared, direct_fallback, parts):
     """``(increment, correction, info)`` of the iteration (``_electrostatics3d_iterate.solve``). Not accepted: a
     ValueError with ``direct_fallback=False``, else a RuntimeWarning, and the caller factors; the other solves with the
     same held nodes then factor at once."""
@@ -240,7 +240,7 @@ def _iterated(K, load, held, shared, direct_fallback):
     given_up = shared.setdefault("given up", {})
     if key in given_up and direct_fallback:
         return None, None, dict(given_up[key])
-    increment, correction, info = _iterate.solve(K, load, held, shared.setdefault("hierarchies", {}))
+    increment, correction, info = _iterate.solve(K, load, held, shared.setdefault("hierarchies", {}), parts)
     if increment is None:
         where = f'solver="amg-pcg" was not accepted on {K.shape[0] - len(held):,} unknowns: {info["reason"]}'
         if not direct_fallback:
@@ -301,7 +301,7 @@ def _solve(mesh, *, eps_r, conductors, ground, density, reference_potential, sha
         offsets[component] = gauges[selected[0]]
     bc = {(node,): value - offsets[labels[node]] for node, value in (prescribed | gauges).items()}
     if solver == "amg-pcg":
-        increment, correction, info = _iterated(K, load, bc, shared, direct_fallback)
+        increment, correction, info = _iterated(K, load, bc, shared, direct_fallback, labels)
     if info is not None and info["path"] == "amg-pcg":
         differences = _edge_differences(K, increment)
     else:
@@ -329,13 +329,11 @@ def _solve(mesh, *, eps_r, conductors, ground, density, reference_potential, sha
     potential = increment + offsets[labels]
     fixed = np.array(sorted(prescribed), dtype=int)
     free = np.setdiff1d(np.arange(n), fixed)        # includes gauges: no hidden charge
-    # the size of the flux itself: smaller than |K| |V|, which grows with the permittivity whatever the flux
-    scale = max(np.max(_flux(abs(K), abs(differences)) + abs(load)), np.finfo(float).tiny)
     if not np.all(np.isfinite(potential)) or not np.all(np.isfinite(residual)):
         raise ValueError("nonfinite electrostatic solution or residual")
     if any(increment[node] != value for (node,), value in bc.items()):
         raise ValueError("electrostatic solve moved a prescribed potential")
-    if len(free) and np.max(abs(residual[free])) > 1e-10 * scale:
+    if not _iterate.residual_excess(K, load, differences, residual, free, labels) <= _iterate.RESIDUAL:
         raise ValueError("electrostatic solve failed the normalized free residual tolerance")
     reaction = np.zeros(n, dtype=residual.dtype)
     reaction[fixed] = residual[fixed]
