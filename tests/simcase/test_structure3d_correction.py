@@ -92,3 +92,89 @@ def test_a_solution_that_passes_is_not_solved_again(native, monkeypatch):
     young = {b: inputs["structure"]["bodies"][b]["E"] for b in mesh.bodies}
     structure3d.solve_linear_elastic3d(mesh.galerkin, el.prescribed, young, el.nu, traction=el.traction)
     assert calls == [None]
+
+
+# ---- without the CAD path: thin plates (the curved session's cases) ------------------------------------------------
+# A steel plate 50 x 10 x 1 mm clamped at x = 0, Poisson's ratio 0.3: under its own weight alone at h 0.5 mm the
+# uncorrected work check measured 3.09e-9, and heated by 100 K through its thickness at h 0.25 mm 1.27e-9 (the curved
+# session's numbers, one kernel). Whether a given kernel's rounding fails is not asserted where it varies; what is
+# asserted is that the returned solution passes and is the corrected one exactly when the first failed.
+
+def plate(cells_x, cells_y, cells_z):
+    from galerkin import box_mesh
+    mesh = box_mesh(.05, .01, .001, cells_x, cells_y, cells_z)
+    held = {(int(n), c): 0.0 for n in np.flatnonzero(mesh.nodes[:, 0] <= 1e-12) for c in range(3)}
+    return mesh, held
+
+
+def first_fails(mesh, solution, young, nu, **thermal):
+    return ratios_of(mesh, solution, young, nu, **thermal) > structure3d.BALANCE_BOUND
+
+
+def ratios_of(mesh, solution, young, nu, **thermal):
+    load_work, stress_work, force, force_scale, work_scale, _, _ = structure3d.work_terms(
+        mesh, solution, young, nu, thermal.get("temperature"), thermal.get("stress_free_temperature"),
+        thermal.get("linear_expansion_coefficient"))
+    return max(float(np.abs(force).max() / force_scale), abs(load_work - stress_work) / work_scale)
+
+
+def test_a_plate_under_its_own_weight_is_corrected_where_its_first_solution_fails():
+    from galerkin.elasticity3d import solve_elasticity_3d
+    mesh, held = plate(100, 20, 2)
+    weight = np.array([0.0, 0.0, -7800.0 * 9.80665])
+    given = dict(youngs_modulus=2e11, poisson_ratio=0.3, prescribed_displacement=held, body_force_density=weight)
+    plain = solve_elasticity_3d(mesh, **given)
+    solution, _ = structure3d.solve_linear_elastic3d(mesh, held, 2e11, 0.3, body_force_density=weight)
+    assert ratios_of(mesh, solution, 2e11, 0.3) <= structure3d.BALANCE_BOUND
+    expected = solve_elasticity_3d(mesh, **given, correction=True) if first_fails(mesh, plain, 2e11, 0.3) else plain
+    assert np.array_equal(np.asarray(solution.displacement), np.asarray(expected.displacement))
+
+
+def test_a_heated_plate_through_linear_elastic3d_keeps_one_operator_and_corrects_every_later_solve():
+    """100 K through the thickness at h 0.25 mm (123,615 free unknowns). LinearElastic3D drops its first operator
+    before it builds the corrected one, and solves every later temperature with the corrected one."""
+    from galerkin.thermoelasticity3d import solve_thermoelasticity_3d
+    mesh, held = plate(200, 40, 4)
+    T = 300.0 + 100.0 * mesh.nodes[:, 2] / 0.001
+    heat = dict(temperature=T, stress_free_temperature=300.0, linear_expansion_coefficient=1.2e-5)
+    given = dict(youngs_modulus=2e11, poisson_ratio=0.3, prescribed_displacement=held)
+    plain = solve_thermoelasticity_3d(mesh, **given, **heat)
+    failed = first_fails(mesh, plain, 2e11, 0.3, **heat)
+    operator = structure3d.LinearElastic3D(mesh, held, 2e11, 0.3)
+    one, _ = operator.solve(T, 300.0, 1.2e-5)
+    assert ratios_of(mesh, one, 2e11, 0.3, **heat) <= structure3d.BALANCE_BOUND
+    corrected = solve_thermoelasticity_3d(mesh, **given, **heat, correction=True)
+    assert np.array_equal(np.asarray(one.displacement), np.asarray((corrected if failed else plain).displacement))
+    assert operator._corrected is failed
+    two, _ = operator.solve(T, 300.0, 1.2e-5)                       # a later solve: the operator it now holds
+    assert np.array_equal(np.asarray(two.displacement), np.asarray(one.displacement))
+
+
+def test_a_corrected_solution_that_still_fails_is_refused_for_its_balance(monkeypatch):
+    mesh, held = plate(40, 8, 2)
+    weight = np.array([0.0, 0.0, -7800.0 * 9.80665])
+    monkeypatch.setattr(structure3d, "BALANCE_BOUND", 1e-300)       # both checks fail
+    with pytest.raises(ValueError) as refused:
+        structure3d.solve_linear_elastic3d(mesh, held, 2e11, 0.3, body_force_density=weight)
+    assert getattr(refused.value, "balance_error", None) is not None
+    operator = structure3d.LinearElastic3D(mesh, held, 2e11, 0.3)
+    with pytest.raises(ValueError) as refused:
+        operator.solve(np.full(mesh.num_nodes, 310.0), 300.0, 1.2e-5)
+    assert getattr(refused.value, "balance_error", None) is not None and operator._corrected
+
+
+def test_an_error_of_galerkin_inside_the_corrected_solve_gives_the_first_refusal(monkeypatch):
+    import galerkin.elasticity3d as E
+    mesh, held = plate(40, 8, 2)
+    weight = np.array([0.0, 0.0, -7800.0 * 9.80665])
+    monkeypatch.setattr(structure3d, "BALANCE_BOUND", 1e-300)
+    real = E.solve_elasticity_3d
+
+    def failing(*args, correction=False, **kwargs):
+        if correction:
+            raise ValueError("bonded elasticity failed the normalized free equilibrium check")
+        return real(*args, **kwargs)
+    monkeypatch.setattr(E, "solve_elasticity_3d", failing)
+    with pytest.raises(ValueError) as refused:
+        structure3d.solve_linear_elastic3d(mesh, held, 2e11, 0.3, body_force_density=weight)
+    assert getattr(refused.value, "balance_error", None) is not None

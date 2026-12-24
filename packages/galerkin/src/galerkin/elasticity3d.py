@@ -223,8 +223,8 @@ def solve_elasticity_3d(mesh, *, youngs_modulus=None, poisson_ratio=None, elasti
     its bits. It needs PyAMG as "amg" does.
 
     correction=True corrects the solution of four-node tetrahedra once against the residual of its element
-    stresses, taken in twice the working precision, with the same factorization or iteration: what ten-node
-    elements and bonded solids always do. Its result differs from the uncorrected one at rounding level; on a
+    stresses, taken in twice the working precision, with the same factorization or iteration: the second solve
+    bonded solids always take and ten-node elements take unless the imbalance is already negligible. Its result differs from the uncorrected one at rounding level; on a
     stiff, nearly incompressible solid the residual left falls from about 1e-8 of the load to rounding.
     """
     _elasticity3d.preconditioner_option(preconditioner)
