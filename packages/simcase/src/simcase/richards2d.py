@@ -1870,7 +1870,7 @@ class Richards2DRunResult:
     def check_front(self):
         """``W-RICHARDS-FRONT-RESOLUTION`` where the infiltrated amount of a boundary with a given head is estimated more than
         ``richards_front.LIMIT`` off, and ``I-RICHARDS-FRONT-NOT-JUDGED`` at the physics entry when water enters unsaturated soil
-        elsewhere; neither where the document's resolution check compared the amount (review 4, post hoc)."""
+        elsewhere, or a soil that the front has passed leaves the estimate unsure; neither where the document's resolution check compared the amount (review 4, post hoc)."""
         from . import richards_front
         _name, p, path = _entry(self.doc)
         if self.front_judged() or not self.infiltrates_unsaturated():
@@ -1882,6 +1882,10 @@ class Richards2DRunResult:
                 _note(self.doc, "W-RICHARDS-FRONT-RESOLUTION", f"{path}.{key}.{name}", f"{message[0].upper()}{message[1:]}; the "
                       "water balance does not reveal this error. Or set resolution_check: true, which solves once more on a finer "
                       "mesh with half the steps and compares.")
+        for name, front in self.fronts.items():
+            if richards_front.unsure(front):
+                message = richards_front.unsure_text(name, front)
+                _note(self.doc, "I-RICHARDS-FRONT-NOT-JUDGED", path, f"{message[0].upper()}{message[1:]}.")
         note = self.unjudged_front()
         if note is not None:
             _note(self.doc, "I-RICHARDS-FRONT-NOT-JUDGED", path, note[0].upper() + note[1:] + ".")
@@ -2086,7 +2090,8 @@ class Richards2DRunResult:
             return (f"front resolution check: {verdict}: the infiltrated amount changes by {100.0 * relative:.3g} % on "
                     f"the same document with the mesh refined once and the time steps halved; {RESOLUTION_ERROR_NOTE}")
         from . import richards_front
-        parts = [richards_front.text(name, front) for name, front in self.fronts.items()]
+        parts = [(richards_front.unsure_text if richards_front.unsure(front) else richards_front.text)(name, front)
+                 for name, front in self.fronts.items()]
         return "; ".join([*parts, *([note] if (note := self.unjudged_front()) else [])])
 
     def result_lines(self) -> list:

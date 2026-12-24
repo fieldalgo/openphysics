@@ -4686,6 +4686,22 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** not documented
   - **Next action:** not documented
   - **Impact:** 2D variably saturated flow in soils (`flow.richards2d`): not established: "within 2 %: warned, at most 10 %"
+- **Item** ([Diagnostics](../packages/simcase/richards2d.md#diagnostics)): Criterion: more than 10 % off: passed without a warning; 146 crusts: **registered, not met**: 2 of 41; 99 of two layers: 0 of 4: met
+  - **Cause:** "The four that passed (13, 14, 6.4 and 6.5 % off) all rest on the share"
+  - **Next action:** not documented
+  - **Impact:** 2D variably saturated flow in soils (`flow.richards2d`): not established: "more than 10 % off: passed without a warning"
+- **Item** ([Diagnostics](../packages/simcase/richards2d.md#diagnostics)): Criterion: 5 to 10 % off: passed, at most 5 %; 146 crusts: 1 of 25: met; 99 of two layers: **registered, not met**: 1 of 16
+  - **Cause:** "The four that passed (13, 14, 6.4 and 6.5 % off) all rest on the share"
+  - **Next action:** not documented
+  - **Impact:** 2D variably saturated flow in soils (`flow.richards2d`): not established: "5 to 10 % off: passed, at most 5 %"
+- **Item** ([Diagnostics](../packages/simcase/richards2d.md#diagnostics)): Criterion: within 2 %: warned, at most 10 %; 146 crusts: **registered, not met**: 20 of 54; 99 of two layers: **registered, not met**: 12 of 64
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** 2D variably saturated flow in soils (`flow.richards2d`): not established: "within 2 %: warned, at most 10 %"
+- **Item** ([Diagnostics](../packages/simcase/richards2d.md#diagnostics)): Criterion: within a factor of 2 in 80 %, of 3 in 95 %, of those over 5 %; 146 crusts: **registered, not met**: 74 and 89 %; 99 of two layers: 80 %: met; **registered, not met** for the second: 90 %
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** 2D variably saturated flow in soils (`flow.richards2d`): not established: "of 3 in 95 %"
 - **Item** ([Diagnostics](../packages/simcase/richards2d.md#diagnostics)): - Loam from −3 m is warned at 5 and 10 cells (+34, +19 %) and silent from 20 cells. At 20 cells it is +11.3 % off with a change of 4.5 %: **registered, not met**. Loam converges at an order near 0.7 there, so the change is only about 0.4 of the error.
   - **Cause:** "Loam converges at an order near 0.7 there"
   - **Next action:** not documented
