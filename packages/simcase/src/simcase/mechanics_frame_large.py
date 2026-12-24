@@ -638,6 +638,84 @@ def _end_unstable(result):
     return None
 
 
+#: L3: the tolerance of a state's load factor against the placed limit points around it is this times the largest
+#: |λ| of the path, plus the larger load-factor width of the two limit points' brackets
+LIMIT_TOLERANCE = 1e-9
+
+
+def _indicators_changed(count, sign, a, b):
+    """The engine's test (``changed``) on the stored indicators of states a and b."""
+    if count[a] < 0 or count[b] < 0:
+        return sign[a] != sign[b]
+    return count[a] != count[b] or sign[a] != sign[b]
+
+
+def limit_contradictions(result):
+    """L3, on the stored states only (no solve): ``{"a": (state, words) or None, "b": (state, words) or None}``.
+
+    L3a: every state between two consecutive placed limit points (by ``after_step``) has its load factor within
+    their two load factors, to LIMIT_TOLERANCE max |λ| plus the larger bracket width; after the last placed limit λ
+    stays on its side (at most it after a maximum, at least it after a minimum); before the first, at most it when it
+    is a maximum. A limit is a maximum when its load factor is at least the mean of the two states it lies between.
+    L3b: a state s where λ turns (Δλ changes sign) with no change of the negative-eigenvalue count or the sign of
+    det K from s − 1 to s + 1, and no limit point placed in those two steps, is a reversal. Each gives its first
+    state. Arc length with the critical points searched only (else there are no indicators to read)."""
+    out = {"a": None, "b": None}
+    s = result.solved
+    if result.inputs["control"] != "arc_length" or not result.inputs["critical_points"]:
+        return out
+    lam = np.asarray(s.load_factor, dtype=float)
+    count = np.asarray(s.negative_eigenvalue_count, dtype=int)
+    sign = np.asarray(s.determinant_sign, dtype=int)
+    last = len(lam) - 1
+    tau = LIMIT_TOLERANCE * float(np.max(np.abs(lam)))
+    limits = sorted((c for c in result.critical_points() if c.kind == "limit"), key=lambda c: c.after_step)
+    found = []
+
+    def width(c):
+        lo, hi = (float(v) for v in c.bracket_load_factor)
+        return abs(hi - lo)
+
+    def maximum(c):
+        a = int(c.after_step)
+        return float(c.load_factor) >= 0.5 * (lam[a] + lam[min(a + 1, last)])
+
+    def beyond(states, low, high, tol):
+        for k in states:
+            if low is not None and lam[k] < float(low.load_factor) - tol:
+                return k, "below", low
+            if high is not None and lam[k] > float(high.load_factor) + tol:
+                return k, "above", high
+        return None
+
+    if limits:
+        first = limits[0]
+        if maximum(first):
+            found.append(beyond(range(0, int(first.after_step) + 1), None, first, tau + width(first)))
+        for p, q in zip(limits, limits[1:]):
+            low, high = (p, q) if float(p.load_factor) <= float(q.load_factor) else (q, p)
+            found.append(beyond(range(int(p.after_step) + 1, int(q.after_step) + 1), low, high,
+                                tau + max(width(p), width(q))))
+        end = limits[-1]
+        side = (None, end) if maximum(end) else (end, None)
+        found.append(beyond(range(int(end.after_step) + 1, last + 1), *side, tau + width(end)))
+    found = [f for f in found if f is not None]
+    if found:
+        k, where, c = min(found, key=lambda f: f[0])
+        out["a"] = (k, f"state {k} (λ {lam[k]:.6g}) lies {where} the limit point at {float(c.load_factor):.8g} "
+                       f"placed after state {int(c.after_step)}")
+    placed = {int(c.after_step) for c in limits}
+    for k in range(1, last):
+        if (lam[k] - lam[k - 1]) * (lam[k + 1] - lam[k]) < 0 and not (
+                _indicators_changed(count, sign, k - 1, k) or _indicators_changed(count, sign, k, k + 1)
+                or (k - 1) in placed or k in placed):
+            out["b"] = (k, f"λ turns at state {k} (λ {lam[k]:.6g}) with no change of the critical-point indicators "
+                           f"(negative-eigenvalue count {count[k]}, sign of det K {sign[k]}, from state {k - 1} to "
+                           f"{k + 1}): the path reversed its direction or a limit point was missed")
+            break
+    return out
+
+
 def _diagnostics(doc, result, path):
     from physmat.units import Diagnostic
     coarse, needed = _coarse_compressed(result)
@@ -716,6 +794,14 @@ def _diagnostics(doc, result, path):
                 "path.arc_length.maximum")))
         elif what == "other":
             doc.diagnostics.append(Diagnostic("W-FRAME-ENGINE", path, f"the engine warned: {message}"))
+    l3 = limit_contradictions(result)
+    if l3["a"] is not None or l3["b"] is not None:
+        first = sorted((f for f in (l3["a"], l3["b"]) if f is not None), key=lambda f: f[0])
+        words = first[0][1] + "".join(f"; also, {f[1]}" for f in first[1:])
+        doc.diagnostics.append(Diagnostic("W-LIMIT-POINT-CONTRADICTED", f"{path}.path", (
+            f"{words}. The path's own states contradict its placed limit points: it may have reversed onto a "
+            "branch it already followed or left its branch, or a limit point was missed; check with a smaller "
+            "path.arc_length.maximum (the check reads the stored states only)")))
     end = _end_unstable(result)
     if end is not None:
         lam = float(result.solved.load_factor[-1])
