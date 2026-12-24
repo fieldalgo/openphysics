@@ -64,10 +64,6 @@ def test_rigid_and_elastic_runs_report_no_pair_frequency():
 
 @pytest.mark.parametrize("contact, error, message", [
     ({("a_x1", "a_x1"): "pair"}, TypeError, "SurfacePair3D"),
-    ({("a_x1", "a_x1"): ed.SurfacePair3D()}, ValueError, "self-contact"),
-    ({("a_x1", "a_y0"): ed.SurfacePair3D()}, ValueError, "share node"),
-    # two tags of one body: refused as self-contact (it was refused at the start as a deep overlap of every node)
-    ({("a_x0", "a_x1"): ed.SurfacePair3D()}, ValueError, "one connected body.*self-contact"),
     ({("a_x1", "nope"): ed.SurfacePair3D()}, ValueError, "nonempty exterior face tag"),
     ({("a_x1",): ed.SurfacePair3D()}, ValueError, "tuple of two face tags"),
     ({("a_x1", 3): ed.SurfacePair3D()}, ValueError, "tuple of two face tags"),

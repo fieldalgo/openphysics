@@ -83,16 +83,26 @@ def bars(cells, cross=(1, 2), outputs=1301, limit=0.5, order=("a_x1", "b_x0")):
 
 # -- D3: momentum of two free bodies meeting off-centre -----------------------------------------------------------
 
-def cubes(cells=(3, 4), friction=0.0, end_transits=3.0, outputs=61):
+def cubes(cells=(3, 4), friction=0.0, end_transits=3.0, outputs=61, mode="pair"):
     """D3: two free elastic cubes (0.1 m, nu = 0.3, soft: E = 1e7) meeting off-centre: the second offset by
     (0, 0.03, 0.02) m, approaching at 2 m/s with a spin of 20 rad/s about z, 0.1 mm apart. No supports, no damping.
-    Measured: the largest change of the linear and the angular momentum (about the origin) over the run."""
+    Measured: the largest change of the linear and the angular momentum (about the origin) over the run.
+    mode "self" declares self-contact on one tag holding both cubes' six faces (SC2), "self reversed" the same tag
+    with cube b's faces first; the result and the cubes' node ranges are returned too, and the springs of the
+    formed pairs at the step of the largest normal force."""
     e, nu, rho = 1e7, 0.3, 1000.0
     s = 0.1
     a = box_mesh(s, s, s, cells[0], cells[0], cells[0])
     b = box_mesh(s, s, s, cells[1], cells[1], cells[1])
     mesh, (oa, ob) = join((a, (0, 0, 0), "a"), (b, (s + 1e-4, 0.03, 0.02), "b"))
     n_a = a.num_nodes
+    contact = {("a_x1", "b_x0"): ed.SurfacePair3D(friction_coefficient=friction)}
+    if mode != "pair":
+        faces = {k: v for k, v in mesh.tagged_faces.items()}
+        order = ("a", "b") if mode == "self" else ("b", "a")
+        skin = np.concatenate([faces[f"{c}_{f}"] for c in order for f in ("x0", "x1", "y0", "y1", "z0", "z1")])
+        mesh = Mesh3D(mesh.nodes, mesh.tets, tagged_faces={"skin": skin})
+        contact = {("skin", "skin"): ed.SurfacePair3D(friction_coefficient=friction)}
     x = mesh.nodes
     v0 = np.zeros((mesh.num_nodes, 3))
     v0[:n_a, 0] = 1.0
@@ -108,11 +118,17 @@ def cubes(cells=(3, 4), friction=0.0, end_transits=3.0, outputs=61):
     residual, times = [], [0.0]
     orig = pcm.PairContact.step
 
+    springs = [0.0, 0.0]                                   # (largest normal force, the springs' sum there)
+
     def spy(self, u0, u1, state, *more):
         out = orig(self, u0, u1, state, *more)
         new = out[0]
         formed = new["status"] == pcm.PAIRED
         residual.append(float(np.sum(np.abs(new["gap"][formed])*np.linalg.norm(new["stick"][formed], axis=1))))
+        k = new["k"] if "k" in new else self.k
+        normal = float(np.sum(-k[formed]*new["gap"][formed]))
+        if normal > springs[0]:
+            springs[:] = [normal, float(np.sum(k[formed]))]
         return out
 
     pcm.PairContact.step = spy
@@ -120,8 +136,7 @@ def cubes(cells=(3, 4), friction=0.0, end_transits=3.0, outputs=61):
     try:
         r = ed._solve(mesh, youngs_modulus=e, poisson_ratio=nu, mass_density=rho,
                       time=np.linspace(0.0, end, outputs), initial_velocity=v0,
-                      contact={("a_x1", "b_x0"): ed.SurfacePair3D(friction_coefficient=friction)},
-                      _hook=lambda t, u, v: times.append(float(t)))
+                      contact=contact, _hook=lambda t, u, v: times.append(float(t)))
     finally:
         pcm.PairContact.step = orig
     seconds = _time.perf_counter() - start
@@ -143,7 +158,8 @@ def cubes(cells=(3, 4), friction=0.0, end_transits=3.0, outputs=61):
                 angular_change=float(np.max(np.linalg.norm(r.angular_momentum - l0, axis=1))),
                 angular_bound=bound,
                 contact_energy_max=float(np.max(r.contact_energy)), touched=bool(np.nanmin(r.minimum_gap) < 0),
-                energy=float(np.max(np.abs(r.energy_balance_error))/r.kinetic_energy[0]))
+                energy=float(np.max(np.abs(r.energy_balance_error))/r.kinetic_energy[0]), result=r, n_a=n_a,
+                mass=mass, spring_sum=springs[1])
 
 
 def ball_mesh(n, radius):
