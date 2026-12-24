@@ -733,7 +733,8 @@ ASSUMED_KINDS = frozenset({
     "em.eddy_current2d", "em.induction_heating_axisymmetric",
     "mechanics.phase_field_fracture3d",
     "mechanics.cohesive3d", "mechanics.crack3d", "mechanics.prestressed_harmonic3d",
-    "mechanics.plate_buckling2d", "mechanics.plate_modes2d", "mechanics.shell_buckling3d", "mechanics.shell_modes3d"})
+    "mechanics.plate_buckling2d", "mechanics.plate_modes2d", "mechanics.shell_buckling3d", "mechanics.shell_modes3d",
+    "mechanics.vibroacoustic_exterior3d"})
 #: the noise source of a kind without a stated tolerance that is not a direct kind
 ASSUMED_WORDS = "an iterative or nonlinear solve with no stated tolerance (assumed 1e-6)"
 
