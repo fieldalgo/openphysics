@@ -28,6 +28,7 @@ from simcase import Document, DocumentError, run  # noqa: E402
 REST = ["0 m/s", "0 m/s"]
 LENGTH, HEIGHT, MEAN, RHO = 1.0, 0.5, 0.2, 1.0
 MU = RHO * MEAN * 2 * HEIGHT / 100.0                                     # Re = 100 on 2 H
+OPEN = {"right": ["0 Pa", "0 Pa"]}                       # the outlet a conjugate document names
 
 
 def developed(*mean):
@@ -304,13 +305,13 @@ def test_v11_the_other_kinds_solve_the_same_flow():
     block = {"prescribed_velocity": channel(IN)["physics"]["flow"]["prescribed_velocity"]}
     conjugate = channel(IN)
     conjugate["materials"]["fluid"].update(THERMAL)
-    conjugate["physics"] = {"cooling": {"type": "thermal.conjugate2d", "flow": {"model": "flow.navier_stokes2d", **block},
+    conjugate["physics"] = {"cooling": {"type": "thermal.conjugate2d", "flow": {"model": "flow.navier_stokes2d", **block, "traction": OPEN},
                                         "prescribed_temperature": {"left": "300 K"}}}
     buoyant = copy.deepcopy(conjugate)
     buoyant["materials"]["fluid"]["isobaric_expansion_coefficient"] = "0.003 1/K"
     buoyant["physics"] = {"cooling": {"type": "thermal.buoyant2d", "reference_temperature": "300 K",
                                       "gravitational_acceleration": ["0 m/s^2", "0 m/s^2"],
-                                      "flow": {**block, "traction": {"right": ["0 Pa", "0 Pa"]}},
+                                      "flow": {**block, "traction": OPEN},
                                       "prescribed_temperature": {"left": "300 K"}}}
     for data, field in ((conjugate, lambda r: r.flow.velocity), (buoyant, lambda r: r.engine.velocity),
                         (species(size=0.1), lambda r: r.flow.solved.velocity)):
@@ -419,7 +420,7 @@ def test_v16_a_solid_is_a_wall():
     data["materials"]["fluid"].update(THERMAL)
     data["materials"]["solid"] = {"thermal_conductivity": "1 W/(m K)"}
     data["physics"] = {"cooling": {"type": "thermal.conjugate2d", "prescribed_temperature": {"left": "300 K"},
-                                   "flow": {"model": "flow.stokes2d", **data["physics"]["flow"]}}}
+                                   "flow": {"model": "flow.stokes2d", **data["physics"]["flow"], "traction": OPEN}}}
     del data["physics"]["cooling"]["flow"]["type"]
     r = solved(data)
     assert float(r.flow.volumetric_flow_rate_per_depth["left"]) == pytest.approx(-MEAN * (HEIGHT - 0.125), rel=1e-9)
