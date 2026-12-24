@@ -26,8 +26,9 @@ python -m simcase.studio            # then open http://127.0.0.1:8765/fit
    **Summary list (data.result)**, such as `derived.T`, whose entries the rows are, in order. `sigma` is on every row
    or on none.
 4. **Settings:** the level, forward or central differences, the number of starts (at most 4) and the most runs per
-   start (at most 400; by default the fit's 100 (n + 1), at most 400). **Strict** stops the fit at the first run
-   with a warning the document does not acknowledge (`fit(..., strict=True)`, `E-FIT-STRICT`); the spec the page
+   start (at most 400; by default the fit's 100 (n + 1), at most 400). **Strict** refuses a document with a warning
+   it does not acknowledge before any run, and stops the fit at the first run that raises one
+   (`fit(..., strict=True)`, `E-FIT-STRICT`); the spec the page
    sends then carries `"strict": true`, which the page takes out before the fit.
 5. **Fit.** Every edit is checked by the fit's own checks before a run; a refusal names the fit's path, its words
    and, for a CSV row, the CSV line (the row's line in the file, blank lines counted). One fit runs at a time, in a child process, serially;
