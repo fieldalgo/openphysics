@@ -482,6 +482,11 @@ heated by its current only. Undo restores them.*라는 알림과 함께 사라�
   `tangential_traction`(|t_t|, Pa), `slip`(|s|, m)이며 접촉 압력처럼 놓입니다. 값에는 쌍마다 계수, 고착·미끄럼 절점
   수, 고착 면적, 최대 접선 표면력과, 하중 계수마다 한 줄(뉴턴 반복 수, 상보성 잔차, 쌍별 접촉력과 고착·미끄럼 수)이
   더해집니다. 기록은 접촉 압력 옆에 접촉 상태를 둡니다. 마찰 없는 문서는 전처럼 답하고 기록합니다.
+- **대미끄러짐(`mechanics.contact3d`).** `sliding: "large"`인 문서는 마찰이 있든 없든 같은 실행 종류와 기록을 쓰며
+  `load_path`의 행을 따릅니다([대미끄러짐](mechanics_contact3d.md#대미끄러짐)). 마찰 없는 행은 활성 절점에서 상태 1,
+  그 밖에서 0이고 접선 표면력과 미끄럼이 없습니다. 단계 표에는 행마다 쌍별 접촉력과 강체 면의 평행 이동이 더해지고,
+  마찰 없는 실행이면 절점 열은 활성 절점 수입니다. 편집기는 `sliding`과 `load_path`를 쓰지 않습니다: 그런 문서는
+  **File › Open**으로 여십시오(예제 `sliding_block_on_plane.json`).
 - **재료 모형(`mechanics.hyperelasticity3d`).** `model`이 네오-후크(없음, 기본), 무니–리블린(`c01_fraction`, 0–1),
   오그던(`terms`: `weight`와 `exponent`의 항 1–6개, 가중치 × 지수 > 0)을 고릅니다. 값에 문서의 `model`이 더해집니다.
 - **같음.** 마찰 예제, 쌍 계수가 있는 같은 예제, 무니–리블린과 오그던 모형에서 경로는 같은 문서의 `simcase.run`·

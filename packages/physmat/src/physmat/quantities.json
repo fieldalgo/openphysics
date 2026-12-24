@@ -1066,8 +1066,8 @@
    "rank": ["vector"],
    "domain": null,
    "band": null,
-   "places": ["document", "api"],
-   "description": {"en": "Translation vector that maps one boundary onto another (a periodic pair).", "ko": "한 경계를 다른 경계로 옮기는 평행 이동 벡터(주기 쌍)."}
+   "places": ["document", "api", "result"],
+   "description": {"en": "Translation vector that maps one boundary onto another (a periodic pair), or a rigid contact surface's translation in a row of a load path.", "ko": "한 경계를 다른 경계로 옮기는 평행 이동 벡터(주기 쌍), 또는 하중 경로의 한 행에서 강체 접촉면의 평행 이동."}
   },
   "flow_direction": {
    "dimension": {},

@@ -1,12 +1,14 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""The Studio 3D frictional contact run (F1): what ``heat3d_runs`` adds for a ``mechanics.contact3d`` document
-with a Coulomb ``friction_coefficient`` (on the physics entry or on a pair).
+"""The Studio 3D contact run along a load path (F1): what ``heat3d_runs`` adds for a ``mechanics.contact3d``
+document with a Coulomb ``friction_coefficient`` (on the physics entry or on a pair) or with ``sliding: "large"``
+(frictionless or not).
 
 ``run_kinds`` gives such a document this answers module and the record format
-``mechanics-contact3d-friction-run-v1`` (``RunKind.variant``); a frictionless contact document keeps
+``mechanics-contact3d-friction-run-v1`` (``RunKind.variant``); a frictionless small-sliding contact document keeps
 ``contact3d_runs`` and ``mechanics-contact3d-run-v1``. The solve is ``simcase.solve_contact3d``, which runs the
-frictional path along the document's ``load_factors``.
+path along the document's ``load_factors`` or ``load_path`` rows. A frictionless large-sliding row has no
+tangential traction or slip: its state is 1 at the active nodes and 0 elsewhere, its traction and slip 0.
 
 - Load steps (``STEPS = True``): every field answer (surface, cut, probe, CSV) is of one converged load factor,
   ``step`` (1 to the number of factors; the last when absent). The engine keeps every field at every step:
@@ -71,6 +73,13 @@ def frictional(doc: dict) -> bool:
         isinstance(e, dict) and e.get("friction_coefficient") is not None for e in pairs.values())
 
 
+def load_path(doc: dict) -> bool:
+    """Whether a ``mechanics.contact3d`` document runs along a load path: with friction, or with large sliding."""
+    physics = doc.get("physics") if isinstance(doc, dict) else None
+    entries = [p for p in physics.values() if isinstance(p, dict)] if isinstance(physics, dict) else []
+    return frictional(doc) or (len(entries) == 1 and entries[0].get("sliding") == "large")
+
+
 def _von_mises(stress) -> np.ndarray:
     s = np.asarray(stress, dtype=np.float64)
     dev = s - np.trace(s, axis1=1, axis2=2)[:, None, None] * np.eye(3) / 3
@@ -121,11 +130,16 @@ def step_contact(result, k: int) -> dict:
     for c, pr in zip(result.engine.steps[k].contact, result.pairs):
         nodes = result.bodies[pr.slave[0]][1]
         parts["ids"].append(nodes[np.asarray(c.nodes, dtype=int)])
-        parts["state"].append(np.asarray(c.state))
         parts["pressure"].append(np.asarray(c.contact_pressure, dtype=float))
         parts["gap"].append(np.asarray(c.gap, dtype=float))
-        parts["traction"].append(np.asarray(c.tangential_traction, dtype=float).reshape(-1, 3))
-        parts["slip"].append(np.asarray(c.slip, dtype=float).reshape(-1, 3))
+        if hasattr(c, "state"):
+            parts["state"].append(np.asarray(c.state))
+            parts["traction"].append(np.asarray(c.tangential_traction, dtype=float).reshape(-1, 3))
+            parts["slip"].append(np.asarray(c.slip, dtype=float).reshape(-1, 3))
+        else:                                       # a frictionless large-sliding row
+            parts["state"].append(np.isin(np.asarray(c.nodes), np.asarray(c.active)).astype(np.int8))
+            parts["traction"].append(np.zeros((len(c.nodes), 3)))
+            parts["slip"].append(np.zeros((len(c.nodes), 3)))
 
     def cat(key, dtype, shape=(0,)):
         return np.concatenate(parts[key]).astype(dtype) if parts[key] else np.zeros(shape, dtype)

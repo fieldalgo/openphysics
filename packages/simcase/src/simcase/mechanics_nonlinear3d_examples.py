@@ -1,7 +1,7 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
 """The shipped nonlinear 3D solid examples (``examples/simcase/plasticity_*.json``, ``hyperelastic_*.json``,
-``contact_*.json``, ``finite_plasticity_*.json``), as
+``contact_*.json``, ``sliding_block_on_plane.json``, ``finite_plasticity_*.json``), as
 ``simcase.examples`` lists them."""
 
 PLASTICITY_BAR_CYCLE = {'openphysics': '0.3',
@@ -134,3 +134,32 @@ FINITE_PLASTICITY_CAVITY_BLOCK = {'openphysics': '0.3',
                       'prescribed_displacement': {'x1': {'x': '2 mm'}},
                       'load_factors': {'values': [0.25, 0.5, 0.75, 1]}}},
  'mesh': {'element_size': '8 mm'}}
+
+#: ``sliding_block_on_plane.json``: large sliding with Coulomb friction along a load path
+SLIDING_BLOCK_ON_PLANE = {'openphysics': '0.3',
+ 'name': 'Block pressed and slid one length on a rigid plane',
+ 'geometry': {'version': 1,
+              'components': {'block': {'dimension': '3d',
+                                       'length_unit': 'mm',
+                                       'domain': {'xmin': 0, 'xmax': 6, 'ymin': 0, 'ymax': 5, 'zmin': 0, 'zmax': 3},
+                                       'background': {'material': None},
+                                       'features': [{'name': 'block',
+                                                     'type': 'layers',
+                                                     'z0': 0,
+                                                     'layers': [{'name': 'body',
+                                                                 'thickness': 3,
+                                                                 'material': 'polymer'}]}]}}},
+ 'materials': {'polymer': {'youngs_modulus': '1 GPa', 'poisson_ratio': 0.3}},
+ 'physics': {'slide': {'type': 'mechanics.contact3d',
+                       'sliding': 'large',
+                       'friction_coefficient': 0.3,
+                       'prescribed_displacement': {'z1': {'x': '6 mm', 'y': '0 mm', 'z': '0 mm'}},
+                       'contact': {'base': {'slave': 'z0',
+                                            'rigid_plane': {'point': ['0 mm', '0 mm', '0 mm'], 'normal': [0, 0, 1]}}},
+                       'load_path': {'load_factor': {'values': [0, 0.25, 0.5, 0.75, 1]},
+                                     'translation': {'base': [['0 mm', '0 mm', '0.003 mm'],
+                                                              ['0 mm', '0 mm', '0.003 mm'],
+                                                              ['0 mm', '0 mm', '0.003 mm'],
+                                                              ['0 mm', '0 mm', '0.003 mm'],
+                                                              ['0 mm', '0 mm', '0.003 mm']]}}}},
+ 'mesh': {'element_size': '1 mm'}}

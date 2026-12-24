@@ -189,6 +189,7 @@ STRUCTURAL = {"triangles", "tetrahedra", "regions", "region_names", "triangle_re
               "mode_count_policy", "normalization", "search", "electric_field_location",
               "cavitated",   # the thin film documents' node flags, 0 or 1
               "contact_node_ids", "contact_pair_index", "contact_active", "contact_state", "contact_paired",
+              "contact_normal",   # mechanics.contact3d with friction: the nodal unit normal (a direction, no unit)
               "pairing_status",
               "ports", "element_order",   # em.driven3d's saved fields: the port names in order and the element order
               "member_connectivity", "member_of_element", "section_point_offsets",   # the frame documents' members
