@@ -3026,6 +3026,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Induction heating of a body of revolution (`em.induction_heating_axisymmetric`): not established: "the rod at 1 µm and 1 m radius against 1 mm at the same δ/a to 1e-9"
 
+### [em_magnetic3d.md](../packages/simcase/em_magnetic3d.md)
+
+- **Item** ([Large models](../packages/simcase/em_magnetic3d.md#large-models)): The estimate, against 0.7 to 1.5 times the measured peak on documents it was not fitted to: registered, not met. A first formula gave 2.17 times the peak on a flat slab. One with the flatness of the body gave 0.64 to 1.25 times on eight documents, two of them below 0.7: the fill of the factor jumps between close sizes of one shape, which the number of edges does not show. So a solve can run out of memory after a note, or rarely without one. The note's limit of 0.6 was chosen after these results and has not been checked on new documents.
+  - **Cause:** "the fill of the factor jumps between close sizes of one shape, which the number of edges does not show"
+  - **Next action:** not documented
+  - **Impact:** 3D magnetostatics and eddy currents (`em.magnetostatics3d`, `em.eddy_current3d`): not established: "against 0.7 to 1.5 times the measured peak on documents it was not fitted to"
+
 ### [em_moving_conductor3d.md](../packages/simcase/em_moving_conductor3d.md)
 
 - **Item** ([Validation](../packages/simcase/em_moving_conductor3d.md#validation)): Check: K4; Case: the sphere's loss against twice the closed-form loss of a sphere in a linear AC field at ω = Ω (a rotating field is two linear ones in quadrature); Gate: ≤ 2e-2 on L2, decreasing; Measured: −0.61, −1.18, −0.12 %; Verdict: value met; **registered, not met: not decreasing**
@@ -3052,13 +3059,6 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "the example's axis point is the origin"
   - **Next action:** not documented
   - **Impact:** 3D steady moving conductors (`em.moving_conductor3d`): not established: "J1 the axis point not converted from mm"
-
-### [em_magnetic3d.md](../packages/simcase/em_magnetic3d.md)
-
-- **Item** ([Large models](../packages/simcase/em_magnetic3d.md#large-models)): The estimate, against 0.7 to 1.5 times the measured peak on documents it was not fitted to: registered, not met. A first formula gave 2.17 times the peak on a flat slab. One with the flatness of the body gave 0.64 to 1.25 times on eight documents, two of them below 0.7: the fill of the factor jumps between close sizes of one shape, which the number of edges does not show. So a solve can run out of memory after a note, or rarely without one. The note's limit of 0.6 was chosen after these results and has not been checked on new documents.
-  - **Cause:** "the fill of the factor jumps between close sizes of one shape, which the number of edges does not show"
-  - **Next action:** not documented
-  - **Impact:** 3D magnetostatics and eddy currents (`em.magnetostatics3d`, `em.eddy_current3d`): not established: "against 0.7 to 1.5 times the measured peak on documents it was not fitted to"
 
 ### [em_transient_eddy2d.md](../packages/simcase/em_transient_eddy2d.md)
 
