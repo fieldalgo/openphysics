@@ -1,0 +1,90 @@
+# Cyclic symmetry: a wheel from one sector
+
+**English** | [한국어](../../locales/ko/pages/packages/galerkin/cyclic_symmetry3d.md)
+
+`galerkin.cyclic_symmetry3d` solves a body made of N equal sectors around an axis, such as a bladed disc or a flange, on the
+mesh of one sector. `solve_cyclic_elasticity_3d` gives the static displacement and stress, `solve_cyclic_modes_3d` the natural
+frequencies per harmonic index. Nothing is approximated by the symmetry: the result is that of the whole wheel meshed with N copies
+of the sector.
+
+```python
+import numpy as np
+
+from galerkin.cyclic_symmetry3d import WheelLoad3D, solve_cyclic_elasticity_3d, solve_cyclic_modes_3d
+from galerkin.mesh3d import Mesh3D, box_mesh
+from galerkin.quadratic_mesh3d import QuadraticMesh3D
+
+# One twelfth of a steel ring, radii 0.1 m and 0.2 m, 20 mm thick: x of the box becomes the radius, y the angle.
+box = box_mesh(0.1, np.pi / 6, 0.02, 4, 3, 1)
+r, angle = 0.1 + box.nodes[:, 0], box.nodes[:, 1]
+nodes = np.column_stack((r * np.cos(angle), r * np.sin(angle), box.nodes[:, 2]))
+sector = QuadraticMesh3D(Mesh3D(nodes, box.tets, tagged_faces=box.tagged_faces))
+bore = {(int(n), a): 0.0 for n in sector.boundary["x0"] for a in range(3)}
+wheel = dict(cut_faces=("y0", "y1"), sector_count=12, rotation_axis=(0, 0, 1), position=(0, 0, 0),
+             youngs_modulus=200e9, poisson_ratio=0.3, mass_density=7850.0, prescribed_displacement=bore)
+
+spin = solve_cyclic_elasticity_3d(sector, angular_velocity=1000.0,
+                                  wheel_load=WheelLoad3D(body_force_density=(0, -7850 * 9.81, 0)), **wheel)
+print(spin.harmonic_index)                       # [0 1]: spin in index 0, weight across the axis in index 1
+print(spin.displacement.shape)                   # (sector, node, xyz), global axes
+
+modes = solve_cyclic_modes_3d(sector, mode_count=2, **wheel)
+for n, copies, frequency in zip(modes.harmonic_index, modes.multiplicity, modes.frequency):
+    print(n, copies, frequency)                  # Hz
+whole = modes.wheel()                            # merged mesh of all sectors and its real modes
+```
+
+## Geometry
+
+- `cut_faces=(low, high)` are the tags of the two cut faces. The right-hand rotation by 360°/N about `rotation_axis` through `position`
+  (m) takes the low face to the high one, and the solid lies between them in that sense.
+- Nodes must match within 1e-9 of the wheel's diameter, and the triangles must be the same. Other meshes are refused with the
+  distance found. The faces may be curved.
+- A sector may reach the axis. Every node on the axis must then belong to both cut faces.
+- The mesh is a `Mesh3D` or a straight-sided `QuadraticMesh3D`. Linear tetrahedra lock in bending.
+
+## Harmonic index
+
+With α = 2π/N and R the rotation by α, the displacement of sector j in its own turned axes is a sum of parts w_n with
+
+    w_n(R x) = exp(i n α) R w_n(x)
+
+from the low to the high cut face, n = 0 … N/2. Each part is a separate problem. A cyclic load acts in index 0 only. The indices 0 and
+N/2 are real; every other index stands for two wheel modes of equal frequency (`multiplicity` 2).
+
+**The index is not always the number of nodal diameters.** Index n holds all waves with n, N − n, N + n, … periods around the wheel. With
+6 sectors, index 2 also holds waves with 4 and 8 periods.
+
+On the axis, index 0 leaves only the axial displacement free, index 1 only the transverse one, and higher indices nothing.
+
+## Loads and supports
+
+- `traction`, `body_force_density` and `prescribed_displacement` are given on the meshed sector, as for
+  [`solve_elasticity_3d`](elasticity3d.md), and turn with every copy. A constant `body_force_density` is therefore **not** gravity across the axis.
+- `angular_velocity` (rad/s) with `mass_density` adds the centrifugal force at the undeformed positions.
+- `wheel_load=WheelLoad3D(...)` adds a load that differs between sectors, in fixed global axes: one vector for all sectors (gravity), one
+  per sector `(N, 3)`, or for tractions a function of the points and outward normals.
+- A support on one cut face also acts on the matching node of the other, turned. Contradicting values are refused.
+- Statics refuses supports that leave a rigid motion free in an index that carries load. Modes accept them: rigid motions
+  come first, with frequency exactly 0, and count towards `mode_count`.
+
+## Results
+
+Static fields have the leading axis sector and are in global axes. Forces at a cut-face node are those of the whole wheel. Modes are
+complex amplitudes on the meshed sector with unit generalized mass of that sector; sector j moves by R^j Re(w exp(2πi n j/N)).
+`wheel()` returns the merged mesh, the map from sector nodes to wheel nodes and the fields on it. Its modes are real, with unit generalized
+mass of the whole wheel. Region interfaces are not copied to that mesh.
+
+## Validation
+
+**The acceptance criteria are registered but have not been run.** During development, a 4-sector ring and disc, linear and quadratic, agreed with the whole
+wheel to 4e-14 in static displacement, and the linear ones to 2e-14 in frequency. This shows consistency with the existing solvers, not
+accuracy against a closed form.
+
+## Limits
+
+- Linear elasticity, small displacements, no damping. Prestress and gyroscopic effects are not included.
+- No contact, bonds or links inside a sector, no hexahedra, and no cut faces with different meshes.
+- Two parts that share only nodes along a line can form a hinge. It is refused as a singular system.
+
+[Structural modes](structural_modes3d.md) · [Elasticity](elasticity3d.md) · [Substructuring](substructuring3d.md)

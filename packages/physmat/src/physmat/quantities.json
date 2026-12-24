@@ -5351,6 +5351,7 @@
    "menu": ["1/kg^(1/2)"],
    "kind": "ordinary",
    "rank": ["vector"],
+   "complex": true,
    "domain": null,
    "band": null,
    "places": ["result"],
