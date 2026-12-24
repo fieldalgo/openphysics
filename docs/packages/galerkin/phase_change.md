@@ -229,7 +229,9 @@ one material per mesh region (`mesh.regions`, `mesh.region_names`). `regions` ma
 
 `PhaseChangeRegionsHeatResult` has the one-material nodal fields. Two of them are mixture values at a shared node:
 `volumetric_enthalpy` is H̄, and `liquid_fraction` is the latent-heat-weighted mean over the node's regions with
-L > 0. `heat_flux` uses each triangle's own region. It adds, per region in mesh order (Nt, R):
+L > 0. For an isothermal region the side of its plateau is read from H̄: a node above the top is liquid and one below
+the bottom solid, also where its temperature rounds to the melting temperature itself (before this was read from
+the enthalpy, a node a few ulp above the plateau reported f = 0). `heat_flux` uses each triangle's own region. It adds, per region in mesh order (Nt, R):
 - `latent_heat_per_depth` = Σ_i w_i^r L_r f_r,i;
 - `sensible_heat_per_depth`, the region's stored heat minus its latent heat;
 - `melted_area` = Σ_i w_i^r f_r,i.
