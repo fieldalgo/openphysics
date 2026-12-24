@@ -14,6 +14,7 @@ import scipy.sparse as sp
 from scipy.sparse.linalg import splu
 from scipy.spatial import cKDTree
 
+from ._elimination import REPEATED_COUPLINGS, of_components
 from .core.checks import finite_scalar
 
 #: relative residual of the reduced system above which a solve is refused
@@ -53,13 +54,15 @@ def density_filter(centroids, areas, radius):
 
 
 class Problem:
-    """The fixed part of a minimum-compliance problem: element matrices, load, constraints, filter."""
+    """The fixed part of a minimum-compliance problem: element matrices, load, constraints, filter. nodes: those of a 3D
+    mesh, whose systems are then factored by ``_elimination``."""
 
     def __init__(self, element_matrices, dofs, load, fixed, centroids, areas, radius, base_modulus, ratio, exponent,
-                 what):
+                 what, nodes=None):
         self.k1, self.dofs, self.load = element_matrices, dofs, load
         self.n = len(load)
         self.free = np.setdiff1d(np.arange(self.n), fixed)
+        self.dissected = None if nodes is None else of_components(nodes, self.free, REPEATED_COUPLINGS, definite=True)
         m = dofs.shape[1]
         self._rows = np.repeat(dofs, m, axis=1).ravel()
         self._cols = np.tile(dofs, (1, m)).ravel()
@@ -86,8 +89,12 @@ class Problem:
         rhs = self.load[self.free]
         try:
             # the reduced stiffness is symmetric positive definite: a minimum-degree ordering of A^T + A with
-            # diagonal pivots fills about 40% less than the default COLAMD on 3D meshes (3x faster to factor)
-            solution = splu(reduced, permc_spec="MMD_AT_PLUS_A", options={"SymmetricMode": True}).solve(rhs)
+            # diagonal pivots fills about 40% less than the default COLAMD on 3D meshes (3x faster to factor), and
+            # dense fronts, made once for the pattern (``_elimination``), take a fraction of that
+            lu = None if self.dissected is None else self.dissected(splu, reduced)
+            if lu is None:
+                lu = splu(reduced, permc_spec="MMD_AT_PLUS_A", options={"SymmetricMode": True})
+            solution = lu.solve(rhs)
         except RuntimeError as exc:
             raise ValueError(f"singular constrained {self.what} system") from exc
         scale = max(float(np.linalg.norm(rhs)), np.finfo(float).tiny)
