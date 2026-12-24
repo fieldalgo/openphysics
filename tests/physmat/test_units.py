@@ -1134,11 +1134,12 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-EXPOSURE-MESH of the moisture documents (an uptake the mesh does not resolve yet): 279 and 183 until then.
     # W-CELL-MESH of the homogenization documents (a cell too coarse for its tensor): 280 and 184 until then.
     # W-THERMAL-RUNAWAY of the steady Joule documents (no steady state at the voltage or current): 281 and 185 until then.
-    # W-REGION-COVERED and I-SHAPE-CLIPPED (a 2D shape larger than its domain): 282, 186 and 38 until then.
-    assert len(codes) == 284
+    # W-REGION-COVERED, I-REGION-COVERED and I-SHAPE-CLIPPED (a 2D shape larger than, or as large as, its domain): 282, 186
+    # and 38 until then.
+    assert len(codes) == 285
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 58
     assert sum(1 for c in codes.values() if c["severity"] == "warning") == 187
-    assert sum(1 for c in codes.values() if c["severity"] == "info") == 39
+    assert sum(1 for c in codes.values() if c["severity"] == "info") == 40
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
         assert c["en"] and c["ko"]

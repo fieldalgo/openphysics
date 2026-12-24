@@ -6,6 +6,7 @@ import json
 import re
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 from simcase import Document, DocumentError, run
@@ -92,6 +93,25 @@ def test_heat_that_enters_and_leaves_through_one_face_is_counted_both_ways():
     del slab["physics"]["heat"]["thermal_conductivity"], slab["physics"]["heat"]["prescribed_temperature"]
     slab["mesh"] = {"element_size": "2 mm"}
     assert through(slab) == pytest.approx([10, 10], rel=1e-5)
+
+
+def test_radiation_across_a_cavity_is_not_heat_through_the_boundary():
+    """A hot and a cold side, and a hole whose faces radiate to each other: what enters at one side leaves at the other,
+    and the exchange in the hole is not added to it."""
+    size = {"xmin": 0, "xmax": 40, "ymin": 0, "ymax": 40}
+    block = {"openphysics": "0.3", "name": "cavity", "materials": {"brick": {"thermal_conductivity": "0.5 W/(m K)"}},
+             "geometry": {"version": 1, "components": {"c": {
+                 "dimension": "2d", "length_unit": "mm", "depth": None, "domain": size, "background": {"material": "brick"},
+                 "features": [{"name": "hole", "type": "rect", "x": 10, "y": 10, "w": 20, "h": 20, "material": None}]}}},
+             "physics": {"heat": {"type": "thermal.steady2d", "prescribed_temperature": {"left": "600 K", "right": "400 K"},
+                                  "enclosure_radiation": {"outer": {"emissivity": 0.8, "ambient_temperature": "300 K"}}}},
+             "mesh": {"element_size": "2 mm"}}
+    result = run(Document.from_dict(block), verbose=False)
+    into, out = through(block)
+    exchange = np.asarray(result.solution.outward_enclosure_radiative_heat_rate_per_depth)
+    held = np.asarray(result.solution.reaction_heat_rate_per_depth)
+    assert exchange[exchange > 0].sum() > 0.02 * into
+    assert into == pytest.approx(held[held > 0].sum(), rel=1e-5) and out == pytest.approx(into, rel=1e-3)
 
 
 def test_a_source_on_a_material_name_lists_the_regions():

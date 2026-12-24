@@ -233,7 +233,8 @@ geometry (length_unit mm): 40 mm x 20 mm = 0.04 m x 0.02 m; depth per metre (nul
 | `W-CELSIUS-AS-KELVIN` | 다른 절대 온도가 250 K 이상인데 K나 mK로 쓴 절대 온도가 150 K 미만 |
 | `E-TEMPERATURE-NONPOSITIVE` | 과도 3D 결과의 풀이 온도가 0 K 이하. 돌려주기 전에 `physics.<name>`에서 거부하며, 메시지는 가장 낮은 값, 그 시각, 그 절점 위치를 알림(유한하지 않은 온도는 그 전에 `E-CONTRACT`로 거부) |
 | `W-PHASE-STEP` | 한 걸음 안에서 절점(영역 형식에서는 녹는 영역의 절점)의 5 %보다 많이 완전 고체에서 완전 액체로(또는 그 반대로) 바뀌거나, 녹는 재료의 10 %보다 많이 녹거나 언 `thermal.phase_change2d` 결과. `study.time`에서, 가장 나쁜 걸음의 끝 시각과 비율, 한계를 넘은 걸음 수를 밝힘([상변화](thermal_phase_change2d.md#결과)) |
-| `W-REGION-COVERED` | 2D 사각형이 도메인 밖으로 나가면서 도메인을 모두 덮어, 배경이나 재료가 다른 앞선 모양이 하나도 남지 않음. 그 모양의 경로에서 이름을 대며, 형상이나 구성 요소의 `accept`로 인정함. 도메인에서 끝나는 사각형은 알리지 않음 |
+| `W-REGION-COVERED` | 도메인보다 큰 2D 모양이 도메인을 모두 덮어, 배경이나 재료가 다른 앞선 모양, 구멍이 하나도 남지 않음. 그 모양의 경로에서 이름을 대며, 형상이나 구성 요소의 `accept`로 인정함. 여러 모양이 함께 덮는 것은 알리지 않음 |
+| `I-REGION-COVERED` | 도메인과 꼭 같은 크기의 사각형이 그렇게 덮음. 일부러 그랬을 수 있어 알림으로만 함 |
 | `I-SHAPE-CLIPPED` | 2D 사각형이나 사다리꼴이 도메인 밖으로 나가 도메인에서 잘림. 그 모양의 경로에서 모양과 도메인의 범위를 함께 알림. 대칭면에서 일부러 자르는 일이 많은 원과 다각형은 알리지 않음 |
 | `I-LAYER-CLIPPED` | `layers` 피처 하나뿐인 3D 구성 요소에서 `domain`이 층 안이나 층 앞에서 끝남. 그 층의 경로에서, 층의 높이와 남은 두께, 도메인의 높이를 알림([두 경로](geometry_document.md)) |
 | `I-CIRCLE-SIDES` | 기하 영역에서 메시한 문서에서, `mesh.element_size`가 반지름의 0.74배보다 커서 온전하거나 잘린 원의 변이 가장 적은 16개뿐임. `mesh.element_size` 경로에서 원마다 한 번, 변이 늘기 시작하는 크기와 함께 알림([넘기기](geometry_engine.md#meshine-넘기기)) |
