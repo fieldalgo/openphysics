@@ -104,12 +104,12 @@ class Nearest:
     A box is ruled out for a point when its distance less ``margin`` is above a distance already computed. The margin
     bounds how far a computed distance can lie below the true one: the rounding of a triangle's barycentric coordinates
     grows as (longest side times the point's distance)² over the squared area, so a needle keeps a wide margin and a
-    triangle without area is never ruled out."""
+    triangle without area is never ruled out. ``between`` is called before every POINTS points: it may raise to stop."""
 
-    def __init__(self, tri):
+    def __init__(self, tri, between=lambda: None):
         from scipy.spatial import cKDTree
 
-        tri = np.asarray(tri, dtype=float)
+        tri, self.between = np.asarray(tri, dtype=float), between
         self.corners = [[tri[:, k, i].copy() for i in range(3)] for k in range(3)]
         self.boxes = _Boxes(tri)
         self.near = cKDTree(np.concatenate([tri.mean(axis=1), tri.reshape(-1, 3)]))      # a first triangle for a point
@@ -129,6 +129,7 @@ class Nearest:
         return np.concatenate([self._some(x[lo:lo + POINTS]) for lo in range(0, len(x), POINTS)] or [np.zeros(0)])
 
     def _some(self, x):
+        self.between()
         first = self.near.query(x)[1]
         x, m = [x[:, i].copy() for i in range(3)], len(self.corners[0][0])
         best = self._measure(x, np.arange(len(first)), np.where(first < m, first, (first - m) // 3))

@@ -49,7 +49,18 @@ _tasks_lock = threading.Lock()
 
 
 class Cancelled(Exception):
-    """The request's process was killed by ``cancel``."""
+    """The request's process was killed by ``cancel``, or the run it works for was cancelled."""
+
+
+#: the run (``cad_runs.Run``) whose thread this is, set by ``cad_runs``; None in a request and in a child process
+current_run = contextvars.ContextVar("openphysics_cad_run", default=None)
+
+
+def stop_if_cancelled():
+    """Raise ``Cancelled`` when the run this thread works for was cancelled; for a computation in the server itself."""
+    run = current_run.get()
+    if run is not None and run.cancelled:
+        raise Cancelled(run.id)
 
 
 def cancelled():
@@ -97,7 +108,12 @@ def run_process(args, *, input, timeout, env):
     ``subprocess.TimeoutExpired`` at the limit (the group killed), ``Cancelled`` when the task was stopped, and
     ``subprocess.CalledProcessError`` on a non-zero exit. The caller keeps its own slot and releases it.
 
-    A request without a task (no header) runs exactly as before, through ``subprocess.run``."""
+    A request without a task (no header) runs exactly as before, through ``subprocess.run``. A run's process (its
+    model's replay, its mesher, its steady heat) is held by the run instead, as its solve child is, so that
+    cancelling the run ends it: it starts under the lock the cancel takes, so a cancelled run starts none."""
+    run = current_run.get()
+    if run is not None:
+        return _run_process_of(run, args, input, timeout, env)
     task = current_task.get()
     if task is None:
         return subprocess.run(args, input=input, capture_output=True, timeout=timeout, check=True, env=env)
@@ -125,6 +141,23 @@ def run_process(args, *, input, timeout, env):
             if _tasks.get(task) is process:
                 del _tasks[task]
             _cancelled_tasks.discard(task)
+
+
+def _run_process_of(run, args, input, timeout, env):
+    with run.lock:
+        stop_if_cancelled()
+        process = run.process = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                                 env=env)
+    try:
+        out, err = process.communicate(input, timeout=timeout)
+    except BaseException:                                   # the limit too: no process outlives its run
+        process.kill()
+        process.communicate()
+        raise
+    stop_if_cancelled()
+    if process.returncode:
+        raise subprocess.CalledProcessError(process.returncode, args, out, err)
+    return subprocess.CompletedProcess(args, 0, out, err)
 
 
 def cancel(task):
