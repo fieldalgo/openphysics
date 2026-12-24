@@ -189,6 +189,15 @@ def warn_skin_depth(doc, table, frequency):
                 f"the region an element_size of {depth / 2:.3g} m or less"))
 
 
+def with_skin_depth_warnings(doc, mesh, tables, frequency):
+    """``doc``, or a copy of it with ``W-SKIN-DEPTH`` when a region needs it: a finding of a run belongs to its result only."""
+    table = skin_depth_table(mesh, tables, frequency)
+    if any(ratio < 1 for _depth, _size, ratio in table.values()):
+        doc = doc.copy()
+        warn_skin_depth(doc, table, frequency)
+    return doc
+
+
 def skin_summary(table) -> dict:
     """The summary's ``skin_depth`` object: null depths at 0 Hz."""
     from .results_common import value_object as vo

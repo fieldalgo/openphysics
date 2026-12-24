@@ -54,6 +54,10 @@ L(H)이고, 항목 (i, j)는 코일 j에 1 A를 흘릴 때 코일 i의 전압입
 (`result.matrix`)를 그대로 담습니다. 0 Hz에서 R = 0이고 L은 정자기 인덕턴스입니다. 권선 도선 자체의
 저항은 모델에 없습니다.
 
+**표피 깊이와 메시.** 전도 영역의 표면에서 표피 깊이마다 요소가 하나보다 적으면(가장 높은 주파수에서) `W-SKIN-DEPTH`로 경고합니다. 이때 저항이 너무 작게
+나옵니다. 규칙과 규칙이 보지 못하는 것은 [`em.eddy_current2d`](em_eddy_current2d.md)와 같습니다. `mesh.element_size`에서 `accept`하며, `--strict`는
+3으로 끝납니다.
+
 **파일**(`simcase run`, `result.save`): `summary.json`(결과 형식 `simcase-em-eddy-axisymmetric-result/1`),
 `log.txt`, `model.json`, `fields.npz`(메시, 주파수, 세 행렬. 각각 요약의 `field_units`와 `field_shapes`가 설명하고, 코일 이름은 요약의 `coils`. 장은 없음)와 배치 `em-eddy-axisymmetric-z-v1`의
 `impedance.json`(주파수마다 Z[i][j]를 `{re, im}`로, R과 L)과 `impedance.csv`(주파수와 코일 쌍마다 한 행:
