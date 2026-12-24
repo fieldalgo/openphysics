@@ -123,10 +123,10 @@ as thick, 1e-5 from its first resonance, by up to 7 %, and closer to it or on lo
 
 Every frequency is now judged by the stresses and flux densities of the elements, taken from differences to each element's first
 node. When the correction they still ask for is at most 1e-8 of the largest displacement and of the largest potential, the
-solution is returned as solved. A displacement or potential that is zero but for rounding, such as the potential between two
+solution is returned as solved. Otherwise it is corrected with the same factor (a few steps of GMRES) until it settles. The
+frequency is refused when rounding can still move the solution by more than 1e-6 of itself. A displacement or potential that is zero but for rounding, such as the potential between two
 shorted electrodes under uniaxial stress, is compared with 1e-3 of what the electric field or the strain would cause across
-one element. Otherwise it is corrected with the same factor (a few steps of GMRES) until it settles. The
-frequency is refused when rounding can still move the solution by more than 1e-6 of itself.
+one element.
 
 Criteria registered on 2026-12-24 before the implementation, for clamped bars of a coupled material, 5 to 5000 (P1) and 5 to 300
 (P2) times as long as thick, with 1 V and an end load, their electrodes shorted or open, mechanical loss factors 0, 1e-8 and
@@ -135,7 +135,7 @@ kernels, against the same mesh with element forces in 80-bit arithmetic:
 
 | Check | Criterion | Measured |
 |---|---|---|
-| Error of displacement, potential and charge | `<= 1e-6` | **registered, not met**: the 3832 accepted solves with a reference were within 1.9e-7 (127 more had none), but one of 1506 in an independent review was 1.3e-6 off, a P2 bar of ratio 168 at 1.6e-7. The charge was judged on shorted electrodes; an open one has none. Where the parts of an electrode's charge nearly cancel, compare it with the sum of their sizes: against the small total it can be 0.3 % off. Before, 816 of the same displacements were more than 1 % off |
+| Error of displacement, potential and charge | `<= 1e-6` | **registered, not met**: the 3832 accepted solves with a reference were within 1.9e-7 (127 more had none), but 4 of 2299 in an independent review were 1.1e-6 to 2.9e-6 off. The charge was judged on shorted electrodes; an open one has none. Where the parts of an electrode's charge nearly cancel, compare it with the sum of their sizes: against the small total it can be 0.3 % off. Before, 816 of the same displacements were more than 1 % off |
 | Refusals up to 1000 thicknesses, 1e-4 or more from the resonance | none | met; one of the 3960 solves was refused, a P2 bar of ratio 100 at 1e-7 |
 | Solutions without a correction | same bits | met |
 | Solves of the existing tests | none corrected | **registered, not met**: 9 of 1982, whose measured correction was 1.1e-8 to 2.0e-7, at a thousandth of the resonance |
