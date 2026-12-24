@@ -80,12 +80,15 @@ def solve(data):
     with warnings.catch_warnings(record=True) as python:
         warnings.simplefilter("always")
         result = run(Document.from_dict(copy.deepcopy(data)), verbose=False)
-    assert not [w for w in python if "tetrahedra" in str(w.message)]        # the document's diagnostic is the only one
+    # the document's diagnostic is the only one; the engine's own LockingWarning, of the solution, is recorded and given again
+    assert not [w for w in python if "tetrahedra" in str(w.message) and w.category.__name__ != "LockingWarning"]
     return result
 
 
 def found(result):
-    return [d for d in result.doc.diagnostics if d.code in (P1, P2)]
+    """What the check of the mesh said before the solve. The estimates from the solution have the same code and other words
+    (test_stiff_cells_diagnostic.py, test_dynamic_locking_diagnostic.py)."""
+    return [d for d in result.doc.diagnostics if d.code in (P1, P2) and d.path == "mesh.element_size" and "stress jumps" not in d.message]
 
 
 @pytest.mark.parametrize("kind", FIRST_ORDER)

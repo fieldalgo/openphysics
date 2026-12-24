@@ -169,11 +169,12 @@ def solved_in_a_child() -> dict:
     inlet = ("W-PRESCRIBED-FLOW", "physics.f.prescribed_velocity.z0")
     coarse = ("W-CELLS-ACROSS", "mesh.element_size")
     spare = ("W-MAGNITUDE", "materials.spare.mass_density")
+    uptake = ("W-EXPOSURE-MESH", "mesh.element_size")
     return {"thermal.transient3d": (heavy(heat), [spare]),
             STOKES: (heavy(ordered_duct("walls first", "2 mm")), [spare, coarse, inlet]),
             NAVIER_STOKES: (heavy(ordered_duct("walls first", "2 mm", NAVIER_STOKES)), [spare, coarse, inlet]),
-            "moisture.transient3d": (heavy(package(DIFFUSION)), [spare]),
-            "mechanics.hygrothermal3d": (heavy(package(STRESS)), [spare]),
+            "moisture.transient3d": (heavy(package(DIFFUSION)), [spare, uptake]),
+            "mechanics.hygrothermal3d": (heavy(package(STRESS)), [spare, uptake, ("W-P1-LOCKING", "mesh.element_size")]),
             "mechanics.explicit_dynamics3d": (heavy(example("explicit_bar_impact")), [spare]),
             "em.moving_conductor3d": (heavy(example("moving_conductor3d_plate_under_coil")), [spare]),
             "mechanics.prestressed_modes3d": (heavy(example("prestressed_modes_tension_bar")), [spare]),
@@ -267,7 +268,8 @@ def test_a_moisture_run_keeps_its_warnings(client, kind):
     doc = moisture(kind)
     engine = simcase.run(Document.from_dict(copy.deepcopy(doc)), verbose=False)
     expected = run_warnings.of_diagnostics(engine.summary()["diagnostics"])
-    assert {w["code"] for w in expected} == {"W-STEP-UNBOUNDED", *(["W-MAGNITUDE"] if "hygro" in kind else [])}
+    assert {w["code"] for w in expected} == {"W-STEP-UNBOUNDED", "W-EXPOSURE-MESH",
+                                             *(["W-MAGNITUDE", "W-P1-LOCKING"] if "hygro" in kind else [])}
     assert record(client, "model3d", doc)["warnings"] == expected
 
 

@@ -539,7 +539,7 @@ def _check_time_step(doc, inputs, result) -> None:
     error = 0.0
     for _name, spec in [*conductors, *coils]:
         by_current = "current" in spec
-        drive = spec["current" if by_current else "voltage"]
+        drive = spec.get("current", spec.get("voltage"))                     # a port of a circuit has neither
         if not isinstance(drive, dict) or drive.get("waveform") != "sine":
             continue
         if second_order:

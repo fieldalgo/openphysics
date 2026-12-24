@@ -78,7 +78,7 @@ The geometry, [mesh routes](thermal_steady3d.md#mesh-routes) and boundary names 
   the swelling, its forces and its curvature come out too high: 1 mm of compound (D = 1e-12 m²/s) with four elements
   through the thickness takes up 2.1 times the true amount in the first hour, 26 % too much in six and 7 % in 24.
   The run warns with `W-EXPOSURE-MESH`. It names the study times, estimates the excess and gives the element size for the
-  first of them, 0.6 √(D t) with the smallest D among the regions that matter. For very early times that size can be out
+  first of them, 0.6 √(D t) with the smallest D among the regions that matter. Of a coefficient of three values the one normal to the exposed face counts. For very early times that size can be out
   of reach; do not use those times then. `accept` acknowledges it.
 - **Boundaries.** An outer face without a humidity is sealed (`I-DEFAULT-BOUNDARY`). A name acts on its faces of permeable
   regions; a name whose faces are all impermeable is refused. Two names that share nodes must give them one value.

@@ -26,7 +26,7 @@ from galerkin.slender_solid3d import (CoarseThinPlateWarning, LinearTetrahedraLo
 from galerkin.structural_connections3d import (DistributingLink, PointMass, PointSpring, PretensionSection, RigidLink,
                                                solve_connected_elasticity_3d, solve_connected_modes_3d)
 from galerkin.structural_harmonic3d import solve_structural_harmonic_3d
-from galerkin.structural_modes3d import solve_structural_modes_3d
+from galerkin.structural_modes3d import LockingWarning, solve_structural_modes_3d
 from galerkin.structural_transient3d import solve_structural_transient_3d
 from galerkin.thermoelasticity3d import ThermoelasticOperator3D, solve_thermoelasticity_3d
 from galerkin.transient_thermoelasticity3d import solve_thermoelasticity_history_3d
@@ -205,15 +205,22 @@ def arrays(result):
 OWN = {"modes", "prestressed modes", "modes without a prestress"}
 
 
+def judged_by_shape(raised):
+    """Without the ``LockingWarning`` that dynamics and buckling also give, from their solution (test_dynamic_locking.py)."""
+    return [w for w in raised if not issubclass(w.category, LockingWarning)]
+
+
 @pytest.mark.parametrize("name", [name for name in SOLVERS if name not in OWN])
 def test_every_solver_warns_once_where_it_is_called_and_gives_the_same_arrays(name, monkeypatch):
     mesh = box(0.05, 0.01, 0.01, 10, 2, 2)
     clamp = hold(mesh, 0, 0.0)
     with pytest.warns(LinearTetrahedraLockingWarning, match="too stiff in bending.*at least 6 across") as raised:
         warned = SOLVERS[name](mesh, clamp)
+    raised = judged_by_shape(raised)
     assert len(raised) == 1 and raised[0].filename == __file__
     with warnings.catch_warnings():
         warnings.simplefilter("error")
+        warnings.simplefilter("ignore", LockingWarning)
         with slender_solids_reported():
             plain = SOLVERS[name](mesh, clamp)
         SOLVERS[name](mesh, hold(mesh, 2, 0.0))             # held on its base: nothing bends

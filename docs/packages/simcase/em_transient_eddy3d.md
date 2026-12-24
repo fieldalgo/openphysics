@@ -88,7 +88,7 @@ in a coil the loss is then up to 2θ²/3 high with `bdf2`, and the voltage up to
 `backward_euler` the loss in the metal is then up to 0.84θ off, unless the metal is the driven wire alone (θ/2). A run warns with `W-TIME-STEP` (at
 `study.time`; `--strict` ends with 3, and `physics.<name>.accept` acknowledges it) when this is above 0.05 for a
 drive, and says how many steps to take: 23 a period with `bdf2`, and with `backward_euler` 63 for a current and 106 for a voltage. No constant is
-fitted. Other drives are not judged, and the first periods after rest are not either.
+fitted. Other drives and the sources of a `circuit` are not judged, and the first periods after rest are not either.
 
 | Judged on 60 new documents, 8 to 100 steps a period, against the same mesh at 240 steps | Threshold | Measured |
 |---|---|---|
