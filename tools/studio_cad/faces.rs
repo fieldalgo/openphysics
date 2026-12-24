@@ -130,6 +130,19 @@ pub fn combine(target: &Solid, tool: &Solid, op: BoolOp, code: &'static str) -> 
 /// [`combine`]; with `strict` false a cut or intersection whose tool misses the body is not
 /// `apart` but applied as it is (a pattern copy, version 8 section 4).
 pub fn combine_with(target: &Solid, tool: &Solid, op: BoolOp, code: &'static str, strict: bool) -> Result<Solid, Error> {
+    combined(target, tool, op, code, strict, &Body::validity)
+}
+
+/// What is wrong with a body as a solid, empty when it is sound: [`Body::validity`], or nothing asked ([`unchecked`]).
+pub type Soundness<'a> = dyn Fn(&Body) -> Vec<String> + 'a;
+
+/// The [`Soundness`] of a step whose last result the caller checks: a check measures the body's whole volume.
+pub fn unchecked(_: &Body) -> Vec<String> {
+    Vec::new()
+}
+
+/// [`combine_with`], its result checked by `faults`.
+pub fn combined(target: &Solid, tool: &Solid, op: BoolOp, code: &'static str, strict: bool, faults: &Soundness<'_>) -> Result<Solid, Error> {
     let failed = |e: String| refuse(code, "kernel", format!("The CAD kernel refused the operation: {e}"));
     let apart = || refuse(code, "apart", "The tool does not meet the body.");
     if strict
@@ -145,7 +158,7 @@ pub fn combine_with(target: &Solid, tool: &Solid, op: BoolOp, code: &'static str
             _ => refuse(code, "empty", "The result is empty."),
         });
     };
-    let invalid = body.validity();
+    let invalid = faults(&body);
     if !invalid.is_empty() {
         return Err(failed(invalid.join("; ")));
     }
