@@ -13,29 +13,24 @@ galerkin의 [3D 준정전 해석](../galerkin/electroquasistatic.md)입니다. *
   "name": "Conductance and capacitance of two electrodes between grounded plates (3D)",
   "geometry": {"version": 1, "components": {"cell": {
     "dimension": "3d", "length_unit": "mm",
-    "domain": {"xmin": -6, "xmax": 6, "ymin": -4, "ymax": 4, "zmin": -4, "zmax": 4},
+    "domain": {"xmin": -6, "xmax": 6, "ymin": -3, "ymax": 3, "zmin": -4, "zmax": 4},
     "background": {"material": "liquid"},
     "features": [
-      {"name": "near_west", "type": "box", "xmin": -3.7, "xmax": -1.3, "ymin": -1.2, "ymax": 1.2,
-       "zmin": -1.2, "zmax": 1.2, "material": "liquid", "element_size": "0.2 mm"},
-      {"name": "near_east", "type": "box", "xmin": 1.3, "xmax": 3.7, "ymin": -1.2, "ymax": 1.2,
-       "zmin": -1.2, "zmax": 1.2, "material": "liquid", "element_size": "0.2 mm"},
-      {"name": "west_electrode", "type": "sphere", "cx": -2.5, "cy": 0, "cz": 0, "r": 1, "material": null},
-      {"name": "east_electrode", "type": "sphere", "cx": 2.5, "cy": 0, "cz": 0, "r": 1, "material": null}]}}},
+      {"name": "west_electrode", "type": "sphere", "cx": -3, "cy": 0, "cz": 0, "r": 2, "material": null},
+      {"name": "east_electrode", "type": "sphere", "cx": 3, "cy": 0, "cz": 0, "r": 2, "material": null}]}}},
   "materials": {"liquid": {"relative_permittivity": 80, "electrical_conductivity": "0.01 S/m"}},
   "physics": {"field": {
     "type": "em.electroquasistatic3d",
     "frequency": {"unit": "Hz", "values": [1000, 1000000]},
     "prescribed_electric_potential": {"west_electrode": "1 V", "east_electrode": "-1 V", "z0": "0 V", "z1": "0 V"},
     "admittance_matrix": {"ground": ["z0", "z1"]}}},
-  "mesh": {"element_size": "1 mm"},
+  "mesh": {"element_size": "0.33 mm"},
   "study": {"type": "single"}
 }
 ```
 
-이것은 `examples/simcase/em_electrode_pair3d.json`입니다. `near_` 상자 둘은 요소를 작게 한 액체입니다. 전체를 1 mm로 하면
-구가 부피의 12.7 %를 잃고(`W-CURVED-VOLUME`), 전극 하나의 컨덕턴스가 가장 고운 메시(절점 41,392개)의 값보다 8.5 % 큽니다. 여기서는
-1.3 % 큽니다. `examples/simcase/em_charging_layered_plate3d.json`은 2D 예제의 두 층
+이것은 `examples/simcase/em_electrode_pair3d.json`입니다. 절점은 16,373개이고 20초쯤 걸립니다. 0.27 mm 요소(절점 27,968개)와 견주면 전극 하나의 컨덕턴스는
+0.2 %, 두 전극 사이의 컨덕턴스는 0.3 % 큽니다. 0.55 mm 요소로는 0.8 %와 1.6 % 크고 `W-FIELD-RESOLUTION`이 납니다. `examples/simcase/em_charging_layered_plate3d.json`은 2D 예제의 두 층
 이완을 판으로 푼 것입니다.
 
 ## 2D와 다른 점
@@ -49,6 +44,9 @@ galerkin의 [3D 준정전 해석](../galerkin/electroquasistatic.md)입니다. *
 - **`W-QUASISTATIC`**은 자기장을 정확히 구하지 못해 어림합니다. 이어진 전도 영역을 한 몸으로 보고, 단자 전력에서 차지하는 몫에
   ωμ0|σ − iωε|D²/3을 곱합니다. D는 경계 상자에서 전류에 수직인 가장 긴 변입니다. 한쪽 끝에서 먹이는 전극 사이의 층에는 맞고
   고리에는 너무 크므로 «up to»라고 알립니다.
+- **`W-FIELD-RESOLUTION`**: 동심 구에서 어림은 0.8 % 넘는 오차의 0.5~2.3배였습니다. 상자에 구가 한둘
+  있는 거친 문서 11개에서는 전극이면 1.2~4.2배, 손실 물체이면 0.3배까지 작았습니다. 굽은 물체의 부피가 평평한 면 때문에 줄어드는 것은 어림에 없습니다.
+  검토한 문서 40개에서는 어림이 훨씬 클 때도 있었습니다. 0.8 % 틀린 것에 54 %, 2.4 % 틀린 것에 40 %였습니다. 절점 41,000개에서 풀이 자체의 1.1배 시간이 들었습니다.
 - **영역 이름**: 압출로 만든 메시에서는 영역이 재료의 이름을 가집니다.
 
 ## 크기
