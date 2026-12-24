@@ -207,6 +207,11 @@ Notes:
   functions only, so on one mesh the ε → 0 limit is not the Boussinesq engine's discrete system. With that term left
   out (a diagnosis, not the model) the departures are 1.24e-5, 3.48e-6, 1.05e-6. The registered "the same mesh cancels
   the discretization error" does not hold for this term; the offset 2.4e-5 is of the discretization's size.
+  Measured post hoc at the smallest ε, 0.005, on two meshes: the departure falls from 2.38e-5 on 1/16 to 1.45e-6 on
+  1/32, an observed order of 4.0 in h, and it does not fall with ε (order 0 in ε): a discretization floor, not a
+  model departure. Without the term it is 1.05e-6 and 6.9e-7. On 1/32 the ε ladder gives 8.58e-6, 5.6e-7, 1.45e-6,
+  not monotone: there the floor is still of the size of the ε² departure at the smallest ε, with the opposite sign.
+  To close V5 the floor must lie well below the ε² departure: a finer mesh than 1/32 at these ε, or larger ε.
 - **V2b on 32 × 32, registered, not met.** The last three residuals 4.2e-6, 3.2e-10, 2.7e-16 give 1.47: the last is
   at the rounding of the rows, which a quadratic step from 3.2e-10 would undershoot. The triple before gives 1.70.
   The Jacobian is exact to V2a's 1e-9.
