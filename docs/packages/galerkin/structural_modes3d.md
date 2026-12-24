@@ -57,8 +57,7 @@ The difference is mesh error; it halves from 40 to 80 cells. Against eigenvalues
 residual that rounding happens to leave, and that differs: the estimates differ by up to 50 %, and at a ratio of 1000 by 0.85 % against 1.01 %, so that
 the warning can depend on the unit. No bar in the table was accepted in one unit and refused in another.
 
-Four-node tetrahedra are too stiff for a slender or thin solid: with fewer than 6 across the thickness, deflections come out
-too small and frequencies too high, and the solver [warns](slender_solid3d.md).
+Ten-node tetrahedra that are too long for a thin plate are too stiff as well, and the solver [warns](slender_solid3d.md).
 
 ## Cantilever verification
 
