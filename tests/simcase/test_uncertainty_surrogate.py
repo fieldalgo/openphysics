@@ -274,7 +274,16 @@ def test_p3s_in_4096_draws():
 
 def test_p3c_a_square_of_a_centred_normal_is_refused():
     s = uncertainty(spec([("x", normal(0.0, 1.0))]), model=lambda v: {"y": v["x"] ** 2}).surrogate["y"]
-    assert s == {"withheld": driver.FLAT_WORDS}
+    assert s == {"withheld": driver.NO_SLOPE_WORDS}                     # it varies, but has no slope at 0
+
+
+def test_no_slope_at_the_mean_is_not_called_constant():
+    # 1/(1 + x^2) at its peak varies at the steps but has no slope there; a constant output keeps the flat words
+    s = uncertainty(spec([("x", normal(0.0, 1.0))]), model=lambda v: {"y": 1 / (1 + np.asarray(v["x"]) ** 2)}).surrogate["y"]
+    assert s == {"withheld": "the output has no slope at the inputs' means, so the delta method cannot estimate its "
+                             "spread; sample the inputs"}
+    s = uncertainty(spec([("x", normal(0.0, 1.0))]), model=lambda v: {"y": 0 * np.asarray(v["x"]) + 2.5}).surrogate["y"]
+    assert s == {"withheld": "the output does not vary at the surrogate's points"}
 
 
 def test_p3x_an_interaction_along_the_gradient_is_flagged_by_the_direction_alone():
@@ -847,7 +856,7 @@ def held_out(k, centred):
     y = f(truth)
     mean, true_sd = float(y.mean()), float(y.std())
     if "withheld" in s:
-        return "withheld", True
+        return "withheld", False                 # no number and no flag warning
     ratio, bias = s["std"] / true_sd, (s["mean"] - mean) / true_sd
     if abs(ratio - 1) <= 0.05 and abs(bias) <= 0.05:
         kind = "gentle"
@@ -877,11 +886,21 @@ def judge(counts, group):
         verdict.append(g_flag <= 0.10 * g_n + 3 * math.sqrt(0.09 * g_n))
     else:
         print(f"H1 {group}: registered, not decidable ({g_n} gentle)")
-    if s_n >= 20:
-        verdict.append(s_n - s_flag <= 0.05 * s_n + 3 * math.sqrt(0.0475 * s_n))
+    # H2 by the strict reading: a withheld surrogate gives no flag warning, so its function counts as a missed severe
+    w_n = counts.get("withheld", [0, 0])[0]
+    n, missed = s_n + w_n, s_n - s_flag + w_n
+    bound = 0.05 * n + 3 * math.sqrt(0.0475 * n)
+    if n >= 20:
+        verdict.append(missed <= bound)
+        print(f"H2 {group}: {missed} of {n} severe missed against {bound:.2f}: "
+              f"{'met' if missed <= bound else 'registered, not met'}")
+        if w_n:
+            b_out = 0.05 * s_n + 3 * math.sqrt(0.0475 * s_n)
+            print(f"H2 {group}, post hoc readings: withheld outside the classes {s_n - s_flag} of {s_n} against "
+                  f"{b_out:.2f}; withheld as flagged severe {s_n - s_flag} of {n} against {bound:.2f}")
     else:
-        print(f"H2 {group}: registered, not decidable ({s_n} severe)")
-    return verdict
+        print(f"H2 {group}: registered, not decidable ({n} severe)")
+    return verdict, (missed, n, round(bound, 2))
 
 
 @pytest.mark.parametrize("centred", [False, True], ids=["A", "B"])
@@ -892,4 +911,10 @@ def test_held_out_default_30_reported(centred):
 @pytest.mark.slow
 @pytest.mark.parametrize("centred", [False, True], ids=["A", "B"])
 def test_held_out_300(centred):
-    assert all(judge(held_out_counts(range(300), centred), "AB"[centred]))
+    verdict, h2 = judge(held_out_counts(range(300), centred), "AB"[centred])
+    if centred:
+        # group B, H2 by the strict reading: registered, not met (11 withheld counted as missed); H1 is met
+        assert h2 == (11, 69, 8.88) and verdict == [True, False]
+        print("H2 B: registered, not met (11 of 69 against 8.88)")
+    else:
+        assert all(verdict)

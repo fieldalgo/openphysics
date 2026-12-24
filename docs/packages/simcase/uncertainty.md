@@ -263,7 +263,10 @@ runs, and Sobol indices, Morris screening and exceedance are refused, since they
   - a step outside the input's open support: a lognormal with h σ ≥ mean, a uniform for h ≥ √3, or a bounded family
     stepped past a bound;
   - a failed surrogate run (listed in `failures`);
-  - an output that does not vary at the points, by main's round-off rule.
+  - an output that does not vary at the points, by main's round-off rule ("the output does not vary at the
+    surrogate's points");
+  - an output that varies but has no slope at the centre ("the output has no slope at the inputs' means, so the
+    delta method cannot estimate its spread; sample the inputs").
 - **Flagged.** The surrogate is flagged when any of these reasons holds. A zero numerator gives 0.
 
   | Reason | Quantity | Flagged when |
@@ -393,7 +396,7 @@ kernels gave the same verdict. The tests are in `tests/simcase/test_uncertainty_
 | P5+ | x³, exp at h = 0.1, the 20-input sum | flagged | met |
 | H4 | the slab: q, k lognormal 0.05, 0.02 and L uniform(9.5, 10.5) mm; k lognormal 0.6 | gentle not flagged, severe flagged, classes from the closed forms | SD ratio 0.9992, bias −0.007 SD, not flagged; 1.2312, −0.459 SD, flagged: met |
 | U20 check | the 20-input sum with a design (registered); Σ (x_i + 0.04 x_i²) (post hoc) | the mean disagrees | both met; only the post hoc case tells the floors 0.1 and 0.1 √d apart |
-| H1, H2, H3 | 300 held-out functions per group: A (random centres) and B (centres 0) | flagged gentle ≤ 0.10 N + 3 √(0.09 N); unflagged severe ≤ 0.05 N + 3 √(0.0475 N); middle reported | A: gentle 4 of 85 flagged, severe 0 of 68 missed, middle 114 of 147 flagged: met. B: gentle 5 of 88, severe 0 of 58, middle 119 of 143; 11 withheld: met |
+| H1, H2, H3 | 300 held-out functions per group: A (random centres) and B (centres 0) | flagged gentle ≤ 0.10 N + 3 √(0.09 N); unflagged severe ≤ 0.05 N + 3 √(0.0475 N); middle reported | A: gentle 4 of 85 flagged, severe 0 of 68 missed, middle 114 of 147 flagged: met. B: gentle 5 of 88 flagged, met; **H2: 11 of 69 severe missed against 8.88 (the 11 withheld count as missed), registered, not met**; middle 119 of 143 |
 | P7, P7t, P7g | 4 X1 + 2 X2 + X3; a tie; the g-function | shares 1e-9, S_i within 0.01, order; "not separated"; G3's order | met |
 | P8 | 200 random linear models | 1e-9 | met |
 | P9–P14 | failed runs, the support, units, reproducibility, the stored v1 record (sha256 `5475a6da…`), resume, strict | as stated | met |
@@ -403,7 +406,7 @@ P3s, why the SD misses 2 % at N = 512, R = 4: the estimate's random error at tha
 
 P6, why one unflagged model disagrees: P5's seed 16 has an off-diagonal B term that no axis step and not the output's direction see, so the delta SD is 0.920 of the samples' while every curvature ratio stays below 0.1. The repaired flag does not change this: measured again after the repair, the SD ratio is 0.920.
 
-The held-out withheld cases: all 11 are in group B, with every term 1/(1 + x²). At centre 0 that term's slope is 0, so the linear SD is 0 and the surrogate is withheld. Amendment 3b counts them outside the classes; counted as severe misses instead, group B would miss 11 of 69 against a bound of 8.88.
+H2 in group B, why it misses its bound: all 11 withheld functions are in group B, with every term 1/(1 + x²). At centre 0 that term's slope is 0, so the linear SD is 0 and the surrogate is withheld, with no flag warning. The registration did not say how a withheld surrogate counts, so the strict reading decides: each is a severe function missed, 11 of 69 against 8.88. Two other readings, post hoc and not the verdict: withheld left out of the classes, 0 of 58 against 7.88; withheld counted as flagged, 0 of 69 against 8.88.
 
 ## Limits
 
@@ -415,8 +418,8 @@ The held-out withheld cases: all 11 are in group B, with every term 1/(1 + x²).
   For Y = X1 + X2 X3 with standard normal inputs, J = (1, 0, 0) and every ratio is 0: the surrogate is not flagged,
   and its SD is 1 against the true √2 (registered as gate P3y).
 - **A zero slope at the centre.** When every input's slope is 0 at the centre (an even function such as 1/(1 + x²)
-  at its peak), the linear SD is 0 and the surrogate is withheld with "the output does not vary at the surrogate's
-  points", although the output does vary there: sample the inputs.
+  at its peak), the linear SD is 0 and the surrogate is withheld with "the output has no slope at the inputs' means,
+  so the delta method cannot estimate its spread; sample the inputs". No flag warning is given for it.
 - **Skewed inputs.** The bias and inflation ratios assume symmetric inputs; for skewed ones they are estimates, and
   the sentences say so.
 - **Correlation.** Correlated inputs are refused, for sampling and for the surrogate alike.
