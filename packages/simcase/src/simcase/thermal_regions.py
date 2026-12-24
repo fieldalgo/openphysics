@@ -1207,6 +1207,8 @@ def run_region_thermal(doc, verbose=True, *, mesh_limits=None, prepared=None, el
     t_solve = time.perf_counter()-t0
     if doc.canonical_json(separators=(',', ':')) != calculation_json:
         raise ValueError('thermal calculation inputs changed during the solve')
+    from . import source_resolution
+    source_resolution.flag(doc, mesh, arguments, solution.temperature)
     fixed = np.array(list(kwargs['dirichlet']), dtype=int)
     G = views.heat_field(solution, 'outward_prescribed_heat_rate_per_depth')
     C = views.heat_field(solution, 'outward_convective_heat_rate_per_depth')
