@@ -29,7 +29,7 @@ import numpy as np
 
 __all__ = ["boxes_of_triangles", "brute_force_pairs", "points_in_boxes"]
 
-#: candidate pairs tested at once, about 0.1 GB: one table of all of them took 7 GB for two graded balls
+#: candidate pairs tested at once, about 0.1 GB: one table of all of them took 5.25 GB for two graded balls
 CANDIDATES = 2**20
 
 
