@@ -9,7 +9,11 @@
    "tests/galerkin/test_richards_convergence.py::test_aw2s_charnyis_bracket_at_160_by_80": 5.7,
    "tests/galerkin/test_richards_convergence.py::test_aw3_the_printed_dam[180x120]": 22.5,
    "tests/galerkin/test_richards_convergence.py::test_aw3_the_printed_dam[90x60]": 3.3,
-   "tests/galerkin/test_richards_convergence.py::test_aw5_a_rising_tailwater": 1.7
+   "tests/galerkin/test_richards_convergence.py::test_aw5_a_rising_tailwater": 1.7,
+   "tests/simcase/test_richards2d_recheck_references.py::test_the_recheck_references_reproduce": 84.0
+  },
+  "other_tests_seconds": {
+   "tests/simcase/test_richards2d_recheck_references.py": 0.0
   },
   "listed_below_the_limit": {
    "tests/galerkin/test_richards_convergence.py::test_ae4p_under_picard": "a slow case of the atmospheric gates (a finer level, the Picard runs, the rain pulse and the printed dam), moved out of the default run so that test_richards_atmospheric.py stays within its time",
