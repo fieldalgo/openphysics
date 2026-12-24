@@ -3,7 +3,7 @@
 // Only the server caches volume meshes. A document change invalidates the current view.
 import {meshBlock} from './workspace-cad-selection.mjs';
 import {refusalText} from './workspace-cad-boundaries.mjs';
-import {cadRefusal} from './workspace-cad-ko.mjs';
+import {cadRefusal,cadMeshCount} from './workspace-cad-ko.mjs';
 
 /** Whether two documents differ at most in their imports' display keys, name and appearance (version 16
  * section 4.1): such a change touches no face, condition or mesh key. */
@@ -15,8 +15,11 @@ export function sameApartFromDisplay(a,b){
 export function createCadMeshControls(){
  let onSize=null;
  let current=null,size='2',tolerance='',generation=0,result=null,busy=false,visible=false,error='',errorFaces=null;
+ // version 16 section 21.2: the last count before meshing ({verdict?, en, ko}), and whether one is being asked
+ let counted=null,counting=false,countTicket=0;
  function clear(){
   generation++;result=null;busy=false;visible=false;error='';errorFaces=null;
+  countTicket++;counted=null;counting=false;
  }
  function reset(h=2,t=null){current=null;size=String(h);tolerance=t===null||t===undefined?'':String(t);clear();}
  // a rename or recolour of an import (version 16 section 4.1, display only) keeps the mesh shown
@@ -33,13 +36,37 @@ export function createCadMeshControls(){
   if(v6){
    tolLabel.textContent=word('Curve tolerance (mm, optional) ','곡선 허용오차 (mm, 선택) ');
    tol.type='number';tol.step='any';tol.name='curve-tolerance-mm';tol.value=tolerance;tolLabel.append(tol);
-   tol.oninput=()=>{tolerance=tol.value;if(result||busy||error){clear();ctx.render();ctx.$('cad-mesh-form')?.querySelector('[name=curve-tolerance-mm]')?.focus();}};
+   tol.oninput=()=>{tolerance=tol.value;stale();if(result||busy||error){clear();ctx.render();ctx.$('cad-mesh-form')?.querySelector('[name=curve-tolerance-mm]')?.focus();}};
   }
   const go=document.createElement('button');go.id='cad-mesh-generate';go.disabled=busy;
   go.textContent=busy?word('Meshing…','메시 생성 중…'):word('Generate tetrahedra','사면체 메시 생성');
   const status=document.createElement('p');status.setAttribute('role','status');status.textContent=error;
+  // version 16 section 21.2: count the tetrahedra at the fields' settings, meshing nothing; a field changed since makes
+  // the count stale, so it is taken away
+  const countButton=document.createElement('button');countButton.type='button';countButton.id='cad-mesh-count';countButton.disabled=busy||counting;
+  countButton.textContent=counting?word('Counting…','세는 중…'):word('Count tetrahedra','사면체 세기');
+  const countLine=document.createElement('p');countLine.id='cad-mesh-count-result';countLine.setAttribute('role','status');
+  if(counted){countLine.textContent=word(counted.en,counted.ko);if(counted.verdict)countLine.dataset.verdict=counted.verdict;}
+  const stale=()=>{if(counted||counting){countTicket++;counted=null;counting=false;countLine.textContent='';delete countLine.dataset.verdict;
+   countButton.disabled=busy;countButton.textContent=word('Count tetrahedra','사면체 세기');}};
+  countButton.onclick=async()=>{
+   const blocked=meshBlock(doc);
+   if(blocked){countLine.textContent=refusalText(blocked,word);return;}
+   const h=input.valueAsNumber,t=v6&&tol.value!==''?tol.valueAsNumber:null;
+   if(!(h>0)){countLine.textContent=word('Enter a positive size.','양수 크기를 입력하세요.');return;}
+   if(t!==null&&!(t>0&&t<=h)){countLine.textContent=word('Provide a curve tolerance in mm that is positive and at most the target size.','곡선 허용오차(mm)는 0보다 크고 목표 요소 크기 이하인 값으로 입력하세요.');return;}
+   const ticket=++countTicket;counting=true;counted=null;ctx.render();
+   try{
+    const reply=await ctx.request('/api/model3d/cad/count',{doc,h_mm:h,...(t===null?{}:{curve_tolerance_mm:t})});
+    if(ticket!==countTicket)return;
+    counted=reply?.ok?cadMeshCount(reply):null;
+    if(!counted){const e=refusalError(reply??{},doc,word('Counting failed.','세지 못했습니다.'),word,h);counted={en:e.message,ko:e.message};}
+   }catch(e){if(ticket===countTicket){const stopped=e?.code==='CAD_CANCELLED'?cadRefusal({code:e.code,params:e.params},doc):null;
+    counted=stopped??{en:e.message,ko:e.message};}}
+   finally{if(ticket===countTicket){counting=false;ctx.render();}}
+  };
   input.oninput=()=>{
-   size=input.value;
+   size=input.value;stale();
    if(result||busy||error){
     clear();ctx.render();ctx.$('cad-mesh-form')?.querySelector('input')?.focus();
    }
@@ -67,7 +94,7 @@ export function createCadMeshControls(){
     const stopped=e?.code==='CAD_CANCELLED'?cadRefusal({code:e.code,params:e.params},doc):null;error=stopped?word(stopped.en,stopped.ko):e.message;}}
    finally{if(ticket===generation){busy=false;ctx.render();}}
   };
-  form.append(heading,label,...(v6?[' ',tolLabel]:[]),go,status);inspector.append(form);
+  form.append(heading,label,...(v6?[' ',tolLabel]:[]),go,' ',countButton,status,countLine);inspector.append(form);
   const show=error&&select?refusalFacesButton(errorFaces,select,word):null;if(show){show.id='cad-mesh-refusal-faces';form.append(show);}
   if(!result)return null;
   const {stats,reused}=result;
