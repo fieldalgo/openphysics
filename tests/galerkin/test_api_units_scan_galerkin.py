@@ -1795,6 +1795,20 @@ def _structural_modes_hex_3d():
         k: data[k] for k in ("mesh", "youngs_modulus", "poisson_ratio", "prescribed_displacement")})
 
 
+def _displacement_gradients_hex_3d():
+    from galerkin.hexahedra import box_hex_mesh, displacement_gradients_hex_3d
+    mesh = box_hex_mesh([0, 1], [0, 1], [0, 1])
+    return displacement_gradients_hex_3d, dict(mesh=mesh, displacement=[[0.0, 0.0, 1e-3 * x] for x in mesh.nodes[:, 0]])
+
+
+def _large_deflection_hex_3d():
+    from galerkin.hexahedra import estimate_large_deflection_hex_3d
+    _, data = _elasticity_hex_3d()
+    mesh = data["mesh"]
+    return estimate_large_deflection_hex_3d, dict(displacement=[[1e-3 * z, 0.0, 0.0] for z in mesh.nodes[:, 2]], **{
+        k: data[k] for k in ("mesh", "youngs_modulus", "poisson_ratio", "prescribed_displacement")})
+
+
 def _laminated_shell():
     import numpy as np
     from galerkin.laminated_plate import OrthotropicPly
@@ -3657,6 +3671,8 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.hexahedra:solve_elasticity_hex_3d": _elasticity_hex_3d,
                 "galerkin.hexahedra:solve_thermoelasticity_hex_3d": _thermoelasticity_hex_3d,
                 "galerkin.hexahedra:solve_structural_modes_hex_3d": _structural_modes_hex_3d,
+                "galerkin.hexahedra:displacement_gradients_hex_3d": _displacement_gradients_hex_3d,
+                "galerkin.hexahedra:estimate_large_deflection_hex_3d": _large_deflection_hex_3d,
                 "galerkin.shell:solve_shell": _shell,
                 "galerkin.shell:planar_shell_mesh": _planar_shell_mesh,
                 "galerkin.shell:solve_laminated_shell": _laminated_shell,
