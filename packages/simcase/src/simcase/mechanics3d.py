@@ -1870,10 +1870,16 @@ def _solve_elastic(doc, mesh, route, built, t_mesh, verbose, direct=None):
     nonfinite = (f"physics.{name}: the elastic solve is not finite; check youngs_modulus, the traction, the "
                  "gauge_pressure and the body_force_density")
     tightened, solve_mesh, tied = None, mesh, fixed
+    seen = []                                       # what note_cells reports: the solve asks before the check that this makes needless
+
+    def is_small(moved):
+        seen.append(_small_strain.large(mesh.nodes, mesh.tets, moved))
+        return seen[0] is None
     try:
         if model is None:
             solid = solve_elasticity_3d(load_mesh, traction=traction or None,
-                                        direct_fallback=direct_fallback(mesh) if direct is None else direct, **kwargs)
+                                        direct_fallback=direct_fallback(mesh) if direct is None else direct,
+                                        estimate_large_deflection=_small_strain.judged(kwargs) and is_small, **kwargs)
         else:
             tightened, solid = connected.solve_static(doc, model, kwargs, nonfinite)
             supports, solve_mesh = model.by_key, model.mesh
@@ -1895,6 +1901,9 @@ def _solve_elastic(doc, mesh, route, built, t_mesh, verbose, direct=None):
     if not finite:
         _refuse(nonfinite, f"physics.{name}", "E-DOMAIN")
     t_solve = time.perf_counter() - t0
+    asked = solid.large_deflection if model is None else None           # the solve with bolts or links knows no such estimate
+    if asked is not None and asked.second_solve:
+        t_solve -= asked.wall_time                         # reported by itself
     _check_solved(name, solid, tied, _load_scale(solve_mesh, solid))
     if model is None:                               # neither plasticity3d nor the hexahedra take an orthotropic material
         _stiff_cells.note(doc, solve_mesh, solid, kwargs, "mesh.element_size",
@@ -1902,10 +1911,13 @@ def _solve_elastic(doc, mesh, route, built, t_mesh, verbose, direct=None):
                           _unlocked(doc))
     else:
         connected.note_stiffness(doc, model, kwargs, tightened, solid, _unlocked(doc))
-    _small_strain.note_cells(doc, solve_mesh.nodes, solve_mesh.tets, solid.displacement)
+    if not seen:
+        _small_strain.note_cells(doc, solve_mesh.nodes, solve_mesh.tets, solid.displacement)
+    elif seen[0] is not None:
+        _small_strain.note(doc, *seen[0])
     # the second solve of the deformed body knows no bolts or links
     checked = {} if model is not None else _small_strain.note_stretching(doc, mesh, solid.displacement, kwargs,
-                                                                         direct_fallback=direct_fallback(mesh))
+                                                                         found=asked, direct_fallback=direct_fallback(mesh))
     held = connected.support_faces(doc, mesh, built, axes, model) if p.get("joints") else []
     joints = connected.joint_states(p, load_mesh, solid, held, traction) if model is None else (
         connected.joint_states(p, solve_mesh, solid, held, model.traction, model.touched, tightened))
