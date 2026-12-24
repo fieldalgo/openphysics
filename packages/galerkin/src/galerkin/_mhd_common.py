@@ -40,6 +40,12 @@ NEWTON_STEPS = 25
 TOLERANCE = 1e-12
 STAGNATION = (5, 0.9)
 REFINEMENT_STEPS = 2
+#: the last correction of the velocity over the velocity, above which rounding has taken a motion that a weak current alone resists:
+#: the answer is then wrong by up to some 25 times as much
+LOST = 3e-4
+#: viscous and magnetic forces below this many times the loads are the rounding of a liquid at rest: a motion that a weak current alone
+#: resists would make them larger by the inverse of its resistance, 1e8 and more
+AT_REST = 1.0
 #: S/(sigma L), L the body's extent, above which a wall between electrodes loses its charge balance to rounding: it
 #: passes 1e-9 of the largest face current at about 1e10, and the solve fails at 1e12
 MAX_JOINING_RATIO = 1e8
@@ -743,6 +749,7 @@ class _Coupled:
         self.reduce = coo_array((np.ones(len(rows)), (rows, index[rows])), shape=(len(index), self.traces)).tocsr()
         self.linear = (flow.viscous+electric.uu).tocsr()
         self.places = None
+        self.lost = 0.0                      # the last correction of the velocity over the velocity, in the last solve
 
     def residual(self, u, p, gauge, trace, convection, load=None):
         """The residuals of momentum, continuity, gauge and charge, and the largest of them over its own scale."""
@@ -786,11 +793,13 @@ class _Coupled:
         if solve is not None:
             x = solve(right)
             for step in range(REFINEMENTS[1]):
-                x += solve(right-system@x)
+                correction = solve(right-system@x)
+                x += correction
                 residual = row_residual(system, x, right)
                 if step+1 >= REFINEMENTS[0] and residual <= RESIDUAL or not np.isfinite(residual):
                     break
             if residual <= RESIDUAL:
+                self._keep(correction, x)
                 return x
         if system.shape[0] > PIVOTING_LIMIT:
             raise ValueError(f"the solve without pivoting leaves a residual of {residual:.1e} (limit {RESIDUAL:g}), "
@@ -799,6 +808,23 @@ class _Coupled:
                              "coarsen the mesh")
         ordering.used, ordering.failed = PIVOTING, residual
         return None
+
+    def _keep(self, correction, x):
+        n = len(self.flow.free)
+        self.lost = float(np.max(abs(correction[:n]), initial=0.0)/max(np.max(abs(x[:n]), initial=0.0), np.finfo(float).tiny))
+
+    def refuse_lost(self, u):
+        """ValueError when the velocity is known to a few digits at most: a rigid motion that a weak current alone resists takes
+        them. A liquid at rest, whose velocity is rounding itself, is not judged."""
+        f, e = self.flow, self.electric
+        if not self.lost > LOST:
+            return
+        moving = float(np.max(abs(self.linear)@abs(u)))
+        if moving > AT_REST*float(np.max(abs(f.load)+abs(e.load_u)+abs(self.linear)@abs(f.values)+abs(e.ut)@abs(e.given))):
+            raise ValueError(
+                f"the current that alone holds the fluid as a whole is too weak: the velocity conditions leave it free to move, and the solve "
+                f"loses its velocity in rounding (the last correction still changed it by {self.lost:.1e} of itself). Hold it somewhere with "
+                "prescribed_velocity (a wall, an inflow or a symmetry plane), or through electrodes or conducting walls")
 
     def solve(self, matrix, load):
         f, e = self.flow, self.electric
@@ -821,7 +847,9 @@ class _Coupled:
             solve = _bordered(system, continuity, gauge_row, isinstance(e, SpanwiseField) and self.traces == 1)
             x = solve(right)
             for _ in range(REFINEMENT_STEPS):
-                x += solve(right-system@x)
+                correction = solve(right-system@x)
+                x += correction
+            self._keep(correction, x)
         if not np.all(np.isfinite(x)):
             raise ValueError("the coupled flow and current system is singular or ill-conditioned")
         a, b = len(free), len(free)+B.shape[0]
@@ -863,14 +891,22 @@ def _rounding(residual):
             "depends on the magnetic field and the mesh")
 
 
-def solve_coupled(flow, electric, *, initial_velocity=None):
+def solve_coupled(flow, electric, *, initial_velocity=None, loose=False):
+    """``_iterate``; where a current alone holds the fluid as a whole (``loose``), an answer that lost its velocity in rounding is refused."""
+    coupled = _Coupled(flow, electric)
+    solution = _iterate(coupled, initial_velocity)
+    if loose:
+        coupled.refuse_lost(solution[0])
+    return solution
+
+
+def _iterate(coupled, initial_velocity):
     """Picard, then Newton, on velocity, pressure and trace together: (u, p, trace, history).
 
     The current is part of every linear system. A force taken from the last step's current would diverge at
     large interaction parameters.
     """
-    coupled = _Coupled(flow, electric)
-    history = []
+    flow, history = coupled.flow, []
     if initial_velocity is None:
         u, p, gauge, trace = coupled.solve(coupled.linear, flow.load)
         if flow.oseen is None:
