@@ -350,6 +350,6 @@ def test_the_command_line_prints_it_and_strict_stops_unless_it_is_accepted(tmp_p
         path.write_text(json.dumps(doc), encoding="utf-8")
         assert main(["run", str(path), "--out", str(tmp_path / str(accept)), "--strict"]) == code
         printed = capsys.readouterr()
-        assert printed.out.count("warning W-CONVECTION-CORNER at") == 1
+        assert printed.out.count("warning W-CONVECTION-CORNER at") == (0 if accept else 1)      # an accepted one is in the log only
         assert ("W-CONVECTION-CORNER" in printed.err) != accept
-        assert ("Acknowledged: a coarse look" in printed.out) == accept
+        assert ("Acknowledged: a coarse look" in (tmp_path / str(accept) / "log.txt").read_text(encoding="utf-8")) == accept
