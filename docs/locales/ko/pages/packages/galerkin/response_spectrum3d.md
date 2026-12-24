@@ -89,6 +89,8 @@ u_r = (K⁻¹ M r − Σ φᵢ Γᵢ / ωᵢ²) a₀를 구한다. 그 응력, �
 - `missing_mass_change`: 빠진 질량을 a₀ 대신, 구한 가장 높은 모드보다 위에서 가장 높은 Sa로 볼 때. 상한이다. 양의 a₀가
   없으면 None.
 - `close_modes_change`: 같은 모드를 SRSS 대신 CQC로 조합할 때. CQC 결과이면 None.
+- `rigid_range_change`: 그 진동수부터 위로 Sa가 a₀의 5 % 안에 머무는 모드와 빠진 질량을 부호대로 더하고, 나머지 모드와는
+  SRSS로 더할 때. 그 구간의 몫이 둘보다 적으면 None. 그런 모드의 수는 `rigid_modes`이다.
 
 가장 큰 방향의 20 %에 못 미치는 방향은 견주지 않는다.
 
