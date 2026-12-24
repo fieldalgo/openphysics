@@ -1191,10 +1191,12 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # Newton direction): 274, 58 and 179 until then.
     # W-PHASE-BOUNDS of thermal.phase_change3d (a temperature outside the start, prescribed and ambient range): 276 and
     # 223 until then.
-    assert len(codes) == 327
+    # 180 until then.
+    # I-PHASE-CONDUCTION-ONLY of thermal.phase_change3d (a melt modelled by conduction alone): 327 and 43 until then.
+    assert len(codes) == 328
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 60
     assert sum(1 for c in codes.values() if c["severity"] == "warning") == 224
-    assert sum(1 for c in codes.values() if c["severity"] == "info") == 43
+    assert sum(1 for c in codes.values() if c["severity"] == "info") == 44
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
         assert c["en"] and c["ko"]
