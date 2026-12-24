@@ -34,6 +34,7 @@ CODES = {
     "NegativeConcentrationWarning": "W-NEGATIVE-CONCENTRATION",
     "PhaseFieldLengthScaleWarning": "W-LENGTH-SCALE",
     "PhaseFieldResolutionWarning": "W-RESOLUTION",
+    "PlasticLockingWarning": "W-P1-LOCKING",
     "RotorStepWarning": "W-ROTOR-STEP",
     "StaticFamilyNearCutoffWarning": "W-STATIC-MODES",
     "StepHalvesWarning": "W-STEP-HALVES-DISAGREE",
