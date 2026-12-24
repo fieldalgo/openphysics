@@ -3491,7 +3491,7 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # the rigid response of a response spectrum adds rigid_response_coefficient (api, result): 857 and 1146 until then.
     assert units.quantity("rigid_response_coefficient").places == ("api", "result")
     # simcase's mechanics.vibroacoustic_exterior3d documents add 4 bases: 889 and 1194 until then.
-    assert len(units._ENTRIES) == 1014 and len(names) == 1344
+    assert len(units._ENTRIES) == 1018 and len(names) == 1348
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
