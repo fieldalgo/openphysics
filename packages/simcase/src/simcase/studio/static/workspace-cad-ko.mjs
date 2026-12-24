@@ -1135,7 +1135,7 @@ export function assemblyRefusalText({code, params = {}} = {}) {
  * not set here. Null for a reply without a count.
  */
 /**
- * Version 16 sections 21 and 21.3: what lowers a count, from the keys a count, an elements refusal, the mesher's cap and
+ * Version 16 sections 21 and 21.4: what lowers a count, from the keys a count, an elements refusal, the mesher's cap and
  * the memory refusal carry: `held` where small features set the count (tetrahedra at least FEATURE_BOUND times the
  * volume term) and they are not thin walls (graded_share, where given, at least TOLERANCE_SHARE), with its sentence;
  * `tolerance`, where the curve tolerance is named, the sentence of a larger one (twice the present one where that is at
@@ -1170,7 +1170,7 @@ export function cadMeshCount(r = {}) {
   const margin = ok(r.margin) ? r.margin : 1;
   const hint = countHint(r);
   if (r.whole === false || r.estimate > r.limit) {
-    // version 16 section 21.3: a larger size counted within the limit at the margin, else the curve tolerance where
+    // version 16 section 21.4: a larger size counted within the limit at the margin, else the curve tolerance where
     // curved surfaces set the count
     const size = ok(r.suggested_h_mm) && ok(r.suggested_estimate) ? r.suggested_h_mm : null;
     const next = size !== null
@@ -1185,7 +1185,7 @@ export function cadMeshCount(r = {}) {
   if (most <= r.limit)
     return {verdict: 'fits', en: `${at[0]}counted about ${n(r.estimate)} tetrahedra, limit ${n(r.limit)}. Expected to fit the element limit: even ${mm(margin)} times the count, the most a mesh has had over its count, is within it. Meshing time, mesh quality and the run's memory are checked when it runs.`,
       ko: `${at[1]}사면체를 약 ${nk(r.estimate)}개로 셉니다, 한도 ${nk(r.limit)}개. 요소 한도 안에 들 것으로 봅니다: 메시가 센 수보다 가장 많았던 ${mm(margin)}배를 해도 한도 안입니다. 메시 생성 시간, 메시 품질, 실행의 메모리는 실행할 때 검사합니다.`};
-  // version 16 section 21.3: what lowers the count, by section 21's rule, and that meshing tells
+  // version 16 section 21.4: what lowers the count, by section 21's rule, and that meshing tells
   const lower = hint.tolerance ? [hint.tolerance[0], hint.tolerance[1]]
     : Number.isFinite(r.tetrahedra) && Number.isFinite(r.volume_tetrahedra) ? [' A larger mesh size lowers the count.', ' 메시 크기를 키우면 셈이 줄어듭니다.'] : ['', ''];
   return {verdict: 'maybe', en: `${at[0]}counted about ${n(r.estimate)} tetrahedra, limit ${n(r.limit)}. The mesh may still exceed the element limit: a mesh can have up to ${mm(margin)} times its count, about ${n(most)} here.${lower[0]} Generating the mesh tells for sure.`,
@@ -1658,7 +1658,7 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {k
           : pair(`Second-order elements would need about ${has ? `${n(p.estimate)} unknowns, more than the ${n(p.limit)} the solver takes` : 'more unknowns than the solver takes'}. Use a larger mesh size or element order 1.`,
             `2차 요소로는 미지수가 ${has ? `약 ${nk(p.estimate)}개로, 풀이기가 받는 ${nk(p.limit)}개를 넘습니다` : '풀이기가 받는 수를 넘습니다'}. 메시 크기를 키우거나 요소 차수를 1로 하세요.`, false);
       // version 12: the calibrated memory estimate, in MB
-      // version 16 section 21.3: the memory refusal carries the count's keys, worded by the same rule
+      // version 16 section 21.4: the memory refusal carries the count's keys, worded by the same rule
       if (p.reason === 'memory') {
         const lead = [`Solving this model would need more memory than the server allows for one run${has ? ` (about ${n(p.estimate)} MB, limit ${n(p.limit)} MB)` : ''}.`,
           `이 모델을 풀려면 서버가 실행 하나에 허용하는 것보다 많은 메모리가 필요합니다${has ? `(약 ${nk(p.estimate)} MB, 한도 ${nk(p.limit)} MB)` : ''}.`];
@@ -1675,7 +1675,7 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {k
       // curved surfaces set the count (bound, at or above TOLERANCE_SHARE) and the reply names the curve tolerance, a
       // larger one helps (twice the present one, as
       // measured on three parts, is an example, not a promise), at the cost of fewer pieces round small fillets
-      // version 16 section 21.3: the mesher's own cap, after a count within the limit
+      // version 16 section 21.4: the mesher's own cap, after a count within the limit
       const count = !has ? ['', '']
         : p.after_meshing === true
           ? [` (limit ${n(p.limit)} tetrahedra; about ${n(p.estimate)} were counted before meshing)`,
