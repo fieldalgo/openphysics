@@ -56,6 +56,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The first ratio, on the one-cell cross-section N = 8, was flagged at risk before running"
   - **Next action:** not documented
   - **Impact:** Time-harmonic 3D acoustics: not established: "Criterion: R2-d same, P2; Threshold: each ratio > 1.5"
+- **Item** ([Beside a resonance](../packages/galerkin/acoustics3d.md#beside-a-resonance)): Check: Metres and millimetres; Criterion: same decision; Measured: **registered, not met**: 4 of 3168 pairs differ
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Time-harmonic 3D acoustics: not established: "same decision"
 - **Item** ([Iterative solver (GMRES)](../packages/galerkin/acoustics3d.md#iterative-solver-gmres)): Check: A2 mesh dependence, room R at 3 wavelengths across x; Gate: iterations per halving of h ≤ 1.5; Measured: P1 (8, 16, 32 elements per wavelength): 137, 151, 192 — 1.10, 1.27, met. P2 (4, 8, 16), single V-cycle (2026-12-19): 194, 261, 424 — 1.35, then **1.62: registered, not met**; P2 two-level cycle (2026-12-20): 115, 142, 154 — 1.23, 1.08, **met**
   - **Cause:** "smoothed aggregation built directly on the P2 node graph (edge midpoints as nodes) coarsened poorly"
   - **Next action:** "With the two-level cycle the room R at 16 elements per wavelength (346,969 nodes) takes 154 iterations and 52 s"
