@@ -8,8 +8,9 @@ direct solve of the same discrete system (<= 1e-3 of the error, else "not evalua
 finest level (6 x 6 x 6 against 5 x 5 x 5, <= 1e-3, else "not evaluable"). Each level runs in its own spawned
 process so that its peak RSS is its own; P2 n = 16 runs under RLIMIT_AS = 12 GiB.
 
-Only the public API is used: box_mesh, QuadraticMesh3D.from_mesh and solve_elasticity_3d; errors come from the
-nodal displacements with the test's own shape functions.
+Of the engine only the public API is judged: box_mesh, QuadraticMesh3D.from_mesh and solve_elasticity_3d; errors come
+from the nodal displacements with the test's own shape functions. The test's own direct solve takes its elimination
+order, a permutation, from galerkin.core.dissection.
 
 Residual: the registered item "residual_force <= 1e-9 x max reaction_force" cannot be judged as written (on the
 prescribed components the residual equals the reaction, so the ratio is 1). The assertion here uses the free
@@ -28,6 +29,7 @@ import scipy.sparse as sp
 from scipy.sparse.linalg import splu
 
 from galerkin import QuadraticMesh3D, box_mesh
+from galerkin.core.dissection import nested_dissection
 from galerkin.elasticity3d import solve_elasticity_3d
 from refsol import elasticity3d as e3
 from process_memory import limit_address_space, peak_rss_bytes, spawn_call
@@ -169,6 +171,20 @@ def norms_of(order, nodes, elem, d):
     return float(np.sqrt(acc[0])), float(np.sqrt(acc[1]))
 
 
+def solve_free(K_ff, rhs, nodes, free):
+    """The direct solution on the free components of a stiffness, symmetric and positive definite. The engine only
+    supplies the elimination order, by nested dissection of the nodes: any order gives the same solution up to
+    rounding, and this one fills the factor three times less than SuperLU's column order. The residual shows it."""
+    order = nested_dissection(K_ff, nodes[free // 3], free // 3)
+    assert np.array_equal(np.sort(order), np.arange(len(free)))
+    u = np.empty(len(free))
+    u[order] = splu(K_ff[order][:, order].tocsc(), permc_spec="NATURAL", diag_pivot_thresh=0.0,
+                    options={"SymmetricMode": True}).solve(rhs[order])
+    size = abs(K_ff).sum(axis=1).max() * np.max(np.abs(u)) + np.max(np.abs(rhs))
+    assert np.max(np.abs(K_ff @ u - rhs)) <= 1e-13 * size
+    return u
+
+
 def direct_solution(order, nodes, elem, bnd, values):
     """The test's own assembly of the same discrete system (isotropic stiffness, exact for P1/P2 with the 5^3 rule)
     and its direct solution."""
@@ -196,7 +212,7 @@ def direct_solution(order, nodes, elem, bnd, values):
     u = np.zeros(N)
     u[fixed] = values[bnd].ravel()
     rhs = -K[free][:, fixed] @ u[fixed]
-    u[free] = splu(K[free][:, free].tocsc()).solve(rhs)
+    u[free] = solve_free(K[free][:, free], rhs, nodes, free)
     return u.reshape(-1, 3)
 
 

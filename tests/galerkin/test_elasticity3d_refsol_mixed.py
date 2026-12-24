@@ -28,14 +28,13 @@ import time
 import numpy as np
 import pytest
 import scipy.sparse as sp
-from scipy.sparse.linalg import splu
 
 from galerkin import QuadraticMesh3D, box_mesh
 from galerkin.elasticity3d import solve_elasticity_3d
 from galerkin.mesh3d import Mesh3D
 from process_memory import limit_address_space, peak_rss_bytes, spawn_call
 from test_elasticity3d_refsol_convergence import (EDGES_LOCAL, LAM, MU, E, NU, errors, exact, geometry, norms_of,
-                                                   shape, tet_rule)
+                                                   shape, solve_free, tet_rule)
 
 FACE = {"K1": ("x1", np.array([1.0, 0.0, 0.0])), "B1": ("z1", np.array([0.0, 0.0, 1.0])),
         "patch1": ("x1", np.array([1.0, 0.0, 0.0]))}
@@ -134,7 +133,7 @@ def direct_mixed(order, nodes, elem, dn, values, tri, tri_mid, tvec):
     u = np.zeros(N)
     u[fixed] = values[dn].ravel()
     rhs = f.ravel()[free] - K[free][:, fixed] @ u[fixed]
-    u[free] = splu(K[free][:, free].tocsc()).solve(rhs)
+    u[free] = solve_free(K[free][:, free], rhs, nodes, free)
     return u.reshape(-1, 3)
 
 
