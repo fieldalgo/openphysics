@@ -515,6 +515,41 @@ def flow_boundary_values(flow, rho_c_by_region, temperature=None, heat_mesh=None
     return out
 
 
+def exterior_mixing_cups(flow, rho_c_by_region, temperature, heat_mesh, order, edge_dof) -> tuple:
+    """(inlet, outlet) mixing-cup temperatures over every exterior edge of the fluid mesh, point by point:
+    int rho_c T max(0, -u.n) / int rho_c max(0, -u.n) and the same with max(0, u.n); ``None`` without such flow.
+    Walls and the interface carry no velocity, so they add nothing."""
+    from scipy.spatial import cKDTree
+    fm = flow.mesh
+    nodes = np.asarray(fm.nodes, dtype=float)
+    n = len(nodes)
+    velocity = np.asarray(flow.velocity, dtype=float)
+    edge_index = {(min(a, b), max(a, b)): k for k, (a, b) in enumerate(np.asarray(flow.edges, dtype=int).tolist())}
+    rows = np.array(list(_exterior_edges(fm.triangles).values()), dtype=int).reshape(-1, 3)
+    if not len(rows):
+        return None, None
+    a, b, tri = rows[:, 0], rows[:, 1], rows[:, 2]
+    s, w = _EDGE_POINTS, _EDGE_WEIGHTS
+    mids = velocity[n + np.array([edge_index[(min(x, y), max(x, y))] for x, y in zip(a.tolist(), b.tolist())])]
+    u = _p2_edge_values(velocity[:n], mids, a, b, s)
+    tangent = nodes[b] - nodes[a]
+    un = np.einsum("eqc,ec->eq", u, np.stack([tangent[:, 1], -tangent[:, 0]], axis=1))
+    rho_c = np.array([rho_c_by_region[fm.region_names[int(r)]] for r in np.asarray(fm.regions)[tri]])
+    _d, parent = cKDTree(np.asarray(heat_mesh.nodes, dtype=float)).query(nodes)
+    temperature = np.asarray(temperature, dtype=float)
+    pa, pb = parent[a], parent[b]
+    if order == 1:
+        T = np.einsum("qi,ei->eq", _edge_shape(1, s), np.stack([temperature[pa], temperature[pb]], axis=1))
+    else:
+        tm = temperature[[edge_dof[(min(x, y), max(x, y))] for x, y in zip(pa.tolist(), pb.tolist())]]
+        T = np.einsum("qi,ei->eq", _edge_shape(2, s), np.stack([temperature[pa], temperature[pb], tm], axis=1))
+    out = []
+    for part in (np.maximum(0, -un), np.maximum(0, un)):
+        c = float(np.einsum("e,q,eq->", rho_c, w, part))
+        out.append(float(np.einsum("e,q,eq,eq->", rho_c, w, part, T)) / c if c > 0 else None)
+    return tuple(out)
+
+
 # ----------------------------------------------------------------------------- results
 
 @dataclass
@@ -531,6 +566,7 @@ class ConjugateRunResult:
     temperature_outside_data: str | None = None          # the engine's words, W-TEMPERATURE-OUTSIDE-DATA
 
     physics_type = TYPE
+    dimension = 2
     flow_rate_unit = "m^2/s"
     result_format = RESULT_FORMAT
     field_layout = FIELD_LAYOUT
@@ -553,6 +589,19 @@ class ConjugateRunResult:
         edge_dof = p2_space(self.mesh).edge_dof if self.heat.element_order == 2 else None
         return flow_boundary_values(self.flow, self.rho_c, np.asarray(self.heat.temperature), self.mesh,
                                     self.heat.element_order, edge_dof)
+
+    def beyond_given(self) -> dict:
+        """``conjugate_common.temperature_beyond_given`` of this run."""
+        from .conjugate_common import temperature_beyond_given
+        return temperature_beyond_given(self.mesh, self.heat.temperature, self.heat.element_order,
+                                        self.prepared.heat_kwargs, self.dimension)
+
+    def mixing_cups(self) -> tuple:
+        """(inlet, outlet) mixing-cup temperatures of all entering and all leaving flow (``exterior_mixing_cups``)."""
+        from galerkin.kernels import p2_space
+        edge_dof = p2_space(self.mesh).edge_dof if self.heat.element_order == 2 else None
+        return exterior_mixing_cups(self.flow, self.rho_c, self.heat.temperature, self.mesh, self.heat.element_order,
+                                    edge_dof)
 
     def prescribed_flow(self, flows=None) -> dict:
         """``{name: {"requested", "actual", "corrected_points", "uncorrected_points"}}`` of each name whose prescribed
@@ -646,9 +695,16 @@ class ConjugateRunResult:
         """Amendment A1: the flow boundaries without a prescribed temperature through which fluid enters."""
         prescribed = set(self.prepared.heat_kwargs["prescribed_temperature"])
         floor = self.floor(flows)
+        fm = self.flow.mesh
+        fm = fm.linear_mesh if hasattr(fm, "linear_mesh") else fm
+        pieces = fm.tagged_faces if hasattr(fm, "tagged_faces") else fm.boundary_edges
+        keys = lambda t: {tuple(sorted(r)) for r in np.asarray(pieces.get(t, ()), dtype=int).tolist()}
+        held = set().union(*(keys(t) for t in prescribed)) if prescribed else set()
         out = {}
         for tag, v in flows.items():
             if tag in prescribed or tag == INTERFACE:
+                continue
+            if keys(tag) and keys(tag) <= held:          # another name of boundaries that are held (a selection)
                 continue
             if v["inflow"] > floor:
                 out[tag] = {"inflow": v["inflow"], "share": v["inflow"] / (v["inflow"] + v["outflow"])}
@@ -839,6 +895,23 @@ class ConjugateRunResult:
                                        "to_other_solids_per_depth": {o: vo(v, "heat_rate_per_depth")
                                                                      for o, v in b["to_other_solids"].items()},
                                        "relative_balance": b["relative_balance"]}
+        from .conjugate_common import (
+            HEAT_TRANSFER_COEFFICIENT_DEFINITION,
+            interface_readouts,
+            interface_summary,
+            interface_walls,
+        )
+        walls = interface_walls(self.mesh, self.heat.temperature, self.heat.element_order, prep.fluid_regions, 2)
+        inlet, outlet = self.mixing_cups()
+        to_fluid = {r: v["value"] for r, v in out["solid_to_fluid_heat_rate_per_depth"].items()}
+        out["interface_by_solid"] = interface_summary(interface_readouts(walls, to_fluid, inlet, outlet), 2, vo)
+        out["heat_transfer_coefficient_definition"] = HEAT_TRANSFER_COEFFICIENT_DEFINITION
+        out["temperature_beyond_given"] = {
+            side: ({"judged": True, "given": vo(b["given"], "temperature"), "extreme": vo(b["extreme"], "temperature"),
+                    "amount": vo(b["amount"], "temperature_difference"), "share_of_range": b["share"],
+                    "warned": b["warned"],
+                    "region": b["region"], "at": results_common.tagged_array(b["at"], "length")}
+                   if b["judged"] else b) for side, b in self.beyond_given().items()}
         out["warnings"] = [d.code for d in self.warnings]
         out["save_fields"] = doc.si["results"]["save_fields"]
         results_common.dumps_summary(out)

@@ -42,6 +42,13 @@ The geometry is a version 1 block with one component: `2d` (planar, with a `dept
 `3d` for `thermal.conjugate3d` (the layered and extruded routes of `thermal.steady3d` and the meshloom route
 with named selections). Region and boundary names are those of the steady heat kinds.
 
+A side of a geometry feature is named differently in the two: a 3D document writes a box's face directly
+(`"water.x0"`), while a 2D document names a rect's side through a selection,
+`"selections": {"w_in": {"boundary": "water.left"}}`, and then writes `"w_in"`; a bare `"water.left"` in a 2D
+`physics` key is refused with that form in the message. Give an inlet's velocity and its temperature under the same
+name: the inlet check compares names, so a velocity on `left` and a temperature on a selection of the same edges is
+refused.
+
 `materials.<m>` gives `thermal_conductivity` for every region. A material that also gives `dynamic_viscosity` is a
 fluid: it needs `volumetric_heat_capacity` (ρc_p, J/(m³ K)) and, for Navier–Stokes, `mass_density`. Every property
 is one constant; a temperature table or a model is refused at its path. A fluid with
@@ -101,6 +108,19 @@ come from `materials`). An axisymmetric component and `results.plots` are refuse
   `mixing_cup_temperature` per outflow boundary.
 - `energy_balance`: source, conductive and advective terms, the engine's two heat-rate identities and
   `relative_energy_balance`.
+- `interface_by_solid`: per solid region that touches a fluid, its interface `length_per_depth` (2D) or `area`
+  (3D), `mean_wall_temperature`, the heat rate to the fluid, two `reference_temperatures` (`inlet`: the mixing-cup
+  temperature of all entering flow; `bulk_mean`: the mean of that and the mixing-cup temperature of all leaving
+  flow) and `heat_transfer_coefficient_against_inlet` and `_against_bulk_mean`, Q / (A (T_w − T_ref)). Both are
+  averages over that interface and depend on its length, the one against the inlet strongly; on a wall the fluid
+  nearly reaches, the arithmetic bulk mean gives less than the local coefficient (a channel at the isothermal-wall
+  limit: Nu 3.87 against the local 4.86). A coefficient is null, with `heat_transfer_coefficient_note`, when the
+  wall is warmer than the inlet in part and cooler in part, when the difference is at rounding level or of the other
+  sign than the heat rate, or without entering flow.
+- `temperature_beyond_given`: `below_coldest` and `above_hottest`, each with the coldest or hottest given
+  temperature (prescribed and ambient), the solution's extreme, the `amount` beyond it, its `share_of_range`, the
+  region and the place, and `warned` (the share exceeds the 1 % of `W-TEMPERATURE-OUTSIDE-DATA`); or `judged:
+  false` with the reason when a heat source or flux allows such a temperature (a zero value counts as absent).
 - `maximum_cell_peclet_number` (overall and per region), the flow model, element order and stabilization, the
   corner split, and `warnings`.
 
@@ -124,6 +144,16 @@ flow nodes, then the edge midpoints) and `pressure` (at the flow nodes).
 `simcase.check_conjugate_heat3d(doc, mesh)` refuses as `run` does before the solve.
 
 ## Validation
+
+**Interface coefficients and the temperature beyond the data (`tests/simcase/test_conjugate_heat_to_stress.py`,
+registered 2026-12-24 before the code).** A laminar channel (Pe 100, Re 14) heated through a thin strip after an
+insulated entry of 5 D_h, against an independent finite-difference solution of the same problem: at
+k_s t_s / (k_f D_h) = 0.01 (heated 100 D_h; the reference's local Nu at the end is 5.384, uniform flux 5.385) Nu_Dh
+against the bulk mean is 5.4290 (reference 5.4292) and against the inlet 0.84446 (0.84446); at 1e5 (heated 20 D_h;
+local 4.867, isothermal wall 4.861) 3.8668 (3.8674) and 2.1805 (2.1807). h A (T_w − T_ref) = Q within 1e-12 in
+2D and 3D. Of the cases fixed beforehand, the 2D example with P1, no stabilization and 20 times the inflow warns
+(35 % of the range) and the flux-limit channel does not (6e-8); the 3D example warns at its own size (0.77 K, 4.4 %),
+as above.
 
 `tests/simcase/test_conjugate_heat.py` and `tests/simcase/test_studio_conjugate3d.py` hold the checks, registered
 before implementation (2026-12-22). The closed form is plane Couette flow of height H over a solid layer of
@@ -178,6 +208,30 @@ elements across the 2 mm duct, too coarse for the flow, and the P2 balance follo
 which shrinks slowly with h. Judge a 3D result by its energy balance and a second, finer mesh. The kind reads ρc only
 for fluid regions and u = 0 in a solid, so injection (a) changes nothing that a check could see; no check is added
 for it.
+
+## Going on to thermal stress
+
+What joins today: the summary's `interface_by_solid` gives a heat-transfer coefficient and its reference
+temperature, which can be written as `convection` of [`mechanics.thermoelastic3d`](mechanics_thermoelastic3d.md)
+for the same heated length and flow; and in Python the solved temperature of a solid goes to the elastic solve
+directly:
+
+```python
+import numpy as np
+from galerkin.conjugate_heat3d import region_submesh_3d
+from galerkin.thermoelasticity3d import solve_thermoelasticity_3d
+
+r = simcase.run(doc)                                   # a thermal.conjugate3d document
+block = list(r.mesh.region_names).index("block")
+kept = np.unique(np.asarray(r.mesh.tets)[np.asarray(r.mesh.regions) == block])
+solid = region_submesh_3d(r.mesh, ["block"])           # its nodes are r.mesh.nodes[kept]
+stress = solve_thermoelasticity_3d(solid, temperature=np.asarray(r.heat.temperature)[kept],
+                                   stress_free_temperature=300.0, linear_expansion_coefficient=17e-6,
+                                   youngs_modulus=110e9, poisson_ratio=0.34, prescribed_displacement=supports)
+```
+
+What does not: a document cannot pass a solved temperature field from a conjugate entry to a stress entry; that
+needs the stress mesh to be the solid part of the conjugate mesh and is not in this release.
 
 ## Limitations
 

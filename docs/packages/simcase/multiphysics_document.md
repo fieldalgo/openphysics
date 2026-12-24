@@ -331,3 +331,6 @@ and [`tests/simcase/test_multiphysics_document.py`](../../../tests/simcase/test_
   release").
 - Transfers other than `same_mesh`.
 - Other providers' kinds in couplings (the hook is internal).
+- Conjugate heat → thermal stress: a `thermal.conjugate2d`/`3d` entry does not pass its temperature field to a
+  stress entry. What joins today is its interface heat-transfer coefficient (written as `convection` of
+  `mechanics.thermoelastic3d`) and the Python route in [conjugate heat](conjugate_heat.md#going-on-to-thermal-stress).

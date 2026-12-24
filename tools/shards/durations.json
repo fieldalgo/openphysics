@@ -1655,6 +1655,7 @@
     "tools/tests/test_studio_vendor_three_records.py": 0.0,
     "tools/tests/test_validate_gate.py": 1.6,
     "tools/tests/test_worked_tutorials.py": 1.8,
-    "tools/tests/test_worker_notices.py": 0.0
+    "tools/tests/test_worker_notices.py": 0.0,
+    "tests/simcase/test_conjugate_heat_to_stress.py": 42.4
   }
 }

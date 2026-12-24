@@ -442,8 +442,13 @@ def _named_sides_03(value, allowed, path, interior=()):
             _refuse(f"{where}: selection {key!r} lies on an interface between two regions; flux and convection "
                     "apply to exterior boundaries only (a prescribed temperature may fix it)", where)
         if key not in allowed:
-            _refuse(f'{where}: no side, boundary tag or selection of that name; expected one of {sorted(allowed)}',
-                    where, 'E-SELECTION-UNKNOWN')
+            hint = ''
+            if '.' in key:                     # a 2D feature side such as water.left is named through a selection
+                hint = (f'. If {key!r} is a side of a geometry feature, a 2D document names it through a selection: '
+                        f'geometry...selections: {{"<name>": {{"boundary": "{key}"}}}}, then "<name>" here '
+                        '(3D documents take such names directly)')
+            _refuse(f'{where}: no side, boundary tag or selection of that name; expected one of {sorted(allowed)}'
+                    + hint, where, 'E-SELECTION-UNKNOWN')
 
 
 def sides_03(p, name, allowed=SIDES, names=(set(), set(), set()), transient=False, anchor=True):

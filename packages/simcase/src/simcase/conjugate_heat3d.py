@@ -482,6 +482,7 @@ class Conjugate3DRunResult(c2.ConjugateRunResult):
     sub-mesh, ``heat`` its ConjugateHeat3DResult on the (split, tagged) mesh."""
 
     physics_type = TYPE
+    dimension = 3
     flow_rate_unit = "m^3/s"
     result_format = RESULT_FORMAT
     field_layout = FIELD_LAYOUT
@@ -494,6 +495,40 @@ class Conjugate3DRunResult(c2.ConjugateRunResult):
         for tag, v in flows.items():
             v["enthalpy_flow"] = float(self.heat.outward_enthalpy_flow.get(tag, 0.0))
         return flows
+
+    def mixing_cups(self) -> tuple:
+        """(inlet, outlet) mixing-cup temperatures over every exterior face of the fluid mesh, point by point, as
+        ``conjugate_heat2d.exterior_mixing_cups``."""
+        from galerkin import QuadraticMesh3D
+        from scipy.spatial import cKDTree
+        linear = self.flow.mesh.linear_mesh if hasattr(self.flow.mesh, "linear_mesh") else self.flow.mesh
+        nodes = np.asarray(linear.nodes, dtype=float)
+        n = len(nodes)
+        tets = np.asarray(linear.tets, dtype=int)
+        owner = _face_owner(tets)
+        if not owner:
+            return None, None
+        faces = np.array(list(owner.keys()), dtype=int)
+        faces, normals = _oriented(nodes, faces, np.array(list(owner.values())), tets)
+        velocity = np.asarray(self.flow.velocity, dtype=float)
+        edge_index = {(min(a, b), max(a, b)): k for k, (a, b) in enumerate(np.asarray(self.flow.edges, dtype=int).tolist())}
+        u = _face_values(velocity[:n], velocity[n:], faces, lambda a, b: edge_index[(min(a, b), max(a, b))], 2)
+        un = 0.5 * np.einsum("fqc,fc->fq", u, normals)
+        regions = np.asarray(linear.regions)
+        rho_c = np.array([self.rho_c[linear.region_names[int(r)]] for r in regions[np.array(list(owner.values()))]])
+        # owner order and the oriented faces keep the same rows
+        parent = cKDTree(np.asarray(self.mesh.nodes, dtype=float)).query(nodes)[1]
+        T = np.asarray(self.heat.temperature, dtype=float)
+        pf = parent[faces]
+        if self.heat.element_order == 1:
+            at = T[pf] @ _FACE_BARY.T
+        else:
+            at = T[np.asarray(QuadraticMesh3D(self.mesh).lift_faces(pf), dtype=int)] @ _p2_triangle(_FACE_BARY).T
+        out = []
+        for part in (np.maximum(0, -un), np.maximum(0, un)):
+            c = float(np.einsum("f,q,fq->", rho_c, _FACE_WEIGHTS, part))
+            out.append(float(np.einsum("f,q,fq,fq->", rho_c, _FACE_WEIGHTS, part, at)) / c if c > 0 else None)
+        return tuple(out)
 
     def prescribed_flow(self, flows=None) -> dict:
         """``{boundary name: {"requested", "actual"}}``, outward m^3/s, of each name whose prescribed velocity has a net
@@ -707,6 +742,23 @@ class Conjugate3DRunResult(c2.ConjugateRunResult):
                                        "to_fluid": vo(b["to_fluid"], "heat_rate"),
                                        "to_other_solids": {o: vo(v, "heat_rate") for o, v in b["to_other_solids"].items()},
                                        "relative_balance": b["relative_balance"]}
+        from .conjugate_common import (
+            HEAT_TRANSFER_COEFFICIENT_DEFINITION,
+            interface_readouts,
+            interface_summary,
+            interface_walls,
+        )
+        walls = interface_walls(self.mesh, self.heat.temperature, self.heat.element_order, prep.fluid_regions, 3)
+        inlet, outlet = self.mixing_cups()
+        to_fluid = {r: v["value"] for r, v in out["solid_to_fluid_heat_rate"].items()}
+        out["interface_by_solid"] = interface_summary(interface_readouts(walls, to_fluid, inlet, outlet), 3, vo)
+        out["heat_transfer_coefficient_definition"] = HEAT_TRANSFER_COEFFICIENT_DEFINITION
+        out["temperature_beyond_given"] = {
+            side: ({"judged": True, "given": vo(b["given"], "temperature"), "extreme": vo(b["extreme"], "temperature"),
+                    "amount": vo(b["amount"], "temperature_difference"), "share_of_range": b["share"],
+                    "warned": b["warned"],
+                    "region": b["region"], "at": results_common.tagged_array(b["at"], "length")}
+                   if b["judged"] else b) for side, b in self.beyond_given().items()}
         out["warnings"] = [d.code for d in self.warnings]
         out["save_fields"] = doc.si["results"]["save_fields"]
         results_common.dumps_summary(out)

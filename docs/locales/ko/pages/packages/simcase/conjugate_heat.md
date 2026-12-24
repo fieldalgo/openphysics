@@ -40,6 +40,11 @@ s["energy_balance"]["relative_energy_balance"]
 `3d`(`thermal.steady3d`의 층과 돌출 경로, 이름 붙인 선택을 쓰는 meshloom 경로). 영역과 경계 이름은 정상 열 종류의
 것입니다.
 
+모양 특징의 한 변은 둘에서 다르게 부릅니다. 3D 문서는 상자의 면을 바로 씁니다(`"water.x0"`). 2D 문서는 사각형의 변을
+선택으로 부릅니다. `"selections": {"w_in": {"boundary": "water.left"}}`를 두고 `"w_in"`을 씁니다. 2D `physics` 키에
+`"water.left"`를 그대로 쓰면 거부되고, 메시지에 그 형태가 나옵니다. 입구의 속도와 온도는 같은 이름 아래 주십시오. 입구
+검사는 이름을 견주므로, 속도를 `left`에, 온도를 같은 변의 선택에 주면 거부됩니다.
+
 `materials.<m>`은 모든 영역에 `thermal_conductivity`를 줍니다. `dynamic_viscosity`도 주는 재료는 유체입니다: 유체는
 `volumetric_heat_capacity`(ρc_p, J/(m³ K))와, Navier–Stokes이면 `mass_density`가 필요합니다. 모든 물성은 상수
 하나이며, 온도 표나 모형은 그 경로에서 거부합니다. `linear_expansion_coefficient`를 준 유체는 거부합니다(부력은
@@ -92,6 +97,16 @@ s["energy_balance"]["relative_energy_balance"]
 - 유동 경계마다 `outward_enthalpy_flow`, `volumetric_flow_rate`, `mean_pressure`; `pressure_drop`(유입 경계의 유량
   가중 평균 압력에서 유출 경계의 것을 뺀 값); 유출 경계마다 `mixing_cup_temperature`.
 - `energy_balance`: 열원, 전도와 이류 항, 엔진의 두 열률 항등식, `relative_energy_balance`.
+- `interface_by_solid`: 유체에 닿는 고체 영역마다 경계면의 `length_per_depth`(2D) 또는 `area`(3D),
+  `mean_wall_temperature`, 유체로 가는 열량, 두 `reference_temperatures`(`inlet`: 들어오는 모든 흐름의 혼합컵 온도,
+  `bulk_mean`: 그것과 나가는 모든 흐름의 혼합컵 온도의 평균), 그리고 `heat_transfer_coefficient_against_inlet`과
+  `_against_bulk_mean`, 곧 Q / (A (T_w − T_ref)). 둘 다 그 경계면에 대한 평균이라 길이에 따라 달라지고, 입구 기준은
+  크게 달라집니다. 유체가 벽 온도에 거의 다다르는 경우 산술 평균 기준은 국소 계수보다 작게 나옵니다(등온 벽 극한의
+  수로: Nu 3.87, 국소 4.86). 벽이 입구보다 일부는 따뜻하고 일부는 차가울 때, 차이가 반올림 수준이거나 열량과 부호가
+  다를 때, 들어오는 흐름이 없을 때는 계수가 null이고 `heat_transfer_coefficient_note`가 이유를 줍니다.
+- `temperature_beyond_given`: `below_coldest`와 `above_hottest`. 각각 가장 차갑거나 뜨거운 주어진 온도(지정과 주변),
+  해의 극값, 그 너머로 간 `amount`, 그 `share_of_range`, 영역과 자리, `warned`(그 몫이 `W-TEMPERATURE-OUTSIDE-DATA`의
+  1 %를 넘음)를 담습니다. 열원이나 열유속이 그런 온도를 허락하면 `judged: false`와 이유를 냅니다(0인 값은 없는 것으로 봄).
 - `maximum_cell_peclet_number`(전체와 영역마다), 유동 모형, 요소 차수와 안정화, 모서리 나눔, `warnings`.
 
 엔진 문서의 페클레 한계는 경고 둘을 냅니다: `W-CELL-PECLET-UNSTABILIZED`(`stabilization: none`에서 셀 페클레 수가
@@ -111,6 +126,14 @@ s["energy_balance"]["relative_energy_balance"]
 `simcase.check_conjugate_heat3d(doc, mesh)`는 풀이 전에 `run`처럼 거부합니다.
 
 ## 검증
+
+**경계면 계수와 데이터 밖의 온도(`tests/simcase/test_conjugate_heat_to_stress.py`, 코드 전 2026-12-24에 등록).** 단열
+입구 구간 5 D_h 뒤에 얇은 띠로 가열하는 층류 수로(Pe 100, Re 14)를 같은 문제의 독립 유한차분 풀이에 견줍니다.
+k_s t_s / (k_f D_h) = 0.01(가열 100 D_h, 기준의 끝 국소 Nu 5.384, 균일 열유속 5.385)에서 bulk mean 기준 Nu_Dh는 5.4290(기준
+5.4292), 입구 기준은 0.84446(0.84446)입니다. 1e5(가열 20 D_h, 국소 4.867, 등온 벽 4.861)에서는 3.8668(3.8674)과
+2.1805(2.1807)입니다. h A (T_w − T_ref) = Q는 2D와 3D에서 1e-12 안입니다. 미리 정한 사례 가운데 P1, 안정화 없음, 유입 20배의
+2D 예제는 경고하고(범위의 35 %) 열유속 극한 수로는 경고하지 않습니다(6e-8). 3D 예제는 위와 같이 제 크기에서 경고합니다
+(0.77 K, 4.4 %).
 
 `tests/simcase/test_conjugate_heat.py`와 `tests/simcase/test_studio_conjugate3d.py`가 구현 전(2026-12-22)에 등록한
 검사를 담습니다. 닫힌 해는 두께 t인 고체 층 위 높이 H의 평면 Couette 유동이며, 유체는 고체 바닥의 열유속 q로
@@ -162,6 +185,29 @@ q = 2000 W/m²; Couette 유동은 양 끝 표면력 ∓μU/H로 움직입니다)
 너무 거칠고, P2 수지는 h와 함께 천천히 줄어드는 유동의 이산 발산을 따릅니다. 3D 결과는 에너지 수지와 더 고운 두 번째
 메시로 판단하세요. 이 종류는 ρc를 유체 영역에서만 읽고 고체에서 u = 0이므로 주입 (a)는 검사가 볼 수 있는 것을 아무것도
 바꾸지 않으며, 그것을 위한 검사는 더하지 않습니다.
+
+## 열응력으로 이어 가기
+
+오늘 이어지는 것: 요약의 `interface_by_solid`가 열전달 계수와 그 기준 온도를 주므로, 같은 가열 길이와 흐름이면
+[`mechanics.thermoelastic3d`](mechanics_thermoelastic3d.md)의 `convection`으로 쓸 수 있습니다. Python에서는 고체의 풀린
+온도를 탄성 풀이에 바로 넘깁니다.
+
+```python
+import numpy as np
+from galerkin.conjugate_heat3d import region_submesh_3d
+from galerkin.thermoelasticity3d import solve_thermoelasticity_3d
+
+r = simcase.run(doc)                                   # thermal.conjugate3d 문서
+block = list(r.mesh.region_names).index("block")
+kept = np.unique(np.asarray(r.mesh.tets)[np.asarray(r.mesh.regions) == block])
+solid = region_submesh_3d(r.mesh, ["block"])           # 절점은 r.mesh.nodes[kept]
+stress = solve_thermoelasticity_3d(solid, temperature=np.asarray(r.heat.temperature)[kept],
+                                   stress_free_temperature=300.0, linear_expansion_coefficient=17e-6,
+                                   youngs_modulus=110e9, poisson_ratio=0.34, prescribed_displacement=supports)
+```
+
+이어지지 않는 것: 문서 안에서 공액 항목의 풀린 온도장을 응력 항목에 넘길 수는 없습니다. 응력 메시가 공액 메시의 고체
+부분이어야 하므로 이 릴리스에는 없습니다.
 
 ## 한계
 
