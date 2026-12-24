@@ -25,7 +25,7 @@ Open [`thermal_chip_warmup3d.json`](../../../examples/simcase/thermal_chip_warmu
 | `initial_temperature` | 300 K everywhere at the first instant |
 | `study.time` | the instants to compute, in seconds. They are close together at the start and further apart later |
 
-The values are approximate example inputs.
+The geometry's plain numbers, such as `thickness` and `zmax`, are in its `length_unit`, here mm. The values are approximate example inputs.
 
 ## 2. Work it out by hand
 
