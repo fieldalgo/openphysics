@@ -585,12 +585,19 @@ solved at λ0, `solve_kind` `"study_point"`, and at λ0 ∓ step, `"group_index"
 the 2 searches of that solve (an open boundary searches once near its target and once per
 additional search; a closed window searches once). The totals are known before the first solve;
 an open run with the group index and a second search sends 6 events. The callback is called
-synchronously, in the calling thread, with a new dict each time; its return value is ignored, and
+synchronously, in the calling thread, with a new dict each time; its return value is ignored (except by a frame path, below), and
 an exception it raises ends the run with that exception. The events report progress only: a
 result is the same with or without them, bit for bit. Only kinds whose
-`PhysicsKind.accepts_on_event` is true take a callback (in this release `em.modes2d`); every
-other kind runs as without one and never calls it (see [providers](providers.md)). A value that is
-not callable is a `TypeError`. The list of events can grow in later releases; the meaning of an
+`PhysicsKind.accepts_on_event` is true take a callback (in this release `em.modes2d` and
+`mechanics.frame_large_displacement3d`); every other kind runs as without one and never calls it
+(see [providers](providers.md)). A value that is not callable is a `TypeError`.
+
+A large-displacement frame run sends `{"event": "state_converged", "state": k, "load_factor": λ}`
+after each converged state of its path (k = 1, 2, ...; state 0 is the undeformed frame). For this
+event alone the return value counts: a non-empty string ends the path after that state, and the
+run raises `DocumentError` `E-PATH-STOPPED` with the converged part in `error.partial` and the
+string as the reason (`summary()["stopped"]["reason"]`), as for any stopped path. On the last
+state of a path the return value is ignored. `None` or any other value goes on. The list of events can grow in later releases; the meaning of an
 event never changes. `multiphysics.run` has its own `on_event` (see the
 [multiphysics document](multiphysics_document.md)).
 

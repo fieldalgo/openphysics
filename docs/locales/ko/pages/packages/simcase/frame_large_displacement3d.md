@@ -347,6 +347,12 @@ placed after states 2 and 8 the load factor falls to 0.19 (state 5): a minimum t
 
 극한점의 위치를 정하기 전에 실행이 멈추면 `E-PATH-STOPPED`만 냅니다.
 
+**진행 상황, 그리고 호출한 쪽이 끝낸 경로.** `run(doc, on_event=callback)`은 수렴 상태마다(k = 1, 2, ...)
+`{"event": "state_converged", "state": k, "load_factor": λ}`로 `callback`을 부릅니다. 있든 없든 경로는 같습니다.
+콜백이 비어 있지 않은 문자열을 돌려주면 경로가 그 상태 다음에 끝납니다. 실행은 위와 같이 그 문자열을 이유로
+`E-PATH-STOPPED`를 내고, 엔진의 `stop_reason`은 `"caller"`입니다. 경로의 마지막 상태에서는 반환값을 무시합니다.
+[run의 진행 이벤트](overview.md#python에서-사용) 참조.
+
 ## 검증
 
 구현 전에 등록하고 수정안 1을 더했습니다. Linux x86_64, Python 3.12.3, NumPy 2.5.4, 스레드 하나, OpenBLAS Haswell과
