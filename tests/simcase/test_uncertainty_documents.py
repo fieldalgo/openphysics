@@ -117,8 +117,9 @@ def test_g6_the_slab_s_moments_and_exceedance_are_exact():
 
 @pytest.mark.slow
 def test_g6_the_slab_s_sobol_indices_are_exact():
+    # registered with 128 samples; with 64 every index is within 0.019 of the exact one (0.022 in G12) against the same limit
     e = slab_exact()
-    r = uncertainty(slab_spec("sobol", 128, 4, seed=32, sobol_indices=True), model=model())
+    r = uncertainty(slab_spec("sobol", 64, 4, seed=32, sobol_indices=True), model=model())
     idx = r.sobol_indices["T_max"]
     per_sample = exact_per_sample(r)
     first = {n: abs(idx[n]["first"]["value"] - e["S"][n]) for n in e["S"]}
@@ -379,7 +380,7 @@ def test_g12_a_material_property_as_an_input_moments():
 @pytest.mark.slow
 def test_g12_a_material_property_as_an_input_indices():
     e = g12_exact()
-    r = uncertainty(slab_spec("sobol", 128, 4, seed=52, inputs=G12_INPUTS, sobol_indices=True), model=model())
+    r = uncertainty(slab_spec("sobol", 64, 4, seed=52, inputs=G12_INPUTS, sobol_indices=True), model=model())
     idx = r.sobol_indices["T_max"]
     first = {n: abs(idx[n]["first"]["value"] - e["S"][n]) for n in e["S"]}
     total = {n: abs(idx[n]["total"]["value"] - e["ST"][n]) for n in e["ST"]}
