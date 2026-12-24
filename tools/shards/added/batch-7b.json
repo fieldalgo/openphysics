@@ -361,7 +361,7 @@
    "tests/simcase/test_surface_crack_life.py::test_the_surface_value_follows_the_shape_and_size_of_the_equation[0.4-0.6]": 221.0,
    "tests/simcase/test_surface_crack_life.py::test_the_surface_value_follows_the_shape_and_size_of_the_equation[0.6-0.4]": 158.4,
    "tests/simcase/test_surface_crack_life.py::test_the_surface_value_follows_the_shape_and_size_of_the_equation[1.0-0.2]": 120.1,
-   "tests/simcase/test_surface_crack_life.py::test_the_table_is_separate_documents": 11.3,
+   "tests/simcase/test_surface_crack_life.py::test_the_table_is_separate_documents": 30.0,
    "tests/simcase/test_surface_crack_life.py::test_twice_the_intervals_change_less_than_the_estimate": 84.2,
    "tests/simcase/test_surface_crack_life.py::test_a_crack_off_the_middle_of_the_width": 375.5,
    "tests/simcase/test_surface_crack_life.py::test_a_deep_narrow_crack_against_the_path_of_the_equation": 1014.0,
