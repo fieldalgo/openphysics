@@ -1,0 +1,7 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/galerkin/test_magnetostatics_reluctivity_contrast.py": 2.0
+  }
+ }
+}

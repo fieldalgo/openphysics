@@ -43,8 +43,10 @@ from ._axisymmetric_flux import AxisymmetricFluxWarning, warn_of_lost_flux
 from .mesh import Mesh, refuse_untagged
 from .core import solve as core_solve
 from .core.checks import readonly_copy, real_array
+from .core.sparse import CooMatrix
 from .core.triangles import triangle_geometry
 from ._public import ResultSurface, refuse_text
+from ._potential_differences import Stiffness, solve_refined
 from . import _electrostatics_p2 as p2
 from . import _magnetostatics_p2 as mp2
 from . import _bh_laws
@@ -632,17 +634,56 @@ class _System:
                                  "reference_magnetic_vector_potential node is required there (a gauge)")
             held[selected[0]] = reference[selected[0]]
             self.gauged.append(component)
-        self.held = held
         self.fixed = np.array(sorted(held), dtype=int)
+        # In a plane a constant of A has no field: a component is solved for A less its held value nearest zero, so that
+        # the field does not take its digits from A's. ``held`` holds the differences and ``datum`` the constant.
+        self.datum = np.zeros(self.size)
+        if not axisymmetric and held:
+            values, component = np.array([held[node] for node in self.fixed.tolist()], dtype=float), labels[self.fixed]
+            order = np.argsort(np.abs(values), kind="stable")[::-1]
+            datum = np.zeros(count)
+            datum[component[order]] = values[order]              # the last one written is the nearest zero
+            self.datum = datum[labels]
+            held = dict(zip(self.fixed.tolist(), (values - datum[component]).tolist()))
+        self.held = held
         self.cache = {}
 
-    def solve(self, load):
-        labels = self.labels
+    def _check_net_current(self, load):
         for component in self.gauged:
-            nodes = labels == component
+            nodes = self.labels == component
             if abs(load[nodes].sum()) > 1e-12*max(np.abs(load[nodes]).sum(), np.finfo(float).tiny):
                 raise ValueError(f"component {component} has only natural boundaries and a nonzero net current; "
                                  "its currents must sum to zero (a return conductor)")
+
+    def solve_in_parts(self, load):
+        """Arrays whose sum is A less ``datum``, of a linear solve.
+
+        In a plane only differences of A have a meaning. Where the reluctivity is far above that of the rest, they are
+        smaller than the rounding of A: where the residual of the differences shows it, the solve is corrected
+        and the correction stays an array of its own (galerkin._potential_differences). Around an axis A itself enters
+        the field, and it is the only array."""
+        if self.axisymmetric:
+            return (self.solve(load),)
+        self._check_net_current(load)
+        values = np.array([self.held[node] for node in self.fixed.tolist()], dtype=float)
+        rows = np.repeat(np.arange(self.size), np.diff(self.K.indptr))
+        stiffness = Stiffness(CooMatrix(rows, self.K.indices, self.K.data, self.K.shape), what="magnetostatic")
+        try:
+            parts, residual = solve_refined(stiffness, load, self.fixed, values)
+        except (RuntimeError, ValueError) as exc:
+            raise ValueError("singular or ill-conditioned magnetostatic system") from exc
+        if not (np.all(np.isfinite(parts)) and np.isfinite(residual)):
+            raise ValueError("singular or ill-conditioned magnetostatic system")
+        if residual > 1e-10:
+            raise ValueError("magnetostatic solve failed the normalized free residual tolerance: the largest of "
+                             f"relative_permeability is {self.nu.max()/self.nu.min():.1e} times the smallest, and next to "
+                             "the elements of this mesh double precision cannot resolve both; bring them closer together "
+                             "or make thin elements less thin")
+        return parts
+
+    def solve(self, load):
+        """A less ``datum``, of a linear solve."""
+        self._check_net_current(load)
         bc = {(node,): value for node, value in self.held.items()}
         try:
             A = core_solve.scipy_solve_dirichlet(self.K, load, bc, factor=True, cache=self.cache)
@@ -655,16 +696,24 @@ class _System:
             raise ValueError("magnetostatic solve failed the normalized free residual tolerance")
         return A
 
+    def local_values(self, parts, elements=slice(None)):
+        """(M, k) the potential ``sum(parts)`` at the dofs of ``elements``; of several arrays (a plane) less its value
+        at the first dof, summed from the differences."""
+        cells = self.cells[elements]
+        if len(parts) == 1:
+            return parts[0][cells]
+        return sum(part[cells] - part[cells[:, :1]] for part in parts)
+
     def element_integrals(self):
         """Of linear elements: the gradients (M, 3, 2) of the shape functions, and ``int phi_i phi_j / r`` (None in a plane)."""
         return self._grad, self._mass
 
-    def quadratic_energy(self, A):
-        """``A^T K A / 2`` summed element by element from the gradients, without the cancellation of
+    def quadratic_energy(self, parts):
+        """``A^T K A / 2`` of ``A = sum(parts)``, summed element by element from the gradients, without the cancellation of
         the assembled form (its entries grow as 1/h on stretched cells while the energy does not)."""
+        local = self.local_values(parts)
         if self.space is not None:
-            return 0.5*float(np.sum(np.einsum("ti,tij,tj->t", A[self.cells], self.local_matrices, A[self.cells])))
-        local = A[self.triangles]
+            return 0.5*float(np.sum(np.einsum("ti,tij,tj->t", local, self.local_matrices, local)))
         g = np.einsum("ti,tid->td", local, self._grad)
         if not self.axisymmetric:
             return 0.5*float(np.sum(self.nu*self.element_area*np.einsum("td,td->t", g, g)))
@@ -673,15 +722,16 @@ class _System:
         density = (self.element_area*rbar*np.einsum("td,td->t", g, g) + 2.0*self.element_area*g[:, 0]*local.mean(axis=1) + mass)
         return float(np.pi*np.sum(self.nu*density))
 
-    def fields(self, A, mu_r):
+    def fields(self, parts, mu_r):
+        local = self.local_values(parts)
         if self.space is not None:
-            B = mp2.centroid_fields(self.mesh, self.space, A, self.axisymmetric)
+            B = mp2.centroid_fields(self.mesh, self.space, local, self.axisymmetric)
             return B, B/(mu_0*mu_r)[:, None]
         grad, _ = _gradients(self.nodes, self.triangles)
-        g = np.einsum("ti,tid->td", A[self.triangles], grad)
+        g = np.einsum("ti,tid->td", local, grad)
         if self.axisymmetric:
             rc = self.nodes[self.triangles, 0].mean(axis=1)
-            ac = A[self.triangles].mean(axis=1)
+            ac = local.mean(axis=1)
             B = np.stack([-g[:, 1], g[:, 0] + ac/rc], axis=1)
         else:
             B = np.stack([g[:, 1], -g[:, 0]], axis=1)
@@ -711,7 +761,8 @@ class MagnetostaticsConvergenceError(RuntimeError):
 class MagnetostaticsIteration(ResultSurface):
     """One Newton iterate of a planar nonlinear solve: iteration_count (1 is the linear start),
     relative_residual (largest free nodal residual over the load scale), relative_update (the
-    largest entry of the Newton correction computed at this iterate over the largest |A|),
+    largest entry of the Newton correction computed at this iterate over the largest |A|, A less the held value nearest
+    zero of its component),
     line_search_fraction (the fraction of the previous correction that led here; 1 for the start
     and for full Newton steps) and magnetic_energy_per_depth (J/m) of the iterate."""
     iteration_count: int
@@ -847,7 +898,7 @@ def _newton(system, nonlinear, load, iteration_limit, record):
     history, fraction = [], 1.0
 
     def functional(A, state):
-        return system.quadratic_energy(A) + nonlinear.energy(A, state) - float(load@A)
+        return system.quadratic_energy((A,)) + nonlinear.energy(A, state) - float(load@A)
 
     for count in range(1, iteration_limit + 1):
         state = nonlinear.material(A)
@@ -857,7 +908,7 @@ def _newton(system, nonlinear, load, iteration_limit, record):
         relative = float(np.max(np.abs(residual[free]))/scale) if len(free) else 0.0
         if not np.isfinite(relative):
             raise MagnetostaticsConvergenceError(f"nonfinite residual at iteration {count}", history,
-                                                 magnetic_vector_potential=A)
+                                                 magnetic_vector_potential=A + system.datum)
         step = _free_solve(system.K + nonlinear.tangent(A, state), -residual, free)
         update = float(np.max(np.abs(step))/max(np.max(np.abs(A)), np.finfo(float).tiny))
         current = functional(A, state)
@@ -876,11 +927,11 @@ def _newton(system, nonlinear, load, iteration_limit, record):
         else:
             raise MagnetostaticsConvergenceError(
                 f"the line search found no decrease of the energy after {_HALVINGS} halvings at iteration "
-                f"{count}", history, magnetic_vector_potential=A)
+                f"{count}", history, magnetic_vector_potential=A + system.datum)
         A = trial
     raise MagnetostaticsConvergenceError(
         f"Newton did not reach a relative residual and correction of {NEWTON_TOLERANCE:g} within "
-        f"iteration_limit = {iteration_limit} iterates", history, magnetic_vector_potential=A)
+        f"iteration_limit = {iteration_limit} iterates", history, magnetic_vector_potential=A + system.datum)
 
 
 def _snapshot(mesh):
@@ -1010,17 +1061,19 @@ def _operating_point(mesh, relative_permeability, conductors, current_density, p
     nonlinear = _Nonlinear(system, curves, mask, regions) if curves else None
     Iteration = AxisymmetricMagnetostaticsIteration if axisymmetric else MagnetostaticsIteration
     if nonlinear is None:
-        A, history, state = system.solve(load), (), None
+        parts, history, state = system.solve_in_parts(load), (), None
         # 1/2 int nu |B - B_r|^2 dV (the magnet terms vanish without magnets)
-        energy = coenergy = (system.quadratic_energy(A) - float(magnet@A)
+        energy = coenergy = (system.quadratic_energy(parts) - float(magnet@sum(parts))
                              + mforce.remanence_energy(system, remanence, system.nu))
     else:
         A, history, state = _newton(system, nonlinear, load, int(iteration_limit),
                                     lambda *values: Iteration(*values))
-        quadratic = system.quadratic_energy(A)
+        parts = (A,)                                             # A less system.datum
+        quadratic = system.quadratic_energy(parts)
         energy = quadratic + nonlinear.energy(A, state)
         coenergy = quadratic + nonlinear.coenergy(A, state)
-    B, H = system.fields(A, mu_r)
+    A = sum(parts) + system.datum
+    B, H = system.fields(parts, mu_r)
     H = H - remanence/(mu_0*mu_r)[:, None]                       # H = nu (B - B_r) in magnets
     mu_out = mu_r.copy()
     if nonlinear is not None:
@@ -1050,8 +1103,8 @@ def _operating_point(mesh, relative_permeability, conductors, current_density, p
                  {name: readonly_copy(ids) for name, (ids, _) in sets.items()},
                  {name: current for name, (_, current) in sets.items()},
                  coenergy, linkage, secant, tuple(history))
-    object.__setattr__(result, "_force_state", (system, A, remanence, element_j, mask))
-    return _Point(result, system, nonlinear, state, A, unit_loads)
+    object.__setattr__(result, "_force_state", (system, parts, remanence, element_j, mask))
+    return _Point(result, system, nonlinear, state, sum(parts), unit_loads)
 
 
 def incremental_inductance_matrix(mesh, *, relative_permeability, magnetic_material, conductors, current_density=None,
@@ -1186,11 +1239,11 @@ def magnetic_force(result, *, body, thickness, moment_origin=None):
 
 
 def _magnetic_force(result, state, *, body, thickness, moment_origin):
-    """magnetic_force on a result and the solve state it carries (the system, A, remanence, element
+    """magnetic_force on a result and the solve state it carries (the system, the potential in parts, remanence, element
     current density and nonlinear mask)."""
     refuse_text("moment_origin", moment_origin)
     refuse_text("thickness", thickness)
-    system, A, remanence, element_j, nonlinear_mask = state
+    system, parts, remanence, element_j, nonlinear_mask = state
     mesh = result.mesh
     if isinstance(body, str):
         body = [body]
@@ -1223,7 +1276,7 @@ def _magnetic_force(result, state, *, body, thickness, moment_origin):
         raise ValueError("the shell around the body must be current-free vacuum (mu_r = 1, no magnet, no "
                          "magnetic_material, no current density); give the body a vacuum margin of "
                          "thickness or name more regions as body")
-    force, moment, shell = mforce.shell_force(system, A, g, origin)
+    force, moment, shell = mforce.shell_force(system, parts, g, origin)
     if system.axisymmetric:
         return AxisymmetricMagneticForceResult(readonly_copy(np.array([0.0, force[1]])), readonly_copy(shell))
     return MagneticForceResult(readonly_copy(force), float(moment), readonly_copy(shell))

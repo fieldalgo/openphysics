@@ -233,14 +233,15 @@ def element_load(mesh, space, density, axisymmetric, callback=None):
         mesh, space, axisymmetric)
 
 
-def centroid_fields(mesh, space, values, axisymmetric):
-    """(T, 2) B at the element centroids of the P2 field ``values`` (size,)."""
-    g = p2.gradient_of(mesh, space, values)                                      # (T, 2) dA/dx, dA/dy
+def centroid_fields(mesh, space, local, axisymmetric):
+    """(T, 2) B at the element centroids of the P2 field with the element values ``local`` (T, 6); in a plane they
+    may leave out a constant per element."""
+    g = np.einsum("tid,ti->td", p2.centroid_basis_gradients(mesh, space), local)  # (T, 2) dA/dx, dA/dy
     if not axisymmetric:
         return np.stack([g[:, 1], -g[:, 0]], axis=1)
     centre = np.full((1, 3), 1/3)
     phi = p2.basis(centre)[0]
-    value = np.asarray(values)[space.cells]@phi
+    value = local@phi
     if space.geometry is None:
         rc = np.asarray(mesh.nodes)[np.asarray(mesh.triangles), 0].mean(axis=1)
     else:

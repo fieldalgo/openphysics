@@ -100,6 +100,16 @@ axisymmetric); a callback is sampled at the three edge midpoints, exact for quad
 integrands. The solve is a SuperLU factorisation of the free block with a normalised
 residual check (`1e-10`).
 
+In a plane a constant of `A` has no field, and next to a material of much higher permeability the
+differences of `A` that give the small `B` can be smaller than the rounding of `A`. Each component is
+therefore solved for `A` less its held value nearest zero. After the linear solve (P1 and P2) the
+residual is taken from the potential differences. Where it is above `1e-10` of the terms it adds up, the
+solve is corrected until it is rounding: the correction stays an array of its own, and `B`, the energy and
+the force come from the differences of both. Against the same discrete problem in 80-bit arithmetic, over
+3,200 random problems with permeability ratios up to 1e12 and layers down to 1e-6 of a cell, `B` in each
+material is within 1.1e-4 of the largest `B` there (within 1e-8 for ratios up to 1e6), except for 10
+problems that are refused. Before, 143 of them were wrong by more than 1 % without a message.
+
 ## Refusals
 
 Each raises a `ValueError` (a `str` for a quantity raises `TypeError`):
@@ -113,6 +123,9 @@ Each raises a `ValueError` (a `str` for a quantity raises `TypeError`):
   (`A_phi = c / r` is then free); `reference_magnetic_vector_potential` in an axisymmetric solve;
 - `relative_permeability <= 0`, complex, nonfinite, boolean or an element array; a region
   table that does not match `mesh.region_names` exactly;
+- a planar linear solve whose residual stays above `1e-10` after the corrections: the permeabilities, with
+  the thinness of the elements beside them, are further apart than double precision resolves (the message
+  gives their ratio);
 - conductors that share an element, name unknown regions or have no elements;
 - in `inductance_matrix`: a planar component with only natural boundaries (one
   conductor's current has no return path; use `solve_magnetostatics` with a go-and-return
@@ -249,7 +262,7 @@ axisymmetry only the correction is a one-point rule. A linear curve reproduces t
 exactly. Newton's method minimises this energy with the tangent
 `nu I + (dH/dB - nu) b b^T` (`b = B/|B|`) and an Armijo line search, starting from the linear solve
 with `nu0`. It stops at the first iterate whose free residual (over the load scale) and Newton
-correction (over the largest `|A|`) are both at most `1e-10`. The quadratic energy is summed element
+correction (over the largest `|A|`, in a plane less the held value nearest zero) are both at most `1e-10`. The quadratic energy is summed element
 by element from the gradients: on strongly stretched cells the assembled form `A^T K A` loses
 digits.
 
