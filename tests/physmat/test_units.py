@@ -1178,8 +1178,10 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-FIT-CORRELATED of simcase.fit (residuals correlated in row order): 307 and 206 until then.
     # W-CONTACT-ROTATION of mechanics.contact3d (a body of a large-sliding run that turned or bent beyond the
     # small-strain limits): 308 and 207 until then.
-    assert len(codes) == 309
-    assert sum(1 for c in codes.values() if c["severity"] == "error") == 59
+    # E-NAME-FORMULA of simcase (a point, port, contact or coil name a spreadsheet reads as a formula): 309 and 59
+    # until then.
+    assert len(codes) == 310
+    assert sum(1 for c in codes.values() if c["severity"] == "error") == 60
     assert sum(1 for c in codes.values() if c["severity"] == "warning") == 208
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 42
     for code, c in codes.items():
