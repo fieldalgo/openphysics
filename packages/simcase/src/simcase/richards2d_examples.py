@@ -4,7 +4,8 @@
 ``examples/simcase/richards_rain_ditch.json``, rain on a block of the Celia et al. (1990) sand above a water table,
 draining to an empty ditch through a seepage face; and ``examples/simcase/richards_dam_rain.json``, a loam dam between
 a pool and a tailwater (water levels) with rain and then evaporation on its crest and its 1:1 slope (atmospheric
-names, rates per unit length of the boundary: the slope's are the crest's times cos 45 degrees)."""
+names: rain per horizontal area, projected onto the slope by the kind; evaporation per area of the surface; the crest
+and the slope take the same rates)."""
 
 RICHARDS_RAIN_DITCH = {
     'openphysics': '0.3',
@@ -54,8 +55,7 @@ RICHARDS_DAM_RAIN = {
         'water_level_elevation': {'left': '1.8 m', 'right': '0.3 m'},
         'atmospheric_boundary': {
             'crest': {'rainfall_rate': _hours([10, 10, 0]), 'potential_outward_volumetric_flux': _hours([0, 0, 0.3])},
-            'slope': {'rainfall_rate': _hours([7.071, 7.071, 0]),
-                      'potential_outward_volumetric_flux': _hours([0, 0, 0.2121])}}}},
+            'slope': {'rainfall_rate': _hours([10, 10, 0]), 'potential_outward_volumetric_flux': _hours([0, 0, 0.3])}}}},
     'mesh': {'element_size': '0.1 m'},
     'study': {'type': 'transient', 'time': {'unit': 'min', 'values': list(range(0, 1441, 30))}},
     'results': {'save_fields': True, 'plots': False}}
