@@ -920,7 +920,13 @@ impl Mixed<'_> {
     /// that of 2 |n|^2 |q|^2 - 2 (|u|^2 (w x n) + |w|^2 (n x u)) . q. A degenerate
     /// triangle (n = 0) gives 0.
     pub fn equatorial_sign(&self, p: Pt, a: Pt, b: Pt, c: Pt) -> i8 {
-        // interval filter first; the exact value only when it cannot decide
+        // the float filter, then the interval filter; the exact value only when neither decides
+        let (nn, v) = equatorial(&self.approx(a), &self.approx(b), &self.approx(c), &self.approx(p));
+        if nn.sign() == Some(1) {
+            if let Some(s) = v.sign() {
+                return s;
+            }
+        }
         let (nn, v) = equatorial(&self.interval(a), &self.interval(b), &self.interval(c), &self.interval(p));
         if nn.sign() == Some(1) {
             if let Some(s) = v.sign() {
@@ -936,7 +942,10 @@ impl Mixed<'_> {
 
     /// Sign of (a - o) . (b - o), exactly.
     pub fn dot_sign(&self, o: Pt, a: Pt, b: Pt) -> i8 {
-        // interval filter first; the exact value only when it cannot decide
+        // the float filter, then the interval filter; the exact value only when neither decides
+        if let Some(s) = dot_from(&self.approx(o), &self.approx(a), &self.approx(b)).sign() {
+            return s;
+        }
         if let Some(s) = dot_from(&self.interval(o), &self.interval(a), &self.interval(b)).sign() {
             return s;
         }
@@ -1014,12 +1023,18 @@ mod tests {
         let m = Mixed::new(&input, &s);
         let total = n + s.len() as u32;
         let mut pick = |seed: &mut u64| m.from_id((lcg(seed) * total as f64) as u32);
-        let (mut zeros, mut nc) = (0, MixedCounters::default());
+        let (mut zeros, mut on_sphere, mut nc) = (0, 0, MixedCounters::default());
         for _ in 0..4000 {
             let p4 = [pick(&mut seed), pick(&mut seed), pick(&mut seed), pick(&mut seed)];
             let want = orient(&p4.map(|q| m.exact(q))).exact_sign();
             assert_eq!(m.orient3d(p4, &mut nc), want, "orient3d {p4:?}");
             zeros += (want == 0) as u32;
+            let e4 = p4.map(|q| m.exact(q));
+            let (nn, v) = equatorial(&e4[0], &e4[1], &e4[2], &e4[3]);
+            let want = if nn.exact_sign() == 0 { 0 } else { v.exact_sign() };
+            assert_eq!(m.equatorial_sign(p4[3], p4[0], p4[1], p4[2]), want, "equatorial_sign {p4:?}");
+            on_sphere += (want == 0 && nn.exact_sign() != 0) as u32;
+            assert_eq!(m.dot_sign(p4[0], p4[1], p4[2]), dot_from(&e4[0], &e4[1], &e4[2]).exact_sign(), "dot_sign {p4:?}");
             let p5 = [p4[0], p4[1], p4[2], p4[3], pick(&mut seed)];
             let want = -insph(&p5.map(|q| m.exact(q))).exact_sign();
             assert_eq!(m.insphere(p5, &mut nc), want, "insphere {p5:?}");
@@ -1031,7 +1046,7 @@ mod tests {
                 assert_eq!(m.incircle_plane(axis, p4, &mut nc), want, "incircle {p4:?}");
             }
         }
-        assert!(zeros > 100, "too few degenerate cases: {zeros}");
+        assert!(zeros > 100 && on_sphere > 20, "too few degenerate cases: {zeros}, {on_sphere}");
     }
 
     /// The float filter's bound holds: the exact value lies within it.
