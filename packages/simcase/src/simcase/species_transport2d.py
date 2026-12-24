@@ -765,6 +765,11 @@ def run(doc, verbose=True):
         from . import flow2d
         doc.diagnostics.extend(note for note in flow2d.flow_rate_notes(flow.prescribed_flow(), f"{path}.flow")
                                if note not in doc.diagnostics)
+        at = f"{path}.flow.prescribed_velocity"
+        note = flow2d.velocity_jump_note(flow.corner_points_taken_from,
+                                         flow2d.velocities_on(mesh, p["flow"]["prescribed_velocity"], at), at, mesh)
+        if note is not None and note not in list(doc.diagnostics):
+            doc.diagnostics.append(note)
     kwargs = solver_arguments(doc, mesh)
     if flow is not None:
         kwargs["advection_velocity"] = flow.solved
