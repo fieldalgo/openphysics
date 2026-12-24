@@ -39,7 +39,7 @@ def test_a_rod_is_told_above_two_tesla_at_any_size(unit):
     size = np.linalg.norm(result.magnetic_flux_density, axis=1)
     assert size.max() == pytest.approx(4e-7 * np.pi * 1000 * 25 / 0.01, rel=0.03)
     assert f"up to {size.max():.3g} T" in note[0]["message"] and "100 % of region 'rod'" in note[0]["message"]
-    assert "r = " in note[0]["message"] and "bh_model" in note[0]["message"]
+    assert "r = " in note[0]["message"] and "magnetic_material" in note[0]["message"]
     assert told(solenoid(15.0, unit=unit))[1] == []
 
 
@@ -74,3 +74,34 @@ def test_the_iron_rod_example_in_3d():
     assert note["path"] == "materials.iron.relative_permeability" and "Give the material its B-H curve" in note["message"]
     constant["physics"]["field"]["coils"]["solenoid"]["current"] = "0.5 A"
     assert told(constant)[1] == []
+
+
+@pytest.mark.parametrize("change, words", [
+    (lambda tree: tree["physics"]["field"]["coils"].update(second={
+        **tree["physics"]["field"]["coils"]["solenoid"], "inner_radius": "2 mm", "outer_radius": "2.5 mm"}), "with 2 coils and conductors, only with one"),
+    (lambda tree: tree["materials"].update(air={"relative_permeability": 1.05, "remanent_flux_density": ["0 T", "0 T", "0.1 T"]}),
+     "beside permanent magnets")])
+def test_no_curve_is_advised_where_the_document_would_be_refused(change, words):
+    meshloom = pytest.importorskip("meshloom")
+    if not meshloom.kernel_available():
+        pytest.skip("meshloom's compiled kernel is not built in this environment")
+    tree = json.loads((EXAMPLES / "magnetostatics_iron_rod_in_solenoid.json").read_text())
+    tree["materials"]["iron"] = {"relative_permeability": 1000}
+    change(tree)
+    note, = told(tree)[1]
+    assert words in note["message"] and "Give the material" not in note["message"]
+
+
+def test_an_inrush_through_constant_iron_is_told_with_its_instant():
+    """The example's curve gives 1.63 T and 20 A; a constant 1000 gave 14 T and 5.4 A without a word."""
+    meshloom = pytest.importorskip("meshloom")
+    if not meshloom.kernel_available():
+        pytest.skip("meshloom's compiled kernel is not built in this environment")
+    tree = json.loads((EXAMPLES / "transient_eddy3d_saturable_rod_inrush.json").read_text())
+    material, = [m for m, record in tree["materials"].items() if "bh_model" in record]
+    del tree["materials"][material]["bh_model"]
+    tree["materials"][material]["relative_permeability"] = 1000
+    result, (note,) = told(tree)
+    assert note["path"] == f"materials.{material}.relative_permeability" and "inrush" in note["message"]
+    instant = float(note["message"].split("at t = ")[1].split(" s ")[0])
+    assert instant in [pytest.approx(t, rel=1e-5) for t in result.time] and result.magnetic_flux_density.max() > 10

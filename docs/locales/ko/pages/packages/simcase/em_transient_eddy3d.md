@@ -40,7 +40,7 @@ rod.voltage[:, 0]                 # 10 A 계단 뒤 솔레노이드 단자 전�
 | `physics.<n>.flux_walls` | n × A = 0인 경계 이름. 도체가 있으면 필수(단자가 그 위에 있음). 나머지 바깥 면은 자연 조건(n × H = 0) |
 | `physics.<n>.time_integration` | `"bdf2"`(기본) 또는 `"backward_euler"` |
 | `physics.<n>.backward_euler_steps` | BDF2를 시작하기 전의 후진 Euler 걸음 수, 1(기본)부터 걸음 수까지의 정수. 정지 상태의 전류 계단에는 2(아래 `W-CURRENT-STEP`) |
-| `physics.<n>.accept` | `{코드: "이유"}`: `W-CURRENT-STEP`, `W-TIME-STEP`, `W-SKIN-DEPTH`를 인정하며, 그러면 `simcase run --strict`가 통과시킵니다 |
+| `physics.<n>.accept` | `{코드: "이유"}`: `W-CURRENT-STEP`, `W-TIME-STEP`, `W-SKIN-DEPTH`, `W-SATURATION`을 인정하며, 그러면 `simcase run --strict`가 통과시킵니다 |
 | `materials.<m>.electrical_conductivity` | S/m, ≥ 0, 상수; 없으면 0 S/m. 코일 영역에는 없음 |
 | `materials.<m>.relative_permeability` | 실수, > 0; 없으면 1 |
 | `study` | `{"type": "transient", "time": {"unit": "s", "values": [...]}}`, 균일 간격([반올림까지](../galerkin/transient_eddy_current.md#시간-격자)), 시각 최대 20,001개 |
@@ -164,6 +164,9 @@ k에 대한 합 P_k min(2 theta_k^2 / 3 또는 theta_k / 2, 1) / P_k의 합 > 0.
   2 GiB 한도는 회로의 배열도 셉니다.
 
 ## 포화 철심
+
+**곡선 없는 철.** `relative_permeability`를 100 이상의 상수로 준 영역이 어느 시각에든 부피의 1 % 이상에서 2 T를 넘으면 그 시각과 함께 `W-SATURATION`을 냅니다
+([한계의 근거](em_magnetostatics2d.md#포화를-넘은-철)). 돌입 전류는 포화가 정합니다. 아래 예제는 곡선으로 20 A이지만, 상수 1000으로는 14 T에서 5.4 A입니다.
 
 `bh_model`이 있는 재료는 영역마다 엔진의 [포화 철심](../galerkin/transient_eddy_current_3d.md#포화-철심)에
 `magnetic_material`로 넘어갑니다. 걸음마다 일관 접선의 Newton 풀이입니다. 어느 포트로도 구동할 수 있고, 철은 전도할 수

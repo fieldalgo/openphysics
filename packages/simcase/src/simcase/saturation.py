@@ -20,27 +20,32 @@ PART = 0.01
 
 
 def saturation_notes(magnetic_flux_density, relative_permeability, volume, centers, regions, region_names, region_materials, *,
-                     axes, advice):
+                     axes, advice, time=None):
     """One ``Diagnostic`` per region that the constant permeability takes past saturation, at the material's key.
 
-    ``magnetic_flux_density`` (E, d) T; ``relative_permeability`` ``{region: number}`` of the constant ones alone; ``volume`` (E,), of which
+    ``magnetic_flux_density`` (E, d) T, or (K, E, d) at the instants ``time`` (K,) s, of which each region is told at the one with the
+    largest part above the limit; ``relative_permeability`` ``{region: number}`` of the constant ones alone; ``volume`` (E,), of which
     only the ratios count; ``centers`` (E, d) m, with the names of their coordinates in ``axes``; ``regions`` (E,) into ``region_names``."""
     from physmat.units import Diagnostic
-    size, regions, notes = np.linalg.norm(magnetic_flux_density, axis=1), np.asarray(regions), []
+    size, regions, notes = np.linalg.norm(magnetic_flux_density, axis=-1), np.asarray(regions), []
+    size = size if size.ndim == 2 else size[None]
     for i, name in enumerate(region_names):
         mu = relative_permeability.get(name, 1.0)
         mine = regions == i
         if mu < PERMEABILITY or not mine.any():
             continue
-        b, v = size[mine], volume[mine]
-        part = float(v[b > FLUX_DENSITY].sum() / v.sum())
+        v = volume[mine]
+        parts = (size[:, mine] > FLUX_DENSITY) @ v / v.sum()
+        k = int(np.argmax(parts))
+        b, part = size[k, mine], float(parts[k])
         if part < PART:
             continue
         at = centers[mine][int(np.argmax(b))]
         where = ", ".join(f"{axis} = {x:.4g}" for axis, x in zip(axes, at))
+        when = "" if time is None else f" at t = {float(time[k]):.6g} s"
         material = region_materials[name]
         notes.append(Diagnostic(CODE, f"materials.{material}.relative_permeability", (
-            f"{100 * part:.3g} % of region {name!r} is above {FLUX_DENSITY:g} T (up to {b.max():.3g} T, at {where} m; {float(b @ v / v.sum()):.3g} T on "
+            f"{100 * part:.3g} % of region {name!r} is above {FLUX_DENSITY:g} T{when} (up to {b.max():.3g} T, at {where} m; {float(b @ v / v.sum()):.3g} T on "
             f"average), but its relative_permeability stays {mu:g}. Almost every ferromagnetic material is saturated at such a flux density, "
             f"so its real field, inductance and force can be far smaller. {advice}")))
     return notes

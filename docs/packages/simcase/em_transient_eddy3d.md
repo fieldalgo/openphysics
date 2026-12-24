@@ -43,7 +43,7 @@ built from source ([which shapes need it](../../capabilities.md#3d-shapes-that-n
 | `physics.<n>.flux_walls` | boundary names where n × A = 0; required with a conductor (its terminals lie on them). Every other outer face is natural (n × H = 0) |
 | `physics.<n>.time_integration` | `"bdf2"` (default) or `"backward_euler"` |
 | `physics.<n>.backward_euler_steps` | the backward-Euler steps before BDF2 starts, an integer from 1 (default) to the number of steps; 2 for a current step from rest (see `W-CURRENT-STEP` below) |
-| `physics.<n>.accept` | `{code: "reason"}`: acknowledges `W-CURRENT-STEP`, `W-TIME-STEP` or `W-SKIN-DEPTH`, which `simcase run --strict` then passes |
+| `physics.<n>.accept` | `{code: "reason"}`: acknowledges `W-CURRENT-STEP`, `W-TIME-STEP`, `W-SKIN-DEPTH` or `W-SATURATION`, which `simcase run --strict` then passes |
 | `materials.<m>.electrical_conductivity` | S/m, ≥ 0, a constant; absent: 0 S/m. A coil's region has none |
 | `materials.<m>.relative_permeability` | real, > 0; absent: 1 |
 | `study` | `{"type": "transient", "time": {"unit": "s", "values": [...]}}`, uniformly spaced ([to rounding](../galerkin/transient_eddy_current.md#time-grid)), at most 20,001 instants |
@@ -171,6 +171,9 @@ elements, their signs, the refusals, the warnings and the circuit's arrays are t
   ([cost](../galerkin/circuit_eddy_current_3d.md#cost)). The 2 GiB limit of the time series counts the circuit's arrays too.
 
 ## Saturable iron
+
+**Iron without a curve.** A region with a constant `relative_permeability` of 100 or more that is above 2 T in 1 % or more of its volume at any study time gets `W-SATURATION`, with that time
+([what the limit rests on](em_magnetostatics2d.md#iron-past-saturation)). An inrush current is set by saturation: the example below gives 20 A with its curve and 5.4 A, at 14 T, with a constant 1000.
 
 A material with a `bh_model` is passed to the engine's
 [saturable iron](../galerkin/transient_eddy_current_3d.md#saturable-iron) as `magnetic_material`, per region: every
