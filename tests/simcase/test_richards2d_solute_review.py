@@ -3,10 +3,9 @@
 """``flow.richards2d``'s solute block: the code review's document cases (post hoc, each the reviewer's case).
 
 - KR1: the example runs without a dispersion warning (a vertical column has nothing to spread across the flow).
-- KR2: upwind under an evaporating surface (loam over a water table 0.6 m deep, 1 mm/day, 100 days) warns at the
-  reviewer's meshes nz 30, 45 and 60 (the reviewer measured the surface salt 10 %, 7 % and 5 % low there against
-  its own 1D reference; that reference is not checked here); central at nz 30 does not. The evaporating name needs
-  no inflow concentration.
+- KR2: upwind under an evaporating surface where salt has built up, on the second review's columns (0.6 m and 0.3 m
+  of loam over a water table, 1 and 3 mm/day; the reviewer measured them 6 to 8 % low), warns; central does not.
+  The evaporating name needs no inflow concentration.
 - KR3: central advection overshooting the supplied range names it (W-RICHARDS-SOLUTE-RANGE).
 - KR4: a concentration pulse inside one study step enters exactly (the table's exact integral).
 - KR5: a negative concentration is refused; the dispersion warning says its width from the ratio and its direction.
@@ -50,28 +49,36 @@ def test_kr1_the_example_has_no_dispersion_warning():
     assert float(np.max(r.solute.maximum_transverse_numerical_dispersion_ratio)) <= 0.22
 
 
-def evaporating(cells, advection):
-    entry = {"soil_model": LOAM, "initial_water_table": ["0 m", "0.4 m"], "prescribed_pressure_head": {"bottom": "0.4 m"},
-             "atmospheric_boundary": {"top": {"potential_outward_volumetric_flux": "1 mm/day"}},
-             "solute": {"species": {"salt": {"longitudinal_dispersivity": "5 cm", "transverse_dispersivity": "20 cm"}},
+def evaporating(height, cells, days, aL_cm, rate="1 mm/day", advection="upwind"):
+    """The reviewer's column (second review): loam of ``height`` m over a water table at its bottom (h = 0), the
+    initial water table there, evaporation ``rate``, salt 1 in the soil and in the water from below,
+    alpha_T = alpha_L / 10, daily steps."""
+    entry = {"soil_model": LOAM, "initial_water_table": ["0 m", "0 m"], "prescribed_pressure_head": {"bottom": "0 m"},
+             "atmospheric_boundary": {"top": {"potential_outward_volumetric_flux": rate}},
+             "solute": {"species": {"salt": {"longitudinal_dispersivity": f"{aL_cm} cm",
+                                             "transverse_dispersivity": f"{aL_cm / 10} cm"}},
                         "initial_concentration": {"salt": "1 mol/m^3"},
                         "inflow_concentration": {"bottom": {"salt": "1 mol/m^3"}}, "advection": advection}}
-    return column(entry, [24 * k for k in range(101)], cells)
+    d = column(entry, [24 * k for k in range(days + 1)], cells)
+    d["geometry"]["domain"]["ymax"] = height
+    return d
 
 
-@pytest.mark.parametrize("cells", [30, 45, 60])
-def test_kr2_upwind_under_an_evaporating_surface_warns(cells, record_property):
-    r = solved(evaporating(cells, "upwind"))
-    w = [x for x in found(r, "W-RICHARDS-SOLUTE-DISPERSION") if "evaporating surface" in x.message]
-    top = float(np.nanmax(np.asarray(r.solute.concentration["salt"])[-1]))
-    record_property(f"kr2[{cells}]", {"surface_salt": top, "warned": bool(w)})
-    assert w
+#: the reviewer's columns (height m, cells, days, alpha_L cm, rate): measured 6.0 %, 7.2 % and 8.4 % low (upwind,
+#: against its 1D reference; central within 0.2 %)
+LAYER_CASES = [(0.6, 30, 20, 5, "1 mm/day"), (0.6, 20, 100, 10, "1 mm/day"), (0.3, 15, 20, 5, "3 mm/day")]
 
 
-def test_kr2_central_under_an_evaporating_surface_does_not(record_property):
-    r = solved(evaporating(30, "central"))
-    record_property("kr2[central]", float(np.nanmax(np.asarray(r.solute.concentration["salt"])[-1])))
-    assert not [x for x in found(r, "W-RICHARDS-SOLUTE-DISPERSION") if "evaporating surface" in x.message]
+@pytest.mark.parametrize("case", LAYER_CASES)
+def test_kr2_upwind_under_an_evaporating_surface_warns(case, record_property):
+    up = solved(evaporating(*case))
+    w = [x for x in found(up, "W-RICHARDS-SOLUTE-DISPERSION") if "evaporating surface" in x.message]
+    central = solved(evaporating(*case, advection="central"))
+    low = 1 - float(np.nanmax(np.asarray(up.solute.concentration["salt"])[-1])) / float(
+        np.nanmax(np.asarray(central.solute.concentration["salt"])[-1]))
+    record_property(f"kr2{case}", {"upwind_below_central": low, "warned": bool(w)})
+    assert w and "up to about" in w[0].message
+    assert not [x for x in found(central, "W-RICHARDS-SOLUTE-DISPERSION") if "evaporating surface" in x.message]
 
 
 def unit_gradient(solute, times_h, cells=50):
