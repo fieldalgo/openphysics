@@ -5,7 +5,9 @@
 draining to an empty ditch through a seepage face; and ``examples/simcase/richards_dam_rain.json``, a loam dam between
 a pool and a tailwater (water levels) with rain and then evaporation on its crest and its 1:1 slope (atmospheric
 names: rain per horizontal area, projected onto the slope by the kind; evaporation per area of the surface; the crest
-and the slope take the same rates)."""
+and the slope take the same rates); and ``examples/simcase/richards_column_salt.json``, a salty column of the Celia
+sand over a water table, leached by clean rain for two days and then salted again by evaporation for ten (the solute
+block)."""
 
 RICHARDS_RAIN_DITCH = {
     'openphysics': '0.3',
@@ -58,4 +60,34 @@ RICHARDS_DAM_RAIN = {
             'slope': {'rainfall_rate': _hours([10, 10, 0]), 'potential_outward_volumetric_flux': _hours([0, 0, 0.3])}}}},
     'mesh': {'element_size': '0.1 m'},
     'study': {'type': 'transient', 'time': {'unit': 'min', 'values': list(range(0, 1441, 30))}},
+    'results': {'save_fields': True, 'plots': False}}
+
+
+RICHARDS_COLUMN_SALT = {
+    'openphysics': '0.3',
+    'name': 'Salt in a soil column: leaching by rain, then accumulation under evaporation (2D Richards equation)',
+    'geometry': {'length_unit': 'm', 'depth': None, 'domain': {'xmin': 0, 'xmax': 0.1, 'ymin': 0, 'ymax': 1}},
+    'materials': {},
+    'physics': {'column': {
+        'type': 'flow.richards2d',
+        'soil_model': {'type': 'van_genuchten_mualem', 'residual_water_content': 0.102,
+                       'saturated_water_content': 0.368, 'van_genuchten_alpha': '3.35 1/m',
+                       'van_genuchten_exponent': 2, 'pore_connectivity': 0.5,
+                       'saturated_hydraulic_conductivity': '9.22e-5 m/s'},
+        'gravity_direction': [0, -1],
+        'initial_water_table': ['0 m', '0 m'],
+        'prescribed_pressure_head': {'bottom': '0 m'},
+        'atmospheric_boundary': {'top': {
+            'rainfall_rate': {'waveform': 'table', 'time': {'unit': 'day', 'values': [0, 2, 2.125]},
+                              'values': {'unit': 'mm/day', 'values': [10, 10, 0]}},
+            'potential_outward_volumetric_flux': {
+                'waveform': 'table', 'time': {'unit': 'day', 'values': [0, 2.125, 2.25]},
+                'values': {'unit': 'mm/day', 'values': [0, 0, 3]}}}},
+        'solute': {
+            'species': {'salt': {'diffusion_coefficient': '2e-9 m^2/s', 'longitudinal_dispersivity': '5 cm',
+                                 'transverse_dispersivity': '5 mm'}},
+            'initial_concentration': {'salt': '2 mol/m^3'},
+            'inflow_concentration': {'top': {'salt': '0 mol/m^3'}, 'bottom': {'salt': '1 mol/m^3'}}}}},
+    'mesh': {'subdivision_count': [2, 100]},
+    'study': {'type': 'transient', 'time': {'unit': 'h', 'values': list(range(0, 12 * 24 + 1, 3))}},
     'results': {'save_fields': True, 'plots': False}}

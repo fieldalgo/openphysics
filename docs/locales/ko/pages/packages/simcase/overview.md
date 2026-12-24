@@ -61,7 +61,7 @@ python -m simcase uncertainty spec.json -o uq             # 불확도와 민감�
 | `flow.transient_navier_stokes3d` | `flow.navier_stokes3d` 문서로 `3d` 구성 요소에서 같은 계산 | `transient_duct_startup3d` | [과도 유동 문서](transient_flow.md) |
 | `fsi.steady2d` | `2d` 구성 요소 하나의 정상 유체-구조 상호작용: 이름으로 준 고체 영역, 평면 변형률 St. Venant–Kirchhoff 고체와 움직이는 유체 메시의 Navier–Stokes, 지정 속도와 지정 변위, 변위 탐침, 유체 힘, 연성 반복 수 | `fsi_flap_steady` | [유체-구조 문서](fsi2d.md) |
 | `fsi.transient2d` | 같은 문서의 과도 계산: 정지 상태에서 시작, 시간표 지정 속도, 고체 밀도와 체적력, 에너지와 경계면 일률 이력, 경계면 일률 점검 | `fsi_flap_startup` | [유체-구조 문서](fsi2d.md) |
-| `flow.richards2d` | 토양의 2D 변포화 유동(Richards 방정식), 정상 또는 과도, 깊이 1 m당: 영역별 van Genuchten–Mualem·Gardner 토양, gravity_direction, 지정 수두, 유입 유속과 비(중력 방향 mm/h), 자유 배수와 침출면, 전환하는 대기 경계(담수·증발 한계가 있는 비와 증발)와 수위, 초기 수두 또는 지하수면; 단계별 물 수지, 침투·전선 경고; Studio에 없음 | `richards_rain_ditch`, `richards_dam_rain` | [변포화 유동](richards2d.md) |
+| `flow.richards2d` | 토양의 2D 변포화 유동(Richards 방정식), 정상 또는 과도, 깊이 1 m당: 영역별 van Genuchten–Mualem·Gardner 토양, gravity_direction, 지정 수두, 유입 유속과 비(중력 방향 mm/h), 자유 배수와 침출면, 전환하는 대기 경계(담수·증발 한계가 있는 비와 증발)와 수위, 초기 수두 또는 지하수면, 녹은 용질(`solute` 블록); 단계별 물 수지, 침투·전선 경고; Studio에 없음 | `richards_rain_ditch`, `richards_dam_rain`, `richards_column_salt` | [변포화 유동](richards2d.md) |
 | `electric.steady2d` | 정상 전기전도: 균질 직사각형, 또는 형상 블록의 재료 영역 | `electric_rectangle` | [JSON/CLI](electric_joule.md) |
 | `joule.steady2d` | 상수 물성 정상 Joule heating: 균질 직사각형, 또는 재료 영역 | `joule_rectangle` | [JSON/CLI](electric_joule.md) |
 | `joule.temperature2d` | 온도 의존 정상 Joule heating | `joule_temperature` | [JSON/CLI](electric_joule.md) |

@@ -242,6 +242,59 @@ unacknowledged. The results are still written.
 `element_order` (P1 only), `time_integration` (backward Euler only), `mass` (lumped storage only) and
 `fluid_source_density` (no source term) are refused (`E-CONTRACT`); so is `results.plots: true`.
 
+### Solutes
+
+An optional `solute` block on a transient entry transports dissolved, non-volatile solutes on the flow with
+[`galerkin.richards_solute`](../galerkin/richards_solute.md): the flow's summary and fields are unchanged, and the block
+adds a `solute` summary row and a `concentration_<name>` field per species. The example
+[`richards_column_salt.json`](../../../examples/simcase/richards_column_salt.json) leaches a salty column of the Celia
+sand with clean rain for two days and then salts it again for ten days of evaporation over a water table.
+
+```json
+"solute": {
+  "species": {"salt": {"diffusion_coefficient": "2e-9 m^2/s", "longitudinal_dispersivity": "5 cm",
+                       "transverse_dispersivity": "5 mm", "distribution_coefficient": "0 cm^3/g",
+                       "liquid_first_order_rate_constant": "0 1/s", "sorbed_first_order_rate_constant": "0 1/s"}},
+  "initial_concentration": {"salt": "2 mol/m^3"},
+  "inflow_concentration": {"top": {"salt": "0 mol/m^3"}, "bottom": {"salt": "1 mol/m^3"}},
+  "prescribed_concentration": {},
+  "advection": "upwind"
+}
+```
+
+- `species` is keyed by name. `diffusion_coefficient` is optional: left out, the species has no molecular diffusion
+  and its summary says `"molecular_diffusion": "none (diffusion_coefficient not given)"`; 0 is refused. A
+  `distribution_coefficient` above 0 needs the physics entry's `bulk_mass_density` (kg/m³, one value).
+- `inflow_concentration` is the concentration of the water entering through a name, a constant or a time table. It is
+  required, for every species, on each prescribed-head and water-level name, each name with rain, and each
+  inward-flux name whose value is a table or above 0 (give 0 for clean water); a seepage or drainage name is refused.
+  A table is passed as its interpolant and each step takes its 3-point Gauss–Legendre mean; the solute entering in a
+  step is that mean times the step's water, so a concentration pulse and a rain pulse inside one step are averaged
+  separately. `W-RICHARDS-STEP-PEAK` names a concentration table whose step means hide more than 1 % of the solute
+  load `∫ c q dt` (the sum over the steps of `|∫ c q dt − Δt c̄ q̄|`, `q` the name's water table); with a constant
+  water inflow nothing is hidden.
+- On an atmospheric name the kind passes the rain part of the potential separately (its projected `rainfall_rate`),
+  so rain and evaporation in one step keep all the rain's salt; evaporation carries none. Rain on a node drier than
+  `critical_pressure_head` is kept as a deposit (`deposited_species_amount`) and dissolves with the first water.
+- Water leaving through any name leaves at the resident concentration; an outward `inward_volumetric_flux` is a
+  withdrawal, named by `I-RICHARDS-SOLUTE-WITHDRAWAL`.
+- Diagnostics: `I-RICHARDS-SOLUTE-SUBSTEPS` (a step took more than one transport substep at the Courant limit 1),
+  `W-RICHARDS-SOLUTE-DISPERSION` (the ratio of numerical to physical dispersion along or across the flow above 0.22,
+  with the number) and `W-RICHARDS-SOLUTE-NEGATIVE` (a concentration below −1e-3 of its largest value; nothing is
+  clipped).
+- Refused: the block in a steady study; an unknown key or species or name; `retardation_factor`, `dispersivity`,
+  `tortuosity`, `decay_rate` and `porosity` by name with the keys to write; a name under both concentration maps for
+  one species; an amount concentration in `kg/m^3` (`E-UNIT-DIMENSION`) or in litre units (`E-UNIT-UNKNOWN`: the
+  registry reads `mol/m^3` and `mmol/cm^3`). The transport's Courant limit is the engine's default 1; it is not a
+  document key.
+
+Gates (`tests/simcase/test_richards2d_solute.py`, default, 1.4 s on one thread): SK1 the example against a
+hand-written `solve_richards_solute` (within 1e-12 of the largest concentration), SK2 units in identical bytes, SK4
+the summary rows against the engine's arrays (SM1 and SM2 within 1e-11), SK5 and SK10 the refusals with their codes
+and paths, SK7 each diagnostic present exactly when its rule holds, SK9 a document without the block unchanged, and
+the step-peak rule on a concentration table. Not yet covered: SK3 (an inflow table's exact integral: the kind passes
+the table's interpolant), SK6 (a stored check of the example) and SK8 (a bulk density per region).
+
 ## Results
 
 `summary.json` (SI, per metre of depth) holds the envelope, the field maps, the mesh and regions and:

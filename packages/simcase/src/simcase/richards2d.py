@@ -49,6 +49,7 @@ import numpy as np
 
 from . import em_axisymmetric as common
 from . import results_common
+from . import richards2d_solute
 from .diagnostics import DocumentError
 from .registry import PhysicsKind, register
 from .schema import Document
@@ -260,6 +261,7 @@ def richards_slots():
              "default_reason": "structural default of Richards documents"},
             {"pattern": "results.plots", "kind": "override", "default": False,
              "default_reason": "structural default of Richards documents (headless)"}]
+    out += richards2d_solute.slots(p)
     return tuple(out)
 
 
@@ -753,6 +755,10 @@ def validate(doc) -> None:
             _refuse(f"{key}: an integer >= {lower}", f"{path}.{key}", "E-DOMAIN")
     if doc.si["results"].get("plots"):
         _refuse(f"results.plots: {TYPE} is headless; set results.plots to false", "results.plots")
+    richards2d_solute.validate(doc, p, path, steady)
+    richards2d_solute.notes(doc, p, path, _note)
+    if not steady:
+        richards2d_solute.check_concentration_tables(doc, p, path, _note, rain_factor)
     _default_boundary_notes(doc, h, owner, name)
 
 
@@ -1234,14 +1240,29 @@ def engine_function(steady):
     return engine.solve_steady_richards if steady else engine.solve_richards
 
 
-def solve(doc, mesh, region_materials):
+class SolverArguments(dict):
+    """The flow's keyword arguments; ``solute_result`` holds the RichardsSoluteResult of a document with a solute
+    block (None without one)."""
+    solute_result = None
+
+
+def solve(doc, mesh, region_materials, solute=True):
     """``(engine result, keyword arguments)`` for a validated document on its mesh. A solve that does not converge
-    (``RichardsConvergenceError``) is E-DOMAIN at the physics entry; any other engine refusal E-CONTRACT there."""
+    (``RichardsConvergenceError``) is E-DOMAIN at the physics entry; any other engine refusal E-CONTRACT there. With
+    a solute block (and ``solute``), the flow is solve_richards_solute's, the same as solve_richards', and the
+    returned arguments carry its result as ``solute_result``."""
     from galerkin.richards import RichardsConvergenceError
     _name, _p, path = _entry(doc)
     check_after_meshing(doc, mesh, region_materials)
     try:
-        kwargs = solver_arguments(doc, mesh, region_materials)
+        kwargs = SolverArguments(solver_arguments(doc, mesh, region_materials))
+        if solute and richards2d_solute.KEY in _p and not is_steady(doc):
+            from galerkin.richards_solute import solve_richards_solute
+            gravity = tuple(float(v) for v in _p["gravity_direction"])
+            res = solve_richards_solute(mesh, **kwargs,
+                                        **richards2d_solute.arguments(doc, _p, gravity, atmospheric_potential))
+            kwargs.solute_result = res
+            return res.flow, kwargs
         return engine_function(is_steady(doc))(mesh, **kwargs), kwargs
     except RichardsConvergenceError as exc:
         tag = getattr(exc, "evaporation_tag", None)
@@ -1339,7 +1360,7 @@ def check_resolution(result):
     try:
         fine_doc.validate()
         mesh, materials, _seconds = build_mesh(fine_doc)
-        fine, _kwargs = solve(fine_doc, mesh, materials)
+        fine, _kwargs = solve(fine_doc, mesh, materials, solute=False)
     except DocumentError as exc:
         raise DocumentError(f"{at}: the refined run of the resolution check is refused: {exc}", path=at,
                             code="E-DOMAIN") from exc
@@ -1406,8 +1427,11 @@ def run(doc, verbose=True):
 def _finish(doc, mesh, region_materials, mesh_seconds, verbose):
     start = time.perf_counter()
     solved, kwargs = solve(doc, mesh, region_materials)
-    result = Richards2DRunResult(doc, mesh, region_materials, kwargs, solved,
-                                 {"mesh": mesh_seconds, "solve": time.perf_counter() - start}, [])
+    result = Richards2DRunResult(doc, mesh, region_materials, dict(kwargs), solved,
+                                 {"mesh": mesh_seconds, "solve": time.perf_counter() - start}, [],
+                                 solute=kwargs.solute_result)
+    if result.solute is not None:
+        richards2d_solute.solute_notes(doc, result.solute, _entry(doc)[2], _note)
     result.check_substeps()
     result.check_ponding()
     result.check_atmospheric()
@@ -1434,6 +1458,7 @@ class Richards2DRunResult:
     timings: dict
     log: list
     resolution: dict | None = None
+    solute: object = None
 
     @property
     def physics_type(self) -> str:
@@ -1760,6 +1785,8 @@ class Richards2DRunResult:
         out["seepage_active"] = self.seepage_active()
         if self.solved.atmospheric_nodes:                       # documents without one keep their fields
             out["atmospheric_state"] = self.atmospheric_state()
+        if self.solute is not None:
+            out.update(richards2d_solute.field_arrays(self.solute))
         return out
 
     def atmospheric_state(self) -> np.ndarray:
@@ -1792,6 +1819,10 @@ class Richards2DRunResult:
         if "atmospheric_state" in a:
             out["atmospheric_state"] = {"quantity": None, "location": t + "nodes",
                                         "shape": list(a["atmospheric_state"].shape), **timed}
+        for key in a:
+            if key.startswith("concentration_"):
+                out[key] = {"quantity": "concentration", "location": t + "nodes", "shape": list(a[key].shape),
+                            **timed}
         return out
 
     # -- summary and log ---------------------------------------------------------------------------------------
@@ -1996,6 +2027,8 @@ class Richards2DRunResult:
                 r["meaning"] = RESOLUTION_ERROR_NOTE
             out["resolution_check"] = r
         out["engine_warnings"] = list(s.warnings)
+        if self.solute is not None:
+            out["solute"] = richards2d_solute.summary(self.solute, vo, ta)
         out["engine_options"] = self.engine_options()
         out["save_fields"] = doc.si["results"]["save_fields"]
         results_common.dumps_summary(out)

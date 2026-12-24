@@ -224,6 +224,53 @@
 `element_order`(P1만), `time_integration`(후진 오일러만), `mass`(집중 저장만), `fluid_source_density`(원천 항
 없음)는 거부합니다(`E-CONTRACT`). `results.plots: true`도 거부합니다.
 
+### 용질
+
+과도 항목의 선택적 `solute` 블록은 [`galerkin.richards_solute`](../galerkin/richards_solute.md)로 흐름 위에서 녹은
+비휘발성 용질을 수송합니다. 흐름의 요약과 필드는 그대로이며, 블록은 화학종마다 `solute` 요약 행과
+`concentration_<이름>` 필드를 더합니다. 예제 [`richards_column_salt.json`](../../../../../../examples/simcase/richards_column_salt.json)은
+Celia 모래의 짠 기둥을 이틀 동안 깨끗한 비로 씻은 뒤, 지하수면 위에서 열흘 동안의 증발로 다시 짜게 만듭니다.
+
+```json
+"solute": {
+  "species": {"salt": {"diffusion_coefficient": "2e-9 m^2/s", "longitudinal_dispersivity": "5 cm",
+                       "transverse_dispersivity": "5 mm", "distribution_coefficient": "0 cm^3/g",
+                       "liquid_first_order_rate_constant": "0 1/s", "sorbed_first_order_rate_constant": "0 1/s"}},
+  "initial_concentration": {"salt": "2 mol/m^3"},
+  "inflow_concentration": {"top": {"salt": "0 mol/m^3"}, "bottom": {"salt": "1 mol/m^3"}},
+  "prescribed_concentration": {},
+  "advection": "upwind"
+}
+```
+
+- `species`는 이름을 키로 씁니다. `diffusion_coefficient`는 선택이며, 빼면 그 화학종은 분자 확산이 없고 요약이
+  `"molecular_diffusion": "none (diffusion_coefficient not given)"`라고 말합니다. 0은 거부합니다. 0보다 큰
+  `distribution_coefficient`는 물리 항목의 `bulk_mass_density`(kg/m³, 값 하나)가 필요합니다.
+- `inflow_concentration`은 이름을 통해 들어오는 물의 농도이며 상수 또는 시간 표입니다. 지정 수두와 수위 이름, 비가
+  있는 이름, 값이 표이거나 0보다 큰 유입 유속 이름마다 모든 화학종에 필요합니다(깨끗한 물은 0). 침출이나 배수 이름은
+  거부합니다. 표는 그 보간 함수로 넘기며 각 단계는 3점 Gauss–Legendre 평균을 씁니다. 한 단계에 들어오는 용질은 그
+  평균과 단계의 물의 곱이므로, 한 단계 안의 농도 펄스와 비 펄스는 따로 평균됩니다. `W-RICHARDS-STEP-PEAK`는 단계
+  평균이 용질 부하 `∫ c q dt`의 1 %보다 많이 가리는 농도 표를 밝힙니다(단계마다 `|∫ c q dt − Δt c̄ q̄|`의 합, `q`는
+  그 이름의 물 표). 물 유입이 상수면 가려지는 것이 없습니다.
+- 대기 이름에서 이 유형은 잠재 유속의 비 부분(투영한 `rainfall_rate`)을 따로 넘기므로 한 단계 안의 비와 증발도
+  비의 염을 모두 남기며, 증발은 용질을 싣지 않습니다. `critical_pressure_head`보다 마른 절점에 내린 비는
+  퇴적(`deposited_species_amount`)으로 두었다가 첫 물에 녹입니다.
+- 어떤 이름으로든 나가는 물은 그 자리 농도로 나갑니다. 바깥 방향 `inward_volumetric_flux`는 양수이며
+  `I-RICHARDS-SOLUTE-WITHDRAWAL`이 알려 줍니다.
+- 진단: `I-RICHARDS-SOLUTE-SUBSTEPS`(어떤 단계가 Courant 한계 1에서 수송 부분 단계를 둘 이상 씀),
+  `W-RICHARDS-SOLUTE-DISPERSION`(흐름을 따라 또는 가로질러 수치 분산과 물리 분산의 비가 0.22를 넘음, 그 수와 함께),
+  `W-RICHARDS-SOLUTE-NEGATIVE`(농도가 가장 큰 값의 −1e-3 아래; 잘라내지 않음).
+- 거부: 정상 해석의 블록; 모르는 키, 화학종, 이름; `retardation_factor`, `dispersivity`, `tortuosity`, `decay_rate`,
+  `porosity`는 써야 할 키를 알려 주며 거부; 한 화학종에 대해 두 농도 맵에 모두 있는 이름; `kg/m^3`의 물질량
+  농도(`E-UNIT-DIMENSION`)나 리터 단위(`E-UNIT-UNKNOWN`: 등록부는 `mol/m^3`과 `mmol/cm^3`을 읽음). 수송의 Courant
+  한계는 엔진의 기본값 1이며 문서 키가 아닙니다.
+
+관문(`tests/simcase/test_richards2d_solute.py`, 기본, 한 스레드에서 1.4 s): SK1 예제와 손으로 쓴
+`solve_richards_solute`(가장 큰 농도의 1e-12 이내), SK2 단위에 상관없이 같은 바이트, SK4 요약 행과 엔진 배열(SM1,
+SM2는 1e-11 이내), SK5와 SK10 거부와 그 코드·경로, SK7 각 진단은 그 규칙이 성립할 때만, SK9 블록 없는 문서는
+그대로, 그리고 농도 표의 단계 봉우리 규칙. 아직 다루지 않음: SK3(유입 표의 정확한 적분: 이 유형은 표의 보간 함수를
+넘김), SK6(예제의 저장 점검), SK8(영역별 겉보기 밀도).
+
 ## 결과
 
 `summary.json`(SI, 깊이 1 m당)에는 공통 머리, 필드 표, 메시와 영역, 그리고 다음이 있습니다.
