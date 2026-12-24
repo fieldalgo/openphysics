@@ -244,6 +244,35 @@ previous non-um document's discretization; analytical accuracy and convergence
 criteria still apply. meshine itself does not promise unit-invariant node
 positions.
 
+## Heat generated in a thin layer
+
+Heat generated uniformly in a layer of thickness h bends the temperature across it by q h²/(8 k), and a linear element is
+straight. A heated layer one element thick therefore loses the rise inside it and shares its heat unevenly between its two faces.
+A 0.05 mm layer of 0.01 W/(m K) that generates 1e4 W/m² between two 1 mm plates rises 10.4 K; with 0.5 mm elements the 2D answer
+was 7.3 K and the 3D one 7.8 K.
+
+**`W-SOURCE-RESOLUTION`** says so at `physics.<name>.heat_source_density` (with the region's name when it has its own value),
+when the bend q h²/(8 k) of an element, h its smallest height, exceeds 1.5 % of the temperature span. It gives the bend and the element size
+that removes the warning. Give that size to the region as its `element_size` in 2D. In a 3D `layers` feature split the layer into as many
+layers of its material as the message says. The result is
+returned as it is. [`thermal.steady3d`](thermal_steady3d.md) and the rectangle documents are checked alike; transient, Joule and
+coupled documents are not.
+
+The gates were registered before the code (2026-12-24). The error is the largest difference from the closed form anywhere, inside the elements too,
+over the temperature span. The first limit, 3 %, missed 2 of 33 errors above 5 % on 78 random layered cases; the limit was
+lowered to 1.5 % after that and judged on new cases:
+
+| Gate | Cases | Measured |
+|---|---|---|
+| Every error above 5 % warns | 120 new layered cases, 2D and 3D; 32 heated cylinders | 51 of 51; 10 of 10: met |
+| No warning where the error is below 1 % | the same | 0 of 41; 0 of 9: met |
+| The advised size removes the warning and leaves less than 5 % | the 15 warned cylinders and 19 warned layers | met, at most 1.7 % |
+| The bend is 0.3 to 1.5 times the error, where that is above 2 % | the 120 cases | 0.2 to 23 times: registered, not met |
+
+- The last gate is **registered, not met.** A layer that loses its rise also shortens the temperature span the bend is
+  measured against, so the largest errors read far too large. The bend says that the mesh is too coarse, not by how much the
+  temperatures are off.
+
 ## Results
 
 `result_format` is `thermal.steady2d-regions-result-v2` and `field_layout`
