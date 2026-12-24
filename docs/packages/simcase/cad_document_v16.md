@@ -1253,7 +1253,9 @@ with its implementation; the worker does not implement it yet.
   surface as the worker reads it (a spline the kernel reads as an analytic surface within the curve tolerance is
   that surface; otherwise the file's spline), and `deviation_mm` is measured from that surface. A shape the kernel
   recognises loosely, or one the worker fits, decides only how the points are laid out, never where they lie. The
-  two bullets that follow are the two cases.
+  two bullets that follow are the two cases. Likewise a side counts as straight, for the rules of this section that
+  take straight sides (a plane laid on its lattice late, a narrow planar face), when every sample of it lies on its
+  chord, whatever curve the file stores.
 - **A torus the kernel fits loosely (amends version 9 section 7).** The kernel reads a B-spline face as a torus
   when a torus lies within 1e-4 of the body's size of the face (checked on a 4 × 4 grid of the face, up to five
   times that), so the torus can lie farther from the face than a request's curve tolerance. A face whose spline the
