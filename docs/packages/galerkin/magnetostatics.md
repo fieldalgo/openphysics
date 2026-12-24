@@ -97,8 +97,13 @@ entries of `int phi_i phi_j / r` that would involve an axis node, which diverge,
 needed. The planar operator is the usual P1 Laplacian with `nu`. The load of an element
 constant `J` is exact (`J A / 3` planar, `2 pi J A (r_1 + r_2 + r_3 + r_i) / 12`
 axisymmetric); a callback is sampled at the three edge midpoints, exact for quadratic
-integrands. The solve is a SuperLU factorisation of the free block with a normalised
-residual check (`1e-10`).
+integrands. The linear solve is a SuperLU factorisation of the free block with a normalised residual check (`1e-10`). Around an
+axis, in `inductance_matrix` and in the linear solve that starts a nonlinear one, the block, symmetric positive definite, is factored in a
+symmetric ordering without pivoting, with one step of iterative refinement. That ordering, in use since 2026-12, moves the potential by
+rounding: 621 random axisymmetric problems (both element orders, stretched cells, permeability ratios up to 1e12) were solved in both, and
+none was refused. In the 48 whose potential changed by more than 1e-11 the new one was the nearer to an accurately refined solution in 29
+and more than twice as far off in 7 (at most 2.4e-8); the largest error fell from 4.5e-3 to 2.8e-4 (a ratio of 1.3e9). A planar solve and
+the tangents of a nonlinear material keep SciPy's default ordering: with the symmetric one, two planar tests held to 1e-12 and 1e-7 failed.
 
 In a plane a constant of `A` has no field, and next to a material of much higher permeability the
 differences of `A` that give the small `B` can be smaller than the rounding of `A`. Each component is
