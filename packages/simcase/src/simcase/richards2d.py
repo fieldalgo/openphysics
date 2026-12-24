@@ -25,7 +25,11 @@ document's path. Front resolution is not judged: a run that takes water into uns
 text (FRONT_NOTE) and, without ``resolution_check``, with ``I-RICHARDS-FRONT-NOT-JUDGED`` at the physics entry. Rain
 on an edge along gravity is zero (``I-RICHARDS-RAIN-SIDEWAYS`` at the name). Steps the engine halves are reported
 (``I-RICHARDS-SUBSTEPS``). A solve that does not converge is ``E-DOMAIN`` at the physics entry; any other engine
-refusal ``E-CONTRACT``. See docs/packages/simcase/richards2d.md.
+refusal ``E-CONTRACT``. ``atmospheric_boundary`` ({name: {rainfall_rate, potential_outward_volumetric_flux,
+critical_pressure_head, ponding_pressure_head}}) gives the engine's switching atmospheric condition with the potential
+R - E per unit length of the boundary and normal to it (no projection), and ``water_level_height`` ({name: m}) a free
+water surface along -gravity_direction from the coordinate origin (held below, seepage above); a name held at a limit
+is ``I-RICHARDS-ATMOSPHERIC-LIMIT``. See docs/packages/simcase/richards2d.md.
 """
 
 from __future__ import annotations
@@ -89,7 +93,13 @@ SOIL_PARAMETERS = {"residual_water_content": ("BD", "AV"), "saturated_water_cont
                    "saturated_hydraulic_conductivity": ("QS", "AV"), "air_entry_head": ("QS", "AV")}
 MAP_KEYS = ("prescribed_pressure_head", "inward_volumetric_flux", "rainfall_rate")
 LIST_KEYS = ("free_drainage", "seepage_face")
-BOUNDARY_KEYS = MAP_KEYS + LIST_KEYS
+#: the atmospheric boundary and the water level (the engine's atmospheric registration, section 4 and amendment 1)
+ATMOSPHERIC_KEY, LEVEL_KEY = "atmospheric_boundary", "water_level_height"
+#: the keys of an atmospheric_boundary entry: the rain and the evaporation potential, both per unit length of the
+#: boundary and normal to it (amendment 1, 16.8 (2)), and the two limits
+ATMOSPHERIC_RATES = ("rainfall_rate", "potential_outward_volumetric_flux")
+ATMOSPHERIC_LIMITS = ("critical_pressure_head", "ponding_pressure_head")
+BOUNDARY_KEYS = MAP_KEYS + LIST_KEYS + (ATMOSPHERIC_KEY, LEVEL_KEY)
 TRANSIENT_OPTIONS = ("nonlinear_solver", "head_tolerance", "residual_tolerance", "iteration_limit", "step_halvings",
                      "seepage_passes")
 STEADY_OPTIONS = ("head_tolerance", "residual_tolerance", "iteration_limit", "continuation_steps", "seepage_passes")
@@ -163,6 +173,28 @@ def richards_slots():
     for key in LIST_KEYS:
         out += [{"pattern": f"{p}.{key}", "kind": "structural", "forms": ["LIST"]},
                 {"pattern": f"{p}.{key}[]", "kind": "string"}]
+    a = f"{p}.{ATMOSPHERIC_KEY}.*"
+    out += [{"pattern": f"{p}.{ATMOSPHERIC_KEY}", "kind": "structural", "forms": ["OBJECT"]},
+            {"pattern": a, "kind": "structural", "forms": ["OBJECT"]},
+            *_value_slots(f"{a}.rainfall_rate", "rainfall_rate"),
+            *_value_slots(f"{a}.potential_outward_volumetric_flux", "potential_outward_volumetric_flux"),
+            {"pattern": f"{a}.critical_pressure_head", "kind": "quantity", "quantity": "critical_pressure_head",
+             "forms": ["QS", "AV"]},
+            {"pattern": f"{a}.ponding_pressure_head", "kind": "quantity", "quantity": "ponding_pressure_head",
+             "forms": ["QS", "AV"]},
+            refused(f"{ATMOSPHERIC_KEY}.*.evaporation_rate", "write potential_outward_volumetric_flux (the potential "
+                    "evaporation, >= 0, per unit length of the boundary, such as \"0.3 mm/h\")", "E-KEY-UNKNOWN"),
+            refused(f"{ATMOSPHERIC_KEY}.*.potential_evaporation_rate", "write potential_outward_volumetric_flux (the "
+                    "potential evaporation, >= 0, per unit length of the boundary, such as \"0.3 mm/h\")",
+                    "E-KEY-UNKNOWN"),
+            refused(f"{ATMOSPHERIC_KEY}.*.ponding_depth", "write ponding_pressure_head (m, 0 to 0.1 m): a head limit "
+                    "of the surface; water above the surface is not stored", "E-KEY-UNKNOWN"),
+            refused(f"{ATMOSPHERIC_KEY}.*.runoff", "runoff is a result (runoff_volumetric_flow_rate_per_depth in the "
+                    "summary), not an input", "E-KEY-UNKNOWN"),
+            {"pattern": f"{p}.{LEVEL_KEY}", "kind": "structural", "forms": ["OBJECT"]},
+            *_value_slots(f"{p}.{LEVEL_KEY}.*", "water_level_height"),
+            refused("water_level", "write water_level_height: the elevation of the free water surface along "
+                    "-gravity_direction from the coordinate origin, m", "E-KEY-UNKNOWN")]
     out += [{"pattern": f"{p}.initial_pressure_head", "kind": "quantity", "quantity": "initial_pressure_head",
              "forms": ["QS", "AV"]},
             {"pattern": f"{p}.initial_water_table", "kind": "quantity", "quantity": "position", "forms": ["SL"]},
@@ -302,6 +334,72 @@ def flux_value(spec):
     if not isinstance(spec, dict):
         return float(spec)
     return TableFlux(*_table(spec))
+
+
+class AtmosphericPotential:
+    """The potential of an atmospheric_boundary entry, ``R(t) - E(t)`` per unit length of the boundary and normal to
+    it (no projection: amendment 1, 16.8 (2)), from a rain and an evaporation that are each a constant or a time table
+    (held at both ends): ``(points, normals, t)`` gives its value and ``integral(points, normals, t0, t1)`` its exact
+    integral, which galerkin.richards takes as each step's potential (14.2)."""
+
+    def __init__(self, rain, evaporation):
+        self.parts = [(1.0, rain), (-1.0, evaporation)]
+
+    @staticmethod
+    def _part_integral(spec, t0, t1):
+        if isinstance(spec, TableFlux):
+            return spec.table_integral(t0, t1)
+        return float(spec) * (float(t1) - float(t0))
+
+    def table_integral(self, t0, t1) -> float:
+        return math.fsum(sign * self._part_integral(spec, t0, t1) for sign, spec in self.parts)
+
+    def value(self, t) -> float:
+        return math.fsum(sign * (float(np.interp(float(t), spec.times, spec.values)) if isinstance(spec, TableFlux)
+                                 else float(spec)) for sign, spec in self.parts)
+
+    def knots(self):
+        """The times of the tables (where R - E may change slope)."""
+        return sorted({float(x) for _sign, spec in self.parts if isinstance(spec, TableFlux) for x in spec.times})
+
+    def __call__(self, points, normals, t):
+        return np.full(len(points), self.value(t))
+
+    def integral(self, points, normals, t0, t1):
+        return np.full(len(points), self.table_integral(t0, t1))
+
+
+def atmospheric_potential(entry):
+    """An entry's potential as the engine takes it: the float R - E (both constant), or an AtmosphericPotential."""
+    rain, evaporation = entry.get("rainfall_rate", 0.0), entry.get("potential_outward_volumetric_flux", 0.0)
+    if not isinstance(rain, dict) and not isinstance(evaporation, dict):
+        return float(rain) - float(evaporation)
+    return AtmosphericPotential(flux_value(rain), flux_value(evaporation))
+
+
+def sign_change_steps(potential, times):
+    """The steps (1-based) inside which the table potential R - E takes both signs strictly within the step."""
+    if not isinstance(potential, AtmosphericPotential):
+        return []
+    knots = potential.knots()
+    out = []
+    for k in range(1, len(times)):
+        t0, t1 = float(times[k - 1]), float(times[k])
+        values = [potential.value(t) for t in [t0, *[x for x in knots if t0 < x < t1], t1]]
+        if any(v > 0 for v in values) and any(v < 0 for v in values):
+            out.append(k)
+    return out
+
+
+def level_value(spec):
+    """A water level as the engine takes it: a float, or the callback (t) of a table read at the end of each step."""
+    if not isinstance(spec, dict):
+        return float(spec)
+    times, values = _table(spec)
+
+    def level(t):
+        return float(np.interp(float(t), times, values))
+    return level
 
 
 def rain_value(spec, gravity):
@@ -480,7 +578,54 @@ def _boundaries(p, path, allowed, interior, steady):
                 again = "listed twice" if owner[bname] == key else f"also under {owner[bname]}"
                 _refuse(f"{at}: boundary {bname!r} is {again}; a boundary takes one condition", at)
             owner[bname] = key
+    for bname, entry in (p.get(ATMOSPHERIC_KEY) or {}).items():
+        at = f"{path}.{ATMOSPHERIC_KEY}.{bname}"
+        common.check_boundary_name(bname, at, allowed, None, what=ATMOSPHERIC_KEY, interior=interior)
+        if bname in owner:
+            _refuse(f"{at}: boundary {bname!r} is also under {owner[bname]}; a boundary takes one condition", at)
+        owner[bname] = ATMOSPHERIC_KEY
+        _atmospheric_entry(entry, at, steady)
+    for bname, value in (p.get(LEVEL_KEY) or {}).items():
+        at = f"{path}.{LEVEL_KEY}.{bname}"
+        common.check_boundary_name(bname, at, allowed, None, what=LEVEL_KEY, interior=interior)
+        if bname in owner:
+            _refuse(f"{at}: boundary {bname!r} is also under {owner[bname]}; a boundary takes one condition", at)
+        owner[bname] = LEVEL_KEY
+        if isinstance(value, dict) and steady:
+            _refuse(f"{at}: a steady study takes constant boundary values; a time table belongs to a transient "
+                    "study", at, "E-VALUE-FORM")
+        _check_value(value, at)
     return owner
+
+
+def _atmospheric_entry(entry, at, steady):
+    """R52-R55, R58: an entry gives rain, evaporation or both (each >= 0, a constant or, transient, a table), and its
+    limits within the engine's ranges."""
+    from galerkin.richards import CRITICAL_PRESSURE_HEAD_MINIMUM, PONDING_PRESSURE_HEAD_MAXIMUM
+    if not any(key in entry for key in ATMOSPHERIC_RATES):
+        _refuse(f"{at}: an atmospheric_boundary entry gives rainfall_rate, potential_outward_volumetric_flux or both "
+                "(an absent rate is 0)", at, "E-KEY-MISSING")
+    for key in ATMOSPHERIC_RATES:
+        if key not in entry:
+            continue
+        where, value = f"{at}.{key}", entry[key]
+        if isinstance(value, dict) and steady:
+            _refuse(f"{where}: a steady study takes constant boundary values; a time table belongs to a transient "
+                    "study", where, "E-VALUE-FORM")
+        _check_value(value, where)
+        values = [float(v) for v in value["values"]] if isinstance(value, dict) else [float(value)]
+        if min(values) < 0:
+            _refuse(f"{where}: {key} is >= 0 (got {min(values):g} m/s): rain and evaporation are each given as a "
+                    "nonnegative rate; the potential is their difference", where, "E-DOMAIN")
+    pond = float(entry.get("ponding_pressure_head", 0.0))
+    crit = float(entry.get("critical_pressure_head", -150.0))
+    if "ponding_pressure_head" in entry and not 0.0 <= pond <= PONDING_PRESSURE_HEAD_MAXIMUM:
+        _refuse(f"{at}.ponding_pressure_head: {pond:g} m is outside [0, {PONDING_PRESSURE_HEAD_MAXIMUM:g}] m: it is a "
+                "head limit of the surface, not a stored depth (water above the surface is not stored)",
+                f"{at}.ponding_pressure_head", "E-DOMAIN")
+    if "critical_pressure_head" in entry and not (CRITICAL_PRESSURE_HEAD_MINIMUM <= crit < 0.0 and crit < pond):
+        _refuse(f"{at}.critical_pressure_head: {crit:g} m is outside [{CRITICAL_PRESSURE_HEAD_MINIMUM:g}, 0) m or not "
+                f"below ponding_pressure_head ({pond:g} m)", f"{at}.critical_pressure_head", "E-DOMAIN")
 
 
 def _default_boundary_notes(doc, h, owner, name):
@@ -526,6 +671,10 @@ def validate(doc) -> None:
     if p.get("rainfall_rate") and gravity == (0.0, 0.0):
         _refuse(f"{path}.rainfall_rate: rain falls along gravity_direction, which is [0, 0] (no direction of fall); "
                 "give inward_volumetric_flux instead", f"{path}.rainfall_rate")
+    for key, why in ((ATMOSPHERIC_KEY, "ponding and the evaporation limit are pressure heads at a surface, whose "
+                      "level needs gravity"), (LEVEL_KEY, "a water level is an elevation along -gravity_direction")):
+        if p.get(key) and gravity == (0.0, 0.0):
+            _refuse(f"{path}.{key}: gravity_direction is [0, 0]; {why}", f"{path}.{key}")
     initial, table = p.get("initial_pressure_head"), p.get("initial_water_table")
     if initial is not None and table is not None:
         _refuse(f"{path}.initial_pressure_head: give initial_pressure_head or initial_water_table, not both",
@@ -542,9 +691,10 @@ def validate(doc) -> None:
             if key in p:
                 _refuse(f"{path}.{key}: a steady solve is Newton with continuation in the boundary data; {key} is a "
                         "key of a transient study", f"{path}.{key}")
-        if not (p.get("prescribed_pressure_head") or p.get("seepage_face") or p.get("free_drainage")):
-            _refuse(f"{path}: a steady study needs a prescribed_pressure_head, seepage_face or free_drainage name: "
-                    "without one the head has no level", path)
+        if not (p.get("prescribed_pressure_head") or p.get("seepage_face") or p.get("free_drainage")
+                or p.get(ATMOSPHERIC_KEY) or p.get(LEVEL_KEY)):
+            _refuse(f"{path}: a steady study needs a prescribed_pressure_head, seepage_face, free_drainage, "
+                    "atmospheric_boundary or water_level_height name: without one the head has no level", path)
         for at, _value in _storage_given(doc, p):
             _note(doc, "I-UNUSED-PROPERTY", at, "a steady solve has no storage term; specific_storage is checked and "
                                                 "not used")
@@ -606,6 +756,26 @@ def initial_head(doc, mesh):
     return gx * (nodes[:, 0] - px) + gy * (nodes[:, 1] - py)
 
 
+def _check_levels(p, path, mesh, gx, gy):
+    """R59 (amendment 1, 16.8 (8)): a water level is an elevation within the body's height range, the smallest and
+    largest node elevation -g_hat . x (inclusive, to the engine's WATER_LEVEL_TOLERANCE); a table's every value."""
+    if not p.get(LEVEL_KEY):
+        return
+    from galerkin.richards import WATER_LEVEL_TOLERANCE
+    nodes = np.asarray(mesh.nodes, dtype=float)
+    z = -(nodes[:, 0] * gx + nodes[:, 1] * gy)
+    low, high = float(z.min()) + 0.0, float(z.max()) + 0.0
+    delta = WATER_LEVEL_TOLERANCE * max(high - low, float(np.max(np.abs(nodes))))
+    for bname, spec in p[LEVEL_KEY].items():
+        at = f"{path}.{LEVEL_KEY}.{bname}"
+        values = [float(v) for v in spec["values"]] if isinstance(spec, dict) else [float(spec)]
+        outside = [v for v in values if not low - delta <= v <= high + delta]
+        if outside:
+            _refuse(f"{at}: the water level {outside[0]:g} m is outside the body's height range [{low:.6g}, "
+                    f"{high:.6g}] m (the node elevations along -gravity_direction, measured from the coordinate "
+                    "origin); a level is an elevation within the body", at, "E-DOMAIN")
+
+
 def field_bytes(steps, nodes, triangles):
     """The estimated bytes of the fields a run holds: 8 (S+1)(3N + 2M) + (S+1) N."""
     instants = steps + 1
@@ -616,7 +786,7 @@ def check_after_meshing(doc, mesh):
     """What needs the mesh, before the solve: names without edges, rain on an edge facing down, free drainage on an
     edge facing up, a transient start the engine refuses, and the size of the fields."""
     _name, p, path = _entry(doc)
-    for key in MAP_KEYS:
+    for key in MAP_KEYS + (ATMOSPHERIC_KEY, LEVEL_KEY):
         for bname in p.get(key) or {}:
             if bname not in mesh.boundary_edges:
                 at = f"{path}.{key}.{bname}"
@@ -660,6 +830,7 @@ def check_after_meshing(doc, mesh):
                   f"{side} of {len(gn)} edges of {bname!r} lie along gravity_direction (a vertical side): rain falls "
                   f"along gravity and a surface takes R max(0, -g_hat . n) per its length, which is 0 there, {whole}; "
                   "give inward_volumetric_flux for water entering a side")
+    _check_levels(p, path, mesh, gx, gy)
     for i, bname in enumerate(p.get("free_drainage") or []):
         n = outward_normals(mesh, bname)
         if np.any(n[:, 0] * gx + n[:, 1] * gy < -FACING):
@@ -670,8 +841,8 @@ def check_after_meshing(doc, mesh):
     if not steady:
         h0 = initial_head(doc, mesh)
         storage = [float(v) for _at, v in _storage_given(doc, p)]
-        if (not p.get("prescribed_pressure_head") and not p.get("seepage_face") and not any(v > 0 for v in storage)
-                and bool(np.all(np.asarray(h0) >= 0))):
+        if (not p.get("prescribed_pressure_head") and not p.get("seepage_face") and not p.get(ATMOSPHERIC_KEY)
+                and not p.get(LEVEL_KEY) and not any(v > 0 for v in storage) and bool(np.all(np.asarray(h0) >= 0))):
             key = "initial_pressure_head" if p.get("initial_pressure_head") is not None else "initial_water_table"
             _refuse(f"{path}.{key}: the soil starts saturated everywhere with specific_storage 0 and no "
                     "prescribed_pressure_head or seepage_face: the storage has no derivative and the head has no level",
@@ -747,6 +918,17 @@ def solver_arguments(doc, mesh, region_materials) -> dict:
     flux.update({b: rain_value(v, gravity) for b, v in (p.get("rainfall_rate") or {}).items()})
     if flux:
         out["inward_volumetric_flux"] = flux
+    if p.get(ATMOSPHERIC_KEY):
+        from galerkin.richards import AtmosphericBoundary
+        out[ATMOSPHERIC_KEY] = {
+            b: AtmosphericBoundary(potential_inward_volumetric_flux=atmospheric_potential(entry),
+                                   critical_pressure_head=(None if "critical_pressure_head" not in entry
+                                                           else float(entry["critical_pressure_head"])),
+                                   ponding_pressure_head=(None if "ponding_pressure_head" not in entry
+                                                          else float(entry["ponding_pressure_head"])))
+            for b, entry in p[ATMOSPHERIC_KEY].items()}
+    if p.get(LEVEL_KEY):
+        out[LEVEL_KEY] = {b: level_value(v) for b, v in p[LEVEL_KEY].items()}
     for key in LIST_KEYS:
         if p.get(key):
             out[key] = tuple(p[key])
@@ -880,6 +1062,7 @@ def run(doc, verbose=True):
                                  {"mesh": mesh_seconds, "solve": time.perf_counter() - start}, [])
     result.check_substeps()
     result.check_ponding()
+    result.check_atmospheric()
     check_resolution(result)
     result.check_front()
     result.log = [results_common.log_header(doc).rstrip("\n"), *result.result_lines()]
@@ -970,6 +1153,71 @@ class Richards2DRunResult:
                   "becomes, so the head there is not physical (it is not a ponding depth). The water that could not "
                   "have entered is not estimated: that needs a second solve with a head condition on that surface.")
 
+    def atmospheric_limits(self) -> dict:
+        """``{name: record}`` of each atmospheric name with a node ponded or limited (transient: at some step from
+        the first on): the steps and the most nodes in each state, the cumulative runoff (transient) or the runoff
+        rate (steady), from the engine's arrays."""
+        s = self.solved
+        out = {}
+        for bname, state in s.atmospheric_state.items():
+            st = np.asarray(state)
+            if not self.steady:
+                st = st[1:]
+            st = np.atleast_2d(st)
+            ponded, limited = np.sum(st == 1, axis=1), np.sum(st == -1, axis=1)
+            if not (np.any(ponded) or np.any(limited)):
+                continue
+            record = {"ponded_steps": int(np.sum(ponded > 0)), "most_ponded_nodes": int(ponded.max()),
+                      "limited_steps": int(np.sum(limited > 0)), "most_limited_nodes": int(limited.max())}
+            if self.steady:
+                record["runoff"] = float(s.runoff_rate_per_depth[bname])
+            else:
+                record["cumulative_runoff"] = float(s.cumulative_runoff_per_depth[bname][-1])
+            out[bname] = record
+        return out
+
+    def check_atmospheric(self):
+        """``I-RICHARDS-ATMOSPHERIC-LIMIT`` at each atmospheric name with a node held at its ponding or critical
+        head (the engine's states)."""
+        _name, _p, path = _entry(self.doc)
+        for bname, r in self.atmospheric_limits().items():
+            unit = "steady state" if self.steady else "steps"
+            if self.steady:
+                ran = f"runoff {r['runoff']:.6g} m^2/s per m"
+                counts = (f"{r['most_ponded_nodes']} node(s) ponded and {r['most_limited_nodes']} limited at the "
+                          "steady state")
+            else:
+                ran = f"cumulative runoff {r['cumulative_runoff']:.6g} m^2 per m"
+                counts = (f"ponded nodes at {r['ponded_steps']} {unit} (at most {r['most_ponded_nodes']}), limited "
+                          f"nodes at {r['limited_steps']} {unit} (at most {r['most_limited_nodes']})")
+            _note(self.doc, "I-RICHARDS-ATMOSPHERIC-LIMIT", f"{path}.{ATMOSPHERIC_KEY}.{bname}",
+                  f"{bname!r} was held at its ponding or critical pressure head: {counts}; {ran}. A ponded node "
+                  "takes in less than the potential and the rest runs off at once (no surface storage, no run-on); a "
+                  "limited node gives less than the evaporation potential.")
+
+    def sign_changes(self) -> dict:
+        """``{name: steps}`` of each atmospheric name whose table potential R - E changes sign strictly inside a step
+        (the engine sees only its step mean; approved answer 9)."""
+        if self.steady:
+            return {}
+        _name, p, _path = _entry(self.doc)
+        out = {}
+        for bname, entry in (p.get(ATMOSPHERIC_KEY) or {}).items():
+            steps = sign_change_steps(atmospheric_potential(entry), self.solved.time)
+            if steps:
+                out[bname] = steps
+        return out
+
+    def sign_change_note(self):
+        """One line naming the atmospheric names and the steps inside which R - E changes sign, or None."""
+        found = self.sign_changes()
+        if not found:
+            return None
+        parts = "; ".join(f"{b!r} at step(s) {', '.join(str(k) for k in steps)}" for b, steps in found.items())
+        return (f"rain minus evaporation changes sign inside a step on {parts}: each step takes only the mean of "
+                "the potential over the step, so a step from rain to evaporation sees their net; put a study time at "
+                "the table's change to see each")
+
     def check_substeps(self):
         """``I-RICHARDS-SUBSTEPS`` when some interval was solved in more than one substep (transient)."""
         if self.steady:
@@ -1026,6 +1274,17 @@ class Richards2DRunResult:
         out["degree_of_saturation"] = np.asarray(s.saturation, dtype=float)
         out["darcy_velocity"] = np.asarray(s.darcy_flux, dtype=float)
         out["seepage_active"] = self.seepage_active()
+        if self.solved.atmospheric_nodes:                       # documents without one keep their fields
+            out["atmospheric_state"] = self.atmospheric_state()
+        return out
+
+    def atmospheric_state(self) -> np.ndarray:
+        """(S+1, N) (steady: (N,)) int8: 0 flux (and every node not on an atmospheric name), 1 ponded, -1 limited."""
+        s = self.solved
+        n = len(self.mesh.nodes)
+        out = np.zeros((n,) if self.steady else (len(s.time), n), dtype=np.int8)
+        for tag, nodes in s.atmospheric_nodes.items():
+            out[..., np.asarray(nodes, dtype=int)] = np.asarray(s.atmospheric_state[tag], dtype=np.int8)
         return out
 
     def field_specs(self) -> dict:
@@ -1046,6 +1305,9 @@ class Richards2DRunResult:
                                  "shape": list(a["darcy_velocity"].shape), "components": ["x", "y"], **timed}
         out["seepage_active"] = {"quantity": None, "location": t + "nodes", "shape": list(a["seepage_active"].shape),
                                  **timed}
+        if "atmospheric_state" in a:
+            out["atmospheric_state"] = {"quantity": None, "location": t + "nodes",
+                                        "shape": list(a["atmospheric_state"].shape), **timed}
         return out
 
     # -- summary and log ---------------------------------------------------------------------------------------
@@ -1063,6 +1325,51 @@ class Richards2DRunResult:
             out[tag] = {"nodes": int(len(nodes)), "active_nodes": counts,
                         "first_active_time": (None if first is None else
                                               results_common.value_object(float(s.time[first]), "time"))}
+        return out
+
+    def atmospheric_summary(self) -> dict:
+        """``{name: row}``: the engine's atmospheric arrays, unchanged (counts per instant, rates and the cumulative
+        runoff)."""
+        vo, ta = results_common.value_object, results_common.tagged_array
+        s = self.solved
+        out = {}
+        for tag, nodes in s.atmospheric_nodes.items():
+            st = np.asarray(s.atmospheric_state[tag])
+            names = (("potential_inward_volumetric_flow_rate_per_depth", s.potential_inflow_rate_per_depth),
+                     ("runoff_volumetric_flow_rate_per_depth", s.runoff_rate_per_depth),
+                     ("unmet_evaporation_volumetric_flow_rate_per_depth", s.unmet_evaporation_rate_per_depth))
+            if self.steady:
+                row = {"nodes": int(len(nodes)), "ponded_nodes": int(np.sum(st == 1)),
+                       "limited_nodes": int(np.sum(st == -1))}
+                row.update({key: vo(float(v[tag]), key) for key, v in names})
+            else:
+                row = {"nodes": int(len(nodes)), "ponded_nodes": [int(c) for c in np.sum(st == 1, axis=1)],
+                       "limited_nodes": [int(c) for c in np.sum(st == -1, axis=1)]}
+                row.update({key: ta(v[tag], key) for key, v in names})
+                row["runoff_fluid_volume_per_depth"] = ta(s.cumulative_runoff_per_depth[tag],
+                                                          "runoff_fluid_volume_per_depth")
+            out[tag] = row
+        return out
+
+    def water_level_summary(self) -> dict:
+        """``{name: row}``: held nodes, seepage nodes, the seepage part of the outflow and the active nodes, from the
+        engine's arrays."""
+        vo, ta = results_common.value_object, results_common.tagged_array
+        s = self.solved
+        out = {}
+        for tag, held in s.water_level_held.items():
+            held = np.asarray(held, dtype=bool)
+            active = np.asarray(s.seepage_active[tag], dtype=bool)
+            key = "seepage_volumetric_flow_rate_per_depth"
+            if self.steady:
+                out[tag] = {"held_nodes": int(held.sum()), "seepage_nodes": int(len(s.seepage_nodes[tag])),
+                            key: vo(float(s.seepage_outflow_rate_per_depth[tag]), key),
+                            "active_nodes": int(active.sum())}
+            else:
+                out[tag] = {"held_nodes": [int(c) for c in held.sum(axis=1)],
+                            "seepage_nodes": int(len(s.seepage_nodes[tag])),
+                            key: ta(s.seepage_outflow_rate_per_depth[tag], key),
+                            "active_nodes": [int(c) for c in active.sum(axis=1)]}
         return out
 
     def ponding_summary(self) -> dict:
@@ -1109,6 +1416,10 @@ class Richards2DRunResult:
             for tag, q in s.outward_flow_rate_per_depth.items():
                 lines.append(f"{tag}: outward flow {float(q):.8g} m^2/s per m")
             lines.append(f"balance residual {float(s.balance_residual):.3g}")
+            for tag in s.atmospheric_nodes:
+                lines.append(f"{tag}: potential inflow {float(s.potential_inflow_rate_per_depth[tag]):.8g}, runoff "
+                             f"{float(s.runoff_rate_per_depth[tag]):.8g}, evaporation deficit "
+                             f"{float(s.unmet_evaporation_rate_per_depth[tag]):.8g} m^2/s per m")
             if self.front_note():
                 lines.append(self.front_note())
             return lines
@@ -1120,6 +1431,13 @@ class Richards2DRunResult:
             lines.append(f"{tag}: outward flow {float(q[-1]):.8g} m^2/s per m at the last time; cumulative inflow "
                          f"{float(s.cumulative_inflow_per_depth[tag][-1]):.8g} m^2 per m")
         lines.append(f"largest |fluid balance residual| {float(np.max(np.abs(s.mass_balance_residual))):.3g}")
+        for tag in s.atmospheric_nodes:
+            lines.append(f"{tag}: potential inflow {float(s.potential_inflow_rate_per_depth[tag][-1]):.8g}, runoff "
+                         f"{float(s.runoff_rate_per_depth[tag][-1]):.8g}, evaporation deficit "
+                         f"{float(s.unmet_evaporation_rate_per_depth[tag][-1]):.8g} m^2/s per m at the last time; "
+                         f"cumulative runoff {float(s.cumulative_runoff_per_depth[tag][-1]):.8g} m^2 per m")
+        if self.sign_change_note():
+            lines.append(self.sign_change_note())
         if self.front_note():
             lines.append(self.front_note())
         return lines
@@ -1168,6 +1486,12 @@ class Richards2DRunResult:
             out["maximum_pressure_head"] = {t: ta(h, "maximum_pressure_head") for t, h in s.max_flux_tag_head.items()}
         out["seepage"] = self.seepage_summary()
         out["ponding"] = self.ponding_summary()
+        if s.atmospheric_nodes:                                 # documents without these keys keep their summary
+            out["atmospheric"] = self.atmospheric_summary()
+        if s.water_level_nodes:
+            out["water_level"] = self.water_level_summary()
+        if self.sign_change_note():
+            out["atmospheric_sign_change_note"] = self.sign_change_note()
         out["front_resolution"] = float(s.front_resolution)
         out["front_conductivity_ratio"] = float(s.front_conductivity_ratio)
         out["front_resolution_judged"] = bool(self.resolution and self.resolution.get("applicable"))
