@@ -111,11 +111,20 @@ python -m simcase material physmat:copper --for mechanics.elasticity3d --into mo
   않습니다(종료 코드 2). `--keys youngs_modulus,mass_density`는 적은 물성만 가져옵니다. 물리가 선택 물성을 함께 읽거나, 유체와
   고체의 물성을 함께 읽을 때 필요합니다.
 - 온도 표에는 `--temperature "350 K"`가 필요합니다. 상수는 자기 온도에서 성립하며, 1 K 넘게 떨어진 온도를 주면 거부합니다.
-- 굴절률에는 `--wavelength "1550 nm"`가 필요합니다.
+- 굴절률에는 `--wavelength "1550 nm"`가 필요하며, 데이터의 온도에서 1 K 넘게 떨어진 온도를 주면 거부합니다.
 - 정적 비유전율(지금 라이브러리에는 물의 값 하나)은 `em.electrostatics2d` 같은 정적 해석에만 줍니다. 주파수에서 잰 비유전율과
   손실 탄젠트에는 레코드의 범위 안에 있는 `--frequency "1 GHz"`가 필요합니다.
-- FR-4와 필름 레코드는 한 방향의 값인데 문서는 모든 방향에 수 하나를 씁니다. 그래도 쓰려면 `--direction in_plane`이나
-  `through_thickness`를 주십시오.
+- 한 방향에서만 성립하는 값이 있는데, 문서는 모든 방향에 수 하나를 씁니다. 그래도 쓰려면 거부 문장이 알려 주는 낱말을 주십시오.
+  예: `--direction in_plane`. 값마다 방향이 다르면 `--direction crystal_110,unknown`처럼 모두 적습니다.
+
+| 낱말 | 값 |
+|---|---|
+| `in_plane`, `through_thickness` | FR-4, 폴리이미드와 PET 필름(면내, 두께 방향) |
+| `ordinary_ray` | `Al2O3`, `MgF2`, `LiNbO3`, `TiO2`의 굴절률(정상광). 이상광의 값은 라이브러리에 없습니다 |
+| `crystal_110` | `Si`의 영률. `silicon`은 여러 방향의 평균을 줍니다 |
+| `unknown` | 재료에 방향이 있는데 출처가 밝히지 않음: 필름의 열전도율, `Si`의 푸아송 비 |
+
+- 출처가 온도 구간의 평균으로 준 열팽창 계수와 비열은 `source`에 평균이라고 적습니다.
 - `volumetric_heat_capacity`는 그 레코드의 밀도와 비열의 곱이며 `source`에 그렇게 적습니다.
 - 레코드 여럿으로 항목 하나를 채울 수 있습니다. 예를 들어 구리의 전기전도율은 별도의 레코드에 있습니다. 두 레코드에 함께 있는
   물성은 고르지 않고 거부합니다. `--keys`로 빼거나 다른 레코드를 쓰십시오.

@@ -105,8 +105,8 @@ _add(Material(
         "density": Property(2329.0, "kg/m^3", "handbook value"),
         "thermal_conductivity": Property(148.0, "W/(m K)", "handbook value, 300 K"),
         "specific_heat": Property(700.0, "J/(kg K)", "handbook value, 300 K"),
-        "youngs_modulus": Property(170.0e9, "Pa", "handbook value, <110>"),
-        "poisson_ratio": Property(0.28, "-", "handbook value"),
+        "youngs_modulus": Property(170.0e9, "Pa", "handbook value, <110>", direction="crystal_110"),
+        "poisson_ratio": Property(0.28, "-", "handbook value", direction="unknown"),
         "thermal_expansion": Property(2.6e-6, "1/K", "handbook value, 300 K"),
         "thermo_optic_dn_dT": Property(1.8e-4, "1/K", "typical value at 1.55 um, 300 K"),
         "photoelastic_p11": Property(-0.094, "-", _SI_PHOTOELASTIC),
@@ -153,12 +153,12 @@ _add(Material(
     "I. H. Malitson and M. J. Dodge, J. Opt. Soc. Am. 62, 1405 (1972) [sapphire, ordinary ray]; " + RII_CITE,
     properties={"density": Property(3980.0, "kg/m^3", "handbook value"),
                 "thermal_conductivity": Property(35.0, "W/(m K)", "handbook value, 300 K")},
-    aliases=("sapphire", "alumina"), datum_temperature=293.15))   # RII: 20 C
+    aliases=("sapphire", "alumina"), datum_temperature=293.15, optical_direction="ordinary_ray"))   # RII: 20 C
 
 _add(Material(
     "MgF2", _f(1, [0, 0.48755108, 0.04338408, 0.39875031, 0.09461442, 2.3120353, 23.793604], 0.2, 7.0, "MgF2:Dodge-o"),
     "M. J. Dodge, Appl. Opt. 23, 1980 (1984) [ordinary ray]; " + RII_CITE,
-    aliases=("magnesium fluoride",), datum_temperature=292.15))   # RII: 19 C
+    aliases=("magnesium fluoride",), datum_temperature=292.15, optical_direction="ordinary_ray"))   # RII: 19 C
 
 _add(Material(
     "CaF2", _f(1, [0, 0.5675888, 0.050263605, 0.4710914, 0.1003909, 3.8484723, 34.649040], 0.23, 9.7, "CaF2:Malitson"),
@@ -168,12 +168,12 @@ _add(Material(
 _add(Material(
     "LiNbO3", _f(2, [0, 2.6734, 0.01764, 1.2290, 0.05914, 12.614, 474.60], 0.4, 5.0, "LiNbO3:Zelmon-o"),
     "D. E. Zelmon et al., J. Opt. Soc. Am. B 14, 3319 (1997) [ordinary ray, congruent]; " + RII_CITE,
-    aliases=("lithium niobate", "LN"), datum_temperature=294.15))   # RII: 21 C
+    aliases=("lithium niobate", "LN"), datum_temperature=294.15, optical_direction="ordinary_ray"))   # RII: 21 C
 
 _add(Material(
     "TiO2", _f(4, [5.913, 0.2441, 0, 0.0803, 1, 0, 0, 0, 1], 0.43, 1.53, "TiO2:Devore-o"),
     "J. R. DeVore, J. Opt. Soc. Am. 41, 416 (1951) [rutile, ordinary ray]; " + RII_CITE,
-    aliases=("titanium dioxide", "rutile"), datum_assumed=True))   # RII: room temperature
+    aliases=("titanium dioxide", "rutile"), datum_assumed=True, optical_direction="ordinary_ray"))   # RII: room temperature
 
 # ---- metals and water: measured tables -------------------------------------
 for _key, _name, _aliases in (("Au_Johnson", "Au", ("gold",)), ("Ag_Johnson", "Ag", ("silver",)),

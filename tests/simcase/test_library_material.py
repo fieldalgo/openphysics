@@ -12,7 +12,7 @@ Registered before the code:
 - L5: nothing is written without ``--into``, over a file, or on a refusal.
 - L6 (the MCP tool gives the same text) is in test_mcp_server.py.
 
-Amendment 1, registered before its code (conditions as physmat fields, several records in one call): M3 the directions, M4
+Amendment 1, registered before its code (conditions as physmat fields, several records in one call): M4
 the frequency rule, M5 and M6 documents run bit for bit as those written by hand, M6 a shared property is refused over every
 pair of records of one substance.
 """
@@ -28,7 +28,7 @@ import pytest
 from physmat.units import q
 
 from simcase import Document, run
-from simcase.library_material import (AT_FREQUENCY, STATIC_FIELD, UNDIRECTED, LibraryMaterialError, keys_read, library_entry,
+from simcase.library_material import (AT_FREQUENCY, STATIC_FIELD, LibraryMaterialError, keys_read, library_entry,
                                       records)
 from simcase.registry import kind_of_type, physics_types
 from simcase.slots import table_for
@@ -41,11 +41,13 @@ PHYSMAT_KEY = {"thermal_conductivity": "thermal_conductivity", "youngs_modulus":
                "specific_heat_capacity": "specific_heat", "relative_permittivity": "relative_permittivity"}
 
 
-def direction_of(name):
-    """The one direction the record's values hold along, or None."""
-    found = {p.direction for p in physmat.material(name).properties.values()} - {None}
-    assert len(found) <= 1
-    return found.pop() if found else None
+def directions_of(name, keys):
+    """The ``direction`` that these properties of the record need, or None."""
+    material, found = physmat.material(name), []
+    for key in keys:
+        prop = material.properties.get(PHYSMAT_KEY.get(key))
+        found.append(material.optical_direction if key == "refractive_index" else prop.direction if prop is not None else None)
+    return ",".join(dict.fromkeys(d for d in found if d)) or None
 
 
 def command(*args, cwd):
@@ -99,9 +101,7 @@ def test_l1_l2_every_physics_type_with_every_record():
                 continue
             wanted = [k for k in read if not (k == "volumetric_heat_capacity"
                                               and {"mass_density", "specific_heat_capacity"} <= set(read))]
-            conditions = {"wavelength": wavelength}
-            if any(PHYSMAT_KEY.get(k) in material.properties and material.properties[PHYSMAT_KEY[k]].direction for k in wanted):
-                conditions["direction"] = direction_of(name)
+            conditions = {"wavelength": wavelength, "direction": directions_of(name, wanted)}
             missing = [k for k in wanted if k != "refractive_index" and expected(material, k, temperature or 293.15, wavelength) is None
                        or k == "refractive_index" and material.optical is None]
             if not missing and set(wanted) & set(AT_FREQUENCY) and physics not in STATIC_FIELD:
@@ -117,7 +117,7 @@ def test_l1_l2_every_physics_type_with_every_record():
             mixed = temperature is not None and any(
                 PHYSMAT_KEY.get(k) in constants for w in wanted
                 for k in (("mass_density", "specific_heat_capacity") if w == "volumetric_heat_capacity" else (w,)))
-            if temperature is not None and not mixed:
+            if temperature is not None and not mixed and "refractive_index" not in wanted:
                 conditions["temperature"] = temperature
             if mixed:                                # a constant beside a table: refused away from the constant's temperature
                 with pytest.raises(LibraryMaterialError, match="not known to hold at"):
@@ -160,7 +160,7 @@ def test_l3_temperature():
     with pytest.raises(LibraryMaterialError, match="one constant at 293.15 K, not known to hold at 350 K; "
                                                    "physmat:copper_vs_temperature gives it"):
         library_entry("copper", "thermal.steady3d", temperature=350.0)
-    with pytest.raises(LibraryMaterialError, match="states no temperature"):
+    with pytest.raises(LibraryMaterialError, match="with no temperature of its own"):
         library_entry("SiO2", "thermal.steady3d", temperature=300.0)
     with pytest.raises(LibraryMaterialError) as caught:                        # its density is a constant beside the tables
         library_entry("inconel_718_vs_temperature", "thermal.transient3d", temperature=400.0)
@@ -226,33 +226,44 @@ def test_frequency_for_what_does_not_depend_on_it():
 
 
 def test_l3_direction():
-    with pytest.raises(LibraryMaterialError, match="values of youngs_modulus hold in_plane only"):
+    with pytest.raises(LibraryMaterialError, match=r"\(youngs_modulus: in the plane.*say --direction in_plane$"):
         library_entry("fr4_in_plane", "mechanics.modes3d", keys=["youngs_modulus", "mass_density"])
     entry = library_entry("fr4_in_plane", "mechanics.modes3d", keys=["youngs_modulus"], direction="in_plane")
-    assert "in_plane values used as isotropic" in entry["source"]
-    with pytest.raises(LibraryMaterialError, match="hold in_plane, not through_thickness"):
+    assert "youngs_modulus: holds along one direction (in the plane of the laminate or film), used as isotropic" in entry["source"]
+    with pytest.raises(LibraryMaterialError, match="say --direction in_plane, not through_thickness"):
         library_entry("fr4_in_plane", "mechanics.modes3d", keys=["youngs_modulus"], direction="through_thickness")
     with pytest.raises(LibraryMaterialError, match="not given along one direction"):
         library_entry("copper", "mechanics.elasticity3d", direction="in_plane")
     library_entry("fr4_in_plane", "mechanics.modes3d", keys=["mass_density"])      # a density has no direction
+    # one whose source does not say the direction has to be asked for too, and several directions are all named
+    with pytest.raises(LibraryMaterialError, match="the source does not say which.*--direction unknown$"):
+        library_entry("pet", "thermal.steady3d")
+    for wrong in (None, "crystal_110", "unknown", "crystal_110,in_plane", "crystal_110,unknown,unknown"):
+        with pytest.raises(LibraryMaterialError, match="say --direction crystal_110,unknown"):
+            library_entry("Si", "mechanics.elasticity3d", direction=wrong)
+    assert library_entry("Si", "mechanics.elasticity3d", direction="unknown, crystal_110")["youngs_modulus"] == "170000000000.0 Pa"
+    for name in ("LiNbO3", "Al2O3", "MgF2", "TiO2"):
+        with pytest.raises(LibraryMaterialError, match="ordinary ray only.*--direction ordinary_ray$"):
+            library_entry(name, "em.modes2d", wavelength=1e-6)
+        assert "ordinary ray only" in library_entry(name, "em.modes2d", wavelength=1e-6, direction="ordinary_ray")["source"]
 
 
-def test_m3_the_records_that_speak_of_a_direction_have_the_field():
-    """A record that names a direction in its words has the field, or is one of those that say their values are averages
-    over all directions."""
-    averages = {"tin", "silicon", "aluminum_nitride"}
-    speaking = set()
-    for name in records():
-        material = physmat.material(name)
-        words = " ".join([material.description, *((p.condition or "") for p in material.properties.values())])
-        if re.search(r"in-plane|through-thickness|directi|oriented|parallel", words):
-            speaking.add(name)
-    directed = {n for n in records() if direction_of(n)}
-    assert directed == {"fr4_in_plane", "fr4_through_thickness", "polyimide", "pet"} and speaking == directed | averages
-    for name in directed:                                                      # each property but those that have none
-        for key, prop in physmat.material(name).properties.items():
-            assert (prop.direction is None) == (key in ("density", "specific_heat")), (name, key)
-    assert set(UNDIRECTED) == {"mass_density", "specific_heat_capacity", "volumetric_heat_capacity"}
+def test_n4_a_temperature_with_a_refractive_index():
+    index = library_entry("Si", "em.rays3d", wavelength=1.55e-6)
+    assert library_entry("Si", "em.rays3d", wavelength=1.55e-6, temperature=300.1) == index      # its data are at 299.15 K
+    with pytest.raises(LibraryMaterialError, match="given at 299.15 K, not known to hold at 600 K"):
+        library_entry("Si", "em.rays3d", wavelength=1.55e-6, temperature=600.0)
+    with pytest.raises(LibraryMaterialError, match="states no temperature, not known to hold at 293.15 K"):
+        library_entry("Au", "em.modes2d", wavelength=1.55e-6, temperature=293.15)
+    with pytest.raises(LibraryMaterialError, match="temperature 1 K outside"):
+        library_entry("standard_air", "flow.navier_stokes2d", keys=["mass_density"], temperature=1.0)
+
+
+def test_n3_a_mean_is_called_a_mean():
+    source = library_entry("zirconia_3y", "mechanics.frame3d", keys=["linear_expansion_coefficient"])["source"]
+    assert "linear_expansion_coefficient: mean value over a range of temperature, mean over 20-1000 C" in source
+    assert "constant at" not in source
+    assert "constant at 293.15 K" in library_entry("copper", "mechanics.frame3d", keys=["linear_expansion_coefficient"])["source"]
 
 
 def substance(name):
@@ -280,7 +291,7 @@ def test_m6_a_property_two_records_give_is_refused():
                       temperature=350.0)
     with pytest.raises(LibraryMaterialError, match="named twice"):
         library_entry(["copper", "physmat:copper"], "thermal.steady3d")
-    with pytest.raises(LibraryMaterialError, match="take one direction at a time"):
+    with pytest.raises(LibraryMaterialError, match="say --direction through_thickness,in_plane|say --direction in_plane,through_thickness"):
         library_entry(["fr4_in_plane", "fr4_through_thickness"], "mechanics.thermoelastic3d",
                       keys=["youngs_modulus", "thermal_conductivity"])
 

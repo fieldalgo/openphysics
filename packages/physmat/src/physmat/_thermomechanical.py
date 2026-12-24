@@ -43,7 +43,7 @@ def _data() -> dict:
 
 DATA = _data()
 CONDITIONS = json.loads(resources.files(__package__).joinpath("property_conditions.json").read_text(encoding="utf-8"))
-if not set(CONDITIONS["direction"]) <= {r["name"] for r in DATA["materials"]}:
+if not {*CONDITIONS["direction"], *CONDITIONS["mean"]} <= {r["name"] for r in DATA["materials"]}:
     raise ValueError("property_conditions.json names a record that thermomechanical.json does not have")
 REFERENCE_TEMPERATURE: float = float(DATA["reference_temperature"])
 
@@ -89,13 +89,13 @@ def _property(key: str, klass: str, entry: dict) -> Property:
                     cross_check=_cross_check(key, entry, s, wide))
 
 
-def _with_directions(name: str, props: dict[str, Property]) -> dict[str, Property]:
-    """The properties with the ``direction`` that ``property_conditions.json`` gives them."""
-    directions = CONDITIONS["direction"].get(name, {})
-    unknown = sorted(set(directions) - set(props))
+def _with_conditions(name: str, props: dict[str, Property]) -> dict[str, Property]:
+    """The properties with the ``direction`` and ``mean`` that ``property_conditions.json`` gives them."""
+    directions, means = CONDITIONS["direction"].get(name, {}), CONDITIONS["mean"].get(name, [])
+    unknown = sorted({*directions, *means} - set(props))
     if unknown:
         raise ValueError(f"{name}: property_conditions.json names properties the record does not have: {unknown}")
-    return {key: replace(prop, direction=directions[key]) if key in directions else prop for key, prop in props.items()}
+    return {key: replace(prop, direction=directions.get(key), mean=key in means) for key, prop in props.items()}
 
 
 def _material(record: dict) -> Material:
@@ -106,7 +106,7 @@ def _material(record: dict) -> Material:
     source = (f"thermal and mechanical constants at {REFERENCE_TEMPERATURE:g} K, each property with its own "
               "source and an independent cross-check")
     description = " ".join(t for t in (record["description"], record.get("remarks", "")) if t)
-    return Material(record["name"], None, source, properties=_with_directions(record["name"], props),
+    return Material(record["name"], None, source, properties=_with_conditions(record["name"], props),
                     description=description)
 
 

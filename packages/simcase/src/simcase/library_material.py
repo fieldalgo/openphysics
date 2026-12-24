@@ -29,8 +29,10 @@ from .materials import _LIBRARY_PROPERTY, LIBRARY_PREFIX, library_names
 TEMPERATURE_MATCH = 1.0
 #: how far from its one frequency a value is still taken as holding (physmat compares two sources within the same share)
 FREQUENCY_MATCH = 0.1
-#: the properties that have no direction
-UNDIRECTED = ("mass_density", "specific_heat_capacity", "volumetric_heat_capacity")
+#: physmat's directions in words
+WORDS = {"in_plane": "in the plane of the laminate or film", "through_thickness": "through the thickness",
+         "ordinary_ray": "ordinary ray only", "crystal_110": "along <110> of the crystal",
+         "unknown": "the source does not say which"}
 HEAT_CAPACITY = "volumetric_heat_capacity"
 AT_FREQUENCY = ("relative_permittivity", "loss_tangent")
 #: the physics types that solve for a static electric field (a test compares them with the types that take a frequency)
@@ -66,7 +68,8 @@ def keys_read(physics: str) -> list[str]:
 def library_entry(names, physics: str, *, keys=None, temperature: float | None = None, wavelength: float | None = None,
                   direction: str | None = None, frequency: float | None = None) -> dict:
     """The ``materials`` entry of one library record or several (each with or without ``physmat:``) for ``physics``.
-    ``temperature`` in K, ``wavelength`` the vacuum wavelength in m, ``direction`` one of physmat's, ``frequency`` in Hz."""
+    ``temperature`` in K, ``wavelength`` the vacuum wavelength in m, ``direction`` physmat's word for the
+    direction the values hold along, or several separated by commas, ``frequency`` in Hz."""
     names = [n.removeprefix(LIBRARY_PREFIX) for n in ([names] if isinstance(names, str) else names)]
     if not names or len(set(names)) != len(names):
         raise LibraryMaterialError("name at least one record" if not names else "a record is named twice")
@@ -101,9 +104,10 @@ def library_entry(names, physics: str, *, keys=None, temperature: float | None =
     for key in wanted:
         name = givers[key][0]
         entry[key], note = _value(materials[name], key, physics, temperature, wavelength, frequency)
-        notes.append(f"{key}: " + (f"{LIBRARY_PREFIX}{name}, " if len(names) > 1 else "") + note)
-    along = f", {direction} values used as isotropic" if direction is not None else ""
-    entry["source"] = (f"{' and '.join(LIBRARY_PREFIX + n for n in names)} (physmat {physmat.__version__}){along}. "
+        held = _direction(materials[name], key)
+        notes.append(f"{key}: " + (f"{LIBRARY_PREFIX}{name}, " if len(names) > 1 else "")
+                     + (f"holds along one direction ({WORDS[held]}), used as isotropic, " if held else "") + note)
+    entry["source"] = (f"{' and '.join(LIBRARY_PREFIX + n for n in names)} (physmat {physmat.__version__}). "
                        + "; ".join(notes))
     return entry
 
@@ -151,23 +155,30 @@ def _substance(name: str) -> str:
     return name.removesuffix("_vs_temperature").removesuffix("_electrical")
 
 
+def _direction(material, key: str) -> str | None:
+    """The direction a value holds along, or None."""
+    if key == "refractive_index":
+        return material.optical_direction
+    prop = material.properties.get(_LIBRARY_PROPERTY[key][0]) if key in _LIBRARY_PROPERTY else None
+    return None if prop is None else prop.direction
+
+
 def _check_direction(taken: dict, names, direction) -> None:
-    """Refuse a value along one direction without ``direction``, and a ``direction`` that is not the values'."""
+    """Refuse values along one direction unless ``direction`` names exactly the directions they hold along."""
     holds: dict[str, list[str]] = {}
     for key, material in taken.items():
-        prop = material.properties.get(_LIBRARY_PROPERTY[key][0]) if key in _LIBRARY_PROPERTY else None
-        if prop is not None and prop.direction is not None:
-            holds.setdefault(prop.direction, []).append(key)
+        held = _direction(material, key)
+        if held is not None:
+            holds.setdefault(held, []).append(key)
     who = " and ".join(LIBRARY_PREFIX + n for n in names)
-    if direction is not None and list(holds) != [direction]:
-        raise LibraryMaterialError(f"{who}: " + ("; ".join(f"{', '.join(k)} hold {d}, not {direction}" for d, k in holds.items()
-                                                           if d != direction) if holds else
-                                                 "its values are not given along one direction; leave --direction out"))
-    if holds and direction is None:
-        where = "; ".join(f"{', '.join(k)} hold {d} only" for d, k in holds.items())
-        raise LibraryMaterialError(f"{who}: the record's values of {where}, and a document takes them as the same in every "
-                                   "direction; " + (f"if that is what you want, say --direction {next(iter(holds))}"
-                                                    if len(holds) == 1 else "take one direction at a time with --keys"))
+    given = [] if direction is None else [d.strip() for d in direction.split(",")]
+    said = "; ".join(f"{', '.join(k)}: " + (WORDS[d]) for d, k in holds.items())
+    if given and not holds:
+        raise LibraryMaterialError(f"{who}: its values are not given along one direction; leave --direction out")
+    if set(given) != set(holds) or len(given) != len(set(given)):
+        raise LibraryMaterialError(f"{who}: these values hold along one direction ({said}), and a document takes them as the "
+                                   f"same in every direction; if that is what you want, say --direction {','.join(holds)}"
+                                   + (f", not {direction}" if given else ""))
 
 
 def _value(material, key: str, physics: str, temperature, wavelength, frequency):
@@ -177,7 +188,7 @@ def _value(material, key: str, physics: str, temperature, wavelength, frequency)
         cp, how_cp = _number(material, "specific_heat_capacity", temperature)
         return f"{rho * cp!r} J/(m^3 K)", f"density {rho!r} kg/m^3 times specific heat {cp!r} J/(kg K) ({how_rho}; {how_cp})"
     if key == "refractive_index":
-        return _index(material, wavelength)
+        return _index(material, wavelength, temperature)
     if key in AT_FREQUENCY:
         held = _check_frequency(material, key, physics, frequency)
         value, how = _number(material, key, temperature)
@@ -220,7 +231,8 @@ def _number(material, key: str, temperature):
     name = key if key in AT_FREQUENCY else _LIBRARY_PROPERTY[key][0]
     prop = material.properties[name]
     where = f"{LIBRARY_PREFIX}{material.name}: {key}"
-    how = prop.source + (f"; {prop.condition}" if prop.condition else "")
+    how = (f"{prop.condition}; {prop.source}" if prop.mean else
+           prop.source + (f"; {prop.condition}" if prop.condition else ""))
     if prop.relative_uncertainty is not None:
         how += f"; relative uncertainty {prop.relative_uncertainty:.1%}"
     if isinstance(prop.value, (int, float)):
@@ -231,9 +243,11 @@ def _number(material, key: str, temperature):
                      and callable(getattr(physmat.material(table).properties.get(name), "value", None))
                      else "")
             raise LibraryMaterialError(f"{where} is one constant "
-                                       + (f"at {at:g} K" if at is not None else "whose source states no temperature")
+                                       + (f"at {at:g} K" if at is not None else "with no temperature of its own in the record")
                                        + f", not known to hold at {temperature:g} K{other}")
-        return float(prop.value), (f"constant at {at:g} K, " if at is not None else "no temperature stated, ") + how
+        kind = "mean value over a range of temperature, " if prop.mean else f"constant at {at:g} K, " if at is not None else \
+            "constant, "
+        return float(prop.value), kind + how
     span = getattr(prop.value, "range_k", None)
     if temperature is None:
         raise LibraryMaterialError(f"{where} depends on temperature"
@@ -246,8 +260,12 @@ def _number(material, key: str, temperature):
     return value, f"at {temperature!r} K, {how}"
 
 
-def _index(material, wavelength):
+def _index(material, wavelength, temperature):
     where = f"{LIBRARY_PREFIX}{material.name}: refractive_index"
+    at = material.datum_temperature
+    if temperature is not None and (at is None or abs(temperature - at) > TEMPERATURE_MATCH):
+        raise LibraryMaterialError(f"{where} " + (f"is given at {at:g} K" if at is not None else "states no temperature")
+                                   + f", not known to hold at {temperature:g} K")
     if wavelength is None:
         low, high = material.valid_vacuum_wavelength
         raise LibraryMaterialError(f"{where} depends on the wavelength ({low:g} to {high:g} m in vacuum); say at which "

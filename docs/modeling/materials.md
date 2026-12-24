@@ -115,11 +115,20 @@ The second line writes a copy of `model.json` with the entry as `materials.cu`, 
   written (exit code 2). `--keys youngs_modulus,mass_density` takes only the properties you name. You need it where a physics
   lists optional properties, or those of a fluid and a solid together.
 - A temperature table needs `--temperature "350 K"`. A constant holds at its own temperature, and is refused more than 1 K away from it.
-- A refractive index needs `--wavelength "1550 nm"`.
+- A refractive index needs `--wavelength "1550 nm"`, and is refused at a temperature more than 1 K from its data's.
 - A static permittivity (water's is the only one in the library today) goes to static physics such as `em.electrostatics2d` only.
   A permittivity or loss tangent stated at a frequency needs `--frequency "1 GHz"`, inside the record's range.
-- FR-4 and film records hold along one direction, and a document takes one number for all of them. Say `--direction in_plane` or
-  `through_thickness` to accept that.
+- Some values hold along one direction, and a document takes one number for all directions. The refusal gives the word to accept
+  that with, for example `--direction in_plane`, or `--direction crystal_110,unknown` where the values differ:
+
+| Word | Values |
+|---|---|
+| `in_plane`, `through_thickness` | FR-4, polyimide and PET film |
+| `ordinary_ray` | the refractive index of `Al2O3`, `MgF2`, `LiNbO3` and `TiO2`; the library has no extraordinary index |
+| `crystal_110` | Young's modulus of `Si`. `silicon` gives an average over the directions |
+| `unknown` | the material has directions and the source does not name one: thermal conductivity of the films, Poisson ratio of `Si` |
+
+- A thermal expansion or specific heat that its source gives as a mean over a range of temperature says so in `source`.
 - `volumetric_heat_capacity` is density times specific heat of the record; its `source` says so.
 - Several records can fill one entry, as the electrical conductivity of copper is in a record of its own. A property that two of them
   give is refused, not chosen; leave it out with `--keys`, or name other records:

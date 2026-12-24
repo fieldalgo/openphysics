@@ -132,7 +132,7 @@ def tool_specs() -> list[dict]:
               "frequency": {"type": ["string", "null"], "default": None,
                             "description": "frequency of a permittivity or loss tangent, such as 1 GHz (--frequency)"},
               "direction": {"type": ["string", "null"], "default": None,
-                            "description": "in_plane or through_thickness: take a directed value as isotropic "
+                            "description": "the record's own word, such as in_plane: take a directed value as isotropic "
                                            "(--direction)"},
               "into": {"type": ["string", "null"], "default": None,
                        "description": "the document to copy with the material added (--into); default none: print"},

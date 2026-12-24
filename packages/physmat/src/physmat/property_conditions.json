@@ -1,10 +1,19 @@
 {
  "format": 1,
- "note": "Conditions of the thermal and mechanical records as fields, read by _thermomechanical.py; the values, sources and conditions in words are in thermomechanical.json. 'direction': the direction of a laminate or film a value holds along, by record and property, as the record's own words have it. Density and specific heat have none.",
+ "note": "Conditions of the thermal and mechanical records as fields, read by _thermomechanical.py; the values, sources and conditions in words are in thermomechanical.json. 'direction': the direction of a laminate or film a value holds along, by record and property, as the record's own words have it ('unknown' where the material has directions and the source names none for the property). 'mean': the properties whose source gives a mean over a range of temperature. Density and specific heat have none.",
  "direction": {
   "fr4_in_plane": {"youngs_modulus": "in_plane", "thermal_expansion": "in_plane"},
   "fr4_through_thickness": {"thermal_conductivity": "through_thickness", "thermal_expansion": "through_thickness"},
-  "polyimide": {"thermal_conductivity": "in_plane", "youngs_modulus": "in_plane", "poisson_ratio": "in_plane"},
-  "pet": {"thermal_conductivity": "in_plane", "thermal_expansion": "in_plane"}
+  "polyimide": {"thermal_conductivity": "unknown", "youngs_modulus": "in_plane", "poisson_ratio": "in_plane"},
+  "pet": {"thermal_conductivity": "unknown", "thermal_expansion": "in_plane"}
+ },
+ "mean": {
+  "sac305": ["thermal_expansion"],
+  "alumina_96": ["thermal_expansion"],
+  "aluminum_nitride": ["thermal_expansion"],
+  "brass_c26000": ["thermal_expansion"],
+  "zirconia_3y": ["thermal_expansion"],
+  "underfill_generic": ["thermal_expansion"],
+  "fused_silica": ["specific_heat"]
  }
 }

@@ -46,8 +46,14 @@ from . import _si
 from .dispersion import Dispersion, OutOfRange
 
 
-#: the directions a property may hold along
-DIRECTIONS = ("in_plane", "through_thickness")
+#: the directions a value may hold along: of a laminate or film, of light in a uniaxial crystal (its polarization across
+#: the optic axis), of a cubic crystal (<110>), and "unknown" where the material has one and the source does not say it
+DIRECTIONS = ("in_plane", "through_thickness", "ordinary_ray", "crystal_110", "unknown")
+
+
+def _check_direction(direction) -> None:
+    if direction not in (None, *DIRECTIONS):
+        raise ValueError(f"direction {direction!r}: one of {', '.join(DIRECTIONS)}, or None")
 
 
 @dataclass
@@ -65,9 +71,10 @@ class Property:
     ``cross_check`` the independent second source with its value and the relative
     spread between the two.
 
-    Two conditions are fields as well, None where the record states none: ``direction`` (``"in_plane"`` or
-    ``"through_thickness"``), the direction of a laminate or film the value holds along, and ``frequency``, the
-    ``(low, high)`` in Hz it holds between, ``(0.0, 0.0)`` for a static value.
+    Some conditions are fields as well: ``direction``, one of ``DIRECTIONS`` where the value holds along one direction
+    only (None: the record names none), ``frequency``, the ``(low, high)`` in Hz it holds between, ``(0.0, 0.0)`` for a
+    static value (None: not stated), and ``mean``, True where the source gives a mean over a range of temperature, which
+    ``condition`` names, and not the value at ``reference_temperature``.
     """
     value: float | Callable[[np.ndarray], np.ndarray]
     unit: str
@@ -79,12 +86,12 @@ class Property:
     cross_check: str = ""
     direction: str | None = None
     frequency: tuple[float, float] | None = None
+    mean: bool = False
 
     def __post_init__(self):
         _si.refuse_text("reference_temperature", self.reference_temperature)
         _si.refuse_text("frequency", self.frequency)
-        if self.direction not in (None, *DIRECTIONS):
-            raise ValueError(f"direction {self.direction!r}: one of {', '.join(DIRECTIONS)}, or None")
+        _check_direction(self.direction)
         if self.frequency is not None:
             low, high = self.frequency
             if not 0 <= low <= high:
@@ -113,6 +120,10 @@ class Material:
     datum_assumed: bool = False               # a library record whose source states no temperature
     _: KW_ONLY
     description: str = ""                     # what the record is (grade, purity, direction) and what its values mean
+    optical_direction: str | None = None      # one of DIRECTIONS where the optical model holds along one direction only
+
+    def __post_init__(self):
+        _check_direction(self.optical_direction)
 
     # -- optical ------------------------------------------------------------
 

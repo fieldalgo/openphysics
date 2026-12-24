@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """The conditions of a property that are fields: ``direction`` and ``frequency``."""
 import json
+import re
 from importlib import resources
 
 import pytest
@@ -10,20 +11,55 @@ import physmat
 from physmat import _electrical, _thermomechanical
 
 
+def records():
+    return [physmat.material(n) for names in (physmat.names, physmat.thermomechanical_names, physmat.temperature_table_names,
+                                              physmat.electrical_names) for n in names()]
+
+
 def test_the_fields_of_the_library():
-    stated = {}
-    for names in (physmat.names, physmat.thermomechanical_names, physmat.temperature_table_names, physmat.electrical_names):
-        for name in names():
-            for key, prop in physmat.material(name).properties.items():
-                if prop.direction is not None or prop.frequency is not None:
-                    stated[name, key] = (prop.direction, prop.frequency)
-    plane, through = ("in_plane", None), ("through_thickness", None)
-    assert stated == {
-        ("fr4_in_plane", "youngs_modulus"): plane, ("fr4_in_plane", "thermal_expansion"): plane,
-        ("fr4_through_thickness", "thermal_conductivity"): through, ("fr4_through_thickness", "thermal_expansion"): through,
-        ("polyimide", "thermal_conductivity"): plane, ("polyimide", "youngs_modulus"): plane,
-        ("polyimide", "poisson_ratio"): plane, ("pet", "thermal_conductivity"): plane, ("pet", "thermal_expansion"): plane,
-        ("liquid_water_vs_temperature", "relative_permittivity"): (None, (0.0, 0.0))}
+    directions, frequencies = {}, {}
+    for m in records():
+        if m.optical_direction:
+            directions[m.name, "refractive index"] = m.optical_direction
+        for key, prop in m.properties.items():
+            if prop.direction is not None:
+                directions[m.name, key] = prop.direction
+            if prop.frequency is not None:
+                frequencies[m.name, key] = prop.frequency
+    assert directions == {
+        ("fr4_in_plane", "youngs_modulus"): "in_plane", ("fr4_in_plane", "thermal_expansion"): "in_plane",
+        ("fr4_through_thickness", "thermal_conductivity"): "through_thickness",
+        ("fr4_through_thickness", "thermal_expansion"): "through_thickness",
+        ("polyimide", "thermal_conductivity"): "unknown", ("polyimide", "youngs_modulus"): "in_plane",
+        ("polyimide", "poisson_ratio"): "in_plane", ("pet", "thermal_conductivity"): "unknown",
+        ("pet", "thermal_expansion"): "in_plane", ("Si", "youngs_modulus"): "crystal_110", ("Si", "poisson_ratio"): "unknown",
+        **{(n, "refractive index"): "ordinary_ray" for n in ("Al2O3", "MgF2", "LiNbO3", "TiO2")}}
+    assert frequencies == {("liquid_water_vs_temperature", "relative_permittivity"): (0.0, 0.0)}
+
+
+#: records whose words name a direction and whose values have none, and why
+NO_DIRECTION = {"tin": "values for random texture", "silicon": "Voigt-Reuss-Hill averages", "sac305": "a polycrystal; the words "
+                "warn of small joints", "aluminum_nitride": "randomly oriented grains"}
+
+
+def test_every_record_that_names_a_direction_has_the_field():
+    """Descriptions, conditions and sources are read (the first version left out the sources, and missed five records)."""
+    words = re.compile(r"in-plane|through-thickness|\bdirection|oriented|parallel|ordinary ray|<\d+>|\[\d{3}\]|\balong\b|\bwarp\b", re.I)
+    named = {m.name for m in records() if words.search(" ".join(
+        [m.description, m.source, *(t for p in m.properties.values() for t in (p.condition, p.source))]))}
+    have = {m.name for m in records() if m.optical_direction or any(p.direction for p in m.properties.values())}
+    assert named == have | set(NO_DIRECTION) and not have & set(NO_DIRECTION)
+
+
+#: properties whose words speak of a mean that is not one over temperature, and what it is over
+OTHER_MEAN = {("tin", "thermal_expansion"): "the two crystal axes"}
+
+
+def test_every_mean_over_temperature_is_marked():
+    said = {(m.name, k) for m in records() for k, p in m.properties.items()
+            if re.search(r"\bmean\b", f"{p.condition} {p.source}", re.I)}
+    marked = {(m.name, k) for m in records() for k, p in m.properties.items() if p.mean}
+    assert said == marked | set(OTHER_MEAN) and len(marked) == 7
 
 
 def test_a_condition_changes_nothing_else():
@@ -39,13 +75,15 @@ def test_a_condition_changes_nothing_else():
 def test_what_is_refused():
     with pytest.raises(ValueError, match="direction"):
         physmat.Property(1.0, "-", direction="sideways")
+    with pytest.raises(ValueError, match="direction"):
+        physmat.Material("x", optical_direction="sideways")
     for frequency in ((2e9, 1e9), (-1.0, 1e9), (float("nan"), 1e9)):
         with pytest.raises(ValueError, match="frequency"):
             physmat.Property(1.0, "-", frequency=frequency)
     with pytest.raises(TypeError, match="frequency"):
         physmat.Property(1.0, "-", frequency="1 GHz")
     with pytest.raises(ValueError, match="does not have"):
-        _thermomechanical._with_directions("fr4_in_plane", {})
+        _thermomechanical._with_conditions("fr4_in_plane", {})
 
 
 def test_an_electrical_entry_gives_its_frequency():

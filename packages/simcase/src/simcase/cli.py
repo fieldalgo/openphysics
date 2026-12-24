@@ -71,8 +71,8 @@ def main(argv=None) -> int:
                                                                     "as \"1550 nm\"")
     hm.add_argument("--frequency", default=None, metavar="F", help="the frequency of a permittivity or loss tangent, such as "
                                                                    "\"1 GHz\"")
-    hm.add_argument("--direction", default=None, choices=("in_plane", "through_thickness"),
-                    help="take values that hold along this direction of a laminate or film as isotropic")
+    hm.add_argument("--direction", default=None, metavar="D", help="take values that hold along one direction as isotropic: "
+                    "the record's own word, such as in_plane, or several separated by commas")
     hm.add_argument("--into", default=None, metavar="MODEL", help="the document to copy with the material added")
     hm.add_argument("--name", default=None, help="the material's name in that document")
     hm.add_argument("-o", "--out", default=None, help="the new document file (with --into; never overwritten)")
