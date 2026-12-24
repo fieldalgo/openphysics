@@ -1121,6 +1121,31 @@ export function assemblyRefusalText({code, params = {}} = {}) {
     : {en: 'This file cannot open as an assembly.', ko: '이 파일은 조립체로 열 수 없습니다.'};
 }
 
+/**
+ * The words of a count before meshing (POST /api/model3d/cad/count, version 16 section 21.2): {verdict, en, ko},
+ * verdict 'refused' (over the limit, or a count that stopped past it), 'pass' (within the limit even at the margin
+ * times the count, the most a mesh has had over the estimate) or 'maybe' (within the limit, but not at the margin).
+ * The margin is the reply's (cad_mesh.MESH_OVER_ESTIMATE), not set here. Null for a reply without a count.
+ */
+export function cadMeshCount(r = {}) {
+  const ok = x => Number.isFinite(x) && x > 0;
+  if (!r?.ok || !ok(r.estimate) || !ok(r.limit)) return null;
+  const n = x => Number(x).toLocaleString('en-US', {maximumFractionDigits: 0}), nk = x => Number(x).toLocaleString('ko-KR', {maximumFractionDigits: 0});
+  const mm = x => String(Number(Number(x).toPrecision(6)));
+  const at = ok(r.h_mm) ? [`At ${mm(r.h_mm)} mm${ok(r.curve_tolerance_mm) ? `, curve tolerance ${mm(r.curve_tolerance_mm)} mm` : ''}: `,
+    `${mm(r.h_mm)} mm${ok(r.curve_tolerance_mm) ? `, 곡선 허용오차 ${mm(r.curve_tolerance_mm)} mm` : ''}에서: `] : ['', ''];
+  const margin = ok(r.margin) ? r.margin : 1;
+  if (r.whole === false || r.estimate > r.limit)
+    return {verdict: 'refused', en: `${at[0]}${r.whole === false ? 'at least' : 'about'} ${n(r.estimate)} tetrahedra, over the limit of ${n(r.limit)}. The mesh would be refused.`,
+      ko: `${at[1]}사면체가 ${r.whole === false ? '적어도' : '약'} ${nk(r.estimate)}개로 한도 ${nk(r.limit)}개를 넘습니다. 메시는 거부됩니다.`};
+  const most = Math.ceil(r.estimate * margin);
+  if (most <= r.limit)
+    return {verdict: 'pass', en: `${at[0]}about ${n(r.estimate)} tetrahedra, limit ${n(r.limit)}. Expected to pass: even ${mm(margin)} times this, the most a mesh has had over its estimate, is within the limit.`,
+      ko: `${at[1]}사면체 약 ${nk(r.estimate)}개, 한도 ${nk(r.limit)}개. 통과할 것으로 봅니다: 메시가 추정보다 가장 많았던 ${mm(margin)}배를 해도 한도 안입니다.`};
+  return {verdict: 'maybe', en: `${at[0]}about ${n(r.estimate)} tetrahedra, limit ${n(r.limit)}. The mesh may still be refused: a mesh has had up to ${mm(margin)} times its estimate, about ${n(most)} here.`,
+    ko: `${at[1]}사면체 약 ${nk(r.estimate)}개, 한도 ${nk(r.limit)}개. 그래도 메시가 거부될 수 있습니다: 메시는 추정의 ${mm(margin)}배까지 나온 적이 있고, 여기서는 약 ${nk(most)}개입니다.`};
+}
+
 export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {kept: keptModel = true, during = null, h_mm = null} = {}) {
   const p = params ?? {}, at = cadPathSubject(doc, path);
   const where = at ? [` (${at.en})`, ` (${at.ko})`] : ['', ''];
