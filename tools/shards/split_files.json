@@ -69,6 +69,20 @@
    "split": false,
    "why": "five of its six tests use one turbulent plate solve (module fixture plates, about 10 min)"
   },
+  "tests/galerkin/test_semiconductor_avalanche.py": {
+   "split": true,
+   "why": "the A1 sweeps of the three meshes (_SWEEPS) and the reference M (fixture reference) serve A1 and A2 only, which stay together (about 8 minutes); the graded-junction, prediction, contact-edge and edge-injection tests solve their own",
+   "together": [
+    [
+     "test_a1_multiplication_and_a4_iterations",
+     "test_a2_breakdown_voltage_from_a_line_in_one_over_m"
+    ]
+   ],
+   "shares": [
+    "fixture reference",
+    "cache test_semiconductor_avalanche.py:_SWEEPS"
+   ]
+  },
   "tests/galerkin/test_stokes3d.py": {
    "split": true,
    "why": "only the n = 16 solve with one viscosity is shared (largest_manufactured); the duct, the two-viscosity case and the smaller levels solve their own",
