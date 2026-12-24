@@ -202,7 +202,7 @@ def _scatter(rows, cols, local, shape):
 
 def solve_melting_convection(mesh, *, thermal_conductivity, volumetric_heat_capacity, volumetric_latent_heat,
                              solidus_temperature, liquidus_temperature, mass_density, dynamic_viscosity,
-                             volumetric_expansion_coefficient, reference_temperature, gravitational_acceleration,
+                             isobaric_expansion_coefficient, reference_temperature, gravitational_acceleration,
                              porosity_constant, porosity_offset, time, initial_temperature, prescribed_temperature,
                              heat_source_density=None, inward_heat_flux=None, convection=None, stabilization="supg"):
     """Transient 2D melting and freezing with natural convection in the melt (enthalpy–porosity), backward Euler, SI.
@@ -215,7 +215,7 @@ def solve_melting_convection(mesh, *, thermal_conductivity, volumetric_heat_capa
     isothermal change a value equal to the melting temperature is refused); heat_source_density None or W/m^3;
     inward_heat_flux {tag: W/m^2} and convection {tag: (h, ambient K)} constants on mesh.boundary_edges tags.
 
-    The melt: mass_density rho > 0 kg/m^3, dynamic_viscosity mu > 0 Pa s and volumetric_expansion_coefficient beta
+    The melt: mass_density rho > 0 kg/m^3, dynamic_viscosity mu > 0 Pa s and isobaric_expansion_coefficient beta
     1/K, constant (Boussinesq: the density varies only in the buoyancy -rho beta (T - T_ref) g, which acts in every
     phase); reference_temperature T_ref K; gravitational_acceleration g (2,) m/s^2. porosity_constant C > 0
     kg/(m^3 s) and porosity_offset b > 0 (no defaults) give the Darcy sink A(f) = C (1 - f)^2 / (f^3 + b) that
@@ -229,7 +229,7 @@ def solve_melting_convection(mesh, *, thermal_conductivity, volumetric_heat_capa
     return _solve(mesh, thermal_conductivity=thermal_conductivity, volumetric_heat_capacity=volumetric_heat_capacity,
                   volumetric_latent_heat=volumetric_latent_heat, solidus_temperature=solidus_temperature,
                   liquidus_temperature=liquidus_temperature, mass_density=mass_density,
-                  dynamic_viscosity=dynamic_viscosity, volumetric_expansion_coefficient=volumetric_expansion_coefficient,
+                  dynamic_viscosity=dynamic_viscosity, isobaric_expansion_coefficient=isobaric_expansion_coefficient,
                   reference_temperature=reference_temperature, gravitational_acceleration=gravitational_acceleration,
                   porosity_constant=porosity_constant, porosity_offset=porosity_offset, time=time,
                   initial_temperature=initial_temperature, prescribed_temperature=prescribed_temperature,
@@ -238,7 +238,7 @@ def solve_melting_convection(mesh, *, thermal_conductivity, volumetric_heat_capa
 
 
 def _solve(mesh, *, thermal_conductivity, volumetric_heat_capacity, volumetric_latent_heat, solidus_temperature,
-           liquidus_temperature, mass_density, dynamic_viscosity, volumetric_expansion_coefficient,
+           liquidus_temperature, mass_density, dynamic_viscosity, isobaric_expansion_coefficient,
            reference_temperature, gravitational_acceleration, porosity_constant, porosity_offset, time,
            initial_temperature, prescribed_temperature, heat_source_density=None, inward_heat_flux=None,
            convection=None, stabilization="supg", wall_velocity=None, inject=(), check_balance=True,
@@ -255,7 +255,7 @@ def _solve(mesh, *, thermal_conductivity, volumetric_heat_capacity, volumetric_l
                         ("solidus_temperature", solidus_temperature),
                         ("liquidus_temperature", liquidus_temperature), ("mass_density", mass_density),
                         ("dynamic_viscosity", dynamic_viscosity),
-                        ("volumetric_expansion_coefficient", volumetric_expansion_coefficient),
+                        ("isobaric_expansion_coefficient", isobaric_expansion_coefficient),
                         ("reference_temperature", reference_temperature),
                         ("gravitational_acceleration", gravitational_acceleration),
                         ("porosity_constant", porosity_constant), ("porosity_offset", porosity_offset),
@@ -285,7 +285,7 @@ def _solve(mesh, *, thermal_conductivity, volumetric_heat_capacity, volumetric_l
     law = _pcc.Material(k, c, latent, Ts, Tl)
     rho = _pcc.positive(mass_density, "mass_density")
     mu = _pcc.positive(dynamic_viscosity, "dynamic_viscosity")
-    beta = _pcc.real(volumetric_expansion_coefficient, "volumetric_expansion_coefficient")
+    beta = _pcc.real(isobaric_expansion_coefficient, "isobaric_expansion_coefficient")
     t_ref = _pcc.real(reference_temperature, "reference_temperature")
     g = _vector2(gravitational_acceleration, "gravitational_acceleration")
     darcy_c = _pcc.positive(porosity_constant, "porosity_constant")

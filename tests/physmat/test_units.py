@@ -1973,6 +1973,10 @@ PHASE_CHANGE_OUTPUT_ONLY = {"liquid_fraction": "1", "volumetric_enthalpy": "J/m^
 # and its length (results).
 PHASE_CHANGE_DOCUMENT_MENUS = {"latent_heat_per_depth": ("J/m",), "sensible_heat_per_depth": ("J/m",),
                                "melted_area": ("mm^2", "cm^2", "m^2"), "melted_length": ("um", "mm", "cm", "m")}
+# galerkin.melting_convection: the Darcy sink's constant and offset (api) and the outputs max_solid_speed and
+# advective_heat_rate_per_depth (results).
+MELTING_CONVECTION_MENUS = {"porosity_constant": ("kg/(m^3 s)",), "porosity_offset": ("1",)}
+MELTING_CONVECTION_OUTPUT_ONLY = {"max_solid_speed": "m/s", "advective_heat_rate_per_depth": "W/m"}
 
 # The registry addition of galerkin.random_vibration3d: the base-acceleration PSD (api and result), the modal
 # damping ratio (api and result) and the excitation direction (api).
@@ -2084,6 +2088,7 @@ def test_r11_every_menu_equals_the_design_table():
               TRANSIENT_EDDY3D_OUTPUT_ONLY,
               EXPLICIT_CONTACT_CAP_MENUS,
               PHASE_CHANGE_DOCUMENT_MENUS,
+              MELTING_CONVECTION_MENUS, MELTING_CONVECTION_OUTPUT_ONLY,
               FSI_MENUS,
               EXPLICIT_DOCUMENT_MENUS,
               COMPRESSIBLE_FLOW_MENUS,
@@ -2138,6 +2143,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **EXPLICIT_CONTACT_MENUS,
                        **TRANSIENT_EDDY3D_MENUS,
                        **PHASE_CHANGE_DOCUMENT_MENUS,
+                       **MELTING_CONVECTION_MENUS,
                        **FSI_MENUS,
                        **EXPLICIT_DOCUMENT_MENUS,
                        **COMPRESSIBLE_FLOW_MENUS,
@@ -2191,7 +2197,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **FLOW3D_LINEAR_OUTPUT_ONLY,
                        **EXPLICIT_CONTACT_IMPULSE_OUTPUT_ONLY,
                        **ROTATING_MODES_OUTPUT_ONLY,
-                       **SMALL_SIGNAL_OUTPUT_ONLY}.items():
+                       **SMALL_SIGNAL_OUTPUT_ONLY, **MELTING_CONVECTION_OUTPUT_ONLY}.items():
         assert units.menu(base) == (unit,), (base, units.menu(base), unit)
         assert units.quantity(base).places == ("result",) or base in OUTPUT_AND_API, base
 
@@ -3088,7 +3094,13 @@ def test_p2_names_are_legal_with_their_unit_and_places():
         assert units.quantity(name).places == ("result",) and units.quantity(name).unit == unit, name
     assert units.quantity("minimum_electric_potential").unit == units.quantity("maximum_electric_potential").unit == "V"
     assert units.quantity("admittance_per_depth").complex
-    assert len(units._ENTRIES) == 884 and len(names) == 1173
+    # galerkin.melting_convection adds porosity_constant and porosity_offset (api) and max_solid_speed and
+    # advective_heat_rate_per_depth (results): 884 and 1173 until then.
+    for name in MELTING_CONVECTION_MENUS:
+        assert units.quantity(name).places == ("api",), name
+    for name, unit in MELTING_CONVECTION_OUTPUT_ONLY.items():
+        assert units.quantity(name).places == ("result",) and units.quantity(name).unit == unit, name
+    assert len(units._ENTRIES) == 888 and len(names) == 1177
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
