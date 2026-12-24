@@ -77,7 +77,9 @@ pair to the second) and `contact_joule_power`.
 ## Iteration and failure
 
 Newton's method solves for V and T together, with one sparse direct solve of twice the nodes per step. A step is halved
-until the residual falls and every temperature stays positive and inside the material ranges. The solve returns only
+until the residual falls, or the correction that it still asks for does, and every temperature stays positive and inside
+the material ranges. The second test is for a body beside a much better conductor, such as a cooler with an insulated
+metal plate: there a step can raise the residual although it all but solves the problem. The solve returns only
 when the full step changes no temperature by more than `temperature_tolerance` (default 1e-9 of the largest
 temperature), every free residual is at most 1e-10 of its row's absolute terms, and the energy balance
 
@@ -133,6 +135,11 @@ Isotropic, P1 tetrahedra, NumPy only. Not covered: temperature-dependent heat ca
 higher-order time integration, contacts that depend on temperature or
 pressure or have a Seebeck coefficient of their own, contacts between meshes that do not match, radiation, magnetic fields (Nernst, Hall), circuits beyond one resistor, 2D and axisymmetric models
 and Studio.
+
+**Very unequal conductors.** Where one material conducts electricity more than about a million times better than another,
+the solve can stop at the first step with "singular or ill-conditioned Newton system" although an answer exists. Up to a hundred
+thousand times, none of the random coolers and bars of these measurements did; at ten million, 29 of 52 did. Give the plate a smaller
+conductivity: at a thousand times the leg's, a plate no longer than the leg adds a thousandth of its resistance.
 
 **Refine where a cooled face meets an electrode.** The heat flux varies sharply there. On a 1.6 × 0.8 × 0.8 mm block
 with 0.1 mm cells and two sides cooled at 2000 W/(m² K), nodal temperatures near that edge were wrong by up to 1.3 K
