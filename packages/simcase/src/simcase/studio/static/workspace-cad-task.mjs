@@ -15,14 +15,17 @@ const MIB=1024*1024;
 /** The server's limits (cad_replay.py and cad_mesh.py): the worker 60 s plus 3 s per MiB of file text; its
  * replay for meshing the same, then meshing itself at most 180 s. */
 export const WORKER_BASE_S=60,PLC_BASE_S=60,PER_MIB_S=3,MESHING_S=180;
+/** cad_heat.run: the steady heat's solve child, after the replay and the meshing, at most this many seconds. */
+export const HEAT_SOLVE_S=180;
 /** cad_mesh.SEARCH_S (version 16 section 21.4): a count over the limit may start another size within this many seconds
  * of the request, so the count's longest wait is one replay's limit plus it. */
 export const SEARCH_S=20;
 
 const ROUTES={
  '/api/model3d/cad/replay':'replay','/api/model3d/cad/step-list':'list','/api/model3d/cad/step-export':'export','/api/model3d/cad/mesh':'mesh',
- '/api/model3d/cad/estimate-sizes':'sizes','/api/model3d/cad/count':'count'};
-/** The kind of a CAD request that waits on the worker ('replay' | 'list' | 'export' | 'mesh'), or null. */
+ '/api/model3d/cad/estimate-sizes':'sizes','/api/model3d/cad/count':'count','/api/model3d/cad/heat':'heat'};
+/** The kind of a CAD request that waits on the worker ('replay' | 'list' | 'export' | 'mesh' | 'sizes' | 'count' |
+ * 'heat'), or null. */
 export const cadTaskKind=url=>ROUTES[String(url).split('?')[0]]??null;
 
 const utf8=s=>new TextEncoder().encode(s).length;
@@ -34,7 +37,8 @@ export function cadTaskBytes(body){
 /** The longest the server lets a request of this kind wait on the worker, to the nearest second. */
 export function cadTaskLimit(kind,bytes){
  const mib=PER_MIB_S*bytes/MIB;
- return Math.round(kind==='mesh'?PLC_BASE_S+mib+MESHING_S:kind==='count'?WORKER_BASE_S+mib+SEARCH_S:WORKER_BASE_S+mib);
+ return Math.round(kind==='mesh'?PLC_BASE_S+mib+MESHING_S:kind==='heat'?PLC_BASE_S+mib+MESHING_S+HEAT_SOLVE_S
+  :kind==='count'?WORKER_BASE_S+mib+SEARCH_S:WORKER_BASE_S+mib);
 }
 
 /** What a request is doing, {en, ko}. */
@@ -46,6 +50,8 @@ export function cadTaskWords(kind,body){
   case 'mesh':return {en:'Preparing the faces and meshing',ko:'면을 준비하고 메시를 만드는 중'};
   case 'sizes':return {en:'Estimating at two sizes',ko:'두 크기로 추정하는 중'};
   case 'count':return {en:'Counting the tetrahedra',ko:'사면체를 세는 중'};
+  // the walk of batch 13: the steady heat run waited about 30 s with only "Solving…" on its button
+  case 'heat':return {en:'Meshing and solving the steady heat',ko:'정상 열해석의 메시를 만들고 푸는 중'};
   default:return {en:'Rebuilding the model',ko:'모델을 다시 만드는 중'};
  }
 }
