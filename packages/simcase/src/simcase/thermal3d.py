@@ -1248,6 +1248,8 @@ def _solve(doc, mesh, route, built, t_mesh, verbose, direct=True):
                                 solver_mesh)
         raise (refusal or solver_refusal(name, PHYSICS, exc)) from exc
     t_solve = time.perf_counter() - t0
+    from . import source_resolution
+    source_resolution.flag(doc, solver_mesh, kwargs, solution.temperature)
     result = Thermal3DRunResult(doc, mesh, solution, route, kwargs, by_key,
                                 {"mesh": t_mesh, "solve": t_solve}, built)
     printed = [doc.summary(),
