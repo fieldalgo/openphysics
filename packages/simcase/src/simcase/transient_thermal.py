@@ -22,7 +22,7 @@ from .transient_thermal_contract import (
     PHYSICS, V1_03, V2_03, transient_solver_inputs,
     transient_thermal_summary, validate_transient_rectangle_03,
 )
-from .heat_range import add_range_note
+from .heat_range import add_range_note, add_time_note
 from .registry import PhysicsKind, register
 
 
@@ -357,6 +357,8 @@ def run_transient_thermal(doc, verbose=True, *, mesh_limits=None):
     entry = next(iter(doc.si['physics'].values()))
     add_range_note((given, doc), entry, solution.time, solution.temperature, mesh.nodes, mesh.triangles,
                    entry['thermal_conductivity'] / entry['volumetric_heat_capacity'])
+    add_time_note((given, doc), entry, solution.time, solution.temperature, mesh.nodes,
+                  entry['thermal_conductivity'] / entry['volumetric_heat_capacity'], solution.prescribed_node_ids)
     log = tuple(log_lines_03(doc, printed))
     result = TransientThermalRunResult(doc, solution, {'mesh': mesh_seconds, 'solve': solve_seconds}, log)
     result.summary()  # reject malformed/nonfinite results even when no save is requested
