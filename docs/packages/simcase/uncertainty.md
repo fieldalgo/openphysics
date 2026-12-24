@@ -399,7 +399,7 @@ kernels gave the same verdict. The tests are in `tests/simcase/test_uncertainty_
 | H1, H2, H3 | 300 held-out functions per group: A (random centres) and B (centres 0) | flagged gentle ≤ 0.10 N + 3 √(0.09 N); unflagged severe ≤ 0.05 N + 3 √(0.0475 N); middle reported | A: gentle 4 of 85 flagged, severe 0 of 68 missed, middle 114 of 147 flagged: met. B: gentle 5 of 88 flagged, met; **H2: 11 of 69 severe missed against 8.88 (the 11 withheld count as missed), registered, not met**; middle 119 of 143 |
 | P7, P7t, P7g | 4 X1 + 2 X2 + X3; a tie; the g-function | shares 1e-9, S_i within 0.01, order; "not separated"; G3's order | met |
 | P8 | 200 random linear models | 1e-9 | met |
-| P9–P14 | failed runs, the support, units, reproducibility, the stored v1 record (sha256 `5475a6da…`), resume, strict | as stated | met |
+| P9–P14 | failed runs, the support, units, reproducibility, the stored v1 record (sha256 `3c89afce…`, remade on the main with the quantile tails rule), resume, strict | as stated | met |
 | P15 | node tests; `uncertainty_browser.mjs` at 1440 and 390 | as stated | 7 pass; 10 PASS, 0 FAIL |
 
 P3s, why the SD misses 2 % at N = 512, R = 4: the estimate's random error at that size, 0.0263 with the registered seed; at N = 4096, R = 8 it is 3.3e-4.
