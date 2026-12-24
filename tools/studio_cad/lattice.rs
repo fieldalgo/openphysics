@@ -932,6 +932,91 @@ fn graded_rows(rev: &Revolution, s0: f64, s1: f64, h: f64, tolerance: Option<f64
     out
 }
 
+/// A cylinder fitted to `points` (a narrow band about a straight axis): the axis along the points' largest principal
+/// direction, the circle across it by least squares (Kasa: x^2 + y^2 + D x + E y + F = 0 on the points projected along
+/// the axis). Returns a point on the axis, the axis, the radius and the largest distance of a point from the fitted
+/// cylinder, or None where the points do not fix one (fewer than 6, no longest direction, a degenerate circle).
+pub fn fit_cylinder(points: &[Vec3]) -> Option<(Vec3, Vec3, f64, f64)> {
+    if points.len() < 6 {
+        return None;
+    }
+    let n = points.len() as f64;
+    let c = points.iter().fold(Vec3::new(0., 0., 0.), |a, &p| a + p) / n;
+    let mut m = [[0f64; 3]; 3];
+    for p in points {
+        let d = [p.x - c.x, p.y - c.y, p.z - c.z];
+        for i in 0..3 {
+            for j in 0..3 {
+                m[i][j] += d[i] * d[j];
+            }
+        }
+    }
+    // the largest principal direction by power iteration from the box's longest side
+    let mut a = {
+        let span = |k: usize| points.iter().map(|p| [p.x, p.y, p.z][k]).fold(f64::NEG_INFINITY, f64::max) - points.iter().map(|p| [p.x, p.y, p.z][k]).fold(f64::INFINITY, f64::min);
+        let k = (0..3).max_by(|&i, &j| span(i).total_cmp(&span(j)))?;
+        let mut e = [0.; 3];
+        e[k] = 1.;
+        e
+    };
+    for _ in 0..200 {
+        let b = [0, 1, 2].map(|i| m[i][0] * a[0] + m[i][1] * a[1] + m[i][2] * a[2]);
+        let l = (b[0] * b[0] + b[1] * b[1] + b[2] * b[2]).sqrt();
+        if !(l > 0.) {
+            return None;
+        }
+        a = [b[0] / l, b[1] / l, b[2] / l];
+    }
+    let axis = Vec3::new(a[0], a[1], a[2]);
+    let seed = if axis.x.abs() < 0.9 { Vec3::new(1., 0., 0.) } else { Vec3::new(0., 1., 0.) };
+    let u = {
+        let w = seed - axis * dot(seed, axis);
+        w / len(w)
+    };
+    let v = cross(axis, u);
+    // normal equations of the circle fit in (u, v)
+    let (mut s, mut r) = ([[0f64; 3]; 3], [0f64; 3]);
+    for p in points {
+        let (x, y) = (dot(*p - c, u), dot(*p - c, v));
+        let row = [x, y, 1.];
+        let rhs = -(x * x + y * y);
+        for i in 0..3 {
+            for j in 0..3 {
+                s[i][j] += row[i] * row[j];
+            }
+            r[i] += row[i] * rhs;
+        }
+    }
+    let det = |m: &[[f64; 3]; 3]| m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
+    let d0 = det(&s);
+    if !(d0.abs() > 0.) {
+        return None;
+    }
+    let solve = |k: usize| {
+        let mut t = s;
+        for i in 0..3 {
+            t[i][k] = r[i];
+        }
+        det(&t) / d0
+    };
+    let (dd, ee, ff) = (solve(0), solve(1), solve(2));
+    let (cx, cy) = (-dd / 2., -ee / 2.);
+    let r2 = cx * cx + cy * cy - ff;
+    if !(r2 > 0.) {
+        return None;
+    }
+    let radius = r2.sqrt();
+    let origin = c + u * cx + v * cy;
+    let residual = points
+        .iter()
+        .map(|&p| {
+            let d = p - origin;
+            (len(d - axis * dot(d, axis)) - radius).abs()
+        })
+        .fold(0., f64::max);
+    Some((origin, axis, radius, residual))
+}
+
 /// The rows of a torus between meridian coordinates `s0` and `s1`, both included: equally spaced,
 /// as many gaps as keep each within step √3/2, the step that of the torus's least radius of
 /// curvature (stage 5d2).
@@ -1687,6 +1772,30 @@ mod tests {
     use super::level;
     use solidcraft_kernel as kernel;
     use spade::{ConstrainedDelaunayTriangulation, Point2, Triangulation};
+
+    #[test]
+    fn a_cylinder_is_fitted_to_a_narrow_band_on_it_and_not_to_a_flat_one() {
+        use super::fit_cylinder;
+        use kernel::api::record::Vec3;
+        // a quarter of a circle of radius 0.4318 about the axis (1, 2, 0) + t (0, 0, 1), 232 mm along it
+        let (r, c) = (0.4318, Vec3::new(1., 2., 0.));
+        let mut points = Vec::new();
+        for i in 0..=40 {
+            for j in 0..=4 {
+                let a = std::f64::consts::FRAC_PI_2 * j as f64 / 4.;
+                points.push(c + Vec3::new(r * a.cos(), r * a.sin(), 232. * i as f64 / 40.));
+            }
+        }
+        let (origin, axis, radius, residual) = fit_cylinder(&points).expect("a cylinder");
+        assert!((radius - r).abs() < 1e-9, "{radius}");
+        assert!(residual < 1e-9, "{residual}");
+        assert!(axis.z.abs() > 1. - 1e-12);
+        assert!((origin.x - 1.).abs() < 1e-9 && (origin.y - 2.).abs() < 1e-9);
+        // a flat strip 0.4 wide: no circle across it, or one far wider than the strip (the caller asks for a radius
+        // of at most ten widths)
+        let flat: Vec<Vec3> = (0..=40).flat_map(|i| (0..=4).map(move |j| Vec3::new(0.1 * j as f64, 0., 232. * i as f64 / 40.))).collect();
+        assert!(fit_cylinder(&flat).is_none_or(|(_, _, radius, _)| radius > 10. * 0.4), "{:?}", fit_cylinder(&flat).map(|x| x.2));
+    }
 
     #[test]
     fn a_planar_polygon_with_a_hole_is_joined_by_its_own_vertices() {
