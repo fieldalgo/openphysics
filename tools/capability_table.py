@@ -312,6 +312,8 @@ ROWS: tuple[Row, ...] = (
         "2D plate, 3D shell", "modal", "linear", G + "plate_shell_modes.md#validation"),
     Row("structures", "Linear buckling of plates and shells", "판과 쉘의 선형 좌굴", ("plate_shell_buckling",), (),
         "2D plate, 3D shell", "modal", "linear", G + "plate_shell_buckling.md#validation"),
+    Row("structures", "Shells with large deflection, through buckling", "큰 처짐의 쉘, 좌굴을 지나서", ("shell_path",), (),
+        "3D shell", "steady", "nonlinear (geometry)", G + "shell_path.md#validation"),
     Row("structures", "Damage of composite laminates with a fracture energy per mode (crack band)",
         "모드마다 파괴 에너지를 쓰는 복합재 적층판의 손상(균열 띠)", ("laminate_crack_band",),
         ("mechanics.laminate_damage2d",), "3D shell, 2D laminate", "steady",

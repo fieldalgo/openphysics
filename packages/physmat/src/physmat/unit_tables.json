@@ -4097,6 +4097,7 @@
   "film_stiffness": "film_stiffness",
   "filter_radius": "filter_radius",
   "filtered_density": "filtered_density",
+  "first_load_factor_step": "first_load_factor_step",
   "first_order_rate_constant": "first_order_rate_constant",
   "first_piola_kirchhoff_stress": "first_piola_kirchhoff_stress",
   "first_ply_load_factor": "first_ply_load_factor",
@@ -4153,6 +4154,7 @@
   "heat_transfer_coefficient": "heat_transfer_coefficient",
   "height": "height",
   "high_frequency_relative_permittivity": "high_frequency_relative_permittivity",
+  "highest_stable_load_factor": "highest_stable_load_factor",
   "hole_auger_coefficient": "hole_auger_coefficient",
   "hole_concentration": "hole_concentration",
   "hole_current_per_depth": "hole_current_per_depth",
@@ -4168,6 +4170,7 @@
   "impedance_absorbed_power": "impedance_absorbed_power",
   "impedance_absorbed_power_per_depth": "impedance_absorbed_power_per_depth",
   "impedance_per_length": "impedance_per_length",
+  "imperfection_amplitude": "imperfection_amplitude",
   "impulse": "impulse",
   "in_plane_shear_strength": "in_plane_shear_strength",
   "incidence_angle": "incidence_angle",
@@ -4235,7 +4238,10 @@
   "kinetic_energy": "kinetic_energy",
   "kinetic_energy_flux_per_depth": "kinetic_energy_flux_per_depth",
   "kinetic_energy_per_depth": "kinetic_energy_per_depth",
+  "largest_facet_rotation": "largest_facet_rotation",
   "largest_gross_heat_rate": "largest_gross_heat_rate",
+  "largest_step": "largest_step",
+  "largest_strain": "largest_strain",
   "latent_heat_per_depth": "latent_heat_per_depth",
   "layer_division_count": "layer_division_count",
   "length": "length",
@@ -4699,6 +4705,7 @@
   "stiffness_energy_functional_per_depth": "stiffness_energy_functional_per_depth",
   "stiffness_proportional_damping_coefficient": "stiffness_proportional_damping_coefficient",
   "stoichiometric_number": "stoichiometric_number",
+  "stop_load_factor": "stop_load_factor",
   "storage_coefficient": "storage_coefficient",
   "stored_energy": "stored_energy",
   "stored_energy_per_depth": "stored_energy_per_depth",
@@ -4815,6 +4822,7 @@
   "unnormalized_mode_field": "mode_field",
   "unnormalized_mode_field_square_integral": "mode_field_square_integral",
   "unnormalized_mode_power": "mode_power",
+  "unstable_from": "unstable_from",
   "upper_corner_frequency": "upper_corner_frequency",
   "upper_corner_position": "upper_corner_position",
   "vacuum_angular_wavenumber": "vacuum_angular_wavenumber",
@@ -4898,6 +4906,6 @@
   "rms_stress": {"complex": false}
  },
  "display_groups": {
-  "length": {"menu": ["pm", "nm", "Angstrom", "um", "mm", "cm", "m", "in", "mil"], "quantities": ["air_wavelength", "beam_waist_radius", "bend_origin", "bend_radius", "box_size", "centroid", "control_displacement", "deflection", "delaminated_length", "depth", "design_velocity", "displacement", "displacement_r", "displacement_x", "displacement_y", "displacement_z", "element_size", "expected_extent", "filter_radius", "flange_thickness", "flange_width", "gap", "height", "huray_sphere_radius", "hydraulic_diameter", "initial_displacement", "initial_displacement_r", "initial_displacement_x", "initial_displacement_y", "initial_displacement_z", "initial_level_set", "integration_annulus_radii", "interface_separation", "length", "length_scale", "level_set", "line_length", "load_point_displacement", "lower_corner_position", "maximum_displacement", "maximum_displacement_r", "maximum_displacement_x", "maximum_displacement_y", "maximum_displacement_z", "maximum_path_length", "mean_displacement", "mean_displacement_r", "mean_displacement_x", "mean_displacement_y", "mean_displacement_z", "mean_free_path", "melted_length", "minimum_gap", "missing_mass_displacement", "missing_mass_displacement_r", "missing_mass_displacement_x", "missing_mass_displacement_y", "missing_mass_displacement_z", "modal_displacement", "modal_displacement_r", "modal_displacement_x", "modal_displacement_y", "modal_displacement_z", "mode_field_diameter", "moment_origin", "node_coordinates", "offset", "optical_path_length", "outside_distance_limit", "particle_diameter", "path_length", "perimeter", "pml_thickness", "position", "prescribed_displacement", "prescribed_displacement_r", "prescribed_displacement_x", "prescribed_displacement_y", "prescribed_displacement_z", "prestress_displacement", "process_zone_length", "radial_clearance", "radius", "refinement_distance", "resonance_wavelength", "rms_displacement", "rms_displacement_r", "rms_displacement_x", "rms_displacement_y", "rms_displacement_z", "rms_roughness", "separation", "sheet_thickness", "skin_depth", "slip", "slip_increment", "spectral_displacement", "station_displacement", "step_length", "thermal_boundary_layer_thickness", "thickness", "translation", "tube_inner_radius", "tube_outer_radius", "unnormalized_electric_field_line_integral", "upper_corner_position", "vacuum_wavelength", "viscous_boundary_layer_thickness", "wavelength_step", "web_thickness", "width"], "shape_numbers": true}
+  "length": {"menu": ["pm", "nm", "Angstrom", "um", "mm", "cm", "m", "in", "mil"], "quantities": ["air_wavelength", "beam_waist_radius", "bend_origin", "bend_radius", "box_size", "centroid", "control_displacement", "deflection", "delaminated_length", "depth", "design_velocity", "displacement", "displacement_r", "displacement_x", "displacement_y", "displacement_z", "element_size", "expected_extent", "filter_radius", "flange_thickness", "flange_width", "gap", "height", "huray_sphere_radius", "hydraulic_diameter", "imperfection_amplitude", "initial_displacement", "initial_displacement_r", "initial_displacement_x", "initial_displacement_y", "initial_displacement_z", "initial_level_set", "integration_annulus_radii", "interface_separation", "largest_step", "length", "length_scale", "level_set", "line_length", "load_point_displacement", "lower_corner_position", "maximum_displacement", "maximum_displacement_r", "maximum_displacement_x", "maximum_displacement_y", "maximum_displacement_z", "maximum_path_length", "mean_displacement", "mean_displacement_r", "mean_displacement_x", "mean_displacement_y", "mean_displacement_z", "mean_free_path", "melted_length", "minimum_gap", "missing_mass_displacement", "missing_mass_displacement_r", "missing_mass_displacement_x", "missing_mass_displacement_y", "missing_mass_displacement_z", "modal_displacement", "modal_displacement_r", "modal_displacement_x", "modal_displacement_y", "modal_displacement_z", "mode_field_diameter", "moment_origin", "node_coordinates", "offset", "optical_path_length", "outside_distance_limit", "particle_diameter", "path_length", "perimeter", "pml_thickness", "position", "prescribed_displacement", "prescribed_displacement_r", "prescribed_displacement_x", "prescribed_displacement_y", "prescribed_displacement_z", "prestress_displacement", "process_zone_length", "radial_clearance", "radius", "refinement_distance", "resonance_wavelength", "rms_displacement", "rms_displacement_r", "rms_displacement_x", "rms_displacement_y", "rms_displacement_z", "rms_roughness", "separation", "sheet_thickness", "skin_depth", "slip", "slip_increment", "spectral_displacement", "station_displacement", "step_length", "thermal_boundary_layer_thickness", "thickness", "translation", "tube_inner_radius", "tube_outer_radius", "unnormalized_electric_field_line_integral", "upper_corner_position", "vacuum_wavelength", "viscous_boundary_layer_thickness", "wavelength_step", "web_thickness", "width"], "shape_numbers": true}
  }
 }

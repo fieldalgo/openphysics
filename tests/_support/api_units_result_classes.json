@@ -50,6 +50,8 @@
     {"module": "galerkin.laminate_failure", "class": "ProgressiveShellFailure", "reason": "returned by solve_progressive_shell"},
     {"module": "galerkin.laminate_crack_band", "class": "CrackBandFailure", "reason": "returned by solve_crack_band_shell"},
     {"module": "galerkin.shell", "class": "ShellResult", "reason": "returned by solve_shell"},
+    {"module": "galerkin.shell_path", "class": "ShellPath", "reason": "returned by solve_laminated_shell_path"},
+    {"module": "galerkin.shell_path", "class": "ShellCriticalPoint", "reason": "held by ShellPath.critical_points"},
     {"module": "galerkin.hexahedra", "class": "HexSteadyHeat3DResult", "reason": "returned by solve_steady_heat_hex_3d"},
     {"module": "galerkin.hexahedra", "class": "HexElasticity3DResult", "reason": "returned by solve_elasticity_hex_3d"},
     {"module": "galerkin.hexahedra", "class": "HexStructuralModes3DResult", "reason": "returned by solve_structural_modes_hex_3d"},

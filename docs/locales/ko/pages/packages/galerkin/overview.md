@@ -139,6 +139,7 @@
 | 공간 쉘(곡면 위 평면 facet Reissner–Mindlin 삼각형: 원통, 구, 지붕), 등방 또는 적층: 압력·견인력·집중하중·온도 변화 | `galerkin.shell.solve_shell`, `solve_laminated_shell`, `planar_shell_mesh`, `galerkin.mesh.parametric_shell_mesh` | [계약, 검증, 한계](shell.md) | — |
 | 판, 적층판, 쉘의 고유진동수와 모드 형상 | `galerkin.plate_shell_modes.solve_plate_modes`, `solve_laminated_plate_modes`, `solve_shell_modes`, `solve_laminated_shell_modes` | [계약, 검증, 한계](plate_shell_modes.md) | — |
 | 막력 또는(쉘) 하중 아래 판, 적층판, 쉘의 선형 좌굴(완전한 모양, 방향이 고정된 하중) | `galerkin.plate_shell_buckling.solve_plate_buckling`, `solve_laminated_plate_buckling`, `solve_shell_buckling`, `solve_laminated_shell_buckling` | [계약, 검증, 한계](plate_shell_buckling.md) | — |
+| 큰 변위와 큰 회전의 쉘: 한계점과 좌굴을 지나는 하중 경로, 모든 상태의 안정성(탄성, 작은 변형률) | `galerkin.shell_path.solve_laminated_shell_path`, `imperfect_mesh` | [계약, 검증, 한계](shell_path.md) | — |
 | 직선 Timoshenko 보와 트러스 부재로 된 3D 골조: 단면(직사각형, 원, 관, I, 일반), 끝단 해제, 절점·선 하중, 온도; 정해석, 고유진동수, 선형 좌굴, 단면력과 섬유 응력 | `galerkin.frame3d.solve_frame_3d`, `solve_frame_modes_3d`, `solve_frame_buckling_3d`, `Member`, 단면 생성자 | [계약, 검증, 한계](frame3d.md) | — |
 | 압축성 Neo-Hookean, Mooney–Rivlin, Ogden 고체의 3D 대변형 정적 해석(전체 Lagrange, P1과 곧은 변 P2 사면체, 사하중, 선 탐색과 하중 단계를 쓰는 Newton) | `galerkin.hyperelasticity3d.solve_neo_hookean_3d`, `solve_hyperelastic_3d` | [계약, 검증, 한계](hyperelasticity3d.md) | — |
 | 초탄성 고체의 3D 양해법 유한 변형 동역학(전체 Lagrange P1 사면체, 집중 질량, 요소별 안정 간격의 중앙 차분, 되돌리기, 에너지와 운동량 기록; 강체 평면과 구에 대한 벌칙 접촉, Coulomb 마찰) | `galerkin.explicit_dynamics3d.solve_explicit_dynamics_3d` | [계약, 검증, 한계](explicit_dynamics3d.md) | — |

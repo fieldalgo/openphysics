@@ -98,7 +98,7 @@ class ShellGeometry(PlateGeometry):
         self.dofs = np.concatenate([t, nn + self.p2, nn + self.n_p2 + self.p2], axis=1)
         # mean normal of the facets sharing each edge; a facet that runs the edge in the same direction as the
         # edge's first facet (mixed triangle orientation) enters with its normal reversed. A pressure checks
-        # the orientation itself (_orientation_check).
+        # the orientation itself (check_orientation).
         ends = np.stack([t[:, j], t[:, l]], axis=-1).reshape(-1, 2)
         forward = np.where(ends[:, 0] < ends[:, 1], 1.0, -1.0)
         flat = self.tri_edges.ravel()
@@ -210,7 +210,7 @@ def element_stiffness(geo, e, nu, h, k):
     return np.einsum("tai,tab,tbj->tij", tmap, kloc, tmap), tmap, bs, a_mat, d_mat, s_mat
 
 
-def _surface_load(geo, gauge_pressure, traction):
+def surface_load(geo, gauge_pressure, traction):
     """(N, 3) consistent P1 vertex forces of a pressure on the facets' n side and a surface force density."""
     n = len(geo.nodes3)
     f = np.zeros((n, 3))
@@ -245,7 +245,7 @@ def _surface_load(geo, gauge_pressure, traction):
     return f
 
 
-def _orientation_check(geo):
+def check_orientation(geo):
     """ValueError when two facets sharing an edge run it in the same direction (inconsistent normals)."""
     t = geo.tri
     j, l = (1, 2, 0), (2, 0, 1)
@@ -511,13 +511,13 @@ def solve_loaded(mesh, geo, ke, extra_load, gauge_pressure, traction, force, hel
     (_support_reactions). With ``second_load`` the last value is instead the x of that load alone, prescribed values at
     zero, from the same factorization."""
     if gauge_pressure is not None:
-        _orientation_check(geo)
+        check_orientation(geo)
     nn, ntri, npts = len(geo.nodes3), len(geo.tri), geo.n_p2
     ndof = 6 * npts
     gd = (6 * geo.p2[:, :, None] + np.arange(6)).reshape(ntri, 36)
     stiffness = sp.csr_matrix((ke.ravel(), (np.repeat(gd, 36, axis=1).ravel(), np.tile(gd, (1, 36)).ravel())),
                               shape=(ndof, ndof))
-    fv = _surface_load(geo, gauge_pressure, traction)
+    fv = surface_load(geo, gauge_pressure, traction)
     for v, value in (force or {}).items():
         if not (isinstance(v, (int, np.integer)) and not isinstance(v, bool) and 0 <= v < nn):
             raise ValueError(f"force: {v!r} is not a vertex index of the mesh")
@@ -651,9 +651,9 @@ def facet_section(c, s, section):
     return (rot(a), rot(b), rot(d), np.einsum("tia,ij,tjb->tab", r, sm, r), tuple(vec(v) for v in thermal))
 
 
-def laminate_element_stiffness(geo, a_t, b_t, d_t, s_t, drilling=None):
-    """(T, 36, 36) element stiffness of a laminated facet (per-facet A, B, D, A_s), the local map and the
-    shear operator. Energy 1/2 e.A e - e.B k + 1/2 k.D k + shear + drilling with modulus ``drilling`` (T,), by
+def laminate_local_stiffness(geo, a_t, b_t, d_t, s_t, drilling=None):
+    """(T, 33, 33) stiffness of a laminated facet in the local unknowns of ``_local_operator`` (per-facet A, B, D, A_s),
+    and the shear operator. Energy 1/2 e.A e - e.B k + 1/2 k.D k + shear + drilling with modulus ``drilling`` (T,), by
     default A_66 (G h)."""
     drilling = a_t[:, 2, 2] if drilling is None else drilling
     ntri = len(geo.tri)
@@ -678,11 +678,18 @@ def laminate_element_stiffness(geo, a_t, b_t, d_t, s_t, drilling=None):
     bd[:, :, :6] = 0.5 * grads[..., 1]
     bd[:, :, 6:12] = -0.5 * grads[..., 0]
     kloc[:, 15:, 15:] += np.einsum("q,tqi,tqj->tij", w7, bd, bd) * (drilling * geo.area)[:, None, None]
+    return kloc, bs
+
+
+def laminate_element_stiffness(geo, a_t, b_t, d_t, s_t, drilling=None):
+    """(T, 36, 36) element stiffness of ``laminate_local_stiffness`` in global unknowns, the local map and the shear
+    operator."""
+    kloc, bs = laminate_local_stiffness(geo, a_t, b_t, d_t, s_t, drilling)
     tmap = _local_operator(geo)
     return np.einsum("tai,tab,tbj->tij", tmap, kloc, tmap), tmap, bs
 
 
-def _temperature_at(geo, value, name, l7):
+def temperature_at(geo, value, name, l7):
     """(T, Q) values of a temperature field: a scalar, or callable(points (T Q, 3)) -> (T Q,)."""
     ntri = len(geo.tri)
     if callable(value):
@@ -697,8 +704,9 @@ def _temperature_at(geo, value, name, l7):
     return np.full((ntri, len(l7)), v)
 
 
-def _thermal(geo, tmap, gd, ndof, thermal_t, temperature_change, temperature_gradient):
-    """Global load of the thermal resultants (work e.N_T - k.M_T) and their centroid values (T, 3) each."""
+def thermal_load(geo, tmap, gd, ndof, thermal_t, temperature_change, temperature_gradient):
+    """Global load of the thermal resultants (work e.N_T - k.M_T) and their centroid values (T, 3) each; without ``tmap``
+    the loads (T, 33) on the facets' local unknowns alone."""
     n0, m0, ng, mg = thermal_t
     callables = callable(temperature_change) or callable(temperature_gradient)
     if callables:
@@ -706,8 +714,8 @@ def _thermal(geo, tmap, gd, ndof, thermal_t, temperature_change, temperature_gra
     else:
         l7, w7 = np.full((1, 3), 1.0 / 3.0), np.ones(1)
     zero = 0.0
-    dt = _temperature_at(geo, zero if temperature_change is None else temperature_change, "temperature_change", l7)
-    dg = _temperature_at(geo, zero if temperature_gradient is None else temperature_gradient,
+    dt = temperature_at(geo, zero if temperature_change is None else temperature_change, "temperature_change", l7)
+    dg = temperature_at(geo, zero if temperature_gradient is None else temperature_gradient,
                          "temperature_gradient", l7)
     nt = dt[..., None] * n0[:, None, :] + dg[..., None] * ng[:, None, :]      # (T, Q, 3)
     mt = dt[..., None] * m0[:, None, :] + dg[..., None] * mg[:, None, :]
@@ -715,12 +723,14 @@ def _thermal(geo, tmap, gd, ndof, thermal_t, temperature_change, temperature_gra
     floc = np.zeros((len(geo.tri), 33))
     floc[:, 15:27] = np.einsum("q,tqai,tqa->ti", w7, bb, nt) * geo.area[:, None]
     floc[:, 3:15] = -np.einsum("q,tqai,tqa->ti", w7, bb, mt) * geo.area[:, None]
+    if tmap is None:
+        return floc
     load = np.zeros(ndof)
     np.add.at(load, gd, np.einsum("tai,ta->ti", tmap, floc))
     centroid = np.full((1, 3), 1.0 / 3.0)
-    tc = _temperature_at(geo, zero if temperature_change is None else temperature_change, "temperature_change",
+    tc = temperature_at(geo, zero if temperature_change is None else temperature_change, "temperature_change",
                          centroid)[:, 0]
-    gc = _temperature_at(geo, zero if temperature_gradient is None else temperature_gradient,
+    gc = temperature_at(geo, zero if temperature_gradient is None else temperature_gradient,
                          "temperature_gradient", centroid)[:, 0]
     return load, tc[:, None] * n0 + gc[:, None] * ng, tc[:, None] * m0 + gc[:, None] * mg
 
@@ -749,7 +759,7 @@ def layer_section(layers, shear_correction_factor):
     return _laminate_common.section(layers, _positive(shear_correction_factor, "shear_correction_factor"))
 
 
-def _check_laminated(mesh, material_axis, values, caller):
+def check_laminated(mesh, material_axis, values, caller):
     for name, value in zip(_LAMINATE_QUANTITIES, values):
         refuse_text(name, value)
         inner = list(value.values()) if isinstance(value, Mapping) else [value]
@@ -769,7 +779,7 @@ class FacetLaminates:
 
     def __init__(self, mesh, *, material_axis, shear_correction_factor, gauge_pressure, traction, force,
                  temperature_change, temperature_gradient, held, prescribed, held_vertices, caller):
-        _check_laminated(mesh, material_axis, (shear_correction_factor, gauge_pressure, traction, force, prescribed,
+        check_laminated(mesh, material_axis, (shear_correction_factor, gauge_pressure, traction, force, prescribed,
                                                temperature_change, temperature_gradient), caller)
         self.mesh, self.geo = mesh, ShellGeometry(mesh)
         self.axis = material_rotation(self.geo, material_axis)
@@ -778,7 +788,7 @@ class FacetLaminates:
         self.temperatures = (temperature_change, temperature_gradient)
         self.heated = temperature_change is not None or temperature_gradient is not None
         centroid = np.full((1, 3), 1.0 / 3.0)
-        self.centroid = tuple(_temperature_at(self.geo, 0.0 if v is None else v, name, centroid)[:, 0] for name, v in
+        self.centroid = tuple(temperature_at(self.geo, 0.0 if v is None else v, name, centroid)[:, 0] for name, v in
                               zip(("temperature_change", "temperature_gradient"), self.temperatures))
         operator = bending_operator(self.geo.p2_gradients(centroid))[:, 0]
         c, s = self.axis
@@ -826,7 +836,7 @@ class FacetLaminates:
                 whole[at] = v
         ke, tmap = self._elements(slot, a, b, d, shear), self.map
         gd = (6 * geo.p2[:, :, None] + np.arange(6)).reshape(ntri, 36)
-        heat = _thermal(geo, tmap, gd, 6 * npts, thermal, *self.temperatures)[0] if self.heated else None
+        heat = thermal_load(geo, tmap, gd, 6 * npts, thermal, *self.temperatures)[0] if self.heated else None
         x, stiffness, fv, _, gd, second = solve_loaded(self.mesh, geo, ke, None, *self.loads, second_load=heat)
         x2 = np.zeros_like(x) if heat is None else second
 
@@ -866,10 +876,10 @@ class DamagedFacets(FacetLaminates):
     def start(self, a, b, d, shear, thermal, constant):
         geo, (gauge_pressure, traction, force, held, prescribed, held_vertices) = self.geo, self.loads
         if gauge_pressure is not None:
-            _orientation_check(geo)
+            check_orientation(geo)
         n, npts, ntri = len(geo.nodes3), geo.n_p2, len(geo.tri)
         self.gd = (6 * geo.p2[:, :, None] + np.arange(6)).reshape(ntri, 36)
-        fv = _surface_load(geo, gauge_pressure, traction)
+        fv = surface_load(geo, gauge_pressure, traction)
         for v, value in (force or {}).items():
             if not (isinstance(v, (int, np.integer)) and not isinstance(v, bool) and 0 <= v < n):
                 raise ValueError(f"force: {v!r} is not a vertex index of the mesh")
@@ -902,7 +912,7 @@ class DamagedFacets(FacetLaminates):
         self.rows, self.cols = np.repeat(self.gd, 36, axis=1).ravel(), np.tile(self.gd, (1, 36)).ravel()
         callables = any(callable(v) for v in self.temperatures)
         self.rule = SEVEN_RULE if callables else (np.full((1, 3), 1.0 / 3.0), np.ones(1))
-        self.dt, self.dg = (_temperature_at(geo, 0.0 if v is None else v, name, self.rule[0]) for name, v in
+        self.dt, self.dg = (temperature_at(geo, 0.0 if v is None else v, name, self.rule[0]) for name, v in
                             zip(("temperature_change", "temperature_gradient"), self.temperatures))
         # generalised strains [e, k, gamma] in material axes from a facet's 36 unknowns: at MID_RULE for the stiffness,
         # at the temperature's points for its load
@@ -1030,7 +1040,7 @@ def solve_laminated_shell(mesh, *, layers, material_axis, shear_correction_facto
     temperature_change (K) and temperature_gradient (K/m, through the thickness along n): scalars or
     callable(points (Q, 3)) -> (Q,). Other inputs and the result as in solve_shell; strain_energy is the
     mechanical quadratic form 1/2 x.K.x."""
-    _check_laminated(mesh, material_axis, (shear_correction_factor, gauge_pressure, traction, force, prescribed,
+    check_laminated(mesh, material_axis, (shear_correction_factor, gauge_pressure, traction, force, prescribed,
                                            temperature_change, temperature_gradient), "solve_laminated_shell")
     section = layer_section(layers, shear_correction_factor)
     _laminate_common.require_expansion(layers, temperature_change, temperature_gradient)
@@ -1042,7 +1052,7 @@ def solve_laminated_shell(mesh, *, layers, material_axis, shear_correction_facto
     gd = (6 * geo.p2[:, :, None] + np.arange(6)).reshape(ntri, 36)
     extra, nt_c, mt_c = None, np.zeros((ntri, 3)), np.zeros((ntri, 3))
     if temperature_change is not None or temperature_gradient is not None:
-        extra, nt_c, mt_c = _thermal(geo, tmap, gd, 6 * npts, thermal_t, temperature_change, temperature_gradient)
+        extra, nt_c, mt_c = thermal_load(geo, tmap, gd, 6 * npts, thermal_t, temperature_change, temperature_gradient)
     x, stiffness, fv, reaction, gd, supports = solve_loaded(mesh, geo, ke, extra, gauge_pressure, traction, force, held, prescribed,
                                             held_vertices)
     u = x.reshape(npts, 6)

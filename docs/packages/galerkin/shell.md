@@ -289,6 +289,7 @@ Registered before the code (2026-12-23). Tests: `tests/galerkin/test_shell_singl
   the answer settles.
 - One section for the whole shell, no ply stresses, no geometric nonlinearity;
   no branched surfaces (an edge in three facets).
+- Large displacements and rotations: [load paths of shells](shell_path.md).
 - One section for the whole shell, no geometric nonlinearity, buckling or
   dynamics; no branched surfaces (an edge in three facets).
 - The drilling penalty (modulus G h, or A₆₆) stiffens coupled membrane fields on coarse meshes

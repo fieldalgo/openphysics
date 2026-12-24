@@ -1492,6 +1492,18 @@ def _crack_band_shell():
                                         load_factor_window=0.0, end_load_ratio=0.5, step_limit=1)
 
 
+def _shell_path():
+    from galerkin.shell_path import solve_laminated_shell_path
+    return solve_laminated_shell_path, dict(_laminated_shell()[1], pressure_load="fixed_direction", first_load_factor_step=0.1, largest_step=0.01,
+                                            stop_load_factor=1.0, step_limit=1)
+
+
+def _imperfect_mesh():
+    import numpy as np
+    from galerkin.shell_path import imperfect_mesh
+    return imperfect_mesh, dict(mesh=_laminated_shell()[1]["mesh"], displacement=np.ones((400, 3)), imperfection_amplitude=1e-3)
+
+
 def _recover_ply_stresses():
     from galerkin.laminate_failure import recover_ply_stresses
     solve, kwargs = _laminated_plate()
@@ -2854,6 +2866,8 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.laminate_failure:solve_progressive_shell": _progressive_shell,
                 "galerkin.laminate_crack_band:PlyFractureEnergy": _ply_fracture_energy,
                 "galerkin.laminate_crack_band:solve_crack_band_shell": _crack_band_shell,
+                "galerkin.shell_path:solve_laminated_shell_path": _shell_path,
+                "galerkin.shell_path:imperfect_mesh": _imperfect_mesh,
                 # curved shell (2026-12-15)
                 # hexahedra (2026-12-23)
                 "galerkin.hexahedra:solve_steady_heat_hex_3d": _steady_heat_hex_3d,

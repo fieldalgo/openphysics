@@ -1521,6 +1521,13 @@ CRACK_BAND_MENUS = {**{f"{name}_fracture_energy": ("N/m", "kN/m", "kJ/m^2") for 
 CRACK_BAND_OUTPUT_ONLY = {"load_carried": "1", "released_energy": "J", "fiber_damage": "1", "matrix_damage": "1",
                           "size_ratio": "1", "intact_load": "J", "strength_factor": "1",
                           "parallel_cracks": "1"}   # the last of simcase's mechanics.laminate_damage2d
+# The registry addition of galerkin.shell_path: the steps and the end of a load path and a shell's imperfection (api), and
+# where the path is stable and how far the facets are stretched (results).
+SHELL_PATH_MENUS = {
+    **{name: ("pm", "nm", "Angstrom", "um", "mm", "cm", "m", "km", "in", "mil") for name in (
+        "imperfection_amplitude", "largest_step")},
+    "first_load_factor_step": ("1",), "stop_load_factor": ("1",), "largest_facet_rotation": ("deg", "rad")}
+SHELL_PATH_OUTPUT_ONLY = {"unstable_from": "1", "highest_stable_load_factor": "1", "largest_strain": "1"}
 LAMINATE_FAILURE_OUTPUT_ONLY = {"failure_index": "1", "mechanical_reserve_factor": "1",
                                 "first_ply_load_factor": "1", "ultimate_load_factor": "1"}
 SHELL_SUPPORT_OUTPUT_ONLY = {"support_force": "N", "support_moment": "N m"}
@@ -1790,6 +1797,7 @@ def test_r11_every_menu_equals_the_design_table():
               EXPLICIT_DOCUMENT_MENUS, COMPRESSIBLE_FLOW_MENUS, REACTING_SPECIES_OUTPUT_ONLY, PHASE_FIELD_MENUS,
               PHASE_FIELD_OUTPUT_ONLY, PARTICIPATING_RADIATION_MENUS, PARTICIPATING_RADIATION_OUTPUT_ONLY,
               LAMINATE_FAILURE_MENUS, LAMINATE_FAILURE_OUTPUT_ONLY, CRACK_BAND_MENUS, CRACK_BAND_OUTPUT_ONLY,
+              SHELL_PATH_MENUS, SHELL_PATH_OUTPUT_ONLY,
               FRACTURE_ANGLE_MENUS, THIN_FILM_MENUS,
               SHELL_SUPPORT_OUTPUT_ONLY,
               THIN_FILM_OUTPUT_ONLY, THIN_FILM_DOCUMENT_MENUS, THERMOVISCOUS_MENUS, THERMOVISCOUS_OUTPUT_ONLY,
@@ -1817,7 +1825,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **MOISTURE_MENUS, **FRAME_SPRING_MENUS, **EXPLICIT_CONTACT_MENUS, **TRANSIENT_EDDY3D_MENUS,
                        **PHASE_CHANGE_DOCUMENT_MENUS, **FSI_MENUS, **EXPLICIT_DOCUMENT_MENUS,
                        **COMPRESSIBLE_FLOW_MENUS, **EXPLICIT_CONTACT_CAP_MENUS, **PHASE_FIELD_MENUS,
-                       **PARTICIPATING_RADIATION_MENUS, **LAMINATE_FAILURE_MENUS, **CRACK_BAND_MENUS,
+                       **PARTICIPATING_RADIATION_MENUS, **LAMINATE_FAILURE_MENUS, **CRACK_BAND_MENUS, **SHELL_PATH_MENUS,
                        **FRACTURE_ANGLE_MENUS,
                        **THIN_FILM_MENUS, **THIN_FILM_DOCUMENT_MENUS, **THERMOVISCOUS_MENUS,
                        **EXPLICIT_PLASTICITY_MENUS}.items():
@@ -1841,7 +1849,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **EXPLICIT_DYNAMICS_OUTPUT_ONLY, **MOISTURE_OUTPUT_ONLY,
                        **STRUCTURAL_DYNAMICS_DOCUMENT_OUTPUT_ONLY, **TRANSIENT_FLOW_OUTPUT_ONLY,
                        **TRANSIENT_EDDY3D_OUTPUT_ONLY, **PHASE_FIELD_OUTPUT_ONLY, **LAMINATE_FAILURE_OUTPUT_ONLY,
-                       **CRACK_BAND_OUTPUT_ONLY,
+                       **CRACK_BAND_OUTPUT_ONLY, **SHELL_PATH_OUTPUT_ONLY,
                        **FSI_DOCUMENT_OUTPUT_ONLY, **SHELL_SUPPORT_OUTPUT_ONLY}.items():
         assert units.menu(base) == (unit,), (base, units.menu(base), unit)
         assert units.quantity(base).places == ("result",) or base in OUTPUT_AND_API, base
@@ -2543,7 +2551,11 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # parallel_cracks: 759 and 1011 until then.
     for name in CRACK_BAND_MENUS:
         assert units.quantity(name).places == ("document", "api"), name
-    assert len(units._ENTRIES) == 760 and len(names) == 1012
+    # galerkin.shell_path adds imperfection_amplitude, first_load_factor_step, largest_step and stop_load_factor (api) and
+    # unstable_from, highest_stable_load_factor, largest_strain and largest_facet_rotation (results): 760 and 1012 until then.
+    for name in SHELL_PATH_MENUS:
+        assert units.quantity(name).places == (("result",) if name == "largest_facet_rotation" else ("api",)), name
+    assert len(units._ENTRIES) == 768 and len(names) == 1020
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal

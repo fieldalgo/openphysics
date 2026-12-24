@@ -1720,6 +1720,33 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Shells in space: not established: "A constant temperature as a callable against the scalar path; Reference: equal; Verdict and first-run result: **registered, not met: 4.3e-9 (bound 1e-13)**"
 
+### [shell_path.md](../packages/galerkin/shell_path.md)
+
+- **Item** ([Validation](../packages/galerkin/shell_path.md#validation)): Case: A1 five shells at 1e-6 of their buckling load (flat, cylinder, fold, moved fold, heated; [0/90] with coupling); Reference: the linear solver; Criterion: 1e-5; Result: **registered, not met: displacement up to 1.3e-5, membrane force up to 3.3e-4.** The two theories differ there by so much. The difference falls in proportion to the load, to 2e-9 at loads ten thousand times smaller
+  - **Cause:** "The two theories differ there by so much"
+  - **Next action:** not documented
+  - **Impact:** Shells with large deflection, through buckling: not established: "Case: A1 five shells at 1e-6 of their buckling load"
+- **Item** ([Validation](../packages/galerkin/shell_path.md#validation)): Case: A10 perfect plate; Reference: linear buckling load inside the reported bracket; Criterion: inside; Result: **registered, not met: bracket 1.0001 to 1.0002 of it.** Linear buckling leaves out the strain before buckling, which is of that size
+  - **Cause:** "Linear buckling leaves out the strain before buckling, which is of that size"
+  - **Next action:** not documented
+  - **Impact:** Shells with large deflection, through buckling: not established: "Case: A10 perfect plate"
+- **Item** ([Validation](../packages/galerkin/shell_path.md#validation)): Case: A11 NASA plates; Reference: below; Criterion: below; Result: **registered, not met: in part**, below
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Shells with large deflection, through buckling: not established: "Case: A11 NASA plates"
+- **Item** ([NASA plates](../packages/galerkin/shell_path.md#nasa-plates)): Plate: A1 aluminium; Buckling load, lb: calculated: 1942; report's analysis (criterion 2 %): 1773: **registered, not met: +9.6 %**; test: 1872; Stiffness after buckling, 1000 lb/in: calculated: 339; test: 329; After over before: calculated: 0.477; test (criterion 15 %): 0.608: **registered, not met: −22 %**
+  - **Cause:** "so its analysis used E = 10.0 million psi"
+  - **Next action:** not documented
+  - **Impact:** Shells with large deflection, through buckling: not established: "Plate: A1 aluminium"
+- **Item** ([NASA plates](../packages/galerkin/shell_path.md#nasa-plates)): Plate: B1 [0]₂₀; Buckling load, lb: calculated: 9148; report's analysis (criterion 2 %): 9272: met, −1.3 %; test: 9256; Stiffness after buckling, 1000 lb/in: calculated: 703; test: 482; After over before: calculated: 0.346; test (criterion 15 %): 0.238: **registered, not met: +45 %**
+  - **Cause:** "The criterion compares two different slopes."
+  - **Next action:** not documented
+  - **Impact:** Shells with large deflection, through buckling: not established: "Plate: B1 [0]₂₀"
+- **Item** ([NASA plates](../packages/galerkin/shell_path.md#nasa-plates)): Plate: C1 [90]₂₀; Buckling load, lb: calculated: 2416; report's analysis (criterion 2 %): 2473: **registered, not met: −2.3 %**; test: 2292; Stiffness after buckling, 1000 lb/in: calculated: 71; test: 63; After over before: calculated: 0.402; test (criterion 15 %): 0.477, no criterion
+  - **Cause:** "The mesh: post hoc 2442 lb with 72 × 24 cells and 2451 lb with 96 × 32, −0.9 %."
+  - **Next action:** not documented
+  - **Impact:** Shells with large deflection, through buckling: not established: "Plate: C1 [90]₂₀"
+
 ### [species_transport.md](../packages/galerkin/species_transport.md)
 
 - **Item** ([Validation](../packages/galerkin/species_transport.md#validation)): Id: V8b; Case: Outflow layer, cell Péclet 10, 50 × 1 strip of square cells; Gate: SUPG: nodal values within [0, 1] by 1e-3, nodal error ≤ 1e-2; Galerkin: a node below 0 is the expected observation; Measured: SUPG: min −0.1375, max nodal error 0.1925: **registered, not met**; Galerkin min −1.392: observed as expected
