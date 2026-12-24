@@ -361,7 +361,13 @@ result = fit({
 - **Identifiability.** The rules above run on all rows together. Each curve's own rows are also judged
   (`curves[c].not_determined`): a parameter that the curves together determine and no curve alone does is flagged
   `determined only by the curves together`; a parameter taken but seen by no curve is `not determined`, with
-  `seen_by: []`.
+  `seen_by: []`. When exactly one curve determines a parameter by itself, and no direction that both this curve and
+  the other curves together determine reaches it, the parameter's `flags` and its line in the report name that
+  curve: `only curve 'flux' determines k; nothing else in these data checks it`. An error of that curve alone (a
+  wrong load, a calibration) then moves the parameter with no warning. In the slab of M5, the curve `flux` written
+  with an inward flux of 1000 W/m² where its data were made with 1200 gives k = 1.665 [1.655, 1.676] W/(m K)
+  against a truth of 2, a chi-square of 4.09 with 8 degrees of freedom (probability 0.85), and only `not testable`
+  from the disagreement test below; the flag is the line that says no other row checks k.
 - **Goodness of fit per curve** (`curves[c].goodness_of_fit`): its effective `dof` (Σ over its rows of the diagonal
   of (I − P)(I − P)ᵀ, P the hat matrix), with σ its chi-square and probability, without σ its residual standard
   deviation and `noise_scale` (`own` or `pooled`).
@@ -534,6 +540,8 @@ gates registered with their thresholds before the code. Numbers under SkylakeX (
 | M7 | three exponential curves, the third offset by 3 σ, on held-out seeds (60–62, 63–65); the control without | its probability below 1e-3 and largest, `disagreeing` ["c3"]; the control at least 0.01 | 9.8e-12 and 7.5e-18, largest; `disagreeing` ["c3"] for both; controls 0.090 or more |
 | M7 | fits without a bias that flag any curve (Holm): 2 curves with σ and without (400 draws each); without σ also 3 and 5 curves (400 draws each) | each at most 2.49 %; the 1200 without σ at most 1.86 % | with σ 1.0 %; without σ 0.0 % (2), 1.25 % (3), 0.75 % (5), 0.67 % together |
 | M16 | a saturating term linear at the start and past its knee at the optimum (a = 7.0006), and a linear second curve | not taken as linear at the end; covariance against the analytic Jacobian within 1e-6 | `jacobian.linear` A: none, B: b; 2.9e-12 |
+| M5c | the M5 slab with `flux` written at 1000 W/m², its data made at 1200 (added after the code) | k's interval misses 2; no misfit; the flag at k in `flags` and the report, not at Q | k = 1.665 [1.655, 1.676], probability 0.85, flagged; and in M5 itself |
+| M4c | one curve alone determines a parameter (added after the code): M4 with a curve of a alone and a curve of a and d; M2; a curve of a and b beside a curve of a + b | named only when no direction shared with the other curves reaches it | d named (D), a and b not; t3 (B) and t4 (C) named, t1 and t2 not; a and b not |
 | M8 | rows left out of a CSV and of three curves against the data without them; their model value against a run of the fitted document | bit for bit; 1e-12 | identical; equal |
 | R2 | 200 random linear fits of 2–4 curves: cost against the brute-force constrained optimum; left out against deleted; covariance against the closed form | 1e-6; bit for bit; 1e-6 | every converged cost; identical; covariance compared for the 198 seeds without a parameter not determined (144 with a parameter at a bound, whose row and column are `None`; the others against the closed form on the free columns, the bound parameters held): largest 7.1e-8 over the 165 with a free parameter |
 
