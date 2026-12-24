@@ -2512,13 +2512,14 @@ Checks:
 
 ## Plates and shells
 
-Choose **Library → Plates and shells** to run static plates and shells. The page runs the two document types of
-[Plates and shells](mechanics_shell.md) through `/api/shell/run`: `mechanics.plate2d` (an isotropic Mindlin plate or
+Choose **Library → Plates and shells** to run plates and shells. The page follows a shell's
+[large deflection](#shells-with-large-deflection), below, and runs the two static document types of
+[Plates and shells](mechanics_shell.md), through `/api/shell/run`: `mechanics.plate2d` (an isotropic Mindlin plate or
 a ply stack in its rectangle) and `mechanics.shell3d` (a plane, cylinder or sphere shell over its rectangle). It opens
 with the clamped steel plate.
 
-- **Open.** **Open example** lists the four shipped documents: the clamped steel plate, the [45/−45] angle-ply plate,
-  the cross-ply cylindrical panel and the Scordelis–Lo roof. **Open document** reads a document file; **Open session**
+- **Open.** **Open example** lists the shipped documents: the clamped steel plate, the [45/−45] angle-ply plate,
+  the cross-ply cylindrical panel, the Scordelis–Lo roof and the roof that snaps through. **Open document** reads a document file; **Open session**
   reads a session file of this page. **Save document** (on the kind row) writes the document as the shipped examples
   are written (two-space JSON and a final newline).
 - **Edit.** The tree lists the kind, the rectangle, the grid cells, the surface, the section and its plies, the ply
@@ -2569,6 +2570,38 @@ Checks:
 - `studio_shell.cjs`: setters and their inverses, refusals, tree, sessions and words.
 - `studio_shell_page.cjs`: another document opened during a check or a run, and an edit after a run.
 - `tools/studio_browser/shell_browser.mjs`: a local browser check.
+
+### Shells with large deflection
+
+The page also runs [shells with large deflection](shell_large_displacement3d.md): it follows a shell while its load grows, past the
+point where it buckles or snaps through.
+
+- **Start** from the shipped roof, a document of this type, or a static shell: **Follow it with large deflection** on the kind row,
+  and beside a static result whose shell bends too far, changes the document and says what it changed. **Undo** takes it back.
+- **Path and imperfection.** Two more rows of the tree. **Path** chooses between arc length to the full load, arc length with your own
+  steps and stop, and a list of load factors. **Imperfection** gives a flat panel the small bend that lets it buckle.
+- **Before the run** the page says what a state costs in time and memory and about how many states fit in 10 minutes. How many the
+  path needs is not known.
+- **During the run** it shows the last solved state. **Stop and keep** ends the path after the state being solved and keeps the
+  states so far; **Cancel** ends it at once and keeps nothing. After 10 minutes Studio itself stops and keeps. If the state being
+  solved then takes 5 more minutes, Studio ends the run and nothing is kept.
+- **How it ended** stands first, and beside the curve, the surface and the tables. A path that did not reach its end is never called
+  complete: it was stopped by you, by Studio's time, by its number of steps, or by a step without equilibrium. A saved
+  session keeps this.
+- **The curve** shows λ, the part of the given loads, against the displacement of one vertex. With values on held sides it starts with the
+  force of the moved side. Each point is a solved state and the lines only join them. Unstable steps are red and dashed; steps that may have changed to
+  another branch are dotted. A step that holds a limit point, a bifurcation or the peak of the driving force is marked as a whole, because the
+  engine does not place the point itself.
+- **The slider** sets the state of the marker, the surface, the clicked value and the tables together. The surface has its true
+  deflection. Colours keep one range over all states unless you switch that off.
+- **Forces and moments per width** are shown by their principal values, which need no axis. A ply stack adds the components along and
+  across its material axis. In a very long path some states keep only their displacement; the page says so and shows no colours there.
+
+A stable state is stable only while the loads act, or while the values are held, and the page says which. Load factors are not strengths:
+the material stays elastic.
+
+Checks: `tests/simcase/test_studio_shell_path.py` compares the record and the page's numbers with `simcase.run`, and ends paths in every
+way; `studio_shell_path.cjs` checks the rows, the switch and Undo, the words of each end, and that all parts show one state.
 
 ## Parameter fit page
 

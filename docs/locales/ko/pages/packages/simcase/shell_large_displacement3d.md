@@ -6,7 +6,7 @@
 
 이 문서 유형은 하중이 커지는 동안 쉘을 따라갑니다. 크게 휘고, 좌굴하고, 뛰어넘은(snap-through) 뒤에도 따라갑니다.
 [`mechanics.shell3d`](mechanics_shell.md)의 문서를 받아 Python 없이 [`galerkin.shell_path`](../galerkin/shell_path.md)로 풉니다.
-`simcase.run`과 명령줄이 실행합니다. Studio는 아직 열지 않습니다. `run(doc, on_event=콜백)`은
+`simcase.run`, 명령줄, [Studio](workspace.md#크게-처지는-셸)가 실행합니다. `run(doc, on_event=콜백)`은
 상태가 수렴할 때마다 알리며, 콜백이 문자열을 돌려주면 경로가 거기서 끝납니다. [대변위 골조](overview.md)와 같습니다.
 
 ## 작은 처짐에서 큰 처짐으로

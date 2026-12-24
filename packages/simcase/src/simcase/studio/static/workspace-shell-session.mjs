@@ -2,9 +2,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Plates-and-shells sessions: {format: 'openphysics-studio-session', version: 1, application: 'plates-shells',
 // document, runs: [studio-shell-run-v1 record]} (K5). A session holding a kind this Studio does not run is refused in
-// its own words.
+// its own words. A load path's record carries how it ended (status, path.stopped_by, values.complete): a record whose parts
+// disagree on it is refused, so that a stopped path is never read as a finished one.
 import {sessionJson,sha256Hex,byteLength,sizeText} from './workspace-multiphysics-session.mjs';
-import {RECORD,TYPES,isRecord,W} from './workspace-shell.mjs';
+import {RECORD,TYPES,PATH,isRecord,W} from './workspace-shell.mjs';
+import {decodePath,endAgrees} from './workspace-shell-path.mjs';
 import {isWarnings} from './workspace-warnings.mjs';
 
 export const SHELL_APPLICATION='plates-shells';
@@ -28,8 +30,15 @@ function checkRecord(r,i){
  if(!isRecord(r))fail(`Run ${i+1} of the plates-and-shells session is not a ${RECORD} record.`);
  checkKind(r.kind);
  if('warnings' in r&&!isWarnings(r.warnings))fail(`Run ${i+1} has warnings that are not a list of them.`);
+ if(r.kind===PATH){
+  if(!endAgrees(r))fail(`Run ${i+1} says in one place that its path is complete and in another that it is not.`);
+  try{decodePath(r);}catch(e){fail(`Run ${i+1}: ${e.message}`);}
+ }
  if(r.kind==='mechanics.shell3d'&&typeof r.frame!=='string')fail(`Run ${i+1} lacks its facet frames.`);
 }
+const sizes=new WeakMap();
+/** About how many bytes a record takes in a session. */
+export const recordBytes=r=>{if(!sizes.has(r))sizes.set(r,JSON.stringify(r).length);return sizes.get(r);};
 export function writeShellSession(document,runs=[]){
  if(!isObject(document))fail('The plates-and-shells session has no document.');
  checkKind(kindOfDocument(document));
@@ -38,7 +47,8 @@ export function writeShellSession(document,runs=[]){
  const out={format:'openphysics-studio-session',version:SHELL_SESSION_VERSION,application:SHELL_APPLICATION,document};
  if(runs.length)out.runs=runs;
  const text=sessionJson(out),bytes=byteLength(text);
- if(bytes>MAX_BYTES)fail(`The plates-and-shells session is ${sizeText(bytes)}, over its ${sizeText(MAX_BYTES)} limit.`);
+ if(bytes>MAX_BYTES){const big=runs.reduce((m,r,i)=>recordBytes(r)>recordBytes(runs[m])?i:m,0);
+  fail(`The plates-and-shells session is ${sizeText(bytes)}, over its ${sizeText(MAX_BYTES)} limit; the largest of its ${runs.length} runs has ${sizeText(recordBytes(runs[big]))}. Nothing was saved. Save the document, or open it again without the runs.`);}
  return text;
 }
 export const isShellSession=doc=>isObject(doc)&&doc.format==='openphysics-studio-session'&&doc.application===SHELL_APPLICATION;
