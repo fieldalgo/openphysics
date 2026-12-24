@@ -1522,6 +1522,14 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {k
       if (p.reason === 'no_triangle')
         return pair(`Face ${p.face ?? '?'} of condition ${p.condition ?? '?'} gets no triangle in the volume mesh, so the condition would act on nothing. Take the face out of the condition, or mesh with a smaller size.`,
           `조건 ${p.condition ?? '?'}의 면 ${p.face ?? '?'}이(가) 볼륨 메시에서 삼각형을 하나도 받지 못해, 그 조건은 아무것에도 작용하지 않습니다. 그 면을 조건에서 빼거나, 더 작은 크기로 메시를 만드세요.`, false);
+      // version 16 section 21.1: the surface triangles of all bodies passed the worker's sampling limit; the count is where
+      // the sampling stopped, so a lower bound, and no face is to blame
+      if (p.reason === 'triangles') {
+        const n = x => Number(x).toLocaleString('en-US', {maximumFractionDigits: 0}), nk = x => Number(x).toLocaleString('ko-KR', {maximumFractionDigits: 0});
+        const has = Number.isFinite(p.triangles) && Number.isFinite(p.limit);
+        return pair(`The model's surfaces need more triangles than the CAD worker samples${has ? `: at least ${n(p.triangles)} at this size, over its limit of ${n(p.limit)} (the sampling stops once it passes the limit)` : ''}. Use a larger size or a larger curve tolerance. The model itself is valid; you can keep editing and saving it.`,
+          `모델의 표면에 CAD 작업기가 나누는 것보다 많은 삼각형이 필요합니다${has ? `: 이 크기에서 적어도 ${nk(p.triangles)}개로 한도 ${nk(p.limit)}개를 넘습니다(한도를 넘으면 더 나누지 않습니다)` : ''}. 크기나 곡선 허용오차를 키우세요. 모델 자체는 유효하므로 계속 편집하고 저장할 수 있습니다.`, false);
+      }
       if (V6_MESH_REASONS[p.reason]) {
         const [en, ko] = V6_MESH_REASONS[p.reason](p, {doc, h_mm});
         return pair(`This model cannot be meshed: ${en}. The model itself is valid; you can keep editing and saving it.`,
