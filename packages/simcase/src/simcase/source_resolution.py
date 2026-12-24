@@ -81,6 +81,8 @@ def flag(doc, mesh, arguments, temperature):
     if not np.isfinite(bend[worst]) or not bend[worst] > BEND_LIMIT * span:
         return
     from physmat.units import Diagnostic
+
+    from .diagnostics import add_late
     regions = getattr(mesh, "region_names", None)
     region = regions[int(mesh.regions[worst])] if regions else None
     path = f"physics.{name}.heat_source_density"
@@ -88,11 +90,12 @@ def flag(doc, mesh, arguments, temperature):
         path += f".{region}"
     cells = np.asarray(mesh.tets if np.asarray(mesh.nodes).shape[1] == 3 else mesh.triangles)
     height = float(heights(mesh.nodes, cells[worst:worst + 1])[0])
+    here = np.unique(cells[np.asarray(mesh.regions, dtype=int) == int(mesh.regions[worst])] if regions else cells)
+    across = float(np.min(np.ptp(np.asarray(mesh.nodes, dtype=float)[here], axis=0)))                   # the region's smallest side
     finer = 1.25 * (bend[worst] / (BEND_LIMIT * span)) ** 0.5               # a margin: the span moves with the answer
     note = Diagnostic(CODE, path, (
         f"the heat generated in {f'region {region!r}' if region else 'the body'} bends the temperature by {bend[worst]:.3g} K within "
         f"one element ({height:.3g} m thick), {100 * bend[worst] / span:.3g} % of the temperature span of {span:.4g} K, and a linear element "
         "is straight: the temperatures in and beside it are off by about as much. Use elements of about "
-        f"{height / finer:.2g} m there ({int(np.ceil(finer - 1e-9))} or more where there is one now)"))
-    if note not in list(doc.diagnostics):
-        doc.diagnostics.append(note)
+        f"{height / finer:.2g} m there: {int(np.ceil(across * finer / height - 1e-9))} or more through its {across:.3g} m"))
+    add_late(doc, note)

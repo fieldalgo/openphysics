@@ -77,7 +77,7 @@ def test_a_heated_body_colder_than_its_start_is_reported(build):
 def test_the_advised_step_and_the_advised_size_remove_it(build):
     """The message's own numbers, put into the document."""
     text = solved(build(0.01))[2][0]["message"]
-    step = float(re.search(r"at least ([0-9.e+-]+) s there", text)[1])
+    step = float(re.search(r"at least ([0-9.e+-]+) s \(", text)[1])
     size = float(re.search(r"at most ([0-9.e+-]+) m where", text)[1])
     assert not solved(build(step))[2]
     tree = build(0.01)

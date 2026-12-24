@@ -42,13 +42,13 @@ def diffusivities(materials, material_of, mesh):
     return by_region[np.asarray(mesh.regions, dtype=int)]
 
 
-def _longest_and_slowest(nodes, cells, diffusivity, node):
-    """The longest edge and the smallest diffusivity of the elements at ``node``."""
-    nodes, cells = np.asarray(nodes, dtype=float), np.asarray(cells, dtype=int)
-    here = np.any(cells == node, axis=1)
-    corners = nodes[cells[here]]
-    edges = np.linalg.norm(corners[:, :, None] - corners[:, None, :], axis=-1)
-    return float(edges.max()), float(np.min(np.broadcast_to(diffusivity, (len(cells),))[here]))
+def _advice(nodes, cells, diffusivity, step):
+    """``(shortest step, longest edge)``: the step that is long enough for every element, max h^2/(6 a) over them with the
+    longest edge h of each and its diffusivity a, and the edge that ``step`` allows in the slowest of them."""
+    corners = np.asarray(nodes, dtype=float)[np.asarray(cells, dtype=int)]
+    edges = np.linalg.norm(corners[:, :, None] - corners[:, None, :], axis=-1).max(axis=(1, 2))
+    diffusivity = np.broadcast_to(np.asarray(diffusivity, dtype=float), (len(edges),))
+    return float(np.max(edges ** 2 / (6 * diffusivity))), float((6 * np.min(diffusivity) * step) ** 0.5)
 
 
 def range_note(p, time, temperature, nodes, cells, diffusivity):
@@ -68,27 +68,28 @@ def range_note(p, time, temperature, nodes, cells, diffusivity):
         return None
     node = int(np.argmin(temperature[k]) if cold else np.argmax(temperature[k]))
     reached, step = temperature[k, node], float(time[k] - time[k - 1])
-    longest, slowest = _longest_and_slowest(nodes, cells, diffusivity, node)
+    enough, edge = _advice(nodes, cells, diffusivity, step)
     return Diagnostic(CODE, "study.time", (
         f"at t = {float(time[k]):.6g} s a node is at {reached:.6g} K, {off[k]:.3g} K {'below' if cold else 'above'} the "
         f"{'lowest' if cold else 'highest'} initial, prescribed or ambient temperature so far ({limit[k]:.6g} K), which "
         f"conduction cannot give {'without a heat sink' if cold else 'without a heat source'}: the step of {step:.3g} s is too "
         "short for heat to cross an element, and the temperatures near it are wrong by about as much. Take steps of at least "
-        f"{longest ** 2 / (6 * slowest):.3g} s there (h^2 / (6 k / (rho c)) with the longest element edge h = {longest:.3g} m), or "
-        f"elements whose edges are at most {(6 * slowest * step) ** 0.5:.3g} m where the temperature changes first"))
+        f"{enough:.3g} s (h^2 / (6 k / (rho c)), h the longest edge of an element, the largest over the elements), or elements whose "
+        f"edges are at most {edge:.3g} m where the temperature changes first"))
 
 
 def add_range_note(docs, p, time, temperature, nodes, cells, diffusivity):
     """Append the note to each document that does not hold it yet."""
+    from .diagnostics import add_late
     note = range_note(p, time, temperature, nodes, cells, diffusivity)
-    for doc in docs:
-        if note is not None and note not in doc.diagnostics:
-            doc.diagnostics.append(note)
+    for doc in docs if note is not None else ():
+        add_late(doc, note)
 
 
 def add_time_note(docs, p, time, temperature, nodes, diffusivity, held):
     """Append ``W-TIME-STEP`` (``time_step_error``) to each document that does not hold it yet. ``held``: the nodes whose
     temperature is given; with any, heat crosses the body to them within 4 d^2 / (pi^2 k / (rho c)), d its diagonal."""
+    from .diagnostics import add_late
     from .time_step_error import time_step_note
     temperature, nodes = np.asarray(temperature, dtype=float), np.asarray(nodes, dtype=float)
     given = np.zeros(temperature.shape[1], dtype=bool)
@@ -97,6 +98,5 @@ def add_time_note(docs, p, time, temperature, nodes, diffusivity, held):
     lowest, highest = (float(v[-1]) for v in _limits(p, temperature))
     span = max(float(temperature.max()), highest) - min(float(temperature.min()), lowest)
     note = time_step_note(time, temperature, span=span, what="temperature", unit="K", memory=memory, exact=given)
-    for doc in docs:
-        if note is not None and note not in doc.diagnostics:
-            doc.diagnostics.append(note)
+    for doc in docs if note is not None else ():
+        add_late(doc, note)
