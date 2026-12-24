@@ -140,7 +140,7 @@ def test_a_path_with_too_few_teeth_warns(count):
 
 def test_m1_a_strip_dissipates_g_per_crack_area(monkeypatch):
     """12 mm wide, a middle row of 2 % less strength, pulled across the fibres until it is broken."""
-    mesh, sized = flat(24, 9, 12e-3, 4.5e-3), cb._sized
+    mesh, sized = flat(24, 9, 12e-3, 4.5e-3), cb.sized_strengths
     row = np.abs(mesh.nodes[mesh.triangles][..., 1].mean(axis=1) - 2.25e-3) < 0.25e-3
 
     def weaker(*args):
@@ -148,7 +148,7 @@ def test_m1_a_strip_dissipates_g_per_crack_area(monkeypatch):
         strength[row] *= 0.98
         return strength, *rest
 
-    monkeypatch.setattr(cb, "_sized", weaker)
+    monkeypatch.setattr(cb, "sized_strengths", weaker)
     r = solve(mesh, [ply(0.0, poisson_ratio=0.0)], tooth_count=10, end_load_ratio=0.0,
               held={"all": ("uz", "rx", "ry"), "bottom": ("ux", "uy")},
               prescribed={"top": (lambda p: np.tile([0.0, 1e-5, 0.0], (len(p), 1)), np.zeros_like)})
@@ -174,7 +174,7 @@ def test_updates_equal_a_fresh_factorization():
                 temperature_change=lambda p: -100.0 + 250.0 * p[:, 0], temperature_gradient=2e3)
     shell = DamagedFacets(mesh, material_axis=(1.0, 0.2, 0.0), shear_correction_factor=5.0 / 6.0, traction=None,
                           force=None, prescribed=None, held_vertices=None, caller="test", **load)
-    plies, count = cb._Plies(layers, 5.0 / 6.0), (len(mesh.triangles), 3)
+    plies, count = cb.Plies(layers, 5.0 / 6.0), (len(mesh.triangles), 3)
     fiber, matrix, rng = np.ones(count), np.ones(count), np.random.default_rng(1)
     shell.start(*plies.section(fiber, matrix))
     linear = solve_laminated_shell(mesh, layers=layers, material_axis=(1.0, 0.2, 0.0), **load).displacement
@@ -311,7 +311,7 @@ def plate(unit=1.0, mega=1.0, **kw):
     stress = dict.fromkeys(("youngs_modulus", "shear_modulus"))
     layers = [OrthotropicPly(thickness=0.2e-3 / unit, rotation=np.deg2rad(a), **{
         **CARBON, **{k: tuple(v / mega for v in CARBON[k]) for k in stress}}) for a in (0, 90, 90, 0)]
-    strength = PlyStrength(**{k: getattr(STRENGTH, k) / mega for k in cb._STRENGTHS})
+    strength = PlyStrength(**{k: getattr(STRENGTH, k) / mega for k in cb.STRENGTH_NAMES})
     energy = cb.PlyFractureEnergy(**{k: v / mega / unit for k, v in vars(ENERGY).items()})
     mesh = flat(8, 8, 4e-3 / unit, 4e-3 / unit)
     return solve(mesh, layers, strengths=strength, fracture_energies=energy, gauge_pressure=1e6 / mega,
@@ -445,7 +445,7 @@ def test_fracture_energies_are_positive_numbers(value):
 
 def test_damage_keeps_the_ply_symmetric():
     """Fibre damage takes E1 and nu12, matrix damage E2 and G12; -nu12 / E1 of the compliance stays."""
-    s = np.linalg.inv(cb._Plies([ply()], 5.0 / 6.0).stiffness(np.array([[0.3]]), np.array([[0.2]]))[0, 0])
+    s = np.linalg.inv(cb.Plies([ply()], 5.0 / 6.0).stiffness(np.array([[0.3]]), np.array([[0.2]]))[0, 0])
     e1, e2, g12 = 171.42e9, 9.08e9, 5.29e9
     want = np.array([[1 / (0.3 * e1), -0.32 / e1, 0.0], [-0.32 / e1, 1 / (0.2 * e2), 0.0], [0.0, 0.0, 1 / (0.2 * g12)]])
     assert np.abs(s - want).max() <= 1e-12 * want.max()
@@ -453,7 +453,7 @@ def test_damage_keeps_the_ply_symmetric():
 
 def test_a_damaged_facet_loses_its_drilling_stiffness():
     """An in-plane rotation without the nodes' own rotation strains no ply; only the drilling term resists it."""
-    mesh, plies = flat(2, 2, 1e-3, 1e-3), cb._Plies([ply()], 5.0 / 6.0)
+    mesh, plies = flat(2, 2, 1e-3, 1e-3), cb.Plies([ply()], 5.0 / 6.0)
     shell = DamagedFacets(mesh, material_axis=AXIS, shear_correction_factor=5.0 / 6.0, gauge_pressure=1.0, traction=None,
                           force=None, temperature_change=None, temperature_gradient=None, held={"left": "clamped"},
                           prescribed=None, held_vertices=None, caller="test")
@@ -470,7 +470,7 @@ def test_a_damaged_facet_loses_its_drilling_stiffness():
 def test_sections_equal_the_shared_arithmetic():
     from galerkin import _laminate_common
     layers = [ply(a, t) for a, t in ((10.0, 1e-3), (-35.0, 2e-3), (80.0, 0.5e-3))]
-    a, b, d, shear, thermal, _ = cb._Plies(layers, 5.0 / 6.0).section(np.ones((1, 3)), np.ones((1, 3)))
+    a, b, d, shear, thermal, _ = cb.Plies(layers, 5.0 / 6.0).section(np.ones((1, 3)), np.ones((1, 3)))
     want = _laminate_common.section(layers, 5.0 / 6.0)
     for got, ref in zip((a, b, d, shear, *thermal), (*want[:4], *want[5])):
         assert np.abs(got[0] - ref).max() <= 1e-12 * np.abs(ref).max()

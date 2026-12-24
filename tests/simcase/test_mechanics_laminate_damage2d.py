@@ -387,13 +387,13 @@ def test_d8_every_warning_is_in_the_summary_the_log_and_the_text(tmp_path, monke
 
 @pytest.mark.parametrize("criterion", ["hashin_rotem", "maximum_stress"])
 def test_the_lowered_strength_that_is_said_is_the_one_the_engine_used(criterion, monkeypatch):
-    real, used = cb._sized, []
+    real, used = cb.sized_strengths, []
 
     def watched(strength, *args):
         out = real(strength, *args)
         used.append(float((out[0]/strength).min()))
         return out
-    monkeypatch.setattr(cb, "_sized", watched)
+    monkeypatch.setattr(cb, "sized_strengths", watched)
     r = run(changed(HOLE, {"mesh.element_size": "1 mm", PULL+"oversized_facets": "lower_strength", PULL+"step_limit": 2,
                            PULL+"failure.criterion": criterion}))
     (said,) = [d.message for d in r.doc.diagnostics if d.code == "W-STRENGTH-LOWERED"]
@@ -472,7 +472,7 @@ def test_w3_cracks_side_by_side_of_made_up_rows(turn, family):
 def test_w1_w2_a_split_that_must_cross_the_mesh_lines_is_wider_than_one_crack(monkeypatch):
     """One ply sheared until a 2 % weaker row slips along the fibres, uy held: the count follows the dissipated energy
     and warns. Pulled across the fibres the same strip breaks in one row and does not warn."""
-    real, engine = cb._sized, ld.engine()
+    real, engine = cb.sized_strengths, ld.engine()
     tree = changed(STRIP, {CARBON+"orthotropic.poisson_ratio": 0.0, COUPON+"domain": {"xmin": 0, "xmax": 4, "ymin": 0, "ymax": 2},
                            PULL+"end_load_ratio": 0.0, PULL+"step_limit": 100000})
     y = np.asarray((mesh := ld.laminate_damage2d_mesh(tree)).nodes)[np.asarray(mesh.triangles)][..., 1]
@@ -485,7 +485,7 @@ def test_w1_w2_a_split_that_must_cross_the_mesh_lines_is_wider_than_one_crack(mo
         strength[row] *= 0.98
         return strength, *rest
 
-    monkeypatch.setattr(cb, "_sized", weaker)
+    monkeypatch.setattr(cb, "sized_strengths", weaker)
     pulled = run(tree)
     monkeypatch.setattr(ld, "engine", lambda: lambda m, **kw: engine(
         m, **{**kw, "held": {**kw["held"], ld.EVERY: ("uy", "uz", "rx", "ry")}}))
@@ -502,7 +502,7 @@ def test_w1_w2_a_split_that_must_cross_the_mesh_lines_is_wider_than_one_crack(mo
 
 def test_lines_along_the_fibres_let_a_split_cost_one_crack(monkeypatch):
     """The same strip in shear with segments along the fibres, 0.8 element sizes apart: one straight row, D = G w t."""
-    real, engine = cb._sized, ld.engine()
+    real, engine = cb.sized_strengths, ld.engine()
     lines = [{"name": f"fibre{i}", "type": "segment", "points": [[0, 0.4*i], [4, 0.4*i]]} for i in range(1, 5)]
     tree = changed(STRIP, {CARBON+"orthotropic.poisson_ratio": 0.0, COUPON+"domain": {"xmin": 0, "xmax": 4, "ymin": 0, "ymax": 2},
                            COUPON+"features": lines, PULL+"end_load_ratio": 0.0, PULL+"step_limit": 100000,
@@ -515,7 +515,7 @@ def test_lines_along_the_fibres_let_a_split_cost_one_crack(monkeypatch):
         strength[row] *= 0.8
         return strength, *rest
 
-    monkeypatch.setattr(cb, "_sized", weaker)
+    monkeypatch.setattr(cb, "sized_strengths", weaker)
     monkeypatch.setattr(ld, "engine", lambda: lambda m, **kw: engine(
         m, **{**kw, "held": {**kw["held"], ld.EVERY: ("uy", "uz", "rx", "ry")}}))
     result = run(tree)

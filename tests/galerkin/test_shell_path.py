@@ -299,12 +299,12 @@ def test_a_path_that_returns_to_an_earlier_state_is_told():
     """The states of a circle: the rule of the frame's path (galerkin.frame3d), taken over."""
     from types import SimpleNamespace
 
-    from galerkin import shell_path
+    from galerkin import _shell_path_steps
 
     def followed(turns):
         states = [SimpleNamespace(y=np.array([np.cos(a), np.sin(a)]), level=0.0, count=0, certain=True, weighted=np.ones(2))
                   for a in np.linspace(0, 2 * np.pi * turns, round(40 * turns) + 1)]
-        path = shell_path._Path(SimpleNamespace(weight=np.ones(2)), states[0])
+        path = _shell_path_steps.Path(SimpleNamespace(weight=np.ones(2)), states[0])
         for state in states[1:]:
             path.add(state, True)
             path.look_back()
@@ -342,16 +342,16 @@ def test_an_uncertain_count_is_marked():
     """Large matrices that refuse diagonal pivots: only the eigenvalues nearest zero are seen."""
     import scipy.sparse as sp
 
-    from galerkin import shell_path
+    from galerkin import _shell_path_steps
 
-    n = shell_path.DENSE + 2
+    n = _shell_path_steps.DENSE + 2
     pair = sp.lil_matrix(sp.identity(n))
     pair[0, 0] = pair[1, 1] = 1e-20
     pair[0, 1] = pair[1, 0] = 1.0
-    factor = shell_path._Factor(sp.csc_matrix(pair))
+    factor = _shell_path_steps.Factor(sp.csc_matrix(pair))
     factor.negative()
     assert not factor.certain
-    sure = shell_path._Factor(sp.identity(n, format="csc"))
+    sure = _shell_path_steps.Factor(sp.identity(n, format="csc"))
     assert sure.negative() == 0 and sure.certain
 
 

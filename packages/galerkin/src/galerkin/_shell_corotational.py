@@ -199,6 +199,10 @@ class Facets:
         d[:, 15:21], d[:, 21:27], d[:, 27:33] = plane[..., 0], plane[..., 1], theta[..., 2]
         return f, r, d, psi, theta, relative
 
+    def respond(self, d, stiffness=True):
+        """The local forces at the local unknowns d and their derivative."""
+        return np.einsum("tij,tj->ti", self.k, d) - self.h, self.k
+
     def energy(self, y):
         d = self.local(y)[2]
         return float(np.einsum("ti,ti->", d, 0.5 * np.einsum("tij,tj->ti", self.k, d) - self.h))
@@ -210,7 +214,7 @@ class Facets:
         f, r, d, psi, theta, _ = self.local(y)
         stiffness = stiffness and push is None
         ft = np.swapaxes(f, 1, 2)
-        s = np.einsum("tij,tj->ti", self.k, d) - self.h if push is None else push
+        s, k = self.respond(d, stiffness) if push is None else (push, None)
         p = np.einsum("tck,tjk->tjc", f[:, :, :2], np.stack([s[:, 15:21], s[:, 21:27]], axis=2))     # forces, global
         moment = np.stack([s[:, 9:15], -s[:, 3:9], s[:, 27:33]], axis=2)                              # on theta
         inverse = _inverse_spin(theta)
@@ -244,7 +248,7 @@ class Facets:
             j = np.zeros((len(r), 33, 36))
             j[:, 3:9], j[:, 9:15] = -turned[:, :, 1], turned[:, :, 0]
             j[:, 15:21], j[:, 21:27], j[:, 27:33] = flat[:, :, 0], flat[:, :, 1], turned[:, :, 2]
-            kj = self.k @ j
+            kj = k @ j
             dp = f[:, None, :, :2] @ np.stack([kj[:, 15:21], kj[:, 21:27]], axis=2) - skew(p) @ w[:, None]
             dmoment = np.stack([kj[:, 9:15], -kj[:, 3:9], kj[:, 27:33]], axis=2)
             dm = f[:, None] @ (_inverse_spin_transposed_slope(theta, moment) @ turned

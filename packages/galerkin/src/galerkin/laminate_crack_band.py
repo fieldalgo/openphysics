@@ -51,7 +51,7 @@ RELIABLE_TOOTH_COUNT = 28
 _EXPERIMENTAL = ("experimental: against tests of coupons with 6 and 10 mm holes the calculated strength was 16 to 29 % too "
                  "high with 10 teeth and rises with more (2 mm hole: about 20 % too high when converged), and a shear crack that crosses the mesh lines cost up to 12 times its energy. Do not use the "
                  "ultimate load for allowables (docs/packages/galerkin/laminate_crack_band.md, Validation)")
-_STRENGTHS = ("longitudinal_tensile_strength", "longitudinal_compressive_strength", "transverse_tensile_strength",
+STRENGTH_NAMES = ("longitudinal_tensile_strength", "longitudinal_compressive_strength", "transverse_tensile_strength",
               "transverse_compressive_strength", "in_plane_shear_strength")
 
 
@@ -185,7 +185,7 @@ def tooth_energy(last, tooth_count):
     return total
 
 
-class _Plies:
+class Plies:
     """The stack's constants, and its sections with a stiffness factor for each facet, ply and family."""
 
     def __init__(self, layers, shear_correction_factor):
@@ -290,7 +290,7 @@ def _mean_product(a, b):
     return (2.0 * (a * b).sum(-1) + a[..., 0] * b[..., 1] + a[..., 1] * b[..., 0]) / 6.0
 
 
-def _band_lengths(shell, theta):
+def band_lengths(shell, theta):
     """(facets, plies, 2) extent (m) of each facet along the fibres (fibre cracks) and across them."""
     c, s = shell.axis
     x = shell.geo.x
@@ -325,7 +325,7 @@ def _allowed(strength, energy, plies, criterion):
     return modulus, single, single
 
 
-def _sized(strength, energy, plies, length, oversized_facets, criterion):
+def sized_strengths(strength, energy, plies, length, oversized_facets, criterion):
     """Strengths (facets, plies, 5) that no facet is too large for, the number of facets lowered to that end, the largest
     extent over the allowed one and the lowest strength used over the one given (both (plies, 5))."""
     modulus, single, allowed = _allowed(strength, energy, plies, criterion)
@@ -352,7 +352,7 @@ def _sized(strength, energy, plies, length, oversized_facets, criterion):
     return lowered, count, (band / allowed).max(axis=0), (lowered / strength).min(axis=0)
 
 
-def _material(layers, strengths, fracture_energies, criterion):
+def material_records(layers, strengths, fracture_energies, criterion):
     """The checked strengths and energies, one per ply."""
     if isinstance(layers, (str, bytes)) or not isinstance(layers, Sequence) or len(layers) == 0 \
             or not all(isinstance(p, (IsotropicPly, OrthotropicPly)) for p in layers):
@@ -365,7 +365,7 @@ def _material(layers, strengths, fracture_energies, criterion):
     return strengths, energies
 
 
-def _table(records, names):
+def record_table(records, names):
     return np.array([[getattr(r, name) for name in names] for r in records], dtype=float)
 
 
@@ -374,9 +374,9 @@ def largest_facet_extent(*, layers, strengths, fracture_energies, criterion="has
     tension and compression, matrix tension and compression, and shear; a larger one is refused or its strengths are
     lowered. Fibre modes: its extent along the ply's fibres; the others: across them. Arguments
     as there."""
-    strengths, energies = _material(layers, strengths, fracture_energies, criterion)
-    return _allowed(_table(strengths, _STRENGTHS), _table(energies, [f.name for f in fields(PlyFractureEnergy)]),
-                    _Plies(layers, 5.0 / 6.0), criterion)[2].copy()
+    strengths, energies = material_records(layers, strengths, fracture_energies, criterion)
+    return _allowed(record_table(strengths, STRENGTH_NAMES), record_table(energies, [f.name for f in fields(PlyFractureEnergy)]),
+                    Plies(layers, 5.0 / 6.0), criterion)[2].copy()
 
 
 def solve_crack_band_shell(mesh, *, layers, strengths, fracture_energies, tooth_count, material_axis,
@@ -406,7 +406,7 @@ def solve_crack_band_shell(mesh, *, layers, strengths, fracture_energies, tooth_
 
     Cracks run along or across the fibres of each ply, the plies of a triangle crack independently, and a crack that
     closes again stays soft. Delamination and large displacements are left out."""
-    strengths, energies = _material(layers, strengths, fracture_energies, criterion)
+    strengths, energies = material_records(layers, strengths, fracture_energies, criterion)
     if oversized_facets not in ("refuse", "lower_strength"):
         raise ValueError('oversized_facets must be "refuse" or "lower_strength"')
     for name, value, low in (("tooth_count", tooth_count, 2), ("step_limit", step_limit, 1)):
@@ -421,10 +421,10 @@ def solve_crack_band_shell(mesh, *, layers, strengths, fracture_energies, tooth_
                           temperature_change=temperature_change, temperature_gradient=temperature_gradient, held=held,
                           prescribed=prescribed, held_vertices=held_vertices, caller="solve_crack_band_shell")
     _laminate_common.require_expansion(layers, temperature_change, temperature_gradient)
-    plies = _Plies(layers, correction)
-    energy = _table(energies, [f.name for f in fields(PlyFractureEnergy)])
-    length = _band_lengths(shell, plies.theta)
-    strength, lowered, size, factor_used = _sized(_table(strengths, _STRENGTHS), energy, plies, length, oversized_facets, criterion)
+    plies = Plies(layers, correction)
+    energy = record_table(energies, [f.name for f in fields(PlyFractureEnergy)])
+    length = band_lengths(shell, plies.theta)
+    strength, lowered, size, factor_used = sized_strengths(record_table(strengths, STRENGTH_NAMES), energy, plies, length, oversized_facets, criterion)
     count = (len(length), len(layers), 2)                             # the last axis: fibre, matrix
     tooth, last = np.zeros(count, dtype=int), np.ones(count)
     relative, stiffness = np.ones(count), np.ones(count)

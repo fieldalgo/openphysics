@@ -21,7 +21,7 @@ from concurrent.futures import ProcessPoolExecutor
 import numpy as np
 from scipy.optimize import minimize
 
-from galerkin import shell_path
+from galerkin import _shell_path_steps
 from galerkin.laminated_plate import IsotropicPly, OrthotropicPly
 from galerkin.mesh import ShellMesh, parametric_shell_mesh
 from galerkin.plate_shell_buckling import solve_laminated_shell_buckling
@@ -254,13 +254,13 @@ def whole(n):
 
 
 def count():
-    seen, sparse = [], shell_path._Factor.negative
+    seen, sparse = [], _shell_path_steps.Factor.negative
 
     def both(self):
         found = sparse(self)
         seen.append((found, int((np.linalg.eigvalsh(self.scaled.toarray()) < 0).sum())))
         return found
-    shell_path._Factor.negative = both
+    _shell_path_steps.Factor.negative = both
     try:
         quarter_roof(5)
         mesh = parametric_shell_mesh(lambda p: 2.54 * np.stack([np.sin(p[:, 0]), p[:, 1] / 2.54, np.cos(p[:, 0])], 1),
@@ -268,7 +268,7 @@ def count():
         follow(mesh, force={nearest(mesh, (0, 0, 2.54)): (0, 0, -1500.0)}, held={"left": HINGE, "right": HINGE},
                first_load_factor_step=0.1, **ROOF)
     finally:
-        shell_path._Factor.negative = sparse
+        _shell_path_steps.Factor.negative = sparse
     print(f"A12 counts at {len(seen)} states: {sorted(set(seen))}; equal: {all(a == b for a, b in seen)}")
 
 
