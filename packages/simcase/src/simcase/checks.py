@@ -404,6 +404,10 @@ def cross_checks(result, doc) -> None:
                 found.append(Diagnostic("W-DEPTH-RATIO", f"{comp.path}.depth", (
                     f"depth over the in-plane diagonal is {_g(ratio)}, outside 1e-6..1e6; check the depth's unit")))
     found += _celsius_as_kelvin(result)
+    from . import selection_void
+    for d in selection_void.check(result):
+        owner = d.path.split(".selections.")[0].split(".boundary_tags[")[0]          # accept stands on the component
+        result.diagnostics.append(_accepted(result, owner, d))
     for d in found:
         owner = d.path[:-len(".depth")] if d.path.endswith(".depth") else d.path
         d = _accepted(result, owner, d)
