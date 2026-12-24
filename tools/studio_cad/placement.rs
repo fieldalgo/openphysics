@@ -548,7 +548,9 @@ pub fn replay(doc: Document, requests: Option<Vec<plc::Request>>, kept: Vec<Opti
     reply["unresolved_sources"] = json!(replayed.iter().flat_map(|r| r.part.unresolved_sources.iter().map(move |s| format!("{}:{}", r.id, s))).collect::<Vec<_>>());
     let prescribed: Map<String, Value> = fixed.iter().map(|c| (c.face.clone(), json!(format!("{} K", c.kelvin)))).collect();
     reply["prescribed_temperature"] = Value::Object(prescribed);
-    reply["contacts"] = plc::contacts_json(&meeting, &ids, &name, request.as_ref().is_some_and(|r| r.contact_pairs));
+    if requests.is_none() {
+        reply["contacts"] = plc::contacts_json(&meeting, &ids, &name, false);
+    }
     for (k, b) in out.iter_mut().enumerate() {
         for (face, covered, whole) in plc::covered(&meeting, k) {
             if let Some(n) = tables[k].iter().position(|f| f.0 == face) {
@@ -603,9 +605,9 @@ pub fn replay(doc: Document, requests: Option<Vec<plc::Request>>, kept: Vec<Opti
         }
         reply["bodies"] = json!(out);
         let model = Model::new(reply, &ids, &kernels, meeting, &name, &|_| false, true);
-        let replies = model_replies(&model, &requests, taken, &kept, &fixed, &others);
+        let mut replies = model_replies(&model, &requests, taken, &kept, &fixed, &others);
         if let Some(place) = place {
-            place.keep(&model);
+            place.keep(&model, &mut replies);
         }
         return Ok(replies);
     }

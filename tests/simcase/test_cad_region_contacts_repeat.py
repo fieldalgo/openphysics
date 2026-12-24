@@ -86,7 +86,9 @@ def test_a_region_document_gives_the_same_bytes_every_time(worker, which, tmp_pa
     first = run(worker, doc)
     assert run(worker, doc) == first                     # a fresh worker again
     assert run(worker, doc, cache) == first              # the cache cold
-    assert run(worker, doc, cache) == first              # the cache warm
+    assert run(worker, doc, cache) == first              # its kept model
+    cad_worker.forget_models(cache)
+    assert run(worker, doc, cache) == first              # the cache warm, the model made again
     run(worker, other, cache)                            # other documents replayed into the same cache
     assert run(worker, doc, cache) == first
     assert run(worker, doc, cache, ["--plc", "--h-mm=2"]) == run(worker, doc, None, ["--plc", "--h-mm=2"])

@@ -9,6 +9,7 @@ repeats the lookup; ``tests/simcase/test_studio_cad_replay.py`` checks that the 
 """
 import os
 import shutil
+from pathlib import Path
 
 
 def worker_path():
@@ -36,3 +37,10 @@ def node_env(**extra):
     if found:
         env["OPENPHYSICS_CAD_WORKER"] = found
     return env
+
+
+def forget_models(cache):
+    """Remove the models that replays kept in the import cache ``cache`` (tools/studio_cad/model.rs): the next replay of the
+    same document then replays its commands, for a test of what those take from the cache."""
+    for path in Path(cache).glob("*.model.json"):
+        path.unlink()
