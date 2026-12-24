@@ -440,8 +440,11 @@ def after_meshing_refusal(kinds, tetrahedra, nodes, steps=0, edges=None):
 TIME_BASE_S = 2.2
 #: s per 1000 tetrahedra, by kind of solve: the largest (measured s - TIME_BASE_S) per 1000 tetrahedra over the
 #: runs of more than 5000 tetrahedra (replay, meshing and solve, one process each), rounded up at the third
-#: decimal; the structural slope is the cantilevers' (0.282), larger than the other structural runs' (0.222)
-TIME_SLOPES = {"steady_heat": 0.169, "transient_heat": 0.370, "electric": 0.281, "structural": 0.282}
+#: decimal. Steady heat's and the structure's are those of 30 public parts of up to 402,249 tetrahedra
+#: (tests/simcase/data/cad_time_public_parts.json; the small parts of the calibration need 0.169 and 0.282). Two of the
+#: parts are left out of the structure's: their iterations take 2.7 and 2.9 times what their size would, which no
+#: line in the tetrahedra foresees. Transient heat and electric are still the small parts'
+TIME_SLOPES = {"steady_heat": 0.298, "transient_heat": 0.370, "electric": 0.281, "structural": 0.379}
 #: cad_document_v16.md section 15.6: the order 2 solves, by the same rule over the order 2 calibration runs (the
 #: heat slope the thermo_structural runs' time less the structural slope's part)
 TIME_SLOPES_P2 = {"steady_heat_p2": 0.665, "structural_p2": 4.925}
@@ -495,7 +498,8 @@ def time_s(kinds, tetrahedra, steps=0):
     solves' slopes (a Joule or thermo-structural run does each solve in turn; measured at 0.56 to 0.67 of this
     sum) and, for a transient heat solve, ``TIME_STEP_SLOPE`` per step beyond ``CALIBRATED_STEPS``. Data:
     tests/simcase/data/cad_memory_calibration.json and cad_time_calibration.json; every run is at or below its
-    line. Not measured: more than 112 414 tetrahedra (order 2: 162 160), more than 100 steps, other processors. An order 2
+    line, and so are the public parts of cad_time_public_parts.json but two. Not measured: more than 112 414 tetrahedra
+    (steady heat and order 1 structures: 402 249; order 2: 162 160), more than 100 steps, other processors. An order 2
     structure takes ``TIME_SLOPE_P2_AMG`` where PyAMG loads."""
     slopes = {**TIME_SLOPES, **TIME_SLOPES_P2}
     if "structural_p2" in kinds:
