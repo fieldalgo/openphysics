@@ -70,6 +70,7 @@ the interfaces held. The static response is that of the full mesh.
   model was 1e-3 off. A joined model has no estimate.
 - The error of the mesh is not included. A `LockingWarning` tells when linear tetrahedra are much too stiff in the modes up to the
   limit or in the static response to an input, as in a rubber pad under a plate; use a `QuadraticMesh3D` for bending and for nearly incompressible bodies.
+  Smaller errors pass without a warning: a review found linear pads with a Poisson ratio of 0.45 to be 9–12 % too stiff.
 
 ## Validation
 
