@@ -3573,6 +3573,17 @@ def _recovered_cell_tensor():
     return recovered_cell_tensor, dict(mesh=given["mesh"], result=solved, youngs_modulus=70e9, poisson_ratio=0.3)
 
 
+def _recovered_cell_expansion():
+    from types import SimpleNamespace
+
+    from galerkin.homogenization import homogenize_elasticity
+    from galerkin.mesh3d import box_mesh
+    from galerkin.stress_recovery import recovered_cell_expansion
+    mesh, given = box_mesh(1.0, 1.0, 1.0, 1, 1, 1), dict(youngs_modulus=70e9, poisson_ratio=0.3)
+    free = SimpleNamespace(stress=np.zeros((len(mesh.tets), 6)), linear_expansion_coefficient=np.full(6, 1e-5))
+    return recovered_cell_expansion, dict(mesh=mesh, result=(homogenize_elasticity(mesh, **given), free), linear_expansion_coefficient=1e-5, **given)
+
+
 def _estimate_large_deflection():
     from galerkin.large_deflection import estimate_large_deflection
     mesh, given, held, solved = _linear_solution_3d()
@@ -3700,6 +3711,7 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.stress_recovery:linear_cell_stiffness": _linear_cell_stiffness,
                 "galerkin.stress_recovery:design_stiffness": _design_stiffness,
                 "galerkin.stress_recovery:recovered_cell_tensor": _recovered_cell_tensor,
+                "galerkin.stress_recovery:recovered_cell_expansion": _recovered_cell_expansion,
                 "galerkin.large_deflection:estimate_large_deflection": _estimate_large_deflection,
                 "galerkin.large_deflection:estimate_plate_large_deflection": _estimate_plate_large_deflection,
                 "galerkin.plastic_locking:estimate_plastic_locking": _estimate_plastic_locking,
