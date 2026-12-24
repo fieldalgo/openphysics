@@ -189,7 +189,7 @@ def validate(doc) -> None:
 
 # ----------------------------------------------------------------------------- solving
 
-def conductor_nodes(doc, mesh, built):
+def conductor_nodes(doc, mesh, built, value=float):
     """``({name: (node ids, volts)}, {name: {earlier name: count}}, {name: faces})``: each name's conductor is
     the nodes of the exterior faces it selects; a node an earlier name holds stays with that name (the first
     written keeps it). Two names that share a face and give it different potentials are refused."""
@@ -208,7 +208,7 @@ def conductor_nodes(doc, mesh, built):
         keys = face_keys(faces)
         for other, held in keys_by.items():
             shared = held & keys
-            if shared and float(p[KEY][other]) != float(volts):
+            if shared and p[KEY][other] != volts:
                 _refuse(f"{where}: {tag!r} and {other!r} share {len(shared)} mesh face(s) and give them different potentials; "
                         "give the shared faces one value (or one name)", where)
         keys_by[tag] = keys
@@ -225,7 +225,7 @@ def conductor_nodes(doc, mesh, built):
         if not own:
             _refuse(f"{where}: every node of {tag!r} is held by a name written before it; it holds no node of "
                     "its own", where)
-        out[tag] = (np.array(own, dtype=np.int64), float(volts))
+        out[tag] = (np.array(own, dtype=np.int64), value(volts))
     return out, taken, faces_by
 
 
@@ -245,7 +245,7 @@ def solver_arguments(doc, mesh, built):
     return kwargs, matrix, taken, faces
 
 
-def _insulated(doc, mesh, faces_by):
+def _insulated(doc, mesh, faces_by, meaning="they are insulated (zero normal electric flux density D)"):
     """``I-DEFAULT-BOUNDARY`` for each mesh tag with an exterior face no conductor holds."""
     from physmat.units import Diagnostic
     from .thermal3d_natural import face_keys
@@ -256,8 +256,8 @@ def _insulated(doc, mesh, faces_by):
         if free:
             where = f"physics.{name}.{KEY}.{tag}"
             found = Diagnostic("I-DEFAULT-BOUNDARY", where,
-                               f"{len(free)} exterior face(s) of tag {tag!r} have no potential: they are insulated "
-                               "(zero normal electric flux density D); name the boundary to hold it at a potential")
+                               f"{len(free)} exterior face(s) of tag {tag!r} have no potential: {meaning}; "
+                               "name the boundary to hold it at a potential")
             if not any(d.code == found.code and d.path == found.path for d in doc.diagnostics):
                 doc.diagnostics.append(found)
 

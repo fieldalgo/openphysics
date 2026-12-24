@@ -15,6 +15,8 @@ edges under that name, which is the tag the solver receives. Materials are local
 
 from __future__ import annotations
 
+from physmat.kernels import told_apart
+
 from .diagnostics import DocumentError
 
 VACUUM = "physmat:vacuum"
@@ -203,6 +205,33 @@ def solver_refusal(exc, path):
     """A solver ValueError as ``E-CONTRACT`` at the physics entry (the solver names the document's own
     boundary and region names, which are its mesh tags)."""
     raise DocumentError(f"{path}: {exc}", path=path, code="E-CONTRACT") from exc
+
+
+def meeting_potentials(held):
+    """``[(first name, later name)]`` of ``{name: (points, volts)}``: the names that hold a common point at different
+    potentials (or concentrations), each pair in the order written. A point is anything hashable: a mesh node, or a mesh edge in 3D."""
+    names = [(name, set(points), float(volts)) for name, (points, volts) in held.items()]
+    return [(a, b) for k, (b, at_b, vb) in enumerate(names) for a, at_a, va in names[:k]
+            if abs(va - vb) > 1e-12 * max(abs(va), abs(vb)) and not at_a.isdisjoint(at_b)]
+
+
+def warn_potential_jump(doc, path, pairs, volts, grows, results,
+                        advice="use a value from a boundary away from the corner"):
+    """``W-POTENTIAL-JUMP`` at ``path.<later name>`` for each pair of ``meeting_potentials``. Beside the common point
+    the field is the jump over (angle x distance), so ``grows`` (the charge, the current) is logarithmic in the
+    element size, and the field itself goes as its inverse: ``results`` are numbers of the mesh. Nothing is refused or changed."""
+    from physmat.units import Diagnostic
+    for a, b in pairs:
+        told = told_apart(volts[a], volts[b])
+        found = Diagnostic(
+            "W-POTENTIAL-JUMP", f"{path}.{b}",
+            f"{a!r} ({told[0]} V) and {b!r} ({told[1]} V), {abs(volts[a] - volts[b]):.6g} V apart, meet with no "
+            "gap between them: near the corner "
+            f"the {grows} grows without bound as the elements shrink, so {results} are values of this mesh, not of "
+            f"the problem. Leave a gap between the two boundaries, or {advice}")
+        if not any(d.code == found.code and d.path == found.path and d.message == found.message
+                   for d in doc.diagnostics):
+            doc.diagnostics.append(found)
 
 
 def shown(doc, where):
