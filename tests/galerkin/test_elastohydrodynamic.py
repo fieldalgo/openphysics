@@ -99,7 +99,9 @@ def compared(got, want, pressure=True):
         assert got["largest"] == pytest.approx(want["largest"], rel=0.01)
 
 
-@pytest.mark.parametrize("m, l", [(5, 0), (20, 0), (200, 1), (20, 5), (5, 6), (20, 5.5), (100, 4)])
+@pytest.mark.parametrize("m, l", [(5, 0), (20, 0), (200, 1), (20, 5), pytest.param(5, 6, marks=pytest.mark.slow),
+                                  pytest.param(20, 5.5, marks=pytest.mark.slow),
+                                  pytest.param(100, 4, marks=pytest.mark.slow)])
 def test_e5_second_solver_barus(m, l):
     values = []
     for tolerance in (1e-3, 1e-4):
@@ -252,7 +254,7 @@ def messages(call):
     return [str(w.message) for w in caught]
 
 
-@pytest.mark.parametrize("load, speed", [(1e4, 0.1), (1e4, 10.0), (2e5, 1.0), pytest.param(1e6, 0.1, marks=pytest.mark.slow),
+@pytest.mark.parametrize("load, speed", [(1e4, 0.1), (1e4, 10.0), pytest.param(2e5, 1.0, marks=pytest.mark.slow), pytest.param(1e6, 0.1, marks=pytest.mark.slow),
                                          pytest.param(1e6, 10.0, marks=pytest.mark.slow)])
 def test_steel_rollers_over_the_working_range(load, speed):
     """M 0.2 to 230, L 7 to 22 with the default oil density: a solution on the default grid, with a resolved spike."""
@@ -266,7 +268,7 @@ def largest_step(r):
     return np.abs(np.diff(r.pressure)).max() / r.hertz_pressure
 
 
-@pytest.mark.parametrize("nodes", [400, pytest.param(800, marks=pytest.mark.slow), pytest.param(1600, marks=pytest.mark.slow)])
+@pytest.mark.parametrize("nodes", [pytest.param(400, marks=pytest.mark.slow), pytest.param(800, marks=pytest.mark.slow), pytest.param(1600, marks=pytest.mark.slow)])
 def test_a_thick_oil_has_its_spike_near_the_middle(nodes):
     r = oil(0.2, 2.4e-8, force_per_depth=1e5, wall_velocity=(5.0, 5.0), node_count=nodes)()
     assert r.spike_pressure == r.pressure.max() and r.spike_pressure / r.hertz_pressure == pytest.approx(1.978, rel=5e-3)
@@ -274,7 +276,7 @@ def test_a_thick_oil_has_its_spike_near_the_middle(nodes):
     assert r.validity["spike_step"] == pytest.approx(largest_step(r), rel=1e-12) and largest_step(r) < 0.1
 
 
-@pytest.mark.parametrize("share, tolerance", [(0.7, 1e-4), pytest.param(0.85, 1e-3, marks=pytest.mark.slow)])
+@pytest.mark.parametrize("share, tolerance", [pytest.param(0.7, 1e-4, marks=pytest.mark.slow), pytest.param(0.85, 1e-3, marks=pytest.mark.slow)])
 def test_a_thick_oil_against_the_second_solver(share, tolerance):
     """Up to 0.87 of that oil's alpha, where the second solver stops; the exponent z stays that of the full alpha."""
     mu, alpha, load, speed, modulus = 0.2, 2.4e-8, 1e5, 5.0, 2.1e11 / 0.91
@@ -293,7 +295,7 @@ def test_a_thick_oil_against_the_second_solver(share, tolerance):
 
 
 @pytest.mark.parametrize("load, mu, alpha, speed, nodes", [
-    (3e5, 0.2, 2.4e-8, 5.0, 400), pytest.param(1e5, 0.04, 3.5e-8, 1.0, 300, marks=pytest.mark.slow),
+    pytest.param(3e5, 0.2, 2.4e-8, 5.0, 400, marks=pytest.mark.slow), pytest.param(1e5, 0.04, 3.5e-8, 1.0, 300, marks=pytest.mark.slow),
     pytest.param(3e5, 0.2, 2.4e-8, 5.0, 800, marks=pytest.mark.slow), pytest.param(1e6, 0.2, 2.4e-8, 5.0, 400, marks=pytest.mark.slow)])
 def test_contacts_that_used_to_stop_and_steps_that_were_silent(load, mu, alpha, speed, nodes):
     call, kept = oil(mu, alpha, force_per_depth=load, wall_velocity=(speed, speed), node_count=nodes), []

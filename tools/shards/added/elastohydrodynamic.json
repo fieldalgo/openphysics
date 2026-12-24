@@ -1,8 +1,8 @@
 {
  "durations": {
   "seconds": {
-   "tests/galerkin/test_elastohydrodynamic.py": 51.7,
-   "tests/galerkin/test_elastohydrodynamic_point.py": 48.4
+   "tests/galerkin/test_elastohydrodynamic.py": 34.1,
+   "tests/galerkin/test_elastohydrodynamic_point.py": 19.4
   }
  },
  "slow_tests": {
@@ -18,8 +18,8 @@
    "tests/galerkin/test_elastohydrodynamic_point.py::test_the_registered_criteria_not_met": 89.1
   },
   "other_tests_seconds": {
-   "tests/galerkin/test_elastohydrodynamic.py": 172.3,
-   "tests/galerkin/test_elastohydrodynamic_point.py": 280.0
+   "tests/galerkin/test_elastohydrodynamic.py": 190.0,
+   "tests/galerkin/test_elastohydrodynamic_point.py": 310.0
   },
   "left_sharing_work": {
    "tests/galerkin/test_elastohydrodynamic_point.py::test_p13_over_the_grids": 14.1,
