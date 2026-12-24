@@ -34,6 +34,9 @@ CANTILEVER = {"openphysics": "0.3", "name": "cantilever",
 ACCEPTED = copy.deepcopy(CANTILEVER)
 ACCEPTED["materials"]["rubber"]["poisson_ratio"] = {"value": 0.495,
                                                      "accept": {"W-MAGNITUDE": "a nearly incompressible model rubber"}}
+#: the runs of these P1 cantilevers also raise W-P1-LOCKING (a run warning); where it is not the subject it is accepted
+LOCKING = "P1 locking is not what this test checks"
+ACCEPTED["physics"]["beam"]["accept"] = {"W-P1-LOCKING": LOCKING}
 E = {"name": "E", "path": "materials.rubber.youngs_modulus", "lower": "1 MPa", "upper": "30 MPa", "start": "5 MPa"}
 
 THIN_GAS = {"openphysics": "0.3", "name": "thin gas",
@@ -86,7 +89,8 @@ def check_unacknowledged(result, code, path, name):
     assert w["runs"] == result.evaluations and w["message"]
     assert result.as_dict()["run_warnings"] == result.run_warnings
     line = next(x for x in result.report().splitlines() if x.lstrip().startswith(f"{name} = "))
-    assert "interval [" in line and f"(unacknowledged in the last run: {code})" in line
+    assert "interval [" in line and "(unacknowledged in the last run: " in line
+    assert code in line.split("(unacknowledged in the last run: ")[1].split(")")[0].split(", ")
     assert line.index("interval [") < line.index(code)
     assert any(code in x and path in x for x in result.report().splitlines() if "run warning" in x)
 
@@ -187,6 +191,8 @@ def test_f23d_f24c_the_reviews_lost_warnings_are_carried_and_strict_refuses_them
     spec, document = case()
     result = fit(spec, model=document)
     check_unacknowledged(result, code, path, name)
+    if name == "E":                                   # the 1 mm P1 bar locks: its runs now say so as well
+        check_unacknowledged(result, "W-P1-LOCKING", "mesh.element_size", name)
     assert MESH_WORDS in result.interval_note
     runs = []
     with pytest.raises(FitError) as caught:
@@ -233,7 +239,9 @@ def test_f33_a_fit_of_the_poisson_ratio_recovers_it():
 def test_f23_a_warning_only_some_runs_give_is_not_marked_as_the_last_runs():
     # nu fitted from 0.495 (W-MAGNITUDE) down to the data's 0.3 (no warning): the start's runs warn, the last does not
     nu = {"name": "nu", "path": "materials.rubber.poisson_ratio", "lower": 0.25, "upper": 0.499, "start": 0.495}
-    result = fit({"parameters": [nu], "data": cantilever_rows(CANTILEVER_03)}, model=CANTILEVER)
+    model = copy.deepcopy(CANTILEVER)
+    model["physics"]["beam"]["accept"] = {"W-P1-LOCKING": LOCKING}
+    result = fit({"parameters": [nu], "data": cantilever_rows(CANTILEVER_03)}, model=model)
     assert result.status == "converged" and abs(result.parameters[0]["value"] - 0.3) < 1e-3
     (w,) = [w for w in result.run_warnings if w["code"] == "W-MAGNITUDE"]
     assert w["last_run"] is False and 0 < w["runs"] < result.evaluations

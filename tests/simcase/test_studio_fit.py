@@ -709,9 +709,11 @@ def test_f23_page_the_record_carries_the_run_warning_and_the_page_shows_it_besid
     assert status["status"] == "done" and record["fit"]["status"] == "converged"
     (w,) = [w for w in record["fit"]["run_warnings"] if w["code"] == "W-MAGNITUDE"]
     assert w["acknowledged"] is None and w["last_run"] is True
-    assert record["fit"]["interval_note"] and "unacknowledged in the last run: W-MAGNITUDE" in record["report"]
+    # the P1 runs also raise W-P1-LOCKING (stiff linear triangles), a warning of the run
+    words = "unacknowledged in the last run: W-MAGNITUDE, W-P1-LOCKING"
+    assert record["fit"]["interval_note"] and words in record["report"]
     shown = c.page({"action": "view", "record": record})
-    assert shown["rows"][0]["runWarning"] == "unacknowledged in the last run: W-MAGNITUDE"
+    assert shown["rows"][0]["runWarning"] == words
     assert any("W-MAGNITUDE" in line for line in shown["warnings"]) and shown["note"] == record["fit"]["interval_note"]
 
 
