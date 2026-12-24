@@ -41,14 +41,21 @@ thermal = solve_steady_heat_3d(
 
 The system is factorized directly, as a symmetric positive definite one (the ordering of the 3D heat and electrostatic solves). A
 `joule.steady3d` document of 73,955 nodes takes about 20 s and 1.1 GiB on one thread, and the work grows roughly with the square of the node
-count. A conductor surrounded by a far poorer medium, without a terminal of its own, may be refused by the power balance from a ratio
-of 2e5 on: a cube inside a cube with 6, 12 and 18 elements along its edge was solved up to 1e5, refused at 3e5, and above that rounding decides.
+count. 
+### Conductors that no terminal touches
 
-The symmetric factor replaced one with partial pivoting (2026-12-24), under the registered criterion that every problem that one solved
-is still solved: registered, not met. Of 1,600 random boxes with conductivity ratios up to 1e14, 4 on one processor type and 6 on another are
-now refused that were solved correctly before, and 5 on each are solved that were refused. The cause is the power balance's limit of 1e-10: these
-problems lie at it, and rounding decides on which side. Where both answer, the largest errors are the same. Next action: none
-planned.
+Inside a good conductor in a poor medium the potential differences are smaller than the rounding of the potential, and a current or a
+power computed from the potential loses its digits. When the free residual or the power balance refuses such a solution, it is corrected with the
+same factor from the residual of the potential differences. The corrections are kept apart from the potential, and the field, the currents and the
+power come from the differences of all of them. A solution that is not refused is returned as it is.
+
+A cube, two cubes and a plate inside a cube of 6, 12 and 18 elements an edge are solved up to a conductivity ratio of 1e12, with potentials and
+terminal currents within 1e-10 of a reference in extended precision and the current density in the conductor within 2e-9. At 1e13, 11 of
+the 12 are solved, at 1e14 6, and from 1e15 on they are refused, as the corrections then no longer lower the residual. Of 1,600 random boxes with ratios up to 1e14, 24 are refused instead of 284.
+
+The current density inside a good conductor can still be wrong where nothing is refused, when the conductor carries too small a part of
+the power for the balance to see it: by more than 1e-6 in 19 and by more than 10 % in 3 of 931 other random boxes that were solved without a correction,
+with ratios up to 1e14. Their terminal currents and power were right.
 
 ### Solving by iteration
 
@@ -60,8 +67,7 @@ the result says what was done. `None`, the default, factorizes at every size.
 
 On 27 problems of 17,000 to 46,000 nodes (conductivity ratios up to 1e12 in series and side by side, layers down to 1/400 of the thickness, a via, a 40:1 wire,
 conductors without a terminal) both iterations solve what the factorization solves, with potentials within 1e-10 of the voltage and currents
-within 9e-11. A conductor without a terminal in a medium 1e6 times poorer is solved by both where the factorization is refused; other such
-conductors from 1e6 on are refused by all three.
+within 9e-11.
 
 ### Terminal currents and power
 

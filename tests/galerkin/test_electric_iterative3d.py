@@ -63,10 +63,19 @@ def test_the_factorization_decides_when_the_iteration_does_not(direct, monkeypat
     assert same_bits(result, direct) and result.solver_path["factorized"]
 
 
+def test_a_conductor_that_no_terminal_touches_is_corrected_with_the_iteration():
+    pytest.importorskip("pyamg")
+    direct, amg = solved(n=24, ratio=1e8, island=True), solved(n=24, ratio=1e8, island=True, preconditioner="amg")
+    assert not amg.solver_path["factorized"]
+    for name in ("electric_potential", "current_density"):
+        one, other = getattr(amg, name), getattr(direct, name)
+        assert np.max(np.abs(one - other)) <= 1e-8 * np.max(np.abs(other))
+
+
 def test_what_is_refused_stays_refused():
     for preconditioner in (None, "diagonal"):
         with pytest.raises(ValueError, match="power balance"):
-            solved(n=24, ratio=1e12, island=True, preconditioner=preconditioner)
+            solved(n=24, ratio=1e16, island=True, preconditioner=preconditioner)
     for value in ("ilu", 1, True):
         with pytest.raises(ValueError, match="preconditioner must be"):
             solved(n=2, preconditioner=value)

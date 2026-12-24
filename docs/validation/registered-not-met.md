@@ -943,13 +943,6 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "The advice stays at 257 nodes both ways"
   - **Impact:** Elastohydrodynamic lubrication: the point contact: not established: "on that grid every contact still more than 3 % off warns"
 
-### [electric_steady3d.md](../packages/galerkin/electric_steady3d.md)
-
-- **Item** ([Steady 3D DC electric conduction](../packages/galerkin/electric_steady3d.md#steady-3d-dc-electric-conduction)): The symmetric factor replaced one with partial pivoting (2026-12-24), under the registered criterion that every problem that one solved is still solved: registered, not met. Of 1,600 random boxes with conductivity ratios up to 1e14, 4 on one processor type and 6 on another are now refused that were solved correctly before, and 5 on each are solved that were refused. The cause is the power balance's limit of 1e-10: these problems lie at it, and rounding decides on which side. Where both answer, the largest errors are the same. Next action: none planned.
-  - **Cause:** "The cause is the power balance's limit of 1e-10: these problems lie at it, and rounding decides on which side."
-  - **Next action:** "Next action: none planned."
-  - **Impact:** Steady 3D DC electric conduction: not established: "every problem that one solved is still solved"
-
 ### [electrochemistry.md](../packages/galerkin/electrochemistry.md)
 
 - **Item** ([Formulation](../packages/galerkin/electrochemistry.md#formulation)): - **Iterations of the new start and the rounding floor: registered, not met.** "No call takes more iterations" holds for the calls above only. In the porous electrode tests, `test_ep6b_manufactured_three_ions` takes 3 → 4 iterations in each of its five steady calls (the start; results within 1.58e-10 relative), and `test_ep2_tafel_limit` at 1.0 takes 14 → 17 and 11 → 18 (the rounding floor; within 9.8e-13); `test_ep4_current_split_and_conservation` changes by at most 1.0e-13 in the same iterations. In ep2 the floor raises the scale that also weights the line search, which then accepts shorter steps while the iterate is far from the solution; the stopping test does not delay the stop. Weighting the line search by the rows' own scales instead stopped two other cells at their first iteration, so the line search was not changed.
