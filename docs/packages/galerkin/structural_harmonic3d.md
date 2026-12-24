@@ -115,6 +115,9 @@ down to 1e−5 beside it, against the same mesh with element forces in 80-bit ar
 - **registered, not met**: no refusal up to 1000 thicknesses and 1e−4 or more from the resonance on ten-node tetrahedra; 20 of 205 undamped
   solves from 168 thicknesses on are "numerically singular". On linear tetrahedra there is none.
 - **registered, not met**: no error more than 10 times its estimate; one of 1.6e−7 with an estimate of 8.1e−9.
+- **registered, not met**: at most 10 % more time for a frequency without a correction. At 5,535 unknowns it took 10 to 21 % more, at
+  14,739 on linear tetrahedra 8 to 9 %, at 10,125 on ten-node ones it was within the scatter of 3 %: the added solve and element
+  forces are a smaller part of a larger factorization.
 
 The two answers above 1e−6, at 3500 and 3900 thicknesses and 1e−5 from the resonance, are the rounding of the element stresses
 themselves, multiplied by the resonance. The check that the factorization is unique counts the rounding of the assembled matrices, which is larger for ten-node tetrahedra;
@@ -133,7 +136,7 @@ found.frequency, found.displacement_amplitude                    # Hz, and the l
 
 It finds the 20 lowest modes, takes the one between the frequencies that would move most on its own, and solves the harmonic problem
 at that frequency, so the amplitude is that of the whole body. Without damping it has no limit and is `None`. The search takes about as
-long as two frequencies of the response. `searched_to` tells how far up it went when that is short of the last frequency. Told when the
+long as two frequencies of the response from about 5,000 unknowns on, and up to 7 on a small mesh of linear tetrahedra. `searched_to` tells how far up it went when that is short of the last frequency. Told when the
 amplitude is 10 % above the largest of the sweep, it missed none of 1,300 sweeps that were more than 10 % low and named none of 811
 that were within 2 % (new boxes, 3 to 50 frequencies, 0.2 to 10 % damping). A frequency every 0.8 ζ f around a peak shows it within
 7 %, with ζ the damping ratio there. A `mechanics.harmonic3d` document does this by itself

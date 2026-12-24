@@ -93,10 +93,14 @@ the solution itself, weighted by displacement. On a bar with a step load it read
   is also given with more than 10 steps per period, in other words, when the lag puts the displacement at a given time off by more
   than 20 % of the largest one (`history_error`, an estimate, 1.4 times the true error in the median). The largest displacement is right then: in 151 such
   runs it was within 3.2 %. The estimate takes the lag of each step at the period of the motion and the amplitude that damping has left. Of 620
-  new runs that were off by more than 20 % one stayed silent, and 5 of 372 within 10 % were told (2026-12-24). It is
+  new runs that were off by more than 20 % one stayed silent, and 5 of 372 within 10 % were told (2026-12-24); those were boxes under a step load. It is
   not made for a load that varies in time, which the motion can follow without a lag.
+- **registered, not met**: at most 5 % of the histories off by more than 20 % stay silent. In an independent check on bodies in which several
+  modes mix (angles, plates held on two edges, a bar with a heavy tip, frames; step loads, releases and initial velocities) 67 of 962
+  did (7 %), under step loads 20 of 273, off by up to 33 %. None of 170 within 10 % was told. The estimate has one period for the whole motion.
 - `time_step` on the warning is the longest step advised: 20 per period, or fewer seconds where the history should come within about 10 %. It is an
-  estimate: solved again with it, 185 late runs came within 7 % in the median and 27 % at worst. Halve it once and compare.
+  estimate: solved again with it, 185 late runs of the boxes came within 7 % in the median and 27 % at worst, and 247 of the other bodies under step
+  loads within 14 % and 36 %, 57 of them still off by more than 20 % and mostly without a warning. Halve it once and compare.
 - **Support reactions can miss their peak without a warning.** Faster modes set them than the displacement, by which the period is
   weighted: of 246 runs whose largest reaction was off by more than 10 %, 60 were silent, by up to 39 % in another sample. Halve the step once and
   compare when they matter.
