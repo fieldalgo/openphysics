@@ -13,11 +13,12 @@ from dataclasses import dataclass, field
 from types import MappingProxyType
 
 import numpy as np
+from scipy.spatial import cKDTree
 
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
 from ._quadratic_bulk3d import tet10_basis
 from .core.checks import finite_scalar, real_array
-from .coupling.transfer3d import Source, TransferRefused, boundary_faces, evaluate_at
+from .coupling.transfer3d import Source, SourceIndex, TransferRefused, boundary_faces, evaluate_at
 from .elasticity3d import Elasticity3DResult, solve_elasticity_3d
 from .mesh3d import Mesh3D
 from .quadratic_mesh3d import QuadraticMesh3D
@@ -31,6 +32,14 @@ NO_TRACTION = 1e-12
 #: relative difference on a cut above which the solve warns: in 18 development cases (a twisted cantilever, stress near its middle) all
 #: submodels within 5 % of a fine solution stayed below 0.27 and all with 50 % error or more exceeded 0.9
 CUT_WARNING = 0.3
+#: relative difference of a material constant of both models behind a cut that counts as another material
+OTHER_MATERIAL = 1e-3
+#: relative difference between the stored flux of a global heat result and that of its temperature on the given mesh
+OTHER_MESH = 1e-6
+#: a free face has global material in front of it when this part of a global element's edge ahead of it is inside
+AHEAD = 0.25
+#: a face is held when the squared part of its normal along held components is at least this
+HELD_ACROSS = 0.1
 _CENTROID = np.full(4, 0.25)
 _LIMITS = ("It is not an error bound: it mixes a cut too near the detail, a coarse global mesh and a coarse local mesh, and it "
            "does not show how much of the difference reaches the result of interest. A cut that is too near can stay unnoticed: move "
@@ -39,7 +48,7 @@ _LIMITS = ("It is not an error bound: it mixes a cut too near the detail, a coar
 
 
 class SubmodelCutWarning(RuntimeWarning):
-    """The local and the global model disagree strongly on a cut."""
+    """The local and the global model disagree on a cut, in their load or their material, or a free local face lies inside the global body."""
 
 
 @dataclass(frozen=True, eq=False)
@@ -87,7 +96,7 @@ class CutHeat3D(ResultSurface):
                               "reaction_heat_rate": "W"})
 
 
-def _summary(cuts, name, nodes_outside, largest):
+def _summary(cuts, name, nodes_outside, largest, inside):
     differences = {tag: getattr(cut, name) for tag, cut in cuts.items()}
     known = {tag: value for tag, value in differences.items() if not np.isnan(value)}
     if known:
@@ -97,19 +106,23 @@ def _summary(cuts, name, nodes_outside, largest):
         text = f"No cut carries a load, so the {name.replace('_', ' ')} is undefined."
     if nodes_outside:
         text += f" {nodes_outside} cut node(s) outside the global mesh took its nearest boundary value, up to {largest:.3g} m away."
+    if inside:
+        text += f" Free faces inside the global body: {', '.join(map(repr, inside))}."
     return text
 
 
 @dataclass(frozen=True, eq=False)
 class SubmodelElasticity3DResult(ResultSurface):
     """The local solution ``local``, the comparison per cut face tag ``cuts`` and over all of them ``total``, and the cut nodes that
-    lay outside the global mesh within the given limit: their number and largest distance. ``global_result`` is the given one."""
+    lay outside the global mesh within the given limit: their number and largest distance. ``free_faces_inside`` names the local face tags
+    with free faces inside the global body that ``detail_faces`` does not list. ``global_result`` is the given one."""
 
     local: Elasticity3DResult
     cuts: Mapping
     total: CutTraction3D
     nodes_outside: int
     largest_outside_distance: float
+    free_faces_inside: tuple
     global_result: Elasticity3DResult = field(repr=False)
 
     BASIS = "3d"
@@ -117,7 +130,7 @@ class SubmodelElasticity3DResult(ResultSurface):
 
     def summary(self):
         """The largest relative traction difference on a cut, and what it cannot show."""
-        return _summary(self.cuts, "relative_traction_difference", self.nodes_outside, self.largest_outside_distance)
+        return _summary(self.cuts, "relative_traction_difference", self.nodes_outside, self.largest_outside_distance, self.free_faces_inside)
 
 
 @dataclass(frozen=True, eq=False)
@@ -129,21 +142,22 @@ class SubmodelSteadyHeat3DResult(ResultSurface):
     total: CutHeat3D
     nodes_outside: int
     largest_outside_distance: float
+    free_faces_inside: tuple
 
     BASIS = "3d"
     UNITS = MappingProxyType({"largest_outside_distance": "m"})
 
     def summary(self):
         """The largest relative heat flux difference on a cut, and what it cannot show."""
-        return _summary(self.cuts, "relative_heat_flux_difference", self.nodes_outside, self.largest_outside_distance)
+        return _summary(self.cuts, "relative_heat_flux_difference", self.nodes_outside, self.largest_outside_distance, self.free_faces_inside)
 
 
-def _warn(cuts, name, advice):
+def _warn(cuts, name, advice, more):
     high = {tag: getattr(cut, name) for tag, cut in cuts.items() if getattr(cut, name) > CUT_WARNING}
     if high:
         listed = ", ".join(f"{tag!r} {value:.2g}" for tag, value in high.items())
         warnings.warn(f"the {name.replace('_', ' ')} exceeds {CUT_WARNING:g} on: {listed}. The local result may be no better than the global "
-                      f"one: refine the global mesh or move the cut away{advice}", SubmodelCutWarning, stacklevel=3)
+                      f"one: refine the global mesh or move the cut away{advice}{more()}", SubmodelCutWarning, stacklevel=3)
 
 
 def _linear(mesh):
@@ -164,7 +178,7 @@ def _locate(source, points, limit, what, where, advice):
 class _Cut:
     """The cut faces of a local mesh and their place in the global one."""
 
-    def __init__(self, mesh, cut_faces, global_mesh, limit, loads):
+    def __init__(self, mesh, cut_faces, global_mesh, limit, loads, detail_faces):
         for name, value in (("mesh", mesh), ("global_mesh", global_mesh)):
             if not isinstance(value, (Mesh3D, QuadraticMesh3D)):
                 raise TypeError(f"{name} must be a galerkin.Mesh3D or a QuadraticMesh3D")
@@ -183,7 +197,12 @@ class _Cut:
             for name, data in loads.items():
                 if isinstance(data, Mapping) and tag in data:
                     raise ValueError(f"{name} on the cut face {tag!r}: the global solution prescribes that face")
+        detail = () if detail_faces is None else (detail_faces,) if isinstance(detail_faces, str) else detail_faces
+        if not isinstance(detail, (tuple, list)) or any(not isinstance(t, str) or t not in mesh.tagged_faces or t in tags for t in detail):
+            raise ValueError("detail_faces must be exterior face tags of the local mesh that are not cut faces")
         self.mesh, self.linear, self.tags = mesh, _linear(mesh), tuple(tags)
+        #: tags that need no warning when they lie inside the global body
+        self.known = {*tags, *detail, *(tag for data in loads.values() if isinstance(data, Mapping) for tag in data)}
         self.nodes = {tag: np.unique(mesh.tagged_faces[tag]) for tag in tags}
         self.all_nodes = np.unique(np.concatenate(list(self.nodes.values())))
         # Regions are dropped: the field is continuous across them, and a cut node on an interface may take either side.
@@ -228,6 +247,52 @@ class _Cut:
         points = self.linear.nodes[self.linear.tets[self.owner]].mean(axis=1)
         return (self.owner, np.tile(_CENTROID, (len(points), 1))), self.locate(points, "comparison points")[:2]
 
+    def warn_free_faces(self, held):
+        """Tags of the other local faces that carry no load, are not held and have global material in front of them. ``held`` (nodes, 3) marks
+        held components; those along a face do not hold it."""
+        base, inside = self.source.mesh, []
+        index = SourceIndex(base)
+        for tag, faces in self.linear.tagged_faces.items():
+            if tag in self.known or not len(faces):
+                continue
+            faces = np.asarray(faces)
+            corners = self.linear.nodes[faces]
+            normal = np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0])
+            normal /= np.linalg.norm(normal, axis=1, keepdims=True)
+            free = np.sum(normal ** 2 * held[faces].all(axis=1), axis=1) < HELD_ACROSS
+            middle, normal = corners[free].mean(axis=1), normal[free]
+            if not len(middle):
+                continue
+            tet = index.locate(middle).tet
+            middle, normal, tet = middle[tet >= 0], normal[tet >= 0], tet[tet >= 0]
+            p = base.nodes[base.tets[tet]]
+            size = np.abs(np.linalg.det(p[:, 1:] - p[:, :1])) ** (1 / 3)
+            if len(middle) and np.any(index.locate(middle + AHEAD * size[:, None] * normal).tet >= 0):
+                inside.append(tag)
+        if inside:
+            warnings.warn(f"local faces inside the global body are neither cut, loaded nor held: {', '.join(map(repr, inside))}. If the piece was cut "
+                          "out there, add them to cut_faces; if they belong to a detail that the global model lacks, name them in detail_faces",
+                          SubmodelCutWarning, stacklevel=3)
+        return tuple(inside)
+
+    def warn_material(self, name, local, other):
+        """Warn when a constant of the material behind the cut differs: (face, ...) values of the two models."""
+        axes = tuple(range(1, local.ndim))
+        change = np.abs(local - other).max(axis=axes) / np.abs(other).max(axis=axes) if axes else np.abs(local / other - 1)
+        differs = change > OTHER_MATERIAL
+        if np.any(differs):
+            tags = ", ".join(repr(tag) for i, tag in enumerate(self.tags) if np.any(differs & (self.of_tag == i)))
+            warnings.warn(f"the {name} behind the cut differs from that of the global model by up to {change.max():.3g} (relative) on {tags}: "
+                          "both models need the same material there", SubmodelCutWarning, stacklevel=3)
+
+    def jump_advice(self):
+        """A hint for global meshes with a crack or an open joint: separate nodes at one position."""
+        nodes = self.source.mesh.nodes[np.unique(boundary_faces(self.source.mesh)[0])]
+        if not cKDTree(nodes).query_pairs(1e-9 * np.ptp(nodes, axis=0).max()):
+            return ""
+        return ("; the global mesh has separate nodes at one position, as at a crack or an open joint: its displacement jumps there, and a cut that "
+                "crosses it takes the value of one side only, so lead the cut around it")
+
     def face(self):
         """As ``behind`` for the three integration points of every cut face, face after face."""
         return ((np.repeat(self.owner, 3), self.on_face.reshape(-1, 4)),
@@ -243,10 +308,20 @@ def _relative_difference(area, local, other, largest):
     return float(np.sqrt(np.sum(area[:, None] * (local - other) ** 2) / np.sum(area)) / size)
 
 
-def _flux_field(result, mesh):
+def _moduli(space, tets):
+    """(n, 6, 6) elasticity tensors of tetrahedra on engineering strains."""
+    if space.tensor is not None:
+        return space.tensor[tets]
+    tensor = np.zeros((len(tets), 6, 6))
+    tensor[:, :3, :3] = space.lame[tets][:, None, None]
+    tensor[:, np.arange(6), np.arange(6)] += np.outer(space.shear[tets], [2, 2, 2, 1, 1, 1])
+    return tensor
+
+
+def _flux_field(result, mesh, *, recompute=False):
     """-k grad T of a heat result of either element order, at (tetrahedron, barycentric coordinates)."""
     quadratic = _quadratic_mesh(result)
-    if quadratic is None:
+    if quadratic is None and not recompute:
         return lambda tet, bary: result.heat_flux[tet]
     conductivity = np.asarray(result.thermal_conductivity)
 
@@ -254,6 +329,9 @@ def _flux_field(result, mesh):
         corners = mesh.nodes[mesh.tets[tet]]
         inverse = np.linalg.inv(corners[:, 1:] - corners[:, :1])
         gradients = np.concatenate([-inverse.sum(axis=2)[:, :, None], inverse], axis=2).swapaxes(1, 2)
+        if quadratic is None:
+            nodal = result.temperature[mesh.tets[tet]]
+            return -conductivity[tet, None] * np.einsum("nai,na->ni", gradients, nodal - nodal[:, :1])
         nodal = result.full_temperature[quadratic.tets[tet]]
         slope = np.einsum("nak,nki,na->ni", tet10_basis(bary)[1], gradients, nodal - nodal[:, :1])
         return -conductivity[tet, None] * slope
@@ -272,7 +350,7 @@ def _von_mises(stress):
 
 def solve_submodel_elasticity_3d(mesh, *, cut_faces, global_mesh, global_result, youngs_modulus, poisson_ratio,
                                  prescribed_displacement=None, traction=None, body_force_density=None,
-                                 outside_distance_limit=None):
+                                 outside_distance_limit=None, detail_faces=None):
     """Solve a local model whose cut faces take the displacement of a global solution.
 
     ``mesh`` is the local mesh in the position of the global one, a ``Mesh3D`` or a straight-sided ``QuadraticMesh3D`` in metres;
@@ -282,7 +360,10 @@ def solve_submodel_elasticity_3d(mesh, *, cut_faces, global_mesh, global_result,
 
     A cut node outside the global mesh is refused unless it is within ``outside_distance_limit`` (m, default 0) of it; it then
     takes the displacement of the nearest boundary point. The result compares the tractions of both models on each cut;
-    a relative difference above 0.3 gives a ``SubmodelCutWarning``.
+    a relative difference above 0.3 gives a ``SubmodelCutWarning``. So does another material behind a cut, and a local face inside the global
+    body that is neither cut, loaded nor held: name the faces of a detail that the global model lacks in ``detail_faces``.
+
+    ``global_result`` must be free of thermal strain, which this local model does not have.
     """
     for name, value in (("youngs_modulus", youngs_modulus), ("poisson_ratio", poisson_ratio),
                         ("prescribed_displacement", prescribed_displacement), ("body_force_density", body_force_density)):
@@ -290,12 +371,18 @@ def solve_submodel_elasticity_3d(mesh, *, cut_faces, global_mesh, global_result,
     refuse_tagged_text("traction", traction)
     if not isinstance(global_result, Elasticity3DResult) or global_result.stress_field is None:
         raise TypeError("global_result must be the Elasticity3DResult of a solve on global_mesh")
-    cut = _Cut(mesh, cut_faces, global_mesh, outside_distance_limit, {"traction": traction})
+    solved = global_result.stress_field
+    if solved.expansion is not None or solved.temperature_delta is not None:
+        raise ValueError("global_result holds thermal strain, which would turn into stress in the local model: submodels of thermoelastic "
+                         "solutions are not supported")
+    cut = _Cut(mesh, cut_faces, global_mesh, outside_distance_limit, {"traction": traction}, detail_faces)
     field = real_array(global_result.displacement, "global_result.displacement")
     base = _linear(global_mesh)
     if field.shape != global_mesh.nodes.shape or len(global_result.stress) != base.num_tets:
         raise ValueError(f"global_result belongs to another mesh: it has {len(field)} nodes and {len(global_result.stress)} tetrahedra, "
                          f"global_mesh has {global_mesh.num_nodes} and {base.num_tets}")
+    if not (np.array_equal(solved.mesh.nodes, base.nodes) and np.array_equal(solved.space.tets, global_mesh.tets)):
+        raise ValueError("global_result belongs to another mesh: its nodes or tetrahedra differ from those of global_mesh")
     values, outside, largest = cut.boundary_values(field, global_mesh.tets)
     prescribed = {(int(node), axis): float(value[axis]) for node, value in zip(cut.all_nodes, values) for axis in range(3)}
     if prescribed_displacement is not None:
@@ -305,11 +392,16 @@ def solve_submodel_elasticity_3d(mesh, *, cut_faces, global_mesh, global_result,
     local = solve_elasticity_3d(mesh, youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio,
                                 prescribed_displacement=prescribed, traction=traction, body_force_density=body_force_density)
 
-    fields = local.stress_field, global_result.stress_field
-    stress = [solved.stress_at(*place) for solved, place in zip(fields, cut.behind())]
+    fields, places = (local.stress_field, solved), cut.behind()
+    stress = [each.stress_at(*place) for each, place in zip(fields, places)]
+    cut.warn_material("elastic material", *(_moduli(each.space, place[0]) for each, place in zip(fields, places)))
+    held = np.zeros((mesh.num_nodes, 3), dtype=bool)
+    for node, axis in prescribed_displacement or {}:
+        held[node, axis] = True
+    inside = cut.warn_free_faces(held)
     inner, outer = (np.einsum("fij,fj->fi", s, cut.normal) for s in stress)
-    on_face = [np.einsum("fqij,fj->fqi", solved.stress_at(*place).reshape(-1, 3, 3, 3), cut.normal) * cut.area[:, None, None] / 3
-               for solved, place in zip(fields, cut.face())]
+    on_face = [np.einsum("fqij,fj->fqi", each.stress_at(*place).reshape(-1, 3, 3, 3), cut.normal) * cut.area[:, None, None] / 3
+               for each, place in zip(fields, cut.face())]
     equivalent = _von_mises(stress[0])
     highest = max(float(_von_mises(local.stress).max()), float(equivalent.max()))
     size = max(float(np.abs(s).max()) for s in (local.stress, *stress))
@@ -327,14 +419,14 @@ def solve_submodel_elasticity_3d(mesh, *, cut_faces, global_mesh, global_result,
 
     cuts = {tag: compare(cut.of_tag == i, cut.nodes[tag]) for i, tag in enumerate(cut.tags)}
     _warn(cuts, "relative_traction_difference", "" if base is not global_mesh else
-          "; the global mesh has linear tetrahedra, which are far too stiff in bending: try a QuadraticMesh3D")
+          "; the global mesh has linear tetrahedra, which are far too stiff in bending: try a QuadraticMesh3D", cut.jump_advice)
     return SubmodelElasticity3DResult(local, MappingProxyType(cuts), compare(cut.of_tag >= 0, cut.all_nodes), outside, largest,
-                                      global_result)
+                                      inside, global_result)
 
 
 def solve_submodel_steady_heat_3d(mesh, *, cut_faces, global_mesh, global_result, thermal_conductivity,
                                   prescribed_temperature=None, heat_source_density=None, inward_heat_flux=None,
-                                  convection=None, outside_distance_limit=None):
+                                  convection=None, outside_distance_limit=None, detail_faces=None):
     """Solve steady heat conduction in a local model whose cut faces take the temperature of a global solution.
 
     ``mesh`` is a ``Mesh3D``, or a straight-sided ``QuadraticMesh3D`` for a local solve of element order 2 (node numbers are then
@@ -348,7 +440,7 @@ def solve_submodel_steady_heat_3d(mesh, *, cut_faces, global_mesh, global_result
     if not isinstance(global_result, SteadyHeat3DResult):
         raise TypeError("global_result must be the SteadyHeat3DResult of a solve on global_mesh")
     cut = _Cut(mesh, cut_faces, global_mesh, outside_distance_limit,
-               {"inward_heat_flux": inward_heat_flux, "convection": convection})
+               {"inward_heat_flux": inward_heat_flux, "convection": convection}, detail_faces)
     base = _linear(global_mesh)
     if len(global_result.temperature) != base.num_nodes or len(global_result.heat_flux) != base.num_tets:
         raise ValueError(f"global_result belongs to another mesh: it has {len(global_result.temperature)} nodes and "
@@ -358,6 +450,12 @@ def solve_submodel_steady_heat_3d(mesh, *, cut_faces, global_mesh, global_result
         field, tets = real_array(global_result.temperature, "global_result.temperature"), base.tets
     else:
         field, tets = np.asarray(global_result.full_temperature, dtype=float), quadratic.tets
+    # A linear result does not keep its mesh; its flux must be that of its temperature on the given one.
+    stored = global_result.heat_flux
+    again = _flux_field(global_result, base, recompute=True)(np.arange(base.num_tets), np.tile(_CENTROID, (base.num_tets, 1)))
+    if (quadratic is not None and not np.array_equal(quadratic.linear_mesh.tets, base.tets)
+            or np.max(np.abs(again - stored)) > OTHER_MESH * np.max(np.abs(stored)) + NO_TRACTION * np.max(np.abs(again))):
+        raise ValueError("global_result belongs to another mesh: on global_mesh its temperature does not give its heat flux")
     values, outside, largest = cut.boundary_values(field, tets)
     prescribed = {int(node): float(value) for node, value in zip(cut.all_nodes, values)}
     if prescribed_temperature is not None:
@@ -371,7 +469,14 @@ def solve_submodel_steady_heat_3d(mesh, *, cut_faces, global_mesh, global_result
 
     fields = (_flux_field(local, cut.linear), _flux_field(global_result, base))
     # Positive into the local model, as reactions are.
-    inner, outer = (-np.einsum("fi,fi->f", flux(*place), cut.normal) for flux, place in zip(fields, cut.behind()))
+    places = cut.behind()
+    inner, outer = (-np.einsum("fi,fi->f", flux(*place), cut.normal) for flux, place in zip(fields, places))
+    cut.warn_material("thermal conductivity", *(np.asarray(result.thermal_conductivity)[place[0]]
+                                                for result, place in zip((local, global_result), places)))
+    held = np.zeros((mesh.num_nodes, 3), dtype=bool)
+    for place in prescribed_temperature or {}:
+        held[mesh.tagged_faces[place] if isinstance(place, str) else place] = True
+    inside = cut.warn_free_faces(held)
     on_face = [-np.einsum("fqi,fi->f", flux(*place).reshape(-1, 3, 3), cut.normal) * cut.area / 3
                for flux, place in zip(fields, cut.face())]
     size = max(float(np.abs(local.heat_flux).max()), float(np.abs(outer).max()))
@@ -383,8 +488,8 @@ def solve_submodel_steady_heat_3d(mesh, *, cut_faces, global_mesh, global_result
                          float(on_face[0][chosen].sum()), float(on_face[1][chosen].sum()), float(reaction[nodes].sum()))
 
     cuts = {tag: compare(cut.of_tag == i, cut.nodes[tag]) for i, tag in enumerate(cut.tags)}
-    _warn(cuts, "relative_heat_flux_difference", "")
-    return SubmodelSteadyHeat3DResult(local, MappingProxyType(cuts), compare(cut.of_tag >= 0, cut.all_nodes), outside, largest)
+    _warn(cuts, "relative_heat_flux_difference", "", cut.jump_advice)
+    return SubmodelSteadyHeat3DResult(local, MappingProxyType(cuts), compare(cut.of_tag >= 0, cut.all_nodes), outside, largest, inside)
 
 
 @dataclass(frozen=True, eq=False)

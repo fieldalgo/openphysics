@@ -35,6 +35,11 @@ print(fine.local.stress.shape)                                            # an o
 - Materials, supports and loads are those of [`solve_elasticity_3d`](elasticity3d.md) or [`solve_steady_heat_3d`](thermal3d.md). They apply to the piece
   only: **repeat every load and support that the global model has there.** A value you prescribe wins over the cut.
 - For quadratic heat, give the piece as a `QuadraticMesh3D`.
+- `detail_faces` names the free faces of a detail that the global model lacks, such as the surface of a new hole. Any other local face inside the
+  global body that is neither cut, loaded nor held gives a warning, because it is usually a forgotten cut.
+
+**Refused:** a global result with thermal strain, which would turn into stress in the piece, and a result that does not belong to `global_mesh`.
+**Warned about:** another elastic material or conductivity behind a cut than the global model has there.
 
 The piece may contain detail that the global model lacks, such as a hole or a fillet. The global model does not know that
 the detail makes the body softer, so the cut must then be farther away.
@@ -55,6 +60,9 @@ For every cut, `cuts[tag]` compares the traction t = σn of the two models at th
 sums the nodal reactions there. `stress_ratio` near 1 means that the highest stress lies at the cut. Heat has the same comparison for the
 normal heat flux and the heat rate. The difference is `nan` where neither model carries a traction, and infinite, with a
 warning, where only the global one does.
+
+A difference above 0.3 gives a `SubmodelCutWarning`. A cut that carries almost no traction can warn although the result is good: compare its `force` with the
+other cuts. If the global mesh has a crack or an open joint, the warning says so: a cut must not cross it, because the displacement jumps there.
 
 **This number is not an error bound.** It mixes a cut too near the detail, a coarse global mesh and a coarse local mesh, and it does not show how
 much of the difference reaches the stress you want.
@@ -124,7 +132,7 @@ that overrides a support, no warning, one submodel compared with itself. The tes
 
 ## Limits
 
-- Linear elasticity with isotropic materials and steady heat with the terms listed above. No thermal strain, contact or bonds.
+- Linear elasticity with isotropic materials and steady heat with the terms listed above. No thermal strain (refused in the global result), contact or bonds.
 - The coarse solution is not corrected: the piece does not act back on it.
 - A stress evaluated at the cut itself is no better than the global one.
 

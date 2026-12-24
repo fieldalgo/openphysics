@@ -20,13 +20,14 @@ from ._public import ResultSurface, refuse_tagged_text, refuse_text
 from ._quadratic_bulk3d import QuadraticBulk, applied_load
 from ._tetra_materials import region_property
 from .assembly3d import assemble_stiffness_3d as _assemble_stiffness_3d
+from ._cyclic3d import OpenCutWarning
 from .core.checks import finite_scalar, positive_integer, real_array
 from .core.quadrature import triangle_symmetric_rule
 from .mesh3d import Mesh3D
 from .quadratic_mesh3d import QuadraticMesh3D
 
 __all__ = ["CyclicElasticity3DResult", "CyclicModes3DResult", "CyclicSteadyHeat3DResult", "CyclicWheel3D",
-           "WheelHeatLoad3D", "WheelLoad3D", "solve_cyclic_elasticity_3d", "solve_cyclic_modes_3d",
+           "OpenCutWarning", "WheelHeatLoad3D", "WheelLoad3D", "solve_cyclic_elasticity_3d", "solve_cyclic_modes_3d",
            "solve_cyclic_steady_heat_3d"]
 
 #: a harmonic load below this fraction of the largest nodal load is rounding
@@ -293,7 +294,7 @@ def solve_cyclic_elasticity_3d(mesh, *, cut_faces, sector_count, rotation_axis, 
 
     ``mesh`` is a ``Mesh3D`` or a straight-sided ``QuadraticMesh3D`` in metres. ``cut_faces`` are the tags (low, high) of its two cut
     faces: the right-hand rotation by 360/N degrees about ``rotation_axis`` through ``position`` (m) takes low to high. Their nodes
-    and triangles must match. E (Pa), Poisson's ratio and the density (kg/m^3) are scalars or region mappings.
+    and triangles must match. Either may be a tuple of tags; an ``OpenCutWarning`` names faces outside them that also meet the next sector. E (Pa), Poisson's ratio and the density (kg/m^3) are scalars or region mappings.
 
     ``prescribed_displacement`` {(node, component): metres}, ``traction`` and ``body_force_density`` are those of
     ``solve_elasticity_3d`` on the meshed sector and repeat in every other sector, turned with it. ``angular_velocity`` (rad/s)
