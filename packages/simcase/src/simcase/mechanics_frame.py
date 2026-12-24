@@ -675,8 +675,13 @@ def _doc_length(block, mname):
 
 
 def _node_on_member(doc, block):
-    """``I-NODE-ON-MEMBER`` for each document node that lies inside a document member it is not an end of."""
+    """``W-NODE-ON-MEMBER`` for each document node that lies inside a document member it is not an end of
+    (``I-NODE-ON-MEMBER`` when the check is skipped)."""
     from physmat.units import Diagnostic
+
+    from .diagnostics import acknowledge
+    (entry,) = doc.data["physics"].values()
+    reason = (entry.get("accept") or {}).get("W-NODE-ON-MEMBER")
     names = list(block["nodes"])
     x = np.array([block["nodes"][n] for n in names], dtype=float)
     members = list(block["members"].items())
@@ -696,9 +701,11 @@ def _node_on_member(doc, block):
                                                                            * np.sqrt(length2))
         hit[[a, b]] = False
         for k in np.flatnonzero(hit):
-            found = Diagnostic("I-NODE-ON-MEMBER", f"{BLOCK}.nodes.{names[k]}",
-                               f"node {names[k]} lies on member {mname} but is not one of its ends; the member does "
-                               "not connect to it")
+            found = Diagnostic("W-NODE-ON-MEMBER", f"{BLOCK}.nodes.{names[k]}",
+                               f"node {names[k]} lies on member {mname} but is not one of its ends, so the member does "
+                               "not connect to it and passes it no force; to join them, end the member at the node "
+                               "and start another there")
+            found = found if reason is None else acknowledge(found, reason)
             if not any(dd.code == found.code and dd.message == found.message for dd in doc.diagnostics):
                 doc.diagnostics.append(found)
 
