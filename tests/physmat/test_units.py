@@ -1179,9 +1179,12 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-CONTACT-ROTATION of mechanics.contact3d (a body of a large-sliding run that turned or bent beyond the
     # small-strain limits): 308 and 207 until then.
     # W-PRESSURE-DROP-MESH of the conjugate heat kinds (a mean pressure without a limit): 309 and 208 until then.
-    assert len(codes) == 310
+    # small-strain limits): 285 and 187 until then.
+    # W-CONTACT-SURFACE-EDGE of mechanics.contact3d (a slave node beside its rigid surface, behind its continuation):
+    # 310 and 209 until then.
+    assert len(codes) == 311
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 59
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 209
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 210
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 42
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])

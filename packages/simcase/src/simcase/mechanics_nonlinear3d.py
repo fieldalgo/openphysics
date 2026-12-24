@@ -56,6 +56,10 @@ SLIDINGS = ("small", "large")
 RIGID_MARGIN = 2.0
 #: a body of a large-sliding run turned beyond the engine's rotation limits
 ROTATION_WARNING = "W-CONTACT-ROTATION"
+#: a slave node beside its rigid surface, behind the surface's continuation, at some row (after the solve)
+EDGE_WARNING = "W-CONTACT-SURFACE-EDGE"
+#: the border of a rigid surface's footprint counts as inside within this fraction of its size (barycentric for a cap)
+EDGE_TOLERANCE = 1e-9
 #: the cost bound of a large-sliding run (amendment 2): rows x (U^1.5 / 1e6 + F / 1e4), U the displacement unknowns,
 #: F the rigid facets of every pair, about the seconds of one Newton iteration of every row at one thread (measured:
 #: 1.25e-6 U^1.5 s on a plane, 1e-4 s more per cap facet, 3 to 5 iterations a row, friction 1.6 times)
@@ -1355,13 +1359,110 @@ def _contact_solve(doc, path, solve):
     from ._contact_checks import solve_contact
     from .diagnostics import acknowledge, forget
     from physmat.units import Diagnostic
-    forget(doc, "W-CONTACT-MISSED", "W-CONTACT-COARSE", ROTATION_WARNING)   # of an earlier run of this document
+    forget(doc, "W-CONTACT-MISSED", "W-CONTACT-COARSE", ROTATION_WARNING, EDGE_WARNING)   # of an earlier run
     solved, notes = solve_contact(solve, path, list(next(iter(doc.si["physics"].values()))["contact"]))
     accepted = (doc.data["physics"][path.split(".", 1)[1]].get("accept")) or {}
     for note in notes:
         found = Diagnostic(*note)
         doc.diagnostics.append(found if accepted.get(found.code) is None else acknowledge(found, accepted[found.code]))
     return solved
+
+
+def _beside(points, nodes, tri, shape, entry, motion, extent, active):
+    """Mask of ``points`` (current slave positions) beside a rigid surface moved by ``motion`` and on or behind its
+    continuation (see EDGE_WARNING): outside the footprint of its facets grown by EDGE_TOLERANCE, and at a signed
+    distance to the whole plane or sphere of at most EDGE_TOLERANCE of the component's extent, or ``active`` (a node
+    the row has in contact sits on the continuation within the solve's tolerance, not within EDGE_TOLERANCE)."""
+    q = np.asarray(points, dtype=float) - np.asarray(motion, dtype=float)
+    out = np.zeros(len(q), dtype=bool)
+    if shape == "rigid_plane":
+        p0 = np.array([float(v) for v in entry["point"]])
+        n = np.array([float(v) for v in entry["normal"]])
+        n /= np.linalg.norm(n)
+        behind = ((q - p0) @ n <= EDGE_TOLERANCE * extent) | active
+        e1, e2 = _orthonormal(n)
+        a, b = nodes @ e1, nodes @ e2
+        grow = EDGE_TOLERANCE * max(float(np.ptp(a)), float(np.ptp(b)))
+        qa, qb = q @ e1, q @ e2
+        inside = (qa >= a.min() - grow) & (qa <= a.max() + grow) & (qb >= b.min() - grow) & (qb <= b.max() + grow)
+        return behind & ~inside
+    centre = np.array([float(v) for v in entry["center"]])
+    radius = float(entry["radius"])
+    behind = (np.linalg.norm(q - centre, axis=1) <= radius + EDGE_TOLERANCE * extent) | active
+    if not behind.any():
+        return out
+    axis = int(np.argmax(np.abs(centre - nodes.mean(axis=0))))
+    b, c = [k for k in range(3) if k != axis]
+    t2 = nodes[np.asarray(tri, dtype=int)][:, :, [b, c]]                 # (F, 3, 2)
+    v0, v1, v2 = t2[:, 0], t2[:, 1], t2[:, 2]
+    det = (v1[:, 0] - v0[:, 0]) * (v2[:, 1] - v0[:, 1]) - (v2[:, 0] - v0[:, 0]) * (v1[:, 1] - v0[:, 1])
+    for j in np.flatnonzero(behind):
+        p = q[j, [b, c]]
+        l1 = ((p[0] - v0[:, 0]) * (v2[:, 1] - v0[:, 1]) - (v2[:, 0] - v0[:, 0]) * (p[1] - v0[:, 1])) / det
+        l2 = ((v1[:, 0] - v0[:, 0]) * (p[1] - v0[:, 1]) - (p[0] - v0[:, 0]) * (v1[:, 1] - v0[:, 1])) / det
+        in_any = (l1 >= -EDGE_TOLERANCE) & (l2 >= -EDGE_TOLERANCE) & (1.0 - l1 - l2 >= -EDGE_TOLERANCE)
+        out[j] = not in_any.any()
+    return out
+
+
+def _edge_notes(doc, path, mesh, rigid, rows, slave_nodes, large):
+    """W-CONTACT-SURFACE-EDGE per pair: rows = [(displacement (N, 3), {pair: the rigid surface's motion},
+    {pair: global ids of the row's active slave nodes})]."""
+    from .diagnostics import acknowledge
+    from physmat.units import Diagnostic
+    p = next(iter(doc.si["physics"].values()))
+    extent = max(float(np.ptp(np.asarray(mesh.nodes), axis=0).max()), np.finfo(float).tiny)
+    x = np.asarray(mesh.nodes, dtype=float)
+    accepted = (doc.data["physics"][path.split(".", 1)[1]].get("accept")) or {}
+    for pair, (nodes, tri, shape) in rigid.items():
+        ids = np.asarray(slave_nodes[pair], dtype=int)
+        found = []
+        for k, (u, motion, active) in enumerate(rows):
+            mask = _beside(x[ids] + np.asarray(u, dtype=float)[ids], np.asarray(nodes, dtype=float), tri, shape,
+                           p["contact"][pair][shape], motion.get(pair, np.zeros(3)), extent,
+                           np.isin(ids, active.get(pair, ())))
+            if mask.any():
+                found.append((k, int(mask.sum())))
+        if not found:
+            continue
+        where = f"{path}.contact.{pair}"
+        listed = ", ".join(f"{k} ({n} of {len(ids)} nodes, {100 * n / len(ids):.0f} %)" for k, n in found)
+        if large:
+            text = (f"{where}: the slave goes beside the {shape.replace('_', ' ')} at rows {listed}: behind "
+                    "where the surface would go on, outside its facets; the force there is missing (the surface's "
+                    "edge is not a real edge), and the force of the whole pair is not reliable in these rows")
+        else:
+            text = (f"{where}: the slave is beside the {shape.replace('_', ' ')} at rows {listed}: behind "
+                    "where the surface would go on, outside its facets; small sliding pairs the surfaces in the "
+                    "reference, so the result is that of a surface without an edge")
+        note = Diagnostic(EDGE_WARNING, where, text)
+        doc.diagnostics.append(note if accepted.get(EDGE_WARNING) is None else acknowledge(note, accepted[EDGE_WARNING]))
+
+
+def _slave_ids(bodies, engine_bodies, pairs):
+    """{pair index: global slave node ids} of the engine's pairs."""
+    out = []
+    for pr in pairs:
+        k = int(pr.slave[0])
+        local = np.unique(np.asarray(engine_bodies[k].mesh.tagged_faces[pr.slave[1]], dtype=int))
+        out.append(bodies[k][1][local])
+    return out
+
+
+def _active(bodies, pairs, contact, names):
+    """{pair: global ids of the active slave nodes} of one row's engine contact results."""
+    out = {}
+    for q, pr, c in zip(names, pairs, contact):
+        local = np.asarray(c.nodes, dtype=int)
+        on = (np.asarray(c.state) > 0) if hasattr(c, "state") else np.isin(local, np.asarray(c.active, dtype=int))
+        out[q] = bodies[int(pr.slave[0])][1][local[on]]
+    return out
+
+
+def _motion(pair_obj):
+    m = pair_obj.master
+    return np.zeros(3) if getattr(m, "prescribed_displacement", None) is None else np.asarray(
+        m.prescribed_displacement, dtype=float)
 
 
 def _solve_contact(doc, mesh, route, built, t_mesh, verbose):
@@ -1395,6 +1496,11 @@ def _solve_contact(doc, mesh, route, built, t_mesh, verbose):
     t_solve = time.perf_counter() - t0
     result = Contact3DRunResult(doc, mesh, solved, bodies, pairs, rigid, route, by_key, axes,
                                 {"mesh": t_mesh, "solve": t_solve}, built)
+    if rigid:
+        names = list(p["contact"])
+        ids = dict(zip(names, _slave_ids(bodies, elastic, pairs)))
+        _edge_notes(doc, path, mesh, rigid, [(result.solid.displacement, {q: _motion(pr) for q, pr in zip(names, pairs)},
+                                              _active(bodies, pairs, solved.contact, names))], ids, False)
     with np.errstate(over="ignore", invalid="ignore"):
         if not all(np.isfinite(np.asarray(a, dtype=float)).all() for a in result.arrays().values()):
             _refuse(nonfinite, path, "E-DOMAIN")
@@ -1444,6 +1550,12 @@ def _solve_friction(doc, mesh, route, built, t_mesh, verbose):
     t_solve = time.perf_counter() - t0
     result = FrictionalContact3DRunResult(doc, mesh, solved, bodies, pairs, rigid, route, by_key, axes,
                                           {"mesh": t_mesh, "solve": t_solve}, built, factors)
+    if rigid:
+        names = list(p["contact"])
+        ids = dict(zip(names, _slave_ids(bodies, steps[0].bodies, pairs)))
+        _edge_notes(doc, path, mesh, rigid, [(h.displacement, {q: _motion(pr) for q, pr in zip(names, st.contact_pairs)},
+                                              _active(bodies, pairs, e.contact, names))
+                                             for h, st, e in zip(result.history, steps, solved.steps)], ids, False)
     with np.errstate(over="ignore", invalid="ignore"):
         if not all(np.isfinite(np.asarray(a, dtype=float)).all() for a in result.arrays().values()):
             _refuse(nonfinite, path, "E-DOMAIN")
@@ -1514,6 +1626,11 @@ def _solve_large(doc, mesh, route, built, t_mesh, verbose):
         slave_nodes[pair] = bodies[k][1][local]
     result = ContactPath3DRunResult(doc, mesh, solved, bodies, pairs, rigid, route, by_key, axes,
                                     {"mesh": t_mesh, "solve": t_solve}, built, factors, moved, slave_nodes)
+    if rigid:
+        names = list(p["contact"])
+        _edge_notes(doc, path, mesh, rigid, [(h.displacement, {q: _motion(pr) for q, pr in zip(names, st.contact_pairs)},
+                                              _active(bodies, pairs, e.contact, names))
+                                             for h, st, e in zip(result.history, steps, solved.steps)], slave_nodes, True)
     with np.errstate(over="ignore", invalid="ignore"):
         if not all(np.isfinite(np.asarray(a, dtype=float)).all() for a in result.arrays().values()):
             _refuse(nonfinite, path, "E-DOMAIN")
