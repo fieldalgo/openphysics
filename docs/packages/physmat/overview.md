@@ -308,6 +308,12 @@ k.source, k.cross_check, k.relative_uncertainty
 | `tungsten_vs_temperature` | c_p | White & Collocott 1984, Table 4, p. 1255 | 300–3000 K, 23 points | NIST-JANAF W(cr) at 23 common temperatures: 3.11 % at 2600 K, *wide* (partly dependent) | none stated (fit rms 1.1 %) |
 | `tungsten_vs_temperature` | σ | Desai, Chu, James & Ho 1984, resistivity corrected for expansion, Table 5, p. 1094 | 200–3600 K, 31 points | Hust & Lankford 1984 resistivity with its ρ_c term, RRR 100: 2.87 % at 200 K (partly dependent) | ±3 % to 300 K, ±2 % to 2500 K, ±3 % above |
 
+The aluminium resistivity is the source's column corrected for thermal expansion, as printed. That column is above the
+uncorrected one up to 500 K and below it from 600 K (6.122 against 6.130 at 600 K, 10.005 against 10.18 at 900 K, in 10⁻⁸ Ω m),
+although the source's own Eq. (2) makes the corrected value the larger one wherever the metal has expanded. The table cannot settle which
+number is wrong. The stored values are unchanged. If the two columns were exchanged in print, σ is too high by 0.1 % at 600 K and 1.7 % at
+900 K; if the correction has the wrong sign, by twice that.
+
 **Electrical conductivity.** The tables store the printed resistivity ρ (10⁻⁸ Ω m) and give σ = 1/ρ,
 with ρ linear in temperature between the printed points (`interpolation` `"reciprocal_of_linear"`):
 linear in the quantity the source prints. Linear in σ instead would miss the printed points by up to

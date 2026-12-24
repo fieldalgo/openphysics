@@ -267,7 +267,7 @@ def test_n3_a_mean_is_called_a_mean():
 
 
 def substance(name):
-    return name.removesuffix("_vs_temperature").removesuffix("_electrical")
+    return re.sub("_(vs_temperature|electrical|in_plane|through_thickness)$", "", name)
 
 
 def test_m6_a_property_two_records_give_is_refused():
@@ -287,13 +287,23 @@ def test_m6_a_property_two_records_give_is_refused():
     assert pairs >= 10
     # heat capacity is one record's: density of one and specific heat of the other do not make it
     with pytest.raises(LibraryMaterialError, match=r"volumetric_heat_capacity \(density and specific heat of one record\)"):
-        library_entry(["structural_steel", "iron_vs_temperature"], "thermal.transient3d", keys=["volumetric_heat_capacity"],
-                      temperature=350.0)
+        library_entry(["brass_c26000", "brass_c26000_electrical"], "thermal.transient3d", keys=["volumetric_heat_capacity"])
     with pytest.raises(LibraryMaterialError, match="named twice"):
         library_entry(["copper", "physmat:copper"], "thermal.steady3d")
-    with pytest.raises(LibraryMaterialError, match="say --direction through_thickness,in_plane|say --direction in_plane,through_thickness"):
+    # the two directions of FR-4 are one material, and both directions are asked for
+    with pytest.raises(LibraryMaterialError, match="say --direction in_plane,through_thickness"):
         library_entry(["fr4_in_plane", "fr4_through_thickness"], "mechanics.thermoelastic3d",
                       keys=["youngs_modulus", "thermal_conductivity"])
+
+
+def test_records_of_different_materials_are_not_put_together():
+    for one, two in (("copper", "aluminum_electrical"), ("stainless_steel_304", "ti6al4v_electrical"),
+                     ("aluminum_6061_t6", "aluminum_electrical")):
+        with pytest.raises(LibraryMaterialError, match=f"physmat:{one} and physmat:{two} are records of different materials"):
+            library_entry([one, two], "joule.steady3d")
+    # one material under two names: Cu is the optical record of copper
+    entry = library_entry(["Cu", "copper"], "mechanics.thermoelastic3d", keys=["youngs_modulus"])
+    assert entry["youngs_modulus"] == "123500000000.0 Pa"
 
 
 def same_numbers(ours, theirs, folder):

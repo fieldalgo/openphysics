@@ -8,8 +8,8 @@ command line. The document then holds the numbers; it names no library record.
 
 - **Which properties**: the reader's own table of the physics type (the ``reads`` of ``slots.table_for(kind).policy()``),
   under physmat's names by the reader's translation (``materials._LIBRARY_PROPERTY``). ``keys`` takes a part of them.
-- **Several records** (constants of copper, and its electrical conductivity) fill one entry. A property two of them give is
-  refused: nothing here chooses.
+- **Several records of one material** (constants of copper, and its electrical conductivity) fill one entry. A property two
+  of them give is refused: nothing here chooses. So are records of different materials.
 - **A property no record gives** is named and refused, never filled in. One value is derived, and says so:
   ``volumetric_heat_capacity``, density times specific heat of one record.
 - **A value that depends on something** asks for it: a table or model over temperature for ``temperature``, a refractive
@@ -72,6 +72,7 @@ def library_entry(names, physics: str, *, keys=None, temperature: float | None =
     for name in names:
         if name not in records():
             raise LibraryMaterialError(_unknown(name))
+    _check_one_material(names)
     read = keys_read(physics)
     if keys is None:
         wanted = [k for k in read if not (k == HEAT_CAPACITY and {"mass_density", "specific_heat_capacity"} <= set(read))]
@@ -146,9 +147,21 @@ def _lacks(names, physics: str, wanted, missing) -> str:
     return text + (f". For the rest alone: --keys {','.join(has)}" if has else "")
 
 
+def _check_one_material(names) -> None:
+    """Refuse records of different materials: one entry stands for one."""
+    called = {n: {_substance(n).lower(), *(a.lower() for a in physmat.material(n).aliases)} for n in names}
+    for n in names[1:]:
+        if not called[names[0]] & called[n]:
+            raise LibraryMaterialError(f"{LIBRARY_PREFIX}{names[0]} and {LIBRARY_PREFIX}{n} are records of different "
+                                       "materials, and one entry stands for one material; take them in two calls and put the "
+                                       "properties together yourself if that is what you mean")
+
+
 def _substance(name: str) -> str:
     """The record's name without what tells records of one substance apart (``copper_electrical``: ``copper``)."""
-    return name.removesuffix("_vs_temperature").removesuffix("_electrical")
+    for ending in ("_vs_temperature", "_electrical", "_in_plane", "_through_thickness"):
+        name = name.removesuffix(ending)
+    return name
 
 
 def _check_direction(taken: dict, names, direction) -> None:

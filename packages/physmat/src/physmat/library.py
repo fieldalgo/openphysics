@@ -152,7 +152,7 @@ _add(Material(
     "Al2O3", _f(1, [0, 1.4313493, 0.0726631, 0.65054713, 0.1193242, 5.3414021, 18.028251], 0.20, 5.0, "Al2O3:Malitson-o"),
     "I. H. Malitson and M. J. Dodge, J. Opt. Soc. Am. 62, 1405 (1972) [sapphire, ordinary ray]; " + RII_CITE,
     properties={"density": Property(3980.0, "kg/m^3", "handbook value"),
-                "thermal_conductivity": Property(35.0, "W/(m K)", "handbook value, 300 K")},
+                "thermal_conductivity": Property(35.0, "W/(m K)", "handbook value, 300 K", direction="unknown")},
     aliases=("sapphire", "alumina"), datum_temperature=293.15, optical_direction="ordinary_ray"))   # RII: 20 C
 
 _add(Material(

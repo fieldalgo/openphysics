@@ -33,6 +33,7 @@ def test_the_fields_of_the_library():
         ("polyimide", "thermal_conductivity"): "unknown", ("polyimide", "youngs_modulus"): "in_plane",
         ("polyimide", "poisson_ratio"): "in_plane", ("pet", "thermal_conductivity"): "unknown",
         ("pet", "thermal_expansion"): "in_plane", ("Si", "youngs_modulus"): "crystal_110", ("Si", "poisson_ratio"): "unknown",
+        ("Al2O3", "thermal_conductivity"): "unknown",
         **{(n, "refractive index"): "ordinary_ray" for n in ("Al2O3", "MgF2", "LiNbO3", "TiO2")}}
     assert frequencies == {("liquid_water_vs_temperature", "relative_permittivity"): (0.0, 0.0)}
 
@@ -49,6 +50,13 @@ def test_every_record_that_names_a_direction_has_the_field():
         [m.description, m.source, *(t for p in m.properties.values() for t in (p.condition, p.source))]))}
     have = {m.name for m in records() if m.optical_direction or any(p.direction for p in m.properties.values())}
     assert named == have | set(NO_DIRECTION) and not have & set(NO_DIRECTION)
+
+
+def test_a_uniaxial_crystal_says_so_of_its_conductivity_too():
+    """The record of sapphire had the ordinary ray's index and a conductivity that said nothing of direction."""
+    for m in records():
+        if m.optical_direction == "ordinary_ray" and "thermal_conductivity" in m.properties:
+            assert m.properties["thermal_conductivity"].direction == "unknown", m.name
 
 
 #: properties whose words speak of a mean that is not one over temperature, and what it is over

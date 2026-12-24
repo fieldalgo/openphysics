@@ -133,12 +133,12 @@ python -m simcase material physmat:copper --for mechanics.elasticity3d --into mo
 | `in_plane`, `through_thickness` | FR-4, 폴리이미드와 PET 필름(면내, 두께 방향) |
 | `ordinary_ray` | `Al2O3`, `MgF2`, `LiNbO3`, `TiO2`의 굴절률(정상광). 이상광의 값은 라이브러리에 없습니다 |
 | `crystal_110` | `Si`의 영률. `silicon`은 여러 방향의 평균을 줍니다 |
-| `unknown` | 재료에 방향이 있는데 출처가 밝히지 않음: 필름의 열전도율, `Si`의 푸아송 비 |
+| `unknown` | 재료에 방향이 있는데 출처가 밝히지 않음: 필름과 `Al2O3`(사파이어)의 열전도율, `Si`의 푸아송 비 |
 
 - 출처가 온도 구간의 평균으로 준 열팽창 계수와 비열은 `source`에 평균이라고 적습니다.
 - `volumetric_heat_capacity`는 그 레코드의 밀도와 비열의 곱이며 `source`에 그렇게 적습니다.
 - 레코드 여럿으로 항목 하나를 채울 수 있습니다. 예를 들어 구리의 전기전도율은 별도의 레코드에 있습니다. 두 레코드에 함께 있는
-  물성은 고르지 않고 거부합니다. `--keys`로 빼거나 다른 레코드를 쓰십시오.
+  물성은 고르지 않고 거부합니다. `--keys`로 빼거나 다른 레코드를 쓰십시오. 서로 다른 재료의 레코드도 함께 받지 않습니다.
 
 ```sh
 python -m simcase material physmat:copper physmat:copper_electrical --for joule.steady3d

@@ -139,12 +139,12 @@ The second line writes a copy of `model.json` with the entry as `materials.cu`, 
 | `in_plane`, `through_thickness` | FR-4, polyimide and PET film |
 | `ordinary_ray` | the refractive index of `Al2O3`, `MgF2`, `LiNbO3` and `TiO2`; the library has no extraordinary index |
 | `crystal_110` | Young's modulus of `Si`. `silicon` gives an average over the directions |
-| `unknown` | the material has directions and the source does not name one: thermal conductivity of the films, Poisson ratio of `Si` |
+| `unknown` | the material has directions and the source does not name one: thermal conductivity of the films and of `Al2O3` (sapphire), Poisson ratio of `Si` |
 
 - A thermal expansion or specific heat that its source gives as a mean over a range of temperature says so in `source`.
 - `volumetric_heat_capacity` is density times specific heat of the record; its `source` says so.
 - Several records can fill one entry, as the electrical conductivity of copper is in a record of its own. A property that two of them
-  give is refused, not chosen; leave it out with `--keys`, or name other records:
+  give is refused, not chosen; leave it out with `--keys`, or name other records. So are records of different materials:
 
 ```sh
 python -m simcase material physmat:copper physmat:copper_electrical --for joule.steady3d
