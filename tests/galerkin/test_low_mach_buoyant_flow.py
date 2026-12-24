@@ -993,3 +993,21 @@ def test_the_gas_density_warning_fires_on_a_pressure_in_kpa_and_on_liquid_data()
     vented = {k: v for k, v in data.items() if not k.startswith("fill_")}
     result = solve_low_mach_buoyant_flow(mesh, **dict(vented, thermodynamic_pressure=101.325))
     assert any(w.startswith("gas density") for w in result.warnings)
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("case", ["T1", "T2"])
+def test_v6_post_hoc_a_wall_graded_32_x_32_mesh_meets_the_thresholds(case):
+    # Post hoc (after the uniform ladder missed V6): the 32 x 32 square graded towards every wall by
+    # x = (L/2)(1 + tanh(2 (2 xi - 1)) / tanh 2), the same in y. gamma 2 was chosen after gamma 1.5 had given
+    # T2 Nu -3.3e-4 / -1.8e-4 and P +1.8e-4. The uniform 1/64 stays registered, not met; this is not the
+    # registered check, it measures what grading buys at half the mesh.
+    nu_ref, p_ref = lcases.REFERENCE[case]
+    _m, result, scales = lcases.benchmark(32, 1e6, case=case, grading=2.0)
+    hot, cold = lcases.mean_nusselt(result, scales)
+    ratio = lcases.pressure_ratio(result, scales)
+    print(f"V6 graded 32 x 32 {case}: Nu hot {hot:.6f} ({hot / nu_ref - 1:+.2e}), cold {cold:.6f} "
+          f"({cold / nu_ref - 1:+.2e}), P/P0 {ratio:.7f} ({ratio / p_ref - 1:+.2e}); balance "
+          f"{result.relative_energy_balance:.2e}; warnings {result.warnings}")
+    assert abs(hot / nu_ref - 1) <= 5e-4 and abs(cold / nu_ref - 1) <= 5e-4 and abs(ratio / p_ref - 1) <= 5e-5
+    assert not result.warnings and _mass_misfit(result) <= 1e-12
