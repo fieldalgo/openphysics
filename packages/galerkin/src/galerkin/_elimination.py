@@ -16,7 +16,8 @@ class Elimination:
     each). couplings: the fewest couplings in a section of the mesh (``core.dissection.cross_section``) for which the
     order pays, a limit measured for each kind of matrix. refine: one step of iterative refinement in every solve, for
     matrices that are not positive definite. None is returned below the limit and when the factor fails its checks (a
-    nearly singular matrix, a pivot at rounding level, or a check solve that is off); the caller then factors as it would without this module.
+    nearly singular matrix, a pivot at rounding level, or a check solve that is off); the caller then factors as it would
+    without this module.
     ``factor`` is SciPy's ``splu``, as the calling module names it."""
 
     def __init__(self, points, couplings, *, groups=None, refine=False):
