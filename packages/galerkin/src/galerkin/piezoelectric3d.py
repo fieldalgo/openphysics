@@ -267,9 +267,9 @@ class _Piezo3D:
         if nodes.dtype.kind not in "iu" or nodes.ndim != 1:
             raise ValueError(f"{name}: node ids must be a 1D integer array")
         nodes = np.unique(nodes.astype(int))
-        if len(nodes) and (nodes.min() < 0 or nodes.max() >= self.mesh.num_nodes):
+        if len(nodes) and (nodes.min() < 0 or nodes.max() >= self.n):
             raise ValueError(f"{name} names a node outside the mesh")
-        if self.order == 2 and edges:
+        if self.order == 2 and edges and len(nodes) and nodes.max() < self.mesh.num_nodes:
             q = self.quadratic
             inside = np.isin(q.edges, nodes).all(axis=1)
             nodes = np.concatenate([nodes, self.mesh.num_nodes + np.flatnonzero(inside)])
@@ -692,14 +692,15 @@ def solve_piezoelectric_3d(mesh, *, elasticity_tensor, piezoelectric_stress_coef
         mesh axes (rotate a crystal's tensors yourself), each a constant or {region name: value}
         over mesh.region_names. c^E and eps^S must be symmetric positive definite.
     electrodes: {name: (where, volts)}; where is a face tag, a list of tags or node ids (with
-        element_order=2 the midpoints of the edges between two of the nodes join); volts is a real
+        element_order=2 the midpoints of the edges between two of the nodes join, unless the ids name edge nodes
+        themselves, from mesh.num_nodes on as in QuadraticMesh3D(mesh)); volts is a real
         number (prescribed potential) or None (a floating electrode: one unknown potential, zero
         total charge). Electrodes may not share a node; an electrode with a voltage or a prescribed
         potential fixes the potential.
     prescribed_electric_potential: {tag: V or callback (x, y, z) -> (...)}, a potential that need not
         be uniform (no charge is reported for it); it may not share a node with an electrode.
     prescribed_displacement: {face tag or node id: (u_x, u_y, u_z)}, any component None to leave it
-        free (a roller), or a callback (x, y, z) -> (..., 3); a node id holds that vertex only. The
+        free (a roller), or a callback (x, y, z) -> (..., 3); a node id holds that node only (with element_order=2 also an edge node). The
         supports must remove all six rigid-body modes.
     traction: {tag: (3,) Pa or callback (x, y, z) -> (..., 3)}; surface_charge_density: {tag: C/m^2
         or callback} on faces that are not an electrode's; body_force_density (3,) N/m^3 or callback;
