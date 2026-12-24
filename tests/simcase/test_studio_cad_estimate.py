@@ -15,7 +15,7 @@ import cad_worker
 from simcase.studio import cad_limits, cad_mesh, cad_study
 
 RECORDS = json.loads((Path(__file__).parent / "cad_study_records.json").read_text())["records"]
-KEYS = ["ok", "tetrahedra", "nodes", "memory_mb", "memory_advice_mb", "time_s", "limits"]
+KEYS = ["ok", "tetrahedra", "nodes", "memory_mb", "memory_advice_mb", "time_s", "counted", "margin", "limits"]
 
 
 @pytest.fixture(autouse=True)
@@ -48,6 +48,8 @@ def test_a_study_run_is_estimated_from_the_calibrated_model(name):
     expected, (kinds, steps) = expected_of(doc, study, h)
     t, n = cad_limits.ESTIMATE_FACTOR * expected, cad_limits.NODES_PER_TETRAHEDRON * cad_limits.ESTIMATE_FACTOR * expected
     assert out["tetrahedra"] == math.ceil(t) and out["nodes"] == math.ceil(n)
+    # cad_document_v16.md section 21.2: the count the figures scale, and the factor
+    assert out["counted"] == math.ceil(expected) and out["margin"] == cad_limits.ESTIMATE_FACTOR == 1.86
     assert out["memory_mb"] == math.ceil(cad_limits.memory_mb(kinds, t, n, steps))
     assert out["time_s"] == math.ceil(cad_limits.time_s(kinds, t, steps) * 10 - 1e-9) / 10
     assert out["limits"] == {"tetrahedra": 600000, "memory_mb": 8192.0, "time_s": 900}
