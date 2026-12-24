@@ -633,12 +633,24 @@ def closing_pad(cells, ratio, across=False, moving=True):
 def test_a_gap_that_closes_within_an_element_is_warned_of():
     """Ten times on 5 cells: the load is 36 % low. As many times finer as the warning says, it is within 5 % and quiet."""
     coarse, load = closing_pad(5, 10.0)
-    found = [m for m in messages(coarse) if "within one element" in m]
-    assert len(found) == 1 and abs(coarse().force/load - 1) > 0.3 and coarse().validity["gap_ratio_per_element"] == pytest.approx(2.8, rel=1e-9)
+    found = [m for m in messages(coarse) if "within an element" in m]
+    assert len(found) == 1 and abs(coarse().force/load - 1) > 0.3 and coarse().validity["gap_change_per_element"] > 0.13
     finer = float(found[0].split("about ")[1].split(" times")[0])
-    assert finer == pytest.approx(7.2)
+    assert finer == pytest.approx(coarse().validity["gap_change_per_element"]/0.10, rel=0.05)
     fine, _ = closing_pad(math.ceil(5*finer), 10.0)
     assert not messages(fine) and abs(fine().force/load - 1) < 0.05
+
+
+def test_a_narrow_corner_that_the_flow_avoids_is_not_warned_of():
+    """A gap that closes obliquely, ten times to one corner, between two pressures: the elements at that corner change it by
+    a half, but the flow turns to the wide side and is right to 1 % (an independent review found 32 such false warnings)."""
+    def run(n):
+        line = np.linspace(0, 1, n + 1)
+        return lambda: tf.solve_liquid_film(grid(line, line), gap=lambda p: 1e-3*(10 - 4.5*p[:, 0] - 4.5*p[:, 1]), dynamic_viscosity=1e-3,
+                                            prescribed_pressure={"left": 1.0, "right": 0.0}, cavitation="none")
+    coarse, fine = run(16)(), run(96)()
+    assert abs(coarse.outward_volumetric_flow_rate["right"]/fine.outward_volumetric_flow_rate["right"] - 1) < 0.01
+    assert abs(coarse.force/fine.force - 1) < 0.01 and not messages(run(16))
 
 
 def test_a_gap_that_changes_across_the_flow_or_without_a_pressure_is_not():
@@ -646,10 +658,10 @@ def test_a_gap_that_changes_across_the_flow_or_without_a_pressure_is_not():
     across, _ = closing_pad(5, 10.0, across=True, moving=False)
     exact = (10**4 - 1)/36*1e-9/(12*1e-3)
     assert across().outward_volumetric_flow_rate["right"] == pytest.approx(exact, rel=1e-12)
-    assert not [m for m in messages(across) if "within one element" in m]
+    assert not [m for m in messages(across) if "within an element" in m]
     level = lambda: tf.solve_liquid_film(grid(np.linspace(0, 1, 6), np.linspace(0, 1, 6)), gap=lambda p: 1e-3*(10 - 9*p[:, 0]), dynamic_viscosity=1e-3,
                                          prescribed_pressure={"left": 3.0, "right": 3.0}, cavitation="none")
-    assert not messages(level) and level().validity["gap_ratio_per_element"] == 1.0
+    assert not messages(level) and level().validity["gap_change_per_element"] == 0.0
 
 
 def test_g16_squeeze_inertia_and_unchecked():

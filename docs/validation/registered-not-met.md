@@ -2420,14 +2420,10 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [thin_film.md](../packages/galerkin/thin_film.md)
 
-- **Item** ([When the thin-film assumption fails](../packages/galerkin/thin_film.md#when-the-thin-film-assumption-fails)): Check (registered before the judged runs; six families of films with a closed form): 720 new films: none off by more than 5 % without a warning; Criterion: 0; Measured: 1 of 27 on the first seeds, 5.03 % with 4 to 5 elements along the film: **registered, not met**; 0 of 36 on the seeds after the advice was changed
-  - **Cause:** "with 4 to 5 elements along the film"
+- **Item** ([When the thin-film assumption fails](../packages/galerkin/thin_film.md#when-the-thin-film-assumption-fails)): Check (registered before the judged runs): 900 new films against a fine grid (gaps that close obliquely, linearly, exponentially, as a parabola or a journal; wall- and pressure-driven, squeezed), those over 5 % with 12 or more elements along them: not warned of; Criterion: at most 3 %; Measured: 2 of 64, 5.9 and 6.0 %: **registered, not met**
+  - **Cause:** not documented
   - **Next action:** not documented
-  - **Impact:** Thin-film flow by the Reynolds equation: not established: "1 of 27 on the first seeds, 5.03 %"
-- **Item** ([When the thin-film assumption fails](../packages/galerkin/thin_film.md#when-the-thin-film-assumption-fails)): Check (registered before the judged runs; six families of films with a closed form): after the advice the warning is gone and the error within 5 %; Criterion: all; Measured: **registered, not met**: the error is at most 3.4 %, but 11 of 69 still warn (1.31 to 1.42) because the mesh does not shrink evenly
-  - **Cause:** "because the mesh does not shrink evenly"
-  - **Next action:** not documented
-  - **Impact:** Thin-film flow by the Reynolds equation: not established: "11 of 69 still warn"
+  - **Impact:** Thin-film flow by the Reynolds equation: not established: "2 of 64, 5.9 and 6.0 %"
 - **Item** ([Validation](../packages/galerkin/thin_film.md#validation)): - **G11 at squeeze number 1000: registered, not met.** On the registered 64 × 64 uniform cells the damping is 1.06 % (square) and 2.05 % (2:1) low against a bound of 0.5 %; the stiffness meets it. The pressure falls to ambient within two cells of the edge. A graded mesh of the same size, chosen afterwards, meets the bound for both: grade the mesh towards vented edges when the squeeze number is large.
   - **Cause:** "The pressure falls to ambient within two cells of the edge."
   - **Next action:** "grade the mesh towards vented edges when the squeeze number is large"
