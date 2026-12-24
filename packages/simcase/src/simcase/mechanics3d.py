@@ -33,6 +33,7 @@ import warnings
 import numpy as np
 
 from . import _small_strain, _stiff_cells, anisotropic3d, fatigue_life, thermal3d as t3, thermal3d_natural
+from ._preconditioner import PRECONDITIONERS, preconditioned, solver_lines, solver_report
 from .diagnostics import DocumentError
 from .registry import PhysicsKind, register
 
@@ -44,9 +45,6 @@ FIELD_LAYOUT_P2 = "thermoelastic3d-p2-node-tet-regions-v1"
 SUPPORT_KINDS = ("fixed", "roller")
 #: ``physics.<name>.element_order``: 1 (linear tetrahedra, the default when absent) or 2 (ten-node tetrahedra)
 ELEMENT_ORDERS = (1, 2)
-#: ``physics.<name>.preconditioner`` of the static kinds: what preconditions the iterations of their solves, "diagonal" when
-#: absent; "amg" is galerkin's smoothed-aggregation V-cycle (the optional PyAMG)
-PRECONDITIONERS = ("diagonal", "amg")
 MATERIAL_KEYS = ("thermal_conductivity", "youngs_modulus", "poisson_ratio", "linear_expansion_coefficient")
 #: a roller face's triangle normals and node coordinates must agree within this fraction of the extent
 PLANE_TOLERANCE = 1e-9
@@ -554,36 +552,6 @@ def von_mises(stress):
 
 
 # ----------------------------------------------------------------------------- running
-
-def preconditioned(doc) -> dict:
-    """The solvers' keyword argument of ``physics.<name>.preconditioner``: empty for "diagonal" and when absent. Refuses
-    "amg" without PyAMG; called before any mesh is made."""
-    from importlib.util import find_spec
-    name, p = doc.sole_physics()
-    if p.get("preconditioner", "diagonal") == "diagonal":
-        return {}
-    if find_spec("pyamg") is None:
-        where = f"physics.{name}.preconditioner"
-        _refuse(f'{where}: "amg" needs PyAMG, an optional dependency: pip install "galerkin[amg]"', where)
-    return {"preconditioner": p["preconditioner"]}
-
-
-def solver_report(doc, solid):
-    """What the elastic solve of a document that gives ``preconditioner`` did: ``requested``, the ``preconditioner`` its iteration
-    used (None without one), its ``iterations``, and whether anything was ``factorized``. None for a document without the key."""
-    requested = doc.sole_physics()[1].get("preconditioner")
-    return None if requested is None else {"requested": requested, **solid.solver_path}
-
-
-def solver_lines(report) -> list:
-    """The printed line of ``solver_report``, as a list."""
-    if report is None:
-        return []
-    if report["preconditioner"] is None:
-        return [f"elastic solve: factorized; preconditioner {report['requested']} was not used"]
-    return [f"elastic solve: {report['iterations']} iteration(s), preconditioner {report['preconditioner']}"
-            + ("; not accepted, and factorized instead" if report["factorized"] else "")]
-
 
 def run_mechanics3d(doc, verbose=True):
     doc.validate()
