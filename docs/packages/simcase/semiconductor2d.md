@@ -9,6 +9,7 @@ The type solves steady drift–diffusion in a planar device, per metre of depth,
 - Poisson's equation with electron and hole continuity;
 - Boltzmann statistics, full ionisation and a constant mobility per region;
 - SRH and Auger recombination;
+- impact ionisation (Chynoweth's local model), in the regions a document lists;
 - the Scharfetter–Gummel box method on P1 triangles.
 
 The kind calls only that function and reads only its result classes, so a change of the engine's internal
@@ -69,7 +70,11 @@ Delaunay for it, and the engine refuses meshine's region meshes (galerkin's vali
   - `intrinsic_carrier_concentration` (`1/cm^3` or `1/m^3`);
   - `electron_mobility` and `hole_mobility` (`cm^2/(V s)` or `m^2/(V s)`);
   - for SRH, `electron_lifetime` and `hole_lifetime`;
-  - for Auger, `electron_auger_coefficient` and `hole_auger_coefficient`.
+  - for Auger, `electron_auger_coefficient` and `hole_auger_coefficient`;
+  - for impact ionisation, `electron_impact_ionisation_coefficient` and `hole_impact_ionisation_coefficient`
+    (Chynoweth's `a`, `1/cm` or `1/m`, 0 or more) and `electron_impact_ionisation_critical_field` and
+    `hole_impact_ionisation_critical_field` (`b`, `kV/cm` or `V/m`, positive). There are no defaults: published
+    silicon sets come from different fits over different field ranges, so the document gives the numbers.
 - **Insulator:** `relative_permittivity` only. A carrier property on an insulator's material would not be read
   and is refused (`E-UNREAD`).
 
@@ -84,6 +89,16 @@ Delaunay for it, and the engine refuses meshine's region meshes (galerkin's vali
 
   Each listed mechanism needs its coefficients in the materials of its regions (`E-KEY-MISSING`). A coefficient
   that no listed mechanism reads is refused (`E-UNREAD`).
+- `impact_ionisation`: a list of semiconductor region names; absent or `[]` means none. The regions' materials
+  need the four coefficients (`E-KEY-MISSING`), and a material whose regions are not listed may not give them
+  (`E-UNREAD`). An unknown region is `E-SELECTION-UNKNOWN`, an insulator region `E-UNREAD`. A region not listed
+  has none (`a = 0`). Past breakdown the engine can converge to a current held by the series resistance and space
+  charge, after very many iterations; a bias point stops after the engine's iteration limit (11,000), as
+  `E-SOLVE-STOPPED`. See the engine's [limits](../galerkin/semiconductor.md#limits).
+- **`W-AVALANCHE-BREAKDOWN`** (after the solve, at `physics.<name>.impact_ionisation`): a bias point's
+  multiplication estimate (`1 / (1 - e int G / I)`) exceeds 1e3, so the point is past avalanche breakdown. The
+  current there is limited by the series resistance and space charge, and Chynoweth's local model is outside its
+  range. It names the first such point and the last one below. `--strict` stops on it; `accept` acknowledges it.
 - **Doping** — one of these, not both (`E-CONTRACT`):
   - `doping`: a region table `{region: {"donor_concentration", "acceptor_concentration"}}`.
     - A semiconductor region left out is refused: no zero is assumed, so write `"0 1/cm^3"`.
