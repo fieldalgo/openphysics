@@ -84,6 +84,25 @@ def test_a_mesh_whose_every_node_is_exposed_is_told():
     assert error(result, faces=2) > 3 and "W-EXPOSURE-MESH" in said
 
 
+def test_the_excess_of_a_block_exposed_on_every_side():
+    """Where exposed faces meet, the sum of what each would take up counts the edges twice: it gave 11 % for a true 42 %."""
+    data = slab(3, 3, layers=[{"name": "mould", "thickness": 1, "material": "compound"}],
+                humidity={k: "85 %" for k in ("left", "right", "bottom", "top", "z0", "z1")})
+    data["geometry"]["components"]["c"]["domain"].update(xmax=1, ymax=1)
+    result, said = solve(data)
+    n = (np.arange(4000) + .5) * math.pi
+    left = [2 * np.sum(np.exp(-n ** 2 * D * 3 * 3600 * 4 / (w * 1e-3) ** 2) / n ** 2) for w in (1, 1, 1)]
+    wrong = (result.moisture_mass[-1] / (1e-9 * HOLDS * .85)) / (1 - np.prod(left)) - 1
+    stated = float(said["W-EXPOSURE-MESH"].message.split("up to about ")[1].split(" %")[0]) / 100
+    assert wrong > .05 and .5 < stated / wrong < 2
+
+
+def test_faces_that_meet_take_up_what_a_block_does():
+    assert resolution._meeting(np.diag([.4, 0, 0])) == 1
+    assert resolution._meeting(np.diag([.4, .2, .5])) == pytest.approx((1 - .6 * .8 * .5) / 1.1)
+    assert resolution._meeting(np.zeros((3, 3))) == 1
+
+
 def test_coarse_elements_behind_a_thin_permeable_layer_are_told():
     """The film takes up little and is resolved; the coarse compound behind it holds the excess."""
     film = {"diffusion_coefficient": "1e-9 m^2/s", "saturated_moisture_concentration": "0.4 kg/m^3"}
