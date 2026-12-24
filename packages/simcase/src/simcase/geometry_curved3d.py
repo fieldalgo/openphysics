@@ -114,8 +114,11 @@ class _Sph:
     owner: Owner
 
     def contains(self, other) -> bool:
-        d2 = sum((a - b) ** 2 for a, b in zip(self.c, other.c))
-        return other.r < self.r and d2 < (self.r - other.r) ** 2
+        # the radii first: most pairs end there, and a component of many spheres asks for every pair more than once
+        if not other.r < self.r:
+            return False
+        (ax, ay, az), (bx, by, bz) = self.c, other.c
+        return (ax - bx) ** 2 + (ay - by) ** 2 + (az - bz) ** 2 < (self.r - other.r) ** 2
 
 
 def _segment_vs_circle(cx, cy, r, a, b):
@@ -863,7 +866,7 @@ def _volumes(A) -> tuple:
     for sp in A.sphs:
         if A.sphere_parent(sp) is None:
             add(A.sphere_outside(sp), 0, -Fraction(4, 3) * sp.r ** 3)
-        inner = sum(t.r ** 3 for t in A.sphs if A.sphere_parent(t) is sp)
+        inner = sum(t.r ** 3 for t in A.sphs if t.r < sp.r and A.sphere_parent(t) is sp)
         add(A.sphere_owner(sp), 0, Fraction(4, 3) * (sp.r ** 3 - inner))
     return ({r: (a, b) for r, (a, b) in vol.items()}, {i: (a, b) for i, (a, b) in by_feature.items()})
 
