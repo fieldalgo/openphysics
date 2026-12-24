@@ -51,7 +51,8 @@ estimated errors are at most `relative_tolerance` (default 1 %).
 
 - `estimated_relative_error` compares the frequency response with full solves at nine frequencies. **It is measured there; it is not a bound.**
   The 1 % is relative to the response of each pair of input and output at that frequency, since fast inputs give outputs far below the steady one.
-  Responses below a thousandth of the largest one are judged by that thousandth, so **such small outputs can be far off without a warning**.
+  Responses below a thousandth of the largest one are judged by that thousandth, so **such small outputs can be far off without a warning**:
+  a review found one 76 % off at an estimate of 0.4 %, with the narrow range 1–1.1 s.
 - `estimated_relative_error_of_start` is the difference for the decay of the initial temperature, relative to its largest value. A start with fine detail takes more states.
 - The steady response is that of the full mesh, and no state can grow.
 - Before the shortest time after a jump, the start included, the outputs are less accurate. These give a `StateSpaceRangeWarning`: an input that
