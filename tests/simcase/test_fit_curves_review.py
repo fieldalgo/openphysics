@@ -101,11 +101,12 @@ def test_m18_two_load_curves_carry_the_run_warning_and_strict_refuses():
     assert w["last_run"] is True and w["acknowledged"] is None
     line = next(x for x in result.report().splitlines() if x.lstrip().startswith("E = "))
     assert "(unacknowledged in the last run: W-MAGNITUDE, W-P1-LOCKING)" in line    # the 1 mm P1 bar locks too
-    runs = []
+    runs, plain = [], []
+    fit(spec, on_run=lambda point, summary: plain.append(point))
     with pytest.raises(FitError) as caught:
         fit(spec, strict=True, on_run=lambda point, summary: runs.append(point))
-    # each curve's document is checked before the first run, as the general strict rule asks
-    assert caught.value.code == "E-FIT-STRICT" and runs == [] and "nothing was run" in str(caught.value)
+    # S4 (fit amendment 6): strict finishes the fit, then refuses each curve's unacknowledged warning
+    assert caught.value.code == "E-FIT-STRICT" and len(runs) == len(plain) and "the fit finished" in str(caught.value)
     assert "curve 'low'" in str(caught.value) and caught.value.path == "materials.m.poisson_ratio"
 
 

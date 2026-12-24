@@ -275,12 +275,15 @@ radiation in an optically thin medium, `W-RADIATION-THIN`; and every other `W-` 
 in `run_warnings`. The report lists them after the finite-difference line, and each parameter's line names the last
 run's unacknowledged codes after its interval: "(unacknowledged in the last run: W-MAGNITUDE)". A warning the
 document acknowledges with `accept` is listed with its reason and is not named beside the interval.
-`fit(..., strict=True)` follows the [strict rule](document_format.md#diagnostics) of `run --strict`: a model
-document (each curve's, with its `case`) that has an unacknowledged warning or an assumed library datum is refused
-before the first run ("nothing was run"), and a run that raises an unacknowledged warning ends the fit there; no
-later run is started. Both are `FitError` (code `E-FIT-STRICT`, at the warning's path). The ν 0.495 cantilever's
-`W-MAGNITUDE` is the document's own, so a strict fit of it runs nothing; with that value accepted, its P1 runs
-still raise `W-P1-LOCKING`, which ends a strict fit at run 0 unless the physics entry's `accept` names it.
+`fit(..., strict=True)` follows the [strict rule](document_format.md#diagnostics) of `run --strict`: finish, then
+refuse. The fit runs as it would without strict. At its end, an unacknowledged warning raises `FitError` (code
+`E-FIT-STRICT`, at the first such warning's path). That covers a model document (each curve's, with its `case`)
+with an unacknowledged warning or an assumed library datum, a run's warning and the fit's own. The message names
+each code with its path and the number of runs that gave it. The error carries the finished result as
+`FitError.result`, which can be saved as a plain fit's would be. The ν 0.495 cantilever's `W-MAGNITUDE` is the
+document's own, so a strict fit of it finishes and then refuses that code. With that value accepted, its P1 runs
+still raise `W-P1-LOCKING`, which is refused at the end with its run count unless the physics entry's `accept`
+names it. There is no fit command line, so nothing exits with code 3.
 
 **What the interval leaves out.** An interval is the data's noise carried through the linearized model at the
 optimum. A document model's discretization error is not in it: a plane-strain cantilever of ν 0.495 on a 1 mm P1
@@ -344,8 +347,9 @@ corrected interval is given.
   `interval_warning`, after the bound sentence when there is one ("; " between them). The status stays `converged`,
   and the estimates and intervals are unchanged. The report adds, whenever a curve was tested, "only positive
   correlation is tested; negative correlation would make the intervals too wide, not too narrow".
-- **Strict and accept.** `fit(..., strict=True)` ends a fit with an unacknowledged `W-FIT-CORRELATED` with
-  `FitError` (code `E-FIT-STRICT`, path `data` or `curves[c]`), after the search, since the test needs the optimum.
+- **Strict and accept.** `fit(..., strict=True)` refuses a fit with an unacknowledged `W-FIT-CORRELATED` with
+  `FitError` (code `E-FIT-STRICT`, path `data` or `curves[c]`) after the fit, as every strict refusal is (see
+  above), with the finished result on the error.
   `accept` acknowledges it with a reason, in the shared form of a physics entry's `accept`: the spec's
   `"accept": {"W-FIT-CORRELATED": "the bench drifts"}` for every curve, a curve's own `accept` for that curve.
   `accept` takes no other code (refused at `accept.<code>`); a document run's warnings are acknowledged in the
@@ -362,9 +366,9 @@ For a front end (Studio's [fit page](studio_fit.md) uses only these and `fit`):
   `combine(f0, values)` and the one-sided mask.
 - `fit_read(summary, result)`: a data row's `(value, unit)` in a run's summary.
 - `fit(..., on_run=f)`: `f(point, summary)` after each document run (`summary` `None` for a failed run).
-- `fit(..., strict=True)`: refuse a model with a warning it does not acknowledge before any run, end the fit at a
-  run that raises one, and refuse a fit whose residuals are correlated in row order unless the spec's `accept`
-  acknowledges it (above).
+- `fit(..., strict=True)`: finish the fit, then refuse a warning nobody acknowledged (a model document's, a run's, or
+  the fit's own: `W-FIT-CORRELATED` and `W-FIT-REPEATED-ROWS` unless the spec's `accept` acknowledges them), with the
+  result on the error (above).
 
 ## Several curves
 
@@ -426,15 +430,23 @@ result = fit({
 - **Identifiability.** The rules above run on all rows together. Each curve's own rows are also judged
   (`curves[c].not_determined`): a parameter that the curves together determine and no curve alone does is flagged
   `determined only by the curves together`; a parameter taken but seen by no curve is `not determined`, with
-  `seen_by: []`. When exactly one curve determines a parameter by itself, and no direction that both this curve and
-  the other curves together determine reaches it, the parameter's `flags` and its line in the report name that
-  curve: `only curve 'flux' determines k; nothing else in these data checks it`. An error of that curve alone (a
-  wrong load, a calibration) then moves the parameter with no warning. In the slab of M5, the curve `flux` written
+  `seen_by: []`.
+- **Only one curve checks it.** Among the curves that determine a parameter j by themselves, c is the one with the
+  smallest standard error from its own rows, SE_c(j). Each curve uses its own noise scale, and amendment 5e's
+  truncation applies.
+  - **SE_add(j)** is the other curves' standard error of j. It comes from the fit restated with c's rows on their
+    own copy of j, every other curve's rows on j, and every other parameter shared. It is infinite when j is then
+    not determined.
+  - **F = SE_add / SE_c.** F measures the check with the shared parameters taken from all curves.
+  - **When F > 10**, the parameter's `flags`, its line in the report and its `one_curve` entry ({curve, factor},
+    factor `null` when infinite) name c. The words are `only curve 'flux' determines k; nothing else in these
+    data checks it` when F is infinite, and `only curve 'A' determines a well; the other curves check it only to a
+    standard error 24 times larger` when it is finite.
+  - For two curves of one design whose parameters do not correlate, F is σ_B/σ_A.
+  - An error of the named curve alone (a wrong load, a calibration) then moves the parameter with no warning. In the slab of M5, the curve `flux` written
   with an inward flux of 1000 W/m² where its data were made with 1200 gives k = 1.665 [1.655, 1.676] W/(m K)
   against a truth of 2, a chi-square of 4.09 with 8 degrees of freedom (probability 0.85), and only `not testable`
-  from the disagreement test below; the flag is the line that says no other row checks k. No flag does not mean a
-  good check: the rule asks whether another curve sees the parameter at all, not how well, so a second curve whose
-  standard error is far larger (σ 1000 against 0.1) still clears it while in practice nothing checks the parameter.
+  from the disagreement test below; the flag is the line that says no other row checks k.
 - **Goodness of fit per curve** (`curves[c].goodness_of_fit`): its effective `dof` (Σ over its rows of the diagonal
   of (I − P)(I − P)ᵀ, P the hat matrix), with σ its chi-square and probability, without σ its residual standard
   deviation and `noise_scale` (`own` or `pooled`).
@@ -643,7 +655,22 @@ gates registered with their thresholds before the code. Numbers under SkylakeX (
 | M7 | fits without a bias that flag any curve (Holm): 2 curves with σ and without (400 draws each); without σ also 3 and 5 curves (400 draws each) | each at most 2.49 %; the 1200 without σ at most 1.86 % | with σ 1.0 %; without σ 0.0 % (2), 1.25 % (3), 0.75 % (5), 0.67 % together |
 | M16 | a saturating term linear at the start and past its knee at the optimum (a = 7.0006), and a linear second curve | not taken as linear at the end; covariance against the analytic Jacobian within 1e-6 | `jacobian.linear` A: none, B: b; 2.9e-12 |
 | M5c | the M5 slab with `flux` written at 1000 W/m², its data made at 1200 (added after the code) | k's interval misses 2; no misfit; the flag at k in `flags` and the report, not at Q | k = 1.665 [1.655, 1.676], probability 0.85, flagged; and in M5 itself |
-| M4c | one curve alone determines a parameter (added after the code): M4 with a curve of a alone and a curve of a and d; M2; a curve of a and b beside a curve of a + b | named only when no direction shared with the other curves reaches it | d named (D), a and b not; t3 (B) and t4 (C) named, t1 and t2 not; a and b not |
+| M4c | one curve alone determines a parameter (added after the code): M4 with a curve of a alone and a curve of a and d; M2; a curve of a and b beside a curve of a + b | named only when no direction shared with the other curves reaches it | d named (D), a and b not; t3 (B) and t4 (C) named, t2 not; **t1 now named at A (F = 24, fit amendment 6), registered, not met**; a and b not |
+| O1 | two lines y = a + b x on 20 points of [0, 1], A at σ 0.1 and B at σ 1000; then B at σ 0.1 (fit amendments 6 and 6a) | a and b named at A; then neither | F 5189 and 5189, named; F 0.797, not named: met |
+| O2 | the same on 20 points of [−1, 1], σ_B/σ_A 9 and 11 | 9 not named, 11 named; F = σ_B/σ_A within 1e-9 | met |
+| O3 | A a line (σ 0.1), B y = a + b (20 rows, σ 0.1 and 100) | F as the split information in the test within 1e-9; named iff F > 10 | s 0.1: F 1.787 and 0.659, not named; s 100: 518.9 and 303.5, named: met |
+| O4 | an offset only its own curve sees | named with the F = ∞ words | met |
+| O6 | A y = j u + k v with uᵀv = 0.9, B y = k at σ 1e-3 | j named at A with F = ∞; k's factor at B as the split value within 1e-9 | j: ∞; k: F 1026, named at B: met |
+| C1 | every csv writer of simcase | listed, with the names it writes checked | the six writers of the list: met; **Studio's heat3d CSVs write face provenance names from CAD feature and part names, which are not checked: registered, not met** |
+| C2 | names =1+1, @sum, a tab, a CR: response points (harmonic, transient), ports (em.driven3d, em.tm0_axisymmetric), coils, contacts | `E-NAME-FORMULA` at the name's path, at validation | met |
+| C3 | +x, -z, -x face, x, '=a; the fit reading a CSV with names starting "-" | accepted; read back as written | met |
+| C4 | the existing CSV tests | byte-identical | met |
+| C5 | the six CSV pages, EN and KO | the import-as-text sentence; no claim of safety | met |
+| S1 | strict on the ν 0.495 cantilever with W-P1-LOCKING unaccepted | as many runs as without strict; `E-FIT-STRICT` with each code, path and run count; the result equal apart from timings; its files as a plain fit's | met |
+| S2 | the same with `accept` | no error; the result as without strict | met |
+| S3 | the Studio page with strict ticked | the record holds the result and the refusal; the page shows both | met |
+| S4 | F23, F24, F23d, F24c, M18 and the page's strict test | rewritten to finish, then refuse | met |
+| S5 | the fit's command line with `--strict` | files written before exit code 3 | **registered, not decidable**: simcase has no fit command line |
 | M23 | two curves of 2 exp(−0.8 t), 12 points, σ 0.02, each shifted by one draw of N(0, σ), seeds 0–199 (added after the code): b's 95 % interval without and with an offset per curve | at most 160 and at least 182 of 200 | 120 and 190 of 200 |
 | M8 | rows left out of a CSV and of three curves against the data without them; their model value against a run of the fitted document | bit for bit; 1e-12 | identical; equal |
 | R2 | 200 random linear fits of 2–4 curves: cost against the brute-force constrained optimum; left out against deleted; covariance against the closed form | 1e-6; bit for bit; 1e-6 | every converged cost; identical; covariance compared for the 198 seeds without a parameter not determined (144 with a parameter at a bound, whose row and column are `None`; the others against the closed form on the free columns, the bound parameters held): largest 7.1e-8 over the 165 with a free parameter |

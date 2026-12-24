@@ -17,7 +17,8 @@ const M=await import(root+'fit-model.mjs');
 const request=JSON.parse(readFileSync(0,'utf8'));
 const view=(r,units={})=>({status:M.statusOf(r),band:M.bandText(r),bandReason:M.bandReason(r),rows:M.parameterRows(r,{units}),
  correlation:M.correlationRows(r),goodness:M.goodnessLines(r),misfit:M.misfitOf(r),identifiability:M.identifiabilityLines(r),summary:M.summaryLines(r),starts:M.startLines(r),
- warnings:M.runWarningLines?.(r)??null,note:M.intervalNoteOf?.(r)??null,svg:M.plotSvg(M.plotOf(r))});
+ warnings:M.runWarningLines?.(r)??null,note:M.intervalNoteOf?.(r)??null,svg:M.plotSvg(M.plotOf(r)),
+ strict:M.strictRefusal?.(r)?M.refusalLines(M.strictRefusal(r)):null});
 let answer;
 const a=request.action;
 if(a==='spec')answer=M.specOf(request.inputs);
