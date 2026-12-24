@@ -1107,19 +1107,20 @@ with its implementation; the worker does not implement it yet.
 - **Rows of a cylinder face farther apart (amends version 7 section 8). Proposed, waiting for the user's
   decision; not built.** Version 7 lays a cylinder face's lattice with a step s around the axis (the size at the
   face, shortened only to meet `curve_tolerance_mm`) and rows at most s·√3/2 apart along it. The rows may then lie
-  up to 1.8 times as far apart, 1.8·s·√3/2 ≈ 1.56 s, and never farther apart than the size; the straight edges
-  along the axis (seams and straight sides) are sampled at the rows' spacing, an even number of steps, as version 7
-  samples them at its own. The step around the axis, and so the shortening for the curve tolerance, does not change.
-  A reader can still rely on: every sample point on the exact cylinder; each triangle within the curve tolerance of
-  the surface, since a flat triangle with its corners on a cylinder lies no farther from it than the sagitta of its
-  span around the axis, which stays one step (`deviation_mm` as in version 7); and triangles no flatter than an
-  isosceles one of base s and height 1.8·s·√3/2, smallest angle 35.6° where the lattice is regular (60° before).
-  What it can no longer rely on: version 7's rule that no triangle side is longer than the size. A side between two
-  rows is √(d² + s²/4) for rows d apart, so rows the size apart with an unshortened step give sides of 1.118 times
-  the size. Keeping that rule instead caps the rows at √(size² − s²/4), which leaves a face whose step the
-  tolerance does not shorten exactly as today (√(1 − 1/4) = √3/2) and gains only where s < 0.611 of the size.
-  Either way the triangle count of version 7 (area / (0.433 size²)) no longer predicts such a face, and every model
-  with a cylinder face gets a new PLC, so a new mesh key: kept meshes are made again once.
+  up to 1.8·s·√3/2 ≈ 1.56 s apart, and at most √(size² − s²/4), so that no triangle side is longer than the size,
+  as version 7 promises (a side between rows d apart is √(d² + s²/4)). A face whose step the tolerance does not
+  shorten (s the size) keeps today's rows, √(1 − 1/4) = √3/2 of the size; the rows lie farther apart only where the
+  tolerance shortens the step, the full 1.8 where s is below 0.611 of the size. The straight edges along the axis
+  (seams and straight sides) are sampled at the rows' spacing, an even number of steps, as version 7 samples them at
+  its own. The step around the axis, and so the shortening for the curve tolerance, does not change. A reader can
+  still rely on: every sample point on the exact cylinder; each triangle within the curve tolerance of the surface,
+  since a flat triangle with its corners on a cylinder lies no farther from it than the sagitta of its span around
+  the axis, which stays one step (`deviation_mm` as in version 7); no triangle side longer than the size; and
+  triangles no flatter than an isosceles one of base s and height 1.8·s·√3/2, smallest angle 35.6° where the lattice
+  is regular (60° before). The triangle count of version 7 (area / (0.433 size²)) no longer predicts a face whose
+  step the tolerance shortens, and every model with such a face gets a new PLC, so a new mesh key: kept meshes are
+  made again once. Rejected: rows at most the size apart, which gains on every cylinder face but gives sides up to
+  1.118 times the size (√(1 + 1/4), rows the size apart with an unshortened step), breaking version 7's promise.
 - **Mesh key.** The features of sections 5 and 6 are part of the geometry, so they enter the mesh key as
   every feature does, and so does an import's `surfaces` (section 4.8), which changes the geometry; `name` and
   `appearance` do not.
