@@ -323,3 +323,17 @@ def test_ak22_the_runoff_on_a_mesh_coarse_at_the_surface_is_judged(key, record_p
     assert abs(fine_error) < 0.03, fine_error
     report(record_property, f"ak22[{key}]", {"coarse_low": round(low, 4), "coarse_change": round(change, 4),
                                              "fine_change": round(fine_change, 4), "fine_error": round(fine_error, 4)})
+
+
+def test_ak21_the_stall_beside_clay_loam_names_air_entry_head():
+    """The engine's air-entry hint at saturation (registered before the code, D1): C10's 6 min run on 0.1 m elements
+    is refused after its halvings with Newton stopped at saturation in clay loam (n 1.31), and the refusal names
+    air_entry_head; with air_entry_head -0.02 m the same run converges (measured, not run here)."""
+    from simcase import DocumentError
+    data = recheck_cases().hidden_cases()["C10"]
+    data["mesh"]["element_size"] = "0.1 m"
+    data["study"]["time"] = {"unit": "h", "values": recheck_cases().fine_times([0, 24], [0, 13, 13.01], 0.1)}
+    with pytest.raises(DocumentError) as info:
+        solved(data)
+    text = str(info.value)
+    assert "within 0.05 m of saturation" in text and "van_genuchten_exponent 1.31 < 2" in text
