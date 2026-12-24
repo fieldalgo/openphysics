@@ -44,7 +44,8 @@ def _near_active(faces, active):
 
 def penetration(slave_points, faces, master_points, master_faces, active):
     """The largest depth, over the size sqrt(2 area) of the slave face, at which a master triangle facing a slave face
-    lies behind it (inside the slave body, by less than one face size), over the slave faces away from every active
+    lies behind it (inside the slave body: by less than one face size, or crossing the face, where the depth is capped
+    just below one face size), over the slave faces away from every active
     node (none of their nodes is active or shares a face with an active node: the ring next to a resolved patch
     carries the master's curvature between the nodes). The depth is taken at the vertices of the overlap of the master
     triangle and the slave face, clipped in the slave face's plane."""
@@ -105,6 +106,8 @@ def penetration(slave_points, faces, master_points, master_faces, active):
             w = (d1[0] * rel2[:, 1] - d1[1] * rel2[:, 0]) / det
             h = height[0] + v * (height[1] - height[0]) + w * (height[2] - height[0])
             depth = -h.min()
+            if h.max() >= 0.0:                  # the overlap crosses the slave face: deeper entries count, capped
+                depth = min(depth, 0.999 * size[f])
             if 0 < depth < size[f]:
                 deepest = max(deepest, float(depth / size[f]))
     return deepest
