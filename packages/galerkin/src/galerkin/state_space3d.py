@@ -33,6 +33,10 @@ __all__ = ["AmbientTemperatureInput", "HeatFluxInput", "HeatRateInput", "HeatSou
 DEPENDENT = 1e-10
 #: frequencies per model at which the full problem is solved for the error estimate
 CHECKS = 9
+#: a start counts as steady when its distance from the steady state is below this part of both
+STEADY = 1e-6
+#: an output that a start field moves by less than this part of what its size allows is not moved: rounding
+NO_RESPONSE = 1e-9
 #: numbers of nonzero expansion points tried in turn; each set holds the one before it
 POINTS = (2, 3, 5, 9, 17, 33)
 
@@ -153,7 +157,8 @@ class StateSpaceModel(ResultSurface):
     Rows and columns follow ``input_names`` and ``output_names``; u and y are in ``input_units`` and ``output_units``. The model was built
     for responses between the two times of ``time_range`` (s) after a change of an input. ``estimated_relative_error``
     (output, input) is the largest difference from the full mesh in the frequency response at ``checked_frequency`` (Hz), relative to
-    the largest response of that pair. It is measured there and is not a bound.
+    the largest response of that pair. ``estimated_relative_error_of_start`` (output,) is the same for the decay of the initial temperature, whose
+    transform is multiplied by the angular frequency. Both are measured there and are not bounds.
     """
 
     decay_rate: np.ndarray
@@ -168,11 +173,13 @@ class StateSpaceModel(ResultSurface):
     time_range: tuple
     checked_frequency: np.ndarray
     estimated_relative_error: np.ndarray
+    estimated_relative_error_of_start: np.ndarray
     _shapes: np.ndarray | None = field(default=None, repr=False, kw_only=True)
     _offset: np.ndarray | None = field(default=None, repr=False, kw_only=True)
 
     BASIS = "reduced"
-    UNITS = MappingProxyType({"decay_rate": "1/s", "time_range": "s", "checked_frequency": "Hz", "estimated_relative_error": "1"})
+    UNITS = MappingProxyType({"decay_rate": "1/s", "time_range": "s", "checked_frequency": "Hz", "estimated_relative_error": "1",
+                              "estimated_relative_error_of_start": "1"})
 
     @property
     def order(self):
@@ -210,7 +217,7 @@ class StateSpaceModel(ResultSurface):
 
         The state equation is solved exactly for inputs that vary linearly between the times, or with ``hold`` stay at the value
         of the earlier time. The first time carries ``initial_state``. Outputs less than the shortest time of ``time_range`` after a jump
-        of an input, the start included, are less accurate; a jump between the given times warns.
+        of an input, or after a start that the first inputs do not hold steady, are less accurate; both warn.
         """
         refuse_text("time", time)
         t = real_array(time, "time")
@@ -225,6 +232,12 @@ class StateSpaceModel(ResultSurface):
             names = ", ".join(repr(name) for name, jump in zip(self.input_names, jumps) if jump)
             self._warn_fast(f"the input(s) {names} jump within {np.diff(t).min():.3g} s")
         forcing = table @ self.input_matrix.T
+        early = t[1:][t[1:] - t[0] < self.time_range[0] * (1 - 1e-9)]
+        steady = forcing[0] / self.decay_rate
+        size = np.abs(self.output_matrix)
+        if len(early) and np.any(size @ np.abs(self.initial_state - steady) > STEADY * (size @ (np.abs(self.initial_state) + np.abs(steady)))):
+            self._warn_fast(f"{len(early)} output time(s) lie less than {self.time_range[0]:.3g} s after the start, and the first inputs do not hold "
+                            "the initial temperature steady")
         state = np.empty((len(t), self.order))
         state[0] = self.initial_state
         for i, step in enumerate(np.diff(t)):
@@ -336,8 +349,9 @@ def reduce_heat_3d(mesh, *, thermal_conductivity, volumetric_heat_capacity, inpu
     ``initial_temperature`` (K) is one number or one per node.
 
     ``time_range`` (s) holds the shortest and longest time after a change of an input at which the response matters. States are added
-    until the estimated relative error is at most ``relative_tolerance``: the frequency response against full solves at nine
-    frequencies from 1/longest to 1/shortest (rad/s). The steady response is that of the full mesh.
+    until the estimated relative error of the inputs and of the decay of the initial temperature is at most ``relative_tolerance``: the
+    frequency response against full solves at nine frequencies from 1/longest to 1/shortest (rad/s), relative to the largest response
+    of each pair of input and output, not to the output at a given time. The steady response is that of the full mesh.
     """
     for name, value in (("thermal_conductivity", thermal_conductivity), ("volumetric_heat_capacity", volumetric_heat_capacity),
                         ("time_range", time_range), ("initial_temperature", initial_temperature),
@@ -436,8 +450,15 @@ def reduce_heat_3d(mesh, *, thermal_conductivity, volumetric_heat_capacity, inpu
 
     omega = np.geomspace(1 / span[1], 1 / span[0], CHECKS)
     sense = reading[:, free]
-    full = np.array([sense @ _factor(a - 1j * w * e).solve(load.astype(complex)) for w in omega])
-    largest = np.maximum(np.abs(full).max(axis=0), np.abs(sense @ response))
+    # The inputs, and the initial departure from the steady field as one more. Its decay y(t) has the transform Y; omega Y is, like the
+    # response to a step of an input, of the size of the output at the time 1 / omega.
+    weight = np.ones((CHECKS, load.shape[1] + 1))
+    weight[:, -1] = omega
+    fields = [_factor(a - 1j * w * e).solve(decay * v + 0j) for w, v in zip(omega, weight)]
+    full = np.array([sense @ x for x in fields])
+    largest = np.abs(full).max(axis=0)
+    largest[:, :-1] = np.maximum(largest[:, :-1], np.abs(sense @ response))
+    unmoved = largest[:, -1] <= NO_RESPONSE * np.max([np.abs(sense) @ np.abs(x[:, -1]) for x in fields], axis=0)
     basis = _extend(static, departure[:, None], e)
     for level, count in enumerate(POINTS):
         points = np.geomspace(1 / span[1], 1 / span[0], count)
@@ -446,10 +467,11 @@ def reduce_heat_3d(mesh, *, thermal_conductivity, volumetric_heat_capacity, inpu
         projected = basis.T @ (a @ basis)
         rate, turn = linalg.eigh((projected + projected.T) / 2)
         shapes = basis @ turn
-        gain, read = shapes.T @ load, sense @ shapes
-        reduced = np.einsum("pn,nf,nm->fpm", read, 1 / (rate[:, None] - 1j * omega), gain)
+        gain, read = shapes.T @ decay, sense @ shapes
+        reduced = np.einsum("pn,nf,nm,fm->fpm", read, 1 / (rate[:, None] - 1j * omega), gain, weight, optimize=True)
         with np.errstate(divide="ignore", invalid="ignore"):
             error = np.where(largest > 0, np.abs(reduced - full).max(axis=0) / largest, 0.0)
+        error[unmoved, -1] = 0.0
         if error.max() <= tolerance or basis.shape[1] == len(free):
             break
     else:
@@ -460,6 +482,6 @@ def reduce_heat_3d(mesh, *, thermal_conductivity, volumetric_heat_capacity, inpu
     everywhere = np.zeros((nodes, len(rate)))
     everywhere[free] = shapes
     return StateSpaceModel(
-        rate, gain, read, reading @ offset, shapes.T @ (e @ departure), tuple(inputs), tuple(r.unit for r in inputs.values()),
-        tuple(outputs), tuple(r.unit for r in outputs.values()), (float(span[0]), float(span[1])), omega / (2 * np.pi), error,
+        rate, gain[:, :-1], read, reading @ offset, gain[:, -1], tuple(inputs), tuple(r.unit for r in inputs.values()),
+        tuple(outputs), tuple(r.unit for r in outputs.values()), (float(span[0]), float(span[1])), omega / (2 * np.pi), error[:, :-1], error[:, -1],
         _shapes=everywhere, _offset=offset)
