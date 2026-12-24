@@ -3250,6 +3250,17 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "for a changing inflow compare with a run at half the step."
   - **Impact:** Headless transient heat in a rectangle: not established: "The velocity follows a changing inflow almost at once"
 
+### [thermoelectric3d.md](../packages/simcase/thermoelectric3d.md)
+
+- **Item** ([No steady state](../packages/simcase/thermoelectric3d.md#no-steady-state)): Gate: At most 5 % of the answers at 0.9 of it or less warn; Measured: 8 of 42: **registered, not met**; in 6 of the 8 the highest rise was 10 to 23 % off
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Thermoelectric coolers and generators on a 3D component: not established: "At most 5 % of the answers at 0.9 of it or less warn"
+- **Item** ([No steady state](../packages/simcase/thermoelectric3d.md#no-steady-state)): Gate: At most 25 % more time; Measured: 33 to 60 % where the check runs, under 5 % elsewhere: **registered, not met**
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Thermoelectric coolers and generators on a 3D component: not established: "At most 25 % more time"
+
 ### [transient_buoyant_flow.md](../packages/simcase/transient_buoyant_flow.md)
 
 - **Item** ([Validation](../packages/simcase/transient_buoyant_flow.md#validation)): Check: U11; Case: the estimate: a document beyond 24 h (3000 steps on 0.25 mm) and one beyond 8 GB (1500 saved instants) are refused before any solve; on a 32 × 32 cavity of 50 steps the estimate against the measured time (slow); Threshold: refused before the engine is called; within a factor of 3; Measured: refused as required; registered, not met: measured 305 s and 295 s against 96.8 s estimated (ratios 3.15 and 3.05), and 242 s in a third run (2.50); recorded here, not asserted (the slow test asserts the estimate's form and records the measured time)
