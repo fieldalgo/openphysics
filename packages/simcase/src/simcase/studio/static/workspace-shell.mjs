@@ -34,6 +34,7 @@ export const STRINGS=Object.freeze({
   radius:'Radius',rotation:'Rotation',material:'Material',length_unit:'Length unit',field:'Colour by',component:'Component',
   magnitude:'magnitude',scale:'Deformation scale',view:'View',top:'Top',iso:'Iso',probe:'Click the surface to read a value',
   values:'Values',strain_energy:'Strain energy',maximum_displacement:'Largest displacement',reaction_force_total:'Summed reaction',
+  side_force:'Force on the shell from its support, side {side}',side_moment:'Moment on the shell from its support about the origin, side {side}',side_moved:' (moved: {values})',
   laminate_tables:'Laminate stiffness',through_thickness:'Through the thickness',strain_line:'Strain ε(z) = ε⁰ + z κ at triangle {t}',
   plies_only:'Plies only: a shell result has no mid-surface strain.',frame_note:'Shell forces and moments per width are in each facet\'s frame (e1, e2).',
   estimate:'Solving {triangles} triangles takes {time} (estimated from runs on one machine).',too_many:'{triangles} triangles: Studio solves at most {max}.',
@@ -59,6 +60,7 @@ export const STRINGS=Object.freeze({
   radius:'반지름',rotation:'회전',material:'재료',length_unit:'길이 단위',field:'색칠 기준',component:'성분',
   magnitude:'크기',scale:'변형 배율',view:'보기',top:'위',iso:'등각',probe:'면을 눌러 값을 읽으세요',
   values:'값',strain_energy:'변형 에너지',maximum_displacement:'가장 큰 변위',reaction_force_total:'반력 합',
+  side_force:'지지가 셸에 주는 힘, 변 {side}',side_moment:'지지가 셸에 주는 모멘트(원점 기준), 변 {side}',side_moved:' (움직인 변: {values})',
   laminate_tables:'적층 강성',through_thickness:'두께 방향',strain_line:'삼각형 {t}의 변형률 ε(z) = ε⁰ + z κ',
   plies_only:'플라이만: 셸 결과에는 중앙면 변형률이 없습니다.',frame_note:'셸의 폭당 힘과 모멘트는 각 면의 좌표계(e1, e2) 성분입니다.',
   estimate:'삼각형 {triangles}개를 푸는 데 {time} 걸립니다(한 기계에서 잰 실행으로 어림).',too_many:'삼각형 {triangles}개: Studio는 최대 {max}개를 풉니다.',
@@ -513,12 +515,28 @@ export function throughThickness(record,doc,t){
  return plyInterfaces(doc).map(z=>({z,strain:[0,1,2].map(c=>e0[3*t+c]+z*k[3*t+c])}));
 }
 /** The values table: [label, text] rows, numbers to DIGITS digits (P3). */
+/** What each side's support does to a shell: its force and, where the side holds a rotation, its moment. A component below
+ * 1e-9 of the largest of all sides is rounding and shown as 0. */
+export function sideRows(record){
+ const sides=record.values.supports??{},rows=[];
+ const most=key=>Math.max(0,...Object.values(sides).flatMap(s=>s[key].values.map(Math.abs)));
+ const largest={support_force:most('support_force'),support_moment:most('support_moment')};
+ const row=(label,side,key,moved)=>rows.push([words(label,{side})+moved,`[${sides[side][key].values.map(x=>Math.abs(x)>1e-9*largest[key]?shown(x):shown(0)).join(', ')}] ${sides[side][key].unit}`]);
+ for(const side of SIDES.filter(s=>s in sides)){
+  const {components,values}=heldOf(record.document,side),given=Object.entries(values).filter(([c,t])=>siOf(t,heldKind(c))!==0).map(([c,t])=>`${c} = ${t}`);
+  const moved=given.length?words('side_moved',{values:given.join(', ')}):'';
+  row('side_force',side,'support_force',moved);
+  if(components.includes('clamped')||components.some(c=>c.startsWith('r')))row('side_moment',side,'support_moment',moved);
+ }
+ return rows;
+}
 export function valueRows(record){
  const v=record.values,rows=[[W.app,kindWords(record.kind)]];
  rows.push(['Engine',v.engine]);
  rows.push([W.cells,`${v.mesh.nodes} vertices, ${v.mesh.triangles} triangles`]);
  if(v.strain_energy)rows.push([W.strain_energy,shownUnit(v.strain_energy.value,v.strain_energy.unit)]);
  if(v.maximum_displacement)rows.push([W.maximum_displacement,shownUnit(v.maximum_displacement.value,v.maximum_displacement.unit)]);
+ rows.push(...sideRows(record));
  if(v.reaction_force_total)rows.push([W.reaction_force_total,v.reaction_force_total.length===1?shownUnit(v.reaction_force_total[0],'N'):`[${v.reaction_force_total.map(shown).join(', ')}] N`]);
  if(v.surface)rows.push([W.surface,`${v.surface.type}${v.surface.radius!==undefined?`, R ${shownUnit(v.surface.radius,'m')}`:''}`]);
  return rows;
