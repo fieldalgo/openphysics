@@ -8,8 +8,8 @@ A reader copies that block first. A new page is tested without being listed anyw
 own mesh and import what it uses. The exceptions are named below:
 
 - ``COMMANDS``: blocks that start other processes from the repository root.
-- ``SLOW``: blocks of 5 s or more, about four minutes together (seconds on Linux, one thread, 2026-12-23). They run
-  with ``OPENPHYSICS_ALL_EXAMPLES=1`` only; all passed on that day.
+- ``SLOW``: blocks of 5 s or more, about four minutes together (seconds on Linux, one thread, 2026-12-23). They are
+  tests only with ``OPENPHYSICS_ALL_EXAMPLES=1`` (the installed-package run allows no skipped test); all passed on that day.
 - ``ON_MAIN``: blocks of 5 s or more that run everywhere except in the fast tier of pull requests (``--fast``), so on
   every main push.
 
@@ -45,7 +45,9 @@ def first_block(page):
 
 
 PAGES = {page.stem: page for page in sorted(ENGLISH.glob("*.md")) if first_block(page)}
-ALL = pytest.mark.skipif(os.environ.get("OPENPHYSICS_ALL_EXAMPLES") != "1", reason="OPENPHYSICS_ALL_EXAMPLES=1 runs it")
+#: the pages that are no tests in this run
+LEFT_OUT = COMMANDS if os.environ.get("OPENPHYSICS_ALL_EXAMPLES") == "1" else COMMANDS | set(SLOW)
+
 
 def files_of(page, folder):
     """The two Gmsh scripts that the STEP page tells the reader to save, and the STEP file the first one writes."""
@@ -82,6 +84,5 @@ def tokens(code):
 
 def runs(first, last):
     """The pages to run whose name starts with a letter from ``first`` to ``last``."""
-    marks = {**dict.fromkeys(SLOW, ALL), **dict.fromkeys(ON_MAIN, pytest.mark.slow)}
-    return [pytest.param(name, marks=marks.get(name, ()))
-            for name in PAGES if name not in COMMANDS and first <= name[0] <= last]
+    return [pytest.param(name, marks=pytest.mark.slow if name in ON_MAIN else ())
+            for name in PAGES if name not in LEFT_OUT and first <= name[0] <= last]

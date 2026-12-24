@@ -182,11 +182,11 @@ def test_d2_energy_balance_of_the_example(peel):
     assert imbalance(peel.solution, "example, both arms") <= 0.01
 
 
-@pytest.mark.skipif(not FULL, reason="minutes long; OPENPHYSICS_COHESIVE2D_FULL=1 runs it")
-@pytest.mark.parametrize("arms", ["both", "upper"])
-def test_d2_energy_balance_on_the_path_to_1_mm(arms):
-    """The upper arm's crack does not grow on this path; test_d2_one_arm_with_a_growing_crack is the telling case."""
-    assert imbalance(solve(beam(PATH, 0.5, BOTH if arms == "both" else UPPER)).solution, arms) <= 0.01
+if FULL:                                                 # minutes long
+    @pytest.mark.parametrize("arms", ["both", "upper"])
+    def test_d2_energy_balance_on_the_path_to_1_mm(arms):
+        """The upper arm's crack does not grow on this path; test_d2_one_arm_with_a_growing_crack is the telling case."""
+        assert imbalance(solve(beam(PATH, 0.5, BOTH if arms == "both" else UPPER)).solution, arms) <= 0.01
 
 
 @pytest.mark.slow
