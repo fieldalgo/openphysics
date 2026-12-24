@@ -147,3 +147,18 @@ def test_an_ambient_that_takes_no_heat_does_not_widen_the_span():
              "enclosure_radiation": {"c": {"emissivity": 0.5, "ambient_temperature": 310.0}},
              "prescribed_temperature": {"d": 300.0}, "type": "thermal.steady2d"}
     assert ambients(entry) == [280.0, 290.0, 310.0]
+
+
+def test_a_conductivity_that_depends_on_the_direction_counts_as_its_smallest():
+    from types import SimpleNamespace
+
+    from simcase.conductivity_resolution import differences
+    from simcase.source_resolution import bends, smallest
+    turned = np.linalg.qr(np.random.default_rng(1).normal(size=(3, 3)))[0]
+    assert smallest([40.0, 7.0, 5.0]) == 5.0 and smallest(3.0) == 3.0
+    assert smallest(turned @ np.diag([40.0, 7.0, 5.0]) @ turned.T) == pytest.approx(5.0)
+    mesh = SimpleNamespace(nodes=np.array([[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1.0]]), tets=np.array([[0, 1, 2, 3]]),
+                           regions=np.array([0]), region_names=["a"])
+    for k in ([40.0, 7.0, 5.0], {"a": np.diag([40.0, 7.0, 5.0])}):
+        assert bends(mesh, k, 120.0, np.zeros(4)) == pytest.approx([120.0 / 3 / (8 * 5.0)])
+        assert not differences(mesh, k, np.arange(4.0))[0].any()

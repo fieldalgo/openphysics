@@ -11,6 +11,8 @@ from collections.abc import Mapping
 
 import numpy as np
 
+from .source_resolution import smallest
+
 CODE = "W-CONDUCTIVITY-RESOLUTION"
 #: the weighted difference above which it is reported. The two groups overlap: on 238 solves with random tables those more than
 #: 5 % off had at least 0.28, those less than 1 % off up to 0.33. The limit lies below the first, so a few good solves warn.
@@ -33,7 +35,7 @@ def differences(mesh, conductivity, temperature):
         here = np.ones(len(cells), dtype=bool) if name is None else \
             np.asarray(mesh.regions, dtype=int) == list(mesh.region_names).index(name)
         if not hasattr(law, "evaluate"):
-            taken[here] = over[here] = float(law)
+            taken[here] = over[here] = smallest(law)
         elif here.any():
             low, high = t[here].min(axis=1), t[here].max(axis=1)
             taken[here] = law.evaluate(t[here].mean(axis=1))
