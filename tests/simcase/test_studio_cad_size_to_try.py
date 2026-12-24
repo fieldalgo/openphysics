@@ -208,7 +208,10 @@ def test_the_size_to_try_asked_again_is_within_the_limit(native, monkeypatch):
 
 
 def test_the_structure_size_asked_again_clears_a_structure_runs_limit(native, monkeypatch):
-    # a structure run's limit under the plate's count at 3 mm, a heat run's well above it: only a structure size
+    # a structure run's limit under the plate's count at 3 mm, a heat run's well above it: only a structure size; the
+    # search's clock is left out here (test_no_size_is_started_after_the_search_time covers it), so a slow machine's
+    # counts still reach a size
+    monkeypatch.setattr(cad_mesh, "SEARCH_S", math.inf)
     within = cad_mesh.count(flat_plate(), 3.0)
     monkeypatch.setattr(cad_mesh, "DEFAULT_ELEMENT_COUNT_LIMIT", math.floor(within["estimate"] * 0.8))
     cad_mesh._counts.clear()
