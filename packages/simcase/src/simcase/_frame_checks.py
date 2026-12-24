@@ -19,8 +19,9 @@ ESTIMATE = 0.005
 CHANGE, SETTLED = 0.02, 0.01
 #: the largest factor on the parts, and the most galerkin members, that the checks solve with
 MOST_TIMES, MOST_MEMBERS = 64, 20_000
-#: relative change of the largest displacement that is reported, and the parts of a member the check solves with
-DISPLACEMENT, PARTS = 0.025, 8
+#: relative change of the largest displacement or of the force that moves a support that is reported, that of one
+#: member's own deflection, and the parts of a member the check solves with
+DISPLACEMENT, MEMBER, PARTS = 0.025, 0.04, 8
 #: torsion energy fraction above which a buckling shape is pure twist (its factor does not depend on the split)
 PURE_TWIST = 1.0 - 1e-6
 
@@ -28,7 +29,7 @@ PURE_TWIST = 1.0 - 1e-6
 def after_solve(doc, model, solved, function, inputs):
     """Add the warnings of a finished frame run to ``doc``."""
     if function == "solve_frame_3d":
-        _large_displacement(doc, solved)
+        _large_displacement(doc, model, solved)
     else:
         _subdivision(doc, model, solved, function, inputs)
 
@@ -158,9 +159,9 @@ def _advice(doc, times):
 
 # ----------------------------------------------------------------------------- large displacement
 
-def _large_displacement(doc, solved):
+def _large_displacement(doc, model, solved):
     from galerkin.kernels import linear_frame_is_enough, second_order_frame
-    if linear_frame_is_enough(solved):
+    if linear_frame_is_enough(solved, model.element_member):
         return
     finer = _finer(doc, lambda count: count * math.ceil(PARTS / count)) or _finer(doc, lambda count: count)
     if finer is None:
@@ -170,16 +171,34 @@ def _large_displacement(doc, solved):
         return
     model, inputs = finer
     from .mechanics_frame import _engine
-    found = second_order_frame(_engine("solve_frame_3d")(model.nodes, model.members, **{**inputs, "stations": 2}))
-    tail = "mechanics.frame3d is linear (small displacements)"
+    found = second_order_frame(_engine("solve_frame_3d")(model.nodes, model.members, **{**inputs, "stations": 2}),
+                               model.element_member)
+    path, text = "geometry.frame", None
     if not found["converged"]:
-        text = f"no equilibrium of the deformed frame was found near this answer; {tail}"
+        text = "no equilibrium of the deformed frame was found near this answer"
+        if not found["below"]:
+            text = f"the loads are above the frame's buckling load, and {text}"
     elif not found["stable"]:
-        text = f"the frame is not stable under these loads: they are above its buckling load; {tail}"
-    elif abs(found["change"]) > DISPLACEMENT:
-        off = -found["change"] / (1.0 + found["change"]) if found["change"] > -1.0 else math.inf
-        text = (f"the largest deflection is about {100.0 * abs(off):.2g} % too {'large' if off > 0 else 'small'}: "
-                f"equilibrium on the deformed frame changes it; {tail}")
+        text = "the frame is not stable under these loads: they are above its buckling load"
     else:
-        return
-    _note(doc, LARGE, "geometry.frame", text)
+        member = int(np.argmax(np.abs(found["members"])))
+        frame = [(found["change"], "the largest displacement", path),
+                 (found["reaction"], "the force or moment that moves a support", path)]
+        for change, what, where in (*sorted(frame, key=lambda item: -abs(item[0])), (
+                found["members"][member], f"the deflection of member {model.member_names[member]}",
+                f"{path}.members.{model.member_names[member]}")):
+            if abs(change) > (DISPLACEMENT if where == path else MEMBER):
+                text, path = f"{what} {_off(change)}: equilibrium on the deformed frame changes it", where
+                break
+        if text and not found["below"]:
+            text = f"the loads are above the frame's linear buckling load, and {text}"
+    if text:
+        _note(doc, LARGE, path, f"{text}; mechanics.frame3d is linear (small displacements)")
+
+
+def _off(change):
+    """A linear value whose second-order one is 1 + ``change`` times it, in words."""
+    if change <= -1.0:
+        return "has the wrong sign"
+    off = -change / (1.0 + change)
+    return f"is about {100.0 * abs(off):.2g} % too {'large' if off > 0 else 'small'}"
