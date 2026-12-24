@@ -36,6 +36,7 @@ from .core.tets import refuse_subnormal_volumes as _refuse_subnormal_volumes
 from .core.tets import tet_gradients as _tet_gradients
 from .mesh3d import Mesh3D
 from .quadratic_mesh3d import QuadraticMesh3D, TET10_EDGES
+from ._missing_modes import complete, negative_eigenvalues
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
 from ._tetra_materials import region_property
 
@@ -844,6 +845,12 @@ def solve_piezoelectric_modes_3d(mesh, *, elasticity_tensor, piezoelectric_stres
                                 v0=np.ones(free), tol=0.0)
         order = np.argsort(values)
         values, vectors = values[order], vectors[:, order]
+
+        # the start vector of ones has the symmetry of the body: a mode of another one can be missed
+        def count_below(cut):
+            negative = negative_eigenvalues(sp.bmat([[K - cut * mass, G], [G.T, -M]], format="csc"))
+            return None if negative is None else negative - rest
+        values, vectors = complete(values, vectors, mass=mass, shift=sigma, inverse=opinv.matvec, count_below=count_below)
         # mass-normalize (ARPACK returns M-orthonormal vectors up to round-off)
         vectors = vectors / np.sqrt(np.einsum("ik,ik->k", vectors, mass @ vectors))
         m_solve = m_lu.solve

@@ -49,6 +49,7 @@ from scipy.sparse.linalg import eigsh, splu
 
 from ._acoustics3d_common import P2_UNIT_MASS as _P2_UNIT_MASS, boundary_matrices as _boundary
 from ._acoustics3d_common import complex_value as _complex_value, face_areas as _face_areas, space as _space
+from ._missing_modes import complete, negative_eigenvalues
 from ._pivot_check import pivots_accepted as _pivots_accepted
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
 from . import _thermoviscous
@@ -594,10 +595,20 @@ def solve_acoustic_modes_3d(mesh, *, mass_density, speed_of_sound, mode_count=1,
     scale = abs(kf.diagonal()).max() / abs(mf.diagonal()).max()
     # a fixed start vector and a seeded restart generator (as cavity.py): without them ARPACK starts from
     # operating-system entropy and the result differs from run to run in the last bits
-    values, vectors = eigsh(kf, k=int(mode_count), M=mf, sigma=-1e-6 * scale, which="LM",
+    shift = -1e-6 * scale
+    values, vectors = eigsh(kf, k=int(mode_count), M=mf, sigma=shift, which="LM",
                             v0=np.random.default_rng(0).standard_normal(free.size), **arpack_rng("eigsh"))
     order_ = np.argsort(values)
     values, vectors = values[order_], vectors[:, order_]
+    # equal rooms that do not touch share every frequency, and one start vector can miss a copy
+    solve = []
+
+    def inverse(x):
+        if not solve:
+            solve.append(splu(kf - shift * mf).solve)
+        return solve[0](x)
+    values, vectors = complete(values, vectors, mass=mf, shift=shift, inverse=inverse,
+                               count_below=lambda cut: negative_eigenvalues(kf - cut * mf))
     shapes = np.zeros((n, int(mode_count)))
     shapes[free] = vectors
     freq = np.sqrt(np.maximum(values, 0.0)) / (2.0 * np.pi)
