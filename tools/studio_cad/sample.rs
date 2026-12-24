@@ -63,6 +63,15 @@ const THIN_SIZE: f64 = 1.26;
 /// part much larger than the wall) is meshed by the mesher as it is, since locked triangles at the
 /// size would meet those samples at angles of a few degrees.
 const THIN_SPACING: f64 = 0.5;
+/// A thin wall's planar faces are laid at half the size, not the size, where this many times its thickness is less
+/// than half the size (version 9 section 7, stage 12): at the size, a wall of thickness t gets tetrahedra about h/t
+/// times as wide as they are thick (NIST CTC-03 at h 29.745 mm, its 1 to 3 mm plates: 7,374 of 122,906 tetrahedra
+/// with a mean ratio under 0.05). Half the size is where the floor max(4 t, h/2) measured on the thin-wall study
+/// starts to hold; between h/8 and h/4 that floor laid the case K3 (t 0.2 mm at h 1) at 0.8 mm, over its bound.
+const THIN_FLOOR_THICKNESSES: f64 = 4.;
+/// The step of such a wall is the size over this: a very thin wall is not laid as fine as its thickness (a 0.1 mm
+/// plate 200 by 100 mm at h 11.18: 4,799 tetrahedra, 1.9 times those at the size).
+const THIN_FLOOR_SHARE: f64 = 2.;
 
 /// The median length of the segments of `rings` (closed loops of points), infinite without one.
 fn median_segment(rings: &[Vec<Vec3>]) -> f64 {
@@ -433,6 +442,8 @@ struct Sampler {
     /// face it lies in until it is split away (refine passes ask again for every side, changed or not); emptied
     /// where points move (the free-form faces' moves).
     deviations: std::cell::RefCell<HashMap<(u32, u32), Option<f64>>>,
+    /// The lattice step of a piece laid finer than the size: a very thin wall's planar faces ([`THIN_FLOOR_THICKNESSES`]).
+    piece_step: HashMap<usize, f64>,
     /// Points along each free-form edge with their parameters (by line), for starts of
     /// [`Sampler::curve_gap`].
     along: std::cell::RefCell<HashMap<usize, Option<Vec<(f64, Vec3)>>>>,
@@ -2588,6 +2599,7 @@ fn build_with(
         found: Default::default(),
         feet: Default::default(),
         deviations: Default::default(),
+        piece_step: HashMap::new(),
     };
     // The first samples: the kernel's tessellation, no coarser than a quarter of the size or the
     // curve tolerance, and refined below.
@@ -2795,7 +2807,8 @@ fn build_with(
         // is refined until its cells are about as large as its thickness (the opposite face
         // encroaches every facet); sampled into locked triangles on the lattice of their planes,
         // the mesher adds no point to them and fills the wall with tetrahedra across it. A face
-        // without such a partner is sampled as before.
+        // without such a partner is sampled as before. Each face's thickness is its least gap to such a partner.
+        let mut thin_gap: HashMap<usize, f64> = HashMap::new();
         let thin: std::collections::HashSet<usize> = {
             use kernel::{FaceSurface as S, FaceSurfaceKind as K};
             let mut faces: Vec<(usize, Vec3, Vec3, Vec<Vec3>, f64)> = Vec::new();
@@ -2842,6 +2855,10 @@ fn build_with(
                     if over > gap {
                         out.insert(*fa);
                         out.insert(*fb);
+                        for f in [*fa, *fb] {
+                            let g = thin_gap.entry(f).or_insert(f64::INFINITY);
+                            *g = g.min(gap);
+                        }
                     }
                 }
             }
@@ -2876,10 +2893,22 @@ fn build_with(
             if s.pieces[piece].kept {
                 s.pieces[piece].lattice = Some(lattice::Domain::Plane(plane));
             }
+            // a thin wall's face less than half the size over THIN_FLOOR_THICKNESSES thick at the size over
+            // THIN_FLOOR_SHARE: its lattice, and its edges (capped, so that refinement keeps them)
+            let step = match thin_gap.get(&f) {
+                Some(&g) if thin.contains(&f) && THIN_FLOOR_THICKNESSES * g < s.sizing.h / THIN_FLOOR_SHARE => s.sizing.h / THIN_FLOOR_SHARE,
+                _ => s.sizing.h,
+            };
+            if step < s.sizing.h {
+                s.piece_step.insert(piece, step);
+            }
             for edge in edges_of(f) {
                 if let Some(l) = lines[edge as usize] {
                     s.line_sampled[l] = true;
-                    s.line_step[l] = s.line_step[l].min(s.sizing.h);
+                    s.line_step[l] = s.line_step[l].min(step);
+                    if step < s.sizing.h {
+                        s.line_cap[l] = s.line_cap[l].min(step);
+                    }
                 }
             }
         }
@@ -3424,7 +3453,7 @@ fn build_with(
             let found = rings(&s, s.cuts[i].topology(), &body_lines[i], f);
             let Some(rings) = found else { return Ok(Err(Unsampled(face.0, face.1, None, None))) };
             let loops: Vec<Vec<(u32, Vec3)>> = rings.iter().map(|r| r.iter().map(|&v| (v, s.p(v))).collect()).collect();
-            let (h, tolerance) = (s.sizing.h, s.sizing.tolerance);
+            let (h, tolerance) = (s.piece_step.get(&piece).copied().unwrap_or(s.sizing.h).min(s.sizing.h), s.sizing.tolerance);
             let again = relay.faces.contains(&s.pieces[piece].tag);
             // a free-form band on its fitted cylinder's lattice ([`fitted_band`]): each new point on the face itself
             let onto = s.pieces[piece].surf.filter(|sf| matches!(sf, Surf::Other { .. }));
