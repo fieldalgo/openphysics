@@ -230,6 +230,10 @@ answering) as long as its field still holds the value it held. Before, Run used 
 *Run 1 matches the model*. On 2D physics and 3D frames, another example, problem type, document or session over a
 model edited since it opened, or one with runs, asks first: *Opening another model replaces …. Open it?*; Cancel keeps it.
 
+**Cancel at once.** On 2D physics a **Cancel** pressed before the server has answered **Run** is kept: the run is
+cancelled as soon as it starts and keeps no record (*Run cancelled; no result was kept.*). Before, that press was
+dropped and the run completed.
+
 **Save.** Each model's session is written by its own writer, so it is the session file Studio writes
 for that model. The 16 MiB question of a session file is asked for each model and names it (for
 example *Heated silicon waveguide: Session is 22 MB; the limit is 16 MiB. Keep the maps…*). The whole
