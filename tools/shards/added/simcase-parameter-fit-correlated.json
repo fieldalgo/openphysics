@@ -9,7 +9,15 @@
    "tests/simcase/test_fit_correlated.py::test_c13_the_moment_approximation_at_4000_to_5000_rows[4000]": 39.5,
    "tests/simcase/test_fit_correlated.py::test_c13_the_moment_approximation_at_4000_to_5000_rows[5000]": 81.8,
    "tests/simcase/test_fit_correlated.py::test_c2_in_1000_draws": 52.5,
-   "tests/simcase/test_fit_correlated.py::test_c3c_all_configurations_together": 40.5
+   "tests/simcase/test_fit_correlated.py::test_c3c_all_configurations_together": 40.5,
+   "tests/simcase/test_fit_correlated.py::test_c15_in_2000_draws[False-0-0.05]": 45.4,
+   "tests/simcase/test_fit_correlated.py::test_c15_in_2000_draws[False-1-0.5]": 50.7,
+   "tests/simcase/test_fit_correlated.py::test_c15_in_2000_draws[False-2-1.5]": 49.0,
+   "tests/simcase/test_fit_correlated.py::test_c15_in_2000_draws[True-0-0.05]": 49.3,
+   "tests/simcase/test_fit_correlated.py::test_c15_in_2000_draws[True-1-0.5]": 47.0,
+   "tests/simcase/test_fit_correlated.py::test_c15_in_2000_draws[True-2-1.5]": 55.4,
+   "tests/simcase/test_fit_correlated.py::test_c16_in_2000_draws": 68.2,
+   "tests/simcase/test_fit_correlated.py::test_c17_in_2000_draws": 84.7
   },
   "other_tests_seconds": {
    "tests/simcase/test_fit_correlated.py": 296.9

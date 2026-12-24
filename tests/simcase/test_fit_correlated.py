@@ -131,6 +131,25 @@ def monte_carlo_p(blocks, target, d_obs, draws=100_000, seed=7, rcond=1e-6):
     return count / draws
 
 
+def own_projection(X, e):
+    """e projected off col(X), X the curve's own weighted Jacobian rows (amendment 4: several curves)."""
+    Q = np.linalg.svd(X, full_matrices=False)[0][:, :np.linalg.matrix_rank(X)]
+    return e - Q @ (Q.T @ e)
+
+
+def monte_carlo_own(X, d_obs, draws=100_000, seed=7):
+    """P(d <= d_obs) for e = (I - Q Q^T) z, z ~ N(0, I), Q an orthonormal basis of col(X): the null of amendment 4."""
+    Q = np.linalg.svd(X, full_matrices=False)[0][:, :np.linalg.matrix_rank(X)]
+    rng = np.random.default_rng(seed)
+    count = 0
+    for chunk in range(draws // 10_000):
+        z = rng.normal(size=(10_000, X.shape[0]))
+        e = z - (z @ Q) @ Q.T
+        d = np.sum(np.diff(e, axis=1) ** 2, axis=1) / np.sum(e ** 2, axis=1)
+        count += int(np.sum(d <= d_obs))
+    return count / draws
+
+
 def close(p, p_mc, draws=100_000):
     return abs(p - p_mc) <= 3 * math.sqrt(max(p_mc * (1 - p_mc), 1e-12) / draws) + 1e-4
 
@@ -233,9 +252,12 @@ def curve_residuals(result, curve=None):
 def test_c1a_d_and_phi_against_the_direct_formula(name):
     result, _, _ = c1(name)
     assert result.status == "converged", result.message
-    for cv in curve_names(result):
+    _, blocks, _ = c1(name)
+    for k, cv in enumerate(curve_names(result)):
         corr = correlation(result, cv)
         e = curve_residuals(result, cv)
+        if cv is not None:                            # amendment 4: projected off the curve's own Jacobian
+            e = own_projection(blocks[k][0] / np.sqrt(blocks[k][2])[:, None], e)
         assert corr["tested"], corr
         assert corr["d"] == pytest.approx(dw(e), rel=1e-12)
         assert corr["phi"] == pytest.approx(1 - corr["d"] / 2, rel=1e-12, abs=1e-15)
@@ -249,7 +271,7 @@ def test_c1b_p_against_a_monte_carlo_of_the_same_ratio(name):
         corr = correlation(result, cv)
         if blocks[k][1].size != curve_residuals(result, cv).size:
             raise AssertionError("the null and the residuals disagree in size")
-        p_mc = monte_carlo_p(blocks, k, corr["d"])
+        p_mc = monte_carlo_p(blocks, k, corr["d"]) if cv is None else monte_carlo_own(blocks[k][0], corr["d"])
         assert close(corr["probability"], p_mc), (name, cv, corr["probability"], p_mc)
 
 
@@ -482,17 +504,24 @@ def check_c5(seed):
     sw = np.sqrt(np.concatenate([b[1] for b in null]))
     Q = np.linalg.svd(J * sw[:, None], full_matrices=False)[0][:, :J.shape[1]]
     hat = np.sum(Q * Q, axis=1)                       # the diagonal of the weighted projection
+    several = len(result.curves) > 1
     start = 0
     for k, cv in enumerate(result.curves):
         name = cv["name"] if len(result.curves) > 1 else None
         corr = correlation(result, name)
         e = curve_residuals(result, name)
         n = e.size
-        dof = n - float(np.sum(hat[start:start + n]))
+        X = null[k][0] / null[k][3][:, None] if sigma_given else null[k][0]
+        dof = n - (np.linalg.matrix_rank(X) if several else float(np.sum(hat[start:start + n])))
         start += n
         expect_tested = n >= driver.SERIAL_ROWS and dof >= driver.SERIAL_DOF
         assert corr["tested"] == expect_tested, (seed, cv["name"], n, dof, corr)
         if not corr["tested"]:
+            continue
+        if several:                                   # amendment 4: each curve on its own Jacobian
+            assert corr["d"] == pytest.approx(dw(own_projection(X, e)), rel=1e-12)
+            p_mc = monte_carlo_own(X, corr["d"], draws=20_000, seed=seed + 1)
+            assert close(corr["probability"], p_mc, 20_000), (seed, cv["name"], corr["probability"], p_mc)
             continue
         assert corr["d"] == pytest.approx(dw(e), rel=1e-12)
         p_mc = monte_carlo_p(null, k, corr["d"], draws=20_000, seed=seed + 1)
@@ -607,9 +636,10 @@ def test_c7c_no_difference_across_a_curve_boundary():
                               "data": rows(ya, 0.05, "a"), "parameters": ["a", "b"]},
                              {"name": "B", "model": model_of(lambda p: p["a"] + p["o"] + p["b"] * t),
                               "data": rows(yb, 0.05, "b")}]})
-    for name in ("A", "B"):
+    one = np.ones_like(t)
+    for name, X in (("A", np.column_stack([one, t])), ("B", np.column_stack([one, t, one]))):
         corr = correlation(result, name)
-        assert corr["d"] == pytest.approx(dw(curve_residuals(result, name)), rel=1e-12)
+        assert corr["d"] == pytest.approx(dw(own_projection(X, curve_residuals(result, name))), rel=1e-12)
     assert flagged(result) == []
 
 
@@ -859,3 +889,81 @@ def test_c14_a_smooth_misfit_with_white_noise():
     assert "the model misses a smooth trend" in messages[0] and "either the noise is correlated" in messages[0]
 
 
+
+
+# -- amendment 4: several curves with unequal noise (C15-C17), and the moments above 2000 rows ------------------------
+
+C15_DEFAULT = 100
+T_A4 = np.linspace(0.0, 1.0, 40)
+A4 = [P("a", -10, 10, 0.0), P("b", -10, 10, 0.0), P("c", -10, 10, 0.0)]
+
+
+def unequal_flags(draws, seed, b_noise, sigma_given=False, a_phi=0.0, b_phi=0.0, b_weight=1):
+    """(A flagged, B flagged, any flagged) in draws fits of A: y = a + b t (noise 0.05) and B: y = b + c t^2."""
+    rng = np.random.default_rng(seed)
+    t = T_A4
+    counts = [0, 0, 0]
+    for _ in range(draws):
+        ya = 1.0 + 2.0 * t + ar1(rng, a_phi, t.size, 0.05)
+        yb = 2.0 - 1.0 * t ** 2 + ar1(rng, b_phi, t.size, b_noise)
+        curves = [{"name": "A", "model": model_of(lambda p: p["a"] + p["b"] * t), "parameters": ["a", "b"],
+                   "data": rows(ya, 0.05 if sigma_given else None, "a")},
+                  {"name": "B", "model": model_of(lambda p: p["b"] + p["c"] * t ** 2), "parameters": ["b", "c"],
+                   "data": rows(yb, b_noise if sigma_given else None, "b"), "weight": b_weight}]
+        paths = flagged(fit({"parameters": copy.deepcopy(A4), "curves": curves}))
+        counts[0] += "curves[0].data" in paths
+        counts[1] += "curves[1].data" in paths
+        counts[2] += bool(paths)
+    return counts
+
+
+@pytest.mark.parametrize("k, b_noise", [(1, 0.5), (2, 1.5)])
+def test_c15_unequal_noise_without_sigma_keeps_the_family_rate(k, b_noise):
+    a, b, family = unequal_flags(C15_DEFAULT, 15500 + 10 * k, b_noise)
+    print(f"C15 B noise {b_noise}, no sigma: A {a}, B {b}, family {family} of {C15_DEFAULT}")
+    assert family <= upper(C15_DEFAULT)
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("k, b_noise", [(0, 0.05), (1, 0.5), (2, 1.5)])
+@pytest.mark.parametrize("sigma_given", [False, True])
+def test_c15_in_2000_draws(k, b_noise, sigma_given):
+    a, b, family = unequal_flags(2000, 15000 + 10 * k + sigma_given, b_noise, sigma_given)
+    print(f"C15 B noise {b_noise}, sigma={sigma_given}: A {a}, B {b}, family {family} of 2000")
+    assert family <= 33
+
+
+def test_c16_a_correlated_b_is_found_and_the_quiet_a_is_not_accused():
+    a, b, _ = unequal_flags(C15_DEFAULT, 16500, 0.5, b_phi=0.6)
+    print(f"C16: A {a}, B {b} of {C15_DEFAULT}")
+    assert b >= 68 and a <= upper(C15_DEFAULT)
+
+
+@pytest.mark.slow
+def test_c16_in_2000_draws():
+    a, b, _ = unequal_flags(2000, 16000, 0.5, b_phi=0.6)
+    print(f"C16: A {a}, B {b} of 2000")
+    assert b >= 1546 and a <= 33
+
+
+def test_c17_a_correlated_a_is_found_beside_a_noisy_b():
+    a, b, _ = unequal_flags(C15_DEFAULT, 17500, 0.5, a_phi=0.6)
+    print(f"C17: A {a}, B {b} of {C15_DEFAULT}")
+    assert a >= 68 and b <= upper(C15_DEFAULT)
+
+
+@pytest.mark.slow
+def test_c17_in_2000_draws():
+    a, b, _ = unequal_flags(2000, 17000, 0.5, a_phi=0.6)
+    print(f"C17: A {a}, B {b} of 2000")
+    assert a >= 1546 and b <= 33
+
+
+def test_amendment_4_the_exact_limit_is_2000_rows():
+    assert driver.SERIAL_EXACT_ROWS == 2000
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("n", [2000, 2500])
+def test_c13_the_moment_approximation_at_2000_and_2500_rows(n):
+    check_c13(n, 10)
