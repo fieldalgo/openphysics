@@ -68,6 +68,17 @@ export function instanceFaceLabel(ref,doc,words){
  const inst=(doc.instances??[]).find(i=>i.id===q[1]);
  return `${inst?.name||q[1]} · ${words}`;
 }
+/**
+ * The words of a body as the screen shows it (stage 13): in an assembly the instance's name first, the body's id after it
+ * in brackets ("left (inst3:body2)"); an instance with no name, a body of a part document, or an id that is not an
+ * instance's stays the id alone. Only what is shown changes: the id is what is stored, exported and matched.
+ */
+export function cadBodyName(doc,body){
+ const id=String(body),q=/^([^:/]+):/.exec(id);
+ if(!q||doc?.kind!=='assembly')return id;
+ const name=(doc.instances??[]).find(i=>i.id===q[1])?.name;
+ return name?`${name} (${id})`:id;
+}
 export function importedFaceLabel(ref,word,doc,surface,geometry=null){
  const words=cadFaceLabel(ref,word,doc),parts=String(ref).split('/');
  const op=doc?.commands?.find?.(c=>c.id===parts[1])?.op??prefixOp(parts[1]??'');

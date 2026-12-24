@@ -1034,7 +1034,8 @@ instances of part definitions, each placed by a rigid motion and positioned by `
 
 **Instances and constraints.** An assembly opens with its panels in place of the feature tree, its placed
 bodies in the 3D view (a pick names the instance and the face; the face list names each face's instance first, by its name, such as *left · Face 166 · plane at z = 5 mm*), and the bodies list showing each
-instance body with its part's settings overridden by its own. The inspector lists its instances (name or ID, part,
+instance body with its part's settings overridden by its own. The bodies list, the *Bodies shown* choices and the results tables name an
+instance body by its instance first, its ID after it in brackets, such as *left (inst3:body2)*; the ID alone is what is saved, exported and matched. The inspector lists its instances (name or ID, part,
 placement in words, and the other instances that share the part) with *Add instance* of a part and
 *Delete*. The selected instance's placement is edited as a translation in the model's unit and a turn
 about an axis in degrees, written in its one form (a turn of 270° about z is written as 90° about −z);
@@ -1214,7 +1215,7 @@ for a thermo-structural one).
 
 **Structural results.** *Results* lists a structural run under *Study runs* with the others. It
 shows the reaction of each support (the force the support exerts on the solid, as a vector and its
-size), the applied force of each load, the force balance relative to the sizes of those forces (and of
+size; a support and a load are named by their kind and ID, such as *fixed support (bc9)*), the applied force of each load, the force balance relative to the sizes of those forces (and of
 the thermal load, for a thermo-structural run) and the gap between the work of the loads and the work
 of the stresses relative to the larger work (the solve refuses either above 10⁻⁹),
 and per body the largest displacement, the largest von Mises stress, the principal stress range and,
