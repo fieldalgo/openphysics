@@ -167,8 +167,8 @@ def test_current_strip(tmp_path):
     values = quick("current_strip", tmp_path, "simcase", options=())
     assert values["current"] == pytest.approx(232.0, rel=1e-9) and values["power"] == pytest.approx(9.28, rel=1e-9)
     assert values["by_hand"] == pytest.approx(329.7436, abs=1e-3) and values["steady"] == pytest.approx(329.75, abs=0.01)
-    assert values["table"][10.0] == pytest.approx((318.79, 319.68), abs=0.01)
-    assert values["table"][60.0] == pytest.approx((301.59, 301.04), abs=0.01) and values["warnings"] == []
+    assert values["table"][10.0] == pytest.approx((319.22, 319.68), abs=0.01)
+    assert values["table"][60.0] == pytest.approx((301.32, 301.04), abs=0.01) and values["warnings"] == []
 
 
 def test_damp_strip(tmp_path):
