@@ -240,7 +240,8 @@ def test_e1_structure_through_the_route_is_the_engine_bit_for_bit(client, case):
 def test_e1r_the_structure_record_keeps_its_values_and_surface_fields(client):
     run_id = done(client, solid(me.card1()))
     record = client.get(f"/api/model3d/runs/{run_id}/record").json()
-    assert set(record) == {"result", "run", "document", "document_sha256", "values", "mesh", "maps", "surface"}
+    assert set(record) == {"result", "run", "document", "document_sha256", "values", "mesh", "maps", "surface", "warnings"}
+    assert [w["code"] for w in record["warnings"]] == ["W-P1-LOCKING"]         # 9 % off on this mesh
     assert set(record["values"]) == {"run", "component", "document_sha256", "maximum_displacement",
                                      "maximum_von_mises_stress_by_region", "reaction_force_by_support",
                                      "strain_energy", "force_imbalance", "mesh"}

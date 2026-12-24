@@ -52,13 +52,14 @@ It has no fitted constant. What it is a ratio of depends on what drives the solu
 
 A voltage stretches a piezoelectric layer evenly, with 95 to 99 % of the energy of a strip whose passive plate is soft. The bending that
 matters is in the rest, and the `ratio` stays above 0.98 with a deflection 0.6 of the true one. `uneven_ratio` leaves the even part out: it is
-1 − e/(U − Ū), with Ū the energy of each region's mean stress.
+1 − e/(U − Ū), with Ū the energy of each region's mean stress. A pull hides the bending of a structure in the same way: with 60 MPa along a
+strip two cells thick and 1 MPa across it, `ratio` is 0.98 and `uneven_ratio` 0.53, where the strip bends 0.55 of the true amount.
 
 It sees one more error. **A strip that should only stretch turns sideways** on linear tetrahedra, from its clamped end on, most of all where every
 cell is cut in the same direction. On such a mesh a bar
 8 × 1 × 1 mm of PZT-4 under 100 V gets 96 nm longer, and its end moves 132, 72, 28 and 9 nm sideways with 1, 2, 4 and 8 elements through the
-thickness; on the mirrored mesh it moves the other way. Only the piezoelectric kinds use the number, with a limit of 0.86
-([what was measured](../simcase/piezoelectric_static3d.md#limits)).
+thickness; on the mirrored mesh it moves the other way. The piezoelectric kinds use the number with a limit of 0.86
+([what was measured](../simcase/piezoelectric_static3d.md#limits)), the static documents of structures with [0.92](#in-documents).
 
 ## Validation
 
@@ -107,6 +108,19 @@ that the material is nearly incompressible. `mechanics.contact2d` does the same 
 there only a finer mesh helps. `mechanics.hyperelasticity3d` at `element_order` 1 is judged by its second Piola–Kirchhoff stress. `"accept": {"W-P1-LOCKING": "reason"}` in the physics entry acknowledges it. A body
 that expands freely (stress below 1e-3 of E α ΔT) or moves without strain is not judged, nor are ten-node tetrahedra.
 
+**A bending or a weak section hidden in an even strain** is reported from the same solution: a body is told as well when its `uneven_ratio` is below 0.92
+and the jumps hold more than 0.5 % of its whole energy. The message gives the share. Without that floor a bar pulled between held ends, which is right, would be
+told too. The rule holds for triangles and tetrahedra, isotropic and orthotropic, and not for thermal stress or swelling, where it was not measured. Limits were chosen on
+earlier samples and judged on new ones (2026-12-24), against second-order cells on the same mesh, by the largest difference at any node over the largest
+displacement: bars pulled, bent, pressed and held on rollers, steps, holes, notches, L-shapes, blocks loaded on a patch, solids of a thin and a thick part.
+
+| Criterion | 3D | 2D |
+|---|---|---|
+| more than 10 % off without a word: at most 8 % | 9 of 163 | 4 of 72 |
+| the same with the ratio alone, as before | 77 of 163 | 26 of 72 |
+| within 2 % and told: at most 5 % | 1 of 44 | 2 of 181 |
+| shipped examples with a new warning: none | none | none |
+
 Cells with every node held are left out. `W-P1-LOCKING` says that they cannot be judged when they hold more of a body's energy than
 the limit allows as an error (0.1 or 0.05), or when a body has no stress at all because only held nodes take its loads. It asks for at
 least 4 cells between the held faces. `mechanics.contact2d` and the dynamic solves do not look for such cells.
@@ -150,9 +164,8 @@ Blocks are judged against finer linear cells, which are too stiff themselves, so
 
 - **Two or three layers between held faces are judged too mildly.** Of 78 such bodies 38 were more than 10 % wrong, up to 54 %, and 20 of
   these, up to 24 % wrong, had no warning; the estimate is about 0.4 of the error. With four layers 16 of 60 were more than 10 % wrong, and all were told.
-- **One number per connected body.** Where most of the energy sits in a part that is well resolved, a badly resolved one
-  goes unnoticed: a thin arm with one cell through, loaded with 1 MPa, beside a block pressed with 100 MPa in the same body
-  deflects 69 % too little, and there is no warning.
+- **Two numbers per connected body.** Where most of the uneven energy too sits in a part that is well resolved, a badly resolved one
+  goes unnoticed. In the new sample a thin part beside a thick one was 54 % off without a word.
 - **Too mild where it matters most.** Below 0.8 the ratio can be up to 0.2 too high, and more when a nearly incompressible
   body bends (0.46 for a true 0.03). A block pressed over half its top at ν = 0.499 has a true 0.78 and gets 0.91, no warning.
 - It judges the energy, not the stress at a point: peak stresses at corners and notches need their own mesh study.

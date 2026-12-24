@@ -50,6 +50,7 @@ result.summary()["reaction_force_by_support"]                 # {"z0": {"unit": 
 result.save("out/")                                           # summary.json, fields.npz, model.json, log.txt
 ```
 
+이 실행은 경고하며, 그 경고가 맞습니다. 요소가 커서 변위가 많게는 13 % 틀립니다.
 1차 사면체는 굽힘에서 지나치게 뻣뻣합니다. 오차가 10 % 안팎을 넘으면 실행이 `W-P1-LOCKING`으로 알립니다
 ([무엇을 보고 무엇을 놓치는지](../galerkin/stress_recovery.md#문서에서)). 끝에 전단을 받는 100 × 10 × 10 mm 외팔보의
 끝 처짐은 높이에 요소 4개면 보 이론보다 17.3 %, 8개면 5.2 %, 10개면 3.5 % 작습니다. 결과가 더 바뀌지 않을 때까지 메시를
