@@ -435,7 +435,7 @@ def test_the_saved_files(example, tmp_path):
     assert summary["field_layout"] == "piezoelectric-modes3d-p2-node-tet-regions-v1"
     assert summary["field_units"]["resonant_frequency"] == "Hz"
     assert summary["field_units"]["modal_assurance_criterion"] == "1"
-    assert summary["pairing"] == {"rule": "shape", "mac_threshold": 0.9, "rigid_fraction": 1e-6, "rigid_scale": 1e-5}
+    assert summary["pairing"] == {"rule": "shape", "mac_threshold": 0.9, "rigid_fraction": 1e-6}
     with np.load(Path(out) / "fields.npz") as z:
         assert z["resonant_frequency"].shape == (2,) and z["pairing_status"].tolist() == [RIGID, PAIRED]
         assert z["mass_normalized_displacement"].shape == (2, example.quadratic.num_nodes, 3)
