@@ -311,6 +311,10 @@ def test_s8_the_record_lists_the_command_lines_warnings(client, solved, name):
     said = [d.as_dict() for d in command_line(Document.from_dict(doc), verbose=False).doc.diagnostics]
     record = answer(client, run, "record")
     assert record["warnings"] == [{k: d[k] for k in ("code", "path", "message", "acknowledged")}
-                                  for d in said if d["severity"] == "warning"] and len(record["warnings"]) == 1
+                                  for d in said if d["severity"] == "warning"]
+    # the transient's two steps are too long with either conductivity: with its own, eight times as many move it by 5.8 K
+    long_steps = ["W-TIME-STEP"] if name == "transient contact" else []
+    assert [w["code"] for w in record["warnings"]] == ["W-MAGNITUDE", *long_steps]
     assert record["values"]["diagnostics"] == said
-    assert "warnings" not in answer(client, solved(name)[0], "record")
+    own = answer(client, solved(name)[0], "record")
+    assert [w["code"] for w in own["warnings"]] == long_steps if long_steps else "warnings" not in own
