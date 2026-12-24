@@ -917,3 +917,14 @@ def test_l1_the_channel_walls_carry_the_inlet_force_less_the_momentum_flux(recor
     expected = 700.0 * 0.5 - r.balance["convective_integral"][0]
     record_property("relative_error", abs(walls - expected) / 350.0)
     assert abs(walls - expected) <= 1e-3 * 350.0, (walls, expected)
+
+
+def test_l2_the_balance_of_a_pressure_driven_duct_closes_without_a_warning(duct_result, record_property):
+    """L2 (registered before the fix): F4 sums the momentum residual of the held rows and the traction's load of the
+    free rows against the convective integral, so a traction load at held rows (the inlet's edges on the walls) is
+    not counted twice. On the duct: F4 <= 1e-8 (the K3 (b) gate) and no W-FSI3D-BALANCE. Before: F4 = 0.167 and the
+    warning."""
+    b = duct_result.balance
+    record_property("F4", b["F4"])
+    assert b["F4"] <= 1e-8, b
+    assert "W-FSI3D-BALANCE" not in {d.code for d in duct_result.doc.diagnostics}

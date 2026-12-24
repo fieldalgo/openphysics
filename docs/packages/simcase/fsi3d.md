@@ -143,7 +143,7 @@ of reach. The summary's `estimate` holds the estimates beside the measured solve
   - F2: the solid's residual at its free components, and its reactions against its load;
   - F3: the flow's last normalized residual;
   - F4: the momentum residual of every prescribed row against ∫ρ(u·∇)u dx, with the load of each traction face
-    added.
+    added at its free rows (at a row it shares with a wall the residual holds that load already).
 
   A value above 1e-10 (F1), 1e-7 (F2), 1e-8 (F3) or 1e-6 (F4) is `W-FSI3D-BALANCE`.
 - **The rest of the summary:**
@@ -250,6 +250,7 @@ failed before its fix; the value it gave then is in brackets.
 | L1 (a): a square duct (0, 4) × (0, 1) × (0, 1) m over a stiff floor, 700 Pa on the inlet, the outlet open, the lid and sides no-slip, 0.5 m cells | `force_boundaries` of `interface` equals the sum of `fluid_interface_force` within 1e-12 | 0 (before: 119.59 N against 153.66 N in x; 145.52 against 168.73 N at 0.25 m) | met |
 | L1 (b): the same duct at 0.5 and 0.25 m cells | each wall's x force within 1 % of p A / 4 = 175 N | 0.5 m: floor 153.66 N (−12.2 %), lid 175.46 N (+0.26 %), sides 167.43 and 167.30 N (−4.3 %); 0.25 m: 168.73 (−3.6 %), 174.25 (−0.43 %), 172.20 and 171.83 N (−1.6 %, −1.8 %) | **registered, not met** (floor and sides) |
 | L1, post hoc: a channel of width 0.5 m with symmetry sides, otherwise the same, 0.5 m cells | floor and lid together carry p A less ∫ρ(u·∇)u dx, within 1e-3 of p A | 2.0e-7 (before: 287.0 N of 345.4 N) | met |
+| L2: the duct of L1 at 0.5 m cells | F4 ≤ 1e-8 and no `W-FSI3D-BALANCE` | 1.0e-15 (before: 0.167, the traction load at the inlet's edges counted twice) | met |
 
 The duct's walls meet along its four edges. There each wall's force leaves out the other wall's discrete traction,
 and the two shares do not add up to the residual there: the four walls carry 663.8 N of the 697.8 N that p A less

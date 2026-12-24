@@ -1201,8 +1201,9 @@ def interface_balance(solved, kwargs, prescribed_tags):
     - F2: the largest residual force of the solid at its free nodal components over the norm of its applied load,
       and the norm of (sum of reactions + sum of applied loads) over the norm of the total applied load;
     - F3: the flow's last normalized residual;
-    - F4: the norm of (sum of the momentum residual over every prescribed velocity row − int rho (u . grad) u dx) over
-      the norm of the fluid's total interface force; the free rows of a traction face hold its load, which is added."""
+    - F4: the norm of (sum of the momentum residual over every prescribed velocity row + the traction load over the
+      free rows − int rho (u . grad) u dx) over the norm of the fluid's total interface force: the free rows of a
+      traction face hold its load, which the residual leaves out; at its held rows the residual holds it already."""
     from galerkin.fsi3d import momentum_residual_3d, traction_load_3d
     fluid_force = np.asarray(solved.fluid_interface_force, float)
     load = np.asarray(solved.interface_force, float)
@@ -1229,8 +1230,9 @@ def interface_balance(solved, kwargs, prescribed_tags):
             rows[nodes, c] = True
     s = np.where(rows, r, 0.0).sum(axis=0)
     traction = kwargs.get("traction")
-    if traction:                       # a traction face's free rows hold its load: the residual has no traction term
-        s = s + traction_load_3d(flow, traction).sum(axis=0)
+    if traction:                       # a traction face's free rows hold its load: the residual has no traction term;
+        load = traction_load_3d(flow, traction)          # at its held rows (shared with a wall) R already holds it
+        s = s + np.where(rows, 0.0, load).sum(axis=0)
     f4 = float(np.linalg.norm(s - convective) / scale)
     return {"F1": f1, "F2_free": f2_free, "F2_reaction": f2_reaction, "F3": f3, "F4": f4,
             "convective_integral": [float(c) for c in convective]}
