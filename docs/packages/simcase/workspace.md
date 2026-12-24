@@ -596,7 +596,9 @@ defeature removes, needs the box *I have checked this change* before **Apply**.
   defeature's `keep`, and the group stays. **Preview** then shows the removal itself, which **Apply** adds as one
   history entry. A preview that leaves the body with the same faces, volume and area (the kernel could not remove a
   group, or none was of these sizes) says *Nothing is removed at these sizes: the body is unchanged, so there is
-  nothing to apply*, and **Apply** is off. The survey is of the model as it stands, so a change of the model or of the body drops it. The
+  nothing to apply*; the bar then offers **Close** instead of **Apply** and **Cancel**. A group the preview found the
+  CAD kernel cannot remove reads *cannot be removed (the CAD kernel refused it in the preview)* in the survey, which no
+  longer counts it among the groups that would be removed. The survey is of the model as it stands, so a change of the model or of the body drops it. The
   survey reports the groups found at the largest sizes, and a defeature at smaller sizes can group a face differently,
   so the preview is the answer. A body with none says "No hole, fillet or chamfer was found on body3: there is
   nothing to remove." A search stopped at its time limit (not possible in this version) would say that only what
