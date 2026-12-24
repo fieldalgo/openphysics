@@ -45,9 +45,9 @@ class LargeDeflection:
     wall_time: float = field(default=0.0, compare=False)
 
 
-def amplitude(cubic, quartic, linear=1):
-    """The first positive root a of linear a - 1 + 3 cubic a^2 + 2 quartic a^3 = 0, inf without one."""
-    roots = np.roots([2*quartic, 3*cubic, linear, -1])
+def amplitude(cubic, quartic):
+    """The first positive root a of a - 1 + 3 cubic a^2 + 2 quartic a^3 = 0, inf without one."""
+    roots = np.roots([2*quartic, 3*cubic, 1, -1])
     real = roots[np.abs(roots.imag) < 1e-9*np.abs(roots)].real
     return float(real[real > 0].min()) if np.any(real > 0) else math.inf
 
