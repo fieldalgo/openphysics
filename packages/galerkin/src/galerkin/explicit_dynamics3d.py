@@ -1552,6 +1552,10 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
             if exc.kind == "spring":
                 raise ValueError(f"the initial state pairs self-contact node {exc.node} with a face it has no area "
                                  "facing") from None
+            if exc.kind == "lost":
+                raise ValueError(f"the initial state has self-contact node {exc.node} inside another part of its body, "
+                                 f"{exc.depth:.3g} m behind its nearest face, with no face of that part to pair it "
+                                 "with: start with the body apart from itself") from None
             raise ValueError(f"the initial state has node {exc.node} {exc.depth:.3g} m inside a paired surface: start "
                              "with the paired bodies apart, touching or overlapping by less than "
                              f"{_pair_contact.FIRST_DEPTH:g} of the shortest face edge") from None
@@ -1909,6 +1913,12 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
                             f"its body in the step from t = {t:.9g} s, beyond {_pair_contact.FIRST_DEPTH:g} of the "
                             f"face's reference length ({exc.edge:.3g} m): it passed in one step; use a smaller "
                             "time_step or safety_factor", result=failed(t, u, v, energy, estimate)) from None
+                    if exc.kind == "lost":
+                        raise ExplicitDynamicsError(
+                            f"self-contact node {exc.node} is inside another part of its body in the step from "
+                            f"t = {t:.9g} s, {exc.depth:.3g} m behind its nearest face, and no face of that part was "
+                            "found to pair it with: it passed in silence; use a smaller time_step or safety_factor",
+                            result=failed(t, u, v, energy, estimate)) from None
                     if exc.kind == "spring":
                         raise ExplicitDynamicsError(
                             f"self-contact node {exc.node} pairs in the step from t = {t:.9g} s with a face that none "
