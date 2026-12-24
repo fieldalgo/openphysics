@@ -346,6 +346,7 @@ dialog{background:white;border:1px solid #bac8da;border-radius:4px;max-width:480
 .cad-step-status{display:inline-flex;gap:3px;align-items:center;border:1px solid;border-radius:10px;padding:0 6px;font-size:.82em;white-space:nowrap}.cad-step-status[data-status=ok]{color:#14532d;border-color:#15803d;background:#effaf2}.cad-step-status[data-status=repair],.cad-step-status[data-status=uncertain],.cad-step-status[data-status=unmeasured]{color:#713f12;border-color:#a16207;background:#fff8e6}.cad-step-status[data-status=open]{color:#7f1d1d;border-color:#b91c1c;background:#fff1f1}
 .cad-step-swatch{display:inline-block;width:.9em;height:.9em;border:1px solid #6b7280;border-radius:2px;vertical-align:-.1em}.cad-step-reader{display:inline}.cad-step-reader>summary{display:inline;cursor:pointer;color:#4b5563;font-size:.9em}.cad-step-reader[open]>span{display:block;color:#4b5563;font-size:.9em;overflow-wrap:anywhere}
 .cad-step-notes,#cad-step-part-notes ul{margin:3px 0 0 1.1em;padding:0;font-size:.9em}.cad-step-severity{font-weight:600}#cad-step-summary{font-weight:600}
+.cad-step-way{margin:6px 0;border:1px solid #d1d5db;border-radius:4px;padding:4px 10px 6px}.cad-step-way label{display:block;line-height:1.8}#cad-step-solids tr.cad-step-not-used td{opacity:.5}
 dialog::backdrop{background:#162a4b66}
 /* Physics connections share the workbench surface and selection language. */
 .connecting .canvas{padding:0}
