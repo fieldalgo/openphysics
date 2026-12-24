@@ -157,15 +157,19 @@ class TransientConjugateHeatResult(ResultSurface):
 
 
 def _arity(f):
-    """The number of positional parameters a callback takes (required ones), or None for a value."""
+    """The number of positional parameters a callback takes, or None for a value: the required ones, and one more
+    when the next positional parameter is named t or time (a defaulted time still receives the time)."""
     if not callable(f):
         return None
     try:
         params = inspect.signature(f).parameters.values()
     except (TypeError, ValueError):
         return 1
-    return sum(1 for p in params if p.kind in (p.POSITIONAL_ONLY, p.POSITIONAL_OR_KEYWORD)
-               and p.default is p.empty)
+    positional = [p for p in params if p.kind in (p.POSITIONAL_ONLY, p.POSITIONAL_OR_KEYWORD)]
+    required = sum(1 for p in positional if p.default is p.empty)
+    if len(positional) > required and positional[required].name in ("t", "time"):
+        return required + 1
+    return required
 
 
 def _of_time(value, label):
