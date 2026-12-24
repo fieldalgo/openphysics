@@ -64,7 +64,7 @@ result.save("out/")                                # summary.json, fields.npz, m
 | `physics.<name>.element_order` | `2`(기본: 10절점 사면체) 또는 `1` |
 | `physics.<name>.mean_dilatation` | `true`(기본) 또는 `false`: 평균 팽창 요소, F̄ = (J̄/J)^(1/3) F; 차수 1에서는 사면체마다 J가 상수라 효과가 없음 |
 | `physics.<name>.curved_faces` | `true` 또는 `false`; 없으면 차수 2이고 구성 요소에 구형 공동이 있을 때 `true` |
-| `physics.<name>.accept` | `{"W-P1-LOCKING": "이유"}`: 선형 사면체 경고를 인정함 |
+| `physics.<name>.accept` | `{"W-P1-LOCKING": "이유"}`는 [P1 경고](#p1-경고)를, `W-MEAN-DILATATION-SOFT`는 [너무 무른 요소의 경고](#너무-무른-요소의-경고)를 인정함 |
 | `mesh.element_size` | 필수 |
 
 **`element_order`의 기본값은 여기서 2이고 `mechanics.plasticity3d`에서는 1입니다.** 선형 사면체는 부피가 보존되는
@@ -137,6 +137,32 @@ result.save("out/")                                # summary.json, fields.npz, m
 인정하며, 인정하지 않으면 `simcase run --strict`가 종료 코드 3을 냅니다. 요약의 `p1_locking`에 수치가 있고, 메시가 너무 커서 추정하지
 못했으면 `checked: false`가 있습니다.
 
+## 너무 무른 요소의 경고
+
+차수 2에서 기본값 `mean_dilatation: true`는 **거친 메시의 굽힘에서 너무 무릅니다.** 이 요소는 요소 안에서 달라지는 체적 변화에 저항하지
+않는데, 굽힘에서는 그것이 체적 변화의 대부분입니다. 어느 하중 계수에서든 그 몫이 변형률의 6 %(제곱으로 셈)를 넘으면 풀이 뒤
+`W-MEAN-DILATATION-SOFT`(경고, `physics.<name>.mean_dilatation`)가 납니다
+([`discarded_volume_change`](../galerkin/finite_strain_plasticity3d.md#굽힘에서-거친-메시)).
+
+두께의 8배 길이, 정사각형 단면 외팔보의 끝 처짐을 보 이론으로 나눈 값입니다. 열은 두께당 요소 수이고 첫 항복 전입니다. 항복 하중의
+1.2배에서도 비는 0.02 안에서 같습니다.
+
+| ν | 기본, 1 | 2 | 3 | 4 | `false`, 1 | 2 | 3 | 4 |
+|---|---|---|---|---|---|---|---|---|
+| 0 | 1.48 | 1.07 | 1.02 | 1.02 | 1.00 | 1.00 | 1.00 | 1.00 |
+| 0.3 | 1.35 | 1.04 | 1.00 | 1.00 | 0.98 | 0.99 | 0.99 | 0.99 |
+| 0.45 | 1.27 | 1.02 | 0.99 | 0.99 | 0.94 | 0.97 | 0.97 | 0.98 |
+| 0.49 | 1.24 | 1.01 | 0.98 | 0.98 | 0.92 | 0.95 | 0.97 | 0.97 |
+| 0.499 | 1.24 | 1.01 | 0.98 | 0.98 | 0.91 | 0.94 | 0.96 | 0.97 |
+
+다른 비율에서는 요소 하나로 2.7까지 나왔습니다. **두께에 요소를 3개 이상 두십시오.** 경고가 난 모델 72개를 그렇게 다시 풀면 모두 2.9 % 안이었습니다.
+`mean_dilatation: false`는 가늘고 긴 굽힘에서 ν 0.3까지는 맞지만, ν가 0.5에 가까우면 10 %까지, 거친 판 사이에서 전단한 블록에서는 4~38 % 너무
+뻣뻣하고, 큰 소성 흐름에서는 잠깁니다(엔진의 표).
+
+이 경고는 결과가 너무 무른 경우만 다룹니다. 높이에 요소 하나를 두고 거친 판 사이에서 누른 블록은 기본값에서 6~11 % 너무 뻣뻣했는데 경고가
+없었습니다. 고른 상태는 알리지 않습니다. `accept`로
+인정하며, 인정하지 않으면 `simcase run --strict`가 종료 코드 3을 냅니다. 요약의 `mean_dilatation_softness`에 수치가 있습니다.
+
 ## 결과
 
 `mechanics.finite_strain_plasticity3d-result-v1`, 배치는 `finite-strain-plasticity3d-p2-node-tet-regions-v1`(모든
@@ -161,7 +187,7 @@ result.save("out/")                                # summary.json, fields.npz, m
 좌 Cauchy–Green 텐서는 F와 Cp⁻¹에서 나옵니다(be = F Cp⁻¹ Fᵀ). 둘 다 저장하지 않습니다. 요약에는 `complete`(와
 `stopped`), `load_factors`, `element_order`, `mean_dilatation`, `curved_cavities`, `hardening_taken_as_zero`, 사면체와
 영역을 갖춘 `maximum_equivalent_plastic_strain`, 사면체를 갖춘 `minimum_volume_ratio`, `maximum_volume_ratio`,
-`yielded_tetrahedra`, 끝에서의 `reaction_force_by_support`, 경고가 났을 때의 `p1_locking`, 그리고 `steps`(수렴한
+`yielded_tetrahedra`, 끝에서의 `reaction_force_by_support`, 경고가 났을 때의 `p1_locking`이나 `mean_dilatation_softness`, 그리고 `steps`(수렴한
 계수마다 값, Newton 갱신, 최대 등가 소성 변형률, 최소 det F, 이름별 반력)가 더해집니다.
 
 **`force_displacement.csv`**: 머리 행 다음에 수렴한 계수마다 한 행: 하중계수, 그리고 지지와 지정 이름마다

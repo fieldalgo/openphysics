@@ -440,7 +440,9 @@ export function nonlinearRows(doc,check=null,run=null){
    const locking=lockingWarning(doc,run),orderNote=e.element_order===undefined?W.order_default:String(e.element_order);
    rows.push({key:'nl:order',label:W.element_order,level:3,warning:locking,problem:marks.has('nl:order'),
     note:locking?`${orderNote} · ${W.warning} W-P1-LOCKING${locking.acknowledged?` (${W.accepted})`:''}`:orderNote});
-   rows.push({key:'nl:md',label:W.mean_dilatation,level:3,note:e.mean_dilatation===false?W.off:W.on,problem:marks.has('nl:md')});
+   const soft=softWarning(doc,run),mdNote=e.mean_dilatation===false?W.off:W.on;
+   rows.push({key:'nl:md',label:W.mean_dilatation,level:3,warning:soft,problem:marks.has('nl:md'),
+    note:soft?`${mdNote} · ${W.warning} W-MEAN-DILATATION-SOFT${soft.acknowledged?` (${W.accepted})`:''}`:mdNote});
    if(cavity||e.curved_faces!==undefined)rows.push({key:'nl:curved',label:W.curved_faces,level:3,
     note:e.curved_faces===undefined?(order===2&&cavity?W.curved_default:W.off):e.curved_faces?W.on:W.off,problem:marks.has('nl:curved')});
    if(order===1)rows.push({key:'nl:accept',label:W.accept,level:3,note:e.accept?.['W-P1-LOCKING']??'—',problem:marks.has('nl:accept')});
@@ -450,8 +452,11 @@ export function nonlinearRows(doc,check=null,run=null){
 }
 /** The W-P1-LOCKING warning of a run of this document (its record's values.warnings), as the tree row shows it:
  * {message, acknowledged} or null. */
-export function lockingWarning(doc,run){
- const w=(run?.values?.warnings||[]).find(x=>x.code==='W-P1-LOCKING');
+export const lockingWarning=(doc,run)=>warningOf(run,'W-P1-LOCKING');
+/** The same for W-MEAN-DILATATION-SOFT, at the mean dilatation row. */
+export const softWarning=(doc,run)=>warningOf(run,'W-MEAN-DILATATION-SOFT');
+function warningOf(run,code){
+ const w=(run?.values?.warnings||[]).find(x=>x.code===code);
  return w?{message:w.message,acknowledged:w.acknowledged??null}:null;
 }
 
