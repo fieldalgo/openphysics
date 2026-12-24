@@ -229,7 +229,9 @@ def test_t2_ten_node_tetrahedra_meet_the_gates():
     system = QuadraticEquilibrium(mesh, prescribed_displacement=support, body_force_density=(0.0, 3e4, -7.8e4), **STEEL)
     assert system.free.size == 13_872
     fields, exact, record = observed(system)
-    assert len(record["pairs"]) == 2
+    # the first solve leaves 1.9e-13 of the load here, near the 1e-13 under which the second is not made: the rounding
+    # of another processor may leave it out, and the gates hold either way
+    assert len(record["pairs"]) == {"solved": 2, "skipped": 1}[fields["_refinement"]]
     gates("T2 ten-node cube", system, fields, exact, record, face)
 
 
