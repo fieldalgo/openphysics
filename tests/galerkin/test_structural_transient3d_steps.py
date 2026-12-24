@@ -89,3 +89,18 @@ def test_stiffness_damping_resolves_tiny_nodal_velocity_on_a_rigid_spin(node, ax
     expected = elastic.acceleration[0] - .7 * spin
     assert np.max(np.abs(elastic.acceleration)) > 1000.
     np.testing.assert_allclose(mixed.acceleration[0], expected, atol=1e-9, rtol=1e-12)
+
+
+@pytest.mark.parametrize("held, ordering", [(True, "MMD_AT_PLUS_A"), (False, "COLAMD")])
+def test_a_body_with_a_free_rigid_motion_keeps_the_column_ordering(monkeypatch, held, ordering):
+    """Its rigid coordinates make dense rows, which fill more in the symmetric ordering."""
+    from galerkin import structural_transient3d as module
+    from galerkin.mesh3d import box_mesh
+    mesh = box_mesh(1.0, 1.0, 1.0, 2, 2, 2)
+    fixed = {(int(node), axis): 0.0 for node in np.unique(mesh.tagged_faces["x0"]) for axis in range(3)} if held else {}
+    seen, original = [], module.splu
+    monkeypatch.setattr(module, "splu", lambda matrix, **options: seen.append(options) or original(matrix, **options))
+    module.solve_structural_transient_3d(mesh, youngs_modulus=1e9, poisson_ratio=0.3, mass_density=1000.0,
+                                         time=np.linspace(0.0, 1e-3, 3), prescribed_displacement=fixed,
+                                         body_force_density=(1.0, 0.0, 0.0))
+    assert seen and all(options["permc_spec"] == ordering for options in seen)
