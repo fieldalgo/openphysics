@@ -565,6 +565,8 @@ class _Contact:
         self.surfaces = []
         self.surface_tag = []
         self.jump_warned = False
+        #: the text of the jump warning once given (a resumed run gives it again)
+        self.jump_message = None
         self.face_checks = []
         for tag, value in contact.items():
             if tag not in mesh.tagged_faces or not len(mesh.tagged_faces[tag]):
@@ -1367,7 +1369,9 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
     _checkpoint=(path, seconds), private: the whole loop state is written to path at a checked state at most every
     seconds of wall time, and a call with an existing file at path resumes from it, bit-identically to an
     uninterrupted run. The file is only for the same engine version, machine and inputs (_explicit_resume); a
-    mismatch is refused before the file is unpickled. Past its header the file is a pickle: use only one you wrote."""
+    mismatch is refused before the file is unpickled. Past its header the file is a pickle: use only one you wrote.
+    The file stays after the run ends: a later call with equal inputs resumes from its last state. Warnings the loop
+    gave before the file was written are given again on resume."""
     call = {k: v for k, v in locals().items() if k not in ("mesh", "_hook", "_checkpoint")}
     for name, value in (("youngs_modulus", youngs_modulus), ("poisson_ratio", poisson_ratio),
                         ("mass_density", mass_density), ("time", time), ("initial_displacement", initial_displacement),
@@ -1735,6 +1739,10 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
             last_reaction[:], pair_cap[:], cimp_books[:] = state["last_reaction"], state["pair_cap"], state["cimp_books"]
             for name, obj in objects.items():
                 vars(obj).update(state["objects"][name])
+            # the warnings the loop gave before the file was written are given again, so that the resumed run's log
+            # is the whole run's (the end-of-run warnings come from the restored books)
+            if touch is not None and touch.jump_message is not None:
+                warnings.warn(touch.jump_message, ContactStepWarning, stacklevel=3)
         resume_saved = _time.monotonic()
     while output < len(times):
         if checkpoint is None and _checkpoint is not None and _time.monotonic() - resume_saved >= resume_every:
@@ -1829,11 +1837,12 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
                     if np.any(beyond):
                         touch.jump_warned = True
                         k = int(np.flatnonzero(beyond)[0])
-                        warnings.warn(f"rigid surface {int(touch.surface[k])} moves {moved[k]:.3g} m in the step from "
-                                      f"t = {t:.9g} s, more than the shortest edge of its contact faces "
-                                      f"({touch.shortest_edge[touch.surface[k]]:.3g} m): it can pass nodes without a "
-                                      "force; give it a continuous displacement history or a smaller time_step",
-                                      ContactStepWarning, stacklevel=3)
+                        touch.jump_message = (
+                            f"rigid surface {int(touch.surface[k])} moves {moved[k]:.3g} m in the step from "
+                            f"t = {t:.9g} s, more than the shortest edge of its contact faces "
+                            f"({touch.shortest_edge[touch.surface[k]]:.3g} m): it can pass nodes without a "
+                            "force; give it a continuous displacement history or a smaller time_step")
+                        warnings.warn(touch.jump_message, ContactStepWarning, stacklevel=3)
                 try:
                     pair_new, stick_new, friction, contact_energy_new, gap_new = touch.step(
                         u.reshape(-1, 3), u_new.reshape(-1, 3), shift0, shift1, cs["stick"])
