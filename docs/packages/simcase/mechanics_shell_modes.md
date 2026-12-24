@@ -54,7 +54,7 @@ The keys of [`mechanics.plate2d`](mechanics_shell.md#keys) for the plates (`supp
 | Key | Types | Meaning |
 |---|---|---|
 | `mode_count` | all, required | 1 to 100 |
-| `accept` | plates | `{"W-PLATE-MESH": "reason"}`: acknowledges [the mesh warning](mechanics_shell.md#is-the-mesh-fine-enough) |
+| `accept` | plates | `{"W-PLATE-MESH": "reason"}`: acknowledges [the mesh warning](mechanics_shell.md#plates-estimated-in-every-run) |
 | `mass_density` | modes, required | on the physics entry for an isotropic section; in `materials.<m>` for every ply of a laminate, each ply with its own |
 | `membrane_force_per_width` | plate buckling, required | [N_xx, N_yy, N_xy], N/m, **tension positive**, uniform. It is not checked for equilibrium |
 | `gauge_pressure`, `traction`, `point_forces` | shell buckling | as in `mechanics.shell3d` |

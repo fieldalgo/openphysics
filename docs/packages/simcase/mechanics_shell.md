@@ -63,7 +63,7 @@ roof.summary()["strain_energy"]
 | `gauge_pressure` | both | Pa, uniform. Plates: on the top face, the load −p along z. Shells: on the side the facet normals point away from, the load −p n |
 | `point_forces` | both | `[{"position": [x, y], "force": Fz}]` (plates, N along z) or `[{"position": [x, y, z], "force": [Fx, Fy, Fz]}]` (shells); each position must be a mesh vertex |
 | `temperature_change`, `temperature_gradient` | both, layers only | K at the mid-surface and K/m through the thickness, uniform; every ply material must give `linear_expansion_coefficient` (0 for a ply that does not expand) |
-| `accept` | plate | `{"W-PLATE-MESH": "reason"}`: acknowledges [the mesh warning](#is-the-mesh-fine-enough) |
+| `accept` | plate | `{"W-PLATE-MESH": "reason"}`: acknowledges [the mesh warning](#plates-estimated-in-every-run) |
 | `supports` | plate, required | `{side: "clamped" \| "simply_supported" \| "simply_supported_soft"}` |
 | `membrane_supports` | plate, layers only | `{side: "fixed" \| "normal" \| "tangential"}`: the in-plane displacement |
 | `surface` | shell, required | `{"type": "plane"}`, `{"type": "cylinder", "radius": R}` or `{"type": "sphere", "radius": R}`; the last two take `"closed": true` (below) |
@@ -144,7 +144,33 @@ values was computed (2026-12-23). Relative errors for 8, 16, 32 and 64 cells alo
 | T3, in-plane displacement | same | 5.7e-2, 1.2e-2, 3.0e-3, 7.6e-4 | 1.1e-1, 1.5e-2, 3.2e-3, 7.8e-4 |
 | T4 simply supported, a point force at (1/4, 1/4) or (3/4, 1/4) | each other's mirror image | 3.4e-2, 9.7e-3, 2.6e-3, 6.5e-4 | ≤ 5e-14 |
 
+## Results
+
+`mechanics.plate2d-result-v1` (layout `plate2d-p2-tri-v1`) and `mechanics.shell3d-result-v1` (layout
+`shell3d-p2-facet-v1`), saved as `summary.json`, `fields.npz`, `model.json` and `log.txt`.
+
+| Array | Shape | Unit | |
+|---|---|---|---|
+| `node_coordinates`, `triangles`, `edges` | (N, 2 or 3), (T, 3), (E, 2) | m | the mesh (shells: the mapped vertices); `edges` orders the midpoints |
+| `deflection` | (N,) | m | plates |
+| `rotation`, `displacement` | (N + E, 2 or 3) | rad, m | vertices then edge midpoints; the isotropic plate solves no in-plane displacement |
+| `curvature`, `strain` | (T, 3) | 1/m, 1 | plates, at each triangle's centroid, [xx, yy, xy] (`strain` laminates only) |
+| `membrane_force_per_width`, `moment_per_width`, `shear_force_per_width`, `transverse_shear_strain` | (T, 3), (T, 3), (T, 2), (T, 2) | N/m, N m/m, N/m, 1 | per triangle (shells: in each facet's frame; no `transverse_shear_strain`) |
+| `frame_transform` | (T, 3, 3) | — | shells: each facet's frame, rows e₁, e₂, n |
+| `applied_force`, `reaction_force` | (N,) or (N, 3) | N | at the vertices |
+
+`reaction_force_total` is the total force that the supports exert. For shells the summary also gives `supports`: the force and
+the moment about the origin for each held side. The array `reaction_force` holds the vertices only, so on a shell its sum is
+[less than that](../galerkin/shell.md#results). A run whose supports and loads differ by more than 1e-6 of their size warns
+`W-FORCE-BALANCE`.
+
+The summary adds the engine function, the mesh counts, the strain energy, the largest displacement, the summed
+reaction, `rounding_error_estimate` (what rounding still leaves in the deflection and rotation, as a part of them:
+[plates](../galerkin/mindlin_plate.md#solving-and-rounding)) and, for a laminate, the plies and the laminate's A, B, D and A_s (`galerkin.laminated_plate.laminate_stiffness`).
+
 ## Is the mesh fine enough?
+
+### Plates: estimated in every run
 
 A plate's answer is too soft on a coarse mesh, and most of all on cells that are much longer than wide: a strip whose cells were
 14 times as long as wide came out 41 % too flexible. `mechanics.plate2d` and the plate types of
@@ -174,55 +200,37 @@ Results do not change, `--strict` stops at the warning and `accept` lets it thro
 - **With temperatures:** the estimate is less sure, because the parts of the deflection from the load and from the temperature may cancel. Of 43 laminates with a
   temperature change or gradient that were more than 5 % off it missed 5 (by up to 13 %), it warned about 2 of 3 that were right within 1 %, and the advised
   count left 3 of 40 between 2.0 and 3.1 % off. The registered criteria were not met here. Solve such a plate again on twice the cells.
-- **Shells are not checked.** On a flat shell the estimate works as on a plate, but on a curved one the error comes from the flat
-  facets and from edge layers, which it does not see: of 40 curved shells that were more than 5 % off it missed 27. A coarse mesh on a
-  curved shell can be far off without a word; solve it again with twice the `subdivision_count` and compare.
+- **Not for curved shells.** Their error comes from the flat facets and from edge layers, which the estimate does not see: of 40 curved shells
+  that were more than 5 % off it missed 27. For those use the check below.
 
-## Results
+### A second grid: `results.mesh_check`
 
-`mechanics.plate2d-result-v1` (layout `plate2d-p2-tri-v1`) and `mechanics.shell3d-result-v1` (layout
-`shell3d-p2-facet-v1`), saved as `summary.json`, `fields.npz`, `model.json` and `log.txt`.
-
-| Array | Shape | Unit | |
-|---|---|---|---|
-| `node_coordinates`, `triangles`, `edges` | (N, 2 or 3), (T, 3), (E, 2) | m | the mesh (shells: the mapped vertices); `edges` orders the midpoints |
-| `deflection` | (N,) | m | plates |
-| `rotation`, `displacement` | (N + E, 2 or 3) | rad, m | vertices then edge midpoints; the isotropic plate solves no in-plane displacement |
-| `curvature`, `strain` | (T, 3) | 1/m, 1 | plates, at each triangle's centroid, [xx, yy, xy] (`strain` laminates only) |
-| `membrane_force_per_width`, `moment_per_width`, `shear_force_per_width`, `transverse_shear_strain` | (T, 3), (T, 3), (T, 2), (T, 2) | N/m, N m/m, N/m, 1 | per triangle (shells: in each facet's frame; no `transverse_shear_strain`) |
-| `frame_transform` | (T, 3, 3) | — | shells: each facet's frame, rows e₁, e₂, n |
-| `applied_force`, `reaction_force` | (N,) or (N, 3) | N | at the vertices |
-
-`reaction_force_total` is the total force that the supports exert. For shells the summary also gives `supports`: the force and
-the moment about the origin for each held side. The array `reaction_force` holds the vertices only, so on a shell its sum is
-[less than that](../galerkin/shell.md#results). A run whose supports and loads differ by more than 1e-6 of their size warns
-`W-FORCE-BALANCE`.
-
-The summary adds the engine function, the mesh counts, the strain energy, the largest displacement, the summed
-reaction, `rounding_error_estimate` (what rounding still leaves in the deflection and rotation, as a part of them:
-[plates](../galerkin/mindlin_plate.md#solving-and-rounding)) and, for a laminate, the plies and the laminate's A, B, D and A_s (`galerkin.laminated_plate.laminate_stiffness`).
-
-## Is the mesh fine enough?
-
-One mesh cannot tell. On a coarse mesh of a thin curved shell the displacement can be wrong by tens of per cent and look smooth.
+For a curved shell one mesh cannot tell. On a coarse mesh of a thin curved shell the displacement can be wrong by tens of per cent and look smooth.
 `"results": {"mesh_check": true}` solves the document a second time on another grid and reports how much the displacement
 **changed**. It is off by default; a curved shell that runs without it says so in the summary and the log.
-The check finds coarse grids in the cases below, but **its 5 % limit is not validated**: the gates registered for it had too few
-cases to be judged.
+In 326 random curved shells it passed over none that was more than 5 % off and doubted none that was within 1 %
+([below](#validation-of-the-check)).
 
 ```json
 "results": {"mesh_check": true}
 ```
 
 > between 8 x 8 and 16 x 16 cells the displacement changed by 2.11 % of its largest value after the closest rigid motion is taken
-> out, and by 0.918 % with it left in (the 5 % limit is for the larger): that speaks for the displacement on the 16 x 16 grid; the
-> largest von Mises stress changed by 11.7 % and is not judged
+> out, and by 0.918 % with it left in (the 5 % limit is for the larger), and the size of the stresses over the whole structure by
+> 0.116 % (limit 5 %): that speaks for the displacement on the 16 x 16 grid; the largest von Mises stress changed by 11.7 % and is
+> not judged
 
 - **The second grid** has half the cells. That needs even counts, every point force on a vertex of the half grid, and at least 2
   cells left along a side (4 around a closed surface). Otherwise it has twice the cells, up to the limit of 200,000 triangles,
   and the summary gives the reason. When neither is possible the document is refused at `results.mesh_check`.
 - **The results do not change.** They are those of the document's own grid, to the bit. With `failure` or a ply-discount study
   only the linear solve is repeated.
+- **The size of the stresses** is compared too: the root of the integral of the squared stresses N/h ± 6 M/h² of both faces over the whole structure
+  (`stress_size_change`; limit 5 % against the half grid, 2 % against twice the cells).
+- **After a large change twice the cells decide.** When either change is above its limit the document is solved on twice the cells
+  too. Its own grid counts as fine enough when the largest displacement and the size of the stresses there differ by at most 2 %. Otherwise the warning gives a
+  `mesh.subdivision_count` that is enough. These solves take at most 20,000 triangles: from 5,000 on the two sides are doubled one after the
+  other, and above 10,000 only the first comparison is made.
 - **Two changes.** `displacement_change_with_rigid_motion` is the largest difference at the vertices both grids share, over the largest
   displacement. `displacement_change` is the same after each field's closest rigid motion has been taken out of it, so that a large
   motion does not hide the change of the deformation. The second can be far larger: a cantilever plate on 16 x 16 cells gives 1.4 %
@@ -230,23 +238,46 @@ cases to be judged.
 
 | `verdict` | When | What it means |
 |---|---|---|
-| `speaks_for_displacement` | at most 5 % | it speaks for the *displacement* on the document's grid, and for nothing else |
-| `not_shown` | above 5 %, up to 15 % | the grid is *not shown to be right*, with `W-MESH-CHANGE`. With the half grid the change is mostly the coarser grid's error, so the document's grid may still be good enough |
-| `too_coarse` | above 15 % | the same warning; the grids are too coarse to judge: refine and check again |
+| `speaks_for_displacement` | at most 5 % and the size of the stresses within its limit, or at most 2 % against twice the cells | it speaks for the *displacement* on the document's grid, and for nothing else |
+| `too_coarse` | more than 2 % against twice the cells | the document's grid is too coarse, with `W-MESH-CHANGE` and a grid that is enough |
+| `not_shown` | above a limit, the displacement by up to 15 %, and too large to decide | the grid is *not shown to be right*, with the same warning. With the half grid the change is mostly the coarser grid's error, so the document's grid may still be good enough |
+| `too_coarse` | above 15 %, and too large to decide | the same warning; the grids are too coarse to judge: refine and check again |
 | `rounding` | the largest displacement is below 1e-10 of what the loads would give | no displacement to compare, for example a flat laminate clamped in its plane and heated evenly; no warning |
 
 - A warning names the next grid to try, with its estimated time and memory.
-- **Stresses are not judged.** `von_mises_stress_change` is the change of the largest von Mises stress at the facet centroids, for
+- **The largest stress is not judged.** `von_mises_stress_change` is the change of the largest von Mises stress at the facet centroids, for
   isotropic sections. It settles more slowly than the displacement, and under a point force never: a clamped plate with a force at its
   centre changes by 4.3 % in displacement and 21 % in stress on 32 x 32 cells. Stresses and reserve factors of laminates are not
   compared.
 - **The change is not the error.** It can be much smaller. On a sphere part with every cell diagonal in one direction the change
   from 8 to 16 cells was 9.9 % while the error at 8 cells was 101 %. Shell documents never build such a mesh; one given to
   `galerkin.shell` directly may be one.
-- **Cost:** the half grid adds 12 to 24 % to the solve of a shell and 16 to 34 % to that of a plate (16 to 64 cells a side).
+- **Cost:** the half grid adds 12 to 24 % to the solve of a shell and 16 to 34 % to that of a plate (16 to 64 cells a side). A document whose
+  grids differ by more than the limits costs a solve on four times the triangles, about six times its own, and one that is found too coarse further
+  ones, up to 20,000 triangles, to find a grid that is enough. Measured on 56 documents of up to 1,200 triangles, on one thread:
+  7 s more in the middle case when twice the cells decided, 6 times the solve itself, and 40 s when the grid was too coarse, 47 times it, at most 172 s and 429 times.
 - Studio does not show the check yet and refuses a document that asks for it.
 
 ### Validation of the check
+
+The rule with twice the cells was registered on 2026-12-24 and measured once on 300 random documents: tubes, spheres with a hole at the pole, clamped
+cylinder and sphere patches, roofs, and cylinders that are pulled or pinched; R/h 20 to 1000, 4 to 26 cells a side, a quarter of them with two plies. The
+reference is extrapolated from 3 and 6 times the cells, so it does not show what is wrong with the element itself; 30 documents where it had
+not settled within 1 % were left out, and the check warned about all of them.
+
+At first only the displacement was compared with the half grid. Counting the size of the stresses too, that passed over 4 of the 90 documents where either was
+more than 5 % off. The size of the stresses was then added to the first comparison (post hoc): 0 of 90. Because that change was made after the 300
+were seen, the finished check was measured once more on 60 new documents, given beside them (4 left out, all warned about).
+
+| Gate | Result |
+|---|---|
+| none that is more than 5 % off is passed over | met: 0 of 77; new documents 0 of 17 |
+| at most 1 % of those within 1 % are doubted | met: 0 of 64; new documents 0 of 8 |
+| largest error of the displacement left without a warning | 3.5 %; new documents 2.7 % |
+| the grid of the warning, solved: within 2 % in the displacement and the size of the stresses | 300: none of those solved is worse; new documents: **registered, not met, 1 of 32**: 2.005 % in the displacement, where the reference itself still moved by 1 % |
+| the first comparison alone, with its 5 % | misses none; doubts 12 of the 23 that were within 1 % and have a half grid |
+
+The gates of the first version, with the half grid alone, were:
 
 The gates were registered before the code (2026-12-23). e₁ and e₂ are the largest displacement errors of the coarser and the finer grid
 of a pair, against a closed form or the same case at 64 cells, where 48 and 64 cells must agree within 0.5 %. The cases are clamped
