@@ -14,10 +14,10 @@ Checks (fixed before the Studio route was written; never loosened):
   in words that give the count; the examples are not refused and carry their estimate;
 - S6: Cancel during the solve ends the child within 5 s, removes its directory and keeps the mesh;
 - S7: the kind's refusals reach the page in the kind's words, code and path; those before the mesh start nothing;
-- S8: the warnings are the kind's one for one, with code, path, text, both sentences and the acknowledgement; the sphere as
-  shipped has exactly its acknowledged W-MOVING-RESOLUTION; at 400 m/s with accept_peclet the plate's list is the
+- S8: the warnings are the kind's one for one, with code, path, text, both sentences and the acknowledgement; the sphere at
+  40 mm has exactly its acknowledged W-MOVING-RESOLUTION; at 400 m/s with accept_peclet the plate's list is the
   summary's and holds W-MOVING-PECLET and W-MOVING-SKIN-CELLS (amendment 2 of the registration).
-Documents: examples/simcase/moving_conductor3d_rotating_sphere.json as shipped (40 mm) and
+Documents: moving_sphere_40mm.json (the shipped rotating sphere at 40 mm throughout) and
 moving_conductor3d_plate_under_coil.json at 8 mm (refusals and warnings), 3.54 mm (Cancel) and the sphere at 20 mm
 (171,022 edges: the bound).
 """
@@ -48,7 +48,7 @@ from simcase import Document, DocumentError, mesh3d_from_arrays, run  # noqa: E4
 from simcase.studio import app, heat3d_runs, model3d_api, moving_conductor3d_runs, run_kinds  # noqa: E402
 
 EXAMPLES = Path(__file__).parents[2] / "examples" / "simcase"
-SPHERE = EXAMPLES / "moving_conductor3d_rotating_sphere.json"
+SPHERE = Path(__file__).with_name("moving_sphere_40mm.json")          # the shipped sphere at 40 mm throughout: the registered mesh
 PLATE = EXAMPLES / "moving_conductor3d_plate_under_coil.json"
 WAIT = 900.0
 RECORD = "em-moving-conductor3d-run-v1"
