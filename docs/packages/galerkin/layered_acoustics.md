@@ -76,7 +76,7 @@ The sample lies flush in a hard wall and has a rigid rim. Foam of 50 mm in a dif
   value moved by when modes and angles were raised by half, and `SampleResolutionWarning` comes above 3·10⁻³.
 - `thomasson_sound_absorption_coefficient` is the **known estimate** named after Thomasson, 8 ∫ Re z / |z + z_r|² sin θ dθ, in the form later papers quote; his own papers of 1980 and 1982 were not read here. It takes the trace of the wave as the velocity on the sample. Here it is up to 12 % lower.
 - Both are the absorbed power over the power that the incident wave brings to the sample's area.
-- **It is not a prediction of a reverberation-room measurement.** It holds for an ideally diffuse field and a flush sample. Rooms are not ideally diffuse, laboratories differ from each other, and samples usually lie on the floor.
+- **It is not a prediction of a reverberation-room measurement.** It holds for an ideally diffuse field and a flush sample. Rooms are not ideally diffuse, laboratories differ from each other, and samples usually lie on the floor, which [a 3D mesh](acoustic_sample3d.md) can take.
 - A sample of 3.0 × 3.6 m takes about 7 s at 500 Hz and a minute at 1000 Hz. Above 6,400 modes it is refused.
 
 ## The same wall on a mesh
@@ -129,5 +129,6 @@ The criteria were fixed before the code was written. The references are transfer
 
 - A8 was written by the independent reviewer of this module, from the equation above. Like the modal code it applies the layers through a cosine transform; the radiation, the cells and the layers are its own. Six of its cases were known when the threshold was set. The seventh, 0.45 × 0.35 m at 800 Hz, was fixed before anybody ran it: 7.6e-4.
 - The review found that a sample which half waves fit exactly over a gas gap gave no number. That is repaired, and the last row tests it.
+- Another route for the rectangle is a [solve on a 3D mesh](acoustic_sample3d.md): a square of 0.6 m within 3.4·10⁻³ at angles and 1.5·10⁻³ in a diffuse field, and the held-out sample within 2.0·10⁻³.
 - Nineteen errors put into the code each fail a check. One of them, the search for sharp peaks, did so only after a check was added: between plates of 50 kg/m² at 2000 Hz a plain adaptive quadrature gives 92 dB for 57 dB.
 - No measurement was compared.

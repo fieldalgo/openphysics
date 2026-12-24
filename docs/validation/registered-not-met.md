@@ -38,6 +38,29 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ## galerkin
 
+### [acoustic_sample3d.md](../packages/galerkin/acoustic_sample3d.md)
+
+- **Item** ([Validation](../packages/galerkin/acoustic_sample3d.md#validation)): Check: B4 power through the far side, scattered field: 20 mm elements; Threshold: 1e-3; Measured: **1.5e-3, not met**
+  - **Cause:** "The error is that of the flux as the test takes it, from the gradient in the last elements, and falls with the square of their size."
+  - **Next action:** not documented
+  - **Impact:** A finite absorber sample on a 3D mesh: not established: "B4 power through the far side, scattered field: 20 mm elements"
+- **Item** ([Validation](../packages/galerkin/acoustic_sample3d.md#validation)): Check: B5 the same, 25 to 12.5 mm; Threshold: 1.8; Measured: **1.48, not met**
+  - **Cause:** "The corner at the rim, where hard floor meets absorber, limits the order."
+  - **Next action:** not documented
+  - **Impact:** A finite absorber sample on a 3D mesh: not established: "B5 the same, 25 to 12.5 mm"
+- **Item** ([Validation](../packages/galerkin/acoustic_sample3d.md#validation)): - **Registered, not met: the order B5 on the finest pair, 1.48 against 1.8.** The corner at the rim, where hard floor meets absorber, limits the order. The error there is 4·10⁻⁴.
+  - **Cause:** "The corner at the rim, where hard floor meets absorber, limits the order."
+  - **Next action:** not documented
+  - **Impact:** A finite absorber sample on a 3D mesh: not established: "the order B5 on the finest pair, 1.48 against 1.8."
+- **Item** ([Validation](../packages/galerkin/acoustic_sample3d.md#validation)): - Registered, not met: B4 through the far side with 20 mm elements, 1.5·10⁻³ against 10⁻³. The error is that of the flux as the test takes it, from the gradient in the last elements, and falls with the square of their size.
+  - **Cause:** "The error is that of the flux as the test takes it, from the gradient in the last elements, and falls with the square of their size."
+  - **Next action:** not documented
+  - **Impact:** A finite absorber sample on a 3D mesh: not established: "B4 through the far side with 20 mm elements, 1.5·10⁻³ against 10⁻³."
+- **Item** ([Validation](../packages/galerkin/acoustic_sample3d.md#validation)): - Registered, not met: for foam beside wool the absorption from opposite sides was to differ by more than 5 %; it differs by 0.9 %. The two pockets of B11 replaced that sample; there the two sides differ by a factor of 2.
+  - **Cause:** not documented
+  - **Next action:** "The two pockets of B11 replaced that sample; there the two sides differ by a factor of 2."
+  - **Impact:** A finite absorber sample on a 3D mesh: not established: "for foam beside wool the absorption from opposite sides was to differ by more than 5 %; it differs by 0.9 %."
+
 ### [acoustics3d.md](../packages/galerkin/acoustics3d.md)
 
 - **Item** ([Discretization](../packages/galerkin/acoustics3d.md#discretization)): The largest measured differences, relative to the largest pressure, are 8.2e-11 in the tests, except the narrow ducts of R3-C5 on their finest meshes at 1 kHz: 1.0e-9 with the rigid end and 2.3e-10 with the anechoic one in P2, 3.8e-10 with the rigid end in P1. The criterion registered for the change, 1e-10, is **registered, not met** there. Those meshes sit on the rounding floor of the previous solve (below): against an iteratively refined solution the previous one is off by 1.0e-9, 2.1e-10 and 3.8e-10, the new one by 3.1e-11, 1.4e-11 and 5.5e-12.
