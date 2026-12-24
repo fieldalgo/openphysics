@@ -1188,9 +1188,10 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-REGION-COVERED, I-REGION-COVERED and I-SHAPE-CLIPPED (a 2D shape larger than, or as large as, its domain): 312, 214
     # and 39 until then.
     # W-NOT-STEADY of flow.compressible2d (a single study whose flow still changes at end_time): 312 and 214 until then.
-    assert len(codes) == 338
+    # W-FSI-SOLID-CELLS and W-FSI-FLUID-CELLS of fsi.steady2d (too few cells in the solid or the fluid): 312 and 214 until then.
+    assert len(codes) == 340
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 59
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 236
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 238
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 43
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
