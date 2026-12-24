@@ -183,6 +183,17 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Time-harmonic 3D acoustics: not established: "The order falls from 2.79 (4 → 8) to 1.74 (8 → 16)"
 
+### [acoustics3d_boundary.md](../packages/galerkin/acoustics3d_boundary.md)
+
+- **Item** ([Wrong answers without a warning](../packages/galerkin/acoustics3d_boundary.md#wrong-answers-without-a-warning)): Check: wrong answers that are silent; Registered: at most 5 %; First round, 203 compared: 5 of 22: **registered, not met**; Last round, 203 compared: 4 of 25: **registered, not met**
+  - **Cause:** "No measure of the mesh that was tried told these from the many equally coarse ones that are right."
+  - **Next action:** not documented
+  - **Impact:** Exterior 3D acoustics by boundary elements: not established: "wrong answers that are silent"
+- **Item** ([Wrong answers without a warning](../packages/galerkin/acoustics3d_boundary.md#wrong-answers-without-a-warning)): Check: answers within 1 % that a new warning names; Registered: at most 5 %; First round, 203 compared: 4 of 79: **registered, not met**; Last round, 203 compared: 0 of 68: met
+  - **Cause:** not documented
+  - **Next action:** "The limit for sides 30 to 40 degrees from parallel was narrowed between the rounds."
+  - **Impact:** Exterior 3D acoustics by boundary elements: not established: "answers within 1 % that a new warning names"
+
 ### [adaptive2d.md](../packages/galerkin/adaptive2d.md)
 
 - **Item** ([Validation](../packages/galerkin/adaptive2d.md#validation)): Criterion: B-P, B-W adaptive / uniform error at the adaptive N_end; Registered: <= 0.5 (P), <= 0.8 (W); Measured: registered, not decidable: the adaptive runs end at N 188312 and 144183, past the last uniform mesh (131585), and the rule does not extrapolate. Reported after the result: at N = 131585 the ratios are 0.119 (P) and 0.520 (W)
