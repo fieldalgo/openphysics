@@ -11,8 +11,10 @@ engine), each detected by its gate.
 import copy
 import json
 import math
+import re
 import time
 import warnings
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -892,10 +894,32 @@ def test_a_single_study_that_still_changes_at_its_end_warns():
         return flux, [d for d in result.doc.diagnostics if d.code == "W-NOT-STEADY"]
     flux, (found,) = solved(2)
     assert abs(flux - 1) > 0.05 and found.path == "physics.gas.end_time" and found.acknowledged is None
+    assert "the mean pressure on wall 'top' went from " in found.message or "on wall 'bottom' went from " in found.message
     assert solved(2, accept="a look at the start")[1][0].acknowledged == "a look at the start"
     assert solved(2, transient=True) == (flux, [])
     flux, found = solved(10)
     assert abs(flux - 1) < 1e-3 and found == []
+
+
+def test_a_wedge_too_steep_for_its_end_time_says_how_far_its_walls_still_move():
+    """The shipped wedge turned to 35.5 degrees pushes its shock off the tip: at end_time the density residual is still 0.15 of
+    the first, and the pressure on the floor has grown by half in the last transit. The numbers are those of the last state."""
+    path = next(p for p in Path(__file__).resolve().parents if (p / "examples").is_dir()) / "examples/simcase"
+    data = json.loads((path / "compressible_wedge_oblique_shock.json").read_text())
+    data["mesh"]["element_size"] = "80 mm"
+    steep = copy.deepcopy(data)
+    steep["geometry"]["components"]["duct"]["features"][0]["points"][2][1] = 0.4993
+    result = run(Document.from_dict(steep), verbose=False)
+    (found,) = [d for d in result.doc.diagnostics if d.code == "W-NOT-STEADY"]
+    before, now = map(float, re.search(r"wall 'bottom' went from (\S+) to (\S+) Pa", found.message).groups())
+    mesh, solved = result.mesh, result.solved
+    cells = {(min(a, b), max(a, b)): k for k, t in enumerate(mesh.triangles) for a, b in zip(t, np.roll(t, -1))}
+    edges = np.sort(mesh.boundary_edges["bottom"], axis=1)
+    length = np.linalg.norm(np.diff(mesh.nodes[edges], axis=1)[:, 0], axis=1)
+    beside = solved.pressure[-1][[cells[tuple(e)] for e in edges.tolist()]]
+    assert abs(now / (beside @ length / length.sum()) - 1) < 0.05 and now > 1.2 * before
+    said = [d.message for d in run(Document.from_dict(data), verbose=False).doc.diagnostics if d.code == "W-NOT-STEADY"]
+    assert all(m.startswith("not judged") and "still changing" not in m for m in said)     # 3.6 acoustic transits
 
 
 @pytest.mark.parametrize("limiter, warned", [(None, True), ("barth_jespersen", False)])

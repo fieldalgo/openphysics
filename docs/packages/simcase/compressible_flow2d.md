@@ -118,10 +118,9 @@ study keeps the rule of the last output interval, and every warning gives the ti
 | `W-INFLOW-SHOCKED` | run: `shocked_inflow_edge_stages` > 0, a shock reached a `supersonic_inflow` (below). The words give how many of the side's supersonically entering edges fail at the end and the side's mass flow over the judged window against the prescribed state's | `physics.<n>.supersonic_inflow.<b>` |
 | `E-DOMAIN` | no inflow is possible: every `subsonic_inflow` total pressure is at most the lowest `subsonic_outflow` pressure, there is no `supersonic_inflow` and the initial state is at rest (single study; refused before meshing). With a supersonic exit (`supersonic_outflow` only) the rule does not apply | `physics.<n>.subsonic_inflow.<b>.total_pressure` |
 | `I-STARTUP-MISUSE` | single study: a misuse count that last grew at or before 0.9 × `end_time` | the count's path above |
-| `W-NOT-STEADY` | single study: the flow has not settled over the last tenth (below) | `physics.<n>.end_time` |
+| `W-NOT-STEADY` | single study: the flow at the boundaries has not settled over the last tenth (below), or the density inside still changes: the largest `density_residual` of the last eighth of the steps, times one transit of the domain's longer side at the last speed, is above 3 % of the last density, area-weighted RMS each ([when is it steady](#when-is-it-steady)). One warning says both | `physics.<n>.end_time` |
 | `W-LOW-MACH` | the largest inflow Mach number is below 0.2 (a `supersonic_inflow`'s \|u\|/c; a `subsonic_inflow`'s isentropic M from its total pressure and the lowest `subsonic_outflow` pressure); at run, the engine's own low-Mach warning (more than half of the cells at Mach 1e-8 to 0.2 at the end). The pressure error of the scheme grows as the Mach number falls. Not raised without an inflow. In a transient study with no possible inflow its words name that cause | `physics.<n>` |
 | `W-SHORT-END-TIME` | a single study whose `end_time` is shorter than one transit of the domain's longer side at the inflow speed (without an inflow, at the largest initial \|u\| + c) | `physics.<n>.end_time` |
-| `W-NOT-STEADY` | run, a single study: the largest `density_residual` of the last eighth of the steps, times one transit of the domain's longer side at the last speed, is above 3 % of the last density (area-weighted RMS each): the last state is not yet the steady one ([when is it steady](#when-is-it-steady)) | `physics.<n>.end_time` |
 | `W-WEAK-SHOCK-LIMITER` | the default limiter and a weak shock: two initial regions whose pressures differ with a ratio below 1.3 (equal pressures are a contact, not warned), or a `supersonic_inflow` whose normal shock into the initial state next to it (the exact Riemann problem along the inflow's direction) has a pressure ratio below 1.3. A strong inflow, as Mach 2 into gas at rest, is not warned. With `initial_per_region` the inflow is checked on the mesh | `physics.<n>.scheme.limiter` |
 
 Also: `E-UNIT-DIMENSION`, `E-DOMAIN` (γ ≤ 1, a Courant number outside (0, 1], a non-positive density or
@@ -208,7 +207,8 @@ flow inside is not judged" or "not settled (…)"; with a shocked inflow the lin
 shocked (W-INFLOW-SHOCKED): this is not the flow of the given inflow". These are measures of settling, not of
 accuracy: a settled run on a coarse mesh still has the mesh's error.
 
-**What is not judged: the flow inside.** The measures see the boundaries only. A slow recirculation that the
+**What these measures do not judge: the flow inside.** They see the boundaries only. `W-NOT-STEADY` also looks at how fast
+the density still changes over the whole domain ([when is it steady](#when-is-it-steady)), which a small region hardly moves. A slow recirculation that the
 boundaries hardly feel (a cavity beside a duct, a wake, a dead corner) can still be spinning up when they have
 settled: in a review, the gas in a 0.2 m × 0.4 m cavity beside a 1 m duct at Mach 0.4 moved at 35.5 m/s on average at
 30 transits, when the boundaries were settled, and at 48.4 m/s at 60. Where such a region matters, march longer and
@@ -245,12 +245,15 @@ output interval of a transient one):
 ### When is it steady
 
 A single study returns the state at `end_time` as it is. A subsonic channel fed from a total pressure rings and speeds up slowly: with an `end_time`
-of about two transits its mass flux was 8 to 13 % off without a word, 1 to 4 % with twice that time and below 0.2 % with four times. The run now looks at how
-fast the density still changes at the end and warns with `W-NOT-STEADY`. In 144 random
+of about two transits its mass flux was 8 to 13 % off without a word, 1 to 4 % with twice that time and below 0.2 % with four times. Besides the measures at the boundaries above, the run looks at how
+fast the density still changes inside at the end, and `W-NOT-STEADY` says so. That second look alone was judged: in 144 random
 subsonic and supersonic runs compared with runs at least 2.5 times longer, it named 50 of the 52 that were more than 5 % off (the other two were 6 % off) and spoke up for 3 of the 77 within 1 %.
 Where the flow does settle, a longer `end_time` ends the warning. In ten of the 62 it named the flow had not settled in the longer run either: such a flow has no steady answer to read.
 
-- The estimate says whether to look, not how far off the state is. Compare with a longer `end_time`.
+- The message says how far the wall that moved most did so in the last transit: its mean pressure and the gas's force on it, before and now. A 35.5° wedge in place of the shipped
+  10° one stops with the pressure on the floor up from 2.3e5 to 3.6e5 Pa and still rising.
+- It says whether to look, not how far off the state is. In 120 further runs it named all 33 whose fields, wall pressure or wall force were more than 5 % off, and 1 of the 66 within 1 %. The error
+  left on the walls was mostly 0.4 to 4 times the change it gave, and far more in one flow that broke up later. Compare with a longer `end_time`.
 - A flow that sheds vortices or oscillates never becomes steady and can warn at any `end_time`. A shock tube or another flow that is meant to be
   seen at one instant warns too: use a transient study, which is not judged, or `"accept": {"W-NOT-STEADY": "<reason>"}`.
 - **Behind the corner of an expansion the Mach number in the cells next to the wall stays too low on any mesh** (a numerical entropy layer that starts at the corner). On 60
