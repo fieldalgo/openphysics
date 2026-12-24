@@ -100,6 +100,9 @@ that page's session file (as its own **Save session** does, without asking for a
 writes its document. **Particles and rays** has no session file: there Save says so, and **Export › Model file…** writes
 the document. On the other pages a value counts once its **Apply** was pressed (or Enter in its field). While a typed
 value is not applied, saving, exporting and **Run** stop and name the field: the file and the run would have the value before.
+The typed value stays while you look at another row, another tab or the Library; Save then goes back to its row. Opening
+another document on the same page, and reloading or closing the browser's tab, ask first when the page holds a typed value,
+a change or a run that no file holds. Save writes a document with a refused value too, and then says that it does not run.
 
 Session files and model files are byte for byte what Studio wrote before project files for the same
 model and runs. Messages calls an inputs-only file a *model file*, one model with its runs a

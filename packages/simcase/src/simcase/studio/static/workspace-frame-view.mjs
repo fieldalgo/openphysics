@@ -17,7 +17,8 @@ import {STATIC,MODES,BUCKLING,BLOCK,EXAMPLES_URL,DIAGRAMS,words,solveTimeText,re
 export {valueOfText,textOfValue};
 import {warningsHtml} from './workspace-warnings.mjs';
 import {writeFrameSession,readFrameSession,sessionFileName} from './workspace-frame-session.mjs';
-import {drawPanel,notApplied} from './workspace-keep-field.mjs';
+import {drawPanel,notApplied,keptTexts} from './workspace-keep-field.mjs';
+import {savedRefused} from './workspace-unsaved.mjs';
 
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 const POLL_MS=250,DEADLINE_MS=30*60*1000;
@@ -89,6 +90,13 @@ export function createFrameView(ctx){
  let said='';
  const say=text=>{message=text;said=textOf(text);ctx.notice?.(said);};
  const shownTitle=()=>title||words('app');
+ // what is typed and not applied, by row: kept while another row, tab or page is shown
+ const texts=keptTexts({row:()=>selection,show:row=>{selection=row;if(ctx.ui.page==='Applications')ctx.ui.page='Model';ctx.render();},
+  over:text=>{if(textOf(message)===text)message='';if($('file-status')?.firstChild?.data===text)ctx.notice?.('');}});
+ /** What Save says; again when the check of the document, asked before it, comes back with a refusal. */
+ let savedSay=null;
+ const saySaved=name=>{savedSay=()=>savedRefused(name,refusal,refusal&&refusalText(refusal))??words('saved',{name});say(savedSay);return textOf(savedSay);};
+ const saveChecked=()=>{if(savedSay&&message===savedSay&&textOf(savedSay)!==said)say(savedSay);};
  const form=()=>forms[kindOf(doc)];
  async function loadExamples(){
   if(examples)return examples;
@@ -104,20 +112,20 @@ export function createFrameView(ctx){
    if(!answer.ok)refusal={detail:answer.detail,path:answer.path,code:answer.code,korean:answer.korean};
    else if(!answer.runnable)refusal={...answer.run_refusal,soft:true};}
   catch(e){if(mine!==checks)return;refusal={detail:e.message};}
-  render();
+  saveChecked();render();
  }
  let saved=new Set();   // the runs that a session file holds: the opened ones, and those of a session saved here
  let written=null;      // the document that a file holds: the opened one, or the one last saved here (Undo comes back to it)
  const unsaved=()=>records.filter(r=>!saved.has(r)).length,edited=()=>doc!==written;
  /** Asked before another frame takes the place of runs or edits that no file holds; false: the open frame stays. */
  function mayReplace(){
-  const count=doc?unsaved():0;if(!doc||(!count&&!edited()))return true;
-  if(globalThis.confirm(words(!count?'replace_edits':edited()?'replace_both':'replace_runs',{title:shownTitle(),count})))return true;
+  const count=doc?unsaved():0,changed=edited()||texts.any();if(!doc||(!count&&!changed))return true;
+  if(globalThis.confirm(words(!count?'replace_edits':changed?'replace_both':'replace_runs',{title:shownTitle(),count})))return true;
   const kept=shownTitle();say(()=>words('kept',{title:kept}));render();return false;
  }
  let opened=0;   // the number of the open document: a run started under an earlier one belongs to that one
  function open(next,{asTitle=null,runs=[],text=null}={}){
-  entryOf(next);opened++;doc=JSON.parse(JSON.stringify(next));written=doc;source=text;title=asTitle||doc.name||'';records=runs.slice();saved=new Set(records);past=[];future=[];viewed=records.length?records.length-1:null;
+  entryOf(next);opened++;texts.clear();doc=JSON.parse(JSON.stringify(next));written=doc;source=text;title=asTitle||doc.name||'';records=runs.slice();saved=new Set(records);past=[];future=[];viewed=records.length?records.length-1:null;
   show=viewed===null?'model':records[viewed].kind===STATIC?'deformed':'mode';mode=0;scale=null;visible=true;ctx.onShow?.();selection='document';probe=null;ctx.ui.page='Model';check();render();
  }
  // the documents before and after the one shown, for Undo and Redo; opening another document starts them again
@@ -142,7 +150,7 @@ export function createFrameView(ctx){
  }
  async function run(){
   if(running)return say(()=>words('running'));
-  const kept=notApplied($('inspector'),'run');if(kept)return say(kept);
+  const kept=notApplied($('inspector'),'run',texts);if(kept)return say(kept);
   if(refusal){const mine=refusal;return say(()=>refusalText(mine));}
   running={started:Date.now(),estimate:checked?.estimated_seconds??null,id:null};render();
   const mine=opened,runTitle=shownTitle(),elsewhere=()=>mine!==opened;
@@ -168,11 +176,11 @@ export function createFrameView(ctx){
  const slug=t=>String(t||'frame').toLowerCase().replace(/\.json$/,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'frame';
  /** Both say what they said when the file was written, or null. */
  function saveDocument(){
-  const kept=notApplied($('inspector'),'save');if(kept){say(kept);return null;}
-  const name=`${slug(title||UNTITLED)}.json`;download(savedText(doc,source),name);written=doc;say(()=>words('saved',{name}));ctx.onState?.();return words('saved',{name});}
+  const kept=notApplied($('inspector'),'save',texts);if(kept){say(kept);return null;}
+  const name=`${slug(title||UNTITLED)}.json`;download(savedText(doc,source),name);written=doc;const said=saySaved(name);ctx.onState?.();return said;}
  function saveSession(){
-  const kept=notApplied($('inspector'),'save');if(kept){say(kept);return null;}
-  try{const text=writeFrameSession(doc,records,source),name=sessionFileName(title||UNTITLED);download(text,name);saved=new Set(records);written=doc;say(()=>words('saved',{name}));render();return words('saved',{name});}catch(e){say(e.message);return null;}}
+  const kept=notApplied($('inspector'),'save',texts);if(kept){say(kept);return null;}
+  try{const text=writeFrameSession(doc,records,source),name=sessionFileName(title||UNTITLED);download(text,name);saved=new Set(records);written=doc;const said=saySaved(name);render();return said;}catch(e){say(e.message);return null;}}
  async function openFile(file,asSession){
   try{const text=await file.text(),tree=JSON.parse(text);
    if(asSession){const s=readFrameSession(tree);if(!mayReplace())return;open(s.document,{asTitle:file.name,runs:s.runs,text:s.source});}
@@ -460,7 +468,7 @@ export function createFrameView(ctx){
   $('breadcrumb').textContent=`${words('app')} / ${language()==='en'?selection:groupLabel(selection)}`;
   const note=document.querySelector('.workspace > .note');if(note)note.textContent=words('polyline');
   drawTree();
-  const inspector=$('inspector');drawPanel(inspector,title,`${page}/${selection}`,()=>{inspector.innerHTML=`<div translate="no">${settings()}</div>`;bindSettings(inspector);},()=>render());
+  const inspector=$('inspector');drawPanel(inspector,title,`${page}/${selection}`,()=>{inspector.innerHTML=`<div translate="no">${settings()}</div>`;bindSettings(inspector);},()=>render(),texts);
   const host=$('canvas');
   if(page==='Applications'){view?.dispose();view=null;ctx.applications(host);return;}
   if(!examples)loadExamples().then(()=>render(),e=>say(e.message));
@@ -473,8 +481,11 @@ export function createFrameView(ctx){
   async openExample(index=0){const list=await loadExamples();open(list[index].document,{asTitle:list[index].title,text:list[index].text});},
   open,
   show(){visible=true;ctx.onShow?.();ctx.ui.page='Model';ctx.render();},
-  leave(){visible=false;view?.dispose();view=null;ctx.onState?.();},
+  leave(){texts.quiet();visible=false;view?.dispose();view=null;ctx.onState?.();},
   renderPage,run,setLanguage,mayReplace,undo,redo,canUndo:()=>past.length>0,canRedo:()=>future.length>0,
+  /** whether the page holds what no file does (a reload asks); documentSaved(file): a file with the
+   * document alone was written: what to say of a refusal in it, or null */
+  unsaved:()=>!!doc&&(unsaved()>0||edited()||texts.any()),documentSaved:file=>{written=doc;ctx.onState?.();return savedRefused(file,refusal,refusal&&refusalText(refusal));},notApplied:does=>notApplied($('inspector'),does,texts),
   /** File › Save on this page: the session when there are runs, else the document */
   save:()=>records.length?saveSession():saveDocument(),
   saveState:()=>words(!doc?'state_empty':unsaved()?'state_unsaved':edited()?'state_edited':records.length?'state_saved':'state_document',{count:unsaved()}),
