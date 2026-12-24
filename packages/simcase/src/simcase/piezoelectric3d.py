@@ -394,6 +394,7 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
         _refuse(f"physics.{name}: the piezoelectric solve is not finite; check the material tensors and the loads",
                 f"physics.{name}", "E-DOMAIN")
     t_solve = time.perf_counter() - t0
+    _note_stiff_cells(doc, mesh, solid, kwargs["elasticity_tensor"])
     result = Piezoelectric3DRunResult(doc, mesh, solid, route, supports, {"mesh": t_mesh, "solve": t_solve}, built,
                                       axes)
     i = result.maximum_displacement_node
@@ -406,6 +407,28 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
         print("\n".join(printed))
     result.summary()
     return result
+
+
+#: the estimated part of the true strain energy below which linear tetrahedra are reported: a voltage strains most of a
+#: bonded pair of layers evenly, which hides up to four fifths of the error of its bending
+LEAST_STRAIN_RATIO = 0.96
+
+
+def _note_stiff_cells(doc, mesh, solid, elasticity_tensor):
+    """``W-P1-LOCKING`` when the strain jumps so much between linear tetrahedra that they are too stiff. The stress c^E strain is judged and
+    not the stress itself, which a voltage leaves near zero where the material is free to follow it."""
+    from galerkin.stress_recovery import linear_cell_stiffness
+
+    from . import _small_strain, _stiff_cells
+    tensors = np.stack([np.asarray(elasticity_tensor.get(name, np.eye(6)), dtype=float) for name in mesh.region_names])
+    stress = np.einsum("tij,tj->ti", tensors[np.asarray(mesh.regions)], np.asarray(solid.strain, dtype=float))
+    worst = linear_cell_stiffness(mesh, stress=_tensor9(stress).reshape(-1, 3, 3), elasticity_tensor=elasticity_tensor,
+                                  displacement=solid.displacement)[0]
+    if worst.deflection_ratio < LEAST_STRAIN_RATIO:
+        _small_strain.add(doc, _stiff_cells.CODE, "mesh.element_size", (
+            f"the strain jumps between neighbouring linear tetrahedra are large: they are too stiff. The strain energy is about "
+            f"{100*(1 - worst.deflection_ratio):.0f} % off, and a layer bonded to a passive one can bend too little by several times that. Use a "
+            "smaller element size, at least 8 elements through a thickness that bends"))
 
 
 def _tensor9(voigt_stress):
