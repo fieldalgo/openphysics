@@ -270,7 +270,8 @@ def estimate(model, step, results):
         return
     import math
     expected = want["expected_tetrahedra"]
-    assert expected["value"] == 6.3 * expected["volume_mm3"] / step["h_mm"] ** 3
+    assert expected["value"] == (4.734 * expected["volume_mm3"] / step["h_mm"] ** 3      # cad_document_v16.md section 21.3
+                                 + 2.415 * expected["area_mm2"] / step["h_mm"] ** 2)
     calibrated = want["calibration"] * expected["value"]
     assert want["tetrahedra"] == math.ceil(calibrated) and want["nodes"] == math.ceil(0.35 * calibrated)
     assert want["memory_mb"] == math.ceil(145 + 1.851 * calibrated / 1000)
