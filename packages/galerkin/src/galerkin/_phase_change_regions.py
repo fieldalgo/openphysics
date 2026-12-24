@@ -260,6 +260,10 @@ class NodeLaw:
         Hhi = np.full((N, B), np.inf)
         slope = np.zeros((N, B + 1))
         jump_regions = [[[] for _ in range(B)] for _ in range(N)]
+        # per region with an isothermal jump: the node's enthalpy at the bottom and top of that jump (nan where the
+        # region does not jump at the node), so that f is read from H off the plateau, not from the rounded T
+        jump_bottom = np.full((R, N), np.nan)
+        jump_top = np.full((R, N), np.nan)
         for i, (touching, pts) in enumerate(lists):
             temps = [t for t, _ in pts]
             for b, (t, regs) in enumerate(pts):
@@ -268,6 +272,8 @@ class NodeLaw:
                 jump = sum(a[r, i] * laws[r].latent for r in regs if laws[r].width == 0)
                 Hlo[i, b], Hhi[i, b] = lo, lo + jump
                 jump_regions[i][b] = [r for r in regs if laws[r].width == 0 and laws[r].latent > 0]
+                for r in jump_regions[i][b]:
+                    jump_bottom[r, i], jump_top[r, i] = lo, lo + jump
             probes = [temps[0] - 1.0] + [0.5 * (temps[b] + temps[b + 1]) for b in range(len(temps) - 1)] + \
                 [temps[-1] + 1.0]
             for b, tp in enumerate(probes):
@@ -275,6 +281,7 @@ class NodeLaw:
             slope[i, len(temps) + 1:] = slope[i, len(temps)]
         self.Tb, self.Hlo, self.Hhi, self.slope = Tb, Hlo, Hhi, slope
         self.jump_regions = jump_regions
+        self.jump_bottom, self.jump_top = jump_bottom, jump_top
         self.count = np.array([len(p) for _, p in lists])
         self.min_slope = slope.min(axis=1)
         self.rows = np.arange(N)
@@ -339,9 +346,13 @@ class NodeLaw:
         return np.any((H[:, None] == self.Hlo) | (H[:, None] == self.Hhi), axis=1)
 
     def fractions(self, H, T):
-        """f_r,i per region (R, N): off a plateau f_r(T_i); on region r's plateau the node's share of the jump."""
+        """f_r,i per region (R, N): off a plateau f_r(T_i); on region r's plateau the node's share of the jump. For an
+        isothermal region the side of its plateau is read from H: a node above the top is liquid (f = 1) and one
+        below the bottom solid (f = 0), also where its temperature rounds to the melting temperature itself."""
         R = len(self.laws)
         f = np.array([self.laws[r].fraction(T) for r in range(R)])
+        with np.errstate(invalid="ignore"):
+            f = np.where(H > self.jump_top, 1.0, np.where(H < self.jump_bottom, 0.0, f))
         r_ = self.rows
         pos = np.sum(H[:, None] > self.Hhi, axis=1)
         p = np.minimum(pos, self.B - 1)
