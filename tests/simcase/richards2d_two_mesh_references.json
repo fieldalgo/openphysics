@@ -1,6 +1,6 @@
 {
  "format": "openphysics.simcase-richards2d-two-mesh-references/1",
- "registration": "studies/openphysics-simcase-richards2d/two-mesh-head.md (lab 6c5f8ba), written before the code",
+ "registration": "written before the code",
  "writer": "tests/simcase/richards2d_two_mesh_cases.reference, one thread",
  "development": {
   "S1 5": {
