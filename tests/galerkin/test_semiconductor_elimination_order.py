@@ -84,10 +84,10 @@ def test_q7_a_newton_call_that_stops_early_with_the_new_order_is_rerun_with_toda
     monkeypatch.undo()
     solve = dd._newton_solve
 
-    def refused_when_symmetric(A, b, order):
+    def refused_when_symmetric(A, b, order, dissection):
         if order == "symmetric":
             raise ValueError("singular sparse matrix (injected)")
-        return solve(A, b, order)
+        return solve(A, b, order, dissection)
 
     monkeypatch.setattr(dd, "_newton_solve", refused_when_symmetric)
     rerun = pn_strip([0.4, 0.7])

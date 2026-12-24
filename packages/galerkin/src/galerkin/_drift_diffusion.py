@@ -17,6 +17,7 @@ from dataclasses import dataclass
 import numpy as np
 from scipy.constants import e as ELEMENTARY_CHARGE, epsilon_0, k as BOLTZMANN
 
+from .core.dissection import nested_dissection
 from .core.solve import solve as _sparse_solve, spd_options as _symmetric_order
 from .core.sparse import CooMatrix
 
@@ -58,7 +59,12 @@ class DriftDiffusionIterationLimitError(DriftDiffusionConvergenceError):
     points = ()
 
 
-def _newton_solve(A, b, order):
+#: from this many unknowns on, the symmetric order is a nested dissection of the mesh, made once per device. At 25,000 it factors
+#: in 0.13 s, not 0.29 s; at 6,600 both take 0.02 s and the order alone 0.05 s
+_DISSECTED = 12_000
+
+
+def _newton_solve(A, b, order, dissection=None):
     """The Newton step's solve. ``order="symmetric"``: SuperLU with the minimum-degree order of A + A^T and the
     diagonal as pivots (``galerkin.core.solve.spd_options``); an exactly singular factor takes the default solve.
     ``order="default"``: SciPy's default (COLAMD, partial pivoting), ``galerkin.core.solve.solve``.
@@ -66,13 +72,19 @@ def _newton_solve(A, b, order):
     In strong inversion the inversion layer is tied to the body by couplings about 1e-15 of those inside it.
     With partial pivoting a pivot there can be formed by cancelling large entries and keep no correct digit, which
     order decides; the symmetric order eliminates along the device's coupling graph with the (row-equilibrated,
-    dominant) diagonal as pivots."""
+    dominant) diagonal as pivots. ``dissection``: called with a large matrix, it gives that order by the mesh instead."""
     if order == "default":
         return _sparse_solve(A, b)
     from scipy.sparse import coo_array
     from scipy.sparse.linalg import splu
     matrix = coo_array((A.values, (A.rows, A.cols)), shape=A.shape).tocsc()
     try:
+        if dissection is not None and matrix.shape[0] >= _DISSECTED:
+            place = dissection(matrix)
+            lu = splu(matrix[place][:, place], **{**_symmetric_order(), "permc_spec": "NATURAL"})
+            step = np.empty(len(place))
+            step[place] = lu.solve(np.asarray(b, dtype=float)[place])
+            return step
         lu = splu(matrix, **_symmetric_order())
     except RuntimeError:
         return _sparse_solve(A, b)
@@ -378,6 +390,7 @@ class Problem:
         self.mu = device.mobility_scale
         self.kappa = ELEMENTARY_CHARGE * self.c0 / (epsilon_0 * self.vt)
         self.N = len(device.nodes)
+        self._place = None                                          # the unknowns' elimination order, made when needed
         self.s = device.semi_nodes
         self.Ns = len(self.s)
         e = device.geometry.edges
@@ -967,6 +980,14 @@ class Problem:
         self.stopped_early = True
         return False, it, norms
 
+    def _dissection(self, matrix):
+        """The elimination order of the unknowns (psi, then the two carriers) that dissects the mesh; a node's three stay together."""
+        if self._place is None:
+            node = np.concatenate([np.arange(self.N), self.d.semi_nodes, self.d.semi_nodes])
+            plane = np.asarray(self.d.nodes, dtype=float)[node]
+            self._place = nested_dissection(matrix, np.column_stack([plane, np.zeros(len(node))]), groups=node)
+        return self._place
+
     def _newton(self, state, order):
         """One Newton run with the linear solves of ``order`` (see ``_newton_solve``)."""
         N, s = self.N, self.d.semi_nodes
@@ -985,7 +1006,7 @@ class Problem:
             row[row == 0.0] = 1.0
             values = jac.values / row[jac.rows]
             try:
-                step = _newton_solve(CooMatrix(jac.rows, jac.cols, values, jac.shape), rhs / row, order)
+                step = _newton_solve(CooMatrix(jac.rows, jac.cols, values, jac.shape), rhs / row, order, self._dissection)
             except ValueError:
                 return self._stop_early(it, norms)
             if not np.all(np.isfinite(step)):
