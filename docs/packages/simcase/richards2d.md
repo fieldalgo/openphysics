@@ -212,7 +212,8 @@ node need equal limits) are `E-CONTRACT` at the physics entry before the first s
 - `study.time`: at least two increasing instants, at most 20,001; each interval is one backward-Euler step. Times
   (here and in time tables) take the `time` menu, `day` (86400 s) included; the symbol `d` is refused with "write
   day".
-- Steady: the initial state, if given, is the engine's Newton guess. A steady document needs a prescribed head,
+- Steady: the initial state, if given, is the engine's Newton guess; without one the engine chooses it (where only
+  free drainage sets the level, the unit-gradient state: [the engine](../galerkin/richards.md#free-drainage-default-guess)). A steady document needs a prescribed head,
   seepage face, free drainage, atmospheric or water-level name (`E-CONTRACT` at the physics entry).
 - **Steady evaporation near its limit** (post hoc, review 6): a soil can lift only a limited flux from a water
   table, and above it the solve is refused with a sentence that the soil may not supply it. Near that limit the head at
@@ -266,10 +267,13 @@ unacknowledged. The results are still written.
 
 A steady summary has the same keys without the time axis, with `balance_residual`. The four water-balance rows are the
 engine's arrays, unchanged. Fields (`fields.npz`): `node_coordinates`, `triangles`, `triangle_regions` (regions),
-`time`, `pressure_head`, `water_content`, `degree_of_saturation` (θ/θ_s, not the effective saturation),
+`time`, `pressure_head`, `hydraulic_head`, `water_content`, `degree_of_saturation` (θ/θ_s, not the effective saturation),
 `darcy_velocity` (`−K_e (∇h − g_hat)` at the centroids), `seepage_active` and, with `atmospheric_boundary`,
 `atmospheric_state` (int8: 0 flux, 1 ponded, −1 limited). The atmospheric and water-level rows are the engine's
-arrays, unchanged. Result format
+arrays, unchanged. `hydraulic_head` (m) is `h + z`, with the elevation `z = −g_hat · x` counted along
+`−gravity_direction` from the document's coordinate origin: not from the water table and not from the ground surface.
+It is the level `water_level_elevation` counts from, so on a name held under a water level `hydraulic_head` equals that
+level. With `gravity_direction` `[0, 0]` it equals `pressure_head`. Result format
 `flow.richards2d-result-v1`; layouts `flow.richards2d-p1-v1` and `flow.richards2d-steady-p1-v1`. Runs whose fields
 would exceed 2 GiB are refused before the solve.
 

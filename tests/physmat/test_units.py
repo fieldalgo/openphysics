@@ -1838,7 +1838,8 @@ RICHARDS_MENUS = {"pressure_head": ("cm", "m"), "head_tolerance": ("cm", "m"), "
 # The water level of the atmospheric registration: elevation, signed, along -gravity from the origin (post hoc).
 RICHARDS_DOCUMENT_MENUS = {"rainfall_rate": ("mm/h", "mm/day", "cm/day", "m/day", "m/s"), "air_entry_head": ("cm", "m"),
                            "elevation": ("cm", "m")}
-RICHARDS_DOCUMENT_OUTPUT_ONLY = {"water_content": "1", "degree_of_saturation": "1", "cumulative_inflow_per_depth": "m^2"}
+RICHARDS_DOCUMENT_OUTPUT_ONLY = {"water_content": "1", "degree_of_saturation": "1", "cumulative_inflow_per_depth": "m^2",
+                                 "hydraulic_head": "m"}   # hydraulic_head: the pressure head plus the elevation
 #: galerkin.topology_optimization3d's MMA step: the optimality residual (output) and its stop tolerance (api)
 TOPOLOGY_MMA_OUTPUT_ONLY = {"optimality_residual": "1"}
 TOPOLOGY_MMA_MENUS = {"optimality_tolerance": ("1",)}
@@ -3101,7 +3102,8 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     assert units.quantity("admittance_per_depth").complex
     # galerkin's flow solves add pressure_error_estimate (a result, with the maximum_ statistic): 764 and 1023 until then.
     assert units.quantity("maximum_pressure_error_estimate").places == ("result",)
-    assert len(units._ENTRIES) == 885 and len(names) == 1175
+    # flow.richards2d saves hydraulic_head (result): 885 and 1175 until then.
+    assert len(units._ENTRIES) == 886 and len(names) == 1176
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
