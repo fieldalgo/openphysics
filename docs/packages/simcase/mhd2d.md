@@ -85,9 +85,9 @@ other way round: there a boundary without a key is a wall.
 
 **A field normal to the plane brakes only through a closed circuit.** Without one a potential builds up that cancels the induced
 field everywhere, no current flows, and the flow is the one without a field, whatever the Hartmann number. Conducting walls do not close a
-circuit: along a wall at rest the potential is constant. Electrodes on both sides of the flow do, as `floating_electrodes` that join two
-walls or a `prescribed_electric_potential` on each. `I-MHD-FIELD-IDLE` says when no circuit is closed: no electrode, and thin walls
-only on boundaries at rest. The solve still carries the two forces that cancel, and their mesh error grows with the
+circuit, nor does one electrode, as a single grounded wall: along a wall at rest the potential is constant. Electrodes on both sides of the flow do, as `floating_electrodes` that join two
+walls or a `prescribed_electric_potential` on each. `I-MHD-FIELD-IDLE` says when no circuit is closed: thin walls only on boundaries at rest, and
+no electrode or only such as lie in one piece on a wall at rest (known once the mesh is made, so said by the run). The solve still carries the two forces that cancel, and their mesh error grows with the
 field: behind an inlet on a uniform 2 mm mesh the pressure drop is 0.08 % off that without a field at Hartmann number 20, and 9 % at
 1,633. Set the field to 0 T for that flow.
 
@@ -149,7 +149,7 @@ equal.** A longer wall across the field needs proportionally more. For more, use
 | `W-MHD-TURBULENT` | in a duct with a density, the Reynolds number is above the larger of 2,000 and 200 Ha, both on the hydraulic diameter: laminar flow is not certain. The range Re/Ha from 200 to 500 for transition in insulating ducts is from Smolentsev et al. (2015). Between conducting walls the flow may become unstable far earlier. `flow.mhd2d` gives no such caution |
 | `W-MHD-WALL` | `flow.mhd2d`: a thin wall that joins electrodes, one of them floating, conducts so well (S above 1e8 of the liquid's conductivity times the size of the domain) that rounding spoils its current; at that wall's `wall_sheet_conductance` |
 | `W-MHD-ENGINE` | any other warning of the solver |
-| `I-MHD-FIELD-IDLE` | `flow.mhd2d`: a field normal to the plane that closes no circuit, so that it changes nothing; before the solve |
+| `I-MHD-FIELD-IDLE` | `flow.mhd2d`: a field normal to the plane that closes no circuit, so that it changes nothing |
 | `I-MHD-FIELD-ALONG-FLOW` | `flow.mhd2d`: less than 0.1 of the velocity is across a field in the plane; the message gives the length of the Hartmann number |
 | `I-DEFAULT-BOUNDARY` | `flow.mhd2d`: a boundary without a velocity or traction is stress-free |
 
