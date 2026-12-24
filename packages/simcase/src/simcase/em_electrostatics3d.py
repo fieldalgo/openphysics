@@ -380,30 +380,28 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
     return result
 
 
+#: The check of the mesh needs each conductor alone at 1 V. After an iteration that is iterated to this relative residual, for all
+#: conductors at most this part of the iterations of the solve; it is counted, not timed, so that a run gives the same on every machine.
+LOOSE, SHARE = 1e-2, 1 / 3
+
+
 def _flag_mesh(doc, result, factor):
-    """``W-FIELD-RESOLUTION``, as the electroquasistatic documents give it. ``factor``: what the solve shares, its factor or the hierarchy
-    of its iteration. Where one more solve for each conductor cannot be had, the energy alone is judged, and the summary says so."""
-    from galerkin.electrostatics3d import solve_electrostatics_3d
+    """``W-FIELD-RESOLUTION``, as the electroquasistatic documents give it. ``factor``: what the solves shared: the matrix's columns, the
+    factor or the hierarchy of the iteration. What it could not judge is added to ``field_error_of``."""
+    from galerkin.kernels import conductors_alone
     from ._electroquasistatic_errors import electrostatic_mesh_errors
     from .em_electroquasistatic2d import _flag_field
     held = {n: ids for n, (ids, _v) in result.solver_arguments["conductors"].items()}
-    how = {} if factor.factorizations else {"solver": "amg-pcg", "direct_fallback": False}
-    missed = []
-
-    def alone(name):
-        return np.asarray(solve_electrostatics_3d(result.mesh, **{
-            **result.solver_arguments, "conductors": {n: (ids, float(n == name)) for n, ids in held.items()}},
-            **how, shared_factor=factor).electric_potential)
+    left = []
 
     def estimate(found):
-        try:
-            return electrostatic_mesh_errors(found, alone)
-        except (ValueError, MemoryError) as exc:                    # ValueError: the iteration was not accepted
-            missed.append(f"{type(exc).__name__}: {exc}")
-        return electrostatic_mesh_errors(found, None)
+        info = result.solved.solver_info
+        alone, _used = conductors_alone(factor, held, rtol=LOOSE, iterations=0 if info is None else int(SHARE * info["iterations"]))
+        left.extend(n for n in held if n not in alone)
+        return electrostatic_mesh_errors(found, alone)
     _flag_field(doc, result, estimate)
-    if missed:
-        result.field_error_of = f"{result.field_error_of}; charges and capacitances were not judged ({missed[0]})"
+    if left:
+        result.field_error_of = f"{result.field_error_of}; not judged, to save time: the charge of {', '.join(map(repr, left))}"
 
 
 # ----------------------------------------------------------------------------- results
