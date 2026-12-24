@@ -229,9 +229,14 @@ An independent review solved 118 guides of other shapes (ribs, two cores, a cove
 0.01, 2 were warned, both of two cores, and of 6 that had lost a mode 1, a silicon wire, was not told. Side walls close to a rib went unnoticed, so the rule for
 its slab above was added and judged on 100 new ribs: all 28 with b off by more than 0.05 were told (the earlier rule missed 10), and 2 of the 30 within 0.01 were
 warned, as by the earlier rule. A second review solved ribs of its own. Of 37 vector and scalar modes within 0.01, 6 were warned, all vector ones
-(**registered, not met**: at most 5 % warned in vain): noise in a component that the mode hardly has had been taken for a tail. With the strip above, 4 of 104
-vector modes within 0.01 were warned on a new sample of ribs and other shapes, and 2 of the 13 off by more than 0.05 were not told (0.052 and 0.054; of 7 round
-fibres none). Of 59 scalar ribs cut in half by a magnetic wall and off by more than 0.05, 8 were not told, 6 of them pressed below the
+(**registered, not met**: at most 5 % warned in vain): noise in a component that the mode hardly has had been taken for a tail.
+
+With the strip above, a new sample of vector ribs and other shapes was judged. Of 13 modes off by more than 0.05, 2 were not told, at 0.052 and 0.054
+(**registered, not met**: none untold); the rule estimates the error from the field and has no margin at the threshold itself. 4 of the 104 within 0.01 were warned, and of 7 round fibres
+off by more than 0.05 all were told. Ribs alone are warned in vain more often: on 105 vector ribs of another sample all 9 that were off were told, and 5 of the 49
+within 0.01 were warned (9 by the earlier rule).
+
+Of 59 scalar ribs cut in half by a magnetic wall and off by more than 0.05, 8 were not told, 6 of them pressed below the
 substrate index, for which the cladding above was then chosen. On new scalar ribs that leaves none of 33 whole ribs and 1 of 53 halves (off by 0.10) without a word, and
 none of 59 within 0.01 is warned. In 120 guides cut by a plane of symmetry that plane was never named. Runs with a PML, a bend, a `target_effective_index` or subspace tracking are not judged.
 
