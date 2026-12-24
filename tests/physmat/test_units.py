@@ -1274,9 +1274,10 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-FSI-SOLID-CELLS and W-FSI-FLUID-CELLS of fsi.steady2d (too few cells in the solid or the fluid): 312 and 214 until then.
     # I-FSI-BALANCED-LOAD of fsi.steady2d (loads on a solid's sides that almost cancel): 314 and 39 until then.
     # W-CHARGE-NOT-JUDGED of em.electrostatics3d (a conductor whose charge the mesh was not judged for): 341 and 238 until then.
-    assert len(codes) == 431
+    # W-GEOMETRY-GAP (a very thin strip between two shapes of a 2D component): 342 and 239 until then.
+    assert len(codes) == 432
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 66
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 303
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 304
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 62
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])

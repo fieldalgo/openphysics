@@ -220,6 +220,7 @@ geometry (length_unit mm): 40 mm x 20 mm = 0.04 m x 0.02 m; depth per metre (nul
 | `E-MESH-UNJOINED`, `W-MESH-UNJOINED` | 메시 파일의 물체들이 절점을 함께 쓰지 않고 맞닿음: 거부하며, `"unjoined": "intended"`이면 경고([맞닿은 물체](mesh_file.md#맞닿거나-겹친-물체)) |
 | `E-MESH-COUNT` | 만든 메시가 개수 한도를 넘음. 아무것도 돌려주거나 풀지 않음. 3D 구성 요소의 메시(meshloom 또는 builder 경로)의 사면체 수가 `mesh.element_count_limit`를 넘거나(메시 전에는 이 한도를 추정값에만 대어 봄. 메시지는 사면체 수, 한도, 추정값을 알림), `mesh.element_size`에서 `mechanics.thermoelastic3d` 메시의 변위 미지수(3 × 절점)가 그 종류의 한도를 넘음(메시지는 절점 수, 미지수, 한도를 알림) |
 | `W-GEOMETRY-SCALE` | 추정이 10 미만; 또는 `length_unit`이 `m`이고 형상 숫자가 모두 정수이며 대각선이 10 m를 넘음(밀리미터를 미터로 씀); 또는 진공 파장이 있을 때 가장 작은 형상이 파장의 1e-3..1e3 밖이거나 영역이 1e4를 넘음 |
+| `W-GEOMETRY-GAP` | x나 y에 나란한 두 도형의 변, 또는 도형과 영역의 변 사이에 2D 구성 요소의 긴 쪽의 3e-4 이하로 가늘고 폭의 20배 이상 긴 틈이 있음: 대개 치수를 반올림한 탓. 메시 전에 두 변, 폭, 틈에 드는 삼각형 수를 알림([가는 틈](thermal_regions2d.md#메시와-풀이)). `accept`는 구성 요소에 적음 |
 | `W-SELECTION-VOID` | 선택이나 `boundary_tags`의 `{"between": [A, "exterior"]}`가 빈 공간에 닿은 A의 바깥 면(2D는 변)을 빼놓음. 뺀 몫과, 그 면까지 고르는 선택을 알려 줌([선택 규칙](geometry_document.md#선택자-규칙동결)). `accept`는 구성 요소에 적음 |
 | `W-CURVED-VOLUME` | 메시한 뒤: 요소가 커서 원통이나 구의 메시 부피가 그린 것보다 2 % 넘게 작음(유체가 흐르는 둥근 관, 전류가 유도되는 원통, 역학의 막대는 1 %, 전류가 유도되는 구는 1.2 %). 줄어든 몫과, 그것을 문턱 아래로 줄이는 요소 크기를 알려 줌([표본화](geometry_engine3d.md#일반-원통과-구슬라이스-5)). `accept`는 구성 요소에 적음 |
 | `W-CELL-MESH` | 균질화 문서의 메시가 유효 텐서를 구하기에 성김: 성분이나 계수가 3 %쯤 이상 틀리거나, 평평한 면이 굽은 개재물 사이의 틈을 넓힘. 풀이 뒤 `mesh.element_size`에 ([어림과 확인](homogenization.md#메시-경고)) |
