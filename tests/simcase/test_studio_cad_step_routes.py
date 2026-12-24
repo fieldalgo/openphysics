@@ -21,7 +21,9 @@ from simcase.studio import app, cad_replay
 
 LIST, EXPORT = "/api/model3d/cad/step-list", "/api/model3d/cad/step-export"
 TEXT = "ISO-10303-21;\r\nHEADER;\nENDSEC;\nDATA;\n#1=CARTESIAN_POINT('',(0.,0.,0.));\nENDSEC;\nEND-ISO-10303-21;\n"
-LISTED = {"schema": "AP214", "system": "x", "warnings": [], "solids": [{"item": 187, "occurrence": []}]}
+# a version 16 listing: the structured issues, the product tree and each solid's keys of cad_document_v16.md section 10
+LISTED = {"schema": "AP214", "system": "x", "warnings": [], "issues": [], "tree": None,
+          "solids": [{"item": 187, "occurrence": [], "measure_reliable": True, "open_kind": None, "acceptable": None}]}
 
 
 @pytest.fixture
@@ -279,3 +281,19 @@ def test_a_worker_that_stops_without_an_answer_is_named(worker, tmp_path, caplog
     assert reply == dict(ok=False, code="CAD_WORKER", params=dict(reason="stopped", exit=code),
                          refused="The CAD worker stopped unexpectedly before it could answer.")
     assert f"exit code {code}: panicked at x" in caplog.text
+
+
+@pytest.mark.parametrize("missing", ["issues", "tree", "measure_reliable", "open_kind", "acceptable"])
+def test_a_listing_without_the_keys_of_version_16_names_the_worker(worker, missing):
+    """cad_document_v16.md section 10: a worker of protocol 10 that lists without version 16's keys is refused by
+    name (CAD_VERSION worker_feature, as a --plc reply without its keys), not read as reliable."""
+    listed = json.loads(json.dumps(LISTED))
+    if missing in listed:
+        del listed[missing]
+    else:
+        del listed["solids"][0][missing]
+    worker.answer(ok(**listed))
+    reply = TestClient(app).post(LIST, json={"name": "bracket.step", "text": TEXT}).json()
+    assert reply["ok"] is False and reply["code"] == "CAD_VERSION"
+    assert reply["params"] == {"reason": "worker_feature", "feature": "listing"}
+    assert reply["refused"].startswith("The installed CAD worker lists a file's solids without the keys of CAD document version 16.")
