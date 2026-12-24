@@ -236,7 +236,9 @@ that of the linear elements, as before; `accept` in the physics entry acknowledg
   0.322 N m, where 0.271 N m is right.
 - A torque that cancels almost to nothing is measured against 0.2 % of the shear that the field in the gap could carry, 2πr²L⟨B²⟩/(2μ₀).
 - The advice stops at 1536 angular divisions and at four times finer in one step, and takes minutes and gigabytes there; run again and see whether the warning is gone.
-- The angles or times of the document are what is judged: a peak between two of them is not seen.
+- Only those two angles are compared, and only angles or times of the document: another one can be further off, and a peak between them is not seen.
+- **A mesh of more than 100,000 nodes is not compared**; the log and the summary's `torque_note` say so. At that size the check takes about 11 s and 1.2 GB
+  (0.8 s for the shipped cogging machine).
 
 The gates were registered on 2026-12-24 before measuring, for random magnet machines: 4 to 10 poles, 6 to 24 slots or none, with and
 without current, 96 to 384 angular divisions, one to ten radial ones per layer. Wrong means more than 10 % of the largest torque off at
@@ -253,7 +255,11 @@ agree to 1 %. In a first sample of 177 machines 75 were wrong and nothing was sa
 | The shipped machines are not told, and no saved value changes | met | met |
 
 Of the 23 machines that did not end, 19 were within 5 % but still told, and 4 were 5.1 to 7.3 % off: the error falls only about as the 1.5th power of the
-element size, and the advice stops at 1536 angular divisions. The run solves a system four times as large at two angles, which is why a sweep of a few angles takes twice as long.
+element size, and the advice stops at 1536 angular divisions. The run solves a system four times as large at two angles, which is why a sweep of a few angles takes twice as long. These figures were
+measured without the limit of 100,000 nodes, which 78 of the 179 advised meshes exceed.
+
+An independent review built its reference from linear elements alone, on 2, 4 and 8 times the divisions. Of its 38 wrong machines, 19 fixed and 19 turning, 2 were not told, both 11 to 17 % off
+at an angle that is not compared; none of 24 right ones was, and in all 39 told the quadratic elements were closer.
 
 ## Limitations
 
