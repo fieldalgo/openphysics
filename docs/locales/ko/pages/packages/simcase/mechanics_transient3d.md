@@ -105,7 +105,7 @@ result.external_work                    # (81,) J; kinetic_energy, strain_energy
 `reaction_force_by_support`(지지마다 (S, 3) N), 네 에너지가 있습니다. 엔진이 가늘고 긴 물체의 경로를
 [보정](../galerkin/structural_transient3d.md#가늘고-긴-물체)하면 `rounding_correction`에 한 걸음이 속도와 변형률 속도에 남겼을 수 있는
 상대값을 적습니다. 다른 형식으로 내보내기는 이 배치를 지원하지
-않는다고 거부합니다. `fields.npz`를 읽으십시오.
+않는다고 거부합니다. `fields.npz`를 읽으십시오. 고정한 볼트 구멍의 반력은 볼트의 힘이 아닙니다. [받침을 잡는 볼트의 힘](mechanics_connections3d.md#받침을-잡는-볼트의-힘)을 보십시오.
 
 ### 응답 점
 
