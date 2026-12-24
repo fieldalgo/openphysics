@@ -267,8 +267,20 @@ current is about 75 to 81 % too large whatever its length, and later steps carry
 - with [0, 5, 10, 15, 20] s, +77 % at 5 s and +11 % at 20 s;
 - with 0.5 s steps, 81 % at the first step and still 5 % at 4 s, against fine steps on the same mesh.
 
-The warning says so on a first step. It does not hide the error: grade the times (a small first step, then steps
-growing by at most a factor of two), and do not read the first steps' currents.
+The warning says so on a first step. It does not hide the error: grade the times, and do not read the first steps'
+currents.
+- **Growth.** Let the steps grow by at most a factor of 1.2. Measured post hoc on the defect's cell at the limiting
+  current (0.02 mm mesh, first step 0.5 s, to 60 s; against fine steps on the same mesh), the error the later steps
+  settle at is:
+
+  | step growth | 2 | 1.5 | 1.3 | 1.2 | 1.1 |
+  |---|---|---|---|---|---|
+  | error from 5 s on | 13 % | 7.5 to 7.9 % | 4.9 to 5.2 % | 3.4 to 3.7 % | 1.8 to 2.1 % |
+
+  With a factor of 2, no step falls below 5 %. With 1.2, every step from 2.6 s on is below it.
+- **A lower bound on the first step.** The cells at the electrode must be smaller than sqrt(D dt) of the first
+  step. A first step much shorter than h²/D, for cells of size h, gives a current that the mesh, not the step,
+  makes wrong. Its halves see the same error, so the step-doubling estimate does not show it.
 
 `simcase run --strict` exits 3 on either code (the results are written) unless the physics block acknowledges it
 with `"accept": {"<code>": "<reason>"}`. The same `accept` takes `W-NEGATIVE-CONCENTRATION`, and each code is
