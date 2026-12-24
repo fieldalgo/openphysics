@@ -65,6 +65,7 @@ Oldroyd-B in closed form, Giesekus from the closed form of steady Giesekus shear
 the mean velocity. A natural boundary through which fluid enters has no inflow condition for the conformation:
 after the solve, every exterior edge without a prescribed velocity (a traction tag, or an edge with no condition,
 which is stress-free) with `u . n < 0` at a vertex or at a point of the edge's 5-point Gauss rule is refused by name (a `ValueError`).
+An outlet edge with neither a prescribed velocity nor a traction is the stress-free end, `sigma n = 0` with the solvent and polymer stress, not a condition that lets the flow go on: fully developed channel flow does not satisfy it, and the velocity leaves that flow within about one channel height of such an outlet. In an Oldroyd-B channel of length 4 H (`eta_s = eta_p`, wall Weissenberg number 1.8, 32 x 8 and 64 x 16 cells) the velocity is 22 % of the peak speed off in the last channel height and within 0.08 % before x = 3 H; at a wall Weissenberg number of 0.01 it is still 18 % off there. Prescribe the outflow profile, or put the outlet one channel height further than the region of interest.
 
 JAX and PyTorch values are refused (`TypeError`), as are text quantities.
 
