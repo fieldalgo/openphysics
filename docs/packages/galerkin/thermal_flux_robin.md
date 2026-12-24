@@ -247,10 +247,15 @@ issue `galerkin.TemperatureBoundWarning`; no number changes. Its text begins wit
 - **Heat (kind "heat").** On P1 faces (2D, axisymmetric, 3D) the bending of the surface temperature,
   E = sum h |A| d J / 12 over sum h integral |T - T_a| dA, J the largest jump of the surface gradient to a
   neighbouring boundary element whose normal is within 30 degrees, warns above 0.0243 (fixed on 61 calibration runs
-  before any held-out case), naming the face element to refine from. A transient is judged at its last time.
+  before any held-out case), naming the face element to refine from. On 26 held-out cases it warned on all 17
+  above 5 % heat error, on none of the 3 below 1 % and on 4 of the 6 between; their reference heats are Richardson
+  extrapolations of the same engine at 2N and 4N, not independent solutions. A face whose mean |T - T_a| over its nodes is within tau
+  carries no heat to judge: its E is recorded as None, with the reason. A transient is judged at its last time
+  only, so a body whose heat was wrong early and which ends near its ambient gives no heat warning.
 - **The record.** The result's `temperature_bounds` holds the bounds, the extremes and where they occur, the causes,
   the excess, the largest h dx/k of each convective (radiating) tag with its sentence, whether or not anything warns,
-  and E per convective tag.
+  and E per convective tag. The obtuse cause is computed only when a bound warning is due (`obtuse_checked`); when
+  `obtuse_checked` is False, an empty cause list does not mean that the mesh has no obtuse angle.
 
 **Limits.** The check is not applied (`applied` False, with the reason) with motion, natural convection, enclosure
 radiation, thermal contact, a conductivity model, callbacks or JAX/PyTorch values. E is not defined on P2 or
