@@ -81,14 +81,20 @@ export function createMagnetics2dView(ctx){
   }catch(e){if(mine.opened===opened){failed=true;say(e.message,'error');}}
   finally{running=null;render();}
  }
- function saveSession(){
+ /** Save and Export write the document shown: its typed text applied first, or null: nothing is written. */
+ function beforeWriting(){
   const {refused,applied}=applyTyped();
-  if(refused){say(notSavedWords(refused.label,typeof message==='function'?message():message),'error');render();return;}
+  if(refused){say(notSavedWords(refused.label,typeof message==='function'?message():message),'error');render();return null;}
+  return applied.length?' '+appliedWords(applied):'';
+ }
+ /** What it said when the file was written, or null. */
+ function saveSession(){
+  const first=beforeWriting();if(first===null)return null;
   try{
    const text=writeMagnetics2dSession(written(),records),name=sessionFileName(title);
    const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'application/json'}));a.download=name;a.click();
-   setTimeout(()=>URL.revokeObjectURL(a.href),1000);say(words('saved',{file:name})+(applied.length?' '+appliedWords(applied):''));render();
-  }catch(e){say(e.message,'error');}
+   setTimeout(()=>URL.revokeObjectURL(a.href),1000);const said=words('saved',{file:name})+first;say(said);render();return said;
+  }catch(e){say(e.message,'error');return null;}
  }
  async function openFile(file,asSession){
   try{
@@ -218,7 +224,7 @@ export function createMagnetics2dView(ctx){
   $('breadcrumb').textContent=`${W.app} / ${selection}`;
   const note=document.querySelector('.workspace > .note');if(note)note.textContent=W.shapes_note;
   drawTree();
-  const inspector=$('inspector');drawPanel(inspector,`${page}/${selection}/${title}`,()=>keepTyped(inspector,()=>{inspector.innerHTML=settings();bindSettings(inspector);},typedRows,selection),()=>render());
+  const inspector=$('inspector');drawPanel(inspector,title,`${page}/${selection}`,()=>keepTyped(inspector,()=>{inspector.innerHTML=settings();bindSettings(inspector);},typedRows,selection),()=>render());
   markRows($('tree'),typedRows,'data-mag-select');   // the rows left with text typed and not applied
   const host=$('canvas');
   if(page==='Applications'){ctx.applications(host);return;}
@@ -232,7 +238,7 @@ export function createMagnetics2dView(ctx){
   show(){shown=true;ctx.onShow?.();ctx.ui.page='Model';ctx.render();},
   leave(){shown=false;},
   renderPage,run,
-  saveSession,document:()=>doc&&written(),records:()=>records.slice(),runNumbers:()=>numbers.slice(),
+  saveSession,beforeWriting,document:()=>doc&&written(),records:()=>records.slice(),runNumbers:()=>numbers.slice(),
   sessionText:()=>writeMagnetics2dSession(written(),records),
  };
 }

@@ -88,7 +88,8 @@ Escape는 한 단계를 닫고 초점을 돌려주며, Tab은 메뉴를 모두 �
 
 과도 자기, 판·쉘, 2D 물리, 3D 골조는 따로 된 화면이고, 그 문서는 프로젝트 파일에 들지 않습니다. 이런 화면에 문서가 보이는
 동안 **File › Save**, **Save As…**, **Export › Model with runs**는 그 화면의 세션 파일을 씁니다(화면의 **Save session**과
-같고, 이름은 묻지 않습니다). **Export › Model file…**은 그 문서를 씁니다.
+같고, 이름은 묻지 않습니다). **Export › Model file…**은 그 문서를 씁니다. 저장과 **Run**처럼 여기서도
+친 뒤 적용하지 않은 값을 먼저 적용합니다.
 
 같은 모델과 실행이면 세션 파일과 모델 파일은 프로젝트 파일 이전에 Studio가 쓰던 것과 바이트까지 같습니다.
 Messages는 입력만 담은 파일을 *model file*, 한 모델과 그 실행을 *session file*, 탭 전체의 파일을 *project

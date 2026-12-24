@@ -197,8 +197,9 @@ export function createFrameView(ctx){
  async function cancel(){if(running?.id){try{await ctx.request(`/api/frame/runs/${encodeURIComponent(running.id)}/cancel`,{});}catch(e){say(e.message);}}}
  const download=(text,name)=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'application/json'}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);};
  const slug=t=>String(t||'frame').toLowerCase().replace(/\.json$/,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'frame';
- function saveDocument(){const first=beforeWriting();if(first===null)return;const name=`${slug(title||UNTITLED)}.json`;download(savedText(doc,source),name);written=doc;say(()=>words('saved',{name})+first);render();}
- function saveSession(){const first=beforeWriting();if(first===null)return;try{const text=writeFrameSession(doc,records,source),name=sessionFileName(title||UNTITLED);download(text,name);saved=new Set(records);written=doc;say(()=>words('saved',{name})+first);render();}catch(e){say(e.message);}}
+ /** Both say what they said when the file was written, or null. */
+ function saveDocument(){const first=beforeWriting();if(first===null)return null;const name=`${slug(title||UNTITLED)}.json`;download(savedText(doc,source),name);written=doc;say(()=>words('saved',{name})+first);render();ctx.onState?.();return words('saved',{name})+first;}
+ function saveSession(){const first=beforeWriting();if(first===null)return null;try{const text=writeFrameSession(doc,records,source),name=sessionFileName(title||UNTITLED);download(text,name);saved=new Set(records);written=doc;say(()=>words('saved',{name})+first);render();return words('saved',{name})+first;}catch(e){say(e.message);return null;}}
  async function openFile(file,asSession){
   try{const text=await file.text(),tree=JSON.parse(text);
    if(asSession){const s=readFrameSession(tree);if(!mayReplace())return;open(s.document,{asTitle:file.name,runs:s.runs,text:s.source});}
@@ -524,7 +525,7 @@ export function createFrameView(ctx){
   $('breadcrumb').textContent=`${words('app')} / ${language()==='en'?selection:groupLabel(selection)}`;
   const note=document.querySelector('.workspace > .note');if(note)note.textContent=viewed!==null&&records[viewed]?.kind===LARGE?pathWords('parts_straight'):words('polyline');
   drawTree();
-  const inspector=$('inspector');drawPanel(inspector,`${page}/${selection}/${title}`,()=>keepTyped(inspector,()=>{inspector.innerHTML=`<div translate="no">${settings()}</div>`;bindSettings(inspector);},typedRows,selection),()=>render());
+  const inspector=$('inspector');drawPanel(inspector,title,`${page}/${selection}`,()=>keepTyped(inspector,()=>{inspector.innerHTML=`<div translate="no">${settings()}</div>`;bindSettings(inspector);},typedRows,selection),()=>render());
   markRows($('tree'),typedRows,'data-frame-select');   // the rows left with text typed and not applied
   const host=$('canvas');
   if(page==='Applications'){view?.dispose();view=null;ctx.applications(host);return;}
@@ -541,7 +542,7 @@ export function createFrameView(ctx){
   leave(){visible=false;view?.dispose();view=null;ctx.onState?.();},
   renderPage,run,setLanguage,mayReplace,undo,redo,canUndo:()=>past.length>0,canRedo:()=>future.length>0,
   /** File › Save on this page: the session when there are runs, else the document */
-  save:()=>{if(records.length)saveSession();else saveDocument();},
+  save:()=>records.length?saveSession():saveDocument(),beforeWriting,
   saveState:()=>words(!doc?'state_empty':unsaved()?'state_unsaved':edited()?'state_edited':records.length?'state_saved':'state_document',{count:unsaved()}),
   saveSession,document:()=>doc,records:()=>records.slice(),refusal:()=>refusal,checked:()=>checked,
   sessionText:()=>writeFrameSession(doc,records,source),documentText:()=>savedText(doc,source),

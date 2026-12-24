@@ -226,11 +226,12 @@ export function createShellView(ctx){
   if(refused){say(notSavedWords(refused.label,typeof message==='function'?message():message),'error');render();return null;}
   return applied.length?' '+appliedWords(applied):'';
  }
+ /** What it said when the file was written, or null. */
  function saveSession(){
-  const first=beforeWriting();if(first===null)return;
-  try{const text=writeShellSession(written(),records),name=sessionFileName(title);download(text,name);say(words('saved',{file:name})+first);}
+  const first=beforeWriting();if(first===null)return null;let said=null;
+  try{const text=writeShellSession(written(),records),name=sessionFileName(title);download(text,name);said=words('saved',{file:name})+first;say(said);}
   catch(e){say(e.message,'error');}
-  render();
+  render();return said;
  }
  function saveDocument(){
   const first=beforeWriting();if(first===null)return;
@@ -486,7 +487,7 @@ export function createShellView(ctx){
   $('breadcrumb').textContent=`${W.app} / ${selection}`;
   const foot=document.querySelector('.workspace > .note');if(foot)foot.textContent=viewed!==null&&records[viewed].kind===PATH?pathWords('true_scale'):W.view_note;
   drawTree();
-  const place=focusPlace(),inspector=$('inspector');drawPanel(inspector,`${page}/${selection}/${title}`,()=>keepTyped(inspector,()=>{inspector.innerHTML=settings();bindSettings(inspector);},typedRows,selection),()=>render());
+  const place=focusPlace(),inspector=$('inspector');drawPanel(inspector,title,`${page}/${selection}`,()=>keepTyped(inspector,()=>{inspector.innerHTML=settings();bindSettings(inspector);},typedRows,selection),()=>render());
   markRows($('tree'),typedRows,'data-shell-select');   // the rows left with text typed and not applied
   const host=$('canvas');
   if(page==='Applications'){surface?.dispose();surface=null;ctx.applications(host);return;}
@@ -501,7 +502,7 @@ export function createShellView(ctx){
   show(){visible=true;ctx.onShow?.();looked=false;ctx.ui.page='Model';ctx.render();},
   leave(){visible=false;surface?.dispose();surface=null;},
   renderPage,run,
-  saveSession,document:()=>doc&&written(),records:()=>records.slice(),runNumbers:()=>numbers.slice(),refusal:()=>refusal,
+  saveSession,beforeWriting,document:()=>doc&&written(),records:()=>records.slice(),runNumbers:()=>numbers.slice(),refusal:()=>refusal,
   sessionText:()=>writeShellSession(written(),records),documentText:()=>documentText(written()),
  };
 }

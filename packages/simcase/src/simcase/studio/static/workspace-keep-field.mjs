@@ -65,26 +65,34 @@ const FOCUSABLE='input,select,textarea,button,a[href],summary';
 const focusables=host=>[...host.querySelectorAll(FOCUSABLE)].filter(e=>!e.disabled&&e.tabIndex>=0&&e.getClientRects().length>0);
 /** The host has the focus in a text field whose text is not applied yet, or that was only just come to. */
 const inUse=host=>{const el=host.ownerDocument?.activeElement;return !!el&&host.contains(el)&&el.matches(TEXT)&&!applied?.contains(el);};
-const drawn=new WeakMap();                      // host → what its panel shows
+const drawn=new WeakMap();                      // host → [the document, what its panel shows]
 const waiting=new WeakMap();                    // host → the drawing that waits, or null
 
 /**
- * Draws a panel with ``draw``. what: a text naming what the panel shows. An answer of the server that arrives while a
- * text field of the same panel is in use does not draw it: the field, its text and the focus stay, and ``later`` is
- * called once the field was left. A step of the user draws at once; when it was Tab out of a changed field, the focus
- * goes on to the next field of the new panel.
+ * Whether the drawing of a panel is to wait: an answer arrived while a text field of it is in use. ``later`` is then
+ * called once the field was left. false: draw now.
  */
-export function drawPanel(host,what,draw,later){
- if(!step&&drawn.get(host)===what&&inUse(host)){
-  if(waiting.has(host)){waiting.set(host,later);return false;}
-  waiting.set(host,later);
-  const left=()=>setTimeout(()=>{                // after the click that took the focus, if one did
-   if(inUse(host))return;
-   host.removeEventListener('focusout',left);const go=waiting.get(host);waiting.delete(host);go?.();},150);
-  host.addEventListener('focusout',left);return false;
- }
+export function waits(host,later){
+ if(step||!inUse(host))return false;
+ if(waiting.has(host)){waiting.set(host,later);return true;}
+ waiting.set(host,later);
+ const left=()=>setTimeout(()=>{                // after the click that took the focus, if one did
+  if(inUse(host))return;
+  host.removeEventListener('focusout',left);const go=waiting.get(host);waiting.delete(host);go?.();},150);
+ host.addEventListener('focusout',left);return true;
+}
+
+/**
+ * Draws a panel with ``draw``. of: the document it is of; what: a text naming what it shows. An answer of the server
+ * that arrives while a text field of the panel is in use does not draw it: the field, its text and the focus stay, and
+ * ``later`` is called once the field was left. A step of the user draws at once; when it was Tab out of a changed
+ * field, the focus goes on to the next field of the new panel. Text typed in a form and not applied is kept by the page
+ * (workspace-pending-edits.mjs).
+ */
+export function drawPanel(host,of,what,draw,later){
+ const was=drawn.get(host);if(was&&was[0]===of&&waits(host,later))return false;
  const from=tab&&step?.field&&host.contains(step.field)?{at:focusables(host).indexOf(step.field),by:tab}:null;
- if(waiting.has(host))waiting.set(host,null);draw();drawn.set(host,what);
+ if(waiting.has(host))waiting.set(host,null);draw();drawn.set(host,[of,what]);
  if(from&&from.at>=0)setTimeout(()=>{const active=host.ownerDocument.activeElement;if(active&&active!==host.ownerDocument.body&&active.isConnected)return;
   const next=focusables(host)[from.at+from.by];next?.focus();if(next?.matches('input'))next.select?.();},0);
  return true;
