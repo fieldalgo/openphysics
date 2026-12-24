@@ -238,16 +238,15 @@ def _cached_graded_rule(p,n):
 
 def _constant_segment_log(z):
     """Mean log|z+t| for a constant unit segment, avoiding far cancellation."""
-    z=np.asarray(z,dtype=complex);out=np.empty(z.shape);distance=abs(z);far=distance>2
+    z=np.asarray(z,dtype=complex);out=np.empty(z.shape);far=abs(z)>2
     # Integral of log(1+t/z) = sum (-1)^(k+1)/(k*(k+1)*z^k).
-    # |1/z| < 1/2: after 48 terms the absolute tail is < 1.5e-18; |1/z| < 1/8: after 18 it is < 2e-20.
+    # |1/z| < 1/2: after 48 terms the absolute tail is < 1.5e-18.
     # Complex log1p can lose small real parts before multiplication by z.
-    for part,terms in ((far&(distance<=8),48),(distance>8,18)):
-        reciprocal=1/z[part]
-        series=np.zeros(reciprocal.shape,dtype=complex)
-        for k in range(terms,0,-1):
-            series+=((-1.)**(k+1))/(k*(k+1));series*=reciprocal
-        out[part]=np.log(distance[part])+series.real
+    reciprocal=1/z[far]
+    series=np.zeros(reciprocal.shape,dtype=complex)
+    for k in range(48,0,-1):
+        series=reciprocal*(((-1.)**(k+1))/(k*(k+1))+series)
+    out[far]=np.log(z[far]).real+series.real
     if np.any(~far):
         u=z[~far].real;h=abs(z[~far].imag)
         def primitive(x):return .5*xlogy(x,x*x+h*h)-x+h*np.arctan2(x,h)
