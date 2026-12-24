@@ -160,6 +160,9 @@ Results do not change, `--strict` stops at the warning and `accept` lets it thro
   were within 1 %. Without a warning the largest error left was 3.4 % (static), 2.5 % (frequencies) and 2.3 % (load factors). The advised
   count gave values within 2 % and no further warning for all but one of 243 plates, whose deflection was 2.2 % off; in an earlier set one
   plate, its peak beside the thin layer of a free edge, was left 3.3 % off. A thicker plate with free edges deserves a second look with a finer mesh.
+- **Registered criteria not met:** set before measuring: no miss above 5 %, at most 2 % false warnings, advised counts within 2 %. The first rule
+  missed 1 of 66 static plates with mixed supports and 1 of 50 frequency documents, warned about 2 of 22 good plates and advised too little for
+  2 of 85. The rule was changed after seeing this; the numbers above are the changed rule's on new plates, where the advised count still fell short once.
 - **Shells are not checked.** On a flat shell the estimate works as on a plate, but on a curved one the error comes from the flat
   facets and from edge layers, which it does not see: of 40 curved shells that were more than 5 % off it missed 27. A coarse mesh on a
   curved shell can be far off without a word; solve it again with twice the `subdivision_count` and compare.
