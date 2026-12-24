@@ -106,11 +106,21 @@ result.save("out/")                 # summary.json, fields.npz, model.json, log.
   온도에서 H = 0.
 - summary는 영역 표(재료, `phase_change` 또는 `inert`, 부피, 마지막 시각의 잠열·현열·녹은 부피), 걸음마다의 합,
   열 수지 식과 잠열·녹음의 정의를 말로, 그리고 조건이 없는 경계 `insulated`를 줍니다.
+- 엔진이 주면 summary에 `temperature_bounds`도 있습니다: 엔진의 `lower`, `upper`(K, 시작·고정·주위 온도의 범위),
+  `lower_checked`, `upper_checked`, `minimum`, `maximum`, `causes`(목록), 그리고 `{"node", "time_index", "time"}`
+  형태의 `minimum_at`과 `maximum_at`(time은 s, `time[time_index]`). 유한하지 않은 실수는 `null`로 씁니다.
+  `fields.npz`와 결과 형식은 그대로입니다.
 
 **경고와 알림.**
 
 - `W-PHASE-STEP`, 2D 종류와 같이: 한 걸음 안에서 녹는 영역 절점의 `PHASE_STEP_SHARE` = 0.05보다 많이 완전 고체에서
   완전 액체로(또는 그 반대로) 바뀔 때. 정확히 0.05이면 경고하지 않습니다.
+- `physics.<n>`에서 `W-PHASE-BOUNDS`, 엔진의 `PhaseChange3DBoundWarning`마다 하나씩 그 문장으로: 열원이나 열유속이
+  열을 더하거나 빼지 않는 쪽에서 풀이 온도가 시작·고정·주위 온도의 범위를 벗어났습니다. 문장은 해당하는 원인을
+  밝힙니다(`obtuse` 둔각 이면각, h dx/k > 1인 `convection`, `consistent mass`). 거부가 아니라 경고이며, 평범한
+  실행에서도 나올 수 있습니다: 두 경로의 메시는 엔진의 Kuhn `box_mesh`가 아니어서 둔각만으로도 온도가 한계를 넘을 수
+  있습니다. 엔진의 경고는 Python 경고로 다시 내지 않으며, 풀이의 다른 경고는 다시 냅니다. 항목의 `accept`가
+  `W-PHASE-BOUNDS`를 들지 않으면 `run --strict`는 3으로 끝납니다.
 - `W-PHASE-INEXACT`: 어떤 걸음이 부정확한 Newton 방향을 썼을 때(엔진의 `DIRECT_FALLBACK_NODES` 자유 절점보다 큰
   문제에서 받아들여지지 않은 반복 풀이). 개수와 걸음을 알립니다.
 - 단열 경계마다 `I-DEFAULT-BOUNDARY`, 걸음 크기가 여럿이면 `I-STEP-SIZES`, `thermal.transient3d`와 같이.
@@ -138,6 +148,12 @@ result.save("out/")                 # summary.json, fields.npz, model.json, log.
 | K6 저장 파일 | `python -m simcase run`으로 돌린 K1 | 파일 넷; `fields.npz` = 결과, 비트까지; 모든 배열이 레지스트리 양이거나 구조 | 충족 | 충족 |
 | K7 거부 | "거부"의 항목마다; 엔진의 내부 절점·표 거부; 반복 한 번 상한 | 경로와 코드; 항목에서 `E-CONTRACT`; 시간 인덱스가 있는 `E-SOLVE` | 충족(코드는 위에 적은 대로) | 충족 |
 | K8 경고 | 한 걸음에 다 녹음; K3 (a); 100개 중 4, 5, 6개 절점이 바뀜; 강제한 부정확 방향; K1의 단열 면 | 거기서 `W-PHASE-STEP`, K3 (a)에서는 없음, 비율 > 0.05; 강제할 때만 `W-PHASE-INEXACT`; y1과 z0에 `I-DEFAULT-BOUNDARY` | 충족 | 충족 |
+| K10 (a) 한계 경고 | 엔진의 경우 W6을 문서로: 8 × 8 × 40 mm 막대, extrude 경로, 2 mm, k 0.55 W/(m K), c 4e6 J/(m³ K), 293.15 K, z0를 293.15 K로 고정, `top`(엔진의 y1)에 393.15 K로 대류 5000 W/(m² K), 시각 0, 1, …, 10 s | 모든 `W-PHASE-BOUNDS`가 엔진의 문장; `temperature_bounds` = 엔진의 것(실수는 비트까지), 시각 = `time[time index]`; `causes`에 `convection`, maximum > upper = 393.15 K | 등록대로: 문장 같음, 실수 비트까지, 시각 맞음; 원인 `obtuse`와 `convection`; 28.48 K 위 | 충족 |
+| K10 (a) 개수 | 위와 같음 | 위쪽에서 `W-PHASE-BOUNDS` 정확히 하나 | 둘: 위쪽(28.48 K 위)과 아래쪽(시간 인덱스 5에서 293.15 K보다 5.9e-3 K 아래), 이 메시에서 엔진 자신이 그렇게 경고함 | **등록, 미충족**([한계](#한계) 참조) |
+| K10 (b) | K1(두 실행), K2(둘), K3 (a) | 이 종류의 개수 = 엔진을 직접 부른 개수, 기대값 0 | 모든 경우에서 0 = 0 | 충족 |
+| K10 (c) | K10 (a), 그리고 `UserWarning`도 내도록 바꾼 엔진 | `PhaseChange3DBoundWarning`이 `run()` 밖으로 나가지 않음; 다른 경고는 범주·문장·파일 그대로 나감 | 나가지 않음; 다른 것은 나감 | 충족 |
+| K10 (d) | `simcase run --strict`로 돌린 K10 (a) | 종료 3; `W-PHASE-BOUNDS`에 `accept`를 주면 0 | 3; 0 | 충족 |
+| K10 (a)의 K6 | 저장한 K10 (a) 실행 | `summary.json`이 `json.loads`로 읽히고 `temperature_bounds`가 있음 | 충족 | 충족 |
 | K9 저장소 | slot 표, 단위·레지스트리 테스트, 규칙·사전 점검 | 통과 | 통과 | 충족 |
 
 **K3 (b), (c), (e)의 사후 결과.** 값 한도를 푼 임시 실행(테스트가 아님)에서 n = 128 막대는 e_s = 9.45e-3, 온도 L2
@@ -164,6 +180,10 @@ result.save("out/")                 # summary.json, fields.npz, model.json, log.
 | 14 | 시각·값 한도를 하나 틀리게 | K7 | K7 |
 | 15 | `W-PHASE-INEXACT`를 내지 않음 | K8 | K8 |
 | 16 | 값 개수에서 `heat_flux`를 뺌 | K7 | K7 |
+| 17 | 한계 경고를 버림 | K10 (a) | K10 (a), (c), (d) |
+| 18 | 풀이의 경고를 모두 삼킴 | K10 (c) | K10 (c), (a), (d) |
+| 19 | `minimum_at`의 시각을 `time[i + 1]`로 | K10 (a) | K10 (a) |
+| 20 | `--strict`가 `W-PHASE-BOUNDS`를 무시(흉내: `--strict`에는 코드를 뺄 따로의 목록이 없으므로, 이 종류가 진단을 이미 인정된 것으로 씀) | K10 (d) | K10 (d) |
 
 주입 4와 5는 입력을 바꾸지 저장 흐름률의 수지를 바꾸지 않으므로 K4는 그대로 성립하며, K1이 둘 다 잡습니다.
 
@@ -178,6 +198,10 @@ result.save("out/")                 # summary.json, fields.npz, model.json, log.
   (SkylakeX에서 39개 중 7개, Haswell에서 13개)이 그 걸음을 평탄부보다 1.5e-8 J/m³ 위에서 끝내고, 온도가 녹는점으로
   반올림되며, 엔진은 그 액체 비율을 1이 아니라 0으로 알립니다. 그래서 평균이 0.179와 0.333만큼 어긋납니다. 엔탈피,
   온도, 저장 열은 맞고(K2 (a)–(c) 충족), 다른 모든 시각도 맞습니다.
+- **등록, 미충족: K10 (a)의 개수.** 엔진의 경우 W6은 자기 `box_mesh`에서 위쪽으로 한 번 경고합니다. extrude 경로의
+  문서로 다시 만들면 엔진은 이 종류의 메시에서 두 번 경고합니다: 위쪽(주위 온도보다 28.48 K 위, convection을 밝힘)과
+  아래쪽(시간 인덱스 5에서 시작 온도보다 5.9e-3 K 아래), 그리고 `obtuse`도 밝힙니다. 이 종류는 등록대로 둘 다
+  넘기며, 기대한 개수만 다릅니다.
 - 값 한도는 열유속을 셉니다: 시각 151개에서 메시는 시각마다 값(절점 + 3 × 사면체) 132,000개쯤까지만 가질 수 있어,
   K3의 n = 128 막대는 거부됩니다.
 - 경계면의 절점마다 온도 하나; 상수 열유속·대류·복사·열원; 몸 전체에 열원 하나; 녹은 부분의 자연 대류, 밀도 변화,
