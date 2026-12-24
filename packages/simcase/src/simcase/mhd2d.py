@@ -34,6 +34,11 @@ FIELD_LAYOUTS = {DUCT: f"{DUCT}-p2-v1", PLANE: f"{PLANE}-taylor-hood-p2p1-v1"}
 LAYER_CODES = {"hartmann": "W-MHD-HARTMANN-LAYER", "side": "W-MHD-SIDE-LAYER"}
 TURBULENT = "W-MHD-TURBULENT"
 WALL, ENGINE = "W-MHD-WALL", "W-MHD-ENGINE"
+IDLE, ALONG = "I-MHD-FIELD-IDLE", "I-MHD-FIELD-ALONG-FLOW"
+#: below this share (root mean square) of the velocity across a field in the plane, the flow runs along the field
+ALONG_LIMIT = 0.1
+#: a net flow below this share of the largest is round-off on a wall
+FLOW_FLOOR = 1e-9
 #: laminar flow is not certain above the larger of REYNOLDS_LIMIT and this many Ha, both on the hydraulic diameter
 REYNOLDS_PER_HARTMANN_LIMIT = 200.0
 REYNOLDS_LIMIT = 2000.0
@@ -256,6 +261,13 @@ def _check_plane(doc, name, p, path, h, allowed, axis, interior):
     if p.get("body_force_density") is not None and len(p["body_force_density"]) != 2:
         _refuse(f"{path}.body_force_density: a global vector of two entries [x, y]", f"{path}.body_force_density",
                 "E-VALUE-FORM")
+    if normal and _no_circuit(p):
+        _note(doc, IDLE, f"{path}.magnetic_flux_density",
+              "this field does nothing here: it is normal to the plane and no electric circuit is closed, so a "
+              "potential builds up that stops every current. The flow is the one without a field at any Hartmann "
+              "number; a field of 0 T gives it without the mesh error of the cancelling forces. Conducting walls "
+              "(wall_sheet_conductance) do not close the circuit; electrodes on both sides of the flow do: "
+              "floating_electrodes that join two walls, or a prescribed_electric_potential on each")
     from .thermal_regions import boundary_names, exterior_sides
     voids = any(r["material"] is None for r in h.regions())
     tags = sorted(t for t in boundary_names(h)[0] if t != "outer" or voids)
@@ -264,6 +276,19 @@ def _check_plane(doc, name, p, path, h, allowed, axis, interior):
             _note(doc, "I-DEFAULT-BOUNDARY", f"physics.{name}.traction.{side}",
                   f"boundary {side!r} has no condition: it is stress-free (traction 0 Pa), so liquid may cross it; "
                   "give a wall prescribed_velocity [0, 0] m/s")
+
+
+def _no_circuit(p) -> bool:
+    """Whether a field normal to the plane drives no current, whatever the flow.
+
+    With u = curl(psi) the potential B psi cancels u x B everywhere. It meets the condition of an insulating boundary,
+    and that of a thin wall at rest too, on which psi and so the potential are constant. An electrode, or a conducting
+    boundary that liquid crosses or that moves, can close a circuit.
+    """
+    if p.get("prescribed_electric_potential") or p.get("floating_electrodes"):
+        return False
+    at_rest = {tag for tag, u in p["prescribed_velocity"].items() if not any(float(v) for v in u)}
+    return all(tag in at_rest for tag, s in (p.get("wall_sheet_conductance") or {}).items() if float(s) != 0)
 
 
 def validate(doc) -> None:
@@ -463,6 +488,17 @@ def _flag_flow(doc, path, mesh, solved):
                   "smaller element_size")
 
 
+def _flag_field_along_flow(doc, path, result):
+    """``I-MHD-FIELD-ALONG-FLOW``: the Hartmann number uses a length along the flow and measures no brake."""
+    share = result.velocity_share_across_field()
+    if share is not None and share < ALONG_LIMIT:
+        _note(doc, ALONG, f"{path}.magnetic_flux_density",
+              f"the flow runs along the field ({100*share:.2g} % of the velocity is across it, root mean square), and "
+              "a field brakes only the velocity across it. The Hartmann number uses half the extent along the field, "
+              f"{result.hartmann_length():.4g} m, which is a length along the flow here and not across it: do not "
+              "read it as the strength of a brake")
+
+
 def solve(doc, mesh, region_materials):
     """``(engine result, keyword arguments, corner points taken, mesh solved on, split triangles)``."""
     _name, p, path = common.entry(doc)
@@ -502,6 +538,8 @@ def run(doc, verbose=True):
     solved, kwargs, taken, mesh, split = solve(doc, mesh, region_materials)
     result = MhdRunResult(doc, mesh, region_materials, kwargs, taken, solved,
                           {"mesh": mesh_seconds, "solve": time.perf_counter()-start}, [], split)
+    if not result.is_duct:
+        _flag_field_along_flow(doc, common.entry(doc)[2], result)
     result.log = [results_common.log_header(doc).rstrip("\n"), *result.result_lines()]
     if verbose:
         print("\n".join(result.log))
@@ -553,6 +591,60 @@ class MhdRunResult:
         mu, sigma = _liquid_means(self.mesh, self.solver_arguments)
         return float(size*extent/2*np.sqrt(sigma/mu))
 
+    def hartmann_length(self) -> float | None:
+        """The length H of the Hartmann number in m; None without a field."""
+        size = float(np.linalg.norm(self.solver_arguments["magnetic_flux_density"]))
+        if size == 0:
+            return None
+        mu, sigma = _liquid_means(self.mesh, self.solver_arguments)
+        return self.hartmann_number()/float(size*np.sqrt(sigma/mu))
+
+    def velocity_share_across_field(self) -> float | None:
+        """Plane flow: root mean square velocity across a field in the plane over that of the whole velocity (by its
+        values at the nodes, area weighted). None for a duct, a field normal to the plane, no field and no flow."""
+        if self.is_duct:
+            return None
+        field, triangles = np.array(self.solver_arguments["magnetic_flux_density"]), np.asarray(self.mesh.triangles)
+        u, area = np.asarray(self.solved.velocity)[triangles], self.mesh.areas()
+        total = float(area@np.sum(u**2, axis=(1, 2)))
+        if field[2] or not field.any() or total == 0:
+            return None
+        across = (u[..., 0]*field[1]-u[..., 1]*field[0])/np.linalg.norm(field)
+        return float(np.sqrt(area@np.sum(across**2, axis=1)/total))
+
+    def mean_pressure(self) -> dict:
+        """Plane flow: {boundary: mean pressure in Pa along it} for the boundaries that carry a net flow."""
+        flows = self.solved.volumetric_flow_rate_per_depth
+        floor = FLOW_FLOOR*max((abs(float(v)) for v in flows.values()), default=0.0)
+        nodes, pressure, out = np.asarray(self.mesh.nodes), np.asarray(self.solved.pressure), {}
+        for tag, flow in flows.items():
+            if abs(float(flow)) > floor:
+                ends = np.asarray(self.mesh.boundary_edges[tag])
+                length = np.linalg.norm(nodes[ends[:, 1]]-nodes[ends[:, 0]], axis=1)
+                out[tag] = float(length@pressure[ends].mean(axis=1)/length.sum())
+        return out
+
+    def velocity_jumps(self) -> list:
+        """The flow boundaries of :meth:`mean_pressure` with a prescribed velocity that is another one at a shared
+        corner (an inlet beside a wall). The pressure there goes as one over the distance to the corner, so the mean
+        along the boundary has no limit as the mesh is refined."""
+        given = common.entry(self.doc)[1]["prescribed_velocity"]
+        pairs = [(a, b) for a, owners in self.corner_points_taken_from.items() for b in owners]
+        jumps = {t for a, b in pairs if [float(v) for v in given[a]] != [float(v) for v in given[b]] for t in (a, b)}
+        return [t for t in self.mean_pressure() if t in jumps]
+
+    def pressure_drop(self) -> float | None:
+        """Plane flow: mean pressure of the inflow boundaries minus that of the outflow boundaries, weighted by their
+        flow rates; None where no boundary carries a net flow."""
+        flows, means = self.solved.volumetric_flow_rate_per_depth, []
+        pressure = self.mean_pressure()
+        for sign in (-1, 1):
+            group = {t: abs(float(flows[t])) for t in pressure if sign*float(flows[t]) > 0}
+            if not group:
+                return None
+            means.append(sum(q*pressure[t] for t, q in group.items())/sum(group.values()))
+        return means[0]-means[1]
+
     def power_imbalance(self) -> float:
         s = self.solved
         if not self.is_duct:
@@ -595,9 +687,12 @@ class MhdRunResult:
         return {name: {**specs[name], "shape": list(a[name].shape)} for name in a}
 
     def result_lines(self) -> list:
-        s = self.solved
+        s, length = self.solved, self.hartmann_length()
+        normal = any(self.solver_arguments["magnetic_flux_density"][2:])            # to the plane; no duct has it
+        where = "half the shorter side of the plane" if normal else "half the extent along the field"
         lines = [f"mesh: {len(self.mesh.nodes)} nodes, {len(self.mesh.triangles)} triangles, {len(s.edges)} edges; "
-                 f"Hartmann number {self.hartmann_number():.6g}"]
+                 f"Hartmann number {self.hartmann_number():.6g}"+(
+                     "" if length is None else f" on a length of {length:.6g} m ({where})")]
         if self.is_duct:
             lines.append(f"pressure gradient {s.pressure_gradient:.8g} Pa/m, flow rate "
                          f"{s.volumetric_flow_rate:.8g} m^3/s, mean velocity {s.mean_axial_velocity:.8g} m/s")
@@ -607,6 +702,15 @@ class MhdRunResult:
         else:
             lines.append("outward volumetric flow rate: "+", ".join(
                 f"{tag} {float(v):.8g} m^2/s" for tag, v in s.volumetric_flow_rate_per_depth.items()))
+            means, drop = self.mean_pressure(), self.pressure_drop()
+            if means:
+                lines.append("mean pressure: "+", ".join(f"{tag} {v:.8g} Pa" for tag, v in means.items())+(
+                    "" if drop is None else f"; pressure drop {drop:.8g} Pa"))
+            jumps = self.velocity_jumps()
+            if jumps:
+                lines.append(f"the mean pressure at {', '.join(jumps)}, and so the pressure drop, does not "
+                             "converge as the mesh is refined: the prescribed velocity jumps at a corner; take a "
+                             "pressure gradient from the pressure of fields.npz away from it")
             lines.append(f"{s.iteration_count} iteration steps; spanwise electric field "
                          f"{s.spanwise_electric_field:.8g} V/m")
         lines.append(f"viscous {s.viscous_dissipation_per_depth:.6g} W/m, Joule {s.joule_power_per_depth:.6g} W/m, "
@@ -617,7 +721,7 @@ class MhdRunResult:
 
     def summary(self) -> dict:
         vo = results_common.value_object
-        doc, s, kwargs = self.doc, self.solved, self.solver_arguments
+        doc, s, kwargs, length = self.doc, self.solved, self.solver_arguments, self.hartmann_length()
         name, _p, _path = common.entry(doc)
         regions, names = np.asarray(self.mesh.regions), list(self.mesh.region_names)
         solid = set(kwargs.get("solid_regions", ()))
@@ -631,6 +735,7 @@ class MhdRunResult:
                "mesh": {"nodes": len(self.mesh.nodes), "triangles": len(self.mesh.triangles), "edges": len(s.edges),
                         "boundary_tags": sorted(self.mesh.boundary_edges)},
                "hartmann_number": vo(self.hartmann_number(), "hartmann_number"),
+               "hartmann_length": None if length is None else vo(length, "length"),
                "hartmann_layer_cells": {k: float(v) for k, v in s.hartmann_layer_cells.items()},
                "side_layer_cells": {k: float(v) for k, v in s.side_layer_cells.items()},
                "reaction_current_per_depth": {
@@ -648,6 +753,7 @@ class MhdRunResult:
             out["reynolds_number"] = s.reynolds_number() if flowing else None
             out["darcy_friction_factor"] = s.friction_factor() if flowing else None
         else:
+            drop = self.pressure_drop()
             out.update(
                 inertia=bool(common.entry(doc)[1]["inertia"]),
                 corner_points_taken_from=self.corner_points_taken_from,
@@ -655,6 +761,10 @@ class MhdRunResult:
                 volumetric_flow_rate_per_depth={t: vo(float(v), "volumetric_flow_rate_per_depth")
                                                 for t, v in s.volumetric_flow_rate_per_depth.items()},
                 spanwise_electric_field=vo(float(s.spanwise_electric_field), "spanwise_electric_field"),
+                velocity_share_across_field=self.velocity_share_across_field(),
+                mean_pressure={t: vo(v, "pressure") for t, v in self.mean_pressure().items()},
+                mesh_dependent_mean_pressure=self.velocity_jumps(),
+                pressure_drop=None if drop is None else vo(drop, "pressure"),
                 minimum_pressure=vo(float(s.pressure.min()), "pressure"),
                 maximum_pressure=vo(float(s.pressure.max()), "pressure"),
                 relative_charge_imbalance=float(s.charge_imbalance),
@@ -703,7 +813,17 @@ def summary_text(doc) -> str:
         lines.append("  floating conductors: "+"; ".join("+".join(g) for g in p["floating_electrodes"]))
     if p.get("solid_regions"):
         lines.append("  solid regions: "+", ".join(p["solid_regions"]))
-    lines.append(f"  other boundaries insulate; element_size {shown(doc, 'mesh.element_size')}")
+    if kind == DUCT:
+        lines.append("  every other boundary is an insulating wall without slip")
+    else:
+        prefix = f"{path}.traction."
+        free = [d.path[len(prefix):] for d in doc.diagnostics
+                if d.code == "I-DEFAULT-BOUNDARY" and str(d.path).startswith(prefix)]
+        if free:
+            lines.append(f"  open, not walls (no velocity or traction given, so stress-free): {', '.join(free)}")
+        lines.append("  a boundary without an electric condition insulates, inlets and outlets too")
+    lines += [f"  {d.code}: {d.message}" for d in doc.diagnostics if d.code == IDLE]
+    lines.append(f"  element_size {shown(doc, 'mesh.element_size')}")
     return "\n".join(lines)
 
 
