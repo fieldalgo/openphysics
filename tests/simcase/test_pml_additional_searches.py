@@ -15,7 +15,8 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from open_boundary_fixtures import ALL, CLOSED, TOP_BOTTOM, build, db_per_cm, reference_modes, slab_reference
+from open_boundary_fixtures import (ALL, CLOSED, TOP_BOTTOM, build, db_per_cm, reference_modes, searches_once,
+                                    slab_reference)
 from simcase import Document, DocumentError, run
 from simcase.physics_pml_modes import DUPLICATE_RULE, _merge
 
@@ -28,6 +29,12 @@ DEFAULT = [{"target_effective_index": 1.95, "pml_search_mode_count": 16}]
 #: so the values, differ between machines (CI: TE-like 2.4412866; the container that recorded them:
 #: 2.4412633). The gates compare with the reference solves on the same machine.
 TE_LIKE, TM_LIKE, NEAR_CLADDING = 2.441263, 1.772790, 1.486427 + 7.92e-3j
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _each_search_once():
+    with searches_once():
+        yield
 
 
 def leaky(searches=DEFAULT, **physics):
