@@ -101,6 +101,18 @@ def test_reciprocity_power_balance_and_gauge_independence():
     assert np.abs(B - dfs.magnetic_flux_density).max() <= 1e-10 * np.abs(B).max()
 
 
+def test_dependent_conductors_are_refused():
+    """One conductor given twice: the admittance matrix is singular, and its inverse was returned as an impedance of 1e15
+    times the right one. Two conductors whose admittances differ by 1e6 are independent all the same."""
+    m, (one, two) = _bars()
+    kw = dict(angular_frequency=2 * np.pi * 5e3, flux_walls=BOX_WALLS,
+              electrical_conductivity=region_conductivity(m, {"one": SIGMA, "two": 1e-6 * SIGMA}))
+    for dependent in ([one, one], [one, two, one]):
+        with pytest.raises(ValueError, match="conductors are not independent"):
+            solve_eddy_current_3d(m, conductors=dependent, **kw)
+    assert solve_eddy_current_3d(m, conductors=[one, two], **kw).impedance.shape == (2, 2)
+
+
 def test_refusals():
     m, conductors = _bars()
     sigma = region_conductivity(m, {"one": SIGMA, "two": SIGMA})
