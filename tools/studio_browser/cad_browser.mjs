@@ -3935,6 +3935,48 @@ try {
       sk);
   }
 
+  // ---- GK: a study's gravity with its bodies washed out: the arrow drawn, and Gravity with an unticked body kept in the
+  // form across Generate mesh, then applied (version 16 sections 18 and 19) ----
+  {
+    const doc = JSON.parse(await readFile(new URL('../../tests/simcase/cad9_study_bodies_record.json', import.meta.url), 'utf8')).records.two_blocks.document;
+    const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
+    tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+    tab.on('pageerror', e => errors.push(String(e)));
+    await tab.goto(base + '/workspace?fresh=1&lang=en'); await tab.waitForTimeout(800);
+    await tab.setInputFiles('#session-file', {name: 'gk.json', mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify({format: 'openphysics-studio-session', version: 1, application: 'model3d', document: doc}))});
+    await tab.waitForSelector('#cad-study-list button[data-study="study99"]', {timeout: 60000}).catch(() => {}); await tab.waitForTimeout(1000);
+    await tab.click('#cad-study-list button[data-study="study99"]').catch(() => {}); await tab.waitForTimeout(800);
+    // the canvas pixels of the arrow's colour (#b91c1c), read from a screenshot of the canvas; the view's triad has a few
+    // red pixels of its own (its x axis), so the arrow is counted against the model drawn without it
+    const red = async () => { const png = await (await tab.$('#cad-canvas'))?.screenshot().catch(() => null); if (!png) return -1;
+      return tab.evaluate(async b64 => { const img = new Image(); img.src = 'data:image/png;base64,' + b64; await img.decode();
+        const c = document.createElement('canvas'); c.width = img.width; c.height = img.height; const g = c.getContext('2d'); g.drawImage(img, 0, 0);
+        const d = g.getImageData(0, 0, c.width, c.height).data; let n = 0;
+        for (let i = 0; i < d.length; i += 4) if (d[i] > 150 && d[i + 1] < 60 && d[i + 2] < 60) n++; return n; }, png.toString('base64')); };
+    const form = () => tab.evaluate(() => ({ticked: [...document.querySelectorAll('#cad-study-bodies input[data-body]')].map(x => x.checked),
+      gravity: document.getElementById('cad-study-acceleration-on')?.checked ?? null, direction: document.getElementById('cad-study-acceleration-direction')?.value ?? null,
+      unapplied: !(document.getElementById('cad-study-unapplied')?.hidden ?? true), surface: document.getElementById('cad-canvas')?.dataset.surface ?? null}));
+    const gk = {before: await red()};
+    await tab.click('#cad-study-bodies input[data-body="body6"]').catch(() => {});
+    await tab.click('#cad-study-gravity').catch(() => {}); await tab.waitForTimeout(600);
+    gk.entered = {...await form(), red: await red()};
+    await tab.click('#cad-mesh-generate').catch(() => {});
+    await tab.waitForFunction(() => document.getElementById('cad-canvas')?.dataset.surface === 'mesh', null, {timeout: 120000}).catch(() => {});
+    await tab.waitForTimeout(1200);
+    gk.meshed = {...await form(), red: await red()};
+    await tab.screenshot({path: join(out, 'gk-gravity-kept.png')});
+    await tab.click('#cad-study-form button[type="submit"]').catch(() => {}); await tab.waitForTimeout(3000);
+    gk.applied = await form();
+    await tab.close();
+    check('GK Gravity with a body unticked: the arrow is drawn over the model, and after Generate mesh the form still has the gravity (−Z) and the unticked box, not yet applied, with the arrow in the mesh view; Apply writes them',
+      gk.before >= 0 && gk.before < 100 && gk.entered.gravity === true && gk.entered.red > gk.before + 500 && JSON.stringify(gk.entered.ticked) === '[true,false]'
+      && gk.meshed.surface === 'mesh' && gk.meshed.gravity === true && gk.meshed.direction === '-z' && JSON.stringify(gk.meshed.ticked) === '[true,false]'
+      && gk.meshed.unapplied === true && gk.meshed.red > gk.before + 500
+      && gk.applied.gravity === true && JSON.stringify(gk.applied.ticked) === '[true,false]' && gk.applied.unapplied === false,
+      gk);
+  }
+
   // ---- L: Korean from data-cad-ko ----
   await page.evaluate(() => document.querySelector('#v5-check')?.remove());
   await page.selectOption('select:has(option[value="ko"])', 'ko').catch(() => {});
