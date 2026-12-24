@@ -1216,6 +1216,17 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** 3D steady fluid–structure interaction: not established: "The default 1/volume mesh stiffness does not reproduce an affine motion on unequal element volumes"
 
+### [fsi3d_transient.md](../packages/galerkin/fsi3d_transient.md)
+
+- **Item** ([Validation](../packages/galerkin/fsi3d_transient.md#validation)): Check: U-dyn, energy: the same run, 100 steps; Registered: the quadratic energy ½vᵀMv + ½uᵀK₀u constant to 1e-8; Measured: 5.7e-8; the St. Venant–Kirchhoff energy W + ½vᵀMv is constant to 9.1e-12; Verdict: **registered, not met** (5.7e-8): the quadratic energy is not an invariant of the nonlinear solid; its variation is of the order of the strain
+  - **Cause:** "the quadratic energy is not an invariant of the nonlinear solid"
+  - **Next action:** not documented
+  - **Impact:** 3D transient fluid–structure interaction: not established: "the quadratic energy ½vᵀMv + ½uᵀK₀u constant to 1e-8"
+- **Item** ([Validation](../packages/galerkin/fsi3d_transient.md#validation)): Check: U-M3q: the plug column below, Δt 0.004, 6 steps, tied and untied; Registered: the face displacement of every step equals the one-degree-of-freedom reduction of the scheme within 1e-4 of d(0); Measured: untied 3.51e-4, tied 2.89e-4; Verdict: **registered, not met** (3.51e-4, 2.89e-4): the reduction lumps the block's mass at its face; a P2 rod with its distributed mass in the same scheme differs from it by 2.8e-4 (3.1e-4 as the rod is refined), and the tied run equals that rod to about 1e-5. The untied run adds an alternating midpoint mode of about 1e-4 (see [Limits](../packages/galerkin/fsi3d_transient.md#limits))
+  - **Cause:** "the reduction lumps the block's mass at its face"
+  - **Next action:** not documented
+  - **Impact:** 3D transient fluid–structure interaction: not established: "the face displacement of every step equals the one-degree-of-freedom reduction of the scheme within 1e-4 of d(0)"
+
 ### [hexahedra.md](../packages/galerkin/hexahedra.md)
 
 - **Item** ([Validation](../packages/galerkin/hexahedra.md#validation)): Case (length over thickness): Plate 5, 8 nodes; Registered: field, derivative: 1.8, 0.9; Regular: 1.94, 0.95; Warped: 1.76, 0.88 (**registered, not met**)
