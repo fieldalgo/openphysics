@@ -599,7 +599,8 @@ def _solve(mesh, mass_density, dynamic_viscosity, wall_tags, prescribed_velocity
            g_source=None, start=None, stacklevel=3):
     """The solve; ``k_source`` (m^2/s^3) and ``g_source`` (s^(-1/2)) are for manufactured solutions, and ``start`` for a
     result on a coarser mesh to start from."""
-    for name, value in (("mass_density", mass_density), ("dynamic_viscosity", dynamic_viscosity)):
+    for name, value in (("mass_density", mass_density), ("dynamic_viscosity", dynamic_viscosity),
+                        ("initial_specific_dissipation_rate", initial_omega)):
         refuse_text(name, value)
     rho, mu = _common.positive_scalar(mass_density, "mass_density"), _common.positive_scalar(dynamic_viscosity, "dynamic_viscosity")
     if characteristic_velocity is not None:
