@@ -95,7 +95,7 @@ PZT-4 막대는 96 nm 늘어나는데, 두께에 요소가 1, 2, 4, 8개일 때 
 1차 셀을 쓰는 정적 `mechanics.elasticity2d`, `mechanics.thermoelastic2d`, `mechanics.elasticity3d`, `mechanics.thermoelastic3d` 문서는
 이어진 물체의 비율이 0.96보다 작으면(열응력, 팽윤, `mechanics.contact2d`는 0.9, 추정이 너무 약한 푸아송비 0.45 이상에서는 0.95) 풀이 뒤에 `W-P1-LOCKING`을 냅니다. 메시지는 백분율과 함께 2차 셀이나 더 촘촘한 메시를
 해결책으로 알려 주고, 푸아송비가 0.45 이상이면 재료가 거의 비압축성이라는 말을 덧붙입니다. `mechanics.contact2d`도 응력이 가장 큰 단계에서
-물체마다 같은 판단을 하며, 그때는 더 촘촘한 메시만이 해결책입니다. `element_order` 1인 `mechanics.hyperelasticity3d`는 둘째
+물체마다 같은 판단을 하며, 그때는 더 촘촘한 메시만이 해결책입니다. [`mechanics.cohesive2d`](../simcase/mechanics_cohesive2d.md#너무-뻣뻣한-팔의-경고)도 마지막 걸음에서 그렇게 합니다. `element_order` 1인 `mechanics.hyperelasticity3d`는 둘째
 Piola–Kirchhoff 응력으로 판단합니다. 물리 항목의
 `"accept": {"W-P1-LOCKING": "이유"}`가 이를 인정합니다. 자유롭게 팽창하는 물체(응력이 E α ΔT의 1e-3 미만), 변형 없이 움직인 물체, 10절점 사면체는
 판단하지 않습니다.

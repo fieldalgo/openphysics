@@ -45,6 +45,12 @@ LAW_KEYS = ("cohesive_stiffness", "cohesive_normal_strength", "cohesive_shear_st
 DEFAULTS = {"relative_tolerance": 1e-8, "iteration_limit": 30}
 DEFAULT_EXPONENT = 2.0
 MAXIMUM_STEPS = 500
+#: A last force below this part of the largest leaves stresses of an unloaded body, which say nothing of the triangles.
+LEAST_FORCE = 1e-2
+#: The stiffness ratio of the arms below which they are told (``_stiff_cells.note``), set on 72 random documents: of the 42 whose force was more than
+#: 5 % of its peak off, or whose crack grew more than 10 % off, one had a larger ratio, and 3 of the 30 others a smaller one. Here the bending of the
+#: arms is the load itself, so the stricter limit for a bending hidden in other loads is not needed.
+LEAST_STIFFNESS = 0.93
 MAXIMUM_CRACKS = 20
 MAXIMUM_TRIANGLES = 100_000
 MAXIMUM_ITERATIONS = 1000
@@ -381,6 +387,31 @@ def _engine_solve(engine, mesh, kwargs) -> tuple:
     return solution, [str(w.message) for w in caught if issubclass(w.category, RuntimeWarning)]
 
 
+def _note_stiff_cells(result):
+    """``W-P1-LOCKING`` when the linear triangles of the arms are too stiff for their bending at the last step, whose displacement the
+    engine gives. The arms then store too little energy per force: the crack starts too late and the force comes out too large."""
+    from types import SimpleNamespace
+
+    from galerkin.kernels import element_constitutive
+
+    from . import _stiff_cells
+    s, mesh, given = result.solution, result.mesh, result.solver_arguments
+    force = np.abs(s.force_per_depth)
+    if not force[-1] > LEAST_FORCE * force.max():
+        return
+    nodes, cells = np.asarray(mesh.nodes, dtype=float), np.asarray(mesh.triangles)
+    corners = nodes[cells]
+    inverse = np.linalg.inv(np.stack([corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0]], axis=2))
+    gradient = np.concatenate([-inverse.sum(axis=1, keepdims=True), inverse], axis=1)
+    slope = np.einsum("tad,tai->tid", gradient, np.asarray(s.displacement, dtype=float).reshape(-1, 2)[cells])
+    strain = np.stack([slope[:, 0, 0], slope[:, 1, 1], slope[:, 0, 1] + slope[:, 1, 0]], axis=1)
+    inputs = {key: given[key] for key in MATERIAL_KEYS}
+    law = element_constitutive(mesh, *inputs.values(), plane=given["plane"])
+    solved = SimpleNamespace(stress=np.einsum("tij,tj->ti", law, strain), displacement=np.asarray(s.displacement).reshape(-1, 2))
+    _stiff_cells.note(result.doc, mesh, solved, inputs, "mesh.element_size", None, plane=given["plane"],
+                      loaded=LEAST_STIFFNESS)
+
+
 def run_cohesive2d(doc, verbose=True):
     from galerkin import cohesive_zone2d as engine
     from .mechanics_nonlinear3d import PathStoppedError
@@ -408,6 +439,7 @@ def run_cohesive2d(doc, verbose=True):
                                  {"mesh": mesh_seconds, "solve": time.perf_counter() - t0}, stopped, notes)
     if not all(np.isfinite(a).all() for a in result.arrays().values()):
         _refuse(f"{path}: the solution is not finite; check the constants and the patterns", path, "E-DOMAIN")
+    _note_stiff_cells(result)
     printed = [doc.summary(), *result.result_lines()]
     from .thermal import log_lines_03
     result.log = log_lines_03(doc, printed)

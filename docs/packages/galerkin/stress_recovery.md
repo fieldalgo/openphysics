@@ -105,7 +105,7 @@ A static `mechanics.elasticity2d`, `mechanics.thermoelastic2d`, `mechanics.elast
 document on linear cells reports `W-P1-LOCKING` after the solve when the ratio of a connected body is below 0.96. For thermal stress, swelling and `mechanics.contact2d` the limit is 0.9, and 0.95 from a Poisson ratio of 0.45 on, where the estimate is too mild. The message
 gives the percentage and names second-order cells or a finer mesh as the remedy; for a Poisson ratio of 0.45 or more it adds
 that the material is nearly incompressible. `mechanics.contact2d` does the same for each of its bodies, at the step with the largest stress;
-there only a finer mesh helps. `mechanics.hyperelasticity3d` at `element_order` 1 is judged by its second Piola–Kirchhoff stress. `"accept": {"W-P1-LOCKING": "reason"}` in the physics entry acknowledges it. A body
+there only a finer mesh helps. So does [`mechanics.cohesive2d`](../simcase/mechanics_cohesive2d.md#warning-arms-that-are-too-stiff), at its last step. `mechanics.hyperelasticity3d` at `element_order` 1 is judged by its second Piola–Kirchhoff stress. `"accept": {"W-P1-LOCKING": "reason"}` in the physics entry acknowledges it. A body
 that expands freely (stress below 1e-3 of E α ΔT) or moves without strain is not judged, nor are ten-node tetrahedra.
 
 **A bending or a weak section hidden in an even strain** is reported from the same solution: a body is told as well when its `uneven_ratio` is below 0.92
