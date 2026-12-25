@@ -62,7 +62,7 @@ ROWS = [
     ('EL7#5:converge', 1, (False, False, False, False)),
     ('EL7#5:converge', 0.5, (True, True, False, False)),
     ('EL7#5:converge', 0.25, (True, True, False, False)),
-    ('TE4#4:converge', 2, (True, True, False, False)),
+    ('TE4#4:converge', 2, (True, False, False, False)),
     ('TE4#4:converge', 1, (True, True, False, False)),
     ('TE4#4:converge', 0.5, (True, True, False, False)),
     ('TE5#7:run', 1, (True, True, False, False)),
@@ -238,10 +238,12 @@ def test_the_7d_transfer_runs_show_what_the_table_says(native):
         assert shown == (row[1], row[3]), (tag, shown, row)
 
 
-def test_no_registered_run_changes_its_words_or_its_time_warning():
+def test_one_registered_run_changes_its_words_and_none_its_time_warning():
     rows = [(t, h, r) for t, h, r in ROWS if r is not None] + [(t, None, r) for t, r in ROWS_7D]
     assert len(rows) == 71 + 10
-    assert [(t, h) for t, h, r in rows if r[0] != r[1]] == []
+    # but for one: with a first-order structure's memory and its advice both at 1.2 times the count (cad_document_v16.md section
+    # 21.2) the direct path's term of this small mesh no longer passes the model's
+    assert [(t, h) for t, h, r in rows if r[0] != r[1]] == [('TE4#4:converge', 2)]
     assert [(t, h) for t, h, r in rows if r[2] != r[3]] == []
 
 
