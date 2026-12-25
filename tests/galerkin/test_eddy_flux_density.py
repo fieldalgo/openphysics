@@ -11,7 +11,7 @@ import numpy as np
 import pytest
 from galerkin import _conductor_gradients
 from galerkin.eddy_current3d import Conductor, StrandedCoil
-from galerkin.magnetostatics3d import curl_current_density
+from galerkin.magnetostatics3d import conduction_current_density, curl_current_density
 from galerkin.mesh3d import Mesh3D
 from galerkin.transient_eddy_current3d import solve_transient_eddy_current_3d
 
@@ -70,3 +70,23 @@ def test_the_voltage_of_a_coil_with_a_large_resistance_does_not_hide_the_field(r
     got = run(0.0, end=1e-9, sigma=1e-6, resistance=resistance, coil={"coil_voltage": {0: resistance}})
     assert got.coil_current[1:, 0] == pytest.approx(1.0, rel=1e-8)
     assert off(got.magnetic_flux_density[1:], want.magnetic_flux_density[1:]) < 1e-8
+
+
+def test_a_field_that_cancelling_coils_leave_to_rounding_is_said():
+    """Two straight coils between the walls lead each other's current back; a poor post beside them carries their rounding."""
+    base = g3.toroid_mesh(7)
+    x, y, _ = base.nodes[base.tets].mean(axis=1).T
+    regions = sum(k*((abs(x - at) < .1) & (abs(y) < .1)) for k, at in ((1, -.2), (2, .2))) + 3*((abs(x) < .1) & (abs(y - .3) < .1))
+    mesh = Mesh3D(base.nodes, base.tets, regions=regions, region_names=["air", "c", "d", "p"], tagged_faces=base.tagged_faces)
+    ends = {n: (g3.region_faces(mesh, n, "z0"), g3.region_faces(mesh, n, "z1")) for n in "cdp"}
+    coils = [StrandedCoil(conduction_current_density(mesh, n, current=1.0, terminals=ends[n])[0]) for n in "cd"]
+
+    def solve(second):
+        return solve_transient_eddy_current_3d(
+            mesh, time=np.linspace(0, 3e3, 4), electrical_conductivity=np.where(regions == 3, 1.0, 0.0), flux_walls=["z0", "z1"],
+            conductors=[Conductor("p", ends["p"])], conductor_voltage={0: 0.0}, stranded_coils=coils, coil_current={0: 30.0, 1: second})
+    with pytest.warns(_conductor_gradients.ConductorPotentialWarning, match="electric field in the conductors .rounding"):
+        assert abs(solve(-30.0).conductor_current[-1, 0]) < 1e-12
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        assert solve(-29.0).conductor_current[-1, 0] == pytest.approx(-1.0, rel=1e-9)
