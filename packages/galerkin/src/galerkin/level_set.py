@@ -855,6 +855,13 @@ class _TwoPhase(_ns_common.NavierStokes):
         nn = np.einsum("qi,qj->qij", self.p2_values, self.p2_values)
         self._nn = nn
         self.fixed_x, self.fixed_y, self.held = self._walls(walls, slips)
+        self._resting = None                # the reused path's rest test (see correct); None: the factors decide
+
+    @property
+    def at_rest(self):
+        """Whether the last state was accepted as a fluid at rest: by the factors' own test after a solve, or, after a
+        Newton correction of the reused path (whose factors solve for the correction, not the state), by ``correct``."""
+        return super().at_rest if self._resting is None else self._resting
 
     def _walls(self, walls, slips):
         fixed = [dict(), dict()]
@@ -1072,6 +1079,7 @@ class _TwoPhase(_ns_common.NavierStokes):
         self.factors.clear()
         self.factors.append(_saddle_point.Factored(matrix[free][:, free], bp[:, free], None, self.aspect,
                                                    solver=self.solver))
+        self._resting = False
         return free, rows
 
     def correct(self, factored, u, pressure, coefficient, load, history):
@@ -1087,7 +1095,21 @@ class _TwoPhase(_ns_common.NavierStokes):
         p[rows] += dp
         if self.closed:
             p -= (self.mean @ p)/self.mean.sum()
+        self._resting = self._rests(u, p, coefficient*self.M + self.A + C, load + history, free)
         return u, p
+
+    def _rests(self, u, p, matrix, rhs, free):
+        """The factors' rest test (galerkin._saddle_point, Factored._uncertain) at the state (u, p) of the momentum rows
+        matrix u + B^T p = rhs: no prescribed motion, and a speed within _REST roundings of the rows' terms over their
+        largest velocity coefficient. It decides rest only, never the uncertainty itself."""
+        fixed = np.setdiff1d(np.arange(len(u)), free)
+        if len(fixed) and np.max(np.abs(u[fixed])) > 0.0:
+            return False
+        rows = abs(matrix.tocsr()[free])
+        largest = rows[:, free].max(axis=1).toarray().ravel()
+        terms = rows @ np.abs(u) + abs(self.B.T.tocsr()[free]) @ np.abs(p) + np.abs(rhs[free])
+        rounding = np.divide(terms, largest, out=np.zeros(len(free)), where=largest > 0)
+        return float(np.max(np.abs(u))) <= _saddle_point._REST*np.finfo(float).eps*float(np.max(rounding, initial=0.0))
 
     def solve_step(self, matrix, rhs):
         n2, n1 = self.n2, self.n1
@@ -1102,6 +1124,7 @@ class _TwoPhase(_ns_common.NavierStokes):
         rows = np.arange(n1)[1:] if self.closed else np.arange(n1)
         bp = self.B[rows]
         pressure = np.zeros(n1)
+        self._resting = None
         self.factors.clear()
         u[free], pressure[rows], _ = _saddle_point.solve(matrix[free][:, free], bp[:, free], None,
                                                          (rhs - matrix @ u)[free], -(bp @ u), self.aspect, held=u,

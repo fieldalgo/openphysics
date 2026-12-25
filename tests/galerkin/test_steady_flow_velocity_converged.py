@@ -259,3 +259,14 @@ def test_a_weight_does_not_end_a_long_step_early(monkeypatch):
     monkeypatch.setattr(_flow_residual.Settled, "__call__", lambda self, velocity: True)
     early = distance()
     assert found <= 1e-5 and early > 1e-3
+
+
+def test_a_reused_jacobian_still_refuses_an_uncertain_flow_that_moves():
+    """The rest test of the reused path (stage 3's B1) passes a fluid at rest only: a pushed flow through a channel
+    1e-7 thin is still not returned, its velocity uncertain by far more than 1e-4 of the largest speed."""
+    from galerkin.level_set import TwoPhaseFlowConvergenceError, solve_two_phase_flow
+    with pytest.raises(TwoPhaseFlowConvergenceError, match="the velocity is not converged, uncertain by"):
+        solve_two_phase_flow(bulk_with_channel(1e-7, 2.32, n=22), time=0.02*np.arange(3), mass_density=(1.0, 1.0),
+                             initial_level_set=lambda x, y: np.hypot(x - 0.5, y - 0.5) - 0.25,
+                             dynamic_viscosity=(1.0, 1.0), surface_tension=0.0, prescribed_velocity=HELD,
+                             newton_jacobian="reused")
