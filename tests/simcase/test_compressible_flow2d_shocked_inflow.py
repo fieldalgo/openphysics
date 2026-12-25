@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """flow.compressible2d: W-INFLOW-SHOCKED when a shock reaches a supersonic inflow in the judged last tenth, with the
 share of the side's edges and its mass flow against the prescribed state's; quiet in a started channel;
-I-STARTUP-MISUSE when the inflow is shocked only while the run starts (X1 of the compressible2d steady review; lab
+I-STARTUP-MISUSE when the inflow is shocked only while the run starts (X1 of the compressible2d steady review;
 registration X1, gates G1 and G2 on small channels; the judged cases S1-S10 run in the study)."""
 import math
 
