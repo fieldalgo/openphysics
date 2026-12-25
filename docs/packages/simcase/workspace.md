@@ -2829,6 +2829,11 @@ is drawn on the map, and below it the page shows how many samples it holds, a ch
   names them as one complex pressure (`complex`). The cut line rebuilds p = |p| e^(i phase) at the P2 nodes,
   interpolates it, and takes |p|, the phase and the SPL from that. A phase that passes ±180 degrees inside a triangle
   is therefore not averaged. The map and the probe still read the phase as stored (a limit, listed for a later piece).
+- **A P2 solution kept at its vertices says so.** Some records keep a P2 solution at its vertices only: the
+  conjugate temperature at `element_order` 2, the Darcy pore pressure at `element_order` 2, and the poroelastic
+  displacement. The cut line reads such a field linearly, and the chart, the order line and the CSV header say
+  *vertex values; the solution is P2*. Between vertices it can differ from the solution (up to 0.64 K of a 4.6 K rise
+  at the chip's upstream top corner, in a user's check). Keeping the edge midpoints is a later piece.
 - **Samples.** A sample is taken where the line enters and leaves each triangle, plus 8 evenly spaced points inside it
   when a field is P2.
 - **Outside the body there is a gap, never a zero.** Where the line runs outside the mesh (a hole, a post, past the
