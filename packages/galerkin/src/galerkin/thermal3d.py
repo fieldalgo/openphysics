@@ -131,7 +131,8 @@ def solve_steady_heat_3d(mesh: Mesh3D, *, thermal_conductivity, prescribed_tempe
                          heat_source_density=None, motion=None, inward_heat_flux=None,
                          convection=None, thermal_contact_conductance=None, radiation=None,
                          natural_convection=None, preconditioner="diagonal",
-                         enclosure_radiation=None, element_order=1, direct_fallback=True) -> SteadyHeat3DResult:
+                         enclosure_radiation=None, element_order=1, direct_fallback=True,
+                         before_factorization=None) -> SteadyHeat3DResult:
     """Solve -div(k grad T) = Q with Dirichlet, flux and Robin boundaries.
 
     mesh: ``galerkin.Mesh3D`` in metres (``from_mesher`` of a meshine or gmshio
@@ -212,6 +213,11 @@ def solve_steady_heat_3d(mesh: Mesh3D, *, thermal_conductivity, prescribed_tempe
         instead of a factorization, whose memory grows as the unknowns to the power 4/3. It is for the
         linear solve on linear tetrahedra with NumPy inputs; radiation, natural convection, a conductivity
         model, thermal contact, a motion, live values and element_order=2 with False raise ValueError.
+    before_factorization: None (the default), or with element_order=2 a callable ``before_factorization(free)``,
+        called with the number of free dofs just before the factorization that follows an iteration whose result
+        was not accepted (above 10,000 free dofs). What it raises ends the solve unchanged, and nothing is
+        factored; a return lets the factorization go on, to the same bits as without it. A caller uses it to
+        refuse a factorization that would not fit its memory. With element_order=1 it raises ValueError.
     motion: ``galerkin.shape.MeshMotion(design_velocity=W, t=t)`` with W (N, 3) solves on
         the nodes X0 + t W and carries the derivative with respect to the JAX or PyTorch
         scalar t (a shape derivative; docs/packages/galerkin/shape_derivative.md). The
@@ -249,8 +255,10 @@ def solve_steady_heat_3d(mesh: Mesh3D, *, thermal_conductivity, prescribed_tempe
             "motion": motion,
             "thermal_contact_conductance": thermal_contact_conductance, "radiation": radiation,
             "natural_convection": natural_convection, "enclosure_radiation": enclosure_radiation}, thermal_conductivity)
+    if before_factorization is not None and (element_order != 2 or not callable(before_factorization)):
+        raise ValueError("before_factorization is a callable, for element_order=2")
     if element_order == 2:
-        return _solve_quadratic(mesh, thermal_conductivity=thermal_conductivity,
+        return _solve_quadratic(mesh, before_factorization=before_factorization, thermal_conductivity=thermal_conductivity,
                                 prescribed_temperature=prescribed_temperature, heat_source_density=heat_source_density,
                                 inward_heat_flux=inward_heat_flux, convection=convection, preconditioner=preconditioner,
                                 refused={"motion": motion, "thermal_contact_conductance": thermal_contact_conductance,
@@ -318,7 +326,7 @@ class QuadraticSteadyHeat3DResult(SteadyHeat3DResult):
 
 
 def _solve_quadratic(mesh, *, thermal_conductivity, prescribed_temperature, heat_source_density, inward_heat_flux,
-                     convection, preconditioner, refused):
+                     convection, preconditioner, refused, before_factorization=None):
     """``solve_steady_heat_3d(..., element_order=2)``: the ten-node solve (``galerkin._thermal3d_p2``)."""
     from . import _thermal3d_p2
     for name, value in refused.items():
@@ -335,7 +343,8 @@ def _solve_quadratic(mesh, *, thermal_conductivity, prescribed_temperature, heat
                         f"({', '.join(live)}); pass NumPy numbers")
     if not (isinstance(preconditioner, str) and preconditioner in ("diagonal", "amg")):
         raise ValueError('preconditioner must be "diagonal" or "amg"')
-    heat = _thermal3d_p2.solve_steady_heat(mesh, preconditioner=preconditioner, **data)
+    heat = _thermal3d_p2.solve_steady_heat(mesh, preconditioner=preconditioner, before_factorization=before_factorization,
+                                           **data)
     n = heat.space.linear_mesh.num_nodes
     fixed = np.asarray(heat.prescribed_dofs, dtype=int)
     return QuadraticSteadyHeat3DResult(
