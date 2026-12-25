@@ -593,7 +593,9 @@ def evaluate(*, kind, order, mesh, temperature, prescribed, convection, radiatio
         record["excess"] = 0.0
         why = {("lower", "upper"): "no heat is added or removed", ("lower",): "heat is only added",
                ("upper",): "heat is only removed"}[sides]
-        span = hi - lo
+        # the range the warning's share is of: the given one, or the solved one where it is larger (a single given
+        # temperature, one ambient and no held side, gives no range of its own; review, amendment 7)
+        span = max(hi - lo, float(np.ptp(T2)))
         for side, value, bound, at in (("lower", record["minimum"], lo, record["minimum_at"]),
                                        ("upper", record["maximum"], hi, record["maximum_at"])):
             if side not in sides:
@@ -608,7 +610,8 @@ def evaluate(*, kind, order, mesh, temperature, prescribed, convection, radiatio
                 continue
             when = f" at time index {at[1]}" if transient else ""
             share = f" ({excess / span:.3g} of the range)" if span > 0 else ""
-            issued.append(("bounds", f"Temperature outside its bound: {side} side, {_number(value)} K at node "
+            shown = _number(value) if _number(value) != _number(bound) else f"{value:.12g}"
+            issued.append(("bounds", f"Temperature outside its bound: {side} side, {shown} K at node "
                            f"{at[0]}{when}, {excess:.3g} K{share} beyond the {side} bound {_number(bound)} K of the "
                            f"prescribed, ambient and start temperatures ({why}). Causes that apply: {reasons()}. "
                            f"{ADVICE} {HEAT_FINDING}"))

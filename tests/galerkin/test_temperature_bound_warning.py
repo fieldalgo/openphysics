@@ -460,3 +460,16 @@ def test_an_excursion_below_1e_4_of_the_range_is_recorded_but_not_warned():
     record = result.temperature_bounds
     assert 1e-4 < record["excess"] < 1e-3 and "bounds" not in kinds(found)
     assert record["excess"] < tb.WARNING_SHARE * (record["upper"] - record["lower"])
+
+
+def test_with_a_single_given_temperature_the_share_is_of_the_solved_range():
+    # review (amendment 7): one ambient and no held side give no range of their own. A strip heated from its left end
+    # dips 4e-3 K below the ambient, 1.5e-5 of its 270 K rise: recorded, not warned.
+    m = rectangle_mesh(0.12, 0.005, 48, 2)
+    result, found = run(lambda: solve_steady_heat(m, thermal_conductivity=0.6535, prescribed_temperature={},
+                                                  inward_heat_flux={"left": 1e5},
+                                                  convection={"top": (2000.0, TA), "bottom": (2000.0, TA)}))
+    record = result.temperature_bounds
+    assert record["lower"] == record["upper"] or record["upper"] is None
+    assert 0.0 < record["excess"] < tb.WARNING_SHARE * float(np.ptp(np.asarray(result.temperature)))
+    assert "bounds" not in kinds(found)
