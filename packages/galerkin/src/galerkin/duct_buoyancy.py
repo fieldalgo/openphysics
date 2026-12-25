@@ -58,7 +58,8 @@ class OwnHeatWarning(UserWarning):
 class CriticalHeatingError(ValueError):
     """Heating that holds the flow back reaches the critical one of the section: no developed flow is unique there.
 
-    ``share`` is the given heating over the critical one, at least 1.
+    ``share`` is the given heating over the critical one **of the whole duct**, which a half or a quarter stands for and
+    which is the lower of the two: 1/share of the heating is what the duct admits.
     """
 
     def __init__(self, message, share=None):
@@ -245,6 +246,12 @@ def _odd_flow(duct, sides):
     return ReducedFactor(duct.matrix, duct.apply, index), still
 
 
+def _rounded_down(value):
+    """A positive limit in four significant digits, never above it."""
+    unit = 10.0**(np.floor(np.log10(value))-3)
+    return f"{np.floor(value/unit*(1+1e-12))*unit:.4g}"
+
+
 def _one_value(mesh, value, name, liquid, positive=True):
     """The one value of a property in the liquid."""
     from .materials import region_property
@@ -322,10 +329,10 @@ def solve_buoyant_mhd_duct(mesh, *, dynamic_viscosity, electrical_conductivity, 
     share, whole = _critical_shares(duct, section, groups, loop, coupling)
     if share >= 1:
         raise CriticalHeatingError(
-            f"the heating holds the flow back too much: it is {share:.6g} times that at which the developed flow of "
-            "this section stops being unique, and warm liquid turns over from side to side. Give less than "
-            f"{1/share:.4g} times the heating (an axial_temperature_gradient below "
-            f"{abs(first.axial_temperature_gradient)/share:.4g} K/m), or a larger flow rate", share)
+            f"the heating holds the flow back too much: it is {whole:.6g} times that at which the developed flow of "
+            "the whole duct stops being unique, and warm liquid turns over from side to side. Give less than "
+            f"{_rounded_down(1/whole)} times the heating (an axial_temperature_gradient below "
+            f"{_rounded_down(abs(first.axial_temperature_gradient)/whole)} K/m), or a larger flow rate", whole)
 
     steps, rise = [], first.temperature_rise
     right = (rise-rise[loop.gauge])[loop.names]
@@ -365,7 +372,7 @@ def solve_buoyant_mhd_duct(mesh, *, dynamic_viscosity, electrical_conductivity, 
         warnings.warn(SymmetricOnlyWarning(
             f"this is the symmetric flow, which is not the one that occurs: the heating is {whole:.6g} times that at "
             "which the whole duct loses it, and warm liquid turns over from side to side. Solve the whole section, "
-            f"which gives the limit, with less than {1/whole:.4g} times the heating", whole), stacklevel=2)
+            f"which gives the limit, with less than {_rounded_down(1/whole)} times the heating", whole), stacklevel=2)
     elif whole > NEAR_CRITICAL:
         warnings.warn(NearCriticalHeatingWarning(
             f"the heating is {whole:.4g} of that at which the duct loses its unique developed flow: buoyancy enlarges "

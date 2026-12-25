@@ -102,11 +102,13 @@ def test_b14_too_much_heating_is_refused_with_what_is_admissible(kind, critical,
     """Without a field the first mode is a pair, odd about one side each: a half holds one of them, a quarter none."""
     with pytest.raises(CriticalHeatingError, match="turns over from side to side") as refused:
         solve(kind, 0, 1.02*critical)
-    assert refused.value.share == pytest.approx(1.02, rel=1e-3)
+    limit = whole or critical
+    assert refused.value.share == pytest.approx(1.02*critical/limit, rel=1e-3)
     less = float(str(refused.value).split("Give less than ")[1].split()[0])
-    for parameter in (1.02*critical*less*0.999, 0.99*critical):
-        result, seen = solve(kind, 0, parameter)
-        assert 0.98 < result.critical_heating_share < 1 and bool(seen) == (whole is not None)
+    result, seen = solve(kind, 0, 1.02*critical*less*0.999)             # a half once said 4 times too much here
+    assert 0.997 < result.whole_critical_heating_share < 1 and seen == []
+    result, seen = solve(kind, 0, 0.99*critical)
+    assert 0.98 < result.critical_heating_share < 1 and bool(seen) == (whole is not None)
     if whole is not None:
         result, (message,) = solve(kind, 0, 100)[0], solve(kind, 0, 2*whole)[1]
         assert message.share == pytest.approx(2, rel=1e-3) and "not the one that occurs" in str(message)
