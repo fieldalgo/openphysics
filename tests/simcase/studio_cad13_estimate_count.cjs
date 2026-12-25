@@ -12,6 +12,12 @@ test('the estimate names the count before meshing and the factor',()=>{
  const t=R.estimateText({...answer,counted:274124,margin:1.86});
  assert.ok(t.en.endsWith('a run usually needs less. They are 1.86 times the count before meshing, about 274,124 tetrahedra (the safety factor).'),t.en);
  assert.ok(t.ko.endsWith('실제 실행은 대개 이보다 적게 듭니다. 메시 전에 센 사면체 약 274,124개에 안전 배수 1.86을 곱한 수치입니다.'),t.ko);
+ // section 21.2: the time, and a first-order structure's memory, are for another multiple where the answer names it
+ const heat=R.estimateText({...answer,counted:274124,margin:1.86,time_margin:1.2}),structure=R.estimateText({...answer,counted:274124,margin:1.86,time_margin:1.2,memory_margin:1.2});
+ assert.ok(heat.en.endsWith('a run usually needs less. The tetrahedra, nodes and memory are 1.86 times the count before meshing, about 274,124 tetrahedra (the safety factor); the time is for 1.2 times it.'),heat.en);
+ assert.ok(heat.ko.endsWith('메시 전에 센 사면체 약 274,124개에 안전 배수를 곱한 수치입니다: 사면체와 절점, 메모리에는 1.86, 시간에는 1.2.'),heat.ko);
+ assert.ok(structure.en.endsWith('The tetrahedra and nodes are 1.86 times the count before meshing, about 274,124 tetrahedra (the safety factor); the time is for 1.2 times it, the memory for 1.2.'),structure.en);
+ assert.ok(structure.ko.endsWith('메시 전에 센 사면체 약 274,124개에 안전 배수를 곱한 수치입니다: 사면체와 절점에는 1.86, 시간에는 1.2, 메모리에는 1.2.'),structure.ko);
  // an answer without the keys (an older server): as before
  assert.ok(R.estimateText(answer).en.endsWith('a run usually needs less.'));
 });
