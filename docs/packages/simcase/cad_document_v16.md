@@ -1163,10 +1163,11 @@ The number stayed 10 because no worker had been released with protocol 10, so no
 and raising it would only change the protocol every stored record and cache key carries; from here on, the first
 change of the requests or replies after a released worker raises it. A worker of protocol 10 without one of these
 extensions is refused by name where a request needs it: a version 16 document it cannot read with its reader's
-`CAD_VERSION_NEWER`, an option it does not know with `CAD_WORKER` (*Unknown worker option …*), and a `--plc` reply
-without the keys its option asks for with `CAD_VERSION` `worker_feature` (below). It is answered without them, and
-not refused, in three places: a listing without the per-solid keys, `issues` or the product tree (Studio then reads
-a solid's measure as reliable and an open solid without its diagnosis), a `surface` refusal without `cause`, and a
+`CAD_VERSION_NEWER`, an option it does not know with `CAD_WORKER` (*Unknown worker option …*), a `--plc` reply
+without the keys its option asks for with `CAD_VERSION` `worker_feature` (below), and a listing without `issues`, the
+product tree or a solid's `measure_reliable`, `open_kind` or `acceptable` with `CAD_VERSION` `worker_feature` `listing`,
+before Studio reads it (it would otherwise read a solid's measure as reliable and an open solid without its
+diagnosis). It is answered without them, and not refused, in two places: a `surface` refusal without `cause`, and a
 sampling that runs into the limit, which the server stops as `CAD_WORKER` `timeout` without `during`.
 Studio and the Python side check protocol 10 and the pinned kernel, as before. Without a worker, a request is refused
 `CAD_WORKER` with `params` `{"reason": "missing"}`. A replay for meshing whose sampling needs another round when too
@@ -1181,7 +1182,8 @@ same request asked again with time to spare meshes as any other. A worker of ano
 `{"reason": "worker", "protocol", "kernel", "expected_protocol", "expected_kernel"}`: the worker's protocol and kernel
 commit as its reply gives them (`null` where it gives none), then this server's. A worker that answers but lacks the
 planar boundary adapter or the curved edges' points is refused `CAD_VERSION` with
-`{"reason": "worker_feature", "feature"}`, `feature` `"plc"`, `"edge_points"` or `"contact_pairs"`. Each message names what to install.
+`{"reason": "worker_feature", "feature"}`, `feature` `"plc"`, `"edge_points"`, `"contact_pairs"` or, for a listing
+without version 16's keys (above), `"listing"`. Each message names what to install.
 
 **The import cache.** Version 7's cache of STEP reads ([version 7 section 10](cad_document_v7.md)) holds as
 there, and no result depends on it. With a cache

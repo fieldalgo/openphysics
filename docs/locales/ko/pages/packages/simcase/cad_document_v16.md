@@ -1020,8 +1020,9 @@ Q5). `"op": "merge_faces"`를 가진 문서는 다른 모르는 명령처럼 `CA
 캐시 키가 지닌 프로토콜만 바뀌기 때문입니다. 이제부터는 작업기가 배포된 뒤 요청이나 응답이 처음 바뀔 때 번호를 올립니다.
 이 확장 가운데 하나가 없는 프로토콜 10 작업기는 요청이 그것을 필요로 하는 곳에서 이름으로 거부됩니다: 읽지 못하는 버전
 16 문서는 그 읽기의 `CAD_VERSION_NEWER`로, 모르는 선택은 `CAD_WORKER`(*Unknown worker option …*)로, 선택이 요구한 키가
-없는 `--plc` 응답은 `CAD_VERSION` `worker_feature`(아래)로. 세 곳에서는 그것 없이 답하며 거부되지 않습니다: 솔리드마다의
-키, `issues`, 제품 트리가 없는 목록(Studio는 그때 솔리드의 측정을 믿을 만하다고 읽고 열린 솔리드를 진단 없이 읽음),
+없는 `--plc` 응답은 `CAD_VERSION` `worker_feature`(아래)로, `issues`, 제품 트리, 솔리드의 `measure_reliable`,
+`open_kind`, `acceptable` 가운데 하나라도 없는 목록은 Studio가 읽기 전에 `CAD_VERSION` `worker_feature` `listing`으로(그러지
+않으면 솔리드의 측정을 믿을 만하다고 읽고 열린 솔리드를 진단 없이 읽음). 두 곳에서는 그것 없이 답하며 거부되지 않습니다:
 `cause`가 없는 `surface` 거부, 그리고 한도에 닿은 표본으로, 서버가 `during` 없는 `CAD_WORKER` `timeout`으로 멈춥니다.
 Studio와 Python 쪽은 전처럼 프로토콜 10과 고정 커널을 확인합니다. 작업기가 없으면 요청은 `params` `{"reason": "missing"}`와 함께 `CAD_WORKER`로 거부됩니다.
 메시를 위한 재생에서 표본이 한 번 더 돌아야 하는데 요청의 남은 시간이 그것에 모자라거나(버전 7 8절, 6.3절의 횟수. 한 번 더는
@@ -1034,7 +1035,8 @@ Studio와 Python 쪽은 전처럼 프로토콜 10과 고정 커널을 확인합�
 다른 릴리스의 작업기는 `params` `{"reason": "worker", "protocol", "kernel", "expected_protocol", "expected_kernel"}`와 함께
 `CAD_VERSION`으로 거부됩니다: 작업기의 응답이 주는 대로의 프로토콜과 커널 커밋(주지 않으면 `null`), 그다음 이 서버의 것입니다.
 답하지만 평면 경계 어댑터나 휘어진 모서리의 점이 없는 작업기는 `{"reason": "worker_feature", "feature"}`와 함께
-`CAD_VERSION`으로 거부되며, `feature`는 `"plc"`, `"edge_points"`, `"contact_pairs"` 가운데 하나입니다. 메시지마다 무엇을 설치할지 말합니다.
+`CAD_VERSION`으로 거부되며, `feature`는 `"plc"`, `"edge_points"`, `"contact_pairs"`, 그리고 버전 16의 키가 없는 목록(위)이면
+`"listing"` 가운데 하나입니다. 메시지마다 무엇을 설치할지 말합니다.
 
 **가져오기 캐시.** 버전 7의 STEP 읽기 캐시([버전 7 10절](cad_document_v7.md))는 그곳의 규칙대로
 적용되며, 어떤 결과도 그것에 기대지 않습니다. 캐시가 있으면 서버는
