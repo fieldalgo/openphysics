@@ -156,3 +156,13 @@ def test_a_round_muffler_and_the_same_outline_drawn_flat():
 def test_an_output_folder_that_exists(tmp_path):
     with pytest.raises(FileExistsError, match="^output already exists: .* -o <folder>"):
         require_fresh_output(tmp_path)
+
+
+def test_shapes_that_touch_by_a_corner_are_answered_with_the_place():
+    """Two voids that meet at one point leave the fluid joined only there."""
+    channel = examples.document("flow_channel_post")
+    component = channel["geometry"]["components"]["channel"]
+    rect = {"type": "rect", "material": None, "w": 6, "h": 2}
+    component["features"] = [{"name": "a", "x": 4, "y": 0, **rect}, {"name": "b", "x": 10, "y": 2, **rect}]
+    with pytest.raises(DocumentError, match=r"at \(0.01, 0.002\) m\. Parts of the body touch there by a corner only: let them"):
+        run(Document.from_dict(channel), verbose=False)
