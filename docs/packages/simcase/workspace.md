@@ -1128,8 +1128,10 @@ tetrahedra, nodes, memory and time of the selected study at the mesh settings sh
 server's limits (for a sweep, the largest point and the time of all of them), or for the refusal the run
 would give before meshing. They are upper figures and are worded so (*Up to about …*): before meshing the
 server takes 1.86 times the tetrahedra it expects, so that a run is not refused late, and a run usually needs
-less (on NIST CTC-01 at 40 mm about half the tetrahedra and a tenth of the time). The line names that count: *They
-are 1.86 times the count before meshing, about N tetrahedra (the safety factor).* Once **Generate tetrahedra** has made
+less (on NIST CTC-01 at 40 mm about half the tetrahedra). The time of a study that solves once on one mesh, and the memory
+of its first-order structure, are for 1.2 times that count. The line names the count and the factors: *The tetrahedra and
+nodes are 1.86 times the count before meshing, about N tetrahedra (the safety factor); the time is for 1.2 times it, the
+memory for 1.2.* Once **Generate tetrahedra** has made
 the mesh at these settings, the estimate also gives that mesh's own tetrahedra and nodes, which a run meshes the same
 way; the figures above it, and what they refuse, stay the estimate's
 ([version 16 section 21.2](cad_document_v16.md#212-the-count-before-meshing)). The second-order unknowns
