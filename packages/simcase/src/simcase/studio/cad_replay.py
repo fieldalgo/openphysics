@@ -66,6 +66,19 @@ def stop_if_cancelled():
         raise Cancelled(run.id)
 
 
+class OutOfTime(Exception):
+    """The run this thread works for has passed its time limit."""
+
+
+def stop_if_over():
+    """``stop_if_cancelled``, and ``OutOfTime`` once the run is past its time limit: for a long computation in the server
+    itself, which no process limit ends."""
+    stop_if_cancelled()
+    run = current_run.get()
+    if run is not None and run.out_of_time():
+        raise OutOfTime(run.id)
+
+
 def cancelled():
     return dict(ok=False, code="CAD_WORKER", params=dict(reason="cancelled"), refused="The CAD request was stopped.")
 
