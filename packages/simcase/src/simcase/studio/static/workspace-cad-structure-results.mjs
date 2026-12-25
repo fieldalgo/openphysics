@@ -364,6 +364,22 @@ export const FLAT_MAXIMA_ADVICE=Object.freeze({en:'To check a largest stress, gi
  * value without nearly flat elements, never called the right one, and the advice to check with a smaller mesh size.
  * The shape limit is the record's, not written here.
  */
+/**
+ * Version 16 section 26 (batch 14): when the table's largest von Mises stress (read at the nodes where the table lists
+ * it, else the element mean) belongs to a body that `held_edge_maxima` names, the line that says so, with the supports
+ * holding that face; {en, ko} or null. A record without the key says nothing.
+ */
+export function heldEdgeText(record){
+ const named=record?.held_edge_maxima?.bodies;if(!named)return null;
+ const v=structureValues(record),bodies=Object.entries(v?.bodies??{});
+ const value=b=>Number.isFinite(b.max_von_mises_nodal_pa)?b.max_von_mises_nodal_pa:b.max_von_mises_pa;
+ const top=bodies.filter(([,b])=>Number.isFinite(value(b))).sort((x,y)=>value(y[1])-value(x[1]))[0];
+ if(!top||!Object.hasOwn(named,top[0]))return null;
+ const ids=named[top[0]]?.conditions??[],by=ids.length?` (${ids.join(', ')})`:'',byKo=ids.length?`(${ids.join(', ')})`:'';
+ return {en:`The largest stress is on the edge of a held face${by}. The value there may not settle on one number as the mesh is refined, so look at the stress away from it as well.`,
+  ko:`가장 큰 응력이 고정한 면${byKo}의 가장자리에 있습니다. 이곳의 값은 메시를 줄여도 한 값에 모이지 않을 수 있으니, 떨어진 곳의 응력도 함께 보세요.`};
+}
+
 export function flatMaximaText(record){
  const noted=record?.flat_maxima?.bodies;
  if(!noted||typeof noted!=='object')return null;
@@ -464,6 +480,9 @@ export function mountStructureResults(host,record,state,{word,render=()=>{},titl
  // version 16 section 22: a largest stress in a nearly flat element, beside the table; the value stays
  const flat=flatMaximaText(record);
  if(flat){const div=el('div',{className:'cad-structure-flat validation-warning',role:'note'}),p=el('p',{});cadText(p,flat);div.append(p);box.append(div);}
+ // version 16 section 26: the table's largest von Mises on the outline of a held face; information, after the warning
+ const held=heldEdgeText(record);
+ if(held){const p=el('p',{className:'cad-structure-held',role:'note'});cadText(p,held);box.append(p);}
  const flatCell=b=>{const f=flat?.bodies?.[b.body];if(!f)return '';
   return Number.isFinite(f.without)?' '+word(`(in a nearly flat element; without them ${stressText(f.without)})`,`(거의 납작한 요소; 빼면 ${stressText(f.without)})`)
    :' '+word('(in a nearly flat element)','(거의 납작한 요소)');};
