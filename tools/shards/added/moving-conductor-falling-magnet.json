@@ -1,0 +1,8 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/simcase/test_em_moving_conductor3d_falling_magnet.py": 17.0,
+   "tests/simcase/test_studio_run_examples.py": 221.0
+  }
+ }
+}

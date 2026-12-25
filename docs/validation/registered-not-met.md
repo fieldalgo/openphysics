@@ -3562,6 +3562,22 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "the example's axis point is the origin"
   - **Next action:** not documented
   - **Impact:** 3D steady moving conductors (`em.moving_conductor3d`): not established: "J1 the axis point not converted from mm"
+- **Item** ([A magnet falling through a copper pipe](../packages/simcase/em_moving_conductor3d.md#a-magnet-falling-through-a-copper-pipe)): Check: M1: the field in the pipe wall, by face flux, against the uniformly magnetized cylinder's closed form (n = 1, at rest); Gate: ≤ 3e-2; Measured: 3.97 % (r faces), 7.79 % (z faces); Verdict: **registered, not met**
+  - **Cause:** "The same estimate puts M1's z-face miss mostly on the box too"
+  - **Next action:** not documented
+  - **Impact:** 3D steady moving conductors (`em.moving_conductor3d`): not established: "the field in the pipe wall, by face flux"
+- **Item** ([A magnet falling through a copper pipe](../packages/simcase/em_moving_conductor3d.md#a-magnet-falling-through-a-copper-pipe)): Check: M2: the drag on three meshes, decreasing, the last two within 2e-2; Gate: as stated; Measured: 0.0743102 N (2.26 mm in the pipe), 0.0749263 N (1.6 mm), +0.83 %; 1.13 mm did not fit in memory; Verdict: **registered, not decidable**
+  - **Cause:** "1.13 mm did not fit in memory"
+  - **Next action:** not documented
+  - **Impact:** 3D steady moving conductors (`em.moving_conductor3d`): not established: "the drag on three meshes, decreasing"
+- **Item** ([A magnet falling through a copper pipe](../packages/simcase/em_moving_conductor3d.md#a-magnet-falling-through-a-copper-pipe)): Check: M3: v_pred against the measured speed, n = 1, 2, 3; Gate: each ≤ 15 %; Measured: −21.4, −14.4, −5.7 %; Verdict: **registered, not met** (n = 1)
+  - **Cause:** "Most of the speed's miss is the uniformly magnetized model itself"
+  - **Next action:** not documented
+  - **Impact:** 3D steady moving conductors (`em.moving_conductor3d`): not established: "v_pred against the measured speed"
+- **Item** ([A magnet falling through a copper pipe](../packages/simcase/em_moving_conductor3d.md#a-magnet-falling-through-a-copper-pipe)): Check: M8: F/v against the closed form σ∫B_r² dV over the wall (the free magnet); Gate: each ≤ 5 %; Measured: +3.4, +5.3, +7.0 %; Verdict: **registered, not met** (n = 2, 3)
+  - **Cause:** "Most of the drag's excess comes from the box's side faces, 6 mm outside the pipe."
+  - **Next action:** not documented
+  - **Impact:** 3D steady moving conductors (`em.moving_conductor3d`): not established: "F/v against the closed form"
 
 ### [em_transient_eddy2d.md](../packages/simcase/em_transient_eddy2d.md)
 
