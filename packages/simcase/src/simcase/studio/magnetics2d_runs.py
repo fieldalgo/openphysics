@@ -40,8 +40,6 @@ from fastapi.responses import JSONResponse
 import simcase
 from simcase import Document, DocumentError
 
-from simcase.saturation import largest_in_a_period
-
 from . import run_warnings
 from .bodies import RequestRefused, exact_json, read_envelope
 
@@ -163,6 +161,12 @@ def winding_density(result) -> np.ndarray:
             here = regions == names.index(region)
             out[:, here] = (turns * i / area[here].sum())[:, None]
     return out
+
+
+def largest_in_a_period(b) -> np.ndarray:
+    """The largest |Re(B exp(-i omega t))| over a period of a complex (..., 2) phasor: the major semi-axis of its ellipse."""
+    b = np.asarray(b)
+    return np.sqrt(0.5 * (np.abs(b[..., 0]) ** 2 + np.abs(b[..., 1]) ** 2 + np.abs(b[..., 0] ** 2 + b[..., 1] ** 2)))
 
 
 def field_table(result, kind) -> dict:

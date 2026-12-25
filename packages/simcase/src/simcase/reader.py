@@ -42,7 +42,7 @@ from physmat.units import Diagnostic
 from .diagnostics import DocumentError
 
 __all__ = ["loads", "load", "read", "dumps", "parse", "check", "display_path", "split_path", "json_pointer",
-           "MAX_NUMBER_CHARS"]
+           "listed_times", "MAX_NUMBER_CHARS"]
 
 #: the longest number literal read; a double needs 17 significant digits, and an exact
 #: decimal expansion of any double fits in this length
@@ -485,3 +485,9 @@ def check(raw):
     else:
         result = resolve_tree(raw, from_python=True)
     return result.document(), list(result.diagnostics)
+
+
+def listed_times(time):
+    """The values of an authored ``study.time`` in its own unit, listed or by ``start``, ``stop`` and ``steps``: ``resolve.listed_times``."""
+    from .resolve import listed_times as listed
+    return listed(time)

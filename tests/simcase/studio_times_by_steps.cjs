@@ -58,5 +58,7 @@ test('the porous page keeps the form when its end and steps are set again',()=>{
  const doc=listed(example('porous_drained_layer_step'),{unit:'s',start:0,stop:2,steps:4});
  assert.deepEqual(P.setStudyTimes(doc,'2 s','4').study.time,doc.study.time);
  assert.deepEqual(P.setStudyTimes(doc,'2 s','2').study.time,{unit:'s',values:[0,1,2]});
- assert.deepEqual(P.setStudyTimes(listed(doc,{unit:'min',start:0,stop:2,steps:4}),'120 s','4').study.time,{unit:'s',values:[0,30,60,90,120]});
+ const minutes={unit:'min',start:0,stop:2,steps:4};
+ assert.deepEqual(P.setStudyTimes(listed(doc,minutes),'120 s','4').study.time,minutes);          // the same times
+ assert.deepEqual(P.setStudyTimes(listed(doc,minutes),'60 s','2').study.time,{unit:'s',values:[0,30,60]});
 });

@@ -10,8 +10,7 @@ import re
 from types import MappingProxyType
 
 import numpy as np
-from simcase import Document, DocumentError, TransientThermalRunResult
-from simcase.resolve import listed_times
+from simcase import Document, DocumentError, TransientThermalRunResult, reader
 
 from . import thermal_api as common
 
@@ -77,7 +76,7 @@ def preflight(data, limits):
     n, m = common.subdivisions(data, limits)
     study = data.get("study")
     time = study.get("time") if isinstance(study, dict) else None
-    times = listed_times(time)
+    times = reader.listed_times(time)
     require(isinstance(times, list) and len(times) >= 2,
             "study.time must be a tagged array of at least two requested times", code="invalid_document")
     require(len(times) <= MAX_TIMES, "too many requested times", 413, "history_limit_exceeded")
