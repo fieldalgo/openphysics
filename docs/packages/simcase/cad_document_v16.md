@@ -1305,7 +1305,8 @@ without the keys its option asks for with `CAD_VERSION` `worker_feature` (below)
 product tree or a solid's `measure_reliable`, `open_kind` or `acceptable` with `CAD_VERSION` `worker_feature` `listing`,
 before Studio reads it (it would otherwise read a solid's measure as reliable and an open solid without its
 diagnosis). It is answered without them, and not refused, in two places: a `surface` refusal without `cause`, and a
-sampling that runs into the limit, which the server stops as `CAD_WORKER` `timeout` without `during`.
+sampling that runs into the limit, which the server stops as `CAD_WORKER` `timeout` without `during` (a sampling that a
+later worker does not stop itself, but whose model it has kept, the server gives with both: "The model in the cache").
 Studio and the Python side check protocol 10 and the pinned kernel, as before. Without a worker, a request is refused
 `CAD_WORKER` with `params` `{"reason": "missing"}`. A replay for meshing whose sampling needs another round when too
 little of the request's time is left for it (version 7 section 8, section 6.3's rounds; another round begins only
@@ -1328,7 +1329,7 @@ the server also gives `OPENPHYSICS_CAD_STEP_CACHE_BUDGET_S`, the shortest time l
 request on the same text (60 s + 3 s per MiB). The
 worker keeps what a request read in memory and writes it into the cache only when the request ends within
 that budget, so a request the server stops at its limit, or one that only a longer limit let finish, leaves
-the cache as it was, and the next request on the text reads as it did. An IGES file uses the same cache,
+the cache as it was but for the model it had made (below), and the next request on the text reads as it did. An IGES file uses the same cache,
 keyed by the restated STEP exchange the worker hands the reader (its SHA-256) rather than by the IGES text;
 the worker's preprocessing and the kernel's restatement give the same exchange for the same file.
 
@@ -1365,7 +1366,10 @@ byte. The display meshes, the contacts' rows and `geometry` are made from the ke
 is asked by the first such request on a model that a plain replay kept. A sampling
 that is refused leaves its model, so that another size is asked at once. One refused for time (`during` `"sampling"`)
 then carries `"model_kept": true` when this request has added to what is kept: asked again, it starts from there and has
-that much more time, which may or may not be enough. An entry took 0.03 to 2.7 MB on each of 42 public parts (37 MB
+that much more time, which may or may not be enough. A `--plc` replay writes the model into the cache, within the
+budget, as soon as it is made and before the points and the sampling, so it is there too when the server stops the
+request at its limit; the worker says so in the line `openphysics: model kept` on its error output, and the server then
+refuses with `during` and `model_kept` as above. An entry took 0.03 to 2.7 MB on each of 42 public parts (37 MB
 together), and 3.5 and 6.1 MB on two of them inside a block. The files of replays (these and the meshing inputs) take
 at most half of the cache's 1 GiB, so that edits do not push out the imports.
 

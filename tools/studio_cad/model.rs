@@ -20,6 +20,9 @@ use solidcraft_kernel as kernel;
 /// The first bytes of an entry, before the checksum of the rest.
 const MAGIC: &str = "openphysics model 1\n";
 
+/// The line on the error output that says that the model of this request is kept ([`Place::keep_before_sampling`]).
+const MODEL_KEPT: &str = "openphysics: model kept";
+
 /// The model, checked for everything that is refused before the sampling.
 pub struct Model {
     /// The reply but for its `plc` or display meshes, its `contacts` and what `--face-geometry` adds to its rows
@@ -333,18 +336,32 @@ impl Place {
         Model::read(mesh_input::opened(MAGIC, &bytes)?, fixed, others, sizes)
     }
 
+    /// Keep the model of a `--plc` request before it is sampled, at once: on a large part the sampling's points and the
+    /// first sampling can take the request past the server's limit, and the next request then starts from the model. The
+    /// server reads on the error output that it is there (cad_replay.py, `MODEL_KEPT`).
+    pub fn keep_before_sampling(&self, model: &Model) {
+        if Place::entry(model).is_some_and(|entry| step::cache_put_now(&self.0, &self.1, entry)) {
+            eprintln!("{MODEL_KEPT}");
+        }
+    }
+
+    /// The entry of `model`, unless something of it was cut short for time or it would not read back the same.
+    fn entry(model: &Model) -> Option<Vec<u8>> {
+        if step::is_unsure() {
+            return None;
+        }
+        let text = model.text()?;
+        let back = Model::read(&text, &[], &[], &[])?.text()?;
+        (back == text).then(|| mesh_input::sealed(MAGIC, &text))
+    }
+
     /// Keep `model`, written with the rest of the request's cache at its end and within its budget (`step::commit_cache`):
     /// only when nothing was cut short for time, and only if its text reads back the same.
     /// A sampling of `replies` that was refused for want of time then says that the model is kept: asked again, the request
     /// starts from it and has that much more time.
     pub fn keep(&self, model: &Model, replies: &mut [Result<Value, Error>]) {
-        if step::is_unsure() {
-            return;
-        }
-        let Some(text) = model.text() else { return };
-        let back = Model::read(&text, &[], &[], &[]).and_then(|m| m.text());
-        if back.is_some_and(|b| b == text) {
-            step::cache_put(&self.0, &self.1, mesh_input::sealed(MAGIC, &text));
+        if let Some(entry) = Place::entry(model) {
+            step::cache_put(&self.0, &self.1, entry);
             for params in replies.iter_mut().filter_map(|r| r.as_mut().err()?.params.as_mut()).filter(|p| p["during"] == json!("sampling")) {
                 params["model_kept"] = json!(true);
             }

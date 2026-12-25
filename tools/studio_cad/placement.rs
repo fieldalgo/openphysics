@@ -580,6 +580,9 @@ pub fn replay(doc: Document, requests: Option<Vec<plc::Request>>, kept: Vec<Opti
         before.push((at, p.motion.map(|m| m.m)));
     }
     let model = Model::new(reply, &ids, &kernels, meeting, &name, &|_| false, true).placed(unplaced, before, requests.is_some()).meshable(meshable);
+    if let (Some(place), true) = (&place, requests.is_some()) {
+        place.keep_before_sampling(&model);
+    }
     let mut replies = match &requests {
         Some(requests) => model_replies(&model, requests, taken, &kept, &fixed, &others),
         None => vec![model.drawn()],
