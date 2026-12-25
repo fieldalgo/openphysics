@@ -1,0 +1,7 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/galerkin/test_viscoelastic_flow2d_outlet_warning.py": 3.7
+  }
+ }
+}

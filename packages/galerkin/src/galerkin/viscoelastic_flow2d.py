@@ -18,6 +18,7 @@ the other flow solvers; ``mobility_factor`` is the dimensionless Giesekus alpha,
 semiconductor ``electron_mobility`` and ``hole_mobility`` are in m^2/(V s)). See
 docs/packages/galerkin/viscoelastic_flow2d.md.
 """
+import warnings
 from dataclasses import dataclass
 from types import MappingProxyType
 
@@ -34,7 +35,7 @@ from .mesh import Mesh
 from ._public import ResultSurface, refuse_text
 
 __all__ = ["Giesekus", "OldroydB", "ViscoelasticConvergenceError", "ViscoelasticFlowResult",
-           "channel_inflow_conformation", "solve_viscoelastic_flow"]
+           "ViscoelasticOutletWarning", "channel_inflow_conformation", "solve_viscoelastic_flow"]
 
 #: the largest Giesekus mobility factor accepted (above 1/2 the steady shear stress is not monotone in the rate)
 MAXIMUM_MOBILITY_FACTOR = 0.5
@@ -52,6 +53,16 @@ class ViscoelasticConvergenceError(RuntimeError):
         self.stages = tuple(float(s) for s in stages)
         self.last_converged_relaxation_time = (None if last_converged_relaxation_time is None
                                                else float(last_converged_relaxation_time))
+
+
+class ViscoelasticOutletWarning(UserWarning):
+    """An exterior edge with neither a prescribed velocity nor a traction carries outflow: it is the stress-free end,
+    sigma n = 0, which no fully developed viscoelastic flow has. ``tags`` names those boundaries (None for edges in no
+    tag)."""
+
+    def __init__(self, message, tags):
+        super().__init__(message)
+        self.tags = tuple(tags)
 
 
 def _positive(value, name):
@@ -407,6 +418,25 @@ def _natural_edges(system):
     return groups
 
 
+def _normal_velocity(system, x):
+    """[(tag, edges, d, s, un)]: per group of _natural_edges, u . n at the vertices and the 5 Gauss points of every
+    edge (E, 7), with d the edge vectors and s the positions along them."""
+    flow = system.flow
+    u = x[:2 * system.n2]
+    n2 = system.n2
+    nodes = flow.mesh.nodes
+    s = np.concatenate([[0.0, 1.0], _inputs.edge_trace_points()])
+    out = []
+    for tag, edges in _natural_edges(system):
+        d = nodes[edges[:, 1]] - nodes[edges[:, 0]]
+        normal = np.column_stack([d[:, 1], -d[:, 0]]) / np.hypot(d[:, 0], d[:, 1])[:, None]
+        mid = np.array([flow.space.edge_dof[(min(a, b), max(a, b))] for a, b in edges.tolist()])
+        values = [np.stack([u[v], u[v + n2]], 1) for v in (edges[:, 0], edges[:, 1], mid)]
+        trace = np.concatenate([np.stack(values[:2], 1), _inputs.edge_trace(*values)], axis=1)   # (E, 7, 2)
+        out.append((tag, edges, d, s, np.einsum("bsc,bc->bs", trace, normal)))
+    return out
+
+
 def _refuse_backflow(system, x):
     """Amendment A5: a natural boundary (a traction tag, or an exterior edge with no condition, which is
     stress-free) with u . n < 0 at a vertex or at a point of the 5-point Gauss rule of one of its edges (the P2
@@ -414,18 +444,10 @@ def _refuse_backflow(system, x):
     (BACKFLOW_ROUNDING), so a fluid at rest under a body force is not refused for a velocity of rounding size."""
     flow = system.flow
     u = x[:2 * system.n2]
-    n2 = system.n2
     speed = max(float(np.max(np.abs(u))), np.finfo(float).tiny)
     floor = BACKFLOW_ROUNDING * np.finfo(float).eps * float(np.sum(np.abs(flow.load))) / (system.eta_s + system.eta_p)
     nodes = flow.mesh.nodes
-    for tag, edges in _natural_edges(system):
-        d = nodes[edges[:, 1]] - nodes[edges[:, 0]]
-        normal = np.column_stack([d[:, 1], -d[:, 0]]) / np.hypot(d[:, 0], d[:, 1])[:, None]
-        mid = np.array([flow.space.edge_dof[(min(a, b), max(a, b))] for a, b in edges.tolist()])
-        values = [np.stack([u[v], u[v + n2]], 1) for v in (edges[:, 0], edges[:, 1], mid)]
-        trace = np.concatenate([np.stack(values[:2], 1), _inputs.edge_trace(*values)], axis=1)   # (E, 7, 2)
-        s = np.concatenate([[0.0, 1.0], _inputs.edge_trace_points()])
-        un = np.einsum("bsc,bc->bs", trace, normal)
+    for tag, edges, d, s, un in _normal_velocity(system, x):
         if np.any(un < -max(BACKFLOW_TOLERANCE * speed, floor)):
             e, k = np.unravel_index(int(np.argmin(un)), un.shape)
             point = nodes[edges[e, 0]] + s[k] * d[e]
@@ -436,6 +458,29 @@ def _refuse_backflow(system, x):
                              f"{point.tolist()}): the conformation has no inflow condition there, so the problem is "
                              "not well posed; prescribe the velocity and the inflow conformation on that boundary, or "
                              "move it downstream")
+
+
+def _warn_free_outlet(system, x):
+    """W2: ViscoelasticOutletWarning, once, when an edge with no condition (not a traction tag, no prescribed velocity)
+    has u . n above the backflow check's tolerance at a vertex or Gauss point (BACKFLOW_TOLERANCE max |u| and the
+    loads' rounding floor, so a fluid at rest does not warn). A traction tag, even (0, 0), does not warn."""
+    u = x[:2 * system.n2]
+    speed = max(float(np.max(np.abs(u))), np.finfo(float).tiny)
+    floor = BACKFLOW_ROUNDING * np.finfo(float).eps * float(np.sum(np.abs(system.flow.load))) / (system.eta_s +
+                                                                                                 system.eta_p)
+    limit = max(BACKFLOW_TOLERANCE * speed, floor)
+    tags = [tag for tag, _edges, _d, _s, un in _normal_velocity(system, x)
+            if tag not in system.flow.traction and np.any(un > limit)]
+    if not tags:
+        return
+    names = ", ".join("edges in no boundary tag" if t is None else repr(t) for t in tags)
+    warnings.warn(ViscoelasticOutletWarning(
+        f"outflow through {names}, which has no condition: such an edge is the stress-free end (sigma n = 0), which "
+        "a fully developed viscoelastic flow does not have, so the polymer stress and the velocity near it are not "
+        "those of a longer domain. On one channel (4 heights long, eta_s = eta_p, wall Weissenberg number 1.8) the "
+        "velocity in the last channel height moved by 22 % of the peak speed; not a general number. Prescribe the "
+        "outflow profile, or a traction, or move the outlet at least one channel height further downstream",
+        tags), stacklevel=4)
 
 
 def _solve(mesh, *, model, solvent_viscosity, mass_density, prescribed_velocity=None, traction=None,
@@ -479,7 +524,8 @@ def solve_viscoelastic_flow(mesh, *, model, solvent_viscosity, mass_density, pre
 
     Raises ViscoelasticConvergenceError when Newton with line search and continuation does not reach a normalized
     residual of 1e-10, and ValueError when a traction boundary has backflow (no inflow condition for the
-    conformation there).
+    conformation there). Warns ViscoelasticOutletWarning when an edge with no condition carries outflow; the result is
+    returned either way.
     """
     system, record, x, history, converged = _solve(
         mesh, model=model, solvent_viscosity=solvent_viscosity, mass_density=mass_density,
@@ -492,6 +538,7 @@ def solve_viscoelastic_flow(mesh, *, model, solvent_viscosity, mass_density, pre
 def _result(system, record, x, history, converged, prescribed_tags):
     """The ViscoelasticFlowResult of a converged state (refusing backflow through a traction boundary)."""
     _refuse_backflow(system, x)
+    _warn_free_outlet(system, x)
     flow = system.flow
     mesh = flow.mesh
     n1, n2 = system.n1, system.n2
