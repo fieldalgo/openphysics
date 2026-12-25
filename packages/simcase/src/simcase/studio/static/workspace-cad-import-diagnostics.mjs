@@ -239,7 +239,9 @@ export function diagnoseReply(reply){
 /** The counts of a diagnosis for the dialog's summary line. */
 export function diagnosisSummary({rows}){
  const count=s=>rows.filter(r=>r.status===s).length;
- return {solids:rows.length,importable:rows.filter(r=>r.pickable).length,open:count('open'),repair:count('repair'),
+ // the walk of batch 13: a solid the kernel's check fails, imported as it is, may be refused (the import's own repair is
+ // small): it is not counted as importable but as one that may not import
+ return {solids:rows.length,importable:rows.filter(r=>r.pickable&&r.status!=='uncertain').length,open:count('open'),repair:count('repair'),
   uncertain:count('uncertain'),acceptable:count('acceptable'),
   sheets:rows.filter(r=>r.sheet).length,
   surface_models:rows.filter(r=>!r.closed&&r.open_kind==='surface_model').length,open_solids:rows.filter(r=>!r.closed&&r.open_kind==='open_solid').length,mergeable:rows.reduce((a,r)=>a+(r.mergeable??0),0)};
@@ -255,7 +257,7 @@ export function summaryWords(s){
  const ko=[`솔리드 ${s.solids}개`,o?`가져올 수 있음 ${s.importable+o.count}개(${o.count}개는 ${how[1]})`:`가져올 수 있음 ${s.importable}개`];
  if(s.repair){en.push(`${s.repair} repaired on import`);ko.push(`가져올 때 복구 ${s.repair}개`);}
  if(s.acceptable){en.push(`${s.acceptable} ${s.acceptable===1?'fails':'fail'} only the kernel's strict check (can be accepted)`);ko.push(`커널의 엄격한 검사만 통과 못 함(받아들일 수 있음) ${s.acceptable}개`);}
- if(s.uncertain){en.push(`${s.uncertain} ${s.uncertain===1?'needs':'need'} repair (measure uncertain)`);ko.push(`수리 필요(측정 불확실) ${s.uncertain}개`);}
+ if(s.uncertain){en.push(`${s.uncertain} may not import (${s.uncertain===1?'it needs':'they need'} a repair not yet tried)`);ko.push(`가져오지 못할 수 있음 ${s.uncertain}개(아직 해 보지 않은 수리가 필요함)`);}
  // version 16 section 4.4: an open entry by what the listing says it is; an older listing by its single faces
  if(s.open&&(s.surface_models||s.open_solids)){
   const e=[s.surface_models?`${s.surface_models} surface model${s.surface_models===1?'':'s'}`:'',s.open_solids?`${s.open_solids} open solid${s.open_solids===1?'':'s'}`:''].filter(Boolean);
@@ -269,7 +271,7 @@ export function summaryWords(s){
 /** The words of a row's status, a note's severity and a surface kind, [en, ko]; a status's symbol is
  * shown beside its word, never alone. */
 export const STATUS_WORDS=Object.freeze({ok:['✓','Ready','가져올 수 있음'],repair:['⟳','Repaired on import','가져올 때 복구'],
- uncertain:['⚠','Needs repair (measure uncertain)','수리 필요(측정 불확실)'],
+ uncertain:['⚠','May not import: it needs a repair that has not been tried','가져오지 못할 수 있음: 아직 해 보지 않은 수리가 필요함'],
  acceptable:['⚠','Fails only the strict check','엄격한 검사만 통과 못 함'],
  open:['✕','Open shell','열린 셸'],blocked:['✕','Cannot be imported','가져올 수 없음'],unmeasured:['?','Not measured','측정 안 됨']});
 export const SEVERITY_WORDS=Object.freeze({blocks:['Blocks','막음'],repair:['Repair','복구'],check:['Check','확인'],info:['Note','참고']});
