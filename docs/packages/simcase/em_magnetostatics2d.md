@@ -55,6 +55,21 @@ boundary natural).
 - On an axisymmetric component the symmetry axis is not a boundary (galerkin holds A_phi = 0 there),
   and a name `axis` is refused.
 
+## How far the box goes
+
+Nothing says that the box is too small, and an open coil in a tight one is far off. Solve twice: with every outer side at `"0 Wb/m"` the magnetic energy
+and the inductance are too low, and with the sides left natural too high. The value in open space lies between the two (linear materials, on a mesh fine
+enough; on a planar component the currents add up to zero and one point needs its potential). Enlarge the box until they agree as closely as you need.
+A coil of 500 turns, 6 to 12 mm in radius and 24 mm long, on 1 mm elements:
+
+| Box: radius and half height | Flux walls | Natural |
+|---|---|---|
+| 16 mm | 1.271 mH | 2.223 mH |
+| 40 mm | 1.857 mH | 1.920 mH |
+| 120 mm | 1.899 mH | 1.901 mH |
+
+Iron that closes the path of the flux, as the frame of a valve does, needs far less room.
+
 ## Iron past saturation
 
 A constant `relative_permeability` holds to any flux density; real iron does not. Where a region with a constant permeability of 100 or more is above
