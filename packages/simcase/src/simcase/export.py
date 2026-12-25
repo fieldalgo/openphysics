@@ -966,6 +966,11 @@ _CAD_PRINCIPAL_ORDER = ("principal_stress_1 >= principal_stress_2 >= principal_s
                         "the Cauchy stress, largest first")
 #: the static integer cell data of a CAD export: each tetrahedron's index into the record's region_names
 _CAD_REGIONS = "regions"
+#: the point data of a record whose stress is read at the nodes (``field.nodal_stress``, cad_document_v16.md section 15.5), in
+#: the registry unit of ``stress``
+_CAD_NODAL = "von_mises_stress_nodal"
+_CAD_NODAL_READING = ("von_mises_stress_nodal: the von Mises stress of the tensors of one body's elements averaged at each "
+                      "vertex; at an edge's middle node the mean of its two ends")
 
 
 def _unpacked(text, dtype, width=None):
@@ -1012,6 +1017,43 @@ def _cad_cells(field, nodes, tets):
     return points, [("tetra10", np.column_stack([tets, len(nodes) + order[at]]))]
 
 
+def _cad_split(field, regions, points, cells, point_data):
+    """``(points, cells, point_data)`` with the point data ``_CAD_NODAL`` where the record reads its stress at the nodes
+    (``field.nodal_stress``); any other record as given. The stress jumps between bonded bodies, so a node that several
+    bodies share becomes a point of each: the first body in the record's order keeps the node's place, and the others'
+    copies follow all nodes, by body and then by node."""
+    if "nodal_stress" not in field:
+        return points, cells, point_data
+    (kind, conn), = cells
+    count = len(points)
+    keys, local = np.unique(regions[:, None] * count + conn, return_inverse=True)
+    body, node = np.divmod(keys, count)
+    place = node.copy()
+    kept = np.zeros(len(keys), dtype=bool)
+    kept[np.unique(node, return_index=True)[1]] = True                    # keys ascend by body: the first is the first body's
+    place[~kept] = count + np.arange(np.count_nonzero(~kept))
+    source = np.concatenate([np.arange(count), node[~kept]])
+    stress = field["nodal_stress"]
+    rows = _unpacked(stress["bodies"], "<u4").astype(np.int64) * count + _unpacked(stress["nodes"], "<u4")
+    values = _unpacked(stress["von_mises_pa"], "<f8")
+
+    def at(body, node):
+        found = np.minimum(np.searchsorted(rows, body * count + node), len(rows) - 1)
+        if np.any(rows[found] != body * count + node):
+            raise ValueError("the record's nodal_stress does not hold every vertex of its bodies")
+        return values[found]
+
+    ends = _unpacked(field["quadratic_edges"], "<u4", 2).astype(np.int64)
+    corners = count - len(ends)
+    middle = node >= corners
+    shown = np.full(len(source), np.nan)
+    shown[place[~middle]] = at(body[~middle], node[~middle])
+    a, b = ends[node[middle] - corners].T
+    shown[place[middle]] = (at(body[middle], a) + at(body[middle], b)) / 2
+    data = {name: value[source] for name, value in point_data.items()}
+    return points[source], [(kind, place[local].reshape(conn.shape))], {**data, _CAD_NODAL: shown}
+
+
 def _cad_arrays(field, count, frame=None):
     """Point and cell data of a CAD field; ``frame`` picks one saved time of an array kept at every saved time
     (a transient temperature, and in a coupled record, cad_coupled_studies.md, the displacement and stresses
@@ -1038,9 +1080,12 @@ def _cad_arrays(field, count, frame=None):
 def _cad_metadata(names):
     """``units`` and ``conventions`` of a CAD export: the registry's, the principal stresses taking the
     unit of ``stress`` and an ``order`` convention."""
-    registry = [n for n in names if n != _CAD_REGIONS and n not in _CAD_PRINCIPAL]
+    registry = [n for n in names if n not in (_CAD_REGIONS, _CAD_NODAL) and n not in _CAD_PRINCIPAL]
     principal = [n for n in names if n in _CAD_PRINCIPAL]
     units, conventions = _unit_metadata(registry + (["stress"] if principal else []))
+    if _CAD_NODAL in names:
+        units[_CAD_NODAL] = units["von_mises_stress"]
+        conventions["reading"] = {_CAD_NODAL: _CAD_NODAL_READING}
     if principal:
         stress = units.pop("stress")
         conventions["sign"].pop("stress", None)
@@ -1058,7 +1103,9 @@ def export_cad_record(record, output, *, time_index=None):
     point data ``temperature`` (K), ``electric_potential`` (V; NaN at nodes only an insulator holds, as
     the record has it) and ``displacement`` (m), and the cell data ``current_density`` (A/m^2),
     ``von_mises_stress`` (Pa) and ``principal_stress_1``, ``_2`` and ``_3`` (Pa, the principal stresses
-    in decreasing order; their unit is the registry's ``stress`` and ``conventions`` states the order). The names are physmat's quantities, and the FieldData block holds their
+    in decreasing order; their unit is the registry's ``stress`` and ``conventions`` states the order). A record whose
+    stress is read at the nodes (``field.nodal_stress``) adds the point data ``von_mises_stress_nodal`` (Pa), and a node
+    that several bonded bodies share is then one point of each (``_cad_split``). The names are physmat's quantities, and the FieldData block holds their
     ``units`` and ``conventions`` as ``export_fields`` writes them.
 
     ``time_index``: for a record with saved times (``field.saved_s``), an integer from 0 to their number
@@ -1098,7 +1145,7 @@ def export_cad_record(record, output, *, time_index=None):
     point_data, cell_data = _cad_arrays(field, len(tets), frame)
     cell_data[_CAD_REGIONS] = [regions]
     meshio = _meshio()
-    points, cells = _cad_cells(field, nodes, tets)
+    points, cells, point_data = _cad_split(field, regions, *_cad_cells(field, nodes, tets), point_data)
     mesh = meshio.Mesh(points, cells, point_data=point_data, cell_data=cell_data)
     meshio.vtu.write(output, mesh, binary=True, compression="zlib")
     inject_field_data(output, *_cad_metadata([*point_data, *cell_data]))
@@ -1151,7 +1198,12 @@ def export_cad_xdmf(record, output):
         point_data, cell_data = _cad_arrays(field, len(tets), index if saved else None)
         cell_data[_CAD_REGIONS] = [regions]
         frames.append((time, point_data, cell_data))
-    return _write_xdmf(output, *_cad_cells(field, nodes, tets), frames, _cad_metadata)
+    points, cells = _cad_cells(field, nodes, tets)
+    if "nodal_stress" in field:                      # a second-order record: one step
+        (time, point_data, cell_data), = frames
+        points, cells, point_data = _cad_split(field, regions, points, cells, point_data)
+        frames = [(time, point_data, cell_data)]
+    return _write_xdmf(output, points, cells, frames, _cad_metadata)
 
 
 def _cad_series(record, output_dir, name, width=None):
