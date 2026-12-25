@@ -218,11 +218,13 @@ MATERIAL_READERS["volumetric_expansion_coefficient"] = {
                       "thermal.transient_buoyant2d) give "
                       "isobaric_expansion_coefficient"}
 MATERIAL_READERS["isobaric_expansion_coefficient"] = {
-    "read_types": ["acoustics.thermoviscous2d", "thermal.buoyant2d", "thermal.transient_buoyant2d",
+    "read_types": ["acoustics.thermoviscous2d", "thermal.buoyant2d", "thermal.mhd_duct2d",
+                   "thermal.transient_buoyant2d",
                    "thermal.low_mach_buoyant2d",           # refuses it with its reason
                    "mechanics.elastohydrodynamic_contact"],
     "unread_message": "isobaric_expansion_coefficient (a fluid's) is read by acoustics.thermoviscous2d, "
-                      "thermal.buoyant2d, thermal.transient_buoyant2d and mechanics.elastohydrodynamic_contact only; give the property the physics reads"}
+                      "thermal.buoyant2d, thermal.mhd_duct2d, thermal.transient_buoyant2d and "
+                      "mechanics.elastohydrodynamic_contact only; give the property the physics reads"}
 #: the porous-media types (``simcase.porous2d``) and the properties each reads
 POROUS_TYPES = {"permeability": ["flow.darcy2d", "flow.darcy_transient2d", "mechanics.poroelasticity2d"],
                 "fluid_mass_density": ["flow.darcy2d", "flow.darcy_transient2d", "mechanics.poroelasticity2d"],
