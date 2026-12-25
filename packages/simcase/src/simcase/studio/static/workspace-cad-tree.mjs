@@ -236,7 +236,7 @@ export const treeLabels={
  * openSketch(id) (shows the sketcher), selected (the sketch shown), refusal ({code, params, path}
  * of the last refused operation, to mark its row), facePick (true while a face is being picked).
  */
-export function mountFeatureTree(host,doc,reply,{word,apply,ops=null,openSketch,selected=null,refusal=null,startFacePick=null,facePick=false,preview=null}){
+export function mountFeatureTree(host,doc,reply,{word,apply,ops=null,openSketch,selected=null,refusal=null,startFacePick=null,facePick=false,preview=null,previewed=null}){
  const root=document.createElement('div');root.className='cad-tree';root.id='cad-feature-tree';
  const list=document.createElement('ol');list.setAttribute('aria-label',word('Feature tree','형상 트리'));root.append(list);
  const note=document.createElement('p');note.setAttribute('role','status');note.id='cad-tree-note';
@@ -289,7 +289,7 @@ export function mountFeatureTree(host,doc,reply,{word,apply,ops=null,openSketch,
    up.onclick=()=>run(()=>ops.moveFeature(doc,id,featureRows[pos-1].index),treeLabels.move(id,true));
    down.onclick=()=>run(()=>ops.moveFeature(doc,id,featureRows[pos+1].index),treeLabels.move(id,false));
    del.onclick=()=>run(()=>ops.deleteFeature(doc,id),treeLabels.remove(id));
-   item.append(' ',up,down,del,parameterForm(doc,row.command,{word,run,ops,preview}));
+   item.append(' ',up,down,del,parameterForm(doc,row.command,{word,run,ops,preview,previewed}));
   }
   // every sketch the row names, each with its role (version 9: a sweep's profile and path, a loft's sections)
   const named=row.kind==='sketch'?[{role:null,command:row.command}]:(row.sketches??[]);
@@ -332,7 +332,10 @@ function numberInput(value){const i=document.createElement('input');i.type='numb
 function selectInput(options,value){const s=document.createElement('select');for(const o of options)s.add(new Option(o,o));if(value!==undefined)s.value=value;s.translate=false;return s;}
 
 /** The parameters of one feature, edited as one operation on Apply. */
-function parameterForm(doc,c,{word,run,ops,preview=null}){
+function parameterForm(doc,c,{word,run,ops,preview=null,previewed=null}){
+ // the walk of batch 13: while this feature's edit is previewed, its clean-up and region fields show the values previewed,
+ // not the recorded ones; what is compared and applied is still against the recorded command
+ const shown=previewed?.commands?.find?.(x=>x.id===c.id)??c;
  const form=document.createElement('form');form.className='cad-feature-params';form.dataset.feature=c.id;
  const inputs={};
  const u=doc.unit;
@@ -369,10 +372,10 @@ function parameterForm(doc,c,{word,run,ops,preview=null}){
  }
  // version 16 (sections 5 and 6): the *_mm sizes are absolute mm whatever the unit; a margin is in the unit. An optional
  // size left empty stays as it is (absent stays absent).
- const optional=(key,caption)=>{const i=numberInput(c[key]);i.required=false;i.min='0';const f=field(form,caption,i);
+ const optional=(key,caption)=>{const i=numberInput(shown[key]);i.required=false;i.min='0';const f=field(form,caption,i);
   inputs[key]={composite:true,read:()=>i.value===''?c[key]:i.valueAsNumber};return f;};
  if(c.op==='repair'){
-  inputs.gap_mm=field(form,word('Sewing gap (mm, at most 1)','꿰매기 틈 (mm, 1 이하)'),numberInput(c.gap_mm));
+  inputs.gap_mm=field(form,word('Sewing gap (mm, at most 1)','꿰매기 틈 (mm, 1 이하)'),numberInput(shown.gap_mm));
   const p=document.createElement('input');p.type='checkbox';p.checked=!!c.patch_holes;
   inputs.patch_holes={composite:true,read:()=>p.checked?true:c.patch_holes===undefined?undefined:false};field(form,word('Cover missing faces','빠진 면 덮기'),p);
   optional('short_edge_mm',word('Short-edge length (mm)','짧은 모서리 길이 (mm)'));optional('sliver_mm',word('Sliver width (mm)','얇은 면 너비 (mm)'));
@@ -383,7 +386,7 @@ function parameterForm(doc,c,{word,run,ops,preview=null}){
  }
  if(c.op==='enclosure'){
   const m=c.margin;
-  if(typeof m==='number')inputs.margin=field(form,word(`Margin (${u})`,`여백 (${u})`),numberInput(m));
+  if(typeof m==='number')inputs.margin=field(form,word(`Margin (${u})`,`여백 (${u})`),numberInput(typeof shown.margin==='number'?shown.margin:m));
   else if(m&&Array.isArray(m.x)){
    const ends={};for(const a of ['x','y','z'])for(const i of [0,1])ends[a+i]=field(form,word(`${a} ${i?'high':'low'} (${u})`,`${a} ${i?'높은 쪽':'낮은 쪽'} (${u})`),numberInput(m[a][i]));
    inputs.margin={composite:true,read:()=>Object.fromEntries(['x','y','z'].map(a=>[a,[ends[a+0].valueAsNumber,ends[a+1].valueAsNumber]]))};
