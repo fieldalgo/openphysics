@@ -26,11 +26,11 @@ def run():
         abs(p[:, 0] - .3), abs(p[:, 1]))/.15, 0, 1)], axis=1))
     post = Conductor("p", (g3.region_faces(mesh, "p", "z0"), g3.region_faces(mesh, "p", "z1")))
 
-    def solve(voltage, **more):
+    def solve(voltage, end=3e3, sigma=1.0, resistance=0.0, coil=None, **more):
         return solve_transient_eddy_current_3d(
-            mesh, time=np.linspace(0, 3e3, 4), electrical_conductivity=np.where(mesh.regions == 1, 1.0, 0.0),
-            flux_walls=["z0", "z1"], conductors=[post], conductor_voltage={0: voltage}, stranded_coils=[StrandedCoil(ring)],
-            coil_current={0: 1.0}, **more)
+            mesh, time=np.linspace(0, end, 4), electrical_conductivity=np.where(mesh.regions == 1, sigma, 0.0),
+            flux_walls=["z0", "z1"], conductors=[post], conductor_voltage={0: voltage},
+            stranded_coils=[StrandedCoil(ring, resistance=resistance)], **(coil or {"coil_current": {0: 1.0}}), **more)
     return solve
 
 
@@ -60,3 +60,13 @@ def test_the_gradient_of_a_voltage_does_not_reach_the_flux_density(run, scheme, 
 def test_what_was_right_is_not_computed_again(run, monkeypatch):
     monkeypatch.setattr(_conductor_gradients, "Density", None)
     assert np.any(run(0.0).magnetic_flux_density)
+
+
+@pytest.mark.parametrize("resistance", [1e10, 1e22])
+def test_the_voltage_of_a_coil_with_a_large_resistance_does_not_hide_the_field(run, resistance):
+    """A coil on a voltage in series with a large resistance is a coil on a current, up to the induced voltage, here 1e-9 of it. The
+    voltage is far larger than the terms of the field's equations, and a solve of both together lost the field: 3e-5 and 1e-7."""
+    want = run(0.0, end=1e-9, sigma=1e-6)
+    got = run(0.0, end=1e-9, sigma=1e-6, resistance=resistance, coil={"coil_voltage": {0: resistance}})
+    assert got.coil_current[1:, 0] == pytest.approx(1.0, rel=1e-8)
+    assert off(got.magnetic_flux_density[1:], want.magnetic_flux_density[1:]) < 1e-8
