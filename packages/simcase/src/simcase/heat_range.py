@@ -82,8 +82,10 @@ def range_note(p, time, temperature, nodes, cells, diffusivity):
 
 def add_range_note(docs, p, time, temperature, nodes, cells, diffusivity):
     """Append the note to each document that does not hold it yet."""
+    from . import heat_checks
     note = range_note(p, time, temperature, nodes, cells, diffusivity)
     for doc in docs:
+        heat_checks.judged(doc, heat_checks.RANGE, {"*"})
         if note is not None and note not in list(doc.diagnostics):
             doc.diagnostics.append(note)
 
