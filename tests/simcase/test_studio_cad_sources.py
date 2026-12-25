@@ -9,7 +9,14 @@ import pytest
 
 pytest.importorskip("fastapi")
 
-from simcase.studio import cad_replay  # noqa: E402
+from simcase.studio import cad_replay, cad_worker_memory  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def no_memory_limit(monkeypatch):
+    """The stand-ins here replace ``subprocess.run``, which runs a request without a task and without a memory limit."""
+    monkeypatch.setenv(cad_worker_memory.VARIABLE, cad_worker_memory.OFF)
+
 
 P = "body1/extrude1/sketch1/"
 

@@ -11,7 +11,7 @@ opens as an assembly document, and its file can be replaced (sections 4.2 and 4.
 around an assembly (section 6.1, planned) and the import preview (section 10, planned, Q11). Second-order elements (section 15) are built;
 curved second-order elements (section 17) are built, with the key opt-in, and a
 study's bodies (section 18) is built. Self-weight and a uniform acceleration (section 19) are built. Adding files to an assembly (section 27) and second-order elements in a steady heat run (section 28) are drafts. A new structural study
-starts at second order where that fits (section 29, built). This page is the contract for stage 8 of Studio CAD, its
+starts at second order where that fits (section 29, built). The CAD worker has a memory limit (section 30, built). This page is the contract for stage 8 of Studio CAD, its
 first round: what a STEP file brings into a model (stage 8b), the operations that prepare an imported or
 built shape for analysis (stage 8c), and the regions an analysis needs beside the parts (stage 8d).
 The parts of section 13 implement it, and
@@ -3548,3 +3548,45 @@ therefore starts at second order where that fits. This is a maintainer decision 
 | DO8 the kind changed to thermo-structural and back before any estimate | no key, then 2, still to be chosen |
 | DO9 Stop while the first run estimates; an estimate that fails | no run and nothing chosen; the run at order 2 and nothing chosen |
 | DO10 a new thermo-structural study; a new structural study of an assembly; a document without the key over HTTP, of version 16 or 15 | order 1, and nothing to choose; over HTTP the record of the same document as before |
+
+## 30. The CAD worker's memory limit
+
+**Status: built** (the user's decision of 2026-12-25). It changes no reply that is given and no protocol: the worker does
+not know of the limit.
+
+**The limit** is half of the computer's physical memory: 4 GB on a computer of 8 GB, 32 GB on one of 64 GB. Where the server
+runs in a container (a Linux cgroup, version 1 or 2) whose memory limit is smaller than the computer's memory, it is half of
+that. `OPENPHYSICS_CAD_WORKER_MEMORY_LIMIT_MB` sets another: a positive whole number of MB, or `off` for no limit. Any other
+value is an error that names the variable, as one of `OPENPHYSICS_CAD_MEMORY_LIMIT_MB` is, and no CAD request is answered
+until it is corrected.
+
+**How it is held.** The server reads the resident memory of the worker it started every 0.02 s (Linux the resident set,
+macOS the physical footprint, Windows the working set) and ends the worker once it is past the limit. A worker that has
+already answered is not refused. Where the computer's memory or the worker's cannot be read there is no limit, and nothing
+fails.
+
+**Refusal**, on every request of the worker (a listing, the import read first, a rebuild, the replay for meshing, a STEP
+export, an upgrade):
+
+| Code and reason | When | `params` |
+|---|---|---|
+| `CAD_WORKER` `memory` | the worker's memory passed the limit | `limit_mb`, a whole number; `peak_mb`, the memory last read, to one decimal |
+
+It never names the part as the fault, and the model is unchanged. The time limit and every other refusal are as before.
+
+**What it does not cover.**
+
+- The mesher, and the solves, which have a limit of their own (version 12 section 8).
+- The server's own memory. It reads a reply whole: the reply of 24 instances of NIST CTC-02 is 376 MiB, and reading it took
+  about 3 GB.
+- Two workers at once: each has the whole limit, so together they can use all of the computer's memory.
+- What the worker takes between two readings: it was ended 5 to 23 MiB past the limit in the runs measured (Linux).
+
+**Why not a limit of the system's.** Under a limit on the address space (`RLIMIT_AS`) the worker mostly ended without an
+answer, and once it answered `CAD_IMPORT` `unmeasured`: a lack of memory given as a fault of the part.
+
+**Measured** on Linux with 4 cores. The largest peak of 48 public parts was 592 MiB plain and 897 MiB in a 10 mm air box, in
+the replay for meshing. A rebuild of 24 instances of CTC-02 took 3,102 MiB, of 64 instances 7,885 MiB (it runs out of
+time first on that computer). A 25 KB file that places one solid very many times took 2,864 MiB to list, the most, since a listing holds
+at most 10,000 solids. So nothing measured that answers within its time limit is refused on a computer of 8 GB; on one of
+4 GB the last two kinds can be.

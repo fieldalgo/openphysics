@@ -17,7 +17,14 @@ import pytest
 pytest.importorskip("fastapi")
 from fastapi.testclient import TestClient
 
-from simcase.studio import app, cad_replay
+from simcase.studio import app, cad_replay, cad_worker_memory
+
+
+@pytest.fixture(autouse=True)
+def no_memory_limit(monkeypatch):
+    """The stand-ins here replace ``subprocess.run``, which runs a request without a task and without a memory limit."""
+    monkeypatch.setenv(cad_worker_memory.VARIABLE, cad_worker_memory.OFF)
+
 
 LIST, EXPORT = "/api/model3d/cad/step-list", "/api/model3d/cad/step-export"
 TEXT = "ISO-10303-21;\r\nHEADER;\nENDSEC;\nDATA;\n#1=CARTESIAN_POINT('',(0.,0.,0.));\nENDSEC;\nEND-ISO-10303-21;\n"

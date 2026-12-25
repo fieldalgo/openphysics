@@ -14,7 +14,14 @@ import pytest
 pytest.importorskip("fastapi")
 from fastapi.testclient import TestClient
 
-from simcase.studio import app, cad_replay
+from simcase.studio import app, cad_replay, cad_worker_memory
+
+
+@pytest.fixture(autouse=True)
+def no_memory_limit(monkeypatch):
+    """The stand-ins here replace ``subprocess.run``, which runs a request without a task and without a memory limit."""
+    monkeypatch.setenv(cad_worker_memory.VARIABLE, cad_worker_memory.OFF)
+
 
 ROUTES = ["/api/model3d/cad/replay", "/api/model3d/cad/mesh", "/api/model3d/cad/heat"]
 MIB = 1024 * 1024
