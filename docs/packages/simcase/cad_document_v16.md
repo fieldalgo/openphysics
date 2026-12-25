@@ -2759,3 +2759,40 @@ meshing time limit or the margin of section 21.2.
 
 Not changed: the structure's limits, the margin 1.86, the meshing time limit, the worker's limit of 300,000 fixed
 triangles (section 21.3), and the default limit of other 3D documents.
+
+## 25. A first-order structure factored where its iteration stalls
+
+**Status: built in the server.** A first-order structural study solves its elastic system once. Above 10,000 free
+unknowns galerkin iterates such a system first, where the body reaches at most 3.5 from its supports, and factors it
+only when the iteration is not accepted: the diagonal, and from 262,116 free unknowns AMG after it where PyAMG loads
+(`simcase.structure3d.AMG_FROM_FREE`). Where the diagonal does not converge, its iterations are lost: on NIST CTC-05
+at 40 mm, 3,109 of them took 34 s before a factorization of 9 s. This section factors such a system early when a
+count says its factorization is cheap and fits.
+
+- **The question.** At iteration 300 of the first diagonal run (galerkin's `first_pause`), the server foresees the
+  iterations the run needs from its residual: 300 + L(300) × 200 / (L(100) − L(300)), L(i) the decades the residual
+  of iteration i is above the run's target (infinite where it does not fall). Within half the run's own limit (three
+  fifths of galerkin's cap) the run goes on, and nothing is counted. A run that converges before iteration 300 is
+  never asked.
+- **The count.** Otherwise the server counts the factorization in a child process limited to 0.15 of the run's
+  memory limit (1,229 MB at 8 GB): the one-unknown-per-node matrix of the free nodes factored with galerkin's
+  ordering, as order 2's referee does (section 15.4). It gives E, the factor's entries times 9; F, its multiplications
+  times 27; and A, the elastic matrix's entries.
+- **The rule.** The system is factored at once when 145 + 2.35 × 10⁻⁵ E MB, order 2's bound, is within the run's
+  memory limit and F is at most 74,000 A (`cad_fill.FACTOR_WORK_BUDGET`). Otherwise, and when the count is stopped
+  at its limit, fails or takes too long, the run goes on as before.
+- **What stays.** A run that goes on keeps its iterations and its bits. Which systems are iterated, the reach of 3.5,
+  the AMG threshold, order 2, thermo-structural solves (they have a temperature) and the coupled loop are unchanged.
+  A machine without PyAMG asks the same question. The record keeps its keys: `solver.iterations` is 300 and
+  `solver.factorized` true where the system was factored at the question. The corrected solve of section 15.5 is
+  asked again and takes the same count.
+- **Limit.** A solve with a temperature is not asked: a thermo-structural study's structure, solved once at the heat
+  study's temperature, keeps today's path, and so does the coupled thermoelastic loop, which factors once and reuses
+  the factorization. Whether its iteration stalls as a structural one does is not yet measured on a slow part.
+- **Where the numbers come from.** 74,000 lies between the largest count measured where factoring at once was faster
+  (30,042, CTC-05 at 6.64 mm) and the one measured where AMG was (183,694, a compact cube of 147,852 free unknowns);
+  it holds for a memory limit above 8 GB too. On every body measured that fits 8 GB, the memory rule decides alone.
+  The count's child peaked at 0.10 to 0.11 of the bound above 100,000 free unknowns, so a count stopped at 0.15 of
+  the limit stands for a factorization of about 11 GB. The first runs that converged took 307 to 1,183 iterations;
+  at iteration 300 those that did not converge were foreseen at 1.6 to 21 times half their limit, those that
+  converged at 0.16 to 0.67 times.
