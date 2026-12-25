@@ -949,6 +949,16 @@ const MESHER_STAGES = {
 const MESHER_DEFECTS = new Set(['plc', 'regions', 'internal']);
 // the advice of a mesh that can be helped by another size or tolerance
 const RETRY = ['Try a different curve tolerance or mesh size; the model is unchanged.', '곡선 허용오차나 메시 크기를 바꿔 보세요. 모델은 바뀌지 않았습니다.'];
+/**
+ * Version 16 section 21.5: where the mesher's refusal (CAD_MESH_QUALITY `sliver`, CAD_MESH_TIMEOUT) carries
+ * `smaller_size: true` with the refused target size `h_mm`, a smaller size is worth trying too. Neither a size nor that
+ * the mesh will succeed is said: the params cannot set one. [en, ko] with a leading space, or null without the keys.
+ */
+export function smallerSizeText(p = {}) {
+  if (p?.smaller_size !== true || !(Number.isFinite(p.h_mm) && p.h_mm > 0)) return null;
+  const mm = String(Number(Number(p.h_mm).toPrecision(6)));
+  return [` A mesh size smaller than ${mm} mm may also be worth trying.`, ` ${mm} mm보다 작은 메시 크기도 해 볼 만합니다.`];
+}
 const MESH_REASONS = {
   bodies: ['it has more than one body', '바디가 둘 이상입니다'],
   curved: ['it has a face that is not planar', '평면이 아닌 면이 있습니다'],
@@ -1865,8 +1875,9 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {k
         const r = p.min_ratio, v = Number.isFinite(r) ? (r > 0 ? r.toExponential(1).replace('e+', 'e') : null) : undefined;
         const [ve, vk] = v === undefined ? ['', ''] : v === null ? [' (smallest relative volume about 0)', '(가장 작은 상대 부피 약 0)']
           : [` (smallest relative volume ${v})`, `(가장 작은 상대 부피 ${v})`];
-        return pair(`The volume mesh${p.body ? ' of ' + p.body : ''} has nearly flat tetrahedra${ve}, so its solution cannot be trusted. ${RETRY[0]}`,
-          `${p.body ? p.body + '의 ' : ''}체적 메시에 거의 납작한 사면체가 있어${vk} 해석을 믿을 수 없습니다. ${RETRY[1]}`, false);
+        const smaller = smallerSizeText(p) ?? ['', ''];
+        return pair(`The volume mesh${p.body ? ' of ' + p.body : ''} has nearly flat tetrahedra${ve}, so its solution cannot be trusted. ${RETRY[0]}${smaller[0]}`,
+          `${p.body ? p.body + '의 ' : ''}체적 메시에 거의 납작한 사면체가 있어${vk} 해석을 믿을 수 없습니다. ${RETRY[1]}${smaller[1]}`, false);
       }
       if (p.reason === 'angle') {
         const a = Number.isFinite(p.min_angle_deg) ? fmt(p.min_angle_deg) : null;
@@ -1877,6 +1888,13 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {k
       const what = [p.body, p.face].filter(Boolean).join(', ');
       return pair(`The mesh failed its checks${what ? ' (' + what + ')' : ''}: ${en}. Try a smaller size; the model is unchanged.`,
         `메시가 검사를 통과하지 못했습니다${what ? '(' + what + ')' : ''}: ${ko}. 크기를 줄여 보세요. 모델은 바뀌지 않았습니다.`, false);
+    }
+    case 'CAD_MESH_TIMEOUT': {
+      // version 16 section 21.5: the server's sentence (the message table's Korean), with a smaller size where it says so;
+      // without the keys the message is worded from the table as before
+      const smaller = smallerSizeText(p);
+      if (!smaller) return null;
+      return pair(`CAD volume meshing timed out.${smaller[0]}`, `CAD 체적 메시 생성이 제한 시간을 넘었습니다.${smaller[1]}`, false);
     }
     case 'CAD_MESH_LIMIT': {
       // version 9: {reason elements | time, estimate, limit}; older replies carry no numbers
