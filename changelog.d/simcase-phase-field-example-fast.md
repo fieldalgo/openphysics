@@ -10,7 +10,7 @@
   240 at 1.5 and 1.8 at 1.6 → 163, 309, 426, 504, 526, 534 kN/m at 0.4 to 2.0, 530 at 2.1, 473 at 2.2, 288 at 2.3
   and 6.8 at 2.4; peak 471 at 1.4 → 534 at 2.0; l = 0.06 mm at 0.8: 355 → 333 kN/m; a uniform 0.04 mm mesh at
   0.8: 327 against 332 → 306 against 309 kN/m (1.3 → 0.9 % low); initial crack energy 1.27 → 1.37 Gc a. The
-  strict-mode test of the example runs with the default tests again. The registered checks keep their 1 × 2 mm
+  strict-mode test of the example takes 35 s and stays on the slow list (over 30 s). The registered checks keep their 1 × 2 mm
   plate. [Phase-field fracture documents](docs/packages/simcase/mechanics_phase_field_fracture2d.md).
 
 ## 한국어
@@ -21,6 +21,6 @@
   2.3), 끊어진 리가먼트(2.4)를 보여 줍니다. 옛 값 → 새 값: 삼각형 7,534 → 3,280개; 위쪽 반력 0.4–1.4에서 176, 332, 447, 465,
   471 kN/m, 1.5에서 240, 1.6에서 1.8 → 0.4–2.0에서 163, 309, 426, 504, 526, 534 kN/m, 2.1에서 530, 2.2에서 473, 2.3에서 288,
   2.4에서 6.8; 최고점 1.4에서 471 → 2.0에서 534; l = 0.06 mm, 0.8에서 355 → 333 kN/m; 고른 0.04 mm 메시, 0.8에서 327 대 332 →
-  306 대 309 kN/m(1.3 → 0.9 % 낮음); 초기 균열 에너지 Gc a의 1.27 → 1.37배. 예제의 엄격 모드 시험은 다시 기본 시험과 함께
-  돕니다. 등록한 검사는 자기의 1 × 2 mm 판을 그대로 씁니다.
+  306 대 309 kN/m(1.3 → 0.9 % 낮음); 초기 균열 에너지 Gc a의 1.27 → 1.37배. 예제의 엄격 모드 시험은 35 s 걸려
+  느린 목록에 남습니다(30 s 초과). 등록한 검사는 자기의 1 × 2 mm 판을 그대로 씁니다.
   [상장 파괴 문서](packages/simcase/mechanics_phase_field_fracture2d.md).
