@@ -3597,12 +3597,12 @@ try {
     const en = result.en ?? {}, ko = result.ko ?? {};
     const unknowns = t => Number((t?.match(/about ([\d,]+) unknowns|약 ([\d,]+)개입니다/) ?? []).slice(1).find(Boolean)?.replace(/,/g, '') ?? NaN);
     const edgeNodes = t => Number((t?.match(/([\d,]+) edge nodes|모서리 절점 ([\d,]+)개/) ?? []).slice(1).find(Boolean)?.replace(/,/g, '') ?? NaN);
-    check('EO second-order elements: the order and its cost (exact for one body), a run at second order with element means, back to first order, and a table refused by its reason, in English and Korean',
+    check('EO second-order elements: the order and its cost (exact for one body), a run at second order with its stress read at the nodes, back to first order, and a table refused by its reason, in English and Korean',
       en.before?.order === '2' && en.before.shown && en.before.notes[0]?.key === 'cost-mesh' && /about seven to eight times/.test(en.before.notes[0].text)
       && en.after?.notes[0]?.key === 'cost' && /instead of 366\./.test(en.after.notes[0].text)
       && /^Solved at second order: ten-node tetrahedra, [\d,]+ edge nodes added to the mesh's 122\.$/.test(en.second?.order ?? '')
       && unknowns(en.after.notes[0].text) === 3 * (122 + edgeNodes(en.second.order))
-      && /^Stresses are each tetrahedron's mean/.test(en.second.means ?? '')
+      && /^The colours are the stress read at the nodes/.test(en.second.means ?? '')
       && en.first?.panel?.order === '1' && JSON.stringify(en.first.panel.notes.map(n => n.key)) === '["bending"]' && en.first.run?.count === 2 && en.first.run.order === null && /^Stresses are each/.test(en.first.run.means ?? '')
       && /^Study study15 \(Plate\) cannot be solved at second order yet: body body3 has a material whose Young's modulus is a table against temperature/.test(en.tables ?? '')
       && /^2차로 풀었습니다: 10절점 사면체/.test(ko.second?.order ?? '') && unknowns(ko.after?.notes?.[0]?.text) === unknowns(en.after.notes[0].text)
