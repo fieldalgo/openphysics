@@ -103,8 +103,8 @@ key with the whole panel.
 
 The summary says:
 
-- **`highest_stable_load_factor`**: λ of the last stable state before the shell first turns unstable. It is a lower end that
-  depends on the step length. When the path met no unstable state it only says how far the path went, and a note says so.
+- **`highest_stable_load_factor`**: the largest λ of the stable states before the first unstable one and before the first of
+  `unsure_steps`, behind which the shell may have jumped. It is a lower end that depends on the step length. When the path met no unstable state it only says how far the path went, and a note says so.
 - **`critical_points`** with `kind`, `after_step`, `bracket.load_factor` (λ of the two states around the point) and
   `negative_eigenvalue_counts` before and after. Unlike the frames' there is no `load_factor` of the point itself: this
   engine does not place it, and `refined` is false.
