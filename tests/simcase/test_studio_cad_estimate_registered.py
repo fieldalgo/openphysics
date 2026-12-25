@@ -82,20 +82,20 @@ ROWS = [
     ('CT3#7:converge', 2, (False, False, False, False)),
     ('CT3#7:converge', 1, (True, True, False, False)),
     ('CT3#7:converge', 0.5, (True, True, False, False)),
-    ('CE7#5:run', 2, (True, True, False, False)),
+    ('CE7#5:run', 2, (True, False, False, False)),
     ('CE7#6:run', 2, (False, False, False, False)),
-    ('CE9#3:run', 2, (True, True, False, False)),
-    ('CE8#7:converge_space', 1, (True, True, False, False)),
-    ('CE8#7:converge_space', 0.5, (True, True, False, False)),
-    ('CE8#7:converge_space', 0.25, (True, True, False, False)),
+    ('CE9#3:run', 2, (True, False, False, False)),
+    ('CE8#7:converge_space', 1, (True, False, False, False)),
+    ('CE8#7:converge_space', 0.5, (True, False, False, False)),
+    ('CE8#7:converge_space', 0.25, (True, False, False, False)),
     ('CE10#5:run', 2, (False, False, False, False)),
     ('CE10#6:run', 2, (False, False, False, False)),
     ('C3F#4:run', 2, (True, True, False, False)),
     ('CR2#10:refused', 2, None),  # refused: CAD_MATERIAL_RANGE
     ('CR3#9:refused', 2, None),  # refused: CAD_MATERIAL_RANGE
-    ('CR4#13:refused', 1, (True, True, False, False)),
+    ('CR4#13:refused', 1, (True, False, False, False)),
     ('CR5#3:refused', 2, None),  # refused: CAD_MATERIAL_PROPERTY
-    ('CR6#5:refused', 2, (True, True, False, False)),
+    ('CR6#5:refused', 2, (True, False, False, False)),
     ('AS3#17:run', 2, (False, False, False, False)),
     ('AS7#12:run', 2, (False, False, False, False)),
     ('AS12#1:run_part_document', 2, None),  # refused: CAD_ASSEMBLY_LIMIT
@@ -239,12 +239,15 @@ def test_the_7d_transfer_runs_show_what_the_table_says(native):
         assert shown == (row[1], row[3]), (tag, shown, row)
 
 
-def test_one_registered_run_changes_its_words_and_none_its_time_warning():
+def test_eight_registered_runs_lose_their_words_and_none_changes_its_time_warning():
     rows = [(t, h, r) for t, h, r in ROWS if r is not None] + [(t, None, r) for t, r in ROWS_7D]
     assert len(rows) == 71 + 10
     # but for one: with a first-order structure's memory and its advice both at 1.2 times the count (cad_document_v16.md section
     # 21.2) the direct path's term of this small mesh no longer passes the model's
-    assert [(t, h) for t, h, r in rows if r[0] != r[1]] == [('TE4#4:converge', 2)]
+    # and the coupled thermo-elastic runs on one mesh whose loop keeps its factorization: what it holds is under memory_mb
+    loops = [('CE7#5:run', 2), ('CE9#3:run', 2), ('CE8#7:converge_space', 1), ('CE8#7:converge_space', 0.5),
+             ('CE8#7:converge_space', 0.25), ('CR4#13:refused', 1), ('CR6#5:refused', 2)]
+    assert sorted((t, h) for t, h, r in rows if r[0] != r[1]) == sorted([('TE4#4:converge', 2)] + loops)
     assert [(t, h) for t, h, r in rows if r[2] != r[3]] == []
 
 
