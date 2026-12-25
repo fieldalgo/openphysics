@@ -840,6 +840,105 @@ fn at_once<'scope, T: Send + 'scope>(
     std::thread::Builder::new().stack_size(64 << 20).spawn_scoped(s, f).expect("a thread for a kernel call")
 }
 
+/// Each face of `body` as its record has it, by value and not by its place in the body: the surface, the trims with their
+/// curves on it, and their edges with the curves, intervals, tolerances and ends, each number to the bit; and whether the
+/// material lies on the side of the surface's own normal. `None` for a face no shell uses.
+fn by_value(body: &kernel::Body) -> Vec<Option<(String, bool)>> {
+    use kernel::api::record::brep::{Loop, Shell};
+    let r = body.record();
+    let mut forward = vec![None; r.faces.len()];
+    for shell in &r.shells {
+        if let Shell::Faces { faces, .. } = shell {
+            for o in faces {
+                forward[o.face as usize] = Some(o.forward);
+            }
+        }
+    }
+    let vertex = |v: u32| &r.vertices[v as usize];
+    let edge = |e: u32| {
+        let e = &r.edges[e as usize];
+        json!([e.curve, e.nurbs, e.interval, e.tolerance, vertex(e.vertices[0]), vertex(e.vertices[1])])
+    };
+    let looped = |l: &Loop| match l {
+        Loop::Edges { edges } => Value::Array(edges.iter().map(|u| json!([edge(u.edge), u.forward, u.pcurve])).collect()),
+        Loop::Vertex { vertex: v } => json!(vertex(*v)),
+    };
+    let face = |f: usize| {
+        let face = &r.faces[f];
+        json!([face.surface, face.nurbs, face.domain, Value::Array(face.loops.iter().map(looped).collect())]).to_string()
+    };
+    (0..r.faces.len()).map(|f| Some((face(f), forward[f]?))).collect()
+}
+
+/// For each face of `a` the face of `region` that is the same to the bit ([`by_value`]) with the material on the other
+/// side: a wall that a cut with `a` left as it was. Only where no other face of either body is the same.
+fn walls(a: &kernel::Body, region: &kernel::Body) -> Vec<Option<usize>> {
+    let (of_a, of_region) = (by_value(a), by_value(region));
+    let mut at: std::collections::HashMap<&str, [Vec<usize>; 2]> = std::collections::HashMap::new();
+    for (side, faces) in [&of_a, &of_region].into_iter().enumerate() {
+        for (f, face) in faces.iter().enumerate() {
+            if let Some((value, _)) = face {
+                at.entry(value).or_default()[side].push(f);
+            }
+        }
+    }
+    let one = |face: &Option<(String, bool)>| {
+        let (value, forward) = face.as_ref()?;
+        match &at[value.as_str()] {
+            [own, there] if own.len() == 1 && there.len() == 1 => there.first().copied().filter(|&g| of_region[g].as_ref().is_some_and(|(_, w)| w != forward)),
+            _ => None,
+        }
+    };
+    of_a.iter().map(one).collect()
+}
+
+/// The [`walls`] whose point the kernel finds on the face itself when it is asked for the nearest face of `a`. The answer
+/// is known, but the kernel fits a face's trims when it is first asked about it, and the area it gives afterwards depends
+/// on that in the last digits. So it is asked as [`construction`] asks of the other faces with the region's points: for the
+/// nearest face and, where the face's points need the kernel's closest point too, first for the normal.
+fn found_walls(a: &kernel::Body, region: &kernel::Body) -> Vec<Option<usize>> {
+    let mut same = walls(a, region);
+    if same.iter().all(Option::is_none) {
+        return same;
+    }
+    let tol = (a.size().max(region.size()) * 1e-6).max(1e-6);
+    let starts = face_starts(a).unwrap_or_default();
+    let inner = mesh_points_inside(a);
+    let point = |f: usize| {
+        same[f]?;
+        match onto_surface(a, f, starts.get(f).copied()??) {
+            Some(p) => Some((p, true)),
+            None => inner.get(f).copied()?.map(|p| (p, false)),
+        }
+    };
+    let points: Vec<Option<(Vec3, bool)>> = (0..same.len()).map(point).collect();
+    let found = sample::faces_at(a, &points.iter().map(|p| p.map(|(q, _)| q)).collect::<Vec<_>>(), tol);
+    for (f, (p, found)) in points.into_iter().zip(found).enumerate() {
+        same[f] = same[f].filter(|_| found == Some(f));
+        if let (Some(_), Some((q, false))) = (same[f], p) {
+            let _ = a.face_normal_at(f, q);
+        }
+    }
+    same
+}
+
+/// For each face of `body` a corner of its mesh that lies on no edge, where it has one: a point on the face, found without
+/// asking the kernel about it.
+fn mesh_points_inside(body: &kernel::Body) -> Vec<Option<Vec3>> {
+    let mut inside = vec![None; body.face_count()];
+    let Ok(mesh) = body.mesh(&kernel::MeshTolerance::chord((body.size() * 1e-3).max(1e-4))) else { return inside };
+    let bits = |p: &Vec3| [p.x, p.y, p.z].map(f64::to_bits);
+    let on_edges: std::collections::HashSet<[u64; 3]> = mesh.edges.iter().flatten().map(bits).collect();
+    for (t, &f) in mesh.triangles.iter().zip(&mesh.tri_face) {
+        for p in t.iter().map(|&v| &mesh.positions[v as usize]) {
+            if inside[f as usize].is_none() && !on_edges.contains(&bits(p)) {
+                inside[f as usize] = Some(*p);
+            }
+        }
+    }
+    inside
+}
+
 /// The contacts of region `r` (version 16 section 6: an enclosure made with `subtract`, or a cavity)
 /// with the bodies `from` it was made from (positions before `r`), from the construction: each face
 /// of such a body that lies on the region's boundary, facing it, is one piece, the whole face, with
@@ -856,7 +955,7 @@ fn at_once<'scope, T: Send + 'scope>(
 /// imprint. What a customer relies on holds: the same document, kernel and worker ask the same questions in
 /// the same order, so a replay gives the same bytes from a fresh worker, after other replays and with the
 /// import cache on or off (tests/simcase/test_cad_region_contacts_repeat.py).
-fn construction(bodies: &[&kernel::Body], r: usize, from: &[usize]) -> Option<Vec<Contact>> {
+fn construction(bodies: &[&kernel::Body], r: usize, from: &[usize], as_left: bool) -> Option<Vec<Contact>> {
     // Whether two outward normals face each other; a missing one leaves it to the construction.
     let facing = |n: Option<Vec3>, m: Option<Vec3>| match (n, m) {
         (Some(n), Some(m)) => dot(n, m) < 0.,
@@ -871,11 +970,15 @@ fn construction(bodies: &[&kernel::Body], r: usize, from: &[usize]) -> Option<Ve
         }
     };
     let region = bodies[r];
-    let own = face_points_normals(region, true).ok()?;
-    let mut mapped = vec![0.0f64; region.face_count()];
     let mut on_body = vec![false; region.face_count()];
+    // the faces of each body that the cut left on the region as they were: nothing is asked of the kernel to find them
+    let same: Vec<Vec<Option<usize>>> = from.iter().map(|&i| if as_left && i < r { found_walls(bodies[i], region) } else { vec![None; bodies[i].face_count()] }).collect();
+    same.iter().flatten().flatten().for_each(|&g| on_body[g] = true);
+    let known = on_body.clone();
+    let own = points_normals(region, true, false, &|g| !known[g]).ok()?;
+    let mut mapped = vec![0.0f64; region.face_count()];
     let mut out = Vec::new();
-    for &i in from {
+    for (&i, same) in from.iter().zip(&same) {
         if i >= r {
             return None;
         }
@@ -899,15 +1002,15 @@ fn construction(bodies: &[&kernel::Body], r: usize, from: &[usize]) -> Option<Ve
         // the body's faces on the region, facing it: each one piece
         let points = face_points_normals(a, true).ok()?;
         let at: Vec<(usize, Vec3, Option<Vec3>)> = points.iter().enumerate().filter_map(|(f, p)| p.map(|(q, n)| (f, q, n))).collect();
-        let others = sample::faces_at(region, &at.iter().map(|(_, q, _)| Some(*q)).collect::<Vec<_>>(), tol);
+        let others = sample::faces_at(region, &at.iter().map(|(f, q, _)| same[*f].is_none().then_some(*q)).collect::<Vec<_>>(), tol);
         let (mut pa, mut pb, mut mesh) = (Vec::new(), Vec::new(), None);
         for ((f, q, found), other) in at.into_iter().zip(others) {
-            let Some(g) = other else { continue };
+            let Some(g) = same[f].or(other) else { continue };
             let na = match found {
                 Some(n) => n,
                 None => normal(a, f, q)?,
             };
-            if !facing(normal(region, g, q), Some(na)) {
+            if same[f].is_none() && !facing(normal(region, g, q), Some(na)) {
                 continue;
             }
             let area = a.face_area(f).ok()??;
@@ -932,6 +1035,10 @@ fn construction(bodies: &[&kernel::Body], r: usize, from: &[usize]) -> Option<Ve
         c.whole = c.pieces_b.iter().all(|p| covers[p.face] == 1);
     }
     for g in 0..region.face_count() {
+        // a wall as the cut left it, covered by the face it was
+        if known[g] && covers[g] == 1 {
+            continue;
+        }
         let expected = if on_body[g] { region.face_area(g).ok()?? } else { 0. };
         if (mapped[g] - expected).abs() > 1e-6 * expected.max(mapped[g]) {
             return None;
@@ -957,7 +1064,7 @@ fn stands_in_its_cut(bodies: &[&kernel::Body], part: usize, hole: usize) -> Opti
     if !(outer.contains(inner.min) && outer.contains(inner.max)) {
         return None;
     }
-    let mut found = construction(&[a, b], 1, &[0])?;
+    let mut found = construction(&[a, b], 1, &[0], false)?;
     let (Some(contact), None) = (found.pop(), found.pop()) else { return None };
     let (own, mut walls) = (contact.pieces_a, contact.pieces_b);
     for q in &mut walls {
@@ -1063,7 +1170,7 @@ pub fn meeting(bodies: &[&kernel::Body], made_from: &[Vec<usize>], cut_from: &[V
     let mut found = Meeting::default();
     let built: Vec<Option<Vec<Contact>>> = (0..bodies.len())
         .map(|j| match made_from.get(j) {
-            Some(from) if !from.is_empty() => construction(bodies, j, from),
+            Some(from) if !from.is_empty() => construction(bodies, j, from, true),
             _ => None,
         })
         .collect();
@@ -1579,6 +1686,60 @@ mod tests {
         }
     }
 
+    /// A block with a ball cut out of it, and the box around it with that body cut out.
+    fn ball_cut_in_box() -> (kernel::Body, kernel::Body) {
+        let ball = kernel::sphere(Vec3::new(1., -2., 0.5), 4.).expect("a sphere");
+        let block = kernel::box_solid(Vec3::new(-3., -2., -1.), Vec3::new(2., 3., 4.)).expect("a box");
+        let shaped = kernel::boolean(&block, &ball, BoolOp::Cut).expect("the cut").expect("a body");
+        let around = kernel::box_solid(Vec3::new(-9., -9., -9.), Vec3::new(9., 9., 9.)).expect("a box");
+        let hole = kernel::boolean(&around, &shaped, BoolOp::Cut).expect("the cut").expect("a region");
+        (shaped, hole)
+    }
+
+    #[test]
+    fn the_walls_a_cut_left_as_they_were_give_the_contacts_the_kernel_finds() {
+        // a drawn cylinder's faces come out of the cut in another form: none is a wall left as it was
+        for ((a, r), any) in [(cylinder_in_box(), false), (ball_cut_in_box(), true)] {
+            let (a, r) = (&a, &r);
+            let walls = super::walls(a, r);
+            assert_eq!(walls.iter().any(Option::is_some), any, "{walls:?}");
+            let found = |as_left| {
+                let contacts = construction(&[a, r], 1, &[0], as_left).expect("the contacts from the construction");
+                contacts.into_iter().map(|c| (c.whole, c.pieces_a.iter().map(|p| (p.face, p.other, p.area)).collect::<Vec<_>>(), c.pieces_b.iter().map(|p| (p.face, p.other, p.area)).collect::<Vec<_>>())).collect::<Vec<_>>()
+            };
+            assert_eq!(found(true), found(false));
+            for (f, g) in walls.iter().enumerate().filter_map(|(f, g)| Some((f, (*g)?))) {
+                assert!(found(false)[0].1.iter().any(|&(own, other, _)| (own, other) == (f, g)));
+            }
+        }
+    }
+
+    #[test]
+    fn a_wall_that_differs_in_the_last_bit_is_no_wall_left_as_it_was() {
+        use kernel::api::record::brep::Loop;
+        let (body, region) = ball_cut_in_box();
+        let same = super::walls(&body, &region);
+        let g = same.iter().flatten().copied().next().expect("a wall");
+        let uses = |r: &kernel::api::record::brep::Brep, g: usize, v: usize| {
+            r.faces[g].loops.iter().any(|l| match l {
+                Loop::Edges { edges } => edges.iter().any(|e| r.edges[e.edge as usize].vertices.contains(&(v as u32))),
+                Loop::Vertex { vertex } => *vertex as usize == v,
+            })
+        };
+        let v = (0..region.record().vertices.len()).find(|&v| uses(region.record(), g, v)).expect("a corner of it");
+        for k in 0..3 {
+            let mut record = region.record().clone();
+            let x = &mut record.vertices[v].point[k];
+            *x = x.next_up();
+            let near = super::walls(&body, &kernel::Body::from_record(record).expect("the region"));
+            for (now, was) in near.iter().zip(&same) {
+                assert_eq!(*now, was.filter(|&g| !uses(region.record(), g, v)));
+            }
+        }
+        // a face of the same surface on the same side is not the other's wall
+        assert!(super::walls(&body, &body.clone()).iter().all(Option::is_none));
+    }
+
     /// `own_surfaces` on `contacts`, with the areas mapped as they lie there and the region's inner faces on the body.
     fn moved(bodies: &[&kernel::Body], mut contacts: Vec<Contact>) -> Vec<(usize, usize, usize)> {
         let region = bodies[1];
@@ -1598,7 +1759,7 @@ mod tests {
     fn a_piece_given_to_a_neighbour_goes_to_the_face_with_its_surface() {
         let (body, region) = cylinder_in_box();
         let bodies = [&body, &region];
-        let right = construction(&bodies, 1, &[0]).expect("the contacts from the construction");
+        let right = construction(&bodies, 1, &[0], true).expect("the contacts from the construction");
         let pairs: Vec<_> = right[0].pieces_a.iter().zip(&right[0].pieces_b).map(|(a, b)| (a.face, a.other, b.face)).collect();
         assert_eq!(pairs.len(), 3);
         assert!(pairs.iter().all(|&(f, g, h)| g == h && same_surface(&body, f, &region, g, 1e-5) == Some(true)), "{pairs:?}");
@@ -1619,7 +1780,7 @@ mod tests {
     fn a_piece_that_fits_no_face_stays_where_it_was() {
         let (body, region) = cylinder_in_box();
         let bodies = [&body, &region];
-        let right = construction(&bodies, 1, &[0]).expect("the contacts from the construction");
+        let right = construction(&bodies, 1, &[0], true).expect("the contacts from the construction");
         let g = right[0].pieces_b[1].face;
         // of another area than the face with its surface: a face another body covers in part
         let mut part = right.clone();
