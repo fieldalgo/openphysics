@@ -32,7 +32,7 @@ import warnings
 
 import numpy as np
 
-from . import (_response_points, _small_strain, _stiff_cells, anisotropic3d, fatigue_life, thermal3d as t3,
+from . import (_response_points, _small_strain, _stiff_cells, anisotropic3d, fatigue_life, mesh_file, thermal3d as t3,
                thermal3d_natural)
 from .diagnostics import DocumentError
 from .registry import PhysicsKind, register
@@ -184,6 +184,8 @@ def _check_name(plan, comp, key, where, need):
         if key not in t3.EXTRUDE_TAGS:
             _refuse(f"{where}: no tag of that name on the extrude route; expected one of {list(t3.EXTRUDE_TAGS)}",
                     where, "E-SELECTION-UNKNOWN")
+    elif plan.route == "file":
+        t3.file_face(plan, key, where)
     elif plan.route == "builder":
         t3._builder_names(plan, comp, key, where, need)
     else:
@@ -1098,7 +1100,7 @@ class Mechanics3DRunResult(_SolidResult):
                                             timing_=results_common.timing(self.timings["mesh"],
                                                                           self.timings["solve"])),
                   **maps,
-                  "mesh_route": self.route,
+                  "mesh_route": self.route, **mesh_file.entry(self.doc),
                   "region_names": list(self.mesh.region_names),
                   "regions": {r: {"material": table[r], "tetrahedra": int(np.sum(self.mesh.regions == i)),
                                   "volume": vo(float(vol[self.mesh.regions == i].sum()), "volume")}
@@ -1373,7 +1375,7 @@ def validate_elasticity3d(doc) -> None:
         _refuse("physics: name must be an identifier", f"physics.{name}")
     path = f"physics.{name}"
     mesh = doc.si.get("mesh") or {}
-    if "element_size" not in mesh:
+    if "element_size" not in mesh and not mesh_file.is_file(doc.component):
         _refuse(f'mesh.element_size: required by {ELASTIC} (for example "0.5 mm")', "mesh.element_size",
                 "E-KEY-MISSING")
     for key in ("subdivision_count", "minimum_angle", "grading"):
@@ -1678,7 +1680,7 @@ class Elasticity3DRunResult(_SolidResult):
                   **results_common.envelope(doc, result_format=self.result_format, field_layout=self.field_layout,
                                             timing_=results_common.timing_of(self.timings)),
                   **maps,
-                  "mesh_route": self.route,
+                  "mesh_route": self.route, **mesh_file.entry(self.doc),
                   "region_names": list(self.mesh.region_names),
                   "regions": {r: {"material": table[r], "tetrahedra": int(np.sum(self.mesh.regions == i)),
                                   "volume": vo(float(vol[self.mesh.regions == i].sum()), "volume")}
@@ -1707,13 +1709,10 @@ def summary_elasticity3d(doc) -> str:
     doc.validate()
     from .thermal import _authored
     name, p = next(iter(doc.si["physics"].items()))
-    comp = doc.component
-    route = "meshine.extrude" if t3.is_extrude_route(comp) else "meshloom (experimental)"
     where = f"physics.{name}"
     out = [f'{doc.si["name"]} (openphysics 0.3)',
            f"  physics {name}: static stress under loads, on a 3d component",
-           f"  component {comp.name}: {len(comp.features)} feature(s), mesh route {route}; element_size "
-           f"{_authored(doc, 'mesh.element_size')}",
+           t3.component_line(doc),
            f"  supports {dict(p.get('supports') or {})}"]
     traction = {t: _authored(doc, f"{where}.traction.{t}") for t in (p.get("traction") or {})}
     pressure = {t: _authored(doc, f"{where}.gauge_pressure.{t}") for t in (p.get("gauge_pressure") or {})}
@@ -1810,7 +1809,7 @@ def validate_modes3d(doc) -> None:
         _refuse("physics: name must be an identifier", f"physics.{name}")
     path = f"physics.{name}"
     mesh = doc.si.get("mesh") or {}
-    if "element_size" not in mesh:
+    if "element_size" not in mesh and not mesh_file.is_file(doc.component):
         _refuse(f'mesh.element_size: required by {MODES} (for example "0.5 mm")', "mesh.element_size",
                 "E-KEY-MISSING")
     for key in ("subdivision_count", "minimum_angle", "grading"):
@@ -2020,7 +2019,7 @@ class Modes3DRunResult:
                                             timing_=results_common.timing(self.timings["mesh"],
                                                                           self.timings["solve"])),
                   **maps,
-                  "mesh_route": self.route,
+                  "mesh_route": self.route, **mesh_file.entry(self.doc),
                   "region_names": list(self.mesh.region_names),
                   "regions": {r: {"material": table[r], "tetrahedra": int(np.sum(self.mesh.regions == i)),
                                   "volume": vo(float(vol[self.mesh.regions == i].sum()), "volume")}
@@ -2049,13 +2048,10 @@ def summary_modes3d(doc) -> str:
     doc.validate()
     from .thermal import _authored
     name, p = next(iter(doc.si["physics"].items()))
-    comp = doc.component
-    route = "meshine.extrude" if t3.is_extrude_route(comp) else "meshloom (experimental)"
     return "\n".join([
         f'{doc.si["name"]} (openphysics 0.3)',
         f"  physics {name}: the lowest {p['mode_count']} natural frequencies of a supported 3d component",
-        f"  component {comp.name}: {len(comp.features)} feature(s), mesh route {route}; element_size "
-        f"{_authored(doc, 'mesh.element_size')}",
+        t3.component_line(doc),
         f"  supports {dict(p.get('supports') or {})}; other exterior faces free",
         *(["  element_order 2 (ten-node tetrahedra)"] if p.get("element_order") == 2 else []),
         f"  result: {RESULT_FORMAT_MODES}; layout: "
@@ -2486,7 +2482,7 @@ class Buckling3DRunResult:
                                             timing_=results_common.timing(self.timings["mesh"],
                                                                           self.timings["solve"])),
                   **maps,
-                  "mesh_route": self.route,
+                  "mesh_route": self.route, **mesh_file.entry(self.doc),
                   "region_names": list(self.mesh.region_names),
                   "regions": {r: {"material": table[r], "tetrahedra": int(np.sum(self.mesh.regions == i)),
                                   "volume": vo(float(vol[self.mesh.regions == i].sum()), "volume")}
@@ -2926,7 +2922,7 @@ class Harmonic3DRunResult:
                                                                           self.timings["solve"])),
                   **maps,
                   "time_convention": results_common.TIME_CONVENTION,
-                  "mesh_route": self.route,
+                  "mesh_route": self.route, **mesh_file.entry(self.doc),
                   "region_names": list(self.mesh.region_names),
                   "regions": {r: {"material": table[r], "tetrahedra": int(np.sum(self.mesh.regions == i)),
                                   "volume": vo(float(vol[self.mesh.regions == i].sum()), "volume")}
@@ -3352,7 +3348,7 @@ class Transient3DRunResult:
                                             timing_=results_common.timing(self.timings["mesh"],
                                                                           self.timings["solve"])),
                   **maps,
-                  "mesh_route": self.route,
+                  "mesh_route": self.route, **mesh_file.entry(self.doc),
                   "region_names": list(self.mesh.region_names),
                   "regions": {r: {"material": table[r], "tetrahedra": int(np.sum(self.mesh.regions == i)),
                                   "volume": vo(float(vol[self.mesh.regions == i].sum()), "volume")}
@@ -3889,7 +3885,7 @@ class Vibroacoustic3DRunResult:
                                                                           self.timings["solve"])),
                   **maps,
                   "time_convention": results_common.TIME_CONVENTION,
-                  "mesh_route": self.route,
+                  "mesh_route": self.route, **mesh_file.entry(self.doc),
                   "region_names": list(self.mesh.region_names),
                   "regions": {r: {"material": table[r], "medium": media[table[r]],
                                   "tetrahedra": int(np.sum(self.mesh.regions == i)),

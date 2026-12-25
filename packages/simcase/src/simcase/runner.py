@@ -667,7 +667,9 @@ def run(doc: Document, verbose: bool = True, *, max_nodes: int | None = None, ma
     from .engine_warnings import collecting
     with collecting(doc) as documents:
         try:
-            result = kind.run(doc, verbose=verbose, **extra)
+            from .mesh_file import reworded
+            with reworded(doc):
+                result = kind.run(doc, verbose=verbose, **extra)
         except _EventError as exc:
             raise exc.__cause__.with_traceback(exc.__cause__.__traceback__) from None
         except DocumentError as exc:                 # a load path that stopped early keeps its converged part
