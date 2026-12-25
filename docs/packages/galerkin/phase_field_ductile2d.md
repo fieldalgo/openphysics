@@ -261,7 +261,12 @@ iterations), not a faster return map.
   material quantity (the warning above leaves them out).
 - The band checks in a yielded band: the net-opening rule ([above](#the-band-checks-of-a-yielded-band)) was measured
   on held damage bands of one and two node rows, 32 to 64 cells, and on D7's crack grown in tension; not on a grown
-  crack pressed shut. S is one number per
+  crack pressed shut. Grown cracks that were pressed after growing were tried in six runs by an independent check
+  (straight cracks only): a plate seeded with one node row on its left half, pulled to 8 µm, then to 4, 0, −2, −4
+  and −8 µm, with three material sets (Gc 3,000 N/m with a yield stress of 1,500 MPa, 2,700 N/m with 1,200 MPa,
+  10,000 N/m with 400 MPa) and both splits. The closing warning came at −2, −4 and −8 µm in all six runs and never
+  at 4 µm; at 0 the volumetric–deviatoric runs read open, closing and open, and split "none" closing; both can be
+  right there. S is one number per
   piece: a crack closed over part of its length and open over more reads open, and is compared with split "none".
   A crack pressed and then partly unloaded warns closing (its faces are still nearer than at the start) although the
   band carries almost nothing. A piece that has not flowed is judged by the contact share, as in the brittle engine.
