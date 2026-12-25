@@ -409,7 +409,10 @@ def test_the_estimate_counts_the_mesh_whole_and_the_elastic_solve_on_the_listed_
     steel = dict(O.bimetal_cantilever(2.0, element_order=order), conditions=doc["conditions"])
     assert "solved_tetrahedra" not in cad_study.estimate(dict(steel, studies=[plain]), "study99", 2.0)
     kinds, steps = cad_study.solve_profile(checked)
-    assert listed["memory_mb"] == math.ceil(cad_limits.memory_mb(kinds, *cad_limits.before_meshing(share), steps))
+    # section 21.2: a first-order structure's memory at 1.2 times the count, order 2's at the count's own factor
+    held = (1.2 * share, 1.2 * cad_limits.NODES_PER_TETRAHEDRON * share) if order == 1 else cad_limits.before_meshing(share)
+    assert listed["memory_mb"] == math.ceil(cad_limits.memory_mb(kinds, *held, steps))
+    assert listed.get("memory_margin") == (1.2 if order == 1 else None) and listed["time_margin"] == 1.2
     if order == 2:
         assert listed["unknowns"] == math.ceil(cad_limits.unknowns_before_meshing(share))
 
@@ -422,8 +425,7 @@ def test_a_memory_limit_between_the_part_and_the_whole_refuses_only_the_unlisted
     prepared = dict(checked["prepared"], doc=checked["model"])
     whole, _ = cad_mesh.limits_before_meshing(prepared)
     share, _ = cad_mesh.listed_share(prepared, ["body3"])
-    part_mb = cad_limits.memory_mb(["structural"], *cad_limits.before_meshing(share))
-    whole_mb = cad_limits.memory_mb(["structural"], *cad_limits.before_meshing(whole))
+    part_mb, whole_mb = (cad_limits.expected_memory_mb(["structural"], *cad_limits.before_meshing(e), once=True) for e in (share, whole))
     assert part_mb < whole_mb
     monkeypatch.setattr(cad_limits, "limit_mb", lambda: (part_mb + whole_mb) / 2)
     plain = dict(_part_study(1))
