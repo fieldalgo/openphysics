@@ -423,7 +423,10 @@ A step that cannot be completed raises **`FrameNonlinearError`**. Its message sa
 
     A count that fails (b), or a question that still finds a negative eigenvalue at its 8th round, is not verified.
     On 700 held-out matrices of 2 to 6 equal or nearly equal blocks (50 to 360 unknowns) the first count was wrong
-    25 or 26 times (by OpenBLAS kernel) and the completed count never; 1 or 4 of them got no count. It is
+    25 or 26 times (by OpenBLAS kernel) and the completed count never; 1 or 4 of them got no count. On 50 tangents
+    of symmetric domes and a grid above 3000 unknowns (ten of them given a zero diagonal, as a multiplier row gives,
+    so that Lanczos counts them) no count was wrong, but those ten were all critical, so frame tangents have not yet
+    exercised the two checks. It is
     still not a proof: an even number of missed eigenvalues that the question does not find within ARPACK's
     tolerance stays possible, and a μ within 1e-10 ‖K_s‖∞ of zero makes the state critical. The question cost a
     median 1.4 times the first count's time on those matrices, and up to about 270 times where a smallest-algebraic
