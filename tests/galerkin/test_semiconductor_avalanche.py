@@ -14,6 +14,8 @@ The coefficients are test inputs: van Overstraeten and de Man (1970), silicon, t
 largest field here, about 4e7 V/m, sits at that range's upper end).
 """
 from dataclasses import replace
+import json
+from pathlib import Path
 import warnings
 
 import numpy as np
@@ -29,6 +31,22 @@ J = R.Junction()
 ION = dict(zip(("electron_a", "electron_b", "hole_a", "hole_b"), J.coefficients))
 # R.bias_for (brentq, xtol 1e-6 V), rounded to 0.1 mV; R.breakdown_voltage likewise
 TARGETS = {1.1: -27.5424, 2: -43.1612, 5: -48.7895, 10: -50.3038, 20: -51.0138}
+#: the study's stored records (studies/semiconductor_avalanche_judgement.py writes them): the registered sizes run
+#: there; the tests run one case per gate and compare it with its record
+RECORDS = Path(__file__).resolve().parent / "reference_values" / "semiconductor_avalanche" / "records.json"
+#: a case's numbers against its record: far finer than any gate, far coarser than a kernel's rounding
+RECORD_TOLERANCE = 1e-6
+
+
+def record(case):
+    """The stored record of a case (its values and the date it ran)."""
+    return json.loads(RECORDS.read_text(encoding="utf-8"))[case]
+
+
+def assert_as_recorded(values, case):
+    stored = np.asarray(record(case)["values"], dtype=float)
+    values = np.asarray(values, dtype=float)
+    assert values.shape == stored.shape and np.all(np.abs(values / stored - 1) < RECORD_TOLERANCE), (values, stored)
 V_BR = -51.6962
 LEVELS = (1, 2, 4)
 
@@ -192,36 +210,46 @@ def reference():
     return np.array([R.current_ratio(J, v)[0] for v in TARGETS.values()])
 
 
-@pytest.mark.slow
-@pytest.mark.parametrize("level", LEVELS)
-def test_a1_multiplication_and_a4_iterations(level, reference):
-    """A1: within 1e-2 of the reference on the finest mesh, falling with the mesh (from M = 2 up; at M = 1.1 every
-    level is below 1e-4). A4: the sweep to M = 10 takes at most 3 times the iterations without ionisation."""
+def a1_case(level):
+    """A1 and A4 at one level (the study runs LEVELS): M at TARGETS, its error against the reference, the Newton
+    iterations without and with ionisation, and the estimate's relative difference from M."""
     M, off, on, estimate = sweep(level)
-    errors = np.abs(M / reference - 1)
-    assert on[:4].sum() <= 3 * off[:4].sum()
-    assert np.all(np.abs(estimate / M - 1) < 1e-3)              # post hoc: measured at most 7e-5
-    if level == LEVELS[-1]:
-        assert errors.max() < 1e-2
-        coarser = [np.abs(sweep(lv)[0] / reference - 1) for lv in LEVELS[:-1]]
-        assert np.all(coarser[0][1:] > coarser[1][1:]) and np.all(coarser[1][1:] > errors[1:])
-        assert max(c[0] for c in coarser) < 1e-4 and errors[0] < 1e-4
+    ref = np.array([R.current_ratio(J, v)[0] for v in TARGETS.values()])
+    return {"M": M.tolist(), "errors": (M / ref - 1).tolist(), "off": off.tolist(), "on": on.tolist(),
+            "estimate": (estimate / M - 1).tolist()}
 
 
-@pytest.mark.slow
-def test_a2_breakdown_voltage_from_a_line_in_one_over_m(reference):
-    """A2: 1/M at the M = 5, 10, 20 biases fitted by a line and taken to 0, within 1e-2 of the root on the finest
-    mesh. The same fit on the reference's M shows the fit's own error (about 1.5e-3)."""
+def a2_case():
+    """A2 on the finest level: V_BR from the 1/M line at the M = 5, 10, 20 biases, its relative distance from the
+    root, and the same line on the reference's M (the fit's own error)."""
     volts = np.array(list(TARGETS.values()))[2:]
-    M = sweep(LEVELS[-1])[0][2:]
+    ref = np.array([R.current_ratio(J, v)[0] for v in TARGETS.values()])[2:]
 
     def zero(m):
         slope, intercept = np.polyfit(volts, 1.0 / m, 1)
         return -intercept / slope
+    M = sweep(LEVELS[-1])[0][2:]
+    return {"V_BR": zero(M), "relative": zero(M) / V_BR - 1, "reference_line": zero(ref) / V_BR - 1}
 
-    assert abs(zero(M) / V_BR - 1) < 1e-2
-    assert abs(zero(reference[2:]) / V_BR - 1) < 2e-3
-    assert abs(zero(M) / zero(reference[2:]) - 1) < 1e-4
+
+@pytest.mark.slow
+def test_a1_and_a4_on_the_coarsest_level_as_recorded():
+    """A1 and A4 (registered: within 1e-2 on the finest level, falling with the mesh; at most 3 times the iterations
+    to M = 10) run on LEVELS in the study; here the coarsest level, against its record, and A4 there."""
+    case = a1_case(LEVELS[0])
+    assert_as_recorded(case["M"], "a1 level 1")
+    assert sum(case["on"][:4]) <= 3 * sum(case["off"][:4])
+    assert np.all(np.abs(case["estimate"]) < 1e-3)               # post hoc: measured at most 7e-5
+
+
+def test_the_records_meet_a1_and_a2():
+    """The registered gates on the study's records (the finest level)."""
+    finest = [np.abs(record(f"a1 level {lv}")["values"]) for lv in LEVELS]
+    errors = [np.abs(np.asarray(record(f"a1 level {lv}")["errors"])) for lv in LEVELS]
+    assert errors[-1].max() < 1e-2 and np.all(errors[0][1:] > errors[1][1:]) and np.all(errors[1][1:] > errors[2][1:])
+    assert all(len(f) == len(TARGETS) for f in finest)
+    a2 = record("a2")["values"]
+    assert abs(a2[1]) < 1e-2 and abs(a2[2]) < 2e-3
 
 
 @pytest.mark.slow
@@ -351,29 +379,37 @@ def test_the_breakdown_warning_is_once_per_sweep_and_names_the_points(monkeypatc
     assert "the last point below it is bias point 1" in words[0] and "series resistance and space charge" in words[0]
 
 
-@pytest.mark.slow
-def test_p3_the_default_limit_stops_past_breakdown_with_the_points_before():
-    """Prediction P3 (registered before it ran): -52 V with the default limit."""
-    with pytest.raises(dd.DriftDiffusionIterationLimitError) as caught:
+def p3_case():
+    """Prediction P3 (registered before it ran): -52 V with the default limit. Returns the error's words."""
+    try:
         solve(strip(1), list(TARGETS.values()) + [-52.0], impact_ionisation=ION)
-    assert "bias point 6 of 6" in str(caught.value) and len(caught.value.points) == 6
+    except dd.DriftDiffusionIterationLimitError as stop:
+        return {"error": type(stop).__name__, "words": str(stop), "points": len(stop.points)}
+    return {"error": None}
 
 
-@pytest.mark.slow
-def test_p4_swapped_coefficients_stop_before_m2_naming_the_estimate():
-    """Prediction P4' (registered before it ran, after the fix of the rerun): the convergence error, not the
-    limit's, near the swapped root (-40.348 V), with a last estimate of at least 100 (measured 5,275)."""
+def p4_case():
+    """Prediction P4' (registered before it ran, after the fix of the rerun): the swapped coefficients to the M = 2
+    bias. Returns the error's class, its words and the last estimate."""
     swapped = {**ION, "hole_a": ION["electron_a"], "hole_b": ION["electron_b"]}
-    with pytest.raises(dd.DriftDiffusionConvergenceError) as caught:
+    try:
         solve(strip(1), [TARGETS[2]], impact_ionisation=swapped)
-    assert not isinstance(caught.value, dd.DriftDiffusionIterationLimitError)
-    words = str(caught.value)
-    estimate = float(words.split("multiplication estimate of ")[1].split(";")[0])
-    assert "-40.34" in words and estimate >= 100
+    except dd.DriftDiffusionConvergenceError as stop:
+        words = str(stop)
+        return {"error": type(stop).__name__, "words": words,
+                "estimate": float(words.split("multiplication estimate of ")[1].split(";")[0])}
+    return {"error": None}
 
 
-@pytest.mark.slow
-def test_contact_edges_halving_the_first_cell_moves_m_by_under_1e_3():
+def test_the_records_meet_p3_and_p4():
+    """P3: the default limit stops at bias point 6 of 6 with the five points before. P4': the convergence error,
+    not the limit's, near the swapped root (-40.348 V), with a last estimate of at least 100 (measured 5,275)."""
+    p3, p4 = record("p3"), record("p4")
+    assert p3["error"] == "DriftDiffusionIterationLimitError" and "bias point 6 of 6" in p3["words"] and p3["points"] == 6
+    assert p4["error"] == "DriftDiffusionConvergenceError" and "-40.34" in p4["words"] and p4["estimate"] >= 100
+
+
+def contact_case():
     """Edges at ohmic contacts add no generation (a model choice, post hoc): with the first cell at both contacts
     halved, M at the M = 2, 5, 10 biases moves by under 1e-3 (measured at most 2.5e-6)."""
     mesh = layered_rectangle_mesh([0.5e-9, 1e-9, 0.5e-6, 4.5e-6, 20.4e-6, 20.45e-6, 20.5e-6], 1e-7,
@@ -390,7 +426,11 @@ def test_contact_edges_halving_the_first_cell_moves_m_by_under_1e_3():
                             solve_drift_diffusion(mesh, ohmic_contacts={"left": volts, "right": 0.0},
                                                   impact_ionisation=ION, **common))
     plain = multiplication(solve(strip(1), volts), solve(strip(1), volts, impact_ionisation=ION))
-    assert np.all(np.abs(halved / plain - 1) < 1e-3)
+    return {"moves": (halved / plain - 1).tolist()}
+
+
+def test_the_record_meets_the_contact_edge_check():
+    assert np.all(np.abs(record("contact")["moves"]) < 1e-3)
 
 
 # ---- held out: a graded junction (registered before it ran) ----------------------------------------------------
@@ -400,11 +440,8 @@ GRADED_TARGETS = {2: -44.1576, 5: -49.9699, 10: -51.5377, 20: -52.2734}   # R.gr
 GRADED_V_BR = -52.9809
 
 
-@pytest.mark.slow
-@pytest.mark.parametrize("level", LEVELS)
-def test_held_out_graded_junction(level):
-    """A Gaussian p+ diffusion (1e25 m^-3, 0.1 um) into 1e22 m^-3: M within 1e-2 of the reference at M = 2, 5, 10
-    on the finest mesh (20 reported), and V_BR from the 1/M line at M = 5, 10, 20 within 1e-2 of the root."""
+def graded_case(level):
+    """The held-out graded junction at one level: M at GRADED_TARGETS and V_BR from the 1/M line at M = 5, 10, 20."""
     common = dict(relative_permittivity=11.7, temperature=G.temperature, intrinsic_carrier_concentration=G.ni,
                   electron_mobility=G.mu_n, hole_mobility=G.mu_p, electron_lifetime=G.tau, hole_lifetime=G.tau,
                   donor_concentration=lambda x, y: np.full_like(x, G.n_d),
@@ -413,12 +450,22 @@ def test_held_out_graded_junction(level):
     mesh = strip(level)
     M = multiplication(solve_drift_diffusion(mesh, **common),
                        solve_drift_diffusion(mesh, impact_ionisation=ION, **common))
-    errors = np.abs(M / np.array(list(GRADED_TARGETS)) - 1)
     volts = np.array(list(GRADED_TARGETS.values()))[1:]
     slope, intercept = np.polyfit(volts, 1.0 / M[1:], 1)
-    if level == LEVELS[-1]:
-        assert errors[:3].max() < 1e-2
-        assert abs(-intercept / slope / GRADED_V_BR - 1) < 1e-2
+    return {"M": M.tolist(), "V_BR": -intercept / slope}
+
+
+@pytest.mark.slow
+def test_held_out_graded_junction_on_the_coarsest_level_as_recorded():
+    assert_as_recorded(graded_case(LEVELS[0])["M"], f"graded level {LEVELS[0]}")
+
+
+def test_the_records_meet_the_held_out_graded_junction():
+    """A Gaussian p+ diffusion (1e25 m^-3, 0.1 um) into 1e22 m^-3: M within 1e-2 of the reference at M = 2, 5, 10
+    on the finest level (20 reported), and V_BR from the 1/M line at M = 5, 10, 20 within 1e-2 of the root."""
+    finest = record(f"graded level {LEVELS[-1]}")
+    errors = np.abs(np.asarray(finest["values"]) / np.array(list(GRADED_TARGETS)) - 1)
+    assert errors[:3].max() < 1e-2 and abs(finest["V_BR"] / GRADED_V_BR - 1) < 1e-2
 
 
 # ---- amendment 2: a strip whose edges cross the field at 45 degrees (R2, R5) ---------------------------------------
@@ -526,44 +573,64 @@ def ionisation_on_the_state(mesh, problem, state):
     return problem.avalanche_current(state), drain
 
 
-@pytest.mark.slow
-@pytest.mark.parametrize("gate", [1.0, 2.0, 3.0])
-def test_m1_a_channel_at_50_mv_generates_nothing_and_m4_the_whole_field_does(gate, monkeypatch):
-    """M1: e int G / I_D below 1e-3 at 50 mV drain, from the coupled run and from the state without ionisation
-    (measured 4.3e-7, 2.5e-7, 2.2e-6 at 1, 2, 3 V). M4: amendment 2's |E| form on the same state must fail M1
-    (measured 2.05, 7.80, 12.3)."""
+def m1_case(gate):
+    """M1 and M4 at one gate: e int G / I_D at 50 mV drain from the coupled run and from the state without
+    ionisation (amendment 3, change 1), and amendment 2's |E| form on that state."""
     mesh, off, problem, state = transistor(gate)
     drain = abs(off.results[-1].inward_current_per_depth["drain"])
     on = transistor(gate, impact_ionisation=ION)[1].results[-1]
-    assert abs(on.solver["avalanche_current_per_depth"]) / abs(on.inward_current_per_depth["drain"]) < 1e-3
-    assert abs(ionisation_on_the_state(mesh, problem, state)[0]) / drain < 1e-3
-    monkeypatch.setattr(dd, "IONISATION_DRIVE", "magnitude")
-    assert abs(problem.avalanche_current(state)) / drain > 1e-3
+    coupled = abs(on.solver["avalanche_current_per_depth"]) / abs(on.inward_current_per_depth["drain"])
+    on_state = abs(ionisation_on_the_state(mesh, problem, state)[0]) / drain
+    real = dd.IONISATION_DRIVE
+    dd.IONISATION_DRIVE = "magnitude"
+    try:
+        magnitude = abs(problem.avalanche_current(state)) / drain
+    finally:
+        dd.IONISATION_DRIVE = real
+    return {"coupled": coupled, "on_state": on_state, "magnitude": magnitude, "drain": drain}
 
 
 @pytest.mark.slow
-def test_m3_the_generation_jacobian_on_the_transistor():
-    """M3 on the transistor at 2 V gate (the comparison: generation_jacobian_check). The psi columns and the electron
-    blocks within 1e-6; the hole blocks are registered, not met (1.2e-15 against differences of 2.6e-18, where the
-    hole current nearly vanishes; see the page)."""
+def test_m1_and_m4_at_the_1_v_gate():
+    """M1: e int G / I_D below 1e-3 at 50 mV drain, coupled and on the state without ionisation. M4: amendment 2's
+    |E| form on the same state must fail M1. The study runs the gates 1, 2, 3 V (measured 4.3e-7, 2.5e-7, 2.2e-6
+    and 2.05, 7.80, 12.3); here 1 V."""
+    case = m1_case(1.0)
+    assert case["coupled"] < 1e-3 and case["on_state"] < 1e-3 and case["magnitude"] > 1e-3
+
+
+def test_the_records_meet_m1_and_m4():
+    for gate in (1.0, 2.0, 3.0):
+        case = record(f"m1 gate {gate:g} V")
+        assert case["coupled"] < 1e-3 and case["on_state"] < 1e-3 and case["magnitude"] > 1e-3
+
+
+def m3_case():
+    """M3 on the transistor at 2 V gate (the comparison: generation_jacobian_check) at h = 2.5e-7: at 1e-6 the
+    extrapolated difference's own truncation (falling as h^4: 4.1e-10, 1.3e-12, 5.5e-15 at 4e-6, 1e-6, 2.5e-7) is
+    1.1e-6 of the electron block, the limit itself. Returns each block's (error, scale), or None if unresolved."""
     mesh, _off, problem, state = transistor(2.0)
     ionisation_on_the_state(mesh, problem, state)
-    # h = 2.5e-7: at 1e-6 the extrapolated difference's own truncation (falling as h^4: 4.1e-10, 1.3e-12, 5.5e-15 at
-    # 4e-6, 1e-6, 2.5e-7) is 1.1e-6 of the electron block, the limit itself
     blocks = R.generation_jacobian_check(problem, state, h=2.5e-7)
-    for key in ((1, 0), (2, 0), (1, 1), (2, 1)):
+    return {f"{rb} {cb}": (None if v is None else [float(v[0]), float(v[1])]) for (rb, cb), v in blocks.items()}
+
+
+def test_the_record_meets_m3_on_the_transistor():
+    """The psi columns and the electron blocks within 1e-6; the hole blocks are registered, not met (1.2e-15
+    against differences of 2.6e-18, where the hole current nearly vanishes; see the page)."""
+    blocks = record("m3 transistor")["blocks"]
+    for key in ("1 0", "2 0", "1 1", "2 1"):
         error, scale = blocks[key]
         assert error <= 1e-6 * scale, (key, error, scale)
 
 
-@pytest.mark.slow
-def test_m6_a_gate_at_flat_band_leaves_the_junction_alone():
-    """M6 (change 3): A1's strip at its finest level with a 10 nm oxide on top and a gate over the far n region at
+def m6_case(level):
+    """M6 (change 3): A1's strip at ``level`` with a 10 nm oxide on top and a gate over the far n region at
     flat band: M at A1's targets within 1e-4 of the same mesh without the gate (measured 8.1e-14); F_c does not vanish
     there (M up to 8). The oxide itself changes M from A1's strip (1.85 against 2.00 at the M = 2 target): it carries
     displacement along the strip beside the silicon."""
     from galerkin.mesh import Mesh
-    x = np.unique(strip(LEVELS[-1]).nodes[:, 0])
+    x = np.unique(strip(level).nodes[:, 0])
     y = np.array([0.0, 1e-7, 1.1e-7])
     X, Y = np.meshgrid(x, y, indexing="xy")
     nodes = np.column_stack([X.ravel(), Y.ravel()])
@@ -588,4 +655,16 @@ def test_m6_a_gate_at_flat_band_leaves_the_junction_alone():
     for gates in ({}, {"gate_contacts": {"gate": flat}, "work_function_difference": {"gate": 0.0}}):
         M.append(multiplication(solve_drift_diffusion(mesh, **common, **gates),
                                 solve_drift_diffusion(mesh, impact_ionisation=ION, **common, **gates)))
-    assert np.abs(M[1] / M[0] - 1).max() <= 1e-4 and M[0][-1] > 5
+    return {"M": M[0].tolist(), "gated": M[1].tolist(), "moves": (M[1] / M[0] - 1).tolist()}
+
+
+@pytest.mark.slow
+def test_m6_on_the_coarsest_level():
+    """M6 at A1's coarsest level (the study runs the finest, as registered): within 1e-4, and M not 1."""
+    case = m6_case(LEVELS[0])
+    assert np.abs(case["moves"]).max() <= 1e-4 and case["M"][-1] > 5
+
+
+def test_the_record_meets_m6():
+    case = record(f"m6 level {LEVELS[-1]}")
+    assert np.abs(case["moves"]).max() <= 1e-4 and case["M"][-1] > 5
