@@ -50,6 +50,11 @@ CONSTANTS = MappingProxyType({
 
 _G_FLOOR = 1e-3                 # the floor of g where the model divides by it, relative to the element's largest |g|
 _CFL_FACTOR = 1.5               # the pseudo time step grows by this factor where the momentum residual stays the same
+_REJECT = 2.0                   # a step that raises the residual by more than this is undone: at 10 (galerkin.rans) the separated flow behind a
+                                # step grew several times in a row and was lost, at 2 and at 3 it converges to the same flow
+_ADVICE = (". The iteration depends on its start. Give initial_velocity, initial_turbulent_kinetic_energy and "
+           "initial_specific_dissipation_rate from the Spalart-Allmaras flow on the same mesh, as start_from in "
+           "docs/packages/galerkin/rans_sst.md#start does. If it started so, refine the mesh at the leading edge and at corners")
 _DAMPED_RESIDUAL = 1e-2         # the normalized residual below which the damping of the k equation falls in proportion to it
 _PART, _WORKERS = 128, 1        # rows of a Jacobian evaluated together, and threads for them (the result is the same)
 _CAPTURING = 1.0                # the coefficient of the discontinuity capturing of k and g across the flow
@@ -661,7 +666,7 @@ def _solve(mesh, mass_density, dynamic_viscosity, wall_tags, prescribed_velocity
     x[held] = np.concatenate([*problem.held_u_values, problem.held_k_values, problem.held_g_values])
     x, history = _common.march(problem, x, held, label="RANS-SST", max_steps=max_steps,
                               stokes_start=initial_velocity is None and start is None, growth=_CFL_FACTOR,
-                              watch_scalars=True)
+                              watch_scalars=True, reject=_REJECT, advice=_ADVICE)
     return _result(problem, x, history, wall_tags, characteristic_velocity, stacklevel + 1)
 
 

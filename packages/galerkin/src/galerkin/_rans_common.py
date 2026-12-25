@@ -667,12 +667,13 @@ def positive_scalar(value, name):
     return v
 
 
-def march(problem, x, held, *, label, max_steps, stokes_start, growth=1.0, watch_scalars=False):
+def march(problem, x, held, *, label, max_steps, stokes_start, growth=1.0, watch_scalars=False, reject=REJECT, advice=""):
     """(unknowns, residual history) of the pseudo-transient Newton iteration from ``x`` (from the Stokes flow of the held
     velocities with ``stokes_start``). The unknowns are u, v (N + E each), p (N), the scalar transport fields of the
     problem (N + E each, starting at 2 (N + E) + N) and, with a gauge, its multiplier; ``held`` are the given ones.
     ``growth`` is the factor of the pseudo time step at an unchanged residual; ``watch_scalars`` lets the scalars' residuals
-    control that step too, each over its largest term at the first assembly."""
+    control that step too, each over its largest term at the first assembly. A step that raises the controlling residual by more
+    than ``reject`` is undone. ``advice`` ends the text of the error."""
     n1, n2, rho = problem.n1, problem.n2, problem.rho
     size = len(x)
     base = size - (1 if problem.gauge else 0)
@@ -828,9 +829,9 @@ def march(problem, x, held, *, label, max_steps, stokes_start, growth=1.0, watch
         R, scale = assemble(x)
         res = normalized(R, scale)
         control = control_norm(R, scale)
-        if not (np.isfinite(res) and np.isfinite(control)) or (previous is not None and control > REJECT * previous):
+        if not (np.isfinite(res) and np.isfinite(control)) or (previous is not None and control > reject * previous):
             if saved is None:
-                raise RansConvergenceError(f"the {label} residual is not finite at step {step}", history + [res])
+                raise RansConvergenceError(f"the {label} residual is not finite at step {step}{advice}", history + [res])
             history.append(res)
             x = saved.copy()
             cfl = max(cfl / 10.0, CFL_FLOOR)
@@ -845,7 +846,7 @@ def march(problem, x, held, *, label, max_steps, stokes_start, growth=1.0, watch
             break
         if step == max_steps:
             raise RansConvergenceError(f"the {label} iteration did not reach {TOLERANCE:g} in {max_steps} steps "
-                                       f"(last residual {res:.3e})", history)
+                                       f"(last residual {res:.3e}){advice}", history)
         Je = problem.jacobian(x[dofs])
         J = sp.csr_matrix((Je.ravel(), (cell_rows, cell_cols)), (size, size))
         if CIP_GAMMA:

@@ -166,7 +166,11 @@ def centre_velocity(result):
     return float(result.velocity[:len(nodes)][nodes[:, 1] > 1 - 1e-9, 0].mean())
 
 
-def short_channel(length=1.0, time=1.0, mass=1.0):
+def short_inflow(x, y):
+    return np.stack([np.minimum(1.0, 8 * y), 0 * y], axis=-1)
+
+
+def short_channel(length=1.0, time=1.0, mass=1.0, start=None, max_steps=400):
     """A plug inflow into a channel of 2 x 0.5 with a wall below and a symmetry line above, rho 998 and nu 1e-3, on 6 x 6 cells."""
     base = rectangle_mesh(2.0, 0.5, 6, 6)
     mesh = Mesh(np.asarray(base.nodes) * length, base.triangles, base.boundary, base.boundary_edges)
@@ -178,4 +182,5 @@ def short_channel(length=1.0, time=1.0, mass=1.0):
         mesh, mass_density=density, dynamic_viscosity=density * nu, wall_tags="bottom",
         prescribed_velocity={"left": profile, "top": (None, 0.0)},
         prescribed_turbulent_kinetic_energy={"left": lambda x, y: 2.0**-8 * speed**2 * np.minimum(1.0, 4 * y / (0.5 * length))**2},
-        prescribed_specific_dissipation_rate={"left": 4.0 / time}, initial_velocity=(speed, 0.0))
+        prescribed_specific_dissipation_rate={"left": 4.0 / time}, max_steps=max_steps,
+        **(start or {"initial_velocity": (speed, 0.0)}))

@@ -1,11 +1,15 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
 """The k-omega SST solver of galerkin.rans_sst: manufactured solutions, a periodic channel against a 1D reference, units, refusals."""
+import re
+from pathlib import Path
+
 import numpy as np
 import pytest
 
 import rans_sst_solver_cases as sc
 from galerkin import rans_sst
+from galerkin.rans import solve_rans_spalart_allmaras_2d
 from galerkin.mesh import rectangle_mesh
 
 pytestmark = pytest.mark.filterwarnings("ignore::galerkin.rans.RansExperimentalWarning")
@@ -60,6 +64,28 @@ def test_the_velocity_does_not_depend_on_the_density_at_the_same_viscosity_nu():
     for name in ("velocity", "turbulent_kinetic_energy", "inverse_root_dissipation_rate"):
         a, b = getattr(heavy, name), getattr(light, name)
         assert np.max(np.abs(a - b)) <= 1e-8 * np.max(np.abs(a)), name
+
+
+def test_the_documented_start_leads_to_the_same_flow():
+    """``start_from`` of docs/packages/galerkin/rans_sst.md, as it stands on the page."""
+    page = Path(__file__).resolve().parents[2] / "docs/packages/galerkin/rans_sst.md"
+    code = next(block for block in re.findall(r"```python\n(.*?)```", page.read_text(encoding="utf-8"), re.S) if "def start_from" in block)
+    names = {}
+    exec(compile(code, str(page), "exec"), names)
+    base = sc.short_channel()
+    nu = 2.0**-10
+    turbulent = solve_rans_spalart_allmaras_2d(
+        base.mesh, mass_density=998.0, dynamic_viscosity=998.0 * nu, wall_tags="bottom", initial_velocity=(1.0, 0.0),
+        prescribed_velocity={"left": sc.short_inflow, "top": (None, 0.0)},
+        prescribed_spalart_allmaras_working_variable={"left": lambda x, y: 3 * nu * np.minimum(1.0, 8 * y)})
+    again = sc.short_channel(start=names["start_from"](turbulent, nu, "bottom", 2.0**-8, 4.0))
+    assert np.max(np.abs(again.velocity - base.velocity)) < 1e-6
+    assert np.max(np.abs(again.turbulent_kinetic_energy - base.turbulent_kinetic_energy)) < 1e-6 * base.turbulent_kinetic_energy.max()
+
+
+def test_an_iteration_that_fails_names_a_start():
+    with pytest.raises(rans_sst.RansConvergenceError, match="did not reach 1e-08 in 1 steps.*depends on its start.*rans_sst.md#start"):
+        sc.short_channel(max_steps=1)
 
 
 def test_walls_and_the_result():

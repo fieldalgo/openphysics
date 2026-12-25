@@ -62,10 +62,43 @@ Three things are particular to k and g:
   edge of a boundary layer and vanishes as h³ on smooth solutions.
 - A negative k is allowed at points and is reported (`minimum_k_ratio`). The production and the eddy viscosity use max(k, 0).
 
-The iteration is Newton's with pseudo-time steps, as in `galerkin.rans`, controlled by the residuals of the momentum, k and g. It raises
-`RansConvergenceError` when the normalized residual does not reach 1e-8. **A poor start can fail.** The plates below start from the Spalart–Allmaras flow on the
-same mesh; from uniform flow, or from a coarser SST flow, they diverged at the leading edge. The public call takes `initial_velocity`,
-`initial_turbulent_kinetic_energy` and `initial_specific_dissipation_rate`.
+The iteration is Newton's with pseudo-time steps, as in `galerkin.rans`, controlled by the residuals of the momentum, k and g. A step that more than doubles them is undone. It raises
+`RansConvergenceError` when the normalized residual does not reach 1e-8.
+
+## Start
+
+**The iteration depends on its start; a poor one fails.** Solve the Spalart–Allmaras flow on the same mesh first, and start from it:
+
+```python
+import numpy as np
+from galerkin.rans import wall_distance
+
+def start_from(flow, nu, wall_tags, k_least, omega_least):
+    """Initial fields for the k-omega SST solver from a Spalart-Allmaras flow (nu: the kinematic viscosity)."""
+    def at(x, y):
+        return np.stack([np.ravel(x), np.ravel(y)], axis=1)
+
+    def fields(x, y):
+        nt = np.maximum(flow.evaluate(at(x, y))["spalart_allmaras_working_variable"], 0.0)
+        eddy = nt * (nt / nu)**3 / ((nt / nu)**3 + 7.1**3)                    # nu_t of the Spalart-Allmaras model
+        d = np.maximum(wall_distance(flow.mesh, wall_tags, at(x, y)), 1e-12)
+        k = k_least + np.maximum(eddy - nu, 0.0)**2 / (0.05 * d**2)           # as in the logarithmic layer: 0.05 = 0.3 kappa^2
+        omega = omega_least + (eddy / 0.05 + 80 * nu) / d**2
+        return k.reshape(np.shape(x)), omega.reshape(np.shape(x))
+
+    return {"initial_velocity": lambda x, y: flow.evaluate(at(x, y))["velocity"].reshape(*np.shape(x), 2),
+            "initial_turbulent_kinetic_energy": lambda x, y: fields(x, y)[0],
+            "initial_specific_dissipation_rate": lambda x, y: fields(x, y)[1]}
+```
+
+```python
+turbulent = solve_rans_spalart_allmaras_2d(mesh, ..., prescribed_spalart_allmaras_working_variable={"inflow": 3 * nu})
+flow = solve_rans_k_omega_sst_2d(mesh, ..., **start_from(turbulent, nu, "wall", 0.015, 100.0))
+```
+
+`k_least` and `omega_least` are the inflow's values. With this start the plates P1 and P2 below converge and so does the coarsest mesh of a backward-facing step. From uniform flow the plate
+diverged at the leading edge. On a flat plate the place where turbulence sets in can differ between starts on a coarse mesh: P1 has two solutions, whose c_f(0.97) differ by 0.05 %. P2 gave one
+solution from three starts.
 
 ## Result
 
@@ -78,7 +111,7 @@ working variable, and three checks:
 
 ## Validation
 
-The criteria were registered before the solver was written, with twelve dated supplements; the supplements changed the method, never a bound.
+The criteria were registered before the solver was written, with fourteen dated supplements; the supplements changed the method, never a bound.
 
 Measured on Linux in double precision. The plate is TMR's at Re = 5e6 per unit length: P1, P2 and P3 have 2048, 8192 and 32,768 triangles and a largest y⁺ of the first vertex of 4.5, 2.6 and 1.5.
 
@@ -90,9 +123,9 @@ Measured on Linux in double precision. The plate is TMR's at Re = 5e6 per unit l
 | C1 and C2, channel strip open at both ends, Re_τ 1000 and 5200, n = 64: bulk and centre velocity and largest k against 1D | 0.3 % | Re_τ 1000: +0.65 % or +2.20 % by the direction of the diagonals; Re_τ 5200: n = 16 did not converge | registered, not met |
 | C1p, C2p, the same strip, periodic (added after C1) | 0.3 % | bulk +0.014 %, centre +0.013 %, k within 0.01 %; last change 0.10 % | met |
 | U1, P1 in units × 2^±10 (length, time, mass) | same steps; 1e-10 | same steps, bit-identical (two earlier versions: 2.0e-9 and 2.3e-9) | met |
-| U2, P1 in units × 10^±3 | same steps; 1e-8 | mass within 7.6e-9 in 56 steps; length and time up to 3.0e-6 in 56 to 65 steps for 56 | registered, not met |
+| U2, P1 in units × 10^±3 | same steps; 1e-8 | mass within 7.6e-9 in 56 steps; length and time up to 3.0e-6 in 56 to 65 steps for 56 (with the step control before the last supplement) | registered, not met |
 | U3, P1 at ρ = 998 and 1.2, the same ν | 1e-8 | 5.1e-9 | met |
-| N1, every plate solve converges | residual ≤ 1e-8 | 3.6e-10, 2.1e-13, 8.7e-10 in 56, 22, 26 steps, from suitable starts (see below) | met |
+| N1, every plate solve converges | residual ≤ 1e-8 | 2.1e-13 to 5.4e-9 in 54, 22, 26 steps, from suitable starts (see below) | met |
 | N2, two runs of P1 | bit-identical | bit-identical | met |
 | T1, P3: c_f(0.97) against 2.722e-3 | 2 % | 2.7067e-3, −0.56 % (P1 −5.30 %, P2 −1.51 %) | met |
 | T1b, P3: c_f at 0.5, 1.5, 1.9 against CFL3D | 4 % | +0.37, +0.59, +2.13 % | met |
@@ -105,11 +138,11 @@ Measured on Linux in double precision. The plate is TMR's at Re = 5e6 per unit l
 | S0, the Spalart–Allmaras solver's results | unchanged | bit-identical in 5 cases | met |
 
 **What the misses mean.** C1: the registered strip gives no profile where the flow enters, so its answer is not determined; the periodic strip was added and C1 stays as it is; no further step is planned. U2: the iteration takes another path in units that
-are not powers of two, and the fields then agree to the tolerance of the solve only. Next step: register P1 with a residual of 1e-11. T6: the P2 field of k undershoots at the sharp outer edge of the layer; the undershoot falls with the mesh and does not enter the
-eddy viscosity. Next step: register a transport scheme for k that keeps it positive.
+are not powers of two, and the fields then agree to the tolerance of the solve only. Next step: register P1 with a residual of 1e-11. T6: the P2 field of k undershoots at the sharp outer edge of the layer (where u is within 1 % of the free stream), from x = 0.01 to the outflow, largest at x below 0.4;
+not at the leading edge. The undershoot falls with the mesh and does not enter the eddy viscosity. Raising every nodal k of P2 to the inflow's value and solving the flow again with it changes c_f by less than 0.001 %. Next step: register a transport scheme for k that keeps it positive.
 
-**The start matters.** From the Spalart–Allmaras flow with ω = S/0.3 up to the leading edge, P1 and P2 converge and P3 does not; with ω at its inflow value for x < 0.01, P2 converges to the same solution (c_f within 3e-7),
-P3 converges and P1 does not. The model's equations have not changed between these runs, only the start.
+**The starts of these plates** are not the one of [Start](#start), which came later and has not been tried on P3. They take k = ν_t S/0.3 and ω = S/0.3 from the Spalart–Allmaras flow. With ω = S/0.3 up to the leading edge, P1 and P2
+converge and P3 does not; with ω at its inflow value for x < 0.01, P2 converges to the same solution (c_f within 3e-7), P3 converges and P1 does not.
 
 **The gradient-jump penalty is needed.** Without it the plate P2 takes 65 steps in place of 22 and c_f scatters about a smooth curve by 1.54 % (rms) in place of 0.29 %.
 
@@ -122,5 +155,5 @@ On the backward-facing step they differ by 3 % in the reattachment length (6.54 
 - Steady, planar, fully turbulent flow; no transition model, wall functions, roughness, heat or compressibility. The transition point on a plate is a
   numerical result and not a prediction.
 - The wall is resolved: the first vertex belongs below y⁺ = 1. Above 5 a `RansResolutionWarning` is given.
-- The backward-facing step was registered behind a gate (N1, T1 and T4 on the plate). The gate is open; the step has not been computed yet.
+- The backward-facing step was registered behind a gate (N1, T1 and T4 on the plate). The gate is open. The coarsest of its three registered meshes has converged; the finer ones are being computed, so nothing is claimed for that flow yet.
 - Measured on Linux only. P3 took 2 hours and 10.4 GB on one core, after 3 hours for the Spalart–Allmaras flow it starts from.

@@ -2020,7 +2020,7 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "the registered strip gives no profile where the flow enters, so its answer is not determined"
   - **Next action:** "no further step is planned"
   - **Impact:** 2D RANS with the k-omega SST model: not established: "channel strip open at both ends"
-- **Item** ([Validation](../packages/galerkin/rans_sst.md#validation)): Check: U2, P1 in units × 10^±3; Registered bound: same steps; 1e-8; Measured: mass within 7.6e-9 in 56 steps; length and time up to 3.0e-6 in 56 to 65 steps for 56; Verdict: registered, not met
+- **Item** ([Validation](../packages/galerkin/rans_sst.md#validation)): Check: U2, P1 in units × 10^±3; Registered bound: same steps; 1e-8; Measured: mass within 7.6e-9 in 56 steps; length and time up to 3.0e-6 in 56 to 65 steps for 56 (with the step control before the last supplement); Verdict: registered, not met
   - **Cause:** "the iteration takes another path in units that"
   - **Next action:** "Next step: register P1 with a residual of 1e-11"
   - **Impact:** 2D RANS with the k-omega SST model: not established: "P1 in units × 10^±3"
