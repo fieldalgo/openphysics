@@ -1744,9 +1744,9 @@ model that runs at 1 can be refused at 2. Both are known before meshing:
   memory coefficients are unchanged, and the time's are 0.379 s for the structure (0.282 in version 12) and 0.298 s
   for steady heat (0.169): the largest of 30 public parts of up to 402,249 tetrahedra, each measured alone on four
   cores (`tests/simcase/data/cad_time_public_parts.json`); the small parts they were fitted on before need less. No
-  part's estimate reaches the 900 s of the warning. **Two of the 30 parts are not foreseen by their size**: the first-order
-  structure of NIST FTC-07 took 545 s and that of STC-07 622 s, 3.8 and 4.0 times the line at their mesh, and no
-  warning comes. Transient heat and electric keep the values of the small parts. The memory limit and its refusals are version 12's.
+  part's estimate reaches the 900 s of the warning. The longest
+  first-order structures are NIST FTC-07's, 107 s, and STC-07's, 152 s (545 and 622 s before a system whose iteration
+  stalls was factored). Transient heat and electric keep the values of the small parts. The memory limit and its refusals are version 12's.
 - **A system that is not solved.** Where the iteration is not accepted and a factorization would not fit the
   memory limit (section 15.4), the run is refused with `CAD_STRUCTURE` `reason` `unsolved`, `params`
   `{"reason", "unknowns", "factor_mb", "limit_mb", "preconditioner", "element_order"}` (`factor_mb` the
@@ -2497,10 +2497,44 @@ mesh route, which has none.
 The estimate route (version 12 section 8) names the count its figures scale: on one mesh, and for a study that lists
 its bodies, its answer adds `counted`, the expected tetrahedra before the factor (rounded up, with a curved study's
 factor of section 17), and `margin`, `ESTIMATE_FACTOR`, after `time_s` and `coupling`. A run on several meshes gives
-neither. Studio adds "They are 1.86 times the count before meshing, about N tetrahedra (the safety factor)." Where
+neither.
+
+**The time, and a first-order structure's memory, are for 1.2 times the count.** A study that solves each of its parts
+once, on one mesh, has its `time_s` taken at `cad_limits.TIME_FACTOR`, 1.2, in place of 1.86, and the answer adds
+`time_margin` after `margin`. 1.2 is the spread of about 20 % between two runs of one part (section 15.6). On 30 public
+parts, at first order, every run took less than this time, at most 0.86 of the line at the count itself; at second order 12
+public parts took at most 1.16 times that line. Where such a
+study has a first-order structure, alone or after its heat, that structure's memory is taken at
+`FIRST_ORDER_MEMORY_FACTOR`, 1.2, in `memory_mb` and in the refusal before meshing (version 12 section 8), and the answer
+adds `memory_margin` after `time_margin`. The advice beside it (`memory_advice_mb` and its two paths, version 14 section 9)
+takes that structure at 1.2 as well, so that the two are compared at one count. The heat beside it, a second-order structure, a heat or electric run, a coupled loop and
+a run on several meshes keep 1.86 for their memory; the last two keep it for their time too. The element limit, the memory limit, the
+tetrahedra and the nodes are unchanged, and so is the refusal after meshing, which reads the mesh itself.
+
+**This margin never stops a first-order structure within its element limit before meshing**: at the default 8,192 MB the memory would refuse it from about
+740,000 counted tetrahedra, and the element limit is 600,000 (with 1.86 it was refused from about 477,000). Five runs that
+were refused so now start, and all finish. One at a time on four cores:
+
+| NIST part | counted | mesh | expected at 1.86 | at 1.2 | peak | time |
+|---|---|---|---|---|---|---|
+| FTC-07, diagonal / 60 | 538,848 | 583,819 | 9,227 MB | 6,005 MB | 4,091 MB | 141 s |
+| CTC-02 rc, diagonal / 20, curve tolerance 0.2 mm | 527,799 | 441,649 | 9,041 MB | 5,884 MB | 2,274 MB | 89 s |
+| the same, thermo-structural | 527,799 | 441,649 | 9,041 MB | 5,884 MB | 1,520 MB | 250 s |
+| CTC-04 rd, diagonal / 20, curve tolerance 0.12 mm | 514,491 | 590,891 | 8,816 MB | 5,740 MB | 3,212 MB | 102 s |
+| the same, thermo-structural | 514,491 | 590,891 | 8,816 MB | 5,740 MB | 3,320 MB | 130 s |
+
+Such a run is stopped in three places: before meshing by the element limit, after meshing by the memory model at the mesh's own
+count, and during the solve by the watchdog, which ends a run that passes the memory limit and says so
+(`CAD_RESULT_LIMIT` `memory`, with the limit and the peak). The factor does not cover a count that is far too low, as of a body round
+others (section 21.3); the later two do.
+
+Studio adds "They are 1.86 times the count before meshing, about N tetrahedra (the safety factor)." With `time_margin` it says
+"The tetrahedra, nodes and memory are 1.86 times the count before meshing, about N tetrahedra (the safety factor); the time
+is for 1.2 times it.", and with `memory_margin` "The tetrahedra and nodes are 1.86 times …; the time is for 1.2 times it,
+the memory for 1.2." Where
 the mesh form shows a mesh at the run's settings, the estimate also says "This model's mesh at these settings has N
 tetrahedra and M nodes (Generate tetrahedra); a run meshes it the same way. The figures above, and what they refuse,
-are the estimate's." What the estimate refuses is unchanged.
+are the estimate's."
 
 ### 21.3 How the tetrahedra are counted
 
