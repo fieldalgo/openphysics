@@ -2809,7 +2809,7 @@ refused" line names the size to try, with a button that types it into the size f
 
 ### 21.5 A smaller size to try, where thin triangles come from the size
 
-**Status: built in the server; Studio's own words do not say it yet.** On a thin wall's large flat face whose rim is divided finely, the
+**Status: built in the server and in Studio, whose words for the `sliver` refusal and the time-out add the same sentence.** On a thin wall's large flat face whose rim is divided finely, the
 sampling joins the rim to a lattice as coarse as the target size by fans of thin triangles, and the tetrahedra on them come out nearly
 flat. Three public parts are refused for it (`CAD_MESH_QUALITY` `reason` `sliver`) at a tenth of their diagonal, and mesh at a
 twentieth. The refusal said to try another curve tolerance or mesh size; it now also says which way.
