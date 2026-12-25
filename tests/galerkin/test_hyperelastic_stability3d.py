@@ -50,27 +50,49 @@ def test_the_count_is_that_of_the_eigenvalues():
     for n in (1, 7, 60, 200):
         a = sparse.random(n, n, min(1.0, 4/n), random_state=rng, data_rvs=rng.standard_normal)
         a = (a + a.T + sparse.diags(rng.normal(0.5, 1.0, n))).tocsc()
-        expected = int((np.linalg.eigvalsh(a.toarray()) < 0).sum())
+        expected = int((np.linalg.eigvalsh(a.toarray()) < 0).sum()), ""
         assert _inertia.negative_eigenvalues(a) == expected
         assert _inertia.negative_eigenvalues(a, rng.permutation(n)) == expected
-    assert _inertia.negative_eigenvalues(sparse.csc_matrix((0, 0))) == 0
+    assert _inertia.negative_eigenvalues(sparse.csc_matrix((0, 0))) == (0, "")
 
 
-def test_a_matrix_singular_but_for_rounding_is_not_called_indefinite():
+def test_a_matrix_singular_but_for_rounding_gets_no_sign():
     n = 50
     chain = sparse.diags([-np.ones(n - 1), np.r_[1.0, np.full(n - 2, 2.0), 1.0], -np.ones(n - 1)], [-1, 0, 1]).tocsc()
-    for change in (0.0, -1e-13, 1e-13):
-        assert _inertia.negative_eigenvalues(chain + change*sparse.eye(n, format="csc")) == 0
-    assert _inertia.negative_eigenvalues(chain - 1e-6*sparse.eye(n, format="csc")) == 1
+    unit = sparse.eye(n, format="csc")
+    for change in (0.0, -1e-15, 1e-15):
+        assert _inertia.negative_eigenvalues((chain + change*unit).tocsc()) == (None, _inertia.CRITICAL)
+    assert _inertia.negative_eigenvalues((chain - 1e-12*unit).tocsc()) == (1, "")
+    assert _inertia.negative_eigenvalues((chain + 1e-12*unit).tocsc()) == (0, "")
+
+
+def test_a_very_slender_bar_is_told():
+    """The eigenvalue of a buckling mode falls with the fourth power of the slenderness: 1e-11 of the diagonal here."""
+    euler = np.pi**2/3/300**2
+    for part, modes in ((0.9, 0), (1.2, 2)):
+        solved, told = _pressed_column(part*euler, length=300.0, cells=(1, 1, 16))
+        assert solved.unstable_modes == modes and bool(told) is bool(modes)
+
+
+def test_every_call_warns_at_its_own_line():
+    """Python shows the same words once for each line: a warning placed inside galerkin would be shown once a session."""
+    mesh = QuadraticMesh3D.from_mesh(box_mesh(1.0, 1.0, 3.0, 2, 2, 6))
+    z = np.asarray(mesh.nodes)[:, 2]
+    held = {(int(n), c): 0.0 for n in np.flatnonzero((z < 1e-12) | (z > 3 - 1e-12)) for c in range(3)}
+    held.update({(int(n), 2): -0.9 for n in np.flatnonzero(z > 3 - 1e-12)})
+    for solve in (hyper.solve_neo_hookean_3d, hyper.solve_hyperelastic_3d):
+        with pytest.warns(hyper.UnstableEquilibriumWarning) as caught:
+            solve(mesh, youngs_modulus=1e6, poisson_ratio=0.3, prescribed_displacement=held, load_steps=4)
+        assert caught[0].filename == __file__
 
 
 def test_a_count_without_the_memory_or_the_accuracy_is_none(monkeypatch):
     # without pivoting by size the first pivot, 1e-14, ruins the factor
-    assert _inertia.negative_eigenvalues(sparse.csc_matrix([[1e-14, 1.0], [1.0, 1.0]]), np.arange(2)) is None
+    assert _inertia.negative_eigenvalues(sparse.csc_matrix([[1e-14, 1.0], [1.0, 1.0]]), np.arange(2))[0] is None
     monkeypatch.setattr(_inertia, "_room", lambda size: False)
-    assert _inertia.negative_eigenvalues(sparse.eye(4, format="csc")) is None
+    assert _inertia.negative_eigenvalues(sparse.eye(4, format="csc")) == (None, _inertia.MEMORY)
     solved, told = _pressed_column(0.30)
-    assert solved.unstable_modes is None and not told
+    assert solved.unstable_modes is None and solved.stability_unknown == _inertia.MEMORY and not told
 
 
 def test_check_stability_is_true_or_false():

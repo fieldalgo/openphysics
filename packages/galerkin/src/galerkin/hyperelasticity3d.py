@@ -94,8 +94,9 @@ class NeoHookean3DResult(ResultSurface):
 
     unstable_modes is the number of independent small motions of the free nodes, with the supports and prescribed
     displacements held, that lower the potential energy at load factor 1: the negative eigenvalues of the tangent
-    stiffness. 0 is a stable equilibrium of this mesh. None says that the stability was not checked: check_stability
-    was False, the memory did not suffice, or the factor was not accurate enough to tell.
+    stiffness. 0 is a stable equilibrium of this mesh. None says that the stability is not known, and stability_unknown
+    says why: check_stability was False, the memory did not suffice, the factor was not accurate enough, or the state is
+    within rounding of a critical load.
     """
 
     displacement: np.ndarray
@@ -116,6 +117,7 @@ class NeoHookean3DResult(ResultSurface):
     line_search_history: tuple
     stopping_correction_history: tuple = ()
     unstable_modes: int | None = None
+    stability_unknown: str = ""
 
     BASIS = "3d"
     UNITS = MappingProxyType({
@@ -633,7 +635,7 @@ class _Newton:
         return splu(block) if lu is None else lu
 
     def unstable_modes(self, u):
-        """The negative eigenvalues of the free block of the tangent at ``u``, or None (``_inertia``)."""
+        """(the negative eigenvalues of the free block of the tangent at ``u``, ""), or (None, why) (``_inertia``)."""
         block = self.solid.internal(u, tangent=True)[2][self.free][:, self.free].tocsc()
         return negative_eigenvalues(block, self.dissected.order)
 
@@ -718,11 +720,11 @@ def solve_neo_hookean_3d(mesh, *, youngs_modulus, poisson_ratio, prescribed_disp
 
     ``solve_hyperelastic_3d`` with its default model; see that function for every argument.
     """
-    return solve_hyperelastic_3d(mesh, youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio,
-                                 prescribed_displacement=prescribed_displacement,
-                                 body_force_density=body_force_density, traction=traction, load_steps=load_steps,
-                                 relative_tolerance=relative_tolerance, iteration_limit=iteration_limit,
-                                 check_stability=check_stability)
+    return _solve(mesh, youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio,
+                  prescribed_displacement=prescribed_displacement,
+                  body_force_density=body_force_density, traction=traction, load_steps=load_steps,
+                  relative_tolerance=relative_tolerance, iteration_limit=iteration_limit,
+                  check_stability=check_stability)
 
 
 def _nodal_load(mesh, force):
@@ -802,6 +804,15 @@ def solve_hyperelastic_3d(mesh, *, youngs_modulus, poisson_ratio, prescribed_dis
     incompressible formulation and path following through limit points are outside this solver.
     JAX and PyTorch values are refused (TypeError).
     """
+    return _solve(mesh, youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio,
+                  prescribed_displacement=prescribed_displacement, model=model, body_force_density=body_force_density,
+                  traction=traction, load_steps=load_steps, relative_tolerance=relative_tolerance,
+                  iteration_limit=iteration_limit, force=force, check_stability=check_stability)
+
+
+def _solve(mesh, *, youngs_modulus, poisson_ratio, prescribed_displacement, body_force_density, traction, load_steps,
+           relative_tolerance, iteration_limit, check_stability, model=None, force=None):
+    """The body of the two public functions, one call below them: its warning names the line that called them."""
     for name, value in (("youngs_modulus", youngs_modulus), ("poisson_ratio", poisson_ratio),
                         ("prescribed_displacement", prescribed_displacement),
                         ("body_force_density", body_force_density), ("traction", traction),
@@ -853,9 +864,9 @@ def solve_hyperelastic_3d(mesh, *, youngs_modulus, poisson_ratio, prescribed_dis
     reaction = np.zeros(solid.size)
     reaction[fixed] = residual[fixed]
     fields = solid.fields(u)
-    unstable = newton.unstable_modes(u) if check_stability else None
+    unstable, unknown = newton.unstable_modes(u) if check_stability else (None, "check_stability is False")
     if unstable:
-        warnings.warn(_unstable_text(unstable), UnstableEquilibriumWarning, stacklevel=2)
+        warnings.warn(_unstable_text(unstable), UnstableEquilibriumWarning, stacklevel=3)
     return NeoHookean3DResult(
         displacement=u.reshape(-1, 3), deformation_gradient=fields["f"], jacobian=fields["j"],
         first_piola_kirchhoff_stress=fields["p"], second_piola_kirchhoff_stress=fields["s"],
@@ -864,4 +875,4 @@ def solve_hyperelastic_3d(mesh, *, youngs_modulus, poisson_ratio, prescribed_dis
         residual_force=residual.reshape(-1, 3), load_factor=np.array(factors),
         displacement_history=np.array(displacements), strain_energy_history=np.array(energies),
         residual_history=tuple(residuals), line_search_history=tuple(fractions),
-        stopping_correction_history=tuple(newton.corrections), unstable_modes=unstable)
+        stopping_correction_history=tuple(newton.corrections), unstable_modes=unstable, stability_unknown=unknown)
