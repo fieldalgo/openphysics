@@ -15,6 +15,8 @@ export const PATH_STRINGS=Object.freeze({
   stopped_time:'Stopped by Studio after its time limit at state {k}, λ = {lam}, on the way to {target}. This is not a complete path: everything below is about states 0 to {k} only.',
   stopped_max_steps:'All allowed steps are used: the path ended at state {k}, λ = {lam}, on the way to {target}. This is not a complete path. Allow more steps in the row Path.',
   stopped_failed:'The step after state {k}, λ = {lam}, found no equilibrium, so the path ended on the way to {target}. This is not a complete path. The program says: {reason}',
+  past_limit:'Given load factors cannot pass a limit point, and one may lie just beyond: the shell may snap there. Follow the path by arc length to see.',
+  curve_peak:'The driving force peaks where it is largest in size, also when it is drawn below zero.',
   stopped_first_user:'Stopped by you before the first step. Only state 0 is here, the shell without its load; nothing is known about the load.',
   stopped_first_time:'Stopped by Studio after its time limit, before the first step. Only state 0 is here, the shell without its load; nothing is known about the load.',
   stopped_first_max_steps:'The path ended before the first step. Only state 0 is here, the shell without its load.',
@@ -36,9 +38,9 @@ export const PATH_STRINGS=Object.freeze({
   limit:'limit point',bifurcation:'bifurcation',both:'limit point and bifurcation at once','limit or bifurcation':'limit point or bifurcation, not told apart at given load factors',
   between:'{kind} between state {a} (λ = {la}) and state {b} (λ = {lb}); negative eigenvalues {n0} → {n1}',
   between_heat:'{kind} between {la} and {lb} of the temperatures; negative eigenvalues {n0} → {n1}',
-  highest:'Largest load factor of a stable state before the first unstable one',none:'none',
-  highest_reached:'the path met no unstable state, so this is how far it went and not a strength',highest_held:'it holds only while the values are held: pushed by a force, the shell jumps at the peak',highest_none:'the temperatures alone make the shell unstable, before any load',
-  critical:'Critical points',critical_none:'none between the solved states',heat:'While the temperatures came up',peak:'Peak of the driving force',
+  highest:'Largest load factor of a stable state, before the first unstable state and the first step that is not certain',none:'none',
+  highest_reached:'the path met no unstable state, so this is how far it went and not a strength',highest_held:'it holds only while the values are held',highest_peak:'pushed by a force, the shell jumps at the peak of the driving force',highest_doubt:'counted only up to state {k}: the step to state {next} is not certain, the shell may have jumped there',highest_none:'the temperatures alone make the shell unstable, before any load',
+  critical:'Critical points',critical_none:'none found between the solved states',heat:'While the temperatures came up',peak:'Peak of the driving force',
   peak_text:'between λ = {la} and λ = {lb}: pushed by a force, the shell jumps there',end:'End state',ended:'How the path ended',states:'States, triangles',
   imperfection:'Imperfection at rest',imperfection_text:'{value}, half-waves x {x}, y {y}',
   true_scale:'The surface is drawn at its true deflection (scale 1).',bent:'Displacements count from the bent shape at rest, which state 0 shows.',
@@ -65,6 +67,8 @@ export const PATH_STRINGS=Object.freeze({
   stopped_time:'{target}(으)로 가던 중 상태 {k}, λ = {lam}에서 Studio가 시간 제한으로 멈췄습니다. 끝까지 푼 경로가 아닙니다. 아래 내용은 모두 상태 0~{k}에만 해당합니다.',
   stopped_max_steps:'허용한 걸음을 모두 써서 {target}(으)로 가던 중 상태 {k}, λ = {lam}에서 경로가 끝났습니다. 끝까지 푼 경로가 아닙니다. 경로 줄에서 걸음 수를 늘리세요.',
   stopped_failed:'상태 {k}, λ = {lam} 다음 걸음에서 평형을 찾지 못해 {target}(으)로 가던 경로가 끝났습니다. 끝까지 푼 경로가 아닙니다. 프로그램의 말: {reason}',
+  past_limit:'정한 하중 계수로는 극한점을 지나갈 수 없고, 바로 뒤에 극한점이 있을 수 있습니다. 그렇다면 셸은 그곳에서 뛰어넘습니다. 호장법으로 따라가 확인하세요.',
+  curve_peak:'미는 힘의 봉우리는 힘의 크기가 가장 큰 곳입니다. 0 아래로 그려질 때도 같습니다.',
   stopped_first_user:'첫 걸음 전에 사용자가 멈췄습니다. 하중을 받기 전의 셸인 상태 0만 있으며, 하중에 대해서는 알 수 있는 것이 없습니다.',
   stopped_first_time:'첫 걸음 전에 Studio가 시간 제한으로 멈췄습니다. 하중을 받기 전의 셸인 상태 0만 있으며, 하중에 대해서는 알 수 있는 것이 없습니다.',
   stopped_first_max_steps:'첫 걸음 전에 경로가 끝났습니다. 하중을 받기 전의 셸인 상태 0만 있습니다.',
@@ -86,9 +90,9 @@ export const PATH_STRINGS=Object.freeze({
   limit:'극한점',bifurcation:'분기점',both:'극한점이자 분기점','limit or bifurcation':'극한점 또는 분기점(정한 하중 계수에서는 구별하지 못함)',
   between:'{kind}: 상태 {a}(λ = {la})와 상태 {b}(λ = {lb}) 사이, 음의 고유값 {n0} → {n1}',
   between_heat:'{kind}: 온도의 {la}배와 {lb}배 사이, 음의 고유값 {n0} → {n1}',
-  highest:'처음 불안정해지기 전 안정한 상태의 가장 큰 하중 계수',none:'없음',
-  highest_reached:'경로가 불안정한 상태를 만나지 않았으므로 경로가 간 데까지이며 강도가 아님',highest_held:'값을 붙들고 있는 동안에만 맞음. 힘으로 밀면 봉우리에서 뛰어넘음',highest_none:'하중을 받기 전에 온도만으로 이미 불안정함',
-  critical:'임계점',critical_none:'푼 상태들 사이에 없음',heat:'온도가 오르는 동안',peak:'미는 힘의 봉우리',
+  highest:'처음 불안정한 상태와 처음 확실하지 않은 걸음보다 앞선, 안정한 상태의 가장 큰 하중 계수',none:'없음',
+  highest_reached:'경로가 불안정한 상태를 만나지 않았으므로 경로가 간 데까지이며 강도가 아님',highest_held:'값을 붙들고 있는 동안에만 맞음',highest_peak:'힘으로 밀면 셸이 미는 힘의 봉우리에서 뛰어넘음',highest_doubt:'상태 {k}까지만 셈. 상태 {next}(으)로 간 걸음이 확실하지 않아 셸이 그곳에서 뛰어넘었을 수 있음',highest_none:'하중을 받기 전에 온도만으로 이미 불안정함',
+  critical:'임계점',critical_none:'푼 상태들 사이에서 찾지 못함',heat:'온도가 오르는 동안',peak:'미는 힘의 봉우리',
   peak_text:'λ = {la}와 λ = {lb} 사이: 힘으로 밀면 셸이 그곳에서 뛰어넘음',end:'끝 상태',ended:'경로가 끝난 까닭',states:'상태, 삼각형',
   imperfection:'하중이 없을 때의 결함',imperfection_text:'{value}, 반파 수 x {x}, y {y}',
   true_scale:'면은 실제 처짐 그대로(배율 1) 그립니다.',bent:'변위는 하중이 없을 때의 굽은 모양에서 잽니다. 그 모양이 상태 0입니다.',
@@ -146,7 +150,7 @@ export function ending(record){
  if(record.status==='done'&&v.complete===true&&record.path.stopped_by===null)
   return {by:null,complete:true,label:P('label_complete'),text:P('complete',{count:p.count,lam})+(record.stop_came_too_late?` ${P('too_late')}`:'')};
  const by=['user','time','max_steps'].includes(record.path.stopped_by)?record.path.stopped_by:'failed';
- return {by,complete:false,label:P(`label_${by}`,{k}),text:P(k?`stopped_${by}`:`stopped_first_${by}`,{k,lam,target:targetText(v.stopped?.target),reason:v.stopped?.reason??''})};
+ return {by,complete:false,label:P(`label_${by}`,{k}),text:P(k?`stopped_${by}`:`stopped_first_${by}`,{k,lam,target:targetText(v.stopped?.target),reason:v.stopped?.reason??''})+(by==='failed'&&v.control==='load'?` ${P('past_limit')}`:'')};
 }
 /** Whether a path's record says the same of its end everywhere; a session with another one is refused. */
 export function endAgrees(record){
@@ -198,13 +202,13 @@ export function curveAxes(record){
 }
 export const placeText=(p,v)=>[0,1,2].map(c=>shown(p.x[3*v+c])).join(', ');
 /** The points and steps of the curve: every state a point; a step is stable, unstable or in doubt, and marked where a critical point
- * or the force's peak lies within it, because the engine gives no load factor of its own for those. */
+ * or the force's peak lies within it, because the engine gives no load factor of its own for those. A step between a stable and an unstable state is neither. */
 export function curveOf(record,{vertex,component,axis}){
  const p=decodePath(record),c=COMPONENTS_U.indexOf(component),K=p.names.length;
  let y=k=>p.lam[k];
  if(axis!=='lambda'){const [side,q]=axis.split('.'),j=p.names.indexOf(side),r=XYZ.indexOf(q);y=k=>p.force[3*(k*K+j)+r];}
  const points=Array.from({length:p.count},(_,k)=>({state:k,x:p.u[3*(k*p.nodes+vertex)+c],y:y(k),negative:p.negative[k]}));
- const steps=points.slice(1).map((b,k)=>({a:k,b:k+1,kind:p.doubt.has(k+1)||points[k].negative<0||b.negative<0?'doubt':points[k].negative>0&&b.negative>0?'unstable':'stable'}));
+ const steps=points.slice(1).map((b,k)=>({a:k,b:k+1,kind:p.doubt.has(k+1)||points[k].negative<0||b.negative<0?'doubt':points[k].negative>0!==b.negative>0?'change':b.negative>0?'unstable':'stable'}));
  return {points,steps,marks:p.marks,xLabel:P('curve_x',{component,vertex,place:placeText(p,vertex)}),yLabel:curveAxes(record).find(([k])=>k===axis)[1]};
 }
 /** Round tick values within [lo, hi]. */
@@ -220,7 +224,7 @@ export function curveScale(cv){
  const [x0,x1]=span(cv.points.map(p=>p.x)),[y0,y1]=span(cv.points.map(p=>p.y)),b=BOX;
  return {x0,x1,y0,y1,x:v=>b.left+(v-x0)/(x1-x0)*(b.w-b.left-b.right),y:v=>b.h-b.bottom-(v-y0)/(y1-y0)*(b.h-b.top-b.bottom)};
 }
-const STEP={stable:'stroke="#0969da" stroke-width="2"',unstable:'stroke="#c62828" stroke-width="2" stroke-dasharray="7 4"',doubt:'stroke="#57606a" stroke-width="2.5" stroke-dasharray="1.5 6" stroke-linecap="round"'};
+const STEP={change:'stroke="#8c959f" stroke-width="2"',stable:'stroke="#0969da" stroke-width="2"',unstable:'stroke="#c62828" stroke-width="2" stroke-dasharray="7 4"',doubt:'stroke="#57606a" stroke-width="2.5" stroke-dasharray="1.5 6" stroke-linecap="round"'};
 const MARK={critical:'#8250df',peak:'#bf6a02'};
 export function curveSvg(cv,label){
  const s=curveScale(cv),b=BOX,f=v=>v.toFixed(2),line=(a,q,extra)=>`<line x1="${f(s.x(a.x))}" y1="${f(s.y(a.y))}" x2="${f(s.x(q.x))}" y2="${f(s.y(q.y))}" ${extra}/>`;
@@ -315,9 +319,16 @@ export function pathRows(record){
  const p=decodePath(record),v=record.values,lam=q=>shown(q);
  const kind=c=>P(c.kind),ends=c=>c.bracket.load_factor.values.map(lam),n=c=>({n0:c.negative_eigenvalue_counts[0],n1:c.negative_eigenvalue_counts[1]});
  const end=ending(record),rows=[[P('ended'),end.text],[P('states'),`${p.count}, ${p.triangleCount}`]];
- const highest=v.highest_stable_load_factor,
-  why=!highest?P('highest_none'):v.force_past_peak?P('highest_held'):p.negative.every(n=>n===0)?P('highest_reached'):'';
- rows.push([P('highest'),(highest?lam(highest.value):P('none'))+(why?` (${why})`:'')]);
+ const highest=v.highest_stable_load_factor,unstable=p.negative.findIndex(n=>n>0),first=v.unsure_steps?.length?Math.min(...v.unsure_steps):null,why=[];
+ // as the engine counts: the states before the first unstable one and before the first step in doubt
+ if(!highest)why.push(P('highest_none'));
+ else{
+  if(first!==null&&(unstable<0||first<=unstable))why.push(P('highest_doubt',{k:first-1,next:first}));
+  else if(unstable<0)why.push(P('highest_reached'));
+  if(p.held)why.push(P('highest_held'));
+  if(v.force_past_peak)why.push(P('highest_peak'));
+ }
+ rows.push([P('highest'),(highest?lam(highest.value):P('none'))+(why.length?` (${why.join('; ')})`:'')]);
  if(v.temperature_critical_points?.length)for(const c of v.temperature_critical_points){const [la,lb]=ends(c);rows.push([P('heat'),P('between_heat',{kind:kind(c),la,lb,...n(c)})]);}
  if(v.critical_points?.length)for(const c of v.critical_points){const [la,lb]=ends(c);rows.push([P('critical'),P('between',{kind:kind(c),a:c.after_step,b:c.after_step+1,la,lb,...n(c)})]);}
  else rows.push([P('critical'),P('critical_none')]);
@@ -327,7 +338,7 @@ export function pathRows(record){
  return rows;
 }
 /** The run's notes, without those that the rows above say already. */
-const SAID=['no_instability','end_stable','end_unstable','unstable_before_load','force_past_peak'];
+const SAID=['no_instability','step_not_certain','end_stable','end_unstable','unstable_before_load','force_past_peak'];
 export const pathNotes=record=>(record.values.notes??[]).filter(n=>!SAID.includes(n.topic)).map(n=>n[chosenLanguage()]??n.en);
 export const materialAxis=record=>(entryOf(record.document).e.material_axis??[]).join(', ');
 
