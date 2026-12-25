@@ -164,6 +164,7 @@
 | 탄성유체윤활: 선접촉(열 포함)과 점접촉 | 2D, 3D | 정상 | 비선형 | `elastohydrodynamic` | `mechanics.elastohydrodynamic_contact` | 아니요 | [문서](packages/galerkin/elastohydrodynamic.md#검증) |
 | 유체-구조 연성 | 2D | 정상 | 비선형 | `fsi` | `fsi.steady2d`, `fsi.transient2d` | 아니요 | [문서](packages/galerkin/fsi.md#검증) |
 | 유체-구조 연성 | 3D | 정상 | 비선형 | `fsi3d` | Python만 | 아니요 | [문서](packages/galerkin/fsi3d.md#검증) |
+| 유체-구조 연성 | 3D | 과도 | 비선형 | `fsi3d_transient` | Python만 | 아니요 | [문서](packages/galerkin/fsi3d_transient.md#검증) |
 | 압축성 비점성 유동(Euler 방정식) | 2D | 과도 | 비선형 | `compressible_flow` | `flow.compressible2d` | 아니요 | [문서](packages/galerkin/compressible_flow.md#검증) |
 | 자연 대류(Boussinesq, 층류) | 2D | 정상 | 비선형 | `buoyant_flow` | `thermal.buoyant2d` | 아니요 | [문서](packages/simcase/buoyant_flow.md#검증) |
 | 자연 대류(Boussinesq, 층류) | 2D | 과도 | 비선형 | `transient_buoyant_flow` | `thermal.transient_buoyant2d` | 아니요 | [문서](packages/simcase/transient_buoyant_flow.md#검증) |

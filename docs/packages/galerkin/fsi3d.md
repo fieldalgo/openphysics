@@ -321,6 +321,7 @@ amendment 3:
   through limit points.
 - The default 1/volume mesh stiffness does not reproduce an affine motion on unequal element volumes (2.5e-2 on a
   perturbed grid; registered, not met, see Validation); `mesh_stiffness="uniform"` does.
-- Steady states only; no transient 3D coupling, no added-mass treatment, no body force on the fluid, one fluid and
-  one solid region. St. Venant–Kirchhoff loses stability in strong compression.
+- Steady states only (the transient coupling is [3D transient FSI](fsi3d_transient.md)); no added-mass treatment,
+  no body force on the fluid, one fluid and one solid region. St. Venant–Kirchhoff loses stability in strong
+  compression.
 - The coupling is partitioned; a strongly added-mass-dominated problem may converge slowly or not at all.

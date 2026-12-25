@@ -46,6 +46,7 @@
 | 2D 정상 층류의 가변 밀도 이상기체 자연 대류(저마하), 깊이 1 m당: rho = P/(R T), 닫힌 유체 부분마다 질량으로 정하거나 주는(환기) 열역학적 압력 하나, 고체 전도가 있는 Taylor–Hood 유동과 P2 온도, 테두리 압력 미지수가 있는 전체 Newton과 중력 이어 풀기; ε 0.6의 Le Quéré 외(2005) 공동 | `galerkin.low_mach_buoyant_flow.solve_low_mach_buoyant_flow` | [계약과 검증](low_mach_buoyant_flow.md) | — |
 | Taylor–Hood(P2–P1) 사면체 위 3D 정상 비압축성 Navier–Stokes 유동: Picard 뒤 정확 Jacobian Newton, 3D Stokes와 같은 경계·결과, 잔차 이력; 초기 속도로 이어 풀기 | `galerkin.navier_stokes3d.solve_navier_stokes_3d` | [계약과 검증](navier_stokes3d.md) | — |
 | 3D 정상 유체–구조 연성: 변형된 유체 영역의 Taylor–Hood 유동과 초탄성 고체(기본값 St. Venant–Kirchhoff; P2, total Lagrangian)를 IQN-ILS 또는 Aitken의 분할 Dirichlet–Neumann 반복으로 연성; 전달은 경계면 꼭짓점의 선형 보간과 그 전치; 돌출한 Turek–Hron FSI1 판재와 덕트 속 Richter 판 | `galerkin.fsi3d.solve_fsi_steady_3d`, `fluid_boundary_force_3d` | [계약과 검증](fsi3d.md) | — |
+| 3D 비정상 유체–구조 연성: 움직이는 유체 격자(임의 Lagrange–Euler) 위 BDF2 Taylor–Hood 유동과 동적 St. Venant–Kirchhoff 고체(P2; Newmark 또는 일반화 알파)를 IQN-ILS 또는 Aitken의 분할 Dirichlet–Neumann 반복과 재시작으로 연성; 같은 자리 절점 전달 또는 직선 경계면 묶기; 닫힌 형식 대비 마개 기둥 | `galerkin.fsi3d_transient.solve_transient_fsi_3d`, `solve_st_venant_kirchhoff_dynamic_3d` | [계약과 검증](fsi3d_transient.md) | — |
 | 가로 자기장 속 액체금속이 임의 단면의 관로를 흐르는 완전 발달 층류(저자기 레이놀즈수): 속도, 전위, 전류; 절연·얇은 전도·완전 전도 벽; Hartmann 층과 측벽층에 맞춘 격자와 경고 | `galerkin.mhd_duct.solve_mhd_duct` | [계약과 검증](mhd_duct.md) | — |
 | 액체금속 관로의 온도(완전히 발달한 것과 입구에서부터). 유동이 내는 줄·점성 발열과 고체 벽 포함: 혼합 평균보다 높은 벽 온도, Nusselt 수, 관로를 따른 상승. 같은 열을 공액 열전달의 열원으로도 줌 | `galerkin.duct_heat.solve_duct_heat`, `solve_duct_heat_entry` | [계약과 검증](duct_heat.md) | — |
 | 횡자기장 속의 가열되는 수직 관로에서 완전히 발달한 액체금속 유동. 속도·전위·온도를 함께 풂; 가열에 막히는 유동의 해가 하나가 아니게 되는 가열, 절반이나 사분의 일에서도 전체 관로의 값 | `galerkin.duct_buoyancy.solve_buoyant_mhd_duct` | [계약과 검증](duct_buoyancy.md) | — |
@@ -552,6 +553,8 @@ Gmsh는 GPL-2.0-or-later의 별도 프로그램입니다. 이 엔진에 배포�
 [3D 정상 Navier–Stokes 유동: Taylor–Hood 사면체, Newton, 검증](navier_stokes3d.md).
 
 [3D 정상 유체–구조 연성: 초탄성 고체, 전치 경계면 전달의 분할 연성, FSI1 판재와 Richter 판](fsi3d.md).
+
+[3D 비정상 유체–구조 연성: 움직이는 격자 유동, 동적 St. Venant–Kirchhoff 고체, 재시작이 있는 분할 연성, 마개 기둥](fsi3d_transient.md).
 
 [3D 과도 Navier–Stokes 유동: BDF2, 단계별 Newton, 벽 힘, 검증](transient_navier_stokes3d.md).
 
