@@ -28,6 +28,13 @@ _spec.loader.exec_module(FALL)
 MASS, G = RECORD["inputs"]["mass_kg_per_magnet"], RECORD["inputs"]["g"]
 
 
+def test_the_example_holds_the_records_numbers():
+    inputs = RECORD["inputs"]
+    assert (FALL.MASS, FALL.G, FALL.PIPE_LENGTH) == (MASS, G, inputs["pipe_length_m"])
+    assert FALL.STORED == {r["n"]: (inputs["T_measured_s"][str(r["n"])], tuple(r["speeds"]), tuple(r["drags"]))
+                           for r in RECORD["M7"]}
+
+
 def test_m5_the_drag_is_linear_in_the_speed():
     (n1,) = [r for r in RECORD["M7"] if r["n"] == 1]
     F = dict(zip(n1["speeds"], n1["drags"]))
@@ -91,4 +98,6 @@ def test_the_example_validates_and_meshes_to_the_recorded_size():
     tets = np.sort(np.asarray(built.mesh.tets), axis=1)
     edges = np.unique(np.concatenate([tets[:, [i, j]] for i in range(4) for j in range(i + 1, 4)]), axis=0)
     (n1,) = [r for r in RECORD["M3"] if r["n"] == 1]
-    assert (int(built.mesh.num_tets), len(edges)) == (n1["tets"], n1["edges"])
+    # Within 1 %: the record's mesh is of 2026-12-24, before meshloom changed where it puts points; the present one
+    # gives 171161 and 203006 for the record's 171407 and 203295.
+    assert (int(built.mesh.num_tets), len(edges)) == pytest.approx((n1["tets"], n1["edges"]), rel=0.01)

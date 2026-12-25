@@ -427,7 +427,9 @@ def test_a_memory_limit_between_the_part_and_the_whole_refuses_only_the_unlisted
     share, _ = cad_mesh.listed_share(prepared, ["body3"])
     part_mb, whole_mb = (cad_limits.expected_memory_mb(["structural"], *cad_limits.before_meshing(e), once=True) for e in (share, whole))
     assert part_mb < whole_mb
-    monkeypatch.setattr(cad_limits, "limit_mb", lambda: (part_mb + whole_mb) / 2)
+    # Nearer the whole than the part: a small solve is mostly the interpreter and its libraries, whose resident memory
+    # differs by some MB from run to run. Halfway (171 MB, stopped above 162.4) a run of the part peaked at 162.8.
+    monkeypatch.setattr(cad_limits, "limit_mb", lambda: part_mb + 0.9 * (whole_mb - part_mb))
     plain = dict(_part_study(1))
     plain.pop("bodies")
     refused = cad_study.estimate(dict(steel, studies=[plain]), "study99", 2.0)
