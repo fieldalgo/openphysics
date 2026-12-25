@@ -4428,7 +4428,7 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [mechanics_laminate.md](../packages/simcase/mechanics_laminate.md)
 
-- **Item** ([Skins that wrinkle](../packages/simcase/mechanics_laminate.md#skins-that-wrinkle)): - **Registered, not met:** at most 5 % of the plates that agree with plate theory within 2.5 % were to be told. It was 1 of 96 with isotropic layers and 11 of 104 on honeycomb, because of the modulus assumed. The check was to add at most 1 s or half of the run in 95 % of the documents: 111 of 120, the longest 1.6 s.
+- **Item** ([Skins that wrinkle](../packages/simcase/mechanics_laminate.md#skins-that-wrinkle)): - **Registered, not met:** at most 5 % of the plates that agree with plate theory within 2.5 % were to be told. It was 1 of 96 with isotropic layers and 11 of 104 on honeycomb, because of the modulus assumed. The check was to add at most 1 s or half of the run in 95 % of the documents: 111 and 117 of 120 in two measurements, the longest 1.6 s.
   - **Cause:** "because of the modulus assumed"
   - **Next action:** not documented
   - **Impact:** Laminates: named stacks, strengths and failure: not established: "11 of 104 on honeycomb"

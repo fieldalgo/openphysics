@@ -57,6 +57,8 @@ matrices these assembly functions place, for galerkin's own modules.
 - laminates: ``layer_shear_effect(mesh, result, inputs)``, what the shear correction factor of a finished solve does to
   its answer (of the package-private ``galerkin._layer_shear``); ``face_wrinkling(mesh, result, inputs)``, the load at which
   stiff skins on a soft core buckle in short waves (of the package-private ``galerkin._face_wrinkling``);
+  ``buckles_below(mesh, inputs, load_factor)``, whether one buckles below a load factor, without solving for it (of
+  ``galerkin.plate_shell_buckling``);
 - frames: ``frame_moments_lack(result)``, what the axial forces add to the members' largest bending moments;
   ``linear_frame_is_enough(result)`` and ``second_order_frame(result)``, the test of a
   linear static frame answer against equilibrium on the deformed frame (``linear_is_enough`` and ``second_order``
@@ -129,6 +131,7 @@ from ._contact_patch import patch_elements
 from ._electrostatics3d_shared import conductors_alone
 from ._face_wrinkling import face_wrinkling
 from ._layer_shear import layer_shear_effect
+from .plate_shell_buckling import buckles_below
 from ._plate_mesh_error import mesh_error as plate_mesh_error, output_error as plate_output_error
 from ._mechanics_kernels import (at_fixed, body_load, check_solution, constitutive, displacement,
                                  element_constitutive, element_materials, lame, physical_energy,
@@ -160,7 +163,7 @@ __all__ = [
     # contact: the elements across a patch
     "patch_elements",
     # plates and shells: the mesh error estimated from a solve
-    "conductors_alone", "face_wrinkling", "layer_shear_effect", "plate_mesh_error", "plate_output_error",
+    "buckles_below", "conductors_alone", "face_wrinkling", "layer_shear_effect", "plate_mesh_error", "plate_output_error",
     # solids with links, springs and bolts: the large-deflection check of a linear static solve
     "connected_large_deflection",
     # moving-mesh solves

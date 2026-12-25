@@ -89,14 +89,26 @@ def test_a_buckling_load_that_came_down_to_the_shear_stiffness_is_said_with_any_
 
 
 def test_loads_that_crowd_at_the_shear_stiffness_are_not_solved_for_again(monkeypatch):
-    """The second solve took minutes there, where the first takes a fraction of a second."""
+    """The second solve took minutes there, where the first takes a fraction of a second. One factorization tells that no load
+    lies below, and the load that is said is the shear stiffness over the force: 1 MPa / 2.6 * 31^2 / 30 mm = 12.3 kN/m."""
     import galerkin.plate_shell_buckling as buckling
     solve, calls = buckling.solve_laminated_plate_buckling, []
     monkeypatch.setattr(buckling, "solve_laminated_plate_buckling", lambda *a, **k: calls.append(1) or solve(*a, **k))
-    (message,) = said(panel(core="1 MPa", kind="plate_buckling2d", **KINDS["plate_buckling2d"][0]))[1]
-    assert len(calls) == 1 and "far too high" in message
+    result, (message,) = said(panel(core="1 MPa", kind="plate_buckling2d", **KINDS["plate_buckling2d"][0]))
+    assert len(calls) == 1
+    times = float(re.search(r"the load factor is ([0-9.e+]+) times what it should be in plate theory", message)[1])
+    assert result.solved.load_factor[0] / times == pytest.approx(12.3, rel=0.05)
     said(panel(kind="plate_buckling2d", **KINDS["plate_buckling2d"][0]))
     assert len(calls) > 2
+
+
+def test_a_free_edge_does_not_make_a_load_low():
+    """Two free sides (independent review, LS-6): the estimate from the first solve can be far above the load, the count is not."""
+    document = panel(core="70 MPa", kind="plate_buckling2d", **KINDS["plate_buckling2d"][0])
+    document["physics"]["panel"]["supports"] = {"left": "simply_supported", "right": "simply_supported"}
+    messages = said(document)[1]
+    assert not any("too low a load" in m for m in messages)
+
 
 def test_the_body_named_solves_for_the_same_answer():
     (message,) = said(panel(core="0.2 MPa", kind="plate_modes2d", **KINDS["plate_modes2d"][0]))[1]
@@ -117,11 +129,12 @@ def test_skins_that_wrinkle_below_plate_theorys_load_are_said():
     layers[1]["thickness"], layers[0]["thickness"], layers[2]["thickness"] = "150 mm", "0.5 mm", "0.5 mm"
     document["physics"]["panel"]["shear_correction_factor"] = 1.0
     (message,) = wrinkling_said(document)
-    load = float(re.search(r"at a load factor of about ([0-9.e+]+), below plate theory's", message)[1])
+    load = float(re.search(r"at a load factor of about ([0-9.e+]+); plate theory gives", message)[1])
     share = 2 * 0.5e-3 * 70e9 / (2 * 0.5e-3 * 70e9 + 0.150 * 70e6)
     assert load * 1e3 * share / (2 * 0.5e-3) == pytest.approx(0.855 * (70e9 * 70e6 * 70e6 / 2.6) ** (1 / 3), rel=0.05)
     assert "mechanics.buckling3d" in message and "modulus across" not in message
-    assert wrinkling_said(panel(core="700 MPa", kind="plate_buckling2d", shear_correction_factor=0.13, **KINDS["plate_buckling2d"][0])) == []
+    stiff = panel(core="700 MPa", kind="plate_buckling2d", shear_correction_factor=0.13, **KINDS["plate_buckling2d"][0])
+    assert wrinkling_said(stiff) == []
 
 
 def test_a_static_load_near_the_skins_own_is_said_and_a_small_one_is_not():
