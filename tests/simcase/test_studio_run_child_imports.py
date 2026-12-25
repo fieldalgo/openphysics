@@ -38,7 +38,7 @@ def test_a_child_works_without_the_web_stack(what, example, tmp_path):
 
 def test_every_module_a_child_starts_from_is_read_without_the_web_stack():
     names = ["mesh3d_jobs", "heat3d_transient", "physics2d_child", "physics2d_flow", "physics2d_conjugate", "physics2d_porous",
-             "physics2d_semiconductor", "run_kinds"]
+             "physics2d_semiconductor", "physics2d_acoustics", "physics2d_contact", "physics2d_electrochem", "run_kinds"]
     code = f"import importlib, json, sys\nfor n in {names}: importlib.import_module('simcase.studio.' + n)\n" \
            "print(json.dumps(['fastapi' in sys.modules, 'starlette' in sys.modules]))"
     ran = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
