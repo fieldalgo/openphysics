@@ -319,6 +319,11 @@ test case 1 as in L7.
   of a single start is detected.
 - **Verdicts.** The verdicts in the table are those of the judged engine.
 - **Cost.** A redistancing of the small drop takes about three times as long.
+- **What is left (review WT5).** On a drop whose radius is below about 1.5 h and whose centre lies exactly on a dof,
+  that one dof can still jump. There every direction is equally near and the closest-point system is singular, so
+  Newton fails and the fallback differs from the distance by up to 2.6e-2 R (R = 1.1 h at n = 12). A rounding change
+  can make Newton succeed. From R = 1.5 h no jump was found on either mesh. The band warning above fires in these
+  cases.
 
 ### Wetting and thermocapillary (Marangoni) flow
 

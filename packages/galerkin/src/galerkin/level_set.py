@@ -1109,7 +1109,7 @@ class _TwoPhase(_ns_common.NavierStokes):
         largest = rows[:, free].max(axis=1).toarray().ravel()
         terms = rows @ np.abs(u) + abs(self.B.T.tocsr()[free]) @ np.abs(p) + np.abs(rhs[free])
         rounding = np.divide(terms, largest, out=np.zeros(len(free)), where=largest > 0)
-        return float(np.max(np.abs(u))) <= _saddle_point._REST*np.finfo(float).eps*float(np.max(rounding, initial=0.0))
+        return _saddle_point.resting(float(np.max(np.abs(u))), rounding)
 
     def solve_step(self, matrix, rhs):
         n2, n1 = self.n2, self.n1
