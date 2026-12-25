@@ -41,6 +41,10 @@
 //                 the first frame's again (450 mm is not applied twice), and no row is marked after a Run.
 //  E17 units menu Plates and shells: a unit chosen is no typed text: Run says nothing about "Units" and sends no form.
 //  E18 replace    2D: a value typed and not applied (no run, no edit applied), then another example: the page asks.
+//  E19 one form   the angle-ply plate, whose ply forms show on the rows Section, Ply 1 and Ply 2 (written before the fix,
+//                 after the second recheck): A 70 deg typed on Ply 1's first ply, row Ply 2 (the field shows 70 deg), the
+//                 ply moved down, Run: 70 deg goes with that ply; B 60 mm on Ply 1, 80 mm on Ply 2 for the same ply, Run:
+//                 80 mm (the newer text); C as B with Apply on 80 mm, Run: 80 mm (an applied value is not overwritten).
 // It writes report.json and screenshots to out-dir and exits non-zero if a check fails.
 import {createRequire} from 'node:module';
 import {mkdir, writeFile} from 'node:fs/promises';
@@ -324,6 +328,41 @@ try {
     await rp.selectOption('[data-p2d-example]', '2'); await settle(rp, 800);
     record('E18 replace', rs.dialogs.length === n + 1, {dialogs: rs.dialogs.slice(n)});
     await rp.close();
+  }
+  // E19: one form shown on several rows keeps one text
+  {
+    const sp = await browser.newPage({viewport: {width: 1440, height: 900}});
+    const errs = []; sp.on('pageerror', e => errs.push(String(e))); sp.on('dialog', d => d.accept());
+    await sp.goto(base + '/workspace'); await sp.waitForSelector('[data-template="plates-shells"]'); await sp.click('[data-template="plates-shells"]');
+    await sp.waitForSelector('[data-shell-example] option[value="1"]', {state: 'attached', timeout: 30000});
+    const open1 = async () => { await sp.selectOption('[data-shell-example]', '1'); await settle(sp, 1000); };
+    const row = async r => { await sp.click(`[data-shell-select="${r}"]`); await sp.waitForSelector('[data-shell-ply="0"] [name="thickness"]'); await settle(sp, 300); };
+    const ply = k => sp.evaluate(k => { const f = document.querySelector(`[data-shell-ply="${k}"]`); return f ? [f.querySelector('[name=rotation]').value, f.querySelector('[name=thickness]').value] : null; }, k);
+    const runOnce = async n => { await sp.click('[data-shell-run]'); await sp.waitForFunction(n => new RegExp(`Run ${n} complete`).test((document.querySelector('[data-shell-status]')?.textContent ?? '') + (document.getElementById('file-status')?.textContent ?? '')), n, {timeout: 120000}).catch(() => {}); await settle(sp, 600); };
+    const tree = k => sp.textContent(`[data-shell-select="ply.${k}"]`).catch(() => null);
+    // A
+    await open1(); await row('ply.0');
+    await sp.fill('[data-shell-ply="0"] [name="rotation"]', '70 deg');
+    await row('ply.1'); const shown = await ply(0);
+    await sp.click('[data-shell-ply-down="0"]'); await settle(sp, 800);
+    await runOnce(1);
+    const a = {shown, ply0: await tree(0), ply1: await tree(1)};
+    // B
+    await open1(); await row('ply.0');
+    await sp.fill('[data-shell-ply="0"] [name="thickness"]', '60 mm');
+    await row('ply.1'); await sp.fill('[data-shell-ply="0"] [name="thickness"]', '80 mm');
+    await runOnce(1);
+    const b = {ply0: await tree(0)};
+    // C
+    await open1(); await row('ply.0');
+    await sp.fill('[data-shell-ply="0"] [name="thickness"]', '60 mm');
+    await row('ply.1'); await sp.fill('[data-shell-ply="0"] [name="thickness"]', '80 mm');
+    await sp.click('[data-shell-ply="0"] [data-shell-ply-apply]'); await settle(sp, 800);
+    await runOnce(1);
+    const c = {ply0: await tree(0)};
+    record('E19 one form', shown?.[0] === '70 deg' && /-45 deg/.test(a.ply0 ?? '') && /70 deg/.test(a.ply1 ?? '') &&
+      /80 mm/.test(b.ply0 ?? '') && /80 mm/.test(c.ply0 ?? '') && !errs.length, {a, b, c, errs});
+    await sp.close();
   }
   record('no console errors', !seen.console.length && !seen.pageErrors.length, {console: seen.console, pageErrors: seen.pageErrors});
   await page.screenshot({path: join(out, 'pending-1440.png')});
