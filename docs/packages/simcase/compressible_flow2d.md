@@ -143,7 +143,9 @@ upstream that the shock can stand inside it. As a rule of thumb a duct swallows 
 throat is above the Kantrowitz limit (0.893 of the inlet at Mach 1.6), and passes a started flow above the isentropic
 limit A*/A (0.80 at Mach 1.6). **Not covered:** a `supersonic_inflow` that the stream crosses at a normal Mach number
 below 1 (a side inclined to the stream, or a far-field top that a shock reaches) also has its whole state fixed, and
-nothing is counted there.
+nothing is counted there. **Untested:** a duct that only converges to its exit (the throat at the outlet): the
+registered case, a 70 % taper at Mach 1.6, stopped before its end with a zero density next to the exit
+(`E-SOLVE-STOPPED`), so the warning was not observed on such a duct.
 
 **The back pressure of a supersonic exit.** A `subsonic_outflow` that supersonic gas leaves applies its pressure only
 above the normal-shock pressure of the state inside, `p (1 + 2 γ/(γ + 1) (M_n² − 1))`; at or below it the pressure is
