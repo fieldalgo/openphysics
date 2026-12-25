@@ -18,7 +18,7 @@ test('needs_repair: uncertain measure, worded, with the kernel message kept besi
   assert.deepEqual(notes(row),['needs_repair:repair:needs_repair','measure_unreliable:check']);
   assert.match(row.notes[0].text,/needs repair before it can be modelled/);
  }
- assert.deepEqual(summary(R.box_vertex_off),{en:'1 solid · 1 can be imported · 1 needs repair (measure uncertain)',ko:'솔리드 1개 · 가져올 수 있음 1개 · 수리 필요(측정 불확실) 1개'});
+ assert.deepEqual(summary(R.box_vertex_off),{en:'1 solid · 0 can be imported · 1 may not import (it needs a repair not yet tried)',ko:'솔리드 1개 · 가져올 수 있음 0개 · 가져오지 못할 수 있음 1개(아직 해 보지 않은 수리가 필요함)'});
 });
 
 test('repaired: seams added and bands split keep their words, and the solid is repaired on import',()=>{

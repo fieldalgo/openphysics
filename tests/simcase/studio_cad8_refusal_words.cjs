@@ -17,8 +17,8 @@ test('a file with no solid says what it may hold and how to export a solid',()=>
 
 test('an invalid solid names the import repair\'s reach and the way out, without the kernel message',()=>{
  const t=R('CAD_IMPORT',{reason:'invalid',checks:['smlib'],message:'SMLib check: 3 failed tests'});
- assert.match(t.en,/fails the validity check \(smlib\), and the import's repair \(gaps up to 0\.001 mm\) does not make it valid\. Export it again from its CAD program, for example with a tighter tolerance or as a single solid\./);
- assert.match(t.ko,/가져오기 복구\(0\.001 mm까지의 틈\)로도 유효해지지 않습니다\. 원래 CAD 프로그램에서 더 엄격한 허용오차나 솔리드 하나로 다시 내보내 보세요\./);
+ assert.match(t.en,/fails the CAD kernel's check, and the import's own repair \(closing gaps up to 0\.001 mm\) does not fix it\. Export it again from its CAD program, for example as a single solid\./);
+ assert.match(t.ko,/가져오기의 복구\(0\.001 mm까지의 틈 메우기\)로도 고쳐지지 않습니다\. 원래 CAD 프로그램에서 다시 내보내 보세요\. 예를 들어 솔리드 하나로 내보내세요\./);
  assert.ok(!t.en.includes('SMLib check')&&!t.ko.includes('SMLib check'));
  assert.doesNotMatch(t.en,/defeatur|simplif.* in Studio/i,'no feature this version lacks');
 });
