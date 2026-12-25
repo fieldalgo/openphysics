@@ -582,8 +582,6 @@ def _nastran_cards(path):
                 continue
             if number < start and line.strip().upper().startswith("INCLUDE"):
                 raise ValueError(f"read_nastran: line {number}: INCLUDE is not supported; put the bulk data in one file")
-            if number > start and "\t" in line:
-                raise ValueError(f"read_nastran: line {number} holds a tab character; write the fields with commas or blanks")
     cards, names = [], {"REGION": {}, "BOUNDARY": {}}
     for number, line in enumerate(lines[start:], start=start + 1):
         stripped = line.strip()
@@ -596,6 +594,8 @@ def _nastran_cards(path):
             continue
         if stripped.upper().startswith("ENDDATA"):
             break
+        if "\t" in line and ("," not in line or _held(path)):   # the columns are counted, and a tab is one character
+            raise ValueError(f"read_nastran: line {number} holds a tab character; write the fields with commas or blanks")
         if "," in line:   # free field
             fields = line.split(",")
             first = fields[0].strip()
