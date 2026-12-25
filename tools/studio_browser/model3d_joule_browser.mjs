@@ -40,6 +40,9 @@ async function open(browser, viewport) {
   page.on('response', async r => { if (r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/model3d/run') { const id = (await r.json().catch(() => ({}))).run; if (id) seen.runs.push(id); } });
   await page.addInitScript(() => {
     delete window.showSaveFilePicker; delete Window.prototype.showSaveFilePicker;
+    // a file opened over edits asks first (open_asks_browser.mjs checks the question): here it opens without saving
+    new MutationObserver(() => { if (document.getElementById('leave-confirm')?.open) document.getElementById('leave-go').click(); })
+      .observe(document, {subtree: true, childList: true, attributes: true, attributeFilter: ['open']});
     window.__csp = []; document.addEventListener('securitypolicyviolation', e => window.__csp.push(e.violatedDirective + ' ' + e.blockedURI));
     window.__pointer = 0;
     for (const type of ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'click', 'wheel', 'touchstart'])
