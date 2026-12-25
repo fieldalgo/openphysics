@@ -249,7 +249,7 @@ def test_the_summary_echoes_order_2_first_in_python_and_studio(plc, tmp_path):
     one, two = run(slab_with_source(), h=2.0)["record"], run(slab_with_source(), h=2.0, element_order=2)["record"]
     assert cad_sweep.record_summary(two)[0] == ["element_order", 2]
     assert cad_sweep.record_summary(one)[0][0] != "element_order"
-    module = Path(__file__).parents[2] / "packages/simcase/src/simcase/studio/static/workspace-cad-summary.mjs"
+    module = Path(cad_sweep.__file__).parent / "static" / "workspace-cad-summary.mjs"
     script = tmp_path / "summary.mjs"
     script.write_text(f"import {{cadRecordSummary}} from {json.dumps(module.as_uri())};\n"
                       "let text='';for await (const c of process.stdin) text+=c;\n"
