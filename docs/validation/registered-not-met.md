@@ -4237,9 +4237,9 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "MINRES stops at 5,000 iterations (residual 1.8e-8 against 1e-9)"
   - **Next action:** not documented
   - **Impact:** Steady 3D flow documents (`flow.stokes3d`, `flow.navier_stokes3d`): not established: "a 0.25 mm cube 1e4 times more viscous in the duct"
-- **Item** ([Pressure loss](../packages/simcase/flow3d.md#pressure-loss)): With a given stress at both ends the loss is not quite the difference of the two, because the flow changes its profile there. In a duct of 200 × 50 µm under 100 Pa it was 98.4 Pa at a length of 400 µm and 99.4 Pa at 1000 µm. The registered 1 % was not met at 400 µm; the flow rates were within 0.8 % of the series for a rectangular duct.
+- **Item** ([Pressure loss](../packages/simcase/flow3d.md#pressure-loss)): With a given stress at both ends the loss is not quite the difference of the two, because the flow changes its profile there. In a duct of 200 × 50 µm under 100 Pa it was 98.4 Pa at a length of 400 µm and 99.4 Pa at 1000 µm. The registered 1 % was not met at 400 µm. It is not the mesh: with elements of half the size it is 98.6 Pa, while the loss between two sections away from the ends, at 100 and 300 µm, agrees with the series for a rectangular duct within 0.2 % and then 0.01 %. **In a short duct look at the loss between sections.**
   - **Cause:** "because the flow changes its profile there"
-  - **Next action:** "For the loss of a long duct read the slope of the pressure away from the ends."
+  - **Next action:** "In a short duct look at the loss between sections."
   - **Impact:** Steady 3D flow documents (`flow.stokes3d`, `flow.navier_stokes3d`): not established: "The registered 1 % was not met at 400 µm"
 
 ### [frame3d.md](../packages/simcase/frame3d.md)

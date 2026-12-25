@@ -18,6 +18,26 @@ def test_the_mean_over_uneven_faces_is_exact_for_a_linear_field():
     assert flow3d.face_mean(nodes, faces, field) == pytest.approx(5 + 1.0 - 1.5 + 0.4 * (0.15 - 0.35), rel=1e-12)
 
 
+def test_a_short_duct_between_two_sections():
+    """400 um long, the whole loss is 1.6 % below the given 100 Pa: the ends. From 100 to 300 um it is that of the series."""
+    duct = examples.document("flow_duct_stokes3d")
+    component, flow = duct["geometry"]["components"]["duct"], duct["physics"]["flow"]
+    component.update(length_unit="um", domain={"xmin": 0, "xmax": 200, "ymin": 0, "ymax": 50, "zmin": 0, "zmax": 400})
+    component["features"][0]["layers"][0]["thickness"] = 400
+    del flow["prescribed_velocity"]["z0"]
+    flow["traction"] = {"z0": ["0 Pa", "0 Pa", "100 Pa"], "z1": ["0 Pa", "0 Pa", "0 Pa"]}
+    duct["mesh"]["element_size"] = "25 um"
+    result = run(Document.from_dict(duct), verbose=False)
+    assert result.pressure_loss["z0"]["z1"] == pytest.approx(98.4, abs=0.3)
+    nodes, tets = np.asarray(result.mesh.nodes), np.asarray(result.mesh.tets)
+    faces = np.unique(np.sort(np.concatenate([tets[:, f] for f in ([0, 1, 2], [0, 1, 3], [0, 2, 3], [1, 2, 3])]), axis=1), axis=0)
+
+    def section(z):
+        return flow3d.face_mean(nodes, faces[np.all(np.abs(nodes[faces][:, :, 2] - z) < 1e-9, axis=1)], result.pressure)
+    per_metre = flow2d.side_wall_factor(200e-6, 50e-6) * 12e-3 * result.volumetric_flow_rate["z1"] / (50e-6 * 200e-6**3)
+    assert section(100e-6) - section(300e-6) == pytest.approx(per_metre * 200e-6, rel=4e-3)
+
+
 def test_a_duct_under_a_given_pressure():
     """200 x 50 um, 1 mm long: the loss is the given 100 Pa within 1 %, the flow rate that of the exact series."""
     duct = examples.document("flow_duct_stokes3d")
