@@ -309,6 +309,8 @@ const labels = new Map(Object.entries({
   'Assign a fixed face temperature before running.': '해석하기 전에 면에 고정 온도를 지정하세요.',
   'A 3D computation is running. Try again when it finishes.': '다른 3D 계산이 진행 중입니다. 끝난 뒤 다시 시도하세요.',
   'Steady heat exceeded its time limit.': '정상 열해석이 제한 시간을 넘었습니다.',
+  // the run's limit, which also ends a count before meshing (CAD_RUN_TIMEOUT from the mesh route)
+  'The study run exceeded its time limit.': '스터디 실행이 제한 시간을 넘었습니다.',
   'The steady heat worker did not finish.': '정상 열해석 작업이 끝나지 않았습니다.',
   'The steady heat solve failed its heat balance check.': '정상 열해석 해가 열수지 검사를 통과하지 못했습니다.',
   'Provide a positive target size in mm.': '목표 요소 크기는 0보다 큰 값(mm)으로 입력하세요.',
