@@ -613,6 +613,9 @@ derivation.
   of that circle extruded 20 mm as a second body, whose tops the kernel puts at 20 and 19.999999999999993: the plate's
   top was 22 triangles at every size (smallest angle 1.5 degrees), its mesh at h 4 2,999 tetrahedra with a worst mean
   ratio of 0.055; now one facet, 6,543 tetrahedra and 0.441, as a pin 5 mm longer (6,839 and 0.441).
+  A group of such planes spans at most that tolerance: a plane that would widen it further keeps its own coordinate.
+  A planar face still given as triangles has, for each edge inside it, the chord's midpoint as its exact point
+  (`edge_points`, version 16 section 17.2), where it had none: on NIST CTC-01 rd at h 7 and 5.5, 3 such edges.
 - **Flat tetrahedra in thin layers.** **(stage 8)** The two faces of a thin wall carry the same lattice, so many groups
   of four samples lie exactly in one plane, and the mesher can leave a tetrahedron on such a group: V / h³ of 1e-16 to
   1e-19, refused as `sliver`. A mesh refused for that alone has these tetrahedra, and no others, removed before it is
