@@ -1666,7 +1666,7 @@ to the bit:
     On 42 runs whose answer is known (strips in bending, a plate with a hole, a fillet, a tube; straight edges and curved)
     the nodal value was 11.5 % low to 7.3 % high, where `max_von_mises_pa` was 1.4 to 51 % low and never high. In bending it
     was within 1.3 % one thickness from the root with one element through the thickness. At a sharp inner corner, and at the edge
-    of a held face, neither has a final value: the nodal one was 14 to 93 % above the mean on the strips.
+    of a held face (section 26), neither has a final value: the nodal one was 14 to 93 % above the mean on the strips.
     Order 1 has no such values: averaged at the nodes its means are further from the answer.
 - **Fields.** `nodes_m` and `tetrahedra` stay the linear mesh's (its N vertices, four per tetrahedron), so a
   reader of order 1 fields reads the first N entries of each node array as before; `displacement_m` and
@@ -2652,7 +2652,8 @@ reach 3.0 MPa. This section says so in the record. It changes no value, field or
 ### 22.1 The key
 
 The record gains the optional top-level key `flat_maxima`. The optional notes follow `versions` in the order
-`unconfirmed_contacts`, `stiff_cells`, `flat_maxima`, each only when present; `transfers` comes after them.
+`unconfirmed_contacts`, `stiff_cells`, `flat_maxima`, `held_edge_maxima` (section 26), each only when present; `transfers`
+comes after them.
 
 `{"shape_limit": 0.05, "bodies": {"body3": {"shape": 0.023, "elements": 12, "max_von_mises_without_flat_pa": 931600.0}}}`
 
@@ -2858,3 +2859,31 @@ count says its factorization is cheap and fits.
   the limit stands for a factorization of about 11 GB. The first runs that converged took 307 to 1,183 iterations;
   at iteration 300 those that did not converge were foreseen at 1.6 to 21 times half their limit, those that
   converged at 0.16 to 0.67 times.
+
+## 26. A largest stress at the edge of a held face
+
+**Status: built in the server and the record's reader.** Where a face is held in every direction, the stress at its edge may have no
+final value: it can go on growing as the mesh gets finer. On 14 public parts, one small plane face held, the largest stress of a
+first-order run stood there under a pressure on 9, under the part's own weight on 11 and heated on 10. The record says so, as a fact about the
+place. It changes no value, field, limit or refusal, and it does not say that the stress grows: of 16 parts on which the place was meshed
+finer, it grew by the survey's rule on 4 and settled on 1.
+
+The record gains the optional top-level key `held_edge_maxima`, after `flat_maxima` (section 22) where there is one, and before `transfers`:
+
+`{"bodies": {"body3": {"conditions": ["bc5"]}}}`
+
+- `bodies` names the bodies whose largest von Mises stress stands there, in the record's body order. The largest is the one the values
+  are read by: at order 1 the element with `max_von_mises_pa`, at order 2 the body's elements that meet at the node of
+  `max_von_mises_nodal_pa`. It stands there when a corner of one of these elements lies on the edge. **So a largest stress up to about one element away
+  from the edge is named too**, at either order.
+- **The edge** is the outline of the faces that supports hold in all three directions, together or alone: a `fixed` face, or one whose
+  `displacement` and `symmetry` conditions give all three components. An edge between two such faces is none. A face held in one direction,
+  as at a plane of symmetry, is a mirror and is not meant.
+- `conditions` are the ids of the supports that hold the face there, in document order.
+- It is written for `structural` and `thermo_structural` studies of either element order. On several meshes it is of the
+  structure's mesh; under `coupling.thermoelastic` over a transient heat study of the load time, as the values are.
+- Without such a body the record has no key and stays as it is to the byte. **No key does not mean that the largest stress has a final
+  value**: at a sharp inner corner it has none either.
+
+Like `flat_maxima`, the key is not part of what the record means: comparison, reproduction and the reuse keys ignore it. Readers accept
+it or its absence, and refuse a malformed one or one in another place. A Studio from before this section does not read a record that has it.

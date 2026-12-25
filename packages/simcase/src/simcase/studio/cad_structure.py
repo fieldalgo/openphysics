@@ -901,6 +901,51 @@ def _with_flat_maxima(result, mesh, von_mises):
     return result
 
 
+def held_outline(mesh, supports):
+    """The outline of the faces that ``supports`` hold in all three directions (cad_document_v16.md section 26):
+    ``(edges, holders)``, the mesh edges ``(n, 2)`` that bound them, each pair ascending, and for each the places in
+    ``supports`` of those that hold its face. An edge between two such faces bounds neither."""
+    held = {}
+    for k, sup in enumerate(supports):
+        for face, components in sup["faces"].items():
+            if face in mesh.exposed and components:
+                held.setdefault(face, {})[k] = {int(c) for c in components}
+    faces = [f for f, by in held.items() if set().union(*by.values()) == {0, 1, 2}]
+    if not faces:
+        return np.empty((0, 2), dtype=np.int64), []
+    sides = [np.sort(np.asarray(mesh.exposed[f])[:, [[0, 1], [1, 2], [2, 0]]].reshape(-1, 2), axis=1) for f in faces]
+    owner = np.repeat(np.arange(len(faces)), [len(e) for e in sides])
+    edges, first, times = np.unique(np.concatenate(sides), axis=0, return_index=True, return_counts=True)
+    return edges[times == 1].astype(np.int64), [list(held[faces[i]]) for i in owner[first[times == 1]]]
+
+
+def held_edge_maxima(outline, places, supports):
+    """The record's optional ``held_edge_maxima`` (section 26): the bodies whose largest von Mises stress stands on
+    ``outline`` (``held_outline``), each with the ids of the supports that hold the face there, in
+    document order. ``places`` ``{body: the corners of the elements its largest is of}``; None when there is no such body."""
+    nodes, holders = outline
+    found = {}
+    for body, at in places.items():
+        here = {k for row in np.flatnonzero(np.isin(nodes, at).any(axis=1)) for k in holders[row]}
+        if here:
+            found[body] = dict(conditions=[supports[k]["id"] for k in sorted(here)])
+    return dict(bodies=found) if found else None
+
+
+def with_held_edge_maxima(result, mesh, supports, places):
+    """A solve's answer with the note of ``held_edge_maxima``, when there is one."""
+    found = held_edge_maxima(held_outline(mesh, supports), places, supports)
+    if found is not None:
+        result["held_edge_maxima"] = found
+    return result
+
+
+def _largest(mesh, von_mises):
+    """``{body: the corners of the element with its largest von Mises stress}``, a body without stress left out."""
+    tops = {b: mine[int(von_mises[mine].argmax())] for b, mine in ((b, np.flatnonzero(mesh.regions == i)) for i, b in enumerate(mesh.bodies))}
+    return {b: mesh.cells[top] for b, top in tops.items() if von_mises[top] > 0}
+
+
 def _thermal_strain(el, temperature, element):
     """The extremes of the thermal strain over the tetrahedra (section 10, ``cad-structural-v3``)."""
     thermal = _strain_of(el, temperature, element)
@@ -1059,6 +1104,7 @@ def solve(volume_mesh, inputs, report, kept=None):
     if stiff is not None:
         result["stiff_cells"] = stiff
     _with_flat_maxima(result, mesh, vm)
+    with_held_edge_maxima(result, mesh, inputs["structure"]["supports"], _largest(mesh, vm))
     if v3:
         result["result"] = "cad-structural-v3"
     listed_record(result, mesh, inputs)
@@ -1318,6 +1364,7 @@ def _solve_thermoelastic(mesh, inputs, heat_inputs, el, report, meshes=None, who
     result = dict(result="cad-structural-v3", solver_version=step["version"], values=values, field=out["field"],
                   surface=out["surface"])
     _with_flat_maxima(result, mesh, vm_end)
+    with_held_edge_maxima(result, mesh, inputs["structure"]["supports"], _largest(mesh, vm_end))
     if meshes is not None:
         # each other mesh keeps its geometry and its parts' fields; the heat mesh keeps the heat it received
         # (cad_document_v15.md section 10), the structure's (the top-level field) the interpolated temperature
