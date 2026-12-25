@@ -810,9 +810,12 @@ def _run_em_modes2d(doc: Document, verbose: bool = True, *, model: MeshedModel |
                                             views.modes_inputs(physics).boundary, res, physics.get("n_cladding"))
             judged.append(point if tracker is None else (*point[:4], None))   # a tracked sweep looks for more modes than it keeps
         neffs.append(res["neff"])
-        losses.append(_mode_loss_mesh.judge(location, model.mesh if model.solver_mesh is None else model.solver_mesh, tm.regions,
-                                            _to_kernel(model._permittivity(physics["wavelength"])), physics["wavelength"],
-                                            views.modes_inputs(physics), res))
+        try:
+            losses.append(_mode_loss_mesh.judge(location, model.mesh if model.solver_mesh is None else model.solver_mesh, tm.regions,
+                                                _to_kernel(model._permittivity(physics["wavelength"])), physics["wavelength"],
+                                                views.modes_inputs(physics), res, _mode_loss_mesh.has_arcs(doc.data["geometry"])))
+        except (ValueError, RuntimeError, MemoryError, ArithmeticError) as exc:      # the answer stands without its check
+            say(f"  {location}: what the mesh does to the loss was not estimated: {type(exc).__name__}: {exc}")
         if postprocessing is not None:
             if vector_fields is None:
                 point = mode_postprocessing.scalar_postprocessing(tm.nodes, tm.triangles, res["fields"], tm.regions,
