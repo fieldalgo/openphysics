@@ -1378,21 +1378,28 @@ r.stress_history.time, r.stress_history.cauchy_stress     # (K,), (K, P, 6): eve
 ed.nodal_average(mesh, r.cauchy_stress[-1])               # (N, 6): smoothing
 ```
 
-Registration ST, 2026-12-25, version 2 with its review. It is off by default, and a run without it is unchanged
-bit for bit.
+Registration ST, 2026-12-25, version 2 with its review and an amendment of the same day (below). It is off by
+default, and a run without it is unchanged bit for bit. What P1 stresses are worth: on a thick cylinder under
+pressure, eight layers through the wall leave 6 to 10 % of the pressure as rms error (ST3).
 
 - **What it is.** `cauchy_stress` is the Cauchy (true) stress in the current configuration, on the global axes,
   in the order xx, yy, zz, yz, xz, xy. `von_mises_stress` is sqrt(3/2 s:s) of it.
 - **Where it lives.** A linear tetrahedron has one integration point, so each value belongs to an element.
 - **With `J2Plasticity`.**
-  - The stress is tau/J of the return. The mean stress is the nodal-volume pressure, as in `pressure`.
-  - The model's yield stress is a **Kirchhoff** stress. In compression the Cauchy von Mises stress lies above
-    sigma_y + H ep by 1/J: on the Taylor bar J falls to 0.61, so it lies 65 % above. This is not a fault.
+  - The stress is p I + dev(tau)/J_n: p is the nodal-volume mean stress, as in `pressure`, and J_n is the volume
+    ratio the model feels, the mean of the element's nodal ratios.
+  - The element volumes of the plastic body swing, and only their nodal means have a meaning. On the Taylor bar the
+    element J runs from 0.6 to 1.3 between neighbours, while J_n stays within 2.5 % of 1.
+  - Amended after the results (2026-12-25, code review). The first version divided the deviator by the element's
+    own J, which put that noise into the von Mises stress: 62 % too high next to an element as much too low.
+  - The model's yield stress is a **Kirchhoff** stress, so the Cauchy von Mises stress lies above sigma_y + H ep
+    by 1/J_n. On the Taylor bar that is at most 2.55 %.
   - `equivalent_plastic_strain` is given beside the stress, also for elastic runs (zeros).
 - **Not in it.** The bulk viscosity's pressure and the damping force.
 - **Interpolated outputs.** An output between two steps takes the tensor interpolated linearly between the two
   steps' own values, and the von Mises stress of that tensor. The tensor is not evaluated at the Hermite
-  displacement, because the plastic state exists only at steps.
+  displacement, because the plastic state exists only at steps. Do not compute the stress from the displacement
+  of such an output and expect the same: with motion at the scale of single elements they differ by 4 to 5 %.
 - **Nodal values.** `nodal_average(mesh, values)` is the volume-weighted mean of the elements around each node.
   This is smoothing, not recovery: it is exact for a homogeneous field and first order otherwise. At a surface it
   is one-sided, and that is where the largest stress usually is.
@@ -1414,11 +1421,11 @@ bit for bit.
 | ST2 | a bar 0.1 × 0.01 × 0.01 m in 20 × 2 × 2 cells stretched to 1.1 over 40 transits and held for 20, damped at 0.5 π c/L | at rest (K < 1e-6 W); σ_xx in the middle within 1 % of the free-sided Neo-Hookean bar; σ_yy, σ_zz below 1 % of it | met: K/W 1.3e-9, 5.6e-5 and 1.6e-5 |
 | ST3 | a thick cylinder a = 10, b = 20 mm in plane strain (ν = 0.3), inner pressure ramped over 30 transits and held for 30; (nr, nt) = (2, 24), (4, 48), (8, 96) | the rms of (σ − Lamé at each element's centroid radius)/p at most 5 % on the finest mesh, decreasing; the nodal average decreasing | decreasing, the nodal average too (rr 0.352, 0.159, 0.065; tt 0.210, 0.081, 0.032). **Registered, not met**: on the finest mesh σ_rr 7.4 % and σ_θθ 10.2 % of p (24.9, 13.9, 7.4 % and 32.7, 19.3, 10.2 %: first order, as P1 stresses are). The rms is over all elements: the band 1.5 ± 0.1 named first has no centroid on the coarsest mesh. In the review's band 1.5 ± 0.25 (144, 576 and 2,304 elements): rr 13.1, 10.9, 5.9 % and tt 22.3, 14.6, 7.7 %, also above 5 % |
 | ST4 | D3's cubes in contact and the Taylor bar, each run as given and rotated by Q (40° about [1, 2, 3]) | σ' = Q σ Qᵀ and the von Mises stress unchanged: 1e-9 of the largest stress up to the first contact, 1e-6 to the end | met: 2.1e-13 and 8.6e-12 over the whole runs |
-| ST5 | (a) the ST2 bar with J2 and linear hardening (σ_y = 0.01 E, H = 0.1 E); (b) the Taylor bar | (a) at rest, J × von Mises within 1 % of σ_y + H ep in the yielded elements; (b) J × von Mises at most σ_y + H ep + 1e-6 σ_y | (b) met (1 + 1e-15), and the flowing elements lie on it. **Registered, not met** for (a): K/W is 1.4e-6 at the end, against 1e-6, and J × von Mises lies 0.908 to 1.000 of the flow stress. The elements unloaded elastically while the damping took out the ramp's overshoot; every element is yielded, and none lies above |
+| ST5 | (a) the ST2 bar with J2 and linear hardening (σ_y = 0.01 E, H = 0.1 E); (b) the Taylor bar | (a) at rest, J_n × von Mises within 1 % of σ_y + H ep in the yielded elements; (b) J_n × von Mises at most σ_y + H ep + 1e-6 σ_y | (b) met (J_n × von Mises within 1e-15 of the flow stress; largest 1/J_n 1.0255), and the flowing elements lie on it. Amended: judged with J_n, not the element's J (above). **Registered, not met** for (a): K/W is 1.4e-6 at the end, against 1e-6, and J_n × von Mises lies 0.908 to 1.000 of the flow stress. The elements unloaded elastically while the damping took out the ramp's overshoot; every element is yielded, and none lies above |
 | ST6 | (a) the plastic bar with output intervals of unlike lengths and two points; (b) C1 at n = 160 with 10 outputs and a point at mid-bar; (c) a crushed cube with rollbacks that ends at an inverted element | (a) the history equals the snapshot at a step and the linear interpolation between; (b) the history's peak within 2 % of ρ c V0; (c) the history holds the kept steps only and ends at the last valid state | met: (b) 0.99991, against 0.840 in the snapshots |
 | ST7 | the cost | (a) 56 B per element per snapshot; (b) a snapshot's stress at most one internal-force evaluation (48,000 tetrahedra); (c) a history at 10 points at most 5 % of C1 at n = 160; (d) the output off is free | (a) met; (c) met (80.2 s against 81.4 and 79.4 s); (d) met (the digests). **Registered, not met** for (b): elastic 1.07 times, plastic 0.02 |
 | ST8 | the results | bit for bit unchanged, with the output off and on | the digests of the six reference runs are unchanged, both ways |
-| ST9 | faults injected | each fails a named test | 6 of 6: Kirchhoff in place of Cauchy and C in place of B fail ST1; the Voigt order swapped fails ST1 and ST4; the plastic stress taken from the state before the return fails ST5(b); the interpolated output from the displacement fails ST6(a); the history not dropped at a rollback fails ST6(c) |
+| ST9 | faults injected | each fails a named test | 7 of 7: the element's own J for the plastic deviator fails ST5(a) and (b); Kirchhoff in place of Cauchy and C in place of B fail ST1; the Voigt order swapped fails ST1 and ST4; the plastic stress taken from the state before the return fails ST5(b); the interpolated output from the displacement fails ST6(a); the history not dropped at a rollback fails ST6(c) |
 | ST10 | the plastic bar interrupted at step 30 and resumed from its file | equal to an uninterrupted run, the history included, bit for bit | met |
 
 Validation: `tests/galerkin/test_explicit_dynamics3d_stress.py`. ST6(b), about 31 s, is listed as slow.
@@ -1462,7 +1469,8 @@ Post hoc, after the first review:
   - One `J2Plasticity` serves every region: the elastic constants can differ per region, the yield stress and the
     hardening cannot, and no region can stay elastic.
   - The stress tensor and the von Mises stress are given with `stress_output=True` ([Stress output](#stress-output)):
-    the yield stress is a Kirchhoff stress, so the Cauchy von Mises stress lies above it in compression.
+    the yield stress is a Kirchhoff stress, so the Cauchy von Mises stress lies above it by 1/J_n, the nodal volume
+    ratio.
 - **Bulk viscosity is optional and off by default.** Without it, the ringing behind a strong shock is locked into
   `equivalent_plastic_strain` and the energy balance does not show it (+10.1 % on 400 cells at 400 m/s in the case
   above, +175 % at 1,000 m/s). With it the shock is spread over about 7 cells and a smooth wave loses amplitude
