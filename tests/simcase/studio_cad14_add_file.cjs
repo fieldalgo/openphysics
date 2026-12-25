@@ -104,3 +104,40 @@ test('the notice says what was added, that fixed holds a place only, the instanc
  assert.ok(e.en.endsWith(`The enclosure enclosure9 of ${doc.parts[1].name} encloses that part only: what was added stands outside it.`),e.en);
  assert.ok(e.ko.endsWith(`${doc.parts[1].name}의 둘러싼 영역 enclosure9은(는) 그 부품만 둘러쌉니다. 더한 것은 그 밖에 있습니다.`),e.ko);
 });
+
+test('chosen solids become one part as the part import makes them: name, colour, accepted as read, a repair after its import',()=>{
+ const doc=B.buildStepAssembly('ia1_two_levels.step',step('ia1_two_levels.step'),listings['ia1_two_levels.step']);
+ const text='ISO-10303-21;\nEND-ISO-10303-21;\n';
+ const out=F.addCadFile(doc,{name:'plate.step',text,listing:{solids:[]},solids:[
+  {item:12,occurrence:[],name:'Plate',appearance:{color:[1,0,0]},repair:{gap_mm:0.02}},
+  {item:30,occurrence:[],accept:'kernel_check'}]});
+ const part=out.doc.parts.at(-1);
+ assert.equal(part.name,'plate');
+ assert.deepEqual(part.commands,[
+  {op:'import',id:'import1',file:out.doc.files.at(-1).id,body:'body2',item:12,occurrence:[],surfaces:'analytic',name:'Plate',appearance:{color:[1,0,0]}},
+  {op:'repair',id:'repair3',body:'body2',gap_mm:0.02},
+  {op:'import',id:'import4',file:out.doc.files.at(-1).id,body:'body5',item:30,occurrence:[],surfaces:'analytic',accept:'kernel_check'}]);
+ assert.equal(part.next_id,6);
+});
+
+test('more than 256 bodies over all instances, and a document over 128 KiB, are refused after the add is counted',()=>{
+ const doc=B.buildStepAssembly('ia1_two_levels.step',step('ia1_two_levels.step'),listings['ia1_two_levels.step']),before=JSON.stringify(doc);
+ const text='ISO-10303-21;\nEND-ISO-10303-21;\n';
+ const many=Array.from({length:255},(_,k)=>({item:100+k,occurrence:[]}));
+ // IA1 has 3 bodies; 255 more make 258
+ assert.deepEqual(refusal(()=>F.addCadFile(doc,{name:'many.step',text,listing:{solids:[]},solids:many})),
+  {code:'CAD_ASSEMBLY_LIMIT',params:{reason:'bodies',count:258,limit:256}});
+ assert.equal(S.cadAssemblyBodies(F.addCadFile(doc,{name:'many.step',text,listing:{solids:[]},solids:many.slice(0,253)}).doc).length,256,'256 bodies are allowed');
+ // a valid document just under 128 KiB without the files' text (part definition padded with 64-point sketches) passes the
+ // limit with the add
+ const sketch=(j,m=64)=>({op:'sketch',id:`sketch${100+j}`,plane:'XY',points:Array.from({length:m},(_,k)=>({id:`s${j}p${k}`,xy:[j+k/1000,1.234567]})),
+  lines:[],arcs:[],circles:[],constraints:[]});
+ const padded=(n,m=0)=>({...doc,parts:doc.parts.map((p,i)=>i?p:{...p,next_id:1000,commands:[...p.commands,...Array.from({length:n},(_,j)=>sketch(j)),...(m?[sketch(n,m)]:[])]})});
+ let n=1;while(S.documentBytes(padded(n+1))<S.CAD_DOCUMENT_LIMIT)n++;
+ let m=1;while(S.documentBytes(padded(n,m+1))<S.CAD_DOCUMENT_LIMIT-300)m++;
+ const big=S.validateCadDocument(padded(n,m));
+ assert.ok(S.documentBytes(big)<S.CAD_DOCUMENT_LIMIT);
+ const r=refusal(()=>F.addCadFile(big,{name:'one.step',text,listing:{solids:[]},solids:many.slice(0,3)}));
+ assert.equal(r.code,'CAD_SIZE');assert.equal(r.params.limit,S.CAD_DOCUMENT_LIMIT);assert.ok(r.params.bytes>S.CAD_DOCUMENT_LIMIT,JSON.stringify(r.params));
+ assert.equal(JSON.stringify(doc),before);
+});
