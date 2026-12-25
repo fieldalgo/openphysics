@@ -1023,6 +1023,28 @@ pub fn spline_edges(body: &Body, face: usize) -> usize {
     edges.into_iter().filter(|&e| body.edge_curve(e as usize).is_some_and(|c| matches!(c.kind(), EdgeCurveKind::Spline))).count()
 }
 
+/// The message of a condition's face that resolves to no face of the model.
+pub const UNRESOLVED_FACE: &str = "CAD boundary reference does not resolve to one face";
+
+/// `CAD_REF_UNRESOLVED` naming every condition (by its ID, in document order) whose faces include one that resolves to
+/// no face of the model (`named` is false for it), with those faces in the condition's order: `params.conditions`,
+/// `[{id, faces}]` (cad_document_v16.md section 9). Nothing when every face resolves. A face that a feature split into
+/// several still resolves (a group's reference names every face of it).
+pub fn unresolved_conditions(conditions: &[super::document::Condition], named: &dyn Fn(&str) -> bool) -> Result<(), Error> {
+    let found: Vec<serde_json::Value> = conditions
+        .iter()
+        .filter_map(|c| {
+            let faces: Vec<&String> = c.faces.iter().filter(|f| !named(f.as_str())).collect();
+            (!faces.is_empty()).then(|| json!({"id": c.id, "faces": faces}))
+        })
+        .collect();
+    if found.is_empty() {
+        return Ok(());
+    }
+    Err(Error::coded("CAD_REF_UNRESOLVED", UNRESOLVED_FACE).with_params(json!({"conditions": found})))
+}
+
+
 /// The face tables of every body (in the order given), with each condition on its face, and the
 /// sources in `created` that name no face of their own (contract version 4 section 5): sources
 /// that yield zero faces or several, and those of a merged face. A face has a reference only when
@@ -1032,6 +1054,7 @@ pub fn model_faces(
     created: &BTreeSet<String>,
     owners: &Owners,
     conditions: &[FixedTemperature],
+    all: &[super::document::Condition],
 ) -> Result<(Vec<Vec<ModelFace>>, Vec<String>), Error> {
     let refs = references(bodies, owners);
     let mut resolved = HashSet::new();
@@ -1057,6 +1080,9 @@ pub fn model_faces(
         }
         tables.push(table);
     }
+    // every condition's faces, of every kind, at once and before anything is sampled
+    let references: HashSet<&str> = tables.iter().flatten().filter_map(|f| f.reference.as_deref()).collect();
+    unresolved_conditions(all, &|f| references.contains(f))?;
     let mut seen = HashSet::new();
     for c in conditions {
         check(
@@ -1074,10 +1100,7 @@ pub fn model_faces(
             .flatten()
             .find(|f| f.reference.as_ref() == Some(&c.face))
             .ok_or_else(|| {
-                Error::coded(
-                    "CAD_REF_UNRESOLVED",
-                    "CAD boundary reference does not resolve to one face",
-                )
+                Error::coded("CAD_REF_UNRESOLVED", UNRESOLVED_FACE)
             })?;
         face.kelvin = Some(c.kelvin);
         // A group's reference names every face of the group (version 7 section 5).
