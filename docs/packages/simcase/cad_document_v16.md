@@ -2775,7 +2775,7 @@ Limits:
   and the margin left for the mesh. The heat and electric runs' search goes first; the structure's takes what is left
   of the same 20 s. Where both would name the same size, only `suggested_h_mm` is given. Studio's status bar gives the count's longest wait as one
   replay's limit plus the 20 s in which another size may start.
-- **A tolerance to try** (built in the server; Studio does not show it yet). Where curved surfaces set the count by the same rule, and the count at `margin` is over a limit, the
+- **A tolerance to try** (built in the server and Studio: the count's line gives the tolerance with its count and cost, and **Use N mm curve tolerance** types it into the curve tolerance field). Where curved surfaces set the count by the same rule, and the count at `margin` is over a limit, the
   route adds `suggested_curve_tolerance_mm` and `suggested_tolerance_estimate`: a larger curve tolerance at the same target size,
   counted afresh there. A larger size can even raise such a count: on NIST CTC-04 it goes from 597,000 at 47 mm to 665,000 at 94 mm.
   The first tried is t (estimate × margin / limit)^(1/0.85) (`cad_mesh.TOLERANCE_POWER`), at most the target size, rounded up to two
