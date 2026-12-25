@@ -1,0 +1,20 @@
+{
+ "cad_worker_files": {
+  "files": [
+   "tests/simcase/test_studio_cad_heat_p2_guard.py"
+  ]
+ },
+ "durations": {
+  "seconds": {
+   "tests/simcase/test_studio_cad_heat_p2_guard.py": 65.0
+  }
+ },
+ "slow_tests": {
+  "tests": {
+   "tests/simcase/test_studio_cad_heat_p2_guard.py::test_a_heat_that_fits_after_a_refused_iteration_is_factored_as_before": 57.8
+  },
+  "other_tests_seconds": {
+   "tests/simcase/test_studio_cad_heat_p2_guard.py": 7.2
+  }
+ }
+}
