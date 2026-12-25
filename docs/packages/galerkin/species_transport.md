@@ -94,8 +94,9 @@ of nodes below zero.
   consumed 4.5e-4. On 2,000 random strips, 70 % of them with an element 1e-9 to 1e-4 long, the returned inflow and production are within 7e-6 of
   the same system solved on, and none is refused (registered: 1e-4); before, 118 were off by more than 1e-4, 11 by more than 5 % and 4 were
   refused. 842 documents on meshes made by simcase keep their bits, in the same time. Where the
-  balance of such a solve is still open by more than 1e-10 of its largest term, one Newton step more is taken, and kept if it meets both tests too and
-  closes the balance better. Because each species is divided by its own scale, a change of concentration
+  balance of such a solve is still open by more than 1e-10 of its largest term, and by more than the rounding of its rows, one Newton step more is taken, and kept if it meets both tests too and
+  closes the balance better: on 1,500 random strips, 1,086 of them with cells under 1e-3 of their length, the concentrations moved by up to 1.8e-4
+  of the largest, and their distance from the solve taken on to its rounding fell from at most 1.8e-4 to 5.9e-7; none is refused. Because each species is divided by its own scale, a change of concentration
   unit gives the same iterates (tested to 3e-16 for a factor 1e6). A steady solve starts from each species at the mean
   of its prescribed values, otherwise its bulk value, otherwise, for a species that constant fluxes reach, at the
   diffusion level q l / D (l the square root of the area). A species fed only by a source or by the volume reactions

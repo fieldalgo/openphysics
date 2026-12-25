@@ -465,6 +465,20 @@ def test_a_steady_run_balances_before_it_is_returned(monkeypatch):
         consumed()
 
 
+def test_the_step_for_an_open_balance_follows_the_balance_test(monkeypatch):
+    """The balance test accepts a strip whose first cell is 1e-6 long at 1e-5, and the step for an open balance then closes
+    it to rounding, which is where the solve taken on ends."""
+    def share(b):
+        return abs(b["closure"]) / b["diffusive_inflow"]["left"]
+    after = consumed(smallest=1e-6)
+    monkeypatch.setattr(st, "BALANCE", np.inf)
+    before = consumed(smallest=1e-6)
+    monkeypatch.setattr(core, "STEADY_UNBALANCED", 1e-14)
+    end = consumed(smallest=1e-6)["diffusive_inflow"]["left"]                              # taken on to its rounding
+    assert 1e-10 < share(before) <= 1e-5 and share(after) <= 1e-2 * share(before)
+    assert abs(after["diffusive_inflow"]["left"] - end) <= 1e-2 * abs(before["diffusive_inflow"]["left"] - end)
+
+
 def test_a_balance_that_gains_slowly_at_first_is_not_refused(monkeypatch):
     """3A -> 0 (k = 100, D = 1) on ten even cells with a column of 1e-11 before them: the first steps gain less than a half
     each. Ended at the first of them, the solve was refused. The even cells alone give the same inflow."""
