@@ -199,6 +199,44 @@ exact with a plastic strain of 0.5 in one step, and a twisted one was 14 % off w
 step halved. The error falls in proportion to the step, so it is about twice the change. One case hides from that: when most of the yielding comes at
 one load, both paths take it in one step and agree. The rotation of that step then does not fall either.
 
+### A path past a bifurcation
+
+A straight column pressed into yielding can start to bend from its tangent-modulus load on (Shanley), which can be a small part of Euler's. The
+solver follows a symmetric path further, because nothing on it pushes the column to one side. After the last load factor, or the last one that converged when the path stops, the tangent stiffness for a small further step the
+same way (1e-5 of the last one) is therefore factored once, and its negative eigenvalues are counted:
+`bifurcation_modes`. With any, `PlasticBifurcationWarning` is given; the result does not change.
+
+- **What it means.** The computed shape is in equilibrium. An imperfect real body can turn aside near this load: a column buckles, a sheet wrinkles, a bar necks. It does not say
+  that the body collapses there. The count takes every point that yields as going on yielding, so it is the first load at which this can happen.
+- **What to do.** Give the body a small imperfection, such as a load to the side it would bend to, a hundredth of the others, and solve the path again.
+- **Only the last load factor is judged**, on this mesh. An uneven mesh is an imperfection itself: the path then turns aside on its own and
+  there is nothing to tell.
+- **`bifurcation_modes` is None when it is not known**, and `bifurcation_unknown` says why: `check_bifurcation=False`, no
+  memory for reading the factor, or a state within rounding of a critical load.
+- The tangent of the last step itself, which the solver uses, is too soft when the step is large, and showed bifurcations that smaller steps did not.
+
+Against Shanley's stress π²E_t h²/(3L²), E_t = EH/(E + H), of a square column between clamped ends (H = 0.25 E, two ten-node cells across), the stress at which the warning
+starts:
+
+| Cells along the column | L/h = 12 | L/h = 18 |
+|---|---|---|
+| 10 | 1.16 | 1.13 |
+| 20 | 1.10 | 1.06 |
+| 40 | 1.09 | 1.04 |
+
+Registered 2026-12-25, before the runs: 320 random blocks, columns and plates (3 to 12 times as long as thick, H from 0 to 0.05 E, 2 to 20 load factors, linear and ten-node tetrahedra,
+225 to 1,200 unknowns, pressed, pulled or sheared), three quarters of them on meshes that are symmetric. 311 were solved. The reference is the same path in 8 times the steps, judged by every eigenvalue
+from a dense solve. Paths whose answer moves by more than 5 % with the smaller steps are counted apart, because their steps are the error to
+mend first.
+
+| Check | Criterion | Steps right within 5 % (277) | Steps too large (34) |
+|---|---|---|---|
+| past a bifurcation, no warning | at most 5 % | 0 of 30 | 2 of 9 |
+| not past one, warning | at most 5 % | 0 of 247 | 6 of 25 |
+| the same path with the body bent by a thousandth of its thickness: more than 5 % off | reported | 23 of 30; 4 within 5 %, 3 did not reach the last load factor | – |
+| past a bifurcation at earlier load factors only, not told | reported | none | 7 |
+| time of the check, 10 or 20 load factors, over 600 unknowns | at most 10 % of the solve | at most 5.5 %; with 2 to 5 load factors up to 16 % | |
+
 ## Limits
 
 - **Parts that nothing holds are refused before the solve.** Every separate part, and every part that meets the rest only
