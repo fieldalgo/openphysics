@@ -3216,7 +3216,7 @@ The user guide and Studio say this, and no more:
 ## 29. The element order a new study starts with
 
 **Status: built in Studio; the reader, the worker and the server do not change.** The cases of section 29.3 were walked in the browser on
-a small model but for DO3, DO5 and DO10; in DO6 the test gave the run's refusal. Section 15.1 leaves a study without `element_order` at first order, and Studio used to write
+small models; in DO6 the test gave the run's refusal. Section 15.1 leaves a study without `element_order` at first order, and Studio used to write
 new studies so. First-order elements bend too little: on 14 public part shapes at a twentieth of their diagonal, of the nine whose second-order
 run fitted, seven deflected 12.6 to 41.1 % less at first order than on curved second-order elements, while straight second order was within 2.4 %.
 (The curved run used nearly the same mesh size, so this is a comparison and not a proof of convergence.) A new structural study
@@ -3228,7 +3228,9 @@ therefore starts at second order where that fits. This is a maintainer decision 
   no value for "automatic": a document always names the order its run takes, so it solves alike on another computer.
 - Studies that exist keep their order, also when they are copied, renamed or edited.
 - Only `structural` studies on a part document of version 16 start this way. Thermo-structural studies, studies of an assembly and
-  documents of an earlier version start at first order as before; second order was not measured there.
+  documents of an earlier version start at first order as before; second order was not measured there. Studio makes a document of an
+  earlier version a version 16 document when it opens it, so there a new structural study starts at second order too and the studies the
+  document came with keep theirs. An earlier version is met only over HTTP and in Python.
 - The limits, their codes and the refusals of order 2 (sections 15.3 and 15.6) are as they are.
 
 ### 29.2 How Studio chooses
@@ -3280,4 +3282,4 @@ therefore starts at second order where that fits. This is a maintainer decision 
 | DO7 saved before any estimate and opened again, reloaded, or restored from browser recovery | order 2, not chosen again |
 | DO8 the kind changed to thermo-structural and back before any estimate | no key, then 2, still to be chosen |
 | DO9 Stop while the first run estimates; an estimate that fails | no run and nothing chosen; the run at order 2 and nothing chosen |
-| DO10 thermo-structural, an assembly, a version 15 document; a document without the key over HTTP | order 1, and the record the same to the byte as before |
+| DO10 a new thermo-structural study; a new structural study of an assembly; a document without the key over HTTP, of version 16 or 15 | order 1, and nothing to choose; over HTTP the record of the same document as before |
