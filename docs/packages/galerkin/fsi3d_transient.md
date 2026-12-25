@@ -293,13 +293,16 @@ Chosen after the runs below (post hoc; no registered verdict depends on it). A r
 
   excess(t) = (E(t) + ∫ 2μ ε:ε + ∫ outflow kinetic flux − ∫ `load_power` − E(0)) / max(E(0), ∫|`load_power`|),
 
-E the solid's kinetic and strain and the fluid's kinetic energy, and warns (`EnergyBalanceWarning`, "W-FSI-ENERGY")
-at the first step where it passes 1e-2, with the step, E(t)/E(0), the excess and the interface work mismatch, and
+E the solid's kinetic and strain and the fluid's kinetic energy. While the reference is the start energy E(0) the run
+warns (`EnergyBalanceWarning`, "W-FSI-ENERGY") at the first step where the excess passes 1e-2. While it is the work
+of the given loads so far (a run driven from rest, or one where the loads have done more work than E(0)) the run
+warns only when the excess has stayed above 2e-2 for 5 steps in a row: that reference is small in the first steps,
+and the balance of a driven run holds only to about 1 %. The warning gives the step, E(t)/E(0), the excess and the interface work mismatch, and
 the likely cause for the options in use: in the first two steps of a consistent start, a start shape not in the
 solid's discrete equilibrium (start from a static shape, or pass `consistent_start=False`); with the default
 (untied) transfer, its midpoint work below a critical time step (rerun with `straight_interface=True` or a larger
 step); with the tie, the start or a step too large. An `FsiConvergenceError` adds the balance reached before the
-failing step. It replaces a warning on `interface_work_mismatch` above 5e-2 (the 2D document kind's rule), which
+failing step, with the reference and the bound in use. It replaces a warning on `interface_work_mismatch` above 5e-2 (the 2D document kind's rule), which
 missed the worst case below and warned on correct runs with a heavy fluid.
 
 The plate under still fluid: a plate 1 × 0.1 m and 0.1 m thick (one layer of 6 × 1 cells) under a fluid layer
@@ -329,13 +332,23 @@ column (tied at Δt 0.004, 0.002, 0.001, untied at 0.004), against 5.3 on the pl
 step 239, while E/E(0) was still 0.85) and on the untied plug column at Δt 0.002 and 0.001 (warned at steps 132 and
 157, where E/E(0) was 1.01 and the work mismatch 3e-3; both runs fail later, at steps 245 and 456, and the error
 names the growth and the untied transfer). The threshold 1e-2 lies a factor 7 above the largest correct excess and
-a factor 3 below the smallest wrong one (the tied Newmark run with the default start). Not checked: a run driven
-from rest by an inflow (E(0) = 0, so the reference is ∫|`load_power`|) beyond the plug column.
+a factor 3 below the smallest wrong one (the tied Newmark run with the default start); all of these are judged
+against E(0).
+
+Driven from rest: the plate held at both ends under a slip lid (μ 1e-3), at rest, driven on x = 0 by an inflow
+u_x = 0.01 sin(π(z − 0.1)/1) m/s (ramped linearly over 0.1 s at Δt 0.02, at once at Δt 0.02, over 0.5 s at Δt 0.1)
+or by a traction of 1e-3 Pa (at once at Δt 0.02 and 0.005, at once with the tie and the consistent start, ramped
+over 0.2 s), x = 1 open, ρ∞ 0.8, 15 to 40 steps. Their excess over the work done so far reaches 0.026, 0.032, 0.011,
+0.023, 0.044, 0.032 and 0.004, in one or two steps at a time (0.024, 0.044, 0.019, 0.010 in the first four steps at
+Δt 0.005), and ends between −0.003 and +0.008. The rule against E(0) warned on six of the seven; the driven rule
+warns on none. Not checked: a driven run whose energy grows (none was found to test the driven rule against), and
+the share of a long run: the reference grows with all the work done, so in a long driven run a gain that is large
+for the solid but below 2 % of that work passes in silence. A driven run is not judged in its first 5 steps.
 
 ## Cost
 
 Measured on one thread (Linux, OMP_NUM_THREADS=1, one process): the six-step plug column (611 flow unknowns, 2 to
-15 coupling iterations a step) takes about 5 s; `tests/galerkin/test_fsi3d_transient.py` takes about 68 s. The
+15 coupling iterations a step) takes about 5 s; `tests/galerkin/test_fsi3d_transient.py` takes 55 to 59 s. The
 cost of a step is that of its coupling iterations, each one fluid step (one sparse LU per Newton solve) and one
 solid step; the fluid dominates.
 
