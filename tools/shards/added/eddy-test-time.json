@@ -1,0 +1,12 @@
+{
+ "slow_tests": {
+  "tests": {
+   "tests/galerkin/test_transient_eddy_current3d_nonlinear.py::test_the_stored_slab_reference_is_solved_again": 50.0
+  },
+  "removed": {
+   "tests": [
+    "tests/galerkin/test_transient_eddy_current3d_nonlinear.py::test_n2_slab_coarse"
+   ]
+  }
+ }
+}
