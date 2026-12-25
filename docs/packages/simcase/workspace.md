@@ -1114,7 +1114,8 @@ tables of Young's modulus or the expansion and without Joule heat, factors its s
 estimate says, and grows with the number of time steps.
 When the route's advisory memory is above the estimate's memory (a coupled run holds its parts at once,
 and the direct solver fills more on compact bodies), Studio adds it as advice: "While solving it may use
-up to about N MB". When the route gives each solver path's figure (`memory_iterative_mb` and `memory_factor_mb`,
+up to about N MB". A thermo-elastic run that factors its structure once, as above, usually stays under the estimate's own memory, and Studio
+adds nothing; it can pass it when it saves many times. When the route gives each solver path's figure (`memory_iterative_mb` and `memory_factor_mb`,
 [contract section 15.6](cad_document_v16.md#156-size-and-memory)), Studio words them apart: the iteration's figure is
 the use to expect when the iteration is accepted, and the factorization's is "about N MB", or, when it equals the
 memory limit, "up to N MB if it factors within the limit, and often much less". That is a cap: a part of 215,000

@@ -342,7 +342,8 @@ adds one elastic solve per iteration of each interval (with the factorization ke
 when E has no table), and its maps one displacement field per saved time. The memory model of version
 12 and its thresholds before solving are unchanged.
 
-**Advisory memory of a coupled run.** A coupled run holds its parts at once, where version 12 takes a
+**Advisory memory of a coupled run.** (A first-order thermo-elastic loop on one mesh that keeps its factorization has its own
+figure instead, [version 16 section 21.2](cad_document_v16.md).) A coupled run holds its parts at once, where version 12 takes a
 study as the larger of its parts, so the version 12 model reports 1.23 to 2.84 times less than a
 coupled run's measured peak. The estimate route therefore shows, as advice only, for a study whose
 estimate has `coupling`: the largest of the version 12 estimate, the per-path terms (version 12 section
