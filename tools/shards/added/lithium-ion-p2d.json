@@ -1,7 +1,7 @@
 {
  "durations": {
   "seconds": {
-   "tests/galerkin/test_lithium_ion.py": 19.5,
+   "tests/galerkin/test_lithium_ion.py": 20.0,
    "tests/galerkin/test_lithium_ion_convergence.py": 28.8,
    "tests/galerkin/test_lithium_ion_result_surface.py": 0.2,
    "tests/galerkin/test_lithium_ion_single_particle_limit.py": 133.6,
@@ -54,7 +54,7 @@
    "tests/galerkin/test_reference_lithium_ion.py::test_v12_full[c2]": 49.9
   },
   "other_tests_seconds": {
-   "tests/galerkin/test_lithium_ion.py": 19.5,
+   "tests/galerkin/test_lithium_ion.py": 20.0,
    "tests/galerkin/test_lithium_ion_convergence.py": 18.4,
    "tests/galerkin/test_lithium_ion_result_surface.py": 0.2,
    "tests/galerkin/test_reference_lithium_ion.py": 8.8
