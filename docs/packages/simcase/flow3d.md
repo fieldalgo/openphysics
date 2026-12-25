@@ -162,9 +162,12 @@ iterative solvers are validated up to Re 100.
   the warning gives no iterative advice, since the iterative solvers are not validated there.
   At 73,834 unknowns of a cube the laws, fitted on the machine above, give 193 s for Stokes and 988 s for Navier–Stokes, with a time exponent of 2.45. The
   last measured Stokes pair gives 2.67, so estimates above about 95,000 unknowns are low. A body with a smaller cross-section costs
-  less; the estimate reads it from the mesh, as the nodes over the number of layers from one end to the other.
-- **How good the estimate is.** On five new Stokes shapes it was 0.7 to 4.7 times the measured time and 0.9 to 2.25 times the memory. The registered
-  bounds, 0.5 to 4 and 0.7 to 2.2, were not met on a U-shaped channel. The law of the cube alone, used until 2026-12-25, was 3 to 23 times the time on these shapes.
+  less; the estimate reads it from the mesh: it counts the nodes in layers from one end to the other, and a layer weighs by its size, so a long thin tube on a room does not
+  hide the room.
+- **How good the estimate is.** On seven new Stokes shapes, rooms with long tubes, two rooms joined by a tube, a flat room, a folded channel and a box, it was 0.51 to 6.2 times
+  the measured time and 0.8 to 2.7 times the memory; on two rooms with Navier–Stokes 5.9 and 1.9 times. The registered bounds, 0.5 to 4 and 0.7 to 2.2, were not met: the
+  upper one of the time on four of the seven and of the memory on six. The law is that of a cube on an extruded mesh. A meshloom mesh costs less at the same number of
+  unknowns, 2.9 times less in a cube, and all the shapes above the bounds have one. The law of the cube alone, used until 2026-12-25, was 1.2 to 78 times the time on the seven.
 - **`W-ITERATIVE-STRETCHED-CELLS`:** with an iterative solver, a mesh in which some tetrahedron's longest edge is
   more than 4 times its shortest gets this warning. Thin layers on the extrude route are the usual case. The
   measure and the limit are galerkin's (`galerkin.navier_stokes3d.cell_stretch`, `STRETCH_LIMIT`). The iterative
@@ -241,8 +244,14 @@ counts, the requested and actual flow rates (`prescribed_flow`), and for Navier�
 
 The run prints `pressure loss from 'z0' to 'z1': 0.179 Pa`, and the summary gives
 
-- `mean_pressure`: the mean of the pressure over the area of each named boundary that fluid crosses;
-- `pressure_loss`: `{where it enters: {where it leaves: Pa}}`, the difference of two such means.
+- `mean_pressure`: the mean of the pressure over the area of each named boundary that fluid crosses. A wall that leaks less than 1e-3 of the largest flow rate is
+  not one of them;
+- `pressure_loss`: `{where it enters: {where it leaves: Pa}}`, the difference of two such means, **without the part of `body_force_density`**: f · Δx between the
+  centres of the two faces, the pressure of the fluid at rest. A duct of water that rises 4 mm has 39.4 Pa more at its foot, of which 39.2 Pa are the weight and 0.12 Pa
+  the loss; the run prints all three.
+
+When there is none though fluid moves, the run says why: a boundary without a name that fluid crosses, or one name for an entrance and an exit. When at least 1 % of the flow
+of a face comes back the other way, as behind a step close to the outlet, it says that too, and through how much of the face.
 
 It is the difference of static pressures, without ρ v²/2, between the whole faces, so the entrance is in it. **Compare runs by it, not by the largest pressure.**
 Where a uniform inlet meets the walls the pressure has no limit (`I-CORNER-MAXIMA`), and the mean over the face still grows slowly with every refinement. In a square
@@ -252,7 +261,16 @@ For the loss of a long duct read the slope of the pressure away from the ends.
 With a given stress at both ends the loss is not quite the difference of the two, because the flow changes its profile there. In a duct of 200 × 50 µm under 100 Pa it was
 98.4 Pa at a length of 400 µm and 99.4 Pa at 1000 µm. The registered 1 % was not met at 400 µm. It is not the mesh: with elements of half the size it is 98.6 Pa, while
 the loss between two sections away from the ends, at 100 and 300 µm, agrees with the series for a rectangular duct within 0.2 % and then 0.01 %.
-**In a short duct look at the loss between sections.**
+**In a short duct look at the loss between sections.** A plane gives the mean over its cut through the body, in Python:
+
+```python
+result = run(Document.load("duct.json"))
+p1, p2 = (result.section_mean_pressure(point=(0, 0, z), normal=(0, 0, 1)) for z in (100e-6, 300e-6))     # Pa; z in m
+```
+
+It is the solved pressure, with the part of a body force in it. A force along the duct changes the `pressure_loss` by less than 1e-6 of it. The same was registered for
+an oblique force and is not met: across a stress-free end the pressure is uniform where the weight is not, so the flow changes there, and the loss of a 1 × 1 × 2 mm duct is
+3.2 % off (1.4 % on a finer mesh); between two sections inside it is 0.3 % and 0.01 %.
 
 ## Verification (2026-12-16)
 
