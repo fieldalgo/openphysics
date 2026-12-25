@@ -12,7 +12,8 @@ from scipy.sparse.linalg import splu
 
 import galerkin.electrostatics3d as electrostatics3d
 import galerkin.richards as richards
-from galerkin import _elimination, _topology
+from galerkin import _elimination, _topology, _waveguide_kernels
+from galerkin.core import solve as core_solve
 from galerkin.mesh import rectangle_mesh
 from galerkin.mesh3d import box_mesh
 from galerkin.topology_optimization3d import optimize_compliance_3d
@@ -77,6 +78,26 @@ def test_the_dissected_electrostatic_factor_gives_the_potential_of_the_default_o
     dissected, taken = solved(0)
     assert taken and all(taken)
     assert np.max(np.abs(dissected - default)) <= 1e-12 * np.max(np.abs(default))
+
+
+def test_the_symmetric_factor_of_a_mode_search_gives_the_modes_of_the_default_one(monkeypatch):
+    mesh = rectangle_mesh(2.0, 1.5, 24, 18)
+    x, y = mesh.nodes[mesh.triangles].mean(axis=1).T
+    eps = np.where((np.abs(x - 1.0) < 0.35) & (np.abs(y - 0.75) < 0.2), 3.48**2, 1.444**2)
+    original, fills = core_solve.pencil_factor, []
+
+    def counted(matrix):
+        lu = original(matrix)
+        fills.append((lu.nnz, splu(matrix).nnz))
+        return lu
+
+    def modes(factor):
+        monkeypatch.setattr(core_solve, "pencil_factor", factor)
+        return np.sort_complex(_waveguide_kernels.solve_modes(mesh, eps, 2.0 * np.pi / 1.55, n_target=3.0, num_modes=4)[0].astype(complex))[::-1]
+    fast, default = modes(counted), modes(splu)
+    print(f"fill of the factors against the default order's {fills}, indices {fast.real}")
+    assert fills and all(mine < 0.9 * theirs for mine, theirs in fills)
+    assert np.max(np.abs(fast - default)) <= 1e-10
 
 
 def test_topology_solves_with_a_kept_factor_as_with_a_new_one(monkeypatch):
