@@ -47,7 +47,7 @@ def leaving(centre=0.8, **options):
 
 def test_a_drop_that_leaves_through_an_open_side_is_no_loss(monkeypatch):
     seen = []
-    monkeypatch.setattr(ls, "_warn_area", lambda area, crossed, **how: seen.append((area, crossed, how)))
+    monkeypatch.setattr(ls, "_warn_area", lambda area, crossed, whole, **how: seen.append((area, crossed, how)))
     leaving(redistancing="interface_preserving")
     (area, crossed, how), = seen
     assert how == {"corrected": False, "closed": False}
@@ -71,8 +71,8 @@ def test_the_correction_is_told_where_the_phase_leaves_and_only_there():
 def test_an_open_flow_is_not_advised_to_correct_the_area():
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
-        ls._warn_area(np.array([1.0, 0.9]), 0.0, closed=False)
-        ls._warn_area(np.array([1.0, 0.9]), 0.0, closed=True)
+        ls._warn_area(np.array([1.0, 0.9]), 0.0, 4.0, closed=False)
+        ls._warn_area(np.array([1.0, 0.9]), 0.0, 4.0, closed=True)
     open_, closed = (str(w.message) for w in caught)
     assert "area_correction" not in open_ and "interface_preserving" in open_ and "area_correction=True" in closed
 
@@ -99,7 +99,7 @@ def test_the_unit_does_not_decide_where_the_contour_passes_through_nodes():
 def test_the_limit_is_one_percent_either_way(last, crossed, words):
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
-        ls._warn_area(np.array([1.0, last]), crossed)
+        ls._warn_area(np.array([1.0, last]), crossed, 4.0)
     assert (words in str(caught[0].message)) if words else not caught
 
 
@@ -110,3 +110,52 @@ def test_the_flux_counts_the_inside_part_of_an_edge(levels, expected):
         n2 = 3
     edges = np.array([[0, 1, 2]]), np.array([0.5]), np.array([[1.0, 0.0]])
     assert ls._outflow(Flow, edges, np.array(levels, dtype=float), np.array([1.0, 1, 1, 0, 0, 0])) == pytest.approx(expected)
+
+
+@pytest.mark.parametrize("steps", [3, 4, 6, 40])
+def test_what_leaves_is_counted_however_long_the_step(monkeypatch, steps):
+    """A drop carried out in steps of 0.1 to 1.3 elements: what is left and what crossed make up the drop, as they do not where the
+    boundary is read at the ends of the steps only."""
+    seen = []
+    monkeypatch.setattr(ls, "_warn_area", lambda area, crossed, whole, **how: seen.append((area, crossed)))
+    time = np.linspace(0, 0.2, steps + 1)
+    result = ls.solve_two_phase_flow(
+        c.crossed_mesh(20, 20), time=time, initial_level_set=c.circle(0.72, 0.5, 0.15), mass_density=(1.0, 1.0),
+        dynamic_viscosity=(1.0, 1.0), surface_tension=0.0, initial_velocity=lambda x, y: np.stack([1 + 0*x, 0*y], axis=-1),
+        prescribed_velocity={side: (1.0, 0.0) for side in ("left", "bottom", "top")}, redistancing="interface_preserving")
+    (area, crossed), = seen
+    assert np.all(result.area == area)
+    leaves = 1 - result.area[-1]/result.area[0]
+    assert leaves > 0.1 and abs(crossed/area[0] - leaves) < 0.01
+
+
+def test_a_level_set_is_read_where_the_flow_comes_from():
+    """A quadratic is exact at points up to three elements from the boundary; a point outside is read at the boundary."""
+    space = ls._Space(c.crossed_mesh(8, 8))
+    x, y = space.coords.T
+    side = np.array([edge for edge, (a, b) in enumerate(space.space.edges) if x[a] == x[b] == 1.0])
+    a, b = space.space.edges[side].T
+    edges = np.stack([a, b, space.n1 + side], axis=1), np.full(len(side), 1/8), np.tile([1.0, 0.0], (len(side), 1))
+    upstream = ls._Upstream(space, edges)
+
+    def level(p):
+        return 0.3 + p[..., 0]*(1 - 2*p[..., 1]) + p[..., 0]**2
+    start = space.coords[upstream.dofs]
+    for back in (0.0, 0.05, 0.37):
+        points = start - [back, 0.0]
+        assert np.max(np.abs(upstream.value(level(space.coords), points) - level(points))) < 1e-13
+    assert np.max(np.abs(upstream.value(level(space.coords), start + [0.01, 0.0]) - level(start))) < 0.05
+
+
+def test_the_smaller_phase_is_judged_whichever_side_it_is():
+    """The bubble of ``bubble`` as the outside phase: the same loss is a gain of 0.1 % of the large inside phase."""
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        result = ls.solve_two_phase_flow(
+            c.crossed_mesh(16, 32, 1.0, 2.0), time=np.linspace(0, 0.15, 31), initial_level_set=lambda x, y: -c.circle(0.5, 0.5, 0.25)(x, y),
+            mass_density=(1000.0, 100.0), dynamic_viscosity=(10.0, 1.0), surface_tension=24.5, gravitational_acceleration=(0.0, -0.98),
+            prescribed_velocity={"bottom": (0.0, 0.0), "top": (0.0, 0.0)}, slip_walls=["left", "right"])
+    (text,) = [str(w.message) for w in caught if w.category is ls.AreaChangeWarning]
+    outside = 2.0 - result.area
+    assert outside[-1]/outside[0] < 0.99 and result.area[-1]/result.area[0] < 1.005
+    assert f"the outside phase has lost {100*(1 - outside[-1]/outside[0]):.2g} %" in text

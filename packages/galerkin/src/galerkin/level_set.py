@@ -46,10 +46,14 @@ from ._public import ResultSurface, refuse_text
 __all__ = ["AreaChangeWarning", "LevelSetAdvectionResult", "TwoPhaseFlowResult", "TwoPhaseFlowConvergenceError", "advect_level_set",
            "redistance_level_set", "solve_two_phase_flow"]
 
-#: a two-phase flow whose inside area changes by more than this part of itself, beside what crosses the boundary, warns
+#: a two-phase flow whose smaller phase changes by more than this part of its area, beside what crosses the boundary, warns
 AREA_CHANGE = 0.01
 #: a level set this close to 0, as a part of the longest edge, is on the contour
 ON_CONTOUR = 1e-12
+#: Gauss points and weights on [0, 1/2] and [1/2, 1]: what crosses the boundary within a step
+_GAUSS = np.polynomial.legendre.leggauss(4)
+_STEP_POINTS = np.concatenate([(1 + _GAUSS[0])/4, (3 + _GAUSS[0])/4])
+_STEP_WEIGHTS = np.tile(_GAUSS[1]/4, 2)
 _NEWTON_STEPS = 10
 _TOLERANCE = 1e-10
 _THICKNESS = 1.5                  # eps = 1.5 h
@@ -186,7 +190,7 @@ def _flag(value, name):
 # -- the P2 level-set space ----------------------------------------------------------------------------------------
 
 class AreaChangeWarning(UserWarning):
-    """The inside phase of solve_two_phase_flow lost or gained more than 1 % of its area by the end of the run."""
+    """The smaller phase of solve_two_phase_flow lost or gained more than 1 % of its area by the end of the run."""
 
 
 class _Space:
@@ -296,19 +300,81 @@ def _passes(flow, edges, u):
     return bool(np.max(np.abs(through)) > 1e-12*np.max(np.abs(u)))
 
 
-def _warn_area(area, crossed, corrected=False, closed=True):
-    """Warn when the inside area changed by more than AREA_CHANGE of itself, not counting ``crossed``, what left the domain.
-    ``corrected``: the run held the initial area, which is wrong by what crossed. ``closed``: nothing can cross."""
+class _Upstream:
+    """The level set at points a short way from the exterior dofs, found by walking from triangle to triangle."""
+
+    def __init__(self, space, edges):
+        tri = space.mesh.triangles
+        self.space, self.edges = space, edges
+        corners = space.vertices
+        first, second = corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0]
+        twice = first[:, 0]*second[:, 1] - first[:, 1]*second[:, 0]
+        one = np.stack([second[:, 1], -second[:, 0]], axis=1)/twice[:, None]
+        two = np.stack([-first[:, 1], first[:, 0]], axis=1)/twice[:, None]
+        self.gradient = np.stack([-one - two, one, two], axis=1)                  # (T, 3, 2) of the barycentrics
+        # the triangle across the side opposite each corner, or -1
+        sides = np.sort(tri[:, [[1, 2], [2, 0], [0, 1]]].reshape(-1, 2), axis=1)
+        order = np.lexsort((sides[:, 1], sides[:, 0]))
+        same = np.flatnonzero(np.all(sides[order][1:] == sides[order][:-1], axis=1))
+        across = np.full(len(sides), -1)
+        across[order[same]], across[order[same + 1]] = order[same + 1]//3, order[same]//3
+        self.across = across.reshape(-1, 3)
+        self.dofs = np.unique(edges[0])
+        self.owner = np.empty(space.n2, dtype=int)
+        self.owner[space.space.cells] = np.arange(len(tri))[:, None]
+        self.owner = self.owner[self.dofs]
+        outward = np.zeros((space.n2, 2))
+        for corner in range(3):
+            np.add.at(outward, edges[0][:, corner], edges[2])
+        self.outward = outward[self.dofs]
+
+    def value(self, phi, points):
+        """``phi`` at the points, one for each exterior dof; at a point outside, where the walk met the boundary."""
+        cell, rows = self.owner.copy(), np.arange(len(points))
+        for _ in range(100):                                                    # far more elements than a step can cross
+            offset = points - self.space.vertices[cell, 0]
+            bary = np.einsum("pad,pd->pa", self.gradient[cell], offset)
+            bary[:, 0] += 1.0
+            side = np.argmin(np.where(self.across[cell] >= 0, bary, np.inf), axis=1)
+            move = (bary[rows, side] < -1e-12) & (self.across[cell, side] >= 0)
+            if not move.any():
+                break
+            cell = np.where(move, self.across[cell, side], cell)
+        bary = np.maximum(bary, 0.0)
+        bary /= bary.sum(axis=1, keepdims=True)
+        return np.einsum("pi,pi->p", _p2.basis(bary), phi[self.space.space.cells[cell]])
+
+    def crossed(self, flow, before, after, u_before, u_after, dt):
+        """The inside phase that leaves in one step, m^2. The boundary's level set within the step is what the flow brings
+        there: where it leaves, that of the step's start upstream; where it enters, that of the step's end downstream. Read at
+        the two ends alone, a phase that comes to the boundary or parts from it within the step is counted wrong."""
+        mean, x = 0.5*(u_before + u_after), self.space.coords[self.dofs]
+        u = np.stack([mean[self.dofs], mean[self.dofs + flow.n2]], axis=1)
+        leaves, total = np.einsum("pd,pd->p", u, self.outward)[:, None] >= 0, 0.0
+        for s, weight in zip(_STEP_POINTS, _STEP_WEIGHTS):
+            points = np.where(leaves, x - s*dt*u, x + (1 - s)*dt*u)
+            level = np.empty(self.space.n2)
+            level[self.dofs] = np.where(leaves[:, 0], self.value(before, points), self.value(after, points))
+            total += weight*dt*_outflow(flow, self.edges, level, (1 - s)*u_before + s*u_after)
+        return total
+
+
+def _warn_area(area, crossed, whole, corrected=False, closed=True):
+    """Warn when the area of the smaller phase changed by more than AREA_CHANGE of itself, not counting ``crossed``, the inside
+    phase that left the domain of area ``whole``. ``corrected``: the run held the initial area, which is wrong by what crossed.
+    ``closed``: nothing can cross."""
+    inside = area[0] <= 0.5*whole
+    phase, smaller, sign = ("inside", area[0], 1) if inside else ("outside", whole - area[0], -1)
     if corrected:
-        if abs(crossed) > AREA_CHANGE*area[0]:
-            way = "left through" if crossed > 0 else "entered through"
-            warnings.warn(f"{100*abs(crossed)/area[0]:.2g} % of the inside phase {way} the boundary, and area_correction=True undid it in "
-                          "what is inside, because it holds the initial area: the result is wrong. Give "
+        if abs(crossed) > AREA_CHANGE*smaller:
+            way = "left through" if sign*crossed > 0 else "entered through"
+            warnings.warn(f"{100*abs(crossed)/smaller:.2g} % of the {phase} phase {way} the boundary, and area_correction=True undid it, "
+                          "because it holds the initial area: the result is wrong. Give "
                           'redistancing="interface_preserving" instead', AreaChangeWarning, stacklevel=3)
         return
-    change = (area[-1] + crossed - area[0])/area[0]
+    change = sign*(area[-1] + crossed - area[0])/smaller
     if abs(change) > AREA_CHANGE:
-        warnings.warn(f"the inside phase has {'lost' if change < 0 else 'gained'} {100*abs(change):.2g} % of its area over the run, not "
+        warnings.warn(f"the {phase} phase has {'lost' if change < 0 else 'gained'} {100*abs(change):.2g} % of its area over the run, not "
                       "counting what crossed the boundary: redistancing and advection do not keep it exactly. Give "
                       + ("area_correction=True, which restores the initial area after each redistancing, or " if closed else "")
                       + 'redistancing="interface_preserving", or refine the mesh', AreaChangeWarning, stacklevel=3)
@@ -731,7 +797,7 @@ def solve_two_phase_flow(mesh, *, time, initial_level_set, mass_density, dynamic
         at the step's first iterate, Newton corrections with it, a fresh factorization if a correction does not reduce
         the residual tenfold); both stop at the same residual within the same 10 solves.
     Raises TwoPhaseFlowConvergenceError when a step's Newton iteration does not reach 1e-10 in 10 solves. Warns
-    (AreaChangeWarning) when the inside phase has lost or gained more than 1 % of its area by the end of the run, not
+    (AreaChangeWarning) when the smaller of the two phases has lost or gained more than 1 % of its area by the end of the run, not
     counting what crossed the boundary.
     """
     _refuse(time=time, initial_level_set=initial_level_set, mass_density=mass_density,
@@ -872,10 +938,12 @@ def solve_two_phase_flow(mesh, *, time, initial_level_set, mass_density, dynamic
     centroid = np.array([s[1] for s in stats])
     mean_u = np.array([s[2] for s in stats])
     circ = np.array([s[3] for s in stats])
-    edges = flow.exterior_edges()
-    rate = np.array([_outflow(flow, edges, phi_, u_) for phi_, u_ in zip(levels, velocities)])
-    _warn_area(area, float(dt*np.sum(0.5*(rate[1:] + rate[:-1]))), corrected=bool(correct and every),
-               closed=not any(_passes(flow, edges, u_) for u_ in velocities))
+    edges, crossed = flow.exterior_edges(), 0.0
+    closed = not any(_passes(flow, edges, u_) for u_ in velocities)
+    if not closed:
+        upstream = _Upstream(space, edges)
+        crossed = sum(upstream.crossed(flow, *levels[k:k + 2], *velocities[k:k + 2], dt) for k in range(len(levels) - 1))
+    _warn_area(area, crossed, float(space.area.sum()), corrected=bool(correct and every), closed=closed)
     frozen = readonly_copy
     return TwoPhaseFlowResult(frozen(t), frozen(np.stack([vel[:, :n2], vel[:, n2:]], axis=-1)),
                               frozen(np.array(pressures)), frozen(np.array(levels)), frozen(space.space.edges),
