@@ -207,7 +207,7 @@ class _Prism:
         return f"{self.side_prefix if self.kind == 'footprint' else self.prefix}.{name}"
 
     def part(self, name: str) -> str:
-        if self.kind == "box":
+        if self.kind in ("box", "layer"):
             return f"{self.prefix}.{name}"
         if self.kind == "footprint":
             if name in ("z0", "z1"):
@@ -272,6 +272,10 @@ def _prisms(comp: Component, *, lone_layers: bool, skip: tuple = ()) -> list[_Pr
             from .geometry_builders3d import STAGED
             _refuse(f"{f.type} {f.name!r} {STAGED}", path)
     _check_regions(comp, out)
+    if comp.matched_layer:                  # last: it takes the place of every meshed region (``_Builder.run``)
+        from .matched_layer import PREFIX, boxes
+        out += [_Prism(-1, PREFIX + side, PREFIX + side, "layer", PREFIX + side, comp.background.get("material"),
+                       comp.background.get("mesh_size"), b) for side, b in boxes(comp)]
     return out
 
 
@@ -431,6 +435,8 @@ class Complex3D:
     _component: object = field(repr=False, default=None)
     _rectilinear: bool = field(repr=False, default=True)   # every fine curve is axis-aligned
     _vertex_names: list = field(repr=False, default_factory=list)   # per 2D vertex, its curves' names by axis held
+    #: ``[(side, material, provenance)]`` of what a matched layer replaced
+    layer_materials: list = field(repr=False, default_factory=list)
 
     def region_names(self) -> list[str]:
         """Regions in feature order, the background last (as in 2D)."""
@@ -517,7 +523,7 @@ def _evaluate(comp: Component, *, through_meshloom: bool, lone_footprint: bool =
         _refuse(f"component {comp.name!r} holds sampled surfaces (meshloom builder.{shape}): the exact 3D complex "
                 "of a sampled surface is not built yet; simcase.build_mesh3d meshes the component",
                 f"geometry.components.{comp.name}")
-    lone = len(comp.features) == 1 and comp.features[0].type == "layers"
+    lone = len(comp.features) == 1 and comp.features[0].type == "layers" and not comp.matched_layer
     if lone and not through_meshloom:
         path = _feature_path(comp, 0)
         _refuse(f"layers {comp.features[0].name!r} is the component's only feature: a 3d component holding one "
@@ -614,13 +620,24 @@ class _Builder:
 
         # owner of each (fine cell, slab): the last active prism containing the cell, or -1
         owner = [[-1] * nslab for _ in range(ncell)]
+        replaced: dict = {}
         for c in rc.cells:
             members = sorted(m for m in c.membership if m >= 0)
             for s in range(nslab):
+                layer = None
                 for k in reversed(members):
                     if self.active(k, s):
+                        if P[k].kind == "layer":
+                            layer = k if layer is None else layer
+                            continue
                         owner[c.index][s] = k
                         break
+                if layer is not None:       # a matched layer takes the place of what is meshed; a void stays
+                    k = owner[c.index][s]
+                    under, name = (bg, "background") if k < 0 else (P[k].material, P[k].prefix)
+                    if under is not None:
+                        replaced.setdefault((P[layer].region, under, name))
+                        owner[c.index][s] = layer
         self.owner = owner
 
         # cells
@@ -656,6 +673,7 @@ class _Builder:
         self.faces = faces
         cx = Complex3D(comp.name, dict(comp.domain), list(L), cells, faces, {}, list(P), rc, comp,
                        self.rectilinear, self._vertex_names())
+        cx.layer_materials = [(region.split(":", 1)[1], material, name) for region, material, name in replaced]
         _default_tags(cx)
         _apply_boundary_tags(cx, comp)
         cx.selections = _resolve_selections(cx, comp)
@@ -1371,6 +1389,8 @@ def _check_small_pieces(cx: Complex3D, comp: Component) -> None:
 
     def later(ids) -> str | None:
         ids = sorted(set(ids) - {"domain"}, key=lambda i: index.get(i, -1))
+        if ids and ids[-1] not in index:        # a side of a matched layer
+            return ids[-1]
         return comp.features[index[ids[-1]]].name if ids else None
 
     def plan_ids(engine_names):         # the 2D plan names its curves p<k>.<part>, k a prism index
@@ -1669,6 +1689,7 @@ def sliver_warnings(raw: dict, opts_or_rings) -> list:
 def _mesh_options(document: dict, comp: Component) -> dict:
     """``mesh.element_size``, ``mesh.element_count_limit``, ``mesh.controls`` and ``mesh.cylinder_rings``
     of a format 0.3 document, lengths in pm."""
+    from . import matched_layer
     mesh = document.get("mesh") or {}
     if not isinstance(mesh, dict):
         raise GeometryError("mesh: expected an object", path="mesh", code="E-VALUE-FORM")
@@ -1732,7 +1753,8 @@ def _mesh_options(document: dict, comp: Component) -> dict:
             raise GeometryError(f"{where}.element_size: must be positive", path=f"{where}.element_size", code="E-DOMAIN")
         controls.append({"select": entry["select"], "size": control, "path": where})
     return {"size": size, "element_count_limit": limit, "controls": controls, "gradings": gradings,
-            "cylinder_rings": rings, "conductor_edges": _conductor_edges(document, mesh, reader)}
+            "cylinder_rings": rings, "conductor_edges": _conductor_edges(document, mesh, reader),
+            "layer": matched_layer.sizes(comp, matched_layer.order_of(document)) if comp.matched_layer else {}}
 
 
 def _conductor_edges(document: dict, mesh: dict, reader) -> dict | None:
@@ -1772,6 +1794,10 @@ def region_sizes(cx: Complex3D, comp: Component, opts: dict) -> tuple[dict, dict
                                 "refinement_distance", path=f"{ctl['path']}.element_size", code="E-CONTRACT")
         for ci in chosen:
             size_of[ci] = ctl["size"]
+    for c in cx.cells:                      # a matched layer has its own number of elements through its thickness
+        largest = opts.get("layer", {}).get(c.region)
+        if largest is not None and size_of[c.index] is not None:
+            size_of[c.index] = min(size_of[c.index], largest)
     region_h: dict = {}
     volume: dict = {}
     for c in cx.cells:
