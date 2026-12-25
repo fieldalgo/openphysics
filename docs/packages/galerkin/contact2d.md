@@ -980,6 +980,10 @@ The forces are normalised by E_soft × press. The large-sliding margin of N2 com
   beside a coarse pair (same moduli) gives the coarse pair a c about 100 times too large. With friction, the coarse
   pair then stopped with "sets cycle" in both the small- and the large-sliding solver; alone it settles in 5 and 1
   iterations. Without friction both settle. Solve such pairs separately, or give them cells of a similar size.
+- **Stacks of several bodies can still cycle, whatever the constant.** In an independent check on random stacks of
+  2 to 4 blocks (moduli 1e7 to 3e12 Pa, friction 0 to 0.8), about 1 stack in 20 with friction still stopped with
+  "sets cycle" for nearly any multiple of c, and about 1 in 40 without friction, for the old and the new constant
+  alike. The stiffness ratio is not the only cause of cycling; the per-pair constant removes that cause only.
 - **Finite strain** on the same cases: see [Limits of finite strain](#limits-of-finite-strain).
 
 `tests/galerkin/test_contact2d_pair_scale.py` checks every criterion of the table and the message of the finite-strain
