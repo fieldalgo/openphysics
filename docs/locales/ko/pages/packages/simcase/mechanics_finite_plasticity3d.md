@@ -209,8 +209,8 @@ result.save("out/")                                # summary.json, fields.npz, m
 ## 갈림의 경고
 
 `W-PLASTIC-BIFURCATION`(`physics.<name>`): 물체가 다른 모양을 가질 수 있는 하중을 경로가 지났습니다. 계산한 모양은 균형이지만, 완전하지 않은 실제 물체는 이 하중 가까이에서 휘거나 주름지거나 잘록해질 수
-있습니다. 휠 쪽으로 작은 하중을 주고 다시 푸십시오([뜻, 한계, 확인](../galerkin/finite_strain_plasticity3d.md#갈림점을-지난-경로)). 마지막 하중 계수만 봅니다. 요약의 `plastic_bifurcation`은
-`possible`(가능), `not found`(찾지 못함), `not checked`(보지 않음)이며, 마지막이면 `plastic_bifurcation_unknown`과 로그가 까닭을 말합니다. `accept`로 경고를 인정합니다.
+있습니다. 먼저 하중 계수를 두 배로 늘려 풀고, 답이 그대로면 휠 쪽으로 작은 하중을 주고 다시 푸십시오([뜻, 한계, 확인](../galerkin/finite_strain_plasticity3d.md#갈림점을-지난-경로)). 마지막 하중 계수만 봅니다. 요약의 `plastic_bifurcation`은
+`possible`(가능), `not found`(찾지 못함), `not checked`(보지 않음)이며, 마지막이면 `plastic_bifurcation_unknown`과 로그가 까닭을 말합니다. `element_order: 1`에서는 `not found`여도 안전하다는 뜻이 아닙니다. 선형 사면체는 늦게 벗어납니다. `accept`로 경고를 인정합니다.
 
 ## 결과
 

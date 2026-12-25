@@ -208,7 +208,9 @@ same way (1e-5 of the last one) is therefore factored once, and its negative eig
 
 - **What it means.** The computed shape is in equilibrium. An imperfect real body can turn aside near this load: a column buckles, a sheet wrinkles, a bar necks. It does not say
   that the body collapses there. The count takes every point that yields as going on yielding, so it is the first load at which this can happen.
-- **What to do.** Give the body a small imperfection, such as a load to the side it would bend to, a hundredth of the others, and solve the path again.
+- **What to do.** First solve with twice as many load factors. If the answer changes, the steps are too large, and the warning may go away with smaller ones. If it stays, give the body a small imperfection, such as a load to the side it would bend to, a hundredth of the others, and solve the path again.
+- **`bifurcation_modes` 0 on linear tetrahedra does not mean safe.** They are too stiff in bending and turn aside too late. In an independent review five straight columns 9 and 14 times as long as
+  thick had 0 all along the path, while a bend of a thousandth of the thickness changed the answer by 12 to 81 %; ten-node tetrahedra warned for all five.
 - **Only the last load factor is judged**, on this mesh. An uneven mesh is an imperfection itself: the path then turns aside on its own and
   there is nothing to tell.
 - **`bifurcation_modes` is None when it is not known**, and `bifurcation_unknown` says why: `check_bifurcation=False`, no
