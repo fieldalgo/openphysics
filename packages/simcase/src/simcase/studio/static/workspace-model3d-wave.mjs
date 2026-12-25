@@ -109,6 +109,7 @@ export const STRINGS=Object.freeze({
   add_driven:'Add Driven guide',add_induction:'Add Induction heating',add_pressure:'Add Acoustic pressure',add_modes:'Add Acoustic modes',
   removed:'Settings of the earlier physics removed; Undo restores them.',
   frequency:'Frequency',frequencies:'Frequencies',ports:'Ports',absorbing:'Absorbing faces',element_order:'Element order',
+  matched_layer:'Matched layer',matched_layer_hint:'side and thickness, inside the domain: z1 15 mm, x0 10 mm',layer_return:'Came back from the layer (estimate)',
   permittivity:'Relative permittivity εr',conductivity:'Electrical conductivity σ',permeability:'Relative permeability μr',
   thermal_conductivity:'Thermal conductivity k',speed_of_sound:'Speed of sound c',mass_density:'Mass density ρ',
   coil:'Coil',coils:'Coils',centre:'Centre (x, y)',inner_radius:'Inner radius',outer_radius:'Outer radius',zmin:'z from',zmax:'z to',
@@ -121,7 +122,7 @@ export const STRINGS=Object.freeze({
   electric_field:'|E|',phase_x:'Phase of E_x',phase_y:'Phase of E_y',phase_z:'Phase of E_z',temperature:'Temperature',
   flux_density:'|B|',loss_density:'Loss density',heat_flux:'Heat flux |q|',pressure_magnitude:'|p|',pressure_phase:'Phase of p',
   spl:'Sound pressure level',mode_shape:'Mode shape p',lost_power:'Lost power fraction',
-  lost_power_note:'Lost power is what materials, absorbing faces and the ports take in. Without loss, about 1e-4 (up to 1e-3 near a strong obstacle) comes from the mesh and from decaying modes at the ports, not from a fault. A clearly negative value is a fault.',
+  lost_power_note:'Lost power is what materials, absorbing faces, a matched layer and the ports take in; what an opening radiates goes into the layer. Without loss, about 1e-4 (up to 1e-3 near a strong obstacle) comes from the mesh and from decaying modes at the ports, not from a fault. A clearly negative value is a fault.',
  reciprocity:'Reciprocity residual',
   induced_power:'Induced power',generated_heat:'Generated heat rate',outward_heat:'Heat rate out',resistance:'Resistance R',
   inductance:'Inductance L',reactance:'Reactance ωL',region_power:'Induced power in',heat_rate:'Heat rate out of',tmin:'T min',tmax:'T max',
@@ -188,6 +189,7 @@ export const STRINGS=Object.freeze({
   add_driven:'구동 도파관 추가',add_induction:'유도 가열 추가',add_pressure:'음압 추가',add_modes:'음향 모드 추가',
   removed:'이전 물리 설정을 지웠습니다. 실행 취소로 되돌립니다.',
   frequency:'주파수',frequencies:'주파수들',ports:'포트',absorbing:'흡수 면',element_order:'요소 차수',
+  matched_layer:'정합층',matched_layer_hint:'정의역 안쪽의 면과 두께: z1 15 mm, x0 10 mm',layer_return:'층에서 되돌아온 몫 (추정)',
   permittivity:'비유전율 εr',conductivity:'전기 전도도 σ',permeability:'비투자율 μr',
   thermal_conductivity:'열전도도 k',speed_of_sound:'음속 c',mass_density:'밀도 ρ',
   coil:'코일',coils:'코일들',centre:'중심 (x, y)',inner_radius:'안쪽 반지름',outer_radius:'바깥 반지름',zmin:'z 시작',zmax:'z 끝',
@@ -200,7 +202,7 @@ export const STRINGS=Object.freeze({
   electric_field:'전기장 |E|',phase_x:'E_x 위상',phase_y:'E_y 위상',phase_z:'E_z 위상',temperature:'온도',
   flux_density:'자속 밀도 |B|',loss_density:'손실 밀도',heat_flux:'열유속 |q|',pressure_magnitude:'음압 |p|',pressure_phase:'p 위상',
   spl:'음압 레벨',mode_shape:'모드 형상 p',lost_power:'손실 전력 비율',
-  lost_power_note:'손실 전력은 재질, 흡수면, 포트가 흡수한 전력입니다. 손실이 없는 모델에서도 1e-4쯤(강한 장애물 가까이에서는 1e-3까지)은 메시와 포트에 닿은 감쇠 모드에서 생기며 고장이 아닙니다. 뚜렷한 음수는 고장입니다.',
+  lost_power_note:'손실 전력은 재질, 흡수면, 정합층, 포트가 흡수한 전력입니다. 열린 끝에서 나간 전력은 정합층이 흡수합니다. 손실이 없는 모델에서도 1e-4쯤(강한 장애물 가까이에서는 1e-3까지)은 메시와 포트에 닿은 감쇠 모드에서 생기며 고장이 아닙니다. 뚜렷한 음수는 고장입니다.',
  reciprocity:'상반성 잔차',
   induced_power:'유도 전력',generated_heat:'발생 열량',outward_heat:'밖으로 나가는 열량',resistance:'저항 R',
   inductance:'인덕턴스 L',reactance:'리액턴스 ωL',region_power:'영역의 유도 전력',heat_rate:'경계 밖으로 나가는 열량',tmin:'최저 T',tmax:'최고 T',
@@ -432,6 +434,23 @@ export function setAbsorbing(doc,raw){
  for(const n of list)if((e.ports||[]).includes(n))fail(`${n} is also a port; give each face one condition.`);
  if(list.length)e.absorbing=list;else delete e.absorbing;
  return out;
+}
+/** The matched layer of a driven guide as the field writes it: "z1 15 mm, x0 10 mm"; '' without one. */
+export const matchedLayerText=e=>Object.entries(e?.pml?.pml_thickness||{}).map(([side,t])=>`${side} ${typeof t==='string'?t:t?.value??''}`).join(', ');
+/** The matched layer of a driven guide: sides of the domain and thicknesses (empty: none, the key removed). A thickness that stays
+ * as written keeps its form. */
+export function setMatchedLayer(doc,raw){
+ const {out,e}=withEntry(doc,[DRIVEN],'matched layer'),text=String(raw??'').trim(),old=e.pml?.pml_thickness||{},widths={};
+ if(!text){delete e.pml;return out;}
+ for(const part of text.split(',')){
+  const m=new RegExp(String.raw`^\s*([xyz][01])\s*[:=]?\s+(${NUMBER})\s*([A-Za-z]+)\s*$`).exec(part);
+  if(!m)fail('Give a side of the domain (x0, x1, y0, y1, z0, z1) and a thickness with its unit, such as z1 15 mm, x0 10 mm.');
+  if(m[1] in widths)fail(`${m[1]} is listed twice.`);
+  if(!(Number(m[2])>0))fail('A thickness must be positive.');
+  const same=old[m[1]],written=typeof same==='string'?same:same?.value,next=`${writtenNumber(m[2])} ${m[3]}`;
+  widths[m[1]]=typeof written==='string'&&written.replace(/\s+/g,'')===next.replace(/\s+/g,'')?same:next;
+ }
+ e.pml={...(e.pml||{}),pml_thickness:widths};return out;
 }
 /** The element order of a driven guide or a piezoelectric kind: 1 or 2 (empty: the default, 1, the key removed). */
 export function setElementOrder(doc,raw){
@@ -802,7 +821,7 @@ export function markedWaveRows(check,type=null){
  m=/^physics\.[^.]+\.(penalization_exponent|minimum_stiffness_ratio|move_limit|relative_tolerance|iteration_limit)/.exec(path);if(m)marks.add('wave:optimizer');
  m=/^physics\.[^.]+\.(prescribed_temperature|inward_heat_flux|convection|prescribed_acoustic_pressure|outward_normal_velocity|specific_acoustic_impedance)\.([^.\[]+)/.exec(path);
  if(m)marks.add(`wave:bc:${m[1]}:${m[2]}`);
- m=/^physics\.[^.]+\.(frequency|ports|absorbing|element_order|mode_count|flux_walls)/.exec(path);if(m)marks.add(`wave:${m[1]}`);
+ m=/^physics\.[^.]+\.(frequency|ports|absorbing|pml|element_order|mode_count|flux_walls)/.exec(path);if(m)marks.add(`wave:${m[1]}`);
  if(/^physics\.[^.]+\.(supports|electric_potential|coils|conductors)$/.test(path))marks.add('wave');
  if(/^physics\.[^.]+$/.test(path))marks.add('wave');
  if(/^materials\./.test(path))marks.add('wave:material');
@@ -822,6 +841,7 @@ export function waveRows(doc,check=null){
   row('wave:frequency',W.frequency,3,frequencyWords(e.frequency));
   row('wave:ports',W.ports,3,ports.join(', ')||W.no_port,!ports.length);
   if(e.absorbing?.length)row('wave:absorbing',W.absorbing,3,e.absorbing.join(', '));
+  if(e.pml)row('wave:pml',W.matched_layer,3,matchedLayerText(e));
   row('wave:element_order',W.element_order,3,String(e.element_order??1));
   row('wave:material',W.permittivity,3,usedMaterials(doc).map(n=>`${n} ${permittivityWords(doc.materials?.[n]?.relative_permittivity)}`).join(' · '));
  }else if(e.type===INDUCTION){
@@ -1097,6 +1117,7 @@ export function waveValueRows(values,result){
  if(result===DRIVEN_RECORD)return [[W.frequency,frequencyText(values.frequency.value)],[W.element_order,String(values.element_order)],
   [W.ports,(values.ports||[]).join(', ')],
   ...(values.lost_power_fraction||[]).map(l=>[`${W.lost_power}, ${W.port.toLowerCase()} ${l.port}`,String(sig(l.value,6))]),
+  ...(typeof values.layer_return==='number'?[[W.layer_return,String(sig(values.layer_return,2))]]:[]),
   [W.reciprocity,Number(values.reciprocity_residual).toExponential(2)]];
  if(result===INDUCTION_RECORD)return [[W.frequency,frequencyText(values.frequency.value)],[W.induced_power,`${sig(values.induced_power.value)} W`],
   [W.generated_heat,`${sig(values.generated_heat_rate.value)} W`],[W.outward_heat,`${sig(values.outward_heat_rate.value)} W`],

@@ -13,7 +13,7 @@ the port count, in the document's port order; port 1 when none is named).
 - Values: the frequency, the element order, the ports, the TE10 scattering matrix S[q, d] (the power wave at
   port q for unit incidence at port d) as re, im, |S|, 20 log10 |S| dB and the phase in degrees; per driven
   port d its lost power fraction 1 - sum_q |S[q, d]|^2 (a column of S); the largest reciprocity residual
-  |S[q, d] - S[d, q]|; and the mesh.
+  |S[q, d] - S[d, q]|; with a matched layer, how much came back from it (``layer_return``, an estimate); and the mesh.
 - Fields, per tetrahedron (the solver's field at its centroid): ``electric_field_magnitude`` (|E| =
   sqrt(sum |E_i|^2), V/m, the default) and ``electric_field_phase_x``/``_y``/``_z`` (arg E_i, degrees; no value where |E_i| is below 1e-6 of the port's largest
   |E|).
@@ -115,6 +115,7 @@ def values(result, run, base: dict, mesh: dict) -> dict:
             "lost_power_fraction": [{"port": p, "value": float(lost[d])} for d, p in enumerate(ports)],
             "reciprocity_residual": float(np.max(np.abs(s - s.T))) if len(ports) else 0.0,
             "fields_saved": bool(result.fields),
+            **({} if result.layer_return is None else {"layer_return": float(result.layer_return)}),
             "mesh": mesh}
 
 

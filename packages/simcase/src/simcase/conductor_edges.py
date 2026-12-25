@@ -51,11 +51,19 @@ def _writes_void(features) -> bool:
                for f in features)
 
 
-def digest_part(data) -> list | None:
-    """What the mesh takes from the physics block: the open faces of a driven guide with a conductor in it, or
-    None where the geometry and mesh blocks alone make the mesh."""
+def digest_part(data):
+    """What the mesh takes from the physics block: the open faces of a driven guide with a conductor in it, with a matched
+    layer an object of these, the layer and the element order, or None where the geometry and mesh blocks alone make the mesh."""
     if entry_of(data) is None:
         return None
+    from . import matched_layer
+    faces, layer = _conductor_faces(data), matched_layer.written(data)
+    if layer is None:
+        return faces
+    return {"open_faces": faces, "pml_thickness": layer, "element_order": matched_layer.order_of(data)}
+
+
+def _conductor_faces(data) -> list | None:
     components = (data.get("geometry") or {}).get("components") if isinstance(data.get("geometry"), dict) else None
     if not isinstance(components, dict) or not any(isinstance(c, dict) and _writes_void(c.get("features"))
                                                    for c in components.values()):
