@@ -125,9 +125,9 @@ The injections were each run once against their named gate:
 
 | Injection | Gate | Outcome |
 |---|---|---|
-| I1, the SUPG mass term dropped | S3b (ii) and S3c must fail | S3b (ii): orders 2.07, 2.04, 2.03, the gate passes: **registered, not met** (not detected). S3c fails with and without it (with it: errors 0.656, 0.101, 0.175, orders 2.70, −0.80) |
+| I1, the SUPG mass term dropped | S3b (ii) and S3c must fail | S3b (ii): orders 2.07, 2.04, 2.03, the gate passes: **registered, not met** (not detected). S3c fails with and without it (with it: errors 0.656, 0.101, 0.175, orders 2.70, −0.80). Post hoc check P1 detects it (below) |
 | I2, the face trace u·n from the three vertices (P1) | S4c must fail | defect 1.8e-3 (n = 4) and 4.6e-4 (n = 8): detected |
-| I3, an ILU without fill (`fill_factor` 1) | S7b's GMRES must miss the tolerance in the cap, or take ≥ 5× the time | reached the tolerance in 3.6 s, against 6.9 s with the shipped ILU: **registered, not met** (not detected) |
+| I3, an ILU without fill (`fill_factor` 1) | S7b's GMRES must miss the tolerance in the cap, or take ≥ 5× the time | reached the tolerance in 3.6 s, against 6.9 s with the shipped ILU: **registered, not met** (not detected). No test guards it (below) |
 | I4, C's rate in the assembly with the wrong sign | S5 must fail | element totals change by 1.68: detected |
 | I5, a shared-core change on the 2D side (the step error norm weighing \|c₁\| only) | S0's digest must change | the two adaptive cases' digests change: detected |
 
@@ -182,14 +182,28 @@ further. Next action: none for this registration (the amendment fixed in advance
 
 **I1.** S3b measures the time order of a self-converged sequence on one mesh; dropping the SUPG mass changes the
 spatial discretization, not the time order, so the orders stay 2.07 to 2.03. S3c, the gate meant to see it, fails
-without the injection too (above). Post hoc, on the S3c diagnostic with inlet values: errors 0.0155, 0.00341, 0.000823 and orders 2.19 and 2.05 with the injection, against 2.16 and 2.03 without: not detected there either. Next action: register I1 against a case
-where the SUPG mass term is large against the discretization error, such as the reviewer's (orders 0.96 to 1.69
-without it).
+without the injection too (above). On the S3c diagnostic with inlet values the injection is not detected either
+(orders 2.19 and 2.05 with it, 2.16 and 2.03 without): there the time derivative is small against the advection.
+**Post hoc check P1** (registered after I1's run and before its own, labelled post hoc;
+`species_transport3d_long_cases.py i1-posthoc`): the transient spatial order with SUPG on a wave
+c = 1 + x²y sin(2πx − ωt), ω = 2πU, carried by u = U(1 + 0.5 sin(πt/T))(1, 0.5x, 0), U = 4 m/s, D = D0/100,
+T = 0.25 s, c prescribed on the inflow faces x0 and y0, n = 4, 8, 16 with Δt = T/(2n), cell Péclet number 39.9,
+20.2, 10.1 (reported). Rule, fixed before the run: valid when the shipped engine's L2 orders are ≥ 1.85 on both
+pairs; I1 detected when an order falls below 1.85 with the SUPG mass dropped. Run once: shipped errors 0.0776,
+0.0159, 0.00302, orders 2.29 and 2.40 (valid); with I1 errors 0.101, 0.0705, 0.0405, orders 0.51 and 0.80: I1 is
+detected by P1. Next action: run P1 in the study whenever SUPG's time terms change (it takes about a minute and is
+not a test).
 
 **I3.** With a drop tolerance of 1e-5 the incomplete factor of this advection-dominated, SUPG-stabilized system is
-already sparse, so a fill factor of 1 changes little: GMRES converged in 3.6 s against 6.9 s. Not tested: an ILU(0)
-proper (SciPy has none) or a larger drop tolerance. Next action: register I3 with a weaker preconditioner that
-the S7 case must notice.
+already sparse, so a fill factor of 1 changes little: GMRES converged in 3.6 s against 6.9 s. **Post hoc check P3**
+(registered after I3's run and before its own, labelled post hoc; `species_transport3d_long_cases.py i3-posthoc`):
+on S7b's case, I3 is detected when the fill factor 1 takes more than twice the GMRES inner iterations of the
+shipped ILU. Run once: 35 inner iterations (8.4 s) shipped, 51 (4.0 s) with fill factor 1: not detected. **No test
+guards I3**: the weaker factor costs 1.5 times the iterations and half the time, so neither an iteration bound nor
+a time bound separates it from the shipped one without also flagging harmless changes of the preconditioner; the
+accuracy gates of S7 (equal to the direct solve to 1e-8) hold for both, since GMRES stops on the true residual.
+Not tested: an ILU(0) proper (SciPy has none) or a larger drop tolerance. Next action: none; what I3 would break, the
+solution, is guarded by S7's equality to the direct solve.
 
 **S7c.** The engine keeps per-tetrahedron arrays for the whole mesh (the stiffness and mass blocks, the advection
 operators of the last times, the rule's points and gradients, the Jacobian's element entries and their positions),
