@@ -12,7 +12,7 @@ region, use [`galerkin.vibroacoustics3d`](vibroacoustics3d.md), which meshes the
 A free polymer block in water, pushed on one face at 100 Hz. The test suite runs this code. On edges
 a half and a quarter as long the displacement converges: this mesh is 3.3 % and the next 1.2 % from the finest, the radiated
 power 0.6 % and 0.2 %. At 300 Hz a bending resonance in water lies close, and the same mesh is 53 % and 5 % from the
-finest: compare two meshes at your own frequency.
+finest. The solver [warns of that](#a-mesh-that-moves-the-response); compare two meshes at your own frequency.
 
 ```python
 from galerkin.mesh3d import box_mesh
@@ -55,6 +55,8 @@ result.radiated_power[0], result.input_power[0]             # W
   and more than 100 iterations. The solid has a warning of its own: a tetrahedron whose longest edge exceeds a sixth (P1)
   or a third (P2) of the shear wavelength √(G/ρ)/f of its region, at the highest frequency. Rubber at 300 Hz has 0.19 m,
   water 5 m, so the solid sets the mesh.
+- **The mesh against the response.** `check_mesh=True` (the default) estimates on the same mesh how far a finer one would move the response, and warns
+  above 3 %: [A mesh that moves the response](#a-mesh-that-moves-the-response). It changes no result.
 - **Slow iterations.** A solid whose shear wavelength is shorter than the body has many resonances close together. A block of
   1e8 Pa in water took 152, 122 and 44 iterations with damping ratios 0, 0.1 and 0.5; on edges half as long, 179 and 51, and
   without damping it did not converge. Give the solid its real damping. The message says which case applies; it
@@ -77,6 +79,36 @@ coupling is iterated by GMRES on the normal displacement and its residual recomp
   radiated power up to the accuracy of the solve.
 - **Resonances of the solid in a vacuum.** There its matrix is singular although the coupled problem is not. Each wet
   triangle's force in a spherical wave is therefore factored with the solid, and the iteration carries the rest.
+
+## A mesh that moves the response
+
+A coarse mesh makes the solid and the fluid it carries a little too stiff or too heavy, and shifts the resonances by a few per cent. Near one, that changes the
+response by tens of per cent. After the solve the solver therefore estimates the change to first order, without a second mesh:
+
+- **The solid.** Every tetrahedron is too stiff by the share of its strain energy that lies in the difference between its strain and the average of the strains about its nodes.
+- **The fluid.** Its force, the force of an incident wave and the sound are computed again with every wet triangle split in four, which follows the solid's motion
+  instead of its mean on each triangle.
+- **The response** to both changes is solved with the matrix that is already factored.
+
+If the largest displacement or the radiated power changes by more than 3 %, a warning gives both changes and, within 20 % of the frequency, the nearest resonance and its
+distance. The resonance is found by inverse iteration and includes the fluid. With more than 8 frequencies, only the 8 where a stiffness error weighs most are
+checked. Above 1,500 wet nodes, or where the split surface would exceed `memory_limit`, only the solid's part is estimated. `check_mesh=False` leaves it out.
+
+Judged on new random documents, registered before the run (2026-12-24): blocks of four solids in water or air, 0.05 to 1 m, elements 0.12 to 0.35 m, damping ratios 0.5 to 5 %,
+loaded by a pressure or a plane wave, against elements a third as long. Wrong means more than 5 % off in the radiated power, the pressure at three points or the largest displacement.
+
+| Sample | Compared | Wrong | Silent before | Silent now | Largest silent error before |
+|---|---|---|---|---|---|
+| one solid, ten-node | 88 | 33 | 23 | 0 | 45 % |
+| two layers of different solids, ten-node | 26 | 10 | 6 | 1 | 44 % |
+| one solid, four-node (`Mesh3D`) | 33 | 17 | 11 | 2 | over 100 % |
+| ten frequencies, ten-node | 12 | 4 | 3 | 0 | 12 % |
+
+| Check | Registered | Measured |
+|---|---|---|
+| wrong answers without any warning, all four samples | at most 5 % | 3 of 64: met |
+| answers within 1 % that the new warning names | at most 10 % | 2 of 20: met |
+| time of a run, one solid, over that without the check, median | at most 3 times | 2.4, at most 3.5: met |
 
 ## Validation
 
@@ -117,12 +149,11 @@ The long runs are in `studies/vibroacoustics3d_exterior_judgement.py`.
   resonance's frequency is multiplied in its damping (see the table).
   For the solid polymer sphere of 362 nodes the error is 5 % at ka = 1.7, 155 % at 1.95 and 15 % at 2.1, about the
   resonance at 1.906. Refine until the response stops moving.
-- **No warning does not mean a fine enough mesh.** The solid's warning looks at its shear wavelength only. It does not see a
-  bending wave, which is shorter in a thin part, nor the fluid's force on a coarse surface near a resonance.
-  Other shapes than the block of the table are affected too. Measured after the registered cells (3 GPa, damping ratio 0.1),
-  without any warning: a plate of 0.6 × 0.6 × 0.06 m on 8 × 8 × 2 cells at 900 Hz is 35 % off, a cube of 0.4 m on 4 × 4 × 4
-  cells at 1,600 Hz 28 %, against meshes two and three times finer.
-- P1 tetrahedra bend too stiffly; check a second mesh.
+- **No warning does not mean a fine enough mesh.** The estimate is of first order, of the largest displacement and the radiated power; the field at one point and the phase can be
+  further off. A plate of 0.6 × 0.6 × 0.06 m on 8 × 8 × 2 cells at 900 Hz is 35 % off in the displacement field, a cube of 0.4 m on 4 × 4 × 4 cells at 1,600 Hz 28 %,
+  and the example at 300 Hz 53 %; all three warn, with estimates of 16, 7 and 5 %.
+- **Four-node tetrahedra hide their error.** They are so stiff in bending that a bending resonance lies far too high and hardly moves, and then the estimate does not see it: the
+  example's block at 300 Hz is 23 % off and estimated at 1 %. Use `QuadraticMesh3D`.
 - Thin shells (thickness under 0.05 of the radius) were not tested.
 - Bodies far apart need many directions for the far field; their matrices are in the memory estimate.
 - Every frequency is assembled and factored again. macOS and Windows are not measured here.

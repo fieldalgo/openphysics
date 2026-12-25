@@ -52,6 +52,7 @@ WARNINGS = (("the solid's longest edge", "W-SOLID-WAVELENGTH-MESH", None),
             ("sides with one element across", "W-WET-SURFACE-MESH", None),
             ("flat faces change its volume", "W-WET-SURFACE-MESH", None),
             ("dissipation from the far field", "W-WET-SURFACE-MESH", None),
+            ("too coarse for this response", "W-RESPONSE-MESH", None),
             ("fluid-solid iteration", "W-SLOW-COUPLING", "frequency"),
             ("closer to the surface than", "W-POINT-NEAR-SURFACE", "observation_points"))
 CODES = tuple(dict.fromkeys([code for _words, code, _key in WARNINGS] + [UNKNOWN_WARNING]))

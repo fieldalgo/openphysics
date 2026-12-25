@@ -37,6 +37,7 @@ from ._tetra_materials import region_property
 from ._thermal3d_p2 import FACE_LOAD as P2_FACE_LOAD, assemble as assemble_p2
 from .acoustics3d_boundary import AcousticExterior3DResult, ClosedSurface3D, PlaneWave, incident_load, surface_power
 from .acoustics3d_boundary import warn_resolution
+from ._vibroacoustic_mesh_error import MeshError
 from .assembly3d import assemble_mass_3d as _assemble_mass_3d
 from .core.checks import optional_nonnegative_scalar, positive_real, readonly_copy, real_array
 from ._wording import told_apart
@@ -51,6 +52,18 @@ MANY_ITERATIONS = 100
 LARGE_CORRECTION = 0.1
 #: a free body whose shear wavelengths are all longer than this many times its size moves rigidly but for rounding
 RIGID_WAVELENGTHS = 1000.0
+#: GMRES: the tolerance of the estimate of the mesh's error
+_ESTIMATE = 1e-4
+#: inverse iterations towards the nearest resonance
+_NEAREST_STEPS = 3
+#: the quadrature of its split surface
+_ESTIMATE_RULES = elements.Quadrature(far=3, singular=3, near=1.0, near_points=3)
+#: the change of the largest displacement or of the radiated power, by that estimate, above which the solver warns
+MESH_CHANGE = 0.03
+#: how near the frequency at which the motion would go on by itself is called a resonance, as a part of the driven one
+NEAR_RESONANCE = 0.2
+#: the most wet nodes whose triangles the estimate splits in four, and the most frequencies at which it is made
+SPLIT_NODES, CHECKED_FREQUENCIES = 1500, 8
 #: fewest longest edges per shear wavelength of the solid before the solver warns: P1, then P2 tetrahedra
 SOLID_ELEMENTS_PER_WAVELENGTH = (6.0, 3.0)
 
@@ -116,6 +129,7 @@ class _Solid:
         gradients, volumes = _elasticity3d.element_geometry(linear)
         self.volumes = volumes
         _, _, shear, lame = _elasticity3d.elastic_moduli(linear, youngs_modulus, poisson_ratio)
+        self.gradients, self.shear, self.lame = gradients, shear, lame
         density = region_property(linear, mass_density, "mass_density", positive=True)
         self.shear_speed = np.broadcast_to(np.sqrt(np.asarray(shear) / density), len(linear.tets))
         if quad is None:
@@ -133,6 +147,7 @@ class _Solid:
         self.stiffness = stiffness.tocsr()[self.free][:, self.free]
         self.mass = sp.kron(mass, sp.eye(3), format="csr")[self.free][:, self.free]
         self.surface, self.wet_nodes, faces = _wet_surface(linear)
+        self.wet_faces = faces
         normal = self.surface.geometry.normal
         if quad is None:
             space_faces, share = faces, np.full(3, 1.0 / 3.0)
@@ -230,7 +245,24 @@ class _Solid:
         return solve
 
 
-def _solve_one(solid, force, hz, rho, c, alpha, beta, wave, loading, quadrature, dissipation=True):
+def _nearest_resonance(solid, fluid, respond, motion, omega, alpha, beta, rho, loading):
+    """Hz of the resonance nearest to ``omega``: A v = (w_n^2 - w^2) B v, with A the dynamic stiffness that ``respond`` inverts and B the
+    inertia of the solid and of the fluid it carries, both at ``omega``, by inverse iteration from ``motion``."""
+    def pushed(motion, weight):
+        return solid.normal.T @ fluid.force(weight * (solid.normal @ motion))[0] if loading else 0.0
+
+    def inertia(motion):
+        return solid.mass @ motion - pushed(motion, rho)
+    for _ in range(_NEAREST_STEPS):
+        motion = respond(inertia(motion))
+        motion = motion / np.linalg.norm(motion)
+    stiff = ((1.0 - 1j * omega * beta) * (solid.stiffness @ motion) - (omega * omega + 1j * omega * alpha) * (solid.mass @ motion)
+             + pushed(motion, rho * omega * omega))
+    square = omega * omega + complex(motion @ stiff) / complex(motion @ inertia(motion))    # of a complex symmetric pair
+    return float(np.sqrt(max(square.real, 0.0))) / (2.0 * np.pi)
+
+
+def _solve_one(solid, force, hz, rho, c, alpha, beta, wave, loading, quadrature, dissipation=True, mesh_error=None):
     omega = 2.0 * np.pi * hz
     k = omega / c
     surface, geometry = solid.surface, solid.surface.geometry
@@ -247,11 +279,12 @@ def _solve_one(solid, force, hz, rho, c, alpha, beta, wave, loading, quadrature,
     start = solve(driving, refine=True)
     normal = solid.normal @ start
     count, residual = 0, 0.0
-    if loading and np.any(normal):
-        def apply(x, refine=False):
-            rest = fluid.force(weight * x)[0] - local * weight * x
-            return x + solid.normal @ solve(solid.normal.T @ rest, refine)
 
+    def apply(x, refine=False):
+        rest = fluid.force(weight * x)[0] - local * weight * x
+        return x + solid.normal @ solve(solid.normal.T @ rest, refine)
+
+    if loading and np.any(normal):
         # the second pass removes the factor's own rounding: the powers rest on small differences of large forces
         first, normal = normal, np.zeros_like(normal)
         left = first
@@ -282,14 +315,91 @@ def _solve_one(solid, force, hz, rho, c, alpha, beta, wave, loading, quadrature,
     correction = float(np.linalg.norm(forced - raw)) / norm if norm else 0.0
     exterior = AcousticExterior3DResult(surface, hz, rho, c, wave, readonly_copy(pressure), readonly_copy(outward),
                                         own + work, readonly_copy(derivative))
-    return displacement, exterior, fed, lost, own + work, balance, correction, count, residual
+    moved = None
+    if mesh_error is not None:
+        # to first order, the change of the displacement if the mesh were right, and then the radiated power
+        split, across = mesh_error.surface, mesh_error.normal
+        finer = fluid if split is surface else FluidImpedance(split.geometry, k, _ESTIMATE_RULES, dissipation)
+        blocked = np.zeros(split.num_nodes, dtype=complex)
+        change = (1.0 - 1j * omega * beta) * mesh_error.stiffness_force(displacement)
+        if wave is not None:
+            blocked = finer.blocked(incident_load(split.geometry, k, finer.alpha, wave))
+            change += solid.normal.T @ (fluid.gather @ held) - across.T @ (finer.gather @ blocked)
+        if loading:
+            change += solid.normal.T @ forced - across.T @ finer.force(weight * (across @ displacement))[0]
+
+        def respond(load):
+            motion = solve(load)
+            if loading:
+                step = gmres(apply, lambda x: x, solid.normal @ motion, _ESTIMATE, _RESTART, _CAP)[0]
+                motion = motion - solve(solid.normal.T @ (fluid.force(weight * step)[0] - local * weight * step))
+            return motion
+        change = respond(change)
+        other = across @ (displacement + change)
+        far = finer.amplitude(finer.pressure(weight * other), weight * other)
+        power = float(np.sum(finer.weights * np.abs(far) ** 2)) / (2.0 * rho * c)
+        power += surface_power(split, blocked, 1j * omega * other) if wave is not None else 0.0
+        far_off = np.abs(change).max(initial=0.0) > MESH_CHANGE * np.abs(displacement).max(initial=0.0) or (
+            abs(power - own - work) > MESH_CHANGE * abs(own + work))
+        moved = change, power, _nearest_resonance(solid, fluid, respond, change, omega, alpha, beta, rho, loading) if far_off else 0.0
+    strain = float(np.vdot(displacement, solid.stiffness @ displacement).real)
+    worked = abs(np.vdot(displacement, driving))
+    amplified = strain / worked if worked else 0.0
+    return displacement, exterior, fed, lost, own + work, balance, correction, count, residual, amplified, moved
+
+
+def _mesh_error(solid, k, limit):
+    """The MeshError of ``solid``, on a split surface unless that has too many nodes or needs over ``limit`` bytes at ``k``."""
+    error = MeshError(solid, solid.surface.num_nodes <= SPLIT_NODES)
+    return MeshError(solid, False) if workspace_bytes(error.surface.geometry, k) > limit else error
+
+
+def _mesh_changes(solid, force, frequencies, rows, rho, c, alpha, beta, wave, loading, limit):
+    """(positions, (C,) and (C,) relative changes of the largest displacement and of the radiated power, (C,) Hz of the nearest
+    resonance) that the estimate of galerkin._vibroacoustic_mesh_error gives at the frequencies where a stiffness error weighs most."""
+    checked = np.sort(np.argsort([-row[9] for row in rows], kind="stable")[:CHECKED_FREQUENCIES])
+    error = _mesh_error(solid, 2.0 * np.pi * float(frequencies[checked].max()) / c, limit) if rows[0][10] is None else None
+
+    def largest(displacement):
+        full = np.zeros(3 * solid.num_nodes, dtype=complex)
+        full[solid.free] = displacement
+        return float(np.sqrt(np.max(np.sum(np.abs(full.reshape(-1, 3)) ** 2, axis=1))))
+
+    motion, power, nearest = np.zeros((3, len(checked)))
+    for n, at in enumerate(checked):
+        change, sound, nearest[n] = rows[at][10] or _solve_one(solid, force, float(frequencies[at]), rho, c, alpha, beta, wave, loading,
+                                                   elements.DEFAULT, mesh_error=error)[10]
+        displacement, _, _, _, radiated = rows[at][:5]
+        before = largest(displacement)
+        motion[n] = abs(largest(displacement + change) / before - 1.0) if before else 0.0
+        power[n] = abs(sound / radiated - 1.0) if radiated else 0.0
+    return checked, motion, power, nearest
+
+
+def _warn_mesh(solid, force, frequencies, rows, *rest):
+    checked, motion, power, nearest = _mesh_changes(solid, force, frequencies, rows, *rest)
+    worst = np.maximum(motion, power)
+    wrong = int(np.count_nonzero(worst > MESH_CHANGE))
+    if wrong:
+        n = int(np.argmax(worst))
+        where = f"at {frequencies[checked[n]]:.6g} Hz"
+        if len(frequencies) > 1:
+            where += f", the worst of {wrong} such frequencies among {len(checked)} checked"
+        told = [f"over {1:.0%}" if v > 1.0 else f"about {v:.1%}" for v in (motion[n], power[n])]
+        natural, at = float(nearest[n]), float(frequencies[checked[n]])
+        near = "" if not abs(natural / at - 1.0) < NEAR_RESONANCE else (
+            f" A resonance lies near {natural:.4g} Hz, {abs(natural / at - 1.0):.1%} {'above' if natural > at else 'below'}: a mesh "
+            "that shifts it a little changes the response much.")
+        warnings.warn(f"the mesh is too coarse for this response: by an estimate on the same mesh, a finer one would change the "
+                      f"largest displacement by {told[0]} and the radiated power by {told[1]} {where}.{near} Refine the "
+                      "solid", stacklevel=3)
 
 
 def solve_vibroacoustic_exterior_3d(mesh, *, frequency, mass_density, youngs_modulus, poisson_ratio, fluid_mass_density,
                                     speed_of_sound, prescribed_displacement=None, body_force_density=None,
                                     traction=None, mass_proportional_damping_coefficient=None,
                                     stiffness_proportional_damping_coefficient=None, incident=None, fluid_loading=True,
-                                    memory_limit=4 * 2 ** 30):
+                                    memory_limit=4 * 2 ** 30, check_mesh=True):
     """The forced vibration of the solid ``mesh`` in an unbounded fluid, and the sound around it.
 
     frequency: Hz, a positive number or a 1D array. mass_density (kg/m^3), youngs_modulus (Pa) and poisson_ratio of the
@@ -303,9 +413,13 @@ def solve_vibroacoustic_exterior_3d(mesh, *, frequency, mass_density, youngs_mod
     memory_limit: bytes, compared with the estimate of the fluid's dense matrices, about 48 bytes per pair of wet nodes,
     before they are allocated; a larger problem raises MemoryError. The solid's sparse factor is not in it.
 
+    check_mesh: estimate, on the same mesh, how far a finer one would move the response, and warn where that is much. It is made at
+    up to 8 frequencies, those where a stiffness error weighs most, and takes about 1.5 times the time of the solve there.
+
     Returns VibroacousticExterior3DResult. Use a QuadraticMesh3D where the solid bends: P1 is far too stiff there.
     Warns as solve_acoustic_exterior_3d does; when a tetrahedron's longest edge exceeds a sixth (P1) or a third (P2) of
-    the solid's shear wavelength; and when dissipation_correction exceeds 0.1 or the iteration 100 steps.
+    the solid's shear wavelength; when dissipation_correction exceeds 0.1 or the iteration 100 steps; and when check_mesh
+    finds that a finer mesh would change the largest displacement or the radiated power by more than 3 %.
     """
     for name, value in (("frequency", frequency), ("mass_density", mass_density), ("youngs_modulus", youngs_modulus),
                         ("poisson_ratio", poisson_ratio), ("fluid_mass_density", fluid_mass_density),
@@ -340,12 +454,13 @@ def solve_vibroacoustic_exterior_3d(mesh, *, frequency, mass_density, youngs_mod
                           "lower the highest frequency (it sets the number of far-field directions) or raise memory_limit")
     warn_resolution(solid.surface, top, stacklevel=3)
     solid.warn_resolution(float(frequencies.max()), stacklevel=3)
-    rows = [_solve_one(solid, force, float(hz), rho, c, alpha, beta, incident, bool(fluid_loading), elements.DEFAULT)
-            for hz in frequencies]
+    error = _mesh_error(solid, top, limit) if check_mesh and len(frequencies) <= CHECKED_FREQUENCIES else None
+    rows = [_solve_one(solid, force, float(hz), rho, c, alpha, beta, incident, bool(fluid_loading), elements.DEFAULT,
+                       mesh_error=error) for hz in frequencies]
     displacement = np.zeros((len(rows), 3 * solid.num_nodes), dtype=complex)
     for n, row in enumerate(rows):
         displacement[n, solid.free] = row[0]
-    fed, lost, radiated, balance, correction, count, residual = (np.array(v) for v in zip(*(row[2:] for row in rows)))
+    fed, lost, radiated, balance, correction, count, residual = (np.array(v) for v in zip(*(row[2:9] for row in rows)))
     if np.any(correction > LARGE_CORRECTION):
         warnings.warn(f"the fluid's dissipation from the far field changed its force by up to {correction.max():.0%}: the "
                       "wet surface is too coarse; refine it", stacklevel=2)
@@ -353,6 +468,8 @@ def solve_vibroacoustic_exterior_3d(mesh, *, frequency, mass_density, youngs_mod
         worst = int(np.argmax(count))
         warnings.warn(f"the fluid-solid iteration converged, but took {count[worst]} steps at {frequencies[worst]:g} Hz; "
                       f"{solid.soft(frequencies[worst])}", stacklevel=2)
+    if check_mesh:
+        _warn_mesh(solid, force, frequencies, rows, rho, c, alpha, beta, incident, bool(fluid_loading), limit)
     return VibroacousticExterior3DResult(
         readonly_copy(frequencies), displacement.reshape(len(rows), -1, 3), solid.surface, readonly_copy(solid.wet_nodes),
         np.array([row[1].acoustic_pressure for row in rows]), tuple(row[1] for row in rows), fed, lost, radiated, balance,

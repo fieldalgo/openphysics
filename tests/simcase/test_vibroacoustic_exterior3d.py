@@ -52,6 +52,14 @@ def shipped():
     return solved(example())
 
 
+@pytest.fixture
+def no_estimate(monkeypatch):
+    """Without the estimate of the mesh's error, which changes no result and takes longer than the solve."""
+    monkeypatch.setattr(engine, "CHECKED_FREQUENCIES", 0)
+    monkeypatch.setattr(engine, "_warn_mesh", lambda *_args: None)
+
+
+@pytest.mark.usefixtures("no_estimate")
 @pytest.mark.parametrize("order", [1, 2])
 def test_run_is_the_direct_engine_call(order):
     """R1 with every key the document can carry; R9: the pressure at the points, and the saved file."""
@@ -101,6 +109,7 @@ def test_saved_files_hold_the_arrays(shipped, tmp_path):
 CORNER = {"corner": ["0 m", "0 m", "0 m"], "top": ["1 m", "0.8 m", "0.3 m"]}
 
 
+@pytest.mark.usefixtures("no_estimate")
 def test_response_points_read_the_motion_of_the_solid(shipped, tmp_path):
     """The named corners, against the saved displacement; naming them changes no array and adds one file."""
     named = solved(example(response_points=CORNER))
@@ -129,6 +138,7 @@ def test_a_response_point_in_the_fluid_is_sent_to_the_observation_points():
         solved(example(response_points={"above": ["0.5 m", "0.4 m", "3 m"]}))
 
 
+@pytest.mark.usefixtures("no_estimate")
 def test_load_scale_and_length_unit(shipped):
     """R2: 1e-10 for twice the load, 1e-9 for the body in m."""
     double = solved(example(gauge_pressure={"z0": "200 Pa"}))
@@ -144,6 +154,7 @@ def test_load_scale_and_length_unit(shipped):
         assert np.abs(a - b).max() <= 1e-9 * np.abs(b).max(), name
 
 
+@pytest.mark.usefixtures("no_estimate")
 def test_a_vanishing_fluid_gives_the_harmonic_document():
     """R3: 1e-6."""
     data = example(element_order=1, supports={"left": "fixed"}, stiffness_proportional_damping_coefficient="1e-5 s")

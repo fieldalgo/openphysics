@@ -73,12 +73,13 @@ result.observation_point_pressure   # (2, 1) 복소수, Pa, 블록 위 3 m
 | `W-FLUID-WAVELENGTH-MESH` | `mesh.element_size` | 표면 요소가 소리 파장의 6분의 1보다 깁니다 |
 | `W-NARROW-GAP-MESH` | `mesh.element_size` | 그곳 요소에 비해 부분이 얇거나 두 물체가 가깝습니다 |
 | `W-WET-SURFACE-MESH` | `mesh.element_size` | 표면이 유체의 힘을 구하기에 너무 거칠거나, 표면의 대부분이 요소가 한 줄뿐인 면입니다 |
+| `W-RESPONSE-MESH` | `mesh.element_size` | [같은 메시에서 한 어림](../galerkin/vibroacoustics3d_exterior.md#응답을-옮기는-메시)으로, 더 고운 메시가 최대 변위나 방사 파워를 3 % 넘게 바꿉니다. 두 값과 가까운 공진은 메시지에 있습니다 |
 | `W-SLOW-COUPLING` | `physics.<name>.frequency` | 반복이 100회를 넘었습니다. 까닭과 할 일은 메시지에 있습니다 |
 | `W-POINT-NEAR-SURFACE` | `physics.<name>.observation_points` | 점이 그곳 요소의 길이보다 표면에 더 가깝습니다 |
 | `W-EXTERIOR-ACOUSTICS` | `physics.<name>` | 풀이기의 그 밖의 경고 |
 
-**경고가 없다고 메시가 충분한 것은 아닙니다.** 얇은 곳의 굽힘파와, 거친 면이 옮기는 공진은 보지 못합니다. 300 Hz의 예제는 공진 가까이에
-있어 [경고 없이](../galerkin/vibroacoustics3d_exterior.md#예제) 53 % 틀립니다. 값을 쓰기 전에 `element_size`를 반으로 줄여 견주십시오.
+**경고가 없다고 메시가 충분한 것은 아닙니다.** `W-RESPONSE-MESH`는 무작위 문서의 틀린 답 64건 중 3건을 놓쳤고, 그중 둘은 제 오차를
+숨기는 `element_order` 1입니다. 값을 쓰기 전에 `element_size`를 반으로 줄여 견주십시오.
 
 ## 결과
 
