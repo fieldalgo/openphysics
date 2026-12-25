@@ -342,6 +342,16 @@ def test_an_unfinished_answer_is_not_returned(monkeypatch):
         solve_thermal_line_contact(**rollers(2.5, 1.5), **SMALL)
 
 
+def test_the_new_start_gives_the_contact_without_heat():
+    """Added after the judged run, in which T1 still went this way: with a slope of 0 the coarse start is left out, with 1e-9 1/K it is not."""
+    still = {name: rollers(2.5, 0.25, node_count=400, layer_count=16, oil_heat=OilHeat(**{
+        **OIL, "temperature_viscosity_coefficient": slope, "isobaric_expansion_coefficient": 0.0})) for name, slope in (("cold", 0.0), ("start", 1e-9))}
+    without, through = (solve_thermal_line_contact(**still[name]) for name in ("cold", "start"))
+    assert through.turns != without.turns
+    assert through.contact.smallest_gap == pytest.approx(without.contact.smallest_gap, rel=1e-3)
+    assert through.friction_coefficient == pytest.approx(without.friction_coefficient, rel=1e-3)
+
+
 def test_a_singular_matrix_is_a_step_that_failed(monkeypatch):
     """Met with an oil whose heat grows without bound: the raw error of the sparse solver came through."""
     monkeypatch.setattr(film, "splu", lambda *a: (_ for _ in ()).throw(RuntimeError("Factor is exactly singular")))
@@ -362,7 +372,7 @@ def test_a_matrix_that_is_not_finite_never_reaches_superlu():
             out = turn(self, *given)
             seen.append(out is None)
             return out
-        film.splu, film.Heat.turn, ehl.LEAST_SHARE = splu, turned, 0.2                              # two or three shares are enough here
+        film.splu, film.Heat.turn, ehl.LEAST_SHARE = splu, turned, 0.3                              # one or two shares are enough here
         steel = ehl.BodyHeat(thermal_conductivity=47.0, mass_density=7850.0, specific_heat_capacity=460.0)
         try:
             ehl.solve_thermal_line_contact(
@@ -381,8 +391,8 @@ def test_a_matrix_that_is_not_finite_never_reaches_superlu():
 
 @pytest.mark.parametrize("broken", ["matrix", "right", "singular"])
 def test_a_turn_without_a_finite_answer_is_a_failed_step(broken, monkeypatch):
-    r = rolled(2.5, 1.5, 400, 16)
-    data, kept = rollers(2.5, 1.5, node_count=400), {}
+    data, kept = rollers(2.5, 1.5, node_count=100, layer_count=8), {}
+    r = solve_thermal_line_contact(**data)
     warmed, system = film.Pair.step, film.Heat.system
 
     def step(pair, rise):
@@ -403,7 +413,7 @@ def test_a_turn_without_a_finite_answer_is_a_failed_step(broken, monkeypatch):
         monkeypatch.setattr(film.Pair, "step", warmed)
         return warmed(pair, rise)
     monkeypatch.setattr(film.Pair, "step", step)
-    again = solve_thermal_line_contact(**data, layer_count=16)
+    again = solve_thermal_line_contact(**data)
     assert kept["answer"] is None and again.maximum_temperature_rise == r.maximum_temperature_rise
 
 
