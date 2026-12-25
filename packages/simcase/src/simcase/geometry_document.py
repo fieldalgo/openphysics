@@ -146,6 +146,8 @@ class Component:
     depth_written: Any = None
     #: the 2d components its footprint layers name, by name (set by the parser; stage 5, slice 5b)
     footprints: dict = field(default_factory=dict, repr=False, compare=False)
+    #: ``{side: thickness pm}`` of an em.driven3d document's perfectly matched layer (``matched_layer``), or None
+    matched_layer: dict | None = None
 
     def to_unit(self, k) -> float:
         """An integer pm count in this component's length unit, rounded once to a double."""
@@ -876,6 +878,9 @@ def _parse(r: _Reader, doc: dict) -> GeometryModel:
                 for lay in f.data["layers"]:
                     if "footprint" in lay:
                         comp.footprints[lay["footprint"]] = components[lay["footprint"]]
+    if "physics" in doc:
+        from . import matched_layer
+        matched_layer.attach(r, doc, components)
     return GeometryModel(dict(r.ev.values), components, r.roundings, "0.3", dict(r.pm_values),
                          list(r.ev.diagnostics) + list(r.diagnostics))
 

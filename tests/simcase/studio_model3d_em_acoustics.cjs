@@ -208,3 +208,15 @@ test('a metal body in a driven guide: its empty material is named, and the size 
  const material=M.fieldsOf(metal,'feature:0').find(f=>f.kind==='material');
  assert.equal(text(M.editField(M.editField(slab,{...material},'').doc,{...material},'dielectric').doc),text(slab));
 });
+
+test('a matched layer in a driven guide: a field of sides and thicknesses, back byte for byte, and what came back from it in the values',()=>{
+ const slab=example('em_driven3d_dielectric_slab'),name=Object.keys(slab.physics)[0];
+ const set=V.setMatchedLayer(slab,'z1 15 mm, x0 1e1 mm');
+ assert.deepEqual(set.physics[name].pml,{pml_thickness:{z1:'15 mm',x0:'1e1 mm'}});
+ assert.equal(V.matchedLayerText(set.physics[name]),'z1 15 mm, x0 1e1 mm');
+ assert.equal(text(V.setMatchedLayer(set,V.matchedLayerText(set.physics[name]))),text(set));
+ assert.equal(text(V.setMatchedLayer(set,'')),text(slab));
+ for(const bad of ['15 mm','left 15 mm','z1 15','z1 0 mm','z1 -3 mm','z1 5 mm, z1 6 mm'])assert.throws(()=>V.setMatchedLayer(slab,bad),undefined,bad);
+ assert.ok(V.waveRows(set).some(r=>r.key==='wave:pml'&&r.note==='z1 15 mm, x0 1e1 mm'));
+ assert.ok(!V.waveRows(slab).some(r=>r.key==='wave:pml'));
+});

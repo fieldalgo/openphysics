@@ -69,7 +69,7 @@ import {waveOf,addWave,removeWave,isWaveRecord,STRINGS as WAVE_STRINGS,DRIVEN,IN
  MAGNETOSTATICS,EDDY,PIEZO_MODES,PIEZO_HARMONIC,addConductor,setConductorValue,removeConductor,setRemanence,setBhModel,setSupport as setPiezoSupport,   // M2
  setGroundElectrodes,setTerminalElectrode,setFloatingElectrodes,setElectrodePotential,isComplexKind,isComplexRecord,
  TOPOLOGY,CONJUGATE,MOVING,waveRows,setNarrowDuct,removeNarrowDuct,setTraction as setTopologyTraction,setBodyForce as setTopologyBodyForce,setTopologyValue,   // R12
- setFrequency as setWaveFrequency,setPorts,setAbsorbing,setElementOrder,setPermittivity,setMaterialValue,addCoil,setCoilValue,removeCoil,setFluxWalls,
+ setFrequency as setWaveFrequency,setPorts,setAbsorbing,setMatchedLayer,matchedLayerText,setElementOrder,setPermittivity,setMaterialValue,addCoil,setCoilValue,removeCoil,setFluxWalls,
  setCondition,setConvection,removeCondition,setWaveModeCount,quantitiesOf as waveQuantitiesOf,quantityOf as waveQuantityOf,menuOf,menuWord,waveSurface,
  waveCut,waveValueRows,scatteringRows,usedMaterials,waveProbeText,waveCompareRows,waveCompleteText,quantityNote,runWords as waveRunWords,   // W1
  STOKES3D,NAVIER_STOKES3D,isFlowKind,setFlowVelocity,setFlowType} from './workspace-model3d-wave.mjs';   // 3D flow
@@ -748,7 +748,7 @@ export function createModel3dView(ctx){
   }
   if(selection==='wave'){
    let body='';
-   if(t===DRIVEN)body=freq()+heatField('wp','ports',`${VW.ports} (in order)`,list(e.ports))+heatField('wa','absorbing',VW.absorbing,list(e.absorbing))+heatField('wo','order',`${VW.element_order} (1 or 2)`,String(e.element_order??''));
+   if(t===DRIVEN)body=freq()+heatField('wp','ports',`${VW.ports} (in order)`,list(e.ports))+heatField('wa','absorbing',VW.absorbing,list(e.absorbing))+heatField('wpml','pml',`${VW.matched_layer} (${VW.matched_layer_hint})`,matchedLayerText(e))+heatField('wo','order',`${VW.element_order} (1 or 2)`,String(e.element_order??''));
    else if(t===INDUCTION)body=freq()+coilForm(e)+
     heatField('wfw','walls',VW.flux_walls,list(e.flux_walls))+condForm([['prescribed_temperature',VW.fixed_temperature],['inward_heat_flux',VW.inward_heat_flux]])+
     `<form class="m3-heat-add" data-m3-wave-convection><label>${esc(VW.convection)} on <input name="name" value="z1" spellcheck="false" aria-label="convection boundary name"></label>`+
@@ -780,6 +780,7 @@ export function createModel3dView(ctx){
   if(selection==='wave:terminal_electrode')return `<h3>${esc(VW.terminal_electrode)}</h3>`+refusedLine+heatField('wterm','terminal',VW.terminal_electrode,e.terminal_electrode??'');
   if(selection==='wave:floating_electrodes')return `<h3>${esc(VW.floating_electrodes)}</h3>`+refusedLine+heatField('wflt','floating',VW.floating_electrodes,list(e.floating_electrodes));
   if(selection==='wave:ports')return `<h3>${esc(VW.ports)}</h3>`+refusedLine+heatField('wp','ports',`${VW.ports} (in order)`,list(e.ports));
+  if(selection==='wave:pml')return `<h3>${esc(VW.matched_layer)}</h3>`+refusedLine+heatField('wpml','pml',`${VW.matched_layer} (${VW.matched_layer_hint})`,matchedLayerText(e));
   if(selection==='wave:absorbing')return `<h3>${esc(VW.absorbing)}</h3>`+refusedLine+heatField('wa','absorbing',VW.absorbing,list(e.absorbing));
   if(selection==='wave:element_order')return `<h3>${esc(VW.element_order)}</h3>`+refusedLine+heatField('wo','order',`${VW.element_order} (1 or 2)`,String(e.element_order??''));
   if(selection==='wave:mode_count')return `<h3>${esc(VW.mode_count)}</h3>`+refusedLine+heatField('wmc','count',`${VW.mode_count} (1 to 100)`,String(e.mode_count??''));
@@ -1131,7 +1132,7 @@ export function createModel3dView(ctx){
      kind==='nlo'?setFiniteOrder(doc,input.value):kind==='nlmd'?setMeanDilatation(doc,input.value):kind==='nlcf'?setCurvedFaces(doc,input.value):
      kind==='nlacc'?setLockingAccept(doc,input.value):
      kind==='mu'?setFriction(doc,input.value,key==='entry'?null:key.slice(5)):kind==='c01'?setC01Fraction(doc,input.value):kind==='ogden'?setOgdenTerms(doc,input.value):   // F1
-     kind==='wf'?setWaveFrequency(doc,input.value):kind==='wp'?setPorts(doc,input.value):kind==='wa'?setAbsorbing(doc,input.value):   // W1
+     kind==='wf'?setWaveFrequency(doc,input.value):kind==='wp'?setPorts(doc,input.value):kind==='wa'?setAbsorbing(doc,input.value):kind==='wpml'?setMatchedLayer(doc,input.value):   // W1
      kind==='wo'?setElementOrder(doc,input.value):kind==='weps'?setPermittivity(doc,key,input.value):kind==='wfw'?setFluxWalls(doc,input.value):
      kind==='mo'?setMoistureField(doc,key,input.value):kind==='wmc'?setWaveModeCount(doc,input.value):kind==='wmat'?setMaterialValue(doc,key.split(':')[0],key.split(':')[1],input.value):
      kind==='wcoil'?setCoilValue(doc,key.split(':')[0],key.split(':')[1],input.value):
@@ -1153,7 +1154,7 @@ export function createModel3dView(ctx){
     renderDock();
    }catch(e){drafts.set(id,{raw:input.value,problem:e.message});ctx.render();ctx.onHistory();}
   }));
-  host.querySelectorAll('[data-m3-restore]').forEach(b=>{if(/^(fixed|source|k|c|initial|sigma|pot|E|nu|alpha|sfree|rho|modes|sy|hiso|hkin|lf|ls|mu|c01|ogden|wf|wp|wa|wo|weps|wfw|wmc|wmat|wcoil|wbc|wcv|wvel|wtr|wbf|wcond|wrem|wbh|wsup|wgnd|wterm|wflt|wpot|wnd|wtr|wbf|wtv|mo):/.test(b.dataset.m3Restore))b.onclick=()=>{drafts.delete(b.dataset.m3Restore);ctx.render();ctx.onHistory();};});
+  host.querySelectorAll('[data-m3-restore]').forEach(b=>{if(/^(fixed|source|k|c|initial|sigma|pot|E|nu|alpha|sfree|rho|modes|sy|hiso|hkin|lf|ls|mu|c01|ogden|wf|wp|wa|wpml|wo|weps|wfw|wmc|wmat|wcoil|wbc|wcv|wvel|wtr|wbf|wcond|wrem|wbh|wsup|wgnd|wterm|wflt|wpot|wnd|wtr|wbf|wtv|mo):/.test(b.dataset.m3Restore))b.onclick=()=>{drafts.delete(b.dataset.m3Restore);ctx.render();ctx.onHistory();};});
   host.querySelectorAll('[data-m3-unfixed]').forEach(b=>b.onclick=()=>{commit(removeFixedFeature(doc,routeNow(),b.dataset.m3Unfixed));selection='heat';lastNotice={text:`Fixed temperature on ${b.dataset.m3Unfixed} deleted; Undo restores it.`,undo:true};ctx.render();});
   host.querySelectorAll('[data-m3-unsource]').forEach(b=>b.onclick=()=>{commit(removeHeatSource(doc,b.dataset.m3Unsource));selection='heat';lastNotice={text:`Heat source in ${b.dataset.m3Unsource} deleted; Undo restores it.`,undo:true};ctx.render();});
   const addFixed=host.querySelector('[data-m3-add-fixed]');
