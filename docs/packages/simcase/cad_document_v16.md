@@ -3391,7 +3391,7 @@ box, two parts alone):
 - **Time.** The order 2 solve took 0.07 to 0.99 s per 1000 tetrahedra without PyAMG: 0.07 to 0.72 on the 11 runs
   above, 0.10 to 0.99 on six more (the conditioning, not the size, sets it). With PyAMG it was about three times
   faster: 0.13 to 0.26 on four of the 11, 0.08 to 0.41 on the six. Order 2 takes 4.7 to 19 times the order 1 solve
-  with the diagonal, 4.5 to 6.5 times with AMG. The six were each run alone with both iterations: a plate at 5,240 and
+  with the diagonal, 4.5 to 6.5 times with AMG. The six were each run alone with both iterations, steel with a fixed temperature on one face and a heat flux on the opposite one: a plate at 5,240 and
   668,399 tetrahedra, NIST CTC-03 and CTC-05 at D/20, STC-07 at D/20 and D/26
   (`tests/simcase/data/cad_time_heat_run_order2.json`). AMG's peaks were 0.69 to 0.87 of the iterated memory line.
 - **The time line.** Without PyAMG, `time_s` is 2.2 s plus **1.25 s per 1000 tetrahedra**. The slope is above the
@@ -3401,7 +3401,7 @@ box, two parts alone):
   element limit of 900,000. Where PyAMG loads and AMG preconditions the iteration (`cad_structure_p2.preconditioner`,
   as the structure's line chooses `TIME_SLOPE_P2_AMG`), the slope is **0.75 s per 1000 tetrahedra**
   (`TIME_SLOPE_HEAT_ORDER2_AMG`). The six with AMG reach 0.619 (STC-07 at D/20). The value was then checked on five other
-  models, chosen before they were run, as the product's run: NIST FTC-10 rb alone, a thin part (127,487 tetrahedra,
+  models, chosen before they were run, as the product's run with other loads (k 237 W/(m K), 1e6 W/m³ and convection to 293 K): NIST FTC-10 rb alone, a thin part (127,487 tetrahedra,
   33.4 s); CTC-01 rd alone, a block (144,549, 37.9 s); STC-06 alone (157,472, 43.2 s); FTC-06 rd in its box (311,689,
   92.7 s); and FTC-08 in its box at h 8 mm (640,756, 227.2 s). They took 0.34 to 0.47 of the line. With AMG no count
   under the element limit reaches the time warning (900,000 tetrahedra: 677 s).
