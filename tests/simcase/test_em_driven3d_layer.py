@@ -18,6 +18,7 @@ if not meshloom.kernel_available():
 
 import simcase  # noqa: E402
 from simcase import Document, DocumentError, em_driven3d, matched_layer, mesh3d_arrays, thermal3d  # noqa: E402
+from simcase.geometry_document import GeometryError  # noqa: E402
 from test_em_driven3d_conductors import box, edges, guide  # noqa: E402
 
 IRIS = [box("iris", (12, 20), (0, 10), (20, 21))]                       # opening 0 to 12 mm in x
@@ -172,6 +173,27 @@ def test_refusals():
     other["physics"] = {"heat": {"type": "thermal.steady3d", "pml": {"pml_thickness": {"z1": "5 mm"}}}}
     with pytest.raises(DocumentError):
         Document.from_dict(other).validate()
+
+
+def test_a_mesh_over_a_limit_names_the_thin_layer_that_makes_it():
+    words = "The matched layer on z1 is 0.5 mm thick and takes 3 elements through it, so they are 0.166667 mm there: make the layer thicker"
+    data = ended(length=22, layer={"z1": "0.5 mm"}, element_count_limit=1000)
+    with pytest.raises(GeometryError) as caught:                        # before meshing
+        thermal3d.build(Document.from_dict(data))
+    assert caught.value.code == "E-MESH-ESTIMATE" and words in str(caught.value)
+    data = ended(length=22)
+    doc = Document.from_dict(data)
+    doc.validate()
+    mesh, _route, built = thermal3d.build(doc)
+    mesh, kwargs, _tags = em_driven3d.solver_call(doc, mesh, built)
+    with pytest.MonkeyPatch.context() as patch:                         # after meshing: the limit lowered instead of a large mesh
+        patch.setitem(em_driven3d.MAXIMUM_UNKNOWNS, 2, 100)
+        with pytest.raises(DocumentError) as caught:
+            em_driven3d.check_size(mesh, kwargs, Document.from_dict(ended(length=22, layer={"z1": "0.5 mm"})))
+        assert caught.value.code == "E-MESH-COUNT" and words in str(caught.value)
+        with pytest.raises(DocumentError) as caught:                    # 15 mm / 3 is the element size: the layer is not the cause
+            em_driven3d.check_size(mesh, kwargs, doc)
+        assert "matched layer" not in str(caught.value) and "Use a larger mesh.element_size" in str(caught.value)
 
 
 def test_the_layer_is_part_of_the_mesh_digest_and_of_no_other_document():
