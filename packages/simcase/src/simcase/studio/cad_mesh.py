@@ -1710,11 +1710,67 @@ def mesh(prepared, *, jobs, solve=None, fresh=False, listed=None):
     if refusal:
         return refusal
     built = _meshed(prepared, jobs, fresh, estimate)
-    if built["ok"] and solve is not None:
+    if not built["ok"]:
+        return with_smaller_size(built, prepared, estimate, element_limits(solve[0] if solve is not None else None)[1])
+    if solve is not None:
         refusal = structure_limit_refusal(solve[0], built["stats"]["tetrahedra"])
         if refusal:
             return refusal
     return built
+
+
+#: cad_document_v16.md section 21.5: a triangle on a flat face of a thin wall is thin below THIN_FAN_DEG degrees and long
+#: above THIN_FAN_LENGTH times the target size, so that the target size, not the part's detail, sets its length; a smaller
+#: size is worth trying where at least THIN_FAN_SHARE of those faces' triangles are both. Three public parts refused at a
+#: tenth of their diagonal have 0.069 to 0.078; at a twentieth, where they mesh, 0.011 to 0.013.
+THIN_FAN_DEG = 5.0
+THIN_FAN_LENGTH = 0.5
+THIN_FAN_SHARE = 0.05
+#: the smaller size the count is asked of: this many times the target size
+SMALLER_SIZE = 0.5
+
+
+def thin_fan_share(plc, sizes, bodies):
+    """The share of the triangles on the flat faces of thin walls of ``bodies`` that are thin and as long as the target size
+    lets them be (THIN_FAN_DEG, THIN_FAN_LENGTH). A body meshed at a size of its own below the target is left out: a
+    smaller target would not change it. 0 without such faces."""
+    tags = {t for b in bodies if sizes.body_size(b) >= sizes.h for t in _flat_locked(plc, b)}
+    if not tags:
+        return 0.0
+    tri = np.concatenate([plc.tag_triangles(t) for t in sorted(tags)])
+    sides = np.sort(np.stack([np.linalg.norm(tri[:, i] - tri[:, j], axis=1) for i, j in ((0, 1), (1, 2), (2, 0))], axis=1), axis=1)
+    longest = sides[:, 2]
+    twice_area = np.linalg.norm(np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]), axis=1)
+    # the smallest angle lies between the two longer sides
+    thin = twice_area < math.sin(math.radians(THIN_FAN_DEG)) * sides[:, 1] * longest
+    return float(np.mean(thin & (longest > THIN_FAN_LENGTH * sizes.h)))
+
+
+def with_smaller_size(refusal, prepared, estimate, limit):
+    """cad_document_v16.md section 21.5: a mesh refused for nearly flat tetrahedra (CAD_MESH_QUALITY ``sliver``) gains
+    ``smaller_size`` true and ``h_mm``, the size it was refused at, where thin triangles on the flat faces of thin walls
+    come from that size (``thin_fan_share`` of the refused body) and the count before meshing, ``estimate``, and the same
+    surface counted at SMALLER_SIZE times that size are within ``limit``, the run's tetrahedra. Only the answer changes, never whether a mesh is refused; no size is named and none
+    is promised to mesh. Any other answer is returned as it is."""
+    params = refusal.get("params") or {}
+    if refusal.get("code") != "CAD_MESH_QUALITY" or params.get("reason") != "sliver":
+        return refusal
+    if estimate > limit:
+        return refusal
+    try:
+        plc = _plc_of(prepared)
+        h = prepared["settings"]["h_mm"]
+        if thin_fan_share(plc, SizeField(prepared["doc"], plc, h), [params["body"]]) < THIN_FAN_SHARE:
+            return refusal
+        smaller = SizeField(prepared["doc"], plc, SMALLER_SIZE * h)
+        if estimate_tetrahedra(plc, smaller, limit) * _curved_factor(prepared) > limit:
+            return refusal
+    except cad_replay.Cancelled:
+        return cad_replay.cancelled()
+    except (cad_replay.OutOfTime, ValueError):               # the advice is never worth losing the refusal for
+        return refusal
+    return dict(refusal, refused=f"{refusal['refused']} A mesh size smaller than {h:g} mm may also be worth trying.",
+                params=dict(params, smaller_size=True, h_mm=h))
 
 
 def structure_limit_refusal(kinds, tetrahedra):
