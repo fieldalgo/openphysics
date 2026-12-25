@@ -3035,7 +3035,7 @@ def _solve_finite(doc, mesh, route, built, t_mesh, verbose):
             doc, result, path)
     elif kwargs["mean_dilatation"]:
         result.softness = _note_soft_cells(doc, solid, quadratic, path)
-    result.step_error = _note_finite_steps(doc, solid, finer, path)
+    result.step_error = _note_finite_steps(doc, solid, finer, path, kwargs["load_factors"])
     _note_bifurcation(doc, solid, path)
     ep = np.asarray(solid.equivalent_plastic_strain, dtype=float)
     printed = [doc.summary(),
@@ -3189,19 +3189,21 @@ def halved_steps(load_factor) -> list:
     return np.column_stack([(ends[:-1] + ends[1:])/2, ends[1:]]).ravel().tolist()
 
 
-def _note_finite_steps(doc, solid, finer, path):
-    """``W-LOAD-STEPS`` of a finite-strain path: from the largest rotation of a yielding point within a step or, with finer, the
-    same path with every step halved, from the change of the displacements and the reactions at its end. finer is None without
-    ``load_step_check`` and False when it could not be solved. Returns the summary's ``load_step_error``, None when there is
-    nothing to say."""
-    from galerkin.finite_strain_plasticity3d import STEP_ROTATION
+def _note_finite_steps(doc, solid, finer, path, given):
+    """``W-LOAD-STEPS`` of a finite-strain path: from the largest rotation of a yielding point within a step (given: the load
+    factors asked for, which tell whether increments were halved) or, with finer, the same path with every step halved, from the
+    change of the displacements and the reactions at its end. finer is None without ``load_step_check`` and False when it could
+    not be solved. Returns the summary's ``load_step_error``, None when there is nothing to say."""
+    from galerkin.finite_strain_plasticity3d import STEP_ROTATION, rotation_limit
     turns = np.asarray(solid.step_rotation_history, dtype=float)
     k = int(np.argmax(turns))
-    turned = bool(turns[k] > STEP_ROTATION)
+    limit = rotation_limit(solid.load_factor, given)
+    turned = bool(turns[k] > limit)
     figures = {"checked": bool(finer), "displacement": None, "reaction": None, "largest_step_rotation": float(turns[k]),
-               "limit": STEP_ROTATION, "load_factor": float(solid.load_factor[k])}
+               "limit": limit, "load_factor": float(solid.load_factor[k])}
     step = (f"in the step to load factor {figures['load_factor']:.6g} points that yield turn by {np.degrees(turns[k]):.2g} degrees")
-    often = (f"above {np.degrees(STEP_ROTATION):.0f} degrees displacements and forces are often several per cent off, at times far more")
+    halved = "on a path whose increments were halved " if limit < STEP_ROTATION else ""
+    often = (f"above {np.degrees(limit):.0f} degrees {halved}displacements and forces are often several per cent off, at times far more")
     if finer is None:
         if not turned:
             return None
