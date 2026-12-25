@@ -410,7 +410,7 @@ export function stiffCellsText(record){
   ko:`이 메시에서는 ${ko}의 1차 요소가 너무 뻣뻣해, 이 결과의 응력과 변위가 틀릴 수 있습니다(요소 사이 응력의 끊김으로 낸 추정). ${advice.ko}`};
  return null;
 }
-export function mountStructureResults(host,record,state,{word,render=()=>{},title='',stale=null,onFaces=null,contacts=null,toSecondOrder=null}){
+export function mountStructureResults(host,record,state,{word,render=()=>{},title='',stale=null,onFaces=null,contacts=null,toSecondOrder=null,flatSize=null}){
  const el=(tag,props={},...children)=>{const n=document.createElement(tag);for(const [k,v] of Object.entries(props)){if(k==='dataset')Object.assign(n.dataset,v);else if(k in n)n[k]=v;else n.setAttribute(k,v);}n.append(...children);return n;};
  const table=(caption,head,rows)=>{const t=el('table',{},el('caption',{},caption));t.append(el('tr',{},...head.map(h=>el('th',{},h))));
   for(const r of rows)t.append(el('tr',{},...r.map(c=>el('td',{translate:false},c))));return t;};
@@ -479,7 +479,8 @@ export function mountStructureResults(host,record,state,{word,render=()=>{},titl
  const bendsLittle=new Set(stiff?.key==='deflection'?stiff.bodies:[]);
  // version 16 section 22: a largest stress in a nearly flat element, beside the table; the value stays
  const flat=flatMaximaText(record);
- if(flat){const div=el('div',{className:'cad-structure-flat validation-warning',role:'note'}),p=el('p',{});cadText(p,flat);div.append(p);box.append(div);}
+ // and, where the record names the faces at that place, a count and a mesh size on them (workspace-cad-flat-size.mjs)
+ if(flat){const div=el('div',{className:'cad-structure-flat validation-warning',role:'note'}),p=el('p',{});cadText(p,flat);div.append(p);flatSize?.(div);box.append(div);}
  // version 16 section 26: the table's largest von Mises on the outline of a held face; information, after the warning
  const held=heldEdgeText(record);
  if(held){const p=el('p',{className:'cad-structure-held',role:'note'});cadText(p,held);box.append(p);}
