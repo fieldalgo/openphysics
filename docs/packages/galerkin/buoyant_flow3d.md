@@ -110,8 +110,22 @@ Arrays are read-only. Units are in `result.units`.
   a solve returns as it is. Taken as a rounding of the rows instead (the 2D engine's terms), that level read 2.05 of
   the speed and 0.27 of the temperature range on the air cube of [Rounding](#rounding) at Ra 2.8e5, where Newton went
   on to 1.3e-5 and the temperature's estimate settled at 3.7e-4. With `solver="gmres"` the estimates are FGMRES
-  solves with the last Newton matrix, to that solve's tolerance; where one stalls, the state is judged by the
-  stopping rule alone.
+  solves with the last Newton matrix, to that solve's tolerance. Where the estimate's own solve stalls, the state is
+  not judged and Newton goes on; where only a solve for what rounding does stalls, the estimate stands but the state
+  is not accepted. After a stalled Newton linear solve the best judged state is returned if its estimate is at most
+  1e-4. If no state was judged, the error names the stalled estimate and advises `solver="direct"` or a start at a
+  lower Rayleigh number. With every estimate solve forced to stall, the air cube at Ra 2.7e5 and 1e-9 K was accepted
+  4.7e-3 off, where the warning states 8.6e-5, while a stall was taken as convergence; it is now refused. The
+  measured cases:
+
+  | Case (gmres, n = 2, 300 K) | No forcing | Estimate solves stall | After 1 / 5 estimates | Rounding solves stall |
+  |---|---|---|---|---|
+  | air, wall flux, Ra 2.7e5, 1e-9 K | 3.8e-6 off (stated 8.6e-5) | refused, names the estimate | refused | 3.8e-6 off |
+  | water, wall flux, Ra 1.5e5, 1e-9 K | 1.2e-7 off (stated 8.9e-5) | refused, names the estimate | 7.4e-6 / 2.2e-8 off | 1.4e-7 off |
+  | air, side heated, Ra 2e5, 1e-9 K | refused (linear solve) | refused (linear solve) | refused (linear solve) | refused (linear solve) |
+
+  The last case never reaches an estimate, because its Newton linear solve stalls first. A start from `initial=`
+  that already meets the rule, with the estimate forced to stall, is refused the same way.
 - **Continuation.** If Newton does not converge at full gravity, gravity is ramped: g/2^(n−1), …, g/2, g, each step
   started from the last (`continuation_steps=n`, default 8).
 - **Failure.** When no path converges at full gravity, `BuoyantFlow3DConvergenceError` is raised; its message and its
@@ -345,7 +359,10 @@ The check costs iterations: these cases took 6 to 30 where they took 3 to 14.
   This known limit is warned ("hydrostatic load:"). Lid-driven mercury cube, 0.2 m, n = 3, lid 4e-5 m/s, rho g as a
   body force: ratio 1.3e9; the warning states 1.3e-1. Before the converged-state check Newton stopped after 1
   iteration instead of 4, the velocity 6.3 % off; the check takes it on to 5 iterations and 1.5e-6 off the unloaded
-  case, the rounding of rows that the load fills. The scale itself is unchanged, so the warning stays.
+  case, the rounding of rows that the load fills. The registered aim for a load-balanced scale is 1e-6 of the
+  unloaded case: 1.5e-6 is above it, and that aim stays not decidable until the scale itself leaves the load out.
+  The test holds 1e-5 as a post hoc regression bound, not as evidence. The scale itself is unchanged, so the
+  warning stays.
   Ordinary cases (the cavities, the air cube, the chimney, the manufactured case) have ratios of 1.0 to 4.3. Leave
   the hydrostatic part out of `body_force_density`: `gravitational_acceleration` acts through beta (T − T_ref) only.
 - **Two wall temperatures on one edge.** Two walls with different prescribed temperatures that meet on an edge are

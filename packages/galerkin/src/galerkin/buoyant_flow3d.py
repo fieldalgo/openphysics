@@ -194,8 +194,11 @@ def _newton(system, state, s, iterations, krylov=None):
     gravity a state that meets this test is also judged, as in the 2D engine, by galerkin._buoyant_flow_stop.Settled:
     its velocity and temperature must have converged (the error the last solve's factors estimate), else Newton goes
     on; when the iterations run out, or further solves gain nothing, the best judged state is kept if it will do,
-    and otherwise the attempt is not converged (``system.shortfall`` says why). Otherwise it goes on. A stalled
-    linear solve (solver="gmres") ends the attempt as not converged, so the accepted last step is never one. The
+    and otherwise the attempt is not converged (``system.shortfall`` says why). Otherwise it goes on. With
+    solver="gmres" a state whose estimate solve stalls is not judged (Newton goes on, and if no state is judged the
+    shortfall names the stall); a stalled solve for what rounding does leaves the estimate known but the state not
+    accepted. A stalled Newton linear solve ends the attempt: the best judged state is kept if it will do (its own
+    solve did not stall), otherwise the attempt is not converged, so the accepted last step is never one. The
     history is of the own residual; record holds the stalled linear solves and whether the attempt stopped at
     rounding."""
     u, pressure, temperature = state
@@ -205,7 +208,8 @@ def _newton(system, state, s, iterations, krylov=None):
 
     def at_its_rounding():
         return floored <= TOLERANCE and system.rounding_multiple <= STOP_NOISE
-    stop, factors, settled = None, None, Settled(system)
+    stop, factors = None, None
+    settled = Settled(system, unsolved=(_bkrylov.LinearStall,) if krylov is not None else ())
     system.shortfall = ""
 
     def converged():
@@ -221,10 +225,7 @@ def _newton(system, state, s, iterations, krylov=None):
                     factors = splu(J, permc_spec="COLAMD")
                 except RuntimeError:
                     return True
-        try:
-            return settled(factors, vector, (u, pressure, temperature, len(history), stop))
-        except _bkrylov.LinearStall:              # no estimate: the residual's test alone, as before the check
-            return True
+        return settled(factors, vector, (u, pressure, temperature, len(history), stop))
     for it in range(iterations):
         stop = rounding_stop(history, TOLERANCE, at_its_rounding())
         if stop is not None:                      # the floor accepts a stalled iteration at rounding only
@@ -266,13 +267,20 @@ def _newton(system, state, s, iterations, krylov=None):
         stop = rounding_stop(history, TOLERANCE, at_its_rounding())
         if stop is not None and not converged():
             stop = None
-    if stop is None and not record["linear_stalls"] and settled.best is not None:
-        if settled.usable:                        # the best state that met the residual's test (later solves dropped)
+    if stop is None and settled.best is not None:
+        # the best state that met the residual's test (later solves dropped), also after a stalled linear solve:
+        # its own solve did not stall
+        if settled.usable:
             u, pressure, temperature, count, stop = settled.best
             floored, vector = system.residual(u, pressure, temperature, s)
             del history[count:]
         else:
             system.shortfall = settled.shortfall
+    elif stop is None and settled.unjudged:
+        system.shortfall = (f"the normalized residual is met but the error estimate's iterative solve did not "
+                            f"converge ({settled.stall}), so the velocity and the temperature are not known to be "
+                            f"converged; use solver=\"direct\" or start from a solution at a lower Rayleigh number "
+                            f"(initial=...)")
     record["at_rounding"] = stop == STOP_ROUNDING
     record["rounding_multiple"] = float(system.rounding_multiple) if record["at_rounding"] else 0.0
     LAST["floored_residual"] = floored
