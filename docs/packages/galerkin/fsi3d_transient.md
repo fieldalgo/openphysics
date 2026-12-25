@@ -73,7 +73,9 @@ face = np.asarray(result.solid_displacement)[:, nodes_on_face, 0].mean(axis=1)
   force on the tied components is u₀'s, so a static shape of the untied solid becomes the tied static shape under
   the same load. Replacing each midpoint by its chord's mean instead leaves the solid out of its discrete
   equilibrium; a coupled start from there gained 9 times its energy in the first step (see
-  [The energy check](#the-energy-check)). A start already on the tie is kept bit for bit. With the tie the
+  [The energy check](#the-energy-check)). A start already on the tie is kept bit for bit. A start that the tie
+  changes by more than 5 % (mass norm) warns (`UserWarning`), giving the change and the largest displacement before
+  and after. With the tie the
   solid's interface moves exactly as the fluid's.
 - **Mesh motion.** The extension of steady 3D FSI (a P1 Laplace problem per component, element stiffness 1/volume
   by default or uniform), from the reference mesh in every iteration; a component left free on a slip plane is free
@@ -129,7 +131,8 @@ Refused (ValueError): what `solve_fsi_steady_3d` refuses (no shared interface, a
 "interface", an enclosed fluid, tags of the wrong region), a time grid that is not uniform, more than 300,000 flow
 unknowns, `consistent_start=True` with a moving interface at time[0], an initial displacement whose extension
 inverts a fluid tetrahedron, and an interface node on a face with a prescribed velocity that moves against that
-face's velocity. A step that fails raises `FsiConvergenceError`; an inverted moved tetrahedron is named, and the text
+face's velocity. With the tie, a start displacement that the tie changes by more than 5 % warns. A step that fails
+raises `FsiConvergenceError`; an inverted moved tetrahedron is named, and the text
 adds the energy balance reached before the step and, when it had grown, the likely cause. A consistent start that
 does not converge raises it too, saying that the fluid is likely too heavy for the solid. A run warns
 (`EnergyBalanceWarning`, "W-FSI-ENERGY") at the first step where the coupled energy grows beyond what the given loads
@@ -358,9 +361,14 @@ solid step; the fluid dominates.
   the tied option or a larger step avoids it.
 - **The tie stiffens a coarse wetted solid.** In 2D a plate with every edge wetted was 22 % stiffer under the tie;
   on square cells the cost was 0.6 % at four elements through the thickness. It warns above an aspect ratio of 2 of
-  a wetted solid face. That is not enough for a plate one cell thick: on the plate under still fluid (6 cells along
-  1 m, one through 0.1 m, wetted faces of aspect 1.94, no warning) the tie raised the dry bending frequency by 26 %
-  (1.876 against 1.489 Hz). Refine the solid through its thickness before using the tie on a thin plate.
+  a wetted solid face. That does not measure the tie's error on a bending plate: on the plate under still fluid (6
+  cells along 1 m, one through 0.1 m, wetted faces of aspect 1.94, no aspect warning) the tie raised the dry bending
+  frequency by 26 % (1.876 against 1.489 Hz) and took 37 % off the start (its amplitude 108.4 → 68.6 µm). By mesh
+  (cells along × through the plate) the start's change and the frequency's rise are: 6 × 1: 37 %, +26 %; 6 × 2:
+  36 %, +25 %; 12 × 1: 8.7 %, +4.7 %; 12 × 2: 7.4 %, +3.9 %; 20 × 2: 1.9 % (and the aspect warning fires, at
+  2.24). Cells through the thickness do not help; cells along the interface do. A start changed by more than 5 %
+  warns (threshold chosen after these meshes); a run from rest has no start to measure, and nothing warns there
+  (the static shape under a uniform pressure is not changed by the tie on this plate, so it is no substitute).
 - See [The restart trigger](#the-restart-trigger) for the added-mass cases at small steps.
 - The quadratic energy ½vᵀMv + ½uᵀK₀u varies by about the strain over a period (U-dyn); judge the energy of a run
   by the St. Venant–Kirchhoff energy, which the result reports.
