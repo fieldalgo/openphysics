@@ -487,6 +487,14 @@ ionised a transistor channel with the oxide's field. Gates were refused with imp
 - **M6's oxide** itself changes M from A1's strip (1.85 against 2.00 at the M = 2 target): the oxide row carries
   displacement along the strip beside the silicon. The comparison is with the same mesh without the gate.
 
+**Where the numbers come from.** The registered sizes of A1–A4, the graded junction, P3, P4, M1/M4 (three gates),
+M3 on the transistor, M5 (2.5 nm cells), M6 (the finest level), the annulus and R4 run in
+`studies/semiconductor_avalanche_judgement.py`. Each case stores its numbers with the date and the commit in
+`tests/galerkin/reference_values/semiconductor_avalanche/records.json`; the records of this table ran on 2026-12-25.
+The tests run one case per gate (A1 and the graded junction on the coarsest level, recomputed against their records
+to 1e-6; M1/M4 at the 1 V gate; M6 on the coarsest level; M5 with 5 nm oxide cells; R2, R5 and the injections) and
+check the registered gates on the records.
+
 **Reference tools.**
 - scipy's `solve_bvp` runs live in the G8 test.
 - DEVSIM 2.13.1 (Apache-2.0; its wheel bundles LGPL-2.1 AMD and UMFPACK) ran once, in its own environment, from the
