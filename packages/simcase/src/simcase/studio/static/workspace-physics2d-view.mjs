@@ -1,7 +1,7 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
 // 2D physics: its page in the workspace (the Model library's "2D physics" card). The page is a shell over the
-// registered adapters (workspace-physics2d.mjs; the flow adapter first, then conjugate heat, porous media and semiconductors): it opens a shipped example, a document or a
+// registered adapters (workspace-physics2d.mjs; the flow adapter first, then conjugate heat, porous media, semiconductors, electrochemistry and 2D contact): it opens a shipped example, a document or a
 // session; edits values through the adapter's setters (refused in named words before the document changes; the
 // check's refusal shown at the row its path names); runs (POST /api/physics2d/run, a child process that Cancel
 // ends), then the run's record; draws the field map on its own canvas (zoom and pan, by pointer and keyboard), the
@@ -10,19 +10,24 @@
 // transient run, a time slider (the last instant first) shows the fields, arrows, rows and values at an instant and
 // the history draws each boundary's series against time; labels every result out of date after an edit; saves and
 // opens sessions.
+import {cutLine,cutCsv,cutSvg,ORDER_WORDS,VERTEX_OF_P2} from './workspace-physics2d-cutline.mjs';
 import {acceptanceKeeper} from './workspace-accepted.mjs';
 import {warningSentence} from './workspace-warnings.mjs';
+import {applyAll,keepTyped,rowsTyped,markRows,notSavedWords,pendingForms} from './workspace-pending-edits.mjs';
 // the page lists the warnings itself: each links its tree row
 import {addWords} from './workspace-cad-ko.mjs';
-import {W,words,sig,registerAdapter,adapters,typesOf,adapterFor,entryOf,matches,staleLabel,meshOf,fieldSpec,fieldModel,
- makeTransform,paintField,arrowsOf,streamline,probeText,boundaryTable,balanceText,valueRows,historyOf,colourOf,warningsOf,tablesOf,
- instantsOf,atInstant,instantText,keptText,stoppedLines,
+import {W,words,sig,registerAdapter,adapters,typesOf,adapterFor,entryOf,matches,staleLabel,canonicalJson,meshOf,fieldSpec,fieldModel,
+ makeTransform,paintField,arrowsOf,streamline,probeText,boundaryTable,balanceText,valueRows,historyOf,historiesOf,colourOf,warningsOf,tablesOf,
+ instantsOf,atInstant,instantText,axisAt,progressText,historyMarkAt,streamlineWords,keptText,stoppedLines,axisOf,deformationScale,outlineOf,profileOf,marksLegend,marksOf,isolinesOf,isolineSegments,isolineText,
  fieldsOf,fieldInGroup,curveModel,curveSvg,curveText,nearestPoint,
  ARROW_SPACING_PX} from './workspace-physics2d.mjs';
 import {FLOW_ADAPTER} from './workspace-physics2d-flow.mjs';
 import {CONJUGATE_ADAPTER} from './workspace-physics2d-conjugate.mjs';
 import {POROUS_ADAPTER} from './workspace-physics2d-porous.mjs';
 import {SEMICONDUCTOR_ADAPTER} from './workspace-physics2d-semiconductor.mjs';
+import {ELECTROCHEM_ADAPTER} from './workspace-physics2d-electrochem.mjs';
+import {CONTACT_ADAPTER} from './workspace-physics2d-contact.mjs';
+import {ACOUSTICS_ADAPTER} from './workspace-physics2d-acoustics.mjs';
 import {TOPOLOGY_ADAPTER,HOMOGENIZATION_ADAPTER} from './workspace-physics2d-solids.mjs';
 import {ACTUATION_ADAPTER} from './workspace-physics2d-actuation.mjs';
 import {writePhysics2dSession,readPhysics2dSession,sessionFileName} from './workspace-physics2d-session.mjs';
@@ -31,6 +36,9 @@ registerAdapter(FLOW_ADAPTER);
 registerAdapter(CONJUGATE_ADAPTER);
 registerAdapter(POROUS_ADAPTER);
 registerAdapter(SEMICONDUCTOR_ADAPTER);
+registerAdapter(ELECTROCHEM_ADAPTER);
+registerAdapter(CONTACT_ADAPTER);
+registerAdapter(ACOUSTICS_ADAPTER);
 registerAdapter(TOPOLOGY_ADAPTER);
 registerAdapter(HOMOGENIZATION_ADAPTER);
 registerAdapter(ACTUATION_ADAPTER);
@@ -41,20 +49,59 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 const POLL_MS=200,SILENT_MS=1000,MAX_SILENT_POLLS=30,MAX_RECORDS=4,LONG_MS=15*60*1000;
 
 const SERIES_COLOURS=['#2f5f9e','#b5452b','#3c7d3a','#7a4ea0','#a1761b','#2b7f86'];
-/** A transient history: each series against time, a shared axis, a legend; the shown instant marked. */
-export function seriesSvg(h,{width=360,height=170,at=null}={}){
+/** A transient history: each series against time, a shared axis, a legend; the shown instant marked. `from` (S20, a
+ * time): only the points at or after it; a logarithmic history (`log`) draws log10 of its values. */
+/** One history under the map: its title and plot, or, when the adapter's collapsedHistory(history) says so (a
+ * residual), a closed <details> with the title as its summary, kept open once the reader opens it (open: a Set of
+ * titles). */
+export function historyBlock(h,svg,adapter,open=new Set()){
+ if(!adapter?.collapsedHistory?.(h))return `<p class="note" data-p2d-history-title>${esc(h.title)}</p>${svg}`;
+ return `<details data-p2d-history-details="${esc(h.title)}"${open.has(h.title)?' open':''}><summary class="note" data-p2d-history-title>${esc(h.title)}</summary>${svg}</details>`;
+}
+export function seriesSvg(h,{width=360,height=170,at=null,from=null}={}){
  if(!h||!h.series?.length)return '';
+ if(from!==null){const kept=h.series.map(s=>({...s,points:s.points.filter(p=>p[0]>=from)})).filter(s=>s.points.length);
+  if(!kept.length)return '';h={...h,series:kept};}
+ if(h.log)h={...h,series:h.series.map(s=>({...s,points:s.points.map(([t,v])=>[t,Math.log10(Math.max(Math.abs(v),1e-300))])})),unit:`log10 ${h.unit||'1'}`};
  const all=h.series.flatMap(s=>s.points),xs=all.map(p=>p[0]),ys=all.map(p=>p[1]);
- const x0=Math.min(...xs),x1=Math.max(...xs),lo=Math.min(...ys,0),hi=Math.max(...ys,0);
+ const x0=Math.min(...xs),x1=Math.max(...xs),lo=h.log?Math.min(...ys):Math.min(...ys,0),hi=h.log?Math.max(...ys):Math.max(...ys,0);
  const x=t=>40+(width-50)*(x1>x0?(t-x0)/(x1-x0):0.5),y=v=>10+(height-46)*(hi>lo?(hi-v)/(hi-lo):0.5);
  const label=`${h.title}: `+h.series.map(s=>`${s.name} from ${sig(s.points[0][1],3)} to ${sig(s.points.at(-1)[1],3)} ${h.unit}`).join('; ');
  return `<svg class="p2d-history" viewBox="0 0 ${width} ${height}" role="img" aria-label="${esc(label)}">`+
-  `<line x1="40" x2="${width-10}" y1="${y(0).toFixed(1)}" y2="${y(0).toFixed(1)}" stroke="#c8ccd2"/>`+
+  (h.log?'':`<line x1="40" x2="${width-10}" y1="${y(0).toFixed(1)}" y2="${y(0).toFixed(1)}" stroke="#c8ccd2"/>`)+
   h.series.map((s,i)=>`<polyline fill="none" stroke="${SERIES_COLOURS[i%SERIES_COLOURS.length]}" stroke-width="1.5" points="${s.points.map(([t,v])=>`${x(t).toFixed(1)},${y(v).toFixed(1)}`).join(' ')}"/>`).join('')+
   (at!==null?`<line data-p2d-history-at x1="${x(at).toFixed(1)}" x2="${x(at).toFixed(1)}" y1="10" y2="${height-36}" stroke="#111827" stroke-dasharray="3 2"/>`:'')+
   [hi,lo].map(v=>`<text x="2" y="${(y(v)+4).toFixed(1)}" font-size="10">${sig(v,3)}</text>`).join('')+
-  `<text x="${width/2}" y="${height-24}" font-size="10" text-anchor="middle">${esc(`t (${h.x.unit}), ${sig(x0,3)} to ${sig(x1,3)}; ${h.unit}`)}</text>`+
+  `<text x="${width/2}" y="${height-24}" font-size="10" text-anchor="middle">${esc(`${h.x.title??'t'} (${h.x.unit}), ${sig(x0,3)} to ${sig(x1,3)}; ${h.unit}`)}</text>`+
   h.series.map((s,i)=>`<text x="${40+i*Math.floor((width-50)/Math.max(1,h.series.length))}" y="${height-6}" font-size="10" fill="${SERIES_COLOURS[i%SERIES_COLOURS.length]}">${esc(s.name)}</text>`).join('')+`</svg>`;
+}
+
+/** A node mark (S12) in SVG at (x, y): shapes, not only colours. */
+export function markSvg(mark,x,y,r=3.5){
+ const c='#111827',f=n=>n.toFixed(1);
+ if(mark==='open')return `<circle data-p2d-mark="open" cx="${f(x)}" cy="${f(y)}" r="${r}" fill="#ffffff" stroke="${c}"/>`;
+ if(mark==='contact')return `<circle data-p2d-mark="contact" cx="${f(x)}" cy="${f(y)}" r="${r}" fill="${c}"/>`;
+ if(mark==='stick')return `<rect data-p2d-mark="stick" x="${f(x-r)}" y="${f(y-r)}" width="${2*r}" height="${2*r}" fill="${c}"/>`;
+ if(mark==='slip')return `<polygon data-p2d-mark="slip" points="${f(x)},${f(y-r)} ${f(x+r)},${f(y+r)} ${f(x-r)},${f(y+r)}" fill="${c}"/>`;
+ return `<path data-p2d-mark="unpaired" d="M${f(x-r)},${f(y-r)}L${f(x+r)},${f(y+r)}M${f(x-r)},${f(y+r)}L${f(x+r)},${f(y-r)}" stroke="#b5452b" stroke-width="1.5"/>`;
+}
+/** A pair's profile (S11): the contact pressure (and, with friction, the tangential traction, dashed) against the arc
+ * length on the left axis, the gap on its own axis (right, dotted); one polyline per chain, never joined across a gap;
+ * each node's mark on the pressure curve. */
+export function profileSvg(pr,{width=360,height=190,units={pressure:'Pa',gap:'m'}}={}){
+ const pts=pr.chains.flatMap(c=>c.points);if(!pts.length)return '';
+ const s1=Math.max(...pts.map(p=>p.s),0),ps=pts.flatMap(p=>[p.pressure,...(p.traction!==undefined?[p.traction]:[])]);
+ const lo=Math.min(0,...ps),hi=Math.max(...ps,0),g=pts.map(p=>p.gap),glo=Math.min(...g),ghi=Math.max(...g),bottom=height-40;
+ const x=v=>44+(width-94)*(s1>0?v/s1:0.5),y=v=>10+(bottom-16)*(hi>lo?(hi-v)/(hi-lo):0.5),yg=v=>10+(bottom-16)*(ghi>glo?(ghi-v)/(ghi-glo):0.5);
+ const line=(c,key,yy,style)=>`<polyline data-p2d-profile-${key} fill="none" ${style} points="${c.points.map(p=>`${x(p.s).toFixed(1)},${yy(p[key]).toFixed(1)}`).join(' ')}"/>`;
+ const label=`${pr.name}: ${words('profile_max',{value:sig(pr.maxPressure),unit:units.pressure})}; ${words('profile_chains',{n:pr.chains.length})}`;
+ return `<svg class="p2d-history p2d-profile" data-p2d-profile="${esc(pr.name)}" data-p2d-chains="${pr.chains.length}" viewBox="0 0 ${width} ${height}" role="img" aria-label="${esc(label)}">`+
+  pr.chains.map(c=>line(c,'pressure',y,'stroke="#2f5f9e" stroke-width="1.5"')+(pr.friction?line(c,'traction',y,'stroke="#3c7d3a" stroke-width="1.25" stroke-dasharray="4 2"'):'')+
+   line(c,'gap',yg,'stroke="#6b7280" stroke-width="1" stroke-dasharray="1 2"')+c.points.map(p=>markSvg(p.mark,x(p.s),y(p.pressure))).join('')).join('')+
+  [hi,lo].map(v=>`<text x="2" y="${(y(v)+4).toFixed(1)}" font-size="10">${sig(v,3)}</text>`).join('')+
+  [ghi,glo].map(v=>`<text x="${width-48}" y="${(yg(v)+4).toFixed(1)}" font-size="10" fill="#6b7280">${sig(v,3)}</text>`).join('')+
+  `<text x="${width/2}" y="${height-24}" font-size="10" text-anchor="middle">${esc(`${words('profile_axis',{s:sig(s1,3)})}; ${W.profile_pressure}${pr.friction?`, ${W.profile_traction} (${W.profile_dashed})`:''} (${units.pressure}); ${W.profile_gap} (${units.gap}, ${W.profile_right})`)}</text>`+
+  `<text x="44" y="${height-6}" font-size="10" data-p2d-profile-max>${esc(words('profile_max',{value:sig(pr.maxPressure),unit:units.pressure}))}</text></svg>`;
 }
 
 /** The current–voltage history (ivOf): log10 |I| of the points above their rounding scale, the sign kept (a negative
@@ -84,6 +131,30 @@ export function ivSvg(h,{width=360,height=180,at=null}={}){
   `<p class="note" data-p2d-iv-legend>${esc([W.iv_negative,W.iv_below,...h.zeros].join(' · '))}</p>`;
 }
 
+/** S18: a history over frequency, one small graph per series (each its own linear y axis and unit), a null a gap in
+ * the line and a mark at the bottom; the shown frequency marked. */
+export function spectrumSvg(h,{width=360,height=120,at=null}={}){
+ if(!h||!h.series?.length)return '';
+ const xs=h.x.values,lo=Math.min(...xs),hi=Math.max(...xs),fx=h.x.log?Math.log10:v=>v,x0=fx(lo),x1=fx(hi);
+ const x=v=>44+(width-54)*(x1>x0?(fx(v)-x0)/(x1-x0):0.5);
+ return h.series.map((s,si)=>{
+  const ys=s.points.filter(p=>p[1]!==null).map(p=>p[1]),y0=ys.length?Math.min(...ys,0):0,y1=ys.length?Math.max(...ys,0):1,bottom=height-30;
+  const y=v=>10+(bottom-16)*(y1>y0?(y1-v)/(y1-y0):0.5),colour=SERIES_COLOURS[si%SERIES_COLOURS.length];
+  const runs=[];let run=[];for(const p of s.points){if(p[1]===null){if(run.length)runs.push(run);run=[];}else run.push(p);}if(run.length)runs.push(run);
+  const unit=s.unit?` ${s.unit}`:'',gaps=s.points.filter(p=>p[1]===null);
+  const label=`${s.name}: `+s.points.map(([f,v])=>`${sig(f,4)} ${h.x.unit} ${v===null?words('spectrum_gap',{x:sig(f,4),unit:h.x.unit}):`${sig(v,4)}${unit}`}`).join(', ');
+  return `<svg class="p2d-history" viewBox="0 0 ${width} ${height}" role="img" aria-label="${esc(label)}" data-p2d-spectrum="${esc(s.name)}">`+
+   runs.map(r=>`<polyline fill="none" stroke="${colour}" stroke-width="1.5" points="${r.map(([f,v])=>`${x(f).toFixed(1)},${y(v).toFixed(1)}`).join(' ')}"/>`).join('')+
+   s.points.map(([f,v],i)=>v===null?`<circle cx="${x(f).toFixed(1)}" cy="${bottom}" r="3" fill="#9ca3af" data-p2d-spectrum-gap="${i}"><title>${esc(words('spectrum_gap',{x:sig(f,4),unit:h.x.unit}))}</title></circle>`:
+    `<circle cx="${x(f).toFixed(1)}" cy="${y(v).toFixed(1)}" r="2.5" fill="${colour}" data-p2d-spectrum-point="${i}"><title>${esc(`${sig(f,4)} ${h.x.unit}: ${sig(v)}${unit}`)}</title></circle>`).join('')+
+   (at!==null?`<line data-p2d-history-at x1="${x(at).toFixed(1)}" x2="${x(at).toFixed(1)}" y1="10" y2="${bottom}" stroke="#111827" stroke-dasharray="3 2"/>`:'')+
+   [y1,y0].map(v=>`<text x="2" y="${(y(v)+4).toFixed(1)}" font-size="10">${sig(v,3)}</text>`).join('')+
+   `<text x="${width/2}" y="${height-16}" font-size="10" text-anchor="middle">${esc(words('spectrum_axis',{label:h.x.label,unit:h.x.unit,lo:sig(lo,4),hi:sig(hi,4),log:h.x.log?W.spectrum_log:''}))}</text>`+
+   `<text x="44" y="${height-3}" font-size="10" fill="${colour}">${esc(`${s.name}${s.unit?` (${s.unit})`:''}`)}</text>`+
+   (gaps.length?`<text x="${width-10}" y="${height-3}" font-size="10" text-anchor="end" fill="#6b7280">${esc(gaps.map(([f])=>words('spectrum_gap',{x:sig(f,4),unit:h.x.unit})).join('; '))}</text>`:'')+`</svg>`;
+ }).join('');
+}
+
 /** A log-axis line of the convergence history as SVG. */
 export function historySvg(h,{width=320,height=150}={}){
  if(h?.series)return seriesSvg(h,{width,height});
@@ -110,12 +181,16 @@ export function settingsHelpers(refusal=()=>null){
 
 export function createPhysics2dView(ctx){
  const $=ctx.$;
+ const typedRows=rowsTyped();   // the text typed on rows of the tree that are not shown (what is shown is what is used)
  // numbers: each kept record's run number, counted from the document's opening (the page keeps the last MAX_RECORDS)
  let numbers=[],runCount=0;
  const keeper=acceptanceKeeper(),written=()=>keeper.written(doc);      // doc has plain values; written() is what leaves the page
  let visible=false,doc=null,model=null,title='',examples=null,records=[],viewed=null,field=null,running=null,message='',refusal=null,checked=null,
-  selection='type',probe='',showArrows=true,showMesh=null,clickMode='probe',seeds=[],lines=[],zoom=1,center=null,resize=null,instant=null,colourRange='all',group=0,point=null,
-  leaving=Promise.resolve();   // settles once the server has ended the run open() left behind; a new run waits for it (one run at a time)
+  selection='type',probe='',showArrows=true,showMesh=null,clickMode='probe',seeds=[],lines=[],cutEnds=null,cutStart=null,zoom=1,center=null,resize=null,instant=null,colourRange='all',historyFrom=null,hiddenIsolines=new Set(),openHistories=new Set(),group=0,point=null,
+  asking=false,   // S9: the cost confirmation is showing
+  leaving=Promise.resolve(),   // settles once the server has ended the run open() left behind; a new run waits for it (one run at a time)
+  deform={whole:null,s:null},   // S10: the deformation scale the reader set, for the record it was set on
+  openedText=null,checking=null,editFailures=0;   // the document as opened (an edit since asks before another opens); the latest check; refused edits
  const say=(text,kind='')=>{message=text;ctx.notice?.(text,kind);};
  const adapter=()=>doc?adapterFor(doc):adapters()[0];
  async function loadExamples(){
@@ -124,27 +199,53 @@ export function createPhysics2dView(ctx){
    const reply=await fetch(a.examplesUrl,{credentials:'same-origin'});
    if(!reply.ok)throw new Error('The shipped examples could not be read.');
    return (await reply.json()).map(x=>({...x,adapter:a.id}));}));
+  // an adapter that reads its unit menus from the server (menusUrl) gets them once, with the examples
+  await Promise.all(adapters().filter(a=>a.menusUrl&&a.useMenus).map(async a=>{
+   try{const reply=await fetch(a.menusUrl,{credentials:'same-origin'});if(reply.ok)a.useMenus((await reply.json()).quantities);}
+   catch{/* no menus: the forms list no units, and the reader still answers each edit */}}));
   examples=lists.flat();return examples;
  }
- async function check(){
+ function check(){checking=checkNow();return checking;}
+ async function checkNow(){
   const asked=doc,within=model;refusal=null;
   try{const answer=await ctx.request('/api/physics2d/check',{doc:written()});if(asked!==doc||within!==model)return;checked=answer;
    if(!answer.ok)refusal={detail:answer.detail,path:keeper.shownPath(answer.path),code:answer.code};}
   catch(e){if(asked===doc&&within===model)refusal={detail:e.message};}
   render();
  }
+ /** Asked before another model takes the place of this one when it was edited since it opened or holds runs: false keeps
+  * it (as File › Open asks before a project replaces the tab's models). */
+ function mayReplace(){
+  if(!doc)return true;
+  const edited=canonicalJson(doc)!==openedText,n=records.length;
+  // text typed and not applied counts too (what is shown is what is used): on the settings shown or on a row left
+  const typed=pendingForms($('inspector')).length>0||typedRows.typed.size>0;
+  if(!edited&&!n&&!typed)return true;
+  const what=n?words(edited?'replace_runs_edits':'replace_runs',{n}):edited?W.replace_edits:W.replace_typed;
+  if(globalThis.confirm(words('replace_model',{title,what})))return true;
+  say(words('replace_kept',{title}));render();return false;
+ }
  function open(next,{asTitle=null,runs=[]}={}){
-  adapterFor(next);const left=leaveRun();resize?.disconnect();resize=null;
-  model={};message=left?W.run_left:'';doc=keeper.open(JSON.parse(JSON.stringify(next)));title=asTitle||doc.name||W.app;records=runs.slice();viewed=records.length?records.length-1:null;
+  // the same text again (its session saved and opened here) keeps the time or sweep index; another model does not
+  const same=doc!==null&&JSON.stringify(next)===JSON.stringify(written());
+  adapterFor(next);const left=leaveRun();resize?.disconnect();resize=null;typedRows.forget();asking=false;
+  model={};message=left?W.run_left:'';doc=keeper.open(JSON.parse(JSON.stringify(next)));openedText=canonicalJson(doc);title=asTitle||doc.name||W.app;records=runs.slice();viewed=records.length?records.length-1:null;
   numbers=records.map((_,i)=>i+1);runCount=records.length;
-  field=null;probe='';seeds=[];lines=[];zoom=1;center=null;showMesh=null;point=null;visible=true;ctx.onShow?.();selection='type';checked=null;ctx.ui.page='Model';if(left)ctx.notice?.(message,'');check();render();
+  // nothing of another document stays: its status text (a failure's words) and its time or sweep index
+  field=null;probe='';seeds=[];lines=[];cutEnds=null;cutStart=null;zoom=1;center=null;showMesh=null;point=null;visible=true;ctx.onShow?.();selection='type';checked=null;historyFrom=null;hiddenIsolines=new Set();openHistories=new Set();
+  if(!same)instant=null;
+  ctx.ui.page='Model';if(left)ctx.notice?.(message,'');check();render();
   return left;
  }
  function edit(fn,announce=''){
   try{const next=fn(doc);adapterFor(next);doc=keeper.taken(next);message=announce;check();}
-  catch(e){say(e.message,'error');render();}
+  catch(e){editFailures++;say(e.message,'error');render();}
  }
  const record=()=>viewed===null?null:records[viewed];
+ /** The time or sweep slider: show instant k of the shown record. */
+ function showInstant(k){instant=k;probe='';seeds=[];lines=[];render();}
+ /** S10: the deformation scale of the shown run: the reader's, else the starting scale (5% of the domain's size). */
+ const scaleOf=whole=>deform.whole===whole&&Number.isFinite(deform.s)?deform.s:deformationScale(whole);
  /** The shown record at the slider's instant (the last instant first); a record without time is itself. */
  const shownAt=rec=>{const n=instantsOf(rec);if(!n)return rec;if(instant===null||instant>=n)instant=n-1;return atInstant(rec,instant);};
  /** The tree rows the shown record's warnings name ({row: codes}), when that record was run on this document. */
@@ -154,13 +255,22 @@ export function createPhysics2dView(ctx){
   for(const w of warningsOf(rec)){if(w.path===null)continue;const row=adapter().rowOfPath(doc,w.path);out.set(row,out.has(row)?`${out.get(row)}, ${w.code}`:w.code);}
   return out;
  }
+ /** S9: an adapter that sets confirmAboveSeconds asks before a run whose check estimates more; the others run as before. */
+ const needsConfirm=()=>{const limit=adapter().confirmAboveSeconds;return Number.isFinite(limit)&&Number.isFinite(checked?.estimated_seconds)&&checked.estimated_seconds>limit;};
  /** S0: a job belongs to the document it was started from: `model` names the opened document, `doc` its values at the
   *  start. Another document opened: nothing of it is kept. The same one edited since: its record is kept (labelled out
   *  of date), and its refusal is told as the earlier text's and put at no row. */
- async function run(){
+ async function run({confirmed=false}={}){
   if(running)return say(W.running);
   if(!doc)return;
+  // A2: text typed into the settings and not applied is applied first, as each form's Apply would; a refused one stops
+  // the run with its words, its text kept in the field
+  const {refused,applied}=applyTyped();
+  if(refused){say(words('not_run_pending',{what:refused.label,detail:message}),'error');render();return;}
+  if(applied.length){await checking;if(refusal){render();return say(refusal.detail,'error');}}
   if(refusal)return say(refusal.detail,'error');
+  if(!confirmed&&needsConfirm()){asking=true;render();return;}
+  asking=false;
   const job=running={model,doc,sent:written(),id:null,stop:false,since:Date.now()},before=leaving;let cancelled=false;job.left=new Promise(r=>{job.ended=r;});render();
   const elsewhere=()=>job.model!==model,lateSay=()=>{if(!running){say(W.run_elsewhere);render();}};
   try{
@@ -175,6 +285,8 @@ export function createPhysics2dView(ctx){
     try{status=await ctx.get(url);silent=0;}
     catch(e){if(!(e instanceof TypeError))throw e;if(++silent>MAX_SILENT_POLLS)throw new Error(W.no_answer);}
     if(silent===0&&status.status!=='running')break;
+    if(silent===0&&running===job&&!elsewhere()){job.progress=progressText(status);   // beside Cancel, without a redraw
+     const line=globalThis.document?.querySelector?.('[data-p2d-progress]');if(line)line.textContent=job.progress;}
     if(!told&&Date.now()-job.since>LONG_MS){told=true;if(running===job){say(W.still_running);render();}}
     await new Promise(r=>setTimeout(r,silent?SILENT_MS:POLL_MS));
    }
@@ -184,14 +296,14 @@ export function createPhysics2dView(ctx){
    if(status.status!=='done'){
     const e=status.error||{};
     if(doc!==job.doc)return say(words('run_refused_edited',{detail:e.detail||'The run failed.'}),'error');
-    if(e.path!==undefined&&e.path!==null){refusal={detail:e.detail,path:keeper.shownPath(e.path),code:e.code,...(e.stopped?{stopped:e.stopped}:{})};
+    if(e.path!==undefined&&e.path!==null){refusal={detail:e.detail,path:keeper.shownPath(e.path),code:e.code,...(e.stopped?{stopped:e.stopped}:{}),...(e.unsettled?{unsettled:e.unsettled}:{})};
      selection=adapter().rowOfPath(doc,e.stopped?.contact?`${e.path}.${e.stopped.contact}`:e.path);}
     throw new Error(e.detail||'The run failed.');
    }
    const rec=await ctx.get(`${url}/record`);
    if(elsewhere()){lateSay();return;}
-   records.push(rec);numbers.push(++runCount);if(records.length>MAX_RECORDS){records.shift();numbers.shift();}viewed=records.length-1;field=rec.default_field;probe='';seeds=[];lines=[];instant=null;point=null;
-   say(ownerOf(rec)?.runWords?.(rec,runCount,sig(status.seconds,3))??words(rec.warnings?.length?'run_warned':'run_done',{n:runCount,seconds:sig(status.seconds,3),warnings:rec.warnings?.length}));
+   records.push(rec);numbers.push(++runCount);if(records.length>MAX_RECORDS){records.shift();numbers.shift();}viewed=records.length-1;field=rec.default_field;probe='';seeds=[];lines=[];cutEnds=null;cutStart=null;instant=null;historyFrom=null;point=null;
+   say((ownerOf(rec)?.runWords?.(rec,runCount,sig(status.seconds,3))??words(rec.warnings?.length?'run_warned':'run_done',{n:runCount,seconds:sig(status.seconds,3),warnings:rec.warnings?.length}))+(applied.length?' '+words('applied_first',{what:applied.join(', ')}):''));
   }catch(e){if(elsewhere())lateSay();else say(e.message,'error');}
   finally{
    job.ended();
@@ -215,13 +327,24 @@ export function createPhysics2dView(ctx){
   return true;
  }
  const download=(text,name)=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'application/json'}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);};
+ /** What is shown is what is used: the text typed and not applied, on the settings shown and on the rows left, is
+  * applied first (each form's own Apply); a refused value stops the action, on its row, with its words. */
+ function applyTyped(){
+  let seen=editFailures;
+  return applyAll($('inspector'),typedRows,()=>{const f=editFailures!==seen;seen=editFailures;return f;},'form',row=>{selection=row;ctx.render();});
+ }
  function saveSession(){
-  try{const text=writePhysics2dSession(written(),records),name=sessionFileName(title);download(text,name);say(words('saved',{file:name}));}
-  catch(e){say(e.message,'error');}
+  const {refused,applied}=applyTyped();
+  if(refused){say(notSavedWords(refused.label,message),'error');render();return;}
+  try{const text=writePhysics2dSession(written(),records),name=sessionFileName(title);download(text,name);
+   say(words('saved',{file:name})+(applied.length?' '+words('applied_first',{what:applied.join(', ')}):''));render();}
+  catch(e){say(e.message,'error');render();}
  }
  async function openFile(file,asSession){
   try{
    const tree=JSON.parse(await file.text()),s=asSession?readPhysics2dSession(tree):{document:tree,runs:[]};
+   if(!asSession)adapterFor(tree);
+   if(!mayReplace())return;
    const left=open(s.document,{asTitle:file.name,runs:s.runs});
    say(words('opened',{file:file.name})+(left?`. ${W.run_left}`:''));
   }catch(e){say(e.message,'error');}
@@ -237,6 +360,7 @@ export function createPhysics2dView(ctx){
   parts.push(a.settingsOf(doc,selection,helpers,record()));
   if(refusal&&!parts.join('').includes('data-p2d-refused'))parts.push(`<p class="m3-refused" role="alert" data-p2d-refused="">${esc(refusal.detail)}</p>`);
   if(refusal?.stopped)parts.push(stoppedHtml(refusal.stopped));
+  if(refusal?.unsettled&&a.unsettledLines)parts.push(`<div class="p2d-warnings" role="alert" data-p2d-unsettled><strong>${esc(a.words?.en?.unsettled_title??'')}</strong>${a.unsettledLines(refusal.unsettled).map(l=>`<p data-p2d-unsettled-line>${esc(l)}</p>`).join('')}</div>`);
   for(const line of a.checkLines(checked))parts.push(`<p class="note" data-p2d-check-line>${esc(line)}</p>`);
   if(checked?.ok&&checked.estimated_triangles)parts.push(`<p class="note" data-p2d-estimate>${esc(words(checked.estimated_seconds===undefined?'estimate_triangles':'estimate',{triangles:checked.estimated_triangles,seconds:sig(checked.estimated_seconds,2)}))}</p>`);
   if(message)parts.push(`<p role="status" data-p2d-status>${esc(message)}</p>`);
@@ -267,7 +391,28 @@ export function createPhysics2dView(ctx){
    `<label>${esc(W.open_session)} <input type="file" accept=".json,application/json" data-p2d-session></label>`+
    `<button type="button" data-p2d-run${running||!doc?' disabled':''}>${esc(running?W.running:W.run)}</button>`+
    `<button type="button" data-p2d-cancel${running?'':' hidden'}>${esc(W.cancel)}</button>`+
+   (running?`<span class="note" data-p2d-progress aria-live="polite">${esc(running.progress??'')}</span>`:'')+
    `<button type="button" data-p2d-save${doc?'':' disabled'}>${esc(W.save_session)}</button></div>`;
+ }
+ /** The cut line: its end points (typed or two clicks), the chart of the shown field with its gaps and region
+  * crossings, the orders of the fields read, and its CSV (workspace-physics2d-cutline.mjs). */
+ function cutOf(rec){if(!cutEnds)return null;try{return cutLine(shownAt(rec),cutEnds[0],cutEnds[1]);}catch(e){return {error:e.message};}}
+ function cutSection(rec){
+  const c=rec.mesh.coordinates||['x','y'],v=k=>cutEnds?String(cutEnds[k>>1][k&1]):'',cut=cutOf(rec);
+  let html=`<h3>${esc(W.cut_title)}</h3><form class="p2d-cut" data-p2d-cut><fieldset><legend>${esc(W.cut_title)}</legend>`+
+   `<label>${esc(W.cut_from)} ${esc(c[0])} (m) <input name="x0" value="${esc(v(0))}" size="9" inputmode="decimal"></label> <label>${esc(c[1])} (m) <input name="y0" value="${esc(v(1))}" size="9" inputmode="decimal"></label> `+
+   `<label>${esc(W.cut_to)} ${esc(c[0])} (m) <input name="x1" value="${esc(v(2))}" size="9" inputmode="decimal"></label> <label>${esc(c[1])} (m) <input name="y1" value="${esc(v(3))}" size="9" inputmode="decimal"></label> `+
+   `<button type="submit">${esc(W.cut_draw)}</button> <button type="button" data-p2d-cut-clear${cutEnds?'':' disabled'}>${esc(W.cut_clear)}</button></fieldset></form>`+
+   `<p class="note">${esc(W.cut_help)}</p>`;
+  if(!cut)return html;
+  if(cut.error)return html+`<p class="m3-refused" role="alert" data-p2d-cut-error>${esc(cut.error)}</p>`;
+  if(!cut.rows.length)return html+`<p class="note" data-p2d-cut-none>${esc(W.cut_none)}</p>`;
+  const f=cut.fields.find(x=>x.name===field)??cut.fields[0];
+  html+=`<p class="note" data-p2d-cut-summary aria-live="polite">${esc(words('cut_summary',{n:cut.rows.length,length:sig(cut.length,4),gaps:cut.gaps.length,interfaces:cut.interfaces.length}))}</p>`+
+   `<p class="note" data-p2d-cut-order>${esc(words('cut_order',{field:f.title,order:ORDER_WORDS[f.order]+(f.vertex_of?` (${VERTEX_OF_P2})`:'')}))}</p>`+cutSvg(cut,f.name)+
+   (cut.interfaces.length?`<ul class="note" data-p2d-cut-crossings>${cut.interfaces.slice(0,20).map(i=>`<li>${esc(words('cut_crossing',{from:i.from,to:i.to,s:sig(i.s,6)}))}</li>`).join('')}</ul>`:'')+
+   `<button type="button" data-p2d-cut-csv>${esc(W.cut_csv)}</button>`;
+  return html;
  }
  function results(whole){
   const rec=shownAt(whole),n=numbers[viewed],ok=matches(rec,written()),count=instantsOf(whole),owner=ownerOf(rec);
@@ -279,23 +424,38 @@ export function createPhysics2dView(ctx){
   html+=owner?.tablesOf?.(rec)??'';
   html+=`<div class="mag-menus p2d-menus">${rec.groups?.some(g=>g.available)?`<label>${esc(W.group)} <select data-p2d-group>${rec.groups.map((g,i)=>`<option value="${i}"${i===group?' selected':''}${g.available?'':' disabled'}>${esc(owner?.groupTitle?.(g)??g.title)}</option>`).join('')}</select></label>`:''}`+
    `<label>${esc(W.field)} <select data-p2d-field>${fieldsOf(rec,group).map(f=>`<option value="${esc(f.name)}"${f.name===field?' selected':''}>${esc(f.title)}${f.unit?` (${esc(f.unit)})`:''}</option>`).join('')}</select></label>`+
-   (rec.vector?`<label><input type="checkbox" data-p2d-arrows${showArrows?' checked':''}> ${esc(W.arrows)}</label>`+
-    `<fieldset class="p2d-click"><legend>${esc(W.click_mode)}</legend><label><input type="radio" name="p2d-click" value="probe" data-p2d-click${clickMode==='probe'?' checked':''}> ${esc(W.click_probe)}</label> <label><input type="radio" name="p2d-click" value="seed" data-p2d-click${clickMode==='seed'?' checked':''}> ${esc(W.click_seed)}</label></fieldset>`+
-    `<button type="button" data-p2d-clear${lines.length?'':' disabled'}>${esc(W.clear_streamlines)}</button>`:'')+
-   (count?`<label class="p2d-time">${esc(whole.sweep?W.sweep:W.time)} <input type="range" min="0" max="${count-1}" step="1" value="${instant}" data-p2d-time aria-valuetext="${esc(instantText(whole,instant))}"></label> <span data-p2d-time-label aria-live="polite">${esc(instantText(whole,instant))}</span>`+(keptText(whole)?` <span class="note" data-p2d-kept>${esc(keptText(whole))}</span>`:'')+` <label>${esc(W.colour_range)} <select data-p2d-range><option value="all"${colourRange==='all'?' selected':''}>${esc(words(whole.sweep?'range_all_points':'range_all',{n:count}))}</option><option value="instant"${colourRange==='instant'?' selected':''}>${esc(whole.sweep?W.range_point:W.range_instant)}</option></select></label>`:'')+
+   (rec.vector?`<label><input type="checkbox" data-p2d-arrows${showArrows?' checked':''}> ${esc(W.arrows)}</label>`:'')+
+   `<fieldset class="p2d-click"><legend>${esc(W.click_mode)}</legend><label><input type="radio" name="p2d-click" value="probe" data-p2d-click${clickMode==='probe'?' checked':''}> ${esc(W.click_probe)}</label>`+
+    (rec.vector?` <label><input type="radio" name="p2d-click" value="seed" data-p2d-click${clickMode==='seed'?' checked':''}> ${esc(streamlineWords(adapter(),doc).seed)}</label>`:'')+
+    ` <label><input type="radio" name="p2d-click" value="cut" data-p2d-click${clickMode==='cut'?' checked':''}> ${esc(W.cut_click)}</label></fieldset>`+
+   (rec.vector?`<button type="button" data-p2d-clear${lines.length?'':' disabled'}>${esc(streamlineWords(adapter(),doc).clear)}</button>`:'')+
+   (count?`<label class="p2d-time">${esc({sweep:W.sweep,path:W.load_step,frequency:W.frequency}[axisOf(whole)]??W.time)} <input type="range" min="0" max="${count-1}" step="1" value="${instant}" data-p2d-time aria-valuetext="${esc(instantText(whole,instant))}"></label> <span data-p2d-time-label aria-live="polite">${esc(instantText(whole,instant))}</span>`+(keptText(whole)?` <span class="note" data-p2d-kept>${esc(keptText(whole))}</span>`:'')+` <label>${esc(W.colour_range)} <select data-p2d-range><option value="all"${colourRange==='all'?' selected':''}>${esc(words({sweep:'range_all_points',path:'range_all_steps',frequency:'range_all_frequencies'}[axisOf(whole)]??'range_all',{n:count}))}</option><option value="instant"${colourRange==='instant'?' selected':''}>${esc({sweep:W.range_point,path:W.range_step,frequency:W.range_frequency}[axisOf(whole)]??W.range_instant)}</option></select></label>`:'')+
+   (rec.deformation?`<label>${esc(W.deformation_scale)} <input type="number" min="0" step="any" value="${sig(scaleOf(whole),3)}" data-p2d-deform></label> <span data-p2d-deformed>${esc(words('deformed',{s:sig(scaleOf(whole),3)}))}</span>`:'')+
    (meshed(rec)?`<label><input type="checkbox" data-p2d-mesh${meshOn(rec)?' checked':''}> ${esc(W.mesh_lines)}</label>`:'')+
    `<button type="button" data-p2d-zoom="in" aria-label="${esc(W.zoom_in)}">+</button><button type="button" data-p2d-zoom="out" aria-label="${esc(W.zoom_out)}">−</button><button type="button" data-p2d-zoom="fit">${esc(W.zoom_reset)}</button></div>`+
-   (spec.note?`<p class="note">${esc(spec.note)}</p>`:'')+
+   (spec.note?`<p class="note">${esc(spec.note)}</p>`:'')+(spec.interpolation==='p2'?`<p class="note" data-p2d-p2-note>${esc(W.p2_note)}</p>`:'')+
    `<div class="shell-stage p2d-stage"><canvas class="shell-canvas p2d-canvas" data-p2d-canvas tabindex="0" aria-describedby="p2d-view-help"></canvas><div class="shell-bar" data-p2d-bar></div></div>`+
-   `<p class="note" data-p2d-flat hidden></p><p class="note" data-p2d-range-note hidden></p><p class="note" data-p2d-log-note hidden></p><p class="note" data-p2d-mask-note hidden></p><p class="note" id="p2d-view-help">${esc(rec.vector?W.view_help:W.view_help_scalar)}</p><p class="note" data-p2d-probe aria-live="polite">${esc(probe||W.probe)}</p>`;
+   `<p class="note" data-p2d-flat hidden></p><p class="note" data-p2d-range-note hidden></p><p class="note" data-p2d-log-note hidden></p><p class="note" data-p2d-mask-note hidden></p><p class="note" data-p2d-absent-note hidden></p>`+
+   isolinesOf(rec).map((s,i)=>`<p class="note" data-p2d-isoline="${esc(s.title)}"><label><input type="checkbox" data-p2d-isoline-show="${i}"${hiddenIsolines.has(s.title)?'':' checked'}> ${esc(isolineText(rec,s))}</label></p>`).join('')+   // S21
+   `<p class="note" id="p2d-view-help">${esc(rec.vector?W.view_help:W.view_help_scalar)}</p><p class="note" data-p2d-probe aria-live="polite">${esc(probe||W.probe)}</p>`+cutSection(rec);
   for(const t of tablesOf(rec))html+=`<h3>${esc(t.title)}</h3><div class="p2d-table"><table class="mag-values" data-p2d-tensor><thead><tr>${t.head.map(h=>`<th scope="col">${esc(h)}</th>`).join('')}</tr></thead><tbody>${t.rows.map(r=>`<tr>${r.map((v,i)=>i?`<td>${esc(v)}</td>`:`<th scope="row">${esc(v)}</th>`).join('')}</tr>`).join('')}</tbody></table></div><p class="note">${esc(t.note)}</p>`;
   const table=boundaryTable(rec);
   if(table)html+=`<h3>${esc(W.boundaries)}</h3><div class="p2d-table"><table class="mag-values" data-p2d-boundaries><thead><tr>${table.head.map(h=>`<th scope="col">${esc(h)}</th>`).join('')}</tr></thead><tbody>${table.rows.map((r,k)=>`<tr data-p2d-row="${esc(r[0])}"${table.marks?.[k]?.length?` class="p2d-warned" data-p2d-row-warned="${esc(table.marks[k].join('; '))}"`:''}>${r.map((v,i)=>i?`<td>${esc(v)}</td>`:`<th scope="row">${esc(v)}</th>`).join('')}</tr>`).join('')}</tbody></table></div>`+(table.note?`<p class="note" data-p2d-force-note>${esc(table.note)}</p>`:'');
   const warnings=warningsOf(rec);
   if(warnings.length)html+=`<h3>${esc(W.warnings)}</h3><ul class="p2d-warnings" data-p2d-warnings>${warnings.map(w=>`<li data-p2d-warning="${esc(w.code)}"><strong>${esc(w.code)}</strong> ${esc(warningSentence(w))}${w.path===null?'':` <button type="button" class="link-button" data-p2d-warning-row="${esc(adapter().rowOfPath(doc,w.path))}">${esc(words('warning_at',{path:w.path}))}</button>`}</li>`).join('')}</ul>`;
+  for(const p of rec.contact?.pairs??[]){const pr=profileOf(rec,p.name);
+   html+=`<h3>${esc(words('contact_profile',{pair:p.name}))}</h3><p class="note">${esc(W.profile_note)}</p>${profileSvg(pr,{units:rec.contact.units})}<p class="note" data-p2d-marks="${esc(p.name)}">${esc(marksLegend(rec,p.name))}</p>`;}
   const balance=balanceText(rec);if(balance)html+=`<p data-p2d-balance><strong>${esc(W.balance)}:</strong> ${esc(balance)}</p>`;
-  const h=historyOf(rec);if(h?.form==='iv')html+=`<h3>${esc(W.over_sweep)}</h3><p class="note">${esc(h.title)}</p>${ivSvg(h,{at:h.x.values[whole.sweep.points[instant].index]})}`;
-  else if(h)html+=`<h3>${esc(h.series?W.over_time:W.history)}</h3><p class="note">${esc(h.title)}</p>${h.series?seriesSvg(h,{at:whole.time.values[instant]}):historySvg(h)}`;
+  const h=historyOf(rec);if(h?.form==='spectrum')html+=`<h3>${esc(W.over_frequency)}</h3><p class="note">${esc(h.title)}</p>${spectrumSvg(h,{at:whole.frequency?.values[instant]??null})}`;
+  else if(h?.form==='iv')html+=`<h3>${esc(W.over_sweep)}</h3><p class="note">${esc(h.title)}</p>${ivSvg(h,{at:h.x.values[whole.sweep.points[instant].index]})}`;
+  else if(h?.series){   // S20: every history against time, one under the other, from all instants or the shown one
+   const from=historyFrom!==null&&count>1?axisAt(whole,historyFrom)?.value??null:null,at=axisAt(whole,instant)?.value??null;
+   html+=`<h3>${esc(W.over_time)}</h3>`+(count>1?`<label>${esc(W.history_range)} <select data-p2d-history-range>`+
+    `<option value="all"${from===null?' selected':''}>${esc(W.history_all)}</option><option value="from"${from!==null?' selected':''}>${esc(W.history_from)}</option></select></label>`+
+    (from!==null?` <span class="note" data-p2d-history-from>${esc(words('history_from_note',{at:instantText(whole,historyFrom)}))}</span>`:''):'');
+   for(const one of historiesOf(rec))html+=historyBlock(one,seriesSvg(one,one.x.at?{at:historyMarkAt(one,whole,instant),from:from===null?null:historyMarkAt(one,whole,historyFrom)}:{at,from}),adapter(),openHistories);
+  }
+  else if(h)html+=`<h3>${esc(W.history)}</h3><p class="note">${esc(h.title)}</p>${historySvg(h)}`;
   html+=`<h3>${esc(W.values)}</h3><table class="mag-values" data-p2d-values>${valueRows(rec).map(([a,b])=>`<tr><th>${esc(a)}</th><td>${esc(b)}</td></tr>`).join('')}</table>`+(rec.values_note?`<p class="note" data-p2d-values-note>${esc(rec.values_note)}</p>`:'');
   return html;
  }
@@ -327,9 +487,25 @@ export function createPhysics2dView(ctx){
    for(let t=0;t<mesh.nt;t++){for(let k=0;k<4;k++){const i=mesh.tri[3*t+k%3],p=tr.toScreen([mesh.xy[2*i],mesh.xy[2*i+1]]);if(k)g.lineTo(p[0],p[1]);else g.moveTo(p[0],p[1]);}}
    g.stroke();
   }
-  g.strokeStyle='#1f2937';g.lineWidth=1.5*dpr;g.beginPath();
-  for(const [i,j] of mesh.segments){const a=tr.toScreen([mesh.xy[2*i],mesh.xy[2*i+1]]),b=tr.toScreen([mesh.xy[2*j],mesh.xy[2*j+1]]);g.moveTo(a[0],a[1]);g.lineTo(b[0],b[1]);}
+  const outline=outlineOf(rec,rec.deformation?scaleOf(record()):0);
+  // S10: with a deformation the undeformed outline stays drawn, thin, under the outline at x + s·u
+  g.strokeStyle=outline.deformed?'#9ca3af':'#1f2937';g.lineWidth=(outline.deformed?1:1.5)*dpr;g.beginPath();
+  for(const [a0,b0] of outline.undeformed){const a=tr.toScreen(a0),b=tr.toScreen(b0);g.moveTo(a[0],a[1]);g.lineTo(b[0],b[1]);}
   g.stroke();
+  if(outline.deformed){g.strokeStyle='#1f2937';g.lineWidth=1.75*dpr;g.beginPath();
+   for(const [a0,b0] of outline.deformed){const a=tr.toScreen(a0),b=tr.toScreen(b0);g.moveTo(a[0],a[1]);g.lineTo(b[0],b[1]);}
+   g.stroke();g.fillStyle='#1f2937';g.font=`${12*dpr}px sans-serif`;g.fillText(words('deformed',{s:sig(scaleOf(record()),3)}),8*dpr,16*dpr);}
+  if(rec.contact){const s=rec.deformation?scaleOf(record()):0,r=3.5*dpr,c='#111827';   // S12: each slave node's mark
+   for(const m of marksOf(rec,s)){const [px,py]=tr.toScreen(m.at);g.beginPath();g.lineWidth=1*dpr;
+    if(m.mark==='open'){g.arc(px,py,r,0,2*Math.PI);g.fillStyle='#ffffff';g.fill();g.strokeStyle=c;g.stroke();}
+    else if(m.mark==='contact'){g.arc(px,py,r,0,2*Math.PI);g.fillStyle=c;g.fill();}
+    else if(m.mark==='stick'){g.fillStyle=c;g.fillRect(px-r,py-r,2*r,2*r);}
+    else if(m.mark==='slip'){g.moveTo(px,py-r);g.lineTo(px+r,py+r);g.lineTo(px-r,py+r);g.closePath();g.fillStyle=c;g.fill();}
+    else{g.strokeStyle='#b5452b';g.lineWidth=1.5*dpr;g.moveTo(px-r,py-r);g.lineTo(px+r,py+r);g.moveTo(px-r,py+r);g.lineTo(px+r,py-r);g.stroke();}}}
+  for(const spec of isolinesOf(rec)){if(hiddenIsolines.has(spec.title))continue;const {segments}=isolineSegments(rec,spec.field,spec.value);   // S21: white under black, over the field
+   for(const [colour,width] of [['#fefefe',3.5],['#111827',1.5]]){g.strokeStyle=colour;g.lineWidth=width*dpr;g.beginPath();
+    for(const [a,b] of segments){const p=tr.toScreen(a),q=tr.toScreen(b);g.moveTo(p[0],p[1]);g.lineTo(q[0],q[1]);}
+    g.stroke();}}
   if(rec.vector&&showArrows){
    g.strokeStyle='#111827';g.fillStyle='#111827';g.lineWidth=1*dpr;
    for(const a of arrowsOf(rec,tr,ARROW_SPACING_PX*dpr)){
@@ -343,6 +519,10 @@ export function createPhysics2dView(ctx){
   for(const pass of [0,1]){if(pass){g.strokeStyle='#7a2e1f';g.lineWidth=1.25*dpr;}
    for(const l of lines){g.beginPath();l.points.forEach((p,k)=>{const s=tr.toScreen(p);if(k)g.lineTo(s[0],s[1]);else g.moveTo(s[0],s[1]);});g.stroke();}}
   for(const s of seeds){const p=tr.toScreen(s);g.fillStyle='#7a2e1f';g.beginPath();g.arc(p[0],p[1],3*dpr,0,2*Math.PI);g.fill();}
+  if(cutEnds||cutStart){const ends=cutEnds??[cutStart];   // the cut line: white under purple, its ends marked
+   for(const [colour,width] of [['#fefefe',4],['#8250df',2]]){g.strokeStyle=colour;g.lineWidth=width*dpr;g.setLineDash(colour==='#8250df'?[6*dpr,4*dpr]:[]);g.beginPath();
+    ends.forEach((e,k)=>{const p=tr.toScreen(e);if(k)g.lineTo(p[0],p[1]);else g.moveTo(p[0],p[1]);});g.stroke();}
+   g.setLineDash([]);for(const e of ends){const p=tr.toScreen(e);g.fillStyle='#8250df';g.beginPath();g.arc(p[0],p[1],3.5*dpr,0,2*Math.PI);g.fill();}}
   return {tr,dpr};
  }
  function seed(rec,p){
@@ -352,40 +532,64 @@ export function createPhysics2dView(ctx){
   }catch(e){say(e.message,'error');}
   render();
  }
- /** Another type of the same adapter changes the document; a type whose documents differ opens its first example. */
+ /** Another type of the same adapter changes the document; a type whose documents differ opens its first example (asked
+  * first when it would replace an edited model or its runs: false when the reader keeps it). */
  function chooseType(type){
   if(doc&&adapter().types.includes(type)&&adapter().newType&&!adapter().opensExampleForType)return edit(x=>adapterFor(x).newType(x,type));
   // another adapter's type, or a type its adapter opens from an example: the first shipped example of that type
   // (an adapter's setters do not turn one problem into another)
   const a=adapters().find(x=>x.types.includes(type)),typeOf=x=>Object.values(x.document?.physics||{})[0]?.type;
   let i=(examples||[]).findIndex(x=>x.adapter===a?.id&&typeOf(x)===type);if(i<0)i=(examples||[]).findIndex(x=>x.adapter===a?.id);
-  if(i>=0)open(examples[i].document,{asTitle:examples[i].title});else{say(`No shipped example of ${type}.`,'error');render();}
+  if(i<0){say(`No shipped example of ${type}.`,'error');render();return;}
+  if(!mayReplace())return false;
+  open(examples[i].document,{asTitle:examples[i].title});
  }
  function graphics(host){
   const rec=record();
   let html=toolbar();
   if(running)html+=`<p role="status" data-p2d-running>${esc(W.running)}</p>`;
+  if(asking&&!running)html+=`<div class="p2d-confirm" role="alertdialog" aria-labelledby="p2d-confirm-text" data-p2d-confirm><p id="p2d-confirm-text">${esc(words('confirm_run',{seconds:sig(checked?.estimated_seconds??0,2)}))}</p>`+
+   `<button type="button" data-p2d-confirm-run>${esc(W.confirm_yes)}</button> <button type="button" data-p2d-confirm-no>${esc(W.confirm_no)}</button></div>`;
   if(doc)html+=`<p class="note" data-p2d-scope>${esc(words('page_scope',{types:typesOf().join(', ')}))}</p>`;
   if(rec)html+=results(rec);else if(doc)html+=`<p class="note">${esc(W.no_run)}</p>`;
   host.innerHTML=html;
-  host.querySelector('[data-p2d-type]')?.addEventListener('change',ev=>chooseType(ev.target.value));
-  host.querySelector('[data-p2d-example]')?.addEventListener('change',ev=>{const i=ev.target.value;if(i!=='')open(examples[Number(i)].document,{asTitle:examples[Number(i)].title});});
+  host.querySelector('[data-p2d-type]')?.addEventListener('change',ev=>{if(chooseType(ev.target.value)===false)ev.target.value=entryOf(doc).e.type;});
+  host.querySelector('[data-p2d-example]')?.addEventListener('change',ev=>{const i=ev.target.value;if(i==='')return;if(!mayReplace()){ev.target.value='';return;}open(examples[Number(i)].document,{asTitle:examples[Number(i)].title});});
   host.querySelector('[data-p2d-file]')?.addEventListener('change',ev=>{const f=ev.target.files?.[0];if(f)openFile(f,false);});
   host.querySelector('[data-p2d-session]')?.addEventListener('change',ev=>{const f=ev.target.files?.[0];if(f)openFile(f,true);});
   host.querySelector('[data-p2d-run]')?.addEventListener('click',()=>run());
+  const decline=()=>{asking=false;say(W.confirm_declined);render();requestAnimationFrame(()=>$('canvas').querySelector('[data-p2d-run]')?.focus());};
+  host.querySelector('[data-p2d-confirm-run]')?.addEventListener('click',()=>run({confirmed:true}));
+  host.querySelector('[data-p2d-confirm-no]')?.addEventListener('click',decline);
+  host.querySelector('[data-p2d-confirm]')?.addEventListener('keydown',ev=>{if(ev.key==='Escape'){ev.preventDefault();decline();}});
+  if(asking)requestAnimationFrame(()=>$('canvas').querySelector('[data-p2d-confirm-run]')?.focus());
   host.querySelector('[data-p2d-cancel]')?.addEventListener('click',()=>cancel());
   host.querySelector('[data-p2d-save]')?.addEventListener('click',()=>saveSession());
   if(!rec)return;
-  host.querySelector('[data-p2d-time]')?.addEventListener('input',ev=>{instant=Number(ev.target.value);probe='';seeds=[];lines=[];render();
+  host.querySelector('[data-p2d-time]')?.addEventListener('input',ev=>{showInstant(Number(ev.target.value));
    requestAnimationFrame(()=>$('canvas').querySelector('[data-p2d-time]')?.focus());});
   host.querySelector('[data-p2d-field]')?.addEventListener('change',ev=>{field=ev.target.value;probe='';render();});
+  host.querySelector('[data-p2d-deform]')?.addEventListener('change',ev=>{const s=Number(ev.target.value);
+   if(Number.isFinite(s)&&s>=0){deform={whole:rec,s};render();}else{ev.target.value=String(sig(scaleOf(rec),3));}});
   host.querySelector('[data-p2d-range]')?.addEventListener('change',ev=>{colourRange=ev.target.value==='instant'?'instant':'all';render();});
+  host.querySelector('[data-p2d-history-range]')?.addEventListener('change',ev=>{const whole=record(),k=instant??instantsOf(whole)-1;
+   historyFrom=ev.target.value==='from'&&axisAt(whole,k)?k:null;render();});
   host.querySelector('[data-p2d-group]')?.addEventListener('change',ev=>{group=Number(ev.target.value);field=fieldInGroup(rec,field,group);probe='';render();});
   bindCurve(host,rec);
   host.querySelector('[data-p2d-arrows]')?.addEventListener('change',ev=>{showArrows=ev.target.checked;render();});
   host.querySelector('[data-p2d-mesh]')?.addEventListener('change',ev=>{showMesh=ev.target.checked;render();});
   host.querySelectorAll('[data-p2d-click]').forEach(r=>r.onchange=()=>{clickMode=r.value;});
   host.querySelector('[data-p2d-clear]')?.addEventListener('click',()=>{seeds=[];lines=[];render();});
+  host.querySelector('[data-p2d-cut]')?.addEventListener('submit',ev=>{ev.preventDefault();const d=new FormData(ev.target),n=k=>Number(String(d.get(k)).trim());
+   const p=['x0','y0','x1','y1'].map(n);if(p.some(x=>!Number.isFinite(x))||String(d.get('x0')).trim()===''){say(W.cut_help,'error');return;}
+   cutEnds=[[p[0],p[1]],[p[2],p[3]]];cutStart=null;render();requestAnimationFrame(()=>$('canvas').querySelector('[data-p2d-cut-summary],[data-p2d-cut-none],[data-p2d-cut-error]')?.scrollIntoView?.({block:'nearest'}));});
+  host.querySelector('[data-p2d-cut-clear]')?.addEventListener('click',()=>{cutEnds=null;cutStart=null;render();});
+  host.querySelector('[data-p2d-cut-csv]')?.addEventListener('click',()=>{const cut=cutOf(rec);if(!cut||cut.error)return;
+   const whole=rec,text=cutCsv(cut,shownAt(whole),{instant:instantsOf(whole)?instantText(whole,instant):''});
+   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'text/csv'}));a.download=`${String(title||'physics2d').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'physics2d'}-cut-line.csv`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);});
+  host.querySelectorAll('[data-p2d-history-details]').forEach(d=>d.addEventListener('toggle',()=>{if(d.open)openHistories.add(d.dataset.p2dHistoryDetails);else openHistories.delete(d.dataset.p2dHistoryDetails);}));
+  host.querySelectorAll('[data-p2d-isoline-show]').forEach(box=>box.addEventListener('change',()=>{const t=isolinesOf(rec)[Number(box.dataset.p2dIsolineShow)]?.title;
+   if(t===undefined)return;if(box.checked)hiddenIsolines.delete(t);else hiddenIsolines.add(t);render();}));
   host.querySelectorAll('[data-p2d-warning-row]').forEach(b=>b.onclick=()=>{selection=b.dataset.p2dWarningRow;message='';render();
    requestAnimationFrame(()=>$('tree').querySelector(`[data-p2d-select="${CSS.escape(selection)}"]`)?.focus());});
   const at=shownAt(rec),canvas=host.querySelector('[data-p2d-canvas]'),model=fieldModel(at,field,{range:colourRange});
@@ -399,8 +603,8 @@ export function createPhysics2dView(ctx){
    host.querySelectorAll('.p2d-legend span').forEach((s,i)=>{s.style.background=`rgb(${colourOf(i,model.min,model.max).join(',')})`;});
   }
   const flatLine=host.querySelector('[data-p2d-flat]');if(flatLine){flatLine.hidden=!model.flat;flatLine.textContent=model.flatNote;}
-  for(const [sel,text] of [['[data-p2d-log-note]',model.logNote],['[data-p2d-mask-note]',model.maskNote?`${model.maskNote} (grey)`:'']]){const line=host.querySelector(sel);if(line){line.hidden=!text;line.textContent=text??'';}}
-  canvas.setAttribute('aria-label',model.labels?`${model.title}: ${model.labels.join(', ')}`:model.flat?model.flatNote:`${model.title}${model.unit?` (${model.unit})`:''} from ${sig(model.min)} to ${sig(model.max)}${unit}`);
+  for(const [sel,text] of [['[data-p2d-log-note]',model.logNote],['[data-p2d-mask-note]',model.maskNote||model.noValueNote?`${model.maskNote||model.noValueNote} (grey)`:''],['[data-p2d-absent-note]',model.absentNote]]){const line=host.querySelector(sel);if(line){line.hidden=!text;line.textContent=text??'';}}
+  canvas.setAttribute('aria-label',model.absent?model.absentNote:model.labels?`${model.title}: ${model.labels.join(', ')}`:model.flat?model.flatNote:`${model.title}${model.unit?` (${model.unit})`:''} from ${sig(model.min)} to ${sig(model.max)}${unit}`);
   const shown=field,redraw=()=>draw(canvas,at,shown);          // of the record on the page, whatever is opened next
   let view=redraw();
   resize?.disconnect();resize=new ResizeObserver(()=>{view=redraw();});resize.observe(canvas);
@@ -412,6 +616,7 @@ export function createPhysics2dView(ctx){
   canvas.addEventListener('pointermove',ev=>{if(!drag)return;const dx=ev.clientX-drag.x,dy=ev.clientY-drag.y;if(Math.abs(dx)+Math.abs(dy)>3)drag.moved=true;
    if(drag.moved){const s=view.tr.scale/view.dpr;center=[drag.c[0]-dx/s,drag.c[1]+dy/s];view=redraw();}});
   canvas.addEventListener('pointerup',ev=>{const was=drag;drag=null;if(!was||was.moved)return;const p=worldAt(ev);
+   if(clickMode==='cut'){if(!cutStart){cutStart=p;cutEnds=null;probe=words('cut_first',{x:sig(p[0],4),y:sig(p[1],4)});}else{cutEnds=[cutStart,p];cutStart=null;probe='';}render();return;}
    if(clickMode==='seed'&&at.vector)seed(at,p);else{probe=probeText(at,shown,p);const line=host.querySelector('[data-p2d-probe]');if(line)line.textContent=probe;}});
   canvas.addEventListener('wheel',ev=>{ev.preventDefault();zoomBy(ev.deltaY>0?1/1.25:1.25,worldAt(ev));},{passive:false});
   canvas.addEventListener('keydown',ev=>{const k=ev.key,c=view.tr.center,step=0.1*Math.min(canvas.width,canvas.height)/view.tr.scale;
@@ -432,7 +637,8 @@ export function createPhysics2dView(ctx){
   $('breadcrumb').textContent=`${W.app} / ${selection}`;
   const note=document.querySelector('.workspace > .note');if(note)note.textContent=words('page_scope',{types:typesOf().join(', ')});
   drawTree();
-  const inspector=$('inspector');inspector.innerHTML=settings();if(doc)adapter().bindSettingsOf(inspector,edit);
+  const inspector=$('inspector');keepTyped(inspector,()=>{inspector.innerHTML=settings();if(doc)adapter().bindSettingsOf(inspector,edit);},typedRows,selection);
+  markRows($('tree'),typedRows,'data-p2d-select');   // the rows left with text typed and not applied
   const host=$('canvas');
   if(page==='Applications'){resize?.disconnect();ctx.applications(host);return;}
   if(!examples)loadExamples().then(()=>render(),e=>say(e.message,'error'));
@@ -446,10 +652,12 @@ export function createPhysics2dView(ctx){
   open,
   show(){visible=true;ctx.onShow?.();ctx.ui.page='Model';ctx.render();},
   leave(){visible=false;resize?.disconnect();resize=null;},
-  renderPage,run,cancel,
+  renderPage,run,cancel,mayReplace,
   document:()=>doc&&written(),records:()=>records.slice(),runNumbers:()=>numbers.slice(),refusal:()=>refusal,checked:()=>checked,
-  selection:()=>selection,status:()=>message,edit,
+  selection:()=>selection,status:()=>message,edit,asking:()=>asking,instant:()=>instant,showInstant,
   sessionText:()=>writePhysics2dSession(written(),records),
-  streamlines:()=>lines.slice(),
+  streamlines:()=>lines.slice(),progress:()=>running?.progress??"",
+  isolines:()=>{const rec=record();if(!rec)return [];const at=shownAt(rec);
+   return isolinesOf(at).map(s=>{const {segments,length}=isolineSegments(at,s.field,s.value);return {title:s.title,shown:!hiddenIsolines.has(s.title),segments:segments.length,length,text:isolineText(at,s)};});},
  };
 }

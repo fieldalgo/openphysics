@@ -22,14 +22,18 @@ export const STRINGS=Object.freeze({
   problem_types:'Problem types',open_example:'Open example',open_file:'Open document',save_session:'Save session',
   open_session:'Open session',run:'Run',running:'Running…',cancel:'Cancel',cancelled:'Run cancelled; no result was kept.',
   field:'Colour by',arrows:'Arrows',streamlines:'Streamlines',clear_streamlines:'Clear streamlines',
-  click_mode:'A click',click_probe:'reads a value',click_seed:'places a streamline seed',
+  cut_title:'Cut line',cut_from:'From',cut_to:'To',cut_draw:'Draw',cut_clear:'Clear',cut_click:'cut line (two clicks)',cut_csv:'Download CSV',
+  cut_summary:'{n} samples along {length} m · {gaps} stretch(es) outside the body, left empty · {interfaces} region crossing(s), one row per side',
+  cut_order:'{field}: {order}',cut_first:'Cut line from ({x}, {y}) m: click its end.',cut_none:'The line does not cross the body: nothing to read.',
+  cut_crossing:'{from} | {to} at s = {s} m',cut_help:'Type the end points (m) or choose "cut line" and click the map twice. Values are read with each field\'s own shape functions.',
+  click_mode:'A click',progress:'t = {t} s of {end} s · {accepted} steps accepted ({rejected} rejected) · {seconds} s',progress_open:'t = {t} s · {accepted} steps accepted ({rejected} rejected) · {seconds} s',click_seed_label:'places a seed of {label}',clear_label:'Clear {label}',click_probe:'reads a value',click_seed:'places a streamline seed',
   probe:'Click the field to read a value',outside:'Outside the mesh.',boundaries:'Boundaries',balance:'Balance',
   balance_line:'sum of the outward flow rates {sum} {unit}; {ratio} of the largest inflow ({inflow} {unit})',
   balance_none:'sum {sum} {unit}; no inflow',
   balance_energy:'source {source} {unit} + heat in by conduction {conductive} {unit} − enthalpy out {enthalpy} {unit} = {sum} {unit}; {ratio} of the largest term',
   balance_source:'sum of the outward flow rates {sum} {unit} − source {source} {unit} = {net} {unit}; {ratio} of the largest inflow ({inflow} {unit})',
   balance_source_only:'sum of the outward flow rates {sum} {unit} − source {source} {unit} = {net} {unit}; {ratio} of the source (no inflow through a boundary)',
-  warnings:'Warnings',warning_at:'at {path}',time:'Time',over_time:'Over time',time_label:'t = {t} {unit} (instant {k} of {n})',kept_instants:'fields, boundary rows and values kept at {n} of {m} instants (evenly spaced); the Over time history has every instant',colour_range:'Colour range',range_all:'over all {n} instants',range_instant:'at this instant',range_note_all:'Colour range over all {n} instants: {min} to {max} {unit}',range_note_instant:'Colour range at this instant: {min} to {max} {unit}',sweep:'Bias point',over_sweep:'Current–voltage',sweep_equilibrium:'equilibrium (every contact at 0 V)',sweep_label:'bias point {k} of {m}: {voltages}',kept_points:'fields kept at {n} of {m} points (evenly spaced); the currents and the values have every point',range_all_points:'over all {n} points',range_point:'at this point',range_note_all_points:'Colour range over all {n} points: {min} to {max} {unit}',range_note_point:'Colour range at this point: {min} to {max} {unit}',log_note:'Log scale; values below {floor} {unit} are drawn at the floor (the probe reads the true value).',masked:'no value ({note})',below_rounding:'below rounding (scale {scale} {unit})',below_rounding_mark:'under the rounding bound: rounding noise, not leakage',row_notes:'Notes',balance_current:'currents balance to {imbalance} {unit}; bound {bound} {unit}',iv_below:'grey: under the rounding bound (at the bottom edge, not in the range)',iv_negative:'hollow and dashed: negative current',iv_zero:'{name}: 0 {unit} at every point',iv_none:'every current is below its rounding scale',iv_axis:'{x}; log10 |I| ({unit})',stopped_title:'The bias sweep stopped',stopped_failed:'Failed: {point} ({voltages}).',stopped_last:'Last converged: {last}.',stopped_next_up:'Next step: end the sweep of {contact} at or below {last} V, its last converged voltage.',stopped_next_down:'Next step: end the sweep of {contact} at or above {last} V, its last converged voltage.',history:'Convergence',values:'Values',stale:'Run {n} does not match the model',
+  range_note_fixed:'Colour range fixed at {min} to {max} {unit}',warnings:'Warnings',warning_at:'at {path}',time:'Time',over_time:'Over time',history_range:'History',history_all:'all instants',history_from:'from the shown instant',history_from_note:'from {at}',isoline:'{name}: {field} = {level}{unit} (the white and black line)',isoline_above:'No {name} here: {field} is at or above {level}{unit} everywhere.',isoline_below:'No {name} here: {field} is below {level}{unit} everywhere.',time_label:'t = {t} {unit} (instant {k} of {n})',kept_instants:'fields, boundary rows and values kept at {n} of {m} instants (evenly spaced); the Over time history has every instant',colour_range:'Colour range',range_all:'over all {n} instants',range_instant:'at this instant',range_note_all:'Colour range over all {n} instants: {min} to {max} {unit}',range_note_instant:'Colour range at this instant: {min} to {max} {unit}',sweep:'Bias point',over_sweep:'Current–voltage',sweep_equilibrium:'equilibrium (every contact at 0 V)',sweep_label:'bias point {k} of {m}: {voltages}',kept_points:'fields kept at {n} of {m} points (evenly spaced); the currents and the values have every point',range_all_points:'over all {n} points',range_point:'at this point',range_note_all_points:'Colour range over all {n} points: {min} to {max} {unit}',range_note_point:'Colour range at this point: {min} to {max} {unit}',log_note:'Log scale; values below {floor} {unit} are drawn at the floor (the probe reads the true value).',masked:'no value ({note})',below_rounding:'below rounding (scale {scale} {unit})',below_rounding_mark:'under the rounding bound: rounding noise, not leakage',row_notes:'Notes',balance_current:'currents balance to {imbalance} {unit}; bound {bound} {unit}',balance_charge:'inward currents sum to {sum} {unit}; relative charge balance {ratio}',iv_below:'grey: under the rounding bound (at the bottom edge, not in the range)',iv_negative:'hollow and dashed: negative current',iv_zero:'{name}: 0 {unit} at every point',iv_none:'every current is below its rounding scale',iv_axis:'{x}; log10 |I| ({unit})',stopped_title:'The bias sweep stopped',stopped_failed:'Failed: {point} ({voltages}).',stopped_last:'Last converged: {last}.',stopped_next_up:'Next step: end the sweep of {contact} at or below {last} V, its last converged voltage.',stopped_next_down:'Next step: end the sweep of {contact} at or above {last} V, its last converged voltage.',history:'Convergence',values:'Values',stale:'Run {n} does not match the model',
   current:'Run {n} matches the model',refused:'Refused',estimate:'Estimate before the run: about {triangles} triangles, about {seconds} s',
   estimate_triangles:'Estimate before the run: about {triangles} triangles',mesh_lines:'Mesh',component:'component',
   view_help_scalar:'Arrow keys pan, + and − zoom, Enter reads the value at the centre.',history_step:'step {first} to {last}',
@@ -38,7 +42,25 @@ export const STRINGS=Object.freeze({
   zoom_in:'Zoom in',zoom_out:'Zoom out',zoom_reset:'Fit',view_help:'Arrow keys pan, + and − zoom, Enter places a streamline seed at the centre.',
   no_vector:'This record has no vector field; arrows and streamlines need one ({fields} are scalar fields).',
   scalar_field:'{field} is a scalar field; arrows and streamlines draw the record\'s vector field.',
-  saved:'Saved {file}',opened:'Opened {file}',run_elsewhere:'A run of an earlier document finished; its result was not kept.',run_refused_edited:'The run of this document before your last edit was refused: {detail} The document has changed since, so nothing is marked; run it again to check the current one.',no_run:'No run yet.',run_done:'Run {n} complete ({seconds} s).',
+  replace_model:'Opening another model replaces {title}{what}. Open it?',replace_runs:' and its {n} run(s), which no file holds',
+  replace_runs_edits:', edited since it was opened, and its {n} run(s), which no file holds',replace_edits:', edited since it was opened',replace_typed:', with text typed and not applied',
+  replace_kept:'{title} and its runs are kept.',not_run_pending:'Not run: {what} holds a value that is not applied and is refused: {detail}',
+  applied_first:'Applied first: {what} (typed and not applied before Run).',
+  saved:'Saved {file}',opened:'Opened {file}',run_elsewhere:'A run of an earlier document finished; its result was not kept.',confirm_run:'This run takes about {seconds} s (an estimate from runs on one machine). Run it?',confirm_yes:'Run',confirm_no:'Not now',confirm_declined:'Not run.',run_refused_edited:'The run of this document before your last edit was refused: {detail} The document has changed since, so nothing is marked; run it again to check the current one.',no_run:'No run yet.',run_done:'Run {n} complete ({seconds} s).',
+  balance_force:'applied {applied} {unit}, reaction {reaction} {unit}, imbalance {imbalance} {unit}',
+  contact_profile:'Along {pair}',profile_note:'Against the arc length along the slave surface from its first node (m), at the shown step; one curve per chain of the surface, never joined across a gap.',
+  profile_pressure:'contact pressure',probe_at:'at {x} = {xv} m, {y} = {yv} m',profile_axis:'s (m), 0 to {s}',profile_dashed:'dashed',profile_right:'right, dotted',profile_chains:'{n} chain(s)',profile_gap:'gap',profile_traction:'tangential traction',profile_chain:'chain {k} of {n}',
+  mark_open:'open',mark_contact:'in contact',mark_stick:'stick',mark_slip:'slip',mark_unpaired:'unpaired',
+  marks_legend:'{pair}: {counts}',profile_max:'largest contact pressure {value} {unit}',
+  fields_not_kept_time:'the fields of this instant were not kept',fields_not_kept_sweep:'the fields of this point were not kept',fields_not_kept_path:'the fields of this step were not kept',fields_not_kept_frequency:'the fields of this frequency were not kept',
+  fields_at_time:'fields kept at {n} of {m} instants; the rows and values have every instant',fields_at_sweep:'fields kept at {n} of {m} points; the rows and values have every point',fields_at_path:'fields kept at {n} of {m} steps; the rows and values have every step',fields_at_frequency:'fields kept at {n} of {m} frequencies; the rows, the balance and the graph have every frequency',
+  last_step_only:'{field} is given at the last step only',deformation_scale:'Deformation scale',deformed:'deformed ×{s}',
+  deformation_probe:'{title} = ({x}, {y}) {unit} (at the undeformed position)',load_step:'Load step',path_label:'step {k} of {m}: load factor {f}',path_moved:'{pair} moved ({x}, {y}) mm',kept_steps:'fields kept at {n} of {m} steps (evenly spaced); the rows and the values have every step',
+  range_all_steps:'over all {n} steps',range_step:'at this step',range_note_all_steps:'Colour range over all {n} steps: {min} to {max} {unit}',range_note_step:'Colour range at this step: {min} to {max} {unit}',
+  p2_note:'A quadratic (P2) field: exact at the vertices and edge midpoints, drawn linear on each triangle\'s four sub-triangles; the probe reads the same sub-triangle.',
+  balance_power:'input {input} {unit} = viscous {viscous} + thermal {thermal} + absorbed at the impedances {absorbed}{porous}{plates}{screens} {unit}; closure {ratio}',balance_power_porous:' + porous {porous}',balance_power_plates:' + perforated plates {plates}',balance_power_screens:' + screens {screens}',balance_power_ok:': balances (at most {bound})',balance_power_off:', above {bound}: it does not balance',
+  over_frequency:'Over frequency',spectrum_axis:'{label} ({unit}), {lo} to {hi}{log}',spectrum_log:'; log scale',spectrum_gap:'no value at {x} {unit}',
+  frequency:'Frequency',frequency_label:'f = {f} {unit} (frequency {k} of {n})',kept_frequencies:'fields kept at {n} of {m} frequencies (evenly spaced); the rows and the graph have every frequency',range_all_frequencies:'over all {n} frequencies',range_frequency:'at this frequency',range_note_all_frequencies:'Colour range over all {n} frequencies: {min} to {max} {unit}',range_note_frequency:'Colour range at this frequency: {min} to {max} {unit}',
   run_warned:'Run {n} ended with {warnings} warning(s), listed with its result ({seconds} s).',
   still_running:'Still running after 15 minutes. Cancel ends it.',
   run_left:'The run of the document open before was cancelled.',no_answer:'The Studio server does not answer; the run\'s state is not known.',
@@ -55,14 +77,18 @@ export const STRINGS=Object.freeze({
   problem_types:'문제 종류',open_example:'예제 열기',open_file:'문서 열기',save_session:'세션 저장',
   open_session:'세션 열기',run:'실행',running:'실행 중…',cancel:'취소',cancelled:'실행을 취소했습니다. 결과는 남지 않습니다.',
   field:'색칠 기준',arrows:'화살표',streamlines:'유선',clear_streamlines:'유선 지우기',
-  click_mode:'클릭하면',click_probe:'값을 읽음',click_seed:'유선 시작점을 놓음',
+  cut_title:'자르는 선',cut_from:'시작',cut_to:'끝',cut_draw:'그리기',cut_clear:'지우기',cut_click:'자르는 선(두 번 클릭)',cut_csv:'CSV 받기',
+  cut_summary:'{length} m를 따라 표본 {n}개 · 몸 밖 구간 {gaps}개는 비움 · 영역 경계 {interfaces}곳은 쪽마다 한 줄',
+  cut_order:'{field}의 차수: {order}',cut_first:'자르는 선 시작 ({x}, {y}) m: 끝을 클릭하세요.',cut_none:'선이 몸을 지나지 않습니다. 읽을 값이 없습니다.',
+  cut_crossing:'s = {s} m에서 {from} | {to}',cut_help:'끝점 좌표(m)를 적거나 "자르는 선"을 골라 지도를 두 번 클릭하세요. 값은 장마다 그 모양 함수로 읽습니다.',
+  click_mode:'클릭하면',progress:'t = {t} s / {end} s · 받아들인 걸음 {accepted}개(버린 걸음 {rejected}개) · {seconds} s',progress_open:'t = {t} s · 받아들인 걸음 {accepted}개(버린 걸음 {rejected}개) · {seconds} s',click_seed_label:'{label}의 시작점을 놓음',clear_label:'{label} 지우기',click_probe:'값을 읽음',click_seed:'유선 시작점을 놓음',
   probe:'장을 눌러 값을 읽으세요',outside:'메시 밖입니다.',boundaries:'경계',balance:'수지',
   balance_line:'바깥 방향 유량의 합 {sum} {unit}; 가장 큰 유입({inflow} {unit})의 {ratio}',
   balance_none:'합 {sum} {unit}; 유입 없음',
   balance_energy:'발열 {source} {unit} + 전도로 들어온 열 {conductive} {unit} − 나간 엔탈피 {enthalpy} {unit} = {sum} {unit}; 가장 큰 항의 {ratio}',
   balance_source:'바깥 방향 유량의 합 {sum} {unit} − 유체 원천 {source} {unit} = {net} {unit}; 가장 큰 유입({inflow} {unit})의 {ratio}',
   balance_source_only:'바깥 방향 유량의 합 {sum} {unit} − 유체 원천 {source} {unit} = {net} {unit}; 원천의 {ratio}(경계로 들어오는 유입 없음)',
-  warnings:'경고',warning_at:'위치 {path}',time:'시간',over_time:'시간에 따라',time_label:'t = {t} {unit} ({n}개 중 {k}번째 순간)',kept_instants:'장, 경계 행, 값은 {m}개 순간 중 {n}개만 남김(고르게); 시간에 따라의 이력은 모든 순간',colour_range:'색 범위',range_all:'{n}개 순간 전체',range_instant:'이 순간',range_note_all:'{n}개 순간 전체의 색 범위: {min}–{max} {unit}',range_note_instant:'이 순간의 색 범위: {min}–{max} {unit}',sweep:'바이어스 점',over_sweep:'전류–전압',sweep_equilibrium:'평형(모든 접점 0 V)',sweep_label:'{m}개 중 {k}번째 바이어스 점: {voltages}',kept_points:'장은 {m}개 점 중 {n}개만 남김(고르게); 전류와 값은 모든 점',range_all_points:'{n}개 점 전체',range_point:'이 점',range_note_all_points:'{n}개 점 전체의 색 범위: {min}–{max} {unit}',range_note_point:'이 점의 색 범위: {min}–{max} {unit}',log_note:'로그 눈금; {floor} {unit}보다 작은 값은 바닥 색으로 그립니다(탐침은 참값을 읽음).',masked:'값 없음({note})',below_rounding:'반올림 아래(척도 {scale} {unit})',below_rounding_mark:'반올림 한계 아래: 누설이 아니라 반올림 잡음',row_notes:'비고',balance_current:'전류 균형 {imbalance} {unit}; 한계 {bound} {unit}',iv_below:'회색: 반올림 한계 아래(아래 가장자리, 범위에 넣지 않음)',iv_negative:'속 빈 점과 점선: 음의 전류',iv_zero:'{name}: 모든 점에서 0 {unit}',iv_none:'모든 전류가 반올림 척도 아래입니다',iv_axis:'{x}; 전류 log10 |I| ({unit})',stopped_title:'바이어스 훑기가 멈췄습니다',stopped_failed:'실패: {point} ({voltages}).',stopped_last:'마지막으로 수렴한 점: {last}.',stopped_next_up:'다음 단계: {contact}의 훑기를 마지막으로 수렴한 전압 {last} V 이하에서 끝내세요.',stopped_next_down:'다음 단계: {contact}의 훑기를 마지막으로 수렴한 전압 {last} V 이상에서 끝내세요.',history:'수렴',values:'값',stale:'실행 {n}은 모델과 맞지 않습니다',
+  range_note_fixed:'색 범위 고정: {min}–{max} {unit}',warnings:'경고',warning_at:'위치 {path}',time:'시간',over_time:'시간에 따라',history_range:'이력',history_all:'모든 순간',history_from:'보이는 순간부터',history_from_note:'{at}부터',isoline:'{name}: {field} = {level}{unit} (흰색과 검은색 선)',isoline_above:'여기에는 {name}이 없습니다: {field}가 모든 곳에서 {level}{unit} 이상입니다.',isoline_below:'여기에는 {name}이 없습니다: {field}가 모든 곳에서 {level}{unit}보다 낮습니다.',time_label:'t = {t} {unit} ({n}개 중 {k}번째 순간)',kept_instants:'장, 경계 행, 값은 {m}개 순간 중 {n}개만 남김(고르게); 시간에 따라의 이력은 모든 순간',colour_range:'색 범위',range_all:'{n}개 순간 전체',range_instant:'이 순간',range_note_all:'{n}개 순간 전체의 색 범위: {min}–{max} {unit}',range_note_instant:'이 순간의 색 범위: {min}–{max} {unit}',sweep:'바이어스 점',over_sweep:'전류–전압',sweep_equilibrium:'평형(모든 접점 0 V)',sweep_label:'{m}개 중 {k}번째 바이어스 점: {voltages}',kept_points:'장은 {m}개 점 중 {n}개만 남김(고르게); 전류와 값은 모든 점',range_all_points:'{n}개 점 전체',range_point:'이 점',range_note_all_points:'{n}개 점 전체의 색 범위: {min}–{max} {unit}',range_note_point:'이 점의 색 범위: {min}–{max} {unit}',log_note:'로그 눈금; {floor} {unit}보다 작은 값은 바닥 색으로 그립니다(탐침은 참값을 읽음).',masked:'값 없음({note})',below_rounding:'반올림 아래(척도 {scale} {unit})',below_rounding_mark:'반올림 한계 아래: 누설이 아니라 반올림 잡음',row_notes:'비고',balance_current:'전류 균형 {imbalance} {unit}; 한계 {bound} {unit}',balance_charge:'들어오는 전류의 합 {sum} {unit}; 상대 전하 수지 {ratio}',iv_below:'회색: 반올림 한계 아래(아래 가장자리, 범위에 넣지 않음)',iv_negative:'속 빈 점과 점선: 음의 전류',iv_zero:'{name}: 모든 점에서 0 {unit}',iv_none:'모든 전류가 반올림 척도 아래입니다',iv_axis:'{x}; 전류 log10 |I| ({unit})',stopped_title:'바이어스 훑기가 멈췄습니다',stopped_failed:'실패: {point} ({voltages}).',stopped_last:'마지막으로 수렴한 점: {last}.',stopped_next_up:'다음 단계: {contact}의 훑기를 마지막으로 수렴한 전압 {last} V 이하에서 끝내세요.',stopped_next_down:'다음 단계: {contact}의 훑기를 마지막으로 수렴한 전압 {last} V 이상에서 끝내세요.',history:'수렴',values:'값',stale:'실행 {n}은 모델과 맞지 않습니다',
   current:'실행 {n}은 모델과 맞습니다',refused:'거부됨',estimate:'실행 전 추정: 삼각형 약 {triangles}개, 약 {seconds}초',
   estimate_triangles:'실행 전 추정: 삼각형 약 {triangles}개',mesh_lines:'메시',component:'성분',
   view_help_scalar:'화살표 키로 이동, + 와 − 로 확대·축소, Enter로 가운데의 값을 읽습니다.',history_step:'{first}단계부터 {last}단계까지',
@@ -71,7 +97,25 @@ export const STRINGS=Object.freeze({
   zoom_in:'확대',zoom_out:'축소',zoom_reset:'맞춤',view_help:'화살표 키로 이동, + 와 − 로 확대·축소, Enter로 가운데에 유선 시작점을 놓습니다.',
   no_vector:'이 기록에는 벡터장이 없습니다. 화살표와 유선에는 벡터장이 필요합니다({fields}는 스칼라장).',
   scalar_field:'{field}는 스칼라장입니다. 화살표와 유선은 기록의 벡터장을 그립니다.',
-  saved:'{file} 저장함',opened:'{file} 열었음',run_elsewhere:'앞서 연 문서의 실행이 끝났습니다. 그 결과는 남기지 않았습니다.',run_refused_edited:'마지막으로 고치기 전 이 문서의 실행이 거절되었습니다: {detail} 그 뒤 문서가 바뀌었으므로 아무 행도 표시하지 않았습니다. 지금 문서를 확인하려면 다시 실행하십시오.',no_run:'아직 실행하지 않았습니다.',run_done:'실행 {n} 끝({seconds}초).',
+  replace_model:'다른 모델을 열면 {title}{what} 바뀝니다. 열까요?',replace_runs:'와 파일에 없는 실행 {n}개가',
+  replace_runs_edits:'(연 뒤에 고침)와 파일에 없는 실행 {n}개가',replace_edits:'(연 뒤에 고침)이',replace_typed:'(적고 적용하지 않은 글이 있음)이',
+  replace_kept:'{title}과 그 실행을 그대로 두었습니다.',not_run_pending:'실행하지 않음: {what}에 적용하지 않은 값이 있고 거부되었습니다: {detail}',
+  applied_first:'먼저 적용함: {what}(실행 전에 적고 적용하지 않음).',
+  saved:'{file} 저장함',opened:'{file} 열었음',run_elsewhere:'앞서 연 문서의 실행이 끝났습니다. 그 결과는 남기지 않았습니다.',confirm_run:'이 실행은 약 {seconds}초 걸립니다(한 기계에서 잰 실행으로 얻은 추정). 실행할까요?',confirm_yes:'실행',confirm_no:'지금은 안 함',confirm_declined:'실행하지 않았습니다.',run_refused_edited:'마지막으로 고치기 전 이 문서의 실행이 거절되었습니다: {detail} 그 뒤 문서가 바뀌었으므로 아무 행도 표시하지 않았습니다. 지금 문서를 확인하려면 다시 실행하십시오.',no_run:'아직 실행하지 않았습니다.',run_done:'실행 {n} 끝({seconds}초).',
+  balance_force:'가한 힘 {applied} {unit}, 반력 {reaction} {unit}, 불균형 {imbalance} {unit}',
+  contact_profile:'{pair}을 따라',profile_note:'종속면의 첫 절점부터 잰 호 길이(m)에 대해, 보인 걸음에서. 면의 이어진 부분마다 곡선 하나이고, 틈을 건너 잇지 않습니다.',
+  profile_pressure:'접촉 압력',probe_at:'{x} = {xv} m, {y} = {yv} m에서',profile_axis:'s (m), 0부터 {s}까지',profile_dashed:'점선',profile_right:'오른쪽, 점점선',profile_chains:'사슬 {n}개',profile_gap:'간격',profile_traction:'접선 견인',profile_chain:'{n}개 중 {k}번째 부분',
+  mark_open:'열림',mark_contact:'접촉',mark_stick:'붙음',mark_slip:'미끄럼',mark_unpaired:'짝 없음',
+  marks_legend:'{pair}: {counts}(절점 수)',profile_max:'가장 큰 접촉 압력 {value} {unit}',
+  fields_not_kept_time:'이 순간의 장은 남기지 않았습니다',fields_not_kept_sweep:'이 점의 장은 남기지 않았습니다',fields_not_kept_path:'이 걸음의 장은 남기지 않았습니다',fields_not_kept_frequency:'이 주파수의 장은 남기지 않았습니다',
+  fields_at_time:'장은 {m}개 순간 중 {n}개만 남김; 행과 값은 모든 순간',fields_at_sweep:'장은 {m}개 점 중 {n}개만 남김; 행과 값은 모든 점',fields_at_path:'장은 {m}걸음 중 {n}걸음만 남김; 행과 값은 모든 걸음',fields_at_frequency:'장은 {m}개 주파수 중 {n}개만 남김; 행, 수지, 그래프는 모든 주파수',
+  last_step_only:'{field}는 마지막 걸음에서만 주어집니다',deformation_scale:'변형 배율',deformed:'변형 ×{s}',
+  deformation_probe:'{title} = ({x}, {y}) {unit} (변형 전 위치에서)',load_step:'하중 걸음',path_label:'{m}걸음 중 {k}번째: 하중 계수 {f}',path_moved:'{pair} 이동 ({x}, {y}) mm',kept_steps:'장은 {m}걸음 중 {n}걸음만 남김(고르게); 행과 값은 모든 걸음',
+  range_all_steps:'{n}걸음 전체',range_step:'이 걸음',range_note_all_steps:'{n}걸음 전체의 색 범위: {min}–{max} {unit}',range_note_step:'이 걸음의 색 범위: {min}–{max} {unit}',
+  p2_note:'2차(P2) 장: 꼭짓점과 변 중점에서 정확하며, 삼각형마다 네 작은 삼각형 위에서 선형으로 그립니다. 탐침도 같은 작은 삼각형을 읽습니다.',
+  balance_power:'입력 {input} {unit} = 점성 {viscous} + 열 {thermal} + 임피던스에서 흡수 {absorbed}{porous}{plates}{screens} {unit}; 닫힘 {ratio}',balance_power_porous:' + 다공성 {porous}',balance_power_plates:' + 타공판 {plates}',balance_power_screens:' + 막(스크린) {screens}',balance_power_ok:': 맞음({bound} 이하)',balance_power_off:', {bound}보다 큼: 맞지 않음',
+  over_frequency:'주파수에 따라',spectrum_axis:'{label}({unit}), {lo}부터 {hi}까지{log}',spectrum_log:'; 로그 눈금',spectrum_gap:'{x} {unit}에서 값 없음',
+  frequency:'주파수',frequency_label:'f = {f} {unit} ({n}개 중 {k}번째 주파수)',kept_frequencies:'장은 {m}개 주파수 중 {n}개만 남김(고르게); 행과 그래프는 모든 주파수',range_all_frequencies:'{n}개 주파수 전체',range_frequency:'이 주파수',range_note_all_frequencies:'{n}개 주파수 전체의 색 범위: {min}–{max} {unit}',range_note_frequency:'이 주파수의 색 범위: {min}–{max} {unit}',
   run_warned:'실행 {n}이 경고 {warnings}개와 함께 끝났습니다. 경고는 결과와 함께 있습니다({seconds}초).',
   still_running:'15분이 지났고 아직 실행 중입니다. 취소를 누르면 끝냅니다.',
   run_left:'앞서 열었던 문서의 실행을 취소했습니다.',no_answer:'Studio 서버가 답하지 않아 실행의 상태를 알 수 없습니다.',
@@ -137,7 +181,9 @@ export function checkRecord(r,what='The record'){
  const m=r.mesh,n=m.node_count;
  if(!Number.isInteger(n)||f64(m.nodes).length!==2*n)fail(`${what}'s mesh nodes do not match its node count.`);
  const t=u32(m.triangles);if(t.length!==3*m.triangle_count)fail(`${what}'s triangles do not match their count.`);
- for(const f of r.fields){const v=f32(f.values),want=f.where==='triangles'?m.triangle_count:n;
+ for(const f of r.fields){const v=f32(f.values),want=f.where==='triangles'?m.triangle_count:n+(f.interpolation==='p2'?m.edge_count:0);
+  if(f.interpolation!==undefined&&!(f.interpolation==='p2'&&f.where==='nodes'&&Number.isInteger(m.edge_count)&&typeof m.edges==='string'&&u32(m.edges).length===2*m.edge_count))
+   fail(`${what}'s field ${f.name} is a P2 field at the nodes and edge midpoints of the mesh's edges, or has no interpolation.`);
   if(v.length!==want)fail(`${what}'s field ${f.name} has ${v.length} values, not ${want}.`);}
  if(r.vector){const p=r.vector.interpolation,v=f32(r.vector.values),want=2*(p==='p0'?m.triangle_count:n+(p==='p2'?m.edge_count:0));
   if(v.length!==want)fail(`${what}'s vector field has ${v.length} values, not ${want}.`);}
@@ -145,21 +191,57 @@ export function checkRecord(r,what='The record'){
   if(!Array.isArray(r.warnings))fail(`${what}'s warnings are a list.`);
   for(const w of r.warnings)if(!isObject(w)||WARNING_KEYS.some(k=>typeof w[k]!=='string'&&!(k==='path'&&w[k]===null))||!['undefined','string'].includes(typeof (w.acknowledged??undefined)))
    fail(`${what}'s warnings each give a code, a path (or null) and a message.`);}
- if(r.balance&&r.balance.what!==undefined&&!['flow','energy','current'].includes(r.balance.what))fail(`${what}'s balance is of flow or energy, not ${JSON.stringify(r.balance.what)}. A sweep's balance may also be of current.`);
+ if(r.balance&&r.balance.what!==undefined&&!['flow','energy','current','charge','force','power'].includes(r.balance.what))fail(`${what}'s balance is of flow or energy, not ${JSON.stringify(r.balance.what)}. A sweep's balance may also be of current; an electrochemistry run's of charge; a contact run's of force.`);
  for(const f of r.fields){
   if(f.colour!==undefined&&!(f.colour==='log'&&Number.isFinite(f.floor)&&f.floor>0))fail(`${what}'s field ${f.name} has a log colour scale with a floor above 0, or none.`);
-  if(f.mask!==undefined&&!(r.masks?.[f.mask]&&typeof r.masks[f.mask].nodes==='string'))fail(`${what}'s field ${f.name} names a mask ${JSON.stringify(f.mask)} it does not have.`);}
- for(const [name,m] of Object.entries(r.masks??{}))if(bytesOf(m.nodes).length!==n)fail(`${what}'s mask ${name} has one byte per node, not ${bytesOf(m.nodes).length} for ${n}.`);
- if(r.time!==undefined&&r.time!==null&&r.sweep!==undefined&&r.sweep!==null)fail(`${what} has a time axis or a sweep, not both.`);
+  if(f.range!==undefined&&!fixedRange(f))fail(`${what}'s field ${f.name} gives a colour range of two numbers, the first below the second.`);
+  if(f.mask!==undefined&&!(r.masks?.[f.mask]&&typeof r.masks[f.mask].nodes==='string'))fail(`${what}'s field ${f.name} names a mask ${JSON.stringify(f.mask)} it does not have.`);
+  if(f.no_value_at!==undefined&&!(Array.isArray(f.no_value_at)&&f.no_value_at.every(k=>Number.isInteger(k)&&k>=0&&k<Math.max(1,instantsOf(r)))))fail(`${what}'s field ${f.name} lists the instants it has no value at as whole numbers of its instants.`);}
+ if(r.deformation!==undefined&&r.deformation!==null){const v=f32(r.deformation.values);
+  if(v.length!==2*n)fail(`${what}'s deformation has ${v.length} values, not ${2*n} (x and y at each node).`);
+  if(r.vector)fail(`${what} has a deformation and a vector field: a displacement is not drawn as arrows.`);}
+ if(r.contact!==undefined&&r.contact!==null)checkContact(r,what);
+ for(const [name,m] of Object.entries(r.masks??{})){if(bytesOf(m.nodes).length!==n)fail(`${what}'s mask ${name} has one byte per node, not ${bytesOf(m.nodes).length} for ${n}.`);
+  if(m.triangles!==undefined&&!(typeof m.triangles==='string'&&bytesOf(m.triangles).length===r.mesh.triangle_count))fail(`${what}'s mask ${name} has one byte per triangle, or no triangles.`);}
+ if(r.isolines!==undefined&&r.isolines!==null){
+  if(!Array.isArray(r.isolines))fail(`${what}'s isolines are a list.`);
+  for(const s of r.isolines){const f=isObject(s)?r.fields.find(x=>x.name===s.field):null;
+   if(!f||f.where==='triangles'||!Number.isFinite(s.value)||typeof s.title!=='string'||!s.title)fail(`${what}'s isolines each name a field with a value at every node, a value (a number) and a title.`);}}
+ for(const h of Array.isArray(r.history)?r.history:r.history?[r.history]:[])
+  if(h?.x?.at!==undefined&&!(Array.isArray(h.x.at)&&h.x.at.length===instantsOf(r)&&h.x.at.every(Number.isFinite)))
+   fail(`${what}'s history ${JSON.stringify(h.title??'')} marks ${Array.isArray(h.x.at)?h.x.at.length:'no'} instants, not ${instantsOf(r)}.`);
+ // S18: a spectrum history gives one value or null per frequency in each series
+ if(r.history?.form==='spectrum'){const h=r.history,n=Array.isArray(h.x?.values)?h.x.values.length:-1;
+  if(n<1||!h.x.values.every(v=>Number.isFinite(v)&&v>0)||!Array.isArray(h.series)||!h.series.every(s=>typeof s.name==='string'&&Array.isArray(s.values)&&s.values.length===n&&s.values.every(v=>v===null||Number.isFinite(v))))
+   fail(`${what}'s spectrum gives its frequencies (above 0) and, per series, a name and one number or null per frequency.`);}
+ // S16: a field's NaN values are no value there (per step: an acoustic phase where |p| is too small to have one)
+ for(const f of r.fields)if(f.no_value_note!==undefined&&typeof f.no_value_note!=='string')fail(`${what}'s field ${f.name} gives the words of its no-value places as text.`);
+ const given=k=>r[k]!==undefined&&r[k]!==null;
+ if(given('time')&&given('sweep'))fail(`${what} has a time axis or a sweep, not both.`);
+ if(given('path')&&(given('time')||given('sweep')))fail(`${what} has one axis: a time axis, a sweep or a load path, not two.`);
+ // S15: a frequency axis {values (Hz above 0), unit, of?}, the only axis of its record
+ if(given('frequency')&&(given('time')||given('sweep')||given('path')))fail(`${what} has one axis: a time axis, a sweep, a load path or a frequency, not two.`);
+ if(given('frequency')){const f=r.frequency;
+  if(!isObject(f)||!Array.isArray(f.values)||!f.values.length||!f.values.every(v=>Number.isFinite(v)&&v>0)||typeof f.unit!=='string')
+   fail(`${what}'s frequency gives its frequencies (numbers above 0) and their unit.`);}
+ if(given('path')){const p=r.path.points,finite=v=>Array.isArray(v)&&v.length===2&&v.every(Number.isFinite);
+  if(!Array.isArray(p)||!p.length||!p.every(x=>isObject(x)&&Number.isInteger(x.index)&&x.index>=1&&Number.isFinite(x.load_factor)&&isObject(x.translations??{})&&Object.values(x.translations??{}).every(finite)))
+   fail(`${what}'s load path gives its steps, each with its number (from 1), its load factor and its surfaces' translations (x, y).`);}
  if(r.sweep!==undefined&&r.sweep!==null){const p=r.sweep.points;
   if(!Array.isArray(p)||!p.length||!p.every(x=>isObject(x)&&Number.isInteger(x.index)&&isObject(x.voltages)&&Object.values(x.voltages).every(Number.isFinite)))
    fail(`${what}'s sweep gives its points, each with an index and its contacts' voltages.`);}
- if((r.time!==undefined&&r.time!==null)||(r.sweep!==undefined&&r.sweep!==null)){
-  const t=r.time?.values,k=r.sweep?r.sweep.points.length:Array.isArray(t)?t.length:0;
-  if(!r.sweep&&(!k||!t.every(Number.isFinite)||typeof r.time.unit!=='string'))fail(`${what}'s time gives its instants (numbers) and their unit.`);
-  const s=r.steps??{},count=(list,name)=>{if(list!==undefined&&(!Array.isArray(list)||list.length!==k))fail(`${what}'s ${name} has ${Array.isArray(list)?list.length:'no'} instants, not ${k}.`);};
-  for(const [name,list] of Object.entries(s.fields??{})){count(list,`field ${name}`);if(!r.fields.some(f=>f.name===name))fail(`${what}'s steps name a field ${name} it does not have.`);}
-  count(s.vector,'vector');count(s.boundary_rows,'boundary rows');count(s.values,'values');count(s.balance,'balance');
+ if(given('time')||given('sweep')||given('path')||given('frequency')){
+  const t=r.time?.values,k=r.sweep?r.sweep.points.length:r.path?r.path.points.length:r.frequency?r.frequency.values.length:Array.isArray(t)?t.length:0;
+  if(!r.sweep&&!r.path&&!r.frequency&&(!k||!t.every(Number.isFinite)||typeof r.time.unit!=='string'))fail(`${what}'s time gives its instants (numbers) and their unit.`);
+  const s=r.steps??{},count=(list,name,n=k)=>{if(list!==undefined&&(!Array.isArray(list)||list.length!==n))fail(`${what}'s ${name} has ${Array.isArray(list)?list.length:'no'} instants, not ${n}.`);};
+  // steps.fields_at (optional): the instants that hold fields, in order; the fields, vector and deformation steps are
+  // given at those only, every other step list at every instant. Without it every instant holds fields.
+  const at=s.fields_at;
+  if(at!==undefined&&!(Array.isArray(at)&&at.length>0&&at.every((x,i)=>Number.isInteger(x)&&x>=0&&x<k&&(i===0||x>at[i-1]))))
+   fail(`${what}'s steps.fields_at lists the instants that hold fields: whole numbers from 0 to ${k-1}, increasing, at least one.`);
+  const held=at?at.length:k;
+  for(const [name,list] of Object.entries(s.fields??{})){count(list,`field ${name}`,held);if(!r.fields.some(f=>f.name===name))fail(`${what}'s steps name a field ${name} it does not have.`);}
+  count(s.vector,'vector',held);count(s.deformation,'deformation',held);count(s.contact,'contact');count(s.boundary_rows,'boundary rows');count(s.values,'values');count(s.balance,'balance');
   for(const f of r.fields)if(f.of_vector!==undefined&&!['magnitude','x','y'].includes(f.of_vector))fail(`${what}'s field ${f.name} is of the vector's magnitude, x or y.`);
  }
  for(const t of r.tables??[])if(!Array.isArray(t.columns)||!t.rows.every(x=>x.values.length===t.columns.length&&x.values.every(Number.isFinite)))fail(`${what}'s table ${t.title} is not numbers under its columns.`);
@@ -219,15 +301,19 @@ export function locate(mesh,p,tolerance=BARYCENTRIC_TOLERANCE){
  return null;
 }
 
-// -- masks: record.masks[name] = {nodes: one byte per node (1: no value there), note}; a field with `mask` has no value
-// at those nodes (its array holds 0 there), and a triangle with such a vertex is drawn grey and probed as no value.
+// -- masks: record.masks[name] = {nodes: one byte per node (1: no value there), triangles?: one byte per triangle, note};
+// a field with `mask` has no value at those nodes (its array holds 0 there). A mask with `triangles` draws grey and
+// probes as no value exactly the triangles it marks (a triangle can lack a value with all three vertices valued: a
+// separator one element thick between two electrodes); a mask without them (every older record) marks a triangle
+// with such a vertex, as before.
 const MASKS=new WeakMap();
 export function maskOf(record,name){
  const m=record.masks?.[name];if(!m)return null;
- if(!MASKS.has(m)){const b=bytesOf(m.nodes);MASKS.set(m,{nodes:b,note:m.note??''});}
+ if(!MASKS.has(m))MASKS.set(m,m.all?{nodes:new Uint8Array(record.mesh.node_count).fill(1),triangles:new Uint8Array(record.mesh.triangle_count).fill(1),note:m.note??''}:
+  {nodes:bytesOf(m.nodes),triangles:m.triangles===undefined?null:bytesOf(m.triangles),note:m.note??''});
  return MASKS.get(m);
 }
-const maskedTriangle=(mask,tri,t)=>!!mask&&(mask.nodes[tri[3*t]]||mask.nodes[tri[3*t+1]]||mask.nodes[tri[3*t+2]]);
+const maskedTriangle=(mask,tri,t)=>!!mask&&(mask.triangles?!!mask.triangles[t]:!!(mask.nodes[tri[3*t]]||mask.nodes[tri[3*t+1]]||mask.nodes[tri[3*t+2]]));
 export const MASK_GREY=[0xd1,0xd5,0xdb];
 
 // -- fields
@@ -249,36 +335,60 @@ export function rangeOverInstants(whole,name){
  let cache=RANGES.get(whole);if(!cache){cache=new Map();RANGES.set(whole,cache);}
  if(cache.has(name))return cache.get(name);
  let min=Infinity,max=-Infinity;
- for(let k=0;k<instantsOf(whole);k++){const r=atInstant(whole,k);({min,max}=extent(r,name,min,max));}
+ const at=whole.steps?.fields_at;
+ for(let k=0;k<instantsOf(whole);k++){if(at&&!at.includes(k))continue;const r=atInstant(whole,k);({min,max}=extent(r,name,min,max));}
  const out={min,max};cache.set(name,out);return out;
 }
 /** A field's least and largest value, the masked nodes left out (a log field: its positive values only). */
 function extent(record,name,min=Infinity,max=-Infinity){
  const f=fieldSpec(record,name),v=fieldValues(record,name),mask=f.mask?maskOf(record,f.mask):null,log=f.colour==='log';
- for(let i=0;i<v.length;i++){if(mask&&f.where!=='triangles'&&mask.nodes[i])continue;const x=v[i];if(log&&!(x>0))continue;if(x<min)min=x;if(x>max)max=x;}
+ for(let i=0;i<v.length;i++){if(mask&&f.where!=='triangles'&&mask.nodes[i])continue;const x=v[i];if(x!==x)continue;if(log&&!(x>0))continue;if(x<min)min=x;if(x>max)max=x;}
  return {min,max};
 }
 /** The drawing model of a field. At an instant of a transient record the colour range is, by default, one range over
  * every kept instant (range 'all'), or the instant's own (range 'instant'); `range` and `rangeNote` say which. A record
  * without time has its own range only (its model is as it always was). */
+/** A field's own colour range [lo, hi] (`range`, lo < hi, both finite), or null: the map then spans it at every
+ * instant, whatever the values shown. */
+/** A unit as the notes write it after a number: none for a dimensionless field ("1" or none). */
+const noteUnit=u=>u&&u!=='1'?u:'';
+const fixedRange=f=>Array.isArray(f.range)&&f.range.length===2&&f.range.every(Number.isFinite)&&f.range[0]<f.range[1]?f.range:null;
 export function fieldModel(record,name,{range='all'}={}){
  const f=fieldSpec(record,name),values=fieldValues(record,name);
  let min=Infinity,max=-Infinity;
  if(record.whole&&range==='all')({min,max}=rangeOverInstants(record.whole,name));
- else if(f.mask||f.colour==='log')({min,max}=extent(record,name));
+ else if(f.mask||f.colour==='log'||f.no_value_note!==undefined)({min,max}=extent(record,name));
  else for(const v of values){if(v<min)min=v;if(v>max)max=v;}   // a node without a value holds NaN
- if(f.range)[min,max]=f.range;else if(f.labels)[min,max]=[0,f.labels.length-1];   // the record's fixed ends
+ if(!fixedRange(f)&&f.labels)[min,max]=[0,f.labels.length-1];   // a field of labels (the regions): its ends
  // flat: a range of at most FLAT_OF_SCALE of the scale; zero when its size is that small too (a flow's u_y), else
  // uniform at its value (a doping that is the same everywhere): drawn in one colour either way
- const flat=Number.isFinite(f.scale)&&f.scale>=0&&max-min<=FLAT_OF_SCALE*f.scale;
+ const fixed=fixedRange(f);if(fixed)[min,max]=fixed;   // a field's own colour range (a fraction: 0 to 1)
+ const flat=!fixed&&Number.isFinite(min)&&Number.isFinite(f.scale)&&f.scale>=0&&max-min<=FLAT_OF_SCALE*f.scale;   // no value at all: not flat
  const size=Math.max(Math.abs(min),Math.abs(max)),zero=flat&&size<=FLAT_OF_SCALE*f.scale;
  const out={name,title:f.title,unit:f.unit,where:f.where,values,min,max,note:f.note??'',flat,zero,ramp:f.ramp??null,labels:f.labels??null,part:f.part??null,
+  ...(f.absent?{absent:true,absentNote:f.absent_note??words('last_step_only',{field:f.title})}:{}),
   flatNote:!flat?'':zero?words(f.part?'flat_part':'flat_field',{field:f.title,size:sig(size,2),unit:f.unit}):words('uniform_field',{field:f.title,value:sig(max),unit:f.unit})};
- if(record.whole){out.range=range==='all'?'all':'instant';const swept=!!record.whole.sweep;
-  out.rangeNote=words(out.range==='all'?(swept?'range_note_all_points':'range_note_all'):(swept?'range_note_point':'range_note_instant'),{n:instantsOf(record.whole),min:sig(min),max:sig(max),unit:f.unit}).trim();}
+ if(fixed){out.range='fixed';out.rangeNote=words('range_note_fixed',{min:sig(min),max:sig(max),unit:noteUnit(f.unit)}).trim();}
+ else if(record.whole){out.range=range==='all'?'all':'instant';const axis=axisOf(record.whole);
+  out.rangeNote=words(out.range==='all'?{sweep:'range_note_all_points',path:'range_note_all_steps',frequency:'range_note_all_frequencies'}[axis]??'range_note_all':{sweep:'range_note_point',path:'range_note_step',frequency:'range_note_frequency'}[axis]??'range_note_instant',{n:instantsOf(record.whole),min:sig(min),max:sig(max),unit:noteUnit(f.unit)}).trim();}
+ if(f.no_value_note!==undefined&&values.some(x=>x!==x))out.noValueNote=f.no_value_note;   // S16: grey where NaN
  if(f.colour==='log'){out.log=true;out.floor=f.floor;out.logNote=words('log_note',{floor:sig(f.floor),unit:f.unit});}
  if(f.mask){const m=maskOf(record,f.mask);out.mask=m;out.maskNote=m?.note??'';}
  return out;
+}
+/** S17: a P2 field at barycentric lam in triangle t, linear on the sub-triangle of the four (cut at the edge
+ * midpoints) that holds it, so it is exact at the six nodes; mids are the triangle's midpoint values' indices
+ * (edges a–b, b–c, c–a). */
+export function p2Mids(mesh,t){
+ const {tri,n,edgeIndex}=mesh,a=tri[3*t],b=tri[3*t+1],c=tri[3*t+2],mid=(i,j)=>n+edgeIndex.get(i<j?i*n+j:j*n+i);
+ return [mid(a,b),mid(b,c),mid(c,a)];
+}
+export function p2Value(v,tri,t,mids,[l1,l2,l3]){
+ const va=v[tri[3*t]],vb=v[tri[3*t+1]],vc=v[tri[3*t+2]],ab=v[mids[0]],bc=v[mids[1]],ca=v[mids[2]];
+ if(l1>=0.5)return va*(2*l1-1)+ab*(2*l2)+ca*(2*l3);
+ if(l2>=0.5)return vb*(2*l2-1)+ab*(2*l1)+bc*(2*l3);
+ if(l3>=0.5)return vc*(2*l3-1)+bc*(2*l2)+ca*(2*l1);
+ return ab*(1-2*l3)+bc*(1-2*l1)+ca*(1-2*l2);
 }
 /** A field's value at p: linear in a triangle for a nodal field, the triangle's value otherwise; null outside. */
 export function fieldAt(record,name,p,hit=null){
@@ -287,7 +397,104 @@ export function fieldAt(record,name,p,hit=null){
  if(f.mask&&maskedTriangle(maskOf(record,f.mask),mesh.tri,h.t))return NaN;   // no value there (the probe says so)
  if(f.part&&!mesh.parts[f.part][h.t])return null;
  if(f.where==='triangles')return v[h.t];
+ if(f.interpolation==='p2')return p2Value(v,mesh.tri,h.t,p2Mids(mesh,h.t),h.lam);
  const {tri}=mesh;return h.lam[0]*v[tri[3*h.t]]+h.lam[1]*v[tri[3*h.t+1]]+h.lam[2]*v[tri[3*h.t+2]];
+}
+// -- the deformed shape (S10): a record's `deformation` {title, unit, values: x and y at each node} (a displacement at
+// the nodes; per step in steps.deformation) draws the mesh's outline at x + s·u over the undeformed outline. A
+// displacement is not a velocity: such a record has no vector field, so no arrows and no streamlines.
+const DEFORMATIONS=new WeakMap();
+export function deformationOf(record){
+ const d=record?.deformation;if(!d)return null;
+ if(!DEFORMATIONS.has(d))DEFORMATIONS.set(d,f32(d.values));return DEFORMATIONS.get(d);
+}
+export const DEFORMATION_SHARE=0.05;   // the starting scale draws the largest |u| at this share of the domain's size
+/** The starting scale s: the largest |u| over every kept step drawn at 5% of the domain's size (1 when u is 0). */
+export function deformationScale(record){
+ const whole=record.whole??record,n=instantsOf(whole),d=meshOf(whole).domain;
+ const size=Math.max(d.xmax-d.xmin,d.ymax-d.ymin);let big=0;
+ for(const r of n?Array.from({length:n},(_,k)=>atInstant(whole,k)):[whole]){const u=deformationOf(r);if(!u)continue;
+  for(let i=0;i<u.length;i+=2)big=Math.max(big,Math.hypot(u[i],u[i+1]));}
+ return big>0?DEFORMATION_SHARE*size/big:1;
+}
+/** A node's position drawn at scale s: x + s·u. */
+export function deformedAt(record,node,s){
+ const {xy}=meshOf(record),u=deformationOf(record);
+ return u?[xy[2*node]+s*u[2*node],xy[2*node+1]+s*u[2*node+1]]:[xy[2*node],xy[2*node+1]];
+}
+/** The outline: each boundary segment undeformed and at x + s·u, as [[a, b]...] pairs of points. */
+export function outlineOf(record,s){
+ const mesh=meshOf(record),{xy}=mesh;
+ return {undeformed:mesh.segments.map(([i,j])=>[[xy[2*i],xy[2*i+1]],[xy[2*j],xy[2*j+1]]]),
+  deformed:deformationOf(record)?mesh.segments.map(([i,j])=>[deformedAt(record,i,s),deformedAt(record,j,s)]):null};
+}
+/** The displacement at p (linear in its triangle), or null outside. */
+export function deformationAt(record,p,hit=null){
+ const u=deformationOf(record);if(!u)return null;
+ const mesh=meshOf(record),h=hit??locate(mesh,p);if(!h)return null;
+ const {tri}=mesh,[a,b,c]=[tri[3*h.t],tri[3*h.t+1],tri[3*h.t+2]];
+ return [h.lam[0]*u[2*a]+h.lam[1]*u[2*b]+h.lam[2]*u[2*c],h.lam[0]*u[2*a+1]+h.lam[1]*u[2*b+1]+h.lam[2]*u[2*c+1]];
+}
+// -- contact surfaces (S11, S12): record.contact {pairs: [{name, friction, nodes (the slave nodes in surface order,
+// chain after chain), chains (each chain's node count), values: {pressure, gap, tangential (with friction), state,
+// paired}}]} (per step in steps.contact: each pair's values). state: 0 open; frictionless 1 in contact; with friction
+// 1 stick, 2 slip. A node not paired with its master is unpaired, whatever its state.
+const CONTACT_KEYS=['pressure','gap','state','paired'];
+function checkContact(r,what){
+ const c=r.contact,n=r.mesh.node_count;
+ if(!Array.isArray(c.pairs))fail(`${what}'s contact gives its pairs.`);
+ for(const p of c.pairs){
+  const nodes=u32(p.nodes),total=Array.isArray(p.chains)?p.chains.reduce((a,b)=>a+b,0):-1;
+  if(!(typeof p.name==='string')||total!==nodes.length||!p.chains.every(x=>Number.isInteger(x)&&x>0))fail(`${what}'s contact pair ${p.name} gives its nodes and its chains' node counts, which add up to them.`);
+  if(nodes.some(v=>v>=n))fail(`${what}'s contact pair ${p.name} names a node the mesh does not have.`);
+  for(const key of [...CONTACT_KEYS,...(p.friction?['tangential']:[])]){
+   const v=p.values?.[key],len=v===undefined?-1:(key==='state'||key==='paired'?bytesOf(v).length:f64(v).length);
+   if(len!==nodes.length)fail(`${what}'s contact pair ${p.name} gives ${key} at each of its ${nodes.length} nodes.`);}
+  const state=bytesOf(p.values.state),paired=bytesOf(p.values.paired),top=p.friction?2:1;
+  if(state.some(v=>v>top))fail(`${what}'s contact pair ${p.name} gives each node's state as 0 (open) or ${p.friction?'1 (stick) or 2 (slip)':'1 (in contact)'}.`);
+  if(paired.some(v=>v>1))fail(`${what}'s contact pair ${p.name} gives each node as paired (1) or not (0).`);
+ }
+}
+const CONTACTS=new WeakMap();
+function pairValues(p){
+ if(!CONTACTS.has(p.values)){const v=p.values;
+  CONTACTS.set(p.values,{pressure:f64(v.pressure),gap:f64(v.gap),tangential:v.tangential?f64(v.tangential):null,state:bytesOf(v.state),paired:bytesOf(v.paired)});}
+ return CONTACTS.get(p.values);
+}
+/** A slave node's mark (S12): 'unpaired' (a cross), 'open' (a hollow circle), 'contact' (frictionless, a filled
+ * circle), 'stick' (a filled square) or 'slip' (a filled triangle). */
+export const markOf=(friction,state,paired)=>!paired?'unpaired':state===0?'open':!friction?'contact':state===1?'stick':state===2?'slip':fail(`A contact state is 0, 1 or 2, not ${state}.`);
+export const MARK_SHAPES=Object.freeze({open:'hollow circle',contact:'filled circle',stick:'filled square',slip:'filled triangle',unpaired:'cross'});
+/** The profile of one pair at the shown step (S11): per chain, its nodes in surface order with the arc length s from
+ * the chain's first node (m, along the undeformed surface), the pressure, the gap, with friction the tangential
+ * traction, and each node's mark; the counts of each mark; the largest pressure (the pair's own numbers). */
+export function profileOf(record,name){
+ const p=record.contact?.pairs?.find(x=>x.name===name)??fail(`No contact pair ${JSON.stringify(name)}.`);
+ const {xy}=meshOf(record),nodes=u32(p.nodes),v=pairValues(p),chains=[];let at=0,max=0;
+ const counts={open:0,contact:0,stick:0,slip:0,unpaired:0};
+ for(const length of p.chains){
+  const points=[];let s=0;
+  for(let i=at;i<at+length;i++){
+   const node=nodes[i];if(i>at){const a=nodes[i-1];s+=Math.hypot(xy[2*node]-xy[2*a],xy[2*node+1]-xy[2*a+1]);}
+   const mark=markOf(!!p.friction,v.state[i],v.paired[i]);counts[mark]++;
+   if(v.pressure[i]>max)max=v.pressure[i];
+   points.push({node,s,pressure:v.pressure[i],gap:v.gap[i],...(v.tangential?{traction:v.tangential[i]}:{}),mark});
+  }
+  chains.push({points});at+=length;
+ }
+ return {name,friction:!!p.friction,chains,counts,maxPressure:max};
+}
+/** The legend of a pair's marks at the shown step: "top: open 3, stick 5, slip 2, unpaired 1". */
+export function marksLegend(record,name){
+ const {counts,friction}=profileOf(record,name);
+ const keys=['open',...(friction?['stick','slip']:['contact']),'unpaired'];
+ return words('marks_legend',{pair:name,counts:keys.map(k=>`${W[`mark_${k}`]} ${counts[k]}`).join(', ')});
+}
+/** Every slave node's mark on the map (S12), at its drawn position x + s·u. */
+export function marksOf(record,s){
+ const out=[];for(const p of record.contact?.pairs??[]){const nodes=u32(p.nodes),v=pairValues(p);
+  for(let i=0;i<nodes.length;i++)out.push({pair:p.name,node:nodes[i],at:deformedAt(record,nodes[i],s),mark:markOf(!!p.friction,v.state[i],v.paired[i])});}
+ return out;
 }
 export function requireVector(record){
  if(!record.vector)fail(words('no_vector',{fields:record.fields.map(f=>f.name).join(', ')}));
@@ -315,7 +522,9 @@ export function vectorAt(record,p,hit=null){
 // (base64 as the field's values), steps.vector, steps.boundary_rows and steps.values. Its top-level fields, vector,
 // boundary rows and values are the last instant's, so a reader without time shows the run's end. A field with
 // `of_vector` ('magnitude', 'x' or 'y') is computed from the vector at the instant and stores no steps.
-export const instantsOf=record=>Array.isArray(record?.sweep?.points)?record.sweep.points.length:Array.isArray(record?.time?.values)?record.time.values.length:0;
+export const instantsOf=record=>Array.isArray(record?.sweep?.points)?record.sweep.points.length:Array.isArray(record?.path?.points)?record.path.points.length:Array.isArray(record?.frequency?.values)?record.frequency.values.length:Array.isArray(record?.time?.values)?record.time.values.length:0;
+/** The record's axis: 'sweep', 'path' (a load path, S13), 'frequency' (S15), 'time', or null for a record of one state. */
+export const axisOf=record=>record?.sweep?'sweep':record?.path?'path':record?.frequency?'frequency':Array.isArray(record?.time?.values)?'time':null;
 const INSTANTS=new WeakMap();
 function ofVector(vector,which){
  const v=f32(vector.values),m=v.length/2,out=new Float32Array(m);
@@ -330,18 +539,45 @@ export function atInstant(record,k){
  let cache=INSTANTS.get(record);if(!cache){cache=new Map();INSTANTS.set(record,cache);}
  if(cache.has(k))return cache.get(k);
  const s=record.steps??{};
- const vector=record.vector&&s.vector?{...record.vector,values:s.vector[k]}:record.vector;
- const fields=record.fields.map(f=>f.of_vector&&vector&&s.vector?{...f,values:undefined,array:ofVector(vector,f.of_vector)}:
-  s.fields?.[f.name]?{...f,values:s.fields[f.name][k]}:f);
+ // steps.fields_at: at an instant without fields the map is empty (no paint, no probe value, no arrows, no
+ // deformation); its rows, values and balance are still the instant's own
+ const at=s.fields_at,j=at?at.indexOf(k):k;
+ if(j<0){const note=words(`fields_not_kept_${axisOf(record)}`);
+  const fields=record.fields.map(f=>({...f,absent:true,absent_note:note}));
+  const boundary=record.boundary&&s.boundary_rows?{...record.boundary,rows:s.boundary_rows[k]}:record.boundary;
+  const contact=record.contact&&s.contact?{...record.contact,pairs:record.contact.pairs.map((p,i)=>({...p,values:s.contact[k][i]}))}:record.contact;
+  const out={...record,fields,vector:null,boundary,values:s.values?s.values[k]:record.values,instant:k,fieldsKept:false,...(contact?{contact}:{})};
+  delete out.deformation;if(s.balance)out.balance=s.balance[k];
+  Object.defineProperty(out,'whole',{value:record,enumerable:false});cache.set(k,out);return out;}
+ const vector=record.vector&&s.vector?{...record.vector,values:s.vector[j]}:record.vector;
+ // a field may have no value at some instants (no_value_at: a transient potential's start at t = 0): it is drawn grey
+ // and probed as no value there, through a mask over everything, and left out of the range over instants
+ const none={},fields=record.fields.map(f=>{const g=f.of_vector&&vector&&s.vector?{...f,values:undefined,array:ofVector(vector,f.of_vector)}:
+  s.fields?.[f.name]?{...f,values:s.fields[f.name][j]}:f.last_step_only&&k<n-1?{...f,absent:true}:f;   // S14: given at the last step only
+  if(!f.no_value_at?.includes(k))return g;const name=`no_value:${f.name}`;none[name]={all:true,note:f.no_value_note??''};return {...g,mask:name};});
  const boundary=record.boundary&&s.boundary_rows?{...record.boundary,rows:s.boundary_rows[k]}:record.boundary;
- const out={...record,fields,vector,boundary,values:s.values?s.values[k]:record.values,instant:k};
+ const contact=record.contact&&s.contact?{...record.contact,pairs:record.contact.pairs.map((p,i)=>({...p,values:s.contact[k][i]}))}:record.contact;
+ const deformation=record.deformation&&s.deformation?{...record.deformation,values:s.deformation[j]}:record.deformation;
+ const out={...record,fields,vector,boundary,values:s.values?s.values[k]:record.values,instant:k,...(deformation?{deformation}:{}),...(contact?{contact}:{}),
+  ...(Object.keys(none).length?{masks:{...record.masks,...none}}:{})};
  if(s.balance)out.balance=s.balance[k];
  Object.defineProperty(out,'whole',{value:record,enumerable:false});   // the whole run, for its range over instants
  cache.set(k,out);return out;
 }
 /** The words of instant k: "t = … unit (instant k+1 of n)". */
 /** "fields kept at N of M instants …" when a transient record kept fewer instants than its run has (time.of); else ''. */
-export const keptText=record=>{const n=instantsOf(record),m=(record?.sweep??record?.time)?.of;return n&&Number.isInteger(m)&&m>n?words(record.sweep?'kept_points':'kept_instants',{n,m}):'';};
+export const keptText=record=>{const at=record?.steps?.fields_at;
+ if(Array.isArray(at)&&at.length<instantsOf(record))return words(`fields_at_${axisOf(record)}`,{n:at.length,m:instantsOf(record)});
+ const n=instantsOf(record),m=(record?.sweep??record?.path??record?.frequency??record?.time)?.of;return n&&Number.isInteger(m)&&m>n?words(record.sweep?'kept_points':record.path?'kept_steps':record.frequency?'kept_frequencies':'kept_instants',{n,m}):'';};
+/** The words of a load path's step (S13): "step k of K: load factor f; top moved (x, y) mm" (k the run's own step
+ * number, K its steps; a translation in m shown in mm). */
+export function pathText(record,k){
+ const p=record.path.points[k],m=record.path.of??record.path.points.length;
+ const moved=Object.entries(p.translations??{}).map(([pair,[x,y]])=>words('path_moved',{pair,x:sig(x*1e3),y:sig(y*1e3)}));
+ return [words('path_label',{k:p.index,m,f:sig(p.load_factor)}),...moved].join('; ');
+}
+/** The words of a frequency (S15): "f = 500 Hz (frequency 2 of 4)". */
+export const frequencyText=(record,k)=>words('frequency_label',{f:sig(record.frequency.values[k]),unit:record.frequency.unit,k:k+1,n:instantsOf(record)});
 /** The words of a sweep's point: "equilibrium (every contact at 0 V)" or "bias point k of m: anode 0.4 V, cathode 0 V"
  * (k the run's own point number, m its bias points). */
 export function pointText(record,k){
@@ -349,7 +585,30 @@ export function pointText(record,k){
  const voltages=Object.entries(p.voltages).map(([c,v])=>`${c} ${sig(v)} V`).join(', ');
  return words('sweep_label',{k:p.index,m:(record.sweep.of??record.sweep.points.length)-1,voltages});
 }
-export const instantText=(record,k)=>record.sweep?pointText(record,k):words('time_label',{t:sig(record.time.values[k]),unit:record.time.unit,k:k+1,n:instantsOf(record)});
+/** The seed and clear words of the streamline controls: the adapter's label of its lines (flow in time: instantaneous
+ * streamlines) when it gives one for the document, else the shell's own words. */
+export function streamlineWords(adapter,doc){
+ const label=typeof adapter?.streamlineLabel==='function'?adapter.streamlineLabel(doc):null;
+ return label?{seed:words('click_seed_label',{label}),clear:words('clear_label',{label})}:{seed:W.click_seed,clear:W.clear_streamlines};
+}
+/** The words of a running run's progress (its status's `progress` and `elapsed_seconds`): the time reached of the
+ * end time, the steps accepted and rejected, the seconds so far; '' when the status has none. */
+export function progressText(status){
+ const p=status?.progress;if(!p||!Number.isFinite(p.time))return '';
+ const vars={t:sig(p.time,3),end:sig(p.end_time,3),accepted:p.accepted_steps??0,rejected:p.rejected_steps??0,seconds:sig(status.elapsed_seconds??0,2)};
+ return words(Number.isFinite(p.end_time)?'progress':'progress_open',vars);
+}
+/** The shown instant k's place on the record's axis, {value, unit}: a run in time its t, a load path its load factor
+ * (unit "1"), a frequency axis its frequency; null for a bias sweep (its history marks the point itself) or no axis.
+ * The history's marker and its "from the shown instant" range use it. */
+export function axisAt(record,k){
+ if(!Number.isInteger(k)||k<0)return null;
+ if(Array.isArray(record?.time?.values))return k<record.time.values.length?{value:record.time.values[k],unit:record.time.unit}:null;
+ if(Array.isArray(record?.path?.points))return k<record.path.points.length?{value:record.path.points[k].load_factor,unit:'1'}:null;
+ if(Array.isArray(record?.frequency?.values))return k<record.frequency.values.length?{value:record.frequency.values[k],unit:record.frequency.unit}:null;
+ return null;
+}
+export const instantText=(record,k)=>record.sweep?pointText(record,k):record.path?pathText(record,k):record.frequency?frequencyText(record,k):words('time_label',{t:sig(record.time.values[k]),unit:record.time.unit,k:k+1,n:instantsOf(record)});
 /** A sweep that stopped (a refusal's `stopped`: the failed point's number and voltages, the last converged point's,
  * the bias points, the contact that moved most and whether it is a gate): what failed, the last converged voltages and
  * one next step, in the sweep's direction (a sweep towards negative voltages ends at or above the last converged one). */
@@ -455,10 +714,13 @@ export function probeAt(record,field,p){
 }
 export function probeText(record,field,p){
  const r=probeAt(record,field,p);if(!r)return W.outside;
+ if(fieldSpec(record,field).absent){const c=record.mesh.coordinates||['x','y'];
+  return `${fieldSpec(record,field).absent_note??words('last_step_only',{field:r.field})} (${words('probe_at',{x:c[0],xv:sig(p[0],4),y:c[1],yv:sig(p[1],4)})})`;}
  if(r.value===null)return words('no_value',{field:r.field});
  if(Number.isNaN(r.value)){const f=fieldSpec(record,field),c=record.mesh.coordinates||['x','y'];
-  return `${r.field}: ${words('masked',{note:maskOf(record,f.mask)?.note??''})} at ${c[0]} = ${sig(p[0],4)} m, ${c[1]} = ${sig(p[1],4)} m`;}
- const v=r.vector?`; ${record.vector.title} = (${sig(r.vector[0])}, ${sig(r.vector[1])}) ${record.vector.unit}`:'';
+  return `${r.field}: ${words('masked',{note:maskOf(record,f.mask)?.note??f.no_value_note??''})} at ${c[0]} = ${sig(p[0],4)} m, ${c[1]} = ${sig(p[1],4)} m`;}
+ const d=deformationAt(record,p),du=d?`; ${words('deformation_probe',{title:record.deformation.title,x:sig(d[0]),y:sig(d[1]),unit:record.deformation.unit})}`:'';
+ const v=(r.vector?`; ${record.vector.title} = (${sig(r.vector[0])}, ${sig(r.vector[1])}) ${record.vector.unit}`:'')+du;
  const c=record.mesh.coordinates||['x','y'];
  return `${r.field} = ${r.label??`${sig(r.value)}${r.unit?` ${r.unit}`:''}`}${v} at ${c[0]} = ${sig(p[0],4)} m, ${c[1]} = ${sig(p[1],4)} m`;
 }
@@ -491,6 +753,13 @@ export function boundaryTable(record){
 export function balanceText(record){
  const b=record.balance;if(!b)return '';
  const unit=b.unit.replace('^2','²').replace('^3','³');
+ if(b.what==='force'){const v=x=>Array.isArray(x)?`(${x.map(c=>shown(c)).join(', ')})`:shown(x);
+  return words('balance_force',{applied:v(b.applied),reaction:v(b.reaction),imbalance:v(b.imbalance),unit});}
+ if(b.what==='power')return words('balance_power',{input:shown(b.input),viscous:shown(b.viscous),thermal:shown(b.thermal),
+  absorbed:shown(b.absorbed),porous:b.porous===null||b.porous===undefined?'':words('balance_power_porous',{porous:shown(b.porous)}),
+  plates:b.plates===null||b.plates===undefined?'':words('balance_power_plates',{plates:shown(b.plates)}),unit,screens:b.screens===null||b.screens===undefined?'':words('balance_power_screens',{screens:shown(b.screens)}),ratio:shown(b.ratio,3)})
+  +(Number.isFinite(b.bound)?words(b.ratio<=b.bound?'balance_power_ok':'balance_power_off',{bound:shown(b.bound,3)}):'');   // S19
+ if(b.what==='charge')return words('balance_charge',{sum:shown(b.sum,3),unit,ratio:shown(b.ratio,3)});
  if(b.what==='current')return words('balance_current',{imbalance:shown(b.imbalance,3),bound:shown(b.bound,3),unit});
  if(b.what==='energy')return words('balance_energy',{source:shown(b.source),conductive:shown(b.conductive_in),
   enthalpy:shown(b.enthalpy_outflow),sum:shown(b.sum),unit,ratio:shown(b.ratio,3)});
@@ -510,8 +779,11 @@ export const valueRows=record=>(record.values||[]).filter(([label])=>!(label==='
  * time ({x: {values, unit}, series: [{name, values}]}): each series as [[t, value]...]. */
 export function historyOf(record){
  const h=record.history;if(!h)return null;
+ if(Array.isArray(h))return h.length?historyOf({history:h[0]}):null;   // S20: a list of histories, the first (historiesOf: all)
  if(h.form==='iv')return ivOf(h);
- if(Array.isArray(h.series))return {title:h.title,log:!!h.log,unit:h.unit??'',x:{unit:h.x.unit},
+ if(h.form==='spectrum')return spectrumOf(h);
+ if(Array.isArray(h.series))return {title:h.title,log:!!h.log,unit:h.unit??'',
+  x:{unit:h.x.unit,...(typeof h.x.title==='string'?{title:h.x.title}:{}),...(Array.isArray(h.x.at)?{at:h.x.at}:{})},
   series:h.series.map(s=>({name:s.name,points:s.values.map((v,i)=>[h.x.values[i],v])}))};
  return {title:h.title,log:!!h.log,points:h.values.map((v,i)=>[i+(h.start??1),v])};
 }
@@ -521,11 +793,58 @@ const entryText=v=>v!==0&&(Math.abs(v)>=1e6||Math.abs(v)<1e-3)?v.toExponential(5
 export const tablesOf=record=>(record.tables??[]).map(t=>({title:`${t.title} (${t.unit})`,head:[W.component,...t.columns],
  rows:t.rows.map(r=>[r.name,...r.values.map(entryText)]),note:t.note??''}));
 
+/** S18: a history over frequency (history.form 'spectrum'): x the frequencies, one series per row with its own unit,
+ * a null a gap; the x axis is logarithmic when the frequencies span more than one decade. */
+export function spectrumOf(h){
+ const x=h.x.values,lo=Math.min(...x),hi=Math.max(...x);
+ return {form:'spectrum',title:h.title,x:{values:x,unit:h.x.unit,label:h.x.label??W.frequency,log:lo>0&&hi/lo>10},
+  series:h.series.map(s=>({name:s.name,unit:s.unit??'',points:s.values.map((v,i)=>[x[i],v===null||v===undefined?null:v])}))};
+}
+
+/** Where a history marks the shown instant k: its own x of each kept instant (`x.at`: a load–displacement curve's
+ * displacement at each kept step) when it gives one, else the instant's place on the record's axis; null for none. */
+export function historyMarkAt(h,record,k){
+ if(Array.isArray(h?.x?.at))return Number.isInteger(k)&&Number.isFinite(h.x.at[k])?h.x.at[k]:null;
+ return axisAt(record,k)?.value??null;
+}
+/** Every history of the record (S20): a record's `history` is one history, or a list of them (series against time,
+ * each with its own title and unit, drawn one under the other); [] when there is none. */
+export function historiesOf(record){
+ const h=record?.history;if(!h)return [];
+ return (Array.isArray(h)?h:[h]).map(x=>historyOf({history:x})).filter(Boolean);
+}
 /** The current–voltage history (history.form 'iv'): per contact, its points [x, I, scale, below] at every point of
  * the run. The log axis's range comes from the points above their rounding scale only (|I| > scale and not flagged
  * below); a point at or below it is drawn grey at the bottom edge, at its x. A contact whose current is exactly 0 at
  * every point (a gate) is not drawn and the legend says so; when no point of any contact is above its scale, there
  * is no curve, only the sentence. */
+// -- isolines (S21): record.isolines = [{field, value, title}]: the line where a node field equals the value (a melt
+// front: the liquid fraction at 0.5), computed here from the field at the shown instant. Linear on each triangle: a
+// vertex at or above the value is above it; an edge whose ends differ crosses at the interpolated point, so a
+// triangle the line passes through gives one segment. A masked triangle gives none.
+export const isolinesOf=record=>Array.isArray(record?.isolines)?record.isolines:[];
+export function isolineSegments(record,field,level){
+ const mesh=meshOf(record),f=fieldSpec(record,field),v=fieldValues(record,field),mask=f.mask?maskOf(record,f.mask):null;
+ const {xy,tri,n,nt}=mesh,segments=[];let length=0,above=0,below=0;
+ const up=new Uint8Array(n);for(let i=0;i<n;i++){up[i]=v[i]>=level?1:0;if(!mask?.nodes[i]){if(up[i])above++;else below++;}}
+ for(let t=0;t<nt;t++){
+  if(maskedTriangle(mask,tri,t))continue;
+  const p=[tri[3*t],tri[3*t+1],tri[3*t+2]];
+  if(up[p[0]]===up[p[1]]&&up[p[1]]===up[p[2]])continue;
+  const ends=[];
+  for(const [a,b] of [[0,1],[1,2],[2,0]])if(up[p[a]]!==up[p[b]]){const i=p[a],j=p[b],s=(level-v[i])/(v[j]-v[i]);
+   ends.push([xy[2*i]+s*(xy[2*j]-xy[2*i]),xy[2*i+1]+s*(xy[2*j+1]-xy[2*i+1])]);}
+  segments.push(ends);length+=Math.hypot(ends[1][0]-ends[0][0],ends[1][1]-ends[0][1]);
+ }
+ return {segments,length,above,below};
+}
+/** The words of an isoline: "melt front: f = 0.5" or, with no crossing, that the field is above (or below) the value
+ * everywhere at this instant. */
+export function isolineText(record,spec){
+ const f=fieldSpec(record,spec.field),{segments,above}=isolineSegments(record,spec.field,spec.value),unit=f.unit?` ${f.unit}`:'';
+ const args={name:spec.title,field:f.title??f.name,level:sig(spec.value),unit};
+ return segments.length?words('isoline',args):words(above?'isoline_above':'isoline_below',args);
+}
 export function ivOf(h){
  const x=h.x.values,series=h.series.map(s=>({name:s.name,zero:s.values.every(v=>v===0),
   points:s.values.map((v,i)=>({x:x[i],i,current:v,scale:s.rounding[i],below:s.below[i]===true}))}));
@@ -603,11 +922,13 @@ export function colourOf(v,min,max,ramp=null){
  * sample (a Float64Array of width × height), also the value painted at each pixel. */
 export function paintField(image,record,name,transform,{min=null,max=null,sample=null,range='all'}={}){
  const mesh=meshOf(record),model=fieldModel(record,name,{range}),{xy,tri,nt}=mesh;
+ if(model.absent)return 0;            // S14: a field given at the last step only is not drawn at another step
  const log=!!model.log,map=log?x=>Math.log10(Math.max(x,model.floor)):x=>x;   // a log field: by log10 of max(value, floor)
  const lo=model.flat?-1:map(min??model.min),hi=model.flat?1:map(max??model.max);   // flat: every value is the middle colour
- const nodal=model.where!=='triangles',v=model.values,mask=model.mask??null,on=model.part?mesh.parts[model.part]:null;let painted=0;
+ const nodal=model.where!=='triangles',v=model.values,mask=model.mask??null,p2=fieldSpec(record,name).interpolation==='p2',on=model.part?mesh.parts[model.part]:null;let painted=0;
  for(let t=0;t<nt;t++){
   if(on&&!on[t])continue;
+  const mids=p2?p2Mids(mesh,t):null;
   const s=[0,1,2].map(k=>transform.toScreen([xy[2*tri[3*t+k]],xy[2*tri[3*t+k]+1]]));
   const x0=Math.max(0,Math.floor(Math.min(s[0][0],s[1][0],s[2][0]))),x1=Math.min(image.width-1,Math.ceil(Math.max(s[0][0],s[1][0],s[2][0])));
   const y0=Math.max(0,Math.floor(Math.min(s[0][1],s[1][1],s[2][1]))),y1=Math.min(image.height-1,Math.ceil(Math.max(s[0][1],s[1][1],s[2][1])));
@@ -618,8 +939,9 @@ export function paintField(image,record,name,transform,{min=null,max=null,sample
    if(l1<0||l2<0||l3<0)continue;
    if(maskedTriangle(mask,tri,t)){const o=4*(py*image.width+px);if(sample)sample[py*image.width+px]=NaN;
     image.data[o]=MASK_GREY[0];image.data[o+1]=MASK_GREY[1];image.data[o+2]=MASK_GREY[2];image.data[o+3]=255;painted++;continue;}
-   const value=nodal?l1*v[tri[3*t]]+l2*v[tri[3*t+1]]+l3*v[tri[3*t+2]]:v[t];
+   const value=p2?p2Value(v,tri,t,mids,[l1,l2,l3]):nodal?l1*v[tri[3*t]]+l2*v[tri[3*t+1]]+l3*v[tri[3*t+2]]:v[t];
    if(sample)sample[py*image.width+px]=value;
+   if(value!==value){const o=4*(py*image.width+px);image.data[o]=MASK_GREY[0];image.data[o+1]=MASK_GREY[1];image.data[o+2]=MASK_GREY[2];image.data[o+3]=255;painted++;continue;}   // S16: no value
    const [r,g,b]=colourOf(model.flat?0:map(value),lo,hi,model.ramp),o=4*(py*image.width+px);
    image.data[o]=r;image.data[o+1]=g;image.data[o+2]=b;image.data[o+3]=255;painted++;
   }

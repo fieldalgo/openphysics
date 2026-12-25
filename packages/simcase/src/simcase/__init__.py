@@ -62,6 +62,10 @@ __all__ = ["Document", "DocumentError", "FORMAT", "examples", "__version__",
            "solve_explicit_dynamics3d", "check_explicit_dynamics3d", "solve_phase_field_fracture3d", "check_phase_field_fracture3d",
            "build_moving_conductor3d_mesh", "solve_moving_conductor3d",
            "band_average", "band_frequencies",
+           "electrochemistry2d_mesh", "solve_electrochemistry2d",
+           "contact2d_mesh", "solve_contact2d_meshed",
+           "thermoviscous2d_mesh", "solve_thermoviscous2d",
+           "transient_flow2d_mesh", "solve_transient_flow2d",
            "providers", "multiphysics", "registry", "result_types", "slots", "sweep_point", "sweep_values", "export",
            "frame_model", "frame_member_axes",
            "optimize", "OptimizationResult", "OptimizationError",
@@ -183,7 +187,7 @@ def _import_runner() -> None:
     from .mechanics_nonlinear3d import check_contact3d, contact3d_supports, solve_contact3d
     from .mechanics_nonlinear3d import (check_finite_strain_plasticity3d, finite_strain_plasticity3d_supports,
                                         solve_finite_strain_plasticity3d)
-    from .mechanics_contact2d import solve_contact2d
+    from .mechanics_contact2d import contact2d_mesh, solve_contact2d, solve_contact2d_meshed
     from .mechanics_explicit3d import check_explicit_dynamics3d, solve_explicit_dynamics3d
     from .mechanics_fracture3d import check_phase_field_fracture3d, solve_phase_field_fracture3d
     from .mechanics_frame import build_model as frame_model, frame_member_axes
@@ -203,6 +207,8 @@ def _import_runner() -> None:
     from .richards2d import richards2d_mesh, solve_richards2d
     from .semiconductor2d import semiconductor2d_mesh, solve_semiconductor2d
     from ._acoustic_bands import band_average, band_frequencies
+    from .electrochemistry2d import electrochemistry2d_mesh, solve_electrochemistry2d
+    from .acoustics_thermoviscous2d import solve_thermoviscous2d, thermoviscous2d_mesh
     from .homogenization import check_homogenization3d, solve_homogenization3d
     from .em_rotating_machine2d import machine_meshes, solve_rotating_machine2d
     from .em_transient_eddy2d import solve_transient_eddy2d, transient_eddy2d_mesh
@@ -211,6 +217,7 @@ def _import_runner() -> None:
                                                     solve_induction_heating_axisymmetric)
     from .flow2d import flow2d_mesh, solve_flow2d
     from .velocity_profile import vectors as prescribed_velocity_vectors
+    from .transient_flow import solve_transient_flow2d, transient_flow2d_mesh
     from .flow3d import check_flow3d, solve_flow3d
     from .preview import preview_mesh2d
     from .engine_warnings import solve_with_warnings
