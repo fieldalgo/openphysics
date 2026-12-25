@@ -245,7 +245,19 @@ absolute term scale (now including |H|·|u|, |shifted B| and |G|) and each
 component's imbalance within 1e-10 of the sum of its absolute storage, source,
 reaction, prescribed and convective rates plus the rounding floor of the sum, 4 eps times the
 component's sum of |M| |rate| + |K| |centered T| + |load| (with the convective and radiative terms;
-[steady 3D heat](thermal3d.md)), else the step raises.
+[steady 3D heat](thermal3d.md)), else the step raises. The floor counts at most 1e-6 of those rates; an imbalance
+within 4 eps of the convection term's own summands (|H| |u|, |shifted B| and |G| of the component) is accepted
+beyond that cap, as in [phase change](phase_change.md). A body cooled to its ambient has net rates of rounding
+size while those summands stay at h A |T_start - T_a|. The rule adds an acceptance only at net rates below about
+1e-9 of the summands, and an imbalance just above the earlier limit is still refused while heat flows. The step's
+refinement keeps the candidate of the smallest score and, among equal scores, of the smallest free residual:
+near the ambient a first solve with a uniform error (cond x eps x |T - T_start|) and its refinement can both
+score 1, and the first solve was kept. With both, bodies of steel, aluminium, copper (5 mm to 50 um), silicon
+and a casting (h L/k 1.3e-6 to 0.17) cooled for 60 to 200 time constants run through; before, they were refused
+after some 30 to 50 time constants. Other bodies, meshes and step counts are not covered by these cases. What the
+rule lets pass unseen: a lost heat within 4 eps of the convective summands, which are about 2 h A |T_start - T_a|,
+so at most about 8 eps |T_start - T_a| of body temperature per step (9e-14 K for a body started 50 K above its
+ambient). A larger loss is refused as before.
 Positive reaction injects heat. H is the linear constant-capacity sensible
 content with a chosen zero at0K, not a universal absolute enthalpy model.
 V is a quadratic functional, **not stored heat**. For homogeneous zero
