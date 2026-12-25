@@ -113,7 +113,8 @@ def compare(coarse_points, coarse, fine_points, fine, fine_triangles, *, same=No
 
 def areas(mesh) -> np.ndarray:
     """(T,) the areas of a shell mesh's triangles."""
-    return _areas(np.asarray(mesh.nodes, dtype=float), np.asarray(mesh.triangles))
+    a, b, c = np.asarray(mesh.nodes, dtype=float)[np.asarray(mesh.triangles)].transpose(1, 0, 2)
+    return np.linalg.norm(np.cross(b - a, c - a), axis=1) / 2.0
 
 
 def rounding_floor(mesh, inputs: dict) -> float:
