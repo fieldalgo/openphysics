@@ -23,10 +23,12 @@ test('each shipped document opens on the page that runs its type, any other in t
   'mechanics.plate2d':'plates-shells','mechanics.shell3d':'plates-shells','mechanics.shell_large_displacement3d':'plates-shells','flow.stokes2d':'physics2d','flow.navier_stokes2d':'physics2d',
   'mechanics.finite_strain_plasticity3d':'model3d','mechanics.explicit_dynamics3d':'model3d','flow.stokes3d':'model3d','flow.navier_stokes3d':'model3d','thermal.conjugate3d':'model3d','em.moving_conductor3d':'model3d',
   'flow.darcy2d':'physics2d','thermal.conjugate2d':'physics2d','flow.darcy_transient2d':'physics2d',
-  'mechanics.poroelasticity2d':'physics2d','semiconductor.steady2d':'physics2d',
+  'mechanics.poroelasticity2d':'physics2d','semiconductor.steady2d':'physics2d','flow.transient_navier_stokes2d':'physics2d',
   'mechanics.frame3d':'frames','mechanics.frame_modes3d':'frames','mechanics.frame_buckling3d':'frames','mechanics.frame_large_displacement3d':'frames',
   'mechanics.topology2d':'physics2d','mechanics.homogenization2d':'physics2d','thermal.homogenization2d':'physics2d','em.electrostatic_actuation2d':'physics2d',
-  'em.charged_particles3d':'tracing','flow.particles3d':'tracing','em.rays3d':'tracing'};
+  'em.charged_particles3d':'tracing','flow.particles3d':'tracing','em.rays3d':'tracing',
+  'mechanics.contact2d':'physics2d',
+  'electrochemistry.secondary2d':'physics2d','electrochemistry.tertiary2d':'physics2d','acoustics.thermoviscous2d':'physics2d'};
  const seen=new Set();
  for(const name of fs.readdirSync(EXAMPLES).filter(f=>f.endsWith('.json'))){
   const doc=load(name),types=Object.values(doc.physics).map(p=>p.type);

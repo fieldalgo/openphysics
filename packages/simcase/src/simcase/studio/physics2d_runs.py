@@ -13,6 +13,9 @@ The shell knows no physics. Each problem type is an **adapter** (``ADAPTERS``; t
   solve, as ``{detail, code, path}`` (a transient record's estimated size);
 - ``solve(document, meshed) -> result``; a ``DocumentError`` it raises may carry ``studio`` (a dict), whose keys are
   added to the refusal (the semiconductor adapter's ``stopped``: the bias point that failed and the last that converged);
+- ``PROGRESS = True`` with ``end_time(document) -> seconds or None`` (optional): ``solve(document, meshed,
+  progress=...)`` then calls ``progress(t, accepted, rejected)`` after its steps; the child sends it as a ``progress``
+  message (at most every ``PROGRESS_SECONDS``) and the status of the running run gives it with ``elapsed_seconds``;
 - ``digests(result) -> dict`` (optional): the SHA-256 of each full-precision result array, kept in the record as
   ``result_sha256`` (the record's fields are float32);
 - ``record(result) -> dict``: the mesh (``nodes``, ``triangles``, ``boundary`` edges per name), ``fields`` (name,
@@ -58,7 +61,7 @@ from simcase import DocumentError
 from .bodies import RequestRefused, exact_json, read_envelope
 from .child_end import stop
 from . import physics2d_child
-from .physics2d_child import b64, child  # noqa: F401  (b64 is read by the other run modules)
+from .physics2d_child import PROGRESS_SECONDS, b64, child, progress_sender, regions_of  # noqa: F401  (read by the other run modules and tests)
 
 router = APIRouter()
 _log = logging.getLogger("simcase.studio")
@@ -68,6 +71,9 @@ RECORD = "studio-physics2d-run-v1"
 ADAPTERS = {"flow2d": "simcase.studio.physics2d_flow", "conjugate2d": "simcase.studio.physics2d_conjugate",
            "porous2d": "simcase.studio.physics2d_porous",
            "semiconductor2d": "simcase.studio.physics2d_semiconductor",
+           "electrochem2d": "simcase.studio.physics2d_electrochem",
+           "contact2d": "simcase.studio.physics2d_contact",
+           "acoustics2d": "simcase.studio.physics2d_acoustics",
            "topology2d": "simcase.studio.physics2d_topology",
            "homogenization2d": "simcase.studio.physics2d_homogenization",
            "actuation2d": "simcase.studio.physics2d_actuation"}
@@ -139,6 +145,7 @@ class Run:
         self.id, self.adapter, self.doc = run_id, adapter_id, doc
         self.status, self.error, self.record, self.process = "running", None, None, None
         self.started, self.seconds, self.triangles = time.monotonic(), None, None
+        self.progress = None
 
 
 class Physics2DRuns:
@@ -186,6 +193,10 @@ class Physics2DRuns:
                 if kind == "meshed":
                     with self.lock:
                         run.triangles = body["triangles"]
+                    continue
+                if kind == "progress":
+                    with self.lock:
+                        run.progress = body
                     continue
                 with self.lock:
                     if run.status != "running":          # cancelled meanwhile: nothing is kept
@@ -238,6 +249,9 @@ class Physics2DRuns:
         out = {"run": run.id, "status": run.status, "adapter": run.adapter}
         if run.triangles is not None:
             out["triangles"] = run.triangles
+        if run.status == "running" and run.progress is not None:
+            out["progress"] = dict(run.progress)
+            out["elapsed_seconds"] = time.monotonic() - run.started
         if run.error:
             out["error"] = run.error
         if run.status == "done":

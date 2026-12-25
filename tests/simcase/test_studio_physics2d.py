@@ -104,11 +104,16 @@ def test_the_types_route_names_the_flow_adapter(client):
     ``studio_physics2d.cjs``."""
     assert client.get("/api/physics2d/types").json() == {"adapters": [
         {"adapter": "flow2d", "title": "Steady flow (Stokes, Navier–Stokes)",
-         "types": ["flow.stokes2d", "flow.navier_stokes2d"], "max_triangles": 40_000},
+         "types": ["flow.stokes2d", "flow.navier_stokes2d", "flow.transient_navier_stokes2d"], "max_triangles": 40_000},
         {"adapter": "conjugate2d", "title": "Conjugate heat (solid and fluid)", "types": ["thermal.conjugate2d"], "max_triangles": 20_000},
         {"adapter": "porous2d", "title": "Porous media (Darcy flow)",
          "types": ["flow.darcy2d", "flow.darcy_transient2d", "mechanics.poroelasticity2d"], "max_triangles": 100_000},
         {"adapter": "semiconductor2d", "title": "Semiconductor (drift–diffusion)", "types": ["semiconductor.steady2d"], "max_triangles": 110_000},
+        {"adapter": "electrochem2d", "title": "Electrochemistry (current distributions)",
+         "types": ["electrochemistry.secondary2d", "electrochemistry.tertiary2d"], "max_triangles": 100_000},
+        {"adapter": "contact2d", "title": "Contact (2D)", "types": ["mechanics.contact2d"], "max_triangles": 50_000},
+        {"adapter": "acoustics2d", "title": "Acoustics with boundary-layer losses", "types": ["acoustics.thermoviscous2d"],
+         "max_triangles": 150_000},
         {"adapter": "topology2d", "title": "Topology optimization (minimum compliance)", "types": ["mechanics.topology2d"], "max_triangles": 40_000},
         {"adapter": "homogenization2d", "title": "Effective properties of a periodic cell",
          "types": ["mechanics.homogenization2d", "thermal.homogenization2d"], "max_triangles": 40_000},
@@ -119,7 +124,9 @@ def test_the_shipped_examples_are_the_example_files():
     shipped = json.loads((Path(physics2d_flow.__file__).parent / "static" / "physics2d-examples.json")
                          .read_text(encoding="utf-8"))
     names = [x["name"] for x in shipped]
-    assert names == ["flow_channel_post", "flow_pipe_axisymmetric", "flow_lid_cavity", "flow_couette_end_tractions"]
+    assert names == ["flow_channel_post", "flow_pipe_axisymmetric", "flow_lid_cavity", "flow_couette_end_tractions",
+                     "transient_channel_startup"]
+    assert shipped[4]["document"] == c.example("transient_channel_startup")
     for x in shipped[:3]:
         assert x["document"] == c.example(x["name"])
     couette = Document.from_dict(shipped[3]["document"])
@@ -637,7 +644,7 @@ def test_k1_the_setters_refuse_in_named_words_and_change_nothing():
                        ([["setBoundary", "top", {"condition": "velocity", "value": ["1 m/s"]}]], "The velocity has two components."),
                        ([["setBoundary", "top", {"condition": "traction", "value": ["1 bar", "0 Pa"]}]], "bar is not a unit of the traction's first component"),
                        ([["setElementSize", "0.1"]], "Give the element size a unit"),
-                       ([["setType", "flow.stokes3d"]], "The flow types are flow.stokes2d and flow.navier_stokes2d."),
+                       ([["setType", "flow.stokes3d"]], "The flow types are flow.stokes2d, flow.navier_stokes2d and flow.transient_navier_stokes2d."),
                        ([["moveBoundary", "left", -1]], "left is already first in prescribed_velocity."),
                        ([["setBodyForce", ["1 Pa/m", "0 N/m^3"]]], "Pa/m is not a unit of the body force's first component")]:
         got = c.page({"action": "edit", "doc": doc, "ops": ops})
@@ -706,6 +713,64 @@ def test_a_a_scalar_adapter_runs_through_the_server_shell_unchanged(client, monk
     while process.is_alive():
         time.sleep(0.01)
     assert time.monotonic() - start <= 2.0
+
+
+def test_a_progress_sender_reports_at_most_every_quarter_second_and_reads_only():
+    """The progress callback of an adapter with PROGRESS: the first report at once, later ones at most every
+    PROGRESS_SECONDS, each the message's four numbers."""
+    sent, now = [], [0.0]
+
+    class Conn:
+        def send(self, message):
+            sent.append(message)
+
+    send = physics2d_runs.progress_sender(Conn(), 10, clock=lambda: now[0])
+    for t, k in ((0.5, 1), (1.0, 2), (2.0, 3)):
+        send(t, k)            # at 0 s, 0.15 s (too soon) and 0.3 s
+        now[0] += 0.15
+    now[0] += 0.2
+    send(4.0, 5, 2)
+    assert sent == [("progress", {"time": 0.5, "end_time": 10.0, "accepted_steps": 1, "rejected_steps": 0}),
+                    ("progress", {"time": 2.0, "end_time": 10.0, "accepted_steps": 3, "rejected_steps": 0}),
+                    ("progress", {"time": 4.0, "end_time": 10.0, "accepted_steps": 5, "rejected_steps": 2})]
+    none = []
+    physics2d_runs.progress_sender(type("C", (), {"send": lambda self, m: none.append(m)})(), None)(1, 1)
+    assert none[0][1]["end_time"] is None
+
+
+def test_a_a_run_in_time_reports_its_progress_while_it_runs_and_cancel_still_ends_it(client, monkeypatch):
+    """An adapter with PROGRESS: the running run's status gives its progress (time reached of the end time, the
+    accepted and rejected steps) and the elapsed time; the steps never go back; Cancel ends the child within 2 s and
+    the cancelled status gives no progress; a finished run's status gives none either."""
+    monkeypatch.setitem(physics2d_runs.ADAPTERS, "progress-test", "physics2d_progress_adapter")
+    doc = {"openphysics": "0.3", "name": "progress",
+           "physics": {"s": {"type": "test.progress2d", "a": 1.0, "cells": 4, "steps": 200, "sleep": 0.05, "end": 8.0}}}
+    run_id = client.post("/api/physics2d/run", json={"doc": doc}).json()["run"]
+    seen, deadline = [], time.monotonic() + 60
+    while len(seen) < 4 and time.monotonic() < deadline:
+        status = client.get(f"/api/physics2d/runs/{run_id}").json()
+        assert status["status"] == "running"
+        if "progress" in status:
+            seen.append(status)
+        time.sleep(0.3)
+    assert len(seen) == 4
+    for s in seen:
+        p = s["progress"]
+        assert set(p) == {"time", "end_time", "accepted_steps", "rejected_steps"} and p["end_time"] == 8.0
+        assert 0 < p["time"] <= 8.0 and p["accepted_steps"] >= 1 and s["elapsed_seconds"] > 0
+    steps = [s["progress"]["accepted_steps"] for s in seen]
+    assert steps == sorted(steps) and steps[-1] > steps[0]
+    start = time.monotonic()
+    assert client.post(f"/api/physics2d/runs/{run_id}/cancel").json()["status"] == "cancelled"
+    process = physics2d_runs.runs.get(run_id).process
+    while process.is_alive():
+        time.sleep(0.01)
+    assert time.monotonic() - start <= 2.0
+    assert "progress" not in client.get(f"/api/physics2d/runs/{run_id}").json()
+    quick = copy.deepcopy(doc)
+    quick["physics"]["s"].update(steps=3, sleep=0)
+    status, record, _ = route(client, quick)
+    assert status["status"] == "done" and "progress" not in status and record["adapter"] == "progress-test"
 
 
 # --------------------------------------------------------------------------- post hoc (2026-12-22)

@@ -74,7 +74,8 @@ BELOW_MARK = "under the rounding bound: rounding noise, not leakage"
 #: bytes of one point of the record before base64: six float32 fields per node; of the mesh once: float64
 #: coordinates, uint32 triangles and one mask byte per node; the value rows, the balance and one row per contact per
 #: point as JSON
-BYTES_PER_NODE_POINT, MESH_BYTES_PER_NODE, MESH_BYTES_PER_TRIANGLE = 24, 17, 12
+# a triangle in the record: its three node indices (uint32) and its region (uint32, physics2d_runs.regions_of)
+BYTES_PER_NODE_POINT, MESH_BYTES_PER_NODE, MESH_BYTES_PER_TRIANGLE = 24, 17, 16
 JSON_BYTES_PER_POINT, JSON_BYTES_PER_CONTACT = 900, 450
 RECORD_MARGIN = 1.02
 _POINT = re.compile(r"bias point (\d+) of (\d+)")
@@ -252,6 +253,30 @@ def _contact_warnings(s, name):
     return rows, others
 
 
+#: Boltzmann constant over the elementary charge (V/K)
+K_OVER_Q = 1.380649e-23 / 1.602176634e-19
+
+
+def scale_floors(s) -> dict:
+    """The least scale of a field whose own values may be round-off: the thermal voltage kT/q for the quasi-Fermi
+    potentials, n_i / (tau_n + tau_p) of the semiconductors for the recombination rate. A field's scale is the larger
+    of this and its largest |value|, so a field at equilibrium (zero in theory) is drawn flat, as round-off."""
+    inputs = s.get("resolved_inputs", {})            # flat: "physics.<name>.temperature", "materials.<m>.<key>"
+    value = lambda k: float(inputs[k]["value"])
+    temperature = next((value(k) for k in inputs if k.startswith("physics.") and k.endswith(".temperature")), 300.0)
+    thermal = K_OVER_Q * temperature
+    materials = {k.split(".")[1] for k in inputs if k.startswith("materials.")}
+    rates = [value(f"materials.{m}.intrinsic_carrier_concentration")
+             / (value(f"materials.{m}.electron_lifetime") + value(f"materials.{m}.hole_lifetime"))
+             for m in sorted(materials)
+             if all(f"materials.{m}.{k}" in inputs
+                    for k in ("intrinsic_carrier_concentration", "electron_lifetime", "hole_lifetime"))]
+    out = {"electron_quasi_fermi_potential": thermal, "hole_quasi_fermi_potential": thermal}
+    if rates:
+        out["recombination_rate"] = max(rates)
+    return out
+
+
 def record(result) -> dict:
     a = result.arrays()
     s = result.summary()
@@ -267,6 +292,7 @@ def record(result) -> dict:
     insulator = ~semi
     masks = {"insulator": {"nodes": b64(insulator.astype(np.uint8), "u1"), "note": INSULATOR_NOTE}} if insulator.any() else {}
     fields, steps_fields = [], {}
+    floors = scale_floors(s)
     for key, title, funit, colour in FIELDS:
         data = np.array(a[key], dtype=np.float64)                  # (points, nodes)
         masked = key in MASKED and insulator.any()
@@ -274,8 +300,9 @@ def record(result) -> dict:
             data[:, insulator] = 0.0
         if not np.isfinite(data).all():
             raise ValueError(f"{key} has a value that is not finite at a semiconductor node")
+        largest = float(np.abs(data).max()) if data.size else 0.0
         spec = {"name": key, "title": title, "unit": funit, "where": "nodes", "values": b64(data[-1], "f4"),
-                "scale": float(np.abs(data).max()) if data.size else 0.0}
+                "scale": max(largest, floors.get(key, 0.0))}
         if colour == "log":
             spec.update({"colour": "log", "floor": DENSITY_FLOOR})
         if masked:
