@@ -195,6 +195,7 @@ PATH 순서로 찾았다는 것을 덧붙입니다.
 | 메모리: 메시 전 보정한 풀이 최대 메모리 | 메모리 한도 이하 | `CAD_MESH_LIMIT` `reason` `memory` |
 | 메시 품질: 양의 부피, 모든 바디와 면이 있음, 면 넓이 10⁻⁶ 이내, 바디 부피 10⁻⁶에 곡면 편차를 더한 값 이내, 슬리버 없음(`V / h³` 10⁻¹² 이상. 납작한 사면체는 가능하면 먼저 없앰, 버전 9 7절), 격자로 표본을 뜬 원뿔이나 구 면의 각 15도 이상 | 버전 6과 9대로 | `CAD_MESH_QUALITY` `reason` `orientation`, `missing`, `area`, `volume`, `sliver`, `angle`, `mesher` |
 | 한도보다 긴 작업기 요청 | 60 s와 파일 텍스트 MiB당 3 s | `CAD_WORKER` `timeout` |
+| 메모리 한도를 넘은 작업기, 모든 요청에서 | 컴퓨터 메모리의 절반(컨테이너의 한도가 더 작으면 그 절반), 또는 `OPENPHYSICS_CAD_WORKER_MEMORY_LIMIT_MB`: MB 단위 정수나 `off`(버전 16 30절) | `CAD_WORKER` `memory`, `params` `{limit_mb, peak_mb}` |
 | 답 없이 끝난 작업기(프로그램의 결함), 모든 요청에서 | — | `CAD_WORKER` `stopped`, `params` `{exit}`. 작업기가 남긴 글은 서버 로그에 있음 |
 
 메시 전 검사는 시간(작업기 안, 재생 중), 요소, 메모리 순서입니다. 메시는 키(문서의 형상과 메시

@@ -19,6 +19,8 @@ import numpy as np
 
 from simcase import reader
 
+from . import cad_worker_memory
+
 REVISION = "021f71592a29056834e713a49926b41980b15825"
 PROTOCOL = 10  # cad_stage7c.md section 1.1 (8 from cad_document_v9.md section 8)
 #: the reply protocol of an assembly document: 9 from cad_document_v13.md section 9, the same as a part
@@ -118,21 +120,26 @@ def _kill(process):
         pass
 
 
-def run_process(args, *, input, timeout, env):
+def run_process(args, *, input, timeout, env, memory_mb=None):
     """``subprocess.run(args, input=input, capture_output=True, timeout=timeout, check=True, env=env)`` in a
     process group of its own, registered under the current task so that ``cancel`` can kill it. Raises
     ``subprocess.TimeoutExpired`` at the limit (the group killed), ``Cancelled`` when the task was stopped, and
     ``subprocess.CalledProcessError`` on a non-zero exit. The caller keeps its own slot and releases it.
 
-    A request without a task (no header) runs exactly as before, through ``subprocess.run``. A run's process (its
+    ``memory_mb`` (the CAD worker's requests only) is the memory limit in MB: the process is ended once its resident memory
+    is past it, and ``cad_worker_memory.OverMemory`` raised.
+
+    A request without a task (no header) runs as ``subprocess.run`` does it. A run's process (its
     model's replay, its mesher, its steady heat) is held by the run instead, as its solve child is, so that
     cancelling the run ends it: it starts under the lock the cancel takes, so a cancelled run starts none."""
     run = current_run.get()
     if run is not None:
-        return _run_process_of(run, args, input, timeout, env)
+        return _run_process_of(run, args, input, timeout, env, memory_mb)
     task = current_task.get()
     if task is None:
-        return subprocess.run(args, input=input, capture_output=True, timeout=timeout, check=True, env=env)
+        if memory_mb is None:
+            return subprocess.run(args, input=input, capture_output=True, timeout=timeout, check=True, env=env)
+        return _run_limited(args, input, timeout, env, memory_mb)
     # a session of its own on POSIX (killed as a group), a process group of its own on Windows (taskkill /T)
     own = (dict(start_new_session=True) if os.name != "nt"
            else dict(creationflags=getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)))
@@ -141,7 +148,8 @@ def run_process(args, *, input, timeout, env):
         _tasks[task] = process
     try:
         try:
-            out, err = process.communicate(input, timeout=timeout)
+            with cad_worker_memory.Watch(process, memory_mb) as watch:
+                out, err = process.communicate(input, timeout=timeout)
         except subprocess.TimeoutExpired:
             _kill(process)
             process.communicate()
@@ -149,6 +157,8 @@ def run_process(args, *, input, timeout, env):
         with _tasks_lock:
             if task in _cancelled_tasks:
                 raise Cancelled(task)
+        if process.returncode and watch.over is not None:
+            raise watch.over
         if process.returncode:
             raise subprocess.CalledProcessError(process.returncode, args, out, err)
         return subprocess.CompletedProcess(args, 0, out, err)
@@ -159,18 +169,45 @@ def run_process(args, *, input, timeout, env):
             _cancelled_tasks.discard(task)
 
 
-def _run_process_of(run, args, input, timeout, env):
+def _run_limited(args, input, timeout, env, memory_mb):
+    """``subprocess.run(args, input=input, capture_output=True, timeout=timeout, check=True, env=env)``, step by step, with
+    the process watched for its memory."""
+    with subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env) as process:
+        try:
+            with cad_worker_memory.Watch(process, memory_mb) as watch:
+                out, err = process.communicate(input, timeout=timeout)
+        except subprocess.TimeoutExpired as error:
+            process.kill()
+            if os.name == "nt":                     # as subprocess.run: only there does a second read give what was written
+                error.stdout, error.stderr = process.communicate()
+            else:
+                process.wait()
+            raise
+        except BaseException:
+            process.kill()
+            raise
+    if process.returncode and watch.over is not None:
+        raise watch.over
+    if process.returncode:
+        raise subprocess.CalledProcessError(process.returncode, args, out, err)
+    return subprocess.CompletedProcess(args, 0, out, err)
+
+
+def _run_process_of(run, args, input, timeout, env, memory_mb):
     with run.lock:
         stop_if_cancelled()
         process = run.process = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                                  env=env)
     try:
-        out, err = process.communicate(input, timeout=timeout)
+        with cad_worker_memory.Watch(process, memory_mb) as watch:
+            out, err = process.communicate(input, timeout=timeout)
     except BaseException:                                   # the limit too: no process outlives its run
         process.kill()
         process.communicate()
         raise
     stop_if_cancelled()
+    if process.returncode and watch.over is not None:
+        raise watch.over
     if process.returncode:
         raise subprocess.CalledProcessError(process.returncode, args, out, err)
     return subprocess.CompletedProcess(args, 0, out, err)
@@ -533,10 +570,12 @@ def upgrade(doc):
     worker = worker_path()
     if not worker:
         return worker_missing()
+    memory_mb = cad_worker_memory.limit_mb()
     if not _slots.acquire(blocking=False):
         return refused("CAD_BUSY", "The CAD worker is busy. Try again.")
     try:
-        job = run_process([worker, "--upgrade"], input=raw, timeout=time_limit(doc), env=worker_env(time_limit(doc)))
+        job = run_process([worker, "--upgrade"], input=raw, timeout=time_limit(doc), env=worker_env(time_limit(doc)),
+                          memory_mb=memory_mb)
         result = json.loads(job.stdout)
         if not result["ok"]:
             return result
@@ -549,6 +588,8 @@ def upgrade(doc):
         return _timed_out()
     except Cancelled:
         return cancelled()
+    except cad_worker_memory.OverMemory as error:
+        return cad_worker_memory.refusal(error)
     except subprocess.CalledProcessError as error:
         return _stopped(error)
     except (OSError, ValueError, KeyError, TypeError):
@@ -642,14 +683,15 @@ def _imports_kept(where, mark):
         return False
 
 
-def _imports_first(doc, raw, worker, limit, only_shown=False):
+def _imports_first(doc, raw, worker, limit, memory_mb, only_shown=False):
     """Before a request (``raw``) on a document with imports: where the import cache does not hold them, the worker first
     reads and checks them in a request of their own, with the same ``limit`` (s; cad_document_v7.md section 4), so that they
     and the rest of the request do not share one. Returns the mark for the request's own environment, or None. Nothing is
     sent for a document of imports alone that is ``only_shown``: that request is little more than its imports.
 
     What it answers is not used: a refused import is refused again by the request itself, in its own words and from the
-    cache. Only its time limit ends the request too (``subprocess.TimeoutExpired``)."""
+    cache. Only its time limit and its memory limit (``memory_mb``) end the request too (``subprocess.TimeoutExpired``,
+    ``cad_worker_memory.OverMemory``)."""
     where = cache_dir()
     wanted, alone = _imports_of(doc)
     if where is None or not wanted:
@@ -660,7 +702,8 @@ def _imports_first(doc, raw, worker, limit, only_shown=False):
     with _reading_imports(mark, limit):
         if not _imports_kept(where, mark):          # another request may have read them meanwhile
             try:
-                run_process([worker, "--imports-only"], input=raw, timeout=limit, env=worker_env(time_limit(doc), mark))
+                run_process([worker, "--imports-only"], input=raw, timeout=limit, env=worker_env(time_limit(doc), mark),
+                            memory_mb=memory_mb)
             except subprocess.CalledProcessError:   # the request itself says what stopped the worker
                 pass
             stop_if_cancelled()
@@ -732,6 +775,7 @@ def _replay_lines(doc, sizes, options):
     worker = worker_path()
     if not worker:
         return each(worker_missing())
+    memory_mb = cad_worker_memory.limit_mb()
     if not _slots.acquire(blocking=False):
         return each(refused("CAD_BUSY", "The CAD worker is busy. Try again."))
 
@@ -780,9 +824,9 @@ def _replay_lines(doc, sizes, options):
                 args.append("--contact-pairs")
         # a list of sizes has the one limit of a single size, which the worker gives its own steps too
         limit = plc_time_limit(doc) if for_mesh else time_limit(doc)
-        mark = _imports_first(doc, raw, worker, limit, only_shown=not for_mesh)
+        mark = _imports_first(doc, raw, worker, limit, memory_mb, only_shown=not for_mesh)
         job = run_process(args, input=raw, timeout=limit,
-                          env=worker_env(time_limit(doc), mark))
+                          env=worker_env(time_limit(doc), mark), memory_mb=memory_mb)
         if sizes is None:
             return checked(job.stdout)
         lines = job.stdout.splitlines()
@@ -796,6 +840,8 @@ def _replay_lines(doc, sizes, options):
         return each(_timed_out(error))
     except Cancelled:
         return each(cancelled())
+    except cad_worker_memory.OverMemory as error:
+        return each(cad_worker_memory.refusal(error))
     except subprocess.CalledProcessError as error:
         return each(_stopped(error))
     except (OSError, ValueError, KeyError, TypeError, IndexError):
@@ -894,11 +940,13 @@ def _run_step(request, raw, seconds, doc=None):
     worker = worker_path()
     if not worker:
         return worker_missing()
+    memory_mb = cad_worker_memory.limit_mb()
     if not _slots.acquire(blocking=False):
         return refused("CAD_BUSY", "The CAD worker is busy. Try again.")
     try:
-        mark = None if doc is None else _imports_first(doc, raw, worker, seconds)
-        job = run_process([worker, request], input=raw, timeout=seconds, env=worker_env(seconds, mark))
+        mark = None if doc is None else _imports_first(doc, raw, worker, seconds, memory_mb)
+        job = run_process([worker, request], input=raw, timeout=seconds, env=worker_env(seconds, mark),
+                          memory_mb=memory_mb)
         result = json.loads(job.stdout)
         if not isinstance(result, dict) or not isinstance(result.get("ok"), bool):
             raise ValueError("not a worker reply")
@@ -911,6 +959,8 @@ def _run_step(request, raw, seconds, doc=None):
         return _timed_out()
     except Cancelled:
         return cancelled()
+    except cad_worker_memory.OverMemory as error:
+        return cad_worker_memory.refusal(error, listing=doc is None)
     except subprocess.CalledProcessError as error:
         return _stopped(error)
     except (OSError, ValueError, KeyError, TypeError):
