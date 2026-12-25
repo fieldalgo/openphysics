@@ -21,7 +21,7 @@ from ._elasticity3d import (CORRECTION_LIMIT, REACH_LIMIT, ROUNDING_KEPT, accept
                             check_parts_held, constrained_dofs, correction_sizes, direct_fallback_option, elastic_moduli,
                             factor_operator, load_vector, refine, refuse_factor, refuse_mechanical_text, similar_elements,
                             solid_components, support_reach)
-from ._elimination import of_components
+from ._elimination import Elimination, of_components
 from ._heat_balance import balance_decision
 from ._public import ResultSurface, refuse_text
 from ._tetra_materials import region_property
@@ -790,12 +790,13 @@ def displacement_gradients_hex_3d(mesh, *, displacement):
     return out, volumes
 
 
-def _solver(operator, nodes, free, supports, order, fallback):
+def _solver(operator, mesh, free, supports, order, fallback):
     """What solves the stiffness of the ``free`` degrees of freedom. The dense fronts of ``_elimination`` factor it where the
     mesh is thick enough for them, SuperLU elsewhere and when they refuse it. Above ``ITERATIVE_ABOVE`` unknowns, on a body that
     does not reach far from its supports, conjugate gradients come first, with the factor as the fallback; not on 27-node cells
-    whose fronts hold at most FRONT_ENTRIES numbers, which are factored in less time than the iteration takes. Without ``fallback`` the iteration alone solves a system of that size,
-    whatever the reach."""
+    whose fronts hold at most FRONT_ENTRIES numbers, which are factored in less time than the iteration takes. Without
+    ``fallback`` nothing of that size is factored: the iteration alone solves it, whatever the reach."""
+    nodes = mesh.nodes
     if len(free) > _spd_solve.ITERATIVE_ABOVE and not fallback:
         return _spd_solve.RepeatedSolve(operator, lambda: refuse_factor(len(free)), correction_limit=CORRECTION_LIMIT, stop_early=False)
     direct = len(free) <= _spd_solve.ITERATIVE_ABOVE or support_reach(nodes, supports) > REACH_LIMIT
@@ -805,19 +806,34 @@ def _solver(operator, nodes, free, supports, order, fallback):
     layers, couplings = cross_section(operator, nodes[free // 3])
     if layers < FRONT_LAYERS or couplings < FRONT_COUPLINGS:
         return superlu() if direct else _spd_solve.RepeatedSolve(operator, superlu, correction_limit=CORRECTION_LIMIT)
-    fronts, padded = of_components(nodes, free, 0, definite=True), _symmetric_pattern(operator)
+
+    def fronts():
+        return of_components(nodes, free, 0, definite=True)(None, _symmetric_pattern(operator))
 
     def factor():
-        lu = fronts(None, padded)
+        lu = fronts()
         return superlu() if lu is None else lu
     if direct:
         return factor()
-    if order == 2 and (fronts.entries(padded) or np.inf) <= FRONT_ENTRIES:
-        lu = fronts(None, padded)
+    if order == 2 and _front_entries(mesh, free) <= FRONT_ENTRIES:
+        lu = fronts()
         if lu is not None:
             return lu
         factor = superlu
     return _spd_solve.RepeatedSolve(operator, factor, correction_limit=CORRECTION_LIMIT)
+
+
+def _front_entries(mesh, free):
+    """The numbers the fronts of the ``free`` degrees of freedom will hold, counted on the graph of the nodes, which has a ninth
+    of the entries: a mesh too large for them is then solved without the memory of its fronts. Too many by the held components of
+    nodes that are free in others."""
+    kept = np.unique(free // 3)
+    cells, corners = mesh.hexes.shape
+    touch = sparse.csr_matrix((np.ones(mesh.hexes.size, dtype=np.int32), mesh.hexes.ravel(),
+                               np.arange(0, mesh.hexes.size + 1, corners)), shape=(cells, mesh.num_nodes))[:, kept]
+    graph = (touch.T @ touch).tocsc()
+    graph.sum_duplicates()
+    return 9 * (Elimination(mesh.nodes[kept], 0, definite=True).entries(graph) or np.inf)
 
 
 def _symmetric_pattern(matrix):
@@ -827,12 +843,15 @@ def _symmetric_pattern(matrix):
         matrix = matrix.copy()
         matrix.sum_duplicates()
     ones = sparse.csc_matrix((np.ones(matrix.nnz, dtype=np.int8), matrix.indices, matrix.indptr), shape=matrix.shape)
-    across = ones.T.tocsc()
-    if np.array_equal(across.indptr, ones.indptr) and np.array_equal(across.indices, ones.indices):
+    missing = (ones.T.tocsc() - ones).tocoo()                         # the sum keeps only entries that are not zero
+    lone = missing.data > 0
+    if not np.any(lone):
         return matrix
-    entries, other = matrix.tocoo(), across.tocoo()
-    return sparse.coo_matrix((np.concatenate([entries.data, np.zeros(other.nnz)]), (
-        np.concatenate([entries.row, other.row]), np.concatenate([entries.col, other.col]))), shape=matrix.shape).tocsc()
+    marked = sparse.csc_matrix((np.full(np.count_nonzero(lone), np.nan), (missing.row[lone], missing.col[lone])), shape=matrix.shape)
+    whole = matrix + marked                                           # not zeros, which the sum would drop
+    whole.sort_indices()
+    whole.data[np.isnan(whole.data)] = 0.0
+    return whole
 
 
 def _equilibrium(mesh, caller, youngs_modulus, poisson_ratio, prescribed_displacement, body_force_density, traction,
@@ -886,7 +905,7 @@ def _equilibrium(mesh, caller, youngs_modulus, poisson_ratio, prescribed_displac
         operator, load = rows[:, free].tocsc(), loads.ravel()[free] - rows[:, supports] @ solution[supports]
         if not (np.all(np.isfinite(operator.data)) and np.all(np.isfinite(load))):
             raise ValueError("elastic stiffness or prescribed displacement load exceeds floating-point range")
-        solver = _solver(operator, mesh.nodes, free, supports, order, fallback)
+        solver = _solver(operator, mesh, free, supports, order, fallback)
         solution[free] = solver.solve(load)
 
     def evaluate():
@@ -999,7 +1018,7 @@ def estimate_large_deflection_hex_3d(mesh, *, displacement, youngs_modulus, pois
     try:
         if len(free):
             operator = stiffness[free][:, free].tocsc()
-            motion[free] = _solver(operator, mesh.nodes, free, supports, order, direct_fallback).solve(load.ravel()[free])
+            motion[free] = _solver(operator, mesh, free, supports, order, direct_fallback).solve(load.ravel()[free])
     except ValueError:                                           # the iteration of a large mesh did not converge
         return large_deflection.LargeDeflection(None, True)
     if not np.isfinite(motion).all():
