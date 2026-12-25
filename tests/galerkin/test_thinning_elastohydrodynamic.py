@@ -173,6 +173,29 @@ def test_the_words():
     assert "Newtonian" in solved(thinning=None).statement
 
 
+def test_two_ways_end_in_one_solution(monkeypatch):
+    """Thinning put in at once, or on while the pressure-viscosity coefficient rises to its value: the first way is stopped by hand."""
+    data, tried, warmed = rollers(node_count=400), [], ehl._warmed_up
+
+    def first_way_closed(*given):
+        tried.append(given)
+        return (None, 0, "closed") if len(tried) == 1 else warmed(*given)
+    one = solve_thermal_line_contact(**data)
+    monkeypatch.setattr(ehl, "_warmed_up", first_way_closed)
+    two = solve_thermal_line_contact(**data)
+    assert len(tried) == 2 and tried[1][-1][0](0.0)[2] < 1
+    assert two.contact.smallest_gap == pytest.approx(one.contact.smallest_gap, rel=2e-3)
+    assert two.friction_coefficient == pytest.approx(one.friction_coefficient, rel=2e-3)
+    assert two.maximum_temperature_rise == pytest.approx(one.maximum_temperature_rise, rel=1e-2)
+
+
+def test_a_stress_that_is_not_found_is_no_number(monkeypatch):
+    """Newton's method for the stress is cut off after one step: no half-found stress goes on."""
+    monkeypatch.setattr(film, "range", lambda *a: [0], raising=False)
+    faces = film.layers(8)
+    assert np.all(np.isnan(film.thinned(np.full((2, 8), 0.5), np.array([2e13, 1e13]), np.full(2, 1e-6), faces, 20.0, THIN)[1]))
+
+
 def test_a_sharp_spike_does_not_stop_it():
     """The contact without thinning has a pressure spike far thinner than its nodes: thinning put in at once stopped Newton's method."""
     r = solve_thermal_line_contact(**rollers(10.0, 0.0, CarreauThinning(critical_shear_stress=1e6, exponent=0.45), force_per_depth=2e5, layer_count=8,

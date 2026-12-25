@@ -90,6 +90,8 @@ def thinned(eta, gradient, h, faces, slip, thinning):
         level = np.where(near | ((new > low) & (new < high)), new, 0.5 * (low + high))
         if np.all(near):
             break
+    else:                                                                                          # the step fails, as where the matrix is not finite
+        level = np.where(near, level, np.nan)
     stress = level[:, None] + part
     square = (stress / limit) ** 2
     return stress, eta * (1 + square) ** -power, 1 / (1 + 2 * power * square / (1 + square))
