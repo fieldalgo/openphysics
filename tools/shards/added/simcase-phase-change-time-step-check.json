@@ -1,0 +1,1 @@
+{"durations": {"seconds": {"tests/simcase/test_phase_change_time_check.py": 6.9, "tests/simcase/test_thermal_phase_change2d.py": 19.8, "tests/simcase/test_thermal_phase_change2d_regions.py": 50.4, "tests/simcase/test_phase_change3d_kind.py": 58.3}}}

@@ -3821,6 +3821,18 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [thermal_phase_change3d.md](../packages/simcase/thermal_phase_change3d.md)
 
+- **Item** ([The time-step check](../packages/simcase/thermal_phase_change3d.md#the-time-step-check)): Criterion: H4 the advice; Threshold: on a bad run of case 4 or 5, of case 8 and of case 9, the advised uniform steps give no warning and E ≤ 5 %; Measured: no bad run in cases 4, 5, 8 or 9 (their largest E is 4.8 %, 3.4 %, 0.6 % and 4.6 %); Verdict: **registered, not met**: not decidable
+  - **Cause:** "no bad run in cases 4, 5, 8 or 9"
+  - **Next action:** not documented
+  - **Impact:** Phase change in 3D (`thermal.phase_change3d`): not established: "the advised uniform steps give no warning and E ≤ 5 %"
+- **Item** ([The time-step check](../packages/simcase/thermal_phase_change3d.md#the-time-step-check)): Criterion: H6 cost; Threshold: Newton iterations × unknowns over the run's ≤ 0.75 joined (M, n = 256, N = 32) and ≤ 2.25 split (ramp, same); Measured: 0.877 and 1.28; Verdict: **registered, not met**: joined 0.877
+  - **Cause:** "longer steps take more Newton iterations"
+  - **Next action:** not documented
+  - **Impact:** Phase change in 3D (`thermal.phase_change3d`): not established: "≤ 0.75 joined"
+- **Item** ([The time-step check](../packages/simcase/thermal_phase_change3d.md#the-time-step-check)): Criterion: H9 the warning goes away; Threshold: e(2N) ≤ e(N) + 0.25 / D for N = 16, 32; once silent at N ≥ 16, silent after (runs within 0.25 / D of 2 % left out); Measured: one miss: cycles n = 256, e 2.42, 1.66, 2.33 % at N = 16, 32, 64 (the rise 0.67 % against 0.55 %); left out: M n = 128 N = 32, F n = 512 N = 64, cycles n = 256 N = 16–64, case 9 n = 256 N = 16; Verdict: **registered, not met**: cycles n = 256
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Phase change in 3D (`thermal.phase_change3d`): not established: "e(2N) ≤ e(N) + 0.25 / D for N = 16, 32"
 - **Item** ([Validation](../packages/simcase/thermal_phase_change3d.md#validation)): Criterion: K3 (b); Case: as (a), n = 128; Threshold: e_s ≤ 1.5e-2; Measured: refused before the solve: 151 × (10,449 + 3 × 49,152) = 23,843,655 saved values, over the 20,000,000 limit; Verdict: **registered, not met**: not runnable
   - **Cause:** "the registered limit counts the heat flux, so the registered case is over it"
   - **Next action:** not documented
@@ -3845,6 +3857,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "the engine warns twice on the kind's mesh"
   - **Next action:** not documented
   - **Impact:** Phase change in 3D (`thermal.phase_change3d`): not established: "The engine's case W6 warns once, on the upper side, on its own `box_mesh`"
+- **Item** ([Limitations](../packages/simcase/thermal_phase_change3d.md#limitations)): - **Registered, not met: the time-step check's H4, H6 and H9** ([above](../packages/simcase/thermal_phase_change3d.md#the-time-step-check)): no bad run to try the advice on in cases 4, 5, 8 or 9; the joined second solve costs 0.877 of the run against 0.75; on the cycling wall at n = 256 the estimate rises by 0.67 % from 32 to 64 steps against a quarter cell's 0.55 %.
+  - **Cause:** "no bad run to try the advice on in cases 4, 5, 8 or 9"
+  - **Next action:** not documented
+  - **Impact:** Phase change in 3D (`thermal.phase_change3d`): not established: "the time-step check's H4, H6 and H9"
 
 ### [thermal_regions2d.md](../packages/simcase/thermal_regions2d.md)
 

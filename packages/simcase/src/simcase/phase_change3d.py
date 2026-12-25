@@ -40,7 +40,7 @@ RESULT_FORMAT = "thermal.phase_change3d-result-v1"
 FIELD_LAYOUT = "thermal-phase-change3d-p1-node-tet-regions-v1"
 ENGINE = "galerkin.phase_change3d.solve_phase_change_heat_3d"
 ENTRY_KEYS = frozenset({"type", "initial_temperature", "prescribed_temperature", "inward_heat_flux", "convection",
-                        "radiation", "heat_source_density", "mass"})
+                        "radiation", "heat_source_density", "mass", "time_step_check"})
 INERT_KEYS = ("thermal_conductivity", "volumetric_heat_capacity")
 #: the most study times a document takes, and the most saved values a run holds: times x (nodes + 3 x tetrahedra),
 #: the nodal temperature history and the heat flux per tetrahedron (the numbers of thermal.transient3d)
@@ -126,6 +126,7 @@ def _slots():
            q("heat_source_density", "heat_source_density"),
            {"pattern": f"{p}.mass", "kind": "enum", "values": ["lumped", "consistent"], "default": "lumped",
             "default_reason": "the engine's default: a lumped mass keeps a sharp front monotone"},
+           {"pattern": f"{p}.time_step_check", "kind": "bool"},
            refused("element_order", f"{PHYSICS} solves on four-node (P1) tetrahedra only")]
     out += [{"pattern": "materials.*", "kind": "override", "library": "none",
              "reads": {PHYSICS: ["thermal_conductivity", "volumetric_heat_capacity"]}},
@@ -633,8 +634,15 @@ def _solve(given, doc, mesh, route, built, t_mesh, verbose):
         bounds = bound_warnings(caught, path)
     result = PhaseChange3DRunResult(doc, solver_mesh, solved, route, kw, table, by_key,
                                     {"mesh": t_mesh, "solve": time.perf_counter() - t0})
+    said = []
+
+    def say(line):
+        said.append(line)
+        if verbose:
+            print(line)
+    checked = time_check(result, p, path, say)
     found = [*bounds, *(w for w in (result.inexact_warning(), result.conduction_note(), result.heat_step_note())
-                        if w is not None), *result.not_reached_notes()]
+                        if w is not None), *result.not_reached_notes(), *checked]
     for warning in found:
         for target in (given, doc):
             target.diagnostics.append(warning)
@@ -642,13 +650,28 @@ def _solve(given, doc, mesh, route, built, t_mesh, verbose):
     printed = [doc.summary(), f"phase change in 3D: {mesh.num_nodes} nodes, {mesh.num_tets} tetrahedra, regions "
                f"{list(mesh.region_names)}, {len(kw['time']) - 1} steps; melted volume "
                + ", ".join(f"{r} {float(v):.6g} m^3" for r, v in zip(mesh.region_names, melted)),
-               *(w.message for w in found)]
+               *said, *(w.message for w in found)]
     from .thermal import log_lines_03
     result.log = log_lines_03(doc, printed)
     if verbose:
         print("\n".join(printed))
     result.summary()
     return result
+
+
+def time_check(result, p, path, say=None) -> list:
+    """The time-step check (``phase_time_check``): a second solve with every two steps joined, or every step split
+    when joined steps would skip a prescribed value; it sets ``result.time_step_check`` and gives its diagnostics."""
+    from functools import partial
+
+    from galerkin.phase_change3d import PhaseChange3DConvergenceError, solve_phase_change_heat_3d
+    from . import phase_time_check
+    result.time_step_check, notes = phase_time_check.check(
+        solved=result.solved, inputs=result.inputs, p=p, path=path,
+        solve=partial(solve_phase_change_heat_3d, result.mesh), failures=(PhaseChange3DConvergenceError, ValueError),
+        cells=result.mesh.tets, weights=result.melting_weights(), melting=result.phase_nodes(), unit=("volume", "m^3"),
+        say=say, solve_seconds=result.timings["solve"])
+    return notes
 
 
 def bound_warnings(caught, path) -> list:
@@ -740,6 +763,7 @@ class PhaseChange3DRunResult:
         self.region_materials, self.by_key, self.timings = region_materials, by_key, timings
         self.log = []
         self._flux = None
+        self.time_step_check = None
 
     @property
     def time(self):
@@ -845,6 +869,13 @@ class PhaseChange3DRunResult:
                          "it stays partly molten")
             out.append(Diagnostic("I-PHASE-NOT-REACHED", path, f"region {rname!r} (material {mname!r}) {words}"))
         return out
+
+    def melting_weights(self) -> np.ndarray:
+        """Each node's lumped volume (m^3) within the melting regions: V/4 of every melting tetrahedron holding it."""
+        tets, reg = np.asarray(self.mesh.tets), np.asarray(self.mesh.regions)
+        sel = np.isin(reg, self.melting_regions())
+        return np.bincount(tets[sel].ravel(), weights=np.repeat(self.mesh.volumes()[sel] * 0.25, 4),
+                           minlength=self.mesh.num_nodes)
 
     def melting_regions(self) -> list:
         """The indices of the regions with a phase-change material, in ``mesh.regions`` order."""
@@ -971,6 +1002,7 @@ class PhaseChange3DRunResult:
                   "iterations": [int(v) for v in np.asarray(s.iteration_count)],
                   "inexact_directions": int(np.sum(s.inexact_directions)),
                   "heat_step_share": self.heat_step_share(),
+                  **({"time_step_check": self.time_step_check} if self.time_step_check is not None else {}),
                   **({"temperature_bounds": bounds_summary(s.temperature_bounds, s.time)}
                      if getattr(s, "temperature_bounds", None) is not None else {}),
                   "save_fields": doc.si["results"]["save_fields"]}

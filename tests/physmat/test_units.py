@@ -1203,10 +1203,12 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-UNCERTAINTY-SURROGATE of simcase.uncertainty (the delta method's flag): 334 and 227 until then.
     # W-CORIOLIS-LEFT-OUT, W-NEAR-BUCKLING, W-SPEED-REFUSED and W-OPEN-CUT of a wheel solved from one sector
     # (mechanics.cyclic_modes3d): 335 and 228 until then.
-    assert len(codes) == 339
+    # I-TIME-STEP-NO-VERDICT and I-TIME-STEP-CHECK-OFF of the phase-change kinds' time-step check: 339 and 46 until
+    # then.
+    assert len(codes) == 341
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 61
     assert sum(1 for c in codes.values() if c["severity"] == "warning") == 232
-    assert sum(1 for c in codes.values() if c["severity"] == "info") == 46
+    assert sum(1 for c in codes.values() if c["severity"] == "info") == 48
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
         assert c["en"] and c["ko"]
