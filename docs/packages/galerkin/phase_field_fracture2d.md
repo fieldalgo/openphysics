@@ -86,6 +86,11 @@ Per load factor, from the previous converged (u, d), alternate minimisation, ove
 Near a crack's onset or a brutal jump, alternate minimisation can need many iterations (G4 used up to
 20000); raise `staggered_iteration_limit` for such steps.
 
+Nearly all the time goes into factoring the matrices of steps 1 and 2. Both are symmetric positive definite and are
+factored with SuperLU's minimum-degree order in its symmetric mode, the diagonal as the pivots; with partial pivoting when that meets a
+zero pivot. Until 2026-12-25 the mode was off, which stored several times the entries: the shipped edge crack (7,534
+triangles, 1,945 factorizations) took 637 s of processor time and now takes 121 s.
+
 Outputs per step: the strain energy ∫ g ψ⁺ + ψ⁻, the fracture energy (Gc/c_w)∫(w/l + l|∇d|²), the external
 work by the trapezoidal rule from the unloaded state, the staggered iteration count and the largest damage change of the last iteration (`staggered_damage_change`), the
 scheme (`staggered_scheme`) and the over-relaxed moves rejected in each step (`staggered_rejected_moves`), the histories, the

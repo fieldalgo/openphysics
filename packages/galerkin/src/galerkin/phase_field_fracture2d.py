@@ -43,6 +43,7 @@ from scipy.sparse import csgraph
 from ._mechanics_kernels import PLANES, constitutive as _constitutive, lame as _lame
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
 from .core.checks import contains_live, one_of
+from .core.solve import spd_factor
 from .core.triangles import vector_strain
 from .mesh import Mesh
 
@@ -607,8 +608,9 @@ class _Body:
 
 
 def _spd_solve(matrix, rhs):
-    """Solve a sparse symmetric positive-definite system by LU with a symmetric fill-reducing ordering."""
-    return spla.splu(sp.csc_matrix(matrix), permc_spec="MMD_AT_PLUS_A").solve(rhs)
+    """Solve a sparse symmetric positive-definite system by LU with a symmetric fill-reducing ordering, the diagonal as
+    the pivots; by partial pivoting where that meets a zero pivot. RuntimeError when it is exactly singular."""
+    return spd_factor(spla.splu, sp.csc_matrix(matrix)).solve(rhs)
 
 
 def _solve_u(body, u, d, s, load, fixed, values, rtol):
