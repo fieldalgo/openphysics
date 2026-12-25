@@ -28,6 +28,8 @@ __all__ = ["AcousticPorts3DResult", "PortCutOnWarning", "solve_acoustic_ports_3d
 
 #: relative distance of the wavenumber from a cut-on of the mesh below which the solve is refused, and at least warned
 SINGULAR, NEAR = 1e-6, 2e-3
+#: the estimated error of the pressure by the cells from which it is reported: the scattering matrix was then off by 6 to 13 %, most of it in phase
+CELLS = 0.03
 #: modes whose kappa differ by less than this share are reported as one group
 ALIKE = 1e-3
 #: the angle between a port and the walls beside it may differ from 90 degrees by so much
@@ -294,7 +296,7 @@ def solve_acoustic_ports_3d(mesh, *, frequency, mass_density, speed_of_sound, po
         scattering[i][np.ix_(on, on)] = out[on]*scale[on, None]
         with warnings.catch_warnings(record=True) as caught:                  # of all incoming modes the one that the cells serve worst speaks
             warnings.simplefilter("always")
-            cells[i] = max(system.cells_error(pressure[:, column], stacklevel=1) for column in range(len(on)))
+            cells[i] = max(system.cells_error(pressure[:, column], stacklevel=1, limit=CELLS) for column in range(len(on)))
         if caught:
             worst = max((w.message for w in caught), key=lambda message: getattr(message, "error", 0.0))
             warnings.warn(worst, stacklevel=2)

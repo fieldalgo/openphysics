@@ -147,11 +147,11 @@ def note_ends(points, ends, pressure, frequency, stacklevel):
     error, back, near, first, bound, tag, speed = max(found, key=lambda item: item[0])
     said = f"at {frequency:.6g} Hz the end {tag!r}, with the impedance rho c, sends back "
     if back >= REFLECTION:
-        said += (("at least " if bound else "about ") + f"{100*back:.2g} % of the amplitude of the waves that meet it, on any mesh: it takes in plane waves along its normal, "
+        said += (("at least " if bound else "about ") + f"{100*back:.0f} % of the amplitude of the waves that meet it, on any mesh: it takes in plane waves along its normal, "
                  "not waves at an angle" + ("" if first is None else f" or the other shapes that travel in a duct of this section from {first*speed/2/np.pi:.4g} Hz on")
                  + (". That is a lower bound, not the error: there are too many such shapes to compute" if bound else "") + ". End a duct with a port of galerkin.acoustic_ports, open space with a PMLBox")
     else:
-        said += (f"at least {100*near:.2g} % of the pressure on it: a near field reaches it that does not travel, from a source or a change of section close by. "
+        said += (f"at least {100*near:.0f} % of the pressure on it: a near field reaches it that does not travel, from a source or a change of section close by. "
                  "End a duct with a port of galerkin.acoustic_ports, or move the end away by a width of the duct or more; before open space use a PMLBox")
     others = sorted({item[5] for item in found} - {tag})
     if others:

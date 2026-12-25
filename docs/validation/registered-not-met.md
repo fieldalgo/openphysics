@@ -64,7 +64,7 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "on the cells fixed beforehand (2 to 12 mm)"
   - **Next action:** "Finer cells bring them down"
   - **Impact:** Duct ports for 3D sound: not established: "P3h held-out chamber, 900, 1500, 2300 Hz; 3700 Hz"
-- **Item** ([Validation](../packages/galerkin/acoustic_ports.md#validation)): - **Registered, not met: the cases above the pipes' cut-on**, on the cells fixed beforehand (2 to 12 mm). Finer cells bring them down: 5.9 to 1.6 % with 8 mm in the square chamber, 28 to 8 to 3 % with 12, 8 and 6 mm in the round one, for which the solver warned at 12 and 8 mm. The code reviewer's own mode matching agrees with the reference in the held-out chamber.
+- **Item** ([Validation](../packages/galerkin/acoustic_ports.md#validation)): - **Registered, not met: the cases above the pipes' cut-on**, on the cells fixed beforehand (2 to 12 mm). Finer cells bring them down: 5.9 to 1.6 % with 8 mm in the square chamber, 28 to 8 to 3 % with 12, 8 and 6 mm in the round one. With 12 mm the solver warns in all three chambers. The code reviewer's own mode matching agrees with the reference in the held-out chamber.
   - **Cause:** "on the cells fixed beforehand (2 to 12 mm)"
   - **Next action:** "Finer cells bring them down"
   - **Impact:** Duct ports for 3D sound: not established: "the cases above the pipes' cut-on"
