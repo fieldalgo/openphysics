@@ -405,12 +405,13 @@ def _solve_p2(volume_mesh, inputs):
     order 2 (``cad_structure_p2.steady_heat``) on the ten-node mesh of the run's split mesh. The field keeps the linear
     mesh, its temperature every node (the N vertices, then the edge nodes) and ``quadratic_edges`` places the edge
     nodes; the surface shows the vertices; ``mesh`` gives ``element_order`` and ``quadratic_nodes``."""
-    from galerkin import __version__ as solver_version
     from . import cad_structure_p2, cad_study
     mesh = cad_study.Mesh(volume_mesh, dict(heat=inputs))
     lifted = cad_structure_p2.Lifted(mesh)
-    path = {}
-    T, values = cad_structure_p2.steady_heat(lifted, dict(heat=inputs, study={}, kind="steady_heat"), path=path)
+    path, version = {}, {}
+    T, values = cad_structure_p2.steady_heat(lifted, dict(heat=inputs, study={}, kind="steady_heat"), path=path,
+                                             version=version)
+    solver_version = version["solver_version"]
     nodes, cells, regions, bodies, exposed = mesh.nodes, mesh.cells, mesh.regions, mesh.bodies, mesh.exposed
     pack = cad_replay._packed
     shown = [t for t in exposed if cad_mesh._shown(t)]
