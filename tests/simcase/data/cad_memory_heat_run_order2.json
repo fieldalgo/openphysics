@@ -1,5 +1,5 @@
 {
- "about": "cad_document_v16.md section 28.5: the steady heat run at order 2 on the run's mesh, iterated with the diagonal (PyAMG not used; amg_s where it was), 4 cores, 15.7 GB, 2026-12-25. peak_mb: the solving process's peak resident set, reset just before the order 2 solve (it includes the process's resident set before it, 154 to 229 MB); order2_s: the order 2 solve's seconds; models in an air box of margin 20 mm (part k 237, air 0.025874 W/(m K), 1e6 W/m3, convection 10 W/(m2 K) to 293 K on the box), the parts alone with convection on every face.",
+ "about": "cad_document_v16.md section 28.5: the steady heat run at order 2 on the run's mesh, iterated with the diagonal (PyAMG not used; amg_s where it was), 4 cores, 15.7 GB, 2026-12-25. peak_mb: the solving process's peak resident set, reset just before the order 2 solve (it includes the process's resident set before it, 154 to 229 MB); order2_s: the order 2 solve's seconds; models in an air box of margin 20 mm (part k 237, air 0.025874 W/(m K), 1e6 W/m3, convection 10 W/(m2 K) to 293 K on the box), the parts alone with convection on every face. The last two runs are the product's own run (cad_heat.run, element_order 2, main faf48b1136): peak_mb the solve child's max_rss_mb in the record's measured, order2_s its heat phase (the order 2 solve with its assembly and values), wall_s the whole run.",
  "runs": [
   {
    "model": "cube 50 mm in a box",
@@ -70,6 +70,20 @@
    "peak_mb": 4576,
    "order2_s": 395.0,
    "amg_s": 132.1
+  },
+  {
+   "model": "NIST FTC-06 rd in a box, air 4.8 mm (product run)",
+   "tetrahedra": 816473,
+   "peak_mb": 4717.7,
+   "order2_s": 418.5,
+   "wall_s": 503.3
+  },
+  {
+   "model": "NIST FTC-06 rd in a box, air 4.6 mm (product run)",
+   "tetrahedra": 885915,
+   "peak_mb": 5091.0,
+   "order2_s": 444.3,
+   "wall_s": 531.7
   }
  ]
 }
