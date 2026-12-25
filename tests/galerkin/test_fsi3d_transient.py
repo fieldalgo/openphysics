@@ -34,6 +34,7 @@ of the loss; post hoc, the step roots fitted to the modal signal (Prony) give th
 (asserted too).
 """
 from types import SimpleNamespace
+import warnings
 
 import numpy as np
 import pytest
@@ -384,6 +385,41 @@ def test_an_overshoot_above_the_first_residual_still_restarts(m3q, monkeypatch, 
     assert history[k + 2] == history[0]               # the attempt stopped at the injected iterate k + 1 and restarted
     d, d0 = fc.face_mean_x(hit), fc.face_mean_x(plain)
     assert np.max(np.abs(d - d0)) <= 1e-5 * np.max(np.abs(d0))
+
+
+# ============================================================================= a start off the tie
+# A plate under still fluid (fc.still_plate) gained 9 times its start energy in the first step with the tie and the
+# consistent start when the tie replaced the start's midpoints by their chords' means; the stiffness-norm start on
+# the tie was chosen after those runs.
+
+@pytest.fixture(scope="module")
+def still():
+    mesh, solid_q = fc.still_plate()
+    return SimpleNamespace(mesh=mesh, solid_q=solid_q, static=fc.still_plate_static(solid_q),
+                           formula=fc.still_plate_formula(solid_q))
+
+
+def _energy(result):
+    return (np.asarray(result.solid_kinetic_energy) + np.asarray(result.solid_strain_energy)
+            + np.asarray(result.fluid_kinetic_energy))
+
+
+def test_a_tied_consistent_start_from_a_static_shape_keeps_its_energy(still, record_property):
+    result = fc.run_still_plate(still.mesh, still.static, 1, consistent_start=True, straight_interface=True)
+    energy = _energy(result)
+    record_property("energy_after_one_step_over_start", float(energy[1] / energy[0]))   # 9.2 before the projection
+    assert energy[1] <= energy[0]
+
+
+def test_a_start_off_the_tie_becomes_the_tied_state_with_its_elastic_force(still):
+    tied = fc._still_stepper(still.solid_q, 10.0, tied=True, mesh=still.mesh)
+    x = tied._tie_start(still.static.ravel(), True)
+    assert np.array_equal(tied.project(x), x) or np.max(np.abs(tied.project(x) - x)) <= 1e-15 * np.max(np.abs(x))
+    elastic = tied.PT @ (tied.K0 @ x)
+    # the same elastic force on the tied components, up to the small mass shift that fixes the free vertical motion
+    assert np.max(np.abs(elastic - tied.PT @ (tied.K0 @ still.static.ravel()))) <= 1e-5 * np.max(np.abs(elastic))
+    on = tied.project(still.static.ravel())                             # a start already on the tie is kept as it is
+    assert np.array_equal(tied._tie_start(on, True), on)
 
 
 # ============================================================================= the interface-power warning
