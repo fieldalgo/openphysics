@@ -61,7 +61,8 @@ TIME_LIMITS = {
     "em.transient_eddy3d": ("em_transient_eddy3d", "MAXIMUM_TIMES"), "fsi.transient2d": ("fsi2d", "MAXIMUM_TIMES"),
     **dict.fromkeys(("flow.transient_navier_stokes2d", "flow.transient_navier_stokes3d"), ("transient_flow", "MAXIMUM_TIMES")),
     **dict.fromkeys(("flow.darcy_transient2d", "mechanics.poroelasticity2d"), ("porous2d", "MAXIMUM_TIMES")),
-    "flow.richards2d": ("richards2d", "MAXIMUM_TIMES"),
+    "flow.richards2d": ("richards2d", "MAXIMUM_TIMES"), "flow.compressible2d": ("compressible_flow2d", "MAXIMUM_TIMES"),
+    "mechanics.transient3d": ("mechanics3d", "MAXIMUM_TRANSIENT_TIMES"),
 }
 _MISSING = object()
 _FORMAT_HELP = ('format 0.2 documents are not read: units now travel with each value ("200 GPa", "300 K") and each '
