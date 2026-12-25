@@ -1747,20 +1747,20 @@ def thin_fan_share(plc, sizes, bodies):
 
 
 def with_smaller_size(refusal, prepared, estimate, limit):
-    """cad_document_v16.md section 21.5: a mesh refused for nearly flat tetrahedra (CAD_MESH_QUALITY ``sliver``) gains
+    """cad_document_v16.md section 21.5: a mesh refused for nearly flat tetrahedra (CAD_MESH_QUALITY ``sliver``), or stopped
+    at the meshing time limit (CAD_MESH_TIMEOUT), where the same triangles hold the mesher up, gains
     ``smaller_size`` true and ``h_mm``, the size it was refused at, where thin triangles on the flat faces of thin walls
-    come from that size (``thin_fan_share`` of the refused body) and the count before meshing, ``estimate``, and the same
+    come from that size (``thin_fan_share`` of the refused body, or of all where time ran out) and the count before meshing, ``estimate``, and the same
     surface counted at SMALLER_SIZE times that size are within ``limit``, the run's tetrahedra. Only the answer changes, never whether a mesh is refused; no size is named and none
     is promised to mesh. Any other answer is returned as it is."""
     params = refusal.get("params") or {}
-    if refusal.get("code") != "CAD_MESH_QUALITY" or params.get("reason") != "sliver":
-        return refusal
-    if estimate > limit:
+    sliver = refusal.get("code") == "CAD_MESH_QUALITY" and params.get("reason") == "sliver"
+    if not (sliver or refusal.get("code") == "CAD_MESH_TIMEOUT") or estimate > limit:
         return refusal
     try:
         plc = _plc_of(prepared)
         h = prepared["settings"]["h_mm"]
-        if thin_fan_share(plc, SizeField(prepared["doc"], plc, h), [params["body"]]) < THIN_FAN_SHARE:
+        if thin_fan_share(plc, SizeField(prepared["doc"], plc, h), [params["body"]] if sliver else plc.bodies) < THIN_FAN_SHARE:
             return refusal
         smaller = SizeField(prepared["doc"], plc, SMALLER_SIZE * h)
         if estimate_tetrahedra(plc, smaller, limit) * _curved_factor(prepared) > limit:
