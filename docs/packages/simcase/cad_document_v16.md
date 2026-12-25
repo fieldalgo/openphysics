@@ -3320,3 +3320,54 @@ The user guide and Studio say this, and no more:
   `thermo_structural` study's own heat keeps its line.
 - Curved second-order elements on this run come after the first version (the coordinator).
 - The record's `temperature_k` holds every node, as section 15.5 (the coordinator).
+
+## 29. The element order a new study starts with
+
+**Status: draft; nothing here is built.** Section 15.1 leaves a study without `element_order` at first order, and Studio writes new
+studies so. First-order elements bend too little: on 14 public part shapes at a twentieth of their diagonal, of the nine whose second-order
+run fitted, seven deflected 12.6 to 41.1 % less at first order than on curved second-order elements, while straight second order was within 2.4 %.
+(The curved run used nearly the same mesh size, so this is a comparison and not a proof of convergence.) A new structural study
+therefore starts at second order where that fits. This is a maintainer decision of 2026-12-25.
+
+### 29.1 What does not change
+
+- **A document means what it says.** Without `element_order` a study is first order, in every reader, over HTTP and in Python. There is
+  no value for "automatic": a document always names the order its run takes, so it solves alike on another computer.
+- Studies that exist keep their order, also when they are copied, renamed or edited.
+- Only `structural` studies on a part document of version 16 start this way. Thermo-structural studies, studies of an assembly and
+  documents of an earlier version start at first order as before; second order was not measured there.
+- The limits, their codes and the refusals of order 2 (sections 15.3 and 15.6) are as they are.
+
+### 29.2 How Studio chooses
+
+1. **At birth** Studio writes the study with `element_order` 2 and remembers, in the page and not in the document, that nobody has chosen it yet. The panel
+   says "Second order, if it fits".
+2. **At the first estimate** of the study, by **Estimate size** or before its first run, which then asks for the estimate itself, Studio asks at
+   order 2, and at order 1 where order 2 is refused.
+
+   | Order 2 | Order 1 | Then |
+   |---|---|---|
+   | an estimate without `time_over_limit` | not asked | stays 2 |
+   | `CAD_MESH_LIMIT`, `CAD_ELEMENT_ORDER`, or an estimate with `time_over_limit` | an estimate | becomes 1, by one edit that Undo takes back |
+   | refused | refused | nothing is chosen; the refusal is shown, and the next estimate chooses |
+   | another refusal (a missing support, a face without a place) | not asked | nothing is chosen |
+
+   At order 1 the panel says why, and that first-order results can be much too stiff in bending and their stresses too low.
+3. **It chooses once.** After that, or as soon as the user picks an order, takes the edit back, or opens the document again, the order is the user's. A later change of
+   the mesh size, a face size or the model never changes it silently: order 2 over a limit is refused as today, and **Solve at first order** is offered.
+4. **Past a limit only on the mesh.** The count before meshing is a guess, so a run at order 2 can still be refused after
+   meshing (`CAD_RESULT_LIMIT` `unknowns` or `memory`; one of the 14 shapes was). The order stays 2, the refusal says that the mesh and not the estimate
+   was over, and the same button is offered. The mesh is kept, so the first-order run does not mesh again.
+
+### 29.3 Cases
+
+| Case | Passes when |
+|---|---|
+| DO1 a new structural study on a small bar | the document holds 2; the estimate and the run are order 2 |
+| DO2 a part whose order 2 is over the unknowns' limit and whose order 1 fits | the first estimate leaves the document without the key; the words name the limit; one Undo gives 2 again, and it is not changed again |
+| DO3 a part over the limit at both | the document stays at 2 and a larger size chooses |
+| DO4 a table of Young's modulus | becomes 1 |
+| DO5 the size is made smaller after the choice, past order 2's limit | refused, the document unchanged, the button there |
+| DO6 a run refused on its mesh | the document unchanged, the button there; the run at order 1 reuses the mesh |
+| DO7 saved before any estimate and opened again | order 2, not chosen again |
+| DO8 thermo-structural, an assembly, a version 15 document; a document without the key over HTTP | order 1, and the record the same to the byte as before |
