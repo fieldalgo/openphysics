@@ -39,6 +39,10 @@ __all__ = ["TurbulentHeatExperimentalWarning", "TurbulentHeatPrandtlWarning", "T
            "END_CELLS"]
 
 WALL_Y_PLUS_LIMIT = 1.0             # the first wall vertex of the flow mesh; set from the registered check W1
+# above this the warning says the wall heat flux is not usable (post hoc, from a review's heated channel: at y+ 22
+# Nu was 15 % too high at Pr 7 and 2.7 times at Pr 50, at y+ 41 8 times at Pr 7; at y+ 1.9 to 13 Pr 0.71 and 7 were
+# within 0.3 %)
+WALL_Y_PLUS_UNUSABLE = 20.0
 VALIDATED_PRANDTL = (0.7, 1.0)      # the fluid Prandtl numbers the checks cover (they run at 0.71)
 VALIDATED_TURBULENT_PRANDTL = (0.5, 2.0)   # outside this Pr_t the solve warns (the checks run at 0.85 and 0.9)
 END_CELLS = 3                       # edges from an open end of a heated wall whose recovered flux is marked
@@ -55,7 +59,8 @@ class TurbulentHeatExperimentalWarning(UserWarning):
 
 
 class TurbulentHeatResolutionWarning(UserWarning):
-    """The first wall node of the flow lies above y+ = WALL_Y_PLUS_LIMIT: the wall heat flux loses accuracy."""
+    """The first wall node of the flow lies above y+ = WALL_Y_PLUS_LIMIT: the wall heat flux loses accuracy, and above
+    WALL_Y_PLUS_UNUSABLE it is not usable. The message names the wall tag and place of the largest y+."""
 
 
 class TurbulentHeatPrandtlWarning(UserWarning):
@@ -98,8 +103,8 @@ class TurbulentHeatResult(ConjugateHeatResult):
 
 
 def _wall_y_plus(flow, density, viscosity):
-    """The largest y+ of the first wall vertex: for each wall edge of the flow, the wall distance of the third vertex
-    of its triangle with u_tau = sqrt(|tau_w| / rho)."""
+    """(largest y+ of the first wall vertex, its wall tag, the midpoint of its wall edge in m): for each wall edge of
+    the flow, the wall distance of the third vertex of its triangle with u_tau = sqrt(|tau_w| / rho)."""
     sub = flow.mesh
     tris = np.asarray(sub.triangles)
     owner = {}
@@ -107,15 +112,17 @@ def _wall_y_plus(flow, density, viscosity):
         for a, b in ((tri[0], tri[1]), (tri[1], tri[2]), (tri[2], tri[0])):
             owner.setdefault((min(a, b), max(a, b)), k)
     distance = np.asarray(flow.wall_distance, dtype=float)
-    largest = np.nan
+    largest, where = np.nan, (None, None)
+    nodes = np.asarray(sub.nodes, dtype=float)
     for tag, shear in flow.wall_shear_stress.items():
         edges = np.asarray(sub.boundary_edges[tag], dtype=int).reshape(-1, 2)
         for (a, b), tau in zip(edges.tolist(), np.asarray(shear, dtype=float).tolist()):
             k = owner[(min(a, b), max(a, b))]
             third = [v for v in tris[k].tolist() if v not in (a, b)][0]
             y_plus = distance[third] * np.sqrt(abs(tau) / density) / (viscosity / density)
-            largest = y_plus if not np.isfinite(largest) else max(largest, y_plus)
-    return float(largest)
+            if not np.isfinite(largest) or y_plus > largest:
+                largest, where = y_plus, (tag, (nodes[a] + nodes[b]) / 2)
+    return float(largest), where[0], where[1]
 
 
 def _wall_heat_flux(mesh, heat, prescribed_temperature, order):
@@ -310,22 +317,30 @@ def solve_turbulent_heat_2d(mesh, *, flow, thermal_conductivity, volumetric_heat
     if np.ptp(rho_fluid) > 1e-12 * np.max(rho_fluid) or np.max(rho_fluid) <= 0:
         raise ValueError("volumetric_heat_capacity / specific_heat_capacity (the fluid density) must be one positive "
                          "value over the flow's triangles")
-    y_plus = np.nan
+    y_plus, y_tag, y_at = np.nan, None, None
     if hasattr(flow, "wall_shear_stress") and hasattr(flow, "wall_distance") and len(flow.wall_shear_stress):
         ratio = _flow_viscosity_ratio(flow, mu)
         if np.isfinite(ratio) and abs(ratio - 1) > 1e-6:
             raise ValueError(f"dynamic_viscosity {mu:.6g} Pa s is not the flow's: its wall shear stress gives "
                              f"{ratio * mu:.6g} Pa s; give the viscosity the flow was solved with")
-        y_plus = _wall_y_plus(flow, float(rho_fluid[0]), mu)
+        y_plus, y_tag, y_at = _wall_y_plus(flow, float(rho_fluid[0]), mu)
     rho_flow = _flow_density(flow, mu)
     if np.isfinite(rho_flow) and abs(rho_flow / float(rho_fluid[0]) - 1) > 1e-6:
         raise ValueError(f"the fluid density volumetric_heat_capacity / specific_heat_capacity = "
                          f"{float(rho_fluid[0]):.6g} kg/m^3 is not the flow's: its eddy viscosity and working "
                          f"variable give {rho_flow:.6g} kg/m^3; give rho c_p of the flow's fluid")
     if np.isfinite(y_plus) and y_plus > WALL_Y_PLUS_LIMIT:
-        warnings.warn(f"the first wall vertex of the flow lies at y+ up to {y_plus:.3g}, above "
-                      f"{WALL_Y_PLUS_LIMIT:g}: the wall is resolved, not modelled, and the wall heat flux loses "
-                      "accuracy; refine the mesh at the wall", TurbulentHeatResolutionWarning, stacklevel=2)
+        place = f"on {y_tag!r} at ({y_at[0]:.4g}, {y_at[1]:.4g}) m"
+        if y_plus > WALL_Y_PLUS_UNUSABLE:
+            effect = (f"above {WALL_Y_PLUS_UNUSABLE:g} the wall heat flux is not usable (in a heated channel at y+ 22 to "
+                      "41 the Nusselt number at Pr 7 was 15 % to 8 times too high)")
+        else:
+            effect = ("the wall heat flux there may lose accuracy (in a heated channel at y+ 1.9 to 13 it stayed within "
+                      "0.3 % at Pr 0.71 and 7, up to 10 % at Pr 50)")
+        warnings.warn(f"the first wall vertex of the flow lies at y+ up to {y_plus:.3g} (largest {place}), above "
+                      f"{WALL_Y_PLUS_LIMIT:g}: the wall is resolved, not modelled, and {effect}; refine the mesh at "
+                      "the wall there, or judge the flux elsewhere on the wall by its own y+",
+                      TurbulentHeatResolutionWarning, stacklevel=2)
 
     heat, corners = _chs.solve(mesh, k, rho_c, u_local, int(element_order), stabilization, prescribed_temperature,
                                heat_source_density, inward_heat_flux, convection, added_conductivity=added,
