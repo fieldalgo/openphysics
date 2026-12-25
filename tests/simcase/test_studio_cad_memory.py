@@ -282,6 +282,30 @@ def test_a_cad_solve_child_whose_factorization_outgrows_its_limit_is_refused(nat
     assert code == 0 and "refused" not in answer and answer["measured"]["factors"]["structure"]["count"] == 1, err[-500:]
 
 
+def test_a_first_order_structure_that_passes_the_estimate_and_outgrows_the_limit_is_stopped_and_says_why(native, monkeypatch):
+    """Through the job route, the last fence of cad_document_v16.md section 21.2: the estimate takes a first-order
+    structure's memory at 1.2 times the count, so a run whose count is too low can start. The plate cantilever of the
+    test above (43,127 tetrahedra, about 500 MB) under a limit of 300 MB, its checks before and after meshing replaced here so
+    that it starts: the watchdog stops the solve, and the answer names the memory, the limit and the peak, with no record."""
+    from simcase.studio import cad_limits, cad_runs
+    from test_studio_cad_study import LEFT, RIGHT, document, material
+    from test_studio_cad_sweep_job import Jobs, finish
+    doc = dict(document("plate", [dict(id="bc81", kind="fixed", faces=[LEFT]),
+                                  dict(id="bc82", kind="force", fx=0.0, fy=0.0, fz=-1e3, faces=[RIGHT])], dict(kind="structural"),
+                        materials=[material(young_modulus=2e11, poisson_ratio=0.3)]), version=14)
+    limit = 300
+    monkeypatch.setenv(cad_limits.LIMIT_VARIABLE, str(limit))
+    monkeypatch.setattr(cad_limits, "before_meshing_refusal", lambda *a, **k: None)
+    monkeypatch.setattr(cad_limits, "after_meshing_refusal", lambda *a, **k: None)
+    runs = cad_runs.CadRuns(Jobs())
+    view = finish(runs, runs.start(doc, "study99", 0.5), timeout=600)
+    assert view["status"] == "refused" and view["code"] == "CAD_RESULT_LIMIT" and "record" not in view, view.get("code")
+    p = view["params"]
+    assert p["reason"] == "memory" and p["limit"] == limit and p["peak_mb"] > cad_memory.threshold_mb(limit)
+    assert p["mechanism"] == cad_memory.WATCHDOGS[cad_memory.backend()]
+    assert "memory" in view["refused"] and str(limit) in view["refused"], view["refused"]
+
+
 def test_a_memory_error_is_the_backstops_refusal_and_the_generic_failure_without_one():
     """A MemoryError in a solve child is refused as the backstop's (Linux, Windows); macOS has no backstop, so
     the watchdog did not fire and the MemoryError stays the generic failure (None here)."""
