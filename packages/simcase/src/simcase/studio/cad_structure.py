@@ -739,12 +739,13 @@ class _Elastic:
         return self._pause
 
     def _operator_for(self, young):
-        """The run's ``simcase.LinearElastic3D``, built at its first thermal solve with ``young``."""
+        """The run's ``simcase.LinearElastic3D``, built at its first thermal solve with ``young``. Once it keeps a
+        factorization, every later solve of the run uses it at once (``reuse_factorization``)."""
         if self._operator is None:
             from simcase import LinearElastic3D
             self._operator = LinearElastic3D(self.mesh.galerkin, self.prescribed, young, self.nu,
                                              traction=self.traction, preconditioner=self.preconditioner,
-                                             first_pause=self.pause(), **self.body)
+                                             first_pause=self.pause(), reuse_factorization=True, **self.body)
         return self._operator
 
 
