@@ -568,10 +568,18 @@ def no_factoring(tmp_path, monkeypatch):
         "import os\n"
         "if os.environ.get('OPENPHYSICS_TEST_NO_FACTOR'):\n"
         "    from simcase.studio import cad_fill\n"
-        "    cad_fill.check = lambda lifted, prescribed: dict(fits=False, factor_mb=1e5, method='referee')\n")
+        "    cad_fill.check = lambda lifted, prescribed: dict(fits=False, factor_mb=1e5, method='referee')\n"
+        "if os.environ.get('OPENPHYSICS_TEST_RESERVE_S'):\n"
+        "    from simcase.studio import cad_structure_p2\n"
+        "    cad_structure_p2.DEADLINE_RESERVE_S = float(os.environ['OPENPHYSICS_TEST_RESERVE_S'])\n")
     monkeypatch.syspath_prepend(str(hook))
     monkeypatch.setenv("OPENPHYSICS_TEST_NO_FACTOR", "1")
     monkeypatch.delenv(cad_limits.LIMIT_VARIABLE, raising=False)
+
+
+#: s of the run in the two tests below. Their child keeps all of it for the answer, so its iteration has no time on
+#: any machine, and the run is not killed on a slow one. With 2 s left instead, a fast CI machine finished the solve.
+NO_ITERATION_TIME_S = 60
 
 
 def assert_stopped_for_time(out):
@@ -583,17 +591,18 @@ def assert_stopped_for_time(out):
 
 
 def test_a_run_with_no_time_left_for_its_iteration_stops_it_and_says_why(native, no_factoring, monkeypatch):
-    """The bimetal cantilever at h 2 mm (18,759 unknowns; 436 AMG iterations in about 9 s measured) with the run's
-    time limit at the answer's reserve plus 2 s: the child's iteration has no time and stops at its first check."""
-    from simcase.studio import cad_structure_p2
-    monkeypatch.setattr(cad_study, "TIME_LIMIT_S", cad_structure_p2.DEADLINE_RESERVE_S + 2)
+    """The bimetal cantilever at h 2 mm (18,759 unknowns; 436 AMG iterations) with the whole time of the run kept for
+    the answer: the child's iteration has no time and stops at its first check."""
+    monkeypatch.setattr(cad_study, "TIME_LIMIT_S", NO_ITERATION_TIME_S)
+    monkeypatch.setenv("OPENPHYSICS_TEST_RESERVE_S", str(NO_ITERATION_TIME_S))
     assert_stopped_for_time(cad_study.run(bimetal_cantilever(2.0), "study99", 2.0, None, jobs=Jobs()))
 
 
 def test_the_job_route_gives_its_child_the_run_s_time_left(native, no_factoring, monkeypatch):
     import time
-    from simcase.studio import cad_runs, cad_structure_p2
-    monkeypatch.setattr(cad_runs, "TIME_LIMIT_S", cad_structure_p2.DEADLINE_RESERVE_S + 2)
+    from simcase.studio import cad_runs
+    monkeypatch.setattr(cad_runs, "TIME_LIMIT_S", NO_ITERATION_TIME_S)
+    monkeypatch.setenv("OPENPHYSICS_TEST_RESERVE_S", str(NO_ITERATION_TIME_S))
 
     class Slots(Jobs):
         def child_running(self):
