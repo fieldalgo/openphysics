@@ -23,6 +23,7 @@ from dataclasses import dataclass
 
 import numpy as np
 import scipy.sparse as sp
+from scipy.sparse.csgraph import connected_components
 from scipy.linalg import LinAlgWarning, lu_factor, lu_solve
 from scipy.spatial import cKDTree
 from scipy.special import spherical_jn
@@ -476,6 +477,34 @@ def one_across(geometry, owner):
     on[pairs[order[sharp, 0]]] = True
     across = on[t].all(axis=1)
     return float(np.max(np.bincount(owner, g.area * across) / np.bincount(owner, g.area)))
+
+
+def lacking_volume(geometry, owner, volume):
+    """(B,) the part of each body's ``volume`` (B,) that its flat triangles leave out (negative where they add to it) if edges
+    turning by less than 50 degrees draw a smooth surface; ``owner`` (T,) the body of each triangle.
+
+    The normals of the triangles about a node that such edges join are averaged with their angles. Between two of these nodal
+    normals the smooth surface stands (n_b - n_a) . (b - a) / 8 above the middle of the edge."""
+    g, t = geometry, geometry.triangles
+    count = len(t)
+    pairs = np.sort(np.concatenate([t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]]), axis=1)
+    order = np.lexsort((pairs[:, 1], pairs[:, 0])).reshape(-1, 2)                  # closed: two triangles to an edge
+    side = np.tile(np.arange(count), 3)[order]
+    smooth = np.sum(g.normal[side[:, 0]] * g.normal[side[:, 1]], axis=1) > np.cos(np.radians(50.0))
+    first, second = side[smooth].T
+    ends = pairs[order[smooth, 0]]
+    links = [[3 * f + np.argmax(t[f] == ends[:, [n]], axis=1) for f in (first, second)] for n in (0, 1)]
+    rows, cols = (np.concatenate([link[n] for link in links]) for n in (0, 1))
+    group = connected_components(sp.coo_matrix((np.ones(len(rows)), (rows, cols)), shape=(3 * count, 3 * count)),
+                                 directed=False)[1]
+    along = np.roll(g.corners, -1, axis=1) - g.corners                             # from each corner to the next
+    length = np.sqrt(np.sum(along ** 2, axis=2))
+    cosine = -np.sum(along * np.roll(along, 1, axis=1), axis=2) / (length * np.roll(length, 1, axis=1))
+    weighted = np.arccos(np.clip(cosine, -1.0, 1.0))[:, :, None] * g.normal[:, None, :]
+    normal = np.stack([np.bincount(group, weighted[:, :, c].ravel()) for c in range(3)], axis=1)
+    normal = (normal / np.maximum(np.sqrt(np.sum(normal ** 2, axis=1)), 1e-300)[:, None])[group].reshape(-1, 3, 3)
+    height = np.sum((np.roll(normal, -1, axis=1) - normal) * along, axis=(1, 2)) / 8.0
+    return np.bincount(owner, g.area * height / 3.0) / volume
 
 
 def winding_number(point, corners):

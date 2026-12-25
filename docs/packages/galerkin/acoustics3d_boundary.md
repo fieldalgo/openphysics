@@ -65,12 +65,14 @@ echo = solve_acoustic_exterior_3d(surface, frequency=1000.0, mass_density=1.2, s
 - **Memory.** The matrix is dense: 16 bytes per pair of nodes. The estimated peak (the matrix, factored in place, and
   the integration's temporary arrays) is compared with `memory_limit` before the matrix is allocated, and a larger
   problem raises `MemoryError`. The default, 4 GiB, admits about 16,000 nodes.
-- **Warnings.** The computation goes on, with a warning, in six cases:
+- **Warnings.** The computation goes on, with a warning, in seven cases:
   - the longest edge is over 1/6 of the wavelength;
   - two bodies are closer than the longest edge there (the message names the smallest gap);
   - facing surfaces of one body, across a thin part or a slit, are closer than half the longest edge there, or than a fifth of it where they
     are 30 to 40 degrees from parallel;
   - more than 60 % of a body's surface is sides with one element across, from one sharp edge (over 75 degrees) to another;
+  - if a body is round, its flat triangles change its volume by more than 6.5 %, estimated from the normals across edges that turn by less than 50
+    degrees. Ignore it if the body itself has these flat faces;
   - the far-field integral of `radiated_power` would take too long (see [Method](#method));
   - a field point is closer to the surface than the longest edge of its nearest triangle.
 
@@ -197,15 +199,23 @@ series of a rigid sphere, or the same body on two finer meshes. Before the warni
 
 With it, on new problems of the same seven kinds, bars with three to six sides:
 
-| Check | Registered | First round, 203 compared | Last round, 203 compared |
+| Check | Registered | First round, 203 compared | Second round, 203 compared |
 |---|---|---|---|
 | wrong answers that are silent | at most 5 % | 5 of 22: **registered, not met** | 4 of 25: **registered, not met** |
 | answers within 1 % that a new warning names | at most 5 % | 4 of 79: **registered, not met** | 0 of 68: met |
 
-The limit for sides 30 to 40 degrees from parallel was narrowed between the rounds. The four silent ones of the last round are rigid spheres drawn with 26 or 56
-nodes, 8 to 21 % off because their volume is not the sphere's. The five of the first were bodies of 26 to 64 nodes, 6 to 19 % off. No measure of the
-mesh that was tried told these from the many equally coarse ones that are right. Without the new warnings 10 and 15 would have been silent. The pressure on the
-surface itself is worse on coarse meshes: up to 27 % off in L2 with no warning.
+The limit for sides 30 to 40 degrees from parallel was narrowed between the rounds. The four silent ones of the second round are rigid spheres drawn with 26 or 56
+nodes, 8 to 21 % off because their volume is not the sphere's. The warning for few triangles on a round body was made after it, and judged on new problems of the
+seven kinds and on 60 rigid spheres, ellipsoids and cylinders of 8 to 20 sides in a plane wave, against the smooth body:
+
+| Check | Registered | Third round, 266 compared |
+|---|---|---|
+| wrong answers that are silent, round bodies included | at most 5 % | 5 of 63: **registered, not met** (32 without the warning for round bodies) |
+| answers within 1 % on bodies with flat faces that the warning for round bodies names | at most 5 % | 0 of 43: met |
+
+The five are cylinders drawn with 11 to 13 sides, 5.2 to 6.0 % off. Where the drawn polyhedron itself was the body, 23 right answers on spheres had the warning without
+need: the solver cannot know which body is meant. The five silent ones of the first round were bodies of 26 to 64 nodes, 6 to 19 % off; no measure of the mesh that was tried told
+those with too few elements per wavelength from the many equally coarse ones that are right. The pressure on the surface itself is worse on coarse meshes: up to 27 % off in L2 with no warning.
 
 ### What runs where
 
@@ -225,8 +235,8 @@ finest-mesh thresholds, and the rigid sphere at ka = 3 to 2,562 nodes. The rest 
     9.5 % at 0.02 m. The other warning, for sides with one element across, names such a bar.
 - **One element across a side** leaves no node inside it, and the pressure cannot change sign over the cross-section. A triangular bar moving
   sideways was up to 33 % off in power, whatever the quadrature. Give every side at least two elements each way.
-- **Few elements on a round body** change its volume: a rigid sphere drawn with 26 nodes scattered 20 % off at low frequency, with no
-  warning. The solver takes the triangles as the body.
+- **Few elements on a round body** change its volume: a rigid sphere drawn with 26 nodes scattered 20 % off at low frequency. The solver takes the triangles as
+  the body, and warns above 6.5 % of the volume.
 - With an incident wave, the error of `radiated_power` is a small part of the sum of the body's own power and the size
   of the wave's work (table above), not of their total: where the two nearly cancel, or the wave's work is large and
   out of phase, the total is less accurate. That size is the amplitude ½|∮ p v* dS|, not the work done, which is its

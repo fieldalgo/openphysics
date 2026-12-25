@@ -42,6 +42,9 @@ THIN_ODD_RATIO = 0.2
 #: sides with one element across, from sharp edge to sharp edge, that make more than this part of a body's surface make the
 #: solver warn
 ACROSS = 0.6
+#: a body whose flat triangles leave out, or add, more than this part of the volume of the round one they draw makes the
+#: solver warn
+LACKING = 0.065
 #: two bodies closer than this fraction of the longest edge there touch
 _TOUCHING = 1e-12
 
@@ -300,6 +303,12 @@ def warn_resolution(surface, k, stacklevel=3):
     if across > ACROSS:
         warnings.warn(f"{across:.0%} of a body's surface is sides with one element across, from sharp edge to sharp edge: the pressure "
                       "has no node inside them, and the sound can be off by up to a third; split them", stacklevel=stacklevel)
+    lacking = elements.lacking_volume(geometry, surface.triangle_body, surface.body_volume)
+    worst = lacking[np.argmax(np.abs(lacking))]
+    if abs(worst) > LACKING:
+        warnings.warn(f"if a body here is round, its flat triangles change its volume by about {-worst:+.0%}, and with it the sound at low "
+                      "frequencies; draw it with more of them. Nothing is wrong if the body itself has these flat faces",
+                      stacklevel=stacklevel)
 
 
 def incident_load(geometry, k, alpha, wave):
@@ -348,7 +357,8 @@ def solve_acoustic_exterior_3d(surface, *, frequency, mass_density, speed_of_sou
     MemoryError. The default is 4 GiB, about 16,000 nodes.
 
     Warns when the longest edge is over 1/6 of the wavelength, two bodies are closer than an edge there, facing
-    surfaces of one body are closer than half an edge there, or most of a body's surface is sides with one element across.
+    surfaces of one body are closer than half an edge there, most of a body's surface is sides with one element across, or
+    the flat triangles of a body, if it is round, change its volume by more than 6.5 %.
     """
     if not isinstance(surface, ClosedSurface3D):
         raise TypeError("surface must be a ClosedSurface3D")
