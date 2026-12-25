@@ -1120,6 +1120,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The registered injection, the bound times 0.9, leaves a valid bound (smallest ratio 1.12), so neither CB1 nor CB2 can catch it"
   - **Next action:** "a factor below about 0.8 is caught by CB1"
   - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "the bound times 0.9"
+- **Item** ([Bodies that meet where no contact is declared](../packages/galerkin/explicit_dynamics3d.md#bodies-that-meet-where-no-contact-is-declared)): UW8; case: faults injected; criterion: each fails a named test; result: 5 of 6: the limit at 0, the margin never running out and the depth taken to every body's faces fail UW1; formed pairs not left out and a release not measured fail the let-go test (a cube's bottom nodes 2 mm deep, held by pairs, then let go in place). **Registered, not met**: own body included is not caught: an exterior node lies on its own body's surface, so its depth there is 0, and leaving the body out only saves cost
+  - **Cause:** "an exterior node lies on its own body's surface, so its depth there is 0"
+  - **Next action:** not documented
+  - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "own body included is not caught"
 - **Item** ([Use and refusals](../packages/galerkin/explicit_dynamics3d.md#use-and-refusals)): XW1; case: two plates 40 × 40 × 4 mm one element thick crossing at right angles, the upper falling at 1 m/s; 1, 2 and 4 cells across, the crossing 0, 0.25, 0.5 and 0.75 of a cell off a node line; as a pair and as self-contact; criterion: all 24 warn before the plates have passed by 2 mm; result: 18 warn, at 1.1 to 1.2 ms. **Registered, not met**: the 6 at offset 0, where a node line of each plate lies on the other's face: those nodes pair, the edges at them are not checked, and the plates go 1.4 to 1.8 mm into each other carried by the pairs
   - **Cause:** "those nodes pair, the edges at them are not checked"
   - **Next action:** not documented
