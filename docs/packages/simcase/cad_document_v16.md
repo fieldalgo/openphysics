@@ -3289,8 +3289,9 @@ The run solves as a thermo-structural study's own heat does at order 2 (`cad_str
   need more than 241,813 MB); with AMG the iteration runs to the order 2 child's 900 s and the run ends as
   `CAD_HEAT_TIMEOUT`, and given 3,600 s for the measurement it was still not accepted after 2,806 s. Why it does not
   converge was not measured. Neither run stops early.
-- **Time.** The iteration is given the run's time left; a run that does not end in time ends as every run does
-  (`CAD_RUN_TIMEOUT`).
+- **Time.** The solve child is given 900 s from its start after meshing (180 s at order 1); the iteration has no
+  deadline of its own. A solve not done by then ends the run as `CAD_HEAT_TIMEOUT`, on `/api/model3d/cad/heat` and
+  on `/api/model3d/cad/runs` alike (and at each point of a sweep); a study run's `CAD_RUN_TIMEOUT` does not apply.
 
 ### 28.4 The record
 
