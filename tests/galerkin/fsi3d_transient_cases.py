@@ -11,6 +11,11 @@
 - ``r6_box``: a wetted solid whose four sides are free next to no-slip walls and zero-velocity inlets, loaded by a
   uniform outlet pressure through the fluid at rest.
 - ``cantilever``: a 1 x 0.1 x 0.1 m P2 cantilever of 10 x 2 x 2 Kuhn cells clamped at x = 0.
+- ``still_plate``: a plate 1 x 0.1 m, 0.1 thick (one cell layer, 6 x 1 cells), under a fluid layer 0.5 m high (three
+  layers), every side on rollers (the fluid slips there, the solid's normal displacement is zero), the fluid's top
+  without data; E 1e4, nu 0.3, rho_f 1, mu 1e-4. ``still_plate_static`` is its discrete static shape in its first
+  bending shape cos(pi x) (amplitude about 1e-4 m), ``still_plate_formula`` the thin-plate shape with its thickness
+  strain (smooth, but not a static shape of the discretization). Added with the stiffness-norm start on the tie.
 """
 import numpy as np
 from scipy.optimize import brentq
@@ -156,3 +161,86 @@ def cantilever():
     at = np.all(np.abs(nodes[faces][:, :, 0]) < 1e-12, axis=1)
     tagged = {"clamp": faces[at], "free": faces[~at]}
     return QuadraticMesh3D(Mesh3D(nodes, tets, tagged_faces=tagged)), {"clamp": (0.0, 0.0, 0.0)}
+
+
+# --- the plate under still fluid (added with the stiffness-norm start on the tie) -----------------------------------
+STILL = dict(length=1.0, plate=0.1, fluid=0.5, width=0.1, youngs=1e4, nu=0.3, rho_f=1.0, mu=1e-4)
+STILL_FLOW = {"fx0": (0.0, None, None), "fx1": (0.0, None, None), "fy0": (None, 0.0, None), "fy1": (None, 0.0, None)}
+STILL_SUPPORTS = {"sx0": (0.0, None, None), "sx1": (0.0, None, None), "sy0": (None, 0.0, None),
+                  "sy1": (None, 0.0, None)}
+
+
+def still_plate():
+    """(Mesh3D with regions "solid" (z < 0.1) and "fluid", the solid region's QuadraticMesh3D): 6 x 1 cells, one
+    solid layer and three fluid layers; a box face is tagged "s<name>" on the solid and "f<name>" on the fluid."""
+    from galerkin.mesh3d import Mesh3D, box_mesh
+    hs, hf = STILL["plate"], STILL["fluid"]
+    box = box_mesh(STILL["length"], STILL["width"], hs + hf, 6, 1, 4)
+    z = np.concatenate([np.linspace(0, hs, 2), hs + np.linspace(0, hf, 4)[1:]])
+    nodes = np.asarray(box.nodes, dtype=float).copy()
+    nodes[:, 2] = z[np.rint(nodes[:, 2] / (hs + hf) * 4).astype(int)]
+    tags = {}
+    for name, faces in box.tagged_faces.items():
+        faces = np.asarray(faces)
+        upper = nodes[faces].mean(axis=1)[:, 2] > hs
+        for prefix, keep in (("f", upper), ("s", ~upper)):
+            if keep.any():
+                tags[prefix + name] = faces[keep]
+    regions = (nodes[box.tets].mean(axis=1)[:, 2] > hs).astype(int)
+    mesh = Mesh3D(nodes, box.tets, tagged_faces=tags, regions=regions, region_names=["solid", "fluid"])
+    solid, _map = fsi3d.region_submesh_3d(mesh, "solid")
+    return mesh, QuadraticMesh3D(solid)
+
+
+def _still_stepper(solid_q, rho_s, tied=False, mesh=None):
+    held = _fsi3d_common.solid_constraints(solid_q, STILL_SUPPORTS)
+    tie = None
+    if tied:
+        problem = ft._problem(mesh, prescribed_velocity=STILL_FLOW, youngs_modulus=STILL["youngs"],
+                              poisson_ratio=STILL["nu"], mass_density=STILL["rho_f"], dynamic_viscosity=STILL["mu"],
+                              prescribed_displacement=STILL_SUPPORTS, fluid_region="fluid", solid_region="solid",
+                              coupling="iqn-ils", relative_tolerance=1e-6, iteration_limit=100,
+                              mesh_stiffness="volume", traction=None)
+        tie = (problem.interface.solid_midpoints, problem.interface.solid_vertices[problem.interface.ends])
+    return ft._Dynamics(solid_q, STILL["youngs"], STILL["nu"], rho_s, 1.0, held, None, None, tie=tie)
+
+
+def still_plate_static(solid_q, amplitude=1e-4):
+    """The discrete static shape (N2, 3) under a cos(pi x) pressure on the plate's bottom, by the stepper's K0 (with
+    1e-3 M_r for the free vertical shift, the mean vertical displacement of the bottom then removed)."""
+    from scipy.sparse.linalg import splu
+    s = _still_stepper(solid_q, 10.0)
+    x = np.asarray(solid_q.nodes)
+    area = np.zeros(len(x))
+    for f in np.asarray(solid_q.tagged_faces["sz0"]):
+        area[f[3:]] += np.linalg.norm(np.cross(x[f[1]] - x[f[0]], x[f[2]] - x[f[0]])) / 6
+    load = np.zeros_like(x)
+    load[:, 2] = area * np.cos(np.pi * x[:, 0])
+    load[:, 2] -= area * load[:, 2].sum() / area.sum()
+    u = (s.P @ splu((s.PT @ s.K0 @ s.P + 1e-3 * s.Mr).tocsc()).solve(s.PT @ load.ravel())).reshape(-1, 3)
+    u[:, 2] -= np.average(u[:, 2], weights=area)
+    return u * (amplitude / still_plate_amplitude(solid_q, u))
+
+
+def still_plate_formula(solid_q, amplitude=1e-4):
+    """The thin-plate shape w = A cos(pi x) with u_x = A pi sin(pi x) z and the thickness strain (z from mid-plane)."""
+    x = np.asarray(solid_q.nodes)
+    k, nu, z = np.pi, STILL["nu"], x[:, 2] - STILL["plate"] / 2
+    u = np.zeros_like(x)
+    u[:, 2] = amplitude * np.cos(k * x[:, 0]) * (1 - nu / (1 - nu) * k * k * z ** 2 / 2)
+    u[:, 0] = amplitude * k * np.sin(k * x[:, 0]) * z
+    return u
+
+
+def still_plate_amplitude(solid_q, displacement):
+    """2 mean(u_z cos(pi x)) over the solid's P2 nodes, for one displacement (N2, 3) or a series (S, N2, 3)."""
+    c = np.cos(np.pi * np.asarray(solid_q.nodes)[:, 0])
+    return 2 * np.mean(np.asarray(displacement)[..., 2] * c, axis=-1)
+
+
+def run_still_plate(mesh, start, steps, *, dt=0.02, rho_s=10.0, **kw):
+    return ft.solve_transient_fsi_3d(mesh, mass_density=STILL["rho_f"], dynamic_viscosity=STILL["mu"],
+                                     prescribed_velocity=STILL_FLOW, youngs_modulus=STILL["youngs"],
+                                     poisson_ratio=STILL["nu"], solid_mass_density=rho_s,
+                                     prescribed_displacement=STILL_SUPPORTS, time=dt * np.arange(steps + 1),
+                                     initial_displacement=start, **kw)
