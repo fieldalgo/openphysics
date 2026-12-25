@@ -147,7 +147,7 @@ class LockingWarning(RuntimeWarning):
     """Linear tetrahedra are much too stiff in this body, so the frequencies are too high."""
 
 
-def jump_energy(mesh, displacement, youngs_modulus, poisson_ratio):
+def jump_energy(mesh, displacement, youngs_modulus, poisson_ratio, *, connected=None):
     """(2, count) part of the strain energy of each field (count, nodes, 3) on a linear mesh that lies in the difference between the stress of
     the elements and its volume-weighted nodal means, taken in each region on its own.
 
@@ -155,9 +155,15 @@ def jump_energy(mesh, displacement, youngs_modulus, poisson_ratio):
     to errors of 60 %, and stayed at 0.6 to 0.9 beyond. For other modes it can be lower.
     Towards incompressibility pressure jumps cost no energy although they block the motion: the first row falls to 0 there. The second
     takes both energies with Poisson's ratio at most 0.3 and overstates the error above that ratio.
+    connected: the ``_connections3d.Connected`` of modes with links and springs and their eigenvalues; the parts are then of the whole energy,
+    the springs' too.
     """
-    gradients, volumes = _elasticity3d.element_geometry(mesh)
-    _, _, shear, lame = _elasticity3d.elastic_moduli(mesh, youngs_modulus, poisson_ratio)
+    if connected is None:
+        gradients, volumes = _elasticity3d.element_geometry(mesh)
+        _, _, shear, lame = _elasticity3d.elastic_moduli(mesh, youngs_modulus, poisson_ratio)
+    else:
+        system, eigenvalues = connected
+        gradients, volumes, shear, lame = system.gradients, system.volumes, system.shear, system.lame
     shear, lame = (np.broadcast_to(value, volumes.shape) for value in (shear, lame))
     ratios = [lame / (3 * lame + 2 * shear)]
     ratios.append(np.minimum(ratios[0], CAPPED / (1 + CAPPED)))
@@ -167,44 +173,53 @@ def jump_energy(mesh, displacement, youngs_modulus, poisson_ratio):
     weight = np.bincount(place.ravel(), np.repeat(volumes, 4), size)
     weight[weight == 0] = 1.0
 
-    def product(stress, ratio):
-        """2 mu times twice the energy density of a stress (T, ..., 3, 3)."""
-        trace = np.trace(stress, axis1=-2, axis2=-1)
-        return np.sum(stress ** 2, axis=(-2, -1)) - (ratio * (trace ** 2).T).T
+    def products(stress):
+        """For each of ``ratios`` 2 mu times twice the energy density of a stress (T, ..., 3, 3)."""
+        squares, trace = np.sum(stress ** 2, axis=(-2, -1)), np.trace(stress, axis1=-2, axis2=-1) ** 2
+        return [squares - (ratio * trace.T).T for ratio in ratios]
 
     parts = []
-    for field in displacement:
+    for mode, field in enumerate(displacement):
         _, stress = _elasticity3d.strain_stress(mesh, field, gradients, shear, lame)
         mean = np.zeros((size, 3, 3))
         np.add.at(mean, place, (volumes[:, None, None] * stress)[:, None])
         jump = (mean / weight[:, None, None])[place] - stress[:, None]
         # The exact integral of the square of a field that is linear in the tetrahedron.
-        for ratio in ratios:
-            error = (product(jump, ratio).sum(axis=1) + product(jump.sum(axis=1), ratio)) / 20
-            total = np.sum(volumes / shear * product(stress, ratio))
-            parts.append(np.sum(volumes / shear * error) / total if total > 0 else 0.0)
+        row, solid = [], []
+        for own, summed, whole in zip(products(jump), products(jump.sum(axis=1)), products(stress)):
+            error = (own.sum(axis=1) + summed) / 20
+            total = np.sum(volumes / shear * whole)
+            solid.append(total)
+            row.append(np.sum(volumes / shear * error) / total if total > 0 else 0.0)
+        if connected is not None:                    # half of the first total is u . K u of the solid alone, and the eigenvalue that of all
+            row = [part * min(solid[0] / 2 / eigenvalues[mode], 1.0) for part in row]
+        parts.extend(row)
     return np.reshape(parts, (-1, 2)).T
 
 
-def warn_locking(mesh, displacement, youngs_modulus, poisson_ratio, stacklevel=3, *, loads=False, limit=None):
+def warn_locking(mesh, displacement, youngs_modulus, poisson_ratio, stacklevel=3, *, loads=False, limit=None, connected=None):
     """Warn when modes (count, nodes, 3) on linear tetrahedra, or with ``loads`` static responses, are much too stiff. Quadratic meshes pass.
-    ``limit``: the part above which responses warn, ``STATIC_LOCKING`` when None."""
+    ``limit``: the part above which responses warn, ``STATIC_LOCKING`` when None. ``connected``: that of
+    ``jump_energy``; the advice is then a finer mesh, because these modes take linear tetrahedra only."""
     if not isinstance(mesh, Mesh3D) or not len(displacement):
         return
     what = "motions under a load may be several times too small" if loads else "frequencies may be several times too high"
-    part, pressure = (float(row.max()) for row in jump_energy(mesh, displacement, youngs_modulus, poisson_ratio))
+    part, pressure = (float(row.max()) for row in jump_energy(mesh, displacement, youngs_modulus, poisson_ratio, connected=connected))
+    advice = ("Use a QuadraticMesh3D (solve_prestressed_modes_3d without a load takes one) or more cells across the thickness" if connected is None else
+              "Use smaller elements, at least 8 across the thickness of a part that bends: modes with connections take linear tetrahedra only")
     if pressure > PRESSURE_LOCKING and pressure > part + 0.1:
         warnings.warn(f"linear tetrahedra are too stiff for this nearly incompressible body: the pressure jumps between elements, so {what}, by an "
-                      "amount that cannot be told here, and more cells help little. Use a QuadraticMesh3D (solve_prestressed_modes_3d without a load "
-                      "takes one); the rounding estimate does not contain this error", LockingWarning, stacklevel=stacklevel)
+                      "amount that cannot be told here, and more cells help little. " + (
+                          "Use a QuadraticMesh3D (solve_prestressed_modes_3d without a load takes one)" if connected is None else
+                          "Modes with connections take linear tetrahedra only, so do not rely on these frequencies") +
+                      "; the rounding estimate does not contain this error", LockingWarning, stacklevel=stacklevel)
     elif loads and part > (STATIC_LOCKING if limit is None else limit):
         warnings.warn(f"linear tetrahedra are about {part:.0%} too stiff for this body: a load moves it too little by at least roughly that "
                       "much (estimated from the stress jumps between elements). Use a QuadraticMesh3D, which removes this, or a finer mesh; the rounding estimate does not "
                       "contain this error", LockingWarning, stacklevel=stacklevel)
     elif not loads and part > LOCKING:
         warnings.warn(f"linear tetrahedra are too stiff for this body: stress jumps between elements hold {part:.0%} of the strain energy of a mode, so its "
-                      f"frequency is too high, by roughly {1 / np.sqrt(1 - min(part, 0.99)) - 1:.0%}. Use a QuadraticMesh3D (solve_prestressed_modes_3d "
-                      "without a load takes one) or more cells across the thickness; the rounding estimate does not contain this error",
+                      f"frequency is too high, by roughly {1 / np.sqrt(1 - min(part, 0.99)) - 1:.0%}. {advice}; the rounding estimate does not contain this error",
                       LockingWarning, stacklevel=stacklevel)
 
 

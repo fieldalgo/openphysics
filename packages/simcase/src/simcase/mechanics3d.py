@@ -1629,11 +1629,12 @@ ON_HEXAHEDRA = ('hexahedra (mesh.element_type "hexahedron", element_order 2; one
 
 
 def _unlocked(doc):
-    """What a static document on linear tetrahedra is better solved with, as ``_stiff_cells.note`` names it."""
+    """What a document on linear tetrahedra is better solved with, as ``_stiff_cells.note`` names it; None: smaller elements only."""
     p = doc.sole_physics()[1]
     if connected.uses(p):
-        solve = "solve_connected_modes_3d" if p["type"] == MODES else "solve_connected_elasticity_3d"
-        return f"ten-node tetrahedra in Python (galerkin's {solve} on a QuadraticMesh3D)"
+        if p["type"] == MODES:                          # galerkin's solve_connected_modes_3d takes linear tetrahedra only
+            return None
+        return "ten-node tetrahedra in Python (galerkin's solve_connected_elasticity_3d on a QuadraticMesh3D)"
     if mesh_file.is_file(doc.component):
         return "ten-node tetrahedra in Python (galerkin's solve_elasticity_3d on a QuadraticMesh3D)"
     if mesh3d_hexahedra.fits(doc.component):
@@ -2402,7 +2403,7 @@ def _solve_modes(doc, mesh, route, built, t_mesh, verbose):
                 modes = solve_structural_modes_3d(mesh if quadratic is None else quadratic, **kwargs)
         else:
             from galerkin.structural_connections3d import solve_connected_modes_3d
-            with mesh3d_locking.from_solver(doc, _unlocked(doc)):
+            with mesh3d_locking.from_solver(doc, _unlocked(doc)), _stiff_cells.engine_locking(doc, "mesh.element_size"):
                 modes = solve_connected_modes_3d(model.mesh, **kwargs, **model.kwargs)
     except ValueError as exc:
         if model is not None:
