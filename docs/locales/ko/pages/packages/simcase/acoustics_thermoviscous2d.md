@@ -90,7 +90,10 @@
 - 구동·임피던스 경계마다 `mean_acoustic_pressure`, `mean_outward_normal_velocity`, 그리고 둘의 비인 `specific_acoustic_impedance`. 속도는 입력 키와
   같이 기체 바깥을 향합니다. 그 음수인 `specific_acoustic_impedance_into_gas`는 구동 쪽에서 기체를 들여다본 임피던스이며, 구동이 파워를 넣는 곳에서 실수부가 양수입니다.
 - `transmission`이 있으면 `pressure_transfer_ratio` = p(to)/p(from), `power_transmission_coefficient`, dB 단위의 `transmission_loss`. 계수는 `to`에서 흡수한 파워를
-  `from`에 도착한 평면파의 파워로 나눈 값이고, 그 평면파는 `from` 평균값의 (p − ρc v_n)/2입니다. `from`에서 평면파를 가정합니다. 이 투과 손실은
+  `from`에 도착한 평면파의 파워로 나눈 값이고, 그 평면파는 `from` 평균값의 (p − ρc v_n)/2입니다. `from`과 `to`에서 평면파를 가정합니다. **어느 끝에서든 이 가정이 깨지면
+  `W-TRANSMISSION-END`로 알립니다.** 첫 차단 주파수(2D에서는 c/2를 폭으로 나눈 값)보다 높을 때, 그리고 그 바로 아래에서 다른 모양의 소리가 끝에 닿아 고르지 않은 몫이 도착한 파의 5 %를
+  넘을 때입니다. 100 mm에서 50 mm로 좁아지는 덕트는 1800 Hz에서 길이와 구동에 따라 21.6, 2.4, 1.3 dB를 냈지만 모드 정합의 값은 5.9 dB입니다. 차단 주파수는 1716 Hz입니다. 값과 대역 평균은
+  그대로 줍니다. 음압을 정한 끝은 그곳의 속도로, 차단 주파수의 절반부터 판단합니다. 이 투과 손실은
   `to`가 Z = ρc일 때만 보통의 투과 손실입니다. 그렇지 않으면 그 끝이 반사하므로 `W-TRANSMISSION-END`로 알립니다.
   계수가 1보다 클 때도 같은 코드로 알립니다. 다른 구동이 `to`에 파워를 넣거나 `from`에 평면파가 들어오지 않는다는 뜻입니다.
 - 경계층 두께, 그리고 `resolved`에서는 벽마다 두 가지 해상도 비.
