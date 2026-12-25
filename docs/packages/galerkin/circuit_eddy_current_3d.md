@@ -72,8 +72,8 @@ residual of 1e-3, or the run stops with `CircuitFieldSolveError`; sound models s
 
 **Poor conductors and slow steps.** The part of A that is a gradient inside a conductor has no flux density; only the conductivity term of the equations fixes it, and
 that term can be smaller than the rounding of the rest. It decides the electric field and the Joule power there. After every solve the net current into each node of the
-conductors is therefore checked by itself, and where it is off by more than 1e-10 of its terms this part is solved for alone. If that does not reach
-1e-10, a `ConductorPotentialWarning` says how far it got. On the 1,687 of 1,817 random problems that it solves,
+conductors is therefore checked by itself, and where it is off by more than 1e-12 of its terms this part is solved for alone. If that does not reach
+1e-12, a `ConductorPotentialWarning` says how far it got. On the 1,687 of 1,817 random problems that it solves,
 with conductivities from 1e-12 to 1e12 S/m and steps from 1e-12 to 1e9 s, the vector potential of all but three was within 1e-6 of a reference in extended precision. Those three were
 within 2e-5, with a relative permeability of 1e8 or more on elements whose sizes differ by 1e4.
 

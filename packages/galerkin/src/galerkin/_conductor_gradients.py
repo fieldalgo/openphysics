@@ -17,7 +17,7 @@ from . import _mesh_holes3d
 from .core.solve import spd_factor
 
 #: the most that the net current at a node of a conductor may miss, of the terms it is summed from there
-LIMIT = 1e-10
+LIMIT = 1e-12
 #: what of a load at a node is the rounding of its terms
 ROUNDING = 1e-10
 #: a ratio of the conductivities in one conductor above which a solution is not trusted without a word
@@ -268,19 +268,23 @@ class Steps(Gradients):
         self.unresolved = max(self.unresolved, self._off(c, x, history, voltage, current, amps, volts)[2])
         return x, voltage, amps
 
-    def warn_rounding(self, c, a, e, conducting, voltage, driven, level):
+    def warn_rounding(self, c, a, e, conducting, voltage, amps, driven, level):
         """Say when the terms that the electric field ``e`` on the ``conducting`` edges, or the ``voltage`` of the coils, is summed
         from are so much larger that their rounding shows; ``c``: the largest coefficient of a step,
-        ``driven``: how far the equations of the coils on a voltage are off, of their terms."""
+        ``amps``: the currents of the coils, ``driven``: how far the equations of the coils on a voltage are off, of their terms."""
         eps, n = np.finfo(float).eps, len(self.kept)
         summed = [3*c*np.max(np.abs(v)) + np.max(np.abs(w)) for v, w in zip(a, e)]
         largest = max((np.max(np.abs(w[conducting]), initial=0.0) for w in e), default=0.0)
         field = 0.0
-        if n and largest and eps*max(summed) > 1e-4*_FIELD_ROUNDING*largest:
+        nodes = eps*max(summed) > 1e-4*_FIELD_ROUNDING*largest
+        coils = np.abs(self.coils) @ np.abs(amps).max(axis=0, initial=0.0)      # those between flux walls, which may cancel
+        if n and largest and (nodes or np.any(coils)):
             lu, signs = spd_factor(splu, self.nodal), np.random.default_rng(0).choice([-1.0, 1.0], n)
-            for v, w in zip(a, e):                              # the potentials that currents of the size of the rounding drive
-                left = signs*(self.basis_size[:n] @ (self.magnitude @ (3*c*np.abs(v) + np.abs(w))))
-                field = max(field, eps*float(np.max(np.abs(self.gradient @ lu.solve(left))))/largest)
+            currents = [coils] if np.any(coils) else []
+            if nodes:
+                currents += [self.basis_size[:n] @ (self.magnitude @ (3*c*np.abs(v) + np.abs(w))) for v, w in zip(a, e)]
+            for size in currents:                               # the potentials that currents of the size of the rounding drive
+                field = max(field, eps*float(np.max(np.abs(self.gradient @ lu.solve(signs*size))))/largest)
         size = np.max(np.abs(voltage), initial=0.0)
         linked = eps*c*max(np.max(np.abs(v)) for v in a)*np.max(np.abs(self.loads).sum(axis=0), initial=0.0)
         told = []
@@ -293,7 +297,7 @@ class Steps(Gradients):
         if told:
             warnings.warn(
                 f"{' and '.join(told)} cannot be computed to more digits: what they are left from is far larger, as in a conductor "
-                "whose current has no way back, or beside one that a large voltage drives. The Joule power and the currents that they "
+                "whose current has no way back, beside coils that lead each other's current back, or beside a conductor that a large voltage drives. The Joule power and the currents that they "
                 "decide can be as wrong", ConductorPotentialWarning, stacklevel=level)
 
     def clean(self, residual):
