@@ -148,6 +148,13 @@ The injections were each run once against their named gate:
   entry, for S7c's memory; the results are bitwise equal (S7b's GMRES solution compared).
 - **galerkin's import rule:** `tests/galerkin/test_layers.py` failed from the S0 commit on (the 2D module imported the
   core's underscore names); the core's shared names lost their underscore, with S0's digest unchanged.
+- **Time origin and step floor (2026-12-25, after the results; no gate depends on it):** the engine was registered
+  counting the time itself, with a step floor of 1e-14·max(|t|, 1 s). A run of 2^-20 s that starts at 2^30 s then
+  raised `UnboundLocalError` (its first interval was within 4 ulp of 2^30 s and never stepped), and a 1 s run at
+  2^30 s differed by 8.3e-7 from the one at 0, where the 2D engine solved both. The steps now count the time from
+  the run's start and the floor is measured by the run's length when it is below 1 s, as in 2D: a run that starts
+  late or in other time units has the same steps and values, to 1e-12 (`test_species_transport3d_time_origin.py`).
+  A run that starts at 0 and lasts at least 1 s is unchanged.
 
 ### Causes of the criteria not met
 
