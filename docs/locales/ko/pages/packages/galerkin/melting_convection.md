@@ -258,8 +258,11 @@ B = −∫ φ div ψ입니다. 아래 기본 단계와 느린 단계 기준은 2
 - 이 실행은 하나도 하지 않았습니다.
 - 기계 세션보다 긴 판정 실행은 체크포인트에서 이어 갑니다. `--checkpoint PATH`는 `--checkpoint-every` 단계(기본 10)마다
   상태를 저장하고, 같은 명령을 다시 시작하면 마지막으로 저장한 단계 뒤부터 계속합니다. 이어 간 실행은 멈추지 않은 실행과
-  비트 단위로 같습니다(`tests/galerkin/test_melting_convection_checkpoint.py`, 전선이 절점을 하나 넘은 뒤 재시작). 그 줄에는
-  `resumed_after_step`가 있고, `wall_s`와 `peak_rss_mb`는 마지막 프로세스의 값뿐입니다.
+  비트 단위로 같습니다(`tests/galerkin/test_melting_convection_checkpoint.py`, 전선이 절점을 하나 넘은 뒤 재시작, 한
+  기계의 한 프로세스에서). 다른 galerkin 코드나 다른 실행의 체크포인트는 거부합니다. 그 줄에는 `resumed_after_step`와
+  `segments`(프로세스마다 처음과 마지막 단계, numpy, scipy, BLAS 커널, CPU, 경과 시간)와 `wall_s_total`이 있고, 세그먼트끼리
+  이 가운데 하나라도 다르면 `continuation`이 결과가 반올림 수준으로만 같다고 적습니다. `wall_s`와 `peak_rss_mb`는 마지막
+  프로세스의 값입니다.
 
 ## 한계
 

@@ -30,7 +30,10 @@ the first line of a key is used and the others are listed; a judged run that is 
 A run longer than a machine session: --checkpoint PATH (with --checkpoint-every K, default 10) saves the state
 after every K-th step, and the same command started again continues after the last saved step, bit for bit the run
 never stopped (tests/galerkin/test_melting_convection_checkpoint.py); the line gives resumed_after_step, and its
-wall_s and peak_rss_mb are the last process's. The checkpoint is removed once the line is written.
+wall_s and peak_rss_mb are the last process's; segments lists every process (first and last step, numpy, scipy,
+BLAS kernel, CPU, wall time), wall_s_total their sum, and continuation says "equal to rounding only" when the
+segments ran on different ones. A checkpoint of other galerkin code is refused. The checkpoint is removed once the
+line is written; it lies on the machine's disk, so the run log names where.
 
 The judged runs are long (projections from T0 in docs/packages/galerkin/melting_convection.md#cost-t0); nothing
 here runs in CI. Record: docs/packages/galerkin/melting_convection.md#validation.
@@ -159,6 +162,7 @@ def measures(mesh, result, *, dT, outputs, tau_scale):
 #: run started again with the same PATH continues after its last saved step; the physics and the key do not change
 CHECKPOINT = None
 RESUMED_AFTER = None
+SEGMENTS = []
 
 
 def _resumed_from(path):
@@ -173,7 +177,8 @@ def _solve(mesh, kwargs, inject=()):
     start = time.perf_counter()
     try:
         if inject or CHECKPOINT is not None:
-            result = mc._solve(mesh, inject=inject, checkpoint=CHECKPOINT, **kwargs)
+            checkpoint = None if CHECKPOINT is None else (*CHECKPOINT, SEGMENTS)
+            result = mc._solve(mesh, inject=inject, checkpoint=checkpoint, **kwargs)
         else:
             result = mc.solve_melting_convection(mesh, **kwargs)
         failure = None
@@ -208,8 +213,15 @@ def _record(name, args, mesh, extra, result, failure, wall, **scales):
                   peak_rss_mb=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024,
                   threads=os.environ.get("OPENBLAS_NUM_THREADS"), **extra)
     if CHECKPOINT is not None:
-        # wall_s and peak_rss_mb are this process's; the earlier processes of a resumed run are in its run log
+        # wall_s and peak_rss_mb are this process's; segments gives every process's steps, machine and wall time
         record["resumed_after_step"] = RESUMED_AFTER
+        record["segments"] = list(SEGMENTS)
+        record["wall_s_total"] = float(sum(seg["wall_s"] for seg in SEGMENTS)) if SEGMENTS else None
+        machines = {json.dumps(seg["machine"], sort_keys=True) for seg in SEGMENTS}
+        record["continuation"] = ("one process" if len(SEGMENTS) <= 1 else
+                                  "bit for bit the run never stopped (one numpy, scipy, BLAS and CPU)" if
+                                  len(machines) == 1 else
+                                  "equal to rounding only: the segments ran with different numpy, scipy, BLAS or CPU")
     if failure is not None:
         record["failed"] = failure
     else:

@@ -30,6 +30,7 @@ galerkin.buoyant_flow. A step that does not converge raises MeltingConvectionCon
 import hashlib
 import os
 import pickle
+import time as _time
 from collections.abc import Mapping
 from dataclasses import dataclass, fields
 from types import MappingProxyType
@@ -240,10 +241,53 @@ def solve_melting_convection(mesh, *, thermal_conductivity, volumetric_heat_capa
                   stabilization=stabilization)
 
 
-def _run_fingerprint(arrays, n_u, parameters):
-    """What a checkpoint must match to be continued: the time levels, the start, the mesh, the prescribed nodes and
-    the inputs."""
+def _code_digest():
+    """sha256 of every source file of the galerkin package: a checkpoint is continued only by the same code."""
+    root = os.path.dirname(os.path.abspath(__file__))
     digest = hashlib.sha256()
+    for folder, dirs, files in sorted(os.walk(root)):
+        dirs.sort()
+        for name in sorted(files):
+            if name.endswith(".py"):
+                path = os.path.join(folder, name)
+                digest.update(os.path.relpath(path, root).encode() + b"\0")
+                with open(path, "rb") as handle:
+                    digest.update(handle.read())
+    return digest.hexdigest()
+
+
+def _machine():
+    """numpy, scipy, the OpenBLAS each loads and its kernel, and the CPU, for the segments of a checkpointed run."""
+    import ctypes
+    import glob
+
+    import scipy
+    out = dict(numpy=np.__version__, scipy=scipy.__version__)
+    for module, suffix in ((np, "64_"), (scipy, "")):
+        libs = sorted(glob.glob(os.path.join(os.path.dirname(os.path.dirname(module.__file__)),
+                                             module.__name__ + ".libs", "*openblas*")))
+        config = "unknown"
+        for lib in libs:
+            try:
+                get = getattr(ctypes.CDLL(lib), f"scipy_openblas_get_config{suffix}")
+                get.restype = ctypes.c_char_p
+                config = get().decode()
+            except (OSError, AttributeError):
+                pass
+        out[f"{module.__name__}_blas"] = config
+    try:
+        with open("/proc/cpuinfo") as handle:
+            out["cpu"] = next((line.split(":", 1)[1].strip() for line in handle if line.startswith("model name")),
+                              "unknown")
+    except OSError:
+        out["cpu"] = "unknown"
+    return out
+
+
+def _run_fingerprint(arrays, n_u, parameters):
+    """What a checkpoint must match to be continued: the code, the time levels, the start, the mesh, the prescribed
+    nodes and the inputs (a prescribed temperature that varies in time enters by its first values only)."""
+    digest = hashlib.sha256(_code_digest().encode())
     for array in arrays:
         digest.update(np.ascontiguousarray(array, dtype=float).tobytes())
     digest.update(repr((int(n_u), parameters)).encode())
@@ -264,7 +308,7 @@ def _load_checkpoint(path, run):
     with open(path, "rb") as handle:                  # written by _save_checkpoint of this module only
         state = pickle.load(handle)
     if state.get("run") != run:
-        raise ValueError(f"checkpoint {path} belongs to another run (its inputs differ)")
+        raise ValueError(f"checkpoint {path} belongs to another run (its inputs or the galerkin code differ)")
     return state
 
 
@@ -279,9 +323,11 @@ def _solve(mesh, *, thermal_conductivity, volumetric_heat_capacity, volumetric_l
     moving wall); inject, letters of the registered injections (a: advection of the P2 interpolant of T(H); b: no
     Darcy term; c: buoyancy sign flipped; d: no dD/dH in the Jacobian; e: SUPG weight phi_i); check_balance=False,
     a step converges without its heat balance (only with an injection, so that the balance gate judges the result);
-    diagnostics, a list that receives one record per iteration; checkpoint, (path, every): the state after every
-    every-th step (u, p, H and what the result keeps) is written to path, and a run started with an existing path
-    continues after its last saved step (the long studies; refused if the file is of another run)."""
+    diagnostics, a list that receives one record per iteration; checkpoint, (path, every) or (path, every,
+    segments): the state after every every-th step (u, p, H and what the result keeps) is written to path, and a
+    run started with an existing path continues after its last saved step (the long studies; refused if the file is
+    of another run or other code); segments, a list, receives one entry per process (first and last step, numpy,
+    scipy, BLAS and CPU, wall time)."""
     for name, value in (("thermal_conductivity", thermal_conductivity),
                         ("volumetric_heat_capacity", volumetric_heat_capacity),
                         ("volumetric_latent_heat", volumetric_latent_heat),
@@ -784,7 +830,7 @@ def _solve(mesh, *, thermal_conductivity, volumetric_heat_capacity, volumetric_l
                 reaction=[], residual=[], storage=[], G=[], C=[], adv=[], its=[], res=[], mom=[], cont=[])
     first = 1
     if checkpoint is not None:
-        path, every = checkpoint
+        path, every, *segments_out = checkpoint
         every = int(every)
         if every < 1:
             raise ValueError(f"checkpoint every must be >= 1, got {every!r}")
@@ -793,8 +839,12 @@ def _solve(mesh, *, thermal_conductivity, volumetric_heat_capacity, volumetric_l
             tuple(sorted(inject)), check_balance, wall_velocity is None, float(source),
             repr(inward_heat_flux), repr(convection)))
         saved = _load_checkpoint(path, run)
+        earlier = []
         if saved is not None:
             first, u, p, H, keep = saved["next"], saved["u"], saved["p"], saved["H"], saved["keep"]
+            earlier = list(saved["segments"])
+        segment = dict(first_step=first, last_step=first - 1, machine=_machine(), wall_s=0.0)
+        segment_start = _time.perf_counter()
     for i in range(first, Nt):
         dt = times[i] - times[i - 1]
         u_old, H_old = u.copy(), H.copy()
@@ -826,7 +876,12 @@ def _solve(mesh, *, thermal_conductivity, volumetric_heat_capacity, volumetric_l
         keep["mom"].append(tuple(h[1] for h in history))
         keep["cont"].append(tuple(h[2] for h in history))
         if checkpoint is not None and i % every == 0 and i < Nt - 1:
-            _save_checkpoint(path, dict(run=run, next=i + 1, u=u, p=p, H=H, keep=keep))
+            segment.update(last_step=i, wall_s=_time.perf_counter() - segment_start)
+            _save_checkpoint(path, dict(run=run, next=i + 1, u=u, p=p, H=H, keep=keep, segments=earlier + [segment]))
+    if checkpoint is not None:
+        segment.update(last_step=Nt - 1, wall_s=_time.perf_counter() - segment_start)
+        for out in segments_out:                     # the caller's list: every process's steps, machine and time
+            out[:] = earlier + [segment]
 
     Hs = np.array(keep["H"])
     stored = np.array([float(np.sum(weights * h)) for h in Hs])

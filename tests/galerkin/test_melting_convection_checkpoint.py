@@ -17,7 +17,7 @@ class _Stopped(Exception):
     pass
 
 
-def _run(monkeypatch, path, stop_after=None):
+def _run(monkeypatch, path, stop_after=None, segments=None):
     _mesh, kwargs = cases.e1(N, STEPS)
     if stop_after is not None:
         save = mc._save_checkpoint
@@ -28,7 +28,8 @@ def _run(monkeypatch, path, stop_after=None):
                 raise _Stopped
         monkeypatch.setattr(mc, "_save_checkpoint", save_then_stop)
     try:
-        return mc._solve(_mesh, checkpoint=None if path is None else (path, EVERY), **kwargs)
+        checkpoint = None if path is None else (path, EVERY) if segments is None else (path, EVERY, segments)
+        return mc._solve(_mesh, checkpoint=checkpoint, **kwargs)
     finally:
         monkeypatch.undo()
 
@@ -51,9 +52,13 @@ def test_a_resumed_run_equals_an_uninterrupted_one_bit_for_bit(monkeypatch, tmp_
     assert path.exists()
     melted = (reference.liquid_fraction > 0.5).sum(axis=1)
     assert melted[STOP_AFTER] > melted[1]        # the front has crossed a node before the stop
-    resumed = _run(monkeypatch, path)
+    segments = []
+    resumed = _run(monkeypatch, path, segments=segments)
     for field in fields(reference):
         assert _same(getattr(reference, field.name), getattr(resumed, field.name)), field.name
+    assert [(s["first_step"], s["last_step"]) for s in segments] == [(1, STOP_AFTER), (STOP_AFTER + 1, STEPS)]
+    assert segments[0]["machine"] == segments[1]["machine"] and segments[0]["machine"]["numpy"] == np.__version__
+    assert all(s["wall_s"] > 0 for s in segments)
 
 
 def test_a_checkpoint_of_another_run_is_refused(monkeypatch, tmp_path):
@@ -61,5 +66,15 @@ def test_a_checkpoint_of_another_run_is_refused(monkeypatch, tmp_path):
     with pytest.raises(_Stopped):
         _run(monkeypatch, path, stop_after=EVERY)
     _mesh, kwargs = cases.e1(N, STEPS, cstar=1e6)
+    with pytest.raises(ValueError, match="belongs to another run"):
+        mc._solve(_mesh, checkpoint=(path, EVERY), **kwargs)
+
+
+def test_a_checkpoint_of_other_code_is_refused(monkeypatch, tmp_path):
+    path = tmp_path / "e1.ckpt"
+    with pytest.raises(_Stopped):
+        _run(monkeypatch, path, stop_after=EVERY)
+    _mesh, kwargs = cases.e1(N, STEPS)
+    monkeypatch.setattr(mc, "_code_digest", lambda: "0" * 64)      # as if a galerkin source had changed
     with pytest.raises(ValueError, match="belongs to another run"):
         mc._solve(_mesh, checkpoint=(path, EVERY), **kwargs)

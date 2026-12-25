@@ -269,8 +269,11 @@ t₁) in its own process: `studies/melting_convection_t0.py`.
 - A judged run longer than a machine session continues from a checkpoint: `--checkpoint PATH` saves the state after
   every `--checkpoint-every` steps (default 10), and the same command started again goes on after the last saved step.
   The continued run equals one never stopped, bit for bit (`tests/galerkin/test_melting_convection_checkpoint.py`,
-  restart after the front has crossed a node). Its line gives `resumed_after_step`; its `wall_s` and `peak_rss_mb`
-  are those of the last process only.
+  restart after the front has crossed a node, in one process on one machine). A checkpoint of other galerkin code
+  or another run is refused. Its line gives `resumed_after_step` and `segments`: per process the first and last
+  step, numpy, scipy, the BLAS kernel, the CPU and the wall time, with `wall_s_total`; when the segments differ in
+  any of these, `continuation` says the result is equal to rounding only. `wall_s` and `peak_rss_mb` are the last
+  process's.
 
 ## Limitations
 
