@@ -984,6 +984,13 @@ def test_the_heat_balance_warning_fires_on_a_coarse_mesh():
               f"warned {bool(warned)}")
         assert bool(warned) == (result.relative_energy_balance > lm.HEAT_BALANCE)
         assert bool(warned) == (rows < 16)
+        # and the temperature outside its data (300 to 900 K), silent before: by more than 1 % of the whole range
+        T = np.asarray(result.temperature)
+        excess = max(300.0 - T.min(), T.max() - 900.0) / (max(T.max(), 900.0) - min(T.min(), 300.0))
+        said = [w for w in result.warnings if w.startswith("temperature outside its data: ")]
+        print(f"  outside its data by {excess:.3%} of the range: {said}")
+        assert len(said) == (excess > 0.01)
+        assert len(said) == (rows == 4)
 
 
 def test_the_gas_density_warning_fires_on_a_pressure_in_kpa_and_on_liquid_data():
