@@ -310,7 +310,7 @@ it is raised when the lowest reserve factor is there. A force **along** the surf
 - **How well it does:** on 48 random plates and shells not used to choose the rule, all 40 whose largest stress still grew by more than 10 % from twice to four times the cells were told, and
   none of the 3 where it changed by less than 2.5 %.
 - **Registered, not met:** the named step within 20 % of the measured one for 80 % of those told. It was 32 of 42: where another place has the largest stress at first, less is added. An
-  earlier rule missed 7 of 45, whose largest stress was elsewhere on the first grid; it was changed after that. For forces along the surface all 38 of 40 new shells whose stress grew were told, and "about doubles" was right (1.6 to 2.2 times)
+  earlier rule missed 7 of 45, whose largest stress was elsewhere on the first grid; it was changed after that. Of 40 new shells with a force along the surface the stress grew in 38, and all of them were told, and "about doubles" was right (1.6 to 2.2 times)
   for 27 of 34, one short of the 80 % registered: a part of the force across the surface or a pressure beside it makes it less.
 
 ### A second grid: `results.mesh_check`
