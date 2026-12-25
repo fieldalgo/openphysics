@@ -250,7 +250,9 @@ duct five widths long, halving the elements changed the loss by 1.7 % (333 to 16
 For the loss of a long duct read the slope of the pressure away from the ends.
 
 With a given stress at both ends the loss is not quite the difference of the two, because the flow changes its profile there. In a duct of 200 × 50 µm under 100 Pa it was
-98.4 Pa at a length of 400 µm and 99.4 Pa at 1000 µm. The registered 1 % was not met at 400 µm; the flow rates were within 0.8 % of the series for a rectangular duct.
+98.4 Pa at a length of 400 µm and 99.4 Pa at 1000 µm. The registered 1 % was not met at 400 µm. It is not the mesh: with elements of half the size it is 98.6 Pa, while
+the loss between two sections away from the ends, at 100 and 300 µm, agrees with the series for a rectangular duct within 0.2 % and then 0.01 %.
+**In a short duct look at the loss between sections.**
 
 ## Verification (2026-12-16)
 
