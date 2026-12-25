@@ -158,11 +158,13 @@ iterative solvers are validated up to Re 100.
 ### Warnings
 
 - **`W-DIRECT-SOLVE-COST`:** a direct solve from 60,000 unknowns gets this warning, with an estimate of its time and
-  memory and the exact line `"solver": "…"` to add. The estimate is "about", from laws fitted on the machine above,
-  and is for a compact body: a thin or elongated one is usually cheaper. On a mesh with cells stretched beyond 4:1
+  memory and the exact line `"solver": "…"` to add. On a mesh with cells stretched beyond 4:1
   the warning gives no iterative advice, since the iterative solvers are not validated there.
-  At 73,834 unknowns the laws give 193 s for Stokes and 988 s for Navier–Stokes, with a time exponent of 2.45. The
-  last measured Stokes pair gives 2.67, so estimates above about 95,000 unknowns are low.
+  At 73,834 unknowns of a cube the laws, fitted on the machine above, give 193 s for Stokes and 988 s for Navier–Stokes, with a time exponent of 2.45. The
+  last measured Stokes pair gives 2.67, so estimates above about 95,000 unknowns are low. A body with a smaller cross-section costs
+  less; the estimate reads it from the mesh, as the nodes over the number of layers from one end to the other.
+- **How good the estimate is.** On five new Stokes shapes it was 0.7 to 4.7 times the measured time and 0.9 to 2.25 times the memory. The registered
+  bounds, 0.5 to 4 and 0.7 to 2.2, were not met on a U-shaped channel. The law of the cube alone, used until 2026-12-25, was 3 to 23 times the time on these shapes.
 - **`W-ITERATIVE-STRETCHED-CELLS`:** with an iterative solver, a mesh in which some tetrahedron's longest edge is
   more than 4 times its shortest gets this warning. Thin layers on the extrude route are the usual case. The
   measure and the limit are galerkin's (`galerkin.navier_stokes3d.cell_stretch`, `STRETCH_LIMIT`). The iterative
@@ -234,6 +236,21 @@ the wall shear stress magnitude on each prescribed-velocity boundary, the pressu
 mean when every face carries a prescribed velocity, otherwise set by the traction boundaries), the corner
 counts, the requested and actual flow rates (`prescribed_flow`), and for Navier–Stokes the residuals and the step count. `save` writes `summary.json`, `model.json`,
 `log.txt` and `fields.npz`, into a fresh directory only.
+
+### Pressure loss
+
+The run prints `pressure loss from 'z0' to 'z1': 0.179 Pa`, and the summary gives
+
+- `mean_pressure`: the mean of the pressure over the area of each named boundary that fluid crosses;
+- `pressure_loss`: `{where it enters: {where it leaves: Pa}}`, the difference of two such means.
+
+It is the difference of static pressures, without ρ v²/2, between the whole faces, so the entrance is in it. **Compare runs by it, not by the largest pressure.**
+Where a uniform inlet meets the walls the pressure has no limit (`I-CORNER-MAXIMA`), and the mean over the face still grows slowly with every refinement. In a square
+duct five widths long, halving the elements changed the loss by 1.7 % (333 to 167 µm) and 4.1 % (250 to 125 µm), and the largest pressure by 49 and 44 %.
+For the loss of a long duct read the slope of the pressure away from the ends.
+
+With a given stress at both ends the loss is not quite the difference of the two, because the flow changes its profile there. In a duct of 200 × 50 µm under 100 Pa it was
+98.4 Pa at a length of 400 µm and 99.4 Pa at 1000 µm. The registered 1 % was not met at 400 µm; the flow rates were within 0.8 % of the series for a rectangular duct.
 
 ## Verification (2026-12-16)
 

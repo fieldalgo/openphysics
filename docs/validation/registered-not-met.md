@@ -4225,6 +4225,10 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [flow3d.md](../packages/simcase/flow3d.md)
 
+- **Item** ([Warnings](../packages/simcase/flow3d.md#warnings)): - **How good the estimate is.** On five new Stokes shapes it was 0.7 to 4.7 times the measured time and 0.9 to 2.25 times the memory. The registered bounds, 0.5 to 4 and 0.7 to 2.2, were not met on a U-shaped channel. The law of the cube alone, used until 2026-12-25, was 3 to 23 times the time on these shapes.
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Steady 3D flow documents (`flow.stokes3d`, `flow.navier_stokes3d`): not established: "were not met on a U-shaped channel"
 - **Item** ([Verification of the solver choice (2026-12-23)](../packages/simcase/flow3d.md#verification-of-the-solver-choice-2026-12-23)): Gate: V1a (R7): two equal layers of a 3 × 2 × 1 mm box (19,881 unknowns; first run on 24,273 unknowns: 1.3e-5, 1.8e-6, 1.7e-4), viscosity ratio r, `"minres-amg"` at the largest tolerance the rule allows, against direct; Bound: each ≤ 1e-4; Measured: r = 1e2: 1.0e-5; r = 1e4: 3.1e-6; r = 1e6: 2.1e-4, **registered, not met**
   - **Cause:** not documented
   - **Next action:** not documented
@@ -4233,6 +4237,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "MINRES stops at 5,000 iterations (residual 1.8e-8 against 1e-9)"
   - **Next action:** not documented
   - **Impact:** Steady 3D flow documents (`flow.stokes3d`, `flow.navier_stokes3d`): not established: "a 0.25 mm cube 1e4 times more viscous in the duct"
+- **Item** ([Pressure loss](../packages/simcase/flow3d.md#pressure-loss)): With a given stress at both ends the loss is not quite the difference of the two, because the flow changes its profile there. In a duct of 200 × 50 µm under 100 Pa it was 98.4 Pa at a length of 400 µm and 99.4 Pa at 1000 µm. The registered 1 % was not met at 400 µm; the flow rates were within 0.8 % of the series for a rectangular duct.
+  - **Cause:** "because the flow changes its profile there"
+  - **Next action:** "For the loss of a long duct read the slope of the pressure away from the ends."
+  - **Impact:** Steady 3D flow documents (`flow.stokes3d`, `flow.navier_stokes3d`): not established: "The registered 1 % was not met at 400 µm"
 
 ### [frame3d.md](../packages/simcase/frame3d.md)
 

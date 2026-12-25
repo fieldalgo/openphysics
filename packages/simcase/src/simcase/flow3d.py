@@ -89,6 +89,10 @@ DIRECT_COST_UNKNOWNS = 60_000
 DIRECT_COST_REFERENCE = 73_834
 DIRECT_TIME_EXPONENT = 2.45
 DIRECT_COST = {STOKES: (193.0, 4.28, 1.55), NAVIER_STOKES: (988.0, 4.70, 1.57), TRANSIENT3D: (988.0, 4.70, 1.57)}
+#: how fast (seconds, memory) those laws fall with ``slenderness``, from eight shapes (docs, "Warnings")
+DIRECT_COST_SHAPE = {STOKES: (2.0, 0.85), NAVIER_STOKES: (1.0, 0.25), TRANSIENT3D: (1.0, 0.25)}
+#: the layers of a cube's mesh over the cube root of its nodes
+LAYERS_OF_CUBE = 20 / 3757 ** (1.0 / 3.0)
 #: R2: the largest MINRES relative_tolerance a document may set (the engine accepts all of (0, 1))
 MAXIMUM_RELATIVE_TOLERANCE = 1e-6
 #: R7 V1: with viscosity ratio r a document may set relative_tolerance at most max(TOLERANCE_FLOOR, 1e-6 / r)
@@ -97,6 +101,16 @@ TOLERANCE_FLOOR = 1e-10
 #: not the registered 1e7, because V1a measured MINRES 2.1e-4 off the direct solve at r = 1e6 (bound 1e-4)
 VISCOSITY_CONTRAST_WARNING = 1e6
 SCHUR_COMPLEMENTS = ("lsc", "pressure_mass")
+#: a name through which less than this share of the largest flow rate passes is one that no fluid crosses
+CROSSING_SHARE = 1e-6
+
+
+def face_mean(nodes, faces, values) -> float:
+    """The mean over their area of a field that is linear on each of the triangles ``faces`` (F, 3)."""
+    faces, values = np.asarray(faces, dtype=int), np.asarray(values, dtype=float)
+    a, b, c = (np.asarray(nodes, dtype=float)[faces[:, k]] for k in range(3))
+    area = np.linalg.norm(np.cross(b - a, c - a), axis=1)
+    return float(area @ values[faces].mean(axis=1) / area.sum())
 
 
 def solver_of(p) -> str:
@@ -152,14 +166,34 @@ def machine_memory():
         return None
 
 
-def direct_cost(kind, unknowns, steps=1):
-    """``(seconds, GiB)`` the registration's laws estimate for the direct solve (steps solves when transient)."""
+def slenderness(mesh) -> float:
+    """1 for a cube, less for a thin, elongated or folded body: the mean cross-section of its mesh over that of a cube of as
+    many nodes. The cross-section, which sets the cost of the factors, is the nodes over the number of layers that the edges
+    of the mesh count from one end of the body to the other."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import shortest_path
+    tets, n = np.asarray(mesh.tets, dtype=int), len(mesh.nodes)
+    ends = np.concatenate([tets[:, pair] for pair in ((0, 1), (0, 2), (0, 3), (1, 2), (1, 3), (2, 3))])
+    graph = coo_matrix((np.ones(len(ends)), (ends[:, 0], ends[:, 1])), shape=(n, n)).tocsr()
+    far, layers = 0, 1
+    for _sweep in range(3):                                           # from the node farthest from the last one
+        steps = shortest_path(graph, directed=False, unweighted=True, indices=far)
+        steps[~np.isfinite(steps)] = 0                                # another body
+        far, layers = int(np.argmax(steps)), int(steps.max()) + 1
+    return min(1.0, LAYERS_OF_CUBE * n ** (1.0 / 3.0) / layers)
+
+
+def direct_cost(kind, unknowns, steps=1, shape=1.0):
+    """``(seconds, GiB)`` the registration's laws estimate for the direct solve (steps solves when transient) of a body of
+    ``slenderness`` ``shape``."""
     seconds, gib, memory_exponent = DIRECT_COST[kind]
     ratio = unknowns / DIRECT_COST_REFERENCE
-    return seconds * ratio ** DIRECT_TIME_EXPONENT * steps, gib * ratio ** memory_exponent
+    faster, smaller = DIRECT_COST_SHAPE[kind]
+    return (seconds * ratio ** DIRECT_TIME_EXPONENT * steps * shape ** faster,
+            gib * ratio ** memory_exponent * shape ** smaller)
 
 
-def check_solver_size(doc, kind, unknowns, counted, steps=1, stretch=None):
+def check_solver_size(doc, kind, unknowns, counted, steps=1, stretch=None, shape=1.0):
     """The size checks of the chosen solver (``counted`` the text of the count); returns the memory record kept in an
     iterative run's summary, or None for direct. A direct run from DIRECT_COST_UNKNOWNS gets W-DIRECT-SOLVE-COST; on
     a mesh stretched beyond galerkin's limit (``stretch``) it gives no iterative advice (R7 10.2)."""
@@ -173,7 +207,7 @@ def check_solver_size(doc, kind, unknowns, counted, steps=1, stretch=None):
                     f'"solver": "{ITERATIVE[kind]}".', "mesh.element_size", "E-MESH-COUNT")
         if unknowns >= DIRECT_COST_UNKNOWNS:
             from galerkin.navier_stokes3d import STRETCH_LIMIT
-            seconds, gib = direct_cost(kind, unknowns, steps)
+            seconds, gib = direct_cost(kind, unknowns, steps, shape)
             if stretch is not None and stretch > STRETCH_LIMIT:
                 advice = (f"the mesh has cells stretched {stretch:.3g}:1 (above {STRETCH_LIMIT:g}), on which the "
                           "iterative solvers are not validated, so keep the direct solve")
@@ -182,8 +216,8 @@ def check_solver_size(doc, kind, unknowns, counted, steps=1, stretch=None):
                           "which does not change this warning's meaning for the result")
             found = Diagnostic("W-DIRECT-SOLVE-COST", path,
                                f"{unknowns:,} unknowns: the direct solve is estimated at about {seconds:,.0f} s and "
-                               f"{gib:.1f} GiB, an estimate for a compact body from the cube of one machine "
-                               f"({ASSUMED_MACHINE}); a thin or elongated body is usually cheaper. {advice}")
+                               f"{gib:.1f} GiB, an estimate from the cross-section of this body on one machine "
+                               f"({ASSUMED_MACHINE}); it was 0.7 to 5 times the time measured on other shapes. {advice}")
             if not any(d.code == found.code and d.path == found.path for d in doc.diagnostics):
                 doc.diagnostics.append(found)
         return None
@@ -760,7 +794,8 @@ def check_size(mesh, quadratic, doc=None):
                     f"{MAXIMUM_UNKNOWNS:,}. Use a larger mesh.element_size.", "mesh.element_size", "E-MESH-COUNT")
         return None
     from galerkin.navier_stokes3d import cell_stretch
-    record = check_solver_size(doc, _entry(doc)[1]["type"], unknowns, counted, stretch=cell_stretch(mesh))
+    record = check_solver_size(doc, _entry(doc)[1]["type"], unknowns, counted, stretch=cell_stretch(mesh),
+                               shape=slenderness(mesh))
     check_stretch(doc, _entry(doc)[1]["type"], mesh)
     return record
 
@@ -932,6 +967,21 @@ class Flow3DRunResult:
             out[b] = {"requested": v, "actual": actual[b], "velocity_factor": factor, "corrected_points": points}
         return out
 
+    @property
+    def mean_pressure(self) -> dict:
+        """{boundary name: Pa}: the mean of the pressure over the area of each name of the entry that fluid crosses."""
+        flow, walls = self.volumetric_flow_rate, set(_entry(self.doc)[1]["prescribed_velocity"]) - set(self.prescribed_flow)
+        floor = CROSSING_SHARE * max((abs(v) for v in flow.values()), default=0.0)
+        return {b: face_mean(self.mesh.nodes, self.mesh.tagged_faces[t], self.pressure) for b, t in self.tag_of.items()
+                if b in flow and b not in walls and abs(flow[b]) > floor}
+
+    @property
+    def pressure_loss(self) -> dict:
+        """{name where fluid enters: {name where it leaves: Pa}}: the difference of the two ``mean_pressure``."""
+        flow, mean = self.volumetric_flow_rate, self.mean_pressure
+        out = [b for b in mean if flow[b] > 0]
+        return {a: {b: mean[a] - mean[b] for b in out} for a in mean if flow[a] < 0} if out else {}
+
     def flag_prescribed_flow(self):
         """``W-PRESCRIBED-FLOW`` at a name whose solved flow rate is off the prescribed one by more than
         ``FLOW_RATE_LIMIT``, and at a name without a prescribed flow that leaks (``flow2d.wall_leaks``); nothing is
@@ -980,6 +1030,8 @@ class Flow3DRunResult:
                 lines.append(f"prescribed flow rate: {b} {flow['requested']:.8g} m^3/s, solved {flow['actual']:.8g}; the "
                              f"velocity normal to it is {flow['velocity_factor']:.6g} times the prescribed one, because "
                              "its edge keeps another boundary's velocity")
+        lines += [f"pressure loss from {a!r} to {b!r}: {loss:.6g} Pa (mean static pressures of the two faces)"
+                  for a, to in self.pressure_loss.items() for b, loss in to.items()]
         if self.physics_type == NAVIER_STOKES:
             history = self.solved.newton_residuals
             lines.append(f"nonlinear steps: {int(self.solved.iteration_count)}" + (
@@ -1042,6 +1094,8 @@ class Flow3DRunResult:
                **({} if s.pressure_error_estimate is None else {                 # None: an iterative solve has none
                    "maximum_pressure_error_estimate": vo(float(np.max(np.abs(s.pressure_error_estimate))),
                                                          "pressure_error_estimate")}),
+               "mean_pressure": {b: vo(v, "pressure") for b, v in self.mean_pressure.items()},
+               "pressure_loss": {a: {b: vo(v, "pressure") for b, v in to.items()} for a, to in self.pressure_loss.items()},
                "volumetric_flow_rate": {b: vo(v, "volumetric_flow_rate")
                                         for b, v in self.volumetric_flow_rate.items()},
                "viscous_dissipation": vo(float(s.viscous_dissipation), "viscous_dissipation")}
