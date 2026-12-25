@@ -23,7 +23,7 @@ import numpy as np
 from scipy.sparse import coo_array, diags_array
 from scipy.sparse.linalg import splu
 
-from ._heat_balance import balance_accepted
+from ._heat_balance import balance_accepted, level_shift
 from ._public import refuse_text
 from ._rounding_floor import at_rounding, floored_ratio, rounding_stop, resolution
 from .core import kernels
@@ -721,6 +721,27 @@ def advance(names, elements, system, F, regions, times, T0, dirichlet, sample, G
         imbalance, bound = balance(R, scale, storage, conv)
         return kept(imbalance, bound, scale, H, H_old, dt)
 
+    def level_out(H, H_old, T_old, dt, R, scale, storage, conv):
+        """The one-material solve's shift (galerkin._heat_balance.level_shift), within the regions' tables: the step
+        shifted by one temperature on every free node so that its sum balances, kept only where the imbalance is the
+        sum of the free rows and the shifted rows still round at their floor. The 2D region and the 3D solve share
+        it here."""
+        imbalance, _ = balance(R, scale, storage, conv)
+        _, dT = node.temperature(H)
+        unit = np.zeros(n)
+        unit[free] = 1.0 / dT[free]                    # the enthalpy of 1 K
+
+        def evaluate(trial):
+            if not admissible(node.temperature(trial)[0]):
+                return np.nan, None
+            R_, scale_, storage_, conv_, *_ = residual(trial, H_old, T_old, dt)
+            return balance(R_, scale_, storage_, conv_)[0], (R_, scale_, storage_, conv_)
+
+        def accept(found):
+            return normalized(found[0], found[1]) <= FLOOR and at_floor(found[0], found[1])
+        done = level_shift(H, imbalance, R[free].sum(), unit, evaluate, accept)
+        return None if done is None else (done[0], *done[1])
+
     def unbalanced(i, R, scale, storage, conv, r, norms):
         imbalance, bound = balance(R, scale, storage, conv)
         raise error(i, time=times[i], history=norms,
@@ -788,7 +809,12 @@ def advance(names, elements, system, F, regions, times, T0, dirichlet, sample, G
             if not accepted:
                 if rounding_stop(norms, TARGET, r <= FLOOR and at_floor(R, scale), last=True) is not None:
                     if not balanced(R, scale, storage, conv, H, H_old, dt):
-                        unbalanced(i, R, scale, storage, conv, r, norms)
+                        levelled = level_out(H, H_old, T_old, dt, R, scale, storage, conv)
+                        if levelled is not None:
+                            H, R, scale, storage, conv = levelled
+                            r = normalized(R, scale)
+                        if not balanced(R, scale, storage, conv, H, H_old, dt):
+                            unbalanced(i, R, scale, storage, conv, r, norms)
                     break                      # at the rounding floor: no descent left
                 relaxing = relaxation_steps
                 iterations -= 1

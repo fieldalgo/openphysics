@@ -90,7 +90,7 @@ R = W (H - H_old)/dt + sum_r C_r(u_r(T)) + Hc T - B + G + Rad(T) - F = 0
 **Newton.** Newton 반복은 2D 영역 풀이의 코드 자체입니다(`galerkin._phase_change_regions.advance`, 공유). 고정 행을
 맞춘 H_old에서 시작, 접선 W/dt + Σ_r K1^r diag(k_r dT/dH) + Hc diag(dT/dH), 꺾인 점의 방향 규칙(3회), 선 탐색(Armijo
 1e-4, 반감 20회), 하강이 없을 때 이완 5단계, 멈춤 판정(정규화한 자유 잔차 ≤ 1e-12, 또는 반올림 하한에서 ≤ 1e-8)과
-단계 자신의 열수지(`balance_accepted` 또는 대류 합 항의 4 eps), 최소 한 번 반복, 반복 상한 1000 + 자유 노드마다 8이
+단계 자신의 열수지(`balance_accepted` 또는 대류 합 항의 4 eps, 그리고 [상변화](phase_change.md)의 반올림 바닥에서의 이동: 주위 온도까지 식은 물체), 최소 한 번 반복, 반복 상한 1000 + 자유 노드마다 8이
 같습니다. 더한 것은 셋입니다.
 
 1. 복사 접선 Rad′(T) diag(dT/dH̄). Rad′는 4 ε σ T³의 일치 면 행렬입니다.
