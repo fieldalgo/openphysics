@@ -226,7 +226,10 @@ the bend inside a triangle, where the solve takes one coefficient, and the area 
 
 **Not seen.** The estimate speaks of the mesh only. A thin PML, or walls near the field, change the loss as well: two of the 21 bends that
 started this work, with radii of 2.3 and 4.6 µm, were off by 4 and 7 % for that reason alone. Vary the PML and the window yourself.
-Losses below 0.001 dB/cm (with `bend`, 0.001 dB per 90 degrees) are not judged, nor are sweeps with `electric-l2-subspace-v1`.
+Two modes whose indices differ by about 3e-3 or less, such as the two polarizations of a round core, mix differently on every mesh. Each
+mode is estimated by itself, so the error can then be far larger than the message says, or go unsaid: a review found a round core told
+4.9 % and off by 28 %. Ask for both modes and compare them on two meshes. Losses below 0.001 dB/cm (with `bend`, 0.001 dB per 90 degrees) are not judged, nor are sweeps with `electric-l2-subspace-v1`.
+When the estimate itself fails, the run keeps its answer and says so in its log.
 
 | Judged on new random guides, the same document with all elements 2.5 to 4 times smaller as the reference | Judged | Off by over 5 %, of these not warned | Within 1 %, of these warned | Extra time, median |
 |---|---|---|---|---|
@@ -240,7 +243,9 @@ Losses below 0.001 dB/cm (with `bend`, 0.001 dB per 90 degrees) are not judged, 
 
 Of the 88 guides between 1 and 5 %, 12 were warned. For errors above 2 %, the middle of the estimates is 1.05 to 1.32 times the true error for each kind. After all elements
 were made smaller by the factor in the message, once, all 67 warned guides were within 5 %. Only three absorbing guides were off by more than 5 %, so for those the
-first column says little; the rule was chosen on 40 others, eight of them off, and missed none.
+first column says little; the rule was chosen on 40 others, eight of them off, and missed none. Left out of the table: 28 guides whose reference was too large, ten bends refused for their window, two whose
+loss was too small, and 16 scalar ones, where the two meshes returned modes more than 0.03 apart in n_eff. An independent review drew 227 more, most of them on
+coarse meshes, with round and polygonal cores: 175 were off by more than 5 %, and four of these were not warned; all 48 absorbing ones were.
 
 **The PML and the window, for comparison.** On the open guides of the same sample a PML 1.5 times as thick, with the box larger by as much, moved the loss by more than
 5 % in 2 of the 145 where both runs returned the same mode: vector bends with radii of 3.6 and 5.4 µm, by 5 and 10 %, with layers of 0.27 and 0.29 µm. No warning

@@ -52,7 +52,7 @@ def solved(data, monkeypatch):
 
 
 def change_of(asked):
-    _, mesh, regions, permittivity, wavelength, inputs, found = asked
+    _, mesh, regions, permittivity, wavelength, inputs, found, _ = asked
     layer = None if inputs.pml is None else coordinates(mesh, inputs.pml, inputs.bend)
     cells = judged._Cells(mesh, permittivity, wavelength, inputs.boundary, layer, inputs.pml, inputs.bend)
     shares = judged.vector_shares(cells, regions, found["neff"], found["vector_field"], wavelength, [0]) if "vector_field" in found \
@@ -152,3 +152,32 @@ def test_a_sweep_warns_once_and_counts_its_points():
     data["study"] = {"type": "sweep", "parameter": "physics.em1.vacuum_wavelength", "values": {"unit": "um", "values": [1.5, 1.55, 1.6]}}
     (found,) = warned(run(Document.from_dict(data), verbose=False))
     assert "at vacuum_wavelength" in found.message and "(and at 2 more of the study's points)" in found.message
+
+
+@pytest.mark.parametrize("fails", ["singular", "memory", "not a number"])
+def test_a_check_that_fails_leaves_the_answer_and_says_so_in_the_log(fails, monkeypatch):
+    real = judged.vector_shares
+
+    def broken(*a):
+        if fails == "not a number":
+            return real(*a) * np.nan
+        raise {"singular": np.linalg.LinAlgError("Singular matrix"), "memory": MemoryError()}[fails]
+    whole = run(Document.from_dict(slab(0.15)), verbose=False)
+    monkeypatch.setattr(judged, "vector_shares", broken)
+    result = run(Document.from_dict(slab(0.15)), verbose=False)
+    assert result.effective_index.tobytes() == whole.effective_index.tobytes() and not warned(result)
+    assert "what the mesh does to the loss was not estimated" in "\n".join(result.log)
+    assert warned(whole) and "not estimated" not in "\n".join(whole.log)
+
+
+def test_a_polygon_that_the_user_draws_is_not_taken_for_a_circle(monkeypatch):
+    """Sixteen corners with one element on a side: the area to their circle is not missing."""
+    at = 2 * np.pi * np.arange(16) / 16
+    corners = [[round(0.4 * float(np.cos(a)), 4), round(0.4 * float(np.sin(a)), 4)] for a in at]
+    data = document(0.164, [{"name": "rod", "type": "polygon", "points": corners}], half=(1.4, 1.4), clad=1.444 + 1e-3j)
+    calls, real = [], judged._round_edges
+    monkeypatch.setattr(judged, "_round_edges", lambda *a: calls.append(a) or real(*a))
+    result = run(Document.from_dict(data), verbose=False)
+    assert not calls and not warned(result)
+    run(Document.from_dict(fibre(0.2)), verbose=False)
+    assert calls
