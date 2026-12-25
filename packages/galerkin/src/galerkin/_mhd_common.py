@@ -910,27 +910,32 @@ def solve_coupled(flow, electric, *, initial_velocity=None, loose=False):
     return solution
 
 
-#: iterations from which a flow that a current alone holds is looked at for further steady states, the multiples of its velocity that
-#: the further solves start from, and the part of the velocity by which a state counts as another one
-STATES_FROM, STARTS, ANOTHER = 5, (-1.0, 0.5, 2.0), 0.01
+#: iterations from which a flow that a current alone holds is looked at for further steady states (from any number when the caller gave
+#: the start: from a known answer the iteration is short), the multiples of its velocity that the further solves start from, and the part
+#: of the velocity by which a state counts as another one
+STATES_FROM, STARTS, ANOTHER = 5, (-2.0, -0.4), 0.01
 #: a further solve stops once it is within this part of the known state: it has come back
 BACK = ANOTHER
 
 
-def warn_steady_states(flow, electric, solution, loose, *, stacklevel):
+def warn_steady_states(flow, electric, solution, loose, *, started=False, stacklevel):
     """Warn where a flow with inertia, held as a whole by a current alone (``loose``), has another steady state, or where a solve
-    from another start does not converge. Such a flow is solved up to three times more; every other one costs nothing. The solution stays."""
+    from another start does not converge. Such a flow is solved up to twice more; every other one costs nothing. The solution stays.
+    started: whether the caller gave ``initial_velocity``."""
     u, history = solution[0], solution[3]
-    if not loose or flow.oseen is None or len(history) < STATES_FROM:
+    if not loose or flow.oseen is None or (len(history) < STATES_FROM and not started):
         return
     ordering, kept = flow.ordering, None if flow.ordering is None else (flow.ordering.used, flow.ordering.failed)
-    top, other, stopped = float(np.max(abs(u))), None, False
+    top, other, stopped, unfinished = float(np.max(abs(u))), None, False, False
     for start in STARTS:
         try:
             found = _iterate(_Coupled(flow, electric), start*u, known=u)
         except (ValueError, MhdConvergenceError):
             stopped = True
             continue
+        except MemoryError:
+            unfinished = True
+            break
         if found is None:
             continue
         v = found[0]
@@ -941,7 +946,8 @@ def warn_steady_states(flow, electric, solution, loose, *, stacklevel):
     if ordering is not None:
         ordering.used, ordering.failed = kept
     advice = ("Only the current holds the liquid as a whole here, and its inertia is large. Start from a flow that you know through "
-              "initial_velocity, compare with mass_density=0, or hold the liquid with prescribed_velocity")
+              "initial_velocity, or hold the liquid with prescribed_velocity. Compare with mass_density=0, which has one answer: where the "
+              "two are far apart, inertia decides the velocity, and the one returned may be the wrong state")
     if other is not None:
         warnings.warn(MhdSteadyStatesWarning(
             f"this flow has more than one steady state: the one returned has a largest velocity component of {top:.4g} m/s, and another start "
@@ -949,6 +955,10 @@ def warn_steady_states(flow, electric, solution, loose, *, stacklevel):
     elif stopped:
         warnings.warn(MhdSteadyStatesWarning(
             f"this flow may have more than one steady state: from another start the iteration does not converge. {advice}"),
+            stacklevel=stacklevel+1)
+    elif unfinished:
+        warnings.warn(MhdSteadyStatesWarning(
+            f"whether this flow has more than one steady state is not known: a solve from another start ran out of memory. {advice}"),
             stacklevel=stacklevel+1)
 
 

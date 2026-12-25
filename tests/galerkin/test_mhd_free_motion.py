@@ -121,9 +121,10 @@ def test_a_velocity_that_rounding_has_taken_is_refused():
     assert np.abs(box(field(3e-3), traction=pressed).velocity).max() < 1e-5
 
 
-def test_a_flow_with_inertia_that_a_weak_current_holds_tells_of_its_other_steady_state():
-    """Two sides pushed in a weak field between short-circuited walls: the iteration comes to 102 m/s, and from twice or minus that
-    velocity to 2,214 m/s. Both satisfy the equations; which one comes back is a matter of the start. Without inertia there is one."""
+def test_a_flow_with_inertia_that_a_weak_current_holds_tells_of_its_other_steady_state(monkeypatch):
+    """Two sides pushed in a weak field between short-circuited walls: the iteration comes to 102 m/s, and from other multiples of
+    that velocity to 1,272 or 2,214 m/s. All satisfy the equations; which one comes back is a matter of the start. Without inertia there is
+    one."""
     pushed = dict(prescribed_electric_potential={f: 0.0 for f in ("x0", "x1", "y0", "y1")},
                   traction={"x1": (30.0, 9.0, 0.0), "y0": (0.0, 15.0, 6.0)})
     with pytest.warns(MhdSteadyStatesWarning, match="more than one steady state.*Which one comes back") as seen:
@@ -132,13 +133,29 @@ def test_a_flow_with_inertia_that_a_weak_current_holds_tells_of_its_other_steady
     top = np.abs(first.velocity).max()
     assert abs(told.other_velocity-top) > 0.01*top
     states = []
-    for start in (-1.0, 2.0):
+    for start in (-1.0, common.STARTS[1]):
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
             again = box((0.0, 0.0, 0.3), SLIP, mass_density=0.1, initial_velocity=start*first.velocity, **pushed)
         assert again.newton_residuals[-1] <= 1e-12
         states.append(np.abs(again.velocity).max())
     assert min(abs(np.array(states)/told.other_velocity-1)) < 1e-9
+    # from the answer itself the iteration is short, and it is told again: that is how a user goes on from a known flow
+    with pytest.warns(MhdSteadyStatesWarning, match="more than one steady state.*the two are far apart, inertia decides"):
+        again = box((0.0, 0.0, 0.3), SLIP, mass_density=0.1, initial_velocity=first.velocity, **pushed)
+    assert len(again.newton_residuals) < common.STATES_FROM
+    # a further solve that runs out of memory costs the answer nothing, and the warning says that it is not known
+    original = common._iterate
+
+    def short_of_memory(coupled, start, known=None):
+        if known is not None:
+            raise MemoryError
+        return original(coupled, start)
+    monkeypatch.setattr(common, "_iterate", short_of_memory)
+    with pytest.warns(MhdSteadyStatesWarning, match="is not known: a solve from another start ran out of memory"):
+        kept = box((0.0, 0.0, 0.3), SLIP, mass_density=0.1, **pushed)
+    assert np.array_equal(kept.velocity, first.velocity)
+    monkeypatch.undo()
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         box((0.0, 0.0, 0.3), SLIP, **pushed)

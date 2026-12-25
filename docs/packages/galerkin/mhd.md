@@ -78,18 +78,23 @@ should have agreed within 1e-4, but one did (0.9e-4): registered, not met. A flo
 
 Inertia is not counted. **With `mass_density` above 0, a flow that only a weak current holds can have several steady states**, and the one returned can depend on rounding. Of 626 accepted flows, each solved three
 times in different units, 9 such flows gave different answers or none, where all three should agree within 1e-3: registered, not met. With `mass_density=0` each of them has one answer. Compare such
-a result with that one, or start from another `initial_velocity`. In 3 of 541 refused flows the inertia of the fluid that leaves would have set the answer.
+a result with that one (far apart, inertia decides the velocity and the answer may be the wrong state; inertia also moves a flow that has one state), or start from another `initial_velocity`. In 3 of 541 refused flows the inertia of the fluid that leaves would have set the answer.
 
 **Several steady states are told.** Where only a current holds the liquid as a whole, `mass_density` is above 0 and the iteration takes 5 steps or more, the
-solvers solve again from minus, half and twice the velocity found. Another answer, or a start from which the iteration does not converge, gives a
+solvers solve again from −2 and −0.4 times the velocity found. With an `initial_velocity` they do so after any number of steps, since a start from a known
+answer ends soon. Another answer, or a start from which the iteration does not converge, gives a
 `MhdSteadyStatesWarning` (`W-MHD-ENGINE` in a document); its `other_velocity` is the largest velocity component of the other state. The answer returned stays
 the same. A further solve stops once it is back
-within 1 % of the first answer, and the first other state found ends the search. Such a flow takes about 2.5 times as long, up to 12 times; no other flow is solved again.
+within 1 % of the first answer, and the first other state found ends the search. If a further solve runs out of memory, the answer is kept and the warning says that the question is open. Such a flow takes about 2.3 times as long, up to 8 times in the sample below; no other flow is solved again.
 
-In 3,000 random boxes and rectangles 264 answers were of this kind, and 42 of them had another steady state, found from further starts or in other units. The
-warning named all 18 whose answer changes with the units alone, and 39 of the 42; at most 5 % should have passed, and 3 did (7.1 %): registered, not met. A
-first rule with two starts had missed 4 of 38. It also spoke up for 7 of the 222 in which no other state was found. No warning is therefore no proof of a single
-state.
+**About one flow in six with several steady states passes without the warning.** In 1,200 random flows, each answer of this kind was solved from 15 further
+starts, and 125 of 219 had another steady state. The warning missed 20 of the 125 (16 %) and spoke up for 9 of the 94 others (9.6 %); at most 5 % was allowed
+for each: registered, not met. The former rule, with starts at −1, 0.5 and 2 times the velocity, missed 18 and spoke up for 12, in 1.4 times the added time; that the new
+one misses no more was registered too, not met. An independent review of the former rule, on other flows, found 22 of 125 missed and 9 of 89 false. In a sample whose
+other states were sought from fewer starts it had missed 3 of 42 and named all 18 flows whose answer changes with the units alone. No warning is therefore no
+proof of a single state.
+
+Of 114 flows that gave the warning, 109 gave it again when solved from their own answer. Four did not converge from it and were refused, and one was silent.
 
 ## Equations
 
