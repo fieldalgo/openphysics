@@ -137,6 +137,8 @@ powers `viscous_dissipation` (∫ 2μ ε:ε), `outflow_kinetic_flux` (∫ ½ρ|u
 velocity), `interface_power_solid` (the interface force times the solid velocity) and `interface_power_fluid` (the
 same force times the fluid's mesh velocity there) (W); and the `smallest_volume_ratio`. The two interface powers
 part when the solid's interface midpoints move off their chords (see [Limits](#limits)).
+`interface_work_mismatch` is the largest |∫(P_s − P_f) dt| over the run against the larger of ∫|P_s| dt and
+∫|P_f| dt, the two interface powers' rule of the 2D document kind (see [Limits](#limits)).
 `StVenantKirchhoffDynamic3DResult` holds the displacement, velocity, kinetic and strain energy and the quadratic
 energy ½vᵀMv + ½uᵀK₀u.
 
@@ -268,6 +270,18 @@ cost of a step is that of its coupling iterations, each one fluid step (one spar
 solid step; the fluid dominates.
 
 ## Limits
+
+- **The default (untied) transfer can make the energy grow, and the run warns when it does.** Below a critical time
+  step the coupled energy grows with no work entering: the plate cavity at Δt 0.00125 (5.1 times the start by 0.5 s)
+  and the plug column at Δt 0.002 (2.3 times by step 200, 189 times by step 258) and 0.001 (the run fails). The
+  face's mean displacement hardly shows it (within 1 % of its start on the plug column), so check the energy, not the
+  displacement. A run warns (`InterfacePowerWarning`, "W-FSI-INTERFACE-POWER") when the work the fluid and the solid
+  exchange across the interface parts by more than 5 % of the larger of the two works over the run
+  (`interface_work_mismatch`, the rule and threshold of the 2D document kind). Measured: 0.21 on the plug column at
+  Δt 0.002 by step 200 and 0.55 at the end of the plate cavity at Δt 0.00125; at most 3.7e-3 on the tied plug column
+  runs and 2.2e-3 on the stable plate runs. A short run sits close to the threshold through its start (4.9e-2 over the
+  plug column's first 6 steps at Δt 0.004). The threshold was taken over from 2D after these runs. Remedy: the tied
+  option (`straight_interface=True`) or a larger step.
 
 - **The default (untied) transfer feeds a midpoint mode.** The fluid sees only the solid's interface vertices,
   while the solid's P2 interface midpoints receive the fluid's midpoint forces; the work of those forces on the
