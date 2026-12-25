@@ -1268,6 +1268,54 @@ export function refusedEditText(label, text) {
   return {en: `Not done: ${label.en}. ${text.en}`, ko: `하지 않음: ${label.ko ?? label.en}. ${text.ko ?? text.en}`};
 }
 
+/** What a capped list of a document holds, by its path, in a sentence's words: [en, ko] (the walk of batch 13). */
+const LIST_WORDS = [
+  [/^\/conditions$/, 'A model takes at most %L conditions', '한 모델에는 조건이 %L개까지 들어갑니다'],
+  [/^\/conditions\/\d+\/faces$/, 'A condition takes at most %L faces', '조건 하나에는 면이 %L개까지 들어갑니다'],
+  [/^\/commands\/\d+\/edges$/, 'A fillet or chamfer takes at most %L edges', '필렛이나 모따기 하나에는 모서리가 %L개까지 들어갑니다'],
+  [/^\/commands\/\d+\/faces$/, 'A face edit or draft takes at most %L faces', '면 편집이나 구배 하나에는 면이 %L개까지 들어갑니다'],
+  [/^\/commands\/\d+\/open$/, 'A shell takes at most %L open faces', '셸 하나에는 열린 면이 %L개까지 들어갑니다'],
+  [/^\/commands\/\d+\/features$/, 'A pattern takes at most %L features', '패턴 하나에는 형상이 %L개까지 들어갑니다'],
+  [/^\/commands\/\d+\/sections$/, 'A loft takes at most %L sections', '로프트 하나에는 단면이 %L개까지 들어갑니다'],
+  [/^\/interfaces$/, 'A model takes at most %L touching-body settings', '한 모델에는 맞닿은 바디 설정이 %L개까지 들어갑니다'],
+  [/^\/materials$/, 'A model takes at most %L materials', '한 모델에는 재료가 %L개까지 들어갑니다'],
+  [/^\/bodies$/, 'A model takes at most %L body settings', '한 모델에는 바디 설정이 %L개까지 들어갑니다'],
+  [/^\/commands$/, 'A model takes at most %L features', '한 모델에는 형상이 %L개까지 들어갑니다'],
+  [/^\/studies$/, 'A model takes at most %L studies', '한 모델에는 스터디가 %L개까지 들어갑니다'],
+  [/^\/workplanes$/, 'A model takes at most %L workplanes', '한 모델에는 작업 평면이 %L개까지 들어갑니다'],
+];
+/** Conditions of `doc` with the same kind and values, which could be one condition: [{ids, kind}], at most three groups. */
+export function joinableConditions(doc, faceLimit = 128) {
+  const groups = new Map();
+  for (const c of doc?.conditions ?? []) {
+    const {id, faces, unresolved, ...rest} = c;
+    const key = JSON.stringify(Object.keys(rest).sort().map(k => [k, rest[k]]));
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(c);
+  }
+  return [...groups.values()].filter(g => g.length > 1 && g.reduce((n, c) => n + (c.faces?.length ?? 0), 0) <= faceLimit)
+    .slice(0, 3).map(g => ({ids: g.map(c => c.id), kind: g[0].kind}));
+}
+/** The words of a list over its limit: the count, the limit and, for the conditions, those that could be joined. */
+export function listLimitWords(path, count, limit, doc = null) {
+  const row = LIST_WORDS.find(([re]) => re.test(path ?? ''));
+  const head = row ? [row[1], row[2]].map(t => t.replace('%L', String(limit))) : [`This list takes at most ${limit} entries`, `이 목록에는 항목이 ${limit}개까지 들어갑니다`];
+  let en = `${head[0]}; this change would make ${count}.`, ko = `${head[1]}. 이 변경으로 ${count}개가 됩니다.`;
+  if (/^\/conditions$/.test(path ?? '')) {
+    const join = joinableConditions(doc);
+    if (join.length) {
+      const kw = k => CONDITION_KINDS[k] ?? ELECTRIC_KINDS[k] ?? STRUCTURAL_KINDS[k] ?? [k, k];
+      const list = join.map(g => `${g.ids.join(', ')} (${kw(g.kind)[0]})`).join('; '), listKo = join.map(g => `${g.ids.join(', ')}(${kw(g.kind)[1]})`).join('; ');
+      en += ` These have the same kind and values and could each be one condition: ${list}. For each group, delete all but one of its conditions, then select all the group's faces and apply the same values again.`;
+      ko += ` 다음은 종류와 값이 같아 묶음마다 조건 하나로 합칠 수 있습니다: ${listKo}. 묶음마다 조건 하나만 남기고 지운 뒤, 그 묶음의 면을 모두 골라 같은 값으로 다시 적용하세요.`;
+    } else {
+      en += ' Delete a condition that is not needed, or give faces with the same kind and values one condition.';
+      ko += ' 필요 없는 조건을 지우거나, 종류와 값이 같은 면들을 조건 하나로 주세요.';
+    }
+  }
+  return [en, ko];
+}
+
 export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {kept: keptModel = true, during = null, h_mm = null} = {}) {
   const p = params ?? {}, at = cadPathSubject(doc, path);
   const where = at ? [` (${at.en})`, ` (${at.ko})`] : ['', ''];
@@ -2214,6 +2262,11 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {k
           `${at?.ko ?? '열-구조 스터디'}의 열 스터디는 과도 열이나 줄 발열 스터디여야 합니다.`);
       if (/^\/conditions\/\d+$/.test(path ?? '') && doc?.conditions?.[Number(path.split('/')[2])]?.kind === 'displacement')
         return pair(`A prescribed displacement needs at least one of its x, y and z components${where[0]}.`, `변위 지정에는 x, y, z 성분이 하나 이상 있어야 합니다${where[1]}.`);
+      // the walk of batch 13: a list over its limit (the reader gives its length and the limit) says both
+      if (Number.isFinite(p.count) && Number.isFinite(p.limit) && p.count > p.limit) {
+        const [en, ko] = listLimitWords(path, p.count, p.limit, doc);
+        return pair(en, ko);
+      }
       return pair(`The CAD document has an unknown, missing or wrongly typed entry${where[0]}.`, `CAD 문서에 모르는 항목, 빠진 항목 또는 형식이 틀린 항목이 있습니다${where[1]}.`);
     case 'CAD_SIZE': {
       // version 7 section 10; version 16 section 4.2.4: an assembly built from a file, refused before any part is read
