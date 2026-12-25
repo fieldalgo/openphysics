@@ -193,17 +193,15 @@ def solve_linear_elastic3d(mesh, prescribed_displacement, youngs_modulus, poisso
     the integral of an instantaneous expansion coefficient of cad_document_v14.md section 9.
 
     ``preconditioner`` is galerkin's (``solve_elasticity_3d``): ``"diagonal"``, ``"amg"`` or ``"diagonal_then_amg"``
-    (``one_solve_preconditioner``). ``first_pause`` ``(iterations, decide)``, without a ``temperature``, is galerkin's:
-    one question at that iteration of the first iterated run whether to factor there (``solve_elasticity_3d``); the
-    corrected solve below is asked again.
+    (``one_solve_preconditioner``). ``first_pause`` ``(iterations, decide)`` is galerkin's, with or without a
+    ``temperature``: one question at that iteration of the first iterated run whether to factor there
+    (``solve_elasticity_3d``, ``solve_thermoelasticity_3d``); the corrected solve below is asked again.
 
     Returns ``(solution, solver_version)``: galerkin's ``Elasticity3DResult`` (displacement (N, 3) m,
     total strain and physical stress (T, 3, 3), applied, reaction and residual forces (N, 3) N) and
     galerkin's version.
     """
     from galerkin import __version__ as solver_version
-    if first_pause is not None and temperature is not None:
-        raise ValueError("first_pause is for a solve without a temperature")
     prescribed = {(int(n), int(c)): float(v) for (n, c), v in prescribed_displacement.items()}
     _check_supports(mesh, prescribed)
     common = dict(youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio, prescribed_displacement=prescribed,
@@ -211,17 +209,18 @@ def solve_linear_elastic3d(mesh, prescribed_displacement, youngs_modulus, poisso
     if body_force_density is not None:
         common["body_force_density"] = np.asarray(body_force_density, dtype=float)
 
+    asked = {} if first_pause is None else {"first_pause": first_pause}
+
     def solved(correction):
         if temperature is None:
             from galerkin.elasticity3d import solve_elasticity_3d
-            return solve_elasticity_3d(mesh, **common, **({"correction": True} if correction else {}),
-                                       **({} if first_pause is None else {"first_pause": first_pause}))
+            return solve_elasticity_3d(mesh, **common, **({"correction": True} if correction else {}), **asked)
         from galerkin.thermoelasticity3d import solve_thermoelasticity_3d
         extra = {} if thermal_strain is None else dict(thermal_strain=np.asarray(thermal_strain, dtype=float))
         return solve_thermoelasticity_3d(mesh, temperature=np.asarray(temperature, dtype=float),
                                          stress_free_temperature=float(stress_free_temperature),
                                          linear_expansion_coefficient=linear_expansion_coefficient, **common,
-                                         **extra, **({"correction": True} if correction else {}))
+                                         **extra, **({"correction": True} if correction else {}), **asked)
 
     checked = lambda solution: check_solution(mesh, solution, youngs_modulus, poisson_ratio, temperature,
                                               stress_free_temperature, linear_expansion_coefficient, thermal_strain)
@@ -252,11 +251,13 @@ class LinearElastic3D:
     are checked and galerkin's operator (``ThermoelasticOperator3D``) is built once, at the first solve, and
     reused: only the temperature or the thermal strain may differ between solves. ``preconditioner`` is that of
     ``solve_linear_elastic3d``, and ``body_force_density`` as ``solve_linear_elastic3d`` takes it, the same at every
-    solve."""
+    solve. ``first_pause`` is galerkin's (``ThermoelasticOperator3D``): asked in the first run of every solve, the
+    corrected operator's included; a solve answered to factor uses the one factorization the operator keeps."""
 
     def __init__(self, mesh, prescribed_displacement, youngs_modulus, poisson_ratio, traction=None,
-                 preconditioner="diagonal", body_force_density=None):
+                 preconditioner="diagonal", body_force_density=None, first_pause=None):
         self.mesh = mesh
+        self.asked = {} if first_pause is None else {"first_pause": first_pause}
         self.body = {} if body_force_density is None else dict(
             body_force_density=np.asarray(body_force_density, dtype=float))
         self.prescribed = {(int(n), int(c)): float(v) for (n, c), v in prescribed_displacement.items()}
@@ -269,7 +270,8 @@ class LinearElastic3D:
         return ThermoelasticOperator3D(
             self.mesh, youngs_modulus=self.youngs_modulus, poisson_ratio=self.poisson_ratio,
             prescribed_displacement=self.prescribed, traction=self.traction or None,
-            preconditioner=self.preconditioner, **self.body, **({"correction": True} if correction else {}))
+            preconditioner=self.preconditioner, **self.body, **({"correction": True} if correction else {}),
+            **self.asked)
 
     def solve(self, temperature, stress_free_temperature, linear_expansion_coefficient, thermal_strain=None):
         """A solve whose balance check fails is solved once more with the corrected operator and checked again, as
