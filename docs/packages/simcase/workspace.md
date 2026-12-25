@@ -2813,6 +2813,10 @@ is drawn on the map, and below it the page shows how many samples it holds, a ch
   (a heat flux, a Darcy flux, a stress), P1 is linear in each triangle, and P2 is the six-node quadratic (λᵢ(2λᵢ − 1) at
   the vertices, 4λᵢλⱼ at the edge midpoints). For a flow's P2 velocity this is not the map's drawing, which is linear on
   four sub-triangles. The page names the shown field's order, and the CSV header names every field's.
+- **The acoustic pressure as one complex field.** An acoustic record keeps |p|, the phase and the SPL; the record
+  names them as one complex pressure (`complex`). The cut line rebuilds p = |p| e^(i phase) at the P2 nodes,
+  interpolates it, and takes |p|, the phase and the SPL from that. A phase that passes ±180 degrees inside a triangle
+  is therefore not averaged. The map and the probe still read the phase as stored (a limit, listed for a later piece).
 - **Samples.** A sample is taken where the line enters and leaves each triangle, plus 8 evenly spaced points inside it
   when a field is P2.
 - **Outside the body there is a gap, never a zero.** Where the line runs outside the mesh (a hole, a post, past the

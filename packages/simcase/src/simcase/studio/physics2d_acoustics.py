@@ -387,6 +387,11 @@ def record(result) -> dict:
                      "boundary": boundary, "coordinates": ["r", "z"] if axisymmetric else ["x", "y"],
                      "axisymmetric": axisymmetric},
             "fields": fields, "default_field": "acoustic_pressure_magnitude", "vector": None,
+            # the three fields are of one complex pressure: a reader that interpolates (the cut line) rebuilds
+            # p = |p| exp(i phase) at the P2 nodes, interpolates it and takes |p|, the phase and the SPL from it
+            "complex": {"magnitude": "acoustic_pressure_magnitude", "phase": "acoustic_pressure_phase",
+                        "phase_unit": "deg", "level": "sound_pressure_level", "reference_rms": REFERENCE_RMS,
+                        "phase_floor": PHASE_FLOOR},
             "values": values[-1], "boundary": {"columns": columns, "rows": rows[-1], "depth": None, "note": note},
             "balance": balances[kept[-1]],
             "frequency": {"values": f, "unit": "Hz"},

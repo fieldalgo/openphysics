@@ -8,7 +8,9 @@
 // outside the mesh) there is a gap: no row, and the chart breaks there; never a zero. Where it crosses from one region
 // (material, body) to another, the point gives one row per side, each named by its region; a P0 field's value also
 // steps at every triangle edge, where both values are kept at the same s. A masked field has no value in the
-// triangles its mask marks (empty in the CSV). Values are the record's float32 numbers evaluated in float64.
+// triangles its mask marks (empty in the CSV). Values are the record's float32 numbers evaluated in float64. A record's
+// complex field (an acoustic pressure kept as |p|, phase and level) is read as one: the complex pressure is interpolated
+// and its |p|, phase and level taken from it, so a phase that passes ±180 degrees in a triangle is not averaged.
 import {meshOf,fieldSpec,fieldValues,maskOf,sig} from './workspace-physics2d.mjs';
 
 export const P2_INTERIOR=8;            // points inside a triangle for a P2 field (it is curved there)
@@ -95,6 +97,26 @@ function valuesOf(record,f){
  const b=bytes(v.values);return new Float32Array(b.buffer,b.byteOffset,b.byteLength/4);
 }
 
+const COMPLEX=new WeakMap();
+/** A record's complex field (record.complex: an acoustic pressure kept as |p|, its phase and its level): its real and
+ * imaginary parts at the P2 nodes, rebuilt as |p| exp(i phase) (phase 0 where the record has none: |p| is below its
+ * floor there), and the largest |p| (the floor of the phase on the line). */
+function complexOf(record){
+ const c=record.complex;if(!c)return null;
+ const m=fieldValues(record,c.magnitude),ph=fieldValues(record,c.phase);
+ if(COMPLEX.has(m))return COMPLEX.get(m);
+ const re=new Float64Array(m.length),im=new Float64Array(m.length),k=c.phase_unit==='deg'?Math.PI/180:1;let max=0;
+ for(let i=0;i<m.length;i++){const a=m[i],f=ph[i]===ph[i]?ph[i]*k:0;re[i]=a*Math.cos(f);im[i]=a*Math.sin(f);if(a>max)max=a;}
+ const out={re,im,max,spec:c};COMPLEX.set(m,out);return out;
+}
+/** |p|, the phase and the level at barycentric lam of triangle t, from the interpolated complex pressure. */
+function complexAt(mesh,cx,t,lam){
+ const x=valueIn(mesh,cx.re,'p2',t,lam),y=valueIn(mesh,cx.im,'p2',t,lam),a=Math.hypot(x,y),c=cx.spec;
+ const phase=a<(c.phase_floor??0)*cx.max?null:Math.atan2(y,x)*(c.phase_unit==='deg'?180/Math.PI:1);
+ const level=a>0?20*Math.log10(a/(Math.SQRT2*c.reference_rms)):null;
+ return {[c.magnitude]:a,[c.phase]:phase,...(c.level?{[c.level]:level}:{})};
+}
+
 /** The cut line from a to b (metres): {a, b, length, rows: [{s, x, y, triangle, region, values: {name: number|null}}],
  * gaps: [[s0, s1]], fields}. Rows run along s; a gap is a stretch of the line outside the body. */
 export function cutLine(record,a,b){
@@ -102,7 +124,7 @@ export function cutLine(record,a,b){
  if(!(length>0))fail('A cut line needs two different end points.');
  const regions=regionsOf(record),fields=cutFields(record),values=fields.map(f=>valuesOf(record,f));
  const masks=fields.map(f=>f.spec?.mask?maskOf(record,f.spec.mask):null);
- const anyP2=fields.some(f=>f.order==='p2');
+ const anyP2=fields.some(f=>f.order==='p2'),cx=complexOf(record);
  // the triangles the segment passes, through the mesh's buckets over the segment's box
  const {domain:d,grid:{g,cw,ch,cells,cell}}=mesh,seen=new Set(),pieces=[];
  const i0=cell(Math.min(a[0],b[0]),d.xmin,cw),i1=cell(Math.max(a[0],b[0]),d.xmin,cw),j0=cell(Math.min(a[1],b[1]),d.ymin,ch),j1=cell(Math.max(a[1],b[1]),d.ymin,ch);
@@ -111,6 +133,7 @@ export function cutLine(record,a,b){
  const masked=(k,t)=>{const m=masks[k];if(!m)return false;if(m.triangles)return !!m.triangles[t];const {tri}=mesh;return !!(m.nodes[tri[3*t]]||m.nodes[tri[3*t+1]]||m.nodes[tri[3*t+2]]);};
  const sample=(t,u)=>{const p=at(u),lam=baryAt(mesh,t,p),row={s:u*length,u,x:p[0],y:p[1],triangle:t,region:regions.names[regions.of[t]],values:{}};
   fields.forEach((f,k)=>{if(masked(k,t)){row.values[f.name]=null;return;}const v=valueIn(mesh,values[k],f.order,t,lam,f.comps);row.values[f.name]=f.vector?v[f.component]:v;});
+  if(cx)Object.assign(row.values,complexAt(mesh,cx,t,lam));   // the complex pressure's |p|, phase and level
   return row;};
  let rows=[];
  for(const {t,u:[u0,u1]} of pieces){
