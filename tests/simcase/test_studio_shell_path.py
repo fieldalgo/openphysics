@@ -250,8 +250,11 @@ def test_a_process_that_the_system_kills_is_told_and_leaves_nothing(client):
 def test_cancel_keeps_nothing_and_frees_the_place(client):
     started = post(client, "/api/shell/run", {"doc": PLATE}).json()["run"]
     assert post(client, "/api/shell/run", {"doc": PLATE}).status_code == 429
+    other = client.get("/api/shell/busy").json()
+    assert other["run"] == started and other["can_cancel"] and other["name"] == PLATE["name"]
     answer = post(client, f"/api/shell/runs/{started}/cancel").json()
     assert answer["status"] == "cancelled" and not answer["alive"] and gone(started)
+    assert client.get("/api/shell/busy").json() == {"run": None}
     assert client.get(f"/api/shell/runs/{started}/record").status_code == 409
     assert post(client, f"/api/shell/runs/{started}/stop").json()["status"] == "cancelled"
     assert post(client, "/api/shell/runs/shell-none/cancel").status_code == 404

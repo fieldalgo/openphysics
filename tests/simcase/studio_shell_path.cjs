@@ -150,7 +150,7 @@ test('S3: Stop and keep is answered at once, also when it is pressed before the 
  for(const early of [true,false]){
   const p=page();p.view.open(example('shell_roof_snap_through'));await p.pass();assert.match(p.html(),/data-shell-run-estimate/);
   const run=p.view.run(),started=await p.take('/run');assert.match(p.html(),/data-shell-stop.*data-shell-cancel/s);
-  if(early){p.press('[data-shell-stop]');assert.match(p.html(),/Stopping after this state/);assert.equal(p.calls.length,0);}
+  if(early){p.press('[data-shell-stop]');assert.match(p.html(),/Stopping after this state/);assert.ok(!p.calls.some(c=>c.url.endsWith('/stop')));}
   started.answer({run:'r',path:{seconds:600}});
   if(!early){const poll=await p.take('/runs/r');poll.answer({status:'running',progress:{state:3,load_factor:.25}});await tick();
    assert.match(p.canvas.querySelector('[data-shell-progress]').textContent,/State 3 solved, λ = 0\.2500 · \d+ of 600 s/);p.press('[data-shell-stop]');assert.match(p.html(),/data-shell-stop disabled.*Stopping after this state/s);}
@@ -177,4 +177,14 @@ test('S7: the page switches a static shell, says what it changed, and Undo gives
  const doc=example('shell_cross_ply_panel'),text=M.documentText(doc),p=page();p.view.open(doc);await p.pass();
  p.press('[data-shell-follow]');await p.pass();assert.equal(M.kindOf(p.view.document()),M.PATH);assert.match(p.html(),/type changed, pressure_load added/);
  p.press('[data-shell-undo]');await p.pass();assert.equal(p.view.documentText(),text);assert.doesNotMatch(p.html(),/data-shell-undo/);
+});
+
+test('a path that the page does not know, because it was loaded again, is told and can be cancelled',async()=>{
+ const p=page();p.view.open(example('shell_roof_snap_through'));await p.pass();
+ (await p.take('/api/shell/busy')).answer({run:null});await tick();assert.doesNotMatch(p.html(),/data-shell-other/);
+ const run=p.view.run();(await p.take('/run')).fail(new Error('A plate or shell run is running; wait for it to finish.'));
+ (await p.take('/api/shell/busy')).answer({run:'r9',status:'running',kind:M.PATH,name:'<b>Old</b>',can_cancel:true,seconds:12.7});await run;
+ assert.match(p.html(),/data-shell-other>.*&lt;b&gt;Old&lt;\/b&gt;.*12 s so far/);assert.doesNotMatch(p.html(),/data-shell-run disabled/);
+ p.press('[data-shell-cancel-other]');(await p.take('/runs/r9/cancel')).answer({status:'cancelled'});(await p.take('/api/shell/busy')).answer({run:null});await tick();
+ assert.doesNotMatch(p.html(),/data-shell-other/);
 });
