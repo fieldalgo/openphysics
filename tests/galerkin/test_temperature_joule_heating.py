@@ -45,6 +45,15 @@ def test_constant_limit_and_balances(method):
     assert not actual.evaluation_temperature.flags.writeable
 
 
+def test_a_conductivity_that_does_not_change_is_not_relaxed():
+    """The first iteration has found the temperature: a relaxed step only crept towards it (23 iterations at 0.5, 143 at 0.1)."""
+    full, half, tenth = (solve_temperature_joule_heat(mesh, **args) for mesh, args in (
+        problem(alpha=0., relaxation_factor=w) for w in (1., .5, .1)))
+    for result in (half, tenth):
+        assert len(result.history) == 2 and result.history == full.history
+        assert np.array_equal(result.coupled.thermal.temperature, full.coupled.thermal.temperature)
+
+
 @pytest.mark.parametrize('method', METHODS)
 def test_analytic_mesh_convergence(method):
     errors = []

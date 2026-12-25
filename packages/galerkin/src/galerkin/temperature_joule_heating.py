@@ -513,7 +513,9 @@ def solve_temperature_joule_heat_outward(
             history.append(row)
             if converged:
                 return TemperatureJouleHeatResult(coupled, readonly_copy(temperature), tuple(history))
-            temperature = (1-relaxation)*temperature + relaxation*trial
+            # the same conductivity in every triangle gives the same H again: H itself is the fixed point
+            temperature = (trial if row.relative_electrical_conductivity_change == 0
+                           else (1-relaxation)*temperature + relaxation*trial)
         raise JouleConvergenceError("maximum iterations exceeded", history, temperature=temperature)
 
     sigma, electrical, coupled, trial, row, converged = evaluate(1, temperature)
