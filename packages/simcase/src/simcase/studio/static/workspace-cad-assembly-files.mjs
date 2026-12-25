@@ -123,7 +123,8 @@ const g=x=>String(Number(Number(x).toPrecision(6)));
  */
 export function addFileNotice(fileName,added){
  const d=added.doc,n=added.parts.length,m=added.instances.length,unit=d.unit;
- const name=id=>d.instances.find(x=>x.id===id)?.name??id;
+ // an instance by its name and ID: the same file again gives instances of the same names
+ const name=id=>{const n=d.instances.find(x=>x.id===id)?.name;return n&&n!==id?`${n} (${id})`:id;};
  const partName=id=>d.parts.find(p=>p.id===id)?.name??id;
  const en=[`Added ${fileName} to the assembly: ${n} part definition${n===1?'':'s'} and ${m} instance${m===1?'':'s'}. Each new instance is held by a fixed constraint where the file places it; a fixed constraint holds its place and is no structural support. Delete it to place the instance by mates.`];
  const ko=[`${fileName}을(를) 조립체에 더했습니다: 부품 정의 ${n}개와 인스턴스 ${m}개. 새 인스턴스는 각각 파일이 놓은 자리에 고정 구속으로 붙잡혀 있습니다. 고정 구속은 자리를 붙잡을 뿐 구조 해석의 지지가 아닙니다. 메이트로 배치하려면 그 구속을 지우세요.`];

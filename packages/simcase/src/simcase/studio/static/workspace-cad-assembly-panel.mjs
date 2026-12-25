@@ -116,7 +116,10 @@ export function mountAssemblyPanels(host,doc,{word,apply,ops=null,state,selectio
  for(const p of doc.parts??[]){const o=new Option(`${p.name} (${p.id})`,p.id);o.translate=false;partSel.add(o);}
  const add=el('button',{type:'button',id:'cad-instance-add'},word('Add instance','인스턴스 추가'));
  add.disabled=!has('addCadInstance');add.onclick=()=>run('addCadInstance',()=>ops.addCadInstance(doc,{part:partSel.value}),ASSEMBLY_LABELS.addInstance(partSel.value));
- tree.append(list,el('p',{},partSel,' ',add));
+ // version 16 section 27: a STEP or IGES file's parts added to this assembly, through File › Import CAD file…'s dialog
+ const fromFile=el('button',{type:'button',id:'cad-assembly-add-file'},word('Add part from file…','파일에서 부품 추가…'));
+ fromFile.onclick=()=>document.getElementById('step-file')?.click();
+ tree.append(list,el('p',{},partSel,' ',add,' ',fromFile));
  root.append(tree);
 
  // the selected instance: placement, part replacement, duplicate
