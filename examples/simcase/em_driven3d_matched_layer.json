@@ -1,0 +1,60 @@
+{
+  "openphysics": "0.3",
+  "name": "Rectangular waveguide with a one-sided iris, ended by a matched layer",
+  "geometry": {
+    "version": 1,
+    "components": {
+      "guide": {
+        "dimension": "3d",
+        "length_unit": "mm",
+        "domain": {
+          "xmin": 0,
+          "xmax": 20,
+          "ymin": 0,
+          "ymax": 10,
+          "zmin": 0,
+          "zmax": 41
+        },
+        "background": {
+          "material": "physmat:vacuum"
+        },
+        "features": [
+          {
+            "name": "iris",
+            "type": "box",
+            "xmin": 12,
+            "xmax": 20,
+            "ymin": 0,
+            "ymax": 10,
+            "zmin": 20,
+            "zmax": 21,
+            "material": null
+          }
+        ],
+        "selections": {
+          "port_in": {
+            "boundary": "domain.z0"
+          }
+        }
+      }
+    }
+  },
+  "physics": {
+    "guide": {
+      "type": "em.driven3d",
+      "frequency": "9.75 GHz",
+      "ports": [
+        "port_in"
+      ],
+      "pml": {
+        "pml_thickness": {
+          "z1": "15 mm"
+        }
+      },
+      "element_order": 2
+    }
+  },
+  "mesh": {
+    "element_size": "5 mm"
+  }
+}

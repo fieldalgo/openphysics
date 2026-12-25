@@ -102,9 +102,11 @@ def check(comp, cx, data, path: str, open_faces: dict, vacuum) -> None:
     for at, (name, faces) in open_faces.items():
         for f in faces:
             points = [p for loop in f.loops for p in loop]
-            for a, (lo, hi) in enumerate(inner):
-                if min(p[a] for p in points) < lo or max(p[a] for p in points) > hi:
-                    raise GeometryError(f"{at}: {name!r} reaches into the layer; a port or an absorbing face lies outside it",
+            for side in comp.matched_layer:
+                a, end = "xyz".index(side[0]), int(side[1])
+                if (max(p[a] for p in points) >= inner[a][1]) if end else (min(p[a] for p in points) <= inner[a][0]):
+                    raise GeometryError(f"{at}: {name!r} reaches the layer on {side}; keep a port or an absorbing face away from it, "
+                                        "with a wall between them",
                                         path=at, code="E-CONTRACT")
     for f in cx.faces:
         if f.axis not in (0, 1, 2) or not f.exterior:
