@@ -47,9 +47,17 @@ test('the sizes: the shortest edge, then half the longest, each rounded down to 
  assert.equal(F.floorTwo(0.3254),0.32);assert.equal(F.floorTwo(1.347),1.3);assert.equal(F.floorTwo(0.595),0.59);
  assert.equal(F.floorTwo(1.3),1.3);assert.equal(F.floorTwo(12.9),12);assert.equal(F.floorTwo(0),null);
  const [o]=F.flatSizeOffers(record({}),bar);
- assert.deepEqual(o,{body:'body3',faces:[END,DA,AB],sizes:[0.32,1.3],kept:null,larger:0});
+ assert.deepEqual(o,{body:'body3',faces:[END,DA],sizes:[0.32,1.3],kept:null,larger:0},'the two faces the element touches');
  // half the longest no larger than the shortest: one size only
  assert.deepEqual(F.flatSizeOffers(record({longest_edge_mm:0.6}),bar)[0].sizes,[0.32]);
+});
+
+test('the size goes on the faces the element touches; all the named faces where touched is missing or 0',()=>{
+ assert.deepEqual(F.flatSizeFaces({faces:[END,DA,AB],touched:1}),[END]);
+ assert.deepEqual(F.flatSizeFaces({faces:[END,DA,AB],touched:3}),[END,DA,AB]);
+ assert.deepEqual(F.flatSizeFaces({faces:[END,DA,AB],touched:0}),[END,DA,AB]);
+ assert.deepEqual(F.flatSizeFaces({faces:[END,DA,AB]}),[END,DA,AB]);
+ assert.deepEqual(F.flatSizeOffers(record({touched:0}),bar)[0].faces,[END,DA,AB]);
 });
 
 test('no button where the record names no face, has no faces key, or the model is an assembly',()=>{
@@ -95,15 +103,15 @@ test('count first at the shortest edge: within the limit it is offered, and Set 
  assert.equal(asked.length,1);assert.equal(asked[0].h_mm,2);
  assert.equal(asked[0].doc.conditions.find(c=>c.kind==='mesh_size').size,0.32,'the count is of the size on the faces');
  assert.equal(applied.length,1,'one apply, one Undo step');
- assert.equal(applied[0].label.en,'Mesh size 0.32 mm on 3 faces at a nearly flat element');
- assert.deepEqual(applied[0].doc,F.withFlatSize(bar,[END,DA,AB],0.32));
+ assert.equal(applied[0].label.en,'Mesh size 0.32 mm on 2 faces at a nearly flat element');
+ assert.deepEqual(applied[0].doc,F.withFlatSize(bar,[END,DA],0.32));
  assert.equal(state['run1/body3'].phase,'done');
- assert.equal(host.textContent,'Set 0.32 mm on 3 faces. Mesh and run again to see whether the largest stress still sits in a nearly flat element. The new largest value may be higher or lower than this one, and need not be the right value either.');
+ assert.equal(host.textContent,'Set 0.32 mm on 2 faces. Mesh and run again to see whether the largest stress still sits in a nearly flat element. The new largest value may be higher or lower than this one, and need not be the right value either.');
 });
 
 test('the offer before Set says the count and the limit, and that a larger size is replaced',async()=>{
  const {host}=await drive(record({}),withSize(bar,[END],2),[fits(21358)]);
- assert.match(host.textContent,/^With 0\.32 mm on these 3 faces the mesh counts about 21,358 tetrahedra \(limit 600,000\)\. The size replaces a larger one on 1 face\.Set 0\.32 mm on these 3 faces$/);
+ assert.match(host.textContent,/^With 0\.32 mm on these 2 faces the mesh counts about 21,358 tetrahedra \(limit 600,000\)\. The size replaces a larger one on 1 face\.Set 0\.32 mm on these 2 faces$/);
 });
 
 test('over the limit at the shortest edge: half the longest is counted and offered; over at both, nothing is set',async()=>{
@@ -139,8 +147,15 @@ test('after Set the line stays through a draw of the old model; once the change 
  const prev=globalThis.document;globalThis.document=fakeDocument();
  try{
   const draw=current=>{const host=document.createElement('div');F.mountFlatSize(host,record({}),bar,{word:en=>en,count:async()=>null,apply:()=>{},state,current});return host;};
-  assert.match(draw(true).textContent,/^Set 0\.32 mm on 3 faces\./,'a draw before the change lands keeps the line');
-  assert.match(draw(false).textContent,/^Set 0\.32 mm on 3 faces\./,'the changed model');
-  assert.equal(draw(true).textContent,'Count the tetrahedra with 0.32 mm on the 3 faces at this place','undone');
+  assert.match(draw(true).textContent,/^Set 0\.32 mm on 2 faces\./,'a draw before the change lands keeps the line');
+  assert.match(draw(false).textContent,/^Set 0\.32 mm on 2 faces\./,'the changed model');
+  assert.equal(draw(true).textContent,'Count the tetrahedra with 0.32 mm on the 2 faces at this place','undone');
  }finally{globalThis.document=prev;}
+});
+
+test('one face is "this face"',()=>{
+ assert.equal(F.flatSizeText.set(1.4,1).en,'Set 1.4 mm on this face');
+ assert.equal(F.flatSizeText.offer(1.4,1,1153,600000,0).en,'With 1.4 mm on this face the mesh counts about 1,153 tetrahedra (limit 600,000).');
+ assert.equal(F.flatSizeText.count(1.4,1).en,'Count the tetrahedra with 1.4 mm on the face at this place');
+ assert.ok(F.flatSizeText.done(1.4,1).en.startsWith('Set 1.4 mm on 1 face. Mesh and run again'));
 });
