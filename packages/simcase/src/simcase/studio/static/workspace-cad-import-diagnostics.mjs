@@ -171,6 +171,8 @@ export function diagnoseReply(reply){
    judged:r.closed&&s.judged===false?false:null,
    // version 16 section 4.10: the volume check of the solid as listed (a warning, never a refusal); null before the key
    volume_check:s.volume_check&&typeof s.volume_check==='object'?s.volume_check:null,
+   // version 16 section 4.11: what the import will set onto a cone's apex or a sphere's pole by itself; null before the key
+   read_fix:Array.isArray(s.read_fix)&&s.read_fix.length?s.read_fix:null,
    sheet:!r.closed&&r.faces===1,volume_mm3:r.closed&&s.measure_reliable!==false?r.volume_mm3:null,
    area_mm2:s.measure_reliable!==false?r.area_mm2:null,notes:[]};
  });
