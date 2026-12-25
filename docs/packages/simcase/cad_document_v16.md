@@ -2504,7 +2504,9 @@ once, on one mesh, has its `time_s` taken at `cad_limits.TIME_FACTOR`, 1.2, in p
 `time_margin` after `margin`. 1.2 is the spread of about 20 % between two runs of one part (section 15.6). On 30 public
 parts, at first order, every structure and heat run took less than this time, at most 0.86 of the line at the count itself, and on six of them
 every thermo-structural study, at most 0.33 of this time; at second order 12
-public parts took at most 1.16 times that line. Where such a
+public parts took at most 1.16 times that line. The other kinds were timed on two to five parts each and stayed within this time: at most 0.84 of it
+for transient heat of 100 steps, 0.73 for second order with curved edges, 0.54 for transient Joule heating, 0.53 for
+second-order thermo-structural, straight or curved, and 0.50 for electric. A study that lists its bodies was not timed. Where such a
 study has a first-order structure, alone or after its heat, that structure's memory is taken at
 `FIRST_ORDER_MEMORY_FACTOR`, 1.2, in `memory_mb` and in the refusal before meshing (version 12 section 8), and the answer
 adds `memory_margin` after `time_margin`. The advice beside it (`memory_advice_mb` and its two paths, version 14 section 9)
