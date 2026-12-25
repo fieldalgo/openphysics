@@ -4,7 +4,8 @@
 injections these checks catch (docs/packages/galerkin/lithium_ion.md, "Validation").
 
 Thresholds are the registered ones. V8 (charge) and V9 (lithium) are identities of the scheme: they are asserted on
-every run here but are not counted as validation. The slow sizes are in test_lithium_ion_studies.py.
+every run here but are not counted as validation. The slow sizes are in test_lithium_ion_studies.py and the files it
+names.
 """
 import math
 import warnings

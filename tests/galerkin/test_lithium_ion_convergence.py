@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """galerkin.lithium_ion, the P2D cell: the limits V3 (the single-particle model) and V4 (the steady electrolyte) and
 the convergence study V11, at their default sizes (the registered pre-asymptotic thresholds where given; the
-full sizes are in test_lithium_ion_studies.py)."""
+full sizes are in test_lithium_ion_studies.py and test_lithium_ion_single_particle_limit.py)."""
 import math
 import warnings
 
