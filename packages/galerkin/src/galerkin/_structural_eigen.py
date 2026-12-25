@@ -209,9 +209,9 @@ def warn_locking(mesh, displacement, youngs_modulus, poisson_ratio, stacklevel=3
               "Use smaller elements, at least 8 across the thickness of a part that bends: modes with connections take linear tetrahedra only")
     if pressure > PRESSURE_LOCKING and pressure > part + 0.1:
         warnings.warn(f"linear tetrahedra are too stiff for this nearly incompressible body: the pressure jumps between elements, so {what}, by an "
-                      "amount that cannot be told here, and more cells help little. " + (
-                          "Use a QuadraticMesh3D (solve_prestressed_modes_3d without a load takes one)" if connected is None else
-                          "Modes with connections take linear tetrahedra only, so do not rely on these frequencies") +
+                      "amount that cannot be told here, and more cells " + (
+                          "help little. Use a QuadraticMesh3D (solve_prestressed_modes_3d without a load takes one)" if connected is None else
+                          "lower it only slowly. Modes with connections take linear tetrahedra only, so do not rely on these frequencies") +
                       "; the rounding estimate does not contain this error", LockingWarning, stacklevel=stacklevel)
     elif loads and part > (STATIC_LOCKING if limit is None else limit):
         warnings.warn(f"linear tetrahedra are about {part:.0%} too stiff for this body: a load moves it too little by at least roughly that "

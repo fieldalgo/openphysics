@@ -4420,6 +4420,10 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [mechanics_connections3d.md](../packages/simcase/mechanics_connections3d.md)
 
+- **Item** ([How accurate is a bolted joint?](../packages/simcase/mechanics_connections3d.md#how-accurate-is-a-bolted-joint)): - **Registered, not met.** The second judgement was to add at most 10 % to the time of galerkin's solve. It adds 11 % at 5 mm and 15 % at 2 mm on the example, about 3 % of the whole 2 mm run.
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Bolts, joints, links and springs of a 3D component: not established: "It adds 11 % at 5 mm and 15 % at 2 mm on the example"
 - **Item** ([How accurate is a bolted joint?](../packages/simcase/mechanics_connections3d.md#how-accurate-is-a-bolted-joint)): a loaded point moves more than 10 % wrong, silent; Threshold: 5 % of them, and none above 20 %; First limits (5 and 10 %): 9 of 52, 1; These limits (5 and 5 %), new documents: **registered, not met**: 5 of 59, 3
   - **Cause:** "the check, which weighs energy, does not see that"
   - **Next action:** not documented

@@ -326,6 +326,9 @@ about 8 % too high. A body that moves on soft springs without bending does not t
 warned; 20 of them had not before. Frequencies up to 8 % too high went without a warning, and the stated error can be too small: 14 % for 32 % in a portal frame.
 Two bars on springs that do not bend were warned of by their shape, as before.
 
+- **Registered, not met.** The second judgement was to add at most 10 % to the time of galerkin's solve. It adds 11 % at 5 mm and 15 % at 2 mm on the
+  example, about 3 % of the whole 2 mm run.
+
 The bolted example above warns as well: on its 3 mm elements the adjustment is about 6 % and the motion under the rope 21 % too small, and at
 1.5 mm the motion is still 9 % too small. It keeps the coarse mesh, which runs in seconds, and acknowledges the warning.
 
