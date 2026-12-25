@@ -268,8 +268,8 @@ def edge_table(triangles, nodes):
     return table
 
 
-def _fans_connected(t, counts, slots, nodes):
-    """Whether the triangles at every vertex form one fan joined through shared edges.
+def _split_vertices(t, counts, slots, nodes):
+    """The vertices whose triangles do not form one fan joined through shared edges; none for a sound mesh.
 
     Each triangle corner (triangle, vertex) is a node of a graph; an interior
     edge links the corners its two triangles have at each of its endpoints.
@@ -288,8 +288,11 @@ def _fans_connected(t, counts, slots, nodes):
     rows = np.concatenate([low[shared[:, 0]], high[shared[:, 0]]])
     cols = np.concatenate([low[shared[:, 1]], high[shared[:, 1]]])
     graph = coo_matrix((np.ones(len(rows)), (rows, cols)), shape=(3*len(t), 3*len(t)))
-    components, _ = connected_components(graph, directed=False)
-    return components == nodes
+    components, label = connected_components(graph, directed=False)
+    if components == nodes:
+        return np.empty(0, dtype=int)
+    fans = np.unique(np.stack([t.ravel(), label], axis=1), axis=0)
+    return np.flatnonzero(np.bincount(fans[:, 0], minlength=nodes) > 1)
 
 
 def _splits_edge(p, a, b, node):
@@ -401,8 +404,12 @@ def _validated_geometry(mesh, counterclockwise):
     if counts.max() > 2:
         raise ValueError("nonmanifold mesh edge")
     boundary = frozenset(np.unique(edges[counts == 1]).tolist())
-    if not _fans_connected(t, counts, slots, len(p)):
-        raise ValueError("nonmanifold vertex or triangles joined only at a point")
+    split = _split_vertices(t, counts, slots, len(p))
+    if len(split):
+        x, y = p[split[0]]
+        raise ValueError(f"nonmanifold vertex or triangles joined only at a point: at ({x:.6g}, {y:.6g}) m"
+                         + (f" and {len(split)-1} more" if len(split) > 1 else "")
+                         + ". Parts of the body touch there by a corner only: let them overlap, or leave a gap between them")
     centers = q.mean(axis=1)
     radii = np.linalg.norm(q-centers[:, None], axis=2).max(axis=1)
     if _interiors_overlap(q, centers, radii, chosen=_boundary_triangles(t, det, counts, slots)):
