@@ -367,3 +367,20 @@ def test_the_pull_of_a_valve_by_the_shell_and_by_energy():
     area = np.pi * 5e-3 ** 2
     reluctance = 2e-3 / (mu_0 * area) + np.log(1.1) / (mu_0 * 2 * np.pi * 4e-3)      # the gap and the guide, no fringing
     assert 1.0 < -pull[1] / ((500 / reluctance) ** 2 / (2 * mu_0 * area)) < 1.4
+
+
+def test_the_two_kinds_of_side_bracket_an_open_coil():
+    """The table of the page: flux walls give too little energy, natural sides too much, and both close in on one value."""
+    found = {}
+    for size in (16, 40):
+        for walls in (True, False):
+            tree = valve(2.0)
+            block = tree["geometry"]["components"]["valve"]
+            block["domain"] = {"xmin": 0, "xmax": size, "ymin": 27 - size, "ymax": 27 + size}
+            block["features"] = [f for f in block["features"] if f["name"] == "winding"]
+            tree["mesh"]["element_size"] = "1 mm"
+            if walls:
+                tree["physics"]["field"]["prescribed_magnetic_vector_potential"] = dict.fromkeys(("right", "bottom", "top"), "0 Wb/m")
+            found[size, walls] = 2e3 * run(Document.from_dict(tree), verbose=False).magnetic_energy        # mH at 1 A
+    assert [found[k] for k in ((16, True), (40, True), (40, False), (16, False))] == pytest.approx([1.271, 1.857, 1.920, 2.223], rel=1e-3)
+    assert found[16, True] < found[40, True] < 1.900 < found[40, False] < found[16, False]
