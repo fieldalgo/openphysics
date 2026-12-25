@@ -45,6 +45,12 @@ OTHER_WORDS = {"pinned": 'write "simply_supported": the side is held up and may 
                "free": "leave the side out of supports: a side without a name is free"}
 #: thickness over radius from which a shell's pressure is told to act on the middle surface, and from which it is no shell any more
 THICK_SHELL, BODY_SHELL = 0.1, 0.4
+#: how far the displacement under outer pressure, and the stress on a sphere, can be too low, over that ratio (3D elasticity and Lame)
+OUTSIDE, SPHERE_STRESS = 0.8, 1.4
+#: a pressure whose load is below this part of the other loads does not decide the answer
+SMALL_PRESSURE = 0.1
+#: the largest von Mises stress in the cells at a force P along the surface, times thickness and cell over P
+ALONG = 0.43
 #: halvings of the cells within which the stress at a point force is to pass the largest one, to be told
 FINER_STEPS = 2
 MEMBRANE_SUPPORTS = ("fixed", "normal", "tangential")
@@ -713,29 +719,53 @@ def _note_thick(doc, p, path, kw):
             "of per cent. Check thickness and geometry.length_unit; a body this thick is a 3D one (mechanics.elasticity3d)"))
 
 
-def note_thick_shell(doc, p, path, kw):
+def note_thick_shell(doc, p, path, mesh, kw):
     """``W-SHELL-THICK``: the pressure of a shell acts on its middle surface, and the face it is really on is smaller inside and larger
-    outside. The displacement follows the load; the stresses of thin shell theory are too low besides, by up to about h/R."""
+    outside. Inside that makes the displacement too large by the ratio of the areas; outside too small by an amount that depends on the
+    shell. The stresses of thin shell theory are too low besides. Nothing is said of a pressure that is small beside the other loads."""
     pressure, surface = float(kw.get("gauge_pressure", 0.0)), p["surface"]
     if surface["type"] == "plane" or pressure == 0.0:
         return
     ratio = float(kw["thickness"] if "thickness" in kw else sum(ply.thickness for ply in kw["layers"])) / float(surface["radius"])
     if ratio <= THICK_SHELL:
         return
-    face = (1.0 + math.copysign(0.5, pressure) * ratio) ** (2 if surface["type"] == "sphere" else 1)
-    where = "outer" if pressure > 0.0 else "inner"
-    words = (f"the thickness is {ratio:.2g} of the radius, and the pressure acts on the middle surface, not on the {where} face, whose "
-             f"area is {face:.3g} times as large: ")
-    if doc.data["physics"][path.split(".")[1]]["type"] == SHELL:
-        words += (f"multiply the displacement by {face:.3g}, but not the stresses, which are too low in a thick shell, by up to about "
-                  f"{100 * ratio:.0f} %, the unsafe side")
+    others = _other_loads(mesh, kw)
+    if abs(pressure) * float(mechanics_mesh_check.areas(mesh).sum()) < SMALL_PRESSURE * others:
+        return
+    alone = others == 0.0 and not kw.get("prescribed") and not kw.get("temperature_change") and not kw.get("temperature_gradient")
+    sphere, static = surface["type"] == "sphere", doc.data["physics"][path.split(".")[1]]["type"] == SHELL
+    outside = pressure > 0.0
+    face = (1.0 + math.copysign(0.5, pressure) * ratio) ** (2 if sphere else 1)
+    words = (f"the thickness is {ratio:.2g} of the radius, and the pressure acts on the middle surface, not on the "
+             f"{'outer' if outside else 'inner'} face, whose area is {face:.3g} times as large: ")
+    if static:
+        if outside:
+            words += f"the displacement can be too small, by up to about {100 * OUTSIDE * ratio:.0f} %"
+        elif alone:
+            words += f"multiply the displacement by {face:.3g}"
+        else:
+            words += f"a pressure {face:.3g} times as large gives a better displacement"
+        words += (f". The stresses are too low in a thick shell, by up to about {100 * (SPHERE_STRESS if sphere else 1.0) * ratio:.0f} %, "
+                  "the unsafe side" + ("" if outside else ", and that does not mend them"))
         body = "mechanics.elasticity3d"
     else:
-        words += f"divide the load factor by {face:.3g}"
+        words += ("the load factor can be too high, by up to about " if outside else "the load factor can be too low, by up to about ")
+        words += f"{100 * abs(face - 1.0):.0f} %" + (", the unsafe side" if outside else "")
         body = "mechanics.buckling3d"
     if ratio > BODY_SHELL:
         words += f". It is too thick for a shell: solve it as a body, with {body}"
     report_late(doc, Diagnostic("W-SHELL-THICK", path, words))
+
+
+def _other_loads(mesh, kw) -> float:
+    """The size (N) of the loads that are no pressure."""
+    points = np.asarray(mesh.nodes, dtype=float)
+    total = float(np.linalg.norm(kw.get("traction", 0.0))) * float(mechanics_mesh_check.areas(mesh).sum())
+    total += sum(float(np.linalg.norm(f)) for f in (kw.get("force") or {}).values())
+    for side, density in (kw.get("line_force_density") or {}).items():
+        a, b = points[np.asarray(mesh.boundary_edges[side])].transpose(1, 0, 2)
+        total += float(np.linalg.norm(b - a, axis=1).sum()) * float(np.linalg.norm(density))
+    return total
 
 
 def _note_point_stress(doc, path, mesh, solved, kw, failure):
@@ -755,21 +785,35 @@ def _note_point_stress(doc, path, mesh, solved, kw, failure):
         most, found = float(stress.max()), []
         for vertex, force in forces.items():
             around = np.flatnonzero((triangles == vertex).any(axis=1))
-            force = np.atleast_1d(np.asarray(force, dtype=float))
+            force, along = np.atleast_1d(np.asarray(force, dtype=float)), 0.0
             if len(force) == 3:
                 a, b, c = points[triangles[around]].transpose(1, 0, 2)
                 normal = np.cross(b - a, c - a).sum(axis=0)
-                force = force @ normal / np.linalg.norm(normal)
+                normal /= np.linalg.norm(normal)
+                # along the surface the stress falls as 1/r: ALONG P/(h cell), and more where less of the shell is around the force
+                cell = math.sqrt(2.0 * float(mechanics_mesh_check.areas(mesh)[around].mean()))
+                along = float(np.linalg.norm(force - (force @ normal) * normal)) / (thickness * cell)
+                along *= ALONG * 2.0 * math.pi / _angle_around(points, triangles[around], vertex)
+                force = force @ normal
             step = 1.5 * (1.0 + float(kw["poisson_ratio"])) * math.log(2.0) / math.pi * abs(float(np.sum(force))) / thickness**2
-            found.append((float(stress[around].max()) + FINER_STEPS * step, step, float(stress[around].max())))
-        ahead, step, here = max(found)
-        if step == 0.0 or ahead <= most:
+            here = float(stress[around].max())
+            found.append((here + FINER_STEPS * step + (2**FINER_STEPS - 1) * min(along, here), step, along, here))
+        ahead, step, along, here = max(found)
+        if max(step, along) == 0.0 or ahead <= most:
             return
         words = ("the largest stress is at a point force" if here >= most else
                  f"the stress at a point force is {here:.3g} Pa here and is the largest on a finer grid") + (
+                     ", where it has no upper limit: every halving of the cells about doubles it, because the force pushes along the surface" if along > step else
                      f", where it has no upper limit: every halving of the cells adds about {step:.3g} Pa")
     report_late(doc, Diagnostic("W-POINT-STRESS", f"{path}.point_forces", words + ". The value belongs to the grid and is no strength; "
                                 "spread the force over the area that it really acts on, as a body, with mechanics.elasticity3d"))
+
+
+def _angle_around(points, triangles, vertex) -> float:
+    """The sum of the triangles' angles at ``vertex``: 2 pi inside a flat surface, pi on a straight side."""
+    others = triangles[triangles != vertex].reshape(-1, 2)
+    a, b = points[others[:, 0]] - points[vertex], points[others[:, 1]] - points[vertex]
+    return float(np.arctan2(np.linalg.norm(np.cross(a, b), axis=1), np.einsum("ij,ij->i", a, b)).sum())
 
 
 def _membrane_stiffness(kw):
@@ -863,7 +907,7 @@ def run_shell(doc, verbose=True):
         _plate_mesh_check.after_solve(doc, *_plate_mesh_check.as_plate(mesh, solved, kw), written_as_plate, MAX_TRIANGLES,
                                       _plate_mesh_check.MOST_SHELL)
     if kind == SHELL:
-        note_thick_shell(doc, p, path, kw)
+        note_thick_shell(doc, p, path, mesh, kw)
     _note_point_stress(doc, path, mesh, solved, kw, failure)
     check = _mesh_check(doc, mesh, solved, kw)
     result = ShellRunResult(doc, mesh, solved, function, kw, {"mesh": t_mesh, "solve": t_solve}, failure, check)

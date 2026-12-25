@@ -111,6 +111,11 @@ def compare(coarse_points, coarse, fine_points, fine, fine_triangles, *, same=No
     return Change(deformation, total, largest, largest_total)
 
 
+def areas(mesh) -> np.ndarray:
+    """(T,) the areas of a shell mesh's triangles."""
+    return _areas(np.asarray(mesh.nodes, dtype=float), np.asarray(mesh.triangles))
+
+
 def rounding_floor(mesh, inputs: dict) -> float:
     """The displacement (m) below which a field is rounding: ``ROUNDING`` times what the loads would move the structure if
     nothing held it in its plane: thermal strain times size, and the summed load over E t, the stiffest answer it has."""

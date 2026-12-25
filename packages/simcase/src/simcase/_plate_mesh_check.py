@@ -130,7 +130,7 @@ def _advice(doc, counts, share, solve, limit, most, enough):
         other.si["mesh"]["subdivision_count"] = [n * k for n, k in zip(counts, t)]
         try:
             mesh, solved, inputs = solve(other)
-        except SOLVE_FAILED:                     # the finer mesh is refused, as a buckling load that is not found
+        except SOLVE_FAILED:                     # no answer there; the one that is there is kept
             return math.inf
         return _errors(mesh, solved, inputs)[0]
 

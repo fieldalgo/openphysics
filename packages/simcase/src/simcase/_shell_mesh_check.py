@@ -124,19 +124,19 @@ def after_solve(doc, mesh, solved, inputs, p, solve, limit) -> dict | None:
     times = _finer(ratios, limits, counts, min(MOST, limit), FINER_BUCKLING if what == "load factor" else FINER)
     finer = None if times is None else [n * k for n, k in zip(counts, times)]
     around = max(r for r, most in zip(ratios, limits) if most == AROUND)
-    found = None
+    found, why = None, "a finer grid is too large to be solved here"
     if finer is not None:
         try:
             found = _values(*solve(_again(doc, finer)))[1]
-        except ValueError:                       # refused, as a buckling load that is not found
-            pass
+        except (ValueError, MemoryError, RuntimeError, ArithmeticError) as exc:      # the answer that is there is kept
+            why = f"the finer grid of [{finer[0]}, {finer[1]}] cells gave no answer ({type(exc).__name__})"
     if found is None or not len(found):
         if around > UNSEEN:
             high = ", and a buckling load above the true one, which is the unsafe side" if what == "load factor" else ""
             report_late(doc, Diagnostic(CODE, "mesh.subdivision_count", (
                 f"the cells are too long around the curve, {around:.2g} times sqrt(R h): the {what} can be off by tens of percent{high}. "
-                f"A finer grid is too large to be solved here for comparison; {_advice(ratios, limits, counts, AIM * around**2, limit)}")))
-        return {"checked": False, "note": "the mesh of this curved shell was not checked: a finer grid is too large to be solved here"}
+                f"There is nothing to compare it with: {why}; {_advice(ratios, limits, counts, AIM * around**2, limit)}")))
+        return {"checked": False, "note": f"the mesh of this curved shell was not checked: {why}"}
     n = min(len(own), len(found))
     off = own[:n] / found[:n] - 1.0
     k = int(np.argmax(np.abs(off)))
