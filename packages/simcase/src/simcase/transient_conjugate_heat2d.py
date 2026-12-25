@@ -1,0 +1,536 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+
+"""``thermal.transient_conjugate2d``: heat in solids and a fluid in time, the flow solved once, steady, by the same
+document.
+
+The document is that of ``thermal.conjugate2d`` (a format 0.3 document with one version 1 ``2d`` component, fluid
+and solid regions, the ``flow`` block and the heat keys), with a transient study, ``{"type": "transient", "time":
+[...]}``, and ``initial_temperature`` (a temperature, the affine object of ``thermal.transient2d`` or one value per
+region). The flow is solved first, steady, on the fluid regions exactly as ``thermal.conjugate2d`` prepares it (the
+fluid–solid wall ``interface``, unnamed fluid borders at rest); the heat, ``rho_c (dT/dt + u . grad T) - div(k grad
+T) = Q``, is then solved on every region at the study times by
+``galerkin.transient_conjugate_heat.solve_transient_conjugate_heat`` with that flow.
+
+Every material stores heat here: it gives ``thermal_conductivity`` and ``volumetric_heat_capacity``. No key order
+of the document decides anything: a point two velocity names share takes the value at rest (a wall) first, then the
+others in name order, and the heat maps are read in name order. The boundary data are constant in time. A flow given
+as a transient result, buoyancy, radiation, turbulence, temperature tables and tables in time are refused by name.
+See docs/packages/simcase/transient_conjugate_heat.md.
+"""
+
+from __future__ import annotations
+
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import numpy as np
+
+from . import conjugate_heat2d as steady
+from . import em_axisymmetric as common
+from . import flow2d, results_common
+from .registry import PhysicsKind, register
+from .schema import Document
+
+TYPE = "thermal.transient_conjugate2d"
+RESULT_FORMAT = "thermal.transient_conjugate2d-result-v1"
+FIELD_LAYOUT = "transient-conjugate2d-p1-or-p2-temperature-taylor-hood-flow-v1"
+INTERFACE = steady.INTERFACE
+FLOW_MODELS = steady.FLOW_MODELS
+TRANSIENT_KEYS = ("initial_temperature", "time_stepping", "relative_tolerance", "temperature_tolerance")
+#: a step ends on an output time within this share of the run (the engine lands its steps on them)
+STEP_MATCH = 1e-9
+
+LIMITS = ("constant properties, laminar flow solved once and steady, no buoyancy, boundary data constant in time, "
+          "planar 2d (thermal.transient_conjugate2d solves the steady flow first and then the heat in time, one way)")
+REFUSED = {**{k: v for k, v in steady.REFUSED.items() if k != "initial_temperature"},
+           "transient_flow": "a flow given as a transient result is outside this kind: the flow is solved once, "
+                             "steady, in the flow block",
+           "flow_result": "a flow given as a result is outside this kind: the flow is solved once, steady, in the "
+                          "flow block",
+           "breakpoint_times": "the boundary data of a document are constant in time: there is no switching time to "
+                               "declare",
+           "time_step_limit": "the steps are the engine's error-controlled ones (at most 1/8 of each output interval) "
+                              "or, with time_stepping \"fixed\", the study's intervals",
+           "restart": "a restart from an earlier run is not taken (the run starts from initial_temperature)",
+           "initial": "a restart from an earlier run is not taken (the run starts from initial_temperature)"}
+
+
+# ----------------------------------------------------------------------------- slots
+
+def transient_slots():
+    """The physics slots of the entry (``simcase.slots``), data only."""
+    p = "physics.*{" + TYPE + "}"
+    out = [e for e in steady.conjugate_heat_slots(TYPE, refused=REFUSED, limits=LIMITS) if e["pattern"] != "study"]
+
+    def q(key, quantity, forms=("QS", "AV"), **extra):
+        return {"pattern": f"{p}.{key}", "kind": "quantity", "quantity": quantity, "forms": list(forms), **extra}
+    out += [q("initial_temperature", "initial_temperature", ("QS", "AV", "OBJECT"), required=True),
+            {"pattern": f"{p}.initial_temperature.type", "kind": "enum", "values": ["affine"]},
+            q("initial_temperature.reference_temperature", "reference_temperature"),
+            q("initial_temperature.temperature_gradient", "temperature_gradient", ("SL", "TA")),
+            q("initial_temperature.*", "initial_temperature"),
+            {"pattern": f"{p}.time_stepping", "kind": "enum", "values": ["adaptive", "fixed"], "default": "adaptive",
+             "default_reason": "the engine's default: error-controlled TR-BDF2 steps that land on every study time"},
+            q("relative_tolerance", "relative_tolerance", ("BD", "AV"), default=None,
+              default_reason="the engine's default relative tolerance of an error-controlled step"),
+            q("temperature_tolerance", "temperature_tolerance", default=None,
+              default_reason="the engine's default absolute tolerance of an error-controlled step")]
+    return tuple(out)
+
+
+def _refuse_03(tree):
+    """A thermal.transient_conjugate2d document has a version 1 block with one ``2d`` component."""
+    g = tree.get("geometry") if isinstance(tree, dict) else None
+    comps = g.get("components") if isinstance(g, dict) else None
+    if not isinstance(comps, dict) or len(comps) != 1:
+        return "geometry", f"{TYPE} takes a version 1 geometry block with exactly one component, of dimension 2d"
+    (cname, comp), = comps.items()
+    if not isinstance(comp, dict) or comp.get("dimension") != "2d":
+        return (f"geometry.components.{cname}.dimension",
+                f"{TYPE} takes a 2d component: the engine is planar (an axisymmetric component is refused)")
+    return None
+
+
+# ----------------------------------------------------------------------------- reading
+
+def study_times(doc) -> np.ndarray:
+    from .transient_thermal_contract import study_times_03
+    if doc.si.get("study", {}).get("type") != "transient":
+        common.refuse(f'study: {TYPE} takes {{"type": "transient", "time": ...}} (thermal.conjugate2d is the steady '
+                      "kind)", "study.type")
+    return np.asarray(study_times_03(doc), dtype=float)
+
+
+def validate(doc) -> None:
+    if doc.si is None:
+        common.refuse(f'{TYPE} reads format 0.3 documents only ("openphysics": "0.3")', "openphysics", "E-FORMAT")
+    steady.validate_entry(doc, TYPE, ("thermal_conductivity", "volumetric_heat_capacity"), LIMITS)
+    name, p, path = common.entry(doc)
+    study_times(doc)
+    for key in ("prescribed_temperature", "inward_heat_flux"):
+        for tag, value in (p.get(key) or {}).items():
+            if isinstance(value, (list, tuple)):
+                at = f"{path}.{key}.{tag}"
+                common.refuse(f"{at}: a table in time is not in this kind ({LIMITS}); give one value", at)
+    if isinstance(p.get("heat_source_density"), (list, tuple)):
+        at = f"{path}.heat_source_density"
+        common.refuse(f"{at}: a table in time is not in this kind ({LIMITS}); give one value or one per region", at)
+    if "initial_temperature" not in p:
+        at = f"{path}.initial_temperature"
+        common.refuse(f"{at}: a transient run starts from an initial temperature: give one value, the affine object or "
+                      "one value per region", at, "E-KEY-MISSING")
+    initial = p["initial_temperature"]
+    if isinstance(initial, dict):
+        where = f"{path}.initial_temperature"
+        if "type" in initial or "reference_temperature" in initial or "temperature_gradient" in initial:
+            for key in ("type", "reference_temperature", "temperature_gradient"):
+                if key not in initial:
+                    common.refuse(f"{where}.{key}: the affine initial temperature takes type \"affine\", "
+                                  "reference_temperature and temperature_gradient (K/m, [x, y])", f"{where}.{key}",
+                                  "E-KEY-MISSING")
+            extra = sorted(set(initial) - {"type", "reference_temperature", "temperature_gradient"})
+            if extra:
+                common.refuse(f"{where}.{extra[0]}: the affine initial temperature takes type, reference_temperature "
+                              "and temperature_gradient only; a temperature per region is the other form",
+                              f"{where}.{extra[0]}", "E-CONTRACT")
+            if len(initial["temperature_gradient"]) != 2:
+                common.refuse(f"{where}.temperature_gradient: two components (x, y), in K/m",
+                              f"{where}.temperature_gradient", "E-VALUE-FORM")
+        elif not initial:
+            common.refuse(f"{where}: give a temperature, the affine object or one temperature per region", where,
+                          "E-VALUE-FORM")
+    if doc.si["results"].get("plots"):
+        common.refuse(f"results.plots: {TYPE} is headless; set results.plots to false", "results.plots")
+
+
+# ----------------------------------------------------------------------------- preparing and solving
+
+def initial_temperature(doc, mesh, order) -> np.ndarray:
+    """K at the engine's temperature dofs (P1: the nodes; P2: the nodes, then the midpoints of p2_space's edges), by
+    the rule of thermal.transient_buoyant2d: one value, the affine field from the mesh's lower-left corner, or one
+    value per region (a dof shared by regions takes the mean of their values)."""
+    from .transient_buoyant2d import initial_temperature as at_p2_dofs
+    values = at_p2_dofs(doc, mesh)
+    return values if order == 2 else values[:len(mesh.nodes)]
+
+
+@dataclass
+class TransientPrepared:
+    """The steady kind's preparation (canonical order) with the transient heat arguments."""
+    steady: steady.Prepared
+    heat_kwargs: dict
+
+    def __getattr__(self, name):                 # mesh, fluid_mesh, region_materials, fluid_regions, ...
+        if name == "steady":
+            raise AttributeError(name)
+        return getattr(self.steady, name)
+
+
+def prepare(doc, meshed=None) -> TransientPrepared:
+    """The split meshes, the flow arguments and the transient heat arguments; ``meshed`` = ``conjugate_heat2d_mesh(doc)``
+    reuses a region mesh."""
+    _name, p, path = common.entry(doc)
+    prep = steady.prepare(doc, meshed, canonical=True)
+    materials = doc.si["materials"]
+    order = int(p.get("element_order", 2))
+    kwargs = dict(prep.heat_kwargs)
+    kwargs["volumetric_heat_capacity"] = {r: float(materials[m]["volumetric_heat_capacity"])
+                                          for r, m in sorted(prep.region_materials.items())}
+    kwargs.update(time=study_times(doc), initial_temperature=initial_temperature(doc, prep.mesh, order),
+                  time_stepping=p.get("time_stepping", "adaptive"))
+    for key in ("relative_tolerance", "temperature_tolerance"):
+        if p.get(key) is not None:
+            kwargs[key] = float(p[key])
+    return TransientPrepared(prep, kwargs)
+
+
+def transient_conjugate_heat2d_mesh(doc):
+    """``(mesh, {region: material})`` of a ``thermal.transient_conjugate2d`` document: the region mesh ``run`` meshes,
+    before its corner split, and the region materials."""
+    if not isinstance(doc, Document):
+        doc = Document.from_dict(doc)
+    doc.validate()
+    region_mesh, region_materials, _seconds = common.mesh(doc)
+    return region_mesh, region_materials
+
+
+def solve_transient_conjugate_heat2d(doc, meshed, verbose=False):
+    """Solve a ``thermal.transient_conjugate2d`` document on ``meshed`` = ``transient_conjugate_heat2d_mesh(doc)``: as
+    ``run`` does on the same mesh (equal arrays)."""
+    if not isinstance(doc, Document):
+        doc = Document.from_dict(doc)
+    doc.validate()
+    return _finish(doc, prepare(doc, meshed), verbose)
+
+
+def run(doc, verbose=True):
+    doc.validate()
+    return _finish(doc, prepare(doc), verbose)
+
+
+def _finish(doc, prep, verbose):
+    _name, _p, path = common.entry(doc)
+    from galerkin.navier_stokes import NavierStokesConvergenceError
+    from galerkin.transient_conjugate_heat import solve_transient_conjugate_heat
+    start = time.perf_counter()
+    try:
+        flow = steady.solve_flow(prep.flow_model, prep.fluid_mesh, prep.flow_kwargs)
+    except NavierStokesConvergenceError as exc:
+        flow2d.convergence_refusal(exc, path)
+    except ValueError as exc:
+        common.solver_refusal(exc, path)
+    flow_seconds = time.perf_counter() - start
+    try:
+        heat = solve_transient_conjugate_heat(prep.mesh, prescribed_velocity=flow, **prep.heat_kwargs)
+    except ValueError as exc:
+        common.solver_refusal(exc, path)
+    result = TransientConjugateRunResult(doc, prep, flow, heat,
+                                         {"mesh": prep.mesh_seconds, "flow": flow_seconds,
+                                          "solve": time.perf_counter() - start}, [])
+    result.add_warnings()
+    result.log = [results_common.log_header(doc).rstrip("\n"), *result.result_lines()]
+    if verbose:
+        print("\n".join(result.log))
+    return result
+
+
+# ----------------------------------------------------------------------------- results
+
+_TOTALS = ("stored_heat", "generated_heat", "reaction_heat", "outward_prescribed_heat", "outward_convective_heat",
+           "advective_heat")
+_RATES = {"stored_heat": "heat_storage_rate_per_depth", "generated_heat": "generated_heat_rate_per_depth",
+          "reaction_heat": "reaction_heat_rate_per_depth",
+          "outward_prescribed_heat": "outward_prescribed_heat_rate_per_depth",
+          "outward_convective_heat": "outward_convective_heat_rate_per_depth",
+          "advective_heat": "advective_heat_rate_per_depth"}
+
+
+@dataclass
+class TransientConjugateRunResult:
+    """A thermal.transient_conjugate2d result in SI, per metre of depth: ``flow`` is galerkin's steady flow result on
+    the fluid sub-mesh, ``heat`` its TransientConjugateHeatResult on the (split) region mesh."""
+    doc: Document
+    prepared: TransientPrepared
+    flow: object
+    heat: object
+    timings: dict
+    log: list
+    warnings: list = field(default_factory=list)
+
+    physics_type = TYPE
+    flow_rate_unit = "m^2/s"
+    result_format = RESULT_FORMAT
+    field_layout = FIELD_LAYOUT
+
+    @property
+    def mesh(self):
+        return self.prepared.mesh
+
+    @property
+    def time(self) -> np.ndarray:
+        return np.asarray(self.heat.time, dtype=float)
+
+    @property
+    def temperature(self) -> np.ndarray:
+        """(Nt, N) the temperature at the region mesh's vertices at every study time (K)."""
+        return np.asarray(self.heat.temperature, dtype=np.float64)[:, :len(self.mesh.nodes)]
+
+    @property
+    def rho_c(self) -> dict:
+        return self.prepared.heat_kwargs["volumetric_heat_capacity"]
+
+    def boundary_flows(self) -> dict:
+        return steady.flow_boundary_values(self.flow, self.rho_c)
+
+    def prescribed_flow(self, flows=None) -> dict:
+        return steady.ConjugateRunResult.prescribed_flow(self, flows)
+
+    def flow_tags(self) -> set:
+        return steady.ConjugateRunResult.flow_tags(self)
+
+    def named_flows(self, flows) -> dict:
+        return steady.ConjugateRunResult.named_flows(self, flows)
+
+    def backflow(self, flows) -> dict:
+        return steady.ConjugateRunResult.backflow(self, flows)
+
+    floor = staticmethod(steady.ConjugateRunResult.floor)
+
+    def pressure_drop(self, flows) -> float:
+        return steady.ConjugateRunResult.pressure_drop(self, flows)
+
+    def flow_node_map(self) -> np.ndarray:
+        return steady.ConjugateRunResult.flow_node_map(self)
+
+    def region_temperatures(self, k) -> dict:
+        """Per region at study time ``k``: minimum and maximum over its temperature dofs, and the area-weighted
+        mean."""
+        from galerkin.kernels import p2_space
+        order = self.heat.element_order
+        T = np.asarray(self.heat.temperature[k], dtype=float)
+        t = np.asarray(self.mesh.triangles, dtype=int)
+        nodes = np.asarray(self.mesh.nodes, dtype=float)
+        e1, e2 = nodes[t[:, 1]] - nodes[t[:, 0]], nodes[t[:, 2]] - nodes[t[:, 0]]
+        area = 0.5 * np.abs(e1[:, 0] * e2[:, 1] - e1[:, 1] * e2[:, 0])
+        cells = t if order == 1 else p2_space(self.mesh).cells
+        cell_mean = T[cells].mean(axis=1) if order == 1 else T[cells[:, 3:]].mean(axis=1)
+        out = {}
+        regions = np.asarray(self.mesh.regions)
+        for i, r in enumerate(self.mesh.region_names):
+            mask = regions == i
+            dofs = np.unique(cells[mask])
+            out[r] = {"minimum": float(T[dofs].min()), "maximum": float(T[dofs].max()),
+                      "mean": float(np.sum(area[mask] * cell_mean[mask]) / area[mask].sum())}
+        return out
+
+    def interval_of_steps(self) -> np.ndarray:
+        """(S,) the output interval (0 to Nt - 2) each accepted step lies in, by its end time."""
+        times = self.time
+        ends = times[0] + np.cumsum(np.asarray(self.heat.step_size, dtype=float))
+        tol = STEP_MATCH * (times[-1] - times[0])
+        return np.clip(np.searchsorted(times[1:], ends - tol), 0, len(times) - 2)
+
+    def energy(self) -> dict:
+        """The run totals (J/m) of the engine, their closure, and the same totals per output interval."""
+        h = self.heat
+        totals = {name: float(getattr(h, f"{name}_per_depth")) for name in _TOTALS}
+        closure = float(h.balance_closure_heat_per_depth)
+        sizes = np.asarray(h.step_size, dtype=float)
+        which = self.interval_of_steps()
+        per = []
+        for k in range(len(self.time) - 1):
+            rows = which == k
+            per.append({name: float(np.dot(np.asarray(getattr(h, rate))[rows], sizes[rows]))
+                        for name, rate in _RATES.items()})
+        scale = max([abs(v) for v in totals.values()] + [np.finfo(float).tiny])
+        gap = totals["stored_heat"] - (totals["generated_heat"] + totals["reaction_heat"]
+                                       - totals["outward_prescribed_heat"] - totals["outward_convective_heat"]
+                                       - totals["advective_heat"])
+        return {"totals": totals, "balance_closure": closure, "relative_closure": abs(gap) / scale, "intervals": per}
+
+    def add_warnings(self):
+        from physmat.units import Diagnostic
+        name, p, path = common.entry(self.doc)
+        h = self.heat
+        pe = np.asarray(h.peclet_number)
+        regions = np.asarray(self.mesh.regions)
+        top = int(np.argmax(pe)) if len(pe) else 0
+        largest = float(pe[top]) if len(pe) else 0.0
+        where = self.mesh.region_names[int(regions[top])] if len(pe) else None
+        notes = []
+        if largest > steady.PECLET_LIMIT and h.stabilization == "none":
+            notes.append(Diagnostic("W-CELL-PECLET-UNSTABILIZED", f"{path}.stabilization",
+                                    f"the largest cell Peclet number is {largest:.3g} (region {where!r}) without "
+                                    "stabilization; the engine's temperature oscillates once it exceeds about 1 near a "
+                                    "layer: use stabilization \"supg\" or a smaller element_size"))
+        if largest > steady.PECLET_LIMIT and h.element_order == 1 and h.stabilization == "supg":
+            notes.append(Diagnostic("W-CELL-PECLET-P1-SUPG", f"{path}.element_order",
+                                    f"the largest cell Peclet number is {largest:.3g} (region {where!r}); P1 with SUPG "
+                                    "loses accuracy where the temperature has curvature at cell Peclet numbers above "
+                                    "1: use element_order 2 or a smaller element_size"))
+        flows = self.boundary_flows()
+        notes += flow2d.flow_rate_notes(self.prescribed_flow(flows), f"{path}.flow", self.flow_rate_unit)
+        for tag, v in self.backflow(flows).items():
+            notes.append(Diagnostic("W-BACKFLOW-TEMPERATURE", f"{path}.flow",
+                                    f"fluid enters through {tag!r} ({v['share']:.3g} of its flow) and {tag!r} has no "
+                                    "prescribed_temperature: the temperature of the entering fluid there is what the "
+                                    "outflow condition (zero conductive flux) gives, not a value you chose"))
+        self.warnings = notes
+        self.doc.diagnostics.extend(notes)
+
+    def result_lines(self) -> list:
+        h = self.heat
+        energy = self.energy()
+        last = self.region_temperatures(len(self.time) - 1)
+        t = energy["totals"]
+        return [f"mesh: {len(self.mesh.nodes)} nodes, {len(self.mesh.triangles)} triangles "
+                f"({self.prepared.split} corner triangle(s) split); steady flow on "
+                f"{', '.join(self.prepared.fluid_regions)} ({self.prepared.flow_model}); temperature "
+                f"P{h.element_order}, {h.stabilization}, {h.time_integration}",
+                f"steps: {h.accepted_steps} accepted, {h.rejected_steps} rejected, {h.factorization_count} factorization(s)",
+                f"temperature at {self.time[-1]:.6g} s: " + "; ".join(
+                    f"{r} {v['minimum']:.6g} to {v['maximum']:.6g} K (mean {v['mean']:.6g})" for r, v in last.items()),
+                f"energy over the run: stored {t['stored_heat']:.6g} J/m, source {t['generated_heat']:.6g} J/m, "
+                f"advected out {t['advective_heat']:.6g} J/m (relative closure {energy['relative_closure']:.3g})",
+                f"largest cell Peclet number {float(np.max(h.peclet_number)):.4g}"]
+
+    def arrays(self) -> dict:
+        h = self.heat
+        out = {"node_coordinates": np.asarray(self.mesh.nodes, dtype=float),
+               "triangles": np.asarray(self.mesh.triangles, dtype=np.int64),
+               "triangle_regions": np.asarray(self.mesh.regions, dtype=np.int64),
+               "time": self.time,
+               "temperature": np.asarray(h.temperature, dtype=float),
+               "cell_peclet_number": np.asarray(h.peclet_number, dtype=float),
+               "flow_triangles": np.asarray(self.flow.mesh.triangles, dtype=np.int64),
+               "flow_node_to_node": np.asarray(self.flow_node_map(), dtype=np.int64),
+               "flow_edges": np.asarray(self.flow.edges, dtype=np.int64),
+               "velocity": np.asarray(self.flow.velocity, dtype=float),
+               "pressure": np.asarray(self.flow.pressure, dtype=float)}
+        if h.element_order == 2:
+            out["edges"] = np.asarray(h.edges, dtype=np.int64)
+        return out
+
+    def field_specs(self) -> dict:
+        h = self.heat
+        n, m = len(self.mesh.nodes), len(self.mesh.triangles)
+        nt, nd = np.asarray(h.temperature).shape
+        fn, fm, fe = len(self.flow.mesh.nodes), len(self.flow.mesh.triangles), len(self.flow.edges)
+        specs = {"node_coordinates": {"quantity": "node_coordinates", "location": "nodes", "shape": [n, 2],
+                                      "components": ["x", "y"]},
+                 "triangles": {"quantity": None, "location": "triangle_connectivity", "shape": [m, 3]},
+                 "triangle_regions": {"quantity": None, "location": "triangles", "shape": [m]},
+                 "time": {"quantity": "time", "location": "study_times", "shape": [nt]},
+                 "temperature": {"quantity": "temperature",
+                                 "location": "study_times_by_nodes" if h.element_order == 1
+                                 else "study_times_by_p2_nodes_then_edge_midpoints", "shape": [nt, nd]},
+                 "cell_peclet_number": {"quantity": "cell_peclet_number", "location": "triangle_centroids",
+                                        "shape": [m]},
+                 "flow_triangles": {"quantity": None, "location": "flow_triangle_connectivity", "shape": [fm, 3]},
+                 "flow_node_to_node": {"quantity": None, "location": "flow_nodes", "shape": [fn]},
+                 "flow_edges": {"quantity": None, "location": "flow_edge_connectivity", "shape": [fe, 2]},
+                 "velocity": {"quantity": "velocity", "location": "flow_p2_nodes_then_edge_midpoints",
+                              "shape": [fn + fe, 2], "components": ["x", "y"]},
+                 "pressure": {"quantity": "pressure", "location": "flow_nodes", "shape": [fn]}}
+        if h.element_order == 2:
+            specs["edges"] = {"quantity": None, "location": "edge_connectivity", "shape": [len(h.edges), 2]}
+        return specs
+
+    def summary(self) -> dict:
+        vo = results_common.value_object
+        doc = self.doc
+        name, p, _path = common.entry(doc)
+        prep = self.prepared
+        h = self.heat
+        flows = self.boundary_flows()
+        energy = self.energy()
+        pe = np.asarray(h.peclet_number)
+        regions = np.asarray(self.mesh.regions)
+        heat_unit = "stored_heat_per_depth"                 # J per metre of depth
+        out = {"name": doc.si["name"], "physics_name": name, "physics_type": TYPE,
+               **results_common.envelope(doc, result_format=RESULT_FORMAT, field_layout=FIELD_LAYOUT,
+                                         timing_=results_common.timing(self.timings["mesh"], self.timings["solve"])),
+               **results_common.field_maps(self.field_specs()),
+               "region_names": list(self.mesh.region_names),
+               "regions": {r: {"material": prep.region_materials[r],
+                               "role": "fluid" if r in prep.fluid_regions else "solid",
+                               "triangles": int(np.sum(regions == i))}
+                           for i, r in enumerate(self.mesh.region_names)},
+               "mesh": {"nodes": int(len(self.mesh.nodes)), "triangles": int(len(self.mesh.triangles)),
+                        "flow_nodes": int(len(self.flow.mesh.nodes)), "boundary_tags": sorted(self.mesh.boundary_edges)},
+               "flow_model": prep.flow_model, "element_order": int(h.element_order), "stabilization": h.stabilization,
+               "split_corner_triangles": prep.split, "corner_points_taken_from": prep.corner_points_taken_from,
+               "study": {"type": "transient", "time": [vo(float(t), "time") for t in self.time],
+                         "time_stepping": prep.heat_kwargs["time_stepping"], "time_integration": h.time_integration,
+                         "accepted_steps": int(h.accepted_steps), "rejected_steps": int(h.rejected_steps),
+                         "probe_cut_steps": int(h.probe_cut_steps)},
+               "temperature_by_region": [{r: {k: vo(v, "temperature") for k, v in t.items()}
+                                          for r, t in self.region_temperatures(k).items()}
+                                         for k in range(len(self.time))],
+               "energy": {"totals_per_depth": {k: vo(v, heat_unit) for k, v in energy["totals"].items()},
+                          "balance_closure_per_depth": vo(energy["balance_closure"], heat_unit),
+                          "relative_closure": energy["relative_closure"],
+                          "intervals_per_depth": [{k: vo(v, heat_unit) for k, v in row.items()}
+                                                  for row in energy["intervals"]]},
+               "temperature_excursion": vo(float(h.temperature_excursion), "temperature"),
+               "volumetric_flow_rate_per_depth": {t: vo(v["flow"], "volumetric_flow_rate_per_depth")
+                                                  for t, v in flows.items() if t != INTERFACE},
+               "prescribed_flow": flow2d.flow_rate_values(self.prescribed_flow(flows)),
+               "mean_pressure": {t: vo(v["mean_pressure"], "pressure") for t, v in flows.items() if t != INTERFACE},
+               "pressure_drop": vo(self.pressure_drop(flows), "pressure"),
+               "backflow": {t: {"inflow_per_depth": vo(v["inflow"], "volumetric_flow_rate_per_depth"),
+                                "share": v["share"]} for t, v in self.backflow(flows).items()},
+               "maximum_cell_peclet_number": float(pe.max()) if len(pe) else 0.0}
+        out["warnings"] = [d.code for d in self.warnings]
+        out["save_fields"] = doc.si["results"]["save_fields"]
+        results_common.dumps_summary(out)
+        return out
+
+    def save(self, outdir) -> Path:
+        """Write a result without overwriting or mixing earlier result files."""
+        outdir = Path(outdir)
+        reserved = ("summary.json", "model.json", "log.txt", "fields.npz")
+        existing = [n for n in reserved if (outdir / n).exists() or (outdir / n).is_symlink()]
+        if existing:
+            raise FileExistsError(f"{TYPE} output already contains result paths: {', '.join(existing)}; choose a "
+                                  "fresh output directory")
+        outdir.mkdir(parents=True, exist_ok=True)
+        summary = self.summary()
+        (outdir / "summary.json").write_text(results_common.dumps_summary(summary), encoding="utf-8")
+        (outdir / "log.txt").write_text("\n".join(self.log) + "\n", encoding="utf-8")
+        results_common.write_model_json(self.doc, outdir / "model.json")
+        if self.doc.si["results"]["save_fields"]:
+            np.savez_compressed(outdir / "fields.npz", **self.arrays(), result_format=np.array(RESULT_FORMAT),
+                                field_layout=np.array(FIELD_LAYOUT), metadata_json=results_common.metadata_json(summary))
+        return outdir
+
+
+def summary_text(doc) -> str:
+    doc.validate()
+    name, p, path = common.entry(doc)
+    flow = p["flow"]
+    shown = common.shown
+    times = doc.si["study"]["time"]
+    flows = "; ".join(f"{t} {shown(doc, f'{path}.flow.prescribed_velocity.{t}')}"
+                      for t in sorted(flow["prescribed_velocity"]))
+    return (f"{doc.si['name']} (openphysics 0.3)\n"
+            f"  physics {name}: {TYPE}, transient conjugate heat; steady flow first "
+            f"({flow.get('model', FLOW_MODELS[0])} on the fluid regions, interface no-slip), then the temperature on "
+            "every region in time (one way)\n"
+            f"  prescribed velocity {flows}\n"
+            f"  initial_temperature {shown(doc, f'{path}.initial_temperature')}; {len(times)} study times from "
+            f"{float(times[0]):.6g} s to {float(times[-1]):.6g} s ({p.get('time_stepping', 'adaptive')} TR-BDF2 steps)\n"
+            f"  temperature P{p.get('element_order', 2)}, stabilization {p.get('stabilization', 'supg')}; "
+            f"element_size {shown(doc, 'mesh.element_size')}\n"
+            "  output: temperature (K) at every study time, velocity (m/s), pressure (Pa), the heat stored, brought "
+            "and carried away per interval, cell Peclet number")
+
+
+#: the kind this module registers; the built-in provider openphysics-fem reads it here
+KIND = register(PhysicsKind(
+    name=TYPE, types=frozenset({TYPE}), precedence=117,
+    validate=validate, run=run, summary=summary_text, result_types=(TransientConjugateRunResult,), fresh_output=True,
+    stage_refusal="{stage} is not a transient conjugate heat stage; use run(document)", slots=transient_slots(),
+    forms_03=frozenset({"v1"}), refuse_03=_refuse_03))

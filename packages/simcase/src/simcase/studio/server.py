@@ -682,7 +682,8 @@ def _headless_thermal_type(doc):
                                     "em.electrostatic_actuation2d",
                                     "mechanics.shell_large_displacement3d",
                                     "em.transient_electroquasistatic2d", "em.electroquasistatic2d",
-                                    "em.transient_electroquasistatic3d", "em.electroquasistatic3d")), None)
+                                    "em.transient_electroquasistatic3d", "em.electroquasistatic3d",
+                                    "thermal.transient_conjugate2d")), None)
 
 
 def _require_studio_physics(doc: Document):

@@ -85,8 +85,10 @@ REFUSED = {
 
 # ----------------------------------------------------------------------------- slots
 
-def conjugate_heat_slots(type_name=TYPE, dimension_quantities=("velocity", "traction", "body_force_density")):
-    """The physics slots of the conjugate heat entry (``simcase.slots``), data only."""
+def conjugate_heat_slots(type_name=TYPE, dimension_quantities=("velocity", "traction", "body_force_density"),
+                         refused=None, limits=LIMITS):
+    """The physics slots of the conjugate heat entry (``simcase.slots``), data only; ``refused`` and ``limits`` are
+    the kind's own (the transient kind's)."""
     p = "physics.*{" + type_name + "}"
 
     def q(key, quantity, forms=("QS", "AV"), **extra):
@@ -96,7 +98,7 @@ def conjugate_heat_slots(type_name=TYPE, dimension_quantities=("velocity", "trac
         return {"pattern": f"{p}.{key}", "kind": "structural", "forms": ["OBJECT"], **extra}
 
     velocity, traction, body = dimension_quantities
-    models = list(FLOW_MODELS) if type_name == TYPE else ["flow.navier_stokes3d", "flow.stokes3d"]
+    models = list(FLOW_MODELS) if type_name != "thermal.conjugate3d" else ["flow.navier_stokes3d", "flow.stokes3d"]
     out = [{"pattern": f"{p}.type", "kind": "enum", "values": [type_name], "required": True},
            obj("flow", required=True),
            {"pattern": f"{p}.flow.model", "kind": "enum", "values": models, "default": models[0],
@@ -121,8 +123,8 @@ def conjugate_heat_slots(type_name=TYPE, dimension_quantities=("velocity", "trac
            {"pattern": f"{p}.stabilization", "kind": "enum", "values": ["supg", "none"], "default": "supg",
             "default_reason": "the engine's default: streamline upwind Petrov–Galerkin, zero where u = 0"}]
     out += [{"pattern": f"{p}.{key}", "kind": "refused", "code": "E-CONTRACT",
-             "message": f"{key}: {why}; {LIMITS.replace('2d', '2d' if type_name == TYPE else '3d')}"}
-            for key, why in REFUSED.items()]
+             "message": f"{key}: {why}; {limits.replace('2d', '2d' if type_name != 'thermal.conjugate3d' else '3d')}"}
+            for key, why in (REFUSED if refused is None else refused).items()]
     out.append({"pattern": "materials.*", "kind": "override", "library": "none",
                 "reads": {type_name: ["thermal_conductivity", "volumetric_heat_capacity", "dynamic_viscosity",
                                       "mass_density"]}})
@@ -150,50 +152,62 @@ def fluid_materials(doc) -> set:
             if isinstance(rec, dict) and "dynamic_viscosity" in rec}
 
 
-def _constant(doc, material, key, label):
+def _constant(doc, material, key, label, limits=LIMITS):
     value = (doc.si.get("materials") or {}).get(material, {}).get(key)
     if value is not None and not isinstance(value, (int, float)):
         common.refuse(f"materials.{material}.{key}: {label} takes one constant value (a temperature table or a model "
-                      f"is not in this kind: {LIMITS})", f"materials.{material}.{key}", "E-CONTRACT")
+                      f"is not in this kind: {limits})", f"materials.{material}.{key}", "E-CONTRACT")
 
 
 def validate(doc) -> None:
+    validate_entry(doc)
+    if doc.si["study"] != {"type": "single"}:
+        common.refuse(f"study: {TYPE} supports only {{\"type\": \"single\"}} (it is steady)", "study.type")
+    if doc.si["results"].get("plots"):
+        common.refuse(f"results.plots: {TYPE} is headless; set results.plots to false", "results.plots")
+
+
+def validate_entry(doc, type_name=TYPE, every_material=("thermal_conductivity",), limits=LIMITS) -> None:
+    """The document of ``type_name`` without its study: ``every_material`` lists what every material must give (the
+    transient kind adds volumetric_heat_capacity)."""
     from .thermal_regions import (boundary_names, default_boundaries_03, exterior_sides, handoff_03,
                                   mesh_controls_03, region_geometry_03, region_materials_table_03,
                                   region_mesh_settings_03, region_source_03, sides_03)
     if doc.si is None:
-        common.refuse(f'{TYPE} reads format 0.3 documents only ("openphysics": "0.3")', "openphysics", "E-FORMAT")
+        common.refuse(f'{type_name} reads format 0.3 documents only ("openphysics": "0.3")', "openphysics", "E-FORMAT")
     name, p, path = common.entry(doc)
     if not doc.is_version_1:
-        common.refuse(f"{TYPE} takes a version 1 geometry block with one 2d component", "geometry")
-    region_mesh_settings_03(doc, f"a {TYPE} document")
+        common.refuse(f"{type_name} takes a version 1 geometry block with one 2d component", "geometry")
+    region_mesh_settings_03(doc, f"a {type_name} document")
     h = handoff_03(doc)
     names = region_geometry_03(doc, h)
     mesh_controls_03(doc, h)
-    used = region_materials_table_03(doc, h, ("thermal_conductivity",), TYPE)
+    used = region_materials_table_03(doc, h, tuple(every_material), type_name)
     fluids = [m for m in used if m in fluid_materials(doc)]
     if not fluids:
-        common.refuse(f"materials: {TYPE} needs a fluid region (a material with dynamic_viscosity)", "materials",
+        common.refuse(f"materials: {type_name} needs a fluid region (a material with dynamic_viscosity)", "materials",
                       "E-PROPERTY-MISSING")
     flow = p["flow"]
     model = flow.get("model", FLOW_MODELS[0])
     fluid_keys = ("volumetric_heat_capacity", "mass_density") if model == FLOW_MODELS[0] else ("volumetric_heat_capacity",)
     for m in used:
-        _constant(doc, m, "thermal_conductivity", TYPE)
+        for key in every_material:
+            _constant(doc, m, key, type_name, limits)
         if m in fluids:
             for key in fluid_keys:
                 if key not in doc.si["materials"][m]:
                     common.refuse(f"materials.{m}.{key}: the fluid {m!r} (it gives dynamic_viscosity) needs {key} "
-                                  f"for {TYPE} with flow model {model}", f"materials.{m}.{key}", "E-PROPERTY-MISSING")
-                _constant(doc, m, key, TYPE)
+                                  f"for {type_name} with flow model {model}", f"materials.{m}.{key}",
+                                  "E-PROPERTY-MISSING")
+                _constant(doc, m, key, type_name, limits)
             if "linear_expansion_coefficient" in doc.si["materials"][m]:
                 common.refuse(f"materials.{m}.linear_expansion_coefficient: buoyancy (Boussinesq) is not modelled; "
-                              f"{LIMITS}", f"materials.{m}.linear_expansion_coefficient", "E-CONTRACT")
+                              f"{limits}", f"materials.{m}.linear_expansion_coefficient", "E-CONTRACT")
     region_source_03(p, names, path)
     allowed, _axis = common.boundary_choices(h)
     interior = common.interior_selections(h)
     if INTERFACE in allowed:
-        common.refuse(f"geometry: a boundary named {INTERFACE!r} is the fluid–solid wall {TYPE} adds; rename it",
+        common.refuse(f"geometry: a boundary named {INTERFACE!r} is the fluid–solid wall {type_name} adds; rename it",
                       "geometry", "E-CONTRACT")
     fpath = f"{path}.flow"
     owner = {}
@@ -214,10 +228,6 @@ def validate(doc) -> None:
     sides_03(p, name, sides, boundary_names(h))
     default_boundaries_03(doc, name, p, sides, h)
     _refuse_inlet_without_temperature(p, path, h=h)
-    if doc.si["study"] != {"type": "single"}:
-        common.refuse(f"study: {TYPE} supports only {{\"type\": \"single\"}} (it is steady)", "study.type")
-    if doc.si["results"].get("plots"):
-        common.refuse(f"results.plots: {TYPE} is headless; set results.plots to false", "results.plots")
 
 
 #: the outward normal of each domain side
@@ -329,7 +339,7 @@ def slowest_first(velocities) -> dict:
     return dict(sorted(velocities.items(), key=rank))
 
 
-def flow_arguments(doc, fluid_mesh, region_materials):
+def flow_arguments(doc, fluid_mesh, region_materials, canonical=False):
     """``(keyword arguments of the flow solve on the fluid sub-mesh, corner points taken)``: the interface is a
     no-slip wall written first, so it wins at the points it shares."""
     _name, p, path = common.entry(doc)
@@ -339,7 +349,7 @@ def flow_arguments(doc, fluid_mesh, region_materials):
     prescribed = fluid_velocities(doc, fluid_mesh)
     refuse_contradictions(fluid_mesh.boundary_edges.__getitem__, prescribed, f"{path}.flow.prescribed_velocity")
     prescribed, taken, _flow = flow2d.boundary_values(fluid_mesh, prescribed)
-    traction = {tag: tuple(float(c) for c in v) for tag, v in (flow.get("traction") or {}).items()}
+    traction = {tag: tuple(float(c) for c in v) for tag, v in _ordered(flow.get("traction") or {}, canonical).items()}
     body = flow.get("body_force_density")
     kwargs = {"dynamic_viscosity": {r: float(materials[region_materials[r]]["dynamic_viscosity"]) for r in regions},
               "prescribed_velocity": prescribed, "traction": traction or None,
@@ -357,9 +367,14 @@ def solve_flow(model, fluid_mesh, kwargs):
     return solve_stokes(fluid_mesh, **kwargs)
 
 
-def heat_arguments(doc, mesh, region_materials, fluid_regions):
+def _ordered(mapping, canonical):
+    """``mapping`` in name order when ``canonical``, else as written."""
+    return dict(sorted(mapping.items())) if canonical else mapping
+
+
+def heat_arguments(doc, mesh, region_materials, fluid_regions, canonical=False):
     """The keyword arguments of ``solve_conjugate_heat`` for the document on the (split) parent mesh, but the
-    velocity."""
+    velocity; ``canonical``: every map in name order."""
     _name, p, path = common.entry(doc)
     materials = doc.si["materials"]
     for key in ("prescribed_temperature", "inward_heat_flux", "convection"):
@@ -377,14 +392,19 @@ def heat_arguments(doc, mesh, region_materials, fluid_regions):
         source = {r: float(source.get(r, 0.0)) for r in mesh.region_names}
     elif source is not None:
         source = float(source)
+    region_materials = _ordered(region_materials, canonical)
+    if isinstance(source, dict):
+        source = _ordered(source, canonical)
     return {"thermal_conductivity": {r: float(materials[m]["thermal_conductivity"]) for r, m in region_materials.items()},
             "volumetric_heat_capacity": {r: (float(materials[m]["volumetric_heat_capacity"]) if r in fluid_regions
                                              else 0.0) for r, m in region_materials.items()},
-            "prescribed_temperature": {t: float(v) for t, v in (p.get("prescribed_temperature") or {}).items()},
+            "prescribed_temperature": {t: float(v) for t, v in _ordered(p.get("prescribed_temperature") or {},
+                                                                        canonical).items()},
             "heat_source_density": source,
-            "inward_heat_flux": {t: float(v) for t, v in (p.get("inward_heat_flux") or {}).items()} or None,
+            "inward_heat_flux": {t: float(v) for t, v in _ordered(p.get("inward_heat_flux") or {},
+                                                                  canonical).items()} or None,
             "convection": {t: (float(c["heat_transfer_coefficient"]), float(c["ambient_temperature"]))
-                           for t, c in (p.get("convection") or {}).items()} or None,
+                           for t, c in _ordered(p.get("convection") or {}, canonical).items()} or None,
             "element_order": int(p.get("element_order", 2)), "stabilization": p.get("stabilization", "supg")}
 
 
@@ -407,9 +427,10 @@ class Prepared:
     requested_flow: dict = field(default_factory=dict)
 
 
-def prepare(doc, meshed=None) -> Prepared:
+def prepare(doc, meshed=None, canonical=False) -> Prepared:
     """The split meshes and both solves' arguments; ``meshed`` = ``conjugate_heat2d_mesh(doc)`` reuses a region mesh
-    (as ``run`` would mesh it), otherwise the document is meshed here."""
+    (as ``run`` would mesh it), otherwise the document is meshed here. ``canonical``: no key order of the document
+    decides anything (``flow_arguments``' tractions, ``heat_arguments``)."""
     from galerkin.conjugate_heat import region_submesh
     from .conjugate_common import entering_temperatures
     _name, p, path = common.entry(doc)
@@ -445,8 +466,9 @@ def prepare(doc, meshed=None) -> Prepared:
         fluid_mesh.boundary[DEFAULT_WALLS] = np.unique(walls)
     requested = flow2d.boundary_values(fluid_mesh, fluid_velocities(doc, fluid_mesh))[2]
     refuse_no_outlet(path, flow.get("traction"), [v["requested"] for v in requested.values()])
-    flow_kwargs, taken = flow_arguments(doc, fluid_mesh, region_materials)
-    heat_kwargs = heat_arguments(doc, mesh, region_materials, fluid_regions)
+    extra = {"canonical": True} if canonical else {}            # the steady kind's call is unchanged
+    flow_kwargs, taken = flow_arguments(doc, fluid_mesh, region_materials, **extra)
+    heat_kwargs = heat_arguments(doc, mesh, region_materials, fluid_regions, **extra)
     held = entering_temperatures(mesh, heat_kwargs["prescribed_temperature"], {*requested, *(flow.get("traction") or {})},
                                  heat_kwargs["element_order"], fluid_regions, 2)
     for tag in set(heat_kwargs["prescribed_temperature"]) - set(held):      # the engine no longer sees these names

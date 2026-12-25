@@ -38,7 +38,7 @@ BUILTIN_MODULES = ("electric_joule", "mechanics", "transient_thermal", "thermal"
                    "em_rotating_machine2d", "electrochemistry2d", "porous2d", "mechanics_frame", "mechanics_dynamics3d",
                    "mechanics_frame_large",
                    "homogenization", "topology2d", "thermoelectric3d",
-                   "conjugate_heat2d", "conjugate_heat3d",
+                   "conjugate_heat2d", "conjugate_heat3d", "transient_conjugate_heat2d",
                    "transient_flow",
                    "semiconductor2d",
                    "mechanics_contact2d",
