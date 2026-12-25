@@ -668,7 +668,9 @@ print(r.summary())
     otherwise it says λ is not a proven bound and gives the residual. The run also ends so when the regular step
     after a rejected mode leaves equilibrium by more than 1e-6 of the loads (a nearly singular structure can make a
     rate of 1e11): that step is undone and the run ends at the state before it. Reaching `max_events` is always a
-    stop (`FramePlasticError`): the run cycles.
+    stop (`FramePlasticError`): the run cycles, and a larger `max_events` does not end a cycle. It is rare but
+    not absent: 1 of 2,000 random space frames here, and 3 of 2,528 in an independent check. Its state was then
+    within about 1e-6 of the collapse load, but that is not shown, and the error gives its equilibrium residual.
 - **Every load grows with λ**, the dead load too: there is no constant load beside the proportional one.
 - **First order.** The collapse load ignores the change of the frame's shape. A frame whose elastic buckling load
   factor λ_cr is not far above λ_c collapses lower; the Merchant–Rankine formula 1/λ_f = 1/λ_c + 1/λ_cr is the

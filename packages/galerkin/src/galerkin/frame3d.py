@@ -2681,7 +2681,9 @@ class _PlasticRun:
             self.seen.setdefault(state, None)
             if len(self.events) >= self.max_events:
                 self.stop("max_events", f"max_events ({self.max_events}) events without a mechanism at λ = "
-                                        f"{self.lam:.9g}: the run cycles; raise max_events or check the frame")
+                                        f"{self.lam:.9g}: the run cycles, and a larger max_events does not end a "
+                                        "cycle; the state is usually at the collapse load to about 1e-6 but is not "
+                                        "shown to be")
             active = tuple(sorted(self.active))
             kind, model, loads, u = p.rates(active, first=not self.events and not self.active)
             regular = False
