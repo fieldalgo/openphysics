@@ -277,8 +277,8 @@ names the value.
 
 **After a reload** the edits and runs of 2D magnetics, plates and shells, 2D physics and 3D frames that no file held come back from the
 Library, under *Kept in this browser*. Studio keeps one record for each page, and one earlier record when another tab, or
-the page before a reload, wrote it. A record holds up to 16 MiB; over that, the document without its runs. It goes once a
-file holds its content. Values typed and not applied, and the runs of particles and rays, are not kept.
+the page before a reload, wrote it. A record holds up to 16 MiB; over that, the document with its newest runs
+that fit, and Messages says how many. It goes once a file holds its content. Values typed and not applied, and the runs of particles and rays, are not kept.
 
 **Save.** Each model's session is written by its own writer, so it is the session file Studio writes
 for that model. The 16 MiB question of a session file is asked for each model and names it (for

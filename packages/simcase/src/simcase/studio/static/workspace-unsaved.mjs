@@ -32,6 +32,8 @@ export function unsavedWork({text,records,typed,title,say}){
   /** a file with the document, and with the runs unless ``runs`` is false, was written */
   saved({runs:withRuns=true}={}){written=text();if(withRuns)held=new Set(records());},
   any:()=>text()!==null&&(runs()>0||edited()),runs,
+  /** the same without what is only typed: what a copy in the browser can keep */
+  keeps:()=>text()!==null&&(runs()>0||text()!==written),
   /** Asked before another document takes the place of runs or changes that no file holds; false: this one stays. */
   mayReplace(){
    const n=runs(),w=words();if(text()===null||(!n&&!edited()))return true;
