@@ -1196,10 +1196,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-RICHARDS-FRONT-RESOLUTION of flow.richards2d (elements too high for the depth of the wet soil): 344 and 241 until then.
     # W-LAYER-SHEAR of the plates and shells of layers (a shear correction factor that the layers do not have): 345 and 242 until then.
     # W-FACE-WRINKLING of the same documents (stiff layers that buckle on a soft one in short waves): 346 and 243 until then.
-    assert len(codes) == 347
+    # I-CRACK-RUN of mechanics.phase_field_fracture2d (a peak of the reaction between two load factors): 347 and 44 until then.
+    assert len(codes) == 348
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 59
     assert sum(1 for c in codes.values() if c["severity"] == "warning") == 244
-    assert sum(1 for c in codes.values() if c["severity"] == "info") == 44
+    assert sum(1 for c in codes.values() if c["severity"] == "info") == 45
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
         assert c["en"] and c["ko"]
