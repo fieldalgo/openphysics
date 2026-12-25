@@ -14,8 +14,8 @@
   "materials": {},
   "mesh": {
     "subdivision_count": [
-      8,
-      32
+      12,
+      48
     ]
   },
   "physics": {
