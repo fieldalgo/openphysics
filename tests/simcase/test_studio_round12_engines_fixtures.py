@@ -126,9 +126,11 @@ def compare(fresh, kept):
 def test_the_fixture_is_the_route_s_record(client, name):
     fresh = nf.fresh_record(client, make(name), CASES[name][1], fx.mesh_path(name))
     kept = json.loads((FIXTURES / name).read_text(encoding="utf-8"))
-    # the topology document's mesh is coarse and its run says so since 2026-12-23; the kept record is older than that warning
+    # the topology document's mesh is coarse and its run says so since 2026-12-23, of the starting shape before the run and
+    # of the final design after it; the kept record is older than these warnings
     found = [w for w in fresh.get("warnings", []) if w["code"] == "W-P1-LOCKING"]
-    assert len(found) == (name == "model3d-topology-run-record.json")
+    said = ["final design, which bends" in w["message"] for w in found]
+    assert said == ([False, True] if name == "model3d-topology-run-record.json" else [])
     if found:
         fresh["warnings"] = [w for w in fresh["warnings"] if w not in found]
     problems, worst = compare(fresh, kept)
