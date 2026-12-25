@@ -1,11 +1,13 @@
 {
  "cad_worker_files": {
   "files": [
+   "tests/simcase/test_studio_cad_held_edge_maxima.py",
    "tests/simcase/test_studio_cad_nodal_stress.py"
   ]
  },
  "durations": {
   "seconds": {
+   "tests/simcase/test_studio_cad_held_edge_maxima.py": 9.0,
    "tests/simcase/test_studio_cad_nodal_stress.py": 11.0
   }
  }

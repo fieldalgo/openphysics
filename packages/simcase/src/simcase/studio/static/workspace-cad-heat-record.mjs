@@ -169,6 +169,29 @@ function withoutFlatMaxima(r){
  return rest;
 }
 /**
+ * Whether `h` is a record's `held_edge_maxima` (version 16 section 26) beside the bodies' values `bodies`: {bodies}, the noted
+ * bodies in the values' order, each {conditions}, the ids of supports of `document` in its order.
+ */
+export function isHeldEdgeMaxima(h,bodies,document){
+ if(!exactly(h,['bodies'])||!isObject(h.bodies)||!isObject(bodies))return false;
+ const names=Object.keys(h.bodies),ids=(document?.conditions??[]).filter(c=>['fixed','displacement','symmetry'].includes(c.kind)).map(c=>c.id);
+ return names.length>0&&JSON.stringify(names)===JSON.stringify(Object.keys(bodies).filter(b=>Object.hasOwn(h.bodies,b)))
+  &&names.every(b=>{const e=h.bodies[b];
+   return exactly(e,['conditions'])&&Array.isArray(e.conditions)&&e.conditions.length>0
+    &&JSON.stringify(e.conditions)===JSON.stringify(ids.filter(i=>e.conditions.includes(i)));});
+}
+/** A run record without its optional `held_edge_maxima` (version 16 section 26), which says where a largest stress stands: as
+ * `withoutFlatMaxima`, and right after `flat_maxima` where there is one. */
+function withoutHeldEdgeMaxima(r){
+ if(!isObject(r)||!Object.hasOwn(r,'held_edge_maxima'))return r;
+ const keys=Object.keys(r),v=r.values?.structure??r.values,study=r.document?.studies?.find(x=>x.id===r.study);
+ const before=['flat_maxima','stiff_cells','versions'].find(k=>Object.hasOwn(r,k));
+ if(keys[keys.indexOf('held_edge_maxima')-1]!==before
+    ||!['structural','thermo_structural'].includes(study?.kind)||!isHeldEdgeMaxima(r.held_edge_maxima,v?.bodies,r.document))return null;
+ const {held_edge_maxima,...rest}=r;
+ return rest;
+}
+/**
  * Whether `s` is a record's `stiff_cells` (version 16 section 20): the stiffest connected part of a first-order
  * structure, {bodies, ratio, of, poisson_ratio}, its ratio below 0.9, or below 0.95 from a Poisson's ratio of 0.45 on.
  */
@@ -184,7 +207,7 @@ export function isStiffCells(s){
  * after `versions` (or `unconfirmed_contacts`), names a body the structure has not, or is not of a first-order structure.
  */
 function withoutStiffCells(r){
- r=withoutFlatMaxima(r);
+ r=withoutFlatMaxima(withoutHeldEdgeMaxima(r));
  if(!isObject(r)||!Object.hasOwn(r,'stiff_cells'))return r;
  const keys=Object.keys(r),v=r.values?.structure??r.values,study=r.document?.studies?.find(x=>x.id===r.study);
  if(!isStiffCells(r.stiff_cells)||keys[keys.indexOf('stiff_cells')-1]!=='versions'
