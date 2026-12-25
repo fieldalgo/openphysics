@@ -409,7 +409,8 @@ def _solve_p2(volume_mesh, inputs):
     from . import cad_structure_p2, cad_study
     mesh = cad_study.Mesh(volume_mesh, dict(heat=inputs))
     lifted = cad_structure_p2.Lifted(mesh)
-    T, values = cad_structure_p2.steady_heat(lifted, dict(heat=inputs, study={}, kind="steady_heat"))
+    path = {}
+    T, values = cad_structure_p2.steady_heat(lifted, dict(heat=inputs, study={}, kind="steady_heat"), path=path)
     nodes, cells, regions, bodies, exposed = mesh.nodes, mesh.cells, mesh.regions, mesh.bodies, mesh.exposed
     pack = cad_replay._packed
     shown = [t for t in exposed if cad_mesh._shown(t)]
@@ -426,8 +427,10 @@ def _solve_p2(volume_mesh, inputs):
                    surface_regions=pack(np.concatenate([np.full(len(t), bodies.index(cad_mesh.tag_bodies(g)[0]))
                                                         for g, t in zip(surface_tags, tris)]), "<u4"),
                    temperature=pack(vertices[used], "<f4"))
+    solver = dict(preconditioner=path.get("preconditioner"), iterations=int(path.get("iterations") or 0),
+                  factorized=bool(path.get("factorized")))
     return dict(solver_version=solver_version, values=values, field=field, surface=surface,
-                mesh=dict(element_order=2, quadratic_nodes=lifted.quadratic_nodes))
+                mesh=dict(element_order=2, quadratic_nodes=lifted.quadratic_nodes), solver=solver)
 
 
 def _surface(surface, solid, key):
@@ -588,8 +591,8 @@ def run(doc, h_mm=None, conductivity=ABSENT, heat_source_density=ABSENT, curve_t
         versions = dict(**built["versions"], galerkin=solved["solver_version"], heat_adapter=HEAT_ADAPTER_VERSION)
         record = dict(result="cad-steady-heat-v4", run=run_id, document=doc if doc.get("version") in STUDY_VERSIONS else model,
                       settings=settings,
-                      mesh_key=built["key"], mesh=dict(built["stats"], **solved.get("mesh", {})), versions=versions,
-                      **({"solver": solved["solver"]} if "solver" in solved else {}), values=values,
+                      mesh_key=built["key"], mesh=dict(built["stats"], **solved.get("mesh", {})),
+                      **({"solver": solved["solver"]} if "solver" in solved else {}), versions=versions, values=values,
                       maps="kept", field=solved["field"], surface=surface,
                       measured=dict(cad_measured.measured(t0, child_start, child),
                                     reuse=plan.finish(solved)))
@@ -619,8 +622,11 @@ def _reply(volume_mesh, inputs, element_order=1, clock=None):
 
 
 def _answer(volume_mesh, inputs, element_order=1):
+    from . import cad_structure_p2
     try:
         return _solve_p2(volume_mesh, inputs) if element_order == 2 else _solve(volume_mesh, inputs)
+    except cad_structure_p2.HeatUnsolved as exc:
+        return exc.refusal                  # cad_document_v16.md section 28.3: nothing factored
     except ValueError as exc:
         error = getattr(exc, "balance_error", None)
         if error is None:
