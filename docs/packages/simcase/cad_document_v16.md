@@ -10,7 +10,7 @@ the IGES listing and import, the listing's `issues`, per-solid keys and open-she
 opens as an assembly document, and its file can be replaced (sections 4.2 and 4.3). Not built yet: the enclosure
 around an assembly (section 6.1, planned) and the import preview (section 10, planned, Q11). Second-order elements (section 15) are built;
 curved second-order elements (section 17) are built, with the key opt-in, and a
-study's bodies (section 18) is built. Self-weight and a uniform acceleration (section 19) are built. Adding files to an assembly (section 27) is a draft. This page is the contract for stage 8 of Studio CAD, its
+study's bodies (section 18) is built. Self-weight and a uniform acceleration (section 19) are built. Adding files to an assembly (section 27) and second-order elements in a steady heat run (section 28) are drafts. This page is the contract for stage 8 of Studio CAD, its
 first round: what a STEP file brings into a model (stage 8b), the operations that prepare an imported or
 built shape for analysis (stage 8c), and the regions an analysis needs beside the parts (stage 8d).
 The parts of section 13 implement it, and
@@ -3049,3 +3049,160 @@ The coordinator decided the three questions of this section's draft on 2026-12-2
   added parts;
 - a copy of an instance standing exactly where an instance of the same part definition stands is moved beside it
   (section 27.2).
+
+## 28. Second-order elements in a steady heat run
+
+**Status: draft, not built.** The steady heat run may be solved with second-order elements, order 1 staying the
+default; Studio recommends order 2 for models where air, or another poor conductor, surrounds a part. Section 15.3
+planned this ("the run's steady heat on its own at order 2"); this section is its contract.
+
+### 28.1 The key
+
+The steady heat run takes an optional `element_order`, the whole number 1 or 2, beside `h_mm` and
+`curve_tolerance_mm`: on the synchronous route (`/api/model3d/cad/heat`), on a run without `study` in the run route,
+and on a sweep whose points are steady heat runs (a sweep without a base study, version 12), where it applies to
+every point. The estimate route takes it too. It is a setting of the request, as `h_mm` is, not a key of the
+document: the document version stays 16. Absent, it is 1, and the run is today's, unchanged to the bit.
+
+- `CAD_SCHEMA` at `/element_order` for a value that is not a whole number; `CAD_RANGE` at `/element_order` for a
+  whole number other than 1 or 2.
+- A study keeps its own key (section 15.1): `transient_heat`, `electric`, `joule` and `sweep` studies refuse
+  `element_order` as they do today.
+- The first version solves straight-sided ten-node tetrahedra only; curved second-order elements (section 17) on
+  this run come later.
+
+### 28.2 What it meets
+
+The steady heat run reads constant conductivities, heat sources, fixed temperatures, heat fluxes and convection
+(version 6). All of them are solved at order 2, on one body, bonded bodies and separated contacts alike (the
+thermo-structural study's own heat at order 2 meets the same, section 15.3). Five things the first version leaves
+out are not part of this run today:
+
+| Not in the first version | Today | When it comes |
+|---|---|---|
+| a conductivity that depends on temperature, k(T) | no document has one (version 14 tables are E(T) and α(T)) | refused with `CAD_ELEMENT_ORDER` at order 2 until order 2 takes it (galerkin's order 2 has no conductivity model) |
+| radiation | no CAD condition | refused as above (galerkin's order 2 refuses radiation) |
+| transient heat | a `transient_heat` study, which refuses the key (section 15.1) | planned in section 15.3's order |
+| Joule heating and the electric part | `joule` and `electric` studies, which refuse the key | later |
+| a thermal contact resistance | no CAD key | refused as above (galerkin's order 2 refuses a contact conductance) |
+
+### 28.3 The solve
+
+The run solves as a thermo-structural study's own heat does at order 2 (`cad_structure_p2.steady_heat`, through
+`structure3d_p2.solve_steady_heat3d_p2`), on the same ten-node mesh lifted from the run's mesh:
+
+- **The iteration first**: conjugate gradients with the diagonal, or with AMG where PyAMG loads (`galerkin[amg]`,
+  optional), accepted by galerkin's correction and its residual and heat-balance checks.
+- **No fallback that can run out of memory.** Where the iteration is not accepted, the system is factored only
+  where the factorization's memory bound is within the run's memory limit, as section 15.4 guards the structure's,
+  counted for one unknown per node: the compact bound 145 + 6.269 × 10⁻⁷ n² MB for n free unknowns first, then, where
+  it does not fit, the referee of section 15.4 on the one-unknown matrix of the free nodes (145 + 2.35 × 10⁻⁵ MB per
+  counted factor entry), in a child limited to 0.3 of the memory limit. Where neither fits, or the referee is capped or
+  fails, the run is refused with `CAD_HEAT` `reason` `unsolved`, never factored. `params`:
+  `{"reason", "unknowns", "factor_mb", "limit_mb", "preconditioner", "element_order", "factor_check"}`, `factor_check`
+  `"n2"`, `"referee"`, `"referee_capped"` or `"referee_failed"`, and `factor_check_reason` where the referee failed, in
+  the order of `CAD_STRUCTURE` `unsolved`. The message: "The heat system of {n} second-order unknowns was not solved:
+  its iteration ({preconditioner} preconditioner) was not accepted, and factoring it would need about {factor_mb} MB,
+  over the {limit_mb} MB memory limit. Use a larger mesh size or element order 1." With `referee_capped` it reads
+  "would need more than {factor_mb} MB"; with `referee_failed`, "and its factorization's size could not be counted
+  within the {limit_mb} MB memory limit". A run whose iteration is accepted, or whose factorization fits, keeps
+  today's path and bits.
+- **The study's own heat too.** The same guard applies to a `thermo_structural` study's own heat at order 2, which
+  takes the same call (an amendment of section 15.4's scope); its refusal ends the run before the structure, as a
+  heat refusal does today.
+- **What was measured.** Today's galerkin call iterates first (the diagonal by default) and factors without that
+  guard. On NIST FTC-08 in its air box, on a mesh with the flat tetrahedra of a worker defect that a separate change fixes, the
+  diagonal iteration on 723,685 unknowns was not accepted after 604 s; the factorization then grew past 8.5 GB, and
+  under a 13.5 GB address-space cap it failed with `MemoryError` (without the cap the kernel ended the process). With
+  the defect fixed, the same model's iteration is accepted in 385 s.
+- **Time.** The iteration is given the run's time left; a run that does not end in time ends as every run does
+  (`CAD_RUN_TIMEOUT`).
+
+### 28.4 The record
+
+The record keeps its kind and version (`cad-steady-heat-v4`), and an order 1 record is unchanged to the bit. At
+order 2, as section 15.5 writes a study's:
+
+- `mesh` gains `"element_order": 2` and `"quadratic_nodes"`; `solver`, after `mesh`, is
+  `{"preconditioner", "iterations", "factorized"}`;
+- `temperature_k` holds every node, the N vertices first, then the edge nodes, and `quadratic_edges` places them;
+  `nodes_m`, `tetrahedra` and `surface` stay the linear mesh's, so a reader of order 1 fields reads the first N
+  entries as before;
+- `values` are defined as at order 1 over every node: the rates per name from every held node, vertex and edge, the
+  balance, and per body the largest and smallest temperature over every node (an edge node can lie outside its
+  vertices);
+- the summary echoes `["element_order", 2]` first.
+
+### 28.5 Size, memory and time
+
+Measured with the iteration on the diagonal (PyAMG not used), on a 4-core machine with 15.7 GB, the solving
+process's peak resident memory, 11 runs from 51,296 to 757,690 tetrahedra (public parts in air boxes, a cube in a
+box, two parts alone):
+
+| Model | Tetrahedra | Peak MB | Order 2 solve s, diagonal | with AMG |
+|---|---|---|---|---|
+| cube 50 mm in a box | 51,296 | 454 | 3.8 | |
+| the same, air 2.5 mm | 225,950 | 1,505 | 34.5 | |
+| NIST FTC-06 alone | 156,951 | 1,086 | 54.9 | |
+| NIST FTC-06 in a box | 311,689 | 2,023 | 121.0 | 41.7 |
+| NIST CTC-05 in a box | 366,630 | 2,327 | 164.5 | 58.1 |
+| NIST FTC-08 in a box | 534,367 | 3,263 | 385.0 | 138.2 |
+| NIST FTC-06, air 5 mm | 757,690 | 4,576 | 395.0 | 132.1 |
+
+- **Memory.** The order 2 line `steady_heat_p2` of section 15.6, 190 MB plus 20.759
+  MB per 1000 tetrahedra, was fitted on factored runs; it gives 15.9 GB for the last row, which a 14 GB limit
+  refuses. For this run, iterated: 190 MB plus **6.7 MB per 1000 tetrahedra**, by section 15.6's rule (every
+  measured run at most 0.90 of its estimate: these are 0.85 to 0.89; 6.60 is the least slope that meets it). It
+  admits about 2.06 million tetrahedra at 14 GB, so the element limit (section 24) binds first. The line serves this
+  run only: a `thermo_structural` study's own heat keeps `steady_heat_p2`, so that no other run's refusal changes. It
+  was measured up to 757,690 tetrahedra; once built, a model near the element limit is measured and added here, and it
+  must stay at most 0.90 of its estimate. A factorization, where section 28.3 allows one, is guarded by its own bound.
+- **Time.** Without PyAMG, up to 0.75 s per 1000 tetrahedra (0.07 to 0.72 measured: the conditioning, not the
+  size, sets it); with PyAMG about three times faster (0.13 to 0.26, four runs). Order 2 takes 4.7 to 19 times the
+  order 1 solve with the diagonal, 4.5 to 6.5 times with AMG.
+
+### 28.6 What order 2 does and does not do
+
+The user guide and Studio say this, and no more:
+
+- **It brings the part's temperature much nearer** where air surrounds it: NIST FTC-06 in its box at the default
+  mesh, the part's largest temperature 5.0 % of the rise low at order 1 and 0.6 % at order 2, against order 2 with the
+  air at 5 mm; NIST FTC-08, 3.2 % of the rise higher at order 2. On the same meshes:
+
+  | Model in its air box, default mesh | Tetrahedra | Part's largest K, order 1 / 2 | Air vertices below the ambient, order 1 / 2 |
+  |---|---|---|---|
+  | cube 50 mm | 51,296 | 4,900.1 / 5,015.3 | 0 / 0 |
+  | NIST FTC-06 | 311,689 | 13,328.2 / 13,925.9 | 203 (lowest 1,332 K below) / 0 |
+  | NIST CTC-05 | 366,630 | 28,697.5 / 30,056.3 | 184 (2,229 K below) / 9 (485 K below) |
+  | NIST FTC-08 | 534,367 | 2,974.4 / 3,060.9 | 175 (68.2 K below) / 0 |
+
+- **On a part alone it changes little**: at most 0.5 % of the rise on two public parts, at h = 10 and 1000 W/(m² K).
+- **It does not keep every temperature within its bounds.** On a coarse convection face, temperatures can still fall
+  below the ambient: NIST CTC-05 in its box, 9 vertices, the lowest 485 K below (1.6 % of the rise; 184 vertices at
+  order 1). The remedy stays a finer mesh on those faces. Studio never says that order 2 removes them.
+
+### 28.7 Who changes what
+
+| Part | Changes |
+|---|---|
+| Server | the key on the three routes and the estimate, the solve of section 28.3 with its guard and refusal, the record of section 28.4, the memory line of section 28.5 |
+| Studio | the heat run's choice (1 or 2, 1 by default, the recommendation for models with air), its estimate, the record reader, the refusal's words in English and Korean |
+| Acceptance | the cases of section 28.8 |
+
+### 28.8 Registered cases (proposed)
+
+| Case | What | Expected |
+|---|---|---|
+| HO1 | a slab with a uniform source between two fixed temperatures | the exact quadratic temperature at every node at order 2, to the solver's tolerance |
+| HO2 | a slab with fixed temperature and convection, no source | order 1 and order 2 equal at the vertices (the field is linear) |
+| HO3 | NIST FTC-06 in its box at the default mesh | the part's largest temperature within 1 % of the rise of order 2 at air 5 mm; every vertex within [ambient, part's largest] |
+| HO4 | a run whose iteration is not accepted and whose factorization does not fit a test memory limit | `CAD_HEAT` `unsolved` with its `params`, before memory runs out |
+| HO5 | any order 1 run with and without `"element_order": 1` | byte-equal records |
+| HO6 | an order 2 record read by Studio | the vertex fields as at order 1, the summary's `element_order` |
+
+### 28.9 Decisions
+
+- The memory line of this run is 190 MB plus 6.7 MB per 1000 tetrahedra (the user, 2026-12-25); a
+  `thermo_structural` study's own heat keeps its line.
+- Curved second-order elements on this run come after the first version (the coordinator).
+- The record's `temperature_k` holds every node, as section 15.5 (the coordinator).
