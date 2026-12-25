@@ -3273,8 +3273,9 @@ The run solves as a thermo-structural study's own heat does at order 2 (`cad_str
   its iteration ({preconditioner} preconditioner) was not accepted, and factoring it would need about {factor_mb} MB,
   over the {limit_mb} MB memory limit. Use a larger mesh size or element order 1." With `referee_capped` it reads
   "would need more than {factor_mb} MB"; with `referee_failed`, "and its factorization's size could not be counted
-  within the {limit_mb} MB memory limit". A run whose iteration is accepted, or whose factorization fits, keeps
-  today's path and bits.
+  within the {limit_mb} MB memory limit". `{preconditioner}` is the one the iteration used, `diagonal` or `amg` in the
+  server's message; Studio writes "AMG preconditioner" for `amg` and, in Korean, "대각 전처리" for `diagonal`. A run
+  whose iteration is accepted, or whose factorization fits, keeps today's path and bits.
 - **The study's own heat too.** The same guard applies to a `thermo_structural` study's own heat at order 2, which
   takes the same call (an amendment of section 15.4's scope); its refusal ends the run before the structure, as a
   heat refusal does today.
