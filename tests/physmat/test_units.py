@@ -1238,6 +1238,8 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # then.
     # I-STARTUP-MISUSE and W-NOT-STEADY of flow.compressible2d's steady runs: 274 and 179 until then.
     # W-INFLOW-SHOCKED of flow.compressible2d (a shock reached a supersonic inflow): 276 and 180 until then.
+    # I-STARTUP-MISUSE, W-NOT-STEADY and W-INFLOW-SHOCKED of flow.compressible2d's steady runs (a shock reached a
+    # supersonic inflow): 383, 262 and 55 until then.
     assert len(codes) == 387
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 66
     assert sum(1 for c in codes.values() if c["severity"] == "warning") == 265
@@ -3428,13 +3430,8 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # simcase's thermal.mhd_duct2d documents take it, and inlet_temperature, too.
     assert units.quantity("axial_gravitational_acceleration").places == ("document", "api")
     assert units.quantity("inlet_temperature").places == ("document", "api")
-    # galerkin.compressible_flow's per-step records add step_time, boundary_mass_flow_per_depth and
-    # boundary_force_per_depth (results): 1001 and 1327 until then.
-    # boundary_force_per_depth (results): 1004 and 1330 until then.
     # galerkin.compressible_flow's per-step records add step_time, boundary_mass_flow_per_depth,
-    # boundary_force_per_depth and step_signal_speed (results): 1004 and 1330 until then.
-    # boundary_force_per_depth and step_signal_speed (results): 1005 and 1331 until then.
-    # boundary_force_per_depth, step_signal_speed and boundary_pressure_integral_per_depth (results): 1005 and 1331
+    # boundary_force_per_depth, step_signal_speed and boundary_pressure_integral_per_depth (results): 1001 and 1327
     # until then.
     assert len(units._ENTRIES) == 1006 and len(names) == 1332
 
