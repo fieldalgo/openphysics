@@ -2697,10 +2697,10 @@ k = 200 W/(m K), E = 200 GPa, B는 k = 50 W/(m K), E = 70 GPa, 둘 다 ν = 0(�
   분해하지 않고 `CAD_HEAT` `reason` `unsolved`로 거부됩니다. `params`는
   `{"reason", "unknowns", "factor_mb", "limit_mb", "preconditioner", "element_order", "factor_check"}`이며, `factor_check`는
   `"n2"`, `"referee"`, `"referee_capped"`, `"referee_failed"` 가운데 하나이고, 심판이 실패하면 `factor_check_reason`이 붙습니다.
-  순서는 `CAD_STRUCTURE` `unsolved`와 같습니다. 문구: "2차 미지수 {n}개의 열 방정식을 풀지 못했습니다. 반복({preconditioner}
-  전처리)이 받아들여지지 않았고, 인수분해에는 약 {factor_mb} MB가 들어 메모리 한도 {limit_mb} MB를 넘습니다. 메시 크기를
-  키우거나 1차 요소를 쓰세요." `referee_capped`이면 "{factor_mb} MB보다 많이 들어", `referee_failed`이면 "인수분해의 크기를
-  메모리 한도 {limit_mb} MB 안에서 셀 수 없었습니다"로 읽힙니다. 반복이 받아들여지거나 분해가 드는 실행은 지금의 길과
+  순서는 `CAD_STRUCTURE` `unsolved`와 같습니다. Studio의 문구는 2차 구조의 같은 거부와 같은 말을 씁니다: "2차 미지수 {n}개의 열 방정식을 풀지 못했습니다. 반복
+  풀이({preconditioner} 전처리)는 받아들여지지 않았고, 직접 풀려면 메모리가 약 {factor_mb} MB 들어 한도 {limit_mb} MB를
+  넘습니다. 메시 크기를 키우거나 요소 차수를 1로 하세요." `referee_capped`이면 "{factor_mb} MB보다 더 들어",
+  `referee_failed`이면 "직접 풀이의 크기를 메모리 한도 {limit_mb} MB 안에서 셀 수 없었습니다"로 읽힙니다. 반복이 받아들여지거나 분해가 드는 실행은 지금의 길과
   비트를 지킵니다.
 - **연구의 자체 열도.** 같은 지킴이 `thermo_structural` 연구의 2차 자체 열에도 걸립니다. 같은 호출을 쓰기 때문입니다(15.4절
   범위의 고침). 그 거부는 지금의 열 거부처럼 구조보다 먼저 실행을 끝냅니다.
