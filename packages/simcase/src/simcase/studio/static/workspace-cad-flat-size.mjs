@@ -85,8 +85,9 @@ export const flatSizeText={
  offer:(size,k,estimate,limit,larger)=>({en:`With ${mm(size)} mm on ${k===1?'this face':`these ${k} faces`} the mesh counts about ${n(estimate)} tetrahedra (limit ${n(limit)}).${larger?` The size replaces a larger one on ${larger===1?'1 face':`${larger} faces`}.`:''}`,
   ko:`이 면 ${k}개에 ${mm(size)} mm를 주면 사면체를 약 ${nk(estimate)}개로 셉니다(한도 ${nk(limit)}개).${larger?` 면 ${larger}개의 더 큰 크기를 바꿉니다.`:''}`}),
  set:(size,k)=>({en:`Set ${mm(size)} mm on ${k===1?'this face':`these ${k} faces`}`,ko:`이 면 ${k}개에 ${mm(size)} mm 설정`}),
- over:(sizes,limit)=>({en:`${sizes.length>1?`At ${mm(sizes[0])} mm and at ${mm(sizes[1])} mm`:`At ${mm(sizes[0])} mm`} on these faces the count passes the limit of ${n(limit)}: no size is set. A finer size on fewer faces, set in Conditions, may fit.`,
-  ko:`이 면들에 ${sizes.length>1?`${mm(sizes[0])} mm와 ${mm(sizes[1])} mm 모두`:`${mm(sizes[0])} mm`}에서 셈이 한도 ${nk(limit)}개를 넘습니다: 크기를 설정하지 않았습니다. 더 적은 면에 더 작은 크기를 조건에서 주면 맞을 수 있습니다.`}),
+ // one face cannot be narrowed to fewer faces: there the run's own size is what lowers the count
+ over:(sizes,limit,k=2)=>({en:`${sizes.length>1?`At ${mm(sizes[0])} mm and at ${mm(sizes[1])} mm`:`At ${mm(sizes[0])} mm`} on ${k===1?'this face':'these faces'} the count passes the limit of ${n(limit)}: no size is set. ${k===1?'A larger mesh size for the run lowers the count.':'A finer size on fewer faces, set in Conditions, may fit.'}`,
+  ko:`${k===1?'이 면에':'이 면들에'} ${sizes.length>1?`${mm(sizes[0])} mm와 ${mm(sizes[1])} mm 모두`:`${mm(sizes[0])} mm`}에서 셈이 한도 ${nk(limit)}개를 넘습니다: 크기를 설정하지 않았습니다. ${k===1?'실행의 메시 크기를 키우면 셈이 줄어듭니다.':'더 적은 면에 더 작은 크기를 조건에서 주면 맞을 수 있습니다.'}`}),
  stopped:s=>({en:`The count was stopped after ${Math.round(s)} s: no size is set.`,ko:`셈을 ${Math.round(s)}초 뒤에 멈췄습니다: 크기를 설정하지 않았습니다.`}),
  kept:(size,k)=>({en:`${k===1?'This face already has':`These ${k} faces already have`} a mesh size of ${mm(size)} mm, no larger than the one offered, and the nearly flat element is there anyway.`,
   ko:`${k===1?'이 면에는':`이 면 ${k}개에는`} 이미 ${mm(size)} mm 이하의 메시 크기가 있는데도 거의 납작한 요소가 그 자리에 있습니다.`}),
@@ -131,7 +132,7 @@ export function mountFlatSize(host,record,doc,{word,count,apply,state,render=()=
     apply(next,flatSizeText.label(s.size,k));};
    box.append(b);host.append(box);continue;
   }
-  if(s.phase==='over')box.append(say(flatSizeText.over(s.sizes,s.limit),'over'));
+  if(s.phase==='over')box.append(say(flatSizeText.over(s.sizes,s.limit,k),'over'));
   if(s.phase==='stopped')box.append(say(flatSizeText.stopped(s.seconds),'stopped'));
   if(s.phase==='error')box.append(say(s.text,'error'));
   const b=el('button',{type:'button',className:'cad-flat-size-count',disabled:s.phase==='counting'},
