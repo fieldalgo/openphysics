@@ -1,0 +1,75 @@
+{
+ "about": "cad_document_v16.md section 28.5: the steady heat run at order 2 on the run's mesh, iterated with the diagonal (PyAMG not used; amg_s where it was), 4 cores, 15.7 GB, 2026-12-25. peak_mb: the solving process's peak resident set, reset just before the order 2 solve (it includes the process's resident set before it, 154 to 229 MB); order2_s: the order 2 solve's seconds; models in an air box of margin 20 mm (part k 237, air 0.025874 W/(m K), 1e6 W/m3, convection 10 W/(m2 K) to 293 K on the box), the parts alone with convection on every face.",
+ "runs": [
+  {
+   "model": "cube 50 mm in a box",
+   "tetrahedra": 51296,
+   "peak_mb": 454,
+   "order2_s": 3.8
+  },
+  {
+   "model": "cube 50 mm in a box, air 3.3 mm",
+   "tetrahedra": 106390,
+   "peak_mb": 775,
+   "order2_s": 10.0
+  },
+  {
+   "model": "NIST FTC-06 rd alone",
+   "tetrahedra": 156951,
+   "peak_mb": 1086,
+   "order2_s": 54.9
+  },
+  {
+   "model": "NIST CTC-05 AP203 alone",
+   "tetrahedra": 184716,
+   "peak_mb": 1255,
+   "order2_s": 82.0
+  },
+  {
+   "model": "cube 50 mm in a box, air 2.5 mm",
+   "tetrahedra": 225950,
+   "peak_mb": 1505,
+   "order2_s": 34.5
+  },
+  {
+   "model": "NIST FTC-06 rd in a box",
+   "tetrahedra": 311689,
+   "peak_mb": 2023,
+   "order2_s": 121.0,
+   "amg_s": 41.7
+  },
+  {
+   "model": "NIST CTC-05 AP203 in a box",
+   "tetrahedra": 366630,
+   "peak_mb": 2327,
+   "order2_s": 164.5,
+   "amg_s": 58.1
+  },
+  {
+   "model": "NIST CTC-05 AP203 in a box, air 22.7 mm",
+   "tetrahedra": 422682,
+   "peak_mb": 2654,
+   "order2_s": 203.7
+  },
+  {
+   "model": "NIST FTC-06 rd in a box, air 7 mm",
+   "tetrahedra": 477325,
+   "peak_mb": 2957,
+   "order2_s": 189.2
+  },
+  {
+   "model": "NIST FTC-08 in a box",
+   "tetrahedra": 534367,
+   "peak_mb": 3263,
+   "order2_s": 385.0,
+   "amg_s": 138.2
+  },
+  {
+   "model": "NIST FTC-06 rd in a box, air 5 mm",
+   "tetrahedra": 757690,
+   "peak_mb": 4576,
+   "order2_s": 395.0,
+   "amg_s": 132.1
+  }
+ ]
+}
