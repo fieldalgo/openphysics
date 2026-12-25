@@ -14,6 +14,7 @@ import pytest
 
 import rans_cases as rc
 import galerkin.rans as gr
+from galerkin import _rans_common
 from galerkin.mesh import rectangle_mesh
 from galerkin.rans import RansInflowWarning, RansResolutionWarning, solve_rans_spalart_allmaras_2d
 
@@ -22,7 +23,7 @@ pytestmark = pytest.mark.filterwarnings("ignore::galerkin.rans.RansExperimentalW
 
 def _problem(velocity, nt):
     mesh = rectangle_mesh(4.0, 1.0, 8, 4)
-    return gr._Problem(mesh, 1.0, 1e-3, velocity, nt, ("bottom", "top"), None, None, None)
+    return _rans_common.RansProblem(mesh, 1.0, 1e-3, velocity, nt, ("bottom", "top"), None, None, None)
 
 
 def test_an_inflow_without_nt_is_found():

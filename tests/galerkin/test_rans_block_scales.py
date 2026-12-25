@@ -14,7 +14,7 @@ import pytest
 from scipy.integrate import simpson
 
 import rans_cases as rc
-from galerkin import rans as gr
+from galerkin import _rans_common
 from galerkin.mesh import Mesh, rectangle_mesh
 from galerkin.rans import solve_rans_spalart_allmaras_2d
 
@@ -89,7 +89,7 @@ def test_an_outlet_held_only_tangentially_needs_no_gauge():
         return np.stack([6 * y * (1 - y), 0 * y], axis=-1)
 
     def problem(right):
-        return gr._Problem(mesh, 1.0, 0.05, {"left": parabola, "right": right}, {"left": 0.0}, ("bottom", "top"),
+        return _rans_common.RansProblem(mesh, 1.0, 0.05, {"left": parabola, "right": right}, {"left": 0.0}, ("bottom", "top"),
                            None, None, None)
     assert problem(parabola).gauge          # enclosed: velocity held on every edge
     assert not problem((None, 0.0)).gauge   # the free u on x = 4 is the normal component: it fixes the pressure
@@ -202,14 +202,14 @@ _TABLE = (2 * np.minimum(_YS, 1 - _YS)) ** (1 / 7)
 def test_a_non_polynomial_profile_on_unequal_edges_is_not_refused(profile):
     # review of 2026-12-23: the same analytic profile at both ends with 8 and 12 edges carries the 5-point
     # quadrature's error (1e-4 of 1.75) and was refused; the tolerance is now the 5- and 3-point difference
-    p = gr._Problem(_mixed_mesh(), 1.0, 0.05, {"left": profile, "right": profile}, {"left": 0.0}, ("bottom", "top"),
+    p = _rans_common.RansProblem(_mixed_mesh(), 1.0, 0.05, {"left": profile, "right": profile}, {"left": 0.0}, ("bottom", "top"),
                     None, None, None)
     net, absolute, rounding, quadrature = p.held_flux()
     assert p.gauge and 0 < abs(net) <= quadrature
 
 
 def test_a_profile_one_percent_short_on_unequal_edges_is_still_refused():
-    p = gr._Problem(_mixed_mesh(), 1.0, 0.05, {"left": _power(1.0), "right": _power(0.99)}, {"left": 0.0},
+    p = _rans_common.RansProblem(_mixed_mesh(), 1.0, 0.05, {"left": _power(1.0), "right": _power(0.99)}, {"left": 0.0},
                     ("bottom", "top"), None, None, None)
     net, absolute, rounding, quadrature = p.held_flux()
     assert abs(net) > 10 * max(quadrature, 1e-12 * absolute, rounding)
