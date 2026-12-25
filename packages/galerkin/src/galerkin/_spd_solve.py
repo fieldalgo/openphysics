@@ -522,7 +522,8 @@ class RepeatedSolve:
 
     ``pause`` (``Pause``) is asked once, in the first right-hand side's first run, before ``rescue``: answered to factor,
     that right-hand side and every later one are solved by ``direct()`` (``last["paused"]``); otherwise nothing changes.
-    After ``restart()`` it is asked again, in the next first run, and a factorization kept from before is used.
+    After ``restart()`` it is asked again, in the next first run, and a factorization kept from before is used;
+    after ``restart(at_once=True)`` a kept factorization solves at once, and nothing is asked.
     """
 
     def __init__(self, matrix, direct, *, correction_limit, preconditioner=None, stop_early=False, cap=None, rescue=None,
@@ -587,11 +588,16 @@ class RepeatedSolve:
             self.factorizations = 1
         return self._factor
 
-    def restart(self):
+    def restart(self, at_once=False):
         """Solve the next right-hand sides as a new instance on the same operator would, to the last bit, while
         keeping what it would build again: the preconditioner and, once built, the direct factorization (or the
         exception building it raised). The counts start again from 0; ``factorizations`` is 1 again only when
-        the factorization is used."""
+        the factorization is used.
+
+        ``at_once`` True: where a factorization is kept, the next right-hand sides are solved by it at once, without
+        iterating first (``factorizations`` 1, ``iterations`` 0); where none is, or building it raised, as above."""
+        if not isinstance(at_once, bool):
+            raise TypeError("at_once is True or False")
         if self._factor is not None or self._failure is not None:
             self._kept = (self._factor, self._failure)
         self._factor = self._failure = None
@@ -601,6 +607,8 @@ class RepeatedSolve:
             self._kept_rescue, self._built, self.rescued = self._built, None, False
             self._build, self.cap = self._first
             self._set_budget()
+        if at_once and self._kept[0] is not None:
+            self._factor, self.factorizations = self._kept[0], 1
 
     def _set_budget(self):
         cap = iteration_cap(self.unknowns) if self.cap is None else int(self.cap)
