@@ -38,7 +38,7 @@ from . import _pair_contact
 from ._explicit_plasticity import J2Plasticity, LinearHardening, TabularHardening, VoceHardening
 from .mesh3d import Mesh3D
 
-__all__ = ["ArtificialViscosity", "ContactResolutionWarning", "ContactStepWarning", "EdgeCrossingWarning", "EnergyBalanceWarning", "ENERGY_BALANCE_LEVEL", "ExplicitDynamics3DResult", "ExplicitDynamicsError", "J2Plasticity",
+__all__ = ["ArtificialViscosity", "ContactResolutionWarning", "ContactStepWarning", "EdgeCrossingWarning", "EnergyBalanceWarning", "UndeclaredContactWarning", "ENERGY_BALANCE_LEVEL", "ExplicitDynamics3DResult", "ExplicitDynamicsError", "J2Plasticity",
            "LinearHardening", "RigidPlane3D", "RigidSphere3D", "SurfacePair3D", "TabularHardening", "VoceHardening",
            "PairResolutionWarning", "PlasticLockingWarning", "contact_step_cap", "solve_explicit_dynamics_3d"]
 
@@ -544,6 +544,82 @@ class EdgeCrossingWarning(UserWarning):
     """Edges of one tag of a declared pair pass through faces of the other with no formed pair at either end: the
     bodies pass through each other between their nodes, which node-to-face contact does not see (checked at the
     output times)."""
+
+
+class UndeclaredContactWarning(UserWarning):
+    """A node of one body lies in another body, deeper below its surface than DEPTH of the nearest face's reference
+    length (more than it did at the start), with no formed pair holding it there: contact that nobody declared gives
+    no force, so the bodies pass through each other (registration UW; checked at every step). Also given once when
+    the bodies overlap at the start by more than that. Attributes: bodies (the two names), node, depth and limit (m),
+    time (s; the step of the first detection, or the start), start (True for the starting overlap)."""
+
+
+def _overlap_warning(message, bodies, node, depth, limit, time, start=False):
+    """An UndeclaredContactWarning carrying its numbers."""
+    w = UndeclaredContactWarning(message)
+    w.bodies, w.node, w.depth, w.limit, w.time, w.start = (
+        tuple(bodies), int(node), float(depth), float(limit), float(time), bool(start))
+    return w
+
+
+def _body_names(mesh, labels):
+    """A name for each connected body, from what the user wrote: its regions, else its face tags, else a node and its
+    position."""
+    count = int(labels.max()) + 1
+    names = []
+    regions = getattr(mesh, "regions", None)
+    region_names = getattr(mesh, "region_names", None)
+    owner = labels[np.asarray(mesh.tets)[:, 0]]
+    for b in range(count):
+        name = None
+        if regions is not None and region_names is not None and len(region_names) > 1:
+            here = sorted({region_names[int(r)] for r in np.unique(np.asarray(regions)[owner == b])})
+            name = "the body of region" + ("s " if len(here) > 1 else " ") + ", ".join(repr(r) for r in here)
+        if name is None:
+            tags = sorted(k for k, faces in mesh.tagged_faces.items()
+                          if len(faces) and np.all(labels[np.asarray(faces).ravel()] == b))
+            if tags:
+                name = "the body with face tag" + ("s " if len(tags) > 1 else " ") + ", ".join(repr(k) for k in tags)
+        if name is None:
+            k = int(np.flatnonzero(labels == b)[0])
+            p = mesh.nodes[k]
+            name = f"the body holding node {k} at ({p[0]:.6g}, {p[1]:.6g}, {p[2]:.6g}) m"
+        names.append(name)
+    return names
+
+
+def _first_overlaps(first, hits, t, labels):
+    """first (a tuple of (time, node, body of the node, body, depth, limit), one per pair of bodies) with the hits of
+    the step at t added for the pairs of bodies not yet in it."""
+    seen = {tuple(sorted((a, b))) for _, _, a, b, _, _ in first}
+    out = list(first)
+    for k, b, d, lim in sorted(hits, key=lambda h: -(h[2] - h[3])):
+        a = int(labels[k])
+        key = tuple(sorted((a, b)))
+        if key not in seen:
+            seen.add(key)
+            out.append((float(t), int(k), a, int(b), float(d), float(lim)))
+    return tuple(out)
+
+
+def _warn_overlaps(first, start, names, stacklevel):
+    """The UndeclaredContactWarnings of a run: the starting overlap, then one per pair of bodies."""
+    if start is not None:
+        k, a, b, d, lim, t = start
+        warnings.warn(_overlap_warning(
+            f"{names[a]} and {names[b]} overlap at the start by {d:.6g} m (node {k}), more than "
+            f"{_pair_contact.DEPTH:g} of the nearest face's reference length ({lim:.6g} m), with no pair holding it: "
+            "if this overlap is meant (a bar embedded in a block, say), nothing is wrong; a node going deeper than "
+            "it was at the start is still named", (names[a], names[b]), k, d, lim, t, start=True),
+            stacklevel=stacklevel)
+    for t, k, a, b, d, lim in first:
+        warnings.warn(_overlap_warning(
+            f"{names[a]} passes into {names[b]} where no contact holds it: node {k} is {d:.12g} m below its surface, "
+            f"deeper than {_pair_contact.DEPTH:g} of the nearest face's reference length ({lim:.12g} m), first at "
+            f"the step t = {t:.12g} s. Contact gives force only between declared face tags, so the bodies pass "
+            "through each other there; declare a SurfacePair3D between face tags of both bodies where they can touch "
+            "(and check that its faces reach that far). If this overlap is meant (a bar embedded in a block, say), "
+            "nothing is wrong", (names[a], names[b]), k, d, lim, t), stacklevel=stacklevel)
 
 
 class PlasticLockingWarning(UserWarning):
@@ -1713,6 +1789,35 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
         cs.update(gap=_least_gap(cs["gap"], float(np.min(pair_state["gap"][seen])) if seen.any() else np.inf))
         # the pairs formed at the start act from t0, and their energy is in the starting books
         cs.update(f_c=cs["f_c"] + pair_force0, energy=cs["energy"] + pair_energy0)
+    # UndeclaredContactWarning: the connected bodies, each node's starting overlap, and the first detection per pair
+    # of bodies (kept in cs, so that a step redone from the checkpoint drops it)
+    overlap = overlap_start = None
+    labels = _bodies(mesh)
+    if len(labels) and int(labels.max()) >= 1:
+        overlap = _pair_contact.UndeclaredOverlap(mesh, labels)
+        overlap_master = None if pairs is None else {
+            master: int(labels[pairs.tags[master].tri[0, 0]]) for _, master in pairs.passes if len(pairs.tags[master].tri)}
+
+        formed_cache = [None, None]
+
+        def overlap_formed(pstate):
+            """The sorted keys body*N + node of the nodes in a formed pair against body (the same array while the
+            pair status is unchanged)."""
+            if pairs is None:
+                return None
+            status = pstate["status"]
+            if formed_cache[0] is not None and np.array_equal(formed_cache[0], status):
+                return formed_cache[1]
+            keys = [overlap_master[master]*n + pairs.node[sl][status[sl] == _pair_contact.PAIRED]
+                    for (slave, master), sl in zip(pairs.passes, pairs.slices) if master in overlap_master]
+            formed_cache[:] = [status.copy(), np.unique(np.concatenate(keys)) if keys else np.zeros(0, dtype=np.int64)]
+            return formed_cache[1]
+
+        worst = overlap.begin(mesh.nodes + u.reshape(-1, 3), overlap_formed(pair_state))
+        if worst is not None:
+            k, b, d, lim = worst
+            overlap_start = (k, int(labels[k]), b, d, lim, float(t))
+    cs["uw"] = ()
     start_energy = 0.5*float(mass @ (v*v)) + energy + cs["energy"]
     acc["scale_max"] = start_energy
     last_dt = [0.0]
@@ -1807,9 +1912,12 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
         return out
 
     def failed(t, u, v, energy, estimate):
-        """The partial result with the last valid state (t, u, v) appended after the outputs reached."""
+        """The partial result with the last valid state (t, u, v) appended after the outputs reached (and the
+        UndeclaredContactWarnings of the steps kept: bodies passing through each other often end a run early)."""
         if t > record["time"][-1]:
             store(t, u, v, energy, np.nan if estimate is None else estimate)
+        if overlap is not None:
+            _warn_overlaps(cs["uw"], overlap_start, _body_names(mesh, labels), 5)
         return result()
 
     steps = [0]
@@ -2126,6 +2234,10 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
         if contact_on:
             cs.update(peaks=_patch_peaks(cs["peaks"], touch, faces_on, pairs, pstate_new if pairs is not None else None,
                                          t_new))
+        if overlap is not None:
+            hits = overlap.step(body.nodes + u.reshape(-1, 3), overlap_formed(cs["pstate"]))
+            if hits:
+                cs["uw"] = _first_overlaps(cs["uw"], hits, t, labels)
         steps[0] += 1
         kin = 0.5*float(mass @ (v*v))
         err = abs(balance(kin, energy, cs["energy"]))
@@ -2187,6 +2299,8 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
     _warn_coarse_patches(cs["peaks"], touch, pairs)
     if pairs is not None:
         _warn_crossings(record["time"], record["cross"], pairs)
+    if overlap is not None:
+        _warn_overlaps(cs["uw"], overlap_start, _body_names(mesh, labels), 4)
     if energy_status() == "judged" and acc["err_max"] > ENERGY_BALANCE_LEVEL*acc["scale_max"]:
         ratio = acc["err_max"]/acc["scale_max"]
         warnings.warn(f"the largest |energy_balance_error| over the steps is {acc['err_max']:.6g} J at "
