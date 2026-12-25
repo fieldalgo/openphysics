@@ -80,7 +80,7 @@ class DuctHeatResult(ResultSurface):
     through the walls or dT is 0.
     ``heat_rate_per_depth`` {"walls", "source", "joule", "viscous", "thin walls": W/m} are the heat inputs, "joule"
     that of the solid walls included. ``relative_energy_balance`` is the gap between their sum and the heat the flow
-    carries away, over the sum of their sizes.
+    carries away, over the sum of the sizes of all heats, wall by wall.
     """
 
     mesh: Mesh
@@ -202,8 +202,8 @@ class DuctHeatEntryResult(ResultSurface):
     {wall: (P,) K} is the mean along each exterior tag and each interface of liquid and solid,
     ``maximum_wall_temperature`` (P,) the largest where the liquid touches a wall and ``maximum_temperature`` (P,) that
     of the section, over the nodes and midpoints. ``nusselt_number`` (P,) and ``wall_nusselt_number`` {tag: (P,)} are
-    local, defined as in ``DuctHeatResult``; NaN at the inlet and where a wall is as warm as the bulk. Of a corner
-    between two walls of given temperature each takes half the heat.
+    local, defined as in ``DuctHeatResult``; NaN at the inlet and where a wall is as warm as the bulk, to
+    1e-11 of the absolute temperature. Of a corner between two walls of given temperature each takes half the heat.
     ``peclet_number`` is rho_c U D/k on the mean velocity and the hydraulic diameter. ``developed_length`` is the first
     of the positions from which on every heated wall's mean temperature above the bulk, and that of the hottest wall
     point, stay within 5 % of their developed values, those of ``solve_duct_heat``; without a heated wall the mean of
@@ -427,7 +427,8 @@ def solve_duct_heat(flow, *, thermal_conductivity, volumetric_heat_capacity, inw
     rise = _solve(matrix, load, index, int(index.max())+1)
     rise -= float(section.advection@rise)/net
 
-    size = sum(map(abs, rates.values())), float(abs(rise).max())
+    scale = sum(float(abs(load).sum()) for load in loads.values())     # one wall heated and one cooled do not cancel
+    size = scale, float(abs(rise).max())
     overall = section.nusselt(axial*net-(liquid_source+section.own_volume_heat()), section.wetted,
                               section.mean_wall(rise), *size)
     wall_nusselt = {}
@@ -437,7 +438,6 @@ def solve_duct_heat(flow, *, thermal_conductivity, volumetric_heat_capacity, inw
         heat = heat+sheet
         if heat != 0 and wet:
             wall_nusselt.update(dict.fromkeys(tags, section.nusselt(heat, total, section.mean_on(rows, rise), *size)))
-    scale = sum(abs(value) for value in rates.values())
     residual = float(np.sum(matrix@rise-load))
     return DuctHeatResult(
         mesh, readonly_copy(section.space.edges), readonly_copy(rise), float(axial),
@@ -612,7 +612,7 @@ def solve_duct_heat_entry(flow, *, positions, inlet_temperature, thermal_conduct
                 rate = march.transport@(new-temperature)/inner-(1-_GAMMA)/_GAMMA*slope
                 late = rate+march.stiffness@new
                 heat = step*((1-_GAMMA)*early+_GAMMA*late)
-                supplied, gross = supplied+float(heat.sum()), gross+float(abs(heat.sum()))
+                supplied, gross = supplied+float(heat.sum()), gross+float(abs(heat).sum())
                 temperature, z = new, z+step
                 history.step(k, step, end, before, now)
             z = float(place)
@@ -620,7 +620,8 @@ def solve_duct_heat_entry(flow, *, positions, inlet_temperature, thermal_conduct
             bulk = float(bulk_row@temperature)
             reaction = np.zeros(size)
             reaction[held] = (late-load)[held]
-            scales = float(abs(load).sum()+abs(reaction).sum()), float(abs(temperature-bulk).max()), MARCHED_ROUNDING
+            largest = max(float(abs(temperature-bulk).max()), float(abs(temperature).max()))      # rounding is of T
+            scales = float(abs(load).sum()+abs(reaction).sum()), largest, MARCHED_ROUNDING
             total = section.nusselt(float(rate.sum())-in_liquid, section.wetted, section.mean_wall(temperature)-bulk,
                                     *scales)
             out["nusselt"][k] = np.nan if total is None else total
