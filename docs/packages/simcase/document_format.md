@@ -138,6 +138,8 @@ An annotated value acknowledges a warning: it is still printed and stored, marke
 | flat regions | a `background` or `shapes` key | `geometry.length_unit` | `geometry.depth` (2D); `E-KEY-UNKNOWN` for a 3D `domain` with `zmin`/`zmax` |
 | version 1 components | `"version": 1` | `geometry.components.<c>.length_unit` | `geometry.components.<c>.depth` on a `2d` component; `E-KEY-UNKNOWN` on `axisymmetric` and `3d` |
 
+Five 3D types also take a mesh from a file, [`geometry.mesh_file`](mesh_file.md).
+
 - `length_unit` is required and is one of `pm nm Angstrom um mm cm m in mil`; `µm` and `Å`
   are read through the character map; `km` is `E-UNIT-NOT-ACCEPTED`, `{"in_m": x}`
   `E-VALUE-FORM`. In the component form, `geometry.length_unit` and `geometry.depth` are

@@ -117,6 +117,7 @@ export const KOREAN=Object.freeze({
  "W-MESH-CHANGE":"두 메시 사이에서 결과가 크게 달라짐: 메시가 옳다고 확인되지 않음.",
  "W-MESH-INPUT-UNUSED":"문서에 효과가 없는 메시 입력이 있음: 읽는 물리가 없는 mesh.grading, 또는 선분이나 메시하는 영역과 닿지 않는 빈 곳의 element_size.",
  "W-MESH-SLIVERS":"정렬된 고리로 표본화한 원통 옆면 곁의 사면체 중 가장 작은 이면각이 15도보다 작은 것이 있음(meshloom이 남김): 그 근처의 해가 덜 정확함.",
+ "W-MESH-UNJOINED":"메시 파일의 물체들이 맞닿아 있지만 절점을 함께 쓰지 않음(문서가 의도한 것이라고 밝힘): 그 사이로 아무것도 전달되지 않음.",
  "W-MESHER-MISSING":"3D 구성 요소의 메시에 필요한 meshloom이 설치되어 있지 않음.",
  "W-MHD-END-FIELD":"관로가 끝나는 곳에서 자석 끝의 자기장이 아직 한계값에 이르지 않았는데, 그곳의 유동을 완전 발달로 둠.",
  "W-MHD-ENGINE":"자기장 속 액체금속 해석기의 그 밖의 경고.",

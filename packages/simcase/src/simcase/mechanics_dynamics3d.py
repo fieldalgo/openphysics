@@ -33,7 +33,7 @@ import warnings
 
 import numpy as np
 
-from . import _response_points, mechanics3d as m3, prestress_notes, thermal3d as t3
+from . import _response_points, mechanics3d as m3, mesh_file, prestress_notes, thermal3d as t3
 from .diagnostics import DocumentError
 from .registry import PhysicsKind, register
 
@@ -1074,7 +1074,7 @@ class _ModalResult:
                                             timing_=results_common.timing(self.timings["mesh"],
                                                                           self.timings["solve"])),
                   **maps,
-                  "mesh_route": self.route,
+                  "mesh_route": self.route, **mesh_file.entry(self.doc),
                   "region_names": list(self.mesh.region_names),
                   "regions": {g: {"material": table[g], "tetrahedra": int(np.sum(self.mesh.regions == i)),
                                   "volume": vo(float(vol[self.mesh.regions == i].sum()), "volume")}

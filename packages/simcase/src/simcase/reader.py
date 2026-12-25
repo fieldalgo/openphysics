@@ -479,7 +479,7 @@ def check(raw):
     without raising for a refused document (``simcase validate``, ``explain``, ``fix``)."""
     from .resolve import resolve_text, resolve_tree
     if isinstance(raw, Path):
-        result = resolve_text(raw.read_bytes())
+        result = resolve_text(raw.read_bytes(), base_directory=raw.resolve().parent)
     elif isinstance(raw, (str, bytes, bytearray, memoryview)):
         result = resolve_text(raw)
     else:
