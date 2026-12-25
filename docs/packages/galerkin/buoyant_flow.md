@@ -176,7 +176,7 @@ result.relative_energy_balance, result.continuation, result.warnings
 - **Results.** `heat` is `galerkin.conjugate_heat.solve_conjugate_heat` called with the converged velocity, so its
   heat rates and identities are as documented there; `temperature` is its temperature, which agrees with the
   coupled solution to the Newton tolerance (`temperature_agreement`). `relative_energy_balance` is |heat in −
-  enthalpy out| over the largest term (the gross enthalpy flow through the boundary and the gross convective heat among them); Taylor–Hood's discretely divergence-free velocity is not pointwise
+  enthalpy out| over the largest term (the gross enthalpy flow through the boundary and the gross convective heat among them, and at least eps · sum(|A| |T|) over the heat rows / 1e-3, so a closed cavity at one temperature, whose every heat rate is rounding, reads about 1e-19 and not 1.0); Taylor–Hood's discretely divergence-free velocity is not pointwise
   divergence-free, so it is not zero on an open domain, nor in a closed one without the side-heated cavity's
   point symmetry (1.6e-4 with a non-uniform wall temperature; see the P4 note). `rayleigh_number` is the estimate g beta dT L^3 / (nu alpha)
   per fluid region (dT its temperature range, L its extent along g).
