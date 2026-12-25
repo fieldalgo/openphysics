@@ -40,7 +40,7 @@ nodes no element uses gives a mesh that ``meshine.check`` refuses for orphan nod
 
 Refused by name with ``ValueError``: other element types (``C3D10``, ``C3D8R``, ``CHEXA``, a 10-node
 ``CTETRA``, ...), ``*INCLUDE``, ``*PART``, ``*ASSEMBLY`` and ``*INSTANCE`` (export a flat input instead),
-Nastran ``INCLUDE`` and a ``GRID`` in another coordinate system. The writers take a mesh that passes
+Nastran ``INCLUDE`` and a ``GRID`` or ``GRDSET`` in another coordinate system. The writers take a mesh that passes
 ``meshine.check`` (its interfaces are rebuilt, not written) whose region names and boundary tags match
 ``[A-Za-z][A-Za-z0-9_]{0,79}`` and are unique ignoring case (Abaqus labels ignore case), with at most
 99,999,999 nodes and elements; anything else raises before a file is created, and an existing file is
@@ -325,6 +325,9 @@ def read_abaqus(path, *, regions=None):
         if keyword in _ABAQUS_REFUSED_KEYWORDS:
             raise ValueError(f"read_abaqus: {where} is not supported: export a flat input without parts, "
                              f"assemblies, instances or include files")
+        if keyword in ("SYSTEM", "NMAP") or (keyword == "NODE" and params.get("SYSTEM", "R").upper() not in ("", "R")):
+            raise ValueError(f"read_abaqus: {where} puts nodes into another coordinate system or moves them; only coordinates in the global system "
+                             f"are read")
         if "INSTANCE" in params:
             raise ValueError(f"read_abaqus: {where} names an instance; export a flat input without instances")
         if keyword == "NODE":
@@ -660,11 +663,11 @@ def read_nastran(path):
         elif name in _NASTRAN_REFUSED_ELEMENTS:
             raise ValueError(f"read_nastran: {where}: element card {name} is not supported; only CTETRA (4 nodes) "
                              f"and CTRIA3 boundary faces are read")
+        elif name == "GRDSET":
+            if fields[1] not in ("", "0"):
+                raise ValueError(f"read_nastran: {where} puts the nodes into coordinate system {fields[1]}; only the basic system is read")
         elif _held(path):
-            if name == "GRDSET":
-                if fields[1] not in ("", "0"):
-                    raise ValueError(f"read_nastran: {where} puts the nodes into coordinate system {fields[1]}; only the basic system is read")
-            elif not _NASTRAN_READ_PAST.fullmatch(name):
+            if not _NASTRAN_READ_PAST.fullmatch(name):
                 raise ValueError(f"read_nastran: {where} is not read, and it could change the mesh or what holds it together. Export the mesh alone")
         # other cards (PSOLID, MAT1, SPC, ...) are skipped
     if not coordinates:
