@@ -89,6 +89,11 @@ HISTORY_MB = 8e-6
 #: rounded up at the second decimal (measured 0.789 .. 1.854, the top bimetal at h 2, with the MQ4 mesher
 #: kernel; data/cad_memory_calibration.json)
 ESTIMATE_FACTOR = 1.86
+#: the same for the time of a run that solves once on one mesh (``solves_once``), in place of ``ESTIMATE_FACTOR``: the 20 %
+#: by which one part's time differed between two runs (510 and 619 s), a maintainer decision. At the count alone the 56 public
+#: runs of tests/simcase/data/cad_time_public_parts.json took at most 0.86 times their line, and 12 public parts at order 2 at
+#: most 1.16 times. A coupled loop and a run on several meshes, not measured, keep ``ESTIMATE_FACTOR``
+TIME_FACTOR = 1.2
 #: before meshing, a curved study (cad_document_v16.md section 17): its mesh's tetrahedra over the straight mesh's of
 #: the same part and size, at most: the largest measured, rounded up at the second decimal. 35 meshes: 827-9999-907 at
 #: D/15 with its default tolerance 2,451 against 2,221 (1.104), at D/20 1.087, D/25 to D/50 1.049 down to 1.008, and at
@@ -372,6 +377,12 @@ def before_meshing(estimate):
     return tetrahedra, NODES_PER_TETRAHEDRON * tetrahedra
 
 
+def expected_time_s(kinds, estimate, steps=0, once=False):
+    """``time_s`` before meshing, from the expected tetrahedra ``estimate``: times ``TIME_FACTOR`` where the study solves
+    ``once`` (``cad_study.solves_once``), else ``ESTIMATE_FACTOR``."""
+    return time_s(kinds, (TIME_FACTOR if once else ESTIMATE_FACTOR) * float(estimate), steps)
+
+
 def expected_memory_mb(kinds, tetrahedra, nodes, steps=0):
     """``memory_mb`` before meshing, from ``before_meshing``'s counts. ``ESTIMATE_FACTOR`` can put an order 2 mesh above every
     mesh that the unknowns' limit lets through; such a mesh is refused by its unknowns after meshing, so the structure is
@@ -441,9 +452,8 @@ TIME_BASE_S = 2.2
 #: s per 1000 tetrahedra, by kind of solve: the largest (measured s - TIME_BASE_S) per 1000 tetrahedra over the
 #: runs of more than 5000 tetrahedra (replay, meshing and solve, one process each), rounded up at the third
 #: decimal. Steady heat's and the structure's are those of 30 public parts of up to 402,249 tetrahedra
-#: (tests/simcase/data/cad_time_public_parts.json; the small parts of the calibration need 0.169 and 0.282). Two of the
-#: parts are left out of the structure's: their iterations take 2.7 and 2.9 times what their size would, which no
-#: line in the tetrahedra foresees. Transient heat and electric are still the small parts'
+#: (tests/simcase/data/cad_time_public_parts.json; the small parts of the calibration need 0.169 and 0.282).
+#: Transient heat and electric are still the small parts'
 TIME_SLOPES = {"steady_heat": 0.298, "transient_heat": 0.370, "electric": 0.281, "structural": 0.379}
 #: cad_document_v16.md section 15.6: the order 2 solves, by the same rule over the order 2 calibration runs (the
 #: heat slope the thermo_structural runs' time less the structural slope's part)
@@ -498,7 +508,7 @@ def time_s(kinds, tetrahedra, steps=0):
     solves' slopes (a Joule or thermo-structural run does each solve in turn; measured at 0.56 to 0.67 of this
     sum) and, for a transient heat solve, ``TIME_STEP_SLOPE`` per step beyond ``CALIBRATED_STEPS``. Data:
     tests/simcase/data/cad_memory_calibration.json and cad_time_calibration.json; every run is at or below its
-    line, and so are the public parts of cad_time_public_parts.json but two. Not measured: more than 112 414 tetrahedra
+    line, and so are the public parts of cad_time_public_parts.json. Not measured: more than 112 414 tetrahedra
     (steady heat and order 1 structures: 402 249; order 2: 162 160), more than 100 steps, other processors. An order 2
     structure takes ``TIME_SLOPE_P2_AMG`` where PyAMG loads."""
     slopes = {**TIME_SLOPES, **TIME_SLOPES_P2}
