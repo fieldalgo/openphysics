@@ -1207,14 +1207,45 @@ export function cadMeshCount(r = {}) {
   return {...line, ...structure.keys, en: `${line.en}${structure.en}`, ko: `${line.ko}${structure.ko}`};
 }
 
+/**
+ * Version 16 section 21.4: a curve tolerance the count route named (suggested_curve_tolerance_mm, or the structure's
+ * pair), counted there by the server: `t` mm with `est` tetrahedra, held to `limit`. The words say whether that count
+ * fits at the safety factor or only within the limit itself (then the mesh may still exceed it), and what a larger
+ * tolerance costs: chords up to `t` mm off the curved faces (`cost`: said once, with the first). [en, ko], or null
+ * without the pair. `structure`: the words of a run with a structure (the structure's pair).
+ */
+export function toleranceTryText(t, est, limit, margin, {structure = false, cost = true} = {}) {
+  const ok = x => Number.isFinite(x) && x > 0;
+  if (!ok(t) || !ok(est) || !ok(limit)) return null;
+  const n = x => Number(x).toLocaleString('en-US', {maximumFractionDigits: 0}), nk = x => Number(x).toLocaleString('ko-KR', {maximumFractionDigits: 0});
+  const mm = x => String(Number(Number(x).toPrecision(6))), m = ok(margin) ? margin : 1;
+  const fits = est * m <= limit;
+  const who = structure ? [` For one, a curve tolerance of ${mm(t)} mm`, ` 그런 실행에는 곡선 허용오차 ${mm(t)} mm에서`]
+    : [` A larger curve tolerance helps here: ${mm(t)} mm`, ` 곡선 허용오차를 키우면 줄어듭니다: ${mm(t)} mm에서`];
+  const what = fits
+    ? [`${who[0]} counts about ${n(est)} tetrahedra, within ${n(limit)} even at the safety factor ${mm(m)}.`,
+      `${who[1]} 사면체를 약 ${nk(est)}개로 세며, 안전 배수 ${mm(m)}을 곱해도 ${nk(limit)}개 안입니다.`]
+    : [`${who[0]} counts about ${n(est)} tetrahedra, within ${n(limit)}, though with the safety factor ${mm(m)} the mesh may still exceed it.`,
+      `${who[1]} 사면체를 약 ${nk(est)}개로 세어 ${nk(limit)}개 안이지만, 안전 배수 ${mm(m)}을 곱하면 메시가 넘을 수 있습니다.`];
+  const price = cost
+    ? [` Curved faces are then divided into chords up to ${mm(t)} mm off them, so round edges get coarser: a hole's or a fillet's radius is off by up to that, and a peak stress in a small fillet reads lower.`,
+      ` 그러면 곡면을 ${mm(t)} mm까지 벗어나는 현으로 나누므로 둥근 모서리가 거칠어집니다: 구멍이나 필렛의 반지름이 그만큼까지 달라지고, 작은 필렛 안의 최대 응력이 낮게 나옵니다.`]
+    : ['', ''];
+  return [`${what[0]}${price[0]}`, `${what[1]}${price[1]}`];
+}
+
 /** The count's own line (cadMeshCount), against the heat and electric runs' limit and, before meshing, ``before``. */
 function countLine(r, at, n, nk, mm, margin, hint, before) {
   const ok = x => Number.isFinite(x) && x > 0;
+  // version 16 section 21.4: the tolerance the route named and counted, in place of the doubled example
+  const named = toleranceTryText(r.suggested_curve_tolerance_mm, r.suggested_tolerance_estimate, r.limit, margin);
   const next = ok(r.suggested_h_mm) && ok(r.suggested_estimate)
     ? [` Try ${mm(r.suggested_h_mm)} mm: counted about ${n(r.suggested_estimate)} tetrahedra there, within the limit even at the safety factor ${mm(margin)}.`,
       ` ${mm(r.suggested_h_mm)} mm로 해 보세요: 그 크기에서 사면체를 약 ${nk(r.suggested_estimate)}개로 세며, 안전 배수 ${mm(margin)}을 곱해도 한도 안입니다.`]
+    : named ? [`${hint.held?.[0] ?? ''}${named[0]}`, `${hint.held?.[1] ?? ''}${named[1]}`]
     : hint.tolerance ? [`${hint.held[0]}${hint.tolerance[0]}`, `${hint.held[1]}${hint.tolerance[1]}`] : ['', ''];
-  const suggest = ok(r.suggested_h_mm) && ok(r.suggested_estimate) ? {suggest: r.suggested_h_mm} : {};
+  const suggest = ok(r.suggested_h_mm) && ok(r.suggested_estimate) ? {suggest: r.suggested_h_mm}
+    : named ? {suggestTolerance: r.suggested_curve_tolerance_mm} : {};
   if (before > r.limit && r.whole !== false && r.estimate > r.limit && r.estimate <= before)
     return {verdict: 'over', ...suggest,
       en: `${at[0]}counted about ${n(r.estimate)} tetrahedra, over the limit of ${n(r.limit)}. The count is a guess, so the part is still meshed to see; a mesh over ${n(r.limit)} is then refused, after the meshing time.${next[0]}`,
@@ -1235,9 +1266,9 @@ function countLine(r, at, n, nk, mm, margin, hint, before) {
     return {verdict: 'fits', en: `${at[0]}counted about ${n(r.estimate)} tetrahedra, limit ${n(r.limit)}. Expected to fit the element limit: even ${mm(margin)} times the count, the safety factor used here, is within it. Meshing time, mesh quality and the run's memory are checked when it runs.`,
       ko: `${at[1]}사면체를 약 ${nk(r.estimate)}개로 셉니다(한도 ${nk(r.limit)}개). 요소 한도 안에 들 것으로 봅니다: 센 수에 안전 배수 ${mm(margin)}을 곱해도 한도 안입니다. 메시 생성 시간, 메시 품질, 실행의 메모리는 실행할 때 검사합니다.`};
   // version 16 section 21.4: what lowers the count, by section 21's rule, and that meshing tells
-  const lower = hint.tolerance ? [hint.tolerance[0], hint.tolerance[1]]
+  const lower = named ? named : hint.tolerance ? [hint.tolerance[0], hint.tolerance[1]]
     : Number.isFinite(r.tetrahedra) && Number.isFinite(r.volume_tetrahedra) ? [' A larger mesh size lowers the count.', ' 메시 크기를 키우면 셈이 줄어듭니다.'] : ['', ''];
-  return {verdict: 'maybe', en: `${at[0]}counted about ${n(r.estimate)} tetrahedra, limit ${n(r.limit)}. The mesh may still exceed the element limit: with the safety factor ${mm(margin)} the count is about ${n(most)}, over the limit.${lower[0]} Generating the mesh tells for sure.`,
+  return {verdict: 'maybe', ...(named ? {suggestTolerance: r.suggested_curve_tolerance_mm} : {}), en: `${at[0]}counted about ${n(r.estimate)} tetrahedra, limit ${n(r.limit)}. The mesh may still exceed the element limit: with the safety factor ${mm(margin)} the count is about ${n(most)}, over the limit.${lower[0]} Generating the mesh tells for sure.`,
     ko: `${at[1]}사면체를 약 ${nk(r.estimate)}개로 셉니다(한도 ${nk(r.limit)}개). 메시가 요소 한도를 넘을 수 있습니다: 안전 배수 ${mm(margin)}을 곱하면 약 ${nk(most)}개로 한도를 넘습니다.${lower[1]} 메시를 만들어 보면 확실히 알 수 있습니다.`};
 }
 
@@ -1262,8 +1293,17 @@ function structureLine(r, n, nk, mm, margin) {
   const tail = own
     ? [` For one, try ${mm(own[0])} mm: counted about ${n(own[1])} tetrahedra there, within ${n(limit)} even at the safety factor ${mm(margin)}.`,
       ` 그런 실행에는 ${mm(own[0])} mm로 해 보세요: 그 크기에서 사면체를 약 ${nk(own[1])}개로 세며, 안전 배수 ${mm(margin)}을 곱해도 ${nk(limit)}개 안입니다.`]
-    : shared ? [` ${mm(r.suggested_h_mm)} mm serves such a run too.`, ` ${mm(r.suggested_h_mm)} mm는 그런 실행에도 맞습니다.`] : ['', ''];
-  return {en: `${head[0]}${tail[0]}`, ko: `${head[1]}${tail[1]}`, keys: own ? {suggestStructure: own[0]} : {}};
+    : shared ? [` ${mm(r.suggested_h_mm)} mm serves such a run too.`, ` ${mm(r.suggested_h_mm)} mm는 그런 실행에도 맞습니다.`] : null;
+  // version 16 section 21.4: with no size for such a run, the structure's own named tolerance, or the count's where that
+  // one fits structure_limit at the margin too (the server then gives it once); its cost is said once, with the first
+  const mainTol = ok(r.suggested_curve_tolerance_mm) && ok(r.suggested_tolerance_estimate);
+  const ownTol = !tail && ok(r.suggested_structure_curve_tolerance_mm) && ok(r.suggested_structure_tolerance_estimate)
+    ? toleranceTryText(r.suggested_structure_curve_tolerance_mm, r.suggested_structure_tolerance_estimate, limit, margin, {structure: true, cost: !mainTol}) : null;
+  const sharedTol = !tail && !ownTol && mainTol && r.suggested_tolerance_estimate * margin <= limit && !ok(r.suggested_h_mm);
+  const end = tail ?? (ownTol ? ownTol : sharedTol ? [` A curve tolerance of ${mm(r.suggested_curve_tolerance_mm)} mm serves such a run too.`,
+    ` 곡선 허용오차 ${mm(r.suggested_curve_tolerance_mm)} mm는 그런 실행에도 맞습니다.`] : ['', '']);
+  const keys = own ? {suggestStructure: own[0]} : ownTol ? {suggestStructureTolerance: r.suggested_structure_curve_tolerance_mm} : {};
+  return {en: `${head[0]}${end[0]}`, ko: `${head[1]}${end[1]}`, keys};
 }
 
 /**

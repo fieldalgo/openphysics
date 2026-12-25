@@ -4150,6 +4150,52 @@ try {
       lf);
   }
 
+  // ---- CT: a curve tolerance the count route named (version 16 section 21.4): the count's line gives it with its count
+  // and its cost, and Use N mm curve tolerance types it into the field, with no Undo step and nothing meshed. The reply
+  // is the server's count of a small part given the keys NIST CTC-02 rc gets at 58.4 mm (the contract's table) ----
+  {
+    const doc = JSON.parse(await readFile(new URL('../../tests/simcase/cad9_study_bodies_record.json', import.meta.url), 'utf8')).records.two_blocks.document;
+    const ct = {};
+    for (const lang of ['en', 'ko']) {
+      const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
+      tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+      tab.on('pageerror', e => errors.push(String(e)));
+      const meshed = [];
+      tab.on('request', q => { if (/\/api\/model3d\/cad\/(mesh|runs)$/.test(q.url())) meshed.push(q.url()); });
+      await tab.route('**/api/model3d/cad/count', async r => { const res = await r.fetch(); const j = await res.json();
+        Object.assign(j, {estimate: 983717, tetrahedra: 983717, volume_tetrahedra: 40000, whole: true, limit: 900000, structure_limit: 600000,
+          suggested_curve_tolerance_mm: 0.38, suggested_tolerance_estimate: 305016});
+        delete j.suggested_h_mm; delete j.suggested_estimate; delete j.graded_share;
+        await r.fulfill({response: res, json: j}); });
+      await tab.goto(base + `/workspace?fresh=1&lang=${lang}`); await tab.waitForTimeout(800);
+      await tab.setInputFiles('#session-file', {name: 'ct.json', mimeType: 'application/json',
+        buffer: Buffer.from(JSON.stringify({format: 'openphysics-studio-session', version: 1, application: 'model3d', document: doc}))});
+      await tab.waitForSelector('#cad-mesh-count', {timeout: 60000}).catch(() => {}); await tab.waitForTimeout(800);
+      const undoBefore = await tab.evaluate(() => document.getElementById('undo-edit')?.disabled ?? null);
+      await tab.click('#cad-mesh-count').catch(() => {});
+      await tab.waitForSelector('#cad-mesh-count-result[data-verdict]', {timeout: 60000}).catch(() => {}); await tab.waitForTimeout(300);
+      const before = await tab.evaluate(() => ({line: document.getElementById('cad-mesh-count-result')?.textContent ?? '',
+        button: document.getElementById('cad-mesh-count-use-tolerance')?.textContent ?? null,
+        field: document.querySelector('#cad-mesh-form [name=curve-tolerance-mm]')?.value ?? null}));
+      if (lang === 'en') await tab.screenshot({path: join(out, 'ct-tolerance-named.png')});
+      await tab.click('#cad-mesh-count-use-tolerance').catch(() => {}); await tab.waitForTimeout(500);
+      const after = await tab.evaluate(() => ({line: document.getElementById('cad-mesh-count-result')?.textContent ?? '',
+        button: document.getElementById('cad-mesh-count-use-tolerance')?.textContent ?? null,
+        field: document.querySelector('#cad-mesh-form [name=curve-tolerance-mm]')?.value ?? null,
+        undo: document.getElementById('undo-edit')?.disabled ?? null}));
+      ct[lang] = {before, after, undoBefore, meshed: meshed.length};
+      await tab.close();
+    }
+    check('CT a curve tolerance the count named: its count and cost in the line, Use 0.38 mm curve tolerance types it into the field, the count goes stale, no Undo step and nothing meshed, in English and Korean',
+      /A larger curve tolerance helps here: 0\.38 mm counts about 305,016 tetrahedra, within 900,000 even at the safety factor 1\.86\. Curved faces are then divided into chords up to 0\.38 mm off them, so round edges get coarser/.test(ct.en.before.line)
+      && ct.en.before.button === 'Use 0.38 mm curve tolerance' && ct.en.before.field === ''
+      && /곡선 허용오차를 키우면 줄어듭니다: 0\.38 mm에서 사면체를 약 305,016개로 세며/.test(ct.ko.before.line) && /둥근 모서리가 거칠어집니다/.test(ct.ko.before.line)
+      && ct.ko.before.button === '곡선 허용오차 0.38 mm 쓰기'
+      && ['en', 'ko'].every(l => ct[l].after.field === '0.38' && ct[l].after.line === '' && ct[l].after.button === null
+        && ct[l].after.undo === ct[l].undoBefore && ct[l].meshed === 0),
+      ct);
+  }
+
   // ---- SC: a first-order run too stiff on its mesh (version 16 section 20): the thin plate bent at 2 mm says that it bends
   // too little and about how far it really bends, beside the displacement, and Solve at second order sets the study ----
   {

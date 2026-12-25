@@ -87,7 +87,19 @@ export function createCadMeshControls(){
   if(useStructure){useStructure.type='button';useStructure.id='cad-mesh-count-use-structure';
    useStructure.textContent=word(`Use ${counted.suggestStructure} mm for a structural run`,`구조 실행에 ${counted.suggestStructure} mm 쓰기`);
    useStructure.onclick=()=>{input.value=String(counted.suggestStructure);input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));};}
-  const stale=()=>{if(counted||counting){countTicket++;counted=null;counting=false;countLine.textContent='';delete countLine.dataset.verdict;useSize?.remove();useStructure?.remove();
+  // version 16 section 21.4: a curve tolerance the count route named and counted, typed into the tolerance field by a click
+  // as Use X mm types the size: a field of the run's settings, not of the document, so no Undo step; nothing is meshed or
+  // run, and the count goes stale like any changed field
+  const typeTolerance=t=>{if(!v6)return;tol.value=String(t);tol.dispatchEvent(new Event('input',{bubbles:true}));tol.dispatchEvent(new Event('change',{bubbles:true}));};
+  const useTolerance=v6&&counted?.suggestTolerance>0?document.createElement('button'):null;
+  if(useTolerance){useTolerance.type='button';useTolerance.id='cad-mesh-count-use-tolerance';
+   useTolerance.textContent=word(`Use ${counted.suggestTolerance} mm curve tolerance`,`곡선 허용오차 ${counted.suggestTolerance} mm 쓰기`);
+   useTolerance.onclick=()=>typeTolerance(counted.suggestTolerance);}
+  const useStructureTolerance=v6&&counted?.suggestStructureTolerance>0?document.createElement('button'):null;
+  if(useStructureTolerance){useStructureTolerance.type='button';useStructureTolerance.id='cad-mesh-count-use-tolerance-structure';
+   useStructureTolerance.textContent=word(`Use ${counted.suggestStructureTolerance} mm curve tolerance for a structural run`,`구조 실행에 곡선 허용오차 ${counted.suggestStructureTolerance} mm 쓰기`);
+   useStructureTolerance.onclick=()=>typeTolerance(counted.suggestStructureTolerance);}
+  const stale=()=>{if(counted||counting){countTicket++;counted=null;counting=false;countLine.textContent='';delete countLine.dataset.verdict;useSize?.remove();useStructure?.remove();useTolerance?.remove();useStructureTolerance?.remove();
    countButton.disabled=busy;countButton.textContent=word('Count tetrahedra','사면체 세기');}};
   countButton.onclick=async()=>{
    const blocked=meshBlock(doc);
@@ -134,7 +146,7 @@ export function createCadMeshControls(){
     const stopped=e?.code==='CAD_CANCELLED'?cadRefusal({code:e.code,params:e.params},doc):null;error=stopped?word(stopped.en,stopped.ko):e.message;}}
    finally{if(ticket===generation){busy=false;ctx.render();}}
   };
-  form.append(heading,label,...(chosenNote?[chosenNote]:[]),...(v6?[' ',tolLabel]:[]),go,' ',countButton,status,countLine,...(useSize?[useSize]:[]),...(useStructure?[' ',useStructure]:[]));inspector.append(form);
+  form.append(heading,label,...(chosenNote?[chosenNote]:[]),...(v6?[' ',tolLabel]:[]),go,' ',countButton,status,countLine,...(useSize?[useSize]:[]),...(useStructure?[' ',useStructure]:[]),...(useTolerance?[' ',useTolerance]:[]),...(useStructureTolerance?[' ',useStructureTolerance]:[]));inspector.append(form);
   const show=error&&select?refusalFacesButton(errorFaces,select,word):null;if(show){show.id='cad-mesh-refusal-faces';form.append(show);}
   if(!result)return null;
   const {stats,reused}=result;

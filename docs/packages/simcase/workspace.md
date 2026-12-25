@@ -971,8 +971,14 @@ names the first whose count is within the limit even at 1.86 times
 ([section 21.4](cad_document_v16.md#214-a-size-to-try-the-meshers-cap-and-the-memory-refusal)), and **Use N mm**
 types it into the size field. The search stops once the counts have taken 20 s, so on a part whose surfaces take
 longer to sample the refusal comes after one count and names no size. Where curved surfaces set the count, no
-size is named, as a larger size changes little: the line names a larger curve tolerance instead, twice the present
-one, as the element-limit refusal does. *May still exceed* gets the same hint and says that generating the mesh
+size is named, as a larger size changes little: the line names a larger curve tolerance instead. Where the server
+counted one (up to three, in the same 20 s), the line gives that tolerance and its count, and says whether the count
+fits even at 1.86 times or only within the limit, when the mesh may still exceed it, and what a larger tolerance costs:
+curved faces are divided into chords up to that far off them, so round edges get coarser, a hole's or a fillet's radius
+is off by up to that, and a peak stress in a small fillet reads lower. **Use N mm curve tolerance** types it into the
+curve tolerance field, as **Use N mm** types a size: the field is a setting of the run, not of the model, so it is no
+**Undo** step, and nothing is meshed or run until you do. Where the server named none, the line names twice the present
+tolerance, as the element-limit refusal does. *May still exceed* gets the same hint and says that generating the mesh
 tells for sure. The mesher's own refusal after meshing and the memory refusal of a run or an estimate follow the
 same rule, so they no longer say "use a larger size" where only the curve tolerance or a clean-up lowers the count.
 
@@ -981,7 +987,9 @@ Heat and electric runs take larger meshes than a run with a structure
 theirs. A count a little over it says the part is still meshed to see, since the count is a guess, and a mesh over
 the limit is then refused after the meshing time. Where the count, at 1.86 times, passes a structure run's limit,
 the line adds what that means for such a run; it names the size the server found for one, and **Use N mm for a
-structural run** types it in, or says that the size already named serves one too. A mesh with more tetrahedra
+structural run** types it in, or says that the size already named serves one too. Where curved surfaces set the count,
+it names the curve tolerance the server found for such a run, with **Use N mm curve tolerance for a structural run**,
+or says that the tolerance already named serves one too. A mesh with more tetrahedra
 than a structure run takes says under its counts that it serves heat and electric runs only; a structural or
 thermo-structural study on it is refused, the mesh stays kept, and the refusal asks for a larger size for that
 study.
