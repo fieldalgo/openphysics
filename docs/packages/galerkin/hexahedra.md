@@ -148,10 +148,12 @@ limits; a first rule without the limit on thickness had failed on a plate two ce
 
 | Check | Registered | Measured |
 |---|---|---|
-| Time, 12 meshes of 5,415 to 17,955 nodes that take the new factor | none below 0.9 times as fast, median 1.5 | 1.18 to 3.7, median 1.8 |
+| Time, 12 meshes of 5,415 to 17,955 nodes that take the new factor and are not refused by it | none below 0.9 times as fast, median 1.5 | 1.18 to 3.7, median 1.8 |
 | The same up to 7,000 nodes, 3 meshes | none below 0.95 | 1.18 to 1.8 |
 | Peak memory where the former solve factored | at most 1.25 times | at most 0.99 times |
-| Peak memory where it iterated | at most 4,096 MiB | up to 1.45 times, 0.94 GiB at most |
+| Peak memory where it iterated | at most 4,096 MiB | up to 1.8 times (1.96 in the review's meshes); 2.56 GiB at 126,198 unknowns, near the limit |
+| Memory of meshes above that limit, which are iterated as before; not registered | - | 1.06 to 1.09 times, 3 meshes to 201,720 unknowns |
+| Time where the new factor is refused and SuperLU follows, from the independent review; not registered | - | 1.25 times the former in the median, 1.5 at most. It refused 41 of 62 problems made hard on purpose, most with Poisson ratios from 0.4999 on beside moduli 10^4:1 apart |
 | Displacement against the former factor, 213 random problems on each setting (boxes to 300:1, moduli to 10^6.5:1, Poisson ratio to 0.4999) and the meshes above | 1e-9 of the largest | 9.4e-9 (**registered, not met**) |
 | Displacement against the former iteration, 6 meshes | 1e-10 | 3.1e-13 |
 | Backward error against the former iteration's, 2 cubes on each setting | no larger | 3.9e-16 against 2.1e-16 on one (**registered, not met**), the others no larger |
