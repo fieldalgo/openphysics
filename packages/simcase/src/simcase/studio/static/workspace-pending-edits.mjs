@@ -70,9 +70,18 @@ function giveFocus(host,at){
  * put back when that row is shown again, and applied by Run, Save and Export (applyAll). */
 export function keepTyped(host,redraw,rows=null,row=null){
  const typed=typedIn(host),focus=focusOf(host),moved=rows&&rows.shown!==null&&rows.shown!==row;
- if(moved){if(Object.keys(typed).length)rows.typed.set(rows.shown,typed);else rows.typed.delete(rows.shown);}
+ // the text is kept per form, not per row: one form can show on several rows (a laminate's plies on Section and on
+ // each Ply row). The text of the row left is set aside under it, and replaces older text set aside for the same forms
+ if(moved){for(const [r,t] of rows.typed){for(const k of Object.keys(typed))delete t[k];if(!Object.keys(t).length)rows.typed.delete(r);}
+  if(Object.keys(typed).length)rows.typed.set(rows.shown,typed);else rows.typed.delete(rows.shown);}
  redraw();
- if(moved){const back=rows.typed.get(row);if(back){restoreTyped(host,back,{always:true});rows.typed.delete(row);}}
+ if(moved){
+  // every form now shown takes back the text set aside for it, from whichever row it was left on, and that text is
+  // set aside no more (it is on the screen: what is typed or applied there is what counts from now on)
+  const shown=new Set(keys(host).map(([,k])=>k));
+  for(const [r,t] of [...rows.typed]){const back=Object.fromEntries(Object.entries(t).filter(([k])=>shown.has(k)));
+   if(!Object.keys(back).length)continue;restoreTyped(host,back,{always:true});
+   for(const k of Object.keys(back))delete t[k];if(!Object.keys(t).length)rows.typed.delete(r);}}
  else{restoreTyped(host,typed);giveFocus(host,focus);}
  if(rows)rows.shown=row;
 }
