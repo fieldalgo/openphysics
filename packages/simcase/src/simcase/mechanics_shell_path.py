@@ -545,6 +545,10 @@ NOTES = {
     "no_instability": (
         "The path met no unstable state, so highest_stable_load_factor says how far it went and is not a strength.",
         "경로가 불안정한 상태를 만나지 않았으므로 highest_stable_load_factor는 경로가 간 데까지이며 강도가 아닙니다."),
+    "step_not_certain": (
+        "highest_stable_load_factor counts only the states up to {k}: the step to state {next} is not certain, and the shell may have "
+        "jumped there.",
+        "highest_stable_load_factor는 상태 {k}까지만 셉니다. 상태 {next}(으)로 간 걸음이 확실하지 않아 쉘이 그곳에서 뛰어넘었을 수 있습니다."),
     "unstable_before_load": (
         "The shell is unstable at its temperatures before any load, so there is no stable load factor to give.",
         "쉘이 하중을 받기 전, 온도만으로 이미 불안정하므로 안정한 하중 계수를 줄 수 없습니다."),
@@ -697,6 +701,8 @@ class ShellPathRunResult:
         notes = [("elastic", {}), (f"end_{end['stability']}", dict(state=last, count=end["negative_eigenvalue_count"]))]
         if math.isnan(highest):
             notes.append(("unstable_before_load", {}))
+        elif s.unsure_steps and not np.any(np.asarray(s.negative_eigenvalue_count)[:s.unsure_steps[0]] > 0):
+            notes.append(("step_not_certain", dict(k=int(s.unsure_steps[0]) - 1, next=int(s.unsure_steps[0]))))
         elif not np.any(np.asarray(s.negative_eigenvalue_count) > 0) and _force_past_peak(self) is None:
             notes.append(("no_instability", {}))
         peak = _force_past_peak(self)

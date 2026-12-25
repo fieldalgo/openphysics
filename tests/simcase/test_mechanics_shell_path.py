@@ -446,6 +446,8 @@ def test_steps_that_may_have_changed_branch_are_reported(monkeypatch):
     assert set(found) == {"W-PATH-BRANCH-UNSURE"}
     assert "the states 1" in found["W-PATH-BRANCH-UNSURE"].message and "state 2 came back to state 1" in found["W-PATH-BRANCH-UNSURE"].message
     assert result.summary()["unsure_steps"] == [1] and result.summary()["came_back"] == [2, 1]
+    notes = {n["topic"]: n["en"] for n in result.summary()["notes"]}
+    assert "up to 0: the step to state 1 is not certain" in notes["step_not_certain"] and "no_instability" not in notes
 
 
 LOAD = dict(point_forces=tip((0, 0, 1)))
