@@ -477,6 +477,9 @@ pub fn list_reply(imp: &kernel::StepImport, measures: Vec<Option<kernel::BodyMea
             if judged.out_of_time {
                 solid["judged"] = json!(false);
             }
+            // v16 section 4.10: the import's volume check, before the user imports (none measured for a solid the
+            // listing had no time to judge)
+            solid["volume_check"] = if judged.out_of_time { json!({"checked": false, "reason": "stopped"}) } else { volume_check(&b.body) };
             solid
         })
         .collect();
@@ -1310,10 +1313,11 @@ fn volumes(body: &kernel::Body) -> Result<(f64, f64, f64), &'static str> {
     Ok((volume, mesh_volume, area * VOLUME_CHORD_MM))
 }
 
-/// v16 section 4.10: the import's volume check of solid `body`. `{"ratio", "volume_mm3", "mesh_volume_mm3",
-/// "bound_mm3"}`, ratio |V − V_mesh| / (A c) ([`volumes`]), where it can be read; a ratio above 1 is the warning
-/// (`"warning": true`), which leaves the body as it is. `{"checked": false, "reason"}` where it cannot: the body is not
-/// closed ("open"), has no volume ("no_volume") or no display mesh ("no_mesh").
+/// v16 section 4.10: the import's volume check of solid `body`. `{"ratio", "exceeds", "volume_mm3", "mesh_volume_mm3",
+/// "bound_mm3"}`, ratio |V − V_mesh| / (A c) ([`volumes`]), where it can be read; `exceeds` when the ratio is above 1
+/// (equal passes, as in section 4.9), the warning, which leaves the body as it is. `{"checked": false, "reason"}` where it cannot: the body is not
+/// closed ("open"), has no volume ("no_volume") or no display mesh ("no_mesh"); the listing adds "stopped" for a solid
+/// it had no time to judge.
 pub fn volume_check(body: &kernel::Body) -> Value {
     if !matches!(body.open_edge_count(), Ok(0)) {
         return json!({"checked": false, "reason": "open"});
@@ -1321,7 +1325,7 @@ pub fn volume_check(body: &kernel::Body) -> Value {
     match volumes(body) {
         Ok((volume, mesh_volume, bound)) => {
             let ratio = (volume - mesh_volume).abs() / bound;
-            json!({"ratio": ratio, "warning": ratio > 1., "volume_mm3": volume, "mesh_volume_mm3": mesh_volume, "bound_mm3": bound})
+            json!({"ratio": ratio, "exceeds": ratio > 1., "volume_mm3": volume, "mesh_volume_mm3": mesh_volume, "bound_mm3": bound})
         }
         Err(reason) => json!({"checked": false, "reason": reason}),
     }
