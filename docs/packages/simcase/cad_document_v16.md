@@ -10,7 +10,8 @@ the IGES listing and import, the listing's `issues`, per-solid keys and open-she
 opens as an assembly document, and its file can be replaced (sections 4.2 and 4.3). Not built yet: the enclosure
 around an assembly (section 6.1, planned) and the import preview (section 10, planned, Q11). Second-order elements (section 15) are built;
 curved second-order elements (section 17) are built, with the key opt-in, and a
-study's bodies (section 18) is built. Self-weight and a uniform acceleration (section 19) are built. Adding files to an assembly (section 27) and second-order elements in a steady heat run (section 28) are drafts. This page is the contract for stage 8 of Studio CAD, its
+study's bodies (section 18) is built. Self-weight and a uniform acceleration (section 19) are built. Adding files to an assembly (section 27) and second-order elements in a steady heat run (section 28) are drafts. A new structural study
+starts at second order where that fits (section 29, built). This page is the contract for stage 8 of Studio CAD, its
 first round: what a STEP file brings into a model (stage 8b), the operations that prepare an imported or
 built shape for analysis (stage 8c), and the regions an analysis needs beside the parts (stage 8d).
 The parts of section 13 implement it, and
@@ -3214,8 +3215,9 @@ The user guide and Studio say this, and no more:
 
 ## 29. The element order a new study starts with
 
-**Status: draft; nothing here is built.** Section 15.1 leaves a study without `element_order` at first order, and Studio writes new
-studies so. First-order elements bend too little: on 14 public part shapes at a twentieth of their diagonal, of the nine whose second-order
+**Status: built in Studio; the reader, the worker and the server do not change.** The cases of section 29.3 were walked in the browser on
+a small model but for DO3, DO5 and DO10; in DO6 the test gave the run's refusal. Section 15.1 leaves a study without `element_order` at first order, and Studio used to write
+new studies so. First-order elements bend too little: on 14 public part shapes at a twentieth of their diagonal, of the nine whose second-order
 run fitted, seven deflected 12.6 to 41.1 % less at first order than on curved second-order elements, while straight second order was within 2.4 %.
 (The curved run used nearly the same mesh size, so this is a comparison and not a proof of convergence.) A new structural study
 therefore starts at second order where that fits. This is a maintainer decision of 2026-12-25.
@@ -3244,7 +3246,8 @@ therefore starts at second order where that fits. This is a maintainer decision 
    | another refusal (a missing support, a face without a place) | not asked | nothing is chosen |
 
    At order 1 the panel says which one it was, with the refusal's or the estimate's figures: too many elements, too many unknowns, too
-   much memory, a time over the 900 s at which a run is stopped, or a study that order 2 does not solve (a temperature table, several meshes). It
+   much memory, a time over the 900 s at which a run is stopped, or a study that order 2 does not solve. The last comes from the
+   heat (a temperature table, several meshes, section 15.3), so a structural study alone does not meet it today. It
    also says that first-order results can be much too stiff in bending and their stresses too low.
 
    When the first run asks, the page shows that it is estimating, with Stop; the edit comes first, then the run on the edited document. Stop
@@ -3271,7 +3274,7 @@ therefore starts at second order where that fits. This is a maintainer decision 
 | DO1 a new structural study on a small bar | the document holds 2; the estimate and the run are order 2 |
 | DO2 a part whose order 2 is over the unknowns' limit and whose order 1 fits | the first estimate leaves the document without the key; the words name the limit; one Undo gives 2 again, and it is not changed again |
 | DO3 a part over the limit at both | the document stays at 2 and a larger size chooses |
-| DO4 a table of Young's modulus | becomes 1 |
+| DO4 a table of Young's modulus | refused at both orders, since a structural study has no temperature to read it at (`CAD_ELEMENT_ORDER`, then `CAD_MATERIAL_RANGE`): nothing chosen, both refusals shown |
 | DO5 the size is made smaller after the choice, past order 2's limit | refused, the document unchanged, the button there |
 | DO6 a run refused on its mesh | the document unchanged, the button there; the run at order 1 reuses the mesh |
 | DO7 saved before any estimate and opened again, reloaded, or restored from browser recovery | order 2, not chosen again |
