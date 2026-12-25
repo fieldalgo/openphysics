@@ -33,6 +33,8 @@ from simcase import (Document, DocumentError, MeshLimitError, ThermalRunResult,
                      TransientThermalRunResult, check_mesh_limits, has_region_geometry, region_complexity,
                      void_area)
 
+from simcase.resolve import listed_times
+
 from . import thermal_api as common
 from . import transient_thermal_api as transient
 from .bodies import reply_text
@@ -149,7 +151,7 @@ def raw_preflight(raw, kind, limits):
     # The rectangle time checks (transient_thermal_api.preflight), same codes and messages.
     study = raw.get("study")
     time = study.get("time") if isinstance(study, dict) else None
-    times = time.get("values") if isinstance(time, dict) else None
+    times = listed_times(time)
     transient.require(isinstance(times, list) and len(times) >= 2,
                       "study.time must be a tagged array of at least two requested times", code="invalid_document")
     transient.require(len(times) <= transient.MAX_TIMES, "too many requested times", 413, "history_limit_exceeded")

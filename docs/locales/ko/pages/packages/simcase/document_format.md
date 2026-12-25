@@ -114,6 +114,7 @@ python -m simcase.slots --write      # regenerate it (deterministic, sorted)
 |---|---|---|
 | 물리량 문자열 | `"0.25 um"`, `"45 W/(m K)"` | 차원이 있는 스칼라 |
 | 태그 배열 | `{"unit": "s", "values": [0, 0.1, 0.3]}` | 계열(`study.time`, sweep 값). [수분 형식](moisture3d.md#키)은 `study.time`에 `"maximum_step"`도 받습니다 |
+| [단계로 적는 시각](#단계로-적는-연구-시각) | `{"unit": "ms", "start": 0, "stop": 20, "steps": 200}` | 모든 과도 종류의 `study.time` |
 | 물리량 문자열 3개 이하의 짧은 목록 | `["0 um", "0.11 um"]` | 벡터(`position`, `traction`) |
 | 성분 객체 | `{"x": "0 mm"}` | 변위 성분 |
 | 주석 값 | `{"value": "4 J/(m^3 K)", "accept": {"W-MAGNITUDE": "manufactured solution"}}`; 벡터나 배열은 값 전체에 `{"value": ["0 m/s^2", "-0.01 m/s^2"], "accept": {…}}` | 모든 물리량 자리 |
@@ -122,6 +123,22 @@ python -m simcase.slots --write      # regenerate it (deterministic, sorted)
 
 주석 값은 경고를 확인합니다. 경고는 그대로 출력·저장되며 그 이유와 함께 `acknowledged`로
 표시됩니다. 오류는 확인할 수 없습니다.
+
+### 단계로 적는 연구 시각
+
+`study.time`은 `values` 대신 `start`, `stop`, `steps`를 받습니다. `steps`는 시각의 수가 아니라 고른 단계의 수입니다. 0에서 20 ms까지
+200단계는 양 끝을 포함해 **시각 201개**이고, 로그에도 그렇게 적힙니다. 네 키가 모두 필요합니다.
+
+- **시각**은 start + (stop − start) k / steps를 정확히 셈해 한 번만 반올림한 값입니다. 같은 십진 시각을 `values`에 나열한 것과 비트까지 같고,
+  결과도 같습니다.
+- **저장 파일:** `model.json`은 문서를 적은 그대로 둡니다. 해석한 문서, 저장된 `time`, 요약에는 `values`로 적었을 때처럼 시각 목록이 들어갑니다.
+- **거부:** 이 키들과 함께 적은 `values`(`E-CONTRACT`), 빠진 키(`E-KEY-MISSING`, 단위는 `E-UNIT-MISSING`), 다른 키(`E-KEY-UNKNOWN`),
+  정수가 아닌 `steps`나 단위 없는 수가 아닌 `start`와 `stop`(`E-VALUE-FORM`), `start`보다 늦지 않은 `stop`과 1,000,000을 넘는
+  단계(`E-DOMAIN`). 종류마다 둔 시각 수의 한도도 그대로 적용됩니다.
+- [수분 형식](moisture3d.md#키)의 `maximum_step`은 `values` 옆에서처럼 이 키들 옆에도 씁니다. sweep 값(`study.values`)은 목록으로 적습니다.
+- 이 형태가 생기기 전의 simcase는 이런 문서를 거부합니다(`study.time`의 `E-VALUE-FORM`).
+- Studio는 이런 문서를 열고 검사하고 실행하며, 시각을 바꾸기 전까지는 적은 그대로 저장합니다. 시각을 고치는 편집기는 `values`로
+  적습니다.
 
 ## 형상: 세 형태, 각각 `length_unit` 하나
 

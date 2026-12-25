@@ -13,7 +13,7 @@
 //   - The heat source window: always, or on from t_on to t_off (both study times). It is set on a heat
 //     source node; every heat source shares the one window the engine takes.
 
-import {writtenNumber} from './workspace-number.mjs';
+import {writtenNumber,listedTimes} from './workspace-number.mjs';
 export const STEADY='thermal.steady3d';
 import {isMoistureKind,storedTimesWords} from './workspace-model3d-moisture.mjs';
 import {unitsOf,inSi} from './workspace-units.mjs';
@@ -53,7 +53,7 @@ export const isTransient=doc=>studyKind(doc)==='transient';
 /** The study times in seconds (numbers), or [] when the document has none (or a unit the check refuses). */
 export function timesOf(doc){
  const t=doc?.study?.time;
- if(isObject(t)&&Array.isArray(t.values)&&Object.hasOwn(SECONDS,t.unit))return t.values.map(v=>inSeconds(Number(v),t.unit));
+ if(isObject(t)&&Object.hasOwn(SECONDS,t.unit))return listedTimes(t).map(v=>inSeconds(Number(v),t.unit));
  return [];
 }
 /** The display unit of a list of times: the largest of s, ms, µs, ns in which the last time is at least 1. */
@@ -142,7 +142,7 @@ export function setTimesRange(doc,startRaw,stopRaw,stepsRaw){
 export function unevenTimesText(doc){
  const t=timesOf(doc),end=t.at(-1);
  if(t.length<3||t.every((v,k)=>Math.abs(v-(t[0]+(end-t[0])*k/(t.length-1)))<=1e-9*Math.abs(end)))return '';
- return doc.study.time.values.map(v=>`${v} ${doc.study.time.unit}`).join(', ');
+ return listedTimes(doc.study.time).map(v=>`${v} ${doc.study.time.unit}`).join(', ');
 }
 /** Set the times from a list: times separated by commas or spaces, each with or without a unit. */
 export function setTimesList(doc,raw){
@@ -215,7 +215,7 @@ export function setSourceWindow(doc,onRaw,offRaw){
  for(const [side,t] of [['on',on],['off',off]])
   if(times.length&&!times.includes(t))fail(`Heat source 1 turns ${side} at ${showTime(t,times)}, which is not a study time; add it to the times.`);
  // as the document writes that time: the engine compares the exact values, and seconds of a third of a minute are rounded
- const own=t=>{const s=out.study?.time,k=times.indexOf(t);return k<0?`${t} s`:`${s.values[k]} ${s.unit}`;};
+ const own=t=>{const s=out.study?.time,k=times.indexOf(t);return k<0?`${t} s`:`${listedTimes(s)[k]} ${s.unit}`;};
  h.heat_source_window=[own(on),own(off)];
  return out;
 }

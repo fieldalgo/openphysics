@@ -13,7 +13,7 @@
 // order, and the element size or the subdivision count. A tensor permeability (a tagged array {unit, values: [k_xx,
 // k_yy, k_xy]}), a time table and gravity are shown and kept as written; the page does not edit them. The unit spellings accepted are the reader's
 // own (each is checked against Document.validate by the tests).
-import {writtenNumber,componentsOf} from './workspace-number.mjs';
+import {writtenNumber,componentsOf,listedTimes} from './workspace-number.mjs';
 
 export const ID='porous2d';
 export const DARCY='flow.darcy2d',TRANSIENT='flow.darcy_transient2d',BIOT='mechanics.poroelasticity2d';
@@ -193,8 +193,8 @@ export function setStudyTimes(doc,end,steps){
 }
 /** The study's times when they are even: {end, steps}; otherwise null. */
 export function evenTimes(doc){
- const t=doc?.study?.time;if(!t||!Array.isArray(t.values)||t.values.length<2)return null;
- const v=t.values,dt=(v.at(-1)-v[0])/(v.length-1);
+ const t=doc?.study?.time,v=listedTimes(t);if(v.length<2)return null;
+ const dt=(v.at(-1)-v[0])/(v.length-1);
  if(v[0]!==0||!v.every((x,i)=>Math.abs(x-i*dt)<=1e-9*Math.abs(v.at(-1))))return null;
  return {end:`${v.at(-1)} ${t.unit}`,steps:v.length-1};
 }
@@ -264,7 +264,7 @@ export function treeRows(doc,refusal=null,record=null){
  if(isTransient(e)){
   rows.push(['initial',W.initial,String(e.initial_pore_pressure??'0 Pa')+mark(`physics.${name}.initial_pore_pressure`)]);
   rows.push(['integration',W.integration,W[e.time_integration??'bdf2']??e.time_integration]);
-  const t=doc.study?.time?.values??[],even=evenTimes(doc);
+  const t=listedTimes(doc.study?.time),even=evenTimes(doc);
   rows.push(['times',W.times,(t.length?`${t.length} times, ${t[0]} to ${t.at(-1)} ${doc.study.time.unit}${even?'':` (${W.uneven})`}`:'—')+mark('study')]);
  }
  if(!isBiot(e))rows.push(['element_order',W.element_order,`P${e.element_order??1}`]);

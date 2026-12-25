@@ -125,6 +125,8 @@ def _authored(doc, path, unit=''):
     if isinstance(value, dict) and 'value' in value:
         value = value['value']
     if isinstance(value, dict) and 'unit' in value:
+        if 'steps' in value:                            # study.time by steps
+            return f"{value['start']} to {value['stop']} {value['unit']} in {value['steps']} steps"
         return f"[{', '.join(str(v) for v in value['values'])}] {value['unit']}"
     return value if isinstance(value, str) else f'{value} {unit}'.strip()
 

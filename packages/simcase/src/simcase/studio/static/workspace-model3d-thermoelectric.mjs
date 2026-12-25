@@ -12,6 +12,7 @@
 //     say which side is meant to be cold, so they are in neither the summary nor the record (performance).
 //   - Every word is in STRINGS, in English and Korean with the same keys. An element carries its English text and its
 //     Korean in data-cad-ko, which the page's language switch reads (workspace-cad-language.mjs).
+import {listedTimes} from './workspace-number.mjs';
 import {showTime} from './workspace-model3d-transient.mjs';
 import {frameSurface,keptFrame,lineGraph,tmaxSeries,heatRateSeries} from './workspace-model3d-time.mjs';
 import {perTriangle} from './workspace-model3d-fields.mjs';
@@ -152,8 +153,8 @@ export function thermoRows(doc,check=null,failure=null){
 }
 /** The tree's study row: {label, labelKo, note, noteKo}. */
 export function thermoStudyRow(doc){
- const p=thermoOf(doc),t=doc.study?.time?.values,label=both(w=>`${w===STRINGS.en?'Study 1':'해석 1'} · ${p.type===THERMO_STEADY?w.steady:w.transient}`);
- const note=Array.isArray(t)?both(w=>w===STRINGS.en?`${t.length} times`:`시각 ${t.length}개`):{en:'',ko:''};
+ const p=thermoOf(doc),t=listedTimes(doc.study?.time),label=both(w=>`${w===STRINGS.en?'Study 1':'해석 1'} · ${p.type===THERMO_STEADY?w.steady:w.transient}`);
+ const note=t.length?both(w=>w===STRINGS.en?`${t.length} times`:`시각 ${t.length}개`):{en:'',ko:''};
  return {label:label.en,labelKo:label.ko,note:note.en,noteKo:note.ko};
 }
 
@@ -184,7 +185,7 @@ export function inputRows(doc){
   else if(key==='convection')for(const [face,c] of Object.entries(v))rows.push([both(w=>`${w[key]} · ${face}`),both(()=>`${c.heat_transfer_coefficient}, ${c.ambient_temperature}`)]);
   else if(isObject(v)&&key!=='iteration')for(const [face,q] of Object.entries(v))rows.push([both(w=>`${w[key]} · ${face}`),both(()=>String(q))]);
   else rows.push([both(w=>w[key]),both(()=>isObject(v)?Object.values(v).join(', '):String(v))]);}
- const t=doc.study?.time;if(Array.isArray(t?.values))rows.push([both(w=>w.times),both(()=>`${t.values.length}: ${t.values[0]}–${t.values.at(-1)} ${t.unit}`)]);
+ const t=listedTimes(doc.study?.time);if(t.length)rows.push([both(w=>w.times),both(()=>`${t.length}: ${t[0]}–${t.at(-1)} ${doc.study.time.unit}`)]);
  return rows;
 }
 export function materialRows(doc){

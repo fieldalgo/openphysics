@@ -53,7 +53,7 @@ exactly to metres. `depth` is `null` (per metre of depth) or a length, which add
 | inward_heat_flux | Optional side-to-signed-constant mapping, W/m^2, positive into the body; its presence selects the boundary layout |
 | convection | Optional side-to-object mapping with exactly heat_transfer_coefficient (h >= 0) and ambient_temperature (above 0 K); its presence selects the boundary layout |
 | study | Only type="transient" and time |
-| study.time | A tagged array such as `{"unit": "s", "values": [0, 0.1, 0.3]}`: at least two nonnegative times, strictly increasing; nonzero start allowed |
+| study.time | A tagged array such as `{"unit": "s", "values": [0, 0.1, 0.3]}`: at least two nonnegative times, strictly increasing; nonzero start allowed. Or [by steps](document_format.md#study-times-by-steps) |
 | results | Boolean save_fields and plots; defaults true and false; plots=true rejected |
 
 Unknown keys (with "did you mean" and the new name of a format 0.2 key), bool-as-number,

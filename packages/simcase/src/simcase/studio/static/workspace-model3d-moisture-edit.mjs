@@ -11,7 +11,7 @@
 // own keys only: keys this page does not know stay as the file has them. Orthotropic records and material axes are
 // workspace-model3d-directions.mjs's.
 // workspace-model3d-wave.mjs adds and removes the kinds. The words are in STRINGS (English and Korean, equal keys).
-import {writtenNumber} from './workspace-number.mjs';
+import {writtenNumber,listedTimes} from './workspace-number.mjs';
 import {usedMaterials} from './workspace-model3d-wave.mjs';
 import {MOISTURE,HYGROTHERMAL,isMoistureKind,moistureName} from './workspace-model3d-moisture.mjs';
 import {threeValues,shownValue as text,keepDirections,removeAxes} from './workspace-model3d-directions.mjs';
@@ -212,7 +212,8 @@ function withTimes(doc,unit,values){
  for(let i=1;i<values.length;i++)if(!(values[i]>values[i-1]))fail(`Stored times must increase; ${values[i]} ${unit} comes after ${values[i-1]} ${unit}.`);
  const {out}=withEntry(doc,'stored times');
  const study=isObject(out.study)&&out.study.type==='transient'?out.study:{type:'transient'};
- study.time={...(isObject(study.time)?study.time:{}),unit,values};
+ const {start:_a,stop:_b,steps:_n,...beside}=isObject(study.time)?study.time:{};         // times by steps become the new list
+ study.time={...beside,unit,values};
  out.study=study;return out;
 }
 /** Stored times from a range: from, to and a whole number of equal steps. A time without a unit takes the other's. */
@@ -364,7 +365,7 @@ export function moisturePage(doc,selection,{field,esc,words:T,what='',refused=''
     record(n)+`</fieldset>`;}).join('')+axes(null):`<p>${esc(W.no_materials)}</p>`);
  }
  if(selection==='wave:study'||selection==='study'){
-  const t=isObject(doc.study?.time)?doc.study.time:{},v=Array.isArray(t.values)?t.values:[],u=t.unit??'h';
+  const t=isObject(doc.study?.time)?doc.study.time:{},v=listedTimes(t),u=t.unit??'h';
   return head(W.times)+`<form class="m3-heat-add" data-m3-moisture-times><fieldset><legend>${esc(W.times)}</legend>`+
    `<label>${esc(W.from)} <input name="from" value="${esc(v.length?`${v[0]} ${u}`:'0 h')}" spellcheck="false"></label><label>${esc(W.to)} <input name="to" value="${esc(v.length?`${v.at(-1)} ${u}`:'')}" placeholder="168 h" spellcheck="false"></label>`+
    `<label>${esc(W.in_word)} <input name="steps" value="${v.length>1?v.length-1:7}" inputmode="numeric"> ${esc(W.steps_word)}</label><button type="submit">${esc(W.set_range)}</button></fieldset></form>`+

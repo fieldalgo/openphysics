@@ -121,6 +121,7 @@ Then the requirements (`E-KEY-MISSING` at the missing path) and the defaults bel
 |---|---|---|
 | quantity string | `"0.25 um"`, `"45 W/(m K)"` | every dimensional scalar |
 | tagged array | `{"unit": "s", "values": [0, 0.1, 0.3]}` | series (`study.time`, swept values); the [moisture types](moisture3d.md#keys) also take `"maximum_step"` in `study.time` |
+| [times by steps](#study-times-by-steps) | `{"unit": "ms", "start": 0, "stop": 20, "steps": 200}` | `study.time` of every transient type |
 | short list of at most 3 quantity strings | `["0 um", "0.11 um"]` | vectors (`position`, `traction`) |
 | component object | `{"x": "0 mm"}` | displacement components |
 | annotated value | `{"value": "4 J/(m^3 K)", "accept": {"W-MAGNITUDE": "manufactured solution"}}`; for a vector or an array around the whole value, `{"value": ["0 m/s^2", "-0.01 m/s^2"], "accept": {…}}` | any quantity slot |
@@ -129,6 +130,24 @@ Then the requirements (`E-KEY-MISSING` at the missing path) and the defaults bel
 
 An annotated value acknowledges a warning: it is still printed and stored, marked
 `acknowledged` with its reason. Errors cannot be acknowledged.
+
+### Study times by steps
+
+`study.time` takes `start`, `stop` and `steps` in place of `values`. `steps` is the number of equal steps, not of times: 200 steps
+from 0 to 20 ms are **201 times**, with both ends, and the log says so. All four keys are required.
+
+- **The instants** are start + (stop − start) k / steps, formed exactly and rounded once. They are bit for bit those of the same decimal
+  times written out in `values`, so the results are too.
+- **Saved files:** `model.json` keeps the document as written. The resolved document, the saved `time` and the summary hold the list of
+  times, as with `values`.
+- **Refused:** `values` beside these keys (`E-CONTRACT`), a missing key (`E-KEY-MISSING`; the unit `E-UNIT-MISSING`), another key
+  (`E-KEY-UNKNOWN`), `steps` that is not an integer or `start` and `stop` that are not bare numbers (`E-VALUE-FORM`), a `stop` not later than
+  `start` and more than 1,000,000 steps (`E-DOMAIN`). A type's own limit on the number of times still applies.
+- `maximum_step` of the [moisture types](moisture3d.md#keys) stands beside these keys as beside `values`. Swept values (`study.values`)
+  are a list.
+- Versions of simcase before this form refuse such a document (`E-VALUE-FORM` at `study.time`).
+- Studio opens, checks and runs such a document, and saves it as written until its times are changed: its editors of the times write
+  `values`.
 
 ## Geometry: three forms, one `length_unit` each
 
