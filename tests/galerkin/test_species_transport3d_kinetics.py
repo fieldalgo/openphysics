@@ -116,9 +116,13 @@ def test_s9_a_drifted_level_is_not_reported_as_converged(monkeypatch):
 
 @pytest.mark.parametrize("transient", [False, True])
 def test_s9_a_nan_source_is_refused(transient):
+    """As in 2D: steady, the stopping measure refuses it; in a transient run the time-data probe (the 2D engine's
+    refinements, since 2026-12-25) reads the source first and refuses it by name and time."""
     nan_source = {"B": lambda points, time: np.full(points.shape[:-1], np.nan)}
     extra = dict(time=[0.0, 1.0], initial_concentration={"A": 0.0, "B": 0.0}) if transient else {}
-    with pytest.raises(st.SpeciesTransportConvergenceError, match="not finite"):
+    refusal = (ValueError, r"species_source_density\['B'\] is not finite at t = ") if transient else \
+        (st.SpeciesTransportConvergenceError, "not finite")
+    with pytest.raises(refusal[0], match=refusal[1]):
         st3.solve_species_transport_3d(small(), species=species("A", "B"),
                                        prescribed_concentration={"x0": {"A": 1.0, "B": 0.0}},
                                        species_source_density=nan_source, **extra)
