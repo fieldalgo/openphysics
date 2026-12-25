@@ -78,7 +78,10 @@ For the modified vector potential `A` (`E = -dA/dt - sum_k V_k grad phi0_k`):
   use two for a current step, see [A current step](#a-current-step)). `dA/dt` in `E`, the currents,
   the loss and the coil voltages is the scheme's own difference quotient. Each distinct step coefficient is factorized
   once (sparse LU), which gives two factorizations at most; the backward-Euler one is released before
-  BDF2's is built, so one is held at a time.
+  BDF2's is built, so one is held at a time. On meshes large enough for the nested-dissection order below, one or two
+  backward-Euler steps before BDF2 make no factorization: BDF2's is made first and preconditions conjugate gradients on
+  `K + M / dt`, whose eigenvalues then lie between 2/3 and 1 on any mesh. The backward error is at most twice that of a direct
+  solve with BDF2's matrix, or the step gets its own factorization. A document with 230,504 unknowns and 20 steps took 252 s instead of 413–423 s.
 - **Factorization order.** Without circuit rows (no conductor driven by a current, no coil driven by a voltage) the step
   matrix and the Newton matrix of saturable iron are symmetric. From a certain mesh size on (about 5 cells through the
   thinnest direction and 100 in the section of the two shorter ones, a cube of 10 cells a side; the cells are counted along each
