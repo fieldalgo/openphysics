@@ -66,6 +66,7 @@
   "tests/simcase/test_studio_cad_iges.py",
   "tests/simcase/test_studio_cad_import_cache.py",
   "tests/simcase/test_studio_cad_import_extent.py",
+  "tests/simcase/test_studio_cad_import_volume.py",
   "tests/simcase/test_studio_cad_imported_solve.py",
   "tests/simcase/test_studio_cad_kept_time.py",
   "tests/simcase/test_studio_cad_late_plane.py",

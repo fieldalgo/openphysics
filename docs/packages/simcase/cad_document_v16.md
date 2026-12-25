@@ -617,6 +617,46 @@ result of that document says so.
 - **A repair first.** A `repair` (section 5.1) may still follow the import; the key accepts only what the file's
   solid fails as read.
 
+### 4.10 The import's volume check (stage 14, a warning)
+
+**Status: built in the worker and the listing; Studio's wording of the warning is not yet in this version.** Every imported solid is checked once more, as the import gives it (before any repair, defeature or
+region feature, so a later one does not change it): its
+kernel volume V against the signed volume V_mesh of its display mesh at chord c = 0.01 mm (every shell's triangles, a
+void's negative), against that mesh's area A, as section 4.9 checks an accepted solid. Every display triangle lies
+within c of its surface, so a sound solid has |V − V_mesh| ≤ A · c whatever its size or unit; the threshold is that
+bound, not a number fitted to files. A ratio r = |V − V_mesh| / (A · c) above 1 is a **warning**, never a refusal: the
+body opens as the file gives it, geometry and record unchanged; no warning code is added, Studio words it from these
+numbers. The import's entry in the reply's body (`bodies[k].import`) gains `"volume_check"`, its last key, and each
+solid of the listing (`--step-list`, `--iges-list`) the same key, so the user is warned before importing:
+
+- measured: `{"ratio", "exceeds", "volume_mm3", "mesh_volume_mm3", "bound_mm3"}`, `exceeds` true when r > 1 (r = 1
+  passes, as in section 4.9);
+- not measured: `{"checked": false, "reason"}`, `reason` `"open"` (the solid is not closed, as an import a `repair`
+  takes over), `"no_volume"` (no positive volume to read), `"no_mesh"` (no display mesh) or, in the listing only,
+  `"stopped"` (a solid the listing had no time to judge, section 4.4). It is never left out.
+
+For a solid accepted under section 4.9 the numbers are meant to be those of the listing's `acceptable`, one measure of
+the same mesh; no test checks this yet, as no file in the repository is accepted. On NIST FTC-11 (AP242 edition 2),
+outside the repository, the accepted import gave r 0.0865 (5135.041 against 5130.306 mm³, bound 54.71 mm³), and its
+body and PLC at h 14 mm were byte for byte those of the worker without the check. A replay's PLC is the same with the check as without (NIST CTC-01 `rd` and FTC-11 `rb`, compared byte for byte).
+
+What it finds is a face off its own edges that the kernel's tests let through, the case of WR5: the 10 mm cube with
+its top plane 0.15 mm above its edges and an accuracy of 0.005 mm in its file passes every test, its kernel volume
+1015 mm³ and its display, which follows the edges, 1000 mm³, r = 2.5. Its sensitivity is in absolute terms: a face of
+area a lifted by g changes V by about a · g, so it is found when a · g > A · c; a small face slightly off on a large part
+can pass. A solid accepted under section 4.9 has passed this bound already, so it never warns here. Measured before it
+was built, with the worker of main `f9f85c7f9`: 132 closed solids of the 49 NIST files, 40
+controls and 96 IGES twins, largest r 0.092 (NIST FTC-11 `rb`), median 0.013, one above 1 (WR5); the check took at
+most 0.20 s for one solid. With this version, on CTC-01 `rd`, CTC-05 `rd` and FTC-11 `rb`: r 0.021, 0.0014 and
+0.092; their replay times best of three 1.70 → 1.65 s, 3.91 → 4.78 s and 0.58 → 0.61 s, for meshing 2.23 →
+2.55 s, 6.22 → 6.30 s and 0.99 → 0.94 s, and their listings 1.71 → 2.08 s and 4.11 → 5.08 s (CTC-01, CTC-05). Those whole-request differences are within the
+run-to-run spread of about 0.5 s; measured inside the worker, the check is one display mesh at c and one volume (0.003
+to 0.005 s). In a replay that mesh is the display mesh, which the kernel keeps by record, so the reply's display mesh
+then takes 0.002 s instead of 0.17 s (CTC-05) and the check adds next to nothing. The listing has no display mesh, so
+there it costs that mesh: 0.16 s on CTC-05 and 0.07 s on CTC-01 measured inside the worker; median of five against the
+worker without the check, CTC-04 AP203 1.05 → 1.65 s, CTC-02 `rc` 2.17 → 2.88 s and CTC-04 `rd` 1.48 → 1.85 s. The
+check adds up to 0.7 s to a listing of the public files, and none was made cheaper.
+
 ## 5. Clean-up features (stage 8c)
 
 Each feature below edits one body of the part (`body`, `CAD_ID_UNKNOWN` at `/commands/<i>/body`
