@@ -105,6 +105,11 @@ names Newton; a steep van Genuchten soil names `air_entry_head`; a closed body s
   residual, shared equally among the tags that prescribe the node.
 - **Stopping rule, floor, halving, seepage switching, continuation, the free-drainage default guess:** the 2D
   engine's, with `A` summed over tetrahedra and the same constants. They are the 2D module's code.
+- **The near-saturation step** (registered, see [below](#the-near-saturation-step)): the 2D engine's map of Newton's
+  step, by its rule on the tetrahedra. In a van Genuchten-Mualem soil with `n < 2` and no air entry, a steady solve
+  takes it first and then the step in `h`, from each start. A time step takes it only where it has failed in `h` at
+  the last halving, so a run that completed before is unchanged bit for bit. A run that would be refused halves its
+  failing step to the last depth first, and `iterations` counts the attempt that converged.
 - **Monotonicity.** On `box_mesh` (Kuhn) meshes the stiffness is a 7-point M-matrix for any spacings. With lumped
   storage the 2D argument holds for the interior and storage terms; the free-drainage face term puts a neighbour's
   `K` into a row with a positive derivative and is outside the argument (gate MON2).
@@ -187,6 +192,28 @@ gate). N1 and PH at n = 16 did not need to move.
 **The 2 × 2 column** (amendment 1, reported, no gate): front 50.3351 cm, top inflow 4.09389 cm, M1
 7.1e-14.
 
+### The near-saturation step
+
+Registered before the code, with one amendment (40 bodies on irregular tetrahedra, and the time to a refusal
+reported). Before the change, the 3D engine stepped in `h` only, and the G2 columns of 2D stalled in 3D as well:
+clay, clay loam, silt loam and loam on a 1 × 1 × 20 Kuhn column at 0.9 `K_s` were refused (head updates of 189 m to
+2e3 m). Measured on the default, Haswell and Sandybridge kernels (`tests/galerkin/test_richards3d_near_saturation.py`).
+
+| Gate | Check | Bound | Measured | Verdict |
+|---|---|---|---|---|
+| N1 | clay, clay loam and silt loam columns at 0.9 `K_s`; loam | `h*` within 1e-10 m; loam refused with the advice | 1.1e-14, 3.6e-16 and 1.9e-15 m in 17, 20 and 22 iterations; loam refused | met |
+| N2 | those three under 200 flux changes of 6e-16 k m/s | every run solves; largest iteration count ≤ smallest + 5; heads within 1e-12 m | all solve in 17, 20 and 22 iterations each; head spread 1.4e-19, 2.0e-10 and 8.6e-10 m | **registered, not met** (the head clause) |
+| N3 | 280 seeded steady bodies (240 on Kuhn meshes, 40 with interior nodes moved by up to 0.2 h), with and without the map | none lost; heads within 1e-9 m; refusal texts identical | 252 solve against 234–235; none lost; at most 1.2e-13 m; identical | met |
+| N4 | the 94 earlier 3D gates; 60 seeded transient bodies, 6 steps, 5 halvings | unchanged; bit for bit where they completed | 94 pass; 53 complete, all bit for bit; 7 refused by both, none at another time; the largest time ratio to a refusal 1.25–1.84 (reported) | met |
+| N5 | the 2D G13 cases under 20 flux changes each | still solve | 6 iterations each | met |
+| NI | (a) the 3D map off; (b) the plain fallback removed; (c) the 3D retry at the last halving removed | (a) N1 fails; (b) N3 loses a body; (c) a probe transient that the retry completes is refused | (a) 3 of 4 N1 tests fail; (b) body 201 lost, two refusal texts differ; (c) clay from −3 m on 1 × 1 × 40 and × 80 with 200 steps: refused (they complete with it, 274 and 221 substeps) | met |
+
+N2's head clause compared heads at fluxes up to 1.2e-13 m/s apart, and the exact head moves with the flux: `h*` itself
+moves by 1.99287e-10 and 8.55231e-10 m over the clay loam and silt loam changes, the solved spreads by 1.99286e-10 and
+8.55232e-10 m. The clause is registered, not met. Post hoc, every head is within 3.8e-15 m of its own `h*`, and the
+test asserts that within N1's 1e-10 m. Next action: not registered; N2's iteration clause carries the rounding
+question.
+
 ### Fault injections
 
 Each fault is put into a scratch copy of the engine (`richards3d_cases.injected`, a text replacement of the module
@@ -218,9 +245,8 @@ Measured on one thread (one other process sharing the machine): TRS n = 16 2.2 s
 - Everything the 2D page lists for the soils and the scheme: arithmetic-mean `K` (dry fronts run fast on coarse
   meshes), backward Euler only, for `n < 2` `dK/dh` unbounded at saturation (`air_entry_head` is the remedy), front
   resolution not judged, forced fluxes (no ponding).
-- The 2D engine's [near-saturation step](richards.md#the-near-saturation-step) is not taken here: Newton steps in `h`
-  only, so a steady solve whose front passes through heads at 0 to rounding in a soil with `n < 2` can stall as the
-  2D one did. Taking it is not gated in 3D.
+- The near-saturation step is gated on columns and boxes of Kuhn meshes and on 40 perturbed ones, steady and
+  transient with fluxes, heads and seepage; the loam column at 0.9 `K_s` stays refused, as in 2D.
 - Monotonicity is argued on Kuhn meshes and gated by MON and MON2; mesher meshes with obtuse dihedral angles can
   overshoot. TRSj (every interior node moved by up to 0.2 cell) converges at order 1.74; meshes far from Kuhn are not gated.
 - Box-edge nodes of a Kuhn mesh have 2 : 1 lumped masses and face weights: a column is not exactly 1D and a layer
