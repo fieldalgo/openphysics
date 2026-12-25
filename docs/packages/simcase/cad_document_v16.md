@@ -10,7 +10,7 @@ the IGES listing and import, the listing's `issues`, per-solid keys and open-she
 opens as an assembly document, and its file can be replaced (sections 4.2 and 4.3). Not built yet: the enclosure
 around an assembly (section 6.1, planned) and the import preview (section 10, planned, Q11). Second-order elements (section 15) are built;
 curved second-order elements (section 17) are built, with the key opt-in, and a
-study's bodies (section 18) is built. Self-weight and a uniform acceleration (section 19) are built. This page is the contract for stage 8 of Studio CAD, its
+study's bodies (section 18) is built. Self-weight and a uniform acceleration (section 19) are built. Adding files to an assembly (section 26) is a draft. This page is the contract for stage 8 of Studio CAD, its
 first round: what a STEP file brings into a model (stage 8b), the operations that prepare an imported or
 built shape for analysis (stage 8c), and the regions an analysis needs beside the parts (stage 8d).
 The parts of section 13 implement it, and
@@ -2836,3 +2836,120 @@ count says its factorization is cheap and fits.
   the limit stands for a factorization of about 11 GB. The first runs that converged took 307 to 1,183 iterations;
   at iteration 300 those that did not converge were foreseen at 1.6 to 21 times half their limit, those that
   converged at 0.16 to 0.67 times.
+
+## 26. Adding files to an assembly
+
+**Status: draft, not built.** The user decided on 2026-12-25 that separately saved STEP and IGES files can be brought
+into one assembly. This section is the contract for that. It adds no key, no command and no version: the document
+it produces is a version 16 assembly that today's readers take. The work is Studio's editing; section 26.4 says why
+the worker and the server need nothing new.
+
+### 26.1 What it builds on
+
+- The listing (`--step-list`, `--iges-list`) and its `tree` (section 4.2.1), and Studio's assembly built from it
+  (section 4.2.2), with unplaced imports (section 4.2.3).
+- An assembly's own `files`, each held once, which any part definition's import may name (section 4.2.4).
+- Version 13's editing: `makeCadAssembly`, `insertCadPart`, `addCadInstance`, `setCadPlacement` and the constraints
+  (version 13 sections 5 and 8).
+- The replay of an assembly gives each part definition the files it names from either place (section 4.2.4), and the
+  server's time limit counts each file once.
+
+### 26.2 Adding a file to an assembly
+
+`addCadFile(doc, {name, text, listing, solids})` returns `{doc, parts, instances}`: the new part definitions' and
+instances' IDs, in document order. `listing` is the file's listing reply; `solids` the solids the user chose where
+the file has no tree, as the part import chooses them (`null` where it has one). One call is one history entry.
+
+- **The file.** It joins the assembly's `files` once. When the document already holds a file with the same SHA-256
+  (version 7 section 3), whether in the assembly's `files` or a part definition's, no file is added: the existing file
+  is used, and one held by a part definition moves to the assembly's `files` in the same entry, its ID kept, so that
+  every part definition can name it (section 4.2.4).
+- **A file with a tree** (`tree` not `null`): section 4.2.2's construction, with its part definitions appended after
+  the existing ones and its instances after the existing instances. Each instance has `source` and is placed where
+  the file places it.
+- **A file without a tree**: the chosen solids become one part definition named after the file (section 4.2.2's
+  rule for names), with one placed import per solid (no `unplaced`) and one instance at the identity, so that they
+  stay where the file draws them, as section 4.2.2 places the solids outside every product.
+- **Constraints.** Each new instance gets one `fixed` constraint, as section 4.2.2 does, so the assembly stays
+  determined and runs. The user deletes it to place the part by mates. Without any constraint on an instance a run
+  is refused with `CAD_ASSEMBLY_CONSTRAINTS` (version 13 section 5): its `params.free` lists the instance with 6
+  degrees of freedom, 3 translations and 3 turns, and Studio says which part can still move (Q26.1).
+- **The same file again.** For a product the document already reads from that file (the same file, `item`,
+  `occurrence` and `unplaced` in a part definition's imports, in the same order), no part definition is made: its
+  new occurrences become instances of the existing part definition. A file without a tree whose chosen solids are
+  exactly an existing part definition's placed imports gives a second instance of it. The new instances stand
+  where the file places them, on the earlier ones: the notice says so, and a run refuses the pair as interference
+  (`CAD_MESH_UNSUPPORTED` `overlap`, version 13 section 7) until one is moved (`setCadPlacement`) or mated (Q26.3).
+- **Units.** The assembly's `unit` stays. Placements are converted from the listing's millimetres by one division
+  (section 4.2.2), and each solid is read at its own stated unit (section 4.7), so a file in inches added to an
+  assembly in millimetres keeps its true size and place.
+- **Physics.** The new bodies have no body entries (no material), as a new import. The contact notice of version 13
+  section 7 lists the pairs that appear after the next replay, bonded by default.
+- **Refusals**, before any part is read; the document stays as it was. In this order, the first that applies:
+
+  | Code and reason | When | `params` |
+  |---|---|---|
+  | `CAD_IMPORT` `placement` | an occurrence mirrors or scales, as section 4.2.2 | `{reason, occurrence, determinant, scale}` |
+  | `CAD_IMPORT` `size` | the files would hold more than 10 MiB of text (a file already held adds nothing) | `{reason, bytes, limit}` |
+  | `CAD_IMPORT` `assembly_size` | more than 64 instances or 32 part definitions after the add | `{reason, instances, instance_limit, part_definitions, part_definition_limit}`, the counts after the add |
+  | `CAD_ASSEMBLY_LIMIT` `bodies` | more than 256 bodies over all instances after the add (the listing gives the solids, so this is known before reading) | `{reason, count, limit}` |
+  | `CAD_SIZE` | the document without the file texts over 128 KiB | `{bytes, limit}` |
+
+- **Undo.** One step: the undo gives back the document as it was before the add, byte for byte (the files, part
+  definitions, instances, constraints and `next_id`), and the redo the document after it.
+
+### 26.3 Starting an assembly from a part document
+
+A part document becomes an assembly by `makeCadAssembly` (version 13 section 8): a new model whose one part
+definition is the part document's geometry and whose one instance stands at the identity with `fixed`. The part
+document, its history and its runs are not changed: its runs stay the part's, shown as runs of the earlier model,
+and the assembly starts with none. Adding a file to an open part document is that conversion followed by
+`addCadFile`, two entries in the new model's history, so one undo goes back to the converted assembly.
+
+What moves, with every body and face qualified by the instance: the commands (clean-up, regions, imports with
+their `accept`, `unplaced` and `surfaces`), the materials, body entries, interfaces, conditions (their `unresolved`
+items included) and studies. Two changes to today's `makeCadAssembly`:
+
+- **A study's `bodies`** (section 18.1) are qualified too. Today they are not, and the conversion of a part document
+  with such a study is refused with `CAD_SCHEMA` at `/studies/0/bodies/0` (measured on Studio's `makeCadAssembly`).
+- **The files** move to the assembly's `files`, their IDs kept and the imports unchanged, so that a later add of the
+  same file finds them (section 26.2).
+
+Nothing of a part document is refused. An `enclosure` moves with its part definition and encloses that part's
+bodies only (the enclosure around an assembly is planned, section 6.1): a part added later stands outside it or
+overlaps it, which a run refuses as interference. The add's notice names the enclosure when the assembly holds one
+(Q26.2). The converted assembly's runs mesh the part document's PLC, with qualified names (version 13 section 10).
+
+### 26.4 Who changes what
+
+| Part | Changes |
+|---|---|
+| Studio | `addCadFile`, the two changes of section 26.3, the import dialog's "add to this assembly", the notices (coincident instances, an enclosure that does not enclose the new part, free instances), English and Korean |
+| Readers, worker, server | nothing: no new key, command or request; the readers' checks of sections 4.2.4 and 7 already hold every document this section builds |
+| Acceptance | the cases of section 26.5 |
+
+### 26.5 Registered cases (proposed)
+
+Plates A and B, 100 × 100 × 10 mm, each in its own STEP file, B's file drawing it on A (z 10 to 20 mm); A of
+k = 200 W/(m K), E = 200 GPa, B of k = 50 W/(m K), E = 70 GPa, both ν = 0 (or the side faces on rollers).
+
+| Case | What | Expected |
+|---|---|---|
+| AF1 | add A's file, then B's; steady heat: A's bottom face at 300 K, B's top 10,000 W/m² in, the sides insulated | top 300 + q (L_A / k_A + L_B / k_B) = 302.5 K, the shared faces 300.5 K, at every node to the solver's tolerance (the field is linear, exact at order 1) |
+| AF1s | the same plates, structural: A's bottom fixed, 1 MPa pressure on B's top | σ_zz = −1 MPa throughout; top displacement p (L_A / E_A + L_B / E_B) = 1.9286e-4 mm |
+| AF2 | one STEP file holding both plates (an assembly file, and a file of two solids) against AF1's two files | the same mesh and fields node for node (the same PLC), to 1e-12 of the rise |
+| AF3 | A's file added twice | one file in the document, one part definition, two instances; a run refuses `overlap` until the second is moved 10 mm up, then T at the top 301.0 K (one material) |
+| AF4 | a part document with two bodies, a repair, an enclosure, conditions, a study with `bodies` and a sweep, converted | the same tetrahedra count and record values as the part document's run; the study's bodies qualified |
+| AF5 | limits: an add that would make 33 part definitions, 65 instances, 257 bodies, 10 MiB plus one byte, 128 KiB plus one byte | each refusal of section 26.2 with its counts and limit; the document unchanged |
+| AF6 | undo and redo of an add | byte-equal documents before and after |
+| AF7 | an added instance's `fixed` deleted | `CAD_ASSEMBLY_CONSTRAINTS`, `free` the instance with 6 degrees of freedom |
+| AF8 | B's file written in inches, added to an assembly in millimetres | B's measures and placement as AF1's, to rounding |
+
+### 26.6 Questions for review
+
+- **Q26.1** Each added instance gets `fixed` (proposed, as section 4.2.2), or none, the run then refusing until the
+  user fixes or mates it?
+- **Q26.2** A part document whose part holds an `enclosure` converts and the add warns (proposed), or the add is
+  refused until the enclosure around an assembly (section 6.1) is built?
+- **Q26.3** The same file added again stands on the first (proposed: the file's own placement, nothing invented), or
+  Studio offsets it beside the first by its bounding box?
