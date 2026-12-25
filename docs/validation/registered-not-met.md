@@ -4500,13 +4500,6 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "The post hoc step check catches it."
   - **Impact:** 3D explicit dynamics (`mechanics.explicit_dynamics3d`): not established: "K12, the step taken as 0.9 dt_est without dividing the median interval"
 
-### [mechanics_finite_plasticity3d.md](../packages/simcase/mechanics_finite_plasticity3d.md)
-
-- **Item** ([The load-step warning](../packages/simcase/mechanics_finite_plasticity3d.md#the-load-step-warning)): G1; Criterion: more than 10 % off: told in ≥ 95 %; Measured: **registered, not met**: 54 of 58 (93 %)
-  - **Cause:** "The four paths that G1 missed had increments halved by the solver"
-  - **Next action:** "A rule for them would be made after the result, so it needs a sample of its own"
-  - **Impact:** Finite-strain J2 plasticity of a 3D component (`mechanics.finite_strain_plasticity3d`): not established: "more than 10 % off: told in ≥ 95 %"
-
 ### [mechanics_laminate.md](../packages/simcase/mechanics_laminate.md)
 
 - **Item** ([Soft cores: the shear stiffness of the layers](../packages/simcase/mechanics_laminate.md#soft-cores-the-shear-stiffness-of-the-layers)): - **Registered, not met:** at most 5 % of the plates whose load is at most 2.5 % too low were to be told so. It was 4 of 54, 7.4 %: their load is at the shear stiffness too, and there the plates that lose little cannot be told from those that lose much.
