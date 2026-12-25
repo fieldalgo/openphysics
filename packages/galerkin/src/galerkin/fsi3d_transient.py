@@ -170,7 +170,7 @@ class _Dynamics:
         self.Mr = (self.PT @ self.M @ self.P).tocsc()
         self.absM = abs(self.M)
         self.stiff = self._rounding_forces(youngs_modulus, poisson_ratio)
-        u = self.project(self._start(initial_displacement, "initial_displacement"))
+        u = self._tie_start(self._start(initial_displacement, "initial_displacement"), tie is not None)
         v = self.P @ self._start(initial_velocity, "initial_velocity")[self.master]
         f0 = np.zeros(size) if initial_force is None else np.asarray(initial_force, dtype=float).ravel()
         self.u, self.v, self.t = u, v, None
@@ -189,6 +189,23 @@ class _Dynamics:
     def project(self, x):
         """x with its held and tied components replaced by the reduction's (x = P q + c, q the free part of x)."""
         return self.P @ x[self.master] + self.c
+
+    def _tie_start(self, x, tied):
+        """The start displacement on the reduction. Without the tie, or when x is already on it, x = P x[master] + c.
+        Otherwise the tied state nearest to x in the stiffness norm: P^T (K0 + s M) (P q + c - x) = 0, s = 1e-10 of
+        the largest diagonal ratio of K0 to M (it only fixes the motions K0 leaves free). Its elastic force on the
+        tied components is that of x, so a static shape of the untied solid becomes the tied one under the same
+        load; replacing each midpoint by its chord's mean instead leaves the solid out of its discrete equilibrium,
+        and a coupled start from there gained energy (9 times in its first step on a plate under still fluid)."""
+        injected = self.project(x)
+        if not tied or np.max(np.abs(injected - x), initial=0.0) <= 1e-12 * max(float(np.max(np.abs(x))),
+                                                                                  np.finfo(float).tiny):
+            return injected
+        Kr = (self.PT @ self.K0 @ self.P).tocsc()
+        ratio = self.K0.diagonal()[self.master] / np.maximum(self.M.diagonal()[self.master], np.finfo(float).tiny)
+        shift = 1e-10 * float(np.max(ratio))
+        rhs = self.PT @ ((self.K0 + shift * self.M) @ (x - self.c))
+        return self.P @ splu((Kr + shift * self.Mr).tocsc()).solve(rhs) + self.c
 
     def dry_acceleration(self, force):
         """The acceleration in equilibrium with ``force`` (full, 3 n2) and the internal forces of the state."""
@@ -992,8 +1009,9 @@ def solve_transient_fsi_3d(mesh, *, mass_density, dynamic_viscosity, prescribed_
     fluid's force on the interface (the step's momentum residual with its inertia, less a neighbouring prescribed
     face's share) loads the solid's P2 node at the same place, and the solid's new d closes the loop.
     ``straight_interface=True`` ties every solid interface edge midpoint to its chord, u_m = (u_a + u_b)/2 in all
-    three components (x = P q + c on the mass, the tangent and the loads, the fluid's force through P^T; the start
-    state is projected onto the tie); it warns when a wetted solid face has an aspect ratio (longest over shortest
+    three components (x = P q + c on the mass, the tangent and the loads, the fluid's force through P^T; a start
+    displacement off the tie is replaced by the tied state nearest to it in the stiffness norm, so that a static
+    shape stays static); it warns when a wetted solid face has an aspect ratio (longest over shortest
     edge) above 2, as in 2D.
 
     The coupling, the stopping rule, the predictor and the restarts are those of

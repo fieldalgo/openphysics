@@ -67,8 +67,14 @@ face = np.asarray(result.solid_displacement)[:, nodes_on_face, 0].mean(axis=1)
   mesh is the lift of the moved vertices), and each fluid interface P2 force loads the solid's P2 node at the same
   place (the default, as in 2D and steady 3D). `straight_interface=True` ties every solid interface edge midpoint to
   its chord, u_m = (u_a + u_b)/2 in all three components: the solid is solved in the reduced coordinates x = P q + c
-  (the mass, the tangent and the loads reduced by the same P, the fluid's force through Pᵀ), and the start state is
-  projected onto the tie. With the tie the solid's interface moves exactly as the fluid's.
+  (the mass, the tangent and the loads reduced by the same P, the fluid's force through Pᵀ). A start displacement
+  u₀ off the tie is replaced by the tied state nearest to it in the stiffness norm, Pᵀ(K₀ + sM)(Pq + c − u₀) = 0
+  with s = 1e-10 of the largest diagonal ratio of K₀ to M (it only fixes the motions K₀ leaves free): its elastic
+  force on the tied components is u₀'s, so a static shape of the untied solid becomes the tied static shape under
+  the same load. Replacing each midpoint by its chord's mean instead leaves the solid out of its discrete
+  equilibrium; a coupled start from there gained 9 times its energy in the first step (a plate one cell thick under
+  still fluid, with the consistent start; 1.00 now). A start already on the tie is kept bit for bit. With the tie
+  the solid's interface moves exactly as the fluid's.
 - **Mesh motion.** The extension of steady 3D FSI (a P1 Laplace problem per component, element stiffness 1/volume
   by default or uniform), from the reference mesh in every iteration; a component left free on a slip plane is free
   in the extension too.
