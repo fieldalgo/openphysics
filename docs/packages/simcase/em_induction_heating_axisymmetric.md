@@ -57,7 +57,7 @@ refused. `electrical_conductivity` defaults to 0 S/m and a real `relative_permea
 triangle, `temperature` per node, `heat_flux` per triangle and the nodal heat rates in W over the full revolution. `summary.json`
 gives `joule_power` in total and per region, the heat generated and the heat leaving (equal in a steady state), the lowest and
 highest temperature, and for each conducting region the skin depth and the elements per skin depth at its surface. Below one element the
-run warns with `W-SKIN-DEPTH` ([how it is counted](em_eddy_current2d.md#results)).
+run warns with `W-SKIN-DEPTH` ([how it is counted](em_eddy_current2d.md#results)). `W-SATURATION` names iron of a constant permeability above 2 T ([the limit](em_magnetostatics2d.md#iron-past-saturation)).
 
 ## Validation
 

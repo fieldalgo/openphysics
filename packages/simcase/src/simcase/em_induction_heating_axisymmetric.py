@@ -205,6 +205,7 @@ def run(doc, verbose=True):
 def _finish(doc, mesh, region_materials, mesh_seconds, verbose):
     from galerkin.eddy_current_axisymmetric import solve_axisymmetric_eddy_current
     from galerkin.induction_heating import solve_steady_induction_heat
+    from .saturation import report_planar
     _name, p, path = common.entry(doc)
     harmonic.check_walls_meshed(p, KEY, path, mesh)
     for name, spec in (p.get("coils") or {}).items():
@@ -227,6 +228,8 @@ def _finish(doc, mesh, region_materials, mesh_seconds, verbose):
                       "material, such as air", path)
     skin = harmonic.skin_depth_table(mesh, eddy_arguments, eddy_arguments["frequency"])
     harmonic.warn_skin_depth(doc, skin, eddy_arguments["frequency"])
+    report_planar(doc, eddy.magnetic_flux_density, eddy_arguments["relative_permeability"], mesh.nodes, mesh.triangles, mesh.regions,
+                  mesh.region_names, region_materials, axisymmetric=True)
     result = InductionHeatingAxisymmetricRunResult(doc, mesh, region_materials, eddy_arguments, heat_arguments, solved,
                                                    skin, {"mesh": mesh_seconds, "solve": seconds})
     result.log = [results_common.log_header(doc).rstrip("\n"), *result.result_lines()]

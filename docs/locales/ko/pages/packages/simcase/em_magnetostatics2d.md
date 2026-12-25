@@ -38,9 +38,10 @@
 - **형상**: 버전 1 구성 요소 하나, `2d` 또는 `axisymmetric`, 배경 재료 필수. 메시는 열 문서의 영역 메시입니다
   (`mesh.element_size`, `minimum_angle`, `controls`).
 - **재료**: 로컬 레코드 또는 `"physmat:vacuum"`. 영역별 `relative_permeability`는 실수이고 0보다 커야 하며, 기본값
-  1입니다. 선형·무손실 풀이이므로 복소 투자율은 거부합니다.
+  1입니다. **철에 이 값을 빠뜨리면 공기로 풉니다.** `validate`와 `run`이 값을 주지 않은 재료의 이름을 알립니다. 선형·무손실 풀이이므로 복소 투자율은 거부합니다.
 - **`conductors`**: `{이름: {"region": <재료 영역>, "current": <암페어>}}`. 전체 전류가 영역 단면에 고르게 흐릅니다
-  (한 번 감김). 평면은 면 밖(+z), 축대칭은 방위각(+φ) 방향입니다. 두 도체가 한 영역을 나눌 수 없습니다. 영역은
+  (한 번 감김). 평면은 면 밖(+z), 축대칭은 방위각(+φ) 방향입니다. N번 감은 코일은 전선 전류의 N배를 줍니다(500회 1 A면 `"500 A"`). 코일 자신의
+  자속 쇄교는 요약 값의 N배, 인덕턴스는 N²배입니다. 두 도체가 한 영역을 나눌 수 없습니다. 영역은
   특징 이름 또는 `background`입니다.
 - **`prescribed_magnetic_vector_potential`**: `{경계: Wb/m}`. 상수 A는 자속 벽(법선 B가 0)입니다. 평면 문서는 이름이
   하나 이상 있어야 퍼텐셜이 정해집니다. 축대칭에서는 축의 A_phi = 0이 정하므로 키를 빼도 됩니다.
@@ -51,7 +52,9 @@
 ## 포화를 넘은 철
 
 상수 `relative_permeability`는 자속 밀도가 아무리 커도 그대로이지만 실제 철은 그렇지 않습니다. 투자율을 100 이상의 상수로 준 영역에서 부피의 1 % 이상이 2 T를 넘으면,
-실행이 `materials.<m>.relative_permeability`에 **`W-SATURATION`**을 더해 그 몫, 가장 큰 자속 밀도와 그 자리, 평균을 알립니다. [`em.magnetostatics3d`](em_magnetic3d.md#b-h-곡선), [`em.transient_eddy3d`](em_transient_eddy3d.md#포화-철심), [`em.moving_conductor3d`](em_moving_conductor3d.md)도 같습니다. 해는
+실행이 `materials.<m>.relative_permeability`에 **`W-SATURATION`**을 더해 그 몫, 가장 큰 자속 밀도와 그 자리, 평균을 알립니다. [`em.magnetostatics3d`](em_magnetic3d.md#b-h-곡선), [`em.transient_eddy3d`](em_transient_eddy3d.md#포화-철심), [`em.moving_conductor3d`](em_moving_conductor3d.md),
+[`em.transient_eddy2d`](em_transient_eddy2d.md), [`em.eddy_current2d`](em_eddy_current2d.md), `em.eddy_current3d`, 유도 가열 두 종류, [회전기](em_rotating_machine2d.md)도
+같으며, 영역마다 가장 나쁜 시각, 회전자 각도, 주파수에서 봅니다. 주파수에서는 한 주기의 가장 큰 |B|를 셉니다. 해는
 바꾸지 않으며, `physics.<n>.accept`로 경고를 확인한 것으로 봅니다. 이 형식은 B-H 곡선을 받지 않으므로
 `galerkin.magnetostatics.solve_magnetostatics`(`magnetic_material`)나, 코일이나 도체가 하나인 `em.magnetostatics3d`(`bh_model`)를 쓰십시오.
 
@@ -72,6 +75,33 @@
 
 독립 검토(2026-12-24)는 가는 목과 항아리 모양을 포함한 다른 평면·축대칭 문서 155개로 쟀습니다. 경고 103개 가운데 헛경고가 1개였고, 조용한 52개 가운데 7개가 1.5 T쯤에서 꺾이는 무른 철과 5 % 넘게
 달랐습니다. 3D에서는 무작위 표본을 재지 않았습니다.
+
+정지하지 않은 종류들은 2026-12-25에 같은 한계로 더했으며, 기준을 먼저 등록했습니다.
+
+| 기준 | 측정 |
+|---|---|
+| 전도가 없는 무작위 솔레노이드 밸브 40개, `em.transient_eddy2d`의 마지막 시각과 이 형식: 같은 영역과 같은 몫 | 40개 중 40개, 그 가운데 11개 경고: 충족 |
+| 한 주기의 가장 큰 \|B\|를 3,600개 순간과 비교, 무작위 위상자 1,000개, 1e-5 | 3.8e-7: 충족 |
+| 배포 문서 12개의 배열이 비트까지 그대로이고 경고가 없음 | 충족 |
+| 푸는 시간의 1 % 이하 | 0.1–1.0 %, 다만 회전기 예제 둘은 2.3–2.6 %(2–5 ms): 미충족 |
+
+## 부품에 걸리는 힘
+
+문서는 힘을 내지 않습니다. 파이썬에서는 결과가 부품 둘레 공기의 맥스웰 응력으로 힘을 줍니다
+([`magnetic_force`](../galerkin/magnetostatics.md#영구-자석과-자기력)). 플런저가 특징 `plunger`인 밸브라면:
+
+```python
+from simcase import Document, run
+
+result = run(Document.load("valve.json"))
+force = result.solved.magnetic_force(body="plunger", thickness=0.5e-3).force     # N, (r, z); F_z < 0이면 아래로 당김
+```
+
+- `thickness`(m)는 부품을 둘러싼 공기 껍질의 두께로, 다음 부품까지의 가장 좁은 틈 이하로 줍니다. 부품은 공기에만 닿아야 하므로 플런저에는 안내 구멍과의
+  틈을 주십시오. 평면 구성 요소의 결과는 `force_per_depth`(N/m)입니다.
+- 에너지로 확인하십시오. 틈을 조금 줄이고 조금 늘려 풀면, 같은 전류에서 힘은 `magnetic_energy`의 변화를 틈의 변화로 나눈 값입니다(선형 재료). 500 A, 반지름 5 mm
+  플런저, 안내 틈 0.5 mm, 작동 틈 2 mm인 밸브는 0.25 mm 요소에서 껍질로 2.838 N, 에너지로 2.836 N입니다. 번짐을 뺀 자기 회로는 2.34 N입니다.
+- 포화를 넘으면 둘 다 훨씬 큽니다. `W-SATURATION`을 살피십시오.
 
 ## 공유 절점: `prescribed_magnetic_vector_potential`의 순서가 정함
 
@@ -113,7 +143,8 @@
 감김, 도체의 1 A 균일 밀도로 `int J_unit A`)와 할선 인덕턴스(자속 쇄교 / 전류, 전류 0인 도체는 뺌)를 줍니다. 평면은
 `magnetic_energy_per_depth`(J/m), `flux_linkage_per_depth`(Wb/m), `secant_inductance_per_depth`(H/m)와 구성 요소
 깊이에 대한 `magnetic_energy`, `flux_linkage`, `secant_inductance`, 축대칭은 회전 전체 합계입니다. Studio는 이 문서를
-열지 않습니다.
+열지 않습니다. Studio의 [2D 자기](workspace.md#2d-자기) 페이지는 같은 코일을 `turn_count`와 함께 [`em.transient_eddy2d`](em_transient_eddy2d.md)로 풉니다. 전류를 몇 걸음에 걸쳐
+올리면 되고, `electrical_conductivity`가 없으면 모든 시각이 정자기장입니다.
 
 축대칭 구성 요소에서 `W-AXISYMMETRIC-FLUX`는 메시가 투자율이 큰 재료 옆의 자속을 나타내기에 너무 거칠다는 뜻입니다. 인덕턴스와 에너지가 대략 경고가 말하는 몫만큼
 작습니다([까닭과 크기](../galerkin/magnetostatics.md#투자율이-큰-재료-옆의-자속)).

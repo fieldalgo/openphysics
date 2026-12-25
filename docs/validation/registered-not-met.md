@@ -3333,6 +3333,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "compare two meshes there"
   - **Impact:** 3D magnetostatics and eddy currents (`em.magnetostatics3d`, `em.eddy_current3d`): not established: "warned documents that do not end within two"
 
+### [em_magnetostatics2d.md](../packages/simcase/em_magnetostatics2d.md)
+
+- **Item** ([Iron past saturation](../packages/simcase/em_magnetostatics2d.md#iron-past-saturation)): Gate: At most 1 % of the solve; Measured: 0.1 to 1.0 %, but 2.3 to 2.6 % (2 to 5 ms) for the two machine examples: not met
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** 2D magnetostatics documents (`em.magnetostatics2d`): not established: "At most 1 % of the solve"
+
 ### [em_moving_conductor3d.md](../packages/simcase/em_moving_conductor3d.md)
 
 - **Item** ([Validation](../packages/simcase/em_moving_conductor3d.md#validation)): Check: K4; Case: the sphere's loss against twice the closed-form loss of a sphere in a linear AC field at ω = Ω (a rotating field is two linear ones in quadrature); Gate: ≤ 2e-2 on L2, decreasing; Measured: −0.61, −1.18, −0.12 %; Verdict: value met; **registered, not met: not decreasing**

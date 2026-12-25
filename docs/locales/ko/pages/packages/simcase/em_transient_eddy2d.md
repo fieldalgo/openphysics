@@ -44,7 +44,7 @@ coil.drive                        # (K + 1, 코일) V, 코일마다 단자 전�
 | `study` | `{"type": "transient", "time": {"unit": "s", "values": [...]}}`, 균일 간격, 최대 20,001개 시각 |
 
 구동은 상수(첫 단계부터 작용), `{"waveform": "sine", "amplitude", "frequency", "phase"}`(진폭 · sin(2πft + 위상),
-위상은 deg나 rad), `{"waveform": "table", "time": [...], "values": [...]}`(구간 선형, 첫 시각 전에는 첫 값, 마지막
+위상은 deg나 rad), `{"waveform": "table", "time": {"unit": "ms", "values": [...]}, "values": {"unit": "A", "values": [...]}}`(구간 선형, 첫 시각 전에는 첫 값, 마지막
 시각 뒤에는 마지막 값을 유지)입니다. 구동이 없는 도체나 코일은 0 A를 흘립니다. 재료는 `electrical_conductivity`(기본
 0 S/m)와 실수 `relative_permeability`(기본 1)를 주고, 코일의 재료는 전도도가 없습니다. `frequency`,
 `magnetic_material`, `element_order`, `initial_magnetic_vector_potential`은 이름으로 거부합니다. 엔진 자신의
@@ -63,6 +63,10 @@ coil.drive                        # (K + 1, 코일) V, 코일마다 단자 전�
   ([규칙](em_eddy_current2d.md)).
 
 각각 제 경로에서 `accept`하며, `--strict`는 3으로 끝납니다. 표 구동, 상수 전기장으로 구동하는 고체 도체, 회로는 이렇게 판정하지 않습니다.
+
+**철.** `relative_permeability`를 100 이상의 상수로 준 영역이 어느 시각에든 부피의 1 % 이상에서 2 T를 넘으면 `W-SATURATION`이 그 영역을 알립니다
+([한계](em_magnetostatics2d.md#포화를-넘은-철)). `circuit`이 있어도 같습니다. 이 종류는 B-H 곡선을 받지 않고
+[`em.transient_eddy3d`](em_transient_eddy3d.md#포화-철심)가 받습니다.
 
 ## 회로
 

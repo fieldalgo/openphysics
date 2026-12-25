@@ -29,7 +29,7 @@ class AxisymmetricFluxWarning(RuntimeWarning):
         super().__init__(
             f"the axisymmetric mesh is too coarse for the magnetic flux beside material of a large permeability: it makes up {100*self.share:.2g} % of "
             f"the field energy{where}. Inductance, reactance and energy are too low, roughly by that share; make the elements there "
-            f"{self.refinement:.2g} times smaller")
+            f"{max(1.1, np.ceil(10*self.refinement)/10):.3g} times smaller")
 
 
 def made_up(system, potentials, reluctivity=None):

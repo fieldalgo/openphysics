@@ -69,6 +69,8 @@ run warns with `W-SKIN-DEPTH` (`accept` it at `mesh.element_size`; `--strict` en
 The surface here is where a conductor meets another region. Sides on the outer boundary of the model are not counted, so a conductor that
 ends there can be too coarse without a warning.
 
+`W-SATURATION` names iron of a constant permeability whose largest |B| in a period is above 2 T ([the limit](em_magnetostatics2d.md#iron-past-saturation)).
+
 ## Core loss
 
 The optional `core_loss` block adds the magnetic loss of named regions with [`galerkin.core_loss`](../galerkin/core_loss.md), after the

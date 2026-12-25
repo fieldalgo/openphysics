@@ -3394,6 +3394,13 @@
   - **다음 조치:** "메시 둘을 견주십시오"
   - **영향:** 3D 정자기와 와전류(`em.magnetostatics3d`, `em.eddy_current3d`): 확립되지 않음: "두 번 안에 끝나지 않음"
 
+### [em_magnetostatics2d.md](../packages/simcase/em_magnetostatics2d.md)
+
+- **항목** ([포화를 넘은 철](../packages/simcase/em_magnetostatics2d.md#포화를-넘은-철)): 기준: 푸는 시간의 1 % 이하; 측정: 0.1–1.0 %, 다만 회전기 예제 둘은 2.3–2.6 %(2–5 ms): 미충족
+  - **원인:** 문서에 없음
+  - **다음 조치:** 문서에 없음
+  - **영향:** 2D 정자기 문서(`em.magnetostatics2d`): 확립되지 않음: "푸는 시간의 1 % 이하"
+
 ### [em_moving_conductor3d.md](../packages/simcase/em_moving_conductor3d.md)
 
 - **항목** ([검증](../packages/simcase/em_moving_conductor3d.md#검증)): 점검: K4; 경우: 구 손실 대 ω = Ω인 선형 교류 장 속 구의 닫힌 해 손실의 두 배(회전 장은 직교하는 두 선형 장); 기준: L2에서 ≤ 2e-2, 감소; 측정: −0.61, −1.18, −0.12 %; 판정: 값 충족; **등록·미충족: 감소하지 않음**

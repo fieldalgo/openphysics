@@ -55,7 +55,7 @@ rod.eddy_current, rod.thermal    # galerkin의 두 결과
 `fields.npz`는 메시, 최댓값 기준 복소 위상자인 퍼텐셜·자속 밀도·전류 밀도, 삼각형별 `joule_power_density`, 절점별 `temperature`,
 삼각형별 `heat_flux`, 한 바퀴 전체의 절점 열류(W)를 담습니다. `summary.json`은 전체와 영역별 `joule_power`, 생긴 열과 나간
 열(정상 상태에서 같음), 최저·최고 온도, 그리고 전기가 통하는 영역마다 표피 깊이와 표면의 표피 깊이당 요소 수를 냅니다. 요소가 하나보다
-적으면 `W-SKIN-DEPTH`로 경고합니다([세는 방법](em_eddy_current2d.md#결과)).
+적으면 `W-SKIN-DEPTH`로 경고합니다([세는 방법](em_eddy_current2d.md#결과)). `W-SATURATION`은 투자율이 상수인 철이 2 T를 넘으면 알립니다([한계](em_magnetostatics2d.md#포화를-넘은-철)).
 
 ## 검증
 

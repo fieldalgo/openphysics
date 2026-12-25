@@ -259,3 +259,11 @@ def test_the_shipped_examples_are_the_example_files():
         "machine_cogging_12s8p", "eddy_current_busbar_pair", "eddy_current_core_loss", "induction_rod_axisymmetric")]
     for x in shipped:
         assert x["document"] == json.loads((ROOT / x["file"]).read_text(encoding="utf-8")), x["file"]
+
+
+def test_an_axisymmetric_run_names_the_components_of_its_plane():
+    from types import SimpleNamespace
+
+    from simcase.studio.magnetics2d_runs import EDDY, field_table
+    titles = [[field_table(SimpleNamespace(axisymmetric=flag), EDDY)[f"magnetic_flux_density_{c}"][2] for c in "xy"] for flag in (True, False)]
+    assert titles == [["B_r", "B_z"], ["B_x", "B_y"]]

@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 
 from simcase import Document, run
-from simcase.saturation import CODE, saturation_notes
+from simcase.saturation import CODE, largest_in_a_period, saturation_notes
 
 EXAMPLES = Path(__file__).resolve().parents[2] / "examples" / "simcase"
 
@@ -132,3 +132,83 @@ def test_the_advised_constant_is_read_at_the_field_strength():
     second, note = told(solenoid(25.0, permeability=curve(h) / (4e-7 * np.pi * h)))
     inside = np.asarray(second.mesh.regions) == list(second.mesh.region_names).index("rod")
     assert np.linalg.norm(second.magnetic_flux_density, axis=1)[inside].mean() == pytest.approx(curve(2.5e3), rel=0.03) and note == []
+
+
+def ramp(data, amperes):
+    """The solenoid with its current reached in two steps, and nothing that conducts."""
+    data = copy.deepcopy(data)
+    data["physics"] = {"field": {"type": "em.transient_eddy2d", "coils": {"coil": {"region": "coil", "turn_count": 100, "current": {
+        "waveform": "table", "time": {"unit": "ms", "values": [0, 10, 20]}, "values": {"unit": "A", "values": [0, amperes / 100, 0]}}}}}}
+    data["study"] = {"type": "transient", "time": {"unit": "ms", "values": [0, 5, 10, 15, 20]}}
+    return data
+
+
+def heated(data, amperes):
+    """The solenoid at 1 Hz, whose rod hardly conducts."""
+    data = copy.deepcopy(data)
+    data["materials"]["iron"].update(electrical_conductivity="1 S/m", thermal_conductivity="50 W/(m K)")
+    data["materials"]["air"]["thermal_conductivity"] = "0.03 W/(m K)"
+    data["physics"] = {"field": {"type": "em.induction_heating_axisymmetric", "frequency": "1 Hz", "prescribed_temperature": {"right": "300 K"},
+                                 "coils": {"coil": {"region": "coil", "turn_count": 1, "current": {"amplitude": f"{amperes} A"}}}}}
+    return data
+
+
+@pytest.mark.parametrize("change, when", [(ramp, " at t = 0.01 s"), (heated, ", the largest value in a period")])
+def test_a_rod_is_told_in_time_and_at_a_frequency_as_at_rest(change, when):
+    note, = told(change(solenoid(25.0), 25.0))[1]
+    still, = told(solenoid(25.0))[1]
+    assert note["path"] == "materials.iron.relative_permeability" and "takes no B-H curve" in note["message"]
+    start = "100 % of region 'rod' is above 2 T"
+    assert note["message"].startswith(start + when) and still["message"].startswith(start)
+    peak = [message.split("(up to ")[1].split(" T")[0] for message in (note["message"], still["message"])]
+    assert peak[0] == peak[1]
+    assert told(change(solenoid(15.0), 15.0))[1] == []
+
+
+@pytest.mark.parametrize("name, change, regions", [
+    ("eddy_current_core_loss", lambda p: [c.update(current={"amplitude": "20 kA", **({"phase": "180 deg"} if i else {})})
+                                          for i, c in enumerate(p["conductors"].values())], {"laminated"}),
+    ("machine_cogging_12s8p", lambda p: [m.update(remanent_flux_density="5 T") for m in p["permanent_magnets"].values()], {"iron"}),
+    ("machine_slotless_4pole", lambda p: [m.update(remanent_flux_density="5 T") for m in p["permanent_magnets"].values()], {"iron"})])
+def test_the_planar_examples_are_told_only_when_driven_far_up(name, change, regions):
+    tree = json.loads((EXAMPLES / f"{name}.json").read_text())
+    assert told(tree)[1] == []
+    change(next(iter(tree["physics"].values())))
+    result, notes = told(tree)
+    assert {d["path"].split(".")[1] for d in notes} == regions
+    field = result.magnetic_flux_density
+    sizes = largest_in_a_period(field) if name.startswith("eddy") else np.linalg.norm(field, axis=-1)
+    assert all(2.0 < float(d["message"].split("(up to ")[1].split(" T")[0]) <= sizes.max() * 1.01 for d in notes)
+
+
+def test_the_largest_value_in_a_period():
+    rng = np.random.default_rng(1)
+    t = np.linspace(0, 2 * np.pi, 3600, endpoint=False)
+    for d in (2, 3):
+        b = rng.normal(size=(50, d)) + 1j * rng.normal(size=(50, d))
+        sampled = np.linalg.norm(np.real(b[None] * np.exp(-1j * t)[:, None, None]), axis=-1).max(axis=0)
+        assert largest_in_a_period(b) == pytest.approx(sampled, rel=1e-5)
+
+
+def test_the_worst_instant_is_found_across_blocks(monkeypatch):
+    monkeypatch.setattr("simcase.saturation.BLOCK", 20)
+    field = np.zeros((7, 10, 2))
+    field[:, :, 0] = np.array([0, 1, 3, 2.5, 1, 2.9, 0])[:, None]
+    note, = saturation_notes(field, {"core": 500.0}, np.ones(10), np.zeros((10, 2)), np.zeros(10, dtype=int), ["core"], {"core": "iron"},
+                             axes=("x", "y"), advice="", moments=[f"t = {k} s" for k in range(7)])
+    assert "at t = 2 s (up to 3 T" in note.message
+
+
+@pytest.mark.parametrize("name", ["eddy_current_coaxial_line", "induction_rod_in_solenoid"])
+def test_a_3d_body_at_a_frequency(name):
+    meshloom = pytest.importorskip("meshloom")
+    if not meshloom.kernel_available():
+        pytest.skip("meshloom's compiled kernel is not built in this environment")
+    tree = json.loads((EXAMPLES / f"{name}.json").read_text())
+    assert told(tree)[1] == []
+    tree["materials"]["copper"]["relative_permeability"] = 500
+    entry = next(iter(tree["physics"].values()))
+    for source in (entry.get("coils") or entry.get("conductors")).values():
+        source["current"] = "50 kA"
+    notes = told(tree)[1]
+    assert notes and all(d["path"] == "materials.copper.relative_permeability" and "largest value in a period" in d["message"] for d in notes)

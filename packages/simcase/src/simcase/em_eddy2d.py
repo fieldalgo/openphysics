@@ -227,6 +227,7 @@ def run(doc, verbose=True):
 
 def _finish(doc, mesh, region_materials, mesh_seconds, verbose):
     from galerkin.eddy_current import impedance_matrix, solve_eddy_current
+    from .saturation import report_planar
     from .thermal_regions import depth_03
     _name, p, path = common.entry(doc)
     harmonic.check_walls_meshed(p, KEY, path, mesh)
@@ -251,6 +252,9 @@ def _finish(doc, mesh, region_materials, mesh_seconds, verbose):
     seconds = time.perf_counter() - start
     skin = harmonic.skin_depth_table(mesh, arguments["shared"], max(frequencies))
     harmonic.warn_skin_depth(doc, skin, max(frequencies))
+    report_planar(doc, np.stack([s.magnetic_flux_density for s in solved]), arguments["shared"]["relative_permeability"], mesh.nodes,
+                  mesh.triangles, mesh.regions, mesh.region_names, region_materials, axisymmetric=False,
+                  moments=[f"{f:.6g} Hz" for f in frequencies])
     result = EddyCurrent2DRunResult(doc, mesh, region_materials, arguments, solved, impedance, skin,
                                     {"mesh": mesh_seconds, "solve": seconds}, core_loss)
     result.log = [results_common.log_header(doc).rstrip("\n"), *result.result_lines()]

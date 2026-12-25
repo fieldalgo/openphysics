@@ -52,7 +52,7 @@ built from source ([which shapes need it](../../capabilities.md#3d-shapes-that-n
 
 A drive is as in `em.transient_eddy2d`: a constant (acting from the first step),
 `{"waveform": "sine", "amplitude", "frequency", "phase"}` (amplitude · sin(2πft + phase)) or
-`{"waveform": "table", "time": [...], "values": [...]}` (piecewise linear, held at both ends). Every port names
+`{"waveform": "table", "time": {"unit": "ms", "values": [...]}, "values": {"unit": "A", "values": [...]}}` (piecewise linear, held at both ends). Every port names
 exactly one drive. There are 1 to 8 ports, conductors first, then coils, each in document order.
 
 Refused by name: `frequency` (a single frequency is `em.eddy_current3d`), `remanent_flux_density` (no permanent

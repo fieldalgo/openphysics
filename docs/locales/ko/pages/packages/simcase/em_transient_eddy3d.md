@@ -48,7 +48,7 @@ rod.voltage[:, 0]                 # 10 A 계단 뒤 솔레노이드 단자 전�
 | `mesh.element_size` | 필수. 특징의 `element_size`가 그 영역을 세분 |
 
 구동은 `em.transient_eddy2d`와 같습니다: 상수(첫 걸음부터 작용), `{"waveform": "sine", "amplitude", "frequency",
-"phase"}`(진폭 · sin(2πft + 위상)) 또는 `{"waveform": "table", "time": [...], "values": [...]}`(구간 선형, 양 끝에서
+"phase"}`(진폭 · sin(2πft + 위상)) 또는 `{"waveform": "table", "time": {"unit": "ms", "values": [...]}, "values": {"unit": "A", "values": [...]}}`(구간 선형, 양 끝에서
 유지). 포트마다 구동을 꼭 하나 적습니다. 포트는 1–8개이고, 도체가 먼저, 다음 코일이며, 각각 문서 순서입니다.
 
 이름으로 거부: `frequency`(주파수 하나는 `em.eddy_current3d`), `remanent_flux_density`(영구 자석 없음),
