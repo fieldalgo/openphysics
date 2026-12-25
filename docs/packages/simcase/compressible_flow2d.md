@@ -25,6 +25,22 @@ Mach 2 air (100 kPa, 300 K) onto a 10° wedge, the engine page's W1 in SI: a 0.8
 polygon from x = 0.1 m to the right side, element size 25 mm, marched to 3.456 ms. That is 3.6 acoustic transits, too short for a steady verdict, so the example accepts `W-NOT-STEADY` with its reason. The exact oblique shock has
 β = 39.31° and p2/p1 = 1.7066.
 
+Two axisymmetric examples, **coarse meshes to see the shape, not accuracy checks** (each runs in under a minute on
+one thread; the accuracy is the study's, on finer meshes, on the [engine page](../galerkin/compressible_flow.md#axisymmetric-flow)):
+- [`compressible_cone_taylor_maccoll.json`](../../../examples/simcase/compressible_cone_taylor_maccoll.json): Mach 2 air
+  (100 kPa, 300 K) onto a 15° cone (a void polygon on the axis, 1 m long) in a [0, 1] × [0, 1.2] m domain, 50 mm
+  elements, 10.5 acoustic transits; 45 s, settled, no warning. On this mesh the cone pressure is 2.2 % below the
+  Taylor–Maccoll value (1.5663 p∞) and the shock about 1.4° below 33.91°; on R_base/40 the study measures −0.45 %
+  and −0.13°.
+- [`compressible_conical_nozzle.json`](../../../examples/simcase/compressible_conical_nozzle.json): a conical
+  converging–diverging nozzle (inlet radius 0.15 m, throat 0.10 m, exit 0.15 m), 5 bar and 300 K in, a supersonic
+  exit, **started from 1 bar at rest** (from nearly the total pressure a nozzle starts slowly: see the engine page),
+  30 mm elements, 14.63 ms (10.3 acoustic transits); 45 s, settled. Its mass flow is 36.34 kg/s against the choked
+  36.65 kg/s (−0.86 %) and its exit Mach number 2.31 against 2.33. It reports two `I-STARTUP-MISUSE` (gas entered
+  through the supersonic outflow and the inflow was clipped while the nozzle started, both before the last tenth):
+  information, not warnings, and expected for a start-up. The study measured the 291 s and 2,589 s of its first,
+  finer forms against a registered limit of 60 s (registered, not met), and this coarser form was chosen after that.
+
 The viscous form (no-slip walls, constant or Sutherland transport) is a second step: it needs the engine's viscous
 stage. Until then `no_slip_wall`, `transport` and `transport_model` in the physics entry, and `dynamic_viscosity` or
 `thermal_conductivity` in the gas record, are refused by name (`E-CONTRACT`, "needs the engine's viscous stage").

@@ -1,0 +1,131 @@
+{
+  "openphysics": "0.3",
+  "name": "A conical converging-diverging nozzle started from a low pressure (axisymmetric; a coarse mesh to see the shape)",
+  "geometry": {
+    "version": 1,
+    "components": {
+      "nozzle": {
+        "dimension": "axisymmetric",
+        "length_unit": "m",
+        "domain": {
+          "xmin": 0,
+          "xmax": 0.16,
+          "ymin": 0,
+          "ymax": 0.492081
+        },
+        "background": {
+          "material": "air"
+        },
+        "features": [
+          {
+            "name": "outside",
+            "type": "polygon",
+            "material": null,
+            "points": [
+              [
+                0.15,
+                0.0
+              ],
+              [
+                0.103407,
+                0.173886
+              ],
+              [
+                0.10214,
+                0.17919
+              ],
+              [
+                0.101164,
+                0.184555
+              ],
+              [
+                0.100482,
+                0.189966
+              ],
+              [
+                0.100095,
+                0.195406
+              ],
+              [
+                0.100006,
+                0.200859
+              ],
+              [
+                0.100214,
+                0.206308
+              ],
+              [
+                0.100719,
+                0.211738
+              ],
+              [
+                0.101519,
+                0.217133
+              ],
+              [
+                0.15,
+                0.492081
+              ],
+              [
+                0.16,
+                0.492081
+              ],
+              [
+                0.16,
+                0.0
+              ]
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "materials": {
+    "air": {
+      "heat_capacity_ratio": 1.4,
+      "specific_gas_constant": "287.05 J/(kg K)",
+      "source": "calorically perfect air"
+    }
+  },
+  "physics": {
+    "gas": {
+      "type": "flow.compressible2d",
+      "initial": {
+        "mass_density": "1.1612 kg/m^3",
+        "velocity": [
+          "0 m/s",
+          "0 m/s"
+        ],
+        "pressure": "100 kPa"
+      },
+      "subsonic_inflow": {
+        "bottom": {
+          "total_pressure": "500 kPa",
+          "total_temperature": "300 K",
+          "flow_direction": [
+            0,
+            1
+          ]
+        }
+      },
+      "supersonic_outflow": [
+        "top"
+      ],
+      "slip_wall": [
+        "right",
+        "outer"
+      ],
+      "end_time": "0.01463 s"
+    }
+  },
+  "mesh": {
+    "element_size": "30 mm"
+  },
+  "study": {
+    "type": "single"
+  },
+  "results": {
+    "save_fields": true,
+    "plots": false
+  }
+}

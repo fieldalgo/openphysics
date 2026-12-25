@@ -370,6 +370,22 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [compressible_flow.md](../packages/galerkin/compressible_flow.md)
 
+- **Item** ([Axisymmetric flow](../packages/galerkin/compressible_flow.md#axisymmetric-flow)): Id: R2; Case: Conical nozzle (inlet radius 0.15 m, throat 0.10 m with a 0.10 m arc, exit 0.15 m), p0 5 bar, T0 300 K, a supersonic exit, started at 0.9 p0 at rest, marched to 6.80 ms; h 10 and 5 mm; Measured: mass flow +22.4 % and +16.3 % of the choked value; exit Mach number 0.54 and 0.49 against 2.33; Verdict: **registered, not met**: the run ends during the start-up (below)
+  - **Cause:** "the run ends during the start-up"
+  - **Next action:** "Start from a low pressure"
+  - **Impact:** 2D compressible flow: the Euler and Navier–Stokes equations of an ideal gas: not established: "mass flow +22.4 % and +16.3 %"
+- **Item** ([Axisymmetric flow](../packages/galerkin/compressible_flow.md#axisymmetric-flow)): Id: R2b; Case: After the start-up (20.4 ms): a nozzle with a throat of 0.09 m and an exit of 0.13 m (not run before), h 10 and 5 mm; Measured: mass flow +0.05 % and −0.38 %; exit Mach number −0.96 % and −0.46 % (2.245 from the area–Mach relation); settled; Verdict: within 2 %: met; the two meshes' exit Mach numbers differ by 0.51 % against 0.5 %: **registered, not met**
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** 2D compressible flow: the Euler and Navier–Stokes equations of an ideal gas: not established: "the two meshes' exit Mach numbers differ by 0.51 %"
+- **Item** ([Axisymmetric flow](../packages/galerkin/compressible_flow.md#axisymmetric-flow)): Id: R3; Case: Taylor–Maccoll cones at Mach 2 and 3, 15° and 20°, R_base/20 and /40; Measured: at /40: shock angle −0.13° to +0.11°, cone pressure −0.45 % to −0.98 %; Verdict: met but for one clause: at Mach 3, 15° the shock-angle error grows from 0.097° to 0.114° with refinement (**registered, not met**)
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** 2D compressible flow: the Euler and Navier–Stokes equations of an ideal gas: not established: "the shock-angle error grows from 0.097° to 0.114°"
+- **Item** ([Axisymmetric flow](../packages/galerkin/compressible_flow.md#axisymmetric-flow)): Id: R4; Case: A sphere at 10 bar in 1 bar, centred on the axis, h 5 mm, against a 1D spherical solution; Measured: density L1 2.27 % (along the axis), 0.85 % (45°), 0.87 % (radius); shock radius within 2 h; spread between the directions 2.40 %; Verdict: per direction met; **the spread registered, not met (2 % limit)**
+  - **Cause:** "the axis analogue of wall heating"
+  - **Next action:** not documented
+  - **Impact:** 2D compressible flow: the Euler and Navier–Stokes equations of an ideal gas: not established: "spread between the directions 2.40 %"
 - **Item** ([Validation](../packages/galerkin/compressible_flow.md#validation)): Id: K1; Case: Quirk's odd–even test: Mach-6 shock down a channel of 200 × 20 split squares, centreline nodes moved by ±1e-6 h; Gate: with the remedy, max \|v\| / shock speed ≤ 1e-3; Measured: **0.244 with the remedy (0.078 with pure HLLC): registered, not met**
   - **Cause:** "On structured split-square triangles the moving Mach-6 shock drives a transverse velocity of its own near the walls"
   - **Next action:** not documented
@@ -3243,6 +3259,10 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [compressible_flow2d.md](../packages/simcase/compressible_flow2d.md)
 
+- **Item** ([Compressible flow documents (`flow.compressible2d`)](../packages/simcase/compressible_flow2d.md#compressible-flow-documents-flowcompressible2d)): - [`compressible_conical_nozzle.json`](../../examples/simcase/compressible_conical_nozzle.json): a conical converging–diverging nozzle (inlet radius 0.15 m, throat 0.10 m, exit 0.15 m), 5 bar and 300 K in, a supersonic exit, **started from 1 bar at rest** (from nearly the total pressure a nozzle starts slowly: see the engine page), 30 mm elements, 14.63 ms (10.3 acoustic transits); 45 s, settled. Its mass flow is 36.34 kg/s against the choked 36.65 kg/s (−0.86 %) and its exit Mach number 2.31 against 2.33. It reports two `I-STARTUP-MISUSE` (gas entered through the supersonic outflow and the inflow was clipped while the nozzle started, both before the last tenth): information, not warnings, and expected for a start-up. The study measured the 291 s and 2,589 s of its first, finer forms against a registered limit of 60 s (registered, not met), and this coarser form was chosen after that.
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Compressible flow documents (`flow.compressible2d`): not established: "against a registered limit of 60 s"
 - **Item** ([Validation](../packages/simcase/compressible_flow2d.md#validation)): Id: K11; Case: The wedge example alone, one thread; Gate: ≤ 60 s; Measured: 66.4–68.7 s in four runs, its CPU time equal to its wall time (the engine call alone 59.0 s): **registered, not met**
   - **Cause:** "The document mesher makes 4,713 triangles at h = 25 mm"
   - **Next action:** not documented

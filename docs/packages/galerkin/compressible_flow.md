@@ -262,7 +262,23 @@ Checked (axisymmetric registration): **R1 met**, a uniform state at rest, at Mac
 most 1.7e-14 over 442 steps on an unstructured mesh touching the axis; with the source removed the change is of order
 1e3, and with its sign flipped the run stops at a non-positive state. **R7 met**: every planar output is bitwise
 equal to the code before. The totals equal ρ w π R², (ρ w² + p) π R² and p π R² of a uniform pipe to 1e-12. The
-nozzle, cone, blast and axis cases (R2–R6) are judged in the study and reported here when measured.
+nozzle, cone, blast and axis cases, each alone on one thread:
+
+| Id | Case | Measured | Verdict |
+|---|---|---|---|
+| R2 | Conical nozzle (inlet radius 0.15 m, throat 0.10 m with a 0.10 m arc, exit 0.15 m), p0 5 bar, T0 300 K, a supersonic exit, started at 0.9 p0 at rest, marched to 6.80 ms; h 10 and 5 mm | mass flow +22.4 % and +16.3 % of the choked value; exit Mach number 0.54 and 0.49 against 2.33 | **registered, not met**: the run ends during the start-up (below) |
+| R2b | After the start-up (20.4 ms): a nozzle with a throat of 0.09 m and an exit of 0.13 m (not run before), h 10 and 5 mm | mass flow +0.05 % and −0.38 %; exit Mach number −0.96 % and −0.46 % (2.245 from the area–Mach relation); settled | within 2 %: met; the two meshes' exit Mach numbers differ by 0.51 % against 0.5 %: **registered, not met** |
+| R3 | Taylor–Maccoll cones at Mach 2 and 3, 15° and 20°, R_base/20 and /40 | at /40: shock angle −0.13° to +0.11°, cone pressure −0.45 % to −0.98 % | met but for one clause: at Mach 3, 15° the shock-angle error grows from 0.097° to 0.114° with refinement (**registered, not met**) |
+| R3 | The 10° cones | coarse mesh only; the fine mesh (about 8 h each) **not evaluated** for cost | — |
+| R4 | A sphere at 10 bar in 1 bar, centred on the axis, h 5 mm, against a 1D spherical solution | density L1 2.27 % (along the axis), 0.85 % (45°), 0.87 % (radius); shock radius within 2 h; spread between the directions 2.40 % | per direction met; **the spread registered, not met (2 % limit)** |
+| R6 | Mach 3, 10° cone at Courant 0.8 | no positivity stop, no first-order cell next to the axis | met |
+
+Two lessons for users. **Starting a nozzle:** a nozzle started from gas at rest at nearly its total pressure
+empties slowly through a supersonic exit; R2's run ended with the exit still subsonic and a mass flow 16–22 % above the
+choked value. Start from a low pressure (the shipped example starts from 1 bar for 5 bar in), or march well past the
+start-up and check that the exit Mach number and the mass flow have stopped changing. **The axis direction:** the
+density along the axis is the one direction of R4 that differs (2.27 % against 0.85 %), the axis analogue of wall
+heating; the cells next to the axis are 2.26 % off on average.
 
 ## Inputs
 

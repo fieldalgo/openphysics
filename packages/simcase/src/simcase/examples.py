@@ -375,8 +375,11 @@ EXAMPLES.update(fsi_flap_steady=FSI_FLAP_STEADY, fsi_flap_startup=FSI_FLAP_START
 from .richards2d_examples import RICHARDS_COLUMN_SALT, RICHARDS_DAM_RAIN, RICHARDS_RAIN_DITCH
 EXAMPLES.update(richards_rain_ditch=RICHARDS_RAIN_DITCH, richards_dam_rain=RICHARDS_DAM_RAIN,
                 richards_column_salt=RICHARDS_COLUMN_SALT)
-from .compressible_flow2d_examples import COMPRESSIBLE_WEDGE_OBLIQUE_SHOCK
-EXAMPLES.update(compressible_wedge_oblique_shock=COMPRESSIBLE_WEDGE_OBLIQUE_SHOCK)
+from .compressible_flow2d_examples import (COMPRESSIBLE_CONE_TAYLOR_MACCOLL, COMPRESSIBLE_CONICAL_NOZZLE,
+                                           COMPRESSIBLE_WEDGE_OBLIQUE_SHOCK)
+EXAMPLES.update(compressible_wedge_oblique_shock=COMPRESSIBLE_WEDGE_OBLIQUE_SHOCK,
+                compressible_cone_taylor_maccoll=COMPRESSIBLE_CONE_TAYLOR_MACCOLL,
+                compressible_conical_nozzle=COMPRESSIBLE_CONICAL_NOZZLE)
 from .mhd2d_examples import (MHD_CHANNEL_BRAKE2D, MHD_DUCT_LITHIUM_HUNT, MHD_DUCT_THICK_WALLS,
                              MHD_PUMP2D)
 EXAMPLES.update(mhd_duct_lithium_hunt=MHD_DUCT_LITHIUM_HUNT, mhd_duct_thick_walls=MHD_DUCT_THICK_WALLS,

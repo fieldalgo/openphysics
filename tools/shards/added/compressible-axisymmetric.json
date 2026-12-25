@@ -1,0 +1,14 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/galerkin/test_compressible_flow_axisymmetric.py": 4.0,
+   "tests/simcase/test_compressible_flow2d_axisymmetric.py": 5.0
+  }
+ },
+ "slow_tests": {
+  "tests": {
+   "tests/simcase/test_compressible_flow2d_axisymmetric.py::test_the_axisymmetric_examples_run_settled_with_their_codes[compressible_cone_taylor_maccoll-codes0]": 45.0,
+   "tests/simcase/test_compressible_flow2d_axisymmetric.py::test_the_axisymmetric_examples_run_settled_with_their_codes[compressible_conical_nozzle-codes1]": 50.0
+  }
+ }
+}

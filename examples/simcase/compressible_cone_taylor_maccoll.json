@@ -1,0 +1,91 @@
+{
+  "openphysics": "0.3",
+  "name": "Mach 2 air onto a 15 degree cone (axisymmetric; a coarse mesh to see the shape)",
+  "geometry": {
+    "version": 1,
+    "components": {
+      "cone": {
+        "dimension": "axisymmetric",
+        "length_unit": "m",
+        "domain": {
+          "xmin": 0,
+          "xmax": 1,
+          "ymin": 0,
+          "ymax": 1.2
+        },
+        "background": {
+          "material": "air"
+        },
+        "features": [
+          {
+            "name": "cone",
+            "type": "polygon",
+            "material": null,
+            "points": [
+              [
+                0.0,
+                0.2
+              ],
+              [
+                0.267949,
+                1.2
+              ],
+              [
+                0.0,
+                1.2
+              ]
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "materials": {
+    "air": {
+      "heat_capacity_ratio": 1.4,
+      "specific_gas_constant": "287.05 J/(kg K)",
+      "source": "calorically perfect air"
+    }
+  },
+  "physics": {
+    "gas": {
+      "type": "flow.compressible2d",
+      "initial": {
+        "mass_density": "1.1612 kg/m^3",
+        "velocity": [
+          "0 m/s",
+          "694.44 m/s"
+        ],
+        "pressure": "100 kPa"
+      },
+      "supersonic_inflow": {
+        "bottom": {
+          "mass_density": "1.1612 kg/m^3",
+          "prescribed_velocity": [
+            "0 m/s",
+            "694.44 m/s"
+          ],
+          "pressure": "100 kPa"
+        }
+      },
+      "supersonic_outflow": [
+        "top",
+        "right"
+      ],
+      "slip_wall": [
+        "outer"
+      ],
+      "end_time": "0.0121 s"
+    }
+  },
+  "mesh": {
+    "element_size": "50 mm"
+  },
+  "study": {
+    "type": "single"
+  },
+  "results": {
+    "save_fields": true,
+    "plots": false
+  }
+}
