@@ -268,14 +268,24 @@ def solve_shell_buckling(mesh, *, youngs_modulus, poisson_ratio, thickness, shea
               mode_count=mode_count)
     count = positive_integer(mode_count, "mode_count")
     _check_pressure(gauge_pressure, pressure_load)
+    model, n = _isotropic_shell(mesh, youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio, thickness=thickness,
+                                shear_correction_factor=shear_correction_factor, held=held, held_vertices=held_vertices,
+                                membrane_force_per_width=membrane_force_per_width, gauge_pressure=gauge_pressure,
+                                pressure_load=pressure_load, traction=traction, force=force,
+                                line_force_density=line_force_density, prestress_held=prestress_held,
+                                prestress_held_vertices=prestress_held_vertices)
+    return _solve(model, n, count, frame=model.geo.frame.copy(), pressure_load=pressure_load)
+
+
+def _isotropic_shell(mesh, *, youngs_modulus, poisson_ratio, thickness, shear_correction_factor, held=None, held_vertices=None,
+                     **state):
+    """The model and its scaled membrane force."""
     section = (_p.positive(youngs_modulus, "youngs_modulus"), _p.poisson(poisson_ratio),
                _p.positive(thickness, "thickness"), _p.positive(shear_correction_factor, "shear_correction_factor"))
     model = _p.shell_model(mesh, held=held, held_vertices=held_vertices, isotropic=section)
-    n = _shell_prestress(model, membrane_force_per_width=membrane_force_per_width, gauge_pressure=gauge_pressure,
-                         pressure_load=pressure_load, traction=traction, force=force,
-                         line_force_density=line_force_density, held=held, held_vertices=held_vertices,
-                         prestress_held=prestress_held, prestress_held_vertices=prestress_held_vertices)
-    return _solve(model, n, count, frame=model.geo.frame.copy(), pressure_load=pressure_load)
+    loads = dict.fromkeys(("membrane_force_per_width", "gauge_pressure", "pressure_load", "traction", "force",
+                           "line_force_density", "prestress_held", "prestress_held_vertices"))
+    return model, _shell_prestress(model, held=held, held_vertices=held_vertices, **{**loads, **state})
 
 
 def solve_laminated_shell_buckling(mesh, *, layers, material_axis, shear_correction_factor=5.0 / 6.0,
@@ -319,6 +329,17 @@ def buckles_below(mesh, inputs, load_factor):
     size = np.max(np.abs(force), initial=0.0)
     found = _p.factors_below(model, _p.geometric_matrix(model, force / size), load_factor * size)
     return None if found is None else found > 0
+
+
+def estimated_load_factor(mesh, inputs):
+    """The lowest positive load factor of a shell from a short Lanczos run, or None where that cannot tell: at or above the one
+    that is solved, by far less than a percent where the loads crowd together, for a fraction of the time. ``inputs``: those of
+    ``solve_shell_buckling`` or ``solve_laminated_shell_buckling``."""
+    state = _laminated_shell if "material_axis" in inputs else _isotropic_shell
+    model, force = state(mesh, **{"shear_correction_factor": 5.0 / 6.0, **{k: v for k, v in inputs.items() if k != "mode_count"}})
+    size = np.max(np.abs(force), initial=0.0)
+    found = _p.estimated_lowest_factor(model, _p.geometric_matrix(model, force / size)) if size > 0.0 else None
+    return None if found is None else found / size
 
 
 for _function in (solve_shell_buckling, solve_laminated_shell_buckling):

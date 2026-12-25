@@ -688,6 +688,17 @@ def factors_below(model, geometric, factor):
     return _count_below(-reduced(model, geometric), reduced(model, model.stiffness), 0.999 * factor, 1.001 * factor)
 
 
+def estimated_lowest_factor(model, geometric):
+    """The lowest positive load factor from inside the spectrum, so at or above it, or None: too small a model, pivots that
+    cannot be trusted, or hardly any compression."""
+    k, g = reduced(model, model.stiffness), -reduced(model, geometric)
+    factored = _symmetric_factor(k, SOUND) if k.shape[0] > DENSE else None
+    if factored is None or factored[1]:
+        return None
+    high, low = _ends(g, k, factored[0].solve)
+    return 1.0 / high if high > 1e-6 * abs(low) else None
+
+
 def lowest_load_factors(model, geometric, count):
     """(ascending positive factors, unknowns (count, dofs), residuals, the reversed factor).
 

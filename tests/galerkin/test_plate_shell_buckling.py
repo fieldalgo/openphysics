@@ -14,7 +14,7 @@ from plate_shell_cases import (CLAMPED, EIGHTH, FULL, SIMPLE, WHOLE, cross_ply, 
 from galerkin import _plate_shell_pencil as pencil
 from galerkin.laminated_plate import IsotropicPly
 from galerkin.mesh import Mesh, _structured, rectangle_mesh
-from galerkin.plate_shell_buckling import (solve_laminated_plate_buckling, solve_laminated_shell_buckling,
+from galerkin.plate_shell_buckling import (estimated_load_factor, solve_laminated_plate_buckling, solve_laminated_shell_buckling,
                                            solve_plate_buckling, solve_shell_buckling)
 from galerkin.shell import planar_shell_mesh
 from refsol.buckling import plate_simply_supported
@@ -251,3 +251,23 @@ def test_refusals():
         simple(2, 0.1, (-1.0, 0.0, 0.0), mode_count=20)
     with pytest.raises(TypeError, match="membrane_force_per_width"):
         simple(2, 0.1, "1 N/m")
+
+
+@pytest.mark.parametrize("layered", [False, True])
+def test_the_estimated_load_factor_lies_just_above_the_solved_one(layered):
+    """Axial compression, where the factors crowd: the largest Ritz value of a short run is inside the spectrum."""
+    mesh = whole_cylinder(12, 48, 1.0)
+    loads = dict(membrane_force_per_width=AXIAL, held={"left": ("ux", "uy", "uz"), "right": ("uy", "uz")})
+    if layered:
+        loads |= dict(layers=[IsotropicPly(thickness=0.005, youngs_modulus=1.0, poisson_ratio=0.3)] * 2, material_axis=(1.0, 0.0, 0.0))
+        solved = solve_laminated_shell_buckling(mesh, **loads)
+    else:
+        loads |= dict(thickness=0.01, **ONE)
+        solved = solve_shell_buckling(mesh, **loads)
+    found = estimated_load_factor(mesh, {**loads, "mode_count": 1}) / solved.load_factor[0]
+    assert 1.0 - 1e-9 <= found < 1.01
+
+
+def test_no_factor_is_estimated_where_nothing_is_compressed():
+    inputs = dict(thickness=0.01, held={"left": "clamped"}, membrane_force_per_width=-AXIAL, **ONE)
+    assert estimated_load_factor(eighth_cylinder(6, 6, 1.0), inputs) is None
