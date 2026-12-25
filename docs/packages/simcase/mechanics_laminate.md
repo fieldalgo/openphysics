@@ -139,7 +139,9 @@ load factor differs by more than 5 %, `W-LAYER-SHEAR` says by how much and which
   stiffness, in waves ever shorter, where a real plate keeps longer ones and carries more, by a little or by tens of percent. It is told when the
   in-plane force reaches 95 % of the shear stiffness. The error is on the safe side.
 - **How well that does:** on 120 soft cored plates with free, clamped and supported sides, against 3D elasticity (the sample of an independent review, 60 of
-  them new to the rule), all 51 whose load was more than 10 % too low were told, and 4 of the 54 that were at most 2.5 % too low.
+  them new to the rule), all 51 whose load was more than 10 % too low were told.
+- **Registered, not met:** at most 5 % of the plates whose load is at most 2.5 % too low were to be told so. It was 4 of 54, 7.4 %: their load
+  is at the shear stiffness too, and there the plates that lose little cannot be told from those that lose much.
 - **A factor in the document is taken as meant**, 5/6 too. Then only the two limits of plate theory ("off by", "too low a load") are checked. This is also how to acknowledge the
   warning in the types without `accept`.
 - **How well it does:** on 180 random documents with mixed supports, 60 of each kind and not used to choose the rule, all 93 whose answer was
@@ -159,7 +161,8 @@ wave: its buckling load can be far above what the panel carries, and its static 
 
 The load is that of a short wave in the whole stack, by 3D elasticity through the thickness, under the stresses of the plate's answer
 (in-plane force, bending and temperature), over all wave lengths and directions. For a thin skin on a deep core of one material each it is a
-stress of 0.855 (E_f E_c G_c)^(1/3) in the skin. Solve the panel with `mechanics.buckling3d` to be sure, with cells that resolve the wave length in the message.
+stress of 0.855 (E_f E_c G_c)^(1/3) in the skin. Solve the panel with `mechanics.buckling3d` to be sure, with cells that resolve the wave length in the message; a
+piece of it a few waves long is enough, since the whole panel can take millions of them.
 
 - **What the document does not give:** the modulus across an orthotropic ply. 2 (1 + ν₁₂) times the smaller of G₁₃ and G₂₃ is taken, and
   the message names it. Where the true modulus is larger, as in most honeycomb, the load named is too low and the warning comes early; where
