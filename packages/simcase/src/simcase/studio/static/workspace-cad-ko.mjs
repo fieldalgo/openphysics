@@ -1142,7 +1142,8 @@ export function assemblyRefusalText({code, params = {}} = {}) {
 /**
  * Version 16 sections 21 and 21.4: what lowers a count, from the keys a count, an elements refusal, the mesher's cap and
  * the memory refusal carry: `held` where small features set the count (tetrahedra at least FEATURE_BOUND times the
- * volume term) and they are not thin walls (graded_share, where given, at least TOLERANCE_SHARE), with its sentence;
+ * volume term) and they are not thin walls (graded_share, where given, at least TOLERANCE_SHARE), with its sentence,
+ * whose tetrahedra are "at least" where the count stopped at the limit (`whole: false`);
  * `tolerance`, where the curve tolerance is named, the sentence of a larger one (twice the present one where that is at
  * most the target size, the remedy measured on the guide's parts) and its cost. {held, tolerance}, each [en, ko] or null.
  */
@@ -1152,8 +1153,8 @@ export function countHint(p = {}) {
   const bound = Number.isFinite(p.tetrahedra) && Number.isFinite(p.volume_tetrahedra) && p.volume_tetrahedra > 0
     && p.tetrahedra >= FEATURE_BOUND * p.volume_tetrahedra && !thin;
   const held = bound
-    ? [` Small features (holes, fillets, thin walls) make the mesh fine: at the target size alone it would have about ${n(p.volume_tetrahedra)} tetrahedra, with them about ${n(p.tetrahedra)}, so a larger mesh size changes little.`,
-      ` 작은 형상(구멍, 필렛, 얇은 벽)이 메시를 잘게 만들고 있습니다: 목표 크기만으로는 사면체가 약 ${nk(p.volume_tetrahedra)}개인데 그것들 때문에 약 ${nk(p.tetrahedra)}개가 되므로, 메시 크기를 키워도 거의 바뀌지 않습니다.`]
+    ? [` Small features (holes, fillets, thin walls) make the mesh fine: at the target size alone it would have about ${n(p.volume_tetrahedra)} tetrahedra, with them ${p.whole === false ? 'at least' : 'about'} ${n(p.tetrahedra)}, so a larger mesh size changes little.`,
+      ` 작은 형상(구멍, 필렛, 얇은 벽)이 메시를 잘게 만들고 있습니다: 목표 크기만으로는 사면체가 약 ${nk(p.volume_tetrahedra)}개인데 그것들 때문에 ${p.whole === false ? '적어도' : '약'} ${nk(p.tetrahedra)}개가 되므로, 메시 크기를 키워도 거의 바뀌지 않습니다.`]
     : null;
   const tol = Number.isFinite(p.curve_tolerance_mm) && p.curve_tolerance_mm > 0 ? p.curve_tolerance_mm : null;
   if (!held || tol === null) return {held, tolerance: null};
