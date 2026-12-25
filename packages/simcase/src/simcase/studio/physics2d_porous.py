@@ -39,7 +39,7 @@ import numpy as np
 import simcase
 from simcase import Document
 
-from .physics2d_runs import b64
+from .physics2d_child import b64
 
 ID = "porous2d"
 TITLE = "Porous media (Darcy flow)"
@@ -164,7 +164,7 @@ def bound(document, meshed):
     kind = _entry(document)["type"]
     if kind == DARCY:
         return None
-    from .physics2d_runs import RECORD_BYTES
+    from .physics2d_child import RECORD_BYTES
     times = document.si["study"]["time"]               # in SI: the list of the study's times
     instants = len(kept_instants(len(times["values"] if isinstance(times, dict) else times)))
     size = record_bytes(len(meshed[0].nodes), len(meshed[0].triangles), instants, kind, row_names(document, meshed))

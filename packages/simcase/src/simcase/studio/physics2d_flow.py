@@ -35,7 +35,7 @@ import numpy as np
 import simcase
 from simcase import Document
 
-from .physics2d_runs import b64
+from .physics2d_child import b64
 
 ID = "flow2d"
 TITLE = "Steady flow (Stokes, Navier–Stokes)"
