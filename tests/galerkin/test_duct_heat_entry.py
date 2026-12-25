@@ -285,3 +285,14 @@ def test_e10_the_warning_about_conduction_along_the_duct():
     for jump in (dict(prescribed_temperature={"top": lambda z: float(z > 2.0)}),
                  dict(heat_source_density=lambda p, z: float(z > 2.0)*np.ones(len(p)))):
         assert warned(51.0, **jump)[0].jump == pytest.approx(2.0, abs=0.3)
+
+
+def test_a_liquid_that_has_reached_its_walls_has_no_nusselt_number():
+    """Found by the documents of thermal.mhd_duct2d: far downstream the number was that of the rounding, 131 % off."""
+    flow = plates(20.0)
+    result = march(flow, 16*np.unique(np.append(decades(3.0, -3, 8), np.arange(0.02, 3.0, 0.02))), 600.0,
+                   prescribed_temperature={"top": 700.0, "bottom": 700.0}, **COLD)
+    left = abs(700.0-result.bulk_temperature)
+    assert np.all(np.isnan(result.nusselt_number[left < 1e-9])) and np.count_nonzero(left < 1e-9) > 10
+    close = result.nusselt_number[(left > 1e-7) & (left < 1.0)]
+    assert len(close) > 3 and close == pytest.approx(9.387394428, rel=2e-3)
