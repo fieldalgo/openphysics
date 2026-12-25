@@ -657,16 +657,22 @@ P12_SPEC = {"inputs": [{"name": "x1", "distribution": {"type": "normal", "mean":
 
 
 VERSIONS = re.compile(rb'\n *"versions": \{[^{}]*\}')
+#: a float standing as a JSON value, never digits inside a string such as a sha256
+FLOATS = re.compile(rb'(?<=[ \[\n])-?\d+(?:\.\d+)?(?:e[+-]?\d+)?(?=[,\n\]])')
 
 
 def test_p12_a_v1_spec_writes_the_stored_record_byte_for_byte(tmp_path):
     # byte for byte apart from the "versions" block: it records the numpy and scipy that wrote the file, and the
-    # stored record is kept as it was written
+    # stored record is kept as it was written; and apart from the last digits of its numbers: numpy's exp has an
+    # AVX-512 and an AVX2 form that differ in the last bit, so the stored digits are those of an AVX-512 processor
     uncertainty(copy.deepcopy(P12_SPEC), model=p12_model, out=tmp_path)
     stored = (HERE / "uncertainty_v1_record.json").read_bytes()
     written = (tmp_path / "uncertainty.json").read_bytes()
     assert len(VERSIONS.findall(stored)) == 1 and len(VERSIONS.findall(written)) == 1
-    assert VERSIONS.sub(b"", written) == VERSIONS.sub(b"", stored)
+    written_text, stored_text = VERSIONS.sub(b"", written), VERSIONS.sub(b"", stored)
+    assert FLOATS.sub(b"#", written_text) == FLOATS.sub(b"#", stored_text)
+    got, want = ([float(x) for x in FLOATS.findall(text)] for text in (written_text, stored_text))
+    assert len(want) > 500 and all(abs(a - b) <= 1e-14 * max(1.0, abs(b)) for a, b in zip(got, want, strict=True))
     assert json.loads(written)["versions"].keys() == json.loads(stored)["versions"].keys()
     assert json.loads(written)["versions"]["format"] == json.loads(stored)["versions"]["format"]
 
