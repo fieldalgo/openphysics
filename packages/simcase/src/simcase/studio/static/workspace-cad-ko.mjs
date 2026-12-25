@@ -1308,6 +1308,13 @@ export function listLimitWords(path, count, limit, doc = null) {
   const row = LIST_WORDS.find(([re]) => re.test(path ?? ''));
   const head = row ? [row[1], row[2]].map(t => t.replace('%L', String(limit))) : [`This list takes at most ${limit} entries`, `이 목록에는 항목이 ${limit}개까지 들어갑니다`];
   let en = `${head[0]}; this change would make ${count}.`, ko = `${head[1]}. 이 변경으로 ${count}개가 됩니다.`;
+  // the walk of batch 13, tried on three NIST parts: two fillets split anyhow were refused where the second met edges the
+  // first had changed, two that kept the edges meeting at a corner together replayed; with many rounds meeting, even a
+  // split can be refused or take past the rebuild's time, so the words promise nothing
+  if (/^\/commands\/\d+\/edges$/.test(path ?? '')) {
+    en += ` Split them into fillets of up to ${limit} edges, keeping edges that meet at a corner in the same fillet: a later fillet meets the edges an earlier one changed and can be refused there. Where many rounds meet, a split can still be refused or take too long; rounding such a part in its own CAD program before export may be the surer way.`;
+    ko += ` 모서리 ${limit}개 이하의 필렛 여러 개로 나누되, 한 꼭짓점에서 만나는 모서리는 같은 필렛에 넣으세요. 뒤의 필렛은 앞의 필렛이 바꾼 모서리를 만나 그곳에서 거부될 수 있습니다. 라운드가 많이 만나는 곳에서는 나눠도 거부되거나 너무 오래 걸릴 수 있으니, 그런 부품은 원래 CAD 프로그램에서 라운드를 넣고 내보내는 편이 확실할 수 있습니다.`;
+  }
   if (/^\/conditions$/.test(path ?? '')) {
     const join = joinableConditions(doc);
     if (join.length) {
