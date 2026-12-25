@@ -62,6 +62,7 @@
 | 다공성 전극(P2D, Doyle–Fuller–Newman) 모형의 리튬 이온 전지, 전극 넓이당: x와 각 구형 입자에서 P1, 농후 용액 전해질(κ(c), D_e(c), 열역학 인자), 입자 표면의 대칭 Butler–Volmer, 정전류 방전 또는 휴지와 위치를 찾는 전압 차단, 전압 단계 추정이 있는 후진 Euler; 시험용으로 지어낸 매개변수 집합만 | `galerkin.lithium_ion.solve_constant_current_discharge` | [계약과 검증](lithium_ion.md) | — |
 | P1 삼각형 위 2D 정상 반도체 drift–diffusion, 깊이 1 m당: Poisson과 전자·정공 연속식, Scharfetter–Gummel 흐름의 box 방법, Boltzmann 통계, SRH와 Auger 재결합, ohmic 접촉과 절연체 위 게이트, 평형 후 Newton 또는 Gummel 바이어스 램프; 전위, 운반자, 준페르미 전위, 접촉 전류. 강한 반전은 1e-3 V에 계면 셀 약 0.1 nm가 필요하고, 작은 역방향 전류는 반올림에 묶임 | `galerkin.semiconductor.solve_drift_diffusion` | [계약과 검증](semiconductor.md) | — |
 | 희석 화학종의 질량작용 반응 2D 수송, 깊이 1 m당: 스칼라·텐서·영역별 확산; 주어진 속도 또는 Stokes·Navier–Stokes 결과에 의한 이류; Arrhenius 속도 상수, 명시 차수, 표면 반응, 물질 전달, 원소 수지와 단방향 반응열; 정상(Newton) 또는 과도(TR-BDF2, 고정 또는 오차 제어 스텝); 선택적 SUPG; 잔차에서 얻는 수지를 쓰는 P1 | `galerkin.species_transport.solve_species_transport` | [계약과 검증](species_transport.md) | — |
+| 사면체 위 희석 화학종의 질량작용 반응 3D 수송: 2D 엔진의 레코드, 반응 속도, Newton, TR-BDF2, SUPG, 수지; 스칼라·텐서·영역별 확산; 주어진 속도 또는 Stokes3D·Navier–Stokes3D 결과에 의한 이류; 직접 또는 GMRES-ILU 선형 풀이; P1, 합계 | `galerkin.species_transport3d.solve_species_transport_3d` | [계약과 검증](species_transport3d.md) | — |
 | 삼각형 위 이상기체의 2D 압축성 비점성 유동(Euler 방정식), 깊이 1 m당: 셀 중심 유한체적(DG0)과 HLLC/HLLE 플럭스·카벙클 대책, 제한된 최소제곱 재구성, SSP-RK3; 초음속·아음속 유입·유출, 미끄럼 벽과 주기 쌍; 양성을 잃으면 자르지 않고 거부 | `galerkin.compressible_flow.solve_compressible_flow_2d` | [계약과 검증](compressible_flow.md) | — |
 | 2D 정상 공액 열전달, 깊이 1 m당: P1·P2 삼각형 위에서 고체와 유체 영역을 함께 지나는 열의 대류–확산, 주어진 속도(유체 부분 메시의 Navier–Stokes·Stokes 결과, 배열 또는 호출 가능 객체), SUPG 또는 순수 Galerkin 형식, 엔탈피 유량과 열률 항등식 | `galerkin.conjugate_heat.solve_conjugate_heat` | [계약과 검증](conjugate_heat.md) | — |
 | 주어진 RANS 유동 속 2D 정상 난류 강제 대류, 깊이 1 m당: 난류 전도도 c_p μ_t / Pr_t(상수 Pr_t)를 더한 복합 열전달 방정식, P1·P2, 전도도 기울기 항을 넣은 SUPG, 벽 열유속과 y⁺ 확인. 실험적: 검증 평판에서 Stanton 수와 유사 인자가 등록 범위 밖(가장 고운 메시에서 3–7 % 높음) | `galerkin.turbulent_heat.solve_turbulent_heat_2d` | [계약과 검증](turbulent_heat.md) | — |
@@ -295,6 +296,8 @@ src/galerkin/
   semiconductor.py # 2D steady drift-diffusion (box method, Scharfetter-Gummel)
   _drift_diffusion.py # its box geometry, residuals, Newton and Gummel
   species_transport.py # 2D transport of diluted species with mass-action reactions (Newton, TR-BDF2, SUPG)
+  species_transport3d.py # 3D transport of diluted species with mass-action reactions (direct or GMRES-ILU)
+  _species_core.py # the dimension-free species core shared by the 2D and 3D engines (package-private)
   _p1_transport.py # P1 triangle geometry, midpoint and edge rules, streamline length and SUPG tau behind species_transport (package-private)
   compressible_flow.py # 2D compressible inviscid flow (Euler equations, cell-centred finite volumes, HLLC)
   conjugate_heat.py # 2D steady conjugate heat transfer (advection–diffusion through solid and fluid, SUPG)
@@ -587,6 +590,7 @@ Gmsh는 GPL-2.0-or-later의 별도 프로그램입니다. 이 엔진에 배포�
 [2D 압축성 유동: Euler 방정식, HLLC, 경계 조건, 충격파와 팽창, 검증](compressible_flow.md).
 
 [반응이 있는 희석 화학종의 2D 수송: 반응 속도, 경계 조건, SUPG, TR-BDF2, 수지, 검증](species_transport.md).
+[반응이 있는 희석 화학종의 3D 수송: 사면체, 구적, GMRES, 검증](species_transport3d.md).
 
 [2D 정상 공액 열전달: 대류–확산, SUPG, 검증](conjugate_heat.md).
 

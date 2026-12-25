@@ -65,6 +65,7 @@ references and fixed thresholds.
 | Lithium-ion cell in the porous-electrode (P2D, Doyle–Fuller–Newman) model, per electrode area: P1 in x and in every spherical particle, concentrated-solution electrolyte (κ(c), D_e(c), the thermodynamic factor), symmetric Butler–Volmer on the particle surface, constant-current discharge or rest with a located voltage cut-off, backward Euler with a voltage step estimate; a made-up test parameter set only | `galerkin.lithium_ion.solve_constant_current_discharge` | [Contract and validation](lithium_ion.md) | — |
 | 2D steady semiconductor drift–diffusion on P1 triangles, per metre of depth: Poisson with electron and hole continuity, box method with Scharfetter–Gummel fluxes, Boltzmann statistics, SRH and Auger recombination, ohmic contacts and gates on an insulator, equilibrium then a bias ramp with Newton or Gummel; potential, carriers, quasi-Fermi potentials and contact currents. Strong inversion needs interface cells of about 0.1 nm for 1e-3 V, and small reverse currents are rounding-limited | `galerkin.semiconductor.solve_drift_diffusion` | [Contract and validation](semiconductor.md) | — |
 | 2D transport of diluted species with mass-action reactions, per metre of depth: scalar, tensor or region-wise diffusion; advection by a given velocity or a Stokes or Navier–Stokes result; Arrhenius rate constants, explicit orders, surface reactions, mass transfer, element balances and a one-way heat of reaction; steady (Newton) or transient (TR-BDF2, fixed or error-controlled steps); optional SUPG; P1, balances from the residual | `galerkin.species_transport.solve_species_transport` | [Contract and validation](species_transport.md) | — |
+| 3D transport of diluted species with mass-action reactions on tetrahedra: the 2D engine's records, kinetics, Newton, TR-BDF2, SUPG and balances; scalar, tensor or region-wise diffusion; advection by a given velocity or a Stokes3D or Navier–Stokes3D result; direct or GMRES-ILU linear solves; P1, totals | `galerkin.species_transport3d.solve_species_transport_3d` | [Contract and validation](species_transport3d.md) | — |
 | 2D compressible inviscid flow of an ideal gas (Euler equations) on triangles, per metre of depth: cell-centred finite volumes (DG0) with HLLC/HLLE fluxes and a carbuncle remedy, limited least-squares reconstruction, SSP-RK3; supersonic and subsonic inflow and outflow, slip walls and periodic pairs; refusal instead of clipping on loss of positivity | `galerkin.compressible_flow.solve_compressible_flow_2d` | [Contract and validation](compressible_flow.md) | — |
 | 2D steady conjugate heat transfer, per metre of depth: advection–diffusion of heat through solid and fluid regions together on P1 or P2 triangles, a given velocity (a Navier–Stokes or Stokes result on the fluid sub-mesh, an array or a callable), SUPG or the plain Galerkin form, enthalpy flows and the heat-rate identities | `galerkin.conjugate_heat.solve_conjugate_heat` | [Contract and validation](conjugate_heat.md) | — |
 | 2D steady turbulent forced convection in a given RANS flow, per metre of depth: the conjugate heat equation with the added conductivity c_p μ_t / Pr_t (constant Pr_t), P1 or P2, SUPG with the conductivity-gradient term, wall heat flux and y⁺ check. Experimental: on the validation flat plate the Stanton number and the analogy factor fall outside the registered bands (3–7 % high on the finest mesh) | `galerkin.turbulent_heat.solve_turbulent_heat_2d` | [Contract and validation](turbulent_heat.md) | — |
@@ -305,6 +306,8 @@ src/galerkin/
   semiconductor.py # 2D steady drift-diffusion (box method, Scharfetter-Gummel)
   _drift_diffusion.py # its box geometry, residuals, Newton and Gummel
   species_transport.py # 2D transport of diluted species with mass-action reactions (Newton, TR-BDF2, SUPG)
+  species_transport3d.py # 3D transport of diluted species with mass-action reactions (direct or GMRES-ILU)
+  _species_core.py # the dimension-free species core shared by the 2D and 3D engines (package-private)
   _p1_transport.py # P1 triangle geometry, midpoint and edge rules, streamline length and SUPG tau behind species_transport (package-private)
   compressible_flow.py # 2D compressible inviscid flow (Euler equations, cell-centred finite volumes, HLLC)
   conjugate_heat.py # 2D steady conjugate heat transfer (advection–diffusion through solid and fluid, SUPG)
@@ -624,6 +627,7 @@ project.
 [2D compressible flow: Euler equations, HLLC, boundary conditions, shocks and expansions, validation](compressible_flow.md).
 
 [2D transport of diluted species with reactions: kinetics, boundary conditions, SUPG, TR-BDF2, balances, validation](species_transport.md).
+[3D transport of diluted species with reactions: tetrahedra, quadrature, GMRES, validation](species_transport3d.md).
 
 [2D steady conjugate heat transfer: advection–diffusion, SUPG, validation](conjugate_heat.md).
 
