@@ -874,8 +874,8 @@ def tr_bdf2_step(problem, c_n, t, h, start_time=None, end_time=None):
 
 @dataclass(frozen=True, kw_only=True)
 class Refinements:
-    """What the 2D engine's solve adds to the steady solve and the time loop, passed by it to ``solve`` (the 3D
-    engine runs without them, as it was registered):
+    """What the engines' solves add to the steady solve and the time loop, passed by them to ``solve`` (the 2D
+    engine's from the start; the 3D engine's since 2026-12-25, after it ran without them as first registered):
 
     - ``time_step_limit`` (s) bounds every adaptive step, by default ``max_step_share`` of its output interval; a
       fixed run splits each interval into equal steps of at most ``time_step_limit``; no step crosses a time of
