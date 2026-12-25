@@ -5,8 +5,12 @@
 // - pendingForms(host): the forms whose controls differ from what the page wrote into them;
 // - applyPending(host, failed): Run applies them first, form by form (each form's own submit, so the page's own
 //   rules and the reader judge them as an Apply would), and stops at the first the page refuses;
-// - keepTyped(host, redraw): a redraw of the settings (a run ending, a check answering, a refusal) keeps the text typed
-//   into a form whose field still holds the value it held, so nothing typed is lost without a word.
+// - keepTyped(host, redraw, rows, row): a redraw of the settings (a run ending, a check answering, a refusal) keeps the
+//   text typed into a form whose field still holds the value it held, and the focus and caret of the field typed in;
+//   with rowsTyped(), the text of a row of the tree left for another is set aside, marked (markRows) and put back;
+// - applyAll(host, rows, failed, only, visit): what is shown is what is used. Run, Save and Export apply the settings
+//   shown and every row set aside, and stop at the first refused value on its row.
+// A form marked data-adds (an "Add" form) is never pending.
 const SKIP=new Set(['submit','button','file','reset','image']);
 export const controlsOf=form=>[...form.elements].filter(e=>e.name&&!SKIP.has(e.type));
 const isChoice=e=>e.type==='checkbox'||e.type==='radio';
@@ -23,9 +27,11 @@ function keys(host){const seen=new Map();return [...host.querySelectorAll('form'
 const controlKey=e=>isChoice(e)?`${e.name}=${e.value}`:e.name;
 
 /** The forms of host with text typed (or a choice made) and not applied, in page order. */
-export const pendingForms=(host,only='form')=>host?[...host.querySelectorAll(only)].filter(f=>f.tagName==='FORM'&&controlsOf(f).some(changed)):[];
-/** A pending form's words: its legend, else its first label. */
-export const formLabel=form=>(form.querySelector('legend')?.textContent||form.querySelector('label')?.textContent||'').trim();
+// a form marked data-adds adds something (a point force, a boundary condition): its text is not a value of the model,
+// so it is never pending (Run does not add it, and a half-filled one stops nothing)
+export const pendingForms=(host,only='form')=>host?[...host.querySelectorAll(only)].filter(f=>f.tagName==='FORM'&&!f.hasAttribute('data-adds')&&controlsOf(f).some(changed)):[];
+/** A pending form's words: its own label (aria-label), else its legend, else its first label. */
+export const formLabel=form=>(form.getAttribute('aria-label')||form.querySelector('legend')?.textContent||form.querySelector('label')?.textContent||'').trim();
 
 /** What is typed in host's forms ({key: {control: [default, value]}}), to be put back after a redraw. */
 export function typedIn(host){
@@ -40,8 +46,51 @@ export function restoreTyped(host,typed){
  for(const [f,k] of keys(host)){const t=typed[k];if(!t)continue;
   for(const e of controlsOf(f)){const v=t[controlKey(e)];if(v&&defaultOf(e)===v[0])setValue(e,v[1]);}}
 }
-/** redraw() with what is typed in host kept. */
-export function keepTyped(host,redraw){const typed=typedIn(host);redraw();restoreTyped(host,typed);}
+/** The field being typed in (its form's key, its name, the caret), to give back after a redraw of the same forms. */
+function focusOf(host){
+ const e=globalThis.document?.activeElement;if(!host||!e||!host.contains(e)||!e.form||!e.name)return null;
+ const k=keys(host).find(([f])=>f===e.form)?.[1];
+ let start=null,end=null;try{start=e.selectionStart;end=e.selectionEnd;}catch{/* a control without a caret */}
+ return k?{key:k,name:e.name,start,end}:null;
+}
+function giveFocus(host,at){
+ if(!at)return;const f=keys(host).find(([,k])=>k===at.key)?.[0],e=f&&[...f.elements].find(x=>x.name===at.name);if(!e)return;
+ e.focus({preventScroll:true});try{if(at.start!==null)e.setSelectionRange(at.start,at.end);}catch{/* no caret */}
+}
+/** redraw() with what is typed in host kept, and the field typed in keeps the focus and the caret. With `rows`
+ * (rowsTyped()) and `row` (the row of the tree the settings show), the text of a row left is set aside under it,
+ * put back when that row is shown again, and applied by Run, Save and Export (applyAll). */
+export function keepTyped(host,redraw,rows=null,row=null){
+ const typed=typedIn(host),focus=focusOf(host),moved=rows&&rows.shown!==null&&rows.shown!==row;
+ if(moved){if(Object.keys(typed).length)rows.typed.set(rows.shown,typed);else rows.typed.delete(rows.shown);}
+ redraw();
+ if(moved){const back=rows.typed.get(row);if(back){restoreTyped(host,back);rows.typed.delete(row);}}
+ else{restoreTyped(host,typed);giveFocus(host,focus);}
+ if(rows)rows.shown=row;
+}
+/** The text typed on rows of the tree that are not shown: {typed: Map(row -> typed), shown}; forget() when another
+ * document opens. */
+export function rowsTyped(){const r={typed:new Map(),shown:null,forget(){r.typed.clear();r.shown=null;}};return r;}
+/** Marks the rows of the tree (their elements by `attr`, data-…-select) that hold text typed and not applied. */
+export function markRows(tree,rows,attr){
+ if(!tree?.querySelectorAll||!rows)return;
+ for(const el of tree.querySelectorAll(`[${attr}]`)){if(typeof el.getAttribute!=='function'||typeof el.toggleAttribute!=='function')continue;   // a page drawn without a document (a test's stand-in)
+  const on=rows.typed.has(el.getAttribute(attr));
+  el.toggleAttribute('data-typed',on);el.querySelector('.typed-mark')?.remove();
+  if(on){const m=globalThis.document.createElement('span');m.className='typed-mark';m.textContent=' ✎';m.setAttribute('aria-label',WORDS[lang()].mark);m.title=WORDS[lang()].mark;el.append(m);}}
+}
+/** What is shown is what is used: the forms shown, then every row that holds text set aside (visit(row) shows it, the
+ * page drawing its settings at once), each applied as its Apply would; the first refused stops, on its row, with
+ * {refused: {label, row}, applied}; else the row shown before comes back and {applied} is returned. */
+export function applyAll(host,rows,failed,only='form',visit=null){
+ const applied=[];let r=applyPending(host,failed,only);applied.push(...r.applied);if(r.refused)return {refused:r.refused,applied};
+ if(!rows||!visit)return {applied};
+ const back=rows.shown;
+ for(const row of [...rows.typed.keys()]){visit(row);r=applyPending(host,failed,only);applied.push(...r.applied);
+  if(r.refused)return {refused:{...r.refused,row},applied};}
+ if(rows.shown!==back)visit(back);
+ return {applied};
+}
 
 /** Applies host's pending forms (those `only` selects: a page's value forms, not its "add" forms) in page order with
  * their own submit. failed() says whether the last submit was
@@ -62,15 +111,19 @@ export function applyPending(host,failed,only='form'){
  return {applied};
 }
 
-const WORDS={en:{not_run:(what,detail)=>`Not run: ${what} holds a value that is not applied and is refused: ${detail}`,
+const WORDS={en:{mark:'typed, not applied',not_saved:(what,detail)=>`Not saved: ${what} holds a value that is not applied and is refused: ${detail} Nothing was written.`,
+  not_run:(what,detail)=>`Not run: ${what} holds a value that is not applied and is refused: ${detail}`,
   applied:what=>`Applied first: ${what} (typed and not applied before Run).`,
   pending:what=>`Not run: ${what} holds text that is not applied. Press its Apply, or put the value back, then Run.`},
- ko:{not_run:(what,detail)=>`실행하지 않음: ${what}에 적용하지 않은 값이 있고 거부되었습니다: ${detail}`,
+ ko:{mark:'적고 적용하지 않음',not_saved:(what,detail)=>`저장하지 않음: ${what}에 적용하지 않은 값이 있고 거부되었습니다: ${detail} 아무것도 쓰지 않았습니다.`,
+  not_run:(what,detail)=>`실행하지 않음: ${what}에 적용하지 않은 값이 있고 거부되었습니다: ${detail}`,
   applied:what=>`먼저 적용함: ${what}(실행 전에 적고 적용하지 않음).`,
   pending:what=>`실행하지 않음: ${what}에 적용하지 않은 글이 있습니다. 그 Apply를 누르거나 값을 되돌린 뒤 실행하세요.`}};
 const lang=()=>globalThis.document?.documentElement?.lang==='ko'?'ko':'en';
 /** The words of a run stopped by a refused pending value, and of values applied first, in the page's language. */
 export const notRunWords=(what,detail)=>WORDS[lang()].not_run(what,detail);
+/** The words of a Save or Export stopped by a refused pending value: nothing was written. */
+export const notSavedWords=(what,detail)=>WORDS[lang()].not_saved(what,detail);
 export const appliedWords=list=>WORDS[lang()].applied(list.join(', '));
 /** The words of a run stopped because forms hold text that is not applied (a page that names them instead of applying). */
 export const pendingWords=labels=>WORDS[lang()].pending(labels.join(', '));

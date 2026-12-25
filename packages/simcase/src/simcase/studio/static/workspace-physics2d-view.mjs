@@ -12,7 +12,7 @@
 // opens sessions.
 import {cutLine,cutCsv,cutSvg,ORDER_WORDS} from './workspace-physics2d-cutline.mjs';
 import {warningSentence} from './workspace-warnings.mjs';
-import {applyPending,keepTyped} from './workspace-pending-edits.mjs';
+import {applyAll,keepTyped,rowsTyped,markRows,notSavedWords} from './workspace-pending-edits.mjs';
 // the page lists the warnings itself: each links its tree row
 import {W,words,sig,registerAdapter,adapters,typesOf,adapterFor,entryOf,matches,staleLabel,canonicalJson,meshOf,fieldSpec,fieldModel,
  makeTransform,paintField,arrowsOf,streamline,probeText,boundaryTable,balanceText,valueRows,historyOf,historiesOf,colourOf,warningsOf,
@@ -170,6 +170,7 @@ export function settingsHelpers(refusal=()=>null){
 
 export function createPhysics2dView(ctx){
  const $=ctx.$;
+ const typedRows=rowsTyped();   // the text typed on rows of the tree that are not shown (what is shown is what is used)
  // numbers: each kept record's run number, counted from the document's opening (the page keeps the last MAX_RECORDS)
  let numbers=[],runCount=0;
  let visible=false,doc=null,title='',examples=null,records=[],viewed=null,field=null,running=null,message='',refusal=null,checked=null,
@@ -219,7 +220,7 @@ export function createPhysics2dView(ctx){
  function open(next,{asTitle=null,runs=[]}={}){
   // the same text again (its session saved and opened here) keeps the time or sweep index; another model does not
   const same=doc!==null&&JSON.stringify(next)===JSON.stringify(doc);
-  adapterFor(next);dropRun();resize?.disconnect();resize=null;opened++;asking=false;doc=JSON.parse(JSON.stringify(next));openedText=canonicalJson(doc);title=asTitle||doc.name||W.app;records=runs.slice();viewed=records.length?records.length-1:null;
+  adapterFor(next);dropRun();resize?.disconnect();resize=null;opened++;typedRows.forget();asking=false;doc=JSON.parse(JSON.stringify(next));openedText=canonicalJson(doc);title=asTitle||doc.name||W.app;records=runs.slice();viewed=records.length?records.length-1:null;
   numbers=records.map((_,i)=>i+1);runCount=records.length;
   // nothing of another document stays: its status text (a failure's words) and its time or sweep index
   field=null;probe='';seeds=[];lines=[];cutEnds=null;cutStart=null;zoom=1;center=null;visible=true;selection='type';checked=null;message='';historyFrom=null;hiddenIsolines=new Set();openHistories=new Set();
@@ -251,8 +252,7 @@ export function createPhysics2dView(ctx){
   if(!doc)return;
   // A2: text typed into the settings and not applied is applied first, as each form's Apply would; a refused one stops
   // the run with its words, its text kept in the field
-  let seen=editFailures;
-  const {refused,applied}=applyPending($('inspector'),()=>{const f=editFailures!==seen;seen=editFailures;return f;});
+  const {refused,applied}=applyTyped();
   if(refused){say(words('not_run_pending',{what:refused.label,detail:message}),'error');render();return;}
   if(applied.length){await checking;if(refusal){render();return say(refusal.detail,'error');}}
   if(refusal)return say(refusal.detail,'error');
@@ -301,9 +301,18 @@ export function createPhysics2dView(ctx){
   catch(e){say(e.message,'error');}
  }
  const download=(text,name)=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'application/json'}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);};
+ /** What is shown is what is used: the text typed and not applied, on the settings shown and on the rows left, is
+  * applied first (each form's own Apply); a refused value stops the action, on its row, with its words. */
+ function applyTyped(){
+  let seen=editFailures;
+  return applyAll($('inspector'),typedRows,()=>{const f=editFailures!==seen;seen=editFailures;return f;},'form',row=>{selection=row;ctx.render();});
+ }
  function saveSession(){
-  try{const text=writePhysics2dSession(doc,records),name=sessionFileName(title);download(text,name);say(words('saved',{file:name}));}
-  catch(e){say(e.message,'error');}
+  const {refused,applied}=applyTyped();
+  if(refused){say(notSavedWords(refused.label,message),'error');render();return;}
+  try{const text=writePhysics2dSession(doc,records),name=sessionFileName(title);download(text,name);
+   say(words('saved',{file:name})+(applied.length?' '+words('applied_first',{what:applied.join(', ')}):''));render();}
+  catch(e){say(e.message,'error');render();}
  }
  async function openFile(file,asSession){
   try{
@@ -562,7 +571,8 @@ export function createPhysics2dView(ctx){
   $('breadcrumb').textContent=`${W.app} / ${selection}`;
   const note=document.querySelector('.workspace > .note');if(note)note.textContent=words('page_scope',{types:typesOf().join(', ')});
   drawTree();
-  const inspector=$('inspector');keepTyped(inspector,()=>{inspector.innerHTML=settings();if(doc)adapter().bindSettingsOf(inspector,edit);});
+  const inspector=$('inspector');keepTyped(inspector,()=>{inspector.innerHTML=settings();if(doc)adapter().bindSettingsOf(inspector,edit);},typedRows,selection);
+  markRows($('tree'),typedRows,'data-p2d-select');   // the rows left with text typed and not applied
   const host=$('canvas');
   if(page==='Applications'){resize?.disconnect();ctx.applications(host);return;}
   if(!examples)loadExamples().then(()=>render(),e=>say(e.message,'error'));
