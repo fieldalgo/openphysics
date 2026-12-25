@@ -66,12 +66,12 @@ The boundary data are one value each, constant in time; a table in time is refus
 given as a result (`transient_flow`, `flow_result`), `breakpoint_times` and `time_step_limit` (the steps are the
 engine's), `restart`, and the steady kind's refusals (radiation, natural convection, buoyancy, turbulence).
 
-No key order of the document decides anything. A point that two velocity names share takes the value of the names at
-rest (the walls) first, and an inlet beside a wall keeps the flow it asks for through the midpoint correction of the
+No key order of the document decides anything. A point that two velocity names share takes the smaller velocity, as
+in the steady kind, so a wall keeps its points at rest, and an inlet beside a wall keeps the flow it asks for through the midpoint correction of the
 flow kinds (the edge at the corner carries 5/4 of its velocity along the normal). Two inlets with different non-zero
 velocities that meet at a point are refused, naming both, and so are two prescribed temperatures with different
 values; the way out is one name, the same value, or one of them ending a cell before the other. The heat maps are read
-in name order. The steady kind keeps the order written (its page says so).
+in name order.
 
 A fluid region is required; solids are not. An initial temperature that differs from a prescribed one at the first
 study time is taken: the prescribed value holds from the start, the free nodes keep the initial field, and
