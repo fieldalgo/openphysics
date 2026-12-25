@@ -195,7 +195,8 @@ runs) and Heated silicon waveguide (1 run) have runs in no file. Save project fi
   that is not applied and is refused: …* 또는 *Not saved: … Nothing was written.*
 - **행을 바꿔도 글은 남습니다.** 한 행에 적고 다른 행으로 가면 글을 남겨 두고, 트리의 그 행에 표시하며(✎, *적고 적용하지
   않음*), 그 행을 다시 보이면 되돌려 놓습니다. 그 사이 단위 메뉴가 값을 다른 단위로 바꿔 썼어도 그렇습니다. 다음 Run, Save,
-  Export가 적용합니다. 적용하면 그 글이 값이 되어 표시가 사라지고, 그 뒤의 Undo를 다음 Run이 되돌리지 않습니다.
+  Export가 적용합니다. 글은 양식마다 남기므로, 여러 행에 보이는 양식(Section과 각 Ply 행의 플라이)은 어느 행에서나 가장
+  나중 글을 보입니다. 적용하면 그 글이 값이 되어 표시가 사라지고, 그 뒤의 Undo를 다음 Run이 되돌리지 않습니다.
 - **다시 그려도 글은 남습니다**(실행이 끝나거나 확인이 답할 때). 그 필드가 같은 값을 가지는 한입니다. 적고 있던 필드는 초점과
   커서 위치를 지킵니다.
 - **"추가" 양식은 모델의 값이 아닙니다**(집중력, 경계의 음향 조건, 골조의 절점이나 부재). Run, Save, Export는 그것을 더하지

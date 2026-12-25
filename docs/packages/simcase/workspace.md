@@ -230,7 +230,8 @@ its form's **Apply** (or Enter in its field).
   holds a value that is not applied and is refused: …*, or *Not saved: … Nothing was written.*
 - **Changing the row keeps the text.** Text typed on one row and left for another is kept, marked on that row of the
   tree (✎, *typed, not applied*), and put back when the row is shown again, also where a units menu has written the
-  value in another unit meanwhile. The next Run, Save or Export applies it. Once applied, the text is the value: the
+  value in another unit meanwhile. The text is kept per form, so a form shown on several rows (a laminate's plies on
+  Section and on each Ply row) shows the newest text on each of them. The next Run, Save or Export applies it. Once applied, the text is the value: the
   mark goes, and an Undo afterwards is not taken back by the next Run.
 - **A redraw keeps the text** (a run ending, a check answering), as long as its field still holds the value it held.
   The field being typed in keeps the focus and the caret.
