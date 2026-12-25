@@ -43,8 +43,10 @@ PHASE_STEP_SHARE = 0.05
 REGION = "domain"
 MAX_TRIANGLES = 2_000_000
 ENTRY_KEYS = frozenset({"type", "material", "initial_temperature", "prescribed_temperature", "inward_heat_flux",
-                        "convection", "heat_source_density", "mass"})
+                        "convection", "heat_source_density", "mass", "time_step_check"})
 PHASE_KEYS = ("thermal_conductivity", "volumetric_heat_capacity")
+#: the changed quantity of the time-step check in 2D: an area per metre of depth
+AREA_UNIT = ("area", "m^2 per metre of depth")
 ONE_MATERIAL = (f"{PHYSICS} takes one material on a homogeneous rectangle, named by physics.<n>.material; region "
                 "documents with several materials need an engine with region tables")
 
@@ -118,6 +120,7 @@ def _slots():
            q("heat_source_density", "heat_source_density"),
            {"pattern": f"{p}.mass", "kind": "enum", "values": ["lumped", "consistent"], "default": "lumped",
             "default_reason": "the engine's default: a lumped mass keeps a sharp front monotone"},
+           {"pattern": f"{p}.time_step_check", "kind": "bool"},
            refused("thermal_conductivity", f"{PHYSICS} reads k per phase from materials.<m>.phase_change.solid and "
                    ".liquid; remove it here"),
            refused("volumetric_heat_capacity", f"{PHYSICS} reads c per phase from materials.<m>.phase_change.solid "
@@ -572,13 +575,27 @@ def run_phase_change(doc, verbose=True):
     except ValueError as exc:
         _refuse(f"{path}: the phase-change solve refused the document: {exc}", path)
     result = PhaseChangeRunResult(doc, mesh, solved, kw, {"mesh": t_mesh, "solve": time.perf_counter() - t0})
+    from functools import partial
+
+    from . import phase_time_check
+    said = []
+
+    def say(line):
+        said.append(line)
+        if verbose:
+            print(line)
+    result.time_step_check, notes = phase_time_check.check(
+        solved=solved, inputs=kw, p=p, path=path, solve=partial(solve_phase_change_heat, mesh),
+        failures=(PhaseChangeConvergenceError, ValueError), cells=mesh.triangles, weights=result.weights,
+        melting=np.ones(len(mesh.nodes), dtype=bool), unit=AREA_UNIT, say=say, solve_seconds=result.timings["solve"])
     warning = result.step_warning()
-    if warning is not None:
+    found = [*([warning] if warning is not None else []), *notes]
+    for w in found:
         for target in (given, doc):
-            target.diagnostics.append(warning)
+            target.diagnostics.append(w)
     printed = [doc.summary(), f"phase change: {len(mesh.nodes)} nodes, {len(mesh.triangles)} triangles, "
                f"{len(kw['time']) - 1} steps; melted area {float(result.melted_area()[-1]):.6g} m^2",
-               *([warning.message] if warning is not None else [])]
+               *said, *(w.message for w in found)]
     from .thermal import log_lines_03
     result.log = log_lines_03(doc, printed)
     if verbose:
@@ -611,6 +628,7 @@ class PhaseChangeRunResult:
         self.doc, self.mesh, self.solved, self.inputs, self.timings = doc, mesh, solved, inputs, timings
         self.log = []
         self.weights = lumped_weights(mesh)
+        self.time_step_check = None
 
     def latent_heat(self) -> np.ndarray:
         return (np.asarray(self.solved.liquid_fraction) @ self.weights) * self.inputs["volumetric_latent_heat"]
@@ -737,7 +755,8 @@ class PhaseChangeRunResult:
                   "phase_step": {"share_limit": PHASE_STEP_SHARE,
                                  "largest_share": float(share.max()) if share.size else 0.0,
                                  "steps_over_limit": int(np.sum(share > PHASE_STEP_SHARE))},
-                  "iterations": [int(v) for v in np.asarray(self.solved.iteration_count)]}
+                  "iterations": [int(v) for v in np.asarray(self.solved.iteration_count)],
+                  **({"time_step_check": self.time_step_check} if self.time_step_check is not None else {})}
         depth = doc.si["geometry"].get("depth") if doc.geometry_flat is None else None
         if doc.geometry_flat is not None:
             (cname,) = doc.data["geometry"]["components"]

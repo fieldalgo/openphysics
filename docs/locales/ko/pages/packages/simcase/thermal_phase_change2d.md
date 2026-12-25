@@ -11,6 +11,10 @@
   고체입니다([재료 영역](#재료-영역)). 예를 들어 알루미늄 벽 안의 파라핀 판입니다.
 - **headless:** Python과 CLI. Studio는 *Studio unsupported: thermal.phase_change2d is headless Python/CLI only*로
   거부합니다.
+- **시간 걸음:** [다른 걸음으로 한 두 번째 풀이](#시간-단계-점검)가 판단합니다. 조용하다고 통과가 아닙니다: 셀 25개보다
+  얕게 바뀐 영역(작은 상자, 얇은 층)이나 바뀌는 동안 연구 시각이 너무 적은 실행은 판정이 없고 실행 출력의
+  `I-TIME-STEP-NO-VERDICT`가 그렇게 알립니다. 갑작스러운 벽 뒤에는 어림값이 낮습니다(2 %에서의 통과가 3 %쯤일 수
+  있고, 어는 것은 오차의 0.6에서 0.9로 읽힘).
 - **한계:** 평면 2D, 상수 열유속·대류·열원, 복사 없음. 엔진의 등록, 미충족 항목이 그대로 적용됩니다(아래
   [경계 위치 오차](#경계-위치-오차-메시와-시간-걸음)).
 
@@ -45,6 +49,7 @@ Neumann 문제이며 0.25 s까지 칸 400개, 걸음 800개입니다.
 | `physics.<n>.inward_heat_flux`, `convection` | 변마다 상수(`convection`: `heat_transfer_coefficient`, `ambient_temperature`) |
 | `physics.<n>.heat_source_density` | 상수 |
 | `physics.<n>.mass` | `"lumped"`(기본) 또는 `"consistent"`. consistent 질량은 날카로운 경계에서 진동합니다. |
+| `physics.<n>.time_step_check` | `true` 또는 `false`: [시간 단계 점검](#시간-단계-점검), 기본으로 켜짐(스윕·맞춤·최적화·불확도 점에서는 기본으로 꺼짐) |
 | `study` | `{"type": "transient", "time": ...}` |
 
 이름이 없는 변은 단열입니다. 풀이 전에 이름을 밝혀 거부하는 것:
@@ -140,6 +145,16 @@ projection"). 메시지는 연구 시각으로 만든, 대신 쓸 배열을 줍�
 step ending at 36000 s, 100 % of the nodes went from solid to liquid (or back) within the step (1 such step over 5 %);
 the front position is resolved by the steps, not inside them; take smaller steps*. 열은 그래도 보존되지만(아래 D8),
 저장한 두 시각 사이의 경계 위치는 보존되지 않습니다.
+
+### 시간 단계 점검
+
+걸음이 둘 이상인 모든 실행은 이웃한 두 걸음씩 이어(걸음 수가 홀수이거나, 짝이 1.5배보다 더 다르거나, 처방 목록이
+값을 건너뛰게 되면 모든 걸음을 반으로 나누어) 한 번 더 풀리고, 상이 바뀐 넓이를 견줍니다. [`thermal.phase_change3d`](thermal_phase_change3d.md#시간-단계-점검)의 점검이며,
+두 형식 모두 부피 대신 깊이 1 m당 넓이, 사면체 대신 삼각형을 씁니다. 어림값 e가 가장 큰 바뀐 넓이의 2 %를 넘으면
+`study.time`에서 `W-TIME-STEP`이 경고하고 균일 걸음 수를 줍니다. `I-TIME-STEP-NO-VERDICT`는 까닭을 줍니다(걸음 하나,
+바뀐 것 없음, 녹는 넓이의 1 % 미만, 바뀌는 동안 견준 시각이 셋보다 적음, 바뀐 영역이 셀 25개보다 얕음). `time_step_check: false`는
+`I-TIME-STEP-CHECK-OFF`와 함께 끕니다. 요약에 `time_step_check`가 생기고, 두 번째 풀이 전에 로그가 더하는 시간을
+알립니다. `W-PHASE-STEP`은 그대로입니다. 검증은 3D 쪽에 있으며, 그 경우 10이 이 종류의 띠(셀 256개와 512개)입니다.
 
 ## 경계 위치 오차: 메시와 시간 걸음
 
@@ -245,6 +260,7 @@ galerkin은 이제 이 항을 변마다 계산하고, 한 걸음 실행은 두 O
 | `physics.<n>.inward_heat_flux`, `convection` | 바깥 경계 이름에 상수. |
 | `physics.<n>.heat_source_density` | 영역 전체에 상수 하나. 영역별 값은 거부합니다. |
 | `physics.<n>.mass` | `"lumped"`(기본) 또는 `"consistent"`. 영역이 공유하는 절점이 잠열을 가진 영역에 속하면 consistent 질량은 `physics.<n>.mass`에서 엔진의 이유와 함께 거부합니다. |
+| `physics.<n>.time_step_check` | 직사각형 형식과 같이: 녹는 영역에 걸친 [시간 단계 점검](#시간-단계-점검) |
 
 **영역별 시작.** 영역마다 값을 주면 각 절점의 미지수를 H̄ᵢ = Σ_r wᵢʳ H_r(T_r) / wᵢ로 바로 둡니다. wᵢʳ는 영역 r의
 삼각형에서 온 절점의 집중 가중치이고, 각 영역은 자기 온도에 있습니다. 절점 값을 온도에서 정하지 않으므로, 영역이
