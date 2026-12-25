@@ -155,18 +155,6 @@ def always_kept(result, warnings) -> dict[int, list[str]]:
     return dict(sorted(why.items()))
 
 
-def laminate_axis(result):
-    """(T, 2) cosine and sine from each triangle's e1 to the document's material axis, or None for an isotropic section, whose
-    axis is not the user's."""
-    from galerkin.shell import ShellGeometry
-    p = next(iter(result.doc.si["physics"].values()))
-    if "material_axis" not in p:
-        return None
-    frame, axis = ShellGeometry(result.mesh).frame, np.asarray(p["material_axis"], dtype=float)
-    along = np.einsum("tkc,c->tk", frame[:, :2], axis)
-    return along / np.linalg.norm(along, axis=1)[:, None]
-
-
 def record_body(result, asked=None, record_bytes=RECORD_BYTES) -> dict:
     """The body of a path's record; ``shell_runs`` adds the run's id, its document and its warnings."""
     from . import run_warnings
@@ -183,7 +171,7 @@ def record_body(result, asked=None, record_bytes=RECORD_BYTES) -> dict:
                            f"{record_bytes} bytes. Use fewer cells or fewer steps, or run the document with simcase.",
                       code="E-MESH-COUNT", path="mesh.subdivision_count")
     kept = kept_states(always, count, room)
-    axis = laminate_axis(result)
+    axis = result.laminate_axis()
     optional = {k: b64(a[k], "f8") for k in ("prescribed_value_work", "prescribed_value_stiffness") if k in a}
     return {
         "values": {k: summary[k] for k in VALUES if k in summary},

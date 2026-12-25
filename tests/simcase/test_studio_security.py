@@ -453,6 +453,7 @@ def test_host_option_warns_and_allows(client, monkeypatch, capsys, host, warns, 
 #: POST routes outside the JSON body cap: the cancel and stop routes (they read no body), the CAD routes (files, under
 #: their own limits) and the classic heat and Joule heating routes. A new POST route is capped or added here.
 UNCAPPED_POST_ROUTES = frozenset({
+    "/api/shell/runs/{run_id}/cancel", "/api/shell/runs/{run_id}/stop",
     "/api/frame/runs/{run_id}/cancel", "/api/model3d/cad/runs/{run_id}/cancel", "/api/model3d/cad/tasks/{task}/cancel",
     "/api/model3d/jobs/{job_id}/cancel", "/api/model3d/runs/{run_id}/cancel", "/api/multiphysics/jobs/{job_id}/stop",
     "/api/physics2d/runs/{run_id}/cancel", "/api/tracing/runs/{run_id}/cancel", "/api/fit/runs/{run_id}/cancel",
