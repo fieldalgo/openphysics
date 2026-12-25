@@ -972,8 +972,10 @@ export function isStraightFaces(x){
  return new Set(x.map(e=>e.face)).size===x.length;
 }
 // version 16 section 15.5: the stress read at the nodes, one row for each vertex of each body's tetrahedra, by body and then
-// by vertex; the principal stresses largest first
-function nodalStress(x,tets,regions,nodes,bodies){
+// by vertex; the principal stresses largest first; none beyond its body's largest and smallest in `values` (the bodies' values, in
+// order), which are over the edge nodes too
+function nodalStress(x,tets,regions,nodes,values){
+ const bodies=values.length;
  if(!exactly(x,['nodes','bodies','von_mises_pa','principal_pa']))return false;
  const at=unpack(x.nodes,'u4'),own=unpack(x.bodies,'u4'),n=at.length,seen=new Uint8Array(nodes*bodies);
  if(own.length!==n||bytesOf(x.von_mises_pa)!==n*8||bytesOf(x.principal_pa)!==n*24)return false;
@@ -982,7 +984,8 @@ function nodalStress(x,tets,regions,nodes,bodies){
  if(rows!==n)return false;
  for(let i=0,last=-1;i<n;i++){const row=own[i]*nodes+at[i];if(at[i]>=nodes||own[i]>=bodies||row<=last||!seen[row])return false;last=row;}
  const vm=unpack(x.von_mises_pa,'f8'),p=unpack(x.principal_pa,'f8');
- for(let i=0;i<n;i++)if(!(finite(vm[i])&&vm[i]>=0&&finite(p[3*i])&&finite(p[3*i+2])&&p[3*i]>=p[3*i+1]&&p[3*i+1]>=p[3*i+2]))return false;
+ for(let i=0;i<n;i++)if(!(finite(vm[i])&&vm[i]>=0&&finite(p[3*i])&&finite(p[3*i+2])&&p[3*i]>=p[3*i+1]&&p[3*i+1]>=p[3*i+2]
+  &&vm[i]<=values[own[i]].max_von_mises_nodal_pa&&p[3*i]<=values[own[i]].max_principal_nodal_pa&&p[3*i+2]>=values[own[i]].min_principal_nodal_pa))return false;
  return true;
 }
 function solverPath(x){
@@ -1095,7 +1098,7 @@ export function isCadStructuralRecord(r){
  if(order2&&(bytesOf(f.quadratic_edges)!==edges*8||!unpack(f.quadratic_edges,'u4').every(i=>i<nodes)))return false;
  // section 17.4: the middle node of every edge, in the order of quadratic_edges
  if(curved&&(bytesOf(f.edge_nodes_m)!==edges*24||!unpack(f.edge_nodes_m,'f8').every(Number.isFinite)))return false;
- if(read&&!nodalStress(f.nodal_stress,unpack(f.tetrahedra,'u4'),unpack(f.regions,'u4'),nodes,solved.length))return false;
+ if(read&&!nodalStress(f.nodal_stress,unpack(f.tetrahedra,'u4'),unpack(f.regions,'u4'),nodes,solved.map(b=>sv.bodies[b])))return false;
  // the heat (and electric) meshes: a transient heat part keeps its fields per saved time when coupled
  // thermo-elastically, and may keep them so otherwise
  const heatSaved=time?savedSteps(time.steps,time.save_every??1):null;
