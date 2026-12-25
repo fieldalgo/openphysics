@@ -213,6 +213,7 @@ def test_every_time_step_has_a_converged_velocity(monkeypatch, run):
         return np.max(np.abs(a - b))/np.max(np.abs(b))
     found = run()
     monkeypatch.setattr(_flow_residual.Settled, "__call__", lambda self, velocity: True)
+    monkeypatch.setattr(_flow_residual, "BALANCE", np.inf)          # nor the solve more that an open balance asks for
     early = run()
 
     def three_more(self, velocity):
