@@ -981,6 +981,10 @@ curve tolerance field, as **Use N mm** types a size: the field is a setting of t
 tolerance, as the element-limit refusal does. *May still exceed* gets the same hint and says that generating the mesh
 tells for sure. The mesher's own refusal after meshing and the memory refusal of a run or an estimate follow the
 same rule, so they no longer say "use a larger size" where only the curve tolerance or a clean-up lowers the count.
+A mesh refused for nearly flat tetrahedra, or a meshing that ran out of time, may end with *A mesh size smaller than
+N mm may also be worth trying* where the server says so (`smaller_size`,
+[section 21.5](cad_document_v16.md)), N being the size refused. It names no size and does not say the mesh will
+succeed: the refusal holds too little to pick one.
 
 Heat and electric runs take larger meshes than a run with a structure
 ([section 24](cad_document_v16.md#24-the-element-limit-by-kind-of-run)), and the line weighs the count against

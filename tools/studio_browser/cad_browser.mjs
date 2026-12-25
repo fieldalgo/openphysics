@@ -4196,6 +4196,36 @@ try {
       ct);
   }
 
+  // ---- SM: the mesher's refusal that says a smaller size may be worth trying (version 16 section 21.5): a time-out and
+  // nearly flat tetrahedra, each with smaller_size and the refused size, worded in the mesh panel in English and Korean.
+  // The replies stand in for the server's, which no part of the repository makes ----
+  {
+    const doc = JSON.parse(await readFile(new URL('../../tests/simcase/cad9_study_bodies_record.json', import.meta.url), 'utf8')).records.two_blocks.document;
+    const sm = {};
+    for (const lang of ['en', 'ko']) for (const kind of ['timeout', 'sliver']) {
+      const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
+      tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+      tab.on('pageerror', e => errors.push(String(e)));
+      const reply = kind === 'timeout'
+        ? {ok: false, code: 'CAD_MESH_TIMEOUT', refused: 'CAD volume meshing timed out.', params: {smaller_size: true, h_mm: 1.66}}
+        : {ok: false, code: 'CAD_MESH_QUALITY', refused: 'The volume mesh has nearly flat tetrahedra.', params: {reason: 'sliver', min_ratio: 2.4e-7, smaller_size: true, h_mm: 1.66}};
+      await tab.route('**/api/model3d/cad/mesh', r => r.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify(reply)}));
+      await tab.goto(base + `/workspace?fresh=1&lang=${lang}`); await tab.waitForTimeout(800);
+      await tab.setInputFiles('#session-file', {name: 'sm.json', mimeType: 'application/json',
+        buffer: Buffer.from(JSON.stringify({format: 'openphysics-studio-session', version: 1, application: 'model3d', document: doc}))});
+      await tab.waitForSelector('#cad-mesh-generate', {timeout: 60000}).catch(() => {}); await tab.waitForTimeout(800);
+      await tab.click('#cad-mesh-generate').catch(() => {}); await tab.waitForTimeout(1500);
+      sm[`${lang}-${kind}`] = await tab.evaluate(() => document.querySelector('#cad-mesh-form [role=status]')?.textContent ?? null);
+      await tab.close();
+    }
+    check('SM a mesher refusal with smaller_size adds that a size smaller than the refused one may be worth trying, naming none: a time-out and nearly flat tetrahedra, in English and Korean',
+      sm['en-timeout'] === 'CAD volume meshing timed out. A mesh size smaller than 1.66 mm may also be worth trying.'
+      && sm['ko-timeout'] === 'CAD 체적 메시 생성이 제한 시간을 넘었습니다. 1.66 mm보다 작은 메시 크기도 해 볼 만합니다.'
+      && /nearly flat tetrahedra .*Try a different curve tolerance or mesh size; the model is unchanged\. A mesh size smaller than 1\.66 mm may also be worth trying\.$/.test(sm['en-sliver'] ?? '')
+      && /거의 납작한 사면체가 있어.*모델은 바뀌지 않았습니다\. 1\.66 mm보다 작은 메시 크기도 해 볼 만합니다\.$/.test(sm['ko-sliver'] ?? ''),
+      sm);
+  }
+
   // ---- SC: a first-order run too stiff on its mesh (version 16 section 20): the thin plate bent at 2 mm says that it bends
   // too little and about how far it really bends, beside the displacement, and Solve at second order sets the study ----
   {
