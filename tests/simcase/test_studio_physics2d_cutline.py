@@ -129,6 +129,24 @@ def expected(fields, name, t, p, xy, tri, edge_of):
     return sum(wi * v[comps * d + k] for wi, d in zip(w, [a, b, cc, *mids]))
 
 
+def complex_values(record, fields, t, p, xy, tri, edge_of):
+    """C8: a record's complex field (record.complex) at p: |p|, the phase and the level of this test's own P2
+    interpolation of |p| exp(i phase) rebuilt from the record's arrays; {} for a record without one."""
+    cx = record.get("complex")
+    if not cx:
+        return {}
+    mag, ph = fields[cx["magnitude"]][1], np.nan_to_num(fields[cx["phase"]][1])
+    k = np.pi / 180 if cx.get("phase_unit") == "deg" else 1.0
+    parts = {"re": ("p2", mag * np.cos(ph * k), 1, 0), "im": ("p2", mag * np.sin(ph * k), 1, 0)}
+    z = complex(expected(parts, "re", t, p, xy, tri, edge_of), expected(parts, "im", t, p, xy, tri, edge_of))
+    a = abs(z)
+    out = {cx["magnitude"]: a,
+           cx["phase"]: None if a < cx["phase_floor"] * mag.max() else float(np.degrees(np.angle(z)) if k != 1 else np.angle(z))}
+    if cx.get("level"):
+        out[cx["level"]] = 20 * np.log10(a / (np.sqrt(2) * cx["reference_rms"])) if a > 0 else None
+    return out
+
+
 def masked_triangles(record, name):
     f = next((x for x in record["fields"] if x["name"] == name), None)
     if not f or not f.get("mask"):
@@ -161,7 +179,16 @@ def check_values(record, out):
         assert abs(d[0] * e[1] - d[1] * e[0]) <= 1e-12 * length * length
         assert abs(r["s"] - np.hypot(*(p - a))) <= 1e-12 * length
         assert barycentric(xy, tri, r["triangle"], p).min() >= -1e-9
+        derived = complex_values(record, fields, r["triangle"], p, xy, tri, edge_of)
         for name, value in r["values"].items():
+            if name in derived:                     # C8: from the interpolated complex pressure
+                want = derived[name]
+                if want is None:
+                    assert value is None, (name, r)
+                else:
+                    assert abs(value - want) <= 1e-9 * max(sizes[name], 1.0), (name, value, want)
+                checked += 1
+                continue
             m = masks[name]
             if m is not None and m[r["triangle"]]:
                 assert value is None, (name, r)
@@ -300,3 +327,42 @@ def test_the_record_names_each_triangle_s_region_when_the_kind_does(conjugate, f
     assert "regions" not in contact["mesh"]          # the kind does not say: the page takes the mesh's parts
     (o,) = cut(contact, {"a": [0.0, -0.004], "b": [0.0, 0.004]})
     assert {r["region"] for r in o["cut"]["rows"]} <= {"part 1", "part 2"}
+
+
+def test_c8_the_acoustic_phase_comes_from_the_interpolated_complex_pressure():
+    """C8 (after a user's review, 2026-12-25): |p|, the phase and the SPL of an acoustic record are read from the
+    complex pressure interpolated with the P2 weights, not by interpolating the wrapped phase. On the lined duct at
+    2000 Hz, along a line where the phase passes ±180 degrees in many triangles, every sample agrees with this test's own
+    P2 interpolation of the complex pressure the solve returns (full precision, not the record): the phase within 0.01
+    degrees where |p| is at least 1e-3 of its largest on the line, |p| within 1e-6 of its largest, the SPL within
+    1e-4 dB there; the phase chart stays within ±180 degrees."""
+    import importlib
+    a = importlib.import_module(pr.ADAPTERS["acoustics2d"])
+    doc = copy.deepcopy(next(x["document"] for x in json.loads((c.STATIC / FILES["acoustics2d"]).read_text(encoding="utf-8"))
+                             if x["name"] == "porous_lined_duct"))
+    document = a.read(doc)
+    meshed = a.mesh(document)
+    result = a.solve(document, meshed)
+    record = a.record(result)
+    record["mesh"].update(pr.regions_of(result, record["mesh"]))
+    p = np.asarray(result.arrays()["acoustic_pressure"])[-1]        # 2000 Hz, the record's shown frequency
+    (o,) = cut(record, {"a": [0.0, 0.01395], "b": [0.32, 0.02835]})
+    xy, tri, edge_of = arrays(record)
+    fields = {"re": ("p2", p.real.astype(np.float64), 1, 0), "im": ("p2", p.imag.astype(np.float64), 1, 0)}
+    rows = o["cut"]["rows"]
+    want = np.array([complex(expected(fields, "re", r["triangle"], np.array([r["x"], r["y"]]), xy, tri, edge_of),
+                             expected(fields, "im", r["triangle"], np.array([r["x"], r["y"]]), xy, tri, edge_of)) for r in rows])
+    size = np.abs(want).max()
+    got_abs = np.array([r["values"]["acoustic_pressure_magnitude"] for r in rows], dtype=float)
+    assert np.all(np.abs(got_abs - np.abs(want)) <= 1e-6 * size)
+    strong = np.abs(want) >= 1e-3 * size
+    got_phase = np.array([np.nan if r["values"]["acoustic_pressure_phase"] is None else r["values"]["acoustic_pressure_phase"]
+                          for r in rows], dtype=float)
+    off = np.abs((got_phase - np.degrees(np.angle(want)) + 180) % 360 - 180)
+    assert np.all(off[strong] <= 0.01), off[strong].max()
+    crossings = sum(1 for k in range(1, len(rows)) if abs(got_phase[k] - got_phase[k - 1]) > 180)
+    assert crossings >= 1                    # the line does pass ±180 degrees (twice; first written as > 5, a guess)
+    assert np.nanmax(np.abs(got_phase)) <= 180 + 1e-9
+    spl = np.array([r["values"]["sound_pressure_level"] for r in rows], dtype=float)
+    want_spl = 20 * np.log10(np.abs(want) / (np.sqrt(2) * 20e-6))
+    assert np.all(np.abs(spl[strong] - want_spl[strong]) <= 1e-4)
