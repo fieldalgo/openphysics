@@ -78,13 +78,14 @@ def test_an_order_2_record_is_read_and_saved_and_a_broken_one_is_refused(native,
     edges[0] = vertices
     b = copy.deepcopy(two); b["field"]["quadratic_edges"] = base64.b64encode(edges.astype("<u4").tobytes()).decode()
     broken["an edge to a node that is not a vertex"] = b
-    keys = list(two)
-    solved = dict([*[(k, two[k]) for k in keys[:keys.index("mesh") + 1]],
-                   ("solver", {"preconditioner": "diagonal", "iterations": 12, "factorized": False}),
-                   *[(k, two[k]) for k in keys[keys.index("mesh") + 1:]]])
-    b = copy.deepcopy(solved); b["solver"] = {"preconditioner": "diagonal", "iterations": 3}; broken["a solver without factorized"] = b
+    assert list(two)[list(two).index("mesh") + 1] == "solver" and "solver" not in one
+    b = copy.deepcopy(two); b["solver"] = {"preconditioner": "diagonal", "iterations": 3}; broken["a solver without factorized"] = b
+    b = copy.deepcopy(two); del b["solver"]; broken["order 2 without solver"] = b
+    keys = list(one)
+    b = dict([*[(k, one[k]) for k in keys[:keys.index("mesh") + 1]], ("solver", two["solver"]),
+              *[(k, one[k]) for k in keys[keys.index("mesh") + 1:]]]); broken["order 1 with solver"] = b
     source = tmp_path / "records.json"
-    source.write_text(json.dumps({"one": one, "two": two, "solved": solved, "broken": broken}))
+    source.write_text(json.dumps({"one": one, "two": two, "broken": broken}))
     got = node(f"""import * as R from {json.dumps((STATIC / 'workspace-cad-heat-record.mjs').as_uri())};
       import * as S from {json.dumps((STATIC / 'workspace-model3d-session.mjs').as_uri())};
       import * as M from {json.dumps((STATIC / 'workspace-cad-materials.mjs').as_uri())};
@@ -94,13 +95,13 @@ def test_an_order_2_record_is_read_and_saved_and_a_broken_one_is_refused(native,
       const back = S.readModel3dSession(JSON.parse(text));
       const again = S.writeModel3dSession(back.document, null, back.runs);
       const at = s => M.runStatus(x.two, x.two.document, s);
-      console.log(JSON.stringify({{one: R.isCadHeatRecord(x.one), two: R.isCadHeatRecord(x.two), solved: R.isCadHeatRecord(x.solved),
+      console.log(JSON.stringify({{one: R.isCadHeatRecord(x.one), two: R.isCadHeatRecord(x.two),
         broken: Object.fromEntries(Object.entries(x.broken).map(([k, r]) => [k, R.isCadHeatRecord(r)])),
         same: JSON.stringify(back.runs[1]) === JSON.stringify(x.two), again: again === text,
         at2: at({{...x.two.settings, element_order: 2}}), at1: at(x.two.settings),
         oneAt1: M.runStatus(x.one, x.one.document, x.one.settings).current,
         oneAt2: M.runStatus(x.one, x.one.document, {{...x.one.settings, element_order: 2}}).current}}));""")
-    assert got["one"] is True and got["two"] is True and got["solved"] is True
+    assert got["one"] is True and got["two"] is True
     assert got["broken"] == {k: False for k in broken}
     assert got["same"] and got["again"]
     assert got["at2"] == {"current": True, "differs": []} and got["at1"] == {"current": False, "differs": ["mesh"]}
