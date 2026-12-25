@@ -3,6 +3,7 @@
 import {HIDDEN_BODIES} from './workspace-cad-body-surface.mjs';
 import {cadPull,cadPull5,replyFaces} from './workspace-cad-drag.mjs';
 import {mountFeatureTree,treeLabels} from './workspace-cad-tree.mjs';
+import {unresolvedOf,unresolvedActions} from './workspace-cad-unresolved.mjs';
 import {mountSketcher} from './workspace-cad-sketcher.mjs';
 import {faceHostRefusal} from './workspace-cad-plane.mjs';
 import {refusedEditText,cadRefusal,cadRemovedNotice,cadStudyBodiesNotice,cadText} from './workspace-cad-ko.mjs';
@@ -251,6 +252,9 @@ export function createCadPanel({ops=null,physics=null,assembly=null}={}){
   const box=$('mp-messages');box.hidden=false;box.dataset.m3State=reply?'checked':'pending';
   const text=refusal?.code?refusedEditText(refusal.label,cadRefusal(refusal,refusal.doc??doc)):null;
   if(text)cadText(box,text);else{box.removeAttribute('data-cad-ko');box.textContent=message||'';}
+  // stage 14: an edit refused for the conditions' faces it removes offers to select them, or to take them out and apply
+  const gone=refusal?.doc?unresolvedOf(refusal,refusal.doc):null;
+  if(gone)box.append(unresolvedActions(gone,refusal.doc,{word,select:selectFaces(ctx),label:refusal.label,apply}));
   $('solver-log').hidden=true;$('workflow').hidden=true;
  }
 
@@ -385,6 +389,10 @@ export function createCadPanel({ops=null,physics=null,assembly=null}={}){
     // version 16 section 5.2: a defeature the kernel refused for some groups offers to keep them and preview again
     const failed=failedGroupsDetails(preview,word,{onKeep:keepFailed})??keptGroupsNote(preview,word,{unchanged:prep.unchanged===true});
     if(failed)host.insertBefore(failed,canvas);
+    // stage 14: a change that removes conditions' faces offers to select them, or to take them out and apply
+    const gone=preview.refusal?unresolvedOf(preview.refusal,preview.doc):null;
+    if(gone)host.insertBefore(unresolvedActions(gone,preview.doc,{word,select:selectFaces(ctx),label:preview.label,
+     apply:(next,label)=>{shapeState.preview=null;treeApply(next,label);}}),canvas);
    }
    // version 8: while a preview is shown, the measures are the preview's
    const measured=(preview?.reply&&!surface)?preview.reply:reply;
@@ -439,6 +447,9 @@ export function createCadPanel({ops=null,physics=null,assembly=null}={}){
   const box=$('mp-messages');box.hidden=false;box.dataset.m3State=reply?'checked':'pending';
   const text=refusal?.code?refusedEditText(refusal.label,cadRefusal(refusal,refusal.doc??doc)):null;
   if(text)cadText(box,text);else{box.removeAttribute('data-cad-ko');box.textContent=message||'';}
+  // stage 14: an edit refused for the conditions' faces it removes offers to select them, or to take them out and apply
+  const gone=refusal?.doc?unresolvedOf(refusal,refusal.doc):null;
+  if(gone)box.append(unresolvedActions(gone,refusal.doc,{word,select:selectFaces(ctx),label:refusal.label,apply}));
   $('sequence').textContent=word('Sketch → Feature','스케치 → 형상');
   $('breadcrumb').textContent=doc.name;
   $('solver-log').hidden=true;$('workflow').hidden=true;
