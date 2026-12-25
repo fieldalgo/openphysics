@@ -156,7 +156,10 @@ export function importNotice(fileName,before,after,checked=null){
  const had=new Set((before?.commands??[]).map(c=>c.id));
  const bodies=(after?.commands??[]).filter(c=>c.op==='import'&&!had.has(c.id)).map(c=>c.body);
  const n=bodies.length,list=bodies.join(', ');
- const read=surfaceReadingText(checked,bodies);
+ const surfaces=surfaceReadingText(checked,bodies);
+ // version 16 section 4.10: each new body's volume check, after the surfaces' sentence
+ const checks=bodies.map(b=>volumeCheckText((checked?.bodies??[]).find(x=>x.id===b)?.import?.volume_check,b)).filter(Boolean);
+ const read=surfaces||checks.length?{en:[surfaces?.en,...checks.map(c=>c.en)].filter(Boolean).join(' '),ko:[surfaces?.ko,...checks.map(c=>c.ko)].filter(Boolean).join(' ')}:null;
  const join=(t,r)=>r?`${t} ${r}`:t;
  if(!before)return {en:join(`Imported ${n===1?'1 solid':n+' solids'} from ${fileName} into the new model ${after.name}: ${list}. Each solid is one body; the file is kept in the model.`,read?.en),
   ko:join(`${fileName}에서 솔리드 ${n}개를 가져와 새 모델 ${after.name}을(를) 만들었습니다: ${list}. 솔리드마다 바디 하나이고, 파일은 모델 안에 보관됩니다.`,read?.ko)};
@@ -180,6 +183,30 @@ export function surfaceReadingText(checked,bodies){
    +(kept?`; ${faces(kept)} that ${kept===1?'is':'are'} not exactly one of these ${kept===1?'stays':'stay'} as written.`:'.'),
   ko:`회전 직선으로 적힌 면 ${converted}개를 원래의 원기둥·원뿔·평면으로 읽었습니다(${names}).`
    +(kept?` 정확히 그런 면이 아닌 ${kept}개는 적힌 그대로 둡니다.`:'')};
+}
+
+const VOLUME_UNCHECKED={open:['it is not closed','닫힌 입체가 아닙니다'],no_volume:['the CAD kernel gave no volume','CAD 커널이 부피를 내지 않았습니다'],
+ no_mesh:['it has no surface mesh','표면 메시가 없습니다'],stopped:['the check ran out of time','확인이 시간 한도에 걸렸습니다']};
+const vnum=x=>Number(x).toLocaleString('en-US',{maximumSignificantDigits:6}),vnumKo=x=>Number(x).toLocaleString('ko-KR',{maximumSignificantDigits:6});
+/**
+ * Version 16 section 4.10: the words of a solid's `volume_check` (`who`: the body, or null for the solid of a dialog row),
+ * {en, ko, warn}: a warning when `exceeds` (the part still opens unchanged), "not checked" with its reason when the check
+ * could not be made (never worded as a failure), null when it passes or the key is absent.
+ */
+export function volumeCheckText(check,who=null){
+ if(!check||typeof check!=='object')return null;
+ const [lead,leadKo]=who?[`${who}: its volume`,`${who}: `]:['Its volume',''];
+ // an open solid says so in its own words, and a repair may close it: its unchecked volume is not said again
+ if(check.checked===false&&check.reason==='open')return null;
+ if(check.checked===false){
+  const [en,ko]=VOLUME_UNCHECKED[check.reason]??['the reason is not given','이유가 주어지지 않았습니다'];
+  return {en:`${who?`${who}: its`:'Its'} volume was not checked against its surface: ${en}.`,ko:`${leadKo}부피를 표면과 견주어 확인하지 못했습니다: ${ko}.`,warn:false};
+ }
+ if(check.exceeds!==true)return null;
+ const v=check.volume_mm3,m=check.mesh_volume_mm3,b=check.bound_mm3;
+ const pct=Number.isFinite(v)&&v>0?Number((100*Math.abs(v-m)/v).toPrecision(2)):null,n=pct===null?'—':String(pct);
+ return {en:`${lead} from the CAD kernel (${vnum(v)} mm³) and from its surface (${vnum(m)} mm³) differ by ${n} %, more than the surface's own accuracy allows (${vnum(b)} mm³). A face may sit slightly off its edges. The part is opened unchanged; results that use the volume, such as mass, weight and heat capacity, may be off by about ${n} %.`,
+  ko:`${leadKo}CAD 커널이 낸 부피(${vnumKo(v)} mm³)와 표면에서 낸 부피(${vnumKo(m)} mm³)가 ${n} % 달라, 표면 자체의 정확도로 설명되는 차이(${vnumKo(b)} mm³)보다 큽니다. 어떤 면이 모서리에서 조금 벗어나 있을 수 있습니다. 부품은 그대로 열리며, 부피를 쓰는 결과(질량, 무게, 열용량)가 ${n} %쯤 어긋날 수 있습니다.`,warn:true};
 }
 
 // ---- the File menu flows ---------------------------------------------------------------------------
@@ -325,6 +352,9 @@ export function chooseSolids(reply,fileName,word,{repair=false,accept=false,asse
    ...(r.color?[el('span',{className:'cad-step-swatch',style:`background:${hexColor(r.color)}`,'aria-hidden':'true'}),' ']:[]),word(shown.en,shown.ko)));
   const open=openShellLine(r);
   if(open)nameCell.append(el('br'),el('span',{className:'muted cad-step-open'},word(open.en,open.ko)));
+  // version 16 section 4.10: a volume the surface does not confirm is a warning; a check not made is said quietly
+  const volume=volumeCheckText(r.volume_check);
+  if(volume)nameCell.append(el('br'),el('span',{className:volume.warn?'validation-warning cad-step-volume':'muted cad-step-volume',dataset:{warn:String(volume.warn)}},word(volume.en,volume.ko)));
   // version 16 section 4.4: an open solid the listing estimates sewing closes may be imported with a repair at that gap,
   // as one history entry; the user ticks it, and the replay decides (an estimate, never applied silently)
   const offer=repair?repairOffer(r):null;
