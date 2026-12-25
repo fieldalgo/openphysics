@@ -2959,7 +2959,10 @@ page's numbers are `simcase.run`'s bit for bit; the record keeps the SHA-256 of 
 **In time** (`flow.darcy_transient2d`; **Problem types → Darcy flow in time (storage)** opens the shipped drained
 layer, whose top pressure falls by a time table). The tree adds the storage coefficient, the initial pore pressure,
 the time integration (BDF2 or backward Euler) and the study times (even times from 0 to an end time in a number of
-steps; uneven times are edited in the document). A **Time** slider, at the last instant first, shows the fields, the
+steps; uneven times are edited in the document). The even times are written as doubles, which BDF2 takes (their
+steps spread by at most 1e-12 of a step) up to a few thousand steps. Beyond that, under BDF2, **Apply** refuses the
+number of steps and says to take fewer, or Backward Euler. Before, the times were rounded to 15 digits, and 440 or 700
+steps to 40 s were refused as not uniform. A **Time** slider, at the last instant first, shows the fields, the
 arrows, the boundary rows and the values at an instant (the keyboard's arrows, Home and End move it); **Over time**
 draws each named boundary's outward flow rate against time and marks the shown instant. The record keeps the fields
 of at most 101 instants, with the boundary rows and the values the slider shows (all of them when there are no
