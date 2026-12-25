@@ -311,4 +311,19 @@ def test_b6_forced_nonconvergence_raises_by_name():
     assert len(info.value.history) == 2
 
 
+@pytest.mark.parametrize("name, start, end", [("anand", 304.0, 304.0), ("garofalo", 331.0, 335.0)])
+def test_a_diverging_step_does_not_pass_by_its_own_size(name, start, end):
+    """A sheared block whose first step diverges from the elastic start. The rounding floor grew with the strain of the iterate, so
+    a residual that had grown a thousandfold passed, with inelastic strains of 1e12."""
+    law, s0 = LAWS[name]
+    mesh = box_mesh(1e-3, 1e-3, 2e-3, 3, 3, 6)
+    z = mesh.nodes[:, 2]
+    held = {(int(i), c): 0.0 for i in np.flatnonzero((z == 0) | (z == z.max())) for c in range(3)}
+    held.update({(int(i), 0): np.array([0.0, 3e-7]) for i in np.flatnonzero(z == z.max())})
+    with pytest.raises(cr.CreepConvergenceError):
+        c3.solve_creep_history_3d(mesh, time=np.array([0.0, 150.0]), temperature=np.repeat([[start], [end]], mesh.num_nodes, axis=1), law=law,
+                                  initial_resistance=s0, prescribed_displacement=held,
+                                  **{**ELASTIC, "stress_free_temperature": start})
+
+
 # B7 (dissipation and energy balance): registered, not met (module docstring); not asserted.
