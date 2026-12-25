@@ -28,7 +28,7 @@ export function pathHtml(record,ui){
    `<label>${esc(P('curve_axis'))} <select data-shell-curve-axis>${options(curveAxes(record),ui.curve.axis)}</select></label><button type="button" data-shell-curve-pick${ui.hit?'':' disabled'}>${esc(P('curve_pick'))}</button></div>`+
    curveSvg(cv,`${P('curve')} (${end.label}): ${cv.yLabel}; ${cv.xLabel}`)+
    `<ul class="shell-legend">${legendOf(cv).map(([k,t])=>`<li data-legend="${k}"><svg width="26" height="12" aria-hidden="true">${KEY[k]}</svg>${esc(t)}</li>`).join('')}</ul>`+
-   `<p class="note">${esc(P('curve_note'))} ${esc(P(`curve_vertex_${ui.curve.why}`))}</p></section>`+
+   `<p class="note">${esc(P('curve_note'))} ${esc(P(`curve_vertex_${ui.curve.why}`))}${ui.curve.axis!=='lambda'&&cv.marks.some(m=>m.kind==='peak')?` ${esc(P('curve_peak'))}`:''}</p></section>`+
   `<section><h3>${esc(P('state'))} <span data-shell-view-state></span>${beside}</h3><div class="mag-menus shell-menus"><label>${esc(W.field)} <select data-shell-field>${options(specs.map(f=>[f.name,`${W[f.name]??f.name} (${f.unit})`]),ui.field)}</select></label>`+
    `<label>${esc(W.component)} <select data-shell-component>${options(spec.components.map(c=>[c,componentWords(c)]),ui.component)}</select></label>`+
    `<label><input type="checkbox" data-shell-fixed${ui.fixed?' checked':''}> ${esc(P('fix_range'))}</label>`+

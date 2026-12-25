@@ -117,7 +117,7 @@ test('S10: marker, words, view, tables and probe show one state; a state not kep
   if(kept){const [a,b,c]=[100*k,100*k+1,100*k+2];assert.ok(Math.abs(m.values[1]-((a+b)/2+Math.hypot((a-b)/2,c)))<1e-3);}
   else{assert.match(at('not-kept').textContent,new RegExp(`State ${k}: .*not kept.*${k-1}, ${k+1}`));assert.equal(at('bar').innerHTML,'');assert.doesNotMatch(at('probe').textContent,/N at triangle/);}
  }
- assert.deepEqual(cv.steps.map(s=>s.kind),['stable','stable','stable','unstable','doubt']);assert.deepEqual(cv.marks.map(m=>[m.a,m.b]),[[2,3]]);
+ assert.deepEqual(cv.steps.map(s=>s.kind),['stable','stable','change','unstable','doubt']);assert.deepEqual(cv.marks.map(m=>[m.a,m.b]),[[2,3]]);
  assert.deepEqual(P.legendOf(cv).map(l=>l[0]),['stable','unstable','doubt','critical','shown']);
  assert.deepEqual(P.pathModel(r,0,'moment_per_width','largest_principal').bar,P.pathModel(r,5,'moment_per_width','largest_principal').bar);
  assert.notDeepEqual(P.pathModel(r,0,'moment_per_width','largest_principal',false).bar,P.pathModel(r,5,'moment_per_width','largest_principal',false).bar);
@@ -187,4 +187,16 @@ test('a path that the page does not know, because it was loaded again, is told a
  assert.match(p.html(),/data-shell-other>.*&lt;b&gt;Old&lt;\/b&gt;.*12 s so far/);assert.doesNotMatch(p.html(),/data-shell-run disabled/);
  p.press('[data-shell-cancel-other]');(await p.take('/runs/r9/cancel')).answer({status:'cancelled'});(await p.take('/api/shell/busy')).answer({run:null});await tick();
  assert.doesNotMatch(p.html(),/data-shell-other/);
+});
+
+test('the largest stable load factor says why it ends where it does; the end of given load factors names the limit point',()=>{
+ const row=values=>P.pathRows(record({negative:[0,0,0,0,0,0],...values})).find(r=>r[0]===P.pathWords('highest'))[1];
+ assert.match(row({}),/^0\.2000 \(the path met no unstable state, so this is how far it went and not a strength\)$/);
+ const doubt=row({values:{unsure_steps:[3,5]}});assert.match(doubt,/counted only up to state 2: the step to state 3 is not certain/);assert.doesNotMatch(doubt,/how far it went/);
+ assert.match(row({negative:[0,0,0,1,1,1],values:{unsure_steps:[3]}}),/up to state 2/);assert.equal(row({negative:[0,0,0,1,1,1],values:{unsure_steps:[5]}}),'0.2000');
+ const held={load_factor_scales:'held values'},document=example('shell_roof_snap_through');
+ assert.equal(row({document,negative:[0,0,0,1,1,1],values:held}),'0.2000 (it holds only while the values are held)');
+ assert.match(row({document,values:{...held,force_past_peak:{bracket:{load_factor:{values:[.2,.3]}}}}}),/how far it went.*; it holds only while the values are held; pushed by a force/);
+ assert.match(P.ending(record({by:'failed',values:{control:'load'}})).text,/cannot pass a limit point.*by arc length/);
+ for(const r of [record({by:'failed',values:{control:'arc_length'}}),record({by:'user',values:{control:'load'}})])assert.doesNotMatch(P.ending(r).text,/limit point/);
 });
