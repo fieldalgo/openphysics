@@ -3010,7 +3010,7 @@ try {
       && en.run?.error === null && range(en.run.result)?.[0] === 300 && range(en.run.result)[1] > 300
       && /^h = 3 mm · 300–\d{3}\.\d{1,3} K$/m.test(en.run.result) && /^Steady heat run 1 finished: 300–\d{3}\.\d{1,3} K\. It is listed under Steady heat and in Results\.$/.test(en.run.message)
       && en.run.faces.length === 6 && en.run.faces.every(([f, text, title]) => title === f && text === `${f.split('/')[0]} · Enclosure · ${f.split('/')[2].replace('_', ' ')}`)
-      && /^정상 열해석 결과 1을\(를\) 마쳤습니다\. 300–\d{3}\.\d{1,3} K\. 정상 열해석과 결과에 나옵니다\.$/.test(ko.run?.message ?? '') && ko.run.faces.every(([f, text]) => /· 외곽 영역 · /.test(text))
+      && /^정상 열해석을 마쳤습니다: 결과 1\. 300–\d{3}\.\d{1,3} K\. 정상 열해석과 결과에 나옵니다\.$/.test(ko.run?.message ?? '') && ko.run.faces.every(([f, text]) => /· 외곽 영역 · /.test(text))
       && /^Blue 300 K — Red \d{3}\.\d{1,3} K · colour scale over the whole run$/.test(en.fieldAll?.legend ?? '') && en.fieldAll.canvas && JSON.stringify(en.fieldAll.bodies) === JSON.stringify([['body3', true], ['body6', true]])
       && /^Blue 6\d\d\.\d{1,3} K — Red 6\d\d\.\d{1,3} K · colour scale over the surface of the bodies shown \(body3\); the whole run: 300–6\d\d\.\d{1,3} K$/.test(en.fieldPlate?.legend ?? '') && en.fieldPlate.canvas
       && JSON.stringify(en.fieldPlate.bodies) === JSON.stringify([['body3', true], ['body6', false]]) && /^body6, the enclosure around the parts, is hidden so that the parts show; tick it above to see it\.$/.test(en.fieldPlate.airHidden ?? '')
