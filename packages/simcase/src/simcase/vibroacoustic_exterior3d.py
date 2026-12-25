@@ -50,7 +50,7 @@ WARNINGS = (("the solid's longest edge", "W-SOLID-WAVELENGTH-MESH", None),
             ("two bodies are", "W-NARROW-GAP-MESH", None),
             ("facing surfaces of one body", "W-NARROW-GAP-MESH", None),
             ("sides with one element across", "W-WET-SURFACE-MESH", None),
-            ("flat triangles change its volume", "W-WET-SURFACE-MESH", None),
+            ("flat faces change its volume", "W-WET-SURFACE-MESH", None),
             ("dissipation from the far field", "W-WET-SURFACE-MESH", None),
             ("fluid-solid iteration", "W-SLOW-COUPLING", "frequency"),
             ("closer to the surface than", "W-POINT-NEAR-SURFACE", "observation_points"))

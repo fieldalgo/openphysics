@@ -445,7 +445,10 @@ def test_warnings_name_the_coarse_place():
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
             value = function()
-        return value, [str(w.message) for w in caught]
+        said = [str(w.message) for w in caught]
+        drawn = [text for text in said if "change its volume by about -6.2%" in text]                     # of these coarse spheres
+        assert len(drawn) == (type(value) is AcousticExterior3DResult)
+        return value, [text for text in said if text not in drawn]
 
     def solve(surface, k):
         return lambda: solve_acoustic_exterior_3d(surface, frequency=cases.frequency(k), **FLUID, incident=WAVE)
@@ -493,9 +496,11 @@ def test_thin_bodies_warn_and_ordinary_edges_do_not():
               + [[np.cos(a), np.sin(a), z] for z in (0, 1)] for a in np.radians([90, 60, 45])]
     tetrahedron = [[1, 1, 1], [1, -1, -1], [-1, 1, -1], [-1, -1, 1]]
     ell_nodes, ell_faces = _ell()
-    for mesh in (cases.sphere_mesh(4), cases.cube_mesh(4), _plate(edge), (ell_nodes, ell_faces),
+    for mesh in (cases.cube_mesh(4), _plate(edge), (ell_nodes, ell_faces),
                  *(_convex(points, 5) for points in (*wedges, tetrahedron))):
         assert _narrow(mesh) == []
+    message, = _narrow(cases.sphere_mesh(4))                                       # no thin part, but 3.5 % of a sphere is missing
+    assert "change its volume by about -3.5%" in message
 
 
 def _bar(sides, radius, m):
@@ -529,10 +534,63 @@ def test_a_round_body_of_few_triangles_warns_and_a_faceted_one_does_not():
         assert np.abs(lacking(mesh)[0]).max() < 1e-12
     nodes, faces = cases.sphere_mesh(2)
     message, = _narrow((nodes, faces))
-    assert "if a body here is round, its flat triangles change its volume by about -" in message
+    assert "if a body here is round, its flat faces change its volume by about -" in message
+    assert "the radiated power at low frequencies by about twice as much" in message
+    module.warn_resolution(ClosedSurface3D(*cases.sphere_mesh(8)), 0.1)                                # 2.0 %: quiet
     cube = cases.cube_mesh(3)
     found, _surface = lacking((np.concatenate([cube[0] + 5, nodes]), np.concatenate([cube[1], faces + len(cube[0])])))
     assert abs(found[0]) < 1e-12 and found[1] == pytest.approx(lacking((nodes, faces))[0][0], rel=1e-9)
+
+
+def _drawn_cylinder(sides, parts, height=2.0):
+    """A cylinder of radius 1 drawn with ``sides`` flat sides, each split into ``parts`` by ``parts``, and its two caps into fans of rings."""
+    corner = np.exp(2j * np.pi * np.arange(sides) / sides)
+    rim = np.concatenate([a + (b - a) * np.arange(parts) / parts for a, b in zip(corner, np.roll(corner, -1))])
+    n, nodes = len(rim), []
+    for j in range(parts + 1):
+        nodes += [(z.real, z.imag, height * j / parts) for z in rim]
+    faces = [t for j in range(parts) for i in range(n) for a, b in [(j * n + i, j * n + (i + 1) % n)] for t in ((a, b, b + n), (a, b + n, a + n))]
+    for level, z in ((0, 0.0), (parts, height)):
+        ring = [level * n + i for i in range(n)]
+        turn = 1 if level else -1
+        for q in range(parts - 1, 0, -1):
+            inner = [len(nodes) + i for i in range(n)]
+            nodes += [(p.real * q / parts, p.imag * q / parts, z) for p in rim]
+            for i in range(n):
+                a, b, c, d = ring[i], ring[(i + 1) % n], inner[(i + 1) % n], inner[i]
+                faces += [(a, b, c)[::turn], (a, c, d)[::turn]]
+            ring = inner
+        nodes.append((0.0, 0.0, z))
+        faces += [(ring[i], ring[(i + 1) % n], len(nodes) - 1)[::turn] for i in range(n)]
+    return np.array(nodes), np.array(faces)
+
+
+@pytest.mark.parametrize("sides", [7, 8, 12])
+def test_splitting_the_flat_sides_of_a_round_body_does_not_hide_its_missing_volume(sides):
+    """Independent review: with more elements on every flat side the warning went away, and the power stayed 15 % off."""
+    found = []
+    for parts in (1, 2, 4):
+        surface = ClosedSurface3D(*_drawn_cylinder(sides, parts))
+        found.append(elements.lacking_volume(surface.geometry, surface.triangle_body, surface.body_volume)[0])
+        true = 2 * np.pi / surface.body_volume[0] - 1
+        assert found[-1] == pytest.approx(true, rel=0.06)
+    assert np.ptp(found) < 1e-9 * found[0]
+    message, = [t for t in _narrow(_drawn_cylinder(sides, 4)) if "volume" in t]
+    assert "splitting these triangles where they lie does not change the shape" in message
+    hexagon = ClosedSurface3D(*_drawn_cylinder(6, 2))                                                   # a real six-sided bar
+    assert abs(elements.lacking_volume(hexagon.geometry, hexagon.triangle_body, hexagon.body_volume)[0]) < 1e-12
+
+
+def test_a_moving_body_is_warned_of_less_missing_volume_than_a_scattering_one():
+    surface = ClosedSurface3D(*_drawn_cylinder(14, 2))
+    with pytest.warns(UserWarning, match="radiated power at low frequencies by about twice as much"):
+        module.warn_resolution(surface, 0.1, moving=True)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        module.warn_resolution(surface, 0.1, moving=False)
+    surface = ClosedSurface3D(*_drawn_cylinder(11, 2))
+    with pytest.warns(UserWarning, match="scattered sound at low frequencies by about as much"):
+        module.warn_resolution(surface, 0.1, moving=False)
 
 
 def _ell():
