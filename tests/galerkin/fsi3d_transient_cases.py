@@ -170,15 +170,16 @@ STILL_SUPPORTS = {"sx0": (0.0, None, None), "sx1": (0.0, None, None), "sy0": (No
                   "sy1": (None, 0.0, None)}
 
 
-def still_plate():
-    """(Mesh3D with regions "solid" (z < 0.1) and "fluid", the solid region's QuadraticMesh3D): 6 x 1 cells, one
-    solid layer and three fluid layers; a box face is tagged "s<name>" on the solid and "f<name>" on the fluid."""
+def still_plate(cells=6, layers=1):
+    """(Mesh3D with regions "solid" (z < 0.1) and "fluid", the solid region's QuadraticMesh3D): ``cells`` x 1 cells,
+    ``layers`` solid layers (6 and 1 by default) and three fluid layers; a box face is tagged "s<name>" on the solid
+    and "f<name>" on the fluid."""
     from galerkin.mesh3d import Mesh3D, box_mesh
     hs, hf = STILL["plate"], STILL["fluid"]
-    box = box_mesh(STILL["length"], STILL["width"], hs + hf, 6, 1, 4)
-    z = np.concatenate([np.linspace(0, hs, 2), hs + np.linspace(0, hf, 4)[1:]])
+    box = box_mesh(STILL["length"], STILL["width"], hs + hf, cells, 1, layers + 3)
+    z = np.concatenate([np.linspace(0, hs, layers + 1), hs + np.linspace(0, hf, 4)[1:]])
     nodes = np.asarray(box.nodes, dtype=float).copy()
-    nodes[:, 2] = z[np.rint(nodes[:, 2] / (hs + hf) * 4).astype(int)]
+    nodes[:, 2] = z[np.rint(nodes[:, 2] / (hs + hf) * (layers + 3)).astype(int)]
     tags = {}
     for name, faces in box.tagged_faces.items():
         faces = np.asarray(faces)
