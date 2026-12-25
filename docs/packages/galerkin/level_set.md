@@ -175,11 +175,16 @@ after the result (*post hoc*).
 - The stability bound is a limit of the method, stated under the Formulation; the solver does not enforce it.
 
 **L4, the single vortex.** Without area correction the stretched filament loses area: 2.6e-2 at n = 128, and
-the shape error falls at order 0.90 from n = 64. The cause is not determined. A *post hoc* candidate, not tested, is
-that the filament's width approaches the mesh size near the time of largest stretching, where advection and
-redistancing both lose area. Area correction, which the benchmark L7 uses, was not part of this case.
+the shape error falls at order 0.90 from n = 64. **The geometric redistancing loses the area, a little each time it is applied**
+(measured 2026-12-25, post hoc). At n = 32 the area changes by −13.7 % with a redistancing every 4 steps, as registered, by −3.5 % with one
+every 16 and by +1.4 % without any; with half as many time steps, so half as many redistancings, by −7.2 %. At n = 64 it is −4.8 % as registered and −0.1 % without.
+The interface-preserving redistancing of stage 2 loses less (G8). Area correction, which the benchmark L7 uses, was not part of this case. What
+limits the order of the shape was not traced.
 
-A semi-implicit surface tension, which would relax the step limit, is the next step; it is not in this release.
+**L10 (v), the shifted redistancing.** The injection moves the zero contour by h/4 = 7.8e-3 at n = 32, which is only 3.9 times the L2
+gate of 2e-3. The measured 8.1e-3 is that shift with the method's own error, so this injection could not reach the registered factor of 10.
+
+A semi-implicit surface tension, which relaxes the step limit for short runs, came with [stage 2](#stage-2-semi-implicit-surface-tension-interface-preserving-redistancing-reused-jacobian).
 
 The tests assert the met clauses only; the assertions of the unmet ones are kept outside the test suite.
 

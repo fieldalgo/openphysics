@@ -97,7 +97,7 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "Next step: register the identity again on the duct with absorbing side walls"
   - **Impact:** Time-harmonic 3D acoustics: not established: "the truncated record limits the identity to 5.0e-6"
 - **Item** ([Third registration R3: the unmet criteria with a documented next step](../packages/galerkin/acoustics3d.md#third-registration-r3-the-unmet-criteria-with-a-documented-next-step)): - **R3-C3, the box.** As C3, at dt = h/(8c), with m = 4, 8, 16. R3-C3-b is rel at m = 16 ≤ 2e-2. It asks a different question from C3-b: C3-b (m = 8) stays not met, at 4.8e-2 even with the smaller step, and R3-C3-b asks whether one more refinement reaches 2e-2. m = 16 is a study run, not a repository test: the factorization of its step matrix alone takes about 24 minutes and 11.9 GB.
-  - **Cause:** not documented
+  - **Cause:** "At m = 8 the mesh alone leaves 5.7e-2 (h/(64c)), above the 2e-2 of C3-b."
   - **Next action:** "R3-C3-b asks whether one more refinement reaches 2e-2"
   - **Impact:** Time-harmonic 3D acoustics: not established: "C3-b (m = 8) stays not met"
 - **Item** ([Third registration R3: the unmet criteria with a documented next step](../packages/galerkin/acoustics3d.md#third-registration-r3-the-unmet-criteria-with-a-documented-next-step)): R3-C5; Criterion: P2 order on k = 4 → 8; rel at k = 8; Bound: ≥ 2.8; ≤ 1e-4; Measured: 10 kHz: 2.99 (rigid), 2.98 (anechoic); 1 kHz: −3.94, −0.19; rel at most 1.6e-8; Verdict: **R3-C5 registered, not met** (the P2 order at 1 kHz); met at 10 kHz; the error bound met
@@ -105,19 +105,19 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Time-harmonic 3D acoustics: not established: "P2 order on k = 4 → 8"
 - **Item** ([Third registration R3: the unmet criteria with a documented next step](../packages/galerkin/acoustics3d.md#third-registration-r3-the-unmet-criteria-with-a-documented-next-step)): R3-C5; Criterion: P1 order on k = 8 → 16; Bound: ≥ 1.8; Measured: 1.74 (1 kHz rigid), 1.72 (1 kHz anechoic), 1.72 (10 kHz rigid), 1.74 (10 kHz anechoic); Verdict: **registered, not met**
-  - **Cause:** not documented
+  - **Cause:** "At that corner the P1 error falls as h² ln(1/h), not as h²"
   - **Next action:** not documented
   - **Impact:** Time-harmonic 3D acoustics: not established: "P1 order on k = 8 → 16"
 - **Item** ([Third registration R3: the unmet criteria with a documented next step](../packages/galerkin/acoustics3d.md#third-registration-r3-the-unmet-criteria-with-a-documented-next-step)): R3-C3-a; Criterion: order on m = 8 → 16; Bound: ≥ 1.8; Measured: 2.79 (4 → 8), then 1.74 (rel 0.334, 4.81e-2, 1.44e-2); Verdict: **R3-C3-a registered, not met**
-  - **Cause:** "The cause is therefore not established"
+  - **Cause:** "The exact field then has a kink that travels from the walls, and elements across a kink converge slowly."
   - **Next action:** not documented
   - **Impact:** Time-harmonic 3D acoustics: not established: "order on m = 8 → 16"
 - **Item** ([Third registration R3: the unmet criteria with a documented next step](../packages/galerkin/acoustics3d.md#third-registration-r3-the-unmet-criteria-with-a-documented-next-step)): **R3-C5, not met.** Two clauses miss, for two different reasons.
   - **Cause:** "Post hoc evidence points to the solve's rounding floor"
   - **Next action:** not documented
   - **Impact:** Time-harmonic 3D acoustics: not established: "Two clauses miss"
-- **Item** ([Third registration R3: the unmet criteria with a documented next step](../packages/galerkin/acoustics3d.md#third-registration-r3-the-unmet-criteria-with-a-documented-next-step)): **R3-C3-a, not met; cause not established.** The order falls from 2.79 (4 → 8) to 1.74 (8 → 16) while R3-C3-b is met. A post hoc observation at m = 8: the largest error is at 0.5 ms, and it grows as the step shrinks, 4.81e-2 at h/(8c), 5.42e-2 at h/(16c) and 5.83e-2 at h/(32c), so there the scheme's phase error and the spatial error partly cancel. Whether that cancellation sets the m = 8 → 16 order needs the same split at m = 16. The run of m = 16 at h/(16c) that would give it was stopped by a restart of the machine at 10.4 GB; it needs more memory than this machine has (twice the stored steps of the 11.9 GB registered run) and was not repeated. The cause is therefore not established. A rough estimate of the time part at m = 16, (ωdt)²/12 with ωdt ≈ kh/8 = 0.08 for k ≈ 3/σ, accumulated over ωt ≈ 17 to 34 rad, is 0.9e-2 to 1.7e-2 rad, the size of the measured error; it is an estimate, not a measurement.
-  - **Cause:** "The cause is therefore not established"
+- **Item** ([Third registration R3: the unmet criteria with a documented next step](../packages/galerkin/acoustics3d.md#third-registration-r3-the-unmet-criteria-with-a-documented-next-step)): **R3-C3-a, not met: the initial pressure breaks the wall condition.** The order falls from 2.79 (4 → 8) to 1.74 (8 → 16) while R3-C3-b is met. The Gaussian (σ = 0.03 m, centred 0.05 m from the walls z = 0 and 0.1 m) does not vanish at those walls: it is 0.062 of its peak there, and its slope towards the wall, which a rigid wall holds at 0, is 0.21 of the peak per σ. The exact field then has a kink that travels from the walls, and elements across a kink converge slowly. Measured 2026-12-25, post hoc, with the steps solved by conjugate gradients instead of a factorization (they give the registered 0.334, 4.81e-2 and 1.44e-2 again):
+  - **Cause:** "The exact field then has a kink that travels from the walls, and elements across a kink converge slowly."
   - **Next action:** not documented
   - **Impact:** Time-harmonic 3D acoustics: not established: "The order falls from 2.79 (4 → 8) to 1.74 (8 → 16)"
 
@@ -1502,15 +1502,15 @@ workflow and fails when this page and the documentation disagree in either direc
 ### [level_set.md](../packages/galerkin/level_set.md)
 
 - **Item** ([Validation](../packages/galerkin/level_set.md#validation)): Id: L4; Case: Single vortex with time reversal (T = 4), redistancing every 4 steps; Gate: area ≤ 1e-2 at n = 128; shape order 64 → 128 ≥ 1; Measured: **area 1.4e-1, 4.8e-2, 2.6e-2 (n = 32, 64, 128); shape 1.6e-2, 5.8e-3, 3.1e-3, orders 1.48, 0.90: registered, not met**
-  - **Cause:** "The cause is not determined."
+  - **Cause:** "The geometric redistancing loses the area, a little each time it is applied"
   - **Next action:** not documented
   - **Impact:** 2D level sets and two-phase flow with surface tension: not established: "area ≤ 1e-2 at n = 128; shape order 64 → 128 ≥ 1"
 - **Item** ([Validation](../packages/galerkin/level_set.md#validation)): Id: L5; Case: Static bubble, R = 0.25, σ = 1, ρ = 1, μ = 0.1, dt = 0.01, 10 steps: jump against σ/R = 4; capillary number (largest speed × μ/σ); Gate: jump ≤ 2e-2 at n = 40, order 40 → 80 ≥ 0.8; Ca ≤ 5e-3 at n = 40; Measured: **jump 9.2e-3, 5.7e-1, 1.15 (n = 20, 40, 80); Ca 1.7e-2, 1.0e-1, 1.3e-1: registered, not met**
   - **Cause:** "The registered dt is 6 and 18 times the capillary bound at n = 40 and 80"
-  - **Next action:** "A semi-implicit surface tension, which would relax the step limit, is the next step"
+  - **Next action:** "A semi-implicit surface tension, which relaxes the step limit for short runs, came with"
   - **Impact:** 2D level sets and two-phase flow with surface tension: not established: "jump ≤ 2e-2 at n = 40, order 40 → 80 ≥ 0.8; Ca ≤ 5e-3 at n = 40"
 - **Item** ([Validation](../packages/galerkin/level_set.md#validation)): Id: L10; Case: Injections: (i) surface-tension sign; (ii) δ doubled; (iii) backward Euler in the advection; (iv) gravity reversed in L7 to t = 0.5; (v) redistancing shifted by h/4; Gate: each fails its gate by the factor; Measured: (i) 0.87 (≥ 0.2), (ii) 0.82 (≥ 0.1): detected, but the unperturbed L5 run already fails; (iii) order 0.97 (< 1.5): met; (iv) y_c(0.5) = 0.447 (< 0.5): met; **(v) 8.1e-3, 4.0× the L2 gate: detected, but the registered 10× is not met**
-  - **Cause:** not documented
+  - **Cause:** "which is only 3.9 times the L2 gate of 2e-3"
   - **Next action:** not documented
   - **Impact:** 2D level sets and two-phase flow with surface tension: not established: "each fails its gate by the factor"
 - **Item** ([Stage 2: semi-implicit surface tension, interface-preserving redistancing, reused Jacobian](../packages/galerkin/level_set.md#stage-2-semi-implicit-surface-tension-interface-preserving-redistancing-reused-jacobian)): Id: G2; Case: The same at n = 40, dt = 0.05 (about 30 times the capillary bound), 100 steps; Gate: Ca ≤ 5e-3 at every step; jump ≤ 2e-2 at t = 5; Measured: **Ca grows from 1.8e-4 to 0.13; jump 0.73: registered, not met**
@@ -1526,7 +1526,7 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "A profile after the batched rewrite is the next step for"
   - **Impact:** 2D level sets and two-phase flow with surface tension: not established: "reused ≥ 2× faster"
 - **Item** ([Stage 2: semi-implicit surface tension, interface-preserving redistancing, reused Jacobian](../packages/galerkin/level_set.md#stage-2-semi-implicit-surface-tension-interface-preserving-redistancing-reused-jacobian)): Id: G7; Case: Rising bubble, case 2, h = 1/40; Gate: first rise-velocity maximum within 3% and its time within 0.03; y_c(3) within 1.5%; minimum circularity reported; Measured: 0.2500 (−0.97%) at t = 0.7325 (−0.0007): met. **y_c(3) 1.1073 (−2.7%): registered, not met**. Minimum circularity 0.487 at t = 3 (reported)
-  - **Cause:** not documented
+  - **Cause:** "The paper's own codes at h = 1/40 give final centroids from 1.0843 (FreeLIFE) to 1.1303 (TP2D)."
   - **Next action:** "Test case 2 at h = 1/80 is the next run for its centroid (G7)."
   - **Impact:** 2D level sets and two-phase flow with surface tension: not established: "y_c(3) within 1.5%"
 - **Item** ([Stage 2: semi-implicit surface tension, interface-preserving redistancing, reused Jacobian](../packages/galerkin/level_set.md#stage-2-semi-implicit-surface-tension-interface-preserving-redistancing-reused-jacobian)): Id: G8; Case: Single vortex without area correction, interface-preserving; Gate: area ≤ 1e-2 at n = 128; shape order 64 → 128 ≥ 1.5; Measured: area 2.3e-2, 1.3e-3, 5.8e-3 (n = 32, 64, 128); shape 1.0e-2, 3.3e-3, 1.3e-3, orders 1.59 and **1.37: registered, not met** (stage-1 geometric: 2.6e-2, order 0.90). Registered budget of 6 h exceeded (6.9 h)

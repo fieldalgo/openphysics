@@ -590,19 +590,25 @@ threshold.
   against ≥ 2.8): the verdict above is unchanged.
 - **P1.** The max-norm orders rise along the ladder (1.59, 1.63, 1.70, 1.74 at 1 kHz, rigid) and stay below 1.8
   at k = 16. Post hoc, rigid end: the RMS nodal error converges at order 1.94–2.02 at both frequencies, and the
-  largest error sits at a corner node of the far end, on two side walls. That locates the lag; no test here shows
-  that the corner causes it. The lossless solve gives the same orders, 1.69–1.75, so the equivalent-fluid model is
-  not the cause.
+  largest error sits at a corner node of the far end, on two side walls. The lossless solve gives the same orders,
+  1.69–1.75, so the equivalent-fluid model is not the cause. **At that corner the P1 error falls as h² ln(1/h), not as h²**
+  (measured 2026-12-24 on a unit cube with −Δu + u = 0, u a function of x alone, k = 4 to 64). There e/h² grows by the same 0.073
+  to 0.074 with every halving, so the max-norm order creeps up, 1.66, 1.72, 1.77, 1.80, while e/h² at the centre stays at 0.025.
+  An order of 1.8 in the max norm therefore needs a mesh far finer than k = 16.
 
-**R3-C3-a, not met; cause not established.** The order falls from 2.79 (4 → 8) to 1.74 (8 → 16) while R3-C3-b
-is met. A post hoc observation at m = 8: the largest error is at 0.5 ms, and it grows as the step shrinks,
-4.81e-2 at h/(8c), 5.42e-2 at h/(16c) and 5.83e-2 at h/(32c), so there the scheme's phase error and the spatial
-error partly cancel. Whether that cancellation sets the m = 8 → 16 order needs the same split at m = 16. The run
-of m = 16 at h/(16c) that would give it was stopped by a restart of the machine at 10.4 GB; it needs more memory
-than this machine has (twice the stored steps of the 11.9 GB registered run) and was not repeated. The cause is
-therefore not established. A rough estimate of the time part at m = 16, (ωdt)²/12 with ωdt ≈ kh/8 = 0.08 for
-k ≈ 3/σ, accumulated over ωt ≈ 17 to 34 rad, is 0.9e-2 to 1.7e-2 rad, the size of the measured error; it is an
-estimate, not a measurement.
+**R3-C3-a, not met: the initial pressure breaks the wall condition.** The order falls from 2.79 (4 → 8) to 1.74 (8 → 16) while R3-C3-b
+is met. The Gaussian (σ = 0.03 m, centred 0.05 m from the walls z = 0 and 0.1 m) does not vanish at those walls: it is 0.062 of its peak
+there, and its slope towards the wall, which a rigid wall holds at 0, is 0.21 of the peak per σ. The exact field then has a kink that
+travels from the walls, and elements across a kink converge slowly. Measured 2026-12-25, post hoc, with the steps solved
+by conjugate gradients instead of a factorization (they give the registered 0.334, 4.81e-2 and 1.44e-2 again):
+
+| Initial pressure, dt = h/(8c) | m = 4 | m = 8 | m = 16 | Orders |
+|---|---|---|---|---|
+| the registered Gaussian | 0.334 | 4.81e-2 | 1.44e-2 | 2.79, 1.74 |
+| the same with its mirror images in the walls, slope 0 there | 0.343 | 4.04e-2 | 6.38e-3 | 3.09, 2.66 |
+
+Shorter steps do not help the registered one: h/(16c) gives 5.42e-2 at m = 8 and 1.80e-2 at m = 16, so there the
+scheme's phase error hides part of the space error. At m = 8 the mesh alone leaves 5.7e-2 (h/(64c)), above the 2e-2 of C3-b.
 
 **R3-C5-a, the record.** |p| falls exponentially to 2.9e-14 of its peak at 0.3 s, passes 1e-14 at about
 0.35 s, and then stays at a rounding floor of 1.6e-15–3.5e-15 up to 0.6 s. The identity holds to 1.7e-8 at
