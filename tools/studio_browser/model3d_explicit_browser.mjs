@@ -107,7 +107,8 @@ async function cutAt(page, axis, at) {
     return {spans, href, header: csv.split('\n').filter(l => l.startsWith('#')), lo: Math.min(...rows), hi: Math.max(...rows), notice: document.getElementById('mp-messages')?.textContent || ''};
   });
 }
-const sig6 = v => Number(Number(v).toPrecision(6));
+// the page has the field in 32-bit numbers, the CSV in 64-bit ones: rounded to six digits the two can differ in the last
+const sig6 = v => Number(Math.fround(Number(v)).toPrecision(6));
 const clean = (tag, seen, page) => async extra => {
   const c = await csp(page), w = await scroll(page);
   record(`${tag}: no console error, no CSP violation, no horizontal scroll`, !seen.console.length && !seen.pageErrors.length && !c.length && w.scrollWidth <= w.innerWidth,
@@ -135,8 +136,9 @@ try {
       await clean(`C ${tag}`, first.seen, first.page)();
       await first.page.close();
       const {page, seen} = await open(browser, viewport);
-      // the shipped bar at κ = 2: under the engine's contact step cap the shipped bar (κ = 1) no longer warns
-      const stiff = await example('explicit_bar_impact'); stiff.physics.impact.contact_penalty_factor = 2;
+      // the shipped bar without the engine's contact step cap: its energy error, 0.02 of the scale, is above the level of the
+      // warning, 0.01; with the cap it is 0.0004, and 0.002 at κ = 2
+      const stiff = await example('explicit_bar_impact'); stiff.physics.impact.contact_step_limit = null;
       await openFile(page, 'bar.json', sessionText(stiff)); await checked(page);
       await page.click('#m3-run');
       const line = await page.waitForFunction(() => { const t = document.getElementById('m3-run-progress')?.textContent || ''; return /element-steps/.test(t) ? t : null; },
