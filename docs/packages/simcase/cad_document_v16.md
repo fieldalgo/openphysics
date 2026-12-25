@@ -1745,8 +1745,8 @@ model that runs at 1 can be refused at 2. Both are known before meshing:
   for steady heat (0.169): the largest of 30 public parts of up to 402,249 tetrahedra, each measured alone on four
   cores (`tests/simcase/data/cad_time_public_parts.json`); the small parts they were fitted on before need less. No
   part's estimate reaches the 900 s of the warning. The longest
-  first-order structures are NIST FTC-07's, 107 s, and STC-07's, 152 s (545 and 622 s before a system whose iteration
-  stalls was factored). Transient heat and electric keep the values of the small parts. The memory limit and its refusals are version 12's.
+  first-order structures are NIST FTC-07's, 81 s, and STC-07's, 103 s (545 and 622 s before a system whose iteration
+  stalls was factored, by Cholesky fronts). Transient heat and electric keep the values of the small parts. The memory limit and its refusals are version 12's.
 - **A system that is not solved.** Where the iteration is not accepted and a factorization would not fit the
   memory limit (section 15.4), the run is refused with `CAD_STRUCTURE` `reason` `unsolved`, `params`
   `{"reason", "unknowns", "factor_mb", "limit_mb", "preconditioner", "element_order"}` (`factor_mb` the
@@ -2517,11 +2517,14 @@ were refused so now start, and all finish. One at a time on four cores:
 
 | NIST part | counted | mesh | expected at 1.86 | at 1.2 | peak | time |
 |---|---|---|---|---|---|---|
-| FTC-07, diagonal / 60 | 538,848 | 583,819 | 9,227 MB | 6,005 MB | 4,091 MB | 141 s |
-| CTC-02 rc, diagonal / 20, curve tolerance 0.2 mm | 527,799 | 441,649 | 9,041 MB | 5,884 MB | 2,274 MB | 89 s |
-| the same, thermo-structural | 527,799 | 441,649 | 9,041 MB | 5,884 MB | 1,520 MB | 250 s |
-| CTC-04 rd, diagonal / 20, curve tolerance 0.12 mm | 514,491 | 590,891 | 8,816 MB | 5,740 MB | 3,212 MB | 102 s |
-| the same, thermo-structural | 514,491 | 590,891 | 8,816 MB | 5,740 MB | 3,320 MB | 130 s |
+| FTC-07, diagonal / 60 | 538,848 | 583,819 | 9,227 MB | 6,005 MB | 2,656 MB | 82 s |
+| CTC-02 rc, diagonal / 20, curve tolerance 0.2 mm | 527,799 | 441,649 | 9,041 MB | 5,884 MB | 2,163 MB | 73 s |
+| the same, thermo-structural | 527,799 | 441,649 | 9,041 MB | 5,884 MB | 1,397 MB | 286 s |
+| CTC-04 rd, diagonal / 20, curve tolerance 0.12 mm | 514,491 | 590,891 | 8,816 MB | 5,740 MB | 4,720 MB | 112 s |
+| the same, thermo-structural | 514,491 | 590,891 | 8,816 MB | 5,740 MB | 4,847 MB | 144 s |
+
+On CTC-04 the Cholesky factor is computed and then not used, as the system is nearly singular; its memory is still held while the
+system is factored again, which took the peak from 3,212 to 4,720 MB.
 
 Such a run is stopped in three places: before meshing by the element limit, after meshing by the memory model at the mesh's own
 count, and during the solve by the watchdog, which ends a run that passes the memory limit and says so
