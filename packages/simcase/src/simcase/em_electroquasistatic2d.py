@@ -767,7 +767,21 @@ def _flag_quasistatic(doc, result, path, solve_top):
     by its own columns too: ``solve_top(volts)`` solves one, at the highest frequency, where the missing part is largest."""
     mesh, tables = result.mesh, {**result.solver_arguments, "relative_permeability": result.relative_permeability}
     extents, longest = _region_extents(result.node_coordinates, result.cells, mesh, result.axisymmetric)
-    estimate, worst = result.inductive_part(), {}
+    worst, failed = {}, []
+    try:
+        reactive = result.inductive_part()
+    except SOLVE_FAILED as exc:
+        failed.append(exc)
+
+    def estimate(solved, frequency):
+        """The reactive power left out, 0 where its own solve failed: the regions are judged all the same."""
+        if failed:
+            return 0.0
+        try:
+            return reactive(solved, frequency)
+        except SOLVE_FAILED as exc:
+            failed.append(exc)
+            return 0.0
 
     def judge(r, k, driven=""):
         f, apparent = float(r.frequency[k]), r.apparent_power(k)
@@ -793,6 +807,8 @@ def _flag_quasistatic(doc, result, path, solve_top):
             break
         judge(replace(result, solved=[alone], voltages=volts, frequency=np.array([top])), 0,
               f" (in the admittance matrix, with {one!r} alone at 1 V)")
+    if failed:
+        not_checked(doc, path, "how much of the impedance the missing magnetic field would make", failed[0])
     for region, (f, reason) in worst.items():
         where = "the model" if region is None else f"region {region!r}"
         harmonic.warn(doc, "W-QUASISTATIC", path, (
