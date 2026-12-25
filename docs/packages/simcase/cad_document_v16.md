@@ -662,14 +662,14 @@ check adds up to 0.7 s to a listing of the public files, and none was made cheap
 
 ### 4.11 Cone apex rows and sphere pole vertices set in place (stage 14, automatic)
 
-**Status: built in the worker and the listing; decided by the user on 2026-12-25 (cone apexes, then sphere poles).
-Studio's notice is not yet in this version.** A closed solid that fails the kernel's check only because of its cones'
+**Status: built in the worker and the listing (cone apexes, then sphere poles). Studio's notice is not yet in this
+version.** A closed solid that fails the kernel's check only because of its cones'
 apexes or its spheres' poles is opened valid by the import, which says what it moved. The cone fix applies when all
 three hold:
 
 - **Only the apex tests.** The record is valid, and every test SMLib's check fails is SmSurface #5 ("Bad Surf Pole
   Approximation") or SmSurfOfRevolution #10 ("Dist U"), on cones alone, matched by class, number and name as in section
-  4.4.
+  4.9.
 - **Within 0.001 mm.** On each cone face, a NURBS row on the boundary of its control net whose points all lie within
   0.001 mm of the cone's apex, and not all on it, is set onto the apex exactly. This is section 5.1's apex step, with
   a fixed limit of 0.001 mm in place of a `repair`'s `gap_mm`. The limit is a number in the worker, not a document
@@ -683,8 +683,9 @@ same bytes.
 
 **Sphere poles.** The same holds for a sphere face's vertex at its pole. Where every test the check fails is SMLib's
 SmFace #12 ("Face->Vertex", a vertex of a face that does not classify on it), each vertex of a sphere face that lies
-within 0.001 mm of one of its sphere's poles, and not on it, is set onto that pole. Edges, faces and every other vertex
-stay as they are. A solid that fails both the cone tests and SmFace #12 gets both fixes, and opens only if the whole
+within 0.001 mm of one of its sphere's poles, and not on it, is set onto that pole. That is every such vertex of the
+solid's sphere faces, not only those of the faces that fail, as the check names the test and not the face. Edges,
+faces and every other vertex stay as they are. A solid that fails both the cone tests and SmFace #12 gets both fixes, and opens only if the whole
 check passes after both. A face of another kind that fails SmFace #12 is not fixed: setting sphere vertices does not
 make the check pass, so the import goes on as before.
 
@@ -724,13 +725,17 @@ make the check pass, so the import goes on as before.
     the fix applies.
   - NIST STC-07 (AP242 edition 3), outside the repository: before, the import refused it `invalid` and the listing
     called it `acceptable` for SmSurface #5 ×16 and SmSurfOfRevolution #10 ×2. Now it opens valid with
-    `{"method": "apex", "rows": 16, "largest_move_mm": 5.778334996173659e-06}`, in the import and the listing. The other
-    48 of the 49 public STEP documents gave the same reply bytes.
+    `{"method": "apex", "rows": 16, "largest_move_mm": 5.778334996173659e-06}`, in the import and the listing.
   - NIST CTC-04 (`rd`, both copies), outside the repository: its solid "PartBody" fails only SmFace #12 ×3, on three
     sphere faces that are half turns of a whole-sphere net, each with its pole vertex used at both ends of its u range,
     4.4e-10 to 5.1e-10 mm from the pole. Of the candidate fixes tried on the whole solid, setting the three vertices
     onto their poles (largest move 5.098942182382159e-10 mm) makes the check pass. Giving the pcurve ends the pole's v
     (3.8e-11 in parameter), widening the faces' domains in v or in u (1e-6) leaves the three failures as they were.
+    The import now opens both copies valid with `{"method": "pole", "vertices": 22, "largest_move_mm":
+    9.580733761503223e-10}`: the 22 vertices of the solid's sphere faces within 0.001 mm of a pole, the three of the
+    failing faces among them.
+  - With both fixes, against the worker without them, 46 of the 49 public STEP documents give the same import and
+    listing bytes; the other three are STC-07 and the two copies of CTC-04 `rd`, refused before and opened now.
   - In the worker's unit tests, a half sphere whose pole vertex lies 4.4e-10 mm off its pole, asked for SmFace #12,
     has that vertex set onto the pole and passes the whole check; at 2e-3 mm nothing moves. That hand-made half sphere
     passes the check as it is, so no file in the repository reaches the pole fix.
