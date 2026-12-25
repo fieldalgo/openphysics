@@ -198,7 +198,7 @@ const vnum=x=>Number(x).toLocaleString('en-US',{maximumSignificantDigits:6}),vnu
  */
 export function volumeCheckText(check,who=null){
  if(!check||typeof check!=='object')return null;
- const [lead,leadKo]=who?[`${who}: its volume`,`${who}: `]:['Its volume',''];
+ const leadKo=who?`${who}: `:'';
  // an open solid says so in its own words, and a repair may close it: its unchecked volume is not said again
  if(check.checked===false&&check.reason==='open')return null;
  if(check.checked===false){
@@ -206,10 +206,12 @@ export function volumeCheckText(check,who=null){
   return {en:`${who?`${who}: its`:'Its'} volume was not checked against its surface: ${en}.`,ko:`${leadKo}부피를 표면과 견주어 확인하지 못했습니다: ${ko}.`,warn:false};
  }
  if(check.exceeds!==true)return null;
- const v=check.volume_mm3,m=check.mesh_volume_mm3,b=check.bound_mm3;
- const pct=Number.isFinite(v)&&v>0?Number((100*Math.abs(v-m)/v).toPrecision(2)):null,n=pct===null?'—':String(pct);
- return {en:`${lead} from the CAD kernel (${vnum(v)} mm³) and from its surface (${vnum(m)} mm³) differ by ${n} %, more than the surface's own accuracy allows (${vnum(b)} mm³). A face may sit slightly off its edges. The part is opened unchanged; results that use the volume, such as mass, weight and heat capacity, may be off by about ${n} %.`,
-  ko:`${leadKo}CAD 커널이 낸 부피(${vnumKo(v)} mm³)와 표면에서 낸 부피(${vnumKo(m)} mm³)가 ${n} % 달라, 표면 자체의 정확도로 설명되는 차이(${vnumKo(b)} mm³)보다 큽니다. 어떤 면이 모서리에서 조금 벗어나 있을 수 있습니다. 부품은 그대로 열리며, 부피를 쓰는 결과(질량, 무게, 열용량)가 ${n} %쯤 어긋날 수 있습니다.`,warn:true};
+ // the coordinator's rule: how far apart the two volumes are, and that the surfaces may not meet their edges; no promise
+ const v=check.volume_mm3,m=check.mesh_volume_mm3,d=Math.abs(v-m);
+ const pct=Number.isFinite(v)&&v>0?String(Number((100*d/v).toPrecision(2))):'—';
+ const [subject,subjectKo]=who?[`The volume of ${who}`,`${who}의 부피는`]:['The volume of this solid','이 솔리드의 부피는'];
+ return {en:`${subject} may be wrong: its surfaces give ${vnum(v)} mm³ and its edges ${vnum(m)} mm³, ${vnum(d)} mm³ (${pct} %) apart. The file's surfaces may not meet their edges exactly. The solid is opened as the file gives it.`,
+  ko:`${subjectKo} 틀릴 수 있습니다: 곡면으로는 ${vnumKo(v)} mm³, 모서리로는 ${vnumKo(m)} mm³로 ${vnumKo(d)} mm³(${pct} %) 차이 납니다. 파일의 곡면이 모서리와 정확히 맞지 않을 수 있습니다. 솔리드는 파일에 있는 그대로 엽니다.`,warn:true};
 }
 
 // ---- the File menu flows ---------------------------------------------------------------------------
