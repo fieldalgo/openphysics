@@ -127,7 +127,8 @@ def test_a_run_says_it_and_keeps_every_value(native, monkeypatch, order):  # noq
     check_note(record)
     keys = list(record)
     assert keys[keys.index("flat_maxima") - 1] == ("stiff_cells" if order == 1 else "versions")
-    assert keys[keys.index("flat_maxima") + 1] == "values"
+    after = [k for k in keys[keys.index("flat_maxima") + 1:] if k != "held_edge_maxima"]             # section 26's note
+    assert after[0] == "values"
     assert read([record]) == [True]
 
 
@@ -139,9 +140,9 @@ def test_curved_edges_and_several_meshes_say_it_too(native, monkeypatch):  # noq
     record = solved_here(dict(heated(study, [FIXED, dict(PUSH, fz=1000.0)]), version=16), monkeypatch)
     check_note(record)
     noted = cad_runs.noted(dict(ok=True, record=record), [dict(contact="~a|b", status="ambiguous", state="bonded")])["record"]
-    # the four optional keys after the versions, in their order
-    assert list(noted)[list(noted).index("versions"):][:6] == ["versions", "unconfirmed_contacts", "stiff_cells", "flat_maxima",
-                                                             "transfers", "values"]
+    # the five optional keys after the versions, in their order
+    assert list(noted)[list(noted).index("versions"):][:7] == ["versions", "unconfirmed_contacts", "stiff_cells", "flat_maxima",
+                                                             "held_edge_maxima", "transfers", "values"]
     assert read([record, noted]) == [True, True]
 
 
