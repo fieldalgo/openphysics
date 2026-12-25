@@ -273,6 +273,9 @@ A second set of gates (G1–G12) was registered before the stage-2 code. Stage-1
   area each time: a rising bubble (Hysing test case 1, h = 1/20, dt = 1/200) loses 4.3 % in 0.5 s and 12.9 % in 1.5 s, against 0.15 %
   and 0.006 % with `redistancing="interface_preserving"`. **`AreaChangeWarning`** says so when the inside phase has lost or gained more than
   1 % of its area by the end of the run, not counting what crossed the boundary, and names both options. The result is returned as it is.
+  `area_correction` holds the initial area, so it is wrong where the inside phase leaves or enters through the boundary: it puts what left
+  back into what remains. A run that did so for more than 1 % of the area says that its result is wrong, and an open flow is advised
+  `interface_preserving` only.
 - **Interface width.** The interface is smeared over `2 eps = 3 h`, so the pressure jump is spread over that width.
 - **Cost.** Every step factorizes the Taylor–Hood system directly. A benchmark run at h = 1/40 takes hours on one
   thread.

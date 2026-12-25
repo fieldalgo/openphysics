@@ -26,9 +26,12 @@ def test_g1_static_bubble_at_the_unstable_explicit_step():
     assert jump <= 2e-2 and capillary <= 5e-3, (jump, capillary)
 
 
-# the code's own values when written (regression pins of the new options, not validation), relative tolerance 1e-8
-STAGE2_PIN = {"centroid_y": 0.5006403883935885, "rise_velocity": 0.024664337272824955,
-              "circularity": 0.9997737794996746, "area": 0.196153399978997}
+# the code's own values when written (regression pins of the new options, not validation), relative tolerance 1e-8.
+# Taken again on 2026-12-25: this circle passes through mesh nodes, where the sign of a rounding error decided which nodes
+# redistancing kept. The same bubble in five units of length spread by 4.5e-6 (centroid), 3.6e-5 (velocity) and 3.6e-7
+# (circularity) before, and by 6e-15 since. The values before: 0.5006403883935885, 0.024664337272824955, 0.9997737794996746
+STAGE2_PIN = {"centroid_y": 0.5006405470830414, "rise_velocity": 0.024663299594179074,
+              "circularity": 0.9997733086438104, "area": 0.196153399978997}
 
 
 def test_new_options_regression_pin():
