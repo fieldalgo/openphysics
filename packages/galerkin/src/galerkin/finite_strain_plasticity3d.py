@@ -482,7 +482,8 @@ def bifurcation_text(count):
     motions = "1 independent small motion is" if count == 1 else f"{count} independent small motions are"
     return (f"the path has passed a load at which the body can take another shape: {motions} no longer resisted while the material goes "
             "on yielding. The computed shape is in equilibrium, but a real body, which is never perfect, can turn aside near this load: "
-            "a column buckles, a sheet wrinkles, a bar necks. Displacements and reactions can then be very different. To see it, give the body a "
+            "a column buckles, a sheet wrinkles, a bar necks. Displacements and reactions can then be very different. First solve with twice as many load factors: if the answer "
+            "changes, the steps are too large, and this may go away with smaller ones. If it stays, give the body a "
             "small imperfection, such as a load to the side it would bend to, a hundredth of the others, and solve the path again")
 
 
