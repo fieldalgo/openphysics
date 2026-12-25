@@ -10,12 +10,12 @@ let M,D;
 test.before(async()=>{M=await import(root+'workspace-cad-import.mjs');D=await import(root+'workspace-cad-import-diagnostics.mjs');});
 const WR5={ratio:2.5,exceeds:true,volume_mm3:1015,mesh_volume_mm3:1000,bound_mm3:6};
 
-test('a volume the surface does not confirm is a warning with both volumes, the bound and the share',()=>{
+test('a volume the surface does not confirm is a warning with both volumes and how far apart they are, promising nothing',()=>{
  const t=M.volumeCheckText(WR5,'body3');
  assert.equal(t.warn,true);
- assert.equal(t.en,"body3: its volume from the CAD kernel (1,015 mm³) and from its surface (1,000 mm³) differ by 1.5 %, more than the surface's own accuracy allows (6 mm³). A face may sit slightly off its edges. The part is opened unchanged; results that use the volume, such as mass, weight and heat capacity, may be off by about 1.5 %.");
- assert.equal(t.ko,'body3: CAD 커널이 낸 부피(1,015 mm³)와 표면에서 낸 부피(1,000 mm³)가 1.5 % 달라, 표면 자체의 정확도로 설명되는 차이(6 mm³)보다 큽니다. 어떤 면이 모서리에서 조금 벗어나 있을 수 있습니다. 부품은 그대로 열리며, 부피를 쓰는 결과(질량, 무게, 열용량)가 1.5 %쯤 어긋날 수 있습니다.');
- assert.match(M.volumeCheckText(WR5).en,/^Its volume from the CAD kernel/);
+ assert.equal(t.en,"The volume of body3 may be wrong: its surfaces give 1,015 mm³ and its edges 1,000 mm³, 15 mm³ (1.5 %) apart. The file's surfaces may not meet their edges exactly. The solid is opened as the file gives it.");
+ assert.equal(t.ko,'body3의 부피는 틀릴 수 있습니다: 곡면으로는 1,015 mm³, 모서리로는 1,000 mm³로 15 mm³(1.5 %) 차이 납니다. 파일의 곡면이 모서리와 정확히 맞지 않을 수 있습니다. 솔리드는 파일에 있는 그대로 엽니다.');
+ assert.match(M.volumeCheckText(WR5).en,/^The volume of this solid may be wrong: /);
 });
 
 test('a check not made says why, quietly; a passing one, an open solid and no key say nothing',()=>{
@@ -35,9 +35,9 @@ test('the import notice adds the warning of each new body after its own sentence
  const after={name:'Plate',commands:[...before.commands,{op:'import',id:'import4',body:'body5'}]};
  const checked={bodies:[{id:'body3',import:{volume_check:WR5}},{id:'body5',import:{volume_check:WR5}}]};
  const t=M.importNotice('cube.step',before,after,checked);
- assert.ok(t.en.startsWith('Imported 1 solid from cube.step into Plate: body5. Each solid is one body; the file is kept in the model. body5: its volume from the CAD kernel'),t.en);
+ assert.ok(t.en.startsWith('Imported 1 solid from cube.step into Plate: body5. Each solid is one body; the file is kept in the model. The volume of body5 may be wrong:'),t.en);
  assert.equal(t.en.includes('body3:'),false,'only the new body');
- assert.ok(t.ko.includes('body5: CAD 커널이 낸 부피'),t.ko);
+ assert.ok(t.ko.includes('body5의 부피는 틀릴 수 있습니다'),t.ko);
  const quiet=M.importNotice('cube.step',before,after,{bodies:[{id:'body5',import:{volume_check:{...WR5,exceeds:false}}}]});
  assert.equal(quiet.en,'Imported 1 solid from cube.step into Plate: body5. Each solid is one body; the file is kept in the model.');
 });
