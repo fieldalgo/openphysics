@@ -388,9 +388,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Cohesive-zone delamination of planar elastic bodies: not established: "gives e_peak 4.5 % as before and e3 0.68 % (0.70 % in the table): L is still not met"
 - **Item** ([A crack that the mesh cannot show](../packages/galerkin/cohesive_zone2d.md#a-crack-that-the-mesh-cannot-show)): Check: U2 told where the true ratio is below 0.7, 2D; Threshold: none; Measured: 1 of 23: **registered, not met**
-  - **Cause:** "Such arms are too stiff: at the same displacement the force was 42 % and the ratio 1.8 times too large"
+  - **Cause:** "Such arms are too stiff: in U2, at the same displacement the force was 42 % and the ratio 1.8 times too large"
   - **Next action:** "refine the arms before reading a ratio between 1 and 2"
   - **Impact:** Cohesive-zone delamination of planar elastic bodies: not established: "U2 told where the true ratio is below 0.7, 2D"
+- **Item** ([A crack that the mesh cannot show](../packages/galerkin/cohesive_zone2d.md#a-crack-that-the-mesh-cannot-show)): Check: M2 two cracks, told where the true ratio is below 0.7, 2D; Threshold: none; Measured: 1 of 16: **registered, not met**
+  - **Cause:** "The false alarm of M2 has 1.1 triangles through each arm, that of U2 1.8. Such arms are too stiff"
+  - **Next action:** "refine the arms before reading a ratio between 1 and 2"
+  - **Impact:** Cohesive-zone delamination of planar elastic bodies: not established: "M2 two cracks, told where the true ratio is below 0.7, 2D"
 
 ### [cohesive_zone3d.md](../packages/galerkin/cohesive_zone3d.md)
 
