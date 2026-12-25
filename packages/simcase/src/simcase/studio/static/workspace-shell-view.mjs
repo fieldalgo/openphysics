@@ -7,7 +7,7 @@
 // deformed surface coloured by a field in a three.js view (vendored three.js 0.186.1, as the 3D view), the probe, the
 // values, the laminate tables, the ply editor and the through-thickness sketch; saves and opens sessions
 // (workspace-shell-session.mjs) and the document (documentText).
-import {applyAll,keepTyped,rowsTyped,markRows,notRunWords,notSavedWords,appliedWords} from './workspace-pending-edits.mjs';
+import {applyAll,applyPending,keepTyped,rowsTyped,markRows,notRunWords,notSavedWords,appliedWords} from './workspace-pending-edits.mjs';
 import {warningsHtml} from './workspace-warnings.mjs';
 import * as THREE from '/vendor/three-0.186.1/three.module.js';
 import {W,words,PLATE,SHELL,SIDES,PLATE_SUPPORTS,MEMBRANE_SUPPORTS,COMPONENTS,SURFACES,EXAMPLES_URL,UNITS,entryOf,kindOf,kindWords,
@@ -191,7 +191,7 @@ export function createShellView(ctx){
    ['length',`${W.thickness}, ${W.radius}`,Object.keys(UNITS.length),null],['pressure',`${W.gauge_pressure}, ${W.traction}`,Object.keys(UNITS.pressure),null],
    ['force',W.point_forces,Object.keys(UNITS.force),null],['angle',W.rotation,Object.keys(UNITS.angle),null],['temperature_gradient',W.temperature_gradient,Object.keys(UNITS.temperature_gradient),null]];
   if(SIDES.some(s=>Object.keys(heldOf(doc,s).values).length))for(const k of ['held_displacement','held_rotation'])kinds.push([k,W[k],Object.keys(UNITS[k]),null]);
-  return `<form data-shell-units><fieldset><legend>Units</legend>${kinds.map(([k,label,list,v])=>`<label>${esc(label)} <select name="${k}" data-shell-unit="${k}" aria-label="${esc(label)} unit"><option value="">—</option>${list.map(u=>`<option value="${esc(u)}"${u===v?' selected':''}>${esc(u)}</option>`).join('')}</select></label>`).join('')}</fieldset></form>`;
+  return `<form data-shell-units data-applies-at-once><fieldset><legend>Units</legend>${kinds.map(([k,label,list,v])=>`<label>${esc(label)} <select name="${k}" data-shell-unit="${k}" aria-label="${esc(label)} unit"><option value="">—</option>${list.map(u=>`<option value="${esc(u)}"${u===v?' selected':''}>${esc(u)}</option>`).join('')}</select></label>`).join('')}</fieldset></form>`;
  }
  function plyEditor(e){
   const mats=Object.keys(doc.materials||{});
@@ -286,10 +286,14 @@ export function createShellView(ctx){
   const focusAfter=(attr,i)=>{requestAnimationFrame(()=>document.querySelector(`[${attr}="${i}"]`)?.focus());};
   host.querySelectorAll('form[data-shell-ply]').forEach(f=>f.onsubmit=ev=>{ev.preventDefault();const i=Number(f.dataset.shellPly),r=row(i);
    edit(x=>setLayer(x,i,{material:r.querySelector('[name=material]').value,thickness:r.querySelector('[name=thickness]').value,rotation:r.querySelector('[name=rotation]').value}));});
-  host.querySelectorAll('[data-shell-ply-up]').forEach(b=>b.onclick=()=>{const i=Number(b.dataset.shellPlyUp);edit(x=>moveLayer(x,i,-1),words('ply_moved',{from:i+1,to:i}));focusAfter('data-shell-ply-up',Math.max(0,i-1));});
-  host.querySelectorAll('[data-shell-ply-down]').forEach(b=>b.onclick=()=>{const i=Number(b.dataset.shellPlyDown);edit(x=>moveLayer(x,i,1),words('ply_moved',{from:i+1,to:i+2}));focusAfter('data-shell-ply-down',i+1);});
-  host.querySelectorAll('[data-shell-ply-add]').forEach(b=>b.onclick=()=>{const i=Number(b.dataset.shellPlyAdd);edit(x=>addLayer(x,i),words('ply_added',{n:i+2}));focusAfter('data-shell-ply-add',i+1);});
-  host.querySelectorAll('[data-shell-ply-remove]').forEach(b=>b.onclick=()=>{const i=Number(b.dataset.shellPlyRemove);edit(x=>removeLayer(x,i),words('ply_removed',{n:i+1}));focusAfter('data-shell-ply-remove',Math.max(0,i-1));});
+  // a ply's typed text belongs to that ply: it is applied before a ply moves, is added or removed (the forms follow
+  // the plies' places, not the plies)
+  const pliesFirst=()=>{let seen=editFailures;const {refused}=applyPending($('inspector'),()=>{const x=editFailures!==seen;seen=editFailures;return x;},'form[data-shell-ply]');
+   if(refused){say(notRunWords(refused.label,typeof message==='function'?message():message).replace(/^Not run/,'Not changed'),'error');render();return false;}return true;};
+  host.querySelectorAll('[data-shell-ply-up]').forEach(b=>b.onclick=()=>{if(!pliesFirst())return;const i=Number(b.dataset.shellPlyUp);edit(x=>moveLayer(x,i,-1),words('ply_moved',{from:i+1,to:i}));focusAfter('data-shell-ply-up',Math.max(0,i-1));});
+  host.querySelectorAll('[data-shell-ply-down]').forEach(b=>b.onclick=()=>{if(!pliesFirst())return;const i=Number(b.dataset.shellPlyDown);edit(x=>moveLayer(x,i,1),words('ply_moved',{from:i+1,to:i+2}));focusAfter('data-shell-ply-down',i+1);});
+  host.querySelectorAll('[data-shell-ply-add]').forEach(b=>b.onclick=()=>{if(!pliesFirst())return;const i=Number(b.dataset.shellPlyAdd);edit(x=>addLayer(x,i),words('ply_added',{n:i+2}));focusAfter('data-shell-ply-add',i+1);});
+  host.querySelectorAll('[data-shell-ply-remove]').forEach(b=>b.onclick=()=>{if(!pliesFirst())return;const i=Number(b.dataset.shellPlyRemove);edit(x=>removeLayer(x,i),words('ply_removed',{n:i+1}));focusAfter('data-shell-ply-remove',Math.max(0,i-1));});
  }
  /** the model tree: role=tree, one tab stop, arrows, Home/End, Enter/Space (K2) */
  function drawTree(){

@@ -229,12 +229,17 @@ its form's **Apply** (or Enter in its field).
 - **A refused value stops the action.** It names the field, shows its row, and leaves the text in it: *Not run: …
   holds a value that is not applied and is refused: …*, or *Not saved: … Nothing was written.*
 - **Changing the row keeps the text.** Text typed on one row and left for another is kept, marked on that row of the
-  tree (✎, *typed, not applied*), put back when the row is shown again, and applied by the next Run, Save or Export.
+  tree (✎, *typed, not applied*), and put back when the row is shown again, also where a units menu has written the
+  value in another unit meanwhile. The next Run, Save or Export applies it. Once applied, the text is the value: the
+  mark goes, and an Undo afterwards is not taken back by the next Run.
 - **A redraw keeps the text** (a run ending, a check answering), as long as its field still holds the value it held.
   The field being typed in keeps the focus and the caret.
 - **An "Add" form is not a value of the model** (a point force, an acoustic condition on a boundary, a frame's node
   or member). Run, Save and Export do not add it, and a half-filled one stops nothing.
-- Each ply of a laminate is a form of its own, with its Apply.
+- Each ply of a laminate is a form of its own, with its Apply. A ply's typed text is applied before a ply is moved,
+  added or removed, so the text stays with its ply.
+- A units menu writes as it changes; what it shows is never typed text.
+- On 2D physics, opening another model over text typed and not applied asks first, as over edits or runs.
 
 Opening another document writes nothing; it asks first when it would replace edits or runs (below). Limits: on the 3D
 model page, the times and the source window stop the run and name themselves instead of being applied. The app's own
