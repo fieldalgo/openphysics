@@ -28,6 +28,7 @@ import {ACTUATION_ADAPTER} from './workspace-physics2d-actuation.mjs';
 import {writePhysics2dSession,readPhysics2dSession,sessionFileName} from './workspace-physics2d-session.mjs';
 import {drawPanel,notApplied,keptTexts} from './workspace-keep-field.mjs';
 import {unsavedWork,savedRefused} from './workspace-unsaved.mjs';
+import {newestThatFit} from './workspace-page-recovery.mjs';
 
 registerAdapter(FLOW_ADAPTER);
 registerAdapter(CONJUGATE_ADAPTER);
@@ -468,7 +469,7 @@ export function createPhysics2dView(ctx){
   selection:()=>selection,status:()=>message,edit,
   sessionText:()=>writePhysics2dSession(written(),records),
   title:()=>title,stamp:()=>JSON.stringify([written(),numbers]),
-  recoveryText(limit){const text=writePhysics2dSession(written(),records);return text.length<=limit?{text,runs:records.length}:{text:writePhysics2dSession(written(),[]),runs:0};},
+  keeps:()=>work.keeps(),recoveryText:limit=>newestThatFit(runs=>writePhysics2dSession(written(),runs),records,limit),
   streamlines:()=>lines.slice(),
  };
 }

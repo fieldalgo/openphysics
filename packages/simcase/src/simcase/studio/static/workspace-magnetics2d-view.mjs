@@ -16,6 +16,7 @@ import {earlierRunHtml,warningsHtml} from './workspace-warnings.mjs';
 import {unchangedForm} from './workspace-form.mjs';
 import {drawPanel,notApplied,keptTexts} from './workspace-keep-field.mjs';
 import {unsavedWork,savedRefused} from './workspace-unsaved.mjs';
+import {newestThatFit} from './workspace-page-recovery.mjs';
 
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 const POLL_MS=250,DEADLINE_MS=10*60*1000;
@@ -237,6 +238,6 @@ export function createMagnetics2dView(ctx){
   saveSession,document:()=>doc&&written(),records:()=>records.slice(),runNumbers:()=>numbers.slice(),
   sessionText:()=>writeMagnetics2dSession(written(),records),
   title:()=>title,stamp:()=>JSON.stringify([written(),numbers]),
-  recoveryText(limit){const text=writeMagnetics2dSession(written(),records);return text.length<=limit?{text,runs:records.length}:{text:writeMagnetics2dSession(written(),[]),runs:0};},
+  keeps:()=>work.keeps(),recoveryText:limit=>newestThatFit(runs=>writeMagnetics2dSession(written(),runs),records,limit),
  };
 }
