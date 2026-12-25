@@ -160,8 +160,9 @@ export function importNotice(fileName,before,after,checked=null){
  const bodies=(after?.commands??[]).filter(c=>c.op==='import'&&!had.has(c.id)).map(c=>c.body);
  const n=bodies.length,list=bodies.join(', ');
  const surfaces=surfaceReadingText(checked,bodies);
- // version 16 section 4.10: each new body's volume check, after the surfaces' sentence
- const checks=bodies.map(b=>volumeCheckText((checked?.bodies??[]).find(x=>x.id===b)?.import?.volume_check,b)).filter(Boolean);
+ // version 16 section 4.11: what the import set onto a cone's apex or a sphere's pole, then section 4.10's volume check
+ const entry=b=>(checked?.bodies??[]).find(x=>x.id===b)?.import;
+ const checks=bodies.flatMap(b=>[readFixText(entry(b)?.read_fix,b),volumeCheckText(entry(b)?.volume_check,b)]).filter(Boolean);
  const read=surfaces||checks.length?{en:[surfaces?.en,...checks.map(c=>c.en)].filter(Boolean).join(' '),ko:[surfaces?.ko,...checks.map(c=>c.ko)].filter(Boolean).join(' ')}:null;
  const join=(t,r)=>r?`${t} ${r}`:t;
  if(!before)return {en:join(`Imported ${n===1?'1 solid':n+' solids'} from ${fileName} into the new model ${after.name}: ${list}. Each solid is one body; the file is kept in the model.`,read?.en),
@@ -188,6 +189,32 @@ export function surfaceReadingText(checked,bodies){
    +(kept?` 정확히 그런 면이 아닌 ${kept}개는 적힌 그대로 둡니다.`:'')};
 }
 
+const fixMm=x=>String(Number(Number(x).toPrecision(3)));
+/**
+ * Version 16 section 4.11: the words of a solid's `read_fix`, the list of what the import sets by itself, in its order
+ * (apex, then pole): [{method: "apex", rows, largest_move_mm}, {method: "pole", vertices, largest_move_mm}]. `who` the
+ * body of an import made (past tense), or null for a dialog row, which says what the import will do. {en, ko}, or null
+ * when the key is absent, empty or not of this form. The solid opens valid; the words say what moved and by at most
+ * how much, nothing more.
+ */
+export function readFixText(list,who=null){
+ if(!Array.isArray(list)||!list.length)return null;
+ const count=x=>Number.isSafeInteger(x)&&x>0,move=x=>Number.isFinite(x)&&x>=0,done=who!==null;
+ const en=[],ko=[];
+ for(const f of list){
+  if(f?.method==='apex'&&count(f.rows)&&move(f.largest_move_mm)){
+   const at=`${f.rows} ${f.rows===1?'row':'rows'}, up to ${fixMm(f.largest_move_mm)} mm`,atKo=`${f.rows}줄, 최대 ${fixMm(f.largest_move_mm)} mm`;
+   en.push(done?`the cone apex was set onto its apex (${at})`:`the cone apex is set onto its apex (${at})`);
+   ko.push(done?`원뿔의 꼭짓점 줄을 꼭짓점에 맞췄습니다(${atKo}).`:`원뿔의 꼭짓점 줄을 꼭짓점에 맞춥니다(${atKo}).`);
+  }else if(f?.method==='pole'&&count(f.vertices)&&move(f.largest_move_mm)){
+   const at=`${f.vertices} ${f.vertices===1?'vertex':'vertices'}, up to ${fixMm(f.largest_move_mm)} mm`,atKo=`${f.vertices}개, 최대 ${fixMm(f.largest_move_mm)} mm`;
+   en.push(done?`the sphere's pole vertices were set onto the pole (${at})`:`the sphere's pole vertices are set onto the pole (${at})`);
+   ko.push(done?`구의 극 꼭짓점을 극에 맞췄습니다(${atKo}).`:`구의 극 꼭짓점을 극에 맞춥니다(${atKo}).`);
+  }else return null;
+ }
+ return done?{en:`${who}: ${en.join('; ')}.`,ko:`${who}: ${ko.join(' ')}`}
+  :{en:`On import, ${en.join('; ')}.`,ko:`가져올 때 ${ko.join(' ')}`};
+}
 const VOLUME_UNCHECKED={open:['it is not closed','닫힌 입체가 아닙니다'],no_volume:['the CAD kernel gave no volume','CAD 커널이 부피를 내지 않았습니다'],
  no_mesh:['it has no surface mesh','표면 메시가 없습니다'],stopped:['the check ran out of time','확인이 시간 한도에 걸렸습니다']};
 const vnum=x=>Number(x).toLocaleString('en-US',{maximumSignificantDigits:6}),vnumKo=x=>Number(x).toLocaleString('ko-KR',{maximumSignificantDigits:6});
@@ -359,6 +386,9 @@ export function chooseSolids(reply,fileName,word,{repair=false,accept=false,asse
    ...(r.color?[el('span',{className:'cad-step-swatch',style:`background:${hexColor(r.color)}`,'aria-hidden':'true'}),' ']:[]),word(shown.en,shown.ko)));
   const open=openShellLine(r);
   if(open)nameCell.append(el('br'),el('span',{className:'muted cad-step-open'},word(open.en,open.ko)));
+  // version 16 section 4.11: what the import will set onto an apex or a pole by itself, said quietly
+  const fix=readFixText(r.read_fix);
+  if(fix)nameCell.append(el('br'),el('span',{className:'muted cad-step-read-fix'},word(fix.en,fix.ko)));
   // version 16 section 4.10: a volume the surface does not confirm is a warning; a check not made is said quietly
   const volume=volumeCheckText(r.volume_check);
   if(volume)nameCell.append(el('br'),el('span',{className:volume.warn?'validation-warning cad-step-volume':'muted cad-step-volume',dataset:{warn:String(volume.warn)}},word(volume.en,volume.ko)));
