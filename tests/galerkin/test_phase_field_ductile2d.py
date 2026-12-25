@@ -484,21 +484,23 @@ def test_a_run_continued_from_its_plastic_state_follows_the_whole_run():
 
 
 # ------------------------------------------------------------------------------------------------ the band checks
-def _yielded_band_run(crack, top_uy, factors):
-    """A 1 mm square plate, 32 x 32 cells, 400 MPa yield stress, H 2 GPa, Gc 1e8 (no growth), AT2, l 0.1 mm, split
-    "volumetric-deviatoric": the bottom held, the top moved top_uy times the factors with no sideways motion, the
-    damage held at 1 on node rows 16 and 17 over the left half (edge) or the full width (through). The broken band
-    yields (b(d) = 0 there): its whole deviator flows. Returns the closing and locking warnings."""
+def _yielded_band_run(crack, top_uy, factors, cells=32, rows=2, yield_stress=400e6):
+    """A 1 mm square plate, cells x cells (32), yield stress 400 MPa unless given, H 2 GPa, Gc 1e8 (no growth), AT2,
+    l 0.1 mm, split "volumetric-deviatoric": the bottom held, the top moved top_uy times the factors with no sideways
+    motion, the damage held at 1 on the middle node row and the one above it (rows=2), or on the middle row alone
+    (rows=1), over the left half (edge) or the full width (through). The broken band yields (b(d) = 0 there): its
+    whole deviator flows. Returns the closing and locking warnings."""
     from galerkin.phase_field_fracture2d import PhaseFieldBandLockingWarning, PhaseFieldCrackClosureWarning
-    mesh = rectangle_mesh(1e-3, 1e-3, 32, 32)
+    mesh = rectangle_mesh(1e-3, 1e-3, cells, cells)
     x, y = mesh.nodes.T
-    h = 1e-3 / 32
-    rows = (np.abs(y - 16 * h) < 1e-12) | (np.abs(y - 17 * h) < 1e-12)
-    held = rows & (x <= 0.5e-3 + 1e-12) if crack == "edge" else rows
+    h = 1e-3 / cells
+    middle = cells // 2
+    held = (np.abs(y - middle * h) < 1e-12) | ((np.abs(y - (middle + 1) * h) < 1e-12) & (rows == 2))
+    held = held & (x <= 0.5e-3 + 1e-12) if crack == "edge" else held
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         _engine(mesh, critical_energy_release_rate=1e8, length_scale=0.1e-3, model="AT2", split="volumetric-deviatoric",
-                yield_stress=400e6, isotropic_hardening_modulus=2e9, load_factors=factors,
+                yield_stress=yield_stress, isotropic_hardening_modulus=2e9, load_factors=factors,
                 prescribed_displacement={("bottom", 0): 0.0, ("bottom", 1): 0.0, ("top", 0): 0.0, ("top", 1): top_uy},
                 prescribed_damage={int(i): 1.0 for i in np.flatnonzero(held)})
     closing = [w.message for w in caught if issubclass(w.category, PhaseFieldCrackClosureWarning)]
@@ -509,17 +511,55 @@ def _yielded_band_run(crack, top_uy, factors):
 @pytest.mark.parametrize("crack", ["edge", "through"])
 def test_a_crack_pressed_shut_in_a_yielded_band_warns_closing(crack):
     """Pressed 1 um times 0.5, 1, 2, 4: the yielded band keeps almost no elastic contact strain (the flow takes the
-    deviator), yet the strain trace, which does not flow, is negative over the fully broken triangles: every step warns
-    PhaseFieldCrackClosureWarning, none calls the crack open (the comparison with split "none" is not made)."""
+    deviator), yet the net opening across it from the total strain, which the flow does not enter, is negative: every
+    step warns PhaseFieldCrackClosureWarning, none calls the crack open (the comparison with split "none" is not
+    made)."""
     closing, locking = _yielded_band_run(crack, -1e-6, [0.5, 1.0, 2.0, 4.0])
     assert len(closing) == 1 and closing[0].load_factors == [0.5, 1.0, 2.0, 4.0], closing
     assert not locking, locking
+    assert "has yielded and is pressed shut" in str(closing[0]), closing
+
+
+def test_a_crack_held_on_one_node_row_pressed_shut_in_a_yielded_band_warns_closing():
+    """The crack held on one node row (no triangle has all three nodes broken), 48 x 48 cells, 250 MPa, pressed
+    1 um times 1 and 2: both steps warn PhaseFieldCrackClosureWarning, neither calls the crack open (its contact
+    share is below the limit 0.01). The closing text does not advise split "spectral"."""
+    closing, locking = _yielded_band_run("edge", -1e-6, [1.0, 2.0], cells=48, rows=1, yield_stress=250e6)
+    assert len(closing) == 1 and closing[0].load_factors == [1.0, 2.0], closing
+    assert not locking, locking
+    # on 32 x 32 cells at 400 MPa the first step has flowed over less than half the band: its contact share warns,
+    # without the brittle engine's advice to use split "spectral", which this engine refuses
+    closing, _ = _yielded_band_run("edge", -1e-6, [0.5], rows=1)
+    text = str(closing[0])
+    assert "drops contact energy" in text and "'spectral' is not offered" in text, text
+    assert "use split='spectral'" not in text, text
 
 
 @pytest.mark.parametrize("factors", [[0.5, 1.0, 0.8], [0.5, 1.0, 0.2, 0.0]])
 def test_a_crack_pulled_open_and_unloaded_in_a_yielded_band_is_silent(factors):
-    """Pulled 8 um times 0.5, 1 and unloaded to 0.8 (the comparison with split "none" starts from the accepted plastic
-    state: without it, a false locking warning at 0.8) or to 0.2 and 0 (the contact check reads the elastic strain:
-    the total strain gives a false closing warning at 0.2). The edge crack stays open: no warning."""
+    """Pulled 8 um times 0.5, 1 and unloaded to 0.8, or to 0.2 and 0: the comparison with split "none" starts from the
+    accepted plastic state (without it, a false locking warning at 0.8 and at 0.2), and the net opening across the
+    yielded band stays positive (0.84 to 1). The edge crack stays open: no warning."""
     closing, locking = _yielded_band_run("edge", 8e-6, factors)
     assert not closing and not locking, (closing, locking)
+
+
+def test_the_band_checks_read_the_elastic_strain_of_the_plastic_state():
+    """The strain the band checks read (elastic_strain) gives, through the brittle engine's plane-strain law, the
+    in-plane stress of the 3D elastic state with a deviatoric eps_p (its out-of-plane part included): undamaged,
+    k = 0, an arbitrary displacement and plastic strain."""
+    from galerkin.phase_field_fracture2d import energy_density
+    mesh = rectangle_mesh(ELL, ELL, 3, 3)
+    body = ductile_module._DuctileBody(mesh, E, NU, "strain", "none", GC, ELL, "AT2", 0.0, yield_stress=None,
+                                       hardening=0.0)
+    rng = np.random.default_rng(1)
+    eps = rng.normal(0, 1e-3, (len(mesh.triangles), 3, 3))
+    eps = 0.5 * (eps + np.swapaxes(eps, 1, 2))
+    eps[:, :2, 2] = eps[:, 2, :2] = 0.0
+    eps -= np.trace(eps, axis1=1, axis2=2)[:, None, None] / 3 * np.eye(3)
+    body.eps_p = np.column_stack([eps[:, 0, 0], eps[:, 1, 1], eps[:, 2, 2], eps[:, 0, 1]])
+    u = rng.normal(0, 1e-3 * ELL, body.size)
+    state = body.elastic(u, np.zeros(len(mesh.nodes)), tangent=False)
+    stress = energy_density(body.elastic_strain(u, state), youngs_modulus=E, poisson_ratio=NU, plane="strain",
+                            split="none", tangent=False)[2]
+    assert np.abs(stress - state["stress"]).max() <= 1e-12 * np.abs(state["stress"]).max()

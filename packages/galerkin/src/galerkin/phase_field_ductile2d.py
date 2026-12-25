@@ -33,7 +33,7 @@ import numpy as np
 import scipy.sparse as sp
 
 from ._mechanics_kernels import lame as _lame
-from .phase_field_fracture2d import (ENERGY_CHECK_ROUNDING, PIECE_DAMAGE, PhaseFieldBody, PhaseFieldConvergenceError,
+from .phase_field_fracture2d import (ENERGY_CHECK_ROUNDING, PhaseFieldBody, PhaseFieldConvergenceError,
                                      PhaseFieldFracture2DResult, energy_density, positive_scalar, solve_displacement,
                                      spd_solve, staggered_solve)
 from ._public import refuse_text
@@ -54,16 +54,17 @@ NEWTON_LIMIT = 200
 #: a triangle yields when its trial function is positive beyond this many machine epsilons of its size
 #: (the convention of galerkin.plasticity3d)
 YIELD_ROUNDING = 64
-#: the band checks where the broken band has flowed (p > 0 over more than FLOWED_SHARE of the area of its fully
-#: broken triangles, those whose three nodes reach PIECE_DAMAGE): b(d) = 0 there, so the whole deviator flows and
-#: the elastic strain the contact check reads keeps little of the contact (contact share 0.0087 to 0.019 on cracks
-#: pressed shut, against the limit 0.01). The strain trace does not flow: the piece is also pressed shut when
-#: tr(eps) < 0 over more than PRESSED_SHARE of that area and its contact share is above PRESSED_CONTACT. Measured
-#: on 32 x 32 plates (docs/packages/galerkin/phase_field_ductile2d.md): 0.76 to 1 on the pressed pieces, at most
-#: 0.41 on the opened or unloaded ones
+#: the band checks where the broken band has flowed (p > 0 over more than FLOWED_SHARE of the area of a piece's
+#: broken triangles, mean d >= 0.9): b(d) = 0 there, so the whole deviator flows and the elastic strain the contact
+#: check reads keeps little of the contact (contact share 0.006 to 0.019 on cracks pressed shut, against the limit
+#: 0.01). Such a piece is judged instead by its net opening from the total strain, which plastic flow does not
+#: enter, S = sum A (n.eps.n) / sum A |n.eps.n| over its broken triangles with a band normal n: pressed shut when
+#: S < 0, open when S >= 0. Measured on 32 to 64 cell plates (docs/packages/galerkin/phase_field_ductile2d.md):
+#: -0.50 to -1.00 on every crack pressed while loaded, +0.55 to +1.00 on every crack opened or unloaded from opening
 FLOWED_SHARE = 0.5
-PRESSED_SHARE = 0.5
-PRESSED_CONTACT = 1e-3
+#: a piece is read by its net opening only when its damage varies across it: |grad d| l reaches this somewhere
+#: (0.9 to 1.7 on the held bands measured; a uniform damage field, as in a homogeneous bar, has no band and no normal)
+BAND_GRADIENT = 0.1
 _EPS = np.finfo(float).eps
 _ROOT_2_3 = np.sqrt(2.0 / 3.0)
 _VOL = np.array([[1.0, 1.0, 0.0], [1.0, 1.0, 0.0], [0.0, 0.0, 0.0]])
@@ -310,23 +311,31 @@ class _DuctileBody(PhaseFieldBody):
         """The band-locking reference starts from the accepted plastic state of the body it is compared with."""
         self.eps_p, self.p_acc = other.eps_p, other.p_acc
 
-    def pressed_piece(self, d, u, state, triangles, contact):
-        """A piece whose fully broken triangles (all three nodes at PIECE_DAMAGE or above) have flowed (p > 0 over
-        more than FLOWED_SHARE of their area): (pressure share, pressed), the pressure share the area share of those
-        triangles with tr(eps) < 0 (the in-plane trace: eps_zz = 0, and eps_p is deviatoric, so it is the elastic
-        trace too), pressed when it is above PRESSED_SHARE and the contact share above PRESSED_CONTACT. None
-        otherwise (no plasticity, no fully broken triangle, or not flowed): the contact share alone decides."""
+    offers_spectral = False
+
+    def pressed_piece(self, d, u, state, triangles, normal, framed):
+        """A piece whose broken triangles have flowed (p > 0 over more than FLOWED_SHARE of their area): (S, S < 0),
+        S the net opening sum A (n.eps.n) / sum A |n.eps.n| of the total strain over those with a band normal (the
+        total strain is kinematic: the plastic flow that empties the elastic strain does not enter it). None
+        otherwise (no plasticity, not flowed, no band: no normal or |grad d| l below BAND_GRADIENT everywhere, or no
+        strain): the contact share decides."""
         if self.yield_stress is None:
             return None
-        core = triangles[(d[self.t[triangles]] >= PIECE_DAMAGE).all(axis=1)]
-        if not len(core):
+        area = self.area[triangles]
+        if float(area @ (state["p"][triangles] > 0)) <= FLOWED_SHARE * float(area.sum()):
             return None
-        area = self.area[core]
-        if float(area @ (state["p"][core] > 0)) <= FLOWED_SHARE * float(area.sum()):
+        grad = np.einsum("tid,ti->td", self.grad[triangles], d[self.t[triangles]])
+        if not framed.any() or float(np.hypot(grad[:, 0], grad[:, 1]).max()) * self.ell < BAND_GRADIENT:
             return None
-        strain = np.einsum("tij,tj->ti", self.b[core], u[self.dofs[core]])
-        share = float(area @ (strain[:, 0] + strain[:, 1] < 0)) / float(area.sum())
-        return share, bool(share > PRESSED_SHARE and contact > PRESSED_CONTACT)
+        t = triangles[framed]
+        n = normal[framed]
+        e = np.einsum("tij,tj->ti", self.b[t], u[self.dofs[t]])
+        opening = e[:, 0] * n[:, 0] ** 2 + e[:, 1] * n[:, 1] ** 2 + e[:, 2] * n[:, 0] * n[:, 1]
+        size = float(self.area[t] @ np.abs(opening))
+        if size <= 0:
+            return None
+        net = float(self.area[t] @ opening) / size
+        return net, net < 0
 
     def commit(self, state):
         grown = state["p"] - self.p_acc
