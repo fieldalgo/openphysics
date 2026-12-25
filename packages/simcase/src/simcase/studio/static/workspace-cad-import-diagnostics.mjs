@@ -133,7 +133,8 @@ const worst=notes=>SEVERITIES.find(s=>notes.some(n=>n.severity===s))??null;
  * another face: faces − merged faces), sheet (an open solid of one face), status ('ok' | 'repair' |
  * 'uncertain' (needs repair: the measure stays unreliable; never counted as repaired) | 'acceptable' (version 16
  * section 4.9: fails only tests that can be accepted; imported only with the user's consent) | 'open' |
- * 'blocked' (closed, with a note that blocks its import; it cannot be ticked) | 'unmeasured'), severity, notes}, plus {file: notes about no solid, parts: {name: notes}}.
+ * 'blocked' (closed, with a note that blocks its import; it cannot be ticked) | 'unmeasured'), severity, notes, fixed (version 16
+ * section 4.11: closed with `read_fix`, so 'ok' though its measure is not reliable)}, plus {file: notes about no solid, parts: {name: notes}}.
  * An open solid's volume is null (it has no inside), not 0.
  */
 export function diagnoseReply(reply){
@@ -210,9 +211,14 @@ export function diagnoseReply(reply){
   // contract version 16 section 4.5: measure_reliable false is the same as a needs_repair warning on the
   // solid, so a worker that sends the warning without the key gets the same row
   if(r.notes.some(n=>n.kind==='needs_repair')){r.reliable=false;r.volume_mm3=null;r.area_mm2=null;}
+  // version 16 section 4.11: a closed solid with `read_fix` is one the import opens valid by setting its cone apexes or
+  // sphere poles, which its row says; it needs no repair, so the repair words go. Its volume and area, measured on the
+  // solid as read before the fix, are given after the import (r.fixed)
+  r.fixed=r.closed&&r.read_fix!==null;
+  if(r.fixed)r.notes=r.notes.filter(n=>n.kind!=='needs_repair');
   // version 16 section 4.9: an acceptable solid says what it fails in words instead, before the user imports it
-  if(r.acceptable){const w=acceptableWords(r.acceptable);r.notes.push({kind:'acceptable',severity:'check',en:w.en,ko:w.ko,...(w.printed?{text:w.printed}:{})});}
-  else if(!r.reliable){r.notes.push({kind:'measure_unreliable',severity:'check',
+  if(r.acceptable&&!r.fixed){const w=acceptableWords(r.acceptable);r.notes.push({kind:'acceptable',severity:'check',en:w.en,ko:w.ko,...(w.printed?{text:w.printed}:{})});}
+  else if(!r.reliable&&!r.fixed){r.notes.push({kind:'measure_unreliable',severity:'check',
    en:'The kernel\'s check fails this solid, so its volume and area are uncertain until it is repaired; Studio does not use them.',
    ko:'커널 검사가 이 솔리드를 통과시키지 않아, 수리하기 전에는 부피와 넓이가 불확실합니다. Studio는 이 값을 쓰지 않습니다.'});
    // version 16 sections 4.4 and 4.9: a solid the listing had no time to judge says so; the dialog offers to accept
@@ -234,7 +240,7 @@ export function diagnoseReply(reply){
   // a closed solid with a note that blocks its import (a length unit the file states and the worker cannot read) is
   // listed but cannot be ticked: the worker refuses its import whatever the dialog sends
   if(r.closed&&r.notes.some(n=>n.severity==='blocks'))r.pickable=false;
-  r.status=!r.closed?'open':!r.pickable?'blocked':!r.measured?'unmeasured':r.acceptable?'acceptable':!r.reliable?'uncertain':r.notes.some(n=>n.code==='repaired')?'repair':'ok';
+  r.status=!r.closed?'open':!r.pickable?'blocked':!r.measured?'unmeasured':r.acceptable?'acceptable':!r.reliable&&!r.fixed?'uncertain':r.notes.some(n=>n.code==='repaired')?'repair':'ok';
   r.severity=worst(r.notes);
  }
  return {rows,file,parts};
