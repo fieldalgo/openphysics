@@ -9,7 +9,8 @@
 // Pre-registered checks (2026-12-22), each at 1440 × 900 and 390 × 844:
 //  B1  the chip example opened from the Problem types menu, run: the run labelled current; the temperature the default
 //      field and every field painted with its colour bar; arrows on and off; the probe reads T in K; the boundary
-//      table (left, right, …) with W/m; the energy balance line; the values (relative energy balance); no warnings;
+//      table (left, right, …) with W/m; the energy balance line; the values (relative energy balance); one warning, the
+//      pressure drop's, accepted in the document (since the example accepts it); no other;
 //      Save and Open give a version 1 session holding the run; no horizontal scroll; no console error or CSP violation.
 //  B2  a warning: element order P1 set through its row, run: W-CELL-PECLET-P1-SUPG listed with its path, the
 //      element order row marked in the tree, and the warning's button selects that row.
@@ -100,7 +101,9 @@ async function b1(browser, v) {
   d.head = await page.$$eval('[data-p2d-boundaries] thead th', rs => rs.map(r => r.textContent));
   d.balance = await page.textContent('[data-p2d-balance]').catch(() => null);
   d.values = await page.$$eval('[data-p2d-values] th', rs => rs.map(r => r.textContent));
-  d.warnings = await page.$('[data-p2d-warnings]') !== null;
+  // the chip accepts W-PRESSURE-DROP-MESH in its document (its pressure drop is not what it shows): listed as accepted,
+  // and no other warning
+  d.warnings = await page.$$eval('[data-p2d-warning]', ws => ws.map(w => [w.dataset.p2dWarning, w.textContent]));
   d.noScroll = await noScroll(page);
   await page.screenshot({path: join(out, `b1-${v.name}.png`), fullPage: true});
   const [download] = await Promise.all([page.waitForEvent('download'), page.click('[data-p2d-save]')]);
@@ -115,7 +118,7 @@ async function b1(browser, v) {
     /^T = [-\d.e+]+ K; u = \(/.test(d.probe) && /; u = \(0, 0\) m\/s at x = 0\.007\d* m, y = 0\.000[4-6]\d* m$/.test(d.solidProbe ?? '') &&
     /the solids carry no flow: the map shows 0 there, which is not a fluid at rest/.test(d.speedNote ?? '') && ['bottom', 'left', 'right', 'top'].every(n => d.boundaries.includes(n)) &&
     d.head.some(h => /\(W\/m\)/.test(h)) && /^Balance: source .* W\/m \+ heat in by conduction .* − enthalpy out .* = .*; .* of the largest term$/.test(d.balance ?? '') &&
-    d.values.includes('Relative energy balance') && !d.warnings && d.noScroll &&
+    d.values.includes('Relative energy balance') && d.warnings.length === 1 && d.warnings[0][0] === 'W-PRESSURE-DROP-MESH' && /\(accepted in the document: /.test(d.warnings[0][1]) && d.noScroll &&
     saved.version === 1 && saved.application === 'physics2d' && saved.runs.length === 1 && saved.runs[0].adapter === 'conjugate2d' &&
     d.reopened === 'Run 1 matches the model' && !seen.console.length && !seen.pageErrors.length && !csp.length;
   record(`B1 chip ${v.name}`, ok, {...d, console: seen.console, pageErrors: seen.pageErrors, csp});
@@ -130,8 +133,8 @@ async function b2(browser, v) {
   await page.selectOption('[data-cj-order] [name="order"]', '1');
   await page.click('[data-cj-order] button[type="submit"]'); await settle(page, 800);
   await runAndWait(page);
-  const d = {warnings: await page.$$eval('[data-p2d-warning]', ws => ws.map(w => [w.dataset.p2dWarning, w.textContent]))};
-  d.marked = await page.$$eval('[data-p2d-warned]', rs => rs.map(r => [r.dataset.p2dSelect, r.dataset.p2dWarned]));
+  const d = {warnings: await page.$$eval('[data-p2d-warning]', ws => ws.map(w => [w.dataset.p2dWarning, w.textContent])).then(notAccepted)};
+  d.marked = await page.$$eval('[data-p2d-warned]', rs => rs.map(r => [r.dataset.p2dSelect, r.dataset.p2dWarned])).then(notAcceptedRows);
   await page.click('[data-p2d-select="flow_model"]'); await settle(page);
   await page.click('[data-p2d-warning-row]'); await settle(page, 400);
   d.selected = await page.$eval('[data-p2d-select][aria-selected="true"]', e => e.dataset.p2dSelect);
@@ -154,8 +157,8 @@ async function b2e(browser, v) {
   await page.fill('[data-cj-size] [name="element_size"]', '1 mm');
   await page.click('[data-cj-size] button[type="submit"]'); await settle(page, 800);
   await runAndWait(page);
-  const d = {warnings: await page.$$eval('[data-p2d-warning]', ws => ws.map(w => [w.dataset.p2dWarning, w.textContent])),
-    marked: await page.$$eval('[data-p2d-warned]', rs => rs.map(r => [r.dataset.p2dSelect, r.dataset.p2dWarned]))};
+  const d = {warnings: await page.$$eval('[data-p2d-warning]', ws => ws.map(w => [w.dataset.p2dWarning, w.textContent])).then(notAccepted),
+    marked: await page.$$eval('[data-p2d-warned]', rs => rs.map(r => [r.dataset.p2dSelect, r.dataset.p2dWarned])).then(notAcceptedRows)};
   const csp = await page.evaluate(() => window.__csp);
   const ok = d.warnings.length === 2 && d.warnings[1][0] === 'W-TEMPERATURE-OUTSIDE-DATA' && d.warnings[0][0] === 'W-ENERGY-BALANCE' && /at mesh\.element_size/.test(d.warnings[0][1]) &&
     d.marked.length === 1 && d.marked[0][0] === 'element_size' && !seen.console.length && !seen.pageErrors.length && !csp.length;
@@ -187,6 +190,10 @@ async function b3(browser, v, chipDoc) {
   await page.close();
 }
 
+/** The warnings the document has not accepted (an accepted one says so in its line). */
+const notAccepted = ws => ws.filter(([, text]) => !/\(accepted in the document: /.test(text));
+/** The tree rows marked by a warning other than the pressure drop's, which the chip's document accepts. */
+const notAcceptedRows = rs => rs.filter(([, codes]) => codes !== 'W-PRESSURE-DROP-MESH');
 const browser = await chromium.launch();
 try {
   const shipped = await (await fetch(base + '/static/physics2d-conjugate-examples.json')).json();
