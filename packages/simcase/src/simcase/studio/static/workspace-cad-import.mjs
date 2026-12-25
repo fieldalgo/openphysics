@@ -192,9 +192,24 @@ const num=x=>x===null||x===undefined?'—':String(x);
 
 /** A list of diagnosis notes, each led by its severity word; a reader text that has no words of its own
  * keeps its English, marked as the reader's. */
+/**
+ * Notes with the same words told once (the walk of batch 13: one IGES file gave "The reader repaired something on the
+ * way" four times word for word): their counts added, their reader texts kept together, in the first one's place.
+ */
+export function mergedNotes(notes){
+ const out=[],seen=new Map();
+ for(const n of notes){
+  const key=n.verbatim?null:JSON.stringify([n.severity,n.kind,n.en,n.ko]);
+  const m=key&&seen.get(key);
+  if(!m){const c={...n};if(key)seen.set(key,c);out.push(c);continue;}
+  m.times=(m.times??1)+(n.times??1);
+  if(n.text&&n.text!==m.text)m.text=m.text?`${m.text}\n${n.text}`:n.text;
+ }
+ return out;
+}
 function noteList(notes,word,className){
  const ul=el('ul',className?{className}:{});
- for(const n of notes){
+ for(const n of mergedNotes(notes)){
   const [en,ko]=SEVERITY_WORDS[n.severity];
   const li=el('li',{dataset:{kind:n.kind,severity:n.severity}},el('span',{className:'cad-step-severity'},word(`${en}:`,`${ko}:`)),' ');
   if(n.verbatim)li.append(el('span',{translate:false},n.en),el('span',{className:'muted'},word(' (reader text)',' (읽기 원문, 영어)')));
