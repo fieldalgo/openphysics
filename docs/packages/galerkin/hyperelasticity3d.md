@@ -193,10 +193,11 @@ with the supports and prescribed displacements held. The count is `unstable_mode
   last one gets no warning, although it may have left the computed path there.
 - **It is judged on this mesh.** Too stiff a mesh buckles too late: linear tetrahedra on few elements can hold a shape
   that ten-node ones leave ([how often](#stability)).
-- An eigenvalue above -1e-9 of the diagonal counts as zero, so that rounding does not decide. A pressed bar was
-  told from 2e-7 above its critical displacement on, with 21 elimination orders and with one or four threads alike.
-- **`unstable_modes` is None when nothing was judged:** with `check_stability=False`, when the memory does not suffice
-  for reading the factor, or when the factor fails its check solve. The [steady 3D FSI](fsi3d.md) does not judge its solid.
+- **`unstable_modes` is None when the stability is not known**, and `stability_unknown` says why: `check_stability=False`,
+  no memory for reading the factor, a factor that fails its check solve, or a state within rounding of a critical load.
+  The last holds when an eigenvalue is closer to zero than 1e-14 of the diagonal; rounding moved the lowest one of slender bars by at most
+  2e-16. For a bar 300 times as long as thick that is within 0.003 % of its buckling load; beyond 1,000 times, and for
+  slender bars with a Poisson ratio of 0.4999, it can be a few percent to all of it. The [steady 3D FSI](fsi3d.md) does not judge its solid.
 
 ## Results
 
@@ -300,6 +301,18 @@ states were unstable, all of them pressed.
 | HYc another shape near the unstable one | reported | found for 72 of 101, **not found for 29** |
 | HYd linear tetrahedra stable, ten-node ones on the same mesh not | reported | 28 of 160 |
 | HYe time, from 5,000 unknowns on | at most 10 % of the solve | 10 load steps: 1.9 to 3.4 %; **1 load step: registered, not met**, 27 to 39 % |
+
+**Slender bodies**, registered 2026-12-25, before the runs. The first version counted an eigenvalue above -1e-9 of the diagonal as zero.
+That of a buckling mode falls with the fourth power of the slenderness, so buckled bars more than about 100 times as long as thick were called stable; the bodies
+of the table above are too stout to show it. 240 new bars, 8 to 600 times as long as thick, ν from 0 to 0.4999, one end free or
+both held, at 0.5 to 2.5 times the buckling load; 231 converged:
+
+| Check | Criterion | Measured |
+|---|---|---|
+| unstable, called stable | none | 0 of 54 (the first version: 18) |
+| stable, warning | at most 5 % | 0 of 177 |
+| not judged | at most 5 % | 6 of 231, all within rounding of a critical load |
+| the 402 bodies above again: missed, false, not judged | none | 0 of 101, 0 of 301, 0 of 402 |
 
 - **HYc.** A small load along the lowest eigenvector (0.1, 1, then 5 % of the others) was added and taken away again. In 72 cases the body
   stayed in another equilibrium, always of lower energy. Its reaction, or its displacement along the load, differed by more than 1 % in 71 of

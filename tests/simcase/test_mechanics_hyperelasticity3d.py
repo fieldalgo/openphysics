@@ -416,10 +416,12 @@ def test_a_bar_pressed_past_its_buckling_load_is_told_once(example, monkeypatch)
     assert pressed.summary()["equilibrium_stability"] == "unstable"
     assert example.summary()["equilibrium_stability"] == "stable"
     assert code not in {d.code for d in example.doc.diagnostics}
-    monkeypatch.setattr(galerkin.hyperelasticity3d, "negative_eigenvalues", lambda matrix, order=None: None)
+    monkeypatch.setattr(galerkin.hyperelasticity3d, "negative_eigenvalues", lambda matrix, order=None: (None, "no room"))
     unknown = run(_pressed_bar(), verbose=False)
     assert unknown.summary()["equilibrium_stability"] == "not checked"
-    assert "stability not checked" in str(unknown.log) and "stability" not in str(pressed.log)
+    assert unknown.summary()["equilibrium_stability_unknown"] == "no room"
+    assert "equilibrium_stability_unknown" not in pressed.summary()
+    assert "stability not checked: no room" in str(unknown.log) and "stability" not in str(pressed.log)
     assert code not in {d.code for d in unknown.doc.diagnostics}
     np.testing.assert_array_equal(unknown.displacement, pressed.displacement)
 
