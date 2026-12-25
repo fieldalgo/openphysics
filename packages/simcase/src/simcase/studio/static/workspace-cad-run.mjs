@@ -232,7 +232,7 @@ function countedText(a){
 export function meshCountText(stats){
  if(!Number.isFinite(stats?.tetrahedra))return null;
  return {en:`This model's mesh at these settings has ${n(stats.tetrahedra)} tetrahedra${Number.isFinite(stats.nodes)?` and ${n(stats.nodes)} nodes`:''} (Generate tetrahedra); a run meshes it the same way. The figures above, and what they refuse, are the estimate's.`,
-  ko:`이 설정에서 이 모델의 메시는 사면체 ${nk(stats.tetrahedra)}개${Number.isFinite(stats.nodes)?`, 절점 ${nk(stats.nodes)}개`:''}입니다(사면체 메시 생성). 실행도 같은 방식으로 메시를 만듭니다. 위의 수치와 그것이 거부하는 것은 추정의 것입니다.`};
+  ko:`이 설정에서 이 모델의 메시는 사면체 ${nk(stats.tetrahedra)}개${Number.isFinite(stats.nodes)?`, 절점 ${nk(stats.nodes)}개`:''}입니다(사면체 메시 생성). 실행도 같은 방식으로 메시를 만듭니다. 위의 수치와 그에 따른 거부는 추정에서 나온 것입니다.`};
 }
 /**
  * The time warning of an estimate (cad_document_v14.md section 9, "Time warning"), or null: the typical time
