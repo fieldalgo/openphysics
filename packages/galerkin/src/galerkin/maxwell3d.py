@@ -332,6 +332,10 @@ def _validate(mesh, frequency, relative_permittivity, port_faces, absorbing_face
     if clash:
         raise ValueError(f"face tags {sorted(clash)} are given more than one boundary condition")
     geometry = [_port(mesh, tag) for tag in ports]
+    for tag in ports + absorbing:                                      # first: the band below is that of a vacuum port
+        tets = _touching_tets(mesh, mesh.tagged_faces[tag])
+        if np.any(eps[tets] != 1.0):
+            raise ValueError(f"the tetrahedra touching face tag {tag!r} must be vacuum (relative_permittivity 1)")
     betas = []
     for tag, port in zip(ports, geometry):
         cutoff, next_cutoff = np.pi / port.a, min(2.0 * np.pi / port.a, np.pi / port.b)
@@ -339,10 +343,6 @@ def _validate(mesh, frequency, relative_permittivity, port_faces, absorbing_face
             raise ValueError(f"frequency {f!r} Hz is outside the single-mode (TE10 only) band of port {tag!r}: "
                              f"{cutoff * _C0 / (2 * np.pi)!r} Hz < f < {next_cutoff * _C0 / (2 * np.pi)!r} Hz")
         betas.append(np.sqrt(k0 * k0 - cutoff * cutoff))
-    for tag in ports + absorbing:
-        tets = _touching_tets(mesh, mesh.tagged_faces[tag])
-        if np.any(eps[tets] != 1.0):
-            raise ValueError(f"the tetrahedra touching face tag {tag!r} must be vacuum (relative_permittivity 1)")
     ends = {}
     for tag in absorbing:
         try:
@@ -799,13 +799,14 @@ def _sweep_problem(mesh, frequencies, relative_permittivity, port_faces, modes, 
     dispersive = []                  # (matrix, cutoff) multiplying -i sqrt(k0^2 - cutoff^2)
     if modes is None:
         geometry = [_port(mesh, tag) for tag in ports]
+        for tag in ports:                                                      # first: the band below is that of a vacuum port
+            if np.any(eps[_touching_tets(mesh, mesh.tagged_faces[tag])] != 1.0):
+                raise ValueError(f"the tetrahedra touching face tag {tag!r} must be vacuum (relative_permittivity 1)")
         for tag, port in zip(ports, geometry):
             cutoff, next_cutoff = np.pi / port.a, min(2.0 * np.pi / port.a, np.pi / port.b)
             if not (cutoff < k_band.min() and k_band.max() < next_cutoff):
                 raise ValueError(f"the frequencies must lie inside the single-mode (TE10 only) band of port {tag!r}: "
                                  f"{cutoff * _C0 / (2 * np.pi)!r} Hz < f < {next_cutoff * _C0 / (2 * np.pi)!r} Hz")
-            if np.any(eps[_touching_tets(mesh, mesh.tagged_faces[tag])] != 1.0):
-                raise ValueError(f"the tetrahedra touching face tag {tag!r} must be vacuum (relative_permittivity 1)")
             dispersive.append((_wall_mass(space, port.faces), cutoff))
         loads = [_mode_vector(space, port) for port in geometry]
         outputs, scales = loads, np.array([0.5 * port.a * port.b for port in geometry])

@@ -82,5 +82,9 @@ def test_a_narrow_port_below_its_cutoff_or_filled_is_refused(step):
             call(step, frequency=frequency, **KEYS)
     x, _, z = step.nodes[step.tets].mean(axis=1).T
     filled = Mesh3D(step.nodes, step.tets, regions=(z > LENGTH).astype(int), region_names=["air", "fill"], tagged_faces=step.tagged_faces)
-    with pytest.raises(ValueError, match="'narrow' must be vacuum"):
-        scattering_matrix_3d(filled, frequency=FREQUENCY, relative_permittivity={"air": 1.0, "fill": 2.0}, port_faces=["wide", "narrow"])
+    fill = dict(relative_permittivity={"air": 1.0, "fill": 2.0}, port_faces=["wide", "narrow"])
+    for f in (FREQUENCY, 9e9):                              # 9 GHz: below the cutoff of an empty port, not of the filled one, so the fill is the reason
+        with pytest.raises(ValueError, match="'narrow' must be vacuum"):
+            scattering_matrix_3d(filled, frequency=f, **fill)
+        with pytest.raises(ValueError, match="'narrow' must be vacuum"):
+            sweep_scattering_3d(filled, frequency=[f, 1.01 * f, 1.02 * f], **fill)
