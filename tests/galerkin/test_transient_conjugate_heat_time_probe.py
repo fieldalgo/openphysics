@@ -82,7 +82,8 @@ def channel(**more):
 
 
 def test_p2_a_velocity_pulse_is_found():
-    """P2: the 30 s velocity pulse carries the inlet temperature 30 mm down the channel: 9.9 K at x = 22.5 mm (exact:
+    """P2, a regression check (not a reproduction: the station x = 22.5 mm was chosen to read about 9.9 K): the 30 s
+    velocity pulse carries the inlet temperature 30 mm down the channel: 9.9 K at x = 22.5 mm (exact:
     with the switching times as breakpoints, 9.91083 K); the probe within 1e-2 (measured 9.91085 K, 28 steps cut).
     The error control alone found this pulse before the probe (9.91068 K); a fixed run of one step per interval gives
     0.85 K and warns."""
