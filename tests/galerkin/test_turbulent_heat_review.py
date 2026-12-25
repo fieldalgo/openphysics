@@ -307,3 +307,31 @@ def test_the_y_plus_warning_follows_its_limit(turbulent_plate, monkeypatch):
         warnings.simplefilter("always")
         _plate_heat(turbulent_plate)
     assert not [w for w in caught if issubclass(w.category, th.TurbulentHeatResolutionWarning)]
+
+
+def _y_plus_message(turbulent_plate):
+    import galerkin.turbulent_heat as th
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        r = _plate_heat(turbulent_plate)
+    said = [str(w.message) for w in caught if issubclass(w.category, th.TurbulentHeatResolutionWarning)]
+    assert len(said) == 1
+    return r, said[0]
+
+
+def test_the_y_plus_warning_names_the_place_of_its_largest_y_plus(turbulent_plate):
+    """Review (post hoc): the largest y+ over the wall may be at an inlet corner while the rest is resolved."""
+    _r, said = _y_plus_message(turbulent_plate)
+    assert "(largest on 'bottom' at (" in said and ") m)" in said
+
+
+def test_above_its_unusable_y_plus_the_warning_says_the_flux_is_not_usable(turbulent_plate, monkeypatch):
+    """Review (post hoc): at y+ 41 and Pr 7 Nu was 8 times too high, and the words were those of y+ 1.9. This plate's
+    wall is at y+ 43.9, above WALL_Y_PLUS_UNUSABLE; with the threshold moved above it the milder words return."""
+    import galerkin.turbulent_heat as th
+    r, said = _y_plus_message(turbulent_plate)
+    assert r.largest_wall_y_plus > th.WALL_Y_PLUS_UNUSABLE
+    assert "is not usable" in said and "may lose accuracy" not in said
+    monkeypatch.setattr(th, "WALL_Y_PLUS_UNUSABLE", 1.01 * r.largest_wall_y_plus)       # just above this flow's
+    _r, said = _y_plus_message(turbulent_plate)
+    assert "may lose accuracy" in said and "is not usable" not in said
