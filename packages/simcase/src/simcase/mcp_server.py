@@ -357,7 +357,8 @@ class Workspace:
         return [self.python, "-X", "utf8", "-P", "-m", "simcase", *argv]
 
     def _execute(self, argv: list[str], limit: float) -> Outcome:
-        env = dict(os.environ, PYTHONUTF8="1")
+        from .mesh_file import NOT_HERE
+        env = dict(os.environ, PYTHONUTF8="1", **{NOT_HERE: "1"})
         kwargs = {"start_new_session": True} if os.name != "nt" else \
             {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP}
         proc = subprocess.Popen(self.command(argv), cwd=self.root, env=env, stdin=subprocess.DEVNULL,

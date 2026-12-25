@@ -32,6 +32,7 @@ from fractions import Fraction
 
 import numpy as np
 
+from . import mesh_file
 from ._preconditioner import PRECONDITIONERS, preconditioned, solver_lines, solver_report
 from .diagnostics import DocumentError
 from .mesh_limits import MESH_ORDER
@@ -213,6 +214,9 @@ class _Plan:
 def _plan(doc, kind=PHYSICS) -> _Plan:
     from .geometry_document import GeometryError, layer_stack
     comp = doc.component
+    if mesh_file.is_file(comp):
+        read = mesh_file.of(doc)
+        return _Plan("file", dict(read.materials), set(read.mesh.tagged_faces))
     if is_extrude_route(comp):
         f = comp.features[0]
         where = f"geometry.components.{comp.name}"
@@ -335,6 +339,11 @@ def source_keys(comp, route, regions, cx, source, path) -> dict:
     ``regions`` are the meshed region names. Every key names whole regions. A key that is unknown,
     ambiguous, empty, split or overlapping another is refused by name. An ambiguous key is reported
     as boundary keys are (``_boundary_faces``): E-SELECTION-UNKNOWN at the key, the engine's words."""
+    if route == "file":
+        for key in source:
+            if key not in regions:
+                _unknown(key, regions, f"{path}.heat_source_density.{key}")
+        return {key: [key] for key in source}
     from .geometry_document import GeometryError
     out = {}
     for key in source:
@@ -408,6 +417,8 @@ def _split(key, region, other, where, is_feature):
 
 def source_route(doc, built) -> tuple:
     """``(route, complex)`` of a built mesh, for ``source_keys``."""
+    if mesh_file.is_file(doc.component):
+        return "file", None
     if built is None:
         return "extrude", None
     if _builder_route(doc.component):
@@ -446,7 +457,7 @@ def validate_thermal3d(doc) -> None:
                 "E-FORMAT")
     name, p, path = _entry(doc)
     mesh = doc.si.get("mesh") or {}
-    if "element_size" not in mesh:
+    if "element_size" not in mesh and not mesh_file.is_file(doc.component):
         _refuse('required by thermal.steady3d (for example "0.5 mm")', "mesh.element_size",
                 "E-KEY-MISSING")
     for key in ("subdivision_count", "minimum_angle", "grading"):
@@ -492,6 +503,8 @@ def validate_thermal3d(doc) -> None:
             if key not in EXTRUDE_TAGS:
                 _refuse(f"no tag of that name on the extrude route; expected one of {plain(EXTRUDE_TAGS)}",
                         where, "E-SELECTION-UNKNOWN")
+        elif plan.route == "file":
+            file_face(plan, key, where)
         elif plan.route in ("builder", "curved"):
             _builder_names(plan, comp, key, where)
         else:
@@ -706,8 +719,25 @@ def _element_size(data, comp):
     return size
 
 
+def file_face(plan, key, where):
+    if key not in plan.tags:
+        _refuse(f"{where}: the mesh file has no face of that name; its faces are {plain(sorted(plan.tags))}", where, "E-SELECTION-UNKNOWN")
+
+
+def component_line(doc) -> str:
+    """The summary's line on the geometry: a component and how it is meshed, or the mesh file."""
+    comp = doc.component
+    if mesh_file.is_file(comp):
+        return mesh_file.line(doc)
+    from .thermal import _authored
+    route = "meshine.extrude" if is_extrude_route(comp) else "meshloom (experimental)"
+    return f"  component {comp.name}: {len(comp.features)} feature(s), mesh route {route}; element_size {_authored(doc, 'mesh.element_size')}"
+
+
 def build(doc):
     """``(galerkin.Mesh3D, route, Mesh3DResult or None)`` of a validated document."""
+    if mesh_file.is_file(doc.component):
+        return mesh_file.of(doc).mesh, "file", None
     if is_extrude_route(doc.component):
         return extrude_mesh(doc), "extrude", None
     from .geometry_engine3d import build_mesh3d
@@ -961,6 +991,8 @@ def solver_inputs(doc, mesh, built):
 
 def _region_materials(doc, mesh):
     comp = doc.component
+    if mesh_file.is_file(comp):
+        return dict(mesh_file.of(doc).materials)
     if is_extrude_route(comp):
         from .geometry_document import layer_stack
         mats = layer_stack(doc.geometry_model, comp.name).materials
@@ -1014,6 +1046,10 @@ def _accept(doc, mesh, builder="build_thermal3d_mesh"):
     from . import geometry_builders3d as builders
     from .geometry_engine3d import Mesh3DResult
     comp = doc.component
+    if mesh_file.is_file(comp):
+        if mesh is not mesh_file.of(doc).mesh:
+            _refuse(f"{mesh_file.WHERE}: a document with a mesh file is solved on that mesh ({builder}, or simcase.run)", mesh_file.WHERE)
+        return mesh, "file", None
     where = f"geometry.components.{comp.name}"
     if is_extrude_route(comp):
         if not isinstance(mesh, Mesh3D):
@@ -1038,7 +1074,7 @@ def default_boundaries(plan, comp, keys, where) -> dict:
     the hand-off's parts on the builder route, the tag itself on the extrude route (where a tag is claimed
     only by its own name). ``keys`` are validated names; ``where`` is only a path for the selector rules."""
     keys = list(keys)
-    if plan.route == "extrude":
+    if plan.route in ("extrude", "file"):
         return {tag: (0 if tag in keys else 1, 1) for tag in plan.tags}
     if plan.route == "builder":
         exterior = plan.handoff.exterior
@@ -1439,7 +1475,7 @@ class Thermal3DRunResult:
                                             timing_=results_common.timing(self.timings["mesh"],
                                                                           self.timings["solve"])),
                   **maps,
-                  "mesh_route": self.route,
+                  "mesh_route": self.route, **mesh_file.entry(self.doc),
                   "region_names": list(self.mesh.region_names),
                   "regions": {r: {"material": table[r], "tetrahedra": int(np.sum(self.mesh.regions == i)),
                                   "volume": vo(float(vol[self.mesh.regions == i].sum()), "volume")}
@@ -1529,12 +1565,9 @@ def summary_thermal3d(doc) -> str:
     doc.validate()
     from .thermal import _authored
     name, p = next(iter(doc.si["physics"].items()))
-    comp = doc.component
-    route = "meshine.extrude" if is_extrude_route(comp) else "meshloom (experimental)"
     where = f"physics.{name}"
     out = [f'{doc.si["name"]} (openphysics 0.3)', f"  physics {name}: steady heat on a 3d component",
-           f"  component {comp.name}: {len(comp.features)} feature(s), mesh route {route}; element_size "
-           f"{_authored(doc, 'mesh.element_size')}"]
+           component_line(doc)]
     temperatures = plain(f"{t} {authored_entry(doc, f'{where}.prescribed_temperature', t)}"
                          for t in (p.get("prescribed_temperature") or {}))
     for key in ("radiation", "natural_convection"):

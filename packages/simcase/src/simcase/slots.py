@@ -55,7 +55,7 @@ SLOT_KINDS = ("structural", "quantity", "material_property", "shape", "length_un
 #: BD dimensionless number, BC count, CX {re, im}, NK {n, k}, MODEL an object with "model",
 #: OBJECT an object whose keys are slots, NULL JSON null, REF a material reference
 FORMS = ("QS", "TA", "SL", "CO", "AV", "BD", "BC", "CX", "NK", "MODEL", "OBJECT", "LIST", "NULL", "REF", "BG", "EX")
-GEOMETRY_FORMS = ("rect", "regions", "v1", "machine", "frame", "contact")
+GEOMETRY_FORMS = ("rect", "regions", "v1", "machine", "frame", "contact", "mesh_file")
 
 LENGTH = ("QS", "AV")
 UNITS_MESSAGE = ("units travel with each value; give geometry.length_unit (or geometry.components.<c>.length_unit) "
@@ -475,6 +475,11 @@ def _geometry_contact() -> list[dict]:
             _leaf(f"{body}.material", "ref", required=True), _q(f"{body}.rms_roughness", "rms_roughness", ("QS",))]
 
 
+def _geometry_mesh_file() -> list[dict]:
+    from . import mesh_file
+    return mesh_file.slots(_leaf, _obj, _list)
+
+
 def _geometry_v1() -> list[dict]:
     g, c = "geometry<v1>", "geometry<v1>.components.*"
     out = [_leaf(f"{g}.version", "enum", values=[1], required=True),
@@ -728,7 +733,7 @@ def shared_slots() -> list[dict]:
     out += _derived()
     out += fatigue_life.slots()
     out += (_geometry_flat("rect") + _geometry_flat("regions") + _geometry_v1() + _geometry_machine() + _geometry_frame()
-           + _geometry_contact()
+           + _geometry_contact() + _geometry_mesh_file()
            + _materials()
             + _mesh())
     return out
@@ -737,7 +742,7 @@ def shared_slots() -> list[dict]:
 # -- patterns -------------------------------------------------------------------------------------
 
 _TOKEN = re.compile(r'(?P<lit>\["(?:[^"\\]|\\.)*"\])|(?P<item>\[\])|(?P<star>\*)|(?P<name>[A-Za-z_][A-Za-z0-9_]*)'
-                    r'|(?P<type>\{[^}]*\})|(?P<form><[a-z0-9]+>)|(?P<dot>\.)')
+                    r'|(?P<type>\{[^}]*\})|(?P<form><[a-z0-9_]+>)|(?P<dot>\.)')
 
 
 class Segment:
@@ -797,7 +802,7 @@ def compile_pattern(pattern: str) -> tuple[Segment, ...]:
 
 
 def geometry_form(geometry) -> str | None:
-    """``machine`` for a block with ``machine``, ``frame`` with ``frame``, ``contact`` with ``contact``, ``v1`` with ``version``, ``regions`` with
+    """``machine`` for a block with ``machine``, ``frame`` with ``frame``, ``contact`` with ``contact``, ``mesh_file`` with ``mesh_file``, ``v1`` with ``version``, ``regions`` with
     a background or shapes, else ``rect``."""
     if not isinstance(geometry, dict):
         return None
@@ -807,6 +812,8 @@ def geometry_form(geometry) -> str | None:
         return "frame"
     if "contact" in geometry:
         return "contact"
+    if "mesh_file" in geometry:
+        return "mesh_file"
     if "version" in geometry:
         return "v1"
     if "background" in geometry or "shapes" in geometry:

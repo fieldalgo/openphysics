@@ -58,7 +58,8 @@ def documents():
             data = json.loads(text)
         except ValueError:                      # a fragment on a page
             continue
-        if isinstance(data, dict) and data.get("openphysics") == "0.3" and isinstance(data.get("physics"), dict) and len(data["physics"]) == 1:
+        if isinstance(data, dict) and data.get("openphysics") == "0.3" and isinstance(data.get("physics"), dict) and len(data["physics"]) == 1 and (
+                "mesh_file" not in data.get("geometry", {})):            # such a document needs the folder of its file
             found.setdefault(next(iter(data["physics"].values())).get("type"), data)
     return {**_derived(found), **found}
 

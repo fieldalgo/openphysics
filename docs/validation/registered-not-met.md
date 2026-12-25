@@ -3860,6 +3860,17 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Is the mesh fine enough? Heat and elasticity documents (`results.mesh_check`): not established: "ten whole documents get the rule written by hand"
 
+### [mesh_file.md](../packages/simcase/mesh_file.md)
+
+- **Item** ([Checks](../packages/simcase/mesh_file.md#checks)): - **Units:** the same body written in m, mm and um: coordinates to 1e-12, results to 1e-9. *Not met* by `nodal_diameter_share` of the cyclic modes, which follows the mode shapes of an iterative solver: 6e-7.
+  - **Cause:** "follows the mode shapes of an iterative solver"
+  - **Next action:** not documented
+  - **Impact:** A mesh file as the geometry of a document (`geometry.mesh_file`): not established: "coordinates to 1e-12, results to 1e-9"
+- **Item** ([Checks](../packages/simcase/mesh_file.md#checks)): - **Damaged files:** 200 files of random bytes, 100 with a true beginning, 40 with 20 spoiled bytes and 20 cuts of a 1 MB file, per format: refused in at most 0.4 s. *Not met* by one cut of 20 in Abaqus, at 99 % of the file: the format has no end mark.
+  - **Cause:** "the format has no end mark"
+  - **Next action:** not documented
+  - **Impact:** A mesh file as the geometry of a document (`geometry.mesh_file`): not established: "refused in at most 0.4 s"
+
 ### [mhd3d.md](../packages/simcase/mhd3d.md)
 
 - **Item** ([The length of the duct](../packages/simcase/mhd3d.md#the-length-of-the-duct)): Gate: L2; Check: No warning at T ≤ 1 % and in the long ducts; Measured: **registered, not met**: one of 13 long ducts warns, 5:1 and 1.2 m long, whose T is 0.6 %; Limit: none
