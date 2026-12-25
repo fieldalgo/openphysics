@@ -193,8 +193,8 @@ def _inverse(minus_ksigma, stiffness, count, limit):
         above, shift, factor = (middle, shift, factor) if closer is None else (above, middle, closer)
     size = stiffness.shape[0]
     inverse = LinearOperator(stiffness.shape, matvec=lambda x: -shift * factor.solve(x), dtype=float)
-    theta, vectors = eigsh(minus_ksigma, k=min(size - 1, count + 4), M=stiffness, sigma=1 / shift, OPinv=inverse, which="LM",
-                           v0=np.random.default_rng(0).standard_normal(size), **arpack_rng("eigsh"))
+    theta, vectors = arpack_search(eigsh, minus_ksigma, k=min(size - 1, count + 4), M=stiffness, sigma=1 / shift, OPinv=inverse,
+                                   which="LM", v0=np.random.default_rng(0).standard_normal(size), **arpack_rng("eigsh"))
     order = np.argsort(theta)[::-1]
     return theta[order], vectors[:, order]
 

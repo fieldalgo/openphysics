@@ -66,6 +66,18 @@ def test_the_discrete_factor_of_the_pulled_bar_lies_beyond_linear_elasticity():
     assert buckling3d._definite(stiffness - 1e8 * minus) is not None
 
 
+def test_an_inverse_iteration_that_stalls_is_widened(monkeypatch):
+    minus, stiffness = pencil(-PULL)
+    expected, real, calls = buckling3d._inverse(minus, stiffness, 3, 1e4)[0][:3], buckling3d.eigsh, []
+
+    def eigsh(*args, **options):
+        calls.append(options)
+        return real(*args, **({**options, "ncv": options["k"] + 1, "maxiter": 1} if len(calls) == 1 else options))
+    monkeypatch.setattr(buckling3d, "eigsh", eigsh)
+    assert np.allclose(buckling3d._inverse(minus, stiffness, 3, 1e4)[0][:3], expected, rtol=1e-8, atol=0)
+    assert len(calls) == 2 and calls[1]["ncv"] > calls[0]["k"] + 1
+
+
 def test_a_pushed_bar_has_the_same_factors_under_every_numbering(monkeypatch):
     direct = solve(0, -PULL, mode_count=3).load_factor
     for seed in range(1, 6):
