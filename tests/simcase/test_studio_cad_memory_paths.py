@@ -85,19 +85,22 @@ def test_the_estimate_route_answers_both_paths(native, monkeypatch, order):
     study = dict(id="study99", name="S", kind="structural", **({"element_order": order} if order else {}))
     doc = dict(doc, version=11, materials=[material], bodies=[dict(body="body3", material="mat90")], interfaces=[],
                conditions=conditions, studies=[study])
-    # h 1: 11 718 tetrahedra and 3 N = 12 303 above 10 000 at order 1; the order 2 factorization about 3235 MB
-    out = cad_study.estimate(doc, "study99", 1.0, None)
+    # h 1: 3 N above 10 000 at order 1; the order 2 factorization about 3235 MB. At order 1, whose memory is for 1.2 times the
+    # count, the model's line covers both paths at h 1; at h 0.7 the factorization's term passes it
+    h = 1.0 if order else 0.7
+    out = cad_study.estimate(doc, "study99", h, None)
     assert out["ok"], out
     keys = list(out)
     at = keys.index("memory_advice_mb")
     assert keys[at + 1:at + 3] == ["memory_iterative_mb", "memory_factor_mb"], keys
     assert out["memory_advice_mb"] == max(out["memory_iterative_mb"], out["memory_factor_mb"])
     assert out["memory_iterative_mb"] < out["memory_factor_mb"]
-    checked = cad_study.check(doc, "study99", 1.0)
+    checked = cad_study.check(doc, "study99", h)
     expected, refusal = cad_mesh.limits_before_meshing(dict(checked["prepared"], doc=checked["model"]))
     assert refusal is None
     kinds = ["structural_p2"] if order else ["structural"]
-    iterative, direct = cad_limits.advice_paths_mb(kinds, *cad_limits.before_meshing(expected))
+    # the study solves once: a first-order structure at 1.2 times the count (cad_document_v16.md section 21.2)
+    iterative, direct = cad_limits.advice_paths_mb(kinds, *cad_limits.before_meshing(expected), once=True)
     assert (out["memory_iterative_mb"], out["memory_factor_mb"]) == (math.ceil(iterative), math.ceil(direct))
     # at order 1 a coarse mesh whose structure factors (3 N below 10 000) has one path, no new keys; at order 2 a
     # fine one whose factorization's model is over the memory limit (h 0.7: about 26 400 MB) keeps both: the
