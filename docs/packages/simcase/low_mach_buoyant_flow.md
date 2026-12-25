@@ -102,8 +102,10 @@ Low-emissivity walls (polished metal, coated glass) make radiation small. The ki
 | `W-LOW-MACH-RANGE` | (T_hot − T_cold) / (T_hot + T_cold) of a part is above 0.6, the largest compared with published solutions |
 | `W-LOW-MACH-HYDROSTATIC` | the weight of the gas changes its pressure by more than 1 % over the height of a part (about 85 m of air at room temperature) |
 | `W-LOW-MACH-SPEED` | the largest Mach number is above 0.1 |
+| `W-TEMPERATURE-OUTSIDE-DATA` | the gas or a solid is hotter or colder than every prescribed and ambient temperature by more than 1 % of their range, and no source allows it: the mesh does not resolve a layer. The heat balance can close all the same (a 40 mm square between 500 and 300 K at `element_size` 12 mm and `stabilization` `none` has a point at 287 K) |
+| `I-LIBRARY-TEMPERATURE` | the constant conductivity of a library solid holds at a temperature more than 1 K from some temperature of that solid in the solution; the text gives both |
 | `I-RADIATION-LEFT-OUT` | [radiation](#radiation) between walls at different temperatures is not in the result |
-| `W-TURBULENCE-LIKELY`, `W-REST-ABOVE-ONSET`, `W-ROUNDING-RESOLUTION`, `W-TEMPERATURE-OUTSIDE-DATA`, `W-CONVECTION-CORNER`, `W-BUOYANT-ENGINE`, `I-CONTINUATION`, `E-CONTINUATION-STOPPED` | as [`thermal.buoyant2d`](buoyant_flow.md#diagnostics-and-errors) |
+| `W-TURBULENCE-LIKELY`, `W-REST-ABOVE-ONSET`, `W-ROUNDING-RESOLUTION`, `W-CONVECTION-CORNER`, `W-BUOYANT-ENGINE`, `I-CONTINUATION`, `E-CONTINUATION-STOPPED` | as [`thermal.buoyant2d`](buoyant_flow.md#diagnostics-and-errors) |
 
 `I-CONTINUATION` is common here: at large temperature differences Newton's method often needs the gravity steps. It is no defect of the result.
 

@@ -382,10 +382,30 @@ class LowMachBuoyantRunResult(steady.BuoyantRunResult):
                     f"{left_out['hot']:.4g} and {left_out['cold']:.4g} K exchange {left_out['black_flux']:.3g} W/m^2; over its walls "
                     f"that is at most {left_out['bound']:.3g} W/m, and the gas takes {left_out['taken']:.3g} W/m from them in this "
                     "solution. The walls' emissivities make it smaller, a gas that absorbs changes it"))
-        notes += self.unused_notes()
+        notes += self.library_notes() + self.unused_notes()
         self.warnings = notes
         steady.forget(self.doc, "W-TEMPERATURE-OUTSIDE-DATA")
         self.doc.diagnostics.extend(notes)
+
+    def library_notes(self) -> list:
+        """I-LIBRARY-TEMPERATURE of a library solid that is somewhere more than LIBRARY_TEMPERATURE_NOTE from the temperature its
+        constant conductivity holds at. Judged by the solved temperatures: the state of the gas says nothing of how hot a solid is."""
+        from galerkin.kernels import p2_space
+        from physmat.units import Diagnostic
+        solids = {}
+        for i, r in enumerate(self.mesh.region_names):
+            if r not in self.prepared.fluid_regions and self.prepared.region_materials[r].startswith("physmat:"):
+                solids.setdefault(self.prepared.region_materials[r], []).append(i)
+        notes = []
+        for m, entry in steady.material_values(self.doc, list(solids), set(), None, TYPE).items():
+            at = entry["thermal_conductivity"]["temperature"]
+            own = np.isin(np.asarray(self.mesh.regions), solids[m])
+            T = np.asarray(self.engine.temperature, dtype=float)[p2_space(self.mesh).cells[own]]
+            if at is not None and max(at - T.min(), T.max() - at) > steady.LIBRARY_TEMPERATURE_NOTE:
+                notes.append(Diagnostic("I-LIBRARY-TEMPERATURE", f"materials.{m}",
+                                        f"thermal_conductivity of {m} is physmat's constant at {at:g} K; this solid is at {T.min():.4g} to "
+                                        f"{T.max():.4g} K in this solution"))
+        return notes
 
     def unused_notes(self) -> list:
         """I-UNUSED-PROPERTY of a solid that gives a density or a heat capacity."""

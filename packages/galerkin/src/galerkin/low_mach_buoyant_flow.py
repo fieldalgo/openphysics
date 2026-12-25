@@ -1200,6 +1200,7 @@ def _result(system, u, pressure, unknowns, temperature, history, path, steps_lim
     system.at_part_means(unknowns, T_solved)
     common, rayleigh = _common.flow_warnings(system, T_solved, velocity_whole)
     warnings += [w for w in common if not w.startswith("non-Boussinesq")]   # the density is not Boussinesq here
+    warnings += [f"temperature outside its data: {text}" for text in _common.outside_data(system, T_solved)]
     parts = tuple(MappingProxyType({"regions": part.region_names, "nodes": readonly_copy(part.nodes),
                                     "enclosed": bool(part.gauge)}) for part in system.parts)
     tag_rates = _tag_heat_rates(system, system.temperature_input, np.asarray(heat.reaction_heat_rate_per_depth))
