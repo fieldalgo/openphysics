@@ -6,6 +6,8 @@ linear closed form; N2 a zero temperature derivative changes nothing; WB-I injec
 the slip term on the normal component). The split Marangoni load adds no net force. Refusals. The benchmark runs are
 not in the suite. Cases in level_set_cases.py.
 """
+import warnings
+
 import numpy as np
 import pytest
 
@@ -123,3 +125,23 @@ def test_short_slip_length_warns():
         ls.solve_two_phase_flow(mesh, time=[0.0, 1e-3], initial_level_set=lambda x, y: np.hypot(x - 1, y - 1) - 0.25,
                                 mass_density=(1.0, 1.0), dynamic_viscosity=(0.1, 0.1), surface_tension=1.0,
                                 slip_walls=["left", "right", "bottom", "top"], navier_slip={"bottom": 1e-4}, **NEW)
+
+
+def _start_warnings(level_set, **kw):
+    mesh = c.crossed_mesh(40, 20, 2.0, 1.0)
+    dt = 0.5*np.sqrt(0.05**3/(2*np.pi))
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        ls.solve_two_phase_flow(mesh, time=dt*np.arange(2), initial_level_set=level_set, mass_density=(1.0, 1.0),
+                                dynamic_viscosity=(0.1, 0.1), surface_tension=1.0,
+                                slip_walls=["left", "right", "bottom", "top"], **NEW, **kw)
+    return [str(w.message) for w in caught if "no contact_angle" in str(w.message)]
+
+
+def test_wt1_a_contour_on_a_slip_wall_without_contact_angle_warns():
+    """Review WT1: the angle at a slip wall without contact_angle is not prescribed (a 60 degree cap drifts)."""
+    cap = lambda x, y: np.hypot(x - 1, y + 0.1) - 0.3                     # noqa: E731
+    found = _start_warnings(cap)
+    assert found == [ls.WALL_WITHOUT_ANGLE_WARNING.format(tags="'bottom'")]
+    assert _start_warnings(lambda x, y: np.hypot(x - 1, y - 0.5) - 0.2) == []
+    assert _start_warnings(cap, contact_angle={"bottom": np.pi/3}) == []

@@ -89,6 +89,12 @@ BAND_RADIUS_WARNING = ("redistancing=\"p2_closest\": the band 3 eps = {band:.3g}
                        "2A/L = {radius:.3g} m; the redistanced field is then sensitive to rounding near the drop's "
                        "centre: refine the mesh")
 
+#: the initial zero contour meeting slip walls that have no contact_angle (solve_two_phase_flow):
+WALL_WITHOUT_ANGLE_WARNING = ("the initial zero contour meets the slip wall(s) {tags}, which have no contact_angle: the "
+                              "angle there is not prescribed and drifts with the flow (a 60 degree cap moved towards "
+                              "55 degrees); give contact_angle, or keep the contour off the wall unless the wall is a "
+                              "symmetry line the interface meets at 90 degrees")
+
 # the 4 sub-triangles of a P2 triangle, as local dofs (vertices 0-2, then edges (0 1), (1 2), (2 0))
 _SUB = np.array([[0, 3, 5], [3, 1, 4], [5, 4, 2], [3, 4, 5]])
 _LOCAL_BARY = np.array([[1, 0, 0], [0, 1, 0], [0, 0, 1], [.5, .5, 0], [0, .5, .5], [.5, 0, .5]])
@@ -881,6 +887,16 @@ class _TwoPhase(_ns_common.NavierStokes):
         return (np.array(sorted(fixed[0]), dtype=int), np.array(sorted(fixed[1]), dtype=int),
                 (fixed[0], fixed[1]))
 
+    def contour_meets(self, tag, phi):
+        """Whether the zero curve of the P2 level set phi crosses or touches an edge of the boundary tag."""
+        for a, b in self.tag_edges(tag, "slip_walls").tolist():
+            fa, fb, fm = phi[a], phi[b], phi[self._edge_dof(a, b)]
+            if fa == 0.0 or fb == 0.0 or fa*fb < 0.0:
+                return True
+            if _edge_roots(fa, fb, fm):
+                return True
+        return False
+
     def contact_walls(self, angles):
         """For each contact-angle tag: its edges as (a, b, midpoint) dofs, its outward normal, the boundary element
         of each edge, cos and sin of theta_e."""
@@ -1292,6 +1308,10 @@ def solve_two_phase_flow(mesh, *, time, initial_level_set, mass_density, dynamic
     flow = _TwoPhase(mesh, prescribed_velocity, slip_walls)
     if angles:
         space.contact_walls = flow.contact_walls(angles)
+    crossed = [tag for tag in (slip_walls or ()) if tag not in (angles or {}) and flow.contour_meets(tag, phi)]
+    if crossed:
+        warnings.warn(WALL_WITHOUT_ANGLE_WARNING.format(tags=", ".join(repr(t) for t in crossed)), RuntimeWarning,
+                      stacklevel=2)
     if navier:
         flow.navier_walls(*navier)
         if min(navier[0].values()) < 0.1*space.h:

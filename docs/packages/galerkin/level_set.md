@@ -48,7 +48,9 @@ from galerkin.level_set import advect_level_set, redistance_level_set, solve_two
 
 **Time-step limit.** The surface tension is explicit, so the time step must stay below the capillary bound
 `sqrt(rho_mean h^3 / (2 pi sigma))` and the viscous-capillary bound of order `mu h / sigma`. Above them the
-spurious currents grow without bound (see L5 below). The solver does not check this bound.
+spurious currents grow without bound (see L5 below). `solve_two_phase_flow` refuses a step above the capillary
+bound with a named error; `capillary_time_step="warn"` runs it with a warning, and
+`surface_tension_scheme="semi_implicit"` warns instead of refusing. The viscous-capillary bound is not checked.
 
 **Options (stage 2).** Every default keeps the behaviour above.
 - **`surface_tension_scheme="semi_implicit"`** adds the implicit part of the interface moved by the new velocity:
@@ -83,6 +85,12 @@ spurious currents grow without bound (see L5 below). The solver does not check t
 | `surface_tension_scheme` | `"explicit"` (default) or `"semi_implicit"` |
 | `redistancing` | `"geometric"` (default) or `"interface_preserving"` |
 | `newton_jacobian` | `"exact"` (default) or `"reused"` |
+| `capillary_time_step` | `"refuse"` (default) or `"warn"`: a step above the explicit capillary bound |
+| `surface_tension_force` | `"laplace_beltrami"` (default) or `"balanced"` (stage 3) |
+| `redistancing` | also `"p2_closest"` (stage 3); `redistance_when` `"always"` (default) or `"gradient"` |
+| `navier_slip`, `wall_velocity` | {slip-wall tag: slip length m > 0}; {Navier-slip tag: tangential wall speed m/s} |
+| `contact_angle` | {slip-wall tag: θ_e rad, 0 < θ_e < π, through the inside phase} |
+| `surface_tension_temperature_derivative`, `reference_temperature`, `temperature` | σ_T N/(m K), T_ref K and a callback `(x, y, t) -> K`: σ = σ0 + σ_T (T − T_ref) |
 
 The solvers refuse the following, each with a named error:
 
@@ -91,6 +99,10 @@ The solvers refuse the following, each with a named error:
 - a density or viscosity ≤ 0, or a surface tension < 0;
 - a `slip_walls` tag that is not straight and axis-parallel;
 - a mesh so coarse that `1.5 h` exceeds a tenth of the domain's smaller side;
+- a step above the explicit capillary bound (unless `capillary_time_step="warn"` or the semi-implicit scheme);
+- the wetting and Marangoni options without `surface_tension_force="balanced"` and `redistancing="p2_closest"`,
+  `contact_angle` together with the Marangoni options, a `contact_angle` that looks like degrees, and σ(T) ≤ 0 in
+  the interface band;
 - text, and live (JAX/PyTorch) values.
 
 ## Results
@@ -109,6 +121,8 @@ The solvers refuse the following, each with a named error:
 | `area`, `centroid`, `mean_velocity` | m^2, m, m/s | of the inside phase; `mean_velocity` is `int_inside u / area` (the rise velocity) |
 | `circularity` | 1 | perimeter of the circle of equal area over the length of the zero contour |
 | `newton_residuals` | — | final normalized residual of every step |
+| `redistance_fallbacks` | — | with `p2_closest`: per redistancing, the dofs that fell back to the polygon distance |
+| `contact_lines` | m, rad | with `contact_angle`: per time, {tag: ((x, y), θ_h)} of every contact point (a local reading, see below) |
 | `pressure_error_estimate` | (S, N) | Pa, the estimated error of `pressure`, judged by phase; one warning names the worst time ([error of the pressure](stokes.md#error-of-the-pressure)) |
 
 Arrays are read-only.
@@ -247,6 +261,135 @@ A second set of gates (G1–G12) was registered before the stage-2 code. Stage-1
   spent 17 of 43 s in factorizations and 19 s in element assembly. Reusing the Jacobian removes only the repeated
   factorizations, so the speedup is bounded by the share of the rest. No profile was taken after the rewrite.
 
+### Stage 3: balanced force, redistancing to the P2 curve, the step bound
+
+A third set of gates (B1–B8, M1, D1–D4, H1) was registered before the stage-3 code. Stage-1 and stage-2 verdicts
+above are unchanged.
+
+**Options.** Every default keeps the behaviour above.
+- **`surface_tension_force="balanced"`** applies `sigma int kappa_h grad I_h . v dx`. Here `I_h` is the P1 interpolant
+  of the inside indicator `1 − H_eps(phi)` on the pressure nodes, and `kappa_h` is the divergence of the
+  L2-projected unit normal.
+  - With a constant `kappa_h` the pressure `sigma kappa I_h` balances the force exactly, so a resting circle stays at
+    rest to rounding.
+  - The spurious currents that remain come from the error of `kappa_h`, which is first order in h.
+- **`redistancing="p2_closest"`** gives each degree of freedom within `3 eps` of the contour its distance to the zero
+  curve of the P2 field, by closest-point Newton on the element quadratics (Chopp 2001). Farther dofs keep the
+  polygon distance.
+  - Every polygon segment whose distance is within twice the largest sag of the P2 curve from its chords is a start,
+    one per element. The dof takes the smallest result.
+  - A start that fails (Newton off the curve, or a point that moved far) blends continuously towards the polygon
+    distance.
+  - So the field depends continuously on `phi`: a change of `phi` at the rounding changes it at the rounding (the
+    amendment-5 test below).
+  - `redistance_fallbacks` counts the dofs that fell back, per redistancing.
+  - When the band `3 eps` is wider than the inside phase's radius `2A/L`, the solver warns with `BAND_RADIUS_WARNING`.
+- **`redistance_when="gradient"`** redistances only when `| |grad phi| − 1 |` exceeds 0.2 somewhere in the band.
+- **`capillary_time_step`** decides what happens to a step above the explicit capillary bound (see Time-step limit).
+  The warning's text is the public template `CAPILLARY_TIME_STEP_WARNING`.
+
+The warnings' texts are public `str.format` templates (`CAPILLARY_TIME_STEP_WARNING`, `SEMI_IMPLICIT_NOTE`,
+`BAND_RADIUS_WARNING`, `WALL_WITHOUT_ANGLE_WARNING`). A caller that maps them to its own codes matches these
+templates, not copies of their words.
+
+**References.** The closed forms of stage 1 and 2, the viscous mode-2 decay of stage 2, and Hysing et al. (2009)
+test case 1 as in L7.
+
+| Id | Case | Gate | Measured |
+|---|---|---|---|
+| B1 | Static circle, exact κ, balanced force, La = 2500 | largest speed ≤ 1e-12 | 9e-16: met |
+| B2 | The same with κ_h and `p2_closest` every step | U μ/σ at n = 80 ≤ 5e-4, smaller at 80 than at 40 | 3.2e-5 at n = 80: met for that clause; n = 40 not run, so "smaller" is not evaluated |
+| B3, B5 | U μ/σ against La; G1 and G2 with the balanced force | reported; G1's and G2's thresholds | not run |
+| B4 | `p2_closest` on a distance and a non-distance start, n = 20, 40, 80 | κ order 40 → 80 ≥ 0.8; area change ≤ 1e-5 | met (a check of values known before the stage) |
+| B6 | Stage-1 and stage-2 regression pins | unchanged at 1e-8 | met |
+| B7 | Injections: I_h on P2; `p2_closest` forced to fall back; κ_h from the polygon-redistanced field | detected | detected; the third by a factor of 9.6 in B2 (3.0e-4 against 3.2e-5, gate 2) |
+| B8 | The curvature guard | load finite and in the band; κ_h within 50% of 1/R in the band | first two parts met; **κ_h R in the band from 0.54 to 2.28: registered, not met**. The gate takes 1/R, while the level curves inside the band have curvature 1/(R ± ε) |
+| M1 | A drop carried at u = (0.5, 0) in [0, 3] × [0, 1.5], La = 2500, to t = 1 | largest `|u − (0.5, 0)|` ≤ 0.05 at 120 × 60 and smaller than at 60 × 30; centroid within 2e-3; area change ≤ 1e-3 | 0.0046 (0.017 at 60 × 30); centroid 1.3e-5; area 3.4e-4: met |
+| D1 | Oscillating drop at half the bound, 2 periods, redistancing every step ("always") or never, n = 40, 56, 80 | the decay-rate error shrinks with n | never: −83.6, −63.8, −43.2%: shrinks (met, though large). **Always: −8.3, −13.5, −4.7%: registered, not met** (it grows from 40 to 56). Period errors 0.8 to 5.0% |
+| D2, D3 | The oscillating drop at 3.1 times the bound; the step and mesh errors apart | period within 3%; 1% and 3% | not run |
+| D4 | D1's area change, split | reported | first redistancing 2e-6 to 2e-7; drift 0.57% (n = 40) to 0.01% (n = 80, always) |
+| H1 | Hysing test case 1, h = 1/40, balanced force with `p2_closest` | as L7 | y_c(3) −0.08%, maximum rise velocity +0.002%, minimum circularity −0.11%; area −4e-15: met (2.6 h) |
+
+**Amendment 5 (post hoc).** These gates were judged on an engine whose `p2_closest` took a single start per dof.
+- **The finding.** On a drop of radius 2.5 h the band reaches the centre, where two arcs of the contour are equally
+  near. A change of `phi` at the rounding then moved the redistanced field by 7e-6, and a run's velocity by up to
+  2.5e-2 of its largest speed.
+- **The change.** Amendment 5, registered before it was run, added the candidate starts above.
+- **Its test.** The same rounding change of `phi` now moves the field by 5.6e-16 (gate 1e-13), and the injection
+  of a single start is detected.
+- **Verdicts.** The verdicts in the table are those of the judged engine.
+- **Cost.** A redistancing of the small drop takes about three times as long.
+
+### Wetting and thermocapillary (Marangoni) flow
+
+These options need `surface_tension_force="balanced"` and `redistancing="p2_closest"`, and every default keeps the
+behaviour above.
+- **`navier_slip`** `{slip-wall tag: l_s}`. The wall keeps zero normal velocity and gains the shear stress
+  `mu(phi)/l_s (u_t − U_t)` on its tangential velocity, with `mu` the smoothed viscosity at the wall.
+  - **`wall_velocity`** gives `U_t` (default 0).
+  - A slip length below h/10 warns, because the mesh does not resolve it.
+- **`contact_angle`** `{slip-wall tag: θ_e}`, the static contact angle measured through the inside phase.
+  - The projected normal is fixed at the wall dofs near the interface (`n . n_w = −cos θ_e`).
+  - `p2_closest` adds, at each contact point, the ray that leaves the domain at θ_e.
+  - It is not combined with the Marangoni options.
+- **Marangoni.** `surface_tension_temperature_derivative` (σ_T), `reference_temperature` and a prescribed
+  `temperature(x, y, t)`, read at each step's new time, give `sigma(T) = sigma0 + sigma_T (T − T_ref)`.
+  - The band mean of σ goes through the balanced force.
+  - The rest goes through the Laplace–Beltrami form, which carries the tangential Marangoni stress and adds no net
+    force.
+  - A step where σ ≤ 0 in the band is refused.
+- **A slip wall without `contact_angle`** that the initial contour meets warns with `WALL_WITHOUT_ANGLE_WARNING`.
+  The angle there is not prescribed and drifts with the flow: in the review, a 60° cap on such a wall moved
+  towards 55° by t = 1.5 and was still moving.
+  - Give `contact_angle`, or keep the contour off the wall.
+  - The exception is a symmetry line that the interface meets at 90°, as in the layer cases below, where the
+    warning can be ignored.
+- **`contact_lines`** reports θ_h from the P2 gradient at the contact point. This is a local reading, and on coarse
+  meshes it differs from the drop's shape. In the review at n = 16, caps of 30, 60, 120 and 150° read 25.8–28.3,
+  58.6, 118.9 and 151–155°, while their base and height were within 1.1% and 0.4% of the circular cap. Use the
+  shape for the angle.
+- **Spurious currents at rest are not reported.** Measured in the review with the balanced force:
+  - A 60° drop at rest keeps a largest speed of 0.029 at n = 16 and 0.015–0.017 at n = 32 (σ/μ = 10); a 90° drop
+    keeps 0.0016.
+  - A water drop of 1 mm in air (998 and 1.2 kg/m³, 1e-3 and 1.8e-5 Pa s, 0.072 N/m, n = 20 over 4 mm, half the
+    bound) shows 0.070 m/s in the air and 0.012 m/s in the drop after 200 steps, growing slowly. Its pressure jump
+    is within 1.6%.
+  - The default force does not finish this case: Newton stops at step 142, with a named error.
+  - Read velocities of this size as numerical, not as flow.
+
+**Validation** (registered before the code; references are closed forms):
+- the two-layer Navier-slip Couette flow;
+- the two-layer Marangoni Couette flow;
+- the Pendse–Esmaeeli cell, with its impermeable and permeable closed forms checked independently.
+
+The verdicts are those of the judged engine (`level_set.py` sha256 `c3a72a26…`); the tests below pass on this
+release's engine.
+
+| Id | Case | Gate | Measured |
+|---|---|---|---|
+| WB1 | Navier-slip Couette, n = 16, 32 | ≤ 1e-10 | 4.7e-14, 1.9e-13: met |
+| WB-I | Injections: slip coefficient doubled; slip on the normal component | ≥ 1e-3 | detected |
+| WB0 | `navier_slip` 1e12 against `slip_walls` (n = 20, 5 steps) | ≤ 1e-9 of the largest speed | 1.3e-3 as judged, 1.0e-2 after amendment 4: missed; **2.9e-13 after amendment 5: met** (post hoc; the cause was the redistancing at the drop's centre) |
+| N2 | σ_T = 0 | identical bytes | met |
+| MA1a | Two-layer Marangoni Couette, equal viscosities | interface speed within 4% at n = 32, 2% at n = 64 | −2.70%, −1.37%: met |
+| MA1b | The same, viscosities 1 and 0.5 | as MA1a | −2.78% at n = 32: met; n = 64 not run |
+| MA2a | Pendse–Esmaeeli cell, equal properties | u∞ = 2u(64) − u(32) within 2.5%; L2 at 64 ≤ 5%, order ≥ 0.8 | −0.27%; 0.70%, order 1.48: met |
+| MA2b | The same, μ1/μ2 = 2, k1/k2 = 0.5 | as MA2a | u∞ −0.19%: met. **L2 at 64 5.62%, order 0.35: registered, not met** |
+| MA2d | MA2b's cell with σ0 = 100 (the interface balance reached), n = 32, t_end = 0.1 s | ratios at y = ∓0.5 within 2% of 1; L2 ≤ 3.5% | 1.0041 and 0.9986: met. **L2 4.24%: registered, not met** |
+| W-a, WB2, WB3, MA2c, MB3, MB4, MA3, MA4 | the contact angle, moving contact lines, the permeable cell, the coupled case, migrating drops | registered | not run |
+
+**MA2b and MA2d, the miss (post hoc).**
+- **MA2b.** Its reference assumes a flat interface that no fluid crosses. At σ0 = 0.01 over 1e-3 s nothing holds
+  the interface flat, so fluid crosses it where the viscosities differ. Its interface value still extrapolates to
+  −0.19%.
+- **MA2d**, with σ0 = 100 for ten capillary times, removes MA2b's asymmetry (ratios 1.08 and 0.92 become 1.004 and
+  0.999), and its L2 falls from 7.1% to 4.2% at n = 32.
+- **Where MA2d's error sits.** 69% of its squared error lies within 2ε of the interface, and 2% lies farther than
+  0.4. Its interface velocity is −9.0%, as in MA2b at the same ε, and an earlier study at fixed ε found the interface
+  error set by ε, not h.
+- **The probable cause** is therefore the interface width. Runs that separate width, mesh and step are under way;
+  until they report, the cause is probable, not established.
+
 ## Limits
 
 - **Time step.** With explicit surface tension, keep the time step below the capillary and viscous-capillary bounds.
@@ -268,6 +411,8 @@ A second set of gates (G1–G12) was registered before the stage-2 code. Stage-1
 - **Interface width.** The interface is smeared over `2 eps = 3 h`, so the pressure jump is spread over that width.
 - **Cost.** Every step factorizes the Taylor–Hood system directly. A benchmark run at h = 1/40 takes hours on one
   thread.
-- **Not modelled.** Contact lines and contact angles, phase change, 3D and axisymmetric flows, adaptive meshes, and
-  sharp-interface (ghost-fluid) jumps.
+- **Wetting and Marangoni flow.** No gate on the static contact angle (W-a) or on moving contact lines (WB2, WB3)
+  was run, nor on a drop migrating under Marangoni stress (MA3, MA4). The judged range is layers and slip walls.
+- **Not modelled.** Phase change, 3D and axisymmetric flows, adaptive meshes, sharp-interface (ghost-fluid) jumps,
+  contact-angle hysteresis, and contact angles together with Marangoni flow.
 - **Not validated against outside tools.** No commercial or GPL two-phase code has been compared.

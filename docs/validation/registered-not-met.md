@@ -1590,6 +1590,22 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "summed in a different order (batched products)"
   - **Next action:** not documented
   - **Impact:** 2D level sets and two-phase flow with surface tension: not established: "Stage 2 registered that the stage-1 defaults stay byte-identical"
+- **Item** ([Stage 3: balanced force, redistancing to the P2 curve, the step bound](../packages/galerkin/level_set.md#stage-3-balanced-force-redistancing-to-the-p2-curve-the-step-bound)): Id: B8; Case: The curvature guard; Gate: load finite and in the band; κ_h within 50% of 1/R in the band; Measured: first two parts met; **κ_h R in the band from 0.54 to 2.28: registered, not met**. The gate takes 1/R, while the level curves inside the band have curvature 1/(R ± ε)
+  - **Cause:** "The gate takes 1/R, while the level curves inside the band have curvature 1/(R ± ε)"
+  - **Next action:** not documented
+  - **Impact:** 2D level sets and two-phase flow with surface tension: not established: "κ_h within 50% of 1/R in the band"
+- **Item** ([Stage 3: balanced force, redistancing to the P2 curve, the step bound](../packages/galerkin/level_set.md#stage-3-balanced-force-redistancing-to-the-p2-curve-the-step-bound)): Id: D1; Case: Oscillating drop at half the bound, 2 periods, redistancing every step ("always") or never, n = 40, 56, 80; Gate: the decay-rate error shrinks with n; Measured: never: −83.6, −63.8, −43.2%: shrinks (met, though large). **Always: −8.3, −13.5, −4.7%: registered, not met** (it grows from 40 to 56). Period errors 0.8 to 5.0%
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** 2D level sets and two-phase flow with surface tension: not established: "the decay-rate error shrinks with n"
+- **Item** ([Wetting and thermocapillary (Marangoni) flow](../packages/galerkin/level_set.md#wetting-and-thermocapillary-marangoni-flow)): Id: MA2b; Case: The same, μ1/μ2 = 2, k1/k2 = 0.5; Gate: as MA2a; Measured: u∞ −0.19%: met. **L2 at 64 5.62%, order 0.35: registered, not met**
+  - **Cause:** "Its reference assumes a flat interface that no fluid crosses."
+  - **Next action:** not documented
+  - **Impact:** 2D level sets and two-phase flow with surface tension: not established: "as MA2a"
+- **Item** ([Wetting and thermocapillary (Marangoni) flow](../packages/galerkin/level_set.md#wetting-and-thermocapillary-marangoni-flow)): Id: MA2d; Case: MA2b's cell with σ0 = 100 (the interface balance reached), n = 32, t_end = 0.1 s; Gate: ratios at y = ∓0.5 within 2% of 1; L2 ≤ 3.5%; Measured: 1.0041 and 0.9986: met. **L2 4.24%: registered, not met**
+  - **Cause:** "69% of its squared error lies within 2ε of the interface"
+  - **Next action:** "Runs that separate width, mesh and step are under way"
+  - **Impact:** 2D level sets and two-phase flow with surface tension: not established: "L2 ≤ 3.5%"
 
 ### [low_mach_buoyant_flow.md](../packages/galerkin/low_mach_buoyant_flow.md)
 
