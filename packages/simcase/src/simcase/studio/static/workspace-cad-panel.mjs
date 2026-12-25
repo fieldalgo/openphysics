@@ -62,7 +62,7 @@ export function createCadPanel({ops=null,physics=null,assembly=null}={}){
  let viewer,meshViewer,activeViewer,editor,pullEnabled=false,pullContext=null,stopPull=null,pullNote=null;
  // version 16 sections 18 and 19: the shown study's left-out bodies washed out and its acceleration as an arrow, in both
  // model viewers; a render whose studies panel shows no study form clears both
- const look=l=>{for(const v of [viewer,meshViewer]){v?.setDimmed(l.dimmed);v?.setArrow(l.arrow);}};
+ const look=l=>{for(const v of [viewer,meshViewer]){v?.setDimmed(l.dimmed);v?.setArrow(l.arrow);}editor?.leftOut?.(l);};
  const looking=mount=>{let looked=false;mount(l=>{looked=true;look(l);});if(!looked)look({dimmed:[],arrow:null});};
  const mesh=createCadMeshControls(),heat=createCadHeatControls();
  // version 5: the sketch shown in the sketcher (with its tool state) and a pending pick of a face to sketch on
