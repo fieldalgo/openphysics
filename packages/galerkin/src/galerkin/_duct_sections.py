@@ -22,6 +22,8 @@ from .core.eigen import arpack_rng
 ANECHOIC = 0.05
 #: more travelling modes than this are not computed: a lower bound stands for the reflection
 MOST_MODES = 150
+#: an end that bows by less than this share of its size is flat for the sound
+FLAT = 1e-2
 #: faces that meet at more than so many degrees belong to different pieces of an end
 SHARP = 20.0
 #: up to so many nodes the eigenproblem of a section is solved as a dense one
@@ -97,7 +99,7 @@ def flat_pieces(points, faces):
         mine = np.flatnonzero(label == number)
         total = normal[mine].sum(axis=0)
         place = p[mine].reshape(-1, 3)
-        if np.ptp(place @ (total/np.linalg.norm(total))) <= 1e-6*np.ptp(place, axis=0).max():
+        if np.ptp(place @ (total/np.linalg.norm(total))) <= FLAT*np.ptp(place, axis=0).max():
             out.append(mine)
     return out
 
