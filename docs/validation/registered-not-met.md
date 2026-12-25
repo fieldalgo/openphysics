@@ -3006,6 +3006,10 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [transient_eddy_current_3d.md](../packages/galerkin/transient_eddy_current_3d.md)
 
+- **Item** ([Validation](../packages/galerkin/transient_eddy_current_3d.md#validation)): Gate: F1; Check: change of a solve's edge values and circuit unknowns against partial pivoting, each relative to its largest; Criterion: ≤ 1e-10; Measured: 3.6e-10 and 2.3e-7; 2,421 and 2,391 solves above; Verdict: **registered, not met**
+  - **Cause:** "F1 is missed where partial pivoting's own answer is as uncertain"
+  - **Next action:** not documented
+  - **Impact:** 3D transient eddy currents (time domain): not established: "change of a solve's edge values and circuit unknowns against partial pivoting, each relative to its largest"
 - **Item** ([Saturable iron: validation](../packages/galerkin/transient_eddy_current_3d.md#saturable-iron-validation)): Gate: N6; Case and reference: energy balance ∫ Σ V I dt = W(T) + ∫ P dt (BDF2); Criterion: ≤ 1e-2; Measured: inrush −1.4e-3; conducting core −4.0e-4; current-driven iron wire −5.3e-3; **DC limit (a current step) −2.87e-2**; Verdict: **registered, not met** on the DC-limit case; met on the other three
   - **Cause:** "Both come from discretising a discontinuous current drive in time: the coil's air flux jumps at t = 0⁺."
   - **Next action:** not documented
