@@ -817,9 +817,8 @@ and 25 mm long, from NIST's public file [NIST-D2MI-Models.zip](https://www.nist.
   face is listed with the part of it kept straight (the whole face, or a number of its triangles) and why: an element
   would fold, the CAD gives no exact point, or it lies beside a face left straight. **Show** selects the face in the
   model, and a contact area is named by its two bodies. The Bodies table gains *Largest von Mises read at the nodes*,
-  with its place, beside the element mean, and the note under it says that the surface colours still come from the
-  element means. A run refused with `CAD_ELEMENT_SHAPE` names the faces and the curve tolerance to run again with. Studio
-  reads the record's `straight_faces`, `moved`, `edge_nodes_m` and the nodal stress only in a study with the key. A
+  with its place, beside the element mean (on straight edges too, below). A run refused with `CAD_ELEMENT_SHAPE` names the faces and the curve tolerance to run again with. Studio
+  reads the record's `straight_faces`, `moved` and `edge_nodes_m` only in a study with the key. A
   record without the key that holds one of them is refused.
 
 At second order the panel says what the study costs on the mesh shown: about how many unknowns instead of the
@@ -832,8 +831,14 @@ times). It also names the curved faces that carry conditions: their elements sta
 stress near them converges no faster than the mesh follows the surface. A run refused with `CAD_ELEMENT_ORDER` says
 why, by its reason: the temperature comes from a transient heat or Joule study (or Thermoelastic heat is on), a
 body's Young's modulus or thermal expansion is a table, or the heat and the structure have different meshes, with
-what to change. The structural results say, at either order, that the stresses listed are each tetrahedron's mean
-(not a peak at a node), and a run at second order says so with the number of edge nodes it added.
+what to change. At first order the structural results say that the stresses listed are each tetrahedron's mean
+(not a peak at a node). A second-order run (version 16 section 15.5) reads its stresses at the nodes: its surface
+says `stress_reading` `"nodal_average"`, the colours are at each vertex the average of its own body's elements there
+(two bodies are never averaged together), and the colour bar ends at the table's largest and smallest values read at
+the nodes, so the table and the bar agree. The Bodies table lists, per body, the largest von Mises and the principal
+stress range both as element means and as read at the nodes, with the place of the largest; the stress maps are named
+*(read at the nodes)*. An older second-order record without the key reads as before (element means). Comparing a run read at the nodes with one that is not (an older record, or a first-order run) compares the
+von Mises of both by element means, and says so.
 
 **Estimate size** for a second-order study adds the server's counts (the estimate keys
 `element_order`, `quadratic_nodes`, `unknowns` and `limits.unknowns`): *Second-order elements: about 74,175
@@ -1251,8 +1256,10 @@ the model's diagonal), can be typed (1 is true scale) and is not saved with the 
 **Bodies shown** works on every study map as on the steady heat field: structural and thermo-structural maps,
 transient heat maps at each saved time, and the temperature and potential of electric and Joule runs. Leaving a
 body out (an air region around a part, for one) draws the boundary of the bodies left, built from the run's kept
-field. Each stress there is the volume-weighted mean over those bodies' tetrahedra only, the rule the run's own
-surface uses over all of them, so a soft body no longer pulls down the stress on a part's faces. With every
+field. Each stress there is, at first order, the volume-weighted mean over those bodies' tetrahedra only, the rule the
+run's own surface uses over all of them, so a soft body no longer pulls down the stress on a part's faces; a run read
+at the nodes takes each vertex's own body's row of its nodal stress, so hiding a body changes no colour of the others,
+and the bar ends at the shown bodies' nodal values. With every
 body shown, the map is the run's own surface; with one body of a one-body run, the surface built this way equals
 it value for value. A partial map is coloured over its own range, and the legend gives the whole run's range
 beside it. Leaving every body out asks for one. A node an insulating body holds has no potential and is drawn

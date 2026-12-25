@@ -134,7 +134,20 @@ export function bodyFieldSurface(record,shown){
  }
  if(typeof f.potential_v==='string'){const p=atNodes(f.potential_v);out.potential=toBase64(p);[out.potential_min,out.potential_max]=range([p],'V');}
  if(f.displacement_m!==undefined)out.displacement=atAll(f.displacement_m,s=>toBase64(atNodes(s,3)));
- if(f.von_mises_pa!==undefined||f.principal_stress_pa!==undefined){
+ // batch 14: a second-order record whose surface reads "nodal_average" keeps a row per (body, vertex) in
+ // field.nodal_stress; a hidden body's neighbours are looked up there, as the record's own surface was made
+ if(f.nodal_stress){
+  const ns=f.nodal_stress,rows=new Map(),at=read(ns.nodes,Uint32Array),of=read(ns.bodies,Uint32Array);
+  for(let i=0;i<at.length;i++)rows.set(at[i]+'|'+of[i],i);
+  const pick=(text,k,c)=>{const a=read(text,Float64Array),o=new Float32Array(nv);
+   for(let v=0;v<nv;v++){const i=rows.get(node[v]+'|'+body[v]);o[v]=i===undefined?0:a[k*i+c];}return o;};
+  const m=flat(ns.von_mises_pa).map(t=>pick(t,1,0));out.von_mises=Array.isArray(ns.von_mises_pa)?m.map(toBase64):toBase64(m[0]);
+  [out.von_mises_min,out.von_mises_max]=range(m,'Pa');
+  const hi=flat(ns.principal_pa).map(t=>pick(t,3,0)),lo=flat(ns.principal_pa).map(t=>pick(t,3,2)),many=Array.isArray(ns.principal_pa);
+  out.principal_max=many?hi.map(toBase64):toBase64(hi[0]);out.principal_min=many?lo.map(toBase64):toBase64(lo[0]);
+  out.principal_max_max=range(hi,'Pa')[1];out.principal_min_min=range(lo,'Pa')[0];
+  out.stress_reading='nodal_average';
+ }else if(f.von_mises_pa!==undefined||f.principal_stress_pa!==undefined){
   // volume-weighted means at each surface vertex over its own body's tetrahedra (the rule for the record's
   // surface: a vertex per body where bodies meet)
   const local=new Map();for(let v=0;v<nv;v++)local.set(node[v]+'|'+body[v],v);
