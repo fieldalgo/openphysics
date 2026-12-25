@@ -572,40 +572,77 @@ def side_wall_factor(width, depth) -> float:
     return ratio ** 2 / (1.0 - 192.0 / (ratio * np.pi ** 5) * float(np.sum(np.tanh(n * np.pi * ratio / 2.0) / n ** 5.0)))
 
 
-def wall_spacing(mesh, prescribed):
-    """2 x the area of the fluid / the length of the walls held at zero velocity: the width of a straight channel, in m.
-    None without such walls, and where it exceeds the shorter side of the domain by 5 %: a flow around a body in the open."""
+def between_walls(mesh, prescribed) -> bool:
+    """Whether the flow runs between walls: the outer border of the fluid has two walls or more that other parts of it
+    separate, or nothing but prescribed velocities without a net flow (a closed cavity). A body in an open flow has its walls
+    inside that border, a plate has one."""
     nodes = np.asarray(mesh.nodes, dtype=float)
-    seen, length = set(), 0.0
+    held = {}
     for tag, value in prescribed.items():
-        for a, b in np.sort(np.asarray(mesh.boundary_edges[tag], dtype=int).reshape(-1, 2), axis=1).tolist():
-            if (a, b) not in seen:
-                seen.add((a, b))
-                if isinstance(value, (list, tuple)) and all(isinstance(v, (int, float)) and v == 0.0 for v in value):
-                    length += float(np.linalg.norm(nodes[b] - nodes[a]))
-    if length == 0.0:
-        return None
-    p, q, r = (nodes[np.asarray(mesh.triangles, dtype=int)[:, k]] for k in range(3))
-    area = 0.5 * float(np.abs((q - p)[:, 0] * (r - p)[:, 1] - (q - p)[:, 1] * (r - p)[:, 0]).sum())
-    width = 2.0 * area / length
-    return width if width <= 1.05 * float((nodes.max(axis=0) - nodes.min(axis=0)).min()) else None
+        still = isinstance(value, (list, tuple)) and all(isinstance(v, (int, float)) and v == 0.0 for v in value)
+        for edge in np.sort(np.asarray(mesh.boundary_edges[tag], dtype=int).reshape(-1, 2), axis=1).tolist():
+            held.setdefault(tuple(edge), "wall" if still else "moving")
+    triangles = np.asarray(mesh.triangles, dtype=int)
+    pairs = np.sort(np.concatenate([triangles[:, [0, 1]], triangles[:, [1, 2]], triangles[:, [2, 0]]]), axis=1)
+    pairs, count = np.unique(pairs, axis=0, return_counts=True)
+    after = {}
+    for a, b in pairs[count == 1].tolist():
+        after.setdefault(a, []).append(b)
+        after.setdefault(b, []).append(a)
+    node = int(np.lexsort((nodes[:, 1], nodes[:, 0]))[0])              # the leftmost point is on the outer border
+    border, before = [], None
+    while True:
+        ahead = next(n for n in after[node] if n != before)
+        border.append(held.get((min(node, ahead), max(node, ahead)), "open"))
+        node, before = ahead, node
+        if len(border) > 1 and node == int(np.lexsort((nodes[:, 1], nodes[:, 0]))[0]):
+            break
+    walls = sum(a == "wall" and b != "wall" for a, b in zip(border, border[1:] + border[:1]))
+    return walls >= 2 or ("open" not in border and "wall" in border)
 
 
-def note_shallow_depth(doc, mesh) -> None:
+def floor_factor(solved, mesh, viscosity, depth) -> float:
+    """How many times the pressure loss of a solved 2D flow would grow with a floor and a ceiling ``depth`` apart. The
+    friction on them is that of the same flow in a gap, 12 mu |u|^2 / depth^2, and its share of the flow's own dissipation
+    gives the width of the straight channel that has the same share (6 mu U^2 / 5 against 12 mu U^2 / width^2), whose
+    factor is exact."""
+    a, b = 0.445948490915965, 0.091576213509771                        # Dunavant, degree 4: exact for the square of P2
+    points = np.array([(a, a), (1 - 2*a, a), (a, 1 - 2*a), (b, b), (1 - 2*b, b), (b, 1 - 2*b)])
+    weights = np.repeat([0.223381589678011, 0.109951743655322], 3)
+    x, y = points.T
+    z = 1 - x - y
+    shape = np.stack([z*(2*z - 1), x*(2*x - 1), y*(2*y - 1), 4*z*x, 4*x*y, 4*y*z])
+    nodes, triangles = np.asarray(mesh.nodes, dtype=float), np.asarray(mesh.triangles, dtype=int)
+    middle = {tuple(e): len(nodes) + i for i, e in enumerate(np.sort(np.asarray(solved.edges, dtype=int), axis=1).tolist())}
+    ends = np.stack([np.sort(triangles[:, pair], axis=1) for pair in ((0, 1), (1, 2), (2, 0))], axis=1)
+    dofs = np.concatenate([triangles, [[middle[tuple(e)] for e in row] for row in ends.tolist()]], axis=1)
+    u = np.einsum("tdc,dq->tqc", np.asarray(solved.velocity, dtype=float)[dofs], shape)
+    p, q, r = (nodes[triangles[:, k]] for k in range(3))
+    area = 0.5 * np.abs((q - p)[:, 0] * (r - p)[:, 1] - (q - p)[:, 1] * (r - p)[:, 0])
+    mu = np.array([viscosity[name] for name in mesh.region_names])[np.asarray(mesh.regions, dtype=int)]
+    gap = 12.0 * float(np.sum(mu * area * ((u ** 2).sum(axis=2) @ weights))) / depth ** 2
+    own = float(solved.viscous_dissipation_per_depth)
+    return 1.0 if not (gap > 0 and own > 0) else side_wall_factor(depth * np.sqrt(gap / own / 1.2), depth)
+
+
+def note_shallow_depth(result) -> None:
     """``W-SHALLOW-DEPTH``: a planar flow whose component has a ``depth`` that is not many times the channel's width. The
     depth only multiplies the totals; the friction of the floor and the ceiling is not in a 2D flow."""
     from physmat.units import Diagnostic
     from .thermal_regions import depth_03
+    doc, mesh = result.doc, result.mesh
     if doc.component.dimension != "2d" or (depth := depth_03(doc)) is None:
         return
-    width = wall_spacing(mesh, common.entry(doc)[1].get("prescribed_velocity") or {})
-    if width is None or (factor := side_wall_factor(width, float(depth))) <= SHALLOW_FACTOR:
+    if not between_walls(mesh, common.entry(doc)[1].get("prescribed_velocity") or {}):
+        return
+    factor = floor_factor(result.solved, mesh, result.solver_arguments["dynamic_viscosity"], float(depth))
+    if factor <= SHALLOW_FACTOR:
         return
     doc.diagnostics.append(Diagnostic("W-SHALLOW-DEPTH", f"geometry.components.{doc.component.name}.depth", (
-        f"the depth, {float(depth):.3g} m, only multiplies the totals: a 2D flow has no friction on a floor and a ceiling. The "
-        f"walls here are about {width:.3g} m apart. If the channel is closed below and above, its real pressure loss is up to about "
-        f"{factor:.2g} times the one computed. Then solve it with flow.stokes3d or flow.navier_stokes3d, or draw the cross-section "
-        'whose shorter side is the gap. If it is open there, or only a slice of a long one, write "depth": null')))
+        f"the depth, {float(depth):.3g} m, only multiplies the totals: a 2D flow has no friction on a floor and a ceiling. If the "
+        f"channel is closed below and above, its real pressure loss is about {factor:.2g} times the one computed. Then solve it with "
+        "flow.stokes3d or flow.navier_stokes3d, or draw the cross-section whose shorter side is the gap. If it is open there, or "
+        'only a slice of a long one, write "depth": null')))
 
 
 def wall_leaks(rates, flows) -> list:
@@ -748,7 +785,7 @@ def _finish(doc, region_mesh, region_materials, mesh_seconds, verbose):
     if note is not None and note not in list(doc.diagnostics):
         doc.diagnostics.append(note)
     result.flag_laminar_limit()
-    note_shallow_depth(doc, result.mesh)
+    note_shallow_depth(result)
     result.log = [results_common.log_header(doc).rstrip("\n"), *result.result_lines()]
     if verbose:
         print("\n".join(result.log))

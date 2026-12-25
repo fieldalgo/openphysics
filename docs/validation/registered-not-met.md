@@ -4210,10 +4210,6 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [flow2d.md](../packages/simcase/flow2d.md)
 
-- **Item** ([A shallow channel: the floor and the ceiling are not in 2D](../packages/simcase/flow2d.md#a-shallow-channel-the-floor-and-the-ceiling-are-not-in-2d)): The factor is an estimate. The registered bound of 0.6 to 1.6 times the 3D value was not met in two of eight channels that were not straight (a post, a widening, a bend and a split, each at two depths): it was 1.1 to 1.8 times the 3D value, never below.
-  - **Cause:** not documented
-  - **Next action:** "solve it in 3D"
-  - **Impact:** Steady 2D flow documents (`flow.stokes2d`, `flow.navier_stokes2d`): not established: "it was 1.1 to 1.8 times the 3D value"
 - **Item** ([Validation (2026-12-15)](../packages/simcase/flow2d.md#validation-2026-12-15)): Check: Q2: Stokes flow more than three diameters from the inlet has the Poiseuille pressure gradient at v A within 1e-4, three element sizes; Result: **registered, not met** as first measured: 1.2e-4 for the channel at 1.6 mm, every other case met. The window ended 1 H from the outlet, whose stress-free end turns the flow. Post hoc, in a longer channel with the window ending 2 H from the outlet: 1.5e-8
   - **Cause:** "The window ended 1 H from the outlet, whose stress-free end turns the flow."
   - **Next action:** not documented
