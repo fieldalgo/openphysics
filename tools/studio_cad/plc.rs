@@ -540,6 +540,14 @@ fn points_normals(body: &kernel::Body, fast: bool, apart: bool, want: &(dyn Fn(u
     let samples = face_samples(body)?;
     let form = if !apart || samples.len() <= FACE_RUN { None } else { body.ops_body() };
     let runs: Vec<&[(Vec<Vec3>, Vec<Vec3>)]> = samples.chunks(FACE_RUN).collect();
+    if alone {
+        // the fits of the faces' own bodies, which know nothing of one another, on as many threads as the machine has cores
+        let first: Vec<(usize, Vec3)> = samples.iter().enumerate().filter_map(|(f, (starts, _))| Some((f, *starts.first().filter(|_| want(f))?))).collect();
+        each_at_once(first.len(), |k| {
+            let (f, p) = first[k];
+            sample::normal_alone(body, f, fast.then(|| onto_surface(body, f, p)).flatten().unwrap_or(p))
+        });
+    }
     let answer = |r: usize| -> Vec<Result<Option<(Vec3, Option<Vec3>)>, String>> {
         let copy = form.as_ref().and_then(|form| form.0.copy_with_order(&form.1).ok());
         let ask = |k: usize| {
@@ -548,9 +556,8 @@ fn points_normals(body: &kernel::Body, fast: bool, apart: bool, want: &(dyn Fn(u
                 return Ok(None);
             }
             let (candidates, corners) = &runs[r][k];
-            let one = if alone { sample::face_alone(body, f) } else { None };
-            let normal_at = |q: Vec3| match (&one, &copy) {
-                (Some(one), _) => one.face_normal_at(0, q).ok().flatten(),
+            let normal_at = |q: Vec3| match (if alone { sample::normal_alone(body, f, q) } else { None }, &copy) {
+                (Some(n), _) => n,
                 (None, Some((copy, order))) => copy.face_normal_at_point(order, f, [q.x, q.y, q.z]).ok().flatten().map(|n| Vec3::from(n.value)),
                 (None, None) => body.face_normal_at(f, q).ok().flatten(),
             };
@@ -1710,6 +1717,23 @@ mod tests {
             assert_eq!(found(true), found(false));
             for (f, g) in walls.iter().enumerate().filter_map(|(f, g)| Some((f, (*g)?))) {
                 assert!(found(false)[0].1.iter().any(|&(own, other, _)| (own, other) == (f, g)));
+            }
+        }
+    }
+
+    #[test]
+    fn a_face_s_own_body_kept_for_its_normals_answers_as_a_fresh_one() {
+        let bits = |n: Option<Vec3>| n.map(|n| [n.x, n.y, n.z].map(f64::to_bits));
+        for (body, region) in [cylinder_in_box(), ball_cut_in_box()] {
+            for body in [&body, &region] {
+                let points = super::face_points(body).expect("the points");
+                // the same face twice, and after a point off it
+                for (f, q) in points.iter().enumerate().filter_map(|(f, q)| Some((f, (*q)?))) {
+                    for q in [q, q + Vec3::new(0.7, 0.7, 0.7), q] {
+                        let fresh = super::sample::face_alone(body, f).expect("the face alone").face_normal_at(0, q).ok().flatten();
+                        assert_eq!(bits(super::sample::normal_alone(&body.clone(), f, q).expect("the face alone")), bits(fresh), "face {f}");
+                    }
+                }
             }
         }
     }
