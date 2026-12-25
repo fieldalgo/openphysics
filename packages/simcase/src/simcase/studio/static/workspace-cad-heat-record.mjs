@@ -143,8 +143,9 @@ export function withoutUnconfirmed(r){
 }
 /**
  * Whether `f` is a record's `flat_maxima` (version 16 section 22) beside the bodies' values `bodies`: {shape_limit, bodies}, the
- * noted bodies in the values' order, each {shape, elements, faces, longest_edge_mm, shortest_edge_mm,
- * max_von_mises_without_flat_pa}: the faces of the body near that element and its edges (an older record has none of the three),
+ * noted bodies in the values' order, each {shape, elements, faces, touched, longest_edge_mm, shortest_edge_mm,
+ * max_von_mises_without_flat_pa}: the faces of the body near that element, the first `touched` of
+ * them its own, and its edges (an older record has none of the four),
  * and the last lower than the body's max_von_mises_pa and left out when all its elements are near-flat.
  */
 export function isFlatMaxima(f,bodies){
@@ -153,9 +154,10 @@ export function isFlatMaxima(f,bodies){
  return names.length>0&&JSON.stringify(names)===JSON.stringify(Object.keys(bodies).filter(b=>Object.hasOwn(f.bodies,b)))
   &&names.every(b=>{const e=f.bodies[b];
    const near=isObject(e)&&Object.hasOwn(e,'faces');
-   return exactly(e,['shape','elements',...(near?['faces','longest_edge_mm','shortest_edge_mm']:[]),...(isObject(e)&&Object.hasOwn(e,key)?[key]:[])])&&Number.isFinite(e.shape)&&e.shape>=0&&e.shape<f.shape_limit
+   return exactly(e,['shape','elements',...(near?['faces','touched','longest_edge_mm','shortest_edge_mm']:[]),...(isObject(e)&&Object.hasOwn(e,key)?[key]:[])])&&Number.isFinite(e.shape)&&e.shape>=0&&e.shape<f.shape_limit
     &&Number.isSafeInteger(e.elements)&&e.elements>0
     &&(!near||(Array.isArray(e.faces)&&new Set(e.faces).size===e.faces.length&&e.faces.every(f=>typeof f==='string'&&f.startsWith(`${b}/`))
+     &&Number.isSafeInteger(e.touched)&&e.touched>=0&&e.touched<=e.faces.length
      &&Number.isFinite(e.longest_edge_mm)&&e.shortest_edge_mm>0&&e.longest_edge_mm>=e.shortest_edge_mm))
     &&(!Object.hasOwn(e,key)||(Number.isFinite(e[key])&&e[key]>=0&&e[key]<bodies[b].max_von_mises_pa));});
 }
