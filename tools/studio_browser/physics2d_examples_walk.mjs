@@ -8,7 +8,7 @@
 // A local check, not wired into CI: it needs Playwright with a Chromium it can launch (not a repository dependency).
 // From the repository root, with a Studio server running:
 //   python -m simcase.studio --no-browser --port 8765 &
-//   node tools/studio_browser/physics2d_examples_walk.mjs http://127.0.0.1:8765 out-dir [--only <title regex>]
+//   node tools/studio_browser/physics2d_examples_walk.mjs http://127.0.0.1:8765 out-dir [--only <part of a title>]
 // It writes report.json, walk.md (the table) and one screenshot per example to out-dir, and exits non-zero when an
 // example fails to run, a field draws nothing, the reopened session does not match, or the page logs an error.
 import {createRequire} from 'node:module';
@@ -20,7 +20,7 @@ const {chromium} = require('playwright');
 const base = process.argv[2] || 'http://127.0.0.1:8765';
 const out = process.argv[3] || 'physics2d-examples-walk';
 const onlyAt = process.argv.indexOf('--only');
-const only = onlyAt > 0 ? new RegExp(process.argv[onlyAt + 1]) : null;
+const only = onlyAt > 0 ? String(process.argv[onlyAt + 1] ?? '') : null;   // a part of the title, read as text (no pattern)
 const RUN_TIMEOUT_MS = 15 * 60 * 1000;
 await mkdir(out, {recursive: true});
 const settle = (page, ms = 300) => page.waitForTimeout(ms);
@@ -48,7 +48,7 @@ const options = await page.waitForFunction(() => {
 const rows = [];
 let failed = false;
 for (const [value, title] of options) {
-  if (only && !only.test(title)) continue;
+  if (only !== null && !title.includes(only)) continue;
   const errorsBefore = seen.console.length + seen.pageErrors.length;
   const row = {title, ok: true, problems: []};
   const problem = p => { row.problems.push(p); row.ok = false; };
@@ -126,7 +126,7 @@ for (const [value, title] of options) {
   console.log(`${row.ok ? 'PASS' : 'FAIL'} ${title} (${row.seconds.toFixed(1)} s, ${row.triangles ?? '?'} triangles)${row.problems.length ? ': ' + row.problems.join('; ') : ''}`);
 }
 await browser.close();
-const esc = s => String(s ?? '').replace(/\|/g, '\\|').replace(/\n/g, ' ');
+const esc = s => String(s ?? '').replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/\n/g, ' ');   // a backslash first, then the cell's bar
 const table = ['| Example | Run (s) | Triangles | Asked | Status | Fields drawn | Slider | Warnings | Problems |', '|---|---|---|---|---|---|---|---|---|',
   ...rows.map(r => `| ${esc(r.title)} | ${r.seconds.toFixed(1)} | ${esc(r.triangles)} | ${esc(r.asked ? 'yes' : '')} | ${esc(r.status)} | ` +
     `${(r.fields ?? []).filter(f => f.painted).length}/${(r.fields ?? []).length} | ${esc(r.slider)} | ${esc((r.warnings ?? []).join('; '))} | ${esc(r.problems.join('; '))} |`)].join('\n');
