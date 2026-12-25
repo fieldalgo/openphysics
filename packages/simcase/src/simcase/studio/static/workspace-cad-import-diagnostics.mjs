@@ -169,6 +169,8 @@ export function diagnoseReply(reply){
    // version 16 sections 4.4 and 4.9: `"judged": false` on a closed solid the listing had no time to judge (it is
    // never true or null; every other solid has no key); its acceptable is null and it carries no hand-over
    judged:r.closed&&s.judged===false?false:null,
+   // version 16 section 4.10: the volume check of the solid as listed (a warning, never a refusal); null before the key
+   volume_check:s.volume_check&&typeof s.volume_check==='object'?s.volume_check:null,
    sheet:!r.closed&&r.faces===1,volume_mm3:r.closed&&s.measure_reliable!==false?r.volume_mm3:null,
    area_mm2:s.measure_reliable!==false?r.area_mm2:null,notes:[]};
  });
