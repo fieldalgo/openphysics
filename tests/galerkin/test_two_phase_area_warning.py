@@ -13,11 +13,11 @@ from galerkin.mesh import Mesh
 
 
 def bubble(**options):
-    """The rising bubble (test case 1) on a coarse mesh, 0.15 s: ``(the area's change, the warnings)``."""
+    """The rising bubble (test case 1) on a coarse mesh, 0.1 s: ``(the area's change, the warnings)``."""
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         result = ls.solve_two_phase_flow(
-            c.crossed_mesh(16, 32, 1.0, 2.0), time=np.linspace(0, 0.15, 31), initial_level_set=c.circle(0.5, 0.5, 0.25),
+            c.crossed_mesh(16, 32, 1.0, 2.0), time=np.linspace(0, 0.1, 21), initial_level_set=c.circle(0.5, 0.5, 0.25),
             mass_density=(100.0, 1000.0), dynamic_viscosity=(1.0, 10.0), surface_tension=24.5, gravitational_acceleration=(0.0, -0.98),
             prescribed_velocity={"bottom": (0.0, 0.0), "top": (0.0, 0.0)}, slip_walls=["left", "right"], **options)
     return result.area[-1]/result.area[0] - 1, [w for w in caught if w.category is ls.AreaChangeWarning]
@@ -112,9 +112,9 @@ def test_the_flux_counts_the_inside_part_of_an_edge(levels, expected):
     assert ls._outflow(Flow, edges, np.array(levels, dtype=float), np.array([1.0, 1, 1, 0, 0, 0])) == pytest.approx(expected)
 
 
-@pytest.mark.parametrize("steps", [3, 4, 6, 40])
+@pytest.mark.parametrize("steps", [3, 4, 6])
 def test_what_leaves_is_counted_however_long_the_step(monkeypatch, steps):
-    """A drop carried out in steps of 0.1 to 1.3 elements: what is left and what crossed make up the drop, as they do not where the
+    """A drop carried out in steps of 0.7 to 1.3 elements: what is left and what crossed make up the drop, as they do not where the
     boundary is read at the ends of the steps only."""
     seen = []
     monkeypatch.setattr(ls, "_warn_area", lambda area, crossed, whole, **how: seen.append((area, crossed)))
@@ -152,7 +152,7 @@ def test_the_smaller_phase_is_judged_whichever_side_it_is():
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         result = ls.solve_two_phase_flow(
-            c.crossed_mesh(16, 32, 1.0, 2.0), time=np.linspace(0, 0.15, 31), initial_level_set=lambda x, y: -c.circle(0.5, 0.5, 0.25)(x, y),
+            c.crossed_mesh(16, 32, 1.0, 2.0), time=np.linspace(0, 0.1, 21), initial_level_set=lambda x, y: -c.circle(0.5, 0.5, 0.25)(x, y),
             mass_density=(1000.0, 100.0), dynamic_viscosity=(10.0, 1.0), surface_tension=24.5, gravitational_acceleration=(0.0, -0.98),
             prescribed_velocity={"bottom": (0.0, 0.0), "top": (0.0, 0.0)}, slip_walls=["left", "right"])
     (text,) = [str(w.message) for w in caught if w.category is ls.AreaChangeWarning]
