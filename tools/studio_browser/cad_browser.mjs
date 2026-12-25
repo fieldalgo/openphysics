@@ -2996,8 +2996,8 @@ try {
     const en = result.en ?? {}, ko = result.ko ?? {};
     const range = t => { const m = (t ?? '').match(/(\d[\d.]*)–(\d[\d.]*) K/); return m ? [Number(m[1]), Number(m[2])] : null; };
     check('HE Estimate size beside Run steady heat, with no study: the steady heat run\'s tetrahedra, nodes, memory and time against the limits, in English and Korean',
-      /^Up to about [\d,]+ tetrahedra, [\d,]+ nodes, [\d,]+ MB and [\d,]+ s \(limits 900,000 tetrahedra, [\d,]+ MB, [\d,]+ s\)\. These are upper figures, set so that a run is not refused late; a run usually needs less\. They are 1\.86 times the count before meshing, about [\d,]+ tetrahedra \(the safety factor\)\.$/.test(en.estimate ?? '')
-      && /^많아야 사면체 약 [\d,]+개, 절점 [\d,]+개, [\d,]+ MB, [\d,]+초\(한도 사면체 900,000개, [\d,]+ MB, [\d,]+초\)\. 실행이 늦게 거부되지 않도록 넉넉히 잡은 수치이며, 실제 실행은 대개 이보다 적게 듭니다\. 메시 전에 센 사면체 약 [\d,]+개에 안전 배수 1\.86을 곱한 수치입니다\.$/.test(ko.estimate ?? ''),
+      /^Up to about [\d,]+ tetrahedra, [\d,]+ nodes, [\d,]+ MB and [\d,]+ s \(limits 900,000 tetrahedra, [\d,]+ MB, [\d,]+ s\)\. These are upper figures, set so that a run is not refused late; a run usually needs less\. The tetrahedra, nodes and memory are 1\.86 times the count before meshing, about [\d,]+ tetrahedra \(the safety factor\); the time is for 1\.2 times it\.$/.test(en.estimate ?? '')
+      && /^많아야 사면체 약 [\d,]+개, 절점 [\d,]+개, [\d,]+ MB, [\d,]+초\(한도 사면체 900,000개, [\d,]+ MB, [\d,]+초\)\. 실행이 늦게 거부되지 않도록 넉넉히 잡은 수치이며, 실제 실행은 대개 이보다 적게 듭니다\. 메시 전에 센 사면체 약 [\d,]+개에 안전 배수를 곱한 수치입니다: 사면체와 절점, 메모리에는 1\.86, 시간에는 1\.2\.$/.test(ko.estimate ?? ''),
       {en: en.estimate, ko: ko.estimate, mesh: en.mesh});
     check('CP the customer\'s path: an imported plate cleaned up, in an air region, with materials, 300 K outside, meshed and run, in English and Korean',
       result.made && /^Imported 1 solid from cp-plate\.step into the new model cp-plate: body3\./.test(en.imported?.message ?? '')
