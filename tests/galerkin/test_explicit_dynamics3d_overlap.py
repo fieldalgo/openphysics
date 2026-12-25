@@ -108,3 +108,18 @@ def test_the_names_come_from_what_the_user_wrote():
 def test_a_starting_depth_holds_only_while_the_node_stays_inside():
     counts, _ = oc.leaves_and_comes_back()
     assert counts[0] == 0 and counts[1] == 0 and counts[2] > 0
+
+
+@pytest.mark.parametrize("depth", [0.004, 0.006, 0.009])
+def test_the_skip_finds_a_node_let_go_outside_as_a_check_at_every_step_does(depth):
+    # from the review: held some way in at the last check, let go just outside, then pushed back in
+    with_skip, every_step = oc.skip_against_full(*oc.let_go_outside(depth))
+    assert every_step is not None and with_skip == every_step
+
+
+@pytest.mark.parametrize("seed", [131, 194] + list(range(10)))
+def test_the_skip_finds_what_a_check_at_every_step_does_in_a_graded_block(seed):
+    # from the review: the nearest face, and so the limit, changes as a node moves past faces of unlike size; the
+    # margin taken from the nearest face's limit warned late at seeds 131 and 194 of 200
+    with_skip, every_step = oc.skip_against_full(*oc.into_a_graded_block(seed))
+    assert with_skip == every_step

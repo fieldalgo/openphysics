@@ -868,9 +868,14 @@ UW, 2026-12-24, version 2 and its review) names that case; it changes no result.
   h²/(8R), says nothing unless the bodies move further into each other. A node keeps that allowance only while it
   stays inside (from the review): once out, it counts from zero wherever it enters again.
 - **Skip.** The check is left out while twice the largest nodal motion since the last check is below its margin:
-  the room left below each limit, at least `DEPTH` times the smallest reference length. A node that leaves a formed
-  pair is measured at once (post hoc, after the cost on D17a below: the first version checked everything at every
-  release). No node can go deeper than its limit unseen, so a miss can come only within one step.
+  for a node inside, the room left below the smallest limit of the body it is in (not its nearest face's: another
+  face, with a smaller limit, can become the nearest on a graded mesh), and at least `DEPTH` times the smallest
+  reference length. A node that leaves a formed pair is measured at once, and one let go outside still takes that
+  smallest limit, less twice the motion so far (post hoc, after the cost on D17a below: the first version checked
+  everything at every release; the two rules for the smallest limit came from the code review, which found the
+  warning up to 18 steps late without them). No node can go deeper than its limit unseen, so a miss can come only
+  within one step, except where a body is crushed between checks: the reference lengths are taken anew at each
+  check, and a limit that falls in between can make the warning a few steps late.
 - **What it cannot see.**
   - A body faster than its own thickness per step: a node is caught when v_rel dt ≤ T − 2 `DEPTH` h_ref, with T the
     length of its path through the other body. Since dt is about SF h_min / c_d, the limit is about
@@ -884,10 +889,10 @@ UW, 2026-12-24, version 2 and its review) names that case; it changes no result.
   - **A shaft that turns or slides in a thin sleeve without declared contact.** Its nodes leave their starting
     overlap and meet the next facet with no allowance, and a sleeve thinner than about h²/(2R) from its facets may
     warn though nothing is wrong. Declare the contact, or read the depth the warning gives.
-- **Cost.** 0.3 % of D1 at 40 cells. On D17a, a mesh of 260 nodes whose step costs about 2.4 ms, 8.7 % (44.5 of
-  511 s): the bookkeeping at every step, and 42,091 measurements of nodes leaving a pair at the table's edge. Two boxes of 59,582 nodes that never meet: 0.2 % of the
+- **Cost.** 0.3 % of D1 at 40 cells. On D17a, a mesh of 260 nodes whose step costs about 2.4 ms, 8.7 % (41.8 of
+  481 s): the bookkeeping at every step, and 41,753 measurements of nodes leaving a pair at the table's edge. Two boxes of 59,582 nodes that never meet: 0.2 % of the
   run, 0.6 % at 300 m/s (their boxes do not overlap, so nothing is measured).
-- Validation (`tests/galerkin/test_explicit_dynamics3d_overlap.py`, 29 tests, about 50 s). The bodies move rigidly
+- Validation (`tests/galerkin/test_explicit_dynamics3d_overlap.py`, 44 tests, about 50 s). The bodies move rigidly
   (no load, no declared contact between the faces that meet), so a brute force over the run's own steps gives the
   expected first warning: every exterior node, its depth and its limit, with no skip and no search, and its own
   point-in-element and point-to-triangle code.
@@ -899,9 +904,9 @@ UW, 2026-12-24, version 2 and its review) names that case; it changes no result.
 | UW3 | at rest for 2 ms: a tube of radius 10 mm with 16 facets in a tube with 24, both on the radius and press-fit by half the smaller sagitta; two blocks touching flat, 3² on 4² cells, with and without a pair; a sleeve 0.5 mm thick in one element on a shaft, 16 facets on the sleeve and 48 on the shaft, and the other way round, at rest and pushed 0.3 mm sideways | the fits and flat blocks silent; the liner gives at most its start note; pushed, it warns at the brute force's step | met. The coarse sleeve's start note: 0.171 mm against a limit of 0.123 mm; the coarse shaft gives none. Pushed: warns at 0.825 and 0.832 ms. A pair declared on the curved fits is refused at the start by the rule for pairs (an overlap above 0.001 of the reference length), so those two runs do not exist |
 | UW4 | SC1's U with no contact, its arms passing 2.5 mm into each other | out: silent | silent |
 | UW5 | the files of pairs, self-contact, rigid contact, crossings, resume and the simcase explicit kind: 236 tests, slow ones included | no warning | none. Recorded: the runs that pass through each other on purpose (V2, the XW1 plates, the XW2 bars) give none; a 10 mm punch of one cell driven 8 mm (1.6 cells) into a block with a pair on its bottom only gives none |
-| UW6 | the cost | (a) at most 10 % of D1 at 40 cells; (b) at most 60 s added to the default tests | met: (a) 0.04 of 14.3 s, 0.3 % (three runs at a time). Recorded: D17a 8.7 % (Cost, above), the cubes of D3 3.2 %, SC4's tube 0 (one body); (b) 29 tests, about 50 s, none listed as slow |
+| UW6 | the cost | (a) at most 10 % of D1 at 40 cells; (b) at most 60 s added to the default tests | met: (a) 0.04 of 14.3 s, 0.3 % (three runs at a time). Recorded: D17a 8.7 % (Cost, above), the cubes of D3 3.2 %, SC4's tube 0 (one body); (b) 44 tests, about 50 s, none listed as slow |
 | UW7 | the results | bit for bit unchanged | the digests of an elastic, a rigid-contact, a pair, a plastic, a self-contact and an undeclared run are unchanged |
-| UW8 | faults injected | each fails a named test | 6 of 7: the limit at 0, the margin never running out and the depth taken to every body's faces fail UW1; formed pairs not left out and a release not measured fail the let-go test (a cube's bottom nodes 2 mm deep, held by pairs, then let go in place); a starting depth never reset fails the leave-and-return test (added with the review's rule: bottom nodes 0.9 limits deep at the start, lifted clear, sunk again to 1.2 limits). **Registered, not met**: own body included is not caught: an exterior node lies on its own body's surface, so its depth there is 0, and leaving the body out only saves cost |
+| UW8 | faults injected | each fails a named test | 8 of 9: the limit at 0, the margin never running out and the depth taken to every body's faces fail UW1; formed pairs not left out and a release not measured fail the let-go test (a cube's bottom nodes 2 mm deep, held by pairs, then let go in place); a starting depth never reset fails the leave-and-return test (added with the review's rule: bottom nodes 0.9 limits deep at the start, lifted clear, sunk again to 1.2 limits); and from the code review, a release outside that takes no margin fails the let-go-outside test (a cube's bottom nodes held 0.009 deep, drawn 0.0002 out, let go and pushed back: 2 steps late), and the margin taken from the nearest face's limit fails two of 200 seeded throws into a block graded from 0.05 to 0.5 (seeds 131 and 194, one step late); both compare the skip with a check at every step. **Registered, not met**: own body included is not caught: an exterior node lies on its own body's surface, so its depth there is 0, and leaving the body out only saves cost |
 | UW9 | UW1's head-on cube at 2³ cells with a third cube crushed until an element inverts | the warning comes, at a kept step | met: the run ends at 1.494 ms after 2 rollbacks; the warning names the brute force's step 1.365 ms, one that was kept |
 
 ### Use and refusals
