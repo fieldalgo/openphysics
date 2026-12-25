@@ -208,6 +208,7 @@ def test_stage_refusals_keep_their_messages():
         "mhd_duct2d": "{stage} is an EM 2D stage; use run(document) for flow.mhd_duct2d",
         "mhd2d": "{stage} is an EM 2D stage; use run(document) for flow.mhd2d",
         "mhd3d": "{stage} is an EM 2D stage; use run(document) for flow.mhd3d",
+        "mhd_duct_heat2d": "{stage} is an EM 2D stage; use run(document) for thermal.mhd_duct2d",
         "thermal.state_space3d": "{stage} is an EM 2D stage; use run(document) for thermal.state_space3d",
         "mechanics.state_space3d": "{stage} is an EM 2D stage; use run(document) for mechanics.state_space3d",
         "moisture3d": "{stage} is an EM 2D stage; use run(document) for the moisture kinds",
@@ -335,7 +336,8 @@ def test_unknown_type_error_lists_every_registered_type():
     # modes and buckling types, 82 until mechanics.crack3d, 83 until the 3D delamination one, 96 until the harmonic response under static
     # load
     # 118 until thermal.low_mach_buoyant2d
-    assert len(listed) == 119
+    # 119 until thermal.mhd_duct2d
+    assert len(listed) == 120
     with pytest.raises(DocumentError) as error:
         Document.from_dict(data)
     assert [(d.code, d.path) for d in error.value.diagnostics] == [("E-VALUE-FORM", "physics.em1.type")]

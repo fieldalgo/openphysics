@@ -186,7 +186,7 @@ wrong.
 
 ## Limits
 
-- Uniform fields only. Constant properties, no heat, no turbulence, no time dependence, no induced field.
+- Uniform fields only. Constant properties, no heat (for a duct see [`thermal.mhd_duct2d`](mhd_duct_heat2d.md)), no turbulence, no time dependence, no induced field.
 - A duct has no entry length. A box-shaped duct in 3D is [`flow.mhd3d`](mhd3d.md); other 3D shapes are for Python ([`galerkin.mhd3d`](../galerkin/mhd.md)).
 - `flow.mhd2d` has thin walls only; `solid_regions` belongs to the duct.
 - No contact resistance between a wall and the liquid.

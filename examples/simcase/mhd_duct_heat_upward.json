@@ -1,0 +1,88 @@
+{
+  "openphysics": "0.3",
+  "name": "Liquid lithium flows up an evenly heated vertical duct in a magnetic field, with buoyancy (Ha 20)",
+  "geometry": {
+    "version": 1,
+    "components": {
+      "duct": {
+        "dimension": "2d",
+        "length_unit": "mm",
+        "depth": "1 m",
+        "domain": {
+          "xmin": -50,
+          "xmax": 50,
+          "ymin": -50,
+          "ymax": 50
+        },
+        "background": {
+          "material": "lithium"
+        }
+      }
+    }
+  },
+  "materials": {
+    "lithium": {
+      "dynamic_viscosity": "4.5e-4 Pa s",
+      "electrical_conductivity": "3e6 S/m",
+      "mass_density": "500 kg/m^3",
+      "source": "document values of the size of those of hot liquid lithium; not measured data",
+      "thermal_conductivity": "50 W/(m K)",
+      "volumetric_heat_capacity": "2.1e6 J/(m^3 K)",
+      "isobaric_expansion_coefficient": "2e-4 1/K"
+    }
+  },
+  "physics": {
+    "heat": {
+      "type": "thermal.mhd_duct2d",
+      "magnetic_flux_density": [
+        "0 T",
+        "4.899 mT"
+      ],
+      "volumetric_flow_rate": "5e-4 m^3/s",
+      "axial_gravitational_acceleration": "-9.81 m/s^2",
+      "inward_heat_flux": {
+        "left": "1e4 W/m^2",
+        "right": "1e4 W/m^2",
+        "bottom": "1e4 W/m^2",
+        "top": "1e4 W/m^2"
+      },
+      "flow_heat": false
+    }
+  },
+  "mesh": {
+    "element_size": "6 mm",
+    "controls": [
+      {
+        "select": "bottom",
+        "near": "1.2 mm",
+        "far": "6 mm",
+        "refinement_distance": "16 mm"
+      },
+      {
+        "select": "top",
+        "near": "1.2 mm",
+        "far": "6 mm",
+        "refinement_distance": "16 mm"
+      },
+      {
+        "select": "left",
+        "near": "2.5 mm",
+        "far": "6 mm",
+        "refinement_distance": "10 mm"
+      },
+      {
+        "select": "right",
+        "near": "2.5 mm",
+        "far": "6 mm",
+        "refinement_distance": "10 mm"
+      }
+    ]
+  },
+  "study": {
+    "type": "single"
+  },
+  "results": {
+    "save_fields": true,
+    "plots": false
+  }
+}
