@@ -1,0 +1,136 @@
+// Real-browser checks of two runs compared on Studio's 2D pages (workspace-physics2d-compare.mjs).
+// Copyright 2026 Yongha Kim (FieldAlgo)
+// SPDX-License-Identifier: Apache-2.0
+//
+// A local check, not wired into CI: it needs Playwright with a Chromium it can launch
+// (not a repository dependency). From the repository root, with a Studio server running:
+//   python -m simcase.studio --no-browser --port 8765 &
+//   node tools/studio_browser/physics2d_compare_browser.mjs http://127.0.0.1:8765 out-dir
+// Checks (K6, registered before the implementation), at 1440 × 900 and 390 × 844, keyboard only for the choices:
+//  K6a same mesh   the flow past a post run at 1 and at 2 mm/s: the comparison of run 2 (a) with run 1 (b) pairs the
+//                  boundary table by name, the inlet's flow rate has b − a = −a/2 (a linear flow), the percent of a wall's zero flow
+//                  rate is blank, and "Show b − a on the map" draws a colour bar symmetric about zero.
+//  K6b out of date the model edited after both runs: the comparison names both runs as out of date.
+//  K6c other mesh  a third run at a finer element size compared with run 1: no difference field and the words why;
+//                  a cut line draws both runs' curves on one chart.
+//  K6d conjugate   the chip example run at two heat sources: its comparison is drawn (two runs of one adapter).
+//  every viewport: no console error, no page error, no horizontal scroll.
+// It writes report.json and screenshots to out-dir and exits non-zero if a check fails.
+import {createRequire} from 'node:module';
+import {mkdir, writeFile} from 'node:fs/promises';
+import {join} from 'node:path';
+
+const require = createRequire(import.meta.url);
+const {chromium} = require('playwright');
+const base = process.argv[2] || 'http://127.0.0.1:8765';
+const out = process.argv[3] || 'physics2d-compare-browser';
+await mkdir(out, {recursive: true});
+const report = {base, checks: {}};
+let failed = false;
+const record = (name, ok, detail) => { report.checks[name] = {ok, ...detail}; if (!ok) failed = true; console.log(`${ok ? 'PASS' : 'FAIL'} ${name}`); };
+const settle = (page, ms = 400) => page.waitForTimeout(ms);
+const LEFT = '[data-flow-boundary="left"]';
+
+async function openPage(browser, viewport) {
+  const page = await browser.newPage({viewport});
+  const seen = {console: [], pageErrors: []};
+  page.on('console', m => { if (m.type() === 'error') seen.console.push(m.text()); });
+  page.on('pageerror', e => seen.pageErrors.push(String(e)));
+  page.on('dialog', d => d.accept());
+  await page.goto(base + '/workspace');
+  await page.waitForSelector('[data-template="physics2d"]');
+  await page.click('[data-template="physics2d"]');
+  await page.waitForSelector('[data-p2d-run]:not([disabled])', {timeout: 30000});
+  await page.waitForSelector('[data-p2d-example] option[value="2"]', {state: 'attached', timeout: 30000});
+  return {page, seen};
+}
+async function runAndWait(page) {
+  await page.click('[data-p2d-run]');
+  await settle(page, 300);
+  await page.waitForFunction(() => !document.querySelector('[data-p2d-running]') && !document.querySelector('[data-p2d-run][disabled]'), null, {timeout: 180000});
+  await settle(page, 500);
+}
+/** Choose the option of a select with the keyboard only: focus it, then arrow keys until its value is `value`. */
+async function chooseByKeys(page, selector, value) {
+  await page.focus(selector);
+  for (let k = 0; k < 12; k++) {
+    if (await page.$eval(selector, s => s.value) === String(value)) return true;
+    await page.keyboard.press('ArrowDown'); await settle(page, 250);
+  }
+  return await page.$eval(selector, s => s.value) === String(value);
+}
+async function typeAndApply(page, select, form, name, value) {
+  await page.click(`[data-p2d-select="${select}"]`); await page.waitForSelector(form);
+  await page.fill(`${form} [name="${name}"]`, value);
+  await page.press(`${form} [name="${name}"]`, 'Enter'); await settle(page, 800);
+}
+const noScroll = page => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
+const panel = page => page.evaluate(() => {
+  const p = document.querySelector('[data-p2d-compare-panel]');
+  if (!p) return null;
+  const table = [...p.querySelectorAll('[data-p2d-compare-boundary]')].map(t => ({key: t.dataset.p2dCompareBoundary,
+    rows: [...t.querySelectorAll('tbody tr')].map(r => ({name: r.dataset.p2dCompareName, cells: [...r.querySelectorAll('td')].map(td => td.textContent)}))}));
+  return {head: p.querySelector('[data-p2d-compare-head]')?.textContent ?? '', stale: p.querySelector('[data-p2d-compare-stale]')?.textContent ?? '',
+    mesh: p.querySelector('[data-p2d-compare-mesh]')?.textContent ?? '', show: !!p.querySelector('[data-p2d-compare-show]'),
+    chart: !!p.querySelector('[data-p2d-compare-chart] polyline'), polylines: p.querySelectorAll('[data-p2d-compare-chart] polyline').length, table};
+});
+
+const VIEWPORTS = [{width: 1440, height: 900}, {width: 390, height: 844}];
+const browser = await chromium.launch();
+try {
+  for (const viewport of VIEWPORTS) {
+    const tag = viewport.width;
+    const {page, seen} = await openPage(browser, viewport);
+    await page.selectOption('[data-p2d-example]', '0'); await settle(page, 800);
+    await runAndWait(page);
+    await typeAndApply(page, 'boundaries.left', LEFT, 'c0', '2 mm/s');
+    await runAndWait(page);
+    // K6a: run 2 (shown) against run 1, chosen with the keyboard
+    const chose = await chooseByKeys(page, '[data-p2d-compare]', '1');
+    await settle(page, 600);
+    const a = await panel(page);
+    const rate = a?.table.find(t => /rate|flow/i.test(t.key)) ?? a?.table[0];
+    const num = s => s === '' ? null : Number(s.replace(/[ %]/g, ''));
+    const left = rate?.rows.find(r => r.name === 'left'), wall = rate?.rows.find(r => r.name === 'top');
+    // a, b, b − a, percent: a is the shown run 2 (2 mm/s), b run 1 (1 mm/s); the flow is linear, so b − a = −a/2 and
+    // the percent −50 % (|a| in the denominator; 6 digits shown)
+    const linear = left && Math.abs(num(left.cells[2]) + num(left.cells[0]) / 2) <= 1e-5 * Math.abs(num(left.cells[0])) &&
+      Math.abs(num(left.cells[3]) - 100 * num(left.cells[2]) / Math.abs(num(left.cells[0]))) <= 1e-3;
+    await page.focus('[data-p2d-compare-show]'); await page.keyboard.press('Space'); await settle(page, 800);
+    const bar = await page.evaluate(() => [document.querySelector('[data-p2d-bar-max]')?.textContent, document.querySelector('[data-p2d-bar-min]')?.textContent]);
+    const symmetric = bar[0] && bar[1] && Math.abs(parseFloat(bar[0]) + parseFloat(bar[1])) <= 1e-6 * Math.abs(parseFloat(bar[0]));
+    const shown = await page.textContent('[data-p2d-compare-shown]').catch(() => null);
+    record(`K6a same mesh ${tag}`, chose && !!a && /Run 2 \(a\) against Run 1 \(b\)/.test(a.head) && a.show && !!linear && wall?.cells[3] === '' && !!symmetric && !!shown,
+      {chose, head: a?.head, left, wall, bar, shown});
+    await page.screenshot({path: join(out, `compare-${tag}.png`), fullPage: true});
+    // K6b: an edit after both runs: both are out of date, named in the panel
+    await typeAndApply(page, 'boundaries.left', LEFT, 'c0', '3 mm/s');
+    const b = await panel(page);
+    record(`K6b out of date ${tag}`, !!b && /Run 2/.test(b.stale) && /Run 1/.test(b.stale), {stale: b?.stale});
+    // K6c: a finer mesh, run 3, against run 1, and a cut line across the channel
+    await typeAndApply(page, 'element_size', '[data-flow-size]', 'element_size', '0.4 mm');
+    await runAndWait(page);
+    const chose3 = await chooseByKeys(page, '[data-p2d-compare]', '1');
+    await settle(page, 600);
+    await page.fill('[data-p2d-cut] [name="x0"]', '0'); await page.fill('[data-p2d-cut] [name="y0"]', '0.0013');
+    await page.fill('[data-p2d-cut] [name="x1"]', '0.02'); await page.fill('[data-p2d-cut] [name="y1"]', '0.0031');
+    await page.press('[data-p2d-cut] [name="y1"]', 'Enter'); await settle(page, 800);
+    const c = await panel(page);
+    record(`K6c other mesh ${tag}`, chose3 && !!c && /meshes differ/.test(c.mesh) && !c.show && c.chart && c.polylines >= 2, {chose3, mesh: c?.mesh, show: c?.show, polylines: c?.polylines});
+    // K6d: the conjugate chip at two heat sources
+    await page.selectOption('[data-p2d-type]', 'thermal.conjugate2d'); await settle(page, 1500);
+    await page.waitForSelector('[data-p2d-run]:not([disabled])', {timeout: 30000});
+    await runAndWait(page);
+    await typeAndApply(page, 'source.chip', '[data-cj-source="chip"]', 'source', '2e7 W/m^3');
+    await runAndWait(page);
+    const chose4 = await chooseByKeys(page, '[data-p2d-compare]', '1'); await settle(page, 600);
+    const d = {chose4, ...(await panel(page))};
+    record(`K6d conjugate ${tag}`, !!d && d.chose4 && /Run 2 \(a\) against Run 1 \(b\)/.test(d.head ?? '') && d.show, {d});
+    record(`no errors, no horizontal scroll ${tag}`, !seen.console.length && !seen.pageErrors.length && await noScroll(page), {console: seen.console, pageErrors: seen.pageErrors});
+    await page.close();
+  }
+} finally {
+  await browser.close();
+}
+await writeFile(join(out, 'report.json'), JSON.stringify(report, null, 1));
+process.exit(failed ? 1 : 0);
