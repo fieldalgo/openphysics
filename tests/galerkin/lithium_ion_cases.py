@@ -293,7 +293,9 @@ def rest_voltage(charge):
 
 
 def run(c=None, current=ONE_C, times=(0.0,), m=1, nr=5, **kw):
-    """One quiet solve (warnings recorded by the caller)."""
+    """One quiet solve (warnings recorded by the caller). The radial estimate is off unless asked for: it never changes
+    the solution, and the tests of the estimate turn it on."""
+    kw.setdefault("radial_error_estimate", False)
     return li.solve_constant_current_discharge(cell() if c is None else c, current_density=current,
                                                time=np.asarray(times, float), elements=level(m),
                                                radial_elements=nr, **kw)

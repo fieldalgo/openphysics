@@ -53,12 +53,12 @@ def reference(a, case, quantity):
     return x[2], np.abs(x[2] - r_fine), "raw finest"
 
 
-def run_case(current, lam=1.0, m=4, nr=20, step=5.0):
+def run_case(current, lam=1.0, m=4, nr=20, step=5.0, **kw):
     end = step * math.floor(0.95 * lc.USABLE / current / step)     # below the time the stoichiometries allow
     times = lc.graded(1e-3, 1.2, step, step, end)
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
-        r = lc.run(lc.cell(lam=lam), current, times, m, nr, lower_voltage_cut_off=lc.CUT_OFF)
+        r = lc.run(lc.cell(lam=lam), current, times, m, nr, lower_voltage_cut_off=lc.CUT_OFF, **kw)
     return r, [str(w.message) for w in caught]
 
 
@@ -71,8 +71,8 @@ def voltage_gap(r, a, case, value, unc):
 
 def test_v12_default_1c_discharge_against_pybamm(ref):
     a = ref.arrays
-    r, words = run_case(lc.ONE_C)
-    assert r.termination == "voltage cut-off" and not words        # V13 / A1-P4: no warning on this discharge
+    r, words = run_case(lc.ONE_C, radial_error_estimate=True)
+    assert r.termination == "voltage cut-off" and not words        # V13 / A1-P4 / radial R4: no warning here
     v, uv, rule_v = reference(a, "c1", "voltage")
     gap, unc = voltage_gap(r, a, "c1", v, uv)
     te, ute, rule_t = reference(a, "c1", "end_time")
