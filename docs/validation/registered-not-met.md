@@ -4561,6 +4561,14 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "the one missed was a frequency 10.4 % too low, whose cells were shorter than the limit"
   - **Next action:** not documented
   - **Impact:** Plates and shells (`mechanics.plate2d`, `mechanics.shell3d`): not established: "two were 11 and 14 % off"
+- **Item** ([Pressure on a thick curved shell](../packages/simcase/mechanics_shell.md#pressure-on-a-thick-curved-shell)): - **Registered, not met:** within 10 % after the factor (one was 11 % off); nobody told whose displacement and stress are both within 5 % (1 of 34 was).
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Plates and shells (`mechanics.plate2d`, `mechanics.shell3d`): not established: "one was 11 % off"
+- **Item** ([The stress under a point force](../packages/simcase/mechanics_shell.md#the-stress-under-a-point-force)): - **Registered, not met:** the named step within 20 % of the measured one for 80 % of those told. It was 32 of 42: where another place has the largest stress at first, less is added. An earlier rule missed 7 of 45, whose largest stress was elsewhere on the first grid; it was changed after that.
+  - **Cause:** "where another place has the largest stress at first, less is added"
+  - **Next action:** not documented
+  - **Impact:** Plates and shells (`mechanics.plate2d`, `mechanics.shell3d`): not established: "It was 32 of 42"
 - **Item** ([Validation](../packages/simcase/mechanics_shell.md#validation)): D3; Check: T1 and T2 of [the table](../packages/simcase/mechanics_shell.md#the-plates-grid), alternating; Criterion: 5e-3 at 64 cells, order ≥ 1.8; Measured: 3.3e-4 and 2.0e-3; T1 1.94 to 2.00; T2 1.89 and 1.95 from 16 cells on. **Registered, not met: order 1.75 for T2 from 8 to 16 cells.** The coarsest grid is not in the asymptotic range yet: the order rises with each refinement, and the default grid does the same (1.80, 1.91, 1.95)
   - **Cause:** "The coarsest grid is not in the asymptotic range yet"
   - **Next action:** not documented

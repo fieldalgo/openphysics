@@ -134,10 +134,15 @@ def rounding_floor(mesh, inputs: dict) -> float:
 
 def largest_von_mises(solved, thickness: float) -> float:
     """The largest von Mises stress (Pa) at the facet centroids on the two faces of an isotropic section, from N and M."""
+    return float(von_mises(solved, thickness).max())
+
+
+def von_mises(solved, thickness: float) -> np.ndarray:
+    """(T,) the larger one of the two faces of every facet."""
     m = 6 * np.asarray(solved.moment_per_width) / thickness**2
     n = np.asarray(getattr(solved, "membrane_force_per_width", np.zeros_like(m))) / thickness
     s = np.concatenate([n + m, n - m])
-    return float(np.sqrt((s[:, 0]**2 - s[:, 0] * s[:, 1] + s[:, 1]**2 + 3 * s[:, 2]**2).max()))
+    return np.sqrt(s[:, 0]**2 - s[:, 0] * s[:, 1] + s[:, 1]**2 + 3 * s[:, 2]**2).reshape(2, -1).max(axis=0)
 
 
 # ----------------------------------------------------------------------------- the second grid

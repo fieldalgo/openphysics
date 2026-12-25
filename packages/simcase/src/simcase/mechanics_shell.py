@@ -22,12 +22,13 @@ whose plies name ``materials`` records (isotropic, or ``orthotropic``). See
 
 from __future__ import annotations
 
+import math
 import time
 
 import numpy as np
 
 from . import _layer_shear_check, _plate_mesh_check, _shell_mesh_check, mechanics_laminate, mechanics_mesh_check, views
-from .diagnostics import Diagnostic, DocumentError
+from .diagnostics import Diagnostic, DocumentError, report_late
 from .registry import PhysicsKind, register
 
 PLATE = "mechanics.plate2d"
@@ -42,6 +43,10 @@ PLATE_SUPPORTS = ("clamped", "simply_supported", "simply_supported_soft")
 OTHER_WORDS = {"pinned": 'write "simply_supported": the side is held up and may turn',
                "fixed": 'write "clamped": the side is held up and may not turn',
                "free": "leave the side out of supports: a side without a name is free"}
+#: thickness over radius from which a shell's pressure is told to act on the middle surface, and from which it is no shell any more
+THICK_SHELL, BODY_SHELL = 0.1, 0.4
+#: halvings of the cells within which the stress at a point force is to pass the largest one, to be told
+FINER_STEPS = 2
 MEMBRANE_SUPPORTS = ("fixed", "normal", "tangential")
 SHELL_COMPONENTS = ("ux", "uy", "uz", "rx", "ry", "rz")
 ROTATIONS = SHELL_COMPONENTS[3:]
@@ -708,6 +713,65 @@ def _note_thick(doc, p, path, kw):
             "of per cent. Check thickness and geometry.length_unit; a body this thick is a 3D one (mechanics.elasticity3d)"))
 
 
+def note_thick_shell(doc, p, path, kw):
+    """``W-SHELL-THICK``: the pressure of a shell acts on its middle surface, and the face it is really on is smaller inside and larger
+    outside. The displacement follows the load; the stresses of thin shell theory are too low besides, by up to about h/R."""
+    pressure, surface = float(kw.get("gauge_pressure", 0.0)), p["surface"]
+    if surface["type"] == "plane" or pressure == 0.0:
+        return
+    ratio = float(kw["thickness"] if "thickness" in kw else sum(ply.thickness for ply in kw["layers"])) / float(surface["radius"])
+    if ratio <= THICK_SHELL:
+        return
+    face = (1.0 + math.copysign(0.5, pressure) * ratio) ** (2 if surface["type"] == "sphere" else 1)
+    where = "outer" if pressure > 0.0 else "inner"
+    words = (f"the thickness is {ratio:.2g} of the radius, and the pressure acts on the middle surface, not on the {where} face, whose "
+             f"area is {face:.3g} times as large: ")
+    if doc.data["physics"][path.split(".")[1]]["type"] == SHELL:
+        words += (f"multiply the displacement by {face:.3g}, but not the stresses, which are too low in a thick shell, by up to about "
+                  f"{100 * ratio:.0f} %, the unsafe side")
+        body = "mechanics.elasticity3d"
+    else:
+        words += f"divide the load factor by {face:.3g}"
+        body = "mechanics.buckling3d"
+    if ratio > BODY_SHELL:
+        words += f". It is too thick for a shell: solve it as a body, with {body}"
+    report_late(doc, Diagnostic("W-SHELL-THICK", path, words))
+
+
+def _note_point_stress(doc, path, mesh, solved, kw, failure):
+    """``W-POINT-STRESS``: the largest stress, or the lowest reserve factor, is at a point force, or is after two halvings of the cells. It
+    is P (1 + nu)/(4 pi) ln(1/r) near the force, so that every halving of the cells adds the same to the stress of the faces."""
+    forces = kw.get("force") or {}
+    if not forces or ("layers" in kw and failure is None):
+        return
+    triangles = np.asarray(mesh.triangles)
+    if failure is not None:
+        if not any(v in forces for v in triangles[failure.worst]):
+            return
+        words = "the lowest reserve factor is at a point force, where the stress has no upper limit: it falls with every finer mesh"
+    else:
+        thickness, points = float(kw["thickness"]), np.asarray(mesh.nodes, dtype=float)
+        stress = mechanics_mesh_check.von_mises(solved, thickness)
+        most, found = float(stress.max()), []
+        for vertex, force in forces.items():
+            around = np.flatnonzero((triangles == vertex).any(axis=1))
+            force = np.atleast_1d(np.asarray(force, dtype=float))
+            if len(force) == 3:
+                a, b, c = points[triangles[around]].transpose(1, 0, 2)
+                normal = np.cross(b - a, c - a).sum(axis=0)
+                force = force @ normal / np.linalg.norm(normal)
+            step = 1.5 * (1.0 + float(kw["poisson_ratio"])) * math.log(2.0) / math.pi * abs(float(np.sum(force))) / thickness**2
+            found.append((float(stress[around].max()) + FINER_STEPS * step, step, float(stress[around].max())))
+        ahead, step, here = max(found)
+        if step == 0.0 or ahead <= most:
+            return
+        words = ("the largest stress is at a point force" if here >= most else
+                 f"the stress at a point force is {here:.3g} Pa here and is the largest on a finer grid") + (
+                     f", where it has no upper limit: every halving of the cells adds about {step:.3g} Pa")
+    report_late(doc, Diagnostic("W-POINT-STRESS", f"{path}.point_forces", words + ". The value belongs to the grid and is no strength; "
+                                "spread the force over the area that it really acts on, as a body, with mechanics.elasticity3d"))
+
+
 def _membrane_stiffness(kw):
     """A (3, 3) N/m, in the order xx, yy, xy, of the section in the solver's arguments."""
     if "layers" in kw:
@@ -798,6 +862,9 @@ def run_shell(doc, verbose=True):
 
         _plate_mesh_check.after_solve(doc, *_plate_mesh_check.as_plate(mesh, solved, kw), written_as_plate, MAX_TRIANGLES,
                                       _plate_mesh_check.MOST_SHELL)
+    if kind == SHELL:
+        note_thick_shell(doc, p, path, kw)
+    _note_point_stress(doc, path, mesh, solved, kw, failure)
     check = _mesh_check(doc, mesh, solved, kw)
     result = ShellRunResult(doc, mesh, solved, function, kw, {"mesh": t_mesh, "solve": t_solve}, failure, check)
     if kind == SHELL and check is None:
