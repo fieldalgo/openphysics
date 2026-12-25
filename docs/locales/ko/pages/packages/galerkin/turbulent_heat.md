@@ -46,6 +46,30 @@ inward_heat_flux=None, convection=None, element_order=2, stabilization="supg")`
 - `TurbulentHeatResolutionWarning`: 유동의 첫 벽 꼭짓점이 y⁺ = 1보다 위일 때. 벽은 모형으로 대신하지 않고 해상하며,
   열 벽 함수는 없습니다.
 
+## 예
+
+호출을 보이기 위한 작은 수로입니다(벽이 너무 성겨서 풀이가 그렇게 알립니다).
+
+```python
+import numpy as np
+from galerkin.mesh import rectangle_mesh
+from galerkin.rans import solve_rans_spalart_allmaras_2d
+from galerkin.turbulent_heat import solve_turbulent_heat_2d
+
+nu, rho, cp, pr = 1e-4, 1.0, 1.0, 0.71
+mesh = rectangle_mesh(4.0, 1.0, 16, 8)                       # 벽 "bottom"과 "top", 입구 "left"
+flow = solve_rans_spalart_allmaras_2d(
+    mesh, mass_density=rho, dynamic_viscosity=rho * nu, wall_tags=("bottom", "top"),
+    prescribed_velocity={"left": lambda x, y: np.stack([6 * y * (1 - y), 0 * y], axis=-1)},
+    prescribed_spalart_allmaras_working_variable={"left": lambda x, y: 30 * nu * 4 * y * (1 - y)},
+    initial_velocity=(1.0, 0.0))
+heat = solve_turbulent_heat_2d(
+    mesh, flow=flow, thermal_conductivity=rho * cp * nu / pr, volumetric_heat_capacity=rho * cp,
+    specific_heat_capacity=cp, dynamic_viscosity=rho * nu, turbulent_prandtl_number=0.85,
+    prescribed_temperature={"left": 300.0, "bottom": 310.0, "top": 310.0})
+print(heat.largest_wall_y_plus)            # 여기서는 43.9: 이 성긴 메시는 벽이 해상되지 않았다고 경고합니다
+```
+
 ## 결과
 
 `TurbulentHeatResult`는 `ConjugateHeatResult`의 모든 필드(온도, 열량 항등식, 엔탈피 흐름)를 가지고, 그 밖에 다음을
@@ -185,6 +209,15 @@ Gnielinski보다 16 % 높습니다. C1과 C3은 기준이 없습니다. 그 Reyn
 ## 한계
 
 - **실험적:** 쓰는 난류 유동이 검증되지 않았고([RANS](rans.md) 참고), 호출마다 경고합니다.
+- **벽 해상:** 유동의 첫 벽 꼭짓점은 y⁺ ≤ 1에 있어야 합니다. 그보다 위이면 `TurbulentHeatResolutionWarning`이 가장 큰 y⁺
+  (`largest_wall_y_plus`)와 함께 알립니다. 2026-12-25까지는 이 경고가 나오지 않았습니다. Re_Dh 30,000의 수로에서 Nusselt 수는
+  y⁺ 2와 15에서 1 % 안이었지만 y⁺ 29에서 8 %, y⁺ 36에서 65 % 높았습니다(Pr 0.71. Pr 7에서는 +132, +435 %. 검토에서 잼). Pr 7에서 등록 검사는
+  첫 꼭짓점 y⁺ 0.37에서 충족했습니다.
+- **확인한 레이놀즈 수:** 난류 평판 Re_L = 5e6(등록 평판)과 2e6(처음 돌린 평판, 모든 기준 충족)까지입니다. Re_L = 4e7에서는 가장
+  고운 메시(판 끝 벽 셀의 가로세로비 약 2.4e5)의 RANS 유동이 400걸음 안에 수렴하지 않았습니다. 그 범위의 사용자는 유동
+  풀이에서 `RansConvergenceError`를 받고 온도는 얻지 못합니다. 5e6을 넘는 곳은 검증되지 않았습니다.
+- **온도:** 방정식에는 차이만 들어가므로 °C로 돌리면 켈빈 결과에서 273.15를 뺀 값이 나옵니다(5e-13 안). 음수 값도 그대로
+  받습니다.
 - **메시:** 가로세로비가 1e4 단위이고 첫 꼭짓점이 y⁺ = 1보다 훨씬 아래인 벽 셀에서는 마찰과 열전달이 3–7 % 높게
   나올 수 있습니다. 원인은 아직 밝히지 못했습니다.
 - **벽 열유속:** 온도를 지정하지 않은 경계에서 끝나는 가열 벽의 마지막 세 셀에서는 읽지 마십시오(P1, P2 모두). 결과가 그 값들을
