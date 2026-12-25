@@ -3037,6 +3037,21 @@ count says its factorization is cheap and fits.
   281 and 106 (248 and 67), CTC-03 at D/6 815 and 127 (754 and 62). Every saved field of every interval is the same
   to the bit, CTC-03's 16 solves answered to go on included (their iteration was not accepted and the same
   factorization followed), and the peak is unchanged (1.51, 1.53 and 1.76 GB): the factorization was already kept.
+- **A coupled loop.** A coupled thermoelastic run's loop (`coupling.thermoelastic`, E without a table) solves the
+  same matrix at every iterate of every interval, so its question is asked at the first iteration of each solve
+  (`cad_fill.LOOP_PAUSE_AT`) and answers to factor wherever the counted factorization fits beside what the run holds,
+  whether or not the iteration is foreseen to converge; the work budget is not weighed. Factored once, the
+  factorization is kept for every later solve. A factorization that does not fit, a count stopped or failed and a
+  platform without a reading of resident memory iterate as before. Not changed: a run that factors today (the same
+  bits), a table of E (a new operator per solve, asked as a structure is), a thermo-structural study solved once, the
+  memory estimate, the refusals and the run's time limit. **A loop whose iteration converged today now has the
+  factorization's answers**, within the iteration's tolerance, and **holds more memory**. Measured, one run at a time,
+  today and with the loop's question (run s, structure s, peak MB, largest change of temperature, displacement and
+  stress over the field's largest value): a 100 mm steel cube at D/40 (65,543 tetrahedra) 140 and 30, 130 and 21,
+  532 and 715, 2.4 × 10⁻¹⁴, 2.1 × 10⁻¹⁴ and 8.7 × 10⁻¹⁴; at D/60 (209,041) 837 and 98, 809 and 73, 1,253 and 2,464,
+  2.4 × 10⁻¹⁴, 2.0 × 10⁻¹⁴ and 1.1 × 10⁻¹³; NIST FTC-11 AP242 at D/20 (93,082) 56 and 27, 40 and 11, 714 and 729,
+  temperatures unchanged, 4.7 × 10⁻¹⁵ and 1.0 × 10⁻¹⁵. The cube at D/60 counted 7.3 GB beside 0.75 GB held, against
+  the 8 GB limit, and 145,000 multiplications per matrix entry, twice the budget a single solve weighs.
 - **Measured.** Thermo-structural studies at D/20, one run at a time, the structure's seconds today and with the
   question: NIST FTC-07 712 and 30, STC-07 321 and 32, CTC-03 36 and 14, CTC-05 52 and 14; FTC-11 is asked and goes on
   (3.3 s both). The whole runs took 109, 130, 37, 43 and 17 s, each within its estimate. The run held 0.4 to 0.7 GB

@@ -615,6 +615,8 @@ class _Elastic:
         # serves every solve of the run (its results are those of solve_linear_elastic3d, to the bit)
         self.fixed_operator = not any(study_runs.is_table(s["bodies"][b]["E"]) for b in bodies)
         self._operator, self._pause = None, None
+        # a coupled loop (_solve_thermoelastic) asks its fixed operator the loop's question (cad_fill.order1_pause)
+        self.loop = False
         self.prescribed, self.owner = {}, {}
         for sup in s["supports"]:
             for face, components in sup["faces"].items():
@@ -740,12 +742,15 @@ class _Elastic:
 
     def _operator_for(self, young):
         """The run's ``simcase.LinearElastic3D``, built at its first thermal solve with ``young``. Once it keeps a
-        factorization, every later solve of the run uses it at once (``reuse_factorization``)."""
+        factorization, every later solve of the run uses it at once (``reuse_factorization``). In a coupled loop
+        (``loop``) it is asked the loop's question, at its first iteration, wherever the factorization fits."""
         if self._operator is None:
             from simcase import LinearElastic3D
+            pause = self.pause()
             self._operator = LinearElastic3D(self.mesh.galerkin, self.prescribed, young, self.nu,
                                              traction=self.traction, preconditioner=self.preconditioner,
-                                             first_pause=self.pause(), reuse_factorization=True, **self.body)
+                                             first_pause=pause[1].loop if self.loop else pause,
+                                             reuse_factorization=True, **self.body)
         return self._operator
 
 
@@ -1205,6 +1210,7 @@ def _solve_thermoelastic(mesh, inputs, heat_inputs, el, report, meshes=None, who
     # the structure is solved at every iterate: where the diagonal does not converge, one kept factorization costs less
     # than AMG each time
     el.preconditioner = "diagonal"
+    el.loop = True
     from simcase import (CapacityError, CouplingError, TableRangeError, solve_transient_heat3d,
                          solve_transient_thermoelastic3d_coupled)
     from . import cad_transfer
