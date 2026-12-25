@@ -140,6 +140,7 @@ Mechanics is linear and small-strain; heat-to-mechanics is one-way, with no mech
 - [Two-dimensional variably saturated flow in soils (Richards equation)](../packages/galerkin/richards.md) (van Genuchten and Gardner soils, seepage faces; as a document: [`flow.richards2d`](../packages/simcase/richards2d.md))
 - [Two-dimensional steady Navier–Stokes flow](../packages/galerkin/navier_stokes.md); as a document: [`flow.navier_stokes2d`](../packages/simcase/flow2d.md#navierstokes-flownavier_stokes2d)
 - [Two-dimensional RANS with the Spalart–Allmaras model](../packages/galerkin/rans.md) (experimental: the turbulent flat plate converges, but its c_f is not yet grid-converged within the registered 2 %)
+- [Two-dimensional RANS with Menter's k-omega SST model](../packages/galerkin/rans_sst.md) (experimental)
 - [Two-dimensional steady natural convection (Boussinesq)](../packages/galerkin/buoyant_flow.md) (laminar; flow and heat solved together in fluid and solid regions)
 - [Two-dimensional transient natural convection (Boussinesq)](../packages/galerkin/transient_buoyant_flow.md) (laminar; BDF2 in time, restarts that continue BDF2)
 - [Steady two-dimensional fluid–structure interaction](../packages/galerkin/fsi.md) (a St. Venant–Kirchhoff solid in a laminar flow; steady only)

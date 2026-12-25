@@ -1,0 +1,18 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/galerkin/test_rans_sst_solver.py": 192.0,
+   "tests/galerkin/test_rans_sst_terms.py": 1.7
+  }
+ },
+ "slow_tests": {
+  "tests": {
+   "tests/galerkin/test_rans_sst_solver.py::test_manufactured_solutions_converge[a-16-32]": 39.6,
+   "tests/galerkin/test_rans_sst_solver.py::test_manufactured_solutions_converge[b-16-32]": 44.6,
+   "tests/galerkin/test_rans_sst_solver.py::test_manufactured_solutions_converge[w-16-32]": 42.7
+  },
+  "other_tests_seconds": {
+   "tests/galerkin/test_rans_sst_solver.py": 65.0
+  }
+ }
+}

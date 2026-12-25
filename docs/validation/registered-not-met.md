@@ -2245,6 +2245,21 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "These checks were judged again by the second stage, above."
   - **Impact:** 2D RANS with the Spalart–Allmaras model: not established: "between 0.1 and 0.9 δ99"
 
+### [rans_sst.md](../packages/galerkin/rans_sst.md)
+
+- **Item** ([Validation](../packages/galerkin/rans_sst.md#validation)): Check: C1 and C2, channel strip open at both ends, Re_τ 1000 and 5200, n = 64: bulk and centre velocity and largest k against 1D; Registered bound: 0.3 %; Measured: Re_τ 1000: +0.65 % or +2.20 % by the direction of the diagonals; Re_τ 5200: n = 16 did not converge; Verdict: registered, not met
+  - **Cause:** "the registered strip gives no profile where the flow enters, so its answer is not determined"
+  - **Next action:** "no further step is planned"
+  - **Impact:** 2D RANS with the k-omega SST model: not established: "channel strip open at both ends"
+- **Item** ([Validation](../packages/galerkin/rans_sst.md#validation)): Check: U2, P1 in units × 10^±3; Registered bound: same steps; 1e-8; Measured: mass within 7.6e-9 in 56 steps; length and time up to 3.0e-6 in 56 to 65 steps for 56 (with the step control before the last supplement); Verdict: registered, not met
+  - **Cause:** "the iteration takes another path in units that"
+  - **Next action:** "Next step: register P1 with a residual of 1e-11"
+  - **Impact:** 2D RANS with the k-omega SST model: not established: "P1 in units × 10^±3"
+- **Item** ([Validation](../packages/galerkin/rans_sst.md#validation)): Check: T6, P3: no negative c_f; smallest k over the largest; Registered bound: ≥ −1e-3; Measured: no negative c_f; −6.4e-3 at the outer edge of the layer (P1 −0.13, P2 −1.2e-2); Verdict: registered, not met
+  - **Cause:** "the P2 field of k undershoots at the sharp outer edge of the layer"
+  - **Next action:** "Next step: register a transport scheme for k that keeps it positive"
+  - **Impact:** 2D RANS with the k-omega SST model: not established: "smallest k over the largest"
+
 ### [ray_tracing.md](../packages/galerkin/ray_tracing.md)
 
 - **Item** ([Validation](../packages/galerkin/ray_tracing.md#validation)): Check: G6 layered index: n sin θ kept; Criterion: 1e-11; Measured: rms 3.0e-6 to 5.0e-5 for steps of 0.01 to 0.04 m: registered, not met

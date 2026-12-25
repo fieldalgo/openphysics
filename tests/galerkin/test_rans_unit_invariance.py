@@ -38,7 +38,7 @@ import numpy as np
 import pytest
 
 import rans_cases as rc
-from galerkin import rans as gr
+from galerkin import _rans_common
 from galerkin.rans import solve_rans_spalart_allmaras_2d
 
 NU = 2e-7
@@ -123,7 +123,7 @@ def m1(density):
 def test_u0_penalty_momentum_rows_scale_with_density():
     mesh = rc.plate_mesh(1)
     def problem(rho):
-        return gr._Problem(mesh, rho, rho * NU, {"inflow": (1.0, 0.0)}, {"inflow": 3 * NU}, ("plate",),
+        return _rans_common.RansProblem(mesh, rho, rho * NU, {"inflow": (1.0, 0.0)}, {"inflow": 3 * NU}, ("plate",),
                            None, None, None)
     one, eight = problem(1.0), problem(8.0)
     rng = np.random.default_rng(0)

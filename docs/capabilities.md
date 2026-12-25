@@ -150,6 +150,7 @@ Studio runs those documents. The last column links the page that holds its valid
 | Non-Newtonian flow | 2D | steady | nonlinear | `non_newtonian` | Python only | no | [page](packages/galerkin/non_newtonian.md#validation) |
 | Viscoelastic flow (Oldroyd-B, Giesekus) | 2D | steady | nonlinear | `viscoelastic_flow2d` | Python only | no | [page](packages/galerkin/viscoelastic_flow2d.md#validation) |
 | Turbulence (RANS, Spalart-Allmaras) (experimental) | 2D | steady | nonlinear | `rans` | Python only | no | [page](packages/galerkin/rans.md#validation) |
+| Turbulence (RANS, k-omega SST) (experimental) | 2D | steady | nonlinear | `rans_sst` | Python only | no | [page](packages/galerkin/rans_sst.md#validation) |
 | Two-phase flow with surface tension (level set) | 2D | transient | nonlinear | `level_set` | Python only | no | [page](packages/galerkin/level_set.md#validation) |
 | Darcy flow in porous media | 2D | steady, transient | linear | `porous_flow` | `flow.darcy2d`, `flow.darcy_transient2d` | yes | [page](packages/simcase/porous2d.md#validation) |
 | Variably saturated flow in soils (Richards equation) | 2D | steady, transient | nonlinear | `richards` | `flow.richards2d` | no | [page](packages/galerkin/richards.md#validation) |
