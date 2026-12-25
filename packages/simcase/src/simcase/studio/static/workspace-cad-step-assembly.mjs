@@ -38,7 +38,12 @@ const colourOf=c=>Array.isArray(c)&&c.length===3&&c.every(x=>Number.isFinite(x)&
  * `assembly_size` {reason, instances, instance_limit, part_definitions, part_definition_limit}; CAD_SIZE {bytes,
  * limit} for a document over 128 KiB without the file's text.
  */
-export function buildStepAssembly(fileName,text,listed){
+/**
+ * The part definitions, instances and fixed constraints of section 4.2.2 for the file `fileName` and its listing, the
+ * imports naming `file` and every ID made by `take(prefix)`: {unit, name, parts, instances, constraints}. The placement
+ * refusal always; the assembly limits unless `checkLimits` is false (an add to an assembly counts after the add).
+ */
+export function stepAssemblyPieces(fileName,listed,{file,take,checkLimits=true}){
  if(!offersAssembly(listed))throw new CadDocumentError('CAD_SCHEMA','','The file has no assembly tree; import its solids into a part.');
  const {products,occurrences}=listed.tree,solids=Array.isArray(listed.solids)?listed.solids:[];
  const bad=occurrences.find(o=>o.placement===null||o.placement===undefined);
@@ -54,7 +59,7 @@ export function buildStepAssembly(fileName,text,listed){
   ...outside.map(s=>({item:s.item,occurrence:[]}))];
  const instanced=occurrences.filter(o=>below.has(o.product));
  const partCount=shared.length+(fileItems.length?1:0),instanceCount=instanced.length+(fileItems.length?1:0);
- if(instanceCount>STEP_ASSEMBLY_LIMITS.instances||partCount>STEP_ASSEMBLY_LIMITS.part_definitions)
+ if(checkLimits&&(instanceCount>STEP_ASSEMBLY_LIMITS.instances||partCount>STEP_ASSEMBLY_LIMITS.part_definitions))
   throw new CadDocumentError('CAD_IMPORT','',`The file places ${instanceCount} instances of ${partCount} parts, over the assembly limits.`,
    {reason:'assembly_size',instances:instanceCount,instance_limit:STEP_ASSEMBLY_LIMITS.instances,
     part_definitions:partCount,part_definition_limit:STEP_ASSEMBLY_LIMITS.part_definitions});
@@ -64,8 +69,6 @@ export function buildStepAssembly(fileName,text,listed){
  const perUnit=CAD_UNITS[unit];
  const solidAt=(item,occurrence)=>solids.find(s=>s.item===item&&sameOccurrence(s.occurrence??[],occurrence))??null;
  const solidName=s=>{for(const n of [s?.name,Array.isArray(s?.names)?s.names.at(-1):null]){const c=cut(n);if(c)return c;}return null;};
- let next=1;const take=prefix=>`${prefix}${next++}`;
- const {bytes,sha256}=fileDigest(text),file=take('file');
  // one part definition's commands: an import per item, its name only where the solid's differs from the part's
  const partOf=(name,items,unplaced)=>{
   let n=1;const commands=[];
@@ -111,6 +114,16 @@ export function buildStepAssembly(fileName,text,listed){
   }
   instance(partIds.get(k),name,placement,{file,occurrence:[...o.occurrence]});
  }
+ return {unit,parts,instances,constraints,name:fileStem(fileName)};
+}
+
+/**
+ * The document of section 4.2.2 from a STEP file (its pieces: stepAssemblyPieces).
+ */
+export function buildStepAssembly(fileName,text,listed){
+ let next=1;const take=prefix=>`${prefix}${next++}`;
+ const {bytes,sha256}=fileDigest(text),file=take('file');
+ const {unit,parts,instances,constraints}=stepAssemblyPieces(fileName,listed,{file,take});
  const doc={format:'openphysics-cad',version:CAD_STEP_ASSEMBLY_SINCE,kind:'assembly',name:fileStem(fileName),unit,next_id:next,
   files:[{id:file,name:fileName,sha256,bytes,text}],parts:parts.map(p=>({id:p.id,name:p.name,next_id:p.next_id,files:p.files,workplanes:p.workplanes,commands:p.commands})),
   instances,constraints,materials:[],bodies:[],interfaces:[],conditions:[],studies:[]};
