@@ -3162,6 +3162,13 @@ box, two parts alone):
   run only: a `thermo_structural` study's own heat keeps `steady_heat_p2`, so that no other run's refusal changes. It
   was measured up to 757,690 tetrahedra; once built, a model near the element limit is measured and added here, and it
   must stay at most 0.90 of its estimate. A factorization, where section 28.3 allows one, is guarded by its own bound.
+- **Before meshing.** The run solves once on one mesh, so before meshing its memory is taken at 1.2 times the count
+  (`cad_limits.HEAT_RUN_ORDER2_MEMORY_FACTOR`, as a first-order structure solved once is), not at version 12's 1.86. The
+  line then reaches the default 8,192 MB at about 995,000 counted tetrahedra, above the heat run's element limit, so it
+  stops none of those before meshing: NIST FTC-06 rd in its box with the air at 4.6 mm counts 740,270, estimated 6,142 MB
+  (9,416 MB at 1.86, which 8,192 MB refused), meshed 885,915 and peaked at 5,091 MB. After meshing the memory is taken at
+  the mesh's own count, as before (`CAD_RESULT_LIMIT` `memory`). An air box can mesh 1.05 to 2.7 times its count, so
+  under a smaller memory limit a run that passes before meshing can still be refused once meshed.
 - **Time.** Without PyAMG, up to 0.75 s per 1000 tetrahedra (0.07 to 0.72 measured: the conditioning, not the
   size, sets it); with PyAMG about three times faster (0.13 to 0.26, four runs). Order 2 takes 4.7 to 19 times the
   order 1 solve with the diagonal, 4.5 to 6.5 times with AMG.
