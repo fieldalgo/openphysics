@@ -1234,10 +1234,12 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # E-MESH-FILE, E-MESH-UNJOINED and W-MESH-UNJOINED of geometry.mesh_file: 339, 61 and 232 until then.
     # W-LOAD-ON-SUPPORT of mechanics.shell_buckling3d (an edge force on a component that its support holds): 166 until then.
     # I-SELECTION-EMPTY (what an optional selection lets match nothing): 281 and 37 until then.
-    assert len(codes) == 382
+    # I-TIME-STEP-NO-VERDICT and I-TIME-STEP-CHECK-OFF of the phase-change kinds' time-step check: 343 and 46 until
+    # then.
+    assert len(codes) == 384
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 66
     assert sum(1 for c in codes.values() if c["severity"] == "warning") == 263
-    assert sum(1 for c in codes.values() if c["severity"] == "info") == 53
+    assert sum(1 for c in codes.values() if c["severity"] == "info") == 55
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
         assert c["en"] and c["ko"]
