@@ -92,6 +92,9 @@ class Run:
         self.unconfirmed = None                                 # cad_stage7c.md section 1.6
         self.reuse = True                                       # cad_stage7d2.md section 6: False, a full recompute
 
+    def out_of_time(self):
+        return time.monotonic() - self.started >= TIME_LIMIT_S
+
     def view(self):
         with self.lock:
             if self.status == "running":
@@ -329,8 +332,8 @@ class CadRuns:
         if run.cancelled:
             return None, _refused("CAD_RUN_CANCELLED", "Run cancelled; nothing kept.")
         if answer is None:
-            if time.monotonic() - run.started >= TIME_LIMIT_S:
-                return None, _refused("CAD_RUN_TIMEOUT", "The study run exceeded its time limit.")
+            if run.out_of_time():
+                return None, cad_mesh.run_timeout()
             errors.seek(0)
             stderr = errors.read()
             failure = cad_memory.child_failure(proc.returncode, stderr, cad_limits.limit_mb())

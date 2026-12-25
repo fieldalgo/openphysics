@@ -1,0 +1,15 @@
+{
+ "cad_worker_files": {
+  "files_that_only_name_it": [
+   "tests/simcase/test_studio_cad_face_count.py"
+  ]
+ },
+ "durations": {
+  "longest_test": {
+   "tests/simcase/test_studio_cad_face_count.py": 6.0
+  },
+  "seconds": {
+   "tests/simcase/test_studio_cad_face_count.py": 16.0
+  }
+ }
+}

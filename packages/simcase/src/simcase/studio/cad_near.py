@@ -73,6 +73,9 @@ class _Boxes:
             along = np.take_along_axis(at, axis[:, None, None], axis=2)[..., 0]
             order = np.take_along_axis(groups, np.argsort(along, axis=1, kind="stable"), axis=1).reshape(-1)
         self.order = order
+        # every triangle's one place in ``order``
+        self.last = np.zeros(len(order), dtype=bool)
+        self.last[np.unique(order, return_index=True)[1]] = True
         leaves = tri[order].reshape(1 << depth, -1, tri.shape[2])
         boxes = [(leaves.min(axis=1), leaves.max(axis=1))]
         while len(boxes[0][0]) > 1:
@@ -80,9 +83,9 @@ class _Boxes:
             boxes.insert(0, (np.minimum(low[::2], low[1::2]), np.maximum(high[::2], high[1::2])))
         self.levels = [[[v.copy() for v in side.T] for side in pair] for pair in boxes]
 
-    def pairs(self, count, keep):
+    def pairs(self, count, keep, once=False):
         """The (point, triangle) pairs that ``keep(level, point, box)`` leaves on every level, for ``count`` points, in
-        pieces of at most PAIRS."""
+        pieces of at most PAIRS; ``once``: no pair again for a triangle repeated in ``order``."""
         todo = [(0, np.arange(count), np.zeros(count, dtype=np.int64))]
         while todo:
             level, point, box = todo.pop()
@@ -92,11 +95,24 @@ class _Boxes:
             kept = keep(level, point, box)
             point, box = point[kept], box[kept]
             if level == len(self.levels) - 1:
+                if once:
+                    kept = self.last[box]
+                    point, box = point[kept], box[kept]
                 yield point, self.order[box]
                 continue
             point, box = np.repeat(point, 2), np.repeat(2 * box, 2)
             box[1::2] += 1
             todo.append((level + 1, point, box))
+
+
+def _growth(tri):
+    """The longest side of each triangle and how the rounding of its computed distance grows with the square of a point's
+    distance (``Nearest``): inf where its area is itself rounding, which counts as none."""
+    side = np.sqrt(((tri - np.roll(tri, 1, axis=1)) ** 2).sum(-1)).max(axis=1)
+    area2 = (np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]) ** 2).sum(-1)
+    flat = area2 <= (ROUNDINGS * EPS * side * (side + np.abs(tri).max(axis=(1, 2)))) ** 2
+    with np.errstate(divide="ignore", invalid="ignore"):
+        return side, np.where(flat, np.inf, side ** 3 / area2)
 
 
 class Nearest:
@@ -115,13 +131,7 @@ class Nearest:
         self.corners = [[tri[:, k, i].copy() for i in range(3)] for k in range(3)]
         self.boxes = _Boxes(tri)
         self.near = cKDTree(np.concatenate([tri.mean(axis=1), tri.reshape(-1, 3)]))      # a first triangle for a point
-        side = np.sqrt(((tri - np.roll(tri, 1, axis=1)) ** 2).sum(-1)).max(axis=1)
-        area2 = (np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]) ** 2).sum(-1)
-        # an area that is itself rounding counts as none
-        flat = area2 <= (ROUNDINGS * EPS * side * (side + np.abs(tri).max(axis=(1, 2)))) ** 2
-        with np.errstate(divide="ignore", invalid="ignore"):
-            growth = np.where(flat, np.inf, side ** 3 / area2)[self.boxes.order]
-        self.growth = [growth]
+        self.growth = [_growth(tri)[1][self.boxes.order]]
         while len(self.growth[0]) > 1:
             self.growth.insert(0, np.maximum(self.growth[0][::2], self.growth[0][1::2]))
         self.reach = float(np.abs(tri).max())
@@ -157,8 +167,68 @@ class Nearest:
         return distances([p[point] for p in x], *([v[triangle] for v in corner] for corner in self.corners))
 
 
+def _rows(count, wanted):
+    """Of lists laid end to end, ``count`` long each, the places of the members of the lists ``wanted``, in that order."""
+    first, count = (np.cumsum(count) - count)[wanted], count[wanted]
+    return np.repeat(first - (np.cumsum(count) - count), count) + np.arange(int(count.sum()))
+
+
+class Lists:
+    """For each cube of a block, the triangles that it still has to do with: ``count`` of each and ``triangle``, one
+    cube's after another's."""
+
+    def __init__(self, count, triangle):
+        self.count, self.triangle = count, triangle
+
+    def owner(self):
+        return np.repeat(np.arange(len(self.count)), self.count)
+
+    def where(self, kept):
+        """The lists with the members ``kept`` (a mask) only."""
+        return Lists(np.bincount(self.owner()[kept], minlength=len(self.count)), self.triangle[kept])
+
+    def of(self, cubes):
+        """The lists of ``cubes``, their numbers in increasing or any order, one of them often enough for its parts."""
+        return Lists(self.count[cubes], self.triangle[_rows(self.count, cubes)])
+
+
+class Field:
+    """min over the triangles ``tri`` (m, 3, 3) of (``size`` + distance / 2) at points of cubes, the same double as from
+    ``distances`` to every triangle, where a cube hands the triangles that can give the least in it down to its parts."""
+
+    def __init__(self, tri, size):
+        self.size, self.corners = size, [[tri[:, k, i].copy() for i in range(3)] for k in range(3)]
+        self.side, self.growth = _growth(tri)
+        self.reach = float(np.abs(tri).max())
+
+    def at(self, x, lists):
+        """(the least at each point of ``x``, the value of each member of ``lists``): inf where a list is empty."""
+        owner, value = lists.owner(), np.empty(len(lists.triangle))
+        for lo in range(0, len(owner), PAIRS):
+            point, triangle = owner[lo:lo + PAIRS], lists.triangle[lo:lo + PAIRS]
+            value[lo:lo + PAIRS] = self.size[triangle] + distances(
+                [x[point, i] for i in range(3)], *([v[triangle] for v in corner] for corner in self.corners)) / 2
+        out, some = np.full(len(x), np.inf), lists.count > 0
+        if len(value):
+            out[some] = np.minimum.reduceat(value, (np.cumsum(lists.count) - lists.count)[some])
+        return out, value
+
+    def within(self, lists, least, value, reach, largest):
+        """The lists with the triangles that can give the least at a point within ``reach`` of the cubes' centres, where
+        ``at`` found ``least`` and ``value``, and a least below ``largest`` there. A distance changes by at most ``reach``
+        on the way, so one more than ``reach`` above the least cannot; the margin is ``Nearest``'s, for both ends."""
+        far = 2 * (value - self.size[lists.triangle]) + self.side[lists.triangle] + 2 * reach
+        with np.errstate(invalid="ignore"):
+            margin = 2 * ROUNDINGS * EPS * (self.reach + far + self.growth[lists.triangle] * far * far)
+            return lists.where(~(value - margin > np.minimum(np.repeat(least, lists.count) + reach, largest + reach / 2)))
+
+
 #: a fixed direction no edge or wall of a drawn part is expected along: the third row is where the rays go
 _TURN = np.linalg.qr(np.array([[0.36, 0.48, -0.8], [-0.8, 0.6, 0.017], [0.4717, 0.6433, 0.6031]]).T)[0].T
+
+
+#: 1, or -1 where it turns a right-handed triple into a left-handed one
+_TURNED = np.sign(np.linalg.det(_TURN))
 
 
 class Inside:
@@ -181,11 +251,24 @@ class Inside:
             self.boxes = _Boxes(self.tri)
             self.reach = float(np.abs(self.tri).max())
 
+    @property
+    def closed(self):
+        """Whether every edge is used as often in one direction as in the other."""
+        return self.boxes is not None
+
     def __call__(self, x):
         x = np.asarray(x, dtype=float)
         if self.boxes is None:
             return self.every(x)
-        return np.concatenate([self._some(x[lo:lo + POINTS]) for lo in range(0, len(x), POINTS)] or [np.zeros(0, bool)])
+        turns = self.turns(x)
+        inside, doubt = np.abs(turns) > 0.5, np.isnan(turns)
+        if doubt.any():
+            inside[doubt] = self.every(x[doubt])
+        return inside
+
+    def turns(self, x):
+        """How often the closed surface goes round each point, by its orientation: nan where the ray leaves a doubt."""
+        return np.concatenate([self._some(x[lo:lo + POINTS]) for lo in range(0, len(x), POINTS)] or [np.zeros(0)])
 
     def _some(self, x):
         p = x @ _TURN.T
@@ -196,12 +279,8 @@ class Inside:
             (lx, ly, _), (hx, hy, hz) = self.boxes.levels[level]
             x, y, z, d = p[point, 0], p[point, 1], p[point, 2], near[point]
             return (lx[box] - d <= x) & (x <= hx[box] + d) & (ly[box] - d <= y) & (y <= hy[box] + d) & (z <= hz[box] + d)
-        # the tree's last triangle is repeated: each pair once
-        pair = np.unique(np.concatenate([point * len(self.tri) + triangle for point, triangle in self.boxes.pairs(len(p), keep)]
-                                        or [np.zeros(0, np.int64)]))
         turns, doubt = np.zeros(len(p)), np.zeros(len(p), dtype=bool)
-        for lo in range(0, len(pair), PAIRS):
-            point, triangle = np.divmod(pair[lo:lo + PAIRS], len(self.tri))
+        for point, triangle in self.boxes.pairs(len(p), keep, once=True):
             t, d = self.tri[triangle] - p[point][:, None], near[point]
             side = np.stack([t[:, i, 0] * t[:, j, 1] - t[:, i, 1] * t[:, j, 0] for i, j in ((1, 2), (2, 0), (0, 1))], axis=1)
             length = np.stack([np.hypot(*(t[:, j, :2] - t[:, i, :2]).T) for i, j in ((1, 2), (2, 0), (0, 1))], axis=1)
@@ -218,10 +297,36 @@ class Inside:
             np.logical_or.at(doubt, point, unsure)
             crossed = hit & ~unsure & (height > 0)
             np.add.at(turns, point[crossed], np.sign(area[crossed]))
-        inside = np.abs(turns) > 0.5
-        if doubt.any():
-            inside[doubt] = self.every(x[doubt])
-        return inside
+        return np.where(doubt, np.nan, turns * _TURNED)
+
+
+def passed(p, q, corners, near):
+    """How the way from each point ``p`` straight to ``q`` passes the triangle ``corners`` (its three corners, each (n, 3)):
+    1 where it leaves the side its orientation faces away from, -1 the other way, 0 where it does not pass it, and nan where
+    it passes an edge, or starts or ends, within ``near`` of it."""
+    way = [(q - p)[:, i] for i in range(3)]
+    a, b, c = ([(corner - p)[:, i] for i in range(3)] for corner in corners)
+
+    def cross(u, v):
+        return [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]
+
+    def apart(u, v):
+        return [y - x for x, y in zip(u, v)]
+    length = np.sqrt(_dot(way, way))
+    up = down = True
+    grazed = False
+    for u, v in ((b, c), (c, a), (a, b)):
+        side, edge = _dot(way, cross(u, v)), apart(u, v)
+        within = np.abs(side) <= near * length * np.sqrt(_dot(edge, edge))
+        up, down, grazed = up & ((side > 0) | within), down & ((side < 0) | within), grazed | within
+    normal = cross(apart(a, b), apart(a, c))
+    before, along = -_dot(normal, a), _dot(normal, way)
+    after, size = before + along, np.sqrt(_dot(normal, normal))
+    ends = (np.abs(before) <= near * size) | (np.abs(after) <= near * size)
+    hit, through = up | down, (before > 0) != (after > 0)
+    out = np.where(hit & through, np.sign(along), 0.0)
+    out[hit & (ends | (through & grazed))] = np.nan
+    return out
 
 
 #: the most samples ``thickness`` takes together, and the pairs of groups it measures at once
