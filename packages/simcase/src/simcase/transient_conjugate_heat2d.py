@@ -253,7 +253,9 @@ def _finish(doc, prep, verbose):
         common.solver_refusal(exc, path)
     flow_seconds = time.perf_counter() - start
     try:
-        heat = solve_transient_conjugate_heat(prep.mesh, prescribed_velocity=flow, **prep.heat_kwargs)
+        # the inlets' points on a solid are free, as in the steady kind (conjugate_common.entering_temperatures)
+        heat = solve_transient_conjugate_heat(prep.mesh, prescribed_velocity=flow,
+                                              **{**prep.heat_kwargs, "prescribed_temperature": prep.held_temperatures})
     except ValueError as exc:
         common.solver_refusal(exc, path)
     result = TransientConjugateRunResult(doc, prep, flow, heat,
@@ -267,6 +269,58 @@ def _finish(doc, prep, verbose):
 
 
 # ----------------------------------------------------------------------------- results
+
+class _Instant:
+    """One output time of a run, as the steady kind's inlet rules read a result: the temperature and the reactions at
+    output ``k`` (the reactions of the step that ends there), with the run's one scale as the largest heat rate."""
+    dimension = 2
+    heat_by_tag = steady.ConjugateRunResult.heat_by_tag
+    entering_deviation = steady.ConjugateRunResult.entering_deviation
+    freed_inlets = steady.ConjugateRunResult.freed_inlets
+    floor = staticmethod(steady.ConjugateRunResult.floor)
+
+    def __init__(self, run, k, scale):
+        from types import SimpleNamespace
+        h = run.heat
+        self.prepared, self.mesh, self.scale = run.prepared.steady, run.mesh, scale
+        self.heat = SimpleNamespace(temperature=np.asarray(h.temperature[k], dtype=float), element_order=h.element_order,
+                                    reaction_heat_rate_per_depth=np.asarray(h.reaction_heat_rate_at_output[k]))
+
+    def largest_heat_rate(self) -> float:
+        return self.scale
+
+    def _rate(self, name):
+        return getattr(self.heat, name)
+
+    def heat_into_held_solids(self, tags) -> dict:
+        """``{tag: W/m}``: the heat that the prescribed temperature of each tag of ``tags`` that is on both the fluid and a
+        solid puts into the solid at this output time, from the reactions of the step that ends there at the tag's dofs
+        on a solid (the points on both count to the solid). The steady kind's residual of the solids' own elements
+        leaves out the heat that a solid stores in a step, so it does not answer here."""
+        from .conjugate_common import fixed_dofs, sides_held, solid_dofs
+        reaction, order, fluid = np.asarray(self._rate("reaction_heat_rate_per_depth"), dtype=float), \
+            self.heat.element_order, self.prepared.fluid_regions
+        out, solid = {}, None
+        for tag in tags:
+            if all(sides_held(self.mesh, tag, fluid, self.dimension)):
+                solid = solid_dofs(self.mesh, order, self.dimension, fluid) if solid is None else solid
+                dofs = np.array(sorted(fixed_dofs(self.mesh, order, self.dimension, [tag])), dtype=int)
+                out[tag] = float(reaction[dofs[solid[dofs]]].sum())
+        return out
+
+    def inlet_conduction(self, flows) -> dict:
+        """``{tag: (heat put in by conduction, share, whether into a solid)}``: the boundaries where fluid enters whose
+        prescribed temperature conducts more than ``HELD_SOLID_SHARE`` of the run's largest heat rate through a solid it
+        also holds, or ``INLET_FLUID_SHARE`` through the fluid alone."""
+        prep = self.prepared
+        tags = [t for t in prep.heat_kwargs["prescribed_temperature"] if t in flows and flows[t]["flow"] < -self.floor(flows)]
+        solids = self.heat_into_held_solids(tags)
+        by_name, names = self.heat_by_tag(), {t: b for b, t in getattr(prep, "tag_of", {}).items()}
+        largest = max(self.largest_heat_rate(), 0.0, *map(abs, solids.values()))
+        rates = {t: (solids.get(t, by_name[names.get(t, t)]), t in solids) for t in tags}
+        return {t: (rate, abs(rate) / largest, solid) for t, (rate, solid) in rates.items()
+                if abs(rate) >= (steady.HELD_SOLID_SHARE if solid else steady.INLET_FLUID_SHARE) * largest}
+
 
 _TOTALS = ("stored_heat", "generated_heat", "reaction_heat", "outward_prescribed_heat", "outward_convective_heat",
            "advective_heat")
@@ -333,6 +387,44 @@ class TransientConjugateRunResult:
 
     def flow_node_map(self) -> np.ndarray:
         return steady.ConjugateRunResult.flow_node_map(self)
+
+    def flows_at(self, k) -> dict:
+        """``boundary_flows`` with the enthalpy flows of the temperature at output ``k`` and, for the inlets whose points
+        on a solid are free, their entering deviation."""
+        from galerkin.kernels import p2_space
+        order = self.heat.element_order
+        edge_dof = p2_space(self.mesh).edge_dof if order == 2 else None
+        written = self.prepared.heat_kwargs["prescribed_temperature"]
+        freed = {t: v for t, v in written.items() if t not in self.prepared.held_temperatures}
+        return steady.flow_boundary_values(self.flow, self.rho_c, np.asarray(self.heat.temperature[k], dtype=float),
+                                           self.mesh, order, edge_dof, freed)
+
+    def run_scale(self) -> float:
+        """The run's one scale of the inlet warnings: the largest of the steps' source, storage and enthalpy outflow,
+        and of the walls' heat by boundary name at the output times (as the steady kind's largest_heat_rate: the
+        engine's wall rates are sums over the mesh, in which a heated and a cooled wall cancel)."""
+        h = self.heat
+        names = ("generated_heat_rate_per_depth", "heat_storage_rate_per_depth", "exterior_enthalpy_outflow_rate_per_depth")
+        steps = [float(np.max(np.abs(getattr(h, n)))) for n in names if len(getattr(h, n))]
+        walls = [abs(v) for k in range(1, len(self.time)) for v in _Instant(self, k, 0.0).heat_by_tag().values()]
+        return max(steps + walls + [np.finfo(float).tiny])
+
+    def inlet_findings(self) -> dict:
+        """The steady kind's inlet rules at every output time after the first, against the run's one scale:
+        ``{"temperature": {tag: (share, time)}, "conduction": {tag: (rate, share, solid, time)}}``, each the largest
+        over the output times."""
+        scale = self.run_scale()
+        temperature, conduction = {}, {}
+        for k in range(1, len(self.time)):
+            at, flows = _Instant(self, k, scale), self.flows_at(k)
+            t = float(self.time[k])
+            for tag, share in at.entering_deviation(flows).items():
+                if share > temperature.get(tag, (-1.0,))[0]:
+                    temperature[tag] = (share, t)
+            for tag, (rate, share, solid) in at.inlet_conduction(flows).items():
+                if share > conduction.get(tag, (0.0, -1.0))[1]:
+                    conduction[tag] = (rate, share, solid, t)
+        return {"temperature": temperature, "conduction": conduction}
 
     def region_temperatures(self, k) -> dict:
         """Per region at study time ``k``: minimum and maximum over its temperature dofs, and the area-weighted
@@ -402,7 +494,25 @@ class TransientConjugateRunResult:
                                     "loses accuracy where the temperature has curvature at cell Peclet numbers above "
                                     "1: use element_order 2 or a smaller element_size"))
         flows = self.boundary_flows()
+        inlets = self.inlet_findings()
+        for tag, (share, t) in inlets["temperature"].items():
+            if share > steady.ENERGY_BALANCE_LIMIT:
+                notes.append(Diagnostic("W-INLET-TEMPERATURE", f"{path}.prescribed_temperature.{tag}",
+                                        f"the fluid enters through {tag!r} partly at the temperature of the solid beside it: "
+                                        f"at {t:.6g} s the heat it brings is off that of its prescribed_temperature by "
+                                        f"{100 * share:.2g} % of the run's largest heat rate. The share falls with the "
+                                        "elements there; use a smaller element_size at the inlet and compare the "
+                                        "temperatures, or start the duct before the solid"))
         notes += flow2d.flow_rate_notes(self.prescribed_flow(flows), f"{path}.flow", self.flow_rate_unit)
+        for tag, (rate, share, solid, t) in inlets["conduction"].items():
+            heat = f"{abs(rate):.3g} W/m at {t:.6g} s, {100 * share:.2g} % of the run's largest heat rate"
+            notes.append(Diagnostic("W-INLET-CONDUCTION", f"{path}.prescribed_temperature.{tag}", (
+                f"fluid enters through {tag!r}, whose prescribed_temperature also holds the solid that ends there: it "
+                f"{'takes' if rate < 0 else 'gives'} {heat}, {'out of' if rate < 0 else 'into'} the solid. If only the "
+                "entering fluid has this temperature, name the fluid's part of the boundary") if solid else (
+                f"the prescribed_temperature of the inlet {tag!r} {'takes' if rate < 0 else 'gives'} {heat}, by "
+                "conduction through the entering fluid: the heated part is too close to the inlet. Start the duct "
+                "before the solid, so that the fluid enters where nothing is heated")))
         for tag, v in self.backflow(flows).items():
             notes.append(Diagnostic("W-BACKFLOW-TEMPERATURE", f"{path}.flow",
                                     f"fluid enters through {tag!r} ({v['share']:.3g} of its flow) and {tag!r} has no "
