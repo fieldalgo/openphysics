@@ -622,9 +622,14 @@ def steps_with_a_run(result) -> list:
     return steps
 
 
-def _unbroken_reaction(result, factor, tag, component):
-    """|Reaction| at ``factor`` of the body as the initial cracks leave it: a step so small that nothing breaks, scaled; infinite
-    when that step does not converge."""
+def _reaction_curves(result) -> dict:
+    """{(boundary, component): (K,) |reaction|} of every prescribed boundary."""
+    return {(tag, c): np.abs(total[:, c]) for tag, total in result.reaction_by_boundary().items() for c in range(2)}
+
+
+def _unbroken_reactions(result, factor):
+    """``_reaction_curves`` at ``factor`` of the body as the initial cracks leave it, one value each: a step so small that nothing
+    breaks, scaled; None when that step does not converge."""
     import copy
 
     from galerkin.phase_field_fracture2d import PhaseFieldConvergenceError
@@ -634,38 +639,44 @@ def _unbroken_reaction(result, factor, tag, component):
         try:
             small.solid = engine()(result.mesh, **dict(result.solver_arguments, load_factors=[SMALL_STEP * factor]))
         except PhaseFieldConvergenceError:
-            return np.inf
-    return abs(float(small.reaction_by_boundary()[tag][0, component])) / SMALL_STEP
+            return None
+    return {key: float(curve[0]) / SMALL_STEP for key, curve in _reaction_curves(small).items()}
 
 
 def missed_peak(result):
-    """``(boundary, component, largest stored |reaction|, [(factor before, factor after, bound or None), ...])`` of the largest
-    reaction, over the steps in which the crack ran, or the reaction over the load factor fell by ``STIFFNESS_DROP``, and the
-    reaction may have passed the stored maximum; None without one.
+    """``(boundary, component, largest stored |reaction|, [(factor before, factor after), ...], bound or None)``: the steps in which
+    the crack ran, or a reaction over the load factor fell by ``STIFFNESS_DROP``, and a reaction may have passed the largest stored
+    one of all boundaries and components; and the bound of all of them on the whole path. None without such a step.
 
-    Damage never heals, so the reaction over the load factor never grows: on the way to factor b it stays below its last stored
+    Damage never heals, so the work of the prescribed displacements over the squared load factor never grows, and with one
+    displacement in one direction neither does its reaction over the load factor (with several the reactions share the work, and
+    this is an estimate, tested on random plates): on the way to factor b it stays below its last stored
     value times b over that value's factor. A crack that closes makes the body stiffer, so that value has to be of the same sign of
-    the factor; without one a step in which something broke takes the reaction of the unbroken body (one more small step solved).
-    Where a traction acts as well, or that small step does not converge, nothing bounds the reaction."""
+    the factor; without one a step in which something broke takes the reactions of the unbroken body (one more small step solved).
+    Where a traction acts as well, or that small step does not converge, nothing bounds the reactions."""
     p = _entry(result.doc)[1]
     if not any(value for components in p["prescribed_displacement"].values() for value in components.values()):
         return None                                            # the tractions set the reactions, whatever the crack does
-    curves = {(tag, c): np.abs(total[:, c]) for tag, total in result.reaction_by_boundary().items() for c in range(2)}
+    curves = _reaction_curves(result)
     (tag, c), curve = max(curves.items(), key=lambda item: item[1].max(initial=0.0))
-    factors, top, out = np.asarray(result.solid.load_factor, dtype=float), float(curve.max(initial=0.0)), []
-    ran, tractions = set(steps_with_a_run(result)), any(np.any(t) for t in (p.get("traction") or {}).values())
+    factors, top, steps = np.asarray(result.solid.load_factor, dtype=float), float(curve.max(initial=0.0)), []
+    ran, limit = set(steps_with_a_run(result)), top
+    if any(np.any(t) for t in (p.get("traction") or {}).values()):
+        limit = np.inf
     broken = np.vstack([result.initial_damage(), result.solid.damage_history]) >= BROKEN
     for k, factor in enumerate(factors):
         before = np.flatnonzero(factors[:k] * factor > 0)
         if len(before):
-            straight = float(curve[before[-1]] * factor / factors[before[-1]])
+            straight = {key: float(v[before[-1]] * factor / factors[before[-1]]) for key, v in curves.items()}
         elif factor and np.any(broken[k + 1] & ~broken[:k + 1].any(axis=0)):
-            straight = _unbroken_reaction(result, factor, tag, c)
+            straight = _unbroken_reactions(result, factor) or dict.fromkeys(curves, np.inf)
         else:
             continue
-        if (k in ran or curve[k] < (1 - STIFFNESS_DROP) * straight) and straight > (1 + PEAK_TOLERANCE) * top:
-            out.append((float(factors[k - 1]) if k else 0.0, float(factor), None if tractions or straight == np.inf else straight))
-    return (tag, COMPONENTS[c], top, out) if out else None
+        limit = max(limit, *straight.values())
+        if any(most > (1 + PEAK_TOLERANCE) * top and (k in ran or curves[key][k] < (1 - STIFFNESS_DROP) * most)
+               for key, most in straight.items()):
+            steps.append((float(factors[k - 1]) if k else 0.0, float(factor)))
+    return (tag, COMPONENTS[c], top, steps, limit if np.isfinite(limit) else None) if steps else None
 
 
 def _note_runs(result):
@@ -674,10 +685,9 @@ def _note_runs(result):
     found = missed_peak(result)
     if found is None:
         return
-    tag, component, top, runs = found
-    between = ", ".join(f"{a:.6g} and {b:.6g}" for a, b, _bound in runs[:3]) + (f" and {len(runs) - 3} more" if len(runs) > 3 else "")
-    bounds = [bound for _a, _b, bound in runs]
-    limit = "nothing bounds it here" if None in bounds else f"it is at most {max(bounds):.4g} N/m"
+    tag, component, top, runs, bound = found
+    between = ", ".join(f"{a:.6g} and {b:.6g}" for a, b in runs[:3]) + (f" and {len(runs) - 3} more" if len(runs) > 3 else "")
+    limit = "nothing bounds it here" if bound is None else f"the stiffness before the growth gives at most {bound:.4g} N/m for any boundary"
     result.doc.diagnostics.append(Diagnostic(
         "I-CRACK-RUN", f"{_entry(result.doc)[2]}.load_factors",
         f"the crack grew between the load factors {between}. The reaction rose on the way to a value that is not stored, so the peak may lie above "

@@ -210,7 +210,7 @@ peak. It is given for a step when both hold:
 - the step breaks (d ≥ 0.9) a node farther than 2 l from all that was broken before, or the reaction over the load factor falls by 30 % or more;
 - the bound is more than 5 % above the largest stored reaction.
 
-Damage never heals, so the reaction over the load factor never grows, and between factors a and b it stays below its value at a times b/a, with a the last factor of the same sign (a crack that closes makes the body stiffer).
+The bound holds for every reaction, of each prescribed boundary and component, on the whole path. Damage never heals, so the reaction over the load factor never grows, and between factors a and b it stays below its value at a times b/a, with a the last factor of the same sign (a crack that closes makes the body stiffer).
 Without such a factor, as in the first step, the reaction of the unbroken body takes its place, from one more solve at a thousandth of the factor, made only when something new broke. Where a traction acts besides the prescribed
 displacement, or that solve does not converge, no bound is given. In the example the notice names 0.8 and 1.6: 347 kN/m stored, at most 695 kN/m. Add load factors between the two to find the peak.
 
@@ -228,6 +228,19 @@ third (80, some factors of changing sign) the first step and the sign. In all, 1
 P3 names the wrong plates: in the five of the third sample two cracks join over a short ligament, and the peak was 7 to 67 % above the stored one, so the notice is right there. Next: read P3b in its place.
 P4 missed its threshold in the first sample and P2 in the second, before the rule had its present form. The bound that the second sample broke belonged to a later step; the crack had grown in the first one, which was not looked at then. The message says that the peak may lie above the stored value, not that it does: a crack that runs just after a stored
 factor leaves no trace of it. An independent review found that growth over less than 2 l can hide a peak too, 16 and 17 % in 2 of 59 plates; the fall of the reaction was added for it.
+
+**Several displacements.** With more than one prescribed displacement that is not zero, the bound is an estimate: what never grows then is their work over the squared factor, not each reaction. An independent review found four plates pulled in two directions whose peak was
+1.17 to 1.90 times a bound of the largest stored reaction alone, so all of them are bounded now. A fourth sample, 40 plates pulled up and sideways or at two sides, 39 decided, registered before its run:
+
+| Check | Threshold | Measured |
+|---|---|---|
+| D1 told where the true peak of all reactions is more than 5 % above the stored one | all | 24 of 24 |
+| D2 true peak over the bound | ≤ 1.01 | at most 0.89 in 36 |
+| D4 told with a bound although the true peak is within 1 % of the stored one | ≤ 20 % | 8 of 36, 22 %: **registered, not met** |
+
+In D4 the message says no more than that the peak may be higher. Next: solve again with load factors between the two that are named.
+
+A first step that softens the body by damage below 0.9 alone (`"AT2"`) is not looked at: the review found one plate of 112 whose peak, 12 % above the stored one, is not told for that reason.
 
 Refusals of the solve:
 - the engine's coarse-mesh refusal (no triangle with a longest edge of at most l/2) → `E-DOMAIN` at
