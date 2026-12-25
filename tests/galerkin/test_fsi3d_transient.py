@@ -387,10 +387,28 @@ def test_an_overshoot_above_the_first_residual_still_restarts(m3q, monkeypatch, 
     assert np.max(np.abs(d - d0)) <= 1e-5 * np.max(np.abs(d0))
 
 
-# ============================================================================= a start off the tie
+# ============================================================================= the energy check (post hoc)
 # A plate under still fluid (fc.still_plate) gained 9 times its start energy in the first step with the tie and the
-# consistent start when the tie replaced the start's midpoints by their chords' means; the stiffness-norm start on
-# the tie was chosen after those runs.
+# consistent start, while the two interface works stayed within 5 %. The energy check, its threshold 1e-2 and the
+# stiffness-norm projection of a start onto the tie were chosen after those runs.
+
+def test_interface_work_mismatch_counts_a_drift_not_an_alternation():
+    t = np.linspace(0.0, 1.0, 101)
+    power = np.sin(2 * np.pi * 5 * t)
+    alternating = power + 1e-3 * (-1.0) ** np.arange(len(t))
+    assert ft._interface_work_mismatch(t, power, alternating) < 1e-3
+    assert ft._interface_work_mismatch(t, power, power - 0.2) > 0.1
+    assert ft._interface_work_mismatch(t, np.zeros_like(t), np.zeros_like(t)) == 0.0
+
+
+@pytest.mark.parametrize("tied", [False, True])
+def test_the_plug_column_at_dt_0004_keeps_its_energy_balance(m3q, tied, record_property):
+    result = m3q[tied]
+    record_property("energy_excess", result.energy_excess)
+    record_property("interface_work_mismatch", result.interface_work_mismatch)
+    assert result.energy_excess <= ft.ENERGY_EXCESS, result.energy_excess
+    assert result.load_power.shape == result.time.shape
+
 
 @pytest.fixture(scope="module")
 def still():
@@ -405,10 +423,13 @@ def _energy(result):
 
 
 def test_a_tied_consistent_start_from_a_static_shape_keeps_its_energy(still, record_property):
-    result = fc.run_still_plate(still.mesh, still.static, 1, consistent_start=True, straight_interface=True)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", ft.EnergyBalanceWarning)
+        result = fc.run_still_plate(still.mesh, still.static, 1, consistent_start=True, straight_interface=True)
     energy = _energy(result)
     record_property("energy_after_one_step_over_start", float(energy[1] / energy[0]))   # 9.2 before the projection
     assert energy[1] <= energy[0]
+    assert np.max(np.abs(result.load_power)) <= 1e-12 * np.max(np.abs(result.interface_power_solid))
 
 
 def test_a_start_off_the_tie_becomes_the_tied_state_with_its_elastic_force(still):
@@ -422,19 +443,27 @@ def test_a_start_off_the_tie_becomes_the_tied_state_with_its_elastic_force(still
     assert np.array_equal(tied._tie_start(on, True), on)
 
 
-# ============================================================================= the interface-power warning
-
-def test_interface_work_mismatch_counts_a_drift_not_an_alternation():
-    t = np.linspace(0.0, 1.0, 101)
-    power = np.sin(2 * np.pi * 5 * t)
-    alternating = power + 1e-3 * (-1.0) ** np.arange(len(t))
-    assert ft._interface_work_mismatch(t, power, alternating) < 1e-3
-    assert ft._interface_work_mismatch(t, power, power - 0.2) > 0.1
-    assert ft._interface_work_mismatch(t, np.zeros_like(t), np.zeros_like(t)) == 0.0
+def test_a_consistent_start_from_a_formula_shape_warns_at_its_first_step(still, record_property):
+    with pytest.warns(ft.EnergyBalanceWarning, match="by time step 1 .*consistent_start=True") as caught:
+        result = fc.run_still_plate(still.mesh, still.formula, 1, consistent_start=True, spectral_radius=0.8)
+    record_property("energy_excess", result.energy_excess)                              # 0.20
+    record_property("warning", str(caught[0].message))
+    assert result.energy_excess > 0.1
 
 
-@pytest.mark.parametrize("tied", [False, True])
-def test_the_plug_column_at_dt_0004_does_not_warn(m3q, tied, record_property):
-    mismatch = m3q[tied].interface_work_mismatch
-    record_property("interface_work_mismatch", mismatch)
-    assert mismatch <= ft.INTERFACE_WORK_MISMATCH, mismatch
+def test_the_default_start_from_a_formula_shape_is_silent(still):
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", ft.EnergyBalanceWarning)
+        result = fc.run_still_plate(still.mesh, still.formula, 2)
+    assert result.energy_excess <= ft.ENERGY_EXCESS
+
+
+def test_a_failure_names_the_energy_balance_it_reached(still, monkeypatch):
+    def invert(step, attempt, k, d):                        # inverts the fluid mesh in step 2, after an update
+        return d + 10.0 if step == 2 else d
+    monkeypatch.setattr(ft, "_update_hook", invert)
+    with pytest.warns(ft.EnergyBalanceWarning):
+        with pytest.raises(ft.FsiConvergenceError, match=r"time step 2 .*before it, by time step 1 .*exceeds E\(0\) "
+                                                         r"by 0\.2.*first passed 0\.01 at step 1.*consistent_start"):
+            fc.run_still_plate(still.mesh, still.formula, 3, consistent_start=True, spectral_radius=0.8, restarts=0)
+
