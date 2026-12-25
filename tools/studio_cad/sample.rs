@@ -2069,6 +2069,29 @@ pub(crate) fn face_alone(cut: &kernel::Body, face: usize) -> Option<kernel::Body
     kernel::shared_brep_record(cut).ok().and_then(|r| one_face_record(&r, face)).and_then(|r| kernel::Body::from_record(r).ok())
 }
 
+/// The outward normal of face `face` of `body` at `q`, asked of the face alone ([`face_alone`]); `None` where the kernel
+/// refuses that body. It is made once in a request for a face of a body or of its clones: the kernel fits a face's trims at
+/// the first question about its normals, up to 0.3 s on an imported part, and the face's own body keeps the fit for the
+/// next. It is asked for normals only: what the kernel answers to others can depend, in the last digits, on those before.
+pub(crate) fn normal_alone(body: &kernel::Body, face: usize, q: Vec3) -> Option<Option<Vec3>> {
+    type Faces = HashMap<usize, Option<std::sync::Arc<kernel::Body>>>;
+    // each body held, so that its record stays where it is
+    static MADE: std::sync::Mutex<Vec<(kernel::Body, Faces)>> = std::sync::Mutex::new(Vec::new());
+    let of_body = |ask: &dyn Fn(&mut Faces) -> Option<Option<std::sync::Arc<kernel::Body>>>| {
+        let mut made = MADE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let at = made.iter().position(|(b, _)| std::ptr::eq(b.record(), body.record())).unwrap_or_else(|| {
+            made.push((body.clone(), Faces::new()));
+            made.len() - 1
+        });
+        ask(&mut made[at].1)
+    };
+    let one = of_body(&|faces| faces.get(&face).cloned()).or_else(|| {
+        let one = face_alone(body, face).map(std::sync::Arc::new);
+        of_body(&|faces| Some(faces.entry(face).or_insert_with(|| one.clone()).clone()))
+    })??;
+    Some(one.face_normal_at(0, q).ok().flatten())
+}
+
 /// The record of face `face` of `r` alone (see [`face_body`]), in the record's canonical order:
 /// edges as its loops first use them (each loop walked from its last use to its first when the
 /// shell uses the face reversed), each edge used by this face only; then vertices as those edges
@@ -2355,10 +2378,9 @@ fn normals_against(bodies: &[&kernel::Body], cuts: &[Result<Cut, String>], tol: 
         let faces = nearest_faces(bodies[j], &points, tol);
         // a body of many faces is asked for each face's normals through that face alone ([`face_body`]'s reason)
         let many = bodies[j].face_count() >= FACE_COPY_FACES;
-        let mut alone: HashMap<usize, Option<kernel::Body>> = HashMap::new();
-        let mut normal = |f: usize, p: Vec3| {
-            let one = if many { alone.entry(f).or_insert_with(|| face_alone(bodies[j], f)).as_ref() } else { None };
-            one.map_or_else(|| bodies[j].face_normal_at(f, p), |one| one.face_normal_at(0, p)).ok().flatten()
+        let normal = |f: usize, p: Vec3| {
+            let alone = if many { normal_alone(bodies[j], f, p) } else { None };
+            alone.unwrap_or_else(|| bodies[j].face_normal_at(f, p).ok().flatten())
         };
         faces.iter().zip(&points).map(|(f, &p)| f.and_then(|f| normal(f, p))).collect::<Vec<_>>()
     });
