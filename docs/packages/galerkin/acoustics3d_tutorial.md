@@ -85,5 +85,7 @@ only on the area ratio. To get more loss, change `CHAMBER` or `PIPE` instead.
   [limits](acoustics3d.md#limits) before relying on a result. This example is an illustration, not acceptance
   evidence.
 
+For the loss of a silencer without the two waves taken apart by hand, and above the cut-on too, use [duct ports](acoustic_ports.md).
+
 Continue with the [3D acoustics contract](acoustics3d.md), the
 [acoustics documents](../simcase/acoustics3d.md) or [vibro-acoustics](vibroacoustics3d.md).

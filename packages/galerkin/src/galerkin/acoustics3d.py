@@ -933,6 +933,94 @@ def _corrected(solved, solve, held, free, elastic, rest, load, fields):
     return corrected(solved, solve, lambda v: forces(field(v, held)) - load[free], lambda v: forces(field(v, zero)), sizes, moved)
 
 
+class DrivenSystem:
+    """The discrete sound of a mesh with absorbers and thin layers, for ``galerkin.acoustic_ports``: the checks are those of ``solve_acoustic_pressure_3d``.
+
+    linear, quad, cut: the mesh, its quadratic space or None, and the cut along the layers or None; nodes (N, 3): the places of the unknowns;
+    fluids {region: (cells, rho, K)}, impedance {tag: (faces, Z)}, rho and c per tetrahedron."""
+
+    def __init__(self, mesh, *, frequency, mass_density, speed_of_sound, specific_acoustic_impedance=None, narrow_regions=None, porous_regions=None,
+                 interior_impedances=None, taken=None):
+        self.linear, self.quad, self.order = _space(mesh)
+        self.omega = 2.0 * np.pi * _positive(frequency, "frequency")
+        self.rho, self.c = _material(self.linear, mass_density, speed_of_sound)
+        self.cut, self.layers, self.narrow = None, {}, list(narrow_regions or {})
+        for name, value in (("interior_impedances", interior_impedances), ("porous_regions", porous_regions), ("narrow_regions", narrow_regions)):
+            if value is not None:
+                refuse_tagged_text(name, value)
+        if any(isinstance(m, MovingFrame) for m in (porous_regions or {}).values()):
+            raise ValueError("porous_regions: a MovingFrame is not covered here; solve_acoustic_pressure_3d takes it")
+        if interior_impedances:
+            self.cut, self.layers = _interior_layers(self.linear, self.quad, interior_impedances, {}, self.omega, self.rho, self.c,
+                                                     {**dict.fromkeys(specific_acoustic_impedance or {}, "specific_acoustic_impedance"), **(taken or {})}, narrow_regions, None)
+            self.linear, self.quad = self.cut.linear, self.cut.space
+        linear, quad = self.linear, self.quad
+        if porous_regions or narrow_regions:
+            self.stiffness, self.mass, self.fluids = _porous_matrices(linear, quad, self.rho, self.c, porous_regions or {}, narrow_regions, frequency)
+        else:
+            self.stiffness, self.mass, self.fluids = *_matrices(linear, quad, self.rho, self.c), {}
+        if self.cut is not None:
+            _touch_absorbers(interior_impedances, self.layers, self.cut, self.fluids, self.rho, self.omega)
+        self.nodes = np.asarray(linear.nodes if quad is None or self.cut is not None else quad.nodes)
+        self.cells = np.asarray(linear.tets if quad is None else quad.tets)
+        self.impedance, groups = {}, []
+        for tag, (faces, value) in _tag_faces(linear, quad, specific_acoustic_impedance or {}, "specific_acoustic_impedance").items():
+            z = _complex_value(value, f"specific_acoustic_impedance[{tag!r}]")
+            if z == 0:
+                raise ValueError("specific_acoustic_impedance must be nonzero")
+            self.impedance[tag] = (faces, z)
+            groups.append((faces, 1.0 / z))
+        self.absorbing = _boundary(linear, quad, len(self.nodes), groups)[0]
+
+    def region(self, name):
+        """The numbers of a region's tetrahedra."""
+        return np.flatnonzero(np.asarray(self.linear.regions) == self.linear.region_names.index(name))
+
+    def faces(self, tag, name):
+        """The faces of an exterior tag, (F, 3) or (F, 6)."""
+        return _tag_faces(self.linear, self.quad, {tag: None}, name)[tag][0]
+
+    def solve(self, block, last, loads):
+        """The pressures (N, D) of ``loads`` (N, D) with ``block`` taken from the matrix; its unknowns ``last`` are eliminated last."""
+        matrix = (self.stiffness - self.omega ** 2 * self.mass - 1j * self.omega * self.absorbing - block).tocsr()
+        if self.cut is not None:
+            jumps, matrix, self.jumps = _with_layers(matrix, np.zeros(len(self.nodes), dtype=bool), self.cut, self.layers, self.omega)
+            scale = jumps.scale(matrix, np.ones(len(self.nodes), dtype=bool))
+            factor = _direct_factor((sp.diags(scale) @ matrix @ sp.diags(scale)).tocsc(), None, False)
+            self.again = lambda load: jumps.T @ (scale * factor.solve(scale * (jumps.T.T @ load)))
+            self.unknowns = scale[:, None] * factor.solve(scale[:, None] * (jumps.T.T @ loads))
+            return jumps.T @ self.unknowns
+        rest = np.setdiff1d(np.arange(len(self.nodes)), last)
+        if self.elimination is None:
+            inner = matrix[rest][:, rest]
+            self.elimination = np.concatenate([rest[nested_dissection(inner, self.nodes[rest])], last])
+        matrix = matrix.tocsc()
+        factor = dissected_factor(splu, matrix, None, refine=True, order=self.elimination, accepted=_clearly_regular)
+        factor = factor or _direct_factor(matrix, None, False)
+        self.again = factor.solve
+        return factor.solve(loads)
+
+    def cells_error(self, pressure, stacklevel):
+        """The estimated relative error of the pressure (N,) of the last solve that the wrong speed of its waves in the cells makes; warns as ``solve_acoustic_pressure_3d`` does."""
+        ordinary = np.ones(len(self.rho), dtype=bool)
+        for name in self.narrow:
+            ordinary[self.region(name)] = False
+        for cells, *_fluid in self.fluids.values():
+            ordinary[cells] = False
+        return note_pressure(self.linear, self.cells, self.order, self.rho, self.c, self.omega, pressure, ordinary,
+                             (np.ones((4, 4)) + np.eye(4))/20 if self.quad is None else _P2_UNIT_MASS, _GM5, self.again, stacklevel=stacklevel + 1)[0]
+
+    elimination = None                                                                      # of an earlier frequency on the same mesh
+
+    def dissipation(self, pressure, column):
+        """(W in absorbers, W in layers, W in the faces with an impedance) of the pressure (N,) from ``column`` of the last solve."""
+        pores = _porous_dissipation(self.linear, self.quad, self.fluids, pressure, self.omega) if self.fluids else 0.0
+        thin = sum(_lost_in_layers(self.unknowns[:, column], self.jumps, self.layers).values()) if self.cut is not None else 0.0
+        # Re(p* . B p) of the symmetric B = B1 + i B2 is p1 . B1 p1 + p2 . B1 p2
+        walls = 0.5 * sum(float(x @ (self.absorbing.real @ x)) for x in (pressure.real, pressure.imag))
+        return pores, thin, walls
+
+
 def solve_acoustic_pressure_3d(mesh, *, frequency, mass_density, speed_of_sound, prescribed_acoustic_pressure=None,
                                outward_normal_velocity=None, specific_acoustic_impedance=None, pml=None,
                                solver="direct", relative_tolerance=1e-10, narrow_regions=None,
