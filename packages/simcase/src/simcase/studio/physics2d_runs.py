@@ -49,7 +49,8 @@ from simcase import DocumentError
 
 from .bodies import RequestRefused, exact_json, read_envelope
 from .child_end import stop
-from .physics2d_child import RECORD_BYTES, b64, child  # noqa: F401  (read by the other run modules and the tests)
+from . import physics2d_child
+from .physics2d_child import b64, child  # noqa: F401  (b64 is read by the other run modules)
 
 router = APIRouter()
 _log = logging.getLogger("simcase.studio")
@@ -110,8 +111,6 @@ def text_of(tree) -> str:
     """Canonical JSON of a document (numbers as the floats ``json.loads`` gives)."""
     return json.dumps(tree, sort_keys=True, separators=(",", ":"), default=float)
 
-
-# ----------------------------------------------------------------------------- the child
 
 # ----------------------------------------------------------------------------- runs
 
@@ -199,9 +198,9 @@ class Physics2DRuns:
                "document": run.doc, "document_sha256": hashlib.sha256(text_of(run.doc).encode("utf-8")).hexdigest(),
                "seconds": body["seconds"], **rec}
         size = len(text_of(out))
-        if size > RECORD_BYTES:
+        if size > physics2d_child.RECORD_BYTES:
             run.status, run.error = "failed", {"detail": f"the record has {size} bytes; Studio keeps at most "
-                                                         f"{RECORD_BYTES} (a larger mesh.element_size)",
+                                                         f"{physics2d_child.RECORD_BYTES} (a larger mesh.element_size)",
                                                "code": "E-MESH-COUNT", "path": "mesh.element_size"}
             return None
         return out
