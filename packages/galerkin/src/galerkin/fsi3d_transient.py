@@ -55,6 +55,8 @@ __all__ = ["EnergyBalanceWarning", "FsiConvergenceError", "SolidConvergenceError
 #: a run warns (EnergyBalanceWarning) at the first step whose energy excess exceeds this fraction of its reference
 #: energy (the result's ``energy_excess`` is the largest over the run)
 ENERGY_EXCESS = 1e-2
+#: a start displacement that the tie changes by more than this (mass norm, relative) warns
+TIE_START_CHANGE = 5e-2
 
 
 class EnergyBalanceWarning(UserWarning):
@@ -198,6 +200,7 @@ class _Dynamics:
         load; replacing each midpoint by its chord's mean instead leaves the solid out of its discrete equilibrium,
         and a coupled start from there gained energy (9 times in its first step on a plate under still fluid)."""
         injected = self.project(x)
+        self.tie_change = None
         if not tied or np.max(np.abs(injected - x), initial=0.0) <= 1e-12 * max(float(np.max(np.abs(x))),
                                                                                   np.finfo(float).tiny):
             return injected
@@ -205,7 +208,12 @@ class _Dynamics:
         ratio = self.K0.diagonal()[self.master] / np.maximum(self.M.diagonal()[self.master], np.finfo(float).tiny)
         shift = 1e-10 * float(np.max(ratio))
         rhs = self.PT @ ((self.K0 + shift * self.M) @ (x - self.c))
-        return self.P @ splu((Kr + shift * self.Mr).tocsc()).solve(rhs) + self.c
+        tied_x = self.P @ splu((Kr + shift * self.Mr).tocsc()).solve(rhs) + self.c
+        change, size = tied_x - x, float(x @ (self.M @ x))
+        if size > 0:
+            self.tie_change = (float(np.sqrt(change @ (self.M @ change) / size)), float(np.max(np.abs(x))),
+                               float(np.max(np.abs(tied_x))))
+        return tied_x
 
     def dry_acceleration(self, force):
         """The acceleration in equilibrium with ``force`` (full, 3 n2) and the internal forces of the state."""
@@ -1129,7 +1137,8 @@ def solve_transient_fsi_3d(mesh, *, mass_density, dynamic_viscosity, prescribed_
     FsiConvergenceError naming the step and the cause (an inverted tetrahedron is named), and the energy balance
     reached before it. A run warns (EnergyBalanceWarning, W-FSI-ENERGY) at the first step where the coupled energy
     grows beyond what the given loads supplied (``energy_excess`` above 1e-2), naming the likely cause for the
-    options in use."""
+    options in use; with the tie, a start displacement that the tie changes by more than 5 % (mass norm) warns
+    (UserWarning)."""
     for name, value in (("mass_density", mass_density), ("dynamic_viscosity", dynamic_viscosity),
                         ("youngs_modulus", youngs_modulus), ("poisson_ratio", poisson_ratio),
                         ("solid_mass_density", solid_mass_density), ("relative_tolerance", relative_tolerance),
@@ -1170,6 +1179,12 @@ def solve_transient_fsi_3d(mesh, *, mass_density, dynamic_viscosity, prescribed_
                        open_faces, rhos, initial_velocity, initial_displacement, initial_solid_velocity, coupling, tol,
                        limit, reuse_steps, restarts, _spectral_radius(spectral_radius), bool(consistent_start),
                        bool(straight_interface))
+    change = getattr(coupled.sstep, "tie_change", None)
+    if change is not None and change[0] > TIE_START_CHANGE:
+        warnings.warn(f"straight_interface=True changes the start displacement by {100 * change[0]:.0f} % (mass norm; its "
+                      f"largest component {change[1]:.4g} m becomes {change[2]:.4g} m): the tie stiffens this mesh "
+                      "(a plate 6 cells long and one thick lost 37 % of its start and gained 26 % in frequency); "
+                      "use more cells along the interface", UserWarning, stacklevel=2)
     LAST.clear()
     for step in range(1, len(t)):
         coupled.step(step)
