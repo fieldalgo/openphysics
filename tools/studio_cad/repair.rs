@@ -337,46 +337,133 @@ pub fn apex_fix(body: &kernel::Body, limit: f64) -> Option<(kernel::Body, usize,
     (fixed.face_count() == body.face_count()).then_some((fixed, rows, largest))
 }
 
-/// The largest move of any one cone apex row the import makes by itself (v16 section 4.11), in mm.
+/// The largest move of any one cone apex row, or any one sphere pole vertex, the import makes by itself (v16 section
+/// 4.11), in mm.
 pub const AUTO_APEX_MM: f64 = 1e-3;
 
-/// v16 section 4.11: closed solid `body`, whose check failed on `tests`, with its cones' apex rows set onto their apexes
-/// ([`apex_rows`] within [`AUTO_APEX_MM`]), with the rows moved and the largest move. `None` where the fix does not
-/// apply: some failed test is not one it answers ([`answered_by_apex`]). `Some(Err)`, with why in words for the
-/// import's refusal, where it applies but does not make the solid valid: a row lies farther than the limit from its
-/// apex, no row moves, or the result does not have the same faces, pass the whole check and enclose a volume.
-pub fn apex_auto(body: &kernel::Body, tests: &[kernel::FailedTest]) -> Option<Result<(kernel::Body, usize, f64), String>> {
-    apex_auto_within(body, tests, AUTO_APEX_MM)
+/// The face test the pole fix answers (v16 section 4.11): SMLib's `SmFace #12` "Face->Vertex", a vertex of a face that
+/// does not classify on it, matched by class, number and name.
+const POLE_TEST: (&str, u32, &str) = ("SmFace", 12, "Face->Vertex");
+
+/// Whether failed test `t` is [`POLE_TEST`].
+fn is_pole_test(t: &kernel::FailedTest) -> bool {
+    step::test_parts(&t.name).is_some_and(|(class, n, named, _)| (class, n, named) == POLE_TEST && t.number == Some(POLE_TEST.1))
 }
 
-/// [`apex_auto`] with rows moved by at most `limit` mm.
-fn apex_auto_within(body: &kernel::Body, tests: &[kernel::FailedTest], limit: f64) -> Option<Result<(kernel::Body, usize, f64), String>> {
-    if !answered_by_apex(tests) {
+/// The vertices of `record`'s sphere faces that lie within `limit` mm of one of their sphere's poles, and not on it, set
+/// onto that pole: the vertices moved and the largest move, and the nearest any such vertex not on its pole comes to it
+/// beyond `limit`. Edges, faces and every other vertex stay as they are.
+fn pole_vertices_seen(record: &mut kernel::api::record::brep::Brep, limit: f64) -> (usize, f64, Option<f64>) {
+    use kernel::api::record::brep::{Loop, Surface};
+    let near = |p: [f64; 3], q: [f64; 3]| ((p[0] - q[0]).powi(2) + (p[1] - q[1]).powi(2) + (p[2] - q[2]).powi(2)).sqrt();
+    let mut targets: Vec<(usize, [f64; 3], f64)> = Vec::new();
+    let mut beyond: Option<f64> = None;
+    for face in &record.faces {
+        let Surface::Sphere { frame, radius } = &face.surface else { continue };
+        let (x, y, o) = (frame.x_axis, frame.y_axis, frame.origin);
+        let z = [x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0]];
+        let n = (z[0] * z[0] + z[1] * z[1] + z[2] * z[2]).sqrt();
+        if !(n > 0.0 && radius.is_finite()) {
+            continue;
+        }
+        let poles = [[o[0] + z[0] / n * radius, o[1] + z[1] / n * radius, o[2] + z[2] / n * radius],
+                     [o[0] - z[0] / n * radius, o[1] - z[1] / n * radius, o[2] - z[2] / n * radius]];
+        let mut vertices: Vec<usize> = Vec::new();
+        for lp in &face.loops {
+            match lp {
+                Loop::Edges { edges } => {
+                    for u in edges {
+                        if let Some(e) = record.edges.get(u.edge as usize) {
+                            vertices.extend(e.vertices.iter().map(|&v| v as usize));
+                        }
+                    }
+                }
+                Loop::Vertex { vertex } => vertices.push(*vertex as usize),
+            }
+        }
+        for v in vertices {
+            let Some(vr) = record.vertices.get(v) else { continue };
+            let (d, pole) = poles.iter().map(|p| (near(vr.point, *p), *p)).fold((f64::INFINITY, [0.0; 3]), |a, b| if b.0 < a.0 { b } else { a });
+            if d == 0.0 || targets.iter().any(|t| t.0 == v) {
+                continue;
+            }
+            if d <= limit {
+                targets.push((v, pole, d));
+            } else if beyond.is_none_or(|b| d < b) {
+                beyond = Some(d);
+            }
+        }
+    }
+    let largest = targets.iter().map(|t| t.2).fold(0.0, f64::max);
+    for &(v, pole, _) in &targets {
+        record.vertices[v].point = pole;
+    }
+    (targets.len(), largest, beyond)
+}
+
+/// v16 section 4.11: the fixes the read makes by itself of closed solid `body`, whose check failed on `tests`: its cones'
+/// apex rows set onto their apexes ([`apex_rows`]) where it fails the cone apex tests ([`answered_by_apex`]), and its
+/// sphere faces' vertices set onto their poles ([`pole_vertices_seen`]) where it fails [`POLE_TEST`], each within
+/// [`AUTO_APEX_MM`]. With the body made and `read_fix`, the list of the fixes made, apex first, each
+/// `{"method", "rows" | "vertices", "largest_move_mm"}`. `None` where they do not apply: no test failed, or some failed
+/// test is neither. `Some(Err)`, with why in words for the import's refusal, where they apply but do not make the solid
+/// valid: a fix finds nothing within the limit, or the result, after both, does not have the same faces, pass the
+/// whole check and enclose a volume.
+pub fn read_fixes(body: &kernel::Body, tests: &[kernel::FailedTest]) -> Option<Result<(kernel::Body, Value), String>> {
+    read_fixes_within(body, tests, AUTO_APEX_MM)
+}
+
+/// [`read_fixes`] with every move at most `limit` mm.
+fn read_fixes_within(body: &kernel::Body, tests: &[kernel::FailedTest], limit: f64) -> Option<Result<(kernel::Body, Value), String>> {
+    let (pole, apex): (Vec<kernel::FailedTest>, Vec<kernel::FailedTest>) = tests.iter().cloned().partition(is_pole_test);
+    if tests.is_empty() || !(apex.is_empty() || answered_by_apex(&apex)) {
         return None;
     }
-    let tried = "the cone apex fix was tried";
+    let tried = match (apex.is_empty(), pole.is_empty()) {
+        (false, true) => "the cone apex fix was tried",
+        (true, false) => "the sphere pole fix was tried",
+        _ => "the cone apex fix and the sphere pole fix were tried",
+    };
     let mut record = body.record().clone();
-    let (rows, largest, beyond) = apex_rows_seen(&mut record, limit);
-    if rows == 0 {
-        return Some(Err(match beyond {
-            Some(b) => format!("{tried}: no apex row lies within {limit} mm of its apex; the nearest lies {b:e} mm from it"),
-            None => format!("{tried}: no apex row lies within {limit} mm of its apex"),
-        }));
+    let mut fixes = Vec::new();
+    let mut made = Vec::new();
+    if !apex.is_empty() {
+        let (rows, largest, beyond) = apex_rows_seen(&mut record, limit);
+        if rows == 0 {
+            return Some(Err(match beyond {
+                Some(b) => format!("{tried}: no apex row lies within {limit} mm of its apex; the nearest lies {b:e} mm from it"),
+                None => format!("{tried}: no apex row lies within {limit} mm of its apex"),
+            }));
+        }
+        fixes.push(json!({"method": "apex", "rows": rows, "largest_move_mm": largest}));
+        made.push(format!("its {rows} rows set onto their apexes, up to {largest:e} mm"));
     }
+    if !pole.is_empty() {
+        let (vertices, largest, beyond) = pole_vertices_seen(&mut record, limit);
+        if vertices == 0 {
+            return Some(Err(match beyond {
+                Some(b) => format!("{tried}: no vertex of a sphere face lies within {limit} mm of its pole; the nearest lies {b:e} mm from it"),
+                None => format!("{tried}: no vertex of a sphere face lies within {limit} mm of its pole"),
+            }));
+        }
+        fixes.push(json!({"method": "pole", "vertices": vertices, "largest_move_mm": largest}));
+        made.push(format!("its {vertices} vertices set onto their poles, up to {largest:e} mm"));
+    }
+    let made = made.join(" and ");
     let Ok(fixed) = kernel::Body::from_record(record) else {
-        return Some(Err(format!("{tried}: the kernel does not make a body of the record with its rows set")));
+        return Some(Err(format!("{tried}: the kernel does not make a body of the record with {made}")));
     };
     if fixed.face_count() != body.face_count() {
-        return Some(Err(format!("{tried}: setting its rows changed its faces")));
+        return Some(Err(format!("{tried}: {made} changed its faces")));
     }
     let (failed, message) = checks(&fixed);
     if !failed.is_empty() {
-        return Some(Err(format!("{tried}: with its {rows} rows set onto their apexes, up to {largest:e} mm, the check still fails: {}", message.trim_end())));
+        return Some(Err(format!("{tried}: with {made}, the check still fails: {}", message.trim_end())));
     }
     if encloses_volume(&fixed).is_err() {
-        return Some(Err(format!("{tried}: with its rows set the solid does not enclose a volume")));
+        return Some(Err(format!("{tried}: with {made}, the solid does not enclose a volume")));
     }
-    Some(Ok((fixed, rows, largest)))
+    Some(Ok((fixed, Value::Array(fixes))))
 }
 
 /// The largest move a following `repair` needs to close a solid whose check fails only for its cones' apex rows (v16
@@ -824,22 +911,78 @@ mod tests {
         // v16 section 4.11: the cone cut 6e-6 mm short in a body of tolerance 1e-3 mm fails the pole test alone
         let loose = cut_short(6e-6, 1e-3);
         let failed = solidcraft_kernel::failing_check(&loose).unwrap().expect("the pole test fails").tests;
-        let (fixed, rows, largest) = super::apex_auto(&loose, &failed).expect("the import's apex fix").expect("applied");
-        assert_eq!(rows, 1);
+        let (fixed, read_fix) = super::read_fixes(&loose, &failed).expect("the import's apex fix").expect("applied");
         let ring = 6e-6 / 5.0 * (2.0 * 5.0f64 * 5.0 + 10.0 * 10.0).sqrt();
+        let serde_json::Value::Array(fixes) = &read_fix else { panic!("a list: {read_fix}") };
+        assert_eq!(fixes.len(), 1);
+        assert_eq!((&fixes[0]["method"], &fixes[0]["rows"]), (&serde_json::json!("apex"), &serde_json::json!(1)));
+        let largest = fixes[0]["largest_move_mm"].as_f64().unwrap();
         assert!((largest - ring).abs() < 1e-12, "{largest} {ring}");
         assert!(largest <= super::AUTO_APEX_MM);
         assert!(solidcraft_kernel::failing_check(&fixed).unwrap().is_none());
         assert_eq!(fixed.face_count(), loose.face_count());
         // a row farther than the limit is not moved, nothing is made, and the refusal says why
-        let why = super::apex_auto_within(&loose, &failed, 1e-5).expect("tried").expect_err("declined");
+        let why = super::read_fixes_within(&loose, &failed, 1e-5).expect("tried").expect_err("declined");
         assert_eq!(why, "the cone apex fix was tried: no apex row lies within 0.00001 mm of its apex; the nearest lies 1.4696938459518996e-5 mm from it");
         // a check that fails any other test beside them is not answered
         let other = solidcraft_kernel::FailedTest { name: "SmBrep::Test #0 Bad Gap: Edge/Vertex gap across Edgeuse start larger than tol".into(),
                                                     number: Some(0), owners: vec!["SmEdgeuse".into()], ..failed[0].clone() };
-        assert!(super::apex_auto(&loose, &[failed.clone(), vec![other]].concat()).is_none());
+        assert!(super::read_fixes(&loose, &[failed.clone(), vec![other]].concat()).is_none());
         // a cone whose check passes has no failed test to answer
-        assert!(super::apex_auto(&cut_short(1e-6, 2e-5), &[]).is_none());
+        assert!(super::read_fixes(&cut_short(1e-6, 2e-5), &[]).is_none());
+        // the pole test beside the cone's, on a body with no sphere: both are tried, the pole fix finds nothing
+        let pole = pole_test(&failed[0]);
+        let why = super::read_fixes(&loose, &[failed.clone(), vec![pole]].concat()).expect("tried").expect_err("declined");
+        assert_eq!(why, "the cone apex fix and the sphere pole fix were tried: no vertex of a sphere face lies within 0.001 mm of its pole");
+    }
+
+    /// SMLib's `SmFace #12` "Face->Vertex" as the check reports it, the rest of `like`.
+    fn pole_test(like: &solidcraft_kernel::FailedTest) -> solidcraft_kernel::FailedTest {
+        solidcraft_kernel::FailedTest { name: "SmFace::Test #12 Face->Vertex: Every Face->Vertex must classify back to the face".into(),
+                                        number: Some(12), owners: vec!["SmFace".into()], ..like.clone() }
+    }
+
+    /// A half sphere of radius 5 (a quarter disc turned half a turn about the y axis), its pole vertex moved `d` mm
+    /// along x off the pole at (0, 5, 0), as NIST CTC-04's sphere poles lie 4e-10 to 5e-10 mm off theirs.
+    fn half_sphere(d: f64) -> (solidcraft_kernel::Body, usize) {
+        use solidcraft_kernel::api::record::{Loop2, Plane, Region2, Seg2, Vec2};
+        let o = Vec2::new(0., 0.);
+        let outer = Loop2 { segs: vec![Seg2::Line { a: o, b: Vec2::new(5., 0.) },
+            Seg2::Arc { center: o, radius: 5., start: 0., sweep: std::f64::consts::FRAC_PI_2 },
+            Seg2::Line { a: Vec2::new(0., 5.), b: o }] };
+        let body = solidcraft_kernel::revolve(&Plane::XY, &[Region2 { outer, holes: Vec::new() }], o, Vec2::new(0., 1.),
+                                              std::f64::consts::PI).unwrap().remove(0);
+        let mut record = body.record().clone();
+        let pole = record.vertices.iter().position(|v| (v.point[0].abs() + (v.point[1] - 5.).abs() + v.point[2].abs()) < 1e-9).expect("the pole vertex");
+        record.vertices[pole].point[0] += d;
+        (solidcraft_kernel::Body::from_record(record).unwrap(), pole)
+    }
+
+    #[test]
+    fn the_import_sets_a_sphere_s_pole_vertex_onto_its_pole_only_within_its_limit() {
+        // a half sphere's pole vertex 4.4e-10 mm off its pole: the check passes as it is, so the import never asks; asked
+        // with the pole test, the fix sets that one vertex onto the pole exactly, and the body passes the whole check
+        let (off, pole) = half_sphere(4.4e-10);
+        assert!(solidcraft_kernel::failing_check(&off).unwrap().is_none());
+        let like = solidcraft_kernel::FailedTest { name: String::new(), number: None, owners: Vec::new(), times: 1 };
+        let (fixed, read_fix) = super::read_fixes(&off, &[pole_test(&like)]).expect("the pole fix").expect("applied");
+        let serde_json::Value::Array(fixes) = &read_fix else { panic!("a list: {read_fix}") };
+        assert_eq!(fixes.len(), 1);
+        assert_eq!((&fixes[0]["method"], &fixes[0]["vertices"]), (&serde_json::json!("pole"), &serde_json::json!(1)));
+        // the move is the vertex's distance from the pole the sphere's frame gives, 4.4e-10 mm to within the last bits
+        let moved = fixes[0]["largest_move_mm"].as_f64().unwrap();
+        assert!((moved - 4.4e-10).abs() < 1e-14, "{moved}");
+        let p = fixed.record().vertices[pole].point;
+        assert!((p[0].powi(2) + (p[1] - 5.0).powi(2) + p[2].powi(2)).sqrt() < 1e-14, "{p:?}");
+        assert!(solidcraft_kernel::failing_check(&fixed).unwrap().is_none());
+        // every other vertex, edge and face stays as it was
+        let (was, now) = (off.record(), fixed.record());
+        assert!(was.vertices.iter().zip(&now.vertices).enumerate().all(|(i, (a, b))| i == pole || a == b));
+        assert_eq!((&was.edges, &was.faces), (&now.edges, &now.faces));
+        // a vertex farther than the limit is not moved, and the refusal says how near it comes
+        let (far, _) = half_sphere(2e-3);
+        let why = super::read_fixes(&far, &[pole_test(&like)]).expect("tried").expect_err("declined");
+        assert!(why.starts_with("the sphere pole fix was tried: no vertex of a sphere face lies within 0.001 mm of its pole; the nearest lies 2.0000000000"), "{why}");
     }
 
     #[test]

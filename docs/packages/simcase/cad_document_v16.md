@@ -660,11 +660,12 @@ there it costs that mesh: 0.16 s on CTC-05 and 0.07 s on CTC-01 measured inside 
 worker without the check, CTC-04 AP203 1.05 → 1.65 s, CTC-02 `rc` 2.17 → 2.88 s and CTC-04 `rd` 1.48 → 1.85 s. The
 check adds up to 0.7 s to a listing of the public files, and none was made cheaper.
 
-### 4.11 Cone apex rows set onto the apex (stage 14, automatic)
+### 4.11 Cone apex rows and sphere pole vertices set in place (stage 14, automatic)
 
-**Status: built in the worker and the listing; decided by the user on 2026-12-25. Studio's notice is not yet in this
-version.** A closed solid that fails the kernel's check only because of its cones' apexes is opened valid by the
-import, which says what it moved. It applies when all three hold:
+**Status: built in the worker and the listing; decided by the user on 2026-12-25 (cone apexes, then sphere poles).
+Studio's notice is not yet in this version.** A closed solid that fails the kernel's check only because of its cones'
+apexes or its spheres' poles is opened valid by the import, which says what it moved. The cone fix applies when all
+three hold:
 
 - **Only the apex tests.** The record is valid, and every test SMLib's check fails is SmSurface #5 ("Bad Surf Pole
   Approximation") or SmSurfOfRevolution #10 ("Dist U"), on cones alone, matched by class, number and name as in section
@@ -680,16 +681,26 @@ then section 4.9's `accept`. Faces, edges and vertices stay where they are, so e
 is tried before the import's own repair, and only on a solid that fails the check, so a file that opens now gives the
 same bytes.
 
-- **Reply.** The import's entry (`bodies[k].import`) gains `"read_fix": {"method": "apex", "rows", "largest_move_mm"}`:
-  the rows moved, and the largest distance a point of them moved. `read_fix` names every fix the read makes by
-  itself, so a later automatic fix adds a `method`; this version has `"apex"` only, and a reader takes no other value.
-  The worker writes an object's keys in name order. Each solid of the listing gains the same key where the import
-  would apply the fix; that solid is then not `acceptable` and not handed over. The key is absent everywhere else.
-  Studio says how many apex points it set and by at most how much.
+**Sphere poles.** The same holds for a sphere face's vertex at its pole. Where every test the check fails is SMLib's
+SmFace #12 ("Face->Vertex", a vertex of a face that does not classify on it), each vertex of a sphere face that lies
+within 0.001 mm of one of its sphere's poles, and not on it, is set onto that pole. Edges, faces and every other vertex
+stay as they are. A solid that fails both the cone tests and SmFace #12 gets both fixes, and opens only if the whole
+check passes after both. A face of another kind that fails SmFace #12 is not fixed: setting sphere vertices does not
+make the check pass, so the import goes on as before.
+
+- **Reply.** The import's entry (`bodies[k].import`) gains `read_fix`, the list of the fixes the read made, `"apex"`
+  before `"pole"`, each present only when it ran: `{"method": "apex", "rows", "largest_move_mm"}`, the cone rows moved,
+  and `{"method": "pole", "vertices", "largest_move_mm"}`, the vertices moved, each with the largest distance moved. The
+  list is never empty, and a later automatic fix adds a `method`; a reader takes no other value. The worker writes an
+  object's keys in name order. Each solid of the listing gains the same list where the import would apply the fixes;
+  that solid is then not `acceptable` and not handed over. The key is absent everywhere else. Studio says how many
+  points it set and by at most how much.
 - **Refused.** Where the fix was tried and did not make the solid valid, the import is refused `invalid` as before.
-  The refusal's `message` adds why after the check's report: "the cone apex fix was tried:", then either "no apex row
-  lies within 0.001 mm of its apex; the nearest lies X mm from it", or "with its N rows set onto their apexes, up to
-  X mm, the check still fails:" and that check's report.
+  The refusal's `message` adds why after the check's report: "the cone apex fix was tried:", "the sphere pole fix was
+  tried:" or "the cone apex fix and the sphere pole fix were tried:". Then comes either "no apex row lies within 0.001 mm
+  of its apex" or "no vertex of a sphere face lies within 0.001 mm of its pole", with "; the nearest lies X mm from it"
+  where there is one; or "with its N rows set onto their apexes, up to X mm" (and "its N vertices set onto their poles,
+  up to X mm"), ", the check still fails:" and that check's report.
 - **Under `accept`.** An import with `"accept": "kernel_check"` does not apply the fix. The key names what the
   document accepts, the solid as read, so every record of such a document keeps its bytes: the body as read, `accepted`
   with the same tests, and no `read_fix`.
@@ -711,8 +722,18 @@ same bytes.
     on its tip therefore reads exactly closed and passes. One whose vertex lies off its tip leaves the seam edge off
     the pole once its row is set (#31), or fails a loop gap. No hand-made file of that shape reaches the case where
     the fix applies.
-  - NIST STC-07 opened valid with section 5.1's step at that move. This section has not yet been run on that file,
-    which is kept outside the repository.
+  - NIST STC-07 (AP242 edition 3), outside the repository: before, the import refused it `invalid` and the listing
+    called it `acceptable` for SmSurface #5 ×16 and SmSurfOfRevolution #10 ×2. Now it opens valid with
+    `{"method": "apex", "rows": 16, "largest_move_mm": 5.778334996173659e-06}`, in the import and the listing. The other
+    48 of the 49 public STEP documents gave the same reply bytes.
+  - NIST CTC-04 (`rd`, both copies), outside the repository: its solid "PartBody" fails only SmFace #12 ×3, on three
+    sphere faces that are half turns of a whole-sphere net, each with its pole vertex used at both ends of its u range,
+    4.4e-10 to 5.1e-10 mm from the pole. Of the candidate fixes tried on the whole solid, setting the three vertices
+    onto their poles (largest move 5.098942182382159e-10 mm) makes the check pass. Giving the pcurve ends the pole's v
+    (3.8e-11 in parameter), widening the faces' domains in v or in u (1e-6) leaves the three failures as they were.
+  - In the worker's unit tests, a half sphere whose pole vertex lies 4.4e-10 mm off its pole, asked for SmFace #12,
+    has that vertex set onto the pole and passes the whole check; at 2e-3 mm nothing moves. That hand-made half sphere
+    passes the check as it is, so no file in the repository reaches the pole fix.
 
 ## 5. Clean-up features (stage 8c)
 
