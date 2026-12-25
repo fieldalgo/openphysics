@@ -1058,7 +1058,7 @@ the file places it; otherwise the chosen solids become one new part definition, 
 instance is held by a `fixed` constraint, which holds its place and is no structural support: delete it to place the
 instance by mates. A file's text is held once: the same file again gives instances of the part definitions it already
 made, and an instance that would stand exactly on one of the same part is set beside it along x by 1.1 times its
-width, which the notice says with the distance. The notice names an enclosure the assembly holds, since it encloses its
+width, and by that step again while the place is taken (a third copy goes past the second); the notice says the distance. The notice names an enclosure the assembly holds, since it encloses its
 own part only. With a part open, *This part and the file as a new assembly* opens a new model: the part as an assembly, then
 the file's parts added in one **Undo** step, which leaves the new assembly with the part alone. The add is refused before anything is read when an occurrence mirrors or scales,
 the files would hold more than 10 MiB, or the assembly would pass its limits (64 instances, 32 part definitions, 256

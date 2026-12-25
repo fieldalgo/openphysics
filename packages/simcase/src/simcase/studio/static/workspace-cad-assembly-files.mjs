@@ -73,22 +73,26 @@ export function addCadFile(doc,{name,text,listing,solids=null}){
  }
  const parts=pieces.parts.filter(p=>!reuse.has(p.id));
  const scale=CAD_UNITS[pieces.unit]/CAD_UNITS[doc.unit];
- const beside=[];
+ const beside=[],placed=[];
  const instances=pieces.instances.map(x=>{
   const part=reuse.get(x.part)??x.part;
   let placement=x.placement?{...x.placement,...(x.placement.translation?{translation:x.placement.translation.map(t=>t*scale)}:{})}:null;
-  // the coordinator's rule: a second instance standing exactly on one of the same definition is set beside it along x
-  // by 1.1 times its width
+  // an instance that would stand exactly on one of the same definition is set beside it along x by 1.1 times its
+  // width, and further by the same step while that place is taken too (a third copy goes past the second)
   if(reuse.has(x.part)){
-   const on=doc.instances.find(y=>y.part===part&&identity(y.placement)===identity(placement));
+   const standing=[...doc.instances,...placed];
+   const at=pl=>standing.find(y=>y.part===part&&identity(y.placement)===identity(pl));
+   const on=at(placement);
    const items=pieces.parts.find(p=>p.id===x.part).commands.map(c=>({item:c.item,occurrence:c.occurrence}));
    const w=on?widthOf(listed,items):null;
    if(on&&w!==null){
     const d=1.1*w/CAD_UNITS[doc.unit],t=placement?.translation??[0,0,0];
-    placement={...(placement??{}),translation:[t[0]+d,t[1],t[2]]};
-    beside.push({instance:x.id,of:on.id,distance:d});
+    let k=0;
+    do{k++;placement={...(placement??{}),translation:[t[0]+k*d,t[1],t[2]]};}while(at(placement));
+    beside.push({instance:x.id,of:on.id,distance:k*d});
    }
   }
+  placed.push({part,placement});
   return {...x,part,...(placement?{placement}:{})};
  }).map(({id,name:n,part,source,placement})=>({id,...(n?{name:n}:{}),part,...(source?{source}:{}),...(placement?{placement}:{})}));
  // refusals, in the contract's order (the placement one came from the construction)
