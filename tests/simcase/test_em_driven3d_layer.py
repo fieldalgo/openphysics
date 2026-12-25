@@ -95,6 +95,22 @@ def test_the_layer_has_its_own_regions_planes_and_elements():
     assert sizes["background"] == 5 * 10 ** 9 and {sizes[r] for r in sizes if r.startswith("pml:")} == {3 * 10 ** 9}
 
 
+@pytest.mark.parametrize("order, count", [(1, 6), (2, 3)])
+def test_no_document_gets_a_layer_of_one_element(order, count):
+    """A thin layer beside large elements, also where the document asks for large ones in it: its elements stay thickness / count."""
+    from simcase import geometry_engine3d as engine
+    data = ended(length=23, layer={"z1": "3 mm"}, order=order, controls=[{"select": "pml:z1", "element_size": "5 mm"}])
+    data["geometry"]["components"]["g"]["background"]["element_size"] = "5 mm"
+    doc = Document.from_dict(data)
+    comp = doc.component
+    sizes = engine.region_sizes(thermal3d._plan(doc, em_driven3d.TYPE).complex, comp, engine._mesh_options(doc.data, comp))[0]
+    assert sizes["pml:z1"] == 3 * 10 ** 9 // count
+    mesh, _kwargs = meshed(data)
+    z = mesh.nodes[mesh.tets][np.array(mesh.region_names)[mesh.regions] == "pml:z1"][:, :, 2]
+    extent = np.ptp(z, axis=1)                                          # the size is the mesher's target, not its bound
+    assert np.mean(extent) <= 1.1 * 0.003 / count and np.max(extent) < 0.75 * 0.003     # none goes through the layer
+
+
 def test_metal_in_the_layer_goes_through_it_along_its_direction():
     def said(z, y=(0, 4), **more):
         data = ended([box("post", (8, 12), y, z)])
