@@ -3022,14 +3022,21 @@ count says its factorization is cheap and fits.
 - **With a temperature.** One question serves every elastic solve of a run, counted once: the structure of a
   thermo-structural study, each interval of a coupled thermoelastic loop and each solve of a table of E. The loop's
   operator (`simcase.LinearElastic3D`) is asked at every solve that iterates; the first solve answered to factor
-  builds the factorization and later ones answered so use it. A solve whose run goes on iterates as before.
+  builds the factorization, and once the operator keeps one, every later solve of the loop is solved by it at once,
+  unasked (`reuse_factorization`; its record's `solver` has 0 iterations and `factorized` true). A solve whose run
+  goes on iterates as before until a factorization is kept.
 - **What stays.** A run that goes on keeps its iterations and its bits. Which systems are iterated, the reach of 3.5,
   the AMG threshold and order 2 are unchanged.
   A machine without PyAMG asks the same question. The record keeps its keys: `solver.iterations` is 300 and
   `solver.factorized` true where the system was factored at the question. The corrected solve of section 15.5 is
   asked again and takes the same count.
-- **Limit.** A later solve of a loop still runs its 300 diagonal iterations before it is asked and takes the kept
-  factorization: on NIST CTC-05 at D/20 those are most of the coupled run's structure time. Order 2 is not asked.
+- **Limit.** A later solve whose own iteration would have been accepted is solved by the kept factorization instead,
+  and moves within that iteration's tolerance; in the coupled runs measured none did. Order 2 is not asked.
+- **Kept factorization at once.** Coupled thermoelastic runs, one at a time, the run's seconds with each later solve
+  iterating first and with the kept factorization at once: CTC-05 at D/6 371 and 87 (structure 334 and 54), at D/12
+  281 and 106 (248 and 67), CTC-03 at D/6 815 and 127 (754 and 62). Every saved field of every interval is the same
+  to the bit, CTC-03's 16 solves answered to go on included (their iteration was not accepted and the same
+  factorization followed), and the peak is unchanged (1.51, 1.53 and 1.76 GB): the factorization was already kept.
 - **Measured.** Thermo-structural studies at D/20, one run at a time, the structure's seconds today and with the
   question: NIST FTC-07 712 and 30, STC-07 321 and 32, CTC-03 36 and 14, CTC-05 52 and 14; FTC-11 is asked and goes on
   (3.3 s both). The whole runs took 109, 130, 37, 43 and 17 s, each within its estimate. The run held 0.4 to 0.7 GB

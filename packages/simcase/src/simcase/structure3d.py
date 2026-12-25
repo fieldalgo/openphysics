@@ -252,12 +252,17 @@ class LinearElastic3D:
     reused: only the temperature or the thermal strain may differ between solves. ``preconditioner`` is that of
     ``solve_linear_elastic3d``, and ``body_force_density`` as ``solve_linear_elastic3d`` takes it, the same at every
     solve. ``first_pause`` is galerkin's (``ThermoelasticOperator3D``): asked in the first run of every solve, the
-    corrected operator's included; a solve answered to factor uses the one factorization the operator keeps."""
+    corrected operator's included; a solve answered to factor uses the one factorization the operator keeps.
+    ``reuse_factorization`` is galerkin's (``ThermoelasticOperator3D``): True, once the operator keeps a factorization,
+    every later solve uses it at once; its results then differ from ``solve_linear_elastic3d`` only where the later
+    solve's iteration would have been accepted, within that iteration's tolerance."""
 
     def __init__(self, mesh, prescribed_displacement, youngs_modulus, poisson_ratio, traction=None,
-                 preconditioner="diagonal", body_force_density=None, first_pause=None):
+                 preconditioner="diagonal", body_force_density=None, first_pause=None, reuse_factorization=False):
         self.mesh = mesh
         self.asked = {} if first_pause is None else {"first_pause": first_pause}
+        if reuse_factorization:
+            self.asked["reuse_factorization"] = True
         self.body = {} if body_force_density is None else dict(
             body_force_density=np.asarray(body_force_density, dtype=float))
         self.prescribed = {(int(n), int(c)): float(v) for (n, c), v in prescribed_displacement.items()}
