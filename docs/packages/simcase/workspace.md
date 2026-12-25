@@ -220,14 +220,26 @@ replaces the project: *Replace Heater study? Optical waveguide (2 runs) and Heat
 (1 run) have runs in no file. Save project first to keep them.*, with **Cancel**, **Save project,
 then open** and **Open without saving**.
 
-**Text typed and not applied.** On the pages of their own a value is written into the document by its form's
-**Apply**. **Run** applies first every value typed into a form and not applied (2D physics, Plates and shells,
-Transient magnetics, and the fields of 3D frames), as each Apply would, and Messages says so (*Applied first: …*). A
-value the page refuses stops the run: *Not run: … holds a value that is not applied and is refused: …*, with the
-text left in its field. On the 3D model page the times and the source window, which have their own Apply, stop the
-run with their names instead. Text typed into a form stays there when the page is drawn again (a run ending, a check
-answering) as long as its field still holds the value it held. Before, Run used the old value and the page said
-*Run 1 matches the model*. On 2D physics and 3D frames, another example, problem type, document or session over a
+**What is shown is what is used.** This is the one rule for a value typed and not applied, on 2D physics, Plates
+and shells, Transient magnetics and the fields of 3D frames. On these pages a value is written into the document by
+its form's **Apply** (or Enter in its field).
+- **Run, Save session and Save document** (the export of the document) first apply every value typed and not
+  applied, each through its own form's Apply. That covers the settings shown and every row of the tree left with typed
+  text. Messages says so (*Applied first: …*), and the final message keeps it (*Run 2 complete … Applied first: …*).
+- **A refused value stops the action.** It names the field, shows its row, and leaves the text in it: *Not run: …
+  holds a value that is not applied and is refused: …*, or *Not saved: … Nothing was written.*
+- **Changing the row keeps the text.** Text typed on one row and left for another is kept, marked on that row of the
+  tree (✎, *typed, not applied*), put back when the row is shown again, and applied by the next Run, Save or Export.
+- **A redraw keeps the text** (a run ending, a check answering), as long as its field still holds the value it held.
+  The field being typed in keeps the focus and the caret.
+- **An "Add" form is not a value of the model** (a point force, an acoustic condition on a boundary, a frame's node
+  or member). Run, Save and Export do not add it, and a half-filled one stops nothing.
+- Each ply of a laminate is a form of its own, with its Apply.
+
+Opening another document writes nothing; it asks first when it would replace edits or runs (below). Limits: on the 3D
+model page, the times and the source window stop the run and name themselves instead of being applied. The app's own
+Save of the project does not hold these pages, except 3D frames, whose Save is its Save session. Before this rule,
+Run used the old value and the page said *Run 1 matches the model*. On 2D physics and 3D frames, another example, problem type, document or session over a
 model edited since it opened, or one with runs, asks first: *Opening another model replaces …. Open it?*; Cancel keeps it.
 
 **Cancel at once.** On 2D physics a **Cancel** pressed before the server has answered **Run** is kept: the run is
