@@ -167,7 +167,7 @@ def test_an_exactly_singular_factor_without_pivoting_is_retried_with_the_default
 #: matrices or as the way back from a factor that failed. Where this repository's tests make such factors, the mode saved at
 #: most a sixth of the entries (measured 2026-12-24), but for small systems of transient_eddy_current3d.
 PIVOTING = {"_frame_second_order", "_maxwell3d_pml", "_stokes3d_iterative", "contact3d", "material_cavity",
-            "phase_field_fracture2d", "piezoelectric3d", "species_transport", "transient_eddy_current3d"}
+            "piezoelectric3d", "species_transport", "transient_eddy_current3d"}
 
 
 def _without_the_mode(source):
