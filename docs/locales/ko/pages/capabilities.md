@@ -106,7 +106,7 @@
 | 유한 변형 소성(J2) | 3D | 정상(하중 단계) | 비선형 | `finite_strain_plasticity3d` | `mechanics.finite_strain_plasticity3d` | 예 | [문서](packages/simcase/mechanics_finite_plasticity3d.md#검증) |
 | 초탄성, 대변형 | 3D | 정상(하중 단계) | 비선형 | `hyperelasticity3d` | `mechanics.hyperelasticity3d` | 예 | [문서](packages/simcase/mechanics_hyperelasticity3d.md#검증) |
 | 접촉(마찰 없음 또는 마찰) | 3D | 정상(하중 단계) | 비선형 | `contact3d` | `mechanics.contact3d` | 예 | [문서](packages/simcase/mechanics_contact3d.md#검증) |
-| 접촉(마찰 없음 또는 마찰, 큰 미끄러짐) | 2D | 정상(하중 단계) | 비선형 | `contact2d` | `mechanics.contact2d` | 아니요 | [문서](packages/galerkin/contact2d.md#검증) |
+| 접촉(마찰 없음 또는 마찰, 큰 미끄러짐) | 2D | 정상(하중 단계) | 비선형 | `contact2d` | `mechanics.contact2d` | 예 | [문서](packages/galerkin/contact2d.md#검증) |
 | 크리프와 점소성(비공개 API) | 3D | 과도 | 비선형 | `_creep`, `_creep3d`, `_anand` (비공개) | Python만 | 아니요 | [문서](packages/galerkin/creep.md#검증) |
 | 선형 점탄성(비공개 API) | 3D | 과도 | 선형 | `_viscoelastic3d` (비공개) | Python만 | 아니요 | [문서](packages/galerkin/viscoelastic.md#검증) |
 | 응집 영역 박리 | 2D | 정상(하중 단계) | 비선형 | `cohesive_zone2d` | `mechanics.cohesive2d` | 아니요 | [문서](packages/simcase/mechanics_cohesive2d.md#검증) |
@@ -134,7 +134,7 @@
 | **음향** | | | | | | | |
 | 음압과 음향 모드 | 3D | 주파수, 모드 | 선형 | `acoustics3d` | `acoustics.pressure3d`, `acoustics.modes3d` | 예 | [문서](packages/simcase/acoustics3d.md#검증) |
 | 외부 방사와 산란(경계요소) | 3D | 주파수 | 선형 | `acoustics3d_boundary` | Python만 | 아니요 | [문서](packages/galerkin/acoustics3d_boundary.md#검증) |
-| 열점성 음향(벽의 점성·열 손실) | 2D, 축대칭 | 주파수 | 선형 | `thermoviscous_acoustics` | `acoustics.thermoviscous2d` | 아니요 | [문서](packages/galerkin/thermoviscous_acoustics.md#검증) |
+| 열점성 음향(벽의 점성·열 손실) | 2D, 축대칭 | 주파수 | 선형 | `thermoviscous_acoustics` | `acoustics.thermoviscous2d` | 예 | [문서](packages/galerkin/thermoviscous_acoustics.md#검증) |
 | 다공성 흡음재(등가 유체, 움직이는 골격(Biot)도) | 2D, 축대칭, 3D | 주파수 | 선형 | `porous_acoustics` | `acoustics.pressure3d`, `acoustics.thermoviscous2d` | 아니요 | [문서](packages/galerkin/porous_acoustics.md#검증) |
 | 타공판과 미세 타공판 | 2D, 축대칭, 3D | 주파수 | 선형 | `perforated_plates` | `acoustics.pressure3d`, `acoustics.thermoviscous2d` | 아니요 | [문서](packages/galerkin/perforated_plates.md#검증) |
 | 소음기와 덕트 부품: 덕트 모드 포트, 산란 행렬, 투과 손실 | 3D | 주파수 | 선형 | `acoustic_ports` | Python만 | 아니요 | [문서](packages/galerkin/acoustic_ports.md#검증) |
@@ -147,7 +147,7 @@
 | **유체** | | | | | | | |
 | Stokes와 Navier-Stokes 유동 | 2D | 정상 | 선형 (Stokes); 비선형 (Navier-Stokes) | `stokes`, `navier_stokes` | `flow.stokes2d`, `flow.navier_stokes2d` | 예 | [문서](packages/simcase/flow2d.md#검증2026-12-15) |
 | Stokes와 Navier-Stokes 유동 | 3D | 정상 | 선형 (Stokes); 비선형 (Navier-Stokes) | `stokes3d`, `navier_stokes3d` | `flow.stokes3d`, `flow.navier_stokes3d` | 예 | [문서](packages/simcase/flow3d.md#검증2026-12-16) |
-| 과도 Navier-Stokes 유동 | 2D | 과도 | 비선형 | `transient_navier_stokes` | `flow.transient_navier_stokes2d` | 아니요 | [문서](packages/simcase/transient_flow.md#검증) |
+| 과도 Navier-Stokes 유동 | 2D | 과도 | 비선형 | `transient_navier_stokes` | `flow.transient_navier_stokes2d` | 예 | [문서](packages/simcase/transient_flow.md#검증) |
 | 과도 Navier-Stokes 유동 | 3D | 과도 | 비선형 | `transient_navier_stokes3d` | `flow.transient_navier_stokes3d` | 아니요 | [문서](packages/simcase/transient_flow.md#검증) |
 | 자기장 속 액체금속의 관로 유동 | 2D | 정상 | 선형 | `mhd_duct` | `flow.mhd_duct2d` | 아니요 | [문서](packages/galerkin/mhd_duct.md#검증) |
 | 액체금속 관로의 온도, 수직 관로에서는 부력도 | 2D | 정상 | 선형 | `duct_heat`, `duct_buoyancy` | `thermal.mhd_duct2d` | 아니요 | [문서](packages/simcase/mhd_duct_heat2d.md#검증) |
@@ -174,7 +174,7 @@
 | **화학** | | | | | | | |
 | 반응이 있는 희석 화학종의 수송 | 2D | 정상, 과도 | 비선형 | `species_transport` | `species.transport2d` | 아니요 | [문서](packages/galerkin/species_transport.md#검증) |
 | 반응이 있는 희석 화학종의 수송 | 3D | 정상, 과도 | 비선형 | `species_transport3d` | Python만 | 아니요 | [문서](packages/galerkin/species_transport3d.md#검증) |
-| 전류 분포(묽은 용액 수송, Butler-Volmer) | 2D | 정상, 과도 | 비선형 | `electrochemistry` | `electrochemistry.secondary2d`, `electrochemistry.tertiary2d` | 아니요 | [문서](packages/galerkin/electrochemistry.md#검증) |
+| 전류 분포(묽은 용액 수송, Butler-Volmer) | 2D | 정상, 과도 | 비선형 | `electrochemistry` | `electrochemistry.secondary2d`, `electrochemistry.tertiary2d` | 예 | [문서](packages/galerkin/electrochemistry.md#검증) |
 | 리튬 이온 전지, 다공성 전극(P2D, 정전류 방전) | 1D | 과도 | 비선형 | `lithium_ion` | Python만 | 아니요 | [문서](packages/galerkin/lithium_ion.md#검증) |
 | **일반** | | | | | | | |
 | 약형식으로 정의한 사용자 PDE | 2D, 3D | 정상 | 선형 | `weak_form` | Python만 | 아니요 | [문서](packages/galerkin/weak_form.md#검증) |
