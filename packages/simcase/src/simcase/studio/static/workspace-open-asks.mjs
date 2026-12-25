@@ -11,12 +11,14 @@ const parts={
  en:({runs=0,edited=false,result=false})=>andList([...(runs?[plural(runs,'run')]:[]),...(edited?['edits']:[]),...(result?['a result']:[])]),
  ko:({runs=0,edited=false,result=false})=>[...(runs?[`실행 ${runs}개`]:[]),...(edited?['고친 내용']:[]),...(result?['결과']:[])].join(', '),
 };
+/** A Korean name with its object particle: by its last syllable, both where that is no Hangul. */
+export function withObject(name){const c=String(name).charCodeAt(String(name).length-1)-0xac00;return name+(c>=0&&c<11172?(c%28?'을':'를'):'을(를)');}
 const WORDS={
  en:{replace:name=>`Replace ${name}?`,untitled:'Untitled project',stay:'Cancel',go:'Open without saving',
   project:list=>`In no file: ${andList(list)}. Save project first to keep ${list.length===1?'it':'them'}.`,saveProject:'Save project, then open',
   results:'A result of heat conduction or Joule heating goes into no file: compute it again from the model.',
   keptProject:'Kept the current project and its runs.'},
- ko:{replace:name=>`${name}을(를) 바꿀까요?`,untitled:'이름 없는 프로젝트',stay:'취소',go:'저장하지 않고 열기',
+ ko:{replace:name=>`${withObject(name)} 바꿀까요?`,untitled:'이름 없는 프로젝트',stay:'취소',go:'저장하지 않고 열기',
   project:list=>`파일에 없는 것: ${list.join(', ')}. 남기려면 먼저 프로젝트를 저장하십시오.`,saveProject:'프로젝트를 저장하고 열기',
   results:'열전도와 줄 가열의 결과는 어느 파일에도 들어가지 않습니다. 모델에서 다시 계산하십시오.',
   keptProject:'지금 프로젝트와 실행 결과를 그대로 두었습니다.'},

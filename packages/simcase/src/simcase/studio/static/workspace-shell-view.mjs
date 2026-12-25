@@ -19,6 +19,7 @@ import {writeShellSession,readShellSession,sessionFileName} from './workspace-sh
 import {unchangedForm,unchangedFields} from './workspace-form.mjs';
 import {drawPanel,notApplied,keptTexts} from './workspace-keep-field.mjs';
 import {unsavedWork,savedRefused} from './workspace-unsaved.mjs';
+import {newestThatFit} from './workspace-page-recovery.mjs';
 
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 const POLL_MS=250,DEADLINE_MS=15*60*1000;
@@ -380,6 +381,6 @@ export function createShellView(ctx){
   saveSession,document:()=>doc&&written(),records:()=>records.slice(),runNumbers:()=>numbers.slice(),refusal:()=>refusal,
   sessionText:()=>writeShellSession(written(),records),
   title:()=>title,stamp:()=>JSON.stringify([written(),numbers]),
-  recoveryText(limit){const text=writeShellSession(written(),records);return text.length<=limit?{text,runs:records.length}:{text:writeShellSession(written(),[]),runs:0};},documentText:()=>documentText(written()),
+  keeps:()=>work.keeps(),recoveryText:limit=>newestThatFit(runs=>writeShellSession(written(),runs),records,limit),documentText:()=>documentText(written()),
  };
 }
