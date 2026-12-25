@@ -1,0 +1,7 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/simcase/test_finite_plasticity_load_steps.py": 19.0
+  }
+ }
+}
