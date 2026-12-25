@@ -721,7 +721,7 @@ ASSUMED_KINDS = frozenset({
     "em.moving_conductor3d", "flow.compressible2d", "flow.mhd2d", "flow.mhd_duct2d", "flow.richards2d",
     "mechanics.homogenization2d", "mechanics.homogenization3d", "mechanics.laminate_damage2d",
     "mechanics.random_vibration3d", "mechanics.response_spectrum3d", "mechanics.topology2d", "thermal.homogenization2d",
-    "thermal.homogenization3d", "thermal.transient_buoyant2d", "thermoelectric.steady3d", "thermoelectric.transient3d",
+    "thermal.homogenization3d", "thermal.low_mach_buoyant2d", "thermal.transient_buoyant2d", "thermoelectric.steady3d", "thermoelectric.transient3d",
     "em.charged_particles3d", "em.electroquasistatic2d", "em.electroquasistatic3d", "em.electrostatic_actuation2d",
     "em.rays3d", "em.transient_electroquasistatic2d", "em.transient_electroquasistatic3d", "flow.particles3d",
     "mechanics.cohesive2d", "mechanics.frame_large_displacement3d", "mechanics.hygrothermal3d",

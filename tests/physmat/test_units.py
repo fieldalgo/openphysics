@@ -1203,10 +1203,12 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-UNCERTAINTY-SURROGATE of simcase.uncertainty (the delta method's flag): 334 and 227 until then.
     # W-CORIOLIS-LEFT-OUT, W-NEAR-BUCKLING, W-SPEED-REFUSED and W-OPEN-CUT of a wheel solved from one sector
     # (mechanics.cyclic_modes3d): 335 and 228 until then.
-    assert len(codes) == 339
+    # W-LOW-MACH-SPEED, W-LOW-MACH-HYDROSTATIC, W-LOW-MACH-RANGE and I-RADIATION-LEFT-OUT of thermal.low_mach_buoyant2d:
+    # 339, 232 and 46 until then.
+    assert len(codes) == 343
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 61
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 232
-    assert sum(1 for c in codes.values() if c["severity"] == "info") == 46
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 235
+    assert sum(1 for c in codes.values() if c["severity"] == "info") == 47
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
         assert c["en"] and c["ko"]
@@ -2003,6 +2005,8 @@ FSI_DOCUMENT_OUTPUT_ONLY = {"kinetic_energy_per_depth": "J/m", "kinetic_energy_f
 FLOW3D_LINEAR_OUTPUT_ONLY = {"linear_iterations": "1", "linear_relative_residual": "1"}
 # galerkin.low_mach_buoyant_flow: the thermodynamic pressure of an enclosed ideal-gas part (the menu of absolute_pressure).
 LOW_MACH_MENUS = {"thermodynamic_pressure": ("Pa", "kPa", "hPa", "bar", "mbar", "atm", "bara", "psia")}
+#: simcase's thermal.low_mach_buoyant2d: the mass of an enclosed part of the gas (results)
+LOW_MACH_DOCUMENT_OUTPUT_ONLY = {"mass_per_depth": "kg/m"}
 
 
 # The registry addition of refsol.buckling: column and plate geometry, the shear correction factor, the load ratio
@@ -2233,6 +2237,7 @@ def test_r11_every_menu_equals_the_design_table():
               EXPLICIT_PAIR_CONTACT_MENUS, EXPLICIT_BULK_VISCOSITY_MENUS, EXPLICIT_ENERGY_CHECK_MENUS,
               EHL_MENUS, EHL_OUTPUT_ONLY, EXPLICIT_CONTACT_IMPULSE_OUTPUT_ONLY, ORTHOTROPIC_DOCUMENT_MENUS,
               ACTUATION_MENUS, ROTATING_MODES_MENUS, ROTATING_MODES_OUTPUT_ONLY, CYCLIC_MODES_MENUS, CYCLIC_MODES_OUTPUT_ONLY, LOW_MACH_MENUS,
+              LOW_MACH_DOCUMENT_OUTPUT_ONLY,
               SMALL_SIGNAL_MENUS, SMALL_SIGNAL_OUTPUT_ONLY, POROUS_MENUS, POROUS_OUTPUT_ONLY, PLATE_HOLE_MENUS,
               PLATE_HOLE_OUTPUT_ONLY, MOVING_FRAME_OUTPUT_ONLY, MOVING_FRAME_MENUS, ACOUSTIC_BAND_MENUS,
               LAYERED_MENUS, LAYERED_OUTPUT_ONLY, SOLUTE_MENUS, SOLUTE_OUTPUT_ONLY, EHL_DOCUMENT_MENUS,
@@ -2322,6 +2327,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **FLOW3D_LINEAR_OUTPUT_ONLY,
                        **EXPLICIT_CONTACT_IMPULSE_OUTPUT_ONLY,
                        **ROTATING_MODES_OUTPUT_ONLY, **CYCLIC_MODES_OUTPUT_ONLY,
+                       **LOW_MACH_DOCUMENT_OUTPUT_ONLY,
                        **SMALL_SIGNAL_OUTPUT_ONLY, **SOLUTE_OUTPUT_ONLY, **PHASE_CHANGE3D_DOCUMENT_OUTPUT_ONLY}.items():
         assert units.menu(base) == (unit,), (base, units.menu(base), unit)
         assert units.quantity(base).places == ("result",) or base in OUTPUT_AND_API, base
@@ -3089,7 +3095,7 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # galerkin.property_laws takes the prandtl_number (band 0.6 to 1e4) and the sutherland_temperature that
     # galerkin.compressible_flow registered; S = 0 is a law, so its lower bound is inclusive.
     for name in ("prandtl_number", "sutherland_temperature"):
-        assert units.quantity(name).places == ("api",), name
+        assert units.quantity(name).places == ("material", "api"), name       # material: thermal.low_mach_buoyant2d
     assert units.quantity("prandtl_number").unit == "1" and units.quantity("sutherland_temperature").unit == "K"
     # galerkin.species_transport's result reports the bound of each output interval and the steps the time-data probe
     # cut (result): 798 and 1054 until then
@@ -3160,7 +3166,7 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # galerkin.low_mach_buoyant_flow adds thermodynamic_pressure (Pa; api, result) and the role word fill, which names
     # its fill state fill_absolute_pressure and fill_temperature (api): 845 and 1110 until then.
     assert units.quantity("thermodynamic_pressure").unit == "Pa"
-    assert units.quantity("thermodynamic_pressure").places == ("api", "result")
+    assert units.quantity("thermodynamic_pressure").places == ("document", "api", "result")
     for name, base in (("fill_absolute_pressure", "absolute_pressure"), ("fill_temperature", "temperature")):
         assert units.quantity(name).unit == units.quantity(base).unit and "api" in units.quantity(name).places, name
     # galerkin.semiconductor's small-signal analysis adds the eight bases of SMALL_SIGNAL_MENUS and
@@ -3274,7 +3280,9 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # galerkin.acoustics3d.solve_acoustic_sample_3d adds two areas: 939 and 1244 until then.
     # galerkin.duct_buoyancy adds axial_gravitational_acceleration: 941 and 1246 until then.
     assert units.quantity("axial_gravitational_acceleration").places == ("api",)
-    assert len(units._ENTRIES) == 942 and len(names) == 1247
+    # simcase's thermal.low_mach_buoyant2d adds mass_per_depth (result, also with the role fill_): 942 and 1247 until then.
+    assert units.quantity("mass_per_depth").places == units.quantity("fill_mass_per_depth").places == ("result",)
+    assert len(units._ENTRIES) == 943 and len(names) == 1249
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
