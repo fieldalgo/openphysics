@@ -369,8 +369,9 @@ class _Limits:
                 self.since.pop(name, None)
         return found
 
-    def refuse(self, U, t):
-        """CompressibleFlowCollapseError when the state at ``t``, which would be returned, has broken up."""
+    def refuse(self, U, t, cause=lambda: ""):
+        """CompressibleFlowCollapseError when the state at ``t``, which would be returned, has broken up. ``cause()``: the
+        words for a SupersonicInflow that this state no longer fits, or an empty text."""
         found = self.broken(U, t)
         if not found:
             return
@@ -384,7 +385,9 @@ class _Limits:
                 f"the total enthalpy of the gas is up to {beyond[worst]:.3g} times the largest that the initial state and the inflows give, and no "
                 "pressure given is high enough to raise it so")
         entered = [tag for tag, n in self.boundary.outflow_backflow_by_tag.items() if n]
-        advice = (f" Gas has entered through the SubsonicOutflow {', '.join(map(repr, entered))}, which fixes its pressure alone: move that "
+        reached = cause()
+        advice = (f" {reached}" if reached else
+                  f" Gas has entered through the SubsonicOutflow {', '.join(map(repr, entered))}, which fixes its pressure alone: move that "
                   "boundary further from the bodies and their wakes, or give it a pressure at which the gas leaves everywhere."
                   if entered else " Check the outflow conditions and the initial state, and try a finer mesh or a smaller Courant number.")
         error = CompressibleFlowCollapseError(
@@ -1539,7 +1542,7 @@ def solve_compressible_flow_2d(mesh, *, gas=None, initial_mass_density, initial_
             bad = ~(q > 0)
             if bad.any():
                 if limits is not None:
-                    limits.refuse(U, t)                       # it had broken up before: that is the cause to name
+                    limits.refuse(U, t, cause)                # it had broken up before: that is the cause to name
                 raise _positivity_error(t, step, stage, tuple(geo.centroid[np.argmax(bad)]), name, cause())
 
     limits = _Limits(geo, boundary, gas, U) if transport_model is None else None      # viscosity and walls exchange heat
@@ -1579,7 +1582,7 @@ def solve_compressible_flow_2d(mesh, *, gas=None, initial_mass_density, initial_
                 limits.broken(U, t)
         t = target
         if limits is not None:
-            limits.refuse(U, t)
+            limits.refuse(U, t, cause)
         out.append(U.copy())
         counts_at.append(_frozen_counts(boundary.by_tag))
         if transport_model is not None:
