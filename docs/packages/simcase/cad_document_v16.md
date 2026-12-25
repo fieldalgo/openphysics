@@ -606,8 +606,7 @@ result of that document says so.
   `invalid` included, are at its own path (the import, which accepted the body, holds no refusal back, unlike the
   hand-over of section 4.4). The body keeps `accepted` in the reply and the records even where the repair leaves it
   passing every test, since it came in accepted.
-- **Every result says so.** The replay's reply gives such a body `accepted` (its `tests`), in its `bodies` entry after
-  `repairs` and before `voids`, in part and assembly replies alike, and every record of a run
+- **Every result says so.** The replay's reply gives such a body `accepted` (its `tests`), in its `bodies` entry, in part and assembly replies alike, and every record of a run
   in which a body was accepted gains `accepted_bodies`: a list of `{"body", "tests"}`, absent when no body was.
   It is the record's last top-level key, on every kind of CAD record. A sweep's record holds one `accepted_bodies`
   at its top level: the bodies accepted in its finished points, each body once with the tests of the first point
@@ -1157,6 +1156,10 @@ assembly (whose faces are qualified by instance), so the refusal costs no more t
 condition's (a sketch plane or workplane on a face, an edge's faces) is refused at its command with a path, as before.
 
 ## 10. Worker protocol 10, extended
+
+**Key order.** The worker writes the keys of every object in its replies in name order (its JSON writer keeps no other
+order), so this page promises no key's position within a worker reply, and a reader finds a key by its name. The records
+that Studio's server writes keep the order their sections give.
 
 Version 16 keeps worker protocol 10 ([stage 7c section 1.1](cad_stage7c.md)), its number, requests and replies, and extends it with: the features of sections 5 and 6 in a
 replay; in `--step-list` and `--iges-list` (section 4.6), per solid `name`, `color`, `instance`, `hidden`, `layer`, `unit`, `measure_reliable`, `face_colors`, the open-shell keys
@@ -2206,7 +2209,7 @@ conductivity.
 
 **Status: built.** The readers (Studio's and the worker's) take the key and give its refusals, the server solves it at
 element order 1, 2 and curved, in thermal and coupled studies, and writes the record of section 19.5, and Studio's study
-panel sets the vector and shows the weights; the cases of section 19.7 are wired. The user decided on 2026-12-24 to build a load from the bodies' own mass: a
+panel sets the vector and shows the weights; the cases of section 19.7 are wired. A load from the bodies' own mass: a
 structural study may carry one acceleration vector, and every body it solves takes the body force of its density
 times that vector. Not in this section: rotation (a centrifugal load), an acceleration that varies in time, and
 the weight of bodies a study leaves out carried as point masses (section 19.3).
