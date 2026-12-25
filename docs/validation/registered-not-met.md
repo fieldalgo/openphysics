@@ -2448,6 +2448,14 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "only the worst line reaches the breakdown condition"
   - **Next action:** "its registration is written and has not been run"
   - **Impact:** 2D semiconductor drift–diffusion (steady): not established: "mesh change under 1e-2"
+- **Item** ([Impact ionisation](../packages/galerkin/semiconductor.md#impact-ionisation)): Id: M2; Case: The cases already run must not move beyond a bound (change 2: the reference gates decide); Gate: A1 and the graded junction 1e-4 in M; R2's errors 2e-4; the annulus 2e-4 in `V_BR`; Measured: A1, graded: identical to the last digit (aligned strips): met. **R2 (5 nm): errors -5.8e-4, -2.2e-3, -5.0e-3 at M 2, 5, 10 (amendment 2: 9e-5, 5.8e-4, 1.6e-3), moves up to 6.6e-3: registered, not met;** R2's own gates are met (`V_BR` 1.7e-3). **Annulus `V_BR`: 1.23e-3 at 40 nm (amendment 2: 8.2e-4), a move of 4.1e-4: registered, not met;** 5.1e-4 at 20 nm (4.2e-4), a move of 8.2e-5: met; its gate (1e-2) met, and its M errors are smaller at 40 nm (+8.6e-3 to +1.7e-2). R4 (reported): `V_BR` 2.2e-1 above the integral at 40 nm (-19.84 V; amendment 2: -17.07 V) and 1.6e-1 at 20 nm (-18.95 V); see below
+  - **Cause:** "which overstated the field where the fitted current leans off E"
+  - **Next action:** "the reference gates decide"
+  - **Impact:** 2D semiconductor drift–diffusion (steady): not established: "R2's errors 2e-4"
+- **Item** ([Impact ionisation](../packages/galerkin/semiconductor.md#impact-ionisation)): Id: M3; Case: The generation's Jacobian against differences (post hoc method below), on the diagonal junction and on M1's transistor at 2 V; Gate: 1e-6 per block; Measured: Diagonal junction: every resolved block about 4e-9: met. Transistor: psi columns and the electron blocks 4.8e-9 (at h = 2.5e-7): met. **The hole blocks: registered, not met** (analytic entries up to 1.2e-15 where differences give 2.6e-18; see below)
+  - **Cause:** "the hole current is a near-cancellation of two large Scharfetter–Gummel terms"
+  - **Next action:** "so no difference step checks them"
+  - **Impact:** 2D semiconductor drift–diffusion (steady): not established: "1e-6 per block"
 
 ### [semiconductor_small_signal.md](../packages/galerkin/semiconductor_small_signal.md)
 

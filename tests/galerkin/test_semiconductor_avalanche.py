@@ -548,7 +548,9 @@ def test_m3_the_generation_jacobian_on_the_transistor():
     hole current nearly vanishes; see the page)."""
     mesh, _off, problem, state = transistor(2.0)
     ionisation_on_the_state(mesh, problem, state)
-    blocks = R.generation_jacobian_check(problem, state)
+    # h = 2.5e-7: at 1e-6 the extrapolated difference's own truncation (falling as h^4: 4.1e-10, 1.3e-12, 5.5e-15 at
+    # 4e-6, 1e-6, 2.5e-7) is 1.1e-6 of the electron block, the limit itself
+    blocks = R.generation_jacobian_check(problem, state, h=2.5e-7)
     for key in ((1, 0), (2, 0), (1, 1), (2, 1)):
         error, scale = blocks[key]
         assert error <= 1e-6 * scale, (key, error, scale)
