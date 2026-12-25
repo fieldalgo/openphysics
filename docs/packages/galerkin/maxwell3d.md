@@ -206,6 +206,21 @@ factorization takes about 90 s and 3.7 GB.
 - **Energy, lossy section:** the balance against the absorbed power differs by 3.4e-3,
   2.0e-4 and 1.2e-5 (orders 4.10, 4.03).
 
+## Ports of different size
+
+Three steps from a 20 × 10 mm guide into a narrower or lower one were registered against mode matching (160 modes, no finite elements) before
+they were solved: order 2, ports 20 mm from the step, 4 mm elements made small (about 0.5 mm) at the edges of the step.
+
+| Second guide | Largest error of S (bound 0.015) | Largest lost power, 1 − Σ_q \|S_qd\|² |
+|---|---|---|
+| 0 to 14 mm in x, 13 GHz | 0.0029 | 1.04e-3 |
+| 3 to 10 mm in y, 12 GHz | 0.0023 | 8.3e-5 |
+| 3 to 17 mm in x, 12.5 GHz | 0.0030 | 1.7e-4 |
+
+- S12 and S21 agree to rounding (bound 1e-10; at most 1.1e-15 measured).
+- The lost power at a step should stay at or below 1e-3. **Registered, not met:** 1.04e-3 in the first case. The port takes in the decaying modes of the step: on 2.5 mm elements 9.0e-4 is left with ports
+  20 mm away and 7e-5 with ports 30 mm away.
+
 ## Modal (TEM) ports
 
 `solve_modal_ports_3d(mesh, *, frequency, relative_permittivity, port_faces, modes,
