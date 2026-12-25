@@ -71,7 +71,8 @@ def test_a_further_solve_that_fails_or_does_not_help_leaves_the_state():
     left = iter([1e-9, 2e-9])
     assert _flow_residual.balanced("state", lambda state: "further", lambda state: True, lambda: next(left), True) == ("state", 1)
 
-    def fails(state):
-        raise ValueError
-    assert _flow_residual.balanced("state", fails, lambda state: True, lambda: 1e-9, True) == ("state", 1)
-    assert _flow_residual.balanced("state", fails, lambda state: True, lambda: 1e-9, False) == ("state", 0)
+    for error in (ValueError, RuntimeError, MemoryError):
+        def fails(state, error=error):
+            raise error
+        assert _flow_residual.balanced("state", fails, lambda state: True, lambda: 1e-9, True) == ("state", 1)
+        assert _flow_residual.balanced("state", fails, lambda state: True, lambda: 1e-9, False) == ("state", 0)
