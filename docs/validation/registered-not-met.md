@@ -4008,6 +4008,18 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "the curve is followed once for most checks and that alone takes 4 s"
   - **Next action:** "no change is planned"
   - **Impact:** Electrostatic actuation documents (`em.electrostatic_actuation2d`): not established: "new fast tests"
+- **Item** ([Validation](../packages/simcase/em_electrostatic_actuation2d.md#validation)): Corner check: limits more than 5 % too high that are not told; Registered: at most 5 %; First round, 25 compared: 2 of 20: **registered, not met**; Second round, 27 compared: 0 of 18, up to 27 % too high: met
+  - **Cause:** "In the first round two were passed over because the second curve stopped"
+  - **Next action:** "the wider splits and `W-CHECK-FAILED` were added and other beams judged"
+  - **Impact:** Electrostatic actuation documents (`em.electrostatic_actuation2d`): not established: "limits more than 5 % too high that are not told"
+- **Item** ([Validation](../packages/simcase/em_electrostatic_actuation2d.md#validation)): Corner check: limits within 1 % that are told; Registered: at most 5 %; First round, 25 compared: **registered, not decidable**: none was within 1 %; Second round, 27 compared: **registered, not decidable**: none was within 1 %
+  - **Cause:** "none was within 1 %"
+  - **Next action:** not documented
+  - **Impact:** Electrostatic actuation documents (`em.electrostatic_actuation2d`): not established: "limits within 1 % that are told"
+- **Item** ([Validation](../packages/simcase/em_electrostatic_actuation2d.md#validation)): Corner check: time added over that of the first run, median; Registered: at most 2 times; First round, 25 compared: 2.12 times: **registered, not met**; Second round, 27 compared: 2.07 times: **registered, not met**
+  - **Cause:** "It takes 44 s more in the median beam of the second round."
+  - **Next action:** not documented
+  - **Impact:** Electrostatic actuation documents (`em.electrostatic_actuation2d`): not established: "time added over that of the first run, median"
 
 ### [em_electrostatics3d.md](../packages/simcase/em_electrostatics3d.md)
 

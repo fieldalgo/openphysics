@@ -20,6 +20,8 @@ LIMIT = 0.015
 LAYERS = 2
 #: ... and, where short waves set it, on one of at most this many nodes: above it only the corners that hold the solid are split
 MOST_NODES = 250
+#: how far from those corners the split may reach, in elements: none more, one, two, until the curve finds a limit
+CORNER_LAYERS = 3
 
 
 def split(mesh, points=None, reach=0.0):
@@ -88,7 +90,8 @@ def wanted(result) -> str | None:
 
 
 def _followed(result, mesh, maximum_travel):
-    """The curve on ``mesh``, None when it stopped before it had a point."""
+    """``(limit, reason)`` of the curve on ``mesh``, the limit None when there is none up to ``maximum_travel``. A curve that stopped
+    before it found one raises the solver's error."""
     import warnings
 
     from galerkin.electrostatic_actuation import ActuationConvergenceError, electrostatic_actuation_path_2d
@@ -98,9 +101,12 @@ def _followed(result, mesh, maximum_travel):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         try:
-            return electrostatic_actuation_path_2d(model, maximum_travel=maximum_travel, **arguments)
+            curve = electrostatic_actuation_path_2d(model, maximum_travel=maximum_travel, **arguments)
         except ActuationConvergenceError as exc:                # a curve that stopped beyond the limit has answered
-            return exc.path
+            curve = exc.path
+            if curve is None or curve.stability_limit_electric_potential is None:
+                raise
+    return curve.stability_limit_electric_potential, curve.stability_limit_reason
 
 
 def flag(result, maximum_travel):
@@ -112,16 +118,21 @@ def flag(result, maximum_travel):
     doc = result.doc
     try:
         if which == "all":
-            curve = _followed(result, split(result.mesh), maximum_travel)
+            finer, reason = _followed(result, split(result.mesh), maximum_travel)
         else:
             points, side = held_corners(result)
-            curve = _followed(result, split(result.mesh, points), maximum_travel)
-            if curve is None or curve.stability_limit_electric_potential is None:
-                curve = _followed(result, split(result.mesh, points, side), maximum_travel)
+            for layers in range(CORNER_LAYERS):                 # Newton's method may stop on one mesh and not on the next
+                try:
+                    finer, reason = _followed(result, split(result.mesh, points, layers * side), maximum_travel)
+                except SOLVE_FAILED:
+                    if layers == CORNER_LAYERS - 1:
+                        raise
+                    continue
+                if finer is not None:
+                    break
     except SOLVE_FAILED as exc:
         not_checked(doc, "mesh.element_size", "the error that the mesh leaves in the limit voltage", exc)
         return
-    finer = None if curve is None else curve.stability_limit_electric_potential
     if finer is None:
         return
     limit = result.usable_limit
@@ -134,7 +145,7 @@ def flag(result, maximum_travel):
     first = "no limit was found up to maximum_travel" if limit is None else f"the limit is {limit:.6g} V"
     share = "" if limit is None else f", {100 * (1 - finer / limit):.2g} % lower,"
     waves = (" There short waves set it, judged from the stress at single points of the surface, and it can keep falling as the mesh is refined."
-             if curve.stability_limit_reason == "short_waves" else "")
+             if reason == "short_waves" else "")
     report_late(doc, Diagnostic(CODE, path, (
         f"the mesh is too coarse for the limit: {first} on it, and {finer:.6g} V{share} with {'every element' if which == 'all' else 'the elements at the held corners'} split in four. The first is too "
         f"high, on the unsafe side, and the real one may be lower than both.{waves} Halve mesh.element_size and compare "
