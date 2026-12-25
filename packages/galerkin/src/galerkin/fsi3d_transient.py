@@ -810,7 +810,9 @@ class _Coupled:
                     break
                 if k == self.iteration_limit:
                     raise FsiConvergenceError(f"the consistent start did not converge in {self.iteration_limit} "
-                                              f"iterations (last change {change[-1]:.3e})", change)
+                                              f"iterations (last change {change[-1]:.3e}); the fluid is likely too "
+                                              "heavy for the solid (its added mass far above the solid's own), "
+                                              "which this iteration cannot resolve", change)
                 res_hist.append(r)
                 out_hist.append(out.ravel())
                 alpha = _iqn_update(res_hist, out_hist, [], [], r, out, alpha, _IQN_FIRST_RELAXATION)
