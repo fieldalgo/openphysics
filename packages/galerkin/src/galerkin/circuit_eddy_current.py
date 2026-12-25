@@ -478,7 +478,7 @@ class FixedField:
     def __init__(self, stiffness, mass, free, load, scale, depth, held, summed=None):
         """``summed(a)``: ``a^T K a / 2`` without the rounding of a constant in ``a``, where a constant has no field."""
         self.stiffness, self.mass, self.free, self.depth, self.held = stiffness, mass, free, depth, held
-        self.summed = summed
+        self.energy_sum = summed
         self.load, self.scale = load, scale
         self.size = stiffness.shape[0]
         self.walls = np.setdiff1d(np.arange(self.size), free)
@@ -517,8 +517,8 @@ class FixedField:
         return start
 
     def energy(self, a):
-        if self.summed is not None:
-            return self.depth*float(self.summed(a))
+        if self.energy_sum is not None:
+            return self.depth*float(self.energy_sum(a))
         return 0.5*self.depth*float(a @ (self.stiffness @ a))
 
     def interruption(self, k, change, drives, before, earlier, largest):
