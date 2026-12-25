@@ -17,6 +17,7 @@ import {bodySurface,fieldBodies,HIDDEN_BODIES} from './workspace-cad-body-surfac
 import {colourBar,resultHead,staleResultText} from './workspace-cad-result-view.mjs';
 import {claimCentre,ownsCentre,releaseCentre} from './workspace-cad-centre.mjs';
 import {isStructuralRecord,structureMaps} from './workspace-cad-structure-results.mjs';
+import {orderChoice,firstOrderReasonText,PENDING_ORDER_TEXT} from './workspace-cad-default-order.mjs';
 
 const element=(tag,text)=>{const el=document.createElement(tag);el.textContent=text;return el;};
 // six significant digits, as the Results tables write a value (stage 8: nine gave "300–610.383131 K")
@@ -40,6 +41,27 @@ export function createCadHeatControls(){
  let job=null,jobState=null,jobNotice=null;
  // version 12: the last estimate asked for, by the run it is for (document, study and settings)
  let estimate=null;
+ // version 16 section 29: the studies' page state (pendingOrder, orderNotes), the edit that sets a study to first order
+ // at its first estimate (its own Undo step), and whether the first run is estimating first
+ let orderState=null,defaultOrderEdit=null,orderEstimating=false,jobRefusal=null;
+ const pendingOrder=study=>study?.kind==='structural'&&!!orderState?.pendingOrder?.has(study.id);
+ /** The first estimate of a study not chosen yet chooses its order once (section 29.2): {doc, first} with the document
+  * to go on with, `first` true when the study was set to first order. Any other study: the document as it is. */
+ function settleOrder(study,r,ran){
+  if(!pendingOrder(study))return {doc:ran,first:false};
+  const c=orderChoice(r);
+  if(!c)return {doc:ran,first:false};
+  orderState.pendingOrder.delete(study.id);
+  if(c.order===2||!defaultOrderEdit)return {doc:ran,first:false};
+  const next=defaultOrderEdit(study,c.reason,ran);
+  if(!next)return {doc:ran,first:false};
+  (orderState.orderNotes??={})[study.id]=firstOrderReasonText(c.reason);
+  return {doc:next,first:true};
+ }
+ /** The estimate kept for the panel after a choice: at first order, the first-order answer on the edited document. */
+ const keptEstimate=(r,settled,study,settings)=>settled.first&&r.first
+  ?{doc:settled.doc,key:JSON.stringify([study?.id??null,settings]),...r.first}
+  :{doc:settled.doc,key:JSON.stringify([study?.id??null,settings]),...r};
  // batch 13, topic F: the counts of the mesh shown at the run's settings ({nodes, tetrahedra}), or null
  let shownMesh=null;
  // the size button's answer: the run settings it was asked for, and the two sizes' estimates and verdict
@@ -57,7 +79,7 @@ export function createCadHeatControls(){
  // stage 7d-2 section 6: reuse false runs it with nothing reused
  function startJob(ctx,ran,study,records,settings,{reuse=true}={}){
   if(job||records.length>=MAX_RUNS)return false;
-  jobNotice=null;
+  jobNotice=null;jobRefusal=null;
   // stage 7c section 1.5: the unconfirmed pairs go with the run; the warning never blocks it
   const unconfirmed=ran===active?cadContacts.flags():null;
   job=startCadRun({post:ctx.request,get:ctx.get,doc:ran,study,settings,unconfirmed,reuse,onUpdate:st=>{
@@ -74,7 +96,7 @@ export function createCadHeatControls(){
      ctx.notice?.(document.documentElement.lang==='ko'?jobNotice.ko:jobNotice.en);}
     else jobNotice={en:'The run answered with a record of another kind.',ko:'실행이 다른 종류의 기록으로 답했습니다.'};
     job=null;
-   }else if(st.status==='refused'||st.status==='notice'){jobNotice=st.words;job=null;}
+   }else if(st.status==='refused'||st.status==='notice'){jobNotice=st.words;jobRefusal={study:study?.id??null,...(st.refusal??{})};job=null;}
    ctx.render();
   }});
   return true;
@@ -96,11 +118,28 @@ export function createCadHeatControls(){
    box.append(line,cancel,say);return box;
   }
   if(jobNotice)cadText(say,jobNotice);
-  const start=element('button',word('Run study','스터디 실행'));start.type='button';start.id='cad-study-run-button';
-  start.disabled=busy||isChecking()||!!meshBlock(doc)||records.length>=MAX_RUNS;
-  start.onclick=()=>{
+  // version 16 section 29: a study not chosen yet says so; one set to first order by its first estimate says why
+  let orderLine=null;
+  if(pendingOrder(study)){orderLine=element('p','');orderLine.id='cad-study-order-pending';cadText(orderLine,PENDING_ORDER_TEXT);}
+  else if(study&&study.element_order!==2&&orderState?.orderNotes?.[study.id]){orderLine=element('p','');orderLine.id='cad-study-order-note';orderLine.className='validation-warning';cadText(orderLine,orderState.orderNotes[study.id]);}
+  const start=element('button',orderEstimating?word('Estimating first…','먼저 추정하는 중…'):word('Run study','스터디 실행'));start.type='button';start.id='cad-study-run-button';
+  start.disabled=busy||orderEstimating||isChecking()||!!meshBlock(doc)||records.length>=MAX_RUNS;
+  start.onclick=async()=>{
    if(drafts.size){error=word('Apply or discard the CAD edit first.','CAD 편집을 적용하거나 취소하세요.');ctx.render();return;}
-   startJob(ctx,doc,study,records,runSettings());
+   const settings=runSettings();
+   // section 29.2: the first run of a study not chosen yet asks for the estimate itself (the page says so, and the
+   // request's bar has Stop); the edit comes first, then the run on the edited document. Stop starts no run and chooses
+   // nothing; an estimate that fails otherwise chooses nothing and the run starts at second order, as the document says
+   if(pendingOrder(study)){
+    orderEstimating=true;jobNotice=null;ctx.render();
+    let r;try{r=await estimateCadRun({post:ctx.request,doc,study,settings});}finally{orderEstimating=false;}
+    if(r?.refusal?.code==='CAD_CANCELLED'||r?.first?.refusal?.code==='CAD_CANCELLED'){
+     jobNotice={en:'The estimate was stopped: no run was started, and the element order is still to be chosen.',ko:'추정을 멈췄습니다: 실행을 시작하지 않았고, 요소 차수는 아직 정하지 않았습니다.'};ctx.render();return;}
+    const settled=settleOrder(study,r,doc);
+    estimate=keptEstimate(r,settled,study,settings);
+    startJob(ctx,settled.doc,settled.first?(settled.doc.studies??[]).find(x=>x.id===study.id)??study:study,records,settings);ctx.render();return;
+   }
+   startJob(ctx,doc,study,records,settings);
   };
   // stage 7d-2 section 6: the same run with nothing reused, so the user can check a reused result
   const fresh=element('button',word('Run with nothing reused','재사용 없이 실행'));fresh.type='button';fresh.id='cad-study-run-fresh';
@@ -110,7 +149,12 @@ export function createCadHeatControls(){
    startJob(ctx,doc,study,records,runSettings(),{reuse:false});
   };
   if(records.length>=MAX_RUNS)say.textContent=word('Run history is full. Recompute a saved run.','결과 이력이 가득 찼습니다. 저장된 결과를 재계산하세요.');
-  box.append(line,start,fresh,say);
+  box.append(line,...(orderLine?[orderLine]:[]),start,fresh,say);
+  // version 16 section 29.2 item 4: a second-order run refused on its mesh (the count before meshing was within the
+  // limit) keeps its order and offers first order; the mesh is kept, so that run does not mesh again
+  if(toFirstOrder&&study?.element_order===2&&jobRefusal?.study===study.id&&jobRefusal.code==='CAD_RESULT_LIMIT'&&['unknowns','memory'].includes(jobRefusal.params?.reason)){
+   const first=element('button',word('Solve at first order','1차로 풀기'));first.type='button';first.id='cad-study-run-first-order';
+   first.disabled=busy||isChecking();first.onclick=()=>{jobRefusal=null;toFirstOrder(study);};box.append(first);}
   // stage 7c section 1.5: CAD_CONTACT_UNCONFIRMED beside the estimate, naming the state each pair will use
   const warning=cadContactWarning(cadContacts.flags());
   if(warning){const w=element('p','');w.id='cad-contact-unconfirmed';w.dataset.code=warning.code;cadText(w,cadContactWarningText(warning));box.append(w);}
@@ -135,7 +179,7 @@ export function createCadHeatControls(){
   if(warn){warn.id=`${prefix}-estimate-warning`;warn.className='cad-estimate-warning';warn.dataset.key=estimate.warning.key;cadText(warn,estimate.warning);}
   ask.onclick=async()=>{ask.disabled=true;const settings=runSettings(),ran=doc;
    const r=await estimateCadRun({post:ctx.request,doc:ran,study,settings});
-   estimate={doc:ran,key:JSON.stringify([study?.id??null,settings]),...r};ctx.render();};
+   estimate=keptEstimate(r,settleOrder(study,r,ran),study,settings);ctx.render();};
   const out2=warn?[ask,out,warn]:[ask,out];
   // a mesh at these settings, beside an answer on one mesh: its own count, which the run meshes the same way
   const meshWords=same&&estimate.answer?.ok!==false&&!estimate.refusal&&!Array.isArray(estimate.answer?.meshes)?meshCountText(shownMesh):null;
@@ -172,7 +216,8 @@ export function createCadHeatControls(){
  }
  // runSettings: the run settings shown (the mesh controls' settings()); a version 6 run takes its
  // materials, sources and conditions from the document (cad_document_v6.md section 9)
- function render(inspector,host,ctx,doc,records,canRun,drafts,meshSize,word,isChecking,runSettings=()=>({h_mm:meshSize()}),studyState=null,select=null,toFirstOrder=null,meshStats=null){
+ function render(inspector,host,ctx,doc,records,canRun,drafts,meshSize,word,isChecking,runSettings=()=>({h_mm:meshSize()}),studyState=null,select=null,toFirstOrder=null,meshStats=null,firstOrderDefault=null){
+  orderState=studyState;defaultOrderEdit=firstOrderDefault;
   shownMesh=meshStats;
   const v6=doc.version>=6;
   // stage 8 (item 9): a study map shown in the centre view since takes the view from the steady heat field
