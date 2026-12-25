@@ -36,7 +36,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 from fastapi.testclient import TestClient  # noqa: E402
 
 import simcase  # noqa: E402
-from simcase.studio import app, model3d_api  # noqa: E402
+from simcase.studio import app, mesh3d_jobs, model3d_api  # noqa: E402
 
 STATIC = Path(simcase.__file__).parent / "studio" / "static"
 CARD1 = json.loads((STATIC / "model3d-layer-stack-3d.json").read_text(encoding="utf-8"))
@@ -74,13 +74,13 @@ def _component(doc):
 
 def _counting(monkeypatch):
     calls = []
-    for fn in ("display_shapes3d", "display_complex3d"):
-        real = getattr(model3d_api, fn)
+    for module, fn in ((mesh3d_jobs, "display_shapes3d"), (model3d_api, "display_complex3d")):
+        real = getattr(module, fn)
 
         def counted(*a, _real=real, _fn=fn, **k):
             calls.append(_fn)
             return _real(*a, **k)
-        monkeypatch.setattr(model3d_api, fn, counted)
+        monkeypatch.setattr(module, fn, counted)
     return calls
 
 

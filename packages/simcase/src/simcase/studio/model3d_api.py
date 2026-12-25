@@ -35,9 +35,10 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, JSONResponse
 
 from simcase import reader
-from simcase import GeometryError, display_complex3d, display_shapes3d, parse_geometry, thermal3d_mesh_route, thermal3d_takes_selections
+from simcase import GeometryError, display_complex3d, parse_geometry, thermal3d_mesh_route, thermal3d_takes_selections
 from .bodies import RequestRefused, diagnostics, exact_json, read_envelope
 from . import heat3d_runs, mesh3d_jobs, run_warnings
+from .mesh3d_jobs import _rectangles, builder_shapes
 
 STATIC = Path(__file__).parent / "static"
 PM = 10 ** 12
@@ -51,8 +52,6 @@ ASSETS = {name: (STATIC / name, mime) for name, mime in (
     ("workspace-mesh-time.mjs", "text/javascript"),
     ("model3d-via-stack.json", "application/json"), ("model3d-layer-stack-3d.json", "application/json"),
     ("model3d-via-slab-3d.json", "application/json"))}
-#: feature types meshed in meshloom's builder shapes; their components are drawn by ``display_shapes3d``
-CURVED = ("cylinder", "sphere")
 #: the most built displays kept (review of #487, finding 11): a section request cuts the display the
 #: display request built instead of building it again
 DISPLAY_CACHE_SIZE = 8
@@ -138,15 +137,6 @@ def complex_of(doc: dict, component: str | None = None):
     return _cached("complex", doc, component, build)
 
 
-def builder_shapes(model, component: str):
-    """``simcase.display_shapes3d`` of a ``3d`` component holding a cylinder or a sphere (refused in
-    the builder's words when no builder takes it), else None: that component goes through the complex."""
-    comp = model.components.get(component)
-    if comp is None or comp.dimension != "3d" or not any(f.type in CURVED for f in comp.features):
-        return None
-    return display_shapes3d(model, component)
-
-
 def shapes_of(doc: dict, component: str | None = None):
     """``(model, component, Display3D)`` when the document's ``3d`` component holds cylinders or spheres
     (meshed in a meshloom builder shape), else None."""
@@ -155,45 +145,6 @@ def shapes_of(doc: dict, component: str | None = None):
         shapes = builder_shapes(model, name)
         return None if shapes is None else (model, model.components[shapes.component], shapes)
     return _cached("shapes", doc, component, build)
-
-
-def _rectangles(face) -> list[tuple[int, int, int, int]]:
-    """The face's polygon as disjoint rectangles (u0, u1, v0, v1) in pm, u < v the other two axes.
-
-    Exact: the grid of all loop coordinates, a cell kept when its centre is inside (even-odd over
-    every loop edge), cells merged into runs along u, equal runs merged along v."""
-    ua, va = (i for i in range(3) if i != face.axis)
-    us = sorted({p[ua] for loop in face.loops for p in loop})
-    vs = sorted({p[va] for loop in face.loops for p in loop})
-    edges = [((p[ua], p[va]), (q[ua], q[va])) for loop in face.loops for p, q in zip(loop, loop[1:] + loop[:1])]
-    upright = [(a[0], min(a[1], b[1]), max(a[1], b[1])) for a, b in edges if a[0] == b[0]]
-
-    def inside(cu2, cv2):                       # doubled centre coordinates: exact integers
-        return sum(1 for u, lo, hi in upright if 2 * u > cu2 and 2 * lo < cv2 < 2 * hi) % 2 == 1
-
-    open_runs: dict = {}
-    out = []
-    for j in range(len(vs) - 1):
-        runs, i = [], 0
-        cv2 = vs[j] + vs[j + 1]
-        while i < len(us) - 1:
-            if inside(us[i] + us[i + 1], cv2):
-                k = i
-                while k + 1 < len(us) - 1 and inside(us[k + 1] + us[k + 2], cv2):
-                    k += 1
-                runs.append((us[i], us[k + 1]))
-                i = k + 1
-            else:
-                i += 1
-        still = {}
-        for run in runs:
-            still[run] = open_runs.pop(run, vs[j])
-        for (u0, u1), v0 in open_runs.items():
-            out.append((u0, u1, v0, vs[j]))
-        open_runs = still
-    for (u0, u1), v0 in open_runs.items():
-        out.append((u0, u1, v0, vs[-1]))
-    return sorted(out, key=lambda r: (r[2], r[0], r[3], r[1]))
 
 
 def _uv(face):
