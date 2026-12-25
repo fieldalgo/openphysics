@@ -1042,7 +1042,7 @@ instances of part definitions, each placed by a rigid motion and positioned by `
 **Adding a file to an assembly (version 16 section 27).** With an assembly open, **File › Import CAD file…** (or
 **Add part from file…** beside *Add instance*) adds a STEP or IGES file to it in one **Undo** step. A file with an
 assembly tree offers *The file's parts, added to this assembly*: its part definitions and instances, each placed where
-the file places it; otherwise the chosen solids become one new part definition, where the file draws them. Each new
+the file places it; otherwise the chosen solids become one new part definition, where the file draws them, each offered a repair or acceptance as in a part import. Each new
 instance is held by a `fixed` constraint, which holds its place and is no structural support: delete it to place the
 instance by mates. A file's text is held once: the same file again gives instances of the part definitions it already
 made, and an instance that would stand exactly on one of the same part is set beside it along x by 1.1 times its
