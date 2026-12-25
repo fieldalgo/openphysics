@@ -8,8 +8,8 @@ import warnings
 import numpy as np
 import pytest
 
-from galerkin.duct_buoyancy import (NearCriticalHeatingWarning, OwnHeatWarning, SymmetricOnlyWarning,
-                                    solve_buoyant_mhd_duct)
+from galerkin.duct_buoyancy import (CriticalHeatingError, NearCriticalHeatingWarning, OwnHeatWarning,
+                                    SymmetricOnlyWarning, solve_buoyant_mhd_duct)
 from galerkin.duct_heat import solve_duct_heat
 from galerkin.mesh import Mesh
 from galerkin.mhd_duct import rectangular_duct_mesh, solve_mhd_duct
@@ -100,8 +100,9 @@ def test_b2_b13_where_the_developed_flow_stops_being_unique(kind, ha, own, whole
                                                    ("quarter", -132.994, -22.12411)])
 def test_b14_too_much_heating_is_refused_with_what_is_admissible(kind, critical, whole):
     """Without a field the first mode is a pair, odd about one side each: a half holds one of them, a quarter none."""
-    with pytest.raises(ValueError, match="turns over from side to side") as refused:
+    with pytest.raises(CriticalHeatingError, match="turns over from side to side") as refused:
         solve(kind, 0, 1.02*critical)
+    assert refused.value.share == pytest.approx(1.02, rel=1e-3)
     less = float(str(refused.value).split("Give less than ")[1].split()[0])
     for parameter in (1.02*critical*less*0.999, 0.99*critical):
         result, seen = solve(kind, 0, parameter)
@@ -131,6 +132,17 @@ def test_near_the_critical_heating_an_unevenness_is_enlarged_and_named(kind, sha
         # the part of it that has the shape of the critical flow, three quarters at the walls, grows as 1/(1 - share)
         assert (uneven(result)/uneven(without)-1)*(1-share)/share == pytest.approx(0.75, abs=0.03)
         assert solve(kind, 10, share*critical, NearCriticalHeatingWarning, inward_heat_flux=heated)[1] == []  # helps
+
+
+def test_one_wall_heated_and_one_cooled_count_with_their_sizes():
+    """The liquid does not warm along the duct and nothing is amplified; the balances once divided by the net heat."""
+    result, seen = solve("plates", 10, -100.0, NearCriticalHeatingWarning, inward_heat_flux={"top": 1.0, "bottom": -1.0})
+    assert seen == [] and result.critical_heating_share == 0 and result.heat.nusselt_number is None
+    assert result.heat.relative_energy_balance < 1e-10
+    own = result.flow.joule_power_per_depth+result.flow.viscous_dissipation_per_depth
+    assert result.own_heat_share == pytest.approx(own/0.2, rel=1e-9)
+    y, n = np.asarray(result.flow.mesh.nodes)[:, 1], len(result.flow.mesh.nodes)
+    assert result.heat.temperature_rise[:n]-result.heat.temperature_rise[:n].mean() == pytest.approx(y-y.mean(), abs=1e-9)
 
 
 def test_b16_without_gravity_it_is_the_forced_flow():
