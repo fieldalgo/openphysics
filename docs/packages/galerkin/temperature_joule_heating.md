@@ -47,6 +47,8 @@ there is no implicit choice of a thermal branch. Relaxation is fixed in `(0,1]`.
 Each iteration evaluates sigma(T_i), calls the existing electrical solver and
 one-way heat solver to obtain H(T_i), then forms
 `T_(i+1) = T_i + relaxation_factor * (H(T_i)-T_i)`.
+Where the conductivity at H(T_i) equals that at T_i in every triangle, H would come out the same again, so
+the next state is H(T_i) itself.
 
 Convergence requires the **unrelaxed** infinity defect to be at most
 `temperature_tolerance + relative_tolerance * max(abs(T_i), abs(H(T_i)))` and the
