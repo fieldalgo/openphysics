@@ -467,3 +467,8 @@ def test_a_failure_names_the_energy_balance_it_reached(still, monkeypatch):
                                                          r"by 0\.2.*first passed 0\.01 at step 1.*consistent_start"):
             fc.run_still_plate(still.mesh, still.formula, 3, consistent_start=True, spectral_radius=0.8, restarts=0)
 
+
+def test_a_consistent_start_under_a_fluid_too_heavy_says_so(still):
+    with pytest.raises(ft.FsiConvergenceError, match="consistent start did not converge in 20 iterations.*too heavy"):
+        fc.run_still_plate(still.mesh, still.static, 1, dt=0.01, rho_s=0.01, consistent_start=True,
+                           spectral_radius=0.8, iteration_limit=20)

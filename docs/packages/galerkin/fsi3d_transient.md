@@ -130,7 +130,8 @@ Refused (ValueError): what `solve_fsi_steady_3d` refuses (no shared interface, a
 unknowns, `consistent_start=True` with a moving interface at time[0], an initial displacement whose extension
 inverts a fluid tetrahedron, and an interface node on a face with a prescribed velocity that moves against that
 face's velocity. A step that fails raises `FsiConvergenceError`; an inverted moved tetrahedron is named, and the text
-adds the energy balance reached before the step and, when it had grown, the likely cause. A run warns
+adds the energy balance reached before the step and, when it had grown, the likely cause. A consistent start that
+does not converge raises it too, saying that the fluid is likely too heavy for the solid. A run warns
 (`EnergyBalanceWarning`, "W-FSI-ENERGY") at the first step where the coupled energy grows beyond what the given loads
 supplied, naming the likely cause for the options in use (see [The energy check](#the-energy-check)). A moved fluid
 tetrahedron below 0.3 of its reference volume warns at the end (`UserWarning`); the tie warns when a wetted solid
