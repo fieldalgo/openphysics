@@ -76,6 +76,8 @@ export function makeCadAssembly(partDocument){
   conditions:part.conditions.map(c=>({...c,faces:c.faces.map(q),
    unresolved:c.unresolved.map(u=>({...u,face:q(u.face),candidates:u.candidates.map(q)}))})),
   studies:part.studies.map(x=>{
+   // version 16 section 18.1: a structural study's bodies are body references, qualified like the others
+   if(Object.hasOwn(x,'bodies'))x={...x,bodies:x.bodies.map(q)};
    if(x.kind!=='sweep')return x;
    const r=x.parameter;
    const parameter=r.kind==='dimension'||r.kind==='feature'?ordered({...r,part:pid},PARAMETER_ORDER)
