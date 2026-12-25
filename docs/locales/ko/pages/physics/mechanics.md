@@ -50,6 +50,8 @@
   밑면이 흔들리는 `3d` 구성 요소 하나, 단측 가속도 밀도, 이름을 준 절점의 응답 밀도
 - [정적 하중을 받는 3D 구성 요소의 고유진동수(`mechanics.prestressed_modes3d`)](../packages/simcase/mechanics_prestressed_modes3d.md):
   견인력, 압력, 체적력이나 열응력, 4절점·10절점 사면체
+- [메시 파일을 문서의 기하로 쓰기(`geometry.mesh_file`)](../packages/simcase/mesh_file.md):
+  Gmsh, Abaqus, Nastran, Exodus 메시로 푸는 정적 응력, 고유진동수, 바퀴
 - [한 조각으로 푸는 바퀴의 고유진동수(`mechanics.cyclic_modes3d`)](../packages/simcase/mechanics_cyclic3d.md):
   멈추거나 돌거나 뜨거운 날개 달린 원판, 조화 지수별
 - [한 조각으로 푸는 바퀴의 정적 응력(`mechanics.cyclic_elasticity3d`)](../packages/simcase/mechanics_cyclic3d.md#static-loads):
