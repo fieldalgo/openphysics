@@ -34,7 +34,7 @@ import physmat
 from galerkin import Mesh
 from meshine import TriMesh, generate, shapes as mshapes
 
-from . import mode_window, modes_document, physics_em_modes2d, results_common, very_hot, views
+from . import _mode_loss_mesh, mode_window, modes_document, physics_em_modes2d, results_common, very_hot, views
 from .geometry import build_domain, provenance_edges_of, size_function
 from .mesh_limits import MESH_ORDER, _is_region_document, _mesh_limits
 from .fields import VectorField
@@ -737,7 +737,7 @@ def _run_em_modes2d(doc: Document, verbose: bool = True, *, model: MeshedModel |
 
     parameter, values = _kernel_points(k)
     hook = _search_events(on_event, len(values), 3 if "group_index" in k["results"] else 1)
-    neffs, fields, judged = [], [], []
+    neffs, fields, judged, losses = [], [], [], []
     open_diagnostics = [] if "pml" in kp else None
     # Power, confinement, overlaps and Gaussian coupling of every saved mode, in the kernel
     # frame (simcase.mode_postprocessing). PML results are skipped: their coefficients are
@@ -810,6 +810,9 @@ def _run_em_modes2d(doc: Document, verbose: bool = True, *, model: MeshedModel |
                                             views.modes_inputs(physics).boundary, res, physics.get("n_cladding"))
             judged.append(point if tracker is None else (*point[:4], None))   # a tracked sweep looks for more modes than it keeps
         neffs.append(res["neff"])
+        losses.append(_mode_loss_mesh.judge(location, model.mesh if model.solver_mesh is None else model.solver_mesh, tm.regions,
+                                            _to_kernel(model._permittivity(physics["wavelength"])), physics["wavelength"],
+                                            views.modes_inputs(physics), res))
         if postprocessing is not None:
             if vector_fields is None:
                 point = mode_postprocessing.scalar_postprocessing(tm.nodes, tm.triangles, res["fields"], tm.regions,
@@ -841,6 +844,8 @@ def _run_em_modes2d(doc: Document, verbose: bool = True, *, model: MeshedModel |
     t_solve = time.time() - t0
     say(f"solved {len(values)} point(s) in {t_solve:.2f} s")
     found = mode_window.findings(doc, judged, tm.region_names, int(kp["num_modes"]))
+    coarse = _mode_loss_mesh.finding(losses, tm.region_names)
+    found = found if coarse is None else [*found, coarse]
     if found:
         from .diagnostics import report_late
         doc = doc.copy()                                       # a finding of a run belongs to its result only
