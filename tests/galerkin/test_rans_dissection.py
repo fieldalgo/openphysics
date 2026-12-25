@@ -58,7 +58,7 @@ def test_the_flow_agrees_with_partial_pivoting(case, monkeypatch):
 
 
 @pytest.mark.parametrize("failure", ["singular", "wrong"])
-def test_a_failed_factor_leaves_the_solve_to_partial_pivoting(failure, monkeypatch):
+def test_a_failed_factor_leaves_the_solve_to_partial_pivoting(failure, monkeypatch, caplog):
     _from(monkeypatch, NEVER)
     old = _solve(_enclosed)
     tried, real = [], rans.splu
@@ -72,8 +72,10 @@ def test_a_failed_factor_leaves_the_solve_to_partial_pivoting(failure, monkeypat
         return real(3.0 * matrix, **options)
     monkeypatch.setattr(rans, "splu", splu)
     _from(monkeypatch, 0)
-    with pytest.warns(RuntimeWarning, match="partial pivoting") as caught:
+    caplog.clear()
+    with warnings.catch_warnings(), caplog.at_level("INFO", logger="galerkin"):
+        warnings.filterwarnings("error", "(?s).*partial pivoting")            # a right answer is not warned of
         new = _solve(_enclosed)
-    assert sum("partial pivoting" in str(w.message) for w in caught) == 1 and tried == [1]
+    assert sum("partial pivoting" in r.getMessage() for r in caplog.records) == 1 and tried == [1]
     for field in FIELDS:
         assert np.array_equal(getattr(new, field), getattr(old, field)), field

@@ -4,6 +4,8 @@
 
 The bound of 1e-10 on the agreement was registered before any answer was compared.
 """
+import warnings
+
 import numpy as np
 import pytest
 
@@ -71,7 +73,7 @@ class _Wrong:
 
 @pytest.mark.parametrize("failure", ["singular", "wrong"])
 @pytest.mark.parametrize("name", ["D1 b1 n4", "E2"])
-def test_a_failed_factor_leaves_the_solve_to_partial_pivoting(name, failure, monkeypatch):
+def test_a_failed_factor_leaves_the_solve_to_partial_pivoting(name, failure, monkeypatch, caplog):
     mesh, kwargs = cases.CASES[name]()
     calls = [lambda: solve_stokes_3d(mesh, **kwargs), lambda: solve_navier_stokes_3d(mesh, mass_density=1.0, **kwargs)]
     old = [_partial(monkeypatch, call) for call in calls]
@@ -84,8 +86,10 @@ def test_a_failed_factor_leaves_the_solve_to_partial_pivoting(name, failure, mon
         return _Wrong(_real(matrix, **options))
     monkeypatch.setattr(_saddle_point, "splu", splu)
     for call, before in zip(calls, old):
-        with pytest.warns(RuntimeWarning, match="partial pivoting") as caught:
+        caplog.clear()
+        with warnings.catch_warnings(), caplog.at_level("INFO", logger="galerkin"):
+            warnings.filterwarnings("error", "(?s).*partial pivoting")            # a right answer is not warned of
             after = call()
-        assert sum("partial pivoting" in str(w.message) for w in caught) == 1
+        assert sum("partial pivoting" in r.getMessage() for r in caplog.records) == 1
         for field in FIELDS:
             assert np.array_equal(getattr(after, field), getattr(before, field)), field
