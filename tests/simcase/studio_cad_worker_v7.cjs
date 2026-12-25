@@ -121,7 +121,12 @@ test('an import makes the listed solid with its STEP faces as references, and th
  assert.ok(r.ok,r.refused);
  const body=r.bodies[0];
  near(body.measure.volume,1000,'the plate');
- assert.deepEqual(body.import,{file:'file1',item:listed[0].item,occurrence:[0],repaired:null});
+ // the import's provenance, and its volume check (v16 section 4.10): the sound plate does not exceed its bound
+ const {volume_check:check,...provenance}=body.import;
+ assert.deepEqual(provenance,{file:'file1',item:listed[0].item,occurrence:[0],repaired:null});
+ assert.deepEqual(Object.keys(check).sort(),['bound_mm3','exceeds','mesh_volume_mm3','ratio','volume_mm3']);
+ assert.equal(check.exceeds,false);assert.ok(check.ratio<1e-9,`ratio ${check.ratio}`);
+ near(check.volume_mm3,1000,'the kernel volume');near(check.mesh_volume_mm3,1000,'the display mesh volume');
  const faces=[...text.matchAll(/#(\d+)=ADVANCED_FACE\(/g)].map(m=>Number(m[1])).sort((a,b)=>a-b);
  const refs=body.face_table.map(f=>f.reference);
  assert.deepEqual(refs.map(x=>Number(x.match(/^body3\/import2\/face\/(\d+)$/)[1])).sort((a,b)=>a-b),faces,'each face by its ADVANCED_FACE');
