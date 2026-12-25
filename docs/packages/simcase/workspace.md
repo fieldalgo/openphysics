@@ -1032,6 +1032,19 @@ Status: in Studio (stage 7a). The [version 13 contract](cad_document_v13.md) add
 instances of part definitions, each placed by a rigid motion and positioned by `fixed`, `mate` and
 `concentric` constraints, with materials, conditions and contacts per instance.
 
+**Adding a file to an assembly (version 16 section 27).** With an assembly open, **File › Import CAD file…** (or
+**Add part from file…** beside *Add instance*) adds a STEP or IGES file to it in one **Undo** step. A file with an
+assembly tree offers *The file's parts, added to this assembly*: its part definitions and instances, each placed where
+the file places it; otherwise the chosen solids become one new part definition, where the file draws them. Each new
+instance is held by a `fixed` constraint, which holds its place and is no structural support: delete it to place the
+instance by mates. A file's text is held once: the same file again gives instances of the part definitions it already
+made, and an instance that would stand exactly on one of the same part is set beside it along x by 1.1 times its
+width, which the notice says with the distance. The notice names an enclosure the assembly holds, since it encloses its
+own part only. With a part open, *This part and the file as a new assembly* opens a new model: the part as it is, then
+the file's parts, two **Undo** steps. The add is refused before anything is read when an occurrence mirrors or scales,
+the files would hold more than 10 MiB, or the assembly would pass its limits (64 instances, 32 part definitions, 256
+bodies), with the counts after the add.
+
 **Instances and constraints.** An assembly opens with its panels in place of the feature tree, its placed
 bodies in the 3D view (a pick names the instance and the face; the face list names each face's instance first, by its name, such as *left · Face 166 · plane at z = 5 mm*), and the bodies list showing each
 instance body with its part's settings overridden by its own. The bodies list, the *Bodies shown* choices and the results tables name an
