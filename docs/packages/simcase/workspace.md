@@ -583,7 +583,9 @@ Status: in Studio (stage 6a). The [version 10 contract](cad_document_v10.md) add
 
 **A mesh size on the faces at that place.** Where the record names the faces near the element (a run from before this has no
 names, and an assembly's faces belong to its part definitions), the note ends with **Count the tetrahedra with X mm on the N faces
-at this place**. X is the element's shortest edge, rounded down to two significant digits. The click counts the tetrahedra of the
+at this place**. N is the faces the element touches itself (all the named
+faces where the record does not say which): on the parts tried these gave the same outcome as all the named faces with fewer
+elements. X is the element's shortest edge, rounded down to two significant digits. The click counts the tetrahedra of the
 model with that size on those faces, as **Count tetrahedra** does (the status bar has **Stop**). Where the count passes the run's
 limit (600,000 for a run with a structure), or is stopped, it counts again with half the element's longest edge where that is
 larger. Only a size counted within the limit is offered: *With X mm on these N faces the mesh counts about T tetrahedra (limit

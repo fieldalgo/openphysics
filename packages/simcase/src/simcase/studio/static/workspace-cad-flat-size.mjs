@@ -1,8 +1,9 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
 // A mesh size on the faces at a largest stress in a nearly flat element (cad_document_v16.md section 22.4): the record
-// names the faces near that element (flat_maxima.bodies.<b>.faces) and the element's shortest and longest edges. The
-// button counts the tetrahedra with the shortest edge's size on those faces, and with half the longest edge where that
+// names the faces near that element (flat_maxima.bodies.<b>.faces, the first `touched` of them its own) and the
+// element's shortest and longest edges. The button counts the tetrahedra with the shortest edge's size on the faces it
+// touches, and with half the longest edge where that
 // count passes the run's limit or is stopped; it offers a size only where a count stays within the limit, and setting it
 // is one mesh_size condition in one Undo step. Nothing is meshed or run by itself, and no word says that the new largest
 // value will be right or that the note will go: on one part tried it was still there after the second size.
@@ -12,9 +13,11 @@ import {applyCondition,removeConditionFaces,cadResolvedMeshSettings} from './wor
 import {cadRefusal,cadText} from './workspace-cad-ko.mjs';
 import {cadLabel} from './workspace-cad-history.mjs';
 
-/** The faces a size goes on: the one place this is chosen. All the faces the record names near the element (its own,
- * then its neighbours'), as in the trials; `touched` says how many of them, from the first, the element touches. */
-export const flatSizeFaces=entry=>entry.faces;
+/** The faces a size goes on: the one place this is chosen. Those the element touches itself, the first `touched` of
+ * the faces the record names: on three parts tried they gave the same outcome as all the named faces with fewer
+ * elements, and on one the run then finished within the mesher's time where with all of them it did not. Where
+ * `touched` is missing or 0, all the named faces. */
+export const flatSizeFaces=entry=>Number.isSafeInteger(entry.touched)&&entry.touched>0?entry.faces.slice(0,entry.touched):entry.faces;
 
 /** x rounded down to two significant digits (0.3254 → 0.32, 1.347 → 1.3), or null. */
 export function floorTwo(x){
@@ -79,9 +82,9 @@ export const countFits=reply=>!!reply?.ok&&reply.whole!==false&&Number.isFinite(
 export const flatSizeText={
  count:(size,k)=>({en:`Count the tetrahedra with ${mm(size)} mm on the ${k===1?'face':`${k} faces`} at this place`,
   ko:`이 자리의 면 ${k}개에 ${mm(size)} mm를 주고 사면체 세기`}),
- offer:(size,k,estimate,limit,larger)=>({en:`With ${mm(size)} mm on these ${k===1?'face':`${k} faces`} the mesh counts about ${n(estimate)} tetrahedra (limit ${n(limit)}).${larger?` The size replaces a larger one on ${larger===1?'1 face':`${larger} faces`}.`:''}`,
+ offer:(size,k,estimate,limit,larger)=>({en:`With ${mm(size)} mm on ${k===1?'this face':`these ${k} faces`} the mesh counts about ${n(estimate)} tetrahedra (limit ${n(limit)}).${larger?` The size replaces a larger one on ${larger===1?'1 face':`${larger} faces`}.`:''}`,
   ko:`이 면 ${k}개에 ${mm(size)} mm를 주면 사면체를 약 ${nk(estimate)}개로 셉니다(한도 ${nk(limit)}개).${larger?` 면 ${larger}개의 더 큰 크기를 바꿉니다.`:''}`}),
- set:(size,k)=>({en:`Set ${mm(size)} mm on these ${k===1?'face':`${k} faces`}`,ko:`이 면 ${k}개에 ${mm(size)} mm 설정`}),
+ set:(size,k)=>({en:`Set ${mm(size)} mm on ${k===1?'this face':`these ${k} faces`}`,ko:`이 면 ${k}개에 ${mm(size)} mm 설정`}),
  over:(sizes,limit)=>({en:`${sizes.length>1?`At ${mm(sizes[0])} mm and at ${mm(sizes[1])} mm`:`At ${mm(sizes[0])} mm`} on these faces the count passes the limit of ${n(limit)}: no size is set. A finer size on fewer faces, set in Conditions, may fit.`,
   ko:`이 면들에 ${sizes.length>1?`${mm(sizes[0])} mm와 ${mm(sizes[1])} mm 모두`:`${mm(sizes[0])} mm`}에서 셈이 한도 ${nk(limit)}개를 넘습니다: 크기를 설정하지 않았습니다. 더 적은 면에 더 작은 크기를 조건에서 주면 맞을 수 있습니다.`}),
  stopped:s=>({en:`The count was stopped after ${Math.round(s)} s: no size is set.`,ko:`셈을 ${Math.round(s)}초 뒤에 멈췄습니다: 크기를 설정하지 않았습니다.`}),
