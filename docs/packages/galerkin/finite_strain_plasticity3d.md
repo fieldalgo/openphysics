@@ -182,6 +182,23 @@ Poisson ratio 0.45), and neither this measure (at most 0.056 there) nor the warn
 warning for it was to catch 95 % of the wrong answers with at most 5 % false ones; the best of three candidates caught 80 % of 231 on bars 3
 and 5 times as long as thick, so there is none.
 
+### Too few load factors
+
+The update is exact when a point stretches along fixed axes. Where a point turns while it yields, as in shear, twist and near the rough
+plates of a pressed block, the error is of first order in the load step, with hardening as without: a block 1 × 1 × 0.7 pressed by
+76 % in 5 steps came out 21 % off. An increment that the solver halves adds its own error, because the halving depends on rounding.
+
+`step_rotation_history` of the result is, for every load factor, the largest rotation within the step of a point whose plastic strain
+grows in it: |skew(ΔF F⁻¹)|/√2 with ΔF the change of F over the step and F its start, in simple shear half the shear of the step. Above
+`STEP_ROTATION`, 5 degrees, the solver issues one `LoadStepWarning`. The result does not change, and the warning says only that the path may be
+wrong: many of those told are right. The size of the plastic strain in a step says less. A block pressed between smooth plates is
+exact with a plastic strain of 0.5 in one step, and a twisted one was 14 % off with 0.05.
+
+**The 5 degrees were chosen on random paths** (237 at the time: blocks and bars pressed, pulled, sheared, bent and twisted) and then judged, unchanged,
+[on new ones](../simcase/mechanics_finite_plasticity3d.md#the-load-step-warning). To check a path, solve it again with every
+step halved. The error falls in proportion to the step, so it is about twice the change. One case hides from that: when most of the yielding comes at
+one load, both paths take it in one step and agree. The rotation of that step then does not fall either.
+
 ## Limits
 
 - **Parts that nothing holds are refused before the solve.** Every separate part, and every part that meets the rest only
@@ -196,13 +213,15 @@ and 5 times as long as thick, so there is none.
 - **The mean dilatation is much too soft in bending with few elements across the thickness.** It averages the
   volume change over the element, which bending varies across it. An elastic cantilever of 1 × 0.1 × 0.1 under its own
   weight deflected 72 %, 8 % and 4 % more than beam theory with one, two and three cells across the thickness at a
-  Poisson ratio of 0, and 58 %, 6 % and 2 % more at 0.3; with `mean_dilatation=False` it was within 2.2 %. No warning is
-  given. Use at least three elements across the thickness, or `mean_dilatation=False` where little of it yields. A bar one
+  Poisson ratio of 0, and 58 %, 6 % and 2 % more at 0.3; with `mean_dilatation=False` it was within 2.2 %. A
+  `SoftMeanDilatationWarning` tells it ([above](#coarse-meshes-in-bending)). Use at least three elements across the thickness, or `mean_dilatation=False` where little of it yields. A bar one
   element thick also moves sideways when it is only pulled: by 49 to 76 % of its stretch, against 0 to 3 % with
   `mean_dilatation=False`.
 - The stress of a perfectly plastic state carries the rounding of `K ln J_bar` (F1: up to 2.0e-10
   of the stress on one OpenBLAS kernel).
-- With perfect plasticity the result depends on how the load path is divided into increments,
+- **Large load steps give a wrong answer, with hardening too, where the body turns while it yields**
+  ([Too few load factors](#too-few-load-factors)).
+- With perfect plasticity the result depends most on how the load path is divided into increments,
   halved ones included: on the G1 sphere at n = 4 the inner-pressure error at u(a) = 0.2a moved by a
   factor of about 8 (5.4e-3 to 7.0e-4) when a different line-search rule changed which increments
   were halved. Compare perfectly plastic results at a stated sequence of load factors, and check

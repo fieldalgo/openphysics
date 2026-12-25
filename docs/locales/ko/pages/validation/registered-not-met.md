@@ -4545,6 +4545,13 @@
   - **다음 조치:** "사후 간격 검사가 잡습니다."
   - **영향:** 3D 양해법 동역학 (`mechanics.explicit_dynamics3d`): 확립되지 않음: "K12, 중앙값 간격을 나누지 않고 0.9 dt_est를 간격으로 씀"
 
+### [mechanics_finite_plasticity3d.md](../packages/simcase/mechanics_finite_plasticity3d.md)
+
+- **항목** ([하중 단계 경고](../packages/simcase/mechanics_finite_plasticity3d.md#하중-단계-경고)): G1; 기준: 10 % 넘게 틀림: 95 % 이상에 경고; 측정: **등록, 미충족**: 58개 중 54개(93 %)
+  - **원인:** "G1이 놓친 네 경로는 모두 풀이가 증분을 반으로 나눈 것"
+  - **다음 조치:** "이를 잡는 규칙은 결과를 본 뒤에 만드는 것이라 따로 새 표본이 필요하며, 아직 없습니다."
+  - **영향:** 3D 구성 요소의 대변형 J2 소성(`mechanics.finite_strain_plasticity3d`): 확립되지 않음: "10 % 넘게 틀림: 95 % 이상에 경고"
+
 ### [mechanics_laminate.md](../packages/simcase/mechanics_laminate.md)
 
 - **항목** ([무른 심: 층의 전단 강성](../packages/simcase/mechanics_laminate.md#무른-심-층의-전단-강성)): - **등록, 미충족:** 많아야 2.5 % 낮은 판 가운데 많아야 5 %에만 «너무 낮다»고 하기로 했는데, 54개 가운데 4개(7.4 %)였습니다. 이 판들의 하중도 전단 강성에 닿아 있고, 거기서는 조금 낮은 판과 많이 낮은 판을 가를 수 없습니다.

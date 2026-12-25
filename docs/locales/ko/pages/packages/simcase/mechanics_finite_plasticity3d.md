@@ -66,7 +66,8 @@ result.save("out/")                                # summary.json, fields.npz, m
 | `physics.<name>.element_order` | `2`(기본: 10절점 사면체) 또는 `1` |
 | `physics.<name>.mean_dilatation` | `true`(기본) 또는 `false`: 평균 팽창 요소, F̄ = (J̄/J)^(1/3) F; 차수 1에서는 사면체마다 J가 상수라 효과가 없음 |
 | `physics.<name>.curved_faces` | `true` 또는 `false`; 없으면 차수 2이고 구성 요소에 구형 공동이 있을 때 `true` |
-| `physics.<name>.accept` | `{"W-P1-LOCKING": "이유"}`는 [P1 경고](#p1-경고)를, `W-MEAN-DILATATION-SOFT`는 [너무 무른 요소의 경고](#너무-무른-요소의-경고)를 인정함 |
+| `physics.<name>.load_step_check` | `false`(기본) 또는 `true`: 모든 하중 단계를 반으로 나눠 경로를 다시 풀고(시간은 두세 배) 끝이 얼마나 움직이는지 알림([아래](#하중-단계-경고)); `load_factors`는 100개까지 |
+| `physics.<name>.accept` | `{"W-P1-LOCKING": "이유"}`는 [P1 경고](#p1-경고)를, `W-MEAN-DILATATION-SOFT`는 [너무 무른 요소의 경고](#너무-무른-요소의-경고)를, `W-LOAD-STEPS`는 [하중 단계 경고](#하중-단계-경고)를 인정함 |
 | `mesh.element_size` | 필수 |
 
 **`element_order`의 기본값은 여기서 2이고 `mechanics.plasticity3d`에서는 1입니다.** 선형 사면체는 부피가 보존되는
@@ -168,6 +169,43 @@ result.save("out/")                                # summary.json, fields.npz, m
 없었습니다. 고른 상태는 알리지 않습니다. `accept`로
 인정하며, 인정하지 않으면 `simcase run --strict`가 종료 코드 3을 냅니다. 요약의 `mean_dilatation_softness`에 수치가 있습니다.
 
+## 하중 단계 경고
+
+**하중 단계가 크면 경화가 있어도 경로의 끝이 틀릴 수 있고, 숫자만 보아서는 알 수 없습니다.** 오차는 항복하면서 도는 점에서 생깁니다
+([까닭](../galerkin/finite_strain_plasticity3d.md#하중-계수가-너무-적을-때)). 그런 점이 한 단계에 5도 넘게 돌면 풀이 뒤 `W-LOAD-STEPS`(경고, `physics.<name>.load_factors`)가
+납니다. 경로가 틀릴 **수 있다**는 뜻입니다. 확인하는 길은 둘입니다.
+
+- `load_step_check: true`를 넣습니다. 모든 단계를 반으로 나눠 경로를 다시 풉니다. 끝의 변위와 반력이 바뀐 양의 두 배가 추정한 오차입니다. 5 %를 넘으면 경고가 그 값과 쓸 하중
+  계수의 수를 알리고, 아니면 경고가 없습니다. 저장되는 배열은 준 단계의 것 그대로이며 비트까지 같습니다.
+- 또는 `load_factors`를 직접 두 배로 늘려 견줍니다.
+
+항복이 대부분 한 하중에서 일어나면 단계를 반으로 나눠도 그것이 나뉘지 않아, 둘 다 틀렸는데도 답이 같습니다. 이 확인은 단계 안의 회전이 4분의 1 넘게 줄지 않았음을
+보고 경고를 거두지 않습니다. `accept`로 인정합니다. 요약의 `load_step_error`에는 `checked`, 추정한 오차 `displacement`와 `reaction`(확인하지 않았으면 null), 라디안으로
+쓴 `largest_step_rotation`, 그 `limit`과 `load_factor`가 있습니다.
+
+아래 표본을 풀기 전인 2026-12-24에 등록했습니다. 새 무작위 문서 600개입니다. 누르고 당기고 전단하고 굽히고 비튼 블록과 막대 300개, 누른 블록 300개이고, 선형과 10절점 사면체, 하중 계수
+1~20개, 경화 계수 0~0.1 E입니다. 참값은 같은 경로를 8배, 적어도 80단계로 푼 것이고, 오차는 끝의 변위와 반력 가운데 더 틀린 쪽입니다. 38개는 풀이가 거부했고, 더 잘게 푼 경로가 멈춘 6개에는 모두 경고가
+났습니다. 나머지 556개 가운데 392개는 변형률이 고르지 않았습니다.
+
+| | 기준 | 측정 |
+|---|---|---|
+| G1 | 10 % 넘게 틀림: 95 % 이상에 경고 | **등록, 미충족**: 58개 중 54개(93 %) |
+| G2 | 5 % 넘게 틀림: 90 % 이상에 경고 | 115개 중 105개(91 %) |
+| G3 | 2 % 안으로 맞음: 경고가 20 % 이하 | 196개 중 15개(8 %) |
+| G4 | 변형률이 고름(매끄러운 판): 경고 없음 | 164개 중 0개 |
+| G5 | `load_step_check`를 켬: 10 % 넘게 틀린 것의 95 % 이상, 5 % 넘게 틀린 것의 85 % 이상에 경고 | 58개 중 57개(98 %), 115개 중 112개(97 %) |
+| G6 | 켰을 때 2 % 안으로 맞음: 경고가 2 % 이하 | 196개 중 1개(0.5 %) |
+| G7 | 경고를 셈하는 시간, 가운데 값: 풀이의 5 % 이하 | 0.3 % |
+| G8 | 저장되는 배열이 그대로(확인을 켜도) | 비트까지 같음 |
+
+- **G1이 놓친 네 경로는 모두 풀이가 증분을 반으로 나눈 것**이고 경화 계수가 0.002 E 이하였습니다. 회전은 2.3~4.9도인데 46~125 % 틀렸습니다. **결과의 `load_factor`가 준 것보다 많으면
+  `load_step_check`를 켜십시오.** 이를 잡는 규칙은 결과를 본 뒤에 만드는 것이라 따로 새 표본이 필요하며, 아직 없습니다.
+- 확인이 놓친 하나는 힘으로 누른 블록으로, 7단계와 14단계는 1.6 % 다른데 90 % 틀렸습니다. 단계를 더 늘리면 다른 모양으로 갑니다.
+- 고른 변형률이 스스로 고르지 않게 될 수도 있습니다. 경화 계수 0.002 E인 막대를 매끄러운 판 사이에서 64 % 당기자 단계를 잘게 했을 때 목이 생겼습니다. 경고는 보지 못했고 확인은 보았습니다.
+
+배포하는 예제에는 경고가 없고, 그것이 맞습니다. 봉은 회전이 0이고 단계를 두 배로 해도 1e-11 아래로만 바뀝니다. 공동 블록은 회전이 0.8도이고, 단계를 두 배로 하면 변위가 0.15 %,
+반력이 0.13 % 바뀝니다.
+
 ## 결과
 
 `mechanics.finite_strain_plasticity3d-result-v1`, 배치는 `finite-strain-plasticity3d-p2-node-tet-regions-v1`(모든
@@ -192,7 +230,7 @@ result.save("out/")                                # summary.json, fields.npz, m
 좌 Cauchy–Green 텐서는 F와 Cp⁻¹에서 나옵니다(be = F Cp⁻¹ Fᵀ). 둘 다 저장하지 않습니다. 요약에는 `complete`(와
 `stopped`), `load_factors`, `element_order`, `mean_dilatation`, `curved_cavities`, `hardening_taken_as_zero`, 사면체와
 영역을 갖춘 `maximum_equivalent_plastic_strain`, 사면체를 갖춘 `minimum_volume_ratio`, `maximum_volume_ratio`,
-`yielded_tetrahedra`, 끝에서의 `reaction_force_by_support`, 경고가 났을 때의 `p1_locking`이나 `mean_dilatation_softness`, 그리고 `steps`(수렴한
+`yielded_tetrahedra`, 끝에서의 `reaction_force_by_support`, 경고가 났을 때의 `p1_locking`이나 `mean_dilatation_softness`, `W-LOAD-STEPS`나 `load_step_check`가 있을 때의 `load_step_error`, 그리고 `steps`(수렴한
 계수마다 값, Newton 갱신, 최대 등가 소성 변형률, 최소 det F, 이름별 반력)가 더해집니다. 고정한 볼트 구멍의 반력은 볼트의 힘이 아닙니다. [받침을 잡는 볼트의 힘](mechanics_connections3d.md#받침을-잡는-볼트의-힘)을 보십시오.
 
 **`force_displacement.csv`**: 머리 행 다음에 수렴한 계수마다 한 행: 하중계수, 그리고 지지와 지정 이름마다
@@ -229,8 +267,8 @@ result.save("out/")                                # summary.json, fields.npz, m
 ## 한계
 
 - 엔진의 한계가 적용됩니다([대변형 J2 소성](../galerkin/finite_strain_plasticity3d.md)): 선형 등방 경화만 있고
-  이동 경화, 속도·온도 의존성이 없습니다. 완전 소성에서는 결과가 하중 경로를 나누는 방식에 따르므로, 정해진 계수
-  순서에서 비교합니다.
+  이동 경화, 속도·온도 의존성이 없습니다. 결과는 하중 경로를 나누는 방식에 따르고 완전 소성에서
+  가장 큽니다([하중 단계 경고](#하중-단계-경고)).
 - 크기: `mechanics.plasticity3d`의 메시 한도(차수 1에서 변위 미지수 100,000개, 차수 2에서 76,000개)와 이력 한도,
   하중계수 수 × (6 × 절점 + 2 × 사면체) ≤ 5 × 10⁷ 값(`physics.<name>.load_factors`의 `E-MESH-COUNT`). 차수 1의
   미지수 100,000개(절점 33,333개, 사면체 약 200,000개)에서는 하중계수 83개이고, 차수 2에서는 계수 200개 한도가

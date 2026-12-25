@@ -92,7 +92,7 @@ found.displacement                                           # 약 0.21. 단계�
 다시 푸는 데는 확인한 경로의 가운데값으로 첫 풀이의 47 %가, 소성이 생긴 793개 전체로는 12 %가
 들었습니다. 두 단계부터 건너뛸 때는 3 %였습니다.
 
-`mechanics.finite_strain_plasticity3d`는 보지 않습니다.
+`mechanics.finite_strain_plasticity3d`에는 같은 코드의 [따로 만든 경고와 확인](../simcase/mechanics_finite_plasticity3d.md#하중-단계-경고)이 있습니다.
 
 ## 한계
 
