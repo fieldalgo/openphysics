@@ -1,0 +1,15 @@
+{
+ "cad_worker_files": {
+  "files": [
+   "tests/simcase/test_studio_cad_worker_memory.py"
+  ]
+ },
+ "durations": {
+  "longest_test": {
+   "tests/simcase/test_studio_cad_worker_memory.py": 2.0
+  },
+  "seconds": {
+   "tests/simcase/test_studio_cad_worker_memory.py": 8.0
+  }
+ }
+}
