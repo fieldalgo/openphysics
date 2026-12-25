@@ -757,7 +757,7 @@ def test_a_run_between_two_factors_is_told_with_a_bound_that_holds(shipped):
     note, = run_notes(shipped)
     assert (note.severity, note.path) == ("info", "physics.crack.load_factors")
     assert "between the load factors 0.8 and 1.6" in note.message
-    tag, component, stored, ((before, after, bound),) = kind.missed_peak(shipped)
+    tag, component, stored, ((before, after),), bound = kind.missed_peak(shipped)
     assert (tag, component, before, after) == ("top", "y", 0.8, 1.6)
     top = shipped.reaction_by_boundary()["top"][:, 1]
     assert stored == top.max() and bound == pytest.approx(2 * top[1], rel=1e-12)
@@ -773,7 +773,7 @@ def test_a_crack_that_does_not_run_or_ran_before_is_not_told():
 
 def test_a_run_in_the_first_step_is_bounded_by_the_unbroken_plate(shipped):
     """No reaction is stored before it. After it the broken plate is loaded again without a word."""
-    (before, after, bound), = kind.missed_peak(at_factors(1.6, 0.0, 1.6))[3]
+    *_, ((before, after),), bound = kind.missed_peak(at_factors(1.6, 0.0, 1.6))
     assert (before, after) == (0.0, 1.6)
     # in AT2 the plate has softened a little at the example's first factor already
     assert bound == pytest.approx(4 * shipped.reaction_by_boundary()["top"][0, 1], rel=0.05)
@@ -783,12 +783,12 @@ def test_a_run_in_the_first_step_is_bounded_by_the_unbroken_plate(shipped):
 def test_a_short_growth_that_softens_the_plate_is_told_and_a_traction_takes_the_bound_away(shipped, monkeypatch):
     """The crack's length does not count alone: the reaction over the factor fell in the step, so the reaction passed a peak."""
     monkeypatch.setattr(kind, "steps_with_a_run", lambda result: [])
-    before, after, bound = kind.missed_peak(shipped)[3][0]
+    *_, ((before, after),), bound = kind.missed_peak(shipped)
     assert (before, after) == (0.8, 1.6) and bound > 0
     doc = Document.from_dict(example())
     entry(doc.si)["traction"] = {"right": [1.0, 0.0]}
     monkeypatch.setattr(shipped, "doc", doc)
-    assert kind.missed_peak(shipped)[3] == [(0.8, 1.6, None)]
+    assert kind.missed_peak(shipped)[3:] == ([(0.8, 1.6)], None)
     kind._note_runs(shipped)
     assert "nothing bounds it" in run_notes(shipped)[-1].message
 
@@ -804,14 +804,26 @@ def test_a_small_step_that_does_not_converge_costs_the_bound_and_not_the_result(
         return solve_with(mesh, **arguments)
     monkeypatch.setattr(kind, "engine", lambda: fails_when_small)
     result = at_factors(1.6)
-    assert small == [pytest.approx(1.6e-3)] and kind.missed_peak(result)[3] == [(0.0, 1.6, None)]
+    assert small == [pytest.approx(1.6e-3)] and kind.missed_peak(result)[3:] == ([(0.0, 1.6)], None)
     assert "nothing bounds it" in run_notes(result)[0].message
 
 
 def test_the_bound_after_an_unloading_is_of_the_last_loaded_factor():
     result = at_factors(0.8, 0.0, 1.6)
     top = result.reaction_by_boundary()["top"][:, 1]
-    assert kind.missed_peak(result)[3] == [(0.0, 1.6, pytest.approx(2 * top[0], rel=1e-12))]
+    assert kind.missed_peak(result)[3:] == ([(0.0, 1.6)], pytest.approx(2 * top[0], rel=1e-12))
+
+
+def test_the_bound_is_of_the_reactions_in_every_direction():
+    """Pulled up and sideways: what is largest after the run (x) is not what was largest before it (y)."""
+    data = example()
+    entry(data)["prescribed_displacement"]["top"] = {"x": "10 um", "y": "3 um"}
+    entry(data)["load_factors"]["values"] = [0.4, 2.0]
+    result = run(Document.from_dict(data), verbose=False)
+    before = np.abs(result.reaction_by_boundary()["top"][0])
+    _tag, component, _top, steps, bound = kind.missed_peak(result)
+    assert component == "x" and before[1] > 1.5 * before[0] and steps == [(0.4, 2.0)]
+    assert bound == pytest.approx(5 * before[1], rel=1e-6)
 
 
 def test_a_body_moved_by_tractions_alone_has_no_peak_to_miss(shipped, monkeypatch):

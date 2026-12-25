@@ -4542,6 +4542,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "P3 names the wrong plates: in the five of the third sample two cracks join over a short ligament, and the peak was 7 to 67 % above the stored one, so the notice is right there."
   - **Next action:** "read P3b in its place"
   - **Impact:** Phase-field brittle fracture of a 2D component (`mechanics.phase_field_fracture2d`): not established: "P3 told where no crack runs 2 l in small steps"
+- **Item** ([A crack that runs between two load factors](../packages/simcase/mechanics_phase_field_fracture2d.md#a-crack-that-runs-between-two-load-factors)): Check: D4 told with a bound although the true peak is within 1 % of the stored one; Threshold: ≤ 20 %; Measured: 8 of 36, 22 %: **registered, not met**
+  - **Cause:** not documented
+  - **Next action:** "solve again with load factors between the two that are named"
+  - **Impact:** Phase-field brittle fracture of a 2D component (`mechanics.phase_field_fracture2d`): not established: "D4 told with a bound although the true peak is within 1 % of the stored one"
 
 ### [mechanics_prestressed_harmonic3d.md](../packages/simcase/mechanics_prestressed_harmonic3d.md)
 
