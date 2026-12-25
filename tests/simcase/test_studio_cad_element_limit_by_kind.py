@@ -25,7 +25,7 @@ from test_studio_cad_limits import plate_run
 from test_studio_cad_order2 import native, order  # noqa: F401  (fixtures)
 
 HEAT_ELECTRIC = (["steady_heat"], ["transient_heat"], ["electric"], ["electric", "steady_heat"],
-                 ["electric", "transient_heat"])
+                 ["electric", "transient_heat"], ["heat_run_order2"])   # cad_document_v16.md section 28
 STRUCTURE = (["structural"], ["steady_heat", "structural"], ["transient_heat", "structural"], ["structural_p2"],
              ["steady_heat_p2", "structural_p2"])
 

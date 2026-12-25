@@ -462,14 +462,22 @@ def memory_refusal(checked, built, nodes, split=None):
     return cad_limits.after_meshing_refusal(kinds, built["stats"]["tetrahedra"], nodes, steps, edges)
 
 
-def estimate(doc, study=None, h_mm=None, curve_tolerance_mm=None):
+def estimate(doc, study=None, h_mm=None, curve_tolerance_mm=None, element_order=cad_heat.ABSENT):
     """``POST /api/model3d/cad/estimate`` (cad_document_v12.md section 8): the calibrated estimate before
     meshing, ``{ok, tetrahedra, nodes, memory_mb, memory_advice_mb, time_s, limits}``, or the refusal the run would give
     before meshing. A sweep gives one entry per point in ``points`` (an estimate or that point's
     refusal) and ``time_s`` the sum over the points that are not refused. When the typical time is over the
     limit, ``warning`` (``time_warning``) follows ``limits``; it never stops the run (v14 section 9)."""
     from . import cad_sweep
+    refusal = cad_heat.element_order_refusal(element_order)
+    if refusal:
+        return refusal
+    order = 2 if element_order == 2 else 1
     entry = find_study(doc, study) if study is not None and isinstance(doc, dict) else None
+    if element_order is not cad_heat.ABSENT and study is not None and \
+            (entry is None or entry.get("kind") != "sweep" or entry.get("study") is not None):
+        return dict(ok=False, code="CAD_SCHEMA", path="/element_order",
+                    refused="element_order is a setting of the steady heat run; a study gives its own.")
     if entry is not None and entry.get("kind") == "sweep":
         try:
             docs = [cad_sweep.sweep_point(doc, entry, k) for k in range(len(entry["values"]))]
@@ -478,7 +486,7 @@ def estimate(doc, study=None, h_mm=None, curve_tolerance_mm=None):
         own = f"/studies/{doc['studies'].index(entry)}"
         points = []
         for d in docs:
-            point = _estimate_one(d, entry.get("study"), h_mm, curve_tolerance_mm)
+            point = _estimate_one(d, entry.get("study"), h_mm, curve_tolerance_mm, order)
             if not point["ok"] and (point.get("path") == own or str(point.get("path", "")).startswith(own + "/")):
                 return point                     # the sweep itself is refused, not one of its points
             points.append(point)
@@ -491,7 +499,7 @@ def estimate(doc, study=None, h_mm=None, curve_tolerance_mm=None):
         tetrahedra = next((p["limits"]["tetrahedra"] for p in points if p["ok"]), _limits()["tetrahedra"])
         out["limits"] = dict(_limits(), tetrahedra=tetrahedra)
         return _with_time_warning(out, entry["values"])
-    return _with_time_warning(_estimate_one(doc, study, h_mm, curve_tolerance_mm))
+    return _with_time_warning(_estimate_one(doc, study, h_mm, curve_tolerance_mm, order))
 
 
 #: the sizes one request of ``estimate_sizes`` compares: Studio's size button asks two
@@ -568,13 +576,13 @@ def _limits(kinds=None):
                 time_s=TIME_LIMIT_S)
 
 
-def _estimate_one(doc, study_id, h_mm, curve_tolerance_mm):
+def _estimate_one(doc, study_id, h_mm, curve_tolerance_mm, element_order=1):
     from . import cad_limits
     if not isinstance(doc, dict):            # the worker's reader names what is wrong with it
         return cad_replay.replay(doc)
     if study_id is None:                     # the steady heat run: the heat route's checks
         checked = cad_heat.check(doc, h_mm, curve_tolerance_mm=curve_tolerance_mm)
-        kinds, steps, once = cad_limits.solve_kinds(None), 0, True
+        kinds, steps, once = cad_limits.solve_kinds(None, element_order=element_order), 0, True
     else:
         checked = check(doc, study_id, h_mm, curve_tolerance_mm)
         if "refusal" not in checked:
@@ -611,6 +619,13 @@ def _estimate_one(doc, study_id, h_mm, curve_tolerance_mm):
         out["coupling"] = dict(iterations=typical, iterations_worst=worst,
                                time_worst_s=_tenths(_coupled_time(solve_s, worst, intervals, tetrahedra, nodes)))
     out.update(counted=math.ceil(expected), **_margins(kinds, once))
+    if kinds == ["heat_run_order2"]:
+        # cad_document_v16.md section 28.5: the steady heat run at order 2, its edge nodes from above as section 15.6
+        # counts them; the heat has no limit of unknowns of its own (section 15.6)
+        unknowns = cad_limits.unknowns_before_meshing(expected)
+        out.update(element_order=2, quadratic_nodes=max(0, math.ceil(unknowns / 3 - nodes)))
+        out["limits"] = _limits(kinds)
+        return out
     if cad_limits.second_order(kinds):
         # cad_document_v16.md section 15.6: the order 2 counts, and the unknowns' limit beside the others
         unknowns = cad_limits.unknowns_before_meshing(expected)

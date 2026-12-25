@@ -74,7 +74,8 @@ def test_edge_count_counts_each_shared_edge_once():
 
 def test_the_calibration_covers_each_order_2_kind_and_fixture():
     assert {r["fixture"] for r in RUNS} == {"plate", "cylinder", "stacked_bond", "beam", "bimetal"}
-    assert {r["solve"] for r in RUNS} == set(cad_limits.SLOPES_P2)
+    # the steady heat run at order 2 has its own runs (tests/simcase/data/cad_memory_heat_run_order2.json)
+    assert {r["solve"] for r in RUNS} == set(cad_limits.SLOPES_P2) - {"heat_run_order2"}
     assert all(not r.get("failed") for r in DATA["runs"])
 
 
