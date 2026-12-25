@@ -1332,6 +1332,7 @@ class _PlasticBody(_Body):
         self.deviation = np.zeros((T, 3, 3))
         self.ep = np.zeros(T)
         self.kirchhoff = np.zeros((T, 3, 3))
+        self.mean_stress = np.zeros(T)
         self.volume_ratio = np.ones(T)
         self.pending = None
         self.nodal = law.nodal_volume
@@ -1385,7 +1386,9 @@ class _PlasticBody(_Body):
         if self.keep_kinematics:
             self.kinematics = (j[:, None, None]*f_inv_t, j)
         if keep:
-            self.pending = (deviation, ep, tau + kirchhoff_pressure[:, None, None]*_EYE, j)
+            # for the stress output: the Kirchhoff deviator, the Cauchy mean stress and the volume ratio the model
+            # feels (with nodal_volume the element's mean nodal ratio: the element's own swings between neighbours)
+            self.pending = (deviation, ep, tau, kirchhoff_pressure/j, self._felt_ratio(j))
         local = np.matmul(p*self.volumes[:, None, None], self.gradients_t)
         return self.scatter @ np.swapaxes(local, 1, 2).reshape(-1, 3), energy
 
@@ -1398,17 +1401,29 @@ class _PlasticBody(_Body):
 
     def commit(self):
         """Make the pending state the state."""
-        deviation, ep, self.kirchhoff, self.volume_ratio = self.pending
+        deviation, ep, self.kirchhoff, self.mean_stress, self.volume_ratio = self.pending
         self.deviation, self.ep, self.pending = deviation, ep, None
+
+    def _felt_ratio(self, j):
+        """The volume ratio of each element that the model feels: with nodal_volume the mean of its corners' nodal
+        ratios (the one behind the pressure), else its own J."""
+        if not self.nodal:
+            return j
+        ratio = np.bincount(self.corner.ravel(), weights=np.repeat(self.volumes*j/4, 4),
+                            minlength=len(self.group_volume))/self.group_volume
+        return ratio[self.corner].mean(axis=1)
 
     def cauchy(self, u, elements=None, pending=False):
         """The Cauchy stress (E, 3, 3) (Pa; current configuration, global axes) of the committed state, or of the
-        pending one: sigma = tau/J of the return, the Kirchhoff deviator and the (nodal-volume) pressure. u is not
-        read: the stress is the integrator's own, kept with its state."""
-        tau, j = (self.pending[2], self.pending[3]) if pending else (self.kirchhoff, self.volume_ratio)
+        pending one: sigma = p I + dev(tau)/J_n, p the (nodal-volume) mean stress of `pressure` and J_n the volume
+        ratio the model feels (amendment of 2026-12-25: the element's own J swings from 0.6 to 1.3 between neighbours
+        under nodal volumes, and dividing by it put that noise into the von Mises stress). u is not read: the stress
+        is the integrator's own, kept with its state."""
+        tau, p, j = ((self.pending[2], self.pending[3], self.pending[4]) if pending else
+                     (self.kirchhoff, self.mean_stress, self.volume_ratio))
         if elements is not None:
-            tau, j = tau[elements], j[elements]
-        return tau/j[:, None, None]
+            tau, p, j = tau[elements], p[elements], j[elements]
+        return tau/j[:, None, None] + p[:, None, None]*_EYE
 
     def pressure(self, u):
         """The Cauchy mean stress (Pa, tension positive) per element at u: K ln J / J, or the mean nodal value."""
@@ -1416,11 +1431,12 @@ class _PlasticBody(_Body):
         return self._volumetric(j)[2]
 
     def snapshot(self):
-        return self.deviation.copy(), self.ep.copy(), self.kirchhoff.copy(), self.volume_ratio.copy()
+        return (self.deviation.copy(), self.ep.copy(), self.kirchhoff.copy(), self.mean_stress.copy(),
+                self.volume_ratio.copy())
 
     def restore(self, saved):
         self.deviation, self.ep = saved[0].copy(), saved[1].copy()
-        self.kirchhoff, self.volume_ratio = saved[2].copy(), saved[3].copy()
+        self.kirchhoff, self.mean_stress, self.volume_ratio = saved[2].copy(), saved[3].copy(), saved[4].copy()
         self.pending = None
 
     def _bound_fields(self, u):
