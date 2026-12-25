@@ -353,6 +353,16 @@ for bit, and at or below 10,000 unknowns the argument changes nothing. Solves th
 natural convection, a conductivity model, thermal contact, a motion, JAX or PyTorch values and `element_order=2`.
 simcase's [mesh check](../simcase/mesh_check.md#3d-documents) uses it.
 
+### Asked before the fallback factorization (`before_factorization`, ten-node elements)
+
+With `element_order=2`, `solve_steady_heat_3d` takes `before_factorization`, None by default or a callable
+`before_factorization(free)`. It is called with the number of free unknowns just before the factorization that follows an
+iteration (above 10,000 free unknowns) whose result was not accepted or was refused by a check. What it raises ends the solve
+unchanged and nothing is factored; a return lets the factorization go on, to the same bits as without it. It is not called
+where the iteration is accepted or the system is solved directly at its size. A caller uses it to refuse a factorization that
+would not fit its memory: Studio's second-order heat does, by the rule of
+[CAD document version 16 section 15.4](../simcase/cad_document_v16.md). With `element_order=1` it raises `ValueError`.
+
 ### Optional AMG preconditioner
 
 `solve_steady_heat_3d(..., preconditioner="amg")` replaces the diagonal preconditioner of the

@@ -304,6 +304,15 @@ result = solve_steady_heat_3d(board, thermal_conductivity=k, prescribed_temperat
 밝혀 거부합니다: 복사, 자연 대류, 열전도율 모델, 열접촉, 메시 이동, JAX나 PyTorch 값, `element_order=2`. simcase의
 [메시 검사](../simcase/mesh_check.md#3d-문서)가 씁니다.
 
+### 대체 인수분해 전에 묻기(`before_factorization`, 10절점 요소)
+
+`element_order=2`에서 `solve_steady_heat_3d`는 `before_factorization`을 받습니다. 기본값은 None이며, 호출 가능 객체
+`before_factorization(free)`를 줄 수 있습니다. 자유 미지수가 10,000개를 넘어 반복했는데 결과가 받아들여지지 않았거나 검사에서
+거부되면, 그 뒤의 인수분해 바로 앞에서 자유 미지수의 수로 이것을 부릅니다. 이것이 예외를 내면 그 예외 그대로 풀이가 끝나고 아무것도
+인수분해하지 않습니다. 돌아오면 인수분해가 이어지며, 이 인수가 없을 때와 비트까지 같습니다. 반복이 받아들여지거나 크기상 바로 직접
+풀이하는 계에서는 부르지 않습니다. 호출자는 메모리에 들지 않을 인수분해를 거절하는 데 씁니다. Studio의 2차 열은
+[CAD 문서 버전 16 15.4절](../simcase/cad_document_v16.md)의 규칙으로 그렇게 합니다. `element_order=1`이면 `ValueError`를 냅니다.
+
 ### 선택 AMG 전처리
 
 `solve_steady_heat_3d(..., preconditioner="amg")`는 위 반복의 대각 전처리를

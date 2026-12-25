@@ -360,7 +360,8 @@ class Tet10Heat:
 
 
 def solve_steady_heat(mesh, *, thermal_conductivity, prescribed_temperature, heat_source_density=None,
-                      inward_heat_flux=None, convection=None, preconditioner=None) -> Tet10Heat:
+                      inward_heat_flux=None, convection=None, preconditioner=None,
+                      before_factorization=None) -> Tet10Heat:
     """Solve -div(k grad T) = Q with prescribed temperatures, inward flux and convection on the
     10-node space of ``mesh``.
 
@@ -382,7 +383,14 @@ def solve_steady_heat(mesh, *, thermal_conductivity, prescribed_temperature, hea
     ``galerkin[amg]``) solves a system of more than 10,000 free dofs by the P1 solver's iteration
     (``galerkin._spd_solve``: conjugate gradients accepted by a correction of at most 1e-10 of the
     largest unknown); a result that is not accepted, or that the residual or balance check refuses,
-    goes to the direct solve, which decides."""
+    goes to the direct solve, which decides.
+
+    ``before_factorization``: None, or a callable ``before_factorization(free)`` called with the number of free dofs
+    just before that direct solve, after an iteration whose result was not accepted or was refused by a check. What it
+    raises ends the solve unchanged (nothing is factored); a return lets the factorization go on. It is not called where
+    no iteration was asked for or the system is solved directly at its size."""
+    if before_factorization is not None and not callable(before_factorization):
+        raise TypeError("before_factorization must be None or a callable")
     if not (preconditioner is None or (isinstance(preconditioner, str) and preconditioner in ("diagonal", "amg"))):
         raise ValueError('preconditioner must be None, "diagonal" or "amg"')
     if preconditioner == "amg":
@@ -480,6 +488,8 @@ def solve_steady_heat(mesh, *, thermal_conductivity, prescribed_temperature, hea
                 except ValueError:
                     pass
             solved.clear()
+            if before_factorization is not None:
+                before_factorization(len(free))   # may refuse the factorization (its exception ends the solve)
         path.factorized = True
         try:
             # for the rise above each region's reference, with or without natural faces (the linear
