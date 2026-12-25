@@ -21,12 +21,13 @@ import scipy.linalg as sl
 from . import _laminate_common
 
 ORDER = 4
-#: the longest wave over the thickness of the stack, and the shortest over the thinner outer ply
-LONGEST, SHORTEST = 4.0, 4.0
+#: the longest wave over the thickness of the stack, and the shortest over the thinnest of the outer and the stiff plies; stiff is a
+#: modulus above this part of the largest
+LONGEST, SHORTEST, STIFF = 4.0, 4.0, 0.1
 #: a stack whose largest compressive ply stress is below this part of 0.5 (E_f E_c G_c)^(1/3) is not looked at
 GATE = 0.2
-#: first looked at; halved intervals follow around the lowest
-DIRECTIONS, WAVES, HALVINGS = 6, 8, 5
+#: first looked at, with wave lengths at most ``RATIO`` apart; halved intervals follow around the lowest
+DIRECTIONS, WAVES, RATIO, HALVINGS = 6, 8, 1.8, 5
 
 
 @dataclass(frozen=True)
@@ -151,13 +152,15 @@ def wrinkling(layers, strain, curvature, temperature=(0.0, 0.0), below=np.inf) -
     even, uneven = ([a - alpha * t for alpha in expansion] for a, t in ((strain, temperature[0]), (curvature, -temperature[1])))
     lowest = float(_lowest_stress(layers, strain[None], curvature[None], temperature)[0])
     soft = min(modulus_across(p) for p in layers), min(min(_laminate_common.constants(p)[4:6]) for p in layers)
-    hard = max(max(_laminate_common.constants(p)[:2]) for p in layers)
+    moduli = np.array([max(_laminate_common.constants(p)[:2]) for p in layers])
+    hard = moduli.max()
     if not -lowest > GATE * 0.5 * (hard * soft[0] * soft[1]) ** (1.0 / 3.0):
         return None
     line = _line(thicknesses)
     solid, turns = [_stiffness(p) for p in layers], [_laminate_common.constants(p)[8] for p in layers]
-    shortest = SHORTEST * min(thicknesses[0], thicknesses[-1])
+    shortest = SHORTEST * min(thicknesses[0], thicknesses[-1], thicknesses[moduli > STIFF * hard].min())
     longest = max(LONGEST * height, 2.0 * shortest)
+    waves = max(WAVES, 1 + int(np.ceil(np.log(longest / shortest) / np.log(RATIO))))
 
     def along(angle):
         """The factor as a function of the wave length, for waves along ``angle``."""
@@ -180,7 +183,7 @@ def wrinkling(layers, strain, curvature, temperature=(0.0, 0.0), below=np.inf) -
             return 1.0 / largest if largest > 0.0 else np.inf
         return factor
 
-    angles, lengths = np.pi * np.arange(DIRECTIONS) / DIRECTIONS, np.geomspace(shortest, longest, WAVES)
+    angles, lengths = np.pi * np.arange(DIRECTIONS) / DIRECTIONS, np.geomspace(shortest, longest, waves)
     table = np.array([[f(x) for x in lengths] for f in map(along, angles)])
     if not table.min() < 1.2 * below:
         return None
@@ -201,7 +204,7 @@ def wrinkling(layers, strain, curvature, temperature=(0.0, 0.0), below=np.inf) -
 
     first = np.unravel_index(np.argmin(table), table.shape)
     apart = np.abs(np.arange(DIRECTIONS)[:, None] - first[0])
-    apart = np.maximum(np.minimum(apart, DIRECTIONS - apart), np.abs(np.arange(WAVES) - first[1]))
+    apart = np.maximum(np.minimum(apart, DIRECTIONS - apart), np.abs(np.arange(waves) - first[1]))
     second = np.unravel_index(np.argmin(np.where(apart > 1, table, np.inf)), table.shape)
     best, length = min(descend(*at) for at in ((first, second) if table[second] < 1.2 * table[first] else (first,)))
     guessed = [modulus_across(p) for p in layers if hasattr(p, "shear_modulus")]
