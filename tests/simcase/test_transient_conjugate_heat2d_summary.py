@@ -71,3 +71,19 @@ def test_g4_2_the_k5_documents_list_their_warnings():
     tree["physics"]["cooling"]["element_order"] = 1
     summary = solved(tree).summary()
     assert {"W-HEAT-CAPACITY-RANGE", "W-CELL-PECLET-P1-SUPG"} <= set(summary["warnings"])
+
+
+@pytest.mark.slow
+def test_g6_1_an_inward_flux_excuses_the_hot_side_only():
+    """G6.1 (post hoc, TC6, with the reviewer's change naming the side): with 1 W/m^2 into the floor the hot plate's
+    excursion below the data is judged as without the flux, to 1e-3 of it, and warned; the side above is excused,
+    however small the flux."""
+    import re
+    plain = solved(hot_plate())
+    tree = hot_plate()
+    tree["physics"]["cooling"]["inward_heat_flux"]["bottom"] = "1 W/m^2"
+    heated = solved(tree)
+    below, flux_below = plain.heat.excursion_below_data, heated.heat.excursion_below_data
+    assert below > 0.5 and abs(flux_below - below) <= 1e-3 * below
+    found = [d for d in heated.doc.diagnostics if d.code == "W-TEMPERATURE-EXCURSION"]
+    assert len(found) == 1 and re.search(r" K below it ", found[0].message)
