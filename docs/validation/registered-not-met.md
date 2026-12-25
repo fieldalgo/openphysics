@@ -1719,17 +1719,17 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "C2 underestimates the early surface error, which falls like 1/n_r there"
   - **Next action:** not documented
   - **Impact:** Lithium-ion cell, porous-electrode (P2D) model: not established: "(Q15: 0.44 mV)"
-- **Item** ([Radial estimate](../packages/galerkin/lithium_ion.md#radial-estimate)): Criterion: R2b; Registered: at least three judged cases below 0.5 mV, at most one warns; C1: **registered, not met**: no judged case below 0.5 mV (Q10, Q11 have uncertainties 0.080 and 0.041 mV); C2: **registered, not met**; C3': **registered, not met**
+- **Item** ([Radial estimate](../packages/galerkin/lithium_ion.md#radial-estimate)): Criterion: R2b; Registered: at least three judged cases below 0.5 mV, at most one warns; C1: **registered, not met**: no judged case below 0.5 mV (Q10, Q11 have uncertainties 0.080 and 0.041 mV); met in the follow-up below (6 admitted, none warns); C2: **registered, not met**; C3': **registered, not met**
   - **Cause:** "because the judging cases hold too few small errors that the references resolve"
-  - **Next action:** not documented
+  - **Next action:** "met in the follow-up below (6 admitted, none warns)"
   - **Impact:** Lithium-ion cell, porous-electrode (P2D) model: not established: "no judged case below 0.5 mV"
 - **Item** ([Radial estimate](../packages/galerkin/lithium_ion.md#radial-estimate)): Criterion: R2c; Registered: voltage effectivity in [0.33, 3] above 0.1 mV; C1: met: 0.78, 0.87, 0.79 (Q13–Q15); C2: **registered, not met**: 0.47, 0.29, 0.23; C3': —
   - **Cause:** "C2 underestimates the early surface error, which falls like 1/n_r there"
   - **Next action:** not documented
   - **Impact:** Lithium-ion cell, porous-electrode (P2D) model: not established: "0.47, 0.29, 0.23"
-- **Item** ([Radial estimate](../packages/galerkin/lithium_ion.md#radial-estimate)): **By the registered selection rule no candidate is chosen**: the rule asks for R2a and R2b, and R2b is not met by any candidate, because the judging cases hold too few small errors that the references resolve. **C1 is implemented post hoc**: it meets every other criterion, and with a voltage uncertainty bound of one fifth of each judgement's own threshold (0.2 mV for R2a, 0.1 mV for R2b, chosen after the results, post hoc) it meets R2a on all eight cases above 1 mV that the bound admits (Q1–Q3, Q5, Q6, Q12, Q14, Q15) with no false warning, R2b still holding only two cases below 0.5 mV (Q10, Q11, neither warned). C2 underestimates the early surface error, which falls like 1/n_r there, as expected before the runs. C3' warns on every case above 1 mV and on none below 0.5 mV, but is a bound (1.27–1.95 times the true error) and is not implemented. The registered interior warning (above 1 % of c_max) is not raised: by the registered rule it is dropped because no judging case at usual settings (n_r ≥ 10, 2C or less) reached it (largest 0.62 %, Q9); the interior estimate is in the fields and the summary.
+- **Item** ([Radial estimate](../packages/galerkin/lithium_ion.md#radial-estimate)): **By the registered selection rule no candidate is chosen**: the rule asks for R2a and R2b, and R2b is not met by any candidate, because the judging cases hold too few small errors that the references resolve. **C1 is implemented post hoc**: it meets every other criterion, and with a voltage uncertainty bound of one fifth of each judgement's own threshold (0.2 mV for R2a, 0.1 mV for R2b, chosen after the results, post hoc) it meets R2a on all eight cases above 1 mV that the bound admits (Q1–Q3, Q5, Q6, Q12, Q14, Q15) with no false warning, R2b still holding only two cases below 0.5 mV (Q10, Q11, neither warned). C2 underestimates the early surface error, which falls like 1/n_r there, as expected before the runs. C3' warns on every case above 1 mV and on none below 0.5 mV, but is a bound (1.27–1.95 times the true error) and is not implemented; as a hand check of the early error it is 1.3 to 2 times too large. The registered interior warning (above 1 % of c_max) is not raised: by the registered rule it is dropped because no judging case at usual settings (n_r ≥ 10, 2C or less) reached it (largest 0.62 %, Q9); the interior estimate is in the fields and the summary.
   - **Cause:** "because the judging cases hold too few small errors that the references resolve"
-  - **Next action:** "C1 is implemented post hoc"
+  - **Next action:** "R2b is met and C1 stays by the follow-up's rule"
   - **Impact:** Lithium-ion cell, porous-electrode (P2D) model: not established: "By the registered selection rule no candidate is chosen"
 - **Item** ([Radial estimate](../packages/galerkin/lithium_ion.md#radial-estimate)): C1: R1 0.89–0.95 on 16 judgements (met); it warns on all four cases, every one above 1 mV, with 0.82–0.92 of the true voltage error; R2a and R2c admit no held-out case at the 0.02 mV bound (not decidable; post hoc, at 0.2 mV, H1 and H2 are admitted and met); no case lies below 0.5 mV. C2: R1 0.39–1.23, 6 of 16 outside (**registered, not met**), and it warns on H4 only.
   - **Cause:** "C2 underestimates the early surface error, which falls like 1/n_r there"
@@ -1739,9 +1739,9 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "R2b itself not met, as above"
   - **Next action:** not documented
   - **Impact:** Lithium-ion cell, porous-electrode (P2D) model: not established: "false warnings on Q10 and Q11"
-- **Item** ([Radial estimate](../packages/galerkin/lithium_ion.md#radial-estimate)): Injection: (r9) the voltage share not at the step nearest t*; Registered check: R2a on Q13–Q15; Caught: **registered, not met**: Q13–Q15 still warn or keep their estimate (the first output is a judged step there)
+- **Item** ([Radial estimate](../packages/galerkin/lithium_ion.md#radial-estimate)): Injection: (r9) the voltage share not at the step nearest t*; Registered check: R2a on Q13–Q15; Caught: **registered, not met**: Q13–Q15 still warn or keep their estimate (the first output is a judged step there); in the follow-up below, on a case whose judged steps miss the early peak, the t* step is needed
   - **Cause:** "the first output is a judged step there"
-  - **Next action:** not documented
+  - **Next action:** "in the follow-up below, on a case whose judged steps miss the early peak, the t* step is needed"
   - **Impact:** Lithium-ion cell, porous-electrode (P2D) model: not established: "Q13–Q15 still warn or keep their estimate"
 
 ### [low_mach_buoyant_flow.md](../packages/galerkin/low_mach_buoyant_flow.md)

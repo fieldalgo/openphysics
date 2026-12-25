@@ -367,7 +367,7 @@ default n_r 10 at 1C is 0.95 mV here, where V11 r's 60, 600 and 1800 s found 5.4
 | R0 | the solution identical with and without the estimate | met (difference 0, default tests) | — | — |
 | R1 | largest estimate over largest true error in [0.5, 2], surface and inside, per electrode | met: 0.86–1.00 on 58 (2 with the reference not converged) | **registered, not met**: 0.13–1.67, 20 of 58 outside (the surface early, 0.13–0.50) | — |
 | R2a | every case above 1 mV warns | met on Q14, Q15 (the cases whose uncertainty is within 0.02 mV) | **registered, not met** (Q15: 0.44 mV) | met on Q14, Q15 |
-| R2b | at least three judged cases below 0.5 mV, at most one warns | **registered, not met**: no judged case below 0.5 mV (Q10, Q11 have uncertainties 0.080 and 0.041 mV) | **registered, not met** | **registered, not met** |
+| R2b | at least three judged cases below 0.5 mV, at most one warns | **registered, not met**: no judged case below 0.5 mV (Q10, Q11 have uncertainties 0.080 and 0.041 mV); met in the follow-up below (6 admitted, none warns) | **registered, not met** | **registered, not met** |
 | R2c | voltage effectivity in [0.33, 3] above 0.1 mV | met: 0.78, 0.87, 0.79 (Q13–Q15) | **registered, not met**: 0.47, 0.29, 0.23 | — |
 | R3 | above 1 % of c_max inside warns; below 0.5 % does not | met where it applies (Q1 1.39 %, Q7 1.61 %: estimates 1.31 % and 1.54 %; 22 electrode cases below 0.5 % estimated at most 0.46 %) | — | — |
 | R4 | no warning on the reference discharges and the example | met (0.87 mV on the example) | — | — |
@@ -380,7 +380,7 @@ threshold (0.2 mV for R2a, 0.1 mV for R2b, chosen after the results, post hoc) i
 1 mV that the bound admits (Q1–Q3, Q5, Q6, Q12, Q14, Q15) with no false warning, R2b still holding only two cases
 below 0.5 mV (Q10, Q11, neither warned). C2 underestimates the early surface error, which falls like 1/n_r there, as
 expected before the runs. C3' warns on every case above 1 mV and on none below 0.5 mV, but is a bound (1.27–1.95 times
-the true error) and is not implemented. The registered interior warning (above 1 % of c_max) is not raised: by the
+the true error) and is not implemented; as a hand check of the early error it is 1.3 to 2 times too large. The registered interior warning (above 1 % of c_max) is not raised: by the
 registered rule it is dropped because no judging case at usual settings (n_r ≥ 10, 2C or less) reached it (largest
 0.62 %, Q9); the interior estimate is in the fields and the summary.
 
@@ -398,6 +398,34 @@ true voltage error; R2a and R2c admit no held-out case at the 0.02 mV bound (not
 and H2 are admitted and met); no case lies below 0.5 mV. C2: R1 0.39–1.23, 6 of 16 outside (**registered, not
 met**), and it warns on H4 only.
 
+**Follow-up for R2b**, registered after the results above and before its own runs, with C1 frozen as above:
+- **Cases:** six new judged cases with expected errors of 0.05–0.35 mV, on the same made-up cell (current, n_r,
+  steps, D_s or radius varied), plus one held-out case.
+- **Reference:** n_r 160, 320 and 640 at the observed order p, with the lower level's own order from n_r 80. A case
+  is admitted if u ≤ 0.1 mV and true error + u < 0.5 mV.
+- **Landing rule:** C1 lands if at least three cases are admitted and at most one of them warns.
+- **Order:** the references and admission were recorded before any estimate.
+
+| Case | u (mV) | True V error (mV) | C1 (mV) | C1 / true | Warns |
+|---|---|---|---|---|---|
+| J1: 0.2C, n_r 10, graded to 20 s | 0.004 | 0.201 | 0.183 | 0.91 | no |
+| J2: 0.5C, n_r 20, graded to 10 s | 0.010 | 0.250 | 0.225 | 0.90 | no |
+| J3: 1C, n_r 40, both D_s × 2 | 0.008 | 0.123 | 0.111 | 0.90 | no |
+| J4: 1C, n_r 80 | 0.019 | 0.125 | 0.112 | 0.90 | no |
+| J5: 1C, n_r 10, first output 60 s, 60 s steps | 0.000 | 0.142 | 0.141 | 0.99 | no |
+| J6: 1C, n_r 20, both radii / 2 | 0.003 | 0.126 | 0.111 | 0.89 | no |
+| K1 (held out): 2C, n_r 80, positive-limited | 0.038 | 0.249 | 0.223 | 0.90 | no |
+
+- **Result:** all six judged cases are admitted and none warns, so **R2b is met and C1 stays by the follow-up's
+  rule**.
+- **Never warning would also pass this rule.** The frozen study's R2a excludes that: every admitted case above 1 mV
+  warned.
+- **The observed orders are 1.05–1.30** where the largest error is early (2.0 for J5, whose maximum is at 60 s). This
+  is why the first reference, which assumed order 2, could not resolve these errors.
+- **The t* step is needed.** On 1C at n_r 10 with uniform 0.05 s steps to 60 s, the judged steps miss the early peak.
+  There the true error is 0.956 mV at 0.70 s. C1 gives 0.822 mV (0.86 of the true error), and without the t* step it
+  gives 0.120 mV (0.13).
+
 Injections, each through a private hook in a test or in the judging runs:
 
 | Injection | Registered check | Caught |
@@ -410,7 +438,7 @@ Injections, each through a private hook in a test or in the judging runs:
 | (r6) the estimate kept from the first judged step only | R1 on Q9 and Q11, R2a | R1 (about 3e-4 on Q9, 3e-3 on Q11), R2a (Q9: no warning at 8.1 mV) |
 | (r7) the auxiliary particle fed back into the solution | R0 | R0 (default test) |
 | (r8) C3' with h = R | R2b | false warnings on Q10 and Q11 (12.6 and 6.0 mV); R2b itself not met, as above |
-| (r9) the voltage share not at the step nearest t* | R2a on Q13–Q15 | **registered, not met**: Q13–Q15 still warn or keep their estimate (the first output is a judged step there) |
+| (r9) the voltage share not at the step nearest t* | R2a on Q13–Q15 | **registered, not met**: Q13–Q15 still warn or keep their estimate (the first output is a judged step there); in the follow-up below, on a case whose judged steps miss the early peak, the t* step is needed |
 
 ### Fault injections
 
