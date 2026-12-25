@@ -205,6 +205,6 @@ test('the largest stable load factor says why it ends where it does; the end of 
  const held={load_factor_scales:'held values'},document=example('shell_roof_snap_through');
  assert.equal(row({document,negative:[0,0,0,1,1,1],values:held}),'0.2000 (it holds only while the values are held)');
  assert.match(row({document,values:{...held,force_past_peak:{bracket:{load_factor:{values:[.2,.3]}}}}}),/how far it went.*; it holds only while the values are held; pushed by a force/);
- assert.match(P.ending(record({by:'failed',values:{control:'load'}})).text,/cannot pass a limit point.*by arc length/);
+ assert.match(P.ending(record({by:'failed',values:{control:'load'}})).text,/the reason of the engine\. Given load factors cannot pass a limit point.*by arc length/);
  for(const r of [record({by:'failed',values:{control:'arc_length'}}),record({by:'user',values:{control:'load'}})])assert.doesNotMatch(P.ending(r).text,/limit point/);
 });

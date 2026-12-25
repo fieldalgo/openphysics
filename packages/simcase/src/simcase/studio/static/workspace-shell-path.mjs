@@ -150,7 +150,7 @@ export function ending(record){
  if(record.status==='done'&&v.complete===true&&record.path.stopped_by===null)
   return {by:null,complete:true,label:P('label_complete'),text:P('complete',{count:p.count,lam})+(record.stop_came_too_late?` ${P('too_late')}`:'')};
  const by=['user','time','max_steps'].includes(record.path.stopped_by)?record.path.stopped_by:'failed';
- return {by,complete:false,label:P(`label_${by}`,{k}),text:P(k?`stopped_${by}`:`stopped_first_${by}`,{k,lam,target:targetText(v.stopped?.target),reason:v.stopped?.reason??''})+(by==='failed'&&v.control==='load'?` ${P('past_limit')}`:'')};
+ return {by,complete:false,label:P(`label_${by}`,{k}),text:P(k?`stopped_${by}`:`stopped_first_${by}`,{k,lam,target:targetText(v.stopped?.target),reason:(v.stopped?.reason??'').replace(/([^.!?])$/,'$1.')})+(by==='failed'&&v.control==='load'?` ${P('past_limit')}`:'')};
 }
 /** Whether a path's record says the same of its end everywhere; a session with another one is refused. */
 export function endAgrees(record){
