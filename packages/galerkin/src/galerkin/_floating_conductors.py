@@ -12,12 +12,12 @@ from itertools import combinations
 
 import numpy as np
 import scipy.sparse as sp
-from scipy.sparse.csgraph import connected_components
+from scipy.sparse.csgraph import connected_components, minimum_spanning_tree
 from scipy.sparse.linalg import LinearOperator, cg
 
 from ._potential_differences import exact_differences
 
-#: conductivities apart by this factor, with none between them, are a conductor and an insulator
+#: a conductor is better by this factor than all that touches it
 GAP = 1e3
 #: conductivities that differ by less than this factor, as with the temperature in one body, are one material
 ALIKE = 1.01
@@ -27,7 +27,7 @@ START, ACCEPT = 1e-8, 1e-10
 #: rounds of ``corrected`` at most, and the change of the field in any part (``alike``), over the field there, that ends them.
 #: In thin elements the rounding of a round is more: a change below STALLED that no longer halves ends them too, and one
 #: below LAST is accepted from the last round
-ROUNDS, SETTLED, STALLED, LAST = 12, 1e-11, 1e-9, 1e-7
+ROUNDS, SETTLED, STALLED, LAST = 24, 1e-11, 1e-9, 1e-7
 _PAIRS = tuple(combinations(range(4), 2))
 
 
@@ -51,30 +51,48 @@ def alike(tets, sigma, size):
     return parts
 
 
+def _loose(tets, sigma, fixed):
+    """The nodes of every conductor that no ``fixed`` node touches, an array for each.
+
+    The best path between two nodes runs along a spanning tree of the best edges. With its edges taken from the best on, the
+    connected parts grow, and the edge that joins a part to another is the best that leads out of it."""
+    size, found = len(fixed), []
+    if not sigma.max() >= GAP*sigma.min():
+        return found
+    ends, along = np.sort(np.stack([np.repeat(tets[:, 0], 3), tets[:, 1:].ravel()]), axis=0), np.repeat(sigma, 3)
+    pair = ends[0]*np.int64(size) + ends[1]
+    order = np.lexsort((-along, pair))                                          # of the edges between two nodes the best
+    order = order[np.append(True, np.diff(pair[order]) > 0)]
+    levels, rank = np.unique(-along[order], return_inverse=True)
+    tree = minimum_spanning_tree(sp.csr_array((rank + 1.0, (ends[0][order], ends[1][order])), shape=(size, size))).tocoo()
+    order = np.argsort(tree.data, kind="stable")
+    best = -levels[tree.data[order].astype(int) - 1]
+    root, nodes, least, held = list(range(size)), [[node] for node in range(size)], [np.inf]*size, fixed.tolist()
+    for one, other, value in zip(tree.row[order].tolist(), tree.col[order].tolist(), best.tolist()):
+        parts = []
+        for node in (one, other):
+            while root[node] != node:
+                root[node] = root[root[node]]
+                node = root[node]
+            parts.append(node)
+            if not held[node] and len(nodes[node]) > 1 and least[node] >= GAP*value:
+                found.append(np.sort(nodes[node]))
+        small, large = sorted(parts, key=lambda part: len(nodes[part]))
+        root[small], least[large], held[large] = large, value, held[small] or held[large]
+        nodes[large] += nodes[small]
+        nodes[small] = []
+    return found
+
+
 class FloatingConductors:
     """The conductors of a mesh that no ``fixed`` node touches; ``count`` of them.
 
-    For every gap in the conductivities the elements above it are joined to connected conductors. One can lie in another:
-    copper in a plastic in the ground."""
+    Each is connected through elements of some conductivity or better, and what touches it from outside is poorer by ``GAP``.
+    One can lie in another: copper in a plastic in the ground."""
 
     def __init__(self, tets, sigma, fixed):
         self.tets, self.sigma, size = tets, sigma, len(fixed)
-        values = np.unique(sigma)
-        members, seen = [], set()
-        for poor in values[:-1][values[1:] >= GAP*values[:-1]]:
-            good = tets[sigma > poor]
-            edges = np.concatenate([good[:, [0, corner]] for corner in (1, 2, 3)])
-            graph = sp.coo_array((np.ones(len(edges)), (edges[:, 0], edges[:, 1])), shape=(size, size))
-            count, label = connected_components(graph, directed=False)
-            floats = np.zeros(count, dtype=bool)
-            floats[label[good[:, 0]]] = True
-            floats[label[fixed]] = False
-            nodes = np.flatnonzero(floats[label])
-            nodes = nodes[np.argsort(label[nodes], kind="stable")]
-            for group in np.split(nodes, np.flatnonzero(np.diff(label[nodes])) + 1) if len(nodes) else ():
-                if (key := group.tobytes()) not in seen:
-                    seen.add(key)
-                    members.append(group)
+        members = _loose(tets, sigma, fixed)
         self.count = len(members)
         self.innermost, self.pins = np.full(size, -1), np.empty(self.count, dtype=int)
         if not self.count:

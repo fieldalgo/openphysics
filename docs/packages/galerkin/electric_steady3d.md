@@ -51,7 +51,7 @@ power come from the differences of all of them. A solution that passes the check
 
 A conductor in an insulator needs more. Its potential is set by the current that crosses the insulator, whose net value over the conductor's
 surface must be zero, and beside a conductor that carries current no residual sees that value: at a ratio of 1e16 the factorization takes any
-potential for it. So each conductor that no terminal touches, with every material around it poorer by at least 1e3, is also checked by itself. Where its net current exceeds 1e-8 of the sum of the magnitudes that
+potential for it. So each conductor that no terminal touches, with all that touches it poorer by at least 1e3, is also checked by itself, whatever lies elsewhere. Where its net current exceeds 1e-8 of the sum of the magnitudes that
 cross its surface, its potential is solved for from those currents, with a second factor. The same is done
 where conductivities differ by more than 1e8 and, in some connected part of one material, the rounding of the potential would make more than
 1e-8 of the field. It ends when a round changes the field in every part by at most 1e-11 (1e-7 in thin elements, where rounding stops it earlier); else the problem is refused. An iteration leaves
@@ -59,17 +59,18 @@ these problems to the factorization.
 
 Until 2026-12-25 this error went unsaid: a copper core in plastic in copper had a field in the plastic wrong by any factor. Against references in extended precision, on 8,600 random problems (ratios up to
 1e17, layers as thin as 1e-6 of the others, conductors in conductors, both iterations), 386 fields were wrong by more than 1e-6 in some part
-without a word and 278 problems were refused; now it is one of each, and no problem that was solved is refused. A cube, two cubes, a plate and a cube off the middle inside a cube of 6, 12 and 18 elements an edge are solved at every ratio
+without a word and 278 problems were refused; now one field is, and none is refused. A cube, two cubes, a plate and a cube off the middle inside a cube of 6, 12 and 18 elements an edge are solved at every ratio
 from 1e13 to 1e300, with potentials and terminal currents within 3e-12 of the limit of an infinitely good conductor.
 
-A solve that meets this takes 2.5 to 3.5 times as long with one conductor, 5 to 10 times with about a hundred, and 1.7 to 1.9 times the memory. The others keep their bits,
+A solve that meets this takes 2.5 to 3.5 times as long with one conductor, 5 to 10 times with about a hundred, and 1.7 to 2.1 times the memory. The others keep their bits,
 and their time within 1.1 times.
 
 The memory of a solve that is not corrected was to stay within 1.10 times (registered 2026-12-24): with 343 conductors it is 1.11 times. **Registered, not met.**
 
 The cause is that the conductances across the surface of every conductor are held beside the potential.
 
-**Limits.** Up to a ratio of 1e8 the field is not looked at in this way unless one such conductor lies in another: the one wrong field left is 1.2e-6 at a ratio of 3e7. In a layer 1e-7 as thin as
+**Limits.** Up to a ratio of 1e8 the field is not looked at in this way unless one such conductor lies in another: the one wrong field left in these problems is 1.2e-6 at a ratio of 3e7. Beside
+layers 1e-5 as thin as the others it can be more: 1.5e-4 in one material at a ratio of 1e6, which is 6e-7 of the largest field. Beyond 1e8, too, three fields of 1,723 other problems, all beside such layers, were wrong by up to 1.2e-5 without a word. In a layer 1e-7 as thin as
 the others the current density is wrong by 2e-5 at a ratio of 1e8, and larger ratios are refused. A conductor in a conductor in a conductor, each in an insulator of
 1e-40, is refused: the current of the innermost is 1e-80 of the outermost's.
 
