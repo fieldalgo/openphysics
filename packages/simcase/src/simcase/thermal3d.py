@@ -144,7 +144,7 @@ def _refuse_03(tree):
 
 def is_extrude_route(comp) -> bool:
     """A component holding only one ``layers`` feature keeps the ``meshine.extrude`` route."""
-    return len(comp.features) == 1 and comp.features[0].type == "layers"
+    return len(comp.features) == 1 and comp.features[0].type == "layers" and not comp.matched_layer
 
 
 def _mesh_route(comp) -> str:
