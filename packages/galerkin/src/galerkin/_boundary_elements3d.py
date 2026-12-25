@@ -483,7 +483,7 @@ def lacking_volume(geometry, owner, volume):
     """(B,) the part of each body's ``volume`` (B,) that its flat faces leave out (negative where they add to it) if edges
     turning by less than 55 degrees draw a smooth surface; ``owner`` (T,) the body of each triangle.
 
-    Triangles that meet at less than one degree are one face, so that splitting them changes nothing. Over a face the smooth surface
+    Triangles that meet at less than one degree are one face, unless together they turn by more, so that splitting them changes nothing. Over a face the smooth surface
     stands h = c - x.K x/2 high: at the middle of every edge that it rounds its slope is the tangent of half the turn, outwards, which
     gives K by least squares (nothing across a pair of sharp edges), and h is zero on average at the ends of those edges."""
     g, t = geometry, geometry.triangles
@@ -492,18 +492,25 @@ def lacking_volume(geometry, owner, volume):
     order = np.lexsort((pairs[:, 1], pairs[:, 0])).reshape(-1, 2)                  # closed: two triangles to an edge
     side = np.tile(np.arange(count), 3)[order]
     cosine = np.sum(g.normal[side[:, 0]] * g.normal[side[:, 1]], axis=1)
+
+    def joined(flat):
+        faces, face = connected_components(sp.coo_matrix((np.ones(np.count_nonzero(flat)), side[flat].T), shape=(count, count)), directed=False)
+        normal = np.stack([np.bincount(face, g.area * g.normal[:, c], minlength=faces) for c in range(3)], axis=1)
+        normal /= np.maximum(np.sqrt(np.sum(normal ** 2, axis=1)), 1e-300)[:, None]
+        bent = np.bincount(face, np.sum(normal[face] * g.normal, axis=1) < np.cos(np.radians(1.0)), minlength=faces) > 0
+        return faces, face, normal, bent
     flat = cosine > np.cos(np.radians(1.0))
-    faces, face = connected_components(sp.coo_matrix((np.ones(np.count_nonzero(flat)), side[flat].T), shape=(count, count)),
-                                       directed=False)
+    faces, face, normal, bent = joined(flat)
+    if np.any(bent):                                                               # a chain of small turns is not one plane
+        flat &= ~bent[face[side[:, 0]]] | (cosine > np.cos(np.radians(0.01)))
+        faces, face, normal, bent = joined(flat)
     round_ = ~flat & (cosine > np.cos(np.radians(55.0))) & (face[side[:, 0]] != face[side[:, 1]])
     if not np.any(round_):
         return np.zeros(len(volume))
 
     def gathered(values, index):
         return np.stack([np.bincount(index, v, minlength=faces) for v in values.reshape(len(values), -1).T], axis=1)
-    normal = gathered(g.area[:, None] * g.normal, face)
     area = np.bincount(face, g.area, minlength=faces)
-    normal /= np.sqrt(np.sum(normal ** 2, axis=1))[:, None]
     helper = np.eye(3)[np.argmin(np.abs(normal), axis=1)]
     first = np.cross(normal, helper)
     first /= np.sqrt(np.sum(first ** 2, axis=1))[:, None]
@@ -535,7 +542,11 @@ def lacking_volume(geometry, owner, volume):
     centre = gathered(length[:, None] * middle, f) / total[:, None]
     size = np.sqrt(area)
     x = np.einsum("eij,ej->ei", basis[f], middle - centre[f]) / size[f, None]
-    slope = np.einsum("eij,ej->ei", basis[f], outward) * np.tan(turn / 2.0)[:, None]
+    # a line bends the surface no further than the narrower of its two faces is wide, or a small chamfer would round a whole side
+    middles_of = gathered(g.area[:, None] * g.corners.mean(axis=1), face) / area[:, None]
+    wide = np.maximum(np.sum(outward * (middle - middles_of[f]), axis=1), 0.0)
+    ratio = np.divide(np.roll(wide, len(wide) // 2), wide, out=np.ones_like(wide), where=wide > 0.0)
+    slope = np.einsum("eij,ej->ei", basis[f], outward) * (np.tan(turn / 2.0) * np.minimum(1.25 * ratio, 1.0) ** 2)[:, None]
     slope -= (gathered(length[:, None] * slope, f) / total[:, None])[f]
     rows = np.zeros((len(f), 2, 3))                                                # K = [[a, b], [b, c]] times the size
     rows[:, 0, 0], rows[:, 0, 1], rows[:, 1, 1], rows[:, 1, 2] = x[:, 0], x[:, 1], x[:, 0], x[:, 1]
