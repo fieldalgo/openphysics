@@ -5,6 +5,7 @@
 // words before the document changes); runs (POST /api/magnetics2d/run, then the run's record); draws a field at
 // a kept instant with ThermalStudio.draw (a machine's rotor turned by its angle), the probe, the time series
 // (lineGraph) and the values; saves and opens sessions (workspace-magnetics2d-session.mjs).
+import {applyAll,keepTyped,rowsTyped,markRows,notRunWords,notSavedWords,appliedWords} from './workspace-pending-edits.mjs';
 import {acceptanceKeeper} from './workspace-accepted.mjs';
 import {W,words,EDDY,MACHINE,STATIC,HEATING,isHarmonic,setPhasor,phasorOf,setFrequencies,frequenciesText,readOnlyRow,shownValue,EXAMPLES_URL,entryOf,kindOf,kindWords,sourcesOf,setDrive,setResistance,setMaterialValue,
  setRemanence,setTimes,setRotorSpeed,setRotorAngles,setFluxWall,stopText,treeRows,menuOf,fieldModel,seriesOf,valueRows,fieldNote,
@@ -32,23 +33,32 @@ export function createMagnetics2dView(ctx){
   if(!reply.ok)throw new Error('The shipped examples could not be read.');
   examples=await reply.json();return examples;
  }
- async function check(){
+ // text typed and not applied: Run applies it first (pending edits); refused edits are counted, the latest check awaited
+ let checking=null,editFailures=0;
+ const typedRows=rowsTyped();   // the text typed on rows of the tree that are not shown
+ /** What is shown is what is used: the typed text of the settings shown and of the rows left, applied first. */
+ const applyTyped=()=>{let seen=editFailures;return applyAll($('inspector'),typedRows,()=>{const x=editFailures!==seen;seen=editFailures;return x;},'form',row=>{selection=row;ctx.render();});};
+ function check(){checking=checkNow();return checking;}
+ async function checkNow(){
   const asked=doc;refusal=null;                       // an answer about values the page no longer has is dropped
   try{const answer=await ctx.request('/api/magnetics2d/check',{doc:written()});if(asked!==doc)return;if(!answer.ok)refusal={detail:answer.detail,path:keeper.shownPath(answer.path),code:answer.code};}
   catch(e){if(asked!==doc)return;refusal={detail:e.message};}
   render();
  }
  function open(next,{asTitle=null,runs=[]}={}){
-  entryOf(next);opened={};message='';doc=keeper.open(JSON.parse(JSON.stringify(next)));title=asTitle||doc.name||W.app;records=runs.slice();viewed=records.length?records.length-1:null;numbers=records.map((_,i)=>i+1);runCount=records.length;failed=false;
+  entryOf(next);opened={};message='';typedRows.forget();doc=keeper.open(JSON.parse(JSON.stringify(next)));title=asTitle||doc.name||W.app;records=runs.slice();viewed=records.length?records.length-1:null;numbers=records.map((_,i)=>i+1);runCount=records.length;failed=false;
   field=null;instant=null;shown=true;ctx.onShow?.();selection='kind';probe='';ctx.ui.page='Model';check();render();
  }
  function edit(fn,label){
   try{doc=keeper.taken(fn(doc));message='';check();}
-  catch(e){say(e.message,'error');render();}
+  catch(e){editFailures++;say(e.message,'error');render();}
  }
  /** A run belongs to the document it was started from (`opened`): when another is open at its end, its result is dropped. */
  async function run(){
   if(running)return say(W.running);
+  const {refused,applied}=applyTyped();
+  if(refused){say(notRunWords(refused.label,typeof message==='function'?message():message),'error');render();return;}
+  if(applied.length){await checking;say(appliedWords(applied));}
   if(refusal)return say(refusal.detail,'error');
   const mine=running={started:Date.now(),opened};render();
   try{
@@ -66,15 +76,17 @@ export function createMagnetics2dView(ctx){
    if(mine.opened!==opened)return;
    records.push(record);numbers.push(++runCount);if(records.length>4){records.shift();numbers.shift();}
    failed=false;viewed=records.length-1;field=record.default_field;instant=record.kept.at(-1);
-   say(`Run ${runCount} complete: ${[kindWords(record.kind),menuOf(record).note].filter(Boolean).join(', ')}.`);
+   say(`Run ${runCount} complete: ${[kindWords(record.kind),menuOf(record).note].filter(Boolean).join(', ')}.`+(applied.length?' '+appliedWords(applied):''));
   }catch(e){if(mine.opened===opened){failed=true;say(e.message,'error');}}
   finally{running=null;render();}
  }
  function saveSession(){
+  const {refused,applied}=applyTyped();
+  if(refused){say(notSavedWords(refused.label,typeof message==='function'?message():message),'error');render();return;}
   try{
    const text=writeMagnetics2dSession(written(),records),name=sessionFileName(title);
    const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'application/json'}));a.download=name;a.click();
-   setTimeout(()=>URL.revokeObjectURL(a.href),1000);say(words('saved',{file:name}));
+   setTimeout(()=>URL.revokeObjectURL(a.href),1000);say(words('saved',{file:name})+(applied.length?' '+appliedWords(applied):''));render();
   }catch(e){say(e.message,'error');}
  }
  async function openFile(file,asSession){
@@ -205,7 +217,8 @@ export function createMagnetics2dView(ctx){
   $('breadcrumb').textContent=`${W.app} / ${selection}`;
   const note=document.querySelector('.workspace > .note');if(note)note.textContent=W.shapes_note;
   drawTree();
-  const inspector=$('inspector');inspector.innerHTML=settings();bindSettings(inspector);
+  const inspector=$('inspector');keepTyped(inspector,()=>{inspector.innerHTML=settings();bindSettings(inspector);},typedRows,selection);
+  markRows($('tree'),typedRows,'data-mag-select');   // the rows left with text typed and not applied
   const host=$('canvas');
   if(page==='Applications'){ctx.applications(host);return;}
   if(!examples)loadExamples().then(()=>render(),e=>say(e.message,'error'));

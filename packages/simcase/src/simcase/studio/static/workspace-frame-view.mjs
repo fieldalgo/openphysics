@@ -7,6 +7,7 @@
 // runs (POST /api/frame/run, Cancel, then the run's record); draws the model, the loads, the deformed shape, the
 // section-force diagrams with their point-load jumps, and the mode shapes in a three.js view (vendored 0.186.1), with
 // the probe, the tables and the mode list; saves and opens documents and sessions (workspace-frame-session.mjs).
+import {applyAll,keepTyped,rowsTyped,markRows,notRunWords,notSavedWords,appliedWords} from './workspace-pending-edits.mjs';
 import * as THREE from '/vendor/three-0.186.1/three.module.js';
 import {markPageTabs} from './workspace-tabs.mjs';
 import {STATIC,MODES,BUCKLING,LARGE,BLOCK,EXAMPLES_URL,DIAGRAMS,words,solveTimeText,refusalText,setLanguage,language,shown,shownUnit,entryOf,kindOf,kindWords,blockOf,
@@ -114,7 +115,16 @@ export function createFrameView(ctx){
  }
  async function loadForm(kind){if(!forms[kind])forms[kind]=await ctx.get(`/api/form/${encodeURIComponent(kind)}`);return forms[kind];}
  let checks=0;   // the number of the latest check: an answer to an earlier one is for a document since replaced
- async function check(){
+ // text typed and not applied: Run applies it first (pending edits); refused edits are counted, the latest check awaited
+ let checking=null,editFailures=0;
+ const typedRows=rowsTyped();   // the text typed on rows of the tree that are not shown
+ /** What is shown is what is used: the fields' typed values (not an "add" form: a node, a member, a load adds nothing
+  * that was not asked for), on the settings shown and on the rows left, applied first. */
+ const applyTyped=()=>{let seen=editFailures;return applyAll($('inspector'),typedRows,()=>{const x=editFailures!==seen;seen=editFailures;return x;},'form[data-frame-field]',row=>{selection=row;ctx.render();});};
+ /** Save and Export write the frame shown: its typed values applied first, or nothing written (null). */
+ const beforeWriting=()=>{const {refused,applied}=applyTyped();if(refused){say(notSavedWords(refused.label,typeof message==='function'?message():message));render();return null;}return applied.length?' '+appliedWords(applied):'';};
+ function check(){checking=checkNow();return checking;}
+ async function checkNow(){
   const mine=++checks;refusal=null;
   try{await loadForm(kindOf(doc));if(mine!==checks)return;const answer=await ctx.request('/api/frame/check',{doc});if(mine!==checks)return;checked=answer;
    if(!answer.ok)refusal={detail:answer.detail,path:answer.path,code:answer.code,korean:answer.korean};
@@ -133,14 +143,14 @@ export function createFrameView(ctx){
  }
  let opened=0;   // the number of the open document: a run started under an earlier one belongs to that one
  function open(next,{asTitle=null,runs=[],text=null}={}){
-  entryOf(next);opened++;doc=JSON.parse(JSON.stringify(next));written=doc;source=text;title=asTitle||doc.name||'';records=runs.slice();saved=new Set(records);past=[];future=[];viewed=records.length?records.length-1:null;
+  entryOf(next);opened++;typedRows.forget();doc=JSON.parse(JSON.stringify(next));written=doc;source=text;title=asTitle||doc.name||'';records=runs.slice();saved=new Set(records);past=[];future=[];viewed=records.length?records.length-1:null;
   show=viewed===null?'model':[STATIC,LARGE].includes(records[viewed].kind)?'deformed':'mode';mode=0;scale=null;pathState=null;curveOf=null;visible=true;ctx.onShow?.();selection='document';probe=null;ctx.ui.page='Model';check();render();
  }
  // the documents before and after the one shown, for Undo and Redo; opening another document starts them again
  let past=[],future=[];const HISTORY=100;
  function change(fn,announce=''){
   try{const next=fn(doc);past.push(doc);if(past.length>HISTORY)past.shift();future=[];doc=next;message=announce;check();ctx.onState?.();}
-  catch(e){say(e.message);render();}
+  catch(e){editFailures++;say(e.message);render();}
  }
  function step(from,to,said){if(!from.length)return;to.push(doc);doc=from.pop();say(()=>words(said));check();ctx.onState?.();}
  const undo=()=>step(past,future,'undone'),redo=()=>step(future,past,'redone');
@@ -158,6 +168,9 @@ export function createFrameView(ctx){
  }
  async function run(){
   if(running)return say(()=>words('running'));
+  const {refused,applied}=applyTyped();
+  if(refused){say(notRunWords(refused.label,typeof message==='function'?message():message));render();return;}
+  if(applied.length){await checking;say(appliedWords(applied));}
   if(refusal){const mine=refusal;return say(()=>refusalText(mine));}
   running={started:Date.now(),estimate:checked?.estimated_seconds??null,id:null};render();
   const mine=opened,runTitle=shownTitle(),elsewhere=()=>mine!==opened;
@@ -175,15 +188,16 @@ export function createFrameView(ctx){
    const record=await ctx.get(`/api/frame/runs/${encodeURIComponent(start.run)}/record`);
    if(elsewhere())return say(()=>words('run_elsewhere',{title:runTitle}));
    records.push(record);if(records.length>4)records.shift();viewed=records.length-1;show=[STATIC,LARGE].includes(record.kind)?'deformed':'mode';mode=0;scale=null;pathState=null;curveOf=null;
-   const n=records.length;say(()=>words('complete',{n,kind:kindWords(record.kind),members:record.model.galerkin_members,seconds:shown(status.seconds)}));
+   // a stopped path is a result, never "complete" (its status line says where and why it stopped)
+   const n=records.length,first=applied.length?' '+appliedWords(applied):'';say(()=>words(status.status==='stopped'?'stopped_run':'complete',{n,kind:kindWords(record.kind),members:record.model.galerkin_members,seconds:shown(status.seconds)})+first);
   }catch(e){say(elsewhere()?`${runTitle}: ${e.message}`:e.message);}
   finally{running=null;render();}
  }
  async function cancel(){if(running?.id){try{await ctx.request(`/api/frame/runs/${encodeURIComponent(running.id)}/cancel`,{});}catch(e){say(e.message);}}}
  const download=(text,name)=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'application/json'}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);};
  const slug=t=>String(t||'frame').toLowerCase().replace(/\.json$/,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'frame';
- function saveDocument(){const name=`${slug(title||UNTITLED)}.json`;download(savedText(doc,source),name);written=doc;say(()=>words('saved',{name}));ctx.onState?.();}
- function saveSession(){try{const text=writeFrameSession(doc,records,source),name=sessionFileName(title||UNTITLED);download(text,name);saved=new Set(records);written=doc;say(()=>words('saved',{name}));render();}catch(e){say(e.message);}}
+ function saveDocument(){const first=beforeWriting();if(first===null)return;const name=`${slug(title||UNTITLED)}.json`;download(savedText(doc,source),name);written=doc;say(()=>words('saved',{name})+first);render();}
+ function saveSession(){const first=beforeWriting();if(first===null)return;try{const text=writeFrameSession(doc,records,source),name=sessionFileName(title||UNTITLED);download(text,name);saved=new Set(records);written=doc;say(()=>words('saved',{name})+first);render();}catch(e){say(e.message);}}
  async function openFile(file,asSession){
   try{const text=await file.text(),tree=JSON.parse(text);
    if(asSession){const s=readFrameSession(tree);if(!mayReplace())return;open(s.document,{asTitle:file.name,runs:s.runs,text:s.source});}
@@ -509,7 +523,8 @@ export function createFrameView(ctx){
   $('breadcrumb').textContent=`${words('app')} / ${language()==='en'?selection:groupLabel(selection)}`;
   const note=document.querySelector('.workspace > .note');if(note)note.textContent=viewed!==null&&records[viewed]?.kind===LARGE?pathWords('parts_straight'):words('polyline');
   drawTree();
-  const inspector=$('inspector');inspector.innerHTML=`<div translate="no">${settings()}</div>`;bindSettings(inspector);
+  const inspector=$('inspector');keepTyped(inspector,()=>{inspector.innerHTML=`<div translate="no">${settings()}</div>`;bindSettings(inspector);},typedRows,selection);
+  markRows($('tree'),typedRows,'data-frame-select');   // the rows left with text typed and not applied
   const host=$('canvas');
   if(page==='Applications'){view?.dispose();view=null;ctx.applications(host);return;}
   if(!examples)loadExamples().then(()=>render(),e=>say(e.message));
