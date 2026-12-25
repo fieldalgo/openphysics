@@ -1,5 +1,8 @@
 {
  "durations": {
+  "longest_test": {
+   "tests/galerkin/test_fsi3d_transient.py": 8.1
+  },
   "seconds": {
    "tests/galerkin/test_fsi3d_transient.py": 59.3,
    "tests/galerkin/test_fsi3d_transient_energy.py": 262.4

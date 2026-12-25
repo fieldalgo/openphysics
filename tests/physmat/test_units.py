@@ -3437,7 +3437,7 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # galerkin.compressible_flow's per-step records add step_time, boundary_mass_flow_per_depth,
     # boundary_force_per_depth, step_signal_speed and boundary_pressure_integral_per_depth (results): 1001 and 1327
     # until then.
-    assert units.quantity("axial_gravitational_acceleration").places == ("api",)
+    assert units.quantity("step_signal_speed").places == ("result",)
     # galerkin.turbulent_heat adds turbulent_prandtl_number (api and result places): 1006 and 1332 until then.
     assert units.quantity("turbulent_prandtl_number").places == ("api", "result")
     # the radial estimate of galerkin.lithium_ion adds radial_voltage_error_estimate and
