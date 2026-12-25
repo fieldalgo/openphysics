@@ -101,3 +101,24 @@ def test_the_summary_text_names_the_coordinates():
     text = summary_text(d)
     assert "axisymmetric (r, z), totals over the full revolution" in text
     assert "compressible-axisymmetric-p0-v1" in text
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("name, codes", [("compressible_cone_taylor_maccoll", {"I-EXPLICIT-COST"}),
+                                         ("compressible_conical_nozzle", {"I-EXPLICIT-COST", "I-STARTUP-MISUSE"})])
+def test_the_axisymmetric_examples_run_settled_with_their_codes(name, codes):
+    # coarse meshes to see the shape (the page says so): settled, no warning, the mass flow balanced over the revolution
+    from simcase import examples
+    d = Document.from_dict(copy.deepcopy(examples.EXAMPLES[name]))
+    r = run(d, verbose=False)
+    s = r.summary()
+    assert {x.code for x in d.diagnostics} == codes
+    assert s["steady_state"]["settled"] is True and s["coordinate_system"] == "axisymmetric"
+    flows = {t: v["mean"]["value"] for t, v in s["boundary_mass_flow"].items()}
+    inflow = -min(flows.values())
+    assert abs(sum(flows.values())) <= 1e-3 * inflow
+    if name == "compressible_conical_nozzle":
+        choked = math.pi * 0.1 ** 2 * 5e5 * math.sqrt(G / (R * 300.0)) * (2 / (G + 1)) ** ((G + 1) / (2 * (G - 1)))
+        assert inflow == pytest.approx(choked, rel=2e-2)         # -0.86 % on this mesh
+    else:
+        assert inflow == pytest.approx(1.1612 * 694.44 * math.pi * 1.0, rel=1e-9)   # its inflow through z = 0, r <= 1 m
