@@ -88,3 +88,21 @@ def test_a_loops_operator_asks_each_solve_and_factors_once():
                                       stress_free_temperature=300.0, linear_expansion_coefficient=1.2e-5,
                                       first_pause=(300, lambda n, t: True))
     assert np.array_equal(second.displacement, alone.displacement)
+
+
+def test_a_loops_operator_that_reuses_its_factorization_asks_once():
+    """reuse_factorization, as the CAD loops build their operator: the factorization made at the first answer solves
+    every later solve at once, unasked, with the bits of a lone solve that factors at the pause."""
+    plate, held = _box(0.2, 60, 3)
+    asked = []
+    operator = LinearElastic3D(plate, held, 2e11, 0.49, first_pause=(300, lambda n, t: asked.append(1) or True),
+                               reuse_factorization=True)
+    first, _ = operator.solve(_warm(plate), 300.0, 1.2e-5)
+    second, _ = operator.solve(2 * _warm(plate) - 300.0, 300.0, 1.2e-5)
+    assert asked == [1]
+    assert dict(first.solver_path) == {"preconditioner": "diagonal", "iterations": 300, "factorized": True}
+    assert dict(second.solver_path) == {"preconditioner": None, "iterations": 0, "factorized": True}
+    alone, _ = solve_linear_elastic3d(plate, held, 2e11, 0.49, temperature=2 * _warm(plate) - 300.0,
+                                      stress_free_temperature=300.0, linear_expansion_coefficient=1.2e-5,
+                                      first_pause=(300, lambda n, t: True))
+    assert np.array_equal(second.displacement, alone.displacement)
