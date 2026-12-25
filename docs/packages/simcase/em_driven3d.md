@@ -77,7 +77,7 @@ unbounded, and even elements converge slowly there at either order. The run find
 the elements there 1/8 of the element size beside the edge, and lets them grow by the distance from it. It says so with
 `I-MESH-CONDUCTOR-EDGES`, in the log and in the summary (`mesh.conductor_edges`: the number of sharp edges and the size there, a value with its unit).
 `mesh.conductor_edge_size` sets another size; the element size or more turns the grading off. An edge flush with a wall, or
-between two bodies that touch along it, is a right angle of field and is not graded. The rim of a port in a part of a flat metal wall is.
+between two bodies that touch along it, is a right angle of field and is not graded. When a port takes only a part of a flat metal wall, the mesh is graded to the rim of that port.
 
 **Use `element_order` 2.** Order 1 beside a sharp edge warns with `W-EDGE-ORDER`.
 
