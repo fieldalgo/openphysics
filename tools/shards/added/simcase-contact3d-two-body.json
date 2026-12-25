@@ -18,7 +18,6 @@
    "tests/simcase/test_mechanics_contact3d_two_body.py::test_t3_full_slip_between_two_bodies": 23.0,
    "tests/simcase/test_mechanics_contact3d_two_body.py::test_t4_a_common_translation_changes_only_the_displacements": 21.3,
    "tests/simcase/test_mechanics_contact3d_two_body.py::test_t6_studio_ends_the_run_as_stopped": 5.1,
-   "tools/tests/test_examples_smoke.py::test_example_runs[simcase/two_blocks_sliding.json]": 14.8,
    "tests/simcase/test_studio_run_examples.py::test_the_page_of_an_example_runs_it_or_says_that_it_does_not[two_blocks_sliding]": 14.4,
    "tests/simcase/test_units_closure.py::test_p2_11_result_names_and_units_over_every_example[two_blocks_sliding]": 12.9
   },
@@ -36,7 +35,6 @@
    "tests/simcase/test_mechanics_contact3d_two_body.py::test_t3_full_slip_between_two_bodies": "its module fixture solves the full-slip path (about 23 s); moved with T4, which shares it",
    "tests/simcase/test_mechanics_contact3d_two_body.py::test_t4_a_common_translation_changes_only_the_displacements": "shares T3's fixture and solves the path once more",
    "tests/simcase/test_mechanics_contact3d_two_body.py::test_t6_studio_ends_the_run_as_stopped": "moved to keep the piece's pull-request selection under 30 s; the stop itself stays in the default run",
-   "tools/tests/test_examples_smoke.py::test_example_runs[simcase/two_blocks_sliding.json]": "the two-body example runs about 15 s; moved to keep the piece's pull-request selection under 30 s",
    "tests/simcase/test_studio_run_examples.py::test_the_page_of_an_example_runs_it_or_says_that_it_does_not[two_blocks_sliding]": "the two-body example runs about 15 s; moved to keep the piece's pull-request selection under 30 s",
    "tests/simcase/test_units_closure.py::test_p2_11_result_names_and_units_over_every_example[two_blocks_sliding]": "the two-body example runs about 13 s; moved to keep the piece's pull-request selection under 30 s"
   }

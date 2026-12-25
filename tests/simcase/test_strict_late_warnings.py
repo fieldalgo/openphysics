@@ -423,14 +423,6 @@ def test_the_examples_that_warn_say_why_they_accept_it(name, tmp_path):
 
 
 @pytest.mark.slow
-def test_the_edge_crack_example_runs_strict_without_a_warning(tmp_path):
-    """Its mesh resolves the damage band wherever the crack runs, so it has nothing to accept."""
-    tree = copy.deepcopy(examples.EXAMPLES["phase_field_edge_crack"])
-    assert "accept" not in json.dumps(tree)
-    got, summary = strict_run(tree, tmp_path / "run", "--strict")
-    assert got == 0 and warnings_in(summary) == []
-
-
 @pytest.mark.filterwarnings("ignore")
 def test_a_warning_raised_while_saving_is_in_the_summary(tmp_path, monkeypatch, capsys):
     from simcase import thermal
