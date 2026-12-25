@@ -251,8 +251,7 @@ def solve(lifted, el, temperature=None):
     thermal_force = math.fsum(force) if force is not None else 0.0
     thermal_work = math.fsum(twork) if twork is not None else 0.0
     check(solution, work, thermal_force, thermal_work)
-    if lifted.curved:
-        lifted.nodal = nodal_stress(lifted, u, shear, lame, theta)
+    lifted.nodal = nodal_stress(lifted, u, shear, lame, theta)
     return solution, version, prescribed, owner, work, thermal_force, thermal_work
 
 
@@ -288,10 +287,11 @@ def overlaps(lifted, u, contacts):
 
 
 def nodal_stress(lifted, u, shear, lame, theta=None):
-    """The largest von Mises stress read at the nodes of a curved study, per body: ``[(pascals, node), ...]`` in the order of
-    ``mesh.bodies``. Each element's stress is taken at its own ten nodes, the tensors of the elements of one body that
-    meet at a node are averaged, and von Mises is of the average; bodies are never mixed, since the stress jumps
-    where two materials are bonded. ``theta`` is the thermal strain at the ten nodes (``thermal_strain``)."""
+    """The stress read at the nodes, per body: ``[(nodes, von Mises, principal stresses largest first), ...]`` in the order of
+    ``mesh.bodies``, a body's nodes ascending, vertices and edge nodes. Each element's stress is taken at its own ten nodes,
+    the tensors of the elements of one body that meet at a node are averaged, and the values are of the average; bodies are
+    never mixed, since the stress jumps where two materials are bonded. ``theta`` is the thermal strain at the ten nodes
+    (``thermal_strain``)."""
     from .cad_structure import _von_mises
     corners = np.vstack((np.eye(4), (np.eye(4)[_EDGES[:, 0]] + np.eye(4)[_EDGES[:, 1]]) / 2))
     along = _basis(corners)[1]
@@ -315,10 +315,37 @@ def nodal_stress(lifted, u, shear, lame, theta=None):
             stress = (2 * shear[part, None, None, None] * strain + lame[part, None, None, None]
                       * np.trace(strain, axis1=-2, axis2=-1)[:, :, None, None] * eye)
             np.add.at(total, local[first:first + _CHUNK], stress)
-        vm = _von_mises(total / count[:, None, None])
-        top = int(vm.argmax())
-        out.append((float(vm[top]), int(nodes[top])))
+        mean = total / count[:, None, None]
+        out.append((nodes, _von_mises(mean), np.linalg.eigvalsh(mean)[:, ::-1]))
     return out
+
+
+def nodal_maps(lifted, inputs, out):
+    """Section 15.5: the stress at the nodes (``nodal_stress``) as the record's maps. ``field.nodal_stress`` has a row for each
+    vertex of each body, by body and then by vertex, inner ones too; the surface's stresses and their ranges are those rows,
+    and ``surface.stress_reading`` says so."""
+    from . import cad_replay, cad_study
+    mesh, pack = lifted.mesh, cad_replay._packed
+    corner = [n < len(mesh.nodes) for n, _, _ in lifted.nodal]
+    nodes = [n[c] for (n, _, _), c in zip(lifted.nodal, corner)]
+    vm = np.concatenate([v[c] for (_, v, _), c in zip(lifted.nodal, corner)])
+    principal = np.concatenate([p[c] for (_, _, p), c in zip(lifted.nodal, corner)])
+    out["field"]["nodal_stress"] = dict(
+        nodes=pack(np.concatenate(nodes), "<u4"), bodies=pack(np.repeat(np.arange(len(nodes)), [len(n) for n in nodes]), "<u4"),
+        von_mises_pa=pack(vm, "<f8"), principal_pa=pack(principal, "<f8"))
+    used, bodies, _ = cad_study.surface_vertices(mesh, True)
+    first = np.cumsum([0] + [len(n) for n in nodes])
+    rows = np.empty(len(used), dtype=np.int64)
+    for i, n in enumerate(nodes):
+        here = bodies == i
+        rows[here] = first[i] + np.searchsorted(n, used[here])
+    vm, principal, surface = vm[rows], principal[rows], out["surface"]
+    del surface["von_mises"], surface["principal_max"], surface["principal_min"], surface["stress_ranges"]
+    surface.update(stress_reading="nodal_average", von_mises=pack(vm, "<f4"), principal_max=pack(principal[:, 0], "<f4"),
+                   principal_min=pack(principal[:, 2], "<f4"),
+                   stress_ranges=dict(von_mises_min=float(vm.min()), von_mises_max=float(vm.max()),
+                                      principal_min_min=float(principal[:, 2].min()),
+                                      principal_max_max=float(principal[:, 0].max())))
 
 
 def structure_values(lifted, inputs, el, solved, load_time):
@@ -344,11 +371,13 @@ def structure_values(lifted, inputs, el, solved, load_time):
                      max_displacement_mm=float(np.linalg.norm(u[nodes], axis=1).max()) * 1e3,
                      max_von_mises_pa=float(vm[mine].max()), min_principal_pa=float(principal[mine, 2].min()),
                      max_principal_pa=float(principal[mine, 0].max()))
-        if lifted.curved:                                # section 17.4: beside the element's mean, on curved edges only
-            value, node = lifted.nodal[i]
-            entry = dict(list(entry.items())[:3], max_von_mises_nodal_pa=value,
-                         max_von_mises_nodal_at_mm=[float(x) * 1e3 for x in lifted.nodes[node]],
-                         **dict(list(entry.items())[3:]))
+        # beside the elements' means, the stress at the nodes, vertices and edge nodes alike
+        at, mises, stresses = lifted.nodal[i]
+        top = int(mises.argmax())
+        entry = dict(list(entry.items())[:3], max_von_mises_nodal_pa=float(mises[top]),
+                     max_von_mises_nodal_at_mm=[float(x) * 1e3 for x in lifted.nodes[at[top]]],
+                     **dict(list(entry.items())[3:]), min_principal_nodal_pa=float(stresses[:, 2].min()),
+                     max_principal_nodal_pa=float(stresses[:, 0].max()))
         if inputs["kind"] == "structural":
             entry["strain_energy_j"] = math.fsum(0.5 * work[mine])
         per_body[b] = entry
@@ -426,6 +455,7 @@ def run(mesh, inputs, el, report, kept, lifted, whole=None):
     out = study_runs._field_and_surface(mesh, inputs, None, None if temperature is None else [temperature], None,
                                         by_body=True)
     _maps(mesh, inputs, out, [(u, vm, principal)])
+    nodal_maps(lifted, inputs, out)
     out["field"]["quadratic_edges"] = cad_replay._packed(lifted.edges, "<u4")
     shape = {}
     if lifted.curved:                                    # section 17.4
