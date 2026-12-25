@@ -527,7 +527,7 @@ def solve_frictionless_contact_2d(bodies, contact_pairs, *, plane):
     Ball = sp.vstack([b for b, _ in blocks], format="csr") if blocks else sp.csr_array((0, size))
     G0 = np.concatenate([g for _, g in blocks])
     m = len(G0)
-    c = _active_set_constant(systems, pairs)
+    c = _row_constants(_active_set_constant(systems, pairs), [pr["keep"] for pr in pairs])
 
     Kff = K[free][:, free].tocsc()
     try:
@@ -657,14 +657,28 @@ def _solve_active_set(matrix, rhs, **options):
         return np.linalg.lstsq(matrix, rhs, rcond=None)[0], True
 
 
+def _pair_modulus(pr, systems):
+    """E_p (Pa) of a pair's complementarity constant: the smaller of its slave and master bodies' largest Young's
+    modulus, the slave body's for a rigid master (a stiff body's modulus would make c of a soft pair too large, and
+    the semismooth iteration then cycles)."""
+    slave = systems[pr["si"]]["e_max"]
+    return slave if pr["mi"] is None else min(slave, systems[pr["mi"]]["e_max"])
+
+
 def _active_set_constant(systems, pairs):
-    """c (Pa/m^2) of the tests ``lambda - c weighted_gap > 0``: E_max / (shortest slave edge * longest contact boundary).
+    """c (Pa/m^2) of each pair, in pair order, for the tests ``lambda - c weighted_gap > 0``: E_p / (shortest slave
+    edge * longest contact boundary), E_p as in _pair_modulus and the two lengths over all pairs.
 
     The weighted gap is in m^2, so with this c the sets visited do not depend on the unit of length.
     """
     shortest = min(float(pr["_length"].min()) for pr in pairs)
     longest = max(float(pr["_length"].sum()) for pr in pairs)
-    return max(s["e_max"] for s in systems) / (shortest * longest)
+    return np.array([_pair_modulus(pr, systems) / (shortest * longest) for pr in pairs])
+
+
+def _row_constants(per_pair, masks):
+    """c of every contact row: each pair's value repeated over its rows (masks: the rows kept, pair by pair)."""
+    return np.concatenate([np.full(int(np.count_nonzero(k)), v) for v, k in zip(per_pair, masks)] or [np.zeros(0)])
 
 
 def _initial_active(weighted_gap):
@@ -897,7 +911,7 @@ def solve_frictional_contact_2d(steps, *, plane, friction_coefficient, multiplie
     weight = np.concatenate([pr["weight"][k] for pr, k in zip(first["pairs"], keep)])
     mu = np.concatenate([np.full(int(k.sum()), m) for k, m in zip(keep, mu_pair)])
     m = len(weight)
-    c = _active_set_constant(systems, first["pairs"])
+    c = _row_constants(_active_set_constant(systems, first["pairs"]), keep)
     Kff = K[free][:, free].tocsc()
     try:
         lu = spla.splu(Kff)
@@ -1283,7 +1297,7 @@ def solve_large_sliding_contact_2d(steps, *, plane):
     K = sp.block_diag([s["k"] for s in systems], format="csr")
     fixed = np.concatenate([s["fixed"] + o for s, o in zip(systems, offsets[:-1])]).astype(int)
     free = np.setdiff1d(np.arange(size), fixed)
-    c = _active_set_constant(systems, first["pairs"])
+    c_pair = _active_set_constant(systems, first["pairs"])
     try:
         lu = spla.splu(K[free][:, free].tocsc())
     except RuntimeError as exc:
@@ -1312,7 +1326,8 @@ def solve_large_sliding_contact_2d(steps, *, plane):
             gap0 = Gk + Ball @ (u0 - u)
             Bf = Ball[:, free].tocsc()
             lam, gap, active, history, iterations, shift = _active_set_solve(
-                lu, Bf, gap0, c, _initial_active(Gk), lambda h, pairs=pairs: _history(pairs, h))
+                lu, Bf, gap0, _row_constants(c_pair, masks), _initial_active(Gk),
+                lambda h, pairs=pairs: _history(pairs, h))
             new = u0.copy()
             new[free] = u0[free] + shift
             change = float(np.abs(new - u).max() / max(np.abs(new).max(), np.finfo(float).tiny))
@@ -1561,7 +1576,7 @@ def solve_large_sliding_frictional_contact_2d(steps, *, plane, friction_coeffici
     K = sp.block_diag([s["k"] for s in systems], format="csr")
     fixed = np.concatenate([s["fixed"] + o for s, o in zip(systems, offsets[:-1])]).astype(int)
     free = np.setdiff1d(np.arange(size), fixed)
-    c = _active_set_constant(systems, first["pairs"])
+    c_pair = _active_set_constant(systems, first["pairs"])
     try:
         lu = spla.splu(K[free][:, free].tocsc())
     except RuntimeError as exc:
@@ -1611,7 +1626,8 @@ def solve_large_sliding_frictional_contact_2d(steps, *, plane, friction_coeffici
             else:
                 state = tuple(s[sel] for s in start)
             lam_n, lam_t, _, _, state, history, iterations, shift = _frictional_set_solve(
-                lu, BN[:, free].tocsc(), BT[:, free].tocsc(), gap0, slip0, mu_all[sel], c, state,
+                lu, BN[:, free].tocsc(), BT[:, free].tocsc(), gap0, slip0, mu_all[sel],
+                _row_constants(c_pair, masks), state,
                 lambda h, pairs=pairs, masks=masks: _friction_history(pairs, masks, h))
             start = (np.zeros(n_all, bool), np.zeros(n_all, bool), np.zeros(n_all))
             for full, part in zip(start, state):
@@ -1886,6 +1902,18 @@ class _FiniteStrain2D:
         self.mu = (np.concatenate([np.full(c, v) for c, v in zip(counts, mu_pair)]) if self.frictional
                    else np.zeros(self.m))
         self.c = max(s["e_max"] for s in self.systems) / min(float(pr["_length"].min()) for pr in first["pairs"])
+
+    def stiffer_slave_hint(self):
+        """The way out named by a convergence error when a pair's slave body is stiffer than its master body: there
+        the residual can stall at round-off above the floor the stop test estimates (from a stiffness ratio of about
+        1e2)."""
+        pairs = [k for k, q in enumerate(self.pairs) if q["mi"] is not None
+                 and self.systems[q["si"]]["e_max"] > self.systems[q["mi"]]["e_max"]]
+        if not pairs:
+            return ""
+        return (f"; contact pair {', '.join(map(str, pairs))} has a slave body stiffer than its master body, which "
+                "the finite-strain solvers may not settle from a stiffness ratio of about 1e2: making the softer "
+                "body the slave helps up to a ratio of about 1e3 (see the contact2d page, Limitations)")
 
     # -- bulk
     def body(self, b):
@@ -2431,8 +2459,8 @@ def _finite_strain_solve(steps, plane, material, mu_value):
                 new, record = eng.attempt(state, sub, history_of)
             except _Failed as exc:
                 if halvings == MAX_HALVINGS:
-                    raise ContactConvergenceError(f"step {index}: {exc} (after {MAX_HALVINGS} halvings of the step)",
-                                                  exc.history) from None
+                    raise ContactConvergenceError(f"step {index}: {exc} (after {MAX_HALVINGS} halvings of the step)"
+                                                  f"{eng.stiffer_slave_hint()}", exc.history) from None
                 halvings += 1
                 dt /= 2
                 continue
