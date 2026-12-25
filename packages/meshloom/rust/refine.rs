@@ -93,6 +93,12 @@ pub struct RefineStats {
     pub floor_skips: u32,
     /// tetrahedra left because their circumcentre is, or lies next to, a vertex (NEAR_VERTEX)
     pub near_vertex_skips: u32,
+    /// volume points lost again: a later point's cavity held every tetrahedron on them
+    pub lost_points: u32,
+    /// the most times a point was put back at one place where one had been lost
+    pub most_put_back: u32,
+    /// tetrahedra left because their point had been put back at its place PUT_BACK_MAX times
+    pub put_back_skips: u32,
     /// sharp input vertices given a protecting ball (State::balls)
     pub protected_apexes: u32,
 }
@@ -368,6 +374,11 @@ struct State<'a> {
     size: Option<&'a crate::size::SizeField>,
     /// pile-up count P(N); None only when the largest absolute input coordinate is zero
     pileup: Option<Pileup>,
+    /// places where a volume point was lost: how often one was put back there, and how often
+    /// one was asked for past PUT_BACK_MAX
+    lost: HashMap<[i64; 3], (u32, u32)>,
+    /// SAME_PLACE x the largest absolute input coordinate
+    place: f64,
     /// tetrahedra (sorted vertices) State::off_locked found no point for: not tried again
     off_failed: std::collections::HashSet<[u32; 4]>,
     /// State::cavity stops growing past this many tetrahedra (usize::MAX but in off_locked)
@@ -463,6 +474,21 @@ const NEAR_POINT: f64 = 0.1;
 /// Termination: it only refuses points. The tetrahedron has left the queue, and refinement
 /// queues one again only after a try at it inserted a point, or when an insertion makes it anew.
 const NEAR_VERTEX: f64 = 1.0 / 64.0;
+
+/// A volume point whose every tetrahedron lies in a later point's cavity is lost: no new
+/// tetrahedron has it. Two circumcentres can each take the other out, and then the two are
+/// put in and lost in turn without end (a strip of needle triangles on NIST FTC-07 ap242-e2:
+/// 100,000 points at two places). A point is put back where one was lost at most this many
+/// times; after that the tetrahedron that asks for it stays.
+const PUT_BACK_MAX: u32 = 16;
+
+/// Two places this near, times the largest absolute input coordinate, are one place (the
+/// circumcentres that come again differ in their last digits).
+const SAME_PLACE: f64 = 1e-7;
+
+/// Tetrahedra left at one place for PUT_BACK_MAX before the input is refused: a guard that
+/// ends refinement whatever makes the place asked for again.
+const PUT_BACK_ASKS: u32 = 10_000;
 /// Pile-up refusal P(N): when more than PILEUP_N accepted points lie within PILEUP_R x (the largest absolute input
 /// coordinate) of one apex of a small input angle, refinement is splitting towards that apex without end (the
 /// concentric-shell cascade down to the doubles' ulps; three inputs measured ran past 600 s) and stops with a named error.
@@ -3581,6 +3607,65 @@ impl State<'_> {
         fs
     }
 
+    /// The place of a point among those where volume points were lost.
+    fn place_of(&self, x: &P3) -> [i64; 3] {
+        x.map(|c| (c / self.place).round() as i64)
+    }
+
+    /// Notes the volume points that the cavity `cav` of p holds and no new tetrahedron has, and
+    /// whether p itself is put back where one was lost.
+    fn note_lost(&mut self, p: u32, cav: &[u32], new: &[([u32; 4], (bool, f64))]) {
+        let n = self.g.input.len();
+        let volume = |st: &Self, v: u32| v as usize >= n && st.g.s[v as usize - n].kind() == crate::mixed::Kind::Volume;
+        if !self.lost.is_empty() && volume(self, p) {
+            let k = self.place_of(&self.xyz[p as usize]);
+            if let Some(c) = self.lost.get_mut(&k) {
+                c.0 += 1;
+                self.stats.most_put_back = self.stats.most_put_back.max(c.0);
+            }
+        }
+        let mut old: Vec<u32> = cav.iter().flat_map(|&t| self.cx.tets[t as usize]).filter(|&v| v != p && volume(self, v)).collect();
+        if old.is_empty() {
+            return;
+        }
+        old.sort_unstable();
+        old.dedup();
+        old.retain(|v| !new.iter().any(|(t, _)| t.contains(v)));
+        for v in old {
+            self.stats.lost_points += 1;
+            let k = self.place_of(&self.xyz[v as usize]);
+            self.lost.entry(k).or_insert((0, 0));
+        }
+    }
+
+    /// Whether a volume point has been put back at p's place PUT_BACK_MAX times; `beside` is a
+    /// tetrahedron there. Err past PUT_BACK_ASKS.
+    fn put_back_enough(&mut self, p: u32, beside: u32) -> Result<bool, String> {
+        if self.lost.is_empty() {
+            return Ok(false);
+        }
+        let x = self.xyz[p as usize];
+        let k = self.place_of(&x);
+        let Some(c) = self.lost.get_mut(&k) else { return Ok(false) };
+        if c.0 < PUT_BACK_MAX {
+            return Ok(false);
+        }
+        c.1 += 1;
+        self.stats.put_back_skips += 1;
+        if c.1 < PUT_BACK_ASKS {
+            return Ok(true);
+        }
+        let v = self.cx.tets[beside as usize];
+        let mut facets: Vec<u32> = v.iter().flat_map(|&w| self.cx.star[w as usize].iter().copied())
+            .filter(|&t| self.cx.alive[t as usize]).flat_map(|t| { let w = self.cx.tets[t as usize]; (0..4).map(move |i| key(face(&w, i))) })
+            .filter_map(|k| self.sub.get(&k).map(|l| l[0])).collect();
+        facets.sort_unstable();
+        facets.dedup();
+        facets.truncate(8);
+        Err(format!("refinement: the same point, near ({}, {}, {}), is asked for without end; the input facets beside it: {facets:?}",
+                    x[0], x[1], x[2]))
+    }
+
     /// Replaces the cavity by the tetrahedra joining p to its boundary faces, and the
     /// 2D cavity `plane` by the triangles joining p to its boundary edges. Returns false,
     /// changing nothing, when a new tetrahedron would not be positive.
@@ -3674,6 +3759,7 @@ impl State<'_> {
             }
         }
         let split_faces: Vec<([u32; 3], Vec<u32>)> = plane.iter().map(|k| (*k, self.sub[k].clone())).collect();
+        self.note_lost(p, cav, &new);
         for &t in cav {
             self.cx.remove(t);
         }
@@ -4192,6 +4278,10 @@ impl State<'_> {
                 self.drop_point(p);
                 continue;
             }
+            if self.put_back_enough(p, t)? {
+                self.drop_point(p);
+                continue;
+            }
             if self.insert(p, &cav, &[])? {
                 self.stats.off_locked += 1;
                 self.stats.volume_points += 1;
@@ -4338,6 +4428,11 @@ impl State<'_> {
             self.drop_point(p);
             self.stats.rejected += 1;
             self.stats.near_vertex_skips += 1;
+            return Ok(());
+        }
+        if self.put_back_enough(p, t)? {
+            self.drop_point(p);
+            self.stats.rejected += 1;
             return Ok(());
         }
         if !self.insert(p, &cav, &[])? && !self.insert_minimal(p, &[found])? {
@@ -4877,6 +4972,8 @@ pub fn refine(plc: &crate::plc::Plc, b: &mut Boundary, opt: RefineOptions, seeds
         segq: VecDeque::new(), subq: VecDeque::new(), tetq: BinaryHeap::new(), dihq: BinaryHeap::new(), n: MixedCounters::default(),
         size,
         pileup: None,
+        lost: HashMap::new(),
+        place: 0.0,
         off_failed: std::collections::HashSet::new(),
         cav_limit: usize::MAX,
         marks: Marks::default(),
@@ -4916,6 +5013,7 @@ pub fn refine(plc: &crate::plc::Plc, b: &mut Boundary, opt: RefineOptions, seeds
             st.cx.remove(t);
         }
     }
+    st.place = SAME_PLACE * plc.points.iter().flatten().fold(f64::MIN_POSITIVE, |m, x| m.max(x.abs()));
     st.pileup = Pileup::new(&st.xyz[..plc.points.len()], &st.small_apex, st.g.input.len());
     let mut keys: Vec<(u32, u32)> = st.seg.keys().copied().collect();
     keys.sort_unstable();
@@ -5327,6 +5425,80 @@ mod tests {
         assert!(near.is_empty(), "points {near:?} inserted within NEAR_VERTEX r of vertex {q}");
         assert_eq!((st.xyz.len(), st.stats.volume_points), (n, volume_points), "no point is inserted");
         Ok(st.stats)
+    }
+
+    /// Two points that take each other out, put in in turn as two circumcentres did without end: each one's
+    /// cavity is the other's star. The place is noted when its point is first lost, each return is counted, and
+    /// after PUT_BACK_MAX of them the place is refused; a tetrahedron whose circumcentre is such a place is
+    /// left, with no point put in; past PUT_BACK_ASKS the input is refused, naming the place and the facets there.
+    fn points_that_take_each_other_out(st: &mut State<'_>) -> Result<RefineStats, String> {
+        let mut seed = 7u64;
+        for i in 1..8 {
+            for j in 1..8 {
+                for k in 1..8 {
+                    let x = [i, j, k].map(|n| n as f64 * 0.5 + 0.1 * (lcg(&mut seed) - 0.5));
+                    insert_delaunay(st, x);
+                }
+            }
+        }
+        let places = [[2.25, 2.27, 2.23], [2.26, 2.265, 2.235]];
+        let mut last = insert_delaunay(st, places[0]);
+        let star = |st: &State<'_>, v: u32| -> Vec<u32> {
+            st.cx.star[v as usize].iter().copied().filter(|&t| st.cx.alive[t as usize]).collect()
+        };
+        let mut puts = [1u32, 0];
+        for turn in 1.. {
+            let i = turn % 2;
+            let p = st.new_point(SPoint::vol(places[i]));
+            let cav = star(st, last);
+            assert!(!cav.is_empty(), "the last point is in the mesh");
+            if st.put_back_enough(p, cav[0])? {
+                st.drop_point(p);
+                break;
+            }
+            assert!(st.insert(p, &cav, &[])?, "each place sees the whole of the other's star");
+            assert!(star(st, last).is_empty(), "the point put in takes the last one out");
+            puts[i] += 1;
+            last = p;
+            assert!(turn < 1000, "the two points replace each other without end");
+        }
+        // one was there first and was then put back PUT_BACK_MAX times; the other as often as it had its turn
+        assert_eq!(puts, [PUT_BACK_MAX + 1, PUT_BACK_MAX + 1]);
+        assert_eq!((st.stats.most_put_back, st.stats.put_back_skips), (PUT_BACK_MAX, 1));
+        assert_eq!(st.stats.lost_points, 2 * PUT_BACK_MAX + 1);
+
+        // split_tet asks: the same tetrahedron is split once its circumcentre is no such place
+        let splits = |st: &mut State<'_>, t: u32| -> Result<bool, String> {
+            let n = st.stats.volume_points;
+            st.split_tet(t)?;
+            Ok(st.stats.volume_points > n)
+        };
+        let (t, k) = (0..st.cx.tets.len() as u32).filter(|&t| st.cx.alive[t as usize] && st.inside[t as usize]).find_map(|t| {
+            let v = st.cx.tets[t as usize];
+            let c = circumcentre(v.map(|x| st.xyz[x as usize]))?;
+            let middle = c.iter().all(|x| (1.0..3.0).contains(x));
+            (middle && !v.contains(&last) && !st.below_floor(&v)).then(|| (t, st.place_of(&c)))
+        }).expect("a tetrahedron in the middle of the cube");
+        st.lost.insert(k, (PUT_BACK_MAX, 0));
+        assert!(!splits(st, t)?, "its place has been used PUT_BACK_MAX times");
+        assert_eq!(st.stats.put_back_skips, 2);
+        assert!(st.cx.alive[t as usize]);
+        st.lost.insert(k, (PUT_BACK_MAX, PUT_BACK_ASKS - 1));
+        let e = st.split_tet(t).expect_err("a place asked for without end ends the refinement");
+        assert!(e.starts_with("refinement: the same point, near ("), "{e}");
+        assert!(e.contains("the input facets beside it"), "{e}");
+        st.lost.remove(&k);
+        assert!(splits(st, t)?, "without the count it is split");
+        Ok(st.stats)
+    }
+
+    #[test]
+    fn a_point_is_put_back_where_one_was_lost_a_limited_number_of_times() {
+        TEST_HOOK.with(|h| h.set(Some(points_that_take_each_other_out)));
+        let plc = cube(4.0);
+        let mut b = crate::facetrec::recover_boundary(&plc, 60).unwrap();
+        let opt = RefineOptions { h: 0.0, alpha: 1.0, ratio: 2.0, protect: true, max_points: 1_000_000, threads: 1 };
+        refine(&plc, &mut b, opt, &[], &[], &[], None).unwrap();
     }
 
     /// A prism over a triangle with a 10-degree corner at input vertex 0 = (0, 0, 0); the largest absolute
