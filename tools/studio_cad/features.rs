@@ -1197,6 +1197,10 @@ impl Features {
         if let Some(s) = surfaces {
             entry["surfaces"] = s;
         }
+        // v16 section 4.11: what the read fixed by itself (the cone apex rows it set onto their apexes)
+        if let Some(fix) = &imported.read_fix {
+            entry["read_fix"] = fix.clone();
+        }
         // v16 section 4.10: the volume check of the solid as the import gives it (before any repair, defeature or
         // region feature), a warning only; the last key
         entry["volume_check"] = step::volume_check(&imported.body);

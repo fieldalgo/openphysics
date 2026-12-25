@@ -355,6 +355,9 @@ SmSurfOfRevolution #10 on 2: each of the 16 faces has one row of its control net
 `largest_apex_move_mm` 5.778334996173659e-06, its 304 faces each its own STEP face, volume 1,726,246.14 mm³; at
 0.000005 mm the reply is the import's own `invalid`. Its requests took 20 to 37 s where measured, inside the
 server's limit (section 10).
+Since section 4.11, a solid whose rows each lie within 0.001 mm of their apex, and which the fix makes valid, is not
+refused or handed over: the import opens it valid by itself. This paragraph applies to the others, and to every
+import under `accept`.
 
 **Faces that share an edge with a solid.** Where the reader gives no solid at all (version 7's `empty`)
 and the file's faces have edges each used by three or more faces, the faces could not be split into shells,
@@ -655,6 +658,60 @@ then takes 0.002 s instead of 0.17 s (CTC-05) and the check adds next to nothing
 there it costs that mesh: 0.16 s on CTC-05 and 0.07 s on CTC-01 measured inside the worker; median of five against the
 worker without the check, CTC-04 AP203 1.05 → 1.65 s, CTC-02 `rc` 2.17 → 2.88 s and CTC-04 `rd` 1.48 → 1.85 s. The
 check adds up to 0.7 s to a listing of the public files, and none was made cheaper.
+
+### 4.11 Cone apex rows set onto the apex (stage 14, automatic)
+
+**Status: built in the worker and the listing; decided by the user on 2026-12-25. Studio's notice is not yet in this
+version.** A closed solid that fails the kernel's check only because of its cones' apexes is opened valid by the
+import, which says what it moved. It applies when all three hold:
+
+- **Only the apex tests.** The record is valid, and every test SMLib's check fails is SmSurface #5 ("Bad Surf Pole
+  Approximation") or SmSurfOfRevolution #10 ("Dist U"), on cones alone, matched by class, number and name as in section
+  4.4.
+- **Within 0.001 mm.** On each cone face, a NURBS row on the boundary of its control net whose points all lie within
+  0.001 mm of the cone's apex, and not all on it, is set onto the apex exactly. This is section 5.1's apex step, with
+  a fixed limit of 0.001 mm in place of a `repair`'s `gap_mm`. The limit is a number in the worker, not a document
+  field. A row farther off is not moved. NIST STC-07 (AP242 edition 3) needs 16 rows moved, up to 5.78e-6 mm.
+- **Valid after.** The result has the same faces, passes the kernel's whole check and encloses a volume.
+
+If any of the three fails, nothing moves, and the import goes on as before: its own repair, section 4.4's hand-over,
+then section 4.9's `accept`. Faces, edges and vertices stay where they are, so every face keeps its STEP face. The fix
+is tried before the import's own repair, and only on a solid that fails the check, so a file that opens now gives the
+same bytes.
+
+- **Reply.** The import's entry (`bodies[k].import`) gains `"read_fix": {"method": "apex", "rows", "largest_move_mm"}`:
+  the rows moved, and the largest distance a point of them moved. `read_fix` names every fix the read makes by
+  itself, so a later automatic fix adds a `method`; this version has `"apex"` only, and a reader takes no other value.
+  The worker writes an object's keys in name order. Each solid of the listing gains the same key where the import
+  would apply the fix; that solid is then not `acceptable` and not handed over. The key is absent everywhere else.
+  Studio says how many apex points it set and by at most how much.
+- **Refused.** Where the fix was tried and did not make the solid valid, the import is refused `invalid` as before.
+  The refusal's `message` adds why after the check's report: "the cone apex fix was tried:", then either "no apex row
+  lies within 0.001 mm of its apex; the nearest lies X mm from it", or "with its N rows set onto their apexes, up to
+  X mm, the check still fails:" and that check's report.
+- **Under `accept`.** An import with `"accept": "kernel_check"` does not apply the fix. The key names what the
+  document accepts, the solid as read, so every record of such a document keeps its bytes: the body as read, `accepted`
+  with the same tests, and no `read_fix`.
+- **Keys and caches.** The fix runs in the worker, the same way every time, so the hash of the worker's sources,
+  already in every mesh key and cache name, covers it. A file refused by an earlier worker is read again rather than
+  answered from that worker's kept refusal.
+- **Why the pole test fails.** SMLib calls a natural side of a surface approximately singular when every sample along
+  it lies within half the face's tolerance, and singular only when they lie within about 1e-10 of each other
+  (solidcore's `GetSingularities`). A cone cut just short of its apex therefore passes in a body of tight tolerance and
+  fails in one of loose tolerance. NIST CTC-02 `rc` has cone rows near their apex and passes; STC-07's fail.
+- **Measured.**
+  - In the worker's unit tests, a cone cut 6e-6 mm short of its apex, in a body of tolerance 1e-3 mm, fails
+    SmSurface #5 alone. The fix moves its one row by 1.47e-5 mm, and the body passes the whole check.
+  - The repository's `cone_near_apex.step` is a 10 mm cone whose surface stops 2.4e-5 mm short of its tip, with an
+    accuracy of 0.001 mm. It fails SmSurface #5 alone. With its row set onto the apex, its seam edge ends off the tip
+    and the check fails SmFace #31, so the fix does not apply. The file is listed `acceptable`, refused `invalid` with
+    that reason, and accepted under `accept`, as before.
+  - The reader takes the net's tip end from the cone's apex vertex. A cone of one face and one seam whose vertex lies
+    on its tip therefore reads exactly closed and passes. One whose vertex lies off its tip leaves the seam edge off
+    the pole once its row is set (#31), or fails a loop gap. No hand-made file of that shape reaches the case where
+    the fix applies.
+  - NIST STC-07 opened valid with section 5.1's step at that move. This section has not yet been run on that file,
+    which is kept outside the repository.
 
 ## 5. Clean-up features (stage 8c)
 
