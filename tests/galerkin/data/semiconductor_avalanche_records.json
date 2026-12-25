@@ -36,7 +36,12 @@
    7.288300850460949e-05
   ],
   "date": "2026-12-25",
-  "commit": "61c98b53706d"
+  "commit": "61c98b53706d",
+  "engine": {
+   "packages/galerkin/src/galerkin/_drift_diffusion.py": "0530489cd1645789de53e3dec3321405263a111928b7afc9bc38dac7dca5c3d5",
+   "packages/galerkin/src/galerkin/semiconductor.py": "e0b0fa83829d935a52e0e4f3257c00e2b65f02bc2933c080edee5206b69d2637"
+  },
+  "engine_note": "added after the run: the engine's two files are unchanged since commit cd03185c0, before every run of these records"
  },
  "a1 level 2": {
   "values": [
@@ -75,7 +80,12 @@
    6.9474358777466e-05
   ],
   "date": "2026-12-25",
-  "commit": "61c98b53706d"
+  "commit": "61c98b53706d",
+  "engine": {
+   "packages/galerkin/src/galerkin/_drift_diffusion.py": "0530489cd1645789de53e3dec3321405263a111928b7afc9bc38dac7dca5c3d5",
+   "packages/galerkin/src/galerkin/semiconductor.py": "e0b0fa83829d935a52e0e4f3257c00e2b65f02bc2933c080edee5206b69d2637"
+  },
+  "engine_note": "added after the run: the engine's two files are unchanged since commit cd03185c0, before every run of these records"
  },
  "a1 level 4": {
   "values": [
@@ -114,7 +124,12 @@
    4.430797664278785e-05
   ],
   "date": "2026-12-25",
-  "commit": "61c98b53706d"
+  "commit": "61c98b53706d",
+  "engine": {
+   "packages/galerkin/src/galerkin/_drift_diffusion.py": "0530489cd1645789de53e3dec3321405263a111928b7afc9bc38dac7dca5c3d5",
+   "packages/galerkin/src/galerkin/semiconductor.py": "e0b0fa83829d935a52e0e4f3257c00e2b65f02bc2933c080edee5206b69d2637"
+  },
+  "engine_note": "added after the run: the engine's two files are unchanged since commit cd03185c0, before every run of these records"
  },
  "a2": {
   "values": [
@@ -123,7 +138,12 @@
    0.0014540549179404838
   ],
   "date": "2026-12-25",
-  "commit": "61c98b53706d"
+  "commit": "61c98b53706d",
+  "engine": {
+   "packages/galerkin/src/galerkin/_drift_diffusion.py": "0530489cd1645789de53e3dec3321405263a111928b7afc9bc38dac7dca5c3d5",
+   "packages/galerkin/src/galerkin/semiconductor.py": "e0b0fa83829d935a52e0e4f3257c00e2b65f02bc2933c080edee5206b69d2637"
+  },
+  "engine_note": "added after the run: the engine's two files are unchanged since commit cd03185c0, before every run of these records"
  },
  "annulus 40 nm": {
   "values": [
@@ -142,7 +162,12 @@
   "relative": 0.001226255338636184,
   "nodes": 7482,
   "date": "2026-12-25",
-  "commit": "61c98b53706d"
+  "commit": "61c98b53706d",
+  "engine": {
+   "packages/galerkin/src/galerkin/_drift_diffusion.py": "0530489cd1645789de53e3dec3321405263a111928b7afc9bc38dac7dca5c3d5",
+   "packages/galerkin/src/galerkin/semiconductor.py": "e0b0fa83829d935a52e0e4f3257c00e2b65f02bc2933c080edee5206b69d2637"
+  },
+  "engine_note": "added after the run: the engine's two files are unchanged since commit cd03185c0, before every run of these records"
  },
  "contact": {
   "moves": [
@@ -151,7 +176,12 @@
    2.90878432451791e-14
   ],
   "date": "2026-12-25",
-  "commit": "61c98b53706d"
+  "commit": "61c98b53706d",
+  "engine": {
+   "packages/galerkin/src/galerkin/_drift_diffusion.py": "0530489cd1645789de53e3dec3321405263a111928b7afc9bc38dac7dca5c3d5",
+   "packages/galerkin/src/galerkin/semiconductor.py": "e0b0fa83829d935a52e0e4f3257c00e2b65f02bc2933c080edee5206b69d2637"
+  },
+  "engine_note": "added after the run: the engine's two files are unchanged since commit cd03185c0, before every run of these records"
  },
  "graded level 1": {
   "values": [
@@ -162,7 +192,12 @@
   ],
   "V_BR": -53.057745454335326,
   "date": "2026-12-25",
-  "commit": "61c98b53706d"
+  "commit": "61c98b53706d",
+  "engine": {
+   "packages/galerkin/src/galerkin/_drift_diffusion.py": "0530489cd1645789de53e3dec3321405263a111928b7afc9bc38dac7dca5c3d5",
+   "packages/galerkin/src/galerkin/semiconductor.py": "e0b0fa83829d935a52e0e4f3257c00e2b65f02bc2933c080edee5206b69d2637"
+  },
+  "engine_note": "added after the run: the engine's two files are unchanged since commit cd03185c0, before every run of these records"
  },
  "graded level 2": {
   "values": [
@@ -173,7 +208,12 @@
   ],
   "V_BR": -53.0577492256361,
   "date": "2026-12-25",
-  "commit": "61c98b53706d"
+  "commit": "61c98b53706d",
+  "engine": {
+   "packages/galerkin/src/galerkin/_drift_diffusion.py": "0530489cd1645789de53e3dec3321405263a111928b7afc9bc38dac7dca5c3d5",
+   "packages/galerkin/src/galerkin/semiconductor.py": "e0b0fa83829d935a52e0e4f3257c00e2b65f02bc2933c080edee5206b69d2637"
+  },
+  "engine_note": "added after the run: the engine's two files are unchanged since commit cd03185c0, before every run of these records"
  },
  "graded level 4": {
   "values": [
@@ -184,7 +224,12 @@
   ],
   "V_BR": -53.05775015443136,
   "date": "2026-12-25",
-  "commit": "61c98b53706d"
+  "commit": "61c98b53706d",
+  "engine": {
+   "packages/galerkin/src/galerkin/_drift_diffusion.py": "0530489cd1645789de53e3dec3321405263a111928b7afc9bc38dac7dca5c3d5",
+   "packages/galerkin/src/galerkin/semiconductor.py": "e0b0fa83829d935a52e0e4f3257c00e2b65f02bc2933c080edee5206b69d2637"
+  },
+  "engine_note": "added after the run: the engine's two files are unchanged since commit cd03185c0, before every run of these records"
  },
  "m1 gate 1 V": {
   "coupled": 4.3501657240735254e-07,
@@ -192,7 +237,12 @@
   "magnitude": 2.0511898628799856,
   "drain": 27.349965624031277,
   "date": "2026-12-25",
-  "commit": "61c98b53706d"
+  "commit": "61c98b53706d",
+  "engine": {
+   "packages/galerkin/src/galerkin/_drift_diffusion.py": "0530489cd1645789de53e3dec3321405263a111928b7afc9bc38dac7dca5c3d5",
+   "packages/galerkin/src/galerkin/semiconductor.py": "e0b0fa83829d935a52e0e4f3257c00e2b65f02bc2933c080edee5206b69d2637"
+  },
+  "engine_note": "added after the run: the engine's two files are unchanged since commit cd03185c0, before every run of these records"
  },
  "m1 gate 2 V": {
   "coupled": 2.53096056281852e-07,
@@ -200,7 +250,12 @@
   "magnitude": 7.804051156015704,
   "drain": 70.89922839252542,
   "date": "2026-12-25",
-  "commit": "61c98b53706d"
+  "commit": "61c98b53706d",
+  "engine": {
+   "packages/galerkin/src/galerkin/_drift_diffusion.py": "0530489cd1645789de53e3dec3321405263a111928b7afc9bc38dac7dca5c3d5",
+   "packages/galerkin/src/galerkin/semiconductor.py": "e0b0fa83829d935a52e0e4f3257c00e2b65f02bc2933c080edee5206b69d2637"
+  },
+  "engine_note": "added after the run: the engine's two files are unchanged since commit cd03185c0, before every run of these records"
  },
  "m1 gate 3 V": {
   "coupled": 2.1629381843699066e-06,
@@ -208,7 +263,12 @@
   "magnitude": 12.26129687244556,
   "drain": 112.69351685351246,
   "date": "2026-12-25",
-  "commit": "61c98b53706d"
+  "commit": "61c98b53706d",
+  "engine": {
+   "packages/galerkin/src/galerkin/_drift_diffusion.py": "0530489cd1645789de53e3dec3321405263a111928b7afc9bc38dac7dca5c3d5",
+   "packages/galerkin/src/galerkin/semiconductor.py": "e0b0fa83829d935a52e0e4f3257c00e2b65f02bc2933c080edee5206b69d2637"
+  },
+  "engine_note": "added after the run: the engine's two files are unchanged since commit cd03185c0, before every run of these records"
  },
  "m3 transistor": {
   "blocks": {
@@ -241,13 +301,23 @@
    ]
   },
   "date": "2026-12-25",
-  "commit": "61c98b53706d"
+  "commit": "61c98b53706d",
+  "engine": {
+   "packages/galerkin/src/galerkin/_drift_diffusion.py": "0530489cd1645789de53e3dec3321405263a111928b7afc9bc38dac7dca5c3d5",
+   "packages/galerkin/src/galerkin/semiconductor.py": "e0b0fa83829d935a52e0e4f3257c00e2b65f02bc2933c080edee5206b69d2637"
+  },
+  "engine_note": "added after the run: the engine's two files are unchanged since commit cd03185c0, before every run of these records"
  },
  "m5 2.5 nm": {
   "same_bits": true,
   "ratio": 2.8516537059680474e-07,
   "date": "2026-12-25",
-  "commit": "61c98b53706d"
+  "commit": "61c98b53706d",
+  "engine": {
+   "packages/galerkin/src/galerkin/_drift_diffusion.py": "0530489cd1645789de53e3dec3321405263a111928b7afc9bc38dac7dca5c3d5",
+   "packages/galerkin/src/galerkin/semiconductor.py": "e0b0fa83829d935a52e0e4f3257c00e2b65f02bc2933c080edee5206b69d2637"
+  },
+  "engine_note": "added after the run: the engine's two files are unchanged since commit cd03185c0, before every run of these records"
  },
  "m6 level 4": {
   "M": [
@@ -272,21 +342,36 @@
    -8.093525849517391e-14
   ],
   "date": "2026-12-25",
-  "commit": "61c98b53706d"
+  "commit": "61c98b53706d",
+  "engine": {
+   "packages/galerkin/src/galerkin/_drift_diffusion.py": "0530489cd1645789de53e3dec3321405263a111928b7afc9bc38dac7dca5c3d5",
+   "packages/galerkin/src/galerkin/semiconductor.py": "e0b0fa83829d935a52e0e4f3257c00e2b65f02bc2933c080edee5206b69d2637"
+  },
+  "engine_note": "added after the run: the engine's two files are unchanged since commit cd03185c0, before every run of these records"
  },
  "p3": {
   "error": "DriftDiffusionIterationLimitError",
   "words": "bias point 6 of 6 ({'left': -52.0, 'right': 0.0} V) used more than 11000 Newton iterations with impact ionisation (iteration_limit); the last converged state, at {'left': -51.80353046875, 'right': 0.0} V, has a multiplication estimate of inf. Past avalanche breakdown the current is limited by the series resistance and space charge, and Newton needs very many iterations there. The results solved so far are in the error's points",
   "points": 6,
   "date": "2026-12-25",
-  "commit": "61c98b53706d"
+  "commit": "61c98b53706d",
+  "engine": {
+   "packages/galerkin/src/galerkin/_drift_diffusion.py": "0530489cd1645789de53e3dec3321405263a111928b7afc9bc38dac7dca5c3d5",
+   "packages/galerkin/src/galerkin/semiconductor.py": "e0b0fa83829d935a52e0e4f3257c00e2b65f02bc2933c080edee5206b69d2637"
+  },
+  "engine_note": "added after the run: the engine's two files are unchanged since commit cd03185c0, before every run of these records"
  },
  "p4": {
   "error": "DriftDiffusionConvergenceError",
   "words": "bias step to point 1 of 1 did not converge with newton: from {'left': -40.347656250000036, 'right': 0.0} V towards {'left': -43.1612, 'right': 0.0} V, after 8 halvings (smallest contact step 0.00391 V); last scaled updates (psi, delta_n, delta_p; V_T) = (1.26e-97, 5, 2.29e-92); largest residual 4.35e+15 eps (of the electron continuity equation at node 500). Impact ionisation is on: the last converged state has a multiplication estimate of 5275; past avalanche breakdown the ramp may not converge",
   "estimate": 5275.0,
   "date": "2026-12-25",
-  "commit": "61c98b53706d"
+  "commit": "61c98b53706d",
+  "engine": {
+   "packages/galerkin/src/galerkin/_drift_diffusion.py": "0530489cd1645789de53e3dec3321405263a111928b7afc9bc38dac7dca5c3d5",
+   "packages/galerkin/src/galerkin/semiconductor.py": "e0b0fa83829d935a52e0e4f3257c00e2b65f02bc2933c080edee5206b69d2637"
+  },
+  "engine_note": "added after the run: the engine's two files are unchanged since commit cd03185c0, before every run of these records"
  },
  "r4 10 nm": {
   "values": [
@@ -305,7 +390,12 @@
   "nodes": 36481,
   "note": "run by a copy of this study's r4 code before the study existed (2026-12-24 to 25, 12,920 s); printed to four decimals",
   "date": "2026-12-25",
-  "commit": "1d9660b8108b"
+  "commit": "1d9660b8108b",
+  "engine": {
+   "packages/galerkin/src/galerkin/_drift_diffusion.py": "0530489cd1645789de53e3dec3321405263a111928b7afc9bc38dac7dca5c3d5",
+   "packages/galerkin/src/galerkin/semiconductor.py": "e0b0fa83829d935a52e0e4f3257c00e2b65f02bc2933c080edee5206b69d2637"
+  },
+  "engine_note": "added after the run: the engine's two files are unchanged since commit cd03185c0, before every run of these records"
  },
  "r4 20 nm": {
   "values": [
@@ -323,7 +413,12 @@
   "relative": 0.16020172647232767,
   "nodes": 11025,
   "date": "2026-12-25",
-  "commit": "1d9660b8108b"
+  "commit": "1d9660b8108b",
+  "engine": {
+   "packages/galerkin/src/galerkin/_drift_diffusion.py": "0530489cd1645789de53e3dec3321405263a111928b7afc9bc38dac7dca5c3d5",
+   "packages/galerkin/src/galerkin/semiconductor.py": "e0b0fa83829d935a52e0e4f3257c00e2b65f02bc2933c080edee5206b69d2637"
+  },
+  "engine_note": "added after the run: the engine's two files are unchanged since commit cd03185c0, before every run of these records"
  },
  "r4 40 nm": {
   "values": [
@@ -341,6 +436,11 @@
   "relative": 0.22478453477922056,
   "nodes": 3844,
   "date": "2026-12-25",
-  "commit": "61c98b53706d"
+  "commit": "61c98b53706d",
+  "engine": {
+   "packages/galerkin/src/galerkin/_drift_diffusion.py": "0530489cd1645789de53e3dec3321405263a111928b7afc9bc38dac7dca5c3d5",
+   "packages/galerkin/src/galerkin/semiconductor.py": "e0b0fa83829d935a52e0e4f3257c00e2b65f02bc2933c080edee5206b69d2637"
+  },
+  "engine_note": "added after the run: the engine's two files are unchanged since commit cd03185c0, before every run of these records"
  }
 }

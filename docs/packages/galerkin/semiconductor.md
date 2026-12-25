@@ -462,7 +462,7 @@ ionised a transistor channel with the oxide's field. Gates were refused with imp
 |---|---|---|---|
 | M1 | An n-MOS transistor (1 µm channel, 5 nm oxide, body 1e23, n+ 1e25, gate -0.4 V from midgap) at 50 mV drain, gates 1, 2, 3 V | `e int G / I_D` below 1e-3, coupled and on the state without ionisation | 4.3e-7, 2.5e-7, 2.2e-6 (both measures alike): met |
 | M4 | Injection: amendment 2's `|E|` on M1's state without ionisation | must fail M1 | 2.05, 7.80, 12.3: met |
-| M2 | The cases already run must not move beyond a bound (change 2: the reference gates decide) | A1 and the graded junction 1e-4 in M; R2's errors 2e-4; the annulus 2e-4 in `V_BR` | A1, graded: identical to the last digit (aligned strips): met. **R2 (5 nm): errors -5.8e-4, -2.2e-3, -5.0e-3 at M 2, 5, 10 (amendment 2: 9e-5, 5.8e-4, 1.6e-3), moves up to 6.6e-3: registered, not met;** R2's own gates are met (`V_BR` 1.7e-3). **Annulus `V_BR`: 1.23e-3 at 40 nm (amendment 2: 8.2e-4), a move of 4.1e-4: registered, not met;** 5.1e-4 at 20 nm (4.2e-4), a move of 8.2e-5: met; its gate (1e-2) met, and its M errors are smaller at 40 nm (+8.6e-3 to +1.7e-2). R4 (reported): `V_BR` 2.2e-1, 1.6e-1 and 1.4e-1 above the integral at 40, 20 and 10 nm (-19.84, -18.95, -18.60 V; amendment 2: -17.07, -17.25, -17.25 V); see below |
+| M2 | The cases already run must not move beyond a bound (change 2: the reference gates decide) | A1 and the graded junction 1e-4 in M; R2's errors 2e-4; the annulus 2e-4 in `V_BR` | A1, graded: identical to the last digit (aligned strips): met. **R2 (5 nm): errors -5.8e-4, -2.2e-3, -5.0e-3 at M 2, 5, 10 (amendment 2: 9e-5, 5.8e-4, 1.6e-3), moves up to 6.6e-3: registered, not met;** R2's own gates are met (`V_BR` 1.7e-3). **Annulus `V_BR`: 1.23e-3 at 40 nm (amendment 2: 8.2e-4), a move of 4.1e-4: registered, not met;** 5.1e-4 at 20 nm (4.2e-4), a move of 8.2e-5: met; its gate (1e-2) met, and its M errors are smaller at 40 nm (+8.6e-3 to +1.7e-2). R4 (reported): with the registered measure M is only 1.57–2.02, 1.67–2.27 and 1.68–2.38 at its three points (40, 20, 10 nm); the 1/M line gives -19.84, -18.95, -18.60 V (amendment 2: -17.07, -17.25, -17.25 V) and a 1/M^2 line -17.60, -17.26, -17.12 V; see below |
 | M3 | The generation's Jacobian against differences (post hoc method below), on the diagonal junction and on M1's transistor at 2 V | 1e-6 per block | Diagonal junction: every resolved block about 4e-9: met. Transistor: psi columns and the electron blocks 4.8e-9 (at h = 2.5e-7): met. **The hole blocks: registered, not met** (analytic entries up to 1.2e-15 where differences give 2.6e-18; see below) |
 | M5 | A `semiconductor.steady2d` document of M1's transistor (its own grid, 2.5 nm cells) | the engine's bits, and M1's bound | the engine's bits, and `e int G / I_D` under 1e-3 (1 V gate, ramped in 0.25 V steps): met |
 | M6 | A1's strip with a 10 nm oxide on top and a gate at flat band over the far n side (change 3) | M within 1e-4 of the same mesh without the gate | 8.1e-14 (M up to 8): met |
@@ -479,11 +479,14 @@ ionised a transistor channel with the oxide's field. Gates were refused with imp
 - **On the unresolved 8 x 8 diagonal junction** (75 nm cells, `W-AVALANCHE-MESH`), the coupled solve with `F_c`
   stops at its iteration limit at -2.3 V, where amendment 2's form converged; the M3 test takes its state from the
   solve without ionisation.
-- **R4 under `F_c`.** On the square corner the engine's breakdown voltage moves from amendment 2's (mesh-converged
-  -17.25 V) to -19.84, -18.95 and -18.60 V at 40, 20 and 10 nm, converging at an observed order of about 1.3 to
-  roughly -18.4 V (extrapolated). The two forms reach different limits, about 1.1 V apart, at a sharp corner, whose
-  field is singular down to the Debye length (about 25 nm): there the breakdown voltage depends on the model's
-  driving field as well as on the mesh. Like R2's, the coarse-mesh error of `F_c` is low (the fitted
+- **R4 under `F_c`.** The registered measure's points (integral 0.8, 0.9, 0.95) lie where M is still 1.6 to 2.4,
+  so neither line extrapolates far: 1/M, the wrong law in 2D (above), gives -19.84, -18.95, -18.60 V at 40, 20,
+  10 nm; 1/M^2 gives -17.60, -17.26, -17.12 V. An earlier version of this page read the 1/M numbers as the two forms
+  reaching different limits; that is not supported. The review's own corner (1e24 into 3e22, its own tensor grid)
+  shows the forms closing together as the mesh is refined: at -15 V, M of 2.04, 2.08, 2.07, 2.07 (`F_c`) and 2.79,
+  2.17, 2.11, 2.10 (`|E|`) at 40, 20, 14, 10 nm, and from points nearer breakdown a limit near -16.5 to -16.6 V by
+  1/M^2. Coarse cells at the corner make `F_c` low and `|E|` high; the carriers smooth the corner's field over the
+  Debye length (about 25 nm), so cells below it are needed. Like R2's, the coarse-mesh error of `F_c` is low (the fitted
   current leans off E, and `F_c` counts only its component along it), where amendment 2's `|E|` was high.
 - **M6's oxide** itself changes M from A1's strip (1.85 against 2.00 at the M = 2 target): the oxide row carries
   displacement along the strip beside the silicon. The comparison is with the same mesh without the gate.
@@ -494,7 +497,9 @@ M3 on the transistor, M5 (2.5 nm cells), M6 (the finest level), the annulus and 
 `tests/galerkin/data/semiconductor_avalanche_records.json`; the records of this table ran on 2026-12-25.
 The tests run one case per gate (A1 and the graded junction on the coarsest level, recomputed against their records
 to 1e-6; M1/M4 at the 1 V gate; M6 on the coarsest level; M5 with 5 nm oxide cells; R2, R5 and the injections) and
-check the registered gates on the records.
+check the registered gates on the records. Each record holds the sha256 of the engine's two files; once these change,
+a test warns that the records are older than the engine. Until the study runs again, the gates checked only on
+records (A2, P3, P4, the contact check, M3 on the transistor, the annulus, R4 and the finest levels) are not watched.
 
 **Reference tools.**
 - scipy's `solve_bvp` runs live in the G8 test.

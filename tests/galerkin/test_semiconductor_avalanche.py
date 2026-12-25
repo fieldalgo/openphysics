@@ -43,6 +43,21 @@ def record(case):
     return json.loads(RECORDS.read_text(encoding="utf-8"))[case]
 
 
+def test_the_records_are_of_this_engine():
+    """The records hold the sha256 of the engine's two files; once these differ, the gates checked only on records
+    (A2, P3, P4, the contact check, M3 on the transistor, the annulus, R4 and the finest levels) are no longer
+    watched: this warns until the study runs again."""
+    import hashlib
+    source = Path(dd.__file__).resolve().parent
+    now = {f"packages/galerkin/src/galerkin/{name}": hashlib.sha256((source / name).read_bytes()).hexdigest()
+           for name in ("_drift_diffusion.py", "semiconductor.py")}
+    stale = sorted(case for case, rec in json.loads(RECORDS.read_text(encoding="utf-8")).items()
+                   if rec.get("engine") != now)
+    if stale:
+        warnings.warn(f"records older than the engine: rerun studies/semiconductor_avalanche_judgement.py "
+                      f"({len(stale)} case(s), first {stale[0]!r})", UserWarning, stacklevel=1)
+
+
 def assert_as_recorded(values, case):
     stored = np.asarray(record(case)["values"], dtype=float)
     values = np.asarray(values, dtype=float)
