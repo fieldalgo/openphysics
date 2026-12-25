@@ -929,6 +929,7 @@ if (HARNESS / "compare.py").is_file():
     #: 268 until the metal post in the waveguide
     #: 269 until the gas gap beside a hot wall
     #: 270 until the three heated liquid-metal ducts
+    #: 272 until the metal window in the waveguide
     PHASE3_CORPUS_SIZE = 272
 
     def test_the_phase3_corpus_size_matches_its_documents():

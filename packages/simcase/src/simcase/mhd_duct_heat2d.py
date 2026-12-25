@@ -372,12 +372,13 @@ def _length_scale(flow, heat) -> float:
     return max(abs(flow.mean_axial_velocity)*rho_c*flow.hydraulic_diameter**2/k, 1e-300)
 
 
-def _refuse_critical(path, share, whole):
-    admissible = math.floor(1e4/share)/1e4 if share < 1e4 else 1/share
-    _refuse(f"{path}.{GRAVITY}: the heating holds the flow back too much: it is {share:.6g} times that at which "
-            f"{'the whole duct' if whole else 'this section'} loses its one developed flow, and warm liquid turns over "
-            f"from side to side. Give less than {admissible:.4f} times the heating, or a larger flow rate",
-            f"{path}.{GRAVITY}", CRITICAL)
+def _refuse_critical(path, share):
+    """``share`` is the heating over the critical one of the whole duct, for a half or a quarter too."""
+    unit = 10.0**(math.floor(math.log10(1/share))-3)
+    admissible = f"{math.floor(1/share/unit*(1+1e-12))*unit:.4g}"                       # four digits, rounded down
+    _refuse(f"{path}.{GRAVITY}: the heating holds the flow back too much: it is {share:.6g} times that at which the "
+            "whole duct loses its one developed flow, and warm liquid turns over from side to side. Give less than "
+            f"{admissible} times the heating, or a larger flow rate", f"{path}.{GRAVITY}", CRITICAL)
 
 
 def solve(doc, mesh, region_materials):
@@ -403,12 +404,12 @@ def solve(doc, mesh, region_materials):
     mhd2d._diagnose(doc, path, rest, mhd_duct, ". The velocity there is off, and with it the wall temperature and the "
                     "Nusselt number, by more than 1 % at a high Hartmann number")
     if isinstance(refused, duct_buoyancy.CriticalHeatingError):
-        _refuse_critical(path, refused.share, False)
+        _refuse_critical(path, refused.share)
     if refused is not None:
         common.solver_refusal(refused, path)
     state, flow, heat, buoyant, flow_arguments, asked = out
     if state == BUOYANT and buoyant.whole_critical_heating_share >= 1:
-        _refuse_critical(path, buoyant.whole_critical_heating_share, True)
+        _refuse_critical(path, buoyant.whole_critical_heating_share)
     mhd2d._caution(doc, path, flow, mesh, flow_arguments)
     if state == ENTRY:
         _caution_entry(doc, path, p, flow, heat, heat_arguments(doc, region_materials), asked)
@@ -445,13 +446,13 @@ def _caution_entry(doc, path, p, flow, heat, arguments, asked):
     tags = _heated_tags(p)
     if tags:
         k, rho_c = arguments[CONDUCTIVITY], arguments[CAPACITY]
-        cells, thick = heated_layer_cells(flow, tags, k, rho_c, behind[0])
-        if cells < LAYER_CELLS:
-            good = _good_from(flow, tags, k, rho_c, behind[0], max(asked[-1], _length_scale(flow, arguments)))
-            mhd2d._note(doc, ENTRY_MESH, at, f"at {behind[0]:.4g} m the heated layer at the wall is about {thick:.3g} "
-                        f"m thick, {cells:.2g} of the mesh's wall cells: the wall temperature and the Nusselt number "
-                        "there are not resolved. "+("" if good is None else f"This mesh is good from about {good:.4g} "
-                                                    "m on; ")+"for less, give the heated walls a mesh.controls entry "
+        (cells, thick), tag = min((heated_layer_cells(flow, [tag], k, rho_c, behind[0]), tag) for tag in tags)
+        if cells < LAYER_CELLS:                                          # the wall with the fewest
+            good = _good_from(flow, [tag], k, rho_c, behind[0], max(asked[-1], _length_scale(flow, arguments)))
+            mhd2d._note(doc, ENTRY_MESH, at, f"at {behind[0]:.4g} m the heated layer at the wall {tag!r} is about "
+                        f"{thick:.3g} m thick, {cells:.2g} of the mesh's wall cells: the wall temperature and the "
+                        "Nusselt number there are not resolved. "+("" if good is None else f"This mesh is good from about {good:.4g} "
+                                                    "m on; ")+"for less, give that wall a mesh.controls entry "
                         f"with a smaller near, at most {thick/LAYER_CELLS:.2g} m")
     _caution_outlet(doc, at, p, flow, heat, tags)
 
