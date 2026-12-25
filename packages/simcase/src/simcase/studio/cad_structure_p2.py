@@ -465,11 +465,19 @@ def run(mesh, inputs, el, report, kept, lifted, whole=None):
     path = solved[0].solver_path
     if path is not None and solved[0].refinement == "skipped":
         path = dict(path, refinement="skipped")
-    from .cad_structure import _with_flat_maxima, listed_record
+    from .cad_structure import _with_flat_maxima, listed_record, with_held_edge_maxima
     result = dict(solver_version=solved[1], values=values, field=out["field"], surface=out["surface"],
                   mesh=dict(element_order=2, quadratic_nodes=lifted.quadratic_nodes, **shape),
                   solver=None if path is None else dict(path))
-    return listed_record(_with_flat_maxima(result, mesh, vm), mesh, inputs)
+    _with_flat_maxima(result, mesh, vm)
+    # section 26: the largest is a node's here, and stands where the body's elements that meet at it do
+    places = {}
+    for i, (at, mises, _) in enumerate(lifted.nodal):
+        top = int(mises.argmax())
+        if mises[top] > 0:
+            places[mesh.bodies[i]] = mesh.cells[(mesh.regions == i) & (lifted.tets == at[top]).any(axis=1)]
+    with_held_edge_maxima(result, mesh, inputs["structure"]["supports"], places)
+    return listed_record(result, mesh, inputs)
 
 
 def preconditioner():
