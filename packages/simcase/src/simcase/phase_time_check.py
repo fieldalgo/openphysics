@@ -269,7 +269,12 @@ def judge(*, times, first_fraction, second_fraction, common_first, common_second
                     "measure": "Newton iterations x unknowns"},
            "seconds": float(seconds), "limits": list(LIMITS)}
     if reason is not None:
+        if e > LIMIT:
+            # what the check has seen, said even without a verdict (amendment 1, A7)
+            reason += (f"; the two solves differ by an estimated {e:.3g} of the largest changed {unit[0]}, so do not "
+                       "trust the steps")
         out["verdict"] = "none"
+        out["reason"] = reason
         return out, [Diagnostic(NO_VERDICT, "study.time", f"no verdict on the time steps: {reason}")]
     if not e > LIMIT:
         # a small difference over too few compared times is no evidence of a pass (amendment 1, A2); a large one
