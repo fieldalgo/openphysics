@@ -27,6 +27,9 @@ Newton is semismooth (the phase_change side rule at the kinks of f, T and u in H
 relaxation and stopping rule on the energy rows and the flow rows solved to 1e-10 of their own scale, as in
 galerkin.buoyant_flow. A step that does not converge raises MeltingConvectionConvergenceError. NumPy and SciPy only.
 """
+import hashlib
+import os
+import pickle
 from collections.abc import Mapping
 from dataclasses import dataclass, fields
 from types import MappingProxyType
@@ -237,18 +240,48 @@ def solve_melting_convection(mesh, *, thermal_conductivity, volumetric_heat_capa
                   stabilization=stabilization)
 
 
+def _run_fingerprint(arrays, n_u, parameters):
+    """What a checkpoint must match to be continued: the time levels, the start, the mesh, the prescribed nodes and
+    the inputs."""
+    digest = hashlib.sha256()
+    for array in arrays:
+        digest.update(np.ascontiguousarray(array, dtype=float).tobytes())
+    digest.update(repr((int(n_u), parameters)).encode())
+    return digest.hexdigest()
+
+
+def _save_checkpoint(path, state):
+    path = os.fspath(path)
+    with open(path + ".tmp", "wb") as handle:
+        pickle.dump(state, handle, protocol=pickle.HIGHEST_PROTOCOL)
+    os.replace(path + ".tmp", path)
+
+
+def _load_checkpoint(path, run):
+    path = os.fspath(path)
+    if not os.path.exists(path):
+        return None
+    with open(path, "rb") as handle:                  # written by _save_checkpoint of this module only
+        state = pickle.load(handle)
+    if state.get("run") != run:
+        raise ValueError(f"checkpoint {path} belongs to another run (its inputs differ)")
+    return state
+
+
 def _solve(mesh, *, thermal_conductivity, volumetric_heat_capacity, volumetric_latent_heat, solidus_temperature,
            liquidus_temperature, mass_density, dynamic_viscosity, isobaric_expansion_coefficient,
            reference_temperature, gravitational_acceleration, porosity_constant, porosity_offset, time,
            initial_temperature, prescribed_temperature, heat_source_density=None, inward_heat_flux=None,
            convection=None, stabilization="supg", wall_velocity=None, inject=(), check_balance=True,
-           diagnostics=None):
+           diagnostics=None, checkpoint=None):
     """solve_melting_convection, with the test hooks: wall_velocity, a callback (x, y) -> (..., 2) of the wall's
     velocity (a lid-driven cavity for the comparison with galerkin.transient_navier_stokes; version 1 has no public
     moving wall); inject, letters of the registered injections (a: advection of the P2 interpolant of T(H); b: no
     Darcy term; c: buoyancy sign flipped; d: no dD/dH in the Jacobian; e: SUPG weight phi_i); check_balance=False,
     a step converges without its heat balance (only with an injection, so that the balance gate judges the result);
-    diagnostics, a list that receives one record per iteration."""
+    diagnostics, a list that receives one record per iteration; checkpoint, (path, every): the state after every
+    every-th step (u, p, H and what the result keeps) is written to path, and a run started with an existing path
+    continues after its last saved step (the long studies; refused if the file is of another run)."""
     for name, value in (("thermal_conductivity", thermal_conductivity),
                         ("volumetric_heat_capacity", volumetric_heat_capacity),
                         ("volumetric_latent_heat", volumetric_latent_heat),
@@ -749,7 +782,20 @@ def _solve(mesh, *, thermal_conductivity, volumetric_heat_capacity, volumetric_l
     Nt = len(times)
     keep = dict(T=[law.temperature(H)[0]], H=[H.copy()], f=[law.liquid_fraction(H)], d=[d0], u=[u.copy()], p=[],
                 reaction=[], residual=[], storage=[], G=[], C=[], adv=[], its=[], res=[], mom=[], cont=[])
-    for i in range(1, Nt):
+    first = 1
+    if checkpoint is not None:
+        path, every = checkpoint
+        every = int(every)
+        if every < 1:
+            raise ValueError(f"checkpoint every must be >= 1, got {every!r}")
+        run = _run_fingerprint((times, T0, mesh.nodes, tri, fixed, d0), n_u, (
+            k, c, latent, Ts, Tl, rho, mu, beta, t_ref, tuple(g), darcy_c, darcy_b, stabilization,
+            tuple(sorted(inject)), check_balance, wall_velocity is None, float(source),
+            repr(inward_heat_flux), repr(convection)))
+        saved = _load_checkpoint(path, run)
+        if saved is not None:
+            first, u, p, H, keep = saved["next"], saved["u"], saved["p"], saved["H"], saved["keep"]
+    for i in range(first, Nt):
         dt = times[i] - times[i - 1]
         u_old, H_old = u.copy(), H.copy()
         d = boundary_values(times[i], i)
@@ -779,6 +825,8 @@ def _solve(mesh, *, thermal_conductivity, volumetric_heat_capacity, volumetric_l
         keep["res"].append(tuple(h[0] for h in history))
         keep["mom"].append(tuple(h[1] for h in history))
         keep["cont"].append(tuple(h[2] for h in history))
+        if checkpoint is not None and i % every == 0 and i < Nt - 1:
+            _save_checkpoint(path, dict(run=run, next=i + 1, u=u, p=p, H=H, keep=keep))
 
     Hs = np.array(keep["H"])
     stored = np.array([float(np.sum(weights * h)) for h in Hs])

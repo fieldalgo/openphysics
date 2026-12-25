@@ -27,6 +27,11 @@ Rules of amendment 3, section 8: a case whose key is already in --out (with the 
 the first line of a key is used and the others are listed; a judged run that is missing or stopped gives
 "registered, not met: the run did not finish".
 
+A run longer than a machine session: --checkpoint PATH (with --checkpoint-every K, default 10) saves the state
+after every K-th step, and the same command started again continues after the last saved step, bit for bit the run
+never stopped (tests/galerkin/test_melting_convection_checkpoint.py); the line gives resumed_after_step, and its
+wall_s and peak_rss_mb are the last process's. The checkpoint is removed once the line is written.
+
 The judged runs are long (projections from T0 in docs/packages/galerkin/melting_convection.md#cost-t0); nothing
 here runs in CI. Record: docs/packages/galerkin/melting_convection.md#validation.
 """
@@ -34,6 +39,7 @@ import argparse
 import json
 import math
 import os
+import pickle
 import resource
 import sys
 import time
@@ -149,11 +155,25 @@ def measures(mesh, result, *, dT, outputs, tau_scale):
 
 # -- runs ----------------------------------------------------------------------------------------------------------
 
+#: --checkpoint PATH and --checkpoint-every K (set by main): the run's state after every K-th step goes to PATH and a
+#: run started again with the same PATH continues after its last saved step; the physics and the key do not change
+CHECKPOINT = None
+RESUMED_AFTER = None
+
+
+def _resumed_from(path):
+    """The step a run continues after, from its checkpoint (None for a fresh start)."""
+    if path is None or not Path(path).exists():
+        return None
+    with open(path, "rb") as handle:                  # written by galerkin.melting_convection for this study
+        return int(pickle.load(handle)["next"]) - 1
+
+
 def _solve(mesh, kwargs, inject=()):
     start = time.perf_counter()
     try:
-        if inject:
-            result = mc._solve(mesh, inject=inject, **kwargs)
+        if inject or CHECKPOINT is not None:
+            result = mc._solve(mesh, inject=inject, checkpoint=CHECKPOINT, **kwargs)
         else:
             result = mc.solve_melting_convection(mesh, **kwargs)
         failure = None
@@ -187,6 +207,9 @@ def _record(name, args, mesh, extra, result, failure, wall, **scales):
                   triangles=int(len(mesh.triangles)), wall_s=wall,
                   peak_rss_mb=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024,
                   threads=os.environ.get("OPENBLAS_NUM_THREADS"), **extra)
+    if CHECKPOINT is not None:
+        # wall_s and peak_rss_mb are this process's; the earlier processes of a resumed run are in its run log
+        record["resumed_after_step"] = RESUMED_AFTER
     if failure is not None:
         record["failed"] = failure
     else:
@@ -566,6 +589,8 @@ def main(argv=None):
     parser.add_argument("--out", required=True, help="JSON-lines file: each case appends one line")
     parser.add_argument("--delta", type=float, default=0.01, help="d: the mushy width over dT (default 0.01)")
     parser.add_argument("--smoke", action="store_true", help="8 x 8 for 3 steps, labelled smoke (never judged)")
+    parser.add_argument("--checkpoint", help="save the run's state here and continue from it when it exists")
+    parser.add_argument("--checkpoint-every", type=int, default=10, help="steps between checkpoints (default 10)")
     args = parser.parse_args(argv)
     if args.case == "verdicts":
         return verdicts(args.out)
@@ -577,6 +602,9 @@ def main(argv=None):
     if any(r.get("key") == case_key(args) and r.get("label") == label for r in _lines(args.out)):
         sys.exit(f"refused: {args.out} already holds a {label} line of {case_key(args)}; a repeated run of the same "
                  "case is refused (amendment 3, section 8)")
+    global CHECKPOINT, RESUMED_AFTER
+    CHECKPOINT = None if args.checkpoint is None else (args.checkpoint, args.checkpoint_every)
+    RESUMED_AFTER = _resumed_from(args.checkpoint)
     if args.case == "e1":
         record = run_e1(args, args.values[0])
     elif args.case == "e1b":
@@ -595,6 +623,8 @@ def main(argv=None):
     line = json.dumps(record)
     with open(args.out, "a") as handle:
         handle.write(line + "\n")
+    if args.checkpoint is not None and Path(args.checkpoint).exists():
+        Path(args.checkpoint).unlink()                # the line is written: a later start is a new run
     summary = {k: record.get(k) for k in ("case", "label", "mesh", "steps", "wall_s", "peak_rss_mb", "melted_fraction",
                                           "nu_integral", "front", "max_solid_speed", "failed")}
     print(json.dumps(summary), flush=True)

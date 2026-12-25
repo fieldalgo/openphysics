@@ -266,6 +266,11 @@ t₁) in its own process: `studies/melting_convection_t0.py`.
   uniform 1/128 (reported), 13.9 h at most 2.6 GB. That is inside amendment 1's 24 h and 3.5 GB, so it may run after
   the 1/64g verdicts.
 - None of these runs has been made.
+- A judged run longer than a machine session continues from a checkpoint: `--checkpoint PATH` saves the state after
+  every `--checkpoint-every` steps (default 10), and the same command started again goes on after the last saved step.
+  The continued run equals one never stopped, bit for bit (`tests/galerkin/test_melting_convection_checkpoint.py`,
+  restart after the front has crossed a node). Its line gives `resumed_after_step`; its `wall_s` and `peak_rss_mb`
+  are those of the last process only.
 
 ## Limitations
 
