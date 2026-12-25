@@ -46,6 +46,8 @@ STEP_CUT_LIMIT = 8
 SOFT_VOLUME_CHANGE = 0.06
 #: rotation (rad) of a yielding point within one load step above which the step may be too large (chosen on 237 random paths; see the page)
 STEP_ROTATION = float(np.radians(5))
+#: the same on a path whose load increments the solver halved, where rounding decides the steps
+HALVED_STEP_ROTATION = float(np.radians(2))
 _GROWN = 1e-9   # growth of the equivalent plastic strain in a step below which a point does not count as yielding
 #: part of the last load increment by which the path goes on for the tangent of the bifurcation check. The tangent of the last step itself is
 #: too soft when the step is large: a bar with two steps showed a bifurcation that eight and 32 steps did not
@@ -373,7 +375,8 @@ def solve_finite_strain_j2_plasticity_3d(mesh, *, youngs_modulus, poisson_ratio,
     spheres as in ``solve_j2_plasticity_3d``. An element that inverts (det F <= 0) is refused
     (ValueError) and its increment halved. Each disconnected part must have its six rigid modes held.
     A SoftMeanDilatationWarning tells that mean_dilatation is too soft on the mesh (``discarded_volume_change``), a
-    LoadStepWarning that points which yield rotate by more than ``STEP_ROTATION`` within one step.
+    LoadStepWarning that points which yield rotate by more than ``STEP_ROTATION`` within one step, or by more than
+    ``HALVED_STEP_ROTATION`` where increments were halved.
     After the last converged load factor the tangent for a further step the same way is factored once, to tell whether the path has passed a
     load at which the body can take another shape (bifurcation_modes of the result, PlasticBifurcationWarning); the
     result is the same. Earlier load factors are not checked. check_bifurcation=False leaves the check out.
@@ -429,7 +432,7 @@ def solve_finite_strain_j2_plasticity_3d(mesh, *, youngs_modulus, poisson_ratio,
                         load_factor=s_done, displacement=u.reshape(-1, 3).copy(), residual_history=tuple(history),
                         result=path)
                     try:
-                        _warn_steps(rotations, factors)
+                        _warn_steps(rotations, factors, targets)
                         _warn_soft(body, mesh, displacements, factors)
                         if path is not None:
                             _warn_bifurcation(path)
@@ -448,7 +451,7 @@ def solve_finite_strain_j2_plasticity_3d(mesh, *, youngs_modulus, poisson_ratio,
             reactions.append(reaction.reshape(-1, 3))
             residuals.append(tuple(history))
             jacobians.append(body.jacobians(u))
-    _warn_steps(rotations, factors)
+    _warn_steps(rotations, factors, targets)
     _warn_soft(body, mesh, displacements, factors)
     result = _judged(_result(body, fixed, u, state, s_done, factors, displacements, plastic, reactions, residuals, jacobians, rotations),
                      body, newton.free, u, state, displacements, check_bifurcation)
@@ -487,13 +490,18 @@ def bifurcation_text(count):
             "small imperfection, such as a load to the side it would bend to, a hundredth of the others, and solve the path again")
 
 
-def _warn_steps(rotations, factors):
+def rotation_limit(factors, given):
+    """The rotation above which a path that converged at ``factors`` is told, ``given`` the load factors asked for."""
+    return STEP_ROTATION if set(map(float, factors)) <= set(map(float, given)) else HALVED_STEP_ROTATION
+
+
+def _warn_steps(rotations, factors, targets):
     """``LoadStepWarning``, once a solve, for the converged load factor with the largest rotation."""
-    k = int(np.argmax(rotations)) if rotations else 0
-    if rotations and rotations[k] > STEP_ROTATION:
+    k, limit = int(np.argmax(rotations)) if rotations else 0, rotation_limit(factors, targets)
+    if rotations and rotations[k] > limit:
         warnings.warn(
             f"the path may have too few load factors: in the step to load factor {factors[k]:.6g} points that yield turn by "
-            f"{np.degrees(rotations[k]):.2g} degrees, and above {np.degrees(STEP_ROTATION):.0f} displacements and forces are often several "
+            f"{np.degrees(rotations[k]):.2g} degrees, and above {np.degrees(limit):.0f} {'on a path with halved increments ' if limit < STEP_ROTATION else ''}displacements and forces are often several "
             "per cent off, at times far more. Solve again with twice as many load factors and compare", LoadStepWarning, stacklevel=3)
 
 

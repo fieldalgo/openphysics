@@ -111,6 +111,19 @@ def test_a_path_with_too_few_steps_is_told_and_one_with_enough_is_not(coarse, ex
     assert exact[1] == [] and exact[2] is None
 
 
+def test_a_path_with_halved_increments_is_told_from_two_degrees_on(coarse):
+    """The rotation of one step between the two limits: said only where a converged load factor was not asked for."""
+    from dataclasses import replace
+    from simcase import mechanics_nonlinear3d
+    solid = replace(coarse[0].solid, step_rotation_history=(0.0, 0.0, 0.0, float(np.radians(3))))
+    factors = [float(v) for v in solid.load_factor]
+    for given, told in ((factors, 0), (factors[1:], 1), ([*factors, 2.0], 0)):
+        doc = SimpleNamespace(data=coarse[0].doc.data, diagnostics=[])
+        mechanics_nonlinear3d._note_finite_steps(doc, solid, None, "physics.solid", given)
+        assert len(doc.diagnostics) == told and all("above 2 degrees on a path whose increments were halved" in d.message for d in doc.diagnostics)
+    assert engine.rotation_limit(factors[:2], factors) == engine.STEP_ROTATION > engine.HALVED_STEP_ROTATION
+
+
 def test_a_uniform_state_is_not_told():
     _, found, figures = solve(block(2, top="rollers"))
     assert found == [] and figures is None
@@ -170,6 +183,6 @@ def test_a_turn_that_halving_leaves_in_one_step_keeps_the_warning(coarse):
     """The steps of a load under which the yielding comes at once: twice as many give the same end and the same turn."""
     from simcase import mechanics_nonlinear3d
     solid, doc = coarse[0].solid, SimpleNamespace(data=coarse[0].doc.data, diagnostics=[])
-    found = mechanics_nonlinear3d._note_finite_steps(doc, solid, solid, "physics.solid")
+    found = mechanics_nonlinear3d._note_finite_steps(doc, solid, solid, "physics.solid", solid.load_factor)
     assert found["checked"] and found["displacement"] == found["reaction"] == 0
     assert [("could not judge" in d.message, d.code) for d in doc.diagnostics] == [(True, CODE)]
