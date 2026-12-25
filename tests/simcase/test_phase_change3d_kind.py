@@ -892,6 +892,7 @@ def _strict(tree, folder):
 
 def test_k10_d_strict_exits_3_on_the_bound_warning_and_0_with_accept(tmp_path):
     tree = k10_data()
+    tree["geometry"]["components"]["c"]["accept"] = {"W-TOP-IS-A-SIDE": "the bar is heated on its y = ymax side"}
     plain, summary = _strict(tree, tmp_path / "plain")
     tree["physics"]["pc"]["accept"] = {"W-PHASE-BOUNDS": REASON}
     accepted, summary_accepted = _strict(tree, tmp_path / "accepted")
