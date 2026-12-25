@@ -1,0 +1,226 @@
+{
+ "what": "em.moving_conductor3d: a NdFeB magnet falling through a copper pipe (n = 1, 2, 3 magnets in a stack); the kind's drag at L1 and the fall in time from it",
+ "product": "ca918f8f09",
+ "level": "L1",
+ "sizes": {
+  "element_size": "4 mm",
+  "pipe": "1.6 mm",
+  "winding": "0.8 mm"
+ },
+ "box_half_width_mm": 16,
+ "pipe_half_length_mm": 45,
+ "cylinder_rings": "aligned",
+ "inputs": {
+  "mass_kg_per_magnet": 0.006,
+  "g": 9.81,
+  "pipe_length_m": 1.7,
+  "v_measured_m_per_s": {
+   "1": 0.074,
+   "2": 0.064,
+   "3": 0.072
+  },
+  "T_measured_s": {
+   "1": 22.9,
+   "2": 26.7,
+   "3": 23.7
+  },
+  "v_paper_model_m_per_s": {
+   "1": 0.073,
+   "2": 0.058,
+   "3": 0.069
+  }
+ },
+ "M1": {
+  "e_flux_r": 0.03967082257021746,
+  "e_flux_z": 0.07785752957706,
+  "faces": 55726,
+  "gate": 0.03,
+  "met": false,
+  "centroid_measure": {
+   "e_Br": 0.07172955411988152,
+   "e_Bz": 0.11357256393777833,
+   "tets": 171407
+  },
+  "stand_in_analytic": {
+   "Br": 0.016837643482178605,
+   "Bz": 0.013079659383034827
+  }
+ },
+ "M2": {
+  "rows": [
+   {
+    "level": "L0",
+    "tets": 153862,
+    "edges": 182792,
+    "drag": 0.07431017949706624,
+    "slivers": 32
+   },
+   {
+    "level": "L1",
+    "tets": 171407,
+    "edges": 203295,
+    "drag": 0.07492629206816233,
+    "slivers": 7
+   }
+  ],
+  "L2": "killed for memory at rest (280,686 edges)",
+  "decidable": false,
+  "last_two": 0.008291092489157714
+ },
+ "M3": [
+  {
+   "n": 1,
+   "tets": 171407,
+   "edges": 203295,
+   "drag": 0.07492629206816233,
+   "weight": 0.05886,
+   "v_pred": 0.058132330851733124,
+   "v_exp": 0.074,
+   "e_v": -0.21442796146306586,
+   "e_vs_paper_model": -0.20366670066119008,
+   "warnings": [],
+   "M8_F_over_v": 1.012517460380572,
+   "M8_closed_form": 0.9789495789500585,
+   "M8_e": 0.034289693925315,
+   "seconds": 544.7
+  },
+  {
+   "n": 2,
+   "tets": 188006,
+   "edges": 222781,
+   "drag": 0.13751425283077973,
+   "weight": 0.11772,
+   "v_pred": 0.05478762997222679,
+   "v_exp": 0.064,
+   "e_v": -0.14394328168395643,
+   "e_vs_paper_model": -0.05538569013402095,
+   "warnings": [],
+   "M8_F_over_v": 2.148660200480933,
+   "M8_closed_form": 2.040390961027176,
+   "M8_e": 0.05306298720283098,
+   "seconds": 729.9
+  },
+  {
+   "n": 3,
+   "tets": 205509,
+   "edges": 243273,
+   "drag": 0.1873107278162984,
+   "weight": 0.17658000000000004,
+   "v_pred": 0.06787523676950734,
+   "v_exp": 0.072,
+   "e_v": -0.05728837820128685,
+   "e_vs_paper_model": -0.016300916383951702,
+   "warnings": [],
+   "M8_F_over_v": 2.601537886337478,
+   "M8_closed_form": 2.4309721851972417,
+   "M8_e": 0.07016357578208865,
+   "seconds": 932.4
+  }
+ ],
+ "M3_met": false,
+ "M8_met": false,
+ "M6": {
+  "ratio_2_1": 0.9424640156260548,
+  "measured_2_1": 0.8648648648648649,
+  "e_2_1": 0.08972401806762575,
+  "ratio_3_1": 1.1675987488377777,
+  "measured_3_1": 0.9729729729729729,
+  "met": true
+ },
+ "M5": {
+  "linearity": -7.19574098890785e-05,
+  "met": true
+ },
+ "M7": [
+  {
+   "n": 1,
+   "speeds": [
+    0.0185,
+    0.037,
+    0.074,
+    0.148
+   ],
+   "drags": [
+    0.01873178809321849,
+    0.03746348811650512,
+    0.07492629206816233,
+    0.14984719263441484
+   ],
+   "warnings": [
+    [],
+    [],
+    [],
+    []
+   ],
+   "T_pred": 29.249622297675188,
+   "T_pred_linear": 29.24954938212802,
+   "v_terminal": 0.058132185954715185,
+   "tau": 0.005925808965822139,
+   "linear_met": true
+  },
+  {
+   "n": 2,
+   "speeds": [
+    0.016,
+    0.032,
+    0.064,
+    0.128
+   ],
+   "drags": [
+    0.03437883754699189,
+    0.0687575643749476,
+    0.13751425283077973,
+    0.27502153786526295
+   ],
+   "warnings": [
+    [],
+    [],
+    [],
+    []
+   ],
+   "T_pred": 31.03452010785369,
+   "T_pred_linear": 31.034486853358068,
+   "v_terminal": 0.05478757129719232,
+   "tau": 0.005584869653128676,
+   "linear_met": true
+  },
+  {
+   "n": 3,
+   "speeds": [
+    0.018,
+    0.036,
+    0.072,
+    0.144
+   ],
+   "drags": [
+    0.046828032088462854,
+    0.09365594171405038,
+    0.1873107278162984,
+    0.37461150746775845
+   ],
+   "warnings": [
+    [],
+    [],
+    [],
+    []
+   ],
+   "T_pred": 25.05288155066324,
+   "T_pred_linear": 25.05287213181291,
+   "v_terminal": 0.06787521132137422,
+   "tau": 0.006918981786072805,
+   "linear_met": true
+  }
+ ],
+ "M7_met": true,
+ "M8_closed_form_F_over_v": {
+  "1": 0.9789495789500585,
+  "2": 2.040390961027176,
+  "3": 2.4309721851972417
+ },
+ "example_solve": {
+  "command": "python -m simcase run examples/simcase/moving_conductor3d_falling_magnet.json",
+  "solve_seconds": 544.7,
+  "peak_resident_GB": 8.7,
+  "note": "Linux, one thread; the peak is the largest of samples every 15 s"
+ }
+}
