@@ -2147,19 +2147,19 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {k
         const n = x => Number(x).toLocaleString('en-US'), nk = x => Number(x).toLocaleString('ko-KR');
         const mb = x => n(Math.round(x)), mbk = x => nk(Math.round(x));
         const pre = typeof p.preconditioner === 'string' && p.preconditioner ? p.preconditioner : null;
-        const its = pre ? [`its iteration (${pre} preconditioner) was not accepted`, `반복(${pre} 전처리)이 받아들여지지 않았고`]
-          : ['its iteration was not accepted', '반복이 받아들여지지 않았고'];
+        const its = pre ? [`its iteration (${pre} preconditioner) was not accepted`, `반복 풀이(${pre} 전처리)는 받아들여지지 않았고`]
+          : ['its iteration was not accepted', '반복 풀이는 받아들여지지 않았고'];
         const of = Number.isFinite(p.unknowns) ? [` of ${n(p.unknowns)} second-order unknowns`, `2차 미지수 ${nk(p.unknowns)}개의`] : [' of second-order unknowns', '2차'];
         const lim = Number.isFinite(p.limit_mb);
         const tail = p.factor_check === 'referee_failed' && lim
-          ? [`, and its factorization's size could not be counted within the ${mb(p.limit_mb)} MB memory limit`, `, 인수분해의 크기를 메모리 한도 ${mbk(p.limit_mb)} MB 안에서 셀 수 없었습니다`]
+          ? [`, and its factorization's size could not be counted within the ${mb(p.limit_mb)} MB memory limit`, `, 직접 풀이의 크기를 메모리 한도 ${mbk(p.limit_mb)} MB 안에서 셀 수 없었습니다`]
           : Number.isFinite(p.factor_mb) && lim
             ? [`, and factoring it would need ${p.factor_check === 'referee_capped' ? 'more than' : 'about'} ${mb(p.factor_mb)} MB, over the ${mb(p.limit_mb)} MB memory limit`,
-              p.factor_check === 'referee_capped' ? `, 인수분해에는 ${mbk(p.factor_mb)} MB보다 많이 들어 메모리 한도 ${mbk(p.limit_mb)} MB를 넘습니다`
-                : `, 인수분해에는 약 ${mbk(p.factor_mb)} MB가 들어 메모리 한도 ${mbk(p.limit_mb)} MB를 넘습니다`]
+              p.factor_check === 'referee_capped' ? `, 직접 풀려면 메모리가 ${mbk(p.factor_mb)} MB보다 더 들어 한도 ${mbk(p.limit_mb)} MB를 넘습니다`
+                : `, 직접 풀려면 메모리가 약 ${mbk(p.factor_mb)} MB 들어 한도 ${mbk(p.limit_mb)} MB를 넘습니다`]
             : ['', ''];
         return pair(`The heat system${of[0]} was not solved: ${its[0]}${tail[0]}. Use a larger mesh size or element order 1.`,
-          `${of[1]} 열 방정식을 풀지 못했습니다. ${tail[1] ? `${its[1]}${tail[1]}` : its[1].replace(/고$/, '습니다')}. 메시 크기를 키우거나 1차 요소를 쓰세요.`, false);
+          `${of[1]} 열 방정식을 풀지 못했습니다. ${tail[1] ? `${its[1]}${tail[1]}` : its[1].replace(/고$/, '습니다')}. 메시 크기를 키우거나 요소 차수를 1로 하세요.`, false);
       }
       return null;
     case 'CAD_HEAT_ANCHOR': {
