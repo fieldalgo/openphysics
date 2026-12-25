@@ -1167,7 +1167,9 @@ server's limits (for a sweep, the largest point and the time of all of them), or
 would give before meshing. They are upper figures and are worded so (*Up to about …*): before meshing the
 server takes 1.86 times the tetrahedra it expects, so that a run is not refused late, and a run usually needs
 less (on NIST CTC-01 at 40 mm about half the tetrahedra). The time of a study that solves once on one mesh, and the memory
-of its first-order structure, are for 1.2 times that count. The line names the count and the factors: *The tetrahedra and
+of its first-order structure, are for 1.2 times that count. **A thermo-structural study can take longer than its estimate** where the
+structure's iteration is slow: NIST FTC-07 took 648 s where 356 s were estimated
+([section 25](cad_document_v16.md#25-a-first-order-structure-factored-where-its-iteration-stalls)). The line names the count and the factors: *The tetrahedra and
 nodes are 1.86 times the count before meshing, about N tetrahedra (the safety factor); the time is for 1.2 times it, the
 memory for 1.2.* Once **Generate tetrahedra** has made
 the mesh at these settings, the estimate also gives that mesh's own tetrahedra and nodes, which a run meshes the same
