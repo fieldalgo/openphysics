@@ -2809,7 +2809,7 @@ refused" line names the size to try, with a button that types it into the size f
 
 ### 21.5 A smaller size to try, where thin triangles come from the size
 
-**Status: built in the server; Studio does not say it yet.** On a thin wall's large flat face whose rim is divided finely, the
+**Status: built in the server; Studio's own words do not say it yet.** On a thin wall's large flat face whose rim is divided finely, the
 sampling joins the rim to a lattice as coarse as the target size by fans of thin triangles, and the tetrahedra on them come out nearly
 flat. Three public parts are refused for it (`CAD_MESH_QUALITY` `reason` `sliver`) at a tenth of their diagonal, and mesh at a
 twentieth. The refusal said to try another curve tolerance or mesh size; it now also says which way.
@@ -2817,6 +2817,10 @@ twentieth. The refusal said to try another curve tolerance or mesh size; it now 
 - **The keys.** The `sliver` refusal adds `smaller_size` `true` and `h_mm`, the target size it was refused at, and its message ends
   "A mesh size smaller than 40.6 mm may also be worth trying." Without the advice neither key is given. The older keys, the
   condition for the refusal, the sampling and every mesh are as before.
+- **The time limit.** `CAD_MESH_TIMEOUT` adds the same two keys, its first `params`, and the same sentence by the same rule, over all the bodies:
+  the thin triangles hold the mesher up as well. On a 2.1 GHz machine with four cores the three parts are stopped at 180 s at a tenth
+  of their diagonal, before they can be refused as `sliver`, and mesh in 100 to 129 s at a fifteenth. Without such triangles
+  more elements only take longer, so nothing is said.
 - **When.** On the flat faces of thin walls of the refused body, at least 5 % (`cad_mesh.THIN_FAN_SHARE`) of the triangles have an angle
   under 5 degrees and are longer than half the target size. The length tells the size's doing from the part's: a thin triangle that is
   short beside the size would be there at a smaller one too. So nothing is said once the size is small enough, for

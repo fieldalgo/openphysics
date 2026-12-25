@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """The advice to try a smaller mesh size (cad_document_v16.md section 21.5).
 
-A mesh refused for nearly flat tetrahedra says that a smaller size may be worth trying where thin triangles on the flat
+A mesh refused for nearly flat tetrahedra, or stopped at the time limit, says that a smaller size may be worth trying where thin triangles on the flat
 faces of thin walls come from the target size, and not where the size is already small, where a body's own size sets
 the mesh, where the smaller size would pass the run's element limit, or where the triangles are regular. The plate is
 built here point by point: one long edge is divided finely and the edge across it coarsely, as the rim of a public
@@ -10,6 +10,7 @@ part's floor is beside its lattice. The mesher itself is replaced, so that only 
 kernel is still needed to read the plate.
 """
 import json
+import subprocess
 from types import SimpleNamespace
 
 import pytest
@@ -124,6 +125,15 @@ def test_no_advice_where_the_smaller_size_would_pass_the_limit(monkeypatch):
 ])
 def test_other_refusals_stay_as_they_are(monkeypatch, answer):
     assert refused(monkeypatch, answer) == answer
+
+
+def test_a_mesh_stopped_at_the_time_limit_gets_the_same_advice(monkeypatch):
+    stopped = subprocess.TimeoutExpired("mesh", 180)
+    got = refused(monkeypatch, stopped)
+    assert (got["ok"], got["code"], got["params"]) == (False, "CAD_MESH_TIMEOUT", dict(smaller_size=True, h_mm=40.0))
+    assert got["refused"] == "CAD volume meshing timed out. A mesh size smaller than 40 mm may also be worth trying."
+    # and none where the triangles are not the size's doing: there a smaller size would only take longer
+    assert refused(monkeypatch, stopped, fine=6) == dict(ok=False, code="CAD_MESH_TIMEOUT", refused="CAD volume meshing timed out.")
 
 
 def test_a_run_out_of_time_keeps_its_refusal(monkeypatch):
