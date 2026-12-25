@@ -342,6 +342,7 @@ element by element for the 250 K, an axis or range only when all its points are 
 | `W-CLOSE-MODES`, `W-RIGID-MODES` | a response spectrum result whose combination takes peaks as unrelated although natural frequencies lie close together (SRSS), or although the modes lie in the rigid range of the spectrum and peak together ([response spectrum](mechanics_response_spectrum3d.md#results)) |
 | `W-FATIGUE-SIGN` | a fatigue life whose equivalent stress misses a change of sign of the stress, so that the life can be far too long ([fatigue](fatigue_life.md#results)) |
 | `W-CURRENT-STEP` | an `em.transient_eddy2d` or `em.transient_eddy3d` document whose current is switched on or jumps within one time step: that step's voltage and field depend on the step ([2D](em_transient_eddy2d.md#results), [3D](em_transient_eddy3d.md#saturable-iron)) |
+| `I-VERY-HOT` | a heat solve of solids (`thermal.*`, `joule.*`, `thermoelectric.*`, `em.induction_heating*`, thermoelasticity) whose hottest temperature, at any time, is above 4000 K, where almost no solid stays solid: a voltage or a power whose size or unit may be wrong; at `physics.<name>`, with that temperature and the entry's own sources of heat. Not given where the document itself gives a temperature above 4000 K, nor for the types with a fluid (`thermal.buoyant2d`, `thermal.conjugate2d` and the like). It is a note: `--strict` does not stop on it |
 | `I-CORNER-MAXIMA` | a flow in which two prescribed velocities that differ meet at a corner: the largest pressure and wall shear there grow with every refinement ([flow results](flow2d.md#results)) |
 | `W-ENGINE` | any run: a solver or a library under it gave a Python warning that has no code of its own; the message starts with its class |
 | `W-ROTOR-STEP` | an electric machine whose rotor turns by unequal steps on the sliding circle, so that induced voltages and currents can be wrong; the document types of this release, with one speed and even times, do not reach it ([rotating machines](em_rotating_machine2d.md)) |
@@ -550,7 +551,8 @@ document errors (also unreadable JSON and a missing file), **3** refused only be
   are written and the exit code is 3. The message names the codes.
 
 Without `--strict` such a run ends with 0. Either way the warnings are in `summary.json` under `diagnostics`, and
-`run` prints them under "warnings raised by the run:" unless `--quiet` is set.
+`run` prints them under "warnings raised by the run:" unless `--quiet` is set. A note of a run without a warning, such as
+`I-VERY-HOT`, stands under "notes on the run:".
 `simcase optimize --strict` and `simcase uncertainty --strict` follow the same rule: the model is checked before
 the first run, and a warning raised by any of the runs gives 3 at the end, with the result written.
 

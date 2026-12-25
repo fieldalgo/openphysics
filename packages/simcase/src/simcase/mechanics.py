@@ -936,7 +936,8 @@ def solve_03(mesh, inputs, heat_args, thermal, label=None, *, temperature=None, 
                 heat = solve_steady_heat(mesh, **views.galerkin_heat_arguments(heat_args))
                 temperature = heat.temperature
                 if doc is not None:
-                    from . import convection_corner
+                    from . import convection_corner, very_hot
+                    very_hot.flag(doc, temperature)
                     convection_corner.flag(doc, mesh, views.galerkin_heat_arguments(heat_args), temperature)
             snapshot = freeze_temperature(mesh, temperature=temperature)
             solved = solve_thermoelasticity(mesh, snapshot, **inputs)

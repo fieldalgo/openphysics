@@ -1282,10 +1282,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-UNSTABLE-EQUILIBRIUM of mechanics.hyperelasticity3d (a shape the body would leave): 347 and 244 until then.
     # W-CHECK-FAILED (a check that solves again after the run failed): 348 and 245 until then.
     # W-SHALLOW-DEPTH of the 2D flow documents (a depth that is not many times the width): 349 and 246 until then.
-    assert len(codes) == 439
+    # I-VERY-HOT of the heat documents of solids (an answer above 4000 K): 348 and 44 until then.
+    assert len(codes) == 440
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 66
     assert sum(1 for c in codes.values() if c["severity"] == "warning") == 311
-    assert sum(1 for c in codes.values() if c["severity"] == "info") == 62
+    assert sum(1 for c in codes.values() if c["severity"] == "info") == 63
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
         assert c["en"] and c["ko"]

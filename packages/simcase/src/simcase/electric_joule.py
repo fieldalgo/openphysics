@@ -721,7 +721,8 @@ def run_electric_joule(doc, verbose=True, *, mesh_limits=None):
                                               **views.galerkin_heat_arguments(heat_args))
     solve_time = time.perf_counter()-start
     if coupled is not None:
-        from . import conductivity_resolution, convection_corner, edge_curvature, joule_runaway
+        from . import conductivity_resolution, convection_corner, edge_curvature, joule_runaway, very_hot
+        very_hot.flag(doc, coupled.thermal.temperature)
         convection_corner.flag(doc, mesh, views.galerkin_heat_arguments(heat_args), coupled.thermal.temperature)
         edge_curvature.flag(doc, mesh, views.galerkin_heat_arguments(heat_args), coupled.thermal.temperature,
                             electric.joule_power_density, [edge_curvature.sides(mesh, tag) for tag in p['prescribed_temperature']])
