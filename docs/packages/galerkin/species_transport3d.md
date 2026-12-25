@@ -52,7 +52,9 @@ The equations, rate laws, boundary conditions and their signs are those of the
     1e-12 of the right-hand side's norm in at most 2000 iterations; otherwise the solve raises
     `SpeciesTransportConvergenceError` naming the step;
   - `"auto"` (the default): direct up to `MAX_DIRECT_UNKNOWNS` = 50,000 unknowns (nodes × species), GMRES above.
-  Each result says which path it took (`linear_solver`).
+  Each result says which path it took (`linear_solver`). A factorization that fails (a matrix singular to working
+  precision) or a right-hand side that is not finite raises `SpeciesTransportConvergenceError` naming the step and
+  the cause, in Newton and in the step's error estimate alike; an adaptive run then halves the step.
 - **Balances** (`balance`): the 2D terms (diffusive and advective inflow per tag, divergence term, assembled
   advection, production, source, accumulation, closure, integration-by-parts defect), in mol/s (steady) or mol per
   step and summed over a run, per species and, with element compositions, per element.
