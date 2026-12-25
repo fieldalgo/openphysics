@@ -40,6 +40,15 @@ def commit():
         return None
 
 
+ENGINE_FILES = ("packages/galerkin/src/galerkin/_drift_diffusion.py", "packages/galerkin/src/galerkin/semiconductor.py")
+
+
+def engine():
+    """sha256 of the engine's two files (a record is stale once they differ)."""
+    import hashlib
+    return {name: hashlib.sha256((ROOT / name).read_bytes()).hexdigest() for name in ENGINE_FILES}
+
+
 def store(case, values):
     """Write a case's record under a lock (several cases may run at once, one process each)."""
     import fcntl
@@ -49,7 +58,7 @@ def store(case, values):
         fcntl.flock(lock, fcntl.LOCK_EX)
         records = json.loads(RECORDS.read_text(encoding="utf-8")) if RECORDS.is_file() else {}
         records[case] = {**values, "date": datetime.datetime.now(datetime.timezone.utc).date().isoformat(),
-                         "commit": commit()}
+                         "commit": commit(), "engine": engine()}
         RECORDS.write_text(json.dumps(dict(sorted(records.items())), indent=1) + "\n", encoding="utf-8")
     print(case, json.dumps(values)[:400], flush=True)
 
