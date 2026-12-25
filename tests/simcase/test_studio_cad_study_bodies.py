@@ -418,10 +418,14 @@ def test_the_estimate_counts_the_mesh_whole_and_the_elastic_solve_on_the_listed_
 
 
 def test_a_memory_limit_between_the_part_and_the_whole_refuses_only_the_unlisted_study(native, built, monkeypatch):
-    """The air layer has no elastic values, so its unlisted twin is a two-steel bimetal of the same mesh."""
+    """The air layer has no elastic values, so its unlisted twin is a two-steel bimetal of the same mesh. At h 1 mm the
+    two estimates are 245.6 and 346.3 MB, so the limit between them, 295.9 MB, puts the watchdog at 281.1 MB, 95.9 MB above
+    the listed run's peak (185.2 MB measured); at h 2 mm the limit was 171.2 MB and the margin 21.8 MB, which a CI runner
+    whose process starts about 22 MB larger crossed."""
+    h = 1.0
     doc = _air_part(1)
     steel = dict(O.bimetal_cantilever(2.0, element_order=1), conditions=doc["conditions"])
-    checked = cad_study.check(dict(doc, studies=[_part_study(1)]), "study99", 2.0, None)
+    checked = cad_study.check(dict(doc, studies=[_part_study(1)]), "study99", h, None)
     prepared = dict(checked["prepared"], doc=checked["model"])
     whole, _ = cad_mesh.limits_before_meshing(prepared)
     share, _ = cad_mesh.listed_share(prepared, ["body3"])
@@ -430,10 +434,10 @@ def test_a_memory_limit_between_the_part_and_the_whole_refuses_only_the_unlisted
     monkeypatch.setattr(cad_limits, "limit_mb", lambda: (part_mb + whole_mb) / 2)
     plain = dict(_part_study(1))
     plain.pop("bodies")
-    refused = cad_study.estimate(dict(steel, studies=[plain]), "study99", 2.0)
+    refused = cad_study.estimate(dict(steel, studies=[plain]), "study99", h)
     assert refused["code"] == "CAD_MESH_LIMIT" and refused["params"]["reason"] == "memory"
-    assert cad_study.estimate(dict(doc, studies=[_part_study(1)]), "study99", 2.0)["ok"]
-    record = cad_study.run(dict(doc, studies=[_part_study(1)]), "study99", 2.0, jobs=O.Jobs())
+    assert cad_study.estimate(dict(doc, studies=[_part_study(1)]), "study99", h)["ok"]
+    record = cad_study.run(dict(doc, studies=[_part_study(1)]), "study99", h, jobs=O.Jobs())
     assert record["ok"], record                           # and after meshing: the part's tetrahedra and nodes
 
 
