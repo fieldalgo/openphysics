@@ -4037,14 +4037,14 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [em_magnetostatics2d.md](../packages/simcase/em_magnetostatics2d.md)
 
-- **Item** ([Validation (2026-12-16)](../packages/simcase/em_magnetostatics2d.md#validation-2026-12-16)): Check: time of the check over that of the solve, median; Registered: at most 1; Measured: 1.30, at most 2.26; Verdict: **registered, not met**
-  - **Cause:** "The check takes long because every conductor is assembled and factored anew."
-  - **Next action:** not documented
-  - **Impact:** 2D magnetostatics documents (`em.magnetostatics2d`): not established: "time of the check over that of the solve"
 - **Item** ([Iron past saturation](../packages/simcase/em_magnetostatics2d.md#iron-past-saturation)): Gate: At most 1 % of the solve; Measured: 0.1 to 1.0 %, but 2.3 to 2.6 % (2 to 5 ms) for the two machine examples: not met
   - **Cause:** not documented
   - **Next action:** not documented
   - **Impact:** 2D magnetostatics documents (`em.magnetostatics2d`): not established: "At most 1 % of the solve"
+- **Item** ([Validation (2026-12-16)](../packages/simcase/em_magnetostatics2d.md#validation-2026-12-16)): Check: time of the check over that of the solve, median; Registered: at most 1; Measured: 1.30, at most 2.26; Verdict: **registered, not met**
+  - **Cause:** "The check takes long because every conductor is assembled and factored anew."
+  - **Next action:** not documented
+  - **Impact:** 2D magnetostatics documents (`em.magnetostatics2d`): not established: "time of the check over that of the solve"
 
 ### [em_moving_conductor3d.md](../packages/simcase/em_moving_conductor3d.md)
 
