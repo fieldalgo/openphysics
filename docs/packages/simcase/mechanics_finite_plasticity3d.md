@@ -67,7 +67,8 @@ A name that starts with "=", "@", a tab or a carriage return is refused (`E-NAME
 | `physics.<name>.element_order` | `2` (the default: ten-node tetrahedra) or `1` |
 | `physics.<name>.mean_dilatation` | `true` (the default) or `false`: the mean-dilatation element, F̄ = (J̄/J)^(1/3) F; at order 1 J is constant per tetrahedron, so it has no effect |
 | `physics.<name>.curved_faces` | `true` or `false`; absent: `true` at order 2 when the component has spherical cavities |
-| `physics.<name>.accept` | `{"W-P1-LOCKING": "reason"}` acknowledges [the P1 warning](#the-p1-warning), `W-MEAN-DILATATION-SOFT` [the soft-element one](#the-soft-element-warning) |
+| `physics.<name>.load_step_check` | `false` (the default) or `true`: solves the path again with every load step halved, two to three times the time, and says how far the end moves ([below](#the-load-step-warning)); at most 100 `load_factors` |
+| `physics.<name>.accept` | `{"W-P1-LOCKING": "reason"}` acknowledges [the P1 warning](#the-p1-warning), `W-MEAN-DILATATION-SOFT` [the soft-element one](#the-soft-element-warning), `W-LOAD-STEPS` [the load-step one](#the-load-step-warning) |
 | `mesh.element_size` | required |
 
 **`element_order` defaults to 2 here and to 1 in `mechanics.plasticity3d`.** Linear tetrahedra lock under
@@ -170,6 +171,44 @@ The warning is about too soft a result only. A block pressed between rough plate
 11 % too stiff at the default without a warning. A uniform state is not reported. `accept` acknowledges the warning, and `simcase run --strict` exits 3 otherwise; the summary's
 `mean_dilatation_softness` holds the figures.
 
+## The load-step warning
+
+**With large load steps the end of the path can be wrong, with hardening too, and the numbers do not show it.** The error comes from points that turn while
+they yield ([why](../galerkin/finite_strain_plasticity3d.md#too-few-load-factors)). `W-LOAD-STEPS` (a warning, at `physics.<name>.load_factors`) follows the solve when such a
+point turns by more than 5 degrees within one step. It says that the path **may** be wrong. To find out:
+
+- set `load_step_check: true`. The path is solved again with every step halved. Twice the change of the displacements and of the reactions at the end
+  is the estimated error. Above 5 % the warning gives it, with the number of load factors to use; otherwise there is no warning. The saved arrays stay
+  those of the given steps, bit for bit;
+- or double the `load_factors` yourself and compare.
+
+When most of the yielding comes at one load, halving the steps does not divide it and the two paths agree though both are wrong. The check sees that the turn within the step
+has not fallen (by at least a quarter) and keeps the warning. `accept` acknowledges it. The summary's `load_step_error` has `checked`, the estimated
+errors `displacement` and `reaction` (null without the check), `largest_step_rotation` in radians, its `limit` and its `load_factor`.
+
+Registered on 2026-12-24 before the sample below was solved. 600 new random documents: 300 blocks and bars pressed, pulled, sheared, bent and twisted, 300 pressed
+blocks, linear and ten-node tetrahedra, 1 to 20 factors, hardening modulus 0 to 0.1 E. The truth is the same path with 8 times as many steps, at least 80; the error
+is that of the displacements or of the reactions at the end, whichever is larger. 38 were refused, and 6 whose finer path stopped were all told. Of the 556 others, 392 had an uneven strain:
+
+| | Criterion | Measured |
+|---|---|---|
+| G1 | more than 10 % off: told in ≥ 95 % | **registered, not met**: 54 of 58 (93 %) |
+| G2 | more than 5 % off: told in ≥ 90 % | 105 of 115 (91 %) |
+| G3 | right within 2 %: told in ≤ 20 % | 15 of 196 (8 %) |
+| G4 | an even strain (smooth plates): never told | 0 of 164 |
+| G5 | with `load_step_check`: told in ≥ 95 % above 10 %, ≥ 85 % above 5 % | 57 of 58 (98 %), 112 of 115 (97 %) |
+| G6 | with it, right within 2 %: told in ≤ 2 % | 1 of 196 (0.5 %) |
+| G7 | time of the warning, middle case: ≤ 5 % of the solve | 0.3 % |
+| G8 | saved arrays unchanged, with the check too | the same bits |
+
+- **The four paths that G1 missed had increments halved by the solver**, with a hardening modulus of 0.002 E or less, and were 46 to 125 % off with turns of 2.3 to 4.9 degrees. **When `load_factor` of the
+  result has more entries than you gave, set `load_step_check`.** A rule for them would be made after the result, so it needs a sample of its own; there is none yet.
+- The one path that the check missed was a block pressed by a force, 90 % off where 7 and 14 steps differ by 1.6 %: more steps lead to another shape.
+- An even strain can turn uneven by itself: one bar of 0.002 E, pulled by 64 % between smooth plates, necked with finer steps. The warning did not see it, the check did.
+
+The shipped examples get no warning, and rightly: the bar's largest turn is 0 and twice the steps change it by less than 1e-11; the cavity block's is 0.8 degrees, and twice
+the steps change its displacements by 0.15 % and its reactions by 0.13 %.
+
 ## Results
 
 `mechanics.finite_strain_plasticity3d-result-v1`, layout `finite-strain-plasticity3d-p2-node-tet-regions-v1`
@@ -196,7 +235,7 @@ is J̄ times `stress`, and the elastic left Cauchy–Green tensor follows from F
 saved. The summary adds `complete` (and `stopped`), `load_factors`, `element_order`, `mean_dilatation`,
 `curved_cavities`, `hardening_taken_as_zero`, `maximum_equivalent_plastic_strain` with its tetrahedron and region,
 `minimum_volume_ratio` with its tetrahedron, `maximum_volume_ratio`, `yielded_tetrahedra`,
-`reaction_force_by_support` at the end, `p1_locking` or `mean_dilatation_softness` when that warning fired, and `steps`: per converged factor its
+`reaction_force_by_support` at the end, `p1_locking` or `mean_dilatation_softness` when that warning fired, `load_step_error` with `W-LOAD-STEPS` or `load_step_check`, and `steps`: per converged factor its
 value, the Newton updates, the largest equivalent plastic strain, the smallest det F and the reaction by name. The reaction of a fixed bolt hole is not the force of its bolt: see [the force in the bolts of a bracket](mechanics_connections3d.md#the-force-in-the-bolts-of-a-bracket).
 
 **`force_displacement.csv`**: a header row, then one row per converged factor: the load factor and, for every
@@ -236,8 +275,8 @@ non-uniform fields.
 ## Limitations
 
 - The engine's limits apply ([finite-strain J2 plasticity](../galerkin/finite_strain_plasticity3d.md)): linear
-  isotropic hardening only, no kinematic hardening, rate or temperature dependence; with perfect plasticity the
-  results depend on how the load path is divided, so compare at a stated factor sequence.
+  isotropic hardening only, no kinematic hardening, rate or temperature dependence; the
+  results depend on how the load path is divided, most with perfect plasticity ([the load-step warning](#the-load-step-warning)).
 - Size: the mesh bounds of `mechanics.plasticity3d` (100,000 displacement unknowns at order 1, 76,000 at order 2)
   and a history bound, load factors × (6 × nodes + 2 × tetrahedra) ≤ 5 × 10⁷ values (`E-MESH-COUNT` at
   `physics.<name>.load_factors`). At order 1 and 100,000 unknowns (33,333 nodes, about 200,000 tetrahedra) that

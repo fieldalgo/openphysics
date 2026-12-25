@@ -101,7 +101,7 @@ Two criteria were registered before this sample. With the paths of the reviews, 
 The second solve took
 47 % of the time of the first in the middle of the checked paths, and 12 % of the time of all 793 plastic ones, against 3 % when paths of two and three steps went without it.
 
-`mechanics.finite_strain_plasticity3d` is not checked.
+`mechanics.finite_strain_plasticity3d` has [a warning and a check of its own](../simcase/mechanics_finite_plasticity3d.md#the-load-step-warning) under the same code.
 
 ## Limits
 
