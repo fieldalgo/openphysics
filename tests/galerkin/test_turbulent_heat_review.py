@@ -335,3 +335,4 @@ def test_above_its_unusable_y_plus_the_warning_says_the_flux_is_not_usable(turbu
     monkeypatch.setattr(th, "WALL_Y_PLUS_UNUSABLE", 1.01 * r.largest_wall_y_plus)       # just above this flow's
     _r, said = _y_plus_message(turbulent_plate)
     assert "may lose accuracy" in said and "is not usable" not in said
+    assert "heated channel" in said and "flat plate" in said            # review: the plate's 4 to 7 % quoted too
