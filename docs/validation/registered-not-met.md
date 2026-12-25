@@ -1698,6 +1698,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "As first run, the error helper evaluated the order-2 basis at points in sorted-vertex order but placed the physical points in the original vertex order."
   - **Next action:** not documented
   - **Impact:** Driven 3D time-harmonic electric field: not established: "(a), (b) E L2 and curl relative errors; Threshold (last order, m = 4 → 8): 2 ± 0.3"
+- **Item** ([Ports of different size](../packages/galerkin/maxwell3d.md#ports-of-different-size)): - The lost power at a step should stay at or below 1e-3. **Registered, not met:** 1.04e-3 in the first case. The port takes in the decaying modes of the step: on 2.5 mm elements 9.0e-4 is left with ports 20 mm away and 7e-5 with ports 30 mm away.
+  - **Cause:** "The port takes in the decaying modes of the step"
+  - **Next action:** not documented
+  - **Impact:** Driven 3D time-harmonic electric field: not established: "The lost power at a step should stay at or below 1e-3."
 - **Item** ([Frequency sweeps by model reduction](../packages/galerkin/maxwell3d.md#frequency-sweeps-by-model-reduction)): Criterion: lossless coax C1: \|1 − Σ\|S\|²\|; Threshold: 1e-8; Result: **registered, not met**: 1.2e-5, the same value as the direct solve and the independent scikit-fem sweep
   - **Cause:** "the discrete model does not conserve the projected power exactly, so the registered criterion assumed an identity that does not hold"
   - **Next action:** not documented
