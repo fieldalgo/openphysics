@@ -33,7 +33,7 @@ import numpy as np
 import scipy.sparse as sp
 
 from ._mechanics_kernels import lame as _lame
-from .phase_field_fracture2d import (ENERGY_CHECK_ROUNDING, PhaseFieldBody, PhaseFieldConvergenceError,
+from .phase_field_fracture2d import (ENERGY_CHECK_ROUNDING, PIECE_DAMAGE, PhaseFieldBody, PhaseFieldConvergenceError,
                                      PhaseFieldFracture2DResult, energy_density, positive_scalar, solve_displacement,
                                      spd_solve, staggered_solve)
 from ._public import refuse_text
@@ -54,6 +54,16 @@ NEWTON_LIMIT = 200
 #: a triangle yields when its trial function is positive beyond this many machine epsilons of its size
 #: (the convention of galerkin.plasticity3d)
 YIELD_ROUNDING = 64
+#: the band checks where the broken band has flowed (p > 0 over more than FLOWED_SHARE of the area of its fully
+#: broken triangles, those whose three nodes reach PIECE_DAMAGE): b(d) = 0 there, so the whole deviator flows and
+#: the elastic strain the contact check reads keeps little of the contact (contact share 0.0087 to 0.019 on cracks
+#: pressed shut, against the limit 0.01). The strain trace does not flow: the piece is also pressed shut when
+#: tr(eps) < 0 over more than PRESSED_SHARE of that area and its contact share is above PRESSED_CONTACT. Measured
+#: on 32 x 32 plates (docs/packages/galerkin/phase_field_ductile2d.md): 0.76 to 1 on the pressed pieces, at most
+#: 0.41 on the opened or unloaded ones
+FLOWED_SHARE = 0.5
+PRESSED_SHARE = 0.5
+PRESSED_CONTACT = 1e-3
 _EPS = np.finfo(float).eps
 _ROOT_2_3 = np.sqrt(2.0 / 3.0)
 _VOL = np.array([[1.0, 1.0, 0.0], [1.0, 1.0, 0.0], [0.0, 0.0, 0.0]])
@@ -299,6 +309,24 @@ class _DuctileBody(PhaseFieldBody):
     def adopt(self, other):
         """The band-locking reference starts from the accepted plastic state of the body it is compared with."""
         self.eps_p, self.p_acc = other.eps_p, other.p_acc
+
+    def pressed_piece(self, d, u, state, triangles, contact):
+        """A piece whose fully broken triangles (all three nodes at PIECE_DAMAGE or above) have flowed (p > 0 over
+        more than FLOWED_SHARE of their area): (pressure share, pressed), the pressure share the area share of those
+        triangles with tr(eps) < 0 (the in-plane trace: eps_zz = 0, and eps_p is deviatoric, so it is the elastic
+        trace too), pressed when it is above PRESSED_SHARE and the contact share above PRESSED_CONTACT. None
+        otherwise (no plasticity, no fully broken triangle, or not flowed): the contact share alone decides."""
+        if self.yield_stress is None:
+            return None
+        core = triangles[(d[self.t[triangles]] >= PIECE_DAMAGE).all(axis=1)]
+        if not len(core):
+            return None
+        area = self.area[core]
+        if float(area @ (state["p"][core] > 0)) <= FLOWED_SHARE * float(area.sum()):
+            return None
+        strain = np.einsum("tij,tj->ti", self.b[core], u[self.dofs[core]])
+        share = float(area @ (strain[:, 0] + strain[:, 1] < 0)) / float(area.sum())
+        return share, bool(share > PRESSED_SHARE and contact > PRESSED_CONTACT)
 
     def commit(self, state):
         grown = state["p"] - self.p_acc

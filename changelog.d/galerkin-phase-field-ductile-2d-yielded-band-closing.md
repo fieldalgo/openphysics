@@ -1,0 +1,9 @@
+# Fixed
+
+## English
+
+- `galerkin`: the phase-field brittle–ductile engine reports a crack pressed shut in a yielded band. In a fully broken band b(d) = 0, the whole deviator flows into the plastic strain, and the closing check of the brittle engine, which reads the elastic strain, lost the contact: on a 1 mm plate an edge crack pressed shut (314 kN/m against the uncracked 490) was reported open ("the reaction is too large"), and a through crack (208 kN/m) gave no warning. Where the band has flowed, a piece is now also pressed shut when the strain trace, which does not flow, is negative over more than half of its fully broken triangles (and its contact share is above 1e-3): it warns `PhaseFieldCrackClosureWarning` and is not compared with split "none". Measured on 18 pressed, opened and unloaded cases (edge, through, inner and slanted cracks, a crack pressed then opened): 0.76 or more on every pressed piece, 0.41 or less on every open one. New tests see the pressed cracks, the band-locking reference's plastic start and the elastic strain the check reads. The arrays are unchanged, and the 2D brittle engine's results are bit-identical. [Brittle–ductile phase-field fracture](docs/packages/galerkin/phase_field_ductile2d.md#the-band-checks-of-a-yielded-band).
+
+## 한국어
+
+- `galerkin`: 상장 취성–연성 엔진이 항복한 띠에서 눌려 닫힌 균열을 보고합니다. 완전히 부서진 띠에서는 b(d) = 0이라 편차 전체가 소성 변형률로 흐르고, 탄성 변형률을 읽는 취성 엔진의 닫힘 검사가 접촉을 놓쳤습니다: 1 mm 판에서 눌려 닫힌 가장자리 균열(균열 없는 판 490 대 314 kN/m)은 열린 것으로("반력이 너무 큼") 보고되었고, 관통 균열(208 kN/m)은 경고가 없었습니다. 이제 띠가 흐른 곳에서는, 흐르지 않는 변형률 대각합이 완전히 부서진 삼각형 넓이의 절반 넘게에서 음수인(접촉 비율이 1e-3을 넘는) 조각도 눌려 닫힌 것으로 보아 `PhaseFieldCrackClosureWarning`을 내고 분할 "none"과 비교하지 않습니다. 누르고, 열고, 하중을 뺀 18가지 경우(가장자리, 관통, 안쪽, 기울어진 균열, 누른 뒤 연 균열)에서 쟀습니다: 눌린 조각마다 0.76 이상, 열린 조각마다 0.41 이하. 새 시험이 눌린 균열, 띠 잠김 기준의 소성 시작, 검사가 읽는 탄성 변형률을 봅니다. 배열은 바뀌지 않고, 2D 취성 엔진의 결과는 비트까지 같습니다. [상장 취성–연성 파괴](packages/galerkin/phase_field_ductile2d.md#항복한-띠의-띠-검사).
