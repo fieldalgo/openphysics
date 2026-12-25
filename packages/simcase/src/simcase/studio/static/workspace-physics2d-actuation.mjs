@@ -102,7 +102,9 @@ const TAUGHT=['title','type','voltages','travel','modes','gap','shape','element_
 const SHELL_KEYS=['warnings','warning_at','run_elsewhere','run_refused_edited','flat_part','estimate_triangles','view_help_scalar','run_left','still_running','no_answer','no_value','group','curve_help','curve_stable','curve_unstable',
  'field','probe','outside','values','stale','current','no_run','cancelled','running','open_example','open_file','open_session','save_session','problem_types','page_scope','zoom_in','zoom_out','zoom_reset',
  // the cut line every 2D page has, and the click that draws it
- 'cut_title','cut_from','cut_to','cut_draw','cut_clear','cut_click','cut_csv','cut_none','cut_help','click_mode','click_probe'];
+ 'cut_title','cut_from','cut_to','cut_draw','cut_clear','cut_click','cut_csv','cut_none','cut_help','click_mode','click_probe',
+ // two runs compared
+ 'compare_title','compare_with','compare_off','compare_mesh_positions','compare_show','compare_values','compare_boundaries','compare_diff','compare_percent'];
 const pick=(keys,o)=>Object.fromEntries(keys.map(k=>[k,o[k]]));
 addWords(pick(TAUGHT,STRINGS.en),pick(TAUGHT,STRINGS.ko),'physics2d');addWords(pick(SHELL_KEYS,SHELL.en),pick(SHELL_KEYS,SHELL.ko),'physics2d');
 
