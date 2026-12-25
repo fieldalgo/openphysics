@@ -1,7 +1,8 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""What Studio shows of a second-order record read at the nodes (cad_document_v16.md section 15.5), on the server's
-own records: two bonded bars of two steels at order 2 (the nodal reading) and the same record as it was written before it.
+"""What Studio shows of a second-order record read at the nodes (cad_document_v16.md sections 15.5 and 26), on the server's
+own records: two bonded bars of two steels at order 2 (the nodal reading), the same record as it was written before it, and
+a clamped strip whose largest stress stands at its held face.
 
 - Hiding a body changes no colour of the others: a body's surface built alone takes each vertex's own body's row, the same
   value to the bit as with both bodies shown.
@@ -9,6 +10,8 @@ own records: two bonded bars of two steels at order 2 (the nodal reading) and th
   record and for one body shown.
 - The stress maps are named "(read at the nodes)"; the note says the colours are read at the nodes and no gap is explained.
 - A run read at the nodes against one that is not compares the von Mises by element means, and says so.
+- The held-edge line names the support where the table's largest stands; a record without the key, or whose key names
+  only another body, says nothing.
 
 Needs the CAD worker and the compiled mesher (skipped without them, which is not a pass) and Node.
 """
@@ -19,15 +22,16 @@ from pathlib import Path
 import pytest
 
 from simcase.studio import cad_study
-from test_studio_cad_bonded_stress import native  # noqa: F401
-from test_studio_cad_nodal_stress import older, two_bars
+from test_studio_cad_bonded_stress import face, native  # noqa: F401
+from test_studio_cad_held_edge_maxima import strip
+from test_studio_cad_nodal_stress import older, solve, two_bars
 
 STATIC = Path(cad_study.__file__).parent / "static"
 
 SCRIPT = r"""
 import fs from 'node:fs';
 const [file, base] = process.argv.slice(-2);
-const {new: r, older: o} = JSON.parse(fs.readFileSync(file, 'utf8'));
+const {new: r, older: o, strip: s} = JSON.parse(fs.readFileSync(file, 'utf8'));
 const B = await import(base + 'workspace-cad-body-surface.mjs'), S = await import(base + 'workspace-cad-structure-results.mjs');
 const E = await import(base + 'workspace-cad-element-order.mjs'), C = await import(base + 'workspace-cad-compare.mjs');
 const f32 = t => new Float32Array(Uint8Array.from(atob(t), c => c.charCodeAt(0)).buffer);
@@ -66,14 +70,23 @@ out.mixed = [C.mixedReading(o, r), C.mixedReading(r, r)];
 const d = C.differenceSurface(o, r, 'von_mises'), same = C.differenceSurface(r, r, 'von_mises');
 out.difference = d ? Math.abs(d.temperature_max.value) : null;
 out.same = same ? f32(same.temperature).every(x => x === 0) : null;
+// the held edge
+out.held = S.heldEdgeText(s);
+const {held_edge_maxima: _, ...bare} = r;
+out.held_none = S.heldEdgeText(bare);
+// a key that names only a body other than the one with the table's largest says nothing either
+const low = Object.entries(r.values.bodies).sort((x, y) => x[1].max_von_mises_nodal_pa - y[1].max_von_mises_nodal_pa)[0][0];
+out.held_other = S.heldEdgeText({...r, held_edge_maxima: {bodies: {[low]: {conditions: ['bc1']}}}});
 console.log(JSON.stringify(out));
 """
 
 
 def test_the_screen_of_a_record_read_at_the_nodes(native, tmp_path):
     record = two_bars(2)
+    held = solve(strip(2, [dict(kind="fixed", faces=[face(0, "da")])]), 3.0)
+    assert held["held_edge_maxima"] == dict(bodies=dict(body3=dict(conditions=["bc70"])))
     source = tmp_path / "records.json"
-    source.write_text(json.dumps({"new": record, "older": older(record)}))
+    source.write_text(json.dumps({"new": record, "older": older(record), "strip": held}))
     try:
         done = subprocess.run(["node", "--input-type=module", "-e", SCRIPT, str(source), STATIC.as_uri() + "/"],
                               capture_output=True, text=True, timeout=120)
@@ -91,3 +104,9 @@ def test_the_screen_of_a_record_read_at_the_nodes(native, tmp_path):
     assert got["note"] and got["older_note"] and got["gap"] is None
     assert got["mixed"] == [True, False]
     assert got["difference"] is not None and got["difference"] > 0 and got["same"] is True
+    assert got["held"] == {
+        "en": "The largest stress is on the edge of a held face (bc70). The value there may not settle on one number as the "
+              "mesh is refined, so look at the stress away from it as well.",
+        "ko": "가장 큰 응력이 고정한 면(bc70)의 가장자리에 있습니다. 이곳의 값은 메시를 줄여도 한 값에 모이지 않을 수 있으니, "
+              "떨어진 곳의 응력도 함께 보세요."}
+    assert got["held_none"] is None and got["held_other"] is None
