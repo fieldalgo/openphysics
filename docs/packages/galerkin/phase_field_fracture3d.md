@@ -34,7 +34,7 @@ the rounding floor of the force, which counts the stresses and |B| |u − ū_e| 
 converges, and a thin element is not held to more digits than its strain carries.
 
 The displacement systems:
-- **direct** (SuperLU, symmetric ordering) up to `DIRECT_LIMIT` = 60,000 free displacement unknowns (`"auto"`),
+- **direct** (SuperLU, symmetric ordering and mode, the diagonal as the pivots) up to `DIRECT_LIMIT` = 60,000 free displacement unknowns (`"auto"`),
   refused above `DIRECT_FORCED_LIMIT` = 120,000 when forced (`linear_solver="direct"`);
 - **AMG-CG** above it (`"auto"`) or when asked (`"amg-cg"`): conjugate gradients with galerkin's smoothed-aggregation
   AMG for elasticity (rigid-body modes, PyAMG, `galerkin[amg]`), run to the Newton tolerance of the step and

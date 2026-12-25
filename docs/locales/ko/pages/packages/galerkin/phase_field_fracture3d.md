@@ -31,7 +31,7 @@ E(u, d) = ∫ [g(d) ψ⁺(ε) + ψ⁻(ε)] dV + (Gc/c_w) ∫ [w(d)/l + l |∇d|�
 요구하지 않습니다.
 
 변위 연립방정식:
-- **직접**(SuperLU, 대칭 순서): 자유 변위 미지수 `DIRECT_LIMIT` = 60,000까지(`"auto"`), 강제(`linear_solver="direct"`)하면
+- **직접**(SuperLU, 대칭 순서와 대칭 모드, 대각 원소가 피벗): 자유 변위 미지수 `DIRECT_LIMIT` = 60,000까지(`"auto"`), 강제(`linear_solver="direct"`)하면
   `DIRECT_FORCED_LIMIT` = 120,000을 넘을 때 거부;
 - **AMG-CG**: 그 위(`"auto"`) 또는 요청할 때(`"amg-cg"`). galerkin의 탄성용 smoothed-aggregation AMG(강체 모드, PyAMG,
   `galerkin[amg]`)로 전처리한 켤레 기울기를 단계의 Newton 허용값까지 풀고, 역오차 ‖Kx − b‖ ≤ 1e-12 (‖K‖ ‖x‖ + ‖b‖)
