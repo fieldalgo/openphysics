@@ -173,6 +173,25 @@ stretched × 5.4 and × 10.8 (y⁺ 6 to 11) are the ones that agree with the mar
 s 1.208–1.212); × 2.7 lies between (c_f +1.4 %, s 1.231). At × 21.6
 (y⁺ 21) the wall is no longer resolved: c_f is 6.5 % above the marching value and s is 1.094.
 
+### Plates not run before (2026-12-24)
+
+The near-wall treatment (the resolved wall, P2, the SUPG parameter of conjugate heat, Pr_t constant, St read as the
+wall flux integrated over the 4 plate edges nearest a station) was registered before these runs and judged on two
+plates the earlier checks had not used. The references were an independent boundary-layer marching solution of the
+same model (its grid changes ≤ 0.12 %) and Lienhard. The first spacing was scaled so that the first vertex lies at
+y⁺ ≈ 0.8 on level 2 and 0.37 on level 3.
+
+- ν = 1e-6 (Re_L = 2e6), level 3, every criterion met:
+  - St against Lienhard −0.4, +0.4, +2.4 % at x = 0.97, 1.5, 1.9, and −3.9 % at x = 0.5, recorded only;
+  - s = 2 St / c_f against the marching solution within −0.70 to +0.45 % at Pr 0.71 and 7 with Pr_t 0.85 and
+    0.9, each nearer its own Pr_t;
+  - St(0.97) changes by +2.1 %, then −0.8 %, over three levels;
+  - T⁺ = Pr y⁺ within 0.2 %; heat balance 1e-12.
+  - c_f lies 0.5 to 0.9 % above the marching solution. P1, not the chosen treatment, puts s 5.8 to 8.5 % off.
+- ν = 5e-8 (Re_L = 4e7): not judged. On the finest mesh the RANS flow did not converge (residual 7.4e-3 after
+  400 steps), and levels 1 and 2 were recorded only (level 2: St +4 to +9 % against Lienhard, where the
+  marching solution is +5 to +7 %; s within −1.4 to +2.1 %).
+
 ### Channel
 
 C2, the fully developed channel against Gnielinski within ±20 %, is a study run that has not yet been run. A 1D SA
