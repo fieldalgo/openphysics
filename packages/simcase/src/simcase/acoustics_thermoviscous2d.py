@@ -493,7 +493,7 @@ def _check_plane_ends(doc, result, path):
             j = near[int(np.argmax(uneven[near]))]
             _note(doc, "W-TRANSMISSION-END", f"{path}.transmission.{end}",
                   f"at {f[j]:.6g} Hz{'' if len(near) == 1 else f' and {len(near) - 1} more of the frequencies'} the sound at {name!r} is not a plane wave: its uneven part is "
-                  f"{100 * uneven[j]:.2g} % of the arriving wave, sound of another shape, from the duct's cut-on or from an obstacle close by, that has not died out on its way. transmission_loss may be off by some per cent of the "
+                  f"{100 * uneven[j]:.0f} % of the arriving wave, sound of another shape, from the duct's cut-on or from an obstacle close by, that has not died out on its way. transmission_loss may be off by some per cent of the "
                   f"power or more{also}. Lengthen the duct on that side, by a width of it or more, or stay further below its cut-on")
 
 
