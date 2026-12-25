@@ -256,6 +256,10 @@ text instead of applying it (next paragraph). The app's own
 Save of the project does not hold these pages, except 3D frames, whose Save is its Save session. Before this rule,
 Run used the old value and the page said *Run 1 matches the model*. On 2D physics and 3D frames, another example, problem type, document or session over a
 model edited since it opened, or one with runs, asks first: *Opening another model replaces …. Open it?*; Cancel keeps it.
+After OK, the page keeps the model it replaced, with its document and runs, and offers **Bring back <title>**. That
+puts it back as it was: still counted as edited, its runs under their numbers. The model shown is asked about and kept
+in turn. Only the model last replaced is kept, and an edit of the model shown drops it.
+`tools/studio_browser/replace_undo_browser.mjs` checks this on both pages (its three rows failed before the change).
 
 **On the 3D model page** most fields are written as they are left. The ones with a button of their own are not: the study
 times, the source time window, the body force, the initial velocity and displacement, the material axes and their turn, and

@@ -219,7 +219,10 @@ runs) and Heated silicon waveguide (1 run) have runs in no file. Save project fi
 적용하지 않고 이름을 알려 줍니다(다음 문단). 앱 자체의 프로젝트 Save는 이 화면들을 담지 않습니다. 단 3D
 frames는 그 Save가 Save session입니다. 이 규칙 전에는 Run이 옛 값을 쓰고 *Run 1 matches the model*이라고 했습니다. 2D physics와 3D frames에서는 연 뒤에 고쳤거나 실행이 있는 모델
 위에 다른 예제, 문제 유형, 문서, 세션을 열면 먼저 묻습니다(*Opening another model replaces …. Open it?*). Cancel은 그대로
-둡니다.
+둡니다. OK 뒤에는 바뀐 모델을 문서와 실행째 남겨 두고 **<제목> 되살리기**를 보입니다. 누르면 그대로 돌아옵니다. 여전히 고친
+것으로 세고, 실행은 같은 번호입니다. 보이던 모델은 다시 묻고 같은 식으로 남겨 둡니다. 마지막으로 바뀐 모델 하나만 남기며,
+보이는 모델을 고치면 버립니다.
+`tools/studio_browser/replace_undo_browser.mjs`가 두 화면에서 검사합니다(세 행은 바꾸기 전에 실패했습니다).
 
 **3D 모델 화면**의 칸은 대부분 떠날 때 바로 쓰입니다. 제 단추가 있는 칸은 그렇지 않습니다. 해석 시각, 원천의 시간 창, 체적력, 초기
 속도와 초기 변위, 재료 축과 그 회전, 습기 모델의 온도와 저장 시각입니다. 이런 칸에 적용하지 않은 글이 있으면 **Run**, **Save**,

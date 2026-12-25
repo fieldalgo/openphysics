@@ -190,7 +190,7 @@ export function createPhysics2dView(ctx){
  let numbers=[],runCount=0;
  const keeper=acceptanceKeeper(),written=()=>keeper.written(doc);      // doc has plain values; written() is what leaves the page
  let visible=false,doc=null,model=null,title='',examples=null,records=[],viewed=null,field=null,running=null,message='',refusal=null,checked=null,
-  selection='type',probe='',showArrows=true,showMesh=null,clickMode='probe',seeds=[],lines=[],cutEnds=null,cutStart=null,compareNumber=null,showDifference=false,zoom=1,center=null,resize=null,instant=null,colourRange='all',historyFrom=null,hiddenIsolines=new Set(),openHistories=new Set(),group=0,point=null,
+  selection='type',probe='',showArrows=true,showMesh=null,clickMode='probe',seeds=[],lines=[],cutEnds=null,cutStart=null,replaced=null,compareNumber=null,showDifference=false,zoom=1,center=null,resize=null,instant=null,colourRange='all',historyFrom=null,hiddenIsolines=new Set(),openHistories=new Set(),group=0,point=null,
   asking=false,   // S9: the cost confirmation is showing
   leaving=Promise.resolve(),   // settles once the server has ended the run open() left behind; a new run waits for it (one run at a time)
   deform={whole:null,s:null},   // S10: the deformation scale the reader set, for the record it was set on
@@ -227,14 +227,26 @@ export function createPhysics2dView(ctx){
  /** Asked before another model takes the place of this one when it was edited since it opened or holds runs: false keeps
   * it (as File › Open asks before a project replaces the tab's models). */
  function mayReplace(){
-  if(!doc||!work.any())return true;          // a session file has the document and its runs
+  // a model with nothing to lose is not kept; the one kept before goes too (only the model last replaced comes back)
+  if(!doc||!work.any()){replaced=null;return true;}          // a session file has the document and its runs
   const edited=canonicalJson(doc)!==openedText,n=work.runs();
   // text typed and not applied counts too (what is shown is what is used): on the settings shown or on a row left
   const typed=typedNow();
-  if(!edited&&!n&&!typed)return true;
+  if(!edited&&!n&&!typed){replaced=null;return true;}
   const what=n?words(edited?'replace_runs_edits':'replace_runs',{n}):edited?W.replace_edits:W.replace_typed;
-  if(globalThis.confirm(words('replace_model',{title,what})))return true;
+  if(globalThis.confirm(words('replace_model',{title,what}))){
+   replaced={doc:JSON.parse(JSON.stringify(written())),openedText,title,records:records.slice(),numbers:numbers.slice(),runCount,work:work.keep()};return true;}
   say(words('replace_kept',{title}));render();return false;
+ }
+ /** A3: the model the last replace took away, with its document (still counted as edited, if it was) and its runs, none
+  * of them counted as held by a file that did not hold them; it replaces the shown one, which is asked about and kept
+  * in turn as any replace. */
+ function bringBack(){
+  const k=replaced;if(!k)return;
+  if(!mayReplace())return;
+  if(replaced===k)replaced=null;
+  open(k.doc,{asTitle:k.title,runs:k.records});numbers=k.numbers.slice();runCount=k.runCount;openedText=k.openedText;work.restore(k.work);
+  say(words('brought_back',{title:k.title}));render();
  }
  function open(next,{asTitle=null,runs=[],recovered=false}={}){
   // the same text again (its session saved and opened here) keeps the time or sweep index; another model does not
@@ -249,7 +261,7 @@ export function createPhysics2dView(ctx){
   return left;
  }
  function edit(fn,announce=''){
-  try{const next=keeper.edited(fn,doc);adapterFor(next);doc=next;message=[announce,keeper.dropped()].filter(Boolean).join(' ');check();}
+  try{const next=keeper.edited(fn,doc);adapterFor(next);doc=next;message=[announce,keeper.dropped()].filter(Boolean).join(' ');replaced=null;check();}   // an edit: the model replaced before stays gone
   catch(e){editFailures++;say(e.message,'error');render();}
  }
  const record=()=>viewed===null?null:records[viewed];
@@ -608,6 +620,7 @@ export function createPhysics2dView(ctx){
   if(running)html+=`<p role="status" data-p2d-running>${esc(W.running)}</p>`;
   if(asking&&!running)html+=`<div class="p2d-confirm" role="alertdialog" aria-labelledby="p2d-confirm-text" data-p2d-confirm><p id="p2d-confirm-text">${esc(words('confirm_run',{seconds:sig(checked?.estimated_seconds??0,2)}))}</p>`+
    `<button type="button" data-p2d-confirm-run>${esc(W.confirm_yes)}</button> <button type="button" data-p2d-confirm-no>${esc(W.confirm_no)}</button></div>`;
+  if(replaced&&doc)html+=`<p class="note" role="status" data-replace-note>${esc(words('replaced_note',{title:replaced.title}))} <button type="button" data-replace-back>${esc(words('replace_back',{title:replaced.title}))}</button></p>`;
   if(doc)html+=`<p class="note" data-p2d-scope>${esc(words('page_scope',{types:typesOf().join(', ')}))}</p>`;
   if(rec)html+=results(rec);else if(doc)html+=`<p class="note">${esc(W.no_run)}</p>`;
   host.innerHTML=html;
@@ -622,6 +635,7 @@ export function createPhysics2dView(ctx){
   host.querySelector('[data-p2d-confirm]')?.addEventListener('keydown',ev=>{if(ev.key==='Escape'){ev.preventDefault();decline();}});
   if(asking)requestAnimationFrame(()=>$('canvas').querySelector('[data-p2d-confirm-run]')?.focus());
   host.querySelector('[data-p2d-cancel]')?.addEventListener('click',()=>cancel());
+  host.querySelector('[data-replace-back]')?.addEventListener('click',()=>bringBack());
   host.querySelector('[data-p2d-save]')?.addEventListener('click',()=>saveSession());
   if(!rec)return;
   host.querySelector('[data-p2d-time]')?.addEventListener('input',ev=>{showInstant(Number(ev.target.value));
