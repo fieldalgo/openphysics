@@ -30,6 +30,10 @@ ONSET_RAYLEIGH = 1708.0           # onset of an unbounded layer between rigid pl
 START = "mean"                    # Newton's start: "mean" (prescribed mean per component) or "conduction"
 REST_PECLET = 1.0                 # ... with max|u| L / alpha below this is warned (the rest state is usually unstable)
 INTERFACE = "interface"
+#: the steady engines' relative_energy_balance has a scale of at least eps * sum(|A| |T|) over the heat rows over
+#: this: a balance whose every term is rounding (a closed cavity at one temperature, heat rates about 1e-27 W/m) reads
+#: at most this, as galerkin.transient_buoyant_flow's HEAT_DEFECT
+BALANCE_ROUNDING = 1e-3
 
 
 # -- inputs ----------------------------------------------------------------------------------

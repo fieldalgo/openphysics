@@ -1138,6 +1138,8 @@ def _result(system, u, pressure, unknowns, temperature, history, path, steps_lim
         np.sum(np.abs(heat.outward_convective_heat_rate_per_depth))) / 2
     terms = [gen, reaction, flux, conv, outflow, float(np.sum(np.abs(heat.reaction_heat_rate_per_depth))) / 2,
              gross_conv]
+    # and the heat rows' rounding (BALANCE_ROUNDING): water or air at one temperature has every term at rounding
+    terms.append(np.finfo(float).eps * system.heat_absolute / _common.BALANCE_ROUNDING)
     balance = abs(gen + reaction - flux - conv - outflow) / max(max(abs(x) for x in terms), np.finfo(float).tiny)
     # the fluid's state at its P2 dofs (the velocity's): density and Mach number
     velocity, pressure_f, velocity_edges = system.to_fluid(u, pressure)
