@@ -197,7 +197,8 @@ class Pause:
     of its first conjugate-gradient run, ``decide(norms, target)`` with the residual norms of iterations 1 to ``at``
     and the norm that run must reach. True: the iteration stops there and the system is factored (``factor`` is
     then True); anything else: it goes on from where it is, to the same iterations and bits as without the
-    question. Asked at most once; never where that run converges or stops before ``at``."""
+    question. Asked at most once per solve (``fresh()`` before each: ``RepeatedSolve.restart`` starts a new one); never
+    where that run converges or stops before ``at``."""
 
     def __init__(self, at, decide):
         if isinstance(at, bool) or not isinstance(at, (int, np.integer)) or at < 1:
@@ -205,6 +206,10 @@ class Pause:
         if not callable(decide):
             raise TypeError("a pause's decide is callable")
         self.at, self.decide, self.asked, self.factor = int(at), decide, False, False
+
+    def fresh(self):
+        """Forget the last answer: the next solve is asked anew."""
+        self.asked, self.factor = False, False
 
     def asks(self, norms, target):
         self.asked = True
@@ -517,6 +522,7 @@ class RepeatedSolve:
 
     ``pause`` (``Pause``) is asked once, in the first right-hand side's first run, before ``rescue``: answered to factor,
     that right-hand side and every later one are solved by ``direct()`` (``last["paused"]``); otherwise nothing changes.
+    After ``restart()`` it is asked again, in the next first run, and a factorization kept from before is used.
     """
 
     def __init__(self, matrix, direct, *, correction_limit, preconditioner=None, stop_early=False, cap=None, rescue=None,
@@ -634,6 +640,7 @@ class RepeatedSolve:
             if self.time_budget is not None:
                 extra["budget"] = self.time_budget
             if self.pause is not None and not self.iterations and not self.rescued:
+                self.pause.fresh()                    # asked anew after restart(): no answer carried over
                 extra["pause"] = self.pause
             x = _iterate(self.matrix, b, self.correction_limit, self.last, *options, **extra)
             self.iterations += self.last.get("iterations", 0)
