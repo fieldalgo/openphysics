@@ -30,6 +30,7 @@ Studio runs those documents. The last column links the page that holds its valid
 | Phase change (enthalpy method) | 3D | transient | nonlinear | `phase_change3d` | `thermal.phase_change3d` | no | [page](packages/galerkin/phase_change3d.md#validation) |
 | Conjugate heat transfer in a given flow | 2D | steady | linear | `conjugate_heat` | `thermal.conjugate2d` | yes | [page](packages/simcase/conjugate_heat.md#validation) |
 | Conjugate heat transfer in a given flow | 3D | steady | linear | `conjugate_heat3d` | `thermal.conjugate3d` | yes | [page](packages/simcase/conjugate_heat.md#validation) |
+| Conjugate heat transfer in a given flow | 2D | transient | linear | `transient_conjugate_heat` | Python only | no | [page](packages/galerkin/transient_conjugate_heat.md#validation) |
 | Adaptive mesh refinement for steady heat | 2D | steady | linear | `adaptive` | Python only | no | [page](packages/galerkin/adaptive2d.md#validation) |
 | Adaptive mesh refinement for steady heat | 3D | steady | linear | `adaptive3d` | Python only | no | [page](packages/galerkin/adaptive3d.md#validation) |
 | State-space model with named inputs and outputs | 3D | transient, frequency | linear | `state_space3d` | `thermal.state_space3d` | no | [page](packages/simcase/state_space3d.md#validation) |
