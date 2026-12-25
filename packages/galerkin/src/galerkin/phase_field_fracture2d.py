@@ -634,10 +634,14 @@ class _Body:
     def adopt(self, other):
         """Take the accepted state of another body of the same mesh (the band-locking reference); none here."""
 
-    def pressed_piece(self, d, u, state, triangles, contact):
-        """A second reading of whether a piece of broken triangles is pressed shut, for a band whose elastic strain
-        no longer holds its contact (the ductile engine, where the band flows plastically): None (the piece is
-        judged by its contact share alone; always, here) or (pressure share, pressed)."""
+    #: the closing warning may advise split "spectral" (an engine that refuses it, the ductile one, sets False)
+    offers_spectral = True
+
+    def pressed_piece(self, d, u, state, triangles, normal, framed):
+        """A second reading of a piece of broken triangles (`triangles`, their band normals `normal` (k, 2) and
+        whether each has one, `framed`) for a band whose elastic strain no longer holds its contact (the ductile
+        engine, where the band flows plastically): None (the piece is judged by its contact share; always, here) or
+        (net opening, pressed), which then replaces the contact share for that piece."""
         return None
 
 
@@ -902,7 +906,7 @@ def _raise_cut_off(body, d_k, fixed, load, step, s, s_done, u, d, state=None):
 
 def _band_shares(body, d, u, state, split):
     """Per connected piece of broken triangles: (closure loss share, locking share of this split, contact share, the
-    body's second reading body.pressed_piece: None or (pressure share, pressed)), the shares each over the strain
+    body's second reading body.pressed_piece: None or (net opening, pressed)), the shares each over the strain
     energy within CLOSURE_REACH * l; the contact share is the normal compression s^2 / 2M of the closed triangles.
     Locking is judged on the split's own strains only: the band of another split
     slides differently (volumetric-deviatoric shears it freely)."""
@@ -969,9 +973,10 @@ def _band_shares(body, d, u, state, split):
             continue
         mine = label == c
         shut = mine & closed
-        contact = float(area[shut] @ (s0[shut] ** 2 / (2 * m))) / around[c]
-        out.append((float(area[mine] @ lost[mine]) / around[c], float(area[mine] @ lock[mine]) / around[c], contact,
-                    body.pressed_piece(d, u, state, broken[mine], contact)))
+        out.append((float(area[mine] @ lost[mine]) / around[c], float(area[mine] @ lock[mine]) / around[c],
+                    float(area[shut] @ (s0[shut] ** 2 / (2 * m))) / around[c],
+                    body.pressed_piece(d, u, state, broken[mine], np.column_stack([nx[mine], ny[mine]]),
+                                       framed[mine])))
     return out
 
 
@@ -1222,13 +1227,20 @@ def staggered_solve(mesh, *, make_body, caller, stacklevel, youngs_modulus, pois
             largest_energy = max(largest_energy, strain_energy)
             if strain_energy > CLOSURE_FLOOR * largest_energy:
                 shares = _band_shares(body, d, u, state, split)
-                loss = max((c[0] for c in shares), default=0.0)
+                # a piece the body reads again (the ductile engine's flowed band) is judged by that reading alone;
+                # the others by their contact share
+                own = [c for c in shares if c[3] is None]
+                loss = max((c[0] for c in own), default=0.0)
                 lock = max((c[1] for c in shares), default=0.0)
+                pressed = [c[3][0] for c in shares if c[3] is not None and c[3][1]]
                 if split != "spectral" and loss >= CLOSURE_LOSS:
                     advice = ("use split='spectral' (with residual_stiffness 1e-4 if its displacement solve does not "
                               "converge); spectral is itself 5 to 27 % too stiff where a crack is open and oblique or "
                               "sheared, and that run warns then, as it does when the band locks (the faces slide): no "
-                              "split of this engine models the contact there, and the reaction is only a bound")
+                              "split of this engine models the contact there, and the reaction is only a bound"
+                              if body.offers_spectral else
+                              "no split of this engine models the contact there (split 'spectral' is not offered "
+                              "here), and the reaction is only a bound")
                     notes[PhaseFieldCrackClosureWarning].append(
                         (step, float(s), f"load factor {s:g}: the broken band is pressed shut or sheared, and split "
                                          f"{split!r} drops contact energy {loss:.3g} of the strain energy near the "
@@ -1238,19 +1250,18 @@ def staggered_solve(mesh, *, make_body, caller, stacklevel, youngs_modulus, pois
                                          + "): where it is pressed shut the reaction is too low; a band that slides "
                                          "can also trip this check, and the reaction may then be right; "
                                          f"{advice}"))
-                pressed = [c[3][0] for c in shares if c[3] is not None and c[3][1]]
-                if split != "spectral" and pressed and loss < CLOSURE_LOSS:
-                    # a band that has flowed plastically: its elastic strain keeps little of the contact, the
-                    # strain trace (which does not flow) says it is pressed shut (the ductile engine's pressed_piece)
+                elif split != "spectral" and pressed:
+                    # a band that has flowed plastically: its elastic strain keeps little of the contact; the net
+                    # opening across it, from the total strain, says it is pressed shut (the ductile pressed_piece)
                     notes[PhaseFieldCrackClosureWarning].append(
-                        (step, float(s), f"load factor {s:g}: the broken band has yielded and is pressed shut (the "
-                                         f"strain trace is negative over {max(pressed):.3g} of its fully broken area); "
+                        (step, float(s), f"load factor {s:g}: the broken band has yielded and is pressed shut (net "
+                                         f"opening across it {min(pressed):.3g} of its size, from the total strain); "
                                          f"split {split!r} "
                                          + ("keeps none of the contact" if split == "none" else
                                             "keeps only the volumetric part of the contact")
                                          + " and the plastic flow takes the rest: the reaction is too low; no split "
                                          "of this engine keeps the contact of a yielded band"))
-                contact = max((c[2] for c in shares), default=0.0)
+                contact = max((c[2] for c in own), default=0.0)
                 if reference_body is not None and shares and contact < CLOSURE_LOSS and not pressed:
                     # no crack closed: an open crack's faces carry nothing, so split "none" with the same damage is the
                     # reference; one more displacement solve, from the converged displacement
