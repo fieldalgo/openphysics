@@ -451,4 +451,4 @@ the Haswell and SkylakeX kernels; the plate runs used SkylakeX only.
 - Each Newton step factors the coupled system directly, so the cost grows quickly with the mesh. Systems of 12,000
   unknowns or more (7,000 after the first step), with enough cells across, are factored in the elimination order of
   [2D Stokes](stokes.md#formulation), at 27,300 unknowns in 0.8 s instead of 3.0 s; when such a solution leaves more than
-  `1e-10` of the terms of a block of equations, the solve goes back to partial pivoting with a `RuntimeWarning`.
+  `1e-10` of the terms of a block of equations, the solve goes back to partial pivoting, and the `galerkin` logger records it at level INFO.

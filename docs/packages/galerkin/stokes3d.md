@@ -49,7 +49,7 @@ With `"minres"` or
   the pressures, with diagonal pivots; the zero-mean pressure of an enclosed flow is imposed apart from the factor. If
   the result does not satisfy momentum and continuity (see Refusals), or its velocity is estimated to be off by more
   than `1e-10` of the largest speed, as in a very thin domain, the system is factored again with partial
-  pivoting (COLAMD), the only factor before 2026-12-24, and a `RuntimeWarning` says so. `solver="minres"` is block-preconditioned MINRES for systems whose LU does not fit in memory:
+  pivoting (COLAMD), the only factor before 2026-12-24, and the `galerkin` logger records it at level INFO. `solver="minres"` is block-preconditioned MINRES for systems whose LU does not fit in memory:
   - The preconditioner is `diag(P_v, P_p)`. `P_v` is an `L D L^T` of the viscosity-weighted scalar P2 stiffness,
     one per velocity component, factored without dropping (SuperLU with a symmetric ordering, drop tolerance 0,
     fill factor 1000, using only `L` and the diagonal of `U`). `P_p` is the lumped P1 pressure mass divided by the
@@ -75,7 +75,7 @@ Refusals:
 - more than 300,000 unknowns with the direct solve, 250,000 with `"minres"` or 1,071,949 with `"minres-amg"`;
 - a direct solve that does not satisfy momentum and continuity, each to `1e-10` of its own terms, or whose velocity is
   uncertain by more than `1e-4` of the largest speed. The solve does not depend on the units. A thin part joined to a thick one
-  and a viscosity contrast above about `1e13` can still be refused
+  and a very large viscosity contrast can still be refused
   ([Units and thin domains](stokes.md#units-and-thin-domains); measured in 2D);
 - a MINRES run whose true residual is still above `10 relative_tolerance` after 5,000 iterations, or a
   `relative_tolerance` outside (0, 1);
