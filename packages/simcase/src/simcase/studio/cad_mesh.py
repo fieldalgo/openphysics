@@ -12,6 +12,7 @@ import sys
 import threading
 import time
 from collections import OrderedDict
+from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal
 
 import numpy as np
@@ -233,7 +234,7 @@ class SizeField:
         if self._near is None:
             # faces of one size are one surface: size + d / 2 does not fall as d grows, so the least d gives the least term
             self._near = [(size, cad_near.Nearest(np.concatenate([tri for s, tri in self.faces if s == size]),
-                                             cad_replay.stop_if_cancelled))
+                                             cad_replay.stop_if_over))
                           for size in dict.fromkeys(s for s, _ in self.faces)]
         out = np.full(len(x_mm), np.inf)
         for size, nearest in self._near:
@@ -702,49 +703,135 @@ def _inside(plc, body):
     return cad_near.Inside(plc.points, np.asarray(rows, dtype=np.int64), lambda x: winding_inside(x, surface))
 
 
+#: the most cubes of ``_face_excess``'s octree taken together, and how many such blocks side by side, on up to as many threads
+CUBES_AT_ONCE = 4096
+BLOCKS_AT_ONCE = 4
+#: how many cubes it takes in all before it stops for a count past its limit: a count that ends sooner is told in full
+CUBES_PAST_LIMIT = 400_000
+
+
 def _face_excess(plc, sizes, total, limit):
-    """Each body's excess integral of (1 / size³ - 1 / s_b³) near the mesh_size faces (``estimate_tetrahedra``),
-    on an octree; stops once ``total(excess)`` passes ``limit``."""
+    """Each body's excess integral of (1 / size³ - 1 / s_b³) near the mesh_size faces (``estimate_tetrahedra``), on an
+    octree summed level by level; the levels end once ``total(excess)`` passes ``limit``.
+
+    The cubes are halved a block at a time, the first block down to its leaves before the next, so that few are held. A
+    cube that no body's surface touches lies whole inside or outside each body, and one outside them all is left out with
+    everything in it. Past the limit and CUBES_PAST_LIMIT cubes the rest is not measured: the excess is then what the
+    blocks so far give, a lower bound."""
     largest = max(sizes.body_size(b) for b in plc.bodies)
     lo = np.min([plc.measures[b]["bbox"]["min"] for b in plc.bodies], axis=0) - 1e-9
     hi = np.max([plc.measures[b]["bbox"]["max"] for b in plc.bodies], axis=0) + 1e-9
-    edge = float((hi - lo).max())
-    centres = (lo + edge / 2)[None, :]
+    edge = widest = float((hi - lo).max())
     inside_of = {b: _inside(plc, b) for b in plc.bodies}
-    excess = dict.fromkeys(plc.bodies, 0.0)
-    while len(centres):
-        half_diag = edge * math.sqrt(3) / 2
-        field = sizes.faces_at(centres)
-        near = field - half_diag / 2 < largest
-        centres = centres[near]
-        field = field[near]
-        if not len(centres):
-            break
-        floor = np.maximum(field - half_diag / 2, sizes.smallest)
-        done = edge <= floor
-        leaves, centres = centres[done], centres[~done]
-        if len(leaves):
-            # the 2 x 2 x 2 Gauss points of each leaf, which integrate the convex 1 / size³ closely
-            gauss = (np.array([[i, j, k] for i in (-1, 1) for j in (-1, 1) for k in (-1, 1)]) * (edge / (2 * math.sqrt(3))))
-            within = {b: inside_of[b](leaves) for b in plc.bodies}
-            used = np.logical_or.reduce(list(within.values()))          # only a leaf inside a body counts
-            leaves, within = leaves[used], {b: inside[used] for b, inside in within.items()}
-            s_face = sizes.faces_at((leaves[:, None, :] + gauss[None]).reshape(-1, 3)).reshape(len(leaves), 8)
-            for b in plc.bodies:
-                s_b = sizes.body_size(b)
-                active = (s_face.min(axis=1) < s_b) & within[b]
-                if not active.any():
-                    continue
-                term = (1 / np.minimum(s_face[active], s_b) ** 3 - 1 / s_b ** 3).mean(axis=1)
-                excess[b] += float(edge ** 3 * term.sum())
+    closed = all(inside.closed for inside in inside_of.values())        # else no cube is known to lie on one side
+    # each triangle once with each size: several conditions may name one face, and several faces have one reference
+    sized = np.unique(np.concatenate([np.column_stack([tri.reshape(-1, 9), np.full(len(tri), size)]) for size, tri in sizes.faces]), axis=0)
+    field_of = cad_near.Field(sized[:, :9].reshape(-1, 3, 3), sized[:, 9])
+    facets = list(dict.fromkeys(i for b in plc.bodies for i in plc.body_facets[b]))
+    surface = plc.points[np.concatenate([plc.triangles[i] for i in facets])]
+    # the triangles of each body's boundary among them
+    bounds = [np.repeat(np.isin(facets, plc.body_facets[b]), [len(plc.triangles[i]) for i in facets]) for b in plc.bodies]
+    low, high = surface.min(axis=1), surface.max(axis=1)
+    slack = 1e-9 * (float(np.abs(surface).max()) + edge)
+    corners = np.array([[i, j, k] for i in (-1, 1) for j in (-1, 1) for k in (-1, 1)])
+    levels, running, cubes = [], dict.fromkeys(plc.bodies, 0.0), 0
+
+    def every(count):
+        return cad_near.Lists(np.array([count]), np.arange(count))
+
+    def turns_at(centres, start, turns, walls):
+        """How often each body's boundary goes round each of ``centres``: as often as round ``start``, the centre of the
+        cube it is a part of, but for the triangles of that cube's ``walls`` on the way."""
+        owner = walls.owner()
+        p, q, t = start[owner], centres[owner], walls.triangle
+        on = np.flatnonzero(((np.minimum(p, q) <= high[t] + slack) & (np.maximum(p, q) >= low[t] - slack)).all(axis=1))
+        owner, t = owner[on], t[on]
+        way = cad_near.passed(p[on], q[on], [surface[t, k] for k in range(3)], slack)
+        out = np.empty_like(turns)
+        for k, b in enumerate(plc.bodies):
+            of = bounds[k][t]
+            out[:, k] = turns[:, k] - np.bincount(owner[of], way[of], len(centres))
+            unknown = np.isnan(out[:, k])
+            if unknown.any():
+                out[unknown, k] = inside_of[b].turns(centres[unknown])
+        return out
+
+    # (level, edge, centres, the faces' triangles, then of the cube each is a part of: the surface's triangles in it, its
+    # centre and how often each body's boundary goes round that, nan where not known)
+    centre = (lo + edge / 2)[None, :]
+    todo = [(0, edge, centre, every(len(field_of.size)), every(len(surface)), centre, np.full((1, len(plc.bodies)), np.nan))]
+
+    def summed():
+        """The excess of the terms so far, level by level as long as the limit is not passed."""
+        excess = dict.fromkeys(plc.bodies, 0.0)
+        for edge, terms in levels:
+            for b, parts in terms.items():
+                if parts:
+                    excess[b] += float(edge ** 3 * np.concatenate(parts).sum())
             if total(excess) > limit:
                 break
-        if len(centres) * 8 > 50_000_000:
-            raise ValueError("The mesh size field is too fine to estimate.")
-        edge /= 2
-        offsets = np.array([[i, j, k] for i in (-1, 1) for j in (-1, 1) for k in (-1, 1)]) * (edge / 2)
-        centres = (centres[:, None, :] + offsets[None]).reshape(-1, 3)
-    return excess
+        return excess
+
+    def taken(block):
+        """What a block's leaves add, (level, edge, per body a term for each), and the blocks of its other cubes' parts."""
+        level, edge, centres, faces, walls, start, turns = block
+        half_diag = edge * math.sqrt(3) / 2
+        if closed:
+            turns = turns_at(centres, start, turns, walls)
+            owner = walls.owner()
+            at = centres[owner]
+            walls = walls.where((np.maximum(low[walls.triangle] - at, at - high[walls.triangle]) <= edge / 2 + slack).all(axis=1))
+            # a cube of the smallest size is a leaf, which counts by its centre
+            left = np.flatnonzero((turns != 0).any(axis=1) | ((walls.count > 0) & (edge > sizes.smallest)))
+            centres, faces, walls, turns = centres[left], faces.of(left), walls.of(left), turns[left]
+        field, value = field_of.at(centres, faces)
+        near = field - half_diag / 2 < largest
+        done = near & (edge <= np.maximum(field - half_diag / 2, sizes.smallest))
+        terms, parted = {}, []
+        if done.any():
+            # the 2 x 2 x 2 Gauss points of each leaf, which integrate the convex 1 / size³ closely
+            gauss = corners * (edge / (2 * math.sqrt(3)))
+            leaves = np.flatnonzero(done)
+            within = np.abs(turns[leaves]) > 0.5
+            for k, b in enumerate(plc.bodies):
+                unknown = np.isnan(turns[leaves, k])
+                within[unknown, k] = inside_of[b](centres[leaves[unknown]])
+            used = within.any(axis=1)                       # only a leaf inside a body counts
+            leaves, within = leaves[used], within[used]
+            close = field_of.within(faces, field, value, edge / 2, largest).of(np.repeat(leaves, 8))
+            s_face = field_of.at((centres[leaves][:, None, :] + gauss[None]).reshape(-1, 3), close)[0].reshape(len(leaves), 8)
+            for k, b in enumerate(plc.bodies):
+                s_b = sizes.body_size(b)
+                active = (s_face.min(axis=1) < s_b) & within[:, k]
+                if active.any():
+                    terms[b] = (1 / np.minimum(s_face[active], s_b) ** 3 - 1 / s_b ** 3).mean(axis=1)
+        halved = np.repeat(np.flatnonzero(near & ~done), 8)
+        if len(halved):
+            faces = field_of.within(faces, field, value, half_diag, largest)
+            parts = centres[halved] + np.tile(corners * (edge / 4), (len(halved) // 8, 1))
+            for at in range(0, len(halved), CUBES_AT_ONCE):
+                some = halved[at:at + CUBES_AT_ONCE]
+                parted.append((level + 1, edge / 2, parts[at:at + CUBES_AT_ONCE], faces.of(some), walls.of(some), centres[some], turns[some]))
+        return level, edge, terms, parted
+
+    with ThreadPoolExecutor(min(BLOCKS_AT_ONCE, os.cpu_count() or 1)) as threads:
+        while todo:
+            cad_replay.stop_if_over()
+            blocks, todo = todo[:-BLOCKS_AT_ONCE - 1:-1], todo[:-BLOCKS_AT_ONCE]
+            after = []
+            # read in the blocks' order, whichever ends first: the sums and the stop do not depend on the threads
+            for block, (level, edge, terms, parted) in zip(blocks, threads.map(taken, blocks)):
+                cubes += len(block[2])
+                while len(levels) <= level:
+                    levels.append((widest / 2 ** len(levels), {b: [] for b in plc.bodies}))
+                for b, term in terms.items():
+                    levels[level][1][b].append(term)
+                    running[b] += float(edge ** 3 * term.sum())
+                after += parted
+            if cubes > CUBES_PAST_LIMIT and total(running) > limit:
+                return running
+            todo += reversed(after)
+    return summed()
 
 
 def _exact_volume6(points):
@@ -1531,7 +1618,20 @@ def _share_key(counted):
     return {} if share is None else {"graded_share": round(float(share), 3)}
 
 
+def run_timeout():
+    """CAD_RUN_TIMEOUT (cad_document_v10.md section 10)."""
+    return _refused("CAD_RUN_TIMEOUT", "The study run exceeded its time limit.")
+
+
 def limits_before_meshing(prepared, solve=None, listed=None):
+    """``_limits_before_meshing``; a run that passes its time limit while its elements are counted is refused for it."""
+    try:
+        return _limits_before_meshing(prepared, solve, listed)
+    except cad_replay.OutOfTime:
+        return None, run_timeout()
+
+
+def _limits_before_meshing(prepared, solve, listed):
     """``(estimate, None)`` or ``(None, refusal)``: CAD_MESH for a PLC that cannot be estimated, then
     CAD_MESH_LIMIT ``elements`` (the expected tetrahedra against ``element_limits``' first value for ``solve``'s kinds,
     section 24) and, with ``solve`` ``(kinds, steps)`` or ``(kinds, steps, once)`` (``cad_study.solves_once``), ``memory``

@@ -362,19 +362,40 @@ def test_cancel_ends_the_runs_process_and_the_next_run_starts(client, monkeypatc
             process.wait()
 
 
+def test_the_time_limit_stops_the_count_before_meshing(client, monkeypatch):
+    """The count runs in the server, where no process limit ends it: a run went on counting past its 900 s."""
+    from simcase.studio import cad_mesh, cad_near, cad_runs
+    doc = document("plate", FIXED, dict(kind="electric"))
+    doc["conditions"] = doc["conditions"] + [dict(id="bc96", kind="mesh_size", size=0.6, faces=[START], unresolved=[])]
+    asked, some = [], cad_near.Field.at
+
+    def late(self, x, lists):
+        asked.append(len(x))
+        monkeypatch.setattr(cad_runs, "TIME_LIMIT_S", 0.0)              # the limit passes while the first cube is measured
+        return some(self, x, lists)
+    monkeypatch.setattr(cad_near.Field, "at", late)
+    final, _ = wait(client, client.post(URL, json={"doc": doc, "h_mm": 2}).json()["run"])
+    assert final["status"] == "refused" and final["code"] == "CAD_RUN_TIMEOUT", final
+    assert len(asked) == 1 and not cad_mesh._cache
+    # the same run with its time counts on and is done
+    monkeypatch.undo()
+    final, _ = wait(client, client.post(URL, json={"doc": doc, "h_mm": 2}).json()["run"])
+    assert final["status"] == "done", final
+
+
 def test_cancel_stops_the_count_before_meshing(client, monkeypatch):
     """The count of a model with sized faces runs in the server; it went on to its end after a cancel."""
     from simcase.studio import cad_mesh, cad_near, model3d_api
     doc = document("plate", FIXED, dict(kind="electric"))
     doc["conditions"] = doc["conditions"] + [dict(id="bc96", kind="mesh_size", size=0.5, faces=[START], unresolved=[])]
-    counting, go, asked, some = threading.Event(), threading.Event(), [], cad_near.Nearest._some
+    counting, go, asked, some = threading.Event(), threading.Event(), [], cad_near.Field.at
 
-    def held(self, x):
+    def held(self, x, lists):
         asked.append(len(x))
         counting.set()
         assert go.wait(60)
-        return some(self, x)
-    monkeypatch.setattr(cad_near.Nearest, "_some", held)
+        return some(self, x, lists)
+    monkeypatch.setattr(cad_near.Field, "at", held)
     run = client.post(URL, json={"doc": doc, "h_mm": 2}).json()["run"]
     try:
         assert counting.wait(60), client.get(f"{URL}/{run}").json()
