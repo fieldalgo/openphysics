@@ -186,12 +186,24 @@ this name or another.*(round 17). 저장 선택 창에서 기억한 파일은 �
 runs) and Heated silicon waveguide (1 run) have runs in no file. Save project first to keep them.*, 단추는
 **Cancel**, **Save project, then open**, **Open without saving**.
 
-**적고 적용하지 않은 글.** 전용 화면에서는 값을 그 양식의 **Apply**가 문서에 씁니다. **Run**은 양식에 적고 적용하지 않은 값을
-모두(2D physics, Plates and shells, Transient magnetics, 3D frames의 필드) 각 Apply처럼 먼저 적용하고 Messages에 그렇게
-적습니다(*Applied first: …*). 화면이 거부하는 값이 있으면 실행하지 않고(*Not run: … holds a value that is not applied and is
-refused: …*) 그 글은 필드에 남습니다. 3D 모델 화면에서는 자체 Apply가 있는 시간과 소스 창이 대신 그 이름과 함께 실행을
-멈춥니다. 양식에 적은 글은 화면을 다시 그려도(실행이 끝나거나 확인이 답할 때) 그 필드가 같은 값을 가지는 한 남습니다.
-전에는 Run이 옛 값을 쓰고 *Run 1 matches the model*이라고 했습니다. 2D physics와 3D frames에서는 연 뒤에 고쳤거나 실행이 있는 모델
+**보이는 것이 쓰이는 것.** 2D physics, Plates and shells, Transient magnetics, 3D frames의 필드에서 적고 적용하지 않은 값의
+규칙은 이것 하나입니다. 이 화면들에서는 값을 그 양식의 **Apply**(또는 필드에서 Enter)가 문서에 씁니다.
+- **Run, Save session, Save document**(문서 내보내기)는 적고 적용하지 않은 값을 모두, 각자 자기 양식의 Apply로 먼저
+  적용합니다. 보이는 설정과, 적은 글을 남기고 떠난 트리의 모든 행이 해당합니다. Messages가 그렇게 적고(*Applied first: …*),
+  마지막 메시지에도 남습니다(*Run 2 complete … Applied first: …*).
+- **거부된 값은 동작을 멈춥니다.** 그 필드를 이름으로 말하고 그 행을 보이며 글은 필드에 남습니다: *Not run: … holds a value
+  that is not applied and is refused: …* 또는 *Not saved: … Nothing was written.*
+- **행을 바꿔도 글은 남습니다.** 한 행에 적고 다른 행으로 가면 글을 남겨 두고, 트리의 그 행에 표시하며(✎, *적고 적용하지
+  않음*), 그 행을 다시 보이면 되돌려 놓고, 다음 Run, Save, Export가 적용합니다.
+- **다시 그려도 글은 남습니다**(실행이 끝나거나 확인이 답할 때). 그 필드가 같은 값을 가지는 한입니다. 적고 있던 필드는 초점과
+  커서 위치를 지킵니다.
+- **"추가" 양식은 모델의 값이 아닙니다**(집중력, 경계의 음향 조건, 골조의 절점이나 부재). Run, Save, Export는 그것을 더하지
+  않으며, 반쯤 채운 것도 아무것도 멈추지 않습니다.
+- 적층판의 플라이마다 Apply가 있는 양식 하나입니다.
+
+다른 문서를 열면 아무것도 쓰지 않습니다. 고친 것이나 실행을 바꿀 때는 먼저 묻습니다(아래). 한계: 3D 모델 화면에서는
+시간과 소스 창이 적용되지 않고 그 이름과 함께 실행을 멈춥니다. 앱 자체의 프로젝트 Save는 이 화면들을 담지 않습니다. 단 3D
+frames는 그 Save가 Save session입니다. 이 규칙 전에는 Run이 옛 값을 쓰고 *Run 1 matches the model*이라고 했습니다. 2D physics와 3D frames에서는 연 뒤에 고쳤거나 실행이 있는 모델
 위에 다른 예제, 문제 유형, 문서, 세션을 열면 먼저 묻습니다(*Opening another model replaces …. Open it?*). Cancel은 그대로
 둡니다.
 
