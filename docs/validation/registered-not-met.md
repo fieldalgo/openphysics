@@ -4536,6 +4536,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Phase-field brittle fracture of a 3D component (`mechanics.phase_field_fracture3d`): not established: "within a factor 3"
 
+### [mechanics_phase_field_fracture2d.md](../packages/simcase/mechanics_phase_field_fracture2d.md)
+
+- **Item** ([A crack that runs between two load factors](../packages/simcase/mechanics_phase_field_fracture2d.md#a-crack-that-runs-between-two-load-factors)): Check: P3 told where no crack runs 2 l in small steps; Threshold: none; First: 1 of 14; Second: 3 of 21; Third, the rule as it is: 5 of 17: **registered, not met**
+  - **Cause:** "P3 names the wrong plates: in the five of the third sample two cracks join over a short ligament, and the peak was 7 to 67 % above the stored one, so the notice is right there."
+  - **Next action:** "read P3b in its place"
+  - **Impact:** Phase-field brittle fracture of a 2D component (`mechanics.phase_field_fracture2d`): not established: "P3 told where no crack runs 2 l in small steps"
+
 ### [mechanics_prestressed_harmonic3d.md](../packages/simcase/mechanics_prestressed_harmonic3d.md)
 
 - **Item** ([Validation](../packages/simcase/mechanics_prestressed_harmonic3d.md#validation)): Check: PH5; Case: 0 Hz at 0.9 of the buckling load, a 200 mm cantilever, against the static deflection of K + K_σ solved in extended precision; Threshold: ≤ 1e-9; Measured: **not met**: 5.4e-10, 7.8e-10, 1.2e-9 and 1.7e-9 with four BLAS kernels

@@ -323,6 +323,7 @@ geometry (length_unit mm): 40 mm x 20 mm = 0.04 m x 0.02 m; depth per metre (nul
 | `W-FATIGUE-SIGN` | 등가 응력이 응력의 부호 바뀜을 놓쳐 수명이 훨씬 길게 나올 수 있는 피로 수명 ([피로](fatigue_life.md#결과)) |
 | `W-CURRENT-STEP` | 전류가 한 시간 단계 안에 켜지거나 뛰는 `em.transient_eddy2d`나 `em.transient_eddy3d` 문서. 그 단계의 전압과 장이 시간 간격에 달림 ([2D](em_transient_eddy2d.md#결과), [3D](em_transient_eddy3d.md#포화-철심)) |
 | `I-VERY-HOT` | 고체의 열 해석(`thermal.*`, `joule.*`, `thermoelectric.*`, `em.induction_heating*`, 열탄성)에서 어느 시각이든 가장 높은 온도가 4000 K를 넘음. 고체로 남는 물질이 거의 없는 온도이므로, 전압이나 발열의 크기나 단위가 틀렸을 수 있음. `physics.<name>`에 그 온도와 그 항목에 적힌 열의 원천을 함께 알림. 문서가 준 온도가 이미 4000 K를 넘거나 유체가 있는 종류(`thermal.buoyant2d`, `thermal.conjugate2d` 등)이면 알리지 않음. [다중물리 문서](multiphysics_document.md)에서도 알리지 않으므로 온도를 직접 확인할 것. 안내이므로 `--strict`는 멈추지 않음 |
+| `I-CRACK-RUN` | 두 하중계수 사이에서 자란 상장 균열. 반력의 최대가 그 사이에 있고 저장된 최대보다 클 수 있음. 두 계수와 상한을 적음 ([두 계수 사이](mechanics_phase_field_fracture2d.md#두-하중계수-사이에서-달리는-균열)) |
 | `I-CORNER-MAXIMA` | 서로 다른 주어진 속도가 모서리에서 만나는 유동. 그곳의 최대 압력과 벽 전단 응력은 메시를 줄일수록 커짐 ([유동 결과](flow2d.md#결과)) |
 | `W-ENGINE` | 모든 실행: 해석기나 그 아래 라이브러리가 따로 코드가 없는 Python 경고를 냄. 메시지는 경고의 클래스로 시작함 |
 | `W-ROTOR-STEP` | 회전자가 미끄럼 원에서 고르지 않은 걸음으로 도는 전기 기계. 유도 전압과 전류가 틀릴 수 있음. 속력 하나와 고른 시간을 쓰는 이 릴리스의 문서에서는 나오지 않음([회전기](em_rotating_machine2d.md)) |
