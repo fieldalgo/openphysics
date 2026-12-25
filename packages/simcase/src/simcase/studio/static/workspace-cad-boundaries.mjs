@@ -169,6 +169,21 @@ const REASONS={split:['Face split','면 분할'],merge:['Faces merged','면 병�
  * each face's thermal condition and mesh size (cad_document_v6.md section 6). Applying, replacing and
  * removing a condition of any kind on the selection is the condition panel's
  * (workspace-cad-materials.mjs), which calls the operations of workspace-cad-physics.mjs. */
+/**
+ * The words under the selected faces when some lie on bodies the shown study leaves out (version 16 section 18), drawn
+ * faded in the model view: {en, ko, bodies} or null. `faces` the selected references (a body's face reference starts
+ * with its body), `look` {dimmed, study} as the studies panel shows it. Drawing and words only: nothing is refused here.
+ */
+export function leftOutFacesText(faces,look){
+ const dimmed=new Set(look?.dimmed??[]);
+ if(!dimmed.size||!Array.isArray(faces))return null;
+ const bodies=[...new Set(faces.filter(f=>typeof f==='string').map(f=>f.split('/')[0]).filter(b=>dimmed.has(b)))];
+ if(!bodies.length)return null;
+ const one=bodies.length===1,list=bodies.join(', '),study=look.study?` ${look.study}`:'';
+ return {bodies,en:`${list} ${one?'is':'are'} not solved by study${study}, which leaves ${one?'it':'them'} out: ${one?'its':'their'} faces take no part in that study, so a support or load on them acts in none of its results.`,
+  ko:`${list}은(는) 스터디${study}에서 빠져 풀지 않습니다. 그 면은 이 스터디에 쓰이지 않으므로, 그 면의 지지나 하중은 이 스터디의 결과에 들어가지 않습니다.`};
+}
+
 export function mountBoundaryEditor(inspector,host,viewer,doc,reply,selection,{word,apply,drafts}){
  const camera=textNode('label',word('View direction ','보기 방향 ')),view=document.createElement('select');
  view.id='cad-view';
@@ -177,7 +192,7 @@ export function mountBoundaryEditor(inspector,host,viewer,doc,reply,selection,{w
  view.add(new Option(word('Rotated view','회전한 보기'),'orbit'));view.lastChild.disabled=true;
  view.value=selection.camera;view.onchange=()=>viewer.setView(view.value);
  camera.append(view);host.insertBefore(camera,viewer.canvas);
- let extend=false;
+ let extend=false,leftOut={dimmed:[],study:null};
  viewer.canvas.onpointerdown=e=>{extend=e.shiftKey||e.ctrlKey||e.metaKey;};
 
  const section=document.createElement('section');section.id='cad-boundaries';inspector.append(section);
@@ -231,6 +246,9 @@ export function mountBoundaryEditor(inspector,host,viewer,doc,reply,selection,{w
    section.append(pick);
   }
   const status=textNode('p',note);status.setAttribute('role','status');section.append(status);
+  // version 16 section 18: selected faces of a body the shown study leaves out (drawn faded) say it is not solved
+  const out=leftOutFacesText(faces,leftOut);
+  if(out){const p=textNode('p',word(out.en,out.ko));p.className='cad-face-left-out';p.dataset.bodies=out.bodies.join(' ');section.append(p);}
   if(!note&&faces.length){
    const area=faces.reduce((a,r)=>choices.get(r).reduce((b,f)=>b+f.area_mm2,a),0);
    status.textContent=word(indices.length===1?'1 face':indices.length+' faces',indices.length+'개 면')+' · '+
@@ -270,7 +288,12 @@ export function mountBoundaryEditor(inspector,host,viewer,doc,reply,selection,{w
   }
  }
  draw();
- return {pick:index=>{
+ return {
+  // version 16 section 18: the shown study's left-out bodies and its name, as the studies panel draws them faded; the
+  // selected faces' line follows (the panel mounts the studies after this editor)
+  leftOut:l=>{const next={dimmed:[...(l?.dimmed??[])],study:l?.study??null};
+   if(JSON.stringify(next)===JSON.stringify(leftOut))return;leftOut=next;draw();},
+  pick:index=>{
    const ref=index===null?null:reply.display.faces[index]?.names[0]??null,more=extend;extend=false;
    if(index!==null&&!ref){
     note=word('This face has no unique boundary reference.','이 면의 출처를 하나로 식별할 수 없습니다.');draw();return;
