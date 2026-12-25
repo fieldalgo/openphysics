@@ -19,6 +19,8 @@ export const ID='porous2d';
 export const DARCY='flow.darcy2d',TRANSIENT='flow.darcy_transient2d',BIOT='mechanics.poroelasticity2d';
 export const TYPES=Object.freeze([DARCY,TRANSIENT,BIOT]);
 export const SCHEMES=Object.freeze(['bdf2','backward_euler']);
+/** BDF2's uniform grid: the steps may spread by this share of the largest (simcase.porous2d's BDF2_UNIFORM_GRID). */
+export const BDF2_UNIFORM_GRID=1e-12;
 export const EXAMPLES_URL='/static/physics2d-porous-examples.json';
 
 export const STRINGS=Object.freeze({
@@ -180,7 +182,13 @@ export function setStudyTimes(doc,end,steps){
  const out=copy(doc);if(!isTransient(entryOf(out).e))fail('A steady Darcy document has no study times.');
  const T=quantity(end,'time','the end time',{sign:'positive'}).si,k=Number(steps);
  if(!Number.isInteger(k)||k<1||k>20000)fail('The time steps are a whole number from 1 to 20000.');
- out.study={type:'transient',time:{unit:'s',values:Array.from({length:k+1},(_,i)=>Number((T*i/k).toPrecision(15)))}};
+ // the times as doubles, not rounded to 15 digits: that rounding spread 440 steps to 40 s by 1.2e-12 of a step, which
+ // BDF2 refuses (simcase.porous2d, 1e-12); past a few thousand steps the doubles' own rounding does, and Apply says so
+ const values=Array.from({length:k+1},(_,i)=>T*i/k),d=values.slice(1).map((x,i)=>x-values[i]);
+ const spread=(Math.max(...d)-Math.min(...d))/Math.max(...d);
+ if((entryOf(out).e.time_integration??'bdf2')==='bdf2'&&spread>BDF2_UNIFORM_GRID)
+  fail(`With ${k} steps the times' own rounding spreads the steps by ${spread.toPrecision(2)} of a step; BDF2 takes at most ${BDF2_UNIFORM_GRID}: use fewer steps, or Backward Euler.`);
+ out.study={type:'transient',time:{unit:'s',values}};
  return out;
 }
 /** The study's times when they are even: {end, steps}; otherwise null. */
