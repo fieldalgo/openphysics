@@ -66,6 +66,26 @@ def check(lifted, prescribed):
     return dict(fits=False, factor_mb=compact, method="referee_failed", reason=answer.get("error", "unknown"))
 
 
+def heat_check_p2(num_nodes, tets, fixed_nodes):
+    """``{fits, factor_mb, method[, reason]}`` for the factorization of an order 2 steady heat system, one unknown per
+    node of the ten-node mesh (``num_nodes`` nodes, ``tets`` (T, 10), ``fixed_nodes`` those of fixed temperature), as
+    ``check`` for the elastic system (section 15.4, cad_document_v16.md section 28.3): the compact bound
+    ``cad_limits.factor_mb_p2`` of its free unknowns first (the elastic fit's 9 times the entries and 3 times the
+    unknowns cancel for one unknown per node), then the referee, whose estimate is the elastic one's over 9."""
+    from . import cad_limits
+    free, limit = int(num_nodes) - len(set(int(n) for n in fixed_nodes)), cad_limits.limit_mb()
+    compact = cad_limits.factor_mb_p2(free)
+    if compact <= limit:
+        return dict(fits=True, factor_mb=compact, method="n2")
+    answer = run_referee(int(num_nodes), tets, sorted(set(int(n) for n in fixed_nodes)), int(REFEREE_SHARE * limit))
+    if "entries" in answer:
+        need = min(compact, referee_mb(answer["entries"] / 9))
+        return dict(fits=need <= limit, factor_mb=need, method="referee")
+    if "capped" in answer:
+        return dict(fits=False, factor_mb=compact, method="referee_capped")
+    return dict(fits=False, factor_mb=compact, method="referee_failed", reason=answer.get("error", "unknown"))
+
+
 #: cad_document_v16.md section 25: the order 1 count's child, as a share of the run's memory limit. Its peak was 0.10
 #: to 0.11 of ``referee_mb`` on every measured body above 100,000 free unknowns, so a count stopped here stands for a
 #: factorization of about 11 GB or more at a limit of 8 GB: one that does not fit
