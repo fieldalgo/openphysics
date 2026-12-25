@@ -1654,16 +1654,41 @@ to the bit:
     volume mean in each tetrahedron, the value the fields hold (below). The stress varies inside a
     tetrahedron, and its largest value at a point can exceed the largest mean. The definition is the same at
     order 1 and 2, so the two can be compared (the coordinator's decision, Q15). It is not a nodal peak: at a
-    stress concentration it is lower than what a tool reports from stress extrapolated to the nodes, and
-    Studio says these are element means. A nodal peak is recorded only with curved edges (section 17.4).
+    stress concentration it is lower than what a tool reports from stress extrapolated to the nodes. A sweep and
+    a comparison with a first-order run read these.
+  - per body, **the stress read at the nodes**: `max_von_mises_nodal_pa` and `max_von_mises_nodal_at_mm` right after
+    `max_von_mises_pa`, `min_principal_nodal_pa` and `max_principal_nodal_pa` right after `max_principal_pa`. Each of the body's
+    elements gives its stress at its own ten nodes; at each node the stress tensors of the body's elements that meet
+    there are averaged, each element counting once, and von Mises and the principal stresses are taken of the average.
+    Bodies are never mixed, since the stress jumps where two materials are bonded. The largest and smallest are over the vertices
+    and the edge nodes, and `max_von_mises_nodal_at_mm` is the place `[x, y, z]` of the first in millimetres, in the
+    record's mesh; of equal values the first node in the mesh's order is named.
+    On 42 runs whose answer is known (strips in bending, a plate with a hole, a fillet, a tube; straight edges and curved)
+    the nodal value was 11.5 % low to 7.3 % high, where `max_von_mises_pa` was 1.4 to 51 % low and never high. In bending it
+    was within 1.3 % one thickness from the root with one element through the thickness. At a sharp inner corner, and at the edge
+    of a held face, neither has a final value: the nodal one was 14 to 93 % above the mean on the strips.
+    Order 1 has no such values: averaged at the nodes its means are further from the answer.
 - **Fields.** `nodes_m` and `tetrahedra` stay the linear mesh's (its N vertices, four per tetrahedron), so a
   reader of order 1 fields reads the first N entries of each node array as before; `displacement_m` and
   `temperature_k` hold every node, the N vertices first, then the E edge nodes; a new field
   `quadratic_edges` (E rows of two vertex indices, in galerkin's order of its `QuadraticMesh3D`) places edge
   node N + k and rebuilds the ten-node tetrahedra. `von_mises_pa` and `principal_stress_pa` stay per
-  tetrahedron, from the stress's volume mean. The VTU and XDMF exports at 2 write ten-node tetrahedra
+  tetrahedron, from the stress's volume mean. A new field `nodal_stress`, after `principal_stress_pa`, holds the stress
+  read at the vertices: `{"nodes", "bodies", "von_mises_pa", "principal_pa"}`, one row for each vertex of each body, inner
+  ones too, by body in the order of `region_names` and then by vertex. `nodes` is the vertex and `bodies` the body
+  (`<u4`), `von_mises_pa` `<f8`, `principal_pa` three `<f8` a row, largest first. A vertex at a bonded contact has a row in each
+  body. Edge nodes have none: the maps are linear between vertices, so a largest at an edge node is in the values only.
+  `surface` gains `stress_reading` `"nodal_average"`, after `displacement`, and its `von_mises`, `principal_max`, `principal_min`
+  and their ranges are then those rows (`<f4`). Without the key, at order 1 and in a record written before it, they are the
+  volume-weighted means of the elements' means, as version 11 section 10 has them. Such an order 2 record has none of the
+  nodal keys but, on curved edges, the first two values; it opens as before, and two records are compared by the element means
+  where one lacks the nodal stress.
+  The VTU and XDMF exports at 2 write ten-node tetrahedra
   (`tetra10`, VTK cell type 24): the points are the N vertices, then the edge midpoints in `quadratic_edges`
-  order, so every node's value sits on its own point; the Gmsh mesh export keeps the linear mesh. `surface` keeps the vertex values only (the surface, cuts and probes
+  order, so every node's value sits on its own point. With `nodal_stress` they hold the point data
+  `von_mises_stress_nodal` (Pa; at an edge's midpoint the mean of its two ends, as the maps read), and a node that several bonded
+  bodies share becomes a point of each: the first body in the record's order keeps the node's place, and the others' copies
+  follow all nodes, by body and then by node. The Gmsh mesh export keeps the linear mesh. `surface` keeps the vertex values only (the surface, cuts and probes
   read the corner values, linear in each tetrahedron, as Studio's 3D path does at order 2).
 - **Checks.** The relations and thresholds of version 11 section 10 hold unchanged (10⁻⁹ of the force and
   work scales). The ratios are measured on the registered order 2 cases before they are wired; if a
@@ -1812,8 +1837,8 @@ model that runs at 1 can be refused at 2. Both are known before meshing:
 
 Answered by the coordinator:
 
-- **Q15 (stress maximum).** Element volume means, at order 1 and 2 alike, stated as not a nodal peak; a
-  nodal or recovered peak is a later item (section 15.5).
+- **Q15 (stress maximum).** Element volume means, at order 1 and 2 alike, stated as not a nodal peak. Since then order 2
+  also gives the stress read at the nodes, and its maps show it (section 15.5; a maintainer decision of 2026-12-25).
 - **Q16 (refused combinations).** One reason per refusal, `heat_study`, then `tables`, then `meshes`, with
   shared fixtures; the planned order of section 15.3 (section 15.3).
 - **Thresholds.** The 10⁻⁹ thresholds stay; a ratio above them goes to the coordinator with the
@@ -1962,18 +1987,10 @@ A record of a run with the key gives, besides the fields of section 15.5:
   curved edges on the geometry.
 - The mesh's JSON (`volume_mesh`) gains `edge_points` `{"edges", "points_m", "round_faces"}`; it is not in the
   record.
-- Per body, right after `max_von_mises_pa`: `max_von_mises_nodal_pa`, the largest von Mises stress read at the
-  nodes, and `max_von_mises_nodal_at_mm`, that node's position `[x, y, z]` in millimetres, in the record's mesh
-  (after moving). Each of the body's elements gives its stress at its own ten nodes; at each node the stress
-  tensors of the body's elements that meet there are averaged, each element counting once, and von Mises is taken
-  of the average. Bodies are never mixed, since the stress jumps where two materials are bonded. Of equal values
-  the first node in the mesh's order is named. Only in records of a run with the key: with straight edges the same
-  reading was 7.2 % high and 6.8 % low on two registered cases at 12 pieces a circle, outside the 5 % the
-  coordinator set, where with curved edges it was 0.2 % high at a plate's hole and 2.0 % low at a bracket's
-  fillet, against 9.1 % and 16.9 % low for `max_von_mises_pa`. Limits: at a sharp inner corner, or at the edge of
-  a held face, the value grows without bound as the mesh is refined, since the exact stress there is infinite; at
-  8 pieces a circle, the default, the plate's hole reads 8.3 % low, and 12 pieces are advised. The surface colours
-  and `von_mises_pa` stay per tetrahedron.
+- The stress read at the nodes (section 15.5) comes from the elements as they are curved, at the nodes where they are after
+  moving. On two registered cases at 12 pieces a circle the largest was 0.2 % high at a plate's hole and 2.0 % low at a
+  bracket's fillet, against 7.2 % high and 6.8 % low with straight edges, and 9.1 % and 16.9 % low for `max_von_mises_pa`.
+  At 8 pieces a circle, the default, the plate's hole reads 8.3 % low, and 12 pieces are advised.
 
 Key order: in `field`, `edge_nodes_m` comes right after `quadratic_edges`; in `mesh`, after the mesher's `stats` and
 section 15.5's `element_order` and `quadratic_nodes`, `moved` and then `straight_faces` (section 17.3), both always
@@ -2678,10 +2695,12 @@ mesh gets finer and has no final value.** Give the corner its real radius.
 **No `flat_maxima` does not mean that the largest stress is right.** Not covered:
 
 - `min_principal_pa` and `max_principal_pa`, which such an element can set in the same way;
-- `max_von_mises_nodal_pa` of a curved study, in which a near-flat element counts as much as any other at its nodes;
+- the stress read at the nodes at order 2 (section 15.5), in which a near-flat element counts as much as any other at its nodes. On
+  nine public parts at order 2 with up to 204 near-flat elements, under one load each, leaving out every node they touch
+  changed no body's largest nodal value; the false largest values found were all first order's;
 - the exports: VTU and XDMF hold every element's stress, near-flat ones too.
 
-The surface colours average by volume and hardly see such an element.
+At order 1 the surface colours average by volume and hardly see such an element.
 
 Like `stiff_cells`, the key is not part of what the record means: comparison, reproduction and the reuse keys ignore it. Readers
 accept it or its absence, and refuse a malformed one or one in another place. A Studio from before this section does not read

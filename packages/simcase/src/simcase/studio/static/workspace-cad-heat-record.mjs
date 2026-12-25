@@ -879,15 +879,17 @@ function structureValues(v,d,bodies,thermo,strains=false,nodal=false,unused=null
   return pair&&pair.every(b=>live.has(b))&&bodies.indexOf(pair[0])<bodies.indexOf(pair[1])
    &&separated.some(i=>i.bodies.includes(pair[0])&&i.bodies.includes(pair[1]))
    &&exactly(x,['max_overlap_mm'])&&finite(x.max_overlap_mm)&&x.max_overlap_mm>=0;}))return false;
- // version 16 section 17.4: on curved edges, each body's largest von Mises read at the nodes and where, after the mean's
+ // version 16 section 15.5: at order 2, each body's largest von Mises read at the nodes and where, after the mean's, and its
+ // principal stresses read there, after theirs (`nodal` 'all'); an older record has the first pair on curved edges only, or none
  const bodyKeys=['volume_mm3',...(weight?['weight_n']:[]),'max_displacement_mm','max_von_mises_pa',...(nodal?['max_von_mises_nodal_pa','max_von_mises_nodal_at_mm']:[]),
-  'min_principal_pa','max_principal_pa',...(thermo?[]:['strain_energy_j'])];
+  'min_principal_pa','max_principal_pa',...(nodal==='all'?['min_principal_nodal_pa','max_principal_nodal_pa']:[]),...(thermo?[]:['strain_energy_j'])];
  if(!exactly(v.bodies,bodies)||!bodies.every(b=>{
   const x=v.bodies[b];
   return exactly(x,bodyKeys)&&positive(x.volume_mm3)&&finite(x.max_displacement_mm)&&x.max_displacement_mm>=0
    &&finite(x.max_von_mises_pa)&&x.max_von_mises_pa>=0&&finite(x.min_principal_pa)&&finite(x.max_principal_pa)
    &&x.min_principal_pa<=x.max_principal_pa&&(thermo||(finite(x.strain_energy_j)&&x.strain_energy_j>=0))
-   &&(!nodal||(finite(x.max_von_mises_nodal_pa)&&x.max_von_mises_nodal_pa>=0&&triple(x.max_von_mises_nodal_at_mm)));}))return false;
+   &&(!nodal||(finite(x.max_von_mises_nodal_pa)&&x.max_von_mises_nodal_pa>=0&&triple(x.max_von_mises_nodal_at_mm)))
+   &&(nodal!=='all'||(finite(x.min_principal_nodal_pa)&&finite(x.max_principal_nodal_pa)&&x.min_principal_nodal_pa<=x.max_principal_nodal_pa));}))return false;
  // section 19.5: each body's weight is its density times the vector times its volume, the total their sum, within 1e-12
  // of the largest
  if(weight){
@@ -945,6 +947,20 @@ export function isStraightFaces(x){
  if(!x.every(e=>exactly(e,['face','kept','reason','triangles'])&&typeof e.face==='string'&&e.face.length>0&&['straight','partly'].includes(e.kept)
   &&STRAIGHT_REASONS.includes(e.reason)&&!((e.reason==='rim'||e.reason==='eased')&&e.kept!=='partly')&&Number.isSafeInteger(e.triangles)&&e.triangles>0))return false;
  return new Set(x.map(e=>e.face)).size===x.length;
+}
+// version 16 section 15.5: the stress read at the nodes, one row for each vertex of each body's tetrahedra, by body and then
+// by vertex; the principal stresses largest first
+function nodalStress(x,tets,regions,nodes,bodies){
+ if(!exactly(x,['nodes','bodies','von_mises_pa','principal_pa']))return false;
+ const at=unpack(x.nodes,'u4'),own=unpack(x.bodies,'u4'),n=at.length,seen=new Uint8Array(nodes*bodies);
+ if(own.length!==n||bytesOf(x.von_mises_pa)!==n*8||bytesOf(x.principal_pa)!==n*24)return false;
+ let rows=0;
+ for(let t=0;t<regions.length;t++)for(let k=0;k<4;k++){const i=regions[t]*nodes+tets[4*t+k];if(!seen[i]){seen[i]=1;rows++;}}
+ if(rows!==n)return false;
+ for(let i=0,last=-1;i<n;i++){const row=own[i]*nodes+at[i];if(at[i]>=nodes||own[i]>=bodies||row<=last||!seen[row])return false;last=row;}
+ const vm=unpack(x.von_mises_pa,'f8'),p=unpack(x.principal_pa,'f8');
+ for(let i=0;i<n;i++)if(!(finite(vm[i])&&vm[i]>=0&&finite(p[3*i])&&finite(p[3*i+2])&&p[3*i]>=p[3*i+1]&&p[3*i+1]>=p[3*i+2]))return false;
+ return true;
 }
 function solverPath(x){
  if(x===null)return true;
@@ -1030,7 +1046,9 @@ export function isCadStructuralRecord(r){
   if(looped&&!couplingValues(v.coupling,thermoelastic?study.coupling:source.coupling,time,
    [...(thermoelastic?['displacement_change_rel']:[]),...(coupledJoule?['conductivity_change_rel']:[])]))return false;
  }
- if(!structureValues(sv,d,solved,thermal?{load_time_s:time?time.end_s:null}:null,v3,curved,unused,weighing(d,study)))return false;
+ // section 15.5: the stress read at the nodes, in the values, the field and the surface together; an older record has none
+ const read=order2&&!!sv?.bodies&&Object.hasOwn(sv.bodies[solved[0]]??{},'min_principal_nodal_pa');
+ if(!structureValues(sv,d,solved,thermal?{load_time_s:time?time.end_s:null}:null,v3,read?'all':curved,unused,weighing(d,study)))return false;
  if(thermal&&time&&sv.load_time_s!==hv.times_s.at(-1)&&!agrees(sv.load_time_s,hv.times_s.at(-1),time.end_s))return false;
  // a split surface is a surface's: a record without its maps is analysis_adapter 2
  if(split&&(r.maps!=='kept'||solved.length<2))return false;
@@ -1043,7 +1061,7 @@ export function isCadStructuralRecord(r){
  // with several meshes the own field is version 14's, plus a heat source the own mesh receives
  const takes=meshes?received(meshes,meshes.own).filter(k=>k!=='temperature_k'):[];
  const fieldKeys=['nodes_m','tetrahedra','regions','region_names','boundary_faces',...(thermal?['temperature_k']:[]),
-  'displacement_m','von_mises_pa','principal_stress_pa',...(thermoelastic?['saved_s']:[]),...(order2?['quadratic_edges']:[]),...(curved?['edge_nodes_m']:[]),...takes];
+  'displacement_m','von_mises_pa','principal_stress_pa',...(read?['nodal_stress']:[]),...(thermoelastic?['saved_s']:[]),...(order2?['quadratic_edges']:[]),...(curved?['edge_nodes_m']:[]),...takes];
  if(!exactly(f,fieldKeys)||!count(nodes)||bytesOf(f.tetrahedra)!==tets*16||bytesOf(f.regions)!==tets*4
     ||JSON.stringify(f.region_names)!==JSON.stringify(solved)||!isObject(f.boundary_faces))return false;
  const faces=Object.keys(f.boundary_faces);
@@ -1054,6 +1072,7 @@ export function isCadStructuralRecord(r){
  if(order2&&(bytesOf(f.quadratic_edges)!==edges*8||!unpack(f.quadratic_edges,'u4').every(i=>i<nodes)))return false;
  // section 17.4: the middle node of every edge, in the order of quadratic_edges
  if(curved&&(bytesOf(f.edge_nodes_m)!==edges*24||!unpack(f.edge_nodes_m,'f8').every(Number.isFinite)))return false;
+ if(read&&!nodalStress(f.nodal_stress,unpack(f.tetrahedra,'u4'),unpack(f.regions,'u4'),nodes,solved.length))return false;
  // the heat (and electric) meshes: a transient heat part keeps its fields per saved time when coupled
  // thermo-elastically, and may keep them so otherwise
  const heatSaved=time?savedSteps(time.steps,time.save_every??1):null;
@@ -1075,11 +1094,12 @@ export function isCadStructuralRecord(r){
  }
  const surf=r.surface,n=surf?.counts?.vertices,t=surf?.counts?.triangles;
  const surfaceKeys=[...SURFACE_BASE,...(thermal?['temperature','temperature_min','temperature_max']:[]),
-  'displacement','von_mises','principal_max','principal_min','von_mises_min','von_mises_max','principal_min_min','principal_max_max'];
+  'displacement',...(read?['stress_reading']:[]),'von_mises','principal_max','principal_min','von_mises_min','von_mises_max','principal_min_min','principal_max_max'];
  if(!exactly(surf,surfaceKeys)||!triple(surf.origin_m)||surf.unit!=='mm'||!count(n)||!count(t)||n>(split?nodes*solved.length:nodes)
     ||bytesOf(surf.positions)!==n*12||bytesOf(surf.indices)!==t*12||bytesOf(surf.triangle_faces)!==t*4
     ||!Array.isArray(surf.regions)||JSON.stringify(surf.regions.map(x=>x?.name))!==JSON.stringify(solved)
     ||!Array.isArray(surf.faces)||!surf.faces.length)return false;
+ if(read&&surf.stress_reading!=='nodal_average')return false;
  // coupled thermo-elasticity keeps the surface fields per saved time too, their ranges over all times
  const at=key=>saved?(Array.isArray(surf[key])&&surf[key].length===saved.length?surf[key]:null):[surf[key]];
  const [stemp,sdisp,svm,spmax,spmin]=['temperature','displacement','von_mises','principal_max','principal_min'].map(at);
