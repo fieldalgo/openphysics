@@ -1119,7 +1119,10 @@ def solve_species_transport_3d(mesh, *, species, reactions=(), advection_velocit
     ``{face tag: [MassActionReaction]}``; ``species_source_density`` is ``{species: value or callback(points,
     time)}``. A transient run takes ``time`` (s), the output times starting at the initial state's time, and
     ``initial_concentration`` ``{species: value, (N,) array or callback(nodes)}``; ``time_stepping``,
-    ``relative_tolerance`` and ``concentration_tolerance`` are those of ``solve_species_transport``.
+    ``relative_tolerance`` and ``concentration_tolerance`` are those of ``solve_species_transport``, as are
+    ``time_step_limit`` (s; an adaptive step is at most this, by default ``MAX_STEP_SHARE`` of its output interval;
+    a fixed run splits each interval into equal steps of at most this) and ``breakpoint_times`` (s; no step crosses
+    them: give the switching times of time data here).
     ``linear_solver`` is ``"auto"``, ``"direct"`` or ``"gmres"``.
     """
     core.refuse(time=time, relative_tolerance=relative_tolerance, concentration_tolerance=concentration_tolerance,
