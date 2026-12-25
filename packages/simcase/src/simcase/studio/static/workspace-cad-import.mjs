@@ -210,8 +210,8 @@ export function volumeCheckText(check,who=null){
  const v=check.volume_mm3,m=check.mesh_volume_mm3,d=Math.abs(v-m);
  const pct=Number.isFinite(v)&&v>0?String(Number((100*d/v).toPrecision(2))):'—';
  const [subject,subjectKo]=who?[`The volume of ${who}`,`${who}의 부피는`]:['The volume of this solid','이 솔리드의 부피는'];
- return {en:`${subject} may be wrong: its surfaces give ${vnum(v)} mm³ and its edges ${vnum(m)} mm³, ${vnum(d)} mm³ (${pct} %) apart. The file's surfaces may not meet their edges exactly. The solid is opened as the file gives it.`,
-  ko:`${subjectKo} 틀릴 수 있습니다: 곡면으로는 ${vnumKo(v)} mm³, 모서리로는 ${vnumKo(m)} mm³로 ${vnumKo(d)} mm³(${pct} %) 차이 납니다. 파일의 곡면이 모서리와 정확히 맞지 않을 수 있습니다. 솔리드는 파일에 있는 그대로 엽니다.`,warn:true};
+ return {en:`${subject} may be wrong: its surfaces give ${vnum(v)} mm³ and its displayed shape ${vnum(m)} mm³, ${vnum(d)} mm³ (${pct} %) apart. The file's surfaces may not meet their edges exactly. The solid is opened as the file gives it.`,
+  ko:`${subjectKo} 틀릴 수 있습니다: 곡면으로는 ${vnumKo(v)} mm³, 화면에 그린 모양으로는 ${vnumKo(m)} mm³로 ${vnumKo(d)} mm³(${pct} %) 차이 납니다. 파일의 곡면이 모서리와 정확히 맞지 않을 수 있습니다. 솔리드는 파일에 있는 그대로 엽니다.`,warn:true};
 }
 
 // ---- the File menu flows ---------------------------------------------------------------------------
