@@ -517,6 +517,24 @@ def test_sides_with_one_element_across_and_odd_bars_warn():
         assert _narrow(mesh) == []
 
 
+def test_a_round_body_of_few_triangles_warns_and_a_faceted_one_does_not():
+    """A rigid sphere of 26 nodes scattered 20 % off without a word. The estimate against the volume that the sphere's triangles lack."""
+    def lacking(mesh):
+        surface = ClosedSurface3D(*mesh)
+        return elements.lacking_volume(surface.geometry, surface.triangle_body, surface.body_volume), surface
+    for m in (3, 4, 6, 10):
+        found, surface = lacking(cases.sphere_mesh(m))
+        assert found == pytest.approx(4 * np.pi / 3 / surface.body_volume - 1, rel=0.05)
+    for mesh in (cases.cube_mesh(3), _bar(5, 0.8, 2), _bar(6, 0.8, 2), _plate(0.2), _ell()):
+        assert np.abs(lacking(mesh)[0]).max() < 1e-12
+    nodes, faces = cases.sphere_mesh(2)
+    message, = _narrow((nodes, faces))
+    assert "if a body here is round, its flat triangles change its volume by about -" in message
+    cube = cases.cube_mesh(3)
+    found, _surface = lacking((np.concatenate([cube[0] + 5, nodes]), np.concatenate([cube[1], faces + len(cube[0])])))
+    assert abs(found[0]) < 1e-12 and found[1] == pytest.approx(lacking((nodes, faces))[0][0], rel=1e-9)
+
+
 def _ell():
     """An L-shaped body of unit cubes, three cells per edge."""
     from galerkin.mesh3d import Mesh3D, box_mesh
