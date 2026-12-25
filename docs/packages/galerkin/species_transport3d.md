@@ -276,10 +276,14 @@ blocks of elements without the stored per-element operators, then register S7c a
 - **SUPG:** overshoots of up to 1.24% remain in a layer-free reactor at cell Péclet 100 on a coarse mesh (S6a), and
   up to 33% at an outflow layer (S6b), as in 2D. Check `minimum_concentration` and the maximum.
 - **Prescribed values are constant in time** (functions of the nodes only), as in 2D.
-- **Time data can still be missed** where they change between two samples of the probe, as in 2D: a pulse much
-  shorter than the steps can add nothing without a word (a 1 ms source in a 10 s run without breakpoints added 0 for
-  an exact 0.001; independent review). Give the switching times as `breakpoint_times` (the same pulse with them:
-  0.001000).
+- **Time data can still be missed** where they change between two samples of the probe, as in 2D: a pulse shorter
+  than 0.193 of a step, with the default steps of at most an eighth of the output interval about 2.4 % of that
+  interval, can add nothing without a word (independent review: a 0.1 s pulse in outputs [0, 10] added 0 for 0.025, a
+  1 ms one 0 for 0.001). Give the switching times as `breakpoint_times` (the 1 ms pulse with them: 0.001000), or a
+  smaller `time_step_limit`.
+- **A steady solve with a reaction like A + B → 2B can stop with "Newton did not reach"** where a positive root
+  exists: the restart from the batch composition is tried only when Newton reaches a negative root, not when it
+  fails (independent review: six cases on a 40-cell line, in 3D and in 2D alike). A run in time gets there.
 - **Direct solves** are limited by the factor's memory: S7b's 59,319 unknowns take 1.8 GB and 29 s, against 1.0 GB
   and 7 s by GMRES. Above `MAX_DIRECT_UNKNOWNS` "auto" takes GMRES.
 - **Memory:** the assembly keeps per-tetrahedron arrays of the whole mesh: about 17.8 kB per unknown for one
