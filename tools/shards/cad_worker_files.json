@@ -64,6 +64,7 @@
   "tests/simcase/test_studio_cad_heat.py",
   "tests/simcase/test_studio_cad_heat_v6.py",
   "tests/simcase/test_studio_cad_iges.py",
+  "tests/simcase/test_studio_cad_import_apex.py",
   "tests/simcase/test_studio_cad_import_cache.py",
   "tests/simcase/test_studio_cad_import_extent.py",
   "tests/simcase/test_studio_cad_import_volume.py",
