@@ -36,12 +36,14 @@ import numpy as np
 from . import _flow_residual
 from . import _stokes_common as _stokes
 from . import _transient_flow as _flow
+from ._flow_residual import OpenBalanceWarning
 from ._transient_flow import TransientNavierStokesConvergenceError
 from .core.checks import readonly_copy
 from .mesh import Mesh
 from ._public import ResultSurface
 
-__all__ = ["TransientNavierStokesConvergenceError", "TransientNavierStokesResult", "solve_transient_navier_stokes"]
+__all__ = ["OpenBalanceWarning", "TransientNavierStokesConvergenceError", "TransientNavierStokesResult",
+           "solve_transient_navier_stokes"]
 
 _NEWTON_STEPS = _flow.NEWTON_STEPS      # Newton solves per time step, at most (at least one is always taken)
 _TOLERANCE = _flow.TOLERANCE            # normalized residual
@@ -143,7 +145,7 @@ def _solve_all(mesh, *, mass_density, dynamic_viscosity, time, initial_velocity,
         raise ValueError(f"initial_velocity must be a finite ({n2}, 2) array at the P2 degrees of freedom (the "
                          "nodes, then the edge midpoints), or a callback (x, y) -> (..., 2)")
     velocities = [np.concatenate([start[:, 0], start[:, 1]])]
-    pressures, finals, counts = [], [], []
+    pressures, finals, counts, open_ = [], [], [], []
     forces = {tag: [] for tag in problem.tag_dofs}
     flows = {tag: [value] for tag, value in problem.flows(velocities[0]).items()}
     for step in range(1, len(t)):
@@ -185,8 +187,8 @@ def _solve_all(mesh, *, mass_density, dynamic_viscosity, time, initial_velocity,
             raise TransientNavierStokesConvergenceError(
                 f"time step {step} (t = {t[step]:.6g} s): no convergence in {_NEWTON_STEPS} Newton solves: {settled.shortfall}; a "
                 "smaller time step may help", step, residuals)
-        (u, pressure, multiplier, r), further = _flow_residual.balanced(state, newton, converged, problem.imbalance,
-                                                                        len(residuals) < _NEWTON_STEPS)
+        (u, pressure, multiplier, r), further, left = _flow_residual.balanced(state, newton, converged, problem.imbalance,
+                                                                              len(residuals) < _NEWTON_STEPS)
         for tag, force in problem.forces(u, pressure, coefficient, history).items():
             forces[tag].append(force)
         for tag, value in problem.flows(u).items():
@@ -195,6 +197,8 @@ def _solve_all(mesh, *, mass_density, dynamic_viscosity, time, initial_velocity,
         pressures.append(pressure)
         finals.append(r)
         counts.append(len(residuals) + further)
+        open_.append(left)
+    _flow_residual.warn_open(open_)
     return problem, t, np.array(velocities), np.array(pressures), finals, counts, forces, flows
 
 

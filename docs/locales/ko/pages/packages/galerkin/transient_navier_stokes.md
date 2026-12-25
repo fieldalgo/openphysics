@@ -93,7 +93,8 @@ from galerkin.transient_navier_stokes import solve_transient_navier_stokes
 등록했습니다(`tests/galerkin/test_flow_balance_stop.py`와 [과도 유동 문서 종류](../simcase/transient_flow.md)의 C5).
 [3D](transient_navier_stokes3d.md)의 단계도 같은 규칙을 따르고, 움직이는 메시(`galerkin.fsi`)는 따르지 않습니다.
 닫힌 상자를 `solver="gmres"`로 풀면 한 번 더 푼 풀이가 수지를 더 잘 맞추지 못해 버려질 수 있습니다. 무작위 계산 42개 가운데 둘에서
-수지가 8.4e-5까지 어긋난 채 남았고, 속도는 직접 풀이와 6e-12 안에서 같았습니다.
+수지가 8.4e-5까지 어긋난 채 남았고, 속도는 직접 풀이와 6e-12 안에서 같았습니다. 수지가
+어긋난 채 남은 단계가 있으면 가장 큰 몫과 단계의 수를 한 번 알립니다(`OpenBalanceWarning`).
 
 ## 검증
 

@@ -34,13 +34,14 @@ from . import _flow_residual
 from . import _navier_stokes3d_common as ns_common
 from . import _navier_stokes3d_krylov as _krylov
 from . import _stokes3d_common as common
+from ._flow_residual import OpenBalanceWarning
 from ._public import ResultSurface, refuse_text
 from .core.checks import uniform_step
 from .navier_stokes3d import MAX_UNKNOWNS
 from .quadratic_mesh3d import QuadraticMesh3D
 from .stokes3d import CellsAcrossWarning
 
-__all__ = ["TransientNavierStokes3DConvergenceError", "TransientNavierStokes3DResult",
+__all__ = ["OpenBalanceWarning", "TransientNavierStokes3DConvergenceError", "TransientNavierStokes3DResult",
            "solve_transient_navier_stokes_3d"]
 
 _NEWTON_STEPS = 10              # Newton solves per time step, at most (at least one is always taken)
@@ -258,7 +259,7 @@ def _solve(mesh, *, mass_density, dynamic_viscosity, time, initial_velocity, pre
     LAST.clear()
     LAST["gmres_iterations"] = []
     velocities = [_start(mesh, initial_velocity, system.n2)]
-    pressures, forces, finals, counts = [], {tag: [] for tag in problem.tag_keys}, [], []
+    pressures, forces, finals, counts, open_ = [], {tag: [] for tag in problem.tag_keys}, [], [], []
     A = system.problem.A
     for step in range(1, len(t)):
         problem.at_time(t[step])
@@ -316,14 +317,16 @@ def _solve(mesh, *, mass_density, dynamic_viscosity, time, initial_velocity, pre
             raise TransientNavierStokes3DConvergenceError(
                 f"time step {step} (t = {t[step]:.6g} s): no convergence in {_NEWTON_STEPS} Newton solves: {settled.shortfall}; a "
                 "smaller time step may help", step, residuals)
-        (u, pressure, _multiplier, r), further = _flow_residual.balanced(state, newton, converged, problem.imbalance,
-                                                                         len(residuals) < _NEWTON_STEPS)
+        (u, pressure, _multiplier, r), further, left = _flow_residual.balanced(state, newton, converged, problem.imbalance,
+                                                                               len(residuals) < _NEWTON_STEPS)
         for tag, force in problem.forces(u, pressure, coefficient, history).items():
             forces[tag].append(force)
         velocities.append(u)
         pressures.append(np.array(pressure))
         finals.append(r)
         counts.append(len(residuals) + further)
+        open_.append(left)
+    _flow_residual.warn_open(open_)
     return mesh, problem, t, np.array(velocities), np.array(pressures), forces, finals, counts
 
 
