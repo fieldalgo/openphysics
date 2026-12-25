@@ -672,14 +672,14 @@ class ThermoviscousRunResult:
                 det = (d1[:, 0] * d2[:, 1] - d1[:, 1] * d2[:, 0])[:, None]
                 xi, eta = np.stack([d2[:, 1], -d2[:, 0]], axis=1) / det, np.stack([-d1[:, 1], d1[:, 0]], axis=1) / det
                 slope = np.einsum("fek,ekd,ed->fe", p[:, cells], np.stack([-xi - eta, xi, eta], axis=1), b.normal[index]) / k[:, None]
-                # friction at a wall makes the slope uneven over a few of its layers: those are left out, and an end that has little else is not judged
+                # friction at a wall makes the slope uneven over a few of its layers: those are left out; an end that has nothing else is not judged
                 part = np.zeros_like(slope, dtype=float)
                 if straight:
                     middle = b.p[b.edges[index]].mean(axis=1)
                     corner = np.min([np.linalg.norm(middle - q, axis=1) for q in line], axis=0)
                     for j, f in enumerate(self.frequency):
                         free = weight * (corner > WALL_LAYERS * np.sqrt(g["dynamic_viscosity"] / (np.pi * f * g["mass_density"])))
-                        if free.sum() > 0.5:
+                        if free.any():
                             part[j] = np.where(free > 0, np.abs(slope[j] - slope[j] @ free / free.sum()) ** 2, 0.0)
             else:
                 value = p[:, b.edges[index]]
