@@ -1702,6 +1702,10 @@ ADAPTIVE_OUTPUT_ONLY = {"relative_error_estimate": "1", "error_indicator_share":
 FRICTION_MENUS = {"friction_coefficient": ("1",)}
 
 
+# The registry addition of galerkin.turbulent_heat (2026-12-23).
+TURBULENT_HEAT_MENUS = {"turbulent_prandtl_number": ("1",)}
+
+
 # The registry addition of galerkin's Garofalo creep law (material constants).
 CREEP_MENUS = {"creep_coefficient": ("1/s",), "creep_stress_scale": ("1/Pa", "1/MPa"),
                "creep_stress_exponent": ("1",), "activation_energy": ("J/mol", "kJ/mol")}
@@ -2307,6 +2311,7 @@ def test_r11_every_menu_equals_the_design_table():
               THIN_FILM_MENUS,
               VISCOELASTIC_FLOW_MENUS,
               SHELL_SUPPORT_OUTPUT_ONLY,
+              TURBULENT_HEAT_MENUS,
               THIN_FILM_OUTPUT_ONLY, THIN_FILM_DOCUMENT_MENUS, THERMOVISCOUS_MENUS, THERMOVISCOUS_OUTPUT_ONLY,
               EXPLICIT_PLASTICITY_MENUS, FSI_DOCUMENT_OUTPUT_ONLY, RICHARDS_MENUS, RICHARDS_DOCUMENT_MENUS,
               RICHARDS_DOCUMENT_OUTPUT_ONLY, COMPRESSIBLE_FLOW_DOCUMENT_MENUS, COMPRESSIBLE_FLOW_OUTPUT_ONLY,
@@ -3433,7 +3438,10 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # galerkin.compressible_flow's per-step records add step_time, boundary_mass_flow_per_depth,
     # boundary_force_per_depth, step_signal_speed and boundary_pressure_integral_per_depth (results): 1001 and 1327
     # until then.
-    assert len(units._ENTRIES) == 1006 and len(names) == 1332
+    assert units.quantity("axial_gravitational_acceleration").places == ("api",)
+    # galerkin.turbulent_heat adds turbulent_prandtl_number (api and result places): 1006 and 1332 until then.
+    assert units.quantity("turbulent_prandtl_number").places == ("api", "result")
+    assert len(units._ENTRIES) == 1007 and len(names) == 1333
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
