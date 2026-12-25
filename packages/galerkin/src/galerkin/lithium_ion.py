@@ -40,6 +40,7 @@ from . import _rounding_floor as _rounding
 
 __all__ = ["FARADAY_CONSTANT", "MOLAR_GAS_CONSTANT", "DEFAULT_RADIAL_ELEMENTS", "ConcentrationLaw", "Electrode",
            "Separator", "Electrolyte", "Cell", "LithiumIonDischargeResult", "LithiumIonConvergenceError",
+           "RadialMeshWarning",
            "LithiumIonInputWarning", "VoltageStepWarning", "solve_constant_current_discharge"]
 
 #: exact under the 2019 SI, the values of galerkin.electrochemistry
@@ -57,6 +58,8 @@ LINE_SEARCH_HALVINGS = 30
 
 #: a judged step warns when its step-doubling estimate 2 |V_full - V_half| exceeds this (V)
 STEP_ESTIMATE_LIMIT = 1e-3
+#: the radial voltage estimate above which RadialMeshWarning is given, V (the step estimate's limit)
+RADIAL_VOLTAGE_LIMIT = 1e-3
 #: a later step is judged when it is longer than this many times the last judged step
 JUDGED_GROWTH = 2.0
 #: the cut-off search: at most this many secant (Illinois) iterations, ended at |V - V_min| <= CUT_OFF_TOLERANCE
@@ -84,6 +87,10 @@ class LithiumIonInputWarning(UserWarning):
 
 class VoltageStepWarning(UserWarning):
     """A judged time step's step-doubling estimate of its voltage error exceeds STEP_ESTIMATE_LIMIT."""
+
+
+class RadialMeshWarning(UserWarning):
+    """The radial mesh's estimated error of the cell voltage exceeds RADIAL_VOLTAGE_LIMIT."""
 
 
 class LithiumIonConvergenceError(RuntimeError):
@@ -365,8 +372,11 @@ class LithiumIonDischargeResult(ResultSurface):
     the states whose steps were also solved as two half steps; voltage_step_error_estimate: their estimates
     2 |V_full - V_half| (V); maximum_voltage_step_error_estimate (0 when none). c_rate: 3600 I / usable_capacity;
     usable_capacity (C/m^2): the charge at which the negative electrode's mean stoichiometry reaches 0 or the
-    positive's reaches 1 from the start; limiting_electrode: which. elements, radial_elements, unknown_count. warnings:
-    the words of every warning given. Arrays are read-only."""
+    positive's reaches 1 from the start; limiting_electrode: which. elements, radial_elements, unknown_count.
+    radial_concentration_error_estimate: {"negative", "positive"} -> {"surface", "interior"} -> the largest estimated
+    |error| of c_s from the radial mesh over the electrode's nodes and the steps (mol/m^3);
+    radial_voltage_error_estimate: the largest estimated |error| of the cell voltage from it (V); both None when
+    radial_error_estimate is False. warnings: the words of every warning given. Arrays are read-only."""
     time: np.ndarray
     cell_voltage: np.ndarray
     discharged_capacity: np.ndarray
@@ -397,6 +407,8 @@ class LithiumIonDischargeResult(ResultSurface):
     elements: tuple
     radial_elements: tuple
     unknown_count: int
+    radial_concentration_error_estimate: Mapping = None
+    radial_voltage_error_estimate: float = None
     warnings: tuple = ()
 
     BASIS = "3d"
@@ -408,7 +420,8 @@ class LithiumIonDischargeResult(ResultSurface):
         "particle_concentration": "mol/m^3", "lithium_amount_per_area": "mol/m^2", "relative_charge_balance": "1",
         "relative_species_balance": "1", "iteration_count": "1", "relative_residual": "1",
         "rounding_floor_excess": "1", "voltage_step_error_estimate": "V",
-        "maximum_voltage_step_error_estimate": "V", "c_rate": "1", "usable_capacity": "C/m^2"})
+        "maximum_voltage_step_error_estimate": "V", "c_rate": "1", "usable_capacity": "C/m^2",
+        "radial_concentration_error_estimate": "mol/m^3", "radial_voltage_error_estimate": "V"})
 
     def _region_nodes(self, which):
         nn, ns, _ = self.elements
@@ -430,6 +443,12 @@ class LithiumIonDischargeResult(ResultSurface):
                          f"to {eta.max() * 1e3:.4g} mV (mean {eta.mean() * 1e3:.4g} mV)")
         lines.append(f"largest step estimate: {self.maximum_voltage_step_error_estimate * 1e3:.3g} mV over "
                      f"{len(self.judged_step_index)} judged steps")
+        if self.radial_voltage_error_estimate is not None:
+            c = self.radial_concentration_error_estimate
+            lines.append(f"radial estimate (radial_elements {self.radial_elements}): voltage "
+                         f"{self.radial_voltage_error_estimate * 1e3:.3g} mV; particle concentration, surface and "
+                         f"inside: negative {c['negative']['surface']:.3g} and {c['negative']['interior']:.3g}, "
+                         f"positive {c['positive']['surface']:.3g} and {c['positive']['interior']:.3g} mol/m^3")
         return "\n".join(lines)
 
 
@@ -487,6 +506,26 @@ _LOG_GRADIENT = True
 _SPHERE = 2
 #: the particle flux is the node's own j (False: j at the midpoint of the node's right element, left at the end)
 _NODAL_PARTICLE_FLUX = True
+#: the radial estimate: the auxiliary particle's elements for n_r elements (2 n_r; fewer: the coarse form)
+def _radial_auxiliary_elements(nr):
+    return 2 * nr
+
+
+#: the factor of the order-2 Richardson form (c_n - c_2n) for the error of c_n
+_RADIAL_RICHARDSON = 4.0 / 3.0
+#: the sign of the flux that drives the auxiliary particle
+_RADIAL_FLUX_SIGN = 1.0
+#: the auxiliary particle's estimate is tracked at every step (False: only at the first judged step)
+_RADIAL_EVERY_STEP = True
+#: the voltage share is also evaluated at the step nearest t* = (0.2 R/n_r)^2 / D_s of each electrode
+_RADIAL_SHARE_AT_T_STAR = True
+#: the auxiliary particle's concentrations replace the solution's (a fault: the estimate must not feed back)
+_RADIAL_FEEDBACK = False
+
+
+def _radial_ocp_slope(disc, p, theta):
+    """dU/dtheta of electrode ``p`` at theta, as used in the radial voltage share."""
+    return p["ocp"](theta)[1]
 
 
 def _particle_matrices(n):
@@ -504,6 +543,24 @@ def _particle_matrices(n):
         k = float(np.sum(w)) / h ** 2
         K[m:m + 2, m:m + 2] += k * np.array([[1.0, -1.0], [-1.0, 1.0]])
     return nodes, M, K
+
+
+_DEFAULT_OCP_SLOPE = _radial_ocp_slope
+
+
+def _interpolation(src, dst):
+    """The matrix of piecewise-linear interpolation from nodes ``src`` to points ``dst`` (both increasing in [0, 1])."""
+    P = np.zeros((dst.size, src.size))
+    for i, r in enumerate(dst):
+        k = min(max(int(np.searchsorted(src, r, side="right")) - 1, 0), src.size - 2)
+        w = (r - src[k]) / (src[k + 1] - src[k])
+        P[i, k], P[i, k + 1] = 1.0 - w, w
+    return P
+
+
+def _auxiliary_particle_matrices(n):
+    """The auxiliary particle's matrices (the solution's own scheme)."""
+    return _particle_matrices(n)
 
 
 def _particle_steps(radial_elements, radius, diffusivity, initial_concentration, flux, times):
@@ -1107,7 +1164,7 @@ def _check_laws(disc):
 
 
 def solve_constant_current_discharge(cell, *, current_density, time, elements, radial_elements=None,
-                                     lower_voltage_cut_off=None):
+                                     lower_voltage_cut_off=None, radial_error_estimate=True):
     """Discharge ``cell`` at the constant current density I (A/m^2, >= 0; 0 is rest) over the given times (s,
     increasing; time[0] is the start) by backward Euler, and return a LithiumIonDischargeResult.
 
@@ -1117,8 +1174,14 @@ def solve_constant_current_discharge(cell, *, current_density, time, elements, r
     already below it the run ends at t = 0; if a judged step's half-step state is below it while its end is not, the
     run ends at the step's start. Judged steps (the first, any longer than twice the last judged one, and the last)
     are also solved as two half steps; an estimate 2 |V_full - V_half| above STEP_ESTIMATE_LIMIT warns
-    (VoltageStepWarning). Inputs outside their plausibility bands warn (LithiumIonInputWarning).
+    (VoltageStepWarning). radial_error_estimate (bool): estimate the radial mesh's error by an auxiliary particle on
+    2 n_r elements at every electrode node, driven by the accepted states' surface flux (it never changes the
+    solution); a voltage estimate above RADIAL_VOLTAGE_LIMIT warns (RadialMeshWarning); the particle concentration's
+    estimate, at the surface and inside, is reported. Inputs outside their plausibility bands warn
+    (LithiumIonInputWarning).
     """
+    if not isinstance(radial_error_estimate, (bool, np.bool_)):
+        raise TypeError("radial_error_estimate must be True or False")
     if not isinstance(cell, Cell):
         raise TypeError("cell must be a galerkin.lithium_ion.Cell")
     refuse_text("current_density", current_density)
@@ -1160,13 +1223,36 @@ def solve_constant_current_discharge(cell, *, current_density, time, elements, r
                 + "; the estimate is local to the judged steps, error carried into the other steps is not estimated")
         words.append(text)
         _warnings.warn(text, VoltageStepWarning, stacklevel=2)
+    radial = None
+    if radial_error_estimate:
+        radial = run.radial_estimate()
+        for text in _radial_words(disc, radial):
+            words.append(text)
+            _warnings.warn(text, RadialMeshWarning, stacklevel=2)
     for name, ex in run.excess.items():
         if ex > _rounding.WARN_EXCESS:
             text = (f"rounding limits the resolution: the {name} rows' rounding floor is {ex:.2g} times their own "
                     "scale; potential differences there are resolved only to about eps |phi| / dphi")
             words.append(text)
             _warnings.warn(text, UserWarning, stacklevel=2)
-    return run.result(termination, detail, words, estimates)
+    return run.result(termination, detail, words, estimates, radial)
+
+
+def _radial_words(disc, radial):
+    """The RadialMeshWarning texts for an estimate (none when it is within its limits)."""
+    conc, (dv, tv), parts = radial
+    nr = tuple(p["nr"] for p in disc.parts)
+    finer = tuple(2 * n for n in nr)
+    texts = []
+    tail = (f"radial_elements = {nr} (negative, positive); {finer} would take the error to about half (early in the "
+            "run) to a quarter (later); the estimate is of the radial error only, with the computed surface flux "
+            "taken as exact")
+    if dv > RADIAL_VOLTAGE_LIMIT:
+        which = max(parts, key=parts.get) if parts else "negative"
+        texts.append(f"radial estimate: the cell voltage's error from the particles' radial mesh is estimated at "
+                     f"{dv * 1e3:.3g} mV at t = {tv:.6g} s, above {RADIAL_VOLTAGE_LIMIT * 1e3:g} mV, mostly from the "
+                     f"{which} electrode ({parts.get(which, dv) * 1e3:.3g} mV alone); {tail}")
+    return texts
 
 
 class _Run:
@@ -1253,6 +1339,117 @@ class _Run:
                 self.estimates.append((len(self.states) - 1, 2.0 * abs(V - d.voltage(end))))
         return "final time", ""
 
+    # -- the radial estimate ------------------------------------------------------------------------------------
+    def radial_estimate(self):
+        """The radial mesh's error estimate from an auxiliary particle on _radial_auxiliary_elements(n_r) elements
+        at every electrode node, driven by the accepted states' surface flux and never fed back (unless
+        _RADIAL_FEEDBACK): per electrode the largest |error| of c_s at the surface and inside, and the voltage share
+        from the potential and reaction rows at the evaluated steps."""
+        d = self.d
+        dev = [np.asarray(u) for u in self.states]
+        t = np.array(self.times)
+        K = len(dev)
+        first_judged = self.judged[0] if self.judged else None
+        out = {}
+        dcs = {p["name"]: np.zeros((K, p["g"].size)) for p in d.parts}
+        feed = {}
+        for p in d.parts:
+            nr = p["nr"]
+            na = int(_radial_auxiliary_elements(nr))
+            _, Ma, Ka = _auxiliary_particle_matrices(na)
+            M3a = 3.0 * Ma
+            K3a = 3.0 * p["e"].diffusion_coefficient / p["R"] ** 2 * Ka
+            rn, ra = np.linspace(0.0, 1.0, nr + 1), np.linspace(0.0, 1.0, na + 1)
+            to_n = _interpolation(ra, rn)      # values on the auxiliary radii -> at the n_r radii
+            to_a = _interpolation(rn, ra)
+            lu = {}
+            fs = 3.0 / (d.F * p["R"]) * _RADIAL_FLUX_SIGN
+            Ca = np.zeros((p["g"].size, na + 1))
+            best = {"surface": (0.0, 0.0, 0.0), "interior": (0.0, 0.0, 0.0)}   # (|error|, x, t)
+            aux = [Ca.copy()]
+            for s_ in range(1, K):
+                dt = t[s_] - t[s_ - 1]
+                j = d.reaction(dev[s_], p)[0]
+                flux = j if d.nodal_flux else p["midpoint"] @ j
+                rhs = Ca @ M3a.T / dt
+                rhs[:, -1] -= fs * flux
+                key = round(dt, 12)
+                if key not in lu:
+                    lu[key] = np.linalg.inv(M3a / dt + K3a)
+                Ca = rhs @ lu[key].T
+                aux.append(Ca.copy())
+                Cn = dev[s_][p["cs"]]
+                if na >= nr:      # the finer mesh holds the n_r radii: the Richardson form at those radii
+                    err = _RADIAL_RICHARDSON * (Cn - Ca @ to_n.T)
+                else:             # the coarse form at the coarser mesh's radii
+                    err = (Ca - Cn @ to_a.T) / 3.0
+                dcs[p["name"]][s_] = -err[:, -1]
+                if not _RADIAL_EVERY_STEP and s_ != first_judged:
+                    continue
+                for key, block in (("surface", err[:, -1:]), ("interior", err[:, :-1])):
+                    k = np.unravel_index(int(np.argmax(np.abs(block))), block.shape)
+                    v = float(abs(block[k]))
+                    if v > best[key][0]:
+                        best[key] = (v, float(d.x[p["g"][k[0]]]), float(t[s_]))
+            out[p["name"]] = best
+            if _RADIAL_FEEDBACK:
+                feed[p["name"]] = [A_ @ to_n.T for A_ in aux]
+        if feed:
+            for p in d.parts:
+                for s_ in range(K):
+                    self.states[s_] = np.array(self.states[s_])
+                    self.states[s_][p["cs"]] = feed[p["name"]][s_]
+        # the voltage share: at the judged steps, the last state and the step nearest t* of each electrode
+        steps = set(self.judged) | {K - 1}
+        if _RADIAL_SHARE_AT_T_STAR:
+            for p in d.parts:
+                tstar = (0.2 * p["R"] / p["nr"]) ** 2 / p["e"].diffusion_coefficient
+                steps.add(int(1 + np.argmin(np.abs(t[1:] - t[0] - tstar))) if K > 1 else 0)
+        if not _RADIAL_EVERY_STEP:
+            steps = {first_judged} if first_judged is not None else set()
+        steps.discard(0)
+        share = (0.0, 0.0, None)
+        for s_ in sorted(steps):
+            v = abs(self._voltage_share(dev[s_], {k: v[s_] for k, v in dcs.items()}))
+            if v > share[0]:
+                share = (v, float(t[s_]), s_)
+        parts = {}
+        if share[2] is not None:      # each electrode's own share at that step, for the warning's words
+            for p in d.parts:
+                one = {q["name"]: (dcs[q["name"]][share[2]] if q is p else 0.0 * dcs[q["name"]][share[2]])
+                       for q in d.parts}
+                parts[p["name"]] = abs(self._voltage_share(dev[share[2]], one))
+        return out, share[:2], parts
+
+    def _voltage_share(self, u, dcs):
+        """dV of the change dcs of the surface concentrations, from the potential and reaction rows with the
+        electrolyte concentration and the particle interiors held (one sparse solve)."""
+        d = self.d
+        N = d.Nx
+        _, _, _, (r, c, v) = d.assemble(u, None, None, self.I)
+        J = coo_matrix((v, (r, c)), shape=(d.n, d.n)).tocsr()
+        fixed = d.parts[0]["ps"][0]
+        phi = np.setdiff1d(np.arange(N, 2 * N + d.Ne), [fixed])
+        surf, delta = [], []
+        for p in d.parts:
+            ratio = 1.0
+            if _radial_ocp_slope is not _DEFAULT_OCP_SLOPE:     # a fault injection: the slope's share changed
+                cs = u[p["cs"][:, -1]] + p["c0"]
+                j, j0, eta, U, (_, _, deta, dcs_true) = d.reaction(u, p)
+                th = cs / p["cmax"]
+                x = 0.5 * d.f * eta
+                kin = np.sinh(x) * j0 * (1.0 / cs - 1.0 / (p["cmax"] - cs))
+                used = kin + d.ocp_sign * deta * _radial_ocp_slope(d, p, th) / p["cmax"]
+                ratio = np.where(dcs_true != 0.0, used / np.where(dcs_true != 0.0, dcs_true, 1.0), 1.0)
+            surf.append(p["cs"][:, -1])
+            delta.append(dcs[p["name"]] * ratio)
+        surf, delta = np.concatenate(surf), np.concatenate(delta)
+        rhs = -(J[phi][:, surf] @ delta)
+        dphi = splu(csc_matrix(J[phi][:, phi])).solve(rhs)
+        full = np.zeros(d.n)
+        full[phi] = dphi
+        return float(full[d.parts[1]["ps"][-1]] - full[d.parts[0]["ps"][0]])
+
     def _past_cut_off(self, exc, prev, t0, t1):
         """With a cut-off given, a step that does not converge has most likely run past it: say so."""
         if self.vmin is None or exc.reason == "law":
@@ -1297,7 +1494,7 @@ class _Run:
         detail = f"located at {t0 + tau:.9g} s, |V - V_min| = {abs(f):.2g} V"
         return "voltage cut-off", detail
 
-    def result(self, termination, detail, words, estimates):
+    def result(self, termination, detail, words, estimates, radial=None):
         d = self.d
         N, K = d.Nx, len(self.states)
         dev = np.array(self.states)
@@ -1360,4 +1557,7 @@ class _Run:
             maximum_voltage_step_error_estimate=float(estimates.max()) if estimates.size else 0.0,
             c_rate=3600.0 * self.I / qcap, usable_capacity=qcap, limiting_electrode=lim,
             elements=d.elements, radial_elements=(d.parts[0]["nr"], d.parts[1]["nr"]), unknown_count=d.n,
+            radial_concentration_error_estimate=None if radial is None else MappingProxyType({
+                name: MappingProxyType({key: v[0] for key, v in best.items()}) for name, best in radial[0].items()}),
+            radial_voltage_error_estimate=None if radial is None else float(radial[1][0]),
             warnings=tuple(words))
