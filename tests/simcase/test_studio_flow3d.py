@@ -491,8 +491,11 @@ def test_a_long_solve_asks_once_and_cancel_frees_its_memory(client):
         assert time.monotonic() - t0 < 60
         time.sleep(0.05)
     process = held(run_id).solve_process
-    time.sleep(10.0)
-    child_mb = _rss_mb(process.pid)
+    child_mb = 0.0                       # cancelled once the solve holds memory: on a fast machine all of it takes less than 10 s
+    while child_mb <= 100:
+        assert process.is_alive() and time.monotonic() - t0 < 60, (process.exitcode, child_mb)
+        child_mb = _rss_mb(process.pid)
+        time.sleep(0.05)
     c0 = time.monotonic()
     client.post(f"/api/model3d/runs/{run_id}/cancel")
     while process.is_alive():
@@ -503,7 +506,6 @@ def test_a_long_solve_asks_once_and_cancel_frees_its_memory(client):
     after_rss = _rss_mb(os.getpid())
     print(f"confirm: estimate {est['seconds_low']}–{est['seconds_high']} s, {est['memory_mb']} MB; Cancel {took:.3f} s; "
           f"the child held {child_mb:.0f} MB and is gone; server {before_rss:.0f} -> {after_rss:.0f} MB")
-    assert child_mb > 100
     assert after_rss - before_rss <= 50
     assert finish(client, run_id)["status"] == "cancelled"
 
