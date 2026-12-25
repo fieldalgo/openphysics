@@ -614,7 +614,7 @@ class _Elastic:
         # without a table of E the operator is the same at every temperature: one simcase.LinearElastic3D
         # serves every solve of the run (its results are those of solve_linear_elastic3d, to the bit)
         self.fixed_operator = not any(study_runs.is_table(s["bodies"][b]["E"]) for b in bodies)
-        self._operator = None
+        self._operator, self._pause = None, None
         self.prescribed, self.owner = {}, {}
         for sup in s["supports"]:
             for face, components in sup["faces"].items():
@@ -707,13 +707,9 @@ class _Elastic:
         from simcase import solve_linear_elastic3d
         m, s = self.mesh, self.s
         if T is None:
-            # solved once at order 1: the question at the first run's PAUSE_AT whether to factor there
-            # (cad_document_v16.md section 25)
-            from . import cad_fill
             E = {b: s["bodies"][b]["E"] for b in m.bodies}
-            pause = cad_fill.order1_pause(m.galerkin.nodes, m.galerkin.tets, self.prescribed)
             solution, version = solve_linear_elastic3d(m.galerkin, self.prescribed, E, self.nu, traction=self.traction,
-                                                       preconditioner=self.preconditioner, first_pause=pause,
+                                                       preconditioner=self.preconditioner, first_pause=self.pause(),
                                                        **self.body)
             return solution, version, None
         if not self.tabled:
@@ -729,15 +725,26 @@ class _Elastic:
                                                        traction=self.traction, temperature=T,
                                                        stress_free_temperature=self.tref,
                                                        linear_expansion_coefficient=0.0, thermal_strain=strain,
-                                                       preconditioner=self.preconditioner, **self.body)
+                                                       preconditioner=self.preconditioner, first_pause=self.pause(),
+                                                       **self.body)
         return solution, version, (young, poisson, alpha, strain)
+
+    def pause(self):
+        """The run's question at a first run's PAUSE_AT whether to factor there (cad_document_v16.md section 25), one
+        for every solve of the run, with a temperature or without: the elements are the same, so the factorization
+        is counted once."""
+        if self._pause is None:
+            from . import cad_fill
+            self._pause = cad_fill.order1_pause(self.mesh.galerkin.nodes, self.mesh.galerkin.tets, self.prescribed)
+        return self._pause
 
     def _operator_for(self, young):
         """The run's ``simcase.LinearElastic3D``, built at its first thermal solve with ``young``."""
         if self._operator is None:
             from simcase import LinearElastic3D
             self._operator = LinearElastic3D(self.mesh.galerkin, self.prescribed, young, self.nu,
-                                             traction=self.traction, preconditioner=self.preconditioner, **self.body)
+                                             traction=self.traction, preconditioner=self.preconditioner,
+                                             first_pause=self.pause(), **self.body)
         return self._operator
 
 
