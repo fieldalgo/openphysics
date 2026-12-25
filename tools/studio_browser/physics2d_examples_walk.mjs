@@ -34,6 +34,8 @@ const page = await browser.newPage({viewport: {width: 1440, height: 900}, accept
 const seen = {console: [], pageErrors: []};
 page.on('console', m => { if (m.type() === 'error') seen.console.push(m.text()); });
 page.on('pageerror', e => seen.pageErrors.push(String(e)));
+// each example replaces the one before, which holds a run: the page asks first, and the walk opens it
+seen.dialogs = 0; page.on('dialog', d => { seen.dialogs++; d.accept(); });
 await page.goto(base + '/workspace');
 await page.waitForSelector('[data-template="physics2d"]');
 await page.click('[data-template="physics2d"]');
@@ -53,6 +55,9 @@ for (const [value, title] of options) {
   await page.selectOption('[data-p2d-example]', value);
   await page.waitForSelector('[data-p2d-run]:not([disabled])', {timeout: 60000});
   await settle(page, 800);
+  // the page shows the example chosen (not the one before it, which a dismissed question would keep)
+  const detail = await page.textContent('#view-detail').catch(() => '');
+  if (!detail.includes(title)) problem(`the page shows "${detail}", not this example`);
   row.kind = await text(page, '#view-detail h2, #view-detail h3');
   row.check = await texts(page, '[data-p2d-estimate], [data-p2d-check] p, .p2d-check-lines p');
   row.refusalBefore = await text(page, '[data-p2d-refusal]');
