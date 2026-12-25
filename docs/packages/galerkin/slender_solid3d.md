@@ -25,7 +25,8 @@ These solvers call it themselves and issue one `LinearTetrahedraLockingWarning` 
 once when it is built; `solve_elasticity_adaptive_3d`, for its last mesh; and `solve_linear_buckling_3d`,
 `solve_prestressed_modes_3d`, `solve_prestressed_harmonic_3d`, `solve_rotating_modes_3d`, `campbell_diagram_3d` and `critical_speeds_3d`, for the supports of the
 vibration, not those of a separate prestress. `solve_connected_elasticity_3d` and `solve_connected_modes_3d` warn too and count
-[what their connections hold](#solids-held-by-connections). On four-node tetrahedra
+[what their connections hold](#solids-held-by-connections); when the shape shows nothing, `solve_connected_modes_3d` judges its modes
+too (`LockingWarning`). On four-node tetrahedra
 `solve_structural_modes_3d` and `solve_prestressed_modes_3d` judge their own result instead (`LockingWarning`). A warning changes no result. Silence a solve you have checked with
 `warnings.filterwarnings("ignore", category=LinearTetrahedraLockingWarning)`; a caller that reports `slender_solids` itself wraps
 its solves in `with slender_solids_reported():`. With a list, `with slender_solids_reported(found):` puts there the
