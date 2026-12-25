@@ -2890,5 +2890,8 @@ The record gains the optional top-level key `held_edge_maxima`, after `flat_maxi
 - Without such a body the record has no key and stays as it is to the byte. **No key does not mean that the largest stress has a final
   value**: at a sharp inner corner it has none either.
 
+On 27 second-order runs of nine of those parts (the other five are over order 2's limits at a tenth of their diagonal too) the key was written
+on 20. On one of them the largest stood more than half the mesh size from the edge, 0.8 of it; on 13 it stood on the edge itself.
+
 Like `flat_maxima`, the key is not part of what the record means: comparison, reproduction and the reuse keys ignore it. Readers accept
 it or its absence, and refuse a malformed one or one in another place. A Studio from before this section does not read a record that has it.
