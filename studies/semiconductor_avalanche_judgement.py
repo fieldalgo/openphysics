@@ -4,7 +4,7 @@
 sizes: A1 and A4 on three levels, A2, the held-out graded junction, the contact-edge check, the predictions P3 and P4,
 amendment 3's M1/M4 at three gates, M3 on the transistor, M6 on the finest level and M5 with 2.5 nm cells, the
 held-out annulus and the square corner R4. Each case writes its record (its numbers, the UTC date and the commit) to
-``tests/galerkin/reference_values/semiconductor_avalanche/records.json``; the tests run one case per gate against
+``tests/galerkin/data/semiconductor_avalanche_records.json``; the tests run one case per gate against
 these records and check the registered gates on them.
 
     python studies/semiconductor_avalanche_judgement.py CASE [CASE ...]   # from the repository root
@@ -43,8 +43,9 @@ def commit():
 def store(case, values):
     """Write a case's record under a lock (several cases may run at once, one process each)."""
     import fcntl
+    import tempfile
     RECORDS.parent.mkdir(parents=True, exist_ok=True)
-    with open(RECORDS.with_suffix(".lock"), "w") as lock:
+    with open(Path(tempfile.gettempdir()) / "semiconductor_avalanche_records.lock", "w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         records = json.loads(RECORDS.read_text(encoding="utf-8")) if RECORDS.is_file() else {}
         records[case] = {**values, "date": datetime.datetime.now(datetime.timezone.utc).date().isoformat(),

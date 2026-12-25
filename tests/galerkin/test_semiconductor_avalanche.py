@@ -33,7 +33,7 @@ ION = dict(zip(("electron_a", "electron_b", "hole_a", "hole_b"), J.coefficients)
 TARGETS = {1.1: -27.5424, 2: -43.1612, 5: -48.7895, 10: -50.3038, 20: -51.0138}
 #: the study's stored records (studies/semiconductor_avalanche_judgement.py writes them): the registered sizes run
 #: there; the tests run one case per gate and compare it with its record
-RECORDS = Path(__file__).resolve().parent / "reference_values" / "semiconductor_avalanche" / "records.json"
+RECORDS = Path(__file__).resolve().parent / "data" / "semiconductor_avalanche_records.json"
 #: a case's numbers against its record: far finer than any gate, far coarser than a kernel's rounding
 RECORD_TOLERANCE = 1e-6
 
