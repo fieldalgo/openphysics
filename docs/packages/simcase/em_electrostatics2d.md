@@ -140,10 +140,11 @@ with elements 0.15 to 2 times their smallest side. True values are extrapolated 
 | documents within 1 % that are told | at most 5 % | 0 of 31 | met |
 | estimate 0.5 to 2 times the error, where that is over 1 % | at least 85 % | 382 of 383 quantities, median 1.12 | met |
 | at the named element size within 5 % | at least 95 % | 79 of 80; one 7.3 % off | met |
-| time of the check over that of the solve, median | at most 1 | 0.81, at most 1.75 | met |
+| time of the check over that of the solve, one or two electrodes, median | at most 1 | 0.81, at most 1.75 | met |
 | shipped documents; arrays | quiet; the same | quiet; the same to the last bit | met |
 
-Documents 1 to 5 % off were told in 54 of 92.
+Documents 1 to 5 % off were told in 54 of 92. The check factors a matrix for every electrode but one: with one to four electrodes, an independent review measured a median of
+1.34 times the solve, at most 3.6.
 
 Not verified: Studio, VTU export, installed wheels, macOS and Windows.
 

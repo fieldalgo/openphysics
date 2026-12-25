@@ -13,7 +13,7 @@ import math
 import numpy as np
 from physmat.units import Diagnostic
 
-from .diagnostics import acknowledge
+from .diagnostics import SOLVE_FAILED, acknowledge
 from .mechanics_mesh_check import rounding_floor
 
 CODE = "W-PLATE-MESH"
@@ -80,7 +80,7 @@ def _advice(doc, counts, share, solve, limit):
         other.si["mesh"]["subdivision_count"] = [n * k for n, k in zip(counts, t)]
         try:
             mesh, solved, inputs = solve(other)
-        except ValueError:                       # the finer mesh is refused, as a buckling load that is not found
+        except SOLVE_FAILED:                     # the finer mesh is refused, as a buckling load that is not found
             return math.inf
         return _errors(mesh, solved, inputs)[0]
 

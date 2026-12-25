@@ -41,6 +41,7 @@ from . import em_transient_eddy2d as drives
 from . import results_common
 from ._electroquasistatic_errors import SMALL, harmonic_mesh_errors, transient_mesh_errors
 from ._shared_boundaries import refuse_contradictions
+from .diagnostics import SOLVE_FAILED, not_checked
 from .em_electrostatics2d import conductor_nodes
 from .registry import PhysicsKind, register
 from .schema import Document
@@ -643,7 +644,8 @@ def _time_error(result, solve):
         warnings.simplefilter("ignore")
         try:
             halved = judged(replace(result, solved=solve(result.mesh, **{**kwargs, "time": fine})))[::2]
-        except ValueError as exc:                               # the result stands; its check does not
+        except SOLVE_FAILED as exc:                             # the result stands; its check does not
+            not_checked(result.doc, "study.time", "the error of the time steps", exc)
             return None, f"not checked: the run with half the steps was refused: {exc}"
     order = ORDERS[kwargs["time_integration"]]
     # a sign of an interface's charge may show in one of the two runs alone
@@ -657,8 +659,9 @@ def _flag_field(doc, result, estimate):
     """``W-FIELD-RESOLUTION`` for the ``estimate`` of ``_electroquasistatic_errors``; keeps the largest in ``result``."""
     try:
         found = estimate(result)
-    except (RuntimeError, MemoryError) as exc:                  # a singular factor, no memory: the result stands, its check does not
+    except SOLVE_FAILED as exc:                                 # refused, singular, no memory: the result stands, its check does not
         result.field_error_of = f"not estimated: {type(exc).__name__}: {exc}"
+        not_checked(doc, "mesh.element_size", "the error that the mesh leaves in the field", exc)
         return
     result.field_error, result.field_error_of, region, share = max(found.values(), default=(0.0, None, None, 0.0))
     over = [f"{what} {_about(part)}" for part, what, *_where in sorted(found.values(), reverse=True) if part > FIELD_ERROR]
@@ -783,7 +786,12 @@ def _flag_quasistatic(doc, result, path, solve_top):
         if worst.get(None, (0.0, ""))[0] == top:
             break
         volts = {n: complex(n == one) for n in result.conductors}
-        judge(replace(result, solved=[solve_top(volts)], voltages=volts, frequency=np.array([top])), 0,
+        try:
+            alone = solve_top(volts)
+        except SOLVE_FAILED as exc:
+            not_checked(doc, path, f"whether the admittance matrix holds without magnetic induction, with {one!r} alone at 1 V,", exc)
+            break
+        judge(replace(result, solved=[alone], voltages=volts, frequency=np.array([top])), 0,
               f" (in the admittance matrix, with {one!r} alone at 1 V)")
     for region, (f, reason) in worst.items():
         where = "the model" if region is None else f"region {region!r}"

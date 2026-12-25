@@ -16,6 +16,8 @@ from collections.abc import Mapping
 
 import numpy as np
 
+from .diagnostics import SOLVE_FAILED, not_checked
+
 CODE = "W-THERMAL-RUNAWAY"
 #: Krylov vectors, their relative residual, Newton steps, halvings of one, and the change of T/its rise that ends them
 VECTORS, RESIDUAL, NEWTON, HALVINGS, SETTLED = 40, 1e-4, 25, 7, 1e-6
@@ -441,7 +443,8 @@ def flag(doc, mesh, arguments, temperature, power, conductivity, warm, live, cur
     temperature = np.asarray(temperature, dtype=float)
     try:
         found = check(mesh, arguments, temperature, power, conductivity, warm, live, current or {})
-    except (RuntimeError, MemoryError):                       # a singular factor: the solve itself judged this problem
+    except SOLVE_FAILED as exc:
+        not_checked(doc, f"physics.{next(iter(doc.si['physics']))}", "whether this steady state exists on a finer mesh", exc)
         return
     if found is None:
         return

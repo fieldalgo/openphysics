@@ -146,7 +146,7 @@ def add_note(doc, mesh, table, heat, stress, solve, life, stress_free_temperatur
     result of the heat stage, ``solve(temperature)`` gives the stress (T, 3, 3) at one time, ``life`` is the run's ``FatigueLife``."""
     from physmat.units import Diagnostic
 
-    from .diagnostics import DocumentError
+    from .diagnostics import SOLVE_FAILED, DocumentError
     from .thermal_transient3d import MAXIMUM_TIMES, MAXIMUM_VALUES
     shortest = float(np.min(life.repeats_to_failure))
     if not shortest > 0:                                                        # a static failure, told elsewhere
@@ -157,7 +157,7 @@ def add_note(doc, mesh, table, heat, stress, solve, life, stress_free_temperatur
         known = [np.asarray(heat.temperature) - stress_free_temperature, np.asarray(stress, dtype=float)]
         (quarters, _found), (true, found) = (shortest_life(doc, mesh, table, finer_temperature(heat, parts, MAXIMUM_VALUES), solve,
                                         stress_free_temperature, known) for parts in (ends, halved(heat.time, ends)))
-    except (ValueError, RuntimeError, DocumentError) as exc:
+    except (*SOLVE_FAILED, DocumentError) as exc:
         doc.diagnostics.append(Diagnostic(CODE, fatigue_life.WHERE, (
             f"how far the study times put the life off could not be estimated, because a solve with shorter steps failed: {exc}. "
             "Halve every step and compare the life")))
