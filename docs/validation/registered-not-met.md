@@ -1388,6 +1388,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "the untied runs carry the alternating midpoint mode"
   - **Next action:** not documented
   - **Impact:** 3D transient fluid–structure interaction: not established: "−5.9e-5 (Δt 0.004)"
+- **Item** ([Validation](../packages/galerkin/fsi3d_transient.md#validation)): Registered: all four within 1e-4. u_x(A) and the drag are; u_y(A) and u_z(A) are **registered, not met** (8.6e-4, 5.9e-4): they are the small components (0.6 % and 1.7 % of |u(A)|), their differences 3.1e-8 m and 5.7e-8 m are 5.5e-6 and 1.0e-5 of |u(A)|, and the largest change of the solid's displacement over the last 5 steps is still 2.7e-5 of its largest value, so the run had not settled to that level at 30 s. 3.7 coupling iterations a step (at most 9), one restart (step 6, an overshoot above the attempt's first residual, so the same under either rule), largest Green–Lagrange strain 0.026, smallest moved fluid cell 0.85 of its volume, 2.6 h, 1.0 GB.
+  - **Cause:** "the run had not settled to that level at 30 s"
+  - **Next action:** not documented
+  - **Impact:** 3D transient fluid–structure interaction: not established: "u_y(A) and u_z(A) are"
 
 ### [hexahedra.md](../packages/galerkin/hexahedra.md)
 
