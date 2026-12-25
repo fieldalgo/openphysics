@@ -382,12 +382,12 @@ const SURFACE_V3=['origin_m','unit','faces','regions','counts','positions','indi
  */
 function isV3(r){
  // version 16 section 28.4: a run at element_order 2 gives the mesh's order and edge-node count, the field's
- // quadratic_edges and every node's temperature (the vertices first), and may give `solver` after `mesh`; an order 1
- // record has none of them
+ // quadratic_edges, every node's temperature (the vertices first) and `solver` after `mesh`; an order 1 record has
+ // none of them
  const order2=isObject(r?.mesh)&&Object.hasOwn(r.mesh,'element_order');
- const top=[...TOP_V3,...(order2&&Object.hasOwn(r,'solver')?['solver']:[])];
+ const top=[...TOP_V3,...(order2?['solver']:[])];
  if(!exactly(r,r.maps==='not kept'?top:[...top,'field','surface']))return false;
- if(order2&&Object.hasOwn(r,'solver')&&!solverPath(r.solver))return false;
+ if(order2&&!solverPath(r.solver))return false;
  const d=r.document;
  if(!isCadDocument(d)||![6,7,8,9,10,11,12,13,14,15,16].includes(d.version))return false;
  try{validateCadDocument(d,d.version);}catch{return false;}
