@@ -1441,11 +1441,13 @@ const m3Store=model3dRecoveryStore();
 // record Workspace tools can restore (null when none, or once this tab has written its own)
 // m3Dropped (R2c): the runs the last record was written without their maps; m3Note: the message for them, m3Told: the one said
 let m3Baseline=null,m3Recovery=null,m3Offer=null,m3Own=false,m3Dropped=[],m3Note='';
-// The note waits until a message has stood for 5 s and no question is open: it took the place of why a file was not saved.
+// The note waits until a message has stood for 5 s and no question is open, and is added to it: it took the place of why
+// a file was not saved.
 let m3Told='',m3NoteTimer=0;
 function tellM3Note(){clearTimeout(m3NoteTimer);if(!m3Note||m3Note===m3Told)return;
  if(performance.now()-noticedAt<5000||document.querySelector('dialog[open]')){m3NoteTimer=setTimeout(tellM3Note,1000);return;}
- if(m3View.active()){m3Told=m3Note;notice(m3Note);}}
+ if(!m3View.active())return;
+ m3Told=m3Note;const host=$('file-status');if(host.textContent)host.append(' '+m3Note);else notice(m3Note);}                 // added: who comes late still reads why
 const m3Autosave=new NotebookAutosave(m3Store,{onState:state=>{
  if(state.phase==='pending'||state.phase==='saving')m3Recovery='updating';
  if(state.phase==='current'||state.phase==='saved')m3Recovery='kept';
