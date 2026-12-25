@@ -110,7 +110,9 @@ def test_b1_the_probe_case_at_c_50_warns_once_where_it_overshoots(name):
         node, time_index = record["excess_node"], record["excess_time_index"]
         assert T[time_index, node] == T.min()
         assert "convection" in record["causes"]
-        assert str(found[kinds(found).index("bounds")]).startswith(tb.HEAT_FINDING)
+        text = str(found[kinds(found).index("bounds")])
+        # what happened here first, the measured finding last (amendment 7)
+        assert text.startswith("Temperature outside its bound: lower side") and text.endswith(tb.HEAT_FINDING)
     else:
         # no temperature leaves the bounds on these elements at c = 50 (M0): the check stays silent
         assert "bounds" not in kinds(found) and T.min() >= record["lower"] - record["tolerance"]
@@ -235,21 +237,35 @@ def _independent_positive_count(mesh, h, tag, k=1.0):
     return sum(1 for (i, j), v in entries.items() if i in face and j in face and v > tb.OBTUSE_FRACTION * largest)
 
 
-def test_b4_with_a_source_no_bound_applies_and_w2_speaks_only_at_a_large_cell_number():
+def test_b4_with_a_heat_source_the_lower_bound_is_judged_on_the_solved_field():
+    # amendment 7: a source nowhere negative keeps the lower bound (no temperature below the coldest given one); it
+    # is judged after the solve, as W1 is, and the warning speaks only where it is broken. At c = 50 the probe falls
+    # 22 K below its ambient; at c = 1 nothing is broken and nothing is said.
     result, found = run(square, 50.0, 1, 1.0)
     record = result.temperature_bounds
-    assert "bounds" in kinds(found) and "No temperature bound applies" in str(found[kinds(found).index("bounds")])
-    assert record["lower"] is None
-    m = rectangle_mesh(L, L, N, N)
-    assert record["positive_face_entries"] == _independent_positive_count(m, 50.0 * N / L, "top") > 0
+    assert record["lower_checked"] and not record["upper_checked"] and record["lower"] == TA
+    assert kinds(found).count("bounds") == 1 and "heat is only added" in str(found[kinds(found).index("bounds")])
     result, found = run(square, 1.0, 1, 1.0)
-    assert "bounds" not in kinds(found)
+    assert "bounds" not in kinds(found) and result.temperature_bounds["lower_checked"]
+
+
+def test_b4_heat_added_and_removed_puts_the_overshoot_note_in_the_record_only():
+    m = rectangle_mesh(L, L, N, N)
+    held = {int(i): TD for i in m.boundary["left"]}
+    # heat added (a source) and removed (an outward flux): no bound holds
+    result, found = run(lambda: solve_steady_heat(m, thermal_conductivity=1.0, prescribed_temperature=held,
+                                                  heat_source_density=1.0, inward_heat_flux={"bottom": -5.0},
+                                                  convection={"top": (50.0 * N / L, TA)}))
+    record = result.temperature_bounds
+    assert "bounds" not in kinds(found) and not record["lower_checked"] and not record["upper_checked"]
+    assert "may overshoot" in record["may_overshoot"]
 
 
 def test_w3_the_bending_indicator_warns_on_the_coarse_probe_case_and_not_on_a_fine_one():
     _, found = run(square, 1.0)
     assert "heat" in kinds(found)
-    assert "refine along this face" in str(found[kinds(found).index("heat")])
+    text = str(found[kinds(found).index("heat")])
+    assert "Refine along this face" in text and "surface temperature along this face" in text
     m = rectangle_mesh(L, L, 64, 64)
     held = {int(i): TD for i in m.boundary["left"]}
     result, found = run(lambda: solve_steady_heat(m, thermal_conductivity=1.0, prescribed_temperature=held,
@@ -328,11 +344,12 @@ def test_injection_3_a_flipped_excess_is_caught_by_b1(monkeypatch):
     assert result.temperature_bounds["excess"] != -(T.min() - TA)
 
 
-def test_injection_4_w2_at_every_cell_number_is_caught_by_b4(monkeypatch):
-    # on P1 the positive off-diagonal test still guards W2; on P2 (cause alone, amendment 5) the injection shows
-    monkeypatch.setattr(tb, "_w2_needed", lambda causes: True)
-    _, found = run(square, 1.0, 2, 1.0)
-    assert "bounds" in kinds(found)                           # B4 requires none at c = 1
+def test_injection_4_the_wrong_side_under_a_heat_source_is_caught_by_b4(monkeypatch):
+    # amendment 7 replaces injection 4 (W2 at every cell number; W2 is now a note in the record): the sign of the
+    # heat read the other way judges the upper side, and B4's lower excursion at c = 50 is missed
+    monkeypatch.setattr(tb, "_sign", lambda value: 0 if value is None else -1)
+    _, found = run(square, 50.0, 1, 1.0)
+    assert "bounds" not in kinds(found)                       # B4 requires one
 
 
 def test_injection_5_the_last_time_only_is_caught_where_the_excess_peaks_mid_run(monkeypatch):
@@ -392,13 +409,14 @@ def test_w3_is_not_judged_on_a_face_at_its_ambient(n, end):
 @pytest.mark.parametrize("n, end", [(4, 5e5), (6, 2e5)])
 def test_injection_1_no_tolerance_is_caught_where_rounding_falls_below_the_ambient(monkeypatch, n, end):
     # Injection 1 with a case of real rounding (added after the run): the cooled cube ends some 1e-12 K below its
-    # ambient. The shipped tolerance stays silent there; a zero tolerance gives a bound warning.
+    # ambient. With the shipped tolerance the record holds no excursion; with a zero tolerance it does. Since
+    # amendment 7 the warning speaks only above 1e-4 of the range, so neither warns.
     result, found = _copper_cube(n, end)
-    assert float(np.min(np.asarray(result.temperature))) < 293.15 and "bounds" not in kinds(found)
+    assert float(np.min(np.asarray(result.temperature))) < 293.15 and result.temperature_bounds["excess"] == 0.0
     monkeypatch.setattr(tb, "RANGE_TOLERANCE", 0.0)
     monkeypatch.setattr(tb, "MAGNITUDE_TOLERANCE", 0.0)
-    _, found = _copper_cube(n, end)
-    assert "bounds" in kinds(found)
+    result, found = _copper_cube(n, end)
+    assert result.temperature_bounds["excess"] > 0.0 and "bounds" not in kinds(found)
 
 
 def test_solves_in_parallel_threads_each_carry_their_record():
@@ -429,3 +447,15 @@ def test_inputs_at_the_ends_of_a_double_are_not_judged():
                                                   heat_source_density=1.0, convection={"top": (10.0, TA)}))
     assert not found and not result.temperature_bounds["applied"]
     assert "ends of a double" in result.temperature_bounds["reason"]
+
+
+def test_an_excursion_below_1e_4_of_the_range_is_recorded_but_not_warned():
+    # amendment 7, the review's case: no held side, convection 1 W/(m^2 K) to 400 K on the left and h 2000 to 300 K
+    # on the top and bottom. The minimum falls 5.7e-4 K below 300 K, 5.7e-6 of the range: recorded, not warned.
+    m = rectangle_mesh(L, L, N, N)
+    result, found = run(lambda: solve_steady_heat(m, thermal_conductivity=1.0, prescribed_temperature={},
+                                                  convection={"left": (1.0, TD), "top": (2000.0, TA),
+                                                              "bottom": (2000.0, TA)}))
+    record = result.temperature_bounds
+    assert 1e-4 < record["excess"] < 1e-3 and "bounds" not in kinds(found)
+    assert record["excess"] < tb.WARNING_SHARE * (record["upper"] - record["lower"])
