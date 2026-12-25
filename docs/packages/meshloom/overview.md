@@ -554,6 +554,12 @@ names may change before the mesher's public API.
   of them in a public CAD part.
   Nor is a point moved off a locked facet put beside another vertex, within 1/64 of the
   distance from its old place to the nearest vertex around it, when another place is found.
+- **Points that take each other out.** A point put in can remove an earlier one, when every
+  tetrahedron on that one lies in its cavity (`lost_points`). Two circumcentres could then
+  replace each other without end, as on a public CAD part. A point is put back where one was
+  lost at most 16 times (`most_put_back`); after that the tetrahedron that asks for it stays
+  (`put_back_skips`). A place still asked for 10,000 times refuses the input, with the place
+  and the numbers of the input facets beside it.
 - **Sharp corners.** Where two input segments meet at an input vertex z at less than 15°
   (a sharp apex), a ball around z of a quarter of the distance to the nearest other input
   point is protected: a tetrahedron whose circumcentre lies inside is split for its size
