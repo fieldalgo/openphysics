@@ -149,6 +149,9 @@ async function open(browser, viewport = {width: 1440, height: 900}, url = '/work
   page.on('request', r => { if (/^(https?|wss?):/.test(r.url()) && new URL(r.url()).origin !== origin) seen.foreign.push(r.url()); });
   await page.addInitScript(() => {
     delete window.showSaveFilePicker; delete Window.prototype.showSaveFilePicker;
+    // a file opened over edits asks first (open_asks_browser.mjs checks the question): here it opens without saving
+    new MutationObserver(() => { if (document.getElementById('leave-confirm')?.open) document.getElementById('leave-go').click(); })
+      .observe(document, {subtree: true, childList: true, attributes: true, attributeFilter: ['open']});
     window.__csp = []; document.addEventListener('securitypolicyviolation', e => window.__csp.push(e.violatedDirective + ' ' + e.blockedURI));
   });
   await page.goto(base + url);
