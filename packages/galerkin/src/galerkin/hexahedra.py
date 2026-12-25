@@ -20,12 +20,14 @@ from . import _spd_solve, _structural_eigen
 from ._elasticity3d import (CORRECTION_LIMIT, REACH_LIMIT, ROUNDING_KEPT, accepted_rounding, check_constraints,
                             check_parts_held, constrained_dofs, correction_sizes, elastic_moduli, factor_operator,
                             load_vector, refine, refuse_mechanical_text, similar_elements, solid_components, support_reach)
+from ._elimination import of_components
 from ._heat_balance import balance_decision
 from ._public import ResultSurface, refuse_text
 from ._tetra_materials import region_property
 from ._thermal3d import (conductivity_regions, cross_region_rates, fully_prescribed_tag, prescribed_nodes,
                          reference_temperatures, regional_references, weighted_region_means)
 from .core.checks import finite_scalar, positive_integer, readonly_copy, real_array
+from .core.dissection import cross_section
 from .core.solve import scipy_solve_dirichlet
 from .elasticity3d import Elasticity3DResult
 from .mesh import region_values
@@ -39,6 +41,12 @@ __all__ = ["HexMesh3D", "QuadraticHexMesh3D", "HexDistortionWarning", "HexSteady
 _RESIDUAL_TOLERANCE = 1e-10
 #: above this ``bending_distortion`` a first-order elastic cell can lose more than about a tenth of its bending
 _DISTORTION_LIMIT = 0.2
+#: The layers of nodes and the couplings in a section of the mesh (``core.dissection.cross_section``) from which the dense fronts
+#: of the elastic matrix pay: a plate two 27-node cells thick took 1.2 times as long as with SuperLU
+FRONT_LAYERS, FRONT_COUPLINGS = 6, 36_000
+#: The most numbers the fronts of 27-node cells may hold (8 bytes each; the solve's peak was up to 3.6 times that) for the
+#: matrix to be factored before conjugate gradients are tried
+FRONT_ENTRIES = 100_000_000
 
 
 class HexDistortionWarning(UserWarning):
@@ -754,6 +762,48 @@ def solve_thermoelasticity_hex_3d(mesh, *, temperature, stress_free_temperature,
                         body_force_density, traction, expansion)
 
 
+def _solver(operator, nodes, free, supports, order):
+    """What solves the stiffness of the ``free`` degrees of freedom. The dense fronts of ``_elimination`` factor it where the
+    mesh is thick enough for them, SuperLU elsewhere and when they refuse it. Above ``ITERATIVE_ABOVE`` unknowns, on a body that
+    does not reach far from its supports, conjugate gradients come first, with the factor as the fallback; not on 27-node cells
+    whose fronts hold at most FRONT_ENTRIES numbers, which are factored in less time than the iteration takes."""
+    direct = len(free) <= _spd_solve.ITERATIVE_ABOVE or support_reach(nodes, supports) > REACH_LIMIT
+
+    def superlu():
+        return factor_operator(operator)
+    layers, couplings = cross_section(operator, nodes[free // 3])
+    if layers < FRONT_LAYERS or couplings < FRONT_COUPLINGS:
+        return superlu() if direct else _spd_solve.RepeatedSolve(operator, superlu, correction_limit=CORRECTION_LIMIT)
+    fronts, padded = of_components(nodes, free, 0, definite=True), _symmetric_pattern(operator)
+
+    def factor():
+        lu = fronts(None, padded)
+        return superlu() if lu is None else lu
+    if direct:
+        return factor()
+    if order == 2 and (fronts.entries(padded) or np.inf) <= FRONT_ENTRIES:
+        lu = fronts(None, padded)
+        if lu is not None:
+            return lu
+        factor = superlu
+    return _spd_solve.RepeatedSolve(operator, factor, correction_limit=CORRECTION_LIMIT)
+
+
+def _symmetric_pattern(matrix):
+    """The CSC ``matrix``, with a stored zero where only the transposed entry is stored: on a regular grid rounding leaves
+    some entries exactly zero on one side of the diagonal, and assembly drops them."""
+    if not matrix.has_canonical_format:
+        matrix = matrix.copy()
+        matrix.sum_duplicates()
+    ones = sparse.csc_matrix((np.ones(matrix.nnz, dtype=np.int8), matrix.indices, matrix.indptr), shape=matrix.shape)
+    across = ones.T.tocsc()
+    if np.array_equal(across.indptr, ones.indptr) and np.array_equal(across.indices, ones.indices):
+        return matrix
+    entries, other = matrix.tocoo(), across.tocoo()
+    return sparse.coo_matrix((np.concatenate([entries.data, np.zeros(other.nnz)]), (
+        np.concatenate([entries.row, other.row]), np.concatenate([entries.col, other.col]))), shape=matrix.shape).tocsc()
+
+
 def _equilibrium(mesh, caller, youngs_modulus, poisson_ratio, prescribed_displacement, body_force_density, traction,
                  expansion):
     """The static solve; ``expansion(mesh, linear, view)`` gives the thermal strain at each cell's nodes (H, n)."""
@@ -804,11 +854,7 @@ def _equilibrium(mesh, caller, youngs_modulus, poisson_ratio, prescribed_displac
         operator, load = rows[:, free].tocsc(), loads.ravel()[free] - rows[:, supports] @ solution[supports]
         if not (np.all(np.isfinite(operator.data)) and np.all(np.isfinite(load))):
             raise ValueError("elastic stiffness or prescribed displacement load exceeds floating-point range")
-        if len(free) > _spd_solve.ITERATIVE_ABOVE and support_reach(mesh.nodes, supports) <= REACH_LIMIT:
-            solver = _spd_solve.RepeatedSolve(operator, lambda: factor_operator(operator),
-                                              correction_limit=CORRECTION_LIMIT)
-        else:
-            solver = factor_operator(operator)
+        solver = _solver(operator, mesh.nodes, free, supports, order)
         solution[free] = solver.solve(load)
 
     def evaluate():
