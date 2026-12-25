@@ -1640,13 +1640,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "the backward-Euler error of the first seconds"
   - **Next action:** not documented
   - **Impact:** Lithium-ion cell, porous-electrode (P2D) model: not established: "1.26e-4 V at 60 s"
-- **Item** ([PyBaMM reference (V12)](../packages/galerkin/lithium_ion.md#pybamm-reference-v12)): Case: 1C; V (V): 2.56e-5; t_end: 9.1e-7; c_e: 0.191; φ_e − φ_e(0) (V): 1.60e-5 (reference not converged: 1.5e-5); c_ss n, p: 0.122, 0.111; c_s(r): **2.01: registered, not met**
+- **Item** ([PyBaMM reference (V12)](../packages/galerkin/lithium_ion.md#pybamm-reference-v12)): Case: 1C; V (V): 2.56e-5; t_end: 9.1e-7; c_e: 0.191; φ_e − φ_e(0) (V): 1.60e-5 (reference not converged: 1.5e-5); c_ss n, p: 0.122, 0.111; c_s(r): **2.01: registered, not met**; post hoc: our radial error at the particle centre (n_r 80: 0.59)
   - **Cause:** "they are our radial P1 error at the centre (V3c)"
-  - **Next action:** not documented
+  - **Next action:** "give more radial elements than the default: with n_r 80 the particle-centre difference to PyBaMM fell to 0.59 mol/m³ at 1C"
   - **Impact:** Lithium-ion cell, porous-electrode (P2D) model: not established: "**2.01: registered, not met**"
-- **Item** ([PyBaMM reference (V12)](../packages/galerkin/lithium_ion.md#pybamm-reference-v12)): Case: 2C; V (V): **5.05e-5: registered, not met**; t_end: 4.6e-7; c_e: 0.378 (reference not converged: 0.38); φ_e − φ_e(0) (V): 3.18e-5 (reference not converged: 3.1e-5); c_ss n, p: 0.223, 0.225; c_s(r): **4.09: registered, not met**
+- **Item** ([PyBaMM reference (V12)](../packages/galerkin/lithium_ion.md#pybamm-reference-v12)): Case: 2C; V (V): **5.05e-5: registered, not met**; post hoc: our time step in the first seconds (1 s steps: 2.46e-5); t_end: 4.6e-7; c_e: 0.378 (reference not converged: 0.38); φ_e − φ_e(0) (V): 3.18e-5 (reference not converged: 3.1e-5); c_ss n, p: 0.223, 0.225; c_s(r): **4.09: registered, not met**; post hoc: our radial error at the particle centre (n_r 80: 1.22)
   - **Cause:** "falls mainly with our time step (1 s steps: 2.5e-5 V)"
-  - **Next action:** not documented
+  - **Next action:** "At 2C, take steps graded from 1 ms to 1 s and then 1 s steps to the end"
   - **Impact:** Lithium-ion cell, porous-electrode (P2D) model: not established: "**5.05e-5: registered, not met**"
 - **Item** ([PyBaMM reference (V12)](../packages/galerkin/lithium_ion.md#pybamm-reference-v12)): **Default size** (level 4, n_r 20, graded to 5 s, no halving; registered V ≤ 5e-4 V, t_end ≤ 1e-3): t_end 1.3e-5: met; V: **registered, not met**, 7.0e-4 V at 25 s, the backward-Euler error of the 5 s steps while the electrolyte polarises (5.2e-4 V at 10 s, 3.8e-5 V at 300 s, 1.2e-5 V and less after 600 s).
   - **Cause:** "the backward-Euler error of the 5 s steps while the electrolyte polarises"
