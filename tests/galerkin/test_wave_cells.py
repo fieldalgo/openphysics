@@ -8,6 +8,7 @@ import numpy as np
 import pytest
 
 from galerkin import _wave_cells
+from galerkin._conductor_cells import ConductorLossWarning
 from galerkin._wave_cells import AcousticCellsWarning, SkinDepthWarning, skin_cells
 from galerkin.acoustics3d import NarrowDuct, solve_acoustic_modes_3d, solve_acoustic_pressure_3d
 from galerkin.eddy_current3d import solve_eddy_current_3d
@@ -145,8 +146,8 @@ def test_the_stated_error_of_a_thin_sheet_in_a_field_along_it():
         sheet = (height > d) & (height < 2*d)
         mesh = Mesh3D(mesh.nodes, mesh.tets, tagged_faces=mesh.tagged_faces, regions=sheet.astype(int), region_names=["air", "sheet"])
         exact = .5*sigma*omega**2*np.trapezoid(np.abs(np.sinh(k*z)/edge)**2, z)*2*long*d**2
-        with warnings.catch_warnings():
-            warnings.simplefilter("error", SkinDepthWarning)
+        with warnings.catch_warnings(), pytest.warns(ConductorLossWarning, match="'sheet'"):
+            warnings.filterwarnings("error", category=SkinDepthWarning)
             found = solve_eddy_current_3d(mesh, angular_frequency=omega, electrical_conductivity=sheet*sigma, flux_walls=("y0", "y1", "z0", "z1"),
                                           wall_vector_potential=lambda p: np.stack([0*p[:, 0], p[:, 2]/(1.5*d) - 1 + 0j, 0*p[:, 0]], axis=1))
         assert found.dissipated_power[-1]/exact - 1 == pytest.approx((1/through**2 + long**2)/2, rel=.05)
