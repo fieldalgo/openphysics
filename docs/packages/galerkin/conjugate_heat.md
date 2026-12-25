@@ -34,6 +34,8 @@ from galerkin.conjugate_heat import region_submesh, solve_conjugate_heat
 | `element_order` | `1` (P1 temperature, the default) or `2` (P2). At equal unknowns `2` was faster, used less memory and was more accurate in all ten 2D and 3D cases measured; on the same mesh it takes 2 to 3 times as long. `temperature` then has N + E entries, the nodes first and then the edge midpoints, so `temperature.mean()` is no longer the mean over the nodes. |
 | `stabilization` | `"supg"` (the default) or `"none"`. |
 
+**A velocity that moves the solid.** The velocity acts wherever `rho_c > 0`. When one velocity moves more than one region with `rho_c > 0`, `AdvectedRegionsWarning` names them: a solid among them is carried with the flow. Give the solid `rho_c = 0`, or a velocity that is zero there. Two fluid regions under one velocity also warn; filter the warning if that is meant.
+
 Exterior edges with no tag have zero conductive flux. That is an insulated wall, and at an outlet it is the
 usual outflow condition (heat leaves only with the flow). Every connected part of the mesh needs a prescribed
 temperature or a positive convection coefficient.

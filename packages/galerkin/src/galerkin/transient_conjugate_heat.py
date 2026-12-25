@@ -52,7 +52,10 @@ from ._conjugate_heat_common import (EDGE_POINTS as _EDGE_POINTS, EDGE_WEIGHTS a
                                      exterior_mask as _exterior_mask, local_edges as _local_edges,
                                      per_triangle as _per_triangle, prescribed_temperatures as _prescribed,
                                      source_values as _source, tag_edges as _tag_edges, supg_tau as _tau,
-                                     velocity_values as _velocity, from_flow_result as _from_flow_result)
+                                     velocity_values as _velocity, from_flow_result as _from_flow_result,
+                                     advected_regions as _advected_regions,
+                                     advected_regions_message as _advected_regions_message)
+from .conjugate_heat import AdvectedRegionsWarning
 
 __all__ = ["ExcursionWarning", "HeatCapacityRangeWarning", "LoadResolutionWarning", "TransientConjugateHeatResult",
            "solve_transient_conjugate_heat"]
@@ -182,7 +185,8 @@ class _System:
     """The assembled pieces of one mesh, order and material set; the time-dependent ones on request."""
 
     def __init__(self, mesh, k_value, rho_c_value, velocity, prescribed, heat_source, flux, convection, order,
-                 stabilization):
+                 stabilization, start=0.0):
+        self.start = float(start)          # the run's first time: the loads' checks are made there
         p, t, _area, _boundary, components, labels = triangle_geometry(mesh)
         self.p, self.t, self.order, self.supg = p, t, order, stabilization == "supg"
         space = _p2.space(mesh)
@@ -223,7 +227,12 @@ class _System:
         self.mesh, self.p, self.t, self.space = mesh, p, t, space
         self._sources = self._read_velocity(velocity)
         self.velocity_of_time = any(kind != "frozen" for _mask, kind, _data in self._sources)
-        self.u_fixed = None if self.velocity_of_time else self._combine(0.0)
+        self.u_fixed = None if self.velocity_of_time else self._combine(self.start)
+        if not isinstance(velocity, Mapping):
+            moved = _advected_regions(mesh, self.u_fixed if self.u_fixed is not None else self._combine(self.start),
+                                      self.rho_c > 0)
+            if len(moved) > 1:
+                warnings.warn(_advected_regions_message(moved), AdvectedRegionsWarning, stacklevel=3)
         self._u_cache = {}
         # boundary pieces
         exterior_local = _exterior_mask(t)
@@ -245,13 +254,13 @@ class _System:
         self.source_free = heat_source is None
         self.static = (not self.velocity_of_time and not any(c[3] for c in self._convection))
         # every connected part needs a prescribed temperature or a positive convection coefficient
-        fixed0 = self.fixed_values(0.0)
+        fixed0 = self.fixed_values(self.start)
         dof_labels = labels if order == 1 else _p2.labels(space, labels)
         supported = np.zeros(components, dtype=bool)
         for dof in fixed0:
             supported[dof_labels[dof]] = True
         for rows, dofs, h_of, _timed, _amb in self._convection:
-            if h_of(0.0) > 0 or _timed:
+            if h_of(self.start) > 0 or _timed:
                 supported[np.unique(dof_labels[dofs.ravel()])] = True
         if not supported.all():
             raise ValueError("each connected component requires prescribed_temperature or a positive convection "
@@ -309,7 +318,7 @@ class _System:
             h_of, h_timed = _of_time(pair[0], f"convection[{tag!r}] heat_transfer_coefficient")
             amb_of, amb_timed = _of_time(pair[1], f"convection[{tag!r}] ambient_temperature")
             self.convection_of_time.append(h_timed or amb_timed)
-            if h_of(0.0) < 0:
+            if h_of(self.start) < 0:
                 raise ValueError(f"convection[{tag!r}] heat_transfer_coefficient must be >= 0")
             rows = self.tag_edges(tag, "convection")
             out.append((rows, self.edge_dofs(rows), h_of, h_timed, amb_of))
@@ -684,7 +693,8 @@ def solve_transient_conjugate_heat(mesh, *, thermal_conductivity, volumetric_hea
         raise ValueError("time_step must be > 0 (s)")
     order = int(element_order)
     system = _System(mesh, thermal_conductivity, volumetric_heat_capacity, prescribed_velocity,
-                     prescribed_temperature, heat_source_density, inward_heat_flux, convection, order, stabilization)
+                     prescribed_temperature, heat_source_density, inward_heat_flux, convection, order, stabilization,
+                     start=float(times[0]))
     system.check_flow_times(times)
     stepper = _Stepper(system)
     T = np.asarray(initial_temperature, dtype=float)
