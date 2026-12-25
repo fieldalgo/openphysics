@@ -20,7 +20,7 @@ import {pathWords,pathEstimateText,progressText,ending} from './workspace-shell-
 import {pathStart,pathHtml,bindPath} from './workspace-shell-path-view.mjs';
 
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
-const POLL_MS=250,DEADLINE_MS=15*60*1000,PATH_DEADLINE_MS=17*60*1000;     // the server ends a path after 15 minutes itself
+const POLL_MS=250,OTHER_MS=2000,DEADLINE_MS=15*60*1000,PATH_DEADLINE_MS=17*60*1000;     // the server ends a path after 15 minutes itself
 /** blue → cyan → green → yellow → red */
 export function colourOf(t){
  const x=Math.min(1,Math.max(0,Number.isFinite(t)?t:0)),stops=[[0.19,0.33,0.75],[0.13,0.66,0.84],[0.3,0.73,0.36],[0.96,0.8,0.2],[0.84,0.24,0.18]];
@@ -100,7 +100,7 @@ export function createShellView(ctx){
  // numbers: each kept record's run number, counted from the document's opening (the page keeps the last 4)
  let numbers=[],runCount=0;
  let visible=false,doc=null,title='',examples=null,records=[],viewed=null,field=null,component=null,scale=null,running=null,message='',
-  refusal=null,checked=null,selection='kind',probe='',picked=null,surface=null,opened={},undo=null,path=null,note='',shipped=null,other=null,looked=false;
+  refusal=null,checked=null,selection='kind',probe='',picked=null,surface=null,opened={},undo=null,path=null,note='',shipped=null,other=null,looked=false,looking=0;
  /** A shipped example, with what its page must say of it (`note`). */
  const openShipped=x=>{open(x.document,{asTitle:x.title});note=x.note?.[chosenLanguage()]??'';shipped=x.name;render();};
  /** Where the keyboard is among the page's own fields and buttons: a drawing replaces them all, also one that only an answer of the
@@ -141,12 +141,16 @@ export function createShellView(ctx){
  function takeBack(){if(!undo)return;doc=undo;undo=null;selection='kind';message=W.undone;check();render();$('inspector').querySelector('[data-shell-follow]')?.focus?.();}
  /** A path that the server still solves and this page does not know: started in another window, or before the page was loaded again. */
  async function lookForOther(){
+  const before=other;
   try{const r=await ctx.get('/api/shell/busy');other=!running&&r.run&&r.can_cancel?r:null;}catch{other=null;}
-  render();
+  const words=$('canvas').querySelector('[data-shell-other-words]');
+  if(other&&other.run===before?.run&&words)words.textContent=otherText();else if(other||before)render();
+  clearTimeout(looking);if(other)looking=setTimeout(()=>{if(visible&&other)lookForOther();},OTHER_MS);         // until it ends
  }
+ const otherText=()=>pathWords('other',{name:other.name??'',t:Math.floor(other.seconds)});
  async function cancelOther(){
   const run=other;other=null;
-  try{await ctx.request(`/api/shell/runs/${encodeURIComponent(run.run)}/cancel`,{});say(pathWords('cancelled'));}catch(e){say(e.message,'error');}
+  try{const end=await ctx.request(`/api/shell/runs/${encodeURIComponent(run.run)}/cancel`,{});say(pathWords(end.status==='cancelled'?'cancelled':'other_ended'));render();}catch(e){say(e.message,'error');}
   await lookForOther();
  }
  /** Draws the page again after a refused Apply with what the user had typed, ticked and chosen still in the settings. */
@@ -383,7 +387,7 @@ export function createShellView(ctx){
   const record=viewed===null?null:records[viewed];
   let html=toolbar();
   if(running&&running.opened!==opened)html+=`<p class="note" role="status" data-shell-left-run>${esc(W.run_left)}</p>`;
-  if(other&&!running)html+=`<p class="note shell-note" role="status" data-shell-other>${esc(pathWords('other',{name:other.name??'',t:Math.floor(other.seconds)}))} <button type="button" data-shell-cancel-other>${esc(pathWords('cancel_other'))}</button></p>`;
+  if(other&&!running)html+=`<p class="note shell-note" data-shell-other><span data-shell-other-words>${esc(otherText())}</span> <button type="button" data-shell-cancel-other>${esc(pathWords('cancel_other'))}</button></p>`;
   if(note)html+=`<p class="note shell-note" data-shell-example-note>${esc(note)}</p>`;
   if(record){
    if(canonicalJson(record.document)!==canonicalJson(doc))html+=`<p class="note" role="status" data-shell-stale>${esc(words('stale',{n:numbers[viewed]}))}</p>`;
@@ -458,7 +462,7 @@ export function createShellView(ctx){
   kind:'plates-shells',active:()=>visible,
   async openExample(index=0){openShipped((await loadExamples())[index]);},
   open,
-  show(){visible=true;ctx.ui.page='Model';ctx.render();},
+  show(){visible=true;looked=false;ctx.ui.page='Model';ctx.render();},
   leave(){visible=false;surface?.dispose();surface=null;},
   renderPage,run,
   document:()=>doc,records:()=>records.slice(),runNumbers:()=>numbers.slice(),refusal:()=>refusal,
