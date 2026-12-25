@@ -139,7 +139,7 @@ def test_a_tube_under_pressure_moves_by_lames_formula():
             assert body["max_von_mises_nodal_pa"] == pytest.approx(mises, rel=0.02)
             assert math.hypot(*body["max_von_mises_nodal_at_mm"][:2]) == pytest.approx(A, abs=1e-6)
         else:
-            assert "max_von_mises_nodal_pa" not in body
+            assert body["max_von_mises_nodal_pa"] > body["max_von_mises_pa"]
         assert values["stress_work_j"] == pytest.approx(values["load_work_j"], rel=1e-9)
         volume = values["bodies"]["body3"]["volume_mm3"] / (math.pi / 4 * (B * B - A * A) * L) - 1
         if shape == "curved":
