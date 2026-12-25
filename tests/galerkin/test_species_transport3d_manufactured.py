@@ -36,6 +36,7 @@ S3A_NOT_MET = {("none", "A", "l2"), ("none", "B", "l2"), ("none", "C", "l2"), ("
 
 
 @pytest.mark.filterwarnings("ignore::galerkin.species_transport.CellPecletWarning")      # n = 2: cell Peclet 4
+@pytest.mark.slow                    # 18 s each alone: off the default run for this piece's 60 s budget
 @pytest.mark.parametrize("stabilization", ["none", "supg"])
 def test_s3a_manufactured_steady_orders(stabilization, record_property):
     l2 = {n: [] for n in "ABC"}
