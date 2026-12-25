@@ -1941,18 +1941,6 @@ class _FiniteStrain2D:
         #: whether the round-off of the forces counts the displacement at its full size (see rounded)
         self.full_round_off = False
 
-    def stiffer_slave_hint(self):
-        """The way out named by a convergence error when a pair's slave body is stiffer than its master body: there
-        the residual can stall at round-off above the floor the stop test estimates (from a stiffness ratio of about
-        1e2)."""
-        pairs = [k for k, q in enumerate(self.pairs) if q["mi"] is not None
-                 and self.systems[q["si"]]["e_max"] > self.systems[q["mi"]]["e_max"]]
-        if not pairs:
-            return ""
-        return (f"; contact pair {', '.join(map(str, pairs))} has a slave body stiffer than its master body, which "
-                "the finite-strain solvers may not settle from a stiffness ratio of about 1e2: making the softer "
-                "body the slave helps up to a ratio of about 1e3 (see the contact2d page, Limitations)")
-
     # -- bulk
     def body(self, b):
         return slice(int(self.offsets[b]), int(self.offsets[b + 1]))
@@ -2513,8 +2501,7 @@ def _finite_strain_solve(steps, plane, material, mu_value):
                 new, record = eng.attempt(state, sub, history_of)
             except _Failed as exc:
                 if halvings == MAX_HALVINGS:
-                    raise ContactConvergenceError(f"step {index}: {exc} (after {MAX_HALVINGS} halvings of the step)"
-                                                  f"{eng.stiffer_slave_hint()}", exc.history) from None
+                    raise ContactConvergenceError(f"step {index}: {exc} (after {MAX_HALVINGS} halvings of the step)", exc.history) from None
                 halvings += 1
                 dt /= 2
                 continue

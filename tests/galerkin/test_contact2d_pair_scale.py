@@ -18,7 +18,7 @@ pressed by 0.2 mm at its top and then moved along; the softer body has E = 1 GPa
 - N2: two independent pairs side by side (steel on steel beside a pair 1e4 times softer); the soft pair's force equals
   that of the soft pair alone (1e-12 small sliding, 1e-9 large sliding); the old constant fails (fault injection).
 - C3: at ratio 1 every result is bit-identical to the old constant.
-- F: the finite-strain convergence error names the way out when the slave body is the stiffer one, and only then.
+- F: at finite strain a slave body 100 times stiffer than its master settles, at the force of the other choice of the slave.
 """
 import numpy as np
 import pytest
@@ -224,9 +224,9 @@ def test_c3_ratio_1_is_bit_identical_to_the_old_constant(kind, mu, soft, monkeyp
                 assert np.array_equal(x, y)
 
 
-def development_blocks(e_lower, e_upper, rows):
-    """The development geometry, where these finite-strain failures were found: lower 3 x 0.5 (21 x 3), upper
-    1 x 0.5 (5 x 4) at x = 1."""
+def development_blocks(e_lower, e_upper, rows, pair=None):
+    """The development geometry, where finite-strain solves with very different bodies stopped: lower 3 x 0.5 (21 x 3),
+    upper 1 x 0.5 (5 x 4) at x = 1, the slave unless ``pair`` says otherwise."""
     out = []
     for p, s in rows:
         low = rectangle_mesh(3.0, 0.5, 21, 3)
@@ -234,27 +234,16 @@ def development_blocks(e_lower, e_upper, rows):
         out.append(ContactLoadStep2D(
             [ElasticBody2D(low, youngs_modulus=e_lower, poisson_ratio=NU, prescribed_displacement=held(low, "bottom", (0, 0))),
              ElasticBody2D(up, youngs_modulus=e_upper, poisson_ratio=NU, prescribed_displacement=held(up, "top", (s, -p)))],
-            [ContactPair2D((1, "bottom"), (0, "top"))]))
+            [pair or ContactPair2D((1, "bottom"), (0, "top"))]))
     return out
 
 
-HINT = "making the softer body the slave helps up to a ratio of about 1e3"
-
-
 @pytest.mark.slow
-def test_f_a_stiffer_slave_names_the_way_out():
-    """F: finite strain, a slave 100 times stiffer than its master, does not settle; the error says why and names the
-    way out, without promising more than a ratio of about 1e3 (measured: a softer slave fails from 1e4 here)."""
-    with pytest.raises(ContactConvergenceError, match=HINT) as err:
-        solve_finite_strain_contact_2d(development_blocks(E_SOFT, 1e2 * E_SOFT, [(1e-3, 0.0), (1e-3, 0.01)]))
-    assert "contact pair 0 has a slave body stiffer than its master body" in str(err.value)
-
-
-@pytest.mark.slow
-def test_f_a_softer_slave_does_not_name_it():
-    """F: a softer slave that does not settle (friction, ratio 1e5) gets no such hint: the slave is already the softer
-    body."""
-    with pytest.raises(ContactConvergenceError) as err:
-        solve_finite_strain_frictional_contact_2d(development_blocks(1e5 * E_SOFT, E_SOFT, [(5e-4, 0.0), (1e-3, 0.0)]),
-                                                  friction_coefficient=MU)
-    assert "slave body stiffer" not in str(err.value)
+def test_f_a_stiffer_slave_settles_at_the_force_of_the_other_choice():
+    """F: finite strain, a slave 100 times stiffer than its master. It stopped until the round-off of a travelling body was
+    counted; the force is that of the softer body as the slave within the 3 % that this mesh leaves (measured: 2.2 %)."""
+    rows, force = [(1e-3, 0.0), (1e-3, 0.01)], []
+    for pair in (None, ContactPair2D((0, "top"), (1, "bottom"))):
+        last = solve_finite_strain_contact_2d(development_blocks(E_SOFT, 1e2 * E_SOFT, rows, pair)).steps[-1]
+        force.append(abs(np.asarray(last.contact_force_per_depth[0]).reshape(-1, 2).sum(axis=0)[1]))
+    assert force[0] == pytest.approx(force[1], rel=0.03)
