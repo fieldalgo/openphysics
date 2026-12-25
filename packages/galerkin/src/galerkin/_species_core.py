@@ -526,20 +526,66 @@ def _einsum(*operands):
     return np.einsum(*operands, optimize=len(operands) > 3)
 
 
-def _warn_negative(problem, states, tolerance, stacklevel):
+#: below this many cells (the longest edge at the node) the diffusion layer sqrt(D t) of a transient run counts as a
+#: change thinner than the mesh (a 1D P1 check: the dip is still there between one and two cells; review, 2026-12-24)
+LAYER_CELLS = 2.0
+
+
+def _warn_negative(problem, states, tolerance, stacklevel, times=None):
     """``NegativeConcentrationWarning`` naming each species whose minimum over ``states`` (``(S N,)`` arrays) is
     below ``-tolerance`` (the engine's ``NEGATIVE_CONCENTRATION_TOLERANCE``) times that species' own largest |c|, and
     beyond round-off (64 ulp) of the largest |c| of any species. One scale for all let a large inert species hide
-    another's undershoot (an inert N at 1000 mol/m^3 silenced A's -0.18; review, 2026-12-23)."""
+    another's undershoot (an inert N at 1000 mol/m^3 silenced A's -0.18; review, 2026-12-23).
+
+    For each, the text says where the minimum is (the output time of ``times``, the node's position) and its likely
+    cause, by the cell Peclet number there (``problem.negative_point``): above 1 a front the mesh does not resolve;
+    otherwise, in a transient run whose diffusion layer there, sqrt(D t) with t the time since the run's start, is
+    thinner than LAYER_CELLS cells (h the longest edge at the node), a change thinner than the mesh (with the
+    consistent mass; smaller steps do not remove it); else a change the mesh does not resolve. A rate that is
+    nonlinear in a concentration can also have a second, negative root: then the text says so in either case. A
+    species in no reaction that rises above the largest value given for it is told too."""
     C = np.stack([np.asarray(c).reshape(problem.S, problem.N) for c in states])
     own = np.abs(C).max(axis=(0, 2), initial=0.0)                                   # (S,)
     floor = 64 * np.finfo(float).eps * float(own.max(initial=0.0))
     low = C.min(axis=(0, 2))
-    named = [f"{n!r} to {low[i]:.3g} mol/m^3 (its largest |c| {own[i]:.3g})" for i, n in enumerate(problem.names)
-             if low[i] < -max(tolerance * own[i], floor)]
+    transient = times is not None
+    nonlinear = any(float(np.sum(rx.a)) > 1 or float(np.sum(rx.b)) > 1 for rx in problem.reactions or ())
+    involved = (np.any(np.stack([rx.nu for rx in problem.reactions]) != 0, axis=0) if problem.reactions
+                else np.zeros(problem.S, dtype=bool))
+    point = getattr(problem, "negative_point", None)
+    named = []
+    for i, n in enumerate(problem.names):
+        if not low[i] < -max(tolerance * own[i], floor):
+            continue
+        k, node = np.unravel_index(int(np.argmin(C[:, i, :])), C[:, i, :].shape)
+        text = f"{n!r} to {low[i]:.3g} mol/m^3 (its largest |c| {own[i]:.3g})"
+        if point is None:
+            named.append(text + "; refine the mesh where it changes fast" + (
+                " (or the reaction has a second, negative solution: check the root)" if nonlinear else ""))
+            continue
+        at = point(np.asarray(states[k]), float(times[k]) if transient else 0.0, i, int(node))
+        text += (f" at ({', '.join(f'{x:.4g}' for x in at['position'])}) m" + (f", t = {float(times[k]):.6g} s"
+                 if transient else "") + f", where the cell Peclet number is {at['peclet']:.3g}")
+        layer = (float(np.sqrt(at["diffusivity"] * (float(times[k]) - float(times[0])))) if transient else None)
+        root = " (or the reaction has a second, negative solution: check the root)" if nonlinear else ""
+        if at["peclet"] > 1:
+            cause = (f"; a front that the mesh does not resolve is the likely cause{root}: refine the mesh there"
+                     + ("; smaller time steps do not remove it" if transient else ""))
+        elif layer is not None and layer < LAYER_CELLS * at["length"]:
+            cause = (f"; a change thinner than the mesh is the likely cause{root}: the diffusion layer sqrt(D t) is "
+                     f"{layer:.3g} m there against cells of {at['length']:.3g} m; refine the mesh there; smaller time "
+                     "steps do not remove it")
+        else:
+            cause = f"; refine the mesh where it changes fast{root}"
+        given = problem.given_maximum(i, np.asarray(states[0]) if transient else None) \
+            if hasattr(problem, "given_maximum") else None
+        high = float(C[:, i, :].max())
+        if not involved[i] and given is not None and high > given + max(tolerance * own[i], floor):
+            cause += f"; it also rises to {high:.3g} mol/m^3, above the largest value given for it, {given:.3g}"
+        named.append(text + cause)
     if named:
-        warnings.warn("the solved concentration falls below zero: " + ", ".join(named) + "; refine the mesh where it "
-                      "changes fast, or check the root", NegativeConcentrationWarning, stacklevel=stacklevel)
+        warnings.warn("the solved concentration" + (" at the output times" if transient else "") + " falls below "
+                      "zero: " + "; and ".join(named), NegativeConcentrationWarning, stacklevel=stacklevel)
 
 
 def dirichlet_tags(problem):
@@ -1101,7 +1147,7 @@ def solve(problem, *, time, time_stepping, relative_tolerance, concentration_tol
                                 accepted_steps=accepted, rejected_steps=rejected,
                                 balance=MappingProxyType(totals or {}))
     _warn_negative(problem, [np.concatenate([s.concentration[n] for n in problem.names]) for s in states],
-                   extra.negative_tolerance, stacklevel + 1)
+                   extra.negative_tolerance, stacklevel + 1, times=times)
     probe.warn(time_stepping == "fixed", stacklevel=stacklevel)
     return transient_result(time=times.copy(), states=tuple(states), step_sizes=np.array(sizes),
                             accepted_steps=accepted, rejected_steps=rejected, probe_cut_steps=cut,
