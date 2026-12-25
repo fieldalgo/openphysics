@@ -595,7 +595,7 @@ export const writtenTime=({end_s,steps,save_every})=>save_every!==undefined&&sav
    accelBox.hidden=doc.version<CAD_ACCELERATION_SINCE||!CAD_ELEMENT_ORDER_KINDS.includes(k);
    // sections 18 and 19: while this study's form is open the model view washes out the bodies it leaves out, ticked off or
    // not yet applied, and draws its acceleration as an arrow; every body ticked and no vector change nothing
-   onLook({...studyLook(doc,d),arrow:studyArrow(doc,d)});
+   onLook({...studyLook(doc,d),arrow:studyArrow(doc,d),study:d.name?`${d.id} (${d.name})`:d.id});
    accelAlong.hidden=!accelOn.checked||accelDir.value==='vector';accelVector.hidden=!accelOn.checked||accelDir.value!=='vector';
    accelNote.replaceChildren();
    if(!accelBox.hidden)for(const t of accelerationNotes(doc,d)){

@@ -4115,6 +4115,41 @@ try {
       gk);
   }
 
+  // ---- LF: a face of a body the shown study leaves out, picked in the face list, says that body is not solved
+  // (version 16 section 18); a face of a solved body says nothing, and ticking the body again takes the line away ----
+  {
+    const doc = JSON.parse(await readFile(new URL('../../tests/simcase/cad9_study_bodies_record.json', import.meta.url), 'utf8')).records.two_blocks.document;
+    const lf = {};
+    for (const lang of ['en', 'ko']) {
+      const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
+      tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+      tab.on('pageerror', e => errors.push(String(e)));
+      await tab.goto(base + `/workspace?fresh=1&lang=${lang}`); await tab.waitForTimeout(800);
+      await tab.setInputFiles('#session-file', {name: 'lf.json', mimeType: 'application/json',
+        buffer: Buffer.from(JSON.stringify({format: 'openphysics-studio-session', version: 1, application: 'model3d', document: doc}))});
+      await tab.waitForSelector('#cad-study-list button[data-study="study99"]', {timeout: 60000}).catch(() => {}); await tab.waitForTimeout(1000);
+      await tab.click('#cad-study-list button[data-study="study99"]').catch(() => {}); await tab.waitForTimeout(800);
+      const line = () => tab.evaluate(() => { const p = document.querySelector('#cad-boundaries .cad-face-left-out'); return p ? {text: p.textContent, bodies: p.dataset.bodies} : null; });
+      const pick = async prefix => { await tab.click(`#cad-face-list button[data-face^="${prefix}/"]`).catch(() => {}); await tab.waitForTimeout(600); };
+      await tab.click('#cad-study-bodies input[data-body="body6"]').catch(() => {}); await tab.waitForTimeout(600);
+      await pick('body6');
+      const left = await line();
+      await pick('body3');
+      const solved = await line();
+      await pick('body6');
+      await tab.click('#cad-study-bodies input[data-body="body6"]').catch(() => {}); await tab.waitForTimeout(600);
+      const ticked = await line();
+      if (lang === 'en') await tab.screenshot({path: join(out, 'lf-left-out-face.png')});
+      lf[lang] = {left, solved, ticked};
+      await tab.close();
+    }
+    check('LF a face of a body the study leaves out says it is not solved by that study, in English and Korean; a face of a solved body and the body ticked again say nothing',
+      lf.en.left?.bodies === 'body6' && /^body6 is not solved by study .+, which leaves it out: its faces take no part in that study/.test(lf.en.left.text)
+      && lf.ko.left?.bodies === 'body6' && /^body6은\(는\) 스터디 .+에서 빠져 풀지 않습니다\./.test(lf.ko.left.text)
+      && lf.en.solved === null && lf.ko.solved === null && lf.en.ticked === null && lf.ko.ticked === null,
+      lf);
+  }
+
   // ---- SC: a first-order run too stiff on its mesh (version 16 section 20): the thin plate bent at 2 mm says that it bends
   // too little and about how far it really bends, beside the displacement, and Solve at second order sets the study ----
   {
