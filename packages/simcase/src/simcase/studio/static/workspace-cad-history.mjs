@@ -15,6 +15,11 @@ export function cadLabel(en,ko){
  for(const text of [en,ko])if(typeof text!=='string'||!text.trim()||/[\n\r]/.test(text))throw new Error('A CAD history label needs English and Korean text.');
  KOREAN.set(en,ko);return Object.freeze({en,ko});
 }
+/** A label {en, ko} with its Korean registered (cadLabel), or as given when it is not a pair of one-line texts. */
+export function registered(label){
+ const one=t=>typeof t==='string'&&t.trim()!==''&&!/[\n\r]/.test(t);
+ return one(label?.en)&&one(label?.ko)&&KOREAN.get(label.en)!==label.ko?cadLabel(label.en,label.ko):label;
+}
 /** The Korean text of an English label made by cadLabel, or null. */
 export const koreanLabel=en=>KOREAN.get(en)??null;
 
@@ -105,7 +110,9 @@ export async function applyCadEdit(history,request,candidate,{label=null,current
   catch(e){return {...answer,ok:false,status:'refused',refused:e.message,code:e.code??null,path:e.path??null,params:e.params??null};}
   if(extra.doc)candidate=extra.doc;
  }
- const said=label??describeCadEdit(JSON.parse(before),candidate);
+ // a label given as a plain {en, ko} (a panel's own) is registered as cadLabel does, so that its Undo and Redo titles have
+ // their Korean too; one made by cadLabel is already registered
+ const said=label?registered(label):describeCadEdit(JSON.parse(before),candidate);
  const recorded=history.record(candidate,said);
  return {...answer,...extra,doc:candidate,label:recorded?said:null,status:recorded?'recorded':'unchanged'};
 }
