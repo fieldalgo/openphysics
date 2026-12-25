@@ -110,7 +110,7 @@
 //    file (2 solids, 1 can be imported, 1 open single face, 47 faces split a surface with a neighbour), marks each solid's status with
 //    a symbol and a word, says the open face is a sheet to leave out, and explains under the part that the
 //    0.187 % gap between the file's stated area and the solids read is that sheet's 1612.9 mm²; in Korean too.
-//    box_vertex_off.step's solid "Needs repair (measure uncertain)" with worded notes, and the kernel's own test text
+//    box_vertex_off.step's solid "May not import: it needs a repair that has not been tried" with worded notes, and the kernel's own test text
 //    is no longer shown; the surface kinds of grooved_two_bands.step are listed under its face count.
 // SO version 16 sections 4.4 and 4.5 (CAD stage 8): box_mm.step with its top lifted 0.05 mm lists as an open solid with
 //    its free edges, loops, largest gap and the worker's estimate of the sewing gap, worded as an estimate;
@@ -2174,7 +2174,7 @@ try {
       && nist.warnings.length === 0
       && nistKo?.summary === '솔리드 2개 · 가져올 수 있음 1개 · 열림 1개(곡면 모델 1개) · 이웃과 한 곡면을 나눈 면 47개'
       && nistKo.rows[0].word === '✕ 열린 셸' && nistKo.parts[0].includes('차이는 열린 면 #6535의 넓이(1612.9 mm²)로, 파일은 이를 세고 바디에서는 빠집니다.')
-      && repaired?.summary === '1 solid · 1 can be imported · 1 needs repair (measure uncertain)' && repaired.rows[0].status === 'uncertain'
+      && repaired?.summary === '1 solid · 0 can be imported · 1 may not import (it needs a repair not yet tried)' && repaired.rows[0].status === 'uncertain'
       && JSON.stringify(repaired.rows[0].notes) === JSON.stringify(['needs_repair:repair', 'measure_unreliable:check']) && repaired.kernelText === false && repaired.readerText === 1
       && grooved?.rows[0].surfaces === '평면 4, 원기둥 3' && JSON.stringify(grooved.rows[0].notes) === JSON.stringify(['bands_split:info', 'seams_added:info']),
       {nist, nistKo, repaired, grooved});
@@ -2298,9 +2298,9 @@ try {
     check('SG a solid whose measure the kernel does not vouch for shows its volume and area as uncertain, in English and Korean',
       result.cards && JSON.stringify(en.shift?.uncertain) === JSON.stringify(['uncertain (needs repair)', 'uncertain'])
       && JSON.stringify(en.shift.notes) === JSON.stringify(['needs_repair', 'measure_unreliable'])
-      && en.shift.summary === '1 solid · 1 can be imported · 1 needs repair (measure uncertain)' && JSON.stringify(en.shift.status) === JSON.stringify(['⚠ Needs repair (measure uncertain)'])
+      && en.shift.summary === '1 solid · 0 can be imported · 1 may not import (it needs a repair not yet tried)' && JSON.stringify(en.shift.status) === JSON.stringify(['⚠ May not import: it needs a repair that has not been tried'])
       && JSON.stringify(ko.shift?.uncertain) === JSON.stringify(['불확실(수리 필요)', '불확실'])
-      && ko.shift.summary === '솔리드 1개 · 가져올 수 있음 1개 · 수리 필요(측정 불확실) 1개' && JSON.stringify(ko.shift.status) === JSON.stringify(['⚠ 수리 필요(측정 불확실)']),
+      && ko.shift.summary === '솔리드 1개 · 가져올 수 있음 0개 · 가져오지 못할 수 있음 1개(아직 해 보지 않은 수리가 필요함)' && JSON.stringify(ko.shift.status) === JSON.stringify(['⚠ 가져오지 못할 수 있음: 아직 해 보지 않은 수리가 필요함']),
       {en: en.shift ?? null, ko: ko.shift ?? null});
   }
 
