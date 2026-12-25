@@ -12,6 +12,8 @@ import math
 
 import numpy as np
 
+from .diagnostics import SOLVE_FAILED, not_checked
+
 CODE = "W-TORQUE-MESH"
 #: the difference of the two torques, over the largest torque, above which it is reported
 LIMIT = 0.03
@@ -196,7 +198,8 @@ def flag(doc, meshes, arguments, solved):
         return
     try:
         found = compare(meshes, arguments, solved)
-    except (RuntimeError, MemoryError):                       # a singular or too large system: nothing to compare with
+    except SOLVE_FAILED as exc:
+        not_checked(doc, "mesh.element_size", "the error that the mesh leaves in the torque", exc)
         return
     scale = found[0][3]
     error = max(abs(torque - quadratic) for _index, torque, quadratic, _scale in found) / scale if scale > 0 else 0.0

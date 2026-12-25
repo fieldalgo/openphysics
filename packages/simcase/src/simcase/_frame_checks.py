@@ -12,6 +12,8 @@ import math
 
 import numpy as np
 
+from .diagnostics import SOLVE_FAILED, not_checked
+
 SUBDIVISION = "W-FRAME-SUBDIVISION"
 #: relative error of one member's closed-form estimate below which no second solve is made
 ESTIMATE = 0.005
@@ -34,10 +36,15 @@ PURE_TWIST = 1.0 - 1e-6
 
 def after_solve(doc, model, solved, function, inputs):
     """Add the warnings of a finished frame run to ``doc``."""
-    if function == "solve_frame_3d":
-        _large_displacement(doc, model, solved)
-    else:
-        _subdivision(doc, model, solved, function, inputs)
+    static = function == "solve_frame_3d"
+    try:
+        if static:
+            _large_displacement(doc, model, solved)
+        else:
+            _subdivision(doc, model, solved, function, inputs)
+    except SOLVE_FAILED as exc:
+        not_checked(doc, f"physics.{next(iter(doc.si['physics']))}", (
+            "whether the frame moves too far for a linear answer" if static else "the error of the parts per member"), exc)
 
 
 def _finer(doc, parts):

@@ -8,6 +8,8 @@ import time
 
 import numpy as np
 
+from .diagnostics import SOLVE_FAILED, not_checked
+
 CODE = "W-SMALL-STRAIN"
 FOLLOW = "use a 3D body of mechanics.hyperelasticity3d"
 
@@ -167,8 +169,12 @@ def note_plate(doc, mesh, solved, membrane_stiffness) -> None:
         for component in {"fixed": (0, 1), "normal": (across,), "tangential": (1 - across,)}[how]:
             held |= {(int(node), component) for node in np.unique(mesh.boundary_edges[side])}
     if held:
-        found = estimate_plate_large_deflection(mesh, deflection=solved.deflection, extensional_stiffness=membrane_stiffness,
-                                                strain_energy=solved.strain_energy, held=held)
+        try:
+            found = estimate_plate_large_deflection(mesh, deflection=solved.deflection, extensional_stiffness=membrane_stiffness,
+                                                    strain_energy=solved.strain_energy, held=held)
+        except SOLVE_FAILED as exc:
+            not_checked(doc, f"physics.{next(iter(doc.si['physics']))}", "whether the body moves too far for small-strain theory", exc)
+            return
         note_ratio(doc, found.ratio, shell_path(p, plate=True), "" if given is not None else
                    " This takes the supported edges to be unable to move in, which a plate document cannot say: if the "
                    "supports let the edges move in, accept this warning.")
@@ -193,8 +199,12 @@ def note_stretching(doc, mesh, displacement, inputs, *, plane=None, found=None, 
         start = time.perf_counter()
         given = {"displacement": displacement, "youngs_modulus": inputs["youngs_modulus"], "poisson_ratio": inputs["poisson_ratio"],
                  "prescribed_displacement": inputs["prescribed_displacement"], "direct_fallback": direct_fallback}
-        found = (estimate_large_deflection_hex_3d(mesh, **given) if hasattr(mesh, "hexes") else
-                 estimate_large_deflection(mesh, plane=plane, **given))
+        try:
+            found = (estimate_large_deflection_hex_3d(mesh, **given) if hasattr(mesh, "hexes") else
+                     estimate_large_deflection(mesh, plane=plane, **given))
+        except SOLVE_FAILED as exc:
+            not_checked(doc, f"physics.{next(iter(doc.si['physics']))}", "whether the body moves too far for small-strain theory", exc)
+            return {"large_deflection_check": time.perf_counter() - start}
         took = time.perf_counter() - start
     else:
         took = found.wall_time
@@ -233,7 +243,7 @@ def note_connected(doc, model, inputs, tightened, solid) -> dict:
             parts = {"loads": solve_connected_elasticity_3d(
                 model.mesh, pretension_sections=model.sections(p, dict.fromkeys(model.bolts, 0.0)), traction=model.traction,
                 body_force_density=inputs["body_force_density"], **model.loads, **common)}
-        except ValueError:                                       # an answer that rounding would spoil
+        except SOLVE_FAILED:                                     # an answer that rounding would spoil
             add(doc, CODE, where, "whether the loads bend the tightened body too far for small-strain theory was not checked: a solve "
                 f"with the bolts loose failed. Give the bolts an axial_force, or {follow}")
             return {"large_deflection_check": time.perf_counter() - start}
@@ -241,7 +251,11 @@ def note_connected(doc, model, inputs, tightened, solid) -> dict:
     if loaded or not model.bolts:
         judged.append((False, " This is the deflection that the loads add to the tightened body." if model.bolts else ""))
     for tightening, which in judged:
-        found = connected_large_deflection(model.mesh, solid, tightening=tightening, bolt_faces=model.bolts, **parts, **common)
+        try:
+            found = connected_large_deflection(model.mesh, solid, tightening=tightening, bolt_faces=model.bolts, **parts, **common)
+        except SOLVE_FAILED as exc:
+            not_checked(doc, where, "whether the body moves too far for small-strain theory", exc)
+            return {"large_deflection_check": time.perf_counter() - start}
         second |= found.second_solve
         if found.ratio is None:
             why = "did not settle" if found.second_solve else f"was skipped, with more than {UNKNOWNS:,} unknowns"
