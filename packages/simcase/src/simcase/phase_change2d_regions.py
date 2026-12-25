@@ -16,7 +16,7 @@ from .schema import DocumentError
 RESULT_FORMAT = "thermal.phase_change2d-regions-result-v1"
 FIELD_LAYOUT = "thermal-phase-change2d-regions-p1-nodes-v1"
 ENTRY_KEYS = frozenset({"type", "initial_temperature", "prescribed_temperature", "inward_heat_flux", "convection",
-                        "heat_source_density", "mass"})
+                        "heat_source_density", "mass", "time_step_check"})
 INERT_KEYS = ("thermal_conductivity", "volumetric_heat_capacity")
 REGION_DEFINITION = ("per region r and time: latent_heat_per_depth = sum_i w_i^r L_r f_r,i, sensible_heat_per_depth "
                      "= the region's stored heat minus that, melted_area = sum_i w_i^r f_r,i (w^r the lumped weights "
@@ -465,10 +465,25 @@ def run_regions(doc, verbose=True):
         _refuse(f"{path}: the phase-change solve refused the document: {text}", path)
     result = PhaseChangeRegionsRunResult(doc, mesh, solved, kw, region_materials,
                                          {"mesh": t_mesh, "solve": time.perf_counter() - t0})
+    from functools import partial
+
+    from . import phase_time_check
+    from .phase_change2d import AREA_UNIT
+    said = []
+
+    def say(line):
+        said.append(line)
+        if verbose:
+            print(line)
+    result.time_step_check, notes = phase_time_check.check(
+        solved=solved, inputs=kw, p=p, path=path, solve=partial(solve_phase_change_heat_regions, mesh),
+        failures=(PhaseChangeConvergenceError, ValueError), cells=mesh.triangles, weights=result.melting_weights(),
+        melting=result.phase_nodes(), unit=AREA_UNIT, say=say, solve_seconds=result.timings["solve"])
     warning = result.step_warning()
-    if warning is not None:
+    found = [*([warning] if warning is not None else []), *notes]
+    for w in found:
         for target in (given, doc):
-            target.diagnostics.append(warning)
+            target.diagnostics.append(w)
     melted = result.region_arrays()["melted_area"][-1]
     from .thermal_regions import covered_shapes
     covered = covered_shapes(h, mesh)            # as the other region kinds report them
@@ -476,7 +491,7 @@ def run_regions(doc, verbose=True):
                f"regions {list(mesh.region_names)}, {len(kw['time']) - 1} steps; melted area "
                + ", ".join(f"{r} {float(a):.6g} m^2" for r, a in zip(mesh.region_names, melted)),
                *([f"shapes fully covered by later shapes (no triangles): {covered}"] if covered else []),
-               *([warning.message] if warning is not None else [])]
+               *said, *(w.message for w in found)]
     from .thermal import log_lines_03
     result.log = log_lines_03(doc, printed)
     if verbose:
@@ -498,6 +513,7 @@ class PhaseChangeRegionsRunResult:
         self.doc, self.mesh, self.solved, self.inputs = doc, mesh, solved, inputs
         self.region_materials, self.timings = region_materials, timings
         self.log = []
+        self.time_step_check = None
 
     def region_arrays(self) -> dict:
         s = self.solved
@@ -544,6 +560,17 @@ class PhaseChangeRegionsRunResult:
             if "solidus_temperature" in self.inputs["regions"][rname]:
                 out[np.unique(tri[reg == r])] = True
         return out
+
+    def melting_weights(self) -> np.ndarray:
+        """Each node's share of the melting regions' area (m^2 per m of depth): a third of every melting triangle."""
+        nodes, tri = np.asarray(self.mesh.nodes, dtype=float), np.asarray(self.mesh.triangles)
+        reg = np.asarray(self.mesh.regions)
+        melting = [r for r, rname in enumerate(self.mesh.region_names)
+                   if "solidus_temperature" in self.inputs["regions"][rname]]
+        tri = tri[np.isin(reg, melting)]
+        a, b, c = nodes[tri[:, 0]], nodes[tri[:, 1]], nodes[tri[:, 2]]
+        area = 0.5 * np.abs((b[:, 0] - a[:, 0]) * (c[:, 1] - a[:, 1]) - (c[:, 0] - a[:, 0]) * (b[:, 1] - a[:, 1]))
+        return np.bincount(tri.ravel(), weights=np.repeat(area / 3.0, 3), minlength=len(nodes))
 
     def phase_jumps(self) -> np.ndarray:
         """Per step, the share of the melting regions' nodes that went from fully solid to fully liquid, or back."""
@@ -648,7 +675,8 @@ class PhaseChangeRegionsRunResult:
                   "phase_step": {"share_limit": PHASE_STEP_SHARE,
                                  "largest_share": float(share.max()) if share.size else 0.0,
                                  "steps_over_limit": int(np.sum(share > PHASE_STEP_SHARE))},
-                  "iterations": [int(v) for v in np.asarray(self.solved.iteration_count)]}
+                  "iterations": [int(v) for v in np.asarray(self.solved.iteration_count)],
+                  **({"time_step_check": self.time_step_check} if self.time_step_check is not None else {})}
         from .thermal_regions import component_03
         depth = component_03(doc)[2].get("depth")
         if depth is not None:

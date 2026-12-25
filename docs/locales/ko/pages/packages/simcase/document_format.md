@@ -218,7 +218,7 @@ geometry (length_unit mm): 40 mm x 20 mm = 0.04 m x 0.02 m; depth per metre (nul
 | `W-GEOMETRY-SCALE` | 추정이 10 미만; 또는 `length_unit`이 `m`이고 형상 숫자가 모두 정수이며 대각선이 10 m를 넘음(밀리미터를 미터로 씀); 또는 진공 파장이 있을 때 가장 작은 형상이 파장의 1e-3..1e3 밖이거나 영역이 1e4를 넘음 |
 | `W-CAVITY-SCALE` | 공진기 크기 × 목표 주파수 / c가 0.1..100 밖 |
 | `W-TRANSIENT-OVERSHOOT` | 과도 열을 푼 뒤: 열을 빼는 것이 없는데 온도가 모든 시작·지정·주위 온도보다 풀이의 온도 폭의 1 % 넘게 낮거나, 열원이 없는데 그만큼 높음. 요소에 비해 시간 단계가 너무 짧음([과도 열](thermal_transient2d.md#경계-표본과-초기-일치)) |
-| `W-TIME-STEP` | 과도 열을 푼 뒤: 이웃한 단계에서 어림한 시간 오차가 온도 폭의 2.5 %를 넘음. 메시지가 시각, 크기, 더 짧은 단계를 줌([긴 단계](thermal_transient2d.md#긴-단계의-시간-오차)) |
+| `W-TIME-STEP` | 과도 열을 푼 뒤: 이웃한 단계에서 어림한 시간 오차가 온도 폭의 2.5 %를 넘음. 메시지가 시각, 크기, 더 짧은 단계를 줌([긴 단계](thermal_transient2d.md#긴-단계의-시간-오차)). 상변화 실행 뒤: 다른 단계로 다시 푼 결과가 상이 바뀐 부피의 최댓값의 2 %보다 더 다름. 메시지가 어림값, 그 시각, 단계 수를 줌([시간 단계 점검](thermal_phase_change3d.md#시간-단계-점검)) |
 | `W-SOURCE-RESOLUTION` | 정상 열을 푼 뒤: 영역에서 생긴 열이 요소 하나 안에서 온도를 온도 폭의 1.5 % 넘게 휘게 하는데 선형 요소는 이를 담지 못함. 메시지가 쓸 요소 크기를 줌([얇은 층에서 생기는 열](thermal_regions2d.md#얇은-층에서-생기는-열)) |
 | `W-CONDUCTIVITY-RESOLUTION` | 정상 열을 푼 뒤: 요소는 평균 온도의 열전도도를 쓰는데 `thermal_conductivity`의 온도 표가 요소 하나 안에서 너무 많이 바뀌어 열량이 크게 틀릴 수 있음. 메시지가 영역과 온도를 줌([급히 바뀌는 표](thermal_conductivity_table.md#급히-바뀌는-표)) |
 | `W-DEPTH-RATIO` | 깊이와 면내 대각선의 비가 1e-6..1e6 밖 |
@@ -239,6 +239,8 @@ geometry (length_unit mm): 40 mm x 20 mm = 0.04 m x 0.02 m; depth per metre (nul
 | `I-PHASE-CONDUCTION-ONLY` | 어떤 영역이 녹는 `thermal.phase_change3d` 결과: 녹은 부분을 유동 없이 전도만으로 모형화하며, 옆이나 아래에서 가열한 녹은 부분은 몇 배 빨리 녹을 수 있음. `physics.<name>`에서([전도만](thermal_phase_change3d.md#전도만)) |
 | `I-PHASE-HEAT-STEP` | 상변화가 있는 `thermal.phase_change3d` 실행: 절점에서 옮긴 열에서 가장 큰 걸음의 비율 S와 그 걸음, 끝 시각. `study.time`에서; 오차 추정이 아니며 한계가 없음([S 읽기](thermal_phase_change3d.md#s-읽기)) |
 | `I-PHASE-NOT-REACHED` | 어느 절점도 액체 비율을 바꾸지 않는 `thermal.phase_change3d` 실행의 녹는 영역. `physics.<name>`에서, 가장 높은(액체로 시작하면 가장 낮은) 절점 온도를 고상선(또는 액상선)과 견주거나, 녹는 범위 안에서 시작했으면 부분적으로 녹은 채로 남는다고 밝힘([3D 상변화](thermal_phase_change3d.md#결과)) |
+| `I-TIME-STEP-NO-VERDICT` | 시간 단계 점검이 판정을 내리지 않는 상변화 실행. `study.time`에서 까닭을 줌: 단계 하나, 상이 바뀐 곳 없음, 바뀐 양이 1 % 미만, 바뀐 영역이 셀 25개보다 얕음([시간 단계 점검](thermal_phase_change3d.md#시간-단계-점검)) |
+| `I-TIME-STEP-CHECK-OFF` | 시간 단계 점검 없이 돈 상변화 실행: `time_step_check: false`, 또는 점검을 건너뛰는 스윕·맞춤·최적화·불확도 점. `physics.<name>.time_step_check`에서([시간 단계 점검](thermal_phase_change3d.md#시간-단계-점검)) |
 | `E-SOLVE` | 수렴하지 않은 `thermal.phase_change3d` 걸음. `study.time`에서, 시간 인덱스, 시각, 엔진의 이유를 밝힘. 부분 결과 없음([3D 상변화](thermal_phase_change3d.md#문서)) |
 | `I-LAYER-CLIPPED` | `layers` 피처 하나뿐인 3D 구성 요소에서 `domain`이 층 안이나 층 앞에서 끝남. 그 층의 경로에서, 층의 높이와 남은 두께, 도메인의 높이를 알림([두 경로](geometry_document.md)) |
 | `I-CIRCLE-SIDES` | 기하 영역에서 메시한 문서에서, `mesh.element_size`가 반지름의 0.74배보다 커서 온전하거나 잘린 원의 변이 가장 적은 16개뿐임. `mesh.element_size` 경로에서 원마다 한 번, 변이 늘기 시작하는 크기와 함께 알림([넘기기](geometry_engine.md#meshine-넘기기)) |

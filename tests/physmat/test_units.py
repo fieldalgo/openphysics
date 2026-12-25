@@ -1209,10 +1209,12 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-SKIN-DEPTH of simcase's time-harmonic eddy-current documents and W-PERIODIC-STATE and W-WAVEFORM-SAMPLING of
     # their core loss: 97 until then.
     # E-INTERRUPTED-CURRENT, W-DIODE-CHATTER and W-CIRCUIT-IMPULSE of a document's circuit: 157 until then.
-    assert len(codes) == 343
+    # I-TIME-STEP-NO-VERDICT and I-TIME-STEP-CHECK-OFF of the phase-change kinds' time-step check: 343 and 46 until
+    # then.
+    assert len(codes) == 345
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 62
     assert sum(1 for c in codes.values() if c["severity"] == "warning") == 235
-    assert sum(1 for c in codes.values() if c["severity"] == "info") == 46
+    assert sum(1 for c in codes.values() if c["severity"] == "info") == 48
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
         assert c["en"] and c["ko"]
