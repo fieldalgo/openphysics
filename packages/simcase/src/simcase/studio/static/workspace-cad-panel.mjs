@@ -301,7 +301,11 @@ export function createCadPanel({ops=null,physics=null,assembly=null}={}){
   if(shapeState.preview&&shapeState.preview.base!==doc)shapeState.preview=null;
   // a defeature to preview with another keep list, as an add or as an edit of the one in the base; null if refused
   const withKeep=(base,c,keep)=>{if(!c||!ops)return null;
-   try{return base.commands.some(y=>y.id===c.id)?ops.editFeature(base,c.id,{keep}):ops.addFeature(base,{...c,keep});}catch(e){return null;}};
+   // the walk of batch 13: an edit previewed again with groups kept keeps its edited sizes too (they were dropped, and
+   // the preview then showed the recorded sizes as if they were the ones typed)
+   try{const was=base.commands.find(y=>y.id===c.id);if(!was)return ops.addFeature(base,{...c,keep});
+    const edited=Object.fromEntries(Object.entries(c).filter(([k,v])=>k!=='keep'&&JSON.stringify(v)!==JSON.stringify(was[k])));
+    return ops.editFeature(base,c.id,{...edited,keep});}catch(e){return null;}};
   const showPreview=(candidate,label,kept=null)=>{
    const shown={base:doc,doc:candidate,label,kept};shapeState.preview=shown;ctx.render();
    previewCandidate(ctx.request,candidate,{current:()=>shapeState.preview===shown}).then(out=>{
@@ -319,7 +323,7 @@ export function createCadPanel({ops=null,physics=null,assembly=null}={}){
   };
   const applyPreview=()=>{const p=shapeState.preview;shapeState.preview=null;if(p)treeApply(p.doc,p.label);};
   const preview=shapeState.preview;
-  mountFeatureTree(tree,doc,reply,{word,apply:treeApply,ops,openSketch,selected:sketching.open,refusal,startFacePick:ops?startFacePick:null,facePick:!!facePick,preview:doc.version>=8?showPreview:null});
+  mountFeatureTree(tree,doc,reply,{word,apply:treeApply,ops,openSketch,selected:sketching.open,refusal,startFacePick:ops?startFacePick:null,facePick:!!facePick,preview:doc.version>=8?showPreview:null,previewed:shapeState.preview?.doc??null});
   if(reply)unitSelect(inspector,doc,drafts,apply,word);
   if(sketching.open)mountSketcher(host,doc,reply,sketching.open,{word,apply,state:sketching});
   else if(reply?.display){
@@ -379,7 +383,7 @@ export function createCadPanel({ops=null,physics=null,assembly=null}={}){
     bar.append(text,' ',ok,' ',no);host.insertBefore(bar,canvas);
     if(prep.node)host.insertBefore(prep.node,canvas);
     // version 16 section 5.2: a defeature the kernel refused for some groups offers to keep them and preview again
-    const failed=failedGroupsDetails(preview,word,{onKeep:keepFailed})??keptGroupsNote(preview,word);
+    const failed=failedGroupsDetails(preview,word,{onKeep:keepFailed})??keptGroupsNote(preview,word,{unchanged:prep.unchanged===true});
     if(failed)host.insertBefore(failed,canvas);
    }
    // version 8: while a preview is shown, the measures are the preview's
