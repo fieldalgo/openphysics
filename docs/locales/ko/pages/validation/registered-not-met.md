@@ -4102,6 +4102,10 @@
   - **원인:** "시간이 못 미치는 까닭은 도체마다 행렬을 새로 짜고 인수분해하기 때문입니다."
   - **다음 조치:** 문서에 없음
   - **영향:** 2D 정자기 문서(`em.magnetostatics2d`): 확립되지 않음: "검사 시간 / 풀이 시간"
+- **항목** ([포화를 넘은 철](../packages/simcase/em_magnetostatics2d.md#포화를-넘은-철)): 기준: 푸는 시간의 1 % 이하; 측정: 0.1–1.0 %, 다만 회전기 예제 둘은 2.3–2.6 %(2–5 ms): 미충족
+  - **원인:** 문서에 없음
+  - **다음 조치:** 문서에 없음
+  - **영향:** 2D 정자기 문서(`em.magnetostatics2d`): 확립되지 않음: "푸는 시간의 1 % 이하"
 
 ### [em_moving_conductor3d.md](../packages/simcase/em_moving_conductor3d.md)
 

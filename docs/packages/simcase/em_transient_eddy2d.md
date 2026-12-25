@@ -45,7 +45,7 @@ In 3D: [3D transient eddy currents (`em.transient_eddy3d`)](em_transient_eddy3d.
 | `study` | `{"type": "transient", "time": {"unit": "s", "values": [...]}}`, uniformly spaced, at most 20,001 instants |
 
 A drive is a constant (acting from the first step), `{"waveform": "sine", "amplitude", "frequency", "phase"}`
-(amplitude · sin(2πft + phase), the phase in deg or rad) or `{"waveform": "table", "time": [...], "values": [...]}`
+(amplitude · sin(2πft + phase), the phase in deg or rad) or `{"waveform": "table", "time": {"unit": "ms", "values": [...]}, "values": {"unit": "A", "values": [...]}}`
 (piecewise linear, held at its first value before its first time and at its last value after its last time). A
 conductor or coil without a drive carries 0 A. Materials give `electrical_conductivity` (default 0 S/m) and a real
 `relative_permeability` (default 1); a coil's material has no conductivity. `frequency`, `magnetic_material`,
@@ -65,6 +65,10 @@ that is not uniform) come after meshing as `E-CONTRACT` at the physics entry, in
   ([the rule](em_eddy_current2d.md)).
 
 `accept` each at its path; `--strict` ends with 3. Table drives, solid conductors driven by a constant electric field and circuits are not judged this way.
+
+**Iron.** `W-SATURATION` names a region with a constant `relative_permeability` of 100 or more that is above 2 T in 1 % or more of its volume at any
+study time ([the limit](em_magnetostatics2d.md#iron-past-saturation)), with a `circuit` too. This kind takes no B-H curve;
+[`em.transient_eddy3d`](em_transient_eddy3d.md#saturable-iron) does.
 
 ## Circuit
 

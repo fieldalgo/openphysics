@@ -717,10 +717,21 @@ def _result(doc, meshes, mesh_seconds, verbose):
     torque_resolution.flag(doc, meshes, kwargs, solved)
     result = kind(doc, meshes[0], meshes[1], kwargs, solved,
                   {"mesh": mesh_seconds, "solve": solve_seconds}, [])
+    _flag_saturation(result)
     result.log = [results_common.log_header(doc).rstrip("\n"), *result.result_lines()]
     if verbose:
         print("\n".join(result.log))
     return result
+
+
+def _flag_saturation(result):
+    """``W-SATURATION`` (``saturation``), each region at its worst time or rotor angle; magnets are left out."""
+    from .saturation import report_planar
+    moments = ([f"t = {t:.6g} s" for t in result.time] if result.transient else
+               [f"rotor angle {math.degrees(a):.6g} deg" for a in result.rotor_angle])
+    report_planar(result.doc, result.magnetic_flux_density, result.solver_arguments["relative_permeability"], result.node_coordinates,
+                  result.triangles, result.triangle_regions, result.region_names, region_materials(result.doc), axisymmetric=False,
+                  moments=moments)
 
 
 def solve_rotating_machine2d(doc, meshes, verbose=False):

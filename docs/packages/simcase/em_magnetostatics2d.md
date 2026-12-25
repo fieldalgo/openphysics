@@ -40,10 +40,12 @@ boundary natural).
 - **Geometry**: one version 1 component, `2d` or `axisymmetric`, with a background material. The
   mesh is the region mesh of the heat documents (`mesh.element_size`, `minimum_angle`, `controls`).
 - **Materials**: local records or `"physmat:vacuum"`. `relative_permeability`, real and > 0, per
-  region; default 1. A complex permeability is refused: this is a linear, lossless solve.
+  region; default 1. **Iron without it is solved as air**: `validate` and `run` name the materials that do not give it. A complex
+  permeability is refused: this is a linear, lossless solve.
 - **`conductors`**: `{name: {"region": <material region>, "current": <amperes>}}`. The total
   current flows through the region's cross-section, spread uniformly (one turn): out of the plane
-  (+z) on a planar component, azimuthal (+φ) on an axisymmetric one. Two conductors may not share a
+  (+z) on a planar component, azimuthal (+φ) on an axisymmetric one. For a coil of N turns give N times the current of its wire (500 turns
+  at 1 A: `"500 A"`); its own flux linkage is then N times, and its inductance N² times, the summary's. Two conductors may not share a
   region. A region is a feature name or `background`.
 - **`prescribed_magnetic_vector_potential`**: `{boundary: Wb/m}`. A constant A is a flux wall (zero
   normal B). A planar document needs at least one name: it fixes the potential. On an axisymmetric
@@ -57,7 +59,9 @@ boundary natural).
 
 A constant `relative_permeability` holds to any flux density; real iron does not. Where a region with a constant permeability of 100 or more is above
 2 T in 1 % or more of its volume, the run adds **`W-SATURATION`** at `materials.<m>.relative_permeability`, with that share, the largest flux density and its place, and the
-mean. [`em.magnetostatics3d`](em_magnetic3d.md#b-h-curves), [`em.transient_eddy3d`](em_transient_eddy3d.md#saturable-iron) and [`em.moving_conductor3d`](em_moving_conductor3d.md) do the same. The solution is not changed; `physics.<n>.accept` acknowledges the warning. This kind takes no B-H curve: use
+mean. [`em.magnetostatics3d`](em_magnetic3d.md#b-h-curves), [`em.transient_eddy3d`](em_transient_eddy3d.md#saturable-iron), [`em.moving_conductor3d`](em_moving_conductor3d.md),
+[`em.transient_eddy2d`](em_transient_eddy2d.md), [`em.eddy_current2d`](em_eddy_current2d.md), `em.eddy_current3d`, both induction heating kinds and
+[the rotating machines](em_rotating_machine2d.md) do the same, each region at its worst time, rotor angle or frequency; at a frequency the largest |B| in a period counts. The solution is not changed; `physics.<n>.accept` acknowledges the warning. This kind takes no B-H curve: use
 `galerkin.magnetostatics.solve_magnetostatics` (`magnetic_material`), or `em.magnetostatics3d` with one coil or conductor (`bh_model`).
 
 The limit comes from figure 21 of NBS Monograph 47 (Sanford and Cooter, 1962): up to 15.9 kA/m soft iron, cast steel and cast irons stay below 2 T, so that B/(μ0 H) is below 100 there. Only
@@ -77,6 +81,34 @@ read from that figure. The mesher refused 14 of them:
 
 An independent review (2026-12-24) with 155 other planar and axisymmetric documents, among them narrow necks and pot cores, found 1 needless warning in 103 and 7 of 52 silent documents more than 5 % from a soft
 iron that bends at about 1.5 T. No random sample was run in 3D.
+
+The kinds that are not at rest were added on 2026-12-25 with the same limits, registered first:
+
+| Gate | Measured |
+|---|---|
+| 40 random solenoid valves without conduction, at the last instant of `em.transient_eddy2d` and in this kind: the same regions and shares | 40 of 40, 11 of them warned: met |
+| The largest \|B\| in a period against 3,600 instants, 1,000 random phasors, 1e-5 | 3.8e-7: met |
+| The arrays of 12 shipped documents are unchanged, bit for bit; none is warned | met |
+| At most 1 % of the solve | 0.1 to 1.0 %, but 2.3 to 2.6 % (2 to 5 ms) for the two machine examples: not met |
+
+## The force on a part
+
+A document gives no force. In Python the result does, from the Maxwell stress in the air around the part
+([`magnetic_force`](../galerkin/magnetostatics.md#permanent-magnets-and-magnetic-force)). For a valve whose plunger is the feature `plunger`:
+
+```python
+from simcase import Document, run
+
+result = run(Document.load("valve.json"))
+force = result.solved.magnetic_force(body="plunger", thickness=0.5e-3).force     # N, (r, z); F_z < 0 pulls down
+```
+
+- `thickness` (m) is that of a shell of air around the part: at most the smallest clearance to the next part. The part may touch nothing but air, so
+  give a plunger its clearance in the guide. On a planar component the result is `force_per_depth` (N/m).
+- Check it by energy: solve at a gap a little smaller and a little larger; at the same current the force is the change of `magnetic_energy` over the change
+  of the gap (linear materials). A valve of 500 A, a 5 mm radius plunger with 0.5 mm clearance and a 2 mm gap gives 2.838 N by the shell and 2.836 N by energy with
+  0.25 mm elements; the magnetic circuit without fringing gives 2.34 N.
+- Above saturation both are far too large: heed `W-SATURATION`.
 
 ## Shared nodes: the order of `prescribed_magnetic_vector_potential` decides
 
@@ -124,7 +156,8 @@ conductor's 1 A uniform density) and the secant inductance (flux linkage over cu
 with zero current are left out): `magnetic_energy_per_depth` (J/m), `flux_linkage_per_depth`
 (Wb/m), `secant_inductance_per_depth` (H/m), with `magnetic_energy`, `flux_linkage` and
 `secant_inductance` for the component's depth on a planar component; the totals over the
-revolution on an axisymmetric one. Studio does not open these documents.
+revolution on an axisymmetric one. Studio does not open these documents. Its [2D magnetics](workspace.md#2d-magnetics) page runs the same coil, with its
+`turn_count`, as [`em.transient_eddy2d`](em_transient_eddy2d.md): raise the current over a few steps, and without `electrical_conductivity` every instant is the static field.
 
 On an axisymmetric component `W-AXISYMMETRIC-FLUX` says that the mesh is too coarse for the flux beside a large permeability: inductance and energy are too low, roughly by the
 share it names ([why, and how large](../galerkin/magnetostatics.md#flux-beside-a-large-permeability)).

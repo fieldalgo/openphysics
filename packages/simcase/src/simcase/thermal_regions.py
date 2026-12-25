@@ -710,8 +710,14 @@ def region_mesh_um(doc, limits=None, periodic=None):
     if limits is None:
         domain, namer, region_materials = build_domain(canonical)
         paired = {} if periodic is None else {'periodic': periodic}
-        tri = generate(domain, namer, min_angle=grid.minimum_angle_deg, candidate_order=MESH_ORDER,
-                       **_grading(canonical), **paired)
+        from meshine import MeshSizeLimitError
+        try:
+            tri = generate(domain, namer, min_angle=grid.minimum_angle_deg, candidate_order=MESH_ORDER,
+                           **_grading(canonical), **paired)
+        except MeshSizeLimitError as exc:
+            raise DocumentError(f"the mesh reached the mesher's limit ({exc.args[0].split(';')[0]}). Give a larger mesh.element_size, "
+                                "and finer mesh.controls only where the field needs them", path="mesh.element_size",
+                                code="E-MESH-COUNT") from exc
     elif periodic is not None:
         raise ValueError('region_mesh_um: periodic sides are not meshed under limits')
     else:

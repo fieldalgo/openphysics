@@ -496,8 +496,11 @@ class _Walker:
         """What to write for a library name in place of a record (``"materials": {"wall": "physmat:copper"}``): where the
         name goes when this physics reads that library material, and otherwise that it needs a record."""
         from .materials import LIBRARY_PREFIX, _gives, library_names, resolve_reference
-        if len(path) != 2 or path[0] != "materials" or not isinstance(value, str) or value.removeprefix(LIBRARY_PREFIX) not in library_names():
+        if len(path) != 2 or path[0] != "materials" or not isinstance(value, str):
             return ""
+        if value.removeprefix(LIBRARY_PREFIX) not in library_names():
+            return (f" of this material's values; the library has no material {value.removeprefix(LIBRARY_PREFIX)!r}"
+                    if value.startswith(LIBRARY_PREFIX) else "")
         name = LIBRARY_PREFIX + value.removeprefix(LIBRARY_PREFIX)
         policy = self.table.policy()
         keys = policy.get("library_properties") or ()
@@ -912,7 +915,9 @@ class _Walker:
             return out
         if isinstance(value, list):
             if "SL" not in forms:
-                self.error("E-VALUE-FORM", path, f"{name} takes {self._forms_text(forms, qo)} here, not a list")
+                unit = "" if qo.bare else f'"unit": "{qo.unit}", '
+                how = f': {{{unit}"values": [..]}}' if "TA" in forms else ""
+                self.error("E-VALUE-FORM", path, f"{name} takes {self._forms_text(forms, qo)} here, not a list{how}")
                 return None
             if slot.get("list_types") is not None and not self._physics_types() & set(slot["list_types"]):
                 self.error("E-VALUE-FORM", path, slot["list_message"])         # a list this run does not read

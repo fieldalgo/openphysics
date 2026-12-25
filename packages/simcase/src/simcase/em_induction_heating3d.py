@@ -34,6 +34,7 @@ from .coils3d import (COIL_KEYS, COIL_LEAK, COIL_TYPES, check_coil, coil_current
 from .diagnostics import DocumentError
 from .em_harmonic import COUPLING
 from .registry import PhysicsKind, register
+from .saturation import PERMEABILITY, report_solid
 from .skin_depth import loss_error, warn_skin_depth
 
 TYPE = "em.induction_heating3d"
@@ -338,6 +339,8 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
                                          {"mesh": t_mesh, "solve": t_solve}, built)
     warn_skin_depth(doc, mesh, sigma, ekw["relative_permeability"], ekw["angular_frequency"], solved.loss_density,
                     loss_error(eddy, currents, sigma, ekw["relative_permeability"]))
+    if np.max(ekw["relative_permeability"]) >= PERMEABILITY:
+        report_solid(doc, mesh, result.magnetic_flux_density(), ekw["relative_permeability"], t3._region_materials(doc, mesh))
     temperature = np.asarray(solved.thermal.temperature)
     from . import convection_corner
     convection_corner.flag(doc, hmesh, hkw, temperature)
