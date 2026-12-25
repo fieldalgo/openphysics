@@ -34,7 +34,7 @@ import physmat
 from galerkin import Mesh
 from meshine import TriMesh, generate, shapes as mshapes
 
-from . import mode_window, modes_document, physics_em_modes2d, results_common, views
+from . import mode_window, modes_document, physics_em_modes2d, results_common, very_hot, views
 from .geometry import build_domain, provenance_edges_of, size_function
 from .mesh_limits import MESH_ORDER, _is_region_document, _mesh_limits
 from .fields import VectorField
@@ -676,6 +676,7 @@ def run(doc: Document, verbose: bool = True, *, max_nodes: int | None = None, ma
             documents.append(getattr(getattr(exc, "partial", None), "doc", None))
             raise
         documents.append(getattr(result, "doc", None))
+        very_hot.note(result)
         attach(result, requests)
     return result
 

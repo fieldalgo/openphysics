@@ -104,7 +104,8 @@ def run_region_joule(doc, verbose=True, *, mesh_limits=None):
     if doc.canonical_json(separators=(',', ':')) != calculation_json:
         raise ValueError('Joule calculation inputs changed during the solve')
     electric, heat = coupled.electrical, coupled.thermal
-    from . import convection_corner
+    from . import convection_corner, very_hot
+    very_hot.flag(doc, heat.temperature)
     convection_corner.flag(doc, mesh, views.galerkin_heat_arguments(heat_kwargs), heat.temperature)
     fixed, held = electric_kwargs['dirichlet'], heat_kwargs['dirichlet']
     from . import edge_curvature

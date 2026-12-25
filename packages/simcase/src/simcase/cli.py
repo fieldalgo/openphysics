@@ -305,12 +305,13 @@ def _run(args, doc) -> int:
     code = _late_exit(late, getattr(args, "strict", False))
     told = [d for one in (doc, getattr(result, "doc", None)) for d in getattr(one, "told", ())]      # printed by the run
     raised = [d for d in late if (d.code, d.path, str(d.message)) not in checked and d not in told]
-    unheard = {d.path: d for one in (doc, getattr(result, "doc", None)) if doc.si is not None and one is not None
-               for d in one.diagnostics if d.code == "I-ACCEPT-UNUSED" and (d.code, d.path, str(d.message)) not in checked}
+    from .very_hot import CODE as VERY_HOT
+    unheard = {(d.code, d.path): d for one in (doc, getattr(result, "doc", None)) if doc.si is not None and one is not None
+               for d in one.diagnostics if d.code in ("I-ACCEPT-UNUSED", VERY_HOT) and (d.code, d.path, str(d.message)) not in checked}
     raised += unheard.values()
     if raised and not args.quiet:
         from .diagnostics import render_text
-        print("warnings raised by the run:")
+        print("warnings raised by the run:" if any(d.code != VERY_HOT for d in raised) else "notes on the run:")
         print(render_text(raised))
     if doc.views is not None:                    # a multiphysics run: one folder per physics
         folders = ", ".join(f"{name}/" for name in doc.views)

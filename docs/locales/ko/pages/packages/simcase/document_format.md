@@ -319,6 +319,7 @@ geometry (length_unit mm): 40 mm x 20 mm = 0.04 m x 0.02 m; depth per metre (nul
 | `W-CLOSE-MODES`, `W-RIGID-MODES` | 고유 진동수가 서로 가깝거나(SRSS), 모드가 스펙트럼의 강체 구간에 있어 함께 최댓값에 이르는데 조합은 서로 무관하다고 본 응답 스펙트럼 결과 ([응답 스펙트럼](mechanics_response_spectrum3d.md#결과)) |
 | `W-FATIGUE-SIGN` | 등가 응력이 응력의 부호 바뀜을 놓쳐 수명이 훨씬 길게 나올 수 있는 피로 수명 ([피로](fatigue_life.md#결과)) |
 | `W-CURRENT-STEP` | 전류가 한 시간 단계 안에 켜지거나 뛰는 `em.transient_eddy2d`나 `em.transient_eddy3d` 문서. 그 단계의 전압과 장이 시간 간격에 달림 ([2D](em_transient_eddy2d.md#결과), [3D](em_transient_eddy3d.md#포화-철심)) |
+| `I-VERY-HOT` | 고체의 열 해석(`thermal.*`, `joule.*`, `thermoelectric.*`, `em.induction_heating*`, 열탄성)에서 어느 시각이든 가장 높은 온도가 4000 K를 넘음. 고체로 남는 물질이 거의 없는 온도이므로, 전압이나 발열의 크기나 단위가 틀렸을 수 있음. `physics.<name>`에 그 온도와 그 항목에 적힌 열의 원천을 함께 알림. 문서가 준 온도가 이미 4000 K를 넘거나 유체가 있는 종류(`thermal.buoyant2d`, `thermal.conjugate2d` 등)이면 알리지 않음. 안내이므로 `--strict`는 멈추지 않음 |
 | `I-CORNER-MAXIMA` | 서로 다른 주어진 속도가 모서리에서 만나는 유동. 그곳의 최대 압력과 벽 전단 응력은 메시를 줄일수록 커짐 ([유동 결과](flow2d.md#결과)) |
 | `W-ENGINE` | 모든 실행: 해석기나 그 아래 라이브러리가 따로 코드가 없는 Python 경고를 냄. 메시지는 경고의 클래스로 시작함 |
 | `W-ROTOR-STEP` | 회전자가 미끄럼 원에서 고르지 않은 걸음으로 도는 전기 기계. 유도 전압과 전류가 틀릴 수 있음. 속력 하나와 고른 시간을 쓰는 이 릴리스의 문서에서는 나오지 않음([회전기](em_rotating_machine2d.md)) |
@@ -515,7 +516,8 @@ materials have 5 to 25000 m/s. Is mass_density 7850 kg/m^3 or youngs_modulus 2e+
   냅니다. 메시지에 코드가 나옵니다.
 
 `--strict`가 없으면 그런 실행은 0으로 끝납니다. 어느 쪽이든 경고는 `summary.json`의 `diagnostics`에 있고,
-`--quiet`가 아니면 `run`이 "warnings raised by the run:" 아래에 출력합니다.
+`--quiet`가 아니면 `run`이 "warnings raised by the run:" 아래에 출력합니다. 경고 없이 안내만
+있으면(예: `I-VERY-HOT`) "notes on the run:" 아래에 나옵니다.
 `simcase optimize --strict`와 `simcase uncertainty --strict`도 같은 규칙을 따릅니다. 첫 실행 전에 모델을 확인하고,
 실행 가운데 하나라도 경고를 내면 결과를 쓴 뒤 3으로 끝납니다. 
 
