@@ -12,7 +12,7 @@ import {claimCentre,ownsCentre,releaseCentre} from './workspace-cad-centre.mjs';
 import {cadText,STRUCTURAL_KINDS} from './workspace-cad-ko.mjs';
 import {timeText} from './workspace-cad-studies.mjs';
 import {cadResultName} from './workspace-cad-heat-record.mjs';
-import {recordMemoryStopText,recordOrderText,recordShapeText,recordSolverText,straightFaceText,straightFacesWarning,stressReadingText} from './workspace-cad-element-order.mjs';
+import {recordMemoryStopText,recordOrderText,recordShapeText,recordSolverText,straightFaceText,straightFacesWarning,stressReadingText,readsAtNodes} from './workspace-cad-element-order.mjs';
 import {cadBodyName,cadFaceLabel} from './workspace-cad-boundaries.mjs';
 import {bodyFieldSurface,bodyChoice,shownBodies,partialScaleText,NO_BODY_TEXT,HIDDEN_BODIES} from './workspace-cad-body-surface.mjs';
 
@@ -141,6 +141,8 @@ export function structureMapValuesText(key){
  * so a stress concentration in one tetrahedron is spread and the colours' top is lower. barMax: the map's top, in Pa.
  */
 export function nodalAverageText(record,shown,barMax){
+ // batch 14: a record read at the nodes ends its bar at the table's nodal values, so there is no gap to explain
+ if(readsAtNodes(record))return null;
  const v=structureValues(record),bodies=v?.bodies??{};
  const peaks=(shown??Object.keys(bodies)).map(b=>bodies[b]?.max_von_mises_pa).filter(Number.isFinite);
  if(!peaks.length||!Number.isFinite(barMax))return null;
@@ -163,10 +165,11 @@ export function nodalAverageText(record,shown,barMax){
 
 export function structureMaps(record){
  const s=record?.surface;if(!isStructuralRecord(record)||record.maps!=='kept'||!s)return [];
- const out=[];
- if(packed(s.von_mises))out.push({key:'von_mises',en:'Von Mises stress',ko:'폰 미제스 응력'});
- if(packed(s.principal_max))out.push({key:'principal_max',en:'Largest principal stress',ko:'최대 주응력'});
- if(packed(s.principal_min))out.push({key:'principal_min',en:'Smallest principal stress',ko:'최소 주응력'});
+ // batch 14: a "nodal_average" record's stress maps are read at the nodes, and say so
+ const out=[],[en,ko]=s.stress_reading==='nodal_average'?[' (read at the nodes)',' (절점에서 읽음)']:['',''];
+ if(packed(s.von_mises))out.push({key:'von_mises',en:'Von Mises stress'+en,ko:'폰 미제스 응력'+ko});
+ if(packed(s.principal_max))out.push({key:'principal_max',en:'Largest principal stress'+en,ko:'최대 주응력'+ko});
+ if(packed(s.principal_min))out.push({key:'principal_min',en:'Smallest principal stress'+en,ko:'최소 주응력'+ko});
  if(packed(s.displacement))out.push({key:'displacement',en:'Displacement',ko:'변위'});
  if(packed(s.temperature))out.push({key:'temperature',en:'Load temperature',ko:'하중 온도'});
  return out;
@@ -207,7 +210,7 @@ const RANGE_UNITS={von_mises:'Pa',principal_max:'Pa',principal_min:'Pa',displace
  * principal_max_max) for both principal maps so that they compare, the displacement's size in mm over
  * its own range, and the load temperature's range. Null for a key the record does not keep.
  */
-export function structureSurface(record,key,scale=autoScale(record),index=null){
+export function structureSurface(record,key,scale=autoScale(record),index=null,shown=null){
  const s=record?.surface;if(!s||!structureMaps(record).some(m=>m.key===key))return null;
  // version 14: the saved time `index` (the last, t_end, by default) and the ranges over every time
  const ranges=s;
@@ -221,6 +224,15 @@ export function structureSurface(record,key,scale=autoScale(record),index=null){
   values=decode(atTime(s[key],index),Float32Array);
   const r=key==='von_mises'?[ranges.von_mises_min,ranges.von_mises_max]:key==='temperature'?[s.temperature_min,s.temperature_max]:[ranges.principal_min_min,ranges.principal_max_max];
   lo=r[0]?.value;hi=r[1]?.value;
+  // batch 14: read at the nodes, a stress map's bar ends at the table's nodal values of the bodies shown (the paint stays
+  // per vertex), so that the table and the bar agree
+  if(s.stress_reading==='nodal_average'&&key!=='temperature'){
+   const v=structureValues(record),all=v?.bodies??{},rows=(shown??Object.keys(all)).map(b=>all[b]).filter(Boolean);
+   const pick=k=>rows.map(b=>b[k]).filter(Number.isFinite);
+   if(key==='von_mises'){const top=pick('max_von_mises_nodal_pa');if(top.length)hi=Math.max(...top);}
+   else{const top=pick('max_principal_nodal_pa'),bottom=pick('min_principal_nodal_pa');
+    if(top.length&&bottom.length){hi=Math.max(...top);lo=Math.min(...bottom);}}
+  }
  }
  if(!(hi>lo))hi=lo+Math.max(1e-12,Math.abs(lo)*1e-12);
  const out={...s,positions:encode(positions),rest_positions:encode(rest),temperature:encode(values),
@@ -458,14 +470,15 @@ export function mountStructureResults(host,record,state,{word,render=()=>{},titl
  const bodies=bodyRows(record),energy=bodies.some(b=>Number.isFinite(b.strain_energy_j));
  const weighs=bodies.some(b=>Array.isArray(b.weight_n));
  // version 16 section 17.4: on curved edges each body also has its largest von Mises read at the nodes, and where
- const nodal=bodies.some(b=>Number.isFinite(b.max_von_mises_nodal_pa));
+ const nodal=bodies.some(b=>Number.isFinite(b.max_von_mises_nodal_pa)),reading=readsAtNodes(record);
  const at=p=>Array.isArray(p)?`(${p.map(x=>g(x)).join(', ')}) mm`:'';
  box.append(table(word('Bodies','바디'),[word('Body','바디'),word('Largest displacement','최대 변위'),nodal?word('Largest von Mises (element mean)','최대 폰 미제스(요소 평균)'):word('Largest von Mises','최대 폰 미제스'),
   ...nodal?[word('Largest von Mises read at the nodes','절점에서 읽은 최대 폰 미제스')]:[],
-  word('Principal stress range','주응력 범위'),...energy?[word('Strain energy','변형 에너지')]:[],...weighs?[word('Weight','무게')]:[]],
+  reading?word('Principal stress range (element mean)','주응력 범위(요소 평균)'):word('Principal stress range','주응력 범위'),...reading?[word('Principal stress range read at the nodes','절점에서 읽은 주응력 범위')]:[],...energy?[word('Strain energy','변형 에너지')]:[],...weighs?[word('Weight','무게')]:[]],
   bodies.map(b=>[shown(b.body),lengthMm(b.max_displacement_mm)+(bendsLittle.has(b.body)?' '+word('(bends too little)','(덜 휨)'):''),stressText(b.max_von_mises_pa)+flatCell(b),
    ...nodal?[Number.isFinite(b.max_von_mises_nodal_pa)?`${stressText(b.max_von_mises_nodal_pa)} ${word('at','위치')} ${at(b.max_von_mises_nodal_at_mm)}`:'—']:[],
-   `${stressText(b.min_principal_pa)} — ${stressText(b.max_principal_pa)}`,...energy?[`${g(b.strain_energy_j)} J`]:[],...weighs?[Array.isArray(b.weight_n)?`${g(Math.hypot(...b.weight_n))} N`:'—']:[]])));
+   `${stressText(b.min_principal_pa)} — ${stressText(b.max_principal_pa)}`,
+   ...reading?[Number.isFinite(b.min_principal_nodal_pa)?`${stressText(b.min_principal_nodal_pa)} — ${stressText(b.max_principal_nodal_pa)}`:'—']:[],...energy?[`${g(b.strain_energy_j)} J`]:[],...weighs?[Array.isArray(b.weight_n)?`${g(Math.hypot(...b.weight_n))} N`:'—']:[]])));
  // section 15.5 (Q15): the stresses listed are element means, at either order; on curved edges the nodal value is beside
  // them, and the colours still come from the means
  {const p=el('p',{className:'cad-structure-means'});cadText(p,stressReadingText(record,nodal));box.append(p);}
@@ -530,7 +543,7 @@ export function mountStructureResults(host,record,state,{word,render=()=>{},titl
    const {shown,partial}=shownBodies(record,hidden);
    const index=time?time.valueAsNumber:null;
    const sub=partial&&shown.length?bodyFieldSurface(record,shown):null;
-   const surface=partial&&!sub?null:structureSurface(partial?{...record,surface:sub}:record,k,shownScale(),index);
+   const surface=partial&&!sub?null:structureSurface(partial?{...record,surface:sub}:record,k,shownScale(),index,partial?shown:null);
    if(!surface){dropMapViewer(state.viewers,key);if(partial)cadText(legend,NO_BODY_TEXT);
     host.replaceChildren(head,legend,...values?[values]:[],...choice?[choice]:[]);return;}
    const {TemperatureView3D}=await import('./workspace-model3d-results.mjs');
