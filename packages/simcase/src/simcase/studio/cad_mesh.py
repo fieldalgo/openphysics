@@ -1534,7 +1534,8 @@ def _share_key(counted):
 def limits_before_meshing(prepared, solve=None, listed=None):
     """``(estimate, None)`` or ``(None, refusal)``: CAD_MESH for a PLC that cannot be estimated, then
     CAD_MESH_LIMIT ``elements`` (the expected tetrahedra against ``element_limits``' first value for ``solve``'s kinds,
-    section 24) and, with ``solve`` ``(kinds, steps)``, ``memory`` (cad_document_v12.md section 8). A curved study's estimate (its PLC
+    section 24) and, with ``solve`` ``(kinds, steps)`` or ``(kinds, steps, once)`` (``cad_study.solves_once``), ``memory``
+    (cad_document_v12.md section 8). A curved study's estimate (its PLC
     has ``edge_points``) is ``cad_limits.CURVED_TETRAHEDRA`` times the straight one's. The counts are kept
     (_counts) and compared with the limits each time. One over the limit is kept like any
     other, with the ``stop`` it was counted to: where it stopped part way, only a count to the same stop is the same."""
@@ -1566,12 +1567,12 @@ def limits_before_meshing(prepared, solve=None, listed=None):
         else:
             # cad_document_v16.md section 18.5, as on several meshes: the heat on the whole model, the elastic solve
             # on the listed bodies' share
-            kinds, steps = solve
+            kinds, steps, once = (*solve, False)[:3]
             heat, structure = split_kinds(kinds)
             share, volume = listed_share(prepared, listed)
             refusal = (cad_limits.before_meshing_refusal(estimate, heat, steps, volume=counted["volume"],
                                                          **_share_key(counted)) if heat
-                       else None) or cad_limits.before_meshing_refusal(share, structure, steps, volume=volume,
+                       else None) or cad_limits.before_meshing_refusal(share, structure, steps, once, volume=volume,
                                                                        **_share_key(counted))
         if refusal:
             if (refusal.get("params") or {}).get("reason") == "memory":

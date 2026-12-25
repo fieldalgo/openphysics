@@ -436,8 +436,9 @@ def solve_profile(checked):
 
 
 def solves_once(checked):
-    """Whether a checked study run solves each of its parts once, on one mesh: the runs whose expected time is taken with a
-    factor of 1.2 (``cad_limits.TIME_FACTOR``). A coupled loop repeats them."""
+    """Whether a checked study run solves each of its parts once, on one mesh: the runs whose expected time, and a first-order
+    structure's memory, are taken with a factor of 1.2 (``cad_limits.TIME_FACTOR``, ``FIRST_ORDER_MEMORY_FACTOR``). A coupled
+    loop repeats them, and a run on several meshes holds them at once."""
     return len(checked.get("meshes") or ()) <= 1 and coupled_iterations(checked) is None
 
 
@@ -585,7 +586,7 @@ def _estimate_one(doc, study_id, h_mm, curve_tolerance_mm):
     if study_id is not None and checked["study"]["kind"] in STRUCTURAL_KINDS and listed_of(checked) is not None:
         return _estimate_listed(checked, kinds, steps)
     expected, refusal = cad_mesh.limits_before_meshing(dict(checked["prepared"], doc=checked["model"]),
-                                                       (kinds, steps))
+                                                       (kinds, steps, once))
     if refusal:
         return refusal
     tetrahedra, nodes = cad_limits.before_meshing(expected)
@@ -594,12 +595,13 @@ def _estimate_one(doc, study_id, h_mm, curve_tolerance_mm):
     # memory_advice_mb (v14 section 9): advice beside the version 12 memory_mb, which alone refuses
     # cad_document_v16.md section 21.2: the count the figures scale (rounded up) and the factor, after the figures
     out = dict(ok=True, tetrahedra=math.ceil(tetrahedra), nodes=math.ceil(nodes),
-               memory_mb=math.ceil(cad_limits.expected_memory_mb(kinds, tetrahedra, nodes, steps)),
+               memory_mb=math.ceil(cad_limits.expected_memory_mb(kinds, tetrahedra, nodes, steps, once)),
                memory_advice_mb=math.ceil(cad_limits.advice_mb(kinds, tetrahedra, nodes, steps,
-                                                               coupled=counts is not None, kept=kept_profile(checked))))
+                                                               coupled=counts is not None, kept=kept_profile(checked),
+                                                               once=once)))
     # the advice on each path of a structure whose path only the mesh decides: iterated, and factored
     _put_paths(out, cad_limits.advice_paths_mb(kinds, tetrahedra, nodes, steps, coupled=counts is not None,
-                                               kept=kept_profile(checked)))
+                                               kept=kept_profile(checked), once=once))
     if counts is None:
         out["time_s"] = _tenths(solve_s)
     else:
@@ -620,10 +622,11 @@ def _estimate_one(doc, study_id, h_mm, curve_tolerance_mm):
 
 
 def _margins(kinds, once):
-    """The factors an estimate's figures are its count times (cad_document_v16.md section 21.2): ``margin``, and
-    ``time_margin`` of the time where it differs."""
+    """The factors an estimate's figures are its count times (cad_document_v16.md section 21.2): ``margin`` of the tetrahedra and
+    nodes, and of the others too but for ``time_margin`` and ``memory_margin``, given where they differ."""
     from . import cad_limits
-    return dict(margin=cad_limits.ESTIMATE_FACTOR, **(dict(time_margin=cad_limits.TIME_FACTOR) if once else {}))
+    return dict(margin=cad_limits.ESTIMATE_FACTOR, **(dict(time_margin=cad_limits.TIME_FACTOR) if once else {}),
+                **(dict(memory_margin=cad_limits.FIRST_ORDER_MEMORY_FACTOR) if once and "structural" in kinds else {}))
 
 
 def _estimate_listed(checked, kinds, steps):
@@ -635,7 +638,7 @@ def _estimate_listed(checked, kinds, steps):
     prepared = dict(checked["prepared"], doc=checked["model"])
     listed = listed_of(checked)
     once = solves_once(checked)
-    expected, refusal = cad_mesh.limits_before_meshing(prepared, (kinds, steps), listed)
+    expected, refusal = cad_mesh.limits_before_meshing(prepared, (kinds, steps, once), listed)
     if refusal:
         return refusal
     share, _ = cad_mesh.listed_share(prepared, listed)
@@ -647,10 +650,12 @@ def _estimate_listed(checked, kinds, steps):
     # solved_tetrahedra, right after tetrahedra: the listed bodies' share, so that Studio can say why the structure's
     # figures are smaller than the mesh's
     out = dict(ok=True, tetrahedra=math.ceil(tetrahedra), solved_tetrahedra=math.ceil(solved[0]), nodes=math.ceil(nodes),
-               memory_mb=math.ceil(max(cad_limits.expected_memory_mb(k, t, n, steps) for k, t, n in parts)),
+               memory_mb=math.ceil(max(cad_limits.expected_memory_mb(k, t, n, steps, once) for k, t, n in parts)),
                memory_advice_mb=math.ceil(cad_limits.advice_meshes(parts, steps, coupled=counts is not None,
-                                                                   kept=kept_profile(checked))))
-    _put_paths(out, cad_limits.advice_paths_meshes(parts, steps, coupled=counts is not None, kept=kept_profile(checked)))
+                                                                   kept=kept_profile(checked),
+                                                                   once=once)))
+    _put_paths(out, cad_limits.advice_paths_meshes(parts, steps, coupled=counts is not None, kept=kept_profile(checked),
+                                                   once=once))
     solve_s = (sum(cad_limits.expected_time_s(k, e, steps, once) for k, e in [(heat, expected)] * bool(heat) + [(structure, share)])
                - (len(parts) - 1) * cad_limits.TIME_BASE_S)
     if counts is None:
@@ -1720,7 +1725,8 @@ def mesh_run(checked, jobs, fresh=False):
     prepared, bonded, model = checked["prepared"], checked["bonded"], checked["model"]
     meshes = checked.get("meshes") or []
     if len(meshes) <= 1:
-        built = cad_mesh.mesh(dict(prepared, doc=model), jobs=jobs, solve=solve_profile(checked), fresh=fresh,
+        built = cad_mesh.mesh(dict(prepared, doc=model), jobs=jobs, fresh=fresh,
+                              solve=(*solve_profile(checked), solves_once(checked)),
                               listed=listed_of(checked) if checked["study"]["kind"] in STRUCTURAL_KINDS else None)
         if not built["ok"]:
             return built
