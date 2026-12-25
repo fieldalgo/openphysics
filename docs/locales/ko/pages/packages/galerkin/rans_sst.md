@@ -11,15 +11,23 @@
 > 0.02 % 안에서 같습니다. 난류 평판의 c_f는 가장 고운 메시에서 공개값과 0.6 % 안에서 같지만, 반복은 알맞은 출발점에서만 수렴합니다. 박리 유동은 검증하지 않았습니다. [검증](#검증)과 [한계](#한계)를 보세요.
 
 ```python
+import numpy as np
+from galerkin.mesh import rectangle_mesh
 from galerkin.rans_sst import solve_rans_k_omega_sst_2d
 
+mesh = rectangle_mesh(2.0, 0.5, 6, 6)      # m, 공학 답을 얻기에는 너무 거침
+
+def rise(y):                               # 벽에서 0, 1/8 m부터 1
+    return np.minimum(1.0, 8 * y)
+
 flow = solve_rans_k_omega_sst_2d(
-    mesh, mass_density=1.2, dynamic_viscosity=1.8e-5, wall_tags="wall",
-    prescribed_velocity={"inflow": (10.0, 0.0), "symmetry": (None, 0.0)},
-    prescribed_turbulent_kinetic_energy={"inflow": 0.015},      # m^2/s^2
-    prescribed_specific_dissipation_rate={"inflow": 100.0},     # 1/s
-    characteristic_velocity=10.0)
-flow.skin_friction_coefficient["wall"], flow.wall_y_plus["wall"]
+    mesh, mass_density=998.0, dynamic_viscosity=1.0, wall_tags="bottom",
+    prescribed_velocity={"left": lambda x, y: np.stack([rise(y), 0 * y], axis=-1),      # m/s
+                         "top": (None, 0.0)},                                           # 대칭선
+    prescribed_turbulent_kinetic_energy={"left": lambda x, y: 0.004 * rise(y)**2},      # m^2/s^2
+    prescribed_specific_dissipation_rate={"left": 4.0},                                 # 1/s
+    initial_velocity=(1.0, 0.0), characteristic_velocity=1.0)
+print(flow.skin_friction_coefficient["bottom"], flow.wall_y_plus["bottom"])
 ```
 
 ## 식
