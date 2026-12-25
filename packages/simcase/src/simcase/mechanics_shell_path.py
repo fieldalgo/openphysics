@@ -624,6 +624,17 @@ class ShellPathRunResult:
         return {"stability": "unstable" if count else "stable", "state": len(self.solved.load_factor) - 1,
                 "negative_eigenvalue_count": count}
 
+    def laminate_axis(self):
+        """(T, 2): the cosine and sine from each triangle's e1 to the document's ``material_axis`` laid onto the triangle, with which
+        the forces and moments per width turn into components along and across it. None for an isotropic section, whose axis is
+        the program's choice."""
+        from galerkin.shell import ShellGeometry
+        entry = _entry(self.doc)[1]
+        if "material_axis" not in entry:
+            return None
+        along = np.einsum("tkc,c->tk", ShellGeometry(self.mesh).frame[:, :2], np.asarray(entry["material_axis"], dtype=float))
+        return along / np.linalg.norm(along, axis=1)[:, None]
+
     def arrays(self) -> dict:
         s = self.solved
         vertices = np.asarray(s.displacement)[:, :len(self.mesh.nodes)]
