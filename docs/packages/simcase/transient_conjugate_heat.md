@@ -90,6 +90,8 @@ engine's `TransientConjugateHeatResult`. Its summary gives, besides the steady k
   enthalpy that leaves through the exterior with the flow), the solve's closure on the first six, the same totals
   per output interval, and `relative_energy_balance` (below);
 - `temperature_excursion` and `maximum_cell_peclet_number`;
+- `warnings`: the codes of every warning the run recorded, the engine's included, once each in the order recorded,
+  and `acknowledged_warnings` those that `accept` acknowledges (their reasons are in `diagnostics`);
 - `duct_flow` when the fluid is one straight channel of one fluid with a mass density (as `flow.navier_stokes2d`
   finds it, its walls the interface and the borders at rest): shape, hydraulic diameter, the solved mean speed, the
   Reynolds number ρ v D_h / μ and the laminar limit; otherwise `null`.
@@ -158,6 +160,7 @@ case of K5 and the largest total of K6, registered after K1 to K7 had been run a
 | TC2 the same, as first registered | every judged step ≤ 1e-9 of its largest term | **registered, not met**: 7.4e-8 at 2.81 s and 6.2e-9 at 2.69 s, where the net terms are 1.2e-3 and 1.2e-2 W/m against 1.3e4 W/m of gross enthalpy (the gap 7e-11 W/m is rounding) |
 | TC2 the review's channel with 1 W/m² (net terms about 1e-8 of the gross) | still warns | met |
 | TC2 water at rest at one temperature | nothing judged, `null`, no warning | met |
+| TC4 the review's hot plate (copper at 400 K under water at 300 K, outputs 0 and 0.1 s), accepted or not; a heat capacity typed in kJ with P1 (registered after the review, with its change) | the engine's `W-TEMPERATURE-EXCURSION` and `W-HEAT-CAPACITY-RANGE` in `warnings` with the kind's own; accepted, in `acknowledged_warnings` only | met; before, `warnings` held the kind's notes only |
 | TC3 the review's channel at 0.3 and 1 m/s, a water channel at Re 2250 and 2350 and at 5 mm/s, the K3 block, water alone against `flow.navier_stokes2d` (registered after the review, with its changes) | `W-LAMINAR-LIMIT` above 2300 only; Re = ρ v D_h / μ of the solved mean speed to 1e-9; no duct for the block; the flow kind's duct to 1e-12 | met: Re 5400 and 18000 (D_h 18 mm), 2250 (none) and 2350 (warns), 90; the block `null`; equal to 1e-12 |
 | K9 water at rest, 20 × 2 mm, its floor set from 300 to 320 K, against the series of the insulated slab, P2, 0.25 mm | ≤ 1e-2 of the step at 2, 5 and 10 s, every node; no node below 300 K by more than that | 1.3e-4, 1.0e-4, 2.1e-5; minimum 300.0 K |
 

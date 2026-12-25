@@ -737,7 +737,11 @@ class TransientConjugateRunResult:
                    "mean_speed": vo(duct["mean_speed"], "velocity"),
                    "reynolds_number": vo(duct["reynolds_number"], "reynolds_number"),
                    "laminar_limit": vo(flow2d.LAMINAR_LIMIT, "reynolds_number")}}
-        out["warnings"] = [d.code for d in self.warnings]
+        # every warning the run recorded on its document (the kind's, the engine's), once each in the order recorded;
+        # an acknowledged one apart, with its reason in the envelope's diagnostics
+        warned = [d for d in doc.diagnostics if d.severity == "warning"]
+        out["warnings"] = list(dict.fromkeys(d.code for d in warned if d.acknowledged is None))
+        out["acknowledged_warnings"] = list(dict.fromkeys(d.code for d in warned if d.acknowledged is not None))
         out["save_fields"] = doc.si["results"]["save_fields"]
         results_common.dumps_summary(out)
         return out
