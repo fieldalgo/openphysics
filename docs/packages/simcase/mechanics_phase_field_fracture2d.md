@@ -138,6 +138,30 @@ After the solve, each load step that leaves a damaged triangle (d ≥ 0.5 at a n
 once as `W-RESOLUTION` at `physics.<name>.load_factors`, naming the steps (the engine's
 `PhaseFieldResolutionWarning`).
 
+### A crack that runs between two load factors
+
+The run stores the reaction at the load factors of the document only. A crack that runs does so between two of them, where the reaction peaks, so the largest
+stored reaction can be far below the peak: with 2 or 3 factors by 5 % or more in 17 of 28 documents of the sample below. The stored values are right.
+
+`I-CRACK-RUN` at `physics.<name>.load_factors`, an information that `--strict` does not count, names the two factors, the largest stored reaction and a bound of the
+peak. It is given when a step breaks (d ≥ 0.9) a node farther than 2 l from all that was broken before, and the bound is more than 5 % above the largest stored
+reaction. Damage never heals, so the reaction over the load factor never grows, and between factors a and b it stays below its value at a times b/a. A crack that runs before the first loaded
+factor has no bound. In the example it is told between 0.8 and 1.6: 347 kN/m stored, at most 695 kN/m. Add load factors between the two to find the peak.
+
+Criteria registered before the runs, on 60 new random plates with 2 to 20 load factors; the true peak is that of the same document with 8 to 32 times the steps. One plate stopped at its first
+factor.
+
+| Check | Threshold | Measured |
+|---|---|---|
+| P1 told where the true peak is more than 5 % above the stored one | all | 20 of 20 |
+| P2 true peak over the bound | ≤ 1.01 | at most 0.97 in 42 |
+| P3 told where the crack does not run in small steps | none | 1 of 14: **registered, not met** |
+| P4 told with a bound although the true peak is within 1 % of the stored one | ≤ 20 % | 9 of 42, 21 %: **registered, not met** |
+
+The document of P3 has no initial crack: in its steps of 0.1 the crack starts and runs, in steps of 0.003 it does not, so the answer itself depends on the steps. In P4 the crack ran just after
+a stored factor, which the stored values cannot show. The message therefore says that the peak may lie above the stored value, not that it does. Next: solve again with load factors
+between the two that are named.
+
 Refusals of the solve:
 - the engine's coarse-mesh refusal (no triangle with a longest edge of at most l/2) → `E-DOMAIN` at
   `physics.<name>.length_scale`;

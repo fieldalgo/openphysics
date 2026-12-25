@@ -3722,6 +3722,17 @@
   - **다음 조치:** 문서에 없음
   - **영향:** 실험 단계: 부서질 때까지 당긴 적층판 (`mechanics.laminate_damage2d`): 확립되지 않음: "같은 계산, 10 mm 구멍"
 
+### [mechanics_phase_field_fracture2d.md](../packages/simcase/mechanics_phase_field_fracture2d.md)
+
+- **항목** ([두 하중계수 사이에서 달리는 균열](../packages/simcase/mechanics_phase_field_fracture2d.md#두-하중계수-사이에서-달리는-균열)): 검사: P3 잘게 나눈 단계에서 균열이 달리지 않을 때 알림; 문턱: 없음; 측정: 14개 중 1개: **등록, 미충족**
+  - **원인:** "0.1 간격에서는 균열이 생겨 달리고 0.003 간격에서는 달리지 않아, 답 자체가 단계에 따라 다릅니다."
+  - **다음 조치:** "이름을 댄 두 계수 사이에 하중계수를 더해 다시 푸십시오."
+  - **영향:** 2D 구성 요소의 상장 취성 파괴(`mechanics.phase_field_fracture2d`): 확립되지 않음: "P3 잘게 나눈 단계에서 균열이 달리지 않을 때 알림"
+- **항목** ([두 하중계수 사이에서 달리는 균열](../packages/simcase/mechanics_phase_field_fracture2d.md#두-하중계수-사이에서-달리는-균열)): 검사: P4 상한과 함께 알렸지만 참 최대가 저장된 값의 1 % 안; 문턱: ≤ 20 %; 측정: 42개 중 9개, 21 %: **등록, 미충족**
+  - **원인:** "P4에서는 균열이 저장된 계수를 막 지나 달렸고, 저장된 값만으로는 이를 알 수 없습니다."
+  - **다음 조치:** "이름을 댄 두 계수 사이에 하중계수를 더해 다시 푸십시오."
+  - **영향:** 2D 구성 요소의 상장 취성 파괴(`mechanics.phase_field_fracture2d`): 확립되지 않음: "P4 상한과 함께 알렸지만 참 최대가 저장된 값의 1 % 안"
+
 ### [mechanics_prestressed_harmonic3d.md](../packages/simcase/mechanics_prestressed_harmonic3d.md)
 
 - **항목** ([검증](../packages/simcase/mechanics_prestressed_harmonic3d.md#검증)): 검사: PH5; 경우: 좌굴 하중의 0.9배에서 0 Hz, 길이 200 mm 외팔보, 확장 정밀도로 푼 K + K_σ의 정적 처짐과 비교; 문턱: ≤ 1e-9; 측정: **미충족**: BLAS 커널 넷에서 5.4e-10, 7.8e-10, 1.2e-9, 1.7e-9

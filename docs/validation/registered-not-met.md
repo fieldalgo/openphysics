@@ -3661,6 +3661,17 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Experimental: a laminate pulled until it breaks (`mechanics.laminate_damage2d`): not established: "the same, 10 mm hole"
 
+### [mechanics_phase_field_fracture2d.md](../packages/simcase/mechanics_phase_field_fracture2d.md)
+
+- **Item** ([A crack that runs between two load factors](../packages/simcase/mechanics_phase_field_fracture2d.md#a-crack-that-runs-between-two-load-factors)): Check: P3 told where the crack does not run in small steps; Threshold: none; Measured: 1 of 14: **registered, not met**
+  - **Cause:** "in its steps of 0.1 the crack starts and runs, in steps of 0.003 it does not, so the answer itself depends on the steps"
+  - **Next action:** "solve again with load factors between the two that are named"
+  - **Impact:** Phase-field brittle fracture of a 2D component (`mechanics.phase_field_fracture2d`): not established: "P3 told where the crack does not run in small steps"
+- **Item** ([A crack that runs between two load factors](../packages/simcase/mechanics_phase_field_fracture2d.md#a-crack-that-runs-between-two-load-factors)): Check: P4 told with a bound although the true peak is within 1 % of the stored one; Threshold: ≤ 20 %; Measured: 9 of 42, 21 %: **registered, not met**
+  - **Cause:** "In P4 the crack ran just after a stored factor, which the stored values cannot show."
+  - **Next action:** "solve again with load factors between the two that are named"
+  - **Impact:** Phase-field brittle fracture of a 2D component (`mechanics.phase_field_fracture2d`): not established: "P4 told with a bound although the true peak is within 1 % of the stored one"
+
 ### [mechanics_prestressed_harmonic3d.md](../packages/simcase/mechanics_prestressed_harmonic3d.md)
 
 - **Item** ([Validation](../packages/simcase/mechanics_prestressed_harmonic3d.md#validation)): Check: PH5; Case: 0 Hz at 0.9 of the buckling load, a 200 mm cantilever, against the static deflection of K + K_σ solved in extended precision; Threshold: ≤ 1e-9; Measured: **not met**: 5.4e-10, 7.8e-10, 1.2e-9 and 1.7e-9 with four BLAS kernels

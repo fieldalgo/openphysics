@@ -562,3 +562,54 @@ def test_s5_a_body_that_separates_under_a_traction_is_told_to_prescribe_a_displa
     with pytest.raises(DocumentError) as err:
         run(Document.from_dict(example()), verbose=False)
     assert err.value.code == "E-PATH-STOPPED" and kind.SEPARATION_ADVICE in str(err.value)
+
+
+# ----------------------------------------------------------------------------- a crack that runs between two factors
+
+def run_notes(result):
+    return [d for d in result.doc.diagnostics if d.code == "I-CRACK-RUN"]
+
+
+def at_factors(*values, **changes):
+    data = example()
+    entry(data)["load_factors"]["values"] = list(values)
+    entry(data).update(changes)
+    return run(Document.from_dict(data), verbose=False)
+
+
+def test_a_run_between_two_factors_is_told_with_a_bound_that_holds(shipped):
+    """The example's crack runs between 0.8 and 1.6. In steps of 0.05 its reaction is larger than any the three factors store."""
+    note, = run_notes(shipped)
+    assert (note.severity, note.path) == ("info", "physics.crack.load_factors")
+    assert "between the load factors 0.8 and 1.6" in note.message
+    tag, component, stored, ((before, after, bound),) = kind.missed_peak(shipped)
+    assert (tag, component, before, after) == ("top", "y", 0.8, 1.6)
+    top = shipped.reaction_by_boundary()["top"][:, 1]
+    assert stored == top.max() and bound == pytest.approx(2 * top[1], rel=1e-12)
+    fine = at_factors(0.4, 0.8, *np.arange(0.85, 1.61, 0.05).round(2).tolist())
+    peak = fine.reaction_by_boundary()["top"][:, 1].max()
+    assert 1.05 * stored < peak < bound
+    assert run_notes(fine) == []                       # the steps of 6 % leave no more than 5 % open here
+
+
+def test_a_crack_that_does_not_run_or_ran_before_is_not_told():
+    assert run_notes(at_factors(0.4, 0.8, 0.0, 0.8)) == []
+    # the run from the unloaded body has no reaction before it; after it the broken plate is loaded again without a word
+    result = at_factors(1.6, 0.0, 1.6)
+    assert kind.missed_peak(result)[3] == [(0.0, 1.6, None)]
+    note, = run_notes(result)
+    assert "nothing bounds it" in note.message
+
+
+def test_the_bound_after_an_unloading_is_of_the_last_loaded_factor():
+    result = at_factors(0.8, 0.0, 1.6)
+    top = result.reaction_by_boundary()["top"][:, 1]
+    assert kind.missed_peak(result)[3] == [(0.0, 1.6, pytest.approx(2 * top[0], rel=1e-12))]
+
+
+def test_a_body_moved_by_tractions_alone_has_no_peak_to_miss(shipped, monkeypatch):
+    doc = Document.from_dict(example())
+    for components in entry(doc.si)["prescribed_displacement"].values():
+        components.update(dict.fromkeys(components, 0.0))
+    monkeypatch.setattr(shipped, "doc", doc)
+    assert kind.missed_peak(shipped) is None
