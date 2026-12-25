@@ -427,3 +427,14 @@ def test_the_inside_is_moved_only_where_the_smallest_value_rises(monkeypatch):
     assert tried
     assert kept.moved == unmoved.moved
     assert np.array_equal(kept.nodes, unmoved.nodes) and np.array_equal(kept.edge_nodes, unmoved.edge_nodes)
+
+
+def test_an_export_puts_the_edge_nodes_on_the_curved_edges(tmp_path):
+    meshio = pytest.importorskip("meshio")
+    from simcase import export
+    doc = quarter()
+    find = faces(doc)
+    record = run(study(doc, symmetry(find) + [dict(kind="pressure", pa=1e7, faces=find("body3", "cylinder", radius=A))], "structural"), 3.0)
+    nodes, _, middle = ten_nodes(record)
+    out = meshio.read(export.export_cad_record(record, tmp_path / "fields.vtu"))
+    assert np.array_equal(out.points, np.vstack((nodes, middle)))
