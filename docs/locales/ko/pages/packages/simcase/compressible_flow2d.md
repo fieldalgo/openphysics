@@ -183,7 +183,7 @@ single 연구는 `end_time`까지 전진하고 마지막 상태를 남깁니다.
 
 어느 척도든 한도를 넘으면 `W-NOT-STEADY`입니다. 더 오래 전진하거나, 흐름이 비정상입니다. 구간 평균이 같은 느린
 공명은 범위 척도가 잡습니다. 질량 척도는 기체가 지날 수 있는 경계만 세며, 닫힌 영역에서는 null입니다. 두 구간 중
-하나라도 걸음이 둘보다 적으면 척도는 null이고 경고가 그렇다고 말합니다. `summary.steady_state`는 다섯 값, 구간,
+하나라도 걸음이 둘보다 적으면 척도는 null이고 경고가 그렇다고 말합니다. `summary.steady_state`는 다섯 값, 구간(`windows`의 `from`과 `to`, 그리고 `window_length`),
 `inflow_shocked`(판정하는 1/10에 `W-INFLOW-SHOCKED`가 있음), 그리고 "the mass flow and the force on the boundaries have
 settled to 1e-2 over the judged windows; the flow inside is not judged" 또는 "not settled (…)" 한 줄을 줍니다. 유입이 충격을
 받았으면 줄에 "but a supersonic inflow is shocked (W-INFLOW-SHOCKED): this is not the flow of the given inflow"가 붙습니다. 자리

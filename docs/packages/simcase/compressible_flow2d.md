@@ -201,7 +201,7 @@ inflow or outflow that lets waves leave (as both ends of a through-flow channel 
 Any measure above its limit is `W-NOT-STEADY`: march longer, or the flow is unsteady (a slow resonance whose window
 means agree is caught by the ranges). The mass measures count only the boundaries gas can cross, and are null in a
 closed domain; with fewer than two steps in either window the measures are null and the warning says so.
-`summary.steady_state` gives the five values, the windows, `inflow_shocked` (a `W-INFLOW-SHOCKED` in the judged
+`summary.steady_state` gives the five values, the windows (`windows`, each `from` and `to`, and `window_length`), `inflow_shocked` (a `W-INFLOW-SHOCKED` in the judged
 tenth) and a line "the mass flow and the force on the boundaries have settled to 1e-2 over the judged windows; the
 flow inside is not judged" or "not settled (…)"; with a shocked inflow the line adds "but a supersonic inflow is
 shocked (W-INFLOW-SHOCKED): this is not the flow of the given inflow". These are measures of settling, not of

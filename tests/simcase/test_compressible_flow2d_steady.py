@@ -264,6 +264,14 @@ def test_u2_one_transit_is_not_steady_and_its_start_up_is_information(short_duct
     assert summary["misuse_judged_part"] == "the last tenth of the run"
 
 
+def test_the_judged_windows_carry_their_unit_beside_the_number(short_duct):
+    steady = short_duct[1].summary()["steady_state"]
+    assert not [k for k in steady if k.endswith("_s")]                    # no unit in a name
+    first, last = steady["windows"]
+    assert first["to"] == last["from"] and {v["unit"] for w in (first, last) for v in w.values()} == {"s"}
+    assert last["to"]["value"] - last["from"]["value"] == pytest.approx(steady["window_length"]["value"], rel=1e-12)
+
+
 def test_e1_the_records_sum_to_the_impulse_and_the_mass_balance(short_duct):
     _doc, result = short_duct
     s = result.solved
