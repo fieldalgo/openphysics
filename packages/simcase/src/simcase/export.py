@@ -1000,7 +1000,7 @@ _TET10_EDGES = np.array([(0, 1), (1, 2), (2, 0), (0, 3), (1, 3), (2, 3)])
 def _cad_cells(field, nodes, tets):
     """``(points, cells)`` of a CAD field for meshio: the linear tetrahedra on ``nodes``, or, for a record at
     element_order 2 (``field.quadratic_edges``, cad_document_v16.md section 15.5), the vertices then the
-    midpoint of each edge and ten-node tetrahedra ("tetra10", VTK type 24) whose edge nodes are found by their
+    midpoint of each edge (on curved edges its own middle node, ``field.edge_nodes_m``, section 17.4) and ten-node tetrahedra ("tetra10", VTK type 24) whose edge nodes are found by their
     vertex pairs, so that the node arrays of every node apply."""
     if "quadratic_edges" not in field:
         return nodes, [("tetra", tets)]
@@ -1013,7 +1013,8 @@ def _cad_cells(field, nodes, tets):
     if np.any(at >= len(keys)) or np.any(keys[order][np.minimum(at, len(keys) - 1)] != wanted):
         raise ValueError("the record's quadratic_edges do not hold every edge of its tetrahedra")
     a, b = nodes[edges[:, 0]], nodes[edges[:, 1]]
-    points = np.vstack([nodes, (a + b) / 2])
+    middle = _unpacked(field["edge_nodes_m"], "<f8", 3) if "edge_nodes_m" in field else (a + b) / 2
+    points = np.vstack([nodes, middle])
     return points, [("tetra10", np.column_stack([tets, len(nodes) + order[at]]))]
 
 
