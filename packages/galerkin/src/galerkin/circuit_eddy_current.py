@@ -567,7 +567,7 @@ class CircuitSystem:
                 self.drive[k, self.at[e.name]] = 1.0
             else:
                 self.drive[k] = self.incidence[e.name]
-        self.steps, self.held = {}, np.zeros((self.size, self.size))
+        self.steps, self.held, self.common = {}, np.zeros((self.size, self.size)), []
         self.diodes = [e for e in self.elements if isinstance(e, Diode)]
         self.switches = [e for e in self.elements if isinstance(e, Switch)]
         # a diode is its blocking resistance beside an ideal diode in series with a threshold and a resistance
@@ -683,6 +683,12 @@ class CircuitSystem:
             raise ValueError(f"time step {number}: the circuit system could not be solved to {_RESIDUAL:g} of its "
                              "largest term")
         return small.cols*y
+
+    def without_common(self, x, volts):
+        """The unknowns and the voltages of a run without the common part of voltages that nothing fixes (``common``)."""
+        for potentials, voltage in self.common:
+            x = x - np.outer(x @ voltage, potentials)
+        return x, {name: x @ self.incidence[name] for name in volts} if self.common else volts
 
     def solve_circuit(self, small, rhs, states, k, at):
         """(unknowns, currents of the ideal diodes, states) of one step."""

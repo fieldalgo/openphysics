@@ -57,7 +57,7 @@ Every time derivative is the same difference quotient, so a step is one linear s
   conductors and coils add up to zero ([the way back of a conductor's current](eddy_current_3d.md#the-way-back-of-a-conductors-current)). When the current sources
   allow no currents that satisfy this and Kirchhoff's current law, the solve is refused. A voltage source is accepted: the current is then 0.
   Where current sources alone drive such conductors, with opposite currents, only differences of their voltages have a value. The common part is held at 0, as in the engine without a circuit:
-  two posts between the same walls get opposite voltages. Anything else that joins their nodes, such as a resistor to ground, fixes it instead.
+  two posts between the same walls get opposite voltages. `vector_potential` keeps the gauge of the solve, in which the better conductor's node is at 0. Anything else that joins their nodes, such as a resistor to ground, fixes it instead.
 
 A conducting body that is not named among the `conductors` carries its eddy currents and needs no branch. It may have a hole, like a ring.
 Where such a body touches a wall that varies in time, the wall sets its electric field: it is not an insulated body there.

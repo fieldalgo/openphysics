@@ -247,7 +247,8 @@ def _hold_common_voltage(system, ways, coils):
     A gradient that is constant on each group of flux walls changes no field and no current. It changes the voltages of the
     conductors and coils by ``leaving`` and ``crossing`` of the groups. Where potentials of the circuit's nodes follow it without a
     change of any other voltage, the step matrix is singular: the sum of the node laws, weighted with these potentials, is
-    empty. It is given the row that asks for ``sum of the changes times the voltages = 0``."""
+    empty. One node of each, that of the best conductor, is held at 0 for the solve, so that no large potential hides the small field in
+    it. What the voltages have in common is taken out of the results afterwards (``without_common``)."""
     nodes, field = len(system.nodes), [e.name for e in system.field]
     change = np.zeros((len(ways.leaving), len(field)))
     for table, names in ((ways.leaving, ways.names), (ways.crossing, coils)):
@@ -261,12 +262,17 @@ def _hold_common_voltage(system, ways, coils):
     free = null_space(laws, rcond=1e-10)                                        # (node potentials, groups), one per column
     shifts = change.T @ free[nodes:]                                            # what each does to the branch voltages
     size, directions = np.linalg.svd(shifts, full_matrices=False)[1:]
-    conductance = max((b.conductance for b in system.branches if b.conductance is not None), default=1.0)
+    best = np.zeros(nodes)                                                      # the largest conductance at each node
+    for name, branch in zip(field, system.branches):
+        if branch.conductance is not None:
+            best = np.maximum(best, branch.conductance*np.abs(system.incidence[name][:nodes]))
     for combination in directions[size > 1e-9]:                                 # entries of both tables and of the basis are near 1
         potentials, shift = np.zeros(system.size), shifts @ combination
         potentials[:nodes] = free[:nodes] @ combination
         voltage = sum(s*system.incidence[name] for s, name in zip(shift, field))
-        system.held += conductance/float(voltage @ potentials)*np.outer(potentials, voltage)
+        node = int(np.argmax(np.where(np.abs(potentials[:nodes]) > 0.1*np.max(np.abs(potentials)), best, -1.0)))
+        system.held[node, node] += best[node] or 1.0
+        system.common.append((potentials/float(voltage @ potentials), voltage))
 
 
 # -- inputs --------------------------------------------------------------------------------------------------------
@@ -426,6 +432,7 @@ def solve_circuit_eddy_current_3d(mesh: Mesh3D, *, time, circuit, coils=None, co
             gradient_part, stiffness, mass, edges, system.model.base_solve, space.tet_edges, curl))
     _conductor_gradients.warn_rounding(a, system.model.summed, rounding, 3)
     energy = 0.5*np.einsum("std,std,t->s", density, density, nu*volume)   # a^T K a would cancel where a is mostly a gradient
+    x, volts = system.without_common(x, volts)                                  # the field above belongs to the voltages of the solve
     return CircuitEddyCurrent3DResult(
         mesh=mesh, space=space, gauge=gauge, time=readonly_copy(t), vector_potential=readonly_copy(a),
         electric_field=readonly_copy(e), magnetic_flux_density=readonly_copy(density), joule_power=readonly_copy(joule),
