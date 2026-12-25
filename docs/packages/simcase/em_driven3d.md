@@ -160,6 +160,7 @@ exact 0 of an empty guide, mode matching, or a spectral integral for the opening
   holds for every mode of a wider part in front of the layer: 15 mm of layer 15 mm behind the step returned up to 0.04 of S from 1.10 to 1.18, around the cutoff of its second mode. Raise the frequency, put the layer farther away, or make it thicker.
 - The bound was 0.02, and 0.005 for the widened guide; every case above the last two met it. The error was to stay below 2 `layer_return` + 0.01. It did in every case of the table and in a thin layer in front of the opening.
 - In a layer 3 mm thick with one element through it, which no document gets, that failed. **Registered, not met:** the error was 0.105, and 2 `layer_return` + 0.01 was 0.078. The run warned.
+- **When `W-LAYER-RETURN` comes, the error can be more than twice the number it gives.** Change the layer; do not correct S by it.
 - Ports still absorb the decaying modes that reach them: keep them away from the obstacle as before.
 
 **Metal in the layer** must go through it: a guide's wall, a ridge, a conducting plane. It may begin or end at the inner face. A conductor face across the layer inside it is refused, and so are a material other than vacuum, a port or an absorbing
