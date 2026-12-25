@@ -211,9 +211,9 @@ function estimateBaseOnly(a){
    ko:`점 ${a.points.length}개: 점마다 많아야 사면체 약 ${nk(max('tetrahedra'))}개, ${nk(max('memory_mb'))} MB, 모두 약 ${nk(a.time_s)}초${limits.ko}.`};
  }
  if(!Number.isFinite(a.tetrahedra))return null;
- // cad_document_v12.md section 8: before meshing the counts, memory and time are taken from 1.86 times the expected
- // tetrahedra, an allowance so that a run is not refused late; read as a forecast they overstate a run (on the NIST
- // CTC-01 part about twice the tetrahedra and ten times the time), so they are worded as upper figures
+ // cad_document_v12.md section 8: before meshing the counts, memory and time are taken from a multiple of the expected
+ // tetrahedra (1.86; 1.2 for the time and a first-order structure's memory, version 16 section 21.2), an allowance so
+ // that a run is not refused late; read as a forecast they overstate a run, so they are worded as upper figures
  return {en:`Up to about ${n(a.tetrahedra)} tetrahedra, ${n(a.nodes)} nodes, ${n(a.memory_mb)} MB and ${n(a.time_s)} s${limits.en}. These are upper figures, set so that a run is not refused late; a run usually needs less.`,
   ko:`많아야 사면체 약 ${nk(a.tetrahedra)}개, 절점 ${nk(a.nodes)}개, ${nk(a.memory_mb)} MB, ${nk(a.time_s)}초${limits.ko}. 실행이 늦게 거부되지 않도록 넉넉히 잡은 수치이며, 실제 실행은 대개 이보다 적게 듭니다.`,
   ...countedText(a)};
@@ -224,6 +224,12 @@ function countedText(a){
  const ok=x=>Number.isFinite(x)&&x>0;
  if(!ok(a?.counted)||!ok(a?.margin))return {};
  const m=String(Number(Number(a.margin).toPrecision(6)));
+ // the time, and a first-order structure's memory, are for another multiple where the answer names one
+ if(ok(a.time_margin)){
+  const f=x=>String(Number(Number(x).toPrecision(6))),own=ok(a.memory_margin);
+  return {counted:{en:`The tetrahedra${own?' and nodes':', nodes and memory'} are ${m} times the count before meshing, about ${n(a.counted)} tetrahedra (the safety factor); the time is for ${f(a.time_margin)} times it${own?`, the memory for ${f(a.memory_margin)}`:''}.`,
+   ko:`메시 전에 센 사면체 약 ${nk(a.counted)}개에 안전 배수를 곱한 수치입니다: 사면체와 절점${own?'':', 메모리'}에는 ${m}, 시간에는 ${f(a.time_margin)}${own?`, 메모리에는 ${f(a.memory_margin)}`:''}.`}};
+ }
  return {counted:{en:`They are ${m} times the count before meshing, about ${n(a.counted)} tetrahedra (the safety factor).`,
   ko:`메시 전에 센 사면체 약 ${nk(a.counted)}개에 안전 배수 ${m}을 곱한 수치입니다.`}};
 }
