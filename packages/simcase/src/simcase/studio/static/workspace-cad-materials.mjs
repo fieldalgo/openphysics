@@ -11,6 +11,7 @@ import {cadRecordView,cadResultName} from './workspace-cad-heat-record.mjs';
 import {mountStudyResults} from './workspace-cad-study-results.mjs';
 import {staleResultText} from './workspace-cad-result-view.mjs';
 import {mountStructureResults,isStructuralRecord} from './workspace-cad-structure-results.mjs';
+import {mountFlatSize} from './workspace-cad-flat-size.mjs';
 import {mountSweepResults} from './workspace-cad-sweep-results.mjs';
 import {mountCompare} from './workspace-cad-compare.mjs';
 import {mountExportMenu} from './workspace-cad-export.mjs';
@@ -288,7 +289,7 @@ function secondOrderOf(doc,r,ops,apply){
  return ()=>{let next;try{next=ops.editStudy(doc,s.id,{element_order:2});}catch{return;}
   apply(next,{en:`Solve study ${s.name} at second order`,ko:`스터디 ${s.name}을(를) 2차로 풀기`});};
 }
-export function mountPhysicsPanels(host,doc,reply,{word,apply,ops=null,state,records=[],settings={},notice=null,onNotice=()=>{},selection={faces:[]},runPoint=null,runFresh=null,running=()=>false,library=undefined,amounts=null,render=()=>{}}){
+export function mountPhysicsPanels(host,doc,reply,{word,apply,ops=null,state,records=[],settings={},notice=null,onNotice=()=>{},selection={faces:[]},runPoint=null,runFresh=null,running=()=>false,library=undefined,amounts=null,count=null,render=()=>{}}){
  state.bodies??=new Set();
  const root=el('div',{className:'cad-physics',id:'cad-physics'});
  const note=el('p',{role:'status',id:'cad-physics-note'});
@@ -302,7 +303,9 @@ export function mountPhysicsPanels(host,doc,reply,{word,apply,ops=null,state,rec
  };
  state.tables??=new Set();
  root.append(materialsSection(doc,{word,run,ops,state,say:t=>cadText(note,t),library}),bodiesSection(doc,{word,run,ops,state}),interfacesSection(doc,reply,{word,run,ops}),
-  conditionsSection(doc,reply,{word,run,ops,refuse,selection,note}),coveredSection(reply,{word}),resultsSection(doc,{word,records,settings,state,runPoint,runFresh,running,amounts,render,selection,reply,secondOrder:r=>secondOrderOf(doc,r,ops,apply)}),note);
+  conditionsSection(doc,reply,{word,run,ops,refuse,selection,note}),coveredSection(reply,{word}),resultsSection(doc,{word,records,settings,state,runPoint,runFresh,running,amounts,render,selection,reply,secondOrder:r=>secondOrderOf(doc,r,ops,apply),
+   // version 16 section 22.4: a mesh size on the faces at a largest stress in a nearly flat element, counted first
+   flatSize:count?(r,current)=>div=>mountFlatSize(div,r,doc,{word,count,apply,state:state.flatSize??={},render,current}):()=>null}),note);
  if(!ops)for(const c of root.querySelectorAll('button,input,select'))if(!c.closest('#cad-results'))c.disabled=true;
  host.append(root);
  return root;
@@ -552,7 +555,7 @@ function coveredSection(reply,{word}){
 }
 
 const DIFFERS={geometry:['geometry','형상'],mesh:['mesh','메시'],physics:['physics','물리'],study:['study','스터디']};
-function resultsSection(doc,{word,records,settings,state={},runPoint=null,runFresh=null,running=()=>false,amounts=null,render=()=>{},selection=null,reply=null,secondOrder=()=>null}){
+function resultsSection(doc,{word,records,settings,state={},runPoint=null,runFresh=null,running=()=>false,amounts=null,render=()=>{},selection=null,reply=null,secondOrder=()=>null,flatSize=()=>null}){
  const box=el('section',{id:'cad-results'},el('h3',{},word('Results','결과')));
  const v6=records.filter(r=>cadResultName(r.result)==='cad-steady-heat-v4');
  const status=v6.map(r=>({record:r,...runStatus(r,doc,settings)}));
@@ -652,7 +655,8 @@ function resultsSection(doc,{word,records,settings,state={},runPoint=null,runFre
     // version 16 section 17: a face left straight is shown in the model, which takes the Graphics view back
     onFaces:selection?faces=>{selection.faces=faces;releaseCentre('structure');render();}:null,
     // version 16 section 20: a run too stiff at first order offers its study, while still at first order, second order
-    toSecondOrder:secondOrder(r)});}
+    toSecondOrder:secondOrder(r),
+    flatSize:flatSize(r,st.current)});}
    // stage 8 (item 9): a map is drawn in the centre view, under a header naming the run
    else mountStudyResults(d,r,state.studyResults,{word,render,title:`${word(`Run ${n}`,`결과 ${n}`)} · ${study?.name??r.study??''}`,stale:staleResultText(st)});
    // version 14: the coupled solve's history, the thermoelastic heat and the thermal strain
