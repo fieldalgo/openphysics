@@ -52,6 +52,15 @@ MAXIMUM_TRIANGLES = 200_000
 MAXIMUM_HISTORY_BYTES = 400_000_000
 #: largest longest-edge / length_scale ratio that resolves the damage band (the engine's RESOLUTION_LIMIT)
 RESOLUTION_LIMIT = 0.5
+#: a crack ran in a load step when it broke (damage at least BROKEN) a node farther than RUN_LENGTHS length scales from all that was broken before
+BROKEN, RUN_LENGTHS = 0.9, 2.0
+#: the crack also grew enough to pass a peak when the reaction over the load factor fell by this part in a step: on 59 random plates the smallest drop,
+#: in steps of 5 %, that told no more plates whose crack does not run
+STIFFNESS_DROP = 0.3
+#: the part of a load factor at which nothing breaks yet
+SMALL_STEP = 1e-3
+#: the part by which the largest reaction may exceed the largest stored one before it is told
+PEAK_TOLERANCE = 0.05
 #: the engine defaults the optional keys take (echoed in defaults_applied)
 DEFAULTS = {"residual_stiffness": 1e-6, "damage_tolerance": 1e-5, "energy_tolerance": 1e-8,
             "staggered_iteration_limit": 2000}
@@ -599,6 +608,83 @@ def _engine_warnings(doc, caught):
         _warn(doc, Diagnostic("W-LENGTH-SCALE", f"{path}.length_scale", text))
 
 
+def steps_with_a_run(result) -> list:
+    """The steps in which the crack broke a node far from all that was broken before."""
+    from scipy.spatial import cKDTree
+    nodes, reach = np.asarray(result.mesh.nodes, dtype=float), RUN_LENGTHS * result.solver_arguments["length_scale"]
+    before, steps = result.initial_damage() >= BROKEN, []
+    for k, damage in enumerate(np.asarray(result.solid.damage_history, dtype=float)):
+        broken = damage >= BROKEN
+        new = broken & ~before
+        if new.any() and (not before.any() or cKDTree(nodes[before]).query(nodes[new])[0].max() > reach):
+            steps.append(k)
+        before |= broken
+    return steps
+
+
+def _unbroken_reaction(result, factor, tag, component):
+    """|Reaction| at ``factor`` of the body as the initial cracks leave it: a step so small that nothing breaks, scaled; infinite
+    when that step does not converge."""
+    import copy
+
+    from galerkin.phase_field_fracture2d import PhaseFieldConvergenceError
+    small = copy.copy(result)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")                        # the run itself has told them
+        try:
+            small.solid = engine()(result.mesh, **dict(result.solver_arguments, load_factors=[SMALL_STEP * factor]))
+        except PhaseFieldConvergenceError:
+            return np.inf
+    return abs(float(small.reaction_by_boundary()[tag][0, component])) / SMALL_STEP
+
+
+def missed_peak(result):
+    """``(boundary, component, largest stored |reaction|, [(factor before, factor after, bound or None), ...])`` of the largest
+    reaction, over the steps in which the crack ran, or the reaction over the load factor fell by ``STIFFNESS_DROP``, and the
+    reaction may have passed the stored maximum; None without one.
+
+    Damage never heals, so the reaction over the load factor never grows: on the way to factor b it stays below its last stored
+    value times b over that value's factor. A crack that closes makes the body stiffer, so that value has to be of the same sign of
+    the factor; without one a step in which something broke takes the reaction of the unbroken body (one more small step solved).
+    Where a traction acts as well, or that small step does not converge, nothing bounds the reaction."""
+    p = _entry(result.doc)[1]
+    if not any(value for components in p["prescribed_displacement"].values() for value in components.values()):
+        return None                                            # the tractions set the reactions, whatever the crack does
+    curves = {(tag, c): np.abs(total[:, c]) for tag, total in result.reaction_by_boundary().items() for c in range(2)}
+    (tag, c), curve = max(curves.items(), key=lambda item: item[1].max(initial=0.0))
+    factors, top, out = np.asarray(result.solid.load_factor, dtype=float), float(curve.max(initial=0.0)), []
+    ran, tractions = set(steps_with_a_run(result)), any(np.any(t) for t in (p.get("traction") or {}).values())
+    broken = np.vstack([result.initial_damage(), result.solid.damage_history]) >= BROKEN
+    for k, factor in enumerate(factors):
+        before = np.flatnonzero(factors[:k] * factor > 0)
+        if len(before):
+            straight = float(curve[before[-1]] * factor / factors[before[-1]])
+        elif factor and np.any(broken[k + 1] & ~broken[:k + 1].any(axis=0)):
+            straight = _unbroken_reaction(result, factor, tag, c)
+        else:
+            continue
+        if (k in ran or curve[k] < (1 - STIFFNESS_DROP) * straight) and straight > (1 + PEAK_TOLERANCE) * top:
+            out.append((float(factors[k - 1]) if k else 0.0, float(factor), None if tractions or straight == np.inf else straight))
+    return (tag, COMPONENTS[c], top, out) if out else None
+
+
+def _note_runs(result):
+    """``I-CRACK-RUN`` when the crack grew between two load factors and the peak of the reaction there is not stored."""
+    from physmat.units import Diagnostic
+    found = missed_peak(result)
+    if found is None:
+        return
+    tag, component, top, runs = found
+    between = ", ".join(f"{a:.6g} and {b:.6g}" for a, b, _bound in runs[:3]) + (f" and {len(runs) - 3} more" if len(runs) > 3 else "")
+    bounds = [bound for _a, _b, bound in runs]
+    limit = "nothing bounds it here" if None in bounds else f"it is at most {max(bounds):.4g} N/m"
+    result.doc.diagnostics.append(Diagnostic(
+        "I-CRACK-RUN", f"{_entry(result.doc)[2]}.load_factors",
+        f"the crack grew between the load factors {between}. The reaction rose on the way to a value that is not stored, so the peak may lie above "
+        f"the largest stored reaction, {top:.4g} N/m in {component} on '{tag}'; {limit}. For the peak and the load at which the crack grows, "
+        "add load factors between them"))
+
+
 def engine():
     from galerkin.phase_field_fracture2d import solve_phase_field_fracture_2d
     return solve_phase_field_fracture_2d
@@ -657,6 +743,7 @@ def run(doc, verbose=True):
     solid, kwargs, stopped = solve(doc, mesh, region_materials)
     result = FractureRunResult(doc, mesh, region_materials, kwargs, solid,
                                {"mesh": mesh_seconds, "solve": time.perf_counter() - start}, stopped)
+    _note_runs(result)
     result.log = [results_common.log_header(doc).rstrip("\n"), *result.result_lines()]
     if verbose:
         print("\n".join(result.log))

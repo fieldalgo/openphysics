@@ -1287,10 +1287,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-SHELL-MESH of the shell documents (cells too long around the curve): 344 and 241 until then.
     # W-SHELL-THICK of the same documents (pressure on a thick shell acts on its middle surface): 345 and 242 until then.
     # W-POINT-STRESS of plates and shells (the largest stress at a point force): 346 and 243 until then.
-    assert len(codes) == 444
+    # I-CRACK-RUN of mechanics.phase_field_fracture2d (a peak of the reaction between two load factors): 347 and 44 until then.
+    assert len(codes) == 445
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 66
     assert sum(1 for c in codes.values() if c["severity"] == "warning") == 315
-    assert sum(1 for c in codes.values() if c["severity"] == "info") == 63
+    assert sum(1 for c in codes.values() if c["severity"] == "info") == 64
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
         assert c["en"] and c["ko"]

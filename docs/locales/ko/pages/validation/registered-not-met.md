@@ -4597,6 +4597,13 @@
   - **다음 조치:** 문서에 없음
   - **영향:** 3D 구성 요소의 상장 취성 파괴(`mechanics.phase_field_fracture3d`): 확립되지 않음: "3배 이내"
 
+### [mechanics_phase_field_fracture2d.md](../packages/simcase/mechanics_phase_field_fracture2d.md)
+
+- **항목** ([두 하중계수 사이에서 달리는 균열](../packages/simcase/mechanics_phase_field_fracture2d.md#두-하중계수-사이에서-달리는-균열)): 검사: P3 잘게 나눈 단계에서 2 l을 달리는 균열이 없을 때 알림; 문턱: 없음; 첫째: 14개 중 1개; 둘째: 21개 중 3개; 셋째, 지금의 규칙: 17개 중 5개: **등록, 미충족**
+  - **원인:** "P3은 판을 잘못 고릅니다. 셋째 표본의 다섯에서는 두 균열이 짧은 간격을 넘어 이어졌고, 참 최대가 저장된 값보다 7–67 % 컸으므로 알림이 맞습니다."
+  - **다음 조치:** "그 자리에 P3b를 읽으십시오."
+  - **영향:** 2D 구성 요소의 상장 취성 파괴(`mechanics.phase_field_fracture2d`): 확립되지 않음: "P3 잘게 나눈 단계에서 2 l을 달리는 균열이 없을 때 알림"
+
 ### [mechanics_prestressed_harmonic3d.md](../packages/simcase/mechanics_prestressed_harmonic3d.md)
 
 - **항목** ([검증](../packages/simcase/mechanics_prestressed_harmonic3d.md#검증)): 검사: PH5; 경우: 좌굴 하중의 0.9배에서 0 Hz, 길이 200 mm 외팔보, 확장 정밀도로 푼 K + K_σ의 정적 처짐과 비교; 문턱: ≤ 1e-9; 측정: **미충족**: BLAS 커널 넷에서 5.4e-10, 7.8e-10, 1.2e-9, 1.7e-9

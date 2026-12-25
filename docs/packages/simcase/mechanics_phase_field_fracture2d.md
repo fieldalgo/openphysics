@@ -199,6 +199,36 @@ After the solve, each load step that leaves a damaged triangle (d ≥ 0.5 at a n
 once as `W-RESOLUTION` at `physics.<name>.load_factors`, naming the steps (the engine's
 `PhaseFieldResolutionWarning`).
 
+### A crack that runs between two load factors
+
+The run stores the reaction at the load factors of the document only. A crack grows between two of them, where the reaction peaks, so the largest
+stored reaction can be far below the peak: with 2 or 3 factors by more than 5 % in 17 of 22 documents of the last sample below. The stored values are right.
+
+`I-CRACK-RUN` at `physics.<name>.load_factors`, an information that `--strict` does not count, names the two factors, the largest stored reaction and a bound of the
+peak. It is given for a step when both hold:
+
+- the step breaks (d ≥ 0.9) a node farther than 2 l from all that was broken before, or the reaction over the load factor falls by 30 % or more;
+- the bound is more than 5 % above the largest stored reaction.
+
+Damage never heals, so the reaction over the load factor never grows, and between factors a and b it stays below its value at a times b/a, with a the last factor of the same sign (a crack that closes makes the body stiffer).
+Without such a factor, as in the first step, the reaction of the unbroken body takes its place, from one more solve at a thousandth of the factor, made only when something new broke. Where a traction acts besides the prescribed
+displacement, or that solve does not converge, no bound is given. In the example the notice names 0.8 and 1.6: 347 kN/m stored, at most 695 kN/m. Add load factors between the two to find the peak.
+
+Criteria registered before the runs, on random plates with 2 to 20 load factors; the true peak is that of the same document in up to 32 times the steps. The first sample (60 plates) judged the length of 2 l alone, the second (80, uneven factors) added the fall of 30 %, chosen on the first, and the
+third (80, some factors of changing sign) the first step and the sign. In all, 14 plates stopped before the end and are left out:
+
+| Check | Threshold | First | Second | Third, the rule as it is |
+|---|---|---|---|---|
+| P1 told where the true peak is more than 5 % above the stored one | all | 20 of 20 | 35 of 35 | 43 of 43 |
+| P2 true peak over the bound | ≤ 1.01 | at most 0.97 in 42 | 8.7 in 1 of 51 | at most 0.99 in 58 |
+| P3 told where no crack runs 2 l in small steps | none | 1 of 14 | 3 of 21 | 5 of 17: **registered, not met** |
+| P3b told where nothing breaks in small steps | none | — | — | 0 of 10 |
+| P4 told with a bound although the true peak is within 1 % of the stored one | ≤ 20 % | 9 of 42, 21 % | 7 of 51, 14 % | 7 of 58, 12 % |
+
+P3 names the wrong plates: in the five of the third sample two cracks join over a short ligament, and the peak was 7 to 67 % above the stored one, so the notice is right there. Next: read P3b in its place.
+P4 missed its threshold in the first sample and P2 in the second, before the rule had its present form. The bound that the second sample broke belonged to a later step; the crack had grown in the first one, which was not looked at then. The message says that the peak may lie above the stored value, not that it does: a crack that runs just after a stored
+factor leaves no trace of it. An independent review found that growth over less than 2 l can hide a peak too, 16 and 17 % in 2 of 59 plates; the fall of the reaction was added for it.
+
 Refusals of the solve:
 - the engine's coarse-mesh refusal (no triangle with a longest edge of at most l/2) → `E-DOMAIN` at
   `physics.<name>.length_scale`;

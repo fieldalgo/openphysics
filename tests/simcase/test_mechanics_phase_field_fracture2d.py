@@ -737,3 +737,86 @@ def test_a_crack_written_as_joined_pieces_is_held_like_one():
     held, report = kind.crack_hold(Document.from_dict(two), mesh)
     assert held == one
     assert [r["inner_ends_moved"] for r in report] == [0, 1]
+
+
+# ----------------------------------------------------------------------------- a crack that runs between two factors
+
+def run_notes(result):
+    return [d for d in result.doc.diagnostics if d.code == "I-CRACK-RUN"]
+
+
+def at_factors(*values, **changes):
+    data = example()
+    entry(data)["load_factors"]["values"] = list(values)
+    entry(data).update(changes)
+    return run(Document.from_dict(data), verbose=False)
+
+
+def test_a_run_between_two_factors_is_told_with_a_bound_that_holds(shipped):
+    """The example's crack runs between 0.8 and 1.6. In steps of 0.05 its reaction is larger than any the three factors store."""
+    note, = run_notes(shipped)
+    assert (note.severity, note.path) == ("info", "physics.crack.load_factors")
+    assert "between the load factors 0.8 and 1.6" in note.message
+    tag, component, stored, ((before, after, bound),) = kind.missed_peak(shipped)
+    assert (tag, component, before, after) == ("top", "y", 0.8, 1.6)
+    top = shipped.reaction_by_boundary()["top"][:, 1]
+    assert stored == top.max() and bound == pytest.approx(2 * top[1], rel=1e-12)
+    fine = at_factors(0.4, 0.8, *np.arange(0.85, 1.61, 0.05).round(2).tolist())
+    peak = fine.reaction_by_boundary()["top"][:, 1].max()
+    assert 1.05 * stored < peak < bound
+    assert run_notes(fine) == []                       # the steps of 6 % leave no more than 5 % open here
+
+
+def test_a_crack_that_does_not_run_or_ran_before_is_not_told():
+    assert run_notes(at_factors(0.4, 0.8, 0.0, 0.8)) == []
+
+
+def test_a_run_in_the_first_step_is_bounded_by_the_unbroken_plate(shipped):
+    """No reaction is stored before it. After it the broken plate is loaded again without a word."""
+    (before, after, bound), = kind.missed_peak(at_factors(1.6, 0.0, 1.6))[3]
+    assert (before, after) == (0.0, 1.6)
+    # in AT2 the plate has softened a little at the example's first factor already
+    assert bound == pytest.approx(4 * shipped.reaction_by_boundary()["top"][0, 1], rel=0.05)
+    assert bound > 4 * shipped.reaction_by_boundary()["top"][0, 1]
+
+
+def test_a_short_growth_that_softens_the_plate_is_told_and_a_traction_takes_the_bound_away(shipped, monkeypatch):
+    """The crack's length does not count alone: the reaction over the factor fell in the step, so the reaction passed a peak."""
+    monkeypatch.setattr(kind, "steps_with_a_run", lambda result: [])
+    before, after, bound = kind.missed_peak(shipped)[3][0]
+    assert (before, after) == (0.8, 1.6) and bound > 0
+    doc = Document.from_dict(example())
+    entry(doc.si)["traction"] = {"right": [1.0, 0.0]}
+    monkeypatch.setattr(shipped, "doc", doc)
+    assert kind.missed_peak(shipped)[3] == [(0.8, 1.6, None)]
+    kind._note_runs(shipped)
+    assert "nothing bounds it" in run_notes(shipped)[-1].message
+
+
+def test_a_small_step_that_does_not_converge_costs_the_bound_and_not_the_result(monkeypatch):
+    from galerkin.phase_field_fracture2d import PhaseFieldConvergenceError
+    solve_with, small = kind.engine(), []
+
+    def fails_when_small(mesh, **arguments):
+        if len(arguments["load_factors"]) == 1 and abs(arguments["load_factors"][0]) < 0.01:
+            small.append(arguments["load_factors"][0])
+            raise PhaseFieldConvergenceError("no convergence", step_index=0, load_factor=0.0, displacement=None, damage=None, iterate_damage=None)
+        return solve_with(mesh, **arguments)
+    monkeypatch.setattr(kind, "engine", lambda: fails_when_small)
+    result = at_factors(1.6)
+    assert small == [pytest.approx(1.6e-3)] and kind.missed_peak(result)[3] == [(0.0, 1.6, None)]
+    assert "nothing bounds it" in run_notes(result)[0].message
+
+
+def test_the_bound_after_an_unloading_is_of_the_last_loaded_factor():
+    result = at_factors(0.8, 0.0, 1.6)
+    top = result.reaction_by_boundary()["top"][:, 1]
+    assert kind.missed_peak(result)[3] == [(0.0, 1.6, pytest.approx(2 * top[0], rel=1e-12))]
+
+
+def test_a_body_moved_by_tractions_alone_has_no_peak_to_miss(shipped, monkeypatch):
+    doc = Document.from_dict(example())
+    for components in entry(doc.si)["prescribed_displacement"].values():
+        components.update(dict.fromkeys(components, 0.0))
+    monkeypatch.setattr(shipped, "doc", doc)
+    assert kind.missed_peak(shipped) is None
