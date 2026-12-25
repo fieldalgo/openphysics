@@ -323,17 +323,14 @@ def test_a_factorization_superlu_cannot_allocate_is_the_memory_refusal(native, m
 
 @pytest.mark.slow
 def test_the_watchdog_refuses_a_job_route_run_whose_solve_outgrows_the_limit(native, monkeypatch, record_property):
-    """Through the job route: a 10 mm electric cube at h 0.31 mm (172,127 tetrahedra, one SuperLU
-    factorization of 42.65 million entries), whose resident peak is above what the version 12 model gives
-    (about 706 MB). Since the electric sub-mesh is built with array operations that peak is about 800 MB
-    (798 to 812 MB measured on Linux; about 930 MB before). During the factorization the resident memory
-    rises at about 30 MB/s from about 320 MB to about 675 MB, and only short allocation spikes (11 to 35 ms,
-    up to about 130 MB) reach the peak. The calibrated checks before and after meshing (which, at 1.86 times
-    the expected tetrahedra, would refuse it first) are replaced here, in this test only, so that the solve
-    child runs. At a 640 MB limit the watchdog (threshold 608 MB) refuses it with no record: the resident
-    memory stays above 608 MB for the last 2.7 to 3.1 s of the factorization, more than a hundred polls, so the
-    refusal does not depend on a poll landing in a spike. At the 800 MB limit used before, only a spike
-    crossed the 760 MB threshold, and a run whose polls missed it finished. The overshoot past the limit is
+    """Through the job route: a 10 mm electric cube at h 0.31 mm (172,127 tetrahedra, one SuperLU factorization).
+    With SciPy's default order the resident memory rose from about 320 MB to about 675 MB during the factorization
+    (measured on Linux). In the symmetric order for positive definite matrices the rise is 0.6 of that (measured on a cube of
+    172,980 tetrahedra: 206 MB, 330 before), so it ends near 535 MB. The calibrated checks before and after
+    meshing (which would refuse it first) are replaced here, in this test only, so that the solve child runs.
+    At a 460 MB limit the watchdog (threshold 437 MB) refuses it with no record: the resident memory stays above
+    437 MB for more than half of the factorization, many polls, so the refusal does not depend on a poll landing in one
+    of the short allocation spikes, as it would with a threshold above that end. The overshoot past the limit is
     recorded."""
     import copy as _copy
     from simcase.studio import cad_limits, cad_runs
@@ -353,7 +350,7 @@ def test_the_watchdog_refuses_a_job_route_run_whose_solve_outgrows_the_limit(nat
                                   dict(id="bc92", kind="potential", volts=0.0, faces=[RIGHT])], dict(kind="electric"))
     finally:
         del FIXTURES["cube10"]
-    limit = 640
+    limit = 460
     monkeypatch.setenv(cad_limits.LIMIT_VARIABLE, str(limit))
     monkeypatch.setattr(cad_limits, "before_meshing_refusal", lambda *a, **k: None)
     monkeypatch.setattr(cad_limits, "after_meshing_refusal", lambda *a, **k: None)
