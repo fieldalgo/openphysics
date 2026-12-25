@@ -126,6 +126,8 @@ async function leave(browser) {
   const started = page.waitForResponse(r => r.url().endsWith('/api/physics2d/run'));
   await page.click('[data-p2d-run]');
   const first = (await (await started).json()).run;
+  // the page holds a run, so opening another file asks first: answered yes (and asked once)
+  let asked = 0; page.on('dialog', d => { asked++; d.accept(); });
   await page.setInputFiles('[data-p2d-file]', join(examples, CASES[2].file));
   await page.setViewportSize({width: 1300, height: 820});
   await page.waitForFunction(() => document.querySelector('#file-status').textContent.includes('cancelled'));
@@ -136,7 +138,8 @@ async function leave(browser) {
   detail.label = await page.textContent('[data-p2d-stale]');
   detail.first = await page.evaluate(async id => (await (await fetch(`/api/physics2d/runs/${id}`)).json()).status, first);
   detail.errors = errors;
-  record('a run left behind', /ended with 1 warning/.test(ended) && /was cancelled/.test(detail.told) && detail.canvas === 0 && detail.fields === CASES[2].fields &&
+  detail.asked = asked;
+  record('a run left behind', detail.asked === 1 && /ended with 1 warning/.test(ended) && /was cancelled/.test(detail.told) && detail.canvas === 0 && detail.fields === CASES[2].fields &&
     detail.label === 'Run 1 matches the model' && detail.first === 'cancelled' && !errors.length, detail);
   await page.close();
 }
