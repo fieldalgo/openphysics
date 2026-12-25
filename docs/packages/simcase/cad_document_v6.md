@@ -490,7 +490,7 @@ The version 5 section 11 codes apply. New and changed codes:
 | Code | Meaning |
 |---|---|
 | `CAD_MESH_UNSUPPORTED` | `params.reason` is now `overlap`, `contact` or `surface` (section 8); `bodies`, `curved` and `inner_loop` are no longer given |
-| `CAD_MESH_QUALITY` | a mesh that fails the checks of section 8; `params` `{reason, body, face}`; `reason` `sliver` adds `min_ratio` (the smallest `V / h_loc³`, refused below `10⁻¹²`); `reason` `mesher` has `{stage, body}`, `body` only for a one-body model (section 8) |
+| `CAD_MESH_QUALITY` | a mesh that fails the checks of section 8; `params` `{reason, body, face}`; `reason` `sliver` adds `min_ratio` (the smallest `V / h_loc³`, refused below `10⁻¹²`) and, where a smaller size may be worth trying, `smaller_size` and `h_mm` (version 16 section 21.5); `reason` `mesher` has `{stage, body}`, `body` only for a one-body model (section 8) |
 | `CAD_HEAT` | with `params.reason` `balance`: the solve's heat balance failed. `params.error_rel` is `|Σ q_i| / Σ |q_i|` over the nodal heat rates `q_i` (sources, reactions at fixed nodes, prescribed flux, convection), a ratio, not a percentage (`null` when not finite); refused above `10⁻¹⁰`. Without `params` as before |
 | `CAD_MESH_LIMIT` | now the size-field estimate of section 8 |
 | `CAD_MATERIAL_MISSING` | the heat solve of a model with a body that has no material; `params.body` |

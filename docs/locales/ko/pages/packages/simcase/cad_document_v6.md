@@ -443,7 +443,7 @@ Studio는 그것을 시각과 무엇이 다른지(형상, 메시, 물리)와 함
 | 코드 | 뜻 |
 |---|---|
 | `CAD_MESH_UNSUPPORTED` | `params.reason`은 이제 `overlap`, `contact`, `surface`(8절); `bodies`, `curved`, `inner_loop`는 더 주지 않음 |
-| `CAD_MESH_QUALITY` | 8절 검사에 실패한 메시; `params` `{reason, body, face}`; `reason` `sliver`는 `min_ratio`(가장 작은 `V / h_loc³`, `10⁻¹²` 미만이면 거부)를 더함; `reason` `mesher`는 `{stage, body}`, `body`는 바디가 하나인 모델만(8절) |
+| `CAD_MESH_QUALITY` | 8절 검사에 실패한 메시; `params` `{reason, body, face}`; `reason` `sliver`는 `min_ratio`(가장 작은 `V / h_loc³`, `10⁻¹²` 미만이면 거부)를 더하고, 더 작은 크기를 해 볼 만하면 `smaller_size`와 `h_mm`도 더함(버전 16 21.5절); `reason` `mesher`는 `{stage, body}`, `body`는 바디가 하나인 모델만(8절) |
 | `CAD_HEAT` | `params.reason` `balance`: 풀이의 열수지가 실패함. `params.error_rel`은 절점 열량 `q_i`(열원, 고정 절점의 반력, 지정 열유속, 대류)에 대한 `|Σ q_i| / Σ |q_i|`로, 백분율이 아닌 비율(유한하지 않으면 `null`); `10⁻¹⁰`을 넘으면 거부. `params`가 없으면 전과 같음 |
 | `CAD_MESH_LIMIT` | 이제 8절의 크기 분포 예상 |
 | `CAD_MATERIAL_MISSING` | 재료가 없는 바디가 있는 모델의 열해석; `params.body` |

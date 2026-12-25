@@ -2807,6 +2807,36 @@ the remedy measured on the guide's parts, where twice the default meshed and sol
 not. The count's "may still exceed" line takes the same hint and says that Generate tells for sure; its "would be
 refused" line names the size to try, with a button that types it into the size field.
 
+### 21.5 A smaller size to try, where thin triangles come from the size
+
+**Status: built in the server; Studio does not say it yet.** On a thin wall's large flat face whose rim is divided finely, the
+sampling joins the rim to a lattice as coarse as the target size by fans of thin triangles, and the tetrahedra on them come out nearly
+flat. Three public parts are refused for it (`CAD_MESH_QUALITY` `reason` `sliver`) at a tenth of their diagonal, and mesh at a
+twentieth. The refusal said to try another curve tolerance or mesh size; it now also says which way.
+
+- **The keys.** The `sliver` refusal adds `smaller_size` `true` and `h_mm`, the target size it was refused at, and its message ends
+  "A mesh size smaller than 40.6 mm may also be worth trying." Without the advice neither key is given. The older keys, the
+  condition for the refusal, the sampling and every mesh are as before.
+- **When.** On the flat faces of thin walls of the refused body, at least 5 % (`cad_mesh.THIN_FAN_SHARE`) of the triangles have an angle
+  under 5 degrees and are longer than half the target size. The length tells the size's doing from the part's: a thin triangle that is
+  short beside the size would be there at a smaller one too. So nothing is said once the size is small enough, for
+  regular triangles, or for a body whose own `mesh_size` is below the target.
+- **Not where more elements would be refused.** The count before meshing, and the same surface counted at half the size
+  (`SMALLER_SIZE`), must both be within the run's limit (600,000 with a structure, 900,000 otherwise; section 24). The surface is not sampled
+  again for it, so this is no count of a mesh at that size; the memory check is not asked either.
+
+| Three parts, 35 models | Share of thin, long triangles |
+|---|---|
+| The three, at diagonal / 10 (refused) | 0.069 to 0.078 |
+| The same, at / 20 and at / 30 (meshed) | 0.011 to 0.013, and 0.001 |
+| Three files of a fourth part and three of a fifth, at / 10 | 0.057 to 0.061, and 0.078 to 0.097 |
+| Every other model and size | at most 0.033 |
+
+**No size is named, and none is promised to mesh.** Between / 10 and / 15 the same keys do not tell which size will do: at 33.9 mm two of
+the three mesh with shares of 0.080 and 0.081 and the third is refused with 0.090, and at 40.6 mm all are refused, the first two with 0.069. All three mesh at
+/ 13.5 and finer, but they are three files of one housing, so a rule for the size would rest on one shape. The 5 % was set on
+these parts; no other part was refused as `sliver` to test it on.
+
 ## 22. A largest stress in a near-flat element
 
 **Status: built in the server, the record's reader, the summary and Studio (section 22.4).** A mesh can hold a few
