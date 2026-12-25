@@ -60,6 +60,11 @@ def has_backstop():
     return cad_memory.backstop_mb(1000) is not None
 
 
+def at_threshold(limit):
+    """The least peak a refusal by the watchdog can state: it stops above the threshold, and ``peak_mb`` is given to 0.1 MB."""
+    return round(cad_memory.threshold_mb(limit), 1)
+
+
 def test_the_backend_is_known_on_the_supported_systems():
     assert cad_memory.backend() in ("linux", "windows", "macos")
     assert cad_memory.backend("linux") == "linux" and cad_memory.backend("win32") == "windows"
@@ -102,7 +107,7 @@ def test_the_watchdog_refuses_a_child_that_allocates_past_its_limit(baseline, re
     assert list(p) == ["reason", "limit", "mechanism", "peak_mb"] and p["reason"] == "memory"
     assert p["limit"] == limit and p["mechanism"] == cad_memory.WATCHDOGS[cad_memory.backend()]
     record_property("overshoot_mb", round(p["peak_mb"] - limit, 1))
-    assert cad_memory.threshold_mb(limit) < p["peak_mb"] <= cad_memory.threshold_mb(limit) + 50 + 5, p
+    assert at_threshold(limit) <= p["peak_mb"] <= cad_memory.threshold_mb(limit) + 50 + 5, p
 
 
 def test_the_backstop_refuses_a_runaway_allocation_without_the_watchdog(baseline):
@@ -301,7 +306,7 @@ def test_a_first_order_structure_that_passes_the_estimate_and_outgrows_the_limit
     view = finish(runs, runs.start(doc, "study99", 0.5), timeout=600)
     assert view["status"] == "refused" and view["code"] == "CAD_RESULT_LIMIT" and "record" not in view, view.get("code")
     p = view["params"]
-    assert p["reason"] == "memory" and p["limit"] == limit and p["peak_mb"] > cad_memory.threshold_mb(limit)
+    assert p["reason"] == "memory" and p["limit"] == limit and p["peak_mb"] >= at_threshold(limit)
     assert p["mechanism"] == cad_memory.WATCHDOGS[cad_memory.backend()]
     assert "memory" in view["refused"] and str(limit) in view["refused"], view["refused"]
 
@@ -383,5 +388,5 @@ def test_the_watchdog_refuses_a_job_route_run_whose_solve_outgrows_the_limit(nat
     assert view["status"] == "refused" and "record" not in view, {k: v for k, v in view.items() if k != "record"}
     p = view["params"]
     assert p["reason"] == "memory" and p["limit"] == limit
-    assert p["mechanism"] == cad_memory.WATCHDOGS[cad_memory.backend()] and p["peak_mb"] > cad_memory.threshold_mb(limit)
+    assert p["mechanism"] == cad_memory.WATCHDOGS[cad_memory.backend()] and p["peak_mb"] >= at_threshold(limit)
     record_property("overshoot_mb", round(p["peak_mb"] - limit, 1))
