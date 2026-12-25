@@ -3146,7 +3146,7 @@ fn build_with(
             // triangle two of whose points become one is left out ("v[0] != v[1]" below); a merge that would leave
             // the triangles less closed or turn one of them is not made (`crowded`).
             let inner: Vec<u32> = triangles.iter().flatten().copied().filter(|&k| !s.pool.find(mesh.positions[k as usize]).is_some_and(|v| on_line.contains(&v))).collect();
-            crowded(&triangles, inner, &mesh.positions, CLUSTER_SHARE * s.sizing.h, &mut stray);
+            crowded(&triangles, inner, &mesh.positions, CLUSTER_SHARE * s.sizing.h, s.pool.tol, &mut stray);
             stray
         };
         let mut meshed = vec![false; points.len()];
@@ -4339,7 +4339,7 @@ fn collapsed(triangles: &[[u32; 3]], off: &std::collections::HashSet<u32>, posit
 /// them: no edge used by more triangles one way than once (or than it was), none left by one triangle that two used,
 /// or used by one that none did; no triangle left out comes back, and none turns to face the other way. An edge that
 /// neither fold passes is passed over, and the others are still folded.
-fn crowded(triangles: &[[u32; 3]], mut inner: Vec<u32>, positions: &[Vec3], floor: f64, stray: &mut HashMap<u32, u32>) {
+fn crowded(triangles: &[[u32; 3]], mut inner: Vec<u32>, positions: &[Vec3], floor: f64, weld: f64, stray: &mut HashMap<u32, u32>) {
     use std::cmp::Reverse;
     fn whole(v: [u32; 3]) -> Option<[u32; 3]> {
         (v[0] != v[1] && v[1] != v[2] && v[2] != v[0]).then_some(v)
@@ -4357,6 +4357,44 @@ fn crowded(triangles: &[[u32; 3]], mut inner: Vec<u32>, positions: &[Vec3], floo
     for t in triangles {
         for &k in t {
             to.entry(k).or_insert(*stray.get(&k).unwrap_or(&k));
+        }
+    }
+    // Points within `weld` of one another (the PLC's pool joins them later in any case) are one first, a point on an
+    // edge before the face's own, then the lower number: else two numbers of one spot (NIST FTC-07 rd, 0 to 1e-11 mm
+    // apart) give triangles without area, whose normal turns against every other, and no fold between them is made.
+    {
+        let mut images: Vec<u32> = to.values().copied().collect();
+        images.sort_unstable_by_key(|&k| (own.contains(&k), k));
+        images.dedup();
+        let cell = |q: Vec3| [(q.x / weld).floor() as i64, (q.y / weld).floor() as i64, (q.z / weld).floor() as i64];
+        let mut grid: HashMap<[i64; 3], Vec<u32>> = HashMap::new();
+        let mut one: HashMap<u32, u32> = HashMap::new();
+        for k in images {
+            let (q, c) = (positions[k as usize], cell(positions[k as usize]));
+            let mut found = None;
+            'near: for dx in -1..=1 {
+                for dy in -1..=1 {
+                    for dz in -1..=1 {
+                        for &r in grid.get(&[c[0] + dx, c[1] + dy, c[2] + dz]).into_iter().flatten() {
+                            if len(positions[r as usize] - q) <= weld {
+                                found = Some(r);
+                                break 'near;
+                            }
+                        }
+                    }
+                }
+            }
+            match found {
+                Some(r) => {
+                    one.insert(k, r);
+                }
+                None => grid.entry(c).or_default().push(k),
+            }
+        }
+        for v in to.values_mut() {
+            if let Some(&r) = one.get(v) {
+                *v = r;
+            }
         }
     }
     let mut members: HashMap<u32, Vec<u32>> = HashMap::new();
@@ -4632,7 +4670,7 @@ mod tests {
         assert_eq!(open_edges(&triangles), rim);
         assert!(triangles.iter().all(|&t| normal(&positions, t).z > 0.));
         let mut stray = std::collections::HashMap::new();
-        super::crowded(&triangles, (0..6).chain([12]).collect(), &positions, 1e-3, &mut stray);
+        super::crowded(&triangles, (0..6).chain([12]).collect(), &positions, 1e-3, 1e-12, &mut stray);
         let kept = left(&triangles, &stray);
         // the seven points are one, and the disk is the rim's fan about it
         let centres: std::collections::BTreeSet<u32> = (0..6).chain([12]).map(|k| *stray.get(&k).unwrap_or(&k)).collect();
@@ -4646,7 +4684,7 @@ mod tests {
         // points further apart than the floor are left as they are
         let (positions, triangles) = crowded_disk(2e-3);
         let mut stray = std::collections::HashMap::new();
-        super::crowded(&triangles, (0..6).chain([12]).collect(), &positions, 1e-3, &mut stray);
+        super::crowded(&triangles, (0..6).chain([12]).collect(), &positions, 1e-3, 1e-12, &mut stray);
         assert!(stray.is_empty(), "{stray:?}");
     }
 
@@ -4671,7 +4709,7 @@ mod tests {
         // then 0 and 2 are 1.6 floors apart and stay
         let (positions, triangles) = chain(3, 0.8e-3);
         let mut stray = std::collections::HashMap::new();
-        super::crowded(&triangles, vec![0, 1, 2], &positions, 1e-3, &mut stray);
+        super::crowded(&triangles, vec![0, 1, 2], &positions, 1e-3, 1e-12, &mut stray);
         assert_eq!(stray, std::collections::HashMap::from([(1, 0)]));
         let kept = left(&triangles, &stray);
         let tris: Vec<[u32; 3]> = kept.iter().map(|(_, v)| *v).collect();
@@ -4691,7 +4729,7 @@ mod tests {
         positions.extend(disk.iter().map(|q| Vec3::new(q.x + 10., q.y, q.z)));
         triangles.extend(around.iter().map(|t| t.map(|k| k + 6)));
         let mut stray = std::collections::HashMap::new();
-        super::crowded(&triangles, [0, 1].into_iter().chain((6..12).chain([18])).collect(), &positions, 1e-3, &mut stray);
+        super::crowded(&triangles, [0, 1].into_iter().chain((6..12).chain([18])).collect(), &positions, 1e-3, 1e-12, &mut stray);
         assert!(!stray.contains_key(&0) && !stray.contains_key(&1), "{stray:?}");
         let centres: std::collections::BTreeSet<u32> = (6..12).chain([18]).map(|k| *stray.get(&k).unwrap_or(&k)).collect();
         assert_eq!(centres.len(), 1, "{stray:?}");
@@ -4704,6 +4742,31 @@ mod tests {
     }
 
     #[test]
+    fn numbers_of_one_spot_are_one_before_folding() {
+        // the crowded disk whose centre has three numbers (12, 13, 14, at one spot), each taking a third of its fan,
+        // joined by triangles without area: a fold of two of them leaves a triangle without area on the third, whose
+        // normal (0) "turns", and no fold was made; welded first, the disk folds to one point, closed and unturned
+        let (mut positions, _) = crowded_disk(1e-6);
+        positions.push(positions[12]);
+        positions.push(positions[12]);
+        let fan = [[12, 0, 1], [12, 1, 2], [12, 2, 13], [13, 2, 3], [13, 3, 4], [13, 4, 14], [14, 4, 5], [14, 5, 0], [14, 0, 12], [12, 13, 14]];
+        let triangles: Vec<[u32; 3]> = fan.into_iter().chain((0..6).flat_map(|j| [[j, 6 + j, 6 + (j + 1) % 6], [j, 6 + (j + 1) % 6, (j + 1) % 6]])).collect();
+        let mut stray = std::collections::HashMap::new();
+        super::crowded(&triangles, (0..6).chain([12, 13, 14]).collect(), &positions, 1e-3, 1e-12, &mut stray);
+        let centres: std::collections::BTreeSet<u32> = (0..6).chain([12, 13, 14]).map(|k| *stray.get(&k).unwrap_or(&k)).collect();
+        assert_eq!(centres.len(), 1, "{stray:?}");
+        let kept = left(&triangles, &stray);
+        assert_eq!(kept.len(), 6);
+        let tris: Vec<[u32; 3]> = kept.iter().map(|(_, v)| *v).collect();
+        assert_eq!(open_edges(&tris), (0..6).map(|j| (6 + j, 6 + (j + 1) % 6)).collect());
+        for (was, v) in &kept {
+            if super::len(normal(&positions, *was)) > 0. {
+                assert!(super::dot(normal(&positions, *v), normal(&positions, *was)) > 0., "{was:?} turned as {v:?}");
+            }
+        }
+    }
+
+    #[test]
     fn crowded_kernel_points_are_not_merged_where_a_triangle_would_turn_or_the_face_open() {
         // in z = 0, point 1 with its fan 2, 3, 0, 4, 5 and point 0 5e-4 from it: the line from 2 to 3 runs between them,
         // so moving 1 onto 0 turns the fan's needle 1-2-3, and 1 is kept
@@ -4712,7 +4775,7 @@ mod tests {
         assert!(triangles.iter().all(|&t| normal(&positions, t).z > 0.));
         assert!(normal(&positions, [0, 2, 3]).z < 0.);
         let mut stray = std::collections::HashMap::new();
-        super::crowded(&triangles, vec![0, 1], &positions, 1e-3, &mut stray);
+        super::crowded(&triangles, vec![0, 1], &positions, 1e-3, 1e-12, &mut stray);
         assert!(stray.is_empty(), "{stray:?}");
         // the centres of two fans (in z = 0 and in x = 1e-5) 1e-5 apart, which share no triangle: moving one onto the
         // other would leave every edge used as it was and turn nothing, but pinch the two faces into one point
@@ -4722,7 +4785,7 @@ mod tests {
         positions.extend([(1., 0.), (0., 1.), (-1., 0.), (0., -1.)].map(|(y, z)| Vec3::new(1e-5, y, z)));
         let triangles: Vec<[u32; 3]> = (0..4).flat_map(|j| [[0, 1 + j, 1 + (j + 1) % 4], [5, 6 + j, 6 + (j + 1) % 4]]).collect();
         let mut stray = std::collections::HashMap::new();
-        super::crowded(&triangles, vec![0, 5], &positions, 1e-3, &mut stray);
+        super::crowded(&triangles, vec![0, 5], &positions, 1e-3, 1e-12, &mut stray);
         assert!(stray.is_empty(), "{stray:?}");
     }
 
