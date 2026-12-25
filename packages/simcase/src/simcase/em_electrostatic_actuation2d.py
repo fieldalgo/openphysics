@@ -77,6 +77,8 @@ VIBRATION_NOTE = ("small undamped vibration about the static state with the volt
                   "below the static limit")
 RIPPLES_NOTE = ("short ripples are not judged on {edges} of {all} surface edges, which are near corners; the ripple limit was checked "
                 "against an independent reference in uniform states only")
+NO_LIMIT_NOTE = ("not included: no limit was found on this mesh, which does not show that the solid is stable: a finer mesh can find "
+                 "one at a lower voltage; compare two meshes")
 NO_RIPPLES_NOTE = "short ripples are not judged at all: all {all} surface edges are near corners"
 CORNER_NOTE = ("the field at a corner of a soft solid grows as the mesh is refined, so this limit can be too high (on the unsafe "
                "side) by an unknown amount; halve the element size and compare, and do not use the limit when the two disagree")
@@ -626,8 +628,8 @@ class ElectrostaticActuation2DRunResult:
     def limit_line(self) -> str:
         limit, top = self.usable_limit, self.curve.pull_in_electric_potential
         if limit is None:
-            return (f"usable limit: not found up to travel {float(self.curve.travel[-1]):.4g} "
-                    f"({float(self.curve.electric_potential[-1]):.8g} V), where the curve ended")
+            return (f"usable limit: not found on this mesh up to travel {float(self.curve.travel[-1]):.4g} "
+                    f"({float(self.curve.electric_potential[-1]):.8g} V), where the curve ended; a finer mesh can find one at a lower voltage")
         if self.limit_reason == "pull_in":
             return f"usable limit {limit:.8g} V: pull-in, the voltage has its maximum there"
         rest = "" if top is None else f"; the voltage maximum {top:.8g} V is not a safe limit"
@@ -724,7 +726,7 @@ class ElectrostaticActuation2DRunResult:
         if self.limit_reason == "pull_in":
             out["pull_in_electric_potential"] = vo(top, "electric_potential")
         out["located_within_travel"] = None if limit is None else LOCATED_WITHIN
-        out["mesh_error"] = ("not included: located_within_travel is the error of finding the limit on this mesh's curve; "
+        out["mesh_error"] = (NO_LIMIT_NOTE if limit is None else "not included: located_within_travel is the error of finding the limit on this mesh's curve; "
                              "compare two meshes")
         mesh = c.mesh_stability_limit_electric_potential
         out["limited_by"] = c.stability_limit_reason
