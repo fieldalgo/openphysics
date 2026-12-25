@@ -100,7 +100,7 @@ export function createShellView(ctx){
  // numbers: each kept record's run number, counted from the document's opening (the page keeps the last 4)
  let numbers=[],runCount=0;
  let visible=false,doc=null,title='',examples=null,records=[],viewed=null,field=null,component=null,scale=null,running=null,message='',
-  refusal=null,checked=null,selection='kind',probe='',picked=null,surface=null,opened={},undo=null,path=null,note='',shipped=null;
+  refusal=null,checked=null,selection='kind',probe='',picked=null,surface=null,opened={},undo=null,path=null,note='',shipped=null,other=null,looked=false;
  /** A shipped example, with what its page must say of it (`note`). */
  const openShipped=x=>{open(x.document,{asTitle:x.title});note=x.note?.[chosenLanguage()]??'';shipped=x.name;render();};
  /** Where the keyboard is among the page's own fields and buttons: a drawing replaces them all, also one that only an answer of the
@@ -135,10 +135,20 @@ export function createShellView(ctx){
  /** A static shell's document becomes one with large deflection, in one step that Undo takes back whole. */
  function follow(){
   const before=doc;
-  try{const {doc:next,changes}=toPath(doc);doc=next;undo=before;message=words('to_path_done',{changes:changes.join(', ')});selection='path';check();requestAnimationFrame(()=>$('inspector').querySelector('[data-shell-undo]')?.focus());}
+  try{const {doc:next,changes}=toPath(doc);doc=next;undo=before;message=words('to_path_done',{changes:changes.join(', ')});selection='path';check();render();$('inspector').querySelector('[data-shell-undo]')?.focus?.();}
   catch(e){say(e.message,'error');}
  }
- function takeBack(){if(!undo)return;doc=undo;undo=null;selection='kind';message=W.undone;check();}
+ function takeBack(){if(!undo)return;doc=undo;undo=null;selection='kind';message=W.undone;check();render();$('inspector').querySelector('[data-shell-follow]')?.focus?.();}
+ /** A path that the server still solves and this page does not know: started in another window, or before the page was loaded again. */
+ async function lookForOther(){
+  try{const r=await ctx.get('/api/shell/busy');other=!running&&r.run&&r.can_cancel?r:null;}catch{other=null;}
+  render();
+ }
+ async function cancelOther(){
+  const run=other;other=null;
+  try{await ctx.request(`/api/shell/runs/${encodeURIComponent(run.run)}/cancel`,{});say(pathWords('cancelled'));}catch(e){say(e.message,'error');}
+  await lookForOther();
+ }
  /** Draws the page again after a refused Apply with what the user had typed, ticked and chosen still in the settings. */
  function keepTyped(draw){
   const fields=()=>[...$('inspector').querySelectorAll('input[name],select[name]')],before=fields().map(n=>[n.name,n.value,n.checked]);
@@ -163,7 +173,7 @@ export function createShellView(ctx){
     if(Date.now()-mine.started>(isPath?PATH_DEADLINE_MS:DEADLINE_MS))throw new Error(`The run did not finish within ${isPath?17:15} minutes.`);
     await new Promise(r=>setTimeout(r,POLL_MS));
    }
-   if(mine.opened!==opened)return;
+   if(mine.opened!==opened){if(isPath)say(pathWords(status.status==='cancelled'?'cancelled':'left_dropped'));return;}
    if(status.status==='cancelled'){say(pathWords('cancelled'));return;}
    if(!['done','stopped'].includes(status.status)){if(mine.doc===doc&&status.error?.path)refusal={detail:status.error.detail,path:status.error.path,code:status.error.code};
     if(mine.doc===doc&&refusal)selection=fieldOfPath(doc,refusal.path).row;throw new Error(status.error?.detail||'The run failed.');}
@@ -174,7 +184,7 @@ export function createShellView(ctx){
    if(isPath){const end=ending(record),count=record.path.state_count;
     if(end.complete)say(pathWords('run_done',{n:runCount,count,time:shown(status.seconds)}));else say(pathWords('run_stopped',{n:runCount,count,label:end.label}),'error');return;}
    say(`Run ${runCount} complete: ${kindWords(record.kind)}, ${record.values.mesh.triangles} triangles in ${shown(status.seconds)} s.`);
-  }catch(e){if(mine.opened===opened)say(e.message,'error');}
+  }catch(e){if(mine.opened===opened)say(e.message,'error');if(!mine.id){running=null;await lookForOther();}}
   finally{const there=globalThis.document?.activeElement?.matches?.('[data-shell-progress]');running=null;render();if(there)($('canvas').querySelector('[data-shell-state]')??$('canvas').querySelector('[data-shell-run]'))?.focus();}
  }
  const showProgress=()=>{const el=$('canvas').querySelector('[data-shell-progress]');if(el&&running?.isPath)el.textContent=progressText({...running,now:Date.now()});};
@@ -373,6 +383,7 @@ export function createShellView(ctx){
   const record=viewed===null?null:records[viewed];
   let html=toolbar();
   if(running&&running.opened!==opened)html+=`<p class="note" role="status" data-shell-left-run>${esc(W.run_left)}</p>`;
+  if(other&&!running)html+=`<p class="note shell-note" role="status" data-shell-other>${esc(pathWords('other',{name:other.name??'',t:Math.floor(other.seconds)}))} <button type="button" data-shell-cancel-other>${esc(pathWords('cancel_other'))}</button></p>`;
   if(note)html+=`<p class="note shell-note" data-shell-example-note>${esc(note)}</p>`;
   if(record){
    if(canonicalJson(record.document)!==canonicalJson(doc))html+=`<p class="note" role="status" data-shell-stale>${esc(words('stale',{n:numbers[viewed]}))}</p>`;
@@ -400,6 +411,7 @@ export function createShellView(ctx){
   host.querySelector('[data-shell-file]')?.addEventListener('change',ev=>{const f=ev.target.files?.[0];if(f)openFile(f,false);});
   host.querySelector('[data-shell-session]')?.addEventListener('change',ev=>{const f=ev.target.files?.[0];if(f)openFile(f,true);});
   host.querySelector('[data-shell-run]')?.addEventListener('click',()=>run());
+  host.querySelector('[data-shell-cancel-other]')?.addEventListener('click',()=>cancelOther());
   host.querySelector('[data-shell-stop]')?.addEventListener('click',()=>press('stop'));
   host.querySelector('[data-shell-cancel]')?.addEventListener('click',()=>press('cancel'));
   host.querySelector('[data-shell-follow]')?.addEventListener('click',()=>follow());
@@ -438,6 +450,7 @@ export function createShellView(ctx){
   const place=focusPlace(),inspector=$('inspector');inspector.innerHTML=settings();bindSettings(inspector);
   const host=$('canvas');
   if(page==='Applications'){surface?.dispose();surface=null;ctx.applications(host);return;}
+  if(!looked){looked=true;lookForOther();}
   if(!examples)loadExamples().then(()=>render(),e=>say(e.message,'error'));
   graphics(host);focusBack(place);
  }

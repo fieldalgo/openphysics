@@ -37,7 +37,7 @@ export function pathHtml(record,ui){
    `<div class="shell-stage"><canvas class="shell-canvas" data-shell-canvas tabindex="0"></canvas><div class="shell-bar" data-shell-bar></div></div>`+
    `<p class="note" data-shell-probe aria-live="polite"></p>`+
    `<p class="note">${esc(P('true_scale'))} <span data-shell-range>${esc(P(ui.fixed?'range_path':'range_state'))}.</span>${record.values.imperfection?` ${esc(P('bent'))}`:''}${spec.where==='triangles'?` ${esc(p.axis?P('axis_note',{axis:materialAxis(record)}):P('principal_note'))}`:''}</p></section></div>`+
-  `<div class="shell-path-tables"><section><h3>${esc(P('summary'))}${beside}</h3><table class="mag-values" data-shell-path-values>${rowsHtml(pathRows(record))}</table>`+
+  `<div class="shell-path-tables"><section><h3>${esc(P('summary'))}${beside}</h3><table class="mag-values" data-shell-path-values>${rowsHtml(pathRows(record))}</table><p class="note" data-shell-stable-note>${esc(P('stable_note'))}</p>`+
    (notes.length?`<h4>${esc(P('notes'))}</h4><ul data-shell-notes>${notes.map(t=>`<li>${esc(t)}</li>`).join('')}</ul>`:'')+`</section>`+
   `<section><h3>${esc(P('state'))}${beside}</h3><table class="mag-values" data-shell-state-values></table><h3 data-shell-supports-title></h3><table class="mag-values" data-shell-supports></table></section></div>`;
 }

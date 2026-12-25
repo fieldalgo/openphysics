@@ -368,6 +368,16 @@ class ShellRuns:
             out["seconds"] = run.seconds
         return out
 
+    def running(self) -> dict:
+        """The run that keeps others from starting, or ``{"run": None}``: a page that was opened again, or another window, learns
+        here what it may cancel (a load path only)."""
+        with self.lock:
+            run = next((r for r in self.runs.values() if r.status == "running"), None)
+        if run is None:
+            return {"run": None}
+        return {**self.status(run.id), "kind": kind_of(run.doc), "name": run.doc.get("name"), "can_cancel": run.process is not None,
+                "seconds": time.monotonic() - run.started}
+
     def record(self, run_id) -> dict:
         run = self.get(run_id)
         if run.status not in FINISHED:
@@ -423,6 +433,11 @@ async def shell_check(request: Request):
     except Refused as exc:
         return JSONResponse({"ok": False, "detail": exc.message, "code": exc.code, "path": exc.path,
                              "triangles": triangles_of(doc) if isinstance(doc, dict) else None}, headers=NO_STORE)
+
+
+@router.get("/api/shell/busy")
+def shell_busy():
+    return JSONResponse(runs.running(), headers=NO_STORE)
 
 
 @router.get("/api/shell/runs/{run_id}")
