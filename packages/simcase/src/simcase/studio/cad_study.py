@@ -601,7 +601,7 @@ def _estimate_one(doc, study_id, h_mm, curve_tolerance_mm, element_order=1):
         return refusal
     tetrahedra, nodes = cad_limits.before_meshing(expected)
     solve_s = cad_limits.expected_time_s(kinds, expected, steps, once)
-    counts = coupled_iterations(checked) if study_id is not None else None
+    counts, loop = coupled_iterations(checked) if study_id is not None else None, False
     # memory_advice_mb (v14 section 9): advice beside the version 12 memory_mb, which alone refuses
     # cad_document_v16.md section 21.2: the count the figures scale (rounded up) and the factor, after the figures
     out = dict(ok=True, tetrahedra=math.ceil(tetrahedra), nodes=math.ceil(nodes),
@@ -617,10 +617,12 @@ def _estimate_one(doc, study_id, h_mm, curve_tolerance_mm, element_order=1):
     else:
         typical, worst = counts
         intervals = kept_intervals(checked)
-        out["time_s"] = _tenths(_coupled_time(solve_s, typical, intervals, tetrahedra, nodes))
-        out["coupling"] = dict(iterations=typical, iterations_worst=worst,
-                               time_worst_s=_tenths(_coupled_time(solve_s, worst, intervals, tetrahedra, nodes)))
-    out.update(counted=math.ceil(expected), **_margins(kinds, once))
+        prepared = dict(checked["prepared"], doc=checked["model"])
+        time_of, loop = _loop_time(checked, kinds, steps, expected, expected, lambda: cad_mesh.counted_volume(prepared),
+                                   lambda n: _coupled_time(solve_s, n, intervals, tetrahedra, nodes))
+        out["time_s"] = _tenths(time_of(typical))
+        out["coupling"] = dict(iterations=typical, iterations_worst=worst, time_worst_s=_tenths(time_of(worst)))
+    out.update(counted=math.ceil(expected), **_margins(kinds, once, loop=loop))
     if kinds == ["heat_run_order2"]:
         # cad_document_v16.md section 28.5: the steady heat run at order 2, its edge nodes from above as section 15.6
         # counts them; the heat has no limit of unknowns of its own (section 15.6)
@@ -638,11 +640,36 @@ def _estimate_one(doc, study_id, h_mm, curve_tolerance_mm, element_order=1):
     return out
 
 
-def _margins(kinds, once):
+def _loop_time(checked, kinds, steps, heat, structure, volume, repeated):
+    """``(time, kept)``: the time in s of a coupled run by its iterations per interval, as a function, and whether it is
+    that of a loop that keeps both factorizations (cad_document_v16.md section 21.2). Such a loop is a thermo-elastic
+    one at order 1 on one mesh, without a table of E or alpha and without an electric solve in it. Any other has
+    ``repeated``, version 14's rule; one whose elastic factorization is not expected to fit has the larger of the two.
+    ``heat`` and ``structure`` are the counts before meshing of the two solves, ``volume()`` the volume term of the
+    structure's."""
+    from . import cad_limits
+    intervals = kept_intervals(checked)
+    if intervals is None or kinds != ["transient_heat", "structural"]:
+        return repeated, False
+    if any(is_table(b["alpha"]) for b in inputs_of(checked)["structure"]["bodies"].values()):
+        return repeated, False      # the heat's capacity follows the temperature: factored anew at every solve
+    solved = cad_limits.TIME_FACTOR * structure
+    once = (cad_limits.expected_time_s(["transient_heat"], heat, steps, True)
+            + cad_limits.expected_time_s(["structural"], structure, 0, True) - cad_limits.TIME_BASE_S)
+
+    def kept(iterations):
+        return once + cad_limits.loop_s(cad_limits.TIME_FACTOR * heat, solved, iterations * intervals)
+
+    if cad_limits.loop_factor_fits(solved, min(1.0, volume() / structure)):
+        return kept, True
+    return (lambda iterations: max(kept(iterations), repeated(iterations))), False
+
+
+def _margins(kinds, once, loop=False):
     """The factors an estimate's figures are its count times (cad_document_v16.md section 21.2): ``margin`` of the tetrahedra and
     nodes, and of the others too but for ``time_margin`` and ``memory_margin``, given where they differ."""
     from . import cad_limits
-    return dict(margin=cad_limits.ESTIMATE_FACTOR, **(dict(time_margin=cad_limits.TIME_FACTOR) if once else {}),
+    return dict(margin=cad_limits.ESTIMATE_FACTOR, **(dict(time_margin=cad_limits.TIME_FACTOR) if once or loop else {}),
                 **(dict(memory_margin=cad_limits.FIRST_ORDER_MEMORY_FACTOR) if once and "structural" in kinds else {}),
                 **(dict(memory_margin=cad_limits.HEAT_RUN_ORDER2_MEMORY_FACTOR) if once and kinds == ["heat_run_order2"] else {}))
 
@@ -664,7 +691,7 @@ def _estimate_listed(checked, kinds, steps):
     tetrahedra, nodes = cad_limits.before_meshing(expected)
     solved = cad_limits.before_meshing(share)
     parts = ([(heat, tetrahedra, nodes)] if heat else []) + [(structure, *solved)]
-    counts = coupled_iterations(checked)          # section 18.4: a coupled loop repeats both parts' solve terms
+    counts, loop = coupled_iterations(checked), False          # section 18.4: a coupled loop repeats both parts' solve terms
     # solved_tetrahedra, right after tetrahedra: the listed bodies' share, so that Studio can say why the structure's
     # figures are smaller than the mesh's
     out = dict(ok=True, tetrahedra=math.ceil(tetrahedra), solved_tetrahedra=math.ceil(solved[0]), nodes=math.ceil(nodes),
@@ -682,10 +709,12 @@ def _estimate_listed(checked, kinds, steps):
         # as on one mesh (one base), the structure's terms on the listed bodies' share
         typical, worst = counts
         intervals = kept_intervals(checked)
-        out["time_s"] = _tenths(_coupled_time(solve_s, typical, intervals, *solved))
-        out["coupling"] = dict(iterations=typical, iterations_worst=worst,
-                               time_worst_s=_tenths(_coupled_time(solve_s, worst, intervals, *solved)))
-    out.update(counted=math.ceil(expected), **_margins(kinds, once))
+        time_of, loop = _loop_time(checked, kinds, steps, expected, share,
+                                   lambda: cad_mesh.listed_share(prepared, listed)[1],
+                                   lambda n: _coupled_time(solve_s, n, intervals, *solved))
+        out["time_s"] = _tenths(time_of(typical))
+        out["coupling"] = dict(iterations=typical, iterations_worst=worst, time_worst_s=_tenths(time_of(worst)))
+    out.update(counted=math.ceil(expected), **_margins(kinds, once, loop=loop))
     if cad_limits.second_order(kinds):
         unknowns = cad_limits.unknowns_before_meshing(share)
         _, part_nodes = cad_limits.before_meshing(share)

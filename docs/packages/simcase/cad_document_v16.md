@@ -2667,13 +2667,39 @@ parts, at first order, every structure and heat run took less than this time, at
 every thermo-structural study, at most 0.33 of this time; at second order 12
 public parts took at most 1.16 times that line. The other kinds were timed on two to five parts each and stayed within this time: at most 0.84 of it
 for transient heat of 100 steps, 0.73 for second order with curved edges, 0.54 for transient Joule heating, 0.53 for
-second-order thermo-structural, straight or curved, and 0.50 for electric. A study that lists its bodies was not timed. Where such a
+second-order thermo-structural, straight or curved, and 0.50 for electric. A study that lists its bodies and solves once was not timed. Where such a
 study has a first-order structure, alone or after its heat, that structure's memory is taken at
 `FIRST_ORDER_MEMORY_FACTOR`, 1.2, in `memory_mb` and in the refusal before meshing (version 12 section 8), and the answer
 adds `memory_margin` after `time_margin`. The advice beside it (`memory_advice_mb` and its two paths, version 14 section 9)
 takes that structure at 1.2 as well, so that the two are compared at one count. The heat beside it, a second-order structure, a heat or electric run, a coupled loop and
-a run on several meshes keep 1.86 for their memory; the last two keep it for their time too. The element limit, the memory limit, the
+a run on several meshes keep 1.86 for their memory; the last two keep it for their time too, but for the coupled loop below. The element limit, the memory limit, the
 tetrahedra and the nodes are unchanged, and so is the refusal after meshing, which reads the mesh itself.
+
+**A coupled thermoelastic loop that keeps its factorizations** (section 25) is timed as the same study solved once, at 1.2
+times the count, plus every solve of the loop:
+
+`iterations × intervals × (0.0009 × H + 0.0081 × S) / 1000` s,
+
+with H and S 1.2 times the counts of the heat's and of the structure's mesh (`cad_limits.LOOP_HEAT_S` and
+`LOOP_STRUCTURE_S`; the listed bodies' for a study that lists them), the iterations the typical six or the study's limit
+(version 14 section 9). The answer then has `time_margin`. It replaces version 14's rule, which took the time of a study solved
+once as many times as an interval has iterations, whatever the intervals. That rule foresaw 6 to 29 times what such runs
+now take, and warned of 900 s for runs of 72 to 250 s.
+
+- **Where.** First order, one mesh, a transient heat study without an electric solve, and no table of Young's modulus or of the expansion.
+  With a table of the modulus the structure is factored at every solve, with one of the expansion the heat is, since its
+  capacity follows the temperature. These, a loop with Joule heat and a run on several meshes keep version 14's rule.
+- **A factorization that would not fit.** The loop then iterates at every solve. It is expected not to fit where
+  145 + 3 S / 1000 + 2.35 × 10⁻⁵ E MB is over the memory limit, with E = (6.2 + 15.5 v) S^(4/3) the entries section 25 counts and v
+  the share of the count that the volume gives (near 0 for thin parts, 0.9 for a cube). Such a run takes the larger of the
+  two times. Eighteen meshes counted 0.30 to 0.99 of E. At 8,192 MB a thin part is expected to fit up to
+  about 450,000 counted tetrahedra and a cube up to about 205,000; a 100 mm cube counted at 214,177 is expected not to, and its mesh just did (8,047 MB).
+- **Measured.** 25 runs of 14 public STEP files, a cube and a bar, 10,387 to 392,244 tetrahedra, with 10, 40 or 100 intervals, four of them
+  in a box of air with the part listed: at most 0.61 of this time as they ran, and at most 0.64 with six iterations counted in every
+  interval, since these loads can need fewer. The two numbers are the largest of ten of the runs; the other fifteen were run after they
+  were fixed (`tests/simcase/data/cad_loop_time.json`).
+- **Limits.** One material, one kind of load, four cores and a typical six iterations; a material whose loop needs more takes
+  longer, up to `time_worst_s`. The time only warns.
 
 **This margin never stops a first-order structure within its element limit before meshing**: at the default 8,192 MB the memory would refuse it from about
 740,000 counted tetrahedra, and the element limit is 600,000 (with 1.86 it was refused from about 477,000). Five runs that

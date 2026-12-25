@@ -1099,7 +1099,9 @@ with the thermoelastic heat keeps its structure at every saved time of its heat 
 the colours compare between times.
 
 **Estimate.** Before a coupled run, the estimate's time is for a typical number of iterations (8 for a steady coupled Joule run, 5 for another steady run, per time step 6 for a transient thermo-elastic run and 9 for a transient coupled Joule run or a thermo-elastic run whose heat study is one; the route gives the count), and Studio adds the time at the study's iteration
-limit; a sweep with a coupled point gives that worst time for all its points.
+limit; a sweep with a coupled point gives that worst time for all its points. A first-order thermo-elastic run on one mesh, without temperature
+tables of Young's modulus or the expansion and without Joule heat, factors its structure once and is timed so: its time is for 1.2 times the count, as the
+estimate says, and grows with the number of time steps.
 When the route's advisory memory is above the estimate's memory (a coupled run holds its parts at once,
 and the direct solver fills more on compact bodies), Studio adds it as advice: "While solving it may use
 up to about N MB". When the route gives each solver path's figure (`memory_iterative_mb` and `memory_factor_mb`,
