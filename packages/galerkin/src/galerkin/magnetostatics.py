@@ -652,6 +652,19 @@ class _System:
         density = (self.element_area*rbar*np.einsum("td,td->t", g, g) + 2.0*self.element_area*g[:, 0]*local.mean(axis=1) + mass)
         return float(np.pi*np.sum(self.nu*density))
 
+    def flux_densities(self, potentials):
+        """(S, M, 2) T: the first of ``fields`` for each row of nodal ``potentials``, with the geometry formed once."""
+        if self.space is not None or not self.axisymmetric:
+            return np.stack([self.fields(A, 1.0)[0] for A in potentials])
+        grad, _ = _gradients(self.nodes, self.triangles)
+        rc = self.nodes[self.triangles, 0].mean(axis=1)
+        B = np.empty((len(potentials), len(self.triangles), 2))
+        for out, A in zip(B, potentials):
+            local = A[self.triangles]
+            g = np.einsum("ti,tid->td", local, grad)
+            out[:, 0], out[:, 1] = -g[:, 1], g[:, 0] + local.mean(axis=1)/rc
+        return B
+
     def fields(self, A, mu_r):
         if self.space is not None:
             B = mp2.centroid_fields(self.mesh, self.space, A, self.axisymmetric)

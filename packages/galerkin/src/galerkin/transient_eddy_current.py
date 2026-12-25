@@ -308,6 +308,20 @@ def solve_transient_eddy_current(mesh, *, time, electrical_conductivity, conduct
     return planar_result(problem, t, A, E, I, rate)
 
 
+#: instants whose element fields are formed together: their arrays then stay in the processor's cache, and few are held at once
+_INSTANTS = 16
+
+
+def _blocks(count):
+    return [slice(k, min(k + _INSTANTS, count)) for k in range(0, count, _INSTANTS)]
+
+
+def _owned(array):
+    """``array``, made here and held by nobody else, read-only without a copy."""
+    array.flags.writeable = False
+    return array
+
+
 def planar_result(problem, t, A, E, I, rate):
     mesh, tri = problem.mesh, problem.t
     p = mesh.nodes
@@ -315,24 +329,31 @@ def planar_result(problem, t, A, E, I, rate):
     twice = 2*problem.area
     dx = np.stack([y[:, 1] - y[:, 2], y[:, 2] - y[:, 0], y[:, 0] - y[:, 1]], axis=1)/twice[:, None]
     dy = np.stack([x[:, 2] - x[:, 1], x[:, 0] - x[:, 2], x[:, 1] - x[:, 0]], axis=1)/twice[:, None]
-    at = A[:, tri]                                                     # (S+1, M, 3)
-    b = np.stack([np.sum(dy*at, axis=2), -np.sum(dx*at, axis=2)], axis=2)
     metal = problem.labels >= 0
-    local = np.zeros(at.shape)                                         # e_k - dA/dt at the vertices
-    local[:, metal] = E[:, problem.labels[metal], None] - rate[:, tri][:, metal]
-    j = problem.sigma*local.mean(axis=2)
-    squares = np.sum(local**2, axis=2)
-    sums = local.sum(axis=2)
-    loss = np.sum(problem.sigma*problem.area/12*(squares + sums**2), axis=1)
+    labels, corners = problem.labels[metal], tri[metal]
+    b, j, loss = np.empty((len(t), len(tri), 2)), np.zeros((len(t), len(tri))), np.empty(len(t))
+    for part in _blocks(len(t)):
+        # a corner at a time: a sum over an axis of three takes several times as long as the additions
+        at = [A[part][:, corner] for corner in tri.T]                  # (instants, M) each
+        b[part, :, 0] = sum(d*a for d, a in zip(dy.T, at))
+        b[part, :, 1] = -sum(d*a for d, a in zip(dx.T, at))
+        field = E[part][:, labels]
+        local = [field - rate[part][:, corner] for corner in corners.T]         # e_k - dA/dt at the vertices of the metal
+        sums = sum(local)
+        j[part][:, metal] = problem.sigma[metal]*(sums/3)
+        squares = sum(v**2 for v in local)
+        density = np.zeros((len(field), len(tri)))
+        density[:, metal] = squares + sums**2
+        loss[part] = np.sum(problem.sigma*problem.area/12*density, axis=1)
     k = problem.stiffness
     energy = 0.5*np.einsum("si,si->s", A, (k @ A.T).T)
     names = problem.names
     frozen = readonly_copy
     return TransientEddyCurrentResult(
-        frozen(t), frozen(A), frozen(b), frozen(j),
+        frozen(t), _owned(A), _owned(b), _owned(j),
         MappingProxyType({name: frozen(I[:, k]) for k, name in enumerate(names)}),
         MappingProxyType({name: frozen(E[:, k]) for k, name in enumerate(names)}),
-        frozen(loss), frozen(energy))
+        _owned(loss), _owned(energy))
 
 
 # -- axisymmetric ----------------------------------------------------------------------------------------------------
@@ -424,14 +445,17 @@ def solve_transient_axisymmetric_eddy_current(mesh, *, time, electrical_conducti
 def axisymmetric_result(problem, t, A, I, V, rate):
     system, tri = problem.system, problem.system.triangles
     problem.warn_of_lost_flux(A.T, floor=0.01)         # instants near a zero of the current say little
-    b = np.stack([system.fields(a, problem.mu_r)[0] for a in A])
-    j = I @ problem.coil_density.T - problem.sigma*rate[:, tri].mean(axis=2)
-    loss = np.einsum("sti,tij,stj->s", rate[:, tri], problem.local_mass, rate[:, tri])
+    b = system.flux_densities(A)
+    j, loss = I @ problem.coil_density.T, np.empty(len(t))
+    for part in _blocks(len(t)):
+        local = rate[part][:, tri]
+        j[part] -= problem.sigma*((local[:, :, 0] + local[:, :, 1] + local[:, :, 2])/3)
+        loss[part] = np.einsum("sti,tij,stj->s", local, problem.local_mass, local)
     energy = 0.5*np.einsum("si,si->s", A, (system.K @ A.T).T)
     names = problem.names
     frozen = readonly_copy
     return TransientAxisymmetricEddyCurrentResult(
-        frozen(t), frozen(A), frozen(b), frozen(j),
+        frozen(t), _owned(A), _owned(b), _owned(j),
         MappingProxyType({name: frozen(I[:, k]) for k, name in enumerate(names)}),
         MappingProxyType({name: frozen(V[:, k]) for k, name in enumerate(names)}),
-        frozen(loss), frozen(energy))
+        _owned(loss), _owned(energy))

@@ -137,3 +137,23 @@ def test_t13_determinism_in_process_and_in_a_fresh_process():
     fresh = subprocess.run([sys.executable, "-c", _DIGEST.format(tests=tests)], capture_output=True, text=True,
                            env=env, check=True).stdout.strip()
     assert first == second == fresh, (first, second, fresh)
+
+
+def test_fields_are_formed_by_blocks_of_instants_and_owned(monkeypatch):
+    """The element fields by hand at a few instants, for blocks of one and of all; the result's arrays are read-only."""
+    for solve in (c.bars, c.coil):
+        monkeypatch.setattr(te, "_INSTANTS", 16)
+        *_, r = solve(10)
+        kept = {name: value for name, value in vars(r).items() if isinstance(value, np.ndarray)}
+        assert len(kept) >= 6 and not any(value.flags.writeable for value in kept.values())
+        for size in (1, 7, 10**6):
+            monkeypatch.setattr(te, "_INSTANTS", size)
+            *_, again = solve(10)
+            for name, value in kept.items():
+                assert np.max(np.abs(getattr(again, name) - value)) <= 1e-15*np.max(np.abs(value)), (name, size)
+    mesh, _, r = c.bars(10)
+    p, t = mesh.nodes[mesh.triangles], mesh.triangles
+    for k in (1, 17, len(r.time) - 1):
+        plane = np.linalg.solve(np.concatenate([np.ones((len(t), 3, 1)), p], axis=2), r.magnetic_vector_potential[k][t][:, :, None])[:, 1:, 0]
+        field = np.stack([plane[:, 1], -plane[:, 0]], axis=1)
+        assert np.max(np.abs(r.magnetic_flux_density[k] - field)) <= 1e-10*np.max(np.abs(field))
