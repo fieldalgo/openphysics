@@ -1386,6 +1386,20 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {k
       // stage 7c section 1.4: a replacement refused because its imports would read other solids
       if (p.import && ['item', 'renumbered'].includes(p.reason))
         return pair(`This STEP file cannot replace the old one: ${en}.`, `이 STEP 파일로 이전 파일을 바꿀 수 없습니다: ${ko}.`, false);
+      // the walk of batch 13: a solid the kernel's check fails and the import's repair does not mend names its file, not
+      // the feature or the checker; an IGES file is sent to STEP, which usually says more about how the faces join
+      if (p.reason === 'invalid') {
+        const n = /^\/commands\/(\d+)$/.exec(path ?? ''), c = n ? doc?.commands?.[Number(n[1])] : null;
+        const file = c?.op === 'import' ? (doc?.files ?? []).find(f => f.id === c.file)?.name : null;
+        const iges = /\.(igs|iges)$/i.test(file ?? '');
+        const head = file ? [`The solid in ${file} cannot be imported`, `${file}의 솔리드를 가져올 수 없습니다`] : ['The solid cannot be imported', '솔리드를 가져올 수 없습니다'];
+        return pair(`${head[0]}: it fails the CAD kernel's check, and the import's own repair (closing gaps up to 0.001 mm) does not fix it. ${iges
+          ? 'Save the part as STEP from its CAD program and import that: a STEP file usually says more about how the faces join.'
+          : 'Export it again from its CAD program, for example as a single solid.'}`,
+          `${head[1]}. CAD 커널의 검사를 통과하지 못하고, 가져오기의 복구(0.001 mm까지의 틈 메우기)로도 고쳐지지 않습니다. ${iges
+          ? '원래 CAD 프로그램에서 부품을 STEP으로 저장해 그 파일을 가져오세요. STEP 파일은 대개 면이 어떻게 이어지는지를 더 자세히 담습니다.'
+          : '원래 CAD 프로그램에서 다시 내보내 보세요. 예를 들어 솔리드 하나로 내보내세요.'}`);
+      }
       // a file that cannot be added may be STEP, IGES or neither (cad_document_v16.md section 3)
       return pair(`${adding ? 'This file cannot be added' : `The import cannot be made${where[0]}`}: ${en}.`,
         `${adding ? '이 파일을 더할 수 없습니다' : `가져오기를 할 수 없습니다${where[1]}`}: ${ko}.`, !adding);
