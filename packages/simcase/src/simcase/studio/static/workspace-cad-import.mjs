@@ -8,6 +8,9 @@
 import {openShellWords,assemblyRefusalText} from './workspace-cad-ko.mjs';
 import {diagnoseReply,diagnosisSummary,summaryWords,surfacesText,unitLine,rowUnit,STATUS_WORDS,SEVERITY_WORDS} from './workspace-cad-import-diagnostics.mjs';
 import {buildStepAssembly,offersAssembly} from './workspace-cad-step-assembly.mjs';
+import {addCadFile,addFileNotice} from './workspace-cad-assembly-files.mjs';
+import {makeCadAssembly} from './workspace-cad-assembly.mjs';
+import {cadLabel} from './workspace-cad-history.mjs';
 
 /** The files of a document hold at most this many bytes together (section 3). */
 export const FILES_LIMIT=10485760;
@@ -271,7 +274,7 @@ export function repairOffer(row){
  * {ok: false, held: true} (a model is open, and an assembly opens as a new model). The dialog then offers "As an
  * assembly" beside "Chosen solids into a part", which stays the default; it resolves to {assembly: true} when chosen.
  */
-export function chooseSolids(reply,fileName,word,{repair=false,accept=false,assembly=null}={}){
+export function chooseSolids(reply,fileName,word,{repair=false,accept=false,assembly=null,adding=false}={}){
  // stage 8: each row carries its status and the reader's warnings about it (workspace-cad-import-diagnostics.mjs)
  const diagnosis=diagnoseReply(reply),rows=diagnosis.rows,head=listHeader(reply),picked=new Set();
  // stage 8b: an IGES file (the server chose --iges-list from its first line) is listed as STEP's, read
@@ -292,9 +295,9 @@ export function chooseSolids(reply,fileName,word,{repair=false,accept=false,asse
  const go=el('button',{type:'button',id:'cad-step-import'},word('Import','가져오기'));
  // version 16 section 4.2: the way of opening a file with an assembly tree; the part import stays the default
  const footnote=el('p',{className:'muted',id:'cad-step-footnote'});
- const way={value:'part'},wayBox=assembly?el('fieldset',{id:'cad-step-way',className:'cad-step-way'},el('legend',{},word('Open as','여는 방법'))):null;
+ const way={value:'part'},wayBox=assembly?el('fieldset',{id:'cad-step-way',className:'cad-step-way'},el('legend',{},assembly.mode==='add'?word('Add as','더하는 방법'):word('Open as','여는 방법'))):null;
  const update=()=>{
-  const whole=way.value==='assembly';
+  const whole=way.value==='assembly'&&!assembly?.usesRows;
   // the rows are not used by the assembly: their boxes are disabled until the part import is chosen again
   for(const box of table.querySelectorAll('tr[data-solid] td:first-child input[type=checkbox]')){
    if(box.dataset.wasDisabled===undefined)box.dataset.wasDisabled=String(box.disabled);
@@ -305,8 +308,10 @@ export function chooseSolids(reply,fileName,word,{repair=false,accept=false,asse
    :word('Each picked solid becomes one body; the file is kept in the model. What repair did shows with the import once it replays.',
    '고른 솔리드마다 바디 하나가 되고, 파일은 모델 안에 보관됩니다. 복구가 한 일은 가져온 뒤 다시 만들 때 함께 보입니다.');
   table.setAttribute('aria-disabled',String(whole));
+  const mode=assembly?.mode??(adding?'add':'new'),joining=way.value==='assembly';
   go.disabled=whole?false:!picked.size;
-  go.textContent=whole?word('Open as an assembly','조립체로 열기'):picked.size>1?word(`Import ${picked.size} solids`,`솔리드 ${picked.size}개 가져오기`):word('Import','가져오기');
+  go.textContent=joining&&mode==='add'?word('Add to the assembly','조립체에 더하기'):joining&&mode==='combine'?word('Make the assembly','조립체 만들기')
+   :mode==='add'&&!whole?word('Add to the assembly','조립체에 더하기'):whole?word('Open as an assembly','조립체로 열기'):picked.size>1?word(`Import ${picked.size} solids`,`솔리드 ${picked.size}개 가져오기`):word('Import','가져오기');
  };
  const table=el('table',{id:'cad-step-solids'},el('caption',{},word('Solids in the file','파일의 솔리드')));
  const header=el('tr');for(const h of [['',''],['Solid','솔리드'],['Placement','배치'],['Faces','면'],['Volume (mm³)','부피 (mm³)'],['Area (mm²)','넓이 (mm²)'],['Size (mm)','크기 (mm)']])header.append(el('th',{scope:'col'},word(...h)));
@@ -376,10 +381,19 @@ export function chooseSolids(reply,fileName,word,{repair=false,accept=false,asse
  }
  if(wayBox){
   const radio=(value,checked,disabled)=>{const r=el('input',{type:'radio',name:'cad-step-way',value,checked,disabled});r.onchange=()=>{if(r.checked){way.value=value;update();}};return r;};
-  const desc=assembly.ok?word(`${assembly.parts} part definition${assembly.parts===1?'':'s'} and ${assembly.instances} instance${assembly.instances===1?'':'s'}, each fixed where the file places it; opens as a new model`,
-   `부품 정의 ${assembly.parts}개와 인스턴스 ${assembly.instances}개, 각각 파일이 놓은 자리에 고정; 새 모델로 엶`):null;
-  wayBox.append(el('label',{},radio('part',true,false),' ',word('Chosen solids into a part','고른 솔리드를 부품으로')),
-   el('label',{},radio('assembly',false,!assembly.ok),' ',word('As an assembly','조립체로'),...(desc?[' ',el('span',{className:'muted'},`(${desc})`)]:[])));
+  // version 16 section 27: with an assembly open the file's parts are added to it; with a part open, the part and the
+  // file make a new assembly (the part as it is, then the file's parts)
+  const mode=assembly.mode??'new',counts=assembly.ok&&Number.isFinite(assembly.parts)
+   ?[`${assembly.parts} part definition${assembly.parts===1?'':'s'} and ${assembly.instances} instance${assembly.instances===1?'':'s'}, each fixed where the file places it`,
+    `부품 정의 ${assembly.parts}개와 인스턴스 ${assembly.instances}개, 각각 파일이 놓은 자리에 고정`]:null;
+  const desc=!counts?null:mode==='add'?word(`${counts[0]}; added to this assembly`,`${counts[1]}; 이 조립체에 더함`)
+   :mode==='combine'?word(`this part, then ${counts[0]}; opens as a new model`,`이 부품, 그다음 ${counts[1]}; 새 모델로 엶`)
+   :word(`${counts[0]}; opens as a new model`,`${counts[1]}; 새 모델로 엶`);
+  const [partWords,wholeWords]=mode==='add'?[['Chosen solids as one new part of this assembly','고른 솔리드를 이 조립체의 새 부품 하나로'],['The file\'s parts, added to this assembly','파일의 부품을 이 조립체에 더하기']]
+   :mode==='combine'?[['Chosen solids into this part','고른 솔리드를 이 부품에'],['This part and the file as a new assembly','이 부품과 파일을 새 조립체로']]
+   :[['Chosen solids into a part','고른 솔리드를 부품으로'],['As an assembly','조립체로']];
+  wayBox.append(el('label',{},radio('part',true,false),' ',word(...partWords)),
+   el('label',{},radio('assembly',false,!assembly.ok),' ',word(...wholeWords),...(desc?[' ',el('span',{className:'muted'},`(${desc})`)]:[])));
   if(!assembly.ok){
    const why=assembly.held?{en:'An assembly opens as a new model, and a project holds one 3D model: import the file in a new tab to open it as an assembly.',
     ko:'조립체는 새 모델로 열리는데 프로젝트에는 3D 모델이 하나만 들어갑니다. 조립체로 열려면 새 탭에서 파일을 가져오세요.'}:assembly.words;
@@ -410,7 +424,7 @@ export function chooseSolids(reply,fileName,word,{repair=false,accept=false,asse
  document.body.append(dialog);
  return new Promise(resolve=>{
   const done=value=>{dialog.close();dialog.remove();resolve(value);};
-  go.onclick=()=>done(way.value==='assembly'?{assembly:true}:pickedSelections(rows,picked));cancel.onclick=()=>done(null);
+  go.onclick=()=>done(way.value==='assembly'?(assembly?.usesRows?{assembly:true,solids:pickedSelections(rows,picked)}:{assembly:true}):pickedSelections(rows,picked));cancel.onclick=()=>done(null);
   dialog.addEventListener('cancel',e=>{e.preventDefault();done(null);});
   if(typeof dialog.showModal==='function')dialog.showModal();else dialog.setAttribute('open','');
  });
@@ -444,16 +458,48 @@ export async function importStepFile(file,{into,ops,request,word,apply,openNew,s
  const canRepair=typeof ops.addFeature==='function'&&(base0?base0.version>=16:true);
  // version 16 section 4.9: a solid that fails only the strict check may be accepted in a version 16 model
  // version 16 section 4.2.2: the assembly is built before the dialog, with no request, so a refusal is said there
- let built=null,assembly=null;
- if(offersAssembly(reply)){
+ let built=null,assembly=null,added=null;
+ const tree=offersAssembly(reply),intoAssembly=base0?.kind==='assembly';
+ // version 16 section 27: a file added to an open assembly (its parts, or the chosen solids as one new part), or an open
+ // part and the file made into a new assembly; the add is built before the dialog, with no request
+ const adding=(listing,solids=null)=>addCadFile(intoAssembly?base0:makeCadAssembly(base0),{name:file.name,text,listing,solids});
+ const flat={...reply,tree:null};
+ if(intoAssembly){
+  if(tree)try{added=adding(reply);assembly={ok:true,mode:'add',parts:added.parts.length,instances:added.instances.length};}
+  catch(e){assembly={ok:false,mode:'add',words:assemblyRefusalText(e)};}
+ }else if(base0&&base0.version>=16){
+  if(tree)try{added=adding(reply);assembly={ok:true,mode:'combine',parts:added.parts.length,instances:added.instances.length};}
+  catch(e){assembly={ok:false,mode:'combine',words:assemblyRefusalText(e)};}
+  else assembly={ok:true,mode:'combine',usesRows:true};
+ }else if(tree){
   if(base0)assembly={ok:false,held:true};
   else try{built=buildStepAssembly(file.name,text,reply);assembly={ok:true,parts:built.parts.length,instances:built.instances.length};}
   catch(e){assembly={ok:false,words:assemblyRefusalText(e)};}
  }
- const solids=await chooseSolids(reply,file.name,word,{repair:canRepair,accept:base0?base0.version>=16:true,assembly});
+ // the solids of a part import may be repaired or accepted; a part added to an assembly is imported as read
+ const solids=await chooseSolids(reply,file.name,word,{repair:canRepair&&!intoAssembly,accept:intoAssembly?false:base0?base0.version>=16:true,assembly,adding:intoAssembly});
  if(solids?.assembly&&built){
   const checked=await openNew(built);
   if(checked===undefined||checked?.ok)say(assemblyNotice(file.name,built));
+  return;
+ }
+ const addLabel=n=>cadLabel(`Add ${n} to the assembly`,`${n}을(를) 조립체에 더하기`);
+ const pick=list=>list.map(x=>({item:x.item,occurrence:[...(x.occurrence??[])]}));
+ if(intoAssembly&&(solids?.assembly||solids?.length)){
+  let out;try{out=solids.assembly?added:adding(flat,pick(solids));}catch(e){return say(refusal(e,base0));}
+  const checked=await apply(out.doc,addLabel(file.name));
+  if(checked===undefined||checked?.ok)say(addFileNotice(file.name,out));
+  return;
+ }
+ if(solids?.assembly&&assembly?.mode==='combine'){
+  // two entries in the new model's history: the part as an assembly, then the add
+  let whole,out;
+  try{whole=makeCadAssembly(base0);out=addCadFile(whole,{name:file.name,text,...(assembly.usesRows?{listing:flat,solids:pick(solids.solids??[])}:{listing:reply})});}
+  catch(e){return say(refusal(e,base0));}
+  const opened=await openNew(whole);
+  if(opened!==undefined&&!opened?.ok)return;
+  const checked=await apply(out.doc,addLabel(file.name));
+  if(checked===undefined||checked?.ok)say(addFileNotice(file.name,out));
   return;
  }
  if(!solids?.length)return;
