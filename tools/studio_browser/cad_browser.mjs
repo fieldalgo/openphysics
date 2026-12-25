@@ -4192,6 +4192,81 @@ try {
       se);
   }
 
+  // ---- AF: a file added to an open assembly (IA7, then IA1 again beside itself, then an IGES box), Undo and Redo of an
+  // add, and an open part made into a new assembly with a file, whose one Undo step leaves the part alone, in English and the add's notice in Korean ----
+  {
+    const S10 = new URL('../../tests/simcase/data/cad_step/stage10/', import.meta.url).pathname;
+    let iges = null;
+    try {
+      iges = JSON.parse(execFileSync(process.env.PYTHON ?? 'python3', ['-c', 'import json\nfrom cad_iges_cards import box\nprint(json.dumps(box()[0]))'],
+        {cwd: new URL('../../tests/simcase/', import.meta.url).pathname, encoding: 'utf8'}));
+    } catch (e) { iges = null; }
+    const igesPath = join(out, 'af-box.igs'); if (iges) await writeFile(igesPath, iges);
+    const af = {cards: !!iges};
+    const page = async lang => {
+      const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
+      tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+      tab.on('pageerror', e => errors.push(String(e)));
+      await tab.goto(base + `/workspace?fresh=1&lang=${lang}`); await tab.waitForTimeout(800);
+      return tab;
+    };
+    const idle = tab => tab.waitForFunction(() => document.getElementById('mp-messages')?.dataset.m3State === 'checked', null, {timeout: 180000}).catch(() => {});
+    const insts = tab => tab.evaluate(() => [...document.querySelectorAll('li[data-instance]')].map(l => l.dataset.instance));
+    const status = tab => tab.evaluate(() => document.getElementById('file-status')?.textContent ?? null);
+    const through = async (tab, file, way) => {
+      await tab.setInputFiles('#step-file', file);
+      const opened = await tab.waitForSelector('#cad-step-dialog[open]', {timeout: 180000}).then(() => true).catch(() => false);
+      if (!opened) return {opened, status: await status(tab)};
+      const words = await tab.evaluate(() => document.getElementById('cad-step-way')?.innerText ?? null);
+      if (way) await tab.check(`#cad-step-way input[value=${way}]`).catch(e => errors.push('AF way ' + e));
+      const go = await tab.evaluate(() => document.getElementById('cad-step-import')?.textContent ?? null);
+      await tab.click('#cad-step-import'); await tab.waitForTimeout(1500); await idle(tab); await tab.waitForTimeout(1000);
+      return {opened, words, go, status: await status(tab), insts: await insts(tab), undo: await tab.getAttribute('#undo-edit', 'title')};
+    };
+    {
+      const tab = await page('en');
+      af.open = await through(tab, S10 + 'ia1_two_levels.step', 'assembly');
+      af.button = await tab.evaluate(() => document.getElementById('cad-assembly-add-file')?.textContent ?? null);
+      af.add = await through(tab, S10 + 'ia7_root_solid.step', 'assembly');
+      await tab.click('#undo-edit'); await tab.waitForTimeout(1500); await idle(tab); af.undone = await insts(tab);
+      await tab.click('#redo-edit'); await tab.waitForTimeout(1500); await idle(tab); af.redone = await insts(tab);
+      af.again = await through(tab, S10 + 'ia1_two_levels.step', 'assembly');
+      if (iges) af.iges = await through(tab, igesPath, null);
+      await tab.screenshot({path: join(out, 'af-added.png')});
+      await tab.close();
+    }
+    {
+      const tab = await page('en');
+      await through(tab, new URL('../../tests/simcase/data/cad_step/box_mm.step', import.meta.url).pathname, null);
+      af.part = await insts(tab);
+      af.combine = await through(tab, S10 + 'ia7_root_solid.step', 'assembly');
+      await tab.click('#undo-edit'); await tab.waitForTimeout(1500); await idle(tab); af.combineUndone = await insts(tab);
+      af.combineUndoNext = await tab.evaluate(() => document.getElementById('undo-edit')?.disabled ?? null);
+      await tab.close();
+    }
+    {
+      const tab = await page('ko');
+      await through(tab, S10 + 'ia1_two_levels.step', 'assembly');
+      af.ko = await through(tab, S10 + 'ia7_root_solid.step', 'assembly');
+      await tab.close();
+    }
+    const added = 'Added ia7_root_solid.step to the assembly: 2 part definitions and 2 instances. Each new instance is held by a fixed constraint where the file places it; a fixed constraint holds its place and is no structural support. Delete it to place the instance by mates.';
+    check('AF a file is added to an open assembly and undone in one step; the same file again is set beside itself; an IGES box is added as a part; an open part and a file make a new assembly whose one Undo step leaves the part alone; the notice in Korean',
+      af.cards && JSON.stringify(af.open.insts) === '["inst4","inst6","inst8"]' && af.button === 'Add part from file…'
+      && af.add.go === 'Add to the assembly' && /^Add as\n/.test(af.add.words ?? '') && af.add.status === added
+      && JSON.stringify(af.add.insts) === '["inst4","inst6","inst8","inst12","inst15"]' && af.add.undo === 'Undo: Add ia7_root_solid.step to the assembly'
+      && JSON.stringify(af.undone) === '["inst4","inst6","inst8"]' && JSON.stringify(af.redone) === JSON.stringify(af.add.insts)
+      && /0 part definitions and 3 instances/.test(af.again.words ?? '') && af.again.insts?.length === 8
+      && /pin_a \(inst19\) is set 4\.4 mm beside pin_a \(inst4\) along x: the file would put it exactly on it\./.test(af.again.status ?? '')
+      && /block_1 \(inst23\) is set 33 mm beside block_1 \(inst8\) along x/.test(af.again.status ?? '')
+      && af.iges?.insts?.length === 9 && /^Added .*af-box\.igs to the assembly/.test(af.iges?.status ?? '')
+      && af.part?.length === 0 && af.combine.go === 'Make the assembly' && /This part and the file as a new assembly/.test(af.combine.words ?? '')
+      && af.combine.status === added && af.combine.insts?.length === 3 && af.combineUndone?.length === 1
+      && JSON.stringify(af.combineUndone) === '["inst5"]' && af.combineUndoNext === true
+      && /^ia7_root_solid\.step을\(를\) 조립체에 더했습니다/.test(af.ko?.status ?? '') && af.ko?.insts?.length === 5,
+      af);
+  }
+
   // ---- L: Korean from data-cad-ko ----
   await page.evaluate(() => document.querySelector('#v5-check')?.remove());
   await page.selectOption('select:has(option[value="ko"])', 'ko').catch(() => {});
