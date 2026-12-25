@@ -20,7 +20,8 @@ name: CAD on macOS and Windows
 # Windows, that a stopped request's child process ends too, and a request past its limit), CAD runs and their cancel
 # (test_studio_cad_runs.py, 32 tests: the mesher and each solve end at once and the next run starts), the pruned distance
 # to sized faces (test_studio_cad_near.py, 16 tests, equal to measuring every triangle to the last bit) and a run's
-# stiff_cells (test_studio_cad_stiff_cells.py, 7 tests), plus the worker's own Node checks. It runs on manual dispatch and on main pushes that
+# stiff_cells (test_studio_cad_stiff_cells.py, 7 tests) and the CAD worker's memory limit (test_studio_cad_worker_memory.py,
+# 32 tests: how each system gives the computer's memory and a child's, and a process ended past the limit), plus the worker's own Node checks. It runs on manual dispatch and on main pushes that
 # change the worker, the Studio server or the CAD cases. It is not a pull request check and is not in
 # the required tests gate; it has no concurrency group, so the main validation queue is unchanged.
 #
@@ -135,7 +136,8 @@ jobs:
             tests/simcase/test_studio_cad_cancel.py \
             tests/simcase/test_studio_cad_runs.py \
             tests/simcase/test_studio_cad_near.py \
-            tests/simcase/test_studio_cad_stiff_cells.py
+            tests/simcase/test_studio_cad_stiff_cells.py \
+            tests/simcase/test_studio_cad_worker_memory.py
           python - "$RUNNER_TEMP/cad-platforms.xml" <<'PY'
           import sys
           import xml.etree.ElementTree as ET
@@ -143,7 +145,7 @@ jobs:
           suite = suite if suite.tag == "testsuite" else suite.find("testsuite")
           counts = {k: int(suite.get(k, 0)) for k in ("tests", "failures", "errors", "skipped")}
           print(counts)
-          assert counts == {"tests": 227, "failures": 0, "errors": 0, "skipped": 0}, "every CAD case must run and pass"
+          assert counts == {"tests": 259, "failures": 0, "errors": 0, "skipped": 0}, "every CAD case must run and pass"
           PY
       - name: Run the worker's Node checks
         run: node --test tests/simcase/studio_cad_worker_v8.cjs
