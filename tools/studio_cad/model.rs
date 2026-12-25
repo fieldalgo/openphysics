@@ -22,7 +22,8 @@ const MAGIC: &str = "openphysics model 1\n";
 
 /// The model, checked for everything that is refused before the sampling.
 pub struct Model {
-    /// The reply but for its `plc` or display meshes, its `contacts` and a part's `geometry` rows ([`Model::reply`]).
+    /// The reply but for its `plc` or display meshes, its `contacts` and what `--face-geometry` adds to its rows
+    /// ([`Model::reply`]).
     reply: Value,
     ids: Vec<String>,
     /// The name of each face of each body, by the kernel's order.
@@ -33,6 +34,13 @@ pub struct Model {
     one_operation: Vec<(usize, usize)>,
     /// An assembly refuses a face in a contact that it cannot sample as the contact.
     assembly: bool,
+    /// An assembly's bodies as their part definitions have them, before their placement, where no body of the model is that.
+    unplaced: Vec<kernel::Body>,
+    /// Per body of an assembly: its body before the placement (its place among `bodies`, then `unplaced`) and the motion.
+    placed: Vec<(usize, Option<[[f64; 4]; 4]>)>,
+    /// Whether an assembly's contacts were found to suit its constraints and the meshing (placement.rs `contacts_suit`):
+    /// a plain replay does not ask.
+    suited: bool,
     /// Whether a `--plc` request on it is refused before the sampling: the replay then says why.
     meshable: bool,
     /// Of a kept model: the areas of its bodies' faces measured before ([`plc::measured_areas`]).
@@ -46,8 +54,10 @@ struct Entry {
     reply: Value,
     ids: Vec<String>,
     names: Vec<Vec<String>>,
-    /// The length of each body: the model's in order, then those that its contacts cut.
+    /// The length of each body: the model's in order, an assembly's before their placement, then those that contacts cut.
     lengths: Vec<usize>,
+    placed: Vec<(usize, Option<[[f64; 4]; 4]>)>,
+    suited: bool,
     contacts: Vec<Contact>,
     one_operation: Vec<(usize, usize)>,
     assembly: bool,
@@ -74,6 +84,9 @@ impl Model {
             one_operation: meeting.contacts.iter().filter(|c| one_operation(c)).map(|c| (c.a, c.b)).collect(),
             meeting,
             assembly,
+            unplaced: Vec::new(),
+            placed: Vec::new(),
+            suited: true,
             meshable: true,
             areas: Vec::new(),
             prepared: std::cell::OnceCell::new(),
@@ -82,6 +95,33 @@ impl Model {
 
     pub fn meshable(self, meshable: bool) -> Model {
         Model { meshable, ..self }
+    }
+
+    /// An assembly's bodies before their placement ([`Model::placed`]).
+    pub fn placed(self, unplaced: Vec<kernel::Body>, placed: Vec<(usize, Option<[[f64; 4]; 4]>)>, suited: bool) -> Model {
+        Model { unplaced, placed, suited, ..self }
+    }
+
+    pub fn is_suited(&self) -> bool {
+        self.suited
+    }
+
+    /// Asks `suits` what a plain replay left out, with the bodies, their contacts and the face of a reference.
+    pub fn suit(&mut self, suits: impl FnOnce(&[&str], &[&kernel::Body], &mut Meeting, &dyn Fn(&str) -> Option<(usize, usize)>) -> Result<(), Error>) -> Result<(), Error> {
+        let ids: Vec<&str> = self.ids.iter().map(String::as_str).collect();
+        let bodies: Vec<&kernel::Body> = self.bodies.iter().collect();
+        let names = &self.names;
+        let find = |reference: &str| names.iter().enumerate().find_map(|(k, n)| Some((k, n.iter().position(|r| r == reference)?)));
+        suits(&ids, &bodies, &mut self.meeting, &find)?;
+        self.suited = true;
+        Ok(())
+    }
+
+    /// The body of an assembly's body `k` before its placement, and its motion.
+    fn before(&self, k: usize) -> Option<(&kernel::Body, Option<placement::Motion>)> {
+        let (at, motion) = self.placed.get(k)?;
+        let body = self.bodies.get(*at).or_else(|| self.unplaced.get(at.checked_sub(self.bodies.len())?))?;
+        Some((body, motion.map(|m| placement::Motion { m })))
     }
 
     pub fn is_meshable(&self) -> bool {
@@ -104,10 +144,14 @@ impl Model {
         let ids: Vec<&str> = self.ids.iter().map(String::as_str).collect();
         let mut reply = self.reply.clone();
         reply["contacts"] = plc::contacts_json(&self.meeting, &ids, &|k, f| self.names[k][f].clone(), pair_areas);
-        // --face-geometry (cad_document_v16.md section 10): each row of a plane, cylinder, cone or sphere; an assembly's
-        // rows have it already
-        if !self.assembly && placement::FACE_GEOMETRY.load(std::sync::atomic::Ordering::Relaxed) {
-            for (body, entry) in self.bodies.iter().zip(reply["bodies"].as_array_mut().into_iter().flatten()) {
+        // --face-geometry (cad_document_v16.md section 10): each row of a plane, cylinder, cone or sphere
+        if placement::FACE_GEOMETRY.load(std::sync::atomic::Ordering::Relaxed) {
+            for (k, (body, entry)) in self.bodies.iter().zip(reply["bodies"].as_array_mut().into_iter().flatten()).enumerate() {
+                if self.assembly {
+                    let (body, motion) = self.before(k).ok_or("an assembly's body without its part definition's")?;
+                    placement::add_geometry(body, motion.as_ref(), entry);
+                    continue;
+                }
                 let geometry = placement::face_geometry(body)?;
                 for row in entry["face_table"].as_array_mut().into_iter().flatten() {
                     if let Some(g) = row["index"].as_u64().and_then(|i| geometry.get(i as usize)).cloned().flatten() {
@@ -119,19 +163,26 @@ impl Model {
         Ok(reply)
     }
 
-    /// A part's reply to a plain replay: the display meshes, one per body, made at once on up to as many threads as the
-    /// machine has cores, and read in body order (the first failure in that order is the answer).
+    /// The reply to a plain replay: the display meshes, one per body, made at once on up to as many threads as the
+    /// machine has cores, and read in body order (the first failure in that order is the answer); an assembly's, each body's
+    /// before its placement, once, moved with it.
     pub fn drawn(&self) -> Result<Value, Error> {
         let mut reply = self.reply(false)?;
-        let bodies = &self.bodies;
-        let meshes = plc::each_at_once(bodies.len(), |k| bodies[k].mesh(&kernel::MeshTolerance::chord(0.01)));
-        for (k, mesh) in meshes.into_iter().enumerate() {
-            let mesh = mesh.map_err(|e| e.to_string())?;
-            if let Some(face) = features::undrawn(mesh.tri_face.iter().map(|&f| f as usize), 0..self.names[k].len()) {
-                return Err(features::undrawn_error(self.names[k][face].clone()));
+        if self.assembly {
+            let mut meshes: std::collections::HashMap<usize, Value> = std::collections::HashMap::new();
+            for k in 0..self.bodies.len() {
+                let (body, motion) = self.before(k).ok_or("an assembly's body without its part definition's")?;
+                let mesh = match meshes.entry(self.placed[k].0) {
+                    std::collections::hash_map::Entry::Occupied(e) => e.into_mut(),
+                    std::collections::hash_map::Entry::Vacant(e) => e.insert(shown(&self.names[k], body)?),
+                };
+                reply["bodies"][k]["mesh"] = placement::moved_mesh(mesh, motion.as_ref());
             }
-            reply["bodies"][k]["mesh"] = json!({"vertices_mm":mesh.positions,"triangles":mesh.triangles,"owners":mesh.tri_face,
-                "edges_mm":mesh.edges,"edge_faces":mesh.edge_faces});
+            return Ok(reply);
+        }
+        let (bodies, names) = (&self.bodies, &self.names);
+        for (k, mesh) in plc::each_at_once(bodies.len(), |k| shown(&names[k], &bodies[k])).into_iter().enumerate() {
+            reply["bodies"][k]["mesh"] = mesh?;
         }
         Ok(reply)
     }
@@ -199,6 +250,7 @@ impl Model {
     fn text(&self) -> Option<Vec<u8>> {
         let mut bodies = self.bodies.clone();
         let areas = bodies.iter().enumerate().map(|(k, b)| plc::measured_areas(b, self.areas.get(k).map_or(&[], Vec::as_slice))).collect();
+        bodies.extend(self.unplaced.iter().cloned());
         let prepared = match self.prepared.get() {
             Some(prepared) => Some(prepared.kept(&mut bodies)?),
             None => None,
@@ -213,6 +265,8 @@ impl Model {
             ids: self.ids.clone(),
             names: self.names.clone(),
             lengths: written.iter().map(Vec::len).collect(),
+            placed: self.placed.clone(),
+            suited: self.suited,
             contacts: self.meeting.contacts.clone(),
             one_operation: self.one_operation.clone(),
             assembly: self.assembly,
@@ -229,7 +283,7 @@ impl Model {
     /// The model of an entry's text with the document's conditions and `sizes`.
     fn read(text: &[u8], fixed: &[FixedTemperature], others: &[String], sizes: &[plc::FaceSize]) -> Option<Model> {
         let line = text.iter().position(|&c| c == b'\n')?;
-        let Entry { reply, ids, names, lengths, contacts, one_operation, assembly, meshable, areas, prepared } = serde_json::from_slice(&text[..line]).ok()?;
+        let Entry { reply, ids, names, lengths, placed, suited, contacts, one_operation, assembly, meshable, areas, prepared } = serde_json::from_slice(&text[..line]).ok()?;
         let reply = mesh_input::put_conditions(reply, fixed, others)?;
         let mut rest = &text[line + 1..];
         let mut bodies = Vec::with_capacity(lengths.len());
@@ -239,6 +293,9 @@ impl Model {
             rest = after;
         }
         let all = bodies.clone();
+        // the bodies before their placement follow the model's, as far as `placed` names them
+        let last = placed.iter().map(|p| p.0 + 1).fold(ids.len(), usize::max);
+        let unplaced = bodies.get(ids.len()..last)?.to_vec();
         bodies.truncate(ids.len());
         let mut meeting = Meeting { contacts, ..Meeting::default() };
         meeting.size_faces(sizes, &bodies.iter().map(|b| b.face_count()).collect::<Vec<_>>(), &|k, f| names[k][f].clone());
@@ -246,17 +303,27 @@ impl Model {
             Some(kept) => std::cell::OnceCell::from(Prepared::again(kept, &all, &meeting)?),
             None => std::cell::OnceCell::new(),
         };
-        Some(Model { reply, ids, names, bodies, meeting, one_operation, assembly, meshable, areas, prepared })
+        Some(Model { reply, ids, names, bodies, meeting, one_operation, assembly, unplaced, placed, suited, meshable, areas, prepared })
     }
+}
+
+/// The display mesh of `body` as a reply has it, refused where it leaves out a face, by its name.
+fn shown(names: &[String], body: &kernel::Body) -> Result<Value, Error> {
+    let mesh = body.mesh(&kernel::MeshTolerance::chord(0.01)).map_err(|e| e.to_string())?;
+    if let Some(face) = features::undrawn(mesh.tri_face.iter().map(|&f| f as usize), 0..names.len()) {
+        return Err(features::undrawn_error(names[face].clone()));
+    }
+    Ok(json!({"vertices_mm":mesh.positions,"triangles":mesh.triangles,"owners":mesh.tri_face,
+        "edges_mm":mesh.edges,"edge_faces":mesh.edge_faces}))
 }
 
 /// Where the model of a document's geometry is kept.
 pub struct Place(std::path::PathBuf, String);
 
 impl Place {
-    /// The same for every request on a part's geometry; for an assembly, whose rows it changes, `--face-geometry` counts.
-    pub fn of(keys: Option<&mesh_input::Keys>, assembly: bool) -> Option<Place> {
-        mesh_input::model_entry(keys, assembly).map(|(dir, name)| Place(dir, name))
+    /// The same for every request on the geometry.
+    pub fn of(keys: Option<&mesh_input::Keys>) -> Option<Place> {
+        mesh_input::model_entry(keys).map(|(dir, name)| Place(dir, name))
     }
 
     /// The kept model with the document's conditions, or `None`: no entry, one that does not check out, or a condition on

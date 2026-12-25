@@ -115,8 +115,8 @@ fn faces_asked() -> bool {
 }
 
 /// Where the model of this geometry is kept ([`super::model::Place::of`]).
-pub fn model_entry(keys: Option<&Keys>, assembly: bool) -> Option<(std::path::PathBuf, String)> {
-    let name = entry_name(&keys?.shape, "model".into(), assembly && faces_asked(), "model")?;
+pub fn model_entry(keys: Option<&Keys>) -> Option<(std::path::PathBuf, String)> {
+    let name = entry_name(&keys?.shape, "model".into(), false, "model")?;
     Some((step::cache()?, name))
 }
 

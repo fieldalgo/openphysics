@@ -189,10 +189,6 @@ fn geometry(body: &kernel::Body) -> Result<Vec<Option<Geometry>>, Error> {
 /// `--face-geometry` (cad_document_v16.md section 10): face-table rows carry their surface's geometry.
 pub static FACE_GEOMETRY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-fn face_geometry_on() -> bool {
-    FACE_GEOMETRY.load(std::sync::atomic::Ordering::Relaxed)
-}
-
 /// What `--face-geometry` adds to version 13's geometry of face `face`: a cylinder's radius, a cone's half
 /// angle, a sphere's centre and radius (the centre moved by `motion`).
 fn added(body: &kernel::Body, face: usize, motion: Option<&Motion>) -> Option<Value> {
@@ -333,10 +329,23 @@ pub fn replay(doc: Document, requests: Option<Vec<plc::Request>>, kept: Vec<Opti
         return Ok(taken.into_iter().flatten().map(Ok).collect());
     }
     let requests = requests.map(|r| r.into_iter().zip(&taken).filter(|(_, t)| t.is_none()).map(|(r, _)| r).collect::<Vec<_>>());
-    // the model kept for another size (model.rs)
-    if let (Some(requests), Some(place)) = (&requests, &place) {
-        if let Some(model) = place.take(&fixed, &others, &super::face_sizes(&doc.conditions, scale)?) {
-            return Ok(model_replies(&model, requests, taken, &kept, &fixed, &others));
+    // the model kept for another size, or for a change that is not of the geometry (model.rs)
+    let sizes = super::face_sizes(&doc.conditions, scale)?;
+    if let Some((place, mut model)) = place.as_ref().and_then(|p| Some((p, p.take(&fixed, &others, &sizes)?))) {
+        match &requests {
+            Some(requests) if model.is_meshable() => {
+                let whole = model.is_suited() && model.is_prepared();
+                if !model.is_suited() {
+                    model.suit(|ids, kernels, meeting, find| contacts_suit(ids, kernels, meeting, find, constraints))?;
+                }
+                let mut replies = model_replies(&model, requests, taken, &kept, &fixed, &others);
+                if !whole {
+                    place.keep(&model, &mut replies);
+                }
+                return Ok(replies);
+            }
+            None => return Ok(vec![model.drawn()]),
+            _ => {}
         }
     }
     let part_ids: Vec<String> = doc.parts.iter().map(|p| p.id.clone()).collect();
@@ -418,16 +427,6 @@ pub fn replay(doc: Document, requests: Option<Vec<plc::Request>>, kept: Vec<Opti
                 row["geometry"] = g.json();
                 row["placed_geometry"] = g.moved(p.motion.as_ref()).json();
             }
-            if face_geometry_on() {
-                let body = &replayed[p.part].part.bodies[p.body].1.body;
-                let (own, placed) = (added(body, f.index, None), added(body, f.index, p.motion.as_ref()));
-                if let Some(g) = merged(row.get("geometry").cloned(), own) {
-                    row["geometry"] = g;
-                }
-                if let Some(g) = merged(row.get("placed_geometry").cloned(), placed) {
-                    row["placed_geometry"] = g;
-                }
-            }
             rows.push(row);
             index.push((f.index, r, f.area_mm2));
         }
@@ -470,13 +469,11 @@ pub fn replay(doc: Document, requests: Option<Vec<plc::Request>>, kept: Vec<Opti
     // Section 5: a run needs a determined assembly (document::constraints: the diagnostics
     // Studio gives, from the stored placements and the part definitions' face geometry), then each
     // constraint's faces suit its kind and the stored placements satisfy it.
-    if request.is_some() {
+    let determined = |out: &[Value]| -> Result<(), Error> {
         let geometry = document::constraints::face_geometry(&json!({"bodies": out}))?;
         document::constraints::check_determined(&doc, &geometry)?;
-    }
-    // Section 5: each constraint's faces suit its kind, then the stored placements satisfy it.
-    let checked: Vec<(&AssemblyConstraint, usize, [(usize, usize); 2])> = if request.is_some() {
-        let mut list = Vec::new();
+        // each constraint's faces suit its kind, then the stored placements satisfy it
+        let mut checked: Vec<(&AssemblyConstraint, [(usize, usize); 2])> = Vec::new();
         for (i, c) in constraints.iter().enumerate() {
             if c.kind == "fixed" {
                 continue;
@@ -493,45 +490,46 @@ pub fn replay(doc: Document, requests: Option<Vec<plc::Request>>, kept: Vec<Opti
                 }
                 faces_at[j] = (b, f);
             }
-            list.push((c, i, faces_at));
+            checked.push((c, faces_at));
         }
-        list
-    } else {
-        Vec::new()
-    };
-    let size = {
-        let mut lo = [f64::INFINITY; 3];
-        let mut hi = [f64::NEG_INFINITY; 3];
-        for b in &kernels {
-            if let Ok(q) = b.exact_bounds() {
-                for (k, (a, z)) in [(q.min.x, q.max.x), (q.min.y, q.max.y), (q.min.z, q.max.z)].into_iter().enumerate() {
-                    lo[k] = lo[k].min(a);
-                    hi[k] = hi[k].max(z);
+        let size = {
+            let mut lo = [f64::INFINITY; 3];
+            let mut hi = [f64::NEG_INFINITY; 3];
+            for b in &kernels {
+                if let Ok(q) = b.exact_bounds() {
+                    for (k, (a, z)) in [(q.min.x, q.max.x), (q.min.y, q.max.y), (q.min.z, q.max.z)].into_iter().enumerate() {
+                        lo[k] = lo[k].min(a);
+                        hi[k] = hi[k].max(z);
+                    }
                 }
             }
-        }
-        ((hi[0] - lo[0]).powi(2) + (hi[1] - lo[1]).powi(2) + (hi[2] - lo[2]).powi(2)).sqrt()
-    };
-    for (c, _, [(ba, fa), (bb, fb)]) in &checked {
-        let (ga, gb) = (geometry_of(*ba, *fa), geometry_of(*bb, *fb));
-        let (mm, rad) = match (ga, gb) {
-            (Some(Geometry::Plane { point: pa, normal: na }), Some(Geometry::Plane { point: pb, normal: nb })) => {
-                let offset = c.offset.unwrap_or(0.) * scale;
-                ((dot(pb - pa, na) - offset).abs(), angle(nb, na * -1.))
-            }
-            (Some(Geometry::Axis { point: pa, axis: aa }), Some(Geometry::Axis { point: pb, axis: ab })) => {
-                let a = aa / norm(aa);
-                let r = pb - pa;
-                let off = r - a * dot(r, a);
-                let t = angle(aa, ab);
-                (norm(off), t.min(std::f64::consts::PI - t))
-            }
-            _ => return Err(Error::coded("CAD_REPLAY", "A constraint face has no geometry")),
+            ((hi[0] - lo[0]).powi(2) + (hi[1] - lo[1]).powi(2) + (hi[2] - lo[2]).powi(2)).sqrt()
         };
-        if mm > PLACEMENT_REL * size || rad > PLACEMENT_RAD {
-            return Err(Error::coded("CAD_ASSEMBLY_PLACEMENT", "A stored placement does not satisfy an assembly constraint.")
-                .with_params(json!({"reason": "residual", "constraint": c.id, "residual_mm": mm, "residual_deg": rad.to_degrees()})));
+        for (c, [(ba, fa), (bb, fb)]) in &checked {
+            let (ga, gb) = (geometry_of(*ba, *fa), geometry_of(*bb, *fb));
+            let (mm, rad) = match (ga, gb) {
+                (Some(Geometry::Plane { point: pa, normal: na }), Some(Geometry::Plane { point: pb, normal: nb })) => {
+                    let offset = c.offset.unwrap_or(0.) * scale;
+                    ((dot(pb - pa, na) - offset).abs(), angle(nb, na * -1.))
+                }
+                (Some(Geometry::Axis { point: pa, axis: aa }), Some(Geometry::Axis { point: pb, axis: ab })) => {
+                    let a = aa / norm(aa);
+                    let r = pb - pa;
+                    let off = r - a * dot(r, a);
+                    let t = angle(aa, ab);
+                    (norm(off), t.min(std::f64::consts::PI - t))
+                }
+                _ => return Err(Error::coded("CAD_REPLAY", "A constraint face has no geometry")),
+            };
+            if mm > PLACEMENT_REL * size || rad > PLACEMENT_RAD {
+                return Err(Error::coded("CAD_ASSEMBLY_PLACEMENT", "A stored placement does not satisfy an assembly constraint.")
+                    .with_params(json!({"reason": "residual", "constraint": c.id, "residual_mm": mm, "residual_deg": rad.to_degrees()})));
+            }
         }
+        Ok(())
+    };
+    if request.is_some() {
+        determined(&out)?;
     }
     // Contacts and overlaps among every placed body (sections 7 and 9).
     // An assembly's bodies take no region route yet: regions of an assembly are planned (version 16
@@ -544,9 +542,6 @@ pub fn replay(doc: Document, requests: Option<Vec<plc::Request>>, kept: Vec<Opti
     reply["unresolved_sources"] = json!(replayed.iter().flat_map(|r| r.part.unresolved_sources.iter().map(move |s| format!("{}:{}", r.id, s))).collect::<Vec<_>>());
     let prescribed: Map<String, Value> = fixed.iter().map(|c| (c.face.clone(), json!(format!("{} K", c.kelvin)))).collect();
     reply["prescribed_temperature"] = Value::Object(prescribed);
-    if requests.is_none() {
-        reply["contacts"] = plc::contacts_json(&meeting, &ids, &name, false);
-    }
     for (k, b) in out.iter_mut().enumerate() {
         for (face, covered, whole) in plc::covered(&meeting, k) {
             if let Some(n) = tables[k].iter().position(|f| f.0 == face) {
@@ -554,9 +549,10 @@ pub fn replay(doc: Document, requests: Option<Vec<plc::Request>>, kept: Vec<Opti
             }
         }
     }
-    if let Some(requests) = requests {
-        // Version 6 section 8 and version 13 sections 7 and 11: overlaps, then contacts that cannot
-        // be computed or meshed, then a mate's contact, then the PLC.
+    // Version 6 section 8 and version 13 sections 7 and 11: overlaps, then contacts that cannot be computed or meshed, then a
+    // mate's contact, then the PLC. A plain replay leaves the questions of the contacts to the first `--plc` request on its
+    // model.
+    if requests.is_some() {
         if let Some(&(i, j)) = meeting.overlaps.first() {
             let mut params = json!({"reason": "overlap", "bodies": [ids[i], ids[j]]});
             if placed[i].instance != placed[j].instance {
@@ -564,72 +560,109 @@ pub fn replay(doc: Document, requests: Option<Vec<plc::Request>>, kept: Vec<Opti
             }
             return Err(Error::coded("CAD_MESH_UNSUPPORTED", "Two bodies overlap; join, cut or move them before meshing.").with_params(params));
         }
-        let contact = |c: &plc::Contact| plc::contact_refused([ids[c.a], ids[c.b]], None);
-        if let Some(c) = meeting.contacts.iter().find(|c| c.area.is_none()) {
-            return Err(contact(c));
-        }
-        // Version 16 section 6.3: a contact on free-form faces is measured, and refused where they are not the same.
-        if let Some((at, areas)) = meeting.measure(&kernels, &|_| false) {
-            let c = &meeting.contacts[at];
-            return Err(plc::contact_refused([ids[c.a], ids[c.b]], Some(plc::Mismatch::Area(areas))));
-        }
-        // Section 7: a contact meshes only where its two faces lie within the PLC's merge distance
-        // (1e-9 of the largest body's size, at least 1e-9 mm: sample.rs's point pool), the placement
-        // check's tolerance; a gap or a penetration beyond it would give facets that cross or a
-        // region that leaks, so it is refused here as the contact it is.
-        let merge = kernels.iter().map(|b| b.size()).fold(0., f64::max) * 1e-9;
-        let merge = merge.max(1e-9);
-        if let Some(c) = meeting.contacts.iter().find(|c| {
-            c.pieces_a.iter().any(|p| separation(kernels[c.a], p.face, kernels[c.b], p.other).is_some_and(|d| d > merge))
-        }) {
-            return Err(contact(c));
-        }
-        // Section 5, after the overlaps and contacts of section 7 (section 11): a mate with offset 0
-        // whose faces are not found touching.
-        for (c, _, [(ba, fa), (bb, fb)]) in &checked {
-            if c.kind != "mate" || c.offset.unwrap_or(0.) != 0. {
-                continue;
-            }
-            let touching = meeting.contacts.iter().any(|t| {
-                (t.a == *ba && t.b == *bb && t.pieces_a.iter().any(|p| p.face == *fa) && t.pieces_b.iter().any(|p| p.face == *fb))
-                    || (t.a == *bb && t.b == *ba && t.pieces_a.iter().any(|p| p.face == *fb) && t.pieces_b.iter().any(|p| p.face == *fa))
-            });
-            if !touching {
-                return Err(Error::coded("CAD_ASSEMBLY_PLACEMENT", "The faces of a mate are not found touching.")
-                    .with_params(json!({"reason": "contact", "constraint": c.id, "faces": c.faces})));
-            }
-        }
-        reply["bodies"] = json!(out);
-        let model = Model::new(reply, &ids, &kernels, meeting, &name, &|_| false, true);
-        let mut replies = model_replies(&model, &requests, taken, &kept, &fixed, &others);
-        if let Some(place) = place {
-            place.keep(&model, &mut replies);
-        }
-        return Ok(replies);
+        contacts_suit(&ids, &kernels, &mut meeting, &find, constraints)?;
     }
-    // The display mesh: each part body's mesh once, moved per instance.
-    let mut meshes: HashMap<(usize, usize), Value> = HashMap::new();
-    for (k, (p, b)) in placed.iter().zip(out.iter_mut()).enumerate() {
-        if !meshes.contains_key(&(p.part, p.body)) {
-            let mesh = replayed[p.part].part.bodies[p.body].1.body.mesh(&kernel::MeshTolerance::chord(0.01)).map_err(|e| e.to_string())?;
-            if let Some(face) = features::undrawn(mesh.tri_face.iter().map(|&f| f as usize), tables[k].iter().map(|f| f.0)) {
-                return Err(features::undrawn_error(name(k, face)));
-            }
-            meshes.insert((p.part, p.body), json!({"vertices_mm": mesh.positions, "triangles": mesh.triangles,
-                "owners": mesh.tri_face, "edges_mm": mesh.edges, "edge_faces": mesh.edge_faces}));
-        }
-        let mut mesh = meshes[&(p.part, p.body)].clone();
-        if let Some(m) = &p.motion {
-            let moved = |v: &Value| -> Value {
-                let q = Vec3::new(v[0].as_f64().unwrap_or(0.), v[1].as_f64().unwrap_or(0.), v[2].as_f64().unwrap_or(0.));
-                json!(v3(m.point(q)))
-            };
-            let points = |list: &Value| -> Value { json!(list.as_array().into_iter().flatten().map(moved).collect::<Vec<_>>()) };
-            mesh["vertices_mm"] = points(&mesh["vertices_mm"]);
-            mesh["edges_mm"] = json!(mesh["edges_mm"].as_array().into_iter().flatten().map(points).collect::<Vec<_>>());
-        }
-        b["mesh"] = mesh;
-    }
+    let meshable = requests.is_some()
+        || (constraints.iter().all(|c| c.unresolved.is_empty()) && f_total <= features::TIME_LIMIT && meeting.overlaps.is_empty() && determined(&out).is_ok());
     reply["bodies"] = json!(out);
-    Ok(vec![Ok(reply)])
+    // each body as its part definition has it, once: a body that is not moved is that
+    let mut own: HashMap<(usize, usize), usize> = HashMap::new();
+    for (k, p) in placed.iter().enumerate().filter(|(_, p)| p.motion.is_none()) {
+        own.entry((p.part, p.body)).or_insert(k);
+    }
+    let mut unplaced: Vec<kernel::Body> = Vec::new();
+    let mut before = Vec::with_capacity(placed.len());
+    for p in &placed {
+        let at = *own.entry((p.part, p.body)).or_insert_with(|| {
+            unplaced.push(replayed[p.part].part.bodies[p.body].1.body.clone());
+            placed.len() + unplaced.len() - 1
+        });
+        before.push((at, p.motion.map(|m| m.m)));
+    }
+    let model = Model::new(reply, &ids, &kernels, meeting, &name, &|_| false, true).placed(unplaced, before, requests.is_some()).meshable(meshable);
+    let mut replies = match &requests {
+        Some(requests) => model_replies(&model, requests, taken, &kept, &fixed, &others),
+        None => vec![model.drawn()],
+    };
+    if let Some(place) = place {
+        place.keep(&model, &mut replies);
+    }
+    Ok(replies)
+}
+
+/// Whether the contacts of an assembly's bodies suit the meshing and its constraints, `find` giving the body and face of a
+/// reference: each can be computed, its two sides are one surface within the merge distance, and the faces of each mate
+/// with offset 0 touch.
+fn contacts_suit(
+    ids: &[&str],
+    kernels: &[&kernel::Body],
+    meeting: &mut plc::Meeting,
+    find: &dyn Fn(&str) -> Option<(usize, usize)>,
+    constraints: &[AssemblyConstraint],
+) -> Result<(), Error> {
+    let contact = |c: &plc::Contact| plc::contact_refused([ids[c.a], ids[c.b]], None);
+    if let Some(c) = meeting.contacts.iter().find(|c| c.area.is_none()) {
+        return Err(contact(c));
+    }
+    // Version 16 section 6.3: a contact on free-form faces is measured, and refused where they are not the same.
+    if let Some((at, areas)) = meeting.measure(kernels, &|_| false) {
+        let c = &meeting.contacts[at];
+        return Err(plc::contact_refused([ids[c.a], ids[c.b]], Some(plc::Mismatch::Area(areas))));
+    }
+    // Section 7: a contact meshes only where its two faces lie within the PLC's merge distance
+    // (1e-9 of the largest body's size, at least 1e-9 mm: sample.rs's point pool), the placement
+    // check's tolerance; a gap or a penetration beyond it would give facets that cross or a
+    // region that leaks, so it is refused here as the contact it is.
+    let merge = kernels.iter().map(|b| b.size()).fold(0., f64::max) * 1e-9;
+    let merge = merge.max(1e-9);
+    if let Some(c) = meeting.contacts.iter().find(|c| {
+        c.pieces_a.iter().any(|p| separation(kernels[c.a], p.face, kernels[c.b], p.other).is_some_and(|d| d > merge))
+    }) {
+        return Err(contact(c));
+    }
+    // Section 5, after the overlaps and contacts of section 7 (section 11): a mate with offset 0
+    // whose faces are not found touching.
+    for (i, c) in constraints.iter().enumerate() {
+        if c.kind != "mate" || c.offset.unwrap_or(0.) != 0. {
+            continue;
+        }
+        let at = |j: usize| c.faces.get(j).and_then(|f| find(f)).ok_or_else(|| Error::new("CAD_REF_UNRESOLVED", format!("/constraints/{i}/faces/{j}"), "The face is not in the model"));
+        let ((ba, fa), (bb, fb)) = (at(0)?, at(1)?);
+        let touching = meeting.contacts.iter().any(|t| {
+            (t.a == ba && t.b == bb && t.pieces_a.iter().any(|p| p.face == fa) && t.pieces_b.iter().any(|p| p.face == fb))
+                || (t.a == bb && t.b == ba && t.pieces_a.iter().any(|p| p.face == fb) && t.pieces_b.iter().any(|p| p.face == fa))
+        });
+        if !touching {
+            return Err(Error::coded("CAD_ASSEMBLY_PLACEMENT", "The faces of a mate are not found touching.")
+                .with_params(json!({"reason": "contact", "constraint": c.id, "faces": c.faces})));
+        }
+    }
+    Ok(())
+}
+
+/// What `--face-geometry` adds to the rows of an assembly's body `entry`, `body` before its placement by `motion`.
+pub fn add_geometry(body: &kernel::Body, motion: Option<&Motion>, entry: &mut Value) {
+    for row in entry["face_table"].as_array_mut().into_iter().flatten() {
+        let Some(f) = row["index"].as_u64().and_then(|f| usize::try_from(f).ok()) else { continue };
+        for (key, motion) in [("geometry", None), ("placed_geometry", motion)] {
+            if let Some(g) = merged(row.get(key).cloned(), added(body, f, motion)) {
+                row[key] = g;
+            }
+        }
+    }
+}
+
+/// A body's display mesh moved as its instance is placed.
+pub fn moved_mesh(mesh: &Value, motion: Option<&Motion>) -> Value {
+    let mut mesh = mesh.clone();
+    if let Some(m) = motion {
+        let moved = |v: &Value| -> Value {
+            let q = Vec3::new(v[0].as_f64().unwrap_or(0.), v[1].as_f64().unwrap_or(0.), v[2].as_f64().unwrap_or(0.));
+            json!(v3(m.point(q)))
+        };
+        let points = |list: &Value| -> Value { json!(list.as_array().into_iter().flatten().map(moved).collect::<Vec<_>>()) };
+        mesh["vertices_mm"] = points(&mesh["vertices_mm"]);
+        mesh["edges_mm"] = json!(mesh["edges_mm"].as_array().into_iter().flatten().map(points).collect::<Vec<_>>());
+    }
+    mesh
 }
