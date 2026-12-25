@@ -1364,6 +1364,30 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "the reduction lumps the block's mass at its face"
   - **Next action:** not documented
   - **Impact:** 3D transient fluid–structure interaction: not established: "the face displacement of every step equals the one-degree-of-freedom reduction of the scheme within 1e-4 of d(0)"
+- **Item** ([Validation](../packages/galerkin/fsi3d_transient.md#validation)): Check: M3-b: the order of the error in f over Δt 0.004, 0.002, 0.001; Registered: ≥ 1.7; Measured: tied 1.97, 2.01; untied: the 0.001 run fails; Verdict: tied met; untied **not decidable**
+  - **Cause:** "the 0.001 run fails"
+  - **Next action:** not documented
+  - **Impact:** 3D transient fluid–structure interaction: not established: "untied: the 0.001 run fails"
+- **Item** ([Validation](../packages/galerkin/fsi3d_transient.md#validation)): Check: M3-c: f against the reduced scheme; Registered: within 1e-3 at each Δt; Measured: ≤ 5.4e-5 except untied Δt 0.002: 6.9e-2; Verdict: met except untied Δt 0.002: **registered, not met** (6.9e-2; a growing mode)
+  - **Cause:** "a growing mode"
+  - **Next action:** not documented
+  - **Impact:** 3D transient fluid–structure interaction: not established: "except untied Δt 0.002: 6.9e-2"
+- **Item** ([Validation](../packages/galerkin/fsi3d_transient.md#validation)): Check: M3-E: no energy growth, λ_E within 10 % of the scheme; Registered: E ≤ (1 + 1e-6) E(0); 10 %; Measured: 1.0; −0.27 % to +0.18 % except untied Δt 0.002: E 188.7 E(0); Verdict: met except untied Δt 0.002: **registered, not met** (E 188.7 E(0))
+  - **Cause:** "the signature of the alternating midpoint mode"
+  - **Next action:** not documented
+  - **Impact:** 3D transient fluid–structure interaction: not established: "untied Δt 0.002: E 188.7 E(0)"
+- **Item** ([Validation](../packages/galerkin/fsi3d_transient.md#validation)): Check: M3-h: f on the 2 × 2 cross-section against 1 × 1, Δt 0.004; Registered: within 1e-5; Measured: 1.13e-4; Verdict: **registered, not met** (1.13e-4)
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** 3D transient fluid–structure interaction: not established: "1.13e-4"
+- **Item** ([Validation](../packages/galerkin/fsi3d_transient.md#validation)): Check: M3-1D: transverse fluid velocity; the face's uniformity; Registered: 1e-10 of the axial; 1e-8; Measured: 2.9e-5 to 0.52; 3.7e-6 to 24.9; Verdict: **registered, not met** (2.9e-5 at the best): on the Kuhn grid the discrete solution of the x-dependent dynamics is not x-only
+  - **Cause:** "on the Kuhn grid the discrete solution of the x-dependent dynamics is not x-only"
+  - **Next action:** not documented
+  - **Impact:** 3D transient fluid–structure interaction: not established: "2.9e-5 to 0.52"
+- **Item** ([Validation](../packages/galerkin/fsi3d_transient.md#validation)): Check: M3-tie: f tied against untied; Registered: within 1e-8; Measured: −5.9e-5 (Δt 0.004), −6.4e-2 (Δt 0.002); Verdict: **registered, not met** (5.9e-5): the untied runs carry the alternating midpoint mode
+  - **Cause:** "the untied runs carry the alternating midpoint mode"
+  - **Next action:** not documented
+  - **Impact:** 3D transient fluid–structure interaction: not established: "−5.9e-5 (Δt 0.004)"
 
 ### [hexahedra.md](../packages/galerkin/hexahedra.md)
 

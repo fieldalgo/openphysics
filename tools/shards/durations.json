@@ -353,7 +353,7 @@
     "tests/galerkin/test_fsi3d_edges.py": 4.5,
     "tests/galerkin/test_fsi3d_plate.py": 530.3,
     "tests/galerkin/test_fsi3d_slab.py": 98.7,
-    "tests/galerkin/test_fsi3d_transient.py": 33.1,
+    "tests/galerkin/test_fsi3d_transient.py": 42.9,
     "tests/galerkin/test_fsi_dynamics.py": 11.2,
     "tests/galerkin/test_fsi_edges.py": 0.0,
     "tests/galerkin/test_fsi_generalized_alpha.py": 48.2,
