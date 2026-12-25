@@ -27,6 +27,7 @@ from scipy.constants import epsilon_0
 from scipy.sparse.csgraph import connected_components
 
 from . import _electrostatics3d_iterate as _iterate
+from . import _electrostatics3d_p2 as _p2
 from . import _electrostatics_common as common
 from ._conventions import to_kernel, to_public
 from ._potential_differences import edge_differences as _edge_differences, flux as _flux
@@ -400,7 +401,7 @@ def _refuse_lossy_iteration(solver, eps_r):
 
 
 def capacitance_matrix_3d(mesh: Mesh3D, *, relative_permittivity, conductors, ground=None, shared_factor=None,
-                          solver="direct", direct_fallback=True):
+                          solver="direct", direct_fallback=True, element_order=1):
     """Maxwell capacitance matrix (F) of the named conductors against ``ground``.
 
     relative_permittivity: as for solve_electrostatics_3d. conductors: ``{name: node ids}`` in matrix
@@ -414,9 +415,16 @@ def capacitance_matrix_3d(mesh: Mesh3D, *, relative_permittivity, conductors, gr
     shared_factor: an ElectrostaticFactor3D, for example the one a solve_electrostatics_3d call on the same
     conductors filled; the matrix then needs no factorization of its own.
     solver, direct_fallback: as for solve_electrostatics_3d; one AMG hierarchy serves every column.
+    element_order: 1 (linear tetrahedra, the default and the path of every earlier release) or 2 (quadratic,
+    10-node tetrahedra on the same straight-sided mesh). With 2, a vertex keeps the potential of the conductor or
+    ground that holds it and the midpoint of an edge whose two endpoints the same one holds takes that potential
+    too (the potential order 1 gives that edge), so with a real permittivity the matrix of order 2 is at most the
+    one of order 1 on the same mesh (``C_ii`` from above). Charges are the reactions summed over the held nodes;
+    the energy route sums ``V_i^T K_e V_j`` over the element matrices. ``shared_factor`` is not taken with 2.
     """
     _refuse_text(relative_permittivity, conductors, ground)
     _iterate.require(solver, direct_fallback)
+    order = _p2.require(element_order, shared_factor)
     if (not isinstance(conductors, Mapping) or not conductors
             or not all(isinstance(k, str) for k in conductors)):
         raise ValueError("conductors must map at least one conductor name to its node ids")
@@ -426,6 +434,12 @@ def capacitance_matrix_3d(mesh: Mesh3D, *, relative_permittivity, conductors, gr
         raise ValueError("capacitance_matrix_3d needs ground node ids")
     shared, eps_r = _shared_for(shared_factor, mesh, relative_permittivity)
     _refuse_lossy_iteration(solver, eps_r)
+    if order == 2:
+        for label, value in (("conductors", conductors), ("ground", ground)):
+            refuse_live_3d(list(value.values()) if isinstance(value, Mapping) else value, label)
+        charge = _p2.capacitance_matrix(mesh, eps_r=eps_r, conductors=conductors, ground=ground, solver=solver,
+                                        direct_fallback=direct_fallback)
+        return to_public(0.5 * (charge + charge.T))
     density = np.zeros(mesh.num_tets)
     names = list(conductors)
     results = []
