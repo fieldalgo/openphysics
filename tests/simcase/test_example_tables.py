@@ -81,12 +81,11 @@ def test_example_file_matches_the_printed_example(name):
 
 def test_every_example_file_is_printed_and_packed():
     """Run ``python tools/pack_examples.py --write`` after changing or adding a file of examples/simcase."""
-    tool = ROOT / "tools" / "pack_examples.py"
-    if not (ROOT / "packages" / "simcase").exists():
-        pytest.skip("the installed-package run has no packages/ tree")
     assert {path.stem for path in (ROOT / "examples" / "simcase").glob("*.json")} == set(examples.names())
-    checked = subprocess.run([sys.executable, str(tool), "--check"], capture_output=True, text=True)
-    assert checked.returncode == 0, checked.stdout + checked.stderr
+    if (ROOT / "packages" / "simcase").exists():  # the installed-package run has no packages/ tree and no such tool
+        tool = ROOT / "tools" / "pack_examples.py"
+        checked = subprocess.run([sys.executable, str(tool), "--check"], capture_output=True, text=True)
+        assert checked.returncode == 0, checked.stdout + checked.stderr
 
 
 def test_the_command_lists_names_and_refuses(capsys):
