@@ -9,14 +9,20 @@ hardening. A ligament can yield and flow before it breaks, and plastic dissipati
 Small strain, one isotropic material, rate independent. There is no document kind yet (a later piece).
 
 ```python
+import numpy as np
+from galerkin.mesh import rectangle_mesh
 from galerkin.phase_field_ductile2d import solve_phase_field_ductile_2d
 
+mesh = rectangle_mesh(1e-3, 1e-3, 31, 31)                    # a 1 mm steel square, pulled upwards
+x, y = mesh.nodes.T
+notch_nodes = np.flatnonzero((x < 0.5e-3) & (np.abs(y - 0.5e-3) < 17e-6))   # a row of elements, half way in
+
 result = solve_phase_field_ductile_2d(
-    mesh, youngs_modulus=210e9, poisson_ratio=0.3, critical_energy_release_rate=2.7e3, length_scale=15e-3,
-    yield_stress=35e6, isotropic_hardening_modulus=2.1e9, model="AT1",
-    prescribed_displacement={("bottom", 0): 0.0, ("bottom", 1): 0.0, ("top", 1): 1e-4},
-    load_factors=[k / 20 for k in range(1, 21)],
-    prescribed_damage={n: 1.0 for n in crack_nodes})
+    mesh, youngs_modulus=210e9, poisson_ratio=0.3, critical_energy_release_rate=2.7e3, length_scale=100e-6,
+    yield_stress=600e6, isotropic_hardening_modulus=2.1e9, model="AT1",
+    prescribed_displacement={("bottom", 0): 0.0, ("bottom", 1): 0.0, ("top", 0): 0.0, ("top", 1): 8e-6},
+    load_factors=[0.2, 0.4, 0.5, 0.6],
+    prescribed_damage={n: 1.0 for n in notch_nodes})         # an initial crack: one broken element row
 result.accumulated_plastic_strain_history     # (K, T) p per triangle and load factor
 result.plastic_strain                          # (T, 3, 3) the last step's plastic strain (deviatoric)
 result.plastic_energy_per_depth, result.plastic_dissipation_per_depth   # (K,) J/m

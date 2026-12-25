@@ -8,14 +8,20 @@
 소변형, 등방 재료 하나, 속도 무관입니다. 문서 종류는 아직 없습니다(다음 조각).
 
 ```python
+import numpy as np
+from galerkin.mesh import rectangle_mesh
 from galerkin.phase_field_ductile2d import solve_phase_field_ductile_2d
 
+mesh = rectangle_mesh(1e-3, 1e-3, 31, 31)                    # 위로 당기는 1 mm 강철 정사각형
+x, y = mesh.nodes.T
+notch_nodes = np.flatnonzero((x < 0.5e-3) & (np.abs(y - 0.5e-3) < 17e-6))   # 가운데까지 들어간 요소 한 줄
+
 result = solve_phase_field_ductile_2d(
-    mesh, youngs_modulus=210e9, poisson_ratio=0.3, critical_energy_release_rate=2.7e3, length_scale=15e-3,
-    yield_stress=35e6, isotropic_hardening_modulus=2.1e9, model="AT1",
-    prescribed_displacement={("bottom", 0): 0.0, ("bottom", 1): 0.0, ("top", 1): 1e-4},
-    load_factors=[k / 20 for k in range(1, 21)],
-    prescribed_damage={n: 1.0 for n in crack_nodes})
+    mesh, youngs_modulus=210e9, poisson_ratio=0.3, critical_energy_release_rate=2.7e3, length_scale=100e-6,
+    yield_stress=600e6, isotropic_hardening_modulus=2.1e9, model="AT1",
+    prescribed_displacement={("bottom", 0): 0.0, ("bottom", 1): 0.0, ("top", 0): 0.0, ("top", 1): 8e-6},
+    load_factors=[0.2, 0.4, 0.5, 0.6],
+    prescribed_damage={n: 1.0 for n in notch_nodes})         # 초기 균열: 부서진 요소 한 줄
 result.accumulated_plastic_strain_history     # (K, T) 삼각형·하중 계수마다 p
 result.plastic_strain                          # (T, 3, 3) 마지막 단계의 소성 변형률(편차)
 result.plastic_energy_per_depth, result.plastic_dissipation_per_depth   # (K,) J/m
