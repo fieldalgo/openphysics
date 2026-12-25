@@ -497,6 +497,7 @@ def test_every_engine_warning_class_a_run_can_reach_is_mapped():
     """Each warning class of galerkin has a code, or is here with the reason that no document run raises it."""
     from simcase.engine_warnings import CODES
     elsewhere = {
+        "AreaChangeWarning": "two-phase flow: no document type",
         "AbsorbingLayerWarning": "maxwell3d's absorbing layer: no document type",
         "AcousticDispersionWarning": "acoustics3d documents: W-ENGINE",
         "AxialConductionWarning": "heating along a duct: no document type",
