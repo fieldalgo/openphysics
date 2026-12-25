@@ -13,7 +13,7 @@ import pytest
 
 import frame3d_plastic_cases as fc
 import galerkin.frame3d as f3
-from galerkin.frame3d import (FramePlasticInteractionWarning, FramePlasticSpanWarning, i_section,
+from galerkin.frame3d import (FramePlasticError, FramePlasticInteractionWarning, FramePlasticSpanWarning, i_section,
                               rectangle_section, solve_frame_3d, solve_frame_plastic_3d)
 
 I_SEC = i_section(height=0.3, flange_width=0.15, flange_thickness=0.012, web_thickness=0.008, poisson_ratio=0.3)
@@ -176,8 +176,17 @@ def test_a_near_mechanism_that_bends_a_member_is_rejected(name):
 def test_a_regular_step_that_leaves_equilibrium_is_undone(name):
     """After a rejected mode, one regular step through the nearly singular structure left equilibrium (residual
     2.8e-2 and 2.2e-3 of the loads; 1046/75 then cycled to max_events at a load factor 8.6 % above the LP). The step
-    is undone and the run ends there as "inexact_mechanism", its warning giving the state's residual."""
-    r, lam, runtime = review_2(name)
+    is undone and the run ends there as "inexact_mechanism", its warning giving the state's residual. With more than
+    one BLAS thread 1014/58 takes another rounding path and stops at max_events instead (λ 10.687111, residual 4.7e-7
+    of the loads); that ending is honest too, so either is accepted: no λ from a state out of equilibrium is offered
+    as a load carried."""
+    try:
+        r, lam, runtime = review_2(name)
+    except FramePlasticError as exc:
+        message = str(exc)
+        assert name == "1014/58" and exc.partial.stop_reason == "max_events", message
+        assert "equilibrium residual" in message and "is not a load the frame was shown to carry" in message
+        return
     assert r.stop_reason == "inexact_mechanism"
     assert abs(r.load_factor - lam) <= 1e-6 * lam
     assert any("was undone" in w and "residual" in w for w in runtime), runtime
