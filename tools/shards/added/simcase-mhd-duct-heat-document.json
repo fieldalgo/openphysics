@@ -1,0 +1,10 @@
+{
+ "durations": {
+  "longest_test": {
+   "tests/simcase/test_mhd_duct_heat2d.py": 12.9
+  },
+  "seconds": {
+   "tests/simcase/test_mhd_duct_heat2d.py": 45.0
+  }
+ }
+}
