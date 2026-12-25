@@ -954,11 +954,14 @@ def test_k2_accept_acknowledges_the_run_warnings_for_strict(monkeypatch, tmp_pat
         return real(mesh, **arguments)
     monkeypatch.setattr(kind, "engine", lambda: warns)
     data = pressed_block("none")
+    (component,) = data["geometry"]["components"].values()
+    component["accept"] = {"W-TOP-IS-A-SIDE": "the block is pressed on its y = ymax side"}
     entry(data)["maximum_saved_bytes"] = 2 * checked(data)["storage"]["saved_bytes"]
     path = tmp_path / "plain.json"
     path.write_text(json.dumps(data))
     assert main(["run", str(path), "-o", str(tmp_path / "plain"), "--strict", "--quiet"]) == 3
-    raised = {d.code for d in run(Document.from_dict(data), verbose=False).doc.diagnostics if d.severity == "warning"}
+    raised = {d.code for d in run(Document.from_dict(data), verbose=False).doc.diagnostics
+              if d.severity == "warning" and d.acknowledged is None}
     assert raised == set(RUN_WARNINGS) - {"W-PHASE-FIELD-COST"}, raised
     entry(data)["accept"] = {code: "a reviewed run" for code in raised - {"W-PHASE-FIELD-ENGINE"}}
     entry(data)["accept"]["W-PHASE-FIELD-ENGINE"] = {"an uncoded note of the engine": "a reviewed note"}
