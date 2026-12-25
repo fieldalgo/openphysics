@@ -581,6 +581,36 @@ def test_splitting_the_flat_sides_of_a_round_body_does_not_hide_its_missing_volu
     assert abs(elements.lacking_volume(hexagon.geometry, hexagon.triangle_body, hexagon.body_volume)[0]) < 1e-12
 
 
+def test_a_small_chamfer_does_not_round_the_box():
+    """Independent review: a box of 1 m with its edges cut by 5 cm was said to lack 65 % of its volume, and more for a smaller cut."""
+    found = []
+    for cut in (0.02, 0.05, 0.1):
+        points = [[sign[k] * (0.5 if k == j else 0.5 - cut) for k in range(3)]
+                  for sign in np.array(np.meshgrid([1, -1], [1, -1], [1, -1])).T.reshape(-1, 3) for j in range(3)]
+        surface = ClosedSurface3D(*_convex(points, 2))
+        found.append(elements.lacking_volume(surface.geometry, surface.triangle_body, surface.body_volume)[0])
+        # rounded edges drawn as one flat strip each lack 12 segments of a quarter circle
+        assert found[-1] == pytest.approx(12 * cut ** 2 * (np.pi / 4 - 0.5) / surface.body_volume[0], rel=0.25)
+    assert found[0] < found[1] < module.LACKING
+
+
+@pytest.mark.parametrize("around, down", [(400, 6), (400, 20), (30, 8)])
+def test_a_belt_of_small_turns_is_not_one_flat_face(around, down):
+    """Independent review: neighbours within one degree joined all the way round a sphere, and the estimate was 8e15."""
+    polar, turn = np.pi * np.arange(1, down) / down, 2 * np.pi * np.arange(around) / around
+    ring = [[np.sin(p) * np.cos(t), np.sin(p) * np.sin(t), np.cos(p)] for p in polar for t in turn]
+    nodes = np.array([[0.0, 0.0, 1.0], *ring, [0.0, 0.0, -1.0]])
+
+    def at(row, k):
+        return 1 + row * around + k % around
+    faces = [t for k in range(around) for t in ((0, at(0, k), at(0, k + 1)), (len(nodes) - 1, at(down - 2, k + 1), at(down - 2, k)))]
+    faces += [t for r in range(down - 2) for k in range(around)
+              for t in ((at(r, k), at(r + 1, k), at(r + 1, k + 1)), (at(r, k), at(r + 1, k + 1), at(r, k + 1)))]
+    surface = ClosedSurface3D(nodes, np.array(faces))
+    true = 4 * np.pi / 3 / surface.body_volume[0] - 1
+    assert elements.lacking_volume(surface.geometry, surface.triangle_body, surface.body_volume)[0] == pytest.approx(true, rel=0.2)
+
+
 def test_a_moving_body_is_warned_of_less_missing_volume_than_a_scattering_one():
     surface = ClosedSurface3D(*_drawn_cylinder(14, 2))
     with pytest.warns(UserWarning, match="radiated power at low frequencies by about twice as much"):
