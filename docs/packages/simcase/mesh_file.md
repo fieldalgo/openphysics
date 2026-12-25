@@ -135,7 +135,8 @@ Faces count as touching when they face each other and are nearer than a tenth of
 with 12 sides or more. A real gap smaller than that is refused too, and a larger one passes in silence.
 
 Two bodies that lie **inside each other**, such as a rod drawn through a block and not cut out, hold their material twice. They are always refused, also with `"unjoined":
-"intended"`. Cut one out of the other; Gmsh's `fragment` does that too.
+"intended"`. Cut one out of the other; Gmsh's `fragment` does that too. An overlap of less than a tenth of an edge counts as touching, so `"intended"` lets it
+through, and that thin layer is there twice.
 
 Not found: contact over a small part of a triangle, below about a hundredth; and anything within one body, such as a crack of double nodes that does not cut it in two, or a body that
 overlaps itself.
