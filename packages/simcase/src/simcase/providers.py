@@ -465,6 +465,9 @@ _BUILTIN_MANIFEST = {
               "ports": [_out("current_density", "current_density", "A/m^2", "element")]},
     "mhd3d": {"field": "flow", "engine": "galerkin", "process": "in_process",
               "ports": [_out("current_density", "current_density", "A/m^2", "element")]},
+    # the same section with its temperature: along the duct the bulk is what warms, so no temperature field is offered
+    "mhd_duct_heat2d": {"field": "heat", "engine": "galerkin", "process": "in_process",
+                        "ports": [_out("current_density", "current_density", "A/m^2", "element")]},
     # a lubricated contact: the pressure and the gap on its own grid
     "elastohydrodynamic_contact": {"field": "structure", "engine": "galerkin", "process": "in_process",
                                    "ports": [_out("pressure", "pressure", "Pa", "grid"), _out("gap", "gap", "m", "grid")]},

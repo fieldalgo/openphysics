@@ -394,6 +394,10 @@ EXAMPLES.update(tracing_electron_gap=TRACING_ELECTRON_GAP, tracing_proton_cyclot
                 tracing_settling_duct=TRACING_SETTLING_DUCT, tracing_glass_ball_rays=TRACING_GLASS_BALL_RAYS)
 from .mhd3d_examples import MHD_MAGNET_ENTRY3D, MHD_MAGNET_EXIT3D  # noqa: E402
 EXAMPLES.update(mhd_magnet_exit3d=MHD_MAGNET_EXIT3D, mhd_magnet_entry3d=MHD_MAGNET_ENTRY3D)
+from .mhd_duct_heat2d_examples import (MHD_DUCT_HEAT_ENTRY, MHD_DUCT_HEAT_SIDE_WALL,
+                                       MHD_DUCT_HEAT_UPWARD)
+EXAMPLES.update(mhd_duct_heat_side_wall=MHD_DUCT_HEAT_SIDE_WALL, mhd_duct_heat_entry=MHD_DUCT_HEAT_ENTRY,
+                mhd_duct_heat_upward=MHD_DUCT_HEAT_UPWARD)
 from .elastohydrodynamic_contact_examples import EHL_BALL_ON_RACE, EHL_ROLLER_ON_FLAT, EHL_SLIDING_ROLLERS
 EXAMPLES.update(ehl_ball_on_race=EHL_BALL_ON_RACE, ehl_roller_on_flat=EHL_ROLLER_ON_FLAT,
                 ehl_sliding_rollers=EHL_SLIDING_ROLLERS)

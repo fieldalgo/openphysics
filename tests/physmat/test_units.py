@@ -1217,9 +1217,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-EDGE-ORDER and I-MESH-CONDUCTOR-EDGES of em.driven3d (conductors inside the guide): 330, 224 and 46 until then.
     # W-LOW-MACH-SPEED, W-LOW-MACH-HYDROSTATIC, W-LOW-MACH-RANGE and I-RADIATION-LEFT-OUT of thermal.low_mach_buoyant2d:
     # 339, 232 and 46 until then.
-    assert len(codes) == 360
-    assert sum(1 for c in codes.values() if c["severity"] == "error") == 63
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 246
+    # E-MHD-CRITICAL-HEATING and the five W-MHD- warnings of thermal.mhd_duct2d (heat in a liquid-metal duct): 339, 61 and
+    # 232 until then.
+    assert len(codes) == 366
+    assert sum(1 for c in codes.values() if c["severity"] == "error") == 64
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 251
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 51
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
@@ -3337,7 +3339,7 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     assert units.quantity("harmonic_index").places == ("document", "api", "result")
     # galerkin.acoustics3d.solve_acoustic_sample_3d adds two areas: 939 and 1244 until then.
     # galerkin.duct_buoyancy adds axial_gravitational_acceleration: 941 and 1246 until then.
-    assert units.quantity("axial_gravitational_acceleration").places == ("api",)
+    assert units.quantity("axial_gravitational_acceleration").places == ("document", "api")  # thermal.mhd_duct2d
     # galerkin.fracture3d and galerkin.crack_growth add CRACK_GROWTH_MENUS (api), tearing_stress_intensity_factor (a
     # result) and an api place for load_factor: 889 and 1179 until then.
     assert units.quantity("load_factor").places == ("api", "result")
@@ -3370,6 +3372,9 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     assert units.quantity("initial_plastic_strain").places == ("api", "result")
     # simcase's thermal.low_mach_buoyant2d adds mass_per_depth (result, also with the role fill_): 988 and 1298 until then.
     assert units.quantity("mass_per_depth").places == units.quantity("fill_mass_per_depth").places == ("result",)
+    # simcase's thermal.mhd_duct2d documents take it, and inlet_temperature, too.
+    assert units.quantity("axial_gravitational_acceleration").places == ("document", "api")
+    assert units.quantity("inlet_temperature").places == ("document", "api")
     assert len(units._ENTRIES) == 989 and len(names) == 1300
 
 
