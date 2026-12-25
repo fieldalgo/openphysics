@@ -772,6 +772,7 @@ fn main() {
 fn limit_request(started: std::time::Instant, doc: &document::Document) {
     let text = doc.file_text_bytes();
     let limit_s = step::request_limit_s(text);
+    step::set_started(started);
     defeature::set_time_limit(started, limit_s);
     analytic::set_time_limit(started, limit_s);
     // a test's own limit on the samplings alone (tests/simcase/test_studio_cad_h_list.py), never set by Studio
