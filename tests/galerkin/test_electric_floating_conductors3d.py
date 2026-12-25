@@ -173,6 +173,55 @@ def test_a_field_that_does_not_settle_is_refused(monkeypatch):
         _solve(mesh, np.where((distance > 1) & (distance < 2), 1e-16, 1.))
 
 
+def _by_definition(tets, sigma, fixed):
+    """The node sets of the loose conductors, from what they are: for every conductivity, the bodies of the elements that have
+    it or better, without a terminal, and with everything outside that touches them poorer by the factor."""
+    out = set()
+    for least in np.unique(sigma):
+        left = [set(t) for t in tets[sigma >= least].tolist()]
+        while left:
+            body, grown = left.pop(), True
+            while grown:
+                grown = False
+                for other in [t for t in left if body & t]:
+                    body, grown = body | other, True
+                    left.remove(other)
+            outside = [value for t, value in zip(tets.tolist(), sigma) if body & set(t) and not body >= set(t)]
+            if not any(fixed[list(body)]) and max(outside) <= least/_floating_conductors.GAP:
+                out.add(tuple(sorted(body)))
+    return out
+
+
+def test_every_loose_conductor_is_found():
+    """Whatever conductivities there are elsewhere, and conductors in conductors."""
+    mesh = box_mesh(1., 1., 1., 8, 3, 3)
+    fixed = np.zeros(mesh.num_nodes, dtype=bool)
+    fixed[mesh.boundary["x0"]] = fixed[mesh.boundary["x1"]] = True
+    cell = (mesh.nodes[mesh.tets].mean(axis=1)*[8, 3, 3]).astype(int) @ [9, 3, 1]
+    counts = []
+    for seed in range(40):
+        rng = np.random.default_rng(seed)
+        sigma = 10.**np.where(rng.random(72) < .08, rng.uniform(-4, 0, 72), rng.choice([-9., -9., -8., -5.], 72))[cell]
+        got = {tuple(nodes.tolist()) for nodes in _floating_conductors._loose(mesh.tets, sigma, fixed)}
+        assert got == _by_definition(mesh.tets, sigma, fixed)
+        counts.append(len(got))
+    assert max(counts) > 1 and sum(counts) > 20
+
+
+def test_materials_elsewhere_do_not_hide_a_loose_conductor():
+    """Ten cells of the outer conductor of 1e5 to 3e-14 S/m leave no gap in the list of conductivities."""
+    mesh, distance = _cells(7)
+    cell = np.floor(mesh.nodes[mesh.tets].mean(axis=1)*7).astype(int)
+    sigma = np.where((distance == 3) | (distance == 0), 6e7, 1e-15)
+    for number, value in enumerate([1e5, 3e2, 5., 1e-2, 1e-4, 1e-6, 1e-8, 1e-10, 1e-12, 3e-14]):
+        sigma[np.all(cell == [number % 7, 0, number//7], axis=1)] = value
+    result, shell, core = _solve(mesh, sigma), (distance > 0) & (distance < 3), np.unique(mesh.tets[distance == 0])
+    stages = Stages(mesh)
+    touching = np.intersect1d(np.unique(mesh.tets[shell]), np.unique(mesh.tets[distance == 3]))
+    around = stages.solve(shell, touching, result.electric_potential[touching], tied=core)
+    _close(result.electric_field[shell], stages.field(shell, around), 1e-9)
+
+
 def test_the_parts_whose_fields_are_judged_apart():
     """One for each material, also beside one that is little better, and for each of two bodies of one material."""
     mesh = box_mesh(1., 1., 1., 5, 2, 2)
