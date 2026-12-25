@@ -18,6 +18,10 @@ from simcase.results_common import log_header
 
 EXAMPLES = {path.stem: json.loads(path.read_text(encoding="utf-8"))
             for path in sorted((Path(__file__).resolve().parents[2] / "examples" / "simcase").glob("*.json"))}
+# flow.compressible2d ships with a single study only: the same march with its end among study times
+EXAMPLES["compressible_transient"] = wedge = copy.deepcopy(EXAMPLES["compressible_wedge_oblique_shock"])
+(_end, _unit), = [entry.pop("end_time").split() for entry in wedge["physics"].values()]
+wedge["study"] = {"type": "transient", "time": {"unit": _unit, "values": [0, float(_end)/2, float(_end)]}}
 NAME = "transient_channel_startup"
 #: steps of a kind whose example needs one time per value of a list, the end of a source among its times, or whole rotor pitches
 STEPS = {"thermal.phase_change2d": 800, "mechanics.transient_thermoelastic3d": 180, "thermoelectric.transient3d": 140,
