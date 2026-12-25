@@ -32,6 +32,9 @@ copper sphere (a = 100 mm) rotating about z at 0.686 rad/s in a uniform 1 mT fie
 δ = √(2/(μ0σΩ)), inside flux walls 3a from its centre. The sphere needs `meshloom`, the 3D mesher that is built from
 source ([which shapes need it](../../capabilities.md#3d-shapes-that-need-meshloom)); the plate's `layers` component
 does not.
+[`moving_conductor3d_falling_magnet.json`](../../../examples/simcase/moving_conductor3d_falling_magnet.json) is a
+magnet falling through a copper pipe, seen from the magnet; it also needs `meshloom`, and its validation is
+[below](#a-magnet-falling-through-a-copper-pipe).
 
 ## Keys
 
@@ -181,6 +184,73 @@ Seven faults were injected into the kind (K10):
 
 The new tests run in 57 s by default (one thread); three that repeat a mesh are marked slow.
 
+### A magnet falling through a copper pipe
+
+[`moving_conductor3d_falling_magnet.json`](../../../examples/simcase/moving_conductor3d_falling_magnet.json) is the
+classroom demonstration of Lenz's law, as measured by Y. Levin, F. L. da Silveira and F. B. Rizzato
+(*Am. J. Phys.* 74, 815 (2006), DOI 10.1119/1.2203645): an NdFeB magnet (r = d = 6.35 mm, 6 g; n = 1, 2 or 3 stuck
+together) falls through a copper pipe (inner radius 7.85 mm, wall 1.9 mm, 1.7 m long, 1.75e-8 Ω m) at 7.4, 6.4 and
+7.2 cm/s. At that terminal speed the drag equals the weight, so the predicted speed is v_pred = v · n m g / F(v).
+
+- **The model.** In the magnet's frame the pipe translates along its axis at the measured speed. This kind takes no
+  permanent magnet, so the magnet is a solenoid of the same moment: a winding from 0.9 to 1.1 r carrying the N I of
+  a uniformly magnetized cylinder with the measured face field (393, 501 and 516 mT). The box is ±16 mm across and
+  ±45 mm along, all faces natural, with `mesh.cylinder_rings: aligned`, 1.6 mm cells in the pipe and 0.8 mm in the
+  winding: 171,407 tetrahedra and 203,295 edges for n = 1.
+- **The cost.** One solve took 9 to 13 minutes and 8.7 GB (Linux, one thread). That is above Studio's 170,000-edge
+  bound, so it runs from Python or the command line only. A mesh with the pipe at 1.13 mm did not fit in 15 GB.
+- **The fall in time.** The kind solves steady motion only.
+  [`moving_conductor3d_falling_magnet_fall.py`](../../../examples/simcase/moving_conductor3d_falling_magnet_fall.py)
+  integrates n m z'' = n m g − F(z') from rest to the pipe's end, with F the kind's drag at 0.25, 0.5, 1 and 2 times
+  the measured speed. That holds while the wall's L/R time, 0.54 ms, is short against the 6–7 ms in which the speed
+  settles.
+
+**The drag is 3–7 % above a closed form, and the measured speeds are missed by 21, 14 and 6 %. The documents gave
+no warning in any of these runs.** Most of the speed's miss is the uniformly magnetized model itself (its own closed
+form misses by 19, 10 and −1 %). Most of the drag's excess comes from the box's side faces, 6 mm outside the pipe.
+The checks were registered before the runs:
+
+| n | \|F_z\| at v (N) | v_pred (cm/s) | measured | M3: v_pred − v (gate 15 %) | F/v (N s/m) | closed form | M8: kind − closed form (gate 5 %) |
+|---|---|---|---|---|---|---|---|
+| 1 | 0.074926 | 5.813 | 7.4 | **−21.4 %** | 1.01252 | 0.97895 | +3.4 % |
+| 2 | 0.137514 | 5.479 | 6.4 | −14.4 % | 2.14866 | 2.04039 | **+5.3 %** |
+| 3 | 0.187311 | 6.788 | 7.2 | −5.7 % | 2.60154 | 2.43097 | **+7.0 %** |
+
+| Check | Gate | Measured | Verdict |
+|---|---|---|---|
+| M1: the field in the pipe wall, by face flux, against the uniformly magnetized cylinder's closed form (n = 1, at rest) | ≤ 3e-2 | 3.97 % (r faces), 7.79 % (z faces) | **registered, not met** |
+| M2: the drag on three meshes, decreasing, the last two within 2e-2 | as stated | 0.0743102 N (2.26 mm in the pipe), 0.0749263 N (1.6 mm), +0.83 %; 1.13 mm did not fit in memory | **registered, not decidable** |
+| M3: v_pred against the measured speed, n = 1, 2, 3 | each ≤ 15 % | −21.4, −14.4, −5.7 % | **registered, not met** (n = 1) |
+| M4: against the paper's own model | reported | −20.4, −5.5, −1.6 % | reported |
+| M5: F(2v)/F(v) − 2 | ≤ 1e-3 | −7.2e-5 | met |
+| M6: v_pred(2)/v_pred(1) against the measured 0.865 | ≤ 10 % | 0.942, +9.0 % | met, through an error (below) |
+| M7: the integrated fall with the linear drag F(v)/v, against the exact solution | ≤ 1e-6 | 1e-10 | met |
+| M8: F/v against the closed form σ∫B_r² dV over the wall (the free magnet) | each ≤ 5 % | +3.4, +5.3, +7.0 % | **registered, not met** (n = 2, 3) |
+
+The predicted fall times (reported, not judged) are 29.25, 31.03 and 25.05 s against the measured 22.9, 26.7 and
+23.7 s.
+
+- **What the met checks show.** Little about the kind. M5 is linearity at a Péclet number of 0.006, which the
+  equations have almost by construction. M7 judges the time integration, not the drag. M6 is met only through the
+  box's error: the free magnet's closed form gives v(2)/v(1) = 0.9596, +10.9 %, outside the gate. It is not support
+  for the model or the kind.
+- **Where the drag's excess comes from (*post hoc*, an estimate without a mesh).** The field of the magnet and of the
+  winding inside a round cylinder with H_t = 0 at R = 17.26 mm (the ±16 mm square's conformal radius, so
+  approximate), against the free magnet: the winding alone adds +1.4, +0.75 and +0.55 % of drag; the winding with the
+  natural sides +5.3, +6.7 and +8.2 %. That gives the growth with n. The remainder, −1.2 to −1.9 %, is about the size
+  of a mesh error. The same estimate puts M1's z-face miss mostly on the box too (8.6 % off, against 7.8 %
+  measured).
+- **Where the speed's miss comes from (*post hoc*).** The closed form alone gives n m g/(F/v) = 6.01, 5.77 and
+  7.26 cm/s, −18.8, −9.9 and +0.9 % against the measurement. The magnetization is taken from one probe reading on the
+  face, and the copper's conductivity is nominal. With a 0.5 mm probe offset the predicted speed moves by −14 to
+  −15 %; with 90–100 % IACS copper, by −1.5 to +9.5 %.
+
+`tests/simcase/test_em_moving_conductor3d_falling_magnet.py` recomputes M5 and M7 from the stored drags
+(`tests/simcase/moving_conductor3d_falling_magnet_record.json`). M7 has a control: an exact solution with the drag
+1e-5 off must break its gate. The tests also check the fall times with the fall script, that the page's M6 ratio is
+the record's, and that the example validates and meshes to the recorded 203,295 edges. Together they take about
+17 s. They solve nothing: run the example from the command line for that (9 minutes, 8.7 GB).
+
 ## Limitations
 
 - Steady motion only: no time-harmonic or transient motion; DC coils or a uniform applied field, one at a time; no
@@ -210,4 +280,7 @@ The new tests run in 57 s by default (one thread); three that repeat a mesh are 
 - **Forces, torques and losses are those of the meshed bodies.** A model of half a body cut on a symmetry plane
   reports the half's force, torque and loss (the output says so); double them yourself, and only when the field and
   the motion are symmetric about that plane.
+- **Close side faces add drag, without a warning.** A natural face is n × H = 0, which pulls the field's lines out
+  to it. In the falling magnet, side faces 6 mm outside the pipe give an estimated +4 to +8 % of drag
+  ([above](#a-magnet-falling-through-a-copper-pipe)). Put the box's faces several body sizes away, with coarse air.
 - Studio runs this kind on at most 170,000 edges and edits none of its keys ([Studio](studio_3d.md#moving-conductors)).
