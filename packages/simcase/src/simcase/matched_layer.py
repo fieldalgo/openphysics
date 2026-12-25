@@ -90,6 +90,19 @@ def sizes(comp, order: int) -> dict:
     return {PREFIX + side: max(t // ELEMENTS[order], 1) for side, t in (comp.matched_layer or {}).items()}
 
 
+def thin_words(comp, order: int, element_size: int | None) -> str:
+    """What a matched layer adds to a refused element count, and what to change; "" where no layer makes the elements smaller
+    than ``element_size`` (pm)."""
+    from .conductor_edges import length
+    found = sizes(comp, order)
+    if not found or element_size is None or min(found.values()) >= element_size:
+        return ""
+    region = min(found, key=found.get)
+    side = region[len(PREFIX):]
+    return (f" The matched layer on {side} is {length(comp, comp.matched_layer[side])} thick and takes {ELEMENTS[order]} elements "
+            f"through it, so they are {length(comp, found[region])} there: make the layer thicker")
+
+
 def check(comp, cx, data, path: str, open_faces: dict, vacuum) -> None:
     """Refuse what the layer cannot take: a material but vacuum (``vacuum(name)``), a port or absorbing face in it
     (``open_faces``: {document path: (name, faces)}), and a conductor's face across its own direction."""
