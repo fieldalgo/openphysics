@@ -123,7 +123,7 @@ wavenumber kₙ along the duct (1 − c)/(1 + c) comes back, c = kₙ/k, on any 
 - It takes the pressure on the end apart into the section's own shapes, so a small share counts by what it does: 1 % of the squared pressure in a shape 1.02 times above its cut-on is a returning wave of 20 %.
 - **An end too near a step or a source** is reported with a text of its own: a near field that does not travel reaches it, and at least half of that comes back.
 - A face counts as such an end when its impedance is within 5 % of ρc of the gas before it. If it is a real surface with this impedance, nothing is wrong: `accept` it.
-- Remedies: a `PMLBox` in place of the end, a frequency below the cut-on, or a longer duct for the near field.
+- Remedies: a [duct port](acoustic_ports.md) in place of the end, which takes in every shape; a `PMLBox`, a frequency below the cut-on, or a longer duct for the near field.
 - Judged are flat faces, as ends of ducts with rigid sides. The sides of a box count one by one, also under one name. One warning speaks of the worst and names the others.
 - **Before open space** the impedance ρc is a rough stand-in: for a small piston in a floor with five such sides around it the pressure was off by 38 to 63 % where the warning said 15 to 29 %. Use a `PMLBox`.
 - Above 150 travelling shapes the number is a lower bound, and the text says so.
