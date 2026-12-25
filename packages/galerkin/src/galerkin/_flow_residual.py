@@ -11,6 +11,8 @@ viscosity is small next to the domain size, the continuity scale then hides the 
 stop depends on the choice of units.
 """
 
+import warnings
+
 import numpy as np
 
 from ._saddle_point import refusal
@@ -50,21 +52,37 @@ def imbalance(total, residual, free, terms, scale):
     return size/max(largest, np.finfo(float).tiny)
 
 
+class OpenBalanceWarning(UserWarning):
+    """The momentum balance of the whole fluid stayed open by more than 1e-10 of its largest term in some time steps."""
+
+
+def warn_open(left):
+    """Warn once when the balances ``left`` of a run's time steps are not all closed to ``BALANCE``."""
+    open_ = [k for k, value in enumerate(left, start=1) if value > BALANCE]
+    if open_:
+        warnings.warn(f"the momentum balance of the whole fluid stays open by up to {max(left):.1e} of its largest term, in {len(open_)} of "
+                      f"{len(left)} time steps (first step {open_[0]}): one Newton solve more did not close it. Every step met the "
+                      "solver's own convergence test, but the forces on the fluid do not add up closer than this", OpenBalanceWarning, stacklevel=4)
+
+
 def balanced(state, newton, converged, imbalance, again):
-    """``(state, solves)``: the converged ``state`` of a time step, or that of one Newton solve more, and the solves taken.
+    """``(state, solves, left)``: the converged ``state`` of a time step, or that of one Newton solve more, the solves taken
+    and the imbalance of that state.
 
     The stop bounds each row of the residual. The balance of the whole fluid adds the rows up, so it can stay open by more
     than ``BALANCE``: then, if ``again``, ``newton(state)`` is taken once more, and kept if it is ``converged`` too and closes
     the balance better. ``imbalance()`` is that of the state whose residual was formed last."""
     left = imbalance()
     if left <= BALANCE or not again:
-        return state, 0
+        return state, 0, left
+    closer = left
     try:
         further = newton(state)
-        better = imbalance() < left and converged(further)
+        closer = imbalance()
+        better = closer < left and converged(further)
     except (ValueError, RuntimeError, MemoryError):                 # the state at hand has converged
         better = False
-    return (further if better else state), 1
+    return (further, 1, closer) if better else (state, 1, left)
 
 
 class Settled:
