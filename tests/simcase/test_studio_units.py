@@ -63,7 +63,7 @@ HEADLESS = {"electric.steady2d", "joule.steady2d", "joule.temperature2d", "mecha
             # the large-displacement frame and shell kinds are documents for the command line and the API (Studio later)
             "mechanics.frame_large_displacement3d", "mechanics.shell_large_displacement3d",
             "thermal.conjugate2d", "thermal.conjugate3d",
-            "thermal.buoyant2d", "thermal.transient_buoyant2d",
+            "thermal.buoyant2d", "thermal.transient_buoyant2d", "thermal.low_mach_buoyant2d",
 "mechanics.prestressed_modes3d",
 "em.charged_particles3d", "flow.particles3d", "em.rays3d",
 "mechanics.rotating_modes3d", "mechanics.cyclic_modes3d", "mechanics.cyclic_elasticity3d",

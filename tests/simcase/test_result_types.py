@@ -109,6 +109,7 @@ DOCUMENTS = {
          / "electrochemistry_secondary_cell.json").read_text(encoding="utf-8")),
     "thermal.conjugate2d": lambda: examples.EXAMPLES["conjugate_chip_channel"],
     "thermal.buoyant2d": lambda: examples.EXAMPLES["buoyant_cavity"],
+    "thermal.low_mach_buoyant2d": lambda: examples.EXAMPLES["low_mach_hot_wall_gap"],
     "thermal.transient_buoyant2d": lambda: examples.EXAMPLES["transient_buoyant_cavity"],
     "thermal.state_space3d": lambda: examples.EXAMPLES["state_space_chip_plate"],
     "mechanics.state_space3d": lambda: examples.EXAMPLES["state_space_arm"],
