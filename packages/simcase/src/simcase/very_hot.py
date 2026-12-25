@@ -28,7 +28,8 @@ def _given(tree, inside=False):
 
 def _temperature(result):
     """The result's temperatures (K), of every node and time, or None: each family of results keeps them in its own place."""
-    for holder in (result, getattr(result, "solved", None)):
+    # the solution first: a saved field of the result itself counts as read by whoever keeps the run (Studio reads each once)
+    for holder in (getattr(result, "solution", None), result, getattr(result, "solved", None)):
         found = getattr(holder, "temperature", None)
         if found is not None:
             return np.asarray(found, dtype=float)
