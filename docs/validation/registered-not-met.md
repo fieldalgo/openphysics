@@ -1731,6 +1731,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "because the judging cases hold too few small errors that the references resolve"
   - **Next action:** "C1 is implemented post hoc"
   - **Impact:** Lithium-ion cell, porous-electrode (P2D) model: not established: "By the registered selection rule no candidate is chosen"
+- **Item** ([Radial estimate](../packages/galerkin/lithium_ion.md#radial-estimate)): C1: R1 0.89–0.95 on 16 judgements (met); it warns on all four cases, every one above 1 mV, with 0.82–0.92 of the true voltage error; R2a and R2c admit no held-out case at the 0.02 mV bound (not decidable; post hoc, at 0.2 mV, H1 and H2 are admitted and met); no case lies below 0.5 mV. C2: R1 0.39–1.23, 6 of 16 outside (**registered, not met**), and it warns on H4 only.
+  - **Cause:** "C2 underestimates the early surface error, which falls like 1/n_r there"
+  - **Next action:** not documented
+  - **Impact:** Lithium-ion cell, porous-electrode (P2D) model: not established: "R1 0.39–1.23, 6 of 16 outside"
 - **Item** ([Radial estimate](../packages/galerkin/lithium_ion.md#radial-estimate)): Injection: (r8) C3' with h = R; Registered check: R2b; Caught: false warnings on Q10 and Q11 (12.6 and 6.0 mV); R2b itself not met, as above
   - **Cause:** "R2b itself not met, as above"
   - **Next action:** not documented
