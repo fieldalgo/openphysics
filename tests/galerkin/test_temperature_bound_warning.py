@@ -409,8 +409,9 @@ def test_w3_is_not_judged_on_a_face_at_its_ambient(n, end):
 @pytest.mark.parametrize("n, end", [(4, 5e5), (6, 2e5)])
 def test_injection_1_no_tolerance_is_caught_where_rounding_falls_below_the_ambient(monkeypatch, n, end):
     # Injection 1 with a case of real rounding (added after the run): the cooled cube ends some 1e-12 K below its
-    # ambient. With the shipped tolerance the record holds no excursion; with a zero tolerance it does. Since
-    # amendment 7 the warning speaks only above 1e-4 of the range, so neither warns.
+    # ambient. Registered as caught by a warning (B2); since amendment 7 the warning speaks only above 1e-4 of the
+    # range, so with a zero tolerance no warning fires: registered, not met. Post hoc, and only that: the record
+    # holds no excursion with the shipped tolerance and one with a zero tolerance.
     result, found = _copper_cube(n, end)
     assert float(np.min(np.asarray(result.temperature))) < 293.15 and result.temperature_bounds["excess"] == 0.0
     monkeypatch.setattr(tb, "RANGE_TOLERANCE", 0.0)
