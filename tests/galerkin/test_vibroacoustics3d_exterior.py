@@ -37,7 +37,7 @@ def _run(mesh, solid, fluid, ka, **loads):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", UserWarning)                                    # coarse meshes on purpose
         return solve_vibroacoustic_exterior_3d(mesh, frequency=setup.hertz(np.asarray(ka), fluid), **solid, **fluid,
-                                               **loads)
+                                               **{"check_mesh": False, **loads})
 
 
 # -- the closed forms themselves --------------------------------------------------------------------------------------
@@ -299,12 +299,95 @@ def test_a_mesh_too_coarse_for_the_shear_wavelength_of_the_solid_warns():
     text = [t for t in _block_warnings((4, 3, 1), youngs=1e7) if solid in t]
     assert len(text) == 1 and "0.473 m, is over 1/3" in text[0] and "0.185 m at 300 Hz" in text[0]
     # 3.2 m at 3 GPa: 6.8 edges per wavelength, enough for both orders; 3.9 at 1 GPa for the quadratic one only
-    assert not _block_warnings((4, 3, 1)) and not _block_warnings((4, 3, 1), quadratic=False)
+    assert not [t for q in (True, False) for t in _block_warnings((4, 3, 1), quadratic=q) if solid in t]
     assert not [t for t in _block_warnings((4, 3, 1), youngs=1e9) if solid in t]
     text = [t for t in _block_warnings((4, 3, 1), youngs=1e9, quadratic=False) if solid in t]
     assert len(text) == 1 and "over 1/6" in text[0] and "linear tetrahedra" in text[0]
     text = [t for t in _block_warnings((4, 3, 1), frequency=[300.0, 900.0, 600.0]) if solid in t]
     assert len(text) == 1 and "at 900 Hz" in text[0]                               # the highest frequency decides
+
+
+def _block(cells, **more):
+    return solve_vibroacoustic_exterior_3d(
+        QuadraticMesh3D.from_mesh(box_mesh(1.0, 0.8, 0.3, *cells)), mass_density=1200.0, youngs_modulus=3e9, poisson_ratio=0.35,
+        fluid_mass_density=1000.0, speed_of_sound=1500.0, traction={"z0": (0.0, 0.0, 100.0)},
+        stiffness_proportional_damping_coefficient=1.0 / (3000.0 * np.pi), **more)
+
+
+def test_a_mesh_that_moves_a_resonance_warns_and_the_answer_stays():
+    """The documented block near its bending resonance in water: 4 x 3 x 1 cells are far off at 300 Hz and right at 100 Hz."""
+    about = "too coarse for this response"
+    text = [t for t in _block_warnings((4, 3, 1)) if about in t]
+    assert len(text) == 1 and "at 300 Hz" in text[0]
+    near = float(re.search(r"A resonance lies near (\S+) Hz", text[0]).group(1))
+    assert near == pytest.approx(263.0, rel=0.02)                    # the next one, at 355 Hz, is as far on the other side
+    assert not _block_warnings((4, 3, 1), frequency=[50.0, 100.0])
+    text = _block_warnings((4, 3, 1), frequency=list(np.linspace(40.0, 300.0, 12)))               # more than it checks
+    assert len(text) == 1 and "at 300 Hz, the worst of" in text[0] and "among 8 checked" in text[0]
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        plain = _block((4, 3, 1), frequency=300.0, check_mesh=False)
+    with pytest.warns(UserWarning, match=about):
+        checked = _block((4, 3, 1), frequency=300.0)
+    assert np.array_equal(plain.displacement, checked.displacement)
+    assert np.array_equal(plain.radiated_power, checked.radiated_power)
+
+
+def test_the_estimate_of_the_mesh_error_follows_a_finer_mesh(monkeypatch):
+    """The estimated change against the change that a mesh three times finer makes, at 200 Hz."""
+    found = {}
+    inner = module._mesh_changes
+
+    def watched(*args):
+        found["changes"] = inner(*args)
+        return found["changes"]
+    monkeypatch.setattr(module, "_mesh_changes", watched)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", UserWarning)
+        coarse = _block((4, 3, 1), frequency=200.0)
+        fine = _block((12, 9, 3), frequency=200.0, check_mesh=False)
+    _, motion, power, _nearest = found["changes"]
+
+    def largest(result):
+        return np.sqrt(np.max(np.sum(np.abs(result.displacement[0]) ** 2, axis=1)))
+    true = abs(largest(fine) / largest(coarse) - 1.0), abs(fine.radiated_power[0] / coarse.radiated_power[0] - 1.0)
+    assert 0.4 < max(motion[0], power[0]) / max(true) < 2.5, (motion, power, true)
+
+
+def test_the_warning_names_the_nearest_resonance():
+    """Without the fluid's force the resonances are the solid's own."""
+    from galerkin.structural_modes3d import solve_structural_modes_3d
+    mesh = QuadraticMesh3D.from_mesh(box_mesh(1.0, 0.8, 0.3, 4, 3, 1))
+    held = {(int(n), c): 0.0 for n in np.flatnonzero(np.asarray(mesh.nodes)[:, 0] == 0.0) for c in range(3)}
+    solid = dict(mass_density=1200.0, youngs_modulus=3e9, poisson_ratio=0.35, prescribed_displacement=held)
+    for own in np.asarray(solve_structural_modes_3d(mesh, **solid, mode_count=3).frequency):
+        with pytest.warns(UserWarning, match="A resonance lies near") as caught:
+            solve_vibroacoustic_exterior_3d(
+                mesh, **solid, frequency=1.01 * own, fluid_mass_density=1000.0, speed_of_sound=1500.0,
+                traction={"z0": (30.0, 20.0, 100.0)}, fluid_loading=False, stiffness_proportional_damping_coefficient=1e-6)
+        text = next(str(w.message) for w in caught if "A resonance" in str(w.message))
+        assert float(re.search(r"lies near (\S+) Hz", text).group(1)) == pytest.approx(own, rel=2e-3) and "below" in text
+
+
+def test_the_parts_of_the_mesh_error():
+    """An even strain leaves no error of the solid, and the split triangles share out each triangle's mean motion."""
+    from galerkin._vibroacoustic_mesh_error import MeshError
+    linear = box_mesh(1.0, 0.8, 0.3, 3, 2, 1)
+    for mesh in (linear, QuadraticMesh3D.from_mesh(linear)):
+        solid = module._Solid(mesh, 1200.0, 3e9, 0.35, None)
+        error = MeshError(solid, True)
+        x = np.asarray(mesh.nodes)
+        even = (x @ np.array([[1.0, 2.0, 0.5], [0.3, -1.0, 0.7], [0.2, 0.4, 1.5]])).ravel() * (1.0 + 2.0j)
+        force = np.abs(solid.stiffness @ even).max()
+        assert np.abs(error.stiffness_force(even)).max() <= 1e-12 * force
+        bent = np.column_stack([x[:, 0] * x[:, 2], 0.0 * x[:, 0], -0.5 * x[:, 0] ** 2]).ravel() + 0j
+        work = np.vdot(bent, error.stiffness_force(bent)).real / np.vdot(bent, solid.stiffness @ bent).real
+        assert 0.0 < work < 0.5
+        motion = np.random.default_rng(3).standard_normal(3 * len(x))
+        area, own = error.surface.geometry.area, solid.surface.geometry.area
+        parts = (area * (error.normal @ motion)).reshape(-1, 4).sum(axis=1)
+        assert np.allclose(parts, own * (solid.normal @ motion), rtol=0, atol=1e-14)
+        assert MeshError(solid, False).surface is solid.surface
 
 
 def test_the_solid_wavelength_is_that_of_each_region():
