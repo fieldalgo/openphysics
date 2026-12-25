@@ -3035,7 +3035,7 @@ def _solve_finite(doc, mesh, route, built, t_mesh, verbose):
             doc, result, path)
     elif kwargs["mean_dilatation"]:
         result.softness = _note_soft_cells(doc, solid, quadratic, path)
-    result.step_error = _note_finite_steps(doc, solid, finer, path, kwargs["load_factors"])
+    result.step_error = _note_finite_steps(doc, solid, finer, path, kwargs["load_factors"], asked=bool(p.get("load_step_check")))
     _note_bifurcation(doc, solid, path)
     ep = np.asarray(solid.equivalent_plastic_strain, dtype=float)
     printed = [doc.summary(),
@@ -3189,11 +3189,11 @@ def halved_steps(load_factor) -> list:
     return np.column_stack([(ends[:-1] + ends[1:])/2, ends[1:]]).ravel().tolist()
 
 
-def _note_finite_steps(doc, solid, finer, path, given):
+def _note_finite_steps(doc, solid, finer, path, given, asked=False):
     """``W-LOAD-STEPS`` of a finite-strain path: from the largest rotation of a yielding point within a step (given: the load
     factors asked for, which tell whether increments were halved) or, with finer, the same path with every step halved, from the
-    change of the displacements and the reactions at its end. finer is None without ``load_step_check`` and False when it could
-    not be solved. Returns the summary's ``load_step_error``, None when there is nothing to say."""
+    change of the displacements and the reactions at its end. finer is None without ``load_step_check``, or when it
+    was asked for (asked) and the path stopped, and False when it could not be solved. Returns the summary's ``load_step_error``, None when there is nothing to say."""
     from galerkin.finite_strain_plasticity3d import STEP_ROTATION, rotation_limit
     turns = np.asarray(solid.step_rotation_history, dtype=float)
     k = int(np.argmax(turns))
@@ -3207,8 +3207,9 @@ def _note_finite_steps(doc, solid, finer, path, given):
     if finer is None:
         if not turned:
             return None
-        message = (f"the path may have too few load factors: {step}, and {often}. Set load_step_check: true, which solves again with "
-                   "every step halved, or give twice as many and compare")
+        advice = ("load_step_check does not judge a path that stopped; give twice as many up to there and compare" if asked else
+                  "Set load_step_check: true, which solves again with every step halved, or give twice as many and compare")
+        message = f"the path may have too few load factors: {step}, and {often}. {advice}"
     elif finer is False:
         message = ("whether the path has enough load factors could not be checked: it could not be solved again with every step halved, "
                    "as beside a limit load. Double them and compare")
