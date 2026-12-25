@@ -7540,6 +7540,28 @@
    "qualifiers": {"role": ["initial"], "statistic": ["mean"]},
    "description": {"en": "Damage variable: 0 intact, 1 fully broken (a cohesive interface's separation, or the damage field of a phase-field crack).", "ko": "손상 변수: 0은 손상 없음, 1은 완전 파괴(응집 계면의 분리, 또는 상장 균열의 손상장)."}
   },
+  "damage_history": {
+   "dimension": {},
+   "unit": "1",
+   "menu": ["1"],
+   "kind": "fraction",
+   "rank": ["scalar"],
+   "domain": {"min": "0", "max": "1"},
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Damage at every saved step of a load path, first axis the steps.", "ko": "하중 경로에서 저장한 단계마다의 손상, 첫 축이 단계."}
+  },
+  "displacement_history": {
+   "dimension": {"L": 1},
+   "unit": "m",
+   "menu": ["m"],
+   "kind": "ordinary",
+   "rank": ["vector"],
+   "domain": null,
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Displacement at every saved step of a load path, first axis the steps.", "ko": "하중 경로에서 저장한 단계마다의 변위, 첫 축이 단계."}
+  },
   "interface_separation": {
    "dimension": {"L": 1},
    "unit": "m",
