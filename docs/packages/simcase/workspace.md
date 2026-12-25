@@ -474,7 +474,10 @@ part (an enclosure), a line recommends second order there. At second order the l
 *Second order brings a part's temperature much nearer where air or another poor conductor surrounds it; on a part alone it
 changes little. It does not keep every temperature within its bounds: on a coarse convection face some may still fall below
 the ambient, and a finer mesh on those faces is the remedy. It takes several times the time of first order.* **Estimate size**
-then estimates the run at that order and adds its edge nodes, which the ten-node elements add to the vertices. A run made at second order says *second order* in
+then estimates the run at that order and adds its edge nodes, which the ten-node elements add to the vertices. Before meshing,
+Studio estimates a second-order heat run's memory from 1.2 times the counted tetrahedra, so a model within the element limit
+is not refused for memory at the default 8 GB. Once meshed, the memory is checked on the mesh itself: a model in an air box
+can mesh up to about 2.7 times its count, so under a smaller memory limit a run can still be refused after meshing. A run made at second order says *second order* in
 its line, keeps its order when it is recomputed, and is current only while the panel shows that order. Its record keeps the
 first order mesh, with every node's temperature, the vertices first; the field shown is the vertices'. A run whose iteration
 is not accepted and whose factorization would pass the memory limit is refused: *The heat system of … second-order unknowns
