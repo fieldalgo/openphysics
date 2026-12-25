@@ -316,8 +316,10 @@ factored, before any AMG rescue; anything else lets the run go on from where it 
 same bits as without the question. It is never asked where the system is factored at once (at most 10,000 free
 unknowns, a reach over 3.5, a spring interface), where that run converges or stops first, or with
 `direct_fallback=False`; it is for a `Mesh3D` only. `solver_path` then reads the diagonal, the iterations up to the
-pause and a factorization. Studio's first-order CAD structures solved once take it to decide by a count of the
-factorization whether factoring is cheaper ([CAD document version 16 section 25](../simcase/cad_document_v16.md)).
+pause and a factorization. `solve_thermoelasticity_3d` and `ThermoelasticOperator3D` take the same question
+([3D thermoelasticity](thermoelasticity3d.md)). Studio's first-order CAD structures, with a temperature or without,
+take it to decide by a count of the factorization whether factoring is cheaper
+([CAD document version 16 section 25](../simcase/cad_document_v16.md)).
 
 ### Which path a solve took (`solver_path`)
 

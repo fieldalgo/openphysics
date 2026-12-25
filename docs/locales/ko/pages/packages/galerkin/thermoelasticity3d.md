@@ -41,6 +41,14 @@ linear_expansion_coefficient=..., thermal_strain=None)`를 부릅니다. 각 호
 이후 호출에 다시 씁니다. 풀이 사이에 온도나 열 변형률만 바뀔 때 쓰십시오. 탄성계수, 푸아송비, 지지 조건,
 하중이 바뀌면 새 연산자가 필요합니다.
 
+`first_pause=(iterations, decide)`는 `solve_elasticity_3d`의 질문
+([3D 탄성](elasticity3d.md#정해진-반복에서-한-번-묻기-first_pause))이며, `Mesh3D`에서
+`solve_thermoelasticity_3d`와 `ThermoelasticOperator3D`도 받습니다. 첫 켤레기울기 반복이 그 횟수에 이르면
+`decide(norms, target)`를 한 번 묻습니다. `True`이면 AMG로 다시 풀기 전에 거기서 계를 인수분해하고, 그 밖의
+답이면 묻지 않았을 때와 같은 반복 횟수와 비트로 계속합니다. 연산자는 반복 풀이하는 호출마다 묻습니다.
+`True`로 답한 호출은 연산자가 간직한 인수분해(처음 그렇게 답했을 때나 처음 필요해진 호출에서 만든 것)를 쓰고,
+답은 다음 호출로 넘어가지 않습니다.
+
 결과는 미터 단위 변위 `(N, 3)`와 요소별 전체 변형률·응력 `(T, 3, 3)`을
 담습니다. 두 텐서는 대칭이며 물리 전단변형률과 인장 양수의 Pa 응력을
 사용합니다. 지지점 반력의 단위는 N입니다.
