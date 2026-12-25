@@ -19,6 +19,9 @@ after meshing, before any solve (``E-CONTRACT``, naming the port): a port that i
 perpendicular to an axis, a square port, a port or absorbing face touching a non-vacuum region, and a
 frequency outside the single-mode band of a port (both cutoffs printed). The solver's own checks make
 these refusals; the kind names the boundary they concern.
+
+``pml.pml_thickness`` puts a perfectly matched layer inside sides of the domain (``matched_layer``). Such a run solves again
+with a stronger layer and reports the largest change of the scattering matrix, ``layer_return``: how much came back.
 """
 
 from __future__ import annotations
@@ -26,12 +29,13 @@ from __future__ import annotations
 import copy
 import re
 import time
+import warnings
 from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
 
-from . import conductor_edges, results_common
+from . import conductor_edges, matched_layer, results_common
 from .diagnostics import DocumentError
 from .registry import PhysicsKind, register
 from .schema import Document
@@ -85,6 +89,10 @@ def driven_slots():
            {"pattern": f"{p}.ports[]", "kind": "string"},
            {"pattern": f"{p}.absorbing", "kind": "structural", "forms": ["LIST"]},
            {"pattern": f"{p}.absorbing[]", "kind": "string"},
+           {"pattern": f"{p}.pml", "kind": "structural", "forms": ["OBJECT"]},
+           {"pattern": f"{p}.pml.pml_thickness", "kind": "structural", "forms": ["OBJECT"], "required": True},
+           *({"pattern": f"{p}.pml.pml_thickness.{side}", "kind": "quantity", "quantity": "pml_thickness",
+              "forms": ["QS", "AV"]} for side in matched_layer.SIDES),
            {"pattern": conductor_edges.KEY, "kind": "quantity", "quantity": "element_size", "forms": ["QS", "AV"]}]
     results = {"save_fields": True, "plots": False}
     out += [{"pattern": "materials.*", "kind": "override", "library": "vacuum",
@@ -199,10 +207,32 @@ def validate(doc) -> None:
         for i, boundary in enumerate(names):
             _check_name(plan, comp, boundary, f"{path}.{key}[{i}]", "A port" if key == "ports" else "An absorbing face")
     _check_conductors(doc, comp, plan)
+    _check_layer(doc, comp, plan)
     if doc.si["study"] != {"type": "single"}:
         _refuse(f"study: {TYPE} supports only {{\"type\": \"single\"}} (one frequency per document)", "study.type")
     if doc.si["results"].get("plots"):
         _refuse(f"results.plots: {TYPE} plotting is not supported; set results.plots to false", "results.plots")
+
+
+def _permittivity(doc, material) -> complex:
+    return complex(1.0) if material == "physmat:vacuum" else complex(doc.si["materials"][material]["relative_permittivity"])
+
+
+def _check_layer(doc, comp, plan) -> None:
+    """The matched layer: ``matched_layer.check`` on the exact complex."""
+    from .geometry_document import GeometryError
+    _name, p, path = entry(doc)
+    if "pml" in p and not comp.matched_layer:
+        _refuse(f"{path}.pml.pml_thickness: name at least one side of the domain ({', '.join(matched_layer.SIDES)}) and its "
+                "layer's thickness", f"{path}.pml.pml_thickness", "E-KEY-MISSING")
+    if not comp.matched_layer:
+        return
+    faces = {f"{path}.{key}[{i}]": (name, conductor_edges.open_faces(plan.complex, comp, [name]))
+             for key in ("ports", "absorbing") for i, name in enumerate(_names(p, key))}
+    try:
+        matched_layer.check(comp, plan.complex, doc.data, path, faces, lambda m: _permittivity(doc, m) == 1.0)
+    except GeometryError as exc:
+        raise DocumentError(str(exc), path=exc.path, code=exc.code) from None
 
 
 def _check_conductors(doc, comp, plan) -> None:
@@ -286,15 +316,14 @@ def solver_call(doc, mesh, built):
         name: f"{path}.{key}[{i}]" for key, names in (("ports", ports), ("absorbing", absorbing))
         for i, name in enumerate(names)})
     table = t3._region_materials(doc, mesh)
-    local = doc.si["materials"]
-
-    def eps(material):
-        return complex(1.0) if material == "physmat:vacuum" else complex(local[material]["relative_permittivity"])
-    values = {region: eps(m) for region, m in table.items()}
+    values = {region: _permittivity(doc, m) for region, m in table.items()}
     permittivity = next(iter(values.values())) if len(set(values.values())) == 1 else values
     kwargs = {"frequency": float(p["frequency"]), "relative_permittivity": permittivity,
               "port_faces": [tags[n] for n in ports], "absorbing_faces": [tags[n] for n in absorbing] or None,
               "element_order": int(p.get("element_order", 1))}
+    if doc.component.matched_layer:
+        from .geometry_engine3d import _metres
+        kwargs["pml"] = matched_layer.solver_layer(doc.component, _metres)
     return mesh, kwargs, tags
 
 
@@ -369,7 +398,8 @@ def mesh_error_estimate(mesh, kwargs) -> tuple:
 
     A wave of wavenumber k on tetrahedra of size h is off by a fraction C (k h)^(2p) of k^2, so its phase along a length
     dl is off by C (k h)^(2p) k^2 dl / (2 beta), beta the TE10 constant of the region. The length is the region's volume
-    over the port's area, shortened to the decay length where the material is lossy. ``PHASE_ERROR`` is C."""
+    over the port's area, shortened to the decay length where the material is lossy. ``PHASE_ERROR`` is C. A matched layer is
+    left out, and a domain that opens beside the port is no longer than its diagonal."""
     from scipy.constants import speed_of_light
     nodes, tets = np.asarray(mesh.nodes, dtype=float), np.asarray(mesh.tets)[:, :4]
     regions, names, volume = np.asarray(mesh.regions), list(mesh.region_names), np.asarray(mesh.volumes())
@@ -383,7 +413,12 @@ def mesh_error_estimate(mesh, kwargs) -> tuple:
     size = np.mean([np.linalg.norm(nodes[tets[:, i]] - nodes[tets[:, j]], axis=1) for i in range(4) for j in range(i)],
                    axis=0)
     given = kwargs["relative_permittivity"]
-    parts = {}
+    parts, shorter = {}, 1.0
+    if kwargs.get("pml") is not None:
+        layered = np.isin(regions, [i for i, name in enumerate(names) if name.startswith(matched_layer.PREFIX)])
+        regions = np.where(layered, -1, regions)
+        box = np.subtract(kwargs["pml"].upper_corner_position, kwargs["pml"].lower_corner_position)
+        shorter = min(1.0, float(np.linalg.norm(box)) * area / float(volume[~layered].sum()))
     for i, name in enumerate(names):
         mine = regions == i
         if not mine.any():
@@ -393,7 +428,7 @@ def mesh_error_estimate(mesh, kwargs) -> tuple:
         beta = np.sqrt(eps * k0 ** 2 - (np.pi / side) ** 2 + 0j)
         decay = 2.0 * abs(beta.imag) * float(volume[mine].sum()) / area
         share = -np.expm1(-decay) / decay if decay > 0 else 1.0
-        part = float(np.sum(volume[mine] * (k * size[mine]) ** (2 * order))) / area
+        part = float(np.sum(volume[mine] * (k * size[mine]) ** (2 * order))) / area * shorter
         parts[name] = (PHASE_ERROR[order] * k * k * part * share / (2.0 * max(abs(beta), 1e-3 * k0)),
                        2.0 * np.pi / (k * float(np.average(size[mine], weights=volume[mine]))))
     worst = max(parts, key=lambda name: parts[name][0])
@@ -449,6 +484,31 @@ def warn_near_ports(doc, mesh, kwargs, error) -> None:
         "a port is too near a discontinuity: higher modes reach it and are absorbed with the TE10 constant, so the scattering "
         f"parameters may be off by about {min(total, 1.0):.2g} however fine the mesh is. Lengthen the empty guide at "
         f"{' and '.join(near)} or more, and compare (the phase reference moves with the port)")))
+
+
+def _returned(mesh, kwargs, matrix) -> float:
+    """How much of the wave came back from the matched layer, estimated: the largest change of the scattering matrix with a
+    stronger layer (``matched_layer.PROBES``) on the same mesh. A wave that returns from the layer's end or from its elements
+    returns differently from the stronger layer; one that the layer takes in returns from neither."""
+    from galerkin import maxwell3d
+    first, change = np.asarray(matrix.scattering_parameter), 0.0
+    for factor in matched_layer.PROBES:
+        other = maxwell3d.scattering_matrix_3d(mesh, **{**kwargs, "pml": matched_layer.stronger(kwargs["pml"], factor)})
+        change = max(change, float(np.max(np.abs(np.asarray(other.scattering_parameter) - first))))
+    return change
+
+
+def warn_returned(doc, returned) -> None:
+    """``W-LAYER-RETURN`` when ``returned`` is above ``matched_layer.RETURN_LIMIT``."""
+    from physmat.units import Diagnostic
+    from .diagnostics import report_late
+    if returned is None or returned <= matched_layer.RETURN_LIMIT:
+        return
+    report_late(doc, Diagnostic("W-LAYER-RETURN", f"{entry(doc)[2]}.pml.pml_thickness", (
+        f"part of the wave comes back from the matched layer: a stronger layer changes the scattering parameters by "
+        f"{min(returned, 1.0):.2g}. Make the layer thicker, use element_order 2 or smaller elements, or put the layer farther from "
+        "the obstacle. Close to the cutoff of a guide that ends in the layer no layer absorbs well: raise the frequency or "
+        "make the guide wider")))
 
 
 def _geometry_refusal(exc, doc, tags):
@@ -517,19 +577,22 @@ def _solve(doc, mesh, route, built, start, verbose):
     from ._late_notes import GUIDE, noted
     fields = []
     with noted(doc, maxwell3d.AbsorbingFaceWarning, GUIDE, f"{entry(doc)[2]}.absorbing", names=tags):
+        warnings.filterwarnings("ignore", category=maxwell3d.AbsorbingLayerWarning)     # ``_returned`` measures it
         try:
             matrix = maxwell3d.scattering_matrix_3d(solve_mesh, **kwargs)
         except ValueError as exc:
             _geometry_refusal(exc, doc, tags)
+        returned = None if kwargs.get("pml") is None else _returned(solve_mesh, kwargs, matrix)
         if doc.si["results"]["save_fields"]:
             for tag in kwargs["port_faces"]:
                 fields.append(maxwell3d.solve_time_harmonic_electric_field_3d(solve_mesh, driven_port=tag, **kwargs))
     found = _report_conductors(doc, built, int(kwargs["element_order"]))
     warn_wavelength(doc, solve_mesh, kwargs)
     warn_near_ports(doc, solve_mesh, kwargs, matrix.higher_mode_error)
+    warn_returned(doc, returned)
     timings = {"mesh": meshed - start, "solve": time.perf_counter() - meshed}
     result = DrivenRunResult(doc, solve_mesh, route, kwargs, tags, np.asarray(matrix.scattering_parameter),
-                             fields, timings, [], found)
+                             fields, timings, [], found, returned)
     result.log = [results_common.log_header(doc).rstrip("\n"), *result.result_lines()]
     if verbose:
         print("\n".join(result.log))
@@ -555,6 +618,8 @@ class DrivenRunResult:
     log: list
     #: ``conductors`` of the document: the sharp edges of its perfect conductors and the size the mesh has there
     conductors: dict | None = None
+    #: how much came back from the matched layer, estimated (``_returned``); None without a layer
+    layer_return: float | None = None
 
     @property
     def ports(self) -> list:
@@ -576,6 +641,9 @@ class DrivenRunResult:
             size = self.conductors["edge_size"]
             lines.append(f"sharp conductor edges: {self.conductors['sharp_edges']}; the mesh is "
                          + ("not graded to them" if size is None else f"graded to {size:.6g} m there"))
+        if self.layer_return is not None:
+            lines.append(f"came back from the matched layer: about {self.layer_return:.2g} (the largest change of S with a "
+                         "stronger layer; an estimate, not a bound)")
         for q, out in enumerate(self.ports):
             for d, inc in enumerate(self.ports):
                 z = s[q, d]
@@ -616,6 +684,8 @@ class DrivenRunResult:
             out["mesh"]["conductor_edges"] = {
                 "sharp_edges": self.conductors["sharp_edges"],
                 "edge_size": None if size is None else results_common.value_object(size, "element_size")}
+        if self.layer_return is not None:
+            out["layer_return"] = self.layer_return
         out["field_units"] = {"node_coordinates": "m", "scattering_parameter": "1", "frequency": "Hz"}
         if self.fields:
             out["field_units"].update({"electric_field": "V/m", "electric_field_line_integral": "V"})
@@ -715,6 +785,7 @@ def summary_text(doc) -> str:
     return (f"{doc.si['name']} (openphysics 0.3)\n"
             f"  physics {name}: {TYPE} on a 3d component, background {comp.background.get('material')}; "
             f"ports {_names(p, 'ports')}" + (f", absorbing {absorbing}" if absorbing else "")
+            + (f", a matched layer on {list(comp.matched_layer)}" if comp.matched_layer else "")
             + "; every other outer face PEC\n"
             f"  component {comp.name}: {len(comp.features)} feature(s), mesh route {route}; element_size "
             f"{_shown(doc, 'mesh.element_size')}\n"
