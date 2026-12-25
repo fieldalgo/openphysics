@@ -166,6 +166,10 @@ def test_an_order_2_record_keeps_its_kind_and_adds_the_keys_of_section_28_4(plc)
     assert len(unpack(two["surface"]["temperature"], "<f4")) == len(unpack(one["surface"]["temperature"], "<f4"))
     assert list(two["values"]) == list(one["values"])
     assert set(two["values"]["bodies"]["A"]) == set(one["values"]["bodies"]["A"])
+    # section 28.4: what the solve did, after the mesh; an order 1 record has none
+    assert list(two)[list(two).index("mesh") + 1] == "solver" and "solver" not in one
+    assert list(two["solver"]) == ["preconditioner", "iterations", "factorized"]
+    assert two["solver"]["factorized"] in (True, False) and type(two["solver"]["iterations"]) is int
 
 
 @pytest.mark.parametrize("value, code", [("2", "CAD_SCHEMA"), (2.0, "CAD_SCHEMA"), (True, "CAD_SCHEMA"),
@@ -304,3 +308,74 @@ def test_every_measured_order_2_heat_run_is_within_0_90_of_its_line():
     # the order 1 run's slope plus the order 2 solve's 0.75, rounded up at the second decimal
     import math
     assert cad_limits.TIME_SLOPES_P2["heat_run_order2"] == math.ceil((cad_limits.TIME_SLOPES["steady_heat"] + 0.75) * 100) / 100
+
+
+def in_process(monkeypatch):
+    """Run the heat run's solve child in this process, so that a stand-in set here reaches the solve."""
+    import types
+    from simcase.studio import cad_heat as heat_module, cad_replay
+    real = cad_replay.run_process
+
+    def run_process(argv, timeout=None, input=None, env=None, **kw):
+        if argv[-1] != heat_module.__spec__.name:          # the mesh child and the others run as before
+            return real(argv, timeout=timeout, input=input, env=env, **kw)
+        reply = heat_module._reply(*json.loads(input))
+        return types.SimpleNamespace(stdout=json.dumps(reply).encode(), returncode=0)
+    monkeypatch.setattr(cad_replay, "run_process", run_process)
+
+
+def iteration_refused(monkeypatch):
+    """galerkin's iteration answers "not accepted" (None), as on a mesh it does not converge on."""
+    from galerkin import _spd_solve
+    monkeypatch.setattr(_spd_solve, "iterate_dirichlet", lambda *a, **k: None)
+
+
+def test_ho4_a_refused_iteration_whose_factorization_does_not_fit_is_refused_by_name(plc, monkeypatch):
+    from simcase.studio import cad_fill, cad_limits
+    plc.solid = single_box()
+    in_process(monkeypatch)
+    iteration_refused(monkeypatch)
+    # the check of section 15.4 itself is cad_fill's (tests/simcase/test_studio_cad_heat_p2_guard.py); here it answers
+    # "does not fit", as the referee stopped at its share of the limit does
+    monkeypatch.setattr(cad_fill, "heat_check_p2", lambda *a, **k: dict(fits=False, factor_mb=12345.2, method="referee_capped"))
+    factored = []
+    from simcase.studio import cad_structure_p2
+    real = cad_structure_p2.heat_guard
+
+    def watched(*a, **k):
+        guard = real(*a, **k)
+
+        def before(free):
+            guard(free)
+            factored.append(free)
+        return before
+    monkeypatch.setattr(cad_structure_p2, "heat_guard", watched)
+    reply = run(slab_with_source(), h=0.6, element_order=2)
+    assert reply["ok"] is False and reply["code"] == "CAD_HEAT", reply
+    p = reply["params"]
+    assert list(p)[:7] == ["reason", "unknowns", "factor_mb", "limit_mb", "preconditioner", "element_order", "factor_check"]
+    assert p["reason"] == "unsolved" and p["element_order"] == 2 and p["limit_mb"] == cad_limits.limit_mb()
+    assert p["preconditioner"] == "diagonal" and p["unknowns"] > 10_000
+    assert p["factor_mb"] == 12346 and p["factor_check"] == "referee_capped"
+    assert reply["refused"] == (f"The heat system of {p['unknowns']:,} second-order unknowns was not solved: its iteration "
+                                f"(diagonal preconditioner) was not accepted, and factoring it would need more than 12,346 MB, "
+                                f"over the {cad_limits.limit_mb():,} MB memory limit. Use a larger mesh size or element order 1.")
+    assert factored == []                        # nothing was factored
+
+
+def test_ho4_a_refused_iteration_whose_factorization_fits_is_factored_as_before(plc, monkeypatch):
+    plc.solid = single_box()
+    doc = slab_with_source()
+    in_process(monkeypatch)
+    iterated = run(doc, h=0.6, element_order=2)["record"]
+    assert iterated["solver"]["preconditioner"] == "diagonal" and iterated["solver"]["factorized"] is False
+    iteration_refused(monkeypatch)
+    factored = run(doc, h=0.6, element_order=2)
+    assert factored["ok"], factored
+    record = factored["record"]
+    assert record["solver"]["factorized"] is True
+    # the same field as the iteration's, to the solver's tolerance, and the exact one of HO1
+    points, T = every_node(record["field"])
+    z = points[:, 2]
+    exact = 300 + 1e6 * z * (0.005 - z) / (2 * 4.0)
+    assert np.abs(T - exact).max() < TIGHT * (1e6 * 0.005 ** 2 / 32)
