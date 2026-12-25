@@ -1300,12 +1300,12 @@ if(isPrestressedRecord(r))return noted+loadedModesRunPage(i,r);
   // uneven times stand in the list; a range typed beside them takes their place
   if(times)times.onsubmit=e=>{e.preventDefault();const f=times.elements,ranged=['start','stop','steps'].some(k=>f[k].value!==f[k].defaultValue);
    const listed=f.list.value.trim()&&(f.list.value!==f.list.defaultValue||!ranged);
-   try{const next=unchangedForm(times)?doc:listed?setTimesList(doc,f.list.value):setTimesRange(doc,f.start.value,f.stop.value,f.steps.value);drafts.delete('times:study');
+   try{const next=unchangedForm(times)?doc:listed?setTimesList(doc,f.list.value):setTimesRange(doc,f.start.value,f.stop.value,f.steps.value);drafts.delete('times:study');times.reset?.();      // applied: what was typed ("0" for "0 s") is not kept as text still to apply
     if(next===doc)ctx.render();else commit(next);}      // the times the form shows are the document's: no edit
    catch(err){drafts.set('times:study',{raw:'',problem:err.message});ctx.render();}};
   const win=host.querySelector('[data-m3-window]');
   if(win)win.onsubmit=e=>{e.preventDefault();const f=win.elements;if(unchangedForm(win))return;
-   try{commit(f.when.value==='always'?setSourceWindow(doc,'always'):setSourceWindow(doc,f.on.value,f.off.value));}
+   try{const next=f.when.value==='always'?setSourceWindow(doc,'always'):setSourceWindow(doc,f.on.value,f.off.value);win.reset?.();commit(next);}
    catch(err){lastNotice={text:err.message,undo:false,refusal:true};renderDock();}};
   host.querySelectorAll('[data-m3-te]').forEach(input=>input.addEventListener('change',()=>{
    const group=input.dataset.m3Te,key=input.dataset.m3TeKey,draft=`te:${group}|${key}`;
