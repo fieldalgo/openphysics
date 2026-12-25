@@ -15,7 +15,7 @@ from galerkin.circuit_eddy_current import Circuit, CurrentSource, FieldBranch, R
 from galerkin.circuit_eddy_current3d import solve_circuit_eddy_current_3d
 from galerkin.eddy_current3d import Conductor, StrandedCoil, solve_eddy_current_3d
 from galerkin.magnetostatics3d import conduction_current_density
-from galerkin.mesh3d import Mesh3D
+from galerkin.mesh3d import Mesh3D, box_mesh
 from galerkin.transient_eddy_current3d import solve_transient_eddy_current_3d
 
 ENDS, SIGMA, SIDE = ["z0", "z1"], 1e6, 0.2
@@ -130,6 +130,43 @@ def test_the_common_voltage_does_not_hide_the_field_of_the_better_post(posts):
         fields.append(r.magnetic_flux_density[-1])
     for field in fields[1:]:
         assert np.max(np.abs(field - fields[0])) <= 1e-8*np.max(np.abs(field))
+
+
+def test_two_pairs_between_walls_of_their_own(monkeypatch):
+    """Four posts, two pairs of walls: each pair has a common voltage of its own, held at a node of its own."""
+    base = box_mesh(1.4, 1.4, 1.0, 7, 7, 5)
+    x, y, _ = (base.nodes[base.tets].mean(axis=1)/0.2).T.astype(int)
+    at = {"p": (1, 1), "q": (1, 5), "r": (5, 1), "s": (5, 5)}
+    regions = sum(k*((x == u) & (y == v)) for k, (u, v) in enumerate(at.values(), 1))
+    faces = dict(base.tagged_faces)
+    for end in ENDS:                                                            # a strip between the pairs is no flux wall
+        middle = base.nodes[faces[end]].mean(axis=1)[:, 0]
+        faces[end + "l"], faces[end + "r"] = faces[end][middle < .6], faces[end][middle > .8]
+    mesh = Mesh3D(base.nodes, base.tets, regions=regions, region_names=["air", *at], tagged_faces=faces)
+    conductors = {n: Conductor(n, (g3.region_faces(mesh, n, "z0"), g3.region_faces(mesh, n, "z1"))) for n in at}
+    currents, better = {"p": 1.0, "q": -1.0, "r": 2.0, "s": -2.0}, {"p": 1.0, "q": 30.0, "r": 5.0, "s": 2.0}
+    sigma = sum(np.where(regions == k, 1e6*better[n], 0.0) for k, n in enumerate(at, 1))
+    svd = np.linalg.svd
+
+    def turned(matrix, **options):
+        """Directions of equal size are any two of their plane: here so that the best post leads in both."""
+        u, size, v = svd(matrix, **options)
+        if len(size) > 1 and size[0] - size[1] < 1e-9*size[0]:
+            c, s = np.cos(.6), np.sin(.6)
+            v = np.concatenate([np.array([[c, s], [-s, c]]) @ v[:2], v[2:]])
+        return u, size, v
+    for fault in (False, True):
+        if fault:
+            monkeypatch.setattr(np.linalg, "svd", turned)
+        for order in ("pqrs", "srqp", "rpsq"):
+            elements = [e for n in order for e in (CurrentSource("i" + n, "0", n, current=currents[n]), FieldBranch(n, n, "0"))]
+            r = solve_circuit_eddy_current_3d(
+                mesh, time=np.linspace(0, 4e3, 5), circuit=Circuit(elements), electrical_conductivity=sigma,
+                flux_walls=["z0l", "z0r", "z1l", "z1r"], conductors=conductors)
+            v = {n: r.electric_potential[n][-1] for n in at}
+            for a, b in ("pq", "rs"):
+                assert v[a] == pytest.approx(-v[b], rel=1e-9)
+                assert v[a] - v[b] == pytest.approx(RESISTANCE*currents[a]*(1/better[a] + 1/better[b]), rel=1e-6)
 
 
 def test_a_coil_between_the_walls_counts(posts):
