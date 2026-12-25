@@ -22,6 +22,7 @@ beta의 단위가 1/m일 때 진폭은 `exp(-a*z)`, `a=Im beta`로 감소하고,
 전력은 `exp(-alpha*z)`, `alpha=2*a`로 감소합니다.
 `propagation_loss=10*alpha/ln(10)` dB/m `=(40 pi / ln 10) Im(n_eff) / lambda0`(진공 파장은
 미터)이며 양수는 감쇠입니다. `RunResult.propagation_loss()`가 study 지점과 모드마다 돌려줍니다.
+[손실에 메시가 거칠면](pml_modes.md#손실에-메시가-충분히-고운가) 실행이 경고합니다.
 굴절률은 무차원이며 장은 상대 진폭으로, V/m 또는 단위 전력이 아닙니다.
 
 ## Python·JSON

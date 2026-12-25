@@ -5,7 +5,8 @@
 `em.modes2d` supports scalar and full-vector complex-coordinate PML on a
 rectangular domain, including constant-radius bends. PML truncates an open
 exterior; its eigenvalues include artificial modes. Returned modes are
-**candidates**, not certified physical resonances. Refine the mesh and vary
+**candidates**, not certified physical resonances. A run says when its
+[mesh is too coarse for the loss](#is-the-mesh-fine-enough-for-the-loss). Refine the mesh and vary
 physical window, PML thickness and strength independently before interpreting
 attenuation. A single run always reports `stability: "not_checked"`.
 
@@ -210,6 +211,40 @@ a numerical sign diagnostic, not an accuracy claim. Fewer eligible candidates
 are reported explicitly; zero raises `ModeSelectionError` with `.diagnostics`.
 The finite search does not guarantee completeness. The fraction threshold
 alone cannot separate every PML mode from a physical pole.
+
+## Is the mesh fine enough for the loss?
+
+The loss is the small imaginary part of n_eff. A mesh that gives n_eff to a thousandth can miss the loss by a tenth. A run therefore
+estimates what its mesh does to the propagation loss, or to the bend loss with `bend`, of every mode it returns, and warns with
+`W-WAVELENGTH-MESH` (at `mesh.element_size`; `--strict` ends with 3) when that is more than 4 %. The message gives the size of the
+error, the region that brings the largest part and an element size to try. `physics.<name>.accept` with the code and a reason
+acknowledges it. It holds for absorbing guides too, without a PML, and for both formulations. The answers do not change.
+
+**How.** The solved mode is tested with the functions that the next order of elements would add. What it leaves there, without complex
+conjugation, gives the error of the complex β², and its imaginary part is the error of the loss. Two parts are added: the PML and
+the bend inside a triangle, where the solve takes one coefficient, and the area between a circle and its polygon.
+
+**Not seen.** The estimate speaks of the mesh only. A thin PML, or walls near the field, change the loss as well: two of the 21 bends that
+started this work, with radii of 2.3 and 4.6 µm, were off by 4 and 7 % for that reason alone. Vary the PML and the window yourself.
+Losses below 0.001 dB/cm (with `bend`, 0.001 dB per 90 degrees) are not judged, nor are sweeps with `electric-l2-subspace-v1`.
+
+| Judged on new random guides, the same document with all elements 2.5 to 4 times smaller as the reference | Judged | Off by over 5 %, of these not warned | Within 1 %, of these warned | Extra time, median |
+|---|---|---|---|---|
+| Vector, absorbing | 43 | 1, 0 | 25, 0 | 5 % |
+| Vector, open and straight | 39 | 16, 0 | 9, 0 | 4 % |
+| Vector, bent | 31 | 11, 0 | 5, 0 | 4 % |
+| Scalar, absorbing | 43 | 2, 0 | 18, 0 | 7 % |
+| Scalar, open and straight | 31 | 18, 0 | 7, 0 | 7 % |
+| Scalar, bent | 31 | 7, 0 | 11, 0 | 8 % |
+| Registered | ≥ 30 | not warned ≤ 5 % | warned ≤ 10 % | ≤ 10 % |
+
+Of the 88 guides between 1 and 5 %, 12 were warned. For errors above 2 %, the middle of the estimates is 1.05 to 1.32 times the true error for each kind. After all elements
+were made smaller by the factor in the message, once, all 67 warned guides were within 5 %. Only three absorbing guides were off by more than 5 %, so for those the
+first column says little; the rule was chosen on 40 others, eight of them off, and missed none.
+
+**The PML and the window, for comparison.** On the open guides of the same sample a PML 1.5 times as thick, with the box larger by as much, moved the loss by more than
+5 % in 2 of the 145 where both runs returned the same mode: vector bends with radii of 3.6 and 5.4 µm, by 5 and 10 %, with layers of 0.27 and 0.29 µm. No warning
+speaks of this.
 
 ## Fields, normalization and tracking
 
