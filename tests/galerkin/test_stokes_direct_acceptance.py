@@ -12,6 +12,8 @@ velocity that rounding leaves uncertain by 1e-4 of the largest speed is refused,
 the scale, or without its thinness factor, these checks fail; flows that are easy to refuse by mistake (at rest under
 gravity, a large contrast of viscosities) pass.
 """
+import warnings
+
 import numpy as np
 import pytest
 import scipy.sparse as sp
@@ -212,6 +214,28 @@ def test_a_large_viscosity_contrast_is_right_or_refused_in_every_unit(monkeypatc
     for unit in (1e-9, 1.0, 1e9):
         assert _judged(monkeypatch, lambda: _layers(1e14, unit, thin)) <= 1e-12
         assert _judged(monkeypatch, lambda: _layers(1e17, unit, thin)) is None
+
+
+@pytest.mark.parametrize("thin", ["upper", "lower"])
+def test_the_dissected_factor_is_right_or_refuses_at_any_viscosity_contrast(monkeypatch, thin):
+    """The velocity tends to a limit as the contrast grows; the reference above no longer settles from 1e16 on."""
+    limit = _layers(1e13, 1.0, thin).velocity
+    pivoted = []
+    monkeypatch.setattr(_saddle_point.Elimination, "pivoted", lambda self: pivoted.append(1))
+    monkeypatch.setattr(_saddle_point, "REPEATED", 0)
+    monkeypatch.setattr(_saddle_point, "ALWAYS", 0)
+    for contrast in (1e12, 1e14, 1e16, 1e17, 1e18, 1e25):
+        for unit in (1e-9, 1.0, 3.7):
+            with warnings.catch_warnings(record=True) as caught:
+                warnings.simplefilter("always")
+                try:
+                    velocity = _layers(contrast, unit, thin).velocity
+                except ValueError as error:
+                    assert contrast > 1e18 and ("uncertain" in str(error) or "residual" in str(error))
+                    continue
+            assert contrast < 1e14 or any("pressure is uncertain" in str(w.message) for w in caught)
+            assert np.max(np.abs(velocity - limit)) <= 1e-11*np.max(np.abs(limit)), (contrast, unit)
+    assert not pivoted
 
 
 def test_without_the_estimate_wrong_velocities_pass(monkeypatch):

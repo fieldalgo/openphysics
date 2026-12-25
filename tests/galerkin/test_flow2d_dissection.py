@@ -3,6 +3,8 @@
 """The elimination order of the 2D flow and buoyant-flow solves (galerkin._saddle_point.Elimination) against partial
 pivoting. The bound of 1e-10 on the agreement was registered before any answer was compared.
 """
+import warnings
+
 import numpy as np
 import pytest
 
@@ -58,7 +60,7 @@ def test_the_flow_agrees_with_partial_pivoting(name, monkeypatch):
 
 @pytest.mark.parametrize("failure", ["singular", "wrong"])
 @pytest.mark.parametrize("name", list(CASES))
-def test_a_failed_factor_leaves_the_solve_to_partial_pivoting(name, failure, monkeypatch):
+def test_a_failed_factor_leaves_the_solve_to_partial_pivoting(name, failure, monkeypatch, caplog):
     _from(monkeypatch, NEVER)
     old = _fields(CASES[name]())
     tried = []
@@ -72,9 +74,11 @@ def test_a_failed_factor_leaves_the_solve_to_partial_pivoting(name, failure, mon
             return _real(3.0 * matrix, **options)
         monkeypatch.setattr(module, "splu", splu)
     _from(monkeypatch, 0)
-    with pytest.warns(RuntimeWarning, match="partial pivoting") as caught:
+    caplog.clear()
+    with warnings.catch_warnings(), caplog.at_level("INFO", logger="galerkin"):
+        warnings.filterwarnings("error", "(?s).*partial pivoting")            # a right answer is not warned of
         new = _fields(CASES[name]())
-    assert sum("partial pivoting" in str(w.message) for w in caught) == 1
+    assert sum("partial pivoting" in r.getMessage() for r in caplog.records) == 1
     assert tried == [1]                                                # it is not tried again
     for field, value in old.items():
         assert np.array_equal(new[field], value, equal_nan=True), field
