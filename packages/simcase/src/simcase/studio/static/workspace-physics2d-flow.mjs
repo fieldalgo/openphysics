@@ -6,7 +6,7 @@
 // has one of them, or neither: stress-free) and their order, the body force, the element size, the type.
 // The unit spellings accepted are the reader's own (each is checked against Document.validate by the tests).
 
-import {writtenNumber,listedTimes} from './workspace-number.mjs';
+import {writtenNumber,componentsOf,listedTimes} from './workspace-number.mjs';
 import {unchangedForm} from './workspace-form.mjs';
 import {unitsOf} from './workspace-units.mjs';
 export const ID='flow2d';
@@ -219,7 +219,7 @@ export function treeRows(doc,refusal=null,record=null){
  rows.push(['body_force',W.body_force,e.body_force_density?`(${shownPair(e.body_force_density).join(', ')})`:W.none]);
  rows.push(['element_size',W.element_size,String(doc.mesh?.element_size??'—')+mark('mesh')]);
  if(e.type===TRANSIENT){
-  rows.push(['initial_velocity',W.initial_velocity,e.initial_velocity?`(${e.initial_velocity.join(', ')})`:W.at_rest]);
+  rows.push(['initial_velocity',W.initial_velocity,e.initial_velocity?`(${componentsOf(e.initial_velocity).join(', ')})`:W.at_rest]);
   const g=gridOf(doc);
   rows.push(['study',W.study_times,(g?(g.uniform?say(W.grid_text,{start:g.start,step:g.step,count:g.count,end:g.end}):say(W.uneven,{n:g.count+1})):'—')+mark('study')]);
  }
@@ -259,7 +259,7 @@ export function settingsOf(doc,selection,h,record=null){
  else if(group==='body_force'){const b=shownPair(e.body_force_density);
   out.push(h.form('data-flow-body',W.body_force,h.input('c0',c[0],b[0])+h.input('c1',c[1],b[1]))+h.refusedAt('body_force'));}
  else if(group==='element_size')out.push(h.form('data-flow-size',W.element_size,h.input('element_size',W.element_size,doc.mesh?.element_size??''))+h.refusedAt('element_size'));
- else if(group==='initial_velocity'){const v=e.initial_velocity??['',''];
+ else if(group==='initial_velocity'){const v=e.initial_velocity?componentsOf(e.initial_velocity):['',''];
   out.push(h.form('data-flow-initial',W.initial_velocity,h.input('c0',c[0],v[0])+h.input('c1',c[1],v[1]))+h.refusedAt('initial_velocity'));}
  else if(group==='study'){const g=gridOf(doc)??{...DEFAULT_GRID,uniform:true};
   out.push((g.uniform?'':`<p class="note">${h.esc(say(W.uneven,{n:g.count+1}))}</p>`)+

@@ -84,6 +84,14 @@ test('K5: a time table is shown and kept as written, not edited; uneven times ar
  assert.equal(F.gridOf(uneven).uniform,false);
 });
 
+test('an initial velocity with its unit apart, and times by steps, are shown as they would be written in lists', ()=>{
+ const list=F.setInitialVelocity(load('transient_channel_startup'),['0.1 m/s','0 m/s']),apart=JSON.parse(JSON.stringify(list));
+ apart.physics.flow.initial_velocity={unit:'m/s',values:[0.1,0]};
+ apart.study.time={unit:'s',start:0,stop:2.5,steps:100};
+ assert.deepEqual(F.treeRows(apart),F.treeRows(list));
+ assert.deepEqual(F.gridOf(apart),F.gridOf(list));
+});
+
 test('K9: the English and Korean words have the same keys, the Korean in Hangul', ()=>{
  assert.deepEqual(Object.keys(F.STRINGS.en).sort(),Object.keys(F.STRINGS.ko).sort());
  for(const k of ['kind_transient','initial_velocity','study_times','grid_text','uneven','table','no_axisymmetric'])
