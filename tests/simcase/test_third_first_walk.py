@@ -83,7 +83,7 @@ def microchannel(depth, width=200):
 def test_a_channel_drawn_from_above_says_that_the_floor_is_missing():
     result = microchannel("50 um")
     (found,) = [d for d in result.doc.diagnostics if d.code == "W-SHALLOW-DEPTH"]
-    assert found.path == "geometry.components.channel.depth" and "up to about 19 times" in found.message
+    assert found.path == "geometry.components.channel.depth" and "about 19 times" in found.message
     for depth in ("1500 um", "1 m", None):
         assert "W-SHALLOW-DEPTH" not in codes(microchannel(depth))
     assert "W-SHALLOW-DEPTH" not in codes(run(Document.from_dict(examples.document("flow_channel_post")), verbose=False))
@@ -95,6 +95,36 @@ def test_the_factor_is_that_of_a_rectangular_duct(depth):
     m, n = np.meshgrid(np.arange(1, 1600, 2), np.arange(1, 1600, 2))
     rate = 64 * depth / np.pi**6 * float(np.sum(1 / (m**2 * n**2 * (m**2 + (n / depth) ** 2))))
     assert flow2d.side_wall_factor(1.0, depth) == pytest.approx(depth / 12 / rate, rel=2e-3)
+
+
+GROOVES = [{"name": f"g{i}", "type": "rect", "material": None, "x": x, "y": 1, "w": 0.7, "h": 2}
+           for i, x in enumerate((0, 1.06, 2.12, 3.18, 4.24, 5.3))]
+NECK = [{"name": n, "type": "rect", "material": None, "x": 2.5, "y": y, "w": 1, "h": 1.4} for n, y in (("lower", 0), ("upper", 1.6))]
+
+
+@pytest.mark.parametrize("size, voids, depth, factor", [
+    ((6, 3), GROOVES, 0.25, 16.5), ((6, 3), GROOVES, 1, 2.12), ((6, 3), NECK, 0.25, 2.30), ((0.5, 1), [], 1, 1.37)])
+def test_the_factor_is_that_of_the_3d_flow(size, voids, depth, factor):
+    """``factor``: the viscous dissipation of flow.stokes3d over that of the 2D flow times its depth. Dead-end grooves add
+    walls without a loss, a neck holds nearly all of it, and the last channel is shorter than it is wide."""
+    channel = examples.document("flow_channel_post")
+    channel["geometry"]["components"]["channel"].update(
+        depth=f"{depth} mm", domain={"xmin": 0, "xmax": size[0], "ymin": 0, "ymax": size[1]}, features=voids)
+    if not voids:
+        del channel["physics"]["flow"]["prescribed_velocity"]["outer"]
+    channel["mesh"] = {"element_size": "0.05 mm"}
+    result = run(Document.from_dict(channel), verbose=False)
+    assert "W-SHALLOW-DEPTH" in codes(result)
+    told = flow2d.floor_factor(result.solved, result.mesh, result.solver_arguments["dynamic_viscosity"], depth * 1e-3)
+    assert told == pytest.approx(factor, rel=0.13)
+
+
+def test_a_flow_over_one_plate_is_quiet():
+    channel = examples.document("flow_channel_post")
+    channel["geometry"]["components"]["channel"].update(depth="0.2 mm", features=[])
+    velocity = channel["physics"]["flow"]["prescribed_velocity"]
+    del velocity["outer"], velocity["top"]
+    assert "W-SHALLOW-DEPTH" not in codes(run(Document.from_dict(channel), verbose=False))
 
 
 def test_a_flow_around_a_body_in_the_open_is_quiet():

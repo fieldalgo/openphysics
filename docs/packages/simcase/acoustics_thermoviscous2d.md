@@ -52,7 +52,7 @@ axis is drawn. The same outline drawn as `2d` is a flat box between two wide pla
 | 357 Hz | 13.3 dB | 13.2 dB | 4.5 dB | 4.4 dB |
 | 500 Hz | 11.7 dB | 11.5 dB | 3.7 dB | 3.4 dB |
 | 714 Hz | 0.3 dB | 0.0 dB | 0.1 dB | 0.0 dB |
-| 1000 Hz | 13.0 dB | 12.8 dB | 4.2 dB | 4.2 dB |
+| 1000 Hz | 13.0 dB | 12.7 dB | 4.2 dB | 4.2 dB |
 
 The formula is TL = 10 log₁₀(1 + ((m − 1/m)/2)² sin²(2π f L/c)) for a ratio m of the areas. Nothing warns, because a flat silencer is a real thing too.
 `transmission` needs a drive at `from` and an impedance of ρc at `to`.
