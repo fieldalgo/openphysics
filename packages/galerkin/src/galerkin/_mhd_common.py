@@ -67,9 +67,7 @@ class MhdSteadyStatesWarning(UserWarning):
     """A flow with inertia that a current alone holds may have further steady states. ``other_velocity`` is the largest velocity
     component (m/s) of another one that was found, None where a further start did not converge."""
 
-    def __init__(self, message, other_velocity=None):
-        super().__init__(message)
-        self.other_velocity = other_velocity
+    other_velocity = None
 
 
 class MhdWallWarning(UserWarning):
@@ -949,9 +947,11 @@ def warn_steady_states(flow, electric, solution, loose, *, started=False, stackl
               "initial_velocity, or hold the liquid with prescribed_velocity. Compare with mass_density=0, which has one answer: where the "
               "two are far apart, inertia decides the velocity, and the one returned may be the wrong state")
     if other is not None:
-        warnings.warn(MhdSteadyStatesWarning(
+        told = MhdSteadyStatesWarning(
             f"this flow has more than one steady state: the one returned has a largest velocity component of {top:.4g} m/s, and another start "
-            f"converges to one of {other:.4g} m/s. Which one comes back can depend on rounding. {advice}", other), stacklevel=stacklevel+1)
+            f"converges to one of {other:.4g} m/s. Which one comes back can depend on rounding. {advice}")
+        told.other_velocity = other
+        warnings.warn(told, stacklevel=stacklevel+1)
     elif stopped:
         warnings.warn(MhdSteadyStatesWarning(
             f"this flow may have more than one steady state: from another start the iteration does not converge. {advice}"),
