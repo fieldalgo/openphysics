@@ -1,0 +1,7 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/galerkin/test_thermal3d_p2_before_factorization.py": 8.0
+  }
+ }
+}
