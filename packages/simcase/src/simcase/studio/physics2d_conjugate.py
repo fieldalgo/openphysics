@@ -177,7 +177,8 @@ def record(result) -> dict:
     speed_scale = float(np.hypot(velocity[:, 0], velocity[:, 1]).max()) if len(velocity) else 0.0
     order_note = ("the P2 temperature drawn from its vertex values" if s["element_order"] == 2 else "")
     fields = [{"name": "temperature", "title": "T", "unit": "K", "where": "nodes", "values": b64(temperature, "f4"),
-               "scale": float(np.abs(temperature).max()), **({"note": order_note} if order_note else {})},
+               "scale": float(np.abs(temperature).max()),
+               **({"note": order_note, "vertex_values_of": "p2"} if order_note else {})},
               {"name": "speed", "title": "|u|", "unit": "m/s", "where": "nodes", "values": b64(speed, "f4"),
                "scale": speed_scale, "note": SOLID_NOTE},
               {"name": "velocity_x", "title": "u_x", "unit": "m/s", "where": "nodes", "values": b64(nodal[:, 0], "f4"),

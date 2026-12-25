@@ -292,7 +292,8 @@ def test_c4_the_csv_is_this_test_s_own_writing(conjugate):
 
     def num(v):
         return "" if v is None else js_number(v)
-    orders = "; ".join(f"{f['title']}: {f['order'].upper()}" for f in cl["fields"])
+    orders = "; ".join(f"{f['title']}: {f['order'].upper()}" + (" (vertex values; the solution is P2)" if f.get("vertex_of") else "")
+                       for f in cl["fields"])
     gaps = ", ".join(f"{num(a)} to {num(b)} m" for a, b in cl["gaps"]) or "none"
     lines = [f"# cut line from ({num(cl['a'][0])}, {num(cl['a'][1])}) m to ({num(cl['b'][0])}, {num(cl['b'][1])}) m, "
              f"t = 1 s; orders: {orders}; gaps (outside the body, no rows): {gaps}",
@@ -366,3 +367,18 @@ def test_c8_the_acoustic_phase_comes_from_the_interpolated_complex_pressure():
     spl = np.array([r["values"]["sound_pressure_level"] for r in rows], dtype=float)
     want_spl = 20 * np.log10(np.abs(want) / (np.sqrt(2) * 20e-6))
     assert np.all(np.abs(spl[strong] - want_spl[strong]) <= 1e-4)
+
+
+def test_c9_a_p2_solution_kept_at_its_vertices_says_so_on_the_curve(conjugate):
+    """C9 (after a user's review, 2026-12-25): a field the record keeps at the vertices of a P2 solution (the chip's
+    temperature at element_order 2) is read linearly and says so where it is read: the record marks it
+    (vertex_values_of "p2"), the cut line's field names it, the chart carries the words, and the CSV header too."""
+    spec = next(f for f in conjugate["fields"] if f["name"] == "temperature")
+    assert spec.get("vertex_values_of") == "p2"
+    (o,) = cut(conjugate, {"a": [0.0075, 0.0], "b": [0.0075, 0.003], "field": "temperature"})
+    f = next(x for x in o["cut"]["fields"] if x["name"] == "temperature")
+    assert f["order"] == "p1" and f["vertex_of"] == "p2"
+    assert "vertex values; the solution is P2" in o["svg"]
+    assert "T: P1 (vertex values; the solution is P2)" in o["csv"].splitlines()[0]
+    others = [x for x in o["cut"]["fields"] if x["name"] != "temperature"]
+    assert all("vertex_of" not in x for x in others)
