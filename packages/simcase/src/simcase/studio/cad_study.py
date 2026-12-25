@@ -435,6 +435,12 @@ def solve_profile(checked):
     return cad_limits.solve_kinds(study, heat), cad_limits.steps_of(study, heat)
 
 
+def solves_once(checked):
+    """Whether a checked study run solves each of its parts once, on one mesh: the runs whose expected time is taken with a
+    factor of 1.2 (``cad_limits.TIME_FACTOR``). A coupled loop repeats them."""
+    return len(checked.get("meshes") or ()) <= 1 and coupled_iterations(checked) is None
+
+
 def memory_refusal(checked, built, nodes, split=None):
     """CAD_RESULT_LIMIT ``memory`` from the mesh (cad_document_v12.md section 8), or None; at element_order 2
     ``unknowns`` first, from the edges of ``split`` (the split mesh, cad_document_v16.md section 15.6)."""
@@ -567,11 +573,11 @@ def _estimate_one(doc, study_id, h_mm, curve_tolerance_mm):
         return cad_replay.replay(doc)
     if study_id is None:                     # the steady heat run: the heat route's checks
         checked = cad_heat.check(doc, h_mm, curve_tolerance_mm=curve_tolerance_mm)
-        kinds, steps = cad_limits.solve_kinds(None), 0
+        kinds, steps, once = cad_limits.solve_kinds(None), 0, True
     else:
         checked = check(doc, study_id, h_mm, curve_tolerance_mm)
         if "refusal" not in checked:
-            kinds, steps = solve_profile(checked)
+            (kinds, steps), once = solve_profile(checked), solves_once(checked)
     if "refusal" in checked:
         return checked["refusal"]
     if len(checked.get("meshes") or ()) > 1:
@@ -583,7 +589,7 @@ def _estimate_one(doc, study_id, h_mm, curve_tolerance_mm):
     if refusal:
         return refusal
     tetrahedra, nodes = cad_limits.before_meshing(expected)
-    once = cad_limits.time_s(kinds, tetrahedra, steps)
+    solve_s = cad_limits.expected_time_s(kinds, expected, steps, once)
     counts = coupled_iterations(checked) if study_id is not None else None
     # memory_advice_mb (v14 section 9): advice beside the version 12 memory_mb, which alone refuses
     # cad_document_v16.md section 21.2: the count the figures scale (rounded up) and the factor, after the figures
@@ -595,14 +601,14 @@ def _estimate_one(doc, study_id, h_mm, curve_tolerance_mm):
     _put_paths(out, cad_limits.advice_paths_mb(kinds, tetrahedra, nodes, steps, coupled=counts is not None,
                                                kept=kept_profile(checked)))
     if counts is None:
-        out["time_s"] = _tenths(once)
+        out["time_s"] = _tenths(solve_s)
     else:
         typical, worst = counts
         intervals = kept_intervals(checked)
-        out["time_s"] = _tenths(_coupled_time(once, typical, intervals, tetrahedra, nodes))
+        out["time_s"] = _tenths(_coupled_time(solve_s, typical, intervals, tetrahedra, nodes))
         out["coupling"] = dict(iterations=typical, iterations_worst=worst,
-                               time_worst_s=_tenths(_coupled_time(once, worst, intervals, tetrahedra, nodes)))
-    out.update(counted=math.ceil(expected), margin=cad_limits.ESTIMATE_FACTOR)
+                               time_worst_s=_tenths(_coupled_time(solve_s, worst, intervals, tetrahedra, nodes)))
+    out.update(counted=math.ceil(expected), **_margins(kinds, once))
     if cad_limits.second_order(kinds):
         # cad_document_v16.md section 15.6: the order 2 counts, and the unknowns' limit beside the others
         unknowns = cad_limits.unknowns_before_meshing(expected)
@@ -613,6 +619,13 @@ def _estimate_one(doc, study_id, h_mm, curve_tolerance_mm):
     return out
 
 
+def _margins(kinds, once):
+    """The factors an estimate's figures are its count times (cad_document_v16.md section 21.2): ``margin``, and
+    ``time_margin`` of the time where it differs."""
+    from . import cad_limits
+    return dict(margin=cad_limits.ESTIMATE_FACTOR, **(dict(time_margin=cad_limits.TIME_FACTOR) if once else {}))
+
+
 def _estimate_listed(checked, kinds, steps):
     """The estimate of a study that lists its bodies (cad_document_v16.md section 18.5), as on several meshes: the
     element limit and ``tetrahedra``, ``nodes`` on the whole model, whose mesh it is; the heat's memory and time on
@@ -621,6 +634,7 @@ def _estimate_listed(checked, kinds, steps):
     from . import cad_limits
     prepared = dict(checked["prepared"], doc=checked["model"])
     listed = listed_of(checked)
+    once = solves_once(checked)
     expected, refusal = cad_mesh.limits_before_meshing(prepared, (kinds, steps), listed)
     if refusal:
         return refusal
@@ -637,17 +651,18 @@ def _estimate_listed(checked, kinds, steps):
                memory_advice_mb=math.ceil(cad_limits.advice_meshes(parts, steps, coupled=counts is not None,
                                                                    kept=kept_profile(checked))))
     _put_paths(out, cad_limits.advice_paths_meshes(parts, steps, coupled=counts is not None, kept=kept_profile(checked)))
-    once = sum(cad_limits.time_s(k, t, steps) for k, t, _ in parts) - (len(parts) - 1) * cad_limits.TIME_BASE_S
+    solve_s = (sum(cad_limits.expected_time_s(k, e, steps, once) for k, e in [(heat, expected)] * bool(heat) + [(structure, share)])
+               - (len(parts) - 1) * cad_limits.TIME_BASE_S)
     if counts is None:
-        out["time_s"] = _tenths(once)
+        out["time_s"] = _tenths(solve_s)
     else:
         # as on one mesh (one base), the structure's terms on the listed bodies' share
         typical, worst = counts
         intervals = kept_intervals(checked)
-        out["time_s"] = _tenths(_coupled_time(once, typical, intervals, *solved))
+        out["time_s"] = _tenths(_coupled_time(solve_s, typical, intervals, *solved))
         out["coupling"] = dict(iterations=typical, iterations_worst=worst,
-                               time_worst_s=_tenths(_coupled_time(once, worst, intervals, *solved)))
-    out.update(counted=math.ceil(expected), margin=cad_limits.ESTIMATE_FACTOR)
+                               time_worst_s=_tenths(_coupled_time(solve_s, worst, intervals, *solved)))
+    out.update(counted=math.ceil(expected), **_margins(kinds, once))
     if cad_limits.second_order(kinds):
         unknowns = cad_limits.unknowns_before_meshing(share)
         _, part_nodes = cad_limits.before_meshing(share)
