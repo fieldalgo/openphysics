@@ -204,14 +204,14 @@ def balance_checks(result, prescribed_velocity, supports, rho, mu, forces_on):
     """F1, F2, F3, F4 and T at a converged coupled state (relative numbers, see the registration)."""
     from galerkin import _navier_stokes3d_common as ns_common
     from galerkin import _stokes3d_common as common
-    from galerkin import fsi3d
+    from galerkin import _fsi3d_common, fsi3d
     out = {}
     total = np.asarray(result.fluid_interface_force).sum(axis=0)
     out["F1"] = float(np.max(np.abs(np.asarray(result.interface_force).sum(axis=0) - total)) / np.linalg.norm(total))
     # F2: the solid's internal force equals the applied load on its free interface components, and the reactions
     # balance the total load, relative to the load norm
     solid_q = result.solid_mesh
-    held = fsi3d._solid_constraints(solid_q, supports)
+    held = _fsi3d_common.solid_constraints(solid_q, supports)
     iface = np.unique(solid_q.tagged_faces["interface"])
     free = np.ones((solid_q.num_nodes, 3), dtype=bool)
     for (node, comp) in held:
@@ -237,7 +237,7 @@ def balance_checks(result, prescribed_velocity, supports, rho, mu, forces_on):
     out["F4"] = float(np.max(np.abs(sums - convective)) / abs(drag))
     # the transfer: each fluid interface node and the solid node it loads lie at the same place
     fluid_q = QuadraticMesh3D(result.fluid_mesh)
-    iface = fsi3d._Interface(fluid_q, np.asarray(result.fluid_node_map), np.asarray(result.solid_node_map), solid_q)
+    iface = _fsi3d_common.Interface(fluid_q, np.asarray(result.fluid_node_map), np.asarray(result.solid_node_map), solid_q)
     gap = np.linalg.norm(np.asarray(fluid_q.nodes)[iface.nodes] - np.asarray(solid_q.nodes)[iface.solid_nodes], axis=1)
     out["node_gap"] = float(np.max(gap))
     return out

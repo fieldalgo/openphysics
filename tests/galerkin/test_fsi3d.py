@@ -23,7 +23,7 @@ import numpy as np
 import pytest
 
 import fsi3d_cases as c3
-from galerkin import fsi3d
+from galerkin import _fsi3d_common, fsi3d
 from galerkin import _navier_stokes3d_common as ns_common
 from galerkin import _stokes3d_common as common
 from galerkin.fsi import FsiConvergenceError
@@ -51,7 +51,7 @@ def _interface():
     mesh = c3.small_channel()
     fluid, fmap = fsi3d.region_submesh_3d(mesh, "fluid")
     solid, smap = fsi3d.region_submesh_3d(mesh, "solid")
-    return fsi3d._Interface(QuadraticMesh3D(fluid), fmap, smap, QuadraticMesh3D(solid)), QuadraticMesh3D(fluid), \
+    return _fsi3d_common.Interface(QuadraticMesh3D(fluid), fmap, smap, QuadraticMesh3D(solid)), QuadraticMesh3D(fluid), \
         QuadraticMesh3D(solid)
 
 
@@ -112,7 +112,7 @@ def _affine_error(mesh, weighting):
     held = np.zeros((mesh.num_nodes, 3), dtype=bool)
     held[boundary] = True
     exact = _affine(np.asarray(mesh.nodes))
-    motion = fsi3d._Extension(mesh, held, weighting).motion(np.where(held, exact, 0.0))
+    motion = _fsi3d_common.Extension(mesh, held, weighting).motion(np.where(held, exact, 0.0))
     return float(np.max(np.abs(motion - exact)) / np.max(np.abs(exact)))
 
 
@@ -151,7 +151,7 @@ def test_extension_slides_in_a_slip_plane():
     held[on_side & ~((np.abs(nodes[:, 0]) < 1e-12) | (np.abs(nodes[:, 0] - 1) < 1e-12)
                      | (np.abs(nodes[:, 1]) < 1e-12) | (np.abs(nodes[:, 1] - 1) < 1e-12)), :2] = False
     exact = np.column_stack([0.1 * nodes[:, 1], -0.05 * nodes[:, 0], np.zeros(len(nodes))])
-    motion = fsi3d._Extension(mesh, held, "uniform").motion(np.where(held, exact, 0.0))
+    motion = _fsi3d_common.Extension(mesh, held, "uniform").motion(np.where(held, exact, 0.0))
     assert np.max(np.abs(motion - exact)) <= 1e-12 * np.max(np.abs(exact))
     assert np.max(np.abs(motion[on_side, 2])) == 0.0
 
@@ -195,7 +195,7 @@ def test_coupled_state_balances_and_transfers_exactly(coupled, record_property):
     inner = ~elsewhere[nodes]
     assert inner.any() and (~inner).any()
     assert np.allclose(r.fluid_interface_force[inner], -residual[nodes[inner]], rtol=1e-12, atol=0)
-    share = fsi3d._wall_share(fluid_q, r.flow.velocity, r.flow.pressure, MU, problem.share_faces, problem.share_held)
+    share = _fsi3d_common.wall_share(fluid_q, r.flow.velocity, r.flow.pressure, MU, problem.share_faces, problem.share_held)
     scale = np.max(np.abs(r.fluid_interface_force))
     assert np.max(np.abs(r.fluid_interface_force + residual[nodes] - share[nodes])) <= 1e-12 * scale
     assert np.max(np.abs(share[nodes[~inner]])) > 1e-6 * scale             # the shares are not nothing
@@ -232,7 +232,7 @@ def test_an_unconverged_coupling_raises_with_its_history():
 def test_an_inverted_tetrahedron_is_refused(monkeypatch):
     """The extension's motion of the second iteration is pushed across a cell: the moved mesh inverts."""
     calls = []
-    original = fsi3d._Extension.motion
+    original = _fsi3d_common.Extension.motion
 
     def pushed(self, values):
         out = original(self, values)
@@ -241,7 +241,7 @@ def test_an_inverted_tetrahedron_is_refused(monkeypatch):
             free = int(np.flatnonzero(~self.held[:, 0])[0])
             out[free, 0] += 1.0
         return out
-    monkeypatch.setattr(fsi3d._Extension, "motion", pushed)
+    monkeypatch.setattr(_fsi3d_common.Extension, "motion", pushed)
     with pytest.raises(FsiConvergenceError, match="inverts or collapses tetrahedron .* iteration 1") as err:
         _solve()
     assert len(err.value.history) == 1
