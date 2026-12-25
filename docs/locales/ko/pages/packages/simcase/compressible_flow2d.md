@@ -23,6 +23,19 @@ wedge.summary()["step_ratio"]             # 잰 걸음 수 / 예측 걸음 수
 쐐기는 x = 0.1 m에서 오른쪽 면까지의 빈 다각형, 요소 크기 25 mm, 3.456 ms까지 전진합니다. 이는 음향 통과 3.6번으로 정상 판정에는 짧아, 예제는 `W-NOT-STEADY`를 이유와 함께 받아들입니다. 정확한 경사
 충격파는 β = 39.31°, p2/p1 = 1.7066입니다.
 
+축대칭 예제 둘은 **모양을 보는 거친 격자이며 정확도 판정이 아닙니다**(각각 한 스레드에서 1분 안; 정확도는 더 고운 격자로 잰 연구의
+값이며 [엔진 쪽](../galerkin/compressible_flow.md#축대칭-유동)에 있음).
+- [`compressible_cone_taylor_maccoll.json`](../../../../../../examples/simcase/compressible_cone_taylor_maccoll.json): Mach 2 공기
+  (100 kPa, 300 K)가 15° 원뿔(축 위의 빈 다각형, 길이 1 m)로 들어오는 [0, 1] × [0, 1.2] m 영역, 요소 50 mm, 음향 통과 10.5번;
+  45 s, 자리 잡음, 경고 없음. 이 격자에서 원뿔 압력은 Taylor–Maccoll 값(1.5663 p∞)보다 2.2 % 낮고 충격각은 33.91°보다 약 1.4°
+  낮습니다. R_base/40에서 연구는 −0.45 %, −0.13°를 잽니다.
+- [`compressible_conical_nozzle.json`](../../../../../../examples/simcase/compressible_conical_nozzle.json): 원뿔 수축–확대
+  노즐(입구 반지름 0.15 m, 목 0.10 m, 출구 0.15 m), 5 bar·300 K 유입, 초음속 출구, **1 bar 정지에서 시작**(전압에 가까운 압력에서
+  시작하면 노즐은 천천히 시동됨: 엔진 쪽 참조), 요소 30 mm, 14.63 ms(음향 통과 10.3번); 45 s, 자리 잡음. 유량은 36.34 kg/s로 질식
+  유량 36.65 kg/s보다 0.86 % 작고, 출구 Mach는 2.31 대 2.33입니다. `I-STARTUP-MISUSE` 둘(노즐이 시동되는 동안 초음속 유출로
+  기체가 들어오고 유입이 잘림, 둘 다 마지막 1/10 전)을 알립니다. 경고가 아닌 정보이며 시동에서는 예상되는 것입니다. 연구는 처음의
+  더 고운 꼴이 291 s, 2,589 s로 등록 한계 60 s를 넘었음을 기록했고(등록, 미충족), 이 거친 꼴은 그 뒤에 골랐습니다.
+
 점성 형태(점착 벽, 상수 또는 Sutherland 수송)는 2단계이며 엔진의 점성 단계가 필요합니다. 그때까지 물리
 항목의 `no_slip_wall`, `transport`, `transport_model`과 기체 기록의 `dynamic_viscosity`, `thermal_conductivity`는
 이름으로 거부합니다(`E-CONTRACT`, "needs the engine's viscous stage").
