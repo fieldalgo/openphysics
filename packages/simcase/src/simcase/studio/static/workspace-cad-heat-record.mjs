@@ -381,7 +381,13 @@ const SURFACE_V3=['origin_m','unit','faces','regions','counts','positions','indi
  * pairs and bodies, and the sums the section defines agree with their terms.
  */
 function isV3(r){
- if(!exactly(r,r.maps==='not kept'?TOP_V3:[...TOP_V3,'field','surface']))return false;
+ // version 16 section 28.4: a run at element_order 2 gives the mesh's order and edge-node count, the field's
+ // quadratic_edges and every node's temperature (the vertices first), and may give `solver` after `mesh`; an order 1
+ // record has none of them
+ const order2=isObject(r?.mesh)&&Object.hasOwn(r.mesh,'element_order');
+ const top=[...TOP_V3,...(order2&&Object.hasOwn(r,'solver')?['solver']:[])];
+ if(!exactly(r,r.maps==='not kept'?top:[...top,'field','surface']))return false;
+ if(order2&&Object.hasOwn(r,'solver')&&!solverPath(r.solver))return false;
  const d=r.document;
  if(!isCadDocument(d)||![6,7,8,9,10,11,12,13,14,15,16].includes(d.version))return false;
  try{validateCadDocument(d,d.version);}catch{return false;}
@@ -395,6 +401,9 @@ function isV3(r){
     ||!Object.values(ver).every(x=>typeof x==='string'||Number.isSafeInteger(x)))return false;
  const m=r.mesh;
  if(!count(m?.nodes)||!count(m?.tetrahedra))return false;
+ if(order2?m.element_order!==2||!Number.isSafeInteger(m.quadratic_nodes)||m.quadratic_nodes<0
+    :Object.hasOwn(m,'quadratic_nodes'))return false;
+ const edges=order2?m.quadratic_nodes:0;
  // values: exactly the five fields, each entry exactly its fields
  const v=r.values;
  if(!exactly(v,['outward_w','conditions_w','interfaces','bodies','balance_w'])||!finite(v.balance_w))return false;
@@ -424,8 +433,9 @@ function isV3(r){
  // field: nodes after the node split, one region per body in the order of their new features, and
  // a boundary entry for each face of outward_w that has a triangle (meshedFaces)
  const f=r.field,nodes=bytesOf(f?.nodes_m)/24;
- if(!exactly(f,['nodes_m','tetrahedra','regions','region_names','boundary_faces','temperature_k'])||!count(nodes)
-    ||bytesOf(f.temperature_k)!==nodes*8||bytesOf(f.tetrahedra)!==m.tetrahedra*16||bytesOf(f.regions)!==m.tetrahedra*4
+ if(!exactly(f,['nodes_m','tetrahedra','regions','region_names','boundary_faces','temperature_k',...(order2?['quadratic_edges']:[])])||!count(nodes)
+    ||bytesOf(f.temperature_k)!==(nodes+edges)*8||bytesOf(f.tetrahedra)!==m.tetrahedra*16
+    ||(order2&&(bytesOf(f.quadratic_edges)!==edges*8||!unpack(f.quadratic_edges,'u4').every(i=>i<nodes)))||bytesOf(f.regions)!==m.tetrahedra*4
     ||JSON.stringify(f.region_names)!==JSON.stringify(bodies)||!meshedFaces(f.boundary_faces,out))return false;
  const surf=r.surface,n=surf?.counts?.vertices,t=surf?.counts?.triangles;
  if(!exactly(surf,SURFACE_V3)||!triple(surf.origin_m)||surf.unit!=='mm'||!count(n)||!count(t)||n>nodes
