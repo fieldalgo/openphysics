@@ -238,7 +238,7 @@ export function settingsOf(doc,selection,h){
   const units=menu.includes(now.unit)||!now.unit?menu:[now.unit,...menu];   // the document's own spelling is offered as written
   return h.form('data-ac-frequency',W.frequency,h.input('list',W.frequency_values,now.list)+
    h.select('unit',W.unit,(units.length?units:[now.unit]).map(u=>[u,u]),now.unit))+h.refusedAt('frequency');}
- if(selection==='add_boundary')return h.form('data-ac-add-boundary',W.add_boundary,h.input('tag',W.boundary_name,'')+
+ if(selection==='add_boundary')return h.form('data-ac-add-boundary data-adds',W.add_boundary,h.input('tag',W.boundary_name,'')+
   h.select('condition',W.condition,CONDITIONS.map(k=>[k,W[k]]),CONDITIONS[1])+h.input('value',W.value,''))+h.refusedAt('add_boundary');
  if(selection.startsWith('boundary.')){const tag=selection.slice(9),k=conditionOf(e,tag);
   return h.form(`data-ac-boundary="${h.esc(tag)}"`,`${W.boundary}: ${tag}`,h.select('condition',W.condition,CONDITIONS.map(x=>[x,W[x]]),k)+

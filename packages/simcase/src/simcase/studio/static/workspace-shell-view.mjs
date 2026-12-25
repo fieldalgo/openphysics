@@ -7,7 +7,7 @@
 // deformed surface coloured by a field in a three.js view (vendored three.js 0.186.1, as the 3D view), the probe, the
 // values, the laminate tables, the ply editor and the through-thickness sketch; saves and opens sessions
 // (workspace-shell-session.mjs) and the document (documentText).
-import {applyPending,keepTyped,notRunWords,appliedWords} from './workspace-pending-edits.mjs';
+import {applyAll,keepTyped,rowsTyped,markRows,notRunWords,notSavedWords,appliedWords} from './workspace-pending-edits.mjs';
 import {warningsHtml} from './workspace-warnings.mjs';
 import * as THREE from '/vendor/three-0.186.1/three.module.js';
 import {W,words,PLATE,SHELL,SIDES,PLATE_SUPPORTS,MEMBRANE_SUPPORTS,COMPONENTS,SURFACES,EXAMPLES_URL,UNITS,entryOf,kindOf,kindWords,
@@ -95,6 +95,7 @@ export function createShellView(ctx){
  }
  // text typed and not applied: Run applies it first (pending edits); refused edits are counted, the latest check awaited
  let checking=null,editFailures=0;
+ const typedRows=rowsTyped();   // the text typed on rows of the tree that are not shown
  function check(){checking=checkNow();return checking;}
  async function checkNow(){
   const asked=doc;refusal=null;                       // an answer about values the page no longer has is dropped
@@ -103,7 +104,7 @@ export function createShellView(ctx){
   render();
  }
  function open(next,{asTitle=null,runs=[]}={}){
-  entryOf(next);opened={};message='';checked=null;doc=JSON.parse(JSON.stringify(next));title=asTitle||doc.name||W.app;records=runs.slice();viewed=records.length?records.length-1:null;numbers=records.map((_,i)=>i+1);runCount=records.length;
+  entryOf(next);opened={};message='';typedRows.forget();checked=null;doc=JSON.parse(JSON.stringify(next));title=asTitle||doc.name||W.app;records=runs.slice();viewed=records.length?records.length-1:null;numbers=records.map((_,i)=>i+1);runCount=records.length;
   field=null;component=null;scale=null;picked=null;visible=true;selection='kind';probe='';ctx.ui.page='Model';check();render();
  }
  function edit(fn,announce=''){
@@ -120,10 +121,9 @@ export function createShellView(ctx){
   *  Its refusal is put at a row only while the document still has the values (`doc`) that were run. */
  async function run(){
   if(running)return say(W.running);
-  {let seen=editFailures;
-   const {refused,applied}=applyPending($('inspector'),()=>{const x=editFailures!==seen;seen=editFailures;return x;});
-   if(refused){say(notRunWords(refused.label,typeof message==='function'?message():message),'error');render();return;}
-   if(applied.length){await checking;say(appliedWords(applied));}}
+  const {refused,applied}=applyTyped();
+  if(refused){say(notRunWords(refused.label,typeof message==='function'?message():message),'error');render();return;}
+  if(applied.length){await checking;say(appliedWords(applied));}
   if(refusal)return say(refusal.detail,'error');
   const mine=running={started:Date.now(),estimate:checked?.estimated_seconds??null,opened,doc};render();
   try{
@@ -142,18 +142,33 @@ export function createShellView(ctx){
    if(mine.opened!==opened)return;
    records.push(record);numbers.push(++runCount);if(records.length>4){records.shift();numbers.shift();}
    viewed=records.length-1;field=record.default_field;component=null;scale=null;picked=null;
-   say(`Run ${runCount} complete: ${kindWords(record.kind)}, ${record.values.mesh.triangles} triangles in ${shown(status.seconds)} s.`);
+   say(`Run ${runCount} complete: ${kindWords(record.kind)}, ${record.values.mesh.triangles} triangles in ${shown(status.seconds)} s.`+(applied.length?' '+appliedWords(applied):''));
   }catch(e){if(mine.opened===opened)say(e.message,'error');}
   finally{running=null;render();}
  }
  const download=(text,name)=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'application/json'}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);};
+ /** What is shown is what is used: the text typed and not applied, on the settings shown and on the rows left, is
+  * applied first (each form's own Apply); a refused value stops the action, on its row, with its words. */
+ function applyTyped(){
+  let seen=editFailures;
+  return applyAll($('inspector'),typedRows,()=>{const x=editFailures!==seen;seen=editFailures;return x;},'form',row=>{selection=row;ctx.render();});
+ }
+ /** Save and Export write the document shown: its typed text applied first, or nothing written. */
+ function beforeWriting(){
+  const {refused,applied}=applyTyped();
+  if(refused){say(notSavedWords(refused.label,typeof message==='function'?message():message),'error');render();return null;}
+  return applied.length?' '+appliedWords(applied):'';
+ }
  function saveSession(){
-  try{const text=writeShellSession(doc,records),name=sessionFileName(title);download(text,name);say(words('saved',{file:name}));}
+  const first=beforeWriting();if(first===null)return;
+  try{const text=writeShellSession(doc,records),name=sessionFileName(title);download(text,name);say(words('saved',{file:name})+first);}
   catch(e){say(e.message,'error');}
+  render();
  }
  function saveDocument(){
+  const first=beforeWriting();if(first===null)return;
   const name=`${String(title||'plate').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'plate'}.json`;
-  download(documentText(doc),name);say(words('saved',{file:name}));
+  download(documentText(doc),name);say(words('saved',{file:name})+first);render();
  }
  async function openFile(file,asSession){
   try{
@@ -181,12 +196,13 @@ export function createShellView(ctx){
  function plyEditor(e){
   const mats=Object.keys(doc.materials||{});
   const field=(name,label,value)=>`<label>${esc(label)} <input name="${name}" value="${esc(value??'')}" spellcheck="false"></label>`;
-  const rows=e.layers.map((l,i)=>`<div class="shell-ply" role="group" aria-label="${esc(W.ply)} ${i+1}" data-shell-ply="${i}"><strong>${esc(W.ply)} ${i+1}</strong>`+
+  // each ply is a form: its Apply submits it, and Run, Save and Export apply its typed text as that Apply would
+  const rows=e.layers.map((l,i)=>`<form class="shell-ply" aria-label="${esc(W.ply)} ${i+1}" data-shell-ply="${i}"><strong>${esc(W.ply)} ${i+1}</strong>`+
    `<label>${esc(W.material)} <select name="material">${mats.map(m=>`<option value="${esc(m)}"${m===l.material?' selected':''}>${esc(m)}</option>`).join('')}</select></label>`+
    field('thickness',W.thickness,l.thickness)+field('rotation',W.rotation,l.rotation??'0 deg')+
-   `<span class="shell-ply-actions"><button type="button" data-shell-ply-apply="${i}">${esc(W.apply)}</button><button type="button" data-shell-ply-up="${i}" aria-label="${esc(W.move_up)}: ${W.ply} ${i+1}">↑</button>`+
+   `<span class="shell-ply-actions"><button type="submit" data-shell-ply-apply="${i}">${esc(W.apply)}</button><button type="button" data-shell-ply-up="${i}" aria-label="${esc(W.move_up)}: ${W.ply} ${i+1}">↑</button>`+
    `<button type="button" data-shell-ply-down="${i}" aria-label="${esc(W.move_down)}: ${W.ply} ${i+1}">↓</button><button type="button" data-shell-ply-add="${i}" aria-label="${esc(W.add_ply)} after ${W.ply} ${i+1}">+</button>`+
-   `<button type="button" data-shell-ply-remove="${i}" aria-label="${esc(W.remove_ply)} ${i+1}">−</button></span></div>`).join('');
+   `<button type="button" data-shell-ply-remove="${i}" aria-label="${esc(W.remove_ply)} ${i+1}">−</button></span></form>`).join('');
   return `<div class="shell-plies"><p class="note">${esc(W.plies)} (bottom to top)</p>${rows}</div>`+plySketch();
  }
  /** the through-thickness sketch: plies to scale, and ε(z) at the probed triangle of a laminated plate */
@@ -239,7 +255,7 @@ export function createShellView(ctx){
    if(Array.isArray(e.layers))parts.push(form('data-shell-temperature',`${W.temperature_change}, ${W.temperature_gradient}`,input('temperature_change',W.temperature_change,e.temperature_change??'')+input('temperature_gradient',W.temperature_gradient,e.temperature_gradient??''))+refusedAt('loads','temperature_change')+refusedAt('loads','temperature_gradient'));
    const [nx,ny]=doc.mesh.subdivision_count,list=e.point_forces??[];
    parts.push(`<fieldset><legend>${esc(W.point_forces)} (grid vertex i 0…${nx}, j 0…${ny})</legend>`+list.map((p,k)=>`<p>${k+1}: [${p.position.join(', ')}], ${Array.isArray(p.force)?`[${p.force.join(', ')}]`:p.force} <button type="button" data-shell-force-remove="${k}" aria-label="${esc(W.remove_force)} ${k+1}">${esc(W.remove_force)}</button></p>`).join('')+
-    form('data-shell-force',W.add_force,input('i','i','')+input('j','j','')+(e.type===PLATE?input('force','F_z',''):['x','y','z'].map(c=>input(`f${c}`,`F_${c}`,'')).join('')))+`</fieldset>`+refusedAt('loads','point_forces'));}
+    form('data-shell-force data-adds',W.add_force,input('i','i','')+input('j','j','')+(e.type===PLATE?input('force','F_z',''):['x','y','z'].map(c=>input(`f${c}`,`F_${c}`,'')).join('')))+`</fieldset>`+refusedAt('loads','point_forces'));}
   if(refusal&&!parts.join('').includes('data-shell-refused'))parts.push(`<p class="m3-refused" role="alert">${esc(refusal.detail)}</p>`);
   if(message)parts.push(`<p role="status" data-shell-status>${esc(message)}</p>`);
   return parts.join('');
@@ -268,7 +284,7 @@ export function createShellView(ctx){
   host.querySelector('[data-shell-save-document]')?.addEventListener('click',()=>saveDocument());
   const row=i=>host.querySelector(`[data-shell-ply="${i}"]`);
   const focusAfter=(attr,i)=>{requestAnimationFrame(()=>document.querySelector(`[${attr}="${i}"]`)?.focus());};
-  host.querySelectorAll('[data-shell-ply-apply]').forEach(b=>b.onclick=()=>{const i=Number(b.dataset.shellPlyApply),r=row(i);
+  host.querySelectorAll('form[data-shell-ply]').forEach(f=>f.onsubmit=ev=>{ev.preventDefault();const i=Number(f.dataset.shellPly),r=row(i);
    edit(x=>setLayer(x,i,{material:r.querySelector('[name=material]').value,thickness:r.querySelector('[name=thickness]').value,rotation:r.querySelector('[name=rotation]').value}));});
   host.querySelectorAll('[data-shell-ply-up]').forEach(b=>b.onclick=()=>{const i=Number(b.dataset.shellPlyUp);edit(x=>moveLayer(x,i,-1),words('ply_moved',{from:i+1,to:i}));focusAfter('data-shell-ply-up',Math.max(0,i-1));});
   host.querySelectorAll('[data-shell-ply-down]').forEach(b=>b.onclick=()=>{const i=Number(b.dataset.shellPlyDown);edit(x=>moveLayer(x,i,1),words('ply_moved',{from:i+1,to:i+2}));focusAfter('data-shell-ply-down',i+1);});
@@ -357,7 +373,8 @@ export function createShellView(ctx){
   $('breadcrumb').textContent=`${W.app} / ${selection}`;
   const note=document.querySelector('.workspace > .note');if(note)note.textContent=W.view_note;
   drawTree();
-  const inspector=$('inspector');keepTyped(inspector,()=>{inspector.innerHTML=settings();bindSettings(inspector);});
+  const inspector=$('inspector');keepTyped(inspector,()=>{inspector.innerHTML=settings();bindSettings(inspector);},typedRows,selection);
+  markRows($('tree'),typedRows,'data-shell-select');   // the rows left with text typed and not applied
   const host=$('canvas');
   if(page==='Applications'){surface?.dispose();surface=null;ctx.applications(host);return;}
   if(!examples)loadExamples().then(()=>render(),e=>say(e.message,'error'));

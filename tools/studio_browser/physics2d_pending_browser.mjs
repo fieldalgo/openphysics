@@ -20,6 +20,18 @@
 //  E7 units     the Plates and shells page, an example opened and Run pressed with nothing typed: it runs, says nothing
 //               was applied first and submits no form. Before the fix a units menu showing its first entry ("—") was
 //               taken for text typed and not applied, and its form was sent as a page request.
+// After a user's review (2026-12-25), the rule "what is shown is what is used" (written before the fix):
+//  E8 row change  2D: the left velocity typed as 7 mm/s, another row of the tree chosen, Run: the run uses 7 mm/s (the
+//                 left flow rate is 7 times the first run's), the row left is marked as typed and not applied.
+//  E9 ply         Plates and shells, the angle-ply plate, Section: the first ply's rotation typed as 10 deg and Run: the
+//                 run uses it and the field holds 10 deg; the final message keeps "Applied first".
+//  E10 add form   Plates and shells: a filled "Add point force" form is not applied by Run (no force is added); a
+//                 half-filled one does not stop Run.
+//  E11 save       2D: a typed value and Save session: the file holds the typed value and says so; a refused one writes
+//                 nothing and names the field.
+//  E12 export     Plates and shells: a value typed on another row, then Save document (the export of the document): the
+//                 file holds it.
+//  E13 messages   Transient magnetics and 3D frames: a typed value and Run: the final message keeps "Applied first".
 // It writes report.json and screenshots to out-dir and exits non-zero if a check fails.
 import {createRequire} from 'node:module';
 import {mkdir, writeFile} from 'node:fs/promises';
@@ -37,7 +49,7 @@ const settle = (page, ms = 400) => page.waitForTimeout(ms);
 const LEFT = '[data-flow-boundary="left"]';
 
 async function openPage(browser) {
-  const page = await browser.newPage({viewport: {width: 1440, height: 900}});
+  const page = await browser.newPage({viewport: {width: 1440, height: 900}, acceptDownloads: true});
   const seen = {console: [], pageErrors: [], dialogs: []};
   page.on('console', m => { if (m.type() === 'error') seen.console.push(m.text()); });
   page.on('pageerror', e => seen.pageErrors.push(String(e) + ' ' + String(e.stack ?? '').split('\n').slice(1, 4).join(' | ')));
@@ -120,6 +132,7 @@ try {
     const e5 = {first, second: await energy(), stale: !!(await fp.$('[data-frame-out-of-date]')), field: await fp.inputValue(`${form} [name="value"]`).catch(() => null),
       messages: await fp.evaluate(() => document.getElementById('file-status')?.textContent ?? ''), errs};
     record('E5 frames', e5.first !== null && e5.second !== null && e5.first !== e5.second && !e5.stale && e5.field === '450 mm' && !errs.length, e5);
+    record('E13 messages frames', /Run 2 complete/.test(e5.messages) && /Applied first/.test(e5.messages), {messages: e5.messages});
     await fp.close();
   }
   // E6: Cancel pressed while the start of the run is still on its way
@@ -151,6 +164,92 @@ try {
       messages: await sp.evaluate(() => document.getElementById('file-status')?.textContent ?? ''), csp: await sp.evaluate(() => window.__csp), errs};
     record('E7 units', e7.units && e7.canvas && !/Applied first/.test(e7.status + e7.messages) && !e7.csp.length && !errs.length, e7);
     await sp.close();
+  }
+  // E8-E13: what is shown is what is used
+  {
+    const {page: p8, seen: s8} = await openPage(browser);
+    await p8.selectOption('[data-p2d-example]', '0'); await settle(p8, 800);
+    await runAndWait(p8);
+    const r1 = await leftRate(p8);
+    await p8.click('[data-p2d-select="boundaries.left"]'); await p8.waitForSelector(LEFT);
+    await p8.fill(`${LEFT} [name="c0"]`, '7 mm/s');
+    await p8.click('[data-p2d-select="boundaries.top"]'); await settle(p8, 600);
+    const marked = await p8.$eval('[data-p2d-select="boundaries.left"]', el => el.hasAttribute('data-typed')).catch(() => false);
+    await runAndWait(p8);
+    const e8 = {r1, r2: await leftRate(p8), marked, message: await status(p8)};
+    record('E8 row change', r1 && e8.r2 && Math.abs(e8.r2 / r1 - 7) < 1e-6 && marked && /Applied first/.test(e8.message), e8);
+    // E11: Save session holds the typed value
+    await p8.click('[data-p2d-select="boundaries.left"]'); await p8.waitForSelector(LEFT);
+    await p8.fill(`${LEFT} [name="c0"]`, '3 mm/s');
+    const [dl] = await Promise.all([p8.waitForEvent('download', {timeout: 10000}).catch(() => null), p8.click('[data-p2d-save]')]);
+    const text = dl ? await (await dl.createReadStream()).toArray().then(b => Buffer.concat(b).toString('utf8')) : '';
+    const saidSave = await status(p8);
+    await p8.fill(`${LEFT} [name="c0"]`, 'abc mm/s');
+    const [none] = await Promise.all([p8.waitForEvent('download', {timeout: 3000}).catch(() => null), p8.click('[data-p2d-save]')]);
+    const e11 = {holds: text.includes('"3 mm/s"'), saidSave, refusedWrote: !!none, refusedSaid: await status(p8)};
+    record('E11 save', e11.holds && /Applied first/.test(saidSave) && !e11.refusedWrote && /Not saved/.test(e11.refusedSaid), e11);
+    record('E8-E11 no page error', !s8.pageErrors.length, {pageErrors: s8.pageErrors});
+    await p8.close();
+  }
+  {
+    const sp = await browser.newPage({viewport: {width: 1440, height: 900}, acceptDownloads: true});
+    const errs = []; sp.on('pageerror', e => errs.push(String(e))); sp.on('dialog', d => d.accept());
+    await sp.goto(base + '/workspace'); await sp.waitForSelector('[data-template="plates-shells"]'); await sp.click('[data-template="plates-shells"]');
+    await sp.waitForSelector('[data-shell-example] option[value="1"]', {state: 'attached', timeout: 30000});
+    await sp.selectOption('[data-shell-example]', '1'); await settle(sp, 800);
+    await sp.click('[data-shell-select="section"]'); await sp.waitForSelector('[data-shell-ply="0"] [name="rotation"]');
+    await sp.fill('[data-shell-ply="0"] [name="rotation"]', '10 deg');
+    await sp.click('[data-shell-run]'); await sp.waitForSelector('[data-shell-canvas]', {timeout: 180000}).catch(() => {}); await settle(sp, 800);
+    const shellSay = () => sp.evaluate(() => (document.querySelector('[data-shell-status]')?.textContent ?? '') + ' ' + (document.getElementById('file-status')?.textContent ?? ''));
+    const e9 = {field: await sp.inputValue('[data-shell-ply="0"] [name="rotation"]').catch(() => null), tree: await sp.textContent('[data-shell-select="section"]').catch(() => null), message: await shellSay()};
+    record('E9 ply', e9.field === '10 deg' && /Run 1 complete/.test(e9.message) && /Applied first/.test(e9.message), e9);
+    // E10: an add form is no pending value
+    await sp.click('[data-shell-select="loads"]'); await sp.waitForSelector('[data-shell-force]');
+    const forces = () => sp.$$eval('[data-shell-force-remove]', x => x.length);
+    const before = await forces();
+    await sp.fill('[data-shell-force] [name="i"]', '1'); await sp.fill('[data-shell-force] [name="j"]', '1');
+    if (await sp.$('[data-shell-force] [name="force"]')) await sp.fill('[data-shell-force] [name="force"]', '5 N');
+    await sp.click('[data-shell-run]'); await settle(sp, 300);
+    await sp.waitForFunction(() => /Run 2 complete/.test((document.querySelector('[data-shell-status]')?.textContent ?? '') + (document.getElementById('file-status')?.textContent ?? '')), null, {timeout: 120000}).catch(() => {});
+    const full = {after: await forces(), message: await shellSay()};
+    await sp.fill('[data-shell-force] [name="i"]', '2').catch(() => {});
+    await sp.click('[data-shell-run]'); await settle(sp, 300);
+    await sp.waitForFunction(() => /Run 3 complete/.test((document.querySelector('[data-shell-status]')?.textContent ?? '') + (document.getElementById('file-status')?.textContent ?? '')), null, {timeout: 120000}).catch(() => {});
+    const e10 = {before, ...full, half: await shellSay()};
+    record('E10 add form', e10.after === before && /Run 2 complete/.test(e10.message) && /Run 3 complete/.test(e10.half), e10);
+    // E12: a value typed on Section, then Save document from the first row
+    await sp.click('[data-shell-select="section"]'); await sp.waitForSelector('[data-shell-ply="0"] [name="rotation"]');
+    await sp.fill('[data-shell-ply="0"] [name="rotation"]', '20 deg');
+    await sp.click('[data-shell-select="kind"]'); await sp.waitForSelector('[data-shell-save-document]');
+    const [dd] = await Promise.all([sp.waitForEvent('download', {timeout: 10000}).catch(() => null), sp.click('[data-shell-save-document]')]);
+    const doc = dd ? await (await dd.createReadStream()).toArray().then(b => Buffer.concat(b).toString('utf8')) : '';
+    const e12 = {holds: doc.includes('"20 deg"'), message: await shellSay(), errs};
+    record('E12 export', e12.holds && !errs.length, e12);
+    await sp.close();
+  }
+  {
+    const mp = await browser.newPage({viewport: {width: 1440, height: 900}});
+    const errs = []; mp.on('pageerror', e => errs.push(String(e))); mp.on('dialog', d => d.accept());
+    await mp.goto(base + '/workspace'); await mp.waitForSelector('[data-template="transient-magnetics"]'); await mp.click('[data-template="transient-magnetics"]');
+    await mp.waitForSelector('[data-mag-example] option[value="0"]', {state: 'attached', timeout: 30000});
+    await mp.selectOption('[data-mag-example]', '0'); await settle(mp, 800);
+    // the first value form of the inspector on some row: type its own value again plus nothing changed is no edit, so
+    // type a changed number into the first text field that holds a quantity
+    const rows = await mp.$$eval('[data-mag-select]', b => b.map(x => x.dataset.magSelect));
+    let typed = null;
+    for (const r of rows) {
+      await mp.click(`[data-mag-select="${r}"]`); await settle(mp, 300);
+      const field = await mp.$('#inspector form input[type="text"], #inspector form input:not([type])');
+      if (!field) continue;
+      const v = await field.inputValue(); const m = /^(-?[0-9.]+(?:e-?[0-9]+)?)(\s.*)?$/.exec(v.trim());
+      if (!m || Number(m[1]) === 0) continue;
+      await field.fill(`${Number(m[1]) * 1.1}${m[2] ?? ''}`); typed = r; break;
+    }
+    await mp.click('[data-mag-run]'); await settle(mp, 300);
+    await mp.waitForFunction(() => /Run 1 complete/.test(document.getElementById('file-status')?.textContent ?? '') || /Run 1 complete/.test(document.querySelector('#inspector')?.textContent ?? ''), null, {timeout: 180000}).catch(() => {});
+    const magSay = await mp.evaluate(() => (document.getElementById('file-status')?.textContent ?? '') + ' ' + (document.querySelector('#inspector [role="status"]')?.textContent ?? ''));
+    await mp.close();
+    record('E13 messages magnetics', !!typed && /Run 1 complete/.test(magSay) && /Applied first/.test(magSay) && !errs.length, {typed, magSay, errs});
   }
   record('no console errors', !seen.console.length && !seen.pageErrors.length, {console: seen.console, pageErrors: seen.pageErrors});
   await page.screenshot({path: join(out, 'pending-1440.png')});
