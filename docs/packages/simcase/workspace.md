@@ -494,9 +494,9 @@ Stage 5a. The [version 7 contract](cad_document_v7.md) fixes how Studio reads an
 
 **What the import sets by itself (contract version 16 section 4.11).** A closed solid that fails the kernel's check only
 because a cone's surface stops just short of its apex, or a sphere's pole vertices lie just off the pole, is set right by the
-import, which opens it valid. The dialog's row says what the import will do (*On import, the cone apex is set onto its apex (16
-rows, up to 0.00000578 mm).*), and the import's notice what it did (*body3: the cone apex was set onto its apex (16 rows, up to
-0.00000578 mm).*); a sphere reads *the sphere's pole vertices were set onto the pole (N vertices, up to X mm)*. Only what ran is
+import, which opens it valid. The dialog's row says what the import will do (*On import, the tip of the cone surface is closed onto its apex
+(16 places, up to 0.00000578 mm).*), and the import's notice what it did (*body3: the tip of a cone surface was closed onto its
+apex (16 places, up to 0.00000578 mm).*); a sphere reads *a sphere's pole points were set onto its pole (N points, up to X mm)*. Only what ran is
 said, cone first. Nothing else about the solid changes, and nothing is offered: the solid is neither refused nor handed over.
 An import under **Accept it as read** keeps the solid as read and says nothing of this.
 
