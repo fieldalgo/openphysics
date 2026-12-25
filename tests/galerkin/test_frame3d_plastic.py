@@ -373,6 +373,8 @@ def test_max_events_stops_with_the_partial_events():
     part = info.value.partial
     assert len(part.events) == 2 and math.isnan(part.load_factor) and part.mechanism is None
     assert part.stop_reason == "max_events"
+    # the text claims neither a cycle nor a λ near the collapse load
+    assert "cut short" in str(info.value) and "Nothing shows that λ is near the collapse load" in str(info.value)
 
 
 def test_no_mechanism_is_refused():
