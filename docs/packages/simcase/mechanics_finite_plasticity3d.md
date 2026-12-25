@@ -209,6 +209,7 @@ before the verdict), and of 5 whose finer path stopped 4 were told. Of the 543 o
   at 3.3 degrees and one bent in 2 steps 11 % off at 3.9. **Set `load_step_check` for a body that is twisted, bent or pressed by a force in few steps.**
 - **What the check can miss.** Yielding at one load, or a body that takes another shape with more steps: in the first sample a pressed block was 90 % off where 7 and 14 steps differ by 1.6 %.
 - An even strain can turn uneven by itself: one bar of 0.002 E, pulled by 64 % between smooth plates, necked with finer steps. The warning did not see it, the check did.
+- **Unloading and loading again was not judged.** In every document of the samples the load only grew. Set `load_step_check` for a path on which it falls and rises again.
 
 The shipped examples get no warning, and rightly: the bar's largest turn is 0 and twice the steps change it by less than 1e-11; the cavity block's is 0.8 degrees, and twice
 the steps change its displacements by 0.15 % and its reactions by 0.13 %.
