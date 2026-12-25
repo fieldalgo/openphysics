@@ -285,3 +285,25 @@ def test_7_an_outlet_with_some_backflow_warns(channel):
 
 def test_6_a_turbulent_flow_has_its_density_checked(turbulent_plate):
     assert _plate_heat(turbulent_plate).flow_density_checked
+
+
+def test_a_coarse_wall_mesh_warns_of_its_y_plus(turbulent_plate):
+    """The first wall vertex above y+ = WALL_Y_PLUS_LIMIT issues TurbulentHeatResolutionWarning with its y+ (review: the
+    warning stood after a raise and was never issued; at y+ 36 Nu was 65 % to over 5 times too high without it)."""
+    from galerkin.turbulent_heat import WALL_Y_PLUS_LIMIT, TurbulentHeatResolutionWarning
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        r = _plate_heat(turbulent_plate)
+    assert r.largest_wall_y_plus > WALL_Y_PLUS_LIMIT
+    said = [w for w in caught if issubclass(w.category, TurbulentHeatResolutionWarning)]
+    assert len(said) == 1 and f"{r.largest_wall_y_plus:.3g}" in str(said[0].message)
+
+
+def test_the_y_plus_warning_follows_its_limit(turbulent_plate, monkeypatch):
+    import galerkin.turbulent_heat as th
+    r = _plate_heat(turbulent_plate)
+    monkeypatch.setattr(th, "WALL_Y_PLUS_LIMIT", 1.01 * r.largest_wall_y_plus)          # just above this flow's
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        _plate_heat(turbulent_plate)
+    assert not [w for w in caught if issubclass(w.category, th.TurbulentHeatResolutionWarning)]

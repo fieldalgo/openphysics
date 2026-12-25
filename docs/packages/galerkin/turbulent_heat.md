@@ -48,6 +48,30 @@ Warnings:
 - `TurbulentHeatResolutionWarning`: when the first wall vertex of the flow lies above y⁺ = 1. The wall is resolved,
   not modelled: there is no thermal wall function.
 
+## Example
+
+A small channel, for the calls only (its wall is far too coarse: the solve says so):
+
+```python
+import numpy as np
+from galerkin.mesh import rectangle_mesh
+from galerkin.rans import solve_rans_spalart_allmaras_2d
+from galerkin.turbulent_heat import solve_turbulent_heat_2d
+
+nu, rho, cp, pr = 1e-4, 1.0, 1.0, 0.71
+mesh = rectangle_mesh(4.0, 1.0, 16, 8)                       # walls "bottom" and "top", inlet "left"
+flow = solve_rans_spalart_allmaras_2d(
+    mesh, mass_density=rho, dynamic_viscosity=rho * nu, wall_tags=("bottom", "top"),
+    prescribed_velocity={"left": lambda x, y: np.stack([6 * y * (1 - y), 0 * y], axis=-1)},
+    prescribed_spalart_allmaras_working_variable={"left": lambda x, y: 30 * nu * 4 * y * (1 - y)},
+    initial_velocity=(1.0, 0.0))
+heat = solve_turbulent_heat_2d(
+    mesh, flow=flow, thermal_conductivity=rho * cp * nu / pr, volumetric_heat_capacity=rho * cp,
+    specific_heat_capacity=cp, dynamic_viscosity=rho * nu, turbulent_prandtl_number=0.85,
+    prescribed_temperature={"left": 300.0, "bottom": 310.0, "top": 310.0})
+print(heat.largest_wall_y_plus)            # 43.9 here: this coarse mesh warns that the wall is not resolved
+```
+
 ## Results
 
 A `TurbulentHeatResult` has every field of `ConjugateHeatResult` (temperatures, heat-rate identities, enthalpy flows)
@@ -201,6 +225,16 @@ DNS table at those Reynolds numbers was found.
 ## Limits
 
 - **Experimental:** the turbulent flow it uses is not validated (see [RANS](rans.md)), and every call warns.
+- **Wall resolution:** the first wall vertex of the flow must lie at y⁺ ≤ 1; above that `TurbulentHeatResolutionWarning`
+  says so with the largest y⁺ (`largest_wall_y_plus`). Until 2026-12-25 that warning was never issued; in a channel at
+  Re_Dh 30,000 the Nusselt number was right to 1 % at y⁺ 2 and 15 but 8 % high at y⁺ 29 and 65 % high at y⁺ 36
+  (Pr 0.71; at Pr 7, +132 and +435 %; measured in review). At Pr 7 the registered check was met with the first vertex at y⁺ 0.37.
+- **Reynolds numbers checked:** a turbulent plate up to Re_L = 5e6 (the registered plate) and 2e6 (a plate not run
+  before, every criterion met). At Re_L = 4e7 the RANS flow on the finest mesh (wall cells about 2.4e5 times longer
+  than high at the plate's end) did not converge in its 400 steps; a user there gets `RansConvergenceError` from the
+  flow solve and no temperature. Beyond 5e6 nothing is validated.
+- **Temperatures:** only differences enter the equation, so a run in °C gives the kelvin result less 273.15 (to
+  5e-13); a negative value is taken as such.
 - **Mesh:** on wall cells with an aspect ratio of order 1e4 and a first vertex well below y⁺ = 1 the friction and the
   heat transfer can come out 3–7 % high; the cause is not yet established.
 - **Wall heat flux:** do not read it within the last three cells of a heated wall that ends at a boundary without a
