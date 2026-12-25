@@ -10,6 +10,7 @@
 // Heat transfer (3D) edits the document's thermal.steady3d block; Run solves it with the run routes
 // (/api/model3d/run, /api/model3d/runs/…), and each finished run is kept as its record (up to 10, saved
 // with the model); Results show a run's surface temperature, a cut plane, a probe and its values.
+import {pendingForms,formLabel,pendingWords,keepTyped} from './workspace-pending-edits.mjs';
 import {acceptanceKeeper} from './workspace-accepted.mjs';
 import {warningsHtml,warningLines,chosenLanguage} from './workspace-warnings.mjs';
 import {isCadDocument,cadSessionFile} from './workspace-cad-document.mjs';
@@ -1805,6 +1806,10 @@ if(isPrestressedRecord(r))return noted+loadedModesRunPage(i,r);
   if(heat.run||heat.starting)return;
   heat.confirm=null;
   if(!document){
+   // the times and the source window are applied with their own Apply: text typed there and not applied stops the run
+   // with its name (the page's other values are written as they change)
+   const pending=pendingForms($('inspector'),'form[data-m3-times],form[data-m3-window]');
+   if(pending.length){lastNotice={text:pendingWords(pending.map(formLabel)),undo:false};renderDock();return;}
    const kept=keptRunFor(written(),heat.records);
    if(kept>=0){selection=`run:${kept+1}`;showRun(kept);ctx.render();return;}
    if(runReason({drafts:drafts.size,refused,check,running:!!mesh.job,doc,failure:heat.failure},WORDS))return;
@@ -2346,7 +2351,7 @@ if(isPrestressedRecord(r))return noted+loadedModesRunPage(i,r);
   followNode();
   drawTree();
   const inspector=$('inspector'),keeps=ctx.kept&&selection==='materials'&&!isCadDocument(doc);
-  inspector.innerHTML=settings()+(keeps?keptHtml(ctx.kept.list(),{esc,problem:keptProblem}):'');bindSettings(inspector);
+  keepTyped(inspector,()=>{inspector.innerHTML=settings()+(keeps?keptHtml(ctx.kept.list(),{esc,problem:keptProblem}):'');bindSettings(inspector);});
   if(!keeps)keptProblem='';
   else{const model=history;bindKept(inspector,ctx.kept,{doc:()=>history===model?doc:null,commit,notice:t=>ctx.notice(t),render:()=>{if(shown)ctx.render();},problem:t=>{keptProblem=t;},save:saveText});}
   const host=$('canvas');

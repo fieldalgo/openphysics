@@ -48,6 +48,8 @@ async function openPage(browser) {
   const errors = [];
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
   page.on('pageerror', e => errors.push(String(e)));
+  // each document replaces the one before, which holds a run: the page asks first, and the measurement opens it
+  page.on('dialog', d => d.accept());
   await page.goto(base + '/workspace');
   await page.click('[data-template="frames"]');
   await page.waitForSelector('[data-frame-run]', {timeout: 60000});
