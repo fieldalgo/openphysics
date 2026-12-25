@@ -119,27 +119,42 @@ def foreseen_iterations(norms, target):
     return PAUSE_AT + last * (PAUSE_AT - PAUSE_AT // 3) / (first - last) if first > last else math.inf
 
 
-def order1_pause(nodes, tets, prescribed, limit_mb=None):
-    """cad_document_v16.md section 25: galerkin's ``first_pause`` for an order 1 elastic system solved once. At iteration
-    ``PAUSE_AT`` of the first diagonal run the answer is to factor when the run is foreseen to need more than half its
-    limit (three fifths of the cap; ``foreseen_iterations``), its counted factorization fits the run's memory limit
-    (``referee_mb``) and it costs at most ``FACTOR_WORK_BUDGET`` multiplications per matrix entry. A run foreseen to
-    converge is not counted; a count stopped at ``ORDER1_SHARE`` of the limit, failed or timed out answers to go on, as
-    does a foreseen run within half its limit. ``decide.outcome`` keeps what was found."""
-    from . import cad_limits
+def order1_pause(nodes, tets, prescribed, limit_mb=None, resident_mb=None):
+    """cad_document_v16.md section 25: galerkin's ``first_pause`` for an order 1 elastic system, with or without a
+    temperature. At iteration ``PAUSE_AT`` of a first diagonal run the answer is to factor when the run is foreseen to
+    need more than half its limit (three fifths of the cap; ``foreseen_iterations``), its counted factorization fits
+    in what the run's memory limit leaves beside what the run holds at that moment (``resident_mb``, the watchdog's
+    reading, at least ``cad_limits.ADVICE_BASE_MB``, plus ``ENTRY_MB`` per counted entry) and it costs at most ``FACTOR_WORK_BUDGET`` multiplications per
+    matrix entry. A run foreseen to converge is not counted; a count stopped at ``ORDER1_SHARE`` of the limit, failed
+    or timed out answers to go on, as do a foreseen run within half its limit and a platform without a reading of
+    resident memory (``cad_memory.resident_mb`` None). One ``decide`` serves every solve of
+    a run on these elements (a coupled loop's, a correction's): counted once, asked with each solve's residual and
+    what the run then holds. ``decide.outcome`` keeps what was found at the last question."""
+    from . import cad_limits, cad_memory
     free = 3 * len(nodes) - len(prescribed)
     limit = cad_limits.limit_mb() if limit_mb is None else limit_mb
+    resident = cad_memory.resident_mb if resident_mb is None else resident_mb
 
     def decide(norms, target):
         foreseen = foreseen_iterations(norms, target)
         decide.outcome = dict(foreseen=foreseen)
         if foreseen <= 3 * iteration_cap(free) // 5 / 2:
             return False
-        # asked again by the corrected solve (cad_document_v16.md section 15.5): the same count, made once
+        # asked again by a later solve of the run (a correction, cad_document_v16.md section 15.5; a loop's next
+        # temperature): the same count, made once
         answer = decide.counted or run_referee(len(nodes), tets, held_nodes(prescribed), int(ORDER1_SHARE * limit),
                                                work=True)
         decide.counted = decide.outcome["count"] = answer
-        if "multiplications" not in answer or referee_mb(answer["entries"]) > limit:
+        if "multiplications" not in answer:
+            return False
+        held = resident()
+        if held is None:                    # no reading of what the run holds on this platform: today's path
+            return False
+        # never less than the referee's base (a process holding less, a test's, would be given more room than the
+        # 145 MB of section 15.4's bound it replaces)
+        held = max(float(held), cad_limits.ADVICE_BASE_MB)
+        decide.outcome.update(held_mb=held, factor_mb=ENTRY_MB * float(answer["entries"]))
+        if held + decide.outcome["factor_mb"] > limit:
             return False
         return answer["multiplications"] <= FACTOR_WORK_BUDGET * answer["matrix_entries"]
     decide.outcome, decide.counted = None, None
