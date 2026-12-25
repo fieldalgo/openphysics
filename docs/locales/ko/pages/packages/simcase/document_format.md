@@ -314,6 +314,8 @@ geometry (length_unit mm): 40 mm x 20 mm = 0.04 m x 0.02 m; depth per metre (nul
 | `W-PLATE-THICK` | 잡은 변을 가로지르는 길이의 절반보다 두꺼워 판 이론이 맞지 않는 `mechanics.plate2d` 판. 두께나 직사각형의 단위를 잘못 적은 때가 많음 ([선반](mechanics_shell.md#선반-받침이-답을-정합니다)) |
 | `W-PLATE-MESH` | 메시가 거칠거나 칸이 길어, 어림으로 처짐이나 모멘트가 3 % 넘게 틀린 판 문서, 또는 평면 위의 셸 문서. 풀이 뒤에 ([판](mechanics_shell.md#판-실행할-때마다-추정)) |
 | `W-SHELL-MESH` | 굽은 셸 문서(정적, 진동수, 좌굴)의 칸이 길어(대개 둘레 방향), 더 고운 격자에서 가장 큰 변위나 진동수, 가장 낮은 하중 배율이 5 % 넘게 달라짐. 더 고운 격자가 너무 커 풀 수 없으면 칸의 길이만 보고 말함. 풀이 뒤에 ([굽은 셸](mechanics_shell.md#굽은-셸-칸이-길면-한-번-더-풉니다)) |
+| `W-SHELL-THICK` | 두께가 반지름의 0.1을 넘는 원통이나 구에 압력을 건 정적·좌굴 문서: 하중이 가운데 면에 걸리고, 응력이 낮게 나옴 ([두꺼운 셸](mechanics_shell.md#두껍고-굽은-셸의-압력)) |
+| `W-POINT-STRESS` | 가장 큰 응력이 점하중 자리에 있거나 칸을 두 번 반으로 줄이면 그 자리가 되는 정적 판이나 셸: 메시를 줄일수록 커짐 ([점하중](mechanics_shell.md#점하중-아래의-응력)) |
 | `W-LAYER-SHEAR` | 층의 전단 강성이 기본 `shear_correction_factor`와 달라서, 또는 심이 너무 물러 판 이론 자체가 맞지 않아서 처짐, 진동수, 하중 배율이 5 % 넘게 틀린 겹판이나 셸. 풀이 뒤에 ([층](mechanics_laminate.md#무른-심-층의-전단-강성)) |
 | `W-FACE-WRINKLING` | 단단한 겉판이 무른 심 위에서 판 이론의 좌굴 하중보다 낮은 데서, 또는 정적 문서의 하중 가까이에서 저 혼자 좌굴하는 겹판이나 셸. 풀이 뒤에 ([겉판의 주름](mechanics_laminate.md#겉판의-주름)) |
 | `W-CRACK-GRID` | 균열 끝의 응력 확대 계수를 구하기에 격자가 성긴 `mechanics.elasticity2d`의 가장자리 균열. 풀이 뒤 `mesh.subdivision_count`에 ([균열에 비해 성긴 격자](mechanics2d.md#균열에-비해-성긴-격자)) |
