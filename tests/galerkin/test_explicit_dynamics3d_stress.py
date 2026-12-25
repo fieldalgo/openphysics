@@ -64,12 +64,13 @@ def test_st4_a_rigid_rotation_of_a_plastic_impact_turns_its_stress():
 
 
 def test_st5_the_taylor_bar_stays_on_or_inside_its_kirchhoff_yield_surface():
+    # amended 2026-12-25 (code review): the volume ratio the model feels, the elements' mean nodal one
     given = sc.taylor(False)
     mesh = sc.box_mesh(3.2e-3, 3.2e-3, 32.4e-3, 2, 2, 10)
     for s in range(len(given.time)):
         if given.interpolated[s]:
             continue
-        J = sc.volume_ratio(mesh, given.displacement[s])
+        J = sc.felt_ratio(mesh, given.displacement[s])
         flow = 400e6 + 100e6*given.equivalent_plastic_strain[s]
         assert np.max(J*given.von_mises_stress[s] - flow) <= 1e-6*400e6
         if s:
@@ -168,7 +169,7 @@ def test_st3_the_thick_cylinder_converges_toward_lame():
 def test_st5_a_plastic_bar_held_stretched_stays_inside_its_kirchhoff_yield_surface():
     # within 1 % of the flow stress in every yielded element is registered, not met (the page)
     r, mesh = sc.stretched_bar(model=sc.plastic_law())
-    J = sc.volume_ratio(mesh, r.displacement[-1])
+    J = sc.felt_ratio(mesh, r.displacement[-1])
     flow = sc.PLASTIC["yield_stress"] + sc.PLASTIC["hardening"]*r.equivalent_plastic_strain[-1]
     assert np.all(r.equivalent_plastic_strain[-1] > 0)
     assert np.max(J*r.von_mises_stress[-1] - flow) <= 1e-6*sc.PLASTIC["yield_stress"]
