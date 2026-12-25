@@ -11,7 +11,7 @@ by powers of two give the same bits. The mean-pressure condition of an enclosed 
 
 Package-private: the direct Stokes and Navier-Stokes solves and the two-phase flow share it.
 """
-import warnings
+import logging
 
 import numpy as np
 import scipy.sparse as sp
@@ -43,6 +43,7 @@ LAYERS_REPEATED, LAYERS_ALWAYS = 45.0, 90.0
 #: The estimated error of the velocity, relative to the largest speed, from which a solution with diagonal pivots is
 #: replaced by one with partial pivoting: in channels 1e7 times as long as their gap it is ten times further off.
 _DISSECTED_ERROR = 1e-10
+_LOG = logging.getLogger(__name__)
 
 
 def unresolved(system, x, b, velocities, pressures):
@@ -198,12 +199,10 @@ class Elimination:
         return OrderedFactor(lu, self.order)
 
     def pivoted(self):
-        """Says that a solve took partial pivoting instead, which is slower and needs more memory. Called once, after
-        ``failed`` was set and the solution with pivoting was accepted."""
-        warnings.warn("the fast factorization of the flow's linear system gave a solution whose residual or estimated error "
-                      "is too large; partial pivoting gave the result and is used for the rest of this solve. It takes "
-                      "several times longer and more memory on large meshes. Where the viscosities differ much, its "
-                      "estimated error can be as large", RuntimeWarning, stacklevel=3)
+        """Records that partial pivoting gave a solution that the diagonal pivots had not. Called once, after ``failed`` was set and
+        that solution was accepted. No warning: the answer is as good, and only the time and the memory are more."""
+        _LOG.info("the flow's systems are factored with partial pivoting: diagonal pivots left too large a residual or "
+                  "estimated error in %d unknowns", len(self.nodes))
 
 
 def balanced(matrix, x, b, sizes):

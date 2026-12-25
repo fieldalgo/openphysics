@@ -85,9 +85,11 @@ accepted velocities are right to the estimate, and the others are refused:
   `h = 1e-2`, `4e-7` at `1e-4` and `2e-5` at `1e-6`, and is refused at `1e-8`; with a channel 10 or 100 long it is refused from
   `1e-6`. A lid-driven bulk, whose channel hardly moves, was right to `2e-6` at `1e-8`;
 - **a large viscosity contrast.** Two layers under a lid, on 6×6 to 40×40 cells, were accepted with errors of at most `1e-10` up to a
-  contrast of `1e12`. From `1e13` they can be refused, earlier on fine meshes and with the thin fluid on top. Units that
+  contrast of `1e12`. With partial pivoting, on smaller meshes, they can be refused from `1e13`, earlier on fine meshes and with the thin fluid on top. Units that
   differ by powers of two always give the same verdict; with other units it can differ between `1e13` and `4e15`, but an accepted
-  velocity is right in every one.
+  velocity is right in every one. The nested dissection of larger systems accepts higher contrasts: on 12×12 cells the velocity was within `3e-12` of its
+  limit up to `1e20`, and `1e25` was refused. The pressure is then far off in the stiff layer, and the solve
+  [warns with its size](#error-of-the-pressure).
 
 | Check (registered 2026-12-23) | Criterion | Measured |
 |---|---|---|
@@ -187,7 +189,7 @@ or transient solver repeats it) the unknowns are
 eliminated by nested dissection of the mesh with diagonal pivots, the velocities of a part before its pressures; below,
 and when that solution fails the check or its velocity is estimated to be off by more than `1e-10` of the largest speed
 (in very thin domains diagonal pivots are less accurate), SuperLU orders by COLAMD with partial pivoting, as everywhere before 2026-12-24.
-A solve that had to go back to partial pivoting says so with a `RuntimeWarning`.
+A solve that went back to partial pivoting takes longer and is as good; the `galerkin` logger records it at level INFO.
 Because the constant is in the pressure space, `int div u_h = 0` holds exactly when the net
 boundary flux is zero; the mean-pressure multiplier `lambda` then vanishes
 (`int div u_h + lambda |Omega| = 0`). The dissipation equals the work of the body force and the
