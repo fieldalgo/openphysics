@@ -82,5 +82,7 @@ python examples/galerkin/muffler_transmission_loss.py --output muffler_transmiss
   믿고 쓰기 전에 [검증](acoustics3d.md#검증)과 [한계](acoustics3d.md#한계)를 읽으세요. 이 예제는 설명용이지 합격
   근거가 아닙니다.
 
+두 파를 손으로 나누지 않고 소음기의 손실을 구하려면, 그리고 차단 주파수 위에서 구하려면 [덕트 포트](acoustic_ports.md)를 쓰십시오.
+
 다음으로 [3D 음향 계약](acoustics3d.md), [음향 문서](../simcase/acoustics3d.md),
 [진동음향](vibroacoustics3d.md)을 읽으세요.
