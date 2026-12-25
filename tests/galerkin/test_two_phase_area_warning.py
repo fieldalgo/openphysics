@@ -9,6 +9,7 @@ import pytest
 
 import level_set_cases as c
 from galerkin import level_set as ls
+from galerkin.mesh import Mesh
 
 
 def bubble(**options):
@@ -36,17 +37,60 @@ def test_neither_way_out_warns(options):
     assert abs(change) < 0.01 and not found
 
 
+def leaving(centre=0.8, **options):
+    """A drop that a uniform flow carries out through the open right side (from 0.8), or towards it (from 0.4)."""
+    return ls.solve_two_phase_flow(
+        c.crossed_mesh(20, 20), time=np.linspace(0, 0.2, 21), initial_level_set=c.circle(centre, 0.5, 0.15), mass_density=(1.0, 1.0),
+        dynamic_viscosity=(1.0, 1.0), surface_tension=0.0, initial_velocity=lambda x, y: np.stack([1 + 0*x, 0*y], axis=-1),
+        prescribed_velocity={side: (1.0, 0.0) for side in ("left", "bottom", "top")}, **options)
+
+
 def test_a_drop_that_leaves_through_an_open_side_is_no_loss(monkeypatch):
     seen = []
-    monkeypatch.setattr(ls, "_warn_area", lambda area, crossed: seen.append((area, crossed)))
-    ls.solve_two_phase_flow(c.crossed_mesh(20, 20), time=np.linspace(0, 0.2, 21), initial_level_set=c.circle(0.8, 0.5, 0.15),
-                            mass_density=(1.0, 1.0), dynamic_viscosity=(1.0, 1.0), surface_tension=0.0, redistancing="interface_preserving",
-                            initial_velocity=lambda x, y: np.stack([1 + 0*x, 0*y], axis=-1),
-                            prescribed_velocity={side: (1.0, 0.0) for side in ("left", "bottom", "top")})
-    (area, crossed), = seen
+    monkeypatch.setattr(ls, "_warn_area", lambda area, crossed, **how: seen.append((area, crossed, how)))
+    leaving(redistancing="interface_preserving")
+    (area, crossed, how), = seen
+    assert how == {"corrected": False, "closed": False}
     assert area[-1] < 0.75*area[0]
-    print("left", 1 - area[-1]/area[0], "counted", crossed/area[0])
     assert abs(area[-1] + crossed - area[0]) < 0.01*area[0]
+
+
+def told(run, **options):
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        run(**options)
+    return [str(w.message) for w in caught if w.category is ls.AreaChangeWarning]
+
+
+def test_the_correction_is_told_where_the_phase_leaves_and_only_there():
+    (text,) = told(leaving, area_correction=True)
+    assert "of the inside phase left through the boundary, and area_correction=True undid it" in text and "the result is wrong" in text
+    assert not told(leaving, centre=0.4, area_correction=True)
+
+
+def test_an_open_flow_is_not_advised_to_correct_the_area():
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        ls._warn_area(np.array([1.0, 0.9]), 0.0, closed=False)
+        ls._warn_area(np.array([1.0, 0.9]), 0.0, closed=True)
+    open_, closed = (str(w.message) for w in caught)
+    assert "area_correction" not in open_ and "interface_preserving" in open_ and "area_correction=True" in closed
+
+
+def test_the_unit_does_not_decide_where_the_contour_passes_through_nodes():
+    """A square and a circle through mesh nodes: the values there are rounding, whose sign the unit turned (h/10 off before)."""
+    mesh = c.crossed_mesh(20, 20)
+    for shape in (lambda x, y, unit: np.hypot(x - 0.5*unit, y - 0.5*unit) - 0.25*unit,
+                  lambda x, y, unit: np.maximum(abs(x - 0.5*unit), abs(y - 0.5*unit)) - 0.25*unit):
+        found = []
+        for unit in (1.0, 1e-3, 1e-6, 1e3, 0.3):
+            scaled = Mesh(mesh.nodes*unit, mesh.triangles, mesh.boundary, mesh.boundary_edges)
+            space = ls._Space(scaled)
+            given = shape(*space.coords.T, unit)
+            new = np.asarray(ls.redistance_level_set(scaled, level_set=given, redistancing="interface_preserving"))
+            assert abs(space.measures(new)[0]/space.measures(given)[0] - 1) <= 1e-12
+            found.append(new/unit)
+        assert max(np.max(np.abs(f - found[0])) for f in found) <= 1e-10*ls._Space(mesh).h
 
 
 @pytest.mark.parametrize("last, crossed, words", [
