@@ -741,8 +741,8 @@ fn main() {
             limit_request(started, &doc);
             // a reply with a survey is not kept: the survey is not part of the key
             let (kept, place) = match (&requests, &survey) {
-                (Some(asked), None) => (asked.iter().map(|r| mesh_input::MeshInput::of(geometry.as_ref(), Some(r))).collect(), model::Place::of(geometry.as_ref(), doc.kind == document::Kind::Assembly)),
-                (None, None) => (Vec::new(), model::Place::of(geometry.as_ref(), doc.kind == document::Kind::Assembly)),
+                (Some(asked), None) => (asked.iter().map(|r| mesh_input::MeshInput::of(geometry.as_ref(), Some(r))).collect(), model::Place::of(geometry.as_ref())),
+                (None, None) => (Vec::new(), model::Place::of(geometry.as_ref())),
                 _ => (Vec::new(), None),
             };
             Ok((doc, keys, kept, place))
