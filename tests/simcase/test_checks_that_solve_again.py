@@ -2,6 +2,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """A check that solves again after the run must never lose the run's own result: ``W-CHECK-FAILED``."""
 import importlib
+import json
+from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
@@ -82,3 +84,19 @@ def test_a_refused_check_of_large_deflection_returns(monkeypatch):
     with pytest.raises(TypeError):
         _small_strain.note_stretching(doc, SimpleNamespace(), np.zeros((3, 2)), {
             "youngs_modulus": 1.0, "poisson_ratio": 0.3, "prescribed_displacement": {}}, plane="stress")
+
+
+@pytest.mark.parametrize("example, module, inner, values", [
+    ("em_lossy_bead_axisymmetric", "em_electroquasistatic2d", "missing_reactance", "current"),
+    ("plate_mindlin_square", "_plate_mesh_check", "_errors", "deflection")])
+def test_shipped_documents_keep_their_answer_when_the_check_is_refused(monkeypatch, example, module, inner, values):
+    path = Path(__file__).resolve().parents[2] / "examples" / "simcase" / f"{example}.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    plain = run(Document.from_dict(data), verbose=False)
+    monkeypatch.setattr(importlib.import_module(f"simcase.{module}"), inner, refused(REFUSALS[0]))
+    result = run(Document.from_dict(data), verbose=False)
+
+    def value(r):
+        return np.asarray(getattr(r, values) if hasattr(r, values) else getattr(r.solved, values))
+    assert np.array_equal(value(plain), value(result))
+    assert not told(plain.doc) and len(told(result.doc)) == 1
