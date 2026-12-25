@@ -415,14 +415,28 @@ A step that cannot be completed raises **`FrameNonlinearError`**. Its message sa
     error of 1e-10. These checks catch pivot growth and a bad solve; they are not a proof. Otherwise (and when
     SuperLU reports that factor exactly singular) the count is taken by Lanczos (`"lanczos"`): λ_min of K_s
     (`eigsh`, smallest algebraic), then the eigenvalues nearest zero (shift and invert at 0) in sets of 12, 24, 48,
-    … until the most negative one found reaches λ_min (to 1e-8) and a positive one is found. That is not a proof:
-    ARPACK can miss a copy of a repeated eigenvalue, and symmetric frames have repeated eigenvalues, so this count
-    can be too small (on matrices of 2 to 5 equal blocks, a review found it wrong in 88 of 1,293; the diagonal-pivot
-    LDLᵀ above takes such matrices, and was right on all 6,098 of that review's cases). When that stopping test
-    does not hold (the eigensolver does not converge, or n − 2 eigenvalues do not reach λ_min) the solve stops with
-    `FrameNonlinearError` naming the state. When an eigenvector found (by Lanczos, or by four steps of inverse iteration with the LDLᵀ)
-    gives ‖K_s v‖ ≤ 1e-10 ‖K_s‖∞ (a verified bound on the eigenvalue
-    nearest zero), the tangent is singular to rounding: the state is critical (`near_singular`), its count -1
+    … until the most negative one found reaches λ_min (to 1e-8) and a positive one is found. ARPACK can miss a copy
+    of a repeated eigenvalue while that test holds, and symmetric frames have repeated eigenvalues (on matrices of 2
+    to 5 equal blocks, a review found that first count wrong in 88 of 1,293; the diagonal-pivot LDLᵀ above takes
+    such matrices, and was right on all 6,098 of that review's cases). Two checks complete it:
+    - (a) *a direct question*: the smallest eigenvalue μ of K_s + τ V Vᵀ (`eigsh`, smallest algebraic, from a
+      seeded start), V the orthonormalised eigenvectors of the negative eigenvalues counted and τ = 2 |λ_min|.
+      μ ≥ 0: no negative eigenvalue lies outside V's span. μ < 0: its eigenvector joins V, the count rises by one,
+      and the question is asked again, at most 8 times. It finds a missed copy however far from zero it lies, and
+      a λ_min that ARPACK settled above the smallest eigenvalue;
+    - (b) when K is symmetric to 1e-8 (dead loads), *the sign of det K* from the path's LU must equal (−1)^count.
+      That catches every odd number of missed eigenvalues.
+
+    A count that fails (b), or a question that still finds a negative eigenvalue at its 8th round, is not verified.
+    On 700 held-out matrices of 2 to 6 equal or nearly equal blocks (50 to 360 unknowns) the first count was wrong
+    25 or 26 times (by OpenBLAS kernel) and the completed count never; 1 or 4 of them got no count. It is
+    still not a proof: an even number of missed eigenvalues that the question does not find within ARPACK's
+    tolerance stays possible, and a μ within 1e-10 ‖K_s‖∞ of zero makes the state critical. The question cost a
+    median 1.4 times the first count's time on those matrices, and up to about 270 times where a smallest-algebraic
+    run converged slowly. When the count is not verified (the eigensolver does not converge, n − 2 eigenvalues do
+    not reach λ_min, or a check above fails) the solve stops with `FrameNonlinearError` naming the state. When an
+    eigenvector found (by Lanczos, or by four steps of inverse iteration with the LDLᵀ) gives ‖K_s v‖ ≤
+    1e-10 ‖K_s‖∞ (a verified bound on the eigenvalue nearest zero), the tangent is singular to rounding: the state is critical (`near_singular`), its count -1
     with `negative_eigenvalue_count_determined` False, and the critical points are found from the sign of det K
     there. The Lanczos count costs more than LDLᵀ when the negative eigenvalues are many or spread out.
   - **Planar runs with moments.** There K_s is not K, so its count is reported, not trusted. The moment-loaded
