@@ -204,11 +204,13 @@ def test_e2a_3d_flow_rates_against_the_exact_fluxes(record_property):
         got = np.stack([r.volumetric_flow_rate["walls"], r.volumetric_flow_rate["z1"]])
         exact = np.stack([walls, z1])
         errors[n] = float(np.max(np.abs(got - exact)) / np.max(np.abs(exact)))
+    signed = ((got - exact) * np.sign(exact)).ravel()          # of the finer mesh; a positive one is a flow that is too large
+    signed = float(signed[np.argmax(np.abs(signed))] / np.max(np.abs(exact)))
     order = math.log2(errors[3] / errors[6])
     record_property("e2a_3d", (errors, order))
     assert order >= 2.8, (errors, order)
     # post hoc (2026-12-24, not the gate): the order alone lets flow rates 9e-5 too large pass, 3e-5 from 4 and 8 cells; with this, 6e-7
-    assert abs(errors[6] / 6.0703e-5 - 1) <= 0.01, errors
+    assert abs(signed / 6.0703e-5 - 1) <= 0.01, (signed, errors)
 
 
 def _lid(x, y, t):
