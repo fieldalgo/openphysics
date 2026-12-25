@@ -513,6 +513,7 @@ def test_every_engine_warning_class_a_run_can_reach_is_mapped():
         "CrackEndWarning": "fracture3d: no document type",
         "CrackGrowthScaleWarning": "crack_growth: no document type",
         "CreepLayerWarning": "creep in 3D: no document type",
+        "CreepStrainWarning": "creep in 3D: no document type",
         "DegenerateModeWarning": "mode derivatives: no document asks for them; W-ENGINE if one does",
         "EdgeCrossingWarning": "contact between deformable bodies in explicit dynamics: no document type",
         "ElastohydrodynamicWarning": "the kind gives it one of its codes by its topic",

@@ -12,6 +12,8 @@ Registered, not met (measured, not asserted; the criteria are unchanged):
 - B7, energy-residual orders against 1 +- 0.1: Garofalo 1.79, 1.42, 1.31, 1.20; Anand 1.12, 1.19, 1.31,
   1.37.
 """
+import warnings
+
 import numpy as np
 import pytest
 
@@ -99,7 +101,8 @@ def test_b1_strain_driven_bar_is_the_material_point(name):
 def test_b1_garofalo_bar_under_constant_traction_is_the_closed_form():
     t = np.linspace(0.0, 3600.0, 61)
     sigma = 20e6
-    h = bar_history("garofalo", t, traction={"x1": [sigma, 0.0, 0.0]})
+    with pytest.warns(c3.CreepStrainWarning, match="reaches 0.19"):           # the closed form is that of the linear strain
+        h = bar_history("garofalo", t, traction={"x1": [sigma, 0.0, 0.0]})
     rate = GAROFALO.rate(sigma, T_BAR)
     exact = sigma / E + FREE + rate * t
     assert np.max(np.abs(h.strain[:, :, 0] - exact[:, None])) <= 1e-10 * exact[-1]
@@ -359,6 +362,18 @@ def test_a_load_that_creeps_the_body_without_bound_is_refused_with_the_reason():
         c3.solve_creep_history_3d(mesh, time=np.array([0.0, 1.0, 1001.0]), temperature=np.full((3, mesh.num_nodes), 392.0), law=GAROFALO,
                                   prescribed_displacement=held, traction={"z1": np.array([23e6, 0.0, 58e6])},
                                   load_factor=np.array([0.0, 1.0, 1.0]), **{**ELASTIC, "stress_free_temperature": 392.0})
+
+
+@pytest.mark.parametrize("end, told", [(0.099, False), (0.12, True)])
+def test_a_history_past_small_strain_is_told_with_the_instant(end, told):
+    """A bar stretched evenly: its axial strain is the prescribed one."""
+    t = np.linspace(0.0, 3e4, 4)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        history = bar_history("garofalo", t, end=LENGTH*end*np.arange(4)/3)
+    assert history.strain[-1, :, 0].max() == pytest.approx(end)
+    found = [str(w.message) for w in caught if w.category is c3.CreepStrainWarning]
+    assert len(found) == told and all("0.12" in text and "3" in text and "(instant 3)" in text for text in found)
 
 
 # B7 (dissipation and energy balance): registered, not met (module docstring); not asserted.

@@ -218,7 +218,8 @@ it only reads `element_geometry` and `applied_load`.
   that meets neither test within `max_iterations` is solved once more, each correction
   halved until it lowers the residual, in up to three times as many iterations. If that
   fails too, it raises `CreepConvergenceError` with `last_displacement`; with a strain above
-  10 %, as under a force that creeps the body without bound, the message says so. There is no
+  10 %, as under a force that creeps the body without bound, the message says so. A history that
+  converges past that strain gets one `CreepStrainWarning` with the instant; the result does not change. There is no
   automatic step cutting. Of 48 random blocks strained by 0.1 to 0.9 %, seven had steps
   that needed the second solve; their stress and dissipation are within 1.9 % of those
   with 8 times as many steps, and the other 41 are the same bit for bit.
