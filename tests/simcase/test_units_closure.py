@@ -10,7 +10,8 @@
   ``tools/units_batch/fixtures/v02/`` documents are the P2-1 baseline's inputs and stay. Names a
   document chooses (materials, physics entries, components, parameters, selections) are not
   keys of the format and are not checked for suffixes.
-- P2-11 over every shipped example: no key or array name of ``summary.json``, ``fields.npz``
+- P2-11 over every shipped example, solved by ``python -m simcase run`` in a process of its own (the examples test
+  leaves the solve to this one): it ends with exit code 0 and saves something; no key or array name of ``summary.json``, ``fields.npz``
   or the VTU exports ends in a unit token; no ``*_unit`` key; every ``field_units`` entry
   names a registry quantity and holds its canonical unit; every other array is on the closed
   structural list; axisymmetric and em results carry no ``_per_depth`` name; the supported
@@ -24,14 +25,15 @@ is in ``test_slots.py``; the geometry adapters' parts are checked here, with (a)
 from __future__ import annotations
 
 import ast
-import copy
 import json
 import re
+import sys
 from pathlib import Path
 
 import numpy as np
 import pytest
 import simcase
+from example_documents import OTHERS, UNITS, Commands, solved_by
 from physmat import units
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -221,9 +223,10 @@ STRUCTURAL = {"triangles", "tetrahedra", "regions", "region_names", "triangle_re
               "atmospheric_state"}
 #: summary maps keyed by names the document chooses (materials, regions, terminals)
 SUMMARY_NAMED = {"materials", "outward_current_per_depth", "outward_current"}
-#: minutes of solving, with the types and layouts of transient_channel_startup.json and transient_duct_startup3d.json
-TOO_LONG = {"published_duct_startup", "published_square_cylinder_shedding"}
-EXAMPLES = sorted(p for p in (ROOT / "examples" / "simcase").glob("*.json") if p.stem not in TOO_LONG)
+#: without two that take minutes, with the types and layouts of transient_channel_startup.json and transient_duct_startup3d.json
+EXAMPLES = sorted(p for p in (ROOT / "examples" / "simcase").glob("*.json") if solved_by(p.stem) == UNITS)
+#: run with ``--strict`` too: its mesh resolves the damage band wherever the crack runs, so it has nothing to accept
+STRICT = {"phase_field_edge_crack"}
 
 
 def _keys(tree, skip=("resolved_inputs", "regions", "defaults_applied", "diagnostics"), named=False):
@@ -262,13 +265,18 @@ def _vtu_names(folder: Path) -> set:
     return names
 
 
-def saved_example(path, tmp_path):
-    """(document, summary, array names, VTU names) of an example's run and its saved files."""
-    from simcase import Document, export, run
+@pytest.fixture(scope="module")
+def commands():
+    python = Commands(sys.path)
+    yield python
+    python.close()
+
+
+def saved_example(path, tmp_path, commands):
+    """(document, summary, array names, VTU names) of an example's saved files, after a run as shipped."""
+    from simcase import export
     data = json.loads(path.read_text(encoding="utf-8"))
-    data["results"] = dict(data.get("results") or {}, plots=False)
-    result = run(Document.from_dict(copy.deepcopy(data)), verbose=False)
-    folder = result.save(tmp_path / "out")
+    folder = commands.solve(path, tmp_path, *(["--strict"] if path.stem in STRICT else []))
     summary = json.loads((folder / "summary.json").read_text(encoding="utf-8"))
     arrays = []
     vtu = set()
@@ -289,13 +297,19 @@ def saved_example(path, tmp_path):
 
 def test_p2_11_covers_every_example():
     assert len({p.stem for p in EXAMPLES}) == len(EXAMPLES) >= 30
+    others = {p.stem for p in (ROOT / "examples" / "simcase").glob("*.json")} - {p.stem for p in EXAMPLES}
+    assert others == set(OTHERS)                                 # the others exist, and their files solve them
+    assert set(re.findall(r'BY_COMMAND = \{"(\w+)"\}', (ROOT / OTHERS["published_square_cylinder_shedding"]).read_text(
+        encoding="utf-8"))) == {"square_cylinder_shedding"}
 
 
 @pytest.mark.parametrize("name", [p.stem for p in EXAMPLES])
-def test_p2_11_result_names_and_units_over_every_example(name, tmp_path):
+def test_p2_11_result_names_and_units_over_every_example(name, tmp_path, commands):
     # Each case runs its own example, so the parts of a CI run share them out.
     from simcase.export import RETIRED_LAYOUTS, SUPPORTED_LAYOUTS
-    data, summary, arrays, vtu = saved_example({p.stem: p for p in EXAMPLES}[name], tmp_path)
+    data, summary, arrays, vtu = saved_example({p.stem: p for p in EXAMPLES}[name], tmp_path, commands)
+    if name in STRICT:
+        assert "accept" not in json.dumps(data) and not [d for d in summary["diagnostics"] if d["severity"] == "warning"], name
     names = list(_keys(summary)) + list(arrays)
     assert not [k for k in names if UNIT_TOKEN.search(k)], name
     assert not [k for k in names if k.endswith("_unit") and k != "length_unit"], name
