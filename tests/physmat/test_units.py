@@ -1716,7 +1716,10 @@ HYPERELASTICITY_DOCUMENT_MENUS = {"load_step_count": ("1",)}
 HYPERELASTIC_MODEL_MENUS = {"c01_fraction": ("1",)}
 # The registry additions of galerkin.fatigue (api inputs of the Basquin and Coffin-Manson damage sums).
 # The registry additions of galerkin.rans (api inputs; the working variable is also a result).
-RANS_MENUS = {"spalart_allmaras_working_variable": ("m^2/s",), "spalart_allmaras_source": ("m^2/s^2",)}
+RANS_MENUS = {"spalart_allmaras_working_variable": ("m^2/s",), "spalart_allmaras_source": ("m^2/s^2",),
+              # galerkin.rans_sst: k and omega (api, result), and the solved unknown omega^(-1/2) (a result)
+              "turbulent_kinetic_energy": ("m^2/s^2",), "specific_dissipation_rate": ("1/s",)}
+RANS_OUTPUT_ONLY = {"inverse_root_dissipation_rate": "s^(1/2)"}
 # The registry addition of galerkin.rotating_machine (an api input and a result).
 ROTATING_MACHINE_MENUS = {"rotor_angle": ("deg", "rad"),
                           # simcase's rotating_machine2d kind: the rotor torque and the induced winding voltage (results)
@@ -2251,7 +2254,7 @@ def test_r11_every_menu_equals_the_design_table():
               HYPERELASTICITY_DOCUMENT_OUTPUT_ONLY, HYPERELASTICITY_DOCUMENT_MENUS, CONTACT_DOCUMENT_OUTPUT_ONLY,
               CONTACT_DOCUMENT_MENUS, CONTACT2D_DOCUMENT_OUTPUT_ONLY, HYPERELASTIC_MODEL_MENUS, FATIGUE_MENUS, RESPONSE_SPECTRUM_MENUS,
               NONLINEAR_MATERIAL_MENUS, HYPERELASTIC_DOCUMENT_MENUS, PIEZO_MODES_DOCUMENT_OUTPUT_ONLY,
-              PIEZO_HARMONIC_DOCUMENT_OUTPUT_ONLY, PIEZO_LOSS_MENUS, TOPOLOGY3D_OUTPUT_ONLY, RANS_MENUS,
+              PIEZO_HARMONIC_DOCUMENT_OUTPUT_ONLY, PIEZO_LOSS_MENUS, TOPOLOGY3D_OUTPUT_ONLY, RANS_MENUS, RANS_OUTPUT_ONLY,
               ROTATING_MACHINE_MENUS, LEVEL_SET_MENUS, TOPOLOGY_MMA_OUTPUT_ONLY, TOPOLOGY_MMA_MENUS,
               ELECTROCHEMISTRY_MENUS, ELECTROCHEMISTRY_OUTPUT_ONLY, SHELL_DOCUMENT_MENUS,
               ELECTROCHEMISTRY_DOCUMENT_MENUS, ELECTROCHEMISTRY_DOCUMENT_OUTPUT_ONLY, POROELASTICITY_MENUS,
@@ -3422,7 +3425,12 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # simcase's thermal.mhd_duct2d documents take it, and inlet_temperature, too.
     assert units.quantity("axial_gravitational_acceleration").places == ("document", "api")
     assert units.quantity("inlet_temperature").places == ("document", "api")
-    assert len(units._ENTRIES) == 1001 and len(names) == 1327
+    # galerkin.rans_sst adds turbulent_kinetic_energy and specific_dissipation_rate (api, result; initial_ and prescribed_ roles) and
+    # inverse_root_dissipation_rate (result): 1001 and 1327 until then.
+    for name, unit in (("turbulent_kinetic_energy", "m^2/s^2"), ("specific_dissipation_rate", "1/s")):
+        assert units.quantity(name).places == ("api", "result") and units.quantity(f"prescribed_{name}").unit == unit, name
+    assert units.quantity("inverse_root_dissipation_rate").unit == "s^(1/2)"
+    assert len(units._ENTRIES) == 1004 and len(names) == 1334
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal

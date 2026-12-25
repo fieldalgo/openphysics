@@ -40,6 +40,7 @@
 | Taylor–Hood(P2–P1) 삼각형 위 2D 정상 비뉴턴(일반화 뉴턴) 유동, 깊이 1 m당: 영역별 멱법칙, Carreau, Carreau–Yasuda, Cross, 정칙화한 Bingham·Herschel–Bulkley 법칙, 주어진 온도에 대한 Arrhenius 이동; 점성의 정확한 도함수를 쓴 Newton, 선탐색, 이어 풀기; 전단율, 점성, 항복 지도 | `galerkin.non_newtonian.solve_non_newtonian_flow` | [계약과 검증](non_newtonian.md) | — |
 | Taylor–Hood(P2–P1) 삼각형 위 2D 정상 점탄성 유동(Oldroyd-B, Giesekus), 깊이 1 m당: 로그 형상 텐서 응력(SUPG를 쓴 P1), DEVSS-G, 선탐색과 완화 시간 이어 풀기를 쓴 정확한 Newton, 높은 바이센베르크 수 문제를 밝히는 거부; 형상 텐서, 고분자 응력, 제1 법선 응력 차, 끌림 | `galerkin.viscoelastic_flow2d.solve_viscoelastic_flow` | [계약과 검증](viscoelastic_flow2d.md) | — |
 | Taylor–Hood(P2–P1)와 P2 ν̃ 삼각형 위 Spalart–Allmaras 모델(SA-neg, noft2)의 2D 정상 비압축성 RANS, 깊이 1 m당: 메트릭 텐서 SUPG와 기울기 도약 벌칙, 의사 과도 연속법 Newton, 정확한 벽 거리, 벽 전단과 c_f. 실험적: 난류 평판은 수렴하지만 c_f가 아직 등록한 2 % 안으로 격자 수렴하지 않음 | `galerkin.rans.solve_rans_spalart_allmaras_2d` | [계약과 검증](rans.md) | — |
+| 같은 요소 위 Menter k-ω SST 모델(SSTm, 1994)의 2D 정상 비압축성 RANS, 미지수 g = ω^(−1/2), 깊이 1 m당. 실험적: 알맞은 출발점에서 평판의 c_f가 공개값과 0.6 % 안에서 같음, 박리 유동은 없음 | `galerkin.rans_sst.solve_rans_k_omega_sst_2d` | [계약과 검증](rans_sst.md) | — |
 | 2D 유체–구조 연성, 깊이 1 m당: 변형된 유체 영역의 Taylor–Hood 유동과 평면 변형 St. Venant–Kirchhoff 고체(P2, total Lagrangian)를 분할 Dirichlet–Neumann 반복으로 연성; 정상은 Aitken 완화(Turek–Hron FSI1 벤치마크), 비정상은 BDF2 ALE 유동, Newmark 고체, IQN-ILS(가장 성긴 격자의 FSI3) | `galerkin.fsi.solve_fsi_steady_2d`, `solve_transient_fsi_2d`, `solve_st_venant_kirchhoff_2d` | [계약과 검증](fsi.md) | — |
 | 2D 정상 층류 자연 대류(Boussinesq), 깊이 1 m당: 유체 영역의 Taylor–Hood 유동과 유체·고체 영역의 P2 온도를 중력 이어 풀기가 있는 Newton으로 함께 풂; 옆면을 데운 정사각 공동 Ra 1e3–1e6; 온도에 따른 점성과 열전도율을 법칙으로(`galerkin.property_laws`: Sutherland, 일반 법칙, physmat 표) | `galerkin.buoyant_flow.solve_buoyant_flow` | [계약과 검증](buoyant_flow.md) | — |
 | 2D 과도 층류 자연 대류(Boussinesq), 깊이 1 m당: 정상 엔진의 이산화에 시간은 후진 Euler 뒤 BDF2, 단계마다 정확 Jacobian Newton, 시간에 따른 경계 자료와 열원, BDF2를 이어 가는 재시작, 단계마다 탐침과 열률 | `galerkin.transient_buoyant_flow.solve_transient_buoyant_flow` | [계약과 검증](transient_buoyant_flow.md) | — |
@@ -540,6 +541,7 @@ Gmsh는 GPL-2.0-or-later의 별도 프로그램입니다. 이 엔진에 배포�
 [2D 정상 Navier–Stokes 유동: 풀이, 이어 풀기, 검증](navier_stokes.md).
 
 [Spalart–Allmaras 모델의 2D RANS: SUPG, Newton, 검증과 평판 한계](rans.md).
+[Menter k-ω SST 모델의 2D RANS: 식, 경계 조건, 검증과 한계](rans_sst.md).
 
 [2D 유체–구조 연성: St. Venant–Kirchhoff 고체, 정상과 비정상 분할 연성, Turek–Hron FSI1과 FSI3](fsi.md).
 [2D 정상 자연 대류(Boussinesq): 연성 Newton, 이어 풀기, 데운 공동](buoyant_flow.md).

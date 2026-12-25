@@ -38,7 +38,7 @@ import numpy as np
 import pytest
 
 import rans_cases as rc
-from galerkin import rans as gr
+from galerkin import _rans_common
 from galerkin.rans import solve_rans_spalart_allmaras_2d
 
 NU = 2e-7
@@ -123,7 +123,7 @@ def m1(density):
 def test_u0_penalty_momentum_rows_scale_with_density():
     mesh = rc.plate_mesh(1)
     def problem(rho):
-        return gr._Problem(mesh, rho, rho * NU, {"inflow": (1.0, 0.0)}, {"inflow": 3 * NU}, ("plate",),
+        return _rans_common.RansProblem(mesh, rho, rho * NU, {"inflow": (1.0, 0.0)}, {"inflow": 3 * NU}, ("plate",),
                            None, None, None)
     one, eight = problem(1.0), problem(8.0)
     rng = np.random.default_rng(0)
@@ -140,7 +140,7 @@ def test_u0_penalty_momentum_rows_scale_with_density():
 def test_the_penalty_jacobian_is_the_derivative_of_its_residual():
     """The matrix is written by hand but for one slope: every column against a complex step of the residual itself, with nt
     where the penalty's weight follows it (and below zero, where it does not)."""
-    problem = gr._Problem(rc.plate_mesh(1), 8.0, 8.0 * NU, {"inflow": (1.0, 0.0)}, {"inflow": 3 * NU}, ("plate",), None, None, None)
+    problem = _rans_common.RansProblem(rc.plate_mesh(1), 8.0, 8.0 * NU, {"inflow": (1.0, 0.0)}, {"inflow": 3 * NU}, ("plate",), None, None, None)
     rng = np.random.default_rng(1)
     Le = rng.standard_normal((len(problem.cip_dofs), 36))
     Le[:, 12:18] = rng.uniform(-3, 20, (len(Le), 1)) * NU * rng.uniform(0.9, 1.1, (len(Le), 6))
