@@ -437,7 +437,9 @@ A step that cannot be completed raises **`FrameNonlinearError`**. Its message sa
     tolerance stays possible, and a μ within 1e-10 ‖K_s‖∞ of zero makes the state critical. The question cost a
     median 1.4 times the first count's time on those matrices, and up to about 270 times where a smallest-algebraic
     run converged slowly. When the count is not verified (the eigensolver does not converge, n − 2 eigenvalues do
-    not reach λ_min, or a check above fails) the solve stops with `FrameNonlinearError` naming the state. When an
+    not reach λ_min, or a check above fails) the solve stops with `FrameNonlinearError` naming the state. Where a block's positive eigenvalues crowd near zero (spread
+    evenly in log over 1e-6 or less to 1), the question may not converge, so the solve stops there where the first count
+    alone gave a count; nothing wrong is returned, and it has not been seen on a frame tangent. When an
     eigenvector found (by Lanczos, or by four steps of inverse iteration with the LDLᵀ) gives ‖K_s v‖ ≤
     1e-10 ‖K_s‖∞ (a verified bound on the eigenvalue nearest zero), the tangent is singular to rounding: the state is critical (`near_singular`), its count -1
     with `negative_eigenvalue_count_determined` False, and the critical points are found from the sign of det K
