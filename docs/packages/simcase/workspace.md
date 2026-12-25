@@ -604,7 +604,7 @@ defeature removes, needs the box *I have checked this change* before **Apply**.
   group, or none was of these sizes) says *Nothing is removed at these sizes: the body is unchanged, so there is
   nothing to apply*; the bar then offers **Close** instead of **Apply** and **Cancel**. A group the preview found the
   CAD kernel cannot remove reads *cannot be removed (the CAD kernel refused it in the preview)* in the survey, which no
-  longer counts it among the groups that would be removed. The survey is of the model as it stands, so a change of the model or of the body drops it. The
+  longer counts it among the groups that would be removed. The survey is of the model as it stands, so a change of the model or of the body drops it. A clean-up or an edit that would remove faces conditions use is refused with each condition and how many of its faces would go (*This change removes 13 faces that conditions use: 11 of convection (bc7), 2 of convection (bc8).*, version 16 section 9). Under it, **Select these faces** selects them on the model as it stands, and **Take them out of the conditions and apply** applies the change with those faces taken out of their conditions, as one **Undo** step. A condition that would be left with no face is named, and the second button is not offered until the edit or the condition changes; a force, a total over its faces, is said to put its whole total on its remaining faces. The
   survey reports the groups found at the largest sizes, and a defeature at smaller sizes can group a face differently,
   so the preview is the answer. A body with none says "No hole, fillet or chamfer was found on body3: there is
   nothing to remove." A search stopped at its time limit (not possible in this version) would say that only what
