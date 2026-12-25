@@ -7,22 +7,7 @@
  },
  "slow_tests": {
   "tests": {
-   "tests/galerkin/test_transient_conjugate_heat.py::test_g3a_two_layer_wall_with_a_plug_flow_along_the_layers[1]": 119.8,
-   "tests/galerkin/test_transient_conjugate_heat.py::test_g1b_tr_bdf2_converges_in_time_to_the_series_and_to_refined_backward_euler": 61.6,
-   "tests/galerkin/test_transient_conjugate_heat.py::test_g3a_two_layer_wall_with_a_plug_flow_along_the_layers[2]": 109.6,
-   "tests/galerkin/test_transient_conjugate_heat.py::test_g5_space_order_with_advection_dominant_keeps_the_supg_mass": 35.7,
-   "tests/galerkin/test_transient_conjugate_heat.py::test_g1b_tr_bdf2_converges_in_time_and_agrees_with_refined_backward_euler": 68.3,
-   "tests/galerkin/test_transient_conjugate_heat.py::test_adaptive_steps_converge_with_the_tolerance": 65.0,
-   "tests/galerkin/test_transient_conjugate_heat.py::test_g3a_with_a_natural_outlet_is_reported[1]": 47.6,
-   "tests/galerkin/test_transient_conjugate_heat.py::test_g5_time_order_at_a_cell_peclet_number_above_5[1-8]": 59.4,
-   "tests/galerkin/test_transient_conjugate_heat.py::test_g3a_with_a_natural_outlet_is_reported[2]": 58.1,
-   "tests/galerkin/test_transient_conjugate_heat.py::test_a_microkelvin_difference_relaxes_like_fixed_steps": 38.2,
-   "tests/galerkin/test_transient_conjugate_heat.py::test_g5_time_order_at_a_cell_peclet_number_above_5[2-4]": 38.1,
-   "tests/galerkin/test_transient_conjugate_heat.py::test_g5_space_order[1-levels0]": 37.2,
-   "tests/galerkin/test_transient_conjugate_heat.py::test_g3r_a_velocity_per_region[2]": 36.8,
-   "tests/galerkin/test_transient_conjugate_heat.py::test_g3b_plug_flow_over_a_thin_wall": 591.6,
-   "tests/galerkin/test_transient_conjugate_heat.py::test_g3c_a_lumped_block_cools_at_its_steady_h_rate": 130.6,
-   "tests/galerkin/test_transient_conjugate_heat.py::test_g5_space_order_at_k_1_regression[1-levels0]": 31.4
+   "tests/galerkin/test_transient_conjugate_heat.py::test_g3r_a_velocity_per_region[2]": 72.3
   }
  }
 }
