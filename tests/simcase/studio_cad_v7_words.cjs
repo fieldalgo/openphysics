@@ -28,7 +28,7 @@ test('every CAD_IMPORT reason has words; a file that cannot be added does not sp
  }
  assert.match(K.cadRefusal({code:'CAD_IMPORT',params:{reason:'size',bytes:12582912,limit:10485760}},doc).en,/at most 10 MiB together, and this one would make 12 MiB/);
  assert.match(K.cadRefusal({code:'CAD_IMPORT',params:{reason:'open',faces:40,file_faces:42}},doc).ko,/면 42개 중 40개를 읽음/);
- assert.match(K.cadRefusal({code:'CAD_IMPORT',params:{reason:'invalid',checks:['structure','smlib']}},doc).en,/validity check \(structure, smlib\)/);
+ assert.match(K.cadRefusal({code:'CAD_IMPORT',params:{reason:'invalid',checks:['structure','smlib']}},doc).en,/^The solid cannot be imported: it fails the CAD kernel's check, and the import's own repair \(closing gaps up to 0\.001 mm\) does not fix it\./);
  assert.match(K.cadRefusal({code:'CAD_IMPORT',params:{reason:'hash',field:'bytes'},path:'/files/0'},doc).en,/recorded length/);
  assert.match(K.cadRefusal({code:'CAD_IMPORT',params:{reason:'item',item:187},path:'/commands/0'},doc).en,/\(feature import2\): the file has no solid 187 at that placement/);
 });
