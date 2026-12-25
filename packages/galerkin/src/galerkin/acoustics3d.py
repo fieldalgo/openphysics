@@ -865,15 +865,15 @@ class DrivenSystem:
         self.again = factor.solve
         return factor.solve(loads)
 
-    def cells_error(self, pressure, stacklevel):
-        """The estimated relative error of the pressure (N,) of the last solve that the wrong speed of its waves in the cells makes; warns as ``solve_acoustic_pressure_3d`` does."""
+    def cells_error(self, pressure, stacklevel, limit):
+        """The estimated relative error of the pressure (N,) of the last solve that the wrong speed of its waves in the cells makes; warns as ``solve_acoustic_pressure_3d`` does, from ``limit``."""
         ordinary = np.ones(len(self.rho), dtype=bool)
         for name in self.narrow:
             ordinary[self.region(name)] = False
         for cells, *_fluid in self.fluids.values():
             ordinary[cells] = False
         return note_pressure(self.linear, self.cells, self.order, self.rho, self.c, self.omega, pressure, ordinary,
-                             (np.ones((4, 4)) + np.eye(4))/20 if self.quad is None else _P2_UNIT_MASS, _GM5, self.again, stacklevel=stacklevel + 1)[0]
+                             (np.ones((4, 4)) + np.eye(4))/20 if self.quad is None else _P2_UNIT_MASS, _GM5, self.again, stacklevel=stacklevel + 1, limit=limit)[0]
 
     elimination = None                                                                      # of an earlier frequency on the same mesh
 

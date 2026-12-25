@@ -118,9 +118,9 @@ def _path(nodes, cells):
     return sum(float(np.ptp(nodes[cells[part == number]].reshape(-1, 3), axis=0).sum()) for number in np.unique(part))
 
 
-def note_pressure(linear, cells, order, rho, c, omega, pressure, judged, unit_mass, rule, solve, stacklevel):
+def note_pressure(linear, cells, order, rho, c, omega, pressure, judged, unit_mass, rule, solve, stacklevel, limit=PRESSURE_ERROR):
     """(the relative error of the driven ``pressure`` that the wrong speed of its waves makes, estimated; the largest part of it that one fluid makes alone), and one
-    AcousticCellsWarning when the first is above ``PRESSURE_ERROR``.
+    AcousticCellsWarning when the first is above ``limit``.
 
     cells: the nodes of every cell, corners first; judged: a mask of the cells in ordinary fluid (not in an absorbing layer nor in a narrow duct); unit_mass: a cell's mass matrix
     over its volume; rule: as in ``mesh_dispersion``; solve(load): the solution for a nodal load with zero prescribed pressure, or None without a factorization,
@@ -149,8 +149,9 @@ def note_pressure(linear, cells, order, rho, c, omega, pressure, judged, unit_ma
         parts.append(rms(moved)/whole)
     error = sum(parts) if solve is None else rms(change)/whole
     near = solve is not None and largest > 0 and error/largest > RESONANCE*length
-    if not error > PRESSURE_ERROR:
+    if not error > limit:
         return float(error), float(max(parts))
+    aim = min(_AIM, limit/2)
     if error >= UNUSABLE:
         said = "the complex pressure is not usable: more than half of it is in error"
     else:
@@ -163,8 +164,8 @@ def note_pressure(linear, cells, order, rho, c, omega, pressure, judged, unit_ma
                  "is as wrong as the phase")
     warnings.warn(AcousticCellsWarning(
         f"at {omega/2/np.pi:.6g} Hz the cells are too large for the waves, which run ahead by about {100*largest:.2g} % of their "
-        f"path: {said}. Cells {(_AIM/error)**(1/(2*order)):.2g} times as long" + (", or ten-node ones in Python," if order == 1 else "")
-        + f" leave about {100*_AIM:.0f} %", error), stacklevel=stacklevel + 1)
+        f"path: {said}. Cells {(aim/error)**(1/(2*order)):.2g} times as long" + (", or ten-node ones in Python," if order == 1 else "")
+        + f" leave about {100*aim:.2g} %", error), stacklevel=stacklevel + 1)
     return float(error), float(max(parts))
 
 
