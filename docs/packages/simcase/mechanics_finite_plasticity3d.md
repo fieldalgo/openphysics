@@ -209,6 +209,13 @@ is that of the displacements or of the reactions at the end, whichever is larger
 The shipped examples get no warning, and rightly: the bar's largest turn is 0 and twice the steps change it by less than 1e-11; the cavity block's is 0.8 degrees, and twice
 the steps change its displacements by 0.15 % and its reactions by 0.13 %.
 
+## The bifurcation warning
+
+`W-PLASTIC-BIFURCATION` (at `physics.<name>`): the path has passed a load at which the body can take another shape. The computed one is in equilibrium,
+but a real body, which is never perfect, can buckle, wrinkle or neck near this load. Give it a small load to the side it would bend to and solve again
+([meaning, limits and check](../galerkin/finite_strain_plasticity3d.md#a-path-past-a-bifurcation)). Only the last load factor is judged. The summary's `plastic_bifurcation` is
+`possible`, `not found` or `not checked`; in the last case `plastic_bifurcation_unknown` and the log say why. `accept` acknowledges the warning.
+
 ## Results
 
 `mechanics.finite_strain_plasticity3d-result-v1`, layout `finite-strain-plasticity3d-p2-node-tet-regions-v1`

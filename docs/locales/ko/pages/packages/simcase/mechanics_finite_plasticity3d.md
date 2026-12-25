@@ -206,6 +206,12 @@ result.save("out/")                                # summary.json, fields.npz, m
 배포하는 예제에는 경고가 없고, 그것이 맞습니다. 봉은 회전이 0이고 단계를 두 배로 해도 1e-11 아래로만 바뀝니다. 공동 블록은 회전이 0.8도이고, 단계를 두 배로 하면 변위가 0.15 %,
 반력이 0.13 % 바뀝니다.
 
+## 갈림의 경고
+
+`W-PLASTIC-BIFURCATION`(`physics.<name>`): 물체가 다른 모양을 가질 수 있는 하중을 경로가 지났습니다. 계산한 모양은 균형이지만, 완전하지 않은 실제 물체는 이 하중 가까이에서 휘거나 주름지거나 잘록해질 수
+있습니다. 휠 쪽으로 작은 하중을 주고 다시 푸십시오([뜻, 한계, 확인](../galerkin/finite_strain_plasticity3d.md#갈림점을-지난-경로)). 마지막 하중 계수만 봅니다. 요약의 `plastic_bifurcation`은
+`possible`(가능), `not found`(찾지 못함), `not checked`(보지 않음)이며, 마지막이면 `plastic_bifurcation_unknown`과 로그가 까닭을 말합니다. `accept`로 경고를 인정합니다.
+
 ## 결과
 
 `mechanics.finite_strain_plasticity3d-result-v1`, 배치는 `finite-strain-plasticity3d-p2-node-tet-regions-v1`(모든

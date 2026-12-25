@@ -491,7 +491,7 @@ def test_the_result_carries_its_units_and_refuses_bad_arguments():
     pd = _rollers(mesh, 1e-4)
     r = solve(mesh, "P1", pd, [1.0])
     assert isinstance(r, FiniteStrainJ2Plasticity3DResult)
-    assert set(r.UNITS) == {f for f in r.__dataclass_fields__}
+    assert set(r.UNITS) == {f for f in r.__dataclass_fields__} - {"bifurcation_unknown"}             # words
     with pytest.raises(ValueError, match="mean_dilatation"):
         solve_finite_strain_j2_plasticity_3d(mesh, youngs_modulus=E, poisson_ratio=NU, yield_stress=SY,
                                              prescribed_displacement=pd, load_factors=[1.0], mean_dilatation=1)

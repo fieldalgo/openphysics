@@ -49,6 +49,7 @@ CODES = {
     "OpenCutWarning": "W-OPEN-CUT",
     "PhaseFieldLengthScaleWarning": "W-LENGTH-SCALE",
     "PhaseFieldResolutionWarning": "W-RESOLUTION",
+    "PlasticBifurcationWarning": "W-PLASTIC-BIFURCATION",
     "PlasticLockingWarning": "W-P1-LOCKING",
     "RotorStepWarning": "W-ROTOR-STEP",
     "SkinDepthWarning": "W-SKIN-DEPTH",
