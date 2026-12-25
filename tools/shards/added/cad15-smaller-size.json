@@ -1,0 +1,12 @@
+{
+ "cad_worker_files": {
+  "files_that_only_name_it": [
+   "tests/simcase/test_studio_cad_smaller_size.py"
+  ]
+ },
+ "durations": {
+  "seconds": {
+   "tests/simcase/test_studio_cad_smaller_size.py": 2.0
+  }
+ }
+}
