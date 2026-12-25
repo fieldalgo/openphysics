@@ -1891,20 +1891,19 @@ class _FiniteStrain2D:
         self.m = int(self.starts[-1])
         self.mu = (np.concatenate([np.full(c, v) for c, v in zip(counts, mu_pair)]) if self.frictional
                    else np.zeros(self.m))
-        shortest = min(float(pr["_length"].min()) for pr in first["pairs"])
-        self.c = np.concatenate([np.full(k, _pair_modulus(pr, self.systems) / shortest)
-                                 for k, pr in zip(counts, first["pairs"])])
+        self.c = max(s["e_max"] for s in self.systems) / min(float(pr["_length"].min()) for pr in first["pairs"])
 
     def stiffer_slave_hint(self):
         """The way out named by a convergence error when a pair's slave body is stiffer than its master body: there
-        the residual can stall at round-off above the floor the stop test estimates, whatever c."""
+        the residual can stall at round-off above the floor the stop test estimates (from a stiffness ratio of about
+        1e2)."""
         pairs = [k for k, q in enumerate(self.pairs) if q["mi"] is not None
                  and self.systems[q["si"]]["e_max"] > self.systems[q["mi"]]["e_max"]]
         if not pairs:
             return ""
         return (f"; contact pair {', '.join(map(str, pairs))} has a slave body stiffer than its master body, which "
-                "finite strain does not settle reliably: make the softer body the slave (see the contact2d page, "
-                "Limitations)")
+                "the finite-strain solvers may not settle from a stiffness ratio of about 1e2: making the softer "
+                "body the slave helps up to a ratio of about 1e3 (see the contact2d page, Limitations)")
 
     # -- bulk
     def body(self, b):
@@ -2144,13 +2143,12 @@ class _FiniteStrain2D:
 
     def floor(self, noise, rows, scale_l, geo):
         """One unit of round-off of the scaled residual: eps (|f_int| + |K| |u - mean| + |contact force|) of each free
-        row over that row's force scale (at most ROW_FLOOR by the scale's construction), and the largest eps c_j max|x|
-        weight_j over the multiplier scale (x relative to the slave body, c_j the constant of row j's pair)."""
+        row over that row's force scale (at most ROW_FLOOR by the scale's construction), and eps c max|x| max(weight)
+        over the multiplier scale (x relative to the slave body)."""
         eps, tiny = np.finfo(float).eps, np.finfo(float).tiny
         fu = eps * float(np.max(np.where(rows > 0, noise / np.where(rows > 0, rows, 1.0), 0.0), initial=0.0))
         extent = max((float(np.abs(q[2]).max(initial=0.0)) for q in geo["pieces"]), default=0.0)
-        fc = (float(np.max(eps * self.c * extent * geo["weight"], initial=0.0)) / scale_l
-              if scale_l > 1e3 * tiny else 0.0)
+        fc = eps * self.c * extent * float(geo["weight"].max(initial=0.0)) / scale_l if scale_l > 1e3 * tiny else 0.0
         return max(fu, fc)
 
     def merit(self, u, f, shift, ubar, shift_bar, lam_n, lam_t, prev, scale_u, scale_m):
