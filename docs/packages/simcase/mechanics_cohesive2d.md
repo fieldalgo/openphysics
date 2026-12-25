@@ -116,6 +116,33 @@ verdicts; D1's largest errors kept their printed digits.
 The document changes none of this: it returns the engine's arrays bit for bit (C1). See also the engine's
 [validation results](../galerkin/cohesive_zone2d.md#validation-results).
 
+## Warning: arms that are too stiff
+
+Linear triangles are too stiff in bending, and the arms of a delamination bend. With few of them through an arm the force comes out too large and the crack grows by another length. After the solve the document asks the
+[stiffness estimate](../galerkin/stress_recovery.md#in-documents) for the arms at the last step and gives `W-P1-LOCKING` at `mesh.element_size` when its ratio is below 0.93. It names the way out: at least 8 triangles through an arm. A path that ends with less than 1 % of its largest force is not judged.
+
+The shipped example has a ratio of 0.934 and no warning. Its errors against elements of 0.125 mm:
+
+| Element size | Largest force | Force along the path, of the peak | Time |
+|---|---|---|---|
+| 0.5 mm, as shipped | +2.8 % | 4.0 % | 2 s |
+| 0.25 mm | +0.4 % | 0.7 % | 3 s |
+| 0.167 mm | +0.1 % | 0.3 % | 10 s |
+
+The limit was set on 72 random documents (double cantilever beams, one arm loaded, end-loaded splits; 1 to 8 elements through the thinner arm): 1 of the 42 wrong ones has a larger ratio, 3 of the 30 others a smaller one. *Wrong* is a force more than 5 % of the peak off, or a growth more than 10 % and one element off,
+against elements a quarter as long. It was then judged once on 80 new documents by criteria registered before. 67 could be judged; for the others the finer run took over 15 minutes, had too many triangles or too few elements in the softening zone.
+
+| Check | Threshold | Measured |
+|---|---|---|
+| C1 wrong and without a warning of the mesh | ≤ 5 % | 0 of 44; 33 of them have no other warning of the mesh |
+| C2 told although within 1 % in force and 3 % in growth | ≤ 10 % | **not decidable**: no document was that close; of the 23 that are not wrong, 1 is told (3.8 % off) |
+| C3 the advised mesh is not wrong | ≥ 80 % | 42 of 44; one more took over 15 minutes |
+| C4 time of the estimate over the solve | ≤ 2 % | 0.3 % in the median, 2.2 % in 1 of 67 (6 ms of 0.25 s): **registered, not met** |
+| C4 the arrays with and without the estimate, the example at 0.5 and 1 mm | same bits | same |
+
+For C2 a sample of finer meshes is needed; for C4 nothing is planned, as the excess is a millisecond. The two that the advice left wrong have 1.5 and 1.6 elements in the softening zone, which the engine's own warning tells.
+In 3D the elements are quadratic: of 22 random documents 3 were wrong, all told by the engine's warning of the softening zone already, so `mechanics.cohesive3d` has no such warning.
+
 ## Limitations
 
 - Look at `relative_energy_imbalance` before using a result: a large value means steps too large for the work integral or a
