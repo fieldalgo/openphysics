@@ -3,6 +3,8 @@
 """One Newton solve more where a converged flow step or a steady species solve leaves the balance of the whole body open by more
 than 1e-10 of its largest term (criteria registered 2026-12-24, before the code). The examples are judged in
 tests/simcase/test_transient_flow.py (C5) and tests/simcase/test_species_transport2d_balance.py."""
+import warnings
+
 import numpy as np
 import pytest
 
@@ -10,7 +12,7 @@ from galerkin import _flow_residual, _transient_flow
 from galerkin import transient_navier_stokes3d as flow3d
 from galerkin.mesh import rectangle_mesh
 from galerkin.mesh3d import box_mesh
-from galerkin.transient_navier_stokes import solve_transient_navier_stokes
+from galerkin.transient_navier_stokes import OpenBalanceWarning, solve_transient_navier_stokes
 
 
 def driven(dimension, density):
@@ -69,10 +71,34 @@ def test_a_run_whose_balance_holds_is_the_same_bit_for_bit(dimension, monkeypatc
 
 def test_a_further_solve_that_fails_or_does_not_help_leaves_the_state():
     left = iter([1e-9, 2e-9])
-    assert _flow_residual.balanced("state", lambda state: "further", lambda state: True, lambda: next(left), True) == ("state", 1)
+    assert _flow_residual.balanced("state", lambda state: "further", lambda state: True, lambda: next(left), True) == ("state", 1, 1e-9)
 
     for error in (ValueError, RuntimeError, MemoryError):
         def fails(state, error=error):
             raise error
-        assert _flow_residual.balanced("state", fails, lambda state: True, lambda: 1e-9, True) == ("state", 1)
-        assert _flow_residual.balanced("state", fails, lambda state: True, lambda: 1e-9, False) == ("state", 0)
+        assert _flow_residual.balanced("state", fails, lambda state: True, lambda: 1e-9, True) == ("state", 1, 1e-9)
+        assert _flow_residual.balanced("state", fails, lambda state: True, lambda: 1e-9, False) == ("state", 0, 1e-9)
+
+
+@pytest.mark.parametrize("dimension", [2, 3])
+def test_a_balance_that_stays_open_is_told_once(dimension, monkeypatch):
+    """Where one solve more does not close the balance, the converged answer comes back and says so."""
+    with monkeypatch.context() as patch:
+        patch.setattr(_flow_residual, "BALANCE", np.inf)
+        before, _left = driven(dimension, 1e-2)
+    monkeypatch.setattr(_flow_residual, "imbalance", lambda *args: 2e-7)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        result, _left = driven(dimension, 1e-2)
+    found = [w for w in caught if w.category is OpenBalanceWarning]
+    assert len(found) == 1 and "up to 2.0e-07 of its largest term, in 5 of 5 time steps (first step 1)" in str(found[0].message)
+    assert found[0].filename == __file__
+    assert np.array_equal(result.velocity, before.velocity)
+
+
+def test_a_closed_balance_says_nothing():
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", OpenBalanceWarning)
+        for density in (1e-3, 1e-2):
+            driven(2, density)
+        _flow_residual.warn_open([0.0, 1e-10])
