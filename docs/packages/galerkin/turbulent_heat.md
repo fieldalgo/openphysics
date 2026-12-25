@@ -234,7 +234,9 @@ DNS table at those Reynolds numbers was found.
 - **Reynolds numbers checked:** a turbulent plate up to Re_L = 5e6 (the registered plate) and 2e6 (a plate not run
   before, every criterion met). At Re_L = 4e7 the RANS flow on the finest mesh (wall cells about 2.4e5 times longer
   than high at the plate's end) did not converge in its 400 steps; a user there gets `RansConvergenceError` from the
-  flow solve and no temperature. Beyond 5e6 nothing is validated.
+  flow solve and no temperature. A flow less viscous than air (ν = 5e-8 m²/s on this plate) converges on the coarser
+  meshes but not on the finest one, whatever its first wall spacing (cells 6.6e4 to 2.4e5 times longer than high,
+  while the coarser mesh converged with 8.1e5), so the cell shape is not the reason. Beyond 5e6 nothing is validated.
 - **Temperatures:** only differences enter the equation, so a run in °C gives the kelvin result less 273.15 (to
   5e-13); a negative value is taken as such.
 - **Mesh:** on wall cells with an aspect ratio of order 1e4 and a first vertex well below y⁺ = 1 the friction and the
