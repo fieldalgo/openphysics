@@ -16,7 +16,7 @@ import warnings
 
 import numpy as np
 
-from . import _small_strain, cyclic_sector
+from . import _small_strain, cyclic_sector, mesh_file
 from . import mechanics3d as m3
 from . import mechanics_cyclic3d as mc
 from . import mechanics_dynamics3d as md
@@ -173,9 +173,19 @@ def _check_size(p, nodes, tets):
                    f"{mc.MAXIMUM_SECONDS / 3600:.0f}. A mesh of {fits:,} nodes would pass", "mesh.element_size", "E-MESH-COUNT")
 
 
+def _axis(p):
+    direction = np.array([float(v) for v in p["rotation_axis"]])
+    return direction / math.hypot(*direction)
+
+
 def _turn(p, sector):
     """The rotation that takes the drawn sector to ``sector`` (its number), as a matrix."""
-    a = 2 * math.pi * sector / int(p["sector_count"]) * math.copysign(1.0, float(p["rotation_axis"][2]))
+    a = 2 * math.pi * sector / int(p["sector_count"])
+    x, y, z = axis = _axis(p)
+    if x or y:                                                  # of a mesh file
+        cross = np.array([[0, -z, y], [z, 0, -x], [-y, x, 0]])
+        return math.cos(a) * np.eye(3) + math.sin(a) * cross + (1 - math.cos(a)) * np.outer(axis, axis)
+    a *= z
     return np.array([[math.cos(a), -math.sin(a), 0.0], [math.sin(a), math.cos(a), 0.0], [0.0, 0.0, 1.0]])
 
 
@@ -250,7 +260,7 @@ class CyclicElasticity3DRunResult(md._ModalResult):
     result_format = RESULT_FORMAT
 
     def __init__(self, doc, mesh, solid, supports, timings, quadratic):
-        super().__init__(doc, mesh, solid, "extrude", supports, timings, None, None)
+        super().__init__(doc, mesh, solid, "file" if mesh_file.is_file(doc.component) else "extrude", supports, timings, None, None)
         self.solid, self.quadratic = solid, quadratic
         shape = np.asarray(solid.stress).shape
         self.von_mises_stress = m3.von_mises(np.asarray(solid.stress).reshape(-1, 3, 3)).reshape(shape[:2])
@@ -294,7 +304,7 @@ class CyclicElasticity3DRunResult(md._ModalResult):
         _, once = np.unique(self.wheel().node_index.ravel(), return_index=True)
         force = np.asarray(getattr(self.solid, name)).reshape(-1, 3)[once]
         away = np.concatenate([self.place(j, self.nodal_mesh.nodes) for j in range(int(p["sector_count"]))])[once] - [float(v) for v in p["position"]]
-        return force.sum(axis=0), float(np.cross(away, force)[:, 2].sum()) * math.copysign(1.0, float(p["rotation_axis"][2]))
+        return force.sum(axis=0), float(np.cross(away, force).sum(axis=0) @ _axis(p))
 
     def report(self) -> list:
         (j, _n, u), (k, _t, s) = self.largest_displacement(), self.largest_stress()
@@ -335,15 +345,12 @@ class CyclicElasticity3DRunResult(md._ModalResult):
 
 def summary_static(doc) -> str:
     doc.validate()
-    from .thermal import _authored
     name, p = next(iter(doc.si["physics"].items()))
-    comp = doc.component
     loads = ["centrifugal force"] * bool(p.get("angular_velocity")) + [key for key in m3.BUCKLING_LOADS if p.get(key) is not None]
     return "\n".join([
         f'{doc.si["name"]} (openphysics 0.3)',
         f"  physics {name}: static stress of a wheel of {p['sector_count']} equal sectors, at {float(p.get('angular_velocity') or 0.0):.6g} rad/s",
-        f"  component {comp.name}: footprint {next(iter(comp.footprints))} in {len(comp.features[0].data['layers'])} layer(s), extruded; element_size "
-        f"{_authored(doc, 'mesh.element_size')}; element_order {p['element_order']}",
+        f"{mc.sector_line(doc)}; element_order {p['element_order']}",
         f"  axis {[float(v) for v in p['rotation_axis']]} through {[float(v) for v in p['position']]} m; supports in every sector: {dict(p['supports'])}",
         f"  loads in every sector: {', '.join(loads) or 'none'}; loads by sector: {', '.join(k for k in WHEEL_LOADS if p.get(k)) or 'none'}",
         f"  result: {RESULT_FORMAT}; layout: {LAYOUTS[m3.element_order(doc) - 1]}"])

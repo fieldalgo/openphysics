@@ -131,6 +131,8 @@ python -m simcase.slots --write      # regenerate it (deterministic, sorted)
 | 평면 영역 | `background`나 `shapes` 키 | `geometry.length_unit` | `geometry.depth`(2D); `zmin`/`zmax`가 있는 3D `domain`이면 `E-KEY-UNKNOWN` |
 | 버전 1 구성 요소 | `"version": 1` | `geometry.components.<c>.length_unit` | `2d` 구성 요소의 `geometry.components.<c>.depth`; `axisymmetric`과 `3d`에서는 `E-KEY-UNKNOWN` |
 
+3D 종류 다섯 개는 파일의 메시도 받습니다: [`geometry.mesh_file`](mesh_file.md).
+
 - `length_unit`은 필수이며 `pm nm Angstrom um mm cm m in mil` 가운데 하나입니다. `µm`와 `Å`는
   문자 대응표로 읽습니다. `km`는 `E-UNIT-NOT-ACCEPTED`, `{"in_m": x}`는 `E-VALUE-FORM`입니다.
   구성 요소 형태에서 `geometry.length_unit`과 `geometry.depth`는 `E-KEY-UNKNOWN`입니다.

@@ -353,6 +353,7 @@ class Mesh3D:
     def _fix_orientation(self):
         """Swap two vertices so that every tetrahedron has a positive volume."""
         flipped = self._determinants() < 0.0
+        self._turned = int(np.count_nonzero(flipped))            # how many the caller gave with a negative volume
         self.tets[flipped] = self.tets[flipped][:, [0, 1, 3, 2]]
 
     def volumes(self) -> np.ndarray:
