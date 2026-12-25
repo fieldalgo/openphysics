@@ -685,10 +685,11 @@ def held_rates(nodes, sides, bodies, residuals, held, bonded, curved=None):
     return into, contacts
 
 
-def steady_heat(lifted, inputs):
+def steady_heat(lifted, inputs, path=None):
     """The steady heat at order 2 on the ten-node mesh: ``(temperature at every node, values)``, the values
     those of an order 1 steady heat record (``cad_study._steady_values``) from each body's ten-node residual,
-    six-node face loads and the consistent rates of held faces. ``ValueError`` as the order 1 solve raises."""
+    six-node face loads and the consistent rates of held faces. ``ValueError`` as the order 1 solve raises.
+    ``path``, a dict, takes galerkin's ``solver_path`` of the solve (cad_document_v16.md section 28.4)."""
     from simcase import solve_steady_heat3d_p2
     from . import cad_study as study_runs
     mesh, heat = lifted.mesh, inputs["heat"]
@@ -705,6 +706,8 @@ def steady_heat(lifted, inputs):
                                          before_factorization=heat_guard(lifted.nodes, lifted.tets, prescribed))
     if not np.array_equal(np.asarray(solution.quadratic_mesh.nodes), lifted.nodes):
         raise RuntimeError("the heat solve's ten-node mesh differs from the structure's")
+    if path is not None:
+        path.update(solution.solver_path)
     T = np.asarray(solution.full_temperature, dtype=float)
     return T, steady_values(lifted, inputs, T, q)
 
