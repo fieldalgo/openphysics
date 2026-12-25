@@ -9,6 +9,7 @@ import numpy as np
 import scipy.sparse as sp
 from scipy.sparse.linalg import splu
 
+from . import _conjugate_resolution as _resolution
 from . import _electrostatics_p2 as _p2
 from ._navier_stokes_common import NavierStokes
 from ._rounding_floor import (FACTOR, STOP_ERROR, STOP_REPORTED, WARN_EXCESS, at_rounding, floor_excess, floored_ratio,
@@ -691,6 +692,15 @@ def refuse_two_conditions(first, a, second, b):
     both = sorted(t for t in (a or {}) if isinstance(t, str) and t in (b or {}))
     if both:
         raise ValueError(f"boundary tag(s) {both} are in both {first} and {second}: give each boundary one condition")
+
+
+def outside_data(system, temperature):
+    """[what galerkin.conjugate_heat says about a temperature outside its data] for the coupled solution's own heat."""
+    ambient = [float(pair[1]) for pair in (system.convection_input or {}).values() if pair[0] > 0]
+    sources = [float(system.q.min()), float(system.q.max())] + [float(q) for q in (system.flux_input or {}).values()]
+    text = _resolution.finding(system.cells, temperature, 2, None, None, temperature[system.fixed_tt].tolist() + ambient,
+                               (min(sources), max(sources)))[1]
+    return [text] if text else []
 
 
 def flow_warnings(system, temperature, velocity=None):

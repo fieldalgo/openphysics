@@ -98,8 +98,10 @@ Nusselt 수는 없습니다. 전도율이 틈을 가로질러 바뀌면 기준 �
 | `W-LOW-MACH-RANGE` | 한 부분의 (T_hot − T_cold) / (T_hot + T_cold)가 0.6 초과. 발표된 해와 비교한 가장 큰 값입니다 |
 | `W-LOW-MACH-HYDROSTATIC` | 한 부분의 높이에 걸쳐 기체의 무게가 압력을 1 %보다 많이 바꿈(상온 공기로 약 85 m) |
 | `W-LOW-MACH-SPEED` | 가장 큰 마하수가 0.1 초과 |
+| `W-TEMPERATURE-OUTSIDE-DATA` | 기체나 고체가 모든 지정·주변 온도보다 그 범위의 1 % 넘게 뜨겁거나 차가운데 그럴 열원이 없음: 메시가 얇은 층을 풀지 못함. 그래도 열 균형은 맞을 수 있음(500 K와 300 K 사이 40 mm 정사각형을 `element_size` 12 mm, `stabilization` `none`으로 풀면 287 K인 점이 생김) |
+| `I-LIBRARY-TEMPERATURE` | 라이브러리 고체의 상수 열전도율이, 풀이에서 그 고체가 가진 어떤 온도와 1 K 넘게 다른 온도의 값임. 문구가 두 온도를 알림 |
 | `I-RADIATION-LEFT-OUT` | 온도가 다른 벽 사이의 [복사](#radiation)가 결과에 없음 |
-| `W-TURBULENCE-LIKELY`, `W-REST-ABOVE-ONSET`, `W-ROUNDING-RESOLUTION`, `W-TEMPERATURE-OUTSIDE-DATA`, `W-CONVECTION-CORNER`, `W-BUOYANT-ENGINE`, `I-CONTINUATION`, `E-CONTINUATION-STOPPED` | [`thermal.buoyant2d`](buoyant_flow.md#진단과-오류)와 같음 |
+| `W-TURBULENCE-LIKELY`, `W-REST-ABOVE-ONSET`, `W-ROUNDING-RESOLUTION`, `W-CONVECTION-CORNER`, `W-BUOYANT-ENGINE`, `I-CONTINUATION`, `E-CONTINUATION-STOPPED` | [`thermal.buoyant2d`](buoyant_flow.md#진단과-오류)와 같음 |
 
 여기서는 `I-CONTINUATION`이 흔합니다. 온도 차이가 크면 Newton 방법에 중력 단계가 필요할 때가 많습니다. 결과의 결함이 아닙니다.
 
