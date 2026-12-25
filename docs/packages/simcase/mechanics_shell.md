@@ -284,6 +284,30 @@ displacement, a frequency or the lowest load factor differs by more than 5 %. Th
 - **What it does not see:** stresses (they settle later than the displacement, and never under a point force), a wrong finer grid that agrees with the
   first by chance, and shells below the limit.
 
+### Pressure on a thick curved shell
+
+`gauge_pressure` acts on the middle surface, by convention. The face it is really on is larger outside and smaller inside: 1 ± h/2R times on a cylinder, the square of that on a
+sphere. Above h/R = 0.1 `W-SHELL-THICK` says so for static and buckling documents. A positive pressure is taken to be on the outer face, a negative one on the inner face.
+
+- **Multiply the displacement by the named factor, and divide a buckling load factor by it.**
+- **Do not multiply the stresses.** Shell theory gives them too low in a thick shell, by up to about h/R, which is the unsafe side. Under inner pressure the factor would make them lower still.
+- Above h/R = 0.4 the message says to solve a body, with `mechanics.elasticity3d` or `mechanics.buckling3d`.
+- **How well it does:** on 40 random closed cylinders against 3D elasticity (h/R 0.05 to 0.6, not used to choose the rule) all 21 whose displacement was more than 10 % off were
+  told. Up to h/R = 0.4 the displacement was up to 31 % off, and 11 % at most after the factor. The stresses were up to 0.89 h/R too low.
+- **Registered, not met:** within 10 % after the factor (one was 11 % off); nobody told whose displacement and stress are both within 5 % (1 of 34 was).
+- The sphere's factor and the buckling load's follow from the area and were not measured in 3D.
+
+### The stress under a point force
+
+A force at a point has no largest stress: near it the moment grows without limit, and every halving of the cells adds 3 (1 + ν) ln 2 / (2π) × P/h² to the stress on the faces.
+`W-POINT-STRESS` is raised by static plates and shells of one material when the largest von Mises stress is at a point force, or would be there after two halvings, and names that step. With layers
+it is raised when the lowest reserve factor is there. The displacement is not affected. For a stress, spread the force over the area it really acts on, in a 3D document.
+
+- **How well it does:** on 48 random plates and shells not used to choose the rule, all 40 whose largest stress still grew by more than 10 % from twice to four times the cells were told, and
+  none of the 3 where it changed by less than 2.5 %.
+- **Registered, not met:** the named step within 20 % of the measured one for 80 % of those told. It was 32 of 42: where another place has the largest stress at first, less is added. An
+  earlier rule missed 7 of 45, whose largest stress was elsewhere on the first grid; it was changed after that.
+
 ### A second grid: `results.mesh_check`
 
 `"results": {"mesh_check": true}` solves the document a second time on another grid and reports how much the displacement
