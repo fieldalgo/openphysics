@@ -49,8 +49,32 @@ from .mesh3d import Mesh3D
 from .navier_stokes3d import MAX_UNKNOWNS
 from .quadratic_mesh3d import QuadraticMesh3D
 
-__all__ = ["FsiConvergenceError", "SolidConvergenceError", "StVenantKirchhoffDynamic3DResult", "TransientFsi3DResult",
-           "solve_st_venant_kirchhoff_dynamic_3d", "solve_transient_fsi_3d"]
+__all__ = ["FsiConvergenceError", "InterfacePowerWarning", "SolidConvergenceError", "StVenantKirchhoffDynamic3DResult",
+           "TransientFsi3DResult", "solve_st_venant_kirchhoff_dynamic_3d", "solve_transient_fsi_3d"]
+
+#: a run whose interface work mismatch (the result's ``interface_work_mismatch``) exceeds this warns (the 2D
+#: document kind's W-FSI-INTERFACE-POWER threshold)
+INTERFACE_WORK_MISMATCH = 5e-2
+
+
+class InterfacePowerWarning(UserWarning):
+    """The work the fluid and the solid exchange across the interface parted during the run (W-FSI-INTERFACE-POWER):
+    the coupled energy may not be conserved."""
+
+
+def _interface_work_mismatch(time, solid_power, fluid_power):
+    """The largest |int_0^t (P_s - P_f) dt| over the run, relative to the larger of int |P_s| dt and int |P_f| dt
+    (trapezoid rule on the instants; 0 when both powers vanish): the rule of the 2D document kind's
+    W-FSI-INTERFACE-POWER. A step-to-step alternation that cancels does not count; a drift of the exchanged work does."""
+    t = np.asarray(time, dtype=float)
+
+    def cumulative(f):
+        f = np.asarray(f, dtype=float)
+        return np.concatenate([[0.0], np.cumsum(0.5 * (f[1:] + f[:-1]) * np.diff(t))])
+    ps, pf = np.asarray(solid_power, dtype=float), np.asarray(fluid_power, dtype=float)
+    gap = float(np.max(np.abs(cumulative(ps - pf))))
+    scale = float(max(cumulative(np.abs(ps))[-1], cumulative(np.abs(pf))[-1]))
+    return gap / scale if scale > 0 else 0.0
 
 _NEWTON_MAX = 30                    # solid Newton updates per step
 _DYNAMIC_TOL = 1e-10                # a solid step's residual relative to its force magnitudes
@@ -596,7 +620,9 @@ class TransientFsi3DResult(ResultSurface):
     solid_strain_energy, fluid_kinetic_energy (J); viscous_dissipation (W, int 2 mu eps:eps); outflow_kinetic_flux
     (W, int 1/2 rho |u|^2 u.n over the fluid faces without a prescribed velocity); interface_power_solid (W, the
     interface force times the solid velocity) and interface_power_fluid (W, the same force times the fluid's mesh
-    velocity there). smallest_volume_ratio: the smallest moved fluid tetrahedron over its reference volume."""
+    velocity there). smallest_volume_ratio: the smallest moved fluid tetrahedron over its reference volume.
+    interface_work_mismatch: the largest |int_0^t (P_s - P_f) dt| over the run relative to the larger of int |P_s| dt
+    and int |P_f| dt (the rule of the 2D document kind's W-FSI-INTERFACE-POWER)."""
     time: np.ndarray
     fluid_mesh: Mesh3D
     fluid_edges: np.ndarray
@@ -624,9 +650,11 @@ class TransientFsi3DResult(ResultSurface):
     interface_power_solid: np.ndarray
     interface_power_fluid: np.ndarray
     smallest_volume_ratio: float
+    interface_work_mismatch: float = 0.0
 
     BASIS = "3d"
-    UNITS = MappingProxyType({"time": "s", "node_coordinates": "m", "mesh_velocity": "m/s", "fluid_velocity": "m/s",
+    UNITS = MappingProxyType({"interface_work_mismatch": "1",
+                              "time": "s", "node_coordinates": "m", "mesh_velocity": "m/s", "fluid_velocity": "m/s",
                               "pressure": "Pa", "solid_displacement": "m", "solid_velocity": "m/s",
                               "interface_force": "N", "solid_kinetic_energy": "J", "solid_strain_energy": "J",
                               "fluid_kinetic_energy": "J", "viscous_dissipation": "W", "outflow_kinetic_flux": "W",
@@ -897,7 +925,8 @@ class _Coupled:
             solid_kinetic_energy=arr(self.skin), solid_strain_energy=arr(self.sstrain),
             fluid_kinetic_energy=arr(self.fke), viscous_dissipation=arr(self.diss),
             outflow_kinetic_flux=arr(self.flux), interface_power_solid=arr(self.p_solid),
-            interface_power_fluid=arr(self.p_fluid), smallest_volume_ratio=float(self.ratio))
+            interface_power_fluid=arr(self.p_fluid), smallest_volume_ratio=float(self.ratio),
+            interface_work_mismatch=_interface_work_mismatch(t, self.p_solid, self.p_fluid))
 
 
 def _iqn_update(res_hist, out_hist, old_V, old_W, r, out, d, omega):
@@ -1040,4 +1069,12 @@ def solve_transient_fsi_3d(mesh, *, mass_density, dynamic_viscosity, prescribed_
         warnings.warn(f"the moved fluid mesh squeezed a tetrahedron to {result.smallest_volume_ratio:.3g} of its "
                       f"reference volume (below {SQUEEZE_WARNING:g}); the flow there was computed on badly shaped "
                       "cells: refine near the interface", UserWarning, stacklevel=2)
+    if result.interface_work_mismatch > INTERFACE_WORK_MISMATCH:
+        warnings.warn(f"W-FSI-INTERFACE-POWER: the work the fluid and the solid exchange across the interface parted by "
+                      f"up to {result.interface_work_mismatch:.1%} of the larger of the two works over the run (above "
+                      f"{INTERFACE_WORK_MISMATCH:.0%}); the coupled energy may not be conserved. With the default "
+                      "(untied) transfer this is the work of the fluid's midpoint forces on the bowing of the solid's "
+                      "interface edges, which grows below a critical time step (the plate cavity at 0.00125 s, the "
+                      "plug column at 0.002 s): rerun with straight_interface=True or a larger time step",
+                      InterfacePowerWarning, stacklevel=2)
     return result
