@@ -97,7 +97,11 @@ neighbours are not averaged. At a clamped edge or a re-entrant corner, where the
 
 Up to 10,000 free unknowns, and for a body that reaches further from its supports than 3.5 times its
 thickness, the system is factored; otherwise conjugate gradients accepted by a correction solve it, with the
-factorization as the fallback ([the rule of the tetrahedral solve](elasticity3d.md#linear-solve)).
+factorization as the fallback ([the rule of the tetrahedral solve](elasticity3d.md#linear-solve)). From about 8 27-node or
+16 8-node cells along the side of a cube on, and at least 3 or 5 cells through a plate, the factor is the Cholesky factor of
+[3D elasticity](elasticity3d.md#linear-solve), and SuperLU's when that refuses the matrix. With 27-node cells this factor then also
+comes before the iteration, if it holds at most 1e8 numbers (some 3 GiB for the whole solve; 113,715 unknowns of a bar
+9 cells across hold 0.9e8). Smaller and thinner meshes are solved as before, bit for bit.
 
 ## Validation
 
@@ -140,6 +144,26 @@ coarse mesh is less distorted than the fine one and the pair understates the ord
 and a slab of one material, where the meshes are alike, the same element gives 1.83 and 0.92 (plate 5), 1.81 and 0.89
 (plate 20) and 1.95 and 0.96 (slab 20) at worst on warped meshes; those runs were not registered. On the regular plate of 20 the
 stress order is 0.001 short with one cell per layer in the coarse mesh. The thresholds are unchanged.
+
+**The Cholesky factor** (2026-12-24, criteria registered before the answers were compared). Whole solves against the former
+ones, each in its own process with one BLAS thread, on two processor settings. The meshes for the times were not used to set the
+limits; a first rule without the limit on thickness had failed on a plate two cells thick (0.85 times as fast).
+
+| Check | Registered | Measured |
+|---|---|---|
+| Time, 12 meshes of 5,415 to 17,955 nodes that take the new factor | none below 0.9 times as fast, median 1.5 | 1.18 to 3.7, median 1.8 |
+| The same up to 7,000 nodes, 3 meshes | none below 0.95 | 1.18 to 1.8 |
+| Peak memory where the former solve factored | at most 1.25 times | at most 0.99 times |
+| Peak memory where it iterated | at most 4,096 MiB | up to 1.45 times, 0.94 GiB at most |
+| Displacement against the former factor, 213 random problems on each setting (boxes to 300:1, moduli to 10^6.5:1, Poisson ratio to 0.4999) and the meshes above | 1e-9 of the largest | 9.4e-9 (**registered, not met**) |
+| Displacement against the former iteration, 6 meshes | 1e-10 | 3.1e-13 |
+| Backward error against the former iteration's, 2 cubes on each setting | no larger | 3.9e-16 against 2.1e-16 on one (**registered, not met**), the others no larger |
+| Distance from an answer refined in extended precision, 84 problems on each setting | at most 2 times the former factor's | 1.3e-7 against 6.4e-8 (**registered, not met**); 7.8e-8 against 7.7e-8 |
+| Problems refused by one solve only, of 250 with 37 mechanisms or nearly so | 0 | 0 |
+
+The change against the former factor lies within the 1e-8 to which the solve itself accepts a correction. The larger backward
+error is about one rounding of the arithmetic. The distances from the refined answer are largest in problems that leave the
+former factor's answer as uncertain, to within a factor of about two.
 
 ## Compared with tetrahedra
 
