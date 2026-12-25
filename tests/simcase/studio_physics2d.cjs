@@ -84,7 +84,7 @@ test('K1: a setter returns a new document and leaves its input as it was',()=>{
  assert.equal(JSON.stringify(doc),before);
  assert.equal(out.materials.w.dynamic_viscosity,'2e-3 Pa s');assert.deepEqual(out.physics.flow.traction,{left:['0 Pa','0 Pa']});
  assert.deepEqual(Object.keys(F.moveBoundary(doc,'bottom',-1).physics.flow.prescribed_velocity),['bottom','top']);
- assert.throws(()=>F.setType(doc,'flow.stokes3d'),/The flow types are flow\.stokes2d and flow\.navier_stokes2d\./);
+ assert.throws(()=>F.setType(doc,'flow.stokes3d'),/The flow types are flow\.stokes2d, flow\.navier_stokes2d and flow\.transient_navier_stokes2d\./);
  assert.equal(JSON.stringify(doc),before);
  assert.deepEqual(F.treeRows(doc).map(r=>r[0]),['type','materials.w','boundaries.top','boundaries.bottom','boundaries.left','boundaries.right','body_force','element_size']);
 });
@@ -98,8 +98,10 @@ test('the convergence history is drawn on a log axis with every step named',()=>
 
 test('the adapters of the page are those the server names (test_the_types_route_names_the_flow_adapter)',()=>{
  assert.deepEqual(P.adapters().filter(a=>a.id!=='scalar-test').map(a=>[a.id,[...a.types]]),[
-  ['flow2d',['flow.stokes2d','flow.navier_stokes2d']],['conjugate2d',['thermal.conjugate2d']],
+  ['flow2d',['flow.stokes2d','flow.navier_stokes2d','flow.transient_navier_stokes2d']],['conjugate2d',['thermal.conjugate2d']],
   ['porous2d',['flow.darcy2d','flow.darcy_transient2d','mechanics.poroelasticity2d']],['semiconductor2d',['semiconductor.steady2d']],
+  ['electrochem2d',['electrochemistry.secondary2d','electrochemistry.tertiary2d']],['contact2d',['mechanics.contact2d']],
+  ['acoustics2d',['acoustics.thermoviscous2d']],
   ['topology2d',['mechanics.topology2d']],
   ['homogenization2d',['mechanics.homogenization2d','thermal.homogenization2d']],['actuation2d',['em.electrostatic_actuation2d']]]);
 });
