@@ -1,15 +1,16 @@
 {
  "durations": {
   "seconds": {
-   "tests/galerkin/test_lithium_ion.py": 20.0,
-   "tests/galerkin/test_lithium_ion_convergence.py": 28.8,
-   "tests/galerkin/test_lithium_ion_result_surface.py": 0.2,
+   "tests/galerkin/test_lithium_ion.py": 12.6,
+   "tests/galerkin/test_lithium_ion_convergence.py": 27.9,
+   "tests/galerkin/test_lithium_ion_radial_estimate.py": 16.2,
+   "tests/galerkin/test_lithium_ion_result_surface.py": 0.1,
    "tests/galerkin/test_lithium_ion_single_particle_limit.py": 133.6,
    "tests/galerkin/test_lithium_ion_step_estimate.py": 474.8,
    "tests/galerkin/test_lithium_ion_step_estimate_s9.py": 378.1,
    "tests/galerkin/test_lithium_ion_step_estimate_small_errors.py": 690.0,
    "tests/galerkin/test_lithium_ion_studies.py": 657.4,
-   "tests/galerkin/test_reference_lithium_ion.py": 638.7
+   "tests/galerkin/test_reference_lithium_ion.py": 638.2
   }
  },
  "slow_tests": {
@@ -54,10 +55,11 @@
    "tests/galerkin/test_reference_lithium_ion.py::test_v12_full[c2]": 49.9
   },
   "other_tests_seconds": {
-   "tests/galerkin/test_lithium_ion.py": 20.0,
-   "tests/galerkin/test_lithium_ion_convergence.py": 18.4,
-   "tests/galerkin/test_lithium_ion_result_surface.py": 0.2,
-   "tests/galerkin/test_reference_lithium_ion.py": 8.8
+   "tests/galerkin/test_lithium_ion.py": 12.6,
+   "tests/galerkin/test_lithium_ion_convergence.py": 17.5,
+   "tests/galerkin/test_lithium_ion_radial_estimate.py": 16.2,
+   "tests/galerkin/test_lithium_ion_result_surface.py": 0.1,
+   "tests/galerkin/test_reference_lithium_ion.py": 8.3
   },
   "listed_below_the_limit": {
    "tests/galerkin/test_lithium_ion_convergence.py::test_v11_default_mesh_radial_and_time_pairs": "a full-size study of its validation check, run with the other slow cases of that check (several share one module's runs)",
@@ -85,7 +87,7 @@
    "tests/galerkin/test_reference_lithium_ion.py::test_v12_catches_the_injections[transference-potential]": "a full-size study of its validation check, run with the other slow cases of that check (several share one module's runs)"
   },
   "left_sharing_work": {
-   "tests/galerkin/test_reference_lithium_ion.py::test_v12_default_1c_discharge_against_pybamm": 8.8,
+   "tests/galerkin/test_reference_lithium_ion.py::test_v12_default_1c_discharge_against_pybamm": 8.3,
    "tests/galerkin/test_reference_lithium_ion.py::test_the_record_is_the_one_its_generator_wrote": 0.0
   }
  },

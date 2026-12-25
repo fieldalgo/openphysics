@@ -4972,6 +4972,8 @@
   "quasi_static_capacitance_per_depth": "quasi_static_capacitance_per_depth",
   "quasi_static_conductance_per_depth": "quasi_static_conductance_per_depth",
   "radial_clearance": "radial_clearance",
+  "radial_concentration_error_estimate": "radial_concentration_error_estimate",
+  "radial_voltage_error_estimate": "radial_voltage_error_estimate",
   "radiated_power": "radiated_power",
   "radiative_heat_flux": "radiative_heat_flux",
   "radiative_heat_rate": "radiative_heat_rate",

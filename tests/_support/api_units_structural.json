@@ -575,6 +575,7 @@
     {"name": "termination_detail", "category": "path or text", "source": "lithium-ion P2D cell (2026-12-24)", "scope": ["galerkin.lithium_ion"], "note": "the words on how a lithium-ion run ended", "reviewer_note": "Text of the result, not a quantity."},
     {"name": "limiting_electrode", "category": "path or text", "source": "lithium-ion P2D cell (2026-12-24)", "scope": ["galerkin.lithium_ion"], "note": "\"negative\" or \"positive\": the electrode that limits the usable capacity", "reviewer_note": "A name, not a quantity."},
     {"name": "judged_step_index", "category": "index or count", "source": "lithium-ion P2D cell (2026-12-24)", "scope": ["galerkin.lithium_ion"], "note": "the state indices whose steps were also solved as two half steps", "reviewer_note": "Indices, not a quantity."},
-    {"name": "unknown_count", "category": "index or count", "source": "lithium-ion P2D cell (2026-12-24)", "scope": ["galerkin.lithium_ion"], "note": "the number of unknowns of the discrete cell", "reviewer_note": "A count; carries no physical unit."}
+    {"name": "unknown_count", "category": "index or count", "source": "lithium-ion P2D cell (2026-12-24)", "scope": ["galerkin.lithium_ion"], "note": "the number of unknowns of the discrete cell", "reviewer_note": "A count; carries no physical unit."},
+    {"name": "radial_error_estimate", "category": "flag", "source": "lithium-ion radial estimate (2026-12-25)", "scope": ["galerkin.lithium_ion"], "note": "whether solve_constant_current_discharge estimates the radial mesh's error by an auxiliary particle", "reviewer_note": "Selects an extra computation; carries no physical units."}
   ]
 }

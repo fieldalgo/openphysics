@@ -1565,10 +1565,10 @@ LITHIUM_ION_MENUS = {"particle_radius": ("nm", "um", "mm", "m"), "active_materia
                      "electrode_stoichiometry": BARE, "transference_number": BARE, "thermodynamic_factor": BARE,
                      "lower_voltage_cut_off": ("mV", "V"), "open_circuit_potential": ("mV", "V"),
                      "cell_voltage": ("mV", "V"), "interfacial_current_density": ("A/m^2", "mA/cm^2"),
-                     "voltage_step_error_estimate": ("mV", "V")}
+                     "voltage_step_error_estimate": ("mV", "V"), "radial_voltage_error_estimate": ("mV", "V")}
 LITHIUM_ION_OUTPUT_ONLY = {"discharged_capacity": "C/m^2", "usable_capacity": "C/m^2", "c_rate": "1",
                            "particle_surface_concentration": "mol/m^3", "particle_concentration": "mol/m^3",
-                           "lithium_amount_per_area": "mol/m^2"}
+                           "lithium_amount_per_area": "mol/m^2", "radial_concentration_error_estimate": "mol/m^3"}
 MOVING_FRAME_OUTPUT_ONLY = {"frame_displacement": "m", "frame_dissipation": "W", "frame_dissipation_per_depth": "W/m"}
 # The registry addition of galerkin.layered_acoustics.
 LAYERED_MENUS = {"incidence_angle_limit": ("deg", "rad", "mrad", "urad"), "azimuth_angle": ("deg", "rad", "mrad", "urad"), "coincidence_frequency": ("Hz", "kHz")}
@@ -3150,7 +3150,10 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     assert units.quantity("initial_electrode_stoichiometry").places == ("api",)
     assert units.quantity("maximum_voltage_step_error_estimate").places == ("result",)
     assert "result" in units.quantity("exchange_current_density").places
-    assert len(units._ENTRIES) == 920 and len(names) == 1213
+    # the radial estimate of galerkin.lithium_ion adds radial_voltage_error_estimate and
+    # radial_concentration_error_estimate (results): 920 and 1213 until then.
+    assert units.quantity("radial_voltage_error_estimate").places == ("result",)
+    assert len(units._ENTRIES) == 922 and len(names) == 1215
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
