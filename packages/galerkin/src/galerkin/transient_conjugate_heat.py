@@ -133,7 +133,9 @@ class TransientConjugateHeatResult(ResultSurface):
     temperatures and the ambients over the run (widened by the most the source can heat or cool);
     excursion_above_data and excursion_below_data (K) its two sides. temperature_extremes_by_region: {region name:
     (largest K, its time s, smallest K, its time s)} over the end state of every accepted step and the outputs, at the
-    temperature dofs of the region's cells (a dof shared by two regions counts to both). ExcursionWarning judges the side above unless a flux
+    temperature dofs of the region's cells (a dof shared by two regions counts to both). step_error_estimate (S,) K:
+    the largest over the free dofs of each accepted TR-BDF2 step's embedded error estimate, fixed steps too (None for
+    backward Euler). ExcursionWarning judges the side above unless a flux
     can heat (inward, or varying in time) and the side below unless a flux can cool. initial_prescribed_mismatch (K): the largest difference between the initial field given and
     the prescribed values at time[0] (the prescribed dofs take the latter; the free ones are kept as given). The run
     totals (J/m) are each rate summed with the step sizes: stored_heat_per_depth, generated_heat_per_depth,
@@ -166,6 +168,7 @@ class TransientConjugateHeatResult(ResultSurface):
     excursion_above_data: float
     excursion_below_data: float
     temperature_extremes_by_region: Mapping
+    step_error_estimate: np.ndarray | None
     initial_prescribed_mismatch: float
     stored_heat_per_depth: float
     generated_heat_per_depth: float
@@ -186,7 +189,7 @@ class TransientConjugateHeatResult(ResultSurface):
     BASIS = "planar"
     UNITS = MappingProxyType({
         "time": "s", "temperature": "K", "step_size": "s", "time_step_limit": "s", "temperature_excursion": "K", "excursion_above_data": "K", "excursion_below_data": "K",
-        "temperature_extremes_by_region": "(K, s, K, s)",
+        "temperature_extremes_by_region": "(K, s, K, s)", "step_error_estimate": "K",
         "initial_prescribed_mismatch": "K", "peclet_number": "1", **{name: "J/m" for name in _TOTALS},
         **{name: "W/m" for name in (
             "heat_storage_rate_per_depth", "generated_heat_rate_per_depth", "reaction_heat_rate_per_depth",
@@ -965,6 +968,7 @@ def solve_transient_conjugate_heat(mesh, *, thermal_conductivity, volumetric_hea
     out = [T.copy()]
     sizes, rows, bounds = [], [], []
     reactions, last_reaction = [np.zeros(len(T))], np.zeros(len(T))
+    estimates = []                      # the embedded error estimate of every accepted TR-BDF2 step, K
     # each region's extremes over every accepted step's end state and the outputs (a dof its cells share with another
     # region counts to both)
     names = list(getattr(mesh, "region_names", None) or [])
@@ -1088,6 +1092,8 @@ def solve_transient_conjugate_heat(mesh, *, thermal_conductivity, volumetric_hea
                 accepted += 1
                 sizes.append(h_step)
                 rows.append(row)
+                if time_integration != "backward_euler":
+                    estimates.append(float(np.max(np.abs(estimate))) if estimate.size else 0.0)
                 last_reaction = by_dof
                 if probe.active:
                     probe.step_accepted(t, h_step)
@@ -1142,6 +1148,7 @@ def solve_transient_conjugate_heat(mesh, *, thermal_conductivity, volumetric_hea
         balance_gross_scale_per_depth=ro(rows[:, 8]),
         reaction_heat_rate_at_output=ro(np.array(reactions)), temperature_excursion=max(excursion, 0.0),
         excursion_above_data=above, excursion_below_data=below,
+        step_error_estimate=None if time_integration == "backward_euler" else ro(estimates),
         temperature_extremes_by_region=MappingProxyType({n: tuple(e) for n, e in zip(names, extremes_seen)
                                                          if e is not None}),
         initial_prescribed_mismatch=mismatch, **{name: float(np.dot(rows[:, i], sizes)) for i, name in enumerate(
