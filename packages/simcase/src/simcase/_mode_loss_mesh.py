@@ -169,8 +169,9 @@ def _round_edges(cells, regions):
     return on[arc], pair[:, 0], pair[:, 1], np.abs(turn) * length2 / 12
 
 
-def vector_shares(cells, regions, neff, field, wavelength, modes):
-    """The estimated error of n_eff of the ``modes`` of a ``VectorField`` of a solve, as each triangle's share: (len(modes), T)."""
+def vector_shares(cells, regions, neff, field, wavelength, modes, curved=True):
+    """The estimated error of n_eff of the ``modes`` of a ``VectorField`` of a solve, as each triangle's share: (len(modes), T).
+    ``curved``: the interfaces may be arcs drawn as polygons."""
     k, w, G = 2 * np.pi, cells.weights, cells.gradients
     T = len(w)
     eps = cells.eps[:, None]
@@ -200,7 +201,7 @@ def vector_shares(cells, regions, neff, field, wavelength, modes):
     code = field.edges @ np.array([n_nodes, 1])                          # from the lower node to the higher, as cells.ends
     order = np.argsort(code)
     to_field = order[np.searchsorted(code[order], cells.ends @ np.array([n_nodes, 1]))]
-    arcs = _round_edges(cells, regions)
+    arcs = _round_edges(cells, regions) if curved else None
     out = np.empty((len(modes), T), complex)
     for row, (mode, n) in enumerate(zip(modes, np.asarray(neff)[modes])):
         beta2 = (k * n) ** 2
@@ -242,7 +243,7 @@ def vector_shares(cells, regions, neff, field, wavelength, modes):
     return out
 
 
-def scalar_shares(cells, regions, neff, fields, modes):
+def scalar_shares(cells, regions, neff, fields, modes, curved=True):
     """``vector_shares`` of the nodal ``fields`` (N, modes) of the scalar formulation: P = K - k^2 M(eps) + beta^2 M."""
     k, w, G = 2 * np.pi, cells.weights, cells.gradients
     T = len(w)
@@ -261,7 +262,7 @@ def scalar_shares(cells, regions, neff, fields, modes):
 
     fixed = sum(gram(gradient[..., d], w * stiff0[d]) for d in (0, 1)) - k ** 2 * gram(bubbles, w * material0)
     moving = gram(bubbles, w * mass0)
-    arcs = _round_edges(cells, regions)
+    arcs = _round_edges(cells, regions) if curved else None
     out = np.empty((len(modes), T), complex)
     for row, (mode, n) in enumerate(zip(modes, np.asarray(neff)[modes])):
         beta2 = (k * n) ** 2
@@ -288,10 +289,17 @@ def loss_error(value, change):
     return 1.0 if true * value.imag <= 0 else min(abs(value.imag / true - 1), 1.0)
 
 
-def judge(where, mesh, regions, permittivity, wavelength, inputs, result):
+def has_arcs(geometry) -> bool:
+    """Whether a document's ``geometry`` draws a circle or an arc. A polygon that a user draws is what it is, however round."""
+    if isinstance(geometry, dict):
+        return geometry.get("type") == "circle" or "arc" in geometry or any(has_arcs(v) for v in geometry.values())
+    return isinstance(geometry, (list, tuple)) and any(has_arcs(v) for v in geometry)
+
+
+def judge(where, mesh, regions, permittivity, wavelength, inputs, result, curved=True):
     """The mode of one solve whose loss the mesh makes most wrong: ``(error, where, mode, loss, unit, region, length)``, or None where
     no mode has a loss to judge. ``mesh`` and ``wavelength`` have one unit, the micrometre here; ``inputs`` are the solver's own
-    (``views.modes_inputs``), ``length`` the mean edge of the region that brings the largest part."""
+    (``views.modes_inputs``), ``curved`` is ``has_arcs`` of the document, ``length`` the mean edge of the region that brings the largest part."""
     neff = np.asarray(result["neff"])
     if inputs.pml is None and not np.iscomplexobj(neff):
         return None
@@ -309,9 +317,11 @@ def judge(where, mesh, regions, permittivity, wavelength, inputs, result):
     cells = _Cells(mesh, permittivity, wavelength, inputs.boundary, coordinates, inputs.pml, inputs.bend)
     regions = np.asarray(regions)
     if "vector_field" in result:
-        shares = vector_shares(cells, regions, neff, result["vector_field"], wavelength, judged)
+        shares = vector_shares(cells, regions, neff, result["vector_field"], wavelength, judged, curved)
     else:
-        shares = scalar_shares(cells, regions, neff, result["fields"], judged)
+        shares = scalar_shares(cells, regions, neff, result["fields"], judged, curved)
+    if not np.isfinite(shares).all():
+        raise ArithmeticError("the estimate is not a finite number")
     errors = [loss_error(neff[j], change) for j, change in zip(judged, shares.sum(axis=1))]
     worst = int(np.argmax(errors))
     region = int(np.argmax(np.abs(np.bincount(regions, shares[worst].imag))))
