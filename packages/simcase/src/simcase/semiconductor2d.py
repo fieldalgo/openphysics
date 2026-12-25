@@ -676,12 +676,7 @@ def validate(doc) -> None:
     _materials(doc, regions, insulators, semis, mechanisms)
     peak = _doping(doc, regions, insulators, semis)
     _heterojunction(doc, g, regions, insulators)
-    contacts = _contacts(doc, g, regions, insulators)
-    gates = sorted(c for c, (kind, *_rest) in contacts.items() if kind == "gate")
-    if mechanisms.get("impact_ionisation") and gates:
-        from galerkin.semiconductor import IONISATION_GATE_LIMIT
-        _refuse(f"{path}.impact_ionisation: with the gate(s) {gates}: {IONISATION_GATE_LIMIT}",
-                f"{path}.impact_ionisation", "E-CONTRACT")
+    _contacts(doc, g, regions, insulators)
     if doc.si["results"].get("plots"):
         _refuse(f"results.plots: {TYPE} is headless; set results.plots to false", "results.plots")
     if doc.si["study"] != {"type": "single"}:

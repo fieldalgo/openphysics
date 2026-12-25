@@ -46,6 +46,9 @@ EQUATIONS = ("Poisson", "electron continuity", "hole continuity")
 #: impact ionisation's generation: "element" (amendment 2, the default) or "edge" (the registered form, kept as the
 #: injection that must fail on oblique fields)
 IONISATION_FORM = "element"
+#: the element form's driving field: "along" (amendment 3) is the component of E along each carrier's current
+#: density, max(E . J_c / |J_c|, 0); "magnitude" (amendment 2, kept as the injection M4) is |E| where E . J_c > 0
+IONISATION_DRIVE = "along"
 
 
 class DriftDiffusionConvergenceError(RuntimeError):
@@ -481,15 +484,18 @@ class Problem:
                     edge_live=~(contact[self.ci] | contact[self.cj]))
 
     def element_ionisation(self, state, f, jacobian=False):
-        """Impact ionisation per semiconductor element (amendment 2): ``G = A alpha(|E|) |J_c| / q`` for each carrier,
+        """Impact ionisation per semiconductor element (amendments 2 and 3): ``G = A alpha(F_c) |J_c| / q`` for each carrier,
         given to the element's nodes by their box pieces, in the residual's scaled units. Returns the generation at
         each node and, with ``jacobian``, per element and local node the derivatives of the generation density in
         psi, delta_n and delta_p (each (S, 3)).
 
         E is the element's P1 gradient. J_c is the least-squares vector of the element's three edge current densities
         (the Scharfetter-Gummel flux of each edge without the box coupling, over its length), each edge weighted by
-        its coupling in the element, max(cot, 0); exact whenever the densities come from one vector. A carrier counts only where the field drives it along its current density
-        (``E . J_c > 0``); alpha and its derivatives vanish as |E| -> 0; d|J|/dJ at J = 0 is taken as 0."""
+        its coupling in the element, max(cot, 0); exact whenever the densities come from one vector. F_c is the
+        component of E along the carrier's current density, ``max(E . J_c / |J_c|, 0)`` (amendment 3: under a gate |E|
+        is mostly the oxide's field across the channel current); with ``IONISATION_DRIVE = "magnitude"`` it is
+        amendment 2's |E| where ``E . J_c > 0``. alpha and its derivatives vanish as F_c -> 0; at J = 0 the term and
+        its derivatives are 0."""
         ii = self.ii
         tri, edge, sign, length, fit = ii["tri"], ii["edge"], ii["sign"], ii["length"], ii["fit"]
         n, p = f["n"], f["p"]
@@ -513,17 +519,29 @@ class Problem:
                 d = scale * X[edge]
                 J = np.einsum("edk,ek->ed", fit, d)
                 jmag = np.hypot(J[:, 0], J[:, 1])
-                on = ((-(grad * J).sum(axis=1)) > 0) & ii["live"]
-                alpha = np.where(on & (field > 0), a * np.exp(-b / field), 0.0)
+                unit_j = np.where(jmag[:, None] > 0, J / np.where(jmag > 0, jmag, 1.0)[:, None], 0.0)
+                along = -(grad * unit_j).sum(axis=1)                             # E . J / |J| over V_T
+                if IONISATION_DRIVE == "magnitude":
+                    drive = np.where(along > 0, field, 0.0)
+                else:
+                    drive = np.where(along > 0, self.vt * along, 0.0)
+                on = (drive > 0) & (jmag > 0) & ii["live"]
+                alpha = np.where(on, a * np.exp(-b / drive), 0.0)
                 density += alpha * jmag
                 if not jacobian:
                     continue
-                slope = np.where(alpha > 0, alpha * (b / field) / field, 0.0)     # d alpha / d|E|
-                unit_g = np.where(gmag[:, None] > 0, grad / np.where(gmag > 0, gmag, 1.0)[:, None], 0.0)
-                dfield = self.vt * np.einsum("ed,ekd->ek", unit_g, ii["shape"])   # d|E| / d psi_k
+                slope = np.where(alpha > 0, alpha * (b / drive) / drive, 0.0)     # d alpha / dF
+                if IONISATION_DRIVE == "magnitude":
+                    unit_g = np.where(gmag[:, None] > 0, grad / np.where(gmag > 0, gmag, 1.0)[:, None], 0.0)
+                    dfield = self.vt * np.einsum("ed,ekd->ek", unit_g, ii["shape"])   # d|E| / d psi_k
+                    dj = unit_j * alpha[:, None]                                  # alpha d|J| / dJ
+                else:
+                    dfield = -self.vt * np.einsum("ed,ekd->ek", unit_j, ii["shape"])  # dF / d psi_k through E
+                    across = grad - (grad * unit_j).sum(axis=1)[:, None] * unit_j  # grad's part across J
+                    # d(alpha(F) |J|) / dJ = alpha J / |J| + alpha'(F) |J| dF/dJ, with dF/dJ = -V_T across / |J|
+                    dj = unit_j * alpha[:, None] - (slope * self.vt)[:, None] * across
                 out["psi"] += (slope * jmag)[:, None] * dfield
-                unit_j = np.where(jmag[:, None] > 0, J / np.where(jmag > 0, jmag, 1.0)[:, None], 0.0)
-                w = np.einsum("ed,edk->ek", unit_j, fit) * alpha[:, None]         # alpha d|J| / d d_k
+                w = np.einsum("ed,edk->ek", dj, fit)                              # d(alpha |J|) / d d_k
                 x_psii, x_psij, x_di, x_dj = partials(X)
                 rows = np.arange(len(tri))
                 for k in range(3):

@@ -345,7 +345,6 @@ def solve_drift_diffusion(mesh, *, relative_permittivity, temperature, intrinsic
         or a semiconductor table; no defaults. Each result's ``solver`` then also holds
         ``avalanche_current_per_depth``, ``multiplication_estimate`` and ``ionisation_phase_iterations``, and a
         sweep with a point whose estimate exceeds BREAKDOWN_MULTIPLICATION warns once (past avalanche breakdown).
-        Refused with gate_contacts (IONISATION_GATE_LIMIT says why).
     iteration_limit: with impact_ionisation, the most Newton iterations of one bias point (None:
         IONISATION_ITERATION_LIMIT); past it DriftDiffusionIterationLimitError, whose ``points`` holds the results
         solved so far.
@@ -422,8 +421,6 @@ def solve_drift_diffusion(mesh, *, relative_permittivity, temperature, intrinsic
     extra = sorted(set(phi) - set(gates))
     if extra:
         raise ValueError(f"work_function_difference: {extra} are not gate contacts")
-    if impact_ionisation is not None and gates:
-        raise ValueError(f"impact_ionisation with gate_contacts {sorted(gates)}: {IONISATION_GATE_LIMIT}")
     semi_node = np.zeros(len(mesh.nodes), dtype=bool)
     semi_node[mesh.triangles[semi]] = True
     contacts, biases, owner = [], {}, {}
@@ -527,13 +524,6 @@ def solve_drift_diffusion(mesh, *, relative_permittivity, temperature, intrinsic
     _warn_ionisation_resolution(results)
     return DriftDiffusionSweep(equilibrium, results)
 
-
-#: why impact ionisation is refused with gates: the generation takes alpha at the whole field strength
-IONISATION_GATE_LIMIT = (
-    "impact ionisation is not available with gates. The generation takes alpha at the whole field strength |E|, "
-    "and under a gate that field is mostly the one across the oxide, perpendicular to the channel current: the "
-    "channel would be ionised by a field its carriers do not cross (a 50 mV drain gives generation of the order "
-    "of the drain current). Use it for junctions without gates")
 
 #: the impact-ionisation piece (post hoc, registered before it ran): a bias point whose multiplication estimate exceeds
 #: this is past avalanche breakdown, and the sweep warns once

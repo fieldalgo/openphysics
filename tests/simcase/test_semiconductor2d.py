@@ -916,12 +916,61 @@ def test_strict_stops_on_the_avalanche_warnings_unless_they_are_accepted(tmp_pat
         assert ("W-AVALANCHE-BREAKDOWN" in capsys.readouterr().err) == (code == 3)
 
 
-def test_impact_ionisation_with_a_gate_is_refused_before_the_solve(solves):
-    """The review's blocking finding: the generation takes alpha at |E|, which under a gate is the oxide's field
-    across the channel, so the document refuses the two together (E-CONTRACT at impact_ionisation) and says why."""
-    tree = mos("1e-09 m", "2e-09 m", "1.6e-08 m", 1e-9, [0.5])
-    tree["materials"]["si"].update(CHYNOWETH)
-    tree["physics"]["dev"]["impact_ionisation"] = ["near"]
-    code, path, words = refused(tree, solves)
-    assert (code, path) == ("E-CONTRACT", "physics.dev.impact_ionisation")
-    assert "['gate']" in words and "not available with gates" in words and "perpendicular to the channel" in words
+
+def transistor_document(gate="1 V"):
+    """Amendment 3, M5: the n-MOS of M1 (1 um channel, 5 nm oxide, body 1e23, n+ 1e25 source and drain 0.15 um deep,
+    gate -0.4 V from midgap, 50 mV drain) on the document's tensor grid: 2.5 nm cells across the oxide's full width
+    (a rect's size sets its columns), 2.5 nm in the 20 nm of silicon under the channel, 50 nm below."""
+    si = material(electron_lifetime="1e-07 s", hole_lifetime="1e-07 s", **CHYNOWETH)
+    um = 1e-6
+    features = [
+        {"name": "oxide", "type": "rect", "x": 0, "y": 0, "w": 1.6 * um, "h": 5e-9, "material": "sio2",
+         "element_size": "2.5e-09 m"},
+        {"name": "surface", "type": "rect", "x": 0.3 * um, "y": -2e-8, "w": 1.0 * um, "h": 2e-8, "material": "si",
+         "element_size": "2.5e-09 m"},
+        {"name": "source_n", "type": "rect", "x": 0, "y": -0.15 * um, "w": 0.3 * um, "h": 0.15 * um, "material": "si",
+         "element_size": "2.5e-08 m"},
+        {"name": "drain_n", "type": "rect", "x": 1.3 * um, "y": -0.15 * um, "w": 0.3 * um, "h": 0.15 * um,
+         "material": "si", "element_size": "2.5e-08 m"},
+        {"name": "source_side", "type": "segment", "points": [[0, -0.15 * um], [0, 0]]},
+        {"name": "drain_side", "type": "segment", "points": [[1.6 * um, -0.15 * um], [1.6 * um, 0]]},
+        {"name": "gate_top", "type": "segment", "points": [[0.3 * um, 5e-9], [1.3 * um, 5e-9]]}]
+    tags = [{"tag": t, "select": {"boundary": {"feature": f}}}
+            for t, f in (("source_pad", "source_side"), ("drain_pad", "drain_side"), ("gate_pad", "gate_top"))]
+    physics = {"recombination": ["srh"], "insulator_regions": ["oxide"], "bias_step": "0.25 V",
+               "impact_ionisation": ["background", "surface", "source_n", "drain_n"],
+               "doping": {"background": doping(0, 1e23), "surface": doping(0, 1e23), "source_n": doping(1e25, 0),
+                          "drain_n": doping(1e25, 0)},
+               "contacts": {"source": {"type": "ohmic", "boundary": "source_pad", "voltage": "0 V"},
+                            "drain": {"type": "ohmic", "boundary": "drain_pad", "voltage": "50 mV"},
+                            "body": {"type": "ohmic", "boundary": "bottom", "voltage": "0 V"},
+                            "gate": {"type": "gate", "boundary": "gate_pad", "gate_work_function_from_midgap": "-0.4 V",
+                                     "voltage": gate}}}
+    return document({"xmin": 0, "xmax": 1.6 * um, "ymin": -1.0 * um, "ymax": 5e-9}, features,
+                    {"si": si, "sio2": {"relative_permittivity": 3.9}}, physics, "5e-08 m", tags=tags)
+
+
+@pytest.mark.slow
+def test_m5_a_transistor_with_impact_ionisation_equals_the_api_by_sha256():
+    """Amendment 3, M5: with the refusal lifted, a document with a gate and impact_ionisation runs the M1 transistor
+    (at its 1 V gate, ramped in 0.25 V steps) to the engine's bits; its channel generates nothing at 50 mV
+    (e int G / I_D below M1's 1e-3)."""
+    result = run(Document.from_dict(transistor_document()), verbose=False)
+    regions = ["background", "surface", "source_n", "drain_n"]
+    semi = dict.fromkeys(regions, None)
+    table = {key: dict.fromkeys(semi, value) for key, value in
+             (("electron_a", 7.03e7), ("electron_b", 1.231e8), ("hole_a", 1.582e8), ("hole_b", 2.036e8))}
+    sweep = solve_drift_diffusion(
+        result.mesh, relative_permittivity={"oxide": 3.9, **dict.fromkeys(semi, 11.7)}, temperature=T,
+        intrinsic_carrier_concentration=dict.fromkeys(semi, 1e16), electron_mobility=dict.fromkeys(semi, 0.14),
+        hole_mobility=dict.fromkeys(semi, 0.045), electron_lifetime=dict.fromkeys(semi, 1e-7),
+        hole_lifetime=dict.fromkeys(semi, 1e-7),
+        donor_concentration={"background": 0.0, "surface": 0.0, "source_n": 1e25, "drain_n": 1e25},
+        acceptor_concentration={"background": 1e23, "surface": 1e23, "source_n": 0.0, "drain_n": 0.0},
+        insulator_regions=["oxide"], ohmic_contacts={"source_pad": 0.0, "drain_pad": 0.05, "bottom": 0.0},
+        gate_contacts={"gate_pad": 1.0}, work_function_difference={"gate_pad": -0.4}, method="newton",
+        bias_step=0.25, impact_ionisation=table)
+    assert digest(result) == api_digest(sweep, {"source": "source_pad", "drain": "drain_pad", "body": "bottom",
+                                                "gate": "gate_pad"})
+    point = sweep.results[-1]
+    assert abs(point.solver["avalanche_current_per_depth"]) / abs(point.inward_current_per_depth["drain_pad"]) < 1e-3
