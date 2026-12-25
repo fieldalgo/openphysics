@@ -728,7 +728,8 @@ def steady_heat(lifted, inputs, path=None, version=None):
     those of an order 1 steady heat record (``cad_study._steady_values``) from each body's ten-node residual,
     six-node face loads and the consistent rates of held faces. ``ValueError`` as the order 1 solve raises.
     ``path``, a dict, takes galerkin's ``solver_path`` of the solve (cad_document_v16.md section 28.4); ``version``, a
-    dict, takes the solver's version under ``"solver_version"``, as ``solve_steady_heat3d_p2`` gives it."""
+    dict, takes the solver's version under ``"solver_version"``, as ``solve_steady_heat3d_p2`` gives it. The iteration's
+    preconditioner is the order 2 structure's (``preconditioner``): AMG where PyAMG is installed, else the diagonal."""
     from simcase import solve_steady_heat3d_p2
     from . import cad_study as study_runs
     mesh, heat = lifted.mesh, inputs["heat"]
@@ -738,11 +739,13 @@ def steady_heat(lifted, inputs, path=None, version=None):
     for tag, kelvin in heat["fixed"].items():
         for node in lifted.face_nodes(mesh.exposed[tag]):
             prescribed[int(node)] = kelvin
+    used = preconditioner()
     solution, solver_version = solve_steady_heat3d_p2(lifted.q if lifted.curved else mesh.galerkin, dict(sorted(prescribed.items())), k,
                                          heat_source_density=q if q.any() else None,
                                          inward_heat_flux=dict(heat["flux"]) or None,
                                          convection={t: tuple(v) for t, v in heat["convection"].items()} or None,
-                                         before_factorization=heat_guard(lifted.nodes, lifted.tets, prescribed))
+                                         preconditioner=used,
+                                         before_factorization=heat_guard(lifted.nodes, lifted.tets, prescribed, used))
     if not np.array_equal(np.asarray(solution.quadratic_mesh.nodes), lifted.nodes):
         raise RuntimeError("the heat solve's ten-node mesh differs from the structure's")
     if path is not None:
@@ -767,7 +770,8 @@ def heat_guard(nodes, tets, fixed, preconditioner="diagonal"):
     """galerkin's ``before_factorization`` for an order 2 steady heat on the ten-node mesh (``nodes``, ``tets``
     (T, 10), ``fixed`` {node: K}): before the factorization that follows an iteration that was not accepted, the
     check of section 15.4 for one unknown per node (``cad_fill.heat_check_p2``); a factorization that does not fit
-    raises ``HeatUnsolved``, and nothing is factored. One that fits goes on as before, to the same bits."""
+    raises ``HeatUnsolved``, and nothing is factored. One that fits goes on as before, to the same bits.
+    ``preconditioner`` is the iteration's, which the refusal names."""
     def before_factorization(free):
         from . import cad_fill
         check = cad_fill.heat_check_p2(len(nodes), tets, list(fixed))

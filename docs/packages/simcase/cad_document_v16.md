@@ -3257,7 +3257,10 @@ The run solves as a thermo-structural study's own heat does at order 2 (`cad_str
 `structure3d_p2.solve_steady_heat3d_p2`), on the same ten-node mesh lifted from the run's mesh:
 
 - **The iteration first**: conjugate gradients with the diagonal, or with AMG where PyAMG loads (`galerkin[amg]`,
-  optional), accepted by galerkin's correction and its residual and heat-balance checks.
+  optional), accepted by galerkin's correction and its residual and heat-balance checks. The preconditioner is the
+  order 2 structure's (`cad_structure_p2.preconditioner`); the record's `solver` and the refusal below name the one
+  used. AMG's temperatures are the diagonal's within the iteration's tolerance, not to the bit: within 1.1 × 10⁻¹⁴ to
+  9.8 × 10⁻¹³ of the largest rise on the parts of section 28.5. Without PyAMG the path and bits are the diagonal's.
 - **No fallback that can run out of memory.** Where the iteration is not accepted, the system is factored only
   where the factorization's memory bound is within the run's memory limit, as section 15.4 guards the structure's,
   counted for one unknown per node: the compact bound 145 + 6.269 × 10⁻⁷ n² MB for n free unknowns first, then, where
@@ -3280,6 +3283,11 @@ The run solves as a thermo-structural study's own heat does at order 2 (`cad_str
   diagonal iteration on 723,685 unknowns was not accepted after 604 s; the factorization then grew past 8.5 GB, and
   under a 13.5 GB address-space cap it failed with `MemoryError` (without the cap the kernel ended the process). With
   the defect fixed, the same model's iteration is accepted in 385 s.
+- **A part neither solves.** NIST FTC-07 AP242 at a twentieth of its diagonal (620,883 free unknowns): with the
+  diagonal the iteration is not accepted and the run is refused as `unsolved` after 544 s (its factorization would
+  need more than 241,813 MB); with AMG the iteration runs to the order 2 child's 900 s and the run ends as
+  `CAD_HEAT_TIMEOUT`, and given 3,600 s for the measurement it was still not accepted after 2,806 s. Why it does not
+  converge was not measured. Neither run stops early.
 - **Time.** The iteration is given the run's time left; a run that does not end in time ends as every run does
   (`CAD_RUN_TIMEOUT`).
 
@@ -3331,7 +3339,11 @@ box, two parts alone):
   under a smaller memory limit a run that passes before meshing can still be refused once meshed.
 - **Time.** Without PyAMG, up to 0.75 s per 1000 tetrahedra (0.07 to 0.72 measured: the conditioning, not the
   size, sets it); with PyAMG about three times faster (0.13 to 0.26, four runs). Order 2 takes 4.7 to 19 times the
-  order 1 solve with the diagonal, 4.5 to 6.5 times with AMG.
+  order 1 solve with the diagonal, 4.5 to 6.5 times with AMG. Six more runs with each, alone (a plate at 5,240 and
+  668,399 tetrahedra, NIST CTC-03 and CTC-05 at D/20, STC-07 at D/20 and D/26, 133,618 to 422,167): the order 2 solve
+  took 0.08 to 0.41 s per 1000 tetrahedra with AMG against 0.10 to 0.99 with the diagonal, and the whole run 0.25 to
+  0.59 of `time_s` with AMG against 0.34 to 1.15 with the diagonal (STC-07 is over the line with the diagonal at both
+  sizes). AMG's peaks were 0.69 to 0.87 of the iterated memory line.
 
 ### 28.6 What order 2 does and does not do
 

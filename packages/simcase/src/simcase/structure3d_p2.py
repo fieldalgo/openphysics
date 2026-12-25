@@ -148,18 +148,19 @@ def solve_linear_elastic3d_p2(quadratic, mesh, vertex_supports, prescribed_displ
 
 
 def solve_steady_heat3d_p2(mesh, prescribed_temperature, thermal_conductivity, heat_source_density=None,
-                           inward_heat_flux=None, convection=None, before_factorization=None):
+                           inward_heat_flux=None, convection=None, before_factorization=None, preconditioner="diagonal"):
     """``solve_steady_heat3d`` with ten-node elements: the same arguments on the four-node ``mesh``, with a fixed
     temperature per node of ``quadratic_mesh3d(mesh)``; ``mesh`` may be a ``curved_mesh3d``. Returns ``(solution, solver_version)``; the solution has
     ``quadratic_mesh`` and ``full_temperature``, the temperature at each of its nodes. ``before_factorization`` is
     galerkin's (``solve_steady_heat_3d``): called with the free unknowns before the factorization that follows an
-    iteration that was not accepted; what it raises ends the solve, and nothing is factored."""
+    iteration that was not accepted; what it raises ends the solve, and nothing is factored. ``preconditioner`` is
+    galerkin's, the iteration's: "diagonal" (the default) or "amg" (PyAMG, ``amg_available``)."""
     from galerkin import __version__ as solver_version
     from galerkin.thermal3d import solve_steady_heat_3d
     solution = solve_steady_heat_3d(mesh, thermal_conductivity=thermal_conductivity,
                                     prescribed_temperature=prescribed_temperature,
                                     heat_source_density=heat_source_density, inward_heat_flux=inward_heat_flux,
-                                    convection=convection, element_order=2,
+                                    convection=convection, element_order=2, preconditioner=preconditioner,
                                     **({} if before_factorization is None else
                                        {"before_factorization": before_factorization}))
     return solution, solver_version
