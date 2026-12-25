@@ -164,7 +164,9 @@ tasks.push(async () => {
   record('multiphysics · an input method', typed === 'slab한글' && name === 'slab한글', {typed, name});
   await page.close();
 });
-const all = async list => { while (list.length) await list.shift()(); };
+// one that stops fails, and the others go on
+const run = task => task().catch(e => record('a check stopped', false, {error: String(e.stack).slice(0, 600)}));
+const all = async list => { while (list.length) await run(list.shift()); };
 await Promise.all([runs, tasks, tasks, tasks].map(all));
 await browser.close();
 if (process.argv[3]) writeFileSync(join(process.argv[3], 'report.json'), JSON.stringify(report, null, 1));

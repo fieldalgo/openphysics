@@ -132,7 +132,9 @@ tasks.push(async () => { // a ply's typed value stays with its ply when another 
   await page.close();
 });
 // each has a page of its own; four at a time
-await Promise.all([0, 1, 2, 3].map(async () => { while (tasks.length) await tasks.shift()(); }));
+// one that stops (a field that is not there, a question that does not come) fails, and the others go on
+const run = task => task().catch(e => record('a check stopped', false, {error: String(e.stack).slice(0, 600)}));
+await Promise.all([0, 1, 2, 3].map(async () => { while (tasks.length) await run(tasks.shift()); }));
 await browser.close();
 if (process.argv[3]) writeFileSync(join(process.argv[3], 'report.json'), JSON.stringify(report, null, 1));
 process.exit(failed ? 1 : 0);
