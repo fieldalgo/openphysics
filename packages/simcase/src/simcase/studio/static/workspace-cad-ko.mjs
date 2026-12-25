@@ -1770,6 +1770,18 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {k
       // no worker on the server (cad_replay.worker_missing): what to install, in worker_path()'s order
       if (p.reason === 'missing') return pair(`The CAD worker is not installed on this Studio server.${found[0]} ${WORKER_INSTALL[0]}`,
         `이 Studio 서버에 CAD 작업기가 설치되어 있지 않습니다.${found[1]} ${WORKER_INSTALL[1]}`, false);
+      // version 16 section 30: the server ended the worker past its memory limit. Never the part's fault; asking again meets
+      // the same limit, so it is not offered. A listing (kind 'list', set by the page) reads a file; every other request
+      // works on the model. The limit is the server's setting OPENPHYSICS_CAD_WORKER_MEMORY_LIMIT_MB
+      if (p.reason === 'memory') {
+        const mb = Number.isFinite(p.limit_mb) ? [` ${Number(p.limit_mb).toLocaleString('en-US')} MB`, ` ${Number(p.limit_mb).toLocaleString('ko-KR')} MB`] : ['', ''];
+        const raise = [' By default the limit is half of the computer\'s memory; the Studio server\'s setting OPENPHYSICS_CAD_WORKER_MEMORY_LIMIT_MB raises it.',
+          ' 한도는 기본으로 컴퓨터 메모리의 절반이며, Studio 서버의 설정 OPENPHYSICS_CAD_WORKER_MEMORY_LIMIT_MB로 높일 수 있습니다.'];
+        if (p.kind === 'list') return pair(`The CAD worker needed more than the${mb[0]} memory limit to read this file and was stopped. The model is unchanged. Use a file with fewer or simpler solids.${raise[0]}`,
+          `이 파일을 읽는 데 CAD 작업기에 메모리 한도${mb[1]}보다 많은 메모리가 필요해 멈췄습니다. 모델은 그대로입니다. 솔리드가 더 적거나 단순한 파일을 쓰세요.${raise[1]}`, false);
+        return pair(`The CAD worker needed more than the${mb[0]} memory limit and was stopped. The model is unchanged. Use fewer instances or a simpler part.${raise[0]}`,
+          `CAD 작업기에 메모리 한도${mb[1]}보다 많은 메모리가 필요해 멈췄습니다. 모델은 그대로입니다. 인스턴스 수를 줄이거나 더 단순한 부품을 쓰세요.${raise[1]}`, false);
+      }
       // version 16 sections 5 and 6: a feature the worker reads and does not build yet
       if (p.reason === 'not_implemented')
         return pair(`This CAD worker does not build ${p.op} features yet${where[0]}. Delete the ${p.op} feature to replay the rest of the model; the document keeps it otherwise.`,
