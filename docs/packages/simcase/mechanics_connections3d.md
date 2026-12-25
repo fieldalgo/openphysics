@@ -219,6 +219,7 @@ a 0.8 kg motor, without meshing the motor:
 ```json
 "vibration": {
   "type": "mechanics.modes3d", "supports": {"foot.z0": "fixed"}, "mode_count": 4,
+  "accept": {"W-P1-LOCKING": "a coarse mesh that runs in a second: the first frequency is 45 % above the 410 Hz of ten-node tetrahedra"},
   "connections": {
     "links": {"motor": {"type": "rigid", "boundaries": ["pad.x1"], "position": ["30 mm", "20 mm", "30 mm"]}},
     "springs": {"stay": {"between": ["motor", "ground"], "position": ["60 mm", "20 mm", "30 mm"],
@@ -228,7 +229,19 @@ a 0.8 kg motor, without meshing the motor:
 }
 ```
 
-It gives 593.8, 1097, 3173 and 3989 Hz on 5 mm elements.
+It gives 593.8, 1097, 3173 and 3989 Hz on 5 mm elements. **These are too high: the first is about 410 Hz.** The linear tetrahedra are too stiff
+in the bending of the 6 mm wall, and the run warns with `W-P1-LOCKING`, which the example acknowledges. A separate calculation with ten-node
+tetrahedra (scikit-fem, the same link, mass and spring) gives:
+
+| Element size | This document, first four modes (Hz) | Ten-node tetrahedra (Hz) | The first is too high by |
+|---:|---|---|---:|
+| 5 mm (the example) | 593.8, 1097, 3173, 3989 | 415.9, 821.1, 2498, 3727 | 45 % |
+| 2.5 mm | 484.3, 929.5, 2764, 3827 | 410.4, 802.2, 2426, 3702 | 18 % |
+| 2 mm | 457.0, 888.9, 2673, 3796 | 409.8, 800.1, 2417, 3699 | 12 % |
+| 1.5 mm | 441.2, 858.8, 2593, 3761 | not run | 8 % |
+
+The last column compares with 409.8 Hz. The 5 mm run takes 1 s and the 1.5 mm run 14 s. Refine such a document until its frequencies stop
+changing; `element_order: 2` is refused together with `connections`.
 
 ## Results
 
@@ -306,7 +319,14 @@ neighbouring tetrahedra ([how](../galerkin/stress_recovery.md)) put the adjustme
 move more than 5 % too low. The message gives both percentages. The two are judged apart, because a bolt's stress is far larger
 than that of the loads: judged together, a plate that bent 70 % too little went unnoticed. The energy in springs counts too.
 
-The example above warns as well: on its 3 mm elements the adjustment is about 6 % and the motion under the rope 21 % too small, and at
+**Frequencies.** `mechanics.modes3d` with `connections` gets the same warning at `mesh.element_size`, from the shape of the body or, when that shows
+nothing, from the stress jumps of its modes: when they hold more than 15 % of the energy of a mode, springs included, which is a frequency
+about 8 % too high. A body that moves on soft springs without bending does not trigger the second. On 36 documents made to test it
+(brackets, blocks, posts, tubes, bodies on springs) against ten-node tetrahedra on the same mesh, all 22 with a frequency more than 10 % too high
+warned; 20 of them had not before. Frequencies up to 8 % too high went without a warning, and the stated error can be too small: 14 % for 32 % in a portal frame.
+Two bars on springs that do not bend were warned of by their shape, as before.
+
+The bolted example above warns as well: on its 3 mm elements the adjustment is about 6 % and the motion under the rope 21 % too small, and at
 1.5 mm the motion is still 9 % too small. It keeps the coarse mesh, which runs in seconds, and acknowledges the warning.
 
 On two sets of 125 random documents, the second not used to choose the limits (thin plates, coarse joint faces, bolts near an edge, remote loads, springs),

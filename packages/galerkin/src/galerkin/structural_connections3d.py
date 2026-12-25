@@ -336,7 +336,8 @@ def solve_connected_modes_3d(mesh, *, youngs_modulus, poisson_ratio, mass_densit
     ``solve_connected_elasticity_3d``; supports and ``prescribed_points`` must be zero and hold every rigid motion,
     with springs counted as holding. A tightened and locked bolt is a bonded pair here: list the two sides of its
     section in ``bonded_interfaces``. Preload does not change the frequencies. Returns a ``StructuralModes3DResult``;
-    its mass normalization includes the point masses.
+    its mass normalization includes the point masses. Linear tetrahedra are far too stiff in bending: a
+    ``LinearTetrahedraLockingWarning`` (from the shape) or a ``LockingWarning`` (from the modes) tells when.
     """
     if not isinstance(mesh, Mesh3D):
         raise TypeError("connected modes take a galerkin.Mesh3D (linear tetrahedra)")
@@ -353,9 +354,11 @@ def solve_connected_modes_3d(mesh, *, youngs_modulus, poisson_ratio, mass_densit
     for name in masses:
         if name not in system.index:
             raise ValueError(f"point_masses names {name!r}, which is not a link")
-    warn_joined_solids(mesh, system)
+    told = warn_joined_solids(mesh, system)
     density = region_property(mesh, mass_density, "mass_density", positive=True)
     values, shapes, residual, estimate = system.modes(
         density, [(name, body.mass, body.rotational_inertia) for name, body in masses.items()], count)
     _structural_eigen.warn_rounding(estimate)
+    if not told:                                                      # one warning for one cause
+        _structural_eigen.warn_locking(mesh, shapes, youngs_modulus, poisson_ratio, connected=(system, values))
     return StructuralModes3DResult(np.sqrt(values) / (2 * np.pi), shapes, residual, estimate)

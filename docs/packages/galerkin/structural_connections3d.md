@@ -193,6 +193,8 @@ CalculiX's own pretension card, applied to the unsplit tetrahedral mesh, gave an
 - No contact, separation or friction, and no large rotation: a link's rotation is infinitesimal.
 - Four-node tetrahedra are far too stiff in slender solids: a 200 × 10 × 10 mm cantilever one element thick bends 22 % of what it
   should. Both solvers [warn](slender_solid3d.md), also for a solid that only links or springs hold.
+  `solve_connected_modes_3d` also gives a `LockingWarning` when stress jumps between elements hold more than 15 % of the energy of a mode (a frequency
+  about 8 % too high) and the shape of the solid showed nothing. It takes no ten-node tetrahedra: use smaller elements.
 - Links tie all three displacement components. Springs are linear and carry no preload of their own.
 - Springs and links cannot be combined with elastic interfaces, thermal strain or JAX and PyTorch values.
 - The two sides of a section need matching triangles, a plane and their own node numbers.

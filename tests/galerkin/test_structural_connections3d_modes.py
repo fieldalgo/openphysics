@@ -5,12 +5,15 @@
 Criteria and thresholds were registered before the code (K2, T1, T3, U1); see
 docs/packages/galerkin/structural_connections3d.md.
 """
+import warnings
+
 import numpy as np
 import pytest
 from scipy import linalg
 from scipy.optimize import brentq
 
 from connections3d_reference import Reference, boxes, face_nodes, held, scaled
+from galerkin._structural_eigen import LockingWarning
 from galerkin.mesh3d import Mesh3D, box_mesh
 from galerkin.quadratic_mesh3d import QuadraticMesh3D
 from galerkin.structural_connections3d import (DistributingLink, PointMass, PointSpring, RigidLink,
@@ -240,3 +243,27 @@ def test_ten_node_meshes_are_refused():
     with pytest.raises(TypeError, match="linear tetrahedra"):
         solve_connected_modes_3d(QuadraticMesh3D.from_mesh(box_mesh(1., 1., 1., 1, 1, 1)), youngs_modulus=1.,
                                  poisson_ratio=.3, mass_density=1.)
+
+
+def test_modes_that_lock_in_a_stout_solid_warn():
+    """The post is 1.8 thicknesses tall, so its shape shows nothing. Ten-node tetrahedra on the same coarse mesh give 869 Hz, this
+    solver 1102 Hz. Springs that hold nearly all of the energy hide nothing and invent nothing: a block that only rides on them is right."""
+    material = dict(youngs_modulus=210e9, poisson_ratio=0.3, mass_density=7850.)
+    motor = {"motor": PointMass(mass=0.5, rotational_inertia=np.eye(3) * 1e-4)}
+
+    def told(mesh, **options):
+        with warnings.catch_warnings(record=True) as raised:
+            warnings.simplefilter("always")
+            solve_connected_modes_3d(mesh, point_masses=motor, mode_count=3, **material, **options)
+        assert all(w.filename == __file__ for w in raised)
+        return [(w.category, str(w.message)) for w in raised]
+
+    link = {"motor": RigidLink("x1", position=(0.03, 0.005, 0.005))}
+    held = [box_mesh(0.018, 0.01, 0.01, *cells) for cells in ((4, 2, 2), (14, 8, 8))]
+    coarse, fine = (told(mesh, links=link, prescribed_displacement={(int(n), a): 0. for n in mesh.boundary["x0"] for a in range(3)})
+                    for mesh in held)
+    assert [category for category, _ in coarse] == [LockingWarning] and fine == []
+    assert "smaller elements" in coarse[0][1] and "QuadraticMesh3D" not in coarse[0][1]
+    soft = {f"s{i}": PointSpring("motor", translational_spring_stiffness=(2e4,) * 3, position=tuple(at))
+            for i, at in enumerate(0.05 * np.eye(3))}
+    assert told(held[0], links=link, springs=soft) == []

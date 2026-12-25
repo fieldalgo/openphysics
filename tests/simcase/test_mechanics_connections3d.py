@@ -515,6 +515,26 @@ def test_modes_give_the_bits_of_the_engine():
     assert summary["point_masses"]["motor"]["mass"] == {"value": 0.2, "unit": "kg"}
 
 
+def test_frequencies_far_too_high_say_so_once():
+    """The shipped bracket gave 593.8 Hz without a word; ten-node tetrahedra give 410 Hz. A long arm warns by its shape. Neither is told to
+    use ten-node tetrahedra, which these documents and galerkin's solver refuse."""
+    from simcase import examples
+
+    def told(data):
+        return [d for d in solve(data).doc.diagnostics if d.code == "W-P1-LOCKING"]
+
+    shipped = examples.document("motor_bracket_modes")
+    found, = told(shipped)
+    assert found.path == "mesh.element_size" and "stress jumps" in found.message and "410 Hz" in found.acknowledged
+    del shipped["physics"]["vibration"]["accept"]
+    found, = told(shipped)
+    assert found.severity == "warning" and "smaller elements" in found.message
+    tip = {"links": {"tip": {"type": "rigid", "boundaries": ["x1"], "position": ["40 mm", "5 mm", "5 mm"]}}}
+    slender, = told(bracket(connections=tip))
+    assert slender.path == "mesh.element_size" and "mesh.element_size of at most" in slender.message
+    assert not any("ten-node" in d.message or "Quadratic" in d.message for d in (found, slender))
+
+
 def in_metres(value, key=None):
     if isinstance(value, dict):
         return {k: in_metres(v, k) for k, v in value.items()}
