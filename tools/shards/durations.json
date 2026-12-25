@@ -1,5 +1,5 @@
 {
-  "source": "tools/shards/sources.txt, then the commits of this file",
+  "source": "tools/shards/sources.txt, then the commits of this file 2D turbulent heat transfer (2026-12-23): tests/galerkin/test_turbulent_heat_code.py (3.0 s), test_turbulent_heat_channel.py (37.6 s), test_turbulent_heat_review.py (11.0 s) and test_turbulent_heat_plate.py (1110.6 s, slow) from local Linux one-thread JUnit times of their full selections (Python 3.12.3, OPENBLAS_NUM_THREADS=1; pull request seed tier).",
   "seconds": {
     "tests/galerkin/test_absorbing_layer_warning.py": 5.5,
     "tests/galerkin/test_acoustics3d.py": 93.2,
@@ -904,6 +904,10 @@
     "tests/galerkin/test_transient_thermoelasticity3d.py": 0.0,
     "tests/galerkin/test_transient_thermoelectric3d.py": 261.4,
     "tests/galerkin/test_triangle_geometry_speed.py": 0.1,
+    "tests/galerkin/test_turbulent_heat_channel.py": 37.6,
+    "tests/galerkin/test_turbulent_heat_code.py": 3.0,
+    "tests/galerkin/test_turbulent_heat_plate.py": 1110.6,
+    "tests/galerkin/test_turbulent_heat_review.py": 11.0,
     "tests/galerkin/test_uniform_times.py": 3.0,
     "tests/galerkin/test_unmet_causes_flow_magnetostatics3d.py": 44.0,
     "tests/galerkin/test_verification_acoustics.py": 2.9,
