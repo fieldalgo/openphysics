@@ -92,7 +92,9 @@ estimated as e = (4/3)(c_{n_r} − c_{2 n_r}), the order-2 Richardson form; the 
 largest |e| at the surface and inside the particle. The voltage share is the change of the cell voltage that
 δc_ss = −e at the surface gives through the potential rows of the Jacobian at the converged state (c_e and the
 particle interiors held, one sparse solve), at the judged steps, the last state and, for each electrode, the step
-nearest t* = (0.2 R/n_r)²/D_s, where the early surface error of a particle at constant flux peaks. A voltage share
+nearest t* = (0.2 R/n_r)²/D_s, where the early surface error of a particle at constant flux peaks: judged steps can
+miss that peak (on 1C at n_r 10 with uniform 0.05 s steps the true error is 0.956 mV at 0.70 s, and the estimate is
+0.822 mV with the t* step and 0.120 mV without it). A voltage share
 above `RADIAL_VOLTAGE_LIMIT` = 1 mV warns (`RadialMeshWarning`), naming the electrode whose share alone is larger and
 the 2 n_r that takes the error to about half (early in the run) to a quarter (later). The estimate is of the radial
 error only, with the computed surface flux taken as exact.
@@ -485,6 +487,10 @@ Each was applied by changing one private function of the module in a test.
   0.85 mV at 252 s. On the parameter set of these tests the default is within 1e-4 V at 60, 600 and 1800 s (V11 r:
   5.4e-5 V), the rule it was chosen by. Give more radial elements when the first seconds, a small D_s or large
   particles matter (see the advice under V12).
+- **The radial estimate runs about 10 % low** where the error is early (0.89–0.91 of the true error on the follow-up's
+  cases with an early peak, 0.99 on the one whose peak is at 60 s), because the early error is of first order in
+  1/n_r while the estimate assumes second order; a true radial voltage error between 1.0 and about 1.1 mV can
+  therefore stay without a warning.
 - **Against PyBaMM's DFN** on the same inputs, expect the voltage to agree to about 1e-5–5e-5 V at 0.5C–2C, the
   largest difference in the first seconds, and particle-centre concentrations only to the radial resolution (see V12).
 - Exhausted or saturated particles and depleted electrolyte stop the run with a named reason; there is no clipping.
