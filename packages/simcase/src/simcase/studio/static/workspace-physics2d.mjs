@@ -21,6 +21,14 @@ export const STRINGS=Object.freeze({
   problem_types:'Problem types',open_example:'Open example',open_file:'Open document',save_session:'Save session',
   open_session:'Open session',run:'Run',running:'Running…',cancel:'Cancel',cancelled:'Run cancelled; no result was kept.',
   field:'Colour by',arrows:'Arrows',streamlines:'Streamlines',clear_streamlines:'Clear streamlines',
+  run_name:'Run {n}',compare_title:'Compare two runs',compare_with:'Compare with',compare_off:'not compared',compare_head:'{a} (a) against {b} (b){at}',compare_at:', {a_at} against {b_at}',
+  compare_kinds:'{a} and {b} are of different kinds: they are not compared.',compare_no_instant:'{b} has no instant at the shown time: nothing is compared there.',
+  compare_mesh_counts:'the meshes differ ({na} nodes, {ta} triangles against {nb} nodes, {tb} triangles)',compare_mesh_positions:'the meshes differ (the same counts, other node positions)',
+  compare_no_field:'No difference field: {why}. A cut line draws both runs on one line, each read on its own mesh.',
+  compare_stale:'Out of date: {runs} ran on an earlier version of the document.',compare_show:'Show b − a on the map',compare_shown:'The map shows b − a ({b} minus {a}), colour range symmetric about zero.',
+  compare_values:'Values, a against b',compare_boundaries:'Boundaries, a against b',compare_diff:'b − a',compare_percent:'(b − a) / |a|',
+  compare_only_a:'in {a} only',compare_only_b:'in {b} only',compare_units:'units differ: {ua} against {ub}',compare_not_compared:'Columns in one run only, or with other units, are not compared: {keys}.',
+  compare_percent_note:'The percent is blank where |a| is below 1e-12 of the largest |value| of that quantity in {a}.',compare_cut:'{field} along the cut line: {a} solid, {b} dashed.',
   cut_title:'Cut line',cut_from:'From',cut_to:'To',cut_draw:'Draw',cut_clear:'Clear',cut_click:'cut line (two clicks)',cut_csv:'Download CSV',
   cut_summary:'{n} samples along {length} m · {gaps} stretch(es) outside the body, left empty · {interfaces} region crossing(s), one row per side',
   cut_order:'{field}: {order}',cut_first:'Cut line from ({x}, {y}) m: click its end.',cut_none:'The line does not cross the body: nothing to read.',
@@ -67,6 +75,14 @@ export const STRINGS=Object.freeze({
   problem_types:'문제 종류',open_example:'예제 열기',open_file:'문서 열기',save_session:'세션 저장',
   open_session:'세션 열기',run:'실행',running:'실행 중…',cancel:'취소',cancelled:'실행을 취소했습니다. 결과는 남지 않습니다.',
   field:'색칠 기준',arrows:'화살표',streamlines:'유선',clear_streamlines:'유선 지우기',
+  run_name:'실행 {n}',compare_title:'두 실행 비교',compare_with:'비교할 실행',compare_off:'비교 안 함',compare_head:'{a}(a) 대 {b}(b){at}',compare_at:', {a_at} 대 {b_at}',
+  compare_kinds:'{a}와 {b}는 종류가 달라 비교하지 않습니다.',compare_no_instant:'{b}에는 보이는 시각의 순간이 없어 그 순간은 비교하지 않습니다.',
+  compare_mesh_counts:'메시가 다릅니다(절점 {na}개, 삼각형 {ta}개 대 절점 {nb}개, 삼각형 {tb}개)',compare_mesh_positions:'메시가 다릅니다(개수는 같고 절점 위치가 다름)',
+  compare_no_field:'차이 장 없음: {why}. 자르는 선이 두 실행을 한 선 위에 그리며, 각각 자기 메시에서 읽습니다.',
+  compare_stale:'오래됨: {runs}은 문서의 이전 판으로 실행했습니다.',compare_show:'지도에 b − a 보이기',compare_shown:'지도는 b − a({b} 빼기 {a})이며 색 범위는 0을 가운데 둔 대칭입니다.',
+  compare_values:'값, a 대 b',compare_boundaries:'경계, a 대 b',compare_diff:'차이 b − a',compare_percent:'백분율 (b − a) / |a|',
+  compare_only_a:'{a}에만 있음',compare_only_b:'{b}에만 있음',compare_units:'단위가 다름: {ua} 대 {ub}',compare_not_compared:'한 실행에만 있거나 단위가 다른 열은 비교하지 않습니다: {keys}.',
+  compare_percent_note:'|a|가 {a}에서 그 양의 가장 큰 |값|의 1e-12보다 작으면 백분율은 빈칸입니다.',compare_cut:'자르는 선을 따른 {field}: {a} 실선, {b} 점선.',
   cut_title:'자르는 선',cut_from:'시작',cut_to:'끝',cut_draw:'그리기',cut_clear:'지우기',cut_click:'자르는 선(두 번 클릭)',cut_csv:'CSV 받기',
   cut_summary:'{length} m를 따라 표본 {n}개 · 몸 밖 구간 {gaps}개는 비움 · 영역 경계 {interfaces}곳은 쪽마다 한 줄',
   cut_order:'{field}의 차수: {order}',cut_first:'자르는 선 시작 ({x}, {y}) m: 끝을 클릭하세요.',cut_none:'선이 몸을 지나지 않습니다. 읽을 값이 없습니다.',
@@ -470,7 +486,7 @@ export function requireVector(record){
  return record.vector;
 }
 const VECTORS=new WeakMap();
-const vectorValues=record=>{const v=requireVector(record);if(!VECTORS.has(v))VECTORS.set(v,f32(v.values));return VECTORS.get(v);};
+const vectorValues=record=>{const v=requireVector(record);if(v.array)return v.array;if(!VECTORS.has(v))VECTORS.set(v,f32(v.values));return VECTORS.get(v);};   // an array: a computed vector (two runs' difference)
 /** The vector field at p (P2: vertex and edge-midpoint values; P0: its triangle's value, as a Darcy velocity is
  * given; else linear), or null outside. */
 export function vectorAt(record,p,hit=null){

@@ -3889,6 +3889,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "u_y and the pressure are exactly zero in the closed form and the record holds round-off only"
   - **Next action:** not documented
   - **Impact:** Experimental model workspace: not established: "the Couette record fixture against its float32 maps within 1e-6"
+- **Item** ([Two runs compared on the 2D pages](../packages/simcase/workspace.md#two-runs-compared-on-the-2d-pages)): - Stokes flow with the inlet velocity doubled is linear: every boundary flow rate of b is twice a's within 1e-9. Registered, not met (2026-12-25): the difference field equal to a's field within 1e-9. The records keep fields in float32, so b − a of two float32 arrays differs from a's array by float32 rounding; post hoc, it agrees within 2^-23 of |a| + |b|.
+  - **Cause:** "The records keep fields in float32, so b − a of two float32 arrays differs from a's array by float32 rounding"
+  - **Next action:** not documented
+  - **Impact:** Experimental model workspace: not established: "the difference field equal to a's field within 1e-9"
 - **Item** ([Flow in time on the 2D page](../packages/simcase/workspace.md#flow-in-time-on-the-2d-page)): Registered, not met (2026-12-23): the record fixture's float64 numbers within 1e-9 of each value's own size under every kernel. The two normalized residuals (the Newton residual, about 1e-12, and the mass-balance residual, about 1e-16) are round-off, and under Haswell, Sandybridge, Nehalem and Prescott they differ from the fixture's (SkylakeX) by 1.0 to 3.25 times their own size; every other number agrees within 2.4e-14, the float32 maps within 5.6e-15. Measured against their normalization (1), post hoc, the residuals agree within 1.9e-12.
   - **Cause:** "The two normalized residuals (the Newton residual, about 1e-12, and the mass-balance residual, about 1e-16) are round-off"
   - **Next action:** not documented

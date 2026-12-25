@@ -11,6 +11,7 @@
 // the history draws each boundary's series against time; labels every result out of date after an edit; saves and
 // opens sessions.
 import {cutLine,cutCsv,cutSvg,ORDER_WORDS} from './workspace-physics2d-cutline.mjs';
+import {compareRuns,differenceRecord,differenceCells,cutPair} from './workspace-physics2d-compare.mjs';
 import {warningSentence} from './workspace-warnings.mjs';
 import {applyPending,keepTyped} from './workspace-pending-edits.mjs';
 // the page lists the warnings itself: each links its tree row
@@ -173,7 +174,7 @@ export function createPhysics2dView(ctx){
  // numbers: each kept record's run number, counted from the document's opening (the page keeps the last MAX_RECORDS)
  let numbers=[],runCount=0;
  let visible=false,doc=null,title='',examples=null,records=[],viewed=null,field=null,running=null,message='',refusal=null,checked=null,
-  selection='type',probe='',showArrows=true,clickMode='probe',seeds=[],lines=[],cutEnds=null,cutStart=null,zoom=1,center=null,resize=null,instant=null,colourRange='all',historyFrom=null,hiddenIsolines=new Set(),openHistories=new Set(),
+  selection='type',probe='',showArrows=true,clickMode='probe',seeds=[],lines=[],cutEnds=null,cutStart=null,compareNumber=null,showDifference=false,zoom=1,center=null,resize=null,instant=null,colourRange='all',historyFrom=null,hiddenIsolines=new Set(),openHistories=new Set(),
   asking=false,   // S9: the cost confirmation is showing
   opened=0,   // the open document's token (S0): open() moves it on; a run or check answer for an earlier token is dropped
   dropping=null,   // the cancel of a run left behind by open(), which a new run waits for (one run at a time)
@@ -222,7 +223,7 @@ export function createPhysics2dView(ctx){
   adapterFor(next);dropRun();resize?.disconnect();resize=null;opened++;asking=false;doc=JSON.parse(JSON.stringify(next));openedText=canonicalJson(doc);title=asTitle||doc.name||W.app;records=runs.slice();viewed=records.length?records.length-1:null;
   numbers=records.map((_,i)=>i+1);runCount=records.length;
   // nothing of another document stays: its status text (a failure's words) and its time or sweep index
-  field=null;probe='';seeds=[];lines=[];cutEnds=null;cutStart=null;zoom=1;center=null;visible=true;selection='type';checked=null;message='';historyFrom=null;hiddenIsolines=new Set();openHistories=new Set();
+  field=null;probe='';seeds=[];lines=[];cutEnds=null;cutStart=null;compareNumber=null;showDifference=false;zoom=1;center=null;visible=true;selection='type';checked=null;message='';historyFrom=null;hiddenIsolines=new Set();openHistories=new Set();
   if(!same)instant=null;
   ctx.ui.page='Model';check();render();
  }
@@ -378,6 +379,47 @@ export function createPhysics2dView(ctx){
    `<button type="button" data-p2d-cut-csv>${esc(W.cut_csv)}</button>`;
   return html;
  }
+ /** Two runs (workspace-physics2d-compare.mjs): the shown run (a) against another kept run (b) of this document. */
+ function comparison(whole){
+  const k=numbers.indexOf(compareNumber);if(compareNumber===null||k<0||records[k]===whole)return null;
+  const n=numbers[viewed],names=[words('run_name',{n}),words('run_name',{n:compareNumber})];
+  const c=compareRuns(whole,records[k],{instant:instant??0,names,stale:[!matches(whole,doc),!matches(records[k],doc)]});
+  c.names=names;c.whole=[whole,records[k]];return c;
+ }
+ function compareSection(whole){
+  const others=numbers.filter((m,i)=>records[i]!==whole);if(!others.length)return '';
+  let html=`<h3>${esc(W.compare_title)}</h3><label>${esc(W.compare_with)} <select data-p2d-compare><option value="">${esc(W.compare_off)}</option>${others.map(m=>`<option value="${m}"${m===compareNumber?' selected':''}>${esc(words('run_name',{n:m}))}</option>`).join('')}</select></label>`;
+  const c=comparison(whole);if(!c)return html;
+  if(!c.ok)return html+`<p class="note" role="status" data-p2d-compare-refused>${esc(c.reason)}</p>`;
+  const [wa,wb]=c.whole,at=instantsOf(wa)?words('compare_at',{a_at:instantText(wa,c.instant[0]),b_at:instantText(wb,c.instant[1])}):'';
+  html+=`<div class="p2d-compare" data-p2d-compare-panel><p data-p2d-compare-head><strong>${esc(words('compare_head',{a:c.names[0],b:c.names[1],at}))}</strong></p>`;
+  if(c.stale.length)html+=`<p class="p2d-stale" role="status" data-p2d-compare-stale>${esc(words('compare_stale',{runs:c.stale.join(', ')}))}</p>`;
+  if(c.mesh.same)html+=`<label><input type="checkbox" data-p2d-compare-show${showDifference?' checked':''}> ${esc(W.compare_show)}</label>`+(showDifference?` <span class="note" data-p2d-compare-shown>${esc(words('compare_shown',{a:c.names[0],b:c.names[1]}))}</span>`:'');
+  else html+=`<p class="note" data-p2d-compare-mesh>${esc(words('compare_no_field',{why:c.mesh.why}))}</p>`;
+  const note=r=>r.note==='only_a'?words('compare_only_a',{a:c.names[0]}):r.note==='only_b'?words('compare_only_b',{b:c.names[1]}):r.note==='units'?words('compare_units',{ua:r.unit,ub:r.unitB}):'';
+  const head=first=>`<thead><tr><th scope="col">${esc(first)}</th><th scope="col">a</th><th scope="col">b</th><th scope="col">${esc(W.compare_diff)}</th><th scope="col">${esc(W.compare_percent)}</th></tr></thead>`;
+  if(c.values.length)html+=`<h4>${esc(W.compare_values)}</h4><div class="p2d-table"><table class="mag-values" data-p2d-compare-values>${head('')}<tbody>${c.values.map(r=>`<tr data-p2d-compare-row="${esc(r.label)}"><th scope="row">${esc(r.label)}${r.unit?` (${esc(r.unit)})`:''}</th>${differenceCells(r).map(v=>`<td>${esc(v)}</td>`).join('')}${note(r)?`<td class="note">${esc(note(r))}</td>`:''}</tr>`).join('')}</tbody></table></div>`;
+  const bt=c.boundaries;
+  if(bt?.columns.length)html+=`<h4>${esc(W.compare_boundaries)}</h4>`+bt.columns.map(col=>`<div class="p2d-table"><table class="mag-values" data-p2d-compare-boundary="${esc(col.key)}">${head(`${col.title}${col.unit?` (${col.unit})`:''}`)}<tbody>${bt.rows.map(r=>`<tr data-p2d-compare-name="${esc(r.name)}"><th scope="row">${esc(r.name)}</th>${differenceCells(r.cells[col.key]).map(v=>`<td>${esc(v)}</td>`).join('')}${note(r)?`<td class="note">${esc(note(r))}</td>`:''}</tr>`).join('')}</tbody></table></div>`).join('')+
+   (bt.notCompared.length?`<p class="note" data-p2d-compare-not>${esc(words('compare_not_compared',{keys:bt.notCompared.join(', ')}))}</p>`:'');
+  html+=`<p class="note">${esc(words('compare_percent_note',{a:c.names[0]}))}</p>`;
+  if(cutEnds){try{const pair=cutPair(c.records[0],c.records[1],cutEnds[0],cutEnds[1]),f=pair.a.fields.find(x=>x.name===field)??pair.a.fields[0];
+   if(f&&pair.b.fields.some(x=>x.name===f.name))html+=`<p class="note" data-p2d-compare-cut>${esc(words('compare_cut',{field:f.title,a:c.names[0],b:c.names[1]}))}</p>`+cutPairSvg(pair,f.name);}catch(e){html+=`<p class="m3-refused" role="alert">${esc(e.message)}</p>`;}}
+  return html+'</div>';
+ }
+ /** Two cut lines of one field on one chart: run a solid, run b dashed, one range over both. */
+ function cutPairSvg(pair,name){
+  const one=cutSvg(pair.a,name),two=cutSvg(pair.b,name);
+  // the two charts share an axis: drawn from both cuts' values, each its own polyline
+  const vals=[pair.a,pair.b].flatMap(c=>c.rows.map(r=>r.values[name]).filter(v=>v!==null&&v===v));if(!vals.length)return one;
+  let lo=Math.min(...vals),hi=Math.max(...vals);if(hi===lo){hi=lo+1;}
+  const width=420,height=200,left=64,length=Math.max(pair.a.length,pair.b.length),x=s=>left+(width-left-12)*s/length,y=v=>height-30-(height-45)*(v-lo)/(hi-lo);
+  const poly=(c,dash)=>{const out=[];let cur=[];for(const r of c.rows){const v=r.values[name];if(v===null||v!==v){if(cur.length)out.push(cur);cur=[];continue;}cur.push(`${x(r.s).toFixed(1)},${y(v).toFixed(1)}`);}if(cur.length)out.push(cur);
+   return out.map(l=>`<polyline fill="none" stroke="${dash?'#b5452b':'#0969da'}" stroke-width="1.5"${dash?' stroke-dasharray="5 3"':''} points="${l.join(' ')}"/>`).join('');};
+  void two;
+  return `<svg class="p2d-history p2d-cutline" viewBox="0 0 ${width} ${height}" role="img" aria-label="${esc(name)} along the cut line, two runs" data-p2d-compare-chart="${esc(name)}">`+poly(pair.a,false)+poly(pair.b,true)+
+   `<text x="${left-4}" y="20" font-size="10" text-anchor="end">${sig(hi,3)}</text><text x="${left-4}" y="${height-30}" font-size="10" text-anchor="end">${sig(lo,3)}</text></svg>`;
+ }
  function results(whole){
   const rec=shownAt(whole),n=numbers[viewed],ok=matches(rec,doc),count=instantsOf(whole);
   let html=`<p class="p2d-run-label${ok?'':' p2d-stale'}" role="status" data-p2d-stale="${ok?'false':'true'}">${esc(staleLabel(rec,doc,n))}</p>`;
@@ -415,7 +457,7 @@ export function createPhysics2dView(ctx){
   }
   else if(h)html+=`<h3>${esc(W.history)}</h3><p class="note">${esc(h.title)}</p>${historySvg(h)}`;
   html+=`<h3>${esc(W.values)}</h3><table class="mag-values" data-p2d-values>${valueRows(rec).map(([a,b])=>`<tr><th>${esc(a)}</th><td>${esc(b)}</td></tr>`).join('')}</table>`;
-  return html;
+  return html+compareSection(whole);
  }
  function draw(canvas,rec){
   const r=canvas.getBoundingClientRect(),dpr=globalThis.devicePixelRatio||1,w=Math.max(1,Math.round(r.width)),h=Math.max(1,Math.round(r.height));
@@ -503,6 +545,10 @@ export function createPhysics2dView(ctx){
   host.querySelector('[data-p2d-time]')?.addEventListener('input',ev=>{showInstant(Number(ev.target.value));
    requestAnimationFrame(()=>$('canvas').querySelector('[data-p2d-time]')?.focus());});
   host.querySelector('[data-p2d-field]')?.addEventListener('change',ev=>{field=ev.target.value;probe='';render();});
+  host.querySelector('[data-p2d-compare]')?.addEventListener('change',ev=>{compareNumber=ev.target.value===''?null:Number(ev.target.value);if(compareNumber===null)showDifference=false;render();
+   requestAnimationFrame(()=>$('canvas').querySelector('[data-p2d-compare]')?.focus());});
+  host.querySelector('[data-p2d-compare-show]')?.addEventListener('change',ev=>{showDifference=ev.target.checked;probe='';render();
+   requestAnimationFrame(()=>$('canvas').querySelector('[data-p2d-compare-show]')?.focus());});
   host.querySelector('[data-p2d-deform]')?.addEventListener('change',ev=>{const s=Number(ev.target.value);
    if(Number.isFinite(s)&&s>=0){deform={whole:rec,s};render();}else{ev.target.value=String(sig(scaleOf(rec),3));}});
   host.querySelector('[data-p2d-range]')?.addEventListener('change',ev=>{colourRange=ev.target.value==='instant'?'instant':'all';render();});
@@ -523,7 +569,9 @@ export function createPhysics2dView(ctx){
    if(t===undefined)return;if(box.checked)hiddenIsolines.delete(t);else hiddenIsolines.add(t);render();}));
   host.querySelectorAll('[data-p2d-warning-row]').forEach(b=>b.onclick=()=>{selection=b.dataset.p2dWarningRow;message='';render();
    requestAnimationFrame(()=>$('tree').querySelector(`[data-p2d-select="${CSS.escape(selection)}"]`)?.focus());});
-  const at=shownAt(rec),canvas=host.querySelector('[data-p2d-canvas]'),model=fieldModel(at,field,{range:colourRange});
+  // b − a on the map when asked and the meshes are the same (the probe and the cut line read it too)
+  const compared=showDifference?comparison(rec):null,diff=compared?.ok&&compared.mesh.same?differenceRecord(...compared.records):null;
+  const at=diff&&diff.fields.some(f=>f.name===field)?diff:shownAt(rec),canvas=host.querySelector('[data-p2d-canvas]'),model=fieldModel(at,field,{range:colourRange});
   const unit=model.unit?` ${model.unit}`:'';   // a dimensionless field (a Peclet number) has no unit
   const top=model.zero?`0${unit}`:`${sig(model.max)}${unit}`,bottom=model.zero?`0${unit}`:`${sig(model.min)}${unit}`;   // a uniform field reads its value
   host.querySelector('[data-p2d-bar]').innerHTML=`<span data-p2d-bar-max>${esc(top)}</span><span class="shell-gradient${model.flat?' p2d-flat':''}" aria-hidden="true"></span><span data-p2d-bar-min>${esc(bottom)}</span>`;

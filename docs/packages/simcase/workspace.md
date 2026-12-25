@@ -2772,6 +2772,46 @@ faults turned it red: P2 read as linear, a gap read as zero, and an interface re
 `tools/studio_browser/physics2d_cutline_browser.mjs` runs the first example of every adapter at 1440 × 900 and
 390 × 844 with a line typed with the keyboard alone, and checks the gap, the crossing and two clicks on the map.
 
+### Two runs compared on the 2D pages
+
+Every 2D page can compare the run shown (a) with another kept run of the same model (b), through one component
+(`workspace-physics2d-compare.mjs`). Choose the other run under **Compare two runs**, **Compare with**. Everything is
+read from the two records alone; nothing is rescaled.
+- **Values and boundaries, by name.** The value rows pair by their label and the boundary table by boundary name and
+  column, never by order. Each has the columns a, b, b − a and (b − a) / |a|. A row of words (the engine, the mesh)
+  shows both texts. A row or boundary in one run only, or with other units, has blank cells, never a zero. The percent
+  is blank where |a| is below 1e-12 of the largest |value| of that quantity in run a, so no "1e9 %" appears.
+- **Difference field, on one mesh only.** When the two meshes are the same, bit for bit (nodes, triangles, edges),
+  **Show b − a on the map** draws b − a in each field's own order, with a colour range symmetric about zero. The probe
+  and the cut line read it too. Two equal runs give a field that is zero everywhere, drawn flat.
+- **Other meshes.** Otherwise there is no difference field, and the page says why (the counts, or the node positions).
+  A cut line then draws both runs on one chart, run a solid and run b dashed, each read on its own mesh. The curves
+  are not interpolated onto one another.
+- **Time.** Records in time compare at the same instant (the same t, bit for bit). If run b has no such instant, the
+  page says so and compares nothing there.
+- **Out of date.** A run made from an earlier version of the document is named in the comparison itself.
+- Runs of two adapters (flow against conjugate heat) are not compared, and the page says why.
+
+Checks: `tests/simcase/test_studio_physics2d_compare.py`.
+- A run against itself is exactly zero everywhere, also with its value rows in another order.
+- The difference field of the flow past a post (P2 velocity, P1 pressure) and of conjugate heat (P0 heat flux) is the
+  test's own b − a of the two records' arrays: at every node exactly, and at the cut line's samples within 1e-12 of
+  the difference's size.
+- Stokes flow with the inlet velocity doubled is linear: every boundary flow rate of b is twice a's within 1e-9.
+  Registered, not met (2026-12-25): the difference field equal to a's field within 1e-9. The records keep fields in
+  float32, so b − a of two float32 arrays differs from a's array by float32 rounding; post hoc, it agrees within 2^-23
+  of |a| + |b|.
+- For Navier–Stokes flow in the lid-driven cavity with the lid speed doubled, the difference is the test's b − a of
+  the two records and is not a's field.
+- Other meshes (a finer element size, or moved nodes with the same counts) give no difference field. Each run's
+  curve on a cut line is that record's own cut line, byte for byte.
+- Runs of two adapters, rows in one run only, other units, the blank percent and an out-of-date run are each checked.
+
+Three faults turned it red: the sign reversed, two meshes subtracted by node number, and rows paired by order.
+`tools/studio_browser/physics2d_compare_browser.mjs` runs flow and conjugate heat at 1440 × 900 and 390 × 844, with
+the choices made by keyboard alone. Its first run expected b − a = a for the inlet; it is −a/2, because a is the run
+shown (2 mm/s) and b the earlier run (1 mm/s). The script was corrected after that run, not the page.
+
 ### Flow in time on the 2D page
 
 **Problem types** also offers Navier–Stokes flow in time, `flow.transient_navier_stokes2d` ([transient
