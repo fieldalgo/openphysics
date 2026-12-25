@@ -617,6 +617,31 @@ result of that document says so.
 - **A repair first.** A `repair` (section 5.1) may still follow the import; the key accepts only what the file's
   solid fails as read.
 
+### 4.10 The import's volume check (stage 14, a warning)
+
+**Status: built; the reply's keys are a draft until agreed.** Every imported solid is checked once more as read: its
+kernel volume V against the signed volume V_mesh of its display mesh at chord c = 0.01 mm (every shell's triangles, a
+void's negative), against that mesh's area A, as section 4.9 checks an accepted solid. Every display triangle lies
+within c of its surface, so a sound solid has |V − V_mesh| ≤ A · c whatever its size or unit; the threshold is that
+bound, not a number fitted to files. A ratio r = |V − V_mesh| / (A · c) above 1 is a **warning**, never a refusal: the
+body opens as the file gives it, geometry and record unchanged. The import's entry in the reply's body
+(`bodies[k].import`) gains `"volume_check"`:
+
+- measured: `{"ratio", "warning", "volume_mm3", "mesh_volume_mm3", "bound_mm3"}`, `warning` true when r > 1;
+- not measured: `{"checked": false, "reason"}`, `reason` `"open"` (the solid is not closed, as an import a `repair`
+  takes over), `"no_volume"` (no positive volume to read) or `"no_mesh"` (no display mesh). It is never left out.
+
+What it finds is a face off its own edges that the kernel's tests let through, the case of WR5: the 10 mm cube with
+its top plane 0.15 mm above its edges and an accuracy of 0.005 mm in its file passes every test, its kernel volume
+1015 mm³ and its display, which follows the edges, 1000 mm³, r = 2.5. Its sensitivity is in absolute terms: a face of
+area a lifted by g changes V by about a · g, so it is found when a · g > A · c; a small face slightly off on a large part
+can pass. A solid accepted under section 4.9 has passed this bound already, so it never warns here. Measured before it
+was built (lab `cad8-public-step` §26, the worker of main `f9f85c7f9`): 132 closed solids of the 49 NIST files, 40
+controls and 96 IGES twins, largest r 0.092 (NIST FTC-11 `rb`), median 0.013, one above 1 (WR5); the check took at
+most 0.20 s for one solid. With this version, on CTC-01 `rd`, CTC-05 `rd` and FTC-11 `rb`: r 0.021, 0.0014 and
+0.092; their replay times best of three 1.70 → 1.65 s, 3.91 → 4.78 s and 0.58 → 0.61 s, and for meshing 2.23 →
+2.55 s, 6.22 → 6.30 s and 0.99 → 0.94 s.
+
 ## 5. Clean-up features (stage 8c)
 
 Each feature below edits one body of the part (`body`, `CAD_ID_UNKNOWN` at `/commands/<i>/body`
