@@ -103,3 +103,8 @@ def test_the_names_come_from_what_the_user_wrote():
     w = out["passing"][0]
     assert "'c_x0'" in w.bodies[0] and "'k_x0'" in w.bodies[1]
     assert "nothing is wrong" in str(w) and "SurfacePair3D" in str(w)
+
+
+def test_a_starting_depth_holds_only_while_the_node_stays_inside():
+    counts, _ = oc.leaves_and_comes_back()
+    assert counts[0] == 0 and counts[1] == 0 and counts[2] > 0
