@@ -1064,3 +1064,148 @@ class PairContact:
                                                                 state=state if self.has_self else None)
         seen = (tri_of >= 0) & ((state["status"] == PAIRED) | (state["status"] == OUTSIDE))
         return float(np.min(gap[seen])) if seen.any() else np.inf
+
+
+#: leave out the undeclared overlap check while no node can have come deeper than its limit since the last check:
+#: twice the largest nodal motion since then below the last check's margin (the pair status unchanged)
+OVERLAP_SKIP = True
+
+
+class UndeclaredOverlap:
+    """The undeclared overlap check (registration UW): an exterior node of one connected body that lies in an element
+    of another, deeper below that body's surface than DEPTH of the nearest face's reference length (more than it was
+    in the starting state), and in no formed pair against that body. Contact that nobody declared gives no force;
+    this only names it. formed, wherever it is taken: the sorted keys body*N + node of the nodes in a formed pair
+    against body (or None), an array the caller does not change afterwards (the same object while nothing changed)."""
+
+    def __init__(self, mesh, labels):
+        tets = np.asarray(mesh.tets, dtype=np.int64)
+        self.labels = np.asarray(labels)
+        self.n = len(self.labels)
+        self.count = int(self.labels.max()) + 1 if len(self.labels) else 0
+        self.tets, self.faces, self.opposite, self.nodes = [], [], [], []
+        owner = self.labels[tets[:, 0]]
+        for b in range(self.count):
+            t = tets[owner == b]
+            f = _exterior_faces(t)
+            self.tets.append(t)
+            self.faces.append(f)
+            self.opposite.append(_opposite_vertices(f, t))
+            self.nodes.append(np.unique(f))
+        self.checked = self.skipped = self.partial = 0
+        self._last = None
+        self.start = {}
+
+    def _depths(self, x, b, nodes, reference, reach=None):
+        """For the nodes (P,) inside body b's elements at x: (nodes, depth, limit): the distance to b's nearest
+        exterior face and DEPTH times that face's reference length (reference: per face of b). With reach (a
+        distance), only faces within it are measured, and a node farther than it from every face gets depth inf."""
+        tri = self.faces[b]
+        inside = nodes[nodes_inside(x, self.tets[b], nodes)] if len(nodes) else nodes
+        depth = np.full(len(inside), np.inf)
+        limit = np.full(len(inside), DEPTH*float(np.min(reference)) if len(reference) else np.inf)
+        if not len(inside):
+            return inside, depth, limit
+        corners = x[tri]
+        if reach is None:
+            box = np.repeat(np.arange(len(tri)), len(inside))
+            point = np.tile(np.arange(len(inside)), len(tri))
+        else:
+            box, point = points_in_boxes(x[inside], corners.min(axis=1) - reach, corners.max(axis=1) + reach)
+        if len(box):
+            a, bb, c = corners[box, 0], corners[box, 1], corners[box, 2]
+            q = x[inside[point]]
+            w, _ = closest_points(q, a, bb, c)
+            xc = w[:, :1]*a + w[:, 1:2]*bb + w[:, 2:]*c
+            d = np.linalg.norm(q - xc, axis=1)
+            # the nearest face; among faces equally near, the smallest reference length
+            order = np.lexsort((reference[box], d, point))
+            point, d, box = point[order], d[order], box[order]
+            first = np.r_[True, point[1:] != point[:-1]]
+            depth[point[first]] = d[first]
+            limit[point[first]] = DEPTH*reference[box[first]]
+        return inside, depth, limit
+
+    def _all(self, x, formed, references, exact=False):
+        """Every (node, body) with the node of another body inside body's elements and not in a formed pair against
+        it: {(node, body): (depth, limit)}; exact: every face measured."""
+        out = {}
+        for b in range(self.count):
+            if not len(self.faces[b]):
+                continue
+            lo, hi = x[self.nodes[b]].min(axis=0), x[self.nodes[b]].max(axis=0)
+            others = [self.nodes[a] for a in range(self.count) if a != b]
+            if not others:
+                continue
+            others = np.concatenate(others)
+            near = others[np.all((x[others] >= lo) & (x[others] <= hi), axis=1)]
+            if formed is not None and len(near) and len(formed):
+                near = near[~np.isin(b*self.n + near, formed, assume_unique=False)]
+            if not len(near):
+                continue
+            reach = None
+            if not exact:
+                d0 = max((self.start.get((int(k), b), 0.0) for k in near), default=0.0) if self.start else 0.0
+                reach = DEPTH*float(np.max(references[b])) + d0
+            inside, depth, limit = self._depths(x, b, near, references[b], reach)
+            for k, d, lim in zip(inside, depth, limit):
+                out[(int(k), b)] = (float(d), float(lim))
+        return out
+
+    def _references(self, x):
+        return [_face_reference(x, self.faces[b], self.opposite[b]) for b in range(self.count)]
+
+    def begin(self, x, formed):
+        """The starting state: each overlapping node's depth, kept; returns the start overlap farthest above its
+        limit as (node, body, depth, limit) or None."""
+        found = self._all(x, formed, self._references(x), exact=True)
+        self.start = {key: d for key, (d, _) in found.items()}
+        worst = None
+        for (k, b), (d, lim) in found.items():
+            if d > lim and (worst is None or d - lim > worst[2] - worst[3]):
+                worst = (k, b, d, lim)
+        return worst
+
+    def step(self, x, formed):
+        """The nodes that count at x: [(node, body, depth, limit)]. The check is left out while twice the largest
+        nodal motion since the last check is below its margin and no node has left a formed pair since then (a node
+        that forms a pair is only left out; one that leaves it counts from then on, possibly already deep)."""
+        last = self._last
+        if OVERLAP_SKIP and last is not None:
+            d = x - last[0]
+            moved = float(np.sqrt(np.max(np.einsum("ij,ij->i", d, d))))
+            margin = last[1]
+            held = last[2]
+            released = (np.zeros(0, dtype=np.int64) if held is None or not len(held) or formed is held else
+                        held if formed is None else np.setdiff1d(held, formed, assume_unique=True))
+            if len(released) and 2.0*moved < margin:
+                # only the nodes let go are measured: from here a node moves at most moved + its motion since the
+                # last check, so the margin left to each is its room below its limit less twice what was moved
+                self.partial += 1
+                for b in np.unique(released//self.n):
+                    nodes = released[released//self.n == b] % self.n
+                    reference = _face_reference(x, self.faces[b], self.opposite[b])
+                    inside, depth, limit = self._depths(x, int(b), nodes, reference)
+                    for k, d, lim in zip(inside, depth, limit):
+                        margin = min(margin, lim - (d - self.start.get((int(k), int(b)), 0.0)) - 2.0*moved)
+                self._last = (last[0], margin, formed)
+            if 2.0*moved < margin:
+                self.skipped += 1
+                return []
+        self.checked += 1
+        references = self._references(x)
+        floor = min((DEPTH*float(np.min(r)) for r in references if len(r)), default=np.inf)
+        found = self._all(x, formed, references)
+        out, margin = [], floor
+        for (k, b), (d, lim) in found.items():
+            grown = d - self.start.get((k, b), 0.0)
+            if grown > lim and not np.isfinite(d):
+                _, dd, ll = self._depths(x, b, np.array([k]), references[b])
+                d, lim = float(dd[0]), float(ll[0])
+                grown = d - self.start.get((k, b), 0.0)
+            if grown > lim:
+                out.append((k, b, d, lim))
+            else:
+                margin = min(margin, lim - grown)
+        self._last = (x.copy(), margin, formed)
+        return out
