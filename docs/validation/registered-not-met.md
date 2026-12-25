@@ -4225,10 +4225,10 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [flow3d.md](../packages/simcase/flow3d.md)
 
-- **Item** ([Warnings](../packages/simcase/flow3d.md#warnings)): - **How good the estimate is.** On five new Stokes shapes it was 0.7 to 4.7 times the measured time and 0.9 to 2.25 times the memory. The registered bounds, 0.5 to 4 and 0.7 to 2.2, were not met on a U-shaped channel. The law of the cube alone, used until 2026-12-25, was 3 to 23 times the time on these shapes.
-  - **Cause:** not documented
+- **Item** ([Warnings](../packages/simcase/flow3d.md#warnings)): - **How good the estimate is.** On seven new Stokes shapes, rooms with long tubes, two rooms joined by a tube, a flat room, a folded channel and a box, it was 0.51 to 6.2 times the measured time and 0.8 to 2.7 times the memory; on two rooms with Navier–Stokes 5.9 and 1.9 times. The registered bounds, 0.5 to 4 and 0.7 to 2.2, were not met: the upper one of the time on four of the seven and of the memory on six. The law is that of a cube on an extruded mesh. A meshloom mesh costs less at the same number of unknowns, 2.9 times less in a cube, and all the shapes above the bounds have one. The law of the cube alone, used until 2026-12-25, was 1.2 to 78 times the time on the seven.
+  - **Cause:** "A meshloom mesh costs less at the same number of unknowns"
   - **Next action:** not documented
-  - **Impact:** Steady 3D flow documents (`flow.stokes3d`, `flow.navier_stokes3d`): not established: "were not met on a U-shaped channel"
+  - **Impact:** Steady 3D flow documents (`flow.stokes3d`, `flow.navier_stokes3d`): not established: "The registered bounds, 0.5 to 4 and 0.7 to 2.2, were not met"
 - **Item** ([Verification of the solver choice (2026-12-23)](../packages/simcase/flow3d.md#verification-of-the-solver-choice-2026-12-23)): Gate: V1a (R7): two equal layers of a 3 × 2 × 1 mm box (19,881 unknowns; first run on 24,273 unknowns: 1.3e-5, 1.8e-6, 1.7e-4), viscosity ratio r, `"minres-amg"` at the largest tolerance the rule allows, against direct; Bound: each ≤ 1e-4; Measured: r = 1e2: 1.0e-5; r = 1e4: 3.1e-6; r = 1e6: 2.1e-4, **registered, not met**
   - **Cause:** not documented
   - **Next action:** not documented
@@ -4237,10 +4237,14 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "MINRES stops at 5,000 iterations (residual 1.8e-8 against 1e-9)"
   - **Next action:** not documented
   - **Impact:** Steady 3D flow documents (`flow.stokes3d`, `flow.navier_stokes3d`): not established: "a 0.25 mm cube 1e4 times more viscous in the duct"
-- **Item** ([Pressure loss](../packages/simcase/flow3d.md#pressure-loss)): With a given stress at both ends the loss is not quite the difference of the two, because the flow changes its profile there. In a duct of 200 × 50 µm under 100 Pa it was 98.4 Pa at a length of 400 µm and 99.4 Pa at 1000 µm. The registered 1 % was not met at 400 µm. It is not the mesh: with elements of half the size it is 98.6 Pa, while the loss between two sections away from the ends, at 100 and 300 µm, agrees with the series for a rectangular duct within 0.2 % and then 0.01 %. **In a short duct look at the loss between sections.**
+- **Item** ([Pressure loss](../packages/simcase/flow3d.md#pressure-loss)): With a given stress at both ends the loss is not quite the difference of the two, because the flow changes its profile there. In a duct of 200 × 50 µm under 100 Pa it was 98.4 Pa at a length of 400 µm and 99.4 Pa at 1000 µm. The registered 1 % was not met at 400 µm. It is not the mesh: with elements of half the size it is 98.6 Pa, while the loss between two sections away from the ends, at 100 and 300 µm, agrees with the series for a rectangular duct within 0.2 % and then 0.01 %. **In a short duct look at the loss between sections.** A plane gives the mean over its cut through the body, in Python:
   - **Cause:** "because the flow changes its profile there"
   - **Next action:** "In a short duct look at the loss between sections."
   - **Impact:** Steady 3D flow documents (`flow.stokes3d`, `flow.navier_stokes3d`): not established: "The registered 1 % was not met at 400 µm"
+- **Item** ([Pressure loss](../packages/simcase/flow3d.md#pressure-loss)): It is the solved pressure, with the part of a body force in it. A force along the duct changes the `pressure_loss` by less than 1e-6 of it. The same was registered for an oblique force and is not met: across a stress-free end the pressure is uniform where the weight is not, so the flow changes there, and the loss of a 1 × 1 × 2 mm duct is 3.2 % off (1.4 % on a finer mesh); between two sections inside it is 0.3 % and 0.01 %.
+  - **Cause:** "across a stress-free end the pressure is uniform where the weight is not"
+  - **Next action:** not documented
+  - **Impact:** Steady 3D flow documents (`flow.stokes3d`, `flow.navier_stokes3d`): not established: "The same was registered for an oblique force and is not met"
 
 ### [frame3d.md](../packages/simcase/frame3d.md)
 

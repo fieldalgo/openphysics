@@ -631,7 +631,7 @@ def prepare3d(doc):
     from galerkin.navier_stokes3d import cell_stretch
     flow3d.check_solver_size(doc, NS3D, unknowns, f"{int(quadratic.num_nodes):,} P2 velocity nodes × 3 + "
                              f"{int(solve_mesh.num_nodes):,} pressure nodes", steps=len(study_times(doc)) - 1,
-                             stretch=cell_stretch(solve_mesh), shape=flow3d.slenderness(solve_mesh))
+                             stretch=cell_stretch(solve_mesh), shape=flow3d.compactness(solve_mesh))
     flow3d.check_stretch(doc, NS3D, solve_mesh)
     check_field_size(doc, quadratic.num_nodes, solve_mesh.num_nodes, 3)
     region_materials = t3._region_materials(doc, mesh)

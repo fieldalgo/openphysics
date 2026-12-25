@@ -89,10 +89,10 @@ DIRECT_COST_UNKNOWNS = 60_000
 DIRECT_COST_REFERENCE = 73_834
 DIRECT_TIME_EXPONENT = 2.45
 DIRECT_COST = {STOKES: (193.0, 4.28, 1.55), NAVIER_STOKES: (988.0, 4.70, 1.57), TRANSIENT3D: (988.0, 4.70, 1.57)}
-#: how fast (seconds, memory) those laws fall with ``slenderness``, from eight shapes (docs, "Warnings")
-DIRECT_COST_SHAPE = {STOKES: (2.0, 0.85), NAVIER_STOKES: (1.0, 0.25), TRANSIENT3D: (1.0, 0.25)}
-#: the layers of a cube's mesh over the cube root of its nodes
-LAYERS_OF_CUBE = 20 / 3757 ** (1.0 / 3.0)
+#: how fast (seconds, memory) those laws fall with ``compactness``, from ten shapes (docs, "Warnings")
+DIRECT_COST_SHAPE = {STOKES: (1.5, 0.7), NAVIER_STOKES: (1.0, 0.25), TRANSIENT3D: (1.0, 0.25)}
+#: the cross-section of a cube's mesh (``compactness``) over the square of the cube root of its nodes: 0.97 to 1.39 on seven meshes
+SECTION_OF_CUBE = 1.25
 #: R2: the largest MINRES relative_tolerance a document may set (the engine accepts all of (0, 1))
 MAXIMUM_RELATIVE_TOLERANCE = 1e-6
 #: R7 V1: with viscosity ratio r a document may set relative_tolerance at most max(TOLERANCE_FLOOR, 1e-6 / r)
@@ -101,8 +101,10 @@ TOLERANCE_FLOOR = 1e-10
 #: not the registered 1e7, because V1a measured MINRES 2.1e-4 off the direct solve at r = 1e6 (bound 1e-4)
 VISCOSITY_CONTRAST_WARNING = 1e6
 SCHUR_COMPLEMENTS = ("lsc", "pressure_mass")
-#: a name through which less than this share of the largest flow rate passes is one that no fluid crosses
-CROSSING_SHARE = 1e-6
+#: a name through which less than this share of the largest flow rate passes has no pressure loss of its own (a wall that leaks a little)
+CROSSING_SHARE = 1e-3
+#: from this share of the flow through a name in the other direction, the run says so
+RETURN_SHARE = 0.01
 
 
 def face_mean(nodes, faces, values) -> float:
@@ -166,26 +168,27 @@ def machine_memory():
         return None
 
 
-def slenderness(mesh) -> float:
-    """1 for a cube, less for a thin, elongated or folded body: the mean cross-section of its mesh over that of a cube of as
-    many nodes. The cross-section, which sets the cost of the factors, is the nodes over the number of layers that the edges
-    of the mesh count from one end of the body to the other."""
+def compactness(mesh) -> float:
+    """1 for a cube, less for a thin, elongated or folded body: the cross-section of its mesh over that of a cube of as many
+    nodes. The largest cross-sections set the cost of the factors, so each layer of nodes, counted along the edges of the mesh from
+    one end of the body to the other, weighs by its size: a long thin tube on a room adds layers and no cost."""
     from scipy.sparse import coo_matrix
     from scipy.sparse.csgraph import shortest_path
     tets, n = np.asarray(mesh.tets, dtype=int), len(mesh.nodes)
     ends = np.concatenate([tets[:, pair] for pair in ((0, 1), (0, 2), (0, 3), (1, 2), (1, 3), (2, 3))])
     graph = coo_matrix((np.ones(len(ends)), (ends[:, 0], ends[:, 1])), shape=(n, n)).tocsr()
-    far, layers = 0, 1
+    far = 0
     for _sweep in range(3):                                           # from the node farthest from the last one
         steps = shortest_path(graph, directed=False, unweighted=True, indices=far)
         steps[~np.isfinite(steps)] = 0                                # another body
-        far, layers = int(np.argmax(steps)), int(steps.max()) + 1
-    return min(1.0, LAYERS_OF_CUBE * n ** (1.0 / 3.0) / layers)
+        far = int(np.argmax(steps))
+    layers = np.bincount(steps.astype(int)).astype(float)
+    return min(1.0, float(layers @ layers) / n / (SECTION_OF_CUBE * n ** (2.0 / 3.0)))
 
 
 def direct_cost(kind, unknowns, steps=1, shape=1.0):
     """``(seconds, GiB)`` the registration's laws estimate for the direct solve (steps solves when transient) of a body of
-    ``slenderness`` ``shape``."""
+    ``compactness`` ``shape``."""
     seconds, gib, memory_exponent = DIRECT_COST[kind]
     ratio = unknowns / DIRECT_COST_REFERENCE
     faster, smaller = DIRECT_COST_SHAPE[kind]
@@ -217,7 +220,7 @@ def check_solver_size(doc, kind, unknowns, counted, steps=1, stretch=None, shape
             found = Diagnostic("W-DIRECT-SOLVE-COST", path,
                                f"{unknowns:,} unknowns: the direct solve is estimated at about {seconds:,.0f} s and "
                                f"{gib:.1f} GiB, an estimate from the cross-section of this body on one machine "
-                               f"({ASSUMED_MACHINE}); it was 0.7 to 5 times the time measured on other shapes. {advice}")
+                               f"({ASSUMED_MACHINE}); it was 0.5 to 6 times the time measured on other shapes. {advice}")
             if not any(d.code == found.code and d.path == found.path for d in doc.diagnostics):
                 doc.diagnostics.append(found)
         return None
@@ -795,7 +798,7 @@ def check_size(mesh, quadratic, doc=None):
         return None
     from galerkin.navier_stokes3d import cell_stretch
     record = check_solver_size(doc, _entry(doc)[1]["type"], unknowns, counted, stretch=cell_stretch(mesh),
-                               shape=slenderness(mesh))
+                               shape=compactness(mesh))
     check_stretch(doc, _entry(doc)[1]["type"], mesh)
     return record
 
@@ -975,12 +978,85 @@ class Flow3DRunResult:
         return {b: face_mean(self.mesh.nodes, self.mesh.tagged_faces[t], self.pressure) for b, t in self.tag_of.items()
                 if b in flow and b not in walls and abs(flow[b]) > floor}
 
+    def _body_potential(self, a, b) -> float:
+        """Pa: what the body force alone, at rest, makes the pressure at the centre of ``b`` higher than at that of ``a``."""
+        force = self.solver_arguments.get("body_force_density")
+        if force is None:
+            return 0.0
+        centre = [np.array([face_mean(self.mesh.nodes, self.mesh.tagged_faces[self.tag_of[n]], np.asarray(self.mesh.nodes)[:, k])
+                            for k in range(3)]) for n in (a, b)]
+        return float(np.asarray(force) @ (centre[1] - centre[0]))
+
     @property
     def pressure_loss(self) -> dict:
-        """{name where fluid enters: {name where it leaves: Pa}}: the difference of the two ``mean_pressure``."""
+        """{name where fluid enters: {name where it leaves: Pa}}: the difference of the two ``mean_pressure``, without the part that the
+        body force makes at rest (the weight of the fluid between the two faces)."""
         flow, mean = self.volumetric_flow_rate, self.mean_pressure
         out = [b for b in mean if flow[b] > 0]
-        return {a: {b: mean[a] - mean[b] for b in out} for a in mean if flow[a] < 0} if out else {}
+        return {a: {b: mean[a] - mean[b] + self._body_potential(a, b) for b in out} for a in mean if flow[a] < 0} if out else {}
+
+    def _crossings(self) -> dict:
+        """{name, or None for the faces without one: (m^3/s inward, m^3/s outward, area inward, area)}, face by face; exact for the
+        quadratic velocity."""
+        faces = np.asarray(self.mesh.outward_boundary_faces(), dtype=int)
+        nodes, count = self.node_coordinates, len(self.mesh.nodes)
+        a, b, c = (nodes[faces[:, k]] for k in range(3))
+        normal = 0.5 * np.cross(b - a, c - a)                                     # its length is the area
+        keys = np.sort(self.edges, axis=1) @ [count, 1]
+        order = np.argsort(keys)
+        middle = [order[np.searchsorted(keys[order], np.sort(faces[:, pair], axis=1) @ [count, 1])] for pair in ([0, 1], [1, 2], [2, 0])]
+        flux = np.einsum("fd,fd->f", normal, sum(self.velocity[count + m] for m in middle) / 3)
+        area, row = np.linalg.norm(normal, axis=1), {tuple(f): i for i, f in enumerate(np.sort(faces, axis=1).tolist())}
+        held, out = np.zeros(len(faces), dtype=bool), {}
+
+        def part(ids):
+            inward = ids[flux[ids] < 0]
+            return -float(flux[inward].sum()), float(flux[ids].sum() - flux[inward].sum()), float(area[inward].sum()), float(area[ids].sum())
+        for name, tag in self.tag_of.items():
+            ids = np.array([row[tuple(sorted(f))] for f in np.asarray(self.mesh.tagged_faces[tag]).tolist()], dtype=int)
+            held[ids] = True
+            out[name] = part(ids)
+        out[None] = part(np.flatnonzero(~held))
+        return out
+
+    def pressure_lines(self) -> list:
+        """The pressure losses in words; why there is none; and the openings through which fluid passes both ways."""
+        lines, loss = [], self.pressure_loss
+        for a, to in loss.items():
+            for b, value in to.items():
+                weight = self._body_potential(a, b)
+                words = "mean static pressures of the two faces" if not weight else (
+                    f"the mean static pressures of the two faces differ by {value - weight:.6g} Pa, of which the body force makes {-weight:.6g} Pa")
+                lines.append(f"pressure loss from {a!r} to {b!r}: {value:.6g} Pa ({words})")
+        crossed = self._crossings()
+        most = max((max(v[:2]) for v in crossed.values()), default=0.0)
+        both = [(n, v) for n, v in crossed.items() if n is not None and min(v[:2]) > RETURN_SHARE * max(v[:2]) and max(v[:2]) > CROSSING_SHARE * most]
+        if not loss and most > 0:
+            mixed = [repr(n) for n, v in both if abs(v[0] - v[1]) <= RETURN_SHARE * max(v[:2])]
+            if mixed:
+                lines.append(f"no pressure loss: as much fluid enters as leaves through {', '.join(mixed)}; give each opening its own name")
+            elif max(crossed[None][:2]) > CROSSING_SHARE * most:
+                way = "enters" if crossed[None][0] > crossed[None][1] else "leaves"
+                lines.append(f"no pressure loss: fluid {way} through a boundary without a name; name it in traction, with ['0 Pa', '0 Pa', "
+                             "'0 Pa'] to keep it stress-free")
+        for name, (inward, outward, area_in, area) in both:
+            if abs(inward - outward) > RETURN_SHARE * max(inward, outward):
+                back, share = ("enters", area_in / area) if outward > inward else ("leaves", 1 - area_in / area)
+                lines.append(f"fluid also {back} through {100 * share:.2g} % of the area of {name!r}, {100 * min(inward, outward) / max(inward, outward):.2g} % "
+                             "of its flow rate: the pressure loss is that of a flow that has not settled there. Move the boundary farther from what turns the flow")
+        return lines
+
+    def section_mean_pressure(self, point, normal) -> float:
+        """Pa: the mean of the pressure over the area where the plane through ``point`` (m) across ``normal`` cuts the body."""
+        from .derived import DerivedError, SavedResult, _cut_pieces, _signed
+        tets = np.asarray(self.mesh.tets, dtype=int)
+        body = SavedResult(None, {}, {}, None, self.node_coordinates, tets, 3, 1, False, None)
+        pieces = _cut_pieces(body, np.arange(len(tets)), _signed(body, point, normal)[1])
+        if not pieces:
+            raise DerivedError("the plane does not cut the body")
+        corners = np.array([corner @ self.node_coordinates[tets[e]] for e, corner in pieces])
+        values = np.array([corner @ self.pressure[tets[e]] for e, corner in pieces])
+        return face_mean(corners.reshape(-1, 3), np.arange(3 * len(pieces)).reshape(-1, 3), values.ravel())
 
     def flag_prescribed_flow(self):
         """``W-PRESCRIBED-FLOW`` at a name whose solved flow rate is off the prescribed one by more than
@@ -1030,8 +1106,7 @@ class Flow3DRunResult:
                 lines.append(f"prescribed flow rate: {b} {flow['requested']:.8g} m^3/s, solved {flow['actual']:.8g}; the "
                              f"velocity normal to it is {flow['velocity_factor']:.6g} times the prescribed one, because "
                              "its edge keeps another boundary's velocity")
-        lines += [f"pressure loss from {a!r} to {b!r}: {loss:.6g} Pa (mean static pressures of the two faces)"
-                  for a, to in self.pressure_loss.items() for b, loss in to.items()]
+        lines += self.pressure_lines()
         if self.physics_type == NAVIER_STOKES:
             history = self.solved.newton_residuals
             lines.append(f"nonlinear steps: {int(self.solved.iteration_count)}" + (

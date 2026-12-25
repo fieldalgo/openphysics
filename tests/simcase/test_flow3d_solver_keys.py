@@ -158,7 +158,8 @@ def test_c_the_direct_cost_warning(monkeypatch):
 
 
 def test_c_the_cost_follows_the_cross_section():
-    """The meshes of the extrude route: 1 for a cube, less for a rod, and less for a U than for the box around it."""
+    """The meshes of the extrude route: 1 for a cube, less for a rod, less for a U than for the box around it, and a long thin tube on a
+    room, which costs nothing, does not hide the room."""
     from simcase import thermal3d
 
     def shape(x, y, z, *voids):
@@ -172,14 +173,19 @@ def test_c_the_cost_follows_the_cross_section():
             from galerkin.mesh3d import Mesh3D
             tets, (x0, x1, top) = np.asarray(mesh.tets), voids
             middle = 1e3 * np.asarray(mesh.nodes)[tets].mean(axis=1)            # mm
-            kept = tets[~((middle[:, 0] > x0) & (middle[:, 0] < x1) & (middle[:, 2] < top))]
+            if top is not None:
+                kept = tets[~((middle[:, 0] > x0) & (middle[:, 0] < x1) & (middle[:, 2] < top))]
+            else:                                                    # a tube from x0 to x1 above the room
+                kept = tets[(middle[:, 2] < 1) | ((middle[:, :2] > x0) & (middle[:, :2] < x1)).all(axis=1)]
             used, new = np.unique(kept, return_inverse=True)
             mesh = Mesh3D(np.asarray(mesh.nodes)[used], new.reshape(-1, 4), {})
-        return flow3d.slenderness(mesh)
+        return flow3d.compactness(mesh)
     cube, rod, box, folded = shape(1, 1, 1), shape(1, 1, 8), shape(3, 1, 5), shape(3, 1, 5, 1, 2, 4)
     assert cube > 0.8 and rod < 0.5 * cube and folded < 0.8 * box
+    room = shape(1, 1, 9, 0.4, 0.6, None)
+    assert room > 1.5 * shape(1, 1, 9)
     whole, part = (flow3d.direct_cost(flow3d.STOKES, 90_000, shape=s) for s in (1.0, 0.5))
-    assert part[0] == pytest.approx(whole[0] / 4) and part[1] < whole[1]
+    assert part[0] == pytest.approx(whole[0] / 2 ** 1.5) and part[1] < whole[1]
 
 
 def test_r_a_minres_that_does_not_converge_is_e_domain(monkeypatch):
