@@ -11,6 +11,7 @@ import {claimCentre,ownsCentre,releaseCentre} from './workspace-cad-centre.mjs';
 import {cadRefusal,cadSummaryName,cadText} from './workspace-cad-ko.mjs';
 import {compareCadRecords,cadSummaryUnit} from './workspace-cad-summary.mjs';
 import {cadResultName} from './workspace-cad-heat-record.mjs';
+import {bodyFieldSurface} from './workspace-cad-body-surface.mjs';
 
 const studyKind=r=>(r?.document?.studies??[]).find(s=>s.id===r.study)?.kind??null;
 /**
@@ -52,7 +53,21 @@ export const differenceMaps=(a,b)=>SURFACE_FIELDS.filter(([k])=>surfaceArray(a,k
  * about 0 (blue a lower value in b, red a higher one). Null when either run lacks the field or the arrays
  * differ in length.
  */
+/** Batch 14: whether one of two structural runs reads its stresses at the nodes and the other does not. */
+export const mixedReading=(a,b)=>(a?.surface?.stress_reading==='nodal_average')!==(b?.surface?.stress_reading==='nodal_average');
+// a run's von Mises at its surface vertices from its element means (the volume-weighted mean over each vertex's own
+// body's tetrahedra), however it reads them; the same rule for both runs puts their vertices in the same order
+function meansSurface(r){
+ if(!r?.field?.von_mises_pa)return null;
+ const {nodal_stress,...field}=r.field;
+ const s=bodyFieldSurface({...r,field},field.region_names??[]);
+ return s?.von_mises?{...s,von_mises:Array.isArray(s.von_mises)?s.von_mises.at(-1):s.von_mises}:null;
+}
+
 export function differenceSurface(a,b,key){
+ // batch 14: a run read at the nodes against one that is not compares both by their element means
+ const means=key==='von_mises'&&mixedReading(a,b);
+ if(means){a={...a,surface:meansSurface(a)};b={...b,surface:meansSurface(b)};if(!a.surface||!b.surface)return null;}
  const x=surfaceArray(a,key),y=surfaceArray(b,key);if(!x||!y)return null;
  const u=decode(x),v=decode(y);if(u.length!==v.length)return null;
  const d=new Float32Array(v.length);let m=0;
@@ -96,6 +111,15 @@ export function mountCompare(host,records,r,state,{word,render=()=>{},title=''})
   }
   if(!c.fields)return;
   const maps=differenceMaps(a,r);if(!maps.length)return;
+  if(mixedReading(a,r)&&maps.some(m=>m.key==='von_mises')){
+   const nodal=r.surface?.stress_reading==='nodal_average';
+   const p=el('p',{className:'cad-compare-reading'});
+   cadText(p,nodal?{en:`This run reads its stresses at the nodes and run ${n} does not, so the von Mises difference is between the element means of both.`,
+     ko:`이 실행은 응력을 절점에서 읽고 결과 ${n}은(는) 그렇지 않으므로, 폰 미제스 차이는 두 실행 모두 요소 평균으로 비교합니다.`}
+    :{en:`Run ${n} reads its stresses at the nodes and this run does not, so the von Mises difference is between the element means of both.`,
+     ko:`결과 ${n}은(는) 응력을 절점에서 읽고 이 실행은 그렇지 않으므로, 폰 미제스 차이는 두 실행 모두 요소 평균으로 비교합니다.`});
+   out.append(p);
+  }
   const sel=el('select',{'aria-label':word('Difference map','차이 지도')});
   sel.add(new Option(word('No difference map','차이 지도 없음'),''));
   for(const m of maps)sel.add(new Option(word(`${m.en}: this − run ${n}`,`${m.ko}: 이것 − 결과 ${n}`),m.key));
