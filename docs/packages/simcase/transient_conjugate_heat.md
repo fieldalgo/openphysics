@@ -140,7 +140,7 @@ temperature) the balance is `null` and nothing warns. `relative_energy_balance` 
 the end time of its step, `last_step`, and the counts of judged and all steps. Before 2026-12-24 the kind took
 `∫ρc u·∇T` for the heat leaving with the flow and reported a closure of 5e-12 where the steady kind warned. The engine's warnings have codes of their own at `physics.<name>`:
 `W-HEAT-CAPACITY-RANGE` (a volumetric heat capacity outside 1e2 to 1e7 J/(m³ K)), `W-TEMPERATURE-EXCURSION` (a
-temperature at an output time outside the range the data allow, likely an oscillation), `W-LOAD-RESOLUTION` and
+temperature at an output time outside the range the data allow, likely an oscillation; with a heat source that range is widened by all the heat the source could give, on both sides, so an undershoot that has nothing to do with the source can go unwarned: a hot inlet's 1.4 K undershoot below 300 K, warned without the source, was silent with a heated block in a review case), `W-LOAD-RESOLUTION` and
 `W-ADVECTED-REGIONS`. A document's loads are constant in time and its flow is zero in the solids, so the last two come
 only from direct engine calls. A warning of a class no table knows arrives as `W-ENGINE` with its class name. `run
 --strict` fails on each; `physics.<name>.accept` acknowledges each.
