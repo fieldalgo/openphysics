@@ -372,6 +372,12 @@ def _without_edge_grading(doc, order) -> tuple:
     return free_unknowns(mesh, list(kwargs["port_faces"]) + list(kwargs["absorbing_faces"] or []), order), found["edge_size"]
 
 
+def _thin_layer_words(doc, order) -> str:
+    from .geometry_engine3d import _mesh_options
+    comp = doc.component
+    return matched_layer.thin_words(comp, order, _mesh_options(doc.data, comp)["size"])
+
+
 def check_size(mesh, kwargs, doc=None) -> int:
     """``E-MESH-COUNT`` when the free unknowns exceed ``MAXIMUM_UNKNOWNS`` of the element order; the count. With ``doc``,
     the refusal of a mesh graded to conductor edges says what the grading adds (the document is meshed without it)."""
@@ -379,6 +385,10 @@ def check_size(mesh, kwargs, doc=None) -> int:
     count = free_unknowns(mesh, list(kwargs["port_faces"]) + list(kwargs["absorbing_faces"] or []), order)
     limit = MAXIMUM_UNKNOWNS[order]
     if count > limit:
+        thin = "" if doc is None else _thin_layer_words(doc, order)
+        if thin:
+            _refuse(f"mesh.element_size: {count:,} free unknowns at element_order {order}; the limit is {limit:,}.{thin}, or use a "
+                    "larger mesh.element_size if that is not enough.", "mesh.element_size", "E-MESH-COUNT")
         graded = None if doc is None else _without_edge_grading(doc, order)
         if graded is not None:
             plain, near = graded
