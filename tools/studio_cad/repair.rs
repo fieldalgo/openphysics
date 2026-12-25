@@ -717,6 +717,56 @@ mod tests {
         solidcraft_kernel::Body::from_record(record).unwrap()
     }
 
+    /// The cone cut `d` mm of its generator's run short of its apex, as a cone is (its apex row a circle on the cone,
+    /// each control point `d / 5` of the way from the apex to the one beside it in the base row), in a body of tolerance
+    /// `tolerance` mm: SMLib's pole test calls a side "close to singular" when it lies within half the face's
+    /// tolerance, so the same cut passes in a body of tight tolerance and fails in one of loose tolerance, as NIST
+    /// STC-07's cones do.
+    fn cut_short(d: f64, tolerance: f64) -> solidcraft_kernel::Body {
+        use solidcraft_kernel::api::record::brep::Surface;
+        let mut record = cone().record().clone();
+        record.tolerance = tolerance;
+        let face = record.faces.iter().position(|f| matches!(f.surface, Surface::Cone { .. })).expect("a cone face");
+        let apex = [0.0, 10.0, 0.0];
+        let Some(Surface::RationalSpline { homogeneous, .. }) = record.faces[face].nurbs.as_mut() else { panic!("a rational NURBS form") };
+        let pt = |h: [f64; 4]| [h[0] / h[3], h[1] / h[3], h[2] / h[3]];
+        let at_apex = |h: [f64; 4]| { let p = pt(h); ((p[0] - apex[0]).powi(2) + (p[1] - apex[1]).powi(2) + (p[2] - apex[2]).powi(2)).sqrt() < 1e-9 };
+        let (nu, nv) = (homogeneous.len(), homogeneous[0].len());
+        let sides: [Vec<((usize, usize), (usize, usize))>; 4] = [
+            (0..nv).map(|j| ((0, j), (1, j))).collect(), (0..nv).map(|j| ((nu - 1, j), (nu - 2, j))).collect(),
+            (0..nu).map(|i| ((i, 0), (i, 1))).collect(), (0..nu).map(|i| ((i, nv - 1), (i, nv - 2))).collect()];
+        let side = sides.into_iter().find(|s| s.iter().all(|&((i, j), _)| at_apex(homogeneous[i][j]))).expect("a side at the apex");
+        let s = d / 5.0;
+        for ((i, j), (k, l)) in side {
+            let n = pt(homogeneous[k][l]);
+            let w = homogeneous[i][j][3];
+            homogeneous[i][j] = [(apex[0] + s * (n[0] - apex[0])) * w, (apex[1] + s * (n[1] - apex[1])) * w, (apex[2] + s * (n[2] - apex[2])) * w, w];
+        }
+        solidcraft_kernel::Body::from_record(record).unwrap()
+    }
+
+    #[test]
+    fn a_cone_cut_a_hair_short_of_its_apex_fails_the_pole_test_by_its_tolerance_and_the_apex_fix_passes_it() {
+        // the cone's own tolerance (2e-5 mm): a cut of 1e-6 mm passes as it is, and is never touched
+        let tight = cut_short(1e-6, 2e-5);
+        assert!(solidcraft_kernel::failing_check(&tight).unwrap().is_none());
+        assert!(super::apex_fix(&tight, 1e-3).is_none());
+        // a tolerance of 1e-3 mm: a cut of 6e-6 mm (its row 1.47e-5 mm from the apex) fails SMLib's pole test, on the
+        // cone alone, as STC-07's cones do
+        let loose = cut_short(6e-6, 1e-3);
+        let failed = solidcraft_kernel::failing_check(&loose).unwrap().expect("the pole test fails");
+        assert!(super::answered_by_apex(&failed.tests), "{:?}", failed.tests);
+        assert!(failed.tests.iter().any(|t| t.name.starts_with("SmSurface::Test #5 Bad Surf Pole Approximation")));
+        // the fix moves that one row onto the apex, by its distance, and the body passes the whole check
+        assert!(super::apex_fix(&loose, 1e-5).is_none(), "beyond the limit nothing moves");
+        let (fixed, rows, largest) = super::apex_fix(&loose, 1e-3).expect("the apex fix");
+        assert_eq!(rows, 1);
+        // the farthest point of the row: the cut of a corner of the base circle's net, at radius 5 sqrt 2 and 10 below the apex
+        let ring = 6e-6 / 5.0 * (2.0 * 5.0f64 * 5.0 + 10.0 * 10.0).sqrt();
+        assert!((largest - ring).abs() < 1e-12, "{largest} {ring}");
+        assert!(solidcraft_kernel::failing_check(&fixed).unwrap().is_none());
+    }
+
     #[test]
     fn a_cone_whose_apex_row_meets_at_the_apex_is_left_alone() {
         let body = cone();
