@@ -57,7 +57,9 @@ function shape(value,path,required,optional=[]){
  for(const key of Object.keys(value))if(!required.includes(key)&&!optional.includes(key))fail('CAD_SCHEMA',pointer(path,key),`Unknown key ${JSON.stringify(key)} in the CAD document.`);
  for(const key of required)if(!Object.hasOwn(value,key))fail('CAD_SCHEMA',pointer(path,key),`Missing key ${JSON.stringify(key)} in the CAD document.`);
 }
-const list=(value,path,max)=>{if(!Array.isArray(value)||value.length>max)fail('CAD_SCHEMA',path);return value;};
+// a list a user grows (a limit of 16 or more) over its limit says how long it is and the limit (the walk of batch 13: the
+// words name both); a short fixed list (a pair, a vector) is a shape, refused as before
+const list=(value,path,max)=>{if(!Array.isArray(value))fail('CAD_SCHEMA',path);if(value.length>max)fail('CAD_SCHEMA',path,undefined,max>=16?{count:value.length,limit:max}:undefined);return value;};
 const text=(value,path)=>{if(typeof value!=='string')fail('CAD_SCHEMA',path);return value;};
 const number=(value,path)=>{if(typeof value!=='number'||!Number.isFinite(value))fail('CAD_SCHEMA',path);return value;};
 const vector=(value,path,n)=>{list(value,path,n);if(value.length!==n)fail('CAD_SCHEMA',path);value.forEach((x,i)=>number(x,path+'/'+i));return value;};
