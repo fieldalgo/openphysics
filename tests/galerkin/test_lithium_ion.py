@@ -440,6 +440,22 @@ def test_v13_surface_saturation_and_electrolyte_depletion_stop_with_their_reason
     assert "x = " in str(info.value) and "t = " in str(info.value)
 
 
+def test_v13_a_step_that_fails_past_a_given_cut_off_says_so():
+    # 8 equal steps to 1.05 times the time at which the negative electrode is empty on average: the step across the
+    # 2.8 V cut-off saturates a particle surface (here 12 or more equal steps reach the cut-off); the words name the
+    # cut-off and ask for shorter steps
+    t_empty = lc.USABLE / lc.ONE_C
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        with pytest.raises(li.LithiumIonConvergenceError) as info:
+            lc.run(current=lc.ONE_C, times=np.linspace(0.0, 1.05 * t_empty, 9), m=1, lower_voltage_cut_off=2.8)
+    words = str(info.value)
+    print(f"V13 a failed step past the cut-off: {words}")
+    assert info.value.reason == "surface-saturation"
+    assert "lower_voltage_cut_off = 2.8 V is set" in words and "probably crossed the cut-off" in words
+    assert "give shorter steps from" in words and "set lower_voltage_cut_off" not in words
+
+
 def test_v13_the_cut_off_ends_the_run_at_the_located_time_without_a_warning():
     r, words = solve(times=lc.graded(1e-3, 1.5, 50.0, 50.0, 4000.0), m=1, lower_voltage_cut_off=3.0)
     assert r.termination == "voltage cut-off" and abs(r.cell_voltage[-1] - 3.0) <= 1e-9

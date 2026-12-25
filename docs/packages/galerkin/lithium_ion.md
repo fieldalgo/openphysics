@@ -79,7 +79,11 @@ with a step length found by the secant method kept inside the bracket (Illinois;
 |V − V_min| ≤ 1e-9 V): `termination = "voltage cut-off"`. If V(0⁺) is already below the cut-off, the run stops at
 t = 0 (`"voltage cut-off at start"`). If a judged step's half-step state is below the cut-off while its end is above
 (V rose back within the step), the run stops at the step's start (`"voltage cut-off within step"`) and names the
-bracket. Otherwise `termination = "final time"`.
+bracket. Otherwise `termination = "final time"`. A step that does not converge while a cut-off is given has most
+likely run past it (a long step can carry a particle surface past stoichiometry 0 or 1 before its end voltage is
+seen): the `LithiumIonConvergenceError` then says that the voltage probably crossed the cut-off inside that step,
+gives the last converged time and its voltage, and asks for shorter steps from that time. The run does not retry the
+step itself.
 
 ## API
 
