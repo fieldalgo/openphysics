@@ -36,5 +36,133 @@
    "tests/galerkin/test_viscoelastic_flow2d_models.py": 0.8,
    "tests/galerkin/test_viscoelastic_flow2d_newton.py": 1.6
   }
+ },
+ "slow_tests": {
+  "left_sharing_work": {
+   "tests/galerkin/test_crosscheck_skfem_viscoelastic_flow2d.py::test_v10_stored_skfem_giesekus_channel": 1.0,
+   "tests/galerkin/test_crosscheck_skfem_viscoelastic_flow2d.py::test_v10b_post_hoc_cylinder_c1_symmetric_record": 0.0,
+   "tests/galerkin/test_crosscheck_skfem_viscoelastic_flow2d.py::test_v10b_post_hoc_symmetric_devss_record": 1.0,
+   "tests/galerkin/test_viscoelastic_flow2d_cylinder.py::test_v6c_coarse_cylinder_regression": 30.5
+  },
+  "other_tests_seconds": {
+   "tests/galerkin/test_crosscheck_skfem_viscoelastic_flow2d.py": 2.0,
+   "tests/galerkin/test_viscoelastic_flow2d_contraction.py": 0.0,
+   "tests/galerkin/test_viscoelastic_flow2d_contraction_length.py": 0.0,
+   "tests/galerkin/test_viscoelastic_flow2d_cylinder.py": 31.6,
+   "tests/galerkin/test_viscoelastic_flow2d_cylinder_c2.py": 0.0,
+   "tests/galerkin/test_viscoelastic_flow2d_cylinder_density_a0_01_wi_0_1.py": 0.0,
+   "tests/galerkin/test_viscoelastic_flow2d_cylinder_density_a0_01_wi_0_3.py": 0.0,
+   "tests/galerkin/test_viscoelastic_flow2d_cylinder_density_a0_01_wi_0_5.py": 0.0,
+   "tests/galerkin/test_viscoelastic_flow2d_cylinder_density_a0_01_wi_0_7.py": 0.0,
+   "tests/galerkin/test_viscoelastic_flow2d_cylinder_density_a0_1_wi_0_1.py": 0.0,
+   "tests/galerkin/test_viscoelastic_flow2d_cylinder_density_a0_1_wi_0_3.py": 0.0,
+   "tests/galerkin/test_viscoelastic_flow2d_cylinder_density_a0_1_wi_0_5.py": 0.0,
+   "tests/galerkin/test_viscoelastic_flow2d_cylinder_density_a0_1_wi_0_7.py": 0.0,
+   "tests/galerkin/test_viscoelastic_flow2d_cylinder_drag_wi_0_1.py": 0.0,
+   "tests/galerkin/test_viscoelastic_flow2d_cylinder_drag_wi_0_3.py": 0.0,
+   "tests/galerkin/test_viscoelastic_flow2d_cylinder_drag_wi_0_5.py": 0.0,
+   "tests/galerkin/test_viscoelastic_flow2d_cylinder_drag_wi_0_6.py": 0.0,
+   "tests/galerkin/test_viscoelastic_flow2d_cylinder_drag_wi_0_7.py": 0.0,
+   "tests/galerkin/test_viscoelastic_flow2d_cylinder_giesekus_a0_01_wi_0_1.py": 0.0,
+   "tests/galerkin/test_viscoelastic_flow2d_cylinder_giesekus_a0_01_wi_0_3.py": 0.0,
+   "tests/galerkin/test_viscoelastic_flow2d_cylinder_giesekus_a0_01_wi_0_5.py": 0.0,
+   "tests/galerkin/test_viscoelastic_flow2d_cylinder_giesekus_a0_01_wi_0_7.py": 0.0,
+   "tests/galerkin/test_viscoelastic_flow2d_cylinder_giesekus_a0_1_wi_0_1.py": 0.0,
+   "tests/galerkin/test_viscoelastic_flow2d_cylinder_giesekus_a0_1_wi_0_3.py": 0.0,
+   "tests/galerkin/test_viscoelastic_flow2d_cylinder_giesekus_a0_1_wi_0_5.py": 0.0,
+   "tests/galerkin/test_viscoelastic_flow2d_cylinder_giesekus_a0_1_wi_0_7.py": 0.0
+  },
+  "slow_only_in_the_fast_tier": [
+   "tests/galerkin/test_crosscheck_skfem_viscoelastic_flow2d.py::test_v10_cylinder_c1_gradient_record",
+   "tests/galerkin/test_viscoelastic_flow2d_contraction.py::test_v8_contraction_vortex_length",
+   "tests/galerkin/test_viscoelastic_flow2d_contraction_length.py::test_v8_length_check",
+   "tests/galerkin/test_viscoelastic_flow2d_cylinder.py::test_v1b_wi_squared_departure",
+   "tests/galerkin/test_viscoelastic_flow2d_cylinder.py::test_v1c_drag_shift_at_wi_0_01_on_c3",
+   "tests/galerkin/test_viscoelastic_flow2d_cylinder.py::test_v1e_cylinder_stokes_limit_report",
+   "tests/galerkin/test_viscoelastic_flow2d_cylinder.py::test_v9a_high_weissenberg_refusal",
+   "tests/galerkin/test_viscoelastic_flow2d_cylinder_c2.py::test_v9d_c2_reaches_wi_0_7",
+   "tests/galerkin/test_viscoelastic_flow2d_cylinder_density_a0_01_wi_0_1.py::test_v7_post_hoc_density_of_the_reference",
+   "tests/galerkin/test_viscoelastic_flow2d_cylinder_density_a0_01_wi_0_3.py::test_v7_post_hoc_density_of_the_reference",
+   "tests/galerkin/test_viscoelastic_flow2d_cylinder_density_a0_01_wi_0_5.py::test_v7_post_hoc_density_of_the_reference",
+   "tests/galerkin/test_viscoelastic_flow2d_cylinder_density_a0_01_wi_0_7.py::test_v7_post_hoc_density_of_the_reference",
+   "tests/galerkin/test_viscoelastic_flow2d_cylinder_density_a0_1_wi_0_1.py::test_v7_post_hoc_density_of_the_reference",
+   "tests/galerkin/test_viscoelastic_flow2d_cylinder_density_a0_1_wi_0_3.py::test_v7_post_hoc_density_of_the_reference",
+   "tests/galerkin/test_viscoelastic_flow2d_cylinder_density_a0_1_wi_0_5.py::test_v7_post_hoc_density_of_the_reference",
+   "tests/galerkin/test_viscoelastic_flow2d_cylinder_density_a0_1_wi_0_7.py::test_v7_post_hoc_density_of_the_reference",
+   "tests/galerkin/test_viscoelastic_flow2d_cylinder_drag_wi_0_1.py::test_v6a_c3_against_knechtges",
+   "tests/galerkin/test_viscoelastic_flow2d_cylinder_drag_wi_0_1.py::test_v6b_mesh_study",
+   "tests/galerkin/test_viscoelastic_flow2d_cylinder_drag_wi_0_3.py::test_v6a_c3_against_knechtges",
+   "tests/galerkin/test_viscoelastic_flow2d_cylinder_drag_wi_0_3.py::test_v6b_mesh_study",
+   "tests/galerkin/test_viscoelastic_flow2d_cylinder_drag_wi_0_5.py::test_v6a_c3_against_knechtges",
+   "tests/galerkin/test_viscoelastic_flow2d_cylinder_drag_wi_0_5.py::test_v6b_mesh_study",
+   "tests/galerkin/test_viscoelastic_flow2d_cylinder_drag_wi_0_6.py::test_v6a_c3_against_knechtges",
+   "tests/galerkin/test_viscoelastic_flow2d_cylinder_drag_wi_0_6.py::test_v6b_mesh_study",
+   "tests/galerkin/test_viscoelastic_flow2d_cylinder_drag_wi_0_7.py::test_v6a_c3_against_knechtges",
+   "tests/galerkin/test_viscoelastic_flow2d_cylinder_drag_wi_0_7.py::test_v6b_mesh_study",
+   "tests/galerkin/test_viscoelastic_flow2d_cylinder_giesekus_a0_01_wi_0_1.py::test_v7_giesekus_cylinder_against_becker",
+   "tests/galerkin/test_viscoelastic_flow2d_cylinder_giesekus_a0_01_wi_0_3.py::test_v7_giesekus_cylinder_against_becker",
+   "tests/galerkin/test_viscoelastic_flow2d_cylinder_giesekus_a0_01_wi_0_5.py::test_v7_giesekus_cylinder_against_becker",
+   "tests/galerkin/test_viscoelastic_flow2d_cylinder_giesekus_a0_01_wi_0_7.py::test_v7_giesekus_cylinder_against_becker",
+   "tests/galerkin/test_viscoelastic_flow2d_cylinder_giesekus_a0_1_wi_0_1.py::test_v7_giesekus_cylinder_against_becker",
+   "tests/galerkin/test_viscoelastic_flow2d_cylinder_giesekus_a0_1_wi_0_3.py::test_v7_giesekus_cylinder_against_becker",
+   "tests/galerkin/test_viscoelastic_flow2d_cylinder_giesekus_a0_1_wi_0_5.py::test_v7_giesekus_cylinder_against_becker",
+   "tests/galerkin/test_viscoelastic_flow2d_cylinder_giesekus_a0_1_wi_0_7.py::test_v7_giesekus_cylinder_against_becker"
+  ],
+  "tests": {
+   "tests/galerkin/test_crosscheck_skfem_viscoelastic_flow2d.py::test_v10_cylinder_c1_gradient_record": 127.8,
+   "tests/galerkin/test_viscoelastic_flow2d_contraction.py::test_v8_contraction_vortex_length": 3428.4,
+   "tests/galerkin/test_viscoelastic_flow2d_contraction_length.py::test_v8_length_check": 2761.8,
+   "tests/galerkin/test_viscoelastic_flow2d_cylinder.py::test_v1b_wi_squared_departure": 126.1,
+   "tests/galerkin/test_viscoelastic_flow2d_cylinder.py::test_v1c_drag_shift_at_wi_0_01_on_c3": 214.6,
+   "tests/galerkin/test_viscoelastic_flow2d_cylinder.py::test_v1e_cylinder_stokes_limit_report": 133.0,
+   "tests/galerkin/test_viscoelastic_flow2d_cylinder.py::test_v9a_high_weissenberg_refusal": 273.2,
+   "tests/galerkin/test_viscoelastic_flow2d_cylinder_c2.py::test_v9d_c2_reaches_wi_0_7": 159.2,
+   "tests/galerkin/test_viscoelastic_flow2d_cylinder_density_a0_01_wi_0_1.py::test_v7_post_hoc_density_of_the_reference": 355.2,
+   "tests/galerkin/test_viscoelastic_flow2d_cylinder_density_a0_01_wi_0_3.py::test_v7_post_hoc_density_of_the_reference": 434.5,
+   "tests/galerkin/test_viscoelastic_flow2d_cylinder_density_a0_01_wi_0_5.py::test_v7_post_hoc_density_of_the_reference": 847.8,
+   "tests/galerkin/test_viscoelastic_flow2d_cylinder_density_a0_01_wi_0_7.py::test_v7_post_hoc_density_of_the_reference": 1043.4,
+   "tests/galerkin/test_viscoelastic_flow2d_cylinder_density_a0_1_wi_0_1.py::test_v7_post_hoc_density_of_the_reference": 317.5,
+   "tests/galerkin/test_viscoelastic_flow2d_cylinder_density_a0_1_wi_0_3.py::test_v7_post_hoc_density_of_the_reference": 542.8,
+   "tests/galerkin/test_viscoelastic_flow2d_cylinder_density_a0_1_wi_0_5.py::test_v7_post_hoc_density_of_the_reference": 925.4,
+   "tests/galerkin/test_viscoelastic_flow2d_cylinder_density_a0_1_wi_0_7.py::test_v7_post_hoc_density_of_the_reference": 757.4,
+   "tests/galerkin/test_viscoelastic_flow2d_cylinder_drag_wi_0_1.py::test_v6a_c3_against_knechtges": 441.2,
+   "tests/galerkin/test_viscoelastic_flow2d_cylinder_drag_wi_0_1.py::test_v6b_mesh_study": 150.6,
+   "tests/galerkin/test_viscoelastic_flow2d_cylinder_drag_wi_0_3.py::test_v6a_c3_against_knechtges": 787.4,
+   "tests/galerkin/test_viscoelastic_flow2d_cylinder_drag_wi_0_3.py::test_v6b_mesh_study": 244.8,
+   "tests/galerkin/test_viscoelastic_flow2d_cylinder_drag_wi_0_5.py::test_v6a_c3_against_knechtges": 488.3,
+   "tests/galerkin/test_viscoelastic_flow2d_cylinder_drag_wi_0_5.py::test_v6b_mesh_study": 176.8,
+   "tests/galerkin/test_viscoelastic_flow2d_cylinder_drag_wi_0_6.py::test_v6a_c3_against_knechtges": 826.9,
+   "tests/galerkin/test_viscoelastic_flow2d_cylinder_drag_wi_0_6.py::test_v6b_mesh_study": 278.9,
+   "tests/galerkin/test_viscoelastic_flow2d_cylinder_drag_wi_0_7.py::test_v6a_c3_against_knechtges": 901.9,
+   "tests/galerkin/test_viscoelastic_flow2d_cylinder_drag_wi_0_7.py::test_v6b_mesh_study": 306.7,
+   "tests/galerkin/test_viscoelastic_flow2d_cylinder_giesekus_a0_01_wi_0_1.py::test_v7_giesekus_cylinder_against_becker": 356.6,
+   "tests/galerkin/test_viscoelastic_flow2d_cylinder_giesekus_a0_01_wi_0_3.py::test_v7_giesekus_cylinder_against_becker": 416.4,
+   "tests/galerkin/test_viscoelastic_flow2d_cylinder_giesekus_a0_01_wi_0_5.py::test_v7_giesekus_cylinder_against_becker": 822.7,
+   "tests/galerkin/test_viscoelastic_flow2d_cylinder_giesekus_a0_01_wi_0_7.py::test_v7_giesekus_cylinder_against_becker": 826.7,
+   "tests/galerkin/test_viscoelastic_flow2d_cylinder_giesekus_a0_1_wi_0_1.py::test_v7_giesekus_cylinder_against_becker": 313.6,
+   "tests/galerkin/test_viscoelastic_flow2d_cylinder_giesekus_a0_1_wi_0_3.py::test_v7_giesekus_cylinder_against_becker": 538.9,
+   "tests/galerkin/test_viscoelastic_flow2d_cylinder_giesekus_a0_1_wi_0_5.py::test_v7_giesekus_cylinder_against_becker": 728.6,
+   "tests/galerkin/test_viscoelastic_flow2d_cylinder_giesekus_a0_1_wi_0_7.py::test_v7_giesekus_cylinder_against_becker": 575.1
+  }
+ },
+ "split_files": {
+  "files": {
+   "tests/galerkin/test_viscoelastic_flow2d_cylinder.py": {
+    "split": false,
+    "why": "its slow tests continue one another's cached solves (_CACHE: the Newtonian limit on each mesh and the lower Weissenberg numbers)"
+   },
+   "tests/galerkin/test_viscoelastic_flow2d_cylinder_drag_wi_0_3.py": {
+    "split": false,
+    "why": "the mesh study reads the finest mesh's drag that the comparison test solved (_FRESH), several minutes"
+   },
+   "tests/galerkin/test_viscoelastic_flow2d_cylinder_drag_wi_0_6.py": {
+    "split": false,
+    "why": "the mesh study reads the finest mesh's drag that the comparison test solved (_FRESH), several minutes"
+   },
+   "tests/galerkin/test_viscoelastic_flow2d_cylinder_drag_wi_0_7.py": {
+    "split": false,
+    "why": "the mesh study reads the finest mesh's drag that the comparison test solved (_FRESH), several minutes"
+   }
+  }
  }
 }
