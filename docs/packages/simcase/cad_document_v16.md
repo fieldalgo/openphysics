@@ -2989,8 +2989,9 @@ triangles (section 21.3), and the default limit of other 3D documents.
 
 ## 25. A first-order structure factored where its iteration stalls
 
-**Status: built in the server.** A first-order structural study solves its elastic system once. Above 10,000 free
-unknowns galerkin iterates such a system first, where the body reaches at most 3.5 from its supports, and factors it
+**Status: built in the server.** A first-order structural study solves its elastic system once; a thermo-structural
+study solves it once at the heat study's temperature, and a coupled thermoelastic run once per interval. Above 10,000
+free unknowns galerkin iterates such a system first, where the body reaches at most 3.5 from its supports, and factors it
 only when the iteration is not accepted: the diagonal, and from 262,116 free unknowns AMG after it where PyAMG loads
 (`simcase.structure3d.AMG_FROM_FREE`). Where the diagonal does not converge, its iterations are lost: on NIST CTC-05
 at 40 mm, 3,109 of them took 34 s before a factorization of 9 s. This section factors such a system early when a
@@ -3005,20 +3006,29 @@ count says its factorization is cheap and fits.
   memory limit (1,229 MB at 8 GB): the one-unknown-per-node matrix of the free nodes factored with galerkin's
   ordering, as order 2's referee does (section 15.4). It gives E, the factor's entries times 9; F, its multiplications
   times 27; and A, the elastic matrix's entries.
-- **The rule.** The system is factored at once when 145 + 2.35 × 10⁻⁵ E MB, order 2's bound, is within the run's
-  memory limit and F is at most 74,000 A (`cad_fill.FACTOR_WORK_BUDGET`). Otherwise, and when the count is stopped
-  at its limit, fails or takes too long, the run goes on as before.
+- **The rule.** The system is factored at once when the counted factorization, 2.35 × 10⁻⁵ E MB (order 2's
+  bound without its base), fits in what the run's memory limit leaves beside what the run holds at that moment, and
+  F is at most 74,000 A (`cad_fill.FACTOR_WORK_BUDGET`). What the run holds is its resident memory as the watchdog
+  reads it (`cad_memory.resident_mb`), read at each question, so a heat factorization or a loop's saved fields held at
+  the time count against the limit. Otherwise, when the count is stopped at its limit, fails or takes too long, and on
+  a platform without a reading of resident memory, the run goes on as before.
+- **With a temperature.** One question serves every elastic solve of a run, counted once: the structure of a
+  thermo-structural study, each interval of a coupled thermoelastic loop and each solve of a table of E. The loop's
+  operator (`simcase.LinearElastic3D`) is asked at every solve that iterates; the first solve answered to factor
+  builds the factorization and later ones answered so use it. A solve whose run goes on iterates as before.
 - **What stays.** A run that goes on keeps its iterations and its bits. Which systems are iterated, the reach of 3.5,
-  the AMG threshold, order 2, thermo-structural solves (they have a temperature) and the coupled loop are unchanged.
+  the AMG threshold and order 2 are unchanged.
   A machine without PyAMG asks the same question. The record keeps its keys: `solver.iterations` is 300 and
   `solver.factorized` true where the system was factored at the question. The corrected solve of section 15.5 is
   asked again and takes the same count.
-- **Limit.** A solve with a temperature is not asked: a thermo-structural study's structure, solved once at the heat
-  study's temperature, keeps today's path, and so does the coupled thermoelastic loop, which factors once and reuses
-  the factorization. **Such an iteration can stall as a structural one does, and the
-  estimated time does not foresee it**: on NIST FTC-07 at a twentieth of its diagonal (375,562 tetrahedra) the thermo-structural study took
-  648 s where the estimate says 356, 577 s of it in the structure, against 87 s for the structure alone. Its result is not affected.
-  Of six public parts it is the only one over its estimate; STC-07 is next, 369 s of 384.
+- **Limit.** A later solve of a loop still runs its 300 diagonal iterations before it is asked and takes the kept
+  factorization: on NIST CTC-05 at D/20 those are most of the coupled run's structure time. Order 2 is not asked.
+- **Measured.** Thermo-structural studies at D/20, one run at a time, the structure's seconds today and with the
+  question: NIST FTC-07 712 and 30, STC-07 321 and 32, CTC-03 36 and 14, CTC-05 52 and 14; FTC-11 is asked and goes on
+  (3.3 s both). The whole runs took 109, 130, 37, 43 and 17 s, each within its estimate. The run held 0.4 to 0.7 GB
+  at the question beside a counted factorization of 1.0 to 1.9 GB. A coupled thermoelastic run of CTC-05, refused at
+  the 900 s run limit today, finished in 407 s (361 s of structure over 58 solves, one count of 1.2 s; measured with
+  the former factor).
 - **Where the numbers come from.** 74,000 lies between the largest count measured where factoring at once was faster
   (30,042, CTC-05 at 6.64 mm) and the one measured where AMG was (183,694, a compact cube of 147,852 free unknowns);
   it holds for a memory limit above 8 GB too. On every body measured that fits 8 GB, the memory rule decides alone.
