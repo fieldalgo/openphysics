@@ -7,7 +7,7 @@
   - `redistancing="p2_closest"` tries every candidate closest point, so a change of the level set at the rounding changes it at the rounding (post hoc, amendment 5: 5.6e-16 against 7e-6 with a single start).
   - A step above `sqrt(rho_mean h^3/(2 pi sigma))` is refused by name; `capillary_time_step="warn"` runs it.
   - `navier_slip`, `wall_velocity`, `contact_angle` and `surface_tension_temperature_derivative` with `reference_temperature` and `temperature` add wetting and thermocapillary flow, with `redistance_fallbacks` and `contact_lines` in the result.
-  - A slip wall without `contact_angle` that the initial contour meets warns, because its angle is not prescribed.
+  - A slip wall without `contact_angle` that the contour meets, at the start or later, warns once with the time of first contact, because its angle is not prescribed.
   - Registered, not met:
     - the stage-3 curvature band check (B8);
     - the redistance-every-step variant of the oscillating drop (D1);
@@ -22,7 +22,7 @@
   - `redistancing="p2_closest"`는 후보 최근접점을 모두 시도하므로, level set이 반올림만큼 바뀌면 결과도 반올림만큼만 바뀝니다(사후, 개정 5: 시작점 하나일 때 7e-6, 이제 5.6e-16).
   - `sqrt(rho_mean h^3/(2 pi sigma))`를 넘는 걸음은 이름 있는 오류로 거부하며, `capillary_time_step="warn"`이면 돌립니다.
   - `navier_slip`, `wall_velocity`, `contact_angle`, 그리고 `reference_temperature`·`temperature`와 함께 쓰는 `surface_tension_temperature_derivative`가 젖음과 열모세관 유동을 더하고, 결과에 `redistance_fallbacks`와 `contact_lines`가 생깁니다.
-  - 처음 경계선이 닿는 `contact_angle` 없는 미끄럼 벽은 각이 정해지지 않으므로 경고합니다.
+  - `contact_angle` 없는 미끄럼 벽에 경계선이 닿으면(처음이든 실행 중이든) 각이 정해지지 않으므로 첫 접촉 시각과 함께 한 번 경고합니다.
   - 등록됨, 미충족:
     - 3단계 곡률 띠 검사(B8);
     - 진동하는 방울의 걸음마다 재거리화 변형(D1);

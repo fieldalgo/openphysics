@@ -151,7 +151,7 @@ def test_continuation_hook_continues_a_run_with_bdf2():
 
 def test_band_wider_than_the_drop_warns():
     coarse = c.crossed_mesh(20, 20, 2.0, 2.0)          # 3 eps = 0.45 > R = 0.25
-    with pytest.warns(RuntimeWarning, match="sensitive to rounding"):
+    with pytest.warns(RuntimeWarning, match="can then change with rounding"):
         ls.redistance_level_set(coarse, level_set=_circle, redistancing="p2_closest")
     fine = c.crossed_mesh(80, 80, 2.0, 2.0)            # 3 eps = 0.1125 < R
     import warnings

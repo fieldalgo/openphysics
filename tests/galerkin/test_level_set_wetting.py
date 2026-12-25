@@ -142,6 +142,28 @@ def test_wt1_a_contour_on_a_slip_wall_without_contact_angle_warns():
     """Review WT1: the angle at a slip wall without contact_angle is not prescribed (a 60 degree cap drifts)."""
     cap = lambda x, y: np.hypot(x - 1, y + 0.1) - 0.3                     # noqa: E731
     found = _start_warnings(cap)
-    assert found == [ls.WALL_WITHOUT_ANGLE_WARNING.format(tags="'bottom'")]
+    assert found == [ls.WALL_WITHOUT_ANGLE_WARNING.format(tags="'bottom'", time=0.0)]
     assert _start_warnings(lambda x, y: np.hypot(x - 1, y - 0.5) - 0.2) == []
     assert _start_warnings(cap, contact_angle={"bottom": np.pi/3}) == []
+
+
+def test_wt6_a_drop_that_falls_onto_a_slip_wall_warns_at_its_first_contact():
+    """Review WT6: a drop that reaches a slip wall without contact_angle during the run warns once, naming the time
+    of the first contact (here the lowest point, 0.015 above the floor at the start, touches it near t = 0.15 s)."""
+    mesh = c.crossed_mesh(16, 16, 1.0, 1.0)
+    bound = np.sqrt(0.75*(1/16)**3/(2*np.pi))
+    t = np.linspace(0.0, 0.2, int(np.ceil(0.2/(0.9*bound))) + 1)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        r = ls.solve_two_phase_flow(mesh, time=t, initial_level_set=lambda x, y: np.hypot(x - 0.5, y - 0.215) - 0.2,
+                                    mass_density=(1.0, 0.5), dynamic_viscosity=(0.05, 0.05), surface_tension=1.0,
+                                    gravitational_acceleration=(0.0, -20.0),
+                                    slip_walls=["left", "right", "bottom", "top"])
+    found = [str(w.message) for w in caught if "no contact_angle" in str(w.message)]
+    assert len(found) == 1 and found[0].startswith("the zero contour meets the slip wall(s) 'bottom'")
+    first = next(k for k in range(len(t)) if ls._TwoPhase.contour_meets(_flow_for(mesh), "bottom", r.level_set[k]))
+    assert first > 0 and f"first at t = {t[first]:.6g} s" in found[0]
+
+
+def _flow_for(mesh):
+    return ls._TwoPhase(mesh, None, ["left", "right", "bottom", "top"])

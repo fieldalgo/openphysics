@@ -86,14 +86,15 @@ CAPILLARY_TIME_STEP_WARNING = ("the time step {dt:.4g} s exceeds the explicit ca
 SEMI_IMPLICIT_NOTE = "; semi_implicit delays that growth, it does not stop it"
 #: redistancing="p2_closest" with the Newton band 3 eps wider than the inside phase's radius 2A/L:
 BAND_RADIUS_WARNING = ("redistancing=\"p2_closest\": the band 3 eps = {band:.3g} m exceeds the inside phase's radius "
-                       "2A/L = {radius:.3g} m; the redistanced field is then sensitive to rounding near the drop's "
-                       "centre: refine the mesh")
+                       "2A/L = {radius:.3g} m; below a radius of about 1.5 h a dof exactly at the drop's centre can "
+                       "then change with rounding: refine the mesh")
 
-#: the initial zero contour meeting slip walls that have no contact_angle (solve_two_phase_flow):
-WALL_WITHOUT_ANGLE_WARNING = ("the initial zero contour meets the slip wall(s) {tags}, which have no contact_angle: the "
-                              "angle there is not prescribed and drifts with the flow (a 60 degree cap moved towards "
-                              "55 degrees); give contact_angle, or keep the contour off the wall unless the wall is a "
-                              "symmetry line the interface meets at 90 degrees")
+#: the zero contour meeting slip walls that have no contact_angle, at the start or later (solve_two_phase_flow; once
+#: per wall, at its first contact):
+WALL_WITHOUT_ANGLE_WARNING = ("the zero contour meets the slip wall(s) {tags}, which have no contact_angle, first at "
+                              "t = {time:.6g} s: the angle there is not prescribed and drifts with the flow (a 60 degree "
+                              "cap moved towards 55 degrees); give contact_angle, or keep the contour off the wall "
+                              "unless the wall is a symmetry line the interface meets at 90 degrees")
 
 # the 4 sub-triangles of a P2 triangle, as local dofs (vertices 0-2, then edges (0 1), (1 2), (2 0))
 _SUB = np.array([[0, 3, 5], [3, 1, 4], [5, 4, 2], [3, 4, 5]])
@@ -616,9 +617,9 @@ def _p2_value_gradient(space, phi, elems, q):
 
 def _warn_band_radius(space, phi):
     """p2_closest: warn when the Newton band 3 eps exceeds the inside phase's equivalent radius 2 A / L (R for a
-    circle). The band then reaches the drop's centre, where the closest point is not unique, and the redistanced field
-    becomes sensitive to rounding in its input (stage 3, WB0: 1e-17 changes of the velocity gave O(1e-3) relative
-    differences of the spurious currents at 3 eps = 1.8 R; the interface itself moved by about 1e-6 h)."""
+    circle). The band then reaches the drop's centre, where the closest point is not unique. Before stage 3's
+    amendment 5 the redistanced field was sensitive to rounding there (WB0); since, only a dof exactly at the centre of
+    a drop below about 1.5 h can still change with rounding (review WT5)."""
     area, _c, _u, length = space.measures(phi)
     band = _CLOSEST_BAND*_THICKNESS*space.h
     if length > 0 and band > 2*area/length:
@@ -1331,10 +1332,16 @@ def solve_two_phase_flow(mesh, *, time, initial_level_set, mass_density, dynamic
     flow = _TwoPhase(mesh, prescribed_velocity, slip_walls)
     if angles:
         space.contact_walls = flow.contact_walls(angles)
-    crossed = [tag for tag in (slip_walls or ()) if tag not in (angles or {}) and flow.contour_meets(tag, phi)]
-    if crossed:
-        warnings.warn(WALL_WITHOUT_ANGLE_WARNING.format(tags=", ".join(repr(t) for t in crossed)), RuntimeWarning,
-                      stacklevel=2)
+    unangled = [tag for tag in (slip_walls or ()) if tag not in (angles or {})]
+
+    def warn_new_contacts(phi_, time_):
+        crossed = [tag for tag in unangled if flow.contour_meets(tag, phi_)]
+        for tag in crossed:
+            unangled.remove(tag)
+        if crossed:
+            warnings.warn(WALL_WITHOUT_ANGLE_WARNING.format(tags=", ".join(repr(tag) for tag in crossed),
+                                                           time=float(time_)), RuntimeWarning, stacklevel=3)
+    warn_new_contacts(phi, t[0])
     if navier:
         flow.navier_walls(*navier)
         if min(navier[0].values()) < 0.1*space.h:
@@ -1480,6 +1487,8 @@ def solve_two_phase_flow(mesh, *, time, initial_level_set, mass_density, dynamic
         levels.append(phi)
         finals.append(residuals[-1])
         stats.append(measure(phi, u))
+        if unangled:
+            warn_new_contacts(phi, t[step])
         if angles:
             contacts.append(apparent_angles(space, phi))
     if uncertain is not None:

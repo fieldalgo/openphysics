@@ -343,12 +343,14 @@ behaviour above.
   - The rest goes through the Laplace–Beltrami form, which carries the tangential Marangoni stress and adds no net
     force.
   - A step where σ ≤ 0 in the band is refused.
-- **A slip wall without `contact_angle`** that the initial contour meets warns with `WALL_WITHOUT_ANGLE_WARNING`.
+- **A slip wall without `contact_angle`** that the contour meets, at the start or later in the run, warns with
+  `WALL_WITHOUT_ANGLE_WARNING`, once per wall, with the time of its first contact.
   The angle there is not prescribed and drifts with the flow: in the review, a 60° cap on such a wall moved
   towards 55° by t = 1.5 and was still moving.
   - Give `contact_angle`, or keep the contour off the wall.
   - The exception is a symmetry line that the interface meets at 90°, as in the layer cases below, where the
     warning can be ignored.
+  - A wall with a prescribed velocity (no slip) gives no warning: the contact line is pinned there.
 - **`contact_lines`** reports θ_h from the P2 gradient at the contact point. This is a local reading, and on coarse
   meshes it differs from the drop's shape. In the review at n = 16, caps of 30, 60, 120 and 150° read 25.8–28.3,
   58.6, 118.9 and 151–155°, while their base and height were within 1.1% and 0.4% of the circular cap. Use the
