@@ -363,7 +363,8 @@ materials and the mesh, run, and view n_eff, the sweep and the \|E\|, \|Ex\|,
 - The window edge is a wall (PEC or PMC), not an open boundary; there are no
   perfectly matched layers, so bend and leakage losses are not computed.
 - Straight waveguides only: no bends, no propagation along the guide.
-- No automatic window or mesh convergence check: do step 5 yourself.
+- No automatic window or mesh convergence check of n_eff: do step 5 yourself. A run warns when its
+  mesh makes a [loss](pml_modes.md#is-the-mesh-fine-enough-for-the-loss) wrong.
 - `effective_index_threshold` is a search bound you choose; the solver does not prove that it
   found every guided mode.
 - The scalar formulation (`"formulation": "scalar"`) is an approximation for

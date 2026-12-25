@@ -24,7 +24,8 @@ For beta in inverse metres, amplitude decays as `exp(-a*z)` with `a=Im beta`;
 power decays as `exp(-alpha*z)` with `alpha=2*a`.
 `propagation_loss = 10*alpha/ln(10)` dB/m `= (40 pi / ln 10) Im(n_eff) / lambda0`, with the
 vacuum wavelength in metres. Positive loss means attenuation.
-`RunResult.propagation_loss()` returns it per study point and mode.
+`RunResult.propagation_loss()` returns it per study point and mode. A run warns when its
+[mesh is too coarse for the loss](pml_modes.md#is-the-mesh-fine-enough-for-the-loss).
 Indices are dimensionless. Fields have relative amplitude, not V/m or unit power.
 
 ## Python and JSON
