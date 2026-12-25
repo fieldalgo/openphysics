@@ -26,11 +26,18 @@ def said(result):
     return [d.message for d in result.doc.diagnostics if d.code == "W-SHELL-THICK"]
 
 
-@pytest.mark.parametrize("pressure, face, factor", [("1 MPa", "outer", 1.1), ("-1 MPa", "inner", 0.9)])
-def test_the_face_and_its_factor(pressure, face, factor):
-    (message,) = said(shell("0.2 m", pressure))
-    assert f"not on the {face} face" in message and f"multiply the displacement by {factor:.3g}, but not the stresses" in message
-    assert "too low" in message and "20 %" in message and "as a body" not in message
+def test_inside_there_is_a_factor_and_outside_a_bound():
+    (inside,), (outside,) = said(shell("0.2 m", "-1 MPa")), said(shell("0.2 m"))
+    assert "not on the inner face" in inside and "multiply the displacement by 0.9" in inside and "that does not mend them" in inside
+    assert "not on the outer face" in outside and "too small, by up to about 16 %" in outside and "multiply" not in outside
+    assert all("stresses are too low" in m and "20 %" in m and "as a body" not in m for m in (inside, outside))
+
+
+def test_a_pressure_beside_other_loads():
+    """A pressure that decides nothing is not spoken of; one that does is itself given the factor, not the displacement."""
+    assert not said(shell("0.3 m", "-1 kPa", traction=["0 Pa", "0 Pa", "-1 MPa"]))
+    (message,) = said(shell("0.3 m", "-1 MPa", traction=["0 Pa", "0 Pa", "-1 MPa"]))
+    assert "a pressure 0.85 times as large" in message and "multiply" not in message
 
 
 def test_a_sphere_has_the_square_and_a_very_thick_shell_is_a_body():
@@ -41,12 +48,13 @@ def test_a_sphere_has_the_square_and_a_very_thick_shell_is_a_body():
 def test_a_positive_pressure_pushes_inwards():
     result = shell("0.2 m")
     x, u = np.asarray(result.mesh.nodes), np.asarray(result.solved.displacement)[:len(result.mesh.nodes)]
-    assert (x[:, 1:] * u[:, 1:]).sum(1).min() < 0 and abs((x[:, 1:] * u[:, 1:]).sum(1).max()) < 1e-3 * abs((x[:, 1:] * u[:, 1:]).sum(1).min())
+    out = (x[:, 1:] * u[:, 1:]).sum(1)
+    assert out.min() < 0 and abs(out.max()) < 1e-3 * abs(out.min())
 
 
-def test_a_buckling_load_is_divided():
+def test_a_buckling_load_can_be_too_high():
     (message,) = said(shell("0.12 m", kind="shell_buckling3d", mode_count=1, pressure_load="fixed_direction"))
-    assert "divide the load factor by 1.06" in message
+    assert "can be too high, by up to about 6 %, the unsafe side" in message
 
 
 def test_a_thin_shell_and_one_without_pressure_say_nothing():
@@ -60,5 +68,5 @@ def test_the_factor_is_that_of_a_long_tube_under_inner_pressure(h):
     nu, a, b = 0.3, 1 - h / 2, 1 + h / 2
     exact = a**2 * (1 + nu) / (b**2 - a**2) * ((1 - 2 * nu) + b**2)
     thin = (1 - nu**2) / h
-    factor = float(re.search(r"displacement by ([0-9.]+)", said(shell(f"{h} m", "-1 MPa"))[0])[1])
+    factor = float(re.search(r"displacement by ([0-9]+[.][0-9]+)", said(shell(f"{h} m", "-1 MPa"))[0])[1])
     assert thin / exact - 1 > 0.05 and factor * thin == pytest.approx(exact, rel=0.05)

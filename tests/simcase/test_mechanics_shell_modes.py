@@ -98,7 +98,7 @@ def direct(name):
             membrane_force_per_width=(0.0, 0.0, -10e3), mode_count=2)
     if name == "shell_modes_panel":
         return modes.solve_laminated_shell_modes(
-            cylinder_mesh(0.1, 0.2, -0.05, 0.05, 24, 24), layers=carbon(0.25e-3, 0, 90), material_axis=(1.0, 0.0, 0.0),
+            cylinder_mesh(0.1, 0.2, -0.05, 0.05, 48, 24), layers=carbon(0.25e-3, 0, 90), material_axis=(1.0, 0.0, 0.0),
             mass_density=1600.0, held=dict.fromkeys(SIDES, "clamped"), mode_count=3)
     return buckling.solve_shell_buckling(
         cylinder_mesh(0.1, 0.2, -np.pi * 0.1, np.pi * 0.1, 12, 48), youngs_modulus=E, poisson_ratio=NU, thickness=5e-3,

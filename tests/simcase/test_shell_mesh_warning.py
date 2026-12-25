@@ -93,7 +93,19 @@ def test_a_grid_too_large_to_be_solved_again_is_told_from_its_cells():
     finally:
         check.MOST = old
     (message,) = said(result)
-    assert "too large to be solved here for comparison" in message and "use mesh.subdivision_count [" in message
+    assert "a finer grid is too large to be solved here" in message and "use mesh.subdivision_count [" in message
+
+
+@pytest.mark.parametrize("error", [MemoryError, RuntimeError, FloatingPointError])
+def test_a_second_solve_that_fails_keeps_the_answer(monkeypatch, error):
+    import simcase.mechanics_shell as shells
+    before = largest(solved(panel([8, 6], {"mesh_check": False})))
+
+    def fails(doc):
+        raise error("no")
+    monkeypatch.setattr(shells, "_solve", fails)
+    result = solved(panel([8, 6]))
+    assert largest(result) == before and error.__name__ in said(result)[0] and error.__name__ in result.summary()["mesh_check"]["note"]
 
 
 def sheet(cells, **entry):
