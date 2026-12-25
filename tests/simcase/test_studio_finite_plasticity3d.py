@@ -469,7 +469,9 @@ def test_w1_the_p1_warning_at_the_element_order(client):
     assert record(client, finished(client, copy.deepcopy(doc)))["values"]["warnings"] == []          # a uniform state
     doc["physics"]["solid"]["supports"]["left"] = "fixed"
     rec = record(client, finished(client, copy.deepcopy(doc)))
-    (warning,) = rec["values"]["warnings"]
+    # its first increment is halved, so its steps are doubted too; they are right within 0.7 %
+    warning, steps = sorted(rec["values"]["warnings"], key=lambda w: w["code"], reverse=True)
+    assert steps["code"] == "W-LOAD-STEPS"
     with_engine = run(Document.from_dict(copy.deepcopy(doc)), verbose=False)
     (theirs,) = [d for d in with_engine.doc.diagnostics if d.code == "W-P1-LOCKING"]
     assert warning == {"code": "W-P1-LOCKING", "path": "physics.solid.element_order", "message": theirs.message,
@@ -480,7 +482,7 @@ def test_w1_the_p1_warning_at_the_element_order(client):
     accepted = copy.deepcopy(doc)
     accepted["physics"]["solid"]["accept"] = {"W-P1-LOCKING": "only the force is wanted"}
     rec2 = record(client, finished(client, accepted))
-    assert rec2["values"]["warnings"][0]["acknowledged"] == "only the force is wanted"
+    assert {w["code"]: w["acknowledged"] for w in rec2["values"]["warnings"]} == {"W-P1-LOCKING": "only the force is wanted", "W-LOAD-STEPS": None}
     rows2, = page(("M", "treeRows", rec2["document"], None, None, None, {"runs": [rec2]}))
     assert "(acknowledged)" in [r for r in rows2 if r["key"] == "nl:order"][0]["note"]
     assert record(client, finished(client, DOCS["bar"]()))["values"]["warnings"] == []
