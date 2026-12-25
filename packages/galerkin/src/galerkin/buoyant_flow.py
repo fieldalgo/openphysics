@@ -58,7 +58,7 @@ from ._mhd_layers import warn_layers
 from . import _conjugate_resolution as _resolution
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
 from ._rounding_floor import STOP_NOISE, STOP_ROUNDING, rounding_stop
-from .conjugate_heat import ConjugateHeatResolutionWarning, ConjugateHeatResult
+from .conjugate_heat import AdvectedRegionsWarning, ConjugateHeatResolutionWarning, ConjugateHeatResult
 from .mhd import plane_layers
 from ._rounding_floor import FACTOR, at_rounding, floor_excess, floored_ratio, rounding_multiple
 from ._conjugate_heat_common import enthalpy_terms, exterior_mask, local_edges, supg_tau, tag_edges
@@ -945,7 +945,9 @@ def _outside_data(system, temperature):
 
 def _heat_result(system, velocity_whole):
     """(galerkin.conjugate_heat for the converged velocity, with the same per-triangle data; what it says about a
-    temperature outside its data)."""
+    temperature outside its data). The velocity was solved on the fluid regions and is zero elsewhere, so the heat
+    solve's AdvectedRegionsWarning (one velocity over more than one region with rho_c > 0, as two gaps are) does not
+    apply to it and is dropped."""
     with _python_warnings.catch_warnings(record=True) as caught:
         _python_warnings.simplefilter("always")
         heat = _solve_heat(system.mesh, thermal_conductivity=system.k_input,
@@ -955,6 +957,8 @@ def _heat_result(system, velocity_whole):
                            stabilization=system.stabilization)
     outside = []
     for w in caught:
+        if issubclass(w.category, AdvectedRegionsWarning):
+            continue
         if issubclass(w.category, ConjugateHeatResolutionWarning):
             outside.append(w.message.outside)
         else:

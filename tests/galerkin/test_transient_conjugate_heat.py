@@ -776,7 +776,7 @@ def plastic_and_water():
 def test_one_velocity_that_moves_the_solid_too_warns():
     """Review 2: a constant velocity moves every region, the wall included (a 42.6 K steady rise against 36.3 K
     transient in the reviewer's run). The engines cannot tell which region is meant to rest, so they warn when one
-    velocity moves more than one region, and point to {region: velocity}; the steady engine alike when rho_c > 0
+    velocity moves every region with rho_c > 0 (more than one), and point to {region: velocity}; the steady engine alike when rho_c > 0
     there."""
     from galerkin.conjugate_heat import AdvectedRegionsWarning
     mesh, common = plastic_and_water()
@@ -794,6 +794,27 @@ def test_one_velocity_that_moves_the_solid_too_warns():
                                        initial_temperature=300.0, time_stepping="fixed", **common)
         solve_conjugate_heat(mesh, volumetric_heat_capacity={"plastic": 0.0, "water": 4.18e6},
                              prescribed_velocity=(0.0, 0.01), **common)
+
+
+def test_two_fluid_regions_beside_a_solid_at_rest_do_not_warn():
+    """Two water gaps on either side of a plastic wall, moved by one velocity that is zero in the wall (as a flow
+    solved on the fluid's sub-mesh is): the solid rests, so neither engine warns. The warning stood for any two moved
+    regions and fired on the shipped buoyant_double_glazing example (inner_gap and outer_gap)."""
+    from galerkin.conjugate_heat import AdvectedRegionsWarning
+    mesh = layered_rectangle_mesh([0.002, 0.004, 0.006], 0.05, [4, 4, 4], 20, ["inner", "plastic", "outer"])
+    heat = dict(thermal_conductivity={"inner": 0.6, "plastic": 0.2, "outer": 0.6},
+                volumetric_heat_capacity={"inner": 4.18e6, "plastic": 1.8e6, "outer": 4.18e6},
+                prescribed_temperature={"bottom": 300.0}, convection={"left": (500.0, 350.0)})
+
+    def gaps(x, y):
+        moving = (x < 0.002) | (x > 0.004)
+        return np.stack([0 * x, np.where(moving, 0.01, 0.0)], axis=-1)
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", AdvectedRegionsWarning)
+        solve_conjugate_heat(mesh, prescribed_velocity=gaps, **heat)
+        solve_transient_conjugate_heat(mesh, prescribed_velocity=gaps, time=[0.0, 10.0], initial_temperature=300.0,
+                                       time_stepping="fixed", **heat)
 
 
 @pytest.mark.parametrize("stepping", ["fixed", "adaptive"])
