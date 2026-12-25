@@ -1305,6 +1305,18 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The layer interfaces stay plane, so the coarse mesh is less distorted than the fine one and the pair understates the order."
   - **Next action:** not documented
   - **Impact:** Hexahedral meshes: heat, elasticity, thermal stress and frequencies: not established: "1.82, 0.84 (**the flux order is registered, not met**)"
+- **Item** ([Validation](../packages/galerkin/hexahedra.md#validation)): Check: Displacement against the former factor, 213 random problems on each setting (boxes to 300:1, moduli to 10^6.5:1, Poisson ratio to 0.4999) and the meshes above; Registered: 1e-9 of the largest; Measured: 9.4e-9 (**registered, not met**)
+  - **Cause:** "The change against the former factor lies within the 1e-8 to which the solve itself accepts a correction."
+  - **Next action:** not documented
+  - **Impact:** Hexahedral meshes: heat, elasticity, thermal stress and frequencies: not established: "Displacement against the former factor, 213 random problems on each setting (boxes to 300:1, moduli to 10^6.5:1, Poisson ratio to 0.4999) and the meshes above"
+- **Item** ([Validation](../packages/galerkin/hexahedra.md#validation)): Check: Backward error against the former iteration's, 2 cubes on each setting; Registered: no larger; Measured: 3.9e-16 against 2.1e-16 on one (**registered, not met**), the others no larger
+  - **Cause:** "The larger backward error is about one rounding of the arithmetic."
+  - **Next action:** not documented
+  - **Impact:** Hexahedral meshes: heat, elasticity, thermal stress and frequencies: not established: "Backward error against the former iteration's, 2 cubes on each setting"
+- **Item** ([Validation](../packages/galerkin/hexahedra.md#validation)): Check: Distance from an answer refined in extended precision, 84 problems on each setting; Registered: at most 2 times the former factor's; Measured: 1.3e-7 against 6.4e-8 (**registered, not met**); 7.8e-8 against 7.7e-8
+  - **Cause:** "The distances from the refined answer are largest in problems that leave the former factor's answer as uncertain, to within a factor of about two."
+  - **Next action:** not documented
+  - **Impact:** Hexahedral meshes: heat, elasticity, thermal stress and frequencies: not established: "Distance from an answer refined in extended precision, 84 problems on each setting"
 - **Item** ([Validation of thermal stress and frequencies](../packages/galerkin/hexahedra.md#validation-of-thermal-stress-and-frequencies)): Element: 8 nodes; Registered: 1 %; First: 0.040 %; Second: 0.36 %; Third: 1.007 % (**registered, not met**)
   - **Cause:** "The errors are the elements' known dispersion, (kh)²/24 and (kh)⁴/1440, to 3 %"
   - **Next action:** not documented

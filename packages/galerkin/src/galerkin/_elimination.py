@@ -49,6 +49,20 @@ class Elimination:
         return dissected_factor(factor, matrix, None, order=self.order, refine=self.refine, accepted=clearly_regular)
 
 
+    def entries(self, matrix):
+        """The numbers the dense fronts of ``matrix`` will hold, known before they are computed; None below the limit of
+        couplings, and for a pattern the fronts refuse. The fronts are kept for the factor."""
+        if self.pays is None:
+            self.pays = cross_section(matrix, self.points)[1] >= self.couplings
+        if not self.pays:
+            return None
+        try:
+            self.fronts = Fronts(matrix, self.points, self.groups)
+        except ValueError:
+            return None
+        own = np.diff(self.fronts.ends)
+        return int(sum(n * (n + len(front[0])) for n, front in zip(own.tolist(), self.fronts.fronts)))
+
     def _cholesky(self, matrix):
         if not matrix.has_canonical_format:
             matrix = matrix.copy()
