@@ -69,6 +69,15 @@ def test_27_node_cells_are_factored_before_they_are_iterated(monkeypatch):
     assert np.array_equal(_solve((8, 8, 8), 2), before) and seen == ["iteration"]
 
 
+def test_the_entries_counted_on_the_nodes_are_those_of_the_factor():
+    mesh = hx.QuadraticHexMesh3D(hx.box_hex_mesh(*(np.linspace(0.0, length, n + 1) for length, n in ((1.0, 4), (1.5, 6), (0.7, 5)))))
+    free = np.arange(3*mesh.num_nodes)[mesh.nodes.repeat(3, axis=0)[:, 0] > 0.0]
+    pairs = sparse.coo_matrix((np.ones(mesh.hexes.size), (np.repeat(np.arange(len(mesh.hexes)), 27), mesh.hexes.ravel())))
+    graph = (pairs.T @ pairs).tocsr()
+    matrix = (sparse.kron(graph, np.ones((3, 3))) + 1e4*sparse.identity(3*mesh.num_nodes)).tocsr()[free][:, free].tocsc()
+    assert hx._front_entries(mesh, free) == _elimination.of_components(mesh.nodes, free, 0, definite=True)(None, matrix).nnz
+
+
 def test_small_thin_and_8_node_meshes_keep_the_former_solve(monkeypatch):
     seen = _watch(monkeypatch)
     _solve((4, 4, 4), 2)
@@ -101,6 +110,7 @@ def test_the_entries_are_known_before_the_factor_and_the_pattern_is_completed():
     lost.eliminate_zeros()
     assert _elimination.of_components(nodes, free, 0, definite=True).entries(lost) is None
     completed = hx._symmetric_pattern(lost)
-    assert completed.nnz == matrix.nnz and abs(completed - lost).max() == 0.0
+    assert completed.nnz == matrix.nnz and completed.has_canonical_format and abs(completed - lost).max() == 0.0
+    assert np.array_equal(completed.indices, matrix.indices) and np.all(np.isfinite(completed.data))
     assert hx._symmetric_pattern(matrix) is matrix
     assert _elimination.of_components(nodes, free, np.inf, definite=True).entries(matrix) is None
