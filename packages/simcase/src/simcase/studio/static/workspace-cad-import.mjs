@@ -493,7 +493,7 @@ export async function importStepFile(file,{into,ops,request,word,apply,openNew,s
   return;
  }
  if(solids?.assembly&&assembly?.mode==='combine'){
-  // two entries in the new model's history: the part as an assembly, then the add
+  // the new model's history starts at the part as an assembly; the add is its one Undo step
   let whole,out;
   try{whole=makeCadAssembly(base0);out=addCadFile(whole,{name:file.name,text,...(assembly.usesRows?{listing:flat,solids:pick(solids.solids??[])}:{listing:reply})});}
   catch(e){return say(refusal(e,base0));}
