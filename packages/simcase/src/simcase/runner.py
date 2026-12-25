@@ -34,7 +34,7 @@ import physmat
 from galerkin import Mesh
 from meshine import TriMesh, generate, shapes as mshapes
 
-from . import modes_document, physics_em_modes2d, results_common, views
+from . import _mode_loss_mesh, modes_document, physics_em_modes2d, results_common, views
 from .geometry import build_domain, provenance_edges_of, size_function
 from .mesh_limits import MESH_ORDER, _is_region_document, _mesh_limits
 from .fields import VectorField
@@ -734,7 +734,7 @@ def _run_em_modes2d(doc: Document, verbose: bool = True, *, model: MeshedModel |
 
     parameter, values = _kernel_points(k)
     hook = _search_events(on_event, len(values), 3 if "group_index" in k["results"] else 1)
-    neffs, fields = [], []
+    neffs, fields, losses = [], [], []
     open_diagnostics = [] if "pml" in kp else None
     # Power, confinement, overlaps and Gaussian coupling of every saved mode, in the kernel
     # frame (simcase.mode_postprocessing). PML results are skipped: their coefficients are
@@ -803,6 +803,9 @@ def _run_em_modes2d(doc: Document, verbose: bool = True, *, model: MeshedModel |
         if open_diagnostics is not None:
             open_diagnostics.append(res["open_boundary"])
         neffs.append(res["neff"])
+        losses.append(_mode_loss_mesh.judge(location, model.mesh if model.solver_mesh is None else model.solver_mesh, tm.regions,
+                                            _to_kernel(model._permittivity(physics["wavelength"])), physics["wavelength"],
+                                            views.modes_inputs(physics), res))
         if postprocessing is not None:
             if vector_fields is None:
                 point = mode_postprocessing.scalar_postprocessing(tm.nodes, tm.triangles, res["fields"], tm.regions,
@@ -833,6 +836,12 @@ def _run_em_modes2d(doc: Document, verbose: bool = True, *, model: MeshedModel |
                              on_search=lambda solve: hook(1, solve, "group_index"))
     t_solve = time.time() - t0
     say(f"solved {len(values)} point(s) in {t_solve:.2f} s")
+    coarse = _mode_loss_mesh.finding(losses, tm.region_names)
+    if coarse is not None:
+        from .diagnostics import report_late
+        doc = doc.copy()                                       # a finding of a run belongs to its result only
+        report_late(doc, coarse)
+        say(f"  {coarse}" if doc.diagnostics[-1].acknowledged is None else f"  {coarse.code}: accepted")
     kernel = dict(parameter=parameter, values=values, wavelength=kp["wavelength"], neff=np.array(neffs),
                   fields=fields, vector_fields=vector_fields, tracking=tracking, open_boundary=open_diagnostics,
                   postprocessing=None if postprocessing is None else mode_postprocessing.stack_points(postprocessing),
