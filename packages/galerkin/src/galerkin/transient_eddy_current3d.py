@@ -702,7 +702,7 @@ def _solve(mesh, *, time, electrical_conductivity, relative_permeability, flux_w
     Ic = np.zeros((S_steps, m))
     Vc = np.zeros((S_steps, m))
     schedule = _steps(t, dt, scheme, start)
-    stepper = None
+    stepper = magnitude = None
     if hx:
         from . import _transient_eddy3d_iterative as _hx
         stepper = _hx.Stepper(space, gauge, K, M, Md, bw, res, cc, kv, conducting, wall_nodes, INJECT)
@@ -717,7 +717,7 @@ def _solve(mesh, *, time, electrical_conductivity, relative_permeability, flux_w
                 hx_c = c
         else:
             if material is None and c not in lus:
-                S = lu = system = None    # drop this loop's reference to the previous factorization first
+                S = lu = system = magnitude = None    # drop this loop's reference to the previous factorization first
             S, lu, system = factor(c) if material is None else ((K + c * INJECT["mass"] * M).tocsr(), None, None)
         hist = w1 * a[k - 1] + (w2 * a[k - 2] if k >= 2 and w2 else 0.0)
         x = np.zeros(E)
@@ -777,6 +777,10 @@ def _solve(mesh, *, time, electrical_conductivity, relative_permeability, flux_w
                 return _mesh_holes3d.checked(system, sol, rhs)
 
             sol = _conductor_gradients.settled(rhs, system, lu.solve, held, gradient_part.clean, checked, len(cot))
+            if cc or kv:
+                if magnitude is None:
+                    magnitude = abs(system)
+                sol = _conductor_gradients.refined(system, magnitude, sol, rhs, lu.solve, held, len(cot))
             x[cot], V[k, cc] = sol[:len(cot)], sol[ports]
             if kv:
                 Ic[k, kv] = sol[len(cot) + len(cc):]
