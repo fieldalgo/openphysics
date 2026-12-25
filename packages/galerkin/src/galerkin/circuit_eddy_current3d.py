@@ -270,9 +270,13 @@ def _hold_common_voltage(system, ways, coils):
         potentials, shift = np.zeros(system.size), shifts @ combination
         potentials[:nodes] = free[:nodes] @ combination
         voltage = sum(s*system.incidence[name] for s, name in zip(shift, field))
-        node = int(np.argmax(np.where(np.abs(potentials[:nodes]) > 0.1*np.max(np.abs(potentials)), best, -1.0)))
-        system.held[node, node] += best[node] or 1.0
         system.common.append((potentials/float(voltage @ potentials), voltage))
+    left = [potentials[:nodes] for potentials, _ in system.common]
+    while left:                                                                 # a node for each, 0 in those that are left
+        one = left.pop()
+        node = int(np.argmax(np.where(np.abs(one) > 0.1*np.max(np.abs(one)), best, -1.0)))
+        system.held[node, node] += best[node] or 1.0
+        left = [other - other[node]/one[node]*one for other in left]
 
 
 # -- inputs --------------------------------------------------------------------------------------------------------
