@@ -159,3 +159,13 @@ test('one face is "this face"',()=>{
  assert.equal(F.flatSizeText.count(1.4,1).en,'Count the tetrahedra with 1.4 mm on the face at this place');
  assert.ok(F.flatSizeText.done(1.4,1).en.startsWith('Set 1.4 mm on 1 face. Mesh and run again'));
 });
+
+test('over the limit on one face: "this face", and the run\'s size instead of fewer faces',()=>{
+ // one face cannot be narrowed to fewer; the run's own size is what lowers the count there
+ const one=F.flatSizeText.over([1.4],600000,1);
+ assert.equal(one.en,'At 1.4 mm on this face the count passes the limit of 600,000: no size is set. A larger mesh size for the run lowers the count.');
+ assert.equal(one.ko,'이 면에 1.4 mm에서 셈이 한도 600,000개를 넘습니다: 크기를 설정하지 않았습니다. 실행의 메시 크기를 키우면 셈이 줄어듭니다.');
+ const two=F.flatSizeText.over([0.32,1.3],600000,3);
+ assert.equal(two.en,'At 0.32 mm and at 1.3 mm on these faces the count passes the limit of 600,000: no size is set. A finer size on fewer faces, set in Conditions, may fit.');
+ assert.match(two.ko,/^이 면들에 0\.32 mm와 1\.3 mm 모두에서 .* 더 적은 면에 더 작은 크기를 조건에서 주면 맞을 수 있습니다\.$/);
+});
