@@ -683,6 +683,11 @@ def _shifted_load_factors(stiffness, other, count):
     return factor, x, float(reverse)
 
 
+def factors_below(model, geometric, factor):
+    """How many positive load factors lie below ``factor``, or None when the pivots cannot be trusted."""
+    return _count_below(-reduced(model, geometric), reduced(model, model.stiffness), 0.999 * factor, 1.001 * factor)
+
+
 def lowest_load_factors(model, geometric, count):
     """(ascending positive factors, unknowns (count, dofs), residuals, the reversed factor).
 

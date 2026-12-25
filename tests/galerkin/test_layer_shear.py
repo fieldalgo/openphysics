@@ -5,11 +5,11 @@ import numpy as np
 import pytest
 
 from galerkin import _laminate_common
-from galerkin.kernels import layer_shear_effect
+from galerkin.kernels import buckles_below, layer_shear_effect
 from galerkin.laminated_plate import (IsotropicPly, OrthotropicPly, equilibrium_shear_stiffness, laminate_stiffness,
                                       solve_laminated_plate)
 from galerkin.mesh import Mesh, parametric_shell_mesh
-from galerkin.plate_shell_buckling import solve_laminated_plate_buckling
+from galerkin.plate_shell_buckling import solve_laminated_plate_buckling, solve_laminated_shell_buckling
 from galerkin.plate_shell_modes import solve_laminated_plate_modes
 from galerkin.shell import solve_laminated_shell
 
@@ -137,3 +137,16 @@ def test_a_core_too_soft_for_the_theory():
     assert layer_shear_effect(flat(), solved, {**kw, "shear_correction_factor": None})[0].beyond > 0.05
     one = dict(kw, layers=[IsotropicPly(thickness=0.2, youngs_modulus=70e9, poisson_ratio=0.3)])
     assert layer_shear_effect(flat(), solve_laminated_plate(flat(), **one), one)[0].beyond < 0.01
+
+
+@pytest.mark.parametrize("shell", [False, True])
+def test_a_load_is_known_to_lie_below_without_solving_for_it(shell):
+    mesh, layers = surface() if shell else flat(), panel(7e6)
+    kw = dict(layers=layers, shear_correction_factor=None)
+    if shell:
+        kw.update(material_axis=(1.0, 0.0, 0.0), membrane_force_per_width=np.diag([-1.0, 0.0, 0.0]),
+                  held=dict.fromkeys(SIDES, ("ux", "uy", "uz")))
+    else:
+        kw.update(membrane_force_per_width=(-1.0, 0.0, 0.0), supports=dict.fromkeys(SIDES, "simply_supported"))
+    load = (solve_laminated_shell_buckling if shell else solve_laminated_plate_buckling)(mesh, **kw).load_factor[0]
+    assert [buckles_below(mesh, {**kw, "mode_count": 3}, part * load) for part in (0.5, 0.98, 1.02, 3.0)] == [False, False, True, True]
