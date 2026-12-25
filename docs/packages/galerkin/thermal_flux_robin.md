@@ -269,6 +269,9 @@ causes and the advice, and ends with the finding above.
   finding: `W-CONVECTION-CORNER` on that tag, `W-TRANSIENT-OVERSHOOT` on a transient document. Where they disagree on
   the stored cases, the heat warning was right on all 4 judged held-out cases and the corner check on none, so a
   silent corner check does not stand in for it.
+  `W-TRANSIENT-OVERSHOOT` speaks above 1 % of the run's span, this warning above 1e-4: on a transient document with
+  a smaller excursion the reader gets `W-HEAT-BOUNDS` alone, by intent (in a transient a dip far below 1 % goes with
+  nodal errors of 5 to 6 % in the early steps).
 
 **Limits.** The check is not applied (`applied` False, with the reason) with motion, natural convection, enclosure
 radiation, thermal contact, a conductivity model, callbacks or JAX/PyTorch values. E is not defined on P2 or
