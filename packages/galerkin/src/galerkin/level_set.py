@@ -24,6 +24,7 @@ P2 triangle (its vertices and edge midpoints), integrated exactly.
 
 See docs/packages/galerkin/level_set.md. NumPy and SciPy only.
 """
+import warnings
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from types import MappingProxyType
@@ -42,9 +43,11 @@ from .core.checks import readonly_copy, uniform_step
 from .mesh import Mesh
 from ._public import ResultSurface, refuse_text
 
-__all__ = ["LevelSetAdvectionResult", "TwoPhaseFlowResult", "TwoPhaseFlowConvergenceError", "advect_level_set",
+__all__ = ["AreaChangeWarning", "LevelSetAdvectionResult", "TwoPhaseFlowResult", "TwoPhaseFlowConvergenceError", "advect_level_set",
            "redistance_level_set", "solve_two_phase_flow"]
 
+#: a two-phase flow whose inside area changes by more than this part of itself, beside what crosses the boundary, warns
+AREA_CHANGE = 0.01
 _NEWTON_STEPS = 10
 _TOLERANCE = 1e-10
 _THICKNESS = 1.5                  # eps = 1.5 h
@@ -180,6 +183,10 @@ def _flag(value, name):
 
 # -- the P2 level-set space ----------------------------------------------------------------------------------------
 
+class AreaChangeWarning(UserWarning):
+    """The inside phase of solve_two_phase_flow lost or gained more than 1 % of its area by the end of the run."""
+
+
 class _Space:
     """The P2 dofs of a mesh, element arrays, the sub-triangles and the interface geometry of a level set."""
 
@@ -259,6 +266,35 @@ class _Space:
     def segments(self, phi):
         _parent, _tri, seg_parent, seg = self.pieces(phi)
         return self.physical(seg_parent, seg)
+
+
+def _outflow(flow, edges, phi, u):
+    """The inside phase that leaves through the exterior edges, m^2/s: int u . n ds where phi < 0, phi linear on each half of
+    an edge as in the areas, u quadratic along it. ``edges``: the exterior edges' dofs (two ends, midpoint), lengths, normals."""
+    dofs, length, normal = edges
+    un = u[dofs]*normal[:, :1] + u[dofs + flow.n2]*normal[:, 1:]
+    level, total = phi[dofs], 0.0
+
+    def speed(s):
+        return un[:, 0]*(1 - s)*(1 - 2*s) + un[:, 1]*s*(2*s - 1) + 4*un[:, 2]*s*(1 - s)
+    for start, first, last in ((0.0, level[:, 0], level[:, 2]), (0.5, level[:, 2], level[:, 1])):
+        crossed = (first < 0) != (last < 0)
+        zero = start + 0.5*np.where(crossed, first/np.where(crossed, first - last, 1.0), 0.0)
+        a = np.where((first >= 0) & crossed, zero, start)
+        b = np.where(crossed & (first < 0), zero, start + 0.5)
+        inside = (first < 0) | (last < 0)
+        total += float(np.sum(inside*length*(b - a)*(speed(a) + 4*speed(0.5*(a + b)) + speed(b))/6))
+    return total
+
+
+def _warn_area(area, crossed):
+    """Warn when the inside area changed by more than AREA_CHANGE of itself, not counting ``crossed``, what left the domain."""
+    change = (area[-1] + crossed - area[0])/area[0]
+    if abs(change) > AREA_CHANGE:
+        warnings.warn(f"the inside phase has {'lost' if change < 0 else 'gained'} {100*abs(change):.2g} % of its area over the run, not "
+                      "counting what crossed the boundary: redistancing and advection do not keep it exactly. Give "
+                      'area_correction=True, which restores the initial area after each redistancing, or '
+                      'redistancing="interface_preserving", or refine the mesh', AreaChangeWarning, stacklevel=3)
 
 
 def _clip(parent, bary, vals):
@@ -495,6 +531,11 @@ class _TwoPhase(_ns_common.NavierStokes):
 
     # The element integrals below are batched matrix products over the quadrature points (the same sums as the
     # einsum forms of galerkin's Navier–Stokes system, in a faster order).
+    def exterior_edges(self):
+        """The exterior edges' velocity dofs (B, 3) (two ends, midpoint), lengths (B,) and outward normals (B, 2)."""
+        dofs, _values, _points, length, normal = self._edge_basis(self.exterior)
+        return dofs, length, normal
+
     def set_phase(self, rho_q, mu_q):
         self.weights_rho = self.weights*rho_q
         weighted = self.weights_rho[:, :, None]*self.p2_values[None]                      # (T, Q, 6)
@@ -672,7 +713,9 @@ def solve_two_phase_flow(mesh, *, time, initial_level_set, mass_density, dynamic
     newton_jacobian: "exact" (a new Jacobian every Newton solve; the default) or "reused" (one factorization per step
         at the step's first iterate, Newton corrections with it, a fresh factorization if a correction does not reduce
         the residual tenfold); both stop at the same residual within the same 10 solves.
-    Raises TwoPhaseFlowConvergenceError when a step's Newton iteration does not reach 1e-10 in 10 solves.
+    Raises TwoPhaseFlowConvergenceError when a step's Newton iteration does not reach 1e-10 in 10 solves. Warns
+    (AreaChangeWarning) when the inside phase has lost or gained more than 1 % of its area by the end of the run, not
+    counting what crossed the boundary.
     """
     _refuse(time=time, initial_level_set=initial_level_set, mass_density=mass_density,
             dynamic_viscosity=dynamic_viscosity, surface_tension=surface_tension,
@@ -812,6 +855,10 @@ def solve_two_phase_flow(mesh, *, time, initial_level_set, mass_density, dynamic
     centroid = np.array([s[1] for s in stats])
     mean_u = np.array([s[2] for s in stats])
     circ = np.array([s[3] for s in stats])
+    if not correct:                        # the correction holds the initial area, whatever crosses the boundary
+        edges = flow.exterior_edges()
+        rate = np.array([_outflow(flow, edges, phi_, u_) for phi_, u_ in zip(levels, velocities)])
+        _warn_area(area, float(dt*np.sum(0.5*(rate[1:] + rate[:-1]))))
     frozen = readonly_copy
     return TwoPhaseFlowResult(frozen(t), frozen(np.stack([vel[:, :n2], vel[:, n2:]], axis=-1)),
                               frozen(np.array(pressures)), frozen(np.array(levels)), frozen(space.space.edges),
