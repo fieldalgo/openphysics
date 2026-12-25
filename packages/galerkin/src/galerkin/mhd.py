@@ -272,7 +272,7 @@ def _solve(mesh, *, mass_density, dynamic_viscosity, electrical_conductivity, ma
         raise
     if moves_the_flow(p, electric.current(solution[0], solution[2]), field, solution[0], problem.mu):
         warn_layers(layers, stacklevel=3)
-    warn_steady_states(flow, electric, solution, loose, stacklevel=3)
+    warn_steady_states(flow, electric, solution, loose, started=start is not None, stacklevel=3)
     return problem, flow, electric, field, layers, solution
 
 
