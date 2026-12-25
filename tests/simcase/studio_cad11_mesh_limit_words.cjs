@@ -61,3 +61,16 @@ test('unknowns at order 2 follow the same rule: thin walls give the plain senten
  // a reply without the share (an older server) reads as before
  assert.match(K.cadRefusal({code:'CAD_MESH_LIMIT',params:base,path:null},null).en,/changes little/);
 });
+
+test('small features set a count that stopped: the count with them is at least, the target size alone still about',()=>{
+ // a count far past the limit stops early, so its tetrahedra are a lower bound; the volume term is not counted
+ const p={estimate:630402,tetrahedra:630402,volume_tetrahedra:190000,whole:false,h_mm:7.5,curve_tolerance_mm:0.1};
+ const t=say(p);
+ assert.match(t.en,/at the target size alone it would have about 190,000 tetrahedra, with them at least 630,402, so a larger mesh size changes little\./);
+ assert.match(t.ko,/목표 크기만으로는 사면체가 약 190,000개인데 그것들 때문에 적어도 630,402개가 되므로,/);
+ const h=K.countHint(p).held;
+ assert.match(h[0],/with them at least 630,402,/);
+ assert.match(h[1],/그것들 때문에 적어도 630,402개가/);
+ assert.match(K.countHint({...p,whole:true}).held[0],/with them about 630,402,/);
+ assert.match(K.countHint({...p,whole:undefined}).held[1],/그것들 때문에 약 630,402개가/);
+});
