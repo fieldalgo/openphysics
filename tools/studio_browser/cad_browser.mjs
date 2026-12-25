@@ -4192,6 +4192,85 @@ try {
       se);
   }
 
+  // ---- UR: a clean-up that removes conditions' faces (version 16 section 9, batch 14): the refusal names each condition,
+  // a condition left with no face is named and the take-out is not offered, a force says where its total goes; once that
+  // condition is gone, the faces are taken out and the change applied as one Undo step, which Undo takes back ----
+  {
+    let plate = null;
+    try {
+      plate = JSON.parse(execFileSync(process.env.PYTHON ?? 'python3', ['-c', ['import sys, json', 'sys.path[:0] = [".", "../_support"]',
+        'import test_studio_cad_defeature as D', 'doc, n = D.plate()', 'side = "body3/extrude2/sketch1/side/"',
+        'doc["conditions"] = [',
+        ' {"id": "bc90", "kind": "convection", "coefficient": 10, "ambient_kelvin": 300, "unresolved": [], "faces": [side + "left", "body3/fillet18/round/e19", "body3/hole11/sketch10/wall/p10"]},',
+        ' {"id": "bc91", "kind": "fixed_temperature", "kelvin": 320, "unresolved": [], "faces": ["body3/chamfer22/bevel/e23"]},',
+        ' {"id": "bc92", "kind": "force", "fx": 0, "fy": -100, "fz": 0, "unresolved": [], "faces": [side + "right", "body3/hole13/sketch12/wall/p12"]}]',
+        'doc["next_id"] = 100', 'sys.stdout.write(json.dumps(doc))'].join('\n')],
+        {cwd: new URL('../../tests/simcase/', import.meta.url).pathname, encoding: 'utf8'}));
+    } catch (e) { plate = null; }
+    const result = {made: !!plate};
+    for (const lang of plate ? ['en', 'ko'] : []) {
+      const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
+      tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+      tab.on('pageerror', e => errors.push(String(e)));
+      await tab.goto(base + `/workspace?fresh=1&lang=${lang}`); await tab.waitForTimeout(800);
+      await tab.setInputFiles('#session-file', {name: 'plate.json', mimeType: 'application/json',
+        buffer: Buffer.from(JSON.stringify({format: 'openphysics-studio-session', version: 1, application: 'model3d', document: plate}))});
+      await tab.waitForSelector('#cad-prep-kind', {timeout: 120000}).catch(() => {}); await tab.waitForTimeout(1500);
+      const r = result[lang] = {};
+      const faces = () => tab.evaluate(() => document.querySelectorAll('#cad-face-list button[aria-pressed="true"]').length);
+      const count = async id => { await tab.evaluate(id => document.querySelector(`fieldset[data-condition="${id}"] button`)?.click(), id); await tab.waitForTimeout(400); return faces(); };
+      const refused = async () => {
+        await tab.selectOption('#cad-prep-kind', 'defeature').catch(() => {}); await tab.waitForTimeout(500);
+        for (const [k, v] of [['holes', '4'], ['fillets', '1.5'], ['chamfers', '1.5']]) await tab.fill(`#cad-defeature-${k}`, v).catch(() => {});
+        await tab.click('#cad-prep-preview').catch(() => {});
+        await tab.waitForSelector('#cad-preview-bar[data-state=refused], #cad-preview-bar[data-state=shown]', {timeout: 120000}).catch(() => {});
+        return tab.evaluate(() => ({state: document.getElementById('cad-preview-bar')?.dataset.state ?? null, text: document.getElementById('cad-preview-text')?.textContent ?? null,
+          notes: [...document.querySelectorAll('#cad-unresolved-conditions p')].map(p => [p.className, p.textContent]),
+          buttons: [...document.querySelectorAll('#cad-unresolved-conditions button')].map(b => [b.id, b.textContent, b.disabled])})); };
+      r.first = await refused();
+      await tab.click('#cad-unresolved-select').catch(() => {}); await tab.waitForTimeout(600);
+      r.selected = await faces();
+      if (lang === 'en') {
+        // the fixed temperature on the chamfer deleted, the faces are taken out and the clean-up applied in one step
+        await tab.click('#cad-preview-cancel').catch(() => {});
+        await tab.click('fieldset[data-condition="bc91"] button[data-delete-condition="bc91"]').catch(() => {});
+        await tab.waitForFunction(() => !document.querySelector('fieldset[data-condition="bc91"]'), null, {timeout: 60000}).catch(() => {});
+        await tab.waitForTimeout(1500);
+        r.second = await refused();
+        r.before = {bc90: await count('bc90'), bc92: await count('bc92')};
+        await tab.click('#cad-unresolved-apply').catch(() => {});
+        await tab.waitForFunction(() => !document.getElementById('cad-preview-bar') && document.getElementById('mp-messages')?.dataset.m3State === 'checked', null, {timeout: 120000}).catch(() => {});
+        await tab.waitForTimeout(1500);
+        r.applied = {status: await tab.evaluate(() => document.getElementById('file-status')?.textContent ?? ''), undo: await tab.getAttribute('#undo-edit', 'title').catch(() => null),
+          tree: await tab.evaluate(() => [...document.querySelectorAll('#cad-feature-tree li[data-kind="defeature"]')].length), bc90: await count('bc90'), bc92: await count('bc92')};
+        await tab.click('#undo-edit').catch(() => {});
+        await tab.waitForFunction(() => document.getElementById('mp-messages')?.dataset.m3State === 'checked', null, {timeout: 120000}).catch(() => {});
+        await tab.waitForTimeout(1500);
+        r.undone = {tree: await tab.evaluate(() => [...document.querySelectorAll('#cad-feature-tree li[data-kind="defeature"]')].length), bc90: await count('bc90'), bc92: await count('bc92')};
+      }
+      await tab.close();
+    }
+    const en = result.en ?? {}, ko = result.ko ?? {};
+    const notes = x => (x?.notes ?? []).map(n => n[0]).join(' ');
+    check('UR a clean-up that removes conditions\' faces names them; a condition left empty blocks the take-out; a force says where its total goes; the take-out applies in one Undo step, in English and Korean',
+      result.made && en.first?.state === 'refused'
+      && en.first.text === 'This change removes 4 faces that conditions use: 2 of convection (bc90), 1 of fixed temperature (bc91), 1 of force (bc92). Change it so that these faces stay, or take them out of the conditions first.'
+      && notes(en.first) === 'cad-unresolved-empty cad-unresolved-total'
+      && en.first.notes[0][1] === 'They cannot be taken out: bc91 would have no face left. Delete it or give it other faces first, or change the edit so that the faces stay.'
+      && en.first.notes[1][1] === 'bc92 is a force, a total over its faces: taken out, its whole total falls on its remaining 1 face.'
+      && JSON.stringify(en.first.buttons) === JSON.stringify([['cad-unresolved-select', 'Select these faces', false], ['cad-unresolved-apply', 'Take them out of the conditions and apply', true]])
+      && en.selected === 4 && ko.selected === 4
+      && ko.first?.text === '이 변경은 조건이 쓰는 면 4개를 없앱니다: 대류(bc90) 2개, 고정 온도(bc91) 1개, 힘(bc92) 1개. 이 면들이 남도록 변경을 바꾸거나, 먼저 조건에서 빼세요.'
+      && ko.first.notes[0][1] === '면을 뺄 수 없습니다: bc91에 남는 면이 없게 됩니다. 먼저 지우거나 다른 면을 주거나, 면이 남도록 편집을 바꾸세요.'
+      && ko.first.notes[1][1] === 'bc92은(는) 면 전체에 걸리는 합력이므로, 면을 빼면 그 합력 전부가 남은 면 1개에 걸립니다.'
+      && JSON.stringify(ko.first.buttons.map(b => b[1])) === JSON.stringify(['이 면들 고르기', '조건에서 빼고 적용'])
+      && en.second?.state === 'refused' && notes(en.second) === 'cad-unresolved-total' && en.second.buttons?.[1]?.[2] === false
+      && en.before?.bc90 === 3 && en.before.bc92 === 2
+      && /^Add small-feature removal, taking 3 faces out of conditions: done\.$/.test(en.applied?.status ?? '') && en.applied.undo === 'Undo: Add small-feature removal, taking 3 faces out of conditions'
+      && en.applied.tree === 1 && en.applied.bc90 === 1 && en.applied.bc92 === 1
+      && en.undone?.tree === 0 && en.undone.bc90 === 3 && en.undone.bc92 === 2, result);
+  }
+
   // ---- L: Korean from data-cad-ko ----
   await page.evaluate(() => document.querySelector('#v5-check')?.remove());
   await page.selectOption('select:has(option[value="ko"])', 'ko').catch(() => {});
