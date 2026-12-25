@@ -1196,6 +1196,11 @@ class UndeclaredOverlap:
         references = self._references(x)
         floor = min((DEPTH*float(np.min(r)) for r in references if len(r)), default=np.inf)
         found = self._all(x, formed, references)
+        # a node's starting depth is its allowance only until it leaves the other body (from the review)
+        if self.start:
+            held = set() if formed is None else set(formed.tolist())
+            for key in [key for key in self.start if key not in found and key[1]*self.n + key[0] not in held]:
+                del self.start[key]
         out, margin = [], floor
         for (k, b), (d, lim) in found.items():
             grown = d - self.start.get((k, b), 0.0)
@@ -1207,5 +1212,8 @@ class UndeclaredOverlap:
                 out.append((k, b, d, lim))
             else:
                 margin = min(margin, lim - grown)
+                if self.start.get((k, b), 0.0) > 0.0:
+                    # it keeps its allowance only while inside: it cannot leave before moving its depth
+                    margin = min(margin, d)
         self._last = (x.copy(), margin, formed)
         return out
