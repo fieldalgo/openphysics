@@ -1696,6 +1696,8 @@ def record(run_id, model, study, built, solved, solid, meshes=None):
         out["stiff_cells"] = solved["stiff_cells"]       # cad_document_v16.md section 20, order 1 only
     if "flat_maxima" in solved:
         out["flat_maxima"] = solved["flat_maxima"]       # section 22
+    if "held_edge_maxima" in solved:
+        out["held_edge_maxima"] = solved["held_edge_maxima"]     # section 26
     if meshes:
         out["transfers"] = solved.get("transfers", [])
     out.update(values=solved["values"], maps="kept", field=solved["field"], surface=surface)
