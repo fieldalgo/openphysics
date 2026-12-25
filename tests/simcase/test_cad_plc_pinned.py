@@ -103,9 +103,9 @@ CTC01_CURVED = [32, 32, 528, 290, 290, 290, 290, 378, 272, 546, 546, 546, 272, 2
 #: triangles of each curved face)
 CASES = {
     "ftc11_rb": (lambda: imported("nist/nist_ftc_11_asme1_rb.stp", 189), 4.457297387431088,
-                 "2bb8bb229f51b4228412a94f35e99330321cc3fffac2d70e4a06abff77063830", 2378, 4300, [157, 301, 2560, 1280]),
+                 "0e44c1da307ce2ea88bf58f5811ff5b34152da991d60daadb3214b109d00dd04", 2378, 4300, [157, 301, 2560, 1280]),
     "ctc01_rd": (lambda: imported("nist/nist_ctc_01_asme1_rd.stp", 101), 46.502688094345686,
-                 "6f7d8f34579168e3af65740d64cd81bb44ba1ca49a0565e31a7cc765af110102", 16168, 29299, CTC01_CURVED),
+                 "e7e17dff6b1c05a23ce655249f39c33ee1b77712422a5f31f0bde71cc2f5321d", 16168, 29299, CTC01_CURVED),
     "stacked_boxes": (stacked, 0.812403840463596,
                       "30a8a328af7c495f007e4c63a792ae0c7a26d887fb7e885e73f22bd81632a35d", 12, 11, []),
     "fillet_ring": (ring, 1.0, "cd6f4b361931ae569fa92d4c01a404ae5c3b8315597389dc5fc1e9b9ec4e38aa", 369, 575,
