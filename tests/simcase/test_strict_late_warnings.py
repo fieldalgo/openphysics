@@ -547,6 +547,8 @@ def test_every_engine_warning_class_a_run_can_reach_is_mapped():
         "LargeStaticDeformationWarning": "the kind gives it its own code, W-LARGE-STATIC-DEFORMATION",
         "LinearCrackElementsWarning": "mechanics.crack3d always solves on ten-node tetrahedra",
         "LinearTetrahedraLockingWarning": "the kind gives it its own code, W-P1-LOCKING",
+        "LithiumIonInputWarning": "lithium-ion cells: no document type",
+        "VoltageStepWarning": "as LithiumIonInputWarning",
         "LoadResolutionWarning": "transient species documents: W-ENGINE",
         "MhdFactorizationWarning": "the kind gives it its own code",
         "MhdLayerWarning": "the kind gives it its own codes, W-MHD-HARTMANN-LAYER and W-MHD-SIDE-LAYER",
