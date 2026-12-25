@@ -44,7 +44,7 @@ ROOT = HERE.parents[1]
 sys.path.insert(0, str(HERE))
 
 from simcase import Document, run  # noqa: E402
-from simcase.studio import app, physics2d_runs, physics2d_semiconductor as A  # noqa: E402
+from simcase.studio import app, physics2d_child, physics2d_runs, physics2d_semiconductor as A  # noqa: E402
 
 RUNNER = HERE / "studio_physics2d_semiconductor_runner.mjs"
 STATIC = Path(A.__file__).parent / "static"
@@ -599,7 +599,7 @@ def test_l_the_record_bound_and_its_estimate(client, monkeypatch):
     doc.validate()
     meshed = A.mesh(doc)
     assert A.bound(doc, meshed) is None
-    monkeypatch.setattr(physics2d_runs, "RECORD_BYTES", estimate - 1)
+    monkeypatch.setattr(physics2d_child, "RECORD_BYTES", estimate - 1)
     refusal = A.bound(doc, meshed)
     assert refusal["code"] == "E-MESH-COUNT" and refusal["path"] == "physics.mos.contacts"
     assert refusal["detail"].endswith("(fewer bias points or a coarser element_size); the document still runs in full "

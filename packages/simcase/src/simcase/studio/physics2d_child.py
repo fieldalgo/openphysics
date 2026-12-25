@@ -1,0 +1,69 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""The child process of a 2D physics run (``physics2d_runs``), without the web stack: a spawned process imports this module
+before anything else, once for every run."""
+from __future__ import annotations
+
+import base64
+import copy
+import importlib
+import time
+import traceback
+
+import numpy as np
+
+from meshine import MeshSizeLimitError
+from simcase import DocumentError
+
+from . import run_warnings
+
+TRACEBACK_CHARS = 8000       # the end of a child's traceback the server logs
+RECORD_BYTES = 8_000_000
+
+
+def b64(array, dtype) -> str:
+    return base64.b64encode(np.ascontiguousarray(np.asarray(array), dtype=np.dtype(dtype).newbyteorder("<"))
+                            .tobytes()).decode("ascii")
+
+
+def child(module, doc, conn) -> None:
+    """In a spawn child: read, mesh, the bound, solve, the record; one message on ``conn``. ``module`` is the
+    adapter's module path (the child imports it; an adapter added to ``ADAPTERS`` at run time is found too)."""
+    try:
+        start = time.monotonic()
+        a = importlib.import_module(module)
+        document = a.read(copy.deepcopy(doc))
+        meshed = a.mesh(document)
+        count = a.triangles(meshed)
+        if count > a.MAX_TRIANGLES:
+            conn.send(("refused", {"detail": f"the mesh has {count} triangles; Studio's 2D page solves at most "
+                                             f"{a.MAX_TRIANGLES} (a larger mesh.element_size, or run the document with "
+                                             "simcase)", "code": "E-MESH-COUNT", "path": "mesh.element_size"}))
+            return
+        if hasattr(a, "bound"):           # an adapter's own bound before the solve (a transient record's size)
+            refusal = a.bound(document, meshed)
+            if refusal:
+                conn.send(("refused", refusal))
+                return
+        conn.send(("meshed", {"triangles": count}))
+        result = a.solve(document, meshed)
+        record = run_warnings.add(a.record(result), run_warnings.of(result, document))
+        if hasattr(a, "digests"):        # SHA-256 of the solve's full-precision arrays (the record stores float32)
+            record["result_sha256"] = a.digests(result)
+        conn.send(("done", {"record": record, "seconds": time.monotonic() - start}))
+    except DocumentError as exc:
+        body = {"detail": str(exc), "code": getattr(exc, "code", None), "path": getattr(exc, "path", None)}
+        extra = getattr(exc, "studio", None)       # an adapter's own words on the refusal (a sweep that stopped)
+        if isinstance(extra, dict):
+            body.update({k: v for k, v in extra.items() if k not in body})
+        conn.send(("refused", body))
+    except MeshSizeLimitError as exc:  # the mesher's own cap on points, before the triangle bound is reached
+        conn.send(("refused", {"detail": f"meshing stopped at the mesher's limit ({exc}); Studio's 2D page solves at "
+                                         f"most {a.MAX_TRIANGLES} triangles: a larger mesh.element_size",
+                               "code": "E-MESH-COUNT", "path": "mesh.element_size"}))
+    except Exception as exc:          # noqa: BLE001 - Studio's policy: a fixed message, the type kept, the traceback logged
+        conn.send(("failed", {"detail": "The run failed unexpectedly; see the server log.", "code": None,
+                              "path": None, "type": type(exc).__name__, "message": str(exc)[:500],
+                              "traceback": traceback.format_exc()[-TRACEBACK_CHARS:]}))
+    finally:
+        conn.close()

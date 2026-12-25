@@ -49,7 +49,7 @@ import simcase
 from simcase import Document, DocumentError
 
 from .physics2d_porous import kept_instants
-from .physics2d_runs import b64
+from .physics2d_child import b64
 
 ID = "semiconductor2d"
 TITLE = "Semiconductor (drift–diffusion)"
@@ -155,7 +155,7 @@ def _ends(words) -> str:
 
 def bound(document, meshed):
     """The grid's nodes, the sweep's node-steps and the record's size, refused before the solve."""
-    from .physics2d_runs import RECORD_BYTES
+    from .physics2d_child import RECORD_BYTES
     name, _e = _entry(document)
     nodes = int(len(meshed[0].nodes))
     if nodes > MAX_NODES:
