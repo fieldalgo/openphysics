@@ -36,7 +36,8 @@ from scipy.sparse import issparse
 from scipy.sparse.linalg import splu
 
 from .mesh import Mesh
-from ._heat_balance import balance_accepted
+from ._heat_balance import BALANCE_TOLERANCE, balance_accepted
+from ._phase_change_regions import balance_kept as _shared_balance_kept
 from .materials import is_per_region, region_index, region_property
 from .core import forms, kernels
 from .core import solve as core_solve
@@ -74,6 +75,19 @@ class TransientHeatStepError(ValueError):
             f"transient heat failed at time index {self.time_index}, "
             f"time={self.time!r}")
 
+
+def _refinement_rank(score, free_score):
+    """The rank of a refinement candidate, smaller is better: its score, then its free residual. Near an ambient a
+    first solve with a uniform error and its refinement can both score 1; the free residual then decides."""
+    return (float(score), float(free_score))
+
+
+def _balance_kept(imbalance, throughput, nodal_scale_sum, convective_level):
+    """A component's heat balance holds: the heat solves' rule (galerkin._heat_balance.balance_accepted), or an
+    imbalance within the rounding of the convection term's own summands, the phase-change solves' shared rule
+    (galerkin._phase_change_regions.balance_kept)."""
+    return _shared_balance_kept(imbalance, throughput, nodal_scale_sum, convective_level, BALANCE_TOLERANCE,
+                                accepted=balance_accepted)
 
 def _scalar(value, name, positive=False):
     a = real_array(value, name)
@@ -955,8 +969,11 @@ def solve_transient_heat_outward(mesh, *, conductivity, volumetric_heat_capacity
             # correction zero. Do not stop on the wide original K|u| scale.
             # Retain the best physical residual of six fixed evaluations;
             # no exact-scenario substitution or mean overwrite is used.
+            # Candidates are ranked by their score, then by their free residual: near an ambient the throughput is
+            # itself rounding, a refined state and the first solve can both score 1, and the tie went to the first
+            # solve (an uniform error of cond x eps x |u|, 7e-12 K on a steel square at its ambient).
             best = current.copy()
-            best_score = np.inf
+            best_score = _refinement_rank(np.inf, np.inf)
             for refinement in range(6):
                 trial_rate = (current-previous)/step
                 trial_storage = mass@trial_rate
@@ -972,7 +989,8 @@ def solve_transient_heat_outward(mesh, *, conductivity, volumetric_heat_capacity
                 _finite(trial_rate, trial_storage, trial_spatial, trial_residual)
                 _finite(physical_terms)
                 physical_scale = max(float(np.max(physical_terms)), np.finfo(float).tiny)
-                score = float(np.max(abs(trial_residual[free])))/physical_scale
+                free_score = float(np.max(abs(trial_residual[free])))/physical_scale
+                score = free_score
                 for component in range(count):
                     selected = labels == component
                     trial_reaction = np.zeros(n)
@@ -988,8 +1006,8 @@ def solve_transient_heat_outward(mesh, *, conductivity, volumetric_heat_capacity
                     _finite(balance, balance_scale)
                     score = max(score, abs(balance)/balance_scale)
                 _finite(score)
-                if score < best_score:
-                    best_score = score
+                if _refinement_rank(score, free_score) < best_score:
+                    best_score = _refinement_rank(score, free_score)
                     best = current.copy()
                 if refinement != 5:
                     correction = factor.solve(-trial_residual[free])
@@ -1036,8 +1054,10 @@ def solve_transient_heat_outward(mesh, *, conductivity, volumetric_heat_capacity
                 balance += np.sum(radiative[selected])
                 balance_scale += float(np.sum(radiative_scale[selected]))
             _finite(balance, balance_scale)
-            # 1e-10 of the throughput plus the rounding floor of the sum (galerkin._heat_balance)
-            if not balance_accepted(balance, balance_scale, float(np.sum(balance_terms[selected]))):
+            # 1e-10 of the throughput plus the rounding floor of the sum, or the rounding of the convection term's own
+            # summands, which a body relaxed to its ambient leaves however small its rates (galerkin._heat_balance)
+            level = float(np.sum(extra[selected])) if natural else 0.0
+            if not _balance_kept(balance, balance_scale, float(np.sum(balance_terms[selected])), level):
                 raise ValueError("transient solve failed component heat balance tolerance")
         if radiating is not None:
             radiative_history[len(newton_history)] = radiative
