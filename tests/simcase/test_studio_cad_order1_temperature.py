@@ -53,6 +53,56 @@ def test_the_run_holds_what_the_watchdog_reads():
         assert 0 < decide.outcome["held_mb"] <= reading + 64
 
 
+CONVERGING = list(np.logspace(12, 2, 300))     # foreseen well within half the limit: today's question goes on
+#: a count over the work budget (74,000 multiplications per matrix entry), within the memory
+COSTLY = dict(PLATE3, multiplications=80_000.0 * PLATE3["matrix_entries"])
+
+
+def test_a_coupled_loop_is_asked_at_its_first_iteration_and_factors_wherever_it_fits(monkeypatch):
+    """cad_document_v16.md section 25, "A coupled loop": the loop's question, on the run's one count, answers to
+    factor whenever the counted factorization fits beside what the run holds, an iteration foreseen to converge and a
+    count over the work budget included; today's question on the same elements still goes on for both."""
+    plate, held = _box(0.2, 60, 3)
+    monkeypatch.setattr(cad_fill, "run_referee", lambda *a, **k: PLATE3)
+    at, decide = cad_fill.order1_pause(plate.nodes, plate.tets, held, limit_mb=8192, resident_mb=lambda: 1000.0)
+    loop_at, loop = decide.loop
+    assert (at, loop_at) == (cad_fill.PAUSE_AT, 1)
+    assert decide(CONVERGING, 1.0) is False
+    assert loop([1e12], 1.0) is True and decide.outcome["factor_mb"] == pytest.approx(cad_fill.ENTRY_MB * PLATE3["entries"])
+    monkeypatch.setattr(cad_fill, "run_referee", lambda *a, **k: COSTLY)
+    at, decide = cad_fill.order1_pause(plate.nodes, plate.tets, held, limit_mb=8192, resident_mb=lambda: 1000.0)
+    assert decide(STALLING, 1.0) is False and decide.loop[1]([1e12], 1.0) is True
+
+
+@pytest.mark.parametrize("held_mb", [7794.7, None])
+def test_a_coupled_loop_whose_factorization_does_not_fit_goes_on(monkeypatch, held_mb):
+    plate, held = _box(0.2, 60, 3)
+    monkeypatch.setattr(cad_fill, "run_referee", lambda *a, **k: PLATE3)
+    at, decide = cad_fill.order1_pause(plate.nodes, plate.tets, held, limit_mb=8192, resident_mb=lambda: held_mb)
+    assert decide.loop[1]([1e12], 1.0) is False
+    monkeypatch.setattr(cad_fill, "run_referee", lambda *a, **k: dict(capped="watchdog"))
+    at, decide = cad_fill.order1_pause(plate.nodes, plate.tets, held, limit_mb=8192, resident_mb=lambda: 1000.0)
+    assert decide.loop[1]([1e12], 1.0) is False
+
+
+def test_a_loop_operator_asked_the_loops_question_factors_a_converging_system_once():
+    """The plate at Poisson ratio 0.3 converges by iterating; asked the loop's question its first solve factors at
+    iteration 1 and later solves use that factorization, within the iteration's tolerance of today's answers."""
+    plate, held = _box(0.2, 60, 3)
+    asked = []
+    loop = (1, lambda n, t: asked.append(len(n)) or True)
+    today = LinearElastic3D(plate, held, 2e11, 0.3)
+    operator = LinearElastic3D(plate, held, 2e11, 0.3, first_pause=loop, reuse_factorization=True)
+    for rise in (1.0, 2.0):
+        T = 300.0 + rise * (_warm(plate) - 300.0)
+        expected, _ = today.solve(T, 300.0, 1.2e-5)
+        got, _ = operator.solve(T, 300.0, 1.2e-5)
+        assert not expected.solver_path["factorized"] and got.solver_path["factorized"]
+        scale = np.abs(expected.displacement).max()
+        assert np.abs(got.displacement - expected.displacement).max() <= 1e-8 * scale
+    assert asked == [1]
+
+
 def _warm(mesh):
     return 300.0 + 40.0 * mesh.nodes[:, 2] / 0.01 + 15.0 * mesh.nodes[:, 0] / 0.2
 
