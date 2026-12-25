@@ -480,31 +480,83 @@ def one_across(geometry, owner):
 
 
 def lacking_volume(geometry, owner, volume):
-    """(B,) the part of each body's ``volume`` (B,) that its flat triangles leave out (negative where they add to it) if edges
-    turning by less than 50 degrees draw a smooth surface; ``owner`` (T,) the body of each triangle.
+    """(B,) the part of each body's ``volume`` (B,) that its flat faces leave out (negative where they add to it) if edges
+    turning by less than 55 degrees draw a smooth surface; ``owner`` (T,) the body of each triangle.
 
-    The normals of the triangles about a node that such edges join are averaged with their angles. Between two of these nodal
-    normals the smooth surface stands (n_b - n_a) . (b - a) / 8 above the middle of the edge."""
+    Triangles that meet at less than one degree are one face, so that splitting them changes nothing. Over a face the smooth surface
+    stands h = c - x.K x/2 high: at the middle of every edge that it rounds its slope is the tangent of half the turn, outwards, which
+    gives K by least squares (nothing across a pair of sharp edges), and h is zero on average at the ends of those edges."""
     g, t = geometry, geometry.triangles
     count = len(t)
     pairs = np.sort(np.concatenate([t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]]), axis=1)
     order = np.lexsort((pairs[:, 1], pairs[:, 0])).reshape(-1, 2)                  # closed: two triangles to an edge
     side = np.tile(np.arange(count), 3)[order]
-    smooth = np.sum(g.normal[side[:, 0]] * g.normal[side[:, 1]], axis=1) > np.cos(np.radians(50.0))
-    first, second = side[smooth].T
-    ends = pairs[order[smooth, 0]]
-    links = [[3 * f + np.argmax(t[f] == ends[:, [n]], axis=1) for f in (first, second)] for n in (0, 1)]
-    rows, cols = (np.concatenate([link[n] for link in links]) for n in (0, 1))
-    group = connected_components(sp.coo_matrix((np.ones(len(rows)), (rows, cols)), shape=(3 * count, 3 * count)),
-                                 directed=False)[1]
-    along = np.roll(g.corners, -1, axis=1) - g.corners                             # from each corner to the next
-    length = np.sqrt(np.sum(along ** 2, axis=2))
-    cosine = -np.sum(along * np.roll(along, 1, axis=1), axis=2) / (length * np.roll(length, 1, axis=1))
-    weighted = np.arccos(np.clip(cosine, -1.0, 1.0))[:, :, None] * g.normal[:, None, :]
-    normal = np.stack([np.bincount(group, weighted[:, :, c].ravel()) for c in range(3)], axis=1)
-    normal = (normal / np.maximum(np.sqrt(np.sum(normal ** 2, axis=1)), 1e-300)[:, None])[group].reshape(-1, 3, 3)
-    height = np.sum((np.roll(normal, -1, axis=1) - normal) * along, axis=(1, 2)) / 8.0
-    return np.bincount(owner, g.area * height / 3.0) / volume
+    cosine = np.sum(g.normal[side[:, 0]] * g.normal[side[:, 1]], axis=1)
+    flat = cosine > np.cos(np.radians(1.0))
+    faces, face = connected_components(sp.coo_matrix((np.ones(np.count_nonzero(flat)), side[flat].T), shape=(count, count)),
+                                       directed=False)
+    round_ = ~flat & (cosine > np.cos(np.radians(55.0))) & (face[side[:, 0]] != face[side[:, 1]])
+    if not np.any(round_):
+        return np.zeros(len(volume))
+
+    def gathered(values, index):
+        return np.stack([np.bincount(index, v, minlength=faces) for v in values.reshape(len(values), -1).T], axis=1)
+    normal = gathered(g.area[:, None] * g.normal, face)
+    area = np.bincount(face, g.area, minlength=faces)
+    normal /= np.sqrt(np.sum(normal ** 2, axis=1))[:, None]
+    helper = np.eye(3)[np.argmin(np.abs(normal), axis=1)]
+    first = np.cross(normal, helper)
+    first /= np.sqrt(np.sum(first ** 2, axis=1))[:, None]
+    basis = np.stack([first, np.cross(normal, first)], axis=1)                     # (faces, 2, 3)
+    # each whole line on which two faces meet at a rounded turn, as either of the two sees it, however it is split: where it is, how
+    # long, and the slope of the smooth surface there
+    one, other = side[round_].T
+    ends = g.nodes[pairs[order[round_, 0]]]
+    along = ends[:, 1] - ends[:, 0]
+    part = np.sqrt(np.sum(along ** 2, axis=1))
+    low, high = np.sort(face[side[round_]], axis=1).T
+    _, line = np.unique(low.astype(np.int64) * faces + high, return_inverse=True)
+    lines = int(line.max()) + 1
+    length = np.bincount(line, part, minlength=lines)
+    middle = np.stack([np.bincount(line, part * v, minlength=lines) for v in ends.mean(axis=1).T], axis=1) / length[:, None]
+    some = np.zeros(lines, dtype=np.int64)
+    some[line] = np.arange(len(line))                                              # one of its edges tells the direction
+    along = along[some] / part[some, None]
+    own = np.concatenate([one[some], other[some]])
+    opposite = np.concatenate([other[some], one[some]])
+    along, middle, length = np.tile(along, (2, 1)), np.tile(middle, (2, 1)), np.tile(length, 2)
+    ends = np.stack([middle - 0.5 * length[:, None] * along, middle + 0.5 * length[:, None] * along], axis=1)
+    outward = np.cross(along, g.normal[own])
+    outward *= np.sign(np.sum(outward * (np.tile(g.nodes[pairs[order[round_, 0]]][some, 0], (2, 1)) - g.corners[own].mean(axis=1)), axis=1))[:, None]
+    turn = np.arccos(np.clip(np.sum(g.normal[own] * g.normal[opposite], axis=1), -1.0, 1.0))
+    turn *= np.sign(np.sum(outward * g.normal[opposite], axis=1))                  # positive over a ridge
+    f = face[own]
+    total = np.maximum(np.bincount(f, length, minlength=faces), 1e-300)
+    centre = gathered(length[:, None] * middle, f) / total[:, None]
+    size = np.sqrt(area)
+    x = np.einsum("eij,ej->ei", basis[f], middle - centre[f]) / size[f, None]
+    slope = np.einsum("eij,ej->ei", basis[f], outward) * np.tan(turn / 2.0)[:, None]
+    slope -= (gathered(length[:, None] * slope, f) / total[:, None])[f]
+    rows = np.zeros((len(f), 2, 3))                                                # K = [[a, b], [b, c]] times the size
+    rows[:, 0, 0], rows[:, 0, 1], rows[:, 1, 1], rows[:, 1, 2] = x[:, 0], x[:, 1], x[:, 0], x[:, 1]
+    left = gathered(length[:, None, None] * np.einsum("eki,ekj->eij", rows, rows), f).reshape(-1, 3, 3) / total[:, None, None]
+    right = gathered(length[:, None] * np.einsum("eki,ek->ei", rows, slope), f) / total[:, None]
+    a, b, c = np.einsum("fij,fj->fi", np.linalg.pinv(left, rcond=1e-3, hermitian=True), right).T
+    # a face with ridges only does not bend inwards in any direction, nor one with valleys only outwards
+    ridge, valley = (np.bincount(f, sign * turn > 0.0, minlength=faces) > 0 for sign in (1.0, -1.0))
+    value, vector = np.linalg.eigh(np.stack([a, b, b, c], axis=1).reshape(-1, 2, 2))
+    value = np.clip(value, np.where(valley, -np.inf, 0.0)[:, None], np.where(ridge, np.inf, 0.0)[:, None])
+    bend = np.einsum("fik,fk,fjk->fij", vector, value, vector)
+
+    def square(points, index):                                                     # x.K x of points (n, 3)
+        y = np.einsum("nij,nj->ni", basis[index], points - centre[index]) / size[index, None]
+        return np.einsum("ni,nij,nj->n", y, bend[index], y)
+    edge = 0.5 * (square(ends[:, 0], f) + square(ends[:, 1], f))
+    height = np.bincount(f, length * edge, minlength=faces) / total                # twice c
+    middles = 0.5 * (g.corners + np.roll(g.corners, -1, axis=1)).reshape(-1, 3)    # they integrate a quadratic exactly
+    inside = square(middles, np.repeat(face, 3)).reshape(-1, 3).mean(axis=1)
+    lack = 0.5 * size[face] * (height[face] - inside) * g.area
+    return np.bincount(owner, np.where(total[face] > 1e-300, lack, 0.0)) / volume
 
 
 def winding_number(point, corners):

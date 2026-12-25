@@ -42,9 +42,9 @@ THIN_ODD_RATIO = 0.2
 #: sides with one element across, from sharp edge to sharp edge, that make more than this part of a body's surface make the
 #: solver warn
 ACROSS = 0.6
-#: a body whose flat triangles leave out, or add, more than this part of the volume of the round one they draw makes the
-#: solver warn
-LACKING = 0.065
+#: a body whose flat faces leave out, or add, more than this part of the volume of the round one they draw makes the solver warn: where
+#: the body moves, which puts the radiated power off by about twice as much, and where it only scatters a wave
+LACKING, LACKING_SCATTERING = 0.025, 0.035
 #: two bodies closer than this fraction of the longest edge there touch
 _TOUCHING = 1e-12
 
@@ -273,7 +273,7 @@ def _velocity(surface, value):
     return array.astype(complex)
 
 
-def warn_resolution(surface, k, stacklevel=3):
+def warn_resolution(surface, k, moving=True, stacklevel=3):
     geometry = surface.geometry
     longest = float(geometry.longest.max())
     if longest * ELEMENTS_PER_WAVELENGTH > 2.0 * np.pi / k:
@@ -302,13 +302,14 @@ def warn_resolution(surface, k, stacklevel=3):
     across = elements.one_across(geometry, surface.triangle_body)
     if across > ACROSS:
         warnings.warn(f"{across:.0%} of a body's surface is sides with one element across, from sharp edge to sharp edge: the pressure "
-                      "has no node inside them, and the sound can be off by up to a third; split them", stacklevel=stacklevel)
+                      "has no node inside them, and the sound can be off by a third or more; split them", stacklevel=stacklevel)
     lacking = elements.lacking_volume(geometry, surface.triangle_body, surface.body_volume)
     worst = lacking[np.argmax(np.abs(lacking))]
-    if abs(worst) > LACKING:
-        warnings.warn(f"if a body here is round, its flat triangles change its volume by about {-worst:+.0%}, and with it the sound at low "
-                      "frequencies; draw it with more of them. Nothing is wrong if the body itself has these flat faces",
-                      stacklevel=stacklevel)
+    if abs(worst) > (LACKING if moving else LACKING_SCATTERING):
+        effect = "the radiated power at low frequencies by about twice as much" if moving else "the scattered sound at low frequencies by about as much"
+        warnings.warn(f"if a body here is round, its flat faces change its volume by about {-worst:+.1%}, and {effect}. Draw the round shape with "
+                      "more sides: splitting these triangles where they lie does not change the shape. Nothing is wrong if the body itself has "
+                      "these flat faces", stacklevel=stacklevel)
 
 
 def incident_load(geometry, k, alpha, wave):
@@ -358,7 +359,7 @@ def solve_acoustic_exterior_3d(surface, *, frequency, mass_density, speed_of_sou
 
     Warns when the longest edge is over 1/6 of the wavelength, two bodies are closer than an edge there, facing
     surfaces of one body are closer than half an edge there, most of a body's surface is sides with one element across, or
-    the flat triangles of a body, if it is round, change its volume by more than 6.5 %.
+    the flat faces of a body, if it is round, change its volume by more than 2.5 % (3.5 % where it only scatters a wave).
     """
     if not isinstance(surface, ClosedSurface3D):
         raise TypeError("surface must be a ClosedSurface3D")
@@ -378,7 +379,7 @@ def solve_acoustic_exterior_3d(surface, *, frequency, mass_density, speed_of_sou
                           f"{told[1]} GiB; coarsen the surface or raise memory_limit")
     omega = 2.0 * np.pi * frequency
     k = omega / c
-    warn_resolution(surface, k, stacklevel=3)
+    warn_resolution(surface, k, moving=bool(np.any(velocity)), stacklevel=3)
     derivative = -1j * omega * rho * velocity                         # along the normal into the fluid
     moving = bool(np.any(velocity))
     # the velocity's and the wave's pressures apart: one matrix, one load each

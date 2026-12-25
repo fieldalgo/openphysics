@@ -71,8 +71,9 @@ echo = solve_acoustic_exterior_3d(surface, frequency=1000.0, mass_density=1.2, s
   - facing surfaces of one body, across a thin part or a slit, are closer than half the longest edge there, or than a fifth of it where they
     are 30 to 40 degrees from parallel;
   - more than 60 % of a body's surface is sides with one element across, from one sharp edge (over 75 degrees) to another;
-  - if a body is round, its flat triangles change its volume by more than 6.5 %, estimated from the normals across edges that turn by less than 50
-    degrees. Ignore it if the body itself has these flat faces;
+  - if a body is round, its flat faces change its volume by more than 2.5 % where it moves, or 3.5 % where it only scatters a wave. The radiated power of a moving one is
+    then off by about twice as much. It is estimated from the turns of less than 55 degrees between neighbouring faces, so that splitting a flat face changes nothing: draw the round
+    shape with more sides. Ignore it if the body itself has these flat faces;
   - the far-field integral of `radiated_power` would take too long (see [Method](#method));
   - a field point is closer to the surface than the longest edge of its nearest triangle.
 
@@ -208,13 +209,33 @@ The limit for sides 30 to 40 degrees from parallel was narrowed between the roun
 nodes, 8 to 21 % off because their volume is not the sphere's. The warning for few triangles on a round body was made after it, and judged on new problems of the
 seven kinds and on 60 rigid spheres, ellipsoids and cylinders of 8 to 20 sides in a plane wave, against the smooth body:
 
-| Check | Registered | Third round, 266 compared |
+| Check | Registered | Third round, 266 compared, limit 6.5 % |
 |---|---|---|
 | wrong answers that are silent, round bodies included | at most 5 % | 5 of 63: **registered, not met** (32 without the warning for round bodies) |
 | answers within 1 % on bodies with flat faces that the warning for round bodies names | at most 5 % | 0 of 43: met |
 
-The five are cylinders drawn with 11 to 13 sides, 5.2 to 6.0 % off. Where the drawn polyhedron itself was the body, 23 right answers on spheres had the warning without
-need: the solver cannot know which body is meant. The five silent ones of the first round were bodies of 26 to 64 nodes, 6 to 19 % off; no measure of the mesh that was tried told
+The five were cylinders drawn with 11 to 13 sides, 5.2 to 6.0 % off. An independent review then found that the warning went away when the flat sides were split into more elements, and that a
+moving round body is off by twice its missing volume in power. The estimate now takes the triangles of one plane as one face, and its limits are 2.5 % and 3.5 % instead of 6.5 %.
+Judged again on new problems of the seven kinds and on 100 round bodies drawn with 7 to 24 sides or 26 to 98 nodes, their flat faces split up to twice, two thirds of them moving and one
+third in a wave, against the smooth body:
+
+| Fourth round | Compared | Wrong | Silent without this warning | Silent | Largest silent error |
+|---|---|---|---|---|---|
+| sphere | 20 | 19 | 18 | 0 | none |
+| ellipsoid | 20 | 20 | 19 | 0 | none |
+| cylinder | 17 | 8 | 8 | 0 | none |
+| cone | 21 | 10 | 9 | 3 | 12 % |
+| frustum | 20 | 15 | 10 | 3 | 14 % |
+| the seven kinds above | 206 | 26 | 4 | 1 | 7 % |
+
+| Check | Registered | Fourth round, 304 compared |
+|---|---|---|
+| wrong answers that are silent, all kinds | at most 5 % | 7 of 98: **registered, not met** (68 without this warning) |
+| answers within 1 % on bodies with flat faces that this warning names | at most 5 % | 0 of 42: met |
+
+The silent round ones are cones and frustums with 18 to 20 sides, 6 to 14 % off: they are off by more than their missing volume tells. A cylinder drawn with six sides is silent as well,
+because nothing tells it from a real six-sided bar. Where the drawn polyhedron itself was the body, 28 right answers on spheres had the warning without need: the solver cannot know which
+body is meant. The five silent ones of the first round were bodies of 26 to 64 nodes, 6 to 19 % off; no measure of the mesh that was tried told
 those with too few elements per wavelength from the many equally coarse ones that are right. The pressure on the surface itself is worse on coarse meshes: up to 27 % off in L2 with no warning.
 
 ### What runs where
@@ -235,8 +256,8 @@ finest-mesh thresholds, and the rigid sphere at ka = 3 to 2,562 nodes. The rest 
     9.5 % at 0.02 m. The other warning, for sides with one element across, names such a bar.
 - **One element across a side** leaves no node inside it, and the pressure cannot change sign over the cross-section. A triangular bar moving
   sideways was up to 33 % off in power, whatever the quadrature. Give every side at least two elements each way.
-- **Few elements on a round body** change its volume: a rigid sphere drawn with 26 nodes scattered 20 % off at low frequency. The solver takes the triangles as
-  the body, and warns above 6.5 % of the volume.
+- **Few elements on a round body** change its volume: a rigid sphere drawn with 26 nodes scattered 20 % off at low frequency. A sphere of 66 nodes that moves to and fro radiated 17 % too little. The solver takes the
+  triangles as the body, and warns above 2.5 % of the volume (3.5 % for scattering alone). Splitting the flat faces does not help.
 - With an incident wave, the error of `radiated_power` is a small part of the sum of the body's own power and the size
   of the wave's work (table above), not of their total: where the two nearly cancel, or the wave's work is large and
   out of phase, the total is less accurate. That size is the amplitude ½|∮ p v* dS|, not the work done, which is its
