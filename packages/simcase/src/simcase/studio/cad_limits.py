@@ -505,6 +505,11 @@ TIME_SLOPES_P2 = {"steady_heat_p2": 0.665, "structural_p2": 4.925,
 #: not fitted on the calibration alone. The repeat took 619 s against 510 s, 12 % above this line: such a spread,
 #: about 20 %, is not in this number
 TIME_SLOPE_P2_AMG = 3.801
+#: section 28.5, the whole steady heat run at order 2 where PyAMG loads and AMG preconditions its iteration: the
+#: largest (measured s - TIME_BASE_S) per 1000 tetrahedra of the AMG runs of
+#: tests/simcase/data/cad_time_heat_run_order2.json is 0.619 (NIST STC-07 at D/20); 0.75 was chosen above it and then
+#: checked on five other parts, a thin one, a block, two in air boxes and one over 400,000 tetrahedra, each below it
+TIME_SLOPE_HEAT_ORDER2_AMG = 0.75
 #: s per 1000 tetrahedra and step beyond CALIBRATED_STEPS of a transient heat solve: the largest increase over the
 #: same mesh's 10-step run, measured at 40 and 100 steps (0.00052 to 0.00093), rounded up at the third decimal
 TIME_STEP_SLOPE = 0.001
@@ -551,12 +556,13 @@ def time_s(kinds, tetrahedra, steps=0):
     tests/simcase/data/cad_memory_calibration.json and cad_time_calibration.json; every run is at or below its
     line, and so are the public parts of cad_time_public_parts.json. Not measured: more than 112 414 tetrahedra
     (steady heat and order 1 structures: 402 249; order 2: 162 160), more than 100 steps, other processors. An order 2
-    structure takes ``TIME_SLOPE_P2_AMG`` where PyAMG loads."""
+    structure takes ``TIME_SLOPE_P2_AMG`` where PyAMG loads, and an order 2 steady heat run
+    ``TIME_SLOPE_HEAT_ORDER2_AMG``."""
     slopes = {**TIME_SLOPES, **TIME_SLOPES_P2}
-    if "structural_p2" in kinds:
+    if "structural_p2" in kinds or "heat_run_order2" in kinds:
         from .cad_structure_p2 import preconditioner
         if preconditioner() == "amg":
-            slopes["structural_p2"] = TIME_SLOPE_P2_AMG
+            slopes.update(structural_p2=TIME_SLOPE_P2_AMG, heat_run_order2=TIME_SLOPE_HEAT_ORDER2_AMG)
     value = TIME_BASE_S + sum(slopes[kind] for kind in kinds) * tetrahedra / 1000.0
     if "transient_heat" in kinds:
         value += TIME_STEP_SLOPE * tetrahedra / 1000.0 * max(0, int(steps) - CALIBRATED_STEPS)

@@ -109,5 +109,53 @@
    "iterations": 138,
    "peak_mb": 3993
   }
+ ],
+ "checked_about": "the AMG slope's check, on five other models chosen before they were run (a thin part, a block, two in air boxes of margin 20 mm, one over 400,000 tetrahedra): the product's run (cad_heat.run, element_order 2) from the call to its reply, PyAMG 5.4.1, 4 cores, 15.7 GB, one at a time, 2026-12-25; part k 237 W/(m K) with 1e6 W/m3, air 0.025874 W/(m K), convection 10 W/(m2 K) to 293 K on the box or, alone, on every face. heat_s: the record's measured heat phase; peak_mb: its max_rss_mb. FTC-08 at h 8 mm meshed 640,756 tetrahedra.",
+ "checked": [
+  {
+   "model": "NIST FTC-10 rb alone, D/20 (thin)",
+   "tetrahedra": 127487,
+   "preconditioner": "amg",
+   "wall_s": 33.4,
+   "heat_s": 20.7,
+   "iterations": 127,
+   "peak_mb": 862.4
+  },
+  {
+   "model": "NIST CTC-01 rd alone, D/20 (a block)",
+   "tetrahedra": 144549,
+   "preconditioner": "amg",
+   "wall_s": 37.9,
+   "heat_s": 23.3,
+   "iterations": 133,
+   "peak_mb": 983.3
+  },
+  {
+   "model": "NIST FTC-06 rd in a box, D/20",
+   "tetrahedra": 311689,
+   "preconditioner": "amg",
+   "wall_s": 92.7,
+   "heat_s": 51.1,
+   "iterations": 148,
+   "peak_mb": 1924.3
+  },
+  {
+   "model": "NIST FTC-08 AP242 in a box, h 8 mm",
+   "tetrahedra": 640756,
+   "preconditioner": "amg",
+   "wall_s": 227.2,
+   "heat_s": 149.3,
+   "iterations": 227,
+   "peak_mb": 3748.7
+  },
+  {
+   "model": "NIST STC-06 AP242 alone, D/20",
+   "tetrahedra": 157472,
+   "preconditioner": "amg",
+   "wall_s": 43.2,
+   "heat_s": 28.1,
+   "iterations": 123,
+   "peak_mb": 1057.7
+  }
  ]
 }

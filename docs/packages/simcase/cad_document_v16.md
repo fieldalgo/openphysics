@@ -3398,7 +3398,13 @@ box, two parts alone):
   largest (whole run s − 2.2) per 1000 tetrahedra of the six with the diagonal, 1.205 (STC-07 at D/20), so each of them
   took 0.30 to 0.97 of its line. It was 1.05, the order 1 run's slope plus 0.75 for the order 2 solve; STC-07 took 1.15
   and 1.02 of that at its two sizes. At 1.25 the time warning (over 900 s) starts at 718,240 tetrahedra, below the
-  element limit of 900,000.
+  element limit of 900,000. Where PyAMG loads and AMG preconditions the iteration (`cad_structure_p2.preconditioner`,
+  as the structure's line chooses `TIME_SLOPE_P2_AMG`), the slope is **0.75 s per 1000 tetrahedra**
+  (`TIME_SLOPE_HEAT_ORDER2_AMG`). The six with AMG reach 0.619 (STC-07 at D/20). The value was then checked on five other
+  models, chosen before they were run, as the product's run: NIST FTC-10 rb alone, a thin part (127,487 tetrahedra,
+  33.4 s); CTC-01 rd alone, a block (144,549, 37.9 s); STC-06 alone (157,472, 43.2 s); FTC-06 rd in its box (311,689,
+  92.7 s); and FTC-08 in its box at h 8 mm (640,756, 227.2 s). They took 0.34 to 0.47 of the line. With AMG no count
+  under the element limit reaches the time warning (900,000 tetrahedra: 677 s).
 
 ### 28.6 What order 2 does and does not do
 
