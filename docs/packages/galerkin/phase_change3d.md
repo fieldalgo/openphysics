@@ -99,7 +99,8 @@ R = W (H - H_old)/dt + sum_r C_r(u_r(T)) + Hc T - B + G + Rad(T) - F = 0
 the start from H_old with fixed rows set; the tangent W/dt + Σ_r K1^r diag(k_r dT/dH) + Hc diag(dT/dH); the side
 rule at kinks (3 passes); the line search (Armijo 1e-4, 20 halvings); five relaxation steps when no descent is found;
 the stopping test (normalized free residual ≤ 1e-12, or ≤ 1e-8 at its rounding floor) together with the step's own
-heat balance (`balance_accepted`, or 4 eps of the convection summands); at least one iteration; the cap of 1000
+heat balance (`balance_accepted`, or 4 eps of the convection summands), with the shift at the rounding floor of
+[phase change](phase_change.md) (a body cooled to its ambient); at least one iteration; the cap of 1000
 iterations plus 8 per free node. Three additions:
 
 1. the radiation tangent, Rad′(T) diag(dT/dH̄), with Rad′ the consistent face matrix of 4 ε σ T³;
