@@ -136,8 +136,10 @@ load factor differs by more than 5 %, `W-LAYER-SHEAR` says by how much and which
 - **"Plate theory is off by ..., solve it as a body":** the core is so soft that the skins bend each on their own. No factor
   mends that. Solve it with [`mechanics.elasticity3d`](mechanics_elasticity3d.md), `mechanics.modes3d` or `mechanics.buckling3d`.
 - **"Plate theory gives too low a load":** the core shears so easily that the theory's buckling load comes down to the shear
-  stiffness, in waves ever shorter, where a real plate keeps longer ones and carries more, often by tens of percent. It is told when the
+  stiffness, in waves ever shorter, where a real plate keeps longer ones and carries more, by a little or by tens of percent. It is told when the
   in-plane force reaches 95 % of the shear stiffness. The error is on the safe side.
+- **How well that does:** on 120 soft cored plates with free, clamped and supported sides, against 3D elasticity (the sample of an independent review, 60 of
+  them new to the rule), all 51 whose load was more than 10 % too low were told, and 4 of the 54 that were at most 2.5 % too low.
 - **A factor in the document is taken as meant**, 5/6 too. Then only the two limits of plate theory ("off by", "too low a load") are checked. This is also how to acknowledge the
   warning in the types without `accept`.
 - **How well it does:** on 180 random documents with mixed supports, 60 of each kind and not used to choose the rule, all 93 whose answer was
@@ -167,7 +169,7 @@ stress of 0.855 (E_f E_c G_c)^(1/3) in the skin. Solve the panel with `mechanics
   one for carbon skins on honeycomb, whose modulus across was between 2 and 6 G₂₃.
 - **Registered, not met:** at most 5 % of the plates that agree with plate theory within 2.5 % were to be told. It was 1 of 96 with
   isotropic layers and 11 of 104 on honeycomb, because of the modulus assumed. The check was to add at most 1 s
-  or half of the run in 95 % of the documents: 111 of 120, the longest 1.6 s.
+  or half of the run in 95 % of the documents: 111 and 117 of 120 in two measurements, the longest 1.6 s.
 - **Read at the centres of the triangles.** The peak at a clamped side is lower there on a coarse mesh: 17 % on 12 × 12 cells and 2 % on 48 × 48,
   against 72 × 72.
 - **Not checked:** natural frequencies, damage and ply discount after the first load, and any stack of one material.
