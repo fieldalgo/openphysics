@@ -81,7 +81,7 @@ be lower than both: halve `mesh.element_size` and compare the two limits yoursel
 - **Why.** One or two elements through a beam give its bending well enough for pull-in, but not the stress at its supports. There a thin, short
   beam gives way to short waves first. The coarse mesh misses that and calls its limit `pull_in`.
 - **What is compared:** meshes with at most two element layers in the solid, and those of at most 250 nodes where `limited_by` is `short_waves`. On finer meshes with
-  `short_waves`, only the triangles at the corners where a support meets the surface are split; if no limit is found, those within one element of them. Finer meshes with `pull_in` are not compared, so **a warning that goes away proves nothing**: of 72 warned beams whose elements were halved until it went, 7 were still 5 to 40 % too high, with 4 to 6 layers.
+  `short_waves`, only the triangles at the corners where a support meets the surface are split; if the curve stops there or finds no limit, those within one and then two elements of them. If it stops every time, `W-CHECK-FAILED` says that the limit was not checked. Finer meshes with `pull_in` are not compared, so **a warning that goes away proves nothing**: of 72 warned beams whose elements were halved until it went, 7 were still 5 to 40 % too high, with 4 to 6 layers.
 - **Short waves need not converge.** They are judged from the stress at single points of the surface, which keeps growing towards a clamped corner. The
   limit of one beam was 24,731, 20,509, 19,699 and 18,619 V on ever finer meshes.
 - **No limit found is no proof of stability.** `usable_limit` null means that this mesh found none up to `maximum_travel`. In an independent review of 90 beams, 5 had no limit on
@@ -197,6 +197,18 @@ size, or a third of the gap or thickness if smaller. 105 were compared. In 14 a 
 | time added, median | at most 5 s | 2.2 s | met |
 
 In 11 of the 35 there was no other warning. The reference is not the true limit: short waves can take it lower still. Limits 1 to 5 % off were told in 37 of 47 beams.
+
+The split at the held corners, on finer meshes limited by short waves (2026-12-25). An independent review had found 13 of 15 such limits 5 to 28 % too high without a word; all 15 are told
+now. New short, thin beams, criteria registered first, against elements half as long. In the first round two were passed over because the second curve stopped; the wider splits and
+`W-CHECK-FAILED` were added and other beams judged:
+
+| Corner check | Registered | First round, 25 compared | Second round, 27 compared |
+|---|---|---|---|
+| limits more than 5 % too high that are not told | at most 5 % | 2 of 20: **registered, not met** | 0 of 18, up to 27 % too high: met |
+| limits within 1 % that are told | at most 5 % | **registered, not decidable**: none was within 1 % | **registered, not decidable**: none was within 1 % |
+| time added over that of the first run, median | at most 2 times | 2.12 times: **registered, not met** | 2.07 times: **registered, not met** |
+
+It takes 44 s more in the median beam of the second round.
 
 **D4.** The first version missed it: 0.851. The criterion was not changed; the cause was. The limit then counted all motions of the
 mesh, and the critical ones are as short as its elements, where the electric field is not resolved. The layer's width was not the

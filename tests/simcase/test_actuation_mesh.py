@@ -159,6 +159,28 @@ def test_short_waves_on_a_finer_mesh_are_compared_at_the_corners(monkeypatch, co
     assert len(seen) == 2 and seen[0] <= seen[1] < 4*len(r.mesh.triangles) + 1
 
 
+@pytest.mark.parametrize("stops, told", [(2, "W-ACTUATION-MESH"), (3, "W-CHECK-FAILED")])
+def test_a_curve_that_stops_before_a_limit_is_tried_on_a_wider_split_and_then_told(monkeypatch, coarse, stops, told):
+    """Two of 14 limits that were too high were passed over in silence, because the second curve stopped early."""
+    r, seen = coarse[0], []
+
+    def follow(model, **_k):
+        seen.append(len(model.triangles))
+        if len(seen) <= stops:
+            raise engine.ActuationConvergenceError("Newton's method failed", None if len(seen) == 1 else SimpleNamespace(
+                stability_limit_electric_potential=None))
+        return SimpleNamespace(stability_limit_electric_potential=90.0, stability_limit_reason="short_waves")
+    monkeypatch.setattr(engine, "electrostatic_actuation_path_2d", follow)
+    monkeypatch.setattr(actuation_mesh, "MOST_NODES", 1)
+    doc = Document.from_dict(beam(4.9, 0.49, 0.52, 1.2))
+    doc.validate()
+    actuation_mesh.flag(SimpleNamespace(
+        doc=doc, mesh=r.mesh, model_mesh=r.model_mesh, region_materials=r.region_materials, usable_limit=100.0, solid_element_layers=4,
+        curve=SimpleNamespace(stability_limit_reason="short_waves")), 0.45)
+    assert len(seen) == 3 and seen == sorted(seen)
+    assert [d.code for d in doc.diagnostics if d.code in ("W-ACTUATION-MESH", "W-CHECK-FAILED")] == [told]
+
+
 def test_a_refused_second_curve_keeps_the_result(monkeypatch, coarse):
     r = coarse[0]
 
