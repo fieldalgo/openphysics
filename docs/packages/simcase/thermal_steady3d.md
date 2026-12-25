@@ -167,6 +167,14 @@ The mesh and the solve can run apart, for example the mesh in another process (S
   arguments, byte for byte, with the same checks. The supports are checked and galerkin's
   `ThermoelasticOperator3D` is built at the first solve and reused, so only the temperature or the thermal strain
   may change between solves. It takes `preconditioner` too, and the comparison is with the same one. Studio's coupled thermo-elastic runs use it when Young's modulus has no table.
+- `simcase.factor_counts_estimate(num_nodes, tets, held_nodes)` estimates the factorization of the free elastic system
+  of a four-node or ten-node mesh (`tets` (T, 4) or (T, 10), `held_nodes` the nodes held in all three components):
+  `{"entries", "multiplications", "matrix_entries"}`, from the one-unknown-per-node matrix on the same pattern
+  factored with galerkin's ordering. `entries` is `simcase.factor_entries_estimate_p2`'s estimate of the factor's
+  entries (9 times the one-unknown factor's), `multiplications` 27 times the sum over the columns of its L of their
+  entries squared, and `matrix_entries` 9 times the one-unknown matrix's entries. They estimate the elastic system's
+  counts and are not its own. Studio's first-order CAD structures compare the multiplications per matrix entry with
+  a bound ([CAD document version 16 section 25](cad_document_v16.md#25-a-first-order-structure-factored-where-its-iteration-stalls)).
 - `simcase.interpolate_nodal3d(source, values, target, *, outside_distance_limit)`,
   `simcase.project_density3d(source, density, target, *, outside_distance_limit)` and
   `simcase.plan_transfer3d(source, target, *, outside_distance_limit, moves="both")` move a field between two meshes of the

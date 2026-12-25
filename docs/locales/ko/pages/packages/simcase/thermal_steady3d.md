@@ -144,6 +144,13 @@ result.save("out/")                               # summary.json, fields.npz, mo
   만들고 다시 쓰므로, 풀이 사이에는 온도나 열 변형률만 바뀔 수 있습니다. `preconditioner`도 받으며, 위의 비교는 같은 값을 준 풀이와의
   비교입니다. Studio의 결합 열탄성 실행은 영률에
   표가 없을 때 이것을 씁니다.
+- `simcase.factor_counts_estimate(num_nodes, tets, held_nodes)`는 4절점 또는 10절점 메시의 자유 탄성 계 인수분해를
+  어림합니다(`tets`는 (T, 4) 또는 (T, 10), `held_nodes`는 세 성분이 모두 고정된 절점). 같은 무늬의 절점당 미지수 하나인
+  행렬을 galerkin의 순서로 분해해 `{"entries", "multiplications", "matrix_entries"}`를 줍니다. `entries`는
+  `simcase.factor_entries_estimate_p2`의 인수 항 수 어림값(미지수 하나인 인수의 9배), `multiplications`는 그 L의 열마다
+  항 수를 제곱해 더한 값의 27배, `matrix_entries`는 미지수 하나인 행렬 항 수의 9배입니다. 탄성 계의 셈을 어림한 값이며
+  그 자체의 셈은 아닙니다. Studio의 1차 CAD 구조는 행렬 항 하나당 곱셈 수를 한계와 비교합니다
+  ([CAD 문서 버전 16 25절](cad_document_v16.md#25-반복이-멈춰-서는-1차-구조는-인수분해합니다)).
 - `simcase.interpolate_nodal3d(source, values, target, *, outside_distance_limit)`,
   `simcase.project_density3d(source, density, target, *, outside_distance_limit)`,
   `simcase.plan_transfer3d(source, target, *, outside_distance_limit, moves="both")`는 같은 바디로 된 두 메시 사이에서 필드를
