@@ -89,3 +89,18 @@ test('refused in order before anything is read, the document unchanged',()=>{
  const {kind,...partLike}=doc;
  assert.equal(refusal(()=>F.addCadFile(partLike,{name:'a',text:'a',listing:null})).code,'CAD_SCHEMA','a document that is not an assembly is refused');
 });
+
+test('the notice says what was added, that fixed holds a place only, the instances set beside and the enclosures',()=>{
+ const doc=B.buildStepAssembly('ia1_two_levels.step',step('ia1_two_levels.step'),listings['ia1_two_levels.step']);
+ const out=F.addCadFile(doc,{name:'ia1_two_levels.step',text:step('ia1_two_levels.step'),listing:boxed(listings['ia1_two_levels.step'],20)});
+ const t=F.addFileNotice('ia1_two_levels.step',out),first=doc.instances[0],next=out.doc.instances.find(x=>x.id===out.instances[0]);
+ assert.ok(t.en.startsWith('Added ia1_two_levels.step to the assembly: 0 part definitions and 3 instances. Each new instance is held by a fixed constraint where the file places it; a fixed constraint holds its place and is no structural support.'),t.en);
+ assert.ok(t.en.includes(`${next.name} (${next.id}) is set 22 mm beside ${first.name} (${first.id}) along x: the file would put it exactly on it.`),t.en);
+ assert.ok(t.ko.startsWith('ia1_two_levels.step을(를) 조립체에 더했습니다: 부품 정의 0개와 인스턴스 3개. 새 인스턴스는 각각 파일이 놓은 자리에 고정 구속으로 붙잡혀 있습니다. 고정 구속은 자리를 붙잡을 뿐 구조 해석의 지지가 아닙니다.'),t.ko);
+ assert.ok(t.ko.includes(`${next.name} (${next.id})은(는) 파일대로라면 ${first.name} (${first.id})에 정확히 겹치므로, x 방향으로 22 mm 옆에 두었습니다.`),t.ko);
+ // an assembly holding an enclosure names it: the added parts stand outside it
+ const fenced={...out,notice:{...out.notice,beside:[],enclosures:[{part:doc.parts[1].id,feature:'enclosure9'}]}};
+ const e=F.addFileNotice('ia1_two_levels.step',fenced);
+ assert.ok(e.en.endsWith(`The enclosure enclosure9 of ${doc.parts[1].name} encloses that part only: what was added stands outside it.`),e.en);
+ assert.ok(e.ko.endsWith(`${doc.parts[1].name}의 둘러싼 영역 enclosure9은(는) 그 부품만 둘러쌉니다. 더한 것은 그 밖에 있습니다.`),e.ko);
+});
