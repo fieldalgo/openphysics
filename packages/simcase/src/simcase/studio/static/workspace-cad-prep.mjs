@@ -532,11 +532,14 @@ export function oneStepKeep(preview){
  return {keep:[...new Set([...(cmd.keep??[]),...f.refs])],rows:f.rows};
 }
 /** Under a defeature preview made in one step: the groups the kernel could not remove, kept, as a node, or null. */
-export function keptGroupsNote(preview,word){
+export function keptGroupsNote(preview,word,{unchanged=false}={}){
  const rows=preview?.kept;
  if(!Array.isArray(rows)||!rows.length||!preview.reply)return null;
  const n=rows.length,node=el('div',{id:'cad-prep-kept-failed'});
- node.append(el('p',{},word(`The CAD kernel cannot remove ${n} group${n===1?'':'s'}, so this preview keeps ${n===1?'it':'them'}; Apply records the clean-up with ${n===1?'it':'them'} kept.`,
+ // the walk of batch 13: with nothing removed there is nothing to apply, so the words say only what the kernel could not do
+ node.append(el('p',{},unchanged
+  ?word(`The CAD kernel cannot remove ${n===1?'the group':`the ${n} groups`} of these sizes, so nothing changes:`,`CAD 커널이 이 크기의 묶음 ${n}개를 지울 수 없어 아무것도 바뀌지 않습니다:`)
+  :word(`The CAD kernel cannot remove ${n} group${n===1?'':'s'}, so this preview keeps ${n===1?'it':'them'}; Apply records the clean-up with ${n===1?'it':'them'} kept.`,
   `CAD 커널이 지울 수 없는 묶음 ${n}개를 이 미리보기는 남깁니다. 적용하면 그 묶음을 남긴 채 정리를 기록합니다.`)));
  const list=el('ul',{'aria-label':word('Groups kept because they cannot be removed','지울 수 없어 남긴 묶음')});
  for(const g of rows)list.append(el('li',{dataset:{group:String(g.group)}},word(g.words.en,g.words.ko)));
