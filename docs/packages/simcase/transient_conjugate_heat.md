@@ -89,7 +89,10 @@ engine's `TransientConjugateHeatResult`. Its summary gives, besides the steady k
   convection, `advective_heat` = ∫ρc u·∇T, the operator's own term, and `exterior_enthalpy_outflow_heat`, the net
   enthalpy that leaves through the exterior with the flow), the solve's closure on the first six, the same totals
   per output interval, and `relative_energy_balance` (below);
-- `temperature_excursion` and `maximum_cell_peclet_number`.
+- `temperature_excursion` and `maximum_cell_peclet_number`;
+- `duct_flow` when the fluid is one straight channel of one fluid with a mass density (as `flow.navier_stokes2d`
+  finds it, its walls the interface and the borders at rest): shape, hydraulic diameter, the solved mean speed, the
+  Reynolds number ρ v D_h / μ and the laminar limit; otherwise `null`.
 
 `fields.npz` holds the temperature at every study time (`time`, `temperature` of shape (times, dofs)), the velocity
 and pressure of the flow, and the cell Peclet number.
@@ -107,6 +110,11 @@ that time's temperature and the reactions of the step that ends there, against o
 the steps' source, storage and enthalpy outflow and of the walls' heat by boundary name at the output times. The
 message names the time of the largest share. A start that brings hot water into cold water conducts at the inlet in
 its first steps; against the run's scale that stays below the limits (0.4 % at 0.05 s in the test's channel).
+
+The kind solves laminar flow only. Above a Reynolds number of 2300 it returns the result with `W-LAMINAR-LIMIT`
+(either flow model). 2300 is the pipe's number; flow between plates usually turns turbulent at a higher one, so the
+warning errs on the early side for a channel. A fluid that is not one straight channel (a block, a step) gets no
+Reynolds number and no warning, also where its flow is not laminar.
 
 `W-ENERGY-BALANCE` is the steady kind's: |source + conductive in − enthalpy out − stored| over the largest of those,
 above 1e-2. The enthalpy is the net `∫ρc T u·n` that leaves through the exterior; `∫ρc u·∇T` differs from it by the
@@ -150,6 +158,7 @@ case of K5 and the largest total of K6, registered after K1 to K7 had been run a
 | TC2 the same, as first registered | every judged step ≤ 1e-9 of its largest term | **registered, not met**: 7.4e-8 at 2.81 s and 6.2e-9 at 2.69 s, where the net terms are 1.2e-3 and 1.2e-2 W/m against 1.3e4 W/m of gross enthalpy (the gap 7e-11 W/m is rounding) |
 | TC2 the review's channel with 1 W/m² (net terms about 1e-8 of the gross) | still warns | met |
 | TC2 water at rest at one temperature | nothing judged, `null`, no warning | met |
+| TC3 the review's channel at 0.3 and 1 m/s, a water channel at Re 2250 and 2350 and at 5 mm/s, the K3 block, water alone against `flow.navier_stokes2d` (registered after the review, with its changes) | `W-LAMINAR-LIMIT` above 2300 only; Re = ρ v D_h / μ of the solved mean speed to 1e-9; no duct for the block; the flow kind's duct to 1e-12 | met: Re 5400 and 18000 (D_h 18 mm), 2250 (none) and 2350 (warns), 90; the block `null`; equal to 1e-12 |
 | K9 water at rest, 20 × 2 mm, its floor set from 300 to 320 K, against the series of the insulated slab, P2, 0.25 mm | ≤ 1e-2 of the step at 2, 5 and 10 s, every node; no node below 300 K by more than that | 1.3e-4, 1.0e-4, 2.1e-5; minimum 300.0 K |
 
 The relative closure divides by the largest run total. When every total is at rounding level (nothing is exchanged)

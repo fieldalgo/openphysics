@@ -407,6 +407,34 @@ class TransientConjugateRunResult:
         return steady.flow_boundary_values(self.flow, self.rho_c, np.asarray(self.heat.temperature[k], dtype=float),
                                            self.mesh, order, edge_dof, freed)
 
+    def duct_flow(self):
+        """``{"shape", "hydraulic_diameter", "mean_speed", "reynolds_number"}`` in SI when the fluid sub-mesh is a
+        straight duct of one fluid with a mass density (flow2d.duct_of, its walls the interface and the borders at
+        rest), else None. The mean speed is that of the solved flow through the inflow end (Simpson's rule, exact for
+        the P2 velocity) over the area; Re = rho v D_h / mu."""
+        prep = self.prepared
+        materials = self.doc.si["materials"]
+        fluids = {prep.region_materials[r] for r in prep.fluid_regions}
+        if len(fluids) != 1 or "mass_density" not in materials[next(iter(fluids))]:
+            return None
+        fluid = materials[next(iter(fluids))]
+        mesh = prep.fluid_mesh
+        duct = flow2d.duct_of(mesh, steady.fluid_velocities(self.doc, mesh), False)
+        if duct is None:
+            return None
+        shape, diameter, area, inflow = duct
+        nodes = np.asarray(self.flow.mesh.nodes, dtype=float)
+        velocity = np.asarray(self.flow.velocity, dtype=float)
+        a, b = nodes[inflow[:, 0]], nodes[inflow[:, 1]]
+        along = int(np.argmax(np.abs(a - b).max(axis=0)))
+        middle = {tuple(sorted(e)): len(nodes) + i for i, e in enumerate(np.asarray(self.flow.edges).tolist())}
+        points = np.stack([inflow[:, 0], [middle[tuple(sorted(e))] for e in inflow.tolist()], inflow[:, 1]])
+        u = velocity[points, 1 - along]
+        flow = float(np.sum(np.abs(a - b)[:, along] * (u[0] + 4.0 * u[1] + u[2]) / 6.0))
+        speed = abs(flow) / area
+        return {"shape": shape, "hydraulic_diameter": diameter, "mean_speed": speed,
+                "reynolds_number": float(fluid["mass_density"]) * speed * diameter / float(fluid["dynamic_viscosity"])}
+
     def run_scale(self) -> float:
         """The run's one scale of the inlet warnings: the largest of the steps' source, storage and enthalpy outflow,
         and of the walls' heat by boundary name at the output times (as the steady kind's largest_heat_rate: the
@@ -542,6 +570,14 @@ class TransientConjugateRunResult:
                                         f"{100 * share:.2g} % of the run's largest heat rate. The share falls with the "
                                         "elements there; use a smaller element_size at the inlet and compare the "
                                         "temperatures, or start the duct before the solid"))
+        duct = self.duct_flow()
+        if duct is not None and duct["reynolds_number"] > flow2d.LAMINAR_LIMIT:
+            notes.append(Diagnostic("W-LAMINAR-LIMIT", path,
+                                    f"the Reynolds number of this {duct['shape']} is {duct['reynolds_number']:.4g} (mean "
+                                    f"speed {duct['mean_speed']:.4g} m/s, hydraulic diameter "
+                                    f"{duct['hydraulic_diameter']:.4g} m), above {flow2d.LAMINAR_LIMIT:g}, where the real "
+                                    "flow is usually turbulent: the laminar flow solved here and the heat it carries may "
+                                    "not be the real ones (a turbulent flow mixes faster and cools the walls more)"))
         balance = self.energy_balance()
         over = [v for v in (balance["run"], balance["largest_step"]) if v is not None and v > steady.ENERGY_BALANCE_LIMIT]
         if over:
@@ -695,7 +731,12 @@ class TransientConjugateRunResult:
                "pressure_drop": vo(self.pressure_drop(flows), "pressure"),
                "backflow": {t: {"inflow_per_depth": vo(v["inflow"], "volumetric_flow_rate_per_depth"),
                                 "share": v["share"]} for t, v in self.backflow(flows).items()},
-               "maximum_cell_peclet_number": float(pe.max()) if len(pe) else 0.0}
+               "maximum_cell_peclet_number": float(pe.max()) if len(pe) else 0.0,
+               "duct_flow": None if (duct := self.duct_flow()) is None else {
+                   "shape": duct["shape"], "hydraulic_diameter": vo(duct["hydraulic_diameter"], "hydraulic_diameter"),
+                   "mean_speed": vo(duct["mean_speed"], "velocity"),
+                   "reynolds_number": vo(duct["reynolds_number"], "reynolds_number"),
+                   "laminar_limit": vo(flow2d.LAMINAR_LIMIT, "reynolds_number")}}
         out["warnings"] = [d.code for d in self.warnings]
         out["save_fields"] = doc.si["results"]["save_fields"]
         results_common.dumps_summary(out)
