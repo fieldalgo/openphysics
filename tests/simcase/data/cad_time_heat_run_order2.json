@@ -1,0 +1,113 @@
+{
+ "about": "cad_document_v16.md section 28.5, the time line of the steady heat run at order 2: each model alone, run once with the diagonal iteration (PyAMG not used) and once with AMG, one run at a time, 2026-12-25. wall_s: the whole run; heat_s: its heat phase (the order 2 solve with its assembly and values); iterations: the iteration's count (CTC-03 with the diagonal was factorized after it); peak_mb: the solve's peak resident memory.",
+ "runs": [
+  {
+   "model": "plate, h 2 mm",
+   "tetrahedra": 5240,
+   "preconditioner": "diagonal",
+   "wall_s": 2.6,
+   "heat_s": 0.54,
+   "iterations": 1153,
+   "peak_mb": 153
+  },
+  {
+   "model": "plate, h 2 mm",
+   "tetrahedra": 5240,
+   "preconditioner": "amg",
+   "wall_s": 2.5,
+   "heat_s": 0.44,
+   "iterations": 92,
+   "peak_mb": 155
+  },
+  {
+   "model": "NIST CTC-03 rc, D/20",
+   "tetrahedra": 133618,
+   "preconditioner": "diagonal",
+   "wall_s": 134.4,
+   "heat_s": 116.0,
+   "iterations": 6460,
+   "peak_mb": 1952
+  },
+  {
+   "model": "NIST CTC-03 rc, D/20",
+   "tetrahedra": 133618,
+   "preconditioner": "amg",
+   "wall_s": 53.1,
+   "heat_s": 34.5,
+   "iterations": 277,
+   "peak_mb": 943
+  },
+  {
+   "model": "NIST CTC-05 AP203, D/20",
+   "tetrahedra": 184716,
+   "preconditioner": "diagonal",
+   "wall_s": 99.3,
+   "heat_s": 78.3,
+   "iterations": 2972,
+   "peak_mb": 1204
+  },
+  {
+   "model": "NIST CTC-05 AP203, D/20",
+   "tetrahedra": 184716,
+   "preconditioner": "amg",
+   "wall_s": 50.1,
+   "heat_s": 26.4,
+   "iterations": 145,
+   "peak_mb": 1181
+  },
+  {
+   "model": "NIST STC-07, D/20",
+   "tetrahedra": 402249,
+   "preconditioner": "diagonal",
+   "wall_s": 487.0,
+   "heat_s": 397.5,
+   "iterations": 7154,
+   "peak_mb": 2438
+  },
+  {
+   "model": "NIST STC-07, D/20",
+   "tetrahedra": 402249,
+   "preconditioner": "amg",
+   "wall_s": 251.1,
+   "heat_s": 165.7,
+   "iterations": 352,
+   "peak_mb": 2449
+  },
+  {
+   "model": "NIST STC-07, D/26",
+   "tetrahedra": 422167,
+   "preconditioner": "diagonal",
+   "wall_s": 453.7,
+   "heat_s": 363.1,
+   "iterations": 6504,
+   "peak_mb": 2550
+  },
+  {
+   "model": "NIST STC-07, D/26",
+   "tetrahedra": 422167,
+   "preconditioner": "amg",
+   "wall_s": 203.4,
+   "heat_s": 122.4,
+   "iterations": 255,
+   "peak_mb": 2564
+  },
+  {
+   "model": "plate, h 0.32 mm",
+   "tetrahedra": 668399,
+   "preconditioner": "diagonal",
+   "wall_s": 615.4,
+   "heat_s": 556.7,
+   "iterations": 5810,
+   "peak_mb": 3958
+  },
+  {
+   "model": "plate, h 0.32 mm",
+   "tetrahedra": 668399,
+   "preconditioner": "amg",
+   "wall_s": 177.3,
+   "heat_s": 114.9,
+   "iterations": 138,
+   "peak_mb": 3993
+  }
+ ]
+}

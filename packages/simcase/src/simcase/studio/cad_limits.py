@@ -494,9 +494,11 @@ TIME_SLOPES = {"steady_heat": 0.298, "transient_heat": 0.370, "electric": 0.281,
 #: cad_document_v16.md section 15.6: the order 2 solves, by the same rule over the order 2 calibration runs (the
 #: heat slope the thermo_structural runs' time less the structural slope's part)
 TIME_SLOPES_P2 = {"steady_heat_p2": 0.665, "structural_p2": 4.925,
-                  # section 28.5: the order 1 run's slope (replay, meshing, its solve) plus the order 2 solve's upper
-                  # end without PyAMG, 0.75 s per 1000 tetrahedra (measured 0.07 to 0.72 on 11 runs)
-                  "heat_run_order2": 1.05}
+                  # section 28.5, the whole run without PyAMG (the diagonal iteration): above the largest (measured s -
+                  # TIME_BASE_S) per 1000 tetrahedra of the runs of tests/simcase/data/cad_time_heat_run_order2.json,
+                  # 1.205 (NIST STC-07 at D/20), so that every run is below 0.97 of its line. It was 1.05, the order 1
+                  # run's slope plus 0.75 for the order 2 solve, which STC-07 exceeded at both sizes (1.15 and 1.02)
+                  "heat_run_order2": 1.25}
 #: the structure's slope where PyAMG loads and the two-level cycle solves it (simcase[studio] installs PyAMG on most
 #: platforms): the largest over the runs of tests/simcase/data/cad_order2_two_level.json, public parts included, but for
 #: one repeat. The calibration's own runs reach 2.182 and parts over 100,000 tetrahedra 1.9 to 3.8, since their iteration counts differ (50 to 643), so it was

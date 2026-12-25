@@ -3388,13 +3388,17 @@ box, two parts alone):
   (9,416 MB at 1.86, which 8,192 MB refused), meshed 885,915 and peaked at 5,091 MB. After meshing the memory is taken at
   the mesh's own count, as before (`CAD_RESULT_LIMIT` `memory`). An air box can mesh 1.05 to 2.7 times its count, so
   under a smaller memory limit a run that passes before meshing can still be refused once meshed.
-- **Time.** Without PyAMG, up to 0.75 s per 1000 tetrahedra (0.07 to 0.72 measured: the conditioning, not the
-  size, sets it); with PyAMG about three times faster (0.13 to 0.26, four runs). Order 2 takes 4.7 to 19 times the
-  order 1 solve with the diagonal, 4.5 to 6.5 times with AMG. Six more runs with each, alone (a plate at 5,240 and
-  668,399 tetrahedra, NIST CTC-03 and CTC-05 at D/20, STC-07 at D/20 and D/26, 133,618 to 422,167): the order 2 solve
-  took 0.08 to 0.41 s per 1000 tetrahedra with AMG against 0.10 to 0.99 with the diagonal, and the whole run 0.25 to
-  0.59 of `time_s` with AMG against 0.34 to 1.15 with the diagonal (STC-07 is over the line with the diagonal at both
-  sizes). AMG's peaks were 0.69 to 0.87 of the iterated memory line.
+- **Time.** The order 2 solve took 0.07 to 0.99 s per 1000 tetrahedra without PyAMG: 0.07 to 0.72 on the 11 runs
+  above, 0.10 to 0.99 on six more (the conditioning, not the size, sets it). With PyAMG it was about three times
+  faster: 0.13 to 0.26 on four of the 11, 0.08 to 0.41 on the six. Order 2 takes 4.7 to 19 times the order 1 solve
+  with the diagonal, 4.5 to 6.5 times with AMG. The six were each run alone with both iterations: a plate at 5,240 and
+  668,399 tetrahedra, NIST CTC-03 and CTC-05 at D/20, STC-07 at D/20 and D/26
+  (`tests/simcase/data/cad_time_heat_run_order2.json`). AMG's peaks were 0.69 to 0.87 of the iterated memory line.
+- **The time line.** Without PyAMG, `time_s` is 2.2 s plus **1.25 s per 1000 tetrahedra**. The slope is above the
+  largest (whole run s − 2.2) per 1000 tetrahedra of the six with the diagonal, 1.205 (STC-07 at D/20), so each of them
+  took 0.30 to 0.97 of its line. It was 1.05, the order 1 run's slope plus 0.75 for the order 2 solve; STC-07 took 1.15
+  and 1.02 of that at its two sizes. At 1.25 the time warning (over 900 s) starts at 718,240 tetrahedra, below the
+  element limit of 900,000.
 
 ### 28.6 What order 2 does and does not do
 
