@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """``thermal.transient_conjugate2d`` with fixed steps that are too long (registered TC8 with the reviewer's
 amendment, before the code ran): when the embedded error estimates of a fixed TR-BDF2 run add up to more than 2.5 % of
-its temperature range, W-TIME-STEP says that some outputs are likely off by more than that and advises the adaptive
+its temperature range, W-TIME-STEP says that some outputs may be off by up to about that sum and advises the adaptive
 steps."""
 import copy
 
@@ -57,6 +57,10 @@ def test_g8_1_one_fixed_step_warns_and_the_adaptive_steps_do_not():
     fixed, adaptive = solved(slab("fixed")), solved(slab("adaptive"))
     assert fixed.time_error() > 0.025 and [d.path for d in flagged(fixed)] == ["physics.still.time_stepping"]
     assert 'time_stepping "adaptive"' in flagged(fixed)[0].message
+    # the sum is an estimate that can overstate (reviewed: 4.45 % for a true 2.08 %): the message does not say outputs are
+    # off by more than the limit, only that they may be off by up to about the sum
+    assert "are off by more than" not in flagged(fixed)[0].message
+    assert "may be off by up to about that much" in flagged(fixed)[0].message
     y = np.asarray(adaptive.mesh.nodes)[:, 1]
     assert adaptive.time_error() is None and not flagged(adaptive)
     assert np.max(np.abs(adaptive.temperature[-1] - series(y, 10.0))) <= 0.025 * 20.0
