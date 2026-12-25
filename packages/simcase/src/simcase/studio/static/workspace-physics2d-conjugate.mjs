@@ -8,6 +8,7 @@
 // source of each region; the flow model, the temperature's element order and stabilization; the element size.
 // The unit spellings accepted are the reader's own (each is checked against Document.validate by the tests).
 import {writtenNumber} from './workspace-number.mjs';
+import {inSi,unitsOf} from './workspace-units.mjs';
 
 import {W as FLOW_WORDS,isProfile,profileText,shownPair} from './workspace-physics2d-flow.mjs';
 export const ID='conjugate2d';
@@ -69,9 +70,10 @@ export const isFluid=m=>isObject(m)&&m.dynamic_viscosity!==undefined;
 
 // the reader's spellings, the first the default
 export const UNITS=Object.freeze({
- conductivity:{'W/(m K)':1},heat_capacity:{'J/(m^3 K)':1},viscosity:{'Pa s':1,'Pa*s':1},density:{'kg/m^3':1,'g/cm^3':1000},
- velocity:{'m/s':1,'mm/s':1e-3},stress:{Pa:1,kPa:1e3,MPa:1e6},temperature:{K:1},heat_flux:{'W/m^2':1},
- film:{'W/(m^2 K)':1},source:{'W/m^3':1},length:{m:1,mm:1e-3,cm:1e-2}});
+ conductivity:unitsOf(['thermal_conductivity'],['W/(m K)']),heat_capacity:unitsOf(['volumetric_heat_capacity'],['J/(m^3 K)']),
+ viscosity:{...unitsOf(['dynamic_viscosity'],['Pa s']),'Pa*s':1},density:unitsOf(['mass_density'],['kg/m^3','g/cm^3']),velocity:unitsOf(['prescribed_velocity'],['m/s','mm/s']),
+ stress:unitsOf(['traction'],['Pa','kPa','MPa']),temperature:unitsOf(['temperature'],['K']),heat_flux:unitsOf(['inward_heat_flux'],['W/m^2']),
+ film:unitsOf(['heat_transfer_coefficient'],['W/(m^2 K)']),source:unitsOf(['heat_source_density'],['W/m^3']),length:unitsOf(['element_size'],['m','mm','cm'])});
 const QNUM=/^\s*([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)\s*(\S.*)?$/;
 /** "<number> <unit>" of a kind: {text, si}; refused in named words. */
 export function quantity(raw,kind,what,{sign='any'}={}){
@@ -81,9 +83,10 @@ export function quantity(raw,kind,what,{sign='any'}={}){
  const u=(m[2]??'').trim();
  if(!u)fail(`Give ${what} a unit (${Object.keys(units).join(', ')}).`);
  if(!(u in units))fail(`${u} is not a unit of ${what} (${Object.keys(units).join(', ')}).`);
- if(sign==='positive'&&!(v>0))fail(`${what[0].toUpperCase()+what.slice(1)} must be above 0.`);
- if(sign==='nonnegative'&&!(v>=0))fail(`${what[0].toUpperCase()+what.slice(1)} must be 0 or above.`);
- return {text:`${writtenNumber(m[1])} ${u}`,si:v*units[u]};
+ const si=u==='degC'?inSi(v,u):v*units[u];
+ if(sign==='positive'&&!(si>0))fail(`${what[0].toUpperCase()+what.slice(1)} must be above 0.`);
+ if(sign==='nonnegative'&&!(si>=0))fail(`${what[0].toUpperCase()+what.slice(1)} must be 0 or above.`);
+ return {text:`${writtenNumber(m[1])} ${u}`,si};
 }
 /** The typed vector; the document's own `was` when its two texts were not changed. */
 const vector=(raw,kind,what,was)=>{

@@ -25,7 +25,9 @@ NAMES = ("traction", "gauge_pressure", "body_force_density", "youngs_modulus", "
          "speed_of_sound", "prescribed_acoustic_pressure", "outward_normal_velocity", "specific_acoustic_impedance",
          "prescribed_velocity", "prescribed_displacement", "position", "length", "thickness", "filter_radius",
          "element_size", "diffusion_coefficient", "saturated_moisture_concentration", "hygroscopic_expansion_coefficient",
-         "time")
+         "time", "prescribed_pore_pressure", "bias_step", "intrinsic_carrier_concentration", "electron_mobility",
+         "electron_lifetime", "electron_auger_coefficient", "permeability", "inward_volumetric_flux", "fluid_source_density",
+         "storage_coefficient")
 MENUS = Path(__file__).resolve().parent / "static" / "workspace-unit-menus.mjs"
 
 

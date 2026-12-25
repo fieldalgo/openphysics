@@ -14,6 +14,7 @@
 // k_yy, k_xy]}), a time table and gravity are shown and kept as written; the page does not edit them. The unit spellings accepted are the reader's
 // own (each is checked against Document.validate by the tests).
 import {writtenNumber,componentsOf,listedTimes} from './workspace-number.mjs';
+import {unitsOf} from './workspace-units.mjs';
 
 export const ID='porous2d';
 export const DARCY='flow.darcy2d',TRANSIENT='flow.darcy_transient2d',BIOT='mechanics.poroelasticity2d';
@@ -65,9 +66,9 @@ const componentOf=doc=>{const c=Object.values(doc.geometry.components);if(c.leng
 
 // the reader's spellings, the first the default
 export const UNITS=Object.freeze({
- permeability:{'m^2':1},viscosity:{'Pa s':1,'Pa*s':1},pressure:{Pa:1,kPa:1e3,MPa:1e6},flux:{'m/s':1},
- source:{'1/s':1},length:{m:1,mm:1e-3,cm:1e-2},storage:{'1/Pa':1},time:{s:1},modulus:{Pa:1,kPa:1e3,MPa:1e6,GPa:1e9},
- displacement:{m:1,mm:1e-3},traction:{Pa:1,kPa:1e3,MPa:1e6}});
+ permeability:unitsOf(['permeability'],['m^2']),viscosity:{...unitsOf(['dynamic_viscosity'],['Pa s']),'Pa*s':1},pressure:unitsOf(['prescribed_pore_pressure'],['Pa','kPa','MPa']),flux:unitsOf(['inward_volumetric_flux'],['m/s']),
+ source:unitsOf(['fluid_source_density'],['1/s']),length:unitsOf(['element_size'],['m','mm','cm']),storage:unitsOf(['storage_coefficient'],['1/Pa']),time:unitsOf(['time'],['s']),modulus:unitsOf(['youngs_modulus'],['Pa','kPa','MPa','GPa']),
+ displacement:unitsOf(['prescribed_displacement'],['m','mm']),traction:unitsOf(['traction'],['Pa','kPa','MPa'])});
 const QNUM=/^\s*([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)\s*(\S.*)?$/;
 /** "<number> <unit>" of a kind: {text, si}; refused in named words. */
 export function quantity(raw,kind,what,{sign='any'}={}){

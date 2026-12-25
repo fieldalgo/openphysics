@@ -43,6 +43,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(HERE))
 
+from physmat import units as registry  # noqa: E402
 from simcase import Document, run  # noqa: E402
 from simcase.studio import app, physics2d_child, physics2d_runs, physics2d_semiconductor as A  # noqa: E402
 
@@ -643,7 +644,7 @@ def test_k_every_unit_the_setters_accept_is_the_readers():
     for unit in units["voltage"]:
         A.read(page({"action": "edit", "doc": base, "ops": [["setMethod", "newton", f"50 {unit}"]]})["doc"])
     for unit in units["length"]:
-        A.read(page({"action": "edit", "doc": base, "ops": [["setElementSize", f"{0.02 / {'um': 1, 'nm': 1e-3, 'm': 1e6}[unit]:g} {unit}"]]})["doc"])
+        A.read(page({"action": "edit", "doc": base, "ops": [["setElementSize", f"{2e-8 / float(registry._UNITS[unit].factor):.15g} {unit}"]]})["doc"])
     for kind, key in (("mobility", "electron_mobility"), ("lifetime", "electron_lifetime"),
                       ("concentration", "intrinsic_carrier_concentration")):
         for unit in units[kind]:

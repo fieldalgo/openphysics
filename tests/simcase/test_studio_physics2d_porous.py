@@ -37,6 +37,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(HERE))
 
+from physmat import units as registry  # noqa: E402
 from simcase import Document, run  # noqa: E402
 from simcase.studio import app, physics2d_porous, physics2d_runs  # noqa: E402
 
@@ -339,7 +340,7 @@ def test_k_every_unit_the_setters_accept_is_the_readers():
            "pressure": lambda d, u: entry(d)["prescribed_pore_pressure"].update({"upstream": f"30 {u}"}),
            "flux": lambda d, u: entry(d).update({"inward_volumetric_flux": {"left": f"1e-6 {u}"}}),
            "source": lambda d, u: entry(d).update({"fluid_source_density": {"background": f"1e-6 {u}"}}),
-           "length": lambda d, u: d["mesh"].update({"element_size": f"{ {'m': 0.5, 'mm': 500, 'cm': 50}[u]} {u}"})}
+           "length": lambda d, u: d["mesh"].update({"element_size": f"{0.5 / float(registry._UNITS[u].factor):.15g} {u}"})}
     assert set(units) == set(put) | {"storage", "time", "modulus", "displacement", "traction"}   # the rest in T and C
     for kind, spellings in units.items():
         if kind not in put:
@@ -568,7 +569,7 @@ def test_t_k_the_setters_in_time():
 @pytest.mark.parametrize("ops, words", [
     ([["setBoundary", "top", {"condition": "pressure", "value": "1 kPa"}]], "top: a time table is edited in the document."),
     ([["setStudyTimes", "8 s", 0]], "The time steps are a whole number from 1 to 20000."),
-    ([["setStudyTimes", "8 min", 4]], "min is not a unit of the end time"),
+    ([["setStudyTimes", "8 month", 4]], "month is not a unit of the end time"),
     ([["setIntegration", "rk4"]], "The time integration is bdf2 or backward_euler."),
     ([["setType", "flow.darcy2d"]], "opens from its shipped example")])
 def test_t_k_the_setters_refuse_in_named_words(ops, words):
@@ -740,7 +741,7 @@ def test_c_k_the_setters_refuse_in_named_words(ops, words):
 def test_c_k_the_skeleton_units_are_the_readers():
     units = page({"action": "units"})
     for u in units["modulus"]:
-        Document.from_dict(with_entry(terzaghi(), youngs_modulus=f"{ {'Pa': 1e7, 'kPa': 1e4, 'MPa': 10, 'GPa': 0.01}[u]} {u}")).validate()
+        Document.from_dict(with_entry(terzaghi(), youngs_modulus=f"{1e7 / float(registry._UNITS[u].factor):.15g} {u}")).validate()
     for u in units["displacement"]:
         d = terzaghi()
         entry(d)["prescribed_displacement"]["bottom"] = {"x": f"0 {u}", "y": f"0 {u}"}
