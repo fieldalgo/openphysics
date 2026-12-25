@@ -33,7 +33,6 @@ CFL_GROWTH = 5.0               # at most this factor per step (switched evolutio
 REJECT = 10.0                  # a step that raises the residual by more than this is undone
 COMPLEX_STEP = 1e-30                       # the complex step
 JACOBIAN_ELEMENTS = 256            # elements per pass of the Jacobian: their arrays stay in the processor's cache
-JACOBIAN_ELEMENTS = 256            # elements per pass of the Jacobian: their arrays stay in the processor's cache
 TANGENTIAL_PART = 1e-3            # a free component c with |n_c| up to this is tangential (the edge does not fix p)
 NORMAL_PART = 0.25                # from this |n_c| on, the free component's normal stress fixes the pressure;
                                    # between the two the edge is refused. Measured 2026-12-23 (post hoc): a channel
