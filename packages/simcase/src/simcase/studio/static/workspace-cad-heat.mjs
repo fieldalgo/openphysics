@@ -18,6 +18,8 @@ import {colourBar,resultHead,staleResultText} from './workspace-cad-result-view.
 import {claimCentre,ownsCentre,releaseCentre} from './workspace-cad-centre.mjs';
 import {isStructuralRecord,structureMaps} from './workspace-cad-structure-results.mjs';
 
+import {withHeatOrder,heatOrderText} from './workspace-cad-heat-order.mjs';
+export {withHeatOrder,heatOrderText};
 const element=(tag,text)=>{const el=document.createElement(tag);el.textContent=text;return el;};
 // six significant digits, as the Results tables write a value (stage 8: nine gave "300–610.383131 K")
 const format=n=>Number(n.toPrecision(6)).toString();
@@ -40,6 +42,8 @@ export function createCadHeatControls(){
  let job=null,jobState=null,jobNotice=null;
  // version 12: the last estimate asked for, by the run it is for (document, study and settings)
  let estimate=null;
+ // version 16 section 28: the steady heat run's element order, 1 by default; a setting of the run, not of the document
+ let heatOrder=1;
  // batch 13, topic F: the counts of the mesh shown at the run's settings ({nodes, tetrahedra}), or null
  let shownMesh=null;
  // the size button's answer: the run settings it was asked for, and the two sizes' estimates and verdict
@@ -48,6 +52,8 @@ export function createCadHeatControls(){
   active=null;generation++;busy=false;error='';errorFaces=null;shown=null;releaseCentre('heat');hiddenBodies.clear();airHidden.clear();loaded=null;job?.cancel();job=null;jobState=null;jobNotice=null;
   conductivity=String(record?.settings?.conductivity??10);
   source=String(record?.settings?.heat_source_density??0);
+  // the order of the last steady heat run opened, as its other settings are (section 28)
+  heatOrder=record&&record.study==null&&record.mesh?.element_order===2?2:1;
  }
  function documentChanged(doc){
   if(active!==doc){active=doc;generation++;busy=false;error='';errorFaces=null;shown=null;releaseCentre('heat');}
@@ -189,7 +195,9 @@ export function createCadHeatControls(){
    }
    // A new run uses the current model; a saved run's recompute uses its own embedded document.
    if(!old&&meshBlock(doc))return;
-   const settings=old?.settings??(v6?runSettings():{conductivity:Number(conductivity),h_mm:meshSize(),heat_source_density:Number(source)});
+   // a recompute keeps its run's element order (section 28: the record's mesh says it); a new run takes the panel's
+   const settings=old?withHeatOrder(old.settings,old.mesh?.element_order===2?2:1)
+    :(v6?withHeatOrder(runSettings(),heatOrder):{conductivity:Number(conductivity),h_mm:meshSize(),heat_source_density:Number(source)});
    const ticket=++generation;busy=true;error='';errorFaces=null;ctx.render();
    try{
     // stage 7c section 1.6: a new run sends the unconfirmed contact pairs, which its record keeps
@@ -215,15 +223,26 @@ export function createCadHeatControls(){
    // version 6: the document holds every physical input; Studio names a body without a material
    // before the run, and the worker words the rest (anchors, conflicts, the mesh)
    const form=document.createElement('form');
+   // version 16 section 28: first or second order, and what the choice does and does not do
+   const orderLabel=element('label',word('Element order ','요소 차수 ')),order=document.createElement('select');
+   order.id='cad-heat-order';
+   for(const [v,en,ko] of [[1,'First order (linear tetrahedra)','1차 (선형 사면체)'],[2,'Second order (ten-node tetrahedra)','2차 (10절점 사면체)']]){
+    const o=element('option',word(en,ko));o.value=String(v);o.selected=heatOrder===v;order.append(o);}
+   order.disabled=busy;order.onchange=()=>{heatOrder=Number(order.value)===2?2:1;ctx.render();};
+   orderLabel.append(order);
+   const orderNote=heatOrderText(heatOrder,enclosureBodies(doc).length>0);
    const button=element('button',busy?word('Solving…','계산 중…'):word('Run steady heat','정상 열해석 실행'));button.id='cad-heat-run';
    const blocked=meshBlock(doc),missing=bodyRows(doc).find(r=>!r.material);
    button.disabled=busy||!!blocked||!!missing;
    form.onsubmit=e=>{e.preventDefault();if(drafts.size){error=word('Apply or discard the CAD edit first.','CAD 편집을 적용하거나 취소하세요.');ctx.render();return;}solve();};
    const s=runSettings();
-   form.append(element('p',word('Run settings','실행 설정')+' · h = '+format(s.h_mm)+' mm'+(s.curve_tolerance_mm?' · '+word('curve tolerance','곡선 허용오차')+' '+format(s.curve_tolerance_mm)+' mm':'')),button);
+   form.append(element('p',word('Run settings','실행 설정')+' · h = '+format(s.h_mm)+' mm'+(s.curve_tolerance_mm?' · '+word('curve tolerance','곡선 허용오차')+' '+format(s.curve_tolerance_mm)+' mm':'')
+    +(heatOrder===2?' · '+word('second order','2차'):'')),orderLabel);
+   if(orderNote){const p=element('p','');p.id='cad-heat-order-note';p.className='cad-heat-order-note';cadText(p,orderNote);form.append(p);}
+   form.append(button);
    section.append(form);
    // stage 8: the steady heat's own size, memory and time before it runs, as a study run has them
-   if(doc.version>=12){const row=document.createElement('div');row.id='cad-heat-estimate-row';row.append(...estimateRow(ctx,doc,null,word,isChecking,runSettings,'cad-heat'));section.append(row);}
+   if(doc.version>=12){const row=document.createElement('div');row.id='cad-heat-estimate-row';row.append(...estimateRow(ctx,doc,null,word,isChecking,()=>withHeatOrder(runSettings(),heatOrder),'cad-heat'));section.append(row);}
    // stage 7c section 1.5: the unconfirmed contact pairs, beside the run; it never blocks
    const warning=cadContactWarning(cadContacts.flags());
    if(warning){const w=element('p','');w.id='cad-heat-contact-unconfirmed';w.dataset.code=warning.code;cadText(w,cadContactWarningText(warning));section.append(w);}
@@ -263,10 +282,10 @@ export function createCadHeatControls(){
     article.append(element('p',(st?.name??r.study??'')+' · '+word(kinds[0],kinds[1])+' · h = '+format(r.settings.h_mm)+' mm'));
    }else if(isV3(r)){
     // the tables of a -v3 run are in the Results panel; here: its settings and whether it is current
-    const st=v6?runStatus(r,doc,runSettings()):{current:false,differs:[]},[lo,hi]=range(v);
+    const st=v6?runStatus(r,doc,withHeatOrder(runSettings(),heatOrder)):{current:false,differs:[]},[lo,hi]=range(v);
     article.dataset.current=String(st.current);
     article.append(element('p','h = '+format(r.settings.h_mm)+' mm'+(r.settings.curve_tolerance_mm?' · '+word('curve tolerance','곡선 허용오차')+' '+format(r.settings.curve_tolerance_mm)+' mm':'')+
-     ' · '+format(lo)+'–'+format(hi)+' K'),element('p',st.current?word('Current model','현재 모델'):word('Earlier model','이전 모델')));
+     (r.mesh?.element_order===2?' · '+word('second order','2차'):'')+' · '+format(lo)+'–'+format(hi)+' K'),element('p',st.current?word('Current model','현재 모델'):word('Earlier model','이전 모델')));
    }else{
    article.append(element('p',word('Centre','중앙')+' ('+v.centre_mm.map(format).join(', ')+' mm) · '+
      (v.centre_k===null?word('outside the body','바디 외부'):format(v.centre_k)+' K')));
@@ -345,5 +364,5 @@ export function createCadHeatControls(){
    }
   }
  }
- return {render,reset,documentChanged,runPoint,runFresh,running:()=>!!job};
+ return {render,reset,documentChanged,runPoint,runFresh,running:()=>!!job,order:()=>heatOrder};
 }
