@@ -36,6 +36,14 @@ def native():
     cad_mesh._counts.clear()
 
 
+def mesh_route_limit(monkeypatch, limit):
+    """The mesh route's limit (cad_document_v16.md section 24, a heat or electric run's) set to ``limit``, and the
+    estimate compared with the limit itself, as these tests of section 21's keys were written: the factor of 1.5
+    before meshing is section 24's own test's."""
+    monkeypatch.setattr(cad_mesh, "HEAT_ELECTRIC_LIMIT", limit)
+    monkeypatch.setattr(cad_mesh, "BEFORE_MESHING_ALLOWANCE", 1.0)
+
+
 def prepared_of(case, h, tol=None):
     doc = dict(D.CASES[case](), version=7, materials=[], bodies=[], interfaces=[], files=[])
     prepared, refusal = cad_mesh.prepare(copy.deepcopy(doc), h, tol)
@@ -62,7 +70,7 @@ def test_the_refusal_keeps_its_keys_and_adds_the_counts(native, monkeypatch):
     prepared = prepared_of("box_in_box", 2.0)
     estimate, _ = cad_mesh.limits_before_meshing(prepared)
     limit = math.floor(estimate * 0.6)
-    monkeypatch.setattr(cad_mesh, "DEFAULT_ELEMENT_COUNT_LIMIT", limit)
+    mesh_route_limit(monkeypatch, limit)
     cad_mesh._counts.clear()
     _, refusal = cad_mesh.limits_before_meshing(prepared_of("box_in_box", 2.0, 0.2))
     assert refusal["code"] == "CAD_MESH_LIMIT"
@@ -80,7 +88,7 @@ def test_a_count_that_stopped_is_flagged(native, monkeypatch):
     plc = cad_mesh._plc_of(prepared)
     volume = cad_mesh.volume_tetrahedra(plc, cad_mesh.SizeField(prepared["doc"], plc, 2.0))
     monkeypatch.setattr(cad_mesh, "COUNT_STOP", math.floor(volume / 2))
-    monkeypatch.setattr(cad_mesh, "DEFAULT_ELEMENT_COUNT_LIMIT", math.floor(volume / 2))
+    mesh_route_limit(monkeypatch, math.floor(volume / 2))
     _, refusal = cad_mesh.limits_before_meshing(prepared)
     p = refusal["params"]
     sizes = cad_mesh.SizeField(prepared["doc"], plc, 2.0)
@@ -108,7 +116,7 @@ def flat_plate(side=600):
 def test_a_flat_thin_plate_is_set_by_its_thin_walls_not_its_surfaces(native, monkeypatch):
     # the limit is lowered to between the counts at 3 and 6 mm: at 600,000 the worker's own cap on the boundary's
     # triangles (300,000) comes first on a flat sheet
-    monkeypatch.setattr(cad_mesh, "DEFAULT_ELEMENT_COUNT_LIMIT", 150_000)
+    mesh_route_limit(monkeypatch, 150_000)
     monkeypatch.setattr(cad_mesh, "COUNT_STOP", 150_000)
     prepared, refusal = cad_mesh.prepare(flat_plate(), 3.0, None)
     assert refusal is None, refusal
@@ -151,7 +159,7 @@ def test_a_plate_as_thick_as_the_size_counts_its_surfaces(native):
 def test_curved_small_features_have_a_large_share(native, monkeypatch):
     prepared = prepared_of("sphere_in_sphere", 4.0)
     estimate, _ = cad_mesh.limits_before_meshing(prepared)
-    monkeypatch.setattr(cad_mesh, "DEFAULT_ELEMENT_COUNT_LIMIT", math.floor(estimate * 0.8))
+    mesh_route_limit(monkeypatch, math.floor(estimate * 0.8))
     cad_mesh._counts.clear()
     _, refusal = cad_mesh.limits_before_meshing(prepared_of("sphere_in_sphere", 4.0))
     p = refusal["params"]
@@ -173,12 +181,12 @@ def test_the_count_route_counts_without_meshing(native, monkeypatch):
     monkeypatch.setattr(cad_mesh, "mesh", lambda *a, **k: meshed.append(a) or pytest.fail("count meshed"))
     within = cad_mesh.count(copy.deepcopy(doc), 2.0)
     assert within["ok"] and within["whole"] is True and within["margin"] == cad_limits.ESTIMATE_FACTOR == 1.86
-    assert within["limit"] == cad_mesh.DEFAULT_ELEMENT_COUNT_LIMIT and within["estimate"] == within["tetrahedra"]
+    assert within["limit"] == cad_mesh.HEAT_ELECTRIC_LIMIT and within["estimate"] == within["tetrahedra"]
     assert within["h_mm"] == 2.0 and within["curve_tolerance_mm"] == 0.1
     expected, _ = cad_mesh.limits_before_meshing(prepared_of("box_in_box", 2.0))
     assert within["estimate"] == math.ceil(expected)
     # over the limit: the same keys, as counted; the route still answers ok, the screen says it would be refused
-    monkeypatch.setattr(cad_mesh, "DEFAULT_ELEMENT_COUNT_LIMIT", math.floor(expected / 2))
+    mesh_route_limit(monkeypatch, math.floor(expected / 2))
     cad_mesh._counts.clear()
     over = cad_mesh.count(copy.deepcopy(doc), 2.0, 0.2)
     assert over["ok"] and over["estimate"] > over["limit"] == math.floor(expected / 2) and over["curve_tolerance_mm"] == 0.2
@@ -196,3 +204,39 @@ def test_the_count_route_counts_again_when_the_kept_counts_are_gone(native, monk
     monkeypatch.setattr(cad_mesh, "_counted", lambda key: {})          # pushed out by other requests between the reads
     again = cad_mesh.count(copy.deepcopy(doc), 2.0)
     assert again == kept
+
+
+@pytest.mark.parametrize("stopped", [False, True])
+def test_a_count_over_the_limit_is_kept_as_one_within_it(native, monkeypatch, stopped):
+    """The same request answers from the kept counts, with the refusal of the first time, also where the count stopped
+    part way, and so do the larger sizes the count route tries for one that fits."""
+    doc = dict(D.CASES["box_in_box"](), version=7, materials=[], bodies=[], interfaces=[], files=[])
+    expected = {h: cad_mesh.count(copy.deepcopy(doc), h)["estimate"] for h in (2.0, 2.5, 3.0)}
+    cad_mesh._counts.clear()
+    limit = math.floor(expected[3.0] / 2)
+    mesh_route_limit(monkeypatch, limit)
+    if stopped:
+        monkeypatch.setattr(cad_mesh, "COUNT_STOP", limit)
+    real, calls = cad_mesh.count_tetrahedra, []
+    monkeypatch.setattr(cad_mesh, "count_tetrahedra", lambda *a: calls.append(1) or real(*a))
+    first = {h: (cad_mesh.count(copy.deepcopy(doc), h), cad_mesh.limits_before_meshing(prepared_of("box_in_box", h)))
+             for h in expected}
+    counted = len(calls)
+    assert counted > 3                                                  # the three sizes and those the search tried
+    again = {h: (cad_mesh.count(copy.deepcopy(doc), h), cad_mesh.limits_before_meshing(prepared_of("box_in_box", h)))
+             for h in expected}
+    assert len(calls) == counted and again == first
+    for h, (count, (estimate, refusal)) in first.items():
+        assert estimate is None and refusal["params"]["reason"] == "elements" and count["whole"] is not stopped
+        assert count["estimate"] == refusal["params"]["estimate"] > limit
+        assert stopped or count["estimate"] == expected[h]
+
+
+def test_a_count_that_stopped_does_not_answer_for_one_that_goes_further(native, monkeypatch):
+    whole, _ = cad_mesh.limits_before_meshing(prepared_of("box_in_box", 2.0))
+    cad_mesh._counts.clear()
+    with monkeypatch.context() as low:
+        low.setattr(cad_mesh, "COUNT_STOP", math.floor(whole / 10))
+        mesh_route_limit(low, math.floor(whole / 10))
+        assert cad_mesh.limits_before_meshing(prepared_of("box_in_box", 2.0))[1]["params"]["whole"] is False
+    assert cad_mesh.limits_before_meshing(prepared_of("box_in_box", 2.0)) == (whole, None)

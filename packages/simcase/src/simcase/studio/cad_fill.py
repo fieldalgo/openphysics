@@ -66,14 +66,74 @@ def check(lifted, prescribed):
     return dict(fits=False, factor_mb=compact, method="referee_failed", reason=answer.get("error", "unknown"))
 
 
-def run_referee(num_nodes, tets, held, limit_mb, timeout=None):
-    """``{"entries"}``, ``{"capped": mechanism}`` or ``{"error": text}`` from a referee child limited to
-    ``limit_mb``."""
+#: cad_document_v16.md section 25: the order 1 count's child, as a share of the run's memory limit. Its peak was 0.10
+#: to 0.11 of ``referee_mb`` on every measured body above 100,000 free unknowns, so a count stopped here stands for a
+#: factorization of about 11 GB or more at a limit of 8 GB: one that does not fit
+ORDER1_SHARE = 0.15
+#: the largest multiplications of an order 1 factorization per entry of the elastic matrix (about half a
+#: matrix-vector product each) that is factored: the geometric mean of the largest measured where factoring at once
+#: was faster (NIST CTC-05 at 6.64 mm, 30,042) and the one measured where AMG was (a cube of 147,852 free unknowns,
+#: 183,694), rounded down. A bound for a larger memory limit: below 8 GB every measured body that fits is under it
+FACTOR_WORK_BUDGET = 74_000
+#: the iteration of the first diagonal run at which the structure is asked whether to factor (``order1_pause``): the
+#: first runs that converge took 307 to 1,183 iterations on the measured bodies
+PAUSE_AT = 300
+
+
+def iteration_cap(free):
+    """galerkin's cap of an iteration on ``free`` unknowns, ceil(100 free^(1/3)) (``galerkin._spd_solve.iteration_cap``)."""
+    target = 1_000_000 * int(free)
+    m = max(round(target ** (1.0 / 3.0)), 1)
+    while m ** 3 < target:
+        m += 1
+    while m > 1 and (m - 1) ** 3 >= target:
+        m -= 1
+    return m
+
+
+def foreseen_iterations(norms, target):
+    """The iterations a first run is foreseen to need from its residual norms of iterations 1 to ``PAUSE_AT``: 300 +
+    L(300) x 200 / (L(100) - L(300)), L(i) = log10(norm_i / target); infinite where L does not fall."""
+    import math
+    first, last = (math.log10(norms[i - 1] / target) for i in (PAUSE_AT // 3, PAUSE_AT))
+    return PAUSE_AT + last * (PAUSE_AT - PAUSE_AT // 3) / (first - last) if first > last else math.inf
+
+
+def order1_pause(nodes, tets, prescribed, limit_mb=None):
+    """cad_document_v16.md section 25: galerkin's ``first_pause`` for an order 1 elastic system solved once. At iteration
+    ``PAUSE_AT`` of the first diagonal run the answer is to factor when the run is foreseen to need more than half its
+    limit (three fifths of the cap; ``foreseen_iterations``), its counted factorization fits the run's memory limit
+    (``referee_mb``) and it costs at most ``FACTOR_WORK_BUDGET`` multiplications per matrix entry. A run foreseen to
+    converge is not counted; a count stopped at ``ORDER1_SHARE`` of the limit, failed or timed out answers to go on, as
+    does a foreseen run within half its limit. ``decide.outcome`` keeps what was found."""
+    from . import cad_limits
+    free = 3 * len(nodes) - len(prescribed)
+    limit = cad_limits.limit_mb() if limit_mb is None else limit_mb
+
+    def decide(norms, target):
+        foreseen = foreseen_iterations(norms, target)
+        decide.outcome = dict(foreseen=foreseen)
+        if foreseen <= 3 * iteration_cap(free) // 5 / 2:
+            return False
+        # asked again by the corrected solve (cad_document_v16.md section 15.5): the same count, made once
+        answer = decide.counted or run_referee(len(nodes), tets, held_nodes(prescribed), int(ORDER1_SHARE * limit),
+                                               work=True)
+        decide.counted = decide.outcome["count"] = answer
+        if "multiplications" not in answer or referee_mb(answer["entries"]) > limit:
+            return False
+        return answer["multiplications"] <= FACTOR_WORK_BUDGET * answer["matrix_entries"]
+    decide.outcome, decide.counted = None, None
+    return PAUSE_AT, decide
+
+
+def run_referee(num_nodes, tets, held, limit_mb, timeout=None, work=False):
+    """``{"entries"}`` (with ``work`` also ``"multiplications"`` and ``"matrix_entries"``, ``order1_pause``),
+    ``{"capped": mechanism}`` or ``{"error": text}`` from a referee child limited to ``limit_mb``."""
     import numpy as np
     from . import cad_memory
     buffer = io.BytesIO()
     np.savez(buffer, num_nodes=np.int64(num_nodes), tets=np.asarray(tets, dtype=np.int32),
-             held=np.asarray(held, dtype=np.int64))
+             held=np.asarray(held, dtype=np.int64), work=np.bool_(work))
     try:
         proc = cad_memory.popen([sys.executable, "-m", __spec__.name], limit_mb, stdin=subprocess.PIPE,
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE,
@@ -111,9 +171,13 @@ def _child():
     cad_memory.enter_child(lambda mechanism=None: _say(dict(capped=mechanism or "watchdog")))
     import numpy as np
     data = np.load(io.BytesIO(sys.stdin.buffer.read()))
-    from simcase import factor_entries_estimate_p2
+    from simcase import factor_counts_estimate, factor_entries_estimate_p2
     try:
-        entries = factor_entries_estimate_p2(int(data["num_nodes"]), data["tets"], data["held"])
+        args = (int(data["num_nodes"]), data["tets"], data["held"])
+        if "work" in data.files and bool(data["work"]):
+            counts = factor_counts_estimate(*args)
+        else:
+            counts = dict(entries=factor_entries_estimate_p2(*args))
     except MemoryError:
         mechanism = cad_memory.BACKSTOPS.get(cad_memory.backend())
         _say(dict(capped=mechanism) if mechanism else dict(error="MemoryError"))
@@ -121,7 +185,7 @@ def _child():
     except Exception as exc:              # anything else the factorization raises is the referee's failure
         _say(dict(error=f"{type(exc).__name__}: {(str(exc).splitlines() or [''])[0][:160]}"))
         return
-    _say(dict(entries=int(entries)))
+    _say({k: (int(v) if k != "multiplications" else float(v)) for k, v in counts.items()})
 
 
 if __name__ == "__main__":

@@ -43,6 +43,7 @@ from scipy.sparse import csgraph
 from ._mechanics_kernels import PLANES, constitutive as _constitutive, lame as _lame
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
 from .core.checks import contains_live, one_of
+from .core.solve import spd_factor
 from .core.triangles import vector_strain
 from .mesh import Mesh
 
@@ -136,7 +137,8 @@ class PhaseFieldLoadStepWarning(UserWarning):
 
 
 class PhaseFieldCrackClosureWarning(UserWarning):
-    """A crack pressed shut with split "none" or "volumetric-deviatoric": in a piece of the broken band, the contact
+    """A crack pressed shut (or sheared: a band that slides can also trip it) with split "none" or
+    "volumetric-deviatoric": in a piece of the broken band, the contact
     energy those splits drop (the undamaged normal compression across the band) is at least CLOSURE_LOSS of the strain
     energy near the piece."""
 
@@ -607,8 +609,9 @@ class _Body:
 
 
 def _spd_solve(matrix, rhs):
-    """Solve a sparse symmetric positive-definite system by LU with a symmetric fill-reducing ordering."""
-    return spla.splu(sp.csc_matrix(matrix), permc_spec="MMD_AT_PLUS_A").solve(rhs)
+    """Solve a sparse symmetric positive-definite system by LU with a symmetric fill-reducing ordering, the diagonal as
+    the pivots; by partial pivoting where that meets a zero pivot. RuntimeError when it is exactly singular."""
+    return spd_factor(spla.splu, sp.csc_matrix(matrix)).solve(rhs)
 
 
 def _solve_u(body, u, d, s, load, fixed, values, rtol):
@@ -1205,11 +1208,14 @@ def solve_phase_field_fracture_2d(mesh, *, youngs_modulus, poisson_ratio, plane,
                               "sheared, and that run warns then, as it does when the band locks (the faces slide): no "
                               "split of this engine models the contact there, and the reaction is only a bound")
                     notes[PhaseFieldCrackClosureWarning].append(
-                        (step, float(s), f"load factor {s:g}: the broken band is pressed shut, and split {split!r} "
-                                         f"drops contact energy {loss:.3g} of the strain energy near the crack ("
+                        (step, float(s), f"load factor {s:g}: the broken band is pressed shut or sheared, and split "
+                                         f"{split!r} drops contact energy {loss:.3g} of the strain energy near the "
+                                         "crack ("
                                          + ("none of the contact is kept" if split == "none" else
                                             "only its volumetric part is kept")
-                                         + f"): the reaction is too low; {advice}"))
+                                         + "): where it is pressed shut the reaction is too low; a band that slides "
+                                         "can also trip this check, and the reaction may then be right; "
+                                         f"{advice}"))
                 contact = max((c[2] for c in shares), default=0.0)
                 if reference_body is not None and shares and contact < CLOSURE_LOSS:
                     # no crack closed: an open crack's faces carry nothing, so split "none" with the same damage is the
@@ -1270,3 +1276,13 @@ def solve_phase_field_fracture_2d(mesh, *, youngs_modulus, poisson_ratio, plane,
         staggered_rejected_moves=np.array(history["rej"], dtype=int),
         resolution=np.array(history["res"]), plane=plane, model=model, split=split,
         staggered_scheme=staggered_scheme)
+
+
+
+# -- shared with galerkin.phase_field_fracture3d; not part of this module's API (not in __all__) -----------------
+C_W = _C_W
+SubproblemFailure = _Failure
+check_positive_scalar = _positive_scalar
+check_load_factors = _load_factors
+solve_damage_subproblem = _solve_d
+flush_step_warnings = _flush_step_warnings

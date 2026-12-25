@@ -139,7 +139,7 @@ by the factor of the canonical unit and rounded **once** to a double.
 
 - `"200 GPa"`, `"200000 MPa"` and `"2e11 Pa"` give the bit-identical double.
   `"25 degC"` gives the double nearest 298.15.
-- Factors are exact: `in` = 0.0254 m, `mil` = 25.4 µm,
+- Factors are exact, but for the roots in three stress intensity units (below): `in` = 0.0254 m, `mil` = 25.4 µm,
   `psi` = 44482216152605/6451600000 Pa, `atm` = 101325 Pa,
   `eV` = 1.602176634e-19 J. `deg` is π/180 with π rounded once to 40 digits,
   so `"180 deg"` gives `math.pi`. `dB/(180 deg)` is exactly half of `dB/(90 deg)`.
@@ -205,6 +205,13 @@ form, which tools write, is ASCII with factors separated by one space, at most o
 `W/(m K)`, `J/(kg K)`, `kg/m^3`, `S/m`, `1/K`, `Ohm m`, `dB/m`. Two output-only
 units have a half-integer power, written in parentheses: `1/m^(1/2)` and
 `1/m^(3/2)` (also read as `m^(-1/2)`, `m^(-3/2)`); they are on no input menu.
+The four input names of stress intensity (`stress_intensity_factor`,
+`reference_stress_intensity_range`, `threshold_stress_intensity_range`,
+`fracture_toughness`) take half powers too: `MPa m^(1/2)`, `N/mm^(3/2)`,
+`psi in^(1/2)` and `ksi in^(1/2)`. The roots in the last three are irrational and are
+kept to 40 digits, as π is; no other quantity may have such a unit. A half power is
+read in this form only: `MPa sqrt(m)`, `MPa m^0.5` and `MPa√m` are refused with a fix
+that writes `^(1/2)`.
 
 **Known-refused list.** The same generator writes the spellings that are recognised
 but refused, each with its code and reading:
@@ -298,17 +305,23 @@ of the design, 8 for the document reader (`E-FORMAT`, `E-JSON`,
 loops, `E-3D-COMBINATION`, `I-MESH-ESTIMATE`, `I-SURFACE-SAMPLED`, `E-MESH-COUNT`,
 `I-THIN-LAYER` and `I-MESH-GRADING-CAPPED` of the 3D routes, `I-STEP-SIZES` of `thermal.transient3d`, `I-NO-CURRENT` of
 `joule.steady3d` and `joule.transient3d`, `I-ACCEPT-UNUSED` of an `accept` that does not reach the warning it names, `W-NEGATIVE-CONCENTRATION`, `W-STEP-HALVES-DISAGREE`, `W-STEP-ERROR-ESTIMATE`, `W-LAYER-UNRESOLVED`, `W-STOICHIOMETRY-SIGN`, `W-REACTION-NO-SPECIES`, `W-REACTION-CONCENTRATION-INDEPENDENT`, `W-ELECTRONS-MISMATCH` and `I-FIRST-STEP-RESTARTED` of the electrochemistry documents, `I-NODE-ON-MEMBER`, `W-NODE-ON-MEMBER` and `W-FRAME-SUBDIVISION` of the frame
-documents, `E-PATH-STOPPED` and `W-P1-LOCKING` of `mechanics.finite_strain_plasticity3d`, `W-MODES-INCOMPLETE` of
+documents, `E-PATH-STOPPED` of `mechanics.finite_strain_plasticity3d`, `W-P1-LOCKING` of that type and of the 3D structure
+documents, `W-P2-THIN-PLATE` of `mechanics.thermoelastic3d` and `mechanics.buckling3d`, `W-MESH-ASPECT` and
+`W-CELL-MEAN-STRESS` of hexahedral grids, `W-JOINT-OPENS`, `W-JOINT-SLIPS`, `W-BOLT-PUSHES` and `I-JOINT-UNCHECKED` of bolted solids, `W-MODES-INCOMPLETE` of
 `mechanics.response_spectrum3d` and `mechanics.random_vibration3d`, `W-FATIGUE-UNBOUNDED` of `results.fatigue`, `W-MESHER-MISSING` of `simcase validate`,
 `W-FREQUENCY-ROUNDING`, `W-MODEL-ERROR` and `W-NO-EFFECT` of `mechanics.state_space3d` (which also raises `W-P1-LOCKING`),
 `W-LAMINAR-LIMIT`, `W-PRESCRIBED-FLOW` and `W-PRESSURE-UNCERTAIN` of the flow documents,
 `W-CRACK-GRID` and `W-CRACK-FACES-OVERLAP` of the edge crack of `mechanics.elasticity2d`,
+the latter also of `mechanics.crack3d`,
+`W-CRACK-END` and `W-CRACK-TUBES` of `mechanics.crack3d`, `W-CRACK-GROWTH-SCALE` and `W-CRACK-LENGTHS` of its `results.crack_growth`,
 `W-CURRENT-STEP` of `em.transient_eddy3d`, `W-PHASE-STEP` of `thermal.phase_change2d`, `E-SOLVE`, `W-PHASE-INEXACT`, `W-PHASE-BOUNDS`, `I-PHASE-CONDUCTION-ONLY`, `I-PHASE-HEAT-STEP` and `I-PHASE-NOT-REACHED` of `thermal.phase_change3d`, `W-TRANSIENT-OVERSHOOT` and `W-TIME-STEP` of `thermal.transient2d` and `thermal.transient3d` (the second also of `results.fatigue`), `W-SOURCE-RESOLUTION` and `W-CONDUCTIVITY-RESOLUTION` of `thermal.steady2d` and `thermal.steady3d`, `W-INFLOW-NO-INLET` of
 `species.transport2d`, `W-WAVELENGTH-MESH` of `em.driven3d`, `em.cavity3d` and the 3D acoustic documents, `W-MOVING-AXIAL-FIELD` of `em.moving_conductor3d`, `W-PORT-NEAR` of `em.driven3d` and `em.tm0_axisymmetric`, `W-BOUNDARY-LAYER-MESH`, `W-BOUNDARY-LAYER-RANGE` and `W-TRANSMISSION-END` of
 `acoustics.thermoviscous2d`, `W-POROUS-RANGE`, `W-POROUS-MESH`, `W-POROUS-FRAME`, `W-ABSORPTION-PLANE-WAVE` and `W-BAND-RESOLUTION` of `acoustics.pressure3d` and
 `acoustics.thermoviscous2d`, `W-PERFORATED-PLATE-RANGE` and `W-PERFORATED-PLATE-LEVEL` of `acoustics.thermoviscous2d` and
 `acoustics.pressure3d`, `W-PERFORATED-PLATE-RIM` of `acoustics.pressure3d`,
-`W-RESOLUTION`, `W-LENGTH-SCALE`, `W-LOAD-STEP`, `W-CRACK-CLOSING` and `W-BAND-LOCKING` of `mechanics.phase_field_fracture2d`, `W-MESH-CHANGE` and `W-PEAK-UNBOUNDED` of the documents that take `results.mesh_check`, and `W-FSI-INTERFACE-POWER` and
+`W-RESOLUTION`, `W-LENGTH-SCALE`, `W-LOAD-STEP`, `W-CRACK-CLOSING` and `W-BAND-LOCKING` of `mechanics.phase_field_fracture2d`, the storage and cost codes `I-`, `W-` and `E-PHASE-FIELD-STORAGE` and `I-` and `W-PHASE-FIELD-COST` and the
+engine-warning codes `W-STRENGTH`, `W-POISSON` and `W-PHASE-FIELD-ENGINE` of `mechanics.phase_field_fracture3d` (which
+also raises `W-RESOLUTION`, `W-LENGTH-SCALE`, `W-LOAD-STEP`, `W-CRACK-CLOSING` and `W-BAND-LOCKING`), `W-MESH-CHANGE` and `W-PEAK-UNBOUNDED` of the documents that take `results.mesh_check`, and `W-FSI-INTERFACE-POWER` and
 `I-FSI-THIN-SOLID` of `fsi.steady2d` and `fsi.transient2d`, `W-RICHARDS-PONDING`,
 `W-RICHARDS-HEAD-NOT-LEVEL` and `I-RICHARDS-SUBSTEPS` of `flow.richards2d`, the eleven misuse, low-Mach, end-time and weak-shock codes of
 `flow.compressible2d` (`E-INFLOW-DIRECTION` to `W-WEAK-SHOCK-LIMITER`), `W-MHD-HARTMANN-LAYER`, `W-MHD-SIDE-LAYER`, `W-MHD-TURBULENT`, `W-MHD-WALL`, `W-MHD-ENGINE`, `I-MHD-FIELD-IDLE` and `I-MHD-FIELD-ALONG-FLOW` of
@@ -316,7 +329,7 @@ documents, `E-PATH-STOPPED` and `W-P1-LOCKING` of `mechanics.finite_strain_plast
 (`E-VALUE-FORM` and `E-GAIN` from `convert_array` and `convert_complex`), and
 messages are English. `I-CIRCLE-SIDES` of the region documents (a circle meshed with the fewest sides) and `I-CHECKED-AT-RUN` of `simcase validate` (a `thermal.phase_change2d` check that needs the mesh
 and is made when the document runs) are in the registry too, and so are `W-ENCLOSURE-BALANCE` of `thermal.steady3d`,
-`W-SKIN-DEPTH` of the eddy-current documents, `W-ABSORBING-GUIDE` of `em.driven3d`,
+`W-SKIN-DEPTH` and `W-CONDUCTOR-LOSS-MESH` of the eddy-current documents, `W-ABSORBING-GUIDE` of `em.driven3d`,
 `W-SMALL-STRAIN` of the linear mechanics types, `W-FEW-TIME-STEPS` of `mechanics.transient3d`
 and `W-CELLS-ACROSS` of the 3D flow documents (a passage that the mesh blocks or hardly resolves).
 
@@ -485,10 +498,10 @@ Selected menus:
 | `ultimate_tensile_strength` (S_u > 0 of the Goodman and Gerber corrections) | Pa | `Pa kPa MPa GPa psi ksi` |
 | `particle_charge` (signed), `particle_mass`, `particle_diameter`, `particle_density` (of the traced particles of [particle tracing](../galerkin/particle_tracing.md); the last three > 0) | C, kg, m, kg/m^3 | `C`, `kg`, `pm nm Angstrom um mm cm m km in mil`, `kg/m^3 g/cm^3` |
 | `ray_direction` (a vector of any length), `step_length`, `path_length` (+ `maximum_`), `optical_path_length` (of [ray tracing](../galerkin/ray_tracing.md); the last is an output) | 1, m | `1`, `pm nm Angstrom um mm cm m km in mil`, `m` |
-| `stress_intensity_factor`, `reference_stress_intensity_range`, `threshold_stress_intensity_range`, `fracture_toughness` (of [crack growth](../galerkin/crack_growth.md); > 0) | N/m^(3/2) | `N/m^(3/2)` |
+| `stress_intensity_factor`, `reference_stress_intensity_range`, `threshold_stress_intensity_range`, `fracture_toughness` (of [crack growth](../galerkin/crack_growth.md); > 0) | N/m^(3/2) | `N/m^(3/2) MPa m^(1/2) N/mm^(3/2) psi in^(1/2) ksi in^(1/2)` |
 | `crack_length`, `reference_growth_rate` (growth per cycle; > 0) | m | `pm nm Angstrom um mm cm m km in mil` |
 | `front_averaging_length` (of [3D crack fronts](../galerkin/fracture3d.md); ≥ 0) | m | `pm nm Angstrom um mm cm m km in mil` |
-| `paris_exponent` (> 0), `walker_exponent` (in (0, 1]), `load_repeats` (at least 0), `load_factor` (a multiplier of the loads) | 1 | `1` |
+| `paris_exponent` (> 0), `walker_exponent` (in (0, 1]), `load_repeats` (at least 0), `load_factor` (a multiplier of the loads), `surface_growth_ratio` (> 0, of a [surface crack](../simcase/crack_life.md#surface-cracks)) | 1 | `1` |
 | `turn_count` (turns of a stranded coil; a count > 0) | 1 | a bare whole number |
 | `outside_distance_limit` (how far a point may lie outside its body's source mesh in a [field transfer](../galerkin/coupling.md#transfer-between-tetrahedral-meshes); at least 0) | m | `pm nm Angstrom um mm cm m km in mil` |
 | `volumetric_latent_heat` (latent heat of melting per unit volume, ρL, for [phase change](../galerkin/phase_change.md); at least 0) | J/m^3 | `J/m^3 MJ/m^3` |

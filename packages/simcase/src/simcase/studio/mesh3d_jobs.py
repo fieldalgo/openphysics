@@ -44,9 +44,9 @@ from pathlib import Path
 
 import numpy as np
 
-from simcase import (GeometryError, Mesh3DResult, display_complex3d, estimate_mesh3d,
+from simcase import (GeometryError, Mesh3DResult, display_complex3d, display_shapes3d, estimate_mesh3d,
                      mesh3d_to_arrays, parse_geometry, reader)
-from . import limits, run_kinds
+from . import hexahedra3d_runs, limits, run_kinds
 
 _log = logging.getLogger("simcase.studio")
 
@@ -69,12 +69,17 @@ SUMMARY = "summary.json"
 #: the whole mesh as ``simcase.mesh3d_to_arrays`` arrays (a later Run solves on it)
 MESH = "mesh.npz"
 JOB_PREFIX = "m3d-"
+#: feature types meshed in meshloom's builder shapes; their components are drawn by ``display_shapes3d``
+CURVED = ("cylinder", "sphere")
 
 
 def reuse_key(doc: dict) -> str:
     """SHA-256 of the canonical ``geometry`` and ``mesh`` blocks: keys sorted, no spaces, ASCII,
-    numbers as written (``reader.dumps``), so a change of either block changes the key."""
+    numbers as written (``reader.dumps``), so a change of either block changes the key. On hexahedra ``element_order``
+    too: it decides the nodes of the mesh."""
     blocks = {"geometry": doc.get("geometry"), "mesh": doc.get("mesh")}
+    if hexahedra3d_runs.wanted(doc):
+        blocks["element_order"] = hexahedra3d_runs.order_of(doc)
     text = reader.dumps(blocks, sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False)
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
@@ -94,6 +99,8 @@ def estimate(doc: dict, component: str | None = None) -> dict:
     diagnostics beside its own (``I-MESH-GRADING-CAPPED`` for a distance grading that is meshed with a
     longer distance): their messages are passed on in ``notes``, in order."""
     bound(doc)
+    if hexahedra3d_runs.wanted(doc):
+        return hexahedra3d_runs.estimate(doc, component)
     found = estimate_mesh3d(doc, component)
     info = next(d for d in found.diagnostics if d.code == "I-MESH-ESTIMATE")
     return {"code": info.code, "message": info.message, "component": found.component,
@@ -144,11 +151,49 @@ def _surface(result):
     return used, local.reshape(-1, 3), faces, regions, names
 
 
+def _rectangles(face) -> list[tuple[int, int, int, int]]:
+    """The face's polygon as disjoint rectangles (u0, u1, v0, v1) in pm, u < v the other two axes.
+
+    Exact: the grid of all loop coordinates, a cell kept when its centre is inside (even-odd over
+    every loop edge), cells merged into runs along u, equal runs merged along v."""
+    ua, va = (i for i in range(3) if i != face.axis)
+    us = sorted({p[ua] for loop in face.loops for p in loop})
+    vs = sorted({p[va] for loop in face.loops for p in loop})
+    edges = [((p[ua], p[va]), (q[ua], q[va])) for loop in face.loops for p, q in zip(loop, loop[1:] + loop[:1])]
+    upright = [(a[0], min(a[1], b[1]), max(a[1], b[1])) for a, b in edges if a[0] == b[0]]
+
+    def inside(cu2, cv2):                       # doubled centre coordinates: exact integers
+        return sum(1 for u, lo, hi in upright if 2 * u > cu2 and 2 * lo < cv2 < 2 * hi) % 2 == 1
+
+    open_runs: dict = {}
+    out = []
+    for j in range(len(vs) - 1):
+        runs, i = [], 0
+        cv2 = vs[j] + vs[j + 1]
+        while i < len(us) - 1:
+            if inside(us[i] + us[i + 1], cv2):
+                k = i
+                while k + 1 < len(us) - 1 and inside(us[k + 1] + us[k + 2], cv2):
+                    k += 1
+                runs.append((us[i], us[k + 1]))
+                i = k + 1
+            else:
+                i += 1
+        still = {}
+        for run in runs:
+            still[run] = open_runs.pop(run, vs[j])
+        for (u0, u1), v0 in open_runs.items():
+            out.append((u0, u1, v0, vs[j]))
+        open_runs = still
+    for (u0, u1), v0 in open_runs.items():
+        out.append((u0, u1, v0, vs[-1]))
+    return sorted(out, key=lambda r: (r[2], r[0], r[3], r[1]))
+
+
 def _surface_extrude(mesh, cx):
     """``_surface`` of a ``meshine.extrude`` mesh (a lone slab component): its exterior and interface
     triangles, each given the complex face (``display_complex3d``'s, all axis-aligned) whose plane
     holds it and whose polygon holds its centroid, sorted by face id (stable)."""
-    from .model3d_api import _rectangles
     names, side_region = _side_regions(cx)
     parts = [np.asarray(t, dtype=np.int64).reshape(-1, 3) for _, t in sorted(mesh.tagged_faces.items())]
     parts += [np.asarray(t, dtype=np.int64).reshape(-1, 3) for _, t in sorted(mesh.interfaces.items())]
@@ -214,16 +259,31 @@ def _write(outdir: Path, arrays: dict, summary: dict) -> None:
     (outdir / SUMMARY).write_text(json.dumps(summary, ensure_ascii=True, allow_nan=False), encoding="utf-8")
 
 
+def builder_shapes(model, component: str):
+    """``simcase.display_shapes3d`` of a ``3d`` component holding a cylinder or a sphere (refused in
+    the builder's words when no builder takes it), else None: that component goes through the complex."""
+    comp = model.components.get(component)
+    if comp is None or comp.dimension != "3d" or not any(f.type in CURVED for f in comp.features):
+        return None
+    return display_shapes3d(model, component)
+
+
 def child(doc: dict, component: str | None, outdir: str, conn) -> None:
     """The child process: form the complex, mesh, check, write the arrays; report each step."""
     out = Path(outdir)
     try:
         conn.send(("step", "forming"))
-        from .model3d_api import builder_shapes
         model = parse_geometry(doc)
         shapes = builder_shapes(model, component)          # cylinders or spheres in a builder shape
         cx = display_complex3d(model, component) if shapes is None else None
         conn.send(("step", "meshing"))
+        if hexahedra3d_runs.wanted(doc):
+            arrays, summary, whole = hexahedra3d_runs.mesh(doc, component, cx)
+            conn.send(("step", "checking"))
+            _write(out, arrays, summary)
+            np.savez(out / MESH, **whole)
+            conn.send(("done", None))
+            return
         built = run_kinds.mesher_for(doc)(doc, component)  # the kind's mesher (run_kinds), its route choice
         conn.send(("step", "checking"))
         if isinstance(built, Mesh3DResult):
@@ -578,6 +638,9 @@ def pack_surface_view(view: dict, arrays: dict, summary: dict, key: str) -> dict
     edges = np.sort(np.concatenate([triangles[:, [0, 1]], triangles[:, [1, 2]], triangles[:, [2, 0]]]), axis=1)
     owner = np.concatenate([faces, faces, faces])
     edges, where = np.unique(edges, axis=0, return_index=True)
+    if "corner_nodes" in summary:                       # hexahedra: the edges of cells, not the cuts of their faces
+        shown = hexahedra3d_runs.cell_edges(nodes, edges, arrays["surface_nodes"], summary["corner_nodes"])
+        edges, where = edges[shown], where[shown]
     stats = summary["stats"]
     view.update({
         "mesh": True, "key": key, "region_names": summary["region_names"],

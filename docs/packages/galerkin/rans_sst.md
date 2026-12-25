@@ -10,7 +10,7 @@ metre of depth, with Menter's k-omega SST model. It shares the elements, the wal
 
 > **Experimental.** Use it for verification and method development only, not for turbulent engineering results. Every call issues a
 > `RansExperimentalWarning`. A fully developed channel agrees with a 1D reference within 0.02 %. On a turbulent flat plate c_f agrees with the published value within 0.6 % on the finest mesh, but the iteration converges only from a suitable start. No separated flow
-> has been computed. See [Validation](#validation) and [Limits](#limits).
+> is validated. See [Validation](#validation) and [Limits](#limits).
 
 ```python
 from galerkin.rans_sst import solve_rans_k_omega_sst_2d
@@ -59,7 +59,8 @@ Three things are particular to k and g:
   nodal values and the accuracy of g and is positive wherever they are. The P2 field itself falls below 0 inside a triangle where g changes by more than a few times, as at a
   leading edge.
 - **Capturing across the flow** (Codina 1993): a diffusivity |R| h²/(largest nodal value) with R the strong residual. It keeps k and g from overshooting at the sharp outer
-  edge of a boundary layer and vanishes as h³ on smooth solutions.
+  edge of a boundary layer and vanishes as h³ on smooth solutions. On a coarse mesh it is a visible
+  part of the answer: on a plate of 1024 triangles c_f(0.97) is 4 to 6 % lower without it, by where turbulence sets in. Its part on the plates P2 and P3 below has not been measured.
 - A negative k is allowed at points and is reported (`minimum_k_ratio`). The production and the eddy viscosity use max(k, 0).
 
 The iteration is Newton's with pseudo-time steps, as in `galerkin.rans`, controlled by the residuals of the momentum, k and g. A step that more than doubles them is undone. It raises
@@ -67,7 +68,7 @@ The iteration is Newton's with pseudo-time steps, as in `galerkin.rans`, control
 
 ## Start
 
-**The iteration depends on its start; a poor one fails.** Solve the Spalart–Allmaras flow on the same mesh first, and start from it:
+**The iteration depends on its start; a poor one can fail.** Solve the Spalart–Allmaras flow on the same mesh first, and start from it:
 
 ```python
 import numpy as np
@@ -96,8 +97,8 @@ turbulent = solve_rans_spalart_allmaras_2d(mesh, ..., prescribed_spalart_allmara
 flow = solve_rans_k_omega_sst_2d(mesh, ..., **start_from(turbulent, nu, "wall", 0.015, 100.0))
 ```
 
-`k_least` and `omega_least` are the inflow's values. With this start the plates P1 and P2 below converge and so does the coarsest mesh of a backward-facing step. From uniform flow the plate
-diverged at the leading edge. On a flat plate the place where turbulence sets in can differ between starts on a coarse mesh: P1 has two solutions, whose c_f(0.97) differ by 0.05 %. P2 gave one
+`k_least` and `omega_least` are the inflow's values. With this start the plates P1 and P2 below converge and so does the coarsest mesh of a backward-facing step. From uniform flow P1
+converges too, in 111 steps; finer meshes have not been tried from it. On a flat plate the place where turbulence sets in can differ between starts on a coarse mesh: P1 has two solutions, whose c_f(0.97) differ by 0.05 %. P2 gave one
 solution from three starts.
 
 ## Result
@@ -148,12 +149,13 @@ converge and P3 does not; with ω at its inflow value for x < 0.01, P2 converges
 
 **Which variant the references are.** The solver is SSTm. T1's value, 2.722e-3, is an extrapolation, made for the registration, of the published incompressible results of three codes, given there as "SST/SST-V". T1b, T3 and T5 are
 CFL3D's and FUN3D's results with SST-Vm (production ν_t Ω²), T1b compressible at Mach 0.2 and about 1.2 % low. On the plate the two variants differ by at most 1.7e-5 in c_f in the published results.
-On the backward-facing step they differ by 3 % in the reattachment length (6.54 H with SSTm, 6.35 H with SST-Vm); that flow has not been computed here.
+On the backward-facing step they differ by 3 % in the reattachment length (6.54 H with SSTm, 6.35 H with SST-Vm); that flow is not validated here.
 
 ## Limits
 
 - Steady, planar, fully turbulent flow; no transition model, wall functions, roughness, heat or compressibility. The transition point on a plate is a
   numerical result and not a prediction.
 - The wall is resolved: the first vertex belongs below y⁺ = 1. Above 5 a `RansResolutionWarning` is given.
-- The backward-facing step was registered behind a gate (N1, T1 and T4 on the plate). The gate is open. The coarsest of its three registered meshes has converged; the finer ones are being computed, so nothing is claimed for that flow yet.
+- The backward-facing step was registered behind a gate (N1, T1 and T4 on the plate). The gate is open. Of the three registered meshes only the coarsest has converged. **The step's criteria (reattachment
+  within 5 % on the finest mesh, last change at most 2 %) are not yet judged**, and nothing is claimed for that flow.
 - Measured on Linux only. P3 took 2 hours and 10.4 GB on one core, after 3 hours for the Spalart–Allmaras flow it starts from.

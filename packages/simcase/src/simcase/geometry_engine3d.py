@@ -120,7 +120,7 @@ def _refuse(message: str, path: str, code: str = CODE):
 #: the types whose documents must name a background material, so the void background of ``layers_hint`` is refused
 BACKGROUND_TYPES = frozenset({"em.driven3d", "em.cavity3d"})
 #: the types that lay a grid of their own on the component's box: they run without meshloom
-OWN_GRID_TYPES = frozenset({"flow.mhd3d"})
+OWN_GRID_TYPES = frozenset({"flow.mhd3d", "mechanics.crack3d"})
 
 
 def layers_hint(comp, document=None) -> str:
@@ -155,6 +155,8 @@ def mesher_missing(document) -> list:
     data = getattr(document, "data", document)
     if data["geometry"].get("version") != 1:
         return []
+    if (data.get("mesh") or {}).get("element_type") == "hexahedron":
+        return []                                           # a grid of hexahedra needs no mesher
     types = {p.get("type") for p in (data.get("physics") or {}).values() if isinstance(p, dict)}
     if types and types <= OWN_GRID_TYPES:
         return []
@@ -1661,6 +1663,10 @@ def _mesh_options(document: dict, comp: Component) -> dict:
     mesh = document.get("mesh") or {}
     if not isinstance(mesh, dict):
         raise GeometryError("mesh: expected an object", path="mesh", code="E-VALUE-FORM")
+    if mesh.get("element_type") == "hexahedron":        # never meshed with tetrahedra instead
+        raise GeometryError('mesh.element_type: "hexahedron" is meshed and solved by simcase.run only '
+                            "(simcase.build_hexahedra3d gives the grid); this mesh is of tetrahedra",
+                            path="mesh.element_type", code="E-CONTRACT")
     reader = _Reader(document)
     size = None
     if "element_size" in mesh:

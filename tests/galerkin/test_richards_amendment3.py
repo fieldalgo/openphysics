@@ -4,7 +4,8 @@
 
 - 15.1 and 15.5: K evaluated without cancellation near saturation, and Newton as the default. The review's 15
   infiltration cases (2 m column, h = 0 on top, free drainage, 12 h, Carsel-Parrish soils) complete under the default
-  solver with M1 <= 1e-9, except clay at 40 cells and 200 steps (registered, not met: refused).
+  solver with M1 <= 1e-9, except clay at 40 cells and 200 steps (registered, not met: refused; it completes since the
+  near-saturation map of Newton's step, post hoc).
 - 15.6 NW: they run with NumPy's floating-point messages turned into errors.
 - 15.2 WF2 and WF3 (slow, reported): the K ratio against the infiltration error on the calibration table (met) and
   on the held-out cases (registered, not met). 15.10 withdraws the front warning: no run is warned.
@@ -51,14 +52,22 @@ def infiltration(name, h0, cells, steps, **options):
 REVIEW = [(s, h) for s, h in (("loam", -10.0), ("loam", -3.0), ("loam", -1.0), ("silt", -1.0), ("clay", -3.0))]
 
 
-#: registered, not met (2026-12-23): clay from -3 m at 40 cells and 200 steps is refused (no convergence in 100
+#: registered, not met (2026-12-23): clay from -3 m at 40 cells and 200 steps was refused (no convergence in 100
 #: iterations at t = 12521 s after 8 halvings, residual 4.2e-9 against 7.7e-16). With K exact near saturation dK/dh
-#: grows without bound as h -> 0- for n = 1.09, and Newton stalls; the refusal is loud, no field is returned
-NOT_MET = {("clay", -3.0, 40, 200)}
+#: grows without bound as h -> 0- for n = 1.09, and Newton stalled. Met since the near-saturation map of Newton's
+#: step (NEAR_SATURATION_SCALE, 2026-12-24, post hoc): the run completes within the mass-balance bound below
+NOT_MET = set()
 
 
-@pytest.mark.parametrize("cells, steps", [(20, 20), (40, 20), (40, 200)])
-@pytest.mark.parametrize("name, h0", REVIEW)
+#: the clay at 40 cells and 200 steps takes about 55 s since it completes (its steps are halved to the last depth
+#: before the near-saturation map solves them), so it is slow
+SLOW = {("clay", -3.0, 40, 200)}
+CASES_15_1 = [pytest.param(*c, marks=pytest.mark.slow) if c in SLOW else c
+              for c in ((name, h0, cells, steps) for cells, steps in ((20, 20), (40, 20), (40, 200))
+                        for name, h0 in REVIEW)]
+
+
+@pytest.mark.parametrize("name, h0, cells, steps", CASES_15_1)
 def test_15_1_the_review_infiltration_completes_under_the_default_solver(name, h0, cells, steps, record_property):
     with warnings.catch_warnings():
         warnings.simplefilter("error")                           # NW (15.6): no NumPy message reaches the user
@@ -107,10 +116,12 @@ def test_15_2_wf2_the_front_warning_on_the_calibration_table(record_property):
 def test_15_2_wf3_held_out_cases_are_reported():
     """Registered, not met (2026-12-23): 9 of 18 wrong under 15.1's first rule; under the exact K 7 of the 14
     completed runs wrong (silt from -1 m missed up to +57 %, false warnings within 5 % on loam from -10 m and clay at
-    10 cells) and clay at 20-160 cells refused. Reported, not asserted; the threshold is unchanged."""
+    10 cells) and clay at 20-160 cells refused. Since the near-saturation map of Newton's step (post hoc): 9 of 18 wrong
+    (clay at 10, 20 and 40 cells among them) and none refused. Reported, not asserted; the threshold is unchanged. The
+    registered runs go to 160 cells (the table is on the page); the suite, which only sees that no run is warned, stops at 40."""
     wrong, refused = [], []
     for name, h0, reference in HELD_OUT:
-        for n in (5, 10, 20, 40, 80, 160):
+        for n in (5, 10, 20, 40):
             try:
                 r, mm = infiltration(name, h0, n, 480)
             except RichardsConvergenceError as exc:          # clay at small steps (15.1: registered, not met)

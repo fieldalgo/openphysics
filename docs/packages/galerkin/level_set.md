@@ -175,11 +175,16 @@ after the result (*post hoc*).
 - The stability bound is a limit of the method, stated under the Formulation; the solver does not enforce it.
 
 **L4, the single vortex.** Without area correction the stretched filament loses area: 2.6e-2 at n = 128, and
-the shape error falls at order 0.90 from n = 64. The cause is not determined. A *post hoc* candidate, not tested, is
-that the filament's width approaches the mesh size near the time of largest stretching, where advection and
-redistancing both lose area. Area correction, which the benchmark L7 uses, was not part of this case.
+the shape error falls at order 0.90 from n = 64. **The geometric redistancing loses the area, a little each time it is applied**
+(measured 2026-12-25, post hoc). At n = 32 the area changes by −13.7 % with a redistancing every 4 steps, as registered, by −3.5 % with one
+every 16 and by +1.4 % without any; with half as many time steps, so half as many redistancings, by −7.2 %. At n = 64 it is −4.8 % as registered and −0.1 % without.
+The interface-preserving redistancing of stage 2 loses less (G8). Area correction, which the benchmark L7 uses, was not part of this case. What
+limits the order of the shape was not traced.
 
-A semi-implicit surface tension, which would relax the step limit, is the next step; it is not in this release.
+**L10 (v), the shifted redistancing.** The injection moves the zero contour by h/4 = 7.8e-3 at n = 32, which is only 3.9 times the L2
+gate of 2e-3. The measured 8.1e-3 is that shift with the method's own error, so this injection could not reach the registered factor of 10.
+
+A semi-implicit surface tension, which relaxes the step limit for short runs, came with [stage 2](#stage-2-semi-implicit-surface-tension-interface-preserving-redistancing-reused-jacobian).
 
 The tests assert the met clauses only; the assertions of the unmet ones are kept outside the test suite.
 
@@ -264,7 +269,18 @@ A second set of gates (G1–G12) was registered before the stage-2 code. Stage-1
     fluid: the static bubble La = 25, Hysing test case 1 La = 61 (612 with the bubble's fluid) and test case 2
     La = 4.9 (49).
 - **Mass.** Area is conserved only to the accuracy of the advection and redistancing unless `area_correction` is on.
-  The correction is global (one constant).
+  The correction is global (one constant). The default of `solve_two_phase_flow`, a geometric redistancing in every step, loses a little
+  area each time: a rising bubble (Hysing test case 1, h = 1/20, dt = 1/200) loses 4.3 % in 0.5 s and 12.9 % in 1.5 s, against 0.15 %
+  and 0.006 % with `redistancing="interface_preserving"`. **`AreaChangeWarning`** says so when the smaller of the two phases has lost or gained more than
+  1 % of its area by the end of the run, not counting what crossed the boundary, and names both options. The result is returned as it is.
+  `area_correction` holds the initial area, so it is wrong where the inside phase leaves or enters through the boundary: it puts what left
+  back into what remains. A run that did so for more than 1 % of the area says that its result is wrong, and an open flow is advised
+  `interface_preserving` only.
+  - What crosses an open boundary is counted from the level set that the flow carries there within each step. Where a phase crosses in
+    steps longer than about one element, its area on the way is itself up to some 6 % off, and the warning can speak of that error
+    although little of it is left at the end: take shorter steps.
+  - Neither option keeps every part. `area_correction` holds the total only: a drop of one element lost 18 % and a large drop beside it
+    gained as much, with no warning. An interface that is stretched strongly can change by more than 1 % with `interface_preserving` too.
 - **Interface width.** The interface is smeared over `2 eps = 3 h`, so the pressure jump is spread over that width.
 - **Cost.** Every step factorizes the Taylor–Hood system directly. A benchmark run at h = 1/40 takes hours on one
   thread.

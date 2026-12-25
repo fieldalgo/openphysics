@@ -63,7 +63,7 @@ result.frequency, result.displacement_spectral_density[:, 0, 2]   # Hz, 끝점�
 | `physics.<name>.modal_damping_ratio` | 임계 감쇠에 대한 비, 0보다 크고 1보다 작음(2 %는 `0.02`). 수 하나, 또는 모드마다 하나씩 `{"values": […]}`. 과감쇠 모드(1 이상)는 Rayleigh 계수로 주거나 엔진을 직접 부릅니다 |
 | `physics.<name>.mass_proportional_damping_coefficient`, `.stiffness_proportional_damping_coefficient` | 감쇠비 대신 쓰는 Rayleigh 감쇠, 예: `"30 1/s"`, `"2e-6 s"` |
 | `physics.<name>.response_points` | 선택: `{이름: [x, y, z]}`, 응답 밀도를 저장할 점 |
-| `physics.<name>.accept` | `{"W-MODES-INCOMPLETE": "이유"}`: 아래 경고를 인정함 |
+| `physics.<name>.accept` | `{"W-MODES-INCOMPLETE": "이유"}`: 아래 경고를 인정함. [굽힘에 요소가 모자랄 때의 경고](mechanics_elasticity3d.md#굽힘에-요소가-모자랄-때의-경고) `W-P1-LOCKING`도 같음 |
 | `physics.<name>.element_order` | 1(선형 사면체, 기본) 또는 2(굽힘에서 잠기지 않는 10절점 사면체, [요소 차수](#요소-차수)) |
 | `mesh.element_size` | 필수 |
 
@@ -105,7 +105,8 @@ g²/Hz 값은 9.80665² = 96.17을 곱하면 m²/s³입니다. 여기서 `g`는 
 - 응답 점이 있으면 문서의 순서대로 `response_node_ids` (P,), `displacement_spectral_density` (F, P, 3),
   `acceleration_spectral_density` (F, P, 3).
 
-격자는 가장 덜 감쇠된 모드의 반파워 대역폭에 점 8개(galerkin의 기본값)를 두고 꺾은점을 더한 것입니다. 이백만 점이
+격자는 가장 덜 감쇠된 모드의 반파워 대역폭에 점 8개(galerkin의 기본값)를 두고 꺾은점을 더한 것입니다. 밀도가
+가파르게 바뀌는 꺾은점 사이에는 점을 더 둡니다. 이백만 점이
 넘는 격자는 `frequency`에서 거부합니다. 요소 응력의 밀도는 저장하지 않고 RMS 응력만 저장합니다.
 
 `summary.json`에는 3D 역학 유형의 공통 정보, 필드 표, 경로, 영역, 재료, 메시, 지지와 다음이 있습니다.
@@ -158,7 +159,8 @@ OpenBLAS 스레드 하나, Haswell과 SkylakeX 커널에서 쟀고 판정은 같
 - 요청한 모드만 응답하고 나머지는 보정하지 않습니다. 지지 근처의 절대 가속도와 응력은 `mode_count`에 대해 느리게
   수렴합니다.
 - von Mises RMS, 피크 계수, 밀도에서 구하는 피로는 없습니다.
-- 선형 사면체(`element_order: 1`)는 굽힘에 뻣뻣합니다. [`mechanics.modes3d`의 측정](mechanics_modes3d.md)을 보십시오. 예제의 첫
+- 선형 사면체(`element_order: 1`)는 굽힘에 뻣뻣하며, 실행이 이를 경고합니다([`W-P1-LOCKING`](mechanics_elasticity3d.md#굽힘에-요소가-모자랄-때의-경고)). [`mechanics.modes3d`의 측정](mechanics_modes3d.md)을 보십시오.
+예제의 첫
   진동수는 4 mm 선형 사면체에서 762.2 Hz, 1.6 mm에서 701.2 Hz(8초), 예제의 4 mm 10절점 사면체에서 686.1 Hz(2초)이고,
   Euler–Bernoulli 보는 685.4 Hz입니다. 고정한 면의 가장자리에서는 응력이 특이하므로, 가장 큰 요소 값은 메시에 따라
   달라집니다(2.34, 3.00, 2.06 MPa).

@@ -86,6 +86,11 @@ Per load factor, from the previous converged (u, d), alternate minimisation, ove
 Near a crack's onset or a brutal jump, alternate minimisation can need many iterations (G4 used up to
 20000); raise `staggered_iteration_limit` for such steps.
 
+Nearly all the time goes into factoring the matrices of steps 1 and 2. Both are symmetric positive definite and are
+factored with SuperLU's minimum-degree order in its symmetric mode, the diagonal as the pivots; with partial pivoting when that meets a
+zero pivot. Until 2026-12-25 the mode was off, which stored several times the entries: the shipped edge crack (7,534
+triangles, 1,945 factorizations) took 637 s of processor time and now takes 121 s.
+
 Outputs per step: the strain energy ∫ g ψ⁺ + ψ⁻, the fracture energy (Gc/c_w)∫(w/l + l|∇d|²), the external
 work by the trapezoidal rule from the unloaded state, the staggered iteration count and the largest damage change of the last iteration (`staggered_damage_change`), the
 scheme (`staggered_scheme`) and the over-relaxed moves rejected in each step (`staggered_rejected_moves`), the histories, the
@@ -149,7 +154,8 @@ node (h_e the longest edge).
   (no ψ⁺ in the band, spectral split) holds its piece and converges, one pulled open stops; a k = 0 piece whose
   displacement solve fails is named in the error.
 - `PhaseFieldCrackClosureWarning` (once per run) with split `"none"` or `"volumetric-deviatoric"` when a crack is
-  pressed shut and the split drops part of its contact. The check, on the broken triangles (mean d ≥ 0.9):
+  pressed shut or sheared and the split drops part of its contact. Where it is pressed shut the reaction is too
+  low; a band that slides can also trip it (on irregular meshes, see below), and the reaction may then be right. The check, on the broken triangles (mean d ≥ 0.9):
   - The band normal n of each triangle is the principal direction of the damage-gradient structure tensor over the
     triangles within 2 l. The core of a band, where ∇d = 0, takes it from the flanks.
   - A triangle is closed where the undamaged normal stress s = n·(C ε)·n is negative. A stress and not a strain, so
@@ -324,7 +330,8 @@ may be high); staggered iterations summed over the steps:
 | Case | Triangles | Steps (solves) | Staggered iterations | Wall time | Per iteration |
 |---|---|---|---|---|---|
 | G2b, c = l/4, AT2, the default scheme | 5,120 | 200 | 368 | 21.7 s | 0.06 s |
-| the shipped document example, 7 load factors past the peak | 7,534 | 7 | 761 | 372 s | 0.49 s |
+| the shipped document example, 10 load factors past the peak | 3,280 | 10 | 498 | 34.5 s | 0.07 s |
+| the example before 2026-12-24 (1 × 2 mm plate, 7 factors) | 7,534 | 7 | 761 | 372 s | 0.49 s |
 | the example before 2026-12-23 (l = 0.06 mm, 3 factors) | 3,024 | 3 | 70 | 9.9 s | 0.14 s |
 | the edge-cracked plate at 0.9 U_c (l/a = 0.1), one step | 22,876 | 1 | 17 | 4.8 s | 0.28 s |
 | the same at 0.96 U_c, one step | 22,876 | 1 | 935 | 305 s | 0.33 s |

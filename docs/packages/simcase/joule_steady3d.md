@@ -65,6 +65,7 @@ bit, with no mesh time ([on an existing mesh](thermal_steady3d.md#on-an-existing
 | `materials.<m>.electrical_conductivity` | one constant value in S/m, more than zero, for every region whose material is `m`; or a `linear_resistivity` model ([below](#temperature-dependent-conductivity)); or a physmat sigma(T) table, `"physmat:copper_vs_temperature"` (read as in [`joule.temperature2d`](electric_joule.md), 1/sigma linear, not extrapolated) |
 | `physics.<name>.initial_temperature` | K, where the Picard iteration starts; required with a conductivity model and taken only then |
 | `physics.<name>.iteration` | `temperature_tolerance` (required), `relative_tolerance` (1e-10), `iteration_limit` (100), `relaxation_factor` (0.5, in (0, 1]; Picard only), `method` (`"picard"` by default, or `"newton"`); required with a conductivity model and taken only then |
+| `physics.<name>.preconditioner` | `"diagonal"` or `"amg"`: solve a large model by iteration. [Below](#large-models-by-iteration) |
 | `materials.<m>.thermal_conductivity` | in W/(m K), for every region whose material is `m` |
 | `mesh.element_size` | required, as for `thermal.steady3d` |
 
@@ -197,6 +198,27 @@ Report only (not gates): the Picard validation's analytic gates measured with Ne
 1.6e-2, 6.9e-3). Strong feedback at 2 V and 3 V of the bar (h 0.625 mm, valid range widened to 2000 K):
 Newton 5 states, Picard 31 and 32 iterations, the same maximum temperature (465.3 K, 606.8 K).
 
+## Large models by iteration
+
+Without `preconditioner` the electric system is factorized at every size. With `"diagonal"` or `"amg"` a system of more than 10,000
+free potentials is solved by galerkin's [accepted iteration](../galerkin/electric_steady3d.md#solving-by-iteration), and factorized
+when the iteration is not accepted or its result fails the power balance. The heat solve takes the same choice, as in
+[`thermal.steady3d`](thermal_steady3d.md#large-models-and-the-amg-preconditioner). `"amg"` needs the optional PyAMG
+(`galerkin[amg]`); without it the document is refused before meshing.
+
+A 10 mm cube of two metals, on one thread of a 4-core Linux x86-64 machine: the document with its files at 73,955 nodes (three runs each),
+and the electric solve alone at the larger sizes (one run each):
+
+| Nodes | Factorized | `"diagonal"` | `"amg"` |
+|---|---|---|---|
+| 73,955 | 21 to 23 s, 1.1 GiB | 9 to 11 s, 0.35 GiB | 9 s, 0.4 GiB |
+| 215,475, electric solve | 119 s | 11 s | 8 s |
+| 565,794 with a film 0.02 mm thin, electric solve | not run | 163 s | 49 s |
+
+The summary of a document that gives the key says in `solver` what was `requested` and, for the `electric` and the `heat` solve, the
+`preconditioner` its iteration used (null when it was factorized without one), `iterations` and `factorized`; with a conductivity model, of
+the last pass. The steps of `method: "newton"` are factorized and do not take the key. Neither does `joule.transient3d`.
+
 ## Results
 
 `summary.json` has `result_format` `joule.steady3d-result-v2` (v1 before shared edges were split; [3D steady heat](thermal_steady3d.md#heat-rate-per-fixed-temperature-name)) and `field_layout`
@@ -267,28 +289,19 @@ formula and the electric power balance within 1e-10, at conductivity ratios 1e7,
 every geometry below, the rod also at 1e5 and 1e6. 1e14 is the limit of what is checked, not a
 physical limit.
 
-Measured beyond, an observation (Linux x86-64, the pinned environment, numpy's default dispatch,
-2026-11-29): every ratio from 1e14 to 1e23 in steps of ten was tried; the power balance against
-its 1e-10 tolerance:
+Measured beyond, an observation (Linux x86-64, two processor settings, 2026-12-24): the three-layer stack at h = 0.8, 0.5 and 0.4 mm and the
+two-layer rod (10 S/m and an oxide, 0.1 m each) with the oxide at either end, at every ratio from 1e14 to 1e29 in steps of ten. All run, and each
+terminal's current is within 1e-12 of the series formula. The rod with the oxide away from the datum terminal runs at 1e100 too; the others
+were refused at 1e60, and some at 1e30; since 2026-12-25 the stack at 0.8 mm and the other rod run at 1e60 too. Until 2026-12-24 the power balance refused them from 1e19 to 1e21 on. A solution that it
+refuses is now [corrected from its potential differences](../galerkin/electric_steady3d.md#conductors-that-no-terminal-touches).
 
-| Geometry | Last ratio that runs (balance) | First ratio refused (balance) |
-|---|---|---|
-| three-layer stack, h = 0.8 mm (1, core, 0.5 S/m) | 1e20 (4.7e-11) | 1e21 (4.7e-10) |
-| the same stack at h = 0.5 mm | 1e19 (1.2e-11) | 1e20 (1.2e-10) |
-| the same stack at h = 0.4 mm | 1e19 (2.7e-11) | 1e20 (2.7e-10) |
-| two-layer rod (10 S/m and an oxide, 0.1 m each), the oxide next to the datum terminal | 1e18 (1.3e-11) | 1e19 (1.3e-10) |
-| the same rod with the oxide away from it | 1e23 (at most 8.6e-15) | none up to 1e23 |
-
-Past the gated range the balance grows about tenfold per decade of ratio, so a ratio next to the
-edge runs or is refused depending on the CPU's summation: the stack at h = 0.5 mm and 1e20 reads
-1.13e-10 to 1.20e-10 across the CPU settings tried. A failed balance is refused at `physics.<n>`
+A conductor that no terminal touches is solved at any ratio (checked to 1e300). A failed balance is refused at `physics.<n>`
 in the words of its class above (`E-DOMAIN`, `… does not balance within its tolerance with these
 values (electric solve failed discrete power balance); …`). The tests check that the stack runs
-at core 1e-2 to 1e-10 S/m with the current within 1e-12 of the series formula and is refused at
-1e-22 S/m, where the balance reads 4.4e-9 to 4.7e-9 on the CPU settings tried; that a uniform
+at core 1e-2 to 1e-10 and at 1e-22 S/m with the current within 1e-12 of the series formula; that a uniform
 1e-12 S/m stack, about 4e-14 W of Joule heat near 300 K, runs with its power balance within the
-JH5 bound, measured 3.3e-15; and, through `joule.transient3d`, that the rod is refused at a ratio
-of 1e21 (balance 1.2e-8 to 1.3e-8).
+JH5 bound, measured 3.3e-15; through `joule.transient3d`, that the rod runs at a ratio of 1e21; and that a box of 1e20 S/m that no
+terminal touches runs in both, with the current of one of 1e12 S/m (refused until 2026-12-25).
 
 ## Limits
 
@@ -297,7 +310,7 @@ of 1e21 (balance 1.2e-8 to 1.3e-8).
   `electrical_conductivity['background']` for the material of the component's background).
 - The heat stage above 10,000 free temperature unknowns is solved by the iteration of
   [3D steady heat](thermal_steady3d.md#limits), with the direct solve when it is not accepted; the
-  electric stage keeps its direct solve.
+  electric stage keeps its direct solve unless [`preconditioner`](#large-models-by-iteration) is given.
 - σ(T) is the `linear_resistivity` model or a physmat table (`"physmat:<record>"`) only, by Picard or Newton; thermal conductivity is
   constant. On the meshloom route and around a hole the measured order is below the registered 1.8
   (Validation above).

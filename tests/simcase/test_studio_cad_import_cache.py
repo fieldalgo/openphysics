@@ -46,6 +46,9 @@ def cache(monkeypatch, tmp_path):
     where = tmp_path / "cache"
     where.mkdir()
     monkeypatch.setenv("OPENPHYSICS_CAD_CACHE", str(where))
+    # these tests are of the imports: a replay of the same document would draw its kept model and read none
+    replay = cad_replay.replay
+    monkeypatch.setattr(cad_replay, "replay", lambda *a, **k: (cad_worker.forget_models(where), replay(*a, **k))[1])
     return where
 
 
@@ -81,6 +84,7 @@ def run_worker(worker, doc, cache, budget):
         env[cad_replay.CACHE_BUDGET_ENV] = str(budget)
     raw, refused = cad_replay._encoded(doc)
     assert refused is None
+    cad_worker.forget_models(cache)
     reply = json.loads(subprocess.run([worker], input=raw, capture_output=True, check=True, env=env,
                                       timeout=120).stdout)
     assert reply["ok"] is True, reply
@@ -477,6 +481,7 @@ def test_the_first_replay_after_a_listing_uses_the_listings_read(worker, cache, 
     assert len(entries(cache)) == 1 and any(name.endswith(".whole.json") for name in kept), kept
     assert list_solids(worker, text, cache) == listed          # taken from the cache
     after = run_worker(worker, doc, cache, budget=600)
+    cad_worker.forget_models(cache)
     assert held(cache) == kept                                 # the replay read nothing of its own
     empty = cache / "empty"
     empty.mkdir()

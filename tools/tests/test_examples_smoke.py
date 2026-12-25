@@ -5,9 +5,11 @@
 Each Python script runs in its own interpreter (``sys.executable``) from a
 temporary working directory, and each JSON document goes through the public
 ``python -m simcase validate`` and ``python -m simcase run`` commands the
-documentation gives. Nothing here checks numbers: the worked-tutorial tests and
-the package suites do that. This test only shows that the shipped examples
-still run against this checkout's code.
+documentation gives. Most documents are only validated here: the test file that
+``example_documents.solved_by`` names solves them with the same command, and
+judges the exit code, the saved files and their contents. Nothing here checks
+numbers: the worked-tutorial tests and the package suites do that. This test
+only shows that the shipped examples still run against this checkout's code.
 
 The whole ``examples/`` tree is copied into the temporary directory first,
 because three examples save their figure next to their own file
@@ -25,23 +27,15 @@ on ``sys.path``. This file runs from the source tree only:
 the units batch's fixture documents and runs ``tests/``, not ``tools/tests/``.
 """
 from pathlib import Path
-import os
 import shutil
-import subprocess
-import sys
-import time
 
 import pytest
 
-from forked_python import ForkedPython
+from example_documents import EXAMPLES_TEST, Commands, solved_by
 
 ROOT = Path(__file__).resolve().parents[2]
 EXAMPLES = ROOT / "examples"
 PACKAGE_SOURCES = sorted(p / "src" for p in (ROOT / "packages").iterdir() if (p / "src").is_dir())
-
-TIMEOUT_S = 900.
-#: the documents that need more: 921 s alone on one thread of a slow machine (2026-12-23)
-LONG_S = {"published_square_cylinder_shedding.json": 3600.}
 
 # Command-line arguments. ``{out}`` is a fresh, not yet existing folder under the
 # working directory, named after the example.
@@ -51,6 +45,9 @@ ARGS = {
     "simcase/gallery.py": ["{out}", "--quick"],
     "simcase/layered_wall.py": ["{out}"],
     "simcase/record_wall_run.py": ["{out}"],
+    # one with a bound in the unit of the value and one with a share: tests/simcase/test_published_problems.py calls the
+    # script's functions for every document
+    "simcase/published_problems.py": ["felix_brick", "hinged_column"],
 }
 # The verification collection: the coarsest mesh only. Its short ladders run once, in
 # tests/galerkin/test_verification_*.py.
@@ -81,10 +78,6 @@ SLOW = {
     "galerkin/visualize_fiber.py",           # 22 s
     "sipi/design.py",                        # 64 s
     "sipi/conductor_loss.py",                # 35 s
-    "simcase/gallery_box_cavity.json",       # 32 s
-    "simcase/flow_duct_navier_stokes3d.json",  # 45 s (2026-12-16, one thread)
-    "simcase/flow_duct_navier_stokes3d_gmres.json",  # 33 s (2026-12-23, one thread)
-    "simcase/published_square_cylinder_shedding.json",  # 921 s (2026-12-23, one thread)
 }
 SLOW |= {consumer for consumer, producers in NEEDS.items() if set(producers) & SLOW}
 
@@ -115,38 +108,13 @@ def workspace(tmp_path_factory):
     work = tmp_path_factory.mktemp("examples")
     shutil.copytree(EXAMPLES, work / "examples", ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
     (work / "run").mkdir()
-    python = ForkedPython(_environment()) if sys.platform == "linux" else None
-    yield {"root": work, "cwd": work / "run", "done": set(), "seconds": {}, "python": python}
-    if python is not None:
-        python.close()
-
-
-def _environment():
-    env = os.environ.copy()
-    env["PYTHONPATH"] = os.pathsep.join([str(p) for p in PACKAGE_SOURCES]
-                                        + ([env["PYTHONPATH"]] if env.get("PYTHONPATH") else []))
-    env.update(MPLBACKEND="Agg", OPENBLAS_NUM_THREADS="1", OMP_NUM_THREADS="1",
-               PYTHONIOENCODING="utf-8")
-    return env
+    commands = Commands(PACKAGE_SOURCES)
+    yield {"root": work, "cwd": work / "run", "done": set(), "seconds": {}, "commands": commands}
+    commands.close()
 
 
 def _run(workspace, *command):
-    started = time.perf_counter()
-    limit = max(LONG_S.get(Path(str(part)).name, TIMEOUT_S) for part in command)
-    try:
-        if workspace["python"] is not None:              # a process of its own, forked after NumPy, SciPy, Matplotlib
-            completed = workspace["python"].run(command, cwd=workspace["cwd"], timeout=limit)
-        else:
-            completed = subprocess.run([sys.executable, *map(str, command)], cwd=workspace["cwd"],
-                                       env=_environment(), capture_output=True, text=True,
-                                       encoding="utf-8", errors="replace", timeout=limit)
-    except subprocess.TimeoutExpired as exc:
-        pytest.fail(f"{command[0]} did not finish within {limit:.0f} s\n{exc.stderr or ''}")
-    seconds = time.perf_counter() - started
-    print(f"{' '.join(map(str, command))}: {seconds:.1f} s")
-    assert completed.returncode == 0, (f"exit code {completed.returncode}\n--- stdout ---\n"
-                                       f"{completed.stdout}\n--- stderr ---\n{completed.stderr}")
-    return seconds
+    return workspace["commands"].run(*command, cwd=workspace["cwd"])
 
 
 def _run_script(workspace, name):
@@ -165,6 +133,7 @@ def _run_script(workspace, name):
 
 @pytest.mark.parametrize("name", [_param(n) for n in _examples()])
 def test_example_runs(workspace, name):
+    """Documents that another file solves are only validated here."""
     if name in GMSH:
         from gmshio import find_gmsh
         if find_gmsh() is None:
@@ -173,6 +142,8 @@ def test_example_runs(workspace, name):
         document = workspace["root"] / "examples" / name
         out = workspace["cwd"] / (Path(name).stem + "_results")
         _run(workspace, "-m", "simcase", "validate", document)
+        if solved_by(Path(name).stem) != EXAMPLES_TEST:
+            return
         _run(workspace, "-m", "simcase", "run", document, "-q", "-o", out)
         assert out.is_dir() and any(out.iterdir()), f"{name}: simcase run saved nothing"
     else:

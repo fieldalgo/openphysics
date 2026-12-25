@@ -104,7 +104,6 @@ def test_a_change_the_replay_does_not_read_takes_the_kept_input(cache, monkeypat
         "studies": lambda d: d.update(studies=[{"id": "study15", "name": "Heating", "kind": "transient_heat",
                                                 "initial_kelvin": 300.0, "time": {"end_s": 1.0, "steps": 2}}]),
         "a flux": lambda d: d["conditions"].append({"id": "bc14", "kind": "heat_flux", "flux": 100.0, "faces": [spare], "unresolved": []}),
-        "a face's size": lambda d: d["conditions"].append({"id": "bc14", "kind": "mesh_size", "size": 2.0, "faces": [spare], "unresolved": []}),
     }
     replies = {first}
     for what, edit in edits.items():
@@ -138,7 +137,8 @@ def test_the_temperatures_of_one_run_do_not_stay_for_the_next(cache, monkeypatch
 
 
 def test_a_geometric_change_or_another_option_does_not(cache, monkeypatch):
-    doc, _ = part()
+    doc, faces = part()
+    size = {"id": "bc14", "kind": "mesh_size", "size": 2.0, "faces": [faces[0][0]], "unresolved": []}
     doc["conditions"] = []
     plc(doc)
     text = doc["files"][0]["text"]
@@ -148,6 +148,10 @@ def test_a_geometric_change_or_another_option_does_not(cache, monkeypatch):
         "body": lambda d: (d["commands"][0].update(body="body9"), d["bodies"][0].update(body="body9")),
         "import's id": lambda d: d["commands"][0].update(id="import9"),
         "surfaces": lambda d: d["commands"][0].update(surfaces="analytic"),
+        # the size of a face divides it and its edges (cad_document_v16.md section 23)
+        "a face's size": lambda d: d["conditions"].append(size),
+        "another size of it": lambda d: d["conditions"].append(dict(size, size=1.0)),
+        "another face's size": lambda d: d["conditions"].append(dict(size, faces=[faces[1][0]])),
         "text": lambda d: d["files"][0].update(text=text + "\n", **dict(zip(("sha256", "bytes"), cad_replay.text_digest(text + "\n")))),
     }
     count = 1

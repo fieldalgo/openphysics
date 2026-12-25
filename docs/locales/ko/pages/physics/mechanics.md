@@ -18,7 +18,9 @@
 - [진동하는 부품의 상태 공간 모델과 결합](../packages/galerkin/structural_state_space3d.md)
 - [문서로 만드는 상태 공간 모델(`mechanics.state_space3d`)](../packages/simcase/state_space3d.md)
 - [정적 하중을 받는 고체의 고유진동수](../packages/galerkin/prestressed_modes3d.md)
+- [정적 하중을 받는 고체의 조화 응답](../packages/galerkin/prestressed_harmonic3d.md)
 - [회전하는 고체의 모드, 캠벨 선도, 임계 속도](../packages/galerkin/rotating_modes3d.md)
+- [볼트 예하중, 강체 연결과 하중 분배, 점 스프링](../packages/galerkin/structural_connections3d.md)
 - [조화 하중에 대한 변위·응력의 크기와 위상](../packages/galerkin/structural_harmonic3d.md)
 - [랜덤 기저 가속도에 대한 응답 PSD와 RMS](../packages/galerkin/random_vibration3d.md)
 - [지진·충격 설계 스펙트럼에 대한 최대 응답(SRSS, CQC)](../packages/galerkin/response_spectrum3d.md)
@@ -52,6 +54,8 @@
   멈추거나 돌거나 뜨거운 날개 달린 원판, 조화 지수별
 - [한 조각으로 푸는 바퀴의 정적 응력(`mechanics.cyclic_elasticity3d`)](../packages/simcase/mechanics_cyclic3d.md#static-loads):
   스스로 도는 힘과 조각마다 다른 하중
+- [정적 하중을 받는 3D 구성 요소의 조화 응답(`mechanics.prestressed_harmonic3d`)](../packages/simcase/mechanics_prestressed_harmonic3d.md):
+  응력을 주는 변하지 않는 하중과 물체를 흔드는 조화 하중, Rayleigh 감쇠
 - [도는 3D 구성 요소의 진동(`mechanics.rotating_modes3d`)](../packages/simcase/mechanics_rotating_modes3d.md):
   캠벨 선도, 두 좌표계의 선회, 안정성, 임계 회전수
 - [지지된 3D 구성 요소의 선형 좌굴(`mechanics.buckling3d`)](../packages/simcase/mechanics_buckling3d.md):
@@ -62,6 +66,12 @@
   `2d` 구성 요소 하나의 고체 재료 하나, 평면 응력 또는 변형률, 성분별 지지, 부피 분율에서 가장 단단한 배치
 - [2D 계면의 박리(`mechanics.cohesive2d`)](../packages/simcase/mechanics_cohesive2d.md):
   `2d` 구성 요소 하나의 두 영역 사이 혼합 모드 응집 법칙, 초기 균열, 제어 변위 경로
+- [3D 계면의 박리(`mechanics.cohesive3d`)](../packages/simcase/mechanics_cohesive3d.md):
+  `3d` 구성 요소 하나의 두 층 사이 같은 법칙, 영역으로 그리는 균열, 폭을 나눈 띠의 앞면
+- [상자 안 균열의 응력 확대 계수(`mechanics.crack3d`)](../packages/simcase/mechanics_crack3d.md):
+  상자 안의 표면, 묻힌, 폭 전체 균열. 메시는 실행이 만듭니다
+- [상자 안 균열의 피로 수명(`results.crack_growth`)](../packages/simcase/crack_life.md):
+  폭 전체, 원형, 표면 균열의 여러 크기에서 푼 K에 Paris 법칙을 적분
 - [주기 단위 셀의 유효 물성(`mechanics.homogenization2d`, `mechanics.homogenization3d`, `thermal.homogenization2d`, `thermal.homogenization3d`)](../packages/simcase/homogenization.md):
   재료 영역의 `2d`·`3d` 셀 하나의 유효 강성 또는 열전도도, 전체 셀 또는 거울 복사한 1/4·1/8 셀
 - [지지된 3D 구성 요소의 조화 응답(`mechanics.harmonic3d`)](../packages/simcase/mechanics_harmonic3d.md):
@@ -84,6 +94,8 @@
   주파수 목록에서 무손실 응답, 구동 전극의 어드미턴스·임피던스
 - [3D 구성 요소의 하중 아래 정적 응력(`mechanics.elasticity3d`)](../packages/simcase/mechanics_elasticity3d.md):
   `3d` 구성 요소 하나, 재료별 E·ν, fixed·roller 지지, 견인력, 게이지 압력, 체적력
+- [3D 구성 요소의 볼트, 이음, 링크, 스프링](../packages/simcase/mechanics_connections3d.md):
+  볼트 예하중과 하중을 받을 때의 변화, 이음이 벌어질 곳의 경고, 강체·분배 링크, 스프링, 점 질량
 - [하중 경로를 따른 3D 구성 요소의 J2 소성(`mechanics.plasticity3d`)](../packages/simcase/mechanics_plasticity3d.md):
   `3d` 구성 요소 하나, 재료별 E·ν·항복 응력·선형 경화, 지지와 지정 변위, 부하·제하·반전
 - [3D 구성 요소의 대변형 J2 소성(`mechanics.finite_strain_plasticity3d`)](../packages/simcase/mechanics_finite_plasticity3d.md):
@@ -109,6 +121,8 @@
 - [2D 구성 요소의 상장 취성 파괴(`mechanics.phase_field_fracture2d`)](../packages/simcase/mechanics_phase_field_fracture2d.md):
   `2d` 구성 요소 하나, AT1 또는 AT2, 인장–압축 분할, 기본값 없는 길이 척도와 Gc, 곧은 초기 균열, 하중 경로; 단계마다 손상·반력·에너지
 - [실험 단계: 부서질 때까지 당긴 적층판(`mechanics.laminate_damage2d`)](../packages/simcase/mechanics_laminate_damage2d.md)
+- [3D 구성 요소의 상장 취성 파괴(`mechanics.phase_field_fracture3d`)](../packages/simcase/mechanics_phase_field_fracture3d.md):
+  `3d` 구성 요소 하나, AT1 또는 AT2, 인장–압축 분할, 기본값 없는 길이 척도와 Gc, 평면 다각형 초기 균열, 하중 경로; 풀이 전에 저장 크기와 실행 비용 추정; 단계마다 손상·반력·에너지
 - [3D 골조(`mechanics.frame3d`, `mechanics.frame_modes3d`, `mechanics.frame_buckling3d`)](../packages/simcase/frame3d.md):
   JSON으로 쓴 이름 붙은 절점·부재의 골조: 정적, 고유진동수, 선형 좌굴
 - [대변위 3D 골조(`mechanics.frame_large_displacement3d`)](../packages/simcase/frame_large_displacement3d.md):
@@ -130,6 +144,7 @@
 - [이름 있는 영역별 구간 상수 재료](../packages/galerkin/multimaterial.md)
 - [2D 정상 Stokes(크리핑) 유동](../packages/galerkin/stokes.md); 문서로는 [2D 유동 문서(`flow.stokes2d`)](../packages/simcase/flow2d.md)
 - [토양의 2D 변포화 유동(Richards 방정식)](../packages/galerkin/richards.md)(van Genuchten·Gardner 토양, 침출면; 문서로는 [`flow.richards2d`](../packages/simcase/richards2d.md))
+- [토양의 3D 변포화 유동(Richards 방정식)](../packages/galerkin/richards3d.md)(2D 엔진의 토양과 규칙을 사면체 위에서, 총량; 대기 경계는 아직 없음)
 - [2D 정상 Navier–Stokes 유동](../packages/galerkin/navier_stokes.md); 문서로는 [`flow.navier_stokes2d`](../packages/simcase/flow2d.md#navierstokesflownavier_stokes2d)
 - [Spalart–Allmaras 모델의 2D RANS](../packages/galerkin/rans.md)(실험적: 난류 평판은 수렴하지만 c_f가 아직 등록한 2 % 안으로 격자 수렴하지 않음)
 - [Menter k-ω SST 모델의 2D RANS](../packages/galerkin/rans_sst.md)(실험적)

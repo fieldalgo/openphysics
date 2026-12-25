@@ -62,7 +62,7 @@ Use `QuadraticMesh3D`. On the same mesh, linear tetrahedra are far less accurate
 
 ## Choosing the radii
 
-The tube between r_in and r_out may meet only the crack faces and the faces at the ends of the front. r_out must also stay below 0.9 of the front's smallest radius of curvature. r_in must lie outside the first layer of elements at the front (`front_element_size`), otherwise the call is refused.
+The tube between r_in and r_out may meet only the crack faces and the faces at the ends of the front. r_out must also stay below 0.9 of the front's smallest radius of curvature R, or the call is refused. The elements that r_out cuts reach beyond it. Where an integration point comes nearer than 0.1 R to the centre of curvature, a `CrackCurvatureWarning` says so: the auxiliary fields are singular there. K_II and K_III at the ends of flat ellipses in shear were up to 1.5 times the front's largest K off, while J was right. Take a smaller r_out or smaller elements then. In the cracks measured, K was within 0.5 % of a smaller tube's wherever the points stayed 0.06 R away. r_in must lie outside the first layer of elements at the front (`front_element_size`), otherwise the call is refused.
 
 Measured on P2 meshes (with the refusal switched off): with r_in inside the first layer, K is up to 4.0 % off where r_in at one layer gives 1.2 %. On the circular crack below it is 1.9 % against 0.13 %. From one layer outward, K changes by less than 0.05 %. **Take r_in at 1 to 2 layers and r_out at 2 to 4 layers**, and give two pairs to see that they agree. On linear tetrahedra K keeps drifting with the radius.
 
@@ -117,7 +117,7 @@ In crack-front coordinates, with q a vector field in the crack plane that is e1 
 - **At a free surface neither K nor J is defined at the end of the front.** The singularity at such a corner is not the square-root one, so K has no meaning there and J depends on the size of the elements. The averages are nan there (`front_end` True, `on_symmetry_plane` False). The `vertex_` fields still hold numbers for that vertex: do not use them. They are nan as well where the end face carries a load or is held at a displacement that varies over it.
 - **Single vertices scatter with the shape of the elements around them.** With the element diagonals turned over from layer to layer, the K of single vertices on the straight front below is up to 6.2 % off and J up to 13.7 %, at h = 0.1 R and hardly less at 0.05 R. The averages of the same results are within 0.66 % and 1.33 %, and halve with h.
 - **On unstructured meshes count on less accuracy.** On a Gmsh mesh with h = a/10, K of the circular crack in shear is 2.61 % off and misses its registered limit of 2 %. Elements repeated along the front help most, see [Accuracy](#accuracy-against-closed-forms).
-- NumPy results only. Verified on Linux only. Not available from simcase documents or Studio.
+- NumPy results only. Verified on Linux only. Not in Studio. For a crack in a box, [`mechanics.crack3d`](../simcase/mechanics_crack3d.md) documents make the mesh and call this function.
 
 ## Validation
 

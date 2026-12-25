@@ -57,6 +57,28 @@ export function faceGeometryWords(surface,g,unit='mm'){
  * is when the reply gives its geometry: "Face 297 · plane at x = −400 mm". Two faces with the same words keep their
  * numbers. Only the words change: the reference, and the words of every other face, stay as cadFaceLabel gives them.
  */
+/**
+ * The walk of batch 13: in an assembly two instances of one part gave the face list the same words twice ("Face 166 ·
+ * plane at z = 5 mm"); a face of an instance is named with the instance first, by its name where it has one
+ * ("left · Face 166 · …", else "inst3 · …"). A face of a part document is named as before.
+ */
+export function instanceFaceLabel(ref,doc,words){
+ const q=/^([^:/]+):/.exec(String(ref));
+ if(!q||doc?.kind!=='assembly')return words;
+ const inst=(doc.instances??[]).find(i=>i.id===q[1]);
+ return `${inst?.name||q[1]} · ${words}`;
+}
+/**
+ * The words of a body as the screen shows it (stage 13): in an assembly the instance's name first, the body's id after it
+ * in brackets ("left (inst3:body2)"); an instance with no name, a body of a part document, or an id that is not an
+ * instance's stays the id alone. Only what is shown changes: the id is what is stored, exported and matched.
+ */
+export function cadBodyName(doc,body){
+ const id=String(body),q=/^([^:/]+):/.exec(id);
+ if(!q||doc?.kind!=='assembly')return id;
+ const name=(doc.instances??[]).find(i=>i.id===q[1])?.name;
+ return name?`${name} (${id})`:id;
+}
 export function importedFaceLabel(ref,word,doc,surface,geometry=null){
  const words=cadFaceLabel(ref,word,doc),parts=String(ref).split('/');
  const op=doc?.commands?.find?.(c=>c.id===parts[1])?.op??prefixOp(parts[1]??'');
@@ -167,7 +189,7 @@ export function mountBoundaryEditor(inspector,host,viewer,doc,reply,selection,{w
  }
  // stage 8 (the structural walk): an imported face also says its surface's kind, from the reply's face table
  // and, with the replay's face geometry (version 16 section 10), where it is: in an assembly the placed geometry
- const label=ref=>{const f=choices.get(ref)?.[0];return importedFaceLabel(ref,word,doc,f?.surface,f?.placed_geometry??f?.geometry);};
+ const label=ref=>{const f=choices.get(ref)?.[0];return instanceFaceLabel(ref,doc,importedFaceLabel(ref,word,doc,f?.surface,f?.placed_geometry??f?.geometry));};
  let note='';
  const refusal=e=>e?.name==='CadRefusal'||e?.name==='CadDocumentError';
  const thermalOf=ref=>doc.conditions.find(c=>conditionCategory(c.kind)==='thermal'&&c.faces.includes(ref))??null;

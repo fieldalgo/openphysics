@@ -7,6 +7,7 @@
 //! The model is built while the command loop runs, so that a later sketch can lie on a face of
 //! it. Each body keeps the document sources of its faces from the kernel's exact history
 //! (faces.rs); references are derived from those sources only.
+use super::model::{Model, Place};
 use super::{Error, FixedTemperature, PROTOCOL, blend, defeature, faces, length, plc, register, require, step, sweeps};
 use crate::document::{BooleanOperation, Command, Edge, FileEntry, HoleDepth, Operation, Unresolved, check};
 use crate::planes::{self, FaceLookup, FaceRole, FeatureFrame, Frames};
@@ -1960,13 +1961,16 @@ impl Features {
 
     /// The reply of the model: every body with its measure, face table and display mesh, or, for
     /// meshing, the planar boundary of the one body (contract section 10), one reply per request's size
-    /// (`--h-list`). A refusal before the sampling is the answer for every size (the outer error).
+    /// (`--h-list`), the model kept at `place` for another size. A refusal before the sampling is the answer for every
+    /// size (the outer error).
     pub fn build(
         self,
         sketches: &Sketches,
         conditions: &[FixedTemperature],
         pending: Vec<(usize, usize, &Unresolved)>,
+        sizes: &[plc::FaceSize],
         requests: Option<Vec<plc::Request>>,
+        place: Option<&Place>,
     ) -> Result<Vec<Result<Value, Error>>, Error> {
         let bodies: Vec<(&str, &Solid)> =
             self.bodies.iter().map(|(b, s)| (b.as_str(), s)).collect();
@@ -2003,15 +2007,6 @@ impl Features {
         for (((id, solid), table), measure) in bodies.iter().zip(&tables).zip(measures) {
             let measure = measure?;
             let mut entry = json!({"id":id,"measure":measure,"face_table":table});
-            // --face-geometry (cad_document_v16.md section 10): each row of a plane, cylinder, cone or sphere
-            if crate::placement::FACE_GEOMETRY.load(std::sync::atomic::Ordering::Relaxed) {
-                let geometry = crate::placement::face_geometry(&solid.body)?;
-                for row in entry["face_table"].as_array_mut().into_iter().flatten() {
-                    if let Some(g) = row["index"].as_u64().and_then(|i| geometry.get(i as usize)).cloned().flatten() {
-                        row["geometry"] = g;
-                    }
-                }
-            }
             // a helix's box in closed form where the kernel's bounds the wall's net (version 9)
             if let Some([lo, hi]) = faces::screw_box(&solid.body) {
                 entry["measure"]["bbox"] = json!({"min": lo, "max": hi});
@@ -2043,7 +2038,7 @@ impl Features {
                 None => format!("?{}/{}", ids[body], n.unwrap_or(face)),
             }
         };
-        reply["contacts"] = plc::contacts_json(&meeting, &ids, &name, requests.as_ref().and_then(|r| r.first()).is_some_and(|r| r.contact_pairs));
+        meeting.size_faces(sizes, &kernels.iter().map(|b| b.face_count()).collect::<Vec<_>>(), &name);
         for (k, b) in out.iter_mut().enumerate() {
             for (face, covered, whole) in plc::covered(&meeting, k) {
                 if let Some(n) = tables[k].iter().position(|f| f.index == face) {
@@ -2052,85 +2047,40 @@ impl Features {
                 }
             }
         }
-        if let Some(requests) = requests {
-            // Contract version 6 section 8: overlapping volumes, then contact areas the worker
-            // cannot compute, are refused before meshing.
-            if let Some(&(i, j)) = meeting.overlaps.first() {
-                return Err(Error::coded("CAD_MESH_UNSUPPORTED", "Two bodies overlap; join, cut or move them before meshing.")
-                    .with_params(json!({"reason":"overlap","bodies":[ids[i], ids[j]]})));
-            }
-            // A contact on a free-form surface (version 16 section 6.3): between a region body and a body it was cut from
-            // the two faces are one surface, made by one kernel operation. Any other pair is measured, and refused where
-            // its two faces are not the same.
-            let one_operation = |c: &plc::Contact| {
-                let made = |r: &str, o: &str| self.regions.get(r).is_some_and(|from| from.iter().any(|b| b == o));
-                made(ids[c.a], ids[c.b]) || made(ids[c.b], ids[c.a])
-            };
-            if let Some(c) = meeting.contacts.iter().find(|c| c.area.is_none()) {
-                return Err(plc::contact_refused([ids[c.a], ids[c.b]], Some(plc::Mismatch::Kernel)));
-            }
-            if let Some((at, areas)) = meeting.measure(&kernels, &one_operation) {
+        // A contact on a free-form surface (version 16 section 6.3): between a region body and a body it was cut from
+        // the two faces are one surface, made by one kernel operation. Any other pair is measured, and refused where
+        // its two faces are not the same.
+        let one_operation = |c: &plc::Contact| {
+            let made = |r: &str, o: &str| self.regions.get(r).is_some_and(|from| from.iter().any(|b| b == o));
+            made(ids[c.a], ids[c.b]) || made(ids[c.b], ids[c.a])
+        };
+        // Contract version 6 section 8: overlapping volumes, then contact areas the worker cannot compute, are refused
+        // before meshing.
+        let refused = if let Some(&(i, j)) = meeting.overlaps.first() {
+            Some(Error::coded("CAD_MESH_UNSUPPORTED", "Two bodies overlap; join, cut or move them before meshing.")
+                .with_params(json!({"reason":"overlap","bodies":[ids[i], ids[j]]})))
+        } else if let Some(c) = meeting.contacts.iter().find(|c| c.area.is_none()) {
+            Some(plc::contact_refused([ids[c.a], ids[c.b]], Some(plc::Mismatch::Kernel)))
+        } else {
+            meeting.measure(&kernels, &one_operation).map(|(at, areas)| {
                 let c = &meeting.contacts[at];
-                return Err(plc::contact_refused([ids[c.a], ids[c.b]], Some(plc::Mismatch::Area(areas))));
-            }
-            let refuse = |face: String, cause: Option<&str>, off: Option<plc::OffSurface>| {
-                let mut params = json!({"reason":"surface","face":face});
-                if let Some(cause) = cause {
-                    params["cause"] = json!(cause);
-                }
-                // cause off_surface: how far the edge's sample lies off the face, and the edge's faces
-                if let Some(off) = off {
-                    params["distance_mm"] = json!(off.distance);
-                    params["edge_faces"] = json!(off.edge_faces.iter().map(|&(k, f)| name(k, f)).collect::<Vec<_>>());
-                }
-                Error::coded("CAD_MESH_UNSUPPORTED", format!("The worker cannot sample face {face} for meshing.")).with_params(params)
-            };
-            // PLC version 2 (contract version 6, section 8), curved edges and faces sampled, at each size in turn.
-            return Ok(requests
-                .into_iter()
-                .map(|request| {
-                    let sizing = plc::Sizing { h: request.h_mm, tolerance: Some(request.curve_tolerance_mm.unwrap_or(plc::DEFAULT_CURVE_TOLERANCE_MM.min(request.h_mm))), edge_points: request.edge_points, contact_pairs: request.contact_pairs };
-                    // a face sampled on its spline although the kernel reads it as a torus counts as free-form (version 16
-                    // sections 6.3 and 11), with this size's tolerance and first chord, as its sampling has them
-                    let loose = plc::loose_faces(&kernels, &sizing, &meeting);
-                    if let Some(refused) = plc::on_loose_torus(&ids, &name, &meeting, &loose, sizing.tolerance, &|c| one_operation(c) || c.from_cut) {
-                        return Err(refused);
-                    }
-                    match plc::plc(&ids, &kernels, &meeting, &name, sizing)? {
-                        Ok(built) => {
-                            let mut reply = reply.clone();
-                            reply["bodies"] = json!(out);
-                            reply["plc"] = built;
-                            Ok(reply)
-                        }
-                        // more triangles than the sampling may make (cad_document_v16.md section 21.1): no face is to blame
-                        Err(plc::Unsampled(_, count, Some(plc::TRIANGLES), _)) => Err(plc::too_many_triangles(count)),
-                        // a contact on free-form faces that are not the same
-                        Err(plc::Unsampled(_, _, Some(cause @ (plc::APART | plc::RIM)), Some(off))) => Err(plc::off_partner(&kernels, &ids, &name, cause, &off)),
-                        // the sampling and the contacts above do not agree on a shared face
-                        Err(plc::Unsampled(k, face, Some(plc::UNSHARED), _)) => {
-                            let pair = meeting.contact_at(k, face).map_or([ids[k], ids[k]], |c| [ids[c.a], ids[c.b]]);
-                            Err(Error::coded("CAD_MESH_UNSUPPORTED", format!("The contact area of two bodies cannot be computed at face {}.", name(k, face)))
-                                .with_params(json!({"reason":"contact","bodies":pair,"face":name(k, face)})))
-                        }
-                        Err(plc::Unsampled(k, face, cause, off)) => Err(refuse(name(k, face), cause, off)),
-                    }
-                })
-                .collect());
-        }
-        // The display meshes, one per body, made at once on up to as many threads as the machine has
-        // cores, and read in body order as before (the first failure in that order is the answer).
-        let meshes = plc::each_at_once(bodies.len(), |k| bodies[k].1.body.mesh(&kernel::MeshTolerance::chord(0.01)));
-        for (k, ((_, _solid), b)) in bodies.iter().zip(out.iter_mut()).enumerate() {
-            let mesh = meshes[k].clone().map_err(|e| e.to_string())?;
-            if let Some(face) = undrawn(mesh.tri_face.iter().map(|&f| f as usize), tables[k].iter().map(|f| f.index)) {
-                return Err(undrawn_error(name(k, face)));
-            }
-            b["mesh"] = json!({"vertices_mm":mesh.positions,"triangles":mesh.triangles,"owners":mesh.tri_face,
-                "edges_mm":mesh.edges,"edge_faces":mesh.edge_faces});
+                plc::contact_refused([ids[c.a], ids[c.b]], Some(plc::Mismatch::Area(areas)))
+            })
+        };
+        if let (Some(_), Some(refused)) = (&requests, &refused) {
+            return Err(refused.clone());
         }
         reply["bodies"] = json!(out);
-        Ok(vec![Ok(reply)])
+        let model = Model::new(reply, &ids, &kernels, meeting, &name, &|c| one_operation(c) || c.from_cut, false)
+            .meshable(refused.is_none() && self.estimate <= TIME_LIMIT);
+        let mut replies: Vec<_> = match &requests {
+            Some(requests) => requests.iter().map(|request| model.sampled(request)).collect(),
+            None => vec![model.drawn()],
+        };
+        if let Some(place) = place {
+            place.keep(&model, &mut replies);
+        }
+        Ok(replies)
     }
 }
 

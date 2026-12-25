@@ -57,7 +57,7 @@ def case(name, n):
 def balance(name, n, preconditioner, monkeypatch, *, exact=False, inject=False):
     mesh, keywords = case(name, n)
     if exact:
-        def iteration(K, f, dirichlet, *, correction_limit, preconditioner="diagonal"):
+        def iteration(K, f, dirichlet, *, correction_limit, counts=None, preconditioner="diagonal"):
             fixed = np.array(sorted(dirichlet))
             free = np.setdiff1d(np.arange(K.shape[0]), fixed)
             V = np.zeros(K.shape[0])

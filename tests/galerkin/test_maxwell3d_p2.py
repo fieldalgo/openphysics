@@ -24,12 +24,33 @@ from galerkin._nedelec2_3d import TET_EDGES, TET_FACES, _functions
 from galerkin.core.tets import tet_gradients
 from galerkin.maxwell3d import scattering_matrix_3d, solve_time_harmonic_electric_field_3d
 from test_maxwell3d import (F10, GM_POINTS, GM_WEIGHTS, _beta, canonical_sha256, closed_form, eps_tets, guide,
-                            k0_of, orders, resonance_frequency, L, A, B)
+                            k0_of, resonance_frequency, L, A, B)
 
-LEVELS = (2, 4, 8)
+#: the registered levels were 2, 4 and 8 (the results are on the page). The S errors fall at order 3.9 to 4.0 from 4 to 6 as from 4 to
+#: 8, against the limit of 3, and a level-6 system is factored in an eighth of the time
+LEVELS = (2, 4, 6)
 HASHES = {2: "37e1fc4eea6545434c7ed3099a31344e74500a62d870db9ccfc65d3b6bf0a31e",
           4: "c0e31ea298ed9256eb0c7e2eae6929745f2b1a5553da62f38e8585136b131ca6",
+          6: "14d0a2e14441bc8da21400fef5c30d2712ba94e1a66cdab8e96b0b8857f63cfd",
           8: "52b6b5639eca9f4a9929bb71e4063b0dd683a83278dcba37ead81f12e20b301a"}
+
+
+def orders(errors):
+    """The observed order of each pair of successive LEVELS."""
+    return [float(np.log(a / b) / np.log(n / m)) for a, b, m, n in zip(errors, errors[1:], LEVELS, LEVELS[1:])]
+
+
+#: post hoc (2026-12-24), beside the registered orders: the S parameters extrapolated from the last two levels are at most 2.1e-6 from the
+#: exact ones, so a constant error of S that the orders let pass (up to 7e-4) is found from 1.3e-5 on
+EXTRAPOLATED_LIMIT = 1e-5
+
+
+def extrapolated_error(rows, name):
+    """|S - S_exact|, over |S_exact| where that is not 0, of S extrapolated at order 4 from the last two LEVELS."""
+    coarse, fine = rows[-2][name], rows[-1][name]
+    exact = rows[-1][name + "_exact"]
+    value = fine + (fine - coarse) / ((LEVELS[-1] / LEVELS[-2]) ** 4 - 1)
+    return abs(value - exact) / (abs(exact) or 1.0)
 
 
 # ---------------------------------------------------------------- order 1 bit-unchanged (values from the first-order commit)
@@ -170,7 +191,7 @@ def test_canonical_hash(m):
 
 @pytest.mark.slow
 def test_canonical_hash_finest():
-    assert canonical_sha256(guide(8)) == HASHES[8]
+    assert canonical_sha256(guide(6)) == HASHES[6] and canonical_sha256(guide(8)) == HASHES[8]
 
 
 @pytest.mark.parametrize("value,error", [(3, ValueError), (0, ValueError), (True, TypeError), ("2", TypeError),
@@ -256,6 +277,7 @@ def test_a_empty_guide():
     # E L2 and curl orders: not met as run; asserted as registered in test_maxwell3d_p2_unmet.py
     assert orders(s21)[-1] >= 3.0
     assert orders(s11)[-1] >= 3.0
+    assert max(extrapolated_error(rows, name) for name in ("s11", "s21")) <= EXTRAPOLATED_LIMIT
     assert all(r["reciprocity"] <= 1e-10 for r in rows)
 
 
@@ -278,6 +300,7 @@ def test_b_dielectric_section(eps):
     print("P2 (b) reciprocity", [f"{r['reciprocity']:.1e}" for r in rows])
     assert orders(s11)[-1] >= 3.0
     assert orders(s21)[-1] >= 3.0
+    assert max(extrapolated_error(rows, name) for name in ("s11", "s21")) <= EXTRAPOLATED_LIMIT
     # E L2 order: not met as run; asserted as registered in test_maxwell3d_p2_unmet.py
     assert all(r["reciprocity"] <= 1e-10 for r in rows)
 
@@ -292,6 +315,7 @@ def test_c_shorted_guide_near_resonance(scale):
     print(f"P2 (c) |S11_h| {['%.6f' % abs(r['s11']) for r in rows]}; rel "
           f"{['%.3e' % (a / abs(r['s11_exact'])) for a, r in zip(absolute, rows)]}")
     assert orders(absolute)[-1] >= 3.0
+    assert extrapolated_error(rows, "s11") <= EXTRAPOLATED_LIMIT
 
 
 @pytest.mark.slow
@@ -301,13 +325,14 @@ def test_d_absorbing_end(f):
     rel = [abs(r["s11"] - r["s11_exact"]) / abs(r["s11_exact"]) for r in rows]
     _show(f"(d) f={f / 1e9:g} GHz rel", rel)
     assert orders(rel)[-1] >= 3.0
+    assert extrapolated_error(rows, "s11") <= EXTRAPOLATED_LIMIT
 
 
 @pytest.mark.slow
 def test_report_against_first_order():
     """Reported, not judged: S errors of order 2 against order 1 at nearby unknown counts."""
     from test_maxwell3d import run
-    for m1, m2 in ((6, 4), (12, 8)):
+    for m1, m2 in ((6, 4), (9, 6)):
         r1, r2 = run(m1, F10, 2.0 + 0.1j, "port"), run2(m2, F10, 2.0 + 0.1j, "port")
         e1 = abs(r1["s21"] - r1["s21_exact"]) / abs(r1["s21_exact"])
         e2 = abs(r2["s21"] - r2["s21_exact"]) / abs(r2["s21_exact"])

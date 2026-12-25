@@ -67,14 +67,27 @@ class Builder:
         return np.array(self.points, dtype=float), self.facets
 
 
+def integers(*arrays):
+    """(k, integer rows of each array): every double times 2^k, one k for all, exactly. A product of n coordinates is
+    then 2^(n k) times its value, and its sign is exact."""
+    rows = [np.asarray(a, dtype=float).tolist() for a in arrays]
+    ratios = [[[x.as_integer_ratio() for x in p] for p in a] for a in rows]
+    k = max((d.bit_length() - 1 for a in ratios for p in a for _, d in p), default=0)
+    return k, *([[n * (2 ** k // d) for n, d in p] for p in a] for a in ratios)
+
+
 def check(m, points, facets, volumes, exact, euler=True, inner_cover=True):
-    """V1-V4 from the arrays (Fraction), returns the sorted region volumes.
+    """V1-V4 from the arrays in exact integers (``integers``), returns the sorted region volumes.
 
     inner_cover: V3(a) also counts the faces in a facet's plane and box that are not
     tagged to it (interfaces, and the even-odd domain continuing across touching shells);
     False counts the faces tagged to the facet only, for single shells."""
     nodes, tets, regions = m["nodes"], m["tetrahedra"], m["regions"]
-    q = [[F(x) for x in p] for p in nodes.tolist()]
+    bits, q, P = integers(nodes, points)
+
+    def value(x, degree):
+        """The float of an integer expression of that degree in the coordinates."""
+        return float(F(x, 2 ** (degree * bits)))
 
     def det(a, b, c, d):
         u, v, w = ([q[x][i] - q[a][i] for i in range(3)] for x in (b, c, d))
@@ -110,8 +123,6 @@ def check(m, points, facets, volumes, exact, euler=True, inner_cover=True):
         Fc = len({tuple(sorted(t[:i] + t[i + 1:])) for t in ts for i in range(4)})
         assert V - E + Fc - len(ts) == 1, f"V2 Euler, region {r}"
     # V3 on exterior facets: nodes in the plane, areas tile the facet
-    P = [[F(x) for x in p] for p in np.asarray(points).tolist()]
-
     def cross(u, v):
         return [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]
 
@@ -121,33 +132,33 @@ def check(m, points, facets, volumes, exact, euler=True, inner_cover=True):
     for tag, faces in m["boundary_faces"].items():
         loop = facets[tag][0]
         o = P[loop[0]]
-        n = [F(0)] * 3
+        n = [0] * 3
         for a, b in zip(loop, loop[1:] + loop[:1]):
             n = [x + y for x, y in zip(n, cross(P[a], P[b]))]  # Newell normal of the outer loop
-        for f in faces.tolist():
-            for x in f:
-                d = sum(ni * di for ni, di in zip(n, sub(q[x], o)))
-                if exact:
-                    assert d == 0, "V3(b) exactly 0"
-                else:
-                    nn = math.sqrt(float(sum(c * c for c in n)))
-                    assert abs(float(d)) / nn <= 4 * 2.0 ** -52 * diag(points), "V3(b)"
-        area_in = float(sum(c * c for c in n))  # Newell: |n| = 2 area; n.n = |n| * 2 area, as below
+        nn = math.sqrt(value(sum(c * c for c in n), 4))
+        for x in np.unique(faces).tolist():
+            d = sum(ni * di for ni, di in zip(n, sub(q[x], o)))
+            if exact:
+                assert d == 0, "V3(b) exactly 0"
+            else:
+                assert abs(value(d, 3)) / nn <= 4 * 2.0 ** -52 * diag(points), "V3(b)"
+        area_in = value(sum(c * c for c in n), 4)  # Newell: |n| = 2 area; n.n = |n| * 2 area, as below
         # the facet's area is covered by the mesh faces in its plane within its bounds:
         # exterior faces, interface faces where another region sits on it, and inner
         # faces where the even-odd domain continues across it (touching shells)
         lo = [min(P[i][c] for i in loop) for c in range(3)]
         hi = [max(P[i][c] for i in loop) for c in range(3)]
-        cover = {tuple(sorted(f)) for f in faces.tolist()} | ({
-            f for f in owners
-            if all(sum(ni * di for ni, di in zip(n, sub(q[x], o))) == 0 and
-                   all(lo[c] <= q[x][c] <= hi[c] for c in range(3)) for x in f)} if inner_cover else set())
+        cover = {tuple(sorted(f)) for f in faces.tolist()}
+        if inner_cover:
+            within = {x for x, p in enumerate(q) if all(lo[c] <= p[c] <= hi[c] for c in range(3))
+                      and sum(ni * di for ni, di in zip(n, sub(p, o))) == 0}
+            cover |= {f for f in owners if within.issuperset(f)}
         cover = [list(f) for f in cover]
-        area_out = sum(abs(float(sum(ni * ci for ni, ci in zip(n, cross(sub(q[f[1]], q[f[0]]), sub(q[f[2]], q[f[0]]))))))
+        area_out = sum(abs(value(sum(ni * ci for ni, ci in zip(n, cross(sub(q[f[1]], q[f[0]]), sub(q[f[2]], q[f[0]])))), 4))
                        for f in cover)
         assert abs(area_out - area_in) <= 1e-12 * area_in, f"V3(a) facet {tag}"
     # V4 region volumes
-    got = sorted(float(sum(v for v, r in zip(vol, regions.tolist()) if r == i) / 6) for i in range(k))
+    got = sorted(float(F(sum(v for v, r in zip(vol, regions.tolist()) if r == i), 6 * 2 ** (3 * bits))) for i in range(k))
     want = sorted(volumes)
     assert len(got) == len(want), (got, want)
     for g, w in zip(got, want):

@@ -27,14 +27,18 @@ after a standard-library or third-party module.
 
 `tools/tests/test_examples_smoke.py` runs each example once and requires exit
 code 0: every `examples/*/*.py` script in its own `sys.executable` process, and
-every `examples/simcase/*.json` document through `python -m simcase validate`
-and `python -m simcase run -q -o <folder>`. It copies `examples/` into a
+every `examples/simcase/*.json` document through `python -m simcase validate`.
+The documents are solved by `python -m simcase run -q -o <folder>` in
+`tests/simcase/test_units_closure.py`, which requires exit code 0 and saved
+results and checks their names and units; `tests/_support/example_documents.py`
+names the two that another file solves. It copies `examples/` into a
 temporary directory and runs from there with `MPLBACKEND=Agg`, one BLAS thread
 and the package `src/` folders on `PYTHONPATH`, so plots, `.npz` files and
 result folders never land in the checkout. Scripts that read the `.npz` another
 example saves (`visualize*.py`) run after that example. The scripts with an
 output argument get a folder in the temporary directory; `gallery.py` and
-`public_benchmarks.py` run with `--quick`. The `verification_*.py` scripts run
+`public_benchmarks.py` run with `--quick`, and `published_problems.py` with two
+of its documents. The `verification_*.py` scripts run
 with `--smoke`, their coarsest mesh; their short ladders run in
 `tests/galerkin/test_verification_*.py`. `hadley_rib_mesh.py` skips without a
 Gmsh executable; the examples that take more than about 20 s carry the `slow`

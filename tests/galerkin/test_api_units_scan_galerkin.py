@@ -484,6 +484,18 @@ def _phase_field_fracture_2d():
         damage_tolerance=1e-4, energy_tolerance=1e-8, staggered_iteration_limit=50, relative_tolerance=1e-10)
 
 
+def _phase_field_fracture_3d():
+    import numpy as np
+    from galerkin.mesh3d import box_mesh
+    from galerkin.phase_field_fracture3d import solve_phase_field_fracture_3d
+    mesh = box_mesh(1e-3, 1e-3, 1e-3, 4, 4, 4)
+    return solve_phase_field_fracture_3d, dict(
+        mesh=mesh, youngs_modulus=2.1e11, poisson_ratio=0.3, critical_energy_release_rate=2.7e3, length_scale=1e-3,
+        prescribed_displacement={("x0", 0): 0.0, ("y0", 1): 0.0, ("z0", 2): 0.0, ("x1", 0): 1e-7},
+        load_factors=[1.0], traction={"z1": [0.0, 0.0, 1e6]}, initial_damage=np.zeros(125), residual_stiffness=1e-6,
+        damage_tolerance=1e-4, energy_tolerance=1e-8, staggered_iteration_limit=50, relative_tolerance=1e-10)
+
+
 def _cohesive_zone_2d():
     import numpy as np
     from galerkin.cohesive_zone2d import split_mesh_at_interface, solve_cohesive_zone_2d
@@ -895,6 +907,16 @@ def _prestressed_modes_3d():
         body_force_density=(1., 0., 0.), temperature=[301.] * kwargs["mesh"].num_nodes, stress_free_temperature=300.,
         linear_expansion_coefficient=1e-6)
 
+def _prestressed_harmonic_3d():
+    from galerkin.prestressed_harmonic3d import solve_prestressed_harmonic_3d
+    _, kwargs = _structural_modes_3d()
+    del kwargs["mode_count"]
+    return solve_prestressed_harmonic_3d, dict(
+        kwargs, prestress_displacement=kwargs["prescribed_displacement"], frequency=[1.], traction={"x1": (1., 0., 0.)},
+        body_force_density=(1., 0., 0.), mass_proportional_damping_coefficient=1.,
+        stiffness_proportional_damping_coefficient=1.)
+
+
 def _rotating_modes_3d():
     from galerkin.rotating_modes3d import solve_rotating_modes_3d
     _, kwargs = _prestressed_modes_3d()
@@ -912,6 +934,68 @@ def _critical_speeds_3d():
     _, kwargs = _rotating_modes_3d()
     del kwargs["angular_velocity"]
     return critical_speeds_3d, dict(kwargs, mode_count=1)
+
+
+def _connected_elasticity_3d():
+    from galerkin.mesh3d import box_mesh
+    from galerkin.structural_connections3d import PointSpring, RigidLink, solve_connected_elasticity_3d
+    mesh = box_mesh(1, 1, 1, 1, 1, 1)
+    spring = PointSpring("end", translational_spring_stiffness=(1., 1., 1.))
+    return solve_connected_elasticity_3d, dict(
+        mesh=mesh, youngs_modulus=1., poisson_ratio=.25, links={"end": RigidLink("x1", position=(1., 0., 0.))},
+        prescribed_displacement={(int(n), a): 0. for n in mesh.boundary["x0"] for a in range(3)},
+        prescribed_points={("end", "rx"): 0.}, force={"end": (1., 0., 0.)}, moment={"end": (0., 1., 0.)},
+        springs={"ground": spring}, body_force_density=(0., 0., 1.), traction={"y0": (0., 1., 0.)})
+
+
+def _connected_modes_3d():
+    from galerkin.structural_connections3d import PointMass, solve_connected_modes_3d
+    _, options = _connected_elasticity_3d()
+    for name in ("force", "moment", "body_force_density", "traction"):
+        del options[name]
+    return solve_connected_modes_3d, dict(options, mass_density=1., point_masses={"end": PointMass(mass=1.)}, mode_count=1)
+
+
+def _point_mass():
+    from galerkin.structural_connections3d import PointMass
+    return PointMass, dict(mass=1., rotational_inertia=((1., 0., 0.), (0., 1., 0.), (0., 0., 1.)))
+
+
+def _connected_bond_resultant():
+    from galerkin.mesh3d import Mesh3D, box_mesh
+    from galerkin.structural_connections3d import solve_connected_elasticity_3d
+    import numpy as np
+    box = box_mesh(1, 1, 1, 1, 1, 1)
+    count = len(box.nodes)
+    tags = {f"{side}_{tag}": faces + shift for side, shift in (("a", 0), ("b", count))
+            for tag, faces in box.tagged_faces.items()}
+    mesh = Mesh3D(np.vstack((box.nodes, box.nodes + [1., 0., 0.])), np.vstack((box.tets, box.tets + count)),
+                  tagged_faces=tags)
+    result = solve_connected_elasticity_3d(
+        mesh, youngs_modulus=1., poisson_ratio=.25, bonded_interfaces=[("a_x1", "b_x0")],
+        prescribed_displacement={(int(n), a): 0. for n in box.boundary["x0"] for a in range(3)})
+    return result.bond_resultant, dict(face_tag="a_x1", position=(1., 0., 0.))
+
+
+def _rigid_link():
+    from galerkin.structural_connections3d import RigidLink
+    return RigidLink, dict(faces="x1", position=(1., 0., 0.))
+
+
+def _distributing_link():
+    from galerkin.structural_connections3d import DistributingLink
+    return DistributingLink, dict(faces="x1", position=(1., 0., 0.))
+
+
+def _point_spring():
+    from galerkin.structural_connections3d import PointSpring
+    return PointSpring, dict(first="p", translational_spring_stiffness=(1., 0., 0.),
+                             rotational_spring_stiffness=(0., 1., 0.), position=(0., 0., 0.))
+
+
+def _pretension_section():
+    from galerkin.structural_connections3d import PretensionSection
+    return PretensionSection, dict(faces=("a", "b"), axial_force=1.)
 
 
 def _random_vibration_3d():
@@ -1703,6 +1787,20 @@ def _frame_member():
                         linear_expansion_coefficient=1e-5, orientation=(0.0, 1.0, 0.0))
 
 
+def _frame_plastic():
+    from galerkin.frame3d import solve_frame_plastic_3d
+    nodes, members, _ = _frame_parts()
+    return solve_frame_plastic_3d, dict(nodes=nodes, members=members, held={0: "clamped"}, force={1: (0.0, 1.0, 0.0)},
+                                        moment={1: (0.0, 0.0, 1.0)}, line_force_density={0: (0.0, 1.0, 0.0)},
+                                        plastic_moment={0: (None, 1e4, 1e4)}, squash_load={0: 1e6})
+
+
+def _frame_plastic_moments():
+    from galerkin.frame3d import plastic_moments
+    _, _, sec = _frame_parts()
+    return plastic_moments, dict(section=sec, yield_stress=355e6)
+
+
 def _frame_rectangle():
     from galerkin.frame3d import rectangle_section
     return rectangle_section, dict(width=0.1, height=0.2, poisson_ratio=0.3)
@@ -1737,6 +1835,19 @@ def _steady_heat_hex_3d():
                                           inward_heat_flux={"x1": 3.0}, convection={"z1": (4.0, 310.0)})
 
 
+def _cells_across():
+    from galerkin.hexahedra import box_hex_mesh
+    from galerkin.slender_solid3d import cells_across
+    return cells_across, dict(mesh=box_hex_mesh([0.0, 1.0, 2.0], [0.0, 1.0], [0.0, 1.0]), prescribed_displacement={(0, 0): 0.0})
+
+
+def _slender_solids():
+    from galerkin.mesh3d import box_mesh
+    from galerkin.slender_solid3d import slender_solids
+    mesh = box_mesh(1.0, 1.0, 1.0, 1, 1, 1)
+    return slender_solids, dict(mesh=mesh, prescribed_displacement={(int(n), 0): 0.0 for n in mesh.boundary["x0"]})
+
+
 def _elasticity_hex_3d():
     from galerkin.hexahedra import box_hex_mesh, solve_elasticity_hex_3d
     mesh = box_hex_mesh([0, 1], [0, 1], [0, 1])
@@ -1757,6 +1868,20 @@ def _structural_modes_hex_3d():
     from galerkin.hexahedra import solve_structural_modes_hex_3d
     _, data = _elasticity_hex_3d()
     return solve_structural_modes_hex_3d, dict(mass_density=1.0, mode_count=2, **{
+        k: data[k] for k in ("mesh", "youngs_modulus", "poisson_ratio", "prescribed_displacement")})
+
+
+def _displacement_gradients_hex_3d():
+    from galerkin.hexahedra import box_hex_mesh, displacement_gradients_hex_3d
+    mesh = box_hex_mesh([0, 1], [0, 1], [0, 1])
+    return displacement_gradients_hex_3d, dict(mesh=mesh, displacement=[[0.0, 0.0, 1e-3 * x] for x in mesh.nodes[:, 0]])
+
+
+def _large_deflection_hex_3d():
+    from galerkin.hexahedra import estimate_large_deflection_hex_3d
+    _, data = _elasticity_hex_3d()
+    mesh = data["mesh"]
+    return estimate_large_deflection_hex_3d, dict(displacement=[[1e-3 * z, 0.0, 0.0] for z in mesh.nodes[:, 2]], **{
         k: data[k] for k in ("mesh", "youngs_modulus", "poisson_ratio", "prescribed_displacement")})
 
 
@@ -2230,6 +2355,26 @@ def _richards_soil(which, method=None):
             return cls, kw
         return getattr(cls(**kw), method), dict(pressure_head=-0.5)
     return case
+
+
+def _richards_3d():
+    from galerkin.mesh3d import box_mesh
+    from galerkin.richards3d import solve_richards_3d
+    vg, kw, _, _ = _richards_soils()
+    return solve_richards_3d, dict(mesh=box_mesh(1.0, 1.0, 1.0, 1, 1, 2), soil=vg(**kw), gravity_direction=(0.0, 0.0, -1.0),
+                                   time=[0.0, 1.0], initial_pressure_head=-1.0, prescribed_pressure_head={"z0": -1.0},
+                                   inward_volumetric_flux={"z1": 1e-7}, specific_storage=1e-4, head_tolerance=1e-8,
+                                   residual_tolerance=1e-10, iteration_limit=100)
+
+
+def _steady_richards_3d():
+    from galerkin.mesh3d import box_mesh
+    from galerkin.richards3d import solve_steady_richards_3d
+    vg, kw, _, _ = _richards_soils()
+    return solve_steady_richards_3d, dict(mesh=box_mesh(1.0, 1.0, 1.0, 1, 1, 2), soil=vg(**kw),
+                                          gravity_direction=(0.0, 0.0, -1.0), prescribed_pressure_head={"z0": -1.0},
+                                          inward_volumetric_flux={"z1": 1e-7}, initial_pressure_head=-1.0,
+                                          head_tolerance=1e-8, residual_tolerance=1e-10, iteration_limit=100)
 
 
 def _transient_darcy():
@@ -3446,6 +3591,7 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.elasticity3d:iteration_time_limit": _iteration_time_limit,
                 "galerkin.buckling3d:solve_linear_buckling_3d": _linear_buckling_3d,
                 "galerkin.prestressed_modes3d:solve_prestressed_modes_3d": _prestressed_modes_3d,
+                "galerkin.prestressed_harmonic3d:solve_prestressed_harmonic_3d": _prestressed_harmonic_3d,
                 "galerkin.rotating_modes3d:solve_rotating_modes_3d": _rotating_modes_3d,
                 "galerkin.rotating_modes3d:campbell_diagram_3d": _campbell_diagram_3d,
                 "galerkin.rotating_modes3d:critical_speeds_3d": _critical_speeds_3d,
@@ -3482,6 +3628,7 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.cohesive_zone2d:solve_cohesive_zone_2d": _cohesive_zone_2d,
                 # phase-field fracture 2D (2026-12-22): the load-path solver
                 "galerkin.phase_field_fracture2d:solve_phase_field_fracture_2d": _phase_field_fracture_2d,
+                "galerkin.phase_field_fracture3d:solve_phase_field_fracture_3d": _phase_field_fracture_3d,
                 # cohesive zone 3D (2026-12-23)
                 "galerkin.cohesive_zone3d:CohesiveLaw3D": _cohesive_law_3d,
                 "galerkin.cohesive_zone3d:CohesiveLaw3D.evaluate": _cohesive_law_3d_evaluate,
@@ -3510,6 +3657,15 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 # Craig-Bampton substructuring (2026-12-22)
                 "galerkin.substructuring3d:reduce_substructure_3d": _reduce_substructure_3d,
                 "galerkin.substructuring3d:solve_assembled_modes_3d": _assembled_modes_3d,
+                # links, springs and pretension sections of solids (2026-12-23)
+                "galerkin.structural_connections3d:solve_connected_elasticity_3d": _connected_elasticity_3d,
+                "galerkin.structural_connections3d:ConnectedElasticity3DResult.bond_resultant": _connected_bond_resultant,
+                "galerkin.structural_connections3d:solve_connected_modes_3d": _connected_modes_3d,
+                "galerkin.structural_connections3d:PointMass": _point_mass,
+                "galerkin.structural_connections3d:RigidLink": _rigid_link,
+                "galerkin.structural_connections3d:DistributingLink": _distributing_link,
+                "galerkin.structural_connections3d:PointSpring": _point_spring,
+                "galerkin.structural_connections3d:PretensionSection": _pretension_section,
                 # response spectrum analysis (2026-12-20): the design spectrum, its lookup, CQC and the 3D solve
                 "galerkin.response_spectrum3d:DesignSpectrum": _design_spectrum,
                 "galerkin.response_spectrum3d:DesignSpectrum.spectral_acceleration_at": _design_spectrum_at,
@@ -3657,6 +3813,9 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.richards:ExponentialGardner.water_content": _richards_soil("gardner", "water_content"),
                 "galerkin.richards:ExponentialGardner.conductivity": _richards_soil("gardner", "conductivity"),
                 "galerkin.richards:ExponentialGardner.capacity": _richards_soil("gardner", "capacity"),
+                # 3D Richards equation (2026-12-24)
+                "galerkin.richards3d:solve_richards_3d": _richards_3d,
+                "galerkin.richards3d:solve_steady_richards_3d": _steady_richards_3d,
                 "galerkin.poroelasticity:solve_poroelasticity": _poroelasticity,
 
 
@@ -3704,9 +3863,13 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 # curved shell (2026-12-15)
                 # hexahedra (2026-12-23)
                 "galerkin.hexahedra:solve_steady_heat_hex_3d": _steady_heat_hex_3d,
+                "galerkin.slender_solid3d:cells_across": _cells_across,
+                "galerkin.slender_solid3d:slender_solids": _slender_solids,
                 "galerkin.hexahedra:solve_elasticity_hex_3d": _elasticity_hex_3d,
                 "galerkin.hexahedra:solve_thermoelasticity_hex_3d": _thermoelasticity_hex_3d,
                 "galerkin.hexahedra:solve_structural_modes_hex_3d": _structural_modes_hex_3d,
+                "galerkin.hexahedra:displacement_gradients_hex_3d": _displacement_gradients_hex_3d,
+                "galerkin.hexahedra:estimate_large_deflection_hex_3d": _large_deflection_hex_3d,
                 "galerkin.shell:solve_shell": _shell,
                 "galerkin.shell:planar_shell_mesh": _planar_shell_mesh,
                 "galerkin.shell:solve_laminated_shell": _laminated_shell,
@@ -3724,6 +3887,8 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.frame3d:solve_frame_modes_3d": _frame_modes,
                 "galerkin.frame3d:solve_frame_buckling_3d": _frame_buckling,
                 "galerkin.frame3d:Member": _frame_member,
+                "galerkin.frame3d:solve_frame_plastic_3d": _frame_plastic,
+                "galerkin.frame3d:plastic_moments": _frame_plastic_moments,
                 "galerkin.frame3d:rectangle_section": _frame_rectangle,
                 "galerkin.frame3d:circle_section": _frame_circle,
                 "galerkin.frame3d:tube_section": _frame_tube,

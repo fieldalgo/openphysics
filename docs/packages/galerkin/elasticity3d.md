@@ -45,6 +45,9 @@ convergence orders P1 L2 >= 1.8 and H1 >= 0.9 (12 to 24 cells per side), P2
 L2 >= 2.7 and H1 >= 1.8 (6 to 12), and patch tests with a linear and a
 quadratic displacement.
 
+Four-node tetrahedra are too stiff for a slender or thin solid: with fewer than 6 across the thickness, deflections come out
+too small and frequencies too high, and the solver [warns](slender_solid3d.md).
+
 ## Linear solve
 
 An operator of at most 10,000 free displacement unknowns, every operator with a spring interface,
@@ -304,6 +307,18 @@ throughout. Below the threshold a compact body therefore factors at a cost AMG w
 Studio's first-order CAD structures use it where PyAMG loads and the run solves its structure once. A coupled
 thermo-elastic run, which solves it at every iterate, keeps the diagonal and one factorization.
 
+### One question at a fixed iteration (`first_pause`)
+
+`first_pause=(iterations, decide)` asks `decide(norms, target)` once, at that iteration of the first
+conjugate-gradient run of a system that is iterated, with the residual norms of its iterations so far and the norm
+the run must reach. `True` stops the run there and factors the system, as a run that does not converge would be
+factored, before any AMG rescue; anything else lets the run go on from where it is, to the same iterations and the
+same bits as without the question. It is never asked where the system is factored at once (at most 10,000 free
+unknowns, a reach over 3.5, a spring interface), where that run converges or stops first, or with
+`direct_fallback=False`; it is for a `Mesh3D` only. `solver_path` then reads the diagonal, the iterations up to the
+pause and a factorization. Studio's first-order CAD structures solved once take it to decide by a count of the
+factorization whether factoring is cheaper ([CAD document version 16 section 25](../simcase/cad_document_v16.md)).
+
 ### Which path a solve took (`solver_path`)
 
 Each `Elasticity3DResult` of `solve_elasticity_3d`, `solve_thermoelasticity_3d` and
@@ -458,6 +473,14 @@ unknowns) they differ by 1.3e-8 of the largest displacement and both leave a res
 load (3.8e-7 with the earlier ordering), while the backward error of either solve is 1.6e-16: the
 difference is the conditioning of the slender body, the same with either ordering. The factored bounds
 (100,000 and 76,000 unknowns in `simcase`) were set with the earlier ordering and are unchanged.
+
+Since 2026-12-24 the elastic free block of all but small and slender meshes is factored by a Cholesky factor of its own: dense
+fronts on the separators of a nested dissection of the node positions (`galerkin.core.cholesky`, SciPy's LAPACK and BLAS on one
+thread). A cube of ten-node tetrahedra with 46,875 displacement components took 3.3 s and 0.60 GiB instead of 30 s and
+1.13 GiB. A matrix that is not positive definite to working precision, is within 1e-12 of singular, or fails a check solve is
+factored in the minimum-degree ordering, which then decides on the answer or the refusal. The answers of 72 compared solves
+changed by at most 7.7e-11 (registered: 1e-10), and the largest error of a solve against one refined with 80-bit residuals fell
+from 4.6e-9 to 1.1e-9.
 
 ### Assembly memory
 

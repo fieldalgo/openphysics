@@ -39,6 +39,61 @@ thermal = solve_steady_heat_3d(
 | `inward_current` | Face tag → A, positive into the body |
 | `joule_power`, `inward_electric_power` | W integrated over the volume and W supplied by the terminals |
 
+The system is factorized directly, as a symmetric positive definite one (the ordering of the 3D heat and electrostatic solves). A
+`joule.steady3d` document of 73,955 nodes takes about 20 s and 1.1 GiB on one thread, and the work grows roughly with the square of the node
+count. 
+### Conductors that no terminal touches
+
+Inside a good conductor in a poor medium the potential differences are smaller than the rounding of the potential, and a current or a
+power computed from the potential loses its digits. When the free residual or the power balance refuses such a solution, it is corrected with the
+same factor from the residual of the potential differences. The corrections are kept apart from the potential, and the field, the currents and the
+power come from the differences of all of them. A solution that passes the checks is returned as it is.
+
+A conductor in an insulator needs more. Its potential is set by the current that crosses the insulator, whose net value over the conductor's
+surface must be zero, and beside a conductor that carries current no residual sees that value: at a ratio of 1e16 the factorization takes any
+potential for it. So each conductor that no terminal touches, with all that touches it poorer by at least 1e3, is also checked by itself, whatever lies elsewhere. Where its net current exceeds 1e-8 of the sum of the magnitudes that
+cross its surface, its potential is solved for from those currents, with a second factor. The same is done
+where conductivities differ by more than 1e8 and, in some connected part of one material, the rounding of the potential would make more than
+1e-8 of the field. It ends when a round changes the field in every part by at most 1e-11 (1e-7 in thin elements, where rounding stops it earlier); else the problem is refused. An iteration leaves
+these problems to the factorization.
+
+Until 2026-12-25 this error went unsaid: a copper core in plastic in copper had a field in the plastic wrong by any factor. Against references in extended precision, on 8,600 random problems (ratios up to
+1e17, layers as thin as 1e-6 of the others, conductors in conductors, both iterations), 386 fields were wrong by more than 1e-6 in some part
+without a word and 278 problems were refused; now one field is, and none is refused. A cube, two cubes, a plate and a cube off the middle inside a cube of 6, 12 and 18 elements an edge are solved at every ratio
+from 1e13 to 1e300, with potentials and terminal currents within 3e-12 of the limit of an infinitely good conductor.
+
+A solve that meets this takes 2.5 to 3.5 times as long with one conductor, 5 to 10 times with about a hundred, and 1.7 to 2.1 times the memory. The others keep their bits,
+and their time within 1.1 times.
+
+The memory of a solve that is not corrected was to stay within 1.10 times (registered 2026-12-24): with 343 conductors it is 1.11 times. **Registered, not met.**
+
+The cause is that the conductances across the surface of every conductor are held beside the potential.
+
+**Limits.** Up to a ratio of 1e8 the field is not looked at in this way unless one such conductor lies in another: the one wrong field left in these problems is 1.2e-6 at a ratio of 3e7. Beside
+layers 1e-5 as thin as the others it can be more: 1.5e-4 in one material at a ratio of 1e6, which is 6e-7 of the largest field. Beyond 1e8, too, three fields of 1,723 other problems, all beside such layers, were wrong by up to 1.2e-5 without a word. In a layer 1e-7 as thin as
+the others the current density is wrong by 2e-5 at a ratio of 1e8, and larger ratios are refused. A conductor in a conductor in a conductor, each in an insulator of
+1e-40, is refused: the current of the innermost is 1e-80 of the outermost's.
+
+The current density inside a good conductor can be lost where the potential, the terminal currents and the power are right, when that conductor carries
+too small a part of the power for the balance to see it. So the net current of the elements is also computed at every node that no terminal holds. Where it
+exceeds 1e-10 of the largest sum of magnitudes at a node, the solution is corrected in the same way. Until 2026-12-24 this error went unsaid: of 1,998 random boxes with ratios
+up to 1e14, 45 had a current density wrong by more than 1e-6, 6 by more than 10 % and the worst by a factor of 4, and in layers in series it reached a factor of 200. Now the boxes are within
+2e-10 of the reference and the 3,000 problems within 1e-7. In three equal layers in series, where the exact current density is known, it is within 1e-12 at a ratio of 1e26.
+
+### Solving by iteration
+
+`preconditioner="diagonal"` or `"amg"` solves a system of more than 10,000 free potentials by conjugate gradients, with the
+[acceptance test](thermal3d.md#optional-amg-preconditioner) of the steady heat solve: a correction on the recomputed residual of at most 1e-10 of the largest
+potential difference. When it is not accepted, or the free residual or the power balance refuses its result, the system is
+factorized and that decides, with the same refusals as without the argument. `"amg"` needs PyAMG (`pip install "galerkin[amg]"`). `solver_path` of
+the result says what was done. `None`, the default, factorizes at every size.
+
+On 27 problems of 17,000 to 46,000 nodes (conductivity ratios up to 1e12 in series and side by side, layers down to 1/400 of the thickness, a via, a 40:1 wire,
+conductors without a terminal) both iterations solve what the factorization solves, with potentials within 1e-10 of the voltage and currents
+within 9e-11.
+
+### Terminal currents and power
+
 The solver sums reactions from the assembled stiffness matrix at each terminal.
 The supplied power is Σ Vₖ Iₖ, computed relative to a voltage datum per connected
 component to avoid cancellation under a common voltage shift. A terminal away

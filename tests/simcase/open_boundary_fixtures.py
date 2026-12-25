@@ -17,10 +17,12 @@ from __future__ import annotations
 
 import copy
 import functools
+import hashlib
 import json
 import multiprocessing
 import shutil
 import subprocess
+import unittest.mock
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
@@ -97,6 +99,15 @@ def scaled(text, factor):
     return d
 
 
+def nearest(d, count=8):
+    """The document with a search of ``count`` candidates near its target instead of the shipped 32. The finer meshes of a
+    convergence study take it, a third of the solves: the first mode is the same, which the coarsest mesh checks."""
+    d = copy.deepcopy(d)
+    assert d["physics"]["em1"]["pml"]["pml_search_mode_count"] == 32
+    d["physics"]["em1"]["pml"]["pml_search_mode_count"] = count
+    return d
+
+
 def solve(d):
     d = copy.deepcopy(d)
     d["results"] = {"plots": False}
@@ -155,6 +166,25 @@ def physical_modes(candidates):
     return [complex(c["effective_index"]["re"], c["effective_index"]["im"]) for c in candidates
             if c["physical_l2_fraction"] >= 0.97 and c["effective_index"]["re"] > 1.45 and c["relative_residual"] <= 1e-8
             and "negative_imaginary_index" not in c["reasons"]]
+
+
+def searches_once():
+    """A context in which each distinct search of the PML mode solver (the same mesh, materials, layer, target and count, to the bit)
+    is solved once: several documents of one design differ only in what they select from the same candidates. The arrays are handed
+    out as copies. For a module fixture; a test that changes the solver itself must not use it."""
+    from simcase import physics_pml_modes as kernel
+    original, kept = kernel.solve_modes, {}
+
+    def solve_modes(mesh, eps, k0, n_target, count, **options):
+        arrays = [mesh.nodes, mesh.triangles, eps, *(options[k] for k in sorted(options))]
+        key = (float(k0), float(n_target), int(count), *sorted(options),
+               *(hashlib.sha256(repr((np.shape(a), np.asarray(a).dtype.str)).encode() + np.asarray(a).tobytes()).digest()
+                 for a in arrays))
+        if key not in kept:
+            kept[key] = original(mesh, eps, k0, n_target, count, **options)
+        n, space, et, ez = kept[key]
+        return n.copy(), space, et.copy(), ez.copy()
+    return unittest.mock.patch.object(kernel, "solve_modes", solve_modes)
 
 
 @functools.lru_cache(maxsize=None)

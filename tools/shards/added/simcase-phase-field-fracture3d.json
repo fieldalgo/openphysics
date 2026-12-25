@@ -1,0 +1,46 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/simcase/test_mechanics_phase_field_fracture3d.py": 426.4
+  }
+ },
+ "slow_tests": {
+  "tests": {
+   "tests/simcase/test_mechanics_phase_field_fracture3d.py::test_a_the_initial_crack_is_held_as_large_as_written": 0.0,
+   "tests/simcase/test_mechanics_phase_field_fracture3d.py::test_a_the_reaction_of_the_held_crack_agrees_on_two_meshes": 5.5,
+   "tests/simcase/test_mechanics_phase_field_fracture3d.py::test_s1_every_tetrahedron_the_held_part_crosses_is_broken_at_every_step": 5.1,
+   "tests/simcase/test_mechanics_phase_field_fracture3d.py::test_s1_the_example_equals_the_engine_called_with_the_tests_own_arguments": 17.2,
+   "tests/simcase/test_mechanics_phase_field_fracture3d.py::test_s1_the_saved_mesh_read_back_gives_the_same_arrays": 11.0,
+   "tests/simcase/test_mechanics_phase_field_fracture3d.py::test_s1_the_shipped_example_runs_without_a_warning": 10.9,
+   "tests/simcase/test_mechanics_phase_field_fracture3d.py::test_s4_the_document_crack_runs_between_0_8_and_1_3_of_the_griffith_load[AT1]": 154.9,
+   "tests/simcase/test_mechanics_phase_field_fracture3d.py::test_s4_the_document_crack_runs_between_0_8_and_1_3_of_the_griffith_load[AT2]": 188.9,
+   "tests/simcase/test_mechanics_phase_field_fracture3d.py::test_s5_a_path_that_stops_keeps_its_converged_steps": 7.1,
+   "tests/simcase/test_mechanics_phase_field_fracture3d.py::test_s5_a_real_near_incompressible_material_warns_at_its_poisson_ratio": 2.1,
+   "tests/simcase/test_mechanics_phase_field_fracture3d.py::test_s6_saved_files_result_format_and_field_units": 0.1,
+   "tests/simcase/test_mechanics_phase_field_fracture3d.py::test_s6_the_cost_estimate_rests_on_the_runs_own_counts": 0.0,
+   "tests/simcase/test_mechanics_phase_field_fracture3d.py::test_s6_the_reactions_by_boundary_sum_to_the_engines": 0.1,
+   "tests/simcase/test_mechanics_phase_field_fracture3d.py::test_s6_the_saved_size_is_the_estimate_for_each_save_history[all]": 3.6,
+   "tests/simcase/test_mechanics_phase_field_fracture3d.py::test_s6_the_saved_size_is_the_estimate_for_each_save_history[damage]": 4.2,
+   "tests/simcase/test_mechanics_phase_field_fracture3d.py::test_s6_the_saved_size_is_the_estimate_for_each_save_history[none]": 3.6
+  },
+  "other_tests_seconds": {
+   "tests/simcase/test_mechanics_phase_field_fracture3d.py": 12.1
+  },
+  "listed_below_the_limit": {
+   "tests/simcase/test_mechanics_phase_field_fracture3d.py::test_a_the_initial_crack_is_held_as_large_as_written": "moved out of the default selection with every test of the shipped 0.07 mm example (its solve, about 11 s, is shared through a module fixture); the default run checks S1 and S6 on the 0.1 mm mesh and review A on the shipped mesh without the solve",
+   "tests/simcase/test_mechanics_phase_field_fracture3d.py::test_a_the_reaction_of_the_held_crack_agrees_on_two_meshes": "moved out of the default selection to keep the 3D phase-field tests this change adds under 60 s",
+   "tests/simcase/test_mechanics_phase_field_fracture3d.py::test_s1_every_tetrahedron_the_held_part_crosses_is_broken_at_every_step": "moved out of the default selection with every test of the shipped 0.07 mm example (its solve, about 11 s, is shared through a module fixture); the default run checks S1 and S6 on the 0.1 mm mesh and review A on the shipped mesh without the solve",
+   "tests/simcase/test_mechanics_phase_field_fracture3d.py::test_s1_the_example_equals_the_engine_called_with_the_tests_own_arguments": "moved out of the default selection with every test of the shipped 0.07 mm example (its solve, about 11 s, is shared through a module fixture); the default run checks S1 and S6 on the 0.1 mm mesh and review A on the shipped mesh without the solve",
+   "tests/simcase/test_mechanics_phase_field_fracture3d.py::test_s1_the_saved_mesh_read_back_gives_the_same_arrays": "slow-marked since the kind's first commit (the read-back of the shipped example's saved mesh)",
+   "tests/simcase/test_mechanics_phase_field_fracture3d.py::test_s1_the_shipped_example_runs_without_a_warning": "moved out of the default selection with every test of the shipped 0.07 mm example (its solve, about 11 s, is shared through a module fixture); the default run checks S1 and S6 on the 0.1 mm mesh and review A on the shipped mesh without the solve",
+   "tests/simcase/test_mechanics_phase_field_fracture3d.py::test_s5_a_path_that_stops_keeps_its_converged_steps": "moved out of the default selection to keep the 3D phase-field tests this change adds under 60 s",
+   "tests/simcase/test_mechanics_phase_field_fracture3d.py::test_s5_a_real_near_incompressible_material_warns_at_its_poisson_ratio": "moved out of the default selection to keep the 3D phase-field tests this change adds under 60 s",
+   "tests/simcase/test_mechanics_phase_field_fracture3d.py::test_s6_saved_files_result_format_and_field_units": "moved out of the default selection to keep the 3D phase-field tests this change adds under 60 s",
+   "tests/simcase/test_mechanics_phase_field_fracture3d.py::test_s6_the_cost_estimate_rests_on_the_runs_own_counts": "moved out of the default selection with every test of the shipped 0.07 mm example (its solve, about 11 s, is shared through a module fixture); the default run checks S1 and S6 on the 0.1 mm mesh and review A on the shipped mesh without the solve",
+   "tests/simcase/test_mechanics_phase_field_fracture3d.py::test_s6_the_reactions_by_boundary_sum_to_the_engines": "moved out of the default selection to keep the 3D phase-field tests this change adds under 60 s",
+   "tests/simcase/test_mechanics_phase_field_fracture3d.py::test_s6_the_saved_size_is_the_estimate_for_each_save_history[all]": "moved out of the default selection to keep the 3D phase-field tests this change adds under 60 s",
+   "tests/simcase/test_mechanics_phase_field_fracture3d.py::test_s6_the_saved_size_is_the_estimate_for_each_save_history[damage]": "moved out of the default selection to keep the 3D phase-field tests this change adds under 60 s",
+   "tests/simcase/test_mechanics_phase_field_fracture3d.py::test_s6_the_saved_size_is_the_estimate_for_each_save_history[none]": "moved out of the default selection to keep the 3D phase-field tests this change adds under 60 s"
+  }
+ }
+}

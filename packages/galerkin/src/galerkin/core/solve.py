@@ -26,6 +26,7 @@ pass that builds a graph (``create_graph=True``) is refused at the solve, and a
 second pass through a cotangent that requires grad by ``once_differentiable``;
 neither returns a silently wrong number.
 """
+import functools
 import sys
 
 import numpy as np
@@ -35,7 +36,7 @@ from scipy.sparse.linalg import splu
 from .factor_notes import note as _note
 
 from .backend import Backend, backend_of, lift, live_namespace, scatter_add
-from .dissection import dissected_factor
+from .dissection import backward_error, dissected_factor
 from .sparse import CooMatrix
 import scipy.sparse.linalg as spla
 
@@ -144,6 +145,25 @@ def diagonal_pivot_factor(matrix, growth=DIAGONAL_PIVOT_GROWTH, residual=DIAGONA
     if not err <= residual:
         return DiagonalPivotFactor(lu, None, False, f"backward error {err:.3g} above {residual:g}")
     return DiagonalPivotFactor(lu, pivots, True, "accepted")
+
+
+#: The largest backward error of a check solve with which ``pencil_factor`` keeps diagonal pivots; rounding gives
+#: 1e-15 to 1e-13 near an eigenvalue.
+PENCIL_BACKWARD_ERROR = 1e-12
+
+
+def pencil_factor(matrix):
+    """The factor of a CSC block of a mode pencil, whose pattern is symmetric: SuperLU's symmetric mode with diagonal
+    pivots preferred (threshold 0.01) in the minimum-degree order of A^T + A, half the entries of the default order's
+    factor and so a faster solve in every Arnoldi step. A zero pivot, or a check solve whose backward error is above
+    ``PENCIL_BACKWARD_ERROR``, gives the default factor with partial pivoting (RuntimeError when that is singular)."""
+    try:
+        lu = spla.splu(matrix, permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.01, options={"SymmetricMode": True})
+        if backward_error(matrix, lu) <= PENCIL_BACKWARD_ERROR:
+            return lu
+    except RuntimeError:
+        pass
+    return spla.splu(matrix)
 
 
 def _factor(rows, cols, values, shape, order=NO_ORDER):
@@ -455,7 +475,7 @@ def _build_nan_torch():
     return lambda value, inputs: Through.apply(value, True, *inputs)
 
 
-def scipy_solve_dirichlet(K, f, dirichlet, factor=False, cache=None, spd=False):
+def scipy_solve_dirichlet(K, f, dirichlet, factor=False, cache=None, spd=False, ordered=None):
     """``galerkin.solver.solve_dirichlet`` on SciPy CSR and NumPy data (its body).
 
     By default SciPy's ``spsolve`` solves the free block: an exactly singular
@@ -474,6 +494,10 @@ def scipy_solve_dirichlet(K, f, dirichlet, factor=False, cache=None, spd=False):
     :func:`spd_splu` (a symmetric ordering, no pivoting), and an exactly singular block raises ValueError.
     Used by the 3D steady heat direct solves and, with ``factor`` and ``cache``, by the 3D electrostatic
     solve of a real permittivity. A ``cache`` belongs to callers that give the same ``spd``.
+
+    ``ordered`` (with ``cache``): ``ordered(free)`` gives a function of ``splu`` and the free block, a CSC matrix, that
+    returns its factor in an order of the caller's or None (``galerkin._elimination.Elimination``); after None the block
+    is factored as without it.
 
     A SciPy sparse matrix (``csr_matrix`` and the other ``*_matrix`` classes) is
     viewed as the sparse array of the same format, sharing its data, before the
@@ -508,7 +532,9 @@ def scipy_solve_dirichlet(K, f, dirichlet, factor=False, cache=None, spd=False):
         # _superlu_solve, with the factor of each dtype made once.
         lu_dtype = np.promote_types(K_FF.dtype, rhs.dtype)
         if lu_dtype.str not in factors:
-            factors[lu_dtype.str] = _superlu_factor(K_FF, lu_dtype, spd=spd)
+            lu = None if ordered is None else ordered(free)(functools.partial(factored, splu),
+                                                            K_FF.astype(lu_dtype).tocsc())
+            factors[lu_dtype.str] = _superlu_factor(K_FF, lu_dtype, spd=spd) if lu is None else _note(lu)
         V[free] = factors[lu_dtype.str].solve(np.asarray(rhs, dtype=lu_dtype))
         return V
 

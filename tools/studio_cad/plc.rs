@@ -13,12 +13,13 @@
 use super::Error;
 use kernel::api::BoolOp;
 use kernel::api::record::Vec3;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use solidcraft_kernel as kernel;
 
 #[path = "sample.rs"]
 mod sample;
-pub use sample::{APART, OffSurface, RIM, Sizing, TRIANGLES, UNSHARED, Unsampled, set_time_limit, too_many_triangles};
+pub use sample::{Kept, Prepared, measured_areas, APART, OffSurface, RIM, Sizing, TRIANGLES, UNSHARED, Unsampled, set_time_limit, too_many_triangles};
 
 /// Per body, the faces sampled on their splines although the kernel reads them as tori (version 16 section 11,
 /// [`sample::loose_tori`]), each with how far its torus lies off it, for the bodies in a contact of `meeting`: with the request's curve tolerance and the first
@@ -142,7 +143,7 @@ impl Request {
 pub const MAX_SIZES: usize = 16;
 
 /// One piece of a face of a body that lies in a contact area.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Piece {
     /// The face of the original body (kernel index) that the piece is part of.
     pub face: usize,
@@ -157,16 +158,25 @@ pub struct Piece {
 }
 
 /// The patch of a contact piece (stage 7c section 1.1), in the model's coordinates.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Patch {
     pub centroid: Vec3,
     pub normal: Option<Vec3>,
     /// `plane`, `cylinder` or `other`.
-    pub surface: &'static str,
+    #[serde(deserialize_with = "patch_surface")]
+    pub surface: SurfaceName,
+}
+
+/// By this name, not as a reference, which serde would borrow from the text it reads.
+type SurfaceName = &'static str;
+
+fn patch_surface<'de, D: serde::Deserializer<'de>>(from: D) -> Result<SurfaceName, D::Error> {
+    let name = String::deserialize(from)?;
+    ["plane", "cylinder", "other"].into_iter().find(|&s| s == name).ok_or_else(|| serde::de::Error::custom("no such surface"))
 }
 
 /// A pair of touching bodies (positions in the model's body list, a before b).
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Contact {
     pub a: usize,
     pub b: usize,
@@ -263,12 +273,24 @@ pub fn off_partner(bodies: &[&kernel::Body], ids: &[&str], name: &dyn Fn(usize, 
     contact_refused([ids[i], ids[j]], Some(Mismatch::Distance { distance: off.distance, limit: contact_limit(bodies), faces }))
 }
 
+/// The size (mm) a `mesh_size` condition (its place in the document, its ID) gives a face, by the face's reference.
+pub struct FaceSize {
+    pub face: String,
+    pub size: f64,
+    pub condition: (usize, String),
+}
+
 /// What the worker finds between the bodies of a model.
 #[derive(Debug, Default)]
 pub struct Meeting {
     pub contacts: Vec<Contact>,
     /// Pairs whose volumes overlap (positions, a before b).
     pub overlaps: Vec<(usize, usize)>,
+    /// The size (mm) each face (body, face) of a `mesh_size` condition is given (version 16 section 23): its sampling's
+    /// size where that is below the run's.
+    pub face_sizes: std::collections::BTreeMap<(usize, usize), f64>,
+    /// The condition that gives it, by its place in the document and its ID: the first with that size.
+    pub size_conditions: std::collections::BTreeMap<(usize, usize), (usize, String)>,
     /// For a body, its imprint with the first tool that found a contact ([`Imprinted`]), by the body and that tool: what
     /// the sampling starts from, instead of making it again. Only that one is kept, as each holds a copy of its body
     /// (about 6 MB for one of 487 imported faces). Only of a model of at most [`KEPT_PAIRS`] pairs.
@@ -300,6 +322,29 @@ impl Contact {
 }
 
 impl Meeting {
+    /// Reads `sizes` as those of the faces of the bodies that `name` gives, body k's
+    /// with `faces[k]` faces ([`Meeting::face_sizes`]). A face named twice has the smaller.
+    pub fn size_faces(&mut self, sizes: &[FaceSize], faces: &[usize], name: &dyn Fn(usize, usize) -> String) {
+        if sizes.is_empty() {
+            return;
+        }
+        let mut by_name: std::collections::HashMap<&str, &FaceSize> = std::collections::HashMap::new();
+        for given in sizes {
+            let least = by_name.entry(&given.face).or_insert(given);
+            if given.size < least.size {
+                *least = given;
+            }
+        }
+        for (k, &n) in faces.iter().enumerate() {
+            for f in 0..n {
+                if let Some(given) = by_name.get(name(k, f).as_str()) {
+                    self.face_sizes.insert((k, f), given.size);
+                    self.size_conditions.insert((k, f), given.condition.clone());
+                }
+            }
+        }
+    }
+
     /// Marks the contacts with a free-form face on either side as measured, but those `one_operation` made; the first whose
     /// two sides do not have the same area is returned with its areas.
     pub fn measure(&mut self, bodies: &[&kernel::Body], one_operation: &dyn Fn(&Contact) -> bool) -> Option<(usize, [f64; 2])> {
@@ -1466,16 +1511,16 @@ fn newell(points: &[Vec3]) -> Vec3 {
 }
 
 /// The PLC version 2 of the model's bodies (`ids[i]`, `bodies[i]`, each with its face names
-/// `name(body, kernel face)`), with the contact areas of `meeting` imprinted and shared, curved
+/// `name(body, kernel face)`), with the contact areas of their meeting (`prepared`) imprinted and shared, curved
 /// edges and faces sampled for `sizing` ([`sample`]).
 pub fn plc(
     ids: &[&str],
     bodies: &[&kernel::Body],
-    meeting: &Meeting,
+    prepared: &Prepared,
     name: &dyn Fn(usize, usize) -> String,
     sizing: Sizing,
 ) -> Result<Result<Value, Unsampled>, Error> {
-    sample::build(ids, bodies, meeting, name, sizing)
+    sample::build(ids, bodies, prepared, name, sizing)
 }
 
 #[cfg(test)]

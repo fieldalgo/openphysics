@@ -524,11 +524,16 @@ class _Geometry:
         order = np.argsort(inc_cls, kind="stable")
         inc_cell, inc_cls, inc_off = inc_cell[order], inc_cls[order], inc_off[order]
         # the limiter's bounds over the vertex neighbours: extremes per vertex class, then over a cell's vertices
-        self.v_cell = inc_cell
-        self.v_start = np.flatnonzero(np.r_[True, inc_cls[1:] != inc_cls[:-1]])
+        v_start = np.flatnonzero(np.r_[True, inc_cls[1:] != inc_cls[:-1]])
         position = np.empty(n, dtype=int)
-        position[inc_cls[self.v_start]] = np.arange(len(self.v_start))
-        self.v_of_cell = position[cls[t]]                                          # (T, 3)
+        position[inc_cls[v_start]] = np.arange(len(v_start))
+        # the k-th cell of every vertex that has one, vertices sorted by the number of their cells
+        count = np.diff(np.r_[v_start, len(inc_cls)])
+        by_count = np.argsort(-count, kind="stable")
+        self.v_layers = [inc_cell[v_start[by_count[:np.count_nonzero(count > k)]] + k] for k in range(count.max())]
+        rank = np.empty(len(by_count), dtype=int)
+        rank[by_count] = np.arange(len(by_count))
+        self.v_of_cell = rank[position[cls[t]]].T                                  # (3, T)
         ii, jj, ss = [], [], []
         for d in range(1, len(inc_cls)):
             same = inc_cls[:-d] == inc_cls[d:]
@@ -621,9 +626,9 @@ def _shocked_cells(geo, p, ghost_p):
 
 def _flux(states_l, states_r, n, g, use_hlle):
     """Numerical flux F . n (per unit edge length) of primitive states (rho, u, v, p) (F, 4) each."""
-    rl, ul, vl, pl = states_l.T
-    rr, ur, vr, pr = states_r.T
-    nx, ny = n[:, 0], n[:, 1]
+    rl, ul, vl, pl = states_l.T.copy()
+    rr, ur, vr, pr = states_r.T.copy()
+    nx, ny = n.T.copy()
     unl, utl = ul * nx + vl * ny, -ul * ny + vl * nx
     unr, utr = ur * nx + vr * ny, -ur * ny + vr * nx
     el = pl / (g - 1.0) + 0.5 * rl * (ul * ul + vl * vl)
@@ -631,39 +636,40 @@ def _flux(states_l, states_r, n, g, use_hlle):
     cl, cr = np.sqrt(g * pl / rl), np.sqrt(g * pr / rr)
     # Roe averages
     sl_, sr_ = np.sqrt(rl), np.sqrt(rr)
-    hl, hr = (el + pl) / rl, (er + pr) / rr
-    un_t = (sl_ * unl + sr_ * unr) / (sl_ + sr_)
-    ut_t = (sl_ * utl + sr_ * utr) / (sl_ + sr_)
-    h_t = (sl_ * hl + sr_ * hr) / (sl_ + sr_)
+    both = sl_ + sr_
+    un_t = (sl_ * unl + sr_ * unr) / both
+    ut_t = (sl_ * utl + sr_ * utr) / both
+    h_t = (sl_ * ((el + pl) / rl) + sr_ * ((er + pr) / rr)) / both
     c_t = np.sqrt(np.maximum((g - 1.0) * (h_t - 0.5 * (un_t * un_t + ut_t * ut_t)), 1e-300))
     s_l = np.minimum(unl - cl, un_t - c_t)
     s_r = np.maximum(unr + cr, un_t + c_t)
-    # rotated conserved states and fluxes (normal, tangential momentum)
-    Ul = np.stack([rl, rl * unl, rl * utl, el], axis=1)
-    Ur = np.stack([rr, rr * unr, rr * utr, er], axis=1)
-    Fl = np.stack([rl * unl, rl * unl * unl + pl, rl * unl * utl, (el + pl) * unl], axis=1)
-    Fr = np.stack([rr * unr, rr * unr * unr + pr, rr * unr * utr, (er + pr) * unr], axis=1)
-    hlle = (s_r[:, None] * Fl - s_l[:, None] * Fr + (s_l * s_r)[:, None] * (Ur - Ul)) / (s_r - s_l)[:, None]
-    hlle = np.where((s_l >= 0)[:, None], Fl, np.where((s_r <= 0)[:, None], Fr, hlle))
-    # HLLC
-    num = pr - pl + rl * unl * (s_l - unl) - rr * unr * (s_r - unr)
-    den = rl * (s_l - unl) - rr * (s_r - unr)
-    s_star = _star_speed(num, den)
-
-    def star(r, un, ut, e, p, s):
-        factor = r * (s - un) / (s - s_star)
-        return np.stack([factor, factor * s_star, factor * ut,
-                         factor * (e / r + (s_star - un) * (s_star + p / (r * (s - un))))], axis=1)
-    ustar_l = star(rl, unl, utl, el, pl, s_l)
-    ustar_r = star(rr, unr, utr, er, pr, s_r)
-    hllc = np.where((s_l >= 0)[:, None], Fl,
-                    np.where((s_star >= 0)[:, None], Fl + s_l[:, None] * (ustar_l - Ul),
-                             np.where((s_r > 0)[:, None], Fr + s_r[:, None] * (ustar_r - Ur), Fr)))
-    f = np.where(use_hlle[:, None], hlle, hllc)
+    # HLLC in the rotated frame (normal, tangential momentum). Each edge needs one side of the contact: the flux F
+    # there, and F + s (U* - U) unless the whole wave fan leaves across the edge
+    ml, mr = rl * unl, rr * unr
+    s_star = _star_speed(pr - pl + ml * (s_l - unl) - mr * (s_r - unr), rl * (s_l - unl) - rr * (s_r - unr))
+    left = (s_l >= 0) | (s_star >= 0)
+    r, un, ut, e, p, s, m = (np.where(left, a, b) for a, b in (
+        (rl, rr), (unl, unr), (utl, utr), (el, er), (pl, pr), (s_l, s_r), (ml, mr)))
+    f = np.stack([m, m * un + p, m * ut, (e + p) * un])
+    behind = s - un
+    factor = r * behind / (s - s_star)
+    star = np.stack([factor, factor * s_star, factor * ut,
+                     factor * (e / r + (s_star - un) * (s_star + p / (r * behind)))])
+    star -= np.stack([r, m, r * ut, e])
+    star *= s
+    star += f
+    f = np.where((s_l >= 0) | ~(left | (s_r > 0)), f, star)
+    if use_hlle.any():
+        k = np.flatnonzero(use_hlle)
+        rl, unl, utl, el, pl, s_l = (a[k] for a in (rl, unl, utl, el, pl, s_l))
+        rr, unr, utr, er, pr, s_r = (a[k] for a in (rr, unr, utr, er, pr, s_r))
+        Ul, Ur = np.stack([rl, rl * unl, rl * utl, el]), np.stack([rr, rr * unr, rr * utr, er])
+        Fl = np.stack([rl * unl, rl * unl * unl + pl, rl * unl * utl, (el + pl) * unl])
+        Fr = np.stack([rr * unr, rr * unr * unr + pr, rr * unr * utr, (er + pr) * unr])
+        hlle = (s_r * Fl - s_l * Fr + (s_l * s_r) * (Ur - Ul)) / (s_r - s_l)
+        f[:, k] = np.where(s_l >= 0, Fl, np.where(s_r <= 0, Fr, hlle))
     # back to x, y momentum
-    fx = f[:, 1] * nx - f[:, 2] * ny
-    fy = f[:, 1] * ny + f[:, 2] * nx
-    return np.stack([f[:, 0], fx, fy, f[:, 3]], axis=1)
+    return np.stack([f[0], f[1] * nx - f[2] * ny, f[1] * ny + f[2] * nx, f[3]], axis=1)
 
 
 def _frozen_counts(by_tag):
@@ -957,44 +963,68 @@ class _Scheme:
         self.limiter = limiter
         self.scale = np.array([scales[0], scales[2], scales[2], scales[1]])     # rho, u, v, p
         diam = 2.0 * geo.inscribed / geo.ref_length
-        self.eps2 = (_VENKATAKRISHNAN_K * diam) ** 3
+        # (T, 4) copies of what multiplies all four variables of a cell alike
+        def wide(a):
+            return np.repeat(np.asarray(a, dtype=float), 4, axis=-1).reshape(*np.shape(a), 4)
+        self.eps2 = wide((_VENKATAKRISHNAN_K * diam) ** 3)
+        self.scales = np.tile(self.scale, (len(geo.area), 1))
+        self.r_x, self.r_y = wide(geo.r_cell[:, :, 0].T), wide(geo.r_cell[:, :, 1].T)                  # (3, T, 4)
+        self.lsq_inv = wide(geo.lsq_inv)                                                                # (T, 2, 2, 4)
+        self.lsq_inv = [[self.lsq_inv[:, a, b].copy() for b in range(2)] for a in range(2)]
+        cells = len(geo.area)
+        self.left, self.right = geo.f_kl * cells + geo.f_l, geo.f_kr * cells + geo.f_r      # rows of the (3 T, 4) states
+        self.inside = geo.b_k * cells + geo.b_cell
+        self.normals, self.lengths = np.concatenate([geo.f_n, geo.b_n]), np.concatenate([geo.f_len, geo.b_len])[:, None]
         self.first_order_stages = 0
         self.extrapolated_inflow = 0
 
-    def _differences(self, w):
-        """Unlimited reconstructed changes r_k . grad from the centroid to the three edge midpoints, (T, 3, 4)."""
-        geo = self.geo
-        rx, ry = geo.lsq_ops[0] @ w, geo.lsq_ops[1] @ w                           # (T, 4) each
-        inv = geo.lsq_inv
-        gx = inv[:, 0, 0, None] * rx + inv[:, 0, 1, None] * ry
-        gy = inv[:, 1, 0, None] * rx + inv[:, 1, 1, None] * ry
-        r = geo.r_cell
-        return r[:, :, 0, None] * gx[:, None, :] + r[:, :, 1, None] * gy[:, None, :]
+    def _differences(self, gx, gy):
+        """Unlimited reconstructed changes r_k . grad from the centroid to the three edge midpoints, (3, T, 4)."""
+        out = self.r_x * gx
+        out += self.r_y * gy
+        return out
 
     def _limit(self, w, raw):
-        """Limiter factors phi (T, 4) for the unlimited changes ``raw`` (T, 3, 4)."""
+        """Limiter factors phi (T, 4) for the unlimited changes ``raw`` (3, T, 4)."""
         if self.limiter == "none":
             return np.ones_like(w)
         geo = self.geo
-        around = w[geo.v_cell]
-        vmax = np.maximum.reduceat(around, geo.v_start, axis=0)[geo.v_of_cell]       # (T, 3, 4)
-        vmin = np.minimum.reduceat(around, geo.v_start, axis=0)[geo.v_of_cell]
-        wmax = np.maximum(np.maximum(vmax[:, 0], vmax[:, 1]), vmax[:, 2])
-        wmin = np.minimum(np.minimum(vmin[:, 0], vmin[:, 1]), vmin[:, 2])
-        dmax, dmin = (wmax - w) / self.scale, (wmin - w) / self.scale
-        d2 = raw / self.scale
-        bound = np.where(d2 > 0, dmax[:, None, :], dmin[:, None, :])
+        first, *others = geo.v_layers
+        vmax = w.take(first, axis=0)                       # the extremes over the cells around each vertex, by degree
+        vmin = vmax.copy()
+        for cells in others:
+            around, n = w.take(cells, axis=0), len(cells)
+            np.maximum(vmax[:n], around, out=vmax[:n])
+            np.minimum(vmin[:n], around, out=vmin[:n])
+        a, b, c = geo.v_of_cell
+        wmax = np.maximum(np.maximum(vmax.take(a, axis=0), vmax.take(b, axis=0)), vmax.take(c, axis=0))
+        wmin = np.minimum(np.minimum(vmin.take(a, axis=0), vmin.take(b, axis=0)), vmin.take(c, axis=0))
+        dmax, dmin = (wmax - w) / self.scales, (wmin - w) / self.scales
+        phi = None
         with np.errstate(divide="ignore", invalid="ignore"):
-            if self.limiter == "barth_jespersen":
-                f = np.minimum(1.0, bound / d2)
-            else:
-                # Venkatakrishnan's ((b^2 + e^2) d + 2 d^2 b) / (d (b^2 + 2 d^2 + b d + e^2)), divided through by d
-                bb = bound * bound + self.eps2[:, None, None]
-                bd = bound * d2
-                f = (bb + 2 * bd) / (bb + 2 * d2 * d2 + bd)
-        # scaled variables are of order one: a change below 1e-14 is rounding (and would underflow above)
-        f = np.where(np.abs(d2) > 1e-14, np.clip(f, 0.0, 1.0), 1.0)
-        return f.min(axis=1)
+            for change in raw:
+                d2 = change / self.scales
+                bound = np.where(d2 > 0, dmax, dmin)
+                if self.limiter == "barth_jespersen":
+                    f = np.minimum(1.0, bound / d2)
+                else:
+                    # Venkatakrishnan's ((b^2 + e^2) d + 2 d^2 b) / (d (b^2 + 2 d^2 + b d + e^2)), divided through by d
+                    bb = bound * bound
+                    bb += self.eps2
+                    bound *= d2
+                    f = 2 * bound
+                    f += bb
+                    twice = 2 * d2
+                    twice *= d2
+                    bb += twice
+                    bb += bound
+                    f /= bb
+                np.maximum(f, 0.0, out=f)
+                np.minimum(f, 1.0, out=f)
+                # scaled variables are of order one: a change below 1e-14 is rounding (and would underflow above)
+                f[~(np.abs(d2) > 1e-14)] = 1.0
+                phi = f if phi is None else np.minimum(phi, f, out=phi)
+        return phi
 
     def residual(self, U, stats=None):
         """dU/dt (T, 4) and the per-cell flags of first-order fallback."""
@@ -1002,16 +1032,21 @@ class _Scheme:
         rho, u, v, p = _primitive(U, g)
         w = np.stack([rho, u, v, p], axis=1)
         if self.linear:
-            raw = self._differences(w)                                            # singular cells: inv = 0
-            cell_states = w[:, None, :] + self._limit(w, raw)[:, None, :] * raw   # (T, 3, 4)
-            bad = np.any((cell_states[:, :, 0] <= 0) | (cell_states[:, :, 3] <= 0), axis=1)
-            if bad.any():
-                cell_states[bad] = w[bad, None, :]
+            gradients = self._gradients(w)                                        # singular cells: inv = 0
+            cell_states = self._differences(*gradients)                           # (3, T, 4)
+            cell_states *= self._limit(w, cell_states)
+            cell_states += w
+            low = (cell_states[:, :, 0] <= 0) | (cell_states[:, :, 3] <= 0)
+            if low.any():
+                bad = low.any(axis=0)
+                cell_states[:, bad] = w[bad]
                 self.first_order_stages += int(bad.sum())
+            cell_states = cell_states.reshape(-1, 4)
+            wl, wr = cell_states.take(self.left, axis=0), cell_states.take(self.right, axis=0)
+            wb = cell_states.take(self.inside, axis=0)
         else:
-            cell_states = np.broadcast_to(w[:, None, :], (len(w), 3, 4))
-        wl, wr = cell_states[geo.f_l, geo.f_kl], cell_states[geo.f_r, geo.f_kr]
-        wb = cell_states[geo.b_cell, geo.b_k]
+            gradients = None
+            wl, wr, wb = w[geo.f_l], w[geo.f_r], w[geo.b_cell]
         ghost = self.bnd.ghost(wb, count=True)
         # SupersonicOutflow's ghost is the cell average, not the reconstructed edge state: the same flux where the
         # outflow is supersonic (upwind), and a stable one where it is used with a subsonic state (shock-tube
@@ -1035,11 +1070,12 @@ class _Scheme:
             use_b = flagged[geo.b_cell]
         else:
             use_f, use_b = np.zeros(len(wl), dtype=bool), np.zeros(len(wb), dtype=bool)
-        ff = _flux(wl, wr, geo.f_n, g, use_f) * geo.f_len[:, None]
         walls = self.walls.edges if self.transport is not None else np.zeros(0, dtype=int)
         use_b = use_b.copy()
         use_b[walls] = False                       # HLLE at a no-slip wall adds a tangential friction of its own
-        fb = _flux(wb, ghost, geo.b_n, g, use_b) * geo.b_len[:, None]
+        flux = _flux(np.concatenate([wl, wb]), np.concatenate([wr, ghost]), self.normals, g,
+                     np.concatenate([use_f, use_b])) * self.lengths
+        ff, fb = flux[:len(wl)], flux[len(wl):]
         if len(walls):
             # a no-slip wall passes only its pressure: the momentum flux keeps its normal part, no mass or energy
             n = geo.b_n[walls]
@@ -1048,7 +1084,7 @@ class _Scheme:
             fb[walls, 1], fb[walls, 2] = normal * n[:, 0], normal * n[:, 1]
             fb[walls, 3] = 0.0
         if self.transport is not None:
-            fv, fvb = self._viscous(w)
+            fv, fvb = self._viscous(w, self._gradients(w) if gradients is None else gradients)
             ff, fb = ff - fv * geo.f_len[:, None], fb - fvb * geo.b_len[:, None]
             self.wall_flux = fb[self.walls.edges] / geo.b_len[self.walls.edges, None]
         dU = geo.face_sum @ ff + geo.bnd_sum @ fb
@@ -1092,19 +1128,25 @@ class _Scheme:
         heat = k * (wx[:, 2] * n[:, 0] + wy[:, 2] * n[:, 1])
         return self.wall_flux[:, 1:3].copy(), shear, heat
 
-    def _gradients(self, q):
-        """Unlimited least-squares gradients (T, k) of the cell values q (T, k): (gx, gy)."""
-        geo = self.geo
-        rx, ry = geo.lsq_ops[0] @ q, geo.lsq_ops[1] @ q
-        inv = geo.lsq_inv
-        return (inv[:, 0, 0, None] * rx + inv[:, 0, 1, None] * ry, inv[:, 1, 0, None] * rx + inv[:, 1, 1, None] * ry)
+    def _gradients(self, w):
+        """Unlimited least-squares gradients of the cell values w (T, 4): (gx, gy), (T, 4) each."""
+        rx, ry = self.geo.lsq_ops[0] @ w, self.geo.lsq_ops[1] @ w
+        (xx, xy), (yx, yy) = self.lsq_inv
+        gx, gy = xx * rx, yx * rx
+        gx += xy * ry
+        gy += yy * ry
+        return gx, gy
 
-    def _viscous(self, w):
-        """Viscous fluxes (F, 4) and (B, 4) per unit edge length, along the outward normals (owner side)."""
+    def _viscous(self, w, gradients):
+        """Viscous fluxes (F, 4) and (B, 4) per unit edge length, along the outward normals (owner side), from the
+        cells' states and their unlimited gradients."""
         geo = self.geo
         temp = w[:, 3] / (w[:, 0] * self.R)
         q = np.column_stack([w[:, 1], w[:, 2], temp])
-        gx, gy = self._gradients(q)
+        tx, ty = geo.lsq_ops[0] @ temp, geo.lsq_ops[1] @ temp
+        inv = geo.lsq_inv
+        gx, gy = (np.column_stack([g[:, 1:3], a]) for g, a in zip(gradients, (
+            inv[:, 0, 0] * tx + inv[:, 0, 1] * ty, inv[:, 1, 0] * tx + inv[:, 1, 1] * ty)))
         # interior and periodic edges: averaged gradients with the edge-normal correction
         lft, rgt = geo.f_l, geo.f_r
         d = geo.centroid[rgt] + geo.f_shift - geo.centroid[lft]

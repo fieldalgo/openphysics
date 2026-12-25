@@ -199,6 +199,11 @@ function adviceText(a){
    ko:`풀이 중에는 약 ${nk(most)} MB까지 쓸 수 있습니다(참고용이며, 거부는 위의 ${nk(a.memory_mb)} MB로 합니다).`};
 }
 function estimateBase(a){
+ const b=estimateBaseOnly(a);
+ if(!b?.counted)return b;
+ return {en:`${b.en} ${b.counted.en}`,ko:`${b.ko} ${b.counted.ko}`};
+}
+function estimateBaseOnly(a){
  const lim=a.limits??{},limits=Number.isFinite(lim.tetrahedra)?{en:` (limits ${n(lim.tetrahedra)} tetrahedra, ${n(lim.memory_mb)} MB, ${n(lim.time_s)} s)`,ko:`(한도 사면체 ${nk(lim.tetrahedra)}개, ${nk(lim.memory_mb)} MB, ${nk(lim.time_s)}초)`}:{en:'',ko:''};
  if(Array.isArray(a.points)&&a.points.length){
   const max=k=>Math.max(...a.points.map(p=>p[k]).filter(Number.isFinite));
@@ -206,11 +211,34 @@ function estimateBase(a){
    ko:`점 ${a.points.length}개: 점마다 많아야 사면체 약 ${nk(max('tetrahedra'))}개, ${nk(max('memory_mb'))} MB, 모두 약 ${nk(a.time_s)}초${limits.ko}.`};
  }
  if(!Number.isFinite(a.tetrahedra))return null;
- // cad_document_v12.md section 8: before meshing the counts, memory and time are taken from 1.86 times the expected
- // tetrahedra, an allowance so that a run is not refused late; read as a forecast they overstate a run (on the NIST
- // CTC-01 part about twice the tetrahedra and ten times the time), so they are worded as upper figures
+ // cad_document_v12.md section 8: before meshing the counts, memory and time are taken from a multiple of the expected
+ // tetrahedra (1.86; 1.2 for the time and a first-order structure's memory, version 16 section 21.2), an allowance so
+ // that a run is not refused late; read as a forecast they overstate a run, so they are worded as upper figures
  return {en:`Up to about ${n(a.tetrahedra)} tetrahedra, ${n(a.nodes)} nodes, ${n(a.memory_mb)} MB and ${n(a.time_s)} s${limits.en}. These are upper figures, set so that a run is not refused late; a run usually needs less.`,
-  ko:`많아야 사면체 약 ${nk(a.tetrahedra)}개, 절점 ${nk(a.nodes)}개, ${nk(a.memory_mb)} MB, ${nk(a.time_s)}초${limits.ko}. 실행이 늦게 거부되지 않도록 넉넉히 잡은 수치이며, 실제 실행은 대개 이보다 적게 듭니다.`};
+  ko:`많아야 사면체 약 ${nk(a.tetrahedra)}개, 절점 ${nk(a.nodes)}개, ${nk(a.memory_mb)} MB, ${nk(a.time_s)}초${limits.ko}. 실행이 늦게 거부되지 않도록 넉넉히 잡은 수치이며, 실제 실행은 대개 이보다 적게 듭니다.`,
+  ...countedText(a)};
+}
+/** cad_document_v16.md section 21.2: the count the figures scale, from the answer's `counted` and `margin`, as one
+ * more sentence (`counted_en`, `counted_ko`, joined by estimateBase's caller), or nothing for an older answer. */
+function countedText(a){
+ const ok=x=>Number.isFinite(x)&&x>0;
+ if(!ok(a?.counted)||!ok(a?.margin))return {};
+ const m=String(Number(Number(a.margin).toPrecision(6)));
+ // the time, and a first-order structure's memory, are for another multiple where the answer names one
+ if(ok(a.time_margin)){
+  const f=x=>String(Number(Number(x).toPrecision(6))),own=ok(a.memory_margin);
+  return {counted:{en:`The tetrahedra${own?' and nodes':', nodes and memory'} are ${m} times the count before meshing, about ${n(a.counted)} tetrahedra (the safety factor); the time is for ${f(a.time_margin)} times it${own?`, the memory for ${f(a.memory_margin)}`:''}.`,
+   ko:`메시 전에 센 사면체 약 ${nk(a.counted)}개에 안전 배수를 곱한 수치입니다: 사면체와 절점${own?'':', 메모리'}에는 ${m}, 시간에는 ${f(a.time_margin)}${own?`, 메모리에는 ${f(a.memory_margin)}`:''}.`}};
+ }
+ return {counted:{en:`They are ${m} times the count before meshing, about ${n(a.counted)} tetrahedra (the safety factor).`,
+  ko:`메시 전에 센 사면체 약 ${nk(a.counted)}개에 안전 배수 ${m}을 곱한 수치입니다.`}};
+}
+/** A mesh made at the run's settings beside the estimate (batch 13, topic F): this model's mesh and its count,
+ * which the run meshes the same way; null without one. The estimate's figures, and what they refuse, are unchanged. */
+export function meshCountText(stats){
+ if(!Number.isFinite(stats?.tetrahedra))return null;
+ return {en:`This model's mesh at these settings has ${n(stats.tetrahedra)} tetrahedra${Number.isFinite(stats.nodes)?` and ${n(stats.nodes)} nodes`:''} (Generate tetrahedra); a run meshes it the same way. The figures above, and what they refuse, are the estimate's.`,
+  ko:`이 설정에서 이 모델의 메시는 사면체 ${nk(stats.tetrahedra)}개${Number.isFinite(stats.nodes)?`, 절점 ${nk(stats.nodes)}개`:''}입니다(사면체 메시 생성). 실행도 같은 방식으로 메시를 만듭니다. 위의 수치와 그에 따른 거부는 추정에서 나온 것입니다.`};
 }
 /**
  * The time warning of an estimate (cad_document_v14.md section 9, "Time warning"), or null: the typical time

@@ -151,6 +151,10 @@ unchanged.
 - The state solve factors the symmetric positive definite reduced stiffness with SuperLU's minimum-degree
   ordering of AᵀA + A in symmetric mode, instead of COLAMD. On 48 × 16 × 8 this is about 3× faster to
   factor, with 40% fewer factor nonzeros.
+  Since 2026-12-24 the 3D state solve of all but small and slender meshes uses the Cholesky factor of
+  [3D elasticity](elasticity3d.md#factor-ordering), whose order is made once for a run: on 48 × 16 × 8 with the machine's other
+  cores busy one update took 0.135 of the time of the previous path (R1′), with 0.141 of its multiplications (R1a), and R2's
+  compliance after 300 updates differs by 7.0e-14. The table below is of the first change.
 - The optimality-criteria bisection uses the filtered volume as the linear function it is,
   V(H x) = (Hᵀ w) · x, instead of one filter product per trial multiplier.
 - The 2D function shares this code and gets the same changes.
@@ -275,8 +279,10 @@ and M5 marked slow. It asserts M9's bar with the stop at 3e-4, and the units che
   elements drift for hundreds of updates while the compliance has nearly settled (Q6c not met at 300
   updates; about 480 needed). Give `iteration_limit` about 600 for 3D, and judge convergence on
   `compliance` as well.
-- **Cost.** Each update factorizes the stiffness anew with a sparse direct solve: about 1.2 s per update on
-  36,864 tetrahedra. There is no iterative solver for large meshes.
+- **Cost.** An update factorizes the stiffness with a sparse direct solve: about 1.2 s per update on
+  36,864 tetrahedra. From 5,000 free unknowns on, an update first tries the last factor as the preconditioner of a few
+  conjugate-gradient iterations, to a relative error of 1e-12 in energy, and factorizes anew only when these do not
+  converge (post hoc: 44 factors for 99 solves on 48 × 16 × 8 with MMA). There is no iterative solver for large meshes.
 - **Local optima and mesh dependence.** For p > 1 the results are local optima of a nonconvex problem. They
   depend on the filter radius, the move limit, the start and the mesh: with r = 0.15 m the converged
   24 × 8 × 4 and 48 × 16 × 8 designs differ in compliance by 10%.

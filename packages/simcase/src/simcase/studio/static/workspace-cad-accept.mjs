@@ -89,11 +89,13 @@ export function isAcceptedBodies(x,doc){
  return new Set(x.map(b=>b.body)).size===x.length;
 }
 
-/** What a listed acceptable solid fails, before the user imports it, {en, ko}: each test in words, then as the
- * kernel printed it (its message can carry values). */
+/** What a listed acceptable solid fails, before the user imports it, {en, ko, printed}: each test in words; `printed`,
+ * each test Studio has words for as the kernel printed it (its message can carry values), one per line, for the
+ * reader's text under the note. A test Studio has no words for is shown in the sentence as printed. */
 export function acceptableWords(acceptable){
- const tests=acceptable.tests.map(t=>{const w=acceptTestWords(t),k=known(t);return k?{en:`${w.en} [${printedTest(t)}]`,ko:`${w.ko} [${printedTest(t)}]`}:w;});
- return {en:`The kernel's strict check fails this solid only on tests that leave its shape for analysis as it is: ${tests.map(t=>t.en).join('; ')}. It is closed and its volume can be trusted (${volume(acceptable.volume_mm3)} mm³, its mesh ${volume(acceptable.mesh_volume_mm3)} mm³, within ${volume(acceptable.bound_mm3)} mm³). It can be imported as read if you accept this, and every result that uses it then says so.`,
+ const tests=acceptable.tests.map(acceptTestWords);
+ const printed=acceptable.tests.filter(known).map(printedTest).join('\n');
+ return {printed,en:`The kernel's strict check fails this solid only on tests that leave its shape for analysis as it is: ${tests.map(t=>t.en).join('; ')}. It is closed and its volume can be trusted (${volume(acceptable.volume_mm3)} mm³, its mesh ${volume(acceptable.mesh_volume_mm3)} mm³, within ${volume(acceptable.bound_mm3)} mm³). It can be imported as read if you accept this, and every result that uses it then says so.`,
   ko:`커널의 엄격한 검사가 이 솔리드를 해석용 형상을 바꾸지 않는 시험에서만 통과시키지 않습니다: ${tests.map(t=>t.ko).join('; ')}. 닫혀 있고 부피를 믿을 수 있습니다(${volume(acceptable.volume_mm3)} mm³, 메시 ${volume(acceptable.mesh_volume_mm3)} mm³, 차이 한계 ${volume(acceptable.bound_mm3)} mm³). 이를 받아들이면 읽은 그대로 가져올 수 있고, 이 솔리드를 쓰는 모든 결과가 그 사실을 알립니다.`};
 }
 

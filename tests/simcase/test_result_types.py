@@ -44,6 +44,14 @@ def joule_card():
     return d
 
 
+def _short_cohesive3d():
+    # the 3D delamination example with its first two steps: the whole path takes about ten seconds
+    d = copy.deepcopy(examples.EXAMPLES["cohesive3d_double_cantilever_beam"])
+    path = d["physics"]["peel"]["control_displacement"]
+    path["values"] = path["values"][:2]
+    return d
+
+
 #: one document of every registered kind; a kind added later must add its document here
 DOCUMENTS = {
     "electric_joule": lambda: examples.EXAMPLES["joule_rectangle"],
@@ -83,11 +91,13 @@ DOCUMENTS = {
     "mechanics_shell": lambda: examples.EXAMPLES["plate_mindlin_square"],
     "topology2d": lambda: examples.EXAMPLES["topology_cantilever2d"],
     "cohesive2d": lambda: examples.EXAMPLES["cohesive_double_cantilever_beam"],
+    "crack3d": lambda: examples.EXAMPLES["surface_crack_plate"],
     "em.electrostatic_actuation2d": lambda: examples.EXAMPLES["em_rippling_layer"],
     "em.transient_electroquasistatic2d": lambda: examples.EXAMPLES["em_charging_two_layer_insulation"],
     "em.electroquasistatic2d": lambda: examples.EXAMPLES["em_lossy_bead_axisymmetric"],
     "em.transient_electroquasistatic3d": lambda: examples.EXAMPLES["em_charging_layered_plate3d"],
     "em.electroquasistatic3d": lambda: examples.EXAMPLES["em_electrode_pair3d"],
+    "cohesive3d": lambda: _short_cohesive3d(),
     "homogenization": lambda: examples.EXAMPLES["homogenization_layer_stack"],
     "em.modes2d": lambda: examples.EXAMPLES["soi_strip"],
     "topology3d": lambda: __import__("json").loads(
@@ -130,6 +140,9 @@ DOCUMENTS = {
          / "frame_cantilever_tip_load.json").read_text(encoding="utf-8")),
     "cyclic_wheel3d": lambda: examples.EXAMPLES["cyclic_heated_ring_modes"],
     "cyclic_wheel_static3d": lambda: examples.EXAMPLES["cyclic_fan_blade_force"],
+    "prestressed_harmonic3d": lambda: __import__("json").loads(
+        (Path(__file__).resolve().parents[2] / "examples/simcase/prestressed_harmonic_tension_bar.json").read_text(
+            encoding="utf-8")),
     "structural_dynamics3d": lambda: __import__("json").loads(
         (__import__("pathlib").Path(__file__).resolve().parents[2] / "examples" / "simcase"
          / "response_spectrum_cantilever.json").read_text(encoding="utf-8")),
@@ -150,6 +163,7 @@ DOCUMENTS = {
     "thin_film2d": lambda: examples.EXAMPLES["thin_film_thrust_pad"],
     "phase_field_fracture2d": lambda: examples.EXAMPLES["phase_field_edge_crack"],
     "laminate_damage2d": lambda: examples.EXAMPLES["laminate_damage_strip"],
+    "phase_field_fracture3d": lambda: examples.EXAMPLES["phase_field_edge_crack3d"],
     "fsi2d": lambda: examples.EXAMPLES["fsi_flap_steady"],
     "richards2d": lambda: examples.EXAMPLES["richards_rain_ditch"],
     "compressible_flow2d": lambda: examples.EXAMPLES["compressible_wedge_oblique_shock"],

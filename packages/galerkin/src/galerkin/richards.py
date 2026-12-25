@@ -15,7 +15,7 @@ import inspect
 import math
 from collections.abc import Mapping
 from dataclasses import dataclass
-from types import MappingProxyType
+from types import MappingProxyType, SimpleNamespace
 
 import numpy as np
 import scipy.sparse as sp
@@ -23,7 +23,9 @@ from scipy.sparse.linalg import splu
 
 from . import _porous_common as pc
 from . import _richards_shared as _shared
+from ._pivot_check import clearly_regular
 from .core.checks import finite_scalar, readonly_copy
+from .core.dissection import backward_error, dissected_factor, nested_dissection
 from .core.materials import is_per_region, region_index
 from .mesh import Mesh
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
@@ -37,6 +39,11 @@ _MODULE = "galerkin.richards"
 _EPS = np.finfo(float).eps
 _HEAD_TOLERANCE = 1e-8                   # m, the default of head_tolerance
 _DRAINAGE_FACING_UP = -1e-12
+#: nodes from which the matrices of a solve are factored in a symmetric order, and the matrix from which the time of making a
+#: nested-dissection order (that of about ten factorizations) is worth it
+ORDERED_FROM, DISSECTED_FROM = 1000, 12
+#: componentwise backward error of a solve with an earlier factor, and the most steps it may take
+REFINED, REFINEMENTS = 1e-14, 12
 
 
 class RichardsConvergenceError(ValueError):
@@ -71,6 +78,17 @@ AIR_ENTRY_HINT_EXPONENT = 1.2
 AIR_ENTRY_NEAR_SATURATION = 0.05
 #: ... and Newton has stopped: the last head update below this (m; addendum 1 of that registration)
 AIR_ENTRY_STALL_UPDATE = 1e-6
+#: the steady default guess under free drainage alone: in a soil whose Ks the mean drained flux reaches, the guess is
+#: the head at which K is this fraction of Ks (amendment 1 of the free-drainage guess registration), never 0
+DRAINAGE_GUESS_CAP = 0.99
+#: Newton's step near saturation (post hoc): at a free node of a van Genuchten-Mualem soil with n < 2 and no air
+#: entry, the step is taken in u, h = -h0 (|u| / h0)^(1/(n - 1)) for -h0 < u < 0, h0 this scale over alpha (below
+#: -h0 linear with the same slope, h = u for u >= 0). K falls like |h|^(n - 1) below saturation, nearly a jump for a
+#: clay, so a step in h overshoots across h = 0 about 1 / (n - 1) times and the line search then halves without end; in
+#: u, K falls about linearly. Only the step's map changes: the residual, its tests and the converged heads are those of
+#: the law. A steady solve tries it first from each start, then Newton in h; a time step only where it failed without
+#: it at the last halving
+NEAR_SATURATION_SCALE = 0.01
 
 
 class VanGenuchtenMualem:
@@ -222,6 +240,29 @@ def _vg_k(soil, h, derivative=True):
     dk = np.where(wet, dk_dse * _vg_capacity(soil, h) / span, 0.0)
     # where a^n underflows below h = 0, dK/dh is not finite: Newton takes 0 there, as modified Picard does everywhere
     return k, np.where(np.isfinite(dk), dk, 0.0)
+
+
+def _vg_all(soil, h):
+    """(theta, C, K, dK/dh): ``_vg_theta``, ``_vg_capacity`` and ``_vg_k`` to the last bit, with their powers taken once. Most of a
+    solve's time goes into these laws."""
+    tr, ts, al, n = (soil.residual_water_content, soil.saturated_water_content, soil.van_genuchten_alpha,
+                     soil.van_genuchten_exponent)
+    m = 1.0 - 1.0 / n
+    ell, ks = soil.pore_connectivity, soil.saturated_hydraulic_conductivity
+    wet = h < 0
+    a = al * np.where(wet, -h, 1.0)
+    an = a ** n
+    one = 1.0 + an
+    s = one ** (-m)
+    log_rest = np.where(a > 1.0, -np.log1p(a ** (-n)), n * np.log(a) - np.log1p(an))
+    bracket = -np.expm1(m * log_rest)
+    sl, squared = s ** ell, bracket ** 2
+    dbracket = np.exp((m - 1.0) * log_rest) * s ** (1.0 / m - 1.0)
+    dk_dse = ks * (ell * s ** (ell - 1.0) * squared + 2.0 * sl * bracket * dbracket)
+    capacity = np.where(wet, (ts - tr) * m * n * al * a ** (n - 1.0) * one ** (-m - 1.0), 0.0)
+    dk = np.where(wet, dk_dse * capacity / (ts - tr), 0.0)
+    return (tr + (ts - tr) * np.where(wet, s, 1.0), capacity, np.where(wet, ks * sl * squared, ks),
+            np.where(np.isfinite(dk), dk, 0.0))
 
 
 def _gardner_kr(soil, h):
@@ -725,6 +766,7 @@ class _Problem:
         self.N, self.M = N, M
         self.soils, self.soil_index = _soils(mesh, soil)
         self.groups = [np.nonzero(self.soil_index == k)[0] for k in range(len(self.soils))]
+        self.kink = _near_saturation_map(self.soils, self.groups, self.tris, N)
         self.g = gravity
         scalar = pc.Scalar(mesh, 1)
         self.area, grad = scalar.area, scalar.grad                         # (M,), (M, 3, 2)
@@ -870,6 +912,49 @@ class _Problem:
         self.pattern_col, self.pattern_row = unique // N, unique % N
         self.indptr = np.concatenate([[0], np.cumsum(np.bincount(self.pattern_col, minlength=N))])
         self.diagonal = np.searchsorted(unique, np.arange(N) * N + np.arange(N))
+        self.order, self.factored, self.last = None, 0, None
+
+    def solve(self, A, rhs):
+        """The solution of a system of ``matrix``. Near convergence the matrices of successive iterations hardly differ, so on a mesh
+        of ``ORDERED_FROM`` nodes and more the last factor with steps of refinement is tried first: accepted at a backward error of
+        ``REFINED``, given up when a step does not reduce the error to a quarter."""
+        if self.N < ORDERED_FROM:
+            return splu(A).solve(rhs)
+        if self.last is not None:
+            size = abs(A)
+            x, before = np.zeros(self.N), np.inf
+            for _ in range(REFINEMENTS):
+                # an iterate that runs away, whose step is then halved, may bring a system with an overflow: no refinement for it
+                with np.errstate(over="ignore", invalid="ignore"):
+                    gap = rhs - A @ x
+                    error = float(np.max(np.abs(gap)/np.maximum(size @ np.abs(x) + np.abs(rhs), np.finfo(float).tiny)))
+                if error <= REFINED:
+                    return x
+                if not np.isfinite(error) or not error <= 0.25*before and np.isfinite(before) and before < 1.0:
+                    break
+                before = error
+                x = x + self.last.solve(gap)
+        self.last = self.factor(A)
+        return self.last.solve(rhs)
+
+    def factor(self, A):
+        """SuperLU's factor of a matrix of ``matrix``. Every one has the same symmetric pattern, so a mesh of ``ORDERED_FROM``
+        nodes and more is factored in a symmetric order, from the ``DISSECTED_FROM``-th matrix on in a nested-dissection order
+        made once. The Newton matrix is not symmetric: a factor whose pivots or check solve are off gives way to SciPy's default."""
+        if self.N < ORDERED_FROM:
+            return splu(A)
+        self.factored += 1
+        if self.factored == DISSECTED_FROM:
+            points = np.asarray(self.mesh.nodes, dtype=float)
+            self.order = nested_dissection(A, np.column_stack([points, np.zeros(self.N)]))
+        if self.order is not None:
+            lu = dissected_factor(splu, A, None, order=self.order, accepted=clearly_regular)
+            return splu(A) if lu is None else lu
+        try:
+            lu = splu(A, permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.01, options={"SymmetricMode": True})
+        except RuntimeError:
+            return splu(A)
+        return lu if clearly_regular(A, lu) and backward_error(A, lu) <= 1e-10 else splu(A)
 
     def scatter(self, local):
         return np.bincount(self.flat, weights=np.asarray(local).ravel(), minlength=self.N)
@@ -885,7 +970,7 @@ class _Problem:
     # soils at the element nodes
     def local(self, h, need_derivatives=True):
         """(W, C, K, dK), each (M, 3): the element's own soil at its three nodes. Without ``need_derivatives`` C and dK
-        are zero."""
+        are not to be read: they are zero, or the derivatives where a law gives them with W and K."""
         H = h[self.tris]
         W = np.empty_like(H)
         C = np.zeros_like(H)
@@ -893,6 +978,10 @@ class _Problem:
         dK = np.zeros_like(H)
         for soil, idx in zip(self.soils, self.groups):
             x = H[idx]
+            if type(soil) is VanGenuchtenMualem and soil.air_entry_head is None:
+                with np.errstate(**_QUIET):
+                    W[idx], C[idx], K[idx], dK[idx] = _vg_all(soil, x)
+                continue
             W[idx] = _theta(soil, x)
             K[idx], slope = _k_and_derivative(soil, x, need_derivatives)
             if need_derivatives:
@@ -1153,6 +1242,56 @@ class _Problem:
         return out, parts, seep_part
 
 
+def _near_saturation_map(soils, groups, elements, N):
+    """The near-saturation map of Newton's step (NEAR_SATURATION_SCALE): (power, scale), at each node the smallest
+    n - 1 < 1 of its soils' van Genuchten-Mualem laws without air entry and that soil's h0 (power 1 elsewhere); None
+    where no node has one. ``elements`` (M, k) is the node table of the elements, triangles or tetrahedra."""
+    power, scale = np.ones(N), np.zeros(N)
+    for s, idx in zip(soils, groups):
+        if isinstance(s, VanGenuchtenMualem) and s.air_entry_head is None and s.van_genuchten_exponent < 2:
+            nodes = np.unique(elements[idx])
+            lower = nodes[s.van_genuchten_exponent - 1.0 < power[nodes]]
+            power[lower] = s.van_genuchten_exponent - 1.0
+            scale[lower] = NEAR_SATURATION_SCALE / s.van_genuchten_alpha
+    return (power, scale) if np.any(power < 1) else None
+
+
+def _mapped(x, power):
+    return (power < 1) & (x < 0)
+
+
+def _step_variable(h, power, scale):
+    """(u, dh/du) of the near-saturation map at h (NEAR_SATURATION_SCALE): h = -h0 (|u| / h0)^(1/p) for -h0 < u < 0,
+    and on below with the slope 1/p it has at u = -h0, so that the map is smooth there (a linear map does not change
+    Newton's step)."""
+    u, dh_du = h.copy(), np.ones_like(h)
+    inner = _mapped(h, power) & (h > -scale)
+    outer = _mapped(h, power) & (h <= -scale)
+    if np.any(inner):
+        p, h0 = power[inner], scale[inner]
+        ratio = -h[inner] / h0
+        u[inner] = -h0 * ratio ** p
+        dh_du[inner] = ratio ** (1.0 - p) / p
+    if np.any(outer):
+        p, h0 = power[outer], scale[outer]
+        u[outer] = -h0 + p * (h[outer] + h0)
+        dh_du[outer] = 1.0 / p
+    return u, dh_du
+
+
+def _head_of(u, power, scale):
+    h = u.copy()
+    inner = _mapped(u, power) & (u > -scale)
+    outer = _mapped(u, power) & (u <= -scale)
+    if np.any(inner):
+        p, h0 = power[inner], scale[inner]
+        h[inner] = -h0 * (-u[inner] / h0) ** (1.0 / p)
+    if np.any(outer):
+        p, h0 = power[outer], scale[outer]
+        h[outer] = -h0 + (u[outer] + h0) / p
+    return h
+
+
 class _Failure(Exception):
     def __init__(self, message, h=None, st=None, b=None, update=None):
         super().__init__(message)
@@ -1193,7 +1332,7 @@ class _Stepper:
         S = self.scale(R, store, dt, st, given, drain_rates)
         return max(self.res_tol * S, _FLOOR_FACTOR * _EPS * float(np.sum(absolute[free])))
 
-    def iterate(self, h, W_old, dt, t, st, heads):
+    def iterate(self, h, W_old, dt, t, st, heads, mapped=False):
         """Converged (h, R, store, st, iterations, given, drainage rates, bound, b) at fixed boundary data; ``t`` is
         the step's (t0, t1), or None when steady. After every iterate an inactive seepage node above
         10 x head_tolerance becomes active (h = 0), and a flux atmospheric node above h_pond + 10 x head_tolerance
@@ -1235,27 +1374,51 @@ class _Stepper:
             h[p.atm[limited]] = p.hcrit[limited]
         mask, (R, store, drain_rates, W, A, absolute) = assemble(h, active, state, dry)
         update = residual = bound = float("nan")
+        # the near-saturation map (NEAR_SATURATION_SCALE) where asked: first in a steady solve, and in a step only
+        # where it failed without it at the last halving
+        mapping = self.newton and p.kink is not None and mapped
         for it in range(1, self.iteration_limit + 1):
             free = ~mask
             rhs = np.where(free, -R, 0.0)
+            u = None
+            if mapping:
+                u, dh_du = _step_variable(h, *p.kink)
+                dh_du[mask] = 1.0
+                if np.any(dh_du != 1.0):
+                    A = (A @ sp.diags(dh_du)).tocsc()
             try:
-                delta = splu(A).solve(rhs)
+                delta = p.solve(A, rhs)
             except RuntimeError as exc:
                 raise _Failure(f"singular system ({exc})", h, _with(st, active=active, state=state, dry=dry),
                                b) from exc
             if not np.all(np.isfinite(delta)):
                 raise _Failure("non-finite update", h, _with(st, active=active, state=state, dry=dry), b)
+
+            def trial(lam):
+                if u is None:
+                    return h + lam * delta
+                return np.where(mask, h, _head_of(u + lam * delta, *p.kink))
+
             lam = 1.0
             if self.newton:
-                r0 = float(np.linalg.norm(R[free]))
+                with np.errstate(over="ignore"):            # an iterate far off can overflow it (no value changes)
+                    r0 = float(np.linalg.norm(R[free]))
                 for _ in range(30):
-                    R2 = p.residual(h + lam * delta, W_old, dt, load)[0]
+                    R2 = p.residual(trial(lam), W_old, dt, load)[0]
                     if len(p.atm) and np.any(dry):
                         R2[p.atm[dry]] += b[p.atm[dry]]
-                    if r0 == 0 or np.linalg.norm(R2[free]) < (1 - 1e-4 * lam) * r0:
+                    with np.errstate(over="ignore"):        # a trial far off can overflow the norm: no decrease
+                        r2 = np.linalg.norm(R2[free])
+                    if r0 == 0 or r2 < (1 - 1e-4 * lam) * r0:
                         break
                     lam *= 0.5
-            h = h + lam * delta
+            moved = trial(lam)
+            if u is None:
+                step = lam * delta
+            else:
+                bent = (_mapped(u, p.kink[0]) | _mapped(u + lam * delta, p.kink[0])) & ~mask
+                step = np.where(bent, moved - h, lam * delta)
+            h = moved
             switched = False
             if len(p.seep):
                 rising = (~active) & seep_free & (h[p.seep] > tol)
@@ -1285,14 +1448,14 @@ class _Stepper:
             bound = self.bound(R, store, dt, now, given, drain_rates, absolute, ~mask)
             factor = 1.0 if dt is None else dt
             residual = factor * float(np.sum(np.abs(R[~mask])))
-            update = float(np.max(np.abs(lam * delta)))
+            update = float(np.max(np.abs(step)))
             if update <= self.head_tol and residual <= bound:
                 return h, R, store, now, it, given, drain_rates, bound, b
         raise _Failure(f"no convergence in {self.iteration_limit} iterations (last head update {update:.3g} m, "
                        f"residual {residual:.3g} against its bound {bound:.3g})", h,
                        _with(st, active=active, state=state, dry=dry), b, update)
 
-    def solve(self, h, W_old, dt, t, st, heads):
+    def solve(self, h, W_old, dt, t, st, heads, mapped=False):
         """The passes; (h, R, store, st, iterations, passes, given, drain_rates). At the start, a limited node whose
         potential no longer takes water out (b_i >= 0) becomes flux (2.3 (2)). After each converged pass, an active
         seepage node with outflow below -10 rb, a ponded node with R_i > 10 rb (negative runoff) and a limited node
@@ -1308,7 +1471,7 @@ class _Stepper:
                            dry=st["dry"] & ~release)
         total = 0
         for passes in range(1, self.passes + 1):
-            h, R, store, st, its, given, drain_rates, bound, b = self.iterate(h, W_old, dt, t, st, heads)
+            h, R, store, st, its, given, drain_rates, bound, b = self.iterate(h, W_old, dt, t, st, heads, mapped)
             total += its
             if not len(p.seep) and not len(p.atm):
                 return h, R, store, st, total, passes, given, drain_rates
@@ -1367,6 +1530,128 @@ def _air_entry_hint(problem, h=None, update=None):
             f"van_genuchten_exponent {min(found):g} < 2, whose K has an unbounded slope at saturation, where Newton "
             "can stall: air_entry_head (for example -0.02 m) removes that slope, and it changes the soil (K grows by a "
             "constant factor below the air-entry head)")
+
+
+def _head_of_conductivity(soil, k):
+    """The head h < 0 with K(h) = k (0 < k < Ks) of the soil's own law, by bisection on log(-h) (K falls as -h
+    grows); clamped to -h in [e^-40, e^25] m."""
+    def conductivity(x):
+        return float(_k_and_derivative(soil, np.array([-math.exp(x)]))[0][0])
+    lo, hi = -40.0, 25.0
+    if conductivity(hi) >= k:
+        return -math.exp(hi)
+    if conductivity(lo) <= k:
+        return -math.exp(lo)
+    for _ in range(200):
+        mid = 0.5 * (lo + hi)
+        if conductivity(mid) > k:
+            lo = mid
+        else:
+            hi = mid
+        if hi - lo <= 1e-14:
+            break
+    return -math.exp(0.5 * (lo + hi))
+
+
+def _drainage_guess(problem):
+    """(guess, q_mean) of the steady default where only free drainage sets the level, or (None, None) (registered
+    before the code, with its amendment 1). It applies with a free-drainage tag and no prescribed head, seepage face or
+    water level, when D = sum (g_hat . n) L over the free-drainage edges is > 0 and the net inflow Q (the prescribed
+    inward fluxes, outward ones included, plus the positive part of each atmospheric tag's potential rate) is > 0:
+    with q_mean = Q / D each node's guess is the head with K = min(q_mean, DRAINAGE_GUESS_CAP Ks) in the soil of its
+    elements, the smallest where soils meet (the unit-gradient state of a column). With Q above the drains' capacity
+    sum Ks (g_hat . n) L (the soil of each drain edge's element) and no atmospheric tag no steady state exists:
+    refused before Newton (review E1)."""
+    if not problem.drainage or len(problem.fixed_heads) or problem.seepage_tags or problem.levels:
+        return None, None
+    drained = sum(float(np.sum(item[1])) for item in problem.drainage.values())
+    if not drained > 0:
+        return None, None
+    _, given, _ = problem.flux_load(None)
+    inflow = (sum(given[tag] for tag in problem.fluxes)
+              + sum(max(given[tag], 0.0) for tag in problem.atmospheric))
+    if not inflow > 0:
+        return None, None
+    mean = inflow / drained
+    # the most the drains can take: sum over their edges of Ks (g_hat . n) L with the soil of the edge's element
+    # (review E1: the soil at the drain limits the outlet, not the largest Ks in the body)
+    ks = np.array([s.saturated_hydraulic_conductivity for s in problem.soils])
+    capacity = sum(float(np.sum(ks[problem.soil_index[item[2]]] * item[1])) for item in problem.drainage.values())
+    if inflow > capacity and not problem.atmospheric:
+        raise RichardsConvergenceError(
+            f"solve_steady_richards: no steady state exists: more water enters ({inflow:.4g} m^2/s) than the "
+            f"free-drainage edges can let out by gravity ({capacity:.4g} m^2/s, the sum over them of the "
+            "saturated_hydraulic_conductivity of the soil at the edge times its projected length): free drainage takes "
+            "at most Ks per unit of projected length and the body has no other outlet; no start, air_entry_head or "
+            "transient run changes that; add a seepage_face, a prescribed_pressure_head or a water_level_elevation, "
+            "or let less water in")
+    guess = np.full(problem.N, np.inf)
+    for soil, idx in zip(problem.soils, problem.groups):
+        k = min(mean, DRAINAGE_GUESS_CAP * soil.saturated_hydraulic_conductivity)
+        nodes = np.unique(problem.tris[idx])
+        guess[nodes] = np.minimum(guess[nodes], _head_of_conductivity(soil, k))
+    guess[~np.isfinite(guess)] = 0.0
+    return guess, mean
+
+
+def _drainage_saturation_hint(problem, guess):
+    """The refusal's sentence when the free-drainage guess applied and its steady state lies within
+    AIR_ENTRY_NEAR_SATURATION of saturation in a van Genuchten-Mualem soil with n < 2 and no air entry."""
+    if guess is None:
+        return ""
+    found = []
+    for soil, idx in zip(problem.soils, problem.groups):
+        if not (isinstance(soil, VanGenuchtenMualem) and soil.air_entry_head is None
+                and soil.van_genuchten_exponent < 2):
+            continue
+        head = float(np.max(guess[np.unique(problem.tris[idx])]))
+        if head > -AIR_ENTRY_NEAR_SATURATION:
+            found.append((soil.van_genuchten_exponent, head))
+    if not found:
+        return ""
+    n, head = min(found)
+    return (f"; under free drainage alone the steady state lies within {AIR_ENTRY_NEAR_SATURATION:g} m of saturation "
+            f"in a soil with van_genuchten_exponent {n:g} < 2 (its unit-gradient head is {head:.3g} m), where K has an "
+            "unbounded slope and Newton may find no steady solution from any guess: give the soil an air_entry_head "
+            "(for example -0.02 m), or run solve_richards from a drier state until the heads stop changing")
+
+
+def _bodies(problem):
+    """(labels (N,), body ids) of the mesh's connected bodies: elements that share a node belong to one body (nodes in
+    no element are left out)."""
+    from scipy.sparse.csgraph import connected_components
+    E = np.asarray(problem.tris, dtype=int)
+    rows = np.concatenate([E[:, 0]] * (E.shape[1] - 1))
+    cols = np.concatenate([E[:, j] for j in range(1, E.shape[1])])
+    graph = sp.coo_matrix((np.ones(len(rows)), (rows, cols)), shape=(problem.N, problem.N))
+    labels = connected_components(graph, directed=False)[1]
+    return labels, np.unique(labels[E.ravel()])
+
+
+def _refuse_bodies_without_level(problem, level_nodes, solver):
+    """A steady solve refuses a body that no level-setting condition touches (review of the 3D engine: any level solves
+    its equations there, so the solve returned the level of Newton's path with balance 0); returns the body count."""
+    labels, bodies = _bodies(problem)
+    level_nodes = np.unique(np.asarray(level_nodes, dtype=int))
+    have = set(np.unique(labels[level_nodes]).tolist()) if len(level_nodes) else set()
+    missing = [b for b in bodies.tolist() if b not in have]
+    if missing:
+        node = int(np.nonzero(labels == missing[0])[0][0])
+        where = ", ".join(f"{v:.6g}" for v in problem.nodes[node])
+        raise ValueError(f"{solver}: the mesh has {len(bodies)} separate bodies and {len(missing)} of them have no "
+                         "prescribed_pressure_head, seepage_face, free_drainage, atmospheric_boundary or "
+                         f"water_level_elevation (the first holds node {node} at ({where}) m): any level solves a "
+                         "steady body without one, so its heads would mean nothing; give it a level-setting condition "
+                         "or leave it out")
+    return len(bodies)
+
+
+def _bodies_hint(count, initial_pressure_head):
+    """The steady refusal's sentence when the mesh has several bodies and the default guess was used."""
+    if count < 2 or initial_pressure_head is not None:
+        return ""
+    return (f"; the mesh has {count} separate bodies and the default guess is made for the whole mesh, so a body whose "
+            "level is set otherwise may start far from it: give initial_pressure_head, for example -1 m")
 
 
 def _outward_flux_hint(problem):
@@ -1617,7 +1902,15 @@ def _solve_richards(mesh, *, soil, gravity_direction, time, initial_pressure_hea
         start = problem.node_state(h, t1, st)
         try:
             heads = problem.head_rows.values(t1)                 # heads at the end of the step (backward Euler)
-            out = stepper.solve(h, W_old, dt, (t0, t1), start, heads)
+            try:
+                out = stepper.solve(h, W_old, dt, (t0, t1), start, heads)
+            except _Failure as first:
+                if depth < halvings or not (stepper.newton and problem.kink is not None):
+                    raise
+                try:                     # at the last halving, once more with the near-saturation map before refusing
+                    out = stepper.solve(h, W_old, dt, (t0, t1), start, heads, mapped=True)
+                except _Failure:
+                    raise first from None
         except _Failure as why:
             if depth >= halvings:
                 hint = ('; nonlinear_solver="newton" may converge where modified Picard does not (the solver is not '
@@ -1769,8 +2062,13 @@ def solve_steady_richards(mesh, *, soil, gravity_direction, prescribed_pressure_
     potentials (their limits are not scaled) and of (h_data - h_guess) at the prescribed heads and held water-level
     nodes, each solved by Newton from the last; the switching rule of the seepage and atmospheric nodes runs within
     each continuation step. initial_pressure_head (m, scalar, (N,) or a callback (points)) is the guess; None is
-    the mean of the prescribed heads and held water-level heads at their nodes (0 without them; a guess at h >= 0
-    everywhere leaves Newton no derivative of K, so give one below 0 when only free drainage sets the level). The
+    the mean of the prescribed heads and held water-level heads at their nodes, or, when only free drainage sets the
+    level (no prescribed head, seepage face or water level) and water enters, the unit-gradient state: each node at
+    the head where K equals the net inflow over sum (g_hat . n) L of the free-drainage edges, in its soil (at most
+    DRAINAGE_GUESS_CAP Ks; the smallest where soils meet); else 0, where Newton has no derivative of K. With more
+    inflow than the drains let out (sum of Ks (g_hat . n) L, the soil of each drain edge) and no atmospheric tag, no
+    steady state exists and the solve is refused; where Newton fails from the unit-gradient start, h = 0 is tried
+    once before refusing. The
     stopping rule is that of solve_richards with the tag rates alone as its scale and A without dt and the storage
     (sum_e |K_e k_ij| |h_j| + |g_i|). A steady solve needs a prescribed_pressure_head, seepage_face,
     free_drainage, atmospheric_boundary or water_level_elevation tag (free drainage fixes the level through K(h)).
@@ -1794,6 +2092,10 @@ def solve_steady_richards(mesh, *, soil, gravity_direction, prescribed_pressure_
             and not problem.atmospheric and not problem.levels):
         raise ValueError("a steady solve needs a prescribed_pressure_head, seepage_face or free_drainage tag: "
                          "without one the head has no level")
+    level_nodes = [problem.fixed_heads, problem.atm] + list(problem.seepage_nodes.values())
+    level_nodes += [np.asarray(item[0]).ravel() for item in problem.drainage.values()]
+    level_nodes += [np.asarray(v, dtype=int) for v in problem.level_nodes.values()]
+    body_count = _refuse_bodies_without_level(problem, np.concatenate(level_nodes), "solve_steady_richards")
     head_tol = _positive(head_tolerance, "head_tolerance", _HEAD_TOLERANCE)
     res_tol = _positive(residual_tolerance, "residual_tolerance", None)
     limit = _count(iteration_limit, "iteration_limit", 1)
@@ -1801,37 +2103,77 @@ def solve_steady_richards(mesh, *, soil, gravity_direction, prescribed_pressure_
     passes = _count(seepage_passes, "seepage_passes", 1)
     data = problem.head_rows.values(None)
     held, _held_tags = problem.level_held(None)
+    drainage_guess = None
     if initial_pressure_head is None:
         values = list(data.values()) + [v for n, v in held.items() if n not in data]
-        guess = np.full(problem.N, float(np.mean(values)) if values else 0.0)
+        drainage_guess, _mean = _drainage_guess(problem)
+        if drainage_guess is not None:
+            guess = drainage_guess.copy()
+        else:
+            guess = np.full(problem.N, float(np.mean(values)) if values else 0.0)
     else:
         guess = _initial_head(initial_pressure_head, problem.nodes)
     stepper = _Stepper(problem, True, head_tol, res_tol, limit, passes)
     fluxes, atmospheric = problem.fluxes, problem.atmospheric
-    h = guess.copy()
-    st = problem.node_state(h, None)
-    held = st["held"]
-    total_its = total_passes = 0
-    try:
-        for k in range(1, steps + 1):
-            s = k / steps
-            problem.fluxes = {tag: (_scaled(v[0], s),) + v[1:] for tag, v in fluxes.items()}
-            problem.atmospheric = {tag: (_scaled(v[0], s),) + v[1:] for tag, v in atmospheric.items()}
-            heads = {row: guess[row] + s * (value - guess[row]) for row, value in data.items()}
-            # held water-level nodes count as prescribed-head rows (2.9): ramped like them (amendment 1, 16.2 (4))
-            st = _with(st, held={row: guess[row] + s * (value - guess[row]) for row, value in held.items()})
-            h, R, _, st, its, npass, given, drain_rates = stepper.solve(h, None, None, None, st, heads)
-            total_its += its
-            total_passes += npass
-    except _Failure as why:
-        problem.fluxes = fluxes
+
+    def attempt(guess, mapped):
+        """The continuation from ``guess``: (h, R, st, given, drain_rates, iterations, passes); _Failure carries the
+        failing step as ``step``."""
+        h = guess.copy()
+        st = problem.node_state(h, None)
+        start_held = st["held"]
+        total_its = total_passes = 0
+        k = 0
+        try:
+            for k in range(1, steps + 1):
+                s = k / steps
+                problem.fluxes = {tag: (_scaled(v[0], s),) + v[1:] for tag, v in fluxes.items()}
+                problem.atmospheric = {tag: (_scaled(v[0], s),) + v[1:] for tag, v in atmospheric.items()}
+                heads = {row: guess[row] + s * (value - guess[row]) for row, value in data.items()}
+                # held water-level nodes count as prescribed-head rows (2.9): ramped like them (amendment 1, 16.2 (4))
+                st = _with(st, held={row: guess[row] + s * (value - guess[row]) for row, value in start_held.items()})
+                h, R, _, st, its, npass, given, drain_rates = stepper.solve(h, None, None, None, st, heads, mapped)
+                total_its += its
+                total_passes += npass
+        except _Failure as why:
+            why.step = k
+            raise
+        finally:
+            problem.fluxes, problem.atmospheric = fluxes, atmospheric
+        return h, R, st, given, drain_rates, total_its, total_passes
+
+    # the free-drainage start first; where Newton fails from it, the old default (0) once before refusing (review
+    # E2: no case the old default solved may be lost)
+    starts = [guess]
+    if drainage_guess is not None:
+        starts.append(np.full(problem.N, float(np.mean(values)) if values else 0.0))
+    # from each start first with the near-saturation map, then without it, so that no case Newton in h solves is lost;
+    # a refusal reports the attempts without it
+    failures, done = [], None
+    for start in starts:
+        for mapped in (True, False) if problem.kink is not None else (False,):
+            try:
+                done = attempt(start, mapped)
+                break
+            except _Failure as why:
+                if not mapped:
+                    failures.append(why)
+        if done is not None:
+            h, R, st, given, drain_rates, total_its, total_passes = done
+            break
+    else:
+        why = failures[0]
         air = _air_entry_hint(problem, getattr(why, "h", None), getattr(why, "update", None))
+        tried = ""
+        if len(failures) > 1:
+            tried = (f"; the starts tried were the unit-gradient state and h = 0 (from h = 0: no converged solution at "
+                     f"continuation step {failures[1].step} of {steps}: {failures[1]}); another start may still "
+                     "converge: give initial_pressure_head, for example -1 m")
         raise RichardsConvergenceError(
-            f"solve_steady_richards: no converged solution at continuation step {k} of {steps}: {why}"
+            f"solve_steady_richards: no converged solution at continuation step {why.step} of {steps}: {why}"
             f"{_evaporation_hint(problem, why, limit)}{air}"
-            f"{_outward_flux_hint(problem)}") from why
-    finally:
-        problem.fluxes, problem.atmospheric = fluxes, atmospheric
+            f"{_outward_flux_hint(problem)}{_drainage_saturation_hint(problem, drainage_guess)}{tried}"
+            f"{_bodies_hint(body_count, initial_pressure_head)}") from why
     rates, parts, seep_part = problem.rates(R, st, given, drain_rates)
     terms = list(rates.values())
     absolute = sum(abs(v) for v in terms)
@@ -1863,3 +2205,16 @@ def _scaled(fn, s):
 _shared.solve, _shared.common, _shared.flux_mean = _solve_richards, _common, _flux_mean
 _shared.mapping, _shared.tags, _shared.required_positionals = _mapping, _tags, _required_positionals
 _shared.theta, _shared.GAUSS_TIME = _theta, _GAUSS_TIME
+
+
+#: The parts of this engine that galerkin.richards3d runs on its tetrahedral assembly (the 3D registration's "shared
+#: code", gate NR): the soil laws, the input helpers, the nonlinear iteration with its stopping rule and switching,
+#: and the refusal hints, as they are above. Not in __all__: an internal hand-over, not an API.
+ENGINE_INTERNALS = SimpleNamespace(
+    SOILS=_SOILS, HEAD_TOLERANCE=_HEAD_TOLERANCE, theta=_theta, capacity=_capacity, k_and_derivative=_k_and_derivative,
+    head_of_conductivity=_head_of_conductivity, sampler=_sampler, flux_mean=_flux_mean, choice=_choice,
+    positive=_positive, count=_count, initial_head=_initial_head, refuse_text_all=_refuse_text_all, Stepper=_Stepper,
+    Failure=_Failure, air_entry_hint=_air_entry_hint, closed_body_hint=_closed_body_hint,
+    outward_flux_hint=_outward_flux_hint, frozen=_frozen, scaled=_scaled,
+    refuse_bodies_without_level=_refuse_bodies_without_level, bodies_hint=_bodies_hint,
+    near_saturation_map=_near_saturation_map)

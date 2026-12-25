@@ -15,7 +15,7 @@ import cad_worker
 from simcase.studio import cad_limits, cad_mesh, cad_study
 
 RECORDS = json.loads((Path(__file__).parent / "cad_study_records.json").read_text())["records"]
-KEYS = ["ok", "tetrahedra", "nodes", "memory_mb", "memory_advice_mb", "time_s", "limits"]
+KEYS = ["ok", "tetrahedra", "nodes", "memory_mb", "memory_advice_mb", "time_s", "counted", "margin", "time_margin", "limits"]
 
 
 @pytest.fixture(autouse=True)
@@ -48,9 +48,14 @@ def test_a_study_run_is_estimated_from_the_calibrated_model(name):
     expected, (kinds, steps) = expected_of(doc, study, h)
     t, n = cad_limits.ESTIMATE_FACTOR * expected, cad_limits.NODES_PER_TETRAHEDRON * cad_limits.ESTIMATE_FACTOR * expected
     assert out["tetrahedra"] == math.ceil(t) and out["nodes"] == math.ceil(n)
+    # cad_document_v16.md section 21.2: the count the figures scale, and the factor
+    assert out["counted"] == math.ceil(expected) and out["margin"] == cad_limits.ESTIMATE_FACTOR == 1.86
     assert out["memory_mb"] == math.ceil(cad_limits.memory_mb(kinds, t, n, steps))
-    assert out["time_s"] == math.ceil(cad_limits.time_s(kinds, t, steps) * 10 - 1e-9) / 10
-    assert out["limits"] == {"tetrahedra": 600000, "memory_mb": 8192.0, "time_s": 900}
+    # and the time's own factor, where the study solves once
+    assert out["time_margin"] == cad_limits.TIME_FACTOR == 1.2
+    assert out["time_s"] == math.ceil(cad_limits.time_s(kinds, 1.2 * expected, steps) * 10 - 1e-9) / 10
+    # cad_document_v16.md section 24: a heat or electric run's mesh limit
+    assert out["limits"] == {"tetrahedra": 900000, "memory_mb": 8192.0, "time_s": 900}
 
 
 def test_the_estimate_bounds_the_mesh_of_the_run():
@@ -73,19 +78,21 @@ def test_the_steady_heat_run_without_a_study():
     t = cad_limits.ESTIMATE_FACTOR * expected
     assert out["tetrahedra"] == math.ceil(t)
     assert out["memory_mb"] == math.ceil(cad_limits.memory_mb(["steady_heat"], t, cad_limits.NODES_PER_TETRAHEDRON * t))
-    assert out["time_s"] == math.ceil(cad_limits.time_s(["steady_heat"], t) * 10 - 1e-9) / 10
+    assert out["time_s"] == math.ceil(cad_limits.time_s(["steady_heat"], 1.2 * expected) * 10 - 1e-9) / 10
 
 
 def test_the_refusals_before_meshing_come_in_order(monkeypatch):
     doc, study, h = record_case("electric")
-    small = cad_study.estimate(doc, study, h / 60)
+    # section 24: an electric run is refused before meshing past 1.5 x 900,000 (h / 60 counts about 1,083,000)
+    small = cad_study.estimate(doc, study, h / 70)
     assert small["code"] == "CAD_MESH_LIMIT" and small["params"]["reason"] == "elements", small
-    assert small["params"]["limit"] == 600000 and small["params"]["estimate"] > 600000
+    assert small["params"]["limit"] == 900000 and small["params"]["estimate_limit"] == 1350000
+    assert small["params"]["estimate"] > 1350000
     monkeypatch.setenv(cad_limits.LIMIT_VARIABLE, "100")
     tight = cad_study.estimate(doc, study, h)
     assert tight["code"] == "CAD_MESH_LIMIT" and tight["params"]["reason"] == "memory", tight
     assert tight["params"]["limit"] == 100.0 and tight["params"]["estimate"] > 100.0
-    both = cad_study.estimate(doc, study, h / 60)                              # over both: elements first
+    both = cad_study.estimate(doc, study, h / 70)                              # over both: elements first
     assert both["params"]["reason"] == "elements"
 
 
@@ -144,9 +151,9 @@ def test_a_refusals_estimate_is_the_routes_value(monkeypatch):
     monkeypatch.setenv(cad_limits.LIMIT_VARIABLE, str(answer["memory_mb"]))
     assert cad_study.estimate(doc, study, h)["ok"] is True
     monkeypatch.delenv(cad_limits.LIMIT_VARIABLE)
-    elements = cad_study.estimate(doc, study, h / 60)["params"]
+    elements = cad_study.estimate(doc, study, h / 70)["params"]       # over 1.5 x 900,000 (section 24)
     assert elements["reason"] == "elements" and isinstance(elements["estimate"], int)
-    checked = cad_study.check(doc, study, h / 60)
+    checked = cad_study.check(doc, study, h / 70)
     plc = cad_mesh.Plc(checked["prepared"]["solid"])
-    expected = cad_mesh.estimate_tetrahedra(plc, cad_mesh.SizeField(checked["model"], plc, h / 60))
-    assert elements["estimate"] == math.ceil(expected) and expected > 600000
+    expected = cad_mesh.estimate_tetrahedra(plc, cad_mesh.SizeField(checked["model"], plc, h / 70))
+    assert elements["estimate"] == math.ceil(expected) and expected > 1350000

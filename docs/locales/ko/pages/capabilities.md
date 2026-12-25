@@ -86,6 +86,7 @@
 | 과도 열 후 준정적 응력 | 3D | 과도 | 선형 | `transient_thermoelasticity3d` | `mechanics.transient_thermoelastic3d` | 아니요 | [문서](packages/simcase/mechanics_transient_thermoelastic3d.md#검증) |
 | 고유진동수와 모드 형상 | 3D | 모드 | 선형 | `structural_modes3d` | `mechanics.modes3d` | 예 | [문서](packages/simcase/mechanics_modes3d.md#검증) |
 | 정적 하중을 받는 고유진동수 | 3D | 모드 | 선형 | `prestressed_modes3d` | `mechanics.prestressed_modes3d` | 아니요 | [문서](packages/simcase/mechanics_prestressed_modes3d.md#검증) |
+| 정적 하중을 받는 조화 응답 | 3D | harmonic | 선형 | `prestressed_harmonic3d` | `mechanics.prestressed_harmonic3d` | 아니요 | [문서](packages/simcase/mechanics_prestressed_harmonic3d.md#검증) |
 | 회전하는 고체: 모드, 캠벨 선도, 임계 속도 | 3D | 모드 | 선형 | `rotating_modes3d` | `mechanics.rotating_modes3d` | 아니요 | [문서](packages/simcase/mechanics_rotating_modes3d.md#검증) |
 | 순환 대칭: 한 조각으로 푸는 바퀴 | 3D | 정상, static, 모드 | 선형 | `cyclic_symmetry3d` | `mechanics.cyclic_elasticity3d`, `mechanics.cyclic_modes3d` | 아니요 | [문서](packages/galerkin/cyclic_symmetry3d.md#검증) |
 | 부분 모델: 거친 모델의 한 부분을 곱게 풀기 | 3D | 정상, static | 선형 | `submodel3d` | Python만 | 아니요 | [문서](packages/galerkin/submodel3d.md#검증) |
@@ -93,6 +94,7 @@
 | 과도 구조 동역학 | 3D | 과도 | 선형 | `structural_transient3d` | `mechanics.transient3d` | 아니요 | [문서](packages/simcase/mechanics_transient3d.md#검증) |
 | 응답 스펙트럼 해석 | 3D | 모드 | 선형 | `response_spectrum3d` | `mechanics.response_spectrum3d` | 아니요 | [문서](packages/simcase/mechanics_response_spectrum3d.md#검증) |
 | 축소한 부품을 결합한 모드(Craig–Bampton) | 3D | 모드 | 선형 | `substructuring3d` | Python만 | 아니요 | [문서](packages/galerkin/substructuring3d.md#검증) |
+| 볼트 예하중, 강체 연결과 하중 분배, 점 스프링과 점질량 | 3D | 정상, 모드 | 선형 | `structural_connections3d` | `connections` | 아니요 | [문서](packages/simcase/mechanics_connections3d.md#검증) |
 | 랜덤 기초 진동 | 3D | 주파수 | 선형 | `random_vibration3d` | `mechanics.random_vibration3d` | 아니요 | [문서](packages/simcase/mechanics_random_vibration3d.md#검증) |
 | 진동하는 부품의 상태 공간 모델과 부품 결합 | 3D | 과도, 주파수 | 선형 | `structural_state_space3d` | `mechanics.state_space3d` | 아니요 | [문서](packages/simcase/state_space3d.md#검증) |
 | 선형 좌굴 | 3D | 모드 | 선형 | `buckling3d` | `mechanics.buckling3d` | 아니요 | [문서](packages/simcase/mechanics_buckling3d.md#검증) |
@@ -107,10 +109,11 @@
 | 선형 점탄성(비공개 API) | 3D | 과도 | 선형 | `_viscoelastic3d` (비공개) | Python만 | 아니요 | [문서](packages/galerkin/viscoelastic.md#검증) |
 | 응집 영역 박리 | 2D | 정상(하중 단계) | 비선형 | `cohesive_zone2d` | `mechanics.cohesive2d` | 아니요 | [문서](packages/simcase/mechanics_cohesive2d.md#검증) |
 | 상장 취성 파괴(균열 경로 미지정) | 2D | 정상(하중 단계) | 비선형 | `phase_field_fracture2d` | `mechanics.phase_field_fracture2d` | 아니요 | [문서](packages/galerkin/phase_field_fracture2d.md#검증) |
-| 응집 영역 박리 | 3D | 정상(하중 단계) | 비선형 | `cohesive_zone3d` | Python만 | 아니요 | [문서](packages/galerkin/cohesive_zone3d.md#검증) |
+| 3D 물체의 상장 취성 파괴(균열 경로 미지정) | 3D | 정상(하중 단계) | 비선형 | `phase_field_fracture3d` | `mechanics.phase_field_fracture3d` | 아니요 | [문서](packages/simcase/mechanics_phase_field_fracture3d.md#검증) |
+| 응집 영역 박리 | 3D | 정상(하중 단계) | 비선형 | `cohesive_zone3d` | `mechanics.cohesive3d` | 아니요 | [문서](packages/simcase/mechanics_cohesive3d.md#검증) |
 | 균열 선단 J 적분과 응력 확대 계수 | 2D | 정상 | 선형 | `fracture` | Python만 | 아니요 | [문서](packages/galerkin/fracture2d.md#검증) |
-| 3D 균열 앞면의 J 적분과 응력 확대 계수 | 3D | 정상 | 선형 | `fracture3d` | Python만 | 아니요 | [문서](packages/galerkin/fracture3d.md#검증) |
-| 피로 균열 진전 수명 | 후처리 | — | — | `crack_growth` | Python만 | 아니요 | [문서](packages/galerkin/crack_growth.md#검증) |
+| 3D 균열 앞면의 J 적분과 응력 확대 계수 | 3D | 정상 | 선형 | `fracture3d` | `mechanics.crack3d` | 아니요 | [문서](packages/simcase/mechanics_crack3d.md#검증) |
+| 피로 균열 진전 수명 | 후처리 | — | — | `crack_growth` | `results.crack_growth` | 아니요 | [문서](packages/simcase/crack_life.md#검증) |
 | 하중 이력의 피로 수명 | 후처리 | — | — | `fatigue` | `results.fatigue` | 아니요 | [문서](packages/simcase/fatigue_life.md#검증) |
 | 판과 쉘 | 2D 판, 3D 쉘 | 정상 | 선형 | `mindlin_plate`, `laminated_plate`, `shell` | `mechanics.plate2d`, `mechanics.shell3d` | 예 | [문서](packages/simcase/mechanics_shell.md#검증) |
 | 복합재 적층판의 파손: 층 응력, 파손 기준, 층 강성 저감 | laminate section, 3D shell | 정상 | 비선형 (ply discount) | `laminate_failure` | Python만 | 아니요 | [문서](packages/galerkin/laminate_failure.md#검증) |
@@ -155,6 +158,7 @@
 | 다공성 매질의 Darcy 유동 | 2D | 정상, 과도 | 선형 | `porous_flow` | `flow.darcy2d`, `flow.darcy_transient2d` | 예 | [문서](packages/simcase/porous2d.md#검증) |
 | 토양의 변포화 유동(Richards 방정식) | 2D | 정상, 과도 | 비선형 | `richards` | `flow.richards2d` | 아니요 | [문서](packages/galerkin/richards.md#검증) |
 | 변포화 토양의 용질: 이류, 분산, 흡착, 붕괴 | 2D | 과도 | 선형 | `richards_solute` | Python만 | 아니요 | [문서](packages/galerkin/richards_solute.md#검증) |
+| 토양의 변포화 유동(Richards 방정식) | 3D | 정상, 과도 | 비선형 | `richards3d` | Python만 | 아니요 | [문서](packages/galerkin/richards3d.md#검증) |
 | 얇은 막 유동(Reynolds): 베어링, 기체 막, 압착막 | 2D | 정상, 과도, 주파수 | 선형; 비선형 | `thin_film` | `flow.thin_film2d` | 아니요 | [문서](packages/galerkin/thin_film.md#검증) |
 | 탄성유체윤활: 선접촉(열 포함)과 점접촉 | 2D, 3D | 정상 | 비선형 | `elastohydrodynamic` | `mechanics.elastohydrodynamic_contact` | 아니요 | [문서](packages/galerkin/elastohydrodynamic.md#검증) |
 | 유체-구조 연성 | 2D | 정상 | 비선형 | `fsi` | `fsi.steady2d`, `fsi.transient2d` | 아니요 | [문서](packages/galerkin/fsi.md#검증) |

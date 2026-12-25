@@ -8,9 +8,8 @@ direct solve of the same discrete system (<= 1e-3 of the error, else "not evalua
 finest level (6 x 6 x 6 against 5 x 5 x 5, <= 1e-3, else "not evaluable"). Each level runs in its own spawned
 process so that its peak RSS is its own; P2 n = 16 runs under RLIMIT_AS = 12 GiB.
 
-Of the engine only the public API is judged: box_mesh, QuadraticMesh3D.from_mesh and solve_elasticity_3d; errors come
-from the nodal displacements with the test's own shape functions. The test's own direct solve takes its elimination
-order, a permutation, from galerkin.core.dissection.
+Only the public API is used: box_mesh, QuadraticMesh3D.from_mesh and solve_elasticity_3d; errors come from the
+nodal displacements with the test's own shape functions.
 
 Residual: the registered item "residual_force <= 1e-9 x max reaction_force" cannot be judged as written (on the
 prescribed components the residual equals the reaction, so the ratio is 1). The assertion here uses the free
@@ -26,10 +25,9 @@ import time
 import numpy as np
 import pytest
 import scipy.sparse as sp
-from scipy.sparse.linalg import splu
+from scipy.sparse.linalg import cg, splu
 
 from galerkin import QuadraticMesh3D, box_mesh
-from galerkin.core.dissection import nested_dissection
 from galerkin.elasticity3d import solve_elasticity_3d
 from refsol import elasticity3d as e3
 from process_memory import limit_address_space, peak_rss_bytes, spawn_call
@@ -132,6 +130,19 @@ def geometry(nodes, elem):
 
 
 CHUNK = 8192
+#: tetrahedra at a time where fields are evaluated at the points of a rule: the arrays stay in the processor's cache
+POINTS_CHUNK = 256
+#: up to this many free unknowns the discrete system is solved directly; above, only its difference from the engine's answer
+DIRECT_UNKNOWNS = 20_000
+
+
+def field_at_points(phi, dphi, glam, nodal):
+    """Values (t, q, 3) and gradients (t, q, 3, 3), component first, of the nodal values (t, k, 3) at the points of a rule."""
+    t, (q, k, _four) = len(nodal), dphi.shape
+    by_node = nodal.swapaxes(1, 2)                                      # (t, 3, k)
+    barycentric = by_node @ dphi.swapaxes(0, 1).reshape(k, 4 * q)       # (t, 3, q * 4)
+    gradient = barycentric.reshape(t, 3 * q, 4) @ glam
+    return (by_node @ phi.T).swapaxes(1, 2), gradient.reshape(t, 3, q, 3).swapaxes(1, 2)
 
 
 def errors(order, nodes, elem, uh, case, n_rule=5):
@@ -139,15 +150,13 @@ def errors(order, nodes, elem, uh, case, n_rule=5):
     lam, w = tet_rule(n_rule)
     phi, dphi = shape(order, lam)
     acc = np.zeros(4)
-    for s0 in range(0, len(elem), CHUNK):
-        el = elem[s0:s0 + CHUNK]
+    for s0 in range(0, len(elem), POINTS_CHUNK):
+        el = elem[s0:s0 + POINTS_CHUNK]
         glam, vol = geometry(nodes, el)
-        xq = np.einsum("qa,tad->tqd", lam, nodes[el[:, :4]])
+        xq = lam @ nodes[el[:, :4]]
         ue, ge = exact(case, xq.reshape(-1, 3))
         ue, ge = ue.reshape(len(el), len(w), 3), ge.reshape(len(el), len(w), 3, 3)
-        ul = uh[el]
-        uq = np.einsum("qk,tki->tqi", phi, ul)
-        gq = np.einsum("tqkd,tki->tqid", np.einsum("qkl,tld->tqkd", dphi, glam), ul)
+        uq, gq = field_at_points(phi, dphi, glam, uh[el])
         wt = 6 * vol[:, None] * w[None, :]
         acc += [np.sum(wt * np.sum((uq - ue) ** 2, axis=2)), np.sum(wt * np.sum((gq - ge) ** 2, axis=(2, 3))),
                 np.sum(wt * np.sum(ue ** 2, axis=2)), np.sum(wt * np.sum(ge ** 2, axis=(2, 3)))]
@@ -160,34 +169,17 @@ def norms_of(order, nodes, elem, d):
     lam, w = tet_rule(5)
     phi, dphi = shape(order, lam)
     acc = np.zeros(2)
-    for s0 in range(0, len(elem), CHUNK):
-        el = elem[s0:s0 + CHUNK]
+    for s0 in range(0, len(elem), POINTS_CHUNK):
+        el = elem[s0:s0 + POINTS_CHUNK]
         glam, vol = geometry(nodes, el)
-        dl = d[el]
-        uq = np.einsum("qk,tki->tqi", phi, dl)
-        gq = np.einsum("tqkd,tki->tqid", np.einsum("qkl,tld->tqkd", dphi, glam), dl)
+        uq, gq = field_at_points(phi, dphi, glam, d[el])
         wt = 6 * vol[:, None] * w[None, :]
         acc += [np.sum(wt * np.sum(uq ** 2, axis=2)), np.sum(wt * np.sum(gq ** 2, axis=(2, 3)))]
     return float(np.sqrt(acc[0])), float(np.sqrt(acc[1]))
 
 
-def solve_free(K_ff, rhs, nodes, free):
-    """The direct solution on the free components of a stiffness, symmetric and positive definite. The engine only
-    supplies the elimination order, by nested dissection of the nodes: any order gives the same solution up to
-    rounding, and this one fills the factor three times less than SuperLU's column order. The residual shows it."""
-    order = nested_dissection(K_ff, nodes[free // 3], free // 3)
-    assert np.array_equal(np.sort(order), np.arange(len(free)))
-    u = np.empty(len(free))
-    u[order] = splu(K_ff[order][:, order].tocsc(), permc_spec="NATURAL", diag_pivot_thresh=0.0,
-                    options={"SymmetricMode": True}).solve(rhs[order])
-    size = abs(K_ff).sum(axis=1).max() * np.max(np.abs(u)) + np.max(np.abs(rhs))
-    assert np.max(np.abs(K_ff @ u - rhs)) <= 1e-13 * size
-    return u
-
-
-def direct_solution(order, nodes, elem, bnd, values):
-    """The test's own assembly of the same discrete system (isotropic stiffness, exact for P1/P2 with the 5^3 rule)
-    and its direct solution."""
+def stiffness(order, nodes, elem):
+    """The test's own assembly of the same discrete system: isotropic stiffness, exact for P1/P2 with the 5^3 rule."""
     lam, w = tet_rule(5 if order == 2 else 2)
     _, dphi = shape(order, lam)
     glam, vol = geometry(nodes, elem)
@@ -196,24 +188,38 @@ def direct_solution(order, nodes, elem, bnd, values):
     K = sp.csr_matrix((N, N))
     for s0 in range(0, len(elem), CHUNK):
         el, gl, vo = elem[s0:s0 + CHUNK], glam[s0:s0 + CHUNK], vol[s0:s0 + CHUNK]
-        gphi = np.einsum("qkl,tld->tqkd", dphi, gl)                     # (t, q, k, 3)
-        wt = 6 * vo[:, None] * w[None, :]
+        # int ga_i gb_j over a tetrahedron: a constant matrix of the reference element between the barycentric gradients
+        reference = np.einsum("q,qal,qbm->albm", 6 * w, dphi, dphi)
+        ga_gb = np.einsum("tli,albm,tmj->taibj", vo[:, None, None] * gl, reference, gl, optimize=True)
+        gg = np.trace(ga_gb, axis1=2, axis2=4)
         # K[(a,i),(b,j)] = mu (delta_ij ga.gb + ga_j gb_i) + lambda ga_i gb_j
-        gg = np.einsum("tq,tqad,tqbd->tab", wt, gphi, gphi)
-        ga_gb = np.einsum("tq,tqai,tqbj->taibj", wt, gphi, gphi)
         Ke = MU * (np.einsum("tab,ij->taibj", gg, np.eye(3)) + np.swapaxes(ga_gb, 2, 4)) + LAM * ga_gb
         Ke = Ke.reshape(len(el), 3 * k, 3 * k)
         dof = (3 * el[:, :, None] + np.arange(3)[None, None, :]).reshape(len(el), 3 * k)
         rows = np.repeat(dof, 3 * k, axis=1).ravel()
         cols = np.tile(dof, (1, 3 * k)).ravel()
         K = K + sp.csr_matrix((Ke.ravel(), (rows, cols)), shape=(N, N))
-    fixed = (3 * bnd[:, None] + np.arange(3)[None, :]).ravel()
-    free = np.setdiff1d(np.arange(N), fixed)
-    u = np.zeros(N)
-    u[fixed] = values[bnd].ravel()
-    rhs = -K[free][:, fixed] @ u[fixed]
-    u[free] = solve_free(K[free][:, free], rhs, nodes, free)
-    return u.reshape(-1, 3)
+    return K
+
+
+def off_the_discrete_solution(K, load, fixed_nodes, uh):
+    """``uh`` less the solution of the test's own system ``K u = load`` with the values of ``uh`` at ``fixed_nodes``.
+
+    A small system is solved directly. For a large one the difference e itself is solved for, ``K e = K uh - load`` on the free
+    unknowns, by conjugate gradients from zero to 1e-8 of that right side: the same e without a factorization, which took over
+    nine tenths of the finest levels. ``test_the_two_ways_to_the_difference_agree`` compares both."""
+    N = K.shape[0]
+    free = np.setdiff1d(np.arange(N), (3 * fixed_nodes[:, None] + np.arange(3)[None, :]).ravel())
+    uh, e = uh.ravel(), np.zeros(N)
+    inner = K[free][:, free]
+    if len(free) <= DIRECT_UNKNOWNS:
+        held = uh.copy()
+        held[free] = 0.0
+        e[free] = uh[free] - splu(inner.tocsc()).solve((load.ravel() - K @ held)[free])
+    else:
+        e[free], info = cg(inner, (K @ uh - load.ravel())[free], rtol=1e-8, atol=0.0, maxiter=5000, M=sp.diags(1 / inner.diagonal()))
+        assert info == 0, "the difference from the discrete solution was not found"
+    return e.reshape(-1, 3)
 
 
 def run_level(case, order, n, floor=False, quad_check=False):
@@ -240,8 +246,8 @@ def run_level(case, order, n, floor=False, quad_check=False):
         e6 = errors(order, nodes, elem, uh, case, n_rule=6)
         out["quad_l2"], out["quad_h1"] = e6["l2"], e6["h1"]
     if floor:
-        ud = direct_solution(order, nodes, elem, bnd, ue)
-        out["floor_l2"], out["floor_h1"] = norms_of(order, nodes, elem, uh - ud)
+        difference = off_the_discrete_solution(stiffness(order, nodes, elem), np.zeros_like(uh), bnd, uh)
+        out["floor_l2"], out["floor_h1"] = norms_of(order, nodes, elem, difference)
     out["peak_rss_mb"] = peak_rss_bytes() / 2 ** 20
     out["wall_s"] = time.perf_counter() - t0
     return out
@@ -273,6 +279,22 @@ def test_patch(order, case, n):
           f"L2 {r['l2']:.3e} (||u|| {r['l2u']:.3e})")
     assert r["max_nodal"] <= 1e-12 * r["max_u"]
     assert r["l2"] <= 1e-12 * r["l2u"]
+
+
+@pytest.mark.parametrize("order, n", [(1, 8), (2, 4)])
+def test_the_two_ways_to_the_difference_agree(order, n, monkeypatch):
+    """An engine answer of a stiffness 1e-4 off (Poisson's ratio): the direct solve and conjugate gradients find one difference."""
+    import test_elasticity3d_refsol_convergence as here
+    mesh, nodes, elem, bnd = build(order, n)
+    ue, _ = exact("K1", nodes)
+    held = {(int(v), c): float(ue[v, c]) for v in bnd for c in range(3)}
+    uh = np.asarray(solve_elasticity_3d(mesh, youngs_modulus=E, poisson_ratio=NU * (1 + 1e-4), prescribed_displacement=held).displacement)
+    found = []
+    for limit in (10 ** 9, 0):
+        monkeypatch.setattr(here, "DIRECT_UNKNOWNS", limit)
+        found.append(here.off_the_discrete_solution(stiffness(order, nodes, elem), np.zeros_like(uh), bnd, uh))
+    size = np.max(np.abs(found[0]))
+    assert size > 1e-7 * np.max(np.abs(ue)) and np.max(np.abs(found[0] - found[1])) <= 1e-5 * size
 
 
 # ---- convergence ------------------------------------------------------------------------------------------------

@@ -3,9 +3,10 @@
 """3D frames of straight two-node members: Timoshenko beams and truss bars.
 
 Import this submodule explicitly; docs/packages/galerkin/frame3d.md holds the contract. Linear static analysis
-(``solve_frame_3d``), natural frequencies (``solve_frame_modes_3d``), linear buckling (``solve_frame_buckling_3d``)
-and geometrically nonlinear statics with path following (``solve_frame_3d_nonlinear``: corotational beams and bars,
-load control or arc length, critical points).
+(``solve_frame_3d``), natural frequencies (``solve_frame_modes_3d``), linear buckling (``solve_frame_buckling_3d``),
+geometrically nonlinear statics with path following (``solve_frame_3d_nonlinear``: corotational beams and bars,
+load control or arc length, critical points) and first-order plastic collapse with elastic–perfectly plastic hinges
+at member ends (``solve_frame_plastic_3d``, ``plastic_moments``).
 
 Each node has six unknowns in global axes, (ux, uy, uz, rx, ry, rz) in m and rad. A member's local axes run from its
 ``start`` node to its ``end`` node: x̂ along the member, ŷ the part of the member's ``orientation`` vector orthogonal
@@ -33,16 +34,19 @@ import scipy.linalg as la
 import scipy.sparse as sp
 
 from .core.checks import contains_live
-from .core.eigen import arpack_rng
+from .core.eigen import RESTARTS, EigenSearchError, arpack_rng, arpack_search
 from ._pivot_check import pivots_accepted as _pivots_accepted
 from ._public import ResultSurface, refuse_text
+from ._pencil3d import Singular, factorize
 from ._plate_common import refine
 from ._structural_eigen import lowest_modes
 
 __all__ = ["COMPONENTS", "BUCKLING_ELEMENTS_PER_MEMBER", "Section", "rectangle_section", "circle_section", "tube_section", "i_section",
            "general_section", "Member", "FrameResult", "FrameModesResult", "FrameBucklingResult", "FrameNonlinearResult",
            "FrameCriticalPoint", "FrameNonlinearError", "solve_frame_3d", "solve_frame_modes_3d", "solve_frame_buckling_3d",
-           "solve_frame_3d_nonlinear"]
+           "solve_frame_3d_nonlinear", "plastic_moments", "solve_frame_plastic_3d", "FramePlasticResult",
+           "FramePlasticEvent", "FramePlasticMode", "FramePlasticError", "FramePlasticSpanWarning",
+           "FramePlasticInteractionWarning"]
 
 #: the six unknowns of a node, in global axes
 COMPONENTS = ("ux", "uy", "uz", "rx", "ry", "rz")
@@ -138,6 +142,13 @@ def general_section(*, cross_section_area, second_moment_of_area, torsion_consta
                                                  "shear_correction_factor"))
 
 
+def _shaped(section, **dimensions):
+    """The section, keeping the constructor's dimensions (m) for ``plastic_moments`` (not a field: a section from
+    ``general_section`` or ``dataclasses.replace`` has none)."""
+    object.__setattr__(section, "_dimensions", MappingProxyType(dimensions))
+    return section
+
+
 def _rectangle_torsion(long, short):
     """Saint-Venant J of a long x short rectangle (Timoshenko and Goodier, Theory of Elasticity, 3rd ed., §109):
     J = long short^3/3 (1 - 192/pi^5 (short/long) sum_{n odd} tanh(n pi long/(2 short))/n^5), summed until a term
@@ -161,8 +172,9 @@ def rectangle_section(*, width, height, poisson_ratio) -> Section:
     nu = _poisson(poisson_ratio)
     kappa = 10.0 * (1.0 + nu) / (12.0 + 11.0 * nu)
     pts = np.array([[b / 2, h / 2], [-b / 2, h / 2], [-b / 2, -h / 2], [b / 2, -h / 2]])
-    return Section(b * h, (b * h ** 3 / 12.0, h * b ** 3 / 12.0), _rectangle_torsion(max(b, h), min(b, h)),
-                   (kappa, kappa), pts, "rectangle", ("cross_section_area", "second_moment_of_area", "torsion_constant"))
+    return _shaped(Section(b * h, (b * h ** 3 / 12.0, h * b ** 3 / 12.0), _rectangle_torsion(max(b, h), min(b, h)),
+                           (kappa, kappa), pts, "rectangle", ("cross_section_area", "second_moment_of_area",
+                                                              "torsion_constant")), width=b, height=h)
 
 
 def _ring_points(r):
@@ -177,8 +189,8 @@ def circle_section(*, radius, poisson_ratio) -> Section:
     nu = _poisson(poisson_ratio)
     kappa = 6.0 * (1.0 + nu) / (7.0 + 6.0 * nu)
     i = math.pi * r ** 4 / 4.0
-    return Section(math.pi * r ** 2, (i, i), 2.0 * i, (kappa, kappa), _ring_points(r), "circle",
-                   ("cross_section_area", "second_moment_of_area", "torsion_constant"))
+    return _shaped(Section(math.pi * r ** 2, (i, i), 2.0 * i, (kappa, kappa), _ring_points(r), "circle",
+                           ("cross_section_area", "second_moment_of_area", "torsion_constant")), radius=r)
 
 
 def tube_section(*, tube_outer_radius, tube_inner_radius, poisson_ratio) -> Section:
@@ -191,8 +203,9 @@ def tube_section(*, tube_outer_radius, tube_inner_radius, poisson_ratio) -> Sect
     m2 = (ri / ro) ** 2
     kappa = 6.0 * (1.0 + nu) * (1.0 + m2) ** 2 / ((7.0 + 6.0 * nu) * (1.0 + m2) ** 2 + (20.0 + 12.0 * nu) * m2)
     i = math.pi * (ro ** 4 - ri ** 4) / 4.0
-    return Section(math.pi * (ro ** 2 - ri ** 2), (i, i), 2.0 * i, (kappa, kappa), _ring_points(ro), "tube",
-                   ("cross_section_area", "second_moment_of_area", "torsion_constant"))
+    return _shaped(Section(math.pi * (ro ** 2 - ri ** 2), (i, i), 2.0 * i, (kappa, kappa), _ring_points(ro), "tube",
+                           ("cross_section_area", "second_moment_of_area", "torsion_constant")),
+                   tube_outer_radius=ro, tube_inner_radius=ri)
 
 
 def i_section(*, height, flange_width, flange_thickness, web_thickness, poisson_ratio) -> Section:
@@ -223,7 +236,8 @@ def i_section(*, height, flange_width, flange_thickness, web_thickness, poisson_
         + 10.0 * n ** 2 * ((3.0 + nu) * m + 3.0 * m ** 2))
     ky = (5.0 / 6.0) * 2.0 * b * tf / area
     pts = np.array([[b / 2, h / 2], [-b / 2, h / 2], [-b / 2, -h / 2], [b / 2, -h / 2]])
-    return Section(area, (iy, iz), j, (ky, kz), pts, "i", ("cross_section_area", "second_moment_of_area"))
+    return _shaped(Section(area, (iy, iz), j, (ky, kz), pts, "i", ("cross_section_area", "second_moment_of_area")),
+                   height=h, flange_width=b, flange_thickness=tf, web_thickness=tw)
 
 
 # -------------------------------------------------------------------------------------------------- members
@@ -989,8 +1003,14 @@ def _mechanism_message(ks, free_index, model):
         bound = n
     else:
         bound = min(12, n - 2)
-        w, v = sp.linalg.eigsh(ks.tocsc(), k=bound, sigma=-1e-3, which="LM",
-                               v0=np.random.default_rng(0).standard_normal(n), **arpack_rng("eigsh"))
+        try:                                                        # RESTARTS: identical parts have equal free motions
+            w, v = arpack_search(sp.linalg.eigsh, ks.tocsc(), k=bound, sigma=-1e-3, which="LM", maxiter=RESTARTS,
+                                 v0=np.random.default_rng(0).standard_normal(n), **arpack_rng("eigsh"))
+        except EigenSearchError as exc:                             # the motions it did find are named
+            w, v = exc.eigenvalues, exc.eigenvectors
+            if not len(w):
+                return "the frame is a mechanism or not supported enough"
+            bound = len(w)
         order = np.argsort(w)
         w, v = w[order], v[:, order]
     norm = max(float(abs(ks).sum(axis=1).max()), np.finfo(float).tiny)
@@ -1033,7 +1053,10 @@ def _factor(kff, free_index, model):
         return (lambda b: s * la.cho_solve(c, s * b, check_finite=False)), s, ks
     # K_s is symmetric positive definite: a symmetric minimum-degree ordering, no pivoting off the diagonal
     matrix = ks.tocsc()
-    lu = sp.linalg.splu(matrix, permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0, options={"SymmetricMode": True})
+    try:
+        lu = sp.linalg.splu(matrix, permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0, options={"SymmetricMode": True})
+    except RuntimeError:                                            # a pivot of exactly zero
+        _mechanism(ks, free_index, model)
     if not _pivots_accepted(matrix, lu, _SINGULAR):
         _mechanism(ks, free_index, model)
     return (lambda b: s * lu.solve(s * b)), s, ks
@@ -1659,6 +1682,52 @@ def _geometric(model, ends, loads, torsional_buckling=True, bent=True):
     return out if turned is None else (out + turned).tocsr()
 
 
+#: the factors of a frame are counted this far (relative) below the highest returned one
+_COUNT_MARGIN = 1e-6
+
+
+def _largest_inverse_factors(minus_geometric, stiffness, count):
+    """The largest mu = 1 / (load factor) of -K_G x = mu K x and their K-orthonormal vectors, at least ``count`` of them.
+
+    A search from one starting vector can miss copies of a factor that identical columns share, so the mu above the
+    lowest one wanted are counted: they are the negative eigenvalues of mu K + K_G (Sylvester). Missing ones are searched
+    for with those found deflated. The first search is widened after ``RESTARTS``: SciPy's own limit, ten
+    times the unknowns, is minutes away."""
+    n = stiffness.shape[0]
+    options = dict(M=stiffness, which="LA", v0=np.random.default_rng(0).standard_normal(n), maxiter=RESTARTS)
+    try:
+        mu, vec = arpack_search(sp.linalg.eigsh, minus_geometric, k=min(n - 1, count + 6), **options, **arpack_rng("eigsh"))
+        while True:
+            top = np.sort(mu[mu > 1e-12 * np.max(np.abs(mu))])[::-1][:count]
+            if not top.size:
+                return mu, vec
+            cut = float(top[-1]) * (1.0 + _COUNT_MARGIN)
+            try:
+                missing = factorize(cut * stiffness - minus_geometric)[1] - int(np.sum(mu > cut))
+            except Singular:                                        # no count: one more search looks for any
+                missing = 1
+            if missing <= 0:
+                return mu, vec
+            weighted = stiffness @ vec
+            deflated = sp.linalg.LinearOperator((n, n), dtype=float, matvec=lambda x, m=mu, w=weighted: (
+                minus_geometric @ np.ravel(x) - w @ (m * (w.T @ np.ravel(x)))))
+            more, vectors = arpack_search(sp.linalg.eigsh, deflated, k=min(missing, 3), **options, **arpack_rng("eigsh"))
+            new = more > cut
+            if not np.any(new):                                     # the count was rounding: nothing is missing
+                return mu, vec
+            mu, vec = np.concatenate([mu, more[new]]), np.column_stack([vec, vectors[:, new]])
+    except EigenSearchError as exc:
+        found = np.sort(1.0 / exc.eigenvalues[exc.eigenvalues > 0]) if len(exc.eigenvalues) else np.empty(0)
+        equal = int(np.sum(np.abs(found - found[0]) <= 1e-6 * found[0])) if len(found) else 0
+        raise EigenSearchError(
+            "the search for the load factors did not converge"
+            + (f"; {equal} of the {len(found)} that it found are equal, {found[0]:.6g}" if equal > 1 else "")
+            + ". It stalls when many are equal, as in a frame of many identical columns, or with the pure torsional factors "
+            "of the members under one axial force. Ask for another mode_count (more than the equal ones, or fewer), leave the "
+            "torsional ones out with torsional_buckling=False, or model one of the identical parts",
+            exc.eigenvalues, exc.eigenvectors) from exc
+
+
 def solve_frame_buckling_3d(nodes, members, *, held=None, prescribed=None, force=None, moment=None,
                             line_force_density=None, line_force_axes="global", temperature_change=None,
                             temperature_gradient=None, line_loads=None, point_forces=None, point_moments=None,
@@ -1698,8 +1767,7 @@ def solve_frame_buckling_3d(nodes, members, *, held=None, prescribed=None, force
     if n <= 3000:
         mu, vec = la.eigh(-gs.toarray(), ks.toarray())
     else:
-        mu, vec = sp.linalg.eigsh(-gs, k=min(n - 1, count + 6), M=ks.tocsc(), which="LA",
-                                  v0=np.random.default_rng(0).standard_normal(n), **arpack_rng("eigsh"))
+        mu, vec = _largest_inverse_factors(-gs, ks.tocsc(), count)
     vec = sc[:, None] * vec
     scale = max(float(np.max(np.abs(mu))), np.finfo(float).tiny)
     positive = np.flatnonzero(mu > 1e-12 * scale)
@@ -2171,3 +2239,811 @@ def _out_of_plane_check(normal, loaded):
                                 f"{nl.OUT_OF_PLANE:g}): the planar path bifurcated out of plane, where fixed-axis "
                                 "moments are not conservative; the converged path so far is in the error's path")
     return check
+
+
+# ------------------------------------------------------------------------------------------------ plastic hinges
+
+def _sand_heap(long, short, tau):
+    """Fully plastic torque of a long x short rectangle (Nadai's sand heap): tau short^2 (3 long - short)/6."""
+    return tau * short ** 2 * (3.0 * long - short) / 6.0
+
+
+def plastic_moments(section, *, yield_stress):
+    """``((T_p, M_py, M_pz), N_p)`` of a section from ``rectangle_section``, ``circle_section``, ``tube_section`` or
+    ``i_section`` and the yield stress σ_y (Pa): the fully plastic torque and bending moments about ŷ and ẑ (N m, the
+    ``plastic_moment`` of ``solve_frame_plastic_3d``) and the squash load N_p = σ_y A (N, its ``squash_load``).
+
+    M_p = σ_y Z with Z the plastic modulus (∫|z| dA about ŷ, ∫|y| dA about ẑ); T_p from the sand heap with
+    τ_y = σ_y/√3 (von Mises). Rectangle b x h: Z_y = b h²/4, Z_z = h b²/4, T_p = τ_y s² (3 l − s)/6 with s the
+    smaller and l the larger side. Circle: Z = 4 r³/3, T_p = 2π r³ τ_y/3; tube: the differences of the outer and
+    inner values. I section: Z of its three rectangles, and T_p the sum of their sand heaps (an approximation, as its
+    J is). A section from ``general_section`` has no shape: give its capacities directly."""
+    if not isinstance(section, Section):
+        raise TypeError("section must be a galerkin.frame3d.Section")
+    sy = _positive(yield_stress, "yield_stress")
+    tau = sy / math.sqrt(3.0)
+    dims = getattr(section, "_dimensions", None)
+    if dims is None:
+        raise ValueError(f"a {section.kind!r} section has no shape to integrate (general_section, or a replaced "
+                         "section): give plastic_moment and squash_load directly")
+    if section.kind == "rectangle":
+        b, h = dims["width"], dims["height"]
+        out = (_sand_heap(max(b, h), min(b, h), tau), sy * b * h ** 2 / 4.0, sy * h * b ** 2 / 4.0)
+    elif section.kind in ("circle", "tube"):
+        r3 = dims["radius"] ** 3 if section.kind == "circle" else (dims["tube_outer_radius"] ** 3
+                                                                    - dims["tube_inner_radius"] ** 3)
+        out = (2.0 * math.pi * r3 * tau / 3.0, 4.0 * r3 * sy / 3.0, 4.0 * r3 * sy / 3.0)
+    elif section.kind == "i":
+        h, b = dims["height"], dims["flange_width"]
+        tf, tw = dims["flange_thickness"], dims["web_thickness"]
+        hw = h - 2.0 * tf
+        zy = b * tf * (h - tf) + tw * hw ** 2 / 4.0
+        zz = tf * b ** 2 / 2.0 + hw * tw ** 2 / 4.0
+        tp = 2.0 * _sand_heap(max(b, tf), min(b, tf), tau) + _sand_heap(max(hw, tw), min(hw, tw), tau)
+        out = (tp, sy * zy, sy * zz)
+    else:
+        raise ValueError(f"plastic_moments: unknown section kind {section.kind!r}")
+    return tuple(float(v) for v in out), float(sy * section.cross_section_area)
+
+
+class FramePlasticSpanWarning(UserWarning):
+    """A station inside a member exceeds a capacity: a hinge belongs inside the span, so the collapse load is an
+    upper bound of the subdivided frame's; subdivide the member."""
+
+
+class FramePlasticInteractionWarning(UserWarning):
+    """Per-component yield is not safe here: the interaction measure (T/T_p)² + (|M_y|/M_py + |M_z|/M_pz)² of an
+    end exceeds 1.05, or a member's |N|/N_p exceeds 0.15 at collapse; the collapse load may be too high."""
+
+
+@dataclass(frozen=True)
+class FramePlasticEvent(ResultSurface):
+    """One event of ``solve_frame_plastic_3d``: at load_factor λ, the component ("rx" torsion, "ry", "rz" bending,
+    local axes) of member ``member`` at ``end`` ("start" or "end"; a torsion hinge is always at the start) reached
+    its capacity (kind "hinge") or returned to elastic (kind "unloading"); sign (+1 or −1) of its section moment."""
+    UNITS = MappingProxyType({"load_factor": "1"})
+    BASIS = "3d"
+
+    load_factor: float
+    member: int
+    end: str
+    component: str
+    sign: int
+    kind: str
+
+
+@dataclass(frozen=True)
+class FramePlasticMode(ResultSurface):
+    """The collapse mechanism: displacement (N, 3) m and rotation (N, 3) rad of the nodes in global axes and
+    plastic_rotation (M, 2, 3) rad of each member's (start, end) x (rx, ry, rz) hinge (zero where none is active),
+    scaled so the largest plastic rotation is 1 rad and the loads do positive work. The members move rigidly. A
+    plastic rotation is the jump of the rotation along +x̂ across the hinge (start: member − node; end: node −
+    member), so each active hinge's moment times its plastic rotation is >= 0."""
+    UNITS = MappingProxyType({"displacement": "m", "rotation": "rad", "plastic_rotation": "rad"})
+    BASIS = "3d"
+
+    displacement: np.ndarray
+    rotation: np.ndarray
+    plastic_rotation: np.ndarray
+
+
+@dataclass(frozen=True)
+class FramePlasticResult(ResultSurface):
+    """The events of ``solve_frame_plastic_3d`` up to collapse, E events (docs/packages/galerkin/frame3d.md,
+    "Plastic hinges").
+
+    load_factor λ_c, the collapse load factor (NaN in an error's partial result); events, a tuple of
+    FramePlasticEvent in order; at each event: displacement and rotation (E, N, 3) m and rad (global axes),
+    normal_force (E, M, 2) N at the (start, end), torsional_moment (E, M) N m, bending_moment (E, M, 2, 2) N m
+    (start, end) x (My, Mz), the section values at the member ends, and plastic_rotation (E, M, 2, 3) rad (as in
+    FramePlasticMode); mechanism, the FramePlasticMode at collapse (None in a partial result); largest_normal_force (M,) N,
+    the largest |N| of each member over the events; axial_share (M,) |N|/N_p at the last event (NaN without a
+    squash_load); axial_share_not_checked, the members that carry axial force and have no squash_load;
+    interaction_measure (M, 2) (T/T_p)² + (|M_y|/M_py + |M_z|/M_pz)² at each end at the last event (absent capacities
+    left out; NaN for a member without any); stop_reason "mechanism", "inexact_mechanism" (a mode that failed the
+    kinematic check with no further event at its λ: the warning says whether λ is a lower bound), or why a partial
+    result stopped ("squash_load", "max_events", "no_mechanism"); warnings, the messages issued."""
+    UNITS = MappingProxyType({"load_factor": "1", "displacement": "m", "rotation": "rad", "normal_force": "N",
+                              "torsional_moment": "N m", "bending_moment": "N m", "plastic_rotation": "rad",
+                              "largest_normal_force": "N"})
+    BASIS = "3d"
+
+    load_factor: float
+    events: tuple
+    displacement: np.ndarray
+    rotation: np.ndarray
+    normal_force: np.ndarray
+    torsional_moment: np.ndarray
+    bending_moment: np.ndarray
+    plastic_rotation: np.ndarray
+    mechanism: FramePlasticMode
+    largest_normal_force: np.ndarray
+    axial_share: np.ndarray
+    axial_share_not_checked: tuple
+    interaction_measure: np.ndarray
+    stop_reason: str
+    warnings: tuple = ()
+
+    def summary(self):
+        """A few lines: the collapse load factor, the events, the largest interaction measure and the axial share."""
+        lines = [f"collapse load factor {self.load_factor:.9g}" if math.isfinite(self.load_factor)
+                 else f"no collapse load ({self.stop_reason})"]
+        hinges = sum(e.kind == "hinge" for e in self.events)
+        lines.append(f"{len(self.events)} events: {hinges} hinges, {len(self.events) - hinges} unloadings")
+        if np.any(np.isfinite(self.interaction_measure)):
+            lines.append(f"largest interaction measure {np.nanmax(self.interaction_measure):.4g}")
+        if np.any(np.isfinite(self.axial_share)):
+            lines.append(f"largest axial share |N|/N_p {np.nanmax(self.axial_share):.4g}")
+        if self.axial_share_not_checked:
+            lines.append("axial share not checked (no squash_load) for members "
+                         + ", ".join(str(i) for i in self.axial_share_not_checked))
+        return "\n".join(lines)
+
+
+class FramePlasticError(RuntimeError):
+    """A plastic-hinge run that stopped before a mechanism formed: the message says why and at which load factor;
+    ``partial`` is the FramePlasticResult of the events so far (load_factor NaN, mechanism None)."""
+
+    partial = None
+
+
+def solve_frame_plastic_3d(nodes, members, *, held=None, force=None, moment=None, line_force_density=None,
+                           line_force_axes="global", line_loads=None, point_forces=None, member_load_axes="global",
+                           plastic_moment=None, squash_load=None, max_events=None,
+                           stations=11) -> FramePlasticResult:
+    """First-order plastic collapse of a frame by events: λ times the given loads (every load, the dead load too)
+    is raised from 0, and a component of a member end yields when it reaches its capacity, until the frame is a
+    mechanism (docs/packages/galerkin/frame3d.md, "Plastic hinges").
+
+    nodes, members, held, force, moment and the member loads (line_force_density, line_loads, point_forces) as in
+    ``solve_frame_3d``. plastic_moment = {member: (T_p, M_py, M_pz)} N m, the capacities of the member's ends in
+    local axes (None for a component that stays elastic): each component is elastic–perfectly plastic on its own,
+    without interaction. squash_load = {member: N_p} N, for the axial share. max_events (default 4 x the number of
+    hinge components) stops a run that cycles. stations: points along each member where the span check reads.
+    Warns FramePlasticSpanWarning and FramePlasticInteractionWarning; raises FramePlasticError (with the partial
+    result) when no mechanism forms within 1e6 x the first-yield load factor, at max_events, or when a member reaches
+    its squash load."""
+    return _solve_plastic(nodes, members, held=held, force=force, moment=moment,
+                          line_force_density=line_force_density, line_force_axes=line_force_axes,
+                          line_loads=line_loads, point_forces=point_forces, member_load_axes=member_load_axes,
+                          plastic_moment=plastic_moment, squash_load=squash_load, max_events=max_events,
+                          stations=_check_stations(stations))
+
+
+# The event-to-event solve of solve_frame_plastic_3d.
+#
+# docs/packages/galerkin/frame3d.md ("Plastic hinges") is the contract.
+#
+# The state at a load factor λ is accumulated from rates: on the current structure (the frame with every yielded
+# component released as an end release of ``solve_frame_3d``, so it carries its capacity as a fixed end moment), the
+# linear solve of the load vector gives the rate of every end moment, nodal displacement and plastic rotation. The
+# step to the next event is the smallest Δλ >= 0 at which an elastic component reaches its capacity.
+#
+# - Components: the torque T of a member (one hinge per member: rx released at its start) and the bending moments
+#   M_y, M_z at each end, in the fixed order (member, end, component).
+# - Ties (|Δλ_k − Δλ_min| <= 1e-12 Δλ_min): the first in order is released; the others are set on their capacity and
+#   reach it at Δλ = 0 in the next steps, one event each. A component whose moment rate is at most 1e-12 of the
+#   largest moment rate makes no event.
+# - Unloading: an active hinge whose moment times plastic rotation rate is below −1e-12 of the largest such product
+#   returns to elastic at the same λ (the first such in order), recorded as an unloading. When the events at one λ
+#   lead back to an active set met before at that λ, the hinge whose unloading left it stays active until λ moves:
+#   its unloading made it yield again at Δλ = 0 (its product may be at rounding level or large: such cycles run on
+#   both). A kept hinge that turns against its moment in an accepted mechanism by more than 1e-9 of the largest
+#   product is checked by the unsigned kinematic load (a warning with the bracket of λ_c).
+# - A singular released stiffness (``_factor``'s test, then ``_near_singular``): the null vectors φ of the
+#   Jacobi-scaled stiffness.
+#   When the loads do no work on them (|f·φ| <= 1e-9 ‖f‖‖φ‖, scaled), the rates are solved with the null components
+#   zero. Otherwise φ is the projection of f on the null space, oriented f·φ > 0; when every active hinge turns with
+#   its moment in φ (the check above) the frame is a mechanism with mode φ, else that hinge unloads. Before either,
+#   the mode's kinematic load λ_kin = Σ M θ_p / (f·φ) (signed; Σ capacity |θ_p| / (f·φ) when the signs pass) must
+#   lie in [λ (1 − 1e-7), λ (1 + 1e-6)], and the mode must bend no member (max |end force| <= 1e-12 x max(EA/L)
+#   x max |φ|): otherwise φ is not an exact mechanism (a nearly singular structure) and the
+#   step is solved as a regular one; else λ_c is the larger of λ and λ_kin (λ_kin is an upper bound only for
+#   an exact mechanism, so λ_c may be above the collapse load to within 1e-6). A run that then has no further event
+#   at that λ, or whose regular step leaves equilibrium by more than 1e-6 (the step is undone), ends with
+#   stop_reason "inexact_mechanism" and a warning that says whether the state is in
+#   equilibrium and within every capacity (then λ is a lower bound). max_events is always a stop.
+
+_PLASTIC_COMPONENTS = ("rx", "ry", "rz")
+_PLASTIC_TIE = 1e-12            # ties: |Δλ_k − Δλ_min| <= _PLASTIC_TIE Δλ_min
+_PLASTIC_ZERO_RATE = 1e-12      # a moment rate at most this share of the largest makes no event
+_PLASTIC_SIGN = 1e-12           # moment x plastic rotation rate >= −_PLASTIC_SIGN x the largest
+_PLASTIC_WORK = 1e-9            # the loads do work on a null vector when |f·φ| > _PLASTIC_WORK ‖f‖‖φ‖
+_PLASTIC_LIMIT = 1e6            # no event within this multiple of the first-yield λ: no mechanism forms
+_PLASTIC_SPAN = 1e-9            # a station inside a member beyond (1 + _PLASTIC_SPAN) x its capacity warns
+_PLASTIC_INTERACTION = 1.05
+_PLASTIC_AXIAL = 0.15
+_PLASTIC_DENSE = 3000
+_PLASTIC_KINEMATIC = 1e-7       # a mechanism's kinematic load Σ M θ_p / (f·φ) is not below λ by more than this
+_PLASTIC_BRACKET = 1e-6         # nor above it by more than this
+_PLASTIC_KEPT = 1e-9            # a kept hinge whose product is below −_PLASTIC_KEPT x the largest is checked (guard)
+_PLASTIC_EQUILIBRIUM = 1e-8     # the state of an inexact ending is called in equilibrium to this (relative)
+_PLASTIC_RIGID = 1e-12          # a mechanism bends no member: max |end force| <= this x max(EA/L) x max |φ|
+_PLASTIC_LEFT = 1e-6            # a regular step after a failed mode that leaves equilibrium by more is undone
+#: test hook for the registered fault injection (never set outside tests): False leaves out the sign check of the
+#: active hinges before a singular structure is called a mechanism
+_PLASTIC_SIGN_CHECK = True
+
+
+def _plastic_release(key):
+    member, end, comp = key
+    return (_PLASTIC_COMPONENTS[comp], _ENDS[end])
+
+
+def _plastic_value(fe, key):
+    """The section moment (N m) of a component from the member's local end forces (12,): T on the +x̂ face; M(0) =
+    −(start end moment), M(L) = end end moment."""
+    _, end, comp = key
+    if comp == 0:
+        return fe[9]
+    return -fe[3 + comp] if end == 0 else fe[9 + comp]
+
+
+def _plastic_set_value(fe, key, v):
+    _, end, comp = key
+    if comp == 0:
+        fe[9], fe[3] = v, -v
+    elif end == 0:
+        fe[3 + comp] = -v
+    else:
+        fe[9 + comp] = v
+
+
+class _PlasticProblem:
+    def __init__(self, nodes, members, held, force, moment, line_force_density, line_force_axes, line_loads,
+                 point_forces, member_load_axes, plastic_moment, squash_load):
+        self.base = _Model(nodes, members)
+        self.members = list(self.base.members)
+        self.nodes = self.base.x
+        m = len(self.members)
+        self.held = _held(held, self.base.n)
+        self.load_args = (force, moment, line_force_density, line_force_axes, None, None, line_loads, point_forces,
+                          None, member_load_axes)
+        self.base_loads = _Loads(self.base, *self.load_args)
+        self.cap = np.full((m, 3), np.nan)
+        if plastic_moment is None:
+            raise ValueError("plastic_moment is required: {member: (T_p, M_py, M_pz)} in N m (None for a component "
+                             "that stays elastic)")
+        _check_inputs("plastic_moment", plastic_moment)
+        if not isinstance(plastic_moment, Mapping):
+            raise ValueError("plastic_moment must map member indices to (T_p, M_py, M_pz) in N m")
+        for idx, value in plastic_moment.items():
+            if not (isinstance(idx, (int, np.integer)) and 0 <= idx < m):
+                raise ValueError(f"plastic_moment: member index {idx!r} is out of range 0..{m - 1}")
+            if isinstance(value, (str, bytes)) or len(value) != 3:
+                raise ValueError(f"plastic_moment: member {idx}: give (T_p, M_py, M_pz), None for an elastic one")
+            for c, v in enumerate(value):
+                if v is None:
+                    continue
+                _check_inputs("plastic_moment", v)
+                v = float(v)
+                if not (math.isfinite(v) and v > 0):
+                    raise ValueError(f"plastic_moment: member {idx}: capacities must be finite and > 0 (got {v!r})")
+                self.cap[idx, c] = v
+        for i, mbr in enumerate(self.members):
+            if np.all(np.isnan(self.cap[i])):
+                continue
+            if mbr.kind == "truss":
+                raise ValueError(f"member {i}: a truss bar has no plastic moments (it carries axial force only)")
+            rel = self.base.rel[i]
+            for c, name in enumerate(_PLASTIC_COMPONENTS):
+                if math.isnan(self.cap[i, c]):
+                    continue
+                for end in _ENDS:
+                    if (name, end) in rel:
+                        what = ("T_p", "M_py", "M_pz")[c]
+                        raise ValueError(f"member {i}: {name} is released at its {end} (released), so it cannot "
+                                         f"have a capacity: leave {what} None")
+        self.axial_stiffness = max(p.ea / length for p, length in zip(self.base.props, self.base.lengths))
+        self.keys = [(i, e, c) for i in range(m) for e in (0, 1) for c in (0, 1, 2)
+                     if not math.isnan(self.cap[i, c]) and not (c == 0 and e == 1)]
+        if not self.keys:
+            raise ValueError("plastic_moment gives no capacity: no component can yield")
+        self.squash = np.full(m, np.nan)
+        if squash_load is not None:
+            _check_inputs("squash_load", squash_load)
+            if not isinstance(squash_load, Mapping):
+                raise ValueError("squash_load must map member indices to N_p in N")
+            for idx, v in squash_load.items():
+                if not (isinstance(idx, (int, np.integer)) and 0 <= idx < m):
+                    raise ValueError(f"squash_load: member index {idx!r} is out of range 0..{m - 1}")
+                self.squash[idx] = _positive(v, "squash_load")
+
+    def cap_of(self, key):
+        return self.cap[key[0], key[2]]
+
+    # -------------------------------------------------------------------------------------------- rate solves
+
+    def structure(self, active):
+        extra = {}
+        for key in active:
+            extra.setdefault(key[0], []).append(_plastic_release(key))
+        members = [dataclasses.replace(mbr, released=tuple(mbr.released) + tuple(extra[i])) if i in extra else mbr
+                   for i, mbr in enumerate(self.members)]
+        model = self.base if not extra else _Model(self.nodes, members)
+        loads = self.base_loads if not extra else _Loads(model, *self.load_args)
+        return model, loads
+
+    def rates(self, active, first, regular=False):
+        """("rates", model, loads, du) or ("mode", model, loads, φ) on the structure with ``active`` released;
+        regular: solve it as a regular structure, without the singularity tests (its mode failed the kinematic
+        check)."""
+        model, loads = self.structure(active)
+        k = model.assemble(0)
+        f = loads.vector(model)
+        fixed, _ = _constraints(model, self.held, {})
+        if first:
+            idle = _drop_idle(k, fixed, f)         # solve_frame_3d's words for a loaded unknown nothing resists
+        else:
+            idle = (~fixed) & (np.abs(k.diagonal()) == 0) & (f == 0)
+        free = ~fixed & ~idle
+        free_index = np.flatnonzero(free)
+        kff = k[free][:, free]
+        u = np.zeros(model.size)
+        if first:
+            solve, s, ks = _factor(kff, free_index, model)     # refuses a mechanism as solve_frame_3d does
+            if solve is not None:
+                if _near_singular(solve, s, ks):
+                    _mechanism(ks, free_index, model)
+                u[free] = refine(solve, kff, f[free])
+            return "rates", model, loads, u
+        try:
+            solve, s, ks = _factor(kff, free_index, model)
+        except ValueError as exc:
+            if not str(exc).startswith("the frame is a mechanism"):
+                raise
+            solve = False
+        if regular:
+            if solve is False:
+                kd = kff.toarray()
+                d = np.abs(np.diag(kd))
+                s = np.where(d > 0, 1.0 / np.sqrt(np.where(d > 0, d, 1.0)), 1.0)
+                ks = s[:, None] * kd * s[None, :]
+                u[free] = s * np.linalg.lstsq(0.5 * (ks + ks.T), s * f[free], rcond=None)[0]
+            elif solve is not None:
+                u[free] = refine(solve, kff, f[free])
+            return "rates", model, loads, u
+        if solve not in (None, False) and _near_singular(solve, s, ks):
+            solve = False
+        if solve is None:
+            return "rates", model, loads, u
+        if solve is not False:
+            u[free] = refine(solve, kff, f[free])
+            return "rates", model, loads, u
+        n = kff.shape[0]
+        if n > _PLASTIC_DENSE:
+            raise ValueError(f"the released frame has {n} free unknowns; its null space is found densely up to "
+                             f"{_PLASTIC_DENSE}")
+        kd = kff.toarray()
+        d = np.abs(np.diag(kd))
+        s = np.where(d > 0, 1.0 / np.sqrt(np.where(d > 0, d, 1.0)), 1.0)
+        ks = s[:, None] * kd * s[None, :]
+        ks = 0.5 * (ks + ks.T)
+        w, v = np.linalg.eigh(ks)
+        norm = max(float(np.abs(ks).sum(axis=1).max()), np.finfo(float).tiny)
+        zero = np.flatnonzero(np.abs(w) <= _SINGULAR * norm)
+        if zero.size == 0:
+            zero = np.array([int(np.argmin(np.abs(w)))])
+        null = v[:, zero]
+        fs = s * f[free]
+        g = null.T @ fs
+        fnorm = float(np.linalg.norm(fs))
+        if np.all(np.abs(g) <= _PLASTIC_WORK * fnorm):
+            rhs = fs - null @ g
+            vs = la.solve(ks + null @ null.T, rhs, assume_a="sym")
+            u[free] = s * vs
+            return "rates", model, loads, u
+        u[free] = s * (null @ g)
+        return "mode", model, loads, u
+
+    def split(self, model, loads, u, with_loads):
+        """(U (n, 6), fe (M, 12), θ_p (M, 2, 3)) of a global vector of ``model``: nodal values, local end forces
+        (k u_e − f_e when with_loads, else k u_e) and the plastic rotations of the released components."""
+        n, m = model.n, len(self.members)
+        big = np.zeros((n, 6))
+        for c in range(6):
+            have = model.dof[:, c] >= 0
+            big[have, c] = u[model.dof[have, c]]
+        fe = np.zeros((m, 12))
+        tp = np.zeros((m, 2, 3))
+        for i in range(m):
+            ue = model.to_local(i, u)
+            fe[i] = model.elements[i][0] @ ue
+            if with_loads:
+                fe[i] -= loads.member_vector(model, i)
+            rel = model.rel[i]
+            if rel:
+                r = model.frames[i]
+                mbr = self.members[i]
+                for e, node in enumerate((mbr.start, mbr.end)):
+                    node_rot = r @ big[node, 3:]
+                    for c, name in enumerate(_PLASTIC_COMPONENTS):
+                        if (name, _ENDS[e]) in rel:
+                            own = ue[6 * e + 3 + c]
+                            tp[i, e, c] = own - node_rot[c] if e == 0 else node_rot[c] - own
+        return big, fe, tp
+
+
+def _near_singular(solve, s, ks):
+    """True when the smallest eigenvalue of the Jacobi-scaled stiffness K_s is at most ``_SINGULAR`` x its largest row
+    sum (the threshold with which ``_mechanism_message`` counts null vectors): three steps of inverse
+    iteration from a fixed start, then the Rayleigh quotient. The pivot test of ``frame3d._factor`` alone can pass
+    an exactly singular K_s (a released portal: smallest eigenvalue 9e-16, smallest pivot² 1.4e-11)."""
+    n = ks.shape[0]
+    x = np.random.default_rng(0).standard_normal(n)
+    x /= np.linalg.norm(x)
+    for _ in range(3):
+        y = solve(x / s) / s                  # K_s^-1 x, since solve(b) = s K_s^-1 (s b)
+        norm_y = float(np.linalg.norm(y))
+        if not (math.isfinite(norm_y) and norm_y > 0):
+            return True
+        x = y / norm_y
+    mu = float(x @ (ks @ x))
+    norm = max(float(abs(ks).sum(axis=1).max()), np.finfo(float).tiny)
+    return mu <= _SINGULAR * norm
+
+
+def _solve_plastic(nodes, members, *, held, force, moment, line_force_density, line_force_axes, line_loads, point_forces,
+          member_load_axes, plastic_moment, squash_load, max_events, stations):
+    prob = _PlasticProblem(nodes, members, held, force, moment, line_force_density, line_force_axes, line_loads,
+                    point_forces, member_load_axes, plastic_moment, squash_load)
+    if max_events is None:
+        max_events = 4 * len(prob.keys)
+    elif not (isinstance(max_events, (int, np.integer)) and not isinstance(max_events, bool) and max_events >= 1):
+        raise ValueError(f"max_events must be an integer >= 1 (got {max_events!r})")
+    return _PlasticRun(prob, int(max_events), stations).go()
+
+
+class _PlasticRun:
+    def __init__(self, prob, max_events, stations):
+        self.p = prob
+        self.max_events = max_events
+        self.stations = stations
+        n, m = prob.base.n, len(prob.members)
+        self.lam = 0.0
+        self.U = np.zeros((n, 6))
+        self.fe = np.zeros((m, 12))
+        self.tp = np.zeros((m, 2, 3))
+        self.active = {}                 # key -> sign of its moment
+        self.events = []
+        self.states = []
+        self.first = None
+        self.span = {}                   # member -> largest ratio inside the span
+        self.seen = {}                   # active sets met at the current λ -> (hinge unloaded from it, its product
+        #                                  over the largest), or None
+        self.kept = set()                # hinges that stay active at the current λ (an unloading that cycled)
+        self.pending = None              # (λ, dU, dθ_p) of a mode at this λ that failed the kinematic check
+
+    # --------------------------------------------------------------------------------------------- bookkeeping
+
+    def record(self, key, kind, sign):
+        mbr, end, comp = key
+        self.events.append(FramePlasticEvent(float(self.lam), int(mbr), _ENDS[end], _PLASTIC_COMPONENTS[comp],
+                                                int(sign), kind))
+        self.states.append((self.U.copy(), self.fe.copy(), self.tp.copy(), self.lam))
+        self.check_span()
+
+    def check_span(self):
+        p, lam = self.p, self.lam
+        loads = p.base_loads
+        for i in range(len(p.members)):
+            if np.all(np.isnan(p.cap[i])):
+                continue
+            length = p.base.lengths[i]
+            s = np.linspace(0.0, length, self.stations)[1:-1]
+            if s.size == 0:
+                continue
+            extra = None
+            if loads.has_extra[i]:
+                e = loads.extra[i]
+                extra = {"points": [(a, lam * v) for a, v in e["points"]],
+                         "moments": [(a, lam * v) for a, v in e["moments"]],
+                         "segments": [(a, b, lam * qa, lam * qb) for a, b, qa, qb in e["segments"]]}
+            g = _section(self.fe[i], lam * loads.q_local[i], extra, s)
+            for c in range(3):
+                cap = p.cap[i, c]
+                if math.isnan(cap):
+                    continue
+                ratio = float(np.max(np.abs(g[3 + c]))) / cap
+                if ratio > 1.0 + _PLASTIC_SPAN and ratio > self.span.get(i, (0.0, 0))[0]:
+                    self.span[i] = (ratio, c)
+
+    def apply(self, rates, scale):
+        dU, dfe, dtp = rates
+        self.U += scale * dU
+        self.fe += scale * dfe
+        self.tp += scale * dtp
+
+    def snap(self):
+        for key, sign in self.active.items():
+            _plastic_set_value(self.fe[key[0]], key, sign * self.p.cap_of(key))
+
+    # ---------------------------------------------------------------------------------------------- the run
+
+    def go(self):
+        p = self.p
+        while True:
+            state = frozenset(self.active.items())
+            if state in self.seen and self.seen[state] is not None:
+                # back at an active set of this λ after unloading a hinge from it: that unloading led to its own
+                # re-yield, so the hinge stays active until λ moves
+                self.kept.add(self.seen[state][0])
+            self.seen.setdefault(state, None)
+            if len(self.events) >= self.max_events:
+                self.stop("max_events", f"max_events ({self.max_events}) events without a mechanism at λ = "
+                                        f"{self.lam:.9g}: the run was cut short, and a larger max_events lets it go "
+                                        "on, or it cycles at one λ, and a larger max_events does not help. Nothing "
+                                        "shows that λ is near the collapse load")
+            active = tuple(sorted(self.active))
+            kind, model, loads, u = p.rates(active, first=not self.events and not self.active)
+            regular = False
+            if kind == "mode":
+                dU, dfe, dtp = p.split(model, loads, u, with_loads=False)
+                size = float(np.max(np.abs(u)))
+                bending = float(np.max(np.abs(dfe))) / (p.axial_stiffness * size) if size > 0 else math.inf
+                lam_kin = self.kinematic(loads.vector(model) @ u, dtp, bending=bending)
+                if lam_kin is None:
+                    # not an exact mechanism (a nearly singular structure): solve the step as a regular one
+                    self.pending = (self.lam, dU, dtp)
+                    kind, model, loads, u = p.rates(active, first=False, regular=True)
+                    regular = True
+                else:
+                    if _PLASTIC_SIGN_CHECK and self.unloading(dtp) is not None:
+                        continue
+                    return self.finish(dU, dtp, lam=lam_kin, work=float(loads.vector(model) @ u))
+            rates = p.split(model, loads, u, with_loads=True)
+            if self.unloading(rates[2]) is not None:
+                continue
+            before = self.snapshot() if regular else None
+            out = self.step(rates)
+            if out is not None:
+                return out
+            if before is not None:
+                gap, _ = self.state_gap()
+                if gap > _PLASTIC_LEFT:
+                    # the regular step through the nearly singular structure left equilibrium: undo it, end there
+                    self.restore(before)
+                    return self.inexact(*self.pending[1:], left=gap)
+
+    def snapshot(self):
+        return (self.U.copy(), self.fe.copy(), self.tp.copy(), self.lam, dict(self.active), len(self.events),
+                len(self.states), self.first, dict(self.span), dict(self.seen), set(self.kept))
+
+    def restore(self, s):
+        self.U, self.fe, self.tp, self.lam, self.active = s[0], s[1], s[2], s[3], s[4]
+        del self.events[s[5]:]
+        del self.states[s[6]:]
+        self.first, self.span, self.seen, self.kept = s[7], s[8], s[9], s[10]
+
+    def kinematic(self, work, dtp, bending=0.0):
+        """The collapse load factor a mode gives, or None when it is not a mechanism of the current state.
+
+        Its kinematic load λ_kin = Σ M θ_p / (f·φ) of the active hinges (M = ± capacity; signed, so that a hinge
+        turning against its moment is left to the sign check; Σ capacity |θ_p| / (f·φ) when every sign passes). An
+        exact null vector gives λ by virtual work; below λ by more than _PLASTIC_KINEMATIC it is no mechanism (a
+        nearly singular structure). Above λ, a mode whose signs pass is an admissible mechanism, so λ <= λ_c <=
+        λ_kin: accepted up to _PLASTIC_BRACKET, and the larger of λ and λ_kin is the collapse load factor (λ_kin
+        comes from the capacities and the mode, λ from the accumulated state, whose steps through a nearly
+        singular structure can leave it short of the collapse by about 1e-8)."""
+        if not work > 0 or bending > _PLASTIC_RIGID:
+            return None                 # a mechanism bends no member: its end forces vanish with the stiffness
+        internal = sum(s * self.p.cap_of(k) * dtp[k[0], k[1], k[2]] for k, s in self.active.items())
+        lam_kin = internal / work
+        gap = (lam_kin - self.lam) / abs(self.lam)
+        if gap < -_PLASTIC_KINEMATIC or gap > _PLASTIC_BRACKET:
+            return None
+        return max(lam_kin, self.lam)
+
+    def at_pending(self):
+        return self.pending is not None and self.pending[0] == self.lam
+
+    def unloading(self, dtp):
+        """The first active hinge (in order) that turns against its moment, returned to elastic; else None."""
+        if not self.active:
+            return None
+        keys = sorted(self.active)
+        prod = np.array([self.active[k] * self.p.cap_of(k) * dtp[k[0], k[1], k[2]] for k in keys])
+        top = float(np.max(np.abs(prod)))
+        for k, d in zip(keys, prod):
+            if d < -_PLASTIC_SIGN * top and k not in self.kept:
+                self.seen[frozenset(self.active.items())] = (k, d / top)
+                sign = self.active.pop(k)
+                self.record(k, "unloading", sign)
+                return k
+        return None
+
+    def step(self, rates):
+        p = self.p
+        _, dfe, _ = rates
+        cand = [k for k in p.keys if k not in self.active]
+        now = np.array([_plastic_value(self.fe[k[0]], k) for k in cand])
+        rate = np.array([_plastic_value(dfe[k[0]], k) for k in cand])
+        top = float(np.max(np.abs(rate))) if len(rate) else 0.0
+        dl = np.full(len(cand), np.inf)
+        for j, k in enumerate(cand):
+            if top == 0 or abs(rate[j]) <= _PLASTIC_ZERO_RATE * top:
+                continue
+            sg = 1.0 if rate[j] > 0 else -1.0
+            dl[j] = max((sg * p.cap_of(k) - now[j]) / rate[j], 0.0)
+        best = float(np.min(dl)) if len(dl) else math.inf
+        # the squash load: |N| at either end reaches N_p
+        squash = math.inf
+        for i in np.flatnonzero(np.isfinite(p.squash)):
+            for nv, rv in ((-self.fe[i, 0], -dfe[i, 0]), (self.fe[i, 6], dfe[i, 6])):
+                if rv != 0:
+                    sg = 1.0 if rv > 0 else -1.0
+                    squash = min(squash, max((sg * p.squash[i] - nv) / rv, 0.0))
+        limit = math.inf if self.first is None else _PLASTIC_LIMIT * self.first
+        if math.isfinite(squash) and squash <= best and self.lam + squash <= limit:
+            self.apply(rates, squash)
+            self.lam += squash
+            self.snap()
+            self.stop("squash_load", f"a member reaches its squash load (|N|/N_p = 1) at λ = {self.lam:.9g}: "
+                                     "moments carry nothing there; no collapse load")
+        if (not math.isfinite(best) or self.lam + best > limit) and self.at_pending():
+            return self.inexact(*self.pending[1:])
+        if not math.isfinite(best) or self.lam + best > limit:
+            what = ("no component's moment grows under the loads: no hinge and no mechanism forms"
+                    if self.first is None else
+                    f"no event within λ <= {_PLASTIC_LIMIT:g} x the first-yield λ ({self.first:.9g}): no mechanism forms")
+            self.stop("no_mechanism", what)
+        tied = [j for j in range(len(cand)) if dl[j] - best <= _PLASTIC_TIE * best]
+        self.apply(rates, best)
+        if best > 0:
+            self.seen, self.kept = {}, set()
+        self.lam += best
+        if self.first is None:
+            self.first = self.lam
+        for j in tied:
+            k = cand[j]
+            _plastic_set_value(self.fe[k[0]], k, (1.0 if rate[j] > 0 else -1.0) * p.cap_of(k))
+        self.snap()
+        j = tied[0]
+        key = cand[j]
+        sign = 1 if rate[j] > 0 else -1
+        self.active[key] = sign
+        self.record(key, "hinge", sign)
+
+    # --------------------------------------------------------------------------------------------- the result
+
+    def arrays(self):
+        p = self.p
+        n, m = p.base.n, len(p.members)
+        e = len(self.states)
+        disp, rot = np.zeros((e, n, 3)), np.zeros((e, n, 3))
+        nf, tq = np.zeros((e, m, 2)), np.zeros((e, m))
+        bm, tp = np.zeros((e, m, 2, 2)), np.zeros((e, m, 2, 3))
+        for j, (U, fe, plastic, _) in enumerate(self.states):
+            disp[j], rot[j] = U[:, :3], U[:, 3:]
+            nf[j] = np.column_stack([-fe[:, 0], fe[:, 6]])
+            tq[j] = fe[:, 9]
+            bm[j, :, 0] = -fe[:, 4:6]
+            bm[j, :, 1] = fe[:, 10:12]
+            tp[j] = plastic
+        return disp, rot, nf, tq, bm, tp
+
+    def result(self, mode, stop_reason, lam):
+        p = self.p
+        m = len(p.members)
+        disp, rot, nf, tq, bm, tp = self.arrays()
+        largest = np.max(np.abs(nf), axis=(0, 2)) if len(nf) else np.zeros(m)
+        last_n = np.max(np.abs(nf[-1]), axis=1) if len(nf) else np.zeros(m)
+        share = np.where(np.isfinite(p.squash), last_n / np.where(np.isfinite(p.squash), p.squash, 1.0), np.nan)
+        top = float(np.max(largest)) if m else 0.0
+        unchecked = tuple(int(i) for i in range(m) if not np.isfinite(p.squash[i]) and top > 0
+                          and largest[i] > 1e-12 * top)
+        inter = np.full((m, 2), np.nan)
+        if len(nf):
+            for i in range(m):
+                cap = p.cap[i]
+                if np.all(np.isnan(cap)):
+                    continue
+                for e in (0, 1):
+                    total = 0.0 if math.isnan(cap[0]) else (tq[-1, i] / cap[0]) ** 2
+                    bend = sum(abs(bm[-1, i, e, c]) / cap[1 + c] for c in (0, 1) if not math.isnan(cap[1 + c]))
+                    inter[i, e] = total + bend ** 2
+        return FramePlasticResult(float(lam), tuple(self.events), disp, rot, nf, tq, bm, tp, mode, largest, share,
+                                     unchecked, inter, stop_reason, ())
+
+    def warn(self, result, collapse=True, extra=()):
+        out = list(extra)
+        for i, (ratio, c) in sorted(self.span.items()):
+            out.append((FramePlasticSpanWarning,
+                        f"member {i}: a station inside the span reaches {ratio:.6g} x its {_PLASTIC_COMPONENTS[c]} capacity: "
+                        "a hinge belongs inside the member, so the collapse load is an upper bound of the subdivided "
+                        "frame's; subdivide the member"))
+        inter = result.interaction_measure
+        if collapse and np.any(inter > _PLASTIC_INTERACTION):
+            i, e = np.unravel_index(int(np.nanargmax(inter)), inter.shape)
+            count = int(np.sum(inter > _PLASTIC_INTERACTION))
+            out.append((FramePlasticInteractionWarning,
+                        f"member {i} at its {_ENDS[e]}: the interaction measure (T/T_p)^2 + (|M_y|/M_py + "
+                        f"|M_z|/M_pz)^2 is {inter[i, e]:.6g} (> {_PLASTIC_INTERACTION:g}; {count} end(s) in all): per-component "
+                        "yield overestimates combined bending and torsion there, so the collapse load may be too "
+                        "high"))
+        share = result.axial_share
+        if collapse and np.any(share > _PLASTIC_AXIAL):
+            i = int(np.nanargmax(share))
+            count = int(np.sum(share > _PLASTIC_AXIAL))
+            out.append((FramePlasticInteractionWarning,
+                        f"member {i}: the axial share |N|/N_p is {share[i]:.6g} (> {_PLASTIC_AXIAL:g}; {count} member(s) in "
+                        "all): the axial force reduces the plastic moments, which per-component yield leaves out, so "
+                        "the collapse load is too high"))
+        for cls, text in out:
+            warnings.warn(text, cls, stacklevel=6)
+        return dataclasses.replace(result, warnings=tuple(t for _, t in out))
+
+    def stop(self, reason, message):
+        gap, over = self.state_gap()
+        state = (f"the state at λ = {self.lam:.9g} has an equilibrium residual of {gap:.2g} of the loads and its "
+                 f"largest component {over:+.2g} beyond capacity"
+                 + ("" if gap <= _PLASTIC_EQUILIBRIUM else ", so λ is not a load the frame was shown to carry"))
+        partial = self.warn(self.result(None, reason, math.nan), collapse=False, extra=[(RuntimeWarning, state)])
+        err = FramePlasticError(f"{message} ({state})")
+        err.partial = partial
+        raise err
+
+    @staticmethod
+    def scaled_mode(dU, dtp):
+        top = float(np.max(np.abs(dtp)))
+        scale = 1.0 / top if top > 0 else 1.0 / max(float(np.max(np.abs(dU[:, :3]))), np.finfo(float).tiny)
+        return FramePlasticMode(scale * dU[:, :3], scale * dU[:, 3:], scale * dtp)
+
+    def finish(self, dU, dtp, lam, work):
+        """The collapse at λ_c = lam. Guard: a hinge kept by the cycle rule that turns against its moment in the
+        mode by more than rounding (product below −_PLASTIC_KEPT of the largest) is not seen by the signed
+        kinematic load; then the unsigned Σ capacity |θ_p| / (f·φ), an upper bound of the collapse load for an
+        exact mechanism, is compared, and above lam (1 + _PLASTIC_BRACKET) the run warns with both values."""
+        extra = []
+        keys = sorted(self.active)
+        prod = np.array([self.active[k] * self.p.cap_of(k) * dtp[k] for k in keys])
+        top = float(np.max(np.abs(prod))) if len(prod) else 0.0
+        against = [(k, d / top) for k, d in zip(keys, prod) if k in self.kept and d < -_PLASTIC_KEPT * top]
+        if against:
+            unsigned = sum(self.p.cap_of(k) * abs(dtp[k]) for k in keys) / work
+            if unsigned > lam * (1.0 + _PLASTIC_BRACKET):
+                (i, e, c), ratio = min(against, key=lambda kv: kv[1])
+                extra.append((RuntimeWarning,
+                              f"member {i} at its {_ENDS[e]}: a hinge ({_PLASTIC_COMPONENTS[c]}) kept active by the cycle "
+                              f"rule turns against its moment in the mechanism (product {ratio:.3g} of the largest), "
+                              f"so the collapse load factor lies between λ = {lam:.9g} and the mechanism's unsigned "
+                              f"kinematic load {unsigned:.9g}"))
+        return self.warn(self.result(self.scaled_mode(dU, dtp), "mechanism", lam), extra=extra)
+
+    def state_gap(self):
+        """(equilibrium residual of the accumulated state at the free unknowns relative to the nodal loads, the
+        largest |component|/capacity − 1): the two conditions of the static theorem."""
+        p = self.p
+        base, loads = p.base, p.base_loads
+        f = loads.vector(base)
+        inside = np.zeros(base.size)
+        members = np.zeros(base.size)
+        for i in range(len(p.members)):
+            base.add_global(inside, i, self.fe[i])
+            fm = loads.member_vector(base, i)
+            if np.any(fm):
+                base.add_global(members, i, fm)
+        fixed, _ = _constraints(base, p.held, {})
+        nodal = self.lam * (f - members)
+        gap = float(np.linalg.norm((inside - nodal)[~fixed])) / max(float(np.linalg.norm(nodal[~fixed])),
+                                                                       np.finfo(float).tiny)
+        over = max(abs(_plastic_value(self.fe[k[0]], k)) / p.cap_of(k) - 1.0 for k in p.keys)
+        return gap, over
+
+    def inexact(self, dU, dtp, left=None):
+        """The ending when a mode at this λ failed the kinematic check and no further event follows, or the regular
+        step after it left equilibrium by more than _PLASTIC_LEFT (left: that residual; the step is undone):
+        stop_reason "inexact_mechanism", λ the state's, with a warning that says what the state proves."""
+        gap, over = self.state_gap()
+        if gap <= _PLASTIC_EQUILIBRIUM and over <= _PLASTIC_SPAN:
+            what = (f"λ = {self.lam:.9g} is a lower bound of the collapse load: the state is in equilibrium "
+                    f"(residual {gap:.2g} of the loads) and within every capacity")
+        else:
+            what = (f"λ = {self.lam:.9g} is not a proven bound of the collapse load: the state's equilibrium "
+                    f"residual is {gap:.2g} of the loads and its largest component {over:+.2g} beyond capacity")
+        cause = ("no further event follows" if left is None else
+                 f"the regular step after it left equilibrium (residual {left:.2g} of the loads) and was undone")
+        message = (f"the mode is not an exact mechanism (its kinematic load is below λ by more than "
+                   f"{_PLASTIC_KINEMATIC:g}, or it bends a member) and {cause}; {what}")
+        return self.warn(self.result(self.scaled_mode(dU, dtp), "inexact_mechanism", self.lam),
+                         extra=[(RuntimeWarning, message)])

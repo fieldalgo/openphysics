@@ -12,6 +12,7 @@
 // The results reuse the thermal stress run's drawing (stressSurface, stressCut, deformation): the
 // record keeps u per surface node and the von Mises stress per surface triangle; it has no temperature.
 // The words of this module are in STRINGS (English and Korean, the same keys).
+import {keepElementOrder,recordKind} from './workspace-model3d-cells.mjs';
 import {orthotropicWords} from './workspace-model3d-moisture.mjs';
 import {writtenNumber} from './workspace-number.mjs';
 import {stressSurface,stressCut,deformation,lengthText,supportLabels,rollerAxis,
@@ -84,7 +85,7 @@ export function replacePhysics(doc,entry){
 /** Add Structure: {doc, notice}; a document that is already Structure is returned as it is. */
 export function addStructure(doc){
  if(isStructure(doc))return {doc,notice:null};
- return replacePhysics(doc,{type:ELASTIC,supports:{}});
+ return replacePhysics(doc,keepElementOrder(doc,{type:ELASTIC,supports:{}}));
 }
 /** Remove the structure or natural frequency entry: physics.solid goes, and physics when it is empty. */
 export function removeSolid(doc){
@@ -177,11 +178,15 @@ export function heldComponents(doc){
  const e=solidOf(doc),held=e&&e.type!==ELASTIC&&isObject(e.prescribed_displacement)?e.prescribed_displacement:{};
  return Object.fromEntries(Object.entries(held).map(([k,c])=>[k,['x','y','z'].filter(a=>isObject(c)&&a in c).join(', ')]));
 }
+/** Whether a connection holds the body: a held component of a link's point, or a spring to ground. */
+const heldByConnection=e=>isObject(e.connections)&&(
+ Object.values(isObject(e.connections.links)?e.connections.links:{}).some(l=>Array.isArray(l?.held)&&l.held.length>0)
+ ||Object.values(isObject(e.connections.springs)?e.connections.springs:{}).some(s=>Array.isArray(s?.between)&&s.between.includes('ground')));
 /** The tree rows of Structure or Natural frequencies (in place of Heat transfer's). */
 export function solidRows(doc,check=null){
  const e=solidOf(doc);if(!e)return [];
  const modes=e.type!==ELASTIC,marks=markedSolidRows(doc,check),labels=supportLabels(doc);
- const held=Object.entries(heldComponents(doc)),supported=Object.keys(labels).length+held.length>0;
+ const held=Object.entries(heldComponents(doc)),supported=Object.keys(labels).length+held.length>0||heldByConnection(e);
  const keys=modes?['youngs_modulus','poisson_ratio','mass_density']:['youngs_modulus','poisson_ratio'];
  const missing=Object.entries(doc.materials||{}).filter(([,p])=>isObject(p)&&!isObject(p.orthotropic)&&keys.some(k=>p[k]===undefined)).map(([n])=>n);
  const from=modes?W.from_materials_m:W.from_materials_e;
@@ -214,7 +219,7 @@ export function solidRows(doc,check=null){
 
 /** The quantities of a structure run: the thermal stress run's without the temperature. */
 export const QUANTITIES=Object.freeze(STRESS_QUANTITIES.filter(q=>q.field!=='temperature'));
-export const isStructureRecord=r=>r?.result===ELASTIC_RECORD;
+export const isStructureRecord=r=>recordKind(r?.result)===ELASTIC_RECORD;
 /** The surface the result view loads for a structure record (the thermal stress drawing; no temperature). */
 export function structureSurface(record,field,live=null,scale=deformation(record).scale){
  return stressSurface(record,field==='temperature'?'displacement_magnitude':field,live,scale);

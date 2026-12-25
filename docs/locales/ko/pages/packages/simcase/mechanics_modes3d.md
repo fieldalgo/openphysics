@@ -53,9 +53,12 @@ result.summary()["modes"]               # [{"index": 1, "frequency": {"value": .
 | `materials.<m>.mass_density` | ρ > 0, 예: `"7850 kg/m^3"` |
 | `physics.<name>.supports` | `{boundary: "fixed" \| "roller"}`. 이 키나 `prescribed_displacement` 가운데 하나는 필수 |
 | `physics.<name>.prescribed_displacement` | `{boundary: {"y": "0 mm", "z": "0 mm"}}`: [성분별로](#성분별로-붙잡기) 0에 붙잡음 |
+| `physics.<name>.accept` | `{"W-P1-LOCKING": "이유"}`: [경고](mechanics_elasticity3d.md#굽힘에-요소가-모자랄-때의-경고)를 인정함 |
 | `physics.<name>.mode_count` | 필수: 가장 낮은 모드 몇 개, 1–100의 정수 |
 | `physics.<name>.element_order` | 1(선형 사면체, 기본값) 또는 2(10절점 사면체, 굽힘에서 잠기지 않음; [요소 차수](#요소-차수)) |
+| `physics.<name>.connections` | [링크, 스프링, 점 질량](mechanics_connections3d.md) |
 | `mesh.element_size` | 필수 |
+| `mesh.element_type`, `physics.<name>.element_order` | `"hexahedron"`과 1 또는 2: [육면체](mechanics_elasticity3d.md#육면체) 격자. 휘는 물체에 훨씬 낫습니다. 사면체는 차수 1만 |
 
 밀도가 없는 재료는 거부합니다: "copper gives no mass density; mechanics.modes3d needs mass_density for every
 material"(`E-PROPERTY-MISSING`). 1보다 작거나 100보다 큰 `mode_count`는 그 경로에서 `E-DOMAIN`입니다. 메시의 자유
@@ -101,7 +104,8 @@ solve failed: …").
 ```
 
 `mechanics.modes3d`, `mechanics.harmonic3d`, `mechanics.random_vibration3d`, `mechanics.response_spectrum3d`가
-받습니다. 성분은 전역 축의 성분이므로 면이 평면이 아니어도 됩니다. `"fixed"`는 세 성분을 모두 적은 것과, `"roller"`는
+받습니다. [`mechanics.prestressed_modes3d`](mechanics_prestressed_modes3d.md)와
+[`mechanics.rotating_modes3d`](mechanics_rotating_modes3d.md#성분별-지지)도 받습니다. 성분은 전역 축의 성분이므로 면이 평면이 아니어도 됩니다. `"fixed"`는 세 성분을 모두 적은 것과, `"roller"`는
 법선 성분 하나를 적은 것과 같으며 해가 비트까지 같습니다.
 
 - 0이 아닌 값은 거부합니다(`E-DOMAIN`). 이 지지는 스스로 움직이지 않습니다. 밑면을 흔드는 두 유형에서는 밑면과 함께
@@ -192,6 +196,8 @@ solve failed: …").
 
   최대 메모리는 모드 수가 아니라 분해에서 옵니다. 100,000 미지수 한도로 선형 환산하면 약 4.0 GB입니다. 등록한
   4 GB 중단에는 닿지 않았지만 여유가 작습니다. 한도 가까운 조밀한 물체에는 4 GB 넘게 남은 기계가 필요합니다.
+  2026-12-24부터 조밀한 고체는 중첩 분할 순서로 분해합니다. 미지수 98,304개의 정육면체에서 모드 12개는 프로세서 시간
+  258초에서 86초로, 100개는 439초에서 201초로 줄었고, 최대 메모리는 3.9 GB에서 3.6 GB가 되었습니다(엔진만, 표와 다른 기계).
 
 `element_order: 2`에서(코드 전에 2026-12-24 등록; `tests/simcase/test_mechanics_modes3d_order_2.py`,
 `tests/simcase/test_studio_structure3d.py`):

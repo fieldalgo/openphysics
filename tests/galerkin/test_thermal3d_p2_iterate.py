@@ -59,7 +59,7 @@ def _spied(monkeypatch, record_systems=False):
         seen["direct"] += 1
         return direct(*args)
 
-    def iteration(K, f, dirichlet, *, correction_limit, preconditioner="diagonal"):
+    def iteration(K, f, dirichlet, *, correction_limit, counts=None, preconditioner="diagonal"):
         seen["iterated"] += 1
         counts = {}
         if record_systems:

@@ -27,6 +27,21 @@ from .dense_residual import bounded_dense_residual
 __all__ = []
 
 
+def _segment_log(z):
+    """``constant_segment_log`` to rounding, with 18 terms of its far series in place of 48 beyond a distance of 8, where what they
+    leave out is below 2e-20."""
+    distance = abs(z)
+    out, very_far = np.empty(z.shape), distance > 8
+    out[~very_far] = _constant_segment_log(z[~very_far])
+    reciprocal = 1 / z[very_far]
+    series = np.zeros(reciprocal.shape, dtype=complex)
+    for k in range(18, 0, -1):
+        series += (-1.) ** (k + 1) / (k * (k + 1))
+        series *= reciprocal
+    out[very_far] = np.log(distance[very_far]) + series.real
+    return out
+
+
 def _constant_means(a, b, offset):
     a, b, o = [np.asarray(x, dtype=float) for x in (a, b, offset)]
     assert a.shape == b.shape == o.shape and a.ndim == 2 and (a.shape[1] == 2)
@@ -63,7 +78,7 @@ def _constant_means(a, b, offset):
             z = (delta[:, :, 0] + 1j * delta[:, :, 1]) / direction[None]
             if not np.isfinite(z).all():
                 raise ValueError('source coordinates unresolved')
-            estimates.append(np.log(source_length) + w @ _constant_segment_log(z))
+            estimates.append(np.log(source_length) + w @ _segment_log(z))
         x, y = estimates
         if not np.isfinite(x).all() or not np.isfinite(y).all() or np.any(abs(x - y) > 1e-12 * np.maximum(1, abs(y))):
             raise ValueError('constant panel integration did not converge')
@@ -102,21 +117,25 @@ def _power_constant_means(a, b, offset, image_offset, heights, p):
         image = oi[:, None] - u[None, :, None] * a[:, None]
         z = (real[:, :, 0] + 1j * real[:, :, 1]) / direction[:, None]
         zi = (image[:, :, 0] + 1j * image[:, :, 1]) / image_direction[:, None]
-        far = (abs(z) > 2) & (abs(zi) > 2)
+        nearest = np.minimum(abs(z), abs(zi))
+        far = nearest > 2
         out = np.empty(z.shape)
-        out[~far] = _constant_segment_log(zi[~far]) - _constant_segment_log(z[~far])
-        if np.any(far):
-            inverse, ii = (1 / z[far], 1 / zi[far])
+        out[~far] = _segment_log(zi[~far]) - _segment_log(z[~far])
+        # 48 terms beyond a distance of 2, as laplace_corner.constant_segment_log takes, and 18 beyond 8 (_segment_log).
+        for part, terms in ((far & (nearest <= 8), 48), (nearest > 8, 18)):
+            if not np.any(part):
+                continue
+            inverse, ii = (1 / z[part], 1 / zi[part])
             power, ip = (inverse.copy(), ii.copy())
             series = np.zeros(len(inverse), dtype=complex)
-            for k in range(1, 49):
+            for k in range(1, terms + 1):
                 series += (-1) ** (k + 1) / (k * (k + 1)) * (ip - power)
                 power *= inverse
                 ip *= ii
-            yt = (h[:, 0, None] + u[None, :] * a[:, 1, None])[far]
-            ys = np.broadcast_to(h[:, 1, None], far.shape)[far]
-            distance = np.sum(real[far] * real[far], axis=1)
-            out[far] = 0.5 * np.log1p(4 * yt * ys / distance) + series.real
+            yt = (h[:, 0, None] + u[None, :] * a[:, 1, None])[part]
+            ys = np.broadcast_to(h[:, 1, None], part.shape)[part]
+            distance = np.sum(real[part] * real[part], axis=1)
+            out[part] = 0.5 * np.log1p(4 * yt * ys / distance) + series.real
         return out
     anchor = integrand([0.0])[:, 0]
     estimates = []

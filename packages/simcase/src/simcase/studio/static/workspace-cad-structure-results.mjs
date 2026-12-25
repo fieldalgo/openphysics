@@ -13,7 +13,7 @@ import {cadText,STRUCTURAL_KINDS} from './workspace-cad-ko.mjs';
 import {timeText} from './workspace-cad-studies.mjs';
 import {cadResultName} from './workspace-cad-heat-record.mjs';
 import {recordMemoryStopText,recordOrderText,recordShapeText,recordSolverText,straightFaceText,straightFacesWarning,stressReadingText} from './workspace-cad-element-order.mjs';
-import {cadFaceLabel} from './workspace-cad-boundaries.mjs';
+import {cadBodyName,cadFaceLabel} from './workspace-cad-boundaries.mjs';
 import {bodyFieldSurface,bodyChoice,shownBodies,partialScaleText,NO_BODY_TEXT,HIDDEN_BODIES} from './workspace-cad-body-surface.mjs';
 
 export const STRUCTURAL_RECORD='cad-structural-v2';
@@ -317,15 +317,34 @@ export const stiffFactor=r=>r>0?Number((1/r).toPrecision(2)).toLocaleString('en-
 /**
  * What a first-order structural record's `stiff_cells` (version 16 section 20) says, {key, bodies, en, ko}, or null
  * without it. Of "deflection": the result bends too little, and the part really bends about 1 / ratio times as far
- * (an estimate); of "energy": the elements are too stiff and stresses and displacements may be off, nothing of a
+ * (an estimate), and its bending stresses are usually too low as well, by how much is not said; of "energy": the elements are too stiff and stresses and displacements may be off, nothing of a
  * deflection. Both name the bodies and advise second-order elements or a finer mesh. No key gives no words: its
  * absence is no proof of accuracy (the guide says so).
  */
+/**
+ * Batch 13 (the five-part walk, finding 8): a map's canvas, below its header, legend and notes, fits the room left in
+ * the pane that scrolls it (or the window), so that the whole shape shows without scrolling; `least` px at the least,
+ * the pane then scrolled to show the canvas's bottom, and the stylesheet's own limit where there is more room. Returns
+ * the height set, or null.
+ */
+export function fitMapCanvas(canvas,{least=260,gap=8}={}){
+ if(!canvas?.isConnected||typeof getComputedStyle!=='function')return null;
+ let pane=canvas.parentElement;
+ while(pane&&pane!==document.body&&!/(auto|scroll)/.test(getComputedStyle(pane).overflowY))pane=pane.parentElement;
+ const bottom=Math.min(window.innerHeight,pane&&pane!==document.body?pane.getBoundingClientRect().bottom:window.innerHeight);
+ const room=Math.floor(bottom-canvas.getBoundingClientRect().top-gap);
+ canvas.style.maxHeight=room>=least?`${room}px`:`${least}px`;
+ // the walk of batch 13: long header lines leave less than the least height; the pane is scrolled so that the canvas's
+ // bottom is in view, rather than the shape running below the pane
+ if(room<least&&pane&&pane!==document.body&&Number.isFinite(pane.scrollTop))pane.scrollTop+=least-room;
+ return room>=least?room:least;
+}
+
 /** Version 16 section 22.4: the advice that ends the note of a largest stress in a nearly flat element; the one place it
- * is set. Half the size can keep the same flat element where the curve tolerance sets the triangles there, so the
- * tolerance follows. */
-export const FLAT_MAXIMA_ADVICE=Object.freeze({en:'Halve the mesh size and solve again. If this note stays, make the curve tolerance smaller too; if it still stays, do not rely on this value.',
- ko:'메시 크기를 반으로 줄여 다시 푸세요. 이 안내가 남으면 곡선 허용 오차도 줄이고, 그래도 남으면 이 값에 기대지 마세요.'});
+ * is set. A smaller size on the faces at that place, not only overall: a smaller overall size can leave the elements
+ * beside a thin wall as they are, so a largest stress there seems to settle while it grows with the faces' size. */
+export const FLAT_MAXIMA_ADVICE=Object.freeze({en:'To check a largest stress, give the faces at that place a smaller mesh size and solve again. A smaller overall size may leave the elements beside a thin wall as they are. At a sharp inner corner the stress keeps growing as the mesh gets finer and has no final value: give the corner its real radius.',
+ ko:'최대 응력을 확인하려면 그 자리의 면에 더 작은 메시 크기를 주고 다시 푸세요. 전체 크기만 줄이면 얇은 벽 곁의 요소는 그대로일 수 있습니다. 날카로운 안쪽 모서리에서는 줄일수록 계속 커지며 정해진 값이 없습니다. 모서리에 실제 반지름을 넣으세요.'});
 
 /**
  * Version 16 section 22: the bodies whose largest von Mises stress sits in a nearly flat element (the record's
@@ -356,8 +375,8 @@ export function stiffCellsText(record){
  const en=listWords(s.bodies,'and'),ko=listWords(s.bodies,'와'),f=stiffFactor(s.ratio);
  const advice={en:'Solve the study with second-order elements, or with a finer mesh.',ko:'스터디를 2차 요소로, 또는 더 촘촘한 메시로 푸세요.'};
  if(s.of==='deflection')return {key:'deflection',bodies:s.bodies,
-  en:`First-order elements are too stiff on this mesh, so this result bends too little: ${en} really ${s.bodies.length>1?'bend':'bends'} ${f?`about ${f} times as far`:'much farther'} (an estimate, from the jumps of the stress between elements). ${advice.en}`,
-  ko:`이 메시에서는 1차 요소가 너무 뻣뻣해 이 결과는 덜 휩니다. ${ko}은(는) 실제로 ${f?`약 ${f}배만큼`:'훨씬 더'} 휩니다(요소 사이 응력의 끊김으로 낸 추정). ${advice.ko}`};
+  en:`First-order elements are too stiff on this mesh, so this result bends too little: ${en} really ${s.bodies.length>1?'bend':'bends'} ${f?`about ${f} times as far`:'much farther'} (an estimate, from the jumps of the stress between elements). Its bending stresses are usually too low as well. ${advice.en}`,
+  ko:`이 메시에서는 1차 요소가 너무 뻣뻣해 이 결과는 덜 휩니다. ${ko}은(는) 실제로 ${f?`약 ${f}배만큼`:'훨씬 더'} 휩니다(요소 사이 응력의 끊김으로 낸 추정). 굽힘 응력도 대개 실제보다 낮게 나옵니다. ${advice.ko}`};
  if(s.of==='energy')return {key:'energy',bodies:s.bodies,
   en:`First-order elements are too stiff on this mesh in ${en}, so the stresses and displacements of this result may be off (an estimate, from the jumps of the stress between elements). ${advice.en}`,
   ko:`이 메시에서는 ${ko}의 1차 요소가 너무 뻣뻣해, 이 결과의 응력과 변위가 틀릴 수 있습니다(요소 사이 응력의 끊김으로 낸 추정). ${advice.ko}`};
@@ -368,6 +387,9 @@ export function mountStructureResults(host,record,state,{word,render=()=>{},titl
  const table=(caption,head,rows)=>{const t=el('table',{},el('caption',{},caption));t.append(el('tr',{},...head.map(h=>el('th',{},h))));
   for(const r of rows)t.append(el('tr',{},...r.map(c=>el('td',{translate:false},c))));return t;};
  const kindWord=kind=>{const w=STRUCTURAL_KINDS[kind];return w?word(w[0],w[1]):String(kind??'');};
+ // stage 13: a support or load reads by its kind, its id after it ("fixed (bc9)"); the id alone where the kind is unknown
+ const byKind=r=>r.kind?`${kindWord(r.kind)} (${r.condition})`:r.condition;
+ const shown=b=>cadBodyName(record.document,b);
  const key=record.run??'run';
  const box=el('div',{className:'cad-structure-results',dataset:{run:key}});
  // version 16 section 15.5: a run at second order says so
@@ -408,9 +430,9 @@ export function mountStructureResults(host,record,state,{word,render=()=>{},titl
  for(const t of coveredLoadTexts(record,contacts)){const p=el('p',{className:'cad-structure-covered',dataset:{load:t.load}});cadText(p,t);box.append(p);}
  const {reactions,loads}=forceRows(record);
  box.append(table(word('Reactions at the supports (the force each support exerts on the solid)','지지 반력(지지 조건이 입체에 주는 힘)'),
-  [word('Support','지지'),word('Kind','종류'),word('Force','힘')],reactions.map(r=>[r.condition,kindWord(r.kind),forceText(r.n)])));
- if(loads.length)box.append(table(word('Applied loads','가한 하중'),[word('Load','하중'),word('Kind','종류'),word('Force','힘')],
-  loads.map(r=>[r.condition,kindWord(r.kind),forceText(r.n)])));
+  [word('Support','지지'),word('Force','힘')],reactions.map(r=>[byKind(r),forceText(r.n)])));
+ if(loads.length)box.append(table(word('Applied loads','가한 하중'),[word('Load','하중'),word('Force','힘')],
+  loads.map(r=>[byKind(r),forceText(r.n)])));
  const c=structureChecks(record);
  if(c){
   const p=el('p',{className:'cad-structure-checks'});
@@ -441,7 +463,7 @@ export function mountStructureResults(host,record,state,{word,render=()=>{},titl
  box.append(table(word('Bodies','바디'),[word('Body','바디'),word('Largest displacement','최대 변위'),nodal?word('Largest von Mises (element mean)','최대 폰 미제스(요소 평균)'):word('Largest von Mises','최대 폰 미제스'),
   ...nodal?[word('Largest von Mises read at the nodes','절점에서 읽은 최대 폰 미제스')]:[],
   word('Principal stress range','주응력 범위'),...energy?[word('Strain energy','변형 에너지')]:[],...weighs?[word('Weight','무게')]:[]],
-  bodies.map(b=>[b.body,lengthMm(b.max_displacement_mm)+(bendsLittle.has(b.body)?' '+word('(bends too little)','(덜 휨)'):''),stressText(b.max_von_mises_pa)+flatCell(b),
+  bodies.map(b=>[shown(b.body),lengthMm(b.max_displacement_mm)+(bendsLittle.has(b.body)?' '+word('(bends too little)','(덜 휨)'):''),stressText(b.max_von_mises_pa)+flatCell(b),
    ...nodal?[Number.isFinite(b.max_von_mises_nodal_pa)?`${stressText(b.max_von_mises_nodal_pa)} ${word('at','위치')} ${at(b.max_von_mises_nodal_at_mm)}`:'—']:[],
    `${stressText(b.min_principal_pa)} — ${stressText(b.max_principal_pa)}`,...energy?[`${g(b.strain_energy_j)} J`]:[],...weighs?[Array.isArray(b.weight_n)?`${g(Math.hypot(...b.weight_n))} N`:'—']:[]])));
  // section 15.5 (Q15): the stresses listed are element means, at either order; on curved edges the nodal value is beside
@@ -451,10 +473,10 @@ export function mountStructureResults(host,record,state,{word,render=()=>{},titl
  if(overlaps.length){
   const over=overlaps.filter(o=>o.max_overlap_mm>0);
   const p=el('p',{className:'cad-structure-overlap',dataset:{overlap:String(over.length>0)}});
-  cadText(p,over.length?{en:`Separated bodies pass no force in this version, and under this load they overlap: ${over.map(o=>`${o.bodies.join(' · ')} by up to ${lengthMm(o.max_overlap_mm)}`).join('; ')}. Bond them, or read the result as if they could pass through each other.`,
-   ko:`이 버전에서 분리된 바디는 힘을 전하지 않으며, 이 하중에서 서로 겹칩니다: ${over.map(o=>`${o.bodies.join('·')} 최대 ${lengthMm(o.max_overlap_mm)}`).join(', ')}. 접합하거나, 서로 통과할 수 있는 것으로 보고 결과를 읽으세요.`}
-   :{en:`Separated bodies that touch (${overlaps.map(o=>o.bodies.join(' · ')).join(', ')}) part under this load; they do not overlap.`,
-    ko:`맞닿은 분리 바디(${overlaps.map(o=>o.bodies.join('·')).join(', ')})는 이 하중에서 떨어지며 겹치지 않습니다.`});
+  cadText(p,over.length?{en:`Separated bodies pass no force in this version, and under this load they overlap: ${over.map(o=>`${o.bodies.map(shown).join(' · ')} by up to ${lengthMm(o.max_overlap_mm)}`).join('; ')}. Bond them, or read the result as if they could pass through each other.`,
+   ko:`이 버전에서 분리된 바디는 힘을 전하지 않으며, 이 하중에서 서로 겹칩니다: ${over.map(o=>`${o.bodies.map(shown).join('·')} 최대 ${lengthMm(o.max_overlap_mm)}`).join(', ')}. 접합하거나, 서로 통과할 수 있는 것으로 보고 결과를 읽으세요.`}
+   :{en:`Separated bodies that touch (${overlaps.map(o=>o.bodies.map(shown).join(' · ')).join(', ')}) part under this load; they do not overlap.`,
+    ko:`맞닿은 분리 바디(${overlaps.map(o=>o.bodies.map(shown).join('·')).join(', ')})는 이 하중에서 떨어지며 겹치지 않습니다.`});
   box.append(p);
  }
  // the maps on the deformed shape, von Mises first; the scale is automatic unless the user gives one
@@ -530,6 +552,7 @@ export function mountStructureResults(host,record,state,{word,render=()=>{},titl
    if(values&&peakNote)cadText(values,{en:`${valuesNote.en} ${peakNote.en}`,ko:`${valuesNote.ko} ${peakNote.ko}`});
    host.replaceChildren(head,colourBar({lo:surface.temperature_min.value,hi:surface.temperature_max.value,unit,title:mapName,word,loText,hiText}),
     legend,...values?[values]:[],...choice?[choice]:[],view);
+   fitMapCanvas(canvas);
    viewer.load(surface);
   };
   choose.onchange=()=>{

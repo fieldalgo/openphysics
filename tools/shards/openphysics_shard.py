@@ -75,6 +75,10 @@ one file of its own, ``added/<topic>.json``, with the parts of the tables it nee
     {"durations": {"seconds": {"tests/x/test_new.py": 40.0}},
      "slow_tests": {"tests": {"tests/x/test_new.py::test_long": 90.0}, "other_tests_seconds": {"tests/x/test_new.py": 5.0}}}
 
+A file with more than 30 s in ``seconds`` needs a listed test, or its longest one under ``longest_test`` beside ``seconds``
+when all are short; tools/check_rules.py fails otherwise (``files_without_a_list``). A time guessed before the first run
+says neither, so take the piece from the pull request's run.
+
 ``read_table`` reads a table with these pieces, which go before it; ``refresh_from_runs.py`` writes a piece with
 ``--piece <topic>``, and without it moves all pieces into the tables.
 
@@ -103,10 +107,11 @@ MEMORY_FILES = Path(__file__).with_name("memory_files.json")
 SPLIT_FILES = Path(__file__).with_name("split_files.json")
 # What a piece in added/ may hold of each table: numbers and reviews by name, or lists of names.
 PIECES = {
-    "durations": {"seconds"}, "memory_files": {"peak_mb"}, "split_files": {"files", "same_process"},
+    "durations": {"seconds", "longest_test"}, "memory_files": {"peak_mb"}, "split_files": {"files", "same_process"},
     "cad_worker_files": {"files", "files_that_only_name_it"},
     "slow_tests": {"tests", "other_tests_seconds", "listed_below_the_limit", "left_sharing_work",
                    "slow_only_in_the_fast_tier", "sharing_a_fixture_with_those"}}
+UNLISTED_LIMIT = 600.0  # seconds: a pull request fails when one file's slow tests that are not listed take this long
 CLOSE = 1.1  # a time of main measured on two runners or more replaces one that is further off
 MARGIN = 1.5  # one run is on fast and slow runners: a test joins the slow list at this many times its limit
 _SECONDS = {}  # of each test of this session
@@ -141,7 +146,7 @@ def read_piece(path):
             raise ValueError(f"{path}: {', '.join(unknown)}: a piece holds {json.dumps({k: sorted(v) for k, v in PIECES.items()})}, "
                              "and under removed the names to leave out of them")
         for key, content in keys.items():
-            if key in ("seconds", "tests", "other_tests_seconds", "left_sharing_work", "peak_mb"):
+            if key in ("seconds", "longest_test", "tests", "other_tests_seconds", "left_sharing_work", "peak_mb"):
                 wrong = [name for name, value in content.items() if isinstance(value, bool) or not (
                     isinstance(value, (int, float)) and value >= 0 or value is None and key == "left_sharing_work")]
                 if wrong:
@@ -195,6 +200,7 @@ def fold_pieces(folder=DURATIONS.parent):
     pieces = sorted((Path(folder) / "added").glob("*.json"))
     if pieces:
         tables = {name: read_table(Path(folder) / f"{name}.json") for name in PIECES}  # all read before one is written
+        tables["durations"].pop("longest_test", None)  # it answers for the times of the pieces only
         for name, table in tables.items():
             write_table(Path(folder) / f"{name}.json", table)
         for piece in pieces:
@@ -655,7 +661,7 @@ def _cad_calls(config):
 
 
 def pytest_sessionfinish(session, exitstatus):
-    if _cad_calls(session.config) and exitstatus in (0, 5):
+    if exitstatus in (0, 5) and (_cad_calls(session.config) or unlisted_files(slow_newcomers(session.config, _SECONDS))):
         session.exitstatus = 1
     elif exitstatus == 5 and getattr(session.config, "_openphysics_nothing_left", False):
         session.exitstatus = 0
@@ -664,6 +670,23 @@ def pytest_sessionfinish(session, exitstatus):
 def pytest_runtest_logreport(report):
     seconds = _SECONDS.setdefault(report.nodeid, 0.0)
     _SECONDS[report.nodeid] = seconds + report.duration
+
+
+def files_of_pieces(folder=DURATIONS.parent):
+    """The test files whose time comes from a piece in added/."""
+    return {file for piece in (Path(folder) / "added").glob("*.json")
+            for file in read_piece(piece).get("durations", {}).get("seconds", {})}
+
+
+def files_without_a_list(folder=DURATIONS.parent):
+    """{file: seconds} of the files to which a piece in added/ gives more than the limit of slow_tests.json though no
+    test of theirs is listed and ``longest_test`` does not say, from a run, that the longest is too short for the list
+    (below MARGIN times the limit). Their slow tests would run on every pull request."""
+    slow, table = read_table(Path(folder) / SLOW_TESTS.name), read_table(Path(folder) / DURATIONS.name)
+    listed = {name.split("::")[0] for name in slow["tests"]}
+    limit, longest = slow["limit_seconds"], table.get("longest_test", {})
+    return {file: table["seconds"][file] for file in sorted(files_of_pieces(folder) - listed)
+            if table["seconds"][file] > limit and not longest.get(file, float("inf")) < MARGIN * limit}
 
 
 def slow_newcomers(config, seconds):
@@ -678,19 +701,34 @@ def slow_newcomers(config, seconds):
                    if value >= limit and name not in fast[0][0]), reverse=True)
 
 
+def unlisted_files(found):
+    """{file: seconds} of the files whose tests in ``slow_newcomers`` add up to UNLISTED_LIMIT or more. Such a file is
+    not split, so the pull request waits for all of it in one part, and after the merge every other one does too."""
+    files = {}
+    for value, name in found:
+        file = name.split("::")[0]
+        files[file] = files.get(file, 0.0) + value
+    return {file: value for file, value in files.items() if value >= UNLISTED_LIMIT}
+
+
 def _report_newcomers(terminalreporter, config):
     found = slow_newcomers(config, _SECONDS)
     if not found:
         return
+    failing = unlisted_files(found)
     command = f"python tools/shards/refresh_from_runs.py {os.environ.get('GITHUB_RUN_ID', '<run id>')} --piece <topic>"
     lines = [f"Slow tests that every pull request runs until {SLOW_TESTS.name} lists them. After the run ends: {command}",
              *(f"  {value:.0f} s  {name}" for value, name in found)]
+    lines[:0] = [f"FAILED: {value / 60:.0f} min of slow tests of {file} are not listed. After the merge every pull request would "
+                 "run them in one part. List them in this pull request." for file, value in failing.items()]
     terminalreporter.section("slow tests not listed")
     for line in lines:
         terminalreporter.write_line(line)
     if os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as out:
-            out.write(f"**Slow tests not listed.** Every pull request runs them until `{SLOW_TESTS.name}` lists them. "
+            out.write("".join(f"## :x: `{file}`: {value / 60:.0f} min of slow tests are not listed\n\nThis fails the check. "
+                              for file, value in failing.items())
+                      + f"**Slow tests not listed.** Every pull request runs them until `{SLOW_TESTS.name}` lists them. "
                       f"After the run ends: `{command}`\n\n" + "".join(f"- {v:.0f} s `{n}`\n" for v, n in found) + "\n")
 
 
@@ -1103,6 +1141,12 @@ def add_fast_runs(run_dirs, slow_tests=SLOW_TESTS, durations=DURATIONS, root=Pat
     table["seconds"].update({file: round(total[file], 1) for file in added})
     table["seconds"] = dict(sorted(table["seconds"].items()))
     if piece:
+        listed = {name.split("::")[0] for name in tests}
+        given = {*added, *files_of_pieces(Path(durations).parent)}
+        for file in sorted(given & total.keys() - listed):  # what files_without_a_list asks of them
+            if table["seconds"][file] > data["limit_seconds"]:
+                table.setdefault("longest_test", {})[file] = round(
+                    max(value for name, value in seconds.items() if name.split("::")[0] == file), 1)
         add_to_piece(piece, "slow_tests", read_table(slow_tests), data)
         add_to_piece(piece, "durations", read_table(durations), table)
     else:

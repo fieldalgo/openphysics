@@ -63,6 +63,7 @@ result.save("out/")                               # summary.json, fields.npz, mo
 | `materials.<m>.electrical_conductivity` | 재료가 `m`인 모든 영역의 상수 값 하나, S/m, 0보다 큼; 또는 `linear_resistivity` 모델([아래](#온도-의존-전도도)); 또는 physmat σ(T) 표 `"physmat:copper_vs_temperature"`([`joule.temperature2d`](electric_joule.md)처럼 읽음, 1/σ 선형, 외삽 없음) |
 | `physics.<name>.initial_temperature` | K, Picard 반복의 시작; 전도도 모델이 있을 때 필수이고 그때만 받음 |
 | `physics.<name>.iteration` | `temperature_tolerance`(필수), `relative_tolerance`(1e-10), `iteration_limit`(100), `relaxation_factor`(0.5, (0, 1], Picard만), `method`(기본 `"picard"`, 또는 `"newton"`); 전도도 모델이 있을 때 필수이고 그때만 받음 |
+| `physics.<name>.preconditioner` | `"diagonal"` 또는 `"amg"`: 큰 모델을 반복으로 풉니다. [아래](#큰-모델을-반복으로-풀기) |
 | `materials.<m>.thermal_conductivity` | 재료가 `m`인 모든 영역의 값, W/(m K) |
 | `mesh.element_size` | 필수, `thermal.steady3d`와 같음 |
 
@@ -181,6 +182,26 @@ G-K3는 h = 0.125 mm에서 2.9e-3. meshloom 경로의 첫 쌍(1 mm 단면에 h =
 막대 전압 2배·3배의 강한 되먹임(h 0.625 mm, 유효 범위 2000 K까지 넓힘): Newton 5개 상태, Picard 31·32회, 최고
 온도 같음(465.3 K, 606.8 K).
 
+## 큰 모델을 반복으로 풀기
+
+`preconditioner`가 없으면 전기 문제를 어느 크기에서나 분해합니다. `"diagonal"`이나 `"amg"`를 주면 자유 전위가 10,000개를 넘는 문제를
+galerkin의 [검사를 거친 반복](../galerkin/electric_steady3d.md#반복으로-풀기)으로 풉니다. 반복이 받아들여지지 않거나 그 결과가 전력 균형에서
+거부되면 분해합니다. 열 풀이도 [`thermal.steady3d`](thermal_steady3d.md#큰-모델과-amg-전처리)처럼 같은 선택을 씁니다. `"amg"`에는 선택
+설치인 PyAMG(`galerkin[amg]`)가 있어야 하고, 없으면 메시를 만들기 전에 거부합니다.
+
+두 금속으로 된 10 mm 정육면체를 4코어 Linux x86-64 기계의 스레드 하나로 잰 값입니다. 절점 73,955개는 문서를 파일 저장까지 돌린 시간이고(세 번씩),
+더 큰 것은 전기 풀이만의 시간입니다(한 번씩).
+
+| 절점 | 분해 | `"diagonal"` | `"amg"` |
+|---|---|---|---|
+| 73,955 | 21-23초, 1.1 GiB | 9-11초, 0.35 GiB | 9초, 0.4 GiB |
+| 215,475, 전기 풀이 | 119초 | 11초 | 8초 |
+| 565,794(두께 0.02 mm의 막), 전기 풀이 | 돌리지 않음 | 163초 | 49초 |
+
+키를 준 문서의 요약은 `solver`에 고른 `requested`와, `electric`과 `heat` 풀이마다 반복에 쓴 `preconditioner`(반복 없이 분해했으면 null),
+`iterations`, `factorized`를 적습니다. 전도도 모델이 있으면 마지막 회차의 값입니다. `method: "newton"`은 단계마다 분해하므로 이 키를 받지
+않습니다. `joule.transient3d`도 받지 않습니다.
+
 ## 결과
 
 `summary.json`의 `result_format`은 `joule.steady3d-result-v2`(공유 모서리를 나누기 전은 v1, [3D 정상 열](thermal_steady3d.md#고정-온도-이름별-열률)), `field_layout`은 `joule3d-p1-node-tet-regions-v1`이고,
@@ -245,31 +266,24 @@ G-K3는 h = 0.125 mm에서 2.9e-3. meshloom 경로의 첫 쌍(1 mm 단면에 h =
 1e6에서도, 단자마다 전류가 직렬 공식과 1e-12 안에서 맞고 전기 전력 수지가 1e-10 안에 있습니다. 1e14는 검사한 범위의
 끝이지 물리적 한계가 아닙니다.
 
-그 너머의 측정, 관찰한 값(Linux x86-64, 고정한 환경, numpy 기본 디스패치, 2026-11-29): 비 1e14부터 1e23까지 열 배씩
-모두 시도했고, 전력 수지를 허용치 1e-10과 견줍니다:
+그 너머의 측정, 관찰한 값(Linux x86-64, 프로세서 설정 둘, 2026-12-24): 세 층(h = 0.8, 0.5, 0.4 mm)과 산화물이 양 끝 가운데 하나에 있는 두 층
+막대(10 S/m와 산화물, 각 0.1 m)를 비 1e14부터 1e29까지 열 배씩 모두 풀었습니다. 모두 실행되고, 단자마다 전류가 직렬 공식과 1e-12 안에서
+맞습니다. 산화물이 기준 단자에서 먼 막대는 1e100에서도 실행되고, 나머지는 1e60에서, 일부는 1e30에서 거부했습니다. 2026-12-25부터는 0.8 mm 세 층과 다른 막대도 1e60에서 실행됩니다. 2026-12-24까지는 전력 수지가
+1e19~1e21부터 거부했습니다. 이제 전력 수지가 거부하는 해를 [전위차로 보정](../galerkin/electric_steady3d.md#단자가-닿지-않는-도체)합니다.
 
-| 형상 | 실행되는 마지막 비(수지) | 처음 거부되는 비(수지) |
-|---|---|---|
-| 세 층, h = 0.8 mm(1, 가운데, 0.5 S/m) | 1e20(4.7e-11) | 1e21(4.7e-10) |
-| 같은 세 층, h = 0.5 mm | 1e19(1.2e-11) | 1e20(1.2e-10) |
-| 같은 세 층, h = 0.4 mm | 1e19(2.7e-11) | 1e20(2.7e-10) |
-| 두 층 막대(10 S/m와 산화물, 각 0.1 m), 산화물이 기준 단자 옆 | 1e18(1.3e-11) | 1e19(1.3e-10) |
-| 산화물이 기준 단자에서 먼 같은 막대 | 1e23(많아야 8.6e-15) | 1e23까지 없음 |
-
-검사 범위를 넘으면 수지가 비의 자릿수마다 약 열 배씩 커지므로, 경계 옆의 비는 CPU의 합산에 따라 실행되기도 하고
-거부되기도 합니다: h = 0.5 mm의 세 층은 1e20에서 시도한 CPU 설정에 따라 1.13e-10~1.20e-10으로 읽힙니다.
-실패한 수지는 `physics.<n>`에서 위의 갈래 문구로 거부합니다(`E-DOMAIN`, `… does not balance within its tolerance
-with these values (electric solve failed discrete power balance); …`). 시험은 다음을 검사합니다: 세 층이 가운데
-1e-2~1e-10 S/m에서 전류가 직렬 공식과 1e-12 안에서 맞게 실행되고, 1e-22 S/m에서 거부됨(시도한 CPU 설정에서 수지
-4.4e-9~4.7e-9); 모두 1e-12 S/m인 층(300 K 근처에서 Joule 열 약 4e-14 W)이 실행되고 전력 수지가 JH5 기준 안에
-있음(측정 3.3e-15); 그리고 `joule.transient3d`로 막대가 비 1e21에서 거부됨(수지 1.2e-8~1.3e-8).
+단자가 닿지 않는 도체는 어떤 비에서도 풉니다(1e300까지 검사). 실패한 수지는 `physics.<n>`에서 위의 갈래 문구로 거부합니다(`E-DOMAIN`,
+`… does not balance within its tolerance with these values (electric solve failed discrete power balance); …`). 시험은 다음을 검사합니다: 세
+층이 가운데 1e-2~1e-10 S/m와 1e-22 S/m에서 전류가 직렬 공식과 1e-12 안에서 맞게 실행됨; 모두 1e-12 S/m인 층(300 K 근처에서 Joule 열 약
+4e-14 W)이 실행되고 전력 수지가 JH5 기준 안에 있음(측정 3.3e-15); `joule.transient3d`로 막대가 비 1e21에서 실행됨; 단자가 닿지 않는
+1e20 S/m 상자가 두 종류에서 모두 실행되고 전류가 1e12 S/m 상자와 같음(2026-12-25까지는 거부).
 
 ## 한계
 
 - 풀이 거부는 galerkin의 문장을 galerkin이 준 그대로 인용합니다. 그 문장은 문서의 경로와 재료 대신 솔버의 인자와
   영역을 댈 수 있습니다(예: 구성 요소 배경의 재료에 대해 `electrical_conductivity['background']`).
 - 자유 온도 미지수가 10,000개를 넘는 열 단계는 [3D 정상 열](thermal_steady3d.md#한계)의 반복법으로 풀고,
-  그것이 받아들여지지 않으면 직접 풀이로 풉니다. 전기 단계는 직접 풀이를 그대로 씁니다.
+  그것이 받아들여지지 않으면 직접 풀이로 풉니다. 전기 단계는 [`preconditioner`](#큰-모델을-반복으로-풀기)를 주지 않으면
+  직접 풀이를 씁니다.
 - σ(T)는 `linear_resistivity` 모델이나 physmat 표(`"physmat:<record>"`)만, Picard나 Newton으로 받습니다. 열전도도는 상수입니다. meshloom 경로와
   구멍 둘레에서 측정 차수가 등록한 1.8보다 낮습니다(위 검증).
 - 단자 전류나 전류 밀도 입력이 없습니다. 고정 전위가 없는 외부 면은 모두 절연입니다. 고정 전위에는 다른 것과

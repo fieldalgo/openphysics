@@ -431,7 +431,6 @@ pub struct Condition {
     pub ambient_kelvin: Option<f64>,
     #[allow(dead_code)]
     pub flux: Option<f64>,
-    #[allow(dead_code)]
     pub size: Option<f64>,
     /// A `potential` condition's value (version 10 section 6).
     #[allow(dead_code)]
@@ -928,10 +927,16 @@ fn object<'a>(
     }
     Ok(map)
 }
+/// A list of at most `max` entries. One a user grows (a limit of 16 or more) that is longer says how long it is and
+/// the limit, `params` {count, limit}, as Studio's reader does; a short fixed list (a pair, a vector) is refused as a
+/// shape, without them.
 fn list<'a>(v: &'a Value, path: &str, max: usize) -> Result<&'a Vec<Value>> {
-    v.as_array()
-        .filter(|a| a.len() <= max)
-        .ok_or_else(|| schema(path))
+    let a = v.as_array().ok_or_else(|| schema(path))?;
+    if a.len() > max {
+        let refusal = schema(path);
+        return Err(if max >= 16 { refusal.with_params(json!({"count": a.len(), "limit": max})) } else { refusal });
+    }
+    Ok(a)
 }
 fn text<'a>(v: &'a Value, path: &str) -> Result<&'a str> {
     v.as_str().ok_or_else(|| schema(path))
@@ -4758,11 +4763,11 @@ fn check_sketch(c: &Value, path: &str, scale: f64) -> Result<()> {
 /// and including that one, each as JSON with its keys in order. Two documents that agree on all of
 /// that make the same state after that command. No keys (an empty list) without a cache to keep
 /// results in (`OPENPHYSICS_CAD_STEP_CACHE`), for an assembly, or for a worker built without its
-/// sources' hash. Then the key of the document's geometry (`mesh_input::geometry_key`).
-pub fn read_keyed(raw: &[u8]) -> Result<(Document, Vec<String>, Option<String>)> {
+/// sources' hash. Then the keys of the document's geometry (`mesh_input::keys`).
+pub fn read_keyed(raw: &[u8]) -> Result<(Document, Vec<String>, Option<crate::mesh_input::Keys>)> {
     let value = upgrade(raw)?;
     let keys = step_keys(&value);
-    let geometry = crate::mesh_input::geometry_key(&value);
+    let geometry = crate::mesh_input::keys(&value);
     let doc = serde_json::from_value(value).map_err(|e| {
         Error::new(
             "CAD_SCHEMA",
@@ -5157,5 +5162,30 @@ mod acceleration_tests {
         assert!(read(heat, 16).is_err());
         let path = refused_at(&format!(r#"{{{HEAD},"acceleration_m_s2":[0,0,-1]}}"#), 15);
         assert!(path.starts_with("/studies/0"), "{path}");
+    }
+}
+
+#[cfg(test)]
+mod list_limit_tests {
+    //! A list over its limit (version 16 section 7): one a user grows says its length and the limit, as Studio's
+    //! reader does; a short fixed list is refused as a shape.
+    use serde_json::json;
+
+    #[test]
+    fn a_grown_list_over_its_limit_says_its_count_and_limit() {
+        let long = json!((0..65).collect::<Vec<_>>());
+        let e = super::list(&long, "/commands/2/occurrence", 64).unwrap_err();
+        assert_eq!((e.code, e.path.as_deref()), ("CAD_SCHEMA", Some("/commands/2/occurrence")));
+        assert_eq!(e.params, Some(json!({"count": 65, "limit": 64})));
+        let at = json!((0..16).collect::<Vec<_>>());
+        assert_eq!(super::list(&at, "/studies", 16).unwrap().len(), 16);
+    }
+
+    #[test]
+    fn a_short_fixed_list_and_a_non_list_carry_no_params() {
+        let e = super::list(&json!([1, 2, 3]), "/p", 2).unwrap_err();
+        assert_eq!((e.code, e.params), ("CAD_SCHEMA", None));
+        let e = super::list(&json!({"a": 1}), "/commands", 192).unwrap_err();
+        assert_eq!((e.code, e.params), ("CAD_SCHEMA", None));
     }
 }

@@ -56,9 +56,12 @@ result.summary()["modes"]               # [{"index": 1, "frequency": {"value": .
 | `materials.<m>.mass_density` | ρ > 0, such as `"7850 kg/m^3"` |
 | `physics.<name>.supports` | `{boundary: "fixed" \| "roller"}`; this key or `prescribed_displacement` is required |
 | `physics.<name>.prescribed_displacement` | `{boundary: {"y": "0 mm", "z": "0 mm"}}`: components held at zero [one by one](#holding-single-components) |
+| `physics.<name>.accept` | `{"W-P1-LOCKING": "reason"}`: acknowledges the [warning](mechanics_elasticity3d.md#warning-of-too-few-elements-in-bending) |
 | `physics.<name>.mode_count` | required: how many of the lowest modes, a whole number from 1 to 100 |
 | `physics.<name>.element_order` | 1 (linear tetrahedra, the default) or 2 (ten-node tetrahedra, which do not lock in bending; [element order](#element-order)) |
+| `physics.<name>.connections` | [links, springs and point masses](mechanics_connections3d.md) |
 | `mesh.element_size` | required |
+| `mesh.element_type`, `physics.<name>.element_order` | `"hexahedron"` with 1 or 2: a grid of [hexahedra](mechanics_elasticity3d.md#hexahedra), far better for anything that bends. Tetrahedra take order 1 only |
 
 A material without a density is refused: "copper gives no mass density; mechanics.modes3d needs
 mass_density for every material" (`E-PROPERTY-MISSING`). A `mode_count` below 1 or above 100 is
@@ -107,7 +110,8 @@ as `E-CONTRACT` at `physics.<name>` with its own sentence ("… the eigen solve 
 ```
 
 `mechanics.modes3d`, `mechanics.harmonic3d`, `mechanics.random_vibration3d` and
-`mechanics.response_spectrum3d` take it. The components are those of the global axes, so the face need not be
+`mechanics.response_spectrum3d` take it, and so do [`mechanics.prestressed_modes3d`](mechanics_prestressed_modes3d.md) and
+[`mechanics.rotating_modes3d`](mechanics_rotating_modes3d.md#supports-by-component). The components are those of the global axes, so the face need not be
 plane. `"fixed"` is the same as all three components, and `"roller"` as the normal one: the solutions are equal
 bit for bit.
 
@@ -209,6 +213,9 @@ same six frequencies within 5.8e-14 (gate 1e-9), and the same mode subspaces:
   The peak is the factorization's, not the mode count's. Scaled linearly to the 100,000-unknown bound
   it is about 4.0 GB. The registered stop at 4 GB was not reached, but the margin is thin: a compact
   body near the bound needs a machine with more than 4 GB free.
+  Since 2026-12-24 a compact solid is factored in a nested-dissection order: a cube of 98,304 unknowns takes 86 s of
+  processor time for 12 modes instead of 258 s, and 201 s for 100 modes instead of 439 s, with a peak of 3.6 GB instead of
+  3.9 GB (the engine alone, on another machine than the table's).
 
 At `element_order: 2` (registered 2026-12-24 before the code; `tests/simcase/test_mechanics_modes3d_order_2.py`,
 `tests/simcase/test_studio_structure3d.py`):

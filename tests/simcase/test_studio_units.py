@@ -66,7 +66,8 @@ HEADLESS = {"electric.steady2d", "joule.steady2d", "joule.temperature2d", "mecha
             "thermal.buoyant2d", "thermal.transient_buoyant2d",
 "mechanics.prestressed_modes3d",
 "em.charged_particles3d", "flow.particles3d", "em.rays3d",
-"mechanics.rotating_modes3d", "mechanics.cyclic_modes3d", "mechanics.cyclic_elasticity3d",
+"mechanics.prestressed_harmonic3d",
+            "mechanics.rotating_modes3d", "mechanics.cyclic_modes3d", "mechanics.cyclic_elasticity3d",
             # the transient magnetics page checks these through /api/magnetics2d/check, outside this round trip
             "em.rotating_machine2d", "em.rotating_machine_static2d",
             # the plates-and-shells page checks these through /api/shell/check, outside this round trip
@@ -76,7 +77,7 @@ HEADLESS = {"electric.steady2d", "joule.steady2d", "joule.temperature2d", "mecha
             # periodic unit cells likewise (simcase.homogenization)
             "mechanics.homogenization2d", "mechanics.homogenization3d",
             "thermal.homogenization2d", "thermal.homogenization3d",
-            "mechanics.topology2d", "mechanics.cohesive2d",
+            "mechanics.topology2d", "mechanics.cohesive2d", "mechanics.cohesive3d", "mechanics.crack3d",
             # the thermoelectric kinds are documents for the command line and the API (simcase.thermoelectric3d)
             "thermoelectric.steady3d", "thermoelectric.transient3d",
             # the transient flow kinds are documents for the command line and the API (simcase.transient_flow)
@@ -93,6 +94,8 @@ HEADLESS = {"electric.steady2d", "joule.steady2d", "joule.temperature2d", "mecha
             "species.transport2d",
             # phase-field fracture documents are for the command line and the API (simcase.mechanics_fracture2d)
             "mechanics.phase_field_fracture2d", "mechanics.laminate_damage2d",
+            # 3D phase-field fracture documents are for the command line and the API (simcase.mechanics_fracture3d)
+            "mechanics.phase_field_fracture3d",
             # thin film documents are for the command line and the API (simcase.thin_film2d)
             "flow.thin_film2d",
             # conduction and radiation in a medium: the command line and the API (simcase.participating_radiation2d)
@@ -177,7 +180,8 @@ OPTICAL_EXAMPLES = [name for name in STUDIO_EXAMPLES
 
 def test_the_round_trip_covers_the_studio_examples():
     # every em.modes2d, em.cavity3d and heat example has a Studio validation route
-    assert len(STUDIO_EXAMPLES) == 27 and len(OPTICAL_EXAMPLES) == 16, STUDIO_EXAMPLES
+    # every em.modes2d, em.cavity3d, heat, rotating component and connected structure example has a Studio validation route
+    assert len(STUDIO_EXAMPLES) == 29 and len(OPTICAL_EXAMPLES) == 18, STUDIO_EXAMPLES
     assert {"soi_strip.json", "cavity_box.json", "thermal_regions.json",
             "transient_thermal_uniform.json"} <= set(STUDIO_EXAMPLES)
 

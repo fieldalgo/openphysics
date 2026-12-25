@@ -5,7 +5,12 @@
 The criteria with their verdicts, on fine meshes, are in docs/packages/simcase/published_problems.md. Here the documents that
 take less than a minute run as shipped, with the bounds of that page.
 """
+import json
+import os
+import subprocess
+import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -13,6 +18,21 @@ import pytest
 EXAMPLES = Path(__file__).resolve().parents[2] / "examples" / "simcase"
 NAMES = sorted(path.stem.removeprefix("published_") for path in EXAMPLES.glob("published_*.json"))
 SLOW = {"duct_startup", "pollu", "square_cylinder_shedding"}
+#: solved as a person would, by ``python -m simcase run`` in a process and a folder of its own, and judged by the files it
+#: saves (tests/_support/example_documents.py)
+BY_COMMAND = {"square_cylinder_shedding"}
+
+
+def by_command(name, problems, folder):
+    out = folder / "results"
+    env = {**os.environ, "PYTHONPATH": os.pathsep.join(filter(None, sys.path)), "PYTHONIOENCODING": "utf-8",
+           "OPENBLAS_NUM_THREADS": "1", "OMP_NUM_THREADS": "1"}
+    done = subprocess.run([sys.executable, "-m", "simcase", "run", str(EXAMPLES / f"published_{name}.json"), "-q", "-o", str(out)],
+                          cwd=folder, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=3600)
+    assert done.returncode == 0, f"exit code {done.returncode}\n{done.stdout}\n{done.stderr}"
+    summary = json.loads((out / "summary.json").read_text(encoding="utf-8"))
+    with np.load(out / "fields.npz") as saved:
+        return problems.CASES[name][0](problems.load(name), saved, SimpleNamespace(summary=lambda: summary))
 
 
 @pytest.fixture
@@ -35,8 +55,8 @@ def test_every_document_has_its_published_values(problems):
 
 
 @pytest.mark.parametrize("name", [pytest.param(name, marks=pytest.mark.slow) if name in SLOW else name for name in NAMES])
-def test_published_values(name, problems):
-    values = problems.solve(name, problems.load(name))
+def test_published_values(name, problems, tmp_path):
+    values = by_command(name, problems, tmp_path) if name in BY_COMMAND else problems.solve(name, problems.load(name))
     assert values.keys() == problems.CASES[name][1].keys()
     for key, (published, unit, bound) in problems.CASES[name][1].items():
         off, limit = problems.difference(values[key], published, bound)

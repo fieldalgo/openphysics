@@ -212,7 +212,8 @@ node need equal limits) are `E-CONTRACT` at the physics entry before the first s
 - `study.time`: at least two increasing instants, at most 20,001; each interval is one backward-Euler step. Times
   (here and in time tables) take the `time` menu, `day` (86400 s) included; the symbol `d` is refused with "write
   day".
-- Steady: the initial state, if given, is the engine's Newton guess. A steady document needs a prescribed head,
+- Steady: the initial state, if given, is the engine's Newton guess; without one the engine chooses it (where only
+  free drainage sets the level, the unit-gradient state: [the engine](../galerkin/richards.md#free-drainage-default-guess)). A steady document needs a prescribed head,
   seepage face, free drainage, atmospheric or water-level name (`E-CONTRACT` at the physics entry).
 - **Steady evaporation near its limit** (post hoc, review 6): a soil can lift only a limited flux from a water
   table, and above it the solve is refused with a sentence that the soil may not supply it. Near that limit the head at
@@ -280,8 +281,8 @@ sand with clean rain for two days and then salts it again for ten days of evapor
 - Water leaving through any name leaves at the resident concentration; an outward `inward_volumetric_flux` is a
   withdrawal, named by `I-RICHARDS-SOLUTE-WITHDRAWAL`.
 - Diagnostics: `I-RICHARDS-SOLUTE-SUBSTEPS` (a step took more than one transport substep at the Courant limit 1),
-  `W-RICHARDS-SOLUTE-DISPERSION` (the ratio of numerical to physical dispersion along the flow, or across it where the
-  concentration varies across the flow, above 0.22, with the number, the direction and the width it adds; and at the
+  `W-RICHARDS-SOLUTE-DISPERSION` (the ratio of numerical to physical dispersion along the flow where the concentration varies, or across it
+  where it varies across the flow, above 0.22, with the number, the direction and the width it adds; and at the
   species, upwind's longitudinal ratio above 0.1 where salt has built up under an evaporating surface, which may then
   be up to about 50 `r` % low:
   [the engine](../galerkin/richards_solute.md#results-and-warnings)), `W-RICHARDS-SOLUTE-RANGE` (at the species: the
@@ -588,7 +589,8 @@ names are `crest` and `slope`, tagged by `boundary_tags`.
 The engine's ([limits](../galerkin/richards.md#limits)): 2D planar, isotropic scalar `K`, no hysteresis or air entry;
 elastic storage only where `h > 0`; arithmetic-mean element `K`; monotone on non-obtuse meshes in the tested regime;
 no ponding; node-by-node seepage; backward Euler, first order in time; modified Picard can fail for a strong flux into
-dry soil, and the clay with `n = 1.09` can be refused under Newton (the engine's amendment 3). The type's own: rain is
+dry soil, and the clay with `n = 1.09` can be refused under Newton (the engine's amendment 3; since the engine's
+near-saturation step the review's clay runs complete). The type's own: rain is
 a prescribed flux under `rainfall_rate`; an outward flux is refused below −150 m (`atmospheric_boundary` is the
 switching form); no sources; a prescribed head is one value along its name (`water_level_elevation` is the water-level
 form); per metre of depth; headless. Atmospheric names: no surface storage and no run-on; rain is per horizontal area

@@ -18,7 +18,7 @@ test('needs_repair: uncertain measure, worded, with the kernel message kept besi
   assert.deepEqual(notes(row),['needs_repair:repair:needs_repair','measure_unreliable:check']);
   assert.match(row.notes[0].text,/needs repair before it can be modelled/);
  }
- assert.deepEqual(summary(R.box_vertex_off),{en:'1 solid · 1 can be imported · 1 needs repair (measure uncertain)',ko:'솔리드 1개 · 가져올 수 있음 1개 · 수리 필요(측정 불확실) 1개'});
+ assert.deepEqual(summary(R.box_vertex_off),{en:'1 solid · 0 can be imported · 1 may not import (it needs a repair not yet tried)',ko:'솔리드 1개 · 가져올 수 있음 0개 · 가져오지 못할 수 있음 1개(아직 해 보지 않은 수리가 필요함)'});
 });
 
 test('repaired: seams added and bands split keep their words, and the solid is repaired on import',()=>{
@@ -37,8 +37,8 @@ test('the file code keeps the stated-area explanation by an open sheet, and the 
  const d=D.diagnoseReply(R.nist_ctc_05_asme1_rd);
  assert.deepEqual(d.parts.NIST_CTC_05_ASME1_RD.map(n=>[n.kind,n.severity,n.code,!!n.explained]),[['stated_area','info','file',true]]);
  assert.deepEqual(d.rows.map(r=>[r.status,r.open_kind]),[['open','surface_model'],['ok',null]]);
- assert.deepEqual(summary(R.nist_ctc_05_asme1_rd),{en:'2 solids · 1 can be imported · 1 open (1 surface model) · 47 faces on one surface with a neighbour',
-  ko:'솔리드 2개 · 가져올 수 있음 1개 · 열림 1개(곡면 모델 1개) · 이웃과 같은 곡면 위의 면 47개'});
+ assert.deepEqual(summary(R.nist_ctc_05_asme1_rd),{en:'2 solids · 1 can be imported · 1 open (1 surface model) · 47 faces split a surface with a neighbour',
+  ko:'솔리드 2개 · 가져올 수 있음 1개 · 열림 1개(곡면 모델 1개) · 이웃과 한 곡면을 나눈 면 47개'});
 });
 
 test('the other codes are worded; an unknown one keeps its message',()=>{

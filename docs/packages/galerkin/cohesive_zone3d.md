@@ -46,6 +46,8 @@ result.dissipated_energy    # (S,) J
   are too stiff in the bending that drives most delaminations.
 - `cohesive_interface`: `(lower, upper)`, two exterior face tags whose triangles coincide one to one, with separate
   node numbers on each side. The normal points out of the lower body into the upper one.
+- `split_mesh_at_interface(mesh, lower_regions=, upper_regions=)` makes such a mesh from a `Mesh3D` with named regions whose layers share
+  faces, and returns it with the two tags: every node of a shared face gets a copy for the upper regions; regions of one group stay joined.
 - `cohesive_law`: a `CohesiveLaw3D`, with the fields of the 2D law.
 - `prescribed_displacement`: homogeneous supports, {(node or face tag, component): 0.0}, components 0, 1, 2.
 - `load_pattern` f and `control_pattern` c: {(node or face tag, component): weight}, dimensionless. A tag's weight is
@@ -70,7 +72,8 @@ of the interface carry no interface traction of their own; the bodies hold them.
   body and interface stiffness), then in halved substeps, then with the damage held fixed, then under dissipation control.
 - A dissipation-controlled substep counts only if its damage releases at least a tenth of the energy asked for and it does not
   pass the step's target, so the solution cannot unload to near the origin or come back from a more damaged state. If no
-  such substep is found the step ends in `CohesiveConvergenceError`, which names it.
+  such substep is found the step ends in `CohesiveConvergenceError`, which names it; its `partial` is the result of
+  the steps before it.
 - Dissipation control needs a point that softens. When the halved steps stop just below the next onset, its first iteration
   therefore lets the points nearest to their damage surface soften. When every softening point has separated, the response is elastic again and
   displacement control takes over until the next onset. Before 2026-12-23 both cases were left to a singular system of equations whose solution was rounding
@@ -78,8 +81,19 @@ of the interface carry no interface traction of their own; the bodies hold them.
 - On a mesh with fewer than two elements across the softening zone a dissipation-controlled substep can still pass over an elastic stretch between two
   onsets and end in another equilibrium. A DCB 19 mm long with 2 mm arms, elements of 2.5 mm and G_c = 300 N/m gives 36.7 N at an
   opening of 0.3 mm in 1, 2, 3, 4, 6 and 10 load steps; the state on the path carries 53.9 N. The warning about the number of elements appears: do not use such a result.
+- A state in which a part of the body is held by nothing is no solution: its position is undetermined, and any position balances with forces
+  of rounding errors. The supports, the points that can still carry at least 1e-6 of their strength and the faces in contact are what holds a part. Contact holds along the normal only: a
+  part that is cracked off completely and pressed on the other one needs supports against sliding. Newton can
+  reach such a state from far below the separation, by turning the part away; the step is then halved, as after a divergence. When the
+  separation itself is reached, the step ends in `CohesiveConvergenceError` with `separated` true. Support both parts to go on past it.
+- Dissipation control needs a point that softens. When the halved steps stop just below the next onset, its first iteration
+  therefore lets the points nearest to their damage surface soften. When every softening point has separated, the response is elastic again and
+  displacement control takes over until the next onset. Before 2026-12-23 both cases were left to a singular system of equations whose solution was rounding
+  error: on coarse meshes whether the step converged, and to which state, depended on the processor and on the step size.
 - The residual may also be accepted at four rounding units of the summed force magnitudes: after a complete separation the remaining
   force can be too small for a relative tolerance.
+- `on_step(done, count)`, when given, is called after each converged step, to show progress or to cancel. It changes no result. What it raises ends
+  the solve and reaches the caller; nothing of the solve is kept, and the inputs are as they were.
 - The dissipated energy of a substep is the mean of the integrals of (K λ²/2) dd at the mode mixity where the point's damage last grew
   and at the end of the substep.
 - A `RuntimeWarning` names the load step that moves external work minus strain and dissipated energy by more than 10 % of the

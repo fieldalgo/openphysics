@@ -192,6 +192,7 @@ const labels = new Map(Object.entries({
   "Restore recent inputs from this browser": "이 브라우저의 최근 입력 복원",
   "Panel dividers: drag or use Left/Right on wide screens. Shift for larger steps; Escape cancels a drag.": "넓은 화면에서는 경계선을 드래그하거나 좌우 방향키로 패널 너비를 조절합니다. Shift를 누르면 더 크게 이동하고 Esc로 드래그를 취소합니다.",
   "Browser copy": "브라우저 복구본",
+  "Save the project to keep the result maps: browser recovery keeps only the runs' values.": "결과 지도를 보관하려면 프로젝트를 저장하세요. 브라우저 복구본은 실행의 값만 보관합니다.",
   "Open browser copy…": "브라우저 복구본 열기…",
   "Restore browser copy…": "브라우저 복구본 복원…",
   "Open a project, session or model file (Ctrl+O)": "프로젝트, 세션 또는 모델 파일 열기 (Ctrl+O)",
@@ -1147,7 +1148,7 @@ export function countHint(p = {}) {
   const bound = Number.isFinite(p.tetrahedra) && Number.isFinite(p.volume_tetrahedra) && p.volume_tetrahedra > 0
     && p.tetrahedra >= FEATURE_BOUND * p.volume_tetrahedra && !thin;
   const held = bound
-    ? [` Small features (holes, fillets, thin walls) hold the mesh fine: at the target size alone it would have about ${n(p.volume_tetrahedra)} tetrahedra, with them about ${n(p.tetrahedra)}, so a larger mesh size changes little.`,
+    ? [` Small features (holes, fillets, thin walls) make the mesh fine: at the target size alone it would have about ${n(p.volume_tetrahedra)} tetrahedra, with them about ${n(p.tetrahedra)}, so a larger mesh size changes little.`,
       ` 작은 형상(구멍, 필렛, 얇은 벽)이 메시를 잘게 만들고 있습니다: 목표 크기만으로는 사면체가 약 ${nk(p.volume_tetrahedra)}개인데 그것들 때문에 약 ${nk(p.tetrahedra)}개가 되므로, 메시 크기를 키워도 거의 바뀌지 않습니다.`]
     : null;
   const tol = Number.isFinite(p.curve_tolerance_mm) && p.curve_tolerance_mm > 0 ? p.curve_tolerance_mm : null;
@@ -1169,27 +1170,71 @@ export function cadMeshCount(r = {}) {
     `${mm(r.h_mm)} mm${ok(r.curve_tolerance_mm) ? `, 곡선 허용오차 ${mm(r.curve_tolerance_mm)} mm` : ''}에서: `] : ['', ''];
   const margin = ok(r.margin) ? r.margin : 1;
   const hint = countHint(r);
-  if (r.whole === false || r.estimate > r.limit) {
+  // version 16 section 24: a heat or electric run is refused before meshing only past estimate_limit; between the
+  // limit and it, the part is meshed to see. A run with a structure keeps structure_limit, named after the run's line
+  const before = ok(r.estimate_limit) && r.estimate_limit > r.limit ? r.estimate_limit : r.limit;
+  const line = countLine(r, at, n, nk, mm, margin, hint, before);
+  const structure = structureLine(r, n, nk, mm, margin);
+  return {...line, ...structure.keys, en: `${line.en}${structure.en}`, ko: `${line.ko}${structure.ko}`};
+}
+
+/** The count's own line (cadMeshCount), against the heat and electric runs' limit and, before meshing, ``before``. */
+function countLine(r, at, n, nk, mm, margin, hint, before) {
+  const ok = x => Number.isFinite(x) && x > 0;
+  const next = ok(r.suggested_h_mm) && ok(r.suggested_estimate)
+    ? [` Try ${mm(r.suggested_h_mm)} mm: counted about ${n(r.suggested_estimate)} tetrahedra there, within the limit even at the safety factor ${mm(margin)}.`,
+      ` ${mm(r.suggested_h_mm)} mm로 해 보세요: 그 크기에서 사면체를 약 ${nk(r.suggested_estimate)}개로 세며, 안전 배수 ${mm(margin)}을 곱해도 한도 안입니다.`]
+    : hint.tolerance ? [`${hint.held[0]}${hint.tolerance[0]}`, `${hint.held[1]}${hint.tolerance[1]}`] : ['', ''];
+  const suggest = ok(r.suggested_h_mm) && ok(r.suggested_estimate) ? {suggest: r.suggested_h_mm} : {};
+  if (before > r.limit && r.whole !== false && r.estimate > r.limit && r.estimate <= before)
+    return {verdict: 'over', ...suggest,
+      en: `${at[0]}counted about ${n(r.estimate)} tetrahedra, over the limit of ${n(r.limit)}. The count is a guess, so the part is still meshed to see; a mesh over ${n(r.limit)} is then refused, after the meshing time.${next[0]}`,
+      ko: `${at[1]}사면체를 약 ${nk(r.estimate)}개로 세어 한도 ${nk(r.limit)}개를 넘습니다. 셈은 어림이므로 그래도 메시를 만들어 보며, 메시가 ${nk(r.limit)}개를 넘으면 메시 생성 시간이 지난 뒤 거부됩니다.${next[1]}`};
+  if (r.whole === false || r.estimate > before) {
     // version 16 section 21.4: a larger size counted within the limit at the margin, else the curve tolerance where
-    // curved surfaces set the count
-    const size = ok(r.suggested_h_mm) && ok(r.suggested_estimate) ? r.suggested_h_mm : null;
-    const next = size !== null
-      ? [` Try ${mm(size)} mm: counted about ${n(r.suggested_estimate)} tetrahedra there, within the limit even at the safety factor ${mm(margin)}.`,
-        ` ${mm(size)} mm로 해 보세요: 그 크기에서 사면체를 약 ${nk(r.suggested_estimate)}개로 세며, 안전 배수 ${mm(margin)}을 곱해도 한도 안입니다.`]
-      : hint.tolerance ? [`${hint.held[0]}${hint.tolerance[0]}`, `${hint.held[1]}${hint.tolerance[1]}`] : ['', ''];
-    return {verdict: 'refused', ...(size !== null ? {suggest: size} : {}),
-      en: `${at[0]}counted ${r.whole === false ? 'at least' : 'about'} ${n(r.estimate)} tetrahedra, over the limit of ${n(r.limit)}. The mesh would be refused.${next[0]}`,
-      ko: `${at[1]}사면체를 ${r.whole === false ? '적어도' : '약'} ${nk(r.estimate)}개로 세어 한도 ${nk(r.limit)}개를 넘습니다. 메시는 거부됩니다.${next[1]}`};
+    // curved surfaces set the count; section 24: past estimate_limit, which is then what was passed
+    const passed = before > r.limit
+      ? [`over the ${n(before)} a count may reach before meshing (the mesh itself may have ${n(r.limit)})`,
+        `메시 전에 셈이 닿을 수 있는 ${nk(before)}개를 넘습니다(메시 자체의 한도는 ${nk(r.limit)}개)`]
+      : [`over the limit of ${n(r.limit)}`, `한도 ${nk(r.limit)}개를 넘습니다`];
+    return {verdict: 'refused', ...suggest,
+      en: `${at[0]}counted ${r.whole === false ? 'at least' : 'about'} ${n(r.estimate)} tetrahedra, ${passed[0]}. The mesh would be refused.${next[0]}`,
+      ko: `${at[1]}사면체를 ${r.whole === false ? '적어도' : '약'} ${nk(r.estimate)}개로 세어 ${passed[1]}. 메시는 거부됩니다.${next[1]}`};
   }
   const most = Math.ceil(r.estimate * margin);
   if (most <= r.limit)
     return {verdict: 'fits', en: `${at[0]}counted about ${n(r.estimate)} tetrahedra, limit ${n(r.limit)}. Expected to fit the element limit: even ${mm(margin)} times the count, the safety factor used here, is within it. Meshing time, mesh quality and the run's memory are checked when it runs.`,
-      ko: `${at[1]}사면체를 약 ${nk(r.estimate)}개로 셉니다, 한도 ${nk(r.limit)}개. 요소 한도 안에 들 것으로 봅니다: 센 수에 안전 배수 ${mm(margin)}을 곱해도 한도 안입니다. 메시 생성 시간, 메시 품질, 실행의 메모리는 실행할 때 검사합니다.`};
+      ko: `${at[1]}사면체를 약 ${nk(r.estimate)}개로 셉니다(한도 ${nk(r.limit)}개). 요소 한도 안에 들 것으로 봅니다: 센 수에 안전 배수 ${mm(margin)}을 곱해도 한도 안입니다. 메시 생성 시간, 메시 품질, 실행의 메모리는 실행할 때 검사합니다.`};
   // version 16 section 21.4: what lowers the count, by section 21's rule, and that meshing tells
   const lower = hint.tolerance ? [hint.tolerance[0], hint.tolerance[1]]
     : Number.isFinite(r.tetrahedra) && Number.isFinite(r.volume_tetrahedra) ? [' A larger mesh size lowers the count.', ' 메시 크기를 키우면 셈이 줄어듭니다.'] : ['', ''];
   return {verdict: 'maybe', en: `${at[0]}counted about ${n(r.estimate)} tetrahedra, limit ${n(r.limit)}. The mesh may still exceed the element limit: with the safety factor ${mm(margin)} the count is about ${n(most)}, over the limit.${lower[0]} Generating the mesh tells for sure.`,
-    ko: `${at[1]}사면체를 약 ${nk(r.estimate)}개로 셉니다, 한도 ${nk(r.limit)}개. 메시가 요소 한도를 넘을 수 있습니다: 안전 배수 ${mm(margin)}을 곱하면 약 ${nk(most)}개로 한도를 넘습니다.${lower[1]} 메시를 만들어 보면 확실히 알 수 있습니다.`};
+    ko: `${at[1]}사면체를 약 ${nk(r.estimate)}개로 셉니다(한도 ${nk(r.limit)}개). 메시가 요소 한도를 넘을 수 있습니다: 안전 배수 ${mm(margin)}을 곱하면 약 ${nk(most)}개로 한도를 넘습니다.${lower[1]} 메시를 만들어 보면 확실히 알 수 있습니다.`};
+}
+
+/**
+ * Version 16 sections 21.4 and 24: what the count means for a run with a structure, whose limit (structure_limit) is
+ * under the count's own, or nothing where the count times the margin is within it. A size for such a run is the
+ * reply's suggested_structure_h_mm, or its suggested_h_mm where that one's count is within structure_limit at the
+ * margin too (the server then gives it once). {en, ko, keys: {suggestStructure}}.
+ */
+function structureLine(r, n, nk, mm, margin) {
+  const ok = x => Number.isFinite(x) && x > 0, none = {en: '', ko: '', keys: {}};
+  const limit = r.structure_limit;
+  if (!ok(limit) || !(limit < r.limit) || (r.whole !== false && r.estimate * margin <= limit)) return none;
+  const own = ok(r.suggested_structure_h_mm) && ok(r.suggested_structure_estimate)
+    ? [r.suggested_structure_h_mm, r.suggested_structure_estimate] : null;
+  const shared = !own && ok(r.suggested_h_mm) && ok(r.suggested_estimate) && r.suggested_estimate * margin <= limit;
+  const head = r.whole === false || r.estimate > limit
+    ? [` A run with a structure takes at most ${n(limit)} tetrahedra and would be refused at this size.`,
+      ` 구조가 든 실행은 사면체를 ${nk(limit)}개까지만 받으므로 이 크기에서는 거부됩니다.`]
+    : [` A run with a structure takes at most ${n(limit)} tetrahedra: with the safety factor its mesh may exceed that.`,
+      ` 구조가 든 실행은 사면체를 ${nk(limit)}개까지만 받으며, 안전 배수를 곱하면 메시가 그 수를 넘을 수 있습니다.`];
+  const tail = own
+    ? [` For one, try ${mm(own[0])} mm: counted about ${n(own[1])} tetrahedra there, within ${n(limit)} even at the safety factor ${mm(margin)}.`,
+      ` 그런 실행에는 ${mm(own[0])} mm로 해 보세요: 그 크기에서 사면체를 약 ${nk(own[1])}개로 세며, 안전 배수 ${mm(margin)}을 곱해도 ${nk(limit)}개 안입니다.`]
+    : shared ? [` ${mm(r.suggested_h_mm)} mm serves such a run too.`, ` ${mm(r.suggested_h_mm)} mm는 그런 실행에도 맞습니다.`] : ['', ''];
+  return {en: `${head[0]}${tail[0]}`, ko: `${head[1]}${tail[1]}`, keys: own ? {suggestStructure: own[0]} : {}};
 }
 
 /**
@@ -1203,6 +1248,86 @@ export function cadSummaryName(name) {
   if (parts.length === 3 && parts[0] === 'bodies' && parts[2] === 'max_von_mises_without_flat_pa')
     return {en: `${parts[1]}: largest von Mises without nearly flat elements`, ko: `${parts[1]}: ${what[1]}`};
   return null;
+}
+
+/** The first enclosure of a document (stage 8: a block around the parts), {id, body}, or null. */
+function enclosureIn(doc) {
+  const c = (doc?.commands ?? []).find(x => x?.op === 'enclosure');
+  return c ? {id: String(c.id), body: String(c.body ?? '')} : null;
+}
+/** Why a model with an enclosure runs out of the worker's time, and what to do now, [en, ko]. */
+const BLOCK_TIME = e => [`The model rebuilt in time before ${e.id} (the block around the parts${e.body ? `, ${e.body}` : ''}) was added: cutting the parts out of that block at every rebuild is what takes the time, not the file. For now, delete ${e.id} to go on without the block, or use a simpler part (fewer faces).`,
+  `${e.id}(부품을 둘러싼 블록${e.body ? `, ${e.body}` : ''})을(를) 더하기 전에는 모델이 제때 다시 만들어졌습니다. 다시 만들 때마다 그 블록에서 부품을 잘라 내는 일이 시간을 쓰며, 파일 탓이 아닙니다. 지금은 ${e.id}을(를) 지워 블록 없이 진행하거나, 면이 더 적은 단순한 부품을 쓰세요.`];
+
+/**
+ * A refused edit's words with the edit named first (the walk of batch 13: a value typed into a form whose edit was
+ * refused must not be lost without a word), {en, ko}; the refusal's own words when there is no label.
+ */
+export function refusedEditText(label, text) {
+  if (!label?.en || !text) return text;
+  return {en: `Not done: ${label.en}. ${text.en}`, ko: `하지 않음: ${label.ko ?? label.en}. ${text.ko ?? text.en}`};
+}
+
+/** What a capped list of a document holds, by its path, in a sentence's words: [en, ko] (the walk of batch 13). */
+const LIST_WORDS = [
+  [/^\/conditions$/, 'A model takes at most %L conditions', '한 모델에는 조건이 %L개까지 들어갑니다'],
+  [/^\/conditions\/\d+\/faces$/, 'A condition takes at most %L faces', '조건 하나에는 면이 %L개까지 들어갑니다'],
+  [/^\/commands\/\d+\/edges$/, 'A fillet or chamfer takes at most %L edges', '필렛이나 모따기 하나에는 모서리가 %L개까지 들어갑니다'],
+  [/^\/commands\/\d+\/faces$/, 'A face edit or draft takes at most %L faces', '면 편집이나 구배 하나에는 면이 %L개까지 들어갑니다'],
+  [/^\/commands\/\d+\/open$/, 'A shell takes at most %L open faces', '셸 하나에는 열린 면이 %L개까지 들어갑니다'],
+  [/^\/commands\/\d+\/features$/, 'A pattern takes at most %L features', '패턴 하나에는 형상이 %L개까지 들어갑니다'],
+  [/^\/commands\/\d+\/sections$/, 'A loft takes at most %L sections', '로프트 하나에는 단면이 %L개까지 들어갑니다'],
+  [/^\/interfaces$/, 'A model takes at most %L touching-body settings', '한 모델에는 맞닿은 바디 설정이 %L개까지 들어갑니다'],
+  [/^\/materials$/, 'A model takes at most %L materials', '한 모델에는 재료가 %L개까지 들어갑니다'],
+  [/^\/bodies$/, 'A model takes at most %L body settings', '한 모델에는 바디 설정이 %L개까지 들어갑니다'],
+  [/^\/commands$/, 'A model takes at most %L features', '한 모델에는 형상이 %L개까지 들어갑니다'],
+  [/^\/studies$/, 'A model takes at most %L studies', '한 모델에는 스터디가 %L개까지 들어갑니다'],
+  [/^\/workplanes$/, 'A model takes at most %L workplanes', '한 모델에는 작업 평면이 %L개까지 들어갑니다'],
+];
+/** The condition kinds whose value is a total over their faces: two of them joined would carry one total, not two. */
+export const TOTAL_CONDITION_KINDS = Object.freeze(['force']);
+/**
+ * Conditions of `doc` with the same kind and values, which could be one condition: [{ids, kind}], at most three groups.
+ * A kind given as a total over its faces (TOTAL_CONDITION_KINDS) is never offered: two forces of 100 N joined would be
+ * 100 N in all.
+ */
+export function joinableConditions(doc, faceLimit = 128) {
+  const groups = new Map();
+  for (const c of doc?.conditions ?? []) {
+    if (TOTAL_CONDITION_KINDS.includes(c.kind)) continue;
+    const {id, faces, unresolved, ...rest} = c;
+    const key = JSON.stringify(Object.keys(rest).sort().map(k => [k, rest[k]]));
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(c);
+  }
+  return [...groups.values()].filter(g => g.length > 1 && g.reduce((n, c) => n + (c.faces?.length ?? 0), 0) <= faceLimit)
+    .slice(0, 3).map(g => ({ids: g.map(c => c.id), kind: g[0].kind}));
+}
+/** The words of a list over its limit: the count, the limit and, for the conditions, those that could be joined. */
+export function listLimitWords(path, count, limit, doc = null) {
+  const row = LIST_WORDS.find(([re]) => re.test(path ?? ''));
+  const head = row ? [row[1], row[2]].map(t => t.replace('%L', String(limit))) : [`This list takes at most ${limit} entries`, `이 목록에는 항목이 ${limit}개까지 들어갑니다`];
+  let en = `${head[0]}; this change would make ${count}.`, ko = `${head[1]}. 이 변경으로 ${count}개가 됩니다.`;
+  // the walk of batch 13, tried on three NIST parts: two fillets split anyhow were refused where the second met edges the
+  // first had changed, two that kept the edges meeting at a corner together replayed; with many rounds meeting, even a
+  // split can be refused or take past the rebuild's time, so the words promise nothing
+  if (/^\/commands\/\d+\/edges$/.test(path ?? '')) {
+    en += ` Split them into fillets of up to ${limit} edges, keeping edges that meet at a corner in the same fillet: a later fillet meets the edges an earlier one changed and can be refused there. Where many rounds meet, a split can still be refused or take too long; rounding such a part in its own CAD program before export may be the surer way.`;
+    ko += ` 모서리 ${limit}개 이하의 필렛 여러 개로 나누되, 한 꼭짓점에서 만나는 모서리는 같은 필렛에 넣으세요. 뒤의 필렛은 앞의 필렛이 바꾼 모서리를 만나 그곳에서 거부될 수 있습니다. 라운드가 많이 만나는 곳에서는 나눠도 거부되거나 너무 오래 걸릴 수 있으니, 그런 부품은 원래 CAD 프로그램에서 라운드를 넣고 내보내는 편이 확실할 수 있습니다.`;
+  }
+  if (/^\/conditions$/.test(path ?? '')) {
+    const join = joinableConditions(doc);
+    if (join.length) {
+      const kw = k => CONDITION_KINDS[k] ?? ELECTRIC_KINDS[k] ?? STRUCTURAL_KINDS[k] ?? [k, k];
+      const list = join.map(g => `${g.ids.join(', ')} (${kw(g.kind)[0]})`).join('; '), listKo = join.map(g => `${g.ids.join(', ')}(${kw(g.kind)[1]})`).join('; ');
+      en += ` These have the same kind and values and could each be one condition: ${list}. For each group, delete all but one of its conditions, then select all the group's faces and apply the same values again.`;
+      ko += ` 다음은 종류와 값이 같아 묶음마다 조건 하나로 합칠 수 있습니다: ${listKo}. 묶음마다 조건 하나만 남기고 지운 뒤, 그 묶음의 면을 모두 골라 같은 값으로 다시 적용하세요.`;
+    } else {
+      en += ' Delete a condition that is not needed, or give faces with the same kind and values one condition; not forces: a force is the total over its faces, so two joined would carry one total.';
+      ko += ' 필요 없는 조건을 지우거나, 종류와 값이 같은 면들을 조건 하나로 주세요. 힘은 예외입니다: 힘은 그 면들 전체에 걸리는 합이라 둘을 합치면 합이 하나만 걸립니다.';
+    }
+  }
+  return [en, ko];
 }
 
 export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {kept: keptModel = true, during = null, h_mm = null} = {}) {
@@ -1323,6 +1448,20 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {k
       // stage 7c section 1.4: a replacement refused because its imports would read other solids
       if (p.import && ['item', 'renumbered'].includes(p.reason))
         return pair(`This STEP file cannot replace the old one: ${en}.`, `이 STEP 파일로 이전 파일을 바꿀 수 없습니다: ${ko}.`, false);
+      // the walk of batch 13: a solid the kernel's check fails and the import's repair does not mend names its file, not
+      // the feature or the checker; an IGES file is sent to STEP, which usually says more about how the faces join
+      if (p.reason === 'invalid') {
+        const n = /^\/commands\/(\d+)$/.exec(path ?? ''), c = n ? doc?.commands?.[Number(n[1])] : null;
+        const file = c?.op === 'import' ? (doc?.files ?? []).find(f => f.id === c.file)?.name : null;
+        const iges = /\.(igs|iges)$/i.test(file ?? '');
+        const head = file ? [`The solid in ${file} cannot be imported`, `${file}의 솔리드를 가져올 수 없습니다`] : ['The solid cannot be imported', '솔리드를 가져올 수 없습니다'];
+        return pair(`${head[0]}: it fails the CAD kernel's check, and the import's own repair (closing gaps up to 0.001 mm) does not fix it. ${iges
+          ? 'Save the part as STEP from its CAD program and import that: a STEP file usually says more about how the faces join.'
+          : 'Export it again from its CAD program, for example as a single solid.'}`,
+          `${head[1]}. CAD 커널의 검사를 통과하지 못하고, 가져오기의 복구(0.001 mm까지의 틈 메우기)로도 고쳐지지 않습니다. ${iges
+          ? '원래 CAD 프로그램에서 부품을 STEP으로 저장해 그 파일을 가져오세요. STEP 파일은 대개 면이 어떻게 이어지는지를 더 자세히 담습니다.'
+          : '원래 CAD 프로그램에서 다시 내보내 보세요. 예를 들어 솔리드 하나로 내보내세요.'}`);
+      }
       // a file that cannot be added may be STEP, IGES or neither (cad_document_v16.md section 3)
       return pair(`${adding ? 'This file cannot be added' : `The import cannot be made${where[0]}`}: ${en}.`,
         `${adding ? '이 파일을 더할 수 없습니다' : `가져오기를 할 수 없습니다${where[1]}`}: ${ko}.`, !adding);
@@ -1559,7 +1698,15 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {k
         return pair(`The model cannot be shown: the CAD kernel draws no part of${f}. A surface that meets its own axis, such as a torus whose tube touches the axis, can do this; for example, move the profile off the axis.`,
           `모델을 표시할 수 없습니다: CAD 커널이 ${p.face ? `면 ${p.face}` : '어느 면'}을(를) 전혀 그리지 못합니다. 자기 축에 닿는 곡면(관이 축에 닿는 토러스 등)에서 이런 일이 생깁니다. 예를 들어 프로파일을 축에서 떼어 놓으세요.`);
       }
+      // stage 13: the worker's own stop while dividing the surfaces, with the shape worked out and kept for the next
+      // request; asking again skips that part and so has more time, which may still not be enough
+      if (p.reason === 'timeout' && p.during === 'sampling' && p.model_kept === true)
+        return pair('The time ran out while the surfaces were being divided for meshing. The shape itself is done and kept, so trying again has more time for the surfaces. If it stops again, use a larger mesh size or curve tolerance. The model is unchanged.',
+          '메시를 위해 곡면을 나누는 동안 시간이 다 되었습니다. 형상 자체는 완성되어 보관되었으므로, 다시 시도하면 곡면에 쓸 시간이 더 있습니다. 다시 멈추면 메시 크기나 곡선 허용오차를 키우세요. 모델은 바뀌지 않았습니다.', false);
       // the limits of version 7 section 10
+      if (p.reason === 'timeout' && during === 'mesh' && enclosureIn(doc))
+        return pair(`The CAD worker did not answer in time while preparing the faces for meshing (it may take 60 s plus 3 s per MiB of file text), so meshing was stopped. ${BLOCK_TIME(enclosureIn(doc))[0]} The model is unchanged.`,
+          `CAD 작업기가 메시를 위해 면을 준비하는 동안 제때 답하지 않아(60 s에 파일 텍스트 MiB당 3 s까지) 메시 생성을 멈췄습니다. ${BLOCK_TIME(enclosureIn(doc))[1]} 모델은 바뀌지 않았습니다.`, false);
       if (p.reason === 'timeout' && during === 'mesh')
         return pair('The CAD worker did not answer in time while preparing the faces for meshing (it may take 60 s plus 3 s per MiB of file text), so meshing was stopped. The model has too many or too complex faces to prepare in that time; a larger mesh size does not always help. Export a simpler version of the part from its CAD program (fewer faces). The model is unchanged.',
           'CAD 작업기가 메시를 위해 면을 준비하는 동안 제때 답하지 않아(60 s에 파일 텍스트 MiB당 3 s까지) 메시 생성을 멈췄습니다. 그 시간 안에 준비하기에는 면이 너무 많거나 복잡합니다. 메시 크기를 키워도 늘 도움이 되지는 않습니다. 원래 CAD 프로그램에서 면이 더 적은 단순한 부품으로 내보내세요. 모델은 바뀌지 않았습니다.', false);
@@ -1570,6 +1717,10 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {k
           `파일 읽기가 CAD 작업기의 한도(${s} s: 60 s에 파일 텍스트 MiB당 3 s)를 넘어 멈췄습니다. 원래 CAD 프로그램에서 면이 더 적은 단순한 부품으로 내보내거나, 솔리드를 파일 여러 개로 나눠 내보낸 뒤 하나씩 가져오세요. 아무것도 가져오지 않았습니다.`, false);
         if (p.kind === 'export') return pair(`Writing the STEP file took longer than the CAD worker's limit for this model (${s} s: 60 s plus 3 s per MiB of file text), so it was stopped. No file was written; the model is unchanged.`,
           `STEP 파일 쓰기가 이 모델에 대한 CAD 작업기의 한도(${s} s: 60 s에 파일 텍스트 MiB당 3 s)를 넘어 멈췄습니다. 파일을 쓰지 않았고 모델은 바뀌지 않았습니다.`, false);
+        // the walk of batch 13: with an enclosure, cutting the parts out of the block is what takes the time, not the file
+        const block = enclosureIn(doc);
+        if (p.kind === 'replay' && block) return pair(`The CAD worker did not finish rebuilding the model within its limit for this model (${s} s: 60 s plus 3 s per MiB of file text), so the request was stopped. ${BLOCK_TIME(block)[0]} The model is unchanged.`,
+          `CAD 작업기가 이 모델에 대한 한도(${s} s: 60 s에 파일 텍스트 MiB당 3 s) 안에 모델을 다시 만들지 못해 요청을 멈췄습니다. ${BLOCK_TIME(block)[1]} 모델은 바뀌지 않았습니다.`, false);
         if (p.kind === 'replay') return pair(`The CAD worker did not finish rebuilding the model within its limit for this model (${s} s: 60 s plus 3 s per MiB of file text), so the request was stopped. A large imported file or a dense solid takes long: import a simpler version of the part (fewer faces), or its solids from separate files. The model is unchanged.`,
           `CAD 작업기가 이 모델에 대한 한도(${s} s: 60 s에 파일 텍스트 MiB당 3 s) 안에 모델을 다시 만들지 못해 요청을 멈췄습니다. 큰 가져온 파일이나 촘촘한 솔리드는 오래 걸립니다. 면이 더 적은 단순한 부품을 가져오거나, 솔리드를 파일 여러 개로 나눠 가져오세요. 모델은 바뀌지 않았습니다.`, false);
       }
@@ -1606,6 +1757,14 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {k
       if (p.reason === 'triangles') {
         const n = x => Number(x).toLocaleString('en-US', {maximumFractionDigits: 0}), nk = x => Number(x).toLocaleString('ko-KR', {maximumFractionDigits: 0});
         const has = Number.isFinite(p.triangles) && Number.isFinite(p.limit);
+        // version 16 section 23: refused before any sampling, from the areas and edges of the faces of mesh_size
+        // conditions too small for them; N is the least those faces need, and only those conditions' sizes lower it
+        const named = Array.isArray(p.conditions) ? p.conditions.filter(c => typeof c === 'string' && c) : [];
+        if (named.length) {
+          const one = named.length === 1, list = named.join(', ');
+          return pair(`Mesh size condition${one ? '' : 's'} ${list} ${one ? 'is' : 'are'} too small for ${one ? 'its' : 'their'} curved faces: they would need at least ${has ? `${n(p.triangles)} triangles, over the CAD worker's limit of ${n(p.limit)}` : 'more triangles than the CAD worker samples'}. Make ${one ? "that condition's size" : "those conditions' sizes"} larger; the run's mesh size and curve tolerance do not change it. The model itself is valid; you can keep editing and saving it.`,
+            `메시 크기 조건 ${list}이(가) 곡면에 비해 너무 작습니다: 그 면에 삼각형이 ${has ? `적어도 ${nk(p.triangles)}개 필요해 CAD 작업기의 한도 ${nk(p.limit)}개를 넘습니다` : 'CAD 작업기가 나누는 것보다 많이 필요합니다'}. ${one ? '그 조건의' : '그 조건들의'} 크기를 키우세요. 실행의 메시 크기와 곡선 허용오차로는 바뀌지 않습니다. 모델 자체는 유효하므로 계속 편집하고 저장할 수 있습니다.`, false);
+        }
         return pair(`The model's surfaces need more triangles than the CAD worker samples${has ? `: at least ${n(p.triangles)} at this size, over its limit of ${n(p.limit)} (the sampling stops once it passes the limit)` : ''}. Use a larger size or a larger curve tolerance. The model itself is valid; you can keep editing and saving it.`,
           `모델의 표면에 CAD 작업기가 나누는 것보다 많은 삼각형이 필요합니다${has ? `: 이 크기에서 적어도 ${nk(p.triangles)}개로 한도 ${nk(p.limit)}개를 넘습니다(한도를 넘으면 더 나누지 않습니다)` : ''}. 크기나 곡선 허용오차를 키우세요. 모델 자체는 유효하므로 계속 편집하고 저장할 수 있습니다.`, false);
       }
@@ -1658,6 +1817,13 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {k
       // walls set the count, which a larger size does lower (a flat plate), so that sentence is not said
       const {held, tolerance} = countHint(p);
       const clean = [' Or remove small features (Clean-up and regions › Remove small features).', ' 아니면 작은 형상을 지우세요(정리와 영역 › 작은 형상 지우기).'];
+      // version 16 section 24: a mesh, made or kept, over the limit of a run with a structure; it stays kept for heat
+      // and electric runs, which take more
+      if (p.reason === 'structure_elements') {
+        const t = Number.isFinite(p.tetrahedra) && Number.isFinite(p.limit);
+        return pair(`The mesh has ${t ? `${n(p.tetrahedra)} tetrahedra, more than the ${n(p.limit)}` : 'more tetrahedra than'} a run with a structure takes. Use a larger mesh size for this study. The mesh is kept: heat and electric runs at these settings can still use it.`,
+          `메시의 사면체가 ${t ? `${nk(p.tetrahedra)}개로, 구조가 든 실행이 받는 ${nk(p.limit)}개를 넘습니다` : '구조가 든 실행이 받는 수를 넘습니다'}. 이 스터디에는 메시 크기를 키우세요. 메시는 보관되므로 같은 설정의 열·전기 실행은 그대로 쓸 수 있습니다.`, false);
+      }
       // version 16 section 15.6: at element_order 2, the estimated displacement unknowns before meshing
       if (p.reason === 'unknowns')
         return held
@@ -1691,6 +1857,10 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {k
         : p.whole === false
           ? [` (at least ${n(p.estimate)} tetrahedra counted, limit ${n(p.limit)}; the count stops once it passes the limit)`,
             `(사면체를 적어도 ${nk(p.estimate)}개로 셈, 한도 ${nk(p.limit)}개; 한도를 넘으면 더 세지 않습니다)`]
+        : Number.isFinite(p.estimate_limit) && p.estimate_limit > p.limit
+          // version 16 section 24: a heat or electric run is meshed past its limit, to see, up to estimate_limit
+          ? [` (about ${n(p.estimate)} tetrahedra counted, over the ${n(p.estimate_limit)} a count may reach before meshing; the mesh itself may have ${n(p.limit)})`,
+            `(사면체를 약 ${nk(p.estimate)}개로 세어 메시 전에 셈이 닿을 수 있는 ${nk(p.estimate_limit)}개를 넘습니다. 메시 자체의 한도는 ${nk(p.limit)}개)`]
           : [` (about ${n(p.estimate)} tetrahedra, limit ${n(p.limit)})`, `(사면체 약 ${nk(p.estimate)}개, 한도 ${nk(p.limit)}개)`];
       const exceed = p.after_meshing === true ? ['The mesh exceeded the element limit', '메시가 요소 한도를 넘었습니다'] : ['The mesh would exceed the element limit', '메시가 요소 한도를 넘습니다'];
       if (held && tolerance)
@@ -2120,6 +2290,11 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {k
           `${at?.ko ?? '열-구조 스터디'}의 열 스터디는 과도 열이나 줄 발열 스터디여야 합니다.`);
       if (/^\/conditions\/\d+$/.test(path ?? '') && doc?.conditions?.[Number(path.split('/')[2])]?.kind === 'displacement')
         return pair(`A prescribed displacement needs at least one of its x, y and z components${where[0]}.`, `변위 지정에는 x, y, z 성분이 하나 이상 있어야 합니다${where[1]}.`);
+      // the walk of batch 13: a list over its limit (the reader gives its length and the limit) says both
+      if (Number.isFinite(p.count) && Number.isFinite(p.limit) && p.count > p.limit) {
+        const [en, ko] = listLimitWords(path, p.count, p.limit, doc);
+        return pair(en, ko);
+      }
       return pair(`The CAD document has an unknown, missing or wrongly typed entry${where[0]}.`, `CAD 문서에 모르는 항목, 빠진 항목 또는 형식이 틀린 항목이 있습니다${where[1]}.`);
     case 'CAD_SIZE': {
       // version 7 section 10; version 16 section 4.2.4: an assembly built from a file, refused before any part is read

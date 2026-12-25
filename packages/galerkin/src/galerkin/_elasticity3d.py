@@ -17,6 +17,7 @@ from . import _anisotropic3d, _spd_solve
 from ._bond_resultant3d import bond_sides
 from ._elastic_interface3d import ElasticInterface, interface_geometry
 from ._elastic_patch3d import ElasticPatches
+from ._elimination import DEFINITE_COUPLINGS, of_components
 from ._solid_section_field3d import SectionField, SectionSpace
 from ._public import refuse_text
 from ._rigid_parts import rank_by_parts
@@ -137,6 +138,12 @@ def _free_block(matrix, free):
     return out
 
 
+def _definite_factor(operator, dissected):
+    """The factor of a definite block by its ``_elimination.Elimination``, or that of ``factor_operator`` when it gives none."""
+    lu = dissected(_scipy_splu, operator)
+    return factor_operator(operator) if lu is None else _note(lu)
+
+
 def preconditioner_option(value):
     """``value`` if it is ``"diagonal"``, ``"amg"`` or ``"diagonal_then_amg"`` (PyAMG present for the last two), else
     ValueError, or AMGUnavailableError for those two without PyAMG."""
@@ -146,6 +153,15 @@ def preconditioner_option(value):
         from . import _amg
         _amg.require(f'preconditioner="{value}"')
     return value
+
+
+def pause_option(value):
+    """``_spd_solve.Pause`` of ``first_pause`` ``(iterations, decide)``, or None; ValueError or TypeError otherwise."""
+    if value is None:
+        return None
+    if not (isinstance(value, tuple) and len(value) == 2):
+        raise TypeError("first_pause is (iterations, decide)")
+    return _spd_solve.Pause(*value)
 
 
 def _amg_builder(mesh, reduced, held, groups):
@@ -184,7 +200,7 @@ _NO_FALLBACK = ("the elastic system of {unknowns:,} unknowns was not solved: {wh
                 "so nothing was factored")
 
 
-def _refuse_factor(unknowns, stopped=None):
+def refuse_factor(unknowns, stopped=None):
     """What stands in for the factorization when ``direct_fallback`` is off: the refusal, raised where the
     factorization would have been built (``RepeatedSolve`` then raises it at every later solve). ``stopped``
     (``RepeatedSolve.stopped``: the time budget of ``elasticity3d.iteration_time_limit`` ended the iteration) is said in the words
@@ -273,10 +289,10 @@ def rigid_bodies(mesh, merged=None):
     linear tetrahedra and for straight-sided ten-node tetrahedra, whose stiffness is integrated
     exactly, with positive volumes and moduli.
     """
-    return _rigid_parts(mesh, merged)[0]
+    return rigid_parts(mesh, merged)[0]
 
 
-def _rigid_parts(mesh, merged=None):
+def rigid_parts(mesh, merged=None):
     """``rigid_bodies`` and the part of each element, numbered from 0."""
     tets = np.asarray(mesh.tets)
     corners = tets[:, :4]
@@ -329,7 +345,7 @@ def _modes(points, axes):
 
 
 def check_parts_held(mesh, fixed, merged, labels, body_of):
-    """Refuse a supported component of several rigid parts (``_rigid_parts``) whose parts can still move.
+    """Refuse a supported component of several rigid parts (``rigid_parts``) whose parts can still move.
 
     The only displacements without strain energy are one rigid motion per part, equal where parts share a
     node (tied nodes counted as one, ``merged``) and zero on the prescribed components: six unknowns per
@@ -351,7 +367,7 @@ def check_parts_held(mesh, fixed, merged, labels, body_of):
 def free_part_motions(mesh, fixed):
     """(3 N, F) orthonormal displacements without strain energy that the supports leave to parts of the mesh that meet
     the rest only along a line or at a point; F = 0 when every part is held. Every separate part has its supports."""
-    parts, part_of = _rigid_parts(mesh)
+    parts, part_of = rigid_parts(mesh)
     components, labels = solid_components(mesh)
     motions = [np.zeros((3 * mesh.num_nodes, 0))]
     if parts == components:
@@ -490,7 +506,7 @@ def refuse_free_parts(mesh, fixed):
                              "motions") from None
         raise ValueError(f"{exc}: prescribed_displacement does not hold this separate part of the mesh; support "
                          "every separate part against its six rigid motions") from None
-    parts, part_of = _rigid_parts(mesh)
+    parts, part_of = rigid_parts(mesh)
     if parts == 1:
         return
     components, labels = solid_components(mesh)
@@ -870,11 +886,12 @@ class ElasticEquilibrium:
     def __init__(self, mesh, *, youngs_modulus=None, poisson_ratio=None, elasticity_tensor=None,
                  prescribed_displacement, body_force_density=None, traction=None, bonded_interfaces=None,
                  interface_normal_stiffness=None, interface_tangential_stiffness=None, preconditioner="diagonal",
-                 direct_fallback=True, correction=False):
+                 direct_fallback=True, correction=False, first_pause=None):
         refuse_mechanical_text(youngs_modulus, poisson_ratio, prescribed_displacement, body_force_density, traction)
         if not isinstance(correction, bool):
             raise TypeError("correction must be True or False")
         self.preconditioner = preconditioner_option(preconditioner)
+        self.pause = pause_option(first_pause)
         self.mesh = mesh
         self.direct_fallback = direct_fallback_option(direct_fallback)
         _anisotropic3d.require_one_material(youngs_modulus, poisson_ratio, elasticity_tensor)
@@ -905,7 +922,7 @@ class ElasticEquilibrium:
         # of a spring interface count as tied here: both its stiffnesses are positive, so a displacement
         # without energy is continuous across it.
         merged = None if connections is None else connected_components(connections, directed=False)[1]
-        parts, part_of = _rigid_parts(mesh, merged)
+        parts, part_of = rigid_parts(mesh, merged)
         if parts != components:
             check_parts_held(mesh, fixed, merged, solid_components(mesh, connections)[1], part_of)
         self.supports = np.array(sorted(fixed), dtype=int)
@@ -957,6 +974,7 @@ class ElasticEquilibrium:
         operator = _free_block(reduced, self.free)
         if self.spring is not None and np.any(self.spring.unknown):
             operator = self.spring.matrix(operator.tocsc())
+        dissected = of_components(self._node_places(reduced.shape[0] // 3), self.free, DEFINITE_COUPLINGS, definite=True)
         # Above the threshold a symmetric free block (no spring interface) that is positive definite by
         # what was checked (every supported component is one rigid body: no part hangs on a node or a
         # line; such an operator is refused above unless its parts are held), of a body that
@@ -970,6 +988,9 @@ class ElasticEquilibrium:
         # built once per operator); which systems are iterated, and everything that decides, is the same.
         # "diagonal_then_amg" iterates with the diagonal and, only where that does not converge, once more with AMG
         # before the factorization: what the diagonal solves keeps its bits.
+        # first_pause (iterations, decide) asks decide once, at that iteration of the first right-hand side's first
+        # run, whether to factor there (_spd_solve.Pause); answered otherwise, or never asked, nothing changes. It is
+        # not asked with direct_fallback=False, whose iteration may not be factored.
         #
         # direct_fallback=False (above the threshold only; at or below it the argument changes nothing): the
         # iteration alone solves, whatever the reach, and nothing is ever factored. A right-hand side the
@@ -980,26 +1001,34 @@ class ElasticEquilibrium:
                 and (no_fallback or support_reach(mesh.nodes, self.supports) <= REACH_LIMIT)
                 and (parts if springs is None    # the count on perfect ties alone, as before springs counted
                      else rigid_bodies(mesh, None if bonds is None else groups)) == components):
-            direct = ((lambda: _refuse_factor(unknowns, getattr(self.factor, "stopped", None))) if no_fallback
-                      else (lambda: factor_operator(operator.tocsc())))
+            direct = ((lambda: refuse_factor(unknowns, getattr(self.factor, "stopped", None))) if no_fallback
+                      else (lambda: _definite_factor(operator.tocsc(), dissected)))
             if getattr(self, "preconditioner", "diagonal") == "amg":
                 build = _amg_builder(mesh, reduced, held, None if bonds is None else groups)
                 self.factor = _spd_solve.RepeatedSolve(operator, direct, correction_limit=CORRECTION_LIMIT,
                                                        preconditioner=build, stop_early=not no_fallback,
-                                                       cap=_spd_solve.amg_iteration_cap(unknowns))
+                                                       cap=_spd_solve.amg_iteration_cap(unknowns),
+                                                       pause=None if no_fallback else getattr(self, "pause", None))
             else:
                 rescue = {}
                 if getattr(self, "preconditioner", "diagonal") == "diagonal_then_amg":
                     rescue["rescue"] = (_amg_builder(mesh, reduced, held, None if bonds is None else groups),
                                         _spd_solve.amg_iteration_cap(unknowns))
                 self.factor = _spd_solve.RepeatedSolve(operator, direct, correction_limit=CORRECTION_LIMIT,
-                                                       stop_early=not no_fallback, **rescue)
+                                                       stop_early=not no_fallback,
+                                                       pause=None if no_fallback else getattr(self, "pause", None), **rescue)
         elif no_fallback:
             raise ValueError(_NO_FALLBACK.format(unknowns=unknowns, why="this system cannot be given to the "
                                                  "iteration (a spring interface, or parts joined by less than a face)"))
         else:
-            self.factor = (None if not self.free.size else factor_operator(operator.tocsc()) if self.spring is None
+            self.factor = (None if not self.free.size else _definite_factor(operator.tocsc(), dissected) if self.spring is None
                            else factor_operator(operator.tocsc(), spd=False))
+
+    def _node_places(self, count):
+        """(count, 3) the places of the independent nodes: tied nodes share one."""
+        places = np.empty((count, 3))
+        places[self.dofs[::3] // 3] = self.mesh.nodes
+        return places
 
     _similar = None
 

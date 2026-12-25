@@ -1086,6 +1086,12 @@ another.
 | surface samples of the gap check, per pair of bodies (section 9) | 200 000, both bodies together; past it the samples are spaced wider | none: the check stays exact at any spacing |
 | commands of a part document or of one part definition; body entries | 512 each; a document of version 15 or earlier keeps 128 (the materials and interfaces lists keep 128 in every version) | `CAD_SCHEMA` at `/commands` (`/parts/<i>/commands`) or `/bodies` |
 
+**A list over its limit.** A list a user grows, one whose limit is 16 or more (the conditions, a fillet's edges, a
+shell's open faces, the studies and the others of this and earlier versions), is refused with `CAD_SCHEMA` at the
+list's path and `params` `{count, limit}`: its length and its limit. Studio's reader and the worker give the same
+refusal, so that a client that sends a document to the server without Studio can name both. A short list of fixed
+length (a pair, a vector) is refused as before, without `params`.
+
 ## 8. Kernel calls and the support table
 
 | Operation | Pinned kernel call | Public on the pin |
@@ -1201,6 +1207,27 @@ replay, which refuses it. A reply is kept only when giving it back gives the sam
 record depends on it; refusals are not kept, and an entry whose checksum fails is made again. A run asked to reuse nothing
 ([stage 7d2 section 6](cad_stage7d2.md)) makes its mesh and its solves again, and reads the cache as any
 request does. A server without a cache (`OPENPHYSICS_CAD_CACHE` empty) replays every time.
+
+**The model in the cache.** What a replay makes before it draws or samples the faces depends on the geometry alone: the
+bodies, their exact measures and face tables, and the contacts; for a `--plc` replay also each face's point that the
+sampling starts from. It is kept in the same cache under the same budget, once per geometry. A plain replay of a part
+on the same geometry, after an edit of a material, a condition, a study or a name, draws the kept bodies; a `--plc`
+request at any `--h-mm`, `--curve-tolerance-mm` or size of a `mesh_size` condition samples them. So a part's mesh
+starts from the model its plain replay kept. An assembly's plain replay is made each time and keeps none; its `--plc`
+replays keep their model. The key is that of the meshing input without these sizes and the request's options (for an
+assembly with `--face-geometry`, which changes its rows). The bodies are kept in the kernel's native form, exact to the
+bit, with the face areas already measured; a model that does not read back the same, or with a face the kernel has not
+proved, is not kept.
+
+As above, the worker reads and checks the whole document and writes the fixed temperatures into the reply, a condition
+on a face the model does not have goes to the replay, a damaged entry is made again, and the reply is the same to the
+byte. The display meshes, the contacts' rows and `geometry` are made from the kept bodies each time. A model that a
+`--plc` replay refuses before the sampling is marked so, and that request goes to the replay, which says why. A sampling
+that is refused leaves its model, so that another size is asked at once. One refused for time (`during` `"sampling"`)
+then carries `"model_kept": true` when this request has added to what is kept: asked again, it starts from there and has
+that much more time, which may or may not be enough. An entry took 0.03 to 2.7 MB on each of 42 public parts (37 MB
+together), and 3.5 and 6.1 MB on two of them inside a block. The files of replays (these and the meshing inputs) take
+at most half of the cache's 1 GiB, so that edits do not push out the imports.
 
 **Changed in this extension: `surface_model` → `open_kind`.** The boolean `surface_model` of earlier drafts of
 section 4.4 is replaced by `open_kind` (`"surface_model"` or `"open_solid"`), and the free-edge keys are
@@ -1717,9 +1744,9 @@ model that runs at 1 can be refused at 2. Both are known before meshing:
   memory coefficients are unchanged, and the time's are 0.379 s for the structure (0.282 in version 12) and 0.298 s
   for steady heat (0.169): the largest of 30 public parts of up to 402,249 tetrahedra, each measured alone on four
   cores (`tests/simcase/data/cad_time_public_parts.json`); the small parts they were fitted on before need less. No
-  part's estimate reaches the 900 s of the warning. **Two of the 30 parts are not foreseen by their size**: the first-order
-  structure of NIST FTC-07 took 545 s and that of STC-07 622 s, 3.8 and 4.0 times the line at their mesh, and no
-  warning comes. Transient heat and electric keep the values of the small parts. The memory limit and its refusals are version 12's.
+  part's estimate reaches the 900 s of the warning. The longest
+  first-order structures are NIST FTC-07's, 81 s, and STC-07's, 103 s (545 and 622 s before a system whose iteration
+  stalls was factored, by Cholesky fronts). Transient heat and electric keep the values of the small parts. The memory limit and its refusals are version 12's.
 - **A system that is not solved.** Where the iteration is not accepted and a factorization would not fit the
   memory limit (section 15.4), the run is refused with `CAD_STRUCTURE` `reason` `unsolved`, `params`
   `{"reason", "unknowns", "factor_mb", "limit_mb", "preconditioner", "element_order"}` (`factor_mb` the
@@ -2331,6 +2358,19 @@ The record gains the optional top-level key `stiff_cells`, right after `versions
 `ratio` is an estimate. On the CAD models measured (section 20.3) it was within 0.03 of the ratio against second-order
 elements where that ratio is above 0.8, and up to 0.16 away below.
 
+**The stresses of the bending are too low as well**, which the key does not measure and Studio says without a number. On two strips
+60 mm long and 10 mm thick, bent by a force at the end, the von Mises stress on the surface one thickness from the root was,
+as each element's mean:
+
+| Size over thickness | `ratio` | Stress below the true one |
+|---|---|---|
+| 1 | 0.48 and 0.52 | 66 and 67 % |
+| 1/2 | 0.71 and 0.70 | 24 and 24 % |
+| 1/4 | 0.89 and 0.88 | 9 and 14 % |
+
+The surface colours, which average those means at each vertex, were 69 and 67, 44 and 49, and 20 and 19 % below it. At a sharp inner
+corner or the edge of a fixed face the largest stress has no true value to compare with.
+
 ### 20.2 When it is written
 
 - Only for a `structural` study, or a `thermo_structural` study without `coupling.thermoelastic`, solved with first-order
@@ -2424,8 +2464,9 @@ It is now refused with `CAD_MESH_UNSUPPORTED` `reason` `triangles`, and no face 
 
 | Key | Meaning |
 |---|---|
-| `triangles` | the number of surface triangles when the sampling stopped, more than `limit`: a lower bound of what the model needs, since the sampling stops once the count has passed the limit |
+| `triangles` | the number of surface triangles when the sampling stopped, more than `limit`: a lower bound of what the model needs, since the sampling stops once the count has passed the limit; for faces with a size far too small, the least they need, before any sampling (section 23) |
 | `limit` | the worker's limit, 300,000 |
+| `conditions` | only for faces with a size far too small: the IDs of the `mesh_size` conditions to make larger, in the document's order, the fewest without which the others' curved faces fit the limit (section 23) |
 
 A larger mesh size or curve tolerance lowers the count, as for the element limit above.
 
@@ -2452,6 +2493,51 @@ that says nothing of the mesher's time, the mesh's quality or a run's memory, wh
 Otherwise it may still exceed the element limit, and the line gives the count at the margin. A field changed since
 takes the line away. A curved study's run multiplies its count by section 17's factor; this route counts for the
 mesh route, which has none.
+
+The estimate route (version 12 section 8) names the count its figures scale: on one mesh, and for a study that lists
+its bodies, its answer adds `counted`, the expected tetrahedra before the factor (rounded up, with a curved study's
+factor of section 17), and `margin`, `ESTIMATE_FACTOR`, after `time_s` and `coupling`. A run on several meshes gives
+neither.
+
+**The time, and a first-order structure's memory, are for 1.2 times the count.** A study that solves each of its parts
+once, on one mesh, has its `time_s` taken at `cad_limits.TIME_FACTOR`, 1.2, in place of 1.86, and the answer adds
+`time_margin` after `margin`. 1.2 is the spread of about 20 % between two runs of one part (section 15.6). On 30 public
+parts, at first order, every run took less than this time, at most 0.86 of the line at the count itself; at second order 12
+public parts took at most 1.16 times that line. Where such a
+study has a first-order structure, alone or after its heat, that structure's memory is taken at
+`FIRST_ORDER_MEMORY_FACTOR`, 1.2, in `memory_mb` and in the refusal before meshing (version 12 section 8), and the answer
+adds `memory_margin` after `time_margin`. The advice beside it (`memory_advice_mb` and its two paths, version 14 section 9)
+takes that structure at 1.2 as well, so that the two are compared at one count. The heat beside it, a second-order structure, a heat or electric run, a coupled loop and
+a run on several meshes keep 1.86 for their memory; the last two keep it for their time too. The element limit, the memory limit, the
+tetrahedra and the nodes are unchanged, and so is the refusal after meshing, which reads the mesh itself.
+
+**This margin never stops a first-order structure within its element limit before meshing**: at the default 8,192 MB the memory would refuse it from about
+740,000 counted tetrahedra, and the element limit is 600,000 (with 1.86 it was refused from about 477,000). Five runs that
+were refused so now start, and all finish. One at a time on four cores:
+
+| NIST part | counted | mesh | expected at 1.86 | at 1.2 | peak | time |
+|---|---|---|---|---|---|---|
+| FTC-07, diagonal / 60 | 538,848 | 583,819 | 9,227 MB | 6,005 MB | 2,656 MB | 82 s |
+| CTC-02 rc, diagonal / 20, curve tolerance 0.2 mm | 527,799 | 441,649 | 9,041 MB | 5,884 MB | 2,163 MB | 73 s |
+| the same, thermo-structural | 527,799 | 441,649 | 9,041 MB | 5,884 MB | 1,397 MB | 286 s |
+| CTC-04 rd, diagonal / 20, curve tolerance 0.12 mm | 514,491 | 590,891 | 8,816 MB | 5,740 MB | 4,720 MB | 112 s |
+| the same, thermo-structural | 514,491 | 590,891 | 8,816 MB | 5,740 MB | 4,847 MB | 144 s |
+
+On CTC-04 the Cholesky factor is computed and then not used, as the system is nearly singular; its memory is still held while the
+system is factored again, which took the peak from 3,212 to 4,720 MB.
+
+Such a run is stopped in three places: before meshing by the element limit, after meshing by the memory model at the mesh's own
+count, and during the solve by the watchdog, which ends a run that passes the memory limit and says so
+(`CAD_RESULT_LIMIT` `memory`, with the limit and the peak). The factor does not cover a count that is far too low, as of a body round
+others (section 21.3); the later two do.
+
+Studio adds "They are 1.86 times the count before meshing, about N tetrahedra (the safety factor)." With `time_margin` it says
+"The tetrahedra, nodes and memory are 1.86 times the count before meshing, about N tetrahedra (the safety factor); the time
+is for 1.2 times it.", and with `memory_margin` "The tetrahedra and nodes are 1.86 times …; the time is for 1.2 times it,
+the memory for 1.2." Where
+the mesh form shows a mesh at the run's settings, the estimate also says "This model's mesh at these settings has N
+tetrahedra and M nodes (Generate tetrahedra); a run meshes it the same way. The figures above, and what they refuse,
+are the estimate's."
 
 ### 21.3 How the tetrahedra are counted
 
@@ -2493,6 +2579,10 @@ Limits:
   0.99 times on flat slabs, with a pocket that leaves a thin spot or without. The factor of 1 on the edges is not fitted.
 - This is the second form tried. The first, which also fitted the numbers of the thin walls, was no better than before on the parts and
   was dropped. The second was checked on plates and sizes that had not been meshed before; the parts themselves had been.
+- **A body that lies round others, an enclosure of air or a block a part is set in, is counted too low.** The volume between the part's
+  fine triangles and the target size is counted as if it lay inside the part, and outside there is more of it. On 13 public parts in
+  a box of air 0.1 to 0.5 of their diagonal wider, the whole mesh had 1.05 to 2.7 times the count, and on 5 of them more than the
+  safety factor of 1.86 covers: a model said to fit can be refused after meshing, or need more memory and time than was said.
 - A flat sheet meets another limit first: the worker fixes at most 300,000 triangles over all bodies, about 450,000 tetrahedra of
   sheet, and refuses more with `CAD_MESH_UNSUPPORTED` `reason` `triangles`.
 
@@ -2515,12 +2605,16 @@ Limits:
   with a share of at least 0.2 (`cad_mesh.FEATURE_BOUND` and `CURVED_SHARE`, the screen's `FEATURE_BOUND` and
   `TOLERANCE_SHARE`, which a test keeps equal): there a larger size changes little and Studio names the curve
   tolerance. Asked again at the size named, the route answers within the limit at the margin, with the same count;
-  like any count it says nothing of the mesh itself. Studio's status bar gives the count's longest wait as one
+  like any count it says nothing of the mesh itself. A count over a structure run's limit (`structure_limit`, section
+  24) also adds `suggested_structure_h_mm` and `suggested_structure_estimate`, by the same rule and the same margin
+  against that limit, so a size named clears both of a structure run's tests: its count before meshing within the limit
+  and the margin left for the mesh. The heat and electric runs' search goes first; the structure's takes what is left
+  of the same 20 s. Where both would name the same size, only `suggested_h_mm` is given. Studio's status bar gives the count's longest wait as one
   replay's limit plus the 20 s in which another size may start.
 - **The mesher's cap.** A mesh that passes the element limit although its count was within it was refused with
   `CAD_MESH_LIMIT` and no params. It now carries `reason` `elements`, `after_meshing` `true`, the count before
   meshing as `estimate`, the `limit` and the keys of the table above, while the server still keeps the counts. The
-  code is unchanged.
+  `limit` is 900,000, where the mesher stops for every run (section 24). The code is unchanged.
 - **The memory refusal.** `CAD_MESH_LIMIT` `reason` `memory` keeps `estimate` and `limit` in MB and adds
   `tetrahedra`, `volume_tetrahedra`, `whole`, `h_mm`, `curve_tolerance_mm` and `graded_share`, of the whole model's
   count.
@@ -2559,8 +2653,11 @@ curved edges is not seen.
 
 `max_von_mises_without_flat_pa` is **the largest without near-flat elements, not the right value**. On finer meshes of two parts
 the largest stress fell below it. It can also be too low: on another part it was 0.972 MPa, and the largest at a third of the
-size was 1.143 MPa, at another place. To check a largest stress, solve again with a smaller mesh size. At a sharp inner corner it
-may keep growing.
+size was 1.143 MPa, at another place. To check a largest stress, give the faces at
+that place a smaller mesh size and solve again. A smaller target size alone may leave the elements beside a thin wall as they are:
+on NIST CTC-03 rc, whose largest stands at a relief cut in a sheet of 1.9 mm, 15.1, 10 and 7.5 mm give 1,160, 1,135 and 1,265 MPa,
+while 1 and 0.0625 mm on the cut's two faces give 1,554 and 2,884 MPa. **At a sharp inner corner the stress keeps growing as the
+mesh gets finer and has no final value.** Give the corner its real radius.
 
 ### 22.2 When it is written
 
@@ -2604,10 +2701,11 @@ cell for a point without them.
 
 Beside the Bodies table of a structural result, a note names each noted body: its largest von Mises stress sits in a nearly
 flat element and may not be reliable, and other stresses in such elements, principal stresses included, may not be either.
-It gives the largest value without nearly flat elements, or says that every element is nearly flat, and ends: "Halve the
-mesh size and solve again. If this note stays, make the curve tolerance smaller too; if it still stays, do not rely on
-this value." The size comes first: in a survey of noted parts lowering only the curve tolerance once made the largest
-stress far worse, the size alone cleared most notes and both together the rest. Neither the largest value nor the value
+It gives the largest value without nearly flat elements, or says that every element is nearly flat, and ends: "To check a largest stress, give the faces at that place a smaller mesh size and solve again. A smaller overall size may leave the elements beside a thin wall as they are. At a sharp inner corner the stress keeps growing as the mesh gets finer and has no final value: give the corner its real radius."
+The faces' size comes first: on CTC-03 a smaller overall size left the elements beside a thin wall as they were, so the
+largest stress at a sharp corner seemed to settle, while smaller sizes on the two faces there made it keep growing. In
+an earlier survey of noted parts, lowering only the curve tolerance once made the largest stress far worse. The record
+does not say where the noted element is, so the note does not name the faces. Neither the largest value nor the value
 without nearly flat elements is called right. A true largest stress could fall in a nearly flat element; that was not
 seen in six cases. Half the size can keep the
 same flat element where the curve tolerance sets the triangles there: on CTC-03 under a pressure it held the largest value
@@ -2619,3 +2717,125 @@ The comparison and a sweep's table name the new summary lines in the page's lang
 flat elements" ("납작한 요소를 뺀 최대 폰 미제스"), with the summary name as the title. No number of the shape limit or of
 `FLAT_DROP` is written in the words.
 
+## 23. A mesh size on a curved face
+
+**Status: built in the worker.** The size a `mesh_size` condition gives a face also divides the face itself when it is curved
+(the user's decision of 2026-12-24). Before, the worker sampled every curved face to the run's `h` and curve tolerance alone,
+although version 6 section 8 asks for `size(x)`; the condition only refined the volume beside it, and a larger count of
+elements round a fillet left the fillet as coarse as it was.
+
+- **The size.** A face with the condition, and the edges round it, are sampled to the smallest of `h`, the condition's size and
+  what the curve tolerance gives. A size above what the tolerance already gives changes nothing: a fillet of radius 4 mm has 4
+  pieces across a quarter turn at 0.1 mm, whatever larger size it is given.
+- **A contact.** The faces of two bodies that touch are one surface of the mesh, sampled once: to the smaller of the two faces'
+  sizes. An edge that several faces share, of one body or of both, has the smallest size of them.
+- **The faces beside it.** Their triangles grow from the shared edge as the volume's do, by half the distance: at distance `d` from
+  the samples of a sized face the size is at most its size and `d / 2`. Without this a hole's wall under a rounded edge sampled at
+  0.25 mm is fanned out from it, with angles down to 3.6 degrees; with it, 15.7. The distance is to the sized face's samples; a
+  planar face has them on its edges only. A curved face that lies close to a sized planar face without touching its edges can so
+  be coarser than `size(x)`.
+- **A planar face** is still divided by the mesher, which reads the same sizes; the worker samples its curved edges to the size.
+- **Too small a size.** The least number of triangles the sized faces need follows from their areas and edges. Above the limit of
+  section 21.1 the model is refused with `reason` `triangles` before any sampling, and `triangles` is that number.
+  `conditions` names the conditions to make larger, those whose faces need the most, until the others fit the limit;
+  the run's size and curve tolerance do not change the number. The bodies are counted in order up to the one that passes
+  the limit, so a condition on a later body can be named by the next refusal.
+- **The kept mesh.** The worker's kept meshing input is keyed by each face's size too. How the faces are grouped into conditions,
+  and the conditions' names and order, do not matter. The server's mesh key held the sizes already.
+- A document without a `mesh_size` condition gives the same reply as before, to the byte.
+
+**Not read.** A body's own `mesh_size` still sizes only the volume and the planar faces: the worker samples the body's curved faces to
+`h`. Give the size to the faces to divide them.
+
+**A worked example.** A strip 40 mm wide, 120 mm long and 4 mm thick, with a hole of 8 mm at its middle, is held at one end and
+pulled at the other (Poisson's ratio 0, second-order elements, `h` 8 mm). Howland's solution for a hole of a fifth of the
+width in a long strip (R. C. J. Howland, 1930) gives a largest stress of about 3.14 times the applied one; 3 is the value for an
+infinitely wide plate.
+
+| Size on the hole's wall | Largest von Mises stress over the applied stress | Nodes |
+|---|---|---|
+| none, or 2 mm | 2.63, 2.62 | 498, 519 |
+| 1 mm | 2.75 | 783 |
+| 0.5 mm | 3.00 | 1,514 |
+| 0.25 mm | 3.06 | 4,300 |
+| none, `h` 2 mm and a curve tolerance of 0.05 mm everywhere | 2.79 | 5,268 |
+
+The size of 2 mm changes little because the curve tolerance of 0.1 mm already divides this wall at 1.79 mm. The stress still rises
+at 0.25 mm; the strip is finite in length and held at its end, so 3.14 is a guide, not the exact value of this model.
+
+## 24. The element limit by kind of run
+
+**Status: built in the server and Studio.** Studio shows `heat_electric_only` under the mesh's counts, words `structure_elements`, and weighs the count line against these limits (the [workspace guide](workspace.md)). A CAD mesh had at most 600,000
+tetrahedra for every run. A heat or electric solve on more fits in the time and memory limits of version 12
+section 8, and a structure near 600,000 is already held back by them. This section raises the limit for heat and
+electric runs only. It changes no other 3D document's limit (`mesh.element_count_limit`, 600,000 by default), the
+meshing time limit or the margin of section 21.2.
+
+| Run | Refused before meshing when the estimate is over | Refused when the mesh has more than |
+|---|---|---|
+| steady heat, transient heat, electric, Joule; the mesh route | 1,350,000 (1.5 × 900,000) | 900,000 |
+| structural, thermo-structural, at element order 1 or 2 | 600,000, as before | 600,000 |
+
+- **Before meshing**, `CAD_MESH_LIMIT` `reason` `elements` keeps its keys (section 21). `limit` is the run's mesh limit
+  in the table. A heat or electric run's refusal adds `estimate_limit`, the 1,350,000 its estimate was compared with.
+  The estimate is a guess: on the parts of the guide a mesh had 0.81 to 1.39 times it. So a part whose estimate is a
+  little over 900,000 is meshed, and a mesh over the limit is then refused, after the 2 to 3 minutes that took.
+  The count before meshing now stops at 1,350,000 for every run, so a count kept for one run serves the others alike.
+- **On the mesh**, the mesher stops at 900,000 tetrahedra for every run (`CAD_MESH_LIMIT`, unchanged). A run with a
+  structure in it then compares the mesh's own count with 600,000, after the mesh is made or taken from the meshes
+  kept, and refuses with `CAD_MESH_LIMIT` `reason` `structure_elements`, `tetrahedra` (the mesh's) and `limit`
+  (600,000). The mesh stays kept: a heat or electric run at the same settings takes it. Before, a mesh made for a heat
+  run could not pass 600,000, so no kept mesh was over a structure's limit.
+- **Several meshes** (version 15 section 8): each mesh has the limit of the solves on it. A heat mesh of a
+  thermo-structural study can have up to 900,000 tetrahedra beside a structure mesh of up to 600,000. On one mesh
+  with study bodies (section 18) the whole mesh is compared with 600,000, as its estimate was before.
+- **Replies.** The mesh route's reply gains `heat_electric_only`: `true` when the mesh has more than 600,000
+  tetrahedra, so that Studio can say the mesh serves heat and electric runs only. The count route of section 21.2
+  answers `limit` 900,000, `estimate_limit` 1,350,000 and `structure_limit` 600,000; over `structure_limit`, it names
+  a size for a structure run as well (section 21.4). An estimate's `limits.tetrahedra` is its run's mesh limit.
+- **Time and memory** keep their rules and refuse on their own. At 900,000 tetrahedra the time model of version 12
+  section 8 expects 154 s for steady heat, 255 s for an electric solve, 407 s for steady Joule heating, 335 s for 10
+  steps of transient heat, and 0.9 s for each step beyond 10. So a transient heat run on 900,000 tetrahedra is refused
+  for time above about 637 steps, where at 600,000 it was refused above about 990. The memory model expects 2.5 GB for
+  heat and 3.1 GB for an electric or Joule run, under the 8,192 MB limit. The time model was measured up to 112,414
+  tetrahedra; at 900,000 it is extrapolated.
+
+Not changed: the structure's limits, the margin 1.86, the meshing time limit, the worker's limit of 300,000 fixed
+triangles (section 21.3), and the default limit of other 3D documents.
+
+## 25. A first-order structure factored where its iteration stalls
+
+**Status: built in the server.** A first-order structural study solves its elastic system once. Above 10,000 free
+unknowns galerkin iterates such a system first, where the body reaches at most 3.5 from its supports, and factors it
+only when the iteration is not accepted: the diagonal, and from 262,116 free unknowns AMG after it where PyAMG loads
+(`simcase.structure3d.AMG_FROM_FREE`). Where the diagonal does not converge, its iterations are lost: on NIST CTC-05
+at 40 mm, 3,109 of them took 34 s before a factorization of 9 s. This section factors such a system early when a
+count says its factorization is cheap and fits.
+
+- **The question.** At iteration 300 of the first diagonal run (galerkin's `first_pause`), the server foresees the
+  iterations the run needs from its residual: 300 + L(300) × 200 / (L(100) − L(300)), L(i) the decades the residual
+  of iteration i is above the run's target (infinite where it does not fall). Within half the run's own limit (three
+  fifths of galerkin's cap) the run goes on, and nothing is counted. A run that converges before iteration 300 is
+  never asked.
+- **The count.** Otherwise the server counts the factorization in a child process limited to 0.15 of the run's
+  memory limit (1,229 MB at 8 GB): the one-unknown-per-node matrix of the free nodes factored with galerkin's
+  ordering, as order 2's referee does (section 15.4). It gives E, the factor's entries times 9; F, its multiplications
+  times 27; and A, the elastic matrix's entries.
+- **The rule.** The system is factored at once when 145 + 2.35 × 10⁻⁵ E MB, order 2's bound, is within the run's
+  memory limit and F is at most 74,000 A (`cad_fill.FACTOR_WORK_BUDGET`). Otherwise, and when the count is stopped
+  at its limit, fails or takes too long, the run goes on as before.
+- **What stays.** A run that goes on keeps its iterations and its bits. Which systems are iterated, the reach of 3.5,
+  the AMG threshold, order 2, thermo-structural solves (they have a temperature) and the coupled loop are unchanged.
+  A machine without PyAMG asks the same question. The record keeps its keys: `solver.iterations` is 300 and
+  `solver.factorized` true where the system was factored at the question. The corrected solve of section 15.5 is
+  asked again and takes the same count.
+- **Limit.** A solve with a temperature is not asked: a thermo-structural study's structure, solved once at the heat
+  study's temperature, keeps today's path, and so does the coupled thermoelastic loop, which factors once and reuses
+  the factorization. Whether its iteration stalls as a structural one does is not yet measured on a slow part.
+- **Where the numbers come from.** 74,000 lies between the largest count measured where factoring at once was faster
+  (30,042, CTC-05 at 6.64 mm) and the one measured where AMG was (183,694, a compact cube of 147,852 free unknowns);
+  it holds for a memory limit above 8 GB too. On every body measured that fits 8 GB, the memory rule decides alone.
+  The count's child peaked at 0.10 to 0.11 of the bound above 100,000 free unknowns, so a count stopped at 0.15 of
+  the limit stands for a factorization of about 11 GB. The first runs that converged took 307 to 1,183 iterations;
+  at iteration 300 those that did not converge were foreseen at 1.6 to 21 times half their limit, those that
+  converged at 0.16 to 0.67 times.

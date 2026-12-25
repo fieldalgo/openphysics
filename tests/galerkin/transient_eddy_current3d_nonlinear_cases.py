@@ -4,9 +4,14 @@
 
 - slab: steel |x| < d filling a 2h x 2h cross-section, walls x0, x1, y0, y1 stepped to A = (0, B0 x, 0); the
   reference is a 1D finite-volume solve written here, sigma dA/dt = d/dx H(dA/dx), A(+-d) = +-B0 d, by SciPy's BDF.
+  It takes 40 s, so its flux density is stored in saturable_slab_reference.json; run this file to write it again. A slow
+  test solves it again and compares.
 - inrush: magnetostatics3d's S1 solenoid (z-invariant, uniform core field H = n i) with a Frohlich core, a coil driven
   by V through R; the reference is lambda(i) in closed form and the scalar ODE d lambda/dt = V - R i(lambda) by SciPy.
 """
+import json
+from pathlib import Path
+
 import numpy as np
 import scipy.sparse as sp
 from galerkin.eddy_current3d import StrandedCoil
@@ -22,6 +27,8 @@ MUI, BS = 1000.0, 1.6
 CURVE = FrohlichBH(initial_relative_permeability=MUI, saturation_flux_density=BS)
 STEEL = 2e6
 SLAB = {"d": 0.005, "b0": 1.0, "t_end": 1e-4}
+SLAB_CELLS = 4000
+SLAB_STORED = Path(__file__).with_name("saturable_slab_reference.json")
 
 
 def frohlich_h(B):
@@ -59,7 +66,7 @@ def slab_run(nx, steps, scheme="bdf2", d=SLAB["d"], b0=SLAB["b0"], t_end=SLAB["t
     return r, mesh, h
 
 
-def slab_reference(d=SLAB["d"], b0=SLAB["b0"], t_end=SLAB["t_end"], n=4000):
+def slab_reference(d=SLAB["d"], b0=SLAB["b0"], t_end=SLAB["t_end"], n=SLAB_CELLS):
     """(cell centres, B) of the 1D finite-volume solution at t_end."""
     x = np.linspace(-d, d, n + 1)
     dx = x[1] - x[0]
@@ -79,6 +86,23 @@ def slab_reference(d=SLAB["d"], b0=SLAB["b0"], t_end=SLAB["t_end"], n=4000):
     sol = solve_ivp(rhs, (0, t_end), np.zeros(n - 1), method="BDF", jac=jac, rtol=1e-10, atol=1e-14, t_eval=[t_end])
     a = np.concatenate([[-b0 * d], sol.y[:, -1], [b0 * d]])
     return 0.5 * (x[1:] + x[:-1]), np.diff(a) / dx
+
+
+def slab_inputs():
+    """What the stored reference depends on."""
+    return {"half_width_m": SLAB["d"], "wall_flux_density_T": SLAB["b0"], "end_time_s": SLAB["t_end"], "cells": SLAB_CELLS,
+            "electrical_conductivity_S_per_m": STEEL, "initial_relative_permeability": MUI, "saturation_flux_density_T": BS}
+
+
+def slab_stored():
+    """``slab_reference()`` as it was stored: (cell centres, B), read-only."""
+    record = json.loads(SLAB_STORED.read_text(encoding="utf-8"))
+    assert record["inputs"] == slab_inputs(), "the stored slab reference is of another problem: run this file"
+    x = np.linspace(-SLAB["d"], SLAB["d"], SLAB_CELLS + 1)
+    out = 0.5 * (x[1:] + x[:-1]), np.array(record["flux_density_T"])
+    for array in out:
+        array.flags.writeable = False
+    return out
 
 
 def slab_error(r, mesh, ref, k=-1, b0=SLAB["b0"]):
@@ -142,3 +166,22 @@ def energy_residual(r):
         + np.einsum("sk,sk->s", r.coil_voltage, r.coil_current)
     work = np.trapezoid(supply, r.time)
     return float((work - r.magnetic_energy[-1] - np.trapezoid(r.joule_power, r.time)) / work)
+
+
+def _store_slab():
+    import datetime
+    import platform
+
+    import scipy
+    record = {
+        "what": "flux density in the cells of the 1D finite-volume solve of the saturable slab at the end time, rounded to 1e-12 T",
+        "method": "transient_eddy_current3d_nonlinear_cases.slab_reference: scipy solve_ivp, BDF, rtol 1e-10, atol 1e-14",
+        "command": "python tests/galerkin/transient_eddy_current3d_nonlinear_cases.py (OPENBLAS_NUM_THREADS=1)",
+        "generated_utc": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d"),
+        "versions": {"python": platform.python_version(), "numpy": np.__version__, "scipy": scipy.__version__},
+        "inputs": slab_inputs(), "flux_density_T": np.round(slab_reference()[1], 12).tolist()}
+    SLAB_STORED.write_text(json.dumps(record, indent=1).replace(",\n  ", ", ") + "\n", encoding="utf-8")
+
+
+if __name__ == "__main__":
+    _store_slab()

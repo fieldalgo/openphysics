@@ -16,6 +16,7 @@ from galerkin.anisotropic_material import isotropic_elasticity_tensor
 from galerkin.elasticity3d import solve_elasticity_3d
 from galerkin.mesh3d import Mesh3D, box_mesh
 from galerkin.quadratic_mesh3d import QuadraticMesh3D
+from galerkin.slender_solid3d import LinearTetrahedraLockingWarning
 from galerkin.submodel3d import (SubmodelCutWarning, compare_submodel_stress_3d, solve_submodel_elasticity_3d,
                                  solve_submodel_steady_heat_3d)
 from galerkin.thermal import ThermalConductivityModel
@@ -466,8 +467,11 @@ def test_a_forgotten_cut_warns_and_a_named_detail_does_not(pulled, plate):
         warnings.simplefilter("error")
         # Held, loaded and named faces are not forgotten ones.
         assert solve_submodel_elasticity_3d(mesh, **call, detail_faces="rest").free_faces_inside == ("rest",)
-        solve_submodel_elasticity_3d(piece, cut_faces="x1", global_mesh=bar, global_result=result, **STEEL, prescribed_displacement={
-            key: 1e8 / 200e9 * 0.3 for key in supports})
+        # The coarse piece is reported as one that could not bend; here it is only pulled.
+        with pytest.warns(LinearTetrahedraLockingWarning) as raised:
+            solve_submodel_elasticity_3d(piece, cut_faces="x1", global_mesh=bar, global_result=result, **STEEL, prescribed_displacement={
+                key: 1e8 / 200e9 * 0.3 for key in supports})
+        assert [w.category for w in raised] == [LinearTetrahedraLockingWarning]
     with pytest.raises(ValueError, match="detail_faces must be exterior face tags"):
         solve_submodel_elasticity_3d(mesh, **call, detail_faces="rim")
 

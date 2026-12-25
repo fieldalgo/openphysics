@@ -19,6 +19,8 @@ Pre-registered criteria:
       is not run.
 The old query stays below as a private reference, so nothing is stored.
 """
+from collections import Counter
+
 import numpy as np
 import pytest
 from scipy.spatial import Delaunay, cKDTree
@@ -314,3 +316,46 @@ def test_a_fan_is_judged_in_chunks_of_bounded_size(moved, overlaps, monkeypatch)
         sizes.clear()
         assert triangles._interiors_overlap(q, centers, radii, block=block, chunk=chunk) is overlaps
         assert 0 < max(sizes) <= chunk
+
+
+def _wound_strip(rng):
+    """A strip of counter-clockwise triangles around the origin; past one turn it may cover its own start."""
+    m, turns, width = int(rng.integers(8, 80)), rng.uniform(0.5, 2.5), rng.uniform(0.05, 0.6)
+    angle = np.linspace(0, 2*np.pi*turns, m)
+    inner = np.column_stack([np.cos(angle), np.sin(angle)])*(1+rng.uniform(0, 0.12)*angle)[:, None]
+    k = np.arange(m-1)
+    return np.concatenate([inner, inner*(1+width)]), np.concatenate([np.column_stack([k, k+m, k+m+1]), np.column_stack([k, k+m+1, k+1])])
+
+
+def _moved_delaunay(rng):
+    """Points' Delaunay triangles, some left out, then some points moved: triangles may turn over or lie on others."""
+    points = rng.uniform(size=(int(rng.integers(6, 60)), 2))*[1, rng.choice([1, 0.05])]
+    found = Delaunay(points).simplices
+    found = found[rng.random(len(found)) < rng.choice([0.8, 1.0])]
+    used, found = np.unique(found, return_inverse=True)
+    moved = rng.random(len(used)) < 0.3
+    return points[used]+moved[:, None]*rng.normal(size=(len(used), 2))*rng.choice([0.0, 0.003, 0.03]), found.reshape(-1, 3)
+
+
+def test_the_boundary_triangles_give_the_verdict_of_all_pairs():
+    """An overlap is found from a triangle with an exterior edge (``_boundary_triangles`` has why), whatever the mesh."""
+    rng, verdicts = np.random.default_rng(5), {_wound_strip: [], _moved_delaunay: []}
+    for trial in range(400):
+        make = (_wound_strip, _moved_delaunay)[trial % 2]
+        nodes, t = make(rng)
+        if len(t) < 2:
+            continue
+        q = nodes[t]
+        d = q[:, 1:]-q[:, :1]
+        det = d[:, 0, 0]*d[:, 1, 1]-d[:, 0, 1]*d[:, 1, 0]
+        centers, radii = _discs(nodes, t)
+        _edges, counts, slots = triangles.edge_table(t, len(nodes))
+        some = triangles._boundary_triangles(t, det, counts, slots)
+        verdict = triangles._interiors_overlap(q, centers, radii)
+        assert triangles._interiors_overlap(q, centers, radii, chosen=some, block=int(rng.integers(1, 40))) == verdict, trial
+        if some is not None:
+            uses = Counter(frozenset((int(one[i-1]), int(one[i]))) for one in t for i in range(3))
+            assert some.tolist() == [k for k, one in enumerate(t)
+                                     if any(uses[frozenset((int(one[i-1]), int(one[i])))] == 1 for i in range(3))]
+        verdicts[make].append(verdict)
+    assert all(0.1 < np.mean(v) < 0.9 for v in verdicts.values()), {k.__name__: np.mean(v) for k, v in verdicts.items()}

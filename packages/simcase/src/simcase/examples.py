@@ -310,13 +310,14 @@ from .mechanics_frame_examples import (FRAME_BEAM_MODES, FRAME_CANTILEVER_TIP_LO
                                        FRAME_PORTAL_LATERAL_LOAD)
 EXAMPLES.update(frame_cantilever_tip_load=FRAME_CANTILEVER_TIP_LOAD, frame_portal_lateral_load=FRAME_PORTAL_LATERAL_LOAD,
                 frame_column_buckling=FRAME_COLUMN_BUCKLING, frame_beam_modes=FRAME_BEAM_MODES)
-from .mechanics_dynamics3d_examples import (FATIGUE_POWER_CYCLE, PRESTRESSED_MODES_TENSION_BAR,
+from .mechanics_dynamics3d_examples import (FATIGUE_POWER_CYCLE, PRESTRESSED_HARMONIC_TENSION_BAR, PRESTRESSED_MODES_TENSION_BAR,
                                             RANDOM_VIBRATION_CANTILEVER, RESPONSE_SPECTRUM_CANTILEVER,
                                             ROTATING_BLADE_OBLIQUE, ROTATING_OVERHUNG_ROTOR)
 EXAMPLES.update(response_spectrum_cantilever=RESPONSE_SPECTRUM_CANTILEVER,
                 random_vibration_cantilever=RANDOM_VIBRATION_CANTILEVER,
                 fatigue_power_cycle=FATIGUE_POWER_CYCLE,
                 prestressed_modes_tension_bar=PRESTRESSED_MODES_TENSION_BAR,
+                prestressed_harmonic_tension_bar=PRESTRESSED_HARMONIC_TENSION_BAR,
                 rotating_overhung_rotor=ROTATING_OVERHUNG_ROTOR, rotating_blade_oblique=ROTATING_BLADE_OBLIQUE)
 from .mechanics_cyclic3d_examples import CYCLIC_FAN_BLADE_FORCE, CYCLIC_FAN_MODES, CYCLIC_HEATED_RING_MODES
 EXAMPLES.update(cyclic_fan_modes=CYCLIC_FAN_MODES, cyclic_heated_ring_modes=CYCLIC_HEATED_RING_MODES,
@@ -357,6 +358,8 @@ from .mechanics_fracture2d_examples import PHASE_FIELD_EDGE_CRACK
 EXAMPLES.update(phase_field_edge_crack=PHASE_FIELD_EDGE_CRACK)
 from .mechanics_laminate_damage2d_examples import LAMINATE_DAMAGE_OPEN_HOLE, LAMINATE_DAMAGE_STRIP
 EXAMPLES.update(laminate_damage_strip=LAMINATE_DAMAGE_STRIP, laminate_damage_open_hole=LAMINATE_DAMAGE_OPEN_HOLE)
+from .mechanics_fracture3d_examples import PHASE_FIELD_EDGE_CRACK3D
+EXAMPLES.update(phase_field_edge_crack3d=PHASE_FIELD_EDGE_CRACK3D)
 from .thin_film2d_examples import THIN_FILM_JOURNAL_BEARING, THIN_FILM_SQUEEZED_PLATE, THIN_FILM_THRUST_PAD
 EXAMPLES.update(thin_film_journal_bearing=THIN_FILM_JOURNAL_BEARING, thin_film_thrust_pad=THIN_FILM_THRUST_PAD,
                 thin_film_squeezed_plate=THIN_FILM_SQUEEZED_PLATE)
@@ -383,11 +386,20 @@ EXAMPLES.update(mhd_duct_lithium_hunt=MHD_DUCT_LITHIUM_HUNT, mhd_duct_thick_wall
                 mhd_channel_brake2d=MHD_CHANNEL_BRAKE2D, mhd_pump2d=MHD_PUMP2D)
 from .mechanics_cohesive2d_examples import COHESIVE_DOUBLE_CANTILEVER_BEAM
 EXAMPLES.update(cohesive_double_cantilever_beam=COHESIVE_DOUBLE_CANTILEVER_BEAM)
+from .mechanics_crack3d_examples import SURFACE_CRACK_PLATE
+EXAMPLES.update(surface_crack_plate=SURFACE_CRACK_PLATE)
 from .tracing3d_examples import (TRACING_ELECTRON_GAP, TRACING_GLASS_BALL_RAYS,
                                   TRACING_PROTON_CYCLOTRON, TRACING_SETTLING_DUCT)
 EXAMPLES.update(tracing_electron_gap=TRACING_ELECTRON_GAP, tracing_proton_cyclotron=TRACING_PROTON_CYCLOTRON,
                 tracing_settling_duct=TRACING_SETTLING_DUCT, tracing_glass_ball_rays=TRACING_GLASS_BALL_RAYS)
 from .mhd3d_examples import MHD_MAGNET_ENTRY3D, MHD_MAGNET_EXIT3D  # noqa: E402
 EXAMPLES.update(mhd_magnet_exit3d=MHD_MAGNET_EXIT3D, mhd_magnet_entry3d=MHD_MAGNET_ENTRY3D)
-from .elastohydrodynamic_contact_examples import EHL_BALL_ON_RACE, EHL_ROLLER_ON_FLAT
-EXAMPLES.update(ehl_ball_on_race=EHL_BALL_ON_RACE, ehl_roller_on_flat=EHL_ROLLER_ON_FLAT)
+from .elastohydrodynamic_contact_examples import EHL_BALL_ON_RACE, EHL_ROLLER_ON_FLAT, EHL_SLIDING_ROLLERS
+EXAMPLES.update(ehl_ball_on_race=EHL_BALL_ON_RACE, ehl_roller_on_flat=EHL_ROLLER_ON_FLAT,
+                ehl_sliding_rollers=EHL_SLIDING_ROLLERS)
+from .mechanics_cohesive3d_examples import COHESIVE3D_DOUBLE_CANTILEVER_BEAM, COHESIVE3D_END_LOADED_SPLIT
+EXAMPLES.update(cohesive3d_double_cantilever_beam=COHESIVE3D_DOUBLE_CANTILEVER_BEAM,
+                cohesive3d_end_loaded_split=COHESIVE3D_END_LOADED_SPLIT)
+
+from .mechanics_connections3d_examples import BOLTED_PLATES, MOTOR_BRACKET_MODES
+EXAMPLES.update(bolted_plates=BOLTED_PLATES, motor_bracket_modes=MOTOR_BRACKET_MODES)

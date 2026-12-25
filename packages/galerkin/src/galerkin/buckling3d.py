@@ -22,16 +22,18 @@ from types import MappingProxyType
 
 import numpy as np
 from scipy import linalg, sparse
-from scipy.sparse.linalg import ArpackNoConvergence, LinearOperator, eigsh, splu
+from scipy.sparse.linalg import ArpackError, LinearOperator, eigsh, splu
 
 from . import _elasticity3d
+from ._elimination import DEFINITE_COUPLINGS, of_components
 from ._public import ResultSurface, refuse_text
 from ._quadratic_bulk3d import QuadraticBulk, tet10_basis
 from .core.checks import positive_integer
-from .core.eigen import arpack_rng
+from .core.eigen import arpack_rng, arpack_search, stalled
 from .elasticity3d import solve_elasticity_3d
 from .mesh3d import Mesh3D
 from .quadratic_mesh3d import QuadraticMesh3D
+from .slender_solid3d import slender_solids_reported, warn_slender_solids
 from .thermoelasticity3d import solve_thermoelasticity_3d
 
 __all__ = ["LinearBuckling3DResult", "solve_linear_buckling_3d", "RULE14", "ZERO_THETA"]
@@ -91,10 +93,12 @@ def prestress_state(mesh, *, youngs_modulus, poisson_ratio, prestress_displaceme
     if temperature is None:
         if stress_free_temperature is not None or linear_expansion_coefficient is not None:
             raise ValueError("stress_free_temperature and linear_expansion_coefficient need a temperature")
-        static = solve_elasticity_3d(mesh, **common)
+        with slender_solids_reported():                             # the solver that asked for the prestress warns
+            static = solve_elasticity_3d(mesh, **common)
     else:
-        static = solve_thermoelasticity_3d(mesh, temperature=temperature, stress_free_temperature=stress_free_temperature,
-                                           linear_expansion_coefficient=linear_expansion_coefficient, **common)
+        with slender_solids_reported():
+            static = solve_thermoelasticity_3d(mesh, temperature=temperature, stress_free_temperature=stress_free_temperature,
+                                               linear_expansion_coefficient=linear_expansion_coefficient, **common)
     if isinstance(mesh, Mesh3D):
         return np.asarray(static.stress, dtype=float)[:, None], static        # one point: the element stress
     bulk = QuadraticBulk(mesh, youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio)
@@ -144,7 +148,7 @@ class NoPositive(ValueError):
     """No positive theta among the largest |theta| searched: the words of the refusal and the depth."""
 
 
-def largest_theta(minus_ksigma, stiffness, count):
+def largest_theta(minus_ksigma, stiffness, count, dissected=None):
     """The ``count`` largest positive theta of (-K_sigma) phi = theta K phi and their vectors, descending.
 
     Small pencils: dense. Otherwise ARPACK for the largest algebraic theta, with an iteration cap: it
@@ -154,13 +158,19 @@ def largest_theta(minus_ksigma, stiffness, count):
     positive theta of a set is a true largest one once it exceeds the smallest |theta| of the set (every
     theta outside it is smaller in magnitude). If no positive theta is found by the cap, ``NoPositive``
     names how far down in |theta| the search went.
+
+    dissected: the ``_elimination.Elimination`` of the stiffness, whose factor is taken when it gives one; otherwise, and
+    without it, SciPy's default ordering with partial pivoting.
     """
     size = stiffness.shape[0]
     if size <= 96 or count >= size - 1:
         theta, vectors = linalg.eigh(minus_ksigma.toarray(), stiffness.toarray())
         order = np.argsort(theta)[::-1]
         return theta[order], vectors[:, order]
-    factor = splu(stiffness.tocsc())
+    matrix = stiffness.tocsc()
+    factor = None if dissected is None else dissected(splu, matrix)
+    if factor is None:
+        factor = splu(matrix)
     minv = LinearOperator(stiffness.shape, matvec=factor.solve, dtype=float)
     start = np.random.default_rng(0).standard_normal(size)
     try:
@@ -168,13 +178,14 @@ def largest_theta(minus_ksigma, stiffness, count):
                                v0=start, maxiter=LA_ITERATIONS, **arpack_rng("eigsh"))
         order = np.argsort(theta)[::-1]
         return theta[order], vectors[:, order]
-    except ArpackNoConvergence:
-        pass
+    except ArpackError as exc:
+        if not stalled(exc):
+            raise
     k = count + 4
     while True:
         k = min(k, size - 1)
-        theta, vectors = eigsh(minus_ksigma, k=k, M=stiffness, Minv=minv, which="LM", v0=start,
-                               **arpack_rng("eigsh"))
+        theta, vectors = arpack_search(eigsh, minus_ksigma, k=k, M=stiffness, Minv=minv, which="LM", v0=start,
+                                       **arpack_rng("eigsh"))
         floor = float(np.min(np.abs(theta)))
         order = np.argsort(theta)[::-1]
         theta, vectors = theta[order], vectors[:, order]
@@ -219,6 +230,7 @@ def solve_linear_buckling_3d(mesh, *, youngs_modulus, poisson_ratio, prescribed_
     free = np.setdiff1d(np.arange(3 * mesh.num_nodes), np.fromiter(fixed, dtype=int))
     if count > free.size:
         raise ValueError(f"mode_count must not exceed the number of free displacement components ({free.size})")
+    warn_slender_solids(mesh, prescribed_displacement)
     sigma, _static = prestress_state(
         mesh, youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio,
         prestress_displacement=prescribed_displacement if prestress_displacement is None else prestress_displacement,
@@ -231,7 +243,8 @@ def solve_linear_buckling_3d(mesh, *, youngs_modulus, poisson_ratio, prescribed_
     stiffness = elastic_stiffness(mesh, youngs_modulus, poisson_ratio)[free][:, free]
     ksigma = geometric_stiffness(mesh, sigma)[free][:, free]
     try:
-        theta, vectors = largest_theta(-ksigma, stiffness, count)
+        theta, vectors = largest_theta(-ksigma, stiffness, count,
+                                       of_components(mesh.nodes, free, DEFINITE_COUPLINGS, definite=True))
     except NoPositive as exc:
         raise ValueError(str(exc)) from None
     # K_sigma has exact null directions (a uniaxial prestress does not see gradients across it); round-off

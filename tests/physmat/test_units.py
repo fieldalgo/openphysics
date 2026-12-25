@@ -46,7 +46,7 @@ import struct
 import subprocess
 import sys
 import unicodedata
-from decimal import Decimal
+from decimal import ROUND_DOWN, Context, Decimal, localcontext
 from fractions import Fraction
 from importlib import resources
 from pathlib import Path
@@ -128,11 +128,17 @@ def parse_unit(text: str) -> list[tuple[str, int | Fraction]]:
 
 
 def exact_power(f: Fraction, exp: int | Fraction) -> Fraction:
-    """f**exp exactly; a half-integer power occurs only on a factor of 1 (output units in m^(1/2))."""
+    """f**exp exactly; a half-integer power occurs on a factor of 1 (m^(1/2)) and on the two of the stress intensity
+    units, whose roots are the first 40 digits (``decimal`` here, an integer square root in the generator)."""
     if F(exp).denominator == 1:
         return f ** int(exp)
-    assert f == 1, (f, exp)
-    return F(1)
+    if f == 1:
+        return F(1)
+    assert (f, exp) in {(F(1, 1000), F(-3, 2)), (F(127, 5000), F(1, 2))}, (f, exp)      # N/mm^(3/2), psi in^(1/2)
+    square = f ** int(2 * exp)
+    with localcontext(prec=90):
+        root = (Decimal(square.numerator) / square.denominator).sqrt()
+    return F(Context(prec=40, rounding=ROUND_DOWN).plus(root))
 
 
 def expected_unit(text: str) -> tuple[Fraction, dict, int]:
@@ -1209,10 +1215,21 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-SKIN-DEPTH of simcase's time-harmonic eddy-current documents and W-PERIODIC-STATE and W-WAVEFORM-SAMPLING of
     # their core loss: 97 until then.
     # E-INTERRUPTED-CURRENT, W-DIODE-CHATTER and W-CIRCUIT-IMPULSE of a document's circuit: 157 until then.
-    assert len(codes) == 343
-    assert sum(1 for c in codes.values() if c["severity"] == "error") == 62
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 235
-    assert sum(1 for c in codes.values() if c["severity"] == "info") == 46
+    # W-EHL-HEAT and I-EHL-HEAT-UNUSED of mechanics.elastohydrodynamic_contact: 330, 224 and 46 until then.
+    # W-CONDUCTOR-LOSS-MESH of the 3D eddy-current kinds (cells that make the loss of a sheet too high): 330 and 224 until then.
+    # I-, W- and E-PHASE-FIELD-STORAGE, I- and W-PHASE-FIELD-COST, W-STRENGTH, W-POISSON and W-PHASE-FIELD-ENGINE of
+    # mechanics.phase_field_fracture3d (the saved size and run cost before the solve; the engine's warnings): 330,
+    # 60, 224 and 46 until then.
+    # W-P2-THIN-PLATE of the 3D structure kinds (ten-node tetrahedra too long for a thin plate): 160 until then.
+    # W-MESH-ASPECT of the hexahedral grids of simcase (two faces that nearly coincide): 161 until then.
+    # W-CELL-MEAN-STRESS of those grids (few cells across a body that bends): 103 until then.
+    # W-JOINT-OPENS, W-BOLT-PUSHES and I-JOINT-UNCHECKED of the bolts and joints of mechanics.elasticity3d: 163 until then.
+    # W-CRACK-END, W-CRACK-TUBES, W-CRACK-GROWTH-SCALE and W-CRACK-LENGTHS of mechanics.crack3d: 281 and 184 until then.
+    # W-JOINT-SLIPS of the bolted joints of mechanics.elasticity3d (more shear than friction may hold): 285 and 188 until then.
+    assert len(codes) == 365
+    assert sum(1 for c in codes.values() if c["severity"] == "error") == 63
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 252
+    assert sum(1 for c in codes.values() if c["severity"] == "info") == 50
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
         assert c["en"] and c["ko"]
@@ -1639,6 +1656,10 @@ LAYERED_MENUS = {"incidence_angle_limit": ("deg", "rad", "mrad", "urad"), "azimu
 LAYERED_OUTPUT_ONLY = {"thomasson_sound_absorption_coefficient": "1"}
 # The registry addition of galerkin.acoustics3d.solve_acoustic_sample_3d.
 SAMPLE_OUTPUT_ONLY = {"equivalent_absorption_area": "m^2", "equivalent_scattering_area": "m^2"}
+# The registry addition of galerkin.frame3d's plastic hinges: the capacities of a member (inputs) and the plastic
+# rotations and largest normal force of a run (outputs).
+FRAME_PLASTIC_MENUS = {"plastic_moment": ("N mm", "N m", "kN m"), "squash_load": ("N", "kN")}
+FRAME_PLASTIC_OUTPUT_ONLY = {"plastic_rotation": "rad", "largest_normal_force": "N"}
 # The registry addition of galerkin.perforated_plates and interior impedances.
 PLATE_HOLE_MENUS = {"hole_diameter": ("um", "mm", "m"), "plate_thickness": ("um", "mm", "m"), "open_area_ratio": BARE,
                     "end_resistance_factor": BARE, "end_mass_factor": BARE, "perforation_constant": BARE, "hole_spacing": ("um", "mm", "m")}
@@ -1800,7 +1821,8 @@ EHL_MENUS = {"reduced_radius": L_MENU, "inlet_length": L_MENU, "pressure_viscosi
 #: the registry additions of simcase's mechanics.elastohydrodynamic_contact documents
 EHL_DOCUMENT_MENUS = {"radius_of_curvature": L_MENU, "kinematic_viscosity": ("m^2/s", "mm^2/s"), "contact_load": ("mN", "N", "kN"),
                       "grid_node_count": ("1",)}
-EHL_DOCUMENT_OUTPUT_ONLY = {"film_parameter": "1", "film_friction_coefficient": "1", "slide_to_roll_ratio": "1"}
+EHL_DOCUMENT_OUTPUT_ONLY = {"film_parameter": "1", "film_friction_coefficient": "1", "slide_to_roll_ratio": "1",
+                            "surface_temperature_rise": "K", "column_position": "m", "layer_position": "1"}
 EHL_OUTPUT_ONLY = {"hertz_pressure": "Pa", "film_friction_force_per_depth": "N/m"}
 # The registry additions of galerkin's Chaboche and Drucker-Prager solvers: the hardening constants of the first, the
 # angles and cohesion of the second (all api; the cohesion is a result as well).
@@ -1902,6 +1924,9 @@ EXPLICIT_CONTACT_MENUS = {"contact_energy": ("mJ", "J", "kJ"), "frictional_dissi
                           "rigid_surface_work": ("mJ", "J", "kJ"), "contact_penalty_factor": ("1",)}
 #: simcase's mechanics.explicit_dynamics3d documents: the element-step limit of a run (document)
 EXPLICIT_DOCUMENT_MENUS = {"maximum_element_steps": ("1",)}
+#: simcase's mechanics.phase_field_fracture3d documents: the largest saved fields of a run (document)
+FRACTURE3D_DOCUMENT_MENUS = {"maximum_saved_bytes": ("1",)}
+FRACTURE3D_DOCUMENT_OUTPUT_ONLY = {"damage_history": "1", "displacement_history": "m"}
 #: the contact step cap of explicit dynamics: its limit (api) and the omega_c dt of the step used (result)
 EXPLICIT_CONTACT_CAP_MENUS = {"contact_step_limit": ("1",), "contact_step_product": ("1",)}
 #: the registry additions of explicit-dynamics J2 plasticity: the flow stress of a hardening table, the Voce
@@ -1986,6 +2011,10 @@ FRAME_DOCUMENT_MENUS = {"station_displacement": ("um", "mm", "m"), "station_rota
 FRAME_SPRING_MENUS = {"spring_force": ("N", "kN"), "spring_moment": ("N mm", "N m", "kN m"),
                       "translational_spring_stiffness": ("N/m", "N/mm", "kN/m", "kN/mm"),
                       "rotational_spring_stiffness": ("N m", "kN m")}
+# galerkin.structural_connections3d: pretension sections and point masses; its springs use the two stiffnesses above.
+CONNECTION_MENUS = {"axial_force": ("mN", "N", "kN"),
+                    "adjustment": ("pm", "nm", "Angstrom", "um", "mm", "cm", "m", "km", "in", "mil"),
+                    "mass": ("kg",), "rotational_inertia": ("kg m^2",)}
 
 # The registry additions of galerkin.semiconductor (drift-diffusion inputs and outputs).
 SEMICONDUCTOR_MENUS = {
@@ -2062,14 +2091,17 @@ FRACTURE_MENUS = {"crack_direction": ("1",), "integration_annulus_radii": ('pm',
 FRACTURE_OUTPUT_ONLY = {"j_integral": "N/m", "opening_stress_intensity_factor": "N/m^(3/2)",
                         "sliding_stress_intensity_factor": "N/m^(3/2)", "energy_release_rate": "N/m"}
 # The registry addition of galerkin.fracture3d and galerkin.crack_growth: K_III and the Paris-law inputs.
-CRACK_GROWTH_MENUS = {"stress_intensity_factor": ("N/m^(3/2)",),
+K_MENU = ("N/m^(3/2)", "MPa m^(1/2)", "N/mm^(3/2)", "psi in^(1/2)", "ksi in^(1/2)")
+CRACK_GROWTH_MENUS = {"stress_intensity_factor": K_MENU,
                       "front_averaging_length": ('pm', 'nm', 'Angstrom', 'um', 'mm', 'cm', 'm', 'km', 'in', 'mil'),
                       "crack_length": ('pm', 'nm', 'Angstrom', 'um', 'mm', 'cm', 'm', 'km', 'in', 'mil'),
                       "reference_growth_rate": ('pm', 'nm', 'Angstrom', 'um', 'mm', 'cm', 'm', 'km', 'in', 'mil'),
-                      "reference_stress_intensity_range": ("N/m^(3/2)",), "paris_exponent": ("1",),
-                      "threshold_stress_intensity_range": ("N/m^(3/2)",), "fracture_toughness": ("N/m^(3/2)",),
-                      "walker_exponent": ("1",), "load_repeats": ("1",)}
-FRACTURE3D_OUTPUT_ONLY = {"tearing_stress_intensity_factor": "N/m^(3/2)"}
+                      "reference_stress_intensity_range": K_MENU, "paris_exponent": ("1",),
+                      "threshold_stress_intensity_range": K_MENU, "fracture_toughness": K_MENU,
+                      "walker_exponent": ("1",), "load_repeats": ("1",),
+                      "surface_growth_ratio": ("1",)}
+FRACTURE3D_OUTPUT_ONLY = {"tearing_stress_intensity_factor": "N/m^(3/2)",
+                          "front_position": "m", "front_arc_length": "m"}    # simcase's mechanics.crack3d documents
 
 
 # The registry addition of refsol.view_factors_2d: the geometry of 2D view factors and the view factor (output).
@@ -2135,6 +2167,9 @@ COHESIVE_MENUS = {"cohesive_stiffness": ("Pa/m", "MPa/mm", "GPa/mm"), "cohesive_
                   "substep_count": ("1",), "dissipation_control_substep_count": ("1",),
                   # simcase's mechanics.cohesive2d documents: the weights of the load and control patterns
                   "load_pattern_weight": ("1",),
+                  # simcase's mechanics.cohesive3d documents: the front in strips across the width
+                  "strip_count": ("1",), "delaminated_length_increase": L_MENU,
+                  "delaminated_area_increase": ("m^2",), "front_spread": L_MENU, "strip_edges": L_MENU,
                   "softening_zone_element_count": ("1",)}
 
 
@@ -2261,7 +2296,10 @@ def test_r11_every_menu_equals_the_design_table():
               PLATE_HOLE_OUTPUT_ONLY, MOVING_FRAME_OUTPUT_ONLY, MOVING_FRAME_MENUS, ACOUSTIC_BAND_MENUS,
               LAYERED_MENUS, LAYERED_OUTPUT_ONLY, SOLUTE_MENUS, SOLUTE_OUTPUT_ONLY, EHL_DOCUMENT_MENUS,
               EHL_DOCUMENT_OUTPUT_ONLY, PHASE_CHANGE3D_DOCUMENT_MENUS, PHASE_CHANGE3D_DOCUMENT_OUTPUT_ONLY,
-              SAMPLE_OUTPUT_ONLY)
+              SAMPLE_OUTPUT_ONLY,
+              FRAME_PLASTIC_MENUS, FRAME_PLASTIC_OUTPUT_ONLY,
+              FRACTURE3D_DOCUMENT_MENUS, FRACTURE3D_DOCUMENT_OUTPUT_ONLY,
+              CONNECTION_MENUS)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -2310,7 +2348,10 @@ def test_r11_every_menu_equals_the_design_table():
                        **ORTHOTROPIC_DOCUMENT_MENUS, **ROTATING_MODES_MENUS, **CYCLIC_MODES_MENUS, **LOW_MACH_MENUS,
                        **SMALL_SIGNAL_MENUS, **POROUS_MENUS, **PLATE_HOLE_MENUS, **MOVING_FRAME_MENUS,
                        **ACOUSTIC_BAND_MENUS, **LAYERED_MENUS, **SOLUTE_MENUS, **EHL_DOCUMENT_MENUS,
-                       **PHASE_CHANGE3D_DOCUMENT_MENUS}.items():
+                       **PHASE_CHANGE3D_DOCUMENT_MENUS,
+                       **FRAME_PLASTIC_MENUS,
+                       **FRACTURE3D_DOCUMENT_MENUS,
+                       **CONNECTION_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, menu in DESIGN_AMENDMENTS.items():            # an amendment only adds units to a design menu
@@ -2351,7 +2392,8 @@ def test_r11_every_menu_equals_the_design_table():
                        **FLOW3D_LINEAR_OUTPUT_ONLY,
                        **EXPLICIT_CONTACT_IMPULSE_OUTPUT_ONLY,
                        **ROTATING_MODES_OUTPUT_ONLY, **CYCLIC_MODES_OUTPUT_ONLY,
-                       **SMALL_SIGNAL_OUTPUT_ONLY, **SOLUTE_OUTPUT_ONLY, **PHASE_CHANGE3D_DOCUMENT_OUTPUT_ONLY}.items():
+                       **SMALL_SIGNAL_OUTPUT_ONLY, **SOLUTE_OUTPUT_ONLY, **PHASE_CHANGE3D_DOCUMENT_OUTPUT_ONLY,
+                       **FRAME_PLASTIC_OUTPUT_ONLY, **FRACTURE3D_DOCUMENT_OUTPUT_ONLY}.items():
         assert units.menu(base) == (unit,), (base, units.menu(base), unit)
         assert units.quantity(base).places == ("result",) or base in OUTPUT_AND_API, base
 
@@ -2378,6 +2420,8 @@ def test_q_array_string_lists_are_short_vectors():
         with pytest.raises(TypeError, match="at most 3 components"):
             q_array(bad, "position")
     assert q_array({"unit": "m", "values": [1] * 10}, "position") == [1.0] * 10
+    with pytest.raises(TypeError, match=r"tagged array \{'values': \[...\]\}"):       # no unit for a bare number
+        q_array([1, 2, 3, 4], "load_factor")
 
 
 def test_gauge_and_absolute_marked_pressures_are_not_reexpressed():
@@ -2843,7 +2887,11 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # galerkin.frame3d adds 18 entries (section dimensions, torsion_constant, line_force_density, section forces,
     # nodal moments and the mode outputs; FRAME_MENUS, FRAME_OUTPUT_ONLY) and an api place for moment: 522 and 691
     # until then.
-    assert units.quantity("moment").places == ("api", "result")
+    # The connections of simcase's 3D solids give moment, axial_force, adjustment, mass and rotational_inertia a place in
+    # documents.
+    for name in ("moment", "axial_force", "adjustment", "mass"):
+        assert units.quantity(name).places == ("document", "api", "result"), name
+    assert units.quantity("rotational_inertia").places == ("document", "api")
     # galerkin.non_newtonian adds shear_rate (api, result; reference_ role), equivalent_stress (output), the
     # viscosity-law parameters zero_shear_viscosity, infinite_shear_viscosity, plastic_viscosity, flow_behavior_index,
     # transition_exponent, rate_exponent, time_constant, regularization_time and activation_temperature (material,
@@ -3280,10 +3328,10 @@ def test_p2_names_are_legal_with_their_unit_and_places():
                  "sorbed_first_order_rate_constant", "maximum_courant_number"):
         assert "api" in units.quantity(name).places, name
     # galerkin.elastohydrodynamic's line contact with heat adds temperature_viscosity_coefficient (api): 913 and 1218 until then.
-    assert units.quantity("temperature_viscosity_coefficient").places == ("api",)
+    assert units.quantity("temperature_viscosity_coefficient").places == ("material", "api", "result")
     # simcase's flow.mhd3d documents scale the kind's own grid with grid_refinement (document): 914 and 1219 until then.
     assert units.quantity("grid_refinement").places == ("document",)
-    # simcase's mechanics.elastohydrodynamic_contact documents add the 7 bases of EHL_DOCUMENT_MENUS and
+    # simcase's mechanics.elastohydrodynamic_contact documents add the 10 bases of EHL_DOCUMENT_MENUS and
     # EHL_DOCUMENT_OUTPUT_ONLY, and give inlet_length and pressure_viscosity_coefficient the places of a document:
     # 915 and 1220 until then.
     assert units.quantity("inlet_length").places == ("document", "api")
@@ -3305,19 +3353,43 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     assert units.quantity("axial_gravitational_acceleration").places == ("api",)
     # galerkin.fracture3d and galerkin.crack_growth add CRACK_GROWTH_MENUS (api), tearing_stress_intensity_factor (a
     # result) and an api place for load_factor: 889 and 1179 until then.
-    assert units.quantity("load_factor").places == ("api", "result")
-    assert units.quantity("fracture_toughness").places == ("api",)
+    # results.crack_growth of simcase's mechanics.crack3d reads them: ("api", "result") and ("api",) until then.
+    assert units.quantity("load_factor").places == ("document", "api", "result") == units.quantity("crack_length").places
+    assert units.quantity("load_repeats").places == ("api", "result")
+    for name in ("fracture_toughness", "threshold_stress_intensity_range", "reference_stress_intensity_range",
+                 "reference_growth_rate", "paris_exponent", "walker_exponent"):
+        assert units.quantity(name).places == ("material", "api"), name
     # simcase's core_loss block adds the totals core_loss and core_loss_per_depth (results) and document places for the
     # loss-law coefficients: 656 and 906 until then.
     for name in ("reference_core_loss_density", "frequency_exponent", "flux_density_exponent"):
         assert "document" in units.quantity(name).places, name
     # The circuit of em.transient_eddy2d adds the 5 bases of CIRCUIT_OUTPUT_ONLY: 777 and 1036 until then.
+    # galerkin.frame3d's plastic hinges add plastic_moment and squash_load (api) and plastic_rotation and
+    # largest_normal_force (results; FRAME_PLASTIC_MENUS, FRAME_PLASTIC_OUTPUT_ONLY): 963 and 1269 until then.
+    for name in FRAME_PLASTIC_MENUS:
+        assert units.quantity(name).places == ("api",), name
+    # simcase's mechanics.phase_field_fracture3d documents add maximum_saved_bytes (document;
+    # FRACTURE3D_DOCUMENT_MENUS): 967 and 1273 until then.
+    assert units.quantity("maximum_saved_bytes").places == ("document",)
+    # The histories that kind saves add damage_history and displacement_history (results): 968 and 1274 until then.
+    for name in ("damage_history", "displacement_history"):
+        assert units.quantity(name).places == ("result",), name
+    # simcase's mechanics.crack3d documents add front_position and front_arc_length (results): 656 and 906 until then.
+    # galerkin.structural_connections3d adds the four bases of CONNECTION_MENUS: 784 and 1045 until then.
+    # simcase's mechanics.cohesive3d documents add the front's five names: 660 and 912 until then.
+    assert units.quantity("strip_count").places == ("document",)
+    for name in ("delaminated_length_increase", "delaminated_area_increase", "front_spread", "strip_edges"):
+        assert units.quantity(name).places == ("result",), name
+    # results.crack_growth of a surface crack adds surface_growth_ratio (a document key): 793 and 1054 until then.
+    assert units.quantity("surface_growth_ratio").places == ("document",)
+    # The static solution under a vibration (mechanics.prestressed_harmonic3d) is a role word, "static": 1055 names until then.
+    assert units.quantity("static_displacement").unit == "m" and units.quantity("static_stress").unit == "Pa"
     # galerkin.rans_sst adds turbulent_kinetic_energy and specific_dissipation_rate (api, result; initial_ and prescribed_ roles) and
-    # inverse_root_dissipation_rate (result): 960 and 1265 until then.
+    # inverse_root_dissipation_rate (result): 982 and 1303 until then.
     for name, unit in (("turbulent_kinetic_energy", "m^2/s^2"), ("specific_dissipation_rate", "1/s")):
         assert units.quantity(name).places == ("api", "result") and units.quantity(f"prescribed_{name}").unit == unit, name
     assert units.quantity("inverse_root_dissipation_rate").unit == "s^(1/2)"
-    assert len(units._ENTRIES) == 963 and len(names) == 1272
+    assert len(units._ENTRIES) == 985 and len(names) == 1310
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
@@ -3447,7 +3519,7 @@ def test_p2_r2_r5_temperatures_and_potentials():
     assert q("1 mV", "prescribed_electric_potential") == 1e-3
     assert q("0 mm", "prescribed_displacement_x") == 0.0
     reg = registry()
-    assert reg["output_only_words"] == ["evaluation", "unnormalized", "mass_normalized", "missing_mass", "cumulative",
+    assert reg["output_only_words"] == ["evaluation", "unnormalized", "mass_normalized", "missing_mass", "static", "cumulative",
                                         "curve", "unbiased", "region", "interface", "interface_positive",
                                         "interface_negative"]
     assert set(reg["output_only_words"]) <= set(reg["qualifier_words"]["role"])
@@ -3515,6 +3587,41 @@ def test_p2_r22_half_power_output_units_are_exact():
               for u in e["menu"]}
     assert not {"1/m^(1/2)", "1/m^(3/2)"} & inputs                       # on no input menu
     assert units.quantity("mode_power").base == "mode_power" == units.quantity("unnormalized_mode_power").base
+
+
+@pytest.mark.parametrize("unit, square", [
+    ("N/mm^(3/2)", F(1000) ** 3), ("psi in^(1/2)", F(8896443230521, 1290320000) ** 2 * F(127, 5000)),
+    ("ksi in^(1/2)", F(8896443230521, 1290320) ** 2 * F(127, 5000)), ("MPa m^(1/2)", F(10) ** 12)])
+def test_stress_intensity_units_have_the_nearest_factor(unit, square):
+    """The factor squared is the square of the exact one to 39 digits, never above it, and what a document is converted
+    to is the double nearest to the irrational product: its square lies between those of the neighbours' midpoints."""
+    factor = F(tables()["units"][unit]["factor"])
+    assert 0 <= 1 - factor ** 2 / square < F(1, 10 ** 38)
+    for text in ("1", "3", "5.5", "24.7", "1e-3", "123456.789", "0.1", "7e11"):
+        got = convert(f"{text} {unit}", "fracture_toughness").value
+        exact = F(text) ** 2 * square
+        below, above = (F(math.nextafter(got, to)) for to in (0.0, math.inf))
+        assert ((below + F(got)) / 2) ** 2 < exact < ((above + F(got)) / 2) ** 2 or F(got) ** 2 == exact, (text, got)
+
+
+@pytest.mark.parametrize("text, right", [
+    ("MPa sqrt(m)", "MPa m^(1/2)"), ("MPa*sqrt(m)", "MPa m^(1/2)"), ("MPa m^0.5", "MPa m^(1/2)"),
+    ("MPa m^1/2", "MPa m^(1/2)"), ("MPa\u221am", "MPa m^(1/2)"), ("MPa\u00b7\u221am", "MPa m^(1/2)"),
+    ("ksi sqrt(in)", "ksi in^(1/2)"), ("ksi\u221ain", "ksi in^(1/2)"), ("psi in^0.5", "psi in^(1/2)"),
+    ("N/mm^1.5", "N/mm^(3/2)"), ("N mm^-1.5", "N/mm^(3/2)"), ("N/m^1.5", "N/m^(3/2)")])
+def test_a_half_power_is_read_in_one_form_and_the_others_name_it(text, right):
+    got = convert(f"30 {text}", "fracture_toughness")
+    assert got.error.code == "E-UNIT-NOT-ACCEPTED" and got.error.fix.value == f"30 {right}"
+    assert right in got.error.message and "^(1/2)" in got.error.message
+    assert convert(got.error.fix.value, "fracture_toughness").ok
+
+
+def test_other_half_powers_stay_refused():
+    for text, words in (("30 MPa mm^(1/2)", "millimetre"), ("30 GPa m^(1/2)", "gigapascal"),
+                        ("30 ksi m^(1/2)", "not a unit spelling"), ("30 N/cm^(3/2)", "centimetre")):
+        error = convert(text, "fracture_toughness").error
+        assert error is not None and words in error.message, (text, error)
+    assert not convert("30 ksi in^(1/2)", "opening_stress_intensity_factor").ok           # a result: N/m^(3/2) only
 
 
 def test_p2_r24_display_group_length():
@@ -3623,7 +3730,7 @@ def _render(factors: list) -> str:
     den = [(s, -e) for s, e in factors if e < 0]
 
     def one(s, e):
-        return s if e == 1 else f"{s}^{e}"
+        return s if e == 1 else f"{s}^{e}" if F(e).denominator == 1 else f"{s}^({e})"
     head = " ".join(one(*f) for f in num) or "1"
     if not den:
         return head
@@ -3811,9 +3918,17 @@ def test_p2_generator_refuses_broken_name_fields():
     broken(lambda s: s["quantities"]["constant"].update({"hint": True}))
     broken(lambda s: s["quantities"]["constant"].update({"scope": {"quantity": "no_such", "model": "sellmeier"}}))
     broken(lambda s: s["quantities"]["unnormalized_electric_field"].update({"places": ["document", "result"]}))
+    # an irrational factor is taken on the menus of the four stress intensity names only, and there only while no other
+    # quantity uses the unit; "mm^(1/2)" of another quantity stays refused, also when it is dimensionally right
     broken(lambda s: s["quantities"]["mode_field_square_integral"].update({"unit": "mm^(1/2)", "menu": ["mm^(1/2)"]}))
+    broken(lambda s: s["quantities"]["mass_normalized_electric_field_line_integral"].update(
+        {"menu": ["1/m^(1/2)", "1/mm^(1/2)"]}))
+    for unit in ("N/mm^(3/2)", "ksi in^(1/2)"):
+        broken(lambda s: s["quantities"]["opening_stress_intensity_factor"].update({"menu": ["N/m^(3/2)", unit]}))
     broken(lambda s: s["display_groups"]["length"].update({"menu": ["m", "s"]}))
     broken(lambda s: s["output_only_words"].append("sideways"))
+    # "static" is a word of outputs, but part of the name of a porous absorber's k0', which a material gives
+    broken(lambda s: s["quantities"].update({"static_porosity": s["quantities"]["static_thermal_permeability"]}))
 
 
 def test_rpm_is_a_unit_of_angular_velocity_and_never_a_frequency():

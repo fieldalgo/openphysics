@@ -1,0 +1,10 @@
+{
+ "cad_worker_files": {
+  "files": []
+ },
+ "durations": {
+  "seconds": {
+   "tests/simcase/test_studio_cad_order1_path.py": 19.0
+  }
+ }
+}

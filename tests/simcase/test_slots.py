@@ -12,6 +12,7 @@ with that kind's commit; no kind brings slots yet.
 
 from __future__ import annotations
 
+import functools
 import importlib.util
 import json
 from importlib import resources
@@ -70,12 +71,14 @@ def test_the_frozen_table_equals_its_generator():
                               "topology3d": ["mechanics.topology3d"],
                               "topology2d": ["mechanics.topology2d"],
                               "cohesive2d": ["mechanics.cohesive2d"],
+                              "crack3d": ["mechanics.crack3d"],
                               "em.electrostatic_actuation2d": ["em.electrostatic_actuation2d"],
                               "em.transient_electroquasistatic2d": ["em.transient_electroquasistatic2d"],
                               "em.electroquasistatic2d": ["em.electroquasistatic2d"],
                               "em.transient_electroquasistatic3d": ["em.transient_electroquasistatic3d"],
                               "em.electroquasistatic3d": ["em.electroquasistatic3d"],
                               "thermal_phase_change3d": ["thermal.phase_change3d"],
+                              "cohesive3d": ["mechanics.cohesive3d"],
                               "homogenization": ["mechanics.homogenization2d", "mechanics.homogenization3d",
                                                  "thermal.homogenization2d", "thermal.homogenization3d"],
                               "mechanics_shell": ["mechanics.plate2d", "mechanics.shell3d"],
@@ -93,6 +96,7 @@ def test_the_frozen_table_equals_its_generator():
                               "structural_dynamics3d": ["mechanics.prestressed_modes3d", "mechanics.random_vibration3d",
                                                         "mechanics.response_spectrum3d", "mechanics.rotating_modes3d"],
                               "cyclic_wheel3d": ["mechanics.cyclic_modes3d"], "cyclic_wheel_static3d": ["mechanics.cyclic_elasticity3d"],
+                              "prestressed_harmonic3d": ["mechanics.prestressed_harmonic3d"],
                               "thermoelectric3d": ["thermoelectric.steady3d", "thermoelectric.transient3d"],
                               "frame_large_displacement3d": ["mechanics.frame_large_displacement3d"],
                               "shell_large_displacement3d": ["mechanics.shell_large_displacement3d"],
@@ -109,6 +113,7 @@ def test_the_frozen_table_equals_its_generator():
                               "mechanics.explicit_dynamics3d": ["mechanics.explicit_dynamics3d"],
                               "phase_field_fracture2d": ["mechanics.phase_field_fracture2d"],
                               "laminate_damage2d": ["mechanics.laminate_damage2d"],
+                              "phase_field_fracture3d": ["mechanics.phase_field_fracture3d"],
                               "thin_film2d": ["flow.thin_film2d"],
                               "fsi2d": ["fsi.steady2d", "fsi.transient2d"],
                               "richards2d": ["flow.richards2d"],
@@ -358,17 +363,18 @@ def test_required_slots_and_value_forms(toy_kind):
     assert ("E-KEY-MISSING", "geometry.domain.ymax") in codes
 
 
+@functools.lru_cache(maxsize=None)
+def _pattern_by_pattern(table, path, below: bool) -> list:
+    """The patterns that match one path of keys (list indices as 0, the only thing a pattern does not tell apart)."""
+    return [(compiled[:-1] if below else compiled, e)
+            for compiled, e in table._by_length.get(len(path) + (1 if below else 0), ())
+            if not (below and compiled[-1].kind != "key") and all(s.matches(p) for s, p in zip(compiled, path))]
+
+
 def _uncached(table, path, tree, below: bool) -> list:
-    """match (or children) evaluated pattern by pattern, as before the shape cache."""
-    pool = table._by_length.get(len(path) + (1 if below else 0), ())
-    out = []
-    for compiled, e in pool:
-        if below and compiled[-1].kind != "key":
-            continue
-        if all(s.matches(p) for s, p in zip(compiled, path)) and \
-                slots._guards_hold(compiled[:-1] if below else compiled, path, tree):
-            out.append(e)
-    return out
+    """match (or children) evaluated pattern by pattern, as before the shape cache, once per distinct path of keys."""
+    keys = tuple(0 if isinstance(p, int) else p for p in path)
+    return [e for compiled, e in _pattern_by_pattern(table, keys, below) if slots._guards_hold(compiled, path, tree)]
 
 
 def _listed_paths(node, prefix=()):

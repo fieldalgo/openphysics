@@ -11,6 +11,7 @@
 // `bodies[i].voids`.
 import {cadRefusal,cadText} from './workspace-cad-ko.mjs';
 import {repairLines} from './workspace-cad-import.mjs';
+import {CAD_UNITS} from './workspace-cad-schema.mjs';
 
 /** Studio's proposal of the defeature sizes from the mesh size h: 0.05 h each (section 5.2, the server's measure). */
 export const DEFEATURE_SIZE_FACTOR=0.05;
@@ -126,6 +127,33 @@ export function failedGroups(params){
  return {rows,refs,unkeepable:rows.filter(r=>!r.keepable).length,complete:params?.complete!==false};
 }
 
+/**
+ * Survey rows with the groups a preview found the CAD kernel cannot remove (`cannot`, a set of face references) marked:
+ * such a row that the sizes would remove gets {removed: false, cannot: true}; the others are as they were.
+ */
+export function cannotRemove(rows,cannot){
+ if(!cannot||!cannot.size)return rows;
+ return rows.map(r=>r.removed&&r.faces.some(f=>cannot.has(f))?{...r,removed:false,cannot:true}:r);
+}
+
+/**
+ * The walk of batch 13: a starting margin for an enclosure, offered as a hint in its empty field and never filled in:
+ * a quarter of the largest side of the chosen bodies' box (the model reply's measures, in mm), to two significant
+ * digits, in the model's unit; null without a measured body. `chosen` is 'all' or a list of body ids.
+ */
+export function marginHint(reply,chosen,unit='mm'){
+ const lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];let any=false;
+ for(const b of Array.isArray(reply?.bodies)?reply.bodies:[]){
+  if(chosen!=='all'&&!(Array.isArray(chosen)&&chosen.includes(b?.body)))continue;
+  const box=b?.measure?.bbox;
+  if(!Array.isArray(box?.min)||!Array.isArray(box?.max)||![...box.min,...box.max].every(Number.isFinite))continue;
+  any=true;for(let i=0;i<3;i++){lo[i]=Math.min(lo[i],box.min[i]);hi[i]=Math.max(hi[i],box.max[i]);}
+ }
+ if(!any)return null;
+ const side=Math.max(hi[0]-lo[0],hi[1]-lo[1],hi[2]-lo[2])/(CAD_UNITS[unit]??1)/4;
+ return side>0?Number(side.toPrecision(2)):null;
+}
+
 /** The rows of the groups a defeature found: {group, kind, size_mm, faces, kept, keepable (it has a face
  * reference to keep it by), words {en, ko}}, in group order. */
 export function groupRows(feature){
@@ -157,8 +185,8 @@ export function repairReport(feature){
  const r=feature.repaired??{},out=repairLines(r);
  // method "apex": the cones' apex rows set onto their apex, nothing else moved (section 5.1, "The apex step")
  if(feature.method==='apex'){const rows=Number.isInteger(r.apex_rows)?r.apex_rows:null,mv=Number.isFinite(r.largest_apex_move_mm)?fmt(r.largest_apex_move_mm):null;
-  return [{en:`Cone apexes closed: ${rows!==null?`${rows} row${rows===1?'':'s'}`:'the rows'} of the control net set exactly onto ${rows===1?'its':'their'} apex${mv!==null?`, a point moved at most ${mv} mm`:''}. Faces, edges and tolerances stay as they were.`,
-   ko:`원뿔 꼭짓점을 맞췄습니다: 조정망의 ${rows!==null?`행 ${rows}개`:'행'}를 꼭짓점에 정확히 옮겼고${mv!==null?`, 점이 움직인 거리는 최대 ${mv} mm입니다`:''}. 면, 모서리, 공차는 그대로입니다.`}];}
+  return [{en:`Cone tips closed${rows!==null?` (${rows} place${rows===1?'':'s'})`:''}: the points at each tip moved exactly onto it${mv!==null?`, by at most ${mv} mm`:''}. Faces, edges and tolerances stay as they were.`,
+   ko:`원뿔 끝을 닫았습니다${rows!==null?`(${rows}곳)`:''}: 끝의 점들을 끝에 정확히 옮겼습니다${mv!==null?`(최대 ${mv} mm)`:''}. 면, 모서리, 공차는 그대로입니다.`}];}
  // method "worker": the worker's planar patch and stitch, not the kernel's repair (section 5.1)
  if(feature.method==='worker')out.unshift({en:'Covered by the worker\'s planar patch and stitch',ko:'작업기의 평면 덮기와 꿰매기로 고침'});
  // method "extend": the exact path, the faces beside each gap extended on their own surfaces until they met, nothing
@@ -225,6 +253,31 @@ export function surveyRows(survey,sizes,keep=[]){
   const isKept=refs.length>0&&refs.every(f=>kept.has(f));
   return {...r,kept:isKept,removed:positive(limit)&&r.size_mm<=limit&&!isKept};
  });
+}
+
+/** A size at least `x` that a user can read: `x` to three significant digits, rounded up. */
+function threeDigitsUp(x){
+ const unit=10**(Math.floor(Math.log10(x))-2),v=Math.ceil(x/unit-1e-9)*unit;
+ return Number(v.toPrecision(3));
+}
+
+/**
+ * Where the form's sizes remove no group of a survey: the smallest group not kept, with the size that removes it
+ * ({row, field, mm}: the field of its kind and its size rounded up to three digits), offered as a click that fills
+ * that field; null where a group is removed, or none is left to offer.
+ */
+export function smallestToOffer(rows){
+ if(!rows.length||rows.some(r=>r.removed))return null;
+ const open=rows.filter(r=>!r.kept&&Number.isFinite(r.size_mm)&&r.size_mm>0&&SURVEY_SIZE[r.kind]);
+ if(!open.length)return null;
+ const row=open.reduce((a,b)=>b.size_mm<a.size_mm?b:a);
+ return {row,field:SURVEY_SIZE[row.kind],mm:threeDigitsUp(row.size_mm)};
+}
+
+/** Whether a preview leaves its body as it was: the same faces, volume and area (within 1e-9). */
+export function bodyUnchanged(change){
+ const same=([b,a],tol)=>b!==null&&a!==null&&(b===a||Math.abs(a-b)<=tol*Math.max(Math.abs(a),Math.abs(b)));
+ return !!change&&same(change.faces,0)&&same(change.volume,1e-9)&&same(change.area,1e-9);
 }
 
 /** The display faces (indices of the model reply's display faces) of the rows to remove, for the view to light. */
@@ -319,17 +372,33 @@ export function mountPrepEditor(host,doc,state,{word,ops,label,preview,meshSize=
   if(!found.complete)surveyBox.append(el('p',{className:'muted',id:'cad-defeature-survey-partial'},word('The search stopped at its time limit: the groups below are only those found so far, and this answer is not kept.',
    '검색이 시간 한도에서 멈췄습니다. 아래 묶음은 그때까지 찾은 것뿐이며, 이 답은 보관하지 않습니다.')));
   if(!found.groups.length){return [];}
-  const rows=surveyRows(found,{holes_mm:F.holes_mm,fillets_mm:F.fillets_mm,chamfers_mm:F.chamfers_mm},F.keep??[]);
+  // the walk of batch 13: a group a preview found the kernel cannot remove is not counted as removed, and says so
+  const rows=cannotRemove(surveyRows(found,{holes_mm:F.holes_mm,fillets_mm:F.fillets_mm,chamfers_mm:F.chamfers_mm},F.keep??[]),state.cannot);
   const removed=rows.filter(r=>r.removed).length;
   surveyBox.append(el('p',{id:'cad-defeature-survey-count'},word(`At these sizes ${removed} of ${rows.length} group${rows.length===1?'':'s'} would be removed (lit in the view). The preview shows what the removal does.`,
    `이 크기로는 묶음 ${rows.length}개 중 ${removed}개를 지웁니다(보기에서 강조). 지운 결과는 미리보기가 보여 줍니다.`)));
+  // nothing removed: say so, and offer the smallest group's size as a click that fills its field (never filled itself)
+  const offer=smallestToOffer(rows);
+  if(!removed){
+   const line=el('p',{id:'cad-defeature-nothing'},word('Nothing is removed at these sizes.','이 크기로는 아무것도 지우지 않습니다.'));
+   if(offer&&ops){
+    const what={hole:['hole diameter','구멍 지름'],fillet:['fillet radius','필렛 반지름'],chamfer:['chamfer width','모따기 너비']}[offer.row.kind];
+    const use=el('button',{type:'button',id:'cad-defeature-smallest',dataset:{field:offer.field,mm:String(offer.mm)}},
+     word(`Use ${offer.mm} mm, the smallest ${what[0]}`,`가장 작은 ${what[1]} ${offer.mm} mm 쓰기`));
+    use.onclick=()=>{const input={holes_mm:holes,fillets_mm:fillets,chamfers_mm:chamfers}[offer.field];input.value=String(offer.mm);
+     input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));};
+    line.append(' ',use);
+   }
+   surveyBox.append(line);
+  }
   const list=el('ul',{id:'cad-defeature-survey-groups','aria-label':word('Holes, fillets and chamfers found','찾은 구멍, 필렛, 모따기')});
   for(const r of rows){
    const keep=el('input',{type:'checkbox',checked:r.kept,disabled:!r.keepable||!ops});keep.dataset.group=String(r.group);
    keep.onchange=()=>{F.keep=surveyKeep(F.keep,r,keep.checked);showSurvey();};
    list.append(el('li',{dataset:{group:String(r.group),kind:r.kind,removed:String(r.removed),kept:String(r.kept)}},
     el('label',{},keep,' ',word('Keep','남기기')),' ',word(r.words.en,r.words.ko),' · ',
-    r.removed?el('strong',{},word('removed','지움')):el('span',{className:'muted'},r.kept?word('kept','남김'):word('stays (larger than the size)','남음(크기보다 큼)')),
+    r.removed?el('strong',{},word('removed','지움')):r.cannot?el('span',{className:'cad-refusal',dataset:{cannot:'true'}},word('cannot be removed (the CAD kernel refused it in the preview)','지울 수 없음(미리보기에서 CAD 커널이 거부함)'))
+     :el('span',{className:'muted'},r.kept?word('kept','남김'):word('stays (larger than the size)','남음(크기보다 큼)')),
     ...(r.keepable?[]:[' ',el('span',{className:'muted'},word('(no face reference to keep it by)','(남길 면 참조가 없음)'))])));
   }
   surveyBox.append(list);
@@ -374,8 +443,13 @@ export function mountPrepEditor(host,doc,state,{word,ops,label,preview,meshSize=
  const sideRow=el('p',{id:'cad-enclosure-sides'},...sides.flatMap(n=>[labelled(n.getAttribute('aria-label'),n),' ']));
  const cylRow=el('p',{id:'cad-enclosure-cylinder'},labelled(word(`Radial (${u})`,`반지름 방향 (${u})`),radial),' ',labelled(word(`Axial low (${u})`,`축 방향 낮은 쪽 (${u})`),axialLow),' ',
   labelled(word(`Axial high (${u})`,`축 방향 높은 쪽 (${u})`),axialHigh),' ',labelled(word('Axis','축'),axis));
+ // the walk of batch 13: the margin started empty with no word of a usual value; a hint from the parts' size, not filled in
+ const marginAt=marginHint(reply,F.around,u);
+ if(marginAt!==null){one.placeholder=word(`e.g. ${marginAt}`,`예: ${marginAt}`);}
+ const marginHintLine=marginAt===null?null:el('p',{className:'cad-shape-hint',id:'cad-enclosure-margin-hint'},
+  word(`A quarter of the parts' largest side, about ${marginAt} ${u}, is a common start; type the margin you want.`,`부품의 가장 긴 변의 4분의 1인 약 ${marginAt} ${u}가 흔한 출발점입니다. 원하는 여백을 입력하세요.`));
  const oneRow=el('p',{id:'cad-enclosure-one'},labelled(word(`Margin (${u})`,`여백 (${u})`),one),' ',mode);
- const enclosure=el('div',{dataset:{kind:'enclosure'}},labelled(word('Shape','모양'),shape),around,oneRow,sideRow,cylRow,labelled(word('Leave out the enclosed bodies','둘러싼 바디는 빼기'),subtract),
+ const enclosure=el('div',{dataset:{kind:'enclosure'}},labelled(word('Shape','모양'),shape),around,oneRow,...(marginHintLine?[marginHintLine]:[]),sideRow,cylRow,labelled(word('Leave out the enclosed bodies','둘러싼 바디는 빼기'),subtract),
   el('p',{className:'cad-shape-hint'},word('A new body around the chosen bodies\' bounding box, for the air or fluid beside the parts; the margin is added beyond the box on each side.',
    '고른 바디의 외곽 상자를 둘러싸는 새 바디로, 부품 옆의 공기나 유체를 위한 것입니다. 여백은 상자 바깥 각 면에 더합니다.')));
  // cavity
@@ -458,11 +532,14 @@ export function oneStepKeep(preview){
  return {keep:[...new Set([...(cmd.keep??[]),...f.refs])],rows:f.rows};
 }
 /** Under a defeature preview made in one step: the groups the kernel could not remove, kept, as a node, or null. */
-export function keptGroupsNote(preview,word){
+export function keptGroupsNote(preview,word,{unchanged=false}={}){
  const rows=preview?.kept;
  if(!Array.isArray(rows)||!rows.length||!preview.reply)return null;
  const n=rows.length,node=el('div',{id:'cad-prep-kept-failed'});
- node.append(el('p',{},word(`The CAD kernel cannot remove ${n} group${n===1?'':'s'}, so this preview keeps ${n===1?'it':'them'}; Apply records the clean-up with ${n===1?'it':'them'} kept.`,
+ // the walk of batch 13: with nothing removed there is nothing to apply, so the words say only what the kernel could not do
+ node.append(el('p',{},unchanged
+  ?word(`The CAD kernel cannot remove ${n===1?'the group':`the ${n} groups`} of these sizes, so nothing changes:`,`CAD 커널이 이 크기의 묶음 ${n}개를 지울 수 없어 아무것도 바뀌지 않습니다:`)
+  :word(`The CAD kernel cannot remove ${n} group${n===1?'':'s'}, so this preview keeps ${n===1?'it':'them'}; Apply records the clean-up with ${n===1?'it':'them'} kept.`,
   `CAD 커널이 지울 수 없는 묶음 ${n}개를 이 미리보기는 남깁니다. 적용하면 그 묶음을 남긴 채 정리를 기록합니다.`)));
  const list=el('ul',{'aria-label':word('Groups kept because they cannot be removed','지울 수 없어 남긴 묶음')});
  for(const g of rows)list.append(el('li',{dataset:{group:String(g.group)}},word(g.words.en,g.words.ko)));
@@ -534,6 +611,9 @@ export function prepPreviewDetails(preview,reply,word,{onKeep=null,onConfirm=nul
     ...(g.keepable?[]:[' ',el('span',{className:'muted'},word('(no face reference to keep it by)','(남길 면 참조가 없음)'))])));
   }
   const removed=groups.filter(g=>!g.kept).length;
+  // a removal that leaves the body as it was records nothing worth applying: Apply is off and the bar says why
+  if(bodyUnchanged(change))node.append(el('p',{id:'cad-prep-unchanged'},word('Nothing is removed at these sizes: the body is unchanged, so there is nothing to apply.',
+   '이 크기로는 아무것도 지우지 않습니다. 바디가 그대로이므로 적용할 것이 없습니다.')));
   node.append(el('p',{id:'cad-prep-groups-summary'},groups.length?word(`${groups.length} group${groups.length===1?'':'s'} found · ${removed} removed · ${groups.length-removed} kept`,`찾은 묶음 ${groups.length}개 · 지움 ${removed}개 · 남김 ${groups.length-removed}개`)
    :word('No hole, fillet or chamfer of these sizes was found; the feature changes nothing.','이 크기의 구멍, 필렛, 모따기를 찾지 못했습니다. 형상은 아무것도 바꾸지 않습니다.')));
   if(groups.length)node.append(list);
@@ -545,5 +625,5 @@ export function prepPreviewDetails(preview,reply,word,{onKeep=null,onConfirm=nul
   const pct=change.change>0?` (${fmt(change.change*100)} %)`:'';
   node.append(el('p',{className:'cad-prep-confirm'},el('label',{},box,' ',word(`I have checked this change${pct}; apply it.`,`이 변화${pct}를 확인했습니다. 적용합니다.`))));
  }
- return {node,needsConfirm};
+ return {node,needsConfirm,unchanged:cmd.op==='defeature'&&bodyUnchanged(change)};
 }

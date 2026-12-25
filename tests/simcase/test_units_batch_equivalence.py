@@ -916,7 +916,16 @@ if (HARNESS / "compare.py").is_file():
     #: 250 until the shell with large deflection
     #: 251 until the two blocks sliding
     #: 252 until the three wheels from one sector
-    PHASE3_CORPUS_SIZE = 259
+    #: 259 until the sliding rollers with heat
+    #: 260 until the edge crack in 3D
+    #: 187 until the four plate and shell modes and buckling ones,
+    #: 220 until the crack in a box
+    #: 191 until the crack in a box,
+    #: 221 until the two of 3D delamination
+    #: 194 until the sixteen published problems,
+    #: 223 until the prestressed harmonic one,
+    #: 211 until the bolted plates and the motor on its bracket
+    PHASE3_CORPUS_SIZE = 267
 
     def test_the_phase3_corpus_size_matches_its_documents():
         """P3-1's corpus count, checked on every run without solving (P3-1 itself runs only on manual

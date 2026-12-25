@@ -19,7 +19,7 @@ sys.path.insert(0, str(Path(__file__).parent / "lib"))
 from cad_plc_v2 import open_cup, single_box, slotted_block, wedge_prism  # noqa: E402
 
 from simcase import DEFAULT_ELEMENT_COUNT_LIMIT, TETRAHEDRA_PER_VOLUME  # noqa: E402
-from simcase.studio import cad_mesh  # noqa: E402
+from simcase.studio import cad_mesh, cad_near  # noqa: E402
 
 DOC = {"unit": "mm", "conditions": [], "bodies": []}
 
@@ -64,7 +64,9 @@ def test_a_wall_at_the_threshold_is_not_thin():
 
 def test_the_estimate_refuses_a_thin_shell_before_meshing(monkeypatch):
     """A 0.1 mm cup at size 2: the mesher would insert more points than its cap (measured: refused
-    after 34 s); the estimate is above the element limit, so meshing never starts."""
+    after 34 s); the estimate (about 627,000) is above a structure's element limit, so meshing for a
+    structural run never starts. A heat or electric run is counted against 1,350,000 before meshing
+    (cad_document_v16.md section 24), which this cup is under."""
     def unexpected(*args, **kwargs):
         pytest.fail("a model over the limit reached the mesh worker")
     monkeypatch.setattr(cad_mesh.subprocess, "run", unexpected)
@@ -73,7 +75,7 @@ def test_the_estimate_refuses_a_thin_shell_before_meshing(monkeypatch):
     assert count > DEFAULT_ELEMENT_COUNT_LIMIT
     prepared = dict(doc=DOC, solid=solid, settings=dict(h_mm=2.0, quality="practical", alpha=1.0))
     started = time.perf_counter()
-    reply = cad_mesh.mesh(prepared, jobs=None)
+    reply = cad_mesh.mesh(prepared, jobs=None, solve=(["structural"], None))
     assert reply["ok"] is False and reply["code"] == "CAD_MESH_LIMIT"
     assert time.perf_counter() - started < 5
 
@@ -124,10 +126,22 @@ def _walls(n, seed=3):
     return points, normals
 
 
-@pytest.mark.parametrize("block", [1, 700, 10**9])
-def test_the_thickness_is_that_of_every_pair_whatever_the_block(monkeypatch, block):
+def test_a_closed_body_finds_its_inward_side_without_measuring_every_triangle_for_each_tag(monkeypatch):
+    plc = cad_mesh.Plc(open_cup(0.5))
+    tri, inward, names, owner = cad_mesh._inward_surface(plc, "A")
+    whole, middle = plc.body_triangles("A"), tri.mean(axis=1)
+    assert len(names) > 5 and len(names) == owner[-1] + 1
+    assert cad_mesh.winding_inside(middle + 1e-3 * inward, whole).all()
+    assert not cad_mesh.winding_inside(middle - 1e-3 * inward, whole).any()
+    monkeypatch.setattr(cad_mesh, "winding_inside", lambda *a: pytest.fail("every triangle measured"))
+    assert all(np.array_equal(a, b) for a, b in zip(cad_mesh._inward_surface(plc, "A"), (tri, inward, names, owner)))
+
+
+@pytest.mark.parametrize("group,at_once", [(1, 1024), (4, 1), (16, 1024), (1024, 10**9)])
+def test_the_thickness_is_that_of_every_pair_whatever_the_groups(monkeypatch, group, at_once):
     """Against the definition, pair by pair: the nearest facing sample ahead within reach."""
-    monkeypatch.setattr(cad_mesh, "PAIRS_AT_ONCE", block)
+    monkeypatch.setattr(cad_near, "GROUP", group)
+    monkeypatch.setattr(cad_near, "GROUPS_AT_ONCE", at_once)
     points, normals = _walls(400)
     want = np.full(len(points), np.inf)
     for i, (x, n) in enumerate(zip(points, normals)):
@@ -137,27 +151,54 @@ def test_the_thickness_is_that_of_every_pair_whatever_the_block(monkeypatch, blo
                 want[i] = min(want[i], np.dot(d, n))
     assert 50 < np.isfinite(want).sum() < 350
     np.testing.assert_allclose(
-        cad_mesh._wall_thickness(points, normals, 0.9, 1e-9), want, rtol=0, atol=1e-14)
+        cad_near.thickness(points, normals, 0.9, 1e-9), want, rtol=0, atol=1e-14)
 
 
-def test_many_small_triangles_do_not_hold_every_pair_at_once(monkeypatch):
-    """12,000 samples all within reach of each other make 72 million pairs, 1.1 GB as they were kept; the search
-    must return blocks near PAIRS_AT_ONCE instead."""
-    import scipy.spatial
+def _every_pair(points, normals, reach, least):
+    """``cad_near.thickness`` by measuring every pair, in its order of operations."""
+    dot = lambda u, v: u[..., 0] * v[..., 0] + u[..., 2] * v[..., 2] + u[..., 1] * v[..., 1]       # noqa: E731
+    out = []
+    for x, n in zip(points, normals):
+        d = points - x
+        ahead = dot(d, n)
+        out.append(np.min(ahead[(ahead > least) & (dot(d, d) <= reach * reach) & (dot(normals, n) < -0.9)], initial=np.inf))
+    return np.array(out)
 
-    held = []
 
-    class Tree(scipy.spatial.cKDTree):
-        def query_pairs(self, *args, **kwargs):
-            pytest.fail("every pair at once")
+@pytest.mark.parametrize("turned", [False, True])
+def test_the_thickness_is_that_of_every_pair_to_the_last_bit(turned):
+    """On walls along the axes many samples are equally near, and on turned ones they differ by rounding only: the
+    least of them is the same double. The samples of a bent pipe wall face every way."""
+    rng = np.random.default_rng(5)
+    turn = np.linalg.qr(rng.normal(size=(3, 3)))[0] if turned else np.eye(3)
+    points, normals = _walls(1500)
+    angle, along, side = rng.uniform(0, 2 * np.pi, 1500), rng.uniform(0, 3, 1500), rng.integers(0, 2, 1500)
+    out = np.stack([np.cos(angle), np.sin(angle), np.zeros(1500)], axis=1)
+    pipe = out * np.where(side, 1.0, 0.8)[:, None] + along[:, None] * [0, 0, 1] + [9, 0, 0]
+    points = np.concatenate([points, pipe]) @ turn.T + [40.0, -7.0, 1e3]
+    normals = np.concatenate([normals, out * np.where(side, -1.0, 1.0)[:, None]]) @ turn.T
+    got, want = cad_near.thickness(points, normals, 0.5, 1e-9), _every_pair(points, normals, 0.5, 1e-9)
+    assert 1500 < np.isfinite(want).sum() < 3000
+    assert np.array_equal(got, want)
 
-        def sparse_distance_matrix(self, *args, **kwargs):
-            out = super().sparse_distance_matrix(*args, **kwargs)
-            held.append(len(out))
-            return out
 
-    monkeypatch.setattr(scipy.spatial, "cKDTree", Tree)
+def test_the_thickness_of_few_samples():
+    assert len(cad_near.thickness(np.zeros((0, 3)), np.zeros((0, 3)), 1.0, 1e-9)) == 0
+    assert cad_near.thickness(np.zeros((1, 3)), np.array([[0.0, 0, 1]]), 1.0, 1e-9).tolist() == [np.inf]
+    points, normals = np.array([[0.0, 0, 0], [0, 0, 0.25], [0, 5, 0]]), np.array([[0.0, 0, 1], [0, 0, -1], [0, 0, 1]])
+    assert cad_near.thickness(points, normals, 1.0, 1e-9).tolist() == [0.25, 0.25, np.inf]
+
+
+def test_many_small_triangles_do_not_hold_every_pair_at_once():
+    """12,000 samples all within reach of each other make 72 million pairs, 1.1 GB as they were once kept."""
+    import tracemalloc
+
     points, normals = _walls(12_000)
-    thickness = cad_mesh._wall_thickness(points * 0.1, normals, 0.9, 1e-9)
+    tracemalloc.start()
+    try:
+        thickness = cad_near.thickness(points * 0.1, normals, 0.9, 1e-9)
+        peak = tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
     assert np.isfinite(thickness).sum() > 3000
-    assert len(held) > 10 and max(held) <= cad_mesh.PAIRS_AT_ONCE
+    assert peak < 200e6, peak

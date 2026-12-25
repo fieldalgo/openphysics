@@ -21,8 +21,9 @@ Weak form, for all edge functions F vanishing on the conductors (a bilinear, com
 
 The volume and face matrices are exact; the face integrals with sin(pi xi / a) (the port load and the
 projections) use the 7-point degree-5 triangle rule. Scattering parameters project the tangential field
-on each port plane onto e10: P_q = int_q E_t . e10 dS / (a b / 2), S_qd = P_q - delta_qd, incident
-amplitude 1, phase reference at each port plane.
+on each port plane onto e10: P_q = int_q E_t . e10 dS / (a b / 2), incident amplitude 1, and are normalized to
+power waves, S_qd = (P_q - delta_qd) sqrt(beta_q a_q b_q / (beta_d a_d b_d)): |S_qd|^2 is the power leaving at port q
+over the power incident at port d. Between ports of equal size the factor is 1. Phase reference at each port plane.
 
 element_order = 2 uses the first-kind degree-2 Nedelec space of ``galerkin._nedelec2_3d`` (two functions
 per edge, two per face); its face integrals with sin use the collapsed 6 x 6 Gauss-Legendre rule. The
@@ -119,7 +120,7 @@ class ScatteringMatrix3DResult(ResultSurface):
 
     higher_mode_error: (P, P), an estimate of what port q adds to the error of S by absorbing its higher modes with the TE10
     constant, for unit incidence at port d: sum over the modes of cutoff wavenumber up to 5.5 pi / a of
-    |gamma - beta| / (2 beta) times the mode's power norm over that of TE10. A port far from every discontinuity has 0 but
+    |gamma - beta| / (2 beta) times the mode's power norm at port q over that of the wave incident at port d. A port far from every discontinuity has 0 but
     for the mesh; above about 0.03 move the port away.
     """
 
@@ -480,6 +481,11 @@ def _setup(mesh, frequency, relative_permittivity, port_faces, absorbing_faces, 
     return order, space, ports, geometry, betas, modes, free, lu
 
 
+def _port_powers(geometry, betas):
+    """beta a b of the ports: four times omega mu0 times the power that TE10 of unit amplitude carries."""
+    return np.array([beta * port.a * port.b for port, beta in zip(geometry, betas)])
+
+
 def _solve_port(num_dofs, geometry, betas, modes, free, lu, d):
     rhs = -2j * betas[d] * modes[d]
     x = np.zeros(num_dofs, dtype=complex)
@@ -489,7 +495,8 @@ def _solve_port(num_dofs, geometry, betas, modes, free, lu, d):
     x[free] = sol
     s = np.array([modes[q] @ x / (0.5 * port.a * port.b) for q, port in enumerate(geometry)], dtype=complex)
     s[d] -= 1.0
-    return x, s
+    power = _port_powers(geometry, betas)
+    return x, s * np.sqrt(power / power[d])
 
 
 def solve_time_harmonic_electric_field_3d(mesh, *, frequency, relative_permittivity, port_faces, driven_port,
@@ -534,7 +541,8 @@ def scattering_matrix_3d(mesh, *, frequency, relative_permittivity, port_faces, 
     drive) driven from each port in turn.
 
     Arguments as for ``solve_time_harmonic_electric_field_3d``. Returns a ScatteringMatrix3DResult with
-    S[q, d] the TE10 amplitude at port q for unit incidence at port d, and ``higher_mode_error``, which says
+    S[q, d] the TE10 power wave leaving at port q for unit incident power at port d (|S[q, d]|^2 is a ratio of
+    powers; between ports of equal size it is the ratio of the amplitudes), and ``higher_mode_error``, which says
     whether a port is too near a discontinuity.
     """
     order, space, ports, geometry, betas, modes, free, lu = _setup(mesh, frequency, relative_permittivity,
@@ -544,13 +552,13 @@ def scattering_matrix_3d(mesh, *, frequency, relative_permittivity, port_faces, 
     solved = [_solve_port(size, geometry, betas, modes, free, lu, d) for d in range(len(ports))]
     matrix = np.column_stack([s for _x, s in solved])
     edges, k0 = (_EdgeSpace3D(mesh) if order == 1 else space), 2.0 * np.pi * float(frequency) / _C0
-    error = np.zeros((len(ports), len(ports)))
+    error, power = np.zeros((len(ports), len(ports))), _port_powers(geometry, betas)
     for q, (port, beta) in enumerate(zip(geometry, betas)):
         higher = _higher_modes(port, k0)
         vectors = _higher_mode_vectors(edges, port, order, higher)
         weight = np.array([abs(gamma - beta) / (2.0 * beta) for _kind, _m, _n, gamma in higher])
         for d, (x, _s) in enumerate(solved):
-            error[q, d] = weight @ np.abs(vectors.T @ x) ** 2 / (0.5 * port.a * port.b)
+            error[q, d] = weight @ np.abs(vectors.T @ x) ** 2 / (0.5 * port.a * port.b) * (power[q] / power[d])
     matrix.flags.writeable = error.flags.writeable = False
     return ScatteringMatrix3DResult(scattering_parameter=matrix, higher_mode_error=error)
 
@@ -801,7 +809,7 @@ def _sweep_problem(mesh, frequencies, relative_permittivity, port_faces, modes, 
             dispersive.append((_wall_mass(space, port.faces), cutoff))
         loads = [_mode_vector(space, port) for port in geometry]
         outputs, scales = loads, np.array([0.5 * port.a * port.b for port in geometry])
-        weight = np.ones((len(ports), len(ports)))
+        weight = None                # it follows the frequency: _reduced_scattering
         load_beta = [(None, port_cutoff) for _, port_cutoff in dispersive]
     else:
         shape = _modes(modes, ports, mesh, space)
@@ -914,7 +922,11 @@ def _reduced_scattering(model, k):
     y = np.linalg.solve(system, (-2j * betas[:, None] * model["loads"]).T)
     count = len(betas)
     amplitude = (model["outputs"] @ y) / model["scales"][:, None] - np.eye(count)
-    return amplitude * model["weight"], y, coefficients, betas
+    weight = model["weight"]
+    if weight is None:               # TE10 ports: power waves, as _solve_port
+        power = betas * model["scales"]
+        weight = np.sqrt(power[:, None] / power[None, :])
+    return amplitude * weight, y, coefficients, betas
 
 
 def sweep_scattering_3d(mesh, *, frequency, relative_permittivity, port_faces, modes=None, absorbing_faces=None,

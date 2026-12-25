@@ -5,7 +5,7 @@ import {cadPull,cadPull5,replyFaces} from './workspace-cad-drag.mjs';
 import {mountFeatureTree,treeLabels} from './workspace-cad-tree.mjs';
 import {mountSketcher} from './workspace-cad-sketcher.mjs';
 import {faceHostRefusal} from './workspace-cad-plane.mjs';
-import {cadRefusal,cadRemovedNotice,cadStudyBodiesNotice,cadText} from './workspace-cad-ko.mjs';
+import {refusedEditText,cadRefusal,cadRemovedNotice,cadStudyBodiesNotice,cadText} from './workspace-cad-ko.mjs';
 import {bindProjectedPull} from './workspace-sketch-drag.mjs';
 import {createCadHeatControls} from './workspace-cad-heat.mjs';
 import {createCadMeshControls} from './workspace-cad-mesh.mjs';
@@ -15,13 +15,13 @@ import {cadDimensions,changeCadUnit,editCad,extrudeCad,insertVertex,removeVertex
 import {CAD_UNITS} from './workspace-cad-schema.mjs';
 import {mountCadPlane} from './workspace-cad-plane.mjs';
 
-import {mountBoundaryEditor} from './workspace-cad-boundaries.mjs';
+import {cadBodyName,mountBoundaryEditor} from './workspace-cad-boundaries.mjs';
 import {mountPhysicsPanels,pairRows} from './workspace-cad-materials.mjs';
 import {rebuildingLine} from './workspace-cad-library.mjs';
 import {mountEdgeEditor} from './workspace-cad-edges.mjs';
 import {mountStudiesPanel} from './workspace-cad-studies.mjs';
 import {changedShape,mountShapeEditor,previewCandidate,previewFaces} from './workspace-cad-shapes.mjs';
-import {changedPrep,failedGroupsDetails,keptGroupsNote,mountPrepEditor,oneStepKeep,prepPreviewDetails,surveyRefusal} from './workspace-cad-prep.mjs';
+import {changedPrep,failedGroups,failedGroupsDetails,keptGroupsNote,mountPrepEditor,oneStepKeep,prepPreviewDetails,surveyRefusal} from './workspace-cad-prep.mjs';
 const changedPrepCommand=p=>changedPrep(p?.base,p?.doc);
 import {mountSweepEditor} from './workspace-cad-sweeps.mjs';
 import {mountAssemblyPanels} from './workspace-cad-assembly-panel.mjs';
@@ -37,7 +37,7 @@ import {mountStepFiles} from './workspace-cad-import.mjs';
  * shown (HIDDEN_BODIES): a body left out here is left out of every result too, and the other way round. With two
  * or more bodies a "Bodies shown" choice stands above the view; a body the model does not hold is ignored.
  */
-function modelBodies(host,target,display,word,ctx){
+function modelBodies(host,target,display,word,ctx,doc){
  const names=(display?.regions??[]).filter(r=>!r.void).map(r=>r.name);
  const hidden=names.filter(b=>HIDDEN_BODIES.has(b));
  const now=[...(target.hidden??[])].sort();
@@ -48,7 +48,7 @@ function modelBodies(host,target,display,word,ctx){
  for(const b of names){
   const label=document.createElement('label'),tick=document.createElement('input');tick.type='checkbox';tick.dataset.body=b;
   tick.checked=!HIDDEN_BODIES.has(b);tick.onchange=()=>{if(tick.checked)HIDDEN_BODIES.delete(b);else HIDDEN_BODIES.add(b);ctx.render();};
-  label.append(tick,' ',b);label.translate=false;box.append(label,' ');
+  label.append(tick,' ',cadBodyName(doc,b));label.translate=false;box.append(label,' ');
  }
  if(hidden.length===names.length){const p=document.createElement('p');p.id='cad-model-bodies-none';p.setAttribute('role','status');
   p.textContent=word('Every body is hidden: choose one to show.','모든 바디가 숨겨졌습니다. 보일 바디를 고르세요.');box.append(p);}
@@ -181,7 +181,7 @@ export function createCadPanel({ops=null,physics=null,assembly=null}={}){
     if(activeViewer && target!==activeViewer)target.cam=structuredClone(activeViewer.cam);
     target.load(display,{keep:!!activeViewer});activeViewer=target;
    }else target.render();
-   modelBodies(host,target,display,word,ctx);
+   modelBodies(host,target,display,word,ctx,doc);
    if(!surface&&reply.bodies?.length===1){
     const toggle=document.createElement('button');toggle.type='button';toggle.id='cad-pull-mode';
     toggle.textContent=word('Push/pull face','면 밀기/당기기');toggle.setAttribute('aria-pressed',String(pullEnabled));
@@ -232,7 +232,7 @@ export function createCadPanel({ops=null,physics=null,assembly=null}={}){
     if(activeViewer&&target!==activeViewer)target.cam=structuredClone(activeViewer.cam);
     target.load(display,{keep:!!activeViewer});activeViewer=target;
    }else target.render();
-   modelBodies(host,target,display,word,ctx);
+   modelBodies(host,target,display,word,ctx,doc);
    // a pick names the instance and the face (section 6): the display's face names are qualified
    editor=mountBoundaryEditor(inspector,host,target,doc,reply,selection,{word,apply,drafts,onDraft,discard});
   }
@@ -245,11 +245,11 @@ export function createCadPanel({ops=null,physics=null,assembly=null}={}){
    const separated=pairRows(doc,reply).filter(r=>r.touching&&!r.unknown&&r.state==='separated').map(r=>r.bodies);
    looking(onLook=>mountStudiesPanel(inspector,doc,studyState,{word,ops:physics?.addStudy?physics:null,apply,separated,run:mesh.settings(),onSelect:()=>ctx.render(),meshStats:mesh.stats(),reply,onLook}));
   }
-  if((reply?.display)||records.length)heat.render(inspector,host,ctx,doc,records,!!reply?.display,drafts,mesh.sizeMm,word,isChecking,mesh.settings,studyState,selectFaces(ctx),firstOrderEdit(ctx,doc,apply));
+  if((reply?.display)||records.length)heat.render(inspector,host,ctx,doc,records,!!reply?.display,drafts,mesh.sizeMm,word,isChecking,mesh.settings,studyState,selectFaces(ctx),firstOrderEdit(ctx,doc,apply),mesh.stats());
   if(isChecking())for(const control of [...inspector.querySelectorAll('button,input,select'),...tree.querySelectorAll('button,input,select')])control.disabled=true;
   if(isChecking())rebuildingLine(inspector,word);
   const box=$('mp-messages');box.hidden=false;box.dataset.m3State=reply?'checked':'pending';
-  const text=refusal?.code?cadRefusal(refusal,refusal.doc??doc):null;
+  const text=refusal?.code?refusedEditText(refusal.label,cadRefusal(refusal,refusal.doc??doc)):null;
   if(text)cadText(box,text);else{box.removeAttribute('data-cad-ko');box.textContent=message||'';}
   $('solver-log').hidden=true;$('workflow').hidden=true;
  }
@@ -301,12 +301,19 @@ export function createCadPanel({ops=null,physics=null,assembly=null}={}){
   if(shapeState.preview&&shapeState.preview.base!==doc)shapeState.preview=null;
   // a defeature to preview with another keep list, as an add or as an edit of the one in the base; null if refused
   const withKeep=(base,c,keep)=>{if(!c||!ops)return null;
-   try{return base.commands.some(y=>y.id===c.id)?ops.editFeature(base,c.id,{keep}):ops.addFeature(base,{...c,keep});}catch(e){return null;}};
+   // the walk of batch 13: an edit previewed again with groups kept keeps its edited sizes too (they were dropped, and
+   // the preview then showed the recorded sizes as if they were the ones typed)
+   try{const was=base.commands.find(y=>y.id===c.id);if(!was)return ops.addFeature(base,{...c,keep});
+    const edited=Object.fromEntries(Object.entries(c).filter(([k,v])=>k!=='keep'&&JSON.stringify(v)!==JSON.stringify(was[k])));
+    return ops.editFeature(base,c.id,{...edited,keep});}catch(e){return null;}};
   const showPreview=(candidate,label,kept=null)=>{
    const shown={base:doc,doc:candidate,label,kept};shapeState.preview=shown;ctx.render();
    previewCandidate(ctx.request,candidate,{current:()=>shapeState.preview===shown}).then(out=>{
     if(out.status==='stale')return;
     if(out.status==='shown')shown.reply=out.reply;else shown.refusal={code:out.code,params:out.params,path:out.path,refused:out.refused};
+    // the walk of batch 13: the groups the kernel could not remove, so that the survey stops saying they would be
+    if(shown.refusal?.code==='CAD_DEFEATURE'&&shown.refusal.params?.reason==='kernel')
+     prepState.cannot=new Set([...(prepState.cannot??[]),...failedGroups(shown.refusal.params).refs]);
     // version 16 section 5.2, in one step: a defeature refused only for groups the kernel cannot remove, all of them
     // keepable, is previewed again at once with them kept (once; a second refusal is shown with its button)
     if(!kept&&shown.refusal){const one=oneStepKeep(shown),next=one&&withKeep(shown.base,changedPrepCommand(shown),one.keep);
@@ -316,7 +323,7 @@ export function createCadPanel({ops=null,physics=null,assembly=null}={}){
   };
   const applyPreview=()=>{const p=shapeState.preview;shapeState.preview=null;if(p)treeApply(p.doc,p.label);};
   const preview=shapeState.preview;
-  mountFeatureTree(tree,doc,reply,{word,apply:treeApply,ops,openSketch,selected:sketching.open,refusal,startFacePick:ops?startFacePick:null,facePick:!!facePick,preview:doc.version>=8?showPreview:null});
+  mountFeatureTree(tree,doc,reply,{word,apply:treeApply,ops,openSketch,selected:sketching.open,refusal,startFacePick:ops?startFacePick:null,facePick:!!facePick,preview:doc.version>=8?showPreview:null,previewed:shapeState.preview?.doc??null});
   if(reply)unitSelect(inspector,doc,drafts,apply,word);
   if(sketching.open)mountSketcher(host,doc,reply,sketching.open,{word,apply,state:sketching});
   else if(reply?.display){
@@ -334,7 +341,7 @@ export function createCadPanel({ops=null,physics=null,assembly=null}={}){
     if(activeViewer && target!==activeViewer)target.cam=structuredClone(activeViewer.cam);
     target.load(display,{keep:!!activeViewer});activeViewer=target;
    }else target.render();
-   modelBodies(host,target,display,word,ctx);
+   modelBodies(host,target,display,word,ctx,doc);
    pickNote=document.createElement('p');pickNote.id='cad-face-pick-note';pickNote.setAttribute('role','status');
    if(facePick){
     pickNote.textContent=word('Click a planar face to sketch on. Esc cancels.','스케치할 평면 면을 클릭하세요. Esc로 취소합니다.');
@@ -369,12 +376,14 @@ export function createCadPanel({ops=null,physics=null,assembly=null}={}){
     const prep=prepPreviewDetails(preview,reply,word,{
      onKeep:keepFailed,
      onConfirm:checked=>{preview.confirmed=checked;ctx.render();}});
-    const ok=document.createElement('button');ok.type='button';ok.id='cad-preview-apply';ok.textContent=word('Apply','적용');ok.disabled=!preview.reply||(prep.needsConfirm&&!preview.confirmed);ok.onclick=applyPreview;
-    const no=document.createElement('button');no.type='button';no.id='cad-preview-cancel';no.textContent=word('Cancel','취소');no.onclick=()=>{shapeState.preview=null;ctx.render();};
+    const ok=document.createElement('button');ok.type='button';ok.id='cad-preview-apply';ok.textContent=word('Apply','적용');ok.disabled=!preview.reply||(prep.needsConfirm&&!preview.confirmed)||prep.unchanged===true;ok.onclick=applyPreview;
+    // the walk of batch 13: a preview with nothing to apply is closed, not cancelled; its Apply is not offered
+    ok.hidden=prep.unchanged===true;
+    const no=document.createElement('button');no.type='button';no.id='cad-preview-cancel';no.textContent=prep.unchanged===true?word('Close','닫기'):word('Cancel','취소');no.onclick=()=>{shapeState.preview=null;ctx.render();};
     bar.append(text,' ',ok,' ',no);host.insertBefore(bar,canvas);
     if(prep.node)host.insertBefore(prep.node,canvas);
     // version 16 section 5.2: a defeature the kernel refused for some groups offers to keep them and preview again
-    const failed=failedGroupsDetails(preview,word,{onKeep:keepFailed})??keptGroupsNote(preview,word);
+    const failed=failedGroupsDetails(preview,word,{onKeep:keepFailed})??keptGroupsNote(preview,word,{unchanged:prep.unchanged===true});
     if(failed)host.insertBefore(failed,canvas);
    }
    // version 8: while a preview is shown, the measures are the preview's
@@ -424,11 +433,11 @@ export function createCadPanel({ops=null,physics=null,assembly=null}={}){
   // version 11: the touching pairs set as separated, which a structural study warns about
   const separated=doc.version>=11?pairRows(doc,reply).filter(r=>r.touching&&!r.unknown&&r.state==='separated').map(r=>r.bodies):[];
   looking(onLook=>{if(doc.version>=10&&reply)mountStudiesPanel(inspector,doc,studyState,{word,ops:physics?.addStudy?physics:null,apply,separated,run:mesh.settings(),onSelect:()=>ctx.render(),meshStats:mesh.stats(),reply,onLook});});
-  if((reply?.display)||records.length)heat.render(inspector,host,ctx,doc,records,!!reply?.display,drafts,mesh.sizeMm,word,isChecking,mesh.settings,studyState,selectFaces(ctx),firstOrderEdit(ctx,doc,apply));
+  if((reply?.display)||records.length)heat.render(inspector,host,ctx,doc,records,!!reply?.display,drafts,mesh.sizeMm,word,isChecking,mesh.settings,studyState,selectFaces(ctx),firstOrderEdit(ctx,doc,apply),mesh.stats());
   if(isChecking())for(const control of [...inspector.querySelectorAll('button,input,select'),...tree.querySelectorAll('button,input,select')])control.disabled=true;
   if(isChecking())rebuildingLine(inspector,word);
   const box=$('mp-messages');box.hidden=false;box.dataset.m3State=reply?'checked':'pending';
-  const text=refusal?.code?cadRefusal(refusal,refusal.doc??doc):null;
+  const text=refusal?.code?refusedEditText(refusal.label,cadRefusal(refusal,refusal.doc??doc)):null;
   if(text)cadText(box,text);else{box.removeAttribute('data-cad-ko');box.textContent=message||'';}
   $('sequence').textContent=word('Sketch → Feature','스케치 → 형상');
   $('breadcrumb').textContent=doc.name;

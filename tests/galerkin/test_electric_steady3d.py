@@ -6,8 +6,10 @@ import numpy as np
 import pytest
 
 from galerkin import Mesh3D, box_mesh
+from galerkin import electric3d
 from galerkin.electric3d import solve_steady_electric_3d
 from galerkin.thermal3d import solve_steady_heat_3d
+from test_electric_floating_conductors3d import loose_conductor
 
 
 def _solve(mesh, conductivity):
@@ -128,6 +130,101 @@ def test_unanchored_component():
     )
     assert result.inward_current == pytest.approx({"x0": 2., "x1": -2., "x0b": 1., "x1b": -1.})
     assert result.inward_electric_power == pytest.approx(5.)
+
+
+def test_the_system_is_factored_as_symmetric(monkeypatch):
+    """One factor, with the symmetric ordering, for the two solves of a terminal away from the datum."""
+    from galerkin.core import solve
+    calls = []
+    monkeypatch.setattr(solve, "spd_splu", lambda A, f=solve.spd_splu: calls.append(abs(A - A.T).max()) or f(A))
+    result = _solve(box_mesh(1., 1., 1., 3, 3, 3), 2.)
+    assert len(calls) == 1 and calls[0] <= 1e-15
+    assert abs(sum(result.inward_current.values())) <= 1e-13 * max(result.inward_current.values())
+
+
+@pytest.mark.parametrize("ratio", [1e6, 1e12])
+def test_a_conductor_that_no_terminal_touches(ratio, monkeypatch):
+    """A plate across the bar has the closed form of three resistances in series; a cube inside, symmetry and its field."""
+    calls, corrected = [], electric3d._corrected
+    monkeypatch.setattr(electric3d, "_corrected", lambda *a: calls.append(1) or corrected(*a))
+    mesh = box_mesh(1., 1., 1., 6, 6, 6)
+    centre = mesh.nodes[mesh.tets].mean(axis=1)
+    plate = (centre[:, 0] > 1/3) & (centre[:, 0] < 1/2)
+    result = _solve(mesh, np.where(plate, ratio, 1.))
+    exact = 5/(5/6 + 1/(6*ratio))
+    assert result.inward_current["x0"] == pytest.approx(exact, rel=1e-10, abs=0)
+    assert np.max(np.abs(result.current_density - [exact, 0., 0.])) <= 1e-9*exact
+    inside = np.all(abs(centre - .5) < 1/6 + 1e-9, axis=1)
+    result = _solve(mesh, np.where(inside, ratio, 1.))
+    potential = result.electric_potential[np.unique(mesh.tets[inside])]
+    assert np.max(np.abs(potential - 3.5)) <= 5*10/ratio + 1e-9
+    assert result.inward_electric_power == pytest.approx(result.joule_power, rel=1e-10, abs=0)
+    assert calls                                                # these are refused without the correction
+    count = len(calls)
+    _solve(mesh, np.where(inside, 1e3, 1.))
+    assert len(calls) == count                                  # and an accepted solution is not touched
+
+
+def _three_layers(ratio, ends):
+    """A bar of three equal layers in series, 1 S/m the poorest: (mesh, conductivity, exact current density)."""
+    mesh = box_mesh(1., 1., 1., 6, 6, 6)
+    layer = np.minimum((3*mesh.nodes[mesh.tets].mean(axis=1)[:, 0]).astype(int), 2)
+    sigma = np.array([ratio, 1., ratio] if ends == "good" else [1., ratio, ratio])
+    return mesh, sigma[layer], 5/np.sum(1/(3*sigma))
+
+
+@pytest.mark.parametrize("ends", ["good", "one poor"])
+@pytest.mark.parametrize("ratio", [1e10, 1e14, 1e18, 1e26])
+def test_the_current_density_inside_a_good_conductor(ratio, ends, monkeypatch):
+    """In layers in series it is the same everywhere. The rounding of the potential made it in the good ones, up to 1e4 times
+    too large, while the terminal currents and the power were right."""
+    mesh, sigma, exact = _three_layers(ratio, ends)
+    result = _solve(mesh, sigma)
+    assert np.max(np.abs(result.current_density - [exact, 0., 0.])) <= 1e-12*exact
+    assert result.inward_current["x0"] == pytest.approx(exact, rel=1e-12, abs=0)
+    if ratio > 1e20:
+        return                                                                              # refused without the correction
+    monkeypatch.setattr(electric3d, "_node_currents", lambda *a: 0.)                        # what the check is for
+    assert np.max(np.abs(_solve(mesh, sigma).current_density - [exact, 0., 0.])) <= 1e-12*exact     # the next sees it too
+    monkeypatch.setattr(electric3d, "_CONTRAST", np.inf)
+    unchecked = _solve(mesh, sigma)
+    assert unchecked.inward_current["x0"] == pytest.approx(exact, rel=1e-9, abs=0)
+    assert np.max(np.abs(unchecked.current_density - [exact, 0., 0.])) > 1e-9*exact
+
+
+def test_a_thin_good_layer_is_not_refused():
+    """Large gradients that cancel in thin elements round the element vectors, not the currents along the edges."""
+    mesh = box_mesh(1., 1., 1., 6, 4, 3)
+    x = mesh.nodes[:, 0]
+    layer = (np.minimum(x[mesh.tets].min(axis=1), 1) > 0.49) & (x[mesh.tets].max(axis=1) < 0.68)
+    x[x > 0.51] -= 1/6*(1 - 1e-6)
+    sigma = np.where(layer, 1e7, 1.)
+    length = np.ptp(x)
+    exact = 5/(length - 1/6*1e-6*(1 - 1e-7))
+    result = _solve(mesh, sigma)
+    assert np.max(np.abs(result.current_density - [exact, 0., 0.])) <= 1e-7*exact
+    assert result.inward_current["x0"] == pytest.approx(exact, rel=1e-9, abs=0)
+
+
+def test_the_current_density_is_refused_when_it_cannot_be_corrected(monkeypatch):
+    mesh, sigma, _ = _three_layers(1e14, "good")
+    monkeypatch.setattr(electric3d, "_corrected", lambda *a: None)
+    _solve(mesh, sigma)                                                     # the correction for weak fields does it instead
+    monkeypatch.setattr(electric3d, "_CONTRAST", np.inf)
+    with pytest.raises(ValueError, match="net current at the nodes"):
+        _solve(mesh, sigma)
+
+
+@pytest.mark.parametrize("ratio", [1e16, 1e300])
+def test_a_nearly_loose_conductor(ratio):
+    """A conductor without a terminal in a medium that is far poorer: no factor resolves its potential, and it was refused
+    until 2026-12-25. Its net current does."""
+    mesh = box_mesh(1., 1., 1., 6, 6, 6)
+    inside = np.all(abs(mesh.nodes[mesh.tets].mean(axis=1) - .5) < 1/6 + 1e-9, axis=1)
+    potential, current = loose_conductor(mesh, inside)
+    result = _solve(mesh, np.where(inside, ratio, 1.))
+    assert np.max(np.abs(result.electric_potential - potential)) <= 1e-10
+    assert result.inward_current["x0"] == pytest.approx(current, rel=1e-10, abs=0)
 
 
 @pytest.mark.parametrize("volts", [{"x0": 1e300, "x1": 0.}, {"x0": 0., "x1": 1e300}, {"x0": 1e300, "x1": -1e300}])

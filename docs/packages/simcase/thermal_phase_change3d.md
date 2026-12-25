@@ -111,8 +111,9 @@ Each slip is caught at its own path, in this kind,
 | every absolute temperature written in K or mK: the melting, solidus and liquidus temperatures, the initial temperature (uniform or per region), each prescribed value (a constant, or each value of a list per study time) and the ambient temperatures of convection and radiation | `W-CELSIUS-AS-KELVIN` | below 150 K, whatever the other temperatures are. The message says that the value is cryogenic and asks to check that it was not meant in °C |
 
 Inert regions are not checked: an inert region may be a gas. Only one `W-CELSIUS-AS-KELVIN` is given per path. The
-document-wide rule (a value below 150 K beside another of at least 250 K) adds none where this one warned, and it is
-unchanged for the other kinds. Where the shared band of `volumetric_heat_capacity` (1e3 to 1e7) already warns, that
+document-wide rule (a value below 150 K beside another of at least 250 K) adds none where this one warned; elsewhere it
+applies as in the other kinds, to lists too, such as a k(T) table's temperature axis
+([lists](document_format.md#celsius-written-as-kelvin-in-lists)). Where the shared band of `volumetric_heat_capacity` (1e3 to 1e7) already warns, that
 warning stands alone. An `accept` in the physics entry does not acknowledge these warnings, as it does not for the
 reader's: it is noted with `I-ACCEPT-UNUSED`. Under `--strict` an open one gives exit code 3.
 

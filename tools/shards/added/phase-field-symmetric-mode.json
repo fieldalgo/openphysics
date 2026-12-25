@@ -1,0 +1,2 @@
+{"durations": {"seconds": {"tests/simcase/test_mechanics_phase_field_fracture2d.py": 172.0, "tests/simcase/test_strict_late_warnings.py": 122.0, "tests/simcase/test_units_closure.py": 545.0, "tools/tests/test_examples_smoke.py": 1709.0}},
+ "slow_tests": {"other_tests_seconds": {"tests/simcase/test_units_closure.py": 545.0, "tools/tests/test_examples_smoke.py": 1709.0}}}

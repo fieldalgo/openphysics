@@ -66,10 +66,14 @@ def test_every_galerkin_arpack_call_passes_arpack_rng():
     calls = []
     for path in sorted(SOURCE.rglob("*.py")):
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
-            if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) \
-                    and node.func.attr in ("eigs", "eigsh"):
+            if not isinstance(node, ast.Call):
+                continue
+            # arpack_search(spla.eigs, operator, ...) calls the solver that it is given
+            searched = getattr(node.func, "id", None) == "arpack_search"
+            solver = node.args[0] if searched else node.func
+            if isinstance(solver, ast.Attribute) and solver.attr in ("eigs", "eigsh"):
                 spread = [k.value for k in node.keywords if k.arg is None]
                 passed = any(isinstance(v, ast.Call) and getattr(v.func, "id", None) == "arpack_rng" for v in spread)
-                calls.append((path.name, node.lineno, node.func.attr, passed))
+                calls.append((path.name, node.lineno, solver.attr, passed))
     assert len(calls) >= 6, calls
     assert all(passed for *_, passed in calls), [c for c in calls if not c[3]]

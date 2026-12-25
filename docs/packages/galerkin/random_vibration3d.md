@@ -22,6 +22,9 @@ tip = mesh.boundary["x1"]
 print(response.rms_displacement[tip, 2].mean(), response.effective_mass / response.total_mass)
 ```
 
+Four-node tetrahedra are too stiff for a slender or thin solid: with fewer than 6 across the thickness, deflections come out
+too small and frequencies too high, and the solver [warns](slender_solid3d.md).
+
 ## Model
 
 Lengths are in metres. Young's modulus (Pa), Poisson ratio and density (kg/m³) are scalars or region mappings, as for [structural modes](structural_modes3d.md). Every supported (node, component) pair moves with one rigid base translation along `excitation_direction`, which is normalized. Prescribed displacements must be zero: they are measured relative to the base. Remaining surfaces are traction-free.
@@ -34,7 +37,7 @@ Per unit base acceleration, mode $i$ responds with $H_i=-\Gamma_i/(\omega_i^2-\o
 
 `frequency` lists breakpoints in Hz, positive and strictly increasing. `base_acceleration_spectral_density` gives the PSD at each breakpoint in (m/s²)²/Hz, which is the canonical unit m²/s³. Multiply g²/Hz by 9.80665² to convert. Between breakpoints the PSD is a straight line on log-log axes, so a ±3 dB/octave ramp is two breakpoints. Outside the band the PSD is zero.
 
-RMS values are $\sqrt{\int S_y\,df}$ by the trapezoid rule in $f$. By default the rule uses a geometric grid from the first to the last breakpoint, with `points_per_half_power_bandwidth` points (default 8) across $2\zeta f$ of the least damped mode, plus the breakpoints; $\zeta$ counts as at most 0.1 here, so that a strongly damped response is resolved too (RMS of one mode within 1e−4 of its closed form up to $\zeta=50$). With `points_per_half_power_bandwidth=None`, the breakpoints themselves are the grid. Use that form to supply your own grid, giving the PSD value at each point. A grid that would need more than two million points is refused.
+RMS values are $\sqrt{\int S_y\,df}$ by the trapezoid rule in $f$. By default the rule uses a geometric grid from the first to the last breakpoint, with `points_per_half_power_bandwidth` points (default 8) across $2\zeta f$ of the least damped mode, plus the breakpoints, and more points between two breakpoints where the density would change by more than a factor of $e^{0.2}$ from one point to the next (a narrow, high peak); $\zeta$ counts as at most 0.1 here, so that a strongly damped response is resolved too (RMS of one mode within 1e−4 of its closed form up to $\zeta=50$). With `points_per_half_power_bandwidth=None`, the breakpoints themselves are the grid. Use that form to supply your own grid, giving the PSD value at each point. A grid that would need more than two million points is refused.
 
 ## Results
 

@@ -15,6 +15,7 @@
 //! edge. A planar face becomes one facet with all its loops; a curved face its triangles, locked.
 use super::{Error, Meeting, Pool, dot, tag};
 use kernel::api::record::Vec3;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use solidcraft_kernel as kernel;
 use std::collections::{HashMap, HashSet};
@@ -32,6 +33,14 @@ pub const MAX_TRIANGLES: usize = 300_000;
 /// equilateral triangle) of the triangles a flat quad is replaced with; a thinner quad is kept.
 const MIN_CONTACT_FAN_QUALITY: f64 = 0.5;
 
+/// The share of the size within which the kernel's points inside a face are taken for one (`build_with`'s seeding):
+/// a thousandth, set before it was measured; the kernel's chords are a quarter of the size or the curve tolerance.
+const CLUSTER_SHARE: f64 = 1e-3;
+
+/// The share of the size under which a flat quad is not split about its centre ([`Sampler::unflatten`]): a thousandth,
+/// set before it was measured.
+const UNFLATTEN_FLOOR: f64 = 1e-3;
+
 /// The run's sizes (contract section 8): `h` and the curve tolerance.
 #[derive(Clone, Copy, Debug)]
 pub struct Sizing {
@@ -44,11 +53,6 @@ pub struct Sizing {
 }
 
 impl Sizing {
-    /// The target element size at `x` (mm). `mesh_size` conditions of version 6 documents are
-    /// not read by this worker yet, so the size is `h` everywhere.
-    fn at(&self, _x: Vec3) -> f64 {
-        self.h
-    }
 }
 
 fn len(a: Vec3) -> f64 {
@@ -293,6 +297,9 @@ struct Piece {
     sense: f64,
     /// Whether the piece is kept (a contact piece is kept once, on the body that comes first).
     kept: bool,
+    /// The size (mm) it is sampled to: the run's, or that of a `mesh_size` condition on its face, or on the face it lies
+    /// on in a contact, where smaller (contract version 16 section 23).
+    h: f64,
     /// For a planar piece whose plane is normal to a coordinate axis: that axis and the plane's
     /// coordinate on it.
     level: Option<(usize, f64)>,
@@ -402,6 +409,10 @@ struct Sampler {
     centroids_from: usize,
     cuts: Vec<kernel::Body>,
     sizing: Sizing,
+    /// Whether a piece has a size of its own ([`Piece::h`]).
+    sized: bool,
+    /// Whether points are being added to grade the faces ([`grade`]).
+    grading: bool,
     /// Edge polylines (vertices along the edge), their curves and the face they bound (for refusals).
     lines: Vec<Vec<u32>>,
     curves: Vec<Curve>,
@@ -412,6 +423,8 @@ struct Sampler {
     /// The lattice step of the pieces a sampled polyline bounds (the size, shortened on a
     /// curved piece to meet the curve tolerance), at which it is sampled again.
     line_step: Vec<f64>,
+    /// The size each polyline is sampled to: the least of the pieces its edge bounds ([`Piece::h`]).
+    line_h: Vec<f64>,
     /// The longest a piece of each polyline may be, below the size: a free-form band laid on the lattice of the
     /// cylinder fitted to it caps its edges at its rows' spacing ([`fitted_band`]); infinite on every other line.
     line_cap: Vec<f64>,
@@ -954,6 +967,17 @@ impl Sampler {
         out
     }
 
+    /// The size a segment is sampled to: the least of the edges and the pieces it is a segment of.
+    fn size_of(&self, a: u32, b: u32) -> f64 {
+        if !self.sized {
+            return self.sizing.h;
+        }
+        let k = key(a, b);
+        let lines = self.segs.get(&k).into_iter().flatten().map(|&l| self.line_h[l]);
+        let sides = self.sides.get(&k).into_iter().flatten().map(|&t| self.pieces[self.tri_piece[t]].h);
+        lines.chain(sides).fold(self.sizing.h, f64::min)
+    }
+
     /// Splits every segment longer than the size at its midpoint, or farther from its geometry
     /// than the curve tolerance, until none is; the longest first in each pass.
     fn refine(&mut self) -> Result<(), Unsampled> {
@@ -968,7 +992,7 @@ impl Sampler {
                 let l = len(pb - pa);
                 // a piece of an edge of a fitted free-form band: no longer than its cap ([`fitted_band`])
                 let cap = self.segs.get(&key(a, b)).into_iter().flatten().map(|&l| self.line_cap[l]).fold(f64::INFINITY, f64::min);
-                let long = l > self.sizing.at(mid(pa, pb)).min(cap) * (1. + 1e-9);
+                let long = l > self.size_of(a, b).min(cap) * (1. + 1e-9);
                 let off = match self.sizing.tolerance {
                     Some(tol) => self.deviation(a, b).ok_or_else(|| self.unsampled(a, b))? > tol,
                     None => false,
@@ -1085,7 +1109,7 @@ impl Sampler {
                     .map(|(_, other)| length(other))
                     .fold(f64::INFINITY, f64::min)
             };
-            let spacing = self.sizing.at(mid(self.p(first), self.p(last))).min(self.line_step[l]) * 3f64.sqrt() / 2.;
+            let spacing = self.line_h[l].min(self.line_step[l]) * 3f64.sqrt() / 2.;
             for (end, from_last) in [(first, false), (last, true)] {
                 let e = short(end);
                 if !(e < spacing / 2. && e < total / 4.) {
@@ -1202,6 +1226,13 @@ impl Sampler {
             let Some(k) = (0..3).find(|&k| key(tri[k], tri[(k + 1) % 3]) == (a, c)) else { continue };
             let (p, q, b) = (tri[k], tri[(k + 1) % 3], tri[(k + 2) % 3]);
             let Some(d) = self.tris[t2].into_iter().find(|&v| v != p && v != q) else { continue };
+            // A quad smaller than UNFLATTEN_FLOOR of the size is left: its centre's fan holds flat quads of a quarter
+            // its size, which the next round splits again, without end, converging on one spot (NIST FTC-07 rd at h
+            // 4.5 and 0.15 mm: centres 9.2e-3, 2.4e-3, 6.0e-4 and 1.5e-4 mm apart).
+            let quad_longest = [(p, q), (q, b), (b, p), (p, d), (d, q)].iter().map(|&(u, w)| len(self.p(w) - self.p(u))).fold(0., f64::max);
+            if quad_longest < UNFLATTEN_FLOOR * self.sizing.h {
+                continue;
+            }
             let centre = (self.p(p) + self.p(q) + self.p(b) + self.p(d)) * 0.25;
             let at = surf.project(&self.cuts, centre).ok_or_else(|| self.unsampled(a, c))?.0;
             // A centre that stays in the quad's plane leaves four flat quads where there was one, and the rounds
@@ -1332,11 +1363,13 @@ impl Sampler {
                     }
                     // A planar face's triangles come from a Delaunay triangulation in its own plane
                     // already; flipping them by angles measured on rounded points only cycles.
-                    if matches!(self.pieces[self.tri_piece[t]].surf, Some(Surf::Plane { .. })) {
+                    // While a face is graded its new points are joined by flips alone, with a margin far above rounding.
+                    let plane = matches!(self.pieces[self.tri_piece[t]].surf, Some(Surf::Plane { .. }));
+                    if plane && !self.grading {
                         continue;
                     }
                     let (pp, pq, pb, pd) = (self.p(p), self.p(q), self.p(b), self.p(d));
-                    let limit = std::f64::consts::PI * (1. + 1e-9);
+                    let limit = std::f64::consts::PI * (1. + if plane { 1e-6 } else { 1e-9 });
                     if angle(pb, pp, pq) + angle(pd, pp, pq) <= limit {
                         continue;
                     }
@@ -1396,7 +1429,7 @@ impl Sampler {
     /// as refine measures a face's side (the chart foot of its midpoint, else the surface's sagitta).
     fn reopens(&self, piece: usize, b: u32, d: u32) -> bool {
         let (pb, pd) = (self.p(b), self.p(d));
-        if len(pd - pb) > self.sizing.at(mid(pb, pd)) * (1. + 1e-9) {
+        if len(pd - pb) > self.pieces[piece].h * (1. + 1e-9) {
             return true;
         }
         let (Some(tol), Some(surf)) = (self.sizing.tolerance, self.pieces[piece].surf) else { return false };
@@ -1437,7 +1470,7 @@ impl Sampler {
                 }
             }
         }
-        let h = self.sizing.h;
+        let h = self.line_h[l];
         let new_points: Vec<Vec3> = match curve {
             Curve::Line { .. } => {
                 let (a, b) = (self.p(first), self.p(last));
@@ -1469,7 +1502,7 @@ impl Sampler {
                 let mut out = Vec::new();
                 for (i, w) in at.windows(2).enumerate() {
                     let piece = (w[1] - w[0]) * total;
-                    let size = self.sizing.at(a + (b - a) * ((w[0] + w[1]) / 2.)).min(self.line_step[l]);
+                    let size = h.min(self.line_step[l]);
                     let spacing = size * 3f64.sqrt() / 2.;
                     // Ends beside an edge shorter than half the spacing: the spacing there is that
                     // edge's length and grows by GRADE of the distance along, up to the spacing.
@@ -2005,6 +2038,25 @@ struct Cut {
     paired: Vec<bool>,
     /// Per neighbour, per face of `cut`: whether the face's point lies on the neighbour's boundary.
     on_boundary: Vec<Vec<bool>>,
+    /// Of a cut kept from an earlier request: the areas of its faces measured then ([`face_area`]).
+    areas: Vec<Option<f64>>,
+}
+
+/// The areas of `body`'s faces that are measured already, by it or, before it was kept, as `areas` says.
+pub fn measured_areas(body: &kernel::Body, areas: &[Option<f64>]) -> Vec<Option<f64>> {
+    let known = |f: usize| body.has_kept_face_area(f) || areas.get(f).copied().flatten().is_some();
+    (0..body.face_count()).map(|f| if known(f) { face_area(body, areas, f) } else { None }).collect()
+}
+
+/// Whether a body that a contact may have cut is `body` as it was.
+fn same_body(cut: &kernel::Body, body: &kernel::Body) -> bool {
+    body.size().to_bits() == cut.size().to_bits() && body.record() == cut.record()
+}
+
+/// The area of face `f` of `cut`, or the one measured by an earlier request. A body moved by a placement has the areas
+/// measured before the move, which can differ from its own in the last bits.
+fn face_area(cut: &kernel::Body, areas: &[Option<f64>], f: usize) -> Option<f64> {
+    areas.get(f).copied().flatten().or_else(|| cut.face_area(f).ok().flatten())
 }
 
 /// The face of `body` that each face of `cut`, `body` as its neighbours were `imprinted` on it, is a piece of, by its
@@ -2159,7 +2211,7 @@ fn cut_with_neighbours(bodies: &[&kernel::Body], meeting: &Meeting, i: usize, to
         }
     }
     let paired = neighbours.iter().map(|j| whole.contains(j)).collect();
-    Ok(Cut { cut, neighbours, found, originals, on_boundary, paired })
+    Ok(Cut { cut, neighbours, found, originals, on_boundary, paired, areas: Vec::new() })
 }
 
 /// Per body, per neighbour, per face of its cut whose point lies on the neighbour's boundary: the neighbour's
@@ -2219,11 +2271,11 @@ fn nearest_faces(body: &kernel::Body, points: &[Vec3], tol: f64) -> Vec<Option<u
 }
 
 /// The PLC version 2 of the model's bodies (`ids[i]`, `bodies[i]`, each with its face names
-/// `name(body, kernel face)`), with the contact areas of `meeting` imprinted and shared.
+/// `name(body, kernel face)`), with the contact areas of its meeting imprinted and shared: what `pre` holds.
 pub fn build(
     ids: &[&str],
     bodies: &[&kernel::Body],
-    meeting: &Meeting,
+    pre: &Prepared,
     name: &dyn Fn(usize, usize) -> String,
     sizing: Sizing,
 ) -> Result<Result<Value, Unsampled>, Error> {
@@ -2243,18 +2295,13 @@ pub fn build(
     // face cad_mesh refuses), which a busier machine would then give where a quiet one meshed (NIST FTC-07 rd at
     // h 20.32: two PLCs by the time taken; CTC-04 rd refused when busy).
     //
-    // What every sampling below starts from and no relay changes: each body cut at its contact outlines, with a
-    // point and normal in each face, and the normals across each contact, made once and given to each sampling
-    // (their own copies of the same bodies) rather than made again for it.
+    // What every sampling below starts from and no relay changes, `pre`: each body cut at its contact outlines, with a
+    // point and normal in each face, and the normals across each contact, made once for every size and given to each
+    // sampling (their own copies of the same bodies) rather than made again for it.
     let timing = std::env::var_os("OPENPHYSICS_CAD_TIMING").is_some();
-    // the kernel's answers for this size's samplings start empty: another size (`--h-list`) cuts its bodies again
+    // the kernel's answers for this size's samplings start empty
     forget_kernel_answers();
-    let started = std::time::Instant::now();
     ON_EDGES.with(|m| m.borrow_mut().clear());
-    let pre = Prepared::new(bodies, meeting);
-    if timing {
-        eprintln!("sampling: bodies cut and their faces' points found in {:.3} s", started.elapsed().as_secs_f64());
-    }
     let mut tries = 0usize;
     // the longest sampling so far: another starts only with RETRY_FACTOR times that left of the request's time
     // ([`time_for_another`])
@@ -2262,7 +2309,7 @@ pub fn build(
     let mut attempt = |relay: &Relay| -> Result<Result<Value, Unsampled>, Error> {
         let at = std::time::Instant::now();
         tries += 1;
-        let out = build_with(ids, bodies, name, sizing, relay, &pre);
+        let out = build_with(ids, bodies, name, sizing, relay, pre);
         longest.set(longest.get().max(at.elapsed()));
         // a sampling stopped for time: the request is refused for time, whatever samplings came before
         if let Ok(Err(Unsampled(_, _, Some(OUT_OF_TIME), _))) = &out {
@@ -2422,10 +2469,10 @@ pub fn build(
     Ok(first)
 }
 
-/// What each sampling of one request starts from ([`build`]): each body's [`Cut`] (or why it could not be cut) and the
-/// normals across its contacts ([`normals_against`]), which no relay changes.
+/// What each sampling of one geometry starts from ([`build`]), whatever its size: each body's [`Cut`] (or why it could
+/// not be cut) and the normals across its contacts ([`normals_against`]), which no relay changes.
 #[derive(Clone)]
-struct Prepared {
+pub struct Prepared {
     cuts: Vec<Result<Cut, String>>,
     against: Vec<Vec<Vec<Option<Vec3>>>>,
     /// Each face in a contact, with the other body: what the replay's contacts say ([`misnamed`]).
@@ -2434,16 +2481,60 @@ struct Prepared {
     pairs: std::collections::BTreeMap<(usize, usize), Vec<(usize, usize)>>,
     /// The measured contacts ([`super::Contact::measured`]), by their two bodies.
     measured: std::collections::BTreeSet<(usize, usize)>,
+    /// The faces with a size of their own ([`super::Meeting::face_sizes`]).
+    sizes: std::collections::BTreeMap<(usize, usize), f64>,
+    /// The conditions that give them ([`super::Meeting::size_conditions`]).
+    conditions: std::collections::BTreeMap<(usize, usize), (usize, String)>,
 }
 
 impl Prepared {
-    fn new(bodies: &[&kernel::Body], meeting: &Meeting) -> Prepared {
+    /// The size the conditions give a piece of `face` (body, face) that lies on body `contact` at `p`, and the face that
+    /// has it: the smaller of its face's and the other body's there; infinite without one. Where the piece's face touches
+    /// several faces of that body, the one the point lies on ([`faces_at`]).
+    fn size_at(&self, bodies: &[&kernel::Body], face: (usize, usize), contact: Option<usize>, p: Vec3, tol: f64) -> (f64, (usize, usize)) {
+        if self.sizes.is_empty() {
+            return (f64::INFINITY, face);
+        }
+        let of = |face: (usize, usize)| (self.sizes.get(&face).copied().unwrap_or(f64::INFINITY), face);
+        let smaller = |a: (f64, (usize, usize)), b: (f64, (usize, usize))| if b.0 < a.0 { b } else { a };
+        let Some(j) = contact else { return of(face) };
+        let (i, own) = face;
+        let there: Vec<usize> = if i < j {
+            self.pairs.get(&(i, j)).into_iter().flatten().filter(|pair| pair.0 == own).map(|pair| pair.1).collect()
+        } else {
+            self.pairs.get(&(j, i)).into_iter().flatten().filter(|pair| pair.1 == own).map(|pair| pair.0).collect()
+        };
+        let least = there.iter().map(|&g| of((j, g))).fold((f64::INFINITY, face), smaller);
+        let other = if there.len() > 1 && least.0 < f64::INFINITY {
+            faces_at(bodies[j], &[Some(p)], tol)[0].filter(|g| there.contains(g)).map_or(least, |g| of((j, g)))
+        } else {
+            least
+        };
+        smaller(of(face), other)
+    }
+
+    /// `areas`: per body, the areas of its faces measured before it was kept ([`measured_areas`]), if it was.
+    pub fn new(bodies: &[&kernel::Body], meeting: &Meeting, areas: &[Vec<Option<f64>>]) -> Prepared {
+        let started = std::time::Instant::now();
         let size = bodies.iter().map(|b| b.size()).fold(0., f64::max);
         // The bodies' cuts, on up to as many threads as the machine has cores, read in body order by each sampling:
         // the first failure in that order is the answer, as when the bodies were cut one after another.
         let tol = (size * 1e-6).max(1e-6);
-        let cuts = super::each_at_once(bodies.len(), |i| cut_with_neighbours(bodies, meeting, i, tol));
+        let mut cuts = super::each_at_once(bodies.len(), |i| cut_with_neighbours(bodies, meeting, i, tol));
+        for ((cut, body), areas) in cuts.iter_mut().zip(bodies).zip(areas) {
+            if let Some(cut) = cut.as_mut().ok().filter(|c| same_body(&c.cut, body)) {
+                cut.areas = areas.clone();
+            }
+        }
         let against = normals_against(bodies, &cuts, tol);
+        if std::env::var_os("OPENPHYSICS_CAD_TIMING").is_some() {
+            eprintln!("sampling: bodies cut and their faces' points found in {:.3} s", started.elapsed().as_secs_f64());
+        }
+        Prepared::of(cuts, against, meeting)
+    }
+
+    /// The parts that take the time to make ([`Kept`]), with what `meeting` gives.
+    fn of(cuts: Vec<Result<Cut, String>>, against: Vec<Vec<Vec<Option<Vec3>>>>, meeting: &Meeting) -> Prepared {
         let shared = meeting
             .contacts
             .iter()
@@ -2451,7 +2542,55 @@ impl Prepared {
             .collect();
         let pairs = meeting.contacts.iter().map(|c| ((c.a, c.b), c.pairs())).collect();
         let measured = meeting.contacts.iter().filter(|c| c.measured).map(|c| (c.a, c.b)).collect();
-        Prepared { cuts, against, shared, pairs, measured }
+        Prepared { cuts, against, shared, pairs, measured, sizes: meeting.face_sizes.clone(), conditions: meeting.size_conditions.clone() }
+    }
+}
+
+/// What of a [`Prepared`] is kept between requests: the cuts and normals. The rest is read from the meeting.
+#[derive(Serialize, Deserialize)]
+pub struct Kept {
+    cuts: Vec<KeptCut>,
+    against: Vec<Vec<Vec<Option<Vec3>>>>,
+}
+
+/// A [`Cut`]: its body by its place among the kept bodies.
+#[derive(Serialize, Deserialize)]
+struct KeptCut {
+    cut: usize,
+    neighbours: Vec<usize>,
+    found: Vec<Option<(Vec3, Option<Vec3>)>>,
+    originals: Vec<Option<usize>>,
+    paired: Vec<bool>,
+    on_boundary: Vec<Vec<bool>>,
+    areas: Vec<Option<f64>>,
+}
+
+impl Prepared {
+    /// The cuts as they are kept after a sampling; the bodies that a contact cut are put into `bodies`, after the model's
+    /// own. `None` where a body could not be cut.
+    pub fn kept(&self, bodies: &mut Vec<kernel::Body>) -> Option<Kept> {
+        let mut cuts = Vec::with_capacity(self.cuts.len());
+        for (k, c) in self.cuts.iter().enumerate() {
+            let Cut { cut, neighbours, found, originals, paired, on_boundary, areas } = c.as_ref().ok()?.clone();
+            let areas = measured_areas(&cut, &areas);
+            let at = if same_body(&cut, &bodies[k]) {
+                k
+            } else {
+                bodies.push(cut);
+                bodies.len() - 1
+            };
+            cuts.push(KeptCut { cut: at, neighbours, found, originals, paired, on_boundary, areas });
+        }
+        Some(Kept { cuts, against: self.against.clone() })
+    }
+
+    /// `None` where `bodies` has no such body.
+    pub fn again(kept: Kept, bodies: &[kernel::Body], meeting: &Meeting) -> Option<Prepared> {
+        let cut = |c: KeptCut| {
+            let KeptCut { cut, neighbours, found, originals, paired, on_boundary, areas } = c;
+            Some(Ok(Cut { cut: bodies.get(cut)?.clone(), neighbours, found, originals, paired, on_boundary, areas }))
+        };
+        Some(Prepared::of(kept.cuts.into_iter().map(cut).collect::<Option<_>>()?, kept.against, meeting))
     }
 }
 
@@ -2561,6 +2700,59 @@ struct Relay {
     folded: std::cell::RefCell<HashSet<String>>,
 }
 
+/// A lower bound of the triangles that the kept curved pieces of a body with a size of their own (`Piece::h` below the
+/// run's) are sampled to: no triangle whose sides are at most h has more area than an equilateral one of side h, and every
+/// segment of a curved edge is a side of one triangle at least, which has three.
+fn least_triangles(s: &Sampler, area: &dyn Fn(usize) -> f64, pieces: &[usize], lines: &[Option<usize>]) -> f64 {
+    let faces: f64 = pieces
+        .iter()
+        .enumerate()
+        .map(|(f, &p)| (f, &s.pieces[p]))
+        .filter(|(_, p)| p.kept && p.surf.is_some() && p.h < s.sizing.h)
+        .map(|(f, p)| least_on(area(f), p.h))
+        .sum();
+    let length = |l: usize| s.lines[l].windows(2).map(|w| len(s.p(w[1]) - s.p(w[0]))).sum::<f64>();
+    let edges: f64 = lines.iter().flatten().filter(|&&l| s.curved_line[l] && s.line_h[l] < s.sizing.h).map(|&l| length(l) / s.line_h[l]).sum();
+    faces.max(edges / 3.)
+}
+
+/// The triangles an area takes at least whose sides are at most `h`.
+fn least_on(area: f64, h: f64) -> f64 {
+    area / (3f64.sqrt() / 4. * h * h)
+}
+
+/// The refusal of `mesh_size` conditions too small for their curved faces, before any sampling: [`too_many_triangles`] with
+/// `triangles` the `least` those faces take, and `conditions` the fewest without which the others fit the limit by their
+/// faces' areas (`of`: a condition and what one face takes), in the document's order; all of them where they fit it
+/// together (their faces' edges then take more).
+fn sizes_too_small(least: f64, of: &[((usize, String), f64)]) -> Error {
+    let mut each: Vec<(&(usize, String), f64)> = Vec::new();
+    for (condition, count) in of {
+        match each.iter_mut().find(|(c, _)| *c == condition) {
+            Some((_, sum)) => *sum += count,
+            None => each.push((condition, *count)),
+        }
+    }
+    each.sort_by(|a, b| b.1.total_cmp(&a.1));
+    // taken from the most on until the others fit the limit
+    let mut rest: f64 = each.iter().map(|(_, count)| count).sum();
+    let mut named = 0;
+    while rest > MAX_TRIANGLES as f64 && named < each.len() {
+        rest -= each[named].1;
+        named += 1;
+    }
+    let named = if named == 0 { each.len() } else { named };
+    let mut conditions: Vec<&(usize, String)> = each[..named].iter().map(|&(c, _)| c).collect();
+    conditions.sort();
+    let conditions: Vec<&str> = conditions.into_iter().map(|(_, id)| id.as_str()).collect();
+    let count = least.min(1e15) as usize;
+    Error::coded(
+        "CAD_MESH_UNSUPPORTED",
+        format!("The curved faces of mesh size conditions {} need at least {count} triangles, more than {MAX_TRIANGLES}.", conditions.join(", ")),
+    )
+    .with_params(json!({"reason": "triangles", "triangles": count, "limit": MAX_TRIANGLES, "conditions": conditions}))
+}
+
 fn build_with(
     ids: &[&str],
     bodies: &[&kernel::Body],
@@ -2580,12 +2772,15 @@ fn build_with(
         pool: Pool::new(merge_distance(bodies)),
         cuts: Vec::new(),
         sizing,
+        sized: !pre.sizes.is_empty(),
+        grading: false,
         lines: Vec::new(),
         curves: Vec::new(),
         along: Default::default(),
         curved_line: Vec::new(),
         line_sampled: Vec::new(),
         line_step: Vec::new(),
+        line_h: Vec::new(),
         line_cap: Vec::new(),
         line_rows: Vec::new(),
         line_graded: Vec::new(),
@@ -2622,6 +2817,11 @@ fn build_with(
     let mut body_normals: Vec<Vec<Option<Vec3>>> = Vec::new();
     let mut regions = Vec::new();
     let mut named: Vec<(usize, usize, Option<usize>)> = Vec::new();
+    // The least number of triangles the faces with a size of their own take ([`least_triangles`]): refused at once, not
+    // after sampling up to the limit.
+    let mut least = 0.;
+    // of it, what each such face takes by its area, by the condition that gives it its size
+    let mut least_of: Vec<((usize, String), f64)> = Vec::new();
     // The step each lattice face of revolution itself gives each of its edges, by (piece, line), before its
     // neighbours' steps are taken into account (for the rims of a face laid again: `Relay::rims`).
     let mut own_step: HashMap<(usize, usize), f64> = HashMap::new();
@@ -2632,7 +2832,7 @@ fn build_with(
     // The samples of edges on contact pieces so far, by cell ([`contact_sample`]).
     let mut contact_samples = ContactSamples { cell: (size * 1e-6).max(1e-6), grid: HashMap::new() };
     for (i, body) in bodies.iter().enumerate() {
-        let Cut { cut, neighbours, found, originals, on_boundary, paired } = cuts.next().expect("one for each body")?;
+        let Cut { cut, neighbours, found, originals, on_boundary, paired, areas } = cuts.next().expect("one for each body")?;
         // the faces the kernel reads as tori that lie off them by more than the curve tolerance: sampled on their splines
         let loose = s.sizing.tolerance.map_or_else(HashMap::new, |tol| loose_tori(&cut, tol, chord));
         let against = against.next().expect("one for each body");
@@ -2704,7 +2904,13 @@ fn build_with(
                 (Some(j), Some(at)) if measured => Some((j, pre.pairs[&(i, j)][at].1)).filter(|&(j, g)| super::super::faces::freeform(bodies[i], original) || super::super::faces::freeform(bodies[j], g)),
                 _ => None,
             };
-            s.pieces.push(Piece { tag, face: (i, original), pair, partner, surf, sense, kept, level, lattice: None });
+            let (own, given) = pre.size_at(bodies, (i, original), contact, p, (size * 1e-6).max(1e-6));
+            let h = own.min(sizing.h);
+            if kept && surf.is_some() && h < sizing.h {
+                let area = face_area(&cut, &areas, f).unwrap_or(0.);
+                least_of.push((pre.conditions[&given].clone(), least_on(area, h)));
+            }
+            s.pieces.push(Piece { tag, face: (i, original), pair, partner, surf, sense, kept, h, level, lattice: None });
         }
         // The first samples, welded into the shared pool.
         let mesh = cut.mesh(&kernel::MeshTolerance::chord(chord)).map_err(|e| e.to_string())?;
@@ -2790,12 +2996,19 @@ fn build_with(
             s.curved_line.push(curved);
             s.line_sampled.push(false);
             s.line_step.push(f64::INFINITY);
+            s.line_h.push(faces_of_edge.get(e).into_iter().flatten().filter_map(|&g| pieces.get(g)).map(|&p| s.pieces[p].h).fold(s.sizing.h, f64::min));
             s.line_cap.push(f64::INFINITY);
             s.line_rows.push(None);
             s.line_body.push(i);
             s.line_face.push(face);
             s.line_faces.push(faces_of_edge.get(e).map_or_else(Vec::new, |g| g.iter().filter_map(|&g| pieces.get(g).map(|&p| s.pieces[p].face)).collect()));
             lines[e] = Some(l);
+        }
+        if s.sized {
+            least += least_triangles(&s, &|f| face_area(&cut, &areas, f).unwrap_or(0.), &pieces, &lines);
+            if least > MAX_TRIANGLES as f64 {
+                return Err(sizes_too_small(least, &least_of));
+            }
         }
         // The pieces on a surface of revolution whose boundary allows the lattice (version 7
         // section 8): their edges are sampled to the size, and their kernel triangles left out.
@@ -2832,6 +3045,9 @@ fn build_with(
                 let spacing = median_segment(&loops);
                 faces.push((f, n, point, loops.into_iter().flatten().collect(), spacing));
             }
+            // the run's size, also where a face has a smaller size of its own (version 16 section 23): on plates 4 and 6 mm
+            // thick with faces of 2 to 4 mm at h 11.18 the meshes are as good either way, and the estimate, which
+            // counts the locked triangles, stays above their tetrahedra (with the faces' sizes here it falls to 0.55 of them)
             let reach = s.sizing.h / THIN_SIZE;
             let mut out = std::collections::HashSet::new();
             for a in 0..faces.len() {
@@ -2901,18 +3117,20 @@ fn build_with(
             }
             // a thin wall's face less than half the size over THIN_FLOOR_THICKNESSES thick (by more than THIN_FLOOR_TIE)
             // at the size over THIN_FLOOR_SHARE: its lattice, and its edges (capped, so that refinement keeps them)
+            // the face's own size (`Piece::h`, a `mesh_size` condition's, else the run's) is the size the floor is taken of
+            let ph = s.pieces[piece].h;
             let step = match thin_gap.get(&f) {
-                Some(&g) if thin.contains(&f) && THIN_FLOOR_THICKNESSES * g < (1. - THIN_FLOOR_TIE) * s.sizing.h / THIN_FLOOR_SHARE => s.sizing.h / THIN_FLOOR_SHARE,
-                _ => s.sizing.h,
+                Some(&g) if thin.contains(&f) && THIN_FLOOR_THICKNESSES * g < (1. - THIN_FLOOR_TIE) * ph / THIN_FLOOR_SHARE => ph / THIN_FLOOR_SHARE,
+                _ => ph,
             };
-            if step < s.sizing.h {
+            if step < ph {
                 s.piece_step.insert(piece, step);
             }
             for edge in edges_of(f) {
                 if let Some(l) = lines[edge as usize] {
                     s.line_sampled[l] = true;
-                    s.line_step[l] = s.line_step[l].min(s.sizing.h);
-                    if step < s.sizing.h {
+                    s.line_step[l] = s.line_step[l].min(ph);
+                    if step < ph {
                         floored.push((l, step));
                     }
                 }
@@ -2937,7 +3155,7 @@ fn build_with(
             // each side filled about its own pole (lattice::fill_whole_sphere). A face whose boundary
             // has no such circle, or that reaches both poles otherwise, keeps the version 6 sampling.
             if let Surf::Sphere { center, radius } = surf {
-                let Some(area) = cut.face_area(f).ok().flatten() else { continue };
+                let Some(area) = face_area(&cut, &areas, f) else { continue };
                 let loops: Vec<Vec<(u32, Vec3)>> = rings.iter().map(|r| r.iter().map(|&v| (v, s.p(v))).collect()).collect();
                 let edges: Vec<usize> = topo.face_edge_loops(f).into_iter().flatten().flatten().map(|(e, _)| e as usize).collect();
                 // the axis: that of a boundary circle (a rim), else the direction to an edge's end (a
@@ -3005,7 +3223,7 @@ fn build_with(
                 if s.pieces[piece].kept {
                     s.pieces[piece].lattice = Some(lattice::Domain::Sphere(rev, area, inner));
                 }
-                let step = lattice::sphere_step(radius, s.sizing.h, s.sizing.tolerance);
+                let step = lattice::sphere_step(radius, s.pieces[piece].h, s.sizing.tolerance);
                 for &e in &edges {
                     if let Some(l) = lines[e] {
                         s.line_sampled[l] = true;
@@ -3027,8 +3245,8 @@ fn build_with(
             if let Surf::Other { .. } = surf {
                 let triangles: Vec<[Vec3; 3]> =
                     mesh.triangles.iter().zip(&mesh.tri_face).filter(|(_, g)| **g as usize == f).map(|(t, _)| t.map(|k| mesh.positions[k as usize])).collect();
-                let Some((rev, step)) = fitted_band(&s, &triangles, &rings) else { continue };
-                let Some(area) = cut.face_area(f).ok().flatten() else { continue };
+                let Some((rev, step)) = fitted_band(&s, s.pieces[piece].h, &triangles, &rings) else { continue };
+                let Some(area) = face_area(&cut, &areas, f) else { continue };
                 let loops: Vec<Vec<(u32, Vec3)>> = rings.iter().map(|r| r.iter().map(|&v| (v, s.p(v))).collect()).collect();
                 if lattice::eligible(&rev, &loops, size, area).is_err() {
                     continue;
@@ -3044,10 +3262,11 @@ fn build_with(
                 }
                 continue;
             }
+            let h = s.pieces[piece].h;
             let (rev, step) = match surf {
                 Surf::Cylinder { origin, axis, radius } => (
                     lattice::Revolution::cylinder(origin, axis, radius),
-                    s.sizing.tolerance.map_or(s.sizing.h, |tol| s.sizing.h.min((8. * radius * tol).sqrt())),
+                    s.sizing.tolerance.map_or(h, |tol| h.min((8. * radius * tol).sqrt())),
                 ),
                 Surf::Cone { apex, axis, half_angle } => {
                     // the smallest radius of curvature on the face: its least distance from the
@@ -3065,7 +3284,7 @@ fn build_with(
                     let radius = least / half_angle.cos().abs().max(f64::MIN_POSITIVE);
                     (
                         lattice::Revolution::cone(apex, axis, half_angle),
-                        s.sizing.tolerance.map_or(s.sizing.h, |tol| s.sizing.h.min((8. * radius * tol).sqrt())),
+                        s.sizing.tolerance.map_or(h, |tol| h.min((8. * radius * tol).sqrt())),
                     )
                 }
                 // A torus (stage 5d2): its step is that of its least radius of curvature, the tube's
@@ -3073,12 +3292,12 @@ fn build_with(
                 // is negative and the root was NaN (the step fell back to h, NIST CTC-02 face 16745).
                 Surf::Torus { center, axis, major, minor } => (
                     lattice::Revolution::torus(center, axis, major, minor),
-                    s.sizing.tolerance.map_or(s.sizing.h, |tol| s.sizing.h.min((8. * minor.min((major - minor).abs()) * tol).sqrt())),
+                    s.sizing.tolerance.map_or(h, |tol| h.min((8. * minor.min((major - minor).abs()) * tol).sqrt())),
                 ),
-                _ => (None, s.sizing.h),
+                _ => (None, h),
             };
             let Some(rev) = rev else { continue };
-            let Some(area) = cut.face_area(f).ok().flatten() else { continue };
+            let Some(area) = face_area(&cut, &areas, f) else { continue };
             let loops: Vec<Vec<(u32, Vec3)>> = rings.iter().map(|r| r.iter().map(|&v| (v, s.p(v))).collect()).collect();
             if lattice::eligible(&rev, &loops, size, area).is_ok() {
                 if s.pieces[piece].kept {
@@ -3096,8 +3315,8 @@ fn build_with(
                         let edge_step = match (surf, s.curves[l]) {
                             (Surf::Cone { half_angle, .. }, Curve::Circle { radius, .. }) if radius > 0. => {
                                 // the rim's own step (its radius of curvature), as the cone's rows have
-                                let local = s.sizing.tolerance.map_or(s.sizing.h, |tol| {
-                                    s.sizing.h.min((8. * radius / half_angle.cos().abs().max(f64::MIN_POSITIVE) * tol).sqrt())
+                                let local = s.sizing.tolerance.map_or(h, |tol| {
+                                    h.min((8. * radius / half_angle.cos().abs().max(f64::MIN_POSITIVE) * tol).sqrt())
                                 });
                                 2. * std::f64::consts::PI * radius / lattice::cone_count(radius, local) as f64 * (1. + 1e-9)
                             }
@@ -3108,7 +3327,7 @@ fn build_with(
                                     2. * std::f64::consts::PI * radius / lattice::cone_count(radius, step) as f64 * (1. + 1e-9)
                                 } else {
                                     let (a, b) = (s.p(s.lines[l][0]), s.p(*s.lines[l].last().expect("a polyline has points")));
-                                    lattice::torus_seam_step(&rev, a, b, s.sizing.h, s.sizing.tolerance, size).unwrap_or(step)
+                                    lattice::torus_seam_step(&rev, a, b, h, s.sizing.tolerance, size).unwrap_or(step)
                                 }
                             }
                             _ => step,
@@ -3118,7 +3337,7 @@ fn build_with(
                         // a cone's seam: sampled on the cone's graded rows
                         if let (Surf::Cone { .. }, Curve::Line { .. }) = (surf, s.curves[l]) {
                             let (a, b) = (s.p(s.lines[l][0]), s.p(*s.lines[l].last().expect("a polyline has points")));
-                            if let Some(rows) = lattice::seam_rows(&rev, a, b, s.sizing.h, s.sizing.tolerance, size) {
+                            if let Some(rows) = lattice::seam_rows(&rev, a, b, h, s.sizing.tolerance, size) {
                                 s.line_rows[l] = Some(rows);
                             }
                         }
@@ -3158,7 +3377,16 @@ fn build_with(
                 }
             }
             let triangles: Vec<[u32; 3]> = mesh.triangles.iter().zip(&mesh.tri_face).filter(|(_, f)| curved(**f as usize).is_some()).map(|(t, _)| *t).collect();
-            collapsed(&triangles, &off, &mesh.positions)
+            let mut stray = collapsed(&triangles, &off, &mesh.positions);
+            // The kernel's points inside a face (on no edge) crowded within CLUSTER_SHARE of the size of one another
+            // are one point, the first of them: the kernel's triangles can gather dozens at one spot (NIST FTC-07 rd
+            // at h 6.8 and a curve tolerance of 0.2 mm, about 50 within 0.05 mm, two 4.8e-7 mm apart, at three
+            // symmetric corners of faces 3322, 3357 and 4416), which the mesher fills with flat tetrahedra. A
+            // triangle two of whose points become one is left out ("v[0] != v[1]" below); a merge that would leave
+            // the triangles less closed or turn one of them is not made (`crowded`).
+            let inner: Vec<u32> = triangles.iter().flatten().copied().filter(|&k| !s.pool.find(mesh.positions[k as usize]).is_some_and(|v| on_line.contains(&v))).collect();
+            crowded(&triangles, inner, &mesh.positions, CLUSTER_SHARE * s.sizing.h, s.pool.tol, &mut stray);
+            stray
         };
         let mut meshed = vec![false; points.len()];
         // A sphere face seeded again (`Relay::seed`: the first sampling refused it): from its edge samples and the
@@ -3337,7 +3565,7 @@ fn build_with(
                         len(d - along * dot(d, along))
                     })
                     .fold(0f64, f64::max);
-                let own = s.line_step[l].min(s.sizing.at(mid(ends.0, ends.1)));
+                let own = s.line_step[l].min(s.line_h[l]);
                 if !(width > 0. && width < own) {
                     continue;
                 }
@@ -3422,8 +3650,16 @@ fn build_with(
             }
         }
     }
+    // one size for the lines of one edge, each body's of a contact among them: a size on a face of one body alone would
+    // else sample the edge twice
+    let mut least_h = vec![f64::INFINITY; s.lines.len()];
     for l in 0..s.lines.len() {
         let g = root(&mut group, l);
+        least_h[g] = least_h[g].min(s.line_h[l]);
+    }
+    for l in 0..s.lines.len() {
+        let g = root(&mut group, l);
+        s.line_h[l] = least_h[g];
         s.line_step[l] = step[g];
         wanted[g] |= s.line_sampled[l];
         blocked[g] |= kernel_line[l] || matches!(s.curves[l], Curve::Other { .. });
@@ -3457,6 +3693,11 @@ fn build_with(
             }
         }
     }
+    if todo.is_empty() {
+        if let Err(u) = grade(&mut s) {
+            return Ok(Err(u));
+        }
+    }
     for _ in 0..4 {
         if todo.is_empty() {
             break;
@@ -3467,7 +3708,7 @@ fn build_with(
             let found = rings(&s, s.cuts[i].topology(), &body_lines[i], f);
             let Some(rings) = found else { return Ok(Err(Unsampled(face.0, face.1, None, None))) };
             let loops: Vec<Vec<(u32, Vec3)>> = rings.iter().map(|r| r.iter().map(|&v| (v, s.p(v))).collect()).collect();
-            let (h, tolerance) = (s.piece_step.get(&piece).copied().unwrap_or(s.sizing.h).min(s.sizing.h), s.sizing.tolerance);
+            let (h, tolerance) = (s.piece_step.get(&piece).copied().unwrap_or(s.pieces[piece].h).min(s.pieces[piece].h), s.sizing.tolerance);
             let again = relay.faces.contains(&s.pieces[piece].tag);
             // a free-form band on its fitted cylinder's lattice ([`fitted_band`]): each new point on the face itself
             let onto = s.pieces[piece].surf.filter(|sf| matches!(sf, Surf::Other { .. }));
@@ -3484,6 +3725,9 @@ fn build_with(
             }
         }
         if let Err(u) = settle(&mut s) {
+            return Ok(Err(u));
+        }
+        if let Err(u) = grade(&mut s) {
             return Ok(Err(u));
         }
         todo.clear();
@@ -3819,6 +4063,12 @@ fn build_with(
     }
     // A planar facet's points must lie exactly in one plane (the mesher checks it exactly, on the
     // doubles): on a plane normal to a coordinate axis every vertex takes the plane's coordinate.
+    // Planes normal to one axis that share points and whose coordinates lie within the pool's tolerance of each other
+    // (the distance points are welded at) are one plane, and all take the coordinate of the first of them: else the
+    // shared points take the last one's, and the others' facets are no longer exactly in one plane (a plate's top at
+    // z 20 and a pin's top through its hole at 19.999999999999993, both of one 20 mm extrusion: the plate's top was
+    // given as 22 locked triangles at every size).
+    let snaps = flush_levels(snaps, s.pool.tol);
     for (k, value) in snaps {
         for v in k {
             let p = &mut s.pool.points[v as usize];
@@ -4011,6 +4261,9 @@ fn edge_points(s: &Sampler, facets: &[Vec<Vec<u32>>], locked: &[usize], facet_pi
             let m = mid(s.p(u), s.p(v));
             let found = match s.segs.get(&edge).and_then(|lines| lines.first()) {
                 Some(&l) => on_curve(&s.curves[l], m),
+                // a planar face given as triangles (no surface: its points not exactly in one plane on the doubles,
+                // cad_document_v6.md section 8): the chord's midpoint is on its plane, as both ends are
+                None if surf.is_none() => Some(m),
                 None => surf.and_then(|surf| {
                     let q = surf.project(&s.cuts, m)?.0;
                     surf.project(&s.cuts, q).filter(|r| len(r.0 - q) <= EDGE_POINT_RESIDUAL_MM).map(|_| q)
@@ -4306,6 +4559,43 @@ fn seed(body: &kernel::Body, owned: &[(usize, f64)], facets: &[Vec<Vec<u32>>], p
     None
 }
 
+/// `snaps` (each a facet's points and its plane's axis and coordinate) with the coordinate of every group of planes
+/// normal to one axis that share points set to that of the group's first, the group's coordinates all within `tol` of
+/// one another (a plane that would widen its group past `tol` is not joined to it, so no chain runs on).
+fn flush_levels(snaps: Vec<(Vec<u32>, (usize, f64))>, tol: f64) -> Vec<(Vec<u32>, (usize, f64))> {
+    fn root(parent: &mut [usize], mut i: usize) -> usize {
+        while parent[i] != i {
+            parent[i] = parent[parent[i]];
+            i = parent[i];
+        }
+        i
+    }
+    let mut parent: Vec<usize> = (0..snaps.len()).collect();
+    // each group's least and greatest coordinate, at its root
+    let mut span: Vec<(f64, f64)> = snaps.iter().map(|(_, (_, v))| (*v, *v)).collect();
+    let mut first: HashMap<(u32, usize), usize> = HashMap::new();
+    for (i, (points, (axis, _))) in snaps.iter().enumerate() {
+        for &v in points {
+            match first.get(&(v, *axis)) {
+                Some(&j) => {
+                    let (a, b) = (root(&mut parent, i), root(&mut parent, j));
+                    let (lo, hi) = (span[a].0.min(span[b].0), span[a].1.max(span[b].1));
+                    if a != b && hi - lo <= tol {
+                        let (keep, gone) = (a.min(b), a.max(b));
+                        parent[gone] = keep;
+                        span[keep] = (lo, hi);
+                    }
+                }
+                None => {
+                    first.insert((v, *axis), i);
+                }
+            }
+        }
+    }
+    let levels: Vec<(usize, f64)> = (0..snaps.len()).map(|i| snaps[root(&mut parent, i)].1).collect();
+    snaps.into_iter().zip(levels).map(|((points, _), level)| (points, level)).collect()
+}
+
 /// Whether every point of `loops` lies exactly in one plane on the doubles: the exact sign of
 /// orient3d (Shewchuk's adaptive predicate, crate `robust`) is 0 for each point against the first
 /// two points of the outer loop and the first point not exactly collinear with them.
@@ -4349,6 +4639,175 @@ fn collapsed(triangles: &[[u32; 3]], off: &std::collections::HashSet<u32>, posit
     to.into_iter().map(|(k, (_, n))| (k, n)).collect()
 }
 
+/// The kernel's points `inner` (corners of `triangles`, which index `positions`) crowded within `floor` of one another,
+/// made one by folding the triangles' edges no longer than `floor`, one at a time, shortest first (by length, then the
+/// two points' numbers), each corner taken where it goes through `stray`. An edge is folded by sending one end (in
+/// `stray`, with every point that went to it) to the other, which stays where it is: the end with the higher number
+/// first, else the other; a point not in `inner` (on an edge, where some went) never moves. A fold is made only if it
+/// leaves `triangles` (a triangle two of whose corners become one left out) as closed as they were and turns none of
+/// them: no edge used by more triangles one way than once (or than it was), none left by one triangle that two used,
+/// or used by one that none did; no triangle left out comes back, and none turns to face the other way. An edge that
+/// neither fold passes is passed over, and the others are still folded.
+fn crowded(triangles: &[[u32; 3]], mut inner: Vec<u32>, positions: &[Vec3], floor: f64, weld: f64, stray: &mut HashMap<u32, u32>) {
+    use std::cmp::Reverse;
+    fn whole(v: [u32; 3]) -> Option<[u32; 3]> {
+        (v[0] != v[1] && v[1] != v[2] && v[2] != v[0]).then_some(v)
+    }
+    let normal = |v: [u32; 3]| {
+        let [a, b, c] = v.map(|k| positions[k as usize]);
+        cross(b - a, c - a)
+    };
+    let dist = |a: u32, b: u32| len(positions[a as usize] - positions[b as usize]);
+    inner.sort_unstable();
+    inner.dedup();
+    let own: HashSet<u32> = inner.iter().copied().collect();
+    // where each corner goes now, the corners that go to each point, and the triangles at each point
+    let mut to: HashMap<u32, u32> = HashMap::new();
+    for t in triangles {
+        for &k in t {
+            to.entry(k).or_insert(*stray.get(&k).unwrap_or(&k));
+        }
+    }
+    // Points within `weld` of one another (the PLC's pool joins them later in any case) are one first, a point on an
+    // edge before the face's own, then the lower number: else two numbers of one spot (NIST FTC-07 rd, 0 to 1e-11 mm
+    // apart) give triangles without area, whose normal turns against every other, and no fold between them is made.
+    {
+        let mut images: Vec<u32> = to.values().copied().collect();
+        images.sort_unstable_by_key(|&k| (own.contains(&k), k));
+        images.dedup();
+        let cell = |q: Vec3| [(q.x / weld).floor() as i64, (q.y / weld).floor() as i64, (q.z / weld).floor() as i64];
+        let mut grid: HashMap<[i64; 3], Vec<u32>> = HashMap::new();
+        let mut one: HashMap<u32, u32> = HashMap::new();
+        for k in images {
+            let (q, c) = (positions[k as usize], cell(positions[k as usize]));
+            let mut found = None;
+            'near: for dx in -1..=1 {
+                for dy in -1..=1 {
+                    for dz in -1..=1 {
+                        for &r in grid.get(&[c[0] + dx, c[1] + dy, c[2] + dz]).into_iter().flatten() {
+                            if len(positions[r as usize] - q) <= weld {
+                                found = Some(r);
+                                break 'near;
+                            }
+                        }
+                    }
+                }
+            }
+            match found {
+                Some(r) => {
+                    one.insert(k, r);
+                }
+                None => grid.entry(c).or_default().push(k),
+            }
+        }
+        for v in to.values_mut() {
+            if let Some(&r) = one.get(v) {
+                *v = r;
+            }
+        }
+    }
+    let mut members: HashMap<u32, Vec<u32>> = HashMap::new();
+    for (&k, &v) in &to {
+        members.entry(v).or_default().push(k);
+    }
+    let mut cur: Vec<[u32; 3]> = triangles.iter().map(|t| t.map(|k| to[&k])).collect();
+    let mut around: HashMap<u32, Vec<usize>> = HashMap::new();
+    let mut edges: HashMap<(u32, u32), i64> = HashMap::new();
+    for (n, v) in cur.iter().enumerate() {
+        if let Some(v) = whole(*v) {
+            for j in 0..3 {
+                around.entry(v[j]).or_default().push(n);
+                *edges.entry((v[j], v[(j + 1) % 3])).or_default() += 1;
+            }
+        }
+    }
+    let movable = |k: u32| own.contains(&k);
+    let short = |a: u32, b: u32| a != b && (movable(a) || movable(b)) && dist(a, b) <= floor;
+    let mut heap: std::collections::BinaryHeap<Reverse<(u64, u32, u32)>> = std::collections::BinaryHeap::new();
+    let push = |heap: &mut std::collections::BinaryHeap<Reverse<(u64, u32, u32)>>, a: u32, b: u32| {
+        if short(a, b) {
+            heap.push(Reverse((dist(a, b).to_bits(), a.min(b), a.max(b))));
+        }
+    };
+    for v in cur.iter().filter_map(|v| whole(*v)) {
+        for j in 0..3 {
+            push(&mut heap, v[j], v[(j + 1) % 3]);
+        }
+    }
+    let mut gone: HashSet<u32> = HashSet::new();
+    let mut tried: HashSet<(u32, u32)> = HashSet::new();
+    while let Some(Reverse((_, a, b))) = heap.pop() {
+        if gone.contains(&a) || gone.contains(&b) || !tried.insert((a, b)) {
+            continue;
+        }
+        let tris: Vec<usize> = {
+            let mut t: Vec<usize> = around.get(&a).into_iter().chain(around.get(&b)).flatten().copied().filter(|&n| whole(cur[n]).is_some()).collect();
+            t.sort_unstable();
+            t.dedup();
+            t
+        };
+        if !tris.iter().any(|&n| cur[n].contains(&a) && cur[n].contains(&b)) {
+            continue;
+        }
+        for (k, r) in [(b, a), (a, b)] {
+            if !movable(k) {
+                continue;
+            }
+            let after: Vec<Option<[u32; 3]>> = tris.iter().map(|&n| whole(cur[n].map(|x| if x == k { r } else { x }))).collect();
+            let before: Vec<[u32; 3]> = tris.iter().map(|&n| cur[n]).collect();
+            let turned = before.iter().zip(&after).any(|(b, a)| matches!(a, Some(a) if a != b && dot(normal(*a), normal(*b)) <= 0.));
+            if turned {
+                continue;
+            }
+            let mut delta: HashMap<(u32, u32), i64> = HashMap::new();
+            for (v, d) in before.iter().map(|b| (Some(*b), -1)).chain(after.iter().map(|a| (*a, 1))) {
+                if let Some(v) = v {
+                    for j in 0..3 {
+                        *delta.entry((v[j], v[(j + 1) % 3])).or_default() += d;
+                    }
+                }
+            }
+            let count = |e: (u32, u32)| *edges.get(&e).unwrap_or(&0);
+            let closed = delta.keys().all(|&(u, w)| {
+                let (f0, b0) = (count((u, w)), count((w, u)));
+                let (f1, b1) = (f0 + delta.get(&(u, w)).unwrap_or(&0), b0 + delta.get(&(w, u)).unwrap_or(&0));
+                f1 <= f0.max(1) && b1 <= b0.max(1) && (f1 + b1 == f0 + b0 || f1 + b1 == 0 || (f1 == 1 && b1 == 1))
+            });
+            if !closed {
+                continue;
+            }
+            for (e, d) in delta {
+                *edges.entry(e).or_default() += d;
+            }
+            for (&n, a) in tris.iter().zip(&after) {
+                cur[n] = cur[n].map(|x| if x == k { r } else { x });
+                if a.is_some() && !around.get(&r).is_some_and(|l| l.contains(&n)) {
+                    around.entry(r).or_default().push(n);
+                }
+            }
+            around.remove(&k);
+            let moved = members.remove(&k).unwrap_or_default();
+            members.entry(r).or_default().extend(moved);
+            gone.insert(k);
+            // the new edges at r
+            let next: Vec<u32> = around.get(&r).into_iter().flatten().filter_map(|&n| whole(cur[n])).flatten().collect();
+            for w in next {
+                push(&mut heap, r, w);
+            }
+            break;
+        }
+    }
+    for (&r, ks) in &members {
+        for &k in ks {
+            if k != r {
+                stray.insert(k, r);
+            } else {
+                stray.remove(&k);
+            }
+        }
+    }
+}
+
 fn edge_faces(topo: kernel::topology::BodyTopology<'_>) -> Vec<Option<usize>> {
     let mut out = vec![None; topo.edge_count()];
     for f in 0..topo.face_count() {
@@ -4374,8 +4833,7 @@ fn edge_faces(topo: kernel::topology::BodyTopology<'_>) -> Vec<Option<usize>> {
 /// tolerance of the cylinder fitted to them (`lattice::fit_cylinder`), of a radius at most ten widths. The cylinder only
 /// places the lattice's points: each is put on the face's own surface, and the face keeps its kind. Any other face:
 /// None, and it is sampled as before.
-fn fitted_band(s: &Sampler, triangles: &[[Vec3; 3]], rings: &[Vec<u32>]) -> Option<(lattice::Revolution, f64)> {
-    let h = s.sizing.h;
+fn fitted_band(s: &Sampler, h: f64, triangles: &[[Vec3; 3]], rings: &[Vec<u32>]) -> Option<(lattice::Revolution, f64)> {
     let area: f64 = triangles.iter().map(|[a, b, c]| len(cross(*b - *a, *c - *a)) / 2.).sum();
     let perimeter: f64 = rings.iter().map(|r| (0..r.len()).map(|k| len(s.p(r[(k + 1) % r.len()]) - s.p(r[k]))).sum::<f64>()).sum();
     if !(area > 0. && perimeter > 0.) {
@@ -4411,6 +4869,133 @@ const BAND_NARROW: f64 = 8.;
 /// ([`fitted_band`]): the lattice it places is then off the face by far less than the tolerance before its points are
 /// put on the face.
 const FIT_SHARE: f64 = 0.01;
+
+/// The size near the faces with a size of their own (contract version 16 section 23): at distance d from a sample of such a
+/// face, that face's size and d / 2, as the mesher grades the volume (version 6 section 8). Its samples, by a balanced
+/// k-d tree in one array: the median of each range splits it, by x, y and z in turn.
+struct SizeNear {
+    points: Vec<([f64; 3], f64)>,
+    /// The least size of all.
+    least: f64,
+}
+
+impl SizeNear {
+    fn new(mut points: Vec<([f64; 3], f64)>) -> Option<SizeNear> {
+        fn arrange(points: &mut [([f64; 3], f64)], axis: usize) {
+            if points.len() > 1 {
+                let m = points.len() / 2;
+                points.select_nth_unstable_by(m, |p, q| p.0[axis].total_cmp(&q.0[axis]));
+                let (low, high) = points.split_at_mut(m);
+                arrange(low, (axis + 1) % 3);
+                arrange(&mut high[1..], (axis + 1) % 3);
+            }
+        }
+        arrange(&mut points, 0);
+        let least = points.iter().map(|p| p.1).reduce(f64::min)?;
+        Some(SizeNear { points, least })
+    }
+
+    /// The least of `h` and every sample's size and half its distance from `x`.
+    fn at(&self, x: Vec3, h: f64) -> f64 {
+        fn visit(points: &[([f64; 3], f64)], axis: usize, x: &[f64; 3], least: f64, best: &mut f64) {
+            if points.is_empty() {
+                return;
+            }
+            let m = points.len() / 2;
+            let (p, size) = &points[m];
+            let d = (0..3).map(|k| (p[k] - x[k]) * (p[k] - x[k])).sum::<f64>().sqrt();
+            *best = best.min(size + d / 2.);
+            let side = x[axis] - p[axis];
+            let (near, far) = if side < 0. { (&points[..m], &points[m + 1..]) } else { (&points[m + 1..], &points[..m]) };
+            visit(near, (axis + 1) % 3, x, least, best);
+            if least + side.abs() / 2. < *best {
+                visit(far, (axis + 1) % 3, x, least, best);
+            }
+        }
+        let mut best = h;
+        visit(&self.points, 0, &[x.x, x.y, x.z], self.least, &mut best);
+        best
+    }
+}
+
+/// How near another sample a point that grades a face may lie ([`grade`]), in the size there.
+const GRADE_APART: f64 = 0.6;
+
+/// Adds samples to the faces beside those with a size of their own, so that their triangles grow from the shared fine edge
+/// as the size does ([`SizeNear`]): without them such a face is fanned out from that edge to its own far samples (a hole's
+/// wall under a rounded edge sampled 7 times finer: 3.6 degrees). First the edges, each segment longer than the size at its
+/// middle split there; then the sides inside the faces, the longest first, but none whose middle lies nearer than
+/// [`GRADE_APART`] of the size to another sample, the triangles flipped after each pass, until no side is left to split.
+/// (Every long side split at once, as [`Sampler::refine`] does, puts a row of points as close as the fine edge's own half
+/// way along the fan.) Nothing where no face has a size of its own.
+fn grade(s: &mut Sampler) -> Result<(), Unsampled> {
+    if !s.sized {
+        return Ok(());
+    }
+    let mut sizes: std::collections::BTreeMap<u32, f64> = std::collections::BTreeMap::new();
+    let mut give = |v: u32, h: f64| {
+        let least = sizes.entry(v).or_insert(h);
+        *least = h.min(*least);
+    };
+    for (line, &h) in s.lines.iter().zip(&s.line_h).filter(|(_, h)| **h < s.sizing.h) {
+        line.iter().for_each(|&v| give(v, h));
+    }
+    for (t, tri) in s.tris.iter().enumerate().filter(|&(t, _)| s.alive[t]) {
+        let h = s.pieces[s.tri_piece[t]].h;
+        if h < s.sizing.h {
+            tri.iter().for_each(|&v| give(v, h));
+        }
+    }
+    let Some(near) = SizeNear::new(sizes.into_iter().map(|(v, h)| (s.p(v), h)).map(|(p, h)| ([p.x, p.y, p.z], h)).collect()) else { return Ok(()) };
+    for edges in [true, false] {
+        loop {
+            if past_deadline() {
+                return Err(Unsampled(0, 0, Some(OUT_OF_TIME), None));
+            }
+            let mut todo: Vec<(f64, u32, u32, f64)> = Vec::new();
+            for (a, b) in s.segments() {
+                if s.segs.contains_key(&key(a, b)) != edges {
+                    continue;
+                }
+                let (pa, pb) = (s.p(a), s.p(b));
+                let (l, size) = (len(pb - pa), near.at(mid(pa, pb), s.size_of(a, b)));
+                if l > size * (1. + 1e-9) {
+                    todo.push((l, a, b, size));
+                }
+            }
+            todo.sort_by(|x, y| y.0.total_cmp(&x.0).then((x.1, x.2).cmp(&(y.1, y.2))));
+            let mut placed: Vec<Vec3> = Vec::new();
+            for (_, a, b, size) in todo {
+                let sides = s.sides.get(&key(a, b)).cloned().unwrap_or_default();
+                if !edges && sides.is_empty() {
+                    continue;
+                }
+                let p = s.split_point(a, b).ok_or_else(|| s.unsampled(a, b))?;
+                let apart = |q: Vec3| len(q - p) >= GRADE_APART * size;
+                if !edges && !(placed.iter().all(|&q| apart(q)) && sides.iter().flat_map(|&t| s.tris[t]).all(|v| v == a || v == b || apart(s.p(v)))) {
+                    continue;
+                }
+                let m = s.pool.at(p);
+                if m == a || m == b {
+                    continue;
+                }
+                s.split(a, b, m);
+                placed.push(p);
+            }
+            if s.triangles() > MAX_TRIANGLES {
+                return Err(Unsampled::triangles(s.triangles()));
+            }
+            if placed.is_empty() {
+                break;
+            }
+            s.share();
+            s.grading = true;
+            s.flip();
+            s.grading = false;
+        }
+    }
+    settle(s)
+}
 
 fn settle(s: &mut Sampler) -> Result<(), Unsampled> {
     let mut from = 0;
@@ -4469,6 +5054,199 @@ mod tests {
     use super::{FACE_COPY_FACES, face_alone, face_body, one_face_record};
     use kernel::api::record::Vec3;
     use solidcraft_kernel as kernel;
+
+    /// The triangles left after `stray` (each corner taken through it, those two of whose corners become one left out).
+    fn left(triangles: &[[u32; 3]], stray: &std::collections::HashMap<u32, u32>) -> Vec<([u32; 3], [u32; 3])> {
+        let to = |k: u32| *stray.get(&k).unwrap_or(&k);
+        triangles.iter().map(|t| (*t, t.map(to))).filter(|(_, v)| v[0] != v[1] && v[1] != v[2] && v[2] != v[0]).collect()
+    }
+
+    /// Each edge of `tris` used once each way, or once, by one triangle; and the edges used once.
+    fn open_edges(tris: &[[u32; 3]]) -> std::collections::BTreeSet<(u32, u32)> {
+        let mut used: std::collections::HashMap<(u32, u32), u32> = std::collections::HashMap::new();
+        for v in tris {
+            for j in 0..3 {
+                *used.entry((v[j], v[(j + 1) % 3])).or_default() += 1;
+            }
+        }
+        assert!(used.values().all(|&n| n == 1), "an edge used twice the same way: {used:?}");
+        used.keys().filter(|&&(a, b)| !used.contains_key(&(b, a))).copied().collect()
+    }
+
+    fn normal(positions: &[Vec3], v: [u32; 3]) -> Vec3 {
+        let [a, b, c] = v.map(|k| positions[k as usize]);
+        super::cross(b - a, c - a)
+    }
+
+    /// A disk of radius 1 in z = 0 (6 points on its rim, 6..12) about a hexagon of radius `r` (0..6), its centre 12,
+    /// all turned up: 6 triangles of the hexagon's fan and 12 between the hexagon and the rim.
+    fn crowded_disk(r: f64) -> (Vec<Vec3>, Vec<[u32; 3]>) {
+        let at = |radius: f64, j: u32| {
+            let a = std::f64::consts::TAU * j as f64 / 6.;
+            Vec3::new(radius * a.cos(), radius * a.sin(), 0.)
+        };
+        let mut positions: Vec<Vec3> = (0..6).map(|j| at(r, j)).collect();
+        positions.extend((0..6).map(|j| at(1., j)));
+        positions.push(Vec3::new(r * 0.1, -r * 0.2, 0.));
+        let mut triangles = Vec::new();
+        for j in 0..6 {
+            let n = (j + 1) % 6;
+            triangles.push([12, j, n]);
+            triangles.push([j, 6 + j, 6 + n]);
+            triangles.push([j, 6 + n, n]);
+        }
+        (positions, triangles)
+    }
+
+    #[test]
+    fn crowded_kernel_points_become_one_and_leave_the_face_closed_and_unturned() {
+        let (positions, triangles) = crowded_disk(1e-6);
+        let rim: std::collections::BTreeSet<(u32, u32)> = (0..6).map(|j| (6 + j, 6 + (j + 1) % 6)).collect();
+        assert_eq!(open_edges(&triangles), rim);
+        assert!(triangles.iter().all(|&t| normal(&positions, t).z > 0.));
+        let mut stray = std::collections::HashMap::new();
+        super::crowded(&triangles, (0..6).chain([12]).collect(), &positions, 1e-3, 1e-12, &mut stray);
+        let kept = left(&triangles, &stray);
+        // the seven points are one, and the disk is the rim's fan about it
+        let centres: std::collections::BTreeSet<u32> = (0..6).chain([12]).map(|k| *stray.get(&k).unwrap_or(&k)).collect();
+        assert_eq!(centres.len(), 1, "{stray:?}");
+        assert_eq!(kept.len(), 6);
+        let tris: Vec<[u32; 3]> = kept.iter().map(|(_, v)| *v).collect();
+        assert_eq!(open_edges(&tris), rim);
+        for (was, v) in &kept {
+            assert!(super::dot(normal(&positions, *v), normal(&positions, *was)) > 0., "{was:?} turned as {v:?}");
+        }
+        // points further apart than the floor are left as they are
+        let (positions, triangles) = crowded_disk(2e-3);
+        let mut stray = std::collections::HashMap::new();
+        super::crowded(&triangles, (0..6).chain([12]).collect(), &positions, 1e-3, 1e-12, &mut stray);
+        assert!(stray.is_empty(), "{stray:?}");
+    }
+
+    /// A chain of `n` points `step` apart along x in z = 0 (0..n), closed by a rim: the left end L (n), the top T
+    /// (n + 1), the right end R (n + 2) and the bottom B (n + 3), all turned up.
+    fn chain(n: u32, step: f64) -> (Vec<Vec3>, Vec<[u32; 3]>) {
+        let mid = step * (n - 1) as f64 / 2.;
+        let mut positions: Vec<Vec3> = (0..n).map(|i| Vec3::new(step * i as f64, 0., 0.)).collect();
+        positions.extend([(-1., 0.), (mid, 1.), (step * (n - 1) as f64 + 1., 0.), (mid, -1.)].map(|(x, y)| Vec3::new(x, y, 0.)));
+        let (l, t, r, b) = (n, n + 1, n + 2, n + 3);
+        let mut triangles = vec![[l, 0, t], [l, b, 0], [n - 1, r, t], [n - 1, b, r]];
+        for i in 0..n - 1 {
+            triangles.push([i, i + 1, t]);
+            triangles.push([i + 1, i, b]);
+        }
+        (positions, triangles)
+    }
+
+    #[test]
+    fn crowded_kernel_points_fold_shortest_edge_first_onto_a_point_that_stays() {
+        // three points 0.8 floors apart: the edge 0-1 (the lower numbers of two of one length) folds first, 1 onto 0;
+        // then 0 and 2 are 1.6 floors apart and stay
+        let (positions, triangles) = chain(3, 0.8e-3);
+        let mut stray = std::collections::HashMap::new();
+        super::crowded(&triangles, vec![0, 1, 2], &positions, 1e-3, 1e-12, &mut stray);
+        assert_eq!(stray, std::collections::HashMap::from([(1, 0)]));
+        let kept = left(&triangles, &stray);
+        let tris: Vec<[u32; 3]> = kept.iter().map(|(_, v)| *v).collect();
+        assert_eq!(open_edges(&tris), [(3, 6), (6, 5), (5, 4), (4, 3)].into_iter().collect());
+        for (was, v) in &kept {
+            assert!(super::dot(normal(&positions, *v), normal(&positions, *was)) > 0., "{was:?} turned as {v:?}");
+        }
+    }
+
+    #[test]
+    fn an_edge_that_would_turn_a_triangle_is_passed_over_and_the_others_still_fold() {
+        // the needle fan of the next test (0, 1 kept apart) beside a crowded disk 10 mm off (its points 6 to 18)
+        let positions: Vec<Vec3> = [(0., 0.), (-5e-4, 0.), (-2e-4, -1.), (-2e-4, -0.5), (-1., 1.), (-1., -1.)].map(|(x, y)| Vec3::new(x, y, 0.)).to_vec();
+        let mut triangles: Vec<[u32; 3]> = vec![[1, 2, 3], [1, 3, 0], [1, 0, 4], [1, 4, 5], [1, 5, 2]];
+        let (disk, around) = crowded_disk(1e-6);
+        let mut positions = positions;
+        positions.extend(disk.iter().map(|q| Vec3::new(q.x + 10., q.y, q.z)));
+        triangles.extend(around.iter().map(|t| t.map(|k| k + 6)));
+        let mut stray = std::collections::HashMap::new();
+        super::crowded(&triangles, [0, 1].into_iter().chain((6..12).chain([18])).collect(), &positions, 1e-3, 1e-12, &mut stray);
+        assert!(!stray.contains_key(&0) && !stray.contains_key(&1), "{stray:?}");
+        let centres: std::collections::BTreeSet<u32> = (6..12).chain([18]).map(|k| *stray.get(&k).unwrap_or(&k)).collect();
+        assert_eq!(centres.len(), 1, "{stray:?}");
+        let kept = left(&triangles, &stray);
+        for (was, v) in &kept {
+            assert!(super::dot(normal(&positions, *v), normal(&positions, *was)) > 0., "{was:?} turned as {v:?}");
+        }
+        let tris: Vec<[u32; 3]> = kept.iter().map(|(_, v)| *v).collect();
+        open_edges(&tris);
+    }
+
+    #[test]
+    fn numbers_of_one_spot_are_one_before_folding() {
+        // the crowded disk whose centre has three numbers (12, 13, 14, at one spot), each taking a third of its fan,
+        // joined by triangles without area: a fold of two of them leaves a triangle without area on the third, whose
+        // normal (0) "turns", and no fold was made; welded first, the disk folds to one point, closed and unturned
+        let (mut positions, _) = crowded_disk(1e-6);
+        positions.push(positions[12]);
+        positions.push(positions[12]);
+        let fan = [[12, 0, 1], [12, 1, 2], [12, 2, 13], [13, 2, 3], [13, 3, 4], [13, 4, 14], [14, 4, 5], [14, 5, 0], [14, 0, 12], [12, 13, 14]];
+        let triangles: Vec<[u32; 3]> = fan.into_iter().chain((0..6).flat_map(|j| [[j, 6 + j, 6 + (j + 1) % 6], [j, 6 + (j + 1) % 6, (j + 1) % 6]])).collect();
+        let mut stray = std::collections::HashMap::new();
+        super::crowded(&triangles, (0..6).chain([12, 13, 14]).collect(), &positions, 1e-3, 1e-12, &mut stray);
+        let centres: std::collections::BTreeSet<u32> = (0..6).chain([12, 13, 14]).map(|k| *stray.get(&k).unwrap_or(&k)).collect();
+        assert_eq!(centres.len(), 1, "{stray:?}");
+        let kept = left(&triangles, &stray);
+        assert_eq!(kept.len(), 6);
+        let tris: Vec<[u32; 3]> = kept.iter().map(|(_, v)| *v).collect();
+        assert_eq!(open_edges(&tris), (0..6).map(|j| (6 + j, 6 + (j + 1) % 6)).collect());
+        for (was, v) in &kept {
+            if super::len(normal(&positions, *was)) > 0. {
+                assert!(super::dot(normal(&positions, *v), normal(&positions, *was)) > 0., "{was:?} turned as {v:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn crowded_kernel_points_are_not_merged_where_a_triangle_would_turn_or_the_face_open() {
+        // in z = 0, point 1 with its fan 2, 3, 0, 4, 5 and point 0 5e-4 from it: the line from 2 to 3 runs between them,
+        // so moving 1 onto 0 turns the fan's needle 1-2-3, and 1 is kept
+        let positions: Vec<Vec3> = [(0., 0.), (-5e-4, 0.), (-2e-4, -1.), (-2e-4, -0.5), (-1., 1.), (-1., -1.)].map(|(x, y)| Vec3::new(x, y, 0.)).to_vec();
+        let triangles = vec![[1, 2, 3], [1, 3, 0], [1, 0, 4], [1, 4, 5], [1, 5, 2]];
+        assert!(triangles.iter().all(|&t| normal(&positions, t).z > 0.));
+        assert!(normal(&positions, [0, 2, 3]).z < 0.);
+        let mut stray = std::collections::HashMap::new();
+        super::crowded(&triangles, vec![0, 1], &positions, 1e-3, 1e-12, &mut stray);
+        assert!(stray.is_empty(), "{stray:?}");
+        // the centres of two fans (in z = 0 and in x = 1e-5) 1e-5 apart, which share no triangle: moving one onto the
+        // other would leave every edge used as it was and turn nothing, but pinch the two faces into one point
+        let mut positions = vec![Vec3::new(0., 0., 0.)];
+        positions.extend([(1., 0.), (0., 1.), (-1., 0.), (0., -1.)].map(|(x, y)| Vec3::new(x, y, 0.)));
+        positions.push(Vec3::new(1e-5, 0., 0.));
+        positions.extend([(1., 0.), (0., 1.), (-1., 0.), (0., -1.)].map(|(y, z)| Vec3::new(1e-5, y, z)));
+        let triangles: Vec<[u32; 3]> = (0..4).flat_map(|j| [[0, 1 + j, 1 + (j + 1) % 4], [5, 6 + j, 6 + (j + 1) % 4]]).collect();
+        let mut stray = std::collections::HashMap::new();
+        super::crowded(&triangles, vec![0, 5], &positions, 1e-3, 1e-12, &mut stray);
+        assert!(stray.is_empty(), "{stray:?}");
+    }
+
+    #[test]
+    fn planes_normal_to_one_axis_that_share_points_within_the_tolerance_take_the_first_level() {
+        let z = 20.;
+        let lower = 19.999999999999993;
+        // a plate's top (points 0 to 5, its hole's rim 2 to 5) and a pin's top on the rim, 7e-15 apart: one level
+        let snaps = vec![(vec![0, 1, 2, 3, 4, 5], (2, z)), (vec![2, 3, 4, 5], (2, lower))];
+        let flush = super::flush_levels(snaps, 1e-6);
+        assert_eq!(flush.iter().map(|(_, l)| *l).collect::<Vec<_>>(), vec![(2, z), (2, z)]);
+        // a third plane sharing a point with the pin's only takes it too
+        let snaps = vec![(vec![0, 1], (2, z)), (vec![1, 2], (2, lower)), (vec![2, 3], (2, z - 5e-7))];
+        assert!(super::flush_levels(snaps, 1e-6).iter().all(|(_, l)| *l == (2, z)));
+        // further apart than the tolerance, on another axis, or sharing no point: each keeps its own
+        for (other, tol) in [((2, z - 1e-3), 1e-6), ((1, lower), 1e-6)] {
+            let snaps = vec![(vec![0, 1, 2], (2, z)), (vec![2, 3], other)];
+            assert_eq!(super::flush_levels(snaps, tol)[1].1, other);
+        }
+        let snaps = vec![(vec![0, 1], (2, z)), (vec![2, 3], (2, lower))];
+        assert_eq!(super::flush_levels(snaps, 1e-6)[1].1, (2, lower));
+        // a chain whose steps are each within the tolerance but whose ends are not: the third keeps its own
+        let snaps = vec![(vec![0, 1], (2, z)), (vec![1, 2], (2, z - 6e-7)), (vec![2, 3], (2, z - 1.2e-6))];
+        let levels: Vec<f64> = super::flush_levels(snaps, 1e-6).iter().map(|(_, l)| l.1).collect();
+        assert_eq!(levels, vec![z, z, z - 1.2e-6]);
+    }
 
     #[test]
     fn a_rim_of_two_lines_is_open_by_their_distance() {
@@ -4668,6 +5446,24 @@ mod tests {
                 assert_eq!(format!("{:?}", (&one.found, &one.originals, &one.on_boundary)), format!("{:?}", (&two.found, &two.originals, &two.on_boundary)));
             }
         }
+    }
+
+    #[test]
+    fn the_size_near_sized_samples_is_the_least_of_all_of_them() {
+        // points of a pseudo-random walk, of three sizes
+        let mut state = 7u64;
+        let mut next = || {
+            state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (state >> 40) as f64 / (1u64 << 24) as f64
+        };
+        let points: Vec<([f64; 3], f64)> = (0..500).map(|k| ([next() * 10., next() * 10., next()], [0.1, 0.5, 2.][k % 3])).collect();
+        let near = super::SizeNear::new(points.clone()).expect("points");
+        for _ in 0..300 {
+            let x = [next() * 14. - 2., next() * 14. - 2., next() * 6. - 3.];
+            let all = points.iter().map(|(p, h)| h + (0..3).map(|k| (p[k] - x[k]).powi(2)).sum::<f64>().sqrt() / 2.).fold(1.5, f64::min);
+            assert_eq!(near.at(Vec3::new(x[0], x[1], x[2]), 1.5), all);
+        }
+        assert!(super::SizeNear::new(Vec::new()).is_none());
     }
 
     #[test]

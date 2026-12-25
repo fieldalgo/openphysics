@@ -92,7 +92,7 @@ minimum-degree ordering and no pivoting. A complex one keeps the default orderin
 The factor is the largest array of the solve: 74 million entries at 69,729 unknowns, against 177 million
 with the default ordering.
 
-`capacitance_matrix_3d(mesh, *, relative_permittivity, conductors, ground, shared_factor=None, solver="direct", direct_fallback=True)` returns the Maxwell
+`capacitance_matrix_3d(mesh, *, relative_permittivity, conductors, ground, shared_factor=None, solver="direct", direct_fallback=True, element_order=1)` returns the Maxwell
 capacitance matrix in F of the conductors `{name: node ids}` in their dictionary order, against
 the required nonempty `ground`.
 
@@ -165,6 +165,28 @@ largest mesh two):
 | 22,869 | 1.4 to 1.7 s | 0.8 to 0.9 s | 0.32 and 0.22 GiB |
 | 73,955 | 20.3 to 21.1 s | 3.2 to 3.4 s | 1.2 and 0.46 GiB |
 | 1,347,921 | not run | 100 to 103 s | 6.6 GiB |
+
+## Quadratic tetrahedra (element_order=2)
+
+`capacitance_matrix_3d(..., element_order=2)` computes the matrix with quadratic (P2, 10-node) tetrahedra on the same
+straight-sided mesh: the vertices and one node at the midpoint of every edge, as `galerkin.QuadraticMesh3D` numbers
+them. The default, `element_order=1`, is the linear path of earlier releases, bit for bit.
+
+- Conductors and the ground stay node sets of the mesh. A vertex keeps the potential of the set that holds it. The
+  midpoint of an edge whose two endpoints the same set holds takes that potential too: it is the potential order 1
+  gives the edge. An edge between two different sets keeps its midpoint free.
+- So the order-1 space with its held values lies inside the order-2 one, and with a real permittivity every diagonal
+  entry `C_ii` of order 2 is at most the one of order 1 on the same mesh. Both approach the exact value of the faceted
+  geometry from above.
+- `solver="direct"` and `solver="amg-pcg"` work as for order 1, on the quadratic matrix.
+- The charge route sums the reactions over each conductor's held nodes. The energy route sums `V_i^T K_e V_j` over the
+  element matrices and reads neither the assembled matrix nor the reactions. They must agree to `1e-10` of the
+  largest entry.
+- `shared_factor` is not taken with `element_order=2` (`ValueError`). `solve_electrostatics_3d` stays linear.
+
+```python
+C2 = capacitance_matrix_3d(mesh, relative_permittivity=eps, conductors=names, ground=ground, element_order=2)
+```
 
 ## Example
 
@@ -269,10 +291,34 @@ The study `tests/galerkin/test_electrostatics3d_study.py` records two further re
 At h = 0.035 m the two discretizations agree to 3e-6 of C. The axisymmetric mesh splits the half annulus's
 (r, z) quadrilaterals into triangles, so it approximates the spheres differently from the 3D facets.
 
+### Quadratic tetrahedra
+
+Pre-registered before the code (`tests/galerkin/test_electrostatics3d_p2.py`,
+`tests/galerkin/test_crosscheck_skfem_electrostatics3d_p2.py`):
+
+| Check | Measured | Gate |
+|---|---|---|
+| EC2 layered plate (linear field) | within rounding of `refsol.layered_plate_capacitance` | 1e-12 |
+| `C_ii` of order 2 at most order 1 (two shells, three sphere meshes) | holds | 1e-12 |
+| scikit-fem `ElementTetP2` on the EC4 two shells, held edges selected separately | 4.2e-16 of max\|C\| | 1e-9 |
+| `amg-pcg` against the direct solve, two shells | within the gate | 1e-9 |
+
+Concentric spheres a = 0.5 m, b = 1.0 m, eps 2, against `refsol.concentric_sphere_capacitance`:
+
+| h (m) | order 1 | order 2 |
+|---:|---:|---:|
+| 0.2 | +4.27e-2 | -2.81e-2 |
+| 0.14 | +1.25e-2 | -1.79e-2 |
+| 0.1 | +8.58e-3 | -8.09e-3 |
+| observed order (0.14 → 0.1) | 1.12 | 2.36 (gate 1.5) |
+
+On these smooth fields the faceted sphere limits both orders: order 2 converges at the faceting rate, from below the
+analytic value because the faceted gap is the polyhedron's, and order 1 sits above it by its own discretization error.
+
 ## Limits
 
-- P1 only: no quadratic elements, no curved faces. A curved conductor is its faceted surface, so the
-  geometric error is of order h² and the capacitance converges at about second order.
+- Quadratic elements for the capacitance matrix only (`element_order=2`); the solve and its fields are linear. No
+  curved faces: a curved conductor is its faceted surface, so the geometric error is of order h² for both orders.
 - On the two-shell check the inner-gap entries C11 and C12 end 1.15e-3 high at h = 0.035 m, above the
   registered 1e-3 (recorded, not gated): a thin gap needs a finer mesh for the same accuracy.
 - No open boundary here: the mesh must enclose the field, and its outer boundary is insulated or a conductor.

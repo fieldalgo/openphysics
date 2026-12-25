@@ -1,7 +1,10 @@
 {
  "durations": {
+  "longest_test": {
+   "tests/simcase/test_em_moving_conductor3d_spinning_disc.py": 11.3
+  },
   "seconds": {
-   "tests/simcase/test_em_moving_conductor3d_spinning_disc.py": 28.4
+   "tests/simcase/test_em_moving_conductor3d_spinning_disc.py": 32.0
   }
  }
 }

@@ -460,6 +460,28 @@ def _small_bar():
     return mesh, base
 
 
+def test_the_matrices_are_factored_in_the_symmetric_mode_and_by_pivoting_on_a_zero_pivot(monkeypatch):
+    """Without the mode SuperLU stored several times the entries: the shipped edge crack took five times as long."""
+    from galerkin import phase_field_fracture2d as engine
+    from galerkin.core.solve import DEFAULT_ORDERING, spd_options
+    mesh, base = _small_bar()
+    seen, splu, singular = [], engine.spla.splu, False
+
+    def factor(matrix, **options):
+        seen.append(options)
+        if singular and "options" in options:
+            raise RuntimeError("Factor is exactly singular")
+        return splu(matrix, **options)
+    monkeypatch.setattr(engine.spla, "splu", factor)
+    first = solve_phase_field_fracture_2d(mesh, **base)
+    assert len(seen) >= 2 and all(options == spd_options() for options in seen)
+    count, singular = len(seen), True
+    seen.clear()
+    second = solve_phase_field_fracture_2d(mesh, **base)
+    assert seen == [spd_options(), {"permc_spec": DEFAULT_ORDERING}]*count
+    assert np.abs(second.displacement - first.displacement).max() <= 1e-12*np.abs(first.displacement).max()
+
+
 def test_a_body_free_to_move_rigidly_or_a_node_in_no_triangle_is_refused_by_name():
     mesh, base = _small_bar()
     one = dict(base, prescribed_displacement={(0, 0): 0.0, (0, 1): 0.0}, traction={"right": (1e6, 0.0)})

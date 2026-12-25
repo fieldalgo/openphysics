@@ -86,6 +86,7 @@ Studio runs those documents. The last column links the page that holds its valid
 | Transient heat then quasistatic stress | 3D | transient | linear | `transient_thermoelasticity3d` | `mechanics.transient_thermoelastic3d` | no | [page](packages/simcase/mechanics_transient_thermoelastic3d.md#validation) |
 | Natural frequencies and mode shapes | 3D | modal | linear | `structural_modes3d` | `mechanics.modes3d` | yes | [page](packages/simcase/mechanics_modes3d.md#validation) |
 | Natural frequencies under static load | 3D | modal | linear | `prestressed_modes3d` | `mechanics.prestressed_modes3d` | no | [page](packages/simcase/mechanics_prestressed_modes3d.md#validation) |
+| Harmonic response under static load | 3D | harmonic | linear | `prestressed_harmonic3d` | `mechanics.prestressed_harmonic3d` | no | [page](packages/simcase/mechanics_prestressed_harmonic3d.md#validation) |
 | Spinning solids: modes, Campbell diagram, critical speeds | 3D | modal | linear | `rotating_modes3d` | `mechanics.rotating_modes3d` | no | [page](packages/simcase/mechanics_rotating_modes3d.md#validation) |
 | Cyclic symmetry: a wheel from one sector | 3D | steady, static, modal | linear | `cyclic_symmetry3d` | `mechanics.cyclic_elasticity3d`, `mechanics.cyclic_modes3d` | no | [page](packages/galerkin/cyclic_symmetry3d.md#validation) |
 | Submodelling: a fine piece of a coarse model | 3D | steady, static | linear | `submodel3d` | Python only | no | [page](packages/galerkin/submodel3d.md#validation) |
@@ -93,6 +94,7 @@ Studio runs those documents. The last column links the page that holds its valid
 | Transient structural dynamics | 3D | transient | linear | `structural_transient3d` | `mechanics.transient3d` | no | [page](packages/simcase/mechanics_transient3d.md#validation) |
 | Response spectrum analysis | 3D | modal | linear | `response_spectrum3d` | `mechanics.response_spectrum3d` | no | [page](packages/simcase/mechanics_response_spectrum3d.md#validation) |
 | Assembly modes from reduced parts (Craig–Bampton) | 3D | modal | linear | `substructuring3d` | Python only | no | [page](packages/galerkin/substructuring3d.md#validation) |
+| Bolt preload, rigid and distributing links, point springs and masses | 3D | steady, modal | linear | `structural_connections3d` | `connections` | no | [page](packages/simcase/mechanics_connections3d.md#validation) |
 | Random base vibration | 3D | frequency | linear | `random_vibration3d` | `mechanics.random_vibration3d` | no | [page](packages/simcase/mechanics_random_vibration3d.md#validation) |
 | State-space model of a vibrating part, and joining of parts | 3D | transient, frequency | linear | `structural_state_space3d` | `mechanics.state_space3d` | no | [page](packages/simcase/state_space3d.md#validation) |
 | Linear buckling | 3D | modal | linear | `buckling3d` | `mechanics.buckling3d` | no | [page](packages/simcase/mechanics_buckling3d.md#validation) |
@@ -107,10 +109,11 @@ Studio runs those documents. The last column links the page that holds its valid
 | Linear viscoelasticity (private API) | 3D | transient | linear | `_viscoelastic3d` (private) | Python only | no | [page](packages/galerkin/viscoelastic.md#validation) |
 | Cohesive-zone delamination | 2D | steady (load steps) | nonlinear | `cohesive_zone2d` | `mechanics.cohesive2d` | no | [page](packages/simcase/mechanics_cohesive2d.md#validation) |
 | Phase-field brittle fracture (crack path not given) | 2D | steady (load steps) | nonlinear | `phase_field_fracture2d` | `mechanics.phase_field_fracture2d` | no | [page](packages/galerkin/phase_field_fracture2d.md#validation) |
-| Cohesive-zone delamination | 3D | steady (load steps) | nonlinear | `cohesive_zone3d` | Python only | no | [page](packages/galerkin/cohesive_zone3d.md#validation) |
+| Phase-field brittle fracture of 3D bodies (crack path not given) | 3D | steady (load steps) | nonlinear | `phase_field_fracture3d` | `mechanics.phase_field_fracture3d` | no | [page](packages/simcase/mechanics_phase_field_fracture3d.md#validation) |
+| Cohesive-zone delamination | 3D | steady (load steps) | nonlinear | `cohesive_zone3d` | `mechanics.cohesive3d` | no | [page](packages/simcase/mechanics_cohesive3d.md#validation) |
 | Crack-tip J-integral and stress intensity | 2D | steady | linear | `fracture` | Python only | no | [page](packages/galerkin/fracture2d.md#validation) |
-| J-integral and stress intensity along a 3D crack front | 3D | steady | linear | `fracture3d` | Python only | no | [page](packages/galerkin/fracture3d.md#validation) |
-| Fatigue crack growth life | post-processing | — | — | `crack_growth` | Python only | no | [page](packages/galerkin/crack_growth.md#validation) |
+| J-integral and stress intensity along a 3D crack front | 3D | steady | linear | `fracture3d` | `mechanics.crack3d` | no | [page](packages/simcase/mechanics_crack3d.md#validation) |
+| Fatigue crack growth life | post-processing | — | — | `crack_growth` | `results.crack_growth` | no | [page](packages/simcase/crack_life.md#validation) |
 | Fatigue life from a load history | post-processing | — | — | `fatigue` | `results.fatigue` | no | [page](packages/simcase/fatigue_life.md#validation) |
 | Plates and shells | 2D plate, 3D shell | steady | linear | `mindlin_plate`, `laminated_plate`, `shell` | `mechanics.plate2d`, `mechanics.shell3d` | yes | [page](packages/simcase/mechanics_shell.md#validation) |
 | Failure of composite laminates: ply stresses, criteria, ply discount | laminate section, 3D shell | steady | nonlinear (ply discount) | `laminate_failure` | Python only | no | [page](packages/galerkin/laminate_failure.md#validation) |
@@ -155,6 +158,7 @@ Studio runs those documents. The last column links the page that holds its valid
 | Darcy flow in porous media | 2D | steady, transient | linear | `porous_flow` | `flow.darcy2d`, `flow.darcy_transient2d` | yes | [page](packages/simcase/porous2d.md#validation) |
 | Variably saturated flow in soils (Richards equation) | 2D | steady, transient | nonlinear | `richards` | `flow.richards2d` | no | [page](packages/galerkin/richards.md#validation) |
 | Solutes in variably saturated soils: advection, dispersion, sorption, decay | 2D | transient | linear | `richards_solute` | Python only | no | [page](packages/galerkin/richards_solute.md#validation) |
+| Variably saturated flow in soils (Richards equation) | 3D | steady, transient | nonlinear | `richards3d` | Python only | no | [page](packages/galerkin/richards3d.md#validation) |
 | Thin-film flow (Reynolds): bearings, gas films, squeeze films | 2D | steady, transient, frequency | linear; nonlinear | `thin_film` | `flow.thin_film2d` | no | [page](packages/galerkin/thin_film.md#validation) |
 | Elastohydrodynamic lubrication: line contacts, also with heat, and point contacts | 2D, 3D | steady | nonlinear | `elastohydrodynamic` | `mechanics.elastohydrodynamic_contact` | no | [page](packages/galerkin/elastohydrodynamic.md#validation) |
 | Fluid-structure interaction | 2D | steady | nonlinear | `fsi` | `fsi.steady2d`, `fsi.transient2d` | no | [page](packages/galerkin/fsi.md#validation) |

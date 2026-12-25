@@ -1,0 +1,159 @@
+{
+  "openphysics": "0.3",
+  "name": "Half of a double cantilever beam in 3D, opened, closed and opened again",
+  "geometry": {
+    "version": 1,
+    "components": {
+      "beam": {
+        "dimension": "3d",
+        "length_unit": "mm",
+        "domain": {
+          "xmin": 0,
+          "xmax": 16,
+          "ymin": 0,
+          "ymax": 3,
+          "zmin": 0,
+          "zmax": 3.0
+        },
+        "background": {
+          "material": null
+        },
+        "features": [
+          {
+            "name": "lower",
+            "type": "box",
+            "xmin": 0,
+            "xmax": 16,
+            "ymin": 0,
+            "ymax": 3,
+            "zmin": 0,
+            "zmax": 1.5,
+            "material": "aluminium"
+          },
+          {
+            "name": "cracked",
+            "type": "box",
+            "xmin": 0,
+            "xmax": 6,
+            "ymin": 0,
+            "ymax": 3,
+            "zmin": 1.5,
+            "zmax": 3.0,
+            "material": "aluminium"
+          },
+          {
+            "name": "bonded",
+            "type": "box",
+            "xmin": 6,
+            "xmax": 16,
+            "ymin": 0,
+            "ymax": 3,
+            "zmin": 1.5,
+            "zmax": 3.0,
+            "material": "aluminium"
+          }
+        ],
+        "boundary_tags": [
+          {
+            "tag": "upper_end",
+            "select": {
+              "boundary": "cracked.x0"
+            }
+          },
+          {
+            "tag": "lower_end",
+            "select": {
+              "boundary": "lower.x0"
+            }
+          }
+        ]
+      }
+    }
+  },
+  "materials": {
+    "aluminium": {
+      "youngs_modulus": "70 GPa",
+      "poisson_ratio": 0.3
+    }
+  },
+  "physics": {
+    "peel": {
+      "type": "mechanics.cohesive3d",
+      "interface": {
+        "lower_regions": [
+          "lower"
+        ],
+        "upper_regions": [
+          "cracked",
+          "bonded"
+        ],
+        "cohesive_stiffness": "1e7 MPa/mm",
+        "cohesive_normal_strength": "15 MPa",
+        "cohesive_shear_strength": "21.2 MPa",
+        "mode_i_fracture_energy": "300 N/m",
+        "mode_ii_fracture_energy": "600 N/m"
+      },
+      "initial_cracks": [
+        {
+          "lower_region": "lower",
+          "upper_region": "cracked"
+        }
+      ],
+      "supports": {
+        "x1": "fixed",
+        "y0": "roller"
+      },
+      "load_pattern": {
+        "upper_end": {
+          "z": 1
+        },
+        "lower_end": {
+          "z": -1
+        }
+      },
+      "control_pattern": {
+        "upper_end": {
+          "z": 1
+        },
+        "lower_end": {
+          "z": -1
+        }
+      },
+      "control_displacement": {
+        "unit": "mm",
+        "values": [
+          0.02,
+          0.05,
+          0.1,
+          0.15,
+          0.2,
+          0.25,
+          0.3,
+          0.35,
+          0.4,
+          0.45,
+          0.5,
+          0.25,
+          0,
+          0.25,
+          0.5,
+          0.55
+        ]
+      },
+      "front": {
+        "growth_axis": "x",
+        "strip_count": 4
+      }
+    }
+  },
+  "mesh": {
+    "element_size": "1.5 mm"
+  },
+  "study": {
+    "type": "single"
+  },
+  "results": {
+    "save_fields": true,
+    "plots": false
+  }
+}

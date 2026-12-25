@@ -1,25 +1,25 @@
 {
  "durations": {
   "seconds": {
-   "tests/galerkin/test_thermal_elastohydrodynamic.py": 41.4
+   "tests/galerkin/test_thermal_elastohydrodynamic.py": 60.0
   }
  },
  "slow_tests": {
   "tests": {
-   "tests/galerkin/test_thermal_elastohydrodynamic.py::test_the_registered_criteria_not_met": 127.0,
-   "tests/galerkin/test_thermal_elastohydrodynamic.py::test_t4_the_film_lost_to_heat_in_pure_rolling[7.575]": 81.3,
-   "tests/galerkin/test_thermal_elastohydrodynamic.py::test_t8_order_and_error_over_the_grids": 58.9,
-   "tests/galerkin/test_thermal_elastohydrodynamic.py::test_an_unresolved_spike_says_that_the_rise_there_is_uncertain": 58.5
+   "tests/galerkin/test_thermal_elastohydrodynamic.py::test_the_registered_criteria_not_met": 148.7,
+   "tests/galerkin/test_thermal_elastohydrodynamic.py::test_an_unresolved_spike_says_that_the_rise_there_is_uncertain": 121.8,
+   "tests/galerkin/test_thermal_elastohydrodynamic.py::test_t4_the_film_lost_to_heat_in_pure_rolling[10]": 35.5
   },
   "other_tests_seconds": {
-   "tests/galerkin/test_thermal_elastohydrodynamic.py": 174.4
+   "tests/galerkin/test_thermal_elastohydrodynamic.py": 183.2
   },
   "left_sharing_work": {
    "tests/galerkin/test_thermal_elastohydrodynamic.py::test_the_result": 0,
+   "tests/galerkin/test_thermal_elastohydrodynamic.py::test_t5_the_films_of_ajeeb_polajnar_and_kalin": 24.9,
+   "tests/galerkin/test_thermal_elastohydrodynamic.py::test_t8_order_and_error_over_the_grids": 28.4,
    "tests/galerkin/test_thermal_elastohydrodynamic.py::test_t7_momentum_and_energy_from_the_returned_fields": 0,
-   "tests/galerkin/test_thermal_elastohydrodynamic.py::test_t6_the_heat_made_is_the_heat_lost": 7.7,
-   "tests/galerkin/test_thermal_elastohydrodynamic.py::test_t5_the_films_of_ajeeb_polajnar_and_kalin": 51.5,
-   "tests/galerkin/test_thermal_elastohydrodynamic.py::test_t5_their_friction_and_temperatures_that_are_met": 20.8
+   "tests/galerkin/test_thermal_elastohydrodynamic.py::test_t6_the_heat_made_is_the_heat_lost": 4.7,
+   "tests/galerkin/test_thermal_elastohydrodynamic.py::test_t5_their_friction_and_temperatures_that_are_met": 12.5
   }
  }
 }

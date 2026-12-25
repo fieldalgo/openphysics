@@ -86,6 +86,7 @@ STUDIO_NAMED_NOT_RUN = {
 "mechanics.rotating_modes3d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "mechanics.cyclic_modes3d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "mechanics.cyclic_elasticity3d": "server.py refuses it as a headless kind (Python and the CLI only)",
+    "mechanics.prestressed_harmonic3d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "mechanics.random_vibration3d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "mechanics.response_spectrum3d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "mechanics.homogenization2d": "server.py refuses it as a headless kind (Python and the CLI only)",
@@ -99,6 +100,8 @@ STUDIO_NAMED_NOT_RUN = {
     "em.electroquasistatic3d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "mechanics.topology2d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "thermal.homogenization3d": "server.py refuses it as a headless kind (Python and the CLI only)",
+    "mechanics.cohesive3d": "server.py refuses it as a headless kind (Python and the CLI only)",
+    "mechanics.crack3d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "thermoelectric.steady3d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "thermoelectric.transient3d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "thermal.phase_change2d": "server.py refuses it as a headless kind (Python and the CLI only)",
@@ -297,6 +300,9 @@ ROWS: tuple[Row, ...] = (
     Row("structures", "Natural frequencies under static load", "정적 하중을 받는 고유진동수", ("prestressed_modes3d",),
         ("mechanics.prestressed_modes3d",), "3D", "modal", "linear",
         S + "mechanics_prestressed_modes3d.md#validation"),
+    Row("structures", "Harmonic response under static load", "정적 하중을 받는 조화 응답", ("prestressed_harmonic3d",),
+        ("mechanics.prestressed_harmonic3d",), "3D", "harmonic", "linear",
+        S + "mechanics_prestressed_harmonic3d.md#validation"),
     Row("structures", "Spinning solids: modes, Campbell diagram, critical speeds", "회전하는 고체: 모드, 캠벨 선도, 임계 속도",
         ("rotating_modes3d",), ("mechanics.rotating_modes3d",), "3D", "modal", "linear",
         S + "mechanics_rotating_modes3d.md#validation"),
@@ -312,6 +318,10 @@ ROWS: tuple[Row, ...] = (
         ("mechanics.response_spectrum3d",), "3D", "modal", "linear", S + "mechanics_response_spectrum3d.md#validation"),
     Row("structures", "Assembly modes from reduced parts (Craig–Bampton)", "축소한 부품을 결합한 모드(Craig–Bampton)",
         ("substructuring3d",), (), "3D", "modal", "linear", G + "substructuring3d.md#validation"),
+    Row("structures", "Bolt preload, rigid and distributing links, point springs and masses",
+        "볼트 예하중, 강체 연결과 하중 분배, 점 스프링과 점질량",
+        ("structural_connections3d",), (), "3D", "steady, modal", "linear", S + "mechanics_connections3d.md#validation",
+        request="connections"),
     Row("structures", "Random base vibration", "랜덤 기초 진동", ("random_vibration3d",),
         ("mechanics.random_vibration3d",), "3D", "frequency", "linear",
         S + "mechanics_random_vibration3d.md#validation"),
@@ -345,14 +355,18 @@ ROWS: tuple[Row, ...] = (
     Row("structures", "Phase-field brittle fracture (crack path not given)", "상장 취성 파괴(균열 경로 미지정)",
         ("phase_field_fracture2d",), ("mechanics.phase_field_fracture2d",), "2D", "steady (load steps)", "nonlinear",
         G + "phase_field_fracture2d.md#validation"),
-    Row("structures", "Cohesive-zone delamination", "응집 영역 박리", ("cohesive_zone3d",), (),
-        "3D", "steady (load steps)", "nonlinear", G + "cohesive_zone3d.md#validation"),
+    Row("structures", "Phase-field brittle fracture of 3D bodies (crack path not given)",
+        "3D 물체의 상장 취성 파괴(균열 경로 미지정)", ("phase_field_fracture3d",),
+        ("mechanics.phase_field_fracture3d",), "3D", "steady (load steps)", "nonlinear",
+        S + "mechanics_phase_field_fracture3d.md#validation"),
+    Row("structures", "Cohesive-zone delamination", "응집 영역 박리", ("cohesive_zone3d",), ("mechanics.cohesive3d",),
+        "3D", "steady (load steps)", "nonlinear", S + "mechanics_cohesive3d.md#validation"),
     Row("structures", "Crack-tip J-integral and stress intensity", "균열 선단 J 적분과 응력 확대 계수", ("fracture",), (),
         "2D", "steady", "linear", G + "fracture2d.md#validation"),
     Row("structures", "J-integral and stress intensity along a 3D crack front", "3D 균열 앞면의 J 적분과 응력 확대 계수",
-        ("fracture3d",), (), "3D", "steady", "linear", G + "fracture3d.md#validation"),
+        ("fracture3d",), ("mechanics.crack3d",), "3D", "steady", "linear", S + "mechanics_crack3d.md#validation"),
     Row("structures", "Fatigue crack growth life", "피로 균열 진전 수명", ("crack_growth",), (),
-        "post-processing", "—", "—", G + "crack_growth.md#validation"),
+        "post-processing", "—", "—", S + "crack_life.md#validation", request="results.crack_growth"),
     Row("structures", "Fatigue life from a load history", "하중 이력의 피로 수명", ("fatigue",), (),
         "post-processing", "—", "—", S + "fatigue_life.md#validation", request="results.fatigue"),
     Row("structures", "Plates and shells", "판과 쉘", ("mindlin_plate", "laminated_plate", "shell"),
@@ -460,6 +474,8 @@ ROWS: tuple[Row, ...] = (
     Row("fluids", "Solutes in variably saturated soils: advection, dispersion, sorption, decay",
         "변포화 토양의 용질: 이류, 분산, 흡착, 붕괴", ("richards_solute",), (), "2D", "transient", "linear",
         G + "richards_solute.md#validation"),
+    Row("fluids", "Variably saturated flow in soils (Richards equation)", "토양의 변포화 유동(Richards 방정식)",
+        ("richards3d",), (), "3D", "steady, transient", "nonlinear", G + "richards3d.md#validation"),
     Row("fluids", "Thin-film flow (Reynolds): bearings, gas films, squeeze films", "얇은 막 유동(Reynolds): 베어링, 기체 막, 압착막",
         ("thin_film",), ("flow.thin_film2d",), "2D", "steady, transient, frequency", "linear; nonlinear", G + "thin_film.md#validation"),
     Row("fluids", "Elastohydrodynamic lubrication: line contacts, also with heat, and point contacts", "탄성유체윤활: 선접촉(열 포함)과 점접촉",
@@ -500,7 +516,7 @@ INFRASTRUCTURE = {
     "mesh": "2D meshes", "mesh3d": "3D meshes", "mode_coordinates": "mode post-processing",
     "mode_overlap": "mode post-processing", "pml": "perfectly matched layers", "postprocess": "post-processing",
     "property_laws": "temperature laws of material properties (used by buoyant_flow)",
-    "quadratic_mesh3d": "second-order 3D meshes", "section_convergence3d": "3D convergence helpers",
+    "quadratic_mesh3d": "second-order 3D meshes", "section_convergence3d": "3D convergence helpers", "slender_solid3d": "mesh check before a solve",
     "plastic_locking": "locking check of linear cells after a plastic solve",
     "large_deflection": "large-deformation check of a linear solution", "solver": "linear solvers", "state_space_export": "state-space models as files and FMI units",
     "stress_recovery": "stiffness check of linear cells after a mechanics solve",
@@ -544,8 +560,12 @@ def public_modules() -> set[str]:
 
 
 def requests() -> set[str]:
-    """The shared keys of a simcase document, by their slot patterns."""
-    return {slot["pattern"] for slot in importlib.import_module("simcase.slots").shared_slots()}
+    """The keys of a simcase document that ask for more: the shared ones by their slot patterns, and those of a physics
+    entry as they stand in it (``connections`` for ``physics.*{type}.connections``)."""
+    slots = importlib.import_module("simcase.slots")
+    entries = {slot["pattern"].split("}.", 1)[-1] for kind in importlib.import_module("simcase.registry").kinds()
+               for slot in kind.slots if slot["pattern"].startswith("physics.*{") and slot["kind"] != "refused"}
+    return {slot["pattern"] for slot in slots.shared_slots()} | entries
 
 
 def studio_cell(row: Row, studio: set[str]) -> str:

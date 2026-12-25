@@ -89,6 +89,16 @@ HISTORY_MB = 8e-6
 #: rounded up at the second decimal (measured 0.789 .. 1.854, the top bimetal at h 2, with the MQ4 mesher
 #: kernel; data/cad_memory_calibration.json)
 ESTIMATE_FACTOR = 1.86
+#: the same for the time of a run that solves once on one mesh (``solves_once``), in place of ``ESTIMATE_FACTOR``: the 20 %
+#: by which one part's time differed between two runs (510 and 619 s), a maintainer decision. At the count alone the 56 public
+#: runs of tests/simcase/data/cad_time_public_parts.json took at most 0.86 times their line, and 12 public parts at order 2 at
+#: most 1.16 times. A coupled loop and a run on several meshes, not measured, keep ``ESTIMATE_FACTOR``
+TIME_FACTOR = 1.2
+#: and for the memory of a first-order structure that is solved once on one mesh, alone or after its heat, a maintainer decision:
+#: at most 0.94 times the line at the count alone over the public runs. With it that line reaches the default limit at 740,000
+#: expected tetrahedra, above a structure's element limit, so it stops none of those before meshing; the watchdog stops a run
+#: that passes the limit
+FIRST_ORDER_MEMORY_FACTOR = 1.2
 #: before meshing, a curved study (cad_document_v16.md section 17): its mesh's tetrahedra over the straight mesh's of
 #: the same part and size, at most: the largest measured, rounded up at the second decimal. 35 meshes: 827-9999-907 at
 #: D/15 with its default tolerance 2,451 against 2,221 (1.104), at D/20 1.087, D/25 to D/50 1.049 down to 1.008, and at
@@ -302,12 +312,22 @@ def path_undecided(kinds, tetrahedra, nodes):
     return "structural_p2" in kinds
 
 
-def advice_paths_mb(kinds, tetrahedra, nodes, steps=0, coupled=False, kept=None):
+def solve_shares(kinds, tetrahedra, nodes, once):
+    """``before_meshing``'s counts of each solve, ``[(kinds, tetrahedra, nodes)]``: a first-order structure solved ``once``
+    (``cad_study.solves_once``) at ``FIRST_ORDER_MEMORY_FACTOR`` times the count, apart from the heat before it; else all
+    together at the counts given."""
+    if not once or "structural" not in kinds:
+        return [(kinds, tetrahedra, nodes)]
+    share, heat = FIRST_ORDER_MEMORY_FACTOR / ESTIMATE_FACTOR, [k for k in kinds if k != "structural"]
+    return [(heat, tetrahedra, nodes)] * bool(heat) + [(["structural"], share * tetrahedra, share * nodes)]
+
+
+def advice_paths_mb(kinds, tetrahedra, nodes, steps=0, coupled=False, kept=None, once=False):
     """``(iterative, direct)``: ``advice_mb`` on each path of a structure whose path is not decided before
     meshing (``path_undecided``), else None. Their larger is ``advice_mb``."""
     if not path_undecided(kinds, tetrahedra, nodes):
         return None
-    return tuple(advice_mb(kinds, tetrahedra, nodes, steps, coupled, kept, path=p) for p in ("iterative", "direct"))
+    return tuple(advice_mb(kinds, tetrahedra, nodes, steps, coupled, kept, path=p, once=once) for p in ("iterative", "direct"))
 
 
 def amg_line_mb(kinds, tetrahedra):
@@ -320,14 +340,19 @@ def amg_line_mb(kinds, tetrahedra):
     return BASE_MB_P2 + AMG_SLOPE_P2 * float(tetrahedra) / 1000.0 if amg_available() else None
 
 
-def advice_mb(kinds, tetrahedra, nodes, steps=0, coupled=False, kept=None, path=None):
+def advice_mb(kinds, tetrahedra, nodes, steps=0, coupled=False, kept=None, path=None, once=False):
     """The advisory memory of a run before meshing in MB (v12 section 15, v14 section 9): the largest of
     ``memory_mb``, the per-path term of each of its solves (``path_mb``) and, for a coupled run,
     ``coupled_mb`` (with ``kept``, a coupled thermo-elastic run's ``(saved intervals, steps)``). Advice only:
     nothing is refused for it. The estimate route never has a mesh, so the after-meshing form of the per-path
     term (the real free unknowns and path) is not computed. ``path`` (``"iterative"``, ``"direct"``) takes
     that path of a structure whose path is not decided (``advice_paths_mb``). An order 2 structure iterated with
-    AMG adds its line (``amg_line_mb``) on every path: the factorization, where it follows, follows the iteration."""
+    AMG adds its line (``amg_line_mb``) on every path: the factorization, where it follows, follows the iteration.
+    ``once`` takes each solve at its own counts (``solve_shares``), as ``expected_memory_mb`` does; whether the path is
+    decided is still read at the counts given, which the mesh may reach."""
+    if once and "structural" in kinds:
+        paths = ("iterative", "direct") if path is None and path_undecided(kinds, tetrahedra, nodes) else (path,)
+        return max(advice_mb(*share, steps, path=p) for share in solve_shares(kinds, tetrahedra, nodes, once) for p in paths)
     values = [memory_mb(kinds, tetrahedra, nodes, steps, path=path)]
     amg = amg_line_mb(kinds, tetrahedra)
     if amg is not None:
@@ -341,23 +366,24 @@ def advice_mb(kinds, tetrahedra, nodes, steps=0, coupled=False, kept=None, path=
     return max(values)
 
 
-def advice_paths_meshes(meshes, steps=0, coupled=False, kept=None):
+def advice_paths_meshes(meshes, steps=0, coupled=False, kept=None, once=False):
     """``advice_paths_mb`` of a run on several meshes (``advice_meshes``): None unless a mesh's structure has an
     undecided path."""
     if not any(path_undecided(kinds, t, n) for kinds, t, n in meshes):
         return None
-    return tuple(advice_meshes(meshes, steps, coupled, kept, path=p) for p in ("iterative", "direct"))
+    return tuple(advice_meshes(meshes, steps, coupled, kept, path=p, once=once) for p in ("iterative", "direct"))
 
 
-def advice_meshes(meshes, steps=0, coupled=False, kept=None, path=None):
+def advice_meshes(meshes, steps=0, coupled=False, kept=None, path=None, once=False):
     """The advisory memory of a run on several meshes (cad_document_v15.md section 8), in MB: ``meshes`` each
     mesh's ``(kinds, tetrahedra, nodes)``. Parts on one mesh are solved in turn on the same arrays and take the
     largest of their terms, as ``advice_mb`` does; a run holds its meshes at once, so the meshes' terms above
     the base add, the base counted once (one process). The largest of that, the largest mesh's ``memory_mb``
     and, for a coupled run, the coupled sum with each part's slope times its own mesh's tetrahedra (with
-    ``kept``, ``kept_mb`` on the structure's mesh)."""
-    total = ADVICE_BASE_MB + sum(advice_mb(kinds, t, n, steps, path=path) - ADVICE_BASE_MB for kinds, t, n in meshes)
-    values = [total, max(memory_mb(kinds, t, n, steps, path=path) for kinds, t, n in meshes)]
+    ``kept``, ``kept_mb`` on the structure's mesh). ``once``: a study that lists its bodies, each solve at its own counts
+    (``solve_shares``)."""
+    total = ADVICE_BASE_MB + sum(advice_mb(kinds, t, n, steps, path=path, once=once) - ADVICE_BASE_MB for kinds, t, n in meshes)
+    values = [total, max(memory_mb(*share, steps, path=path) for mesh in meshes for share in solve_shares(*mesh, once))]
     if coupled:
         held = ADVICE_BASE_MB + COUPLED_FACTOR * sum(SLOPES[k] * t for kinds, t, _ in meshes for k in kinds) / 1000.0
         if kept is not None:
@@ -372,22 +398,30 @@ def before_meshing(estimate):
     return tetrahedra, NODES_PER_TETRAHEDRON * tetrahedra
 
 
-def expected_memory_mb(kinds, tetrahedra, nodes, steps=0):
-    """``memory_mb`` before meshing, from ``before_meshing``'s counts. ``ESTIMATE_FACTOR`` can put an order 2 mesh above every
-    mesh that the unknowns' limit lets through; such a mesh is refused by its unknowns after meshing, so the structure is
-    taken at no more tetrahedra than that limit can hold (section 15.6)."""
+def expected_time_s(kinds, estimate, steps=0, once=False):
+    """``time_s`` before meshing, from the expected tetrahedra ``estimate``: times ``TIME_FACTOR`` where the study solves
+    ``once`` (``cad_study.solves_once``), else ``ESTIMATE_FACTOR``."""
+    return time_s(kinds, (TIME_FACTOR if once else ESTIMATE_FACTOR) * float(estimate), steps)
+
+
+def expected_memory_mb(kinds, tetrahedra, nodes, steps=0, once=False):
+    """``memory_mb`` before meshing, from ``before_meshing``'s counts, each solve at its own (``solve_shares``: a first-order
+    structure solved ``once`` at ``FIRST_ORDER_MEMORY_FACTOR`` times the count). ``ESTIMATE_FACTOR`` can put an order 2
+    mesh above every mesh that the unknowns' limit lets through; such a mesh is refused by its unknowns after meshing, so
+    the structure is taken at no more tetrahedra than that limit can hold (section 15.6)."""
     if "structural_p2" in kinds:
         tetrahedra = min(tetrahedra, MAXIMUM_UNKNOWNS_P2 / LEAST_UNKNOWNS_PER_TETRAHEDRON)
-    return memory_mb(kinds, tetrahedra, nodes, steps)
+    return max(memory_mb(*share, steps) for share in solve_shares(kinds, tetrahedra, nodes, once))
 
 
 def _refused(code, message, **params):
     return dict(ok=False, code=code, refused=message, params=params)
 
 
-def before_meshing_refusal(estimate, kinds, steps=0, volume=None, graded_share=None):
+def before_meshing_refusal(estimate, kinds, steps=0, once=False, volume=None, graded_share=None):
     """CAD_MESH_LIMIT ``memory`` (section 8): the calibrated estimate of the solve's memory over the limit,
-    from the expected tetrahedra; ``params`` ``{reason, estimate, limit}`` in MB. None when it fits. At
+    from the expected tetrahedra (``once`` as in ``expected_memory_mb``); ``params`` ``{reason, estimate, limit}`` in MB.
+    None when it fits. At
     element_order 2 (cad_document_v16.md section 15.6) CAD_MESH_LIMIT ``unknowns`` comes first: the estimated
     displacement unknowns over ``MAXIMUM_UNKNOWNS_P2``, ``params`` ``{reason, estimate, limit, element_order,
     tetrahedra}`` with ``tetrahedra`` the expected tetrahedra ``estimate`` rounded up, and ``volume_tetrahedra``
@@ -406,7 +440,7 @@ def before_meshing_refusal(estimate, kinds, steps=0, volume=None, graded_share=N
                             tetrahedra=math.ceil(estimate),
                             **({} if volume is None else {"volume_tetrahedra": math.ceil(volume)}),
                             **({} if graded_share is None else {"graded_share": graded_share}))
-    expected, limit = expected_memory_mb(kinds, tetrahedra, nodes, steps), limit_mb()
+    expected, limit = expected_memory_mb(kinds, tetrahedra, nodes, steps, once), limit_mb()
     if expected <= limit:
         return None
     # the estimate route's memory_mb: rounded up to whole MB; with a whole limit, ceil(x) > limit exactly when x > limit
@@ -441,9 +475,8 @@ TIME_BASE_S = 2.2
 #: s per 1000 tetrahedra, by kind of solve: the largest (measured s - TIME_BASE_S) per 1000 tetrahedra over the
 #: runs of more than 5000 tetrahedra (replay, meshing and solve, one process each), rounded up at the third
 #: decimal. Steady heat's and the structure's are those of 30 public parts of up to 402,249 tetrahedra
-#: (tests/simcase/data/cad_time_public_parts.json; the small parts of the calibration need 0.169 and 0.282). Two of the
-#: parts are left out of the structure's: their iterations take 2.7 and 2.9 times what their size would, which no
-#: line in the tetrahedra foresees. Transient heat and electric are still the small parts'
+#: (tests/simcase/data/cad_time_public_parts.json; the small parts of the calibration need 0.169 and 0.282).
+#: Transient heat and electric are still the small parts'
 TIME_SLOPES = {"steady_heat": 0.298, "transient_heat": 0.370, "electric": 0.281, "structural": 0.379}
 #: cad_document_v16.md section 15.6: the order 2 solves, by the same rule over the order 2 calibration runs (the
 #: heat slope the thermo_structural runs' time less the structural slope's part)
@@ -498,7 +531,7 @@ def time_s(kinds, tetrahedra, steps=0):
     solves' slopes (a Joule or thermo-structural run does each solve in turn; measured at 0.56 to 0.67 of this
     sum) and, for a transient heat solve, ``TIME_STEP_SLOPE`` per step beyond ``CALIBRATED_STEPS``. Data:
     tests/simcase/data/cad_memory_calibration.json and cad_time_calibration.json; every run is at or below its
-    line, and so are the public parts of cad_time_public_parts.json but two. Not measured: more than 112 414 tetrahedra
+    line, and so are the public parts of cad_time_public_parts.json. Not measured: more than 112 414 tetrahedra
     (steady heat and order 1 structures: 402 249; order 2: 162 160), more than 100 steps, other processors. An order 2
     structure takes ``TIME_SLOPE_P2_AMG`` where PyAMG loads."""
     slopes = {**TIME_SLOPES, **TIME_SLOPES_P2}

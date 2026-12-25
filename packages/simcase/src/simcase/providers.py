@@ -404,6 +404,10 @@ _BUILTIN_MANIFEST = {
     "laminate_damage2d": {"field": "structure", "engine": "galerkin", "process": "in_process",
                           "ports": [_out("fiber_damage", "fiber_damage", "1", "element"),
                                     _out("matrix_damage", "matrix_damage", "1", "element")]},
+    # 3D phase-field brittle fracture: the node displacement and damage at the end of the load path
+    "phase_field_fracture3d": {"field": "structure", "engine": "galerkin", "process": "in_process",
+                               "ports": [_out("displacement", "displacement", "m", "node"),
+                                         _out("damage", "damage", "1", "node")]},
     "porous2d": {"field": "flow", "engine": "galerkin", "process": "in_process",
                  "ports": [_out("pore_pressure", "pore_pressure", "Pa", "node"),
                            _out("darcy_velocity", "darcy_velocity", "m/s", "element")]},
@@ -470,6 +474,11 @@ _BUILTIN_MANIFEST = {
     "structural_dynamics3d": {"field": "structure", "engine": "galerkin", "process": "in_process",
                               "ports": [_out("displacement", "displacement", "m", "node"),
                                         _out("frequency", "frequency", "Hz", "scalar")]},
+    # the harmonic response of a body under static load: the complex displacement at every frequency
+    "prestressed_harmonic3d": {"field": "structure", "engine": "galerkin", "process": "in_process",
+                               "ports": [_out("displacement", "displacement", "m", "node"),
+                                         _out("stress", "stress", "Pa", "element"),
+                                         _out("frequency", "frequency", "Hz", "scalar")]},
     # periodic unit cells: the effective tensor, stiffness or conductivity by type (one per cell, not on the mesh)
     "homogenization": {"field": "structure", "engine": "galerkin", "process": "in_process",
                        "ports": [_out("elasticity_tensor", "elasticity_tensor", "Pa", "scalar"),
@@ -488,6 +497,13 @@ _BUILTIN_MANIFEST = {
     "cohesive2d": {"field": "structure", "engine": "galerkin", "process": "in_process",
                    "ports": [_out("displacement", "displacement", "m", "node"),
                              _out("force_per_depth", "force_per_depth", "N/m", "scalar")]},
+    # 3D delamination: the displacement at the end of the path on the ten-node mesh and the forces per step
+    "cohesive3d": {"field": "structure", "engine": "galerkin", "process": "in_process",
+                   "ports": [_out("displacement", "displacement", "m", "node"),
+                             _out("force", "force", "N", "scalar")]},
+    # a box with one planar crack: ten-node displacement (the crack faces' nodes twice) and K along the front
+    "crack3d": {"field": "structure", "engine": "galerkin", "process": "in_process",
+                "ports": [_out("displacement", "displacement", "m", "node")]},
     # 2D rotating machine: rotor and stator in one node set (rotor first, in its own frame)
     "rotating_machine2d": {"field": "electromagnetics", "engine": "galerkin", "process": "in_process",
                            "ports": [_out("magnetic_vector_potential", "magnetic_vector_potential", "Wb/m", "node"),

@@ -680,6 +680,9 @@ def l1_exact(target, target_density, source, source_density, check_every=101):
     keep = (np.linalg.norm(s_centre[pairs[:, 1]] - t_centre[pairs[:, 0]], axis=1)
             <= t_radius[pairs[:, 0]] + s_radius[pairs[:, 1]])
     pairs = pairs[keep]
+    keep = np.all((sp.min(axis=1)[pairs[:, 1]] < tp.max(axis=1)[pairs[:, 0]])          # boxes that share no volume
+                  & (tp.min(axis=1)[pairs[:, 0]] < sp.max(axis=1)[pairs[:, 1]]), axis=1)
+    pairs = pairs[keep]
     covered = np.zeros(len(tp))
     total, checked = 0.0, 0
     for a in range(0, len(pairs), 50000):
@@ -693,7 +696,7 @@ def l1_exact(target, target_density, source, source_density, check_every=101):
             except QhullError:                  # flat: no volume
                 continue
             if (checked + n) % check_every == 0 and vol[i] > 0:
-                other = _halfspace_volume(tp[t[i]], sp[s[i]])
+                other = _halfspace_volume(tp[t[i]], sp[s[i]], points[i][valid[i]].mean(axis=0))
                 assert abs(other - vol[i]) <= 1e-9 * t_vol[t[i]], (other, vol[i])
         checked += len(cut)
         np.add.at(covered, t, vol)
@@ -705,7 +708,7 @@ def l1_exact(target, target_density, source, source_density, check_every=101):
 def _barycentric(tets, points):
     """The barycentric coordinates (..., 4) of points (P, K, 3) in tetrahedra (P, 4, 3)."""
     m = np.transpose(tets[:, 1:] - tets[:, :1], (0, 2, 1))
-    lam = np.linalg.solve(m[:, None], (points - tets[:, :1])[..., None])[..., 0]
+    lam = np.swapaxes(np.linalg.solve(m, np.swapaxes(points - tets[:, :1], 1, 2)), 1, 2)
     return np.concatenate([1.0 - lam.sum(axis=-1, keepdims=True), lam], axis=-1)
 
 
@@ -742,9 +745,10 @@ def _intersection_vertices(t, s, tol=1e-12):
     return points, valid, in_s.all(axis=1)
 
 
-def _halfspace_volume(t, s):
+def _halfspace_volume(t, s, guess):
     """The volume of the intersection of two tetrahedra by scipy's HalfspaceIntersection of their eight
-    halfspaces, from an interior point found by scipy's linprog (the Chebyshev centre)."""
+    halfspaces, from the point ``guess`` where that lies inside them all, else from one found by scipy's linprog
+    (the Chebyshev centre)."""
     from scipy.optimize import linprog
     from scipy.spatial import ConvexHull, HalfspaceIntersection
 
@@ -760,6 +764,8 @@ def _halfspace_volume(t, s):
 
     hs = np.vstack([halfspaces(t), halfspaces(s)])
     norm = np.linalg.norm(hs[:, :3], axis=1)
+    if np.max((hs[:, :3] @ guess + hs[:, 3]) / norm) < -1e-6 * np.ptp(t, axis=0).max():
+        return ConvexHull(HalfspaceIntersection(hs, guess).intersections).volume
     res = linprog([0, 0, 0, -1], A_ub=np.hstack([hs[:, :3], norm[:, None]]), b_ub=-hs[:, 3],
                   bounds=[(None, None)] * 3 + [(0, None)])
     if not res.success or res.x[3] <= 0:

@@ -21,7 +21,7 @@ import {mountTransfers} from './workspace-cad-transfers.mjs';
 import {isTable,mountTableEditor,TABLE_UNITS} from './workspace-cad-tables.mjs';
 import {unconfirmedRunText} from './workspace-cad-contacts.mjs';
 import {acceptedWarning} from './workspace-cad-accept.mjs';
-import {cadFaceLabel} from './workspace-cad-boundaries.mjs';
+import {cadBodyName,cadFaceLabel} from './workspace-cad-boundaries.mjs';
 import {mountLibraryPicker,libraryProperties} from './workspace-cad-library.mjs';
 import {mountAmounts} from './workspace-cad-amounts.mjs';
 import {releaseCentre} from './workspace-cad-centre.mjs';
@@ -35,6 +35,11 @@ const MAKES_BODY=cadCreatesBody;
  * The bodies of the model in the order of their `new` features, without those a boolean consumed:
  * [{body, feature}] (section 4; version 5 section 6).
  */
+/** The bodies of a document's enclosures (stage 8: the air or fluid box around the parts). */
+export function enclosureBodies(doc){
+ return [...new Set((doc?.commands??[]).filter(c=>c?.op==='enclosure'&&typeof c.body==='string').map(c=>c.body))];
+}
+
 export function modelBodies(doc){
  // version 13: an assembly's bodies are its instances' bodies, qualified, in instance order (section 7)
  if(doc?.kind==='assembly')return cadAssemblyBodies(doc).map(body=>({body,feature:null}));
@@ -380,10 +385,10 @@ function bodiesSection(doc,{word,run,ops,state}){
  for(const b of [...state.bodies])if(!rows.some(r=>r.body===b))state.bodies.delete(b);
  const list=el('ul',{'aria-label':word('Bodies (select to set)','바디 (골라서 설정)')});
  for(const r of rows){
-  const pick=el('input',{type:'checkbox',checked:state.bodies.has(r.body),'aria-label':word(`Select ${r.body}`,`${r.body} 선택`)});
+  const pick=el('input',{type:'checkbox',checked:state.bodies.has(r.body),'aria-label':word(`Select ${cadBodyName(doc,r.body)}`,`${cadBodyName(doc,r.body)} 선택`)});
   pick.onchange=()=>{if(pick.checked)state.bodies.add(r.body);else state.bodies.delete(r.body);};
   const material=r.material?`${r.name??''} (${r.material})`:word('no material','재료 없음');
-  list.append(el('li',{dataset:{body:r.body,missing:r.material?'':'material'}},pick,' ',idText(r.body),' · ',material,
+  list.append(el('li',{dataset:{body:r.body,missing:r.material?'':'material'}},pick,' ',idText(cadBodyName(doc,r.body)),' · ',material,
    ' · ',`${r.heat_source_density} W/m³`,r.mesh_size!==null?` · ${word('mesh','메시')} ${r.mesh_size} ${doc.unit}`:''));
  }
  const form=el('form',{id:'cad-body-settings',className:'cad-dimensions'});
@@ -415,7 +420,7 @@ function interfacesSection(doc,reply,{word,run,ops}){
  if(!rows.length){box.append(el('p',{},word('No bodies touch.','맞닿은 바디가 없습니다.')));return box;}
  const list=el('ul',{'aria-label':word('Touching bodies','맞닿은 바디')});
  for(const r of rows){
-  const item=el('li',{dataset:{pair:r.bodies.join('|'),state:r.state}},idText(r.bodies.join(' · ')),' ');
+  const item=el('li',{dataset:{pair:r.bodies.join('|'),state:r.state}},idText(r.bodies.map(b=>cadBodyName(doc,b)).join(' · ')),' ');
   if(r.touching){
    item.dataset.contact=r.unknown?'unknown':'known';
    item.append(r.unknown?el('span',{},word('contact unknown: the worker could not compute it',
@@ -439,6 +444,23 @@ const FIELD_WORDS=unit=>({
  fx:['Total force x (N)','전체 힘 x (N)'],fy:['Total force y (N)','전체 힘 y (N)'],fz:['Total force z (N)','전체 힘 z (N)'],
  volts:['Potential (V)','전위 (V)'],kelvin:['Temperature (K)','온도 (K)'],coefficient:['Heat transfer coefficient (W/(m²·K))','열전달 계수 (W/(m²·K))'],
  ambient_kelvin:['Ambient temperature (K)','주변 온도 (K)'],flux:['Heat flux into the solid (W/m²)','입체로 들어가는 열유속 (W/m²)'],size:[`Mesh size (${unit})`,`메시 크기 (${unit})`]});
+
+/** The most faces one condition lists (cad_document_v4 section 6, the reader's 1-128). */
+export const CAD_CONDITION_FACES=128;
+/**
+ * The words for more selected faces than one condition takes, or null (the walk of batch 13). A condition given per
+ * area (a temperature, a convection, a flux, a pressure, a support, a potential, a mesh size) is the same in parts, so
+ * the words say to apply it in parts; a force is a total over its faces, and two parts would each carry it whole, so
+ * the words say to choose fewer faces. Nothing is split for the user.
+ */
+export function conditionFacesText(kind,n){
+ if(!(n>CAD_CONDITION_FACES))return null;
+ const parts=Math.ceil(n/CAD_CONDITION_FACES),max=CAD_CONDITION_FACES;
+ if(kind==='force')return {en:`A condition takes at most ${max} faces; ${n} are selected. A force is the total over its faces, so splitting it into two conditions would apply the whole force twice: select at most ${max} faces for this force. Nothing was changed.`,
+  ko:`조건 하나에는 면이 ${max}개까지 들어갑니다. 지금 ${n}개를 골랐습니다. 힘은 그 면들 전체에 걸리는 합이라 조건 둘로 나누면 힘 전체가 두 번 걸립니다. 이 힘에는 면을 ${max}개 이하로 고르세요. 아무것도 바꾸지 않았습니다.`};
+ return {en:`A condition takes at most ${max} faces; ${n} are selected. Apply it in ${parts} parts: select up to ${max} of these faces, apply, then select the rest and apply again with the same values. Nothing was changed.`,
+  ko:`조건 하나에는 면이 ${max}개까지 들어갑니다. 지금 ${n}개를 골랐습니다. ${parts}번에 나눠 적용하세요: 이 면 중 ${max}개까지 골라 적용한 뒤, 나머지를 골라 같은 값으로 다시 적용하세요. 아무것도 바꾸지 않았습니다.`};
+}
 
 /**
  * Conditions on the selected faces (section 6): a kind and its values, Apply (Replace when the faces
@@ -478,6 +500,9 @@ function conditionsSection(doc,reply,{word,run,ops,refuse,selection,note}){
  const empty=()=>cadText(note,{en:'Select faces in the view or the face list first.',ko:'먼저 보기나 면 목록에서 면을 고르세요.'});
  form.onsubmit=e=>{e.preventDefault();
   const chosen=faces();if(!chosen.length)return empty();
+  // the walk of batch 13: a condition lists at most CAD_CONDITION_FACES faces; more is said here, before the document
+  // is touched, instead of the reader's "wrongly typed entry"
+  const over=conditionFacesText(kind.value,chosen.length);if(over)return cadText(note,over);
   const k=kind.value,plan=applyPlan(doc,reply,chosen,k);
   if(plan.covered.length)return refuse({code:'CAD_CONDITION_INTERFACE',params:{face:plan.covered[0]}});
   // overlaps (another kind in the category, part of a condition, two conditions) are refused by the
@@ -546,16 +571,30 @@ function resultsSection(doc,{word,records,settings,state={},runPoint=null,runFre
   // cell's title; a reference without words is shown as it is
   const faceCell=ref=>{const words=cadFaceLabel(ref,word,current.record.document??doc);
    return words===ref?idText(ref):el('span',{translate:false,title:ref},`${String(ref).split('/')[0]} · ${words}`);};
+  // the faces with a condition, then the insulated ones in one row (their count and summed rate, 0 W but for rounding);
+  // each insulated face stays listed under the table, folded (batch 13: a part's hundreds of insulated rows came first)
+  const held=rows.faces.filter(r=>r.condition),open=rows.faces.filter(r=>!r.condition);
+  const sum=open.reduce((a,r)=>a+r.w,0);
+  // the walk of batch 13: a condition by its kind first, its id after it ("convection (bc8)"), not the id alone
+  const kindById=new Map(rows.conditions.map(c=>[c.condition,c.kind]));
+  const conditionCell=id=>{const found=((current.record.document??doc).conditions??[]).find(c=>c.id===id);
+   const k=kindById.get(id)??(found?kindOf(found):null);const [en,ko]=k?kindWords(k):[null,null];
+   return en?el('span',{},word(en,ko),' (',idText(id),')'):idText(id);};
+  const faceRows=[...held.map(r=>[faceCell(r.face),conditionCell(r.condition),w(r.w)]),
+   ...(open.length?[[word(`${open.length} insulated face${open.length===1?'':'s'}`,`단열 면 ${open.length}개`),word('insulated','단열'),w(sum)]]:[])];
+  const faceKeys=[...held.map(r=>({face:r.face})),...(open.length?[{insulated:String(open.length)}]:[])];
+  const openList=open.length?el('details',{id:'cad-results-insulated'},el('summary',{},word(`The ${open.length} insulated face${open.length===1?'':'s'}`,`단열 면 ${open.length}개`)),
+   el('ul',{},...open.map(r=>el('li',{dataset:{face:r.face}},faceCell(r.face),` · ${w(r.w)}`)))):null;
   box.append(
-   table(word('Faces: heat out of the solid','면: 입체 밖으로 나가는 열'),[word('Face','면'),word('Condition','조건'),word('Heat rate','열유량')],
-    rows.faces.map(r=>[faceCell(r.face),r.condition?idText(r.condition):word('insulated','단열'),w(r.w)]),rows.faces.map(r=>({face:r.face}))),
+   table(word('Faces: heat out of the model','면: 모델 밖으로 나가는 열'),[word('Face','면'),word('Condition','조건'),word('Heat rate','열유량')],faceRows,faceKeys),
+   ...(openList?[openList]:[]),
    table(word('Conditions','조건'),[word('Condition','조건'),word('Kind','종류'),word('Value','값'),word('Heat rate','열유량')],
     rows.conditions.map(r=>{const [en,ko]=kindWords(r.kind);return [idText(r.condition),word(en,ko),r.value,w(r.w)];})),
-   table(word('Interfaces: heat from the first body to the second','경계면: 첫 바디에서 둘째 바디로 가는 열'),[word('Bodies','바디'),word('State','상태'),word('Heat rate','열유량'),word('Area','면적'),word('Mean flux','평균 열유속')],
-    rows.interfaces.map(r=>[idText(r.bodies.join(' → ')),r.state==='separated'?word('separated','분리'):word('bonded','접합'),w(r.w),r.area_mm2===null?'—':`${Number(r.area_mm2.toPrecision(6))} mm²`,
+   table(word('Touching bodies: heat from the first body into the second','맞닿은 바디: 첫 바디에서 둘째 바디로 가는 열'),[word('Bodies','바디'),word('State','상태'),word('Heat rate','열유량'),word('Area','면적'),word('Mean flux','평균 열유속')],
+    rows.interfaces.map(r=>[idText(r.bodies.map(b=>cadBodyName(current.record.document??doc,b)).join(' → ')),r.state==='separated'?word('separated','분리'):word('bonded','접합'),w(r.w),r.area_mm2===null?'—':`${Number(r.area_mm2.toPrecision(6))} mm²`,
      r.flux_w_m2===null?'—':`${Number(r.flux_w_m2.toPrecision(6))} W/m²`])),
    table(word('Bodies','바디'),[word('Body','바디'),word('Generated','발생 열'),word('Volume','부피'),word('Temperature','온도')],
-    rows.bodies.map(r=>[idText(r.body),w(r.generated_w),`${Number(r.volume_mm3.toPrecision(6))} mm³`,`${Number(r.minimum_k.toPrecision(6))}–${Number(r.maximum_k.toPrecision(6))} K`])),
+    rows.bodies.map(r=>[idText(cadBodyName(current.record.document??doc,r.body)),w(r.generated_w),`${Number(r.volume_mm3.toPrecision(6))} mm³`,`${Number(r.minimum_k.toPrecision(6))}–${Number(r.maximum_k.toPrecision(6))} K`])),
    el('p',{id:'cad-results-balance'},word('Balance','수지')+` ${Number((rows.balance_w??0).toPrecision(3))} W`));
   // version 16 section 16: the conditions whose meshed amount differs from the asked one by more than 1 %
   mountAmounts(box,current.record,{word,ask:amounts});

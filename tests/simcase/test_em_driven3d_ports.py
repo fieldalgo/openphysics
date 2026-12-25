@@ -65,3 +65,18 @@ def test_strict_stops_on_it_and_accept_lets_it_pass(tmp_path, capsys):
         path.write_text(json.dumps(data), encoding="utf-8")
         assert cli.main(["run", str(path), "-o", str(tmp_path / name), "--strict"]) == status
         assert (NEAR in capsys.readouterr().err) == (status == 3)
+
+
+def test_ports_of_different_size_exchange_power_not_amplitude(tmp_path):
+    """An empty bend: port z0 is 22.86 mm wide, port x1 20 mm. The higher modes at the bend reach both ports (W-PORT-NEAR)."""
+    data = guide(0.0, 14.0, width=22.86)
+    data["geometry"]["components"]["guide"].update(domain={"xmin": 0, "xmax": 22.86, "ymin": 0, "ymax": 8, "zmin": 0, "zmax": 20}, features=[])
+    data["physics"]["em1"].update(ports=["z0", "x1"], frequency="10 GHz")
+    del data["materials"]
+    result, found = solved(data)
+    s = result.scattering_parameter
+    lost = 1.0 - np.sum(np.abs(s) ** 2, axis=0)
+    assert abs(s[0, 1] - s[1, 0]) <= 1e-10 and len(found) == 1
+    assert np.all(lost > 0.0) and np.all(lost < 0.2)                                        # absorbed at the ports; was -0.14
+    rows = (result.save(tmp_path / "out") / "scattering.csv").read_text(encoding="utf-8").splitlines()[-4:]
+    assert float(rows[1].split(",")[3]) == pytest.approx(float(rows[2].split(",")[3]), rel=1e-10)

@@ -54,6 +54,20 @@ For the modified vector potential `A` (`E = -dA/dt - sum_k V_k grad phi0_k`):
   Inside a conductor the `sigma M / dt` term removes the gradient kernel, so every conductor edge stays an unknown.
   The step matrix `K + c M_sigma` on the cotree is symmetric positive definite. Each current-driven conductor and
   each voltage-driven coil borders it with one row and one column.
+- **Poor conductors and long steps.** Inside a conductor only `sigma M / dt` fixes the part of `A` that is a gradient, and it can be smaller than the
+  rounding of `K`. After every step the net current into each node of the conductors is checked by itself, with the current of each
+  current-driven conductor. Where it is off by more than 1e-12 of its terms, that part and the voltages of those conductors are solved for alone. This holds for the direct solve,
+  saturable iron and `hx-pcg`. A `ConductorPotentialWarning` says when 1e-12 is not reached. Until 2026-12-24 the electric field and the losses could be
+  wrong by a factor of 300 at 1e-9 S/m and steps of 1 s, without a word. On 373 random problems (1e-10 to 1e8 S/m, steps of 1e-9 to 1e6 s) `A` and `E` are now within 3e-8 of a reference in extended precision.
+  On 4,000 more, with coils from wall to wall, coils cut by symmetry planes and posts that lead a coil's current back, no answer that was right before is wrong or refused.
+- **Flux density after long steps.** Under a voltage the gradient part of `A` can grow with time, and its rounding would hide the flux density. Where that could be more than 1e-9 of the largest, the
+  direct solve computes the flux density of the step again from the electric field and the coil currents, `K y = M E + b I`, without the gradient. On those 4,000 problems 11 flux densities are more than
+  1e-6 off, at most 8e-4, instead of 566: all but two beside conductors whose conductivities are 1e10 or more apart. With saturable iron and with `hx-pcg` it still comes from `A`, and a `ConductorPotentialWarning` says when that rounding is above 1e-6.
+- **Circuit rows.** The voltage of a coil in series with a large resistance can be many orders of magnitude larger than the terms of the field's equations, and a solve of both together then loses
+  the field. With circuit rows the direct solve therefore checks the field's equations and each of the circuit's by their own terms, and refines the solution where one is off by more than 1e-10.
+- **What rounding still hides.** The electric field and current of a conductor that carries almost nothing (a post beside two coils that lead each other's current back, or on a voltage without a way
+  back), and the voltage or current of a coil beside a conductor under a very large voltage, are small differences of large terms. A `ConductorPotentialWarning` names them where their rounding shows. On those
+  3,992 answers 8 were more than 1e-6 off in one of the results without a word (at most 7e-5 on two processor settings), and 27 were told that were not.
 - **Why this formulation.** It reuses the validated time-harmonic engine unchanged, so the sinusoidal steady state
   can be compared with it edge by edge on the same mesh. A T–Ω formulation would need cuts for multiply connected
   conductors and coils. A Coulomb-gauged A–φ formulation adds a nodal potential and a constraint with no gain for
@@ -64,7 +78,10 @@ For the modified vector potential `A` (`E = -dA/dt - sum_k V_k grad phi0_k`):
   use two for a current step, see [A current step](#a-current-step)). `dA/dt` in `E`, the currents,
   the loss and the coil voltages is the scheme's own difference quotient. Each distinct step coefficient is factorized
   once (sparse LU), which gives two factorizations at most; the backward-Euler one is released before
-  BDF2's is built, so one is held at a time.
+  BDF2's is built, so one is held at a time. On meshes large enough for the nested-dissection order below, one or two
+  backward-Euler steps before BDF2 make no factorization: BDF2's is made first and preconditions conjugate gradients on
+  `K + M / dt`, whose eigenvalues then lie between 2/3 and 1 on any mesh. The backward error is at most twice that of a direct
+  solve with BDF2's matrix, or the step gets its own factorization. A document with 230,504 unknowns and 20 steps took 252 s instead of 413–423 s.
 - **Factorization order.** Without circuit rows (no conductor driven by a current, no coil driven by a voltage) the step
   matrix and the Newton matrix of saturable iron are symmetric. From a certain mesh size on (about 5 cells through the
   thinnest direction and 100 in the section of the two shorter ones, a cube of 10 cells a side; the cells are counted along each
@@ -101,6 +118,10 @@ Refused with a named error:
 - a `backward_euler_steps` that is not an integer, or outside 1 to the number of steps;
 - a coil current density that does not vanish where `sigma > 0`, or that is not divergence free on the mesh;
 - conductor terminals off the walls;
+- currents prescribed for conductors between flux walls that nothing joins, when they do not add up to zero at some step: no solution
+  exists ([the way back of a conductor's current](eddy_current_3d.md#the-way-back-of-a-conductors-current)). Opposite currents in a pair are solved,
+  and only the difference of their voltages has a value: their common part is given as 0, up to the rounding of the voltages in very poor conductors. A conductor or coil on a voltage, or metal
+  without a name, takes the current that is left. If the way back is only a coil on a prescribed current, drive one of the two by its voltage;
 - negative or non-finite conductivity;
 - complex or ill-shaped wall values, unknown port indices and text for a quantity;
 - a coil that links a void shaped like a ring which no flux wall and no conductor closes, even when it carries no current:
@@ -125,7 +146,7 @@ the solve sees a gap with n × H = 0 there.
 | `conductor_voltage`, `conductor_current` | (S+1, n) V and A |
 | `coil_current`, `coil_voltage` | (S+1, m) A and V |
 | `joule_power` | (S+1,) W: `int sigma \|E\|^2` plus `sum R_c I_c^2` |
-| `magnetic_energy` | (S+1,) J: `1/2 a^T K a` |
+| `magnetic_energy` | (S+1,) J: half the integral of `nu \|B\|^2` |
 | `source_work` | (S+1,) J: the work of the conductor and coil sources from rest (see [A current step](#a-current-step)) |
 | `backward_euler_steps`, `time_integration` | The step rule used |
 | `solver_info` | `None` on the direct path; with `"hx-pcg"`: `path` (`"hx-pcg"` or `"direct-fallback"`), the iterations and corrections of every step solve, the port columns' iterations, the AMG levels, the steps stopped at the increment floor (`floor_steps`, `floor_residuals`, `floor_residual_max`), and the setup, solve, matrix-product, preconditioner and projection times |
@@ -499,8 +520,10 @@ without a fallback; all were):
 - The accuracy is relative to the largest field of the run so far: after a source is switched off, a field that
   dropped to 1e-6 of the largest agreed with the direct solve to 6.2e-9 of itself (2.5e-9 with a 100 S/m conductor),
   one that dropped to 1e-12 only to 6.4e-3 of itself without a conductor; both within 3e-14 of the largest field.
-- A very weak conductor beside a good one loses relative accuracy: at a conductivity contrast of 1e13 the weak part's
-  current density was off by 0.49 of itself (the tolerances are relative to the whole field).
+- A very weak conductor in contact with a good one loses relative accuracy. In one bar with a weak and a good half, the electric fields of the weak half from the
+  direct solve and from `hx-pcg` differed by 6e-10 of the largest at a conductivity ratio of 1e8, by 2e-6 at 1e11 and by 2e-3 at 1e13. Above 1e12 a `ConductorPotentialWarning` says so.
+- With saturable iron or `hx-pcg`, `magnetic_energy` and the flux density lose digits where `A` is almost only a gradient: after steps far longer than the time constants under a voltage. A
+  `ConductorPotentialWarning` says so.
 - `fallback` applies to `solver="hx-pcg"` only: `"raise"` or `"direct"` with the direct solver is refused.
 - A port voltage that falls to almost nothing after a ramp is known only to rounding, with either solver. On G9's
   current transformer the secondary voltage after the ramp is about 1e-13 V, against 1.1e-4 V during it. Changing σ

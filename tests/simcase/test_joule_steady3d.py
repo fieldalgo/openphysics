@@ -400,6 +400,14 @@ def test_a_thin_layer_on_the_extrude_route_is_reported_as_the_steady_route_repor
 
 # ----------------------------------------------------------------------------- balance-check refusals
 
+def floating_conductor(sigma):
+    """The stack with a box of ``sigma`` inside its lowest layer."""
+    data = layered(0.8, materials={"loose": {"electrical_conductivity": sigma, "thermal_conductivity": "1 W/(m K)"}})
+    data["geometry"]["components"]["pkg"]["features"].append(
+        {"name": "loose", "type": "box", "xmin": 4, "xmax": 6, "ymin": 4, "ymax": 6, "zmin": 0.3, "zmax": 0.7, "material": "loose"})
+    return data
+
+
 def _ladder(core_sigma, *, uniform=False):
     data = layered(0.8)
     if uniform:
@@ -410,10 +418,11 @@ def _ladder(core_sigma, *, uniform=False):
     return data
 
 
-@pytest.mark.parametrize("core", ["1e-2", "1e-3", "1e-4", "1e-5", "1e-6", "1e-7", "1e-10"])
+@pytest.mark.parametrize("core", ["1e-2", "1e-3", "1e-4", "1e-5", "1e-6", "1e-7", "1e-10", "1e-22"])
 def test_an_insulating_layer_runs_with_the_series_current(core):
     """The stack at h = 0.8 mm. 1e-7 and 1e-10 S/m were refused by name until the electric solve took each
-    terminal's current from its own datum (galerkin, 2026-11-29)."""
+    terminal's current from its own datum (galerkin, 2026-11-29), and 1e-22 S/m until a solution that the power balance
+    refuses was corrected from its potential differences (2026-12-24)."""
     result = run(Document.from_dict(_ladder(core)), verbose=False)
     sigma = [1.0, float(core), 0.5]
     resistance = sum(t * 1e-3 / (s * 1e-4) for t, s in zip(THICKNESS_MM, sigma))
@@ -422,15 +431,20 @@ def test_an_insulating_layer_runs_with_the_series_current(core):
 
 
 def test_a_conductivity_ratio_the_balance_checks_refuse_is_refused_in_the_words_of_its_class():
-    """The stack at h = 0.8 mm with core 1e-22 S/m (ratio 1e22). Its electric power balance reads at least 44x
-    its 1e-10 tolerance on every CPU setting tried (4.394e-9 to 4.727e-9; measured 2026-11-29), so the refusal
-    does not depend on rounding. The 3D heat kinds' words for a failed balance; the flipped rod is in
-    test_joule_transient3d."""
-    err = _refused(_ladder("1e-22"), at_run=True)
+    """The stack with a layer of 1e-100 S/m: no correction resolves the drop in the others. The 3D heat kinds' words for a
+    failed balance; a transient one is in test_joule_transient3d."""
+    err = _refused(_ladder("1e-100"), at_run=True)
     assert (err.code, err.path) == ("E-DOMAIN", "physics.joule")
     assert _words(err) == ("the joule.steady3d solve does not balance within its tolerance with these values "
                            "(electric solve failed discrete power balance); check the material and boundary values "
                            "for numbers far apart in size.")
+
+
+def test_a_conductor_that_no_terminal_touches_runs_at_any_ratio():
+    """1e20 S/m was refused until 2026-12-25. From 1e12 on the current is that of an infinitely good conductor."""
+    good, better = (run(Document.from_dict(floating_conductor(f"{sigma} S/m")), verbose=False) for sigma in ("1e12", "1e20"))
+    for key in ("z0", "z1"):
+        assert better.inward_current[key] == pytest.approx(good.inward_current[key], rel=1e-11, abs=0)
 
 
 def test_a_tiny_joule_heat_near_300_k_runs_and_balances():

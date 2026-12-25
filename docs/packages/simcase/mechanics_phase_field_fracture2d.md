@@ -18,32 +18,37 @@ names and the displacement and traction rules are those of
   "name": "Edge-cracked steel plate pulled until the crack runs",
   "geometry": {"version": 1, "components": {"plate": {
     "dimension": "2d", "length_unit": "mm", "depth": null,
-    "domain": {"xmin": 0, "xmax": 1, "ymin": -1, "ymax": 1},
+    "domain": {"xmin": 0, "xmax": 1, "ymin": -0.5, "ymax": 0.5},
     "background": {"material": "steel"},
     "features": [{"name": "path", "type": "segment", "points": [[0, 0], [1, 0]]}]}}},
   "materials": {"steel": {"youngs_modulus": "210 GPa", "poisson_ratio": 0.3,
                           "critical_energy_release_rate": "2.7 kJ/m^2"}},
   "physics": {"crack": {"type": "mechanics.phase_field_fracture2d", "plane": "strain",
     "crack_density": "AT2", "split": "volumetric-deviatoric", "length_scale": "0.1 mm",
-    "prescribed_displacement": {"bottom": {"x": "0 mm", "y": "0 mm"}, "top": {"y": "5 um"}},
+    "prescribed_displacement": {"bottom": {"x": "0 mm", "y": "0 mm"}, "top": {"y": "2.5 um"}},
     "initial_cracks": [{"from": ["0 mm", "0 mm"], "to": ["0.3 mm", "0 mm"]}],
-    "load_factors": {"values": [0.4, 0.8, 1.2, 1.3, 1.4, 1.5, 1.6]}}},
+    "load_factors": {"values": [0.4, 0.8, 1.2, 1.6, 1.8, 2.0, 2.1, 2.2, 2.3, 2.4]}}},
   "mesh": {"element_size": "0.045 mm",
-           "controls": [{"select": {"provenance": "path.line"}, "near": "0.01 mm", "far": "0.045 mm",
+           "controls": [{"select": {"provenance": "path.line"}, "near": "0.02 mm", "far": "0.045 mm",
                          "refinement_distance": "0.25 mm"}]}
 }
 ```
 
-This is `examples/simcase/phase_field_edge_crack.json`. A 1 × 2 mm plate with an edge crack of 0.3 mm is pulled
+This is `examples/simcase/phase_field_edge_crack.json`. A 1 × 1 mm plate with an edge crack of 0.3 mm is pulled
 apart. The `segment` feature along y = 0 puts mesh edges on the crack line, and its `mesh.controls` grading
-refines the mesh to 0.01 mm (l/10) along it, growing to 0.045 mm (longest edge 0.45 l) beyond 0.25 mm: every
-triangle is below l/2, so the run gives no warning (3,874 nodes, 7,534 triangles; minutes on one thread). The top
-reaction rises to its peak of 471 kN/m at factor 1.4 (176, 332, 447, 465 and 471 kN/m at 0.4 to 1.4) while the
-crack stays put; at 1.5 it runs to x = 0.66 mm (240 kN/m), and at 1.6 through the ligament (1.8 kN/m). The length scale acts as a
-material constant, not a mesh setting: the stiffness before the crack runs and the largest load the plate
-carries change with l. With l = 0.06 mm (the example before 2026-12-23) the top reaction at factor 0.8 is 355
-kN/m, against 332 kN/m at l = 0.1 mm; choose l for the material (with Gc it sets the strength) and then the
-mesh for l.
+refines the mesh to 0.02 mm (l/5) along it, growing to 0.045 mm (longest edge 0.45 l) beyond 0.25 mm: every
+triangle is below l/2, so the run gives no warning (1,709 nodes, 3,280 triangles; about 35 s on one thread). The
+top reaction rises to its peak of 534 kN/m at factor 2.0 (163, 309, 426, 504, 526 and 534 kN/m at 0.4 to 2.0)
+while the crack stays put, and eases to 530 kN/m at 2.1. The crack then runs: to x = 0.38 mm at 2.2 (473 kN/m),
+to 0.61 mm at 2.3 (288 kN/m), and through the ligament at 2.4 (6.8 kN/m). The length scale acts as a material
+constant, not a mesh setting: the stiffness before the crack runs and the largest load the plate carries change
+with l. With l = 0.06 mm (the example's length scale before 2026-12-23) the top reaction at factor 0.8 is 333 kN/m, against
+309 kN/m at l = 0.1 mm; choose l for the material (with Gc it sets the strength) and then the mesh for l.
+
+Until 2026-12-24 the example was a 1 × 2 mm plate pulled 5 µm at factor 1, meshed at 0.01 mm along the path
+(7,534 triangles, about 6 minutes on one thread; its peak was 471 kN/m at factor 1.4). The half-height plate,
+graded from 0.02 mm, keeps every triangle below l/2 and shows the same peak, run and broken ligament in about a
+tenth of the time.
 
 ```python
 from simcase import Document, run
@@ -96,7 +101,8 @@ nodes. The band is one to two elements on each side of the segment. The summary 
 `hold_radius`, `held_nodes`, `crossed_triangles` and `inner_ends_moved`, and `fields.npz` the `initial_damage`
 (1 on the held nodes).
 
-Since the ends are moved in (2026-12-24), the example's numbers changed. Old and new values:
+Since the ends are moved in (2026-12-24), the numbers of the example as it then was (the 1 × 2 mm plate meshed
+at 0.01 mm along the path) changed. Old and new values:
 - top reaction at factors 0.4 to 1.6: 174 → 176, 327 → 332, 440 → 447, 458 → 465, 463 → 471, 235 → 240 and
   1.7 → 1.8 kN/m;
 - l = 0.06 mm at factor 0.8: 347 → 355 kN/m (350 rerun before the change);
@@ -114,7 +120,8 @@ A segment's ends may lie on the boundary of the domain (the closed domain counts
   single triangle). A crack lies inside one region.
 
 The held band raises the energy of the initial crack above Gc times its length: in the example, the band's
-fracture energy at the first factor is 1.03 J/m against Gc a = 0.81 J/m, 1.27 times.
+fracture energy at the first factor is 1.11 J/m against Gc a = 0.81 J/m, 1.37 times (1.27 times on the
+0.01 mm path mesh the example had before 2026-12-24).
 
 ## Mesh resolution
 
@@ -158,9 +165,9 @@ The engine's warnings during the solve become diagnostics, each once: `W-RESOLUT
 forces lie in coarse triangles (a coarse crack tip carries a larger load), `W-LOAD-STEP` there for the steps in
 which the crack grew by more than 2 l while the load rose by more than 10 % (the crack path and length then depend
 on the step), `W-LENGTH-SCALE` at `physics.<name>.length_scale` when l is above a quarter of the body's smaller extent, and
-`W-CRACK-CLOSING` at `physics.<name>.split` when a crack is pressed shut and split `"none"` or
-`"volumetric-deviatoric"` drops at least 1 % of the strain energy near it as lost contact. The reaction there is
-too low. Use `"spectral"`, with `residual_stiffness` 1e-4 if its displacement solve does not converge. Spectral has
+`W-CRACK-CLOSING` at `physics.<name>.split` when a crack is pressed shut or sheared and split `"none"` or
+`"volumetric-deviatoric"` drops at least 1 % of the strain energy near it as lost contact. Where it is pressed
+shut the reaction there is too low. With `"none"` it also comes where the crack is not pressed shut but sheared (a flat edge crack with the top moved along it, an opened and slid crack, a through crack slid along itself): a band that slides can trip it, and the reaction may then be right. Use `"spectral"`, with `residual_stiffness` 1e-4 if its displacement solve does not converge. Spectral has
 no error estimate of its own on open oblique or sheared cracks, where it is 5 to 27 % too stiff, except through
 `W-BAND-LOCKING` below.
 
@@ -229,13 +236,14 @@ iterations, the last damage change, the largest damage, the reaction of each pre
 fracture energy and external work per depth. With a component `depth` each per-depth value is followed by its
 total (`reaction_force` in N, `fracture_energy` in J, …).
 
-The example: 3,874 nodes, 7,534 triangles; 6, 5, 9, 12, 36, 670 and 23 staggered iterations (the step at 1.5, where
-the crack runs, takes most of them); 372 s on one thread of a four-core machine running three other jobs.
+The example: 1,709 nodes, 3,280 triangles; 5, 5, 5, 7, 8, 13, 18, 173, 215 and 49 staggered iterations (the steps
+at 2.2 and 2.3, where the crack runs, take most of them); 34.5 s on one thread with no other job running.
 
 ## Validation
 
 Criteria were registered before the implementation (2026-12-22). Tests:
-`tests/simcase/test_mechanics_phase_field_fracture2d.py` (39 tests, about 55 s at one thread).
+`tests/simcase/test_mechanics_phase_field_fracture2d.py` (49 tests; at one thread the 46 not marked `slow` take
+about 40 s, and the three that run the shipped example about 75 s).
 
 | | Check | Criterion | Measured |
 |---|---|---|---|
@@ -267,11 +275,12 @@ test asserts ≤ 1e-20; the same body with split `"none"` damages everywhere, �
   one load factor (no moving boundary field); no history-field irreversibility; plane stress takes split
   `"none"` only.
 - A crack band held on an unstructured mesh is one to two elements wide on each side, so the initial crack's
-  energy is above Gc a (1.27 times in the example); refine where the crack lies.
+  energy is above Gc a (1.37 times in the example); refine where the crack lies.
 - h ≤ l/2 resolves the damage band; it is not an accuracy limit. With l = 0.1 mm a uniform 0.04 mm mesh (0.45 l)
-  gave a reaction 1.3 % below the graded mesh at factor 0.8 (327 against 332 kN/m); before the inner crack end was
-  moved in by the hold radius it was 7 % (304 against 327 kN/m), the crack's extra length, not the mesh. Refine
-  further along the crack path when the load matters.
+  gives a reaction 0.9 % below the graded mesh at factor 0.8 (306 against 309 kN/m; on the 1 × 2 mm plate of
+  before 2026-12-24, 1.3 %: 327 against 332 kN/m). Before the inner crack end was moved in by the hold radius it
+  was 7 % on that plate (304 against 327 kN/m), the crack's extra length, not the mesh. Refine further along the
+  crack path when the load matters.
 - No `refine near initial_cracks` mesh key: refine with a `segment` feature on the expected path and its distance
   grading, or a region with its own `element_size`.
 - Not in Studio.

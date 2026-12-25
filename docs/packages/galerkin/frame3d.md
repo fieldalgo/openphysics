@@ -7,6 +7,7 @@ linear statics (`solve_frame_3d`), natural frequencies (`solve_frame_modes_3d`) 
 (`solve_frame_buckling_3d`). Each member uses one of five cross-sections, and can have end releases (hinges), line loads
 and temperature changes. [Geometrically nonlinear statics](#geometrically-nonlinear-statics)
 (`solve_frame_3d_nonlinear`) follows large displacements and rotations by load control or arc length.
+[Plastic hinges](#plastic-hinges) (`solve_frame_plastic_3d`) give the first-order plastic collapse load.
 
 ```python
 import numpy as np
@@ -68,6 +69,10 @@ r.reaction_force[0], r.reaction_moment[0]
     sections), the first modes can then all be torsional and hide the bending load. To get the bending load,
     either ask for more modes than the members have free twist unknowns and read `torsion_energy_fraction`
     (≈ 1 torsional, ≈ 0 bending), or pass `torsional_buckling=False`, which leaves the torsional term out.
+  - Up to 3,000 free unknowns the factors come from a dense solve. Above that ARPACK searches for them, and the factors below
+    the highest returned one are counted from a factorization, so copies that identical columns share are not left out.
+    Among many equal factors a search can stall; wider ones follow. If these stall too, a `ValueError` says how many of
+    the factors found are equal and what to change.
   - **Left out:**
     - warping stiffness: torsional and lateral–torsional buckling of open sections such as I-sections is
       underestimated, and so is that of a beam whose clamp keeps the section from warping. This alone makes the load found
@@ -183,7 +188,8 @@ the member. Shear stresses are not reported.
 - a component that is both held and prescribed;
 - `mode_count` < 1 or above the free unknowns;
 - `stations` < 2;
-- buckling without any compressed member, or without a positive factor.
+- buckling without any compressed member, or without a positive factor;
+- buckling of more than 3,000 free unknowns whose search stalls among equal factors.
 
 Text values and JAX or PyTorch values raise `TypeError`.
 
@@ -647,6 +653,232 @@ on reading amendment 2: a bracket of 1e-6 L_c bounds the apex deflection only to
 
 G3 does not see the first three faults: N = 0 on the circle, and Newton still converges there.
 
+## Plastic hinges
+
+`solve_frame_plastic_3d` finds the first-order plastic collapse of a frame. λ times the given loads is raised from
+0, and a component of a member end yields when it reaches its capacity, until the frame is a mechanism. The result is
+the collapse load factor λ_c, the events on the way and the mechanism.
+
+```python
+import numpy as np
+from galerkin.frame3d import Member, i_section, plastic_moments, solve_frame_plastic_3d
+
+# Neal's portal in the x-y plane: columns 4 m, beam 2 x 3 m with a node at midspan, fixed feet
+nodes = np.array([[0, 0, 0], [0, 4, 0], [3, 4, 0], [6, 4, 0], [6, 0, 0]], float)
+sec = i_section(height=0.3, flange_width=0.15, flange_thickness=0.012, web_thickness=0.008, poisson_ratio=0.3)
+steel = dict(section=sec, youngs_modulus=210e9, shear_modulus=81e9)
+members = [Member(0, 1, orientation=(-1, 0, 0), **steel), Member(1, 2, orientation=(0, 1, 0), **steel),
+           Member(2, 3, orientation=(0, 1, 0), **steel), Member(3, 4, orientation=(1, 0, 0), **steel)]
+(tp, mpy, mpz), squash = plastic_moments(sec, yield_stress=355e6)      # N m and N
+held = {k: ("uz", "rx", "ry") for k in range(5)}                       # in-plane only
+held[0] = held[4] = "clamped"
+r = solve_frame_plastic_3d(nodes, members, held=held, force={1: (1e4, 0, 0), 2: (0, -1e4, 0)},
+                           plastic_moment={i: (None, None, mpz) for i in range(4)},
+                           squash_load={i: squash for i in range(4)})
+r.load_factor                # λ_c = 6 M_p/(H h + V a): the combined mechanism
+[(e.member, e.end, e.component, e.kind) for e in r.events]
+r.mechanism.plastic_rotation # (M, 2, 3) rad, the hinge rotations of the mechanism
+print(r.summary())
+```
+
+### Method
+
+- **Hinges at member ends.** `plastic_moment = {member: (T_p, M_py, M_pz)}` gives the capacities of a member's ends
+  in its local axes: the torque and the bending moments about ŷ and ẑ. A component left None stays elastic. A hinge
+  can only form at a node, so a member that needs one inside its span is subdivided (see the span warning below).
+- **Per-component yield.** Each component is elastic–perfectly plastic on its own: |T| ≤ T_p, |M_y| ≤ M_py,
+  |M_z| ≤ M_pz, with no interaction between the components and none with the axial force (the classical hinge of
+  Neal and Horne). What this leaves out is said below, with numbers.
+- **Events.** The structure of the moment is the frame with every yielded component released as an end release of
+  `solve_frame_3d`, so it carries its capacity as a fixed end moment. Its linear solve under the loads gives the
+  rate of every end moment, nodal displacement and plastic rotation; the state at λ is accumulated from these
+  rates. The step to the next event is the smallest Δλ ≥ 0 at which an elastic component reaches its capacity.
+- **Torsion is one hinge per member.** Without a torque inside a member its torsion is constant, so both ends reach
+  T_p together. A torsion hinge releases rx at the member's start only; the member keeps its torque.
+- **Ties.** Components that reach their capacities at the same step (|Δλ_k − Δλ_min| ≤ 1e-12 Δλ_min) are released
+  one at a time, in the fixed order (member, end, component); the others are set on their capacity and are released
+  at Δλ = 0, one event each, if their moment still grows. A component whose moment rate is at most 1e-12 of the
+  largest moment rate makes no event.
+- **Unloading.** An active hinge whose moment times plastic rotation rate is below −1e-12 of the largest such
+  product returns to elastic at the same λ (the first such hinge in the fixed order), recorded as an unloading.
+  When the events at one λ lead back to an active set met before at that λ, the hinge whose unloading left it stays
+  active until λ moves: its unloading made it yield again at Δλ = 0. Such cycles run on products at rounding level
+  and on large ones alike, so the rule has no limit on the product. A kept hinge that turns against its moment in
+  an accepted mechanism by more than 1e-9 of the largest product is checked below.
+- **The end.** A released structure is singular when `solve_frame_3d`'s mechanism test (a pivot of the stiffness
+  scaled to a unit diagonal at or below 1e-12) fails, or when three steps of inverse iteration put its smallest
+  eigenvalue at or below 1e-12 of its largest row sum; the pivot test alone passed an exactly singular released
+  portal (smallest eigenvalue 9e-16, smallest pivot² 1.4e-11). Its null vectors φ are then found (densely, up to
+  3000 free unknowns):
+  - when the loads do no work on them (|f·φ| ≤ 1e-9 ‖f‖‖φ‖, scaled), they are a free motion that carries no load,
+    such as a node whose ends have all yielded turning freely: the rates are solved with the null components zero,
+    and the run goes on;
+  - otherwise φ is the projection of f on the null space, oriented f·φ > 0. Its kinematic load Σ M θ_p / (f·φ)
+    over the active hinges (M at ± capacity; Σ capacity × |θ_p| / (f·φ) when the signs below pass) equals λ for an
+    exact null vector, by virtual work. Below λ (1 − 1e-7), which no mechanism can give, the structure is nearly,
+    not exactly, singular, and the step is solved as a regular one; above λ (1 + 1e-6) likewise. So is a mode that
+    bends a member: an exact mechanism moves its members rigidly, so its end forces vanish, and a mode with
+    max |end force| > 1e-12 × max(EA/L) × max |φ| is a near mechanism of a structure that still has a little
+    stiffness (true mechanisms measure 1e-16 to 4e-14; the near mechanisms that ended up to 4.9e-5 too low without a
+    warning, about 1e-9). Then every active
+    hinge must turn with its moment in φ (moment × plastic rotation ≥ −1e-12 of the largest product). If one does
+    not, the first such hinge unloads (as above) and the run goes on. When all do, the frame is a mechanism with mode
+    φ, and λ_c is the larger of λ and λ_kin. The state is in equilibrium and within every capacity, so λ ≤ λ_c.
+    λ_kin is an upper bound only for an exact mechanism, so λ_c may be above the collapse load to within 1e-6.
+    λ_kin comes from the capacities and the mode, whereas λ is accumulated over the steps, and steps through a
+    nearly singular structure can leave it about 1e-8 short.
+  - **Guard.** When the accepted mechanism has a hinge kept by the cycle rule that turns against its moment by more
+    than 1e-9 of the largest product, the signed λ_kin cannot see it. The unsigned Σ capacity × |θ_p| / (f·φ), an
+    upper bound for an exact mechanism, is then compared. Above λ_c (1 + 1e-6), the run warns (`RuntimeWarning`),
+    naming the hinge and giving the bracket between λ_c and that load; it does not stop.
+  - A run that, after a mode failed the kinematic check, finds no further event at that λ ends with that mode,
+    `stop_reason` "inexact_mechanism" and a `RuntimeWarning`. The warning checks the state. If it is in equilibrium
+    (residual ≤ 1e-8 of the loads) and within every capacity, it says λ is a lower bound of the collapse load;
+    otherwise it says λ is not a proven bound and gives the residual. The run also ends so when the regular step
+    after a rejected mode leaves equilibrium by more than 1e-6 of the loads (a nearly singular structure can make a
+    rate of 1e11): that step is undone and the run ends at the state before it. Reaching `max_events` is always a
+    stop (`FramePlasticError`): either the run was cut short, and a larger `max_events` lets it go on, or it cycles
+    at one λ, and a larger `max_events` does not help. The error does not tell which. A cycle is rare but not absent: 1 of 2,000 random space frames here, and 3 of 2,528 in an independent check. Its state was then
+    within about 1e-6 of the collapse load, but that is not shown, and the error gives its equilibrium residual.
+- **Every load grows with λ**, the dead load too: there is no constant load beside the proportional one.
+- **First order.** The collapse load ignores the change of the frame's shape. A frame whose elastic buckling load
+  factor λ_cr is not far above λ_c collapses lower; the Merchant–Rankine formula 1/λ_f = 1/λ_c + 1/λ_cr is the
+  usual estimate of that failure load. It is named here, not computed.
+
+### API
+
+`solve_frame_plastic_3d(nodes, members, *, held=None, force=None, moment=None, line_force_density=None,
+line_force_axes="global", line_loads=None, point_forces=None, member_load_axes="global", plastic_moment=None,
+squash_load=None, max_events=None, stations=11)` returns a `FramePlasticResult`.
+
+| keyword | meaning |
+|---|---|
+| `nodes`, `members`, `held`, `force`, `moment`, `line_force_density`, `line_force_axes`, `line_loads`, `point_forces`, `member_load_axes` | as for `solve_frame_3d`; all of them are multiplied by λ |
+| `plastic_moment` | {member: (T_p, M_py, M_pz)} N m, required; None for a component that stays elastic |
+| `squash_load` | {member: N_p} N, for the axial share (optional) |
+| `max_events` | events after which the run stops (default 4 × the number of hinge components: one torsion component per member, two per bending capacity) |
+| `stations` | points along each member where the span check reads (default 11) |
+
+`plastic_moments(section, *, yield_stress)` returns `((T_p, M_py, M_pz), N_p)` for a section from
+`rectangle_section`, `circle_section`, `tube_section` or `i_section`: M_p = σ_y Z with the plastic modulus Z, T_p
+from the sand heap with τ_y = σ_y/√3 (von Mises), and N_p = σ_y A.
+
+| section | Z_y, Z_z | T_p |
+|---|---|---|
+| rectangle b (ŷ) × h (ẑ) | b h²/4, h b²/4 | τ_y s²(3l − s)/6, s the smaller and l the larger side |
+| circle r | 4r³/3 | 2π r³ τ_y/3 |
+| tube r_o, r_i | 4(r_o³ − r_i³)/3 | 2π(r_o³ − r_i³) τ_y/3 |
+| I section | the three rectangles' plastic moduli | the sum of the three rectangles' sand heaps: an approximation, as the I section's J is |
+
+A section from `general_section` has no shape: give its capacities directly.
+
+`FramePlasticResult` fields, for E events, N nodes and M members:
+
+| field | meaning |
+|---|---|
+| `load_factor` | λ_c (NaN in an error's partial result) |
+| `events` | tuple of `FramePlasticEvent`: `load_factor`, `member`, `end` ("start" or "end"; a torsion hinge is at the start), `component` ("rx", "ry", "rz"), `sign` of its section moment, `kind` "hinge" or "unloading" |
+| `displacement`, `rotation` | (E, N, 3) m and rad, global axes, at each event |
+| `normal_force` | (E, M, 2) N at the (start, end) |
+| `torsional_moment`, `bending_moment` | (E, M) and (E, M, 2, 2) N m: the section values at the member ends, (start, end) × (My, Mz) |
+| `plastic_rotation` | (E, M, 2, 3) rad, (start, end) × (rx, ry, rz): the jump of the rotation along +x̂ across each hinge (start: member − node; end: node − member), so moment × plastic rotation ≥ 0 |
+| `mechanism` | `FramePlasticMode`: `displacement` (N, 3) m, `rotation` (N, 3) rad and `plastic_rotation` (M, 2, 3) rad of the mechanism, scaled to a largest plastic rotation of 1 rad, the loads doing positive work; the members move rigidly |
+| `largest_normal_force` | (M,) N, the largest \|N\| of each member over the events |
+| `axial_share`, `axial_share_not_checked` | (M,) \|N\|/N_p at the last event (NaN without a squash load), and the members that carry axial force without one |
+| `interaction_measure` | (M, 2) (T/T_p)² + (\|M_y\|/M_py + \|M_z\|/M_pz)² at each end at the last event |
+| `stop_reason` | "mechanism", "inexact_mechanism" (see the end of the run above), or why a partial result stopped: "squash_load", "max_events", "no_mechanism" |
+| `warnings` | the messages issued |
+
+`summary()` gives a few lines: λ_c, the events, the largest interaction measure and axial share, and the members
+whose axial share was not checked.
+
+### What per-component yield leaves out
+
+- **Combined bending and torsion.** Per-component yield lets each component reach its capacity whatever the others
+  do, so it overestimates a section under combined actions. On the L-shaped cantilever (legs a = b, equal
+  capacities, a load normal to its plane), the clamp carries M = T = P a: per component λ_c = M_p/a, while the
+  circular rule (T/T_p)² + (M/M_p)² ≤ 1 gives M_p/(a√2), so per component is 1.41 times higher.
+- **The interaction warning.** At λ_c the run computes (T/T_p)² + (|M_y|/M_py + |M_z|/M_pz)² at every end, absent
+  capacities left out, and warns `FramePlasticInteractionWarning` naming the end with the largest value when it
+  exceeds 1.05: the collapse load may then be too high. At or below 1 a solid section is proven within yield (the
+  yield surface is convex, and t times the sand heap plus bending at σ_y √(1 − t²) satisfies von Mises); a sum of
+  squares would not be safe (a square section yields fully under equal M_y and M_z at m_y = m_z = 2/3, where the
+  sum of squares is 0.89). The L cantilever with a = b gives 2. For the I section T_p is itself approximate.
+- **Axial force.** The axial force reduces the plastic moments, which per-component yield leaves out. For a
+  rectangle at N/N_p = 0.5 the interaction capacity is M_p (1 − (N/N_p)²) = 0.75 M_p, so the per-component capacity
+  M_p is 1/(1 − 0.5²) = 1.33 times it. With `squash_load`, a member whose |N|/N_p exceeds 0.15 at λ_c warns
+  `FramePlasticInteractionWarning` (design rules start to reduce M_p there: AISC's M_pc = 1.18 (1 − P/P_y) M_p ≤ M_p;
+  Chen and Sohal 1995), saying the collapse load is too high. A member that carries axial force without a squash
+  load is listed in `axial_share_not_checked` and in the summary, without a warning. A frame with columns near
+  their squash load is outside the method's range.
+
+### Warnings, refusals and limits
+
+- **`FramePlasticSpanWarning`.** After each event the stations of every member with capacities are read; when an
+  interior station exceeds a capacity by more than 1e-9, the run warns, naming the member, the component and the
+  largest ratio. A hinge then belongs inside the member, so the collapse load is an upper bound of the subdivided
+  frame's: subdivide the member. Nodal loads never warn (the moments are linear along a member); a distributed load
+  does unless its span hinge falls on a node.
+- **Refused before the run** (`ValueError`): no `plastic_moment`, or one that gives no capacity; a capacity on a
+  truss bar; a capacity on a component the member releases (`released`), named; a capacity that is not finite and
+  positive; a frame that is a mechanism, with `solve_frame_3d`'s words.
+- **Stopped during the run** (`FramePlasticError`, whose `partial` holds the events so far, `load_factor` NaN and
+  `mechanism` None): no component's moment grows under the loads; no event within λ ≤ 1e6 × the first-yield λ (no
+  mechanism forms); `max_events` reached (a run that cycles); a member reaching its squash load (|N|/N_p = 1: the
+  run stops there and says at which λ, with no collapse load). The message and a warning in `partial` give the
+  equilibrium residual of the last state; above 1e-8 of the loads they say its λ is not a load the frame was shown
+  to carry.
+- **Not in this version:** second order (P-Δ with hinges), interaction surfaces, strain hardening, local buckling,
+  cyclic loads and shakedown, hinges inside members, prescribed displacements, springs, temperature loads and point
+  moments inside members.
+
+### Validation of plastic hinges
+
+Registered before implementation, with an amendment and its review. Linux x86_64, Python 3.12, one thread, OpenBLAS
+Haswell and SkylakeX (the larger value shown). `tests/galerkin/test_frame3d_plastic.py` and
+`tests/galerkin/test_frame3d_plastic_lp.py`. The limit-analysis LP of the tests is built from the member geometry
+alone (the static theorem: equilibrium of the basic forces N, T, M_y and M_z at both ends, and every component
+within its capacity), solved by HiGHS with feasibility tolerances 1e-10, then polished by solving its active set as
+a linear system.
+
+| check | case | result |
+|---|---|---|
+| P1 | clamped beam (8 M_p/L) and propped cantilever (6 M_p/L) under a central load; Neal's portal at three load ratios (beam, sway and combined mechanism); two crossing clamped beams (8 M_p1/L₁ + 8 M_p2/L₂); the L-shaped space cantilever with clamp bending, torsion and corner bending governing in turn | ≤ 2.3e-13 (gate 1e-9) |
+| P1 | the propped cantilever's deflection under the load at collapse, 0.0625 M_p L²/(EI), shear made negligible (κ = 1e6, I/A = 5e-5 m²) | 1.9e-10 (gate 1e-9) |
+| P2 | clamped beam under uniform q, 16 M_p/L², n = 2 to 32 elements | ≤ 9.4e-15 (gate 1e-9) |
+| P2 | propped cantilever under uniform q against 2(L + x)M_p/(x L (L − x)) at its best node (x from the propped end), n = 2 to 32; and against 11.657 M_p/L² | ≤ 1.6e-14 (gate 1e-9); 2.6e-4 at n = 32 (gate 0.5 %) |
+| P3 | 40 held-out frames (15 planar portals of 1–3 bays and 1–4 storeys, 15 space frames with turned columns and random T_p, M_py, M_pz, 10 grillages of 3 × 3 to 4 × 4 beams) and 10 with ties (6 symmetric with equal capacities, 3 pitched portals, a braced bay), each solved once per kernel, against the LP | ≤ 3.9e-11 on these 50 frames (gate 1e-8) |
+| P3, post hoc | random space frames, before the kinematic check of the mode: a review's 415 (its own LP) and 200 development frames; after it: the 200, the 500 development portals and grids, and the 50 frames above again | before: 10 of the 415 low by 1e-5 to 1.2e-4, 2 of the 200 low by 1.4e-4 and 3.1e-4; after: ≤ 6.6e-10, ≤ 4.1e-11 and ≤ 3.9e-11 (both kernels), no run left with a lower bound |
+| P3, post hoc, second step | with the kinematic check's first limits (1e-8 below λ; the cycle rule keeping a hinge only for a product above −1e-9 of the largest): a review's 1,422 random space frames (its own LP), and 1,000 development space frames of a new seed; then with 1e-7 and no limit on the cycle rule | first limits: 6 of the 1,422 fail, 3 ending far too low as mechanisms (0.540, 0.840 and 0.972 of the LP; mode gaps −1.15e-8 and −1.12e-8) and 3 cycling to `max_events` on large products; 6 of the 1,000 (5 cycling, one 2.4e-8 low). After: the review's four failing frames within 5.1e-10 against this LP, both kernels (tests); the review's monkeypatch of the same constants: all 1,440 frames of its twelve seeds within 3.6e-7 (the next 2.7e-8); the 1,000: 999 within 6.8e-9, the other 2.4e-8 low (1.9e-8 on SkylakeX: its mode's own kinematic load is 2.7e-8 below the LP, the conditioning of a nearly singular structure), no stop and no warning; the 200, the 500 and the 50 above unchanged |
+| P3, post hoc, third step | an independent check's 2,011 random space frames (its own LP, new seeds); then with the bending check of the mode (rejected above q = 1e-12) and the undo of a regular step that leaves equilibrium by more than 1e-6: its six failing frames, and 2,000 development space frames (seeds 20261229 and 20261230), both kernels | before: 4 of the 2,011 ended 2.3e-6 to 4.9e-5 low with no warning (near mechanisms, q about 1e-9; true mechanisms 1.4e-16 to 4.4e-14), and one stopped at `max_events` with a partial load factor 8.6 % above the LP. After: the four within 2e-12 to 4.5e-8 above the LP; that stop and one more frame end as "inexact_mechanism" within 5e-7 of the LP (tests). The 2,000: no ending more than 2.4e-8 below the LP, the largest above 5.0e-8; one frame (dev space 592 of 20261230, 60 members) stops at `max_events`, its message giving the state's residual (3.7e-7 of the loads, λ 5e-7 above the LP); the 500 and the 50 above unchanged |
+| P4 | those frames: the loads' work on the mechanism against Σ capacity × \|plastic rotation\|, and the sign of every active hinge's moment × plastic rotation | ≤ 1.5e-11 (gate 1e-8); smallest product −7.5e-13 of the largest (gate −1e-12) |
+| P5 | those frames at λ_c: every component within its capacity, every active hinge at it | exceeded by 1.3e-13 at most (gate 1e-9) |
+| P6 | the first event against the smallest capacity/\|moment\| of `solve_frame_3d` under the loads, three frames | ≤ 1.1e-15 (gate 1e-12) |
+| P7 | an unloading whose collapse load equals the LP's: 500 development frames searched | 326 and 331 of them (Haswell, SkylakeX); one is a test; 17 of the 50 held-out frames unload, and all meet the LP |
+| P8 | the span warning: the propped cantilever under uniform q warns at every n; its ratio falls with n | warns at every n; ratio 1.04, 1.04125, 1.00925, 1.0031, 1.00036 for n = 2, 4, 8, 16, 32: **registered, not met** from 2 to 4. Both n put the span hinge at the node L/2 (the best node at both), so the moment diagram at collapse is the same and the stations of n = 4 sample nearer its peak |
+| P8 | no warning: the clamped beam at even n, P1's cases, the 50 frames with nodal loads | none |
+| P9 | `solve_frame_3d` unchanged: the frame tests, and every static solve's results in them | 312 passed; all 359 solves bitwise equal to the previous engine's, both kernels |
+| P11 | the 50 frames at λ_c: the virtual work of the nodal displacements against the members' elastic deformation work and the plastic rotations times the virtual end moments, for the loads and three random virtual load sets | ≤ 3.2e-12 (gate 1e-8) |
+| P12 | `plastic_moments`: Z by ∫\|z\| dA on fine strips, T_p by the sand heap's volume on a grid, N_p = σ_y A; the rectangle with b > h too | ≤ 7.2e-7 (gate 1e-6); closed forms ≤ 2e-16 (gate 1e-12) |
+| P13 | the L cantilever with a = b warns, measure 2; an axial share of 0.2 warns and 0.1 does not | as stated; the interaction warning fires on 28 of the 50 frames (every space frame and grillage) |
+| fault | the sign check before collapse left out: the first of the 500 development frames that then misses the LP | 1.42e-3 too low; 33 of the 500 miss |
+
+Found on development frames and changed before the held-out run: `_factor`'s pivot test alone passed an exactly
+singular released portal (13 % too high a collapse load), so the singularity test has the eigenvalue estimate; and
+a grid cycled between an unloading and its re-yield at one λ, so the rule for an active set met again was added.
+Changed after it (post hoc, from the review above): that eigenvalue estimate also took nearly singular space frames
+for mechanisms, too low by up to 3.1e-4, so a mode must pass the kinematic check. Its first limits (1e-8 below λ,
+and a limit of −1e-9 on the cycle rule's products) were too tight on a second review's frames and were set to 1e-7
+and no limit; `max_events` became a stop in every case, and the ending without a mechanism became
+"inexact_mechanism". On a third check's frames a mode passed every check while still bending its members: without
+the bending check a result could be low by up to 5e-5 with no warning (4 of 2,011 random space frames). With it,
+and with the undo of a regular step that leaves equilibrium, no frame met so far ends more than 2.4e-8 low
+without a warning.
+
+Not covered by a gate: distributed loads other than the two uniform ones, the squash-load stop and the axial
+warning beyond one column frame (no held-out frame has squash loads), the free-motion branch on its own, and frames
+above 3000 free unknowns at a singular step.
+
 ## Validation
 
 Registered before implementation, in the beams/frames pre-registration and its amendment 1. Linux x86_64,
@@ -730,8 +962,8 @@ Not covered:
 - unsymmetric and non-principal sections, and shear-centre offsets;
 - tapered or curved members, and rigid end offsets;
 - point masses and Winkler foundations; springs in skewed axes; tension-only or gap springs;
-- material nonlinearity and transient dynamics (large displacements: see
-  [Geometrically nonlinear statics](#geometrically-nonlinear-statics));
+- material nonlinearity other than first-order plastic hinges at member ends ([Plastic hinges](#plastic-hinges)),
+  and transient dynamics (large displacements: see [Geometrically nonlinear statics](#geometrically-nonlinear-statics));
 - shear stresses;
 - Studio (the [frame documents](../simcase/frame3d.md) run without it).
 

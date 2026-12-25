@@ -545,7 +545,7 @@ workflow does not call `apt-get` itself.
 **The fast tier of pull requests.** On a pull request the source tests run in thirty-six parts, on the
 runners the installed parts leave free, and with `--fast`, which leaves out the tests listed in `tools/shards/slow_tests.json`: those whose mean time over three main
 runs, or whose time in a run of the fast tier itself, was 30 seconds or longer, and the tests that share a
-slow solve with them (432 of about 32,000 tests). Nothing is
+slow solve with them (434 of about 32,000 tests). Nothing is
 skipped for good: the main push run after landing runs every test of the suite, the installed parts on Linux (without these tests),
 the installed-package checks on Linux, macOS and Windows and the `main-only` jobs. A test that is not in the list runs, so a new test always does. So does every
 test of a test file that the pull request changes (`--changed-files=PATH`); a change to package code alone,
@@ -635,6 +635,12 @@ those tests, then read it and commit it:
 python tools/shards/refresh_from_runs.py <run id> --piece <topic>
 ```
 
+A time guessed before the first run hides slow tests: 38,000 seconds of a new solver's tests once ran on every pull
+request because its piece gave the files' times and named no test. The repository's rules therefore fail
+for a file to which a piece gives more than 30 seconds while none of its tests is listed. The command above settles it from
+the run: it lists the slow tests, or records the longest one under `longest_test`, beside `seconds`, when all
+are short (below 45 seconds).
+
 Without `--piece` the script moves all pieces into the tables and writes there. That is maintenance, in a commit of its
 own on the newest `main`, whose message says which runs the numbers came from.
 
@@ -669,7 +675,7 @@ give its time in `tests` and the reason in `listed_below_the_limit` of the piece
 It adds tests of 45 seconds or more (half again the limit, since one run may have used slow runners), and
 tests that share a solve as one group only when it takes 300 seconds or more. Until then a new test runs on
 every pull request, however slow it is; a part that ran such a test names it in the run's summary, with the
-command to run after that run ends. This does not fail the check. The pull request that brings the test is told too: list it
+command to run after that run ends. This fails the check only when such tests of one file take ten minutes or more together. The pull request that brings the test is told too: list it
 before merging, or every other pull request runs it from then on.
 
 On 2026-12-04 the weights were extended with all 18 source and 18 installed parts from each
@@ -756,7 +762,8 @@ fails the run. It is verified on Linux only. The source suite runs in
 `linux-py312-tests`.
 
 In CI the job runs as sixteen parts, `installed-tests (1/16)` to `(16/16)`, with
-`--shard K/16 --without-slow-tests`. Each part builds and installs its own wheels (about 2 minutes)
+`--shard K/16 --without-slow-tests`. Each part builds and installs its own wheels (meshloom's, a minute of compiling, from the Actions cache while its files
+and the build tools stay the same)
 and passes pytest the test files `tools/shards/openphysics_shard.py` assigns to
 it from every copied test file, by the same table as the source tests; the
 result check then requires results from each of those files. The parts

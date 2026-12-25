@@ -143,12 +143,12 @@ def test_v18_c10_refines_to_the_end(name, k, record_property):
 def exactly_within(m, rho, bound):
     """Indices of the tetrahedra whose radius-edge ratio exceeds ``bound``, decided exactly
     on the output doubles for those whose ratio in doubles exceeds 0.95 bound."""
-    b2 = Fraction(bound) ** 2
+    b2, (_, nodes) = Fraction(bound) ** 2, A.integers(m["nodes"])          # the ratio has no unit
     over = []
     for t in np.flatnonzero(rho > 0.95 * bound):
-        p = [[Fraction(float(c)) for c in m["nodes"][v]] for v in m["tetrahedra"][t]]
+        p = [nodes[v] for v in m["tetrahedra"][t]]
         a = [[p[i][j] - p[0][j] for j in range(3)] for i in (1, 2, 3)]
-        r = [sum(x * x for x in row) / 2 for row in a]  # circumcentre o - p0 solves a (o - p0) = r
+        r = [sum(x * x for x in row) for row in a]  # circumcentre o - p0 solves a (o - p0) = r / 2
 
         def det(m3):
             return (m3[0][0] * (m3[1][1] * m3[2][2] - m3[1][2] * m3[2][1])
@@ -156,10 +156,10 @@ def exactly_within(m, rho, bound):
                     + m3[0][2] * (m3[1][0] * m3[2][1] - m3[1][1] * m3[2][0]))
 
         d = det(a)
-        o = [det([[r[i] if j == c else a[i][j] for j in range(3)] for i in range(3)]) / d for c in range(3)]
-        r2 = sum(x * x for x in o)
+        o = [det([[r[i] if j == c else a[i][j] for j in range(3)] for i in range(3)]) for c in range(3)]
+        r2 = sum(x * x for x in o)  # times (2 d)^2
         l2 = min(sum((p[i][j] - p[k][j]) ** 2 for j in range(3)) for i in range(4) for k in range(i + 1, 4))
-        if r2 > b2 * l2:
+        if r2 > b2 * l2 * 4 * d * d:
             over.append(int(t))
     return over
 

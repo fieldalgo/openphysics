@@ -64,6 +64,7 @@
 | 2D 정상 공액 열전달, 깊이 1 m당: P1·P2 삼각형 위에서 고체와 유체 영역을 함께 지나는 열의 대류–확산, 주어진 속도(유체 부분 메시의 Navier–Stokes·Stokes 결과, 배열 또는 호출 가능 객체), SUPG 또는 순수 Galerkin 형식, 엔탈피 유량과 열률 항등식 | `galerkin.conjugate_heat.solve_conjugate_heat` | [계약과 검증](conjugate_heat.md) | — |
 | 2D 다공성 매질의 다르시 유동, 깊이 1 m당: P1·P2 삼각형 위의 정상·과도(BE, BDF2) 간극수압, 영역별 비등방 투수율, 중력, 태그별 유량과 유체 수지 | `galerkin.porous_flow.solve_darcy`, `solve_transient_darcy` | [계약과 검증](porous_flow.md) | — |
 | 2D 변포화 유동(Richards 방정식), 깊이 1 m당: P1 삼각형 위의 과도(후진 오일러, 혼합형)·정상 압력 수두, 영역별 van Genuchten–Mualem·Gardner 토양, 지정 수두, 유속, 자유 배수, 침출면, 질량 수지 | `galerkin.richards.solve_richards`, `solve_steady_richards` | [계약과 검증](richards.md) | — |
+| 3D 변포화 유동(Richards 방정식), 총량: P1 사면체 위의 과도·정상 압력 수두, 2D 엔진의 토양·경계 조건·규칙; 대기 경계와 수위는 아직 없음 | `galerkin.richards3d.solve_richards_3d`, `solve_steady_richards_3d` | [계약과 검증](richards3d.md) | — |
 | Reynolds 방정식의 얇은 막: 질량을 보존하는(JFO) 또는 Swift–Stieber 공동 조건의 액체 베어링, 정상과 과도; 미끄럼이 있는 기체 막; 조화 압착막(MEMS 판의 강성과 감쇠); 얇은 막 가정이 깨질 때의 경고 | `galerkin.thin_film.solve_liquid_film`, `solve_transient_liquid_film`, `solve_gas_film`, `solve_squeeze_film` | [계약과 검증](thin_film.md) | — |
 | 선접촉의 탄성유체윤활, 깊이 1 m당: 정한 하중에서 두 탄성 원통 사이의 막, 스파이크가 있는 압력, 출구, 마찰; Barus·Roelands 점성, Dowson–Higginson 밀도; 정상, 등온, 매끄러운 표면 | `galerkin.elastohydrodynamic.solve_line_contact` | [계약과 검증](elastohydrodynamic.md) | — |
 | 열을 함께 푸는 선접촉의 탄성유체윤활, 깊이 1 m당: 전단과 압축이 만드는 기름막과 두 벽의 온도, 점성·막·마찰에 주는 영향; 정상, 뉴턴 유체, 매끄러운 표면 | `galerkin.elastohydrodynamic.solve_thermal_line_contact` | [계약과 검증](thermal_elastohydrodynamic.md) | — |
@@ -130,6 +131,7 @@
 | 셀마다 8 또는 27절점인 육면체 메시: 정상 열, 등방성 선형 탄성, 열응력, 고유진동수, 굽힘과 거의 비압축 재료 포함 | `galerkin.hexahedra.solve_elasticity_hex_3d`, `solve_steady_heat_hex_3d`, `solve_thermoelasticity_hex_3d`, `solve_structural_modes_hex_3d` | [메시 형식, 요소, 검증](hexahedra.md) | — |
 | 3D 고체의 2차 사면체 | `QuadraticMesh3D.from_mesh` | [변위·접합면 모멘트](quadratic_elasticity3d.md) | [히터 가열과 냉각](../../../../../../examples/galerkin/elastic_interface_heater_3d.py) |
 | 3D 고체 내부의 임의 평면 단면 | `section_resultant` | [축력·전단·굽힘·비틀림](solid_section3d.md) | [히터의 자유물체 하중](../../../../../../examples/galerkin/elastic_interface_heater_3d.py) |
+| 가늘거나 얇은 3D 고체의 굽힘에 사면체가 모자라거나 너무 긴지 | `galerkin.slender_solid3d.slender_solids` | [규칙, 측정, 놓치는 것](slender_solid3d.md) | |
 | 3D 구조 고유진동 | `galerkin.structural_modes3d.solve_structural_modes_3d` | [계약과 외팔보 검증](structural_modes3d.md) | |
 | 3D Craig–Bampton 부분구조법: 부품을 인터페이스와 몇 개의 모드로 줄여 배치하고 잇기, 강체 운동과 힌지 포함 | `galerkin.substructuring3d.reduce_substructure_3d`, `solve_assembled_modes_3d` | [계약, 검증, 한계](substructuring3d.md) | |
 | 3D 순환 대칭: 한 조각으로 푸는 바퀴의 정적 해, 모드, 정상 열전도 | `galerkin.cyclic_symmetry3d.solve_cyclic_elasticity_3d`, `solve_cyclic_modes_3d`, `solve_cyclic_steady_heat_3d` | [사용법과 한계](cyclic_symmetry3d.md) | |
@@ -137,7 +139,9 @@
 | 3D 구조물을 힘과 움직임에 이름이 있는 상태 공간 모델로, 부품 결합 | `galerkin.structural_state_space3d.reduce_structure_3d`, `join_state_space` | [사용법, 검증, 한계](structural_state_space3d.md) | — |
 | 상태 공간 모델을 NumPy·MATLAB 파일과 FMI 3.0 또는 2.0 FMU로 | `galerkin.state_space_export.save_state_space`, `load_state_space`, `export_fmu` | [사용법, 검증, 한계](state_space_export.md) | — |
 | 정적 하중을 받는 3D 고유진동수 | `galerkin.prestressed_modes3d.solve_prestressed_modes_3d` | [사용법과 검증](prestressed_modes3d.md) | |
+| 정적 하중을 받는 3D 조화 응답 | `galerkin.prestressed_harmonic3d.solve_prestressed_harmonic_3d` | [사용법과 검증](prestressed_harmonic3d.md) | |
 | 회전하는 3D 고체: 모드, 캠벨 선도, 임계 속도(회전 좌표계) | `galerkin.rotating_modes3d.solve_rotating_modes_3d`, `campbell_diagram_3d`, `critical_speeds_3d` | [사용법과 검증](rotating_modes3d.md) | |
+| 3D 고체의 볼트 예하중, 강체 연결(RBE2)과 하중 분배(RBE3), 점 스프링, 점질량 | `galerkin.structural_connections3d.solve_connected_elasticity_3d`, `solve_connected_modes_3d` | [계약, 검증, 한계](structural_connections3d.md) | [볼트 이음](../../../../../../examples/galerkin/bolted_joint_3d.py) |
 | 3D 구조 강제진동 | `galerkin.structural_harmonic3d.solve_structural_harmonic_3d` | [사용법과 검증](structural_harmonic3d.md) | |
 | 이미 구한 2D·축대칭 자기장의 철손(후처리): 정현파는 Steinmetz, 주기 파형은 작은 루프를 나누는 iGSE, 히스테리시스·고전·초과로 나누는 Bertotti 분리, 영역 합계. 장에 되먹임 없음 | `galerkin.core_loss.sinusoidal_core_loss`, `waveform_core_loss`, `core_loss_total`, `SteinmetzLoss`, `BertottiLoss` | [계약·검증·한계](core_loss.md) | — |
 | 응력·소성 변형률 이력의 피로 수명(후처리): rainflow 세기(ASTM E1049 3점), Basquin S–N 또는 Coffin–Manson 저주기 손상과 Miner 합, Goodman·Gerber·SWT 평균 응력 보정, 응력 텐서의 부호 있는 스칼라 축약 | `galerkin.fatigue.rainflow_count`, `basquin_damage`, `coffin_manson_damage`, `equivalent_stress` | [계약, 검증, 한계](fatigue.md) | — |
@@ -158,6 +162,7 @@
 | 평면 P1 탄성체끼리(비일치 메시) 또는 탄성체와 강체 꺾은선의 소변형 접촉, 마찰 없음 또는 하중 단계에 걸친 Coulomb 마찰, 대미끄러짐(현재 형상에서 짝짓기, 마찰 없음 또는 Coulomb 마찰): mortar 승수, 능동 집합 / 반평활 Newton | `galerkin.contact2d.solve_frictionless_contact_2d`, `solve_frictional_contact_2d`, `solve_large_sliding_contact_2d`, `solve_large_sliding_frictional_contact_2d` | [계약, 검증, 한계](contact2d.md) | — |
 | 평면 P1 계면의 준정적 박리: 두께 0 응집 요소, 비가역 손상의 쌍선형 혼합 모드 법칙, 하중점 또는 간접 변위 제어와 소산 제어 대체 경로 | `galerkin.cohesive_zone2d.solve_cohesive_zone_2d`, `split_mesh_at_interface` | [계약, 검증, 한계](cohesive_zone2d.md) | — |
 | 균열 경로를 미리 정하지 않는 평면 P1 물체의 준정적 취성 파괴: 상장(AT1, AT2) 손상, 체적–편차 또는 스펙트럼 인장–압축 분리, 경계 제약 비가역, 하중 계수를 따른 교대 최소화, 에너지 출력 | `galerkin.phase_field_fracture2d.solve_phase_field_fracture_2d` | [계약, 검증, 한계](phase_field_fracture2d.md) | — |
+| 균열 경로를 미리 정하지 않는 3D P1 사면체 물체의 준정적 취성 파괴: 평면 상장 방법의 3D판(AT1, AT2; 체적–편차 또는 3×3 스펙트럼 분리), SuperLU 또는 AMG-CG 변위 풀이; 한 스레드에서 현실적인 크기는 약 5만 사면체 | `galerkin.phase_field_fracture3d.solve_phase_field_fracture_3d` | [계약, 검증, 한계](phase_field_fracture3d.md) | — |
 | 10절점 사면체로 된 3D 물체가 맞닿은 계면을 따라 준정적으로 박리: 같은 혼합 모드 법칙과 하중 제어 | `galerkin.cohesive_zone3d.solve_cohesive_zone_3d` | [계약, 검증, 한계](cohesive_zone3d.md) | — |
 | P1 사면체 탄성체끼리(비일치 메시) 또는 탄성체와 강체 삼각형 면의 소변형 접촉, 마찰 없음 또는 하중 단계에 걸친 Coulomb 마찰, 대미끄러짐(현재 형상에서 짝짓기, 정확한 선형화, 마찰 없음 또는 Coulomb 마찰): mortar 승수, 능동 집합 / 반평활 Newton, 직접 또는 AMG 풀이 | `galerkin.contact3d.solve_frictionless_contact_3d`, `solve_frictional_contact_3d`, `solve_large_sliding_contact_3d`, `solve_large_sliding_frictional_contact_3d` | [계약, 검증, 한계](contact3d.md) | — |
 | 중립면 삼각형 메시 위 전단 잠김 없는 Reissner–Mindlin 판 굽힘: clamped, hard·soft 단순지지, 압력과 집중하중 | `galerkin.mindlin_plate.solve_mindlin_plate` | [계약, 검증, 한계](mindlin_plate.md) | — |
@@ -247,6 +252,7 @@ src/galerkin/
   response_spectrum3d.py # Design spectra, SRSS and CQC combination, and the 3D response spectrum solve
   core_loss.py    # Magnetic core loss of computed fields (Steinmetz, iGSE, Bertotti), post-processing
   substructuring3d.py # Craig-Bampton reduction of 3D parts and the modes of their assembly
+  structural_connections3d.py # Bolt preload, rigid and distributing links, point springs of 3D solids
   fatigue.py      # Rainflow counting and Miner damage (Basquin, Coffin-Manson, mean stress corrections) of load histories
   fracture3d.py   # J, K_I, K_II, K_III along a planar 3D crack front (domain and interaction integrals)
   crack_growth.py # Paris-law crack growth life from a K table and a load history
@@ -577,7 +583,8 @@ Gmsh는 GPL-2.0-or-later의 별도 프로그램입니다. 이 엔진에 배포�
 
 [2D 다르시 유동: 정상과 과도, 비등방, 중력, 검증](porous_flow.md).
 
-[2D 변포화 유동(Richards 방정식): 토양, 침출면, 질량 수지, 검증](richards.md).
+[2D 변포화 유동(Richards 방정식): 토양, 침출면, 질량 수지, 검증](richards.md);
+[3D 변포화 유동(Richards 방정식): 사면체, 총량, 검증](richards3d.md).
 [얇은 막 유동: 공동이 있는 베어링, 미끄럼이 있는 기체 막, 압착막, 검증](thin_film.md).
 [탄성유체윤활: 선접촉, 검증](elastohydrodynamic.md),
 [열을 함께 푸는 선접촉, 검증](thermal_elastohydrodynamic.md),

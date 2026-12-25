@@ -54,12 +54,13 @@ def test_fixed_guard_ground_multipoles_match_multiprecision():
 
 
 def test_finite_polygon_fixed_guard_against_independent_fourier_circles(record_property):
+    # 10 divisions of each of the 63 edges, the fewest taken; the four at either end are one panel, so 4 panels an edge: the largest error is 0.63 %, that of the polygons for the circles
     vertices,width,height=21,256.,128.;angle=(np.arange(vertices)+.5)*2*np.pi/vertices
     polygons=[np.column_stack((c[0]+width/2+r/np.cos(np.pi/vertices)*np.cos(angle),c[1]+r/np.cos(np.pi/vertices)*np.sin(angle))) for c,r in zip(CENTERS,RADII)]
-    result=solve(polygons,signals=(0,2),width=width,height=height,panels_per_edge=14,ground_modes=4096)
+    result=solve(polygons,signals=(0,2),width=width,height=height,panels_per_edge=10,ground_modes=4096)
     actual=dict(capacitance=result.whole.capacitance_per_permittivity,whole=result.whole.current_gram[:3],ground=result.whole.current_gram[3:].sum(axis=0))
     expected=guard_reference();errors={key:relative(value,expected[key]) for key,value in actual.items()}
-    assert result.whole.panel_count==504 and max(errors.values())<=.01
+    assert result.whole.panel_count==252 and max(errors.values())<=.01
     assert max(getattr(result.whole,key) for key in ['reciprocity_error','residual_error','current_error','matrix_refinement_error','ground_refinement_error'])<=1e-10
     assert np.max(abs(result.whole.current_integrals[1]))>1e-6
     record_property('harmonic_guard_circle_comparison',json.dumps(dict(errors=errors,values={k:v.tolist() for k,v in actual.items()}),sort_keys=True))

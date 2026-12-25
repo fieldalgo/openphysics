@@ -52,12 +52,22 @@ def example():
     return json.loads(EXAMPLE.read_text(encoding="utf-8"))
 
 
-def gate_document():
-    """The registered S4 document (l/a = 0.2): the example at l = 0.06 mm with the mesh graded to 0.012 mm (l/5)
-    along the crack line and 0.1 mm elsewhere, loaded at 0.4, 0.8 and 1.6 (about 10 s; its far field warns
-    W-RESOLUTION). The shipped example uses l = 0.1 mm on a mesh below l/2 everywhere and seven load factors past
-    the peak, without a warning, in minutes; the tests that need a run and not the shipped document use this one."""
+def full_plate():
+    """The example on the 1 x 2 mm plate it had before 2026-12-24 (top pulled 5 um at factor 1): the registered
+    documents and the refusals placed in its upper half keep this body."""
     data = example()
+    data["geometry"]["components"]["plate"]["domain"] = {"xmin": 0, "xmax": 1, "ymin": -1, "ymax": 1}
+    entry(data)["prescribed_displacement"]["top"]["y"] = "5 um"
+    return data
+
+
+def gate_document():
+    """The registered S4 document (l/a = 0.2): the example's crack in a 1 x 2 mm plate pulled 5 um at factor 1
+    (``full_plate``), at l = 0.06 mm with the mesh graded to 0.012 mm (l/5) along the crack line and 0.1 mm
+    elsewhere, loaded at 0.4, 0.8 and 1.6 (about 10 s; its far field warns W-RESOLUTION). The shipped example is a
+    1 x 1 mm plate with l = 0.1 mm on a mesh below l/2 everywhere and ten load factors past the peak, without a
+    warning, in about 35 s; the tests that need a run and not the shipped document use this one."""
+    data = full_plate()
     entry(data)["length_scale"] = "0.06 mm"
     entry(data)["load_factors"] = {"values": [0.4, 0.8, 1.6]}
     data["mesh"] = {"element_size": "0.1 mm",
@@ -124,11 +134,11 @@ def independent_hold(mesh, a, b, inner_b=True):
     return np.flatnonzero(distance <= r * (1 + 1e-12)), crossed
 
 
-#: the shipped example's load factors: past the peak (about 1.4) to a broken ligament
-FACTORS = [0.4, 0.8, 1.2, 1.3, 1.4, 1.5, 1.6]
+#: the shipped example's load factors: past the peak (at 2.0) to a broken ligament
+FACTORS = [0.4, 0.8, 1.2, 1.6, 1.8, 2.0, 2.1, 2.2, 2.3, 2.4]
 
 
-def engine_on(mesh, held, *, top=5e-6, factors=tuple(FACTORS), model="AT2", split="volumetric-deviatoric",
+def engine_on(mesh, held, *, top=2.5e-6, factors=tuple(FACTORS), model="AT2", split="volumetric-deviatoric",
               **extra):
     bottom = np.asarray(mesh.boundary["bottom"])
     prescribed = {(int(n), c): 0.0 for n in bottom for c in (0, 1)}
@@ -173,37 +183,33 @@ def test_s1_the_shipped_example_runs_without_a_warning(shipped_run):
 
 
 @pytest.mark.slow
-def test_s1_the_example_equals_the_engine_called_with_the_tests_own_arguments(shipped):
-    mesh = shipped.mesh
-    held, crossed = independent_hold(mesh, np.array([0.0, 0.0]), np.array([0.3 * MM, 0.0]))
+def test_s1_the_example_equals_the_engine_called_on_the_saved_mesh_with_the_tests_own_arguments(shipped, tmp_path):
+    """One engine solve is compared with the run and with its saved arrays: the saved mesh is the run's bit for bit."""
+    shipped.save(tmp_path / "out")
+    with np.load(tmp_path / "out" / "fields.npz", allow_pickle=False) as f:
+        nodes, triangles = f["node_coordinates"], f["triangles"]
+        broken = np.flatnonzero(f["initial_damage"] == 1.0)
+        saved = {k: f[k] for k in ("displacement", "damage", "reaction_force_per_depth")}
+    boundary = {"bottom": np.flatnonzero(nodes[:, 1] == -0.5 * MM), "top": np.flatnonzero(nodes[:, 1] == 0.5 * MM)}
+    for tag, found in boundary.items():
+        assert np.array_equal(found, np.sort(shipped.mesh.boundary[tag])), tag
+    assert digest(nodes) == digest(shipped.mesh.nodes) and digest(triangles) == digest(shipped.mesh.triangles)
+    held, crossed = independent_hold(shipped.mesh, np.array([0.0, 0.0]), np.array([0.3 * MM, 0.0]))
     assert len(crossed) > 20 and len(held) > 20
-    assert np.array_equal(shipped.held_nodes(), held)
+    assert np.array_equal(shipped.held_nodes(), held) and np.array_equal(broken, held)
     args = shipped.solver_arguments
     assert args["split"] == "volumetric-deviatoric" and args["model"] == "AT2" and args["plane"] == "strain"
     assert args["length_scale"] == 0.1 * MM and args["critical_energy_release_rate"] == GC
     assert args["load_factors"] == FACTORS
-    mine = engine_on(mesh, held)
+    mine = engine_on(Mesh(nodes, triangles, boundary), broken)
     for key in ARRAYS:
         assert digest(getattr(mine, key)) == digest(getattr(shipped.solid, key)), key
-    # the example runs its crack across the plate: the last step leaves a broken ligament
-    assert shipped.solid.damage_history[0].max() == 1.0
-    assert abs(shipped.reaction_by_boundary()["top"][-1, 1]) < 0.05 * abs(shipped.reaction_by_boundary()["top"][1, 1])
-
-
-@pytest.mark.slow
-def test_s1_the_saved_mesh_read_back_gives_the_same_arrays(shipped, tmp_path):
-    shipped.save(tmp_path / "out")
-    with np.load(tmp_path / "out" / "fields.npz", allow_pickle=False) as f:
-        nodes, triangles = f["node_coordinates"], f["triangles"]
-        held = np.flatnonzero(f["initial_damage"] == 1.0)
-        saved = {k: f[k] for k in ("displacement", "damage", "reaction_force_per_depth")}
-    boundary = {"bottom": np.flatnonzero(nodes[:, 1] == -1 * MM), "top": np.flatnonzero(nodes[:, 1] == 1 * MM)}
-    assert np.array_equal(boundary["bottom"], np.sort(shipped.mesh.boundary["bottom"]))
-    mesh = Mesh(nodes, triangles, boundary)
-    mine = engine_on(mesh, held)
     for key, theirs in (("displacement_history", "displacement"), ("damage_history", "damage"),
                         ("reaction_force_per_depth_history", "reaction_force_per_depth")):
         assert digest(getattr(mine, key)) == digest(saved[theirs]), key
+    # the example runs its crack across the plate: the last step leaves a broken ligament
+    assert shipped.solid.damage_history[0].max() == 1.0
+    assert abs(shipped.reaction_by_boundary()["top"][-1, 1]) < 0.05 * abs(shipped.reaction_by_boundary()["top"][1, 1])
 
 
 def test_s1_every_triangle_the_held_crack_crosses_is_broken_at_every_step(gate_run):
@@ -226,9 +232,9 @@ def small_plate(unit="mm"):
         p = entry(data)
         p["length_scale"] = "0.0001 m"
         p["initial_cracks"] = [{"from": ["0 m", "0 m"], "to": ["0.0003 m", "0 m"]}]
-        p["prescribed_displacement"]["top"]["y"] = "5e-06 m"
+        p["prescribed_displacement"]["top"]["y"] = "2.5e-06 m"
         data["mesh"] = {"element_size": "4.5e-05 m",
-                        "controls": [{"select": {"provenance": "path.line"}, "near": "1e-05 m", "far": "4.5e-05 m",
+                        "controls": [{"select": {"provenance": "path.line"}, "near": "2e-05 m", "far": "4.5e-05 m",
                                       "refinement_distance": "0.00025 m"}]}
     return data
 
@@ -393,7 +399,7 @@ def test_s5_a_split_in_plane_stress_and_a_second_material_are_refused():
     data = example()
     entry(data)["plane"] = "stress"
     assert codes(refused(data)) == [("E-CONTRACT", "physics.crack.split")]
-    data = example()
+    data = full_plate()
     comp = data["geometry"]["components"]["plate"]
     comp["features"].append({"name": "patch", "type": "rect", "x": 0.6, "y": 0.5, "w": 0.2, "h": 0.2,
                              "material": "glass"})
@@ -421,7 +427,7 @@ def test_s5_too_many_cracks_or_load_factors_are_refused():
 
 
 def void_plate(crack, extra_feature=None):
-    data = example()
+    data = full_plate()
     comp = data["geometry"]["components"]["plate"]
     comp["features"].append(extra_feature or {"name": "hole", "type": "circle", "cx": 0.5, "cy": 0.5, "r": 0.1,
                                               "material": None})
@@ -714,7 +720,7 @@ def test_an_initial_crack_is_held_as_long_as_written():
     assert nodes[:, 0].max() >= 0.3 * MM - r                      # the hold reaches the tip
     assert nodes[:, 0].min() <= 1e-12                              # the end on the boundary is held to the edge
     short = example()
-    entry(short)["initial_cracks"] = [{"from": ["0.2 mm", "0.5 mm"], "to": ["0.205 mm", "0.5 mm"]}]
+    entry(short)["initial_cracks"] = [{"from": ["0.2 mm", "0.25 mm"], "to": ["0.205 mm", "0.25 mm"]}]
     assert codes(refused(short, run_it=True)) == [("E-DOMAIN", "physics.crack.initial_cracks[0]")]
 
 

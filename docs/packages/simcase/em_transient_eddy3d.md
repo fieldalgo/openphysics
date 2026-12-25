@@ -97,7 +97,7 @@ frequency ([rule](../galerkin/wave_cells.md#skin-depth)). Other drives are not j
 | `magnetic_flux_density` | (K + 1, T, 3) | T | per tetrahedron and instant |
 | `current_density` | (K + 1, T, 3) | A/m² | σE at the tetrahedra (stranded coil currents not included) |
 | `current`, `electric_potential` (the port voltage) | (K + 1, ports) | A, V | per port and instant |
-| `joule_power`, `magnetic_energy` | (K + 1,) | W, J | the loss ∫σ\|E\|² plus the coil resistances' R I², and ½ aᵀKa |
+| `joule_power`, `magnetic_energy` | (K + 1,) | W, J | the loss ∫σ\|E\|² plus the coil resistances' R I², and ½ ∫ν\|B\|² |
 
 The summary gives per port its drive, the current and voltage at the last instant and their largest magnitudes, the
 loss and energy at the last instant and the largest loss, `source_work_at_end` (the engine's `source_work`: the

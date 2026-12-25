@@ -31,10 +31,12 @@ from multiphysics_fixtures import heated_slab
 import test_acoustics_thermoviscous2d as acoustics
 import test_buoyant_flow_documents as buoyant
 import test_conjugate_heat as conjugate
+import test_crack_life as crack_life
 import test_electrochemistry2d as electrochemistry
 import test_em_rotating_machine2d as machine
 import test_fsi2d as fsi
 import test_mechanics_contact2d as contact
+import test_mechanics_crack3d as crack3d
 import test_mechanics_explicit3d as explicit
 import test_mechanics_laminate as laminate
 import test_mechanics_phase_field_fracture2d as fracture
@@ -106,6 +108,21 @@ def laminate_document():
     return tree
 
 
+def plain(document):
+    """The tree a document was made from, its numbers as JSON has them."""
+    return json.loads(json.dumps(document.data, default=float))
+
+
+def closed_crack_document():
+    """A coarse strip that is pressed: K_I < 0."""
+    return plain(crack3d.through(h=0.1, traction={"z0": (0, 0, 1.0), "z1": (0, 0, -1.0)}))
+
+
+def crack_life_document():
+    """A stress intensity range in the wrong unit: one cycle grows the crack by more than its length."""
+    return plain(crack_life.grown(crack_life.strip(), law={**crack_life.LAW, "reference_stress_intensity_range": "1 N/m^(3/2)"}))
+
+
 def sliver_document():
     """A waveguide document with a 1 pm shape, which the mesher leaves out."""
     tree = copy.deepcopy(examples.SLAB_TE_CHECK)
@@ -115,8 +132,9 @@ def sliver_document():
     return tree
 
 
-#: flow.richards2d, flow.compressible2d, em.moving_conductor3d, mechanics.laminate_damage2d, the spectrum types and
-#: the fatigue results have the same check, by name, in their own test files
+#: flow.richards2d, flow.compressible2d, em.moving_conductor3d, mechanics.laminate_damage2d,
+#: mechanics.phase_field_fracture3d, the spectrum types and the fatigue results have the same check, by name, in their
+#: own test files
 #: kind -> (a document whose run raises the code after the check before the solve, the code)
 CASES = {
     "thermal.conjugate_heat2d": (conjugate_document, "W-CELL-PECLET-UNSTABILIZED"),
@@ -128,6 +146,8 @@ CASES = {
     "acoustics.thermoviscous2d transmission": (transmitting_document, "W-TRANSMISSION-END"),
     "mechanics.explicit_dynamics3d energy": (explicit.quiet_bar, "W-EXPLICIT-ENERGY-BALANCE"),
     "mechanics.explicit_dynamics3d contact": (explicit.pressed_block, "W-PENETRATION"),
+    "mechanics.crack3d": (closed_crack_document, "W-CRACK-FACES-OVERLAP"),
+    "mechanics.crack3d life": (crack_life_document, "W-CRACK-GROWTH-SCALE"),
     "mechanics.shell3d laminate": (laminate_document, "W-ULTIMATE-LOAD-MESH"),
     "fsi.transient2d": (lambda: fsi.cavity(ramp_end=0.02, end=0.02), "W-FSI-INTERFACE-POWER"),
     "electrochemistry.tertiary2d": (lambda: copy.deepcopy(electrochemistry.K1["tertiary_binary"]),
@@ -335,12 +355,13 @@ def test_accepting_one_engine_warning_accepts_no_other():
     assert [d.acknowledged for d in doc.diagnostics if d.code == "W-ENGINE"] == ["known", "a picture", None, None, None]
 
 
-@pytest.mark.parametrize("code", ["W-ENGINE", "W-BUOYANT-ENGINE", "W-FRAME-ENGINE", "W-LAMINATE-ENGINE", "W-MHD-ENGINE", "W-MOVING-ENGINE", "W-RADIATION-ENGINE"])
+@pytest.mark.parametrize("code", ["W-ENGINE", "W-BUOYANT-ENGINE", "W-FRAME-ENGINE", "W-LAMINATE-ENGINE", "W-MHD-ENGINE", "W-MOVING-ENGINE", "W-PHASE-FIELD-ENGINE", "W-RADIATION-ENGINE"])
 def test_every_general_code_of_an_engine_is_accepted_warning_by_warning(code):
     from physmat.units import DIAGNOSTIC_CODES, Diagnostic
     from simcase.diagnostics import DiagnosticList, is_engine_code
     assert is_engine_code(code) and {c for c in DIAGNOSTIC_CODES if c.endswith("-ENGINE")} == {
-        "W-ENGINE", "W-BUOYANT-ENGINE", "W-FRAME-ENGINE", "W-LAMINATE-ENGINE", "W-MHD-ENGINE", "W-MOVING-ENGINE", "W-RADIATION-ENGINE"}
+        "W-ENGINE", "W-BUOYANT-ENGINE", "W-FRAME-ENGINE", "W-LAMINATE-ENGINE", "W-MHD-ENGINE", "W-MOVING-ENGINE",
+        "W-PHASE-FIELD-ENGINE", "W-RADIATION-ENGINE"}
     tree = film_document()
     for whole in (REASON, {"UserWarning": REASON}, {"too short": REASON}, {}):
         entry(tree)["accept"] = {code: whole}
@@ -421,14 +442,6 @@ def test_the_examples_that_warn_say_why_they_accept_it(name, tmp_path):
 
 
 @pytest.mark.slow
-def test_the_edge_crack_example_runs_strict_without_a_warning(tmp_path):
-    """Its mesh resolves the damage band wherever the crack runs, so it has nothing to accept."""
-    tree = copy.deepcopy(examples.EXAMPLES["phase_field_edge_crack"])
-    assert "accept" not in json.dumps(tree)
-    got, summary = strict_run(tree, tmp_path / "run", "--strict")
-    assert got == 0 and warnings_in(summary) == []
-
-
 @pytest.mark.filterwarnings("ignore")
 def test_a_warning_raised_while_saving_is_in_the_summary(tmp_path, monkeypatch, capsys):
     from simcase import thermal
@@ -495,6 +508,7 @@ def test_every_engine_warning_class_a_run_can_reach_is_mapped():
     """Each warning class of galerkin has a code, or is here with the reason that no document run raises it."""
     from simcase.engine_warnings import CODES
     elsewhere = {
+        "AreaChangeWarning": "two-phase flow: no document type",
         "AbsorbingLayerWarning": "maxwell3d's absorbing layer: no document type",
         "AcousticDispersionWarning": "acoustics3d documents: W-ENGINE",
         "AxialConductionWarning": "heating along a duct: no document type",
@@ -506,23 +520,26 @@ def test_every_engine_warning_class_a_run_can_reach_is_mapped():
         "ContactRotationWarning": "the kind gives it its own code, W-CONTACT-ROTATION",
         "ConjugateHeat3DResolutionWarning": "the kind gives it its own codes, for the cell Peclet number and W-TEMPERATURE-OUTSIDE-DATA",
         "ConjugateHeatResolutionWarning": "as ConjugateHeat3DResolutionWarning",
+        "ConductorPotentialWarning": "3D transient eddy current documents: W-ENGINE",
         "ContactStepEquilibriumWarning": "contact at finite strain in 2D: no document type",
         "ContactStepHalvingWarning": "as ContactStepEquilibriumWarning",
         "CrackBandExperimentalWarning": "the kind gives it its own code, W-LAMINATE-DAMAGE-EXPERIMENTAL",
-        "CrackClosureWarning": "fracture3d: no document type",
-        "CrackEndWarning": "fracture3d: no document type",
-        "CrackGrowthScaleWarning": "crack_growth: no document type",
         "CreepLayerWarning": "creep in 3D: no document type",
+        "CreepStrainWarning": "creep in 3D: no document type",
+        "CoarseThinPlateWarning": "the kind gives it its own code, W-P2-THIN-PLATE",
         "DegenerateModeWarning": "mode derivatives: no document asks for them; W-ENGINE if one does",
         "EdgeCrossingWarning": "contact between deformable bodies in explicit dynamics: no document type",
         "ElastohydrodynamicWarning": "the kind gives it one of its codes by its topic",
         "EnclosureBalanceWarning": "the kind gives it its own code, W-ENCLOSURE-BALANCE",
         "EnergyBalanceWarning": "the kind gives it its own code, W-EXPLICIT-ENERGY-BALANCE",
         "FewStepsWarning": "the kind gives it its own code, W-FEW-TIME-STEPS",
+        "FramePlasticInteractionWarning": "plastic hinges in 3D frames: no document type",
+        "FramePlasticSpanWarning": "as FramePlasticInteractionWarning",
         "HeatingSamplingWarning": "as AxialConductionWarning",
-        "HexDistortionWarning": "hexahedra: no document type",
+        "HexDistortionWarning": "a document's hexahedra are boxes along x, y and z, never distorted",
         "LargeStaticDeformationWarning": "the kind gives it its own code, W-LARGE-STATIC-DEFORMATION",
-        "LinearCrackElementsWarning": "fracture3d: no document type",
+        "LinearCrackElementsWarning": "mechanics.crack3d always solves on ten-node tetrahedra",
+        "LinearTetrahedraLockingWarning": "the kind gives it its own code, W-P1-LOCKING",
         "LoadResolutionWarning": "transient species documents: W-ENGINE",
         "MhdFactorizationWarning": "the kind gives it its own code",
         "MhdLayerWarning": "the kind gives it its own codes, W-MHD-HARTMANN-LAYER and W-MHD-SIDE-LAYER",
@@ -540,9 +557,10 @@ def test_every_engine_warning_class_a_run_can_reach_is_mapped():
         "ParticipatingRadiationWarning": "the kind gives it one of four codes by its topic",
         "PhaseChange3DBoundWarning": "the kind gives it its own code, W-PHASE-BOUNDS",
         "PerforatedPlateWarning": "the kinds give it their own codes, W-PERFORATED-PLATE-RANGE and -RIM",
-        "PhaseFieldBandLockingWarning": "the kind gives it its own code, W-BAND-LOCKING",
-        "PhaseFieldCrackClosureWarning": "the kind gives it its own code, W-CRACK-CLOSING",
-        "PhaseFieldLoadStepWarning": "the kind gives it its own code, W-LOAD-STEP",
+        "PhaseFieldBandLockingWarning": "the phase-field kinds give it their own code, W-BAND-LOCKING",
+        "PhaseFieldCrackClosureWarning": "the phase-field kinds give it their own code, W-CRACK-CLOSING",
+        "PhaseFieldLoadStepWarning": "the phase-field kinds give it their own code, W-LOAD-STEP",
+        "PhaseFieldStrengthWarning": "the 3D phase-field kind gives it its own code, W-STRENGTH",
         "PorousMaterialWarning": "the kinds give it their own codes, W-POROUS-RANGE, -MESH and -FRAME",
         "RansExperimentalWarning": "rans: no document type",
         "RansInflowWarning": "rans: no document type",

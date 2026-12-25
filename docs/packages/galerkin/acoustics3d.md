@@ -76,6 +76,7 @@ A lossless system that is exactly singular, for example when the frequency is a
 resonance, is refused with "singular acoustic system". The test is a LU pivot at
 rounding level. The pivots, whose reading copies the whole factor, are read only when a condition estimate from
 three solves is at most 1e-9; the refusal is always decided by the pivots.
+[Beside a resonance](#beside-a-resonance) the direct solution is corrected, or refused in the same words.
 
 `solver="gmres"` replaces the sparse LU by right-preconditioned restarted GMRES (restart 300, at most 3,000
 iterations, zero start) on the free block. The preconditioner is one PyAMG smoothed-aggregation V-cycle for complex
@@ -273,6 +274,76 @@ The thresholds are ratios of norms, so they do not follow the last bits of a CPU
 backward-stable LU leaves a backward error near n ε, and ARPACK at machine-precision tolerance an
 eigen-residual of the same order. The file also runs in CI with OpenBLAS forced to the Haswell and
 Sandybridge kernels (met there by hand too: at most 1.2e-16 and 4.3e-15).
+
+## Beside a resonance
+
+The rounding of the assembled stiffness moves the resonances of a long duct, and the pressure beside a resonance changes by that
+shift over the distance to it. Without a sign of it, a duct 1000 times as long as wide was up to 5.1e-5 wrong at 1e-5 from its first or
+third resonance, and one 5000 times as long 9.6e-4.
+
+The direct solve therefore judges its solution by the pressure gradient of each element, from the differences to the element's first
+node, which leaves out the rounded sums of the assembled matrix. With a perfectly matched layer it uses the matrix without its
+diagonal, `(K p)_i = Σ_j K_ij (p_j − p_i)`. When the correction this still asks for is at most 1e-8 of the largest pressure, the
+solution is returned as solved. Otherwise it is corrected with the same factor (a few steps of GMRES) until it settles. The
+frequency is refused when rounding can still move the pressure by more than 1e-6 of itself. Narrow and porous regions are
+corrected in the same way. Solves with
+`interior_impedances` or a `MovingFrame` are corrected too ([below](#with-layers-and-moving-frames)).
+
+Criteria registered on 2026-12-24 before the implementation, for closed ducts of 5 to 5000 widths, P1 and P2, driven by a
+pressure or a velocity, rigid or with an impedance of 1e9 Pa s/m at the end, in metres and millimetres, ±1e-3 to ±1e-7 from the
+first and third resonance of the mesh, on OpenBLAS's SkylakeX, Haswell and Prescott kernels, against the same mesh with pressure
+gradients in 80-bit arithmetic:
+
+| Check | Criterion | Measured |
+|---|---|---|
+| Error of an accepted pressure | `<= 1e-6` | met by all 6321: 1.5e-7. Before: up to 3.8e-2 |
+| Refusals up to 1000 widths, 1e-4 or more from the resonance | none | met. Elsewhere 15 of 6336, all at 5000 widths and 1e-7; those that used to be solved were more than 1e-6 wrong |
+| Solutions without a correction | same bits | met |
+| Time without a correction, 11,849 and about 44,000 nodes | at most 10 % more | met: at most 6.3 % and 4.9 %, P1 and P2 |
+| Metres and millimetres | same decision | **registered, not met**: 3 of 3168 pairs differ (4 and 2 in two earlier runs) |
+
+These ducts all lie along an axis. A review found that in P1 ducts askew to the axes the first version, which used the matrix without its
+diagonal everywhere, was up to 5.7e-5 wrong while it said 1e-6: flat elements that lie askew cancel within the assembled entries.
+The table is that of the present version, with the elements' gradients. New criteria were registered before it was judged on new
+random ducts, turned and moved at will: 10 to 5000 widths long, 20 to 60 cells, some widening, driven by a pressure or a velocity, 1e-8 to
+1e-2 from one of the first three resonances, 5992 solves on the three kernels:
+
+| Check | Criterion | Measured |
+|---|---|---|
+| Error of an accepted pressure | `<= 1e-6` | met by all 5919: 1.7e-7. Before any correction: up to 1.9e-2 |
+| Error over what the solve says rounding can still do | `<= 10` | met: 0.59 |
+| Refusals up to 1000 widths, 1e-4 or more from the resonance | none | met. Elsewhere 73, all within 7.2e-8 of the resonance |
+
+Both tables were measured again on 2026-12-24 with the choice of order above; all these ducts keep SciPy's default ordering. The frequencies change in
+their last digits from run to run, and the counts with them. With the nested-dissection order asked of every matrix (partial pivoting where that is within
+1e-12 of singular), half of the askew ducts gave 986 accepted, 1.4e-7 at most, and 14 refused, all within 5.9e-8 of the resonance. On 92 more solves
+within 1e-8 of it both orders refused the same 48, and the others were right to 2.0e-7.
+
+### With layers and moving frames
+
+A solve with `interior_impedances` has the pressures and the differences across the layers as unknowns; the forces of the gas come from the same
+pressure gradients, those of the layers from the differences themselves. Registered on 2026-12-24 before it was measured: 210 random ducts, 10 to 5000
+widths long, along the axes or askew, P1 and P2, with one or two layers of ±1j to ±1e6j Pa s/m, some with a small resistance, 1e-8 to 1e-2 from a
+resonance, against the same cut mesh in 80-bit arithmetic with the layers' terms written in the pressures:
+
+| Check | Criterion | Before | Measured on three kernels |
+|---|---|---|---|
+| Error of an accepted pressure | `<= 1e-6` | 230 of 703 above, up to 0.11 | met by all 2084: 4.0e-8 |
+| Error of the power lost in the layers, of the largest | `<= 1e-6` | up to 5.1e-2 | met: 4.3e-7 |
+| Refusals up to 1000 widths, 1e-4 or more from the resonance | none | none | met. Elsewhere 5 |
+| Solutions without a correction | same bits | | met |
+| Time without a correction, 11,664 to 31,250 nodes | at most 10 % more | | met: at most 8.0 % |
+
+About 9 % of the solves are left out, because the reference did not settle.
+
+In a `MovingFrame` the elastic forces come from the strains of the elements in the same way, and the pressure and the displacement are each judged. With the flow
+resistivities of real absorbers the answers were right before; a nearly lossless frame that fills much of a long duct was not. Against the same matrices in exact and
+80-bit arithmetic (300 ducts, 300 to 5000 widths long, 30 to 100 % of them frame, 0.01 to 100 Pa s/m², loss factors 0 to 1e-6, at the largest response and 1e-7, 1e-5 and 1e-3
+beside it) the pressure and the displacement are within 1.1e-8 in all 1189 answers that have a reference, with none refused. With the gas alone corrected, 27 of 579 were
+above 1e-6, up to 1.1e-5, and 21 were refused; without a correction up to 4.7e-5 on ducts that end in a slab. Right answers keep their bits,
+and the time does not change measurably.
+
+`solver="gmres"` keeps its own tolerance and is not corrected: up to 1000 widths it was right to 6e-9 or stopped without a field.
 
 ## Iterative solver (GMRES)
 
@@ -593,19 +664,25 @@ threshold.
   against ≥ 2.8): the verdict above is unchanged.
 - **P1.** The max-norm orders rise along the ladder (1.59, 1.63, 1.70, 1.74 at 1 kHz, rigid) and stay below 1.8
   at k = 16. Post hoc, rigid end: the RMS nodal error converges at order 1.94–2.02 at both frequencies, and the
-  largest error sits at a corner node of the far end, on two side walls. That locates the lag; no test here shows
-  that the corner causes it. The lossless solve gives the same orders, 1.69–1.75, so the equivalent-fluid model is
-  not the cause.
+  largest error sits at a corner node of the far end, on two side walls. The lossless solve gives the same orders,
+  1.69–1.75, so the equivalent-fluid model is not the cause. **At that corner the P1 error falls as h² ln(1/h), not as h²**
+  (measured 2026-12-24 on a unit cube with −Δu + u = 0, u a function of x alone, k = 4 to 64). There e/h² grows by the same 0.073
+  to 0.074 with every halving, so the max-norm order creeps up, 1.66, 1.72, 1.77, 1.80, while e/h² at the centre stays at 0.025.
+  An order of 1.8 in the max norm therefore needs a mesh far finer than k = 16.
 
-**R3-C3-a, not met; cause not established.** The order falls from 2.79 (4 → 8) to 1.74 (8 → 16) while R3-C3-b
-is met. A post hoc observation at m = 8: the largest error is at 0.5 ms, and it grows as the step shrinks,
-4.81e-2 at h/(8c), 5.42e-2 at h/(16c) and 5.83e-2 at h/(32c), so there the scheme's phase error and the spatial
-error partly cancel. Whether that cancellation sets the m = 8 → 16 order needs the same split at m = 16. The run
-of m = 16 at h/(16c) that would give it was stopped by a restart of the machine at 10.4 GB; it needs more memory
-than this machine has (twice the stored steps of the 11.9 GB registered run) and was not repeated. The cause is
-therefore not established. A rough estimate of the time part at m = 16, (ωdt)²/12 with ωdt ≈ kh/8 = 0.08 for
-k ≈ 3/σ, accumulated over ωt ≈ 17 to 34 rad, is 0.9e-2 to 1.7e-2 rad, the size of the measured error; it is an
-estimate, not a measurement.
+**R3-C3-a, not met: the initial pressure breaks the wall condition.** The order falls from 2.79 (4 → 8) to 1.74 (8 → 16) while R3-C3-b
+is met. The Gaussian (σ = 0.03 m, centred 0.05 m from the walls z = 0 and 0.1 m) does not vanish at those walls: it is 0.062 of its peak
+there, and its slope towards the wall, which a rigid wall holds at 0, is 0.21 of the peak per σ. The exact field then has a kink that
+travels from the walls, and elements across a kink converge slowly. Measured 2026-12-25, post hoc, with the steps solved
+by conjugate gradients instead of a factorization (they give the registered 0.334, 4.81e-2 and 1.44e-2 again):
+
+| Initial pressure, dt = h/(8c) | m = 4 | m = 8 | m = 16 | Orders |
+|---|---|---|---|---|
+| the registered Gaussian | 0.334 | 4.81e-2 | 1.44e-2 | 2.79, 1.74 |
+| the same with its mirror images in the walls, slope 0 there | 0.343 | 4.04e-2 | 6.38e-3 | 3.09, 2.66 |
+
+Shorter steps do not help the registered one: h/(16c) gives 5.42e-2 at m = 8 and 1.80e-2 at m = 16, so there the
+scheme's phase error hides part of the space error. At m = 8 the mesh alone leaves 5.7e-2 (h/(64c)), above the 2e-2 of C3-b.
 
 **R3-C5-a, the record.** |p| falls exponentially to 2.9e-14 of its peak at 0.3 s, passes 1e-14 at about
 0.35 s, and then stays at a rounding floor of 1.6e-15–3.5e-15 up to 0.6 s. The identity holds to 1.7e-8 at

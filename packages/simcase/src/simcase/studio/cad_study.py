@@ -435,6 +435,13 @@ def solve_profile(checked):
     return cad_limits.solve_kinds(study, heat), cad_limits.steps_of(study, heat)
 
 
+def solves_once(checked):
+    """Whether a checked study run solves each of its parts once, on one mesh: the runs whose expected time, and a first-order
+    structure's memory, are taken with a factor of 1.2 (``cad_limits.TIME_FACTOR``, ``FIRST_ORDER_MEMORY_FACTOR``). A coupled
+    loop repeats them, and a run on several meshes holds them at once."""
+    return len(checked.get("meshes") or ()) <= 1 and coupled_iterations(checked) is None
+
+
 def memory_refusal(checked, built, nodes, split=None):
     """CAD_RESULT_LIMIT ``memory`` from the mesh (cad_document_v12.md section 8), or None; at element_order 2
     ``unknowns`` first, from the edges of ``split`` (the split mesh, cad_document_v16.md section 15.6)."""
@@ -480,7 +487,9 @@ def estimate(doc, study=None, h_mm=None, curve_tolerance_mm=None):
             # section 9: beside the sweep's time_s, the sum of each point's worst case (its time_s when it solves once)
             out["time_worst_s"] = _tenths(sum(p["coupling"]["time_worst_s"] if "coupling" in p else p["time_s"]
                                               for p in points if p["ok"]))
-        out["limits"] = _limits()
+        # the points' own limit of tetrahedra: every point solves the same kinds
+        tetrahedra = next((p["limits"]["tetrahedra"] for p in points if p["ok"]), _limits()["tetrahedra"])
+        out["limits"] = dict(_limits(), tetrahedra=tetrahedra)
         return _with_time_warning(out, entry["values"])
     return _with_time_warning(_estimate_one(doc, study, h_mm, curve_tolerance_mm))
 
@@ -551,9 +560,11 @@ def _tenths(x):
     return math.ceil(x * 10 - 1e-9) / 10
 
 
-def _limits():
+def _limits(kinds=None):
+    """The limits an estimate is compared with; ``tetrahedra`` the mesh's for a run of the solves ``kinds``
+    (cad_document_v16.md section 24)."""
     from . import cad_limits
-    return dict(tetrahedra=cad_mesh.DEFAULT_ELEMENT_COUNT_LIMIT, memory_mb=cad_limits.limit_mb(),
+    return dict(tetrahedra=cad_mesh.element_limits(kinds)[1], memory_mb=cad_limits.limit_mb(),
                 time_s=TIME_LIMIT_S)
 
 
@@ -563,11 +574,11 @@ def _estimate_one(doc, study_id, h_mm, curve_tolerance_mm):
         return cad_replay.replay(doc)
     if study_id is None:                     # the steady heat run: the heat route's checks
         checked = cad_heat.check(doc, h_mm, curve_tolerance_mm=curve_tolerance_mm)
-        kinds, steps = cad_limits.solve_kinds(None), 0
+        kinds, steps, once = cad_limits.solve_kinds(None), 0, True
     else:
         checked = check(doc, study_id, h_mm, curve_tolerance_mm)
         if "refusal" not in checked:
-            kinds, steps = solve_profile(checked)
+            (kinds, steps), once = solve_profile(checked), solves_once(checked)
     if "refusal" in checked:
         return checked["refusal"]
     if len(checked.get("meshes") or ()) > 1:
@@ -575,36 +586,47 @@ def _estimate_one(doc, study_id, h_mm, curve_tolerance_mm):
     if study_id is not None and checked["study"]["kind"] in STRUCTURAL_KINDS and listed_of(checked) is not None:
         return _estimate_listed(checked, kinds, steps)
     expected, refusal = cad_mesh.limits_before_meshing(dict(checked["prepared"], doc=checked["model"]),
-                                                       (kinds, steps))
+                                                       (kinds, steps, once))
     if refusal:
         return refusal
     tetrahedra, nodes = cad_limits.before_meshing(expected)
-    once = cad_limits.time_s(kinds, tetrahedra, steps)
+    solve_s = cad_limits.expected_time_s(kinds, expected, steps, once)
     counts = coupled_iterations(checked) if study_id is not None else None
     # memory_advice_mb (v14 section 9): advice beside the version 12 memory_mb, which alone refuses
+    # cad_document_v16.md section 21.2: the count the figures scale (rounded up) and the factor, after the figures
     out = dict(ok=True, tetrahedra=math.ceil(tetrahedra), nodes=math.ceil(nodes),
-               memory_mb=math.ceil(cad_limits.expected_memory_mb(kinds, tetrahedra, nodes, steps)),
+               memory_mb=math.ceil(cad_limits.expected_memory_mb(kinds, tetrahedra, nodes, steps, once)),
                memory_advice_mb=math.ceil(cad_limits.advice_mb(kinds, tetrahedra, nodes, steps,
-                                                               coupled=counts is not None, kept=kept_profile(checked))))
+                                                               coupled=counts is not None, kept=kept_profile(checked),
+                                                               once=once)))
     # the advice on each path of a structure whose path only the mesh decides: iterated, and factored
     _put_paths(out, cad_limits.advice_paths_mb(kinds, tetrahedra, nodes, steps, coupled=counts is not None,
-                                               kept=kept_profile(checked)))
+                                               kept=kept_profile(checked), once=once))
     if counts is None:
-        out["time_s"] = _tenths(once)
+        out["time_s"] = _tenths(solve_s)
     else:
         typical, worst = counts
         intervals = kept_intervals(checked)
-        out["time_s"] = _tenths(_coupled_time(once, typical, intervals, tetrahedra, nodes))
+        out["time_s"] = _tenths(_coupled_time(solve_s, typical, intervals, tetrahedra, nodes))
         out["coupling"] = dict(iterations=typical, iterations_worst=worst,
-                               time_worst_s=_tenths(_coupled_time(once, worst, intervals, tetrahedra, nodes)))
+                               time_worst_s=_tenths(_coupled_time(solve_s, worst, intervals, tetrahedra, nodes)))
+    out.update(counted=math.ceil(expected), **_margins(kinds, once))
     if cad_limits.second_order(kinds):
         # cad_document_v16.md section 15.6: the order 2 counts, and the unknowns' limit beside the others
         unknowns = cad_limits.unknowns_before_meshing(expected)
         out.update(element_order=2, quadratic_nodes=max(0, math.ceil(unknowns / 3 - nodes)), unknowns=math.ceil(unknowns))
-        out["limits"] = dict(_limits(), unknowns=cad_limits.MAXIMUM_UNKNOWNS_P2)
+        out["limits"] = dict(_limits(kinds), unknowns=cad_limits.MAXIMUM_UNKNOWNS_P2)
         return out
-    out["limits"] = _limits()
+    out["limits"] = _limits(kinds)
     return out
+
+
+def _margins(kinds, once):
+    """The factors an estimate's figures are its count times (cad_document_v16.md section 21.2): ``margin`` of the tetrahedra and
+    nodes, and of the others too but for ``time_margin`` and ``memory_margin``, given where they differ."""
+    from . import cad_limits
+    return dict(margin=cad_limits.ESTIMATE_FACTOR, **(dict(time_margin=cad_limits.TIME_FACTOR) if once else {}),
+                **(dict(memory_margin=cad_limits.FIRST_ORDER_MEMORY_FACTOR) if once and "structural" in kinds else {}))
 
 
 def _estimate_listed(checked, kinds, steps):
@@ -615,7 +637,8 @@ def _estimate_listed(checked, kinds, steps):
     from . import cad_limits
     prepared = dict(checked["prepared"], doc=checked["model"])
     listed = listed_of(checked)
-    expected, refusal = cad_mesh.limits_before_meshing(prepared, (kinds, steps), listed)
+    once = solves_once(checked)
+    expected, refusal = cad_mesh.limits_before_meshing(prepared, (kinds, steps, once), listed)
     if refusal:
         return refusal
     share, _ = cad_mesh.listed_share(prepared, listed)
@@ -627,28 +650,32 @@ def _estimate_listed(checked, kinds, steps):
     # solved_tetrahedra, right after tetrahedra: the listed bodies' share, so that Studio can say why the structure's
     # figures are smaller than the mesh's
     out = dict(ok=True, tetrahedra=math.ceil(tetrahedra), solved_tetrahedra=math.ceil(solved[0]), nodes=math.ceil(nodes),
-               memory_mb=math.ceil(max(cad_limits.expected_memory_mb(k, t, n, steps) for k, t, n in parts)),
+               memory_mb=math.ceil(max(cad_limits.expected_memory_mb(k, t, n, steps, once) for k, t, n in parts)),
                memory_advice_mb=math.ceil(cad_limits.advice_meshes(parts, steps, coupled=counts is not None,
-                                                                   kept=kept_profile(checked))))
-    _put_paths(out, cad_limits.advice_paths_meshes(parts, steps, coupled=counts is not None, kept=kept_profile(checked)))
-    once = sum(cad_limits.time_s(k, t, steps) for k, t, _ in parts) - (len(parts) - 1) * cad_limits.TIME_BASE_S
+                                                                   kept=kept_profile(checked),
+                                                                   once=once)))
+    _put_paths(out, cad_limits.advice_paths_meshes(parts, steps, coupled=counts is not None, kept=kept_profile(checked),
+                                                   once=once))
+    solve_s = (sum(cad_limits.expected_time_s(k, e, steps, once) for k, e in [(heat, expected)] * bool(heat) + [(structure, share)])
+               - (len(parts) - 1) * cad_limits.TIME_BASE_S)
     if counts is None:
-        out["time_s"] = _tenths(once)
+        out["time_s"] = _tenths(solve_s)
     else:
         # as on one mesh (one base), the structure's terms on the listed bodies' share
         typical, worst = counts
         intervals = kept_intervals(checked)
-        out["time_s"] = _tenths(_coupled_time(once, typical, intervals, *solved))
+        out["time_s"] = _tenths(_coupled_time(solve_s, typical, intervals, *solved))
         out["coupling"] = dict(iterations=typical, iterations_worst=worst,
-                               time_worst_s=_tenths(_coupled_time(once, worst, intervals, *solved)))
+                               time_worst_s=_tenths(_coupled_time(solve_s, worst, intervals, *solved)))
+    out.update(counted=math.ceil(expected), **_margins(kinds, once))
     if cad_limits.second_order(kinds):
         unknowns = cad_limits.unknowns_before_meshing(share)
         _, part_nodes = cad_limits.before_meshing(share)
         out.update(element_order=2, quadratic_nodes=max(0, math.ceil(unknowns / 3 - part_nodes)),
                    unknowns=math.ceil(unknowns))
-        out["limits"] = dict(_limits(), unknowns=cad_limits.MAXIMUM_UNKNOWNS_P2)
+        out["limits"] = dict(_limits(kinds), unknowns=cad_limits.MAXIMUM_UNKNOWNS_P2)
         return out
-    out["limits"] = _limits()
+    out["limits"] = _limits(kinds)
     return out
 
 
@@ -702,7 +729,7 @@ def _estimate_meshes(checked, kinds, steps):
                           **({"curve_tolerance_mm": e["settings"]["curve_tolerance_mm"]}
                              if "curve_tolerance_mm" in e["settings"] else {}),
                           tetrahedra=math.ceil(e["tetrahedra"]), nodes=math.ceil(e["nodes"])) for e in entries]
-    out["limits"] = _limits()
+    out["limits"] = _limits(kinds)
     return out
 
 
@@ -1698,7 +1725,8 @@ def mesh_run(checked, jobs, fresh=False):
     prepared, bonded, model = checked["prepared"], checked["bonded"], checked["model"]
     meshes = checked.get("meshes") or []
     if len(meshes) <= 1:
-        built = cad_mesh.mesh(dict(prepared, doc=model), jobs=jobs, solve=solve_profile(checked), fresh=fresh,
+        built = cad_mesh.mesh(dict(prepared, doc=model), jobs=jobs, fresh=fresh,
+                              solve=(*solve_profile(checked), solves_once(checked)),
                               listed=listed_of(checked) if checked["study"]["kind"] in STRUCTURAL_KINDS else None)
         if not built["ok"]:
             return built

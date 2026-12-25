@@ -1,0 +1,7 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/galerkin/test_maxwell3d_port_power.py": 18
+  }
+ }
+}

@@ -44,6 +44,7 @@ def replies(doc, cache, monkeypatch, **options):
     out = []
     for where in ("", str(cache), str(cache)):
         monkeypatch.setenv("OPENPHYSICS_CAD_CACHE", where)
+        cad_worker.forget_models(cache)                                 # else the last replay would draw the kept model
         out.append(json.dumps(cad_replay.replay(doc, **options), sort_keys=True))
     return out
 

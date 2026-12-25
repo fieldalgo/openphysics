@@ -107,15 +107,15 @@
 //    shows all its columns inside the dialog at 1440 and 700 px, where a 480 px dialog hid Volume, Area and
 //    Size behind a horizontal scroll.
 // SD STEP import diagnostics (CAD stage 8, item 1): the solid list of nist_ctc_05_asme1_rd.stp sums up the
-//    file (2 solids, 1 can be imported, 1 open single face, 47 faces on one surface with a neighbour), marks each solid's status with
+//    file (2 solids, 1 can be imported, 1 open single face, 47 faces split a surface with a neighbour), marks each solid's status with
 //    a symbol and a word, says the open face is a sheet to leave out, and explains under the part that the
 //    0.187 % gap between the file's stated area and the solids read is that sheet's 1612.9 mm²; in Korean too.
-//    box_vertex_off.step's solid "Needs repair (measure uncertain)" with worded notes, and the kernel's own test text
+//    box_vertex_off.step's solid "May not import: it needs a repair that has not been tried" with worded notes, and the kernel's own test text
 //    is no longer shown; the surface kinds of grooved_two_bands.step are listed under its face count.
 // SO version 16 sections 4.4 and 4.5 (CAD stage 8): box_mm.step with its top lifted 0.05 mm lists as an open solid with
 //    its free edges, loops, largest gap and the worker's estimate of the sewing gap, worded as an estimate;
 //    nist_ctc_01_asme1_rd.stp is repaired on import (seam edges), with its colour and layer under its name and the
-//    reader's text behind "Reader text"; in English and Korean.
+//    reader's text behind "The file reader's own words (English)"; in English and Korean.
 // SA version 16 sections 4.1 and 4.3 (CAD stage 8): importing nist_ctc_01_asme1_rd.stp writes its name and colour into
 //    the import, which the tree shows (name and swatch) and a saved session reopens with; Replace… by the same file
 //    with the solid's colour made red keeps the import's colour and names the file's, in English and Korean.
@@ -1228,13 +1228,15 @@ try {
         scale: d.querySelector('.cad-structure-scale')?.textContent ?? ''} : null; });
     await tab.screenshot({path: join(out, 'zr-structural-run.png')});
     await tab.close();
-    const r = run ?? {cells: []}, row = id => r.cells.slice(r.cells.indexOf(id), r.cells.indexOf(id) + 3);
+    // a support or a load reads by its kind, its id after it ("prescribed displacement (bc91)"), its force beside it
+    const r = run ?? {cells: []}, at = id => r.cells.findIndex(c => c.endsWith(` (${id})`)), row = id => r.cells.slice(at(id), at(id) + 2);
     // the far corner moves by the axial stretch and the Poisson contraction across: ε = σ / E,
     // |u| = ε · √(L² + (ν H)² + (ν D)²) with L 20, H 10, D 5 mm (5.811 µm; the stretch alone 5.714 µm)
     const strain = 2e7 / 7e10, delta = strain * Math.hypot(20, 0.33 * 10, 0.33 * 5);   // mm
     check('ZR version 11: a structural study run as a job (bar in tension: reaction −1000 N, 20 MPa, corner 5.811 µm, work F²L/(EA))',
       opened && [...seen].some(t => /^Solving the structure|^Meshing/.test(t)) && !!run && /Tension · current model/.test(r.summary)
-      && row('bc91')[2] === '(−1000, 0, 0) N · 1000 N' && row('bc94')[2] === '(1000, 0, 0) N · 1000 N'
+      && JSON.stringify(row('bc91')) === JSON.stringify(['prescribed displacement (bc91)', '(−1000, 0, 0) N · 1000 N'])
+      && JSON.stringify(row('bc94')) === JSON.stringify(['force (bc94)', '(1000, 0, 0) N · 1000 N'])
       && r.cells.includes(`${Number((delta * 1e3).toPrecision(4))} µm`) && r.cells.includes('20 MPa')
       && /work of the loads 0\.005714 J/.test(r.checks)
       && r.map === 'von_mises' && r.canvas && /^Blue 20 MPa — Red 20 MPa$/.test(r.legend),
@@ -2165,14 +2167,14 @@ try {
     const nist = await listOf('en', 'nist/nist_ctc_05_asme1_rd.stp'), nistKo = await listOf('ko', 'nist/nist_ctc_05_asme1_rd.stp');
     const repaired = await listOf('en', 'box_vertex_off.step'), grooved = await listOf('ko', 'grooved_two_bands.step');
     check('SD the STEP solid list sums up the file, marks each solid, explains a stated area by an open sheet, and words the repair, in English and Korean',
-      nist?.summary === '2 solids · 1 can be imported · 1 open (1 surface model) · 47 faces on one surface with a neighbour'
+      nist?.summary === '2 solids · 1 can be imported · 1 open (1 surface model) · 47 faces split a surface with a neighbour'
       && JSON.stringify(nist.rows.map(r => [r.key, r.status, r.word, r.notes])) === JSON.stringify([
         ['6535@0', 'open', '✕ Open shell', ['sheet:info']], ['6534@0', 'ok', '✓ Ready', ['mergeable:info']]])
       && nist.parts.length === 1 && nist.parts[0].includes('The difference is the area of the open sheet #6535 (1612.9 mm²), which the file counts and the bodies leave out.')
       && nist.warnings.length === 0
-      && nistKo?.summary === '솔리드 2개 · 가져올 수 있음 1개 · 열림 1개(곡면 모델 1개) · 이웃과 같은 곡면 위의 면 47개'
+      && nistKo?.summary === '솔리드 2개 · 가져올 수 있음 1개 · 열림 1개(곡면 모델 1개) · 이웃과 한 곡면을 나눈 면 47개'
       && nistKo.rows[0].word === '✕ 열린 셸' && nistKo.parts[0].includes('차이는 열린 면 #6535의 넓이(1612.9 mm²)로, 파일은 이를 세고 바디에서는 빠집니다.')
-      && repaired?.summary === '1 solid · 1 can be imported · 1 needs repair (measure uncertain)' && repaired.rows[0].status === 'uncertain'
+      && repaired?.summary === '1 solid · 0 can be imported · 1 may not import (it needs a repair not yet tried)' && repaired.rows[0].status === 'uncertain'
       && JSON.stringify(repaired.rows[0].notes) === JSON.stringify(['needs_repair:repair', 'measure_unreliable:check']) && repaired.kernelText === false && repaired.readerText === 1
       && grooved?.rows[0].surfaces === '평면 4, 원기둥 3' && JSON.stringify(grooved.rows[0].notes) === JSON.stringify(['bands_split:info', 'seams_added:info']),
       {nist, nistKo, repaired, grooved});
@@ -2296,9 +2298,9 @@ try {
     check('SG a solid whose measure the kernel does not vouch for shows its volume and area as uncertain, in English and Korean',
       result.cards && JSON.stringify(en.shift?.uncertain) === JSON.stringify(['uncertain (needs repair)', 'uncertain'])
       && JSON.stringify(en.shift.notes) === JSON.stringify(['needs_repair', 'measure_unreliable'])
-      && en.shift.summary === '1 solid · 1 can be imported · 1 needs repair (measure uncertain)' && JSON.stringify(en.shift.status) === JSON.stringify(['⚠ Needs repair (measure uncertain)'])
+      && en.shift.summary === '1 solid · 0 can be imported · 1 may not import (it needs a repair not yet tried)' && JSON.stringify(en.shift.status) === JSON.stringify(['⚠ May not import: it needs a repair that has not been tried'])
       && JSON.stringify(ko.shift?.uncertain) === JSON.stringify(['불확실(수리 필요)', '불확실'])
-      && ko.shift.summary === '솔리드 1개 · 가져올 수 있음 1개 · 수리 필요(측정 불확실) 1개' && JSON.stringify(ko.shift.status) === JSON.stringify(['⚠ 수리 필요(측정 불확실)']),
+      && ko.shift.summary === '솔리드 1개 · 가져올 수 있음 0개 · 가져오지 못할 수 있음 1개(아직 해 보지 않은 수리가 필요함)' && JSON.stringify(ko.shift.status) === JSON.stringify(['⚠ 가져오지 못할 수 있음: 아직 해 보지 않은 수리가 필요함']),
       {en: en.shift ?? null, ko: ko.shift ?? null});
   }
 
@@ -2343,15 +2345,15 @@ try {
     }
     const en = result.en ?? {}, ko = result.ko ?? {};
     check('SO an open solid says what is missing and the estimated sewing gap; a repaired solid shows its colour, layer and reader text, in English and Korean',
-      result.made && en.lifted?.summary === '1 solid · 0 can be imported · 1 open (1 open solid)' && en.lifted.pickable === false
+      result.made && en.lifted?.summary === '1 solid · 1 can be imported (1 after a repair) · 1 open (1 open solid)' && en.lifted.pickable === false
       && en.lifted.open === 'Open solid: the file gives a solid whose shell does not close: 8 free edges in 2 loops (60 mm, 60 mm), the largest gap 0.05 mm. Sewing at a gap of about 0.05 mm looks likely to close it (an estimate). If it does not close, the import is refused. It cannot be imported as it is.'
-      && ko.lifted?.summary === '솔리드 1개 · 가져올 수 있음 0개 · 열림 1개(열린 솔리드 1개)'
+      && ko.lifted?.summary === '솔리드 1개 · 가져올 수 있음 1개(1개는 수리한 뒤) · 열림 1개(열린 솔리드 1개)'
       && ko.lifted.open === '열린 솔리드: 파일이 준 솔리드의 셸이 닫히지 않습니다(자유 모서리 8개, 고리 2개 60 mm·60 mm, 가장 큰 틈 0.05 mm). 꿰매기 틈 약 0.05 mm로 닫힐 것으로 보입니다(추정). 닫히지 않으면 가져오기가 거부됩니다. 이대로는 가져올 수 없습니다.'
       && en.nist01?.summary === '1 solid · 1 can be imported · 1 repaired on import' && en.nist01.status === '⟳ Repaired on import'
       && en.nist01.shown === 'Colour #98aaaf · layer 1' && en.nist01.swatch === 'rgb(152, 170, 175)'
-      && JSON.stringify(en.nist01.notes) === JSON.stringify(['seams_added:info']) && JSON.stringify(en.nist01.reader) === JSON.stringify(['Reader text'])
+      && JSON.stringify(en.nist01.notes) === JSON.stringify(['seams_added:info']) && JSON.stringify(en.nist01.reader) === JSON.stringify(['The file reader\'s own words (English)'])
       && en.nist01.readerHidden === true && en.opened === true
-      && ko.nist01?.status === '⟳ 가져올 때 복구' && ko.nist01.shown === '색 #98aaaf · 레이어 1' && JSON.stringify(ko.nist01.reader) === JSON.stringify(['읽기 원문(영어)']),
+      && ko.nist01?.status === '⟳ 가져올 때 복구' && ko.nist01.shown === '색 #98aaaf · 레이어 1' && JSON.stringify(ko.nist01.reader) === JSON.stringify(['파일 읽기의 원문(영어)']),
       result);
   }
 
@@ -2883,7 +2885,8 @@ try {
       && /^모델을 다시 만드는 중… /.test(ko.replayBar ?? '')
       && en.before?.tree?.length === 1 && JSON.stringify(en.after?.tree) === JSON.stringify(en.before.tree) && en.after.undo === en.before.undo
       && JSON.stringify(ko.after?.tree) === JSON.stringify(ko.before?.tree) && ko.after.undo === ko.before.undo
-      && en.after.said.some(t => stopped(t, 'The model is unchanged\\.', 60)),
+      // the replay names the edit it did not do, then the stop (the walk of batch 13)
+      && en.after.said.some(t => t.startsWith('Not done: Import a solid from box_mm.step. ') && stopped(t.slice('Not done: Import a solid from box_mm.step. '.length), 'The model is unchanged\\.', 60)),
       result);
   }
 
@@ -2974,15 +2977,18 @@ try {
         message: document.getElementById('file-status').textContent,
         faces: [...document.querySelectorAll('#cad-results table')][0] ? [...[...document.querySelectorAll('#cad-results table')][0].rows].slice(1).map(tr => [tr.dataset.face, tr.cells[0].textContent, tr.cells[0].querySelector('[title]')?.title ?? null]) : [],
         error: document.getElementById('cad-heat')?.innerText.match(/Invalid heat result\.|열해석 결과를 확인할 수 없습니다\./)?.[0] ?? null}));
-      // the temperature field: all bodies (the air box's outside), then the plate alone, its own colour scale
+      // the temperature field: the plate alone at first (the air box starts hidden once a run, with a line saying so; the
+      // walk of batch 13), its own colour scale; then all bodies (the air box's outside); then none
       await tab.evaluate(() => [...document.querySelectorAll('article[data-cad-heat-result] button')].find(b => /Show temperature field|온도장 보기/.test(b.textContent))?.click());
       await tab.waitForSelector('#cad-temperature-legend', {timeout: 30000}).catch(() => {});
       const field = () => tab.evaluate(() => ({legend: document.getElementById('cad-temperature-legend')?.textContent ?? null,
-        bodies: [...document.querySelectorAll('#cad-temperature-bodies input')].map(i => [i.dataset.body, i.checked]), canvas: !!document.getElementById('cad-temperature-canvas')?.isConnected}));
-      r.fieldAll = await field();
-      await tab.click(`#cad-temperature-bodies input[data-body="${enclosureBody}"]`).catch(() => {}); await tab.waitForTimeout(1200);
+        bodies: [...document.querySelectorAll('#cad-temperature-bodies input')].map(i => [i.dataset.body, i.checked]), canvas: !!document.getElementById('cad-temperature-canvas')?.isConnected,
+        airHidden: document.getElementById('cad-temperature-air-hidden')?.textContent ?? null}));
       r.fieldPlate = await field();
       await tab.screenshot({path: join(out, `cp-path-${lang}.png`)});
+      await tab.click(`#cad-temperature-bodies input[data-body="${enclosureBody}"]`).catch(() => {}); await tab.waitForTimeout(1200);
+      r.fieldAll = await field();
+      await tab.click(`#cad-temperature-bodies input[data-body="${enclosureBody}"]`).catch(() => {}); await tab.waitForTimeout(1200);
       await tab.click('#cad-temperature-bodies input[data-body="body3"]').catch(() => {}); await tab.waitForTimeout(600);
       r.fieldNone = await field();
       await tab.close();
@@ -2990,8 +2996,8 @@ try {
     const en = result.en ?? {}, ko = result.ko ?? {};
     const range = t => { const m = (t ?? '').match(/(\d[\d.]*)–(\d[\d.]*) K/); return m ? [Number(m[1]), Number(m[2])] : null; };
     check('HE Estimate size beside Run steady heat, with no study: the steady heat run\'s tetrahedra, nodes, memory and time against the limits, in English and Korean',
-      /^Up to about [\d,]+ tetrahedra, [\d,]+ nodes, [\d,]+ MB and [\d,]+ s \(limits 600,000 tetrahedra, [\d,]+ MB, [\d,]+ s\)\. These are upper figures, set so that a run is not refused late; a run usually needs less\.$/.test(en.estimate ?? '')
-      && /^많아야 사면체 약 [\d,]+개, 절점 [\d,]+개, [\d,]+ MB, [\d,]+초\(한도 사면체 600,000개, [\d,]+ MB, [\d,]+초\)\. 실행이 늦게 거부되지 않도록 넉넉히 잡은 수치이며, 실제 실행은 대개 이보다 적게 듭니다\.$/.test(ko.estimate ?? ''),
+      /^Up to about [\d,]+ tetrahedra, [\d,]+ nodes, [\d,]+ MB and [\d,]+ s \(limits 900,000 tetrahedra, [\d,]+ MB, [\d,]+ s\)\. These are upper figures, set so that a run is not refused late; a run usually needs less\. The tetrahedra, nodes and memory are 1\.86 times the count before meshing, about [\d,]+ tetrahedra \(the safety factor\); the time is for 1\.2 times it\.$/.test(en.estimate ?? '')
+      && /^많아야 사면체 약 [\d,]+개, 절점 [\d,]+개, [\d,]+ MB, [\d,]+초\(한도 사면체 900,000개, [\d,]+ MB, [\d,]+초\)\. 실행이 늦게 거부되지 않도록 넉넉히 잡은 수치이며, 실제 실행은 대개 이보다 적게 듭니다\. 메시 전에 센 사면체 약 [\d,]+개에 안전 배수를 곱한 수치입니다: 사면체와 절점, 메모리에는 1\.86, 시간에는 1\.2\.$/.test(ko.estimate ?? ''),
       {en: en.estimate, ko: ko.estimate, mesh: en.mesh});
     check('CP the customer\'s path: an imported plate cleaned up, in an air region, with materials, 300 K outside, meshed and run, in English and Korean',
       result.made && /^Imported 1 solid from cp-plate\.step into the new model cp-plate: body3\./.test(en.imported?.message ?? '')
@@ -3004,9 +3010,11 @@ try {
       && en.run?.error === null && range(en.run.result)?.[0] === 300 && range(en.run.result)[1] > 300
       && /^h = 3 mm · 300–\d{3}\.\d{1,3} K$/m.test(en.run.result) && /^Steady heat run 1 finished: 300–\d{3}\.\d{1,3} K\. It is listed under Steady heat and in Results\.$/.test(en.run.message)
       && en.run.faces.length === 6 && en.run.faces.every(([f, text, title]) => title === f && text === `${f.split('/')[0]} · Enclosure · ${f.split('/')[2].replace('_', ' ')}`)
-      && /^정상 열해석 결과 1을\(를\) 마쳤습니다\. 300–\d{3}\.\d{1,3} K\. 정상 열해석과 결과에 나옵니다\.$/.test(ko.run?.message ?? '') && ko.run.faces.every(([f, text]) => /· 외곽 영역 · /.test(text))
+      && /^정상 열해석을 마쳤습니다: 결과 1\. 300–\d{3}\.\d{1,3} K\. 정상 열해석과 결과에 나옵니다\.$/.test(ko.run?.message ?? '') && ko.run.faces.every(([f, text]) => /· 외곽 영역 · /.test(text))
       && /^Blue 300 K — Red \d{3}\.\d{1,3} K · colour scale over the whole run$/.test(en.fieldAll?.legend ?? '') && en.fieldAll.canvas && JSON.stringify(en.fieldAll.bodies) === JSON.stringify([['body3', true], ['body6', true]])
       && /^Blue 6\d\d\.\d{1,3} K — Red 6\d\d\.\d{1,3} K · colour scale over the surface of the bodies shown \(body3\); the whole run: 300–6\d\d\.\d{1,3} K$/.test(en.fieldPlate?.legend ?? '') && en.fieldPlate.canvas
+      && JSON.stringify(en.fieldPlate.bodies) === JSON.stringify([['body3', true], ['body6', false]]) && /^body6, the enclosure around the parts, is hidden so that the parts show; tick it above to see it\.$/.test(en.fieldPlate.airHidden ?? '')
+      && en.fieldAll.airHidden === null
       && en.fieldNone?.legend === 'Choose at least one body to show.' && en.fieldNone.canvas === false
       && /색 범위: 보이는 바디\(body3\)의 표면/.test(ko.fieldPlate?.legend ?? '')
       && ko.defeature?.summary === '찾은 묶음 5개 · 지움 5개 · 남김 0개' && ko.picked?.length === 6
@@ -4029,7 +4037,7 @@ try {
     await tab.screenshot({path: join(out, 'ea-element-limit.png')});
     await tab.close();
     check('EA a bar at 0.3 mm is refused as at least over the element limit, with a larger size and no number',
-      ea.status === 'The mesh would exceed the element limit (at least 1,866,034 tetrahedra counted, limit 600,000; the count stops once it passes the limit). Use a larger size, or larger body and face mesh sizes.'
+      ea.status === 'The mesh would exceed the element limit (at least 1,866,034 tetrahedra counted, limit 900,000; the count stops once it passes the limit). Use a larger size, or larger body and face mesh sizes.'
       && ea.stats === false, ea);
   }
   // ---- CN: Count tetrahedra (version 16 section 21.2): the bar counted at three sizes without meshing; over the limit is
@@ -4050,16 +4058,18 @@ try {
       await tab.waitForFunction(() => { const l = document.getElementById('cad-mesh-count-result'); return l && l.dataset.verdict; }, null, {timeout: 120000}).catch(() => {});
       return tab.evaluate(() => { const l = document.getElementById('cad-mesh-count-result'); return {verdict: l?.dataset.verdict ?? null, text: l?.textContent ?? null}; });
     };
-    const cn = {over: await countAt('0.3'), near: await countAt('0.49'), under: await countAt('0.6')};
+    const cn = {over: await countAt('0.3'), near: await countAt('0.44'), under: await countAt('0.6')};
     await tab.screenshot({path: join(out, 'cn-count.png')});
     await tab.fill('#cad-mesh-form [name=mesh-size-mm]', '0.7').catch(() => {});
     cn.stale = await tab.evaluate(() => document.getElementById('cad-mesh-count-result')?.textContent ?? null);
     cn.asked = asked.slice(); cn.stats = await tab.evaluate(() => !!document.getElementById('cad-mesh-stats'));
     await tab.close();
-    check('CN Count tetrahedra on the bar without meshing: 0.3 mm refused (at least), 0.49 mm may still exceed the element limit at the 1.86 margin, 0.6 mm expected to fit it; a changed size takes the line away',
-      cn.over.verdict === 'refused' && /^At 0\.3 mm, curve tolerance 0\.1 mm: counted at least 1,866,034 tetrahedra, over the limit of 600,000\. The mesh would be refused\. Try \d+(\.\d+)? mm: counted about [\d,]+ tetrahedra there, within the limit even at the safety factor 1\.86\.$/.test(cn.over.text ?? '')
-      && cn.near.verdict === 'maybe' && /^At 0\.49 mm, curve tolerance 0\.1 mm: counted about [\d,]+ tetrahedra, limit 600,000\. The mesh may still exceed the element limit: with the safety factor 1\.86 the count is about [\d,]+, over the limit\. A larger mesh size lowers the count\. Generating the mesh tells for sure\.$/.test(cn.near.text ?? '')
-      && cn.under.verdict === 'fits' && /^At 0\.6 mm, curve tolerance 0\.1 mm: counted about [\d,]+ tetrahedra, limit 600,000\. Expected to fit the element limit: /.test(cn.under.text ?? '')
+    // version 16 section 24: a steady heat or electric run takes 900,000 tetrahedra, a count may reach 1,350,000 before
+    // meshing, and a run with a structure 600,000, which the line gives its own size for
+    check('CN Count tetrahedra on the bar without meshing: 0.3 mm refused (at least), 0.44 mm may still exceed the element limit at the 1.86 margin, 0.6 mm expected to fit it; a changed size takes the line away',
+      cn.over.verdict === 'refused' && /^At 0\.3 mm, curve tolerance 0\.1 mm: counted at least 1,866,034 tetrahedra, over the 1,350,000 a count may reach before meshing \(the mesh itself may have 900,000\)\. The mesh would be refused\. Try \d+(\.\d+)? mm: counted about [\d,]+ tetrahedra there, within the limit even at the safety factor 1\.86\. A run with a structure takes at most 600,000 tetrahedra and would be refused at this size\. For one, try \d+(\.\d+)? mm: counted about [\d,]+ tetrahedra there, within 600,000 even at the safety factor 1\.86\.$/.test(cn.over.text ?? '')
+      && cn.near.verdict === 'maybe' && /^At 0\.44 mm, curve tolerance 0\.1 mm: counted about [\d,]+ tetrahedra, limit 900,000\. The mesh may still exceed the element limit: with the safety factor 1\.86 the count is about [\d,]+, over the limit\. A larger mesh size lowers the count\. Generating the mesh tells for sure\. A run with a structure takes at most 600,000 tetrahedra and would be refused at this size\. For one, try \d+(\.\d+)? mm: counted about [\d,]+ tetrahedra there, within 600,000 even at the safety factor 1\.86\.$/.test(cn.near.text ?? '')
+      && cn.under.verdict === 'fits' && /^At 0\.6 mm, curve tolerance 0\.1 mm: counted about [\d,]+ tetrahedra, limit 900,000\. Expected to fit the element limit: /.test(cn.under.text ?? '')
       && cn.stale === '' && JSON.stringify(cn.asked) === '["count","count","count"]' && cn.stats === false,
       cn);
   }
@@ -4139,7 +4149,7 @@ try {
     const en = sc.en ?? {}, ko = sc.ko ?? {}, f = en.stiff?.ratio > 0 ? Number((1 / en.stiff.ratio).toPrecision(2)) : null;
     check('SC the thin plate bent at first order on a 2 mm mesh: its record says it is too stiff (deflection); the result says beside the displacement that it bends too little, about 1 / ratio times as far, with the advice, and Solve at second order sets the study to second order, in English and Korean',
       en.stiff?.of === 'deflection' && JSON.stringify(en.stiff.bodies) === '["body3"]' && en.stiff.ratio < 0.85
-      && en.note?.of === 'deflection' && en.note.text === `First-order elements are too stiff on this mesh, so this result bends too little: body3 really bends about ${f} times as far (an estimate, from the jumps of the stress between elements). Solve the study with second-order elements, or with a finer mesh.`
+      && en.note?.of === 'deflection' && en.note.text === `First-order elements are too stiff on this mesh, so this result bends too little: body3 really bends about ${f} times as far (an estimate, from the jumps of the stress between elements). Its bending stresses are usually too low as well. Solve the study with second-order elements, or with a finer mesh.`
       && en.note.button === 'Solve at second order' && / \(bends too little\)$/.test(en.cell ?? '')
       && en.order === '2' && en.after === false
       && /^이 메시에서는 1차 요소가 너무 뻣뻣해 이 결과는 덜 휩니다\. body3은\(는\) 실제로 약 [\d.]+배만큼 휩니다/.test(ko.note?.text ?? '') && ko.note?.button === '2차로 풀기'

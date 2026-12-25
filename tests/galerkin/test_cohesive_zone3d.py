@@ -16,7 +16,7 @@ from galerkin._cohesive import (elements_across_the_zone, softened_fraction, war
                                 warn_of_work_defect)
 from galerkin.cohesive_zone2d import CohesiveLaw2D
 from galerkin.cohesive_zone3d import (CohesiveConvergenceError, CohesiveLaw3D, CohesiveZone3DResult,
-                                      solve_cohesive_zone_3d)
+                                      solve_cohesive_zone_3d, split_mesh_at_interface)
 from galerkin.mesh3d import Mesh3D, box_mesh
 from galerkin.quadratic_mesh3d import QuadraticMesh3D
 
@@ -207,6 +207,92 @@ def test_a_separated_element_has_dissipated_its_toughness(direction, b):        
         assert r.delaminated_area[-1] == pytest.approx(1e-6, rel=1e-12) and r.process_zone_area[-1] == 0
 
 
+def pull_two_blocks(steps, held=(), damage=None, on_step=None):
+    """Two 1 mm cubes, the lower one fixed at its far face; the upper one is moved along z by its far face."""
+    mesh = two_bodies(*[[0, 0.5e-3, 1e-3]] * 2, [0, 1e-3])
+    given = [mesh.nodes.copy(), mesh.tets.copy(), *(f.copy() for f in mesh.tagged_faces.values())]
+    pattern = {("up_z1", 2): 1.0}
+    try:
+        return solve_cohesive_zone_3d(
+            mesh, youngs_modulus=E, poisson_ratio=0.0, cohesive_interface=PAIR, cohesive_law=CohesiveLaw3D(**LAW),
+            prescribed_displacement={**{("lo_z1", c): 0.0 for c in range(3)}, **{(tag, c): 0.0 for tag, c in held}},
+            load_pattern=pattern, control_pattern=pattern, control_displacement=steps, on_step=on_step,
+            initial_damage=None if damage is None else np.full(len(mesh.tagged_faces["lo_z0"]), damage))
+    finally:                                                                        # the solve leaves its inputs as they were
+        assert all(map(np.array_equal, given, [mesh.nodes, mesh.tets, *mesh.tagged_faces.values()]))
+
+
+def test_the_path_ends_where_a_part_that_nothing_holds_comes_off():
+    """The interface opens fully at 2 G_Ic / N = 20 um. Past it the upper cube has no position of its own."""
+    steps = np.arange(1, 31) * 1e-6
+    sides = [("up_x0", 0), ("up_y0", 1)]                                            # guided, it cannot turn
+    with pytest.raises(CohesiveConvergenceError, match="separates a part of the body that no support holds") as caught:
+        pull_two_blocks(steps, sides)
+    error = caught.value
+    assert error.separated and steps[error.step_index - 1] < 20e-6 <= steps[error.step_index] + 1e-12
+    assert "np.float64" not in str(error) and f"control_displacement {float(steps[error.step_index])!r} m" in str(error)
+    assert len(error.partial.force) == error.step_index and np.all(error.partial.damage < 1)
+    before = pull_two_blocks(steps[:error.step_index], sides)
+    for name in ("force", "damage", "displacement"):
+        assert np.array_equal(getattr(before, name), getattr(error.partial, name))
+    assert np.abs(before.displacement).max() < 25e-6
+    with pytest.raises(CohesiveConvergenceError, match="separates"):                # free to turn as well
+        pull_two_blocks(steps)
+
+
+@pytest.mark.parametrize("short", [0.0, 1e-15, 1e-12, 1e-9, 1e-7])
+def test_a_point_with_next_to_no_strength_left_holds_nothing(short):
+    """A step that ends within rounding of the separation (20 um), or short of it by less than 1e-6, separates the part.
+
+    Whether the damage of its points ends at 1 or just below depends on the order of the additions."""
+    with pytest.raises(CohesiveConvergenceError, match="separates") as caught:
+        pull_two_blocks([5e-6, 19e-6, 20e-6 * (1 - short), 21e-6], [("up_x0", 0), ("up_y0", 1)])
+    assert caught.value.separated and caught.value.step_index == 2
+
+
+def test_on_step_reports_each_converged_step_and_changes_nothing():
+    steps, sides = np.array([2, 6, 12, 5, 14]) * 1e-6, [("up_x0", 0), ("up_y0", 1)]
+    plain, calls = pull_two_blocks(steps, sides), []
+    told = pull_two_blocks(steps, sides, on_step=lambda *a: calls.append(a) or "ignored")
+    assert calls == [(k, 5) for k in range(1, 6)]
+    names = ("force", "damage", "displacement", "external_work", "dissipated_energy", "strain_energy")
+    assert all(np.array_equal(getattr(plain, n), getattr(told, n)) for n in names)
+
+    class Cancelled(Exception):
+        pass
+
+    for error in (Cancelled("stop"), CohesiveConvergenceError("the caller's own", 0)):
+        def cancel(done, count):
+            if done == 3:
+                raise error
+        with pytest.raises(type(error)) as caught:
+            pull_two_blocks(steps, sides, on_step=cancel)
+        assert caught.value is error and getattr(error, "partial", None) is None
+        again = pull_two_blocks(steps, sides)
+        assert all(np.array_equal(getattr(plain, n), getattr(again, n)) for n in names)
+    # a step that does not converge is not reported
+    calls.clear()
+    with pytest.raises(CohesiveConvergenceError):
+        pull_two_blocks([10e-6, 30e-6], sides, on_step=lambda *a: calls.append(a))
+    assert calls == [(1, 2)]
+    with pytest.raises(TypeError, match="on_step"):
+        pull_two_blocks(steps, sides, on_step=1)
+
+
+def test_a_separated_part_may_rest_on_the_other_one():
+    """Fully cracked and guided sideways, the upper cube is pressed down: contact holds it. Lifted, nothing does."""
+    sides = [("up_x0", 0), ("up_y0", 1)]
+    pressed = pull_two_blocks([-1e-6, -2e-6], sides, damage=1.0)
+    assert pressed.force[1] == pytest.approx(2 * pressed.force[0], rel=1e-2) and pressed.force[0] < -10
+    with pytest.raises(CohesiveConvergenceError, match="separates") as caught:
+        pull_two_blocks([-1e-6, 1e-6], sides, damage=1.0)
+    assert caught.value.separated and caught.value.step_index == 1
+    for steps, held in (([1e-6], sides), ([1e-6], []), ([-1e-6], [])):    # lifted at once; pressed, but free to slide
+        with pytest.raises(CohesiveConvergenceError, match="separates") as caught:
+            pull_two_blocks(steps, held, damage=1.0)
+        assert caught.value.separated and caught.value.step_index == 0
+
+
 # ------------------------------------------------------------------------------------------- a small DCB
 
 STEPS = np.r_[0.1, 0.2, np.arange(0.24, 0.401, 0.02), 0.2, 0.0, 0.2, 0.4, 0.42] * 1e-3
@@ -326,6 +412,51 @@ def test_convergence_error_names_the_step():
     with pytest.raises(CohesiveConvergenceError) as info:
         small_dcb(steps=[1e-6, 1e-3], iteration_limit=1)
     assert info.value.step_index == 1
+    kept, alone = info.value.partial, small_dcb(steps=[1e-6], iteration_limit=5)     # the steps before it
+    assert np.array_equal(kept.force, alone.force) and np.array_equal(kept.displacement, alone.displacement)
+
+
+# ------------------------------------------------------------------------------------- splitting a mesh
+
+def slab_stack():
+    """[0, 3] x [0, 1] x [0, 2]: "low" below z = 1, "left" (x < 1) and "right" above it, and box_mesh's face tags."""
+    box = box_mesh(3.0, 1.0, 2.0, 6, 2, 4)
+    x, _, z = box.nodes[box.tets].mean(axis=1).T
+    return Mesh3D(box.nodes, box.tets, regions=np.where(z < 1, 0, np.where(x < 1, 1, 2)),
+                  region_names=["low", "left", "right"], tagged_faces=box.tagged_faces)
+
+
+def test_split_mesh_duplicates_the_shared_faces():
+    mesh = slab_stack()
+    split, tags = split_mesh_at_interface(mesh, lower_regions=["low"], upper_regions=["left", "right"])
+    assert split.check() is split and tags == ("interface_lower", "interface_upper")
+    assert split.num_nodes == mesh.num_nodes + 7 * 3 and np.array_equal(split.regions, mesh.regions)
+    assert np.allclose(split.volumes(), mesh.volumes(), rtol=1e-12)
+    lower, upper = (split.nodes[split.tagged_faces[t]] for t in tags)
+    normal = np.cross(lower[:, 1] - lower[:, 0], lower[:, 2] - lower[:, 0]) / 2
+    assert normal.sum(axis=0) == pytest.approx([0, 0, 3.0], abs=1e-12) and np.all(normal[:, 2] > 0)
+    assert np.array_equal(np.sort(lower, axis=1), np.sort(upper, axis=1))
+    for tag, f in mesh.tagged_faces.items():                                         # the same faces, by position
+        assert np.array_equal(split.nodes[split.tagged_faces[tag]], mesh.nodes[f])
+    # the bodies are apart, and the engine takes the pair: a rigid lift of the upper body opens the whole interface
+    assert not np.intersect1d(split.tets[split.regions == 0], split.tets[split.regions > 0]).size
+    pull = {("z1", 2): 1.0}
+    r = solve_cohesive_zone_3d(QuadraticMesh3D.from_mesh(split), youngs_modulus=E, poisson_ratio=0.0,
+                               cohesive_interface=tags, cohesive_law=CohesiveLaw3D(**LAW),
+                               prescribed_displacement={("z0", c): 0.0 for c in range(3)}, load_pattern=pull,
+                               control_pattern=pull, control_displacement=[1e-10])
+    assert np.allclose(r.interface_traction[..., 2], r.force[0] / 3.0, rtol=1e-6)
+
+
+def test_split_mesh_refuses_what_it_cannot_split():
+    mesh = slab_stack()
+    for match, lower, upper in (("not one of", ["low"], ["up"]), ("share a region", ["low"], ["low", "left"]),
+                                ("neither group", ["low"], ["left"]), ("different region names", [], ["left"])):
+        with pytest.raises(ValueError, match=match):
+            split_mesh_at_interface(mesh, lower_regions=lower, upper_regions=upper)
+    bare = Mesh3D(mesh.nodes, mesh.tets, tagged_faces=mesh.tagged_faces)
+    with pytest.raises(ValueError, match="named regions"):
+        split_mesh_at_interface(bare, lower_regions=["low"], upper_regions=["left"])
 
 
 @pytest.mark.filterwarnings(COARSE)
@@ -402,6 +533,17 @@ def test_a_zone_shorter_than_an_element_warns():
 
 @pytest.mark.filterwarnings("ignore:load step:RuntimeWarning")
 def test_three_snap_backs_end_in_the_same_state_in_one_two_and_five_steps():
+    """Each jump starts from a state in which no point softens yet, and leaves one in which none does any more."""
+    once = coarse_dcb([0.42e-3])
+    for count in (2, 5):
+        r = coarse_dcb(np.linspace(0, 0.42e-3, count + 1)[1:])
+        assert r.force[-1] == pytest.approx(once.force[-1], rel=1e-8)
+        assert np.array_equal(r.damage[-1], once.damage[-1])
+    assert once.dissipation_control_substep_count[0] > 10
+
+
+@pytest.mark.filterwarnings("ignore:load step:RuntimeWarning")
+def test_three_snap_backs_end_in_the_same_state_for_any_number_of_steps():
     """Each jump starts from a state in which no point softens yet, and leaves one in which none does any more."""
     once = coarse_dcb([0.42e-3])
     for count in (2, 5):

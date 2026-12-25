@@ -226,14 +226,16 @@ ENTRIES = {
     "thermal.phase_change3d": ({"initial_temperature": "300 K",
                                 "prescribed_temperature": {"x0": {"unit": "K", "values": [300, 330, 330]}}}, TIMES),
 }
-#: no plain box of one material: two materials needed (a unit cell with an inclusion), no 3d component, or a sector
-#: of a wheel, extruded from a footprint; or a type that needs no meshloom, as it lays its own grid on the box (flow.mhd3d)
+#: no plain box of one material: two materials (a unit cell with an inclusion) or two bodies needed, no 3d component, or a
+#: sector of a wheel, extruded from a footprint; or a type that needs no meshloom, as it lays its own grid on the box (flow.mhd3d)
 NOT_A_PLAIN_BOX = {"mechanics.vibroacoustic3d", "piezoelectric.static3d", "mechanics.shell3d", "mechanics.frame3d",
                    "mechanics.frame_modes3d", "mechanics.frame_buckling3d", "mechanics.frame_large_displacement3d",
-                   "mechanics.shell_large_displacement3d",
+                   "mechanics.shell_large_displacement3d", "mechanics.cohesive3d",
                    "mechanics.homogenization3d", "thermal.homogenization3d",
                    "thermal.conjugate3d", "flow.mhd3d", "mechanics.cyclic_modes3d",
                    "mechanics.cyclic_elasticity3d"}
+#: a plain box that the run meshes itself: no mesher is missing
+OWN_MESH = {"mechanics.crack3d"}
 
 
 def _renamed(value, names):
@@ -285,9 +287,15 @@ BOXES = _plain_boxes()
 def test_the_boxes_cover_the_3d_types():
     types_3d = {t for kind in registry.kinds() for t in kind.types if t.endswith("3d")}
     assert set(BOXES) | NOT_A_PLAIN_BOX | BACKGROUND_TYPES == types_3d
+    assert OWN_MESH <= set(BOXES)
 
 
-@pytest.mark.parametrize("type_", sorted(BOXES))
+@pytest.mark.parametrize("type_", sorted(OWN_MESH))
+def test_a_type_that_meshes_itself_misses_no_mesher(no_meshloom, type_):
+    assert mesher_missing(Document.from_dict(copy.deepcopy(BOXES[type_]))) == []
+
+
+@pytest.mark.parametrize("type_", sorted(set(BOXES) - OWN_MESH))
 def test_a_document_changed_as_the_hint_says_is_accepted(no_meshloom, type_):
     d = copy.deepcopy(BOXES[type_])
     (warning,) = mesher_missing(Document.from_dict(d))

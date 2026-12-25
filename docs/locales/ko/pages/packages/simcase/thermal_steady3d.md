@@ -144,6 +144,13 @@ result.save("out/")                               # summary.json, fields.npz, mo
   만들고 다시 쓰므로, 풀이 사이에는 온도나 열 변형률만 바뀔 수 있습니다. `preconditioner`도 받으며, 위의 비교는 같은 값을 준 풀이와의
   비교입니다. Studio의 결합 열탄성 실행은 영률에
   표가 없을 때 이것을 씁니다.
+- `simcase.factor_counts_estimate(num_nodes, tets, held_nodes)`는 4절점 또는 10절점 메시의 자유 탄성 계 인수분해를
+  어림합니다(`tets`는 (T, 4) 또는 (T, 10), `held_nodes`는 세 성분이 모두 고정된 절점). 같은 무늬의 절점당 미지수 하나인
+  행렬을 galerkin의 순서로 분해해 `{"entries", "multiplications", "matrix_entries"}`를 줍니다. `entries`는
+  `simcase.factor_entries_estimate_p2`의 인수 항 수 어림값(미지수 하나인 인수의 9배), `multiplications`는 그 L의 열마다
+  항 수를 제곱해 더한 값의 27배, `matrix_entries`는 미지수 하나인 행렬 항 수의 9배입니다. 탄성 계의 셈을 어림한 값이며
+  그 자체의 셈은 아닙니다. Studio의 1차 CAD 구조는 행렬 항 하나당 곱셈 수를 한계와 비교합니다
+  ([CAD 문서 버전 16 25절](cad_document_v16.md#25-반복이-멈춰-서는-1차-구조는-인수분해합니다)).
 - `simcase.interpolate_nodal3d(source, values, target, *, outside_distance_limit)`,
   `simcase.project_density3d(source, density, target, *, outside_distance_limit)`,
   `simcase.plan_transfer3d(source, target, *, outside_distance_limit, moves="both")`는 같은 바디로 된 두 메시 사이에서 필드를
@@ -186,6 +193,7 @@ result.save("out/")                               # summary.json, fields.npz, mo
 | `physics.<name>.heat_source_density` | 값 하나, 또는 `{키: 값}`. 키는 [선택자 규칙](geometry_document.md#선택자-규칙동결)의 영역 문자열입니다. 이름 붙인 영역 선택(meshloom 경로), 영역 이름, 또는 피처 id(그 피처가 가진 영역, `layers` id는 모든 층)입니다. 키는 언제나 영역 전체를 가리킵니다. 층 하나만 데우려면 그 층에 `region`을 줍니다(`{"name": "top", "material": "Si", "region": "Si_top"}`). 없으면 열원 없음 |
 | `physics.<name>.enclosure_radiation` | `{경계 이름: {"emissivity": <[0, 1]의 수>, "ambient_temperature": "<K>"}}`, 이름은 `radiation`과 같음: 나열한 면이 서로, 그리고 주변과 복사를 주고받음([면 사이 복사 교환](thermal_enclosure_radiation.md)); 나열 면 3000개 이하. 없거나 `{}`: 없음 |
 | `physics.<name>.accept` | `{코드: 까닭}`: 실행의 `W-SOURCE-RESOLUTION`과 `W-CONDUCTIVITY-RESOLUTION` 경고를 확인한 것으로 보아 `run --strict`가 통과함 |
+| `physics.<name>.preconditioner` | `"diagonal"`(기본) 또는 `"amg"`: 큰 모델의 반복에 쓰는 전처리. [아래](#큰-모델과-amg-전처리) |
 | `materials.<m>.thermal_conductivity` | 재료가 `m`인 모든 영역의 열전도율: 값 하나 또는 [온도 표](thermal_conductivity_table.md)(k(T), Newton으로 풂) |
 | `mesh.element_size` | 필수. `mesh.element_count_limit`은 모든 경로에서 받음(기본 사면체 600,000개; 압출 경로에서는 바닥 메시 뒤, 압출 전에 정확한 개수와 비교). meshloom 경로에서는 [build_mesh3d](geometry_engine3d.md#사용)처럼 `mesh.controls`도 받음. `layers` 피처 하나만 있는 구성 요소(압출 경로)는 `mesh.controls` 항목을 받지 않음: `estimate_mesh3d`, `build_thermal3d_mesh`, 실행이 항목마다 이름을 밝혀 거부함(`mesh.controls[i]`의 `E-CONTRACT`: "a 3d component that holds only a layers feature takes no mesh.controls entry; set mesh.element_size or the layers feature's element_size, or add a feature". 거리 등급은 자체 문구에 같은 해결 방법) |
 
@@ -230,6 +238,28 @@ result.save("out/")                               # summary.json, fields.npz, mo
 
 `"results": {"mesh_check": true}`는 모든 사면체를 여덟으로 나누어 문서를 다시 풀고, 온도가 얼마나 달라졌는지와 메시를 더 곱게 하면 최대
 열유속이 자리 잡을지 알려 줍니다([3D 문서](mesh_check.md#3d-문서)).
+
+### 큰 모델과 AMG 전처리
+
+자유 온도가 10,000개를 넘으면 열 문제를 반복으로 풉니다. `"preconditioner": "amg"`는 그 전처리로 galerkin의
+[대수 다중격자](../galerkin/thermal3d.md#선택-amg-전처리)를 씁니다. 선택 설치인 PyAMG(`galerkin[amg]`)가 있어야 하고, 없으면 메시를
+만들기 전에 거부합니다. 답을 받아들이는 기준과, 받아들이지 않은 반복 뒤의 직접 분해는 그대로입니다. 키가 없는 문서의 결과는 비트까지
+같습니다.
+
+두 온도 사이에 둔 10 mm 정육면체를 파일 저장까지 돌린 값입니다. 4코어 Linux x86-64 기계의 스레드 하나입니다.
+
+| 절점 | 반복 수, `"diagonal"` / `"amg"` | 시간 | 최대 메모리 |
+|---|---|---|---|
+| 73,955 | 743 / 51 | 4.0-5.0초 / 3.8-5.7초(아홉 번씩) | 0.27 / 0.32 GiB |
+| 1,297,998 | 1,985 / 79 | 178, 180초 / 두 번 모두 123초 | 2.7 / 3.3 GiB |
+
+절점 70,000개쯤에서는 차이가 없습니다. 얇은 층이 있는 절점 565,794개의 칩 적층은 풀이가 110초에서 71초로 줄었습니다(한 번씩).
+
+키를 준 문서의 요약은 `solver`에 풀이가 한 일을 적습니다. 고른 `requested`, 반복에 실제로 쓴 `preconditioner`(반복 없이 분해했으면
+null), `iterations`, `factorized`입니다. 한 줄로도 출력합니다.
+
+`radiation`, `natural_convection`, `enclosure_radiation`이나 열전도율 표가 있는 문서는 매 단계를 분해하는 Newton 풀이라서 이 키를 받지
+않습니다. `thermal.transient3d`와 `joule.steady3d`도 받지 않습니다.
 
 ## 결과
 

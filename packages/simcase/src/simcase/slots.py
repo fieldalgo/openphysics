@@ -43,7 +43,7 @@ import sys
 from functools import lru_cache
 from importlib import resources
 
-from . import fatigue_life
+from . import crack_life, fatigue_life
 
 TABLE_FILE = "slot_table.json"
 TABLE_FORMAT = "simcase-slot-table/1"
@@ -111,6 +111,8 @@ MATERIAL_PROPERTIES = {
     "fluid_mass_density": LENGTH, "volumetric_expansion_coefficient": LENGTH,
     "fatigue_strength_coefficient": LENGTH, "fatigue_strength_exponent": ("BD", "AV"),
     "ultimate_tensile_strength": LENGTH,
+    "reference_growth_rate": LENGTH, "reference_stress_intensity_range": LENGTH, "paris_exponent": ("BD", "AV"),
+    "threshold_stress_intensity_range": LENGTH, "fracture_toughness": LENGTH, "walker_exponent": ("BD", "AV"),
     "seebeck_coefficient": ("QS", "AV", "MODEL"),
     "intrinsic_carrier_concentration": LENGTH, "electron_mobility": LENGTH, "hole_mobility": LENGTH,
     "electron_lifetime": LENGTH, "hole_lifetime": LENGTH, "electron_auger_coefficient": LENGTH,
@@ -174,9 +176,9 @@ MATERIAL_READERS["mechanical_loss_factor"] = {
     "unread_message": "mechanical_loss_factor is read by piezoelectric.harmonic3d, acoustics.thermoviscous2d and "
                       "acoustics.pressure3d (a porous frame that moves) only; give the property the physics reads"}
 MATERIAL_READERS["critical_energy_release_rate"] = {
-    "read_types": ["mechanics.phase_field_fracture2d"],
-    "unread_message": "critical_energy_release_rate is read by mechanics.phase_field_fracture2d only; give the property "
-                      "the physics reads"}
+    "read_types": ["mechanics.phase_field_fracture2d", "mechanics.phase_field_fracture3d"],
+    "unread_message": "critical_energy_release_rate is read by mechanics.phase_field_fracture2d and "
+                      "mechanics.phase_field_fracture3d only; give the property the physics reads"}
 MATERIAL_READERS.update({
     name: {"read_types": ["thermal.participating_radiation2d"],
            "unread_message": f"{name} is the thermal coefficient of a participating medium, read by "
@@ -184,10 +186,10 @@ MATERIAL_READERS.update({
     for name in ("absorption_coefficient", "scattering_coefficient")})
 MATERIAL_READERS["specific_heat_capacity"] = {
     "read_types": ["acoustics.pressure3d", "acoustics.thermoviscous2d", "thermal.buoyant2d",
-                   "thermal.transient_buoyant2d"],
+                   "thermal.transient_buoyant2d", "mechanics.elastohydrodynamic_contact"],
     "unread_message": "specific_heat_capacity is read by acoustics.pressure3d (the gas of a narrow duct), "
-                      "acoustics.thermoviscous2d, thermal.buoyant2d and thermal.transient_buoyant2d (a fluid's "
-                      "rho c_p) only; give the property the physics reads"}
+                      "acoustics.thermoviscous2d, thermal.buoyant2d, thermal.transient_buoyant2d (a fluid's "
+                      "rho c_p) and mechanics.elastohydrodynamic_contact only; give the property the physics reads"}
 MATERIAL_READERS.update({
     "bulk_viscosity": {
         "read_types": ["acoustics.thermoviscous2d"],
@@ -206,9 +208,10 @@ MATERIAL_READERS["volumetric_expansion_coefficient"] = {
                       "thermal.transient_buoyant2d) give "
                       "isobaric_expansion_coefficient"}
 MATERIAL_READERS["isobaric_expansion_coefficient"] = {
-    "read_types": ["acoustics.thermoviscous2d", "thermal.buoyant2d", "thermal.transient_buoyant2d"],
+    "read_types": ["acoustics.thermoviscous2d", "thermal.buoyant2d", "thermal.transient_buoyant2d",
+                   "mechanics.elastohydrodynamic_contact"],
     "unread_message": "isobaric_expansion_coefficient (a fluid's) is read by acoustics.thermoviscous2d, "
-                      "thermal.buoyant2d and thermal.transient_buoyant2d only; give the property the physics reads"}
+                      "thermal.buoyant2d, thermal.transient_buoyant2d and mechanics.elastohydrodynamic_contact only; give the property the physics reads"}
 #: the porous-media types (``simcase.porous2d``) and the properties each reads
 POROUS_TYPES = {"permeability": ["flow.darcy2d", "flow.darcy_transient2d", "mechanics.poroelasticity2d"],
                 "fluid_mass_density": ["flow.darcy2d", "flow.darcy_transient2d", "mechanics.poroelasticity2d"],
@@ -262,6 +265,12 @@ MATERIAL_READERS.update({
            "unread_message": f"{name} is a fatigue constant read by results.fatigue of {' and '.join(FATIGUE_TYPES)} "
                              "only; give the property the physics reads"}
     for name in fatigue_life.MATERIAL_KEYS})
+#: the crack growth constants of ``results.crack_growth`` (``simcase.crack_life``)
+MATERIAL_READERS.update({
+    name: {"read_types": list(crack_life.TYPES),
+           "unread_message": f"{name} is a crack growth constant read by results.crack_growth of "
+                             f"{' and '.join(crack_life.TYPES)} only; give the property the physics reads"}
+    for name in crack_life.MATERIAL_KEYS})
 #: the physics types that read a material's ``bh_model`` and ``remanent_flux_density``
 MAGNETIC_MATERIAL_TYPES = ["em.magnetostatics3d"]
 MATERIAL_READERS["remanent_flux_density"] = {
@@ -635,6 +644,7 @@ def linear_resistivity_slots(m: str) -> list[dict]:
 def _mesh() -> list[dict]:
     c = "mesh.controls[]"
     out = [_q("mesh.element_size", "element_size"),
+           _leaf("mesh.element_type", "enum", values=["tetrahedron", "hexahedron"]),
            _q("mesh.minimum_angle", "minimum_angle", default="28 deg", default_if="element_size",
               default_reason="dimensionless default (an angle); meshine's quality bound", maximum="33 deg"),
            _leaf("mesh.subdivision_count", "count_list", quantity="subdivision_count"),
@@ -692,6 +702,7 @@ def shared_slots() -> list[dict]:
                                 "mechanics.thermoelastic2d only (a second solve on another grid); remove it")]
     out += _derived()
     out += fatigue_life.slots()
+    out += crack_life.slots()
     out += (_geometry_flat("rect") + _geometry_flat("regions") + _geometry_v1() + _geometry_machine() + _geometry_frame()
            + _geometry_contact()
            + _materials()
@@ -923,16 +934,21 @@ def _frozen() -> dict:
     return json.loads(resources.files("simcase").joinpath(TABLE_FILE).read_text(encoding="utf-8"))
 
 
+@lru_cache(maxsize=None)
+def _frozen_table(name: str | None) -> SlotTable:
+    return SlotTable(_frozen()["slots"], name)
+
+
 def table_for(kind) -> SlotTable:
     """The slot table of documents of ``kind``: the frozen file, plus the kind's own slots when
-    the file does not list the kind (a kind registered at run time)."""
+    the file does not list the kind (a kind registered at run time). A kind of the file has one table for the
+    life of the process: a sweep reads thousands of documents of one kind."""
     frozen = _frozen()
-    entries = list(frozen["slots"])
-    if kind is not None and kind.slots is not None and kind.name not in frozen["kinds"]:
-        added = [_annotatable({**e, "physics_kind": kind.name}) for e in kind.slots]
-        _validate(added)
-        entries += added
-    return SlotTable(entries, None if kind is None else kind.name)
+    if kind is None or kind.slots is None or kind.name in frozen["kinds"]:
+        return _frozen_table(None if kind is None else kind.name)
+    added = [_annotatable({**e, "physics_kind": kind.name}) for e in kind.slots]
+    _validate(added)
+    return SlotTable([*frozen["slots"], *added], kind.name)
 
 
 def _main(argv=None) -> int:

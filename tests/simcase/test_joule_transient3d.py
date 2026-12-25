@@ -198,7 +198,7 @@ def test_the_heat_history_has_thermal_transient3d_s_keys_and_shapes():
 
 def flipped_rod(oxide):
     """The two-layer rod of the measured ladder with the oxide at the z0 end (next to the solver's datum
-    terminal), where the electric power balance fails from a conductivity ratio of about 1e5."""
+    terminal), where the power balance of the uncorrected potential fails from a conductivity ratio of about 1e5."""
     data = bar(4, sigma="10 S/m")
     data["geometry"]["components"]["bar"]["features"][0]["layers"] = [
         {"name": "oxide", "thickness": 0.1, "material": "oxide"}, {"name": "rod", "thickness": 0.1, "material": "rod"}]
@@ -210,10 +210,11 @@ def _named(err):
     return [d for d in err.diagnostics if d.severity == "error"][0].message
 
 
-@pytest.mark.parametrize("oxide", ["1e-4", "1e-5", "1.1e-5"])
-def test_the_flipped_rod_below_a_ratio_of_1e6_runs_with_the_series_current(oxide):
+@pytest.mark.parametrize("oxide", ["1e-4", "1e-5", "1.1e-5", "1e-20"])
+def test_the_flipped_rod_runs_with_the_series_current(oxide):
     """These failed the electric power balance (named, or as a bare ValueError) until the electric solve took
-    each terminal's current from its own datum (galerkin, 2026-11-29). Closed form: I = V / (R_oxide + R_rod),
+    each terminal's current from its own datum (galerkin, 2026-11-29), and 1e-20 S/m (ratio 1e21) until a refused solution was
+    corrected from its potential differences (2026-12-24). Closed form: I = V / (R_oxide + R_rod),
     R = 0.1 m / (sigma W^2); <= 1e-12 relative at both terminals."""
     result = run(Document.from_dict(flipped_rod(f"{oxide} S/m")), verbose=False)
     current = V / (0.1 / (float(oxide) * W ** 2) + 0.1 / (10.0 * W ** 2))
@@ -222,11 +223,19 @@ def test_the_flipped_rod_below_a_ratio_of_1e6_runs_with_the_series_current(oxide
 
 
 def test_a_conductivity_ratio_the_balance_checks_refuse_is_refused_in_the_words_of_its_class():
-    """The flipped rod at oxide 1e-20 S/m (ratio 1e21). Its electric power balance reads at least 116x its 1e-10
-    tolerance on every CPU setting tried (1.162e-8 to 1.344e-8; measured 2026-11-29), so the refusal does not
-    depend on rounding. The 3D heat kinds' words for a failed balance."""
+    """The rod with an oxide of 1e-200 S/m: no correction resolves the drop in the rest. The 3D heat kinds' words for a failed
+    balance. A conductor of 1e20 S/m inside the rod that no terminal touches, refused until 2026-12-25, runs."""
+    data = flipped_rod("1 S/m")
+    data["geometry"]["components"]["bar"]["features"].append(
+        {"name": "loose", "type": "box", "xmin": W/4, "xmax": 3*W/4, "ymin": W/4, "ymax": 3*W/4, "zmin": 0.13, "zmax": 0.17,
+         "material": "loose"})
+    currents = []
+    for sigma in ("1e12 S/m", "1e20 S/m"):
+        data["materials"]["loose"] = dict(data["materials"]["rod"], electrical_conductivity=sigma)
+        currents.append(run(Document.from_dict(data), verbose=False).inward_current()["z0"])
+    np.testing.assert_allclose(currents[1], currents[0], rtol=1e-10, atol=0)
     with pytest.raises(DocumentError) as err:
-        run(Document.from_dict(flipped_rod("1e-20 S/m")), verbose=False)
+        run(Document.from_dict(flipped_rod("1e-200 S/m")), verbose=False)
     assert (err.value.code, err.value.path) == ("E-DOMAIN", "physics.joule")
     assert _named(err.value) == ("the joule.transient3d solve does not balance within its tolerance with these "
                                  "values (electric solve failed discrete power balance); check the material and "

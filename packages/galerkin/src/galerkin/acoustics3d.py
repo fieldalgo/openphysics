@@ -57,7 +57,7 @@ import scipy.sparse as sp
 from scipy.fft import dct
 from scipy.linalg import eigh
 from scipy.sparse.csgraph import connected_components
-from scipy.sparse.linalg import ArpackNoConvergence, eigsh, splu
+from scipy.sparse.linalg import ArpackError, eigsh, splu
 from scipy.spatial import cKDTree
 
 from ._acoustics3d_common import P2_UNIT_MASS as _P2_UNIT_MASS, boundary_matrices as _boundary
@@ -67,17 +67,18 @@ from . import _moving_frame3d
 from ._moving_frame3d import cost as moving_frame_cost
 from ._elimination import Elimination
 from ._missing_modes import complete, negative_eigenvalues
+from ._resonant_correction import UNRESOLVED, corrected
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
 from . import _thermoviscous
 from ._pivot_check import clearly_regular as _clearly_regular, pivots_accepted as _pivots_accepted
-from .core.eigen import arpack_rng
+from .core.eigen import arpack_rng, arpack_search, stalled
 from .perforated_plates import PerforatedPlate, PerforatedPlateWarning
 from .perforated_plates import absorber_contact as _absorber_contact, layer_impedance as _layer_impedance
 from .porous_acoustics import (SHEET_RATIO, MovingFrame, PorousMaterialWarning, lies_on as _lies_on, frame_contacts as _frame_contacts,
                                moving_frames as _moving_frames,
                                moving_wall_text as _moving_wall_text, region_fluids as _region_fluids, sheet_text as _sheet_text)
 from ._tetra_materials import refuse_live_3d, region_property
-from ._thermal3d_p2 import assemble as _assemble_p2, unit_stiffness as _p2_unit_stiffness
+from ._thermal3d_p2 import STIFFNESS_POINTS as _STIFFNESS_POINTS, assemble as _assemble_p2, unit_stiffness as _p2_unit_stiffness
 from ._thermal3d_p2 import basis as _p2_basis, basis_gradients as _p2_basis_gradients
 from .assembly3d import assemble_mass_3d as _assemble_mass_3d, assemble_stiffness_3d as _assemble_stiffness_3d
 from .core.checks import refuse_live
@@ -490,7 +491,7 @@ def _longest_edge(linear, cells):
 
 
 def _porous_matrices(linear, quad, rho, c, porous_regions, narrow_regions, frequency):
-    """``(K, M, {name: (cells, rho, K)})`` with the porous regions' fluids, beside any narrow regions'."""
+    """``(K, M, 1/rho, {name: (cells, rho, K)})`` with the porous regions' fluids, beside any narrow regions'."""
     fluids = _region_fluids(porous_regions, linear.regions, linear.region_names, lambda cells: _longest_edge(linear, cells),
                             frequency, lambda cells: (float(rho[cells[0]]), float(c[cells[0]])), 1 if quad is None else 2, 4, moving=True)
     both = sorted(set(fluids) & set(narrow_regions or {}))
@@ -511,7 +512,7 @@ def _porous_dissipation(linear, quad, fluids, pressure, omega):
 
 def _narrow_matrices(linear, quad, rho, c, narrow_regions, frequency, fluids=None):
     """``_matrices`` with the tetrahedra of each narrow region given 1/rho_eff and 1/K_eff (complex), and those of
-    ``fluids`` {name: (cells, rho, K)} theirs."""
+    ``fluids`` {name: (cells, rho, K)} theirs; and 1/rho."""
     if not isinstance(narrow_regions, Mapping):
         raise ValueError("narrow_regions must map region names to NarrowDuct")
     names = linear.region_names
@@ -533,7 +534,7 @@ def _narrow_matrices(linear, quad, rho, c, narrow_regions, frequency, fluids=Non
         inv_bulk[cells] = 1.0 / k_eff
     for cells, rho_eff, k_eff in (fluids or {}).values():
         inv_rho[cells], inv_bulk[cells] = 1.0 / rho_eff, 1.0 / k_eff
-    return _fluid_matrices(linear, quad, inv_rho, inv_bulk)
+    return (*_fluid_matrices(linear, quad, inv_rho, inv_bulk), inv_rho)
 
 
 def _fluid_matrices(linear, quad, inv_rho, inv_bulk):
@@ -697,15 +698,35 @@ def _lost_in_layers(y, layers, impedance):
     return lost
 
 
-def _solve_with_jumps(system, rhs, pressure, fixed, cut, impedance, omega):
-    """(p, {tag: W}, the solution for one more nodal load) of the cut mesh: ``system`` and ``rhs`` without the layers, ``pressure`` the values at ``fixed`` nodes."""
+def _products(jumps, layers, impedance, omega, elastic, rest):
+    """(elastic, rest) of ``_corrected`` for the unknowns of a cut mesh."""
+    def elastic_y(y):
+        return jumps.T.T @ elastic(jumps.T @ y)
+
+    def rest_y(y):
+        out = jumps.T.T @ (rest @ (jumps.T @ y))
+        for tag, (jump, mass) in layers.items():
+            out = out + 1j * omega / impedance[tag] * (jump.T @ (mass @ (jump @ y)))
+        return out
+    return elastic_y, rest_y
+
+
+def _solve_with_jumps(system, load, pressure, fixed, cut, impedance, omega, elastic, rest, resolved):
+    """(p, {tag: W}, the solution for one more nodal load) of the cut mesh: ``system`` and ``load`` without the
+    layers, ``pressure`` the values at ``fixed`` nodes. elastic, rest: see ``_corrected``; resolved(left) refuses a solution that rounding can still move too far."""
     jumps, matrix, layers = _with_layers(system, fixed, cut, impedance, omega)
-    y, free = jumps.unknowns(pressure), np.flatnonzero(~fixed)
-    scale = jumps.scale(matrix, ~fixed)
-    rhs = scale * (jumps.T.T @ rhs - matrix @ y)
+    held, free = jumps.unknowns(pressure), np.flatnonzero(~fixed)
+    scale, load = jumps.scale(matrix, ~fixed), jumps.T.T @ load
+    rhs = scale * (load - matrix @ held)
     matrix = sp.diags(scale) @ matrix @ sp.diags(scale)
-    found, factor = _solve_direct(matrix.tocsr()[free][:, free].tocsc(), rhs[free])
-    y[free] = scale[free] * found
+    sol, factor = _solve_direct(matrix.tocsr()[free][:, free].tocsc(), rhs[free])
+    y = held.copy()
+    y[free] = scale[free] * sol
+
+    elastic_y, rest_y = _products(jumps, layers, impedance, omega, elastic, rest)
+    y[free], left = _corrected(y[free], lambda r: scale[free] * factor.solve(scale[free] * r), held, free, (elastic_y,), rest_y, load,
+                               ((lambda y: jumps.T @ y, elastic.cancellation),))
+    resolved(left)
 
     def again(more):
         change = np.zeros_like(y)
@@ -789,14 +810,126 @@ def _frames(mesh, linear, quad, cut, porous_regions, fluids, moving, sheets, con
 _TURNED = [0, 2, 1, 5, 4, 3]
 
 
-def _solve_with_frames(system, rhs, pressure, fixed, cut, impedance, omega, frames, points):
-    """(p, u, {tag: W}): the pressure, the frames' displacement and the power lost in the layers. ``points`` are the nodes before the cut."""
+def _solve_with_frames(system, rhs, pressure, fixed, cut, impedance, omega, frames, points, elastic, rest, resolved):
+    """(p, u, {tag: W}): the pressure, the frames' displacement and the power lost in the layers. ``points`` are the nodes before the cut;
+    elastic, rest, resolved: see ``_solve_with_jumps``."""
+    def corrected_by(elastic_y, rest_y, spread):
+        size = len(pressure)
+
+        def run(values, solve, held, free, elastic_u, others, load, moves):
+            nothing, still = np.zeros(len(held) - size, dtype=complex), np.zeros(size, dtype=complex)
+
+            def beside(x):
+                out = -others(x)
+                out[:size] += rest_y(x[:size])
+                return out
+            values, left = _corrected(values, solve, held, free,
+                                      (lambda x: np.concatenate([elastic_y(x[:size]), nothing]), lambda x: np.concatenate([still, elastic_u(x)])),
+                                      beside, load, ((lambda x: spread(x[:size]), elastic.cancellation), (moves, frames.strains.cancellation)))
+            resolved(left)
+            return values
+        return run
     if cut is None:
-        y, u = frames.solve(system, rhs, pressure, fixed, np.ones(len(pressure)), None, np.arange(len(pressure)), points)
+        y, u = frames.solve(system, rhs, pressure, fixed, np.ones(len(pressure)), None, np.arange(len(pressure)), points,
+                            corrected_by(elastic, lambda p: rest @ p, lambda p: p))
         return y, u, {}
     jumps, matrix, layers = _with_layers(system, fixed, cut, impedance, omega)
-    y, u = frames.solve(matrix, jumps.T.T @ rhs, jumps.unknowns(pressure), fixed, jumps.scale(matrix, ~fixed), jumps.T, cut.origin, points)
+    y, u = frames.solve(matrix, jumps.T.T @ rhs, jumps.unknowns(pressure), fixed, jumps.scale(matrix, ~fixed), jumps.T, cut.origin, points,
+                        corrected_by(*_products(jumps, layers, impedance, omega, elastic, rest), lambda y: jumps.T @ y))
     return jumps.T @ y, u, _lost_in_layers(y, layers, impedance)
+class _Gradients:
+    """The products of the stiffness int (1/rho) grad.grad from the pressure gradients of the elements, themselves from the
+    differences to an element's first node.
+
+    The assembled matrix carries the rounding of sums that cancel, of its rows and, where flat elements lie askew to the axes,
+    of the elements around an edge; in a long duct that moves the resonances."""
+
+    def __init__(self, linear, quad, inverse_density):
+        self.gradients, volume = _tet_gradients(linear)
+        self.quadratic, self.tets = quad is not None, linear.tets if quad is None else quad.tets
+        self.points = _STIFFNESS_POINTS if self.quadratic else [None]
+        self.weights, self.count = volume * inverse_density / len(self.points), linear.num_nodes if quad is None else quad.num_nodes
+
+    def _basis(self, point):
+        return self.gradients if point is None else _p2_basis_gradients(self.gradients, point[None])[:, 0]
+
+    def _parts(self, pressure):
+        differences = pressure[self.tets]
+        differences = differences - differences[:, :1]
+        for point in self.points:
+            basis = self._basis(point)
+            yield basis, differences, np.einsum("tai,ta->ti", basis, differences)
+
+    def __call__(self, pressure):
+        out = np.zeros(self.count, dtype=complex)
+        for basis, _, slope in self._parts(pressure):
+            local = np.einsum("tai,ti->ta", basis, slope * self.weights[:, None]).ravel()
+            out += np.bincount(self.tets.ravel(), local.real, self.count) + 1j * np.bincount(self.tets.ravel(), local.imag, self.count)
+        return out
+
+    def cancellation(self, pressure):
+        """How many times the rounding of the terms of the gradients exceeds that of the energy they add up to."""
+        rounded = energy = 0.0
+        for basis, differences, slope in self._parts(pressure):
+            size, weight = np.abs(slope), np.abs(self.weights)
+            rounded += 2 * np.sum(weight[:, None] * size * np.einsum("tai,ta->ti", np.abs(basis), np.abs(differences)))
+            energy += np.sum(weight[:, None] * size ** 2)
+        return rounded / energy if energy > 0 else 1.0
+
+
+class _Differences:
+    """The same products from the matrix, whose rows sum to zero: (K p)_i = sum_j K_ij (p_j - p_i). For the tensors of a
+    perfectly matched layer."""
+
+    def __init__(self, stiffness):
+        matrix = stiffness.tocoo()
+        beside = matrix.row != matrix.col
+        self.rows, self.columns, self.values = matrix.row[beside], matrix.col[beside], matrix.data[beside]
+
+    def __call__(self, pressure):
+        part = self.values * (pressure[self.columns] - pressure[self.rows])
+        n = len(pressure)
+        return np.bincount(self.rows, part.real, n) + 1j * np.bincount(self.rows, part.imag, n)
+
+    def cancellation(self, pressure):
+        """How many times the sum of the sizes of the terms of p^H K p exceeds the sum."""
+        terms = self.values * np.abs(pressure[self.columns] - pressure[self.rows]) ** 2
+        total = np.abs(terms.sum())
+        return np.abs(terms).sum() / total if total > 0 else 1.0
+
+
+def _corrected_pressure(solved, lu, held, free, elastic, rest, load):
+    """``_corrected`` for the pressures themselves. elastic: ``_Gradients`` or ``_Differences``; rest: a matrix."""
+    return _corrected(solved, lu.solve, held, free, (elastic,), lambda p: rest @ p, load, ((lambda p: p, elastic.cancellation),))
+
+
+def _corrected(solved, solve, held, free, elastic, rest, load, fields):
+    """``corrected`` for the ``free`` unknowns of sum elastic(y) - rest(y) = load with the values ``held`` elsewhere. solve: by the factor
+    of the free ones; elastic: the products of each stiffness. fields: for each stiffness (the field of y it acts on, the pressure or
+    the frame's displacement, and the ``cancellation`` of its products); sizes are judged field by field."""
+    zero = np.zeros(len(held), dtype=complex)
+
+    def field(values, start):
+        out = start.copy()
+        out[free] = values
+        return out
+
+    def forces(y):
+        return (sum(part(y) for part in elastic) - rest(y))[free]
+
+    def sizes(step, values):
+        if not np.max(np.abs(step), initial=0.0):
+            return 0.0
+        change, whole = field(step, zero), field(values, held)
+        largest = [(np.max(np.abs(of(change))), np.max(np.abs(of(whole)))) for of, _ in fields]
+        return max(a / b if b else (np.inf if a else 0.0) for a, b in largest)
+
+    def moved(values):
+        y = field(values, held)
+        return np.finfo(float).eps * sum(cancellation(of(y)) * sizes(solve(part(y)[free]), values)
+                                         for part, (of, cancellation) in zip(elastic, fields))
+
+    return corrected(solved, solve, lambda v: forces(field(v, held)) - load[free], lambda v: forces(field(v, zero)), sizes, moved)
 
 
 def solve_acoustic_pressure_3d(mesh, *, frequency, mass_density, speed_of_sound, prescribed_acoustic_pressure=None,
@@ -873,16 +1006,17 @@ def solve_acoustic_pressure_3d(mesh, *, frequency, mass_density, speed_of_sound,
             raise ValueError('porous_regions needs solver="direct" (the gmres preconditioner assumes a real stiffness)')
         if narrow_regions is not None:
             refuse_tagged_text("narrow_regions", narrow_regions)
-        k_mat, m_mat, fluids = _porous_matrices(linear, quad, rho, c, porous_regions, narrow_regions, f)
+        k_mat, m_mat, inverse_density, fluids = _porous_matrices(linear, quad, rho, c, porous_regions, narrow_regions, f)
     elif narrow_regions is not None:
         refuse_tagged_text("narrow_regions", narrow_regions)
         if pml is not None:
             raise ValueError("narrow_regions cannot be combined with pml")
         if solver != "direct":
             raise ValueError('narrow_regions needs solver="direct" (the gmres preconditioner assumes a real stiffness)')
-        k_mat, m_mat = _narrow_matrices(linear, quad, rho, c, narrow_regions, f)
+        k_mat, m_mat, inverse_density = _narrow_matrices(linear, quad, rho, c, narrow_regions, f)
     elif pml is None:
         k_mat, m_mat = _matrices(linear, quad, rho, c)
+        inverse_density = 1.0 / rho
     else:
         setup = _pml_setup(pml, linear)
         k_mat, m_mat = _pml_matrices(linear, quad, rho, c, setup, omega)
@@ -939,6 +1073,17 @@ def solve_acoustic_pressure_3d(mesh, *, frequency, mass_density, speed_of_sound,
         nodes = np.unique(faces)
         p[nodes] = _complex_value(value, f"prescribed_acoustic_pressure[{tag!r}]")
         fixed[nodes] = True
+    elastic, rest = _Differences(k_mat) if pml is not None else _Gradients(linear, quad, inverse_density), omega ** 2 * m_mat + 1j * omega * b_imp
+
+    def resolved(left):
+        if left <= UNRESOLVED:
+            return
+        lengths = float(np.min(c)) / f / np.linalg.norm(np.ptp(given_mesh.nodes, axis=0))
+        why = (f"the wavelength is {lengths:.0f} times the length of this long, thin mesh with an absorbing layer" if pml is not None and lengths > 10
+               else f"the frequency {f:g} Hz is too close to a resonance of the cavity")
+        raise ValueError(f"singular acoustic system to double precision: {why}; rounding can still move "
+                         f"{'the pressure or the displacement of the frame' if moving else 'the pressure'} by {left:.1e} of "
+                         f"itself, more than {UNRESOLVED:g}")
 
     def judge(p, again):
         ordinary = np.ones(len(rho), dtype=bool)
@@ -954,7 +1099,8 @@ def solve_acoustic_pressure_3d(mesh, *, frequency, mass_density, speed_of_sound,
     if moving & set(fluids or {}):
         frames = _frames(given_mesh, linear, quad, cut, porous_regions, fluids, moving, sheets, contact, f, rho, velocity, [*pressure, *impedance],
                          tuple(bonded_walls), tuple(sliding_walls))
-        p, u, lost = _solve_with_frames(system, rhs, p, fixed, cut, layers if cut is not None else {}, omega, frames, given_space.nodes)
+        p, u, lost = _solve_with_frames(system, rhs, p, fixed, cut, layers if cut is not None else {}, omega, frames, given_space.nodes, elastic, rest,
+                                        resolved)
         frame, pores = frames.powers(p, u, omega)
         more = {} if cut is None else dict(interior_impedance_dissipation=lost, interior_transfer_impedance=layers,
                                            interior_impedance_faces=cut.faces, cells=cut.cells, node_origin=cut.origin)
@@ -964,7 +1110,7 @@ def solve_acoustic_pressure_3d(mesh, *, frequency, mass_density, speed_of_sound,
         return AcousticPressure3DResult(acoustic_pressure=p, porous_dissipation=_porous_dissipation(linear, quad, fluids, p, omega) + frame + pores,
                                         frame_displacement=shift, frame_dissipation=frame, **more)
     if cut is not None:
-        p, lost, again = _solve_with_jumps(system, rhs, p, fixed, cut, layers, omega)
+        p, lost, again = _solve_with_jumps(system, rhs, p, fixed, cut, layers, omega, elastic, rest, resolved)
         error = judge(p, again)
         for array in (p, cut.cells, cut.origin, *(side for sides in cut.faces.values() for side in sides)):
             array.flags.writeable = False
@@ -990,7 +1136,10 @@ def solve_acoustic_pressure_3d(mesh, *, frequency, mass_density, speed_of_sound,
         p.flags.writeable = False
         return AcousticPressure3DResult(acoustic_pressure=p, wave_speed_error=error[0], largest_fluid_wave_speed_error=error[1])
     nodes = linear.nodes if quad is None else quad.nodes
-    p[free], factor = _solve_direct(system[free][:, free].tocsc(), rhs[free], nodes[free], pml is not None)
+    sol, factor = _solve_direct(system[free][:, free].tocsc(), rhs[free], nodes[free], pml is not None)
+    sol, left = _corrected_pressure(sol, factor, p, free, elastic, rest, 1j * omega * load)
+    resolved(left)
+    p[free] = sol
 
     def again(more):
         change = np.zeros_like(p)
@@ -1415,11 +1564,11 @@ def _solve_many(matrix, points, rhs):
 SAMPLE_BACKWARD_ERROR = 1e-10
 
 
-def _lowest_modes(k, m, count, shift, points):
+def _lowest_modes(k, m, count, shift, points, search=arpack_search):
     """The ``count`` lowest eigenpairs of K x = lambda M x, K semidefinite, searched about ``shift`` < 0 and counted: rooms
     that do not touch share every frequency when they are equal, and one start vector can miss a copy."""
-    values, vectors = eigsh(k, k=count, M=m, sigma=shift, which="LM",
-                            v0=np.random.default_rng(0).standard_normal(k.shape[0]), **arpack_rng("eigsh"))
+    values, vectors = search(eigsh, k, k=count, M=m, sigma=shift, which="LM",
+                             v0=np.random.default_rng(0).standard_normal(k.shape[0]), **arpack_rng("eigsh"))
     order = np.argsort(values)
     values, vectors = values[order], vectors[:, order]
     factor = []
@@ -1464,12 +1613,13 @@ def solve_acoustic_modes_3d(mesh, *, mass_density, speed_of_sound, mode_count=1,
     # a fixed start vector and a seeded restart generator (as cavity.py): without them ARPACK starts from
     # operating-system entropy and the result differs from run to run in the last bits
     shift = -1e-6 * scale
+    rooms, label = connected_components(abs(kf) + abs(mf), directed=False)
     try:
-        values, vectors = _lowest_modes(kf, mf, int(mode_count), shift, mesh.nodes[free])
-    except ArpackNoConvergence:
+        values, vectors = _lowest_modes(kf, mf, int(mode_count), shift, mesh.nodes[free],
+                                        **({} if rooms == 1 else {"search": lambda solver, *args, **options: solver(*args, **options)}))
+    except ArpackError as exc:
         # one start vector meets the copies of equal rooms one by one, and with many it stops: each room by itself
-        rooms, label = connected_components(abs(kf) + abs(mf), directed=False)
-        if rooms == 1:
+        if rooms == 1 or not stalled(exc):
             raise
         found = []
         for room in range(rooms):
@@ -1675,8 +1825,9 @@ def solve_acoustic_transient_3d(mesh, *, mass_density, speed_of_sound, time, ini
     parts, label = connected_components(m_mat, directed=False)
     stored, lost, start = np.zeros((len(times), parts)), np.zeros((len(times), parts)), p
     energy[0] = 0.5 * p @ (m_mat @ p)
+    spring = k_mat @ phi
     for i in range(1, len(times)):
-        rhs = keep @ p - k_mat @ phi + 0.5 * (load[i] + load[i - 1]) + constant
+        rhs = keep @ p - spring + 0.5 * (load[i] + load[i - 1]) + constant
         p_new = lu.solve(rhs)
         phi = phi + 0.5 * dt * (p + p_new)
         middle = 0.5 * (p + p_new)

@@ -141,7 +141,8 @@ def test_the_limits_are_those_of_now(calls, monkeypatch):
     nothing, and the old one accepts it again."""
     doc = model("box_in_box")
     first = checks(doc)
-    for module, name, value, reason in ((cad_mesh, "DEFAULT_ELEMENT_COUNT_LIMIT", 10, "elements"),
+    # the mesh route's element limit is the heat and electric one (cad_document_v16.md section 24)
+    for module, name, value, reason in ((cad_mesh, "HEAT_ELECTRIC_LIMIT", 10, "elements"),
                                         (cad_limits, "limit_mb", lambda: 100, "memory")):
         with monkeypatch.context() as m:
             m.setattr(module, name, value)
@@ -155,11 +156,11 @@ def test_the_limits_are_those_of_now(calls, monkeypatch):
         calls[:] = BOTH
 
 
-def test_an_estimate_over_the_element_limit_is_not_kept(calls):
+def test_an_estimate_over_the_element_limit_is_kept_too(calls):
     doc = model("box_in_box")
     first = checks(doc, 0.05)
     assert first[1]["params"]["reason"] == "elements", first
-    assert checks(doc, 0.05) == first and calls == ["near_contact_gap", "estimate_tetrahedra", "estimate_tetrahedra"]
+    assert checks(doc, 0.05) == first and calls == ["near_contact_gap", "estimate_tetrahedra"]
 
 
 def test_the_answers_kept_are_bounded(calls, monkeypatch):

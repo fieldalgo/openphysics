@@ -110,19 +110,30 @@ def digest(result) -> str:
 
 def _exact_ints(nodes):
     """Node coordinates as integers on one common dyadic grid (exact)."""
-    fr = [[Fraction(float(c)) for c in row] for row in nodes.tolist()]
-    den = 1
-    for row in fr:
-        for c in row:
-            den = max(den, c.denominator)
-    return [[int(c * den) for c in row] for row in fr]
+    return dyadic(nodes)[0]
+
+
+def dyadic(nodes):
+    """(integers, denominator): the doubles are integers over one power of two, exactly."""
+    ratios = [[c.as_integer_ratio() for c in row] for row in np.asarray(nodes, dtype=float).tolist()]
+    den = max((d for row in ratios for _, d in row), default=1)
+    return [[n * (den // d) for n, d in row] for row in ratios], den
 
 
 def v1_bad(mesh) -> int:
     """V1: tetrahedra with exact orient3d(p0, p1, p2, p3) <= 0 on the output doubles."""
+    # every difference, product and sum below is rounded once, so the determinant is off by less than 1e-14 of its terms' sizes
+    p = np.asarray(mesh.nodes, dtype=float)[mesh.tets]
+    e = p[:, 1:] - p[:, :1]
+    terms = np.stack([e[:, 0, i] * e[:, 1, j] * e[:, 2, k] for i, j, k in
+                      ((0, 1, 2), (1, 2, 0), (2, 0, 1), (0, 2, 1), (1, 0, 2), (2, 1, 0))])
+    rounded = terms[:3].sum(axis=0) - terms[3:].sum(axis=0)
+    sure = np.abs(rounded) > 1e-14 * np.abs(terms).sum(axis=0)
+    bad = int(np.sum(sure & (rounded < 0)))
+    if np.all(sure):
+        return bad
     P = _exact_ints(mesh.nodes)
-    bad = 0
-    for a, b, c, d in mesh.tets.tolist():
+    for a, b, c, d in mesh.tets[~sure].tolist():
         pa, pb, pc, pd = P[a], P[b], P[c], P[d]
         u = [pb[i] - pa[i] for i in range(3)]
         v = [pc[i] - pa[i] for i in range(3)]

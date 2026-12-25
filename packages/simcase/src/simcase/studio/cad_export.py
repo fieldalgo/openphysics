@@ -229,7 +229,7 @@ def msh_of_document(doc, study=None, h_mm=None, curve_tolerance_mm=None, *, jobs
         profile = (cad_limits.solve_kinds(None), 0)
     else:
         checked = cad_study.check(doc, study, h_mm, curve_tolerance_mm)
-        profile = cad_study.solve_profile(checked) if "refusal" not in checked else None
+        profile = (*cad_study.solve_profile(checked), cad_study.solves_once(checked)) if "refusal" not in checked else None
     if "refusal" in checked:
         return checked["refusal"]
     built = cad_mesh.mesh(dict(checked["prepared"], doc=checked["model"]), jobs=jobs, solve=profile)

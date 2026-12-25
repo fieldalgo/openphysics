@@ -580,6 +580,27 @@ const BUDGET_ENV: &str = "OPENPHYSICS_CAD_STEP_CACHE_BUDGET_S";
 /// or not (cad_document_v7.md section 4: no result depends on the cache).
 static PENDING: std::sync::Mutex<Vec<(std::path::PathBuf, Vec<u8>)>> = std::sync::Mutex::new(Vec::new());
 
+/// The name the server gives the mark of this request's imports ([`commit_cache`]); unset: no mark.
+const MARK_ENV: &str = "OPENPHYSICS_CAD_STEP_CACHE_MARK";
+
+/// The cache's files this request's imports read or put, by name; not the results of features, models and meshing inputs.
+static IMPORTS: std::sync::Mutex<std::collections::BTreeSet<String>> = std::sync::Mutex::new(std::collections::BTreeSet::new());
+
+/// Whether a file of the cache is what a replay made, a model or a meshing input: one for each change of the geometry and
+/// each size, of megabytes, where a STEP file has its few.
+fn of_replay(name: &str) -> bool {
+    name.ends_with(".plc.json") || name.ends_with(".model.json")
+}
+
+fn of_import(name: &str) {
+    if name.starts_with("defeature-") || of_replay(name) {
+        return;
+    }
+    if let Ok(mut names) = IMPORTS.lock() {
+        names.insert(name.to_string());
+    }
+}
+
 fn pending_read(path: &std::path::Path) -> Option<Vec<u8>> {
     let pending = PENDING.lock().ok()?;
     pending.iter().rev().find(|(p, _)| p == path).map(|(_, bytes)| bytes.clone())
@@ -593,11 +614,23 @@ fn pending_write(path: std::path::PathBuf, bytes: Vec<u8>) {
 
 /// Write what this request read into the cache, if it took no longer than the budget (`BUDGET_ENV`);
 /// otherwise drop it. Each entry is written whole or not at all: another worker may read it meanwhile.
+///
+/// With a mark's name from the server ([`MARK_ENV`]), the last file written lists the files the request's imports rest on:
+/// while all of them are there, the server knows that the next request on the same imports finds them (cad_replay.py,
+/// `_imports_kept`). No reply reads it.
 pub fn commit_cache(elapsed: std::time::Duration) {
     // The kernel hands its entries over on threads of its own, after its check of the parts.
     kernel::wait_for_kept_imports();
     let Ok(mut pending) = PENDING.lock() else { return };
-    let entries = std::mem::take(&mut *pending);
+    let mut entries = std::mem::take(&mut *pending);
+    let mark = std::env::var(MARK_ENV).ok().filter(|name| {
+        name.strip_suffix(".imports.json").is_some_and(|hex| hex.len() == 64 && hex.bytes().all(|b| b.is_ascii_hexdigit()))
+    });
+    if let (Some(name), Some(dir), Ok(names)) = (mark, std::env::var_os(CACHE_ENV), IMPORTS.lock()) {
+        if !names.is_empty() {
+            entries.push((std::path::Path::new(&dir).join(name), json!(*names).to_string().into_bytes()));
+        }
+    }
     let budget = std::env::var(BUDGET_ENV).ok().and_then(|s| s.parse::<f64>().ok());
     if budget.is_some_and(|b| !(elapsed.as_secs_f64() <= b)) {
         return;
@@ -614,17 +647,20 @@ pub fn commit_cache(elapsed: std::time::Duration) {
         }
     }
     for dir in dirs {
-        trim(&dir, CACHE_BYTES);
+        trim(&dir, CACHE_BYTES, REPLAY_BYTES);
     }
 }
 
 /// The most the cache directory holds, in bytes; a NIST file's whole read takes 0.7 to 2.5 MB.
 const CACHE_BYTES: u64 = 1 << 30;
+/// The most of it that replays' files take ([`of_replay`]), so that a day of edits does not push out the imports.
+const REPLAY_BYTES: u64 = CACHE_BYTES / 2;
 
-/// Remove the cache's files written longest ago until `dir` holds at most `limit` bytes. Only files named as
+/// Remove the cache's files written longest ago until `dir` holds at most `limit` bytes, of which `replays` in the files
+/// of replays. Only files named as
 /// the cache names them are counted or removed: 64 hexadecimal digits, then nothing or a dot, and the same
 /// after `defeature-` (defeature.rs, `entry_name`). A file removed while another worker looks for it is a read again there.
-fn trim(dir: &std::path::Path, limit: u64) {
+fn trim(dir: &std::path::Path, limit: u64, replays: u64) {
     let Ok(list) = std::fs::read_dir(dir) else { return };
     let mut files: Vec<(std::time::SystemTime, u64, std::path::PathBuf)> = list
         .flatten()
@@ -639,8 +675,18 @@ fn trim(dir: &std::path::Path, limit: u64) {
             about.is_file().then(|| Some((about.modified().ok()?, about.len(), f.path())))?
         })
         .collect();
+    let replay = |path: &std::path::Path| path.file_name().is_some_and(|n| of_replay(&n.to_string_lossy()));
     let mut total: u64 = files.iter().map(|&(_, bytes, _)| bytes).sum();
+    let mut made: u64 = files.iter().filter(|(_, _, path)| replay(path)).map(|&(_, bytes, _)| bytes).sum();
     files.sort();
+    files.retain(|(_, bytes, path)| {
+        if made <= replays || !replay(path) || std::fs::remove_file(path).is_err() {
+            return true;
+        }
+        made -= bytes;
+        total -= bytes;
+        false
+    });
     for (_, bytes, path) in files {
         if total <= limit {
             return;
@@ -680,11 +726,16 @@ impl kernel::ImportStore for DirStore {
 /// The cache's file `name`: what this request put there, else what the directory holds.
 pub fn cache_get(dir: &std::path::Path, name: &str) -> Option<Vec<u8>> {
     let path = dir.join(name);
-    pending_read(&path).or_else(|| std::fs::read(path).ok())
+    let found = pending_read(&path).or_else(|| std::fs::read(path).ok());
+    if found.is_some() {
+        of_import(name);
+    }
+    found
 }
 
 /// Keep `bytes` as the cache's file `name`: written only by `commit_cache` at the end of the request.
 pub fn cache_put(dir: &std::path::Path, name: &str, bytes: Vec<u8>) {
+    of_import(name);
     pending_write(dir.join(name), bytes);
 }
 
@@ -1956,7 +2007,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("openphysics-trim-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let name = |k: usize| format!("{k:064x}");
-        let mut all = vec![name(1), format!("{}.slots.json", name(2)), name(3), "notes.txt".to_string()];
+        let mut all = vec![format!("{}.model.json", name(1)), format!("{}.slots.json", name(2)), name(3), "notes.txt".to_string()];
         for (k, file) in all.iter().enumerate() {
             std::fs::write(dir.join(file), [0u8; 100]).unwrap();
             let when = std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1000 + k as u64);
@@ -1967,10 +2018,10 @@ mod tests {
             names.sort();
             names
         };
-        super::trim(&dir, 300);
+        super::trim(&dir, 300, 300);
         all.sort();
         assert_eq!(left(), all); // at the limit: nothing removed, and a file of another name is not counted
-        super::trim(&dir, 150);
+        super::trim(&dir, 150, 150);
         assert_eq!(left(), [name(3), "notes.txt".to_string()]);
         // a kept defeature counts, and goes in its turn; another file of that beginning does not
         let kept = [format!("defeature-{}.bin", name(4)), format!("defeature-{}.bin", name(5)), "defeature-notes.txt".to_string()];
@@ -1979,12 +2030,21 @@ mod tests {
             let when = std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(2000 + k as u64);
             std::fs::File::options().write(true).open(dir.join(file)).unwrap().set_modified(when).unwrap();
         }
-        super::trim(&dir, 300);
+        super::trim(&dir, 300, 300);
         assert_eq!(left().len(), 5); // at the limit
-        super::trim(&dir, 200);
+        super::trim(&dir, 200, 200);
         assert_eq!(left(), [kept[0].clone(), kept[1].clone(), kept[2].clone(), "notes.txt".to_string()]);
-        super::trim(&dir, 150);
+        super::trim(&dir, 150, 150);
         assert_eq!(left(), [kept[1].clone(), kept[2].clone(), "notes.txt".to_string()]);
+        // the files of replays past their own limit go first, oldest first, although an import is older
+        let made = [format!("{}.model.json", name(6)), format!("{}.plc.json", name(7)), format!("{}.model.json", name(8))];
+        for (k, file) in made.iter().enumerate() {
+            std::fs::write(dir.join(file), [0u8; 100]).unwrap();
+            let when = std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(3000 + k as u64);
+            std::fs::File::options().write(true).open(dir.join(file)).unwrap().set_modified(when).unwrap();
+        }
+        super::trim(&dir, 1000, 250);
+        assert_eq!(left(), [made[1].clone(), made[2].clone(), kept[1].clone(), kept[2].clone(), "notes.txt".to_string()]);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

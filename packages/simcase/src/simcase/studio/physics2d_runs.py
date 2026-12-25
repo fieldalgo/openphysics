@@ -31,7 +31,6 @@ history}``, arrays as little-endian base64 (float64 coordinates, float32 field v
 """
 from __future__ import annotations
 
-import base64
 import copy
 import hashlib
 import importlib
@@ -40,24 +39,21 @@ import logging
 import multiprocessing
 import threading
 import time
-import traceback
 import uuid
 
-import numpy as np
 from fastapi import APIRouter, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 
-from meshine import MeshSizeLimitError
 from simcase import DocumentError
 
-from . import run_warnings
 from .bodies import RequestRefused, exact_json, read_envelope
 from .child_end import stop
+from . import physics2d_child
+from .physics2d_child import b64, child  # noqa: F401  (b64 is read by the other run modules)
 
 router = APIRouter()
 _log = logging.getLogger("simcase.studio")
-TRACEBACK_CHARS = 8000       # the end of a child's traceback the server logs
 NO_STORE = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
 RECORD = "studio-physics2d-run-v1"
 #: adapter id -> module path (imported on first use, in the server and in the child)
@@ -66,7 +62,6 @@ ADAPTERS = {"flow2d": "simcase.studio.physics2d_flow", "conjugate2d": "simcase.s
            "semiconductor2d": "simcase.studio.physics2d_semiconductor"}
 MAX_DONE, MAX_FAILED = 4, 4
 RUN_PREFIX = "p2d-"
-RECORD_BYTES = 8_000_000
 BUSY = "A 2D physics run is running; wait for it to finish or cancel it."
 UNKNOWN = "No such run (finished runs are kept a short while; run again)."
 CANCELLED = "The run was cancelled; nothing was solved to the end and no result was kept."
@@ -76,11 +71,6 @@ class Refused(Exception):
     def __init__(self, status, message, code=None, path=None):
         super().__init__(message)
         self.status, self.message, self.code, self.path = status, message, code, path
-
-
-def b64(array, dtype) -> str:
-    return base64.b64encode(np.ascontiguousarray(np.asarray(array), dtype=np.dtype(dtype).newbyteorder("<"))
-                            .tobytes()).decode("ascii")
 
 
 def adapter(adapter_id):
@@ -120,51 +110,6 @@ def read(doc: dict):
 def text_of(tree) -> str:
     """Canonical JSON of a document (numbers as the floats ``json.loads`` gives)."""
     return json.dumps(tree, sort_keys=True, separators=(",", ":"), default=float)
-
-
-# ----------------------------------------------------------------------------- the child
-
-def child(module, doc, conn) -> None:
-    """In a spawn child: read, mesh, the bound, solve, the record; one message on ``conn``. ``module`` is the
-    adapter's module path (the child imports it; an adapter added to ``ADAPTERS`` at run time is found too)."""
-    try:
-        start = time.monotonic()
-        a = importlib.import_module(module)
-        document = a.read(copy.deepcopy(doc))
-        meshed = a.mesh(document)
-        count = a.triangles(meshed)
-        if count > a.MAX_TRIANGLES:
-            conn.send(("refused", {"detail": f"the mesh has {count} triangles; Studio's 2D page solves at most "
-                                             f"{a.MAX_TRIANGLES} (a larger mesh.element_size, or run the document with "
-                                             "simcase)", "code": "E-MESH-COUNT", "path": "mesh.element_size"}))
-            return
-        if hasattr(a, "bound"):           # an adapter's own bound before the solve (a transient record's size)
-            refusal = a.bound(document, meshed)
-            if refusal:
-                conn.send(("refused", refusal))
-                return
-        conn.send(("meshed", {"triangles": count}))
-        result = a.solve(document, meshed)
-        record = run_warnings.add(a.record(result), run_warnings.of(result, document))
-        if hasattr(a, "digests"):        # SHA-256 of the solve's full-precision arrays (the record stores float32)
-            record["result_sha256"] = a.digests(result)
-        conn.send(("done", {"record": record, "seconds": time.monotonic() - start}))
-    except DocumentError as exc:
-        body = {"detail": str(exc), "code": getattr(exc, "code", None), "path": getattr(exc, "path", None)}
-        extra = getattr(exc, "studio", None)       # an adapter's own words on the refusal (a sweep that stopped)
-        if isinstance(extra, dict):
-            body.update({k: v for k, v in extra.items() if k not in body})
-        conn.send(("refused", body))
-    except MeshSizeLimitError as exc:  # the mesher's own cap on points, before the triangle bound is reached
-        conn.send(("refused", {"detail": f"meshing stopped at the mesher's limit ({exc}); Studio's 2D page solves at "
-                                         f"most {a.MAX_TRIANGLES} triangles: a larger mesh.element_size",
-                               "code": "E-MESH-COUNT", "path": "mesh.element_size"}))
-    except Exception as exc:          # noqa: BLE001 - Studio's policy: a fixed message, the type kept, the traceback logged
-        conn.send(("failed", {"detail": "The run failed unexpectedly; see the server log.", "code": None,
-                              "path": None, "type": type(exc).__name__, "message": str(exc)[:500],
-                              "traceback": traceback.format_exc()[-TRACEBACK_CHARS:]}))
-    finally:
-        conn.close()
 
 
 # ----------------------------------------------------------------------------- runs
@@ -253,9 +198,9 @@ class Physics2DRuns:
                "document": run.doc, "document_sha256": hashlib.sha256(text_of(run.doc).encode("utf-8")).hexdigest(),
                "seconds": body["seconds"], **rec}
         size = len(text_of(out))
-        if size > RECORD_BYTES:
+        if size > physics2d_child.RECORD_BYTES:
             run.status, run.error = "failed", {"detail": f"the record has {size} bytes; Studio keeps at most "
-                                                         f"{RECORD_BYTES} (a larger mesh.element_size)",
+                                                         f"{physics2d_child.RECORD_BYTES} (a larger mesh.element_size)",
                                                "code": "E-MESH-COUNT", "path": "mesh.element_size"}
             return None
         return out

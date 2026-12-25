@@ -1,0 +1,9 @@
+# Changed
+
+## English
+
+- `simcase` Studio CAD tests: **the tests of the element refusal before meshing use the heat and electric limit.** The tests of the element refusal's keys (section 21), of an electric run's estimate and of the order of the refusals before meshing used the Studio limit, 600,000, for runs that now have 900,000 (1,350,000 before meshing). They now set the heat and electric limit, and with it compare the estimate with the limit itself where the keys are what they test; an electric run's estimate gives `limits.tetrahedra` 900,000; the electric run that must be refused for its elements is counted at a size of h / 70 (about 1,707,000) instead of h / 60 (about 1,083,000, now meshed). An auxiliary heat or electric mesh's element test sets the heat and electric limit. The transient heat plate that must reach the element check after the time check is counted at h 0.27 mm (about 1,757,000) instead of 0.3 mm (about 1,300,000, now under 1,350,000). The thin cup refused before meshing is meshed for a structural run, whose limit is still 600,000; its estimate, about 627,000, is under a heat run's 1,350,000. [CAD document version 16 section 24](docs/packages/simcase/cad_document_v16.md).
+
+## 한국어
+
+- `simcase` Studio CAD 시험: **메시 전 요소 거부의 시험은 열과 전기의 한도를 씁니다.** 요소 거부의 키(21절), 전기 실행의 추정, 메시 전 거부의 순서를 보는 시험은 이제 한도가 900,000(메시 전 1,350,000)인 실행에 Studio 한도 600,000을 썼습니다. 이제 열과 전기의 한도를 정하고, 키를 보는 시험에서는 추정을 한도 자체와 견줍니다. 전기 실행의 추정은 `limits.tetrahedra` 900,000을 줍니다. 요소로 거부되어야 하는 전기 실행은 h / 60(약 1,083,000, 이제 메시합니다) 대신 h / 70(약 1,707,000)에서 셉니다. 열이나 전기만 푸는 보조 메시의 요소 시험은 열과 전기의 한도를 정합니다. 시간 검사 뒤에 요소 검사에 이르러야 하는 과도 열 판은 0.3 mm(약 1,300,000, 이제 1,350,000 아래) 대신 h 0.27 mm(약 1,757,000)에서 셉니다. 메시 전에 거부되는 얇은 컵은 한도가 여전히 600,000인 구조 실행을 위해 메시합니다. 그 추정 약 627,000은 열 실행의 1,350,000 아래입니다. [CAD 문서 버전 16 24절](packages/simcase/cad_document_v16.md).

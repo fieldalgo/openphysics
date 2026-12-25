@@ -13,7 +13,7 @@ test('within the element limit at the margin: expected to fit it, and only it',(
  const t=K.cadMeshCount(reply({estimate:291667}));
  assert.equal(t.verdict,'fits');
  assert.equal(t.en,'At 7.5 mm, curve tolerance 0.2 mm: counted about 291,667 tetrahedra, limit 600,000. Expected to fit the element limit: even 1.86 times the count, the safety factor used here, is within it. Meshing time, mesh quality and the run\'s memory are checked when it runs.');
- assert.equal(t.ko,'7.5 mm, 곡선 허용오차 0.2 mm에서: 사면체를 약 291,667개로 셉니다, 한도 600,000개. 요소 한도 안에 들 것으로 봅니다: 센 수에 안전 배수 1.86을 곱해도 한도 안입니다. 메시 생성 시간, 메시 품질, 실행의 메모리는 실행할 때 검사합니다.');
+ assert.equal(t.ko,'7.5 mm, 곡선 허용오차 0.2 mm에서: 사면체를 약 291,667개로 셉니다(한도 600,000개). 요소 한도 안에 들 것으로 봅니다: 센 수에 안전 배수 1.86을 곱해도 한도 안입니다. 메시 생성 시간, 메시 품질, 실행의 메모리는 실행할 때 검사합니다.');
  // a plate counted 393,750, whose mesh was refused for its elements, is not said to fit
  assert.equal(K.cadMeshCount(reply({estimate:393750})).verdict,'maybe');
 });

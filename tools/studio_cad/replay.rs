@@ -13,6 +13,7 @@ mod document;
 mod faces;
 mod features;
 mod mesh_input;
+mod model;
 mod planes;
 mod plc;
 mod region;
@@ -352,7 +353,49 @@ pub fn replay_commands(
 }
 
 fn replay(doc: Document, request: Option<plc::Request>, export: bool, survey: Option<&str>) -> Result<Value, Error> {
-    replay_keyed(doc, request.map(|r| vec![r]), export, Vec::new(), survey, Vec::new())?.remove(0)
+    replay_keyed(doc, request.map(|r| vec![r]), export, Vec::new(), survey, Vec::new(), None)?.remove(0)
+}
+
+/// The import commands of `doc` alone, in an assembly of each part definition, with the repairs of the bodies they make: a
+/// repair may take an import the replay would refuse (`replay_commands`). What the reply says is only that they were made;
+/// the solids are left in the import cache.
+fn replay_imports(doc: Document) -> Result<Value, Error> {
+    let scale = document::unit_scale(&doc.unit).ok_or("Unknown CAD unit")?;
+    let mut imports = 0;
+    let mut alone = |commands: Vec<Command>, files: &[document::FileEntry]| -> Result<(), Error> {
+        let made: HashSet<String> = commands.iter().filter_map(|c| if let Command::Import { body, .. } = c { Some(body.clone()) } else { None }).collect();
+        let kept: Vec<Command> = commands
+            .into_iter()
+            .filter(|c| match c {
+                Command::Import { .. } => true,
+                Command::Repair { body, .. } => made.contains(body),
+                _ => false,
+            })
+            .collect();
+        imports += kept.iter().filter(|c| matches!(c, Command::Import { .. })).count();
+        let mut model = features::Features::new(&kept);
+        replay_commands(kept, &[], files, scale, &mut model, &mut sketch::Sketches::default())
+    };
+    match doc.kind {
+        document::Kind::Assembly => {
+            for part in &doc.parts {
+                let part = part.document(&part.name, &doc.unit, &doc.files);
+                alone(part.commands, &part.files)?;
+            }
+        }
+        document::Kind::Part => alone(doc.commands, &doc.files)?,
+    }
+    Ok(json!({"ok": true, "protocol": PROTOCOL, "kernel_commit": env!("SOLIDCRAFT_REVISION"), "imports": imports}))
+}
+
+/// Each face of the `mesh_size` conditions with its size in mm (cad_document_v16.md section 23).
+fn face_sizes(conditions: &[document::Condition], scale: f64) -> Result<Vec<plc::FaceSize>, Error> {
+    let mut out = Vec::new();
+    for (at, c) in conditions.iter().enumerate().filter(|(_, c)| c.kind == "mesh_size") {
+        let size = length(c.size.unwrap_or_default(), scale)?;
+        out.extend(c.faces.iter().map(|face| plc::FaceSize { face: face.clone(), size, condition: (at, c.id.clone()) }));
+    }
+    Ok(out)
 }
 
 /// One reply per size of a `--plc` request (`--h-list`), from replies that may stand for every size at once:
@@ -371,8 +414,8 @@ fn each_size(n: usize, replies: Result<Vec<Result<Value, Error>>, Error>) -> Vec
 /// [`replay`], with the key of the state after each command (`document::read_keyed`) for the
 /// defeature's result cache. With `survey`, the defeature survey of that body follows the reply
 /// (cad_document_v16.md section 5.2), computed after the rest of it, which is the same as without. `kept` is
-/// where each of a `--plc` request's replies is kept (mesh_input.rs), in the order of its sizes. A `--plc`
-/// request gives one reply per size, except where one stands for every size ([`each_size`]).
+/// where each of a `--plc` request's replies is kept (mesh_input.rs), in the order of its sizes, and `place` where
+/// the model they are sampled from is (model.rs). A `--plc` request gives one reply per size, except where one stands for every size ([`each_size`]).
 fn replay_keyed(
     doc: Document,
     requests: Option<Vec<plc::Request>>,
@@ -380,6 +423,7 @@ fn replay_keyed(
     step_keys: Vec<String>,
     survey: Option<&str>,
     kept: Vec<Option<mesh_input::MeshInput>>,
+    place: Option<model::Place>,
 ) -> Result<Vec<Result<Value, Error>>, Error> {
     let request = requests.as_ref().and_then(|r| r.first().copied());
     let unknown = |body: &str| Error::new("CAD_ID_UNKNOWN", "/defeature_survey", "The document makes no body of this ID.").with_params(json!({"body": body}));
@@ -406,6 +450,7 @@ fn replay_keyed(
         .filter(|c| c.kind != "fixed_temperature")
         .flat_map(|c| c.faces.iter().cloned())
         .collect();
+    let sizes = face_sizes(&doc.conditions, scale)?;
     let pending: Vec<(usize, usize, &document::Unresolved)> = doc
         .conditions
         .iter()
@@ -452,6 +497,21 @@ fn replay_keyed(
         return Ok(taken.into_iter().flatten().map(Ok).collect());
     }
     let requests = requests.map(|r| r.into_iter().zip(&taken).filter(|(_, t)| t.is_none()).map(|(r, _)| r).collect::<Vec<_>>());
+    // the model kept for another size, or for a change that is not of the geometry
+    if let Some((place, model)) = place.as_ref().and_then(|p| Some((p, p.take(&conditions, &others, &sizes)?))) {
+        match &requests {
+            Some(requests) if model.is_meshable() => {
+                let prepared = model.is_prepared();
+                let mut replies = placement::model_replies(&model, requests, taken, &kept, &conditions, &others);
+                if !prepared && model.is_prepared() {
+                    place.keep(&model, &mut replies);
+                }
+                return Ok(replies);
+            }
+            None if model.has_faces(pending.iter().flat_map(|(_, _, u)| &u.candidates)) => return Ok(vec![model.drawn()]),
+            _ => {}
+        }
+    }
     let mut sketches = sketch::Sketches::default();
     let mut model = features::Features::new(&doc.commands);
     // A replay for meshing counts the time estimate F of version 9 section 7 and refuses above it.
@@ -469,7 +529,7 @@ fn replay_keyed(
     }
     // the survey's body and face names, before the build takes the model (it runs after the reply)
     let surveyed = survey.map(|body| model.survey_input(body).ok_or_else(|| unknown(body)));
-    let replies = model.build(&sketches, &conditions, pending, requests)?;
+    let replies = model.build(&sketches, &conditions, pending, &sizes, requests, place.as_ref())?;
     // Every face of a condition of the other kinds resolves to a face of the model, as the faces of
     // a fixed temperature do in faces.rs (version 6 section 6: the transfer rule applies to every kind).
     let resolved = |reply: &Value| {
@@ -625,6 +685,20 @@ fn main() {
         println!("{}", reply.unwrap_or_else(|e| e.reply()));
         return;
     }
+    // --imports-only: the document's imported solids read and checked, for the import cache (version 7 section 4).
+    if std::env::args().nth(1).as_deref() == Some("--imports-only") {
+        let extra = match std::env::args().nth(2) {
+            Some(arg) => Err(Error::new("CAD_WORKER", "", format!("Unknown worker option {arg}"))),
+            None => Ok(()),
+        };
+        let reply = extra.and_then(|()| read_input(&mut raw)).and_then(|()| document::read(&raw)).and_then(|doc| {
+            limit_request(started, &doc);
+            replay_imports(doc)
+        });
+        step::commit_cache(started.elapsed());
+        println!("{}", reply.unwrap_or_else(|e| e.reply()));
+        return;
+    }
     // --step-list: the solids of one STEP file (version 7 section 4); it takes no option.
     if std::env::args().nth(1).as_deref() == Some("--step-list") {
         let extra = match std::env::args().nth(2) {
@@ -675,21 +749,22 @@ fn main() {
         read_input(&mut raw).and_then(|()| document::read_keyed(&raw)).and_then(|(doc, keys, geometry)| {
             limit_request(started, &doc);
             // a reply with a survey is not kept: the survey is not part of the key
-            let kept: Vec<Option<mesh_input::MeshInput>> = match (&requests, &survey) {
-                (Some(requests), None) => requests.iter().map(|r| mesh_input::MeshInput::of(geometry.clone(), Some(r))).collect(),
-                _ => Vec::new(),
+            let (kept, place) = match (&requests, &survey) {
+                (Some(asked), None) => (asked.iter().map(|r| mesh_input::MeshInput::of(geometry.as_ref(), Some(r))).collect(), model::Place::of(geometry.as_ref(), doc.kind == document::Kind::Assembly)),
+                (None, None) => (Vec::new(), model::Place::of(geometry.as_ref(), doc.kind == document::Kind::Assembly)),
+                _ => (Vec::new(), None),
             };
-            Ok((doc, keys, kept))
-        }).and_then(|(doc, keys, kept)| match doc.kind {
+            Ok((doc, keys, kept, place))
+        }).and_then(|(doc, keys, kept, place)| match doc.kind {
             // Version 13: an assembly document goes to protocol 9 (assembly.rs).
             // An assembly's bodies have qualified IDs only, which the option's ID form does not take: a
             // survey names no body of an assembly (cad_document_v16.md section 5.2).
             document::Kind::Assembly => match survey.as_deref() {
                 Some(body) => Err(Error::new("CAD_ID_UNKNOWN", "/defeature_survey", "The document makes no body of this ID.")
                     .with_params(json!({"body": body}))),
-                None => placement::replay(doc, requests, kept),
+                None => placement::replay(doc, requests, kept, place),
             },
-            document::Kind::Part => replay_keyed(doc, requests, false, keys, survey.as_deref(), kept),
+            document::Kind::Part => replay_keyed(doc, requests, false, keys, survey.as_deref(), kept, place),
         })
     });
     step::commit_cache(started.elapsed());

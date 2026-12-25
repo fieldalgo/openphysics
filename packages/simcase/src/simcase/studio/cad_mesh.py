@@ -322,7 +322,7 @@ def _inward_surface(plc, body):
     tag (on its largest triangle) gives the inward side of all of them."""
     whole = plc.body_triangles(body)
     scale = float(np.ptp(whole.reshape(-1, 3), axis=0).max())
-    tris, inward, names, owner = [], [], [], []
+    tris, inward, names, owner, probes = [], [], [], [], []
     for tag in plc.body_tags[body]:
         t3 = plc.tag_triangles(tag)
         n = np.cross(t3[:, 1] - t3[:, 0], t3[:, 2] - t3[:, 0])
@@ -332,54 +332,15 @@ def _inward_surface(plc, body):
             continue
         t3, n, norm = t3[keep], n[keep] / norm[keep, None], norm[keep]
         k = int(np.argmax(norm))
-        probe = t3[k].mean(axis=0) - 1e-6 * scale * n[k]
-        sign = -1.0 if winding_inside(probe[None], whole)[0] else 1.0
+        probes.append(t3[k].mean(axis=0) - 1e-6 * scale * n[k])
         tris.append(t3)
-        inward.append(sign * n)
+        inward.append(n)
         owner.append(np.full(len(t3), len(names)))
         names.append(tag)
     if not tris:
         return np.zeros((0, 3, 3)), np.zeros((0, 3)), [], np.zeros(0, dtype=np.int64)
-    return np.concatenate(tris), np.concatenate(inward), names, np.concatenate(owner)
-
-
-#: sample pairs _wall_thickness holds at once, about 150 bytes each while they are compared
-PAIRS_AT_ONCE = 1_000_000
-
-
-def _wall_thickness(points, n, reach, least):
-    """For each sample the distance along its inward unit normal ``n`` to the nearest sample within ``reach``
-    that faces it (normals within about 26 degrees of opposite) and lies more than ``least`` ahead, or inf.
-
-    Every triangle has at least one sample, so where the triangles are much smaller than ``reach`` the pairs
-    within it grow with the square of their number: 7.6 GB of them for 64 bumps of 16 pieces each. Most are on
-    one face or on faces at right angles, which the search leaves out: it looks for x_p, reach n_p near x_q,
-    -reach n_q, whose squared distance is |x_p - x_q|² + reach² |n_p + n_q|², the last factor at most 0.2 where
-    two samples face each other, 2 at right angles and 4 where the normals are equal. What it finds within
-    sqrt(1.2) reach is then judged by the distance and the normals themselves, in blocks of about
-    PAIRS_AT_ONCE."""
-    from scipy.spatial import cKDTree
-
-    radius = reach * math.sqrt(1.2) * (1 + 1e-9)
-    ours, facing_us = np.hstack([points, reach * n]), cKDTree(np.hstack([points, -reach * n]))
-    thickness = np.full(len(points), np.inf)
-    total = np.cumsum(facing_us.query_ball_point(ours, radius, return_length=True))
-    start = 0
-    while start < len(points):
-        done = total[start - 1] if start else 0
-        stop = max(start + 1, int(np.searchsorted(total, done + PAIRS_AT_ONCE, side="right")))
-        if total[stop - 1] > done:
-            pairs = cKDTree(ours[start:stop]).sparse_distance_matrix(facing_us, radius, output_type="ndarray")
-            p, q = pairs["i"] + start, pairs["j"]
-            del pairs
-            facing = np.einsum("ij,ij->i", n[p], n[q]) < -0.9
-            p, q = p[facing], q[facing]
-            d = points[q] - points[p]
-            ahead = np.einsum("ij,ij->i", d, n[p])
-            ok = (ahead > least) & (np.einsum("ij,ij->i", d, d) <= reach * reach)
-            np.minimum.at(thickness, p[ok], ahead[ok])
-        start = stop
-    return thickness
+    signs = np.where(_inside(plc, body)(np.array(probes)), -1.0, 1.0)      # one search serves every tag
+    return np.concatenate(tris), np.concatenate([s * n for s, n in zip(signs, inward)]), names, np.concatenate(owner)
 
 
 def _thin_creases(faces):
@@ -426,7 +387,7 @@ def thin_wall_excess(plc, body, size):
     points, weights, owner = _surface_samples(tri, size / 2)
     n = inward[owner]
     reach = size / THIN_SIZE
-    thickness = _wall_thickness(points, n, reach, 1e-9 * size)
+    thickness = cad_near.thickness(points, n, reach, 1e-9 * size)
     thin = thickness < reach
     locked_facets = set(plc.locked)
     locked_tag = np.array([all(i in locked_facets for i in plc.tag_facets[name]) for name in names])
@@ -910,7 +871,7 @@ def build(solid, doc, settings):
                                   region_points=[(seeds[b], b) for b in plc.bodies] + [(p, None) for p in plc.holes],
                                   locked_facets=plc.locked or None, h_field=sizes.field_mm(),
                                   quality=settings["quality"], alpha=settings["alpha"],
-                                  max_points=point_cap(DEFAULT_ELEMENT_COUNT_LIMIT), threads=mesh_threads())
+                                  max_points=point_cap(HEAT_ELECTRIC_LIMIT), threads=mesh_threads())
     except ValueError as exc:
         kind = type(exc).__name__
         if kind == "RefineError" and not str(exc).startswith("refinement:"):
@@ -1051,7 +1012,7 @@ def _checked(solid, plc, sizes, raw):
     nodes_mm, cells = np.asarray(raw["nodes"], dtype=float), np.asarray(raw["tetrahedra"], dtype=np.int64)
     nodes = nodes_mm * 1e-3
     regions, names = np.asarray(raw["regions"]), list(raw["region_names"])
-    if len(cells) > DEFAULT_ELEMENT_COUNT_LIMIT:
+    if len(cells) > HEAT_ELECTRIC_LIMIT:                # section 24: a run with a structure checks its own limit
         raise TooLarge("CAD tetrahedron count is outside the Studio mesh limit.")
     volumes = np.linalg.det(nodes_mm[cells][:, 1:] - nodes_mm[cells][:, :1]) / 6
     bad = nonpositive(nodes_mm, cells, volumes)
@@ -1513,8 +1474,29 @@ def split_kinds(kinds):
     return [k for k in kinds if not k.startswith("structural")], [k for k in kinds if k.startswith("structural")]
 
 
-#: where the count before meshing stops (estimate_tetrahedra's default): past it, it is not whole
-COUNT_STOP = DEFAULT_ELEMENT_COUNT_LIMIT
+#: cad_document_v16.md section 24: the most tetrahedra of a CAD mesh, and of a heat or electric run on it
+HEAT_ELECTRIC_LIMIT = 900_000
+#: section 24: before meshing, a heat or electric run is refused only past this many times HEAT_ELECTRIC_LIMIT (the
+#: estimate is a guess, and a part just over the limit is meshed to see)
+BEFORE_MESHING_ALLOWANCE = 1.5
+#: where the count before meshing stops: past it, it is not whole. The largest limit an estimate is compared with, so
+#: that every run counts as far and the counts kept serve every run alike
+COUNT_STOP = BEFORE_MESHING_ALLOWANCE * HEAT_ELECTRIC_LIMIT
+
+
+def structured(kinds):
+    """Whether a run of ``cad_limits.solve_kinds`` ``kinds`` solves a structure (section 24: the Studio limit)."""
+    return kinds is not None and any(k.startswith("structural") for k in kinds)
+
+
+def element_limits(kinds=None):
+    """Section 24: ``(before, after)``, the tetrahedra past which a run of the solves ``kinds`` is refused before
+    meshing (the estimate) and on the mesh itself. A run with a structure in it keeps the Studio limit,
+    DEFAULT_ELEMENT_COUNT_LIMIT, for both; any other run, and the mesh route (``kinds`` None), take
+    HEAT_ELECTRIC_LIMIT on the mesh and BEFORE_MESHING_ALLOWANCE times it before meshing."""
+    if structured(kinds):
+        return DEFAULT_ELEMENT_COUNT_LIMIT, DEFAULT_ELEMENT_COUNT_LIMIT
+    return BEFORE_MESHING_ALLOWANCE * HEAT_ELECTRIC_LIMIT, HEAT_ELECTRIC_LIMIT
 #: cad_document_v16.md section 21: the curve tolerance the worker builds the PLC at when a run gives none (0.1 mm, or h
 #: where that is smaller: tools/studio_cad/plc.rs DEFAULT_CURVE_TOLERANCE_MM)
 DEFAULT_CURVE_TOLERANCE_MM = 0.1
@@ -1551,13 +1533,15 @@ def _share_key(counted):
 
 def limits_before_meshing(prepared, solve=None, listed=None):
     """``(estimate, None)`` or ``(None, refusal)``: CAD_MESH for a PLC that cannot be estimated, then
-    CAD_MESH_LIMIT ``elements`` (the expected tetrahedra against DEFAULT_ELEMENT_COUNT_LIMIT) and, with
-    ``solve`` ``(kinds, steps)``, ``memory`` (cad_document_v12.md section 8). A curved study's estimate (its PLC
+    CAD_MESH_LIMIT ``elements`` (the expected tetrahedra against ``element_limits``' first value for ``solve``'s kinds,
+    section 24) and, with ``solve`` ``(kinds, steps)`` or ``(kinds, steps, once)`` (``cad_study.solves_once``), ``memory``
+    (cad_document_v12.md section 8). A curved study's estimate (its PLC
     has ``edge_points``) is ``cad_limits.CURVED_TETRAHEDRA`` times the straight one's. The counts are kept
-    (_counts) and compared with the limits each time."""
+    (_counts) and compared with the limits each time. One over the limit is kept like any
+    other, with the ``stop`` it was counted to: where it stopped part way, only a count to the same stop is the same."""
     key = _counts_key(prepared)
     counted = _counted(key)
-    if "estimate" not in counted:
+    if counted.get("stop") != COUNT_STOP:
         try:
             plc = _plc_of(prepared)
             sizes = SizeField(prepared["doc"], plc, prepared["settings"]["h_mm"])
@@ -1565,14 +1549,16 @@ def limits_before_meshing(prepared, solve=None, listed=None):
             estimate_tetrahedra(plc, sizes, COUNT_STOP, counted)
         except ValueError as exc:
             return None, _refused("CAD_MESH", str(exc))
-        if counted["estimate"] <= DEFAULT_ELEMENT_COUNT_LIMIT:  # above it the count stops part way
-            _keep_counts(key, **counted)
+        _keep_counts(key, stop=COUNT_STOP, **counted)
     estimate = counted["estimate"] * _curved_factor(prepared)
-    if estimate > DEFAULT_ELEMENT_COUNT_LIMIT:
+    before, after = element_limits(solve[0] if solve is not None else None)
+    if estimate > before:
         # a whole count of tetrahedra (cad_document_v12.md section 8); the limit is whole, so the verdict is that of
-        # the unrounded estimate; the keys of cad_document_v16.md section 21 follow
+        # the unrounded estimate; the keys of cad_document_v16.md section 21 follow, and section 24's estimate_limit
+        # where the estimate is compared with more than the limit
         return None, _refused("CAD_MESH_LIMIT", "Estimated tetrahedron count exceeds the Studio limit.",
-                              reason="elements", estimate=math.ceil(estimate), limit=DEFAULT_ELEMENT_COUNT_LIMIT,
+                              reason="elements", estimate=math.ceil(estimate), limit=after,
+                              **({} if before == after else {"estimate_limit": math.floor(before)}),
                               **limit_counts(prepared, counted))
     if solve is not None:
         from . import cad_limits
@@ -1581,12 +1567,12 @@ def limits_before_meshing(prepared, solve=None, listed=None):
         else:
             # cad_document_v16.md section 18.5, as on several meshes: the heat on the whole model, the elastic solve
             # on the listed bodies' share
-            kinds, steps = solve
+            kinds, steps, once = (*solve, False)[:3]
             heat, structure = split_kinds(kinds)
             share, volume = listed_share(prepared, listed)
             refusal = (cad_limits.before_meshing_refusal(estimate, heat, steps, volume=counted["volume"],
                                                          **_share_key(counted)) if heat
-                       else None) or cad_limits.before_meshing_refusal(share, structure, steps, volume=volume,
+                       else None) or cad_limits.before_meshing_refusal(share, structure, steps, once, volume=volume,
                                                                        **_share_key(counted))
         if refusal:
             if (refusal.get("params") or {}).get("reason") == "memory":
@@ -1599,7 +1585,7 @@ def limits_before_meshing(prepared, solve=None, listed=None):
 
 def after_meshing_counts(result, prepared, estimate):
     """cad_document_v16.md section 21: the mesher's own cap (CAD_MESH_LIMIT with no params, the mesh having passed
-    DEFAULT_ELEMENT_COUNT_LIMIT although its count was within it) gains the elements refusal's keys: ``reason``
+    HEAT_ELECTRIC_LIMIT, where the mesher stops for every run (section 24), although its count was within it) gains the elements refusal's keys: ``reason``
     ``elements``, ``after_meshing`` true, the count before meshing as ``estimate``, the ``limit`` and ``limit_counts``.
     Any other answer, or one whose counts are no longer kept, is returned as it is."""
     if result.get("ok") or result.get("code") != "CAD_MESH_LIMIT" or result.get("params"):
@@ -1608,21 +1594,44 @@ def after_meshing_counts(result, prepared, estimate):
     if "estimate" not in counted:
         return result
     return dict(result, params=dict(reason="elements", after_meshing=True, estimate=math.ceil(estimate),
-                                    limit=DEFAULT_ELEMENT_COUNT_LIMIT, **limit_counts(prepared, counted)))
+                                    limit=HEAT_ELECTRIC_LIMIT, **limit_counts(prepared, counted)))
 
 
 def mesh(prepared, *, jobs, solve=None, fresh=False, listed=None):
     """CAD_MESH_LIMIT, then the mesh (cached by its key) and CAD_MESH_QUALITY (section 8). With ``solve``
     ``(kinds, steps)`` of the run (``cad_limits.solve_kinds``), CAD_MESH_LIMIT ``memory`` follows the
-    element check (cad_document_v12.md section 8). ``fresh`` (a run asked to reuse nothing, cad_stage7d2.md
-    section 6) makes the mesh again even when one of its key is kept, and keeps the new one."""
-    solid, settings, doc = prepared["solid"], prepared["settings"], prepared["doc"]
+    element check (cad_document_v12.md section 8), and a mesh, kept or made, of more tetrahedra than a run with a
+    structure takes is refused for it (``structure_limit_refusal``, section 24). ``fresh`` (a run asked to reuse
+    nothing, cad_stage7d2.md section 6) makes the mesh again even when one of its key is kept, and keeps the new one."""
     try:
         estimate, refusal = limits_before_meshing(prepared, solve, listed)
     except cad_replay.Cancelled:                             # the run was cancelled while the elements were counted
         return cad_replay.cancelled()
     if refusal:
         return refusal
+    built = _meshed(prepared, jobs, fresh, estimate)
+    if built["ok"] and solve is not None:
+        refusal = structure_limit_refusal(solve[0], built["stats"]["tetrahedra"])
+        if refusal:
+            return refusal
+    return built
+
+
+def structure_limit_refusal(kinds, tetrahedra):
+    """Section 24: CAD_MESH_LIMIT ``structure_elements`` for a run with a structure on a mesh of more tetrahedra than
+    the Studio limit, a mesh kept from another run included; None otherwise. The mesh stays kept for heat and electric
+    runs."""
+    _, after = element_limits(kinds)
+    if structured(kinds) and tetrahedra > after:
+        return _refused("CAD_MESH_LIMIT", "The mesh has more tetrahedra than a run with a structure takes; it serves "
+                        "heat and electric runs only.", reason="structure_elements", tetrahedra=int(tetrahedra),
+                        limit=after)
+    return None
+
+
+def _meshed(prepared, jobs, fresh, estimate):
+    """The mesh of ``mesh``, kept or made, or a refusal of the meshing."""
+    solid, settings, doc = prepared["solid"], prepared["settings"], prepared["doc"]
     key, versions = mesh_key(prepared)
     metadata = dict(key=key, versions=versions, settings=settings, estimate=estimate)
     owner = "cad-mesh-" + key
@@ -1671,12 +1680,24 @@ def count(doc, h_mm=None, curve_tolerance_mm=None):
     """``POST /api/model3d/cad/count`` (cad_document_v16.md section 21.2): the count before meshing at these settings,
     with nothing meshed: ``{ok, estimate, limit, margin}`` and the keys of ``limit_counts``, the count over the limit
     included, or a refusal that comes before the count (the replay's, CAD_MESH_SIZE, CAD_MESH, a gap). ``margin`` is
-    ``cad_limits.ESTIMATE_FACTOR``, the safety factor the screen multiplies the count by. A count over the limit adds ``size_to_try``'s keys when a larger size was counted within it at that margin."""
+    ``cad_limits.ESTIMATE_FACTOR``, the safety factor the screen multiplies the count by. A count over the limit adds ``size_to_try``'s keys when a larger size was counted within it at that margin.
+    A count over ``structure_limit`` (section 24) adds ``suggested_structure_h_mm`` and ``suggested_structure_estimate``
+    by the same rule and margin against that limit, in the time left of the same SEARCH_S, unless they would be the
+    heat and electric runs' size (section 21.4)."""
     from . import cad_limits
     started = time.perf_counter()
     found = _count(doc, h_mm, curve_tolerance_mm)
-    if found.get("ok") and found["estimate"] > found["limit"]:
-        found.update(size_to_try(doc, found, curve_tolerance_mm, cad_limits.ESTIMATE_FACTOR, started=started))
+    if not found.get("ok"):
+        return found
+    margin = cad_limits.ESTIMATE_FACTOR
+    if found["estimate"] > found["limit"]:
+        found.update(size_to_try(doc, found, curve_tolerance_mm, margin, started=started))
+    structure_limit = found.get("structure_limit")
+    if structure_limit is not None and found["estimate"] > structure_limit:
+        structure = size_to_try(doc, found, curve_tolerance_mm, margin, started=started, limit=structure_limit)
+        if structure and structure["suggested_h_mm"] != found.get("suggested_h_mm"):
+            found.update(suggested_structure_h_mm=structure["suggested_h_mm"],
+                         suggested_structure_estimate=structure["suggested_estimate"])
     return found
 
 
@@ -1699,10 +1720,11 @@ def _two_digits_up(h):
     return float(f"{math.ceil(h / unit - 1e-9) * unit:.{max(0, -int(math.floor(math.log10(unit))))}f}")
 
 
-def size_to_try(doc, found, curve_tolerance_mm, margin, started=None, clock=time.perf_counter):
+def size_to_try(doc, found, curve_tolerance_mm, margin, started=None, clock=time.perf_counter, limit=None):
     """``{suggested_h_mm, suggested_estimate}`` for a count over its limit (cad_document_v16.md section 21.4), or {}:
     a larger target size, at the same curve tolerance, whose own count times ``margin`` is within the limit, with that
-    count. The first size tried is the one at which the count, taken to go as 1 / h³ as its volume term does, would be
+    count. The limit is ``found``'s, or ``limit`` (a structure run's, section 24), and each size's count is compared
+    with the same one. The first size tried is the one at which the count, taken to go as 1 / h³ as its volume term does, would be
     the limit over ``margin``; each size is counted afresh, as the route counts it (the worker samples the surfaces
     at each size, and thin walls, mesh_size faces and curved surfaces do not go as 1 / h³), and each that does not fit
     is followed by one SIZE_STEP times larger, SIZE_TRIES sizes at most. None is searched for where curved surfaces
@@ -1714,7 +1736,8 @@ def size_to_try(doc, found, curve_tolerance_mm, margin, started=None, clock=time
     if (found["tetrahedra"] >= FEATURE_BOUND * found["volume_tetrahedra"]
             and found.get("graded_share", 0.0) >= CURVED_SHARE):
         return {}
-    size = h * (estimate * margin / found["limit"]) ** (1 / 3)
+    limit = found["limit"] if limit is None else limit
+    size = h * (estimate * margin / limit) ** (1 / 3)
     started = clock() if started is None else started
     for _ in range(SIZE_TRIES):
         if clock() - started > SEARCH_S:
@@ -1723,7 +1746,7 @@ def size_to_try(doc, found, curve_tolerance_mm, margin, started=None, clock=time
         counted = _count(doc, size, curve_tolerance_mm)
         if not counted.get("ok"):
             return {}
-        if counted["estimate"] * margin <= counted["limit"]:
+        if counted["estimate"] * margin <= limit:
             return dict(suggested_h_mm=size, suggested_estimate=counted["estimate"])
         size *= SIZE_STEP
     return {}
@@ -1741,6 +1764,7 @@ def _count(doc, h_mm, curve_tolerance_mm):
         if refusal.get("code") != "CAD_MESH_LIMIT" or params.get("reason") != "elements":
             return refusal
         found = {k: v for k, v in params.items() if k != "reason"}
+        found.setdefault("estimate_limit", math.floor(element_limits()[0]))       # section 24: also when equal
     else:
         # the counts kept by limits_before_meshing, read once; counted again if other requests have pushed them out
         counted = _counted(_counts_key(prepared))
@@ -1748,8 +1772,10 @@ def _count(doc, h_mm, curve_tolerance_mm):
             plc = _plc_of(prepared)
             counted = {}
             estimate_tetrahedra(plc, SizeField(prepared["doc"], plc, prepared["settings"]["h_mm"]), COUNT_STOP, counted)
-        found = dict(estimate=math.ceil(estimate), limit=DEFAULT_ELEMENT_COUNT_LIMIT, **limit_counts(prepared, counted))
-    return dict(ok=True, margin=cad_limits.ESTIMATE_FACTOR, **found)
+        found = dict(estimate=math.ceil(estimate), limit=HEAT_ELECTRIC_LIMIT,
+                     estimate_limit=math.floor(element_limits()[0]), **limit_counts(prepared, counted))
+    # section 24: the limit of a run with a structure beside the heat and electric runs' limit
+    return dict(ok=True, margin=cad_limits.ESTIMATE_FACTOR, structure_limit=DEFAULT_ELEMENT_COUNT_LIMIT, **found)
 
 
 def generate(doc, h_mm=None, curve_tolerance_mm=None, *, jobs):
@@ -1758,7 +1784,11 @@ def generate(doc, h_mm=None, curve_tolerance_mm=None, *, jobs):
     prepared, refusal = prepare(doc, h_mm, curve_tolerance_mm)
     if refusal:
         return refusal
-    return mesh(prepared, jobs=jobs)
+    built = mesh(prepared, jobs=jobs)
+    if built["ok"]:
+        # section 24: a mesh over the Studio limit serves heat and electric runs only
+        built["heat_electric_only"] = built["stats"]["tetrahedra"] > DEFAULT_ELEMENT_COUNT_LIMIT
+    return built
 
 
 def _main(solid, sizes, settings, key):

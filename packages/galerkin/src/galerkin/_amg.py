@@ -85,6 +85,23 @@ def scalar_sweep(level):
     return sweep
 
 
+def symmetric_sweep(A):
+    """``sweep(x, b)``: PyAMG's ``gauss_seidel(A, x, b, sweep="symmetric")`` for a float64 CSR matrix, its two kernel
+    calls without the argument checks before each (on small systems those cost as much as the sweep). ``x`` and ``b``
+    are contiguous float64 vectors; ``x`` is changed in place. The kernels take int32 indices and copy int64 ones at
+    every call, so they are converted here once."""
+    from pyamg import amg_core
+    n = A.shape[0]
+    pointers, columns, values = A.indptr, A.indices, A.data
+    if columns.dtype != np.int32 and max(A.nnz, n) < 2 ** 31:
+        pointers, columns = pointers.astype(np.int32), columns.astype(np.int32)
+
+    def sweep(x, b):
+        amg_core.gauss_seidel(pointers, columns, values, x, b, 0, n, 1)
+        amg_core.gauss_seidel(pointers, columns, values, x, b, n - 1, -1, -1)
+    return sweep
+
+
 def v_cycle(hierarchy):
     """``cycle(b)``: one V-cycle of ``hierarchy`` from zero, the vector ``hierarchy.aspreconditioner(cycle='V')``
     returns, bit for bit (PyAMG's ``solve`` with ``maxiter=1`` and no ``x0``). Not done here: the two residual

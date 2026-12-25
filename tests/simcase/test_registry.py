@@ -16,6 +16,7 @@ BUILTIN = {
     "mechanics": {"mechanics.elasticity2d", "mechanics.thermoelastic2d"},
     "thermal.transient2d": {"thermal.transient2d"},
     "thermal.steady2d": {"thermal.steady2d"},
+    "prestressed_harmonic3d": {"mechanics.prestressed_harmonic3d"},
     "thermal.steady3d": {"thermal.steady3d"},
     "thermal.transient3d": {"thermal.transient3d"},
     "joule3d": {"joule.steady3d", "joule.transient3d"},
@@ -65,9 +66,11 @@ BUILTIN = {
     "moisture3d": {"moisture.transient3d", "mechanics.hygrothermal3d"},
     "cohesive2d": {"mechanics.cohesive2d"},
     "em.electrostatic_actuation2d": {"em.electrostatic_actuation2d"},
+    "cohesive3d": {"mechanics.cohesive3d"},
     "em.eddy_current2d": {"em.eddy_current2d"},
     "em.induction_heating_axisymmetric": {"em.induction_heating_axisymmetric"},
     "richards2d": {"flow.richards2d"},
+    "crack3d": {"mechanics.crack3d"},
     "mechanics.explicit_dynamics3d": {"mechanics.explicit_dynamics3d"},
     "mechanics_contact2d": {"mechanics.contact2d"},
     "fsi2d": {"fsi.steady2d", "fsi.transient2d"},
@@ -84,6 +87,7 @@ BUILTIN = {
     "laminate_damage2d": {"mechanics.laminate_damage2d"},
     "em.modes2d": {"em.modes2d"},
     "elastohydrodynamic_contact": {"mechanics.elastohydrodynamic_contact"},
+    "phase_field_fracture3d": {"mechanics.phase_field_fracture3d"},
     "compressible_flow2d": {"flow.compressible2d"},
     "frame_large_displacement3d": {"mechanics.frame_large_displacement3d"},
     "em.transient_electroquasistatic2d": {"em.transient_electroquasistatic2d"},
@@ -173,13 +177,16 @@ def test_stage_refusals_keep_their_messages():
         "thermal_phase_change2d": "{stage} is an EM 2D stage; use run(document) for thermal.phase_change2d",
         "species_transport2d": "{stage} is not a species stage; use run(document) for species.transport2d",
         "phase_field_fracture2d": "{stage} is not a stage of phase-field fracture documents; use run(document)",
+        "phase_field_fracture3d": "{stage} is not a stage of phase-field fracture documents; use run(document)",
         "laminate_damage2d": "{stage} is not a stage of laminate damage documents; use run(document)",
         "thin_film2d": "{stage} is not a thin film stage; use run(document) for flow.thin_film2d",
+        "prestressed_harmonic3d": "{stage} is an EM 2D stage; use run(document) for structural dynamics documents",
         "homogenization": "{stage} is an EM 2D stage; use run(document) for homogenization documents",
         "topology2d": "{stage} is an EM 2D stage; use run(document) for mechanics.topology2d",
         "thermoelectric3d": "{stage} is not a stage of the thermoelectric types; use run(document)",
         "moisture3d": "{stage} is an EM 2D stage; use run(document) for the moisture kinds",
         "cohesive2d": "{stage} is an EM 2D stage; use run(document) for mechanics.cohesive2d",
+        "crack3d": "{stage} is an EM 2D stage; use run(document) for mechanics.crack3d",
         "em.electrostatic_actuation2d": "{stage} is not an actuation stage; use run(document) for em.electrostatic_actuation2d",
         "em.eddy_current2d": "{stage} is not a stage of em.eddy_current2d; use run(document)",
         "em.induction_heating_axisymmetric":
@@ -205,10 +212,11 @@ def test_stage_refusals_keep_their_messages():
         "em.electrostatic_actuation2d": "{stage} is not an actuation stage; use run(document) for em.electrostatic_actuation2d",
         "tracing3d": "{stage} is not a tracing stage; use run(document) for 3D particle and ray tracing",
         "elastohydrodynamic_contact": "{stage} is an EM 2D stage; use run(document) for mechanics.elastohydrodynamic_contact",
+        "cohesive3d": "{stage} is an EM 2D stage; use run(document) for mechanics.cohesive3d",
         "em.modes2d": None,
     }
     assert [k.name for k in registry.kinds() if k.fresh_output] == [
-        "electric_joule", "mechanics", "thermal.transient2d", "thermal.steady2d", "thermal.steady3d",
+        "electric_joule", "mechanics", "thermal.transient2d", "thermal.steady2d", "prestressed_harmonic3d", "thermal.steady3d",
         "thermal.transient3d", "joule3d", "mechanics.thermoelastic3d", "mechanics3d", "em.driven3d",
         "em.eddy_current_axisymmetric", "em.tm0_axisymmetric", "flow2d", "mechanics.transient_thermoelastic3d",
         "piezoelectric3d", "em.electrostatics2d", "em.magnetostatics2d", "acoustics3d", "flow3d",
@@ -217,12 +225,13 @@ def test_stage_refusals_keep_their_messages():
         "electrochemistry2d", "em.transient_eddy3d", "porous2d", "frame3d", "structural_dynamics3d",
         "thermal.conjugate3d", "transient_flow", "semiconductor2d", "thermal.conjugate2d", "tracing3d",
         "thermal_phase_change2d", "species_transport2d", "phase_field_fracture2d", "thin_film2d", "homogenization",
-        "topology2d", "thermoelectric3d", "moisture3d", "cohesive2d", "em.electrostatic_actuation2d",
-        "em.eddy_current2d", "em.induction_heating_axisymmetric", "richards2d",
+        "topology2d", "thermoelectric3d", "moisture3d", "cohesive2d", "em.electrostatic_actuation2d", "cohesive3d",
+        "em.eddy_current2d", "em.induction_heating_axisymmetric", "richards2d", "crack3d", 
         "mechanics.explicit_dynamics3d", "mechanics_contact2d", "fsi2d", "participating_radiation2d",
         "acoustics_thermoviscous2d", "thermal.buoyant2d", "mhd_duct2d", "mhd2d", "mhd3d",
         "thermal.transient_buoyant2d", "em.moving_conductor3d", "thermal.state_space3d", "mechanics.state_space3d",
-        "laminate_damage2d", "elastohydrodynamic_contact", "compressible_flow2d", "frame_large_displacement3d",
+        "laminate_damage2d", "elastohydrodynamic_contact", "phase_field_fracture3d",
+        "compressible_flow2d", "frame_large_displacement3d",
         "em.transient_electroquasistatic2d", "em.electroquasistatic2d", "em.transient_electroquasistatic3d",
         "em.electroquasistatic3d", "thermal_phase_change3d", "cyclic_wheel3d",
         "cyclic_wheel_static3d", "shell_large_displacement3d"]
@@ -317,7 +326,12 @@ def test_unknown_type_error_lists_every_registered_type():
     # 108 until mechanics.shell_large_displacement3d
     # 109 until mechanics.cyclic_modes3d
     # 110 until mechanics.cyclic_elasticity3d
-    assert len(listed) == 114
+    # 114 until mechanics.phase_field_fracture3d
+    # modes and buckling types, 94 until mechanics.crack3d
+    # modes and buckling types, 82 until mechanics.crack3d, 95 until the 3D delamination one
+    # modes and buckling types, 82 until mechanics.crack3d, 83 until the 3D delamination one, 96 until the harmonic response under static
+    # load
+    assert len(listed) == 118
     with pytest.raises(DocumentError) as error:
         Document.from_dict(data)
     assert [(d.code, d.path) for d in error.value.diagnostics] == [("E-VALUE-FORM", "physics.em1.type")]

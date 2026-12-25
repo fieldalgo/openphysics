@@ -48,11 +48,16 @@ solid conductor:  i = G v + d^T M_sigma dA/dt,         d the edge values of grad
 
 Every time derivative is the same difference quotient, so a step is one linear system for field and circuit.
 
-**Two rules of its own.**
+**Three rules of its own.**
 
 - **A coil's own `resistance` must be 0.** Put a `Resistor` in series with its `FieldBranch`.
 - **Conductors that share a node are refused.** They are one body, and its conductance is no longer one number per conductor. The engine without a
   circuit accepts them.
+- **A current source cannot drive a conductor whose current has no way back.** Between flux walls that nothing joins, the currents of the
+  conductors and coils add up to zero ([the way back of a conductor's current](eddy_current_3d.md#the-way-back-of-a-conductors-current)). When the current sources
+  allow no currents that satisfy this and Kirchhoff's current law, the solve is refused. A voltage source is accepted: the current is then 0.
+  Where current sources alone drive such conductors, with opposite currents, only differences of their voltages have a value. The common part is held at 0, as in the engine without a circuit:
+  two posts between the same walls get opposite voltages. `vector_potential` keeps the gauge of the solve, in which the better conductor's node is at 0. Anything else that joins their nodes, such as a resistor to ground, fixes it instead.
 
 A conducting body that is not named among the `conductors` carries its eddy currents and needs no branch. It may have a hole, like a ring.
 Where such a body touches a wall that varies in time, the wall sets its electric field: it is not an insulated body there.
@@ -64,6 +69,23 @@ problems on such a mesh are solved. The test reads the faces of the mesh in inte
 0.2 s on an unstructured mesh of 48,033 edges. As a safety net every field solve must reach a relative
 residual of 1e-3, or the run stops with `CircuitFieldSolveError`; sound models stayed below 4e-12, and
 [large permeability ratios](magnetostatics_3d.md#holes-through-the-mesh) cost digits.
+
+**Poor conductors and slow steps.** The part of A that is a gradient inside a conductor has no flux density; only the conductivity term of the equations fixes it, and
+that term can be smaller than the rounding of the rest. It decides the electric field and the Joule power there. After every solve the net current into each node of the
+conductors is therefore checked by itself, and where it is off by more than 1e-12 of its terms this part is solved for alone. If that does not reach
+1e-12, a `ConductorPotentialWarning` says how far it got. On the 1,687 of 1,817 random problems that it solves,
+with conductivities from 1e-12 to 1e12 S/m and steps from 1e-12 to 1e9 s, the vector potential of all but three was within 1e-6 of a reference in extended precision. Those three were
+within 2e-5, with a relative permeability of 1e8 or more on elements whose sizes differ by 1e4.
+
+Very poor conductors can still be refused, `factorizations="one"` much sooner than `"two"`.
+
+**Limits.** `magnetic_energy` is half the integral of `nu |B|^2`. Until 2026-12-24 it was `1/2 a^T K a`, which cancels where the gradient part of A is much the largest: in a solid conductor whose
+conductivity varies inside it, under a steady voltage for thousands of time constants. There it could be wrong by any factor and negative. The flux density lost digits in the same way, only later. Where that rounding could be more than 1e-9 of the
+largest, the flux density of the step is now computed again from the electric field and the coil currents, without the gradient. On 4,000 random problems all are within 1e-6 of a reference in extended precision; before, 343
+were not. Coils that lead each other's current back beside a poor conductor
+give a `ConductorPotentialWarning`: each branch is solved for alone, and their fields then nearly cancel. Give such coils as one coil with the sum of their current densities. On the same problems, with coils from wall to
+wall, coils cut by symmetry planes and posts that lead a coil's current back, no answer that was right before is wrong or refused. The vector potential
+kept 7 digits up to a ratio of 1e8 between elements and 5 up to 1e12; where conductors that touch are further apart, a `ConductorPotentialWarning` says so. At steps where the electric field has nearly died out, it is accurate relative to its largest value of the run, not to itself.
 
 ## Inputs
 
@@ -151,6 +173,10 @@ times: a one-way coupling would fail.
 | V14 | A ring void: a coil through it; a coil beside it and a post, unit responses against a solve without a gauge; between two trees; a conducting ring driven by walls, likewise | refused; ≤ 1e-8; ≤ 1e-10; ≤ 1e-8 | met; 1.1e-14; 2.2e-13; 5.4e-13 |
 | V14 | Number of holes of seven meshes, 0 to 2; both checks switched off | exact; ≥ 10 times wrong | met; −1.7e7 H instead of 1.1e-7 H |
 | V15 | A void in the bore of a coaxial coil, the model turned and scaled by 1e−6 and 1e6; an unstructured mesh; one turn through a void beside 1e8 turns elsewhere; two coils whose links cancel, as one coil | solved, ≤ 1e-10; solved; refused; ≤ 1e-8 | 8.1e-15; met; met; 1.6e-15 |
+| V16a | Poor conductors, 1,817 random problems, two processor settings: the vector potential against a reference in extended precision, or a warning | ≤ 1e-6 of the largest | 1,684 of 1,687 answered; **three up to 1.8e-5: registered, not met** |
+| V16b | The same: terminal currents and magnetic energy against those before the change | ≤ 1e-7 | **currents 8.1e-5, energy a factor of 4: registered, not met** |
+| V16c | The same: net current into each node of the conductors, at every instant; Joule power | ≤ 1e-9 of its terms; ≤ 1e-6 | **above 1e-6 at an instant of 104 problems, 9.1e-9 of the largest of the run; 1.4e-6: registered, not met** |
+| V16d | The same, and 493 with other walls and touching walls: problems answered before that are refused | 0 | 0 |
 
 V14 was registered after an independent review had found that a coil through a hole gave such a value without an error, V15 after its
 re-check had found that the first form of the test refused sound models.
@@ -160,6 +186,9 @@ The causes of the misses were found after the result (*post hoc*); no gate was c
 - *Identity and currents (V5, V8).* The field's part of the identity holds to 2e-14. The rest is the rounding of the small circuit system. In A2 the solver
   first assumes every diode blocking, which puts the coil's current through the blocking resistance; with 1e4, 1e6 and 1e8 Ohm the identity is off by 2e-13, 3e-10 and
   2e-8. In V8 the node voltages across a resistance of 1.7e-7 Ohm round: two elements in series differ by 1.5e-10 in the run without conjugate gradients too.
+- *Poor conductors (V16).* The three potentials belong to a relative permeability of 1e8 or more on elements whose sizes differ by 1e4: the digits are lost in the curl-curl part. The
+  currents differ because those before the change were wrong; the new ones are within 2e-11 of the reference. The energy before the change had lost its digits, as under Limits above. The net currents
+  are off where the electric field has nearly died out and is the rounding of the difference of two potentials.
 - *Ramped walls (V7).* The field counts as one group, and the walls' own field is most of its energy. **A cut of a current that varying walls drive is not
   detected.** Look at the current itself: `numerical_dissipation` holds the walls' work and does not show the cut. For a circuit with `L/R` below about 1/40 of a step the trial would miss it as well, because it holds the walls still.
 

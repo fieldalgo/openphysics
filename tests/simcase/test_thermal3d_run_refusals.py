@@ -172,9 +172,8 @@ DOMAIN = {
     "joule V=1e300, floating-point range": (
         lambda: _joule_card(v_z0="1e300 V"), "joule", "joule.steady3d", RANGE,
         r"electric solution or Joule power exceeds floating-point range"),
-    "joule sigma=1e-22 in the middle layer, power balance": (
-        lambda: kj.layered(0.8, materials={"core": {"electrical_conductivity": "1e-22 S/m",
-                                                    "thermal_conductivity": "1 W/(m K)"}}),
+    "joule sigma=1e-100 in a layer between the terminals, power balance": (
+        lambda: kj._ladder("1e-100"),
         "joule", "joule.steady3d", BALANCE, r"electric solve failed discrete power balance"),
     "joule sigma=0, finite positive": (
         lambda: _joule_card(sigma_slab="0 S/m"), "joule", "joule.steady3d", POSITIVE,

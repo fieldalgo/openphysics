@@ -32,12 +32,8 @@ from transient_eddy_current3d_nonlinear_cases import (
     slab_middle,
     slab_reference,
     slab_run,
+    slab_stored,
 )
-
-
-@pytest.fixture(scope="module")
-def slab_ref():
-    return slab_reference()
 
 
 def _orders(errors):
@@ -48,11 +44,11 @@ def _orders(errors):
 # --------------------------------------------------------------------------------------------- N2: the slab
 
 @pytest.fixture(scope="module")
-def slab_coarse(slab_ref):
-    out = {}
+def slab_coarse():
+    out, stored = {}, slab_stored()
     for nx in (16, 32):
         r, mesh, _h = slab_run(nx, 50)          # the judged series (100 steps) is the slow test
-        out[nx] = (slab_error(r, mesh, slab_ref), r)
+        out[nx] = (slab_error(r, mesh, stored), r)
     return out
 
 
@@ -63,17 +59,25 @@ def test_n2_slab_coarse(slab_coarse, record_property):
 
 
 @pytest.mark.slow
-def test_n2_slab_converges(slab_ref, record_property):
-    errors = []
+def test_the_stored_slab_reference_is_solved_again():
+    """Two processor settings gave values 1.7e-11 T apart; the gates that use them are at 1e-2 of 1 T."""
+    stored, (x, flux_density) = slab_stored(), slab_reference()
+    assert np.array_equal(x, stored[0])
+    assert np.max(np.abs(flux_density - stored[1])) <= 1e-9
+
+
+@pytest.mark.slow
+def test_n2_slab_converges(record_property):
+    errors, stored = [], slab_stored()
     for nx in (16, 32, 64):
         r, mesh, h = slab_run(nx, 100)
-        errors.append(slab_error(r, mesh, slab_ref))
+        errors.append(slab_error(r, mesh, stored))
     e64 = errors[-1]
     orders = _orders(errors)
     middle = slab_middle(r, mesh, h)
     r50, m50, _ = slab_run(64, 50)
     r200, m200, _ = slab_run(64, 200)
-    dt_change = abs(slab_error(r200, m200, slab_ref) - slab_error(r50, m50, slab_ref))
+    dt_change = abs(slab_error(r200, m200, stored) - slab_error(r50, m50, stored))
     record_property("N2", {"errors": errors, "orders": list(orders), "middle": middle, "dt_change": dt_change,
                            "stops": np.bincount(r.newton_stop, minlength=3).tolist()})
     assert e64 <= 2.5e-2 and np.all(orders >= 0.8)                    # probe 1.1e-2; 0.95, 1.07

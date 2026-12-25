@@ -25,6 +25,8 @@ Pre-registered (2026-11-29, R1; the first form, against a time-exact reference, 
   reference's own time error (implicit Euler at 160 steps against BDF).
 """
 
+from functools import lru_cache
+
 import numpy as np
 import pytest
 
@@ -166,6 +168,12 @@ def reference():
     return reference_backward_euler(4000)
 
 
+@pytest.fixture(scope="module")
+def compared(reference):
+    """compare(h) against the reference, each mesh solved once for the tests that ask for it."""
+    return lru_cache(maxsize=None)(lambda h: compare(h, reference))
+
+
 def test_the_reference_resolves_its_own_space_error(reference):
     """Halving the reference's cells moves it by <= 1e-6 K (measured 3.55e-7 K)."""
     z_half, t_half, _ = reference_backward_euler(2000)
@@ -173,23 +181,23 @@ def test_the_reference_resolves_its_own_space_error(reference):
     assert np.max(np.abs(np.interp(z_half, z, t) - t_half)) <= 1e-6
 
 
-def test_the_two_coarser_meshes_converge_to_the_reference(reference):
+def test_the_two_coarser_meshes_converge_to_the_reference(compared):
     """Pull-request tier: h = 0.025 and 0.0125 m; the error decreases and is <= 1 % of the largest rise at
     0.0125 m (measured 3.88e-3 and 9.79e-4)."""
-    coarse = compare(0.025, reference)[1]
-    fine = compare(0.0125, reference)[1]
+    coarse = compared(0.025)[1]
+    fine = compared(0.0125)[1]
     print(f"sigma(T) bar against the backward-Euler reference: {coarse:.3e}, {fine:.3e} of the largest rise")
     assert fine < coarse
     assert fine <= 0.01
 
 
 @pytest.mark.slow
-def test_three_meshes_converge_to_the_reference(reference):
+def test_three_meshes_converge_to_the_reference(compared):
     """Main-only tier: the pre-registered gate over h = 0.025, 0.0125, 0.00625 m (the finest about 130 s):
     <= 1 % at the finest and decreasing (measured 3.88e-3, 9.79e-4, 2.56e-4; observed order 1.99, 1.94).
     Reported: against the time-exact reference the finest is 1.08e-3, larger than at 0.0125 m, because
     the time error of 160 intervals (the reference's own: 2.1e-3 K) dominates there."""
-    errors = [compare(h, reference)[1] for h in (0.025, 0.0125, 0.00625)]
+    errors = [compared(h)[1] for h in (0.025, 0.0125, 0.00625)]
     orders = [np.log2(errors[k] / errors[k + 1]) for k in range(2)]
     print("sigma(T) bar, three meshes: " + ", ".join(f"{e:.3e}" for e in errors)
           + "; observed order " + ", ".join(f"{o:.2f}" for o in orders))

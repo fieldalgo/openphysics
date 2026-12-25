@@ -66,6 +66,58 @@ def test_every_test_left_with_shared_work_is_recorded():
                          f"<topic>` and commit tools/shards/added/<topic>.json: {sorted(missing)}")
 
 
+def test_every_long_file_of_a_piece_has_a_listed_test_or_only_short_ones():
+    found = shard.files_without_a_list()
+    assert not found, ("tools/shards/added gives these files more than 30 s and names none of their slow tests, so every pull "
+                       "request would run them. After a run of this pull request run `python tools/shards/refresh_from_runs.py "
+                       "<run> --piece <topic>`: it lists the slow tests, or records under `longest_test` that all are short: "
+                       f"{found}")
+
+
+@pytest.mark.parametrize("piece, found", [
+    ({"seconds": {"a.py": 5280.0}}, {"a.py": 5280.0}),                             # a guess, and not a word of its slow tests
+    ({"seconds": {"a.py": 30.0}}, {}),
+    ({"seconds": {"a.py": 90.0}, "longest_test": {"a.py": 44.9}}, {}),              # many short ones
+    ({"seconds": {"a.py": 90.0}, "longest_test": {"a.py": 45.0}}, {"a.py": 90.0}),  # a run would list this one
+    ({"seconds": {"b.py": 90.0}}, {}),                                              # b.py has a listed test
+])
+def test_a_long_file_without_a_listed_test_is_found(tmp_path, piece, found):
+    (tmp_path / "durations.json").write_text(json.dumps({"seconds": {"c.py": 500.0}}), encoding="utf-8")  # measured before
+    (tmp_path / "slow_tests.json").write_text(json.dumps({"limit_seconds": 30, "tests": {"b.py::test_x": 40.0},
+                                                          "other_tests_seconds": {"b.py": 1.0}}), encoding="utf-8")
+    (tmp_path / "added").mkdir()
+    (tmp_path / "added" / "new.json").write_text(json.dumps({"durations": piece}), encoding="utf-8")
+    assert shard.files_without_a_list(tmp_path) == found
+
+
+def test_a_run_answers_for_the_long_files_of_a_piece(tmp_path):
+    def file(name, content):
+        (tmp_path / name).write_text(content if isinstance(content, str) else json.dumps(content), encoding="utf-8")
+        return tmp_path / name
+    (tmp_path / "added").mkdir()
+    slow = file("slow_tests.json", {"limit_seconds": 30, "tests": {}, "other_tests_seconds": {}, "slow_only_in_the_fast_tier": [],
+                                    "sharing_a_fixture_with_those": [], "listed_below_the_limit": {}, "left_sharing_work": {}})
+    durations = file("durations.json", {"seconds": {}})
+    guess = {"test_long.py": 5280.0, "test_short.py": 90.0}
+    piece = file("added/new.json", {"durations": {"seconds": guess}})
+    for name in guess:
+        file(name, "def test_one():\n    pass\n\n\ndef test_two():\n    pass\n")
+    assert shard.files_without_a_list(tmp_path) == guess
+    (tmp_path / "run").mkdir()
+    cases = [("test_long", "test_one", 700.0), ("test_long", "test_two", 3.0), ("test_short", "test_one", 20.0), ("test_short", "test_two", 25.0)]
+    file("run/part.xml", "<testsuite>" + "".join(f'<testcase classname="{c}" name="{n}" time="{t}"/>' for c, n, t in cases) + "</testsuite>")
+    shard.add_fast_runs([tmp_path / "run"], slow, durations, root=tmp_path, piece=piece)
+    assert json.loads(piece.read_text(encoding="utf-8")) == {
+        "durations": {"seconds": guess, "longest_test": {"test_short.py": 25.0}},
+        "slow_tests": {"tests": {"test_long.py::test_one": 700.0}, "other_tests_seconds": {"test_long.py": 3.0},
+                       "slow_only_in_the_fast_tier": ["test_long.py::test_one"]}}
+    assert shard.files_without_a_list(tmp_path) == {}
+    for name in shard.PIECES.keys() - {"slow_tests", "durations"}:
+        file(f"{name}.json", {})
+    shard.fold_pieces(tmp_path)  # what the question was about is now measured
+    assert "longest_test" not in json.loads(durations.read_text(encoding="utf-8"))
+
+
 @pytest.mark.parametrize("body, label", [
     ("def test_new(solved):\n    pass\n", "fixture solved"),
     ("def test_new(through):\n    pass\n", "fixture solved"),
