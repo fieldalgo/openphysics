@@ -177,8 +177,8 @@ def bound(document, meshed):
         return None
     return {"detail": f"the record of {instants} instants on this mesh ({len(tris)} triangles) would hold about "
                       f"{size / 1e6:.3g} MB; Studio keeps at most {RECORD_BYTES / 1e6:.3g} MB (fewer study times or a "
-                      "coarser mesh); the document still runs in full, every instant kept, from Python and the command "
-                      "line, within the engine's own limits (20,001 instants and 2 GiB of saved fields)",
+                      "coarser mesh); the document still runs in full, every instant kept, from Python (simcase.run) "
+                      "and the command line, within the engine's own limits (20,001 instants and 2 GiB of saved fields)",
             "code": "E-MESH-COUNT", "path": "study.time.values"}
 
 

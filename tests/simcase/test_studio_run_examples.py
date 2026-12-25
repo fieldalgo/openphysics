@@ -28,9 +28,10 @@ NAMES = sorted(p.stem for p in (HERE.parents[1] / "examples" / "simcase").glob("
 #: the long ones, about 4 to 26 s each on the machine that wrote this
 LONG = {"contact_sphere_on_block", "em_driven3d_dielectric_slab", "em_driven3d_inductive_window", "em_driven3d_matched_layer", "flow_lid_cavity", "plate_angle_ply_clamped", "shell_scordelis_lo_roof",
         "topology_cantilever3d"}
-#: examples whose kept mesh is above Studio's bound for their kind: the page says so after the mesh step (about 20 s),
+#: examples whose kept mesh or record is above Studio's bound for their kind: the page says so after the mesh step (about 20 s),
 #: in the kind's refusal (code, path), and names the Python API that runs them
-ABOVE_BOUND = {"moving_conductor3d_falling_magnet": ("E-MESH-COUNT", "mesh.element_size")}
+ABOVE_BOUND = {"moving_conductor3d_falling_magnet": ("E-MESH-COUNT", "mesh.element_size"),
+               "published_square_cylinder_shedding": ("E-MESH-COUNT", "study.time.values")}
 BASE = {"physics2d": "physics2d", "transient-magnetics": "magnetics2d", "plates-shells": "shell", "model3d": "model3d", "tracing": "tracing",
         "frames": "frame"}
 #: how the page of a route says that it does not run a document
@@ -95,9 +96,11 @@ def test_the_page_of_an_example_runs_it_or_says_that_it_does_not(client, routes,
         url = f"/api/{base}/runs/{reply.json()['run']}"
         status = finish(client, url)
         if name in ABOVE_BOUND:
-            assert status["status"] == "error", status
+            # the 2D page's run ends "failed" with the refusal's words in "detail"; the others "error" and "message"
+            ended, words = ("failed", "detail") if base == "physics2d" else ("error", "message")
+            assert status["status"] == ended, status
             assert (status["error"]["code"], status["error"]["path"]) == ABOVE_BOUND[name], status["error"]
-            assert "simcase.run" in status["error"]["message"]
+            assert "simcase.run" in status["error"][words]
             return
         assert status["status"] == "done", status
         assert client.get(f"{url}/record").json()["document"] == doc

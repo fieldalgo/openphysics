@@ -2878,8 +2878,10 @@ times or initial velocity, and a new transient study starts from 0 s in 20 steps
 - **Run.** The check gives an estimated triangle count and solve time (triangles × steps, fitted to runs on one
   machine, labelled as an estimate). The engine refuses an uneven grid when it solves, after meshing, in its words.
   A run whose record would exceed 8 MB is refused after meshing and before the solve at `study.time.values`, with
-  its estimated size; the words say that the document still runs in full, every instant kept, from Python and the
-  command line, within the engine's limits (20,001 instants and 2 GiB of saved fields).
+  its estimated size; the words say that the document still runs in full, every instant kept, from Python
+  (`simcase.run`) and the command line, within the engine's limits (20,001 instants and 2 GiB of saved fields).
+  The shipped example `published_square_cylinder_shedding` does not run on this page: its 101 instants on 2470
+  triangles would make a record of about 8.99 MB, so the page refuses it in these words; it runs from Python.
 - **Instants.** Only time[1:] has a pressure (`pressure[k]` belongs to `time[k + 1]`); time[0] is the initial
   velocity. The record keeps |u|, u_x, u_y and p at the vertices, the P2 velocity, the boundary rows and the values at
   each of these instants up to 101, otherwise at 101 evenly spaced ones, the first and the last included, and says so
