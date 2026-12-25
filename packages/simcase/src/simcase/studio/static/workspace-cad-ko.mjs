@@ -1284,10 +1284,17 @@ const LIST_WORDS = [
   [/^\/studies$/, 'A model takes at most %L studies', '한 모델에는 스터디가 %L개까지 들어갑니다'],
   [/^\/workplanes$/, 'A model takes at most %L workplanes', '한 모델에는 작업 평면이 %L개까지 들어갑니다'],
 ];
-/** Conditions of `doc` with the same kind and values, which could be one condition: [{ids, kind}], at most three groups. */
+/** The condition kinds whose value is a total over their faces: two of them joined would carry one total, not two. */
+export const TOTAL_CONDITION_KINDS = Object.freeze(['force']);
+/**
+ * Conditions of `doc` with the same kind and values, which could be one condition: [{ids, kind}], at most three groups.
+ * A kind given as a total over its faces (TOTAL_CONDITION_KINDS) is never offered: two forces of 100 N joined would be
+ * 100 N in all.
+ */
 export function joinableConditions(doc, faceLimit = 128) {
   const groups = new Map();
   for (const c of doc?.conditions ?? []) {
+    if (TOTAL_CONDITION_KINDS.includes(c.kind)) continue;
     const {id, faces, unresolved, ...rest} = c;
     const key = JSON.stringify(Object.keys(rest).sort().map(k => [k, rest[k]]));
     if (!groups.has(key)) groups.set(key, []);
@@ -1309,8 +1316,8 @@ export function listLimitWords(path, count, limit, doc = null) {
       en += ` These have the same kind and values and could each be one condition: ${list}. For each group, delete all but one of its conditions, then select all the group's faces and apply the same values again.`;
       ko += ` 다음은 종류와 값이 같아 묶음마다 조건 하나로 합칠 수 있습니다: ${listKo}. 묶음마다 조건 하나만 남기고 지운 뒤, 그 묶음의 면을 모두 골라 같은 값으로 다시 적용하세요.`;
     } else {
-      en += ' Delete a condition that is not needed, or give faces with the same kind and values one condition.';
-      ko += ' 필요 없는 조건을 지우거나, 종류와 값이 같은 면들을 조건 하나로 주세요.';
+      en += ' Delete a condition that is not needed, or give faces with the same kind and values one condition; not forces: a force is the total over its faces, so two joined would carry one total.';
+      ko += ' 필요 없는 조건을 지우거나, 종류와 값이 같은 면들을 조건 하나로 주세요. 힘은 예외입니다: 힘은 그 면들 전체에 걸리는 합이라 둘을 합치면 합이 하나만 걸립니다.';
     }
   }
   return [en, ko];
