@@ -578,6 +578,9 @@ fn mesh_plc<'py>(py: Python<'py>, coords: &Bound<'py, PyBytes>, segments: &Bound
     d.set_item("off_locked_tries", rs.off_locked_tries)?;
     d.set_item("floor_skips", rs.floor_skips)?;
     d.set_item("near_vertex_skips", rs.near_vertex_skips)?;
+    d.set_item("lost_points", rs.lost_points)?;
+    d.set_item("most_put_back", rs.most_put_back)?;
+    d.set_item("put_back_skips", rs.put_back_skips)?;
     d.set_item("protected_apexes", rs.protected_apexes)?;
     d.set_item("inverted_after_rounding", m.repair.inverted)?;
     d.set_item("flips23", m.repair.flips23)?;
