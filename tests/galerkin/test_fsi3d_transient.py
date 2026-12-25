@@ -359,3 +359,28 @@ def test_n_an_inverted_tetrahedron_names_the_step_and_the_element(monkeypatch):
     with pytest.raises(FsiConvergenceError, match=r"time step 1 .*inverts or collapses tetrahedron \d+"):
         ft.solve_transient_fsi_3d(fc.plug_column(1), **_plug_kw(initial_displacement=fc.static_start(fc.plug_column(1)),
                                                                 restarts=0))
+
+
+# ============================================================================= the restart rule
+
+def test_a_heavy_fluid_at_a_small_step_does_not_trip_the_restarts(record_property):
+    # the plug column at dt 0.001: the first update of an attempt without columns (relaxation 0.1) grows the residual
+    # about 12.5-fold, and a restart repeats it; that iterate is not tested, so the steps converge
+    result = fc.run_plug(0.001, 6, tied=True)
+    record_property("restarts", result.coupling_restarts)
+    record_property("iterations", result.coupling_iterations)
+    assert len(result.coupling_iterations) == 6
+
+
+@pytest.mark.parametrize("k", [0, 1])
+def test_an_overshoot_above_the_first_residual_still_restarts(m3q, monkeypatch, k, record_property):
+    monkeypatch.setattr(ft, "_update_hook",
+                        lambda step, attempt, it, d: 3.0 * d if (step == 5 and it == k and attempt == 0) else d)
+    hit = fc.run_plug(0.004, 6)
+    plain = m3q[False]
+    record_property("restarts", hit.coupling_restarts)
+    assert hit.coupling_restarts == (0, 0, 0, 0, 1, 0)
+    history = hit.coupling_histories[4]
+    assert history[k + 2] == history[0]               # the attempt stopped at the injected iterate k + 1 and restarted
+    d, d0 = fc.face_mean_x(hit), fc.face_mean_x(plain)
+    assert np.max(np.abs(d - d0)) <= 1e-5 * np.max(np.abs(d0))
