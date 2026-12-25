@@ -271,7 +271,8 @@ straight channel is up to a depth of about 7 widths. It gives the factor, 19 her
 
 The factor comes from the solved 2D flow: the friction that its speeds would have in a gap of this depth, against its own. It is exact for a long straight
 channel. In 10 channels with posts, necks, bends, a split and dead-end grooves, most at two depths, it was 0.99 to 1.13 times the 3D value (the ratio of the
-viscous dissipations). A flow in the open, around a body or over one plate, is not warned about.
+viscous dissipations). It was compared on slow flows only: it weighs friction alone, so in a faster flow, where inertia takes part of the pressure, it can
+say too much. A flow in the open, around a body or over one plate, is not warned about.
 
 ## Corner triangles are split
 
