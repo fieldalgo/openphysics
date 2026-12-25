@@ -103,6 +103,11 @@ TIME_FACTOR = 1.2
 #: expected tetrahedra, above a structure's element limit, so it stops none of those before meshing; the watchdog stops a run
 #: that passes the limit
 FIRST_ORDER_MEMORY_FACTOR = 1.2
+#: cad_document_v16.md section 28.5, the user's decision of 2026-12-25: the steady heat run at order 2 (solved once on one
+#: mesh) is taken before meshing at this factor of the count too, not ESTIMATE_FACTOR: its line, 190 MB + 6.7 MB per 1000
+#: tetrahedra, then reaches the default 8,192 MB at about 995,000 counted tetrahedra, above the heat run's element limit,
+#: so it stops none of those before meshing; the run's memory after meshing is still taken at the mesh's own count
+HEAT_RUN_ORDER2_MEMORY_FACTOR = FIRST_ORDER_MEMORY_FACTOR
 #: before meshing, a curved study (cad_document_v16.md section 17): its mesh's tetrahedra over the straight mesh's of
 #: the same part and size, at most: the largest measured, rounded up at the second decimal. 35 meshes: 827-9999-907 at
 #: D/15 with its default tolerance 2,451 against 2,221 (1.104), at D/20 1.087, D/25 to D/50 1.049 down to 1.008, and at
@@ -321,6 +326,9 @@ def solve_shares(kinds, tetrahedra, nodes, once):
     """``before_meshing``'s counts of each solve, ``[(kinds, tetrahedra, nodes)]``: a first-order structure solved ``once``
     (``cad_study.solves_once``) at ``FIRST_ORDER_MEMORY_FACTOR`` times the count, apart from the heat before it; else all
     together at the counts given."""
+    if once and kinds == ["heat_run_order2"]:
+        share = HEAT_RUN_ORDER2_MEMORY_FACTOR / ESTIMATE_FACTOR      # cad_document_v16.md section 28.5
+        return [(kinds, share * tetrahedra, share * nodes)]
     if not once or "structural" not in kinds:
         return [(kinds, tetrahedra, nodes)]
     share, heat = FIRST_ORDER_MEMORY_FACTOR / ESTIMATE_FACTOR, [k for k in kinds if k != "structural"]

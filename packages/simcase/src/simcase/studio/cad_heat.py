@@ -553,7 +553,9 @@ def run(doc, h_mm=None, conductivity=ABSENT, heat_source_density=ABSENT, curve_t
     prepared, model, solid, bonded = checked["prepared"], checked["model"], checked["prepared"]["solid"], checked["bonded"]
     from . import cad_limits
     kinds = cad_limits.solve_kinds(None, element_order=2 if order2 else 1)
-    built = cad_mesh.mesh(dict(prepared, doc=model), jobs=jobs, solve=(kinds, 0), fresh=not reuse)
+    # at order 2 the run solves once on one mesh: section 28.5's memory before meshing takes the count at 1.2
+    built = cad_mesh.mesh(dict(prepared, doc=model), jobs=jobs, solve=(kinds, 0, True) if order2 else (kinds, 0),
+                          fresh=not reuse)
     if not built["ok"]:
         return built
     # cad_document_v16.md section 11: a thermal condition on a face the mesh gives no triangle, named before the solve

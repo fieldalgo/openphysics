@@ -272,9 +272,10 @@ def test_the_estimate_takes_the_order_2_lines_of_section_28_5(plc):
     assert one["ok"] and two["ok"], (one, two)
     assert "element_order" not in one and two["element_order"] == 2 and two["quadratic_nodes"] > two["nodes"]
     assert two["tetrahedra"] == one["tetrahedra"] and two["nodes"] == one["nodes"]
-    tetrahedra = two["tetrahedra"]
-    # 190 MB plus 6.7 MB per 1000 tetrahedra (rounded up, from the unrounded count); order 1's line is not changed
-    assert two["memory_mb"] in (math.ceil(190 + 6.7 * tetrahedra / 1000 - 6.7 / 1000), math.ceil(190 + 6.7 * tetrahedra / 1000))
+    counted = two["counted"]
+    # 190 MB plus 6.7 MB per 1000 tetrahedra, at 1.2 times the count (section 28.5, rounded up); order 1's line is not changed
+    assert two["memory_mb"] in (math.ceil(190 + 6.7 * 1.2 * (counted - 1) / 1000), math.ceil(190 + 6.7 * 1.2 * counted / 1000))
+    assert two["memory_margin"] == 1.2 and "memory_margin" not in one
     assert one["memory_mb"] == cad_study.estimate(doc, h_mm=1.0, element_order=1)["memory_mb"]
     assert two["time_s"] > one["time_s"]
     # the heat run's element limit (section 24), not the structure's; no limit of unknowns (section 15.6)
@@ -379,3 +380,33 @@ def test_ho4_a_refused_iteration_whose_factorization_fits_is_factored_as_before(
     z = points[:, 2]
     exact = 300 + 1e6 * z * (0.005 - z) / (2 * 4.0)
     assert np.abs(T - exact).max() < TIGHT * (1e6 * 0.005 ** 2 / 32)
+
+
+def test_section_28_5_a_count_of_740_270_is_not_refused_before_meshing_at_8192_mb(monkeypatch):
+    """NIST FTC-06 rd in its air box with the air at 4.6 mm counts 740,270 tetrahedra (it meshed 885,915 and peaked at
+    5,091 MB): at 1.86 times the count its estimate, 9,416 MB, was refused at 8,192 MB; at 1.2 times it is 6,142 MB."""
+    import math
+    from simcase.studio import cad_limits
+    monkeypatch.setattr(cad_limits, "limit_mb", lambda: 8192)
+    kinds = ["heat_run_order2"]
+    assert cad_limits.before_meshing_refusal(740_270, kinds, 0, True) is None
+    tetrahedra, nodes = cad_limits.before_meshing(740_270)
+    assert math.ceil(cad_limits.expected_memory_mb(kinds, tetrahedra, nodes, 0, True)) == math.ceil(190 + 6.7 * 1.2 * 740.270)
+    # the other kinds keep 1.86: the same count as an order 1 steady heat or a run not solved once is taken as before
+    refused = cad_limits.before_meshing_refusal(740_270, kinds, 0, False)
+    assert refused["params"] == dict(reason="memory", estimate=9416, limit=8192)
+    # the line reaches 8,192 MB at about 995,000 counted tetrahedra, above the heat run's element limit
+    assert cad_limits.before_meshing_refusal(995_000, kinds, 0, True) is None
+    assert cad_limits.before_meshing_refusal(996_000, kinds, 0, True)["params"]["reason"] == "memory"
+
+
+def test_section_28_5_a_mesh_larger_than_1_2_times_its_count_is_still_refused_after_meshing(monkeypatch):
+    """The memory after meshing is taken at the mesh's own count: an air box can mesh 1.05 to 2.7 times its count, so under
+    a smaller limit a run that passed before meshing can be refused once meshed."""
+    from simcase.studio import cad_limits
+    monkeypatch.setattr(cad_limits, "limit_mb", lambda: 5000)
+    kinds = ["heat_run_order2"]
+    assert cad_limits.before_meshing_refusal(500_000, kinds, 0, True) is None            # 190 + 6.7 x 600 = 4,210 MB
+    after = cad_limits.after_meshing_refusal(kinds, 800_000, 150_000)                    # 1.6 times the count: 5,550 MB
+    assert after["code"] == "CAD_RESULT_LIMIT" and after["params"]["reason"] == "memory"
+    assert after["params"]["values"] == 190 + 6.7 * 800 and after["params"]["limit"] == 5000
