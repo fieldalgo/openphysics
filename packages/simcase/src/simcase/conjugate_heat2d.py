@@ -816,14 +816,16 @@ class ConjugateRunResult:
         if h.outward_convective_heat_rate_per_depth is not None:
             conductive -= float(np.sum(h.outward_convective_heat_rate_per_depth))
         enthalpy = float(h.exterior_enthalpy_outflow_per_depth)
-        scale = max(abs(source), abs(conductive), abs(enthalpy), np.finfo(float).tiny)
+        from .conjugate_common import energy_rounding_floor
+        floor = energy_rounding_floor(flows, self.rho_c, self.prepared.fluid_regions, h.temperature, INTERFACE)
+        scale = max(abs(source), abs(conductive), abs(enthalpy), floor, np.finfo(float).tiny)
         advective = float(np.sum(h.advective_heat_rate_per_depth))
         identity_terms = (abs(source) + abs(conductive) + abs(advective))
         identity = abs(source + conductive - advective) / max(identity_terms, np.finfo(float).tiny)
         split = abs(advective - enthalpy - h.velocity_divergence_heat_rate_per_depth
                     - h.interior_jump_heat_rate_per_depth) / max(abs(advective) + abs(enthalpy), np.finfo(float).tiny)
         return {"source": source, "conductive_in": conductive, "enthalpy_outflow": enthalpy,
-                "relative_energy_balance": abs(source + conductive - enthalpy) / scale,
+                "relative_energy_balance": abs(source + conductive - enthalpy) / scale, "rounding_floor": floor,
                 "velocity_divergence": float(h.velocity_divergence_heat_rate_per_depth),
                 "interior_jump": float(h.interior_jump_heat_rate_per_depth),
                 "heat_rate_identity": identity, "advective_identity": split}
@@ -1106,6 +1108,7 @@ class ConjugateRunResult:
                                                                       "heat_rate_per_depth"),
                                   "interior_jump_per_depth": vo(balance["interior_jump"], "heat_rate_per_depth"),
                                   "relative_energy_balance": balance["relative_energy_balance"],
+                                  "rounding_floor_per_depth": vo(balance["rounding_floor"], "heat_rate_per_depth"),
                                   "heat_rate_identity": balance["heat_rate_identity"],
                                   "advective_identity": balance["advective_identity"]},
                "solid_to_fluid_heat_rate_per_depth": {}, "solid_balance": {},

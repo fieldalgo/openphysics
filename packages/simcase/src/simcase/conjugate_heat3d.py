@@ -686,6 +686,7 @@ class Conjugate3DRunResult(c2.ConjugateRunResult):
 
     def energy_balance(self, flows=None) -> dict:
         h = self.heat
+        flows = self.boundary_flows() if flows is None else flows
         source = float(np.sum(h.generated_heat_rate))
         conductive = float(np.sum(h.reaction_heat_rate))
         if h.outward_prescribed_heat_rate is not None:
@@ -693,14 +694,16 @@ class Conjugate3DRunResult(c2.ConjugateRunResult):
         if h.outward_convective_heat_rate is not None:
             conductive -= float(np.sum(h.outward_convective_heat_rate))
         enthalpy = float(h.exterior_enthalpy_outflow)
-        scale = max(abs(source), abs(conductive), abs(enthalpy), np.finfo(float).tiny)
+        from .conjugate_common import energy_rounding_floor
+        floor = energy_rounding_floor(flows, self.rho_c, self.prepared.fluid_regions, h.temperature, INTERFACE)
+        scale = max(abs(source), abs(conductive), abs(enthalpy), floor, np.finfo(float).tiny)
         advective = float(np.sum(h.advective_heat_rate))
         identity = abs(source + conductive - advective) / max(abs(source) + abs(conductive) + abs(advective),
                                                               np.finfo(float).tiny)
         split = abs(advective - enthalpy - h.velocity_divergence_heat_rate - h.interior_jump_heat_rate) / max(
             abs(advective) + abs(enthalpy), np.finfo(float).tiny)
         return {"source": source, "conductive_in": conductive, "enthalpy_outflow": enthalpy,
-                "relative_energy_balance": abs(source + conductive - enthalpy) / scale,
+                "relative_energy_balance": abs(source + conductive - enthalpy) / scale, "rounding_floor": floor,
                 "velocity_divergence": float(h.velocity_divergence_heat_rate),
                 "interior_jump": float(h.interior_jump_heat_rate),
                 "heat_rate_identity": identity, "advective_identity": split}
@@ -799,6 +802,7 @@ class Conjugate3DRunResult(c2.ConjugateRunResult):
                                   "velocity_divergence": vo(balance["velocity_divergence"], "heat_rate"),
                                   "interior_jump": vo(balance["interior_jump"], "heat_rate"),
                                   "relative_energy_balance": balance["relative_energy_balance"],
+                                  "rounding_floor": vo(balance["rounding_floor"], "heat_rate"),
                                   "heat_rate_identity": balance["heat_rate_identity"],
                                   "advective_identity": balance["advective_identity"]},
                "solid_to_fluid_heat_rate": {}, "solid_balance": {},

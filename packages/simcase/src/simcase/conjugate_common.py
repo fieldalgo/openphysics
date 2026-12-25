@@ -440,3 +440,15 @@ def temperature_beyond_given(mesh, temperature, order, heat_kwargs, dimension, o
                      "warned": ("falls to" if bad == 1 else "rises to") in said,
                      "at": [float(c) for c in xyz[i]]}
     return out
+
+
+ENERGY_ROUNDING = 1e-9         # of the enthalpy the flow carries through its boundaries, as the engine's identities
+
+
+def energy_rounding_floor(flows, rho_c_by_region, fluid_regions, temperature, interface_tag) -> float:
+    """The smallest heat rate the energy balance can resolve: ENERGY_ROUNDING times the enthalpy the flow carries
+    through its boundaries, max rho_c (fluid) * max |T| * the sum of each boundary's inflow and outflow. Where the
+    water is at one temperature everywhere, every term of the balance is rounding of such sums (8e-12 W/m of 1.9e4)."""
+    rho_c = max([float(rho_c_by_region[r]) for r in fluid_regions] + [0.0])
+    through = sum(abs(v["inflow"]) + abs(v["outflow"]) for t, v in flows.items() if t != interface_tag)
+    return ENERGY_ROUNDING * rho_c * float(np.max(np.abs(temperature))) * through

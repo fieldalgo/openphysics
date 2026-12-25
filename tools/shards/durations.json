@@ -1041,6 +1041,7 @@
     "tests/simcase/test_compressible_flow2d.py": 159.9,
     "tests/simcase/test_conjugate_heat.py": 138.4,
     "tests/simcase/test_conjugate_heat2d_exports.py": 5.8,
+    "tests/simcase/test_conjugate_heat_energy_balance_floor.py": 18.7,
     "tests/simcase/test_coupled3d.py": 2.0,
     "tests/simcase/test_crosscheck_semiconductor2d_devsim.py": 43.7,
     "tests/simcase/test_crosscheck_skfem_acoustics3d_documents.py": 0.4,
