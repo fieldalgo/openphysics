@@ -14,14 +14,15 @@ from scipy.sparse.linalg import LinearOperator, gmres, splu
 
 ROELANDS_ZERO = 138.0                                                     # K, where Roelands' law ends
 MIXED, NEWTON_TURNS, FACTOR_TURNS = 6, 12, 6
+THINNED_TURNS, SLOPE_TURNS, STRIDE = 60, 8, 3.0                                                        # of the film and its factors, where the oil thins
 KEPT = 10                                                                 # turns the next step is mixed from
 
 
 class WarmOil:
     """Viscosity (Pa s) and density of pressures (Pa) and temperature rises (K)."""
 
-    def __init__(self, cold, heat):
-        self.cold, self.heat = cold, heat                                           # an _Oil in units of 1 Pa, an OilHeat
+    def __init__(self, cold, heat, thinning=None):
+        self.cold, self.heat, self.thinning = cold, heat, thinning                  # an _Oil in units of 1 Pa, an OilHeat, a CarreauThinning
         self.gamma = float(heat.temperature_viscosity_coefficient)
         self.beta = float(heat.isobaric_expansion_coefficient)
         if self.cold.z is not None:
@@ -65,6 +66,35 @@ def layer_flows(eta, rho, h, faces, lower, upper):
     return rho * dz * middle(drawn), rho * dz * (middle(pressed) - dz**2 / (12 * eta)), first[:, -1], second[:, -1]
 
 
+def thinned(eta, gradient, h, faces, slip, thinning):
+    """(stress, eta of the thinned oil, d ln(that)/d ln(eta) at a fixed shear rate) in the layers of columns whose low-shear viscosity is ``eta``, under a
+    pressure ``gradient`` and between walls whose speeds differ by ``slip``: the stress is a straight line over the height, and its level the one root of a
+    function that only rises, found by Newton's method between bounds."""
+    limit, power = thinning.critical_shear_stress, 0.5 * (1 / thinning.exponent - 1)
+    dz = np.diff(faces)[None, :] * h[:, None]
+    part = gradient[:, None] * 0.5 * (faces[1:] + faces[:-1])[None, :] * h[:, None]                 # of the stress, by the pressure
+    ease = dz / eta
+    level = (slip - np.sum(ease * part, axis=1)) / ease.sum(axis=1)                                # of the oil that does not thin
+    reach = abs(slip) / ease.sum(axis=1)
+    low, high = -part.max(axis=1) - reach, -part.min(axis=1) + reach
+    # without a gradient a thinned oil needs less stress than that; a power law gives the first guess
+    level = np.clip(np.where(np.abs(level) > limit, np.sign(level) * limit * (np.abs(level) / limit) ** thinning.exponent, level), low, high)
+    for _ in range(200):
+        stress = level[:, None] + part
+        square = (stress / limit) ** 2
+        eased = ease * (1 + square) ** power
+        off = np.sum(eased * stress, axis=1) - slip
+        low, high = np.where(off < 0, level, low), np.where(off < 0, high, level)
+        new = level - off / np.sum(eased * (1 + 2 * power * square / (1 + square)), axis=1)
+        near = np.abs(new - level) <= 1e-9 * np.maximum(np.abs(level), np.abs(part).max(axis=1))        # the error falls as the square of the step
+        level = np.where(near | ((new > low) & (new < high)), new, 0.5 * (low + high))
+        if np.all(near):
+            break
+    stress = level[:, None] + part
+    square = (stress / limit) ** 2
+    return stress, eta * (1 + square) ** -power, 1 / (1 + 2 * power * square / (1 + square))
+
+
 def wall_matrix(x, edges, body, speed):
     """Rises of a wall at ``x`` by unit heat fluxes on the cells between ``edges``: a half-space that moves with ``speed`` under them."""
     root = lambda s: np.sqrt(np.maximum(s, 0.0))
@@ -87,19 +117,27 @@ class Heat:
         """Viscosity, its slope, and the shear stress and rate in every layer of the columns."""
         d = np.gradient(p, self.x)
         eta, slope = self.oil.viscosity(p[:, None], rise)
+        if self.oil.thinning is not None:
+            _, eta, felt = thinned(eta, d, h, self.faces, self.speeds[1] - self.speeds[0], self.oil.thinning)
+            slope = slope * felt
         _, _, first, second = layer_flows(eta, np.ones_like(eta), h, self.faces, *self.speeds)
         stress = (self.speeds[1] - self.speeds[0] - d * second) / first
         centre = 0.5 * (self.faces[1:] + self.faces[:-1])[None, :] * h[:, None]
         return eta, slope, d, stress, (stress[:, None] + d[:, None] * centre) / eta
+
+    def thin(self, eta, d, h):
+        """The viscosity ``eta`` of the layers as the shear leaves it."""
+        return eta if self.oil.thinning is None else thinned(eta, d, h, self.faces, self.speeds[1] - self.speeds[0], self.oil.thinning)[1]
 
     def carried(self, p, h, rise, total):
         """Mass flow through the layers of the faces between the columns, and of the first and the last edge; every face carries ``total``."""
         middle = lambda f: np.concatenate([f[:1], 0.5 * (f[1:] + f[:-1]), f[-1:]])
         pm, hm, tm = middle(p), middle(h), middle(rise)
         eta, rho = self.oil.viscosity(pm[:, None], tm)[0], self.oil.density(pm[:, None], tm)
-        drawn, pressed, _, _ = layer_flows(eta, rho, hm, self.faces, *self.speeds)
         d = np.diff(p) / np.diff(self.x)
-        flow = drawn + np.concatenate([d[:1], d, d[-1:]])[:, None] * pressed
+        d = np.concatenate([d[:1], d, d[-1:]])
+        drawn, pressed, _, _ = layer_flows(self.thin(eta, d, hm), rho, hm, self.faces, *self.speeds)
+        flow = drawn + d[:, None] * pressed
         return flow + (total - flow.sum(axis=1))[:, None] * np.diff(self.faces)[None, :]
 
     def system(self, p, h, rise, total):
@@ -196,14 +234,17 @@ class Heat:
         return self._coupled(system, factors, left, self._heated(there, film, wall) - wall, None, 1e-3)[0]
 
     def factors(self, p, h, rise):
-        """(eased, swept): how much more a pressure gradient moves through the cells between the columns, and the walls through the columns, by the heat."""
+        """(eased, swept): how much more a pressure gradient moves through the cells between the columns, and the walls through the columns, by the heat
+        and the thinning."""
         middle = lambda f: 0.5 * (f[1:] + f[:-1])
         none = np.zeros_like(rise)
 
-        def flows(p, h, rise, part):
-            return layer_flows(self.oil.viscosity(p[:, None], rise)[0], self.oil.density(p[:, None], rise), h, self.faces, *self.speeds)[part].sum(axis=1)
-        eased = flows(middle(p), middle(h), middle(rise), 1) / flows(middle(p), middle(h), middle(none), 1)
-        return eased, flows(p, h, rise, 0) / flows(p, h, none, 0)
+        def flows(p, h, rise, part, d=None):
+            eta = self.oil.viscosity(p[:, None], rise)[0]
+            eta = eta if d is None else self.thin(eta, d, h)
+            return layer_flows(eta, self.oil.density(p[:, None], rise), h, self.faces, *self.speeds)[part].sum(axis=1)
+        eased = flows(middle(p), middle(h), middle(rise), 1, np.diff(p) / np.diff(self.x)) / flows(middle(p), middle(h), middle(none), 1)
+        return eased, flows(p, h, rise, 0, np.gradient(p, self.x)) / flows(p, h, none, 0)
 
 
 # -- the film and the heat in turn ---------------------------------------------------------------------------------
@@ -236,20 +277,25 @@ class Pair:
         """The rise made by the film of ``rise``, or None where Newton's method does not find that film."""
         contact, old = self.contact, (self.contact.eased, self.contact.swept)
         p, h0 = self.p, self.h0
-        for _ in range(FACTOR_TURNS):                                                              # the factors hang on the film a little
+        thinning = self.oil.thinning
+        for _ in range(FACTOR_TURNS if thinning is None else THINNED_TURNS):                       # the factors hang on the film a little
             last, pressure, gap, _ = self.scaled(p, h0)
             eased, swept = np.ones(contact.n - 1), np.ones(contact.n)
             eased[:last], swept[:last + 1] = self.heat(last).factors(pressure, gap, rise[:last + 1])
             swept[last + 1:] = swept[last]
             moved = max(float(np.max(np.abs(eased / contact.eased - 1))), float(np.max(np.abs(swept / contact.swept - 1))))
+            if thinning is not None and np.all(eased > 0) and np.all(swept > 0):                    # right at once for a power law under a gradient alone
+                eased, swept = (a * np.clip((b / a) ** thinning.exponent, 1 / STRIDE, STRIDE) for a, b in (
+                    (contact.eased, eased), (contact.swept, swept)))
             contact.eased, contact.swept = eased, swept
             state = contact.solve(p, h0, 1.0, self.line.drag) if np.all(eased > 0) and np.all(swept > 0) else None
             if state is None:
                 contact.eased, contact.swept = old
                 return None
             p, h0 = state[:2]
-            if moved < 1e-12:
+            if moved < (1e-12 if thinning is None else 1e-11):
                 break
+        self.moved = moved
         last, pressure, gap, total = self.scaled(p, h0)
         wall = self.wall if self.wall is not None and len(self.wall) == 2 * last + 2 else np.zeros(2 * last + 2)
         new = np.empty_like(rise)
@@ -280,12 +326,15 @@ class Pair:
 
         def along(change):
             small = 1e-5 * max(1.0, float(np.max(np.abs(rise)))) / float(np.max(np.abs(change)))
-            there, q, h = rise + small * change, p, h0
-            for _ in range(2):
+            there, q, h, thinning = rise + small * change, p, h0, self.oil.thinning
+            pushed, carried = eased, swept
+            for _ in range(2 if thinning is None else SLOPE_TURNS):
                 _, pressure, gap, _ = self.scaled(q, h)
-                pushed, carried = eased.copy(), swept.copy()
+                before, pushed, carried = (pushed, carried), eased.copy(), swept.copy()
                 pushed[:last], carried[:last + 1] = heat.factors(pressure[:last + 1], gap[:last + 1], there[:last + 1])
                 carried[last + 1:] = carried[last]
+                if thinning is not None:
+                    pushed, carried = (a * (b / a) ** thinning.exponent for a, b in zip(before, (pushed, carried)))
                 contact.eased, contact.swept = pushed, carried
                 balance = np.diff(contact.flow(q, h, 1.0, drag)[1])[index - 1]
                 z = lu_solve(lu, -scale * np.append(balance, contact.weight @ q - 0.5 * math.pi))

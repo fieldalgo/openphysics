@@ -31,6 +31,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from types import MappingProxyType, SimpleNamespace
+import copy
 import inspect
 import math
 import warnings
@@ -154,6 +155,12 @@ class _Oil:
             self.z, self.p0 = viscosity.exponent, ROELANDS_PRESSURE / unit
         if compressibility == "dowson-higginson":
             self.pr = 5.9e8 / unit
+
+    def part(self, share):
+        """The same oil with ``share`` of alpha."""
+        out = copy.copy(self)
+        out.alpha = share * self.alpha
+        return out
 
     def log_viscosity(self, p, share):
         """(ln(mu/mu0), its slope) at ``share`` of alpha."""
@@ -657,7 +664,7 @@ def _line(reduced_radius, force_per_depth, wall_velocity, dynamic_viscosity, you
     inlet = (4.5 * a + 100 * entry) / c if inlet_length is None else _number(inlet_length, "inlet_length") / c
     if inlet < 2.0:
         raise ValueError(f"inlet_length must be at least twice the contact's width, here {2 * c:.4g} m")
-    calculate = lambda: _calculate(oil, elastic, a / c, drag, inlet, 1.4, int(node_count), first)
+    calculate = lambda oil=oil: _calculate(oil, elastic, a / c, drag, inlet, 1.4, int(node_count), first)
     return SimpleNamespace(radius=radius, load=load, lower=lower, upper=upper, viscosity=viscosity, compressibility=compressibility, modulus=modulus,
                            mu=mu, speed=speed, half_width=half_width, a=a, c=c, unit=unit, thickness=thickness, oil=oil, drag=drag, inlet=inlet,
                            elastic=elastic, calculate=calculate)
@@ -702,8 +709,10 @@ def _line_result(line, contact, p, h0, iterations, residual):
 
 # -- the line contact with heat ------------------------------------------------------------------------------------
 
+GENTLE = 8.0                                                              # alpha times the Hertz pressure where a thinned oil starts
 FIRST_SHARE, LEAST_SHARE = 0.5, 0.01                                      # of the heat, raised in steps
 HEAT_SETTLED, HEAT_NOISE = 1e-9, 1e-7                                     # change of a turn over the largest rise: aimed at, and taken where rounding stops it
+FILM_SETTLED = 1e-6                                                       # change of the film's factors that a finished answer may leave
 HEAT_BALANCE_LIMIT = 1e-6                                                 # of the heat made, that a finished answer may leave
 SLOWEST = 10.0                                                            # Peclet number of a body over the contact's half width
 HOTTEST = 100.0                                                           # K
@@ -762,13 +771,29 @@ class BodyHeat:
         _heat_data(self, BODY_RANGES, "solid")
 
 
+@dataclass(frozen=True, kw_only=True)
+class CarreauThinning:
+    """An oil that thins under shear: eta = mu (1 + (tau/critical_shear_stress)^2)^((1 - 1/exponent)/2), with mu its viscosity at low shear.
+
+    critical_shear_stress in Pa, about where the thinning starts. exponent: n of the power law far above it, above 0.1 and at most 1, where nothing thins.
+    """
+    critical_shear_stress: float
+    exponent: float
+
+    def __post_init__(self):
+        if _number(self.critical_shear_stress, "critical_shear_stress") < 1:
+            raise ValueError(f"critical_shear_stress is {self.critical_shear_stress:g} Pa; oils have 1e3 to 1e8 Pa: is it in another unit?")
+        if not 0.1 < _number(self.exponent, "exponent") <= 1:
+            raise ValueError(f"exponent is {self.exponent:g}; it must lie above 0.1 and be at most 1, where the oil does not thin")
+
+
 @dataclass(frozen=True)
 class ThermalLineContactResult(ResultSurface):
     """A lubricated line contact with heat. ``contact``: the LineContactResult of the film, whose film_friction_force_per_depth is that of the warm oil.
 
     position (N,) m, the columns from the inlet to the outlet, increasing; layer_position (K,), the middles of the layers over the gap, from the lower
     wall; temperature_rise (N, K) and wall_temperature_rise (2, N), lower and upper, K, above the oil that enters; velocity (N, K) m/s along x;
-    dynamic_viscosity (N, K) Pa s. maximum_temperature_rise K. heat_rate_per_depth in W/m: {"shear", "compression", "lower", "upper", "carried"}, made by
+    dynamic_viscosity (N, K) Pa s, as the heat and the shear leave it; shear_stress (N, K) Pa on a plane whose normal points up. maximum_temperature_rise K. heat_rate_per_depth in W/m: {"shear", "compression", "lower", "upper", "carried"}, made by
     the first two, taken by the walls and by the oil that leaves. friction_coefficient {"lower", "upper"}: the friction force over the load.
     turns: of the film and the heat. validity: the numbers behind this function's own warnings. statement: what the result assumes, in a line.
     """
@@ -779,6 +804,7 @@ class ThermalLineContactResult(ResultSurface):
     wall_temperature_rise: np.ndarray
     velocity: np.ndarray
     dynamic_viscosity: np.ndarray
+    shear_stress: np.ndarray
     maximum_temperature_rise: float
     heat_rate_per_depth: Mapping
     friction_coefficient: Mapping
@@ -788,17 +814,18 @@ class ThermalLineContactResult(ResultSurface):
 
     UNITS = MappingProxyType({
         "position": "m", "layer_position": "1", "temperature_rise": "K", "wall_temperature_rise": "K", "velocity": "m/s", "dynamic_viscosity": "Pa s",
+        "shear_stress": "Pa",
         "maximum_temperature_rise": "K", "heat_rate_per_depth": "W/m", "friction_coefficient": "1"})
 
 
 def solve_thermal_line_contact(*, reduced_radius, force_per_depth, wall_velocity, dynamic_viscosity, youngs_modulus, poisson_ratio, oil_heat, body_heat,
-                               compressibility="dowson-higginson", inlet_length=None, node_count=800, layer_count=32):
+                               compressibility="dowson-higginson", inlet_length=None, node_count=800, layer_count=32, shear_thinning=None):
     """Solve the steady lubricated line contact of two cylinders with the heat made in the film; returns a ThermalLineContactResult.
 
     reduced_radius, force_per_depth, wall_velocity, dynamic_viscosity, youngs_modulus, poisson_ratio, compressibility, inlet_length, node_count: as in
         galerkin.elastohydrodynamic.solve_line_contact; the viscosity is that of the oil that enters. No wall may stand still relative to the contact.
     oil_heat: an OilHeat. body_heat: two BodyHeat, of the lower and the upper cylinder. layer_count: layers across the film, at least 8.
-    The oil is Newtonian: at high pressure the friction and the heat of a sliding contact come out too large. Raises ElastohydrodynamicConvergenceError if
+    shear_thinning: a CarreauThinning, or None for a Newtonian oil, whose friction and heat may come out too large at high pressure. Raises ElastohydrodynamicConvergenceError if
     no solution is reached, ValueError for invalid input, and warns (ElastohydrodynamicWarning) where the result cannot be trusted.
     """
     line = _line(reduced_radius, force_per_depth, wall_velocity, dynamic_viscosity, youngs_modulus, poisson_ratio, compressibility, inlet_length,
@@ -806,28 +833,41 @@ def solve_thermal_line_contact(*, reduced_radius, force_per_depth, wall_velocity
     if not isinstance(oil_heat, OilHeat) or not isinstance(body_heat, (tuple, list)) or len(body_heat) != 2 or not all(
             isinstance(b, BodyHeat) for b in body_heat):
         raise TypeError("oil_heat must be an OilHeat and body_heat two BodyHeat, of the lower and the upper cylinder")
+    if shear_thinning is not None and not isinstance(shear_thinning, CarreauThinning):
+        raise TypeError("shear_thinning must be a CarreauThinning or None")
     if isinstance(layer_count, bool) or not isinstance(layer_count, (int, np.integer)) or layer_count < 8:
         raise ValueError("layer_count must be a whole number, at least 8")
     if line.lower == 0 or line.upper == 0:
         raise ValueError("a wall that stands still relative to the contact never cools: its temperature has no steady value in this model")
+    line.thins = shear_thinning is not None
     sign = 1.0 if line.lower + line.upper > 0 else -1.0
     speeds, faces = (sign * line.lower, sign * line.upper), _thermal_film.layers(int(layer_count))
-    oil = _thermal_film.WarmOil(_Oil(line.viscosity, line.compressibility, 1.0), oil_heat)
+    oil = _thermal_film.WarmOil(_Oil(line.viscosity, line.compressibility, 1.0), oil_heat, shear_thinning)
     start = line.calculate()
     walls = lambda part: tuple(0.5 * sum(speeds) + part * (u - 0.5 * sum(speeds)) for u in speeds)
-    straight, few, count = [lambda done: (done, speeds)], min(START_NODES, int(node_count)), int(node_count)
-    if oil.gamma == oil.beta == 0:                                                              # the film without heat, on its own nodes
+    straight, few, count = [lambda done: (done, speeds, 1.0)], min(START_NODES, int(node_count)), int(node_count)
+    if oil.gamma == oil.beta == 0 and shear_thinning is None:                                                        # the film without heat, on its own nodes
         routes = [(count, straight)]
     else:                                                                                       # a rough answer first, then carried to all the nodes
         routes = [(few, straight)]
         if speeds[0] != speeds[1]:                                                              # where the cold oil would make far too much heat
-            routes.append((few, [lambda done: (done, walls(0.0)), lambda done: (1.0, walls(done))]))
+            routes.append((few, [lambda done: (done, walls(0.0), 1.0), lambda done: (1.0, walls(done), 1.0)]))
         if few < count:
             routes.append((count, straight))
+    gentle = min(1.0, GENTLE / max(oil.cold.alpha * line.unit * line.c / line.a, 1e-9))         # share of alpha without a sharp spike
+    if shear_thinning is not None and gentle < 1:                                               # the spike of an oil that does not thin stops Newton's method
+        raised = lambda done: (1.0, speeds, gentle + (1 - gentle) * done)
+        rolled = [lambda done: (1.0, walls(0.0), gentle + (1 - gentle) * done), lambda done: (1.0, walls(done), 1.0)]
+        cold = [lambda done: (0.0, speeds, gentle + (1 - gentle) * done), lambda done: (done, speeds, 1.0)]
+        routes = [(few, straight), (few, [raised]), (few, cold)] + [(few, rolled)] * (speeds[0] != speeds[1]) + [(count, [raised])] * (few < count)
     turns, stopped = 0, None
     for size, legs in routes:
-        begun = start if size == count else _line(reduced_radius, force_per_depth, wall_velocity, dynamic_viscosity, youngs_modulus, poisson_ratio,
-                                                        compressibility, inlet_length, size, False).calculate()
+        share = legs[0](0.0)[2]
+        begun = start
+        if size < count or share < 1:
+            part = _line(reduced_radius, force_per_depth, wall_velocity, dynamic_viscosity, youngs_modulus, poisson_ratio, compressibility, inlet_length,
+                         size, False)
+            begun = part.calculate(part.oil.part(share))
         state, tried, found = _warmed_up(line, begun, oil, body_heat, faces, legs)
         turns += tried
         if found is None and size < count:
@@ -846,6 +886,8 @@ def solve_thermal_line_contact(*, reduced_radius, force_per_depth, wall_velocity
             break
     else:
         raise ElastohydrodynamicConvergenceError("the film and its temperature nearly settled and then did not; another node_count may get through")
+    if pair.moved > FILM_SETTLED:
+        raise ElastohydrodynamicConvergenceError(f"the film of the thinned oil settled only to {pair.moved:.2g}; another node_count may get through")
     return _thermal_result(line, contact, pair.p, pair.h0, oil, body_heat, speeds, sign, faces, rise, pair.wall, pair.balance, start[3], turns + pair.turns)
 
 
@@ -882,7 +924,7 @@ def _refined(line, state, count, oil, body_heat, speeds, faces):
 
 def _warmed_up(line, start, oil, body_heat, faces, legs):
     """((contact, p, h0, rise), turns, None or what stopped it): from the contact without heat along ``legs``, each a function that gives
-    (share of the heat, speeds of the walls) for a number that is raised from 0 to 1 in steps."""
+    (share of the heat, speeds of the walls, share of alpha) for a number that is raised from 0 to 1 in steps."""
     contact, p, h0 = start[:3]
     contact.eased, contact.swept = np.ones(contact.n - 1), np.ones(contact.n)
     rise, edge, turns = np.zeros((contact.n, len(faces) - 1)), line.a / line.c, 0
@@ -890,17 +932,18 @@ def _warmed_up(line, start, oil, body_heat, faces, legs):
         done, stride = 0.0, FIRST_SHARE
         while done < 1.0:
             ahead = min(1.0, done + stride)
-            strength, speeds = leg(ahead)
+            strength, speeds, share = leg(ahead)
             kept = contact, p, h0, rise, contact.eased, contact.swept
-            guess = rise * strength / leg(done)[0] if done else rise
-            pair = _thermal_film.Pair(line, contact, p, h0, oil, body_heat, speeds, faces, strength)
+            guess = rise * strength / leg(done)[0] if done and leg(done)[0] else rise
+            contact.oil, warm = line.oil.part(share), oil if share == 1 else _thermal_film.WarmOil(oil.cold.part(share), oil.heat, oil.thinning)
+            pair = _thermal_film.Pair(line, contact, p, h0, warm, body_heat, speeds, faces, strength)
             found, settled = _attempt(pair, guess)
             turns += pair.turns
             if not settled:
                 contact, p, h0, rise, contact.eased, contact.swept = kept
                 stride /= 2
                 if stride < LEAST_SHARE:
-                    what = "sliding" if number else "heat"
+                    what = "sliding" if number else "heat" if leg(0.0)[2] == 1 else "way to the full pressure-viscosity coefficient"
                     return None, turns, (f"the film and its temperature settled with {done:.3g} of the {what} and not with more; the largest rise was "
                                          f"{float(np.max(rise)):.3g} K. Another node_count may get through")
                 continue
@@ -911,7 +954,7 @@ def _warmed_up(line, start, oil, body_heat, faces, legs):
                     break
                 old = contact, p, h0, rise
                 contact, p, h0, rise = _gather_warm(line, contact, p, h0, rise, edge)
-                pair = _thermal_film.Pair(line, contact, p, h0, oil, body_heat, speeds, faces, strength)
+                pair = _thermal_film.Pair(line, contact, p, h0, warm, body_heat, speeds, faces, strength)
                 found, settled = _attempt(pair, rise)
                 turns += pair.turns
                 if not settled:
@@ -936,8 +979,9 @@ def _gather_warm(line, contact, p, h0, rise, edge):
 def _on_nodes(line, contact, p, h0, rise, nodes):
     """(contact, p, h0, rise) of the same oil on other nodes; None where Newton's method does not find the film there."""
     x, moved = contact.x, _Contact(nodes, contact.elastic, contact.oil)
-    moved.eased = np.interp(0.5 * (nodes[1:] + nodes[:-1]), 0.5 * (x[1:] + x[:-1]), contact.eased)
-    moved.swept = np.interp(nodes, x, contact.swept)
+    into, back = (np.log, np.exp) if line.thins else (lambda f: f, lambda f: f)                   # thinning raises eased by powers of ten at a spike
+    moved.eased = back(np.interp(0.5 * (nodes[1:] + nodes[:-1]), 0.5 * (x[1:] + x[:-1]), into(contact.eased)))
+    moved.swept = back(np.interp(nodes, x, into(contact.swept)))
     state = moved.newton(_carried(x, p, nodes), h0, 1.0, line.drag)
     return None if state is None else (moved, state[0], state[1], np.stack([np.interp(nodes, x, r) for r in rise.T], axis=1))
 
@@ -958,7 +1002,10 @@ def _thermal_result(line, contact, p, h0, oil, bodies, speeds, sign, faces, rise
     warm = _line_result(line, contact, p, h0, iterations, contact.newton(p, h0, 1.0, line.drag)[3])
     behind = np.arange(last, contact.n)
     carried = warm.film_fraction[::int(sign)][behind]
-    left = np.trapezoid(carried * oil.viscosity(0.0, rise[last].mean())[0] * (speeds[1] - speeds[0]) / gap[behind], contact.x[behind] * line.c)
+    thick = np.full((len(behind), 1), oil.viscosity(0.0, rise[last].mean())[0])                 # behind the full film the walls shear what is left
+    if oil.thinning is not None:
+        thick = _thermal_film.thinned(thick, np.zeros(len(behind)), gap[behind], np.array([0.0, 1.0]), speeds[1] - speeds[0], oil.thinning)[1]
+    left = np.trapezoid(carried * thick[:, 0] * (speeds[1] - speeds[0]) / gap[behind], contact.x[behind] * line.c)
     forces = {"lower": float(np.trapezoid(stress, x) + left), "upper": -float(np.trapezoid(stress + d * gap[:last + 1], x) + left)}
     turn = (lambda v: v) if sign > 0 else (lambda v: v[::-1])
     contact_result = replace(warm, film_friction_force_per_depth=MappingProxyType({k: sign * v for k, v in forces.items()}))
@@ -980,16 +1027,19 @@ def _thermal_result(line, contact, p, h0, oil, bodies, speeds, sign, faces, rise
               "not depend on it")
     if slide > SLIDING:
         _warn("slide_to_roll_ratio",
-              f"the walls slide at {slide:.2g} of their mean speed: the oil is Newtonian here, so the friction and the heat are too large where a real "
-                   "oil thins under shear")
+              f"the walls slide at {slide:.2g} of their mean speed: " + (
+                  "the oil is Newtonian here, so the friction and the heat are too large where a real oil thins under shear" if oil.thinning is None else
+                  "the friction and the heat rest on the thinning law and on the viscosity at the pressures of the contact"))
     return ThermalLineContactResult(
         contact=contact_result, position=readonly_copy(turn(sign * x)), layer_position=readonly_copy(middle),
         temperature_rise=readonly_copy(turn(rise[:last + 1])), wall_temperature_rise=readonly_copy(walls[:, ::int(sign)]),
-        velocity=readonly_copy(turn(sign * velocity)), dynamic_viscosity=readonly_copy(turn(eta)), maximum_temperature_rise=hottest,
+        velocity=readonly_copy(turn(sign * velocity)), dynamic_viscosity=readonly_copy(turn(eta)),
+        shear_stress=readonly_copy(turn(sign * (stress[:, None] + d[:, None] * middle[None, :] * gap[:last + 1, None]))), maximum_temperature_rise=hottest,
         heat_rate_per_depth=MappingProxyType({"shear": balance["shear"], "compression": balance["made"] - balance["shear"], "lower": balance["lower"],
                                               "upper": balance["upper"], "carried": balance["carried"]}),
         friction_coefficient=MappingProxyType({k: abs(v) / line.load for k, v in forces.items()}), turns=turns, validity=validity,
-        statement=_smooth(contact_result.smallest_gap) + " The oil is Newtonian and the cylinders are thick half-spaces to the heat.")
+        statement=_smooth(contact_result.smallest_gap) + (
+            " The oil is Newtonian" if oil.thinning is None else " The oil thins under shear by the given law") + " and the cylinders are thick half-spaces to the heat.")
 
 
 # -- the point contact ---------------------------------------------------------------------------------------------
