@@ -88,7 +88,7 @@ SciPy만 씁니다. 다른 사면체 솔버처럼 JAX나 PyTorch 값은 `TypeErr
 복소 유전율은 부분 피벗을 쓰는 기본 순서매김 그대로입니다. 분해는 풀이에서 가장 큰 배열입니다. 미지수
 69,729개에서 원소가 7,400만 개이고, 기본 순서매김이면 1억 7,700만 개입니다.
 
-`capacitance_matrix_3d(mesh, *, relative_permittivity, conductors, ground, shared_factor=None, solver="direct", direct_fallback=True)`는 도체 `{이름: 노드 id}`의
+`capacitance_matrix_3d(mesh, *, relative_permittivity, conductors, ground, shared_factor=None, solver="direct", direct_fallback=True, element_order=1)`는 도체 `{이름: 노드 id}`의
 사전 순서대로, 반드시 비어 있지 않아야 하는 `ground`에 대한 F 단위 Maxwell 정전용량 행렬을 반환합니다.
 
 - 열 `j`는 도체 `j`를 1 V, 나머지 도체와 접지를 0 V로 둔 풀이입니다.
@@ -158,6 +158,25 @@ C = capacitance_matrix_3d(mesh, relative_permittivity=eps, conductors=names, gro
 | 22,869 | 1.4-1.7초 | 0.8-0.9초 | 0.32와 0.22 GiB |
 | 73,955 | 20.3-21.1초 | 3.2-3.4초 | 1.2와 0.46 GiB |
 | 1,347,921 | 돌리지 않음 | 100-103초 | 6.6 GiB |
+
+## 2차 사면체 (element_order=2)
+
+`capacitance_matrix_3d(..., element_order=2)`는 같은 직선 메시에서 2차(P2, 10절점) 사면체로 행렬을 계산합니다.
+노드는 꼭짓점과 모든 변의 중점 하나이며, 번호는 `galerkin.QuadraticMesh3D`의 것입니다. 기본값 `element_order=1`은
+이전 릴리스의 1차 경로와 비트 단위로 같습니다.
+
+- 도체와 접지는 여전히 메시의 노드 집합입니다. 꼭짓점은 그것을 잡은 집합의 전위를 갖습니다. 두 끝점을 같은 집합이
+  잡은 변의 중점도 그 전위를 갖습니다. 1차가 그 변에 주는 전위입니다. 서로 다른 집합 사이의 변은 중점이 자유입니다.
+- 그래서 잡힌 값을 포함한 1차 공간이 2차 공간 안에 있고, 실수 유전율이면 같은 메시에서 2차의 대각 성분 `C_ii`는
+  1차의 값 이하입니다. 둘 다 면 근사 형상의 정확한 값에 위에서 다가갑니다.
+- `solver="direct"`와 `solver="amg-pcg"`는 2차 행렬에서 1차와 같이 동작합니다.
+- 전하 경로는 각 도체가 잡은 노드의 반력을 더합니다. 에너지 경로는 요소 행렬로 `V_i^T K_e V_j`를 더하며, 조립된
+  행렬도 반력도 읽지 않습니다. 둘은 가장 큰 성분의 `1e-10` 안에서 맞아야 합니다.
+- `element_order=2`에서는 `shared_factor`를 받지 않습니다(`ValueError`). `solve_electrostatics_3d`는 1차 그대로입니다.
+
+```python
+C2 = capacitance_matrix_3d(mesh, relative_permittivity=eps, conductors=names, ground=ground, element_order=2)
+```
 
 ## 예제
 
@@ -261,10 +280,34 @@ EC3 틈의 절반 폭이라 두께 방향 요소 수도 절반입니다.
 h = 0.035 m에서 두 이산화는 C의 3e-6 이내로 일치합니다. 축대칭 메시는 (r, z) 사각형을 삼각형으로 나눈
 것이라 면 근사가 3D 구와 다릅니다.
 
+### 2차 사면체
+
+코드 전에 사전 등록했습니다(`tests/galerkin/test_electrostatics3d_p2.py`,
+`tests/galerkin/test_crosscheck_skfem_electrostatics3d_p2.py`).
+
+| 검사 | 측정 | 기준 |
+|---|---|---|
+| EC2 층판(선형 장) | `refsol.layered_plate_capacitance`와 반올림 수준에서 같음 | 1e-12 |
+| 2차의 `C_ii`가 1차 이하(두 껍질, 구 메시 셋) | 성립 | 1e-12 |
+| EC4 두 껍질에서 scikit-fem `ElementTetP2`, 잡는 변을 따로 고름 | 최대 \|C\|의 4.2e-16 | 1e-9 |
+| 두 껍질에서 `amg-pcg` 대 직접 풀이 | 기준 안 | 1e-9 |
+
+동심구 a = 0.5 m, b = 1.0 m, eps 2, `refsol.concentric_sphere_capacitance` 대비:
+
+| h (m) | 1차 | 2차 |
+|---:|---:|---:|
+| 0.2 | +4.27e-2 | -2.81e-2 |
+| 0.14 | +1.25e-2 | -1.79e-2 |
+| 0.1 | +8.58e-3 | -8.09e-3 |
+| 관측 차수 (0.14 → 0.1) | 1.12 | 2.36 (기준 1.5) |
+
+이 매끄러운 장에서는 면 근사 구가 두 차수를 모두 제한합니다. 2차는 면 근사 속도로 수렴하며, 면 근사 틈이 다면체의
+틈이라 해석값보다 아래에서 다가가고, 1차는 자기 이산화 오차만큼 위에 있습니다.
+
 ## 한계
 
-- P1만 지원하며 2차 요소와 곡면은 없습니다. 휘어진 도체는 면 근사 곡면이므로 기하 오차가 h² 차수이고,
-  정전용량은 약 2차로 수렴합니다.
+- 2차 요소는 정전용량 행렬에만 있습니다(`element_order=2`). 풀이와 장은 1차입니다. 곡면은 없습니다. 휘어진 도체는
+  면 근사 곡면이므로 두 차수 모두 기하 오차가 h² 차수입니다.
 - 두 껍질 검사에서 안쪽 틈 성분 C11과 C12는 h = 0.035 m에서 1.15e-3 크게 끝나 등록한 1e-3을 넘습니다(게이트가
   아닌 기록값). 얇은 틈은 같은 정확도에 더 촘촘한 메시가 필요합니다.
 - 이 모듈에는 개방 경계가 없습니다. 메시가 전기장을 감싸야 하고, 바깥 경계는 절연이거나 도체입니다.
