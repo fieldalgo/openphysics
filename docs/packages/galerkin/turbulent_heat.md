@@ -46,7 +46,9 @@ Warnings:
 - `TurbulentHeatPrandtlWarning`: when the fluid's Prandtl number lies outside 0.7–1, the validated range. A constant
   Pr_t is wrong for liquid metals (Pr ≪ 1) and not validated for liquids such as water or oils (Pr ≫ 1).
 - `TurbulentHeatResolutionWarning`: when the first wall vertex of the flow lies above y⁺ = 1. The wall is resolved,
-  not modelled: there is no thermal wall function.
+  not modelled: there is no thermal wall function. The message names the wall tag and place of the largest y⁺
+  (often an inlet corner, while the wall downstream may be resolved), and above y⁺ = 20 (`WALL_Y_PLUS_UNUSABLE`) it
+  says the wall heat flux is not usable.
 
 ## Example
 
@@ -228,7 +230,7 @@ DNS table at those Reynolds numbers was found.
 - **Wall resolution:** the first wall vertex of the flow must lie at y⁺ ≤ 1; above that `TurbulentHeatResolutionWarning`
   says so with the largest y⁺ (`largest_wall_y_plus`). Until 2026-12-25 that warning was never issued; in a channel at
   Re_Dh 30,000 the Nusselt number was right to 1 % at y⁺ 2 and 15 but 8 % high at y⁺ 29 and 65 % high at y⁺ 36
-  (Pr 0.71; at Pr 7, +132 and +435 %; measured in review). At Pr 7 the registered check was met with the first vertex at y⁺ 0.37.
+  (Pr 0.71; at Pr 7, +132 and +435 %; measured in review). At Pr 7 the registered check was met with the first vertex at y⁺ 0.37. A second review (post hoc, half channel heated by a uniform flux, Re 30,000) found no wrong value without the warning; at y⁺ 1.9 to 13, Pr 0.71 and 7 stayed within 0.3 % and Pr 50 rose up to 10 %, while at y⁺ 22 Nu was 15 % high at Pr 7 and 2.7 times at Pr 50, and at y⁺ 41 8 times at Pr 7. So the message says "may lose accuracy" up to y⁺ 20 and "not usable" above it; the boundary 20 is set from these numbers, not registered.
 - **Reynolds numbers checked:** a turbulent plate up to Re_L = 5e6 (the registered plate) and 2e6 (a plate not run
   before, every criterion met). At Re_L = 4e7 the RANS flow on the finest mesh (wall cells about 2.4e5 times longer
   than high at the plate's end) did not converge in its 400 steps; a user there gets `RansConvergenceError` from the
