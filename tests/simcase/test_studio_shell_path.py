@@ -136,7 +136,7 @@ def the_page_shows(record, want):
         upright = a["support_force"][:, want.support_names.index(side), "xyz".index(c)]
     assert np.array_equal([q["y"] for q in curve["points"]], upright)
     assert (start["axis"] == "lambda") == (summary["load_factor_scales"] == "loads")
-    x, axis = a["node_coordinates"], shell_path.laminate_axis(want)
+    x, axis = a["node_coordinates"], want.laminate_axis()
     kept = {k: a[k].astype("f4").astype(float) for k in shell_path.TRIANGLE}
     for k, shown in zip(asked, page["states"]):
         cells = dict(shown["rows"])
