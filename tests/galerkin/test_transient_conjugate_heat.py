@@ -4,7 +4,7 @@
 amendment 2 post hoc; docs/packages/galerkin/transient_conjugate_heat.md).
 
 G1 zero flow against galerkin.transient_heat (backward Euler) and G1b TR-BDF2 against the exact layered-wall series;
-G2 long time against galerkin.conjugate_heat (the plates and the chip), resolved and (G2b) on an advection-dominated
+G2 long time against galerkin.conjugate_heat (the plates and the chip), resolved and (G2c) on an advection-dominated
 mesh; G3a the two-layer slab with a plug flow along the layers; G4 the step and run balances; G5 orders in space and
 time, with a velocity and a convection ambient that vary in time; the warnings of amendment 1; the adaptive steps,
 the run totals and the refusals of amendment 2.
@@ -76,9 +76,11 @@ def test_g1_zero_flow_backward_euler_equals_transient_heat(times):
 STATE = dict(prescribed_temperature=(350.0, 300.0), temperature_difference=[40.0, -15.0, 6.0])
 
 
-def wall_case(n, times, order=1, integration="tr-bdf2", flow=0.0, **stepping):
+def wall_case(n, times, order=1, integration="tr-bdf2", flow=0.0, outlet=False, region=False, **stepping):
     """The two-layer wall across x (steel, then water), height 5 mm, ends held, top and bottom insulated; with
-    ``flow`` a plug flow along y in the water, zero at the interface (data uniform in y, so u . grad T = 0)."""
+    ``flow`` a plug flow along y in the water, zero at the interface (data uniform in y, so u . grad T = 0). The series
+    is prescribed at the inlet's water dofs, and with ``outlet`` at the outlet's too (amendment 3, item 1); with
+    ``region`` the flow is given as {"water": profile} (item 2)."""
     wall = LayeredWall(**WALL)
     mesh = layered_rectangle_mesh([0.01, 0.03], 0.005, [n, 2 * n], max(1, n // 2), NAMES)
     xy = cases.dof_coordinates(mesh, order)
@@ -90,12 +92,15 @@ def wall_case(n, times, order=1, integration="tr-bdf2", flow=0.0, **stepping):
     prescribed = {"left": 350.0, "right": 300.0}
     if flow:
         # the fluid enters through the bottom: the advective form needs the inlet temperature there (the series)
-        inlet = np.flatnonzero((np.abs(xy[:, 1]) < 1e-12) & (xy[:, 0] > 0.01 + 1e-12) & (xy[:, 0] < 0.03 - 1e-12))
+        ends = (0.0, 0.005) if outlet else (0.0,)
+        inlet = np.flatnonzero(np.any([np.abs(xy[:, 1] - y0) < 1e-12 for y0 in ends], axis=0)
+                               & (xy[:, 0] > 0.01 + 1e-12) & (xy[:, 0] < 0.03 - 1e-12))
         prescribed.update({int(d): (lambda t, p=xy[d:d + 1]: float(wall.fields(p, time=t, **STATE).temperature[0]))
                            for d in inlet})
     result = solve_transient_conjugate_heat(
         mesh, **({"time_stepping": "fixed"} | stepping), thermal_conductivity=by_name(WALL["thermal_conductivity"]),
-        volumetric_heat_capacity=by_name(WALL["volumetric_heat_capacity"]), prescribed_velocity=velocity,
+        volumetric_heat_capacity=by_name(WALL["volumetric_heat_capacity"]),
+        prescribed_velocity={"water": velocity} if region else velocity,
         prescribed_temperature=prescribed, time=times, initial_temperature=T0,
         element_order=order, time_integration=integration)
     exact = np.array([wall.fields(xy, time=t, **STATE).temperature for t in times])
@@ -103,58 +108,95 @@ def wall_case(n, times, order=1, integration="tr-bdf2", flow=0.0, **stepping):
 
 
 @pytest.mark.slow
-def test_g1b_tr_bdf2_converges_in_time_to_the_series_and_to_refined_backward_euler():
-    """Amendment 1, item 1, with h = 10 s: TR-BDF2 at h, h/2, h/4, h/8 against the series; then
-    |TR(h/8) - BE(h/64)| <= 2 |BE(h/64) - BE(h/128)| + the TR-BDF2 time error estimate at h/8 (Richardson,
-    |TR(h/4) - TR(h/8)| / 3), with backward Euler's own order in [0.9, 1.1].
-
-    Measured: the last inequality is registered, not met, and is not asserted: 1.0959e-2 K against 1.0952e-2 K.
-    Backward Euler's order is 0.9985 and 0.9993, so its error at h/64 (1.0771e-2 K, from TR-BDF2 at h/64) exceeds
-    2 |BE(h/64) - BE(h/128)| = 1.0760e-2 K, which assumes order 1 exactly (post hoc)."""
+def test_g1b_tr_bdf2_converges_in_time_and_agrees_with_refined_backward_euler(record_property):
+    """Amendment 3, item 6, h = 10 s, P1 n = 16: TR-BDF2 at h, h/2, h/4, h/8 against the same mesh's semi-discrete
+    limit (TR-BDF2 at h/64), order >= 1.85 on the three pairs; backward Euler's order in [0.9, 1.1];
+    |TR(h/8) - BE(h/64)| <= 3 |BE(h/64) - BE(h/128)| + |TR(h/4) - TR(h/8)| / 3 (factor 3 set from the reviewer's
+    measurements; with factor 2 the inequality was registered, not met: 1.0959e-2 K against 1.0952e-2 K)."""
     times = lambda m: np.linspace(0.0, 40.0, 4 * m + 1)                                 # noqa: E731
-    errors, finals = [], []
-    for m in (1, 2, 4, 8):
-        _, r, exact = wall_case(16, times(m))
+    finals = []
+    for m in (1, 2, 4, 8, 64):
+        r = wall_case(16, times(m))[1]
         assert_closes(r, m)
         finals.append(r.temperature[-1])
-        errors.append(np.max(np.abs(r.temperature[-1] - exact[-1])))
+    errors = [np.max(np.abs(f - finals[-1])) for f in finals[:-1]]
     orders = np.log2(np.array(errors[:-1]) / np.array(errors[1:]))
-    _, space_only, exact = wall_case(16, times(64))
-    spatial = np.max(np.abs(space_only.temperature[-1] - exact[-1]))
-    for e, o in zip(errors[1:], orders):
-        assert o >= 1.85 or e <= 2 * spatial, (errors, orders, spatial)
+    assert np.all(orders >= 1.85), (errors, orders)
     be = [wall_case(16, times(m), integration="backward_euler")[1].temperature[-1] for m in (64, 128, 256)]
     d1, d2 = np.max(np.abs(be[0] - be[1])), np.max(np.abs(be[1] - be[2]))
     assert 0.9 <= np.log2(d1 / d2) <= 1.1, (d1, d2)
-    # registered, not met (the docstring): |TR(h/8) - BE(h/64)| <= 2 d1 + |TR(h/4) - TR(h/8)| / 3 is not asserted
+    estimate = np.max(np.abs(finals[2] - finals[3])) / 3
+    gap = np.max(np.abs(finals[3] - be[0]))
+    record_property("g1b", {"orders": orders.tolist(), "be_order": float(np.log2(d1 / d2)), "gap": float(gap),
+                            "bound": float(3 * d1 + estimate)})
+    assert gap <= 3 * d1 + estimate, (gap, d1, estimate)
+
+
+def wall_final(x, y):
+    points = np.stack([np.ravel(x), np.ravel(y)], axis=-1)
+    return LayeredWall(**WALL).fields(points, time=40.0, **STATE).temperature.reshape(np.shape(x))
 
 
 @pytest.mark.slow
 @pytest.mark.parametrize("order", [1, 2])
-def test_g3a_two_layer_wall_with_a_plug_flow_along_the_layers(order):
-    """The flow along the layers is zero at the interface and rises linearly across the water (data uniform along it,
-    so u . grad T = 0 exactly); the inlet temperature is the series. Gate: max error <= 1e-3 of the 50 K end step at
-    the finest level, L2 order in range (P1 [1.85, 2.15] as registered; P2 the band of G5, [2.8, 3.2]). Measured
-    (levels written before the run): max error 0.080 K at n = 16 for P1, on the outflow wall: the max-error gate is
-    registered, not met for P1 (n = 32 gives 0.023 K, reported only); P2 0.0084 K: met. L2 orders, by quadrature:
-    P1 1.96, 1.95, 1.97; P2 2.94, 2.99 (a nodal RMS, used first, gave 1.20, 1.57, 1.96 and 2.78, 2.85)."""
-    wall = LayeredWall(**WALL)
-
-    def final(x, y):
-        points = np.stack([np.ravel(x), np.ravel(y)], axis=-1)
-        return wall.fields(points, time=40.0, **STATE).temperature.reshape(np.shape(x))
+def test_g3a_two_layer_wall_with_a_plug_flow_along_the_layers(order, record_property):
+    """Amendment 3, item 1: the flow along the layers (zero at the interface, rising linearly across the water; data
+    uniform along it, so u . grad T = 0 exactly), given as {"water": profile} (item 2), with the series prescribed at
+    the inlet and the outlet. Gates: max error <= 1e-3 of the 50 K step at the finest level; L2 order by quadrature at
+    the last pair in [1.85, 2.15] (P1, n = 2 ... 16), >= 2.8 (P2, n = 2 ... 8)."""
     errors = []
     levels = (2, 4, 8, 16) if order == 1 else (2, 4, 8)
     for n in levels:
-        mesh, r, exact = wall_case(n, np.linspace(0.0, 40.0, 161), order=order, flow=1e-3)
-        errors.append(l2_error(mesh, order, r.temperature[-1], final))
+        mesh, r, exact = wall_case(n, np.linspace(0.0, 40.0, 161), order=order, flow=1e-3, outlet=True, region=True)
+        errors.append(l2_error(mesh, order, r.temperature[-1], wall_final))
         worst = np.max(np.abs(r.temperature - exact))
         assert_closes(r, n)
     orders = np.log2(np.array(errors[:-1]) / np.array(errors[1:]))
-    if order == 2:
-        assert worst <= 1e-3 * 50.0, worst
-    low, high = (1.85, 2.15) if order == 1 else (2.8, 3.2)
-    assert low <= orders[-1] <= high, orders
+    record_property("g3a", {"errors": errors, "orders": orders.tolist(), "worst": float(worst)})
+    assert worst <= 1e-3 * 50.0, (worst, orders)
+    assert (1.85 <= orders[-1] <= 2.15) if order == 1 else (orders[-1] >= 2.8), (orders, worst)
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("order", [1, 2])
+def test_g3a_with_a_natural_outlet_is_reported(order, record_property):
+    """The first G3a form (the outlet left natural), a limit, not gated (amendment 3, item 1). Recorded before:
+    P1 max error 0.080 K at n = 16 (registered, not met), L2 orders P1 1.96, 1.95, 1.97 and P2 2.94, 2.99."""
+    errors, worst = [], None
+    for n in ((2, 4, 8, 16) if order == 1 else (2, 4, 8)):
+        mesh, r, exact = wall_case(n, np.linspace(0.0, 40.0, 161), order=order, flow=1e-3)
+        errors.append(l2_error(mesh, order, r.temperature[-1], wall_final))
+        worst = float(np.max(np.abs(r.temperature - exact)))
+    record_property("g3a_natural", {"errors": errors, "worst": worst})
+
+
+@pytest.mark.parametrize("order", [1, 2])
+def test_g3r_a_velocity_per_region(order):
+    """Amendment 3, item 2 (revised): each water triangle sees the region's velocity at its six P2 points, each steel
+    triangle zero, exactly; the G3a wall run with {"water": profile} equals the same profile as one callable to 1e-12
+    of the span (the profile is zero at the interface)."""
+    from galerkin import transient_conjugate_heat as tch
+    mesh = layered_rectangle_mesh([0.01, 0.03], 0.005, [8, 16], 4, NAMES)
+    water = np.asarray(mesh.regions) == mesh.region_names.index("water")
+    for velocity, at in (((0.0, 2e-3), 0.0), (lambda x, y, t: np.stack([0 * x, (1 + t) * 1e-3 + 0 * y], -1), 3.0)):
+        system = tch._System(mesh, 1.0, 1e6, {"water": velocity}, {"left": 300.0}, None, None, None, order, "none")
+        u = system.u_local(at)
+        expected = np.array([0.0, 2e-3]) if not callable(velocity) else np.array([0.0, 4e-3])
+        assert np.array_equal(u[water], np.broadcast_to(expected, u[water].shape))
+        assert np.array_equal(u[~water], np.zeros_like(u[~water]))
+    times = np.linspace(0.0, 40.0, 41)
+    by_region = wall_case(8, times, order=order, flow=1e-3, outlet=True, region=True)[1]
+    single = wall_case(8, times, order=order, flow=1e-3, outlet=True)[1]
+    span = np.ptp(single.temperature)
+    assert np.max(np.abs(by_region.temperature - single.temperature)) <= 1e-12 * span
+
+
+def test_g3r_a_flow_result_per_region_equals_the_flow_result():
+    from galerkin import transient_conjugate_heat as tch
+    mesh, flow = chip_flow()
+    one = tch._System(mesh, 1.0, 1e6, flow, {"left": 300.0}, None, None, None, 2, "none").u_local(0.0)
+    per = tch._System(mesh, 1.0, 1e6, {"fluid": flow}, {"left": 300.0}, None, None, None, 2, "none").u_local(0.0)
+    assert np.array_equal(one, per)
 
 
 # -- G2: long time equals the steady engine ------------------------------------------------------------------------
@@ -172,15 +214,20 @@ def plates(ny, U_m=None, order=1):
     return mesh, common
 
 
-def chip(order):
-    """The V6 chip of the steady suite on its coarsest mesh (level 0), the Navier-Stokes flow at Re 50."""
+def chip_flow():
+    """The V6 chip of the steady suite on its coarsest mesh (level 0) and its Navier-Stokes flow at Re 50."""
     from galerkin.conjugate_heat import region_submesh
     from galerkin.navier_stokes import solve_navier_stokes
     C = cases.CHIP
     mesh = cases.chip_mesh(0)
-    flow = solve_navier_stokes(region_submesh(mesh, ["fluid"]), mass_density=C["rho"], dynamic_viscosity=C["mu"],
-                               prescribed_velocity={"left": cases.chip_inflow, "bottom": (0.0, 0.0),
-                                                    "top": (0.0, 0.0), "interface": (0.0, 0.0)})
+    return mesh, solve_navier_stokes(region_submesh(mesh, ["fluid"]), mass_density=C["rho"], dynamic_viscosity=C["mu"],
+                                     prescribed_velocity={"left": cases.chip_inflow, "bottom": (0.0, 0.0),
+                                                          "top": (0.0, 0.0), "interface": (0.0, 0.0)})
+
+
+def chip(order):
+    C = cases.CHIP
+    mesh, flow = chip_flow()
     common = dict(thermal_conductivity={"fluid": C["k"], "chip": C["k_chip"]}, prescribed_velocity=flow,
                   prescribed_temperature={"left": C["T_in"]}, heat_source_density={"fluid": 0.0, "chip": C["Q"]},
                   element_order=order)
@@ -202,7 +249,7 @@ def test_g2_long_time_equals_the_steady_engine_for_the_chip(order):
 
 @pytest.mark.parametrize("order, ny, U_m", [(1, 8, None), (2, 4, None), (1, 4, 2.0)])
 def test_g2_long_time_equals_the_steady_engine(order, ny, U_m):
-    """Resolved plates (P1, P2), and G2b: a coarse mesh at a cell Peclet number above 10 with SUPG, where the
+    """Resolved plates (P1, P2), and G2c: a coarse mesh at a cell Peclet number above 10 with SUPG, where the
     transient SUPG term's steady limit must be the steady engine's stabilized solution."""
     mesh, common = plates(ny, U_m, order)
     steady = solve_conjugate_heat(mesh, volumetric_heat_capacity={"solid": 0.0, "fluid": cases.PLATES["rho_c"]},
@@ -287,6 +334,7 @@ def manufactured(n, steps, order=1, stabilization="supg", conductivity=K[0]):
 
 
 def test_g5_time_order_with_a_time_varying_velocity_and_supg():
+    """The registered k = 1 case, kept as a regression (amendment 3, item 4)."""
     finals = [manufactured(8, m)[2].temperature[-1] for m in (8, 16, 32, 64)]
     d = [np.max(np.abs(finals[i] - finals[i + 1])) for i in range(3)]
     orders = np.log2(np.array(d[:-1]) / np.array(d[1:]))
@@ -308,28 +356,41 @@ def l2_error(mesh, order, values, exact_at):
 
 @pytest.mark.slow
 @pytest.mark.parametrize("order, levels", [(1, (4, 8, 16)), (2, (2, 4, 8))])
-def test_g5_space_order(order, levels):
+def test_g5_space_order(order, levels, record_property):
+    """Amendment 3, item 4: the manufactured case with k = 1e-3 (largest cell Peclet number >= 5 on every mesh at the
+    flow's weakest moment: P1 47.0, 23.6, 11.9; P2 92.8, 47.0, 23.6), 64 steps. L2 order at the last pair >= 1.85
+    (P1), >= 2.8 (P2), no upper bound (thresholds from the reviewer's measurements). Known from amendment 2: P1 2.08,
+    2.04; P2 3.21, 3.66."""
+    errors = []
+    for n in levels:
+        mesh, xy, result, T1 = manufactured(n, 64, order=order, conductivity=1e-3)
+        errors.append(l2_error(mesh, order, result.temperature[-1], lambda x, y: exact(x, y, 1.0)))
+    o = np.log2(errors[-2] / errors[-1])
+    record_property("g5_space", {"errors": errors, "orders": np.log2(np.array(errors[:-1]) / errors[1:]).tolist()})
+    assert o >= (1.85 if order == 1 else 2.8), (errors, o)
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("order, levels", [(1, (4, 8, 16)), (2, (2, 4, 8))])
+def test_g5_space_order_at_k_1_regression(order, levels):
+    """The registered k = 1 case (cell Peclet about 0.2), kept as a regression without an upper bound."""
     errors = []
     for n in levels:
         mesh, xy, result, T1 = manufactured(n, 64, order=order)
         errors.append(l2_error(mesh, order, result.temperature[-1], lambda x, y: exact(x, y, 1.0)))
     o = np.log2(errors[-2] / errors[-1])
-    low, high = (1.85, 2.15) if order == 1 else (2.8, 3.2)
-    assert low <= o <= high, (errors, o)
+    assert o >= (1.85 if order == 1 else 2.8), (errors, o)
 
 
-def test_g5_space_order_with_advection_dominant_keeps_the_supg_mass():
-    """Post hoc (added after injection (c), the SUPG mass dropped, passed every registered G5 case: their cell Peclet
-    number is about 0.2, so the weight is too small to matter). The same case with k = 1e-3: a largest cell Peclet
-    number of order 10^2.
-    Measured before the gate was set: orders 2.08, 2.04 with the SUPG mass, 0.91, 1.03 without it. P2 is not gated
-    here: with the mass its orders were 3.21, 3.66, 2.42 at 64 steps (the time error shows at n = 16)."""
-    errors = []
-    for n in (4, 8, 16):
-        mesh, xy, result, T1 = manufactured(n, 64, conductivity=1e-3)
-        errors.append(l2_error(mesh, 1, result.temperature[-1], lambda x, y: exact(x, y, 1.0)))
-    o = np.log2(errors[-2] / errors[-1])
-    assert 1.85 <= o <= 2.15, (errors, o)
+@pytest.mark.parametrize("order, n", [pytest.param(1, 8, marks=pytest.mark.slow), (2, 4)])
+def test_g5_time_order_at_a_cell_peclet_number_above_5(order, n, record_property):
+    """Amendment 3, item 4: k = 1e-3, fixed steps 8, 16, 32 against the same mesh's own limit at 512 steps; order of
+    the max error >= 1.85 on both pairs."""
+    finals = [manufactured(n, m, order=order, conductivity=1e-3)[2].temperature[-1] for m in (8, 16, 32, 512)]
+    errors = [np.max(np.abs(f - finals[-1])) for f in finals[:-1]]
+    orders = np.log2(np.array(errors[:-1]) / np.array(errors[1:]))
+    record_property("g5_time", {"errors": errors, "orders": orders.tolist()})
+    assert np.all(orders >= 1.85), (errors, orders)
 
 
 def ambient_slab(steps):
@@ -376,6 +437,22 @@ def test_a2_an_overshoot_is_reported_and_warned():
     assert r.temperature_excursion > 0.1
 
 
+def test_a2_a_ramped_inlet_on_a_fine_p1_mesh_with_supg_does_not_warn():
+    """Amendment 3, item 7: the same channel on a finer P1 mesh with SUPG and the inlet ramped over 10 cell transit
+    times (t_ramp = 10 h / U); a consistent P1-SUPG front under an inlet step undershoots by 1.4 to 8.1 % (reviewer),
+    so the no-warn half uses the ramp."""
+    nx = 80
+    h, U = 0.05 / nx, 1e-3
+    ramp = 10 * h / U
+    mesh = rectangle_mesh(0.05, 0.005, nx, 4)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", ExcursionWarning)
+        solve_transient_conjugate_heat(mesh, time_stepping="fixed", thermal_conductivity=0.6,
+                                       volumetric_heat_capacity=4.18e6, prescribed_velocity=(U, 0.0),
+                                       prescribed_temperature={"left": lambda t: 300.0 + 10.0 * min(1.0, t / ramp)},
+                                       time=np.linspace(0.0, 20.0, 81), initial_temperature=300.0)
+
+
 @pytest.mark.parametrize("kwargs, message", [
     (dict(volumetric_heat_capacity={"steel": 0.0, "water": 4.18e6}), "a solid stores heat in time"),
     (dict(time_integration="crank-nicolson"), "time_integration"),
@@ -384,7 +461,11 @@ def test_a2_an_overshoot_is_reported_and_warned():
     (dict(time_integration="backward_euler"), 'pass time_stepping="fixed"'),
     (dict(thermal_conductivity=lambda T: 1.0), "temperature-dependent"),
     (dict(volumetric_heat_capacity={"steel": lambda T: 3.6e6, "water": 4.18e6}), "temperature-dependent"),
-    (dict(prescribed_velocity=type("TransientNavierStokesResult", (), {})()), "transient flow result"),
+    (dict(prescribed_velocity=type("TransientNavierStokes3DResult", (), {})()), "3D flow"),
+    (dict(prescribed_velocity=type("TransientNavierStokesResult", (), {"node_coordinates": np.zeros(1)})()),
+     "moving mesh"),
+    (dict(prescribed_velocity={"steel": (0.0, 0.0), "air": (1.0, 0.0)}), "'air' is not a region"),
+    (dict(prescribed_velocity={}), "empty"),
 ])
 def test_refusals(kwargs, message):
     mesh = layered_rectangle_mesh([0.01, 0.03], 0.005, [2, 2], 1, NAMES)
@@ -403,19 +484,88 @@ def test_a_frozen_flow_with_fixed_steps_factorizes_once_per_step_size():
     assert result.factorization_count == 1
 
 
-def test_adaptive_steps_land_on_the_output_times_and_converge_with_the_tolerance():
-    """Not a registered gate (the registration names error-controlled steps without one); set after measuring:
-    against 2560 fixed steps on the same mesh, rtol = atol = 1e-6, 1e-7, 1e-8 give 2.0e-3, 4.7e-4, 1.1e-4 K
-    (19, 33, 58 steps). Gate: the output times are met exactly and two decades of tolerance cut the difference
-    tenfold."""
+@pytest.mark.slow
+def test_adaptive_steps_converge_with_the_tolerance(record_property):
+    """Amendment 3, item 12, judged as chosen after the known results: on the G1b wall (P1 n = 8, outputs every 5 s
+    to 40 s), rtol = atol (K) = 1e-4 ... 1e-8 against 2560 fixed steps. The max error falls strictly on every pair;
+    it stays within 10 x tol (1 + max |T|) at 1e-4 to 1e-6. At 1e-7 and 1e-8 it does not (known: 13 x, 29 x) and is
+    reported: the controller bounds the local error, and the global error grows with the number of steps."""
     times = np.linspace(0.0, 40.0, 9)
-    reference = wall_case(8, np.linspace(0.0, 40.0, 321))[1].temperature[::40]
-    gaps = []
-    for tol in (1e-6, 1e-8):
+    reference = wall_case(8, np.linspace(0.0, 40.0, 2561))[1].temperature[::320]
+    scale = 1.0 + np.max(np.abs(reference))
+    rows = []
+    for tol in (1e-4, 1e-5, 1e-6, 1e-7, 1e-8):
         result = wall_case(8, times, time_stepping="adaptive", relative_tolerance=tol, temperature_tolerance=tol)[1]
         assert np.array_equal(result.time, times) and np.isclose(np.sum(result.step_size), 40.0, rtol=1e-13)
-        gaps.append(np.max(np.abs(result.temperature - reference)))
-    assert gaps[1] <= gaps[0] / 10, gaps
+        error = float(np.max(np.abs(result.temperature - reference)))
+        rows.append((tol, error, error / (tol * scale), result.accepted_steps))
+    record_property("adaptive", rows)
+    errors = [row[1] for row in rows]
+    assert all(a > b for a, b in zip(errors, errors[1:])), rows
+    assert all(row[2] <= 10 for row in rows[:3]), rows
+
+
+def test_a_transient_flow_result_is_interpolated_linearly_in_time():
+    """Amendment 3, item 12: a TransientNavierStokesResult on the chip's fluid sub-mesh equals a callable that
+    interpolates the same stored P2 values linearly, to 1e-12 of the span, P1 and P2; a run outside the stored times
+    is refused by name."""
+    from scipy.spatial import cKDTree
+    from galerkin.conjugate_heat import region_submesh
+    from galerkin.transient_navier_stokes import solve_transient_navier_stokes
+    C = cases.CHIP
+    mesh = cases.chip_mesh(0)
+    fluid = region_submesh(mesh, ["fluid"])
+    stored = np.linspace(0.0, 2.0, 5)
+    flow = solve_transient_navier_stokes(
+        fluid, mass_density=C["rho"], dynamic_viscosity=C["mu"], time=stored,
+        initial_velocity=lambda x, y: np.zeros(np.shape(x) + (2,)),
+        prescribed_velocity={"left": lambda x, y, t: cases.chip_inflow(x, y) * min(1.0, t + 0.25),
+                             "bottom": (0.0, 0.0), "top": (0.0, 0.0), "interface": (0.0, 0.0)})
+    nodes = np.asarray(fluid.nodes)
+    tree = cKDTree(np.concatenate([nodes, 0.5 * (nodes[flow.edges[:, 0]] + nodes[flow.edges[:, 1]])]))
+
+    def interpolated(x, y, t):
+        distance, j = tree.query(np.stack([np.ravel(x), np.ravel(y)], axis=-1))
+        i = int(np.clip(np.searchsorted(stored, t, side="right") - 1, 0, len(stored) - 2))
+        theta = (t - stored[i]) / (stored[i + 1] - stored[i])
+        v = (1 - theta) * flow.velocity[i][j] + theta * flow.velocity[i + 1][j]
+        v[distance > 1e-12] = 0.0
+        return v.reshape(np.shape(x) + (2,))
+    common = dict(thermal_conductivity={"fluid": C["k"], "chip": C["k_chip"]},
+                  volumetric_heat_capacity={"fluid": C["rho_c"], "chip": 1.6e6},
+                  prescribed_temperature={"left": C["T_in"]}, heat_source_density={"fluid": 0.0, "chip": C["Q"]},
+                  initial_temperature=C["T_in"], time_stepping="fixed")
+    for order in (1, 2):
+        a = solve_transient_conjugate_heat(mesh, prescribed_velocity=flow, time=np.linspace(0.0, 2.0, 7),
+                                           element_order=order, **common)
+        b = solve_transient_conjugate_heat(mesh, prescribed_velocity=interpolated, time=np.linspace(0.0, 2.0, 7),
+                                           element_order=order, **common)
+        assert np.max(np.abs(a.temperature - b.temperature)) <= 1e-12 * np.ptp(b.temperature), order
+    with pytest.raises(ValueError, match="leaves the transient flow result's times"):
+        solve_transient_conjugate_heat(mesh, prescribed_velocity=flow, time=[0.0, 3.0], **common)
+
+
+def room(initial, times, **stepping):
+    mesh = rectangle_mesh(0.1, 0.05, 10, 4)
+    return solve_transient_conjugate_heat(mesh, thermal_conductivity=0.6, volumetric_heat_capacity=4.18e6,
+                                          prescribed_velocity=(1e-4, 0.0), prescribed_temperature={"left": 300.0},
+                                          time=times, initial_temperature=initial, **stepping)
+
+
+def test_an_isothermal_room_at_300_k_stops():
+    """Amendment 3, item 12 (the sister engine's stall): all data 300 K, adaptive, 1e6 s."""
+    r = room(300.0, [0.0, 1e6])
+    assert np.max(np.abs(r.temperature - 300.0)) <= 1e-12 and r.accepted_steps <= 20, r.accepted_steps
+
+
+@pytest.mark.slow
+def test_a_microkelvin_difference_relaxes_like_fixed_steps():
+    """Amendment 3, item 12: a 1e-6 K initial difference finishes, stays within the data's range to 1e-12 K and
+    matches 4096 fixed steps to 1e-7 K."""
+    adaptive = room(300.0 + 1e-6, [0.0, 1e6])
+    fixed = room(300.0 + 1e-6, np.linspace(0.0, 1e6, 4097), time_stepping="fixed")
+    assert np.min(adaptive.temperature) >= 300.0 - 1e-12 and np.max(adaptive.temperature) <= 300.0 + 1e-6 + 1e-12
+    assert np.max(np.abs(adaptive.temperature[-1] - fixed.temperature[-1])) <= 1e-7
 
 
 def test_the_run_totals_and_the_initial_mismatch():
