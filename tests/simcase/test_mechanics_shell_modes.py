@@ -98,10 +98,10 @@ def direct(name):
             membrane_force_per_width=(0.0, 0.0, -10e3), mode_count=2)
     if name == "shell_modes_panel":
         return modes.solve_laminated_shell_modes(
-            cylinder_mesh(0.1, 0.2, -0.05, 0.05, 16, 16), layers=carbon(0.25e-3, 0, 90), material_axis=(1.0, 0.0, 0.0),
+            cylinder_mesh(0.1, 0.2, -0.05, 0.05, 24, 24), layers=carbon(0.25e-3, 0, 90), material_axis=(1.0, 0.0, 0.0),
             mass_density=1600.0, held=dict.fromkeys(SIDES, "clamped"), mode_count=3)
     return buckling.solve_shell_buckling(
-        cylinder_mesh(0.1, 0.2, -np.pi * 0.1, np.pi * 0.1, 8, 32), youngs_modulus=E, poisson_ratio=NU, thickness=5e-3,
+        cylinder_mesh(0.1, 0.2, -np.pi * 0.1, np.pi * 0.1, 12, 48), youngs_modulus=E, poisson_ratio=NU, thickness=5e-3,
         held={"left": ("ux", "uy", "uz"), "right": ("uy", "uz")}, line_force_density={"right": (-1e6, 0.0, 0.0)},
         mode_count=3)
 
@@ -308,7 +308,7 @@ def test_v6_the_plate_converges_with_order_two():
 
 def test_c1_a_closed_cylinder_is_joined_and_an_almost_closed_one_refused(results):
     tube = results["shell_cylinder_buckling"]
-    assert len(tube.mesh.nodes) == 9 * 32 and tube.summary()["mesh"]["closed"] is True
+    assert len(tube.mesh.nodes) == 13 * 48 and tube.summary()["mesh"]["closed"] is True
     assert "closed" not in results["shell_modes_panel"].summary()["mesh"]
     data = _load("shell_cylinder_buckling")
     data["geometry"]["domain"].update(ymin=-314.159, ymax=314.159)

@@ -16,10 +16,11 @@ two signs of a shear give one load. See ``docs/packages/simcase/mechanics_shell_
 from __future__ import annotations
 
 import time
+from types import SimpleNamespace
 
 import numpy as np
 
-from . import _layer_shear_check, mechanics_shell as shell, prestress_notes
+from . import _layer_shear_check, _shell_mesh_check, mechanics_shell as shell, prestress_notes
 from .diagnostics import DocumentError
 from .registry import PhysicsKind, register
 
@@ -314,7 +315,21 @@ def run_shell_modes(doc, verbose=True):
         raise _engine_refusal(exc, path, kind) from exc
     _layer_shear_check.after_solve(doc, solved, mesh, kw, getattr(modes if kind in MODES else buckling, function), path)
     result = ShellModesRunResult(doc, mesh, solved, function, kw, {"mesh": t_mesh, "solve": time.perf_counter() - t0})
+    if kind not in PLATES:
+        def again(other):
+            grid = build_mesh(other)
+            same, inputs = solver_inputs(other, grid)
+            if kind not in MODES:                        # in a fraction of the time, where the loads crowd together
+                from galerkin.kernels import estimated_load_factor
+                lowest = estimated_load_factor(grid, inputs)
+                if lowest is not None:
+                    return grid, SimpleNamespace(load_factor=[lowest])
+            return grid, getattr(modes if kind in MODES else buckling, same)(grid, **inputs)
+
+        result.mesh_note = _shell_mesh_check.after_solve(doc, mesh, solved, kw, p, again, MAX_TRIANGLES[kind])
     printed = [doc.summary(), *result.headline()]
+    if result.mesh_note is not None:
+        printed.append("mesh check: " + result.mesh_note["note"])
     from .thermal import log_lines_03
     result.log = log_lines_03(doc, printed)
     if verbose:

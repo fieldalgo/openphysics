@@ -761,10 +761,11 @@ def shared_slots() -> list[dict]:
            _leaf("study.parameter", "path"), _leaf("study.values", "study_values"),
            _q("study.time", "time", ("TA",)),
            _leaf("results.save_fields", "bool"), _leaf("results.plots", "bool"),
-           _leaf("results.mesh_check", "bool", read_types=["mechanics.plate2d", "mechanics.shell3d", "thermal.steady2d",
+           _leaf("results.mesh_check", "bool", read_types=["mechanics.plate2d", "mechanics.shell3d", "mechanics.shell_modes3d",
+                                                          "mechanics.shell_buckling3d", "thermal.steady2d",
                                                           "mechanics.elasticity2d", "mechanics.thermoelastic2d",
                                                           "thermal.steady3d", "mechanics.elasticity3d"],
-                 unread_message="read by mechanics.plate2d and mechanics.shell3d, and by the documents of "
+                 unread_message="read by the plate2d and shell documents of mechanics, and by the documents of "
                                 "thermal.steady2d, thermal.steady3d, mechanics.elasticity2d, mechanics.elasticity3d and "
                                 "mechanics.thermoelastic2d only (a second solve on another grid); remove it")]
     out += _derived()

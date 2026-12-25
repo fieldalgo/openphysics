@@ -30,8 +30,8 @@
   },
   "mesh": {
     "subdivision_count": [
-      16,
-      16
+      24,
+      24
     ]
   },
   "physics": {

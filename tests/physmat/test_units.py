@@ -1284,9 +1284,10 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-SHALLOW-DEPTH of the 2D flow documents (a depth that is not many times the width): 349 and 246 until then.
     # I-VERY-HOT of the heat documents of solids (an answer above 4000 K): 348 and 44 until then.
     # W-RESPONSE-MESH of mechanics.vibroacoustic_exterior3d (a mesh that moves the response): 341 and 238 until then.
-    assert len(codes) == 441
+    # W-SHELL-MESH of the shell documents (cells too long around the curve): 344 and 241 until then.
+    assert len(codes) == 442
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 66
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 312
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 313
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 63
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
