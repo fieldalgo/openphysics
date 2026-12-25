@@ -293,10 +293,12 @@ def test_the_estimate_takes_the_order_2_lines_of_section_28_5(plc):
     assert (refused["code"], refused["path"]) == ("CAD_SCHEMA", "/element_order")
 
 
-def test_every_measured_order_2_heat_run_is_within_0_90_of_its_line():
+def test_every_measured_order_2_heat_run_is_within_0_90_of_its_line(monkeypatch):
     """Section 28.5 by section 15.6's rule: every measured run at most 0.90 of 190 MB + 6.7 MB per 1000 tetrahedra, and
-    its order 2 solve within 0.75 s per 1000 tetrahedra, the part of the time line the order 2 solve adds."""
-    from simcase.studio import cad_limits
+    its order 2 solve within 0.75 s per 1000 tetrahedra. These runs iterated with the diagonal, so their time is taken
+    on the line without PyAMG."""
+    from simcase.studio import cad_limits, cad_structure_p2
+    monkeypatch.setattr(cad_structure_p2, "preconditioner", lambda: "diagonal")
     data = json.loads((Path(__file__).parent / "data" / "cad_memory_heat_run_order2.json").read_text())
     assert len(data["runs"]) == 13           # 11 before the line was chosen, two near the 900,000 limit after it
     for r in data["runs"]:
@@ -326,6 +328,32 @@ def test_section_28_5_the_whole_run_without_pyamg_is_within_0_97_of_its_time_lin
     assert largest == pytest.approx(1.205, abs=5e-4) and largest < cad_limits.TIME_SLOPES_P2["heat_run_order2"] == 1.25
     # the time warning's first count, below the element limit
     assert cad_limits.time_s(["heat_run_order2"], 718_200) < 900 < cad_limits.time_s(["heat_run_order2"], 718_300)
+
+
+def test_section_28_5_the_whole_run_with_amg_is_within_its_own_time_line(monkeypatch):
+    """Section 28.5, "The time line": where PyAMG loads, 2.2 s + 0.75 s per 1000 tetrahedra. The six models' AMG runs
+    and the five other models of the check, chosen before they were run, each took less than their line, and the
+    slope is above the largest (s - 2.2) per 1000 tetrahedra of the six."""
+    from simcase.studio import cad_limits, cad_structure_p2
+    monkeypatch.setattr(cad_structure_p2, "preconditioner", lambda: "amg")
+    data = json.loads((Path(__file__).parent / "data" / "cad_time_heat_run_order2.json").read_text())
+    fitted = [r for r in data["runs"] if r["preconditioner"] == "amg"]
+    assert len(fitted) == 6 and len(data["checked"]) == 5
+    assert {r["preconditioner"] for r in data["checked"]} == {"amg"}
+    assert max(r["tetrahedra"] for r in data["checked"]) > 400_000
+    for r in fitted + data["checked"]:
+        assert r["wall_s"] < cad_limits.time_s(["heat_run_order2"], r["tetrahedra"]), r
+    largest = max((r["wall_s"] - cad_limits.TIME_BASE_S) / r["tetrahedra"] * 1000 for r in fitted if r["tetrahedra"] > 5000)
+    assert largest == pytest.approx(0.619, abs=5e-4) and largest < cad_limits.TIME_SLOPE_HEAT_ORDER2_AMG == 0.75
+    assert cad_limits.time_s(["heat_run_order2"], 100_000) == pytest.approx(2.2 + 75.0)
+    # no count under the heat run's element limit reaches the 900 s warning with AMG
+    assert cad_limits.time_s(["heat_run_order2"], 900_000) < 900
+    # the structure keeps its own AMG slope; order 1 heat and a study's order 2 heat keep theirs
+    assert cad_limits.time_s(["structural_p2"], 100_000) == pytest.approx(2.2 + 380.1)
+    assert cad_limits.time_s(["steady_heat"], 100_000) == pytest.approx(2.2 + 29.8)
+    assert cad_limits.time_s(["steady_heat_p2"], 100_000) == pytest.approx(2.2 + 66.5)
+    monkeypatch.setattr(cad_structure_p2, "preconditioner", lambda: "diagonal")
+    assert cad_limits.time_s(["heat_run_order2"], 100_000) == pytest.approx(2.2 + 125.0)
 
 def in_process(monkeypatch):
     """Run the heat run's solve child in this process, so that a stand-in set here reaches the solve."""
