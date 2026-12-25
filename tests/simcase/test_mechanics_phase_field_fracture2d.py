@@ -173,37 +173,33 @@ def test_s1_the_shipped_example_runs_without_a_warning(shipped_run):
 
 
 @pytest.mark.slow
-def test_s1_the_example_equals_the_engine_called_with_the_tests_own_arguments(shipped):
-    mesh = shipped.mesh
-    held, crossed = independent_hold(mesh, np.array([0.0, 0.0]), np.array([0.3 * MM, 0.0]))
+def test_s1_the_example_equals_the_engine_called_on_the_saved_mesh_with_the_tests_own_arguments(shipped, tmp_path):
+    """One engine solve is compared with the run and with its saved arrays: the saved mesh is the run's bit for bit."""
+    shipped.save(tmp_path / "out")
+    with np.load(tmp_path / "out" / "fields.npz", allow_pickle=False) as f:
+        nodes, triangles = f["node_coordinates"], f["triangles"]
+        broken = np.flatnonzero(f["initial_damage"] == 1.0)
+        saved = {k: f[k] for k in ("displacement", "damage", "reaction_force_per_depth")}
+    boundary = {"bottom": np.flatnonzero(nodes[:, 1] == -1 * MM), "top": np.flatnonzero(nodes[:, 1] == 1 * MM)}
+    for tag, found in boundary.items():
+        assert np.array_equal(found, np.sort(shipped.mesh.boundary[tag])), tag
+    assert digest(nodes) == digest(shipped.mesh.nodes) and digest(triangles) == digest(shipped.mesh.triangles)
+    held, crossed = independent_hold(shipped.mesh, np.array([0.0, 0.0]), np.array([0.3 * MM, 0.0]))
     assert len(crossed) > 20 and len(held) > 20
-    assert np.array_equal(shipped.held_nodes(), held)
+    assert np.array_equal(shipped.held_nodes(), held) and np.array_equal(broken, held)
     args = shipped.solver_arguments
     assert args["split"] == "volumetric-deviatoric" and args["model"] == "AT2" and args["plane"] == "strain"
     assert args["length_scale"] == 0.1 * MM and args["critical_energy_release_rate"] == GC
     assert args["load_factors"] == FACTORS
-    mine = engine_on(mesh, held)
+    mine = engine_on(Mesh(nodes, triangles, boundary), broken)
     for key in ARRAYS:
         assert digest(getattr(mine, key)) == digest(getattr(shipped.solid, key)), key
-    # the example runs its crack across the plate: the last step leaves a broken ligament
-    assert shipped.solid.damage_history[0].max() == 1.0
-    assert abs(shipped.reaction_by_boundary()["top"][-1, 1]) < 0.05 * abs(shipped.reaction_by_boundary()["top"][1, 1])
-
-
-@pytest.mark.slow
-def test_s1_the_saved_mesh_read_back_gives_the_same_arrays(shipped, tmp_path):
-    shipped.save(tmp_path / "out")
-    with np.load(tmp_path / "out" / "fields.npz", allow_pickle=False) as f:
-        nodes, triangles = f["node_coordinates"], f["triangles"]
-        held = np.flatnonzero(f["initial_damage"] == 1.0)
-        saved = {k: f[k] for k in ("displacement", "damage", "reaction_force_per_depth")}
-    boundary = {"bottom": np.flatnonzero(nodes[:, 1] == -1 * MM), "top": np.flatnonzero(nodes[:, 1] == 1 * MM)}
-    assert np.array_equal(boundary["bottom"], np.sort(shipped.mesh.boundary["bottom"]))
-    mesh = Mesh(nodes, triangles, boundary)
-    mine = engine_on(mesh, held)
     for key, theirs in (("displacement_history", "displacement"), ("damage_history", "damage"),
                         ("reaction_force_per_depth_history", "reaction_force_per_depth")):
         assert digest(getattr(mine, key)) == digest(saved[theirs]), key
+    # the example runs its crack across the plate: the last step leaves a broken ligament
+    assert shipped.solid.damage_history[0].max() == 1.0
+    assert abs(shipped.reaction_by_boundary()["top"][-1, 1]) < 0.05 * abs(shipped.reaction_by_boundary()["top"][1, 1])
 
 
 def test_s1_every_triangle_the_held_crack_crosses_is_broken_at_every_step(gate_run):
