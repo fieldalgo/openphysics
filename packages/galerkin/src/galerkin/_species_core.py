@@ -862,14 +862,17 @@ class _Unprobed:
 
 
 def solve(problem, *, time, time_stepping, relative_tolerance, concentration_tolerance, initial_concentration,
-          state, transient_result, levels, stacklevel, refinements=None, step=None):
+          state, transient_result, levels, stacklevel, closure_limit=STEADY_CLOSURE_LIMIT, refinements=None,
+          step=None):
     """The steady solve or the time loop of an engine's public solve, from its checked problem.
 
     ``state(problem, c, balance, iterations, relative, pe, time)`` makes one state result at ``time`` (s), ``transient_result`` is the
     transient result class, ``levels`` the steady-level rule (looked up by the engine when it is called, so a
-    test can switch it), ``stacklevel`` the warnings' level as the public solve would give it, ``refinements`` the
-    engine's ``Refinements`` (``None``: the loop as the 3D engine registered it) and ``step`` the step function
-    (``tr_bdf2_step`` by default; the 2D engine passes its own name for it, looked up when a step is taken)."""
+    test can switch it), ``stacklevel`` the warnings' level as the public solve would give it, ``closure_limit``
+    the engine's own ``STEADY_CLOSURE_LIMIT``, read when it calls (a change of the engine's public constant then
+    takes effect, as it did before the move; review, 2026-12-23), ``refinements`` the engine's ``Refinements``
+    (``None``: the loop as the 3D engine registered it) and ``step`` the step function (``tr_bdf2_step`` by
+    default; the 2D engine passes its own name for it, looked up when a step is taken)."""
     stacklevel += 1
     extra = refinements
     step = tr_bdf2_step if step is None else step
@@ -925,10 +928,10 @@ def solve(problem, *, time, time_stepping, relative_tolerance, concentration_tol
         scale = max(max(scales.values(), default=0.0), floor)
         for name in problem.names:
             closure = balance[name]["closure"]
-            if abs(closure) > STEADY_CLOSURE_LIMIT * scale:
+            if abs(closure) > closure_limit * scale:
                 raise SpeciesTransportConvergenceError(
                     f"steady solve: the balance of {name!r} does not close ({closure:.3g} against the largest balance "
-                    f"term {scale:.3g}, above {STEADY_CLOSURE_LIMIT:g} of it): its level is not determined by the "
+                    f"term {scale:.3g}, above {closure_limit:g} of it): its level is not determined by the "
                     "problem", [rel])
         pe = peclet_number(problem, c, 0.0) if problem.velocity.kind != "none" else 0.0
         warn_peclet(problem, pe, stacklevel + 1)
