@@ -746,21 +746,22 @@ def run_notes(result):
 
 
 def at_factors(*values, **changes):
-    data = example()
+    data = gate_document()
     entry(data)["load_factors"]["values"] = list(values)
     entry(data).update(changes)
     return run(Document.from_dict(data), verbose=False)
 
 
-def test_a_run_between_two_factors_is_told_with_a_bound_that_holds(shipped):
-    """The example's crack runs between 0.8 and 1.6. In steps of 0.05 its reaction is larger than any the three factors store."""
-    note, = run_notes(shipped)
+def test_a_run_between_two_factors_is_told_with_a_bound_that_holds(gate_run):
+    """The crack of the coarse steps runs between 0.8 and 1.6. In steps of 0.05 its reaction is larger than any the three factors store."""
+    note, = run_notes(gate_run)
     assert (note.severity, note.path) == ("info", "physics.crack.load_factors")
     assert "between the load factors 0.8 and 1.6" in note.message
-    tag, component, stored, ((before, after),), bound = kind.missed_peak(shipped)
-    assert (tag, component, before, after) == ("top", "y", 0.8, 1.6)
-    top = shipped.reaction_by_boundary()["top"][:, 1]
-    assert stored == top.max() and bound == pytest.approx(2 * top[1], rel=1e-12)
+    tag, component, stored, ((before, after),), bound = kind.missed_peak(gate_run)
+    # the two reactions balance: rounding picks the side
+    assert tag in ("top", "bottom") and (component, before, after) == ("y", 0.8, 1.6)
+    top = gate_run.reaction_by_boundary()["top"][:, 1]
+    assert stored == pytest.approx(top.max(), rel=1e-9) and bound == pytest.approx(2 * top[1], rel=1e-12)
     fine = at_factors(0.4, 0.8, *np.arange(0.85, 1.61, 0.05).round(2).tolist())
     peak = fine.reaction_by_boundary()["top"][:, 1].max()
     assert 1.05 * stored < peak < bound
@@ -771,26 +772,26 @@ def test_a_crack_that_does_not_run_or_ran_before_is_not_told():
     assert run_notes(at_factors(0.4, 0.8, 0.0, 0.8)) == []
 
 
-def test_a_run_in_the_first_step_is_bounded_by_the_unbroken_plate(shipped):
+def test_a_run_in_the_first_step_is_bounded_by_the_unbroken_plate(gate_run):
     """No reaction is stored before it. After it the broken plate is loaded again without a word."""
     *_, ((before, after),), bound = kind.missed_peak(at_factors(1.6, 0.0, 1.6))
     assert (before, after) == (0.0, 1.6)
-    # in AT2 the plate has softened a little at the example's first factor already
-    assert bound == pytest.approx(4 * shipped.reaction_by_boundary()["top"][0, 1], rel=0.05)
-    assert bound > 4 * shipped.reaction_by_boundary()["top"][0, 1]
+    # in AT2 the plate has softened a little at the first factor already
+    assert bound == pytest.approx(4 * gate_run.reaction_by_boundary()["top"][0, 1], rel=0.05)
+    assert bound > 4 * gate_run.reaction_by_boundary()["top"][0, 1]
 
 
-def test_a_short_growth_that_softens_the_plate_is_told_and_a_traction_takes_the_bound_away(shipped, monkeypatch):
+def test_a_short_growth_that_softens_the_plate_is_told_and_a_traction_takes_the_bound_away(gate_run, monkeypatch):
     """The crack's length does not count alone: the reaction over the factor fell in the step, so the reaction passed a peak."""
     monkeypatch.setattr(kind, "steps_with_a_run", lambda result: [])
-    *_, ((before, after),), bound = kind.missed_peak(shipped)
+    *_, ((before, after),), bound = kind.missed_peak(gate_run)
     assert (before, after) == (0.8, 1.6) and bound > 0
-    doc = Document.from_dict(example())
+    doc = Document.from_dict(gate_document())
     entry(doc.si)["traction"] = {"right": [1.0, 0.0]}
-    monkeypatch.setattr(shipped, "doc", doc)
-    assert kind.missed_peak(shipped)[3:] == ([(0.8, 1.6)], None)
-    kind._note_runs(shipped)
-    assert "nothing bounds it" in run_notes(shipped)[-1].message
+    monkeypatch.setattr(gate_run, "doc", doc)
+    assert kind.missed_peak(gate_run)[3:] == ([(0.8, 1.6)], None)
+    kind._note_runs(gate_run)
+    assert "nothing bounds it" in run_notes(gate_run)[-1].message
 
 
 def test_a_small_step_that_does_not_converge_costs_the_bound_and_not_the_result(monkeypatch):
@@ -816,7 +817,7 @@ def test_the_bound_after_an_unloading_is_of_the_last_loaded_factor():
 
 def test_the_bound_is_of_the_reactions_in_every_direction():
     """Pulled up and sideways: what is largest after the run (x) is not what was largest before it (y)."""
-    data = example()
+    data = gate_document()
     entry(data)["prescribed_displacement"]["top"] = {"x": "10 um", "y": "3 um"}
     entry(data)["load_factors"]["values"] = [0.4, 2.0]
     result = run(Document.from_dict(data), verbose=False)
@@ -826,9 +827,9 @@ def test_the_bound_is_of_the_reactions_in_every_direction():
     assert bound == pytest.approx(5 * before[1], rel=1e-6)
 
 
-def test_a_body_moved_by_tractions_alone_has_no_peak_to_miss(shipped, monkeypatch):
-    doc = Document.from_dict(example())
+def test_a_body_moved_by_tractions_alone_has_no_peak_to_miss(gate_run, monkeypatch):
+    doc = Document.from_dict(gate_document())
     for components in entry(doc.si)["prescribed_displacement"].values():
         components.update(dict.fromkeys(components, 0.0))
-    monkeypatch.setattr(shipped, "doc", doc)
-    assert kind.missed_peak(shipped) is None
+    monkeypatch.setattr(gate_run, "doc", doc)
+    assert kind.missed_peak(gate_run) is None
