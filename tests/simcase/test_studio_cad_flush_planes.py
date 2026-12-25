@@ -116,3 +116,27 @@ def test_every_locked_edge_of_a_planar_face_given_as_triangles_has_its_exact_poi
     assert reply["ok"], reply
     missing = [row for row in reply["plc"]["edge_points"] if row[2] is None]
     assert missing == [], missing[:5]
+
+
+@pytest.mark.slow
+def test_a_curved_study_leaves_no_face_straight_beside_a_planar_face_given_as_triangles(native):
+    """CTC-01 rd at h 7 mm, its edges placed for second-order elements (cad_curved.place): before, face 398's 3 edges
+    without a point left it straight ("no_point") and its rim faces 358, 364, 396 and 400 partly so, and a condition
+    on any of them was refused (CAD_ELEMENT_SHAPE); now no face stays straight. 327,604 tetrahedra, about 90 s."""
+    from simcase.studio import cad_curved
+    path = Path(__file__).parent / "data" / "cad_step" / "nist" / "nist_ctc_01_asme1_rd.stp"
+    text = path.read_bytes().decode()
+    doc = {"format": "openphysics-cad", "version": 15, "name": path.name, "unit": "mm", "next_id": 4,
+           "files": [{"id": "file1", "name": path.name, "sha256": hashlib.sha256(text.encode()).hexdigest(),
+                      "bytes": len(text.encode()), "text": text}],
+           "workplanes": [], "commands": [{"op": "import", "id": "import2", "file": "file1", "body": "body3", "item": 101,
+                                           "occurrence": [0]}],
+           "materials": [], "bodies": [], "interfaces": [], "conditions": [], "studies": []}
+    cad_mesh._cache.clear()
+    prepared, refusal = cad_mesh.prepare(copy.deepcopy(doc), 7.0, None, edge_points=True)
+    assert refusal is None, refusal
+    mesh = cad_mesh.build(prepared["solid"], doc, prepared["settings"])
+    points = mesh["edge_points"]
+    placed = cad_curved.place(mesh["nodes_m"], mesh["tetrahedra"], mesh["faces"], (points["edges"], points["points_m"]),
+                              points["round_faces"])
+    assert placed.straight_faces == [], placed.straight_faces
