@@ -10,6 +10,7 @@
    "tests/simcase/test_mechanics_shell_path.py": 4.3,
    "tests/simcase/test_mhd3d.py": 14.3,
    "tests/simcase/test_studio_cad_size_to_try.py": 29.5,
+   "tests/simcase/test_strict_late_warnings.py": 41.5,
    "tests/simcase/test_studio_fit.py": 7.4
   },
   "seconds": {
@@ -471,14 +472,12 @@
    "tests/simcase/test_em_electrostatic_actuation2d.py::test_the_limit_of_a_soft_block_with_corners_does_not_converge",
    "tests/simcase/test_fit_correlated.py::test_c3_false_alarms_in_1000_draws[quad-100-False]",
    "tests/simcase/test_fit_correlated.py::test_c3_false_alarms_in_1000_draws[quad-100-True]",
-   "tests/simcase/test_mechanics_phase_field_fracture2d.py::test_s1_the_example_equals_the_engine_called_with_the_tests_own_arguments",
-   "tests/simcase/test_mechanics_phase_field_fracture2d.py::test_s1_the_saved_mesh_read_back_gives_the_same_arrays",
+   "tests/simcase/test_mechanics_phase_field_fracture2d.py::test_s1_the_example_equals_the_engine_called_on_the_saved_mesh_with_the_tests_own_arguments",
    "tests/simcase/test_mechanics_phase_field_fracture2d.py::test_s1_the_shipped_example_runs_without_a_warning",
    "tests/simcase/test_open_boundary_pml_independence.py::test_v4a_strip_over_substrate_does_not_depend_on_the_pml_strength_or_order[pml_order-3]",
    "tests/simcase/test_open_boundary_pml_independence.py::test_v4a_strip_over_substrate_does_not_depend_on_the_pml_strength_or_order[pml_strength-6]",
    "tests/simcase/test_phase_change3d_kind.py::test_k11_no_w_phase_step_on_the_wall_heated_cube[tiny_first_step]",
    "tests/simcase/test_phase_change3d_kind.py::test_k11_no_w_phase_step_on_the_wall_heated_cube[wall_heated_cube]",
-   "tests/simcase/test_strict_late_warnings.py::test_the_edge_crack_example_runs_strict_without_a_warning",
    "tests/simcase/test_structure3d_correction.py::test_a_heated_plate_through_linear_elastic3d_keeps_one_operator_and_corrects_every_later_solve",
    "tests/simcase/test_studio_finite_plasticity3d.py::test_a1_the_route_equals_simcase_run[cavity]",
    "tests/simcase/test_studio_run_examples.py::test_the_page_of_an_example_runs_it_or_says_that_it_does_not[conjugate_block_duct3d]",
@@ -516,14 +515,12 @@
    "tests/simcase/test_em_electrostatic_actuation2d.py::test_the_limit_of_a_soft_block_with_corners_does_not_converge": 67.7,
    "tests/simcase/test_fit_correlated.py::test_c3_false_alarms_in_1000_draws[quad-100-False]": 50.7,
    "tests/simcase/test_fit_correlated.py::test_c3_false_alarms_in_1000_draws[quad-100-True]": 52.3,
-   "tests/simcase/test_mechanics_phase_field_fracture2d.py::test_s1_the_example_equals_the_engine_called_with_the_tests_own_arguments": 282.7,
-   "tests/simcase/test_mechanics_phase_field_fracture2d.py::test_s1_the_saved_mesh_read_back_gives_the_same_arrays": 286.1,
+   "tests/simcase/test_mechanics_phase_field_fracture2d.py::test_s1_the_example_equals_the_engine_called_on_the_saved_mesh_with_the_tests_own_arguments": 282.7,
    "tests/simcase/test_mechanics_phase_field_fracture2d.py::test_s1_the_shipped_example_runs_without_a_warning": 290.9,
    "tests/simcase/test_open_boundary_pml_independence.py::test_v4a_strip_over_substrate_does_not_depend_on_the_pml_strength_or_order[pml_order-3]": 48.9,
    "tests/simcase/test_open_boundary_pml_independence.py::test_v4a_strip_over_substrate_does_not_depend_on_the_pml_strength_or_order[pml_strength-6]": 72.0,
    "tests/simcase/test_phase_change3d_kind.py::test_k11_no_w_phase_step_on_the_wall_heated_cube[tiny_first_step]": 57.5,
    "tests/simcase/test_phase_change3d_kind.py::test_k11_no_w_phase_step_on_the_wall_heated_cube[wall_heated_cube]": 50.8,
-   "tests/simcase/test_strict_late_warnings.py::test_the_edge_crack_example_runs_strict_without_a_warning": 302.2,
    "tests/simcase/test_structure3d_correction.py::test_a_heated_plate_through_linear_elastic3d_keeps_one_operator_and_corrects_every_later_solve": 31.2,
    "tests/simcase/test_studio_finite_plasticity3d.py::test_a1_the_route_equals_simcase_run[cavity]": 30.1,
    "tests/simcase/test_studio_run_examples.py::test_the_page_of_an_example_runs_it_or_says_that_it_does_not[conjugate_block_duct3d]": 31.3,
@@ -554,12 +551,11 @@
   "files": {
    "tests/simcase/test_mechanics_phase_field_fracture2d.py": {
     "split": true,
-    "why": "the three long tests read one run of the shipped example, five minutes, and stay together; the coarser run of gate_run is read by quick tests only, and those stay together",
+    "why": "the two long tests read one run of the shipped example, five minutes, and stay together; the coarser run of gate_run is read by quick tests only, and those stay together",
     "together": [
      [
       "test_s1_the_shipped_example_runs_without_a_warning",
-      "test_s1_the_example_equals_the_engine_called_with_the_tests_own_arguments",
-      "test_s1_the_saved_mesh_read_back_gives_the_same_arrays"
+      "test_s1_the_example_equals_the_engine_called_on_the_saved_mesh_with_the_tests_own_arguments"
      ]
     ],
     "shares": [
