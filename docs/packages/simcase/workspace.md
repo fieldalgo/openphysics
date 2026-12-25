@@ -492,6 +492,8 @@ import, which opens it valid. The dialog's row says what the import will do (*On
 (16 places, up to 0.00000578 mm).*), and the import's notice what it did (*body3: the tip of a cone surface was closed onto its
 apex (16 places, up to 0.00000578 mm).*); a sphere reads *a sphere's pole points were set onto its pole (N points, up to X mm)*. Only what ran is
 said, cone first. Nothing else about the solid changes, and nothing is offered: the solid is neither refused nor handed over.
+In the dialog the solid is *Ready* and counted among those that can be imported, without the repair words of a solid the
+check fails. Its volume and area read *after import*: the listing measures the solid as read, before the fix.
 An import under **Accept it as read** keeps the solid as read and says nothing of this.
 
 **The volume check (contract version 16 section 4.10).** Each closed solid's kernel volume is compared with the

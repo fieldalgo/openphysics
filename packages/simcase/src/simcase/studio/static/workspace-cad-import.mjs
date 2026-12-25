@@ -438,6 +438,8 @@ export function chooseSolids(reply,fileName,word,{repair=false,accept=false,asse
   table.append(el('tr',{dataset:{solid:r.key,closed:String(r.closed)}},el('td',{},pick),nameCell,el('td',{},where),el('td',{},faces,...(kinds?[el('br'),el('span',{className:'muted cad-step-surfaces'},word(kinds.en,kinds.ko))]:[])),
    // the columns keep their places (one cell each), so a row reads the same for every solid
    ...(r.acceptable?[el('td',{},num(r.acceptable.volume_mm3)),el('td',{className:'cad-step-uncertain'},word('uncertain','불확실'))]
+    // version 16 section 4.11: measured on the solid as read, before the import sets its apexes or poles
+    :r.fixed?[el('td',{className:'muted cad-step-after-import'},word('after import','가져온 뒤')),el('td',{className:'muted cad-step-after-import'},word('after import','가져온 뒤'))]
     :r.reliable===false?[el('td',{className:'cad-step-uncertain'},word('uncertain (needs repair)','불확실(수리 필요)')),el('td',{className:'cad-step-uncertain'},word('uncertain','불확실'))]
     :[el('td',{},num(shownVolume(r))),el('td',{},num(r.area_mm2))]),el('td',{},r.size_mm?r.size_mm.join(' × '):'—',...unitNote(r))));
  }

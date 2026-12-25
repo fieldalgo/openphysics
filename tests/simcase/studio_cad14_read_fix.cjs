@@ -46,3 +46,32 @@ test('the dialog row keeps the listing solid\'s read fix',()=>{
   {item:41,occurrence:[],closed:true,faces:6,file_faces:6,measure:{volume:8,area:24}}]};
  assert.deepEqual(D.diagnoseReply(reply).rows.map(r=>r.read_fix),[[APEX,POLE],null,null]);
 });
+
+test('a listed solid with read_fix beside its failing check is importable: no repair words, its measure given after import',()=>{
+ // version 16 section 4.11: the listing gives read_fix only where the import applies it and the solid then passes the
+ // whole check; the listing still measures the solid as read (measure_reliable false, the needs_repair issue)
+ const listing=fix=>({format:'step',schema:'AP242',
+  issues:[{code:'needs_repair',item:12,values:{},message:'SMLib check: 3 failed tests'}],
+  solids:[{item:12,occurrence:[],closed:true,faces:20,file_faces:20,measure:{volume:1000,area:600},measure_reliable:false,read_fix:fix}]});
+ for(const fix of [[APEX],[POLE],[APEX,POLE]]){
+  const d=D.diagnoseReply(listing(fix)),[row]=d.rows;
+  assert.equal(row.status,'ok',JSON.stringify(fix));
+  assert.equal(row.fixed,true);
+  assert.equal(row.pickable,true);
+  assert.deepEqual(row.notes.map(n=>n.kind).filter(k=>k==='needs_repair'||k==='measure_unreliable'),[]);
+  const s=D.diagnosisSummary(d);
+  assert.equal(s.importable,1);assert.equal(s.uncertain,0);
+  const w=D.summaryWords(s);
+  assert.equal(w.en,'1 solid · 1 can be imported');
+  assert.equal(w.ko,'솔리드 1개 · 가져올 수 있음 1개');
+  assert.doesNotMatch(w.en+w.ko,/may not import|가져오지 못할/);
+  assert.equal(D.STATUS_WORDS[row.status][1],'Ready');
+ }
+ // the same solid without read_fix stays one that may not import, with the repair words
+ const [plain]=D.diagnoseReply(listing(undefined)).rows;
+ assert.equal(plain.status,'uncertain');assert.equal(plain.fixed,false);
+ assert.deepEqual(plain.notes.map(n=>n.kind),['needs_repair','measure_unreliable']);
+ // an open solid with the key (never written) is not made importable by it
+ const open=D.diagnoseReply({...listing([APEX]),issues:[],solids:[{...listing([APEX]).solids[0],closed:false,measure_reliable:true}]}).rows[0];
+ assert.equal(open.fixed,false);assert.equal(open.status,'open');
+});
