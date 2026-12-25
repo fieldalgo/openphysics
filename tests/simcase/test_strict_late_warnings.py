@@ -420,6 +420,7 @@ def test_the_examples_that_warn_say_why_they_accept_it(name, tmp_path):
     assert got == 0 and all("%" in d["acknowledged"] or "2.2" in d["acknowledged"] for d in warnings_in(summary))
 
 
+@pytest.mark.slow
 def test_the_edge_crack_example_runs_strict_without_a_warning(tmp_path):
     """Its mesh resolves the damage band wherever the crack runs, so it has nothing to accept."""
     tree = copy.deepcopy(examples.EXAMPLES["phase_field_edge_crack"])
