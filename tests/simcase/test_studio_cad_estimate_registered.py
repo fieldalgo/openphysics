@@ -140,21 +140,22 @@ ROWS_7D = [
 ]
 
 #: The coupled runs' (time_s, worst time_s) before and after the structure time with its factorization kept:
-#: (typical before, typical after, worst before, worst after). It changes only where the structure's 3N is at
-#: most 10 000 (the path known to be direct); CE8 at h 0.25 and TR4's three finer levels keep version 14's.
+#: (typical before, typical after, worst before, worst after). On one mesh after is cad_document_v16.md section 21.2's
+#: loop (CE7, CE8, CE9, CR4, CR6), at 1.2 times the count; C3F, with a Joule heat, and TR4, on two meshes, have the kept model of version 14
+#: where the structure's 3N is at most 10 000 (the path known to be direct), and TR4's three finer levels keep version 14's rule.
 #: Before is version 14's rule (the fill and saved-interval changes do not touch time), after this tree's estimate, both with
 #: the count of cad_document_v16.md section 21.3 and the time's slopes of its section 15.6: recorded again when those
 #: changed, before by letting no path be known to be direct. Both cap the typical count at the study's iterations (v14
 #: section 9): CR4's row, iterations 1.
 COUPLED_TIMES = {
-    ('CE7#5:run', 2): (10.7, 6.6, 72.9, 38.1),
-    ('CE9#3:run', 2): (10.7, 6.6, 72.9, 38.1),
-    ('CE8#7:converge_space', 1): (4.2, 3.5, 18.7, 12.7),
-    ('CE8#7:converge_space', 0.5): (13.7, 10.0, 97.5, 66.4),
-    ('CE8#7:converge_space', 0.25): (76.4, 76.4, 619.8, 619.8),
+    ('CE7#5:run', 2): (10.7, 3.8, 72.9, 8.6),
+    ('CE9#3:run', 2): (10.7, 3.8, 72.9, 8.6),
+    ('CE8#7:converge_space', 1): (4.2, 3.8, 18.7, 13.8),
+    ('CE8#7:converge_space', 0.5): (13.7, 11.4, 97.5, 69.4),
+    ('CE8#7:converge_space', 0.25): (76.4, 61.5, 619.8, 437.6),
     ('C3F#4:run', 2): (21.3, 16.5, 107.9, 81.5),
-    ('CR4#13:refused', 1): (2.6, 2.5, 2.6, 2.5),
-    ('CR6#5:refused', 2): (10.7, 6.6, 72.9, 38.1),
+    ('CR4#13:refused', 1): (2.6, 2.7, 2.6, 2.7),
+    ('CR6#5:refused', 2): (10.7, 3.8, 72.9, 8.6),
     ('TR4 h1', None): (44.3, 31.7, 336.7, 230.1),
     ('TR4 h0.7071', None): (107.9, 107.9, 866.9, 866.9),
     ('TR4 h0.5', None): (278.6, 278.6, 2288.9, 2288.9),
@@ -254,10 +255,10 @@ def test_the_coupled_runs_take_the_times_the_table_says(native):
     assert {k: v for k, v in TIMES.items()} == {k: (v[1], v[3]) for k, v in COUPLED_TIMES.items()}
     lowered = sorted(k for k, v in COUPLED_TIMES.items() if v[1] < v[0])
     assert lowered == sorted([("CE7#5:run", 2), ("CE9#3:run", 2), ("CE8#7:converge_space", 1),
-                              ("CE8#7:converge_space", 0.5), ("C3F#4:run", 2), ("CR4#13:refused", 1),
+                              ("CE8#7:converge_space", 0.5), ("CE8#7:converge_space", 0.25), ("C3F#4:run", 2),
                               ("CR6#5:refused", 2), ("TR4 h1", None)])
-    # the kept structure time never raises a registered run's time
-    assert not any(v[1] > v[0] or v[3] > v[2] for v in COUPLED_TIMES.values())
+    # neither raises a registered run's time but CR4's, of one iteration, by 0.1 s: the loop adds every interval's solves
+    assert [k for k, v in COUPLED_TIMES.items() if v[1] > v[0] or v[3] > v[2]] == [("CR4#13:refused", 1)]
 
 
 def test_no_coupled_run_s_typical_time_exceeds_its_worst(native):
