@@ -1767,8 +1767,9 @@ class FrameNonlinearResult(ResultSurface):
     negative_eigenvalue_count_determined (S,) True where that count was computed and is known; inertia_method (S,)
     how it was counted: "dense" (LDLᵀ, up to 3000 free unknowns), "ldl-diag" (above: the negative pivots of an
     LDLᵀ with diagonal pivots that passed its acceptance checks), "lanczos" (above, otherwise: by Lanczos, the
-    eigenvalues nearest 0 taken until the most negative one reaches the smallest eigenvalue; it can miss a copy of a
-    repeated eigenvalue, so it is not a proof; when that stopping test does not hold the solve stops with
+    eigenvalues nearest 0 taken until the most negative one reaches the smallest eigenvalue, completed by a direct
+    question for missed negative eigenvalues and, for a symmetric K, checked by the sign of det K; not a proof, as an
+    even number of missed eigenvalues can stay; when the count is not verified the solve stops with
     FrameNonlinearError), "" when critical_points is False;
     near_singular (S,) True where, above 3000 free unknowns, the symmetric tangent has an eigenvalue |μ| ≤
     1e-10 ‖K_s‖∞ by a verified bound (‖K_s v‖ of a unit eigenvector found): the state is critical, its sign is
