@@ -2239,6 +2239,17 @@ def _rans_spalart_allmaras():
         spalart_allmaras_source=0.0, characteristic_velocity=1.0)
 
 
+def _rans_k_omega_sst():
+    from galerkin.rans_sst import solve_rans_k_omega_sst_2d
+    from stokes_cases import box_mesh
+    return solve_rans_k_omega_sst_2d, dict(
+        mesh=box_mesh(1.0, 0.5, 4, 2), mass_density=1.0, dynamic_viscosity=0.1, wall_tags=("bottom",),
+        prescribed_velocity={"top": (1.0, 0.0)}, prescribed_turbulent_kinetic_energy={"top": 0.01},
+        prescribed_specific_dissipation_rate={"top": 1.0}, initial_velocity=(1.0, 0.0),
+        initial_turbulent_kinetic_energy=0.01, initial_specific_dissipation_rate=1.0, body_force_density=(0.0, 0.0),
+        characteristic_velocity=1.0)
+
+
 def _sutherland_law():
     from galerkin.property_laws import SutherlandLaw
     return SutherlandLaw, dict(reference_value=1.716e-5, reference_temperature=273.15, sutherland_temperature=110.4,
@@ -3886,6 +3897,7 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.navier_stokes:solve_navier_stokes": _navier_stokes,
                 # 2D RANS Spalart-Allmaras (2026-12-20)
                 "galerkin.rans:solve_rans_spalart_allmaras_2d": _rans_spalart_allmaras,
+                "galerkin.rans_sst:solve_rans_k_omega_sst_2d": _rans_k_omega_sst,
                 # steady 2D FSI (2026-12-22)
                 "galerkin.fsi:solve_st_venant_kirchhoff_2d": _st_venant_kirchhoff,
                 "galerkin.fsi:solve_fsi_steady_2d": _fsi_steady,
