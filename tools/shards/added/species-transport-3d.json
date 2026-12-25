@@ -8,7 +8,8 @@
    "tests/galerkin/test_species_transport3d_gmres.py": 84.9,
    "tests/galerkin/test_species_transport3d_kinetics.py": 9.2,
    "tests/galerkin/test_species_transport3d_manufactured.py": 271.2,
-   "tests/galerkin/test_species_transport3d_peclet.py": 18.0
+   "tests/galerkin/test_species_transport3d_peclet.py": 18.0,
+   "tests/galerkin/test_species_transport3d_time_origin.py": 2.2
   }
  },
  "slow_tests": {
