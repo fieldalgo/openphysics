@@ -9,6 +9,7 @@ from galerkin import Mesh3D, box_mesh
 from galerkin import electric3d
 from galerkin.electric3d import solve_steady_electric_3d
 from galerkin.thermal3d import solve_steady_heat_3d
+from test_electric_floating_conductors3d import loose_conductor
 
 
 def _solve(mesh, conductivity):
@@ -184,6 +185,8 @@ def test_the_current_density_inside_a_good_conductor(ratio, ends, monkeypatch):
     if ratio > 1e20:
         return                                                                              # refused without the correction
     monkeypatch.setattr(electric3d, "_node_currents", lambda *a: 0.)                        # what the check is for
+    assert np.max(np.abs(_solve(mesh, sigma).current_density - [exact, 0., 0.])) <= 1e-12*exact     # the next sees it too
+    monkeypatch.setattr(electric3d, "_CONTRAST", np.inf)
     unchecked = _solve(mesh, sigma)
     assert unchecked.inward_current["x0"] == pytest.approx(exact, rel=1e-9, abs=0)
     assert np.max(np.abs(unchecked.current_density - [exact, 0., 0.])) > 1e-9*exact
@@ -206,17 +209,22 @@ def test_a_thin_good_layer_is_not_refused():
 def test_the_current_density_is_refused_when_it_cannot_be_corrected(monkeypatch):
     mesh, sigma, _ = _three_layers(1e14, "good")
     monkeypatch.setattr(electric3d, "_corrected", lambda *a: None)
+    _solve(mesh, sigma)                                                     # the correction for weak fields does it instead
+    monkeypatch.setattr(electric3d, "_CONTRAST", np.inf)
     with pytest.raises(ValueError, match="net current at the nodes"):
         _solve(mesh, sigma)
 
 
 @pytest.mark.parametrize("ratio", [1e16, 1e300])
-def test_a_nearly_loose_conductor_is_refused(ratio):
-    """A conductor without a terminal in a medium that is far poorer: no factor resolves its potential."""
+def test_a_nearly_loose_conductor(ratio):
+    """A conductor without a terminal in a medium that is far poorer: no factor resolves its potential, and it was refused
+    until 2026-12-25. Its net current does."""
     mesh = box_mesh(1., 1., 1., 6, 6, 6)
     inside = np.all(abs(mesh.nodes[mesh.tets].mean(axis=1) - .5) < 1/6 + 1e-9, axis=1)
-    with pytest.raises(ValueError, match="singular electric system|power balance|free residual"):
-        _solve(mesh, np.where(inside, ratio, 1.))
+    potential, current = loose_conductor(mesh, inside)
+    result = _solve(mesh, np.where(inside, ratio, 1.))
+    assert np.max(np.abs(result.electric_potential - potential)) <= 1e-10
+    assert result.inward_current["x0"] == pytest.approx(current, rel=1e-10, abs=0)
 
 
 @pytest.mark.parametrize("volts", [{"x0": 1e300, "x1": 0.}, {"x0": 0., "x1": 1e300}, {"x0": 1e300, "x1": -1e300}])
