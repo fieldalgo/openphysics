@@ -114,9 +114,8 @@ def test_s5_mechanisms_are_refused_and_joined_blocks_are_not(shared, solver):
     if shared == "face":
         assert np.all(SOLVERS[solver](mesh, prescribed_displacement=held, mode_count=4, **STEEL).frequency > 0)
         return
-    # The static solve before the prestressed modes finds the free part itself and names it.
-    cause = {"structural": CAUSE, "prestressed": "of parts that meet the rest only along a line or at a point"}[solver]
-    with pytest.raises(ValueError, match=cause):
+    # Both solvers find the free part itself before the factorization and name it.
+    with pytest.raises(ValueError, match="of parts that meet the rest only along a line or at a point"):
         SOLVERS[solver](mesh, prescribed_displacement=held, mode_count=4, **STEEL)
 
 
