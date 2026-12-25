@@ -1,0 +1,12 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/simcase/test_studio_cad_heat_order2_amg.py": 10.0
+  }
+ },
+ "cad_worker_files": {
+  "files": [
+   "tests/simcase/test_studio_cad_heat_order2_amg.py"
+  ]
+ }
+}
