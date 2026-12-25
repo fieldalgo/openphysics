@@ -233,6 +233,10 @@ third in a wave, against the smooth body:
 | wrong answers that are silent, all kinds | at most 5 % | 7 of 98: **registered, not met** (68 without this warning) |
 | answers within 1 % on bodies with flat faces that this warning names | at most 5 % | 0 of 42: met |
 
+After this round a small chamfer no longer counts as rounding the whole side beside it: a box of 1 m whose twelve edges are cut by 5 cm had been said to lack 65 % of its volume,
+and is quiet now; cut by 10 cm it is told 3.8 %, about what edges rounded that far would lack. A belt of small turns round a finely divided sphere is no longer taken for one flat face.
+The counts above, taken again with the changed warning on the same bodies, are the same. An independent review counted 5 of 72 wrong answers silent on 125 other bodies.
+
 The silent round ones are cones and frustums with 18 to 20 sides, 6 to 14 % off: they are off by more than their missing volume tells. A cylinder drawn with six sides is silent as well,
 because nothing tells it from a real six-sided bar. Where the drawn polyhedron itself was the body, 28 right answers on spheres had the warning without need: the solver cannot know which
 body is meant. The five silent ones of the first round were bodies of 26 to 64 nodes, 6 to 19 % off; no measure of the mesh that was tried told
