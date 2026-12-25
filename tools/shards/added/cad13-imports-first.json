@@ -5,6 +5,9 @@
   ]
  },
  "durations": {
+  "longest_test": {
+   "tests/simcase/test_studio_cad_imports_first.py": 23.5
+  },
   "seconds": {
    "tests/simcase/test_studio_cad_imports_first.py": 34.0
   }

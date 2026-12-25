@@ -5,6 +5,9 @@
   ]
  },
  "durations": {
+  "longest_test": {
+   "tests/simcase/test_studio_cad_model_cache.py": 21.7
+  },
   "seconds": {
    "tests/simcase/test_studio_cad_model_cache.py": 72.0
   }
