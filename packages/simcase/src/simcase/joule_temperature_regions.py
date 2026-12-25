@@ -227,7 +227,8 @@ def run_region_joule_temperature(doc, verbose=True, *, mesh_limits=None):
         raise ValueError('Joule calculation inputs changed during the solve')
     coupled = nonlinear.coupled
     electric, heat = coupled.electrical, coupled.thermal
-    from . import convection_corner
+    from . import convection_corner, very_hot
+    very_hot.flag(doc, heat.temperature)
     convection_corner.flag(doc, mesh, kwargs, heat.temperature)
     fixed, held = kwargs['prescribed_electric_potential'], kwargs['prescribed_temperature']
     from . import conductivity_resolution, edge_curvature, joule_runaway

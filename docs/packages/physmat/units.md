@@ -326,7 +326,7 @@ the latter also of `mechanics.crack3d`,
 `acoustics.thermoviscous2d`, `W-PERFORATED-PLATE-RANGE` and `W-PERFORATED-PLATE-LEVEL` of `acoustics.thermoviscous2d` and
 `acoustics.pressure3d`, `W-PERFORATED-PLATE-RIM` of `acoustics.pressure3d`,
 `W-RESOLUTION` of `mechanics.phase_field_fracture2d`, `W-PLATE-MESH` of `mechanics.plate2d`, `W-LAYER-SHEAR` and `W-FACE-WRINKLING` of the plate and shell documents with `layers`, `W-MESH-CHANGE` and `W-PEAK-UNBOUNDED` of the documents that take `results.mesh_check`, `W-FSI-SOLID-CELLS` and `W-FSI-FLUID-CELLS` of `fsi.steady2d`, `W-FSI-INTERFACE-POWER` and
-`I-FSI-THIN-SOLID` of `fsi.steady2d` and `fsi.transient2d`, `I-FSI-BALANCED-LOAD` of the first, `W-RICHARDS-PONDING`,
+`I-FSI-THIN-SOLID` of `fsi.steady2d` and `fsi.transient2d`, `I-FSI-BALANCED-LOAD` of the first, `I-VERY-HOT` of the heat documents of solids, `W-RICHARDS-PONDING`,
 `W-RICHARDS-HEAD-NOT-LEVEL` and `I-RICHARDS-SUBSTEPS` of `flow.richards2d`, the eleven misuse, low-Mach, end-time and weak-shock codes of
 `flow.compressible2d` (`E-INFLOW-DIRECTION` to `W-WEAK-SHOCK-LIMITER`), `W-MHD-HARTMANN-LAYER`, `W-MHD-SIDE-LAYER`, `W-MHD-TURBULENT`, `W-MHD-WALL` and `W-MHD-ENGINE` of
 `flow.mhd_duct2d` and `flow.mhd2d`, `W-AXISYMMETRIC-FLUX` of the axisymmetric magnetic kinds, `W-CHARGE-REVERSAL`, `W-METAL-START`, `W-CHARGE-TIME-STEP`, `W-FIELD-RESOLUTION`, `W-QUASISTATIC`, `W-WAVEFORM-SAMPLING` (also of the transient flow documents) and `W-POTENTIAL-JUMP` of the electroquasistatics kinds (`W-FIELD-RESOLUTION` of `em.electrostatics3d` too, with `W-CHARGE-NOT-JUDGED`), among others added with their documents. This module raises 16 of them
