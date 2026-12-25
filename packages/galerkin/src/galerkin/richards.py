@@ -733,16 +733,7 @@ class _Problem:
         self.N, self.M = N, M
         self.soils, self.soil_index = _soils(mesh, soil)
         self.groups = [np.nonzero(self.soil_index == k)[0] for k in range(len(self.soils))]
-        # the near-saturation map of Newton's step (NEAR_SATURATION_SCALE): at each node the smallest n - 1 < 1 of
-        # its soils without air entry, and that soil's h0; None where no node has one
-        power, scale = np.ones(N), np.zeros(N)
-        for s, idx in zip(self.soils, self.groups):
-            if isinstance(s, VanGenuchtenMualem) and s.air_entry_head is None and s.van_genuchten_exponent < 2:
-                nodes = np.unique(self.tris[idx])
-                lower = nodes[s.van_genuchten_exponent - 1.0 < power[nodes]]
-                power[lower] = s.van_genuchten_exponent - 1.0
-                scale[lower] = NEAR_SATURATION_SCALE / s.van_genuchten_alpha
-        self.kink = (power, scale) if np.any(power < 1) else None
+        self.kink = _near_saturation_map(self.soils, self.groups, self.tris, N)
         self.g = gravity
         scalar = pc.Scalar(mesh, 1)
         self.area, grad = scalar.area, scalar.grad                         # (M,), (M, 3, 2)
@@ -1168,6 +1159,20 @@ class _Problem:
             for tag, (potential, runoff, unmet) in parts.items():
                 out[tag] = -(potential - runoff + unmet)
         return out, parts, seep_part
+
+
+def _near_saturation_map(soils, groups, elements, N):
+    """The near-saturation map of Newton's step (NEAR_SATURATION_SCALE): (power, scale), at each node the smallest
+    n - 1 < 1 of its soils' van Genuchten-Mualem laws without air entry and that soil's h0 (power 1 elsewhere); None
+    where no node has one. ``elements`` (M, k) is the node table of the elements, triangles or tetrahedra."""
+    power, scale = np.ones(N), np.zeros(N)
+    for s, idx in zip(soils, groups):
+        if isinstance(s, VanGenuchtenMualem) and s.air_entry_head is None and s.van_genuchten_exponent < 2:
+            nodes = np.unique(elements[idx])
+            lower = nodes[s.van_genuchten_exponent - 1.0 < power[nodes]]
+            power[lower] = s.van_genuchten_exponent - 1.0
+            scale[lower] = NEAR_SATURATION_SCALE / s.van_genuchten_alpha
+    return (power, scale) if np.any(power < 1) else None
 
 
 def _mapped(x, power):
@@ -2130,4 +2135,5 @@ ENGINE_INTERNALS = SimpleNamespace(
     positive=_positive, count=_count, initial_head=_initial_head, refuse_text_all=_refuse_text_all, Stepper=_Stepper,
     Failure=_Failure, air_entry_hint=_air_entry_hint, closed_body_hint=_closed_body_hint,
     outward_flux_hint=_outward_flux_hint, frozen=_frozen, scaled=_scaled,
-    refuse_bodies_without_level=_refuse_bodies_without_level, bodies_hint=_bodies_hint)
+    refuse_bodies_without_level=_refuse_bodies_without_level, bodies_hint=_bodies_hint,
+    near_saturation_map=_near_saturation_map)
