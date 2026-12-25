@@ -2211,8 +2211,10 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {k
         // the Korean is the contract's (section 28.3), as the English is the server's message
         const n = x => Number(x).toLocaleString('en-US'), nk = x => Number(x).toLocaleString('ko-KR');
         const mb = x => n(Math.round(x)), mbk = x => nk(Math.round(x));
-        const pre = typeof p.preconditioner === 'string' && p.preconditioner ? p.preconditioner : null;
-        const its = pre ? [`its iteration (${pre} preconditioner) was not accepted`, `반복 풀이(${pre} 전처리)는 받아들여지지 않았고`]
+        // the preconditioner in the record line's words (workspace-cad-element-order.mjs): AMG, diagonal; another as written
+        const raw = typeof p.preconditioner === 'string' && p.preconditioner ? p.preconditioner : null;
+        const pre = raw === null ? null : ({amg: ['AMG', 'AMG'], diagonal: ['diagonal', '대각']}[raw] ?? [raw, raw]);
+        const its = pre ? [`its iteration (${pre[0]} preconditioner) was not accepted`, `반복 풀이(${pre[1]} 전처리)는 받아들여지지 않았고`]
           : ['its iteration was not accepted', '반복 풀이는 받아들여지지 않았고'];
         const of = Number.isFinite(p.unknowns) ? [` of ${n(p.unknowns)} second-order unknowns`, `2차 미지수 ${nk(p.unknowns)}개의`] : [' of second-order unknowns', '2차'];
         const lim = Number.isFinite(p.limit_mb);
