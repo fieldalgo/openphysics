@@ -57,14 +57,14 @@ def test_a_sound_solid_passes_whatever_its_unit(worker):
     for name in ("box_mm.step", "box_inch.step"):
         text = (DATA / name).read_text(encoding="utf-8")
         found, body = check(cad_replay.replay(imported(name, text)))
-        assert found["warning"] is False and found["ratio"] < 1e-9, found
+        assert found["exceeds"] is False and found["ratio"] < 1e-9, found
         assert found["volume_mm3"] == pytest.approx(body["measure"]["volume"], rel=1e-12)
 
 
 def test_a_face_off_its_edges_is_warned_and_opened_as_it_is(worker):
     """Ratio 2.5: kernel 1015 mm3, display 1000 mm3, bound 6 mm3 (the cube's 600 mm2 times 0.01 mm)."""
     found, body = check(cad_replay.replay(imported("s8_box_face_lift.step", face_lift())))
-    assert found["warning"] is True
+    assert found["exceeds"] is True
     assert found["ratio"] == pytest.approx(2.5, rel=1e-9)
     assert found["volume_mm3"] == pytest.approx(1015.0, rel=1e-12)
     assert found["mesh_volume_mm3"] == pytest.approx(1000.0, rel=1e-12)
@@ -83,3 +83,11 @@ def test_a_solid_that_is_not_closed_is_not_checked(worker):
     if not reply["ok"]:
         pytest.fail(f"the repaired box did not replay: {reply}")
     assert reply["bodies"][0]["import"]["volume_check"] == {"checked": False, "reason": "open"}
+
+
+def test_the_listing_gives_the_same_check_before_the_import(worker):
+    """Studio can warn in its import dialog: each listed solid carries the check the import will give, the same numbers."""
+    text = face_lift()
+    (solid, *_) = cad_replay.step_list("s8_box_face_lift.step", text)["solids"]
+    found, _ = check(cad_replay.replay(imported("s8_box_face_lift.step", text)))
+    assert solid["volume_check"] == found and found["exceeds"] is True
