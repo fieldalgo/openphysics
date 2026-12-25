@@ -12,7 +12,7 @@ Measured on the shipped examples, each on its mesh and on one with cells about 1
 
 | Given | Does not move | Compare instead | Example: what moved |
 |---|---|---|---|
-| loads on a held body | the sum of the reactions | the largest displacement, the strain energy; a stress away from corners | `shell_cross_ply_panel`: displacement 20 % |
+| loads on a held body | the sum of the reactions | the largest displacement, the strain energy; a stress away from corners | `shell_cross_ply_panel`: displacement 3.8 %; on half its cells 20 % |
 | a heat source | the heat leaving, the heat from solid to fluid | the largest temperature | `thermal_regions`: 0.14 % |
 | an inflow velocity | the flow rate at every opening | the pressure drop, the wall shear stress | `flow_channel_post`: shear stress 18 % |
 | a current | the current of the port | the inductance, the resistance, the largest flux density | `em_magnetostatics_busbar_pair`: 2.9 % |

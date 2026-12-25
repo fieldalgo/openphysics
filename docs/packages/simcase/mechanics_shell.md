@@ -257,14 +257,37 @@ Results do not change, `--strict` stops at the warning and `accept` lets it thro
 - **With temperatures:** the estimate is less sure, because the parts of the deflection from the load and from the temperature may cancel. Of 43 laminates with a
   temperature change or gradient that were more than 5 % off it missed 5 (by up to 13 %), it warned about 2 of 3 that were right within 1 %, and the advised
   count left 3 of 40 between 2.0 and 3.1 % off. The registered criteria were not met here. Solve such a plate again on twice the cells.
+- **A shell on a plane has it too**, with its layers, its weight and forces across it, when it is bent more than pulled. Under a point force only the deflection
+  is judged there. Of 40 random ones, half of them layered, all 14 that were more than 10 % off were told and neither
+  of the 2 within 1 %; the advised count came within 1.6 %. One that was 7 % too stiff was told that it was too soft.
 - **Not for curved shells.** Their error comes from the flat facets and from edge layers, which the estimate does not see: of 40 curved shells
-  that were more than 5 % off it missed 27. For those use the check below.
+  that were more than 5 % off it missed 27. For those there is the check below.
+
+### Curved shells: solved again where the cells are long
+
+On a coarse mesh of a thin curved shell the answer can be wrong by tens of per cent, or many times, and look smooth. The cells around the curve
+decide it: flat facets are fine enough while a cell is not longer than about √(R h), R the radius and h the thickness (of layers, that of one material as easy to bend
+beside its stretching). `mechanics.shell3d`, `mechanics.shell_modes3d` and `mechanics.shell_buckling3d` compare every curved shell's cells with that. Where they
+are longer (twice as long along a cylinder's axis), the document is solved once more on a finer grid, of at most 12,000 triangles. `W-SHELL-MESH` is raised when the largest
+displacement, a frequency or the lowest load factor differs by more than 5 %. The message says by how much and to which side, and a `mesh.subdivision_count` to use.
+**A buckling load is usually too high on a coarse mesh, which is the unsafe side.**
+
+- **Results do not change**; they are those of the document's own grid. `--strict` stops at the warning.
+- **Time:** in the samples below the second solve added 2 s or less for half of the isotropic shells and 26 s at most, with three runs at a time. `"results": {"mesh_check": false}` leaves the second solve out; the log and the summary then say
+  that the mesh was not checked. `true` on a static shell asks for the comparison in the next section instead, and only that one is made.
+- **When the finer grid is too large to be solved,** the message comes from the length of the cells alone, from 1.5 √(R h) on, and says so.
+- **How well it does:** on 210 random cylinders and spheres that were not used to choose the rule (static, frequencies and buckling, 60 of them of one to four
+  plies), against four or eight times the cells: 93 of the 94 whose answer was more than 10 % off were told, always to the right side, and 1 of the 56 within 2.5 %.
+- **Registered, not met:** all above 10 % told (the one missed was a frequency 10.4 % too low, whose cells were shorter than the limit); advised counts never more than 10 % off (68 of 74 were
+  within 5 %, two were 11 and 14 % off); at most 5 s or six times the run added in 95 % of the documents (89 % of the isotropic ones, 72 % with layers). An earlier rule
+  missed 1 of 61 and named the wrong side for 3; it was changed after seeing that, and the numbers above are from new documents.
+- **What it does not see:** stresses (they settle later than the displacement, and never under a point force), a wrong finer grid that agrees with the
+  first by chance, and shells below the limit.
 
 ### A second grid: `results.mesh_check`
 
-For a curved shell one mesh cannot tell. On a coarse mesh of a thin curved shell the displacement can be wrong by tens of per cent and look smooth.
 `"results": {"mesh_check": true}` solves the document a second time on another grid and reports how much the displacement
-**changed**. It is off by default; a curved shell that runs without it says so in the summary and the log.
+**changed**. It is off by default.
 The check finds coarse grids in the cases below, but **its 5 % limit is not validated**: the gates registered for it had too few
 cases to be judged.
 
@@ -375,8 +398,8 @@ Natural frequencies and linear buckling are
   [their own types](mechanics_shell_modes.md).
   Ply stresses are not saved; `failure` gives [reserve factors, plies and modes](mechanics_laminate.md).
 - One section for the whole plate or shell.
-- A coarse grid on a thin curved shell can be wrong by tens of per cent without a warning. Run the document again with twice
-  the `subdivision_count` in both directions and compare ([measured errors](../galerkin/shell.md#how-large-the-facet-error-can-be)).
+- A coarse grid on a thin curved shell can be wrong by tens of per cent. `W-SHELL-MESH` tells most of them, by a second solve
+  ([how well](#curved-shells-solved-again-where-the-cells-are-long); [measured errors](../galerkin/shell.md#how-large-the-facet-error-can-be)). It does not judge stresses.
 - By default a plate's grid has all its cell diagonals in one direction ([the plate's grid](#the-plates-grid)), so on a coarse mesh a mirrored load does not give exactly the
   mirrored result. The effect falls with refinement. It is largest in shear: the engine's shear
   [buckling loads](../galerkin/plate_shell_buckling.md#limits) of the two signs differ by 12 to 15 % at 16 × 16
