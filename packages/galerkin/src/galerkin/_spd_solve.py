@@ -164,6 +164,26 @@ def first_solve_limit(cap: int) -> int:
     return max(3 * int(cap) // 5, 1)
 
 
+class Pause:
+    """One question asked of an elastic system's first iteration (``RepeatedSolve(pause=...)``): at iteration ``at``
+    of its first conjugate-gradient run, ``decide(norms, target)`` with the residual norms of iterations 1 to ``at``
+    and the norm that run must reach. True: the iteration stops there and the system is factored (``factor`` is
+    then True); anything else: it goes on from where it is, to the same iterations and bits as without the
+    question. Asked at most once; never where that run converges or stops before ``at``."""
+
+    def __init__(self, at, decide):
+        if isinstance(at, bool) or not isinstance(at, (int, np.integer)) or at < 1:
+            raise ValueError("a pause is at a positive whole number of iterations")
+        if not callable(decide):
+            raise TypeError("a pause's decide is callable")
+        self.at, self.decide, self.asked, self.factor = int(at), decide, False, False
+
+    def asks(self, norms, target):
+        self.asked = True
+        self.factor = self.decide(list(norms), float(target)) is True
+        return self.factor
+
+
 def residual_measure(K, V, f, free) -> float:
     """max |K V - f| on the free rows over max(|K| |V| + |f|) on all rows (the heat solve's gate)."""
     residual = (K @ V - f)[free]
@@ -184,7 +204,7 @@ def enterable(diagonal) -> bool:
     return bool(np.all(np.isfinite(diagonal)) and np.all(diagonal >= DIAGONAL_FLOOR))
 
 
-def pcg(A, diagonal, b, maxiter, apply=None, budget=None):
+def pcg(A, diagonal, b, maxiter, apply=None, budget=None, pause=None):
     """``(x, converged, iterations)``: conjugate gradients with the diagonal as preconditioner, from zero.
 
     ``apply``, when given, is used as the preconditioner instead (``z = apply(r)``).
@@ -192,7 +212,8 @@ def pcg(A, diagonal, b, maxiter, apply=None, budget=None):
     Converged when the recursively updated residual has ``||r||_2 <= CG_RTOL ||b||_2``. Not converged
     when ``maxiter`` is reached, when a number is not finite, or when ``r . z`` or ``p . A p`` is not
     positive (the matrix is then not positive definite to working precision). With ``budget`` (``TimeBudget``),
-    also not converged once ``budget.over()``, checked every ``DEADLINE_CHECK_EVERY`` iterations."""
+    also not converged once ``budget.over()``, checked every ``DEADLINE_CHECK_EVERY`` iterations. With ``pause``
+    (``Pause``), also not converged where its question, asked once at its iteration, answers to factor."""
     x = np.zeros(len(b))
     target = CG_RTOL * float(np.linalg.norm(b))
     r = b.copy()
@@ -202,16 +223,18 @@ def pcg(A, diagonal, b, maxiter, apply=None, budget=None):
         return x, True, 0
     with _parallel.RowSplitMatvec(A) as matvec:
         if budget is None:
-            return _pcg_loop(matvec, diagonal, b, maxiter, apply, x, r, target)
+            return _pcg_loop(matvec, diagonal, b, maxiter, apply, x, r, target, pause=pause)
         budget.begin()
         try:
-            return _pcg_loop(matvec, diagonal, b, maxiter, apply, x, r, target, budget)
+            return _pcg_loop(matvec, diagonal, b, maxiter, apply, x, r, target, budget, pause=pause)
         finally:
             budget.end()
 
 
-def _pcg_loop(matvec, diagonal, b, maxiter, apply, x, r, target, budget=None):
-    """The iterations of ``pcg``; ``matvec(p)`` is ``A @ p`` (row blocks on threads, the same bits)."""
+def _pcg_loop(matvec, diagonal, b, maxiter, apply, x, r, target, budget=None, pause=None):
+    """The iterations of ``pcg``; ``matvec(p)`` is ``A @ p`` (row blocks on threads, the same bits). ``pause``
+    reads the residual norms and changes nothing of the iteration while it goes on."""
+    norms = [] if pause is not None and pause.at <= maxiter else None
     z = r / diagonal if apply is None else apply(r)
     p = z.copy()
     rz = float(r @ z)
@@ -232,6 +255,12 @@ def _pcg_loop(matvec, diagonal, b, maxiter, apply, x, r, target, budget=None):
             return x, True, iteration
         if budget is not None and iteration % DEADLINE_CHECK_EVERY == 0 and budget.over():
             return x, False, iteration
+        if norms is not None:
+            norms.append(norm)
+            if iteration == pause.at:
+                if pause.asks(norms, target):
+                    return x, False, iteration
+                norms = None
         z = r / diagonal if apply is None else apply(r)
         rz_next = float(r @ z)
         p *= rz_next / rz
@@ -281,7 +310,7 @@ def accurate_residual(A, x, b):
 
 
 def _iterate(A, b, correction_limit, counts, preconditioner="diagonal", stop_early=False, cap=None, budget=None,
-             accurate_rounds=0, last=None):
+             accurate_rounds=0, last=None, pause=None):
     """The accepted solution of ``A x = b`` or None; ``counts`` receives what was done. ``cap``: the
     iterations of the call, ``iteration_cap(n)`` when None. ``budget`` (``TimeBudget``): stopped when it is over
     (``counts["stopped"]`` "time"). ``accurate_rounds``: after ``CORRECTION_ROUNDS`` ordinary corrections that did
@@ -313,10 +342,15 @@ def _iterate(A, b, correction_limit, counts, preconditioner="diagonal", stop_ear
         apply, counts["levels"] = preconditioner(matrix_exponent)
     # the default calls keep the exact form of earlier releases (no preconditioner argument)
     if budget is not None:
-        x, converged, used = pcg(A, diagonal, b, first, apply, budget=budget)
+        x, converged, used = pcg(A, diagonal, b, first, apply, budget=budget, pause=pause)
+    elif pause is not None:
+        x, converged, used = pcg(A, diagonal, b, first, apply, pause=pause)
     else:
         x, converged, used = pcg(A, diagonal, b, first) if apply is None else pcg(A, diagonal, b, first, apply)
     counts["iterations"] = used
+    if pause is not None and pause.factor:
+        counts["paused"] = "factor"
+        return None
     if not converged:
         if budget is not None and budget.stopped is not None:
             counts["stopped"] = "time"
@@ -437,9 +471,13 @@ class RepeatedSolve:
     before ``direct()``: a right-hand side whose iteration did not converge within its iterations is solved once more from
     zero with it, by the same rules, and so is every later one (``rescued``). A right-hand side whose iteration converges is
     not touched by it, to the last bit, nor one refused by the correction test or stopped by the time budget. ``iterations`` counts both.
+
+    ``pause`` (``Pause``) is asked once, in the first right-hand side's first run, before ``rescue``: answered to factor,
+    that right-hand side and every later one are solved by ``direct()`` (``last["paused"]``); otherwise nothing changes.
     """
 
-    def __init__(self, matrix, direct, *, correction_limit, preconditioner=None, stop_early=False, cap=None, rescue=None):
+    def __init__(self, matrix, direct, *, correction_limit, preconditioner=None, stop_early=False, cap=None, rescue=None,
+                 pause=None):
         # a solve built inside deadline: one time budget for all its right-hand sides
         at = getattr(_deadline, "at", None)
         self.time_budget = None if at is None else TimeBudget(at)
@@ -451,6 +489,7 @@ class RepeatedSolve:
         self.unknowns = self.matrix.shape[0]
         self.cap = cap
         self._kept_rescue = None
+        self.pause = pause
         self._set_budget()
         self.correction_limit = correction_limit
         self.stop_early = stop_early
@@ -551,8 +590,12 @@ class RepeatedSolve:
                                                                                     accurate_rounds=ACCURATE_ROUNDS)
             if self.time_budget is not None:
                 extra["budget"] = self.time_budget
+            if self.pause is not None and not self.iterations and not self.rescued:
+                extra["pause"] = self.pause
             x = _iterate(self.matrix, b, self.correction_limit, self.last, *options, **extra)
             self.iterations += self.last.get("iterations", 0)
+            if self.last.get("paused"):
+                return self.use_direct().solve(b)
             if x is not None and residual_measure(self.matrix, x, b, np.arange(self.unknowns)) <= RESIDUAL_LIMIT:
                 self.iterated += 1
                 return x

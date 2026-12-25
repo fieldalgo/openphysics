@@ -127,6 +127,15 @@ def preconditioner_option(value):
     return value
 
 
+def pause_option(value):
+    """``_spd_solve.Pause`` of ``first_pause`` ``(iterations, decide)``, or None; ValueError or TypeError otherwise."""
+    if value is None:
+        return None
+    if not (isinstance(value, tuple) and len(value) == 2):
+        raise TypeError("first_pause is (iterations, decide)")
+    return _spd_solve.Pause(*value)
+
+
 def _amg_builder(mesh, reduced, held, groups):
     """``build(matrix_exponent)`` for ``RepeatedSolve``: the elastic AMG hierarchy (``_amg.elastic_preconditioner``)
     of the reduced operator scaled by 2^-matrix_exponent, with a point of each node group (its first node). On a
@@ -828,11 +837,12 @@ class ElasticEquilibrium:
     def __init__(self, mesh, *, youngs_modulus=None, poisson_ratio=None, elasticity_tensor=None,
                  prescribed_displacement, body_force_density=None, traction=None, bonded_interfaces=None,
                  interface_normal_stiffness=None, interface_tangential_stiffness=None, preconditioner="diagonal",
-                 direct_fallback=True, correction=False):
+                 direct_fallback=True, correction=False, first_pause=None):
         refuse_mechanical_text(youngs_modulus, poisson_ratio, prescribed_displacement, body_force_density, traction)
         if not isinstance(correction, bool):
             raise TypeError("correction must be True or False")
         self.preconditioner = preconditioner_option(preconditioner)
+        self.pause = pause_option(first_pause)
         self.mesh = mesh
         self.direct_fallback = direct_fallback_option(direct_fallback)
         _anisotropic3d.require_one_material(youngs_modulus, poisson_ratio, elasticity_tensor)
@@ -928,6 +938,9 @@ class ElasticEquilibrium:
         # built once per operator); which systems are iterated, and everything that decides, is the same.
         # "diagonal_then_amg" iterates with the diagonal and, only where that does not converge, once more with AMG
         # before the factorization: what the diagonal solves keeps its bits.
+        # first_pause (iterations, decide) asks decide once, at that iteration of the first right-hand side's first
+        # run, whether to factor there (_spd_solve.Pause); answered otherwise, or never asked, nothing changes. It is
+        # not asked with direct_fallback=False, whose iteration may not be factored.
         #
         # direct_fallback=False (above the threshold only; at or below it the argument changes nothing): the
         # iteration alone solves, whatever the reach, and nothing is ever factored. A right-hand side the
@@ -944,14 +957,16 @@ class ElasticEquilibrium:
                 build = _amg_builder(mesh, reduced, held, None if bonds is None else groups)
                 self.factor = _spd_solve.RepeatedSolve(operator, direct, correction_limit=CORRECTION_LIMIT,
                                                        preconditioner=build, stop_early=not no_fallback,
-                                                       cap=_spd_solve.amg_iteration_cap(unknowns))
+                                                       cap=_spd_solve.amg_iteration_cap(unknowns),
+                                                       pause=None if no_fallback else getattr(self, "pause", None))
             else:
                 rescue = {}
                 if getattr(self, "preconditioner", "diagonal") == "diagonal_then_amg":
                     rescue["rescue"] = (_amg_builder(mesh, reduced, held, None if bonds is None else groups),
                                         _spd_solve.amg_iteration_cap(unknowns))
                 self.factor = _spd_solve.RepeatedSolve(operator, direct, correction_limit=CORRECTION_LIMIT,
-                                                       stop_early=not no_fallback, **rescue)
+                                                       stop_early=not no_fallback,
+                                                       pause=None if no_fallback else getattr(self, "pause", None), **rescue)
         elif no_fallback:
             raise ValueError(_NO_FALLBACK.format(unknowns=unknowns, why="this system cannot be given to the "
                                                  "iteration (a spring interface, or parts joined by less than a face)"))

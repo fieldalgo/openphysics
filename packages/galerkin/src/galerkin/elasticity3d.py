@@ -190,7 +190,7 @@ def _refuse_live_inputs(**inputs):
 def solve_elasticity_3d(mesh, *, youngs_modulus=None, poisson_ratio=None, elasticity_tensor=None,
                         prescribed_displacement, body_force_density=None, traction=None, bonded_interfaces=None,
                         interface_normal_stiffness=None, interface_tangential_stiffness=None,
-                        preconditioner="diagonal", direct_fallback=True, correction=False):
+                        preconditioner="diagonal", direct_fallback=True, correction=False, first_pause=None):
     """Solve static 3D elasticity on a Mesh3D or a straight-sided QuadraticMesh3D in metres.
 
     Give E in Pa and Poisson ratio in (-1, 0.5), as scalars or mappings from
@@ -238,12 +238,21 @@ def solve_elasticity_3d(mesh, *, youngs_modulus=None, poisson_ratio=None, elasti
     converge within its cap, once more with AMG before the direct solve: a system the diagonal solves keeps
     its bits. It needs PyAMG as "amg" does.
 
+    first_pause=(iterations, decide), on a Mesh3D, asks ``decide(norms, target)`` once, at that iteration of the
+    first conjugate-gradient run of a system that is iterated, with the residual norms of its iterations so far and
+    the norm the run must reach: True factors the system there (as a run that does not converge would be), anything
+    else lets the iteration go on from where it is, to the same iterations and bits as without it. It is never asked
+    where the system is factored at once, where that run ends before the iteration, or with direct_fallback=False.
+
     correction=True corrects the solution of four-node tetrahedra once against the residual of its element
     stresses, taken in twice the working precision, with the same factorization or iteration: the second solve
     bonded solids always take and ten-node elements take unless the imbalance is already negligible. Its result differs from the uncorrected one at rounding level; on a
     stiff, nearly incompressible solid the residual left falls from about 1e-8 of the load to rounding.
     """
     _elasticity3d.preconditioner_option(preconditioner)
+    _elasticity3d.pause_option(first_pause)
+    if first_pause is not None and not isinstance(mesh, Mesh3D):
+        raise ValueError("first_pause is for a Mesh3D (four-node tetrahedra)")
     refuse_text("elasticity_tensor", elasticity_tensor)
     if elasticity_tensor is not None:
         _refuse_live_inputs(elasticity_tensor=elasticity_tensor, prescribed_displacement=prescribed_displacement,
@@ -255,7 +264,7 @@ def solve_elasticity_3d(mesh, *, youngs_modulus=None, poisson_ratio=None, elasti
         # the live entry's NumPy solve keeps the caller's preconditioner and direct_fallback
         solve = lambda mesh, **inputs: solve_elasticity_3d(mesh, preconditioner=preconditioner,
                                                            direct_fallback=direct_fallback, correction=correction,
-                                                           **inputs)
+                                                           first_pause=first_pause, **inputs)
         return _solve_live(mesh, solve=solve, youngs_modulus=youngs_modulus,
                            poisson_ratio=poisson_ratio, prescribed_displacement=prescribed_displacement,
                            body_force_density=body_force_density, traction=traction)
@@ -264,5 +273,6 @@ def solve_elasticity_3d(mesh, *, youngs_modulus=None, poisson_ratio=None, elasti
         prescribed_displacement=prescribed_displacement, body_force_density=body_force_density,
         traction=traction, bonded_interfaces=bonded_interfaces, interface_normal_stiffness=interface_normal_stiffness,
         interface_tangential_stiffness=interface_tangential_stiffness, preconditioner=preconditioner,
-        direct_fallback=direct_fallback, correction=correction)
+        direct_fallback=direct_fallback, correction=correction, **({} if first_pause is None else
+                                                                   {"first_pause": first_pause}))
     return Elasticity3DResult(**system.fields())
