@@ -19,8 +19,8 @@
 //  S10 an edited current keeps its unit, runs, and Undo restores it; a value without a unit is refused beside its field;
 //  S11 on the Korean page no English word is left in the settings pane, the tree's rows of the device, the colour bar and
 //      the notice, but the names of the document and of result files; the language can be switched on an open run.
-//  S12 (added after the page was written) a run whose number comes after another document was opened is cancelled and does
-//      not reach that document; after 16 minutes a run is still followed and Cancel is there.
+//  S12 (added after the page was written) another document waits for the run that is going, also before the server has named
+//      the run, and the page says so; the run comes in; after 16 minutes a run is still followed and Cancel is there.
 // It writes report.json and screenshots to out-dir and exits non-zero if a check fails.
 import {createRequire} from 'node:module';
 import {execFileSync} from 'node:child_process';
@@ -244,17 +244,18 @@ for (const [name, document] of Object.entries(text)) {
   await page.route('**/api/model3d/run', async route => { const reply = await route.fetch(); await named; await route.fulfill({response: reply}); }, {times: 1});
   page.on('request', r => { if (/\/runs\/[^/]+\/cancel$/.test(r.url())) cancelled.push(r.url()); });
   await page.waitForSelector('#m3-run:not([disabled])', {timeout: 30000}); await page.click('#m3-run'); await page.waitForTimeout(500);
-  await open(page, 'pulse', text.pulse_cooling);
-  await page.click('#leave-go', {timeout: 2000}).catch(() => {});
-  await page.waitForSelector('[data-m3-node="te:inward_current:z0"]', {timeout: 15000}); name(); await page.waitForTimeout(4000);
-  const reached = await page.locator('[data-m3-node^="run:"], .m3-run-job').count();
-  record('S12 a late run', reached === 0 && cancelled.length >= 1, {reached, cancelled: cancelled.length});
+  // a run that is going holds the page, also before the server has named it: another document waits, and the run comes in
+  await open(page, 'pulse', text.pulse_cooling); await page.waitForTimeout(1500);
+  const said = (await page.textContent('#file-status')).trim(), pulse = '[data-m3-node="te:inward_current:z0"]', stayed = await page.locator(pulse).count() === 0;
+  name(); await page.waitForSelector('[data-m3-node="run:1"]', {timeout: 60000});
+  const reached = await page.locator(pulse).count();
+  record('S12 a late run', said === 'Wait for the 3D run to finish, or cancel it.' && stayed && reached === 0 && !cancelled.length, {said, stayed, reached, cancelled: cancelled.length});
+  await open(page, 'pulse', text.pulse_cooling); await page.click('#leave-go'); await page.waitForSelector(pulse, {timeout: 15000});
   // the clock moved on by 16 minutes during a run that goes on
   await page.route('**/api/model3d/runs/*', async route => { const reply = await route.fetch(), body = await reply.json(); await route.fulfill({response: reply, json: {...body, status: 'running', step: 'solve'}}); });
-  let cancel = 0;
-  if (!reached) { await page.waitForSelector('#m3-run:not([disabled])', {timeout: 30000}); await page.click('#m3-run'); await page.waitForSelector('#m3-run-cancel');
+  await page.waitForSelector('#m3-run:not([disabled])', {timeout: 30000}); await page.click('#m3-run'); await page.waitForSelector('#m3-run-cancel');
   await page.evaluate(() => { const now = Date.now; Date.now = () => now() + 16 * 60 * 1000; }); await page.waitForTimeout(1500);
-  cancel = await page.locator('#m3-run-cancel').count(); }
+  const cancel = await page.locator('#m3-run-cancel').count();
   record('S12 a long run', cancel === 1 && !errors.length, {cancel, errors});
   await page.close();
 }
