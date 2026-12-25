@@ -148,6 +148,19 @@ def plastic_law():
                            hardening=xp.LinearHardening(isotropic_hardening_modulus=PLASTIC["hardening"]))
 
 
+def felt_ratio(mesh, u):
+    """The volume ratio a J2 body with nodal volumes feels in each element (one region): the mean over its corners of
+    the nodal ratios sum(V0 J)/sum(V0) of the elements around each node."""
+    from galerkin import _elasticity3d
+    _, volumes = _elasticity3d.element_geometry(mesh)
+    j = volume_ratio(mesh, u)
+    num, den = np.zeros(mesh.num_nodes), np.zeros(mesh.num_nodes)
+    for a in range(4):
+        np.add.at(num, mesh.tets[:, a], volumes*j/4)
+        np.add.at(den, mesh.tets[:, a], volumes/4)
+    return (num/den)[mesh.tets].mean(axis=1)
+
+
 def volume_ratio(mesh, u):
     from galerkin import _elasticity3d
     g, _ = _elasticity3d.element_geometry(mesh)
