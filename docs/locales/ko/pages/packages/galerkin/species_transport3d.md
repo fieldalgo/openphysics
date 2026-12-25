@@ -54,6 +54,17 @@ from galerkin import species_transport3d as st3
 - **거부와 경고:** 정상 준위 규칙, 정상 풀이 뒤의 닫힘 검사(`STEADY_CLOSURE_LIMIT`; 척도의 하한은 D c l, l은 부피의
   세제곱근), NaN 규칙, `CellPecletWarning`, `InflowWithoutInletValueWarning`, `MissingInitialConcentrationWarning`은 2D
   엔진의 것입니다.
+- **2D 엔진의 보완**(2026-12-25부터; 그 전에는 3D 엔진이 이것 없이 돌아 아무 말 없이 틀릴 수 있었습니다. 검증의 R1~R3
+  참조):
+  - 원천이나 반응이 공급하는 정상 화학종은 잘 섞인 준위에서 시작하고, 뚜렷이 음인 정상 근은 회분 조성에서 다시 풉니다;
+  - 풀린 농도가 그 화학종의 가장 큰 |c|의 `NEGATIVE_CONCENTRATION_TOLERANCE`(1e-3)보다 아래이면
+    `NegativeConcentrationWarning`으로 그 점, 셀 Péclet 수, 그럴듯한 원인을 알립니다;
+  - 적응 스텝은 출력 구간의 `MAX_STEP_SHARE`(1/8) 또는 `time_step_limit` 이하이고, 어떤 스텝도 `breakpoint_times`의
+    시각을 건너지 않습니다;
+  - 시간 자료(원천과 플럭스의 콜백, 속도 콜백)를 후보 스텝마다 부피 규칙의 점과 면 규칙의 점에서 표본합니다. 그것을
+    풀지 못하는 스텝은 스텝 하한까지 반으로 줄이고, 하한에서는 `LoadResolutionWarning`이 알립니다;
+  - 계산의 수지가 처음 시각에 지정 절점이 받아들이는 양을 셉니다(`first_instant_inflow`; 절점의 몫은 그 절점을 꼭짓점으로
+    갖는 사면체마다 부피의 4분의 1).
 
 ## API
 
@@ -61,15 +72,17 @@ from galerkin import species_transport3d as st3
 solve_species_transport_3d(mesh, *, species, reactions=(), advection_velocity=None, temperature=None,
     prescribed_concentration=None, inward_species_flux=None, mass_transfer=None, surface_reactions=None,
     species_source_density=None, initial_concentration=None, time=None, time_stepping="adaptive",
-    relative_tolerance=None, concentration_tolerance=None, stabilization="none", linear_solver="auto")
+    relative_tolerance=None, concentration_tolerance=None, stabilization="none", linear_solver="auto",
+    time_step_limit=None, breakpoint_times=None)
 ```
 
 - 레코드는 `galerkin.species_transport`의 것입니다(`DilutedSpecies`, `MassActionReaction`, `ArrheniusRateConstant`,
   `MassTransfer`). 경계 입력은 `{면 태그: {화학종: 값}}`, `surface_reactions`는 `{면 태그: [MassActionReaction]}`이고,
   플럭스와 원천의 콜백은 점 `(..., 3)`과 시간으로 `(points, time)`을 받습니다.
 - `time=None`이면 `SpeciesTransport3DResult`(2D `SpeciesTransportResult`의 필드와 `linear_solver`), `time` 수열이면
-  `TransientSpeciesTransport3DResult`(`time`, `states`, `step_sizes`, `accepted_steps`, `rejected_steps`, 전체 계산의
-  `balance`)를 줍니다.
+  `TransientSpeciesTransport3DResult`(`time`, `states`, `step_sizes`, `accepted_steps`, `rejected_steps`,
+  `probe_cut_steps`, `time_step_limit`, `first_instant_inflow`가 있는 전체 계산의 `balance`)를 줍니다.
+  `time_step_limit`(s)와 `breakpoint_times`(s)는 2D 엔진의 것입니다.
 - `MAX_DIRECT_UNKNOWNS`는 풀이를 시작할 때 읽으며, `MAX_ESTIMATED_MEMORY`(8 GB; 한계 참조)도 그렇습니다.
 - `InflowFluxPecletWarning`은 사면체의 셀 Péclet 수가 `INFLOW_FLUX_PECLET_LIMIT`(1)를 넘는, 입구 값 없는 유입면을
   이름으로 댑니다. 이유와 측정은 검증(S3c)에 있습니다.
@@ -113,6 +126,27 @@ S3d, S3a, S3b, S3c 실행의 S4, S4의 표면 반응 경우, n = 8의 S4c, S7b�
 | S8 | 균일한 `Stokes3DResult`와 `NavierStokes3DResult`(x0에서 u, 다른 면은 응력 없음); 다른 메시의 유동 | 상수 속도와 1e-12까지 같은 결과; 거부 | 둘 다 5.9e-15(없음), 6.5e-15(SUPG); 발산 항 8e-18 mol/s; 거부: 충족 |
 | S9 | 이름으로 거부와 경고 | 2D와 같이 각각 거부 또는 경고 | 충족 |
 
+3D의 2D 엔진 보완(R1~R5)은 독립 검토가 3D 엔진이 아무 말 없이 틀린다는 것을 찾은 뒤, 그 코드보다 먼저 2026-12-25에
+등록했습니다. 각 기준은 먼저 바꾸기 전의 코드에서 대조로 돌렸습니다(`tests/galerkin/test_species_transport3d_refinements.py`).
+
+| Id | 사례 | 기준 | 전 | 측정 |
+|---|---|---|---|---|
+| R1 | box_mesh(1, 0.1, 0.1, 40, 1, 1)의 정상 A + B → 2B, D 0.1, u = (1, 0, 0), x0에서 A 1, B 0.001, k = 10 | 음이 아닌 근, 경고 없음; x를 따른 A와 B가 2D 40 × 1 선과 1e-2 안; 출구가 20 s까지의 시간 계산(0.00997, 0.99103)과 1e-2 안 | B가 −0.254까지, A 출구 1.255, 경고 없음 | B ≥ 0.001, 분포 차 5e-5, 출구 A 0.00997, B 0.99103: 충족 |
+| R1 | 같은 것, k = 20과 50 | 갈래를 기록; 경고가 없는 곳에서 분포가 1e-2 안 | B가 −0.039와 −0.139까지, 경고 없음 | 경고 없음; 분포 차 1.2e-4와 1.7e-4: 충족 |
+| R2 | 닫힌 단위 정육면체 2 × 2 × 2, D 1, 출력 0과 10 s: 5~5.4 s의 원천 1; 매초 0.3 s 켜지는 원천; x0을 지나는 플럭스 펄스; `breakpoint_times`가 있는 펄스 | 0.4를 1e-3 안; 3을 1e-2 안; 0.4를 1e-3 안; 0.4를 1e-6 안 | 0; 0.900; 0; 그런 인수 없음 | 0.39999999913; 2.99999995; 0.39999999999; 0.4를 4e-16 안: 충족 |
+| R2 | 바뀌는 원천과 플럭스: 경고 | 2D 엔진과 같은 경고 | 3D는 없음; 2D: `LoadResolutionWarning` | 3D는 없음; 2D는 여전히 경고: **등록, 미충족** |
+| R2 | 1 × 0.1 × 0.1 채널(20 × 1 × 1), x0에서 1, D 0.01, SUPG, 매초 0.02 s 동안 u = 10 m/s, [0, 5] | 평균이 2D 엔진과 1e-3 안 | 0.902에 대해 0.632 | 0.90183에 대해 0.90209, 2.9e-4: 충족 |
+| R3 | 길이 0.1, 10칸, x0에서 1, D 0.01, 0.01 s: 단위 단면당 계산의 유입 | 2D(0.012365, 그중 처음 순간 0.005)와 1e-3 안 | 0.007353 | 0.012353, 처음 순간 0.005: 충족 |
+| R3 | 절점의 몫; 흔든 4 × 4 × 4 격자 | 몫의 합이 부피, 처음 순간 유입이 지정 값 곱하기 지정 절점의 몫, 1e-12까지 | 몫 없음 | 충족 |
+| R4 | 2^30 s에서, 그리고 2^-20 s 단위로 한 감쇠(사후, 따로 커밋) | 0에서 시작한 계산과 1e-12까지, 같은 스텝 | 8.3e-7 차이; `UnboundLocalError` | 충족 |
+| R5 | 모든 기준 S1~S9를 다시; 스텝이 몫 아래에 머무는 계산 | 각각 등록된 문턱에서, 움직인 값은 보고; 그 계산은 몫을 풀어도 비트까지 같음 | — | 모두 통과; 67개 시험 중 56개가 전과 같은 값을 기록하고 11개는 반올림 수준에서 움직임(닫힘 1e-17~3e-9, 예: S5의 화학종 닫힘 6.9e-14 → 1.3e-13, 스텝 191 대신 192; S3a, S3b, S3c의 차수와 오차는 그대로); 비트 비교 계산: 충족 |
+
+S9의 과도 NaN 원천은 이제 2D처럼 시간 자료 탐침이 Newton보다 먼저 그 원천과 시각을 이름으로 대며 거부합니다
+(`ValueError`). 비용은 단언하지 않고 보고합니다(공유 기계에서 옛 코드와 새 코드를 나란히 돌림): 탐침이 표본하는 콜백
+자료가 있는 계산이 더 걸립니다. S3b는 320 → 449 s와 316 → 482 s, S3b 계산의 S4는 335 → 508 s와 351 → 504 s, S3c의 S4는
+84 → 118 s. 8 × 8 × 8 상자의 매끄러운 원천 콜백은 같은 99 스텝에서 936번 대신 2080번 불립니다(12.8 s에 대해 12.9 s).
+콜백 자료가 없는 계산은 탐침 호출이 없습니다.
+
 주입은 각각 지정된 기준에 대해 한 번씩 돌렸습니다.
 
 | 주입 | 기준 | 결과 |
@@ -147,6 +181,14 @@ S3d, S3a, S3b, S3c 실행의 S4, S4의 표면 반응 경우, n = 8의 S4c, S7b�
   (`test_species_transport3d_time_origin.py`). 0에서 시작해 1 s 이상 가는 실행은 그대로입니다.
 
 ### 충족하지 못한 기준의 원인
+
+**R2, 바뀌는 원천과 플럭스의 경고.** 2D 엔진이 매초 0.3 s 켜지는 원천에 `LoadResolutionWarning`을 내는 것은 그 스텝 하나가
+전환점에서 스텝 하한까지 잘리기 때문이지(t = 3.3 s부터), 결과가 더 나빠서가 아닙니다: 2D 3.0000008, 3D 2.99999995, 플럭스는
+0.40000003과 0.39999999999. 3D 계산은 380 대신 377개의 스텝을 받아들이고, 그중 어느 것도 전환점에서 하한에 닿지
+않습니다. 스텝이 전환점에서 하한에 닿는지는 스텝이 어디에 떨어지는지에 달려 있으므로, 그 경고는 자료의 성질이 아닙니다.
+다음 조치: 엔진에는 없음. 스텝 위치에 달려 있지 않은 경고를 등록한다면 두 엔진 모두의 일입니다. 영향: 스텝이 푼 바뀌는
+자료가 한 엔진에서는 경고되고 다른 엔진에서는 경고되지 않으며, 어느 결과도 틀리지 않습니다.
+
 
 **S3a, 쌍 (4, 8).** (8, 16)에서는 모든 조항이 성립합니다(L2 1.93–2.07, H1 0.97–0.99). (4, 8)의 차수는 점근 영역
 전입니다. n = 4 수준은 B의 영역 경계와 C의 파동을 가로질러 셀 네 개뿐이고, 차수는 (2, 4)에서 (4, 8), (8, 16)으로 가며
