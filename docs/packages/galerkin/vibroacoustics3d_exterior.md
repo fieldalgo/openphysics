@@ -110,6 +110,8 @@ loaded by a pressure or a plane wave, against elements a third as long. Wrong me
 | answers within 1 % that the new warning names | at most 10 % | 2 of 20: met |
 | time of a run, one solid, over that without the check, median | at most 3 times | 2.4, at most 3.5: met |
 
+Of the 75 answers that are 1 to 5 % off, 28 have the warning as well, and `--strict` ends with 3 on them.
+
 ## Validation
 
 The criteria were registered before the code. The reference is the series of an elastic sphere or spherical shell in a
