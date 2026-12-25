@@ -113,7 +113,20 @@ export const CURVED_PEAK={en:'For a peak stress in a fillet, set Curve tolerance
  ko:'필렛의 최대 응력은 곡선 허용오차 (mm, 선택)를 필렛 반지름의 0.012배 이하로 넣어 읽으세요. 반지름 1 mm이면 0.012 mm입니다. 그러면 90도가 6조각 이상으로 나뉩니다. 작은 필렛이 많은 부품에서는 모델 전체에 이 허용오차를 주면 거부될 수 있습니다(요소가 너무 많거나, 그렇게 잘게 나눌 수 없는 면이 있음). 그때는 관심 영역만 남긴 모델에 쓰거나, 더 적은 조각을 받아들이세요. 시험 부품 하나(필렛 1~10 mm의 계단형 막대)에서 잰 값으로, 그 필렛에서 절점 값은 6조각 이상이면 정밀한 기준 해와 2 % 안이었고, 2조각이면 2~31 % 낮았습니다.'};
 /** What the structural results say of their stresses, {en, ko}; `nodal`: the record lists the value read at the nodes too
  * (curved edges). A second-order run with straight edges was not measured, so it is told no figure. */
+/** Batch 14: what the results of a "nodal_average" record say of their stresses: the colours are read at the nodes. */
+export const NODAL_AVERAGE={en:'The colours are the stress read at the nodes: at each vertex, the average of the stress of its own body\'s elements there, so two bodies are never averaged together. The colour bar ends at the largest and smallest values read at the nodes in the table. The element mean beside them is each tetrahedron\'s average.',
+ ko:'색은 절점에서 읽은 응력입니다. 각 꼭짓점에서 그 바디의 요소들의 응력을 평균한 값이라 두 바디가 함께 평균되지 않습니다. 색 막대는 표에서 절점에서 읽은 최댓값과 최솟값에서 끝납니다. 옆의 요소 평균은 사면체마다의 평균입니다.'};
+
+/** Whether a structural record's stresses are read at the nodes (batch 14): its surface says "nodal_average", or, without
+ * its maps, its bodies list the principal stresses read there. */
+export function readsAtNodes(record){
+ if(record?.surface?.stress_reading==='nodal_average')return true;
+ const v=record?.values?.structure??record?.values;
+ return Object.values(v?.bodies??{}).some(b=>Number.isFinite(b?.min_principal_nodal_pa));
+}
+
 export function stressReadingText(record,nodal){
+ if(readsAtNodes(record)){const peak=record?.mesh?.moved?CURVED_PEAK:null;return peak?{en:`${NODAL_AVERAGE.en} ${peak.en}`,ko:`${NODAL_AVERAGE.ko} ${peak.ko}`}:NODAL_AVERAGE;}
  const [means,peak]=nodal?[NODAL_MEANS,CURVED_PEAK]:[ELEMENT_MEANS,record?.mesh?.element_order===2?null:FIRST_ORDER_PEAK];
  return peak?{en:`${means.en} ${peak.en}`,ko:`${means.ko} ${peak.ko}`}:means;
 }
