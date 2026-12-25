@@ -178,7 +178,9 @@ def writers():
 
 
 # the other writers, with what they write
-NAMELESS = {"studio/modes3d_runs.py": "mode numbers and fixed headers"}
+NAMELESS = {"studio/modes3d_runs.py": "mode numbers and fixed headers",
+            "studio/prestressed_modes3d_runs.py": "mode numbers and fixed headers",
+            "studio/rotating3d_runs.py": "numbers, true or false, forward or backward, and fixed headers"}
 
 
 # CSV text written by hand, not with csv.writer, and what its cells hold (fit amendment 6c, R2)
