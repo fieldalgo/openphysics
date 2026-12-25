@@ -57,6 +57,7 @@ A callable is read by its positional signature, which must be unambiguous: the f
 | `initial_prescribed_mismatch` | the largest difference (K) between the initial field given and the prescribed values at `time[0]` |
 | `accepted_steps`, `rejected_steps`, `factorization_count` | step counts and sparse LU factorizations made |
 | `probe_cut_steps` | the adaptive steps the time-data probe cut (also counted in `rejected_steps`) |
+| `peclet_number` | each triangle's cell Peclet number ρc \|u\| h / (2k), defined as in the steady engine, the largest over the output times |
 | `time_step_limit` | the bound of the steps in each output interval, s (a fixed run without `time_step_limit`: the interval) |
 
 Four warnings flag likely mistakes:

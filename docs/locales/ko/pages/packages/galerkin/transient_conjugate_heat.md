@@ -55,6 +55,7 @@ from galerkin.transient_conjugate_heat import solve_transient_conjugate_heat
 | `initial_prescribed_mismatch` | 주어진 초기 장과 `time[0]`의 지정 값 사이의 가장 큰 차이(K) |
 | `accepted_steps`, `rejected_steps`, `factorization_count` | 단계 수와 희소 LU 분해 횟수 |
 | `probe_cut_steps` | 시간 자료 탐침이 자른 적응 단계 수(`rejected_steps`에도 들어감) |
+| `peclet_number` | 삼각형마다 셀 페클레 수 ρc \|u\| h / (2k). 정상 엔진과 같이 정의하며, 출력 시각 가운데 가장 큰 값 |
 | `time_step_limit` | 출력 구간마다 단계의 상한, s(`time_step_limit` 없는 고정 실행: 그 구간) |
 
 경고 네 가지가 실수일 가능성을 알립니다.

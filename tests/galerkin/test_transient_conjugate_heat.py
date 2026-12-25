@@ -382,6 +382,14 @@ def test_g2_long_time_equals_the_steady_engine_for_the_chip(order):
     assert_closes(result, order)
 
 
+def test_the_cell_peclet_number_is_the_steady_engines():
+    """peclet_number is the steady engine's, bit for bit, for the chip's flow (a solid at rest beside it)."""
+    steady, result = chip(2)
+    assert result.peclet_number.shape == (len(cases.chip_mesh(0).triangles),)
+    assert np.max(result.peclet_number) > 1 and np.array_equal(result.peclet_number, steady.peclet_number)
+    assert result.UNITS["peclet_number"] == "1"
+
+
 @pytest.mark.parametrize("order, ny, U_m", [(1, 8, None), (2, 4, None), (1, 4, 2.0)])
 def test_g2_long_time_equals_the_steady_engine(order, ny, U_m):
     """Resolved plates (P1, P2), and G2c: a coarse mesh at a cell Peclet number above 10 with SUPG, where the
