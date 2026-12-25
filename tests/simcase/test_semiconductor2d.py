@@ -917,17 +917,17 @@ def test_strict_stops_on_the_avalanche_warnings_unless_they_are_accepted(tmp_pat
 
 
 
-def transistor_document(gate="1 V"):
+def transistor_document(gate="1 V", cell="2.5e-09 m"):
     """Amendment 3, M5: the n-MOS of M1 (1 um channel, 5 nm oxide, body 1e23, n+ 1e25 source and drain 0.15 um deep,
-    gate -0.4 V from midgap, 50 mV drain) on the document's tensor grid: 2.5 nm cells across the oxide's full width
-    (a rect's size sets its columns), 2.5 nm in the 20 nm of silicon under the channel, 50 nm below."""
+    gate -0.4 V from midgap, 50 mV drain) on the document's tensor grid: ``cell`` (2.5 nm as registered) across the
+    oxide's full width (a rect's size sets its columns) and in the 20 nm of silicon under the channel, 50 nm below."""
     si = material(electron_lifetime="1e-07 s", hole_lifetime="1e-07 s", **CHYNOWETH)
     um = 1e-6
     features = [
         {"name": "oxide", "type": "rect", "x": 0, "y": 0, "w": 1.6 * um, "h": 5e-9, "material": "sio2",
-         "element_size": "2.5e-09 m"},
+         "element_size": cell},
         {"name": "surface", "type": "rect", "x": 0.3 * um, "y": -2e-8, "w": 1.0 * um, "h": 2e-8, "material": "si",
-         "element_size": "2.5e-09 m"},
+         "element_size": cell},
         {"name": "source_n", "type": "rect", "x": 0, "y": -0.15 * um, "w": 0.3 * um, "h": 0.15 * um, "material": "si",
          "element_size": "2.5e-08 m"},
         {"name": "drain_n", "type": "rect", "x": 1.3 * um, "y": -0.15 * um, "w": 0.3 * um, "h": 0.15 * um,
@@ -950,12 +950,11 @@ def transistor_document(gate="1 V"):
                     {"si": si, "sio2": {"relative_permittivity": 3.9}}, physics, "5e-08 m", tags=tags)
 
 
-@pytest.mark.slow
-def test_m5_a_transistor_with_impact_ionisation_equals_the_api_by_sha256():
+def m5_case(cell="2.5e-09 m"):
     """Amendment 3, M5: with the refusal lifted, a document with a gate and impact_ionisation runs the M1 transistor
     (at its 1 V gate, ramped in 0.25 V steps) to the engine's bits; its channel generates nothing at 50 mV
-    (e int G / I_D below M1's 1e-3)."""
-    result = run(Document.from_dict(transistor_document()), verbose=False)
+    (e int G / I_D below M1's 1e-3). Returns (the bits are equal, e int G / I_D)."""
+    result = run(Document.from_dict(transistor_document(cell=cell)), verbose=False)
     regions = ["background", "surface", "source_n", "drain_n"]
     semi = dict.fromkeys(regions, None)
     table = {key: dict.fromkeys(semi, value) for key, value in
@@ -970,7 +969,14 @@ def test_m5_a_transistor_with_impact_ionisation_equals_the_api_by_sha256():
         insulator_regions=["oxide"], ohmic_contacts={"source_pad": 0.0, "drain_pad": 0.05, "bottom": 0.0},
         gate_contacts={"gate_pad": 1.0}, work_function_difference={"gate_pad": -0.4}, method="newton",
         bias_step=0.25, impact_ionisation=table)
-    assert digest(result) == api_digest(sweep, {"source": "source_pad", "drain": "drain_pad", "body": "bottom",
-                                                "gate": "gate_pad"})
     point = sweep.results[-1]
-    assert abs(point.solver["avalanche_current_per_depth"]) / abs(point.inward_current_per_depth["drain_pad"]) < 1e-3
+    return (digest(result) == api_digest(sweep, {"source": "source_pad", "drain": "drain_pad", "body": "bottom",
+                                                 "gate": "gate_pad"}),
+            abs(point.solver["avalanche_current_per_depth"]) / abs(point.inward_current_per_depth["drain_pad"]))
+
+
+@pytest.mark.slow
+def test_m5_a_transistor_with_impact_ionisation_equals_the_api_by_sha256():
+    """M5 with 5 nm cells at the oxide (the study runs the registered 2.5 nm): the engine's bits, under M1's bound."""
+    same, ratio = m5_case("5e-09 m")
+    assert same and ratio < 1e-3
