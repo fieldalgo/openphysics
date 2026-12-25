@@ -941,7 +941,7 @@ def balanced(problem, c, iterations, rel, J, stage, limit):
         balance2 = _steady_balance(problem, further, again)
         if rel2 <= getattr(problem, "newton_tolerance", NEWTON_TOLERANCE) and left(further, J, balance2) < now:
             return further, iterations + 1, rel2, again, balance2
-    except RuntimeError:                                            # the state at hand has converged
+    except (ValueError, RuntimeError, MemoryError):                 # the state at hand has converged
         pass
     return c, iterations + 1, rel, stage, balance
 

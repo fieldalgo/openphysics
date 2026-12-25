@@ -62,7 +62,7 @@ def balanced(state, newton, converged, imbalance, again):
     try:
         further = newton(state)
         better = imbalance() < left and converged(further)
-    except (ValueError, RuntimeError):                              # the state at hand has converged
+    except (ValueError, RuntimeError, MemoryError):                 # the state at hand has converged
         better = False
     return (further if better else state), 1
 
