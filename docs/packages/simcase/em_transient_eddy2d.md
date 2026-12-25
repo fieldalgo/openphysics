@@ -270,9 +270,8 @@ current step into a coil and an inductor and for two capacitors joined by a swit
 current 10.0 times larger at a step 10 times shorter (gate 1 %); half of the bars with twice the depth against the whole, current 1.5e-5 and loss
 4.9e-5 of the largest (gate 1e-2).
 
-The registration also named a second form of the study times, `{"start", "stop", "steps"}`: registered, not met.
-It is not implemented, because the shared study schema of every transient kind takes a tagged time array only; a
-document lists its times (the examples write them out).
+The registration also named a second form of the study times, `{"start", "stop", "steps"}`. Every transient type takes it since
+2026-12-24 ([study times by steps](document_format.md#study-times-by-steps)); the examples write their times out.
 
 **Warnings about steps and mesh** (2026-12-24). The limits come from earlier random documents and were registered before the code; these are new random documents, a coil on a rod
 of permeability 1 or in air, against Bessel functions and the exponential. Wrong means more than 5 % off, right means within 2 %. Bounds: no wrong document

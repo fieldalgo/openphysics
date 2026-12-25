@@ -48,7 +48,7 @@
 | inward_heat_flux | 선택적 변→부호 있는 상수 매핑, W/m^2, 물체 안쪽이 양; 있으면 경계 layout 선택 |
 | convection | 선택적 변→객체 매핑; 정확히 heat_transfer_coefficient(h >= 0)와 ambient_temperature(0 K 초과); 있으면 경계 layout 선택 |
 | study | type="transient"와 time만 |
-| study.time | `{"unit": "s", "values": [0, 0.1, 0.3]}` 같은 tagged array: 음이 아닌 시간 두 개 이상, 엄격히 증가; 0이 아닌 시작 허용 |
+| study.time | `{"unit": "s", "values": [0, 0.1, 0.3]}` 같은 tagged array: 음이 아닌 시간 두 개 이상, 엄격히 증가; 0이 아닌 시작 허용. 또는 [단계로](document_format.md#단계로-적는-연구-시각) |
 | results | 불리언 save_fields, plots; 기본값 true, false; plots=true 거부 |
 
 알 수 없는 키(형식 0.2 키는 새 이름과 "did you mean" 포함), 숫자 자리의 불리언, 비유한 값,

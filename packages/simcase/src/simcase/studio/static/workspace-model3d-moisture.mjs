@@ -13,6 +13,7 @@ export const MOISTURE='moisture.transient3d';
 export const HYGROTHERMAL='mechanics.hygrothermal3d';
 export const MOISTURE_RECORD='moisture-transient3d-run-v1';
 export const HYGROTHERMAL_RECORD='mechanics-hygrothermal3d-run-v1';
+import {listedTimes} from './workspace-number.mjs';
 import {axesWords} from './workspace-model3d-directions.mjs';
 export const STRINGS=Object.freeze({
  en:Object.freeze({
@@ -98,8 +99,8 @@ function materialWords(m,stress){
 /** The stored times and the longest step of a moisture document's study, in words. */
 export function storedTimesWords(study){
  const t=study?.time;if(!isObject(t))return '—';
- const n=(t.values||[]).length;
- return `${n} · ${n?`${t.values[0]} to ${t.values[n-1]} ${t.unit??''}`.trim():''} · ${t.maximum_step?`${W.step} ${t.maximum_step}`:W.no_step}`;
+ const v=listedTimes(t),n=v.length;
+ return `${n} · ${n?`${v[0]} to ${v[n-1]} ${t.unit??''}`.trim():''} · ${t.maximum_step?`${W.step} ${t.maximum_step}`:W.no_step}`;
 }
 /** Whether a material the geometry uses lacks a value the kind needs. */
 function lacksValues(m,stress){
@@ -124,7 +125,7 @@ export function moistureRows(doc,e,row,used=[]){
  }
  for(const [r,a] of Object.entries(e.material_axes||{}))row(`wave:axes:${r}`,W.axes,3,`${r} · ${axesWords(a)}`);
  row('wave:material',W.materials,3,[...new Set([...Object.keys(doc.materials||{}),...used])].map(n=>`${n} ${materialWords(doc.materials?.[n],stress)}`).join(' · ')||'—',used.some(n=>lacksValues(doc.materials?.[n],stress)));
- row('wave:study',W.study,3,storedTimesWords(doc.study),!((doc.study?.time?.values||[]).length));
+ row('wave:study',W.study,3,storedTimesWords(doc.study),!listedTimes(doc.study?.time).length);
 }
 
 // ---- results -------------------------------------------------------------------------------------

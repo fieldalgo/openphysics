@@ -5,6 +5,7 @@
 // words before the document changes); runs (POST /api/magnetics2d/run, then the run's record); draws a field at
 // a kept instant with ThermalStudio.draw (a machine's rotor turned by its angle), the probe, the time series
 // (lineGraph) and the values; saves and opens sessions (workspace-magnetics2d-session.mjs).
+import {listedTimes} from './workspace-number.mjs';
 import {acceptanceKeeper} from './workspace-accepted.mjs';
 import {W,words,EDDY,MACHINE,STATIC,HEATING,isHarmonic,setPhasor,phasorOf,setFrequencies,frequenciesText,readOnlyRow,shownValue,EXAMPLES_URL,entryOf,kindOf,kindWords,sourcesOf,setDrive,setResistance,setMaterialValue,
  setRemanence,setTimes,setRotorSpeed,setRotorAngles,setFluxWall,stopText,treeRows,menuOf,fieldModel,seriesOf,valueRows,fieldNote,
@@ -128,7 +129,7 @@ export function createMagnetics2dView(ctx){
    parts.push(`<form data-mag-magnet="${esc(name)}"><fieldset><legend>${esc(name)}</legend>`+input('remanence',W.remanent_flux_density,mg.remanent_flux_density)+`<button type="submit">Apply</button></fieldset></form>`);}
   else if(group==='walls'){
    parts.push(`<form data-mag-wall="${esc(name)}"><fieldset><legend>${esc(W.flux_walls)}: ${esc(name)}</legend>`+input('value','A',e.prescribed_magnetic_vector_potential[name])+`<button type="submit">Apply</button></fieldset></form>`);}
-  else if(group==='times'){const t=doc.study.time.values;
+  else if(group==='times'){const t=listedTimes(doc.study.time);
    parts.push(`<form data-mag-times><fieldset><legend>${esc(W.times)}</legend>`+input('stop',W.stop_time,stopText(doc))+input('steps',W.steps,t.length-1)+`<button type="submit">Apply</button></fieldset></form>`);}
   else if(group==='speed')parts.push(`<form data-mag-speed><fieldset><legend>${esc(W.speed)}</legend>`+input('speed',W.speed,e.rotor_speed)+`<button type="submit">Apply</button></fieldset></form>`);
   else if(group==='angles')parts.push(`<form data-mag-angles><fieldset><legend>${esc(W.angles)} (deg)</legend>`+input('angles',W.angles,(e.rotor_angles.unit==='deg'?e.rotor_angles.values:e.rotor_angles.values.map(v=>v*180/Math.PI)).join(', '))+`<button type="submit">Apply</button></fieldset></form>`);

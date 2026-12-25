@@ -189,6 +189,12 @@ def write_model_json(doc, path) -> None:
 def log_header(doc) -> str:
     """The first lines of ``log.txt`` (and of ``simcase run``): extent, summary, diagnostics."""
     parts = list(doc.extent_lines()) + [doc.summary()]
+    study = doc.data.get("study")
+    time = study.get("time") if isinstance(study, dict) else None
+    time = time.get("value", time) if isinstance(time, dict) else None
+    if isinstance(time, dict) and "steps" in time:                  # written by steps: how many instants that gives
+        parts.append(f"study.time: {time['steps']} steps from {time['start']} to {time['stop']} {time['unit']}, "
+                     f"{len(doc.si['study']['time'])} times")
     text = render_text(doc.diagnostics)
     if text:
         parts.append(text)
