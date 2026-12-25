@@ -10,7 +10,7 @@
 // transient run, a time slider (the last instant first) shows the fields, arrows, rows and values at an instant and
 // the history draws each boundary's series against time; labels every result out of date after an edit; saves and
 // opens sessions.
-import {cutLine,cutCsv,cutSvg,ORDER_WORDS} from './workspace-physics2d-cutline.mjs';
+import {cutLine,cutCsv,cutSvg,ORDER_WORDS,VERTEX_OF_P2} from './workspace-physics2d-cutline.mjs';
 import {warningSentence} from './workspace-warnings.mjs';
 import {applyAll,keepTyped,rowsTyped,markRows,notSavedWords} from './workspace-pending-edits.mjs';
 // the page lists the warnings itself: each links its tree row
@@ -382,7 +382,7 @@ export function createPhysics2dView(ctx){
   if(!cut.rows.length)return html+`<p class="note" data-p2d-cut-none>${esc(W.cut_none)}</p>`;
   const f=cut.fields.find(x=>x.name===field)??cut.fields[0];
   html+=`<p class="note" data-p2d-cut-summary aria-live="polite">${esc(words('cut_summary',{n:cut.rows.length,length:sig(cut.length,4),gaps:cut.gaps.length,interfaces:cut.interfaces.length}))}</p>`+
-   `<p class="note" data-p2d-cut-order>${esc(words('cut_order',{field:f.title,order:ORDER_WORDS[f.order]}))}</p>`+cutSvg(cut,f.name)+
+   `<p class="note" data-p2d-cut-order>${esc(words('cut_order',{field:f.title,order:ORDER_WORDS[f.order]+(f.vertex_of?` (${VERTEX_OF_P2})`:'')}))}</p>`+cutSvg(cut,f.name)+
    (cut.interfaces.length?`<ul class="note" data-p2d-cut-crossings>${cut.interfaces.slice(0,20).map(i=>`<li>${esc(words('cut_crossing',{from:i.from,to:i.to,s:sig(i.s,6)}))}</li>`).join('')}</ul>`:'')+
    `<button type="button" data-p2d-cut-csv>${esc(W.cut_csv)}</button>`;
   return html;

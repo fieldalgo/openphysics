@@ -17,6 +17,8 @@ export const P2_INTERIOR=8;            // points inside a triangle for a P2 fiel
 export const SAME_POINT=1e-12;         // two samples at the same s, as a share of the line's length
 export const SAME_VALUE=1e-12;         // two continuous values the same, as a share of the field's size
 export const ORDER_WORDS=Object.freeze({p0:'P0: one value per triangle',p1:'P1: linear in each triangle',p2:'P2: quadratic in each triangle (six nodes)'});
+/** A P2 solution the record keeps at its vertices only (vertex_values_of "p2"): read linearly, and said so. */
+export const VERTEX_OF_P2='vertex values; the solution is P2';
 
 const fail=m=>{throw new Error(m);};
 const bytes=b64=>{const t=atob(b64),out=new Uint8Array(t.length);for(let i=0;i<t.length;i++)out[i]=t.charCodeAt(i);return out;};
@@ -84,7 +86,7 @@ const baryAt=(mesh,t,p)=>{const {xy,tri}=mesh,a=tri[3*t],b=tri[3*t+1],c=tri[3*t+
 
 /** The fields a cut line reads: every scalar field of the record and the vector's two components. */
 export function cutFields(record){
- const out=record.fields.map(f=>({name:f.name,title:f.title,unit:f.unit??'',order:orderOf(f),comps:1,spec:f}));
+ const out=record.fields.map(f=>({name:f.name,title:f.title,unit:f.unit??'',order:orderOf(f),comps:1,spec:f,...(f.vertex_values_of==='p2'&&orderOf(f)==='p1'?{vertex_of:'p2'}:{})}));
  if(record.vector){const v=record.vector,order=v.interpolation==='p0'?'p0':v.interpolation==='p2'?'p2':'p1';
   // the vector's own components, in its own order (a flow's P2 velocity), named apart from a scalar field of the
   // same quantity the record may also hold (its vertex values)
@@ -166,7 +168,7 @@ export function cutLine(record,a,b){
 export function cutCsv(cut,record,{instant=''}={}){
  const c=record.mesh.coordinates||['x','y'],q=s=>/[",\n]/.test(s)?`"${String(s).replace(/"/g,'""')}"`:String(s);
  const num=v=>v===null||v===undefined?'':String(Number(v));
- const orders=cut.fields.map(f=>`${f.title}: ${f.order.toUpperCase()}`).join('; ');
+ const orders=cut.fields.map(f=>`${f.title}: ${f.order.toUpperCase()}${f.vertex_of?` (${VERTEX_OF_P2})`:''}`).join('; ');
  const head=[`# cut line from (${num(cut.a[0])}, ${num(cut.a[1])}) m to (${num(cut.b[0])}, ${num(cut.b[1])}) m${instant?`, ${instant}`:''}; orders: ${orders}; gaps (outside the body, no rows): ${cut.gaps.length?cut.gaps.map(([s0,s1])=>`${num(s0)} to ${num(s1)} m`).join(', '):'none'}`,
   ['s (m)',`${c[0]} (m)`,`${c[1]} (m)`,'region',...cut.fields.map(f=>f.unit&&f.unit!=='1'?`${f.title} (${f.unit})`:f.title)].map(q).join(',')];
  const lines=cut.rows.map(r=>[num(r.s),num(r.x),num(r.y),q(r.region),...cut.fields.map(f=>num(r.values[f.name]))].join(','));
@@ -195,5 +197,6 @@ export function cutSvg(cut,name,{width=420,height=200}={}){
   cut.interfaces.map(i=>`<line data-p2d-cut-interface x1="${x(i.s).toFixed(1)}" x2="${x(i.s).toFixed(1)}" y1="15" y2="${height-30}" stroke="#8250df" stroke-dasharray="2 2"/>`).join('')+
   `<text x="${left}" y="${height-8}" font-size="10">s = 0</text><text x="${width-12}" y="${height-8}" font-size="10" text-anchor="end">${sig(cut.length,4)} m</text>`+
   `<text x="${left-4}" y="20" font-size="10" text-anchor="end">${sig(hi,3)}</text><text x="${left-4}" y="${height-30}" font-size="10" text-anchor="end">${sig(lo,3)}</text>`+
-  `<text x="4" y="${(height-15)/2}" font-size="10">${f.unit&&f.unit!=='1'?f.unit:''}</text></svg>`;
+  `<text x="4" y="${(height-15)/2}" font-size="10">${f.unit&&f.unit!=='1'?f.unit:''}</text>`+
+  (f.vertex_of?`<text data-p2d-cut-vertex-of x="${width-12}" y="12" font-size="10" text-anchor="end">${VERTEX_OF_P2}</text>`:'')+`</svg>`;
 }
