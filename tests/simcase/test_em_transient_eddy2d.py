@@ -25,6 +25,7 @@ import hashlib
 import json
 import math
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -80,6 +81,22 @@ def e4() -> dict:
     return d
 
 
+_KEPT = {}
+
+
+def kept(case, result=None):
+    """The arrays of one run of a document that several tests read, as read-only copies: E1's run when it came first, otherwise
+    one made here, so that every test also passes alone. The whole result, some GB of fields, is not held."""
+    if case not in _KEPT:
+        r = result or run(Document.from_dict({"e1": e1, "e2": e2, "e4": e4}[case]()), verbose=False)
+        arrays = {"time": r.time, "current": r.current, "drive": r.drive, "joule_power": r.joule_power, "nodes": r.mesh.nodes,
+                  "last_potential": r.magnetic_vector_potential[-1]}
+        _KEPT[case] = SimpleNamespace(**{name: np.array(value) for name, value in arrays.items()})
+        for value in vars(_KEPT[case]).values():
+            value.flags.writeable = False
+    return _KEPT[case]
+
+
 def sha(a) -> str:
     return hashlib.sha256(np.ascontiguousarray(a).tobytes()).hexdigest()
 
@@ -132,6 +149,8 @@ def test_e1_run_and_the_engine_have_one_sha(case):
     else:
         doc, drives = e4(), {"current": {"a": 1.0, "b": -1.0}}
     r = run(Document.from_dict(doc), verbose=False)
+    if case != "e3":
+        kept(case, r)
     eng = direct(r, drives)
     mine = {k: sha(v) for k, v in r.arrays().items()}
     names = {"time": eng.time, "magnetic_vector_potential": eng.magnetic_vector_potential,
@@ -151,7 +170,7 @@ def last_period(values, t, frequency, steps):
 
 
 def test_e2_the_coil_over_a_plate_against_the_time_harmonic_kind():
-    r = run(Document.from_dict(e2()), verbose=False)
+    r = kept("e2")
     d = example("transient_eddy_coil_over_plate")
     p = d["physics"]["field"]
     d["physics"]["field"] = {"type": "em.eddy_current_axisymmetric", "frequency": "1 kHz",
@@ -171,10 +190,10 @@ def test_e2_the_coil_over_a_plate_against_the_time_harmonic_kind():
 # ----------------------------------------------------------------------------- E3
 
 def test_e3_the_dc_limit_is_magnetostatics():
-    r = run(Document.from_dict(e4()), verbose=False)
+    r = kept("e4")
     m = run(Document.from_dict(magnetostatic(e4(), {"a": 1, "b": -1})), verbose=False)
-    assert np.array_equal(np.asarray(m.mesh.nodes), np.asarray(r.mesh.nodes))
-    a, ref = r.magnetic_vector_potential[-1], m.magnetic_vector_potential
+    assert np.array_equal(np.asarray(m.mesh.nodes), r.nodes)
+    a, ref = r.last_potential, m.magnetic_vector_potential
     err = float(np.abs(a - ref).max() / np.abs(ref).max())
     print(f"E3: A at 20 ms against magnetostatics: rel {err:.3g}")
     assert err <= 1e-6
@@ -205,8 +224,7 @@ def test_e5_the_waveforms():
     assert got == [0.0, 0.0, 1.0, 4.0, 2.5, 1.0, 1.0, 1.0]            # held before the first and after the last time
     assert te.waveform(3.0) == 3.0
     # through the document: a sine's phase written in degrees reaches the engine in radians
-    d = e1()
-    r = run(Document.from_dict(d), verbose=False)
+    r = kept("e1")
     expect = [math.sin(W1 * float(x) + math.pi / 2) for x in r.time[1:]]       # index 0 is the rest state
     assert r.current[0, 0] == 0.0
     assert r.current[1:, 0].tolist() == pytest.approx(expect, rel=0, abs=1e-12)
