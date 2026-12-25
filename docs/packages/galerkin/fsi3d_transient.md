@@ -72,9 +72,9 @@ face = np.asarray(result.solid_displacement)[:, nodes_on_face, 0].mean(axis=1)
   with s = 1e-10 of the largest diagonal ratio of K₀ to M (it only fixes the motions K₀ leaves free): its elastic
   force on the tied components is u₀'s, so a static shape of the untied solid becomes the tied static shape under
   the same load. Replacing each midpoint by its chord's mean instead leaves the solid out of its discrete
-  equilibrium; a coupled start from there gained 9 times its energy in the first step (a plate one cell thick under
-  still fluid, with the consistent start; 1.00 now). A start already on the tie is kept bit for bit. With the tie
-  the solid's interface moves exactly as the fluid's.
+  equilibrium; a coupled start from there gained 9 times its energy in the first step (see
+  [The energy check](#the-energy-check)). A start already on the tie is kept bit for bit. With the tie the
+  solid's interface moves exactly as the fluid's.
 - **Mesh motion.** The extension of steady 3D FSI (a P1 Laplace problem per component, element stiffness 1/volume
   by default or uniform), from the reference mesh in every iteration; a component left free on a slip plane is free
   in the extension too.
@@ -99,6 +99,12 @@ face = np.asarray(result.solid_displacement)[:, nodes_on_face, 0].mean(axis=1)
   acceleration on the start mesh, equal to the interpolated interface acceleration on the interface, and its force
   on the solid are iterated by IQN-ILS with the solid's acceleration to `relative_tolerance`; for generalized-α the
   start's fluid force becomes the solid's force of the previous level. It needs the interface at rest at time[0].
+  Start it from a static shape of this discretization: from a shape that is not in the solid's discrete
+  equilibrium (one written by a formula) the start's acceleration holds stiff modes, its fluid force works on the
+  first step's motion with no counterpart in the fluid's first (backward Euler) step, and the energy grows in that
+  step (21 % on the plate under still fluid below; the run warns). A run continued from a saved state has a moving
+  interface and needs `consistent_start=False`; that costs little: on the plate under still fluid, continuing at
+  step 10 of 20 moved the amplitude by 0.35 % of the start amplitude after 10 steps.
 
 ## Inputs
 
@@ -123,7 +129,10 @@ Refused (ValueError): what `solve_fsi_steady_3d` refuses (no shared interface, a
 "interface", an enclosed fluid, tags of the wrong region), a time grid that is not uniform, more than 300,000 flow
 unknowns, `consistent_start=True` with a moving interface at time[0], an initial displacement whose extension
 inverts a fluid tetrahedron, and an interface node on a face with a prescribed velocity that moves against that
-face's velocity. A step that fails raises `FsiConvergenceError`; an inverted moved tetrahedron is named. A moved fluid
+face's velocity. A step that fails raises `FsiConvergenceError`; an inverted moved tetrahedron is named, and the text
+adds the energy balance reached before the step and, when it had grown, the likely cause. A run warns
+(`EnergyBalanceWarning`, "W-FSI-ENERGY") at the first step where the coupled energy grows beyond what the given loads
+supplied, naming the likely cause for the options in use (see [The energy check](#the-energy-check)). A moved fluid
 tetrahedron below 0.3 of its reference volume warns at the end (`UserWarning`); the tie warns when a wetted solid
 face has an aspect ratio (longest over shortest edge) above 2, as in 2D.
 
@@ -144,7 +153,13 @@ velocity), `interface_power_solid` (the interface force times the solid velocity
 same force times the fluid's mesh velocity there) (W); and the `smallest_volume_ratio`. The two interface powers
 part when the solid's interface midpoints move off their chords (see [Limits](#limits)).
 `interface_work_mismatch` is the largest |∫(P_s − P_f) dt| over the run against the larger of ∫|P_s| dt and
-∫|P_f| dt, the two interface powers' rule of the 2D document kind (see [Limits](#limits)).
+∫|P_f| dt, the two interface powers' rule of the 2D document kind; it is recorded, not warned on (see
+[The energy check](#the-energy-check)). `load_power` (W) is the power of the given loads on the fluid: the step's
+momentum residual with its inertia, without the traction load, times the velocity, over every fluid component but
+the interface's (the reaction where a velocity is prescribed, the traction where one is given; zero where every
+prescribed velocity is zero). `energy_excess` is the largest, over the instants, of
+E(t) + ∫ dissipation + ∫ outflow − ∫ `load_power` − E(0) (E the three energies, trapezoid rule) against the larger
+of E(0) and ∫|`load_power`|; 0 when it never exceeds E(0).
 `StVenantKirchhoffDynamic3DResult` holds the displacement, velocity, kinetic and strain energy and the quadratic
 energy ½vᵀMv + ½uᵀK₀u.
 
@@ -268,26 +283,69 @@ update, estimated from its first two iterates.
 
 `restarts=0` turns the safeguard off; a run that completes then has no protection against an overshoot.
 
+## The energy check
+
+Chosen after the runs below (post hoc; no registered verdict depends on it). A run computes after every step
+
+  excess(t) = (E(t) + ∫ 2μ ε:ε + ∫ outflow kinetic flux − ∫ `load_power` − E(0)) / max(E(0), ∫|`load_power`|),
+
+E the solid's kinetic and strain and the fluid's kinetic energy, and warns (`EnergyBalanceWarning`, "W-FSI-ENERGY")
+at the first step where it passes 1e-2, with the step, E(t)/E(0), the excess and the interface work mismatch, and
+the likely cause for the options in use: in the first two steps of a consistent start, a start shape not in the
+solid's discrete equilibrium (start from a static shape, or pass `consistent_start=False`); with the default
+(untied) transfer, its midpoint work below a critical time step (rerun with `straight_interface=True` or a larger
+step); with the tie, the start or a step too large. An `FsiConvergenceError` adds the balance reached before the
+failing step. It replaces a warning on `interface_work_mismatch` above 5e-2 (the 2D document kind's rule), which
+missed the worst case below and warned on correct runs with a heavy fluid.
+
+The plate under still fluid: a plate 1 × 0.1 m and 0.1 m thick (one layer of 6 × 1 cells) under a fluid layer
+0.5 m high (three layers), every side on rollers, the fluid's top open; E 1e4, ν 0.3, ρ_s 10, ρ_f 1, μ 1e-4; started
+at rest from its discrete static shape in cos(πx) (amplitude 1e-4 m), Δt 0.02. The closed form of its wet over dry
+frequency is √(m/(m + ρ_f tanh(kH)/k)) = 0.8798 for m = ρ_s h. Before the stiffness-norm start on the tie, and after:
+
+| run | steps | largest E/E(0) before | interface work mismatch | warned on it (5e-2) | largest E/E(0) after | excess after | warns after |
+|---|---|---|---|---|---|---|---|
+| tied, consistent, ρ∞ 0.8 | 60 | 9.27 | 0.070 | yes | 1.000 | 0 | no |
+| tied, consistent, Newmark | 20 | 9.21 | 0.046 | **no** | 1.000 | 0 | no |
+| tied, consistent, ρ∞ 0.8, Δt 0.005 | 20 | 1.23 | 0.175 | yes | 1.0002 | 2.2e-4 | no |
+| tied, ρ∞ 0.8 / Newmark, default start | 20 | 1.31 / 1.03 | 0.669 / 0.669 | yes / yes | 1.000008 / 1.000 | 8.6e-6 / 3e-9 | no |
+| untied, default or consistent (ρ∞ 0.8 or Newmark), Δt 0.02 or 0.0025 | 20–60 | 1.000 | ≤ 0.015 | no | unchanged | 0 | no |
+| untied, consistent, ρ∞ 0.8, ρ_s 1 / 0.1, Δt 0.01 | 8 | 1.000 | 0.080 / 0.260 | yes / yes | unchanged | 0 | no |
+| the same | 60 | 1.000 | 0.013 / 0.072 | no / yes | unchanged | 0 | no |
+| untied, consistent, ρ∞ 0.8, a formula start shape | 10 | 1.21 | 0.248 | yes | unchanged | 0.21 | yes, step 1 |
+
+The wet over dry frequency of the untied runs is 0.8777, 0.5044 and 0.1814 for ρ_s 10, 1 and 0.1 (the dry one the
+eigenfrequency of the same mesh; closed forms 0.8798, 0.5051, 0.1820), and their energy falls: the heavy-fluid
+runs are right, and the work mismatch there comes from the solid's power using its Newmark velocity and the
+fluid's the mesh velocity of its own scheme. The tied run's 0.8734 (over the tied eigenfrequency) is within 0.5 %
+of the untied.
+
+The largest excess elsewhere: at most 1.4e-3 on the plate cavity at Δt 0.01 to 0.0025 and below zero on the plug
+column (tied at Δt 0.004, 0.002, 0.001, untied at 0.004), against 5.3 on the plate cavity at Δt 0.00125 (warned at
+step 239, while E/E(0) was still 0.85) and on the untied plug column at Δt 0.002 and 0.001 (warned at steps 132 and
+157, where E/E(0) was 1.01 and the work mismatch 3e-3; both runs fail later, at steps 245 and 456, and the error
+names the growth and the untied transfer). The threshold 1e-2 lies a factor 7 above the largest correct excess and
+a factor 3 below the smallest wrong one (the tied Newmark run with the default start). Not checked: a run driven
+from rest by an inflow (E(0) = 0, so the reference is ∫|`load_power`|) beyond the plug column.
+
 ## Cost
 
 Measured on one thread (Linux, OMP_NUM_THREADS=1, one process): the six-step plug column (611 flow unknowns, 2 to
-15 coupling iterations a step) takes about 5 s; `tests/galerkin/test_fsi3d_transient.py` takes about 33 s. The
+15 coupling iterations a step) takes about 5 s; `tests/galerkin/test_fsi3d_transient.py` takes about 68 s. The
 cost of a step is that of its coupling iterations, each one fluid step (one sparse LU per Newton solve) and one
 solid step; the fluid dominates.
 
 ## Limits
 
-- **The default (untied) transfer can make the energy grow, and the run warns when it does.** Below a critical time
-  step the coupled energy grows with no work entering: the plate cavity at Δt 0.00125 (5.1 times the start by 0.5 s)
-  and the plug column at Δt 0.002 (2.3 times by step 200, 189 times by step 258) and 0.001 (the run fails). The
-  face's mean displacement hardly shows it (within 1 % of its start on the plug column), so check the energy, not the
-  displacement. A run warns (`InterfacePowerWarning`, "W-FSI-INTERFACE-POWER") when the work the fluid and the solid
-  exchange across the interface parts by more than 5 % of the larger of the two works over the run
-  (`interface_work_mismatch`, the rule and threshold of the 2D document kind). Measured: 0.21 on the plug column at
-  Δt 0.002 by step 200 and 0.55 at the end of the plate cavity at Δt 0.00125; at most 3.7e-3 on the tied plug column
-  runs and 2.2e-3 on the stable plate runs. A short run sits close to the threshold through its start (4.9e-2 over the
-  plug column's first 6 steps at Δt 0.004). The threshold was taken over from 2D after these runs. Remedy: the tied
-  option (`straight_interface=True`) or a larger step.
+- **The coupled energy can grow, and the run warns at the first step where it does.** With the default (untied)
+  transfer below a critical time step, with no work entering: the plate cavity at Δt 0.00125 (5.1 times the start by
+  0.5 s) and the plug column at Δt 0.002 and 0.001 (the runs fail). The face's mean displacement hardly shows it
+  (within 1 % of its start on the plug column), so check the energy, not the displacement; the run warns
+  (`EnergyBalanceWarning`) at the first step whose energy excess passes 1e-2 (see
+  [The energy check](#the-energy-check)). Remedy: the tied option (`straight_interface=True`) or a larger step.
+  With the consistent start from a shape that is not a static shape of this discretization the energy grows in
+  the first step (21 % on the plate under still fluid) with either transfer; start from a static shape or without
+  the consistent start.
 
 - **The default (untied) transfer feeds a midpoint mode.** The fluid sees only the solid's interface vertices,
   while the solid's P2 interface midpoints receive the fluid's midpoint forces; the work of those forces on the
@@ -296,11 +354,12 @@ solid step; the fluid dominates.
   the untied run shows an alternating vertex–midpoint mode of about 1e-4 of the face displacement that the tied run
   does not. With the default (untied) transfer the coupled energy grows at Δt 0.00125 on the plate cavity (E3-leak: 5.1
   times the start by 0.5 s; stable at Δt 0.0025), and on the plug column it grows at Δt 0.002 and fails at Δt 0.001;
-  the tied option or a larger step avoids it. Check the two interface powers (`interface_power_solid`
-  against `interface_power_fluid`) when you refine Δt.
+  the tied option or a larger step avoids it.
 - **The tie stiffens a coarse wetted solid.** In 2D a plate with every edge wetted was 22 % stiffer under the tie;
   on square cells the cost was 0.6 % at four elements through the thickness. It warns above an aspect ratio of 2 of
-  a wetted solid face.
+  a wetted solid face. That is not enough for a plate one cell thick: on the plate under still fluid (6 cells along
+  1 m, one through 0.1 m, wetted faces of aspect 1.94, no warning) the tie raised the dry bending frequency by 26 %
+  (1.876 against 1.489 Hz). Refine the solid through its thickness before using the tie on a thin plate.
 - See [The restart trigger](#the-restart-trigger) for the added-mass cases at small steps.
 - The quadratic energy ½vᵀMv + ½uᵀK₀u varies by about the strain over a period (U-dyn); judge the energy of a run
   by the St. Venant–Kirchhoff energy, which the result reports.

@@ -49,17 +49,17 @@ from .mesh3d import Mesh3D
 from .navier_stokes3d import MAX_UNKNOWNS
 from .quadratic_mesh3d import QuadraticMesh3D
 
-__all__ = ["FsiConvergenceError", "InterfacePowerWarning", "SolidConvergenceError", "StVenantKirchhoffDynamic3DResult",
+__all__ = ["EnergyBalanceWarning", "FsiConvergenceError", "SolidConvergenceError", "StVenantKirchhoffDynamic3DResult",
            "TransientFsi3DResult", "solve_st_venant_kirchhoff_dynamic_3d", "solve_transient_fsi_3d"]
 
-#: a run whose interface work mismatch (the result's ``interface_work_mismatch``) exceeds this warns (the 2D
-#: document kind's W-FSI-INTERFACE-POWER threshold)
-INTERFACE_WORK_MISMATCH = 5e-2
+#: a run warns (EnergyBalanceWarning) at the first step whose energy excess exceeds this fraction of its reference
+#: energy (the result's ``energy_excess`` is the largest over the run)
+ENERGY_EXCESS = 1e-2
 
 
-class InterfacePowerWarning(UserWarning):
-    """The work the fluid and the solid exchange across the interface parted during the run (W-FSI-INTERFACE-POWER):
-    the coupled energy may not be conserved."""
+class EnergyBalanceWarning(UserWarning):
+    """The coupled energy grew beyond what the given loads supplied (W-FSI-ENERGY): E(t) + the fluid's dissipation
+    + its outflow - the work of the given loads exceeded E(0) by more than ENERGY_EXCESS of the reference energy."""
 
 
 def _interface_work_mismatch(time, solid_power, fluid_power):
@@ -594,6 +594,20 @@ def _interface_force(problem, state, rate):
     return -residual[problem.interface.nodes]
 
 
+def _load_power(state, rate, interface_keys):
+    """The power of the given loads on the fluid (W): the step's momentum residual with its inertia (without the
+    traction load, so the reaction where a velocity is prescribed and the traction where one is given) times the
+    velocity, over every component but the interface's. With the fluid's kinetic energy, dissipation, outflow and the
+    interface power it closes the fluid's balance; it is zero where every prescribed velocity is zero."""
+    system, M, u, p = state["system"], state["M"], state["u"], state["pressure"]
+    sp_ = system.problem
+    C = system.oseen(u - state["w"])
+    reaction = M @ rate + sp_.A @ u + C @ u + sp_.B.T @ p
+    keep = np.ones(len(u), dtype=bool)
+    keep[interface_keys] = False
+    return float(u[keep] @ reaction[keep])
+
+
 def _outward(q, faces):
     """Unit normals (F, 3) of exterior P2 faces, out of the mesh."""
     nodes = np.asarray(q.linear_mesh.nodes)
@@ -639,7 +653,12 @@ class TransientFsi3DResult(ResultSurface):
     interface force times the solid velocity) and interface_power_fluid (W, the same force times the fluid's mesh
     velocity there). smallest_volume_ratio: the smallest moved fluid tetrahedron over its reference volume.
     interface_work_mismatch: the largest |int_0^t (P_s - P_f) dt| over the run relative to the larger of int |P_s| dt
-    and int |P_f| dt (the rule of the 2D document kind's W-FSI-INTERFACE-POWER)."""
+    and int |P_f| dt (the rule of the 2D document kind's W-FSI-INTERFACE-POWER; recorded, not warned on).
+    load_power (S+1,) W: the power of the given loads on the fluid (the reaction where a velocity is prescribed and
+    the traction where one is given, times the velocity). energy_excess: the largest, over the instants, of
+    E(t) + int dissipation + int outflow - int load_power - E(0) relative to the larger of E(0) and int |load_power|
+    (E = the three energies; trapezoid rule; 0 when both vanish); a run warns (EnergyBalanceWarning) at the first step
+    where it passes ENERGY_EXCESS (1e-2)."""
     time: np.ndarray
     fluid_mesh: Mesh3D
     fluid_edges: np.ndarray
@@ -668,9 +687,11 @@ class TransientFsi3DResult(ResultSurface):
     interface_power_fluid: np.ndarray
     smallest_volume_ratio: float
     interface_work_mismatch: float = 0.0
+    load_power: np.ndarray = None
+    energy_excess: float = 0.0
 
     BASIS = "3d"
-    UNITS = MappingProxyType({"interface_work_mismatch": "1",
+    UNITS = MappingProxyType({"interface_work_mismatch": "1", "load_power": "W", "energy_excess": "1",
                               "time": "s", "node_coordinates": "m", "mesh_velocity": "m/s", "fluid_velocity": "m/s",
                               "pressure": "Pa", "solid_displacement": "m", "solid_velocity": "m/s",
                               "interface_force": "N", "solid_kinetic_energy": "J", "solid_strain_energy": "J",
@@ -717,6 +738,10 @@ class _Coupled:
         self.skin, self.sstrain = [sstep.kinetic(sstep.v)], [sstep.strain_energy(sstep.u)]
         self.fke = [0.5 * float(fstep.us[-1] @ (M0 @ fstep.us[-1]))]
         self.diss, self.flux, self.p_solid, self.p_fluid = [0.0], [0.0], [0.0], [0.0]
+        self.load = [0.0]
+        self.consistent, self.tied = consistent_start, straight_interface
+        self.balance = {"dissipated": 0.0, "outflow": 0.0, "load": 0.0, "load_abs": 0.0}
+        self.excess, self.warned = [0.0], None
         self.forces, self.iterations, self.histories, self.restart_counts = [], [], [], []
         self.old_V, self.old_W, self.v_prev = [], [], None
         self.ratio = 1.0
@@ -811,15 +836,15 @@ class _Coupled:
                 raise FsiConvergenceError(
                     f"the coupling did not converge in time step {step} (t = {t[step]:.6g} s) within "
                     f"{self.iteration_limit} iterations (last change {change_hist[-1]:.3e}, {restarted} restart"
-                    f"{'' if restarted == 1 else 's'})", change_hist)
+                    f"{'' if restarted == 1 else 's'})" + self._failure_note(step), change_hist)
             _kind, cause, at_predictor, error = outcome
             if at_predictor or restarted >= self.restarts:
                 last = f"last change {change_hist[-1]:.3e}" if change_hist else "no interface change computed"
                 where = " at the predictor" if at_predictor else ""
                 raise FsiConvergenceError(
                     f"the coupling failed in time step {step} (t = {t[step]:.6g} s){where}: {cause} ({last}, "
-                    f"{restarted} restart{'' if restarted == 1 else 's'} of at most {self.restarts})",
-                    change_hist) from error
+                    f"{restarted} restart{'' if restarted == 1 else 's'} of at most {self.restarts})"
+                    + self._failure_note(step), change_hist) from error
             restarted += 1
         fs, ss, force, nodal, x_new, res_hist, out_hist = outcome[1]
         fstep, problem = self.fstep, self.problem
@@ -834,6 +859,7 @@ class _Coupled:
         self.fke.append(0.5 * float(u_new @ (M @ u_new)))
         self.diss.append(float(u_new @ (fs["system"].problem.A @ u_new)))
         self.flux.append(_open_kinetic_flux(fs["q"], u_new, problem.rho, self.open_faces))
+        self.load.append(_load_power(fs, fstep.rate_of(fs), fstep.keys))
         self.p_solid.append(float(nodal @ ss["v"]))
         self.p_fluid.append(float(np.sum(force * fs["w"].reshape(-1, 3)[self.interface.nodes])))
         self.forces.append(force)
@@ -851,6 +877,66 @@ class _Coupled:
         self.sstrain.append(sstep.strain_energy(sstep.u))
         self.iterations.append(len(change_hist))
         self.histories.append(tuple(change_hist))
+        self._check_energy(step)
+
+    def energy_state(self):
+        """(E/E(0) or None, the excess over the reference energy, the reference energy) at the last instant."""
+        e0 = self.skin[0] + self.sstrain[0] + self.fke[0]
+        e = self.skin[-1] + self.sstrain[-1] + self.fke[-1]
+        b = self.balance
+        reference = max(e0, b["load_abs"])
+        excess = e + b["dissipated"] + b["outflow"] - b["load"] - e0
+        return (e / e0 if e0 > 0 else None), (excess / reference if reference > 0 else 0.0), reference
+
+    def _check_energy(self, step):
+        """Adds the step's dissipation, outflow and load work (trapezoid) and warns at the first step whose energy
+        excess passes ENERGY_EXCESS."""
+        half, b = 0.5 * self.dt, self.balance
+        b["dissipated"] += half * (self.diss[-1] + self.diss[-2])
+        b["outflow"] += half * (self.flux[-1] + self.flux[-2])
+        b["load"] += half * (self.load[-1] + self.load[-2])
+        b["load_abs"] += half * (abs(self.load[-1]) + abs(self.load[-2]))
+        _ratio, excess, _reference = self.energy_state()
+        self.excess.append(excess)
+        if excess > ENERGY_EXCESS and self.warned is None:
+            self.warned = step
+            warnings.warn("W-FSI-ENERGY: " + self.energy_note(step) + "; " + self.energy_remedy(step),
+                          EnergyBalanceWarning, stacklevel=4)
+
+    def energy_note(self, step):
+        """The energy balance and the interface work mismatch at the last committed step, in words."""
+        ratio, excess, _reference = self.energy_state()
+        steps = len(self.p_solid)
+        mismatch = _interface_work_mismatch(self.t[:steps], self.p_solid, self.p_fluid)
+        grown = "" if ratio is None else f", E(t)/E(0) = {ratio:.3g}"
+        return (f"by time step {steps - 1} (t = {self.t[steps - 1]:.6g} s) the coupled energy plus the fluid's "
+                f"dissipation and outflow, less the work of the given loads, exceeds E(0) by {excess:.3g} of the "
+                f"reference energy (above {ENERGY_EXCESS:g}{grown}); the two interface works part by {mismatch:.3g}")
+
+    def energy_remedy(self, step):
+        """The likely cause for the options in use."""
+        early = len(self.p_solid) - 1 <= 2
+        if self.consistent and early:
+            return ("with consistent_start=True this is the start force working on the first step's motion, which the "
+                    "fluid's first (backward Euler) step does not return: it is large when the start displacement is "
+                    "not in the solid's discrete equilibrium (a shape from a formula, not a static solution of this "
+                    "discretization); start from such a static shape, or pass consistent_start=False")
+        if not self.tied:
+            return ("with the default (untied) transfer this is the work of the fluid's midpoint forces on the bowing "
+                    "of the solid's interface edges, which grows below a critical time step (the plate cavity at "
+                    "0.00125 s, the plug column at 0.002 s): rerun with straight_interface=True or a larger time "
+                    "step")
+        return ("the transfer is tied (straight_interface=True), so the midpoint work is not the cause: check that "
+                "the start is in the solid's discrete equilibrium and rerun with a smaller time step")
+
+    def _failure_note(self, step):
+        """For a failing step: the energy balance reached before it, and the likely cause if it had grown."""
+        if len(self.p_solid) < 2:
+            return ""
+        note = "; before it, " + self.energy_note(step)
+        if self.energy_state()[1] > ENERGY_EXCESS or self.warned is not None:
+            note += f" (it first passed {ENERGY_EXCESS:g} at step {self.warned}): " + self.energy_remedy(step)
+        return note
 
     def _attempt(self, step, d, omega, attempt, change_hist):
         """One attempt at a step from d: ("converged", states), ("limit",) or ("failed", cause, at_predictor, error)."""
@@ -943,7 +1029,8 @@ class _Coupled:
             fluid_kinetic_energy=arr(self.fke), viscous_dissipation=arr(self.diss),
             outflow_kinetic_flux=arr(self.flux), interface_power_solid=arr(self.p_solid),
             interface_power_fluid=arr(self.p_fluid), smallest_volume_ratio=float(self.ratio),
-            interface_work_mismatch=_interface_work_mismatch(t, self.p_solid, self.p_fluid))
+            interface_work_mismatch=_interface_work_mismatch(t, self.p_solid, self.p_fluid),
+            load_power=arr(self.load), energy_excess=float(max(self.excess)))
 
 
 def _iqn_update(res_hist, out_hist, old_V, old_W, r, out, d, omega):
@@ -1037,7 +1124,10 @@ def solve_transient_fsi_3d(mesh, *, mass_density, dynamic_viscosity, prescribed_
 
     Refused (ValueError): what ``solve_fsi_steady_3d`` refuses (a third region, a tag "interface", an enclosed fluid),
     a non-uniform time grid, consistent_start with a moving interface. A step that fails after its restarts raises
-    FsiConvergenceError naming the step and the cause (an inverted tetrahedron is named)."""
+    FsiConvergenceError naming the step and the cause (an inverted tetrahedron is named), and the energy balance
+    reached before it. A run warns (EnergyBalanceWarning, W-FSI-ENERGY) at the first step where the coupled energy
+    grows beyond what the given loads supplied (``energy_excess`` above 1e-2), naming the likely cause for the
+    options in use."""
     for name, value in (("mass_density", mass_density), ("dynamic_viscosity", dynamic_viscosity),
                         ("youngs_modulus", youngs_modulus), ("poisson_ratio", poisson_ratio),
                         ("solid_mass_density", solid_mass_density), ("relative_tolerance", relative_tolerance),
@@ -1087,12 +1177,4 @@ def solve_transient_fsi_3d(mesh, *, mass_density, dynamic_viscosity, prescribed_
         warnings.warn(f"the moved fluid mesh squeezed a tetrahedron to {result.smallest_volume_ratio:.3g} of its "
                       f"reference volume (below {SQUEEZE_WARNING:g}); the flow there was computed on badly shaped "
                       "cells: refine near the interface", UserWarning, stacklevel=2)
-    if result.interface_work_mismatch > INTERFACE_WORK_MISMATCH:
-        warnings.warn(f"W-FSI-INTERFACE-POWER: the work the fluid and the solid exchange across the interface parted by "
-                      f"up to {result.interface_work_mismatch:.1%} of the larger of the two works over the run (above "
-                      f"{INTERFACE_WORK_MISMATCH:.0%}); the coupled energy may not be conserved. With the default "
-                      "(untied) transfer this is the work of the fluid's midpoint forces on the bowing of the solid's "
-                      "interface edges, which grows below a critical time step (the plate cavity at 0.00125 s, the "
-                      "plug column at 0.002 s): rerun with straight_interface=True or a larger time step",
-                      InterfacePowerWarning, stacklevel=2)
     return result
