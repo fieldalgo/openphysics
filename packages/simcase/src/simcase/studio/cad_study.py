@@ -643,7 +643,8 @@ def _margins(kinds, once):
     nodes, and of the others too but for ``time_margin`` and ``memory_margin``, given where they differ."""
     from . import cad_limits
     return dict(margin=cad_limits.ESTIMATE_FACTOR, **(dict(time_margin=cad_limits.TIME_FACTOR) if once else {}),
-                **(dict(memory_margin=cad_limits.FIRST_ORDER_MEMORY_FACTOR) if once and "structural" in kinds else {}))
+                **(dict(memory_margin=cad_limits.FIRST_ORDER_MEMORY_FACTOR) if once and "structural" in kinds else {}),
+                **(dict(memory_margin=cad_limits.HEAT_RUN_ORDER2_MEMORY_FACTOR) if once and kinds == ["heat_run_order2"] else {}))
 
 
 def _estimate_listed(checked, kinds, steps):
