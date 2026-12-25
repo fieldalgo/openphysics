@@ -15,7 +15,9 @@
   layers), every side on rollers (the fluid slips there, the solid's normal displacement is zero), the fluid's top
   without data; E 1e4, nu 0.3, rho_f 1, mu 1e-4. ``still_plate_static`` is its discrete static shape in its first
   bending shape cos(pi x) (amplitude about 1e-4 m), ``still_plate_formula`` the thin-plate shape with its thickness
-  strain (smooth, but not a static shape of the discretization). Added with the stiffness-norm start on the tie.
+  strain (smooth, but not a static shape of the discretization); ``run_driven_plate`` the same plate held at both
+  ends under a slip lid, pushed from rest by a traction on x = 0. Added with the stiffness-norm start on the tie and
+  the energy check.
 """
 import numpy as np
 from scipy.optimize import brentq
@@ -237,6 +239,22 @@ def still_plate_amplitude(solid_q, displacement):
     """2 mean(u_z cos(pi x)) over the solid's P2 nodes, for one displacement (N2, 3) or a series (S, N2, 3)."""
     c = np.cos(np.pi * np.asarray(solid_q.nodes)[:, 0])
     return 2 * np.mean(np.asarray(displacement)[..., 2] * c, axis=-1)
+
+
+DRIVEN_FLOW = {"fy0": (None, 0.0, None), "fy1": (None, 0.0, None), "fz1": (None, None, 0.0)}
+DRIVEN_SUPPORTS = {"sx0": (0.0, 0.0, 0.0), "sx1": (0.0, 0.0, 0.0), "sy0": (None, 0.0, None), "sy1": (None, 0.0, None)}
+
+
+def run_driven_plate(mesh, dt, steps, *, push=1e-3, **kw):
+    """The plate held at both ends, at rest, the fluid under a slip lid (mu 1e-3), pushed by a traction (push, 0, 0) Pa
+    on x = 0 from time 0, x = 1 open; generalized-alpha 0.8."""
+    def traction(points, t):
+        return np.stack([np.full(len(points), push), 0 * points[:, 0], 0 * points[:, 0]], axis=1)
+    return ft.solve_transient_fsi_3d(mesh, mass_density=STILL["rho_f"], dynamic_viscosity=1e-3,
+                                     prescribed_velocity=DRIVEN_FLOW, traction={"fx0": traction},
+                                     youngs_modulus=STILL["youngs"], poisson_ratio=STILL["nu"], solid_mass_density=10.0,
+                                     prescribed_displacement=DRIVEN_SUPPORTS, time=dt * np.arange(steps + 1),
+                                     spectral_radius=0.8, **kw)
 
 
 def run_still_plate(mesh, start, steps, *, dt=0.02, rho_s=10.0, **kw):

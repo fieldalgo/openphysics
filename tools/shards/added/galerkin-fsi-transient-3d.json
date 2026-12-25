@@ -1,8 +1,8 @@
 {
  "durations": {
   "seconds": {
-   "tests/galerkin/test_fsi3d_transient.py": 68.3,
-   "tests/galerkin/test_fsi3d_transient_energy.py": 159.4
+   "tests/galerkin/test_fsi3d_transient.py": 59.3,
+   "tests/galerkin/test_fsi3d_transient_energy.py": 262.4
   }
  },
  "slow_tests": {
@@ -10,8 +10,9 @@
    "tests/galerkin/test_fsi3d_plate.py::test_b_inflow_corrected_peak_agrees": 236.5,
    "tests/galerkin/test_fsi3d_plate.py::test_b_inflow_printed_peak_does_not": 274.5,
    "tests/galerkin/test_fsi3d_plate.py::test_r_stiff_plates_respond_linearly": 555.5,
-   "tests/galerkin/test_fsi3d_transient_energy.py::test_the_tied_plug_column_at_dt_0002_does_not_warn": 79.6,
-   "tests/galerkin/test_fsi3d_transient_energy.py::test_the_untied_plug_column_at_dt_0002_warns_during_the_run": 79.2
+   "tests/galerkin/test_fsi3d_transient_energy.py::test_the_tied_plug_column_at_dt_0002_does_not_warn": 101.6,
+   "tests/galerkin/test_fsi3d_transient_energy.py::test_the_untied_plug_column_at_dt_0002_warns_during_the_run": 102.5,
+   "tests/galerkin/test_fsi3d_transient_energy.py::test_a_driven_run_from_rest_does_not_warn": 43.1
   }
  },
  "split_files": {
