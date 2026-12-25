@@ -384,3 +384,21 @@ def test_an_overshoot_above_the_first_residual_still_restarts(m3q, monkeypatch, 
     assert history[k + 2] == history[0]               # the attempt stopped at the injected iterate k + 1 and restarted
     d, d0 = fc.face_mean_x(hit), fc.face_mean_x(plain)
     assert np.max(np.abs(d - d0)) <= 1e-5 * np.max(np.abs(d0))
+
+
+# ============================================================================= the interface-power warning
+
+def test_interface_work_mismatch_counts_a_drift_not_an_alternation():
+    t = np.linspace(0.0, 1.0, 101)
+    power = np.sin(2 * np.pi * 5 * t)
+    alternating = power + 1e-3 * (-1.0) ** np.arange(len(t))
+    assert ft._interface_work_mismatch(t, power, alternating) < 1e-3
+    assert ft._interface_work_mismatch(t, power, power - 0.2) > 0.1
+    assert ft._interface_work_mismatch(t, np.zeros_like(t), np.zeros_like(t)) == 0.0
+
+
+@pytest.mark.parametrize("tied", [False, True])
+def test_the_plug_column_at_dt_0004_does_not_warn(m3q, tied, record_property):
+    mismatch = m3q[tied].interface_work_mismatch
+    record_property("interface_work_mismatch", mismatch)
+    assert mismatch <= ft.INTERFACE_WORK_MISMATCH, mismatch
