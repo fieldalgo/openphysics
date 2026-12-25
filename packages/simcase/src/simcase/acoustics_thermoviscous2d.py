@@ -62,6 +62,8 @@ LARGEST_GAS_RATIO = 1.70
 ANECHOIC_TOLERANCE = 1e-2
 #: relative difference between a drive's or end's given and computed mean value above which it is reported
 END_TOLERANCE = 1e-2
+#: uneven part of the sound at an end of ``transmission``, over the arriving wave, above which it is reported: from about 0.08 the coefficient was off by 1 % or more
+LARGEST_UNEVENNESS = 0.05
 #: excess over 1 of a power transmission coefficient above which it is reported
 LARGEST_TRANSMISSION_EXCESS = 1e-3
 _WALL = "simcase:no-slip walls"             # a scratch tag of the corner split; never saved
@@ -469,11 +471,33 @@ def _check_ends(doc, result, path):
                       "elements there, beside the no-slip walls first")
 
 
+def _check_plane_ends(doc, result, path):
+    """``W-TRANSMISSION-END`` where the sound at ``from`` or ``to`` need not be, or is not, the plane wave that the transmission loss stands on."""
+    also = "; the band averages made of it are no better" if bands.wanted(result.entry, "transmission") else ""
+    for end, (cut_on, uneven) in result.plane_ends().items():
+        name, f = result.entry["transmission"][end], result.frequency
+        above = np.flatnonzero(f > cut_on) if cut_on is not None else np.zeros(0, dtype=int)
+        if len(above):
+            j = above[0]
+            _note(doc, "W-TRANSMISSION-END", f"{path}.transmission.{end}",
+                  f"at {f[j]:.6g} Hz{'' if len(above) == 1 else f' and {len(above) - 1} more of the frequencies'}, above the first cut-on of {name!r}, {cut_on:.6g} Hz, "
+                  "sound of another shape travels there too, and neither a driven nor a rho c end takes all of it in: transmission_loss assumes a plane wave and changes with the "
+                  f"length of the duct and the kind of drive{also}. Stay below the cut-on")
+        near = np.flatnonzero((uneven > LARGEST_UNEVENNESS) & ((f <= cut_on) if cut_on is not None else True))
+        if len(near):
+            j = near[int(np.argmax(uneven[near]))]
+            _note(doc, "W-TRANSMISSION-END", f"{path}.transmission.{end}",
+                  f"at {f[j]:.6g} Hz{'' if len(near) == 1 else f' and {len(near) - 1} more of the frequencies'} the sound at {name!r} is not a plane wave: its uneven part is "
+                  f"{100 * uneven[j]:.2g} % of the arriving wave, sound of another shape that has not died out on its way. transmission_loss may be off by a few per cent of the "
+                  f"power, near the cut-on by far more{also}. Lengthen the duct on that side, or stay further below its cut-on")
+
+
 def _check_transmission(doc, result, path):
-    """``W-TRANSMISSION-END`` where more power leaves at ``to`` than the plane wave taken at ``from`` brings."""
+    """``W-TRANSMISSION-END`` where more power leaves at ``to`` than the plane wave taken at ``from`` brings, or the sound at an end is not plane."""
     sent = result.transmission()
     if sent is None:
         return
+    _check_plane_ends(doc, result, path)
     j = int(np.argmax(sent[1]))
     if sent[1][j] > 1 + LARGEST_TRANSMISSION_EXCESS:
         ends = result.entry["transmission"]
@@ -615,6 +639,43 @@ class ThermoviscousRunResult:
         coefficient = self._absorbed(b, ends["to"]) / incident
         with np.errstate(divide="ignore"):
             return p2 / p1, coefficient, -10 * np.log10(coefficient)
+
+    def plane_ends(self) -> dict:
+        """{"from" and "to": (the first cut-on in Hz, or None for a boundary that is not one straight line across the duct; (F,) the uneven part of the sound there)}:
+        root mean square over the amplitude of the arriving wave, of the pressure, or, where the pressure is prescribed and so uniform, of rho c times
+        the velocity that its slope along the normal drives; there 0 below half the cut-on and for a bent boundary."""
+        b, g, means = self.kernel(), _gas(self.doc), self.boundary_means()
+        zc, k = g["mass_density"] * g["speed_of_sound"], 2 * np.pi * self.frequency / g["speed_of_sound"]
+        nodes, tri, p = np.asarray(self.mesh.nodes), np.asarray(self.mesh.triangles), self.acoustic_pressure
+        out = {}
+        for end, tag in self.entry["transmission"].items():
+            if end not in ("from", "to"):
+                continue
+            index = next(v for (_key, name), v in b.groups.items() if name == tag)
+            weight = b.measure[index].reshape(len(index), -1).sum(axis=1)
+            weight = weight / weight.sum()
+            q = b.p[np.unique(b.edges[index])]
+            line = q[[np.lexsort(q.T)[0], np.lexsort(q.T)[-1]]]
+            straight = (np.ptp(b.normal[index], axis=0).max() <= 1e-9 and len(q) == len(index) + 1 and b.length[index].sum() <= np.linalg.norm(line[1] - line[0]) * (1 + 1e-9)
+                        and not (self.axisymmetric and abs(b.normal[index[0], 0]) > 1e-9))
+            mean, v = means[tag]
+            wave = np.maximum(np.abs(mean - zc * v) / 2 if end == "from" else np.abs(mean), np.finfo(float).tiny)
+            if tag in (self.entry.get("prescribed_acoustic_pressure") or {}):
+                cells = tri[b.owner[index]]
+                x = nodes[cells]
+                d1, d2 = x[:, 1] - x[:, 0], x[:, 2] - x[:, 0]
+                det = (d1[:, 0] * d2[:, 1] - d1[:, 1] * d2[:, 0])[:, None]
+                xi, eta = np.stack([d2[:, 1], -d2[:, 0]], axis=1) / det, np.stack([-d1[:, 1], d1[:, 0]], axis=1) / det
+                slope = np.einsum("fek,ekd,ed->fe", p[:, cells], np.stack([-xi - eta, xi, eta], axis=1), b.normal[index]) / k[:, None]
+                part = np.abs(slope - (slope @ weight)[:, None]) ** 2
+                # far below the cut-on the slope is uneven from the friction at the walls, and another shape dies out within a width of the duct
+                cut_on = porous.planar_cut_on(line, self.axisymmetric, g["speed_of_sound"]) if straight else np.inf
+                part[self.frequency < cut_on / 2] = 0.0
+            else:
+                value = p[:, b.edges[index]]
+                part = (np.abs(value - mean[:, None, None]) ** 2).mean(axis=2)
+            out[end] = (porous.planar_cut_on(line, self.axisymmetric, g["speed_of_sound"]) if straight else None, np.sqrt(part @ weight) / wave)
+        return out
 
     def normal_velocity_into(self, b, index):
         """(F, len(index) * Q) complex normal velocity into the gas at the quadrature points of the boundary edges
