@@ -400,6 +400,36 @@ def _solve(volume_mesh, inputs):
     return dict(solver_version=solver_version, values=values, field=field, surface=surface)
 
 
+def _solve_p2(volume_mesh, inputs):
+    """``_solve`` at order 2 (cad_document_v16.md section 28): the steady heat a thermo-structural study solves at
+    order 2 (``cad_structure_p2.steady_heat``) on the ten-node mesh of the run's split mesh. The field keeps the linear
+    mesh, its temperature every node (the N vertices, then the edge nodes) and ``quadratic_edges`` places the edge
+    nodes; the surface shows the vertices; ``mesh`` gives ``element_order`` and ``quadratic_nodes``."""
+    from galerkin import __version__ as solver_version
+    from . import cad_structure_p2, cad_study
+    mesh = cad_study.Mesh(volume_mesh, dict(heat=inputs))
+    lifted = cad_structure_p2.Lifted(mesh)
+    T, values = cad_structure_p2.steady_heat(lifted, dict(heat=inputs, study={}, kind="steady_heat"))
+    nodes, cells, regions, bodies, exposed = mesh.nodes, mesh.cells, mesh.regions, mesh.bodies, mesh.exposed
+    pack = cad_replay._packed
+    shown = [t for t in exposed if cad_mesh._shown(t)]
+    vertices = T[:len(nodes)]
+    field = dict(nodes_m=pack(nodes, "<f8"), tetrahedra=pack(cells, "<u4"), regions=pack(regions, "<u4"),
+                 region_names=bodies, boundary_faces={t: pack(exposed[t], "<u4") for t in shown},
+                 temperature_k=pack(T, "<f8"), quadratic_edges=pack(lifted.edges, "<u4"))
+    surface_tags = list(exposed)
+    tris = [exposed[t] for t in surface_tags]
+    used, local = np.unique(np.concatenate(tris), return_inverse=True)
+    surface = dict(tags=surface_tags, nodes=pack(nodes, "<f8"), surface_nodes=pack(used, "<u4"),
+                   surface_triangles=pack(local.reshape(-1, 3), "<u4"),
+                   surface_faces=pack(np.concatenate([np.full(len(t), i) for i, t in enumerate(tris)]), "<u4"),
+                   surface_regions=pack(np.concatenate([np.full(len(t), bodies.index(cad_mesh.tag_bodies(g)[0]))
+                                                        for g, t in zip(surface_tags, tris)]), "<u4"),
+                   temperature=pack(vertices[used], "<f4"))
+    return dict(solver_version=solver_version, values=values, field=field, surface=surface,
+                mesh=dict(element_order=2, quadratic_nodes=lifted.quadratic_nodes))
+
+
 def _surface(surface, solid, key):
     """The record's surface (as in version 5): the exposed faces of every body with their temperatures."""
     from .mesh3d_jobs import pack_surface_view
@@ -481,21 +511,46 @@ def check(doc, h_mm=None, conductivity=ABSENT, heat_source_density=ABSENT, curve
     return dict(prepared=prepared, model=model, bonded=bonded)
 
 
+#: cad_document_v16.md section 28: the time the solve child of a run at order 2 is given, s (the run route's own
+#: limit, cad_runs.TIME_LIMIT_S); order 1 keeps its 180 s
+ORDER2_CHILD_TIMEOUT_S = 900
+
+
+def element_order_refusal(element_order):
+    """cad_document_v16.md section 28.1: the run's ``element_order``, the whole number 1 or 2, or absent (ABSENT);
+    CAD_SCHEMA at /element_order for a value that is not a whole number, CAD_RANGE for another whole number."""
+    if element_order is ABSENT:
+        return None
+    if type(element_order) is not int:
+        return dict(ok=False, code="CAD_SCHEMA", path="/element_order",
+                    refused="element_order is the whole number 1 or 2, or left out.")
+    if element_order not in (1, 2):
+        return dict(ok=False, code="CAD_RANGE", path="/element_order",
+                    refused="element_order is 1 (linear tetrahedra) or 2 (ten-node tetrahedra).")
+    return None
+
+
 def run(doc, h_mm=None, conductivity=ABSENT, heat_source_density=ABSENT, curve_tolerance_mm=None, *, jobs, t0=None,
-        reuse=True):
+        reuse=True, element_order=ABSENT):
     """The heat route (cad_document_v6.md section 9); the record carries ``measured`` (cad_measured), from
     ``t0`` (``time.perf_counter``, default now), with ``reuse`` (cad_stage7d2.md section 5: the mesh, and the
-    heat, the run's last unit, never kept). ``reuse`` False makes the mesh again (section 6)."""
+    heat, the run's last unit, never kept). ``reuse`` False makes the mesh again (section 6). ``element_order`` 2
+    solves on the ten-node mesh of the run's mesh (cad_document_v16.md section 28); absent or 1, the run is order
+    1's, unchanged to the bit."""
     import time
     from . import cad_measured, cad_reuse
     t0 = time.perf_counter() if t0 is None else t0
+    refusal = element_order_refusal(element_order)
+    if refusal:
+        return refusal
+    order2 = element_order == 2
     checked = check(doc, h_mm, conductivity, heat_source_density, curve_tolerance_mm)
     if "refusal" in checked:
         return checked["refusal"]
     prepared, model, solid, bonded = checked["prepared"], checked["model"], checked["prepared"]["solid"], checked["bonded"]
     from . import cad_limits
-    built = cad_mesh.mesh(dict(prepared, doc=model), jobs=jobs, solve=(cad_limits.solve_kinds(None), 0),
-                          fresh=not reuse)
+    kinds = cad_limits.solve_kinds(None, element_order=2 if order2 else 1)
+    built = cad_mesh.mesh(dict(prepared, doc=model), jobs=jobs, solve=(kinds, 0), fresh=not reuse)
     if not built["ok"]:
         return built
     # cad_document_v16.md section 11: a thermal condition on a face the mesh gives no triangle, named before the solve
@@ -503,7 +558,7 @@ def run(doc, h_mm=None, conductivity=ABSENT, heat_source_density=ABSENT, curve_t
     if refusal:
         return refusal
     nodes = len(cad_mesh.split_nodes(cad_mesh.unpack_mesh(built["volume_mesh"]), set(bonded))["nodes_m"])
-    refusal = cad_limits.after_meshing_refusal(cad_limits.solve_kinds(None), built["stats"]["tetrahedra"], nodes)
+    refusal = cad_limits.after_meshing_refusal(kinds, built["stats"]["tetrahedra"], nodes)
     if refusal:
         return refusal
     run_id = uuid.uuid4().hex
@@ -514,8 +569,9 @@ def run(doc, h_mm=None, conductivity=ABSENT, heat_source_density=ABSENT, curve_t
         inputs = solver_inputs(model, solid, bonded)
         plan = cad_reuse.steady(inputs, built, enabled=reuse)
         # held by its run or registered under the request's task (cad_replay.run_process): Cancel and Stop end it
-        job = cad_replay.run_process([sys.executable, "-m", __spec__.name], timeout=180,
-                                     input=json.dumps([built["volume_mesh"], inputs]).encode(),
+        job = cad_replay.run_process([sys.executable, "-m", __spec__.name],
+                                     timeout=ORDER2_CHILD_TIMEOUT_S if order2 else 180,
+                                     input=json.dumps([built["volume_mesh"], inputs] + ([2] if order2 else [])).encode(),
                                      env={**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)})
         solved = json.loads(job.stdout)
         child = solved.pop("measured", None)
@@ -532,7 +588,8 @@ def run(doc, h_mm=None, conductivity=ABSENT, heat_source_density=ABSENT, curve_t
         versions = dict(**built["versions"], galerkin=solved["solver_version"], heat_adapter=HEAT_ADAPTER_VERSION)
         record = dict(result="cad-steady-heat-v4", run=run_id, document=doc if doc.get("version") in STUDY_VERSIONS else model,
                       settings=settings,
-                      mesh_key=built["key"], mesh=built["stats"], versions=versions, values=values,
+                      mesh_key=built["key"], mesh=dict(built["stats"], **solved.get("mesh", {})), versions=versions,
+                      **({"solver": solved["solver"]} if "solver" in solved else {}), values=values,
                       maps="kept", field=solved["field"], surface=surface,
                       measured=dict(cad_measured.measured(t0, child_start, child),
                                     reuse=plan.finish(solved)))
@@ -549,21 +606,21 @@ def run(doc, h_mm=None, conductivity=ABSENT, heat_source_density=ABSENT, curve_t
         jobs.release_slot(run_id)
 
 
-def _reply(volume_mesh, inputs, clock=None):
+def _reply(volume_mesh, inputs, element_order=1, clock=None):
     """The solve subprocess's reply: the solved values, or a refusal (CAD_HEAT; a failed heat balance
     has reason balance and the ratio that failed, cad_document_v6.md section 10), with the child's
     ``measured`` (its whole solve is the phase ``heat``)."""
     from . import cad_measured
     clock = clock or cad_measured.Clock()
     clock.enter("heat")
-    answer = _answer(volume_mesh, inputs)
+    answer = _answer(volume_mesh, inputs, element_order)
     answer["measured"] = cad_measured.child_measured(clock)
     return answer
 
 
-def _answer(volume_mesh, inputs):
+def _answer(volume_mesh, inputs, element_order=1):
     try:
-        return _solve(volume_mesh, inputs)
+        return _solve_p2(volume_mesh, inputs) if element_order == 2 else _solve(volume_mesh, inputs)
     except ValueError as exc:
         error = getattr(exc, "balance_error", None)
         if error is None:
