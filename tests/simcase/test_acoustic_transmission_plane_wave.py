@@ -56,6 +56,24 @@ def test_just_below_the_cut_on(wide):
     assert not notes and result.transmission()[1][0] == pytest.approx(KNOWN[1000.0], rel=2e-3)
 
 
+@pytest.mark.parametrize("at, gap, warned", [(10, 30, True), (30, 10, True), (300, 30, False)])
+@pytest.mark.parametrize("friction", [False, True])
+def test_an_obstacle_close_to_an_end_with_a_prescribed_pressure(at, gap, warned, friction):
+    """A wall 5 mm thick that leaves a gap at the floor, far below the cut-on: 10 mm from the end the loss at 800 Hz is 1.6 dB for 2.8 dB far away."""
+    data = json.loads(EXAMPLE.read_text(encoding="utf-8"))
+    part, entry = data["geometry"]["components"]["slit"], data["physics"]["sound"]
+    part["domain"] = {"xmin": 0, "xmax": at + 205, "ymin": 0, "ymax": 100}
+    part["features"] = [{"name": "v", "type": "rect", "x": at, "y": gap, "w": 5, "h": 100 - gap, "material": None}]
+    entry.update(frequency=hertz(300, 800), specific_acoustic_impedance={"right": f"{IMPEDANCE!r} Pa s/m"}, slip_walls=["bottom", "top", "outer"])
+    if friction:
+        entry.pop("slip_walls")
+    data["mesh"], data["results"] = {"element_size": "5 mm"}, {"save_fields": False, "plots": False}
+    result = run(Document.from_dict(data), verbose=False)
+    notes = [d for d in result.doc.diagnostics if d.code == "W-TRANSMISSION-END"]
+    assert len(notes) == warned and all(n.path == "physics.sound.transmission.from" and "1 more of the frequencies" in n.message for n in notes)
+    assert (result.transmission()[2][1] < 2.4) == (gap == 30 and at == 10)
+
+
 def test_the_limit_against_the_error():
     """Wherever the coefficient is off by more than 2 %, something is said (1690 Hz: 0.4535 by mode matching)."""
     for length in (400, 800):

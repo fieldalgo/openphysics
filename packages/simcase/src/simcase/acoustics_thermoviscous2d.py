@@ -66,6 +66,8 @@ ANECHOIC_TOLERANCE = 1e-2
 END_TOLERANCE = 1e-2
 #: uneven part of the sound at an end of ``transmission``, over the arriving wave, above which it is reported: from about 0.08 the coefficient was off by 1 % or more
 LARGEST_UNEVENNESS = 0.05
+#: so many viscous layers from the corners of an end with a prescribed pressure its velocity is not judged: the friction at the walls bends it there
+WALL_LAYERS = 10
 #: excess over 1 of a power transmission coefficient above which it is reported
 LARGEST_TRANSMISSION_EXCESS = 1e-3
 _WALL = "simcase:no-slip walls"             # a scratch tag of the corner split; never saved
@@ -491,8 +493,8 @@ def _check_plane_ends(doc, result, path):
             j = near[int(np.argmax(uneven[near]))]
             _note(doc, "W-TRANSMISSION-END", f"{path}.transmission.{end}",
                   f"at {f[j]:.6g} Hz{'' if len(near) == 1 else f' and {len(near) - 1} more of the frequencies'} the sound at {name!r} is not a plane wave: its uneven part is "
-                  f"{100 * uneven[j]:.2g} % of the arriving wave, sound of another shape that has not died out on its way. transmission_loss may be off by a few per cent of the "
-                  f"power, near the cut-on by far more{also}. Lengthen the duct on that side, or stay further below its cut-on")
+                  f"{100 * uneven[j]:.2g} % of the arriving wave, sound of another shape, from the duct's cut-on or from an obstacle close by, that has not died out on its way. transmission_loss may be off by some per cent of the "
+                  f"power or more{also}. Lengthen the duct on that side, by a width of it or more, or stay further below its cut-on")
 
 
 def _check_transmission(doc, result, path):
@@ -646,7 +648,7 @@ class ThermoviscousRunResult:
     def plane_ends(self) -> dict:
         """{"from" and "to": (the first cut-on in Hz, or None for a boundary that is not one straight line across the duct; (F,) the uneven part of the sound there)}:
         root mean square over the amplitude of the arriving wave, of the pressure, or, where the pressure is prescribed and so uniform, of rho c times
-        the velocity that its slope along the normal drives; there 0 below half the cut-on and for a bent boundary."""
+        the velocity that its slope along the normal drives; there 0 for a bent boundary, and for one that lies in the friction layers of its walls."""
         b, g, means = self.kernel(), _gas(self.doc), self.boundary_means()
         zc, k = g["mass_density"] * g["speed_of_sound"], 2 * np.pi * self.frequency / g["speed_of_sound"]
         nodes, tri, p = np.asarray(self.mesh.nodes), np.asarray(self.mesh.triangles), self.acoustic_pressure
@@ -670,10 +672,15 @@ class ThermoviscousRunResult:
                 det = (d1[:, 0] * d2[:, 1] - d1[:, 1] * d2[:, 0])[:, None]
                 xi, eta = np.stack([d2[:, 1], -d2[:, 0]], axis=1) / det, np.stack([-d1[:, 1], d1[:, 0]], axis=1) / det
                 slope = np.einsum("fek,ekd,ed->fe", p[:, cells], np.stack([-xi - eta, xi, eta], axis=1), b.normal[index]) / k[:, None]
-                part = np.abs(slope - (slope @ weight)[:, None]) ** 2
-                # far below the cut-on the slope is uneven from the friction at the walls, and another shape dies out within a width of the duct
-                cut_on = porous.planar_cut_on(line, self.axisymmetric, g["speed_of_sound"]) if straight else np.inf
-                part[self.frequency < cut_on / 2] = 0.0
+                # friction at a wall makes the slope uneven over a few of its layers: those are left out, and an end that has little else is not judged
+                part = np.zeros_like(slope, dtype=float)
+                if straight:
+                    middle = b.p[b.edges[index]].mean(axis=1)
+                    corner = np.min([np.linalg.norm(middle - q, axis=1) for q in line], axis=0)
+                    for j, f in enumerate(self.frequency):
+                        free = weight * (corner > WALL_LAYERS * np.sqrt(g["dynamic_viscosity"] / (np.pi * f * g["mass_density"])))
+                        if free.sum() > 0.5:
+                            part[j] = np.where(free > 0, np.abs(slope[j] - slope[j] @ free / free.sum()) ** 2, 0.0)
             else:
                 value = p[:, b.edges[index]]
                 part = (np.abs(value - mean[:, None, None]) ** 2).mean(axis=2)
