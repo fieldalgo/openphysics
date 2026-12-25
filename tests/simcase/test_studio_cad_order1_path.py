@@ -109,10 +109,11 @@ def test_the_structure_solve_takes_the_answer(monkeypatch):
     factored, _ = solve_linear_elastic3d(plate, held, 2e11, 0.49, **k, first_pause=(300, lambda norms, target: True))
     assert dict(factored.solver_path) == {"preconditioner": "diagonal", "iterations": 300, "factorized": True}
     assert np.abs(factored.displacement - plain.displacement).max() <= 1e-8 * np.abs(plain.displacement).max()
-    with pytest.raises(ValueError, match="temperature"):
-        solve_linear_elastic3d(plate, held, 2e11, 0.3, **k, temperature=np.full(len(plate.nodes), 300.0),
-                               stress_free_temperature=300.0, linear_expansion_coefficient=1e-5,
-                               first_pause=(300, lambda norms, target: True))
+    # with a temperature the solve takes the question too (the order 1 temperature tests check the rest)
+    warm, _ = solve_linear_elastic3d(plate, held, 2e11, 0.49, **k, temperature=np.full(len(plate.nodes), 300.0),
+                                     stress_free_temperature=300.0, linear_expansion_coefficient=1e-5,
+                                     first_pause=(300, lambda norms, target: True))
+    assert dict(warm.solver_path) == {"preconditioner": "diagonal", "iterations": 300, "factorized": True}
 
 
 def test_the_count_is_a_public_estimate():
