@@ -85,6 +85,9 @@ engine's `TransientConjugateHeatResult`. Its summary gives, besides the steady k
 
 - `study`: the times, the stepping, and the accepted, rejected and probe-cut steps;
 - `temperature_by_region`: one entry per study time, the minimum, maximum and area-weighted mean of each region;
+- `temperature_extremes_by_region`: each region's largest and smallest temperature over every accepted step (and the
+  outputs), with their times: a peak between two outputs is here even when no output shows it. A dof on an
+  interface counts to both regions, so a solid beside a hot one shows the interface's temperature;
 - `energy`: the run totals (heat stored, generated, injected by the prescribed temperatures, leaving by flux, by
   convection, `advective_heat` = ∫ρc u·∇T, the operator's own term, and `exterior_enthalpy_outflow_heat`, the net
   enthalpy that leaves through the exterior with the flow), the solve's closure on the first six, the same totals
@@ -160,6 +163,7 @@ case of K5 and the largest total of K6, registered after K1 to K7 had been run a
 | TC2 the same, as first registered | every judged step ≤ 1e-9 of its largest term | **registered, not met**: 7.4e-8 at 2.81 s and 6.2e-9 at 2.69 s, where the net terms are 1.2e-3 and 1.2e-2 W/m against 1.3e4 W/m of gross enthalpy (the gap 7e-11 W/m is rounding) |
 | TC2 the review's channel with 1 W/m² (net terms about 1e-8 of the gross) | still warns | met |
 | TC2 water at rest at one temperature | nothing judged, `null`, no warning | met |
+| TC7 the review's hot plate with outputs 0 and 20 s against 0, 0.5, 1, 2, 5, 10, 20 s (post hoc); a fixed run with an output at every step (own) | the peaks over the steps agree to 1 % of the rise and lie above the outputs' largest; with every step an output, the extremes are those of the outputs bit for bit | met: the plastic blocks 392.585 and 392.673 K at 1 ms (392.586 and 392.672 K), the outputs 301.4 and 304.8 K; bit for bit |
 | TC6 the review's hot plate with 1 W/m² into the floor (post hoc); the engine's coarse front with ±1 W/m² and ±1e6 W/m³ (own) | the side a flux cannot explain is judged as without it, to 1e-3; an inward flux excuses the side above, an outward the side below | met: 4.277595 and 4.277596 K below, warned (silent before); the front's sides as registered |
 | TC4 the review's hot plate (copper at 400 K under water at 300 K, outputs 0 and 0.1 s), accepted or not; a heat capacity typed in kJ with P1 (registered after the review, with its change) | the engine's `W-TEMPERATURE-EXCURSION` and `W-HEAT-CAPACITY-RANGE` in `warnings` with the kind's own; accepted, in `acknowledged_warnings` only | met; before, `warnings` held the kind's notes only |
 | TC3 the review's channel at 0.3 and 1 m/s, a water channel at Re 2250 and 2350 and at 5 mm/s, the K3 block, water alone against `flow.navier_stokes2d` (registered after the review, with its changes) | `W-LAMINAR-LIMIT` above 2300 only; Re = ρ v D_h / μ of the solved mean speed to 1e-9; no duct for the block; the flow kind's duct to 1e-12 | met: Re 5400 and 18000 (D_h 18 mm), 2250 (none) and 2350 (warns), 90; the block `null`; equal to 1e-12 |

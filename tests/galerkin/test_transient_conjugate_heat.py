@@ -1015,6 +1015,26 @@ def test_an_excursion_is_judged_on_the_side_nothing_explains(loads, side):
     assert "below" not in sides if side == "not below" else sides == ([] if side is None else [side])
 
 
+def test_the_extremes_over_the_steps_are_those_of_the_outputs_when_every_step_is_one():
+    """Registered TC7 (G7.1, own): with an output at every fixed step the region extremes over the steps equal those
+    over the outputs, bit for bit, with their times; a vertex the two regions share counts to both."""
+    mesh, common = plates(4, None, 1)
+    times = np.linspace(0.0, 2.0, 9)
+    result = solve_transient_conjugate_heat(
+        mesh, time_stepping="fixed", volumetric_heat_capacity={"solid": 2.4e6, "fluid": cases.PLATES["rho_c"]},
+        time=times, initial_temperature=np.full(len(mesh.nodes), 300.0), element_order=1, **common)
+    assert result.accepted_steps == len(times) - 1
+    T = np.asarray(result.temperature)
+    for i, name in enumerate(mesh.region_names):
+        dofs = np.unique(np.asarray(mesh.triangles)[np.asarray(mesh.regions) == i])
+        top, bottom = T[:, dofs].max(axis=1), T[:, dofs].min(axis=1)
+        expected = (top.max(), times[int(np.argmax(top))], bottom.min(), times[int(np.argmin(bottom))])
+        assert result.temperature_extremes_by_region[name] == tuple(float(v) for v in expected)
+    shared = set(np.unique(np.asarray(mesh.triangles)[np.asarray(mesh.regions) == 0]).tolist()) & set(
+        np.unique(np.asarray(mesh.triangles)[np.asarray(mesh.regions) == 1]).tolist())
+    assert shared and result.UNITS["temperature_extremes_by_region"] == "(K, s, K, s)"
+
+
 def test_a_wall_oscillating_between_outputs_is_inside_the_data_range():
     """Review 5: the data's range was sampled at the output times only; a wall oscillating between them (here
     zero at every output) was taken for an overshoot. The range now spans every stage time."""

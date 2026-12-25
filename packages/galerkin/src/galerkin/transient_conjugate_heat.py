@@ -131,7 +131,9 @@ class TransientConjugateHeatResult(ResultSurface):
     / h): the scale of the rounding of the step's net balance terms. temperature_excursion (K): the
     largest amount by which T at the output times leaves [T_min, T_max] of the initial field, the prescribed
     temperatures and the ambients over the run (widened by the most the source can heat or cool);
-    excursion_above_data and excursion_below_data (K) its two sides. ExcursionWarning judges the side above unless a flux
+    excursion_above_data and excursion_below_data (K) its two sides. temperature_extremes_by_region: {region name:
+    (largest K, its time s, smallest K, its time s)} over the end state of every accepted step and the outputs, at the
+    temperature dofs of the region's cells (a dof shared by two regions counts to both). ExcursionWarning judges the side above unless a flux
     can heat (inward, or varying in time) and the side below unless a flux can cool. initial_prescribed_mismatch (K): the largest difference between the initial field given and
     the prescribed values at time[0] (the prescribed dofs take the latter; the free ones are kept as given). The run
     totals (J/m) are each rate summed with the step sizes: stored_heat_per_depth, generated_heat_per_depth,
@@ -163,6 +165,7 @@ class TransientConjugateHeatResult(ResultSurface):
     temperature_excursion: float
     excursion_above_data: float
     excursion_below_data: float
+    temperature_extremes_by_region: Mapping
     initial_prescribed_mismatch: float
     stored_heat_per_depth: float
     generated_heat_per_depth: float
@@ -183,6 +186,7 @@ class TransientConjugateHeatResult(ResultSurface):
     BASIS = "planar"
     UNITS = MappingProxyType({
         "time": "s", "temperature": "K", "step_size": "s", "time_step_limit": "s", "temperature_excursion": "K", "excursion_above_data": "K", "excursion_below_data": "K",
+        "temperature_extremes_by_region": "(K, s, K, s)",
         "initial_prescribed_mismatch": "K", "peclet_number": "1", **{name: "J/m" for name in _TOTALS},
         **{name: "W/m" for name in (
             "heat_storage_rate_per_depth", "generated_heat_rate_per_depth", "reaction_heat_rate_per_depth",
@@ -961,6 +965,25 @@ def solve_transient_conjugate_heat(mesh, *, thermal_conductivity, volumetric_hea
     out = [T.copy()]
     sizes, rows, bounds = [], [], []
     reactions, last_reaction = [np.zeros(len(T))], np.zeros(len(T))
+    # each region's extremes over every accepted step's end state and the outputs (a dof its cells share with another
+    # region counts to both)
+    names = list(getattr(mesh, "region_names", None) or [])
+    regions = np.asarray(getattr(mesh, "regions", np.zeros(len(system.t), dtype=int)))
+    if not names:
+        names, regions = ["domain"], np.zeros(len(system.t), dtype=int)
+    region_dofs = [np.unique(system.cells[regions == i]) for i in range(len(names))]
+    extremes_seen = [[float(T[d].max()), float(times[0]), float(T[d].min()), float(times[0])] if len(d) else None
+                     for d in region_dofs]
+
+    def seen(state, at):
+        for d, e in zip(region_dofs, extremes_seen):
+            if e is None:
+                continue
+            top, bottom = float(state[d].max()), float(state[d].min())
+            if top > e[0]:
+                e[0], e[1] = top, at
+            if bottom < e[2]:
+                e[2], e[3] = bottom, at
     accepted = rejected = cut = 0
     heating = cooling = 0.0
     hottest, coldest = float(np.max(T)), float(np.min(T))
@@ -1078,6 +1101,7 @@ def solve_transient_conjugate_heat(mesh, *, thermal_conductivity, volumetric_hea
                 # land on the target exactly: t + (target - t) can miss it by one unit in the last place
                 t = float(target) if h_step == target - t else t + h_step
                 T = T_new
+                seen(T + offset, t)
                 # the data's range spans every stage time, not the output times alone
                 stage_low, stage_high = system.data_range(stages, T[:0])
                 low, high = min(low, stage_low), max(high, stage_high)
@@ -1118,6 +1142,8 @@ def solve_transient_conjugate_heat(mesh, *, thermal_conductivity, volumetric_hea
         balance_gross_scale_per_depth=ro(rows[:, 8]),
         reaction_heat_rate_at_output=ro(np.array(reactions)), temperature_excursion=max(excursion, 0.0),
         excursion_above_data=above, excursion_below_data=below,
+        temperature_extremes_by_region=MappingProxyType({n: tuple(e) for n, e in zip(names, extremes_seen)
+                                                         if e is not None}),
         initial_prescribed_mismatch=mismatch, **{name: float(np.dot(rows[:, i], sizes)) for i, name in enumerate(
             _TOTALS)},
         accepted_steps=accepted, rejected_steps=rejected, probe_cut_steps=cut, time_step_limit=ro(bounds),
