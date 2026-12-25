@@ -901,6 +901,8 @@ def _result(system, u, pressure, temperature, history, path, steps_limit):
         np.sum(np.abs(heat.outward_convective_heat_rate_per_depth))) / 2
     terms = [gen, reaction, flux, conv, outflow,
              float(np.sum(np.abs(heat.reaction_heat_rate_per_depth))) / 2, gross, gross_conv]
+    # and the heat rows' rounding (BALANCE_ROUNDING): water or air at one temperature has every term at rounding
+    terms.append(np.finfo(float).eps * system.heat_absolute / _common.BALANCE_ROUNDING)
     balance = abs(gen + reaction - flux - conv - outflow) / max(max(abs(x) for x in terms), np.finfo(float).tiny)
     warnings, rayleigh = _warnings(system, np.asarray(heat.temperature), velocity_whole)
     warnings += [f"temperature outside its data: {text}" for text in outside]

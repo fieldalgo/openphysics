@@ -125,7 +125,7 @@ Constant Prandtl number is the recommended conductivity of air: physmat holds no
 The enthalpy terms of `heat` split ∫ rho c_p u · grad T into the exterior, the interior jumps and
 −∫ T div(rho c_p u) exactly at the quadrature points: rho c_p T = c_p P_k/R is constant over a part. The last is the
 Taylor–Hood defect: the discrete continuity holds against P1 functions only, so `relative_energy_balance` is not
-zero (its size and mesh order are in the validation).
+zero (its size and mesh order are in the validation). Its scale is at least eps · sum(|A| |T|) over the heat rows / 1e-3, as in [buoyant_flow](buoyant_flow.md), so a cavity at one temperature is not measured against rounding.
 
 ## Refusals and warnings
 

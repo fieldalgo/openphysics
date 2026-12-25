@@ -155,7 +155,7 @@ result.relative_energy_balance, result.continuation, result.warnings
   한 번의 풀이에 두 종류가 섞여도 됩니다.
 - **결과.** `heat`는 수렴한 속도로 부른 `galerkin.conjugate_heat.solve_conjugate_heat`이므로 열률과 항등식이 그 문서와
   같습니다. `temperature`는 그 온도이며 연성 해의 온도와 Newton 허용오차 안에서 같습니다(`temperature_agreement`).
-  `relative_energy_balance`는 |들어온 열 − 나간 엔탈피|를 가장 큰 항(경계를 지나는 엔탈피 총유량과 대류 열의 총량 포함)으로 나눈 값입니다. Taylor–Hood 속도는 이산적으로만
+  `relative_energy_balance`는 |들어온 열 − 나간 엔탈피|를 가장 큰 항(경계를 지나는 엔탈피 총유량과 대류 열의 총량 포함, 그리고 적어도 열 행의 eps · sum(|A| |T|) / 1e-3)으로 나눈 값입니다. 그래서 모든 열 유량이 반올림인 한 온도의 닫힌 공동은 1.0이 아니라 약 1e-19로 나옵니다. Taylor–Hood 속도는 이산적으로만
   발산이 없으므로 열린 영역에서는 0이 아니며, 옆면 가열 공동의 점대칭이 없는 닫힌 영역에서도 0이 아닙니다(균일하지 않은 벽 온도에서 1.6e-4; P4 참고). `rayleigh_number`는 유체 영역마다 추정값 g beta dT L^3 / (nu alpha)입니다
   (dT는 그 영역의 온도 범위, L은 g 방향의 크기).
 - **경고**(`result.warnings`의 문자열): 온도가 열원 없이 지정·주변 온도의 범위를 벗어나면 temperature outside its data(얇은 층을

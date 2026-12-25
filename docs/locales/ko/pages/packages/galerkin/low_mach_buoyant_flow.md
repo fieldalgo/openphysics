@@ -117,7 +117,7 @@ result.heat_rate_per_depth        # {tag: inward heat rate (W/m)}
 
 `heat`의 엔탈피 항은 ∫ rho c_p u · grad T를 외부, 내부 도약, −∫ T div(rho c_p u)로 구적점에서 정확히 나눕니다:
 rho c_p T = c_p P_k/R가 부분에서 상수이기 때문입니다. 마지막 항은 Taylor–Hood 결손입니다: 이산 연속 방정식은 P1 함수에
-대해서만 성립하므로 `relative_energy_balance`는 0이 아닙니다(그 크기와 메시 차수는 검증에 있음).
+대해서만 성립하므로 `relative_energy_balance`는 0이 아닙니다(그 크기와 메시 차수는 검증에 있음). 그 크기는 [buoyant_flow](buoyant_flow.md)처럼 적어도 열 행의 eps · sum(|A| |T|) / 1e-3이라서, 한 온도의 공동을 반올림에 견주지 않습니다.
 
 ## 거부와 경고
 
