@@ -193,10 +193,14 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** not documented
   - **Next action:** "The limit for sides 30 to 40 degrees from parallel was narrowed between the rounds."
   - **Impact:** Exterior 3D acoustics by boundary elements: not established: "answers within 1 % that a new warning names"
-- **Item** ([Wrong answers without a warning](../packages/galerkin/acoustics3d_boundary.md#wrong-answers-without-a-warning)): Check: wrong answers that are silent, round bodies included; Registered: at most 5 %; Third round, 266 compared: 5 of 63: **registered, not met** (32 without the warning for round bodies)
-  - **Cause:** "The five are cylinders drawn with 11 to 13 sides, 5.2 to 6.0 % off."
-  - **Next action:** not documented
+- **Item** ([Wrong answers without a warning](../packages/galerkin/acoustics3d_boundary.md#wrong-answers-without-a-warning)): Check: wrong answers that are silent, round bodies included; Registered: at most 5 %; Third round, 266 compared, limit 6.5 %: 5 of 63: **registered, not met** (32 without the warning for round bodies)
+  - **Cause:** "The five were cylinders drawn with 11 to 13 sides, 5.2 to 6.0 % off."
+  - **Next action:** "its limits are 2.5 % and 3.5 % instead of 6.5 %"
   - **Impact:** Exterior 3D acoustics by boundary elements: not established: "wrong answers that are silent, round bodies included"
+- **Item** ([Wrong answers without a warning](../packages/galerkin/acoustics3d_boundary.md#wrong-answers-without-a-warning)): Check: wrong answers that are silent, all kinds; Registered: at most 5 %; Fourth round, 304 compared: 7 of 98: **registered, not met** (68 without this warning)
+  - **Cause:** "they are off by more than their missing volume tells"
+  - **Next action:** not documented
+  - **Impact:** Exterior 3D acoustics by boundary elements: not established: "wrong answers that are silent, all kinds"
 
 ### [adaptive2d.md](../packages/galerkin/adaptive2d.md)
 
