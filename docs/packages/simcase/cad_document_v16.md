@@ -2683,7 +2683,8 @@ The record gains the optional top-level key `flat_maxima`. The optional notes fo
 `unconfirmed_contacts`, `stiff_cells`, `flat_maxima`, `held_edge_maxima` (section 26), each only when present; `transfers`
 comes after them.
 
-`{"shape_limit": 0.05, "bodies": {"body3": {"shape": 0.023, "elements": 12, "max_von_mises_without_flat_pa": 931600.0}}}`
+`{"shape_limit": 0.05, "bodies": {"body3": {"shape": 0.023, "elements": 12, "faces": ["body3/import2/face/12"],
+"longest_edge_mm": 9.8, "shortest_edge_mm": 0.31, "max_von_mises_without_flat_pa": 931600.0}}}`
 
 | Key | Meaning |
 |---|---|
@@ -2691,7 +2692,11 @@ comes after them.
 | `bodies` | the bodies whose `max_von_mises_pa` sits in a near-flat element, in the record's body order; no other body is named |
 | `shape` | the shape of that element |
 | `elements` | how many of the body's elements are near-flat |
+| `faces` | the references of the body's faces near the element with the largest stress: those it touches at a vertex, then those touched by an element that shares a vertex with it; empty when the element is deeper inside |
+| `longest_edge_mm`, `shortest_edge_mm` | the longest and shortest of that element's six edges |
 | `max_von_mises_without_flat_pa` | the largest von Mises stress over the body's other elements, a value of `field.von_mises_pa` to the bit; left out when all the body's elements are near-flat |
+
+A record written before `faces` has none of these three keys. They say where the element is, not which size would mend it.
 
 The **shape** of a tetrahedron is `6√2 V / L³`, `V` its volume and `L` its longest edge: 1 for a regular one, 0 for a flat one. An
 element on curved edges (section 17) is taken as the straight one through its four corners, so one that is squeezed only by its
@@ -2753,7 +2758,7 @@ It gives the largest value without nearly flat elements, or says that every elem
 The faces' size comes first: on CTC-03 a smaller overall size left the elements beside a thin wall as they were, so the
 largest stress at a sharp corner seemed to settle, while smaller sizes on the two faces there made it keep growing. In
 an earlier survey of noted parts, lowering only the curve tolerance once made the largest stress far worse. The record
-does not say where the noted element is, so the note does not name the faces. Neither the largest value nor the value
+says which faces are near the noted element (`faces`), as references of the document. Neither the largest value nor the value
 without nearly flat elements is called right. A true largest stress could fall in a nearly flat element; that was not
 seen in six cases. Half the size can keep the
 same flat element where the curve tolerance sets the triangles there: on CTC-03 under a pressure it held the largest value
