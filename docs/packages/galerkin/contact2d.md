@@ -62,8 +62,10 @@ result.contact[0].contact_force_per_depth   # N/m, the force on the slave body
 - **Active set (a semismooth Newton method).** The method starts from the nodes
   whose weighted gap is not positive before deformation. It then repeats
   `A ← {j : λ_j − c g_j > 0}` with
-  `c = E_max / (shortest slave edge × longest contact boundary)` until the set
-  repeats. The weighted gap is in m², so this c makes the sets visited independent of
+  `c_p = E_p / (shortest slave edge × longest contact boundary)` until the set
+  repeats. E_p is the smaller of the largest Young's moduli of the pair's slave and master
+  bodies, or the slave body's for a rigid master; the two lengths are taken over all
+  pairs (see [Complementarity constant per contact pair](#complementarity-constant-per-contact-pair-2026-12-25)). The weighted gap is in m², so this c makes the sets visited independent of
   the unit of length. The stiffness of the free degrees of freedom is factored once; each
   iteration solves a small dense Schur system on the active multipliers.
   `ContactConvergenceError` (with the history) is raised after 50 iterations or
@@ -944,6 +946,45 @@ tests of `tests/galerkin/test_contact2d_large_sliding_friction.py`:
 F3, F4, F6, C, the post hoc cases and the refusals. The F5 and F2 studies take 10 to 70
 minutes per level on one thread and are not part of the test suite.
 
+## Complementarity constant per contact pair (2026-12-25)
+
+The four sliding solvers of this page (small and large sliding, with and without friction) used to test their sets
+with one constant for all pairs, from the largest Young's modulus of all bodies. With one body much stiffer than the
+other, that c is far too large for the soft side and the frictional set iteration cycles: two blocks with the softer
+one as the slave stopped with "active, stick and slip sets cycle" from a stiffness ratio of 1e4 in the small-sliding
+frictional solver. Each pair now has its own c, from `E_p = min(slave, master)` (the slave's for a rigid master). The
+lengths are still those of all pairs. The finite-strain solvers keep the old constant (see
+[Limits of finite strain](#limits-of-finite-strain)).
+
+The criteria were registered before the judging run (two revisions after review, both before it). Cases: a lower block
+4 × 0.6 m (24 × 4 cells) held at its bottom, an upper block 1 × 0.5 m (7 × 4 cells) pressed by 0.2 mm at its top and
+then moved along (1e-5 m in small sliding, 0.3 m in three rows in large sliding); the softer body has E = 1 GPa, the
+other the ratio times that; ν 0.3, μ 0 and 0.3.
+
+| Criterion | Registered | Result |
+|---|---|---|
+| N1 every case settles | ratios 1, 1e2, 1e3, 1e4, 1e5, 1e6; softer body as slave and as master; four solvers | met: at most 5 iterations a row (small sliding), 7 (large sliding) |
+| N1 press forces agree | small sliding, large sliding and finite strain (where it settles) within 1e-3 | met |
+| N1b softer slave | F against the same slave on a rigid line, at 1e6 ≤ 1e-4 and less than at 1e2 | met: 9.3e-7 to 9.5e-7 at 1e6, 9.3e-3 to 9.4e-3 at 1e2 |
+| N1b softer master | \|F(1e6) − F(1e5)\| / F(1e6) ≤ 1e-4 | met: 1.4e-5 |
+| N2 steel pair beside a pair 1e4 times softer | soft pair's force as solved alone: 1e-12 small sliding, 1e-9 large sliding | met: ≤ 1.8e-16 and ≤ 4.0e-12 |
+| N2 fault injection | the old constant fails in the small-sliding frictional solver | met: "sets cycle" in both models (also in large sliding with the soft pair) |
+| C3 equal moduli | bit-identical to the old constant | met; on every galerkin and simcase 2D contact test, the 295 solves (69 with different moduli) are bit-identical to those before the change |
+
+The forces are normalised by E_soft × press. The large-sliding margin of N2 comes from its geometry stop (a change of
+1e-10 of the largest displacement of all bodies), a scale common to the pairs. Recorded without a gate:
+
+- **The global minimum** of the moduli in place of each pair's gives the same forces and iterations in every N2 case
+  of the sliding solvers. Using the pair's own value cannot be told apart from it there.
+- **A fine pair beside a coarse one.** The lengths in c are those of all pairs, so a pair with cells 100 times finer
+  beside a coarse pair (same moduli) gives the coarse pair a c about 100 times too large. With friction, the coarse
+  pair then stopped with "sets cycle" in both the small- and the large-sliding solver; alone it settles in 5 and 1
+  iterations. Without friction both settle. Solve such pairs separately, or give them cells of a similar size.
+- **Finite strain** on the same cases: see [Limits of finite strain](#limits-of-finite-strain).
+
+`tests/galerkin/test_contact2d_pair_scale.py` checks every criterion of the table and the message of the finite-strain
+error.
+
 ## Finite strain
 
 `solve_finite_strain_contact_2d(steps, *, plane="strain", material=NeoHookean2D)` and
@@ -1080,6 +1121,17 @@ result.doubtful_steps        # large steps whose two-sub-step answer differs
   120 × 16 cells. The first press step of that wheel did not converge at 240 × 32
   cells on a rigid plane, nor at 120 × 16 on an elastic block, and a step without
   contact whose held faces only move rigidly does not converge either.
+- **Very different moduli.** The finite-strain solvers keep one complementarity constant for all pairs, from the
+  largest Young's modulus (the sliding solvers use one per pair, see
+  [Complementarity constant per contact pair](#complementarity-constant-per-contact-pair-2026-12-25)). On the blocks of
+  that section (press 0.2 mm, then 10 mm along), with the softer body as the slave they settled up to a stiffness
+  ratio of 1e3 and stopped from 1e4, with and without friction; with the stiffer body as the slave they stopped from
+  1e2. With a stiffer slave the residual stalls at round-off above the floor the stop test estimates, whatever the
+  constant: the floor counts each body's displacement about its mean, and a body's rigid motion also enters the
+  round-off of F = I + ∇u. The error then names the pair and says that making the softer body the slave helps up to a
+  ratio of about 1e3. Taking the pair's constant here as well breaks the order check Q2 on P_f at its first residual
+  triple (the first residual is c times the penetration, while every later iterate is unchanged); the constant, the
+  floor and that check are the next change.
 - **Small contact forces** were checked down to 10⁻⁶ of the bulk stress elsewhere.
 - **Mesh distortion.** Under the 0.3 R cylinder of H1 the smallest current angle falls
   with h (11.5° to 1.8° at k = 0 to 3), about 3.3 contact half-widths from the
