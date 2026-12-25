@@ -33,6 +33,7 @@ from fastapi.testclient import TestClient
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
+from physmat import units as registry  # noqa: E402
 from simcase import Document, run  # noqa: E402
 from simcase.examples import EXAMPLES  # noqa: E402
 from simcase.studio import app, physics2d_conjugate, physics2d_runs  # noqa: E402
@@ -420,7 +421,7 @@ def test_k_every_unit_the_setters_accept_is_the_readers():
            "film": lambda d, u: entry(d).update({"convection": {"top": {"heat_transfer_coefficient": f"10 {u}",
                                                                         "ambient_temperature": "300 K"}}}),
            "source": lambda d, u: entry(d).update({"heat_source_density": {"chip": f"1e7 {u}"}}),
-           "length": lambda d, u: d["mesh"].update({"element_size": f"{ {'m': 2.5e-4, 'mm': 0.25, 'cm': 0.025}[u]} {u}"})}
+           "length": lambda d, u: d["mesh"].update({"element_size": f"{2.5e-4 / float(registry._UNITS[u].factor):.15g} {u}"})}
     assert set(units) == set(put)
     for kind, spellings in units.items():
         for u in spellings:
