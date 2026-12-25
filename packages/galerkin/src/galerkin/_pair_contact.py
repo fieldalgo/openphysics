@@ -1180,21 +1180,27 @@ class UndeclaredOverlap:
                         held if formed is None else np.setdiff1d(held, formed, assume_unique=True))
             if len(released) and 2.0*moved < margin:
                 # only the nodes let go are measured: from here a node moves at most moved + its motion since the
-                # last check, so the margin left to each is its room below its limit less twice what was moved
+                # last check, so the margin left to each is its room below the smallest limit of the body (the
+                # nearest face, and so the limit, can change) less twice what was moved; a node let go outside has
+                # all of that room, which the last check, where it was held, did not measure (from the review)
                 self.partial += 1
                 for b in np.unique(released//self.n):
                     nodes = released[released//self.n == b] % self.n
                     reference = _face_reference(x, self.faces[b], self.opposite[b])
+                    floor_b = DEPTH*float(np.min(reference))
+                    margin = min(margin, floor_b - 2.0*moved)
                     inside, depth, limit = self._depths(x, int(b), nodes, reference)
                     for k, d, lim in zip(inside, depth, limit):
-                        margin = min(margin, lim - (d - self.start.get((int(k), int(b)), 0.0)) - 2.0*moved)
+                        grown = d - self.start.get((int(k), int(b)), 0.0)
+                        margin = min(margin, (lim if grown > lim else floor_b) - grown - 2.0*moved)
                 self._last = (last[0], margin, formed)
             if 2.0*moved < margin:
                 self.skipped += 1
                 return []
         self.checked += 1
         references = self._references(x)
-        floor = min((DEPTH*float(np.min(r)) for r in references if len(r)), default=np.inf)
+        floors = [DEPTH*float(np.min(r)) if len(r) else np.inf for r in references]
+        floor = min(floors, default=np.inf)
         found = self._all(x, formed, references)
         # a node's starting depth is its allowance only until it leaves the other body (from the review)
         if self.start:
@@ -1211,7 +1217,9 @@ class UndeclaredOverlap:
             if grown > lim:
                 out.append((k, b, d, lim))
             else:
-                margin = min(margin, lim - grown)
+                # the room below the body's smallest limit, not the nearest face's: another face, with a smaller
+                # limit, can become the nearest (from the review: graded meshes); none left, the next step checks
+                margin = min(margin, floors[b] - grown)
                 if self.start.get((k, b), 0.0) > 0.0:
                     # it keeps its allowance only while inside: it cannot leave before moving its depth
                     margin = min(margin, d)

@@ -418,3 +418,79 @@ def leaves_and_comes_back():
     counts = [len(check.step(at(0.9*limit), None)), len(check.step(at(-1e-3), None)),
               len(check.step(at(1.2*limit), None))]
     return counts, limit
+
+
+# -- the skip against a check at every step, by direct calls (from the review) -----------------------------------
+
+def skip_against_full(mesh, positions, formed=None):
+    """The first hit of UndeclaredOverlap with the skip and with a check at every step, over the positions (a list
+    of (N, 3)) and the formed keys per position (or None): [(step, node, body, depth, limit) or None] * 2."""
+    from galerkin import _pair_contact as pcm
+    label = bodies(mesh)
+    out = []
+    saved = pcm.OVERLAP_SKIP
+    try:
+        for skip in (True, False):
+            pcm.OVERLAP_SKIP = skip
+            check = pcm.UndeclaredOverlap(mesh, label)
+            check.begin(positions[0], None if formed is None else formed[0])
+            first = None
+            for i, x in enumerate(positions[1:], start=1):
+                hits = check.step(x, None if formed is None else formed[i])
+                if hits:
+                    k, b, d, lim = max(hits, key=lambda h: h[2] - h[3])
+                    first = (i, k, b, d, lim)
+                    break
+            out.append(first)
+    finally:
+        pcm.OVERLAP_SKIP = saved
+    return out
+
+
+def graded(n, small=0.05, large=0.5):
+    """Node lines of n cells growing geometrically from small to large."""
+    sizes = small*(large/small)**(np.arange(n)/(n - 1))
+    return np.r_[0.0, np.cumsum(sizes)]
+
+
+def into_a_graded_block(seed, steps=80):
+    """From the review: a cube 0.3 in 3^3 cells thrown into a block of 8^3 cells graded from 0.05 to 0.5 (made-up
+    units), at a seeded place and direction, rigidly; the positions of every step."""
+    rng = np.random.default_rng(seed)
+    unit = box_mesh(1.0, 1.0, 1.0, 8, 8, 8)
+    line = graded(8)
+    nodes = np.stack([np.interp(unit.nodes[:, j], np.linspace(0, 1, 9), line) for j in range(3)], axis=1)
+    block = Mesh3D(nodes, unit.tets)
+    cube = box_mesh(0.3, 0.3, 0.3, 3, 3, 3)
+    size = line[-1]
+    start = np.array([rng.uniform(0.0, size - 0.3), rng.uniform(0.0, size - 0.3), size + 0.01])
+    mesh, offs = join((block, (0, 0, 0), "k"), (cube, start, "c"))
+    v = np.array([rng.uniform(-0.3, 0.3), rng.uniform(-0.3, 0.3), -1.0])
+    v *= 0.004/np.linalg.norm(v)
+    move = np.zeros((mesh.num_nodes, 3))
+    move[offs[1]:] = v
+    return mesh, [mesh.nodes + i*move for i in range(steps)]
+
+
+def let_go_outside(depth=0.009):
+    """From the review: a cube 0.08 in one cell over a cube 1.0 in 10^3 cells, both moving, placed within one cell of
+    the lower so that no node of the lower lies under it. Held by pairs with its bottom nodes depth deep at the first
+    check, it is drawn apart until they are 0.0002 outside, let go there, and pushed back in. Returns the mesh, the
+    positions and the formed keys per position."""
+    lower = box_mesh(1.0, 1.0, 1.0, 10, 10, 10)
+    upper = box_mesh(0.08, 0.08, 0.08, 1, 1, 1)
+    mesh, offs = join((lower, (0, 0, 0), "l"), (upper, (0.41, 0.41, 1.0), "u"))
+    label = bodies(mesh)
+    bottom = offs[1] + np.flatnonzero(np.isclose(upper.nodes[:, 2], 0.0))
+    held = np.sort(label[0]*mesh.num_nodes + bottom)
+    none = np.zeros(0, dtype=np.int64)
+
+    def at(gap):
+        """Bottom nodes at gap above the lower cube's top (negative: inside), each body moving half of it."""
+        x = mesh.nodes.copy()
+        x[offs[1]:, 2] += 0.5*gap
+        x[:offs[1], 2] -= 0.5*gap
+        return x
+    path = [-depth] + list(np.linspace(-depth, 0.0002, 6)[1:]) + list(np.linspace(0.0002, -0.2, 200)[1:])
+    formed = [held if g < 0.0002 and i < 6 else none for i, g in enumerate(path)]
+    return mesh, [at(g) for g in path], formed
