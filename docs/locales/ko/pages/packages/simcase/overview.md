@@ -68,6 +68,7 @@ python -m simcase uncertainty spec.json -o uq             # 불확도와 민감�
 | `thermal.conjugate2d` | 2D 재료 영역의 정상 공액 열전달: 같은 문서에서 유체 영역의 유동(Stokes 또는 Navier–Stokes)을 먼저 풀고, 이어 유체와 고체의 온도를 한 방향으로 풂; 일정 물성, 층류, 부력 없음 | `conjugate_chip_channel` | [공액 열전달 문서](conjugate_heat.md) |
 | `thermal.conjugate3d` | 같은 것을 `3d` 구성 요소 하나에서(Taylor–Hood 유동, P1 또는 P2 온도, 직접 풀이) | `conjugate_block_duct3d` | [공액 열전달 문서](conjugate_heat.md) |
 | `thermal.buoyant2d` | 2D 재료 영역의 정상 층류 자연 대류(Boussinesq): 유체 영역의 유동과 유체·고체의 온도를 함께 풀며 중력 연속법을 씀; 서로 떨어진 유체 부분(이중 유리)은 저마다 압력 수준을 가짐 | `buoyant_cavity`, `buoyant_double_glazing` | [부력 유동 문서](buoyant_flow.md) |
+| `thermal.buoyant3d` | 같은 것을 `3d` 구성 요소 하나에서(`thermal.conjugate3d`의 경로), 열률은 W; 해석기는 크기로 고름(엔진의 한도인 미지수 68,981개까지 희소 LU, 그 위로 154,457개까지 PyAMG를 쓰는 GMRES) | `buoyant_cube3d`, `buoyant_double_glazing3d` | [3D 문서의 자연 대류](buoyant_flow3d.md) |
 | `thermal.transient_buoyant2d` | 2D 재료 영역의 시간에 따른 층류 자연 대류(Boussinesq): 균일한 BDF2 걸음으로 정지 상태에서 시작, study 시각마다의 온도·열원 표, 고른 시각의 장(field), 걸음마다의 계열과 측정점 | `transient_buoyant_cavity`, `transient_buoyant_glazing_warmup` | [과도 부력 유동 문서](transient_buoyant_flow.md) |
 | `thermal.state_space3d` | `3d` 구성 요소의 열전도를 입력과 출력에 이름이 있는 작은 상태 공간 모델로 만듦: 온도장 대신 NumPy 파일, MATLAB 파일, FMU | `state_space_chip_plate` | [문서로 만드는 상태 공간 모델](state_space3d.md) |
 | `mechanics.state_space3d` | `3d` 구성 요소의 진동을 강체 인터페이스, 이름이 있는 입력과 출력, 필요한 진동수로 정한 작은 상태 공간 모델로 만듦 | `state_space_arm` | [문서로 만드는 상태 공간 모델](state_space3d.md) |

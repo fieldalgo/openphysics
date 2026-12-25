@@ -1122,10 +1122,13 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-CRACK-FACES-OVERLAP of the same crack (loads that close it): 241 and 150 until then.
     # W-WAVEFORM-SAMPLING, W-POTENTIAL-JUMP, W-CHARGE-REVERSAL and W-QUASISTATIC of the electroquasistatics documents: 249
     # until then.
-    assert len(codes) == 274
+    # W-OPEN-BOUNDARY, W-THERMAL-LAYER, W-HYDROSTATIC-LOAD and I-ITERATIVE-SOLVE of thermal.buoyant3d (fluid faces left
+    # open, wall cells thicker than the thermal layer, a pressure-balanced load filling the momentum scale, the coupled
+    # system solved with GMRES by size): 274, 179 and 37 until then.
+    assert len(codes) == 278
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 58
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 179
-    assert sum(1 for c in codes.values() if c["severity"] == "info") == 37
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 182
+    assert sum(1 for c in codes.values() if c["severity"] == "info") == 38
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
         assert c["en"] and c["ko"]

@@ -80,6 +80,7 @@ BUILTIN = {
     "mechanics.state_space3d": {"mechanics.state_space3d"},
     "laminate_damage2d": {"mechanics.laminate_damage2d"},
     "em.modes2d": {"em.modes2d"},
+    "thermal.buoyant3d": {"thermal.buoyant3d"},
     "compressible_flow2d": {"flow.compressible2d"},
     "frame_large_displacement3d": {"mechanics.frame_large_displacement3d"},
     "em.transient_electroquasistatic2d": {"em.transient_electroquasistatic2d"},
@@ -188,6 +189,7 @@ def test_stage_refusals_keep_their_messages():
         "em.electrostatic_actuation2d": "{stage} is not an actuation stage; use run(document) for em.electrostatic_actuation2d",
         "tracing3d": "{stage} is not a tracing stage; use run(document) for 3D particle and ray tracing",
         "em.modes2d": None,
+        "thermal.buoyant3d": "{stage} is not a buoyant flow stage; use run(document)",
     }
     assert [k.name for k in registry.kinds() if k.fresh_output] == [
         "electric_joule", "mechanics", "thermal.transient2d", "thermal.steady2d", "thermal.steady3d",
@@ -202,7 +204,7 @@ def test_stage_refusals_keep_their_messages():
         "em.electrostatic_actuation2d", "richards2d", "mechanics.explicit_dynamics3d", "mechanics_contact2d", "fsi2d",
         "participating_radiation2d", "acoustics_thermoviscous2d", "thermal.buoyant2d", "mhd_duct2d", "mhd2d",
         "thermal.transient_buoyant2d", "em.moving_conductor3d", "thermal.state_space3d", "mechanics.state_space3d",
-        "laminate_damage2d", "compressible_flow2d", "frame_large_displacement3d", "em.transient_electroquasistatic2d", "em.electroquasistatic2d",
+        "laminate_damage2d", "thermal.buoyant3d", "compressible_flow2d", "frame_large_displacement3d", "em.transient_electroquasistatic2d", "em.electroquasistatic2d",
         "em.transient_electroquasistatic3d", "em.electroquasistatic3d"]
 
 
@@ -290,7 +292,8 @@ def test_unknown_type_error_lists_every_registered_type():
     # 90 until thermal.state_space3d and mechanics.state_space3d
     # 91 until mechanics.frame_large_displacement3d
     # 102 until the four electroquasistatics types
-    assert len(listed) == 106
+    # 106 until thermal.buoyant3d
+    assert len(listed) == 107
     with pytest.raises(DocumentError) as error:
         Document.from_dict(data)
     assert [(d.code, d.path) for d in error.value.diagnostics] == [("E-VALUE-FORM", "physics.em1.type")]

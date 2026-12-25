@@ -328,8 +328,9 @@ from .mechanics_frame_large_examples import FRAME_LEE_LARGE_DISPLACEMENT
 EXAMPLES.update(frame_lee_large_displacement=FRAME_LEE_LARGE_DISPLACEMENT)
 from .conjugate_examples import CONJUGATE_HEAT_BLOCK_DUCT3D, CONJUGATE_HEAT_CHIP_CHANNEL
 EXAMPLES.update(conjugate_chip_channel=CONJUGATE_HEAT_CHIP_CHANNEL, conjugate_block_duct3d=CONJUGATE_HEAT_BLOCK_DUCT3D)
-from .buoyant_examples import BUOYANT_CAVITY, BUOYANT_DOUBLE_GLAZING
-EXAMPLES.update(buoyant_cavity=BUOYANT_CAVITY, buoyant_double_glazing=BUOYANT_DOUBLE_GLAZING)
+from .buoyant_examples import BUOYANT_CAVITY, BUOYANT_CUBE3D, BUOYANT_DOUBLE_GLAZING, BUOYANT_DOUBLE_GLAZING3D
+EXAMPLES.update(buoyant_cavity=BUOYANT_CAVITY, buoyant_double_glazing=BUOYANT_DOUBLE_GLAZING,
+                buoyant_cube3d=BUOYANT_CUBE3D, buoyant_double_glazing3d=BUOYANT_DOUBLE_GLAZING3D)
 from .transient_buoyant_examples import TRANSIENT_BUOYANT_CAVITY, TRANSIENT_BUOYANT_GLAZING_WARMUP
 EXAMPLES.update(transient_buoyant_cavity=TRANSIENT_BUOYANT_CAVITY,
                 transient_buoyant_glazing_warmup=TRANSIENT_BUOYANT_GLAZING_WARMUP)

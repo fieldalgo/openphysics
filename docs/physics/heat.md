@@ -32,6 +32,7 @@ Python and JSON/CLI support rectangular and region models. Studio supports recta
 - [Effective conductivity of periodic unit cells (`thermal.homogenization2d`, `thermal.homogenization3d`)](../packages/simcase/homogenization.md)
 - [Conjugate heat transfer in a laminar flow (`thermal.conjugate2d`, `thermal.conjugate3d`)](../packages/simcase/conjugate_heat.md)
 - [Natural convection in 2D documents (`thermal.buoyant2d`)](../packages/simcase/buoyant_flow.md)
+- [Natural convection in 3D documents (`thermal.buoyant3d`)](../packages/simcase/buoyant_flow3d.md)
 - [Natural convection in time in 2D documents (`thermal.transient_buoyant2d`)](../packages/simcase/transient_buoyant_flow.md)
 - [State-space models from documents (`thermal.state_space3d`)](../packages/simcase/state_space3d.md)
 - [Tutorial: effective properties of one cell, against laminate theory](../packages/galerkin/unit_cell_tutorial.md)
