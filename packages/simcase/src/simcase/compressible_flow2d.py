@@ -1422,15 +1422,13 @@ class CompressibleRunResult:
 
     def inflow_mass_flow_ratio(self, tag):
         """A supersonic inflow side's mean mass flow over the judged window over the prescribed state's (the
-        prescribed rho u.n summed over the side's edges), or None."""
+        prescribed rho u.n summed over the side's edges, weighted as the totals are), or None."""
         record = ((common.entry(self.doc)[1].get("supersonic_inflow")) or {}).get(tag)
         mean = self.boundary_means().get(tag, {}).get("mass_flow")
         if record is None or mean is None:
             return None
-        nodes = np.asarray(self.mesh.nodes, dtype=float)
         normals, _cells = _boundary_edges(self.mesh)[tag]
-        edges = np.asarray(self.mesh.boundary_edges[tag], dtype=np.int64).reshape(-1, 2)
-        length = np.linalg.norm(nodes[edges[:, 1]] - nodes[edges[:, 0]], axis=1)
+        _edges, length = self.edge_weights(tag)                # lengths, or 2 pi r ds when axisymmetric
         given = float(np.sum(float(record["mass_density"]) * (normals @ np.asarray(record["prescribed_velocity"],
                                                                                    dtype=float)) * length))
         return mean / given if given != 0 else None

@@ -55,7 +55,9 @@ def test_a_uniform_pipe_keeps_its_state_and_gives_the_totals_over_the_revolution
     assert s["boundary_force"]["top"]["values"][0] == 0.0
     assert "boundary_impulse" in s and "boundary_mass_flow_per_depth" not in s
     assert s["boundary_mean_pressure"]["top"]["value"] == pytest.approx(1e5, rel=1e-12)
-    assert s["steady_state"]["settled"] is True
+    assert s["steady_state"]["settled"] is True and s["steady_state"]["inflow_shocked"] is False
+    assert r.inflow_mass_flow_ratio("bottom") == pytest.approx(1.0, rel=1e-9)     # weighted by 2 pi r ds
+    assert r.solved.shocked_inflow_edges_at_end_by_tag["bottom"][0] == 0
     sol = r.solved
     assert max(float(np.max(np.abs(sol.pressure[-1] / 1e5 - 1))), float(np.max(np.abs(sol.density[-1] / RHO - 1)))) \
         <= 1e-12
