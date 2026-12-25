@@ -1125,6 +1125,7 @@ work.
 | `CAD_ELEMENT_ORDER` (new) | `heat_study`, `tables`, `meshes` (section 15.3) |
 | `CAD_MESH_LIMIT`, `CAD_RESULT_LIMIT` | gain `unknowns` (section 15.6); `CAD_MESH_LIMIT` `elements` gains the keys of section 21 |
 | `CAD_STRUCTURE` | gains `unsolved` (section 15.6) |
+| `CAD_REF_UNRESOLVED` | a condition's face that resolves to no face of the model gains `params` `{"conditions"}` (below) |
 
 **Gaps without contact (Q10).** Two bodies that do not touch but lie within a small distance of each other
 were meshed as separate bodies with empty space between them, which a run treats as a perfect insulator (no
@@ -1145,6 +1146,15 @@ Every new refusal of a command is at `/commands/<i>` of the part (or part defini
 with `params.reason`, and leaves the model editable, as version 7's feature refusals do. Studio words each from
 its code and `params`. Two kinds are not refusals of a command: the defeature survey's (section 5.2): `CAD_ID_UNKNOWN` at
 `/defeature_survey` with `params` `{"body"}`, and `CAD_DEFEATURE` `kernel` with no path; and `CAD_ELEMENT_SHAPE` (section 17.3), whose `params` carry no `reason`.
+
+**Faces of conditions that no longer resolve (stage 14).** A condition's face that resolves to no face of the model (a
+clean-up with a larger size, an edited feature) is refused `CAD_REF_UNRESOLVED` with no path, as before, and now with
+`params` `{"conditions": [{"id", "faces"}]}`: every condition, of every kind, in document order, whose faces include one
+that resolves to nothing, with those faces only, in the condition's order. A condition whose faces all resolve is not
+named. A face that a feature split into several still resolves (a group's reference names every face of it), so the list
+holds only faces that are gone. It is found from the model's face table before anything is sampled, for a part and for an
+assembly (whose faces are qualified by instance), so the refusal costs no more than the replay. A reference that is not a
+condition's (a sketch plane or workplane on a face, an edge's faces) is refused at its command with a path, as before.
 
 ## 10. Worker protocol 10, extended
 
