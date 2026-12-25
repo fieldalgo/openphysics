@@ -127,7 +127,8 @@ class Brute:
         return out
 
     def first(self, positions, times):
-        """The first step time at which a node is deeper than its limit beyond its starting depth: (time, node,
+        """The first step time at which a node is deeper than its limit beyond its starting depth (kept while it stays
+        inside): (time, node,
         bodies (of the node, entered), depth, limit), or None; and the starting overlaps above their limit."""
         start = self.overlaps(positions(times[0]))
         d0 = {key: d for key, (d, _) in start.items()}
@@ -137,6 +138,8 @@ class Brute:
             x = positions(t)
             if last is None or not np.array_equal(x, last):
                 found, last = self.overlaps(x), x
+            # a starting depth holds only while the node stays inside (from the review)
+            d0 = {key: d for key, d in d0.items() if key in found}
             hits = [(d - lim, key, d, lim) for key, (d, lim) in found.items() if d - d0.get(key, 0.0) > lim]
             if hits:
                 _, (k, b), d, lim = max(hits)
@@ -389,3 +392,29 @@ def u_fold():
     v0[(x[:, 0] <= 0.01 + TOL) & (x[:, 2] > 0.01 + TOL), 0] = U["speed"]
     v0[(x[:, 0] >= 0.02 - TOL) & (x[:, 2] > 0.01 + TOL), 0] = -U["speed"]
     return mesh, v0, np.linspace(0.0, 2.5*0.005/U["speed"], 11), None
+
+
+def leaves_and_comes_back():
+    """From the review: a starting depth is an allowance only while the node stays inside. A 10 mm cube in 2^3 cells
+    whose bottom nodes start 0.9 of their limit deep in the top of a 30 mm block in 6^3 cells; then lifted clear;
+    then sunk again to 1.2 limits, below the old allowance (1.9) but above the limit. Returns the counts of the
+    three calls and the limit."""
+    from galerkin import _pair_contact as pcm
+    cube = box_mesh(0.01, 0.01, 0.01, 2, 2, 2)
+    block = box_mesh(0.03, 0.03, 0.03, 6, 6, 6)
+    mesh, offs = join((block, (0, 0, 0), "k"), (cube, (0.01, 0.01, 0.03), "c"))
+    label = bodies(mesh)
+    x = mesh.nodes.copy()
+    found = Brute(mesh).overlaps(x - [0.0, 0.0, 1e-4])
+    limit = min(lim for (k, b), (d, lim) in found.items() if k >= offs[1])
+    check = pcm.UndeclaredOverlap(mesh, label)
+    cube_nodes = np.arange(offs[1], mesh.num_nodes)
+
+    def at(depth):
+        y = x.copy()
+        y[cube_nodes, 2] -= depth
+        return y
+    check.begin(at(0.9*limit), None)
+    counts = [len(check.step(at(0.9*limit), None)), len(check.step(at(-1e-3), None)),
+              len(check.step(at(1.2*limit), None))]
+    return counts, limit
