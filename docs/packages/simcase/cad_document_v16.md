@@ -1349,19 +1349,20 @@ request does. A server without a cache (`OPENPHYSICS_CAD_CACHE` empty) replays e
 
 **The model in the cache.** What a replay makes before it draws or samples the faces depends on the geometry alone: the
 bodies, their exact measures and face tables, and the contacts; for a `--plc` replay also each face's point that the
-sampling starts from. It is kept in the same cache under the same budget, once per geometry. A plain replay of a part
+sampling starts from. It is kept in the same cache under the same budget, once per geometry. A plain replay
 on the same geometry, after an edit of a material, a condition, a study or a name, draws the kept bodies; a `--plc`
-request at any `--h-mm`, `--curve-tolerance-mm` or size of a `mesh_size` condition samples them. So a part's mesh
-starts from the model its plain replay kept. An assembly's plain replay is made each time and keeps none; its `--plc`
-replays keep their model. The key is that of the meshing input without these sizes and the request's options (for an
-assembly with `--face-geometry`, which changes its rows). The bodies are kept in the kernel's native form, exact to the
+request at any `--h-mm`, `--curve-tolerance-mm` or size of a `mesh_size` condition samples them. So a mesh
+starts from the model the plain replay kept. An assembly's model also has its part definitions' bodies before their
+placement, which its display meshes are made from. The key is that of the meshing input without these sizes and the
+request's options. The bodies are kept in the kernel's native form, exact to the
 bit, with the face areas already measured; a model that does not read back the same, or with a face the kernel has not
 proved, is not kept.
 
 As above, the worker reads and checks the whole document and writes the fixed temperatures into the reply, a condition
 on a face the model does not have goes to the replay, a damaged entry is made again, and the reply is the same to the
 byte. The display meshes, the contacts' rows and `geometry` are made from the kept bodies each time. A model that a
-`--plc` replay refuses before the sampling is marked so, and that request goes to the replay, which says why. A sampling
+`--plc` replay refuses before the sampling is marked so, and that request goes to the replay, which says why. What an assembly's `--plc` replay asks of its contacts
+is asked by the first such request on a model that a plain replay kept. A sampling
 that is refused leaves its model, so that another size is asked at once. One refused for time (`during` `"sampling"`)
 then carries `"model_kept": true` when this request has added to what is kept: asked again, it starts from there and has
 that much more time, which may or may not be enough. An entry took 0.03 to 2.7 MB on each of 42 public parts (37 MB

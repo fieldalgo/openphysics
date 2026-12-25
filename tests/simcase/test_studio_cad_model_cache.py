@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """The kept model (tools/studio_cad/model.rs): what a ``--plc`` replay has made before it samples the faces.
 
-A plain replay of a part draws the model an earlier request on the same geometry kept, and a request at another size, curve
+A plain replay draws the model an earlier request on the same geometry kept, and a request at another size, curve
 tolerance or size of a face samples it, instead of replaying the commands, measuring the bodies and finding the contacts
 again. No reply depends on it: each reply here is byte for byte the worker's without a cache. Whether the kept model was used shows in its file: a request that makes the model
 itself writes a new file. The tests need the CAD worker; without it they are skipped, not passed.
@@ -101,10 +101,10 @@ def test_another_size_samples_the_kept_model_to_the_same_bytes(worker, tmp_path,
     for sizes in (["--h-mm=2.5"], ["--h-mm=6", "--curve-tolerance-mm=0.2"], ["--h-mm=4.000000000000001"], ["--h-list=5,4,1.7"]):
         assert ask(worker, doc, *sizes, *options, cache=tmp_path) == ask(worker, doc, *sizes, *options), sizes
         assert models(tmp_path) == before, sizes
-    # another option is another reply of the same model, but --face-geometry on an assembly, whose rows it changes
+    # another option is another reply of the same model
     for other in ((), ("--edge-points",), ("--contact-pairs",), ("--face-geometry",)):
         assert ask(worker, doc, "--h-mm=2.4", *other, cache=tmp_path) == ask(worker, doc, "--h-mm=2.4", *other)
-    assert len(models(tmp_path)) == (2 if "kind" in doc else 1) and before.items() <= models(tmp_path).items()
+    assert models(tmp_path) == before
 
 
 @pytest.mark.parametrize("case", CASES)
@@ -115,7 +115,7 @@ def test_a_plain_replay_draws_the_kept_model_and_the_mesh_starts_from_it(worker,
     assert json.loads(want)["ok"]
     assert run(worker, doc, *options, cache=tmp_path) == want
     drawn = models(tmp_path)
-    assert len(drawn) == (0 if "kind" in doc else 1)                    # an assembly's plain replay keeps none
+    assert len(drawn) == 1
     for other in ((), ("--face-geometry",)):
         assert run(worker, doc, *other, cache=tmp_path) == run(worker, doc, *other)
         assert models(tmp_path) == drawn
@@ -184,6 +184,63 @@ def test_a_model_that_cannot_be_meshed_is_drawn_from_the_cache_and_refused_by_th
     before = models(tmp_path)
     reply = ask(worker, doc, "--h-mm=4", cache=tmp_path)
     assert json.loads(reply)["params"]["reason"] == "overlap" and reply == ask(worker, doc, "--h-mm=4")
+    assert models(tmp_path) == before
+
+
+def test_an_edit_of_an_assembly_that_changes_no_geometry_draws_the_kept_model(worker, tmp_path):
+    doc = dict(copy.deepcopy(PAIR), conditions=[])
+    want = run(worker, doc)
+    assert run(worker, doc, cache=tmp_path) == want
+    before = models(tmp_path)
+    face = json.loads(want)["bodies"][1]["face_table"][0]["reference"]
+    fixed = {"id": "bc91", "kind": "fixed_temperature", "kelvin": 351.0, "faces": [face], "unresolved": []}
+    named = copy.deepcopy(doc)
+    named["instances"][1]["name"], named["parts"][0]["name"] = "upper", "sheet"
+    for edit in (dict(doc, conditions=[fixed]), dict(doc, materials=doc["materials"][:1], bodies=[], interfaces=[]), named):
+        for options in ((), ("--face-geometry",)):
+            assert run(worker, edit, *options, cache=tmp_path) == run(worker, edit, *options)
+            assert models(tmp_path) == before
+    moved = copy.deepcopy(doc)
+    moved["instances"][1]["placement"] = {"translation": [0, 0.5, 5]}
+    for again in (moved, doc, moved):
+        assert run(worker, again, cache=tmp_path) == run(worker, again)
+    assert len(models(tmp_path)) == 2 and before.items() <= models(tmp_path).items()
+
+
+def assembly(placement, *constraints, fixed=("inst1",)):
+    """Two instances of a sheet 5 mm thick, the second placed as given."""
+    doc = dict(copy.deepcopy(PAIR), conditions=[], materials=[], bodies=[], interfaces=[], studies=[], version=16)
+    doc["instances"][1]["placement"] = placement
+    doc["constraints"] = [{"id": f"ac{80 + k}", "kind": "fixed", "instance": i} for k, i in enumerate(fixed)] + list(constraints)
+    return doc
+
+
+def mate(**more):
+    return dict({"id": "ac90", "kind": "mate", "faces": ["inst1:body3/extrude2/sketch1/end", "inst2:body3/extrude2/sketch1/start"]}, **more)
+
+
+UNSUITED = {
+    "not determined": (lambda: assembly({"translation": [0, 0, 5]}), "CAD_ASSEMBLY"),
+    "overlapping": (lambda: assembly({"translation": [0, 0, 4]}, fixed=("inst1", "inst2")), "CAD_MESH_UNSUPPORTED"),
+    "a mate not kept": (lambda: assembly({"translation": [0, 0, 5.5]}, mate(offset=0.25), fixed=("inst1", "inst2")), "CAD_ASSEMBLY"),
+    "a mate beside its partner": (lambda: assembly({"translation": [900, 0, 5]}, mate(), fixed=("inst1", "inst2")), "CAD_ASSEMBLY"),
+}
+
+
+@pytest.mark.parametrize("why", UNSUITED)
+def test_an_assembly_that_does_not_suit_meshing_is_drawn_from_the_cache_and_refused_the_same(worker, tmp_path, why):
+    make, code = UNSUITED[why]
+    doc = make()
+    want = run(worker, doc)
+    assert json.loads(want)["ok"], want[:300]
+    assert run(worker, doc, cache=tmp_path) == want
+    before = models(tmp_path)
+    assert len(before) == 1
+    for h in (4, 3, 4):
+        refused = ask(worker, doc, f"--h-mm={h}")
+        assert json.loads(refused)["code"].startswith(code), refused[:300]
+        assert ask(worker, doc, f"--h-mm={h}", cache=tmp_path) == refused
+    assert run(worker, doc, cache=tmp_path) == want
     assert models(tmp_path) == before
 
 
