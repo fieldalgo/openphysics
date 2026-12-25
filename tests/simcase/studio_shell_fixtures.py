@@ -27,7 +27,7 @@ FIXTURES = HERE / "studio_session_fixtures"
 NAMES = {"p1": "plate-mindlin", "p2'": "plate-angle-ply-16", "p3": "plate-three-ply", "s1": "shell-cross-ply",
          "s2": "shell-roof"}
 #: the mesh a record was stored with, where the shipped example has a finer one since
-STORED_MESH = {"p1": {"subdivision_count": [16, 16]}}
+STORED_MESH = {"p1": {"subdivision_count": [16, 16]}, "s1": {"subdivision_count": [16, 16]}}
 F64_TOL, F32_TOL = 1e-9, 1e-6
 NODE_TOL = 1e-12          # node coordinates on macOS and Windows; exact on Linux
 
