@@ -34,6 +34,8 @@ __all__ = []
 # rounding in B^T C (eps - eps_th - eps_in) V, which does not vanish at a stress-free state where the
 # internal force itself is rounding noise and the relative test cannot be met).
 _ROUNDING_FLOOR = 16.0 * np.finfo(float).eps
+#: a step that does not converge is solved again with corrections cut down to this part, in this many times the iterations
+SMALLEST_PART, DAMPED_ITERATIONS = 2.0**-10, 3
 _ONE = np.array([1.0, 1.0, 1.0, 0.0, 0.0, 0.0])
 
 
@@ -130,6 +132,44 @@ def _time_inputs(time, temperature, num_nodes):
     return t, temp
 
 
+def _newton(model, u, evaluate, known, relative_tolerance, max_iterations, step, damped=False):
+    """The displacement of one step from the start ``u``, with evaluate's fields and internal force there and the residual norms.
+
+    known: strains that are known before the step, whose size bounds the rounding floor together with that of the start; the
+    strains of a diverging iterate grow without bound. damped: each correction is halved until it lowers the residual."""
+    out, internal, residual = evaluate(u)
+    floor = max(float(np.linalg.norm(model.strain_force(eps))) for eps in (out[0], *known))
+    history = [float(np.linalg.norm(residual))]
+    while True:
+        norm = history[-1]
+        if norm <= relative_tolerance * float(np.linalg.norm(internal)) or norm <= _ROUNDING_FLOOR * history[0] \
+                or norm <= _ROUNDING_FLOOR * min(floor, float(np.linalg.norm(model.strain_force(out[0])))):
+            return u, out, internal, history
+        if len(history) > max_iterations:
+            break
+        kt = model.stiffness(out[2])
+        correction = model.p @ spsolve((model.p.T @ kt @ model.p).tocsc(), residual)
+        if not damped:
+            u = u - correction
+            out, internal, residual = evaluate(u)
+        else:
+            part = 1.0
+            while part >= SMALLEST_PART:
+                trial = u - part * correction
+                try:
+                    found = evaluate(trial)
+                    if float(np.linalg.norm(found[2])) <= (1 - 1e-4 * part) * norm:
+                        break
+                except CreepConvergenceError:                 # the law itself has no answer that far off
+                    pass
+                part /= 2
+            else:
+                break
+            u, (out, internal, residual) = trial, found
+        history.append(float(np.linalg.norm(residual)))
+    raise CreepConvergenceError(f"global Newton: maximum iterations exceeded at step {step}", history, displacement=u.reshape(-1, 3))
+
+
 def solve_creep_history_3d(mesh, *, time, temperature, youngs_modulus, poisson_ratio, linear_expansion_coefficient,
                            stress_free_temperature, law, prescribed_displacement, tied=None, initial_resistance=None,
                            body_force_density=None, traction=None, load_factor=None, relative_tolerance=1e-10,
@@ -148,8 +188,9 @@ def solve_creep_history_3d(mesh, *, time, temperature, youngs_modulus, poisson_r
     that a diverging iteration does not pass by its own size. The second test is a rounding floor: at a
     stress-free solution the internal force is rounding noise and the relative test cannot be met. It
     can also end a step earlier than the relative test when relative_tolerance is set below rounding
-    (such as 1e-14). A step that meets neither within max_iterations raises CreepConvergenceError
-    (last_displacement). Issues one CreepLayerWarning when a body bends on cells too large for linear
+    (such as 1e-14). A step that meets neither within max_iterations is solved again with each
+    correction halved until it lowers the residual (DAMPED_ITERATIONS times as many iterations); then it raises
+    CreepConvergenceError (last_displacement) of the first attempt. Issues one CreepLayerWarning when a body bends on cells too large for linear
     tetrahedra.
     """
     if not isinstance(mesh, Mesh3D):
@@ -184,44 +225,35 @@ def solve_creep_history_3d(mesh, *, time, temperature, youngs_modulus, poisson_r
         resist[0] = s_in
     histories = []
     u = np.zeros(model.n_dof)
+    elastic = model.elastic
     for k in range(count):
         dt = t[k] - t[k - 1] if k else t[1] - t[0]
         u[model.fixed] = model.fixed_values[k]
         external = factor[k] * unit_load
         old_inelastic = inelastic[k - 1] if k else state_in
         old_s = resist[k - 1] if (k and model.anand) else s_in
-        history = []
-        elastic_start = k == 0
-        floor = 0.0
-        for iteration in range(max_iterations + 1):
-            if elastic_start:
-                # the instant time[0]: elastic, no inelastic increment
+        th = elastic.linear_expansion_coefficient * (cell_temp[k] - elastic.stress_free_temperature)[:, None] * _ONE
+
+        def evaluate(u):
+            if k:
+                out = model.update(u, old_inelastic, old_s, cell_temp[k], dt)
+            else:                                   # the instant time[0]: elastic, no inelastic increment
                 eps = np.einsum("tij,tj->ti", model.b, u[model.dofs])
-                th = model.elastic.linear_expansion_coefficient * (
-                    cell_temp[0] - model.elastic.stress_free_temperature)[:, None] * _ONE
-                sig = (eps - th) @ model.elastic.elastic_tangent()
-                tangent = np.broadcast_to(model.elastic.elastic_tangent(), (n_t, 6, 6))
-                new_in, new_s, dp, dw = old_inelastic, old_s, np.zeros(n_t), np.zeros(n_t)
-            else:
-                eps, sig, tangent, new_in, new_s, dp, dw = model.update(u, old_inelastic, old_s, cell_temp[k], dt)
-            internal = model.internal_force(sig)
-            residual = model.p.T @ (internal - external)
-            norm = float(np.linalg.norm(residual))
-            history.append(norm)
-            if iteration == 0:
-                # the strains of a diverging iterate grow without bound; the rounding floor may not follow them
-                th = model.elastic.linear_expansion_coefficient * (
-                    cell_temp[k] - model.elastic.stress_free_temperature)[:, None] * _ONE
-                floor = max(float(np.linalg.norm(model.strain_force(known))) for known in (eps, th, strain[max(k - 1, 0)]))
-            if norm <= relative_tolerance * float(np.linalg.norm(internal)) or norm <= _ROUNDING_FLOOR * history[0] \
-                    or norm <= _ROUNDING_FLOOR * min(floor, float(np.linalg.norm(model.strain_force(eps)))):
-                break
-            if iteration == max_iterations:
-                raise CreepConvergenceError(f"global Newton: maximum iterations exceeded at step {k}", history,
-                                            displacement=u.reshape(-1, 3))
-            kt = model.stiffness(tangent)
-            reduced = (model.p.T @ kt @ model.p).tocsc()
-            u = u - model.p @ spsolve(reduced, residual)
+                c = elastic.elastic_tangent()
+                out = eps, (eps - th) @ c, np.broadcast_to(c, (n_t, 6, 6)), old_inelastic, old_s, np.zeros(n_t), np.zeros(n_t)
+            internal = model.internal_force(out[1])
+            return out, internal, model.p.T @ (internal - external)
+
+        known = (th, strain[max(k - 1, 0)])
+        try:
+            u, out, internal, history = _newton(model, u, evaluate, known, relative_tolerance, max_iterations, k)
+        except CreepConvergenceError as diverged:
+            try:
+                u, out, internal, history = _newton(model, u, evaluate, known, relative_tolerance,
+                                                    DAMPED_ITERATIONS * max_iterations, k, damped=True)
+            except CreepConvergenceError:
+                raise diverged from None
+        eps, sig, _, new_in, new_s, dp, dw = out
         histories.append(tuple(history))
         disp[k], strain[k], stress[k], inelastic[k] = u, eps, sig, new_in
         if model.anand:

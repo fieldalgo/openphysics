@@ -311,19 +311,44 @@ def test_b6_forced_nonconvergence_raises_by_name():
     assert len(info.value.history) == 2
 
 
-@pytest.mark.parametrize("name, start, end", [("anand", 304.0, 304.0), ("garofalo", 331.0, 335.0)])
-def test_a_diverging_step_does_not_pass_by_its_own_size(name, start, end):
-    """A sheared block whose first step diverges from the elastic start. The rounding floor grew with the strain of the iterate, so
-    a residual that had grown a thousandfold passed, with inelastic strains of 1e12."""
+def _sheared_step(name, start, end):
+    """One step of a block sheared by 0.015 %, whose undamped Newton iteration diverges from the elastic start."""
     law, s0 = LAWS[name]
     mesh = box_mesh(1e-3, 1e-3, 2e-3, 3, 3, 6)
     z = mesh.nodes[:, 2]
     held = {(int(i), c): 0.0 for i in np.flatnonzero((z == 0) | (z == z.max())) for c in range(3)}
     held.update({(int(i), 0): np.array([0.0, 3e-7]) for i in np.flatnonzero(z == z.max())})
-    with pytest.raises(cr.CreepConvergenceError):
-        c3.solve_creep_history_3d(mesh, time=np.array([0.0, 150.0]), temperature=np.repeat([[start], [end]], mesh.num_nodes, axis=1), law=law,
-                                  initial_resistance=s0, prescribed_displacement=held,
-                                  **{**ELASTIC, "stress_free_temperature": start})
+    options = {**ELASTIC, "stress_free_temperature": start}
+    solved = c3.solve_creep_history_3d(mesh, time=np.array([0.0, 150.0]), temperature=np.repeat([[start], [end]], mesh.num_nodes, axis=1),
+                                       law=law, initial_resistance=s0, prescribed_displacement=held, **options)
+    return mesh, held, options, solved
+
+
+DIVERGING = pytest.mark.parametrize("name, start, end", [("anand", 304.0, 304.0), ("garofalo", 331.0, 335.0)])
+
+
+@DIVERGING
+def test_a_step_that_diverges_is_solved_with_damped_corrections(name, start, end):
+    mesh, held, options, solved = _sheared_step(name, start, end)
+    assert np.abs(solved.displacement).max() < 4e-7 and solved.equivalent_inelastic_strain.max() < 1e-2
+    law, s0 = LAWS[name]
+    force, _ = c3.residual_and_tangent(mesh, solved.displacement[1].ravel(), law=law, inelastic=np.zeros((mesh.num_tets, 6)),
+                                       resistance=None if s0 is None else np.full(mesh.num_tets, s0),
+                                       cell_temperature=np.full(mesh.num_tets, end), time_step=150.0, **options)
+    free = np.setdiff1d(np.arange(3*mesh.num_nodes), [3*n + c for n, c in held])
+    assert np.linalg.norm(force[free]) <= 1e-10*np.linalg.norm(force)
+    norms = solved.residual_history[1]
+    assert all(after < before for before, after in zip(norms, norms[1:]))
+
+
+@DIVERGING
+def test_a_diverging_step_does_not_pass_by_its_own_size(name, start, end, monkeypatch):
+    """The rounding floor grew with the strain of the iterate, so a residual that had grown a thousandfold passed, with inelastic
+    strains of 1e12."""
+    monkeypatch.setattr(c3, "SMALLEST_PART", 2.0)                    # no damped correction is small enough
+    with pytest.raises(cr.CreepConvergenceError) as info:
+        _sheared_step(name, start, end)
+    assert len(info.value.history) == 31 and info.value.history[-1] > info.value.history[0]
 
 
 # B7 (dissipation and energy balance): registered, not met (module docstring); not asserted.
