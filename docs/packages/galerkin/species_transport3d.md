@@ -61,6 +61,19 @@ The equations, rate laws, boundary conditions and their signs are those of the
 - **Refusals and warnings:** the steady-level rule, the closure check after a steady solve (`STEADY_CLOSURE_LIMIT`;
   the scale's floor is D c l, l the cube root of the volume), the NaN rule, `CellPecletWarning`,
   `InflowWithoutInletValueWarning` and `MissingInitialConcentrationWarning` are the 2D engine's.
+- **The 2D engine's refinements** (since 2026-12-25; before, the 3D engine ran without them and could be wrong without
+  a word, as R1 to R3 under Validation show):
+  - a steady species fed by a source or by the reactions starts at its well-mixed level, and a clearly negative
+    steady root is solved again from the batch composition;
+  - a solved concentration below `NEGATIVE_CONCENTRATION_TOLERANCE` (1e-3) of its species' largest |c| warns
+    (`NegativeConcentrationWarning`), naming the point, the cell Péclet number and the likely cause;
+  - an adaptive step is at most `MAX_STEP_SHARE` (1/8) of its output interval, or `time_step_limit`; no step crosses
+    a time of `breakpoint_times`;
+  - the time data (source and flux callbacks, a velocity callback) are sampled within every candidate step, at the
+    volume rule's points and the face rule's points; a step that does not resolve them is halved, down to the step
+    floor, where `LoadResolutionWarning` tells it;
+  - the run's balance counts what the prescribed nodes take up at the first time (`first_instant_inflow`, each
+    node's share being a quarter of the volume of each of its tetrahedra).
 
 ## API
 
@@ -68,7 +81,8 @@ The equations, rate laws, boundary conditions and their signs are those of the
 solve_species_transport_3d(mesh, *, species, reactions=(), advection_velocity=None, temperature=None,
     prescribed_concentration=None, inward_species_flux=None, mass_transfer=None, surface_reactions=None,
     species_source_density=None, initial_concentration=None, time=None, time_stepping="adaptive",
-    relative_tolerance=None, concentration_tolerance=None, stabilization="none", linear_solver="auto")
+    relative_tolerance=None, concentration_tolerance=None, stabilization="none", linear_solver="auto",
+    time_step_limit=None, breakpoint_times=None)
 ```
 
 - The records are `galerkin.species_transport`'s (`DilutedSpecies`, `MassActionReaction`, `ArrheniusRateConstant`,
@@ -76,7 +90,8 @@ solve_species_transport_3d(mesh, *, species, reactions=(), advection_velocity=No
   `{face tag: [MassActionReaction]}`; callbacks of fluxes and sources take `(points, time)` with points `(..., 3)`.
 - `time=None` gives a `SpeciesTransport3DResult` (the fields of the 2D `SpeciesTransportResult` and
   `linear_solver`); a `time` sequence gives a `TransientSpeciesTransport3DResult` (`time`, `states`, `step_sizes`,
-  `accepted_steps`, `rejected_steps`, `balance` over the run).
+  `accepted_steps`, `rejected_steps`, `probe_cut_steps`, `time_step_limit`, `balance` over the run with
+  `first_instant_inflow`). `time_step_limit` (s) and `breakpoint_times` (s) are those of the 2D engine.
 - `MAX_DIRECT_UNKNOWNS` is read when a solve starts, as is `MAX_ESTIMATED_MEMORY` (8 GB; see Limits).
 - `InflowFluxPecletWarning` names an inflow face without an inlet value whose tetrahedra have a cell Péclet number
   above `INFLOW_FLUX_PECLET_LIMIT` (1); the reason and the measurements are under Validation (S3c).
@@ -121,6 +136,29 @@ the error ratio between levels that halve h.
 | S8 | Uniform `Stokes3DResult` and `NavierStokes3DResult` (u on x0, the other faces stress free); a flow on another mesh | the same result as the constant velocity to 1e-12; refused | 5.9e-15 (none) and 6.5e-15 (SUPG) for both; divergence term 8e-18 mol/s; refused: met |
 | S9 | Refusals and warnings by name | each refused or warned, as in 2D | met |
 
+The 2D engine's refinements in 3D (R1 to R5) were registered on 2026-12-25, after an independent review found the
+3D engine wrong without a word, and before their code; each gate was first run on the code before, as its control
+(`tests/galerkin/test_species_transport3d_refinements.py`).
+
+| Id | Case | Gate | Before | Measured |
+|---|---|---|---|---|
+| R1 | Steady A + B → 2B on box_mesh(1, 0.1, 0.1, 40, 1, 1), D 0.1, u = (1, 0, 0), x0 at A 1, B 0.001, k = 10 | non-negative root, no warning; A and B along x within 1e-2 of the 2D 40 × 1 line; exit within 1e-2 of the run in time to 20 s (0.00997, 0.99103) | B down to −0.254, A exit 1.255, no warning | B ≥ 0.001, profile 5e-5 off, exit A 0.00997, B 0.99103: met |
+| R1 | The same, k = 20 and 50 | the branch recorded; the profile within 1e-2 where no warning | B down to −0.039 and −0.139, no warning | no warning; profile 1.2e-4 and 1.7e-4 off: met |
+| R2 | Closed unit cube 2 × 2 × 2, D 1, outputs 0 and 10 s: a source of 1 from 5 to 5.4 s; on 0.3 s of every second; a flux pulse through x0; the pulse with `breakpoint_times` | 0.4 within 1e-3; 3 within 1e-2; 0.4 within 1e-3; 0.4 within 1e-6 | 0; 0.900; 0; no such argument | 0.39999999913; 2.99999995; 0.39999999999; 0.4 to 4e-16: met |
+| R2 | The switching source and flux: the warnings | the same warnings as the 2D engine | none in 3D; 2D: `LoadResolutionWarning` | none in 3D; 2D still warns: **registered, not met** |
+| R2 | A 1 × 0.1 × 0.1 channel (20 × 1 × 1), x0 at 1, D 0.01, SUPG, u = 10 m/s on 0.02 s of every second, [0, 5] | the mean within 1e-3 of the 2D engine | 0.632 against 0.902 | 0.90209 against 0.90183, 2.9e-4: met |
+| R3 | 0.1 long, 10 cells, x0 at 1, D 0.01, 0.01 s: the run's inflow per unit section | within 1e-3 of 2D (0.012365, of which 0.005 at the first instant) | 0.007353 | 0.012353, first instant 0.005: met |
+| R3 | The nodes' shares; a jittered 4 × 4 × 4 mesh | the shares add up to the volume, the first-instant inflow is the held value times the held nodes' shares, to 1e-12 | no shares | met |
+| R4 | A decay at 2^30 s and in units of 2^-20 s (post hoc, in a commit of its own) | the run from 0 to 1e-12, the same steps | 8.3e-7 off; `UnboundLocalError` | met |
+| R5 | Every gate S1 to S9 again; a run whose steps stay below the share | each at its registered threshold, the moved values reported; the run the same to the bit with the share unbounded | — | all pass; 56 of the 67 tests record the same values as before, 11 move at round-off (closures 1e-17 to 3e-9, e.g. S5's species closures 6.9e-14 → 1.3e-13 with 192 steps for 191; S3a, S3b and S3c's orders and errors unchanged); the bitwise run: met |
+
+S9's transient NaN source is now refused as in 2D, by the time-data probe, naming the source and the time
+(`ValueError`), before Newton would. Cost, reported and not asserted (a shared machine, old and new run side by
+side): the runs with callback data that the probe samples take longer, S3b's 320 → 449 s and 316 → 482 s, S4 on the
+S3b runs 335 → 508 s and 351 → 504 s, S4 on S3c 84 → 118 s; a smooth source callback on an 8 × 8 × 8 box calls the
+callback 2080 times instead of 936 in the same 99 steps (12.9 s against 12.8 s); runs without callback data make no
+probe calls.
+
 The injections were each run once against their named gate:
 
 | Injection | Gate | Outcome |
@@ -157,6 +195,16 @@ The injections were each run once against their named gate:
   A run that starts at 0 and lasts at least 1 s is unchanged.
 
 ### Causes of the criteria not met
+
+**R2, the warnings of the switching source and flux.** The 2D engine warns `LoadResolutionWarning` for the source on
+0.3 s of every second because one of its steps is cut down to the step floor at a switch (from t = 3.3 s), not
+because its result is worse: 3.0000008 in 2D against 2.99999995 in 3D, 0.40000003 and 0.39999999999 for the flux.
+The 3D run takes 377 accepted steps against 380 and none of them reaches the floor at a switch. Whether a step lands
+on the floor at a switch depends on where the steps fall, so the warning is not a property of the data. Next action:
+none for the engine; a registration of a warning that does not depend on where the steps fall would be one for both
+engines. Impact: a switching datum resolved by the steps warns in one engine and not in the other; neither result is
+wrong.
+
 
 **S3a, the pair (4, 8).** Every clause holds on (8, 16) (L2 1.93 to 2.07, H1 0.97 to 0.99). On (4, 8) the orders
 are pre-asymptotic: the n = 4 level has four cells across B's region interface and C's wave, and the orders move into
