@@ -30,6 +30,7 @@
 | 상변화(엔탈피법) | 3D | 과도 | 비선형 | `phase_change3d` | `thermal.phase_change3d` | 아니요 | [문서](packages/galerkin/phase_change3d.md#검증) |
 | 주어진 유동 속 복합 열전달 | 2D | 정상 | 선형 | `conjugate_heat` | `thermal.conjugate2d` | 예 | [문서](packages/simcase/conjugate_heat.md#검증) |
 | 주어진 유동 속 복합 열전달 | 3D | 정상 | 선형 | `conjugate_heat3d` | `thermal.conjugate3d` | 예 | [문서](packages/simcase/conjugate_heat.md#검증) |
+| 주어진 RANS 유동 속 난류 강제 대류(실험적) | 2D | 정상 | 선형 | `turbulent_heat` | Python만 | 아니요 | [문서](packages/galerkin/turbulent_heat.md#검증) |
 | 정상 열전도 적응 격자 세분 | 2D | 정상 | 선형 | `adaptive` | Python만 | 아니요 | [문서](packages/galerkin/adaptive2d.md#검증) |
 | 정상 열전도 적응 격자 세분 | 3D | 정상 | 선형 | `adaptive3d` | Python만 | 아니요 | [문서](packages/galerkin/adaptive3d.md#검증) |
 | 입력과 출력에 이름이 있는 상태 공간 모델 | 3D | 과도, 주파수 | 선형 | `state_space3d` | `thermal.state_space3d` | 아니요 | [문서](packages/simcase/state_space3d.md#검증) |

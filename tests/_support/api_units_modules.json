@@ -67,6 +67,7 @@
       "galerkin.induction_heating3d",
       "galerkin.transient_navier_stokes",
       "galerkin.conjugate_heat",
+      "galerkin.turbulent_heat",
       "galerkin.buoyant_flow",
       "galerkin.low_mach_buoyant_flow",
       "galerkin.transient_buoyant_flow",
