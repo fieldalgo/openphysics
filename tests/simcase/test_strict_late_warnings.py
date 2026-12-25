@@ -542,6 +542,7 @@ def test_every_engine_warning_class_a_run_can_reach_is_mapped():
         "PhaseFieldBandLockingWarning": "the phase-field kinds give it their own code, W-BAND-LOCKING",
         "PhaseFieldCrackClosureWarning": "the phase-field kinds give it their own code, W-CRACK-CLOSING",
         "PhaseFieldLoadStepWarning": "the phase-field kinds give it their own code, W-LOAD-STEP",
+        "PhaseFieldLargePlasticStrainWarning": "galerkin.phase_field_ductile2d: no document type",
         "PhaseFieldStrengthWarning": "the 3D phase-field kind gives it its own code, W-STRENGTH",
         "PorousMaterialWarning": "the kinds give it their own codes, W-POROUS-RANGE, -MESH and -FRAME",
         "RansExperimentalWarning": "rans: no document type",

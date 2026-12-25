@@ -1,0 +1,159 @@
+# Phase-field brittle–ductile fracture of planar bodies
+
+**English** | [한국어](../../locales/ko/pages/packages/galerkin/phase_field_ductile2d.md)
+
+`galerkin.phase_field_ductile2d.solve_phase_field_ductile_2d` follows quasi-static fracture of a planar P1 body in
+plane strain where a crack may start after plastic flow: the phase-field damage of the
+[brittle engine](phase_field_fracture2d.md) coupled variationally to J2 (von Mises) plasticity with linear isotropic
+hardening. A ligament can yield and flow before it breaks, and plastic dissipation delays the onset of a crack.
+Small strain, one isotropic material, rate independent. There is no document kind yet (a later piece).
+
+```python
+from galerkin.phase_field_ductile2d import solve_phase_field_ductile_2d
+
+result = solve_phase_field_ductile_2d(
+    mesh, youngs_modulus=210e9, poisson_ratio=0.3, critical_energy_release_rate=2.7e3, length_scale=15e-3,
+    yield_stress=35e6, isotropic_hardening_modulus=2.1e9, model="AT1",
+    prescribed_displacement={("bottom", 0): 0.0, ("bottom", 1): 0.0, ("top", 1): 1e-4},
+    load_factors=[k / 20 for k in range(1, 21)],
+    prescribed_damage={n: 1.0 for n in crack_nodes})
+result.accumulated_plastic_strain_history     # (K, T) p per triangle and load factor
+result.plastic_strain                          # (T, 3, 3) the last step's plastic strain (deviatoric)
+result.plastic_energy_per_depth, result.plastic_dissipation_per_depth   # (K,) J/m
+```
+
+## Functional
+
+    E(u, ε_p, p, d) = ∫ [ a(d) ψ⁺(ε − ε_p) + ψ⁻(ε − ε_p) + b(d) (σ_y p + ½ H p²) ] dA
+                      + (Gc / c_w) ∫ [ w(d) / l + l |∇d|² ] dA − W(u),
+    a(d) = (1 − d)² + k,   b(d) = (1 − d)²
+
+after Alessi, Marigo and Vidoli (Arch. Ration. Mech. Anal. 214 (2014) 575). The unknowns are the displacement u
+(P1), the damage d (P1) and, per triangle, the plastic strain ε_p (a deviatoric 3D tensor with ε_p,xz = ε_p,yz = 0)
+and the accumulated plastic strain p. The plastic dissipation σ_y p and the hardening energy ½ H p² are degraded
+with the damage by b(d): this is the coupling of the model. With k = 0, a(d) = b(d) and the plastic path of a point
+does not depend on its damage; the damage is driven by ψ⁺ + σ_y p + ½ H p², so plastic work brings a crack closer.
+
+- `model` "AT1" or "AT2" and `residual_stiffness` k as in the brittle engine.
+- `split` "none" (all of ψ degraded) or "volumetric-deviatoric" (ψ⁺ = K ⟨tr ε⟩₊² / 2 + μ |dev(ε − ε_p)|², the
+  trace of the elastic strain that of the total strain). Both degrade the whole deviatoric energy, so the return
+  map is the same for both. "spectral" is refused: its positive part does not separate from a deviatoric ε_p in
+  closed form.
+- Plane strain only (ε_zz = 0): the out-of-plane plastic strain ε_p,zz and the out-of-plane stress σ_zz are kept in
+  the 3D state. `plane="stress"` is refused by name.
+- Irreversibility: d_n ≥ d_(n−1) (the brittle engine's bound) and p_n ≥ p_(n−1) (the return map flows only
+  outward).
+
+A comparison only: Ambati, Gerasimov and De Lorenzis (Comput. Mech. 55 (2015) 1017) couple through a degradation
+a(d)^(p/p_crit) driven by a critical plastic strain; that model is not variational and is not offered here.
+
+## Algorithm
+
+Per load factor, alternate minimisation of E, the brittle engine's staggered loop (shared code: the same schemes,
+stopping rule, energy checks, warnings and refusals):
+
+1. (u, ε_p, p) at fixed d: Newton's method on the condensed incremental energy with the brittle engine's energy
+   backtracking and stopping test. Each triangle is updated by the backward Euler radial return from the last
+   converged step, as `galerkin.plasticity3d` (its active-point rule, 64 eps): the degraded trial deviator
+   a(d) 2μ (dev ε − ε_p,n) against the degraded yield radius √(2/3) b(d) (σ_y + H p_n); the plastic multiplier
+   f / (2μ a(d) + (2/3) b(d) H); the consistent tangent. a(d) and b(d) are the triangle means of the P1 damage
+   (exact for (1 − d)²). When the prescribed values of a step change and moving them alone would yield a triangle,
+   the Newton solve starts from a predictor: the free displacements follow the boundary increment through the
+   tangent at the start (as `galerkin.plasticity3d`), so the increment is not put into one row of triangles.
+2. d at fixed (u, ε_p, p): the brittle engine's bound-constrained QP (primal–dual active set, interior-point
+   fallback, KKT residual 1e-10, the active-set band) with the driving ψ⁺ + σ_y p + ½ H p² in place of ψ⁺.
+3. The brittle engine's stopping rule and energy checks, with the plastic term b(d)(σ_y p + ½ H p²) in E. Both
+   staggered schemes; the default as the brittle engine ("over-relaxed").
+
+The plastic state of a step is accepted with the step. Outputs: those of the brittle result (strain energy: the
+elastic part alone), plastic_strain (T, 3, 3), out_of_plane_stress (T,) and its history (K, T),
+accumulated_plastic_strain (T,) and its history (K, T), plastic_energy_per_depth (K,) = ∫ b(d)(σ_y p + ½ H p²)
+and plastic_dissipation_per_depth (K,) = ∫ b(d) σ_y (p_n − p_(n−1)) of each step.
+
+## Inputs and refusals
+
+- The inputs of `solve_phase_field_fracture_2d`, with its meanings, defaults, checks, warnings
+  (`PhaseFieldResolutionWarning`, `PhaseFieldLoadStepWarning`, the length-scale warning, once per run) and
+  refusals (the coarse mesh, rigid motions, the separation and cut-off checks, `PhaseFieldConvergenceError`).
+- `yield_stress` σ_y (Pa, > 0); `None` is σ_y → ∞, no plastic flow: the brittle engine's arrays (D1).
+- `isotropic_hardening_modulus` H (Pa, ≥ 0; `None` is 0, perfect plasticity).
+- `initial_plastic_strain` (T, 3, 3), `initial_equivalent_plastic_strain` (T,; the earlier result's p) and `initial_displacement` (N, 2)
+  continue a run from an earlier result (with `initial_damage` its damage): the plastic state to start from (ε_p
+  deviatoric with xz = yz = 0, p ≥ 0, given together) and the first displacement iterate. The external work counts
+  from the start of the call.
+- ValueError: `plane="stress"` (plane stress is not in this engine), `split="spectral"`, σ_y ≤ 0, H < 0 or not
+  finite, and the brittle engine's refusals. TypeError: text quantities, JAX and PyTorch values.
+- `PhaseFieldLargePlasticStrainWarning` once per run when p passes 0.1 (`LARGE_PLASTIC_STRAIN`) in a triangle with
+  damage below 0.5 at its nodes: small strain no longer holds there. Inside the crack band (b(d) → 0) the yield
+  radius vanishes and p grows without meaning; that band is not counted.
+
+## Validation
+
+Gates registered before the code (2026-12-23, with amendment 1). Thresholds as registered; a missed gate is
+reported with its numbers. CI: `tests/galerkin/test_phase_field_ductile2d.py`; by hand (one thread):
+`studies/phase_field_ductile2d_gates.py`.
+
+E = 210 GPa, ν = 0.3, Gc = 2.7 kN/m, H = E/100 unless stated. "Post hoc" marks what was decided after
+registration.
+
+| | Check | Criterion | Measured | |
+|---|---|---|---|---|
+| D1 | the brittle limit: `yield_stress=None` and σ_y = 1e6 E against `solve_phase_field_fracture_2d` on the G1 bar (plane strain, ν = 0, AT1 and AT2, splits none and volumetric–deviatoric, 70 steps loading, unloading and reloading) and the G2b opening bar (c = l/4, AT1 and AT2, 200 steps) | every array SHA-256 equal; the plastic fields zero | all arrays equal in all 12 runs; p, ε_p, the plastic energy and dissipation exactly 0 (σ_y = 1e6 E never yields in these runs) | met |
+| D2a | cross-check, not an independent reference (an engine of this repository): a quarter plate 8 a × 8 a with a hole of radius a (384 triangles), σ_y = 250 MPa, 10 steps to 2 times first yield, against `galerkin.plasticity3d` on the plane mesh extruded one layer (three tetrahedra per prism, u_z = 0 on both faces) | reaction and p field ≤ 1e-6 relative | reaction 9.9e-10, p 3.8e-7 (42 of 384 triangles yielded, p up to 2.4e-3). The prism is 1e-4 a thick: one layer of tetrahedra is not the plane P1 discretisation, and its gap falls with the thickness squared (elastic reaction 4.5e-4 at 0.2 a, 1.8e-6 at 1e-2 a, 1.8e-8 at 1e-3 a, 6e-9 at 1e-4 a; post hoc, measured before the gate), `plasticity3d` at `relative_tolerance` 1e-11 | met |
+| D2b | independent reference: the test's own material-point integration (3D radial return, ε_zz = 0, σ_yy = 0 by a scalar Newton iteration per increment) along a uniaxial plane-strain path to 5 times first yield and elastic unloading to zero stress, against the engine on a two-triangle patch (Gc = 1e12 N/m, AT1: d = 0) | first yield at σ_y/√(1 − ν + ν²) within 1e-10; σ_xx, σ_zz and p at every increment within 1e-8 | no flow at (1 − 1e-10) and flow at (1 + 1e-10) of the closed form; σ_xx 2.4e-15, σ_zz 1.8e-15 (of the peak σ_xx), p 4.8e-16 (of the largest p); d exactly 0 | met |
+| D3 | homogeneous bar (plane strain, uniaxial stress, ν = 0.3, k = 0, L = l/2) with plasticity and damage, loading, unloading and reloading, against the uniform state of the same energy (the test's own: the material-point path, which k = 0 makes independent of d, and d = max(d_prev, D(ψ + σ_y p + ½ H p²))); AT1, AT2; σ_y with first yield at 0.5 and 0.8 σ_c | stress ≤ 1e-8 relative; p and d ≤ 1e-8 | stress at most 1.1e-12, p 1.4e-15, d 1.7e-14; the paths reach d = 0.66 (AT2), 0.95 (AT1) and p = 0.013 to 0.036 | met |
+| D4 | ductile delay of initiation: the G4 plate (a = 0.3, l/a = 0.05, c = l/4, 49,662 triangles), AT1, no split, σ_y from the plane-strain Irwin zone r_p = (K/σ_y)²/(6π) = a/10 at the brittle onset, H = E/100 | initiation (tip 2 l past a, bisected to 1e-3) strictly later than the brittle engine's; energy balance \|E_el + E_pl + E_frac − E_frac(0) − W\| ≤ 0.02 W before initiation; reported: the delay ratio and the plastic zone at the brittle onset | running at the time of this commit (one AT1 search, `studies/phase_field_ductile2d_gates.py d4`) | pending |
+| D5 | ductile versus brittle failure of a double-edge-notched plate (plane strain, W/b = 6, b = 40 l, a crossed-triangle mesh, l/4 at the notch tips, graded; a quarter by symmetry, 25,908 triangles); limit load P_L = (2/√3)(1 + π/2) σ_y b | before the gate: the same mesh without damage (Gc = 1e12 N/m) reaches P_L within 2 %, else D5 is not decidable; then: ductile branch (P_L < 0.7 brittle peak) peak within 5 % of P_L and the crack runs after it; brittle branch (P_L > 1.5 brittle peak) peak within 5 % of the brittle engine's; AT1 and AT2 | the precheck (perfectly plastic, σ_y = 100 MPa, 240 steps to 60 σ_y H/E′, 739 s): the reaction rises to 0.80 P_L at 7.5 σ_y H/E′, 0.845 at 13, 0.850 at 25, **0.855 P_L** at 60 (still rising by about 1e-5 of P_L per step); P_L is not reached within 2 % | **not decidable** (the precheck misses 2 % by 14.5 %); the branches were not run |
+| D6 | convergence: the load–displacement curve of D4 at c = l/2, l/4, l/8 | the peak reaction converges: successive differences decreasing, ratio ≥ 1.5 | not run yet: it follows D4 (`d6`) | pending |
+| D7 | energy and irreversibility: a notched plate (24 × 24 cells, AT1, l = 1.2 mm, σ_y = 0.35 σ_c), loading, unloading and reloading through a crack | every staggered half-step lowers E (≤ 1e-12 increase); d and p never decrease; the plastic dissipation of every step ≥ 0 | no increase (it would raise); d and p never decrease (smallest step change 0); dissipation ≥ 2.1e-3 J/m per step; d reaches 1 and p 0.21; also in D1, D3 and D4 | met |
+| D8 | six injections | each makes a test fail | b(d) = 1 (no coupling; with b′ = 0 in the driving): D3 (stress error 7.6); a(d) applied to the yield stress twice: D3 (the displacement Newton iteration does not converge: the yield radius no longer belongs to E); p allowed to decrease: D7 (no convergence in the first step); the out-of-plane strain dropped: D2b (no convergence); the hardening term left out of the damage driving: D3 (the energy rises in the damage half-step); the flow direction not deviatoric: D2b (σ_xx error 8 %, p 21 %) | met |
+| D9 | BLAS and test budget | the CI tests pass on OpenBLAS Haswell, SkylakeX and Haswell with AVX-512 off, one thread; the pull-request selection adds ≤ 60 s; tests over 30 s are slow; no test opens `studies/` or `packages/` | this file's 31 tests pass under each (2026-12-23, one thread); the pull-request selection (29 tests) took 17.8 s (Haswell), 13.8 s (SkylakeX) and 16.5 s (Haswell, AVX-512 off) of wall time; the two D1 runs on the G2b bar (about 60 s each) are marked slow; the brittle engine's 2D tests (103) pass unchanged under each; no test opens `studies/` or `packages/` | met |
+
+Ewing and Hill (1967) and Miller's review of limit loads (1988) are where the registration takes P_L from; the
+formula above is stated here from the plane-strain Prandtl field of deep sharp notches (applicable for
+W/b ≥ exp(π/2)), and the citations' volume and page were not verified for this page.
+
+Post hoc notes:
+
+- D5's precheck: the engine's plane-strain yield and limit were checked in passing: an unnotched strip on the
+  same crossed mesh reaches 2/√3 σ_y W (0.99987 after 20 steps). Locking raises limit loads, so it cannot explain a
+  load below P_L. A displacement finite-element collapse load below the exact limit load means that P_L does not
+  apply to this geometry and these boundary conditions, that the mesh's collapse has not been reached at
+  60 σ_y H/E′, or that the engine or the set-up is wrong in a way the other gates do not see (D2a and D2b check the
+  return map, not a collapse mechanism). Which one is open; the registered gate cannot be decided as it stands.
+- The predictor of the displacement solve (the free displacements follow the boundary increment through the tangent
+  at the start) was added after registration, when D5's precheck stalled in its first steps: from the previous
+  displacement with only the prescribed values moved, the first iterate put the whole increment into one row of
+  triangles, and perfectly plastic Newton iterations stalled at α ≈ 1/16. It changes no D1 bit: it is used only when
+  moving the prescribed values alone would yield a triangle.
+
+
+## Cost
+
+The registered cost check (§6): one step of the D4 plate from zero to 0.9 U_c, with and without plasticity (one thread,
+OpenBLAS, Linux, a four-core machine shared with other runs): 1.91 s per staggered iteration against 0.62 s for the
+brittle engine, **3.1 times** (registered expectation 1.2 to 2 times). The displacement half-step is a Newton iteration
+on the plastic state (several factorisations where the brittle `split="none"` needs one, the tangent changing at
+every iteration), with the return map and the tangent assembled per triangle (vectorised).
+
+### Measured runs
+
+| Case | Triangles | Steps (solves) | Staggered iterations | Wall time | Per iteration |
+|---|---|---|---|---|---|
+| D4 plate (l/a = 0.05), one step to 0.9 U_c, brittle engine | 49,662 | 1 | 20 | 12.3 s | 0.62 s |
+| the same, ductile (σ_y = 33.8 MPa, H = E/100) | 49,662 | 1 | 17 | 32.4 s | 1.91 s |
+| D5 precheck, perfectly plastic, Gc = 1e12 N/m, 240 steps | 25,908 | 1 per 5 steps | 240 | 739 s | 3.1 s |
+| D1 on the G2b bar (c = l/4, 200 steps), brittle; ductile with σ_y = 1e6 E | 5,120 | 200 | as the brittle run | 17.6 s; 23.3 s | – |
+
+## Limits
+
+- Small strain, rate independent, linear isotropic hardening only; no kinematic hardening, temperature, finite
+  strain, triaxiality-dependent fracture (Gurson, Johnson–Cook), 3D or cyclic fatigue.
+- Plane strain only. P1 triangles lock under isochoric flow in plane strain: limit loads come out high on an
+  ordinary mesh; use a crossed-triangle mesh (four triangles per quadrilateral) where the plastic flow is
+  constrained.
+- Inside a fully broken band b(d) → 0: the yield radius vanishes and the triangles flow freely; their p is not a
+  material quantity (the warning above leaves them out).
+- The plastic state is per triangle (one point); its accuracy is that of constant-strain triangles.
+- A stationary point of E, reached by alternate minimisation, as the brittle engine; the same limits on load
+  steps, resolution and iteration counts near a crack's onset apply.
