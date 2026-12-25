@@ -48,6 +48,9 @@ SPLITS = ("none", "volumetric-deviatoric")
 #: an accumulated plastic strain above this, in a triangle outside the crack band (damage below 0.5 at its nodes),
 #: warns once per run: small strain no longer holds there
 LARGE_PLASTIC_STRAIN = 0.1
+#: Newton iterations of one displacement half-step: a plastic step of a few yield displacements took 55 on the D5
+#: plate (the brittle engine's 50 is for its piecewise quadratic energy)
+NEWTON_LIMIT = 200
 #: a triangle yields when its trial function is positive beyond this many machine epsilons of its size
 #: (the convention of galerkin.plasticity3d)
 YIELD_ROUNDING = 64
@@ -268,7 +271,7 @@ class _DuctileBody(PhaseFieldBody):
                 if step is not None and np.all(np.isfinite(step)):
                     u = trial
                     u[free] += step
-        return solve_displacement(self, u, d, s, load, fixed, values, rtol)
+        return solve_displacement(self, u, d, s, load, fixed, values, rtol, limit=NEWTON_LIMIT)
 
     def driving(self, state):
         return state["psi_p"] + state["plastic_driving"]

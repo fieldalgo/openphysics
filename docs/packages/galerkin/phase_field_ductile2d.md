@@ -53,7 +53,8 @@ Per load factor, alternate minimisation of E, the brittle engine's staggered loo
 stopping rule, energy checks, warnings and refusals):
 
 1. (u, ε_p, p) at fixed d: Newton's method on the condensed incremental energy with the brittle engine's energy
-   backtracking and stopping test. Each triangle is updated by the backward Euler radial return from the last
+   backtracking and stopping test, at most 200 iterations (`NEWTON_LIMIT`; the brittle engine's 50 is for its
+   piecewise quadratic energy, and a plastic step of D5's path took 55). Each triangle is updated by the backward Euler radial return from the last
    converged step, as `galerkin.plasticity3d` (its active-point rule, 64 eps): the degraded trial deviator
    a(d) 2μ (dev ε − ε_p,n) against the degraded yield radius √(2/3) b(d) (σ_y + H p_n); the plastic multiplier
    f / (2μ a(d) + (2/3) b(d) H); the consistent tangent. a(d) and b(d) are the triangle means of the P1 damage
