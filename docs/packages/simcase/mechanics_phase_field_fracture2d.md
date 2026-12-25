@@ -212,7 +212,8 @@ peak. It is given for a step when both hold:
 
 The bound holds for every reaction, of each prescribed boundary and component, on the whole path. Damage never heals, so the reaction over the load factor never grows, and between factors a and b it stays below its value at a times b/a, with a the last factor of the same sign (a crack that closes makes the body stiffer).
 Without such a factor, as in the first step, the reaction of the unbroken body takes its place, from one more solve at a thousandth of the factor, made only when something new broke. Where a traction acts besides the prescribed
-displacement, or that solve does not converge, no bound is given. In the example the notice names 0.8 and 1.6: 347 kN/m stored, at most 695 kN/m. Add load factors between the two to find the peak.
+displacement, or that solve does not converge, no bound is given. The example's ten factors are close enough to give no notice; with 0.4, 1.6 and 2.4 alone
+it names 1.6 and 2.4: 504 kN/m stored, at most 755 kN/m, where the ten show a peak of 534 kN/m. Add load factors between the two to find the peak.
 
 Criteria registered before the runs, on random plates with 2 to 20 load factors; the true peak is that of the same document in up to 32 times the steps. The first sample (60 plates) judged the length of 2 l alone, the second (80, uneven factors) added the fall of 30 %, chosen on the first, and the
 third (80, some factors of changing sign) the first step and the sign. In all, 14 plates stopped before the end and are left out:
