@@ -882,9 +882,9 @@ class Refinements:
       ``breakpoint_times`` (s);
     - the problem's ``time_probe(concentration_tolerance, fixed, origin)`` samples the time data within every
       candidate step (``galerkin._time_data``), and the result counts the probe's cuts and each interval's step bound;
-    - the steps count the time from the start of the run, the step floor is measured by the run's length when it is
-      below 1 s, and a step at a breakpoint reads its data at least one number inside it (a run that starts late is
-      solved like one that starts at 0);
+    - a step at a breakpoint reads its data at least one number inside it (the steps of either engine count the time
+      from the start of the run, and the step floor is measured by the run's length when it is below 1 s: a run that
+      starts late is solved like one that starts at 0);
     - the run's balance counts what the prescribed nodes take up at the first time (``problem.node_shares()``);
     - a steady species fed by a source or by the reactions starts at its well-mixed level
       (``problem.source_points()``), and a clearly negative steady root is solved again from the batch composition;
@@ -1018,9 +1018,9 @@ def solve(problem, *, time, time_stepping, relative_tolerance, concentration_tol
     # the time-dependent data are sampled within every candidate step (see _time_data): an adaptive step that does
     # not resolve them is halved while halving resolves them, down to the step floor, where it is accepted and
     # flagged; a fixed run's steps are judged at its end
-    # with refinements the steps count the time from the start of the run: a short run that starts late would be lost
-    # in the rounding of t; without them they count the time itself, as the 3D engine registered it
-    origin = float(times[0]) if extra is not None else 0.0
+    # the steps count the time from the start of the run: a short run that starts late would be lost in the rounding
+    # of t (the 3D engine counted the time itself until 2026-12-25: at 2^30 s a run of 2^-20 s raised)
+    origin = float(times[0])
     marks = times - origin
     clock = {float(b - origin): float(b) for b in breaks}         # the breakpoints as given, by the time since the start
     breaks = np.array(list(clock))
@@ -1045,8 +1045,8 @@ def solve(problem, *, time, time_stepping, relative_tolerance, concentration_tol
     t = float(marks[0])
     h = (times[1] - times[0]) * (1e-6 if time_stepping == "adaptive" else 1.0)
     span = float(times[-1] - times[0])
-    # with t, what the smallest step is measured by: with refinements never above the run, else 1 s
-    small = min(1.0, span) if extra is not None else 1.0
+    # with t, what the smallest step is measured by: never above the run, so other time units behave alike
+    small = min(1.0, span)
     for start, output in zip(marks[:-1], marks[1:]):
         # an adaptive step is at most time_step_limit, by default max_step_share of its output interval (unbounded
         # without refinements); a fixed run takes equal steps of at most time_step_limit between consecutive output
