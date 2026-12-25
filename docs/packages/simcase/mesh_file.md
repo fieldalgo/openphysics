@@ -83,7 +83,7 @@ mesh file blocks.msh (gmsh, 53,829 bytes, SHA-256 6ee3a20d4341fce9...): 430 node
 | `regions` | required: `{region: material}` with every region of the file, spelled as in the file |
 | `sha256` | the SHA-256 of the file; another file is then refused. The summary always holds the hash of the bytes that were used |
 | `cut_faces` | the cyclic types only, and required there: `[low, high]`, the two cut faces; the rotation by 360/N degrees about `rotation_axis` takes the first to the second |
-| `unjoined` | `"intended"` if bodies that touch without common nodes are meant to be apart ([below](#bodies-that-touch)) |
+| `unjoined` | `"intended"` if bodies that touch without common nodes are meant to be apart ([below](#bodies-that-touch-or-overlap)) |
 
 There is no `mesh` block, and `results.mesh_check`, which needs a finer mesh, is refused.
 
@@ -115,14 +115,17 @@ Nothing is left out, joined or repaired in silence. Refused, with the number of 
 - tetrahedra in no region or in two, in the file twice, or without volume; coordinates that are not finite;
 - triangles in more than two tetrahedra, and named faces that do not lie on the surface;
 - regions without a material, materials for regions that the file does not have, and names that differ only in capitals;
-- files that name other files (`*INCLUDE`, `INPUT=`, `INCLUDE`).
+- files that name other files (`*INCLUDE`, `INPUT=`, `INCLUDE`);
+- Abaqus keywords and Nastran cards that could move, make, join or remove nodes and elements, such as `*SYSTEM`, `*NODE, SYSTEM=C`, `*NCOPY`, `*TIE`, `GRDSET` with
+  another system, `RBE2` or `CONM2`, and every one that is not known to be harmless. Materials, sections, supports, loads, steps and output are read past: the
+  document gives those itself.
 
 Counted in the summary: inverted tetrahedra, whose nodes are reordered, and nodes that no tetrahedron uses, which are dropped. The summary also gives the
 worst quality: 1 for a regular tetrahedron, 0 for a flat one.
 
 An Abaqus file has no end mark. If one is cut off in its last sets, it still reads and the missing triangles become `outer`: give `sha256`.
 
-### Bodies that touch
+### Bodies that touch or overlap
 
 Two bodies that lie on each other but share no nodes are not joined: heat, force and displacement do not pass. That gives a plausible wrong answer, so such a file is
 **refused** with `E-MESH-UNJOINED`, the names, the area and the largest gap. Join the meshes at common nodes; in Gmsh, use `fragment`. If the gap is
@@ -130,6 +133,12 @@ meant, give `"unjoined": "intended"`; `W-MESH-UNJOINED` then says so in the resu
 
 Faces count as touching when they face each other and are nearer than a tenth of the longer edge of the two triangles. That covers a shaft in a bore, both drawn
 with 12 sides or more. A real gap smaller than that is refused too, and a larger one passes in silence.
+
+Two bodies that lie **inside each other**, such as a rod drawn through a block and not cut out, hold their material twice. They are always refused, also with `"unjoined":
+"intended"`. Cut one out of the other; Gmsh's `fragment` does that too.
+
+Not found: contact over a small part of a triangle, below about a hundredth; and anything within one body, such as a crack of double nodes that does not cut it in two, or a body that
+overlaps itself.
 
 ## Which files are opened
 
@@ -149,10 +158,10 @@ At most 200 MB and 2,000,000 tetrahedra. Reading and checking 1,999,620 tetrahed
 
 | Format | File | Time | Peak memory |
 |---|---|---|---|
-| Exodus II | 49 MB | 29 s | 1.6 GB |
-| Gmsh | 107 MB | 22 s | 1.9 GB |
-| Abaqus | 98 MB | 46 s | 2.6 GB |
-| Nastran | 104 MB | 54 s | 3.4 GB |
+| Exodus II | 49 MB | 21 s | 1.6 GB |
+| Gmsh | 107 MB | 31 s | 1.9 GB |
+| Abaqus | 98 MB | 50 s | 2.6 GB |
+| Nastran | 104 MB | 46 s | 3.4 GB |
 
 The solve has a smaller limit of its own in most types; its refusal then names the file.
 
@@ -169,5 +178,8 @@ Registered before the code was written; `tests/simcase/test_mesh_file.py` holds 
 - **Paths:** 40 hostile paths refused with no file outside opened, and 4,000 tries while a second process exchanged the file and its folder for links.
 - **Touching bodies:** 20 pairs of blocks with other divisions, joined, coinciding, with a gap of 1e-3 and of 0.12 edges; a shaft of 12 or 17 sides in a bore of 12; a body split by
   double nodes: no miss, no false alarm.
+- **Overlap:** 400 random pairs of blocks against 200,000 random points: 297 overlap, of which 278 are refused as inside each other and 19, in by less than the touching
+  distance, as touching; none passes in silence, and none of the 103 others is called an overlap. 90 shafts of 12 to 48 sides in bores of 12 to 48 are called touching, not overlapping.
+- **Contact over a part of a face:** 1,491 random positions of two blocks of one cell each: 2 missed, both below 1 % of a triangle.
 
 Not run: Windows and macOS, files from Abaqus, Nastran or Cubit themselves.

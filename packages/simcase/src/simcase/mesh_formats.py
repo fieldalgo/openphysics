@@ -74,6 +74,25 @@ _ABAQUS_REFUSED_KEYWORDS = ("INCLUDE", "PART", "END PART", "ASSEMBLY", "END ASSE
 _NASTRAN_REFUSED_ELEMENTS = ("CHEXA", "CPENTA", "CPYRA", "CPYRAM", "CQUAD4", "CQUAD8", "CQUADR", "CTRIA6",
                              "CTRIAR", "CTRIAX6", "CBAR", "CBEAM", "CROD", "CBUSH", "CELAS1", "CGAP", "CSHEAR")
 
+#: What ``geometry.mesh_file`` reads past in an Abaqus file: materials, sections, supports, loads, steps and output, which the document gives itself.
+#: Every other keyword is refused there, since it may move, make, join or remove nodes and elements.
+_ABAQUS_READ_PAST = frozenset("""HEADING|PREPRINT|MATERIAL|DENSITY|ELASTIC|PLASTIC|EXPANSION|CONDUCTIVITY|SPECIFIC HEAT|LATENT HEAT|DAMPING|USER MATERIAL|DEPVAR|
+SOLID SECTION|SHELL SECTION|MEMBRANE SECTION|SURFACE SECTION|SECTION CONTROLS|HOURGLASS STIFFNESS|ORIENTATION|TRANSFORM|AMPLITUDE|PHYSICAL CONSTANTS|
+INITIAL CONDITIONS|BOUNDARY|STEP|END STEP|STATIC|FREQUENCY|DYNAMIC|HEAT TRANSFER|STEADY STATE DYNAMICS|MODAL DYNAMIC|MODAL DAMPING|BUCKLE|CONTROLS|CLOAD|DLOAD|DSLOAD|
+CFLUX|DFLUX|DSFLUX|FILM|SFILM|RADIATE|SRADIATE|TEMPERATURE|FIELD|MONITOR|RESTART|OUTPUT|NODE OUTPUT|ELEMENT OUTPUT|ENERGY OUTPUT|CONTACT OUTPUT|FILE FORMAT|
+NODE FILE|NODE PRINT|EL FILE|EL PRINT|ENERGY FILE|ENERGY PRINT|MODAL FILE|MODAL PRINT""".replace("\n", "").split("|"))
+_ABAQUS_OPTIONS = {"NODE": {"NSET"}, "ELEMENT": {"TYPE", "ELSET"}, "ELSET": {"ELSET", "GENERATE", "INTERNAL", "UNSORTED"},
+                   "NSET": {"NSET", "ELSET", "GENERATE", "INTERNAL", "UNSORTED"}, "SURFACE": {"TYPE", "NAME", "INTERNAL"}}
+#: and in a Nastran file, by the beginning of the card's name
+_NASTRAN_READ_PAST = re.compile(r"MAT(\d{1,2}|S1|T\d|HF|HP)?|PSOLID|PLSOLID|PSHELL|CORD[12][CRS]|PARAM|SPC(1|ADD|D)?|LOAD|FORCE[12]?|MOMENT[12]?|PLOAD[124]?|GRAV|ACCEL1?|RFORCE|"
+                                r"TEMP(D|P1|RB)?|EIG(B|C|R|RL|RX)|FREQ\d?|NLPARM|NLPCI|TSTEP(NL)?|[RT]LOAD[12]|DLOAD|DAREA|DELAY|DPHASE|TABLE[DMS][1-4T]|TABLEST|TABDMP1|SET[13]|"
+                                r"QHBDY|QBDY[1-3]|QVOL|CONV|PCONV|RADBC|RADM|RADSET|DTI|DOPTPRM|MDLPRM")
+
+
+def _held(path) -> bool:
+    """Whether the bytes come from ``simcase.mesh_file``, which refuses what could change the mesh unseen."""
+    return isinstance(getattr(path, "data", None), bytes)
+
 
 # ---- shared -------------------------------------------------------------------------------------------
 
@@ -297,6 +316,12 @@ def read_abaqus(path, *, regions=None):
 
     for keyword, params, data, number in _abaqus_cards(path):
         where = f"*{keyword} (line {number})"
+        if _held(path) and keyword not in _ABAQUS_REFUSED_KEYWORDS:
+            known = _ABAQUS_OPTIONS.get(keyword)
+            strange = [] if known is None else sorted(set(params) - known)
+            if (known is None and (keyword not in _ABAQUS_READ_PAST or {"FILE", "INPUT"} & set(params))) or strange:
+                option = f" with {', '.join(strange)}" if strange else ""
+                raise ValueError(f"read_abaqus: {where}{option} is not read, and it could change the mesh. Export the mesh alone, in the global system")
         if keyword in _ABAQUS_REFUSED_KEYWORDS:
             raise ValueError(f"read_abaqus: {where} is not supported: export a flat input without parts, "
                              f"assemblies, instances or include files")
@@ -548,6 +573,14 @@ def _nastran_cards(path):
     with _text(path) as stream:
         lines = stream.read().splitlines()
     start = next((i + 1 for i, line in enumerate(lines) if line.strip().upper().startswith("BEGIN BULK")), 0)
+    if _held(path):
+        for number, line in enumerate(lines, start=1):
+            if line.strip().startswith("$"):
+                continue
+            if number < start and line.strip().upper().startswith("INCLUDE"):
+                raise ValueError(f"read_nastran: line {number}: INCLUDE is not supported; put the bulk data in one file")
+            if number > start and "\t" in line:
+                raise ValueError(f"read_nastran: line {number} holds a tab character; write the fields with commas or blanks")
     cards, names = [], {"REGION": {}, "BOUNDARY": {}}
     for number, line in enumerate(lines[start:], start=start + 1):
         stripped = line.strip()
@@ -627,6 +660,12 @@ def read_nastran(path):
         elif name in _NASTRAN_REFUSED_ELEMENTS:
             raise ValueError(f"read_nastran: {where}: element card {name} is not supported; only CTETRA (4 nodes) "
                              f"and CTRIA3 boundary faces are read")
+        elif _held(path):
+            if name == "GRDSET":
+                if fields[1] not in ("", "0"):
+                    raise ValueError(f"read_nastran: {where} puts the nodes into coordinate system {fields[1]}; only the basic system is read")
+            elif not _NASTRAN_READ_PAST.fullmatch(name):
+                raise ValueError(f"read_nastran: {where} is not read, and it could change the mesh or what holds it together. Export the mesh alone")
         # other cards (PSOLID, MAT1, SPC, ...) are skipped
     if not coordinates:
         raise ValueError("read_nastran: the file holds no GRID")
