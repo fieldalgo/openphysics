@@ -142,9 +142,10 @@ def _wrinkling(doc, mesh, solved, inputs, load, path, below) -> bool:
         words = f"the stiff layers buckle on the soft one {wave}, at about {found.factor:.2g} of this load"
     else:
         words = (f"this load is {100.0 / found.factor:.2g} % of the one at which the stiff layers buckle on the soft one {wave}; layers "
-                 "that are not quite flat buckle at about half of it")
+                 "that are not quite flat buckle at about half of that buckling load")
     if found.assumed is not None:
         words += (f". The document does not give the modulus across the layers; {found.assumed:.3g} Pa was taken for the softest, from its "
                   "smaller transverse shear modulus")
-    report_late(doc, Diagnostic(WRINKLING, path, words + ". Solve it as a body, with mechanics.buckling3d"))
+    report_late(doc, Diagnostic(WRINKLING, path, words + ". Solve it as a body, with mechanics.buckling3d; a piece a "
+                                                    "few waves long is enough"))
     return True
