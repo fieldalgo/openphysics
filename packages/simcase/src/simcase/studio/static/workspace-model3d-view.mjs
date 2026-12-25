@@ -1955,8 +1955,10 @@ export function createModel3dView(ctx){
  // One Undo step of the model's history: Edit › Undo and the Undo button of a Messages notice
  // the notice of the undone edit goes with it; Redo shows it again (one step)
  let undoneNotice=null;
- function undoEdit(){if(!history?.canUndo)return;sketch=null;cancelPull?.();doc=history.undo();drafts.clear();if(lastNotice?.undo){undoneNotice=lastNotice;lastNotice=null;}runCheck();ctx.render();ctx.onHistory();}
- function redoEdit(){if(!history?.canRedo)return;sketch=null;cancelPull?.();doc=history.redo();drafts.clear();if(undoneNotice){lastNotice=undoneNotice;undoneNotice=null;}runCheck();ctx.render();ctx.onHistory();}
+ // the walk of batch 13: Messages says what Undo and Redo did, not the edit's own "done" any longer
+ function historyNotice(said,[en,ko]){if(typeof said?.en==='string'&&typeof ctx.notice==='function')ctx.notice(document.documentElement.lang==='ko'?`${said.ko??said.en}: ${ko}`:`${en}: ${said.en}.`);}
+ function undoEdit(){if(!history?.canUndo)return;const said=history.undoLabel;sketch=null;cancelPull?.();doc=history.undo();drafts.clear();if(lastNotice?.undo){undoneNotice=lastNotice;lastNotice=null;}historyNotice(said,['Undone','취소했습니다.']);runCheck();ctx.render();ctx.onHistory();}
+ function redoEdit(){if(!history?.canRedo)return;const said=history.redoLabel;sketch=null;cancelPull?.();doc=history.redo();drafts.clear();if(undoneNotice){lastNotice=undoneNotice;undoneNotice=null;}historyNotice(said,['Redone','다시 적용했습니다.']);runCheck();ctx.render();ctx.onHistory();}
  // an open Fixed temperature, or a generated selection's page, follows its feature after an edit, Undo or Redo
  let openFeatureNames=[];
  function followNode(){const r=followedNode(selection,doc,routeNow(),lastGood,check,openFeatureNames);selection=r.selection;openFeatureNames=r.names;}
