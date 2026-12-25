@@ -322,10 +322,10 @@ def solve_turbulent_heat_2d(mesh, *, flow, thermal_conductivity, volumetric_heat
         raise ValueError(f"the fluid density volumetric_heat_capacity / specific_heat_capacity = "
                          f"{float(rho_fluid[0]):.6g} kg/m^3 is not the flow's: its eddy viscosity and working "
                          f"variable give {rho_flow:.6g} kg/m^3; give rho c_p of the flow's fluid")
-        if np.isfinite(y_plus) and y_plus > WALL_Y_PLUS_LIMIT:
-            warnings.warn(f"the first wall vertex of the flow lies at y+ up to {y_plus:.3g}, above "
-                          f"{WALL_Y_PLUS_LIMIT:g}: the wall is resolved, not modelled, and the wall heat flux loses "
-                          "accuracy; refine the mesh at the wall", TurbulentHeatResolutionWarning, stacklevel=2)
+    if np.isfinite(y_plus) and y_plus > WALL_Y_PLUS_LIMIT:
+        warnings.warn(f"the first wall vertex of the flow lies at y+ up to {y_plus:.3g}, above "
+                      f"{WALL_Y_PLUS_LIMIT:g}: the wall is resolved, not modelled, and the wall heat flux loses "
+                      "accuracy; refine the mesh at the wall", TurbulentHeatResolutionWarning, stacklevel=2)
 
     heat, corners = _chs.solve(mesh, k, rho_c, u_local, int(element_order), stabilization, prescribed_temperature,
                                heat_source_density, inward_heat_flux, convection, added_conductivity=added,
