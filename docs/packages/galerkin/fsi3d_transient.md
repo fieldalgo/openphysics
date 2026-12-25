@@ -20,18 +20,33 @@ type.
 
 ```python
 import numpy as np
+from galerkin.fsi3d import region_submesh_3d
 from galerkin.fsi3d_transient import solve_transient_fsi_3d
+from galerkin.mesh3d import Mesh3D, box_mesh
+from galerkin.quadratic_mesh3d import QuadraticMesh3D
 
-# mesh: a Mesh3D with regions "fluid" and "solid" (for example meshine.extrude and galerkin.from_mesher);
-# here an elastic block x < 0 clamped at its back pushes a fluid column in a duct with slip walls
+# an elastic block (x from -0.1 to 0 m) clamped at its back pushes a column of fluid (0 to 10 m) in a duct 1 m x 1 m
+# with slip walls: 4 cells in the block, 10 in the fluid
+box = box_mesh(14.0, 1.0, 1.0, nx=14, ny=1, nz=1)
+nodes = np.array(box.nodes)
+nodes[:, 0] = np.where(nodes[:, 0] < 4, nodes[:, 0] / 40 - 0.1, nodes[:, 0] - 4)
+mesh = Mesh3D(nodes, box.tets, tagged_faces=box.tagged_faces, region_names=["fluid", "solid"],
+              regions=(nodes[box.tets, 0].mean(axis=1) < 0).astype(int))
 slip = {"y0": (None, 0.0, None), "y1": (None, 0.0, None), "z0": (None, None, 0.0), "z1": (None, None, 0.0)}
+solid = QuadraticMesh3D(region_submesh_3d(mesh, "solid")[0])
+start = np.zeros((len(solid.nodes), 3))
+start[:, 0] = -7.4e-7 * (solid.nodes[:, 0] + 0.1) / 0.1           # the block pressed back by 0.01 Pa, then released
 result = solve_transient_fsi_3d(
-    mesh, mass_density=1.0, dynamic_viscosity=0.047, prescribed_velocity=slip,      # the outlet has no data
+    mesh, mass_density=1.0, dynamic_viscosity=0.047, prescribed_velocity=slip,          # the outlet x1 has no data
     youngs_modulus=1e3, poisson_ratio=0.3, solid_mass_density=1.0,
-    prescribed_displacement={"back": (0.0, 0.0, 0.0), **slip}, time=0.004 * np.arange(131),
-    initial_displacement=u0, spectral_radius=0.8, consistent_start=True)
-face = np.asarray(result.solid_displacement)[:, nodes_on_face, 0].mean(axis=1)
+    prescribed_displacement={"x0": (0.0, 0.0, 0.0), **slip}, time=0.004 * np.arange(11),
+    initial_displacement=start, spectral_radius=0.8, consistent_start=True)
+on_face = np.abs(result.solid_mesh.nodes[:, 0]) < 1e-12
+face = result.solid_displacement[:, on_face, 0].mean(axis=1)                             # swings at about 5.8 Hz
 ```
+
+The run warns that the block's tetrahedra are 40 times as long as they are thick. That matters where a solid bends;
+this block is only pressed.
 
 ## Equations
 
