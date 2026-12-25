@@ -195,7 +195,8 @@ or a negative number) raises a `ValueError` when the server reads it, because th
 needs a whole-number limit.
 Within the element limit only structural runs can reach 8192 MB: refused before meshing above about
 477 000 expected tetrahedra (1.86 × 477 470 × 9.061 / 1000 + 145 = 8192), and after meshing above about
-888 100 tetrahedra. Heat and electric runs stay below 3 770 MB at the element limit. A transient heat run's history is bounded by version 10 section 10
+888 100 tetrahedra. (Since version 16 section 21.2 a first-order structure solved once on one mesh is taken at 1.2
+times the count, not 1.86: before meshing it would be refused above about 740 000, past its element limit.) Heat and electric runs stay below 3 770 MB at the element limit. A transient heat run's history is bounded by version 10 section 10
 (at most 2·10⁷ values, about 160 MB), so it is not refused for memory in practice. The estimate route
 
 - `POST /api/model3d/cad/estimate` with `{doc, study, h_mm, curve_tolerance_mm}` answers, before any
@@ -635,13 +636,13 @@ Added by the parts as they land, in the order schema, worker, solve, Studio.
   5 MB. The structural k covers both of galerkin's paths (conjugate gradients, and
   the direct factorization of the two cantilevers, whose supports reach farther than 3.5); a compact model
   on the direct path was not measured. Limits of the measurement: the direct path was seen on the two
-  cantilevers only, on one processor and on Linux. Before meshing T is 1.86 times the expected count and
-  N is 0.35 T; after meshing the real T and N are used. The default limit is 8192 MB.
+  cantilevers only, on one processor and on Linux. Before meshing T is 1.86 times the expected count (1.2 for a
+  first-order structure solved once on one mesh, version 16 section 21.2) and N is 0.35 T; after meshing the real T and N are used. The default limit is 8192 MB.
 - **Time model.** The estimate route's `time_s` is the expected wall time of a run in s, with T
   the tetrahedra: `2.2 + Σ k × T / 1000` over the run's solves, k 0.169 for steady heat (0.298 since
   version 16, section 15.6), 0.370 for transient heat (10 steps), 0.281 for electric and 0.282 for structural (0.379), plus `0.001 × T / 1000` for each
-  step of a transient heat solve beyond 10. Before meshing T is 1.86 times the expected count, as for
-  memory. It is an estimate only: a run is refused for time by the worker's bound F > 400 during the
+  step of a transient heat solve beyond 10. Before meshing T is 1.86 times the expected count, or 1.2 times
+  where the study solves once on one mesh (version 16 section 21.2). It is an estimate only: a run is refused for time by the worker's bound F > 400 during the
   replay for meshing (section 8) and by the 900 s study limit, not by this value. It is fitted as the
   memory model (the largest rate, rounded up at the third decimal): the base and k from the same 66 runs
   (the wall time of replay, meshing and solve in one fresh process; the base the largest of the runs under
