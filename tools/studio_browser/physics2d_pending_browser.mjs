@@ -32,6 +32,15 @@
 //  E12 export     Plates and shells: a value typed on another row, then Save document (the export of the document): the
 //                 file holds it.
 //  E13 messages   Transient magnetics and 3D frames: a typed value and Run: the final message keeps "Applied first".
+// After the recheck (2026-12-25), written before the fix:
+//  E14 ply order  the angle-ply plate: the first ply's thickness typed as 60 mm, then its down arrow: the typed ply moves
+//                 with its 60 mm (applied first), the other keeps its own thickness.
+//  E15 unit       the clamped plate: its thickness typed as 25 mm, the kind row, the unit of thickness set to m, Run: the run
+//                 uses 25 mm (0.025 m), and says it applied it.
+//  E16 undo       3D frames: the beam's height typed as 450 mm, another row, Run (applied), Undo, Run: the second run is
+//                 the first frame's again (450 mm is not applied twice), and no row is marked after a Run.
+//  E17 units menu Plates and shells: a unit chosen is no typed text: Run says nothing about "Units" and sends no form.
+//  E18 replace    2D: a value typed and not applied (no run, no edit applied), then another example: the page asks.
 // It writes report.json and screenshots to out-dir and exits non-zero if a check fails.
 import {createRequire} from 'node:module';
 import {mkdir, writeFile} from 'node:fs/promises';
@@ -250,6 +259,71 @@ try {
     const magSay = await mp.evaluate(() => (document.getElementById('file-status')?.textContent ?? '') + ' ' + (document.querySelector('#inspector [role="status"]')?.textContent ?? ''));
     await mp.close();
     record('E13 messages magnetics', !!typed && /Run 1 complete/.test(magSay) && /Applied first/.test(magSay) && !errs.length, {typed, magSay, errs});
+  }
+  // E14-E18: after the recheck
+  {
+    const sp = await browser.newPage({viewport: {width: 1440, height: 900}});
+    await sp.addInitScript(() => { window.__csp = []; document.addEventListener('securitypolicyviolation', e => window.__csp.push(e.violatedDirective)); });
+    const errs = []; sp.on('pageerror', e => errs.push(String(e))); sp.on('dialog', d => d.accept());
+    await sp.goto(base + '/workspace'); await sp.waitForSelector('[data-template="plates-shells"]'); await sp.click('[data-template="plates-shells"]');
+    await sp.waitForSelector('[data-shell-example] option[value="1"]', {state: 'attached', timeout: 30000});
+    await sp.selectOption('[data-shell-example]', '1'); await settle(sp, 800);
+    await sp.click('[data-shell-select="section"]'); await sp.waitForSelector('[data-shell-ply="0"] [name="thickness"]');
+    const ply = k => sp.evaluate(k => { const f = document.querySelector(`[data-shell-ply="${k}"]`); return f ? [f.querySelector('[name=rotation]').value, f.querySelector('[name=thickness]').value] : null; }, k);
+    const before = [await ply(0), await ply(1)];
+    await sp.fill('[data-shell-ply="0"] [name="thickness"]', '60 mm');
+    await sp.click('[data-shell-ply-down="0"]'); await settle(sp, 800);
+    const after = [await ply(0), await ply(1)];
+    record('E14 ply order', before[0][0] === '45 deg' && after[1][0] === '45 deg' && after[1][1] === '60 mm' && after[0][0] === before[1][0] && after[0][1] === before[1][1], {before, after});
+    // E15, E17: the clamped plate, a thickness typed, the unit changed on another row, Run
+    await sp.selectOption('[data-shell-example]', '0'); await settle(sp, 1000);
+    await sp.click('[data-shell-select="section"]'); await sp.waitForSelector('[data-shell-isotropic] [name="thickness"]');
+    await sp.fill('[data-shell-isotropic] [name="thickness"]', '25 mm');
+    await sp.click('[data-shell-select="kind"]'); await sp.waitForSelector('[data-shell-unit="length"]');
+    await sp.selectOption('[data-shell-unit="length"]', 'm'); await settle(sp, 800);   // the unit of thickness and radius
+    try {
+      await sp.click('[data-shell-run]', {noWaitAfter: true, timeout: 10000}).catch(e => errs.push(String(e).slice(0, 120))); await settle(sp, 300);
+      await sp.waitForFunction(() => /Run 1 complete/.test((document.querySelector('[data-shell-status]')?.textContent ?? '') + (document.getElementById('file-status')?.textContent ?? '')), null, {timeout: 120000}).catch(() => {});
+      const msg = await sp.evaluate(() => (document.querySelector('[data-shell-status]')?.textContent ?? '') + ' ' + (document.getElementById('file-status')?.textContent ?? ''));
+      await sp.click('[data-shell-select="section"]'); await sp.waitForSelector('[data-shell-isotropic] [name="thickness"]');
+      const thick = await sp.inputValue('[data-shell-isotropic] [name="thickness"]');
+      const csp = await sp.evaluate(() => window.__csp);
+      record('E15 unit', /^(0\.025 m|25 mm)$/.test(thick) && /Run 1 complete/.test(msg) && /Applied first: /.test(msg), {thick, msg});
+      record('E17 units menu', !/Units/.test(msg) && !csp.length && !errs.length, {msg, csp, errs});
+    } catch (e) {
+      record('E15 unit', false, {error: String(e).slice(0, 200)}); record('E17 units menu', false, {error: String(e).slice(0, 200), csp: await sp.evaluate(() => window.__csp).catch(() => null)});
+    }
+    await sp.close();
+  }
+  {
+    const fp = await browser.newPage({viewport: {width: 1440, height: 900}});
+    const errs = []; fp.on('pageerror', e => errs.push(String(e))); fp.on('dialog', d => d.accept());
+    await fp.goto(base + '/workspace'); await fp.waitForSelector('[data-template="frames"]'); await fp.click('[data-template="frames"]');
+    await fp.waitForSelector('[data-frame-example] option[value="3"]', {state: 'attached', timeout: 30000});
+    await fp.selectOption('[data-frame-example]', '0'); await fp.waitForSelector('[data-frame-canvas]'); await settle(fp, 800);
+    const energy = () => fp.$$eval('[data-frame-values] tr', rs => rs[0]?.querySelector('td')?.textContent ?? null);
+    const runTo = async n => { await fp.click('[data-frame-run]'); await fp.waitForFunction(n => new RegExp(`Run ${n} complete`).test(document.querySelector('[data-frame-status]')?.textContent ?? document.getElementById('file-status')?.textContent ?? ''), n, {timeout: 120000}).catch(() => {}); await settle(fp, 600); };
+    await runTo(1); const e1 = await energy();
+    await fp.click('[data-frame-select="sections"]'); await settle(fp);
+    await fp.fill('[data-frame-field="geometry.frame.sections.beam.height"] [name="value"]', '450 mm');
+    await fp.click('[data-frame-select="document"]'); await settle(fp);
+    await runTo(2); const e2 = await energy();
+    const markedAfter = await fp.$$eval('[data-frame-select][data-typed]', x => x.length);
+    await fp.click('#undo-edit'); await settle(fp, 600);
+    await runTo(3); const e3 = await energy();
+    record('E16 undo', e1 !== null && e2 !== e1 && e3 === e1 && markedAfter === 0 && !errs.length, {e1, e2, e3, markedAfter, errs});
+    await fp.close();
+  }
+  {
+    const {page: rp, seen: rs} = await openPage(browser);
+    rp.on('dialog', d => { rs.dialogs.push(d.message()); d.accept(); });
+    await rp.selectOption('[data-p2d-example]', '0'); await settle(rp, 800);
+    await rp.click('[data-p2d-select="boundaries.left"]'); await rp.waitForSelector(LEFT);
+    await rp.fill(`${LEFT} [name="c0"]`, '2 mm/s');
+    const n = rs.dialogs.length;
+    await rp.selectOption('[data-p2d-example]', '2'); await settle(rp, 800);
+    record('E18 replace', rs.dialogs.length === n + 1, {dialogs: rs.dialogs.slice(n)});
+    await rp.close();
   }
   record('no console errors', !seen.console.length && !seen.pageErrors.length, {console: seen.console, pageErrors: seen.pageErrors});
   await page.screenshot({path: join(out, 'pending-1440.png')});
