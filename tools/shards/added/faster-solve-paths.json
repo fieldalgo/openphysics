@@ -1,0 +1,7 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/galerkin/test_faster_solve_paths.py": 1.0
+  }
+ }
+}
