@@ -246,8 +246,8 @@ pub struct Judged {
     acceptable: Value,
     /// A solid the listing had no time to judge (v16 sections 4.4 and 4.9): it gives `"judged": false`.
     out_of_time: bool,
-    /// v16 section 4.11: what the import's apex fix makes of the solid, `{"rows", "largest_move_mm"}`; null where it
-    /// makes nothing.
+    /// v16 section 4.11: the `read_fix` list of the fixes the import makes of the solid by itself; null where it makes
+    /// none.
     read_fix: Value,
 }
 
@@ -491,7 +491,7 @@ pub fn list_reply(imp: &kernel::StepImport, measures: Vec<Option<kernel::BodyMea
             }
             // v16 section 4.9
             solid["acceptable"] = judged.acceptable;
-            // v16 section 4.11: the import sets this solid's cones' apex rows onto their apexes, and it opens valid
+            // v16 section 4.11: the fixes the import makes of this solid by itself, with which it opens valid
             if !judged.read_fix.is_null() {
                 solid["read_fix"] = judged.read_fix;
             }
@@ -1061,8 +1061,8 @@ pub struct Imported {
     /// A closed solid imported as read under `accept` because it fails only the kernel's tests an import may
     /// accept (v16 section 4.9): those tests, as the listing's `acceptable` gives them. `None` for any other import.
     pub accepted: Option<Value>,
-    /// A closed solid the import made valid by setting its cones' apex rows onto their apexes (v16 section 4.11):
-    /// `{"rows", "largest_move_mm"}`. `None` for any other import.
+    /// A closed solid the import made valid by fixes of its own (v16 section 4.11): `read_fix`, the list of them, each
+    /// `{"method", "rows" | "vertices", "largest_move_mm"}`. `None` for any other import.
     pub read_fix: Option<Value>,
     /// The transform the file composes from the root of its product tree to the solid (column-major, mm; the
     /// identity for a solid outside every product), for an `unplaced` import (v16 section 4.2.3, draft).
@@ -1434,8 +1434,9 @@ enum Closed {
 struct Ask {
     hand_over: bool,
     acceptable: bool,
-    /// v16 section 4.11: whether a solid failing only its cones' apex tests is made valid by setting those rows onto
-    /// their apexes. Not under `accept`, whose documents read their solids as before.
+    /// v16 section 4.11: whether a solid failing only its cones' apex tests and its spheres' vertex test is made valid
+    /// by setting those rows onto their apexes and those vertices onto their poles. Not under `accept`, whose documents
+    /// read their solids as before.
     apex: bool,
 }
 
@@ -1479,7 +1480,7 @@ fn hand_over_tests(body: &kernel::Body, prior: Option<&kernel::Validity>) -> Opt
 /// The import's checks and own repair (section 4) of closed solid `body`; `smlib_known` when the import's
 /// check already passed SMLib's whole check on this very body (only the record's checks run then).
 fn read_closed(body: kernel::Body, face_origin: Vec<u64>, smlib_known: bool, ask: Ask) -> Closed {
-    // v16 section 4.11: a refusal says why the cone apex fix, where it was tried, did not make the solid valid
+    // v16 section 4.11: a refusal says why the read's fixes, where they were tried, did not make the solid valid
     let mut declined = None;
     match (read_closed_noting(body, face_origin, smlib_known, ask, &mut declined), declined) {
         (Closed::Invalid { failed, message, tolerance, acceptable }, Some(why)) => Closed::Invalid { failed, message: format!("{}; {why}", message.trim_end()), tolerance, acceptable },
@@ -1487,7 +1488,7 @@ fn read_closed(body: kernel::Body, face_origin: Vec<u64>, smlib_known: bool, ask
     }
 }
 
-/// [`read_closed`], `declined` set to why the cone apex fix did not apply where it was tried.
+/// [`read_closed`], `declined` set to why the read's fixes did not apply where they were tried.
 fn read_closed_noting(body: kernel::Body, face_origin: Vec<u64>, smlib_known: bool, ask: Ask, declined: &mut Option<String>) -> Closed {
     let checks = |b: &kernel::Body, smlib_known: bool, stage: &'static str| -> (Vec<&'static str>, String, kernel::Validity) {
         #[cfg(test)]
@@ -1513,13 +1514,14 @@ fn read_closed_noting(body: kernel::Body, face_origin: Vec<u64>, smlib_known: bo
     if failed.is_empty() {
         return Closed::Valid(Imported { body, face_origin, repaired: Value::Null, deferred: None, accepted: None, read_fix: None, transform: crate::tree::IDENTITY });
     }
-    // v16 section 4.11: a solid whose record is valid and whose SMLib check fails only its cones' apex tests, each row
-    // within AUTO_APEX_MM of its apex, is made valid by setting those rows onto it, before the snap and repair below
+    // v16 section 4.11: a solid whose record is valid and whose SMLib check fails only its cones' apex tests and its
+    // sphere faces' vertex test, is made valid by setting those rows onto their apexes and those vertices onto their
+    // poles, each within AUTO_APEX_MM, before the snap and repair below
     if ask.apex && read_v.record.is_ok() {
         if let Some(Some(failure)) = failure_of(&read_v) {
-            match crate::repair::apex_auto(&body, &failure.tests) {
-                Some(Ok((fixed, rows, largest))) => {
-                    let read_fix = Some(json!({"method": "apex", "rows": rows, "largest_move_mm": largest}));
+            match crate::repair::read_fixes(&body, &failure.tests) {
+                Some(Ok((fixed, read_fix))) => {
+                    let read_fix = Some(read_fix);
                     return Closed::Valid(Imported { body: fixed, face_origin, repaired: Value::Null, deferred: None, accepted: None, read_fix, transform: crate::tree::IDENTITY });
                 }
                 Some(Err(why)) => *declined = Some(why),
