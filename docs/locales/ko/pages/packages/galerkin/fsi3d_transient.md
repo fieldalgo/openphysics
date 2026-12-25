@@ -15,18 +15,33 @@
 
 ```python
 import numpy as np
+from galerkin.fsi3d import region_submesh_3d
 from galerkin.fsi3d_transient import solve_transient_fsi_3d
+from galerkin.mesh3d import Mesh3D, box_mesh
+from galerkin.quadratic_mesh3d import QuadraticMesh3D
 
-# mesh: "fluid"와 "solid" 영역을 가진 Mesh3D(예: meshine.extrude와 galerkin.from_mesher);
-# 여기서는 뒷면이 고정된 탄성 블록 x < 0이 미끄럼 벽 덕트 속 유체 기둥을 밉니다
+# 뒷면이 고정된 탄성 블록(x가 -0.1에서 0 m)이 미끄럼 벽을 가진 1 m x 1 m 덕트 속 유체 기둥(0에서 10 m)을 밉니다:
+# 블록에 셀 4개, 유체에 10개
+box = box_mesh(14.0, 1.0, 1.0, nx=14, ny=1, nz=1)
+nodes = np.array(box.nodes)
+nodes[:, 0] = np.where(nodes[:, 0] < 4, nodes[:, 0] / 40 - 0.1, nodes[:, 0] - 4)
+mesh = Mesh3D(nodes, box.tets, tagged_faces=box.tagged_faces, region_names=["fluid", "solid"],
+              regions=(nodes[box.tets, 0].mean(axis=1) < 0).astype(int))
 slip = {"y0": (None, 0.0, None), "y1": (None, 0.0, None), "z0": (None, None, 0.0), "z1": (None, None, 0.0)}
+solid = QuadraticMesh3D(region_submesh_3d(mesh, "solid")[0])
+start = np.zeros((len(solid.nodes), 3))
+start[:, 0] = -7.4e-7 * (solid.nodes[:, 0] + 0.1) / 0.1           # 0.01 Pa로 눌린 블록을 놓습니다
 result = solve_transient_fsi_3d(
-    mesh, mass_density=1.0, dynamic_viscosity=0.047, prescribed_velocity=slip,      # 출구에는 데이터가 없습니다
+    mesh, mass_density=1.0, dynamic_viscosity=0.047, prescribed_velocity=slip,          # 출구 x1에는 데이터가 없습니다
     youngs_modulus=1e3, poisson_ratio=0.3, solid_mass_density=1.0,
-    prescribed_displacement={"back": (0.0, 0.0, 0.0), **slip}, time=0.004 * np.arange(131),
-    initial_displacement=u0, spectral_radius=0.8, consistent_start=True)
-face = np.asarray(result.solid_displacement)[:, nodes_on_face, 0].mean(axis=1)
+    prescribed_displacement={"x0": (0.0, 0.0, 0.0), **slip}, time=0.004 * np.arange(11),
+    initial_displacement=start, spectral_radius=0.8, consistent_start=True)
+on_face = np.abs(result.solid_mesh.nodes[:, 0]) < 1e-12
+face = result.solid_displacement[:, on_face, 0].mean(axis=1)                             # 약 5.8 Hz로 흔들립니다
 ```
+
+블록의 사면체가 두께의 40배로 길다는 경고가 나옵니다. 이 경고는 고체가 굽을 때 중요하며, 이 블록은 눌리기만
+합니다.
 
 ## 방정식
 

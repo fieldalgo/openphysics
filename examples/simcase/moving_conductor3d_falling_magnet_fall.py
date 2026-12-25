@@ -22,9 +22,17 @@ from pathlib import Path
 
 import numpy as np
 
-ROOT = Path(__file__).resolve().parents[2]
 EXAMPLE = Path(__file__).with_name("moving_conductor3d_falling_magnet.json")
-RECORD = ROOT / "tests" / "simcase" / "moving_conductor3d_falling_magnet_record.json"
+MASS, G, PIPE_LENGTH = 0.006, 9.81, 1.7                       # kg per magnet, m/s^2, m
+#: {n magnets: (the measured fall time in s, speeds in m/s, the solved drags |F_z| in N)}
+STORED = {
+    1: (22.9, (0.0185, 0.037, 0.074, 0.148),
+        (0.01873178809321849, 0.03746348811650512, 0.07492629206816233, 0.14984719263441484)),
+    2: (26.7, (0.016, 0.032, 0.064, 0.128),
+        (0.03437883754699189, 0.0687575643749476, 0.13751425283077973, 0.27502153786526295)),
+    3: (23.7, (0.018, 0.036, 0.072, 0.144),
+        (0.046828032088462854, 0.09365594171405038, 0.1873107278162984, 0.37461150746775845)),
+}
 SAMPLE_TIMES = (0.01, 0.03, 0.1)
 
 
@@ -77,16 +85,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--solve", action="store_true", help="solve the n = 1 example at the four speeds first")
     args = parser.parse_args()
-    record = json.loads(RECORD.read_text(encoding="utf-8"))
-    mass, g = record["inputs"]["mass_kg_per_magnet"], record["inputs"]["g"]
-    for row in record["M7"]:
-        n, speeds, drags = row["n"], row["speeds"], row["drags"]
+    for n, (T_meas, speeds, drags) in STORED.items():
         if args.solve:
             if n != 1:
                 continue
             drags = solve_drags(speeds)
-        f = fall(n * mass, speeds, drags, record["inputs"]["pipe_length_m"], g)
-        T_meas = record["inputs"]["T_measured_s"][str(n)]
+        f = fall(n * MASS, speeds, drags, PIPE_LENGTH, G)
         print(f"n = {n}: T_pred {f['T']:.2f} s (measured {T_meas} s, {f['T'] / T_meas - 1:+.1%}), "
               f"terminal speed {f['v_T'] * 100:.2f} cm/s")
 

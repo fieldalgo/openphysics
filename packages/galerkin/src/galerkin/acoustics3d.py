@@ -956,7 +956,7 @@ class DrivenSystem:
             self.linear, self.quad = self.cut.linear, self.cut.space
         linear, quad = self.linear, self.quad
         if porous_regions or narrow_regions:
-            self.stiffness, self.mass, self.fluids = _porous_matrices(linear, quad, self.rho, self.c, porous_regions or {}, narrow_regions, frequency)
+            self.stiffness, self.mass, _, self.fluids = _porous_matrices(linear, quad, self.rho, self.c, porous_regions or {}, narrow_regions, frequency)
         else:
             self.stiffness, self.mass, self.fluids = *_matrices(linear, quad, self.rho, self.c), {}
         if self.cut is not None:

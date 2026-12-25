@@ -930,7 +930,7 @@ if (HARNESS / "compare.py").is_file():
     #: 269 until the gas gap beside a hot wall
     #: 270 until the three heated liquid-metal ducts
     #: 272 until the metal window in the waveguide
-    PHASE3_CORPUS_SIZE = 272
+    PHASE3_CORPUS_SIZE = 274
 
     def test_the_phase3_corpus_size_matches_its_documents():
         """P3-1's corpus count, checked on every run without solving (P3-1 itself runs only on manual
