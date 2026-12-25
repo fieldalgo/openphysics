@@ -206,6 +206,8 @@ def record_summary(record):
     study = next((s for s in doc.get("studies", []) if isinstance(s, dict) and s.get("id") == record.get("study")), None)
     if study is not None and "element_order" in study:
         parts = [("element_order", study["element_order"]), *parts]
+    elif record.get("study") is None and (record.get("mesh") or {}).get("element_order") == 2:
+        parts = [("element_order", 2), *parts]       # section 28.4: a steady heat run at order 2
     return [[name, _number(value)] for name, value in parts]
 
 

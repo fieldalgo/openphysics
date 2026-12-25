@@ -1253,7 +1253,8 @@ async def model3d_cad_count(request: Request):
 async def model3d_cad_heat(request: Request):
     from . import cad_heat
     return await _cad_request(request, partial(_steady_heat, jobs=jobs),
-                              optional=("h_mm", "conductivity", "heat_source_density", "curve_tolerance_mm", "unconfirmed_contacts"))
+                              optional=("h_mm", "conductivity", "heat_source_density", "curve_tolerance_mm", "unconfirmed_contacts",
+                                        "element_order"))
 
 
 def _steady_heat(doc, *, jobs, unconfirmed_contacts=None, **settings):
@@ -1271,7 +1272,7 @@ async def model3d_cad_runs(request: Request):
     curve_tolerance_mm}``, ``study`` optional (without it the version 6 steady heat run); ``reuse`` false
     asks for a full recompute (cad_stage7d2.md section 6)."""
     return await _cad_request(request, cad_run_jobs().start,
-                              optional=("study", "h_mm", "curve_tolerance_mm", "unconfirmed_contacts", "reuse"))
+                              optional=("study", "h_mm", "curve_tolerance_mm", "unconfirmed_contacts", "reuse", "element_order"))
 
 
 @router.post("/api/model3d/cad/estimate")
@@ -1279,7 +1280,7 @@ async def model3d_cad_estimate(request: Request):
     """The calibrated estimate before meshing (cad_document_v12.md section 8): ``{doc, study, h_mm,
     curve_tolerance_mm}`` as for a run, answered with the estimate or the run's refusal before meshing."""
     from . import cad_study
-    return await _cad_request(request, cad_study.estimate, optional=("study", "h_mm", "curve_tolerance_mm"))
+    return await _cad_request(request, cad_study.estimate, optional=("study", "h_mm", "curve_tolerance_mm", "element_order"))
 
 
 @router.post("/api/model3d/cad/estimate-sizes")

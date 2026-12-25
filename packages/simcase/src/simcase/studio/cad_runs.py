@@ -82,6 +82,7 @@ class Run:
         self.phase_started = self.started
         self.answer = None
         self.process = None
+        self.element_order = cad_heat.ABSENT    # a sweep of steady heat runs: its points' order (v16 section 28.1)
         self.cancelled = False
         self.lock = threading.Lock()
         self.slotless = threading.Event()                       # set while the run does not hold the compute slot
@@ -148,7 +149,8 @@ class CadRuns:
         self.runs = {}
         self.lock = threading.Lock()
 
-    def start(self, doc, study=None, h_mm=None, curve_tolerance_mm=None, unconfirmed_contacts=None, reuse=True):
+    def start(self, doc, study=None, h_mm=None, curve_tolerance_mm=None, unconfirmed_contacts=None, reuse=True,
+              element_order=cad_heat.ABSENT):
         """Section 10: the refusals up to step 6, or ``{ok, run}`` with the run going on a thread. A run
         started with unconfirmed contact pairs (cad_stage7c.md section 1.6) keeps them in its record; one
         started with ``reuse`` false reuses nothing kept by earlier runs (cad_stage7d2.md section 6)."""
@@ -160,15 +162,23 @@ class CadRuns:
             return _refused("CAD_SCHEMA", "reuse is true or false.")
         if unconfirmed_contacts is not None and not unconfirmed_pairs(unconfirmed_contacts):
             return _refused("CAD_SCHEMA", "unconfirmed_contacts lists {contact, status, state} pairs.")
+        # cad_document_v16.md section 28.1: the steady heat run's element order, never a study's (section 15.1)
+        refusal = cad_heat.element_order_refusal(element_order)
+        if refusal:
+            return refusal
+        entry = cad_study.find_study(doc, study) if study is not None else None
+        if element_order is not cad_heat.ABSENT and study is not None and \
+                (entry is None or entry.get("kind") != "sweep" or entry.get("study") is not None):
+            return dict(ok=False, code="CAD_SCHEMA", path="/element_order",
+                        refused="element_order is a setting of the steady heat run; a study gives its own.")
         with self.lock:
             if any(r.status == "running" for r in self.runs.values()) or self.jobs.child_running():
                 return _refused("CAD_HEAT_BUSY", "A 3D computation is running. Try again when it finishes.")
-        entry = cad_study.find_study(doc, study) if study is not None else None
         if entry is not None and entry.get("kind") == "sweep":
-            return self._start_sweep(doc, entry, h_mm, curve_tolerance_mm, t0, unconfirmed_contacts, reuse)
+            return self._start_sweep(doc, entry, h_mm, curve_tolerance_mm, t0, unconfirmed_contacts, reuse, element_order)
         if study is None:
             run = Run(RUN_ID + uuid.uuid4().hex[:12], None, t0)
-            target = lambda: self._steady(run, doc, h_mm, curve_tolerance_mm)
+            target = lambda: self._steady(run, doc, h_mm, curve_tolerance_mm, element_order)
         else:
             checked = cad_study.check(doc, study, h_mm, curve_tolerance_mm)
             if "refusal" in checked:
@@ -220,10 +230,10 @@ class CadRuns:
         with self.lock:
             self._trim()
 
-    def _steady(self, run, doc, h_mm, curve_tolerance_mm):
+    def _steady(self, run, doc, h_mm, curve_tolerance_mm, element_order=cad_heat.ABSENT):
         try:
             answer = cad_heat.run(doc, h_mm, curve_tolerance_mm=curve_tolerance_mm,
-                                  jobs=_RunSlot(self.jobs, run), t0=run.t0, reuse=run.reuse)
+                                  jobs=_RunSlot(self.jobs, run), t0=run.t0, reuse=run.reuse, element_order=element_order)
         except Exception as exc:                          # noqa: BLE001 - the run answers, the server goes on
             answer = _refused("CAD_HEAT", f"The steady heat run failed ({type(exc).__name__}).")
         self._finish(run, answer)
@@ -331,7 +341,8 @@ class CadRuns:
 
     # ---- sweeps (cad_document_v12.md sections 9 and 10) ------------------------------------------------
 
-    def _start_sweep(self, doc, sweep, h_mm, curve_tolerance_mm, t0, unconfirmed=None, reuse=True):
+    def _start_sweep(self, doc, sweep, h_mm, curve_tolerance_mm, t0, unconfirmed=None, reuse=True,
+                     element_order=cad_heat.ABSENT):
         """A sweep's checks before its first point: the document (the worker's reader), the settings and
         each point's document; then ``{ok, run}`` with the points running in order on a thread."""
         from . import cad_replay
@@ -349,6 +360,7 @@ class CadRuns:
         run.point, run.points = 0, len(docs)
         run.unconfirmed = unconfirmed or None
         run.reuse = reuse
+        run.element_order = element_order
         with self.lock:
             self.runs[run.id] = run
             self._trim()
@@ -384,7 +396,8 @@ class CadRuns:
                 run.started = run.phase_started = time.monotonic()       # each point has its own time limit
             if base is None:
                 answer = cad_heat.run(point_doc, h_mm, curve_tolerance_mm=curve_tolerance_mm,
-                                      jobs=_RunSlot(self.jobs, run), t0=start, reuse=run.reuse)
+                                      jobs=_RunSlot(self.jobs, run), t0=start, reuse=run.reuse,
+                                      element_order=run.element_order)
             else:
                 checked = cad_study.check(point_doc, base, h_mm, curve_tolerance_mm)
                 if "refusal" in checked:
