@@ -21,7 +21,7 @@ continuation and error message. Each face-connected part of the fluid gets its o
 residual scale. The heat rates are those of the converged coupled residual (no separate heat solve), returned as
 a galerkin.conjugate_heat3d.ConjugateHeat3DResult; ``temperature_agreement`` compares the Newton temperature with
 a temperature-block solve at the converged velocity. Linear solves by sparse LU (``solver="direct"``, up to
-100,000 unknowns). See docs/packages/galerkin/buoyant_flow3d.md.
+68,981 unknowns) or flexible GMRES (``solver="gmres"``, up to 154,457). See docs/packages/galerkin/buoyant_flow3d.md.
 """
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -48,8 +48,11 @@ from .mesh3d import OUTWARD_FACES, Mesh3D
 
 __all__ = ["BuoyantFlow3DConvergenceError", "BuoyantFlow3DResult", "solve_buoyant_flow_3d"]
 
-MAX_DIRECT_UNKNOWNS = 100_000      # interim limit (amendment item 5); set by G10 later
-MAX_ITERATIVE_UNKNOWNS = 1_000_000  # interim limit (registration section 1); set by G10 later
+#: the size limits, set by G10 to the largest side-heated cube at Ra 1e4 measured within 13 GiB and 60 min: "direct"
+#: n = 12 (6.1 GiB, 20 min; n = 16 predicted about 22 GiB, not run), "gmres" n = 16 (2.7 GiB, 11 min; n = 20 did not
+#: converge, its linear solves reaching the iteration cap after 113 min)
+MAX_DIRECT_UNKNOWNS = 68_981
+MAX_ITERATIVE_UNKNOWNS = 154_457
 REST_HEAT = 1e-2                   # at rest above onset: the wall heat within this of the conduction heat
 THERMAL_LAYER_RAYLEIGH = 1e3       # the thermal-layer check applies above this Rayleigh estimate
 #: c in h_n > c L Ra^(-1/4), calibrated by G13: 0.9 times the smallest h_n / delta (2.9638, n = 6) among the
@@ -317,9 +320,9 @@ def solve_buoyant_flow_3d(mesh, *, fluid_regions, mass_density, dynamic_viscosit
     initial: an earlier BuoyantFlow3DResult on the same mesh and fluid regions to start from.
     continuation_steps: the largest number of gravity steps (default 8): Newton is tried at full gravity first, then
         from g/2^(n-1) upward, each step started from the last; newton_iterations per step (default 30).
-    solver: "direct" (sparse LU, up to 100,000 unknowns) or "gmres" (flexible GMRES with a block Gauss-Seidel
+    solver: "direct" (sparse LU, up to 68,981 unknowns) or "gmres" (flexible GMRES with a block Gauss-Seidel
         preconditioner: the navier_stokes3d LSC block preconditioner with the two-level velocity cycle per fluid
-        part, then one smoothed-aggregation V-cycle on the temperature block; up to 1,000,000 unknowns; needs the
+        part, then one smoothed-aggregation V-cycle on the temperature block; up to 154,457 unknowns; needs the
         optional PyAMG extra, galerkin[amg]). Every linear solve of "gmres" stops at a relative residual tied to
         the nonlinear one (inexact Newton); the nonlinear stopping rule is the same for both.
 
