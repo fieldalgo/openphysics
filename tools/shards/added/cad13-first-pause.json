@@ -1,0 +1,10 @@
+{
+ "cad_worker_files": {
+  "files": []
+ },
+ "durations": {
+  "seconds": {
+   "tests/galerkin/test_elasticity3d_first_pause.py": 17.0
+  }
+ }
+}
