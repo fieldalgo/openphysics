@@ -70,7 +70,7 @@ solve_species_transport_3d(mesh, *, species, reactions=(), advection_velocity=No
 - `time=None`이면 `SpeciesTransport3DResult`(2D `SpeciesTransportResult`의 필드와 `linear_solver`), `time` 수열이면
   `TransientSpeciesTransport3DResult`(`time`, `states`, `step_sizes`, `accepted_steps`, `rejected_steps`, 전체 계산의
   `balance`)를 줍니다.
-- `MAX_DIRECT_UNKNOWNS`는 풀이를 시작할 때 읽습니다.
+- `MAX_DIRECT_UNKNOWNS`는 풀이를 시작할 때 읽으며, `MAX_ESTIMATED_MEMORY`(8 GB; 한계 참조)도 그렇습니다.
 - `InflowFluxPecletWarning`은 사면체의 셀 Péclet 수가 `INFLOW_FLUX_PECLET_LIMIT`(1)를 넘는, 입구 값 없는 유입면을
   이름으로 댑니다. 이유와 측정은 검증(S3c)에 있습니다.
 
@@ -205,7 +205,10 @@ n = 99 실행의 어디에서 한계에 닿았는지. 다음 조치: 요소별 �
 - **고정 값은 시간에 일정합니다**(절점만의 함수), 2D와 같습니다.
 - **직접 풀이**는 인수의 메모리로 제한됩니다. S7b의 59,319 미지수에 1.8 GB와 29 s, GMRES로는 1.0 GB와 7 s가 듭니다.
   `MAX_DIRECT_UNKNOWNS`를 넘으면 "auto"는 GMRES를 씁니다.
-- **메모리:** 조립은 메시 전체의 사면체별 배열을 유지합니다. GMRES로 125,000 미지수에 2.2 GB가 들고, 1,000,000은
-  13 GB에 들어가지 않았습니다(S7c). GMRES의 전처리는 불완전 LU뿐입니다.
+- **메모리:** 조립은 메시 전체의 사면체별 배열을 유지합니다. 화학종 하나를 GMRES로 풀 때 미지수당 약 17.8 kB가
+  들고(125,000 미지수에 최대 2.22 GB; 사면체당 3.0 kB), 1,000,000 미지수는 13 GB에 들어가지 않았습니다(S7c). 풀이는
+  조립 전에 메모리를 추정하고(사면체당 2.1 kB × 화학종 수 + 1.0 kB × 화학종 수², 화학종 하나의 162,000과 705,894
+  사면체, 화학종 셋의 24,576 사면체에 맞춤), 추정이 `MAX_ESTIMATED_MEMORY`(8 GB, 등록의 한계; 풀이를 시작할 때 읽음)를
+  넘으면 그 추정을 대며 거부합니다. S7c의 경우는 18 GB로 추정됩니다. GMRES의 전처리는 불완전 LU뿐입니다.
 - **P1만** 있고 P2 농도는 없습니다. 모든 경계 조건에 면 태그 표가 필요합니다.
 - 2D 문서의 다른 한계가 적용됩니다: 희석 화학종만, 클리핑 없음, 단방향 열, 모든 영역에서 반응.
