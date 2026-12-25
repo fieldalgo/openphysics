@@ -1,0 +1,26 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/galerkin/test_contact2d_pair_scale.py": 112.5
+  }
+ },
+ "slow_tests": {
+  "tests": {
+   "tests/galerkin/test_contact2d_pair_scale.py::test_n1_the_press_force_agrees_across_the_solvers[master-frictional]": 34.2,
+   "tests/galerkin/test_contact2d_pair_scale.py::test_n1_the_press_force_agrees_across_the_solvers[master-frictionless]": 31.1,
+   "tests/galerkin/test_contact2d_pair_scale.py::test_n1_the_press_force_agrees_across_the_solvers[slave-frictional]": 18.3,
+   "tests/galerkin/test_contact2d_pair_scale.py::test_n1_the_press_force_agrees_across_the_solvers[slave-frictionless]": 13.4,
+   "tests/galerkin/test_contact2d_pair_scale.py::test_f_a_softer_slave_does_not_name_it": 4.7,
+   "tests/galerkin/test_contact2d_pair_scale.py::test_f_a_stiffer_slave_names_the_way_out": 4.0
+  },
+  "other_tests_seconds": {
+   "tests/galerkin/test_contact2d_pair_scale.py": 7.5
+  },
+  "listed_below_the_limit": {
+   "tests/galerkin/test_contact2d_pair_scale.py::test_n1_the_press_force_agrees_across_the_solvers[slave-frictional]": "marked slow: finite-strain solves that do not settle spend 50 Newton iterations and 4 halvings before the error; with the others of the piece they would bring the default selection near its limit",
+   "tests/galerkin/test_contact2d_pair_scale.py::test_n1_the_press_force_agrees_across_the_solvers[slave-frictionless]": "marked slow: finite-strain solves that do not settle spend 50 Newton iterations and 4 halvings before the error; with the others of the piece they would bring the default selection near its limit",
+   "tests/galerkin/test_contact2d_pair_scale.py::test_f_a_softer_slave_does_not_name_it": "marked slow: finite-strain solves that do not settle spend 50 Newton iterations and 4 halvings before the error; with the others of the piece they would bring the default selection near its limit",
+   "tests/galerkin/test_contact2d_pair_scale.py::test_f_a_stiffer_slave_names_the_way_out": "marked slow: finite-strain solves that do not settle spend 50 Newton iterations and 4 halvings before the error; with the others of the piece they would bring the default selection near its limit"
+  }
+ }
+}
