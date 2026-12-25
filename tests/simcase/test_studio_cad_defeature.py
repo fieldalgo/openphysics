@@ -314,3 +314,28 @@ def test_out_of_time_the_refusal_names_the_groups_not_yet_decided(built, calls):
 def test_a_refusal_with_time_to_spare_has_no_undecided_groups(built):
     reply = defeature(chamfered_hole_plate(), 50, holes_mm=5)
     assert reply["params"]["complete"] is True and "undecided" not in reply["params"]
+
+
+def test_a_clean_up_that_removes_faces_of_conditions_names_every_one(built):
+    """cad_document_v16.md section 9: CAD_REF_UNRESOLVED gives `conditions`, every condition (in document order) with a
+    face that no longer resolves, and those faces in the condition's order; a condition whose faces all remain is not
+    named. Here the clean-up removes the 1 mm fillet and the 2 mm hole of a convection and the chamfer of a fixed
+    temperature, of either kind at once (before, the first unresolved face was refused, by none of its names)."""
+    doc, n = built
+    doc = copy.deepcopy(doc)
+    side = "body3/extrude2/sketch1/side/"
+    doc["conditions"] = [
+        {"id": "bc7", "kind": "convection", "coefficient": 10, "ambient_kelvin": 300, "unresolved": [],
+         "faces": [side + "left", "body3/fillet18/round/e19", "body3/hole11/sketch10/wall/p10"]},
+        {"id": "bc8", "kind": "fixed_temperature", "kelvin": 320, "unresolved": [], "faces": ["body3/chamfer22/bevel/e23"]},
+        {"id": "bc9", "kind": "fixed_temperature", "kelvin": 300, "unresolved": [], "faces": [side + "bottom"]},
+    ]
+    reply = defeature(doc, n, holes_mm=4, fillets_mm=1.5, chamfers_mm=1.5)
+    assert not reply["ok"]
+    assert reply["code"] == "CAD_REF_UNRESOLVED", reply
+    assert reply["params"]["conditions"] == [
+        {"id": "bc7", "faces": ["body3/fillet18/round/e19", "body3/hole11/sketch10/wall/p10"]},
+        {"id": "bc8", "faces": ["body3/chamfer22/bevel/e23"]},
+    ]
+    # the same conditions on the plate as built resolve
+    assert body(cad_replay.replay(doc))["measure"]["volume"] == pytest.approx(BUILT, abs=EXACT)

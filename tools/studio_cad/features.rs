@@ -350,7 +350,7 @@ impl Features {
     /// sources that name no face (version 13 section 9: one replay per part definition).
     pub fn part(self) -> Result<Part, Error> {
         let bodies: Vec<(&str, &Solid)> = self.bodies.iter().map(|(b, s)| (b.as_str(), s)).collect();
-        let (tables, unresolved_sources) = faces::model_faces(&bodies, &self.created, &self.owners, &[])?;
+        let (tables, unresolved_sources) = faces::model_faces(&bodies, &self.created, &self.owners, &[], &[])?;
         Ok(Part { bodies: self.bodies, tables, unresolved_sources, imports: self.imports, repairs: self.repairs, accepted: self.accepted, defeatures: self.defeatures })
     }
 
@@ -1967,6 +1967,7 @@ impl Features {
         self,
         sketches: &Sketches,
         conditions: &[FixedTemperature],
+        all: &[crate::document::Condition],
         pending: Vec<(usize, usize, &Unresolved)>,
         sizes: &[plc::FaceSize],
         requests: Option<Vec<plc::Request>>,
@@ -1975,7 +1976,7 @@ impl Features {
         let bodies: Vec<(&str, &Solid)> =
             self.bodies.iter().map(|(b, s)| (b.as_str(), s)).collect();
         let (tables, unresolved_sources) =
-            faces::model_faces(&bodies, &self.created, &self.owners, conditions)?;
+            faces::model_faces(&bodies, &self.created, &self.owners, conditions, all)?;
         for (i, j, u) in pending {
             if !u.candidates.iter().all(|r| {
                 tables
