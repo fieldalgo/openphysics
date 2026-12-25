@@ -18,7 +18,7 @@ import numpy as np
 import pytest
 from galerkin.cyclic_symmetry3d import solve_cyclic_elasticity_3d, solve_cyclic_modes_3d
 from galerkin.elasticity3d import solve_elasticity_3d
-from galerkin.mesh3d import Mesh3D
+from galerkin.mesh3d import Mesh3D, box_mesh
 from galerkin.quadratic_mesh3d import QuadraticMesh3D
 from galerkin.structural_modes3d import solve_structural_modes_3d
 from galerkin.thermal3d import solve_steady_heat_3d
@@ -424,6 +424,69 @@ def test_binary_and_unknown_gmsh_files(tmp_path):
     assert "Gmsh format 4.0" in refused(tmp_path, data)
 
 
+@pytest.mark.parametrize("card", [
+    "*SYSTEM\n0,0,0,0,1,0", "*NMAP, NSET=ALL, TYPE=RECTANGULAR", "*NCOPY, CHANGE NUMBER=1000, OLD SET=ALL, SHIFT\n1.,0.,0.", "*NGEN\n1,3",
+    "*NFILL\nA, B, 3", "*ELGEN\n1,2", "*ELCOPY, ELEMENT SHIFT=1000, OLD SET=LEFT, SHIFT NODES=1000", "*IMPERFECTION, FILE=x, STEP=1", "*TIE, NAME=T\nA, B",
+    "*MODEL CHANGE, REMOVE\nLEFT", "*MPC\nBEAM, 1, 2", "*EQUATION\n1", "*RIGID BODY, REF NODE=1, ELSET=LEFT", "*INITIAL CONDITIONS, TYPE=TEMPERATURE, FILE=x"])
+def test_abaqus_keywords_that_could_change_the_mesh(card, tmp_path):
+    data, path = abaqus(tmp_path, bar()), tmp_path / "part.inp"
+    whole = path.read_text()
+    for text in (card + "\n" + whole, whole + card + "\n"):
+        path.write_text(text)
+        said = refused(tmp_path, data)
+        assert card.split(",")[0].split("\n")[0] in said and "could change the mesh" in said
+    path.write_text(whole + "*MATERIAL, NAME=X\n*ELASTIC\n1.,.3\n*SOLID SECTION, ELSET=LEFT, MATERIAL=X\n*STEP\n*STATIC\n*BOUNDARY\n1,1,3\n*END STEP\n")
+    loaded(tmp_path, data)
+
+
+@pytest.mark.parametrize("option", ["*NODE, SYSTEM=C", "*NODE, FILE=x", "*NODE,\nSYSTEM=C", "*ELEMENT, TYPE=C3D4, ELSET=LEFT, FILE=x", "*ELEMENT, TYPE=C3D4, ELSET=LEFT, OFFSET=5"])
+def test_abaqus_options_that_could_change_the_mesh(option, tmp_path):
+    data, path = abaqus(tmp_path, bar()), tmp_path / "part.inp"
+    key, whole = re.escape(option.split(",")[0]), path.read_text()
+    path.write_text(re.sub(rf"(?mi)^{key}\b.*$", lambda m: option, whole, count=1))
+    assert path.read_text() != whole
+    refused(tmp_path, data)
+
+
+@pytest.mark.parametrize("card", [
+    "GRDSET,,5", " GRDSET,,5", "GRDSET\t\t5", "GRDSET*" + " " * 17 + f"{5:>16}", "GRDSET  " + " " * 8 + f"{5:>8}", "=,*(1),=,*(1.),==", "=(3)",
+    "RBE2,900,1,123456,2,3", "CSHELL,900,1,1,2,3", "CONM2,900,1,,5.", "MPC,1,1,1,1.,2,1,-1.", "SPOINT,9000", "GRIDB,9000,,,0."])
+def test_nastran_cards_that_could_change_the_mesh(card, tmp_path):
+    data, path = tree(write(bar(), tmp_path, "nastran"), "nastran"), tmp_path / "part.nas"
+    whole = path.read_text()
+    path.write_text(whole.replace("ENDDATA", card + "\nENDDATA"))
+    refused(tmp_path, data)
+    path.write_text(whole.replace("ENDDATA", "MAT1,9,2.+11,,.3\nPSOLID,9,9\nCORD2R,5,,0.,0.,0.,0.,0.,1.,\n,1.,0.,0.\nSPC1,1,123,1\nGRDSET,,0\nPARAM,POST,-1\nENDDATA"))
+    loaded(tmp_path, data)
+
+
+def test_nastran_include_above_the_bulk_data(tmp_path):
+    data, path = tree(write(bar(), tmp_path, "nastran"), "nastran"), tmp_path / "part.nas"
+    text = path.read_text()
+    path.write_text("SOL 101\nCEND\nINCLUDE 'x.dat'\n" + ("" if "BEGIN BULK" in text else "BEGIN BULK\n") + text)
+    assert "INCLUDE" in refused(tmp_path, data)
+
+
+def test_gmsh_node_counts(tmp_path):
+    data, path = tree("part.msh", "gmsh", regions={"left": "steel", "right": "soft"}), tmp_path / "part.msh"
+    for name in ("gmsh_22.msh", "gmsh_41.msh"):
+        text = (FILES / name).read_text()
+        old = re.search(r"\$Nodes\n.*\n", text)[0]
+        new = old.replace(" 78 1 ", " 300000000 1 ") if name == "gmsh_41.msh" else "$Nodes\n300000000\n"
+        assert new != old
+        path.write_text(text.replace(old, new))
+        assert "do not hold what they announce" in refused(tmp_path, data)
+
+
+def test_an_exodus_header_that_miscounts(tmp_path):
+    data, path = tree(write(bar(), tmp_path, "exodus"), "exodus"), tmp_path / "part.exo"
+    whole = path.read_bytes()
+    at = whole.index(b"num_elem\0\0\0\0"[:8]) + 8              # the length of the dimension stands behind its name
+    assert whole[at:at + 4] == (144).to_bytes(4, "big")
+    path.write_bytes(whole[:at] + (3).to_bytes(4, "big") + whole[at + 4:])
+    assert "announces 3 elements and its blocks hold 144" in refused(tmp_path, data)
+
+
 def test_exodus_in_hdf5_is_refused(tmp_path):
     data = tree(write(bar(), tmp_path, "exodus"), "exodus")
     (tmp_path / "part.exo").write_bytes(b"\x89HDF\r\n\x1a\n" + bytes(500))
@@ -528,7 +591,6 @@ def test_names_of_faces(tmp_path):
 
 def pair(gap, second=(2, 3, 2), joined=False, shift=0.0, scale=1.0):
     """Two blocks, LEFT and RIGHT, that meet at x = 1 with a gap."""
-    from galerkin.mesh3d import box_mesh
     a, b = box_mesh(1, 1, 1, 2, 2, 2), box_mesh(1, 1, 1, *((2, 2, 2) if joined else second))
     nodes = np.vstack([a.nodes, b.nodes + [1 + gap, shift, 0]]) * scale
     tets = np.vstack([a.tets, b.tets + len(a.nodes)])
@@ -580,6 +642,55 @@ def test_a_body_split_by_double_nodes(tmp_path):
     tets[right] = table[tets[right]]
     found = touching(changed(mesh, np.vstack([nodes, nodes[cut]]), tets, faces={}), tmp_path)
     assert len(found) == 1 and found[0]["regions"] == ["RIGHT"] and found[0]["area"] == pytest.approx(200, rel=1e-12)
+
+
+def cube(size, low=(0, 0, 0), cells=1):
+    size, cells = np.broadcast_to(size, 3), np.broadcast_to(cells, 3)
+    m = box_mesh(*(float(v) for v in size), *(int(v) for v in cells))
+    return m.nodes + low, m.tets
+
+
+def both(one, two):
+    return assembled(np.vstack([one[0], two[0]]), np.vstack([one[1], two[1] + len(one[0])]), np.repeat([0, 1], [len(one[1]), len(two[1])]), ("LEFT", "RIGHT"), {})
+
+
+@pytest.mark.parametrize("one, two", [
+    (cube(10, cells=2), cube(10, (9, 0, 0), 2)), (cube(10, cells=2), cube(10, (7, 0, 0), 2)), (cube(10, cells=2), cube(10, (7.3, 1.1, 2.7), 3)),
+    (cube(10), cube(4, (3, 3, 3))), (cube(10, cells=3), cube(4, (3, 3, 3))),
+    (cube((40, 40, 2), cells=(2, 2, 1)), cube((3, 3, 60), (11, 12, -29))),              # a rod through a plate, no node of one in the other
+    (cube((40, 40, 2), cells=(10, 10, 1)), cube((3, 3, 60), (11, 12, -59))),              # that ends inside the plate
+    (cube(10), cube(10)), (cube(10, cells=2), cube(10, cells=3)),                      # the same body twice
+    (cube((10, 10, 0.3), cells=(3, 3, 1)), cube((10, 10, 0.3), cells=(2, 2, 1)))])
+def test_bodies_that_lie_inside_each_other(one, two, tmp_path):
+    for turned in (np.eye(3), np.linalg.qr(np.random.default_rng(3).normal(size=(3, 3)))[0]):
+        for a, b in ((one, two), (two, one)):
+            data = gmsh_tree(tmp_path, both((a[0] @ turned, a[1]), (b[0] @ turned, b[1])), unjoined="intended")
+            data["physics"]["part"] = {"type": "mechanics.elasticity3d", "supports": {"outer": "fixed"}}
+            assert "'LEFT' and 'RIGHT' lie inside each other" in refused(tmp_path, data)
+
+
+@pytest.mark.parametrize("shift", [(5, 5), (3, 3), (-5, 0), (0, 6), (5, -5)])
+@pytest.mark.parametrize("size, cells", [(10, 1), (3, 1), (10, 3)])
+def test_contact_over_a_part_of_a_coarse_face(shift, size, cells, tmp_path):
+    covered = np.prod([max(0, min(10, s + size) - max(0, s)) for s in shift])
+    found = touching(both(cube(10), cube(size, (*shift, 10), cells)), tmp_path)
+    assert bool(found) == (covered > 0) and all(f["area"] > 0.3 * covered for f in found)
+
+
+@pytest.mark.parametrize("low", [(10, 10, 0), (10, 10, 10), (0, 10, 10), (10, 3, 10), (12, 0, 0), (0, 0, 14)])
+def test_bodies_that_share_an_edge_or_a_corner_or_nothing(low, tmp_path):
+    for cells in (1, 2, 3):
+        assert not touching(both(cube(10, cells=2), cube(10, low, cells)), tmp_path), (low, cells)
+
+
+@pytest.mark.parametrize("sides", [(12, 12), (12, 48), (48, 12), (17, 29), (24, 13)])
+def test_a_shaft_longer_than_its_hub(sides, tmp_path):
+    """The shaft's edges run through the end faces of the hub near the bore, by the flatness of the sides: touching, not inside each other."""
+    for turn in (0.0, 0.3, 0.5):
+        for low, height in ((-1.0, 3.0), (0.1, 0.1), (0.1, 3.0)):
+            a, b = ring(0.4, 1.0, sides[0], turn * 2 * np.pi / sides[0]), ring(1.0, 1.6, sides[1], 0.0)
+            shaft = a[0] * [1, 1, height / 0.3] + [0, 0, low]
+            assert len(touching(both((shaft, a[1]), b), tmp_path)) == 1
 
 
 def ring(inner, outer, sides, start):
