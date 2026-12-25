@@ -486,7 +486,7 @@ function refusals(){
  add('import item zero',d=>imp(d,{item:0}),'CAD_SCHEMA','/commands/2/item');
  add('import item not an integer',d=>imp(d,{item:1.5}),'CAD_SCHEMA','/commands/2/item');
  add('negative occurrence position',d=>imp(d,{occurrence:[0,-1]}),'CAD_SCHEMA','/commands/2/occurrence/1');
- add('occurrence of 65 positions',d=>imp(d,{occurrence:Array(65).fill(0)}),'CAD_SCHEMA','/commands/2/occurrence');
+ add('occurrence of 65 positions',d=>imp(d,{occurrence:Array(65).fill(0)}),'CAD_SCHEMA','/commands/2/occurrence',{count:65,limit:64});
  add('import with an operation',d=>imp(d,{operation:'new'}),'CAD_SCHEMA','/commands/2/operation');
  add('import into an existing body',d=>imp(d,{body:'body1'}),'CAD_ID_DUPLICATE','/commands/2/body');
  add('fillet without edges',d=>fillet(d,{edges:[]}),'CAD_SCHEMA','/commands/2/edges');
@@ -530,7 +530,7 @@ function refusals(){
  add('pattern of no feature',d=>pat()(d,{features:[]}),'CAD_SCHEMA','/commands/4/features');
  add('pattern naming a feature twice',d=>pat()(d,{features:['hole10','hole10']}),'CAD_SCHEMA','/commands/4/features');
  add('pattern feature that is no text',d=>pat()(d,{features:[7]}),'CAD_SCHEMA','/commands/4/features/0');
- add('pattern of 65 features',d=>pat()(d,{features:Array.from({length:65},(_,k)=>'f'+k)}),'CAD_SCHEMA','/commands/4/features');
+ add('pattern of 65 features',d=>pat()(d,{features:Array.from({length:65},(_,k)=>'f'+k)}),'CAD_SCHEMA','/commands/4/features',{count:65,limit:64});
  // (one key of the other set: with two unknown keys the readers may name either; the worker's JSON
  // map is sorted, Studio's keeps the written order)
  add('direction with both key sets',d=>pat()(d,{direction:{face:face('end'),plane:'XY',flip:false}}),'CAD_SCHEMA','/commands/4/direction/plane');
@@ -574,7 +574,7 @@ function refusals(){
  add('shell thickness as text',d=>shell(d,{thickness:'1'}),'CAD_SCHEMA','/commands/2/thickness');
  add('closed shell',d=>shell(d,{open:[]}),'CAD_SCHEMA','/commands/2/open');
  add('shell opening a face twice',d=>shell(d,{open:[face('end'),face('end')]}),'CAD_SCHEMA','/commands/2/open');
- add('shell of 129 open faces',d=>shell(d,{open:Array.from({length:129},(_,k)=>side('s'+k))}),'CAD_SCHEMA','/commands/2/open');
+ add('shell of 129 open faces',d=>shell(d,{open:Array.from({length:129},(_,k)=>side('s'+k))}),'CAD_SCHEMA','/commands/2/open',{count:129,limit:128});
  add('shell open face of no text',d=>shell(d,{open:[null]}),'CAD_SCHEMA','/commands/2/open/0');
  add('shell with a flip',d=>shell(d,{flip:false}),'CAD_SCHEMA','/commands/2/flip');
  add('shell of an unknown body',d=>shell(d,{body:'body9'}),'CAD_ID_UNKNOWN','/commands/2/body');
@@ -637,7 +637,7 @@ function refusals(){
  add('sweep joining an unknown body',d=>sweep(d,{extra:{operation:'join',body:'body9'}}),'CAD_ID_UNKNOWN','/commands/4/body');
  add('sweep body that already exists',d=>sweep(d,{extra:{body:'body1'}}),'CAD_ID_DUPLICATE','/commands/4/body');
  add('loft of one section',d=>loft(d,{extra:{sections:[{sketch:'sketch12'}]}}),'CAD_SCHEMA','/commands/4/sections');
- add('loft of 17 sections',d=>loft(d,{extra:{sections:Array.from({length:17},(_,k)=>({sketch:'s'+k}))}}),'CAD_SCHEMA','/commands/4/sections');
+ add('loft of 17 sections',d=>loft(d,{extra:{sections:Array.from({length:17},(_,k)=>({sketch:'s'+k}))}}),'CAD_SCHEMA','/commands/4/sections',{count:17,limit:16});
  add('loft naming a section twice',d=>loft(d,{extra:{sections:[{sketch:'sketch12'},{sketch:'sketch12'}]}}),'CAD_SCHEMA','/commands/4/sections');
  add('section with a start point',d=>loft(d,{extra:{sections:[{sketch:'sketch12',start:'c12'},{sketch:'sketch13'}]}}),'CAD_SCHEMA','/commands/4/sections/0/start');
  add('section that is a sketch ID',d=>loft(d,{extra:{sections:['sketch12','sketch13']}}),'CAD_SCHEMA','/commands/4/sections/0');
@@ -682,7 +682,7 @@ function refusals(){
  add('a face in two potentials',d=>{potential(d,{faces:[prefix+'end']});potential(d,{id:'bc10',volts:0,faces:[prefix+'end']});},
   'CAD_CONDITION_OVERLAP','/conditions/3/faces/0',{face:prefix+'end',condition:'bc9',kind:'potential'});
  add('missing studies',d=>{delete d.studies;},'CAD_SCHEMA','/studies');
- add('seventeen studies',d=>{for(let k=0;k<17;k++)d.studies.push({id:'study'+(20+k),name:'Run',kind:'electric'});},'CAD_SCHEMA','/studies');
+ add('seventeen studies',d=>{for(let k=0;k<17;k++)d.studies.push({id:'study'+(20+k),name:'Run',kind:'electric'});},'CAD_SCHEMA','/studies',{count:17,limit:16});
  add('unknown study kind',d=>study(d,{kind:'modal'}),'CAD_SCHEMA','/studies/0/kind');
  add('study with an unknown key',d=>study(d,{kind:'electric',colour:'red'}),'CAD_SCHEMA','/studies/0/colour');
  add('electric study with a time grid',d=>study(d,{kind:'electric',time}),'CAD_SCHEMA','/studies/0/time');
