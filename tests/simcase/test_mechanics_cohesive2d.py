@@ -138,6 +138,32 @@ def test_c1_c2_run_command_line_and_engine_have_one_sha(peel, tmp_path):
     assert summary["complete"] is True
 
 
+def stiff(result) -> list:
+    return [d for d in result.summary()["diagnostics"] if d["code"] == "W-P1-LOCKING"]
+
+
+def test_arms_of_too_few_triangles_are_told_and_the_example_is_not(peel):
+    """At 1 mm, two triangles through an arm, the example's largest force is 7 % too large; at its own 0.5 mm 2.8 %."""
+    d = example()
+    d["mesh"]["element_size"] = "1 mm"
+    note, = stiff(solve(d))
+    assert note["path"] == "mesh.element_size" and "too stiff" in note["message"]
+    assert stiff(peel) == []
+    d["physics"]["peel"]["accept"] = {"W-P1-LOCKING": "a first look"}
+    assert [n["acknowledged"] for n in stiff(solve(d))] == ["a first look"]
+
+
+def test_the_arms_are_not_judged_by_an_unloaded_body():
+    d = example()
+    d["mesh"]["element_size"] = "1 mm"
+    d["physics"]["peel"]["control_displacement"] = {"unit": "mm", "values": [0.1, 0.2, 0.0]}
+    result = solve(d)
+    force = np.abs(result.solution.force_per_depth)
+    assert force[-1] < 1e-2 * force.max() and stiff(result) == []
+    d["physics"]["peel"]["control_displacement"]["values"][-1] = 0.1
+    assert len(stiff(solve(d))) == 1
+
+
 def test_a_crack_the_mesh_cannot_show_reaches_the_summary_and_strict(tmp_path):
     """60 times the strength: the softening zone is some um long, nothing softens, and the path would end without a word."""
     d = example()

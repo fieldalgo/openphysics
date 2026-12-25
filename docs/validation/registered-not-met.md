@@ -4378,6 +4378,14 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "where the crack has only begun to grow"
   - **Next action:** "compare the sizes from 0.9 mm on under a criterion registered before a new run, with 0.0625 mm as a third size"
   - **Impact:** Delamination of a 2D interface (`mechanics.cohesive2d`): not established: "the error at 0.125 mm no larger than at 0.25 mm"
+- **Item** ([Warning: arms that are too stiff](../packages/simcase/mechanics_cohesive2d.md#warning-arms-that-are-too-stiff)): Check: C2 told although within 1 % in force and 3 % in growth; Threshold: ≤ 10 %; Measured: **not decidable**: no document was that close; of the 23 that are not wrong, 1 is told (3.8 % off)
+  - **Cause:** "no document was that close"
+  - **Next action:** "For C2 a sample of finer meshes is needed"
+  - **Impact:** Delamination of a 2D interface (`mechanics.cohesive2d`): not established: "C2 told although within 1 % in force and 3 % in growth"
+- **Item** ([Warning: arms that are too stiff](../packages/simcase/mechanics_cohesive2d.md#warning-arms-that-are-too-stiff)): Check: C4 time of the estimate over the solve; Threshold: ≤ 2 %; Measured: 0.3 % in the median, 2.2 % in 1 of 67 (6 ms of 0.25 s): **registered, not met**
+  - **Cause:** not documented
+  - **Next action:** "for C4 nothing is planned, as the excess is a millisecond"
+  - **Impact:** Delamination of a 2D interface (`mechanics.cohesive2d`): not established: "C4 time of the estimate over the solve"
 
 ### [mechanics_connections3d.md](../packages/simcase/mechanics_connections3d.md)
 
