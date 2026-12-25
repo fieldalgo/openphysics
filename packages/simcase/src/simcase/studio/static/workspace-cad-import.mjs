@@ -507,6 +507,13 @@ export function assemblyNotice(fileName,doc){
  * file. ops: the document operations ({addImport, blankCadDocument}). Returns nothing; reports through
  * say({en, ko}).
  */
+/** The params of a refused listing, with `kind: 'list'` on the CAD worker's memory refusal (version 16 section 30), whose
+ * words say it was reading a file; any other refusal's params as they came. */
+export function listParams(reply){
+ const p=reply?.params??null;
+ return reply?.code==='CAD_WORKER'&&p?.reason==='memory'&&p.kind===undefined?{...p,kind:'list'}:p;
+}
+
 export async function importStepFile(file,{into,ops,request,word,apply,openNew,say,refusal,label}){
  if(typeof ops?.addImport!=='function')return say({en:'This Studio cannot add STEP imports to a model yet.',ko:'이 Studio는 아직 모델에 STEP 가져오기를 더할 수 없습니다.'});
  let text;
@@ -516,7 +523,8 @@ export async function importStepFile(file,{into,ops,request,word,apply,openNew,s
  try{reply=await request('/api/model3d/cad/step-list',{name:file.name,text});}
  // a stopped wait (CAD_CANCELLED) is worded as a refusal; any other failure keeps its message
  catch(e){return say(e?.code?refusal(e,into):{en:e.message,ko:e.message});}
- if(!reply?.ok)return say(refusal({code:reply?.code,params:reply?.params,path:reply?.path,message:reply?.refused},into));
+ // version 16 section 30: a listing's memory refusal is worded as reading a file (kind 'list', as a stopped wait is)
+ if(!reply?.ok)return say(refusal({code:reply?.code,params:listParams(reply),path:reply?.path,message:reply?.refused},into));
  const base0=into??null;
  // version 16: an open solid may be imported with a repair, offered only where the model can hold one
  const canRepair=typeof ops.addFeature==='function'&&(base0?base0.version>=16:true);
@@ -649,7 +657,7 @@ export function mountStepFiles(host,doc,{word,apply,ops,say=null,refusal,request
     const text=decodeStepFile(new Uint8Array(await chosen.arrayBuffer()));
     // the solid lists of the old and the new text, which the replacement compares import by import
     const list=async(n,t)=>{const r=await request('/api/model3d/cad/step-list',{name:n,text:t});
-     if(!r?.ok)throw Object.assign(new Error(r?.refused??'The STEP file cannot be listed.'),{code:r?.code??null,params:r?.params??null,path:r?.path??null});
+     if(!r?.ok)throw Object.assign(new Error(r?.refused??'The STEP file cannot be listed.'),{code:r?.code??null,params:listParams(r),path:r?.path??null});
      return r;};
     const listed={before:await list(f.name,f.text),after:await list(chosen.name,text)};
     if(!root.isConnected)return;      // drawn again meanwhile: this panel's document is no longer the model's

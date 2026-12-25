@@ -4226,6 +4226,40 @@ try {
       sm);
   }
 
+  // ---- WM: the CAD worker ended past its memory limit (version 16 section 30): a file's listing and a mesh, each answered
+  // CAD_WORKER memory, worded with the limit, the model unchanged and what to use instead, in English and Korean. The
+  // replies stand in for the server's, which needs a model larger than the computer's memory ----
+  {
+    const doc = JSON.parse(await readFile(new URL('../../tests/simcase/cad9_study_bodies_record.json', import.meta.url), 'utf8')).records.two_blocks.document;
+    const refused = {ok: false, code: 'CAD_WORKER', refused: 'The CAD worker needed more than the 4,096 MB memory limit and was stopped. The model is unchanged. Use fewer instances or a simpler part.',
+      params: {reason: 'memory', limit_mb: 4096, peak_mb: 4109.3}};
+    const wm = {};
+    for (const lang of ['en', 'ko']) {
+      const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
+      tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+      tab.on('pageerror', e => errors.push(String(e)));
+      await tab.route('**/api/model3d/cad/step-list', r => r.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify(refused)}));
+      await tab.route('**/api/model3d/cad/mesh', r => r.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify(refused)}));
+      await tab.goto(base + `/workspace?fresh=1&lang=${lang}`); await tab.waitForTimeout(800);
+      await tab.setInputFiles('#session-file', {name: 'wm.json', mimeType: 'application/json',
+        buffer: Buffer.from(JSON.stringify({format: 'openphysics-studio-session', version: 1, application: 'model3d', document: doc}))});
+      await tab.waitForSelector('#cad-mesh-generate', {timeout: 60000}).catch(() => {}); await tab.waitForTimeout(800);
+      await tab.click('#cad-mesh-generate').catch(() => {}); await tab.waitForTimeout(1500);
+      const mesh = await tab.evaluate(() => document.querySelector('#cad-mesh-form [role=status]')?.textContent ?? null);
+      await tab.setInputFiles('#step-file', new URL('../../tests/simcase/data/cad_step/box_mm.step', import.meta.url).pathname).catch(e => errors.push('step ' + e)); await tab.waitForTimeout(2000);
+      const listing = await tab.evaluate(() => document.getElementById('file-status')?.textContent ?? null);
+      wm[lang] = {mesh, listing};
+      await tab.close();
+    }
+    check('WM the CAD worker ended past its memory limit: a mesh and a file\'s listing say the limit, the model unchanged and what to use instead, with the server\'s setting and no "try again", in English and Korean',
+      /^The CAD worker needed more than the 4,096 MB memory limit and was stopped\. The model is unchanged\. Use fewer instances or a simpler part\. By default the limit is half of the computer's memory; the Studio server's setting OPENPHYSICS_CAD_WORKER_MEMORY_LIMIT_MB raises it\.$/.test(wm.en.mesh ?? '')
+      && /The CAD worker needed more than the 4,096 MB memory limit to read this file and was stopped\. The model is unchanged\. Use a file with fewer or simpler solids\./.test(wm.en.listing ?? '')
+      && /^CAD 작업기에 메모리 한도 4,096 MB보다 많은 메모리가 필요해 멈췄습니다\. 모델은 그대로입니다\. 인스턴스 수를 줄이거나 더 단순한 부품을 쓰세요\./.test(wm.ko.mesh ?? '')
+      && /이 파일을 읽는 데 CAD 작업기에 메모리 한도 4,096 MB보다 많은 메모리가 필요해 멈췄습니다\. 모델은 그대로입니다\. 솔리드가 더 적거나 단순한 파일을 쓰세요\./.test(wm.ko.listing ?? '')
+      && !/again|다시/.test(JSON.stringify(wm)),
+      wm);
+  }
+
   // ---- SC: a first-order run too stiff on its mesh (version 16 section 20): the thin plate bent at 2 mm says that it bends
   // too little and about how far it really bends, beside the displacement, and Solve at second order sets the study ----
   {
