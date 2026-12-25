@@ -4149,7 +4149,7 @@ try {
     const en = sc.en ?? {}, ko = sc.ko ?? {}, f = en.stiff?.ratio > 0 ? Number((1 / en.stiff.ratio).toPrecision(2)) : null;
     check('SC the thin plate bent at first order on a 2 mm mesh: its record says it is too stiff (deflection); the result says beside the displacement that it bends too little, about 1 / ratio times as far, with the advice, and Solve at second order sets the study to second order, in English and Korean',
       en.stiff?.of === 'deflection' && JSON.stringify(en.stiff.bodies) === '["body3"]' && en.stiff.ratio < 0.85
-      && en.note?.of === 'deflection' && en.note.text === `First-order elements are too stiff on this mesh, so this result bends too little: body3 really bends about ${f} times as far (an estimate, from the jumps of the stress between elements). Solve the study with second-order elements, or with a finer mesh.`
+      && en.note?.of === 'deflection' && en.note.text === `First-order elements are too stiff on this mesh, so this result bends too little: body3 really bends about ${f} times as far (an estimate, from the jumps of the stress between elements). Its bending stresses are usually too low as well. Solve the study with second-order elements, or with a finer mesh.`
       && en.note.button === 'Solve at second order' && / \(bends too little\)$/.test(en.cell ?? '')
       && en.order === '2' && en.after === false
       && /^이 메시에서는 1차 요소가 너무 뻣뻣해 이 결과는 덜 휩니다\. body3은\(는\) 실제로 약 [\d.]+배만큼 휩니다/.test(ko.note?.text ?? '') && ko.note?.button === '2차로 풀기'
