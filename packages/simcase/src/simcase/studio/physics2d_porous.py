@@ -219,7 +219,7 @@ def record(result) -> dict:
     order = int(s["element_order"])
     fields = [{"name": "pore_pressure", "title": "p", "unit": "Pa", "where": "nodes", "values": b64(pressure, "f4"),
                "scale": float(np.abs(pressure).max()) if len(pressure) else 0.0,
-               **({"note": "the P2 pressure drawn from its vertex values"} if order == 2 else {})},
+               **({"note": "the P2 pressure drawn from its vertex values", "vertex_values_of": "p2"} if order == 2 else {})},
               {"name": "darcy_flux", "title": "|q|", "unit": "m/s", "where": "triangles", "values": b64(size, "f4"),
                "scale": q_scale},
               {"name": "darcy_flux_x", "title": "q_x", "unit": "m/s", "where": "triangles", "values": b64(q[:, 0], "f4"),
@@ -323,7 +323,7 @@ def transient_record(result) -> dict:
     q_scale = float(size.max()) if size.size else 0.0
     kept = kept_instants(len(times))
     fields = [{"name": "pore_pressure", "title": "p", "unit": "Pa", "where": "nodes", "values": b64(pressure[last], "f4"),
-               "scale": p_scale, **({"note": "the P2 pressure drawn from its vertex values"}
+               "scale": p_scale, **({"note": "the P2 pressure drawn from its vertex values", "vertex_values_of": "p2"}
                                      if order == 2 and not biot else {})},
               {"name": "darcy_flux", "title": "|q|", "unit": "m/s", "where": "triangles", "of_vector": "magnitude",
                "values": b64(size[last], "f4"), "scale": q_scale},
@@ -349,8 +349,10 @@ def transient_record(result) -> dict:
                  ("effective_stress_yy", "σ'yy", "Pa", "triangles", stress[..., 1], s_scale, None),
                  ("effective_stress_xy", "σ'xy", "Pa", "triangles", stress[..., 2], s_scale, None)]
         for name, title, unit, where, data, scale, note in extra:
+            # the displacement is P2, kept at its vertices: a reader that interpolates says so (vertex_values_of)
             fields.append({"name": name, "title": title, "unit": unit, "where": where, "values": b64(data[last], "f4"),
-                           "scale": scale, **({"note": note} if note else {})})
+                           "scale": scale, **({"note": note} if note else {}),
+                           **({"vertex_values_of": "p2"} if name.startswith("displacement") else {})})
             steps_fields[name] = [b64(data[k], "f4") for k in kept]
         tags = sorted(result.mesh.boundary_edges)
         rows = [biot_rows(s, tags, k) for k in kept]
