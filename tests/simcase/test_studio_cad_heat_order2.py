@@ -331,10 +331,21 @@ def iteration_refused(monkeypatch):
     monkeypatch.setattr(_spd_solve, "iterate_dirichlet", lambda *a, **k: None)
 
 
-def test_ho4_a_refused_iteration_whose_factorization_does_not_fit_is_refused_by_name(plc, monkeypatch):
-    from simcase.studio import cad_fill, cad_limits
+def without_pyamg(monkeypatch):
+    """PyAMG hidden: the order 2 iteration's preconditioner is the diagonal (cad_structure_p2.preconditioner)."""
+    import simcase
+    monkeypatch.setattr(simcase, "amg_available", lambda: False)
+
+
+@pytest.mark.parametrize("hidden", [False, True])
+def test_ho4_a_refused_iteration_whose_factorization_does_not_fit_is_refused_by_name(plc, monkeypatch, hidden):
+    from simcase.studio import cad_fill, cad_limits, cad_structure_p2
     plc.solid = single_box()
     in_process(monkeypatch)
+    if hidden:
+        without_pyamg(monkeypatch)
+    used = cad_structure_p2.preconditioner()
+    assert used == "diagonal" or not hidden
     iteration_refused(monkeypatch)
     # the check of section 15.4 itself is cad_fill's (tests/simcase/test_studio_cad_heat_p2_guard.py); here it answers
     # "does not fit", as the referee stopped at its share of the limit does
@@ -356,20 +367,26 @@ def test_ho4_a_refused_iteration_whose_factorization_does_not_fit_is_refused_by_
     p = reply["params"]
     assert list(p)[:7] == ["reason", "unknowns", "factor_mb", "limit_mb", "preconditioner", "element_order", "factor_check"]
     assert p["reason"] == "unsolved" and p["element_order"] == 2 and p["limit_mb"] == cad_limits.limit_mb()
-    assert p["preconditioner"] == "diagonal" and p["unknowns"] > 10_000
+    assert p["preconditioner"] == used and p["unknowns"] > 10_000
     assert p["factor_mb"] == 12346 and p["factor_check"] == "referee_capped"
     assert reply["refused"] == (f"The heat system of {p['unknowns']:,} second-order unknowns was not solved: its iteration "
-                                f"(diagonal preconditioner) was not accepted, and factoring it would need more than 12,346 MB, "
+                                f"({used} preconditioner) was not accepted, and factoring it would need more than 12,346 MB, "
                                 f"over the {cad_limits.limit_mb():,} MB memory limit. Use a larger mesh size or element order 1.")
     assert factored == []                        # nothing was factored
 
 
-def test_ho4_a_refused_iteration_whose_factorization_fits_is_factored_as_before(plc, monkeypatch):
+@pytest.mark.parametrize("hidden", [False, True])
+def test_ho4_a_refused_iteration_whose_factorization_fits_is_factored_as_before(plc, monkeypatch, hidden):
+    from simcase.studio import cad_structure_p2
     plc.solid = single_box()
     doc = slab_with_source()
     in_process(monkeypatch)
+    if hidden:
+        without_pyamg(monkeypatch)
+    used = cad_structure_p2.preconditioner()
+    assert used == "diagonal" or not hidden
     iterated = run(doc, h=0.6, element_order=2)["record"]
-    assert iterated["solver"]["preconditioner"] == "diagonal" and iterated["solver"]["factorized"] is False
+    assert iterated["solver"]["preconditioner"] == used and iterated["solver"]["factorized"] is False
     iteration_refused(monkeypatch)
     factored = run(doc, h=0.6, element_order=2)
     assert factored["ok"], factored

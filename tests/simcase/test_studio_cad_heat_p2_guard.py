@@ -92,7 +92,9 @@ def refused_iteration(tmp_path, monkeypatch):
     hook.mkdir()
     calls = tmp_path / "factored"
     (hook / "sitecustomize.py").write_text(
-        "import os\n"
+        "import os, sys\n"
+        "if os.environ.get('OPENPHYSICS_TEST_NO_PYAMG'):\n"
+        "    sys.modules['pyamg'] = None\n"
         "if os.environ.get('OPENPHYSICS_TEST_HEAT_CALLS'):\n"
         "    import galerkin._spd_solve as spd, galerkin._thermal3d_p2 as p2\n"
         "    spd.iterate_dirichlet = lambda *a, **k: None\n"
@@ -119,14 +121,19 @@ COLD = dict(id="bc71", kind="fixed_temperature", kelvin=300, faces=[RIGHT])
 H_MM = 0.6                                     # 36,606 ten-node heat unknowns on the plate: iterated first
 
 
+@pytest.mark.parametrize("hidden", [False, True])
 def test_a_thermo_structural_heat_that_does_not_fit_is_refused_before_the_structure(native, order, refused_iteration,
-                                                                                     monkeypatch):
+                                                                                     monkeypatch, hidden):
+    """The refusal names the solve child's preconditioner: AMG where PyAMG loads there, the diagonal with it hidden."""
     monkeypatch.setenv("OPENPHYSICS_TEST_HEAT_OVER", "1")
+    if hidden:
+        monkeypatch.setenv("OPENPHYSICS_TEST_NO_PYAMG", "1")
+    used = "diagonal" if hidden else cad_structure_p2.preconditioner()
     reply = run(document([FIXED, COLD, *AXIAL], dict(kind="thermo_structural", reference_kelvin=300)), H_MM)
     assert reply["ok"] is False and reply["code"] == "CAD_HEAT", reply
     params = reply["params"]
     assert params["reason"] == "unsolved" and params["element_order"] == 2 and params["unknowns"] > 10_000
-    assert params["factor_mb"] == 12346 and params["factor_check"] == "referee" and params["preconditioner"] == "diagonal"
+    assert params["factor_mb"] == 12346 and params["factor_check"] == "referee" and params["preconditioner"] == used
     assert refused_iteration() == 0                                               # nothing was factored
 
 
