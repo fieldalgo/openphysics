@@ -795,3 +795,15 @@ def test_one_velocity_that_moves_the_solid_too_warns():
         solve_conjugate_heat(mesh, volumetric_heat_capacity={"plastic": 0.0, "water": 4.18e6},
                              prescribed_velocity=(0.0, 0.01), **common)
 
+
+@pytest.mark.parametrize("stepping", ["fixed", "adaptive"])
+def test_a_short_first_output_interval_is_stepped(stepping):
+    """Review 3: with time = [0, 1e-3, 1, 1e12] the first interval was below 1e-14 of the span and was skipped, so
+    the state at 1e-3 s was the initial one. The end of an interval is now judged against the float spacing there."""
+    mesh = rectangle_mesh(0.01, 0.0025, 8, 2)
+    r = solve_transient_conjugate_heat(
+        mesh, thermal_conductivity=0.6, volumetric_heat_capacity=4.18e6, prescribed_velocity=(0.0, 0.0),
+        prescribed_temperature={"left": 300.0}, time=[0.0, 1e-3, 1.0, 1e12], initial_temperature=300.0,
+        heat_source_density=1e6, time_stepping=stepping)
+    assert np.isclose(np.sum(r.step_size), 1e12, rtol=1e-12)
+    assert np.max(r.temperature[1]) > 300.0 + 1e-6               # 1e6 W/m^3 for 1 ms heats by about 2.4e-4 K
