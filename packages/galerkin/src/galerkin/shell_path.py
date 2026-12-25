@@ -30,7 +30,7 @@ from . import shell as _sh
 from ._plate_common import bending_operator
 from ._public import ResultSurface, refuse_text
 from .core.checks import contains_live
-from .core.eigen import arpack_rng
+from .core.eigen import arpack_rng, arpack_search
 from .mesh import ShellMesh
 
 __all__ = ["ShellPath", "ShellCriticalPoint", "ShellPathWarning", "imperfect_mesh", "solve_laminated_shell_path"]
@@ -274,8 +274,8 @@ class _Factor:
             if n <= DENSE:
                 self.count = int((la.eigvalsh(self.scaled.toarray(), check_finite=False) < 0).sum())
             else:
-                values = spla.eigsh(self.scaled, k=20, sigma=0.0, which="LM", return_eigenvectors=False,
-                                    v0=np.random.default_rng(0).standard_normal(n), **arpack_rng("eigsh"))
+                values = arpack_search(spla.eigsh, self.scaled, k=20, sigma=0.0, which="LM", return_eigenvectors=False,
+                                       v0=np.random.default_rng(0).standard_normal(n), **arpack_rng("eigsh"))
                 self.count, self.certain = int((values < 0).sum()), False         # only those nearest zero were seen
         return self.count
 
