@@ -56,8 +56,8 @@ For the modified vector potential `A` (`E = -dA/dt - sum_k V_k grad phi0_k`):
   each voltage-driven coil borders it with one row and one column.
 - **Poor conductors and long steps.** Inside a conductor only `sigma M / dt` fixes the part of `A` that is a gradient, and it can be smaller than the
   rounding of `K`. After every step the net current into each node of the conductors is checked by itself, with the current of each
-  current-driven conductor. Where it is off by more than 1e-10 of its terms, that part and the voltages of those conductors are solved for alone. This holds for the direct solve,
-  saturable iron and `hx-pcg`. A `ConductorPotentialWarning` says when 1e-10 is not reached. Until 2026-12-24 the electric field and the losses could be
+  current-driven conductor. Where it is off by more than 1e-12 of its terms, that part and the voltages of those conductors are solved for alone. This holds for the direct solve,
+  saturable iron and `hx-pcg`. A `ConductorPotentialWarning` says when 1e-12 is not reached. Until 2026-12-24 the electric field and the losses could be
   wrong by a factor of 300 at 1e-9 S/m and steps of 1 s, without a word. On 373 random problems (1e-10 to 1e8 S/m, steps of 1e-9 to 1e6 s) `A` and `E` are now within 3e-8 of a reference in extended precision.
   On 4,000 more, with coils from wall to wall, coils cut by symmetry planes and posts that lead a coil's current back, no answer that was right before is wrong or refused.
 - **Flux density after long steps.** Under a voltage the gradient part of `A` can grow with time, and its rounding would hide the flux density. Where that could be more than 1e-9 of the largest, the
@@ -66,8 +66,8 @@ For the modified vector potential `A` (`E = -dA/dt - sum_k V_k grad phi0_k`):
 - **Circuit rows.** The voltage of a coil in series with a large resistance can be many orders of magnitude larger than the terms of the field's equations, and a solve of both together then loses
   the field. With circuit rows the direct solve therefore checks the field's equations and each of the circuit's by their own terms, and refines the solution where one is off by more than 1e-10.
 - **What rounding still hides.** The electric field and current of a conductor that carries almost nothing (a post beside two coils that lead each other's current back, or on a voltage without a way
-  back), and the voltage or current of a coil beside a conductor under a very large voltage, are small differences of large terms. A `ConductorPotentialWarning` names them where their rounding shows, but does not
-  find all: 58 of 3,992 answers were more than 1e-6 off in one of the results without a word, 25 of them more than 1e-3.
+  back), and the voltage or current of a coil beside a conductor under a very large voltage, are small differences of large terms. A `ConductorPotentialWarning` names them where their rounding shows. On those
+  3,992 answers 8 were more than 1e-6 off in one of the results without a word (at most 7e-5 on two processor settings), and 27 were told that were not.
 - **Why this formulation.** It reuses the validated time-harmonic engine unchanged, so the sinusoidal steady state
   can be compared with it edge by edge on the same mesh. A T–Ω formulation would need cuts for multiply connected
   conductors and coils. A Coulomb-gauged A–φ formulation adds a nodal potential and a constraint with no gain for

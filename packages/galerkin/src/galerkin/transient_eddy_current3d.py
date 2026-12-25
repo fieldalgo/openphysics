@@ -855,7 +855,7 @@ def _solve(mesh, *, time, electrical_conductivity, relative_permeability, flux_w
         ohmic, linked = Ic[:, kv]*res[kv], dadt @ bw[:, kv]
         driven = float(np.max(np.abs(Vc[:, kv] - ohmic - linked)/np.maximum(
             np.abs(Vc[:, kv]) + np.abs(ohmic) + np.abs(linked), np.finfo(float).tiny)))
-    gradient_part.warn_rounding(1.5/dt, a, e, np.unique(space.tet_edges[conducting]), Vc, driven, 5)
+    gradient_part.warn_rounding(1.5/dt, a, e, np.unique(space.tet_edges[conducting]), Vc, Ic, driven, 5)
     energy = 0.5 * np.einsum("std,std,t->s", B, B, nu * vol)      # a^T K a would cancel where a is mostly a gradient
     extra = {}
     if material is not None:
