@@ -4838,6 +4838,7 @@
   "initial_solid_velocity": "solid_velocity",
   "initial_spalart_allmaras_working_variable": "spalart_allmaras_working_variable",
   "initial_specific_dissipation_rate": "specific_dissipation_rate",
+  "initial_stress": "initial_stress",
   "initial_temperature": "temperature",
   "initial_time": "time",
   "initial_turbulent_kinetic_energy": "turbulent_kinetic_energy",

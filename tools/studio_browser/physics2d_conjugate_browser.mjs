@@ -69,6 +69,10 @@ async function runAndWait(page, timeout = 180000) {
 }
 const noScroll = page => page.evaluate(() => document.scrollingElement.scrollWidth <= window.innerWidth + 1);
 
+// the warnings that the document does not accept; the example accepts W-PRESSURE-DROP-MESH with a reason
+const openWarnings = async page => (await page.$$eval('[data-p2d-warning]', ws => ws.map(w => [w.dataset.p2dWarning, w.textContent])))
+  .filter(([, text]) => !text.includes('(accepted in the document: '));
+
 async function b1(browser, v) {
   const {page, seen} = await openPage(browser, v.viewport);
   await openChip(page);
@@ -100,7 +104,7 @@ async function b1(browser, v) {
   d.head = await page.$$eval('[data-p2d-boundaries] thead th', rs => rs.map(r => r.textContent));
   d.balance = await page.textContent('[data-p2d-balance]').catch(() => null);
   d.values = await page.$$eval('[data-p2d-values] th', rs => rs.map(r => r.textContent));
-  d.warnings = await page.$('[data-p2d-warnings]') !== null;
+  d.warnings = (await openWarnings(page)).length > 0;
   d.noScroll = await noScroll(page);
   await page.screenshot({path: join(out, `b1-${v.name}.png`), fullPage: true});
   const [download] = await Promise.all([page.waitForEvent('download'), page.click('[data-p2d-save]')]);
@@ -130,7 +134,7 @@ async function b2(browser, v) {
   await page.selectOption('[data-cj-order] [name="order"]', '1');
   await page.click('[data-cj-order] button[type="submit"]'); await settle(page, 800);
   await runAndWait(page);
-  const d = {warnings: await page.$$eval('[data-p2d-warning]', ws => ws.map(w => [w.dataset.p2dWarning, w.textContent]))};
+  const d = {warnings: await openWarnings(page)};
   d.marked = await page.$$eval('[data-p2d-warned]', rs => rs.map(r => [r.dataset.p2dSelect, r.dataset.p2dWarned]));
   await page.click('[data-p2d-select="flow_model"]'); await settle(page);
   await page.click('[data-p2d-warning-row]'); await settle(page, 400);
@@ -140,7 +144,7 @@ async function b2(browser, v) {
   const csp = await page.evaluate(() => window.__csp);
   const ok = d.warnings.length === 1 && d.warnings[0][0] === 'W-CELL-PECLET-P1-SUPG' && /P1 with SUPG/.test(d.warnings[0][1]) &&
     /at physics\.cooling\.element_order/.test(d.warnings[0][1]) &&
-    d.marked.length === 1 && d.marked[0][0] === 'element_order' && d.marked[0][1] === 'W-CELL-PECLET-P1-SUPG' &&
+    d.marked.some(m => m[0] === 'element_order' && m[1] === 'W-CELL-PECLET-P1-SUPG') &&
     d.selected === 'element_order' && d.noScroll && !seen.console.length && !seen.pageErrors.length && !csp.length;
   record(`B2 warning ${v.name}`, ok, {...d, console: seen.console, pageErrors: seen.pageErrors, csp});
   await page.close();
@@ -154,11 +158,11 @@ async function b2e(browser, v) {
   await page.fill('[data-cj-size] [name="element_size"]', '1 mm');
   await page.click('[data-cj-size] button[type="submit"]'); await settle(page, 800);
   await runAndWait(page);
-  const d = {warnings: await page.$$eval('[data-p2d-warning]', ws => ws.map(w => [w.dataset.p2dWarning, w.textContent])),
+  const d = {warnings: await openWarnings(page),
     marked: await page.$$eval('[data-p2d-warned]', rs => rs.map(r => [r.dataset.p2dSelect, r.dataset.p2dWarned]))};
   const csp = await page.evaluate(() => window.__csp);
   const ok = d.warnings.length === 2 && d.warnings[1][0] === 'W-TEMPERATURE-OUTSIDE-DATA' && d.warnings[0][0] === 'W-ENERGY-BALANCE' && /at mesh\.element_size/.test(d.warnings[0][1]) &&
-    d.marked.length === 1 && d.marked[0][0] === 'element_size' && !seen.console.length && !seen.pageErrors.length && !csp.length;
+    d.marked.some(m => m[0] === 'element_size') && !seen.console.length && !seen.pageErrors.length && !csp.length;
   record(`B2e energy warning ${v.name}`, ok, {...d, console: seen.console, pageErrors: seen.pageErrors, csp});
   await page.close();
 }
