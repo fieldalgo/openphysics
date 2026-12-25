@@ -55,6 +55,29 @@ def residual_share(matrix, x, load, edges=None):
     return float(np.max(left/np.maximum(allowed, np.finfo(float).tiny)))
 
 
+def refined(matrix, magnitude, x, load, solve, correct, edges):
+    """``x`` of ``matrix x = load``, solved for again from its residual where the rows of the first ``edges`` unknowns, the field's,
+    are off together, or one of the circuit's after them alone, by more than ``LIMIT`` of their own terms (``magnitude``: the absolute
+    matrix). A solve is accurate beside its largest numbers: the voltage of a coil in series with a large resistance hides
+    the field, and a large potential in a conductor the current of a coil."""
+    def off(x):
+        left, size = np.abs(load - matrix @ x), magnitude @ np.abs(x) + np.abs(load)
+        field = np.linalg.norm(left[:edges])/max(np.linalg.norm(size[:edges]), np.finfo(float).tiny)
+        return np.append(left[edges:]/np.maximum(size[edges:], np.finfo(float).tiny), field)
+    if not np.all(np.isfinite(x)):
+        return x
+    share = off(x)
+    for _ in range(4):
+        if np.max(share) <= LIMIT:
+            break
+        better = correct(x + solve(load - matrix @ x))
+        less = off(better)
+        if not np.max(less) < np.max(share) or np.any(less > np.maximum(share, LIMIT)) or residual_share(matrix, better, load, edges) > max(1.0, residual_share(matrix, x, load, edges)):
+            break
+        x, share = better, less
+    return x
+
+
 def settled(load, matrix, solve, correct, clean, checked, edges=None):
     """The solution of ``matrix x = load`` with its gradients in the conductors from ``correct``.
 

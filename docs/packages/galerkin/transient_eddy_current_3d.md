@@ -61,11 +61,13 @@ For the modified vector potential `A` (`E = -dA/dt - sum_k V_k grad phi0_k`):
   wrong by a factor of 300 at 1e-9 S/m and steps of 1 s, without a word. On 373 random problems (1e-10 to 1e8 S/m, steps of 1e-9 to 1e6 s) `A` and `E` are now within 3e-8 of a reference in extended precision.
   On 4,000 more, with coils from wall to wall, coils cut by symmetry planes and posts that lead a coil's current back, no answer that was right before is wrong or refused.
 - **Flux density after long steps.** Under a voltage the gradient part of `A` can grow with time, and its rounding would hide the flux density. Where that could be more than 1e-9 of the largest, the
-  direct solve computes the flux density of the step again from the electric field and the coil currents, `K y = M E + b I`, without the gradient. On those 4,000 problems 17 flux densities are more than
-  1e-6 off, at most 8e-4, instead of 566. With saturable iron and with `hx-pcg` it still comes from `A`, and a `ConductorPotentialWarning` says when that rounding is above 1e-6.
+  direct solve computes the flux density of the step again from the electric field and the coil currents, `K y = M E + b I`, without the gradient. On those 4,000 problems 11 flux densities are more than
+  1e-6 off, at most 8e-4, instead of 566: all but two beside conductors whose conductivities are 1e10 or more apart. With saturable iron and with `hx-pcg` it still comes from `A`, and a `ConductorPotentialWarning` says when that rounding is above 1e-6.
+- **Circuit rows.** The voltage of a coil in series with a large resistance can be many orders of magnitude larger than the terms of the field's equations, and a solve of both together then loses
+  the field. With circuit rows the direct solve therefore checks the field's equations and each of the circuit's by their own terms, and refines the solution where one is off by more than 1e-10.
 - **What rounding still hides.** The electric field and current of a conductor that carries almost nothing (a post beside two coils that lead each other's current back, or on a voltage without a way
   back), and the voltage or current of a coil beside a conductor under a very large voltage, are small differences of large terms. A `ConductorPotentialWarning` names them where their rounding shows, but does not
-  find all: 64 of 3,992 answers were more than 1e-6 off in one of the results without a word, 25 of them more than 1e-3.
+  find all: 58 of 3,992 answers were more than 1e-6 off in one of the results without a word, 25 of them more than 1e-3.
 - **Why this formulation.** It reuses the validated time-harmonic engine unchanged, so the sinusoidal steady state
   can be compared with it edge by edge on the same mesh. A T–Ω formulation would need cuts for multiply connected
   conductors and coils. A Coulomb-gauged A–φ formulation adds a nodal potential and a constraint with no gain for
