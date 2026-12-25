@@ -1284,6 +1284,18 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "Without the option the scheme keeps only 0.905 of the pulse (its dispersion at 20 cells per wavelength), so a 1 % bound cannot be met with any viscosity."
   - **Next action:** "Use it for shocks, not to carry waves."
   - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "0.829 of the peak"
+- **Item** ([Stress output](../packages/galerkin/explicit_dynamics3d.md#stress-output)): ST3; case: a thick cylinder a = 10, b = 20 mm in plane strain (ν = 0.3), inner pressure ramped over 30 transits and held for 30; (nr, nt) = (2, 24), (4, 48), (8, 96); criterion: the rms of (σ − Lamé at each element's centroid radius)/p at most 5 % on the finest mesh, decreasing; the nodal average decreasing; result: decreasing, the nodal average too (rr 0.352, 0.159, 0.065; tt 0.210, 0.081, 0.032). **Registered, not met**: on the finest mesh σ_rr 7.4 % and σ_θθ 10.2 % of p (24.9, 13.9, 7.4 % and 32.7, 19.3, 10.2 %: first order, as P1 stresses are)
+  - **Cause:** "first order, as P1 stresses are"
+  - **Next action:** not documented
+  - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "on the finest mesh σ_rr 7.4 % and σ_θθ 10.2 % of p"
+- **Item** ([Stress output](../packages/galerkin/explicit_dynamics3d.md#stress-output)): ST5; case: (a) the ST2 bar with J2 and linear hardening (σ_y = 0.01 E, H = 0.1 E); (b) the Taylor bar; criterion: (a) at rest, J × von Mises within 1 % of σ_y + H ep in the yielded elements; (b) J × von Mises at most σ_y + H ep + 1e-6 σ_y; result: (b) met (1 + 1e-15), and the flowing elements lie on it. **Registered, not met** for (a): K/W is 1.4e-6 at the end, against 1e-6, and J × von Mises lies 0.908 to 1.000 of the flow stress. The elements unloaded elastically while the damping took out the ramp's overshoot; every element is yielded, and none lies above
+  - **Cause:** "The elements unloaded elastically while the damping took out the ramp's overshoot"
+  - **Next action:** not documented
+  - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "K/W is 1.4e-6 at the end, against 1e-6, and J × von Mises lies 0.908 to 1.000 of the flow stress"
+- **Item** ([Stress output](../packages/galerkin/explicit_dynamics3d.md#stress-output)): ST7; case: the cost; criterion: (a) 56 B per element per snapshot; (b) a snapshot's stress at most one internal-force evaluation (48,000 tetrahedra); (c) a history at 10 points at most 5 % of C1 at n = 160; (d) the output off is free; result: (a) met; (c) met (80.2 s against 81.4 and 79.4 s); (d) met (the digests). **Registered, not met** for (b): elastic 1.07 times, plastic 0.02
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "elastic 1.07 times"
 
 ### [fatigue.md](../packages/galerkin/fatigue.md)
 

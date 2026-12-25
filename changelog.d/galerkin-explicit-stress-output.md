@@ -1,0 +1,9 @@
+# Added
+
+## English
+
+- `galerkin`: **explicit dynamics gives the stress.** `solve_explicit_dynamics_3d(..., stress_output=True)` adds `cauchy_stress` (S, T, 6), the Cauchy stress of each tetrahedron in the current configuration on the global axes (xx, yy, zz, yz, xz, xy), and `von_mises_stress` (S, T). `stress_points=` adds `stress_history`, the stress at chosen points at every step kept, which catches a peak the snapshots miss. `nodal_average` smooths element values to the nodes. With J2 plasticity the yield stress is a Kirchhoff stress, so the Cauchy von Mises stress lies above it in compression, by 1/J. Off by default; a run without it is unchanged bit for bit. Homogeneous states match the closed forms to 1e-12, and a rotated run turns its stress. Registered, not met: a thick cylinder under pressure converges at first order to 7.4 and 10.2 % of p on the finest mesh (5 % was registered); a plastic bar held stretched unloads to 0.908 of its flow stress; a snapshot's elastic stress costs 1.07 force evaluations (1 was registered). [Explicit dynamics](docs/packages/galerkin/explicit_dynamics3d.md#stress-output).
+
+## 한국어
+
+- `galerkin`: **양해법 동역학이 응력을 줍니다.** `solve_explicit_dynamics_3d(..., stress_output=True)`는 각 사면체의 현재 형상, 전역 축에 대한 Cauchy 응력 `cauchy_stress` (S, T, 6)(xx, yy, zz, yz, xz, xy)와 `von_mises_stress` (S, T)를 더합니다. `stress_points=`는 남은 모든 단계에서 고른 점의 응력인 `stress_history`를 더하며, 스냅숏이 놓치는 정점을 잡습니다. `nodal_average`는 요소 값을 절점으로 평활합니다. J2 소성에서 항복 응력은 Kirchhoff 응력이므로, 압축에서 Cauchy von Mises 응력은 그보다 1/J만큼 위에 있습니다. 기본으로 꺼져 있으며, 이것 없는 실행은 비트 단위로 그대로입니다. 균일한 상태는 닫힌 꼴과 1e-12 안에서 맞고, 돌린 실행은 그 응력을 돌립니다. 등록, 미충족: 내압을 받는 두꺼운 원통은 1차로 수렴해 가장 고운 메시에서 p의 7.4와 10.2 %입니다(등록은 5 %); 늘인 채 붙잡은 소성 막대는 흐름 응력의 0.908까지 하중을 내립니다; 스냅숏의 탄성 응력은 내력 계산 1.07번의 비용입니다(등록은 1). [양해법 동역학](packages/galerkin/explicit_dynamics3d.md#응력-출력).
