@@ -3029,6 +3029,13 @@ count says its factorization is cheap and fits.
   at the question beside a counted factorization of 1.0 to 1.9 GB. A coupled thermoelastic run of CTC-05, refused at
   the 900 s run limit today, finished in 407 s (361 s of structure over 58 solves, one count of 1.2 s; measured with
   the former factor).
+- **Answers.** CTC-03 and CTC-05 at D/20, the latter also with a table of E, keep every field to the bit:
+  today their iteration failed and the same factorization followed, so the question only reaches it sooner.
+  A coupled thermoelastic run of CTC-05 at D/6, given 3,600 s instead of 900 s today, keeps every saved field of every
+  interval to the bit and takes 1,875 s today (1,840 s of structure) against 407 s (368 s) with the question.
+  FTC-07 and STC-07 move by at most 7.2 × 10⁻¹¹ of the largest displacement and 2.0 × 10⁻¹¹ of the largest von
+  Mises stress; their temperatures are unchanged. A heated run that factors holds its factorization beside the
+  temperature: STC-07 peaked at 1.65 GB with the question against 1.32 GB today, within the rule's memory test.
 - **Where the numbers come from.** 74,000 lies between the largest count measured where factoring at once was faster
   (30,042, CTC-05 at 6.64 mm) and the one measured where AMG was (183,694, a compact cube of 147,852 free unknowns);
   it holds for a memory limit above 8 GB too. On every body measured that fits 8 GB, the memory rule decides alone.
