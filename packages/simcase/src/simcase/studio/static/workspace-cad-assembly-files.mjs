@@ -46,11 +46,20 @@ export function addCadFile(doc,{name,text,listing,solids=null}){
  let pieces;
  if(offersAssembly(listing))pieces=stepAssemblyPieces(name,listing,{file,take,checkLimits:false});
  else{
-  const chosen=(solids??[]).map(s=>({item:s.item,occurrence:[...(s.occurrence??[])]}));
+  // each chosen solid as the part import takes it (version 16 sections 4.1, 4.4 and 4.9): its name and colour, accepted
+  // as read, or followed by its repair in the same part definition
+  const chosen=(solids??[]).map(s=>({...s,item:s.item,occurrence:[...(s.occurrence??[])]}));
   if(!chosen.length)refuse('CAD_SCHEMA','Choose at least one solid of the file.',{});
   const units=new Set(chosen.map(c=>listed.find(s=>s.item===c.item&&sameList(s.occurrence??[],c.occurrence))?.unit??null));
   const unit=units.size===1&&!units.has(null)&&Object.hasOwn(CAD_UNITS,[...units][0])?[...units][0]:'mm';
-  let n=1;const commands=chosen.map(({item,occurrence})=>{const c={op:'import',id:`import${n}`,file,body:`body${n+1}`,item,occurrence,surfaces:'analytic'};n+=2;return c;});
+  let n=1;const commands=[];
+  for(const {item,occurrence,name:label,appearance,accept,repair} of chosen){
+   const body=`body${n+1}`,shown=cut(label);
+   commands.push({op:'import',id:`import${n}`,file,body,item,occurrence,surfaces:'analytic',...(accept==='kernel_check'?{accept}:{}),
+    ...(shown?{name:shown}:{}),...(Array.isArray(appearance?.color)?{appearance:{color:[...appearance.color]}}:{})});
+   n+=2;
+   if(repair&&Number.isFinite(repair.gap_mm)){commands.push({op:'repair',id:`repair${n}`,body,gap_mm:repair.gap_mm,...(repair.patch_holes?{patch_holes:true}:{})});n+=1;}
+  }
   const pid=take('partdef'),iid=take('inst');
   pieces={unit,name:stem(name),parts:[{id:pid,name:stem(name),next_id:n,files:[],workplanes:[],commands}],
    instances:[{id:iid,name:stem(name),part:pid}],constraints:[{id:take('ac'),kind:'fixed',instance:iid}]};
