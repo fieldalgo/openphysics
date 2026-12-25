@@ -175,7 +175,7 @@ The warning is about too soft a result only. A block pressed between rough plate
 
 **With large load steps the end of the path can be wrong, with hardening too, and the numbers do not show it.** The error comes from points that turn while
 they yield ([why](../galerkin/finite_strain_plasticity3d.md#too-few-load-factors)). `W-LOAD-STEPS` (a warning, at `physics.<name>.load_factors`) follows the solve when such a
-point turns by more than 5 degrees within one step. It says that the path **may** be wrong. To find out:
+point turns by more than 5 degrees within one step, or by more than 2 on a path whose increments the solver halved. It says that the path **may** be wrong. To find out:
 
 - set `load_step_check: true`. The path is solved again with every step halved. Twice the change of the displacements and of the reactions at the end
   is the estimated error. Above 5 % the warning gives it, with the number of load factors to use; otherwise there is no warning. The saved arrays stay
@@ -188,22 +188,26 @@ errors `displacement` and `reaction` (null without the check), `largest_step_rot
 
 Registered on 2026-12-24 before the sample below was solved. 600 new random documents: 300 blocks and bars pressed, pulled, sheared, bent and twisted, 300 pressed
 blocks, linear and ten-node tetrahedra, 1 to 20 factors, hardening modulus 0 to 0.1 E. The truth is the same path with 8 times as many steps, at least 80; the error
-is that of the displacements or of the reactions at the end, whichever is larger. 38 were refused, and 6 whose finer path stopped were all told. Of the 556 others, 392 had an uneven strain:
+is that of the displacements or of the reactions at the end, whichever is larger. 50 were refused, 2 did not end within 20 minutes beside a limit load (a limit set during the runs,
+before the verdict), and of 5 whose finer path stopped 4 were told. Of the 543 others, 358 had an uneven strain:
 
 | | Criterion | Measured |
 |---|---|---|
-| G1 | more than 10 % off: told in ≥ 95 % | **registered, not met**: 54 of 58 (93 %) |
-| G2 | more than 5 % off: told in ≥ 90 % | 105 of 115 (91 %) |
-| G3 | right within 2 %: told in ≤ 20 % | 15 of 196 (8 %) |
-| G4 | an even strain (smooth plates): never told | 0 of 164 |
-| G5 | with `load_step_check`: told in ≥ 95 % above 10 %, ≥ 85 % above 5 % | 57 of 58 (98 %), 112 of 115 (97 %) |
-| G6 | with it, right within 2 %: told in ≤ 2 % | 1 of 196 (0.5 %) |
+| G1 | more than 10 % off: told in ≥ 95 % | 60 of 62 (97 %) |
+| G2 | more than 5 % off: told in ≥ 90 % | 116 of 125 (93 %) |
+| G3 | right within 2 %: told in ≤ 20 % | 22 of 158 (14 %) |
+| G4 | an even strain (smooth plates): never told | 0 of 185 |
+| G5 | with `load_step_check`: told in ≥ 95 % above 10 %, ≥ 85 % above 5 % | 61 of 62 (98 %), 123 of 125 (98 %) |
+| G6 | with it, right within 2 %: told in ≤ 2 % | 1 of 158 (0.6 %) |
 | G7 | time of the warning, middle case: ≤ 5 % of the solve | 0.3 % |
 | G8 | saved arrays unchanged, with the check too | the same bits |
 
-- **The four paths that G1 missed had increments halved by the solver**, with a hardening modulus of 0.002 E or less, and were 46 to 125 % off with turns of 2.3 to 4.9 degrees. **When `load_factor` of the
-  result has more entries than you gave, set `load_step_check`.** A rule for them would be made after the result, so it needs a sample of its own; there is none yet.
-- The one path that the check missed was a block pressed by a force, 90 % off where 7 and 14 steps differ by 1.6 %: more steps lead to another shape.
+**This is the second rule.** The first, 5 degrees for every path, was judged on 600 other documents against the same criteria and told only 54 of the 58 that were more than 10 % off
+(93 %). The four it missed, 46 to 125 % off, all had halved increments. The 2 degrees for such paths were registered then and judged on the new documents above.
+
+- **What the warning can miss.** The two above 10 % were blocks pressed by a force, 10 and 13 % off with turns of 1 and 0.5 degrees. A review found a bar twisted in 3 steps 22 % off
+  at 3.3 degrees and one bent in 2 steps 11 % off at 3.9. **Set `load_step_check` for a body that is twisted, bent or pressed by a force in few steps.**
+- **What the check can miss.** Yielding at one load, or a body that takes another shape with more steps: in the first sample a pressed block was 90 % off where 7 and 14 steps differ by 1.6 %.
 - An even strain can turn uneven by itself: one bar of 0.002 E, pulled by 64 % between smooth plates, necked with finer steps. The warning did not see it, the check did.
 
 The shipped examples get no warning, and rightly: the bar's largest turn is 0 and twice the steps change it by less than 1e-11; the cavity block's is 0.8 degrees, and twice
