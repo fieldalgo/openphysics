@@ -1,0 +1,7 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/galerkin/test_electric_floating_conductors3d.py": 7.0
+  }
+ }
+}
