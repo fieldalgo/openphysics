@@ -139,7 +139,9 @@ rho c_p T = c_p P_k/R가 부분에서 상수이기 때문입니다. 마지막 �
   beta = 1/T_mean에서), `relative_energy_balance`가 1e-3을 넘으면 "heat balance"(W-LOW-MACH-HEAT-BALANCE), 곧 유동에 비해
   너무 거친 메시(정지한 층, 정확한 u = 0, 4행과 8행에서: 가짜 속력 0.086과 0.026 m/s, P/P_fill 0.7911과 0.8944, 16행은
   0.9093), 부분의 채움 상태 또는 `reference_temperature`에서 주어진 압력의 P/(R T)가 0.01–100 kg/m³ 밖이면 "gas density"
-  (W-LOW-MACH-GAS-DENSITY)(kPa나 bar의 압력, 잘못된 기체 상수, 액체). non-Boussinesq 경고는 없습니다.
+  (W-LOW-MACH-GAS-DENSITY)(kPa나 bar의 압력, 잘못된 기체 상수, 액체), `galerkin.buoyant_flow`처럼 온도가 열원 없이
+  지정·주변 온도의 범위를 그 1 % 넘게 벗어나면 "temperature outside its data"(얇은 층을 풀지 못함, 열 균형은 그래도
+  맞을 수 있음). non-Boussinesq 경고는 없습니다.
 
 ## 검증
 
