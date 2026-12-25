@@ -96,7 +96,7 @@ import {thermoOf,isThermoRecord,isThermoTimed,thermoTimes,thermoRows,setThermoVa
 import {rotatingRunWords,rotatingProbeTextKo,isRotating,isRotatingRecord,rotatingOf,settingFields as rotatingFields,setValue as setRotatingValue,setStaticForm,setAxisymmetric,setSupport as setRotatingSupport,removeSupport as removeRotatingSupport,
  openState as rotatingOpenState,attention as rotatingAttention,rotatingSections,rotatingStudy,shapesHere,shapeWords,shapeCsv,hasShapes,restSurface,STRINGS as ROTATING_STRINGS,KEPT as ROTATING_KEPT,heldRows} from './workspace-model3d-rotating.mjs';
 import {studyPlanHtml,sequenceText} from './workspace-model3d-study.mjs';
-import {componentsOf} from './workspace-number.mjs';
+import {componentsOf,listedTimes} from './workspace-number.mjs';
 import {unchangedForm} from './workspace-form.mjs';
 import {finishedState,stateText,stateHtml,attentionHtml} from './workspace-run-state.mjs';
 const VW=WAVE_STRINGS.en,OW=MOISTURE_STRINGS.en,DW=DIRECTION_STRINGS.en;
@@ -2364,7 +2364,7 @@ if(isPrestressedRecord(r))return noted+loadedModesRunPage(i,r);
   if(!run3){run3=document.createElement('button');run3.type='button';run3.id='run-model3d';run3.textContent='Run';
    document.querySelector('.solve-commands .ribbon-commands')?.prepend(run3);}
   run3.hidden=page==='Applications';run3.disabled=!!heat.run;run3.onclick=()=>runFromRibbon();
-  const steps=$('sequence');if(steps)steps.innerHTML=explicitOf(doc)?`<span class="sequence-empty">${esc(XW.study)}: Run meshes the component and solves ${esc(XW.kind)} over ${esc(outputTimes({time:{values:doc.study?.time?.values??[]}}).length)} output times.</span>`:   // X1
+  const steps=$('sequence');if(steps)steps.innerHTML=explicitOf(doc)?`<span class="sequence-empty">${esc(XW.study)}: Run meshes the component and solves ${esc(XW.kind)} over ${esc(listedTimes(doc.study?.time).length)} output times.</span>`:   // X1
    thermo?sayBoth(thermoLine('sequence'),'span','class="sequence-empty"'):`<span class="sequence-empty" translate="no">${esc(sequenceText(treeRows(doc),isTransient(doc)||!!moistureOf(doc)))}</span>`;   // T1
   followNode();
   drawTree();

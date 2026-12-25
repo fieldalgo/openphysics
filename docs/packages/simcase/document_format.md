@@ -142,7 +142,8 @@ from 0 to 20 ms are **201 times**, with both ends, and the log says so. All four
   times, as with `values`.
 - **Refused:** `values` beside these keys (`E-CONTRACT`), a missing key (`E-KEY-MISSING`; the unit `E-UNIT-MISSING`), another key
   (`E-KEY-UNKNOWN`), `steps` that is not an integer or `start` and `stop` that are not bare numbers (`E-VALUE-FORM`), a `stop` not later than
-  `start` and more than 1,000,000 steps (`E-DOMAIN`). A type's own limit on the number of times still applies.
+  `start`, steps too short for double precision and more than 1,000,000 steps (`E-DOMAIN`). A type's own limit on the number of times
+  applies too, and is checked before the times are formed.
 - `maximum_step` of the [moisture types](moisture3d.md#keys) stands beside these keys as beside `values`. Swept values (`study.values`)
   are a list.
 - Versions of simcase before this form refuse such a document (`E-VALUE-FORM` at `study.time`).

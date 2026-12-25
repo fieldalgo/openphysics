@@ -182,6 +182,9 @@ export function setStudyTimes(doc,end,steps){
  const out=copy(doc);if(!isTransient(entryOf(out).e))fail('A steady Darcy document has no study times.');
  const T=quantity(end,'time','the end time',{sign:'positive'}).si,k=Number(steps);
  if(!Number.isInteger(k)||k<1||k>20000)fail('The time steps are a whole number from 1 to 20000.');
+ const now=evenTimes(out);let was=null;
+ try{was=now?quantity(now.end,'time','the end time',{sign:'positive'}).si:null;}catch{/* a unit this form does not take: written anew */}
+ if(now?.steps===k&&was===T)return out;                         // the same times stay as they are written
  // the times as doubles, not rounded to 15 digits: that rounding spread 440 steps to 40 s by 1.2e-12 of a step, which
  // BDF2 refuses (simcase.porous2d, 1e-12); past a few thousand steps the doubles' own rounding does, and Apply says so
  const values=Array.from({length:k+1},(_,i)=>T*i/k),d=values.slice(1).map((x,i)=>x-values[i]);
