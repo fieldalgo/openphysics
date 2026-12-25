@@ -171,10 +171,13 @@ def _child():
     cad_memory.enter_child(lambda mechanism=None: _say(dict(capped=mechanism or "watchdog")))
     import numpy as np
     data = np.load(io.BytesIO(sys.stdin.buffer.read()))
-    from simcase.structure3d_p2 import _factor_counts
+    from simcase import factor_counts_estimate, factor_entries_estimate_p2
     try:
-        counts = _factor_counts(int(data["num_nodes"]), data["tets"], data["held"],
-                                work=bool(data["work"]) if "work" in data.files else False)
+        args = (int(data["num_nodes"]), data["tets"], data["held"])
+        if "work" in data.files and bool(data["work"]):
+            counts = factor_counts_estimate(*args)
+        else:
+            counts = dict(entries=factor_entries_estimate_p2(*args))
     except MemoryError:
         mechanism = cad_memory.BACKSTOPS.get(cad_memory.backend())
         _say(dict(capped=mechanism) if mechanism else dict(error="MemoryError"))

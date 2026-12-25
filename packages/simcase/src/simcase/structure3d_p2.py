@@ -34,9 +34,22 @@ def factor_entries_estimate_p2(num_nodes, tets, held_nodes):
     return _factor_counts(num_nodes, tets, held_nodes)["entries"]
 
 
+def factor_counts_estimate(num_nodes, tets, held_nodes):
+    """``{"entries", "multiplications", "matrix_entries"}``: estimates of the factorization of the free elastic system
+    of a four-node or ten-node mesh, from the one-unknown-per-node matrix on the same pattern factored as galerkin
+    factors the elastic system (``factor_entries_estimate_p2``). ``entries`` is ``factor_entries_estimate_p2``'s
+    estimate of the factor's entries, 9 times the one-unknown factor's; ``multiplications`` is 27 times the sum over
+    the columns of its L of their entries squared, about the elastic factorization's multiplications;
+    ``matrix_entries`` is 9 times the one-unknown matrix's entries, about the elastic matrix's. ``tets`` (T, 4) or
+    (T, 10) are the node indices of each tetrahedron and ``held_nodes`` the nodes whose three components are all
+    prescribed. Estimates of the elastic system's counts, not its own: Studio's order 1 CAD structures compare the
+    multiplications per matrix entry with a bound (CAD document version 16 section 25). All 0 with no free node."""
+    return _factor_counts(num_nodes, tets, held_nodes, work=True)
+
+
 def _factor_counts(num_nodes, tets, held_nodes, work=False):
     """``{entries[, multiplications, matrix_entries]}`` of ``factor_entries_estimate_p2``'s factorization, for a mesh
-    of any order: ``entries`` its estimate (9 times the one-unknown factor's entries); with ``work``, also
+    of any order (``factor_counts_estimate`` with ``work``): ``entries`` its estimate (9 times the one-unknown factor's entries); with ``work``, also
     ``multiplications``, 27 times the sum over the columns of L of their entries squared (the elastic
     factorization's multiplications, about), and ``matrix_entries``, 9 times the one-unknown matrix's (the elastic
     matrix's entries). Without ``work`` nothing more is made than before (order 2's referee). 0 with no free node."""
