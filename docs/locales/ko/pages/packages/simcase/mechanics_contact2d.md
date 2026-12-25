@@ -9,7 +9,7 @@
 번 함) 멀리 미끄러질 수 있고(`"large"`, 짝짓기가 현재 형상을 따름), 각각 마찰 없이 또는 Coulomb 마찰로 풉니다. 풀이는
 [`galerkin.contact2d`](../galerkin/contact2d.md)입니다: 선형 삼각형, 모르타르 선분-대-선분 결합, 능동 집합. 종류 이름은
 `mechanics_contact2d`이며, 형상, 경계 이름, 재료는 2D 영역 역학 문서([`mechanics.elasticity2d`](mechanics2d.md))와
-같습니다. Studio는 이 종류를 열지 않습니다.
+같습니다. Studio의 [2D 물리 화면](workspace.md#2d-화면의-접촉)이 네 경로 모두에서 이 종류를 풉니다.
 
 | `sliding` | 마찰 | 단계 | 풀이 함수 |
 |---|---|---|---|
@@ -91,6 +91,9 @@ result.engine                                                       # galerkin�
 
 `simcase.solve_contact2d(document, mesh, region_materials)`는 `simcase.thermal_regions.build_region_mesh`가 돌려주는
 영역 메시에서 풉니다. 필드는 `run`과 비트 단위로 같습니다.
+`simcase.contact2d_mesh(document)`는 `run`이 거치는 메시 단계(영역 메시, 그 재료, 최소 삼각형 각, 메시 시간, 넘김의
+알림)이고, `simcase.solve_contact2d_meshed(document, meshed)`는 그 위에서 풉니다. 필드, 진단, 요약은 시간 기록을 빼고
+`run`과 같습니다. 호출하는 쪽(Studio의 2D 화면)은 둘 사이에서 메시의 한계를 봅니다.
 
 ## 몸체와 면
 
