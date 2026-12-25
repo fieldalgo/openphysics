@@ -4,6 +4,12 @@
 
 [Documentation home](../../README.md)
 
+> **Not yet for a dense fluid driven hard against a soft solid.** The Turek–Hron FSI3 bar extruded one layer
+> (ρ_f = ρ_s = 1000 kg/m³, mean inflow 2 m/s against a fluid at rest, Δt 0.002) fails in its first step, at the
+> prediction: the solid's Newton iteration does not converge in 30 updates under the first step's fluid load, so no
+> restart rule can help. Such cases cannot be solved with this coupling now. The cases validated below are the
+> plug column (added-mass ratio 100, a slow release) and the plate cavity.
+
 `galerkin.fsi3d_transient` couples the transient incompressible flow of
 [`galerkin.transient_navier_stokes3d`](transient_navier_stokes3d.md), on a mesh that moves with the solid, with a
 dynamic St. Venant–Kirchhoff solid on straight-sided P2 tetrahedra, on one conforming tetrahedral mesh with a fluid
@@ -185,6 +191,49 @@ The untied run at Δt 0.002 grows: its energy reaches 189 times the start while 
 within 1 % of its start's size, the signature of the alternating midpoint mode (see [Limits](#limits)); the
 unrestarted iteration on that case grows in the same way. At Δt 0.001 the untied run fails.
 
+**The plate cavity slab.** The cantilever plate in a cavity of [2D FSI](fsi.md) (plate 0.4 × 0.05 m, ρ_s 10,
+E 2e3, ν 0.3; fluid ρ 1, μ 0.01, open on its right side) extruded one layer of 0.05 m, slip on the fluid's front and
+back and plane strain in the solid; released from its static deflection (tip −0.03 m) with the consistent start and
+ρ∞ 0.8, the default (untied) transfer, to t = 0.5 s. δ(t) = E_s + E_f + ∫2μ ε:ε + ∫ outflow kinetic flux − E(0).
+
+| Δt | largest E/E(0) | largest \|δ\|/E(0) | tip u_y at 0.5 s (mean of front and back) | iterations a step | restarts | interface power check |
+|---|---|---|---|---|---|---|
+| 0.01 | 1.0 | 1.46e-3 | −6.0640e-3 | 3.30 | 0 | 2.2e-3 |
+| 0.005 | 1.0 | 1.23e-3 | −5.9458e-3 | 2.96 | 0 | 2.1e-3 |
+| 0.0025 | 1.0 | 1.35e-3 | −5.8855e-3 | 2.35 | 0 | 2.0e-3 |
+| 0.00125 | **5.13** (above 1.01 from t = 0.42 s) | 5.28 | −5.8122e-3 | 3.54 | 0 | **0.55: warns** |
+
+| Check | Registered | Measured | Verdict |
+|---|---|---|---|
+| E3-stab: no growth at Δt 0.01, 0.005, 0.0025 | E ≤ 1.01 E(0) | 1.0 at all three | met |
+| E3-size: the energy defect at the same Δt | ≤ 2e-3 of E(0) | 1.46e-3, 1.23e-3, 1.35e-3 | met |
+| E3-leak: at Δt 0.00125 the untied run grows, with the midpoint work W_mid ≥ 0.8 of the interface work mismatch M = W_s − W_f and the same sign; stable at 0.0025 | E > 2 E(0) | E 5.13 E(0); W_mid = 1.38 M; 1.0 at 0.0025 | met |
+| E3-leak-W: the interface-power rule of the 2D document kind (W-FSI-INTERFACE-POWER) on the 3D records at Δt 0.00125 | fires | mismatch 0.55: fires (2.0e-3 to 2.2e-3 at the stable steps) | met |
+| E3-2D: against the 2D coupling on the same footprint, Δt 0.0025 | tip within 2 %; E(0) within 1e-3 | +0.66 %; −7.0e-4 | met |
+| The tip's time order over Δt 0.01, 0.005, 0.0025 (reported) | — | 0.97 | reported (2D: 0.97) |
+
+The plate's runs restart nowhere, so the restart rule of 2D gives the same results.
+
+**The steady duct reached from rest.** Richter's plate in a duct of [steady 3D FSI](fsi3d.md) at its first level
+(half domain, 28,549 flow unknowns) with the plate's shear modulus divided by 100, the inflow ramped by
+½(1 − cos(πt/2)) over 2 s to its peak 0.2 m/s, Δt 0.5 s, 60 steps to 30 s, ρ∞ 0.8, from rest; against
+`solve_fsi_steady_3d` on the same mesh (relative tolerance 1e-8). The drag is the x-sum of the coupling's interface
+force in both.
+
+| Quantity | transient at 30 s | steady | relative difference |
+|---|---|---|---|
+| u_x(A) | 5.68670e-3 m | 5.68667e-3 m | 5.6e-6 |
+| u_y(A) | −3.64960e-5 m | −3.64646e-5 m | **8.6e-4** |
+| u_z(A) | −9.68429e-5 m | −9.67860e-5 m | **5.9e-4** |
+| drag | 1.361464 N | 1.361474 N | −7.6e-6 |
+
+Registered: all four within 1e-4. u_x(A) and the drag are; u_y(A) and u_z(A) are **registered, not met** (8.6e-4,
+5.9e-4): they are the small components (0.6 % and 1.7 % of |u(A)|), their differences 3.1e-8 m and 5.7e-8 m are 5.5e-6
+and 1.0e-5 of |u(A)|, and the largest change of the solid's displacement over the last 5 steps is still 2.7e-5 of its
+largest value, so the run had not settled to that level at 30 s. 3.7 coupling iterations a step (at most 9), one
+restart (step 6, an overshoot above the attempt's first residual, so the same under either rule), largest
+Green–Lagrange strain 0.026, smallest moved fluid cell 0.85 of its volume, 2.6 h, 1.0 GB.
+
 ## The restart trigger
 
 An attempt restarts on growth when ‖r_k‖ > 10 ‖r_(k−1)‖ **and** ‖r_k‖ > ‖r_0‖, r_0 the attempt's first residual,
@@ -225,8 +274,9 @@ solid step; the fluid dominates.
   bowing of an edge enters the solid with no counterpart in the fluid. In 2D this makes the coupled energy grow on
   the plate cavity below a critical Δt (0.00125 with the recommended settings), and on the plug column at Δt 0.004
   the untied run shows an alternating vertex–midpoint mode of about 1e-4 of the face displacement that the tied run
-  does not. With the default (untied) transfer the coupled energy is expected to grow at Δt 0.00125 on the plate
-  cavity; the tied option or a larger step avoids it. Check the two interface powers (`interface_power_solid`
+  does not. With the default (untied) transfer the coupled energy grows at Δt 0.00125 on the plate cavity (E3-leak: 5.1
+  times the start by 0.5 s; stable at Δt 0.0025), and on the plug column it grows at Δt 0.002 and fails at Δt 0.001;
+  the tied option or a larger step avoids it. Check the two interface powers (`interface_power_solid`
   against `interface_power_fluid`) when you refine Δt.
 - **The tie stiffens a coarse wetted solid.** In 2D a plate with every edge wetted was 22 % stiffer under the tie;
   on square cells the cost was 0.6 % at four elements through the thickness. It warns above an aspect ratio of 2 of
