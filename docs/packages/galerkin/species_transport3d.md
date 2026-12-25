@@ -276,6 +276,10 @@ blocks of elements without the stored per-element operators, then register S7c a
 - **SUPG:** overshoots of up to 1.24% remain in a layer-free reactor at cell Péclet 100 on a coarse mesh (S6a), and
   up to 33% at an outflow layer (S6b), as in 2D. Check `minimum_concentration` and the maximum.
 - **Prescribed values are constant in time** (functions of the nodes only), as in 2D.
+- **Time data can still be missed** where they change between two samples of the probe, as in 2D: a pulse much
+  shorter than the steps can add nothing without a word (a 1 ms source in a 10 s run without breakpoints added 0 for
+  an exact 0.001; independent review). Give the switching times as `breakpoint_times` (the same pulse with them:
+  0.001000).
 - **Direct solves** are limited by the factor's memory: S7b's 59,319 unknowns take 1.8 GB and 29 s, against 1.0 GB
   and 7 s by GMRES. Above `MAX_DIRECT_UNKNOWNS` "auto" takes GMRES.
 - **Memory:** the assembly keeps per-tetrahedron arrays of the whole mesh: about 17.8 kB per unknown for one
