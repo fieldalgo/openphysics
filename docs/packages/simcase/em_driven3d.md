@@ -20,6 +20,8 @@ python -m simcase run examples/simcase/em_driven3d_dielectric_slab.json -o out/s
 
 [`examples/simcase/em_driven3d_inductive_window.json`](../../../examples/simcase/em_driven3d_inductive_window.json) has a
 metal window, 2 mm thick and open over the middle 10 mm, in the same guide at 11.25 GHz: see [Metal inside the guide](#metal-inside-the-guide).
+[`examples/simcase/em_driven3d_matched_layer.json`](../../../examples/simcase/em_driven3d_matched_layer.json) has an iris on one side and a guide that goes on behind it:
+see [A matched layer](#a-matched-layer-the-guide-goes-on-or-opens-into-space).
 
 ## Document
 
@@ -39,8 +41,9 @@ metal window, 2 mm thick and open over the middle 10 mm, in the same guide at 11
 | `frequency` | One frequency with its unit (`"10 GHz"`). One document solves one frequency; a sweep is refused. |
 | `ports` | Boundary names (box tags, named selections, provenance names), in S-matrix order. At least one. A port name names VTU arrays, so it holds letters, digits, `_`, `-` and `.` only. |
 | `absorbing` | Boundary names with the first-order absorbing condition. Optional. |
+| `pml.pml_thickness` | `{side: thickness}`: a [matched layer](#a-matched-layer-the-guide-goes-on-or-opens-into-space) inside sides `x0` to `z1` of the domain. Optional. |
 | `element_order` | `1` (Whitney edges, the default) or `2` (second-order Nédélec). |
-| `accept` | `{code: reason}`: acknowledges the run's `W-PORT-NEAR`, `W-WAVELENGTH-MESH` or `W-ABSORBING-GUIDE` ([an absorbing face at the end of a guide](../galerkin/wave_cells.md#an-absorbing-face-at-the-end-of-a-guide)), so that `run --strict` passes it. Optional. |
+| `accept` | `{code: reason}`: acknowledges the run's `W-PORT-NEAR`, `W-WAVELENGTH-MESH`, `W-LAYER-RETURN` or `W-ABSORBING-GUIDE` ([an absorbing face at the end of a guide](../galerkin/wave_cells.md#an-absorbing-face-at-the-end-of-a-guide)), so that `run --strict` passes it. Optional. |
 | `materials.*.relative_permittivity` | A number or `{re, im}` with Im ≥ 0 (loss). |
 | `mesh.conductor_edge_size` | The element size at the sharp edges of the metal inside the guide. Optional: 1/8 of the element size there. |
 
@@ -118,6 +121,63 @@ Three such steps were within 0.0030 of mode matching, and up to 1.04e-3 of the p
 Sides must lie along the axes. A mesh over a limit is refused, never coarsened: the message gives the size at the edges, the
 count with and without the grading, and what to change. Not here yet: metal with finite conductivity, cylinders, spheres and sloped sides,
 and a grading to the edges of dielectrics.
+
+## A matched layer: the guide goes on, or opens into space
+
+`pml.pml_thickness` puts a perfectly matched layer inside sides of the domain. It takes in what leaves, so that the guide has no end there:
+
+```json
+"pml": {"pml_thickness": {"z1": "15 mm"}}
+```
+
+The sides are `x0`, `x1`, `y0`, `y1`, `z0` and `z1`. **The domain includes the layer**: a guide with 20 mm in front of the layer above is 35 mm long. The mesh gets a plane at the inner face, and
+3 elements through the layer at `element_order` 2, 6 at order 1. Its strength is fixed: along its normal an ideal layer returns 1e-8 of a wave.
+
+**The result says how much came back.** The run solves twice more with a stronger layer (1.25 and 2 times) and gives the largest change of S: `layer_return` in the summary, a line in the log and in Studio. Above 0.02 it
+warns with `W-LAYER-RETURN`. It is an estimate, not a bound, and it sees the layer only: what a coarse mesh sends back is
+[another warning's](#is-the-mesh-fine-enough) (at order 1, 1.2 times the cutoff and 5 mm elements, |S11| was 0.074 with 0.005 from the layer).
+
+The cases below were registered before they were solved: a 20 × 10 mm guide, port 20 mm before the obstacle or the end, layer 15 mm, order 2, `element_size` 5 mm. The error is |ΔS11| against the
+exact 0 of an empty guide, mode matching, or a spectral integral for the opening.
+
+| Case, frequency over the TE10 cutoff | Error | `layer_return` | Error with an absorbing face instead |
+|---|---|---|---|
+| empty guide, 1.05 | 0.0044 | 0.0025 | 0.53 |
+| empty guide, 1.1 | 0.0017 | 0.0025 | 0.41 |
+| empty guide, 1.5 | 0.0021 | 0.0014 | 0.15 |
+| empty guide, 1.95 | 0.0003 | 0.0026 | 0.076 |
+| iris open from 0 to 12 mm in x, layer 5 mm behind it, 1.3 | 0.0060 | 0.0004 | 0.055 |
+| the same, 1.95 | 0.0069 | 0.011 | 0.14 |
+| guide widened to 34 mm, layer 15 mm behind the step, 1.6 | 0.0016 | 0.0021 | 0.067 |
+| the same, 1.74 | 0.0020 | 0.0021 | 0.069 |
+| the same, 1.8 | 0.0026 | 0.0016 | 0.066 |
+| guide open through a conducting plane into 40 × 30 × 20 mm, layer on five sides, 1.4 | 0.0014 | 0.0013 | 0.0088 |
+| the same, 1.7 | 0.0018 | 0.0012 | 0.0060 |
+| **empty guide, 1.01** | **0.074** | 0.071, warned | 0.75 |
+| **guide widened to 34 mm, 1.17** | **0.025** | 0.028, warned | 0.065 |
+
+- **Near a cutoff no such layer absorbs well**, on any mesh. A wave with the share q of the wavenumber along the normal comes back as 1e-8^q: 0.025 at 1.02 times the cutoff, 0.075 at 1.01. The same
+  holds for every mode of a wider part in front of the layer: 15 mm of layer 15 mm behind the step returned up to 0.04 of S from 1.10 to 1.18, around the cutoff of its second mode. Raise the frequency, put the layer farther away, or make it thicker.
+- The bound was 0.02, and 0.005 for the widened guide; every case above the last two met it. The error was to stay below 2 `layer_return` + 0.01. It did in every case of the table and in a thin layer in front of the opening.
+- In a layer 3 mm thick with one element through it, which no document gets, that failed. **Registered, not met:** the error was 0.105, and 2 `layer_return` + 0.01 was 0.078. The run warned.
+- Ports still absorb the decaying modes that reach them: keep them away from the obstacle as before.
+
+**Metal in the layer** must go through it: a guide's wall, a ridge, a conducting plane. It may begin or end at the inner face. A conductor face across the layer inside it is refused, and so are a material other than vacuum, a port or an absorbing
+face that touches the layer, and a thickness that leaves no domain (`E-CONTRACT`).
+
+An opening in a conducting plane, as in the last registered pair:
+
+```json
+"domain": {"xmin": -25, "xmax": 45, "ymin": -25, "ymax": 35, "zmin": 0, "zmax": 55},
+"features": [{"name": "plane", "type": "box", "xmin": -25, "xmax": 45, "ymin": -25, "ymax": 35, "zmin": 0, "zmax": 20, "material": null},
+             {"name": "throat", "type": "box", "xmin": 0, "xmax": 20, "ymin": 0, "ymax": 10, "zmin": 0, "zmax": 20, "material": "physmat:vacuum"}],
+"selections": {"port": {"boundary": "throat.z0"}}
+```
+
+with `"pml": {"pml_thickness": {"x0": "15 mm", "x1": "15 mm", "y0": "15 mm", "y1": "15 mm", "z1": "15 mm"}}`. 1 − |S11|² is the radiated share of the power. Not here yet: the radiation pattern, dielectric in the layer.
+
+- **Open space is expensive here.** The last pair has 80,648 free unknowns, close to the [limit](#limits). A run was to take 120 s or less on one thread. **Registered, not met:** 137 s and 3.6 GiB,
+  most of it for the two solves that measure what came back.
 
 ## Is the mesh fine enough?
 

@@ -92,7 +92,7 @@ out: on the shipped rod with a current step it would warn although the loss is 1
 The absorbing condition of the 3D Maxwell solver takes in a wave of free space along the normal. A guided wave has the smaller wavenumber
 β = √(k₀² − (π/a)²), and (k₀ − β)/(k₀ + β) of it comes back, on any mesh: 0.48 / 0.20 / 0.08 in a guide 20 mm wide at 8 / 10 / 14 GHz.
 **When an absorbing face has the cross-section of a port and reflects more than 0.05, the solver warns.** Within the single-mode band of a
-port that is always so. End the guide with a port.
+port that is always so. End the guide with a port, or with a perfectly matched layer ([in a document](../simcase/em_driven3d.md#a-matched-layer-the-guide-goes-on-or-opens-into-space)).
 
 ## Not reported
 

@@ -3196,6 +3196,14 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The part of the wave that the elements do not resolve reaches the ports as higher modes and is absorbed there."
   - **Next action:** not documented
   - **Impact:** Driven 3D guide documents (`em.driven3d`): not established: "Lossless metal should keep the power, |S11|² + |S21|² = 1."
+- **Item** ([A matched layer: the guide goes on, or opens into space](../packages/simcase/em_driven3d.md#a-matched-layer-the-guide-goes-on-or-opens-into-space)): - In a layer 3 mm thick with one element through it, which no document gets, that failed. **Registered, not met:** the error was 0.105, and 2 `layer_return` + 0.01 was 0.078. The run warned.
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Driven 3D guide documents (`em.driven3d`): not established: "In a layer 3 mm thick with one element through it, which no document gets, that failed."
+- **Item** ([A matched layer: the guide goes on, or opens into space](../packages/simcase/em_driven3d.md#a-matched-layer-the-guide-goes-on-or-opens-into-space)): - **Open space is expensive here.** The last pair has 80,648 free unknowns, close to the [limit](../packages/simcase/em_driven3d.md#limits). A run was to take 120 s or less on one thread. **Registered, not met:** 137 s and 3.6 GiB, most of it for the two solves that measure what came back.
+  - **Cause:** "most of it for the two solves that measure what came back"
+  - **Next action:** not documented
+  - **Impact:** Driven 3D guide documents (`em.driven3d`): not established: "A run was to take 120 s or less on one thread."
 - **Item** ([Is the mesh fine enough?](../packages/simcase/em_driven3d.md#is-the-mesh-fine-enough)): Judged on new random guides (120 solved: hollow, one slab, two slabs, an absorbing end; ε_r 1 to 10): off by more than 0.05 without the warning; Threshold: none; Measured: **not met**: 3 of 36, off by 0.051 to 0.056
   - **Cause:** "on hollow guides the error scatters by a factor of 50 about it"
   - **Next action:** "halve `element_size` once more, or go to `element_order` 2, and compare"
