@@ -386,9 +386,9 @@ The stress ahead of a crack reaches the strength over the length of the softenin
 stay below the strength at any load. Then nothing softens, the crack never grows, the force rises without limit, and the count above has nothing to
 count: a document whose crack had to grow ended with damage 0 and no word.
 
-A path that starts with a crack and ends without any new damage is therefore checked once, at the step with the largest load. The crack is lengthened by the
-row of interface elements next to it, and G = ½P²·ΔC/A, with the compliance C = f·u/P and the row's area A, is compared with the fracture energy
-of the law at the mode mixity of that row. A larger G gives a `RuntimeWarning` with the ratio, the load step and an element length to try. The check is two linear solves (0.16 s on
+A path that starts with a crack and ends without any new damage is therefore checked once, at the step with the largest load. The cracks are lengthened by the
+row of interface elements next to them, which releases ½P²·ΔC with the compliance C = f·u/P. That energy is divided among the crack fronts by the traction before times the separation after (crack closure), and
+each front's part over the area of its row, G, is compared with the fracture energy of the law at the mode mixity of that row. A larger G gives a `RuntimeWarning` with the ratio, the load step and an element length to try. The check is two linear solves (0.16 s on
 the shipped DCB document with 60 times its strength); a path that softens anywhere is not checked and keeps its time and its bits.
 
 Criteria registered before the runs, with random DCB, one-arm and end-loaded split documents of a zone far shorter than their elements. The true ratio is that of the same document on a mesh of a
@@ -400,10 +400,13 @@ quarter (2D) or half (3D) of the element size:
 | U2 told where the true ratio is below 0.7, 3D | none | 0 of 10 |
 | U2 told where the true ratio is below 0.7, 2D | none | 1 of 23: **registered, not met** |
 | U4 told without an initial crack, 2D | none | 0 of 40 |
+| M1 two cracks, told where the true ratio is above 1.5, 2D | all | 13 of 13 |
+| M2 two cracks, told where the true ratio is below 0.7, 2D | none | 1 of 16: **registered, not met** |
 
-The one false alarm has 1.8 triangles through each arm. Such arms are too stiff: at the same displacement the force was 42 % and the ratio 1.8 times too large, 1.10
+The false alarm of M2 has 1.1 triangles through each arm, that of U2 1.8. Such arms are too stiff: in U2, at the same displacement the force was 42 % and the ratio 1.8 times too large, 1.10
 instead of 0.60. The ratio is that of the given mesh, 0.90 to 2.02 times the true one in 2D and 0.97 to 1.35 times in 3D, whose elements are quadratic. Next: refine the arms before reading a ratio between 1 and 2.
 Five of the 60 documents in 2D and two of the 24 in 3D softened on their own mesh and were left out. A path whose crack grows on one part of its front only is not checked.
+The division among the fronts came after an independent review: averaged over all rows, a second crack without load hid the first in 2 of 11 documents. M1 and M2 were registered on new documents after it.
 
 ## Limits
 
