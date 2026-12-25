@@ -7,10 +7,18 @@ kernel gives the plate's top z = 20 and the pin's z = 19.999999999999993 (7e-15 
 they share, to their own height; the last one won, the plate's top was then not exactly in one plane and was given as
 22 locked triangles (smallest angle 1.5 degrees) at every size, its mesh 2,999 tetrahedra at h 4 mm (worst mean ratio
 0.055) where a pin 5 mm longer gives 6,839 (0.441). Planes normal to one axis that share points within the pool's
-tolerance now take the first one's height. The test needs the CAD worker and the compiled mesher; without them it is
-skipped, not passed.
+tolerance now take the first one's height.
+
+A planar face that is still given as triangles (its points not exactly in one plane, as NIST CTC-01 rd's tilted face
+398 at h 7 and 5.5 mm) had no exact point for the edges inside it, so a curved study left the face straight and
+refused a condition on a face beside it; the chord's midpoint, which lies on the plane, is now that point. The tests
+need the CAD worker (and, for the meshes, the compiled mesher); without them they are skipped, not passed.
 """
 import copy
+import hashlib
+import json
+import subprocess
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -86,3 +94,25 @@ def test_a_flush_pin_meshes_as_one_a_hair_longer_does(native):
     longer, _ = quality(document(25.0), 4.0)
     assert (q < 0.05).sum() == 0, q.min()
     assert count >= 2 * longer / 3, (count, longer)
+
+
+@pytest.mark.parametrize("h", [7.0, 5.5])
+def test_every_locked_edge_of_a_planar_face_given_as_triangles_has_its_exact_point(h):
+    """Measured on CTC-01 rd (solid 101): 49,198 edge points at h 7 and 50,822 at h 5.5, of which 3 were None before."""
+    worker = cad_worker.worker_path()
+    if not worker:
+        pytest.skip("the CAD worker is not installed")
+    path = Path(__file__).parent / "data" / "cad_step" / "nist" / "nist_ctc_01_asme1_rd.stp"
+    text = path.read_bytes().decode()
+    doc = {"format": "openphysics-cad", "version": 15, "name": path.name, "unit": "mm", "next_id": 4,
+           "files": [{"id": "file1", "name": path.name, "sha256": hashlib.sha256(text.encode()).hexdigest(),
+                      "bytes": len(text.encode()), "text": text}],
+           "workplanes": [], "commands": [{"op": "import", "id": "import2", "file": "file1", "body": "body3", "item": 101,
+                                           "occurrence": [0]}],
+           "materials": [], "bodies": [], "interfaces": [], "conditions": [], "studies": []}
+    job = subprocess.run([worker, "--plc", f"--h-mm={h!r}", "--edge-points"], input=json.dumps(doc).encode(),
+                         capture_output=True, check=True)
+    reply = json.loads(job.stdout)
+    assert reply["ok"], reply
+    missing = [row for row in reply["plc"]["edge_points"] if row[2] is None]
+    assert missing == [], missing[:5]
