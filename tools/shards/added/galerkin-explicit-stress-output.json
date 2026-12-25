@@ -1,0 +1,15 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/galerkin/test_explicit_dynamics3d_stress.py": 56.2
+  }
+ },
+ "slow_tests": {
+  "tests": {
+   "tests/galerkin/test_explicit_dynamics3d_stress.py::test_st6_the_history_catches_the_peak_the_snapshots_miss": 30.8
+  },
+  "other_tests_seconds": {
+   "tests/galerkin/test_explicit_dynamics3d_stress.py": 25.4
+  }
+ }
+}
