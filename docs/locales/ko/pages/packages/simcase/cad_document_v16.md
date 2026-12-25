@@ -2289,7 +2289,7 @@ Studio는 셋 모두를 이 절의 규칙으로 말합니다: 곡면이 셈을 �
 기록에 선택 최상위 키 `flat_maxima`가 생깁니다. `versions` 뒤의 선택 키는 `unconfirmed_contacts`, `stiff_cells`,
 `flat_maxima`, `held_edge_maxima`(26절)의 순서이고 각각 있을 때만 있습니다. `transfers`는 그 뒤에 옵니다.
 
-`{"shape_limit": 0.05, "bodies": {"body3": {"shape": 0.023, "elements": 12, "faces": ["body3/import2/face/12"],
+`{"shape_limit": 0.05, "bodies": {"body3": {"shape": 0.023, "elements": 12, "faces": ["body3/import2/face/12"], "touched": 1,
 "longest_edge_mm": 9.8, "shortest_edge_mm": 0.31, "max_von_mises_without_flat_pa": 931600.0}}}`
 
 | 키 | 뜻 |
@@ -2299,10 +2299,11 @@ Studio는 셋 모두를 이 절의 규칙으로 말합니다: 곡면이 셈을 �
 | `shape` | 그 요소의 모양 값 |
 | `elements` | 그 바디의 거의 납작한 요소 수 |
 | `faces` | 최대 응력을 가진 요소 가까이에 있는 그 바디의 면 참조. 그 요소가 꼭짓점으로 닿는 면이 먼저, 그 요소와 꼭짓점을 함께 쓰는 요소가 닿는 면이 다음. 요소가 더 안쪽에 있으면 빈 목록 |
+| `touched` | `faces`의 앞에서부터 그 요소가 직접 닿는 면의 수 |
 | `longest_edge_mm`, `shortest_edge_mm` | 그 요소의 여섯 모서리 가운데 가장 긴 것과 가장 짧은 것 |
 | `max_von_mises_without_flat_pa` | 바디의 나머지 요소에서 가장 큰 폰 미제스 응력으로, `field.von_mises_pa`의 값과 비트까지 같음. 바디의 요소가 모두 거의 납작하면 없음 |
 
-`faces` 이전에 쓴 기록에는 이 세 키가 없습니다. 이 키들은 요소가 어디 있는지를 말할 뿐, 어떤 크기가 고치는지는 말하지 않습니다.
+`faces` 이전에 쓴 기록에는 이 네 키가 없습니다. 이 키들은 요소가 어디 있는지를 말할 뿐, 어떤 크기가 고치는지는 말하지 않습니다.
 
 사면체의 **모양**은 `6√2 V / L³`이고 `V`는 부피, `L`은 가장 긴 모서리입니다. 정사면체는 1, 납작하면 0입니다. 휜 모서리(17절)의
 요소는 네 꼭짓점을 지나는 곧은 사면체로 봅니다. 그래서 휜 모서리 때문에만 눌린 요소는 알아보지 못합니다.

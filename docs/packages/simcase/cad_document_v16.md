@@ -2655,7 +2655,7 @@ The record gains the optional top-level key `flat_maxima`. The optional notes fo
 `unconfirmed_contacts`, `stiff_cells`, `flat_maxima`, `held_edge_maxima` (section 26), each only when present; `transfers`
 comes after them.
 
-`{"shape_limit": 0.05, "bodies": {"body3": {"shape": 0.023, "elements": 12, "faces": ["body3/import2/face/12"],
+`{"shape_limit": 0.05, "bodies": {"body3": {"shape": 0.023, "elements": 12, "faces": ["body3/import2/face/12"], "touched": 1,
 "longest_edge_mm": 9.8, "shortest_edge_mm": 0.31, "max_von_mises_without_flat_pa": 931600.0}}}`
 
 | Key | Meaning |
@@ -2665,10 +2665,11 @@ comes after them.
 | `shape` | the shape of that element |
 | `elements` | how many of the body's elements are near-flat |
 | `faces` | the references of the body's faces near the element with the largest stress: those it touches at a vertex, then those touched by an element that shares a vertex with it; empty when the element is deeper inside |
+| `touched` | how many of `faces`, from the first, the element touches itself |
 | `longest_edge_mm`, `shortest_edge_mm` | the longest and shortest of that element's six edges |
 | `max_von_mises_without_flat_pa` | the largest von Mises stress over the body's other elements, a value of `field.von_mises_pa` to the bit; left out when all the body's elements are near-flat |
 
-A record written before `faces` has none of these three keys. They say where the element is, not which size would mend it.
+A record written before `faces` has none of these four keys. They say where the element is, not which size would mend it.
 
 The **shape** of a tetrahedron is `6√2 V / L³`, `V` its volume and `L` its longest edge: 1 for a regular one, 0 for a flat one. An
 element on curved edges (section 17) is taken as the straight one through its four corners, so one that is squeezed only by its
