@@ -265,6 +265,21 @@ def test_a_crack_that_elements_far_longer_than_its_zone_cannot_show_is_told():
     assert float(re.search(r"release ([\d.]+) times", messages[0])[1]) == pytest.approx(expected, rel=0.05)
 
 
+def test_a_second_crack_without_load_does_not_hide_the_first():
+    """A crack inside the bond releases nothing. Averaged over the rows beside both, 1.6 times the toughness would read as less than 0.6."""
+    ratios = []
+    for second in ((0, 0), (15e-3, 18e-3)):
+        mesh, interface = split_mesh_at_interface(two_arms(20e-3, 2), lower_region="lower", upper_region="upper")
+        x = mesh.nodes[interface.lower_edges].mean(axis=1)[:, 0]
+        cracks = ((x < 10e-3) | (x > second[0]) & (x < second[1])).astype(float)
+        _, messages = told(lambda: solve_cohesive_zone_2d(
+            mesh, youngs_modulus=E, poisson_ratio=NU, plane="strain", interface=interface, cohesive_law=law(**STRONG),
+            prescribed_displacement=DCB_SUPPORT, load_pattern=DCB_PATTERN, control_pattern=DCB_PATTERN,
+            control_displacement=[0.2e-3], initial_damage=cracks))
+        ratios.append(float(re.search(r"release ([\d.]+) times", messages[0])[1]))
+    assert ratios[1] == pytest.approx(ratios[0], rel=0.05)
+
+
 def test_the_unseen_crack_is_silent_where_nothing_should_grow_or_something_softens():
     strong = law(**STRONG)
     assert told(lambda: dcb([0.1e-3], nt=2, length=20e-3, cohesive=strong))[1] == []                    # below the critical load
