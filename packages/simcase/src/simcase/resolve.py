@@ -26,7 +26,9 @@ from __future__ import annotations
 
 import copy
 import difflib
+import importlib
 import json
+from collections.abc import Sequence
 from dataclasses import replace
 from decimal import Decimal
 from fractions import Fraction
@@ -49,6 +51,18 @@ FORMAT = "0.3"
 TIME_STEP_KEYS = {"start", "stop", "steps"}
 #: the most steps read, refused before the instants are formed
 MAX_TIME_STEPS = 1_000_000
+#: {physics type: (module, name)} of the most study times a type takes: more steps are refused before the instants are formed
+TIME_LIMITS = {
+    **dict.fromkeys(("thermal.transient3d", "moisture.transient3d", "mechanics.hygrothermal3d", "mechanics.transient_thermoelastic3d"),
+                    ("thermal_transient3d", "MAXIMUM_TIMES")),
+    "joule.transient3d": ("joule3d", "MAXIMUM_TIMES"), "thermoelectric.transient3d": ("thermoelectric3d", "MAXIMUM_TIMES"),
+    **dict.fromkeys(("em.transient_electroquasistatic2d", "em.transient_electroquasistatic3d"), ("em_electroquasistatic2d", "MAXIMUM_TIMES")),
+    "em.rotating_machine2d": ("em_rotating_machine2d", "MAXIMUM_TIMES"), "em.transient_eddy2d": ("em_transient_eddy2d", "MAXIMUM_TIMES"),
+    "em.transient_eddy3d": ("em_transient_eddy3d", "MAXIMUM_TIMES"), "fsi.transient2d": ("fsi2d", "MAXIMUM_TIMES"),
+    **dict.fromkeys(("flow.transient_navier_stokes2d", "flow.transient_navier_stokes3d"), ("transient_flow", "MAXIMUM_TIMES")),
+    **dict.fromkeys(("flow.darcy_transient2d", "mechanics.poroelasticity2d"), ("porous2d", "MAXIMUM_TIMES")),
+    "flow.richards2d": ("richards2d", "MAXIMUM_TIMES"),
+}
 _MISSING = object()
 _FORMAT_HELP = ('format 0.2 documents are not read: units now travel with each value ("200 GPa", "300 K") and each '
                 'geometry component declares its length_unit. Write "openphysics": "0.3"')
@@ -87,10 +101,28 @@ def _absolute_temperature(qo) -> bool:
     return qo.unit == "K" and qo.kind == "absolute"
 
 
-def instants(first, last, steps) -> list[Fraction]:
-    """The ``steps`` + 1 instants of ``steps`` equal steps from ``first`` to ``last``, exact."""
-    first, last = (v if isinstance(v, Fraction) else Fraction(str(v)) for v in (first, last))
-    return [first + (last - first) * k / steps for k in range(steps + 1)]
+class Instants(Sequence):
+    """The ``steps`` + 1 instants of ``steps`` equal steps from ``first`` to ``last``, exact fractions formed when asked for."""
+
+    def __init__(self, first, last, steps):
+        first, last = (v if isinstance(v, Fraction) else Fraction(str(v)) for v in (first, last))
+        self._over = first.denominator * last.denominator * steps
+        self._start = first.numerator * last.denominator * steps
+        self._step = last.numerator * first.denominator - first.numerator * last.denominator
+        self._count = steps + 1
+
+    def __len__(self):
+        return self._count
+
+    def __getitem__(self, k):
+        if isinstance(k, slice):
+            return [self[i] for i in range(*k.indices(self._count))]
+        k = range(self._count)[k]
+        return Fraction(self._start + self._step * k, self._over)
+
+    def floats(self) -> list[float]:
+        """Each instant rounded once: the quotient of two integers is."""
+        return [(self._start + self._step * k) / self._over for k in range(self._count)]
 
 
 def listed_times(time):
@@ -103,7 +135,7 @@ def listed_times(time):
             and 1 <= steps <= MAX_TIME_STEPS):
         return None
     try:
-        return [float(t) for t in instants(*ends, steps)]
+        return Instants(*ends, steps).floats()
     except (ValueError, OverflowError):                                  # not a finite number
         return None
 
@@ -970,7 +1002,18 @@ class _Walker:
         if not 1 <= steps <= MAX_TIME_STEPS:
             self.error("E-DOMAIN", path + ["steps"], f'"steps" is from 1 to {MAX_TIME_STEPS}, not {steps}')
             return None
-        ends = {k: v for k, v in value.items() if k == "unit"} | {"values": [value["start"], value["stop"]]}
+        kind = next(iter(self._physics_types() & set(TIME_LIMITS)), None)
+        if kind is not None:
+            module, constant = TIME_LIMITS[kind]
+            most = getattr(importlib.import_module(f"{__package__}.{module}"), constant)
+            if steps + 1 > most:
+                self.error("E-DOMAIN", path + ["steps"], f"{steps:,} steps are {steps + 1:,} times; {kind} takes at most {most:,} times")
+                return None
+        if "unit" not in value:
+            self.error("E-UNIT-MISSING", path + ["unit"], 'times by steps need the key "unit" beside "start" and "stop", such as '
+                                                          '"unit": "s"')
+            return None
+        ends = {"unit": value["unit"], "values": [value["start"], value["stop"]]}
         c = units.convert_array(ends, name, path=display_path(path))
         at = display_path(path)
         named = {f"{at}.values[0]": f"{at}.start", f"{at}.values[1]": f"{at}.stop"}
@@ -984,8 +1027,12 @@ class _Walker:
         if not last > first:
             self.error("E-DOMAIN", path + ["stop"], f'"stop" is later than "start" ({value["start"]} {unit}), not {value["stop"]}')
             return None
-        exact = instants(first, last, steps)
-        out = [float(t) for t in exact]
+        exact = Instants(first, last, steps)
+        out = exact.floats()
+        if any(b <= a for a, b in zip(out, out[1:])):
+            self.error("E-DOMAIN", path + ["steps"], f"{steps:,} steps from {value['start']} to {value['stop']} {unit} are shorter than "
+                                                     "double precision can tell apart: two times are the same number")
+            return None
         self.record(path, exact, {"authored": copy.deepcopy(authored), "value": out, "unit": units.quantity(name).unit}, record)
         return out
 

@@ -133,8 +133,8 @@ python -m simcase.slots --write      # regenerate it (deterministic, sorted)
   결과도 같습니다.
 - **저장 파일:** `model.json`은 문서를 적은 그대로 둡니다. 해석한 문서, 저장된 `time`, 요약에는 `values`로 적었을 때처럼 시각 목록이 들어갑니다.
 - **거부:** 이 키들과 함께 적은 `values`(`E-CONTRACT`), 빠진 키(`E-KEY-MISSING`, 단위는 `E-UNIT-MISSING`), 다른 키(`E-KEY-UNKNOWN`),
-  정수가 아닌 `steps`나 단위 없는 수가 아닌 `start`와 `stop`(`E-VALUE-FORM`), `start`보다 늦지 않은 `stop`과 1,000,000을 넘는
-  단계(`E-DOMAIN`). 종류마다 둔 시각 수의 한도도 그대로 적용됩니다.
+  정수가 아닌 `steps`나 단위 없는 수가 아닌 `start`와 `stop`(`E-VALUE-FORM`), `start`보다 늦지 않은 `stop`, 배정밀도로
+  가를 수 없이 짧은 단계, 1,000,000을 넘는 단계(`E-DOMAIN`). 종류마다 둔 시각 수의 한도도 적용되며, 시각을 만들기 전에 확인합니다.
 - [수분 형식](moisture3d.md#키)의 `maximum_step`은 `values` 옆에서처럼 이 키들 옆에도 씁니다. sweep 값(`study.values`)은 목록으로 적습니다.
 - 이 형태가 생기기 전의 simcase는 이런 문서를 거부합니다(`study.time`의 `E-VALUE-FORM`).
 - Studio는 이런 문서를 열고 검사하고 실행하며, 시각을 바꾸기 전까지는 적은 그대로 저장합니다. 시각을 고치는 편집기는 `values`로
