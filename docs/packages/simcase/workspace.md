@@ -590,8 +590,9 @@ model with that size on those faces, as **Count tetrahedra** does (the status ba
 limit (600,000 for a run with a structure), or is stopped, it counts again with half the element's longest edge where that is
 larger. Only a size counted within the limit is offered: *With X mm on these N faces the mesh counts about T tetrahedra (limit
 L)*, and **Set X mm on these N faces** adds one mesh-size condition, one **Undo** step. Faces with a smaller size keep it; a
-larger one is replaced, and the line says on how many faces. Over the limit at both sizes, nothing is set, and the line says that
-a finer size on fewer faces, set in Conditions, may fit. Faces that already have the size or a smaller one get no button: the line
+larger one is replaced, and the line says on how many faces. Over the limit at every size counted, nothing is set, and the line
+says that a finer size on fewer faces, set in Conditions, may fit; for a single face, that a larger mesh size for the run lowers
+the count. Faces that already have the size or a smaller one get no button: the line
 says so. Nothing is meshed or run by itself. After **Set**, mesh and run again: the new largest value may be higher or lower and
 need not be the right value either, and the note may still be there.
 
