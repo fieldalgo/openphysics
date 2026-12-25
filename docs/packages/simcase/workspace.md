@@ -2560,7 +2560,8 @@ with the clamped steel plate.
   computed.
 - **Sessions.** **Save session** writes `{format: "openphysics-studio-session", version: 1, application:
   "plates-shells", document, runs}` with up to four runs, and **Open session** reads it back. These sessions are not
-  part of a project file in this release.
+  part of a project file in this release. Studio does not notice when the document inside a saved run was changed by hand: it then
+  shows the old result beside the changed values.
 
 Checks:
 - `tests/simcase/test_studio_shell.py`: the saved documents against the test's own edits byte for byte; the route

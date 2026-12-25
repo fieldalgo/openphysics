@@ -2035,7 +2035,7 @@ Joule 애플리케이션에서 기다립니다. 실행 취소는 진행 중인 �
   그립니다. 플라이 응력은 계산하지 않습니다.
 - **세션.** **Save session**은 실행 최대 넷과 함께 `{format: "openphysics-studio-session", version: 1, application:
   "plates-shells", document, runs}`를 쓰고, **Open session**이 다시 읽습니다. 이 세션은 이번 릴리스에서 프로젝트
-  파일에 들어가지 않습니다.
+  파일에 들어가지 않습니다. 저장한 실행 안의 문서를 손으로 고쳐도 Studio는 알아채지 못하고, 바뀐 값 옆에 예전 결과를 보여 줍니다.
 
 검사:
 - `tests/simcase/test_studio_shell.py`: 저장한 문서와 시험 자체의 편집을 바이트 단위로, 경로와 `simcase.run`을, 보이는
