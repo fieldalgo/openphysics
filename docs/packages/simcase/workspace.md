@@ -831,7 +831,12 @@ says `stress_reading` `"nodal_average"`, the colours are at each vertex the aver
 (two bodies are never averaged together), and the colour bar ends at the table's largest and smallest values read at
 the nodes, so the table and the bar agree. The Bodies table lists, per body, the largest von Mises and the principal
 stress range both as element means and as read at the nodes, with the place of the largest; the stress maps are named
-*(read at the nodes)*. An older second-order record without the key reads as before (element means). Comparing a run read at the nodes with one that is not (an older record, or a first-order run) compares the
+*(read at the nodes)*. An older second-order record without the key reads as before (element means). When the
+table's largest von Mises stands on the outline of a face held in all three directions (`held_edge_maxima`, section
+26), a line beside the result says so and names the supports: *The largest stress is on the edge of a held face (bc5).
+The value there may not settle on one number as the mesh is refined, so look at the stress away from it as well.* It
+is information, not a warning, and comes after the nearly flat element's warning; a record without the key says
+nothing. Comparing a run read at the nodes with one that is not (an older record, or a first-order run) compares the
 von Mises of both by element means, and says so.
 
 **Estimate size** for a second-order study adds the server's counts (the estimate keys
