@@ -362,8 +362,10 @@ def _run_point(point: dict, max_nodes: int | None = MAX_NODES) -> dict:
     from .engine_warnings import save
     from .mesh_limits import _is_region_document
     limits = {} if max_nodes is None or not _is_region_document(point) else {"max_nodes": max_nodes}
+    from .phase_time_check import many_runs
     doc = Document.from_dict(point)
-    result = run(doc, verbose=False, **limits)
+    with many_runs():                              # a phase-change point skips its time-step check unless asked
+        result = run(doc, verbose=False, **limits)
     with tempfile.TemporaryDirectory() as folder:
         out = Path(folder) / "run"
         save(result, doc, out)
