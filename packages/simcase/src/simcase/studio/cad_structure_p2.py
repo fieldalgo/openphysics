@@ -723,11 +723,12 @@ def held_rates(nodes, sides, bodies, residuals, held, bonded, curved=None):
     return into, contacts
 
 
-def steady_heat(lifted, inputs, path=None):
+def steady_heat(lifted, inputs, path=None, version=None):
     """The steady heat at order 2 on the ten-node mesh: ``(temperature at every node, values)``, the values
     those of an order 1 steady heat record (``cad_study._steady_values``) from each body's ten-node residual,
     six-node face loads and the consistent rates of held faces. ``ValueError`` as the order 1 solve raises.
-    ``path``, a dict, takes galerkin's ``solver_path`` of the solve (cad_document_v16.md section 28.4)."""
+    ``path``, a dict, takes galerkin's ``solver_path`` of the solve (cad_document_v16.md section 28.4); ``version``, a
+    dict, takes the solver's version under ``"solver_version"``, as ``solve_steady_heat3d_p2`` gives it."""
     from simcase import solve_steady_heat3d_p2
     from . import cad_study as study_runs
     mesh, heat = lifted.mesh, inputs["heat"]
@@ -737,7 +738,7 @@ def steady_heat(lifted, inputs, path=None):
     for tag, kelvin in heat["fixed"].items():
         for node in lifted.face_nodes(mesh.exposed[tag]):
             prescribed[int(node)] = kelvin
-    solution, _ = solve_steady_heat3d_p2(lifted.q if lifted.curved else mesh.galerkin, dict(sorted(prescribed.items())), k,
+    solution, solver_version = solve_steady_heat3d_p2(lifted.q if lifted.curved else mesh.galerkin, dict(sorted(prescribed.items())), k,
                                          heat_source_density=q if q.any() else None,
                                          inward_heat_flux=dict(heat["flux"]) or None,
                                          convection={t: tuple(v) for t, v in heat["convection"].items()} or None,
@@ -746,6 +747,8 @@ def steady_heat(lifted, inputs, path=None):
         raise RuntimeError("the heat solve's ten-node mesh differs from the structure's")
     if path is not None:
         path.update(solution.solver_path)
+    if version is not None:
+        version["solver_version"] = solver_version
     T = np.asarray(solution.full_temperature, dtype=float)
     return T, steady_values(lifted, inputs, T, q)
 
