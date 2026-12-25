@@ -497,3 +497,45 @@ def test_a_run_continued_from_its_plastic_state_follows_the_whole_run():
         _small(initial_plastic_strain=np.zeros((16, 3, 3)))
     with pytest.raises(ValueError, match="initial_equivalent_plastic_strain"):
         _small(initial_plastic_strain=np.zeros((16, 3, 3)), initial_equivalent_plastic_strain=-np.ones(16))
+
+
+# ------------------------------------------------------------------------------------------------ the band checks
+def _yielded_band_run(crack, top_uy, factors):
+    """A 1 mm square plate, 32 x 32 cells, 400 MPa yield stress, H 2 GPa, Gc 1e8 (no growth), AT2, l 0.1 mm, split
+    "volumetric-deviatoric": the bottom held, the top moved top_uy times the factors with no sideways motion, the
+    damage held at 1 on node rows 16 and 17 over the left half (edge) or the full width (through). The broken band
+    yields (b(d) = 0 there): its whole deviator flows. Returns the closing and locking warnings."""
+    from galerkin.phase_field_fracture2d import PhaseFieldBandLockingWarning, PhaseFieldCrackClosureWarning
+    mesh = rectangle_mesh(1e-3, 1e-3, 32, 32)
+    x, y = mesh.nodes.T
+    h = 1e-3 / 32
+    rows = (np.abs(y - 16 * h) < 1e-12) | (np.abs(y - 17 * h) < 1e-12)
+    held = rows & (x <= 0.5e-3 + 1e-12) if crack == "edge" else rows
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        _engine(mesh, critical_energy_release_rate=1e8, length_scale=0.1e-3, model="AT2", split="volumetric-deviatoric",
+                yield_stress=400e6, isotropic_hardening_modulus=2e9, load_factors=factors,
+                prescribed_displacement={("bottom", 0): 0.0, ("bottom", 1): 0.0, ("top", 0): 0.0, ("top", 1): top_uy},
+                prescribed_damage={int(i): 1.0 for i in np.flatnonzero(held)})
+    closing = [w.message for w in caught if issubclass(w.category, PhaseFieldCrackClosureWarning)]
+    locking = [w.message for w in caught if issubclass(w.category, PhaseFieldBandLockingWarning)]
+    return closing, locking
+
+
+@pytest.mark.parametrize("crack", ["edge", "through"])
+def test_a_crack_pressed_shut_in_a_yielded_band_warns_closing(crack):
+    """Pressed 1 um times 0.5, 1, 2, 4: the yielded band keeps almost no elastic contact strain (the flow takes the
+    deviator), yet the strain trace, which does not flow, is negative over the fully broken triangles: every step warns
+    PhaseFieldCrackClosureWarning, none calls the crack open (the comparison with split "none" is not made)."""
+    closing, locking = _yielded_band_run(crack, -1e-6, [0.5, 1.0, 2.0, 4.0])
+    assert len(closing) == 1 and closing[0].load_factors == [0.5, 1.0, 2.0, 4.0], closing
+    assert not locking, locking
+
+
+@pytest.mark.parametrize("factors", [[0.5, 1.0, 0.8], [0.5, 1.0, 0.2, 0.0]])
+def test_a_crack_pulled_open_and_unloaded_in_a_yielded_band_is_silent(factors):
+    """Pulled 8 um times 0.5, 1 and unloaded to 0.8 (the comparison with split "none" starts from the accepted plastic
+    state: without it, a false locking warning at 0.8) or to 0.2 and 0 (the contact check reads the elastic strain:
+    the total strain gives a false closing warning at 0.2). The edge crack stays open: no warning."""
+    closing, locking = _yielded_band_run("edge", 8e-6, factors)
+    assert not closing and not locking, (closing, locking)

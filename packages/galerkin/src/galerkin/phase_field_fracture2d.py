@@ -642,6 +642,12 @@ class _Body:
     def adopt(self, other):
         """Take the accepted state of another body of the same mesh (the band-locking reference); none here."""
 
+    def pressed_piece(self, d, u, state, triangles, contact):
+        """A second reading of whether a piece of broken triangles is pressed shut, for a band whose elastic strain
+        no longer holds its contact (the ductile engine, where the band flows plastically): None (the piece is
+        judged by its contact share alone; always, here) or (pressure share, pressed)."""
+        return None
+
 
 def _spd_solve(matrix, rhs):
     """Solve a sparse symmetric positive-definite system by LU with a symmetric fill-reducing ordering."""
@@ -902,9 +908,10 @@ def _raise_cut_off(body, d_k, fixed, load, step, s, s_done, u, d, state=None):
 
 
 def _band_shares(body, d, u, state, split):
-    """Per connected piece of broken triangles: (closure loss share, locking share of this split, contact share), each
-    over the strain energy within CLOSURE_REACH * l; the contact share is the normal compression s^2 / 2M of the
-    closed triangles. Locking is judged on the split's own strains only: the band of another split
+    """Per connected piece of broken triangles: (closure loss share, locking share of this split, contact share, the
+    body's second reading body.pressed_piece: None or (pressure share, pressed)), the shares each over the strain
+    energy within CLOSURE_REACH * l; the contact share is the normal compression s^2 / 2M of the closed triangles.
+    Locking is judged on the split's own strains only: the band of another split
     slides differently (volumetric-deviatoric shears it freely)."""
     from scipy.spatial import cKDTree
     broken = np.flatnonzero(d[body.t].mean(axis=1) >= 0.9)
@@ -969,8 +976,9 @@ def _band_shares(body, d, u, state, split):
             continue
         mine = label == c
         shut = mine & closed
-        out.append((float(area[mine] @ lost[mine]) / around[c], float(area[mine] @ lock[mine]) / around[c],
-                    float(area[shut] @ (s0[shut] ** 2 / (2 * m))) / around[c]))
+        contact = float(area[shut] @ (s0[shut] ** 2 / (2 * m))) / around[c]
+        out.append((float(area[mine] @ lost[mine]) / around[c], float(area[mine] @ lock[mine]) / around[c], contact,
+                    body.pressed_piece(d, u, state, broken[mine], contact)))
     return out
 
 
@@ -1261,8 +1269,20 @@ def staggered_solve(mesh, *, make_body, caller, stacklevel, youngs_modulus, pois
                                          + "): where it is pressed shut the reaction is too low; a band that slides "
                                          "can also trip this check, and the reaction may then be right; "
                                          f"{advice}"))
+                pressed = [c[3][0] for c in shares if c[3] is not None and c[3][1]]
+                if split != "spectral" and pressed and loss < CLOSURE_LOSS:
+                    # a band that has flowed plastically: its elastic strain keeps little of the contact, the
+                    # strain trace (which does not flow) says it is pressed shut (the ductile engine's pressed_piece)
+                    notes[PhaseFieldCrackClosureWarning].append(
+                        (step, float(s), f"load factor {s:g}: the broken band has yielded and is pressed shut (the "
+                                         f"strain trace is negative over {max(pressed):.3g} of its fully broken area); "
+                                         f"split {split!r} "
+                                         + ("keeps none of the contact" if split == "none" else
+                                            "keeps only the volumetric part of the contact")
+                                         + " and the plastic flow takes the rest: the reaction is too low; no split "
+                                         "of this engine keeps the contact of a yielded band"))
                 contact = max((c[2] for c in shares), default=0.0)
-                if reference_body is not None and shares and contact < CLOSURE_LOSS:
+                if reference_body is not None and shares and contact < CLOSURE_LOSS and not pressed:
                     # no crack closed: an open crack's faces carry nothing, so split "none" with the same damage is the
                     # reference; one more displacement solve, from the converged displacement
                     if reference is None:
