@@ -29,22 +29,30 @@ const controlKey=e=>isChoice(e)?`${e.name}=${e.value}`:e.name;
 /** The forms of host with text typed (or a choice made) and not applied, in page order. */
 // a form marked data-adds adds something (a point force, a boundary condition): its text is not a value of the model,
 // so it is never pending (Run does not add it, and a half-filled one stops nothing)
-export const pendingForms=(host,only='form')=>host?[...host.querySelectorAll(only)].filter(f=>f.tagName==='FORM'&&!f.hasAttribute('data-adds')&&controlsOf(f).some(changed)):[];
+// a form marked data-applies-at-once (a units menu) writes as it changes: what it shows is applied, never typed
+const notValues=f=>f.hasAttribute('data-adds')||f.hasAttribute('data-applies-at-once');
+export const pendingForms=(host,only='form')=>host?[...host.querySelectorAll(only)].filter(f=>f.tagName==='FORM'&&!notValues(f)&&controlsOf(f).some(changed)):[];
 /** A pending form's words: its own label (aria-label), else its legend, else its first label. */
 export const formLabel=form=>(form.getAttribute('aria-label')||form.querySelector('legend')?.textContent||form.querySelector('label')?.textContent||'').trim();
 
 /** What is typed in host's forms ({key: {control: [default, value]}}), to be put back after a redraw. */
 export function typedIn(host){
  const out={};if(!host)return out;
- for(const [f,k] of keys(host)){const c=controlsOf(f).filter(changed);if(c.length)out[k]=Object.fromEntries(c.map(e=>[controlKey(e),[defaultOf(e),valueOf(e)]]));}
+ for(const [f,k] of keys(host)){if(f.hasAttribute('data-applies-at-once'))continue;const c=controlsOf(f).filter(changed);if(c.length)out[k]=Object.fromEntries(c.map(e=>[controlKey(e),[defaultOf(e),valueOf(e)]]));}
  return out;
 }
 /** Puts typed text back into host's redrawn forms where the field still holds the value it held when the text was
  * typed (an Apply that wrote it, or another document, leaves the new value). */
-export function restoreTyped(host,typed){
+export function restoreTyped(host,typed,{always=false}={}){
  if(!host)return;
+ // always: the text a row set aside goes back even where its value changed meanwhile (a unit menu wrote the thickness
+ // in m): the text is what the user wrote and has not applied
  for(const [f,k] of keys(host)){const t=typed[k];if(!t)continue;
-  for(const e of controlsOf(f)){const v=t[controlKey(e)];if(v&&defaultOf(e)===v[0])setValue(e,v[1]);}}
+  for(const e of controlsOf(f)){const v=t[controlKey(e)];if(v&&(always||defaultOf(e)===v[0]))setValue(e,v[1]);}}
+}
+/** A form whose Apply was taken: what it shows is now its value (it is typed no more). */
+function settle(form){
+ for(const e of controlsOf(form)){if(isChoice(e))e.defaultChecked=e.checked;else if(e.tagName==='SELECT')for(const o of e.options)o.defaultSelected=o.selected;else e.defaultValue=e.value;}
 }
 /** The field being typed in (its form's key, its name, the caret), to give back after a redraw of the same forms. */
 function focusOf(host){
@@ -64,7 +72,7 @@ export function keepTyped(host,redraw,rows=null,row=null){
  const typed=typedIn(host),focus=focusOf(host),moved=rows&&rows.shown!==null&&rows.shown!==row;
  if(moved){if(Object.keys(typed).length)rows.typed.set(rows.shown,typed);else rows.typed.delete(rows.shown);}
  redraw();
- if(moved){const back=rows.typed.get(row);if(back){restoreTyped(host,back);rows.typed.delete(row);}}
+ if(moved){const back=rows.typed.get(row);if(back){restoreTyped(host,back,{always:true});rows.typed.delete(row);}}
  else{restoreTyped(host,typed);giveFocus(host,focus);}
  if(rows)rows.shown=row;
 }
@@ -87,7 +95,7 @@ export function applyAll(host,rows,failed,only='form',visit=null){
  if(!rows||!visit)return {applied};
  const back=rows.shown;
  for(const row of [...rows.typed.keys()]){visit(row);r=applyPending(host,failed,only);applied.push(...r.applied);
-  if(r.refused)return {refused:{...r.refused,row},applied};}
+  if(r.refused)return {refused:{...r.refused,row},applied};rows.typed.delete(row);}   // applied: the row is marked no more
  if(rows.shown!==back)visit(back);
  return {applied};
 }
@@ -103,11 +111,11 @@ export function applyPending(host,failed,only='form'){
   const label=formLabel(f);
   if(typeof f.requestSubmit==='function')f.requestSubmit();else f.dispatchEvent(new Event('submit',{cancelable:true}));
   if(failed())return {refused:{label},applied};
-  applied.push(label);
+  settle(f);applied.push(label);
  }
  // a redraw between two Applies: the later forms are found again in the new settings, with their text kept
  const again=pendingForms(host,only).filter(f=>!forms.includes(f));
- for(const f of again){const label=formLabel(f);f.requestSubmit?.();if(failed())return {refused:{label},applied};applied.push(label);}
+ for(const f of again){const label=formLabel(f);f.requestSubmit?.();if(failed())return {refused:{label},applied};settle(f);applied.push(label);}
  return {applied};
 }
 
