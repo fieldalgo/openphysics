@@ -1197,10 +1197,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-LAYER-SHEAR of the plates and shells of layers (a shear correction factor that the layers do not have): 345 and 242 until then.
     # W-FACE-WRINKLING of the same documents (stiff layers that buckle on a soft one in short waves): 346 and 243 until then.
     # W-UNSTABLE-EQUILIBRIUM of mechanics.hyperelasticity3d (a shape the body would leave): 347 and 244 until then.
-    assert len(codes) == 348
+    # I-VERY-HOT of the heat documents of solids (an answer above 4000 K): 348 and 44 until then.
+    assert len(codes) == 349
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 59
     assert sum(1 for c in codes.values() if c["severity"] == "warning") == 245
-    assert sum(1 for c in codes.values() if c["severity"] == "info") == 44
+    assert sum(1 for c in codes.values() if c["severity"] == "info") == 45
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
         assert c["en"] and c["ko"]
