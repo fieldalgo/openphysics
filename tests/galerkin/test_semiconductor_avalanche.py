@@ -247,7 +247,11 @@ def test_the_records_meet_a1_and_a2():
     finest = [np.abs(record(f"a1 level {lv}")["values"]) for lv in LEVELS]
     errors = [np.abs(np.asarray(record(f"a1 level {lv}")["errors"])) for lv in LEVELS]
     assert errors[-1].max() < 1e-2 and np.all(errors[0][1:] > errors[1][1:]) and np.all(errors[1][1:] > errors[2][1:])
+    assert max(e[0] for e in errors) < 1e-4                      # at M = 1.1 every level is below 1e-4
     assert all(len(f) == len(TARGETS) for f in finest)
+    for lv in LEVELS:                                             # A4 on every level
+        case = record(f"a1 level {lv}")
+        assert sum(case["on"][:4]) <= 3 * sum(case["off"][:4]) and np.all(np.abs(case["estimate"]) < 1e-3)
     a2 = record("a2")["values"]
     assert abs(a2[1]) < 1e-2 and abs(a2[2]) < 2e-3
 
@@ -411,7 +415,8 @@ def test_the_records_meet_p3_and_p4():
 
 def contact_case():
     """Edges at ohmic contacts add no generation (a model choice, post hoc): with the first cell at both contacts
-    halved, M at the M = 2, 5, 10 biases moves by under 1e-3 (measured at most 2.5e-6)."""
+    halved, M at the M = 2, 5, 10 biases moves by under 1e-3 (measured 2.5e-6 with the edge form, 3.5e-14 with the
+    element form, whose excluded contact elements lie in neutral cells either way)."""
     mesh = layered_rectangle_mesh([0.5e-9, 1e-9, 0.5e-6, 4.5e-6, 20.4e-6, 20.45e-6, 20.5e-6], 1e-7,
                                   [1, 1, 499, 400, 159, 1, 1], 1, region_names=["p1", "p2", "p", "near", "far", "f2", "f3"])
     p_side = {"p1", "p2", "p"}
