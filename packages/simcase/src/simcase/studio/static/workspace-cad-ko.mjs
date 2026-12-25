@@ -1385,6 +1385,9 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {k
         `면${f}에는 스케치를 놓을 수 없습니다${where[1]}. 평면인 돌출 끝면·옆면, 360도 미만 회전의 끝면, 구멍 바닥면만 스케치 평면이 됩니다. 이 중 하나나 기본·명시 평면을 고르세요.`);
     }
     case 'CAD_REF_UNRESOLVED': {
+      // stage 14 (version 16 section 9): the conditions whose faces the change removes, with no path
+      const gone = !path ? unresolvedConditionsText(p, doc) : null;
+      if (gone) return gone;
       if (/\/on_face$/.test(path ?? '')) {
         const plane = doc?.workplanes?.[Number(/\/workplanes\/(\d+)/.exec(path)[1])];
         const users = (doc?.commands ?? []).filter(c => c.op === 'sketch' && plane && c.plane === plane.id).map(c => c.id);
@@ -2408,6 +2411,38 @@ export function cadText(element, text) {
   element.textContent = text.en;
   element.setAttribute('data-cad-ko', text.ko);
   return element;
+}
+
+/**
+ * Stage 14 (version 16 section 9): the entries of a CAD_REF_UNRESOLVED refusal's `params.conditions`, each
+ * {id, kind, faces, total}: the condition's faces that no longer resolve, in its own order, and how many faces it
+ * has in `doc`; null unless every entry is {id, faces} with at least one face (a refusal without them is worded as before).
+ */
+export function unresolvedConditions(params, doc) {
+  const entries = params?.conditions;
+  if (!Array.isArray(entries) || !entries.length) return null;
+  const out = [];
+  for (const e of entries) {
+    if (!e || typeof e.id !== 'string' || !Array.isArray(e.faces) || !e.faces.length || !e.faces.every(f => typeof f === 'string')) return null;
+    const c = (doc?.conditions ?? []).find(x => x.id === e.id);
+    out.push({id: e.id, kind: c?.kind ?? null, faces: [...e.faces], total: c?.faces?.length ?? null});
+  }
+  return out;
+}
+
+/** The words of an unresolved-conditions refusal: how many faces the change removes, per condition, and what can be
+ * done. Null when the params do not name conditions. */
+export function unresolvedConditionsText(params, doc) {
+  const list = unresolvedConditions(params, doc);
+  if (!list) return null;
+  const n = list.reduce((k, c) => k + c.faces.length, 0);
+  const of = c => [c.kind ? kindWords(c.kind)[0] : 'condition', c.kind ? kindWords(c.kind)[1] : '조건'];
+  const en = list.map(c => `${c.faces.length} of ${of(c)[0]} (${c.id})`).join(', ');
+  const ko = list.map(c => `${of(c)[1]}(${c.id}) ${c.faces.length}개`).join(', ');
+  return {
+    en: `This change removes ${n} ${n === 1 ? 'face' : 'faces'} that ${list.length === 1 && n === 1 ? 'a condition uses' : 'conditions use'}: ${en}. Change it so that these faces stay, or take them out of the conditions first.`,
+    ko: `이 변경은 조건이 쓰는 면 ${n}개를 없앱니다: ${ko}. 이 면들이 남도록 변경을 바꾸거나, 먼저 조건에서 빼세요.`,
+  };
 }
 
 // version 16 section 4.4: the repair feature (section 5.1) sews gaps of at most this many millimetres
