@@ -12,7 +12,9 @@ from scipy.sparse.csgraph import connected_components
 
 from . import _spd_solve
 from ._electrostatics3d_iterate import RESIDUAL, residual_excess
-from ._potential_differences import edge_differences
+from ._floating_conductors import START as FLOATING_START
+from ._floating_conductors import FloatingConductors, alike
+from ._potential_differences import edge_differences, exact_differences
 from ._public import ResultSurface, refuse_text
 from .assembly3d import assemble_stiffness_3d as _assemble_stiffness_3d
 from .core.checks import readonly_copy, real_scalar
@@ -36,6 +38,9 @@ _ENOUGH = 1e-12
 #: without a correction: the current density is wrong by about as much. Where the potential's rounding makes the current of a good
 #: conductor, its power is too small for the power balance to see
 _NODE_CURRENT = 1e-10
+#: conductivities further apart than _CONTRAST are looked at for a field, in one of the parts, of which the rounding of the
+#: potential is more than _WEAK_FIELD
+_CONTRAST, _WEAK_FIELD = 1e8, 1e-8
 
 
 class _Imprecise(ValueError):
@@ -169,7 +174,7 @@ def solve_steady_electric_3d(mesh: Mesh3D, *, electrical_conductivity,
         assembled matrix would round what a good conductor adds to it by more than a poor one next to it adds."""
         weight, out = sigma*volumes, np.zeros(mesh.num_nodes)
         for a, b in combinations(range(4), 2):
-            along = weight*np.einsum("tj,tj->t", gradients[:, a], gradients[:, b])*_differences(parts, mesh.tets[:, b], mesh.tets[:, a])
+            along = weight*np.einsum("tj,tj->t", gradients[:, a], gradients[:, b])*exact_differences(parts, mesh.tets[:, b], mesh.tets[:, a])
             out += np.bincount(mesh.tets[:, a], along, len(out)) - np.bincount(mesh.tets[:, b], along, len(out))
         return out
 
@@ -188,7 +193,7 @@ def solve_steady_electric_3d(mesh: Mesh3D, *, electrical_conductivity,
                 reaction = {tag: residual for tag in terminals}
                 reaction.update({tag: stiffness @ own for tag, own in zip(away, solutions[1:])})
             current = {tag: float(reaction[tag][nodes].sum()) for tag, (nodes, _) in terminals.items()}
-            drop = _differences(solutions, mesh.tets[:, 1:], mesh.tets[:, :1]) if by_differences else increment[mesh.tets[:, 1:]] - increment[mesh.tets[:, :1]]
+            drop = exact_differences(solutions, mesh.tets[:, 1:], mesh.tets[:, :1]) if by_differences else increment[mesh.tets[:, 1:]] - increment[mesh.tets[:, :1]]
             electric = -np.einsum("ti,tij->tj", drop, gradients[:, 1:])
             density = sigma[:, None] * electric
             heat = np.einsum("ti,ti->t", density, electric)
@@ -212,18 +217,73 @@ def solve_steady_electric_3d(mesh: Mesh3D, *, electrical_conductivity,
             MappingProxyType(current), dissipated, supplied, _solver_path=path.report(),
         )
 
+    floating = FloatingConductors(mesh.tets, sigma, fixed)
+    if floating.count:
+        floating.prepare(gradients, volumes)
+
     def finished(solutions, solve):
-        """``finish``; where it finds the potential imprecise, once more from differences of the corrected potential."""
+        """``finish``; where it finds the potential imprecise, once more from differences of the corrected potential. A net
+        current of a conductor that no terminal touches is below what those checks see: ``floating`` looks for it."""
+        parts, result = [solutions[0]], None
         try:
-            return finish(solutions)
-        except _Imprecise as refusal:
-            parts = _corrected(stiffness, solutions[0], np.flatnonzero(~fixed), labels, solve, element_currents)
-            if parts is None:
-                raise ValueError(str(refusal)) from None
+            result, refusal = finish(solutions), None
+        except _Imprecise as exc:
+            refusal = str(exc)
+            corrected = _corrected(stiffness, solutions[0], np.flatnonzero(~fixed), labels, solve, element_currents)
+            if corrected is not None:
+                parts = corrected
+                try:
+                    result, refusal = finish(parts, by_differences=True), None
+                except _Imprecise as exc:
+                    refusal = str(exc)
+        if result is not None and floating.excess(parts) <= FLOATING_START and not weak(parts):
+            return result
+        if result is None and not floating.count and not weak(parts):
+            raise ValueError(refusal)
+        return finish_floating(parts, refusal)
+
+    part_of = []
+
+    def largest(values):
+        """The largest of the elements' ``values`` in each part of ``alike``."""
+        if not part_of:
+            part_of.append(alike(mesh.tets, sigma, mesh.num_nodes))
+        out = np.zeros(part_of[0].max() + 1)
+        np.maximum.at(out, part_of[0], values)
+        return out
+
+    def field(parts):
+        drop = exact_differences(parts, mesh.tets[:, 1:], mesh.tets[:, :1])
+        return largest(np.linalg.norm(np.einsum("ti,tij->tj", drop, gradients[:, 1:]), axis=1))
+
+    def weak(parts):
+        """Whether the field in some part may be of the size that the rounding of the potential gives: that of a good
+        conductor, a terminal's too, that passes on only what an insulator lets through."""
+        if sigma.max() <= _CONTRAST*sigma.min() and floating.count < 2:         # one inside another has the ratio squared
+            return False
+        rounding = np.einsum("ti,ti->t", np.linalg.norm(gradients, axis=2), np.abs(sum(parts)[mesh.tets]))
+        return bool(np.any(np.finfo(float).eps*largest(rounding) > _WEAK_FIELD*field(parts)))
+
+    def finish_floating(parts, refusal):
+        """The result with the potentials of the floating conductors solved for and the field in every part settled; it
+        takes a factorization of its own."""
+        if not path.factorized:
+            raise ValueError("a conductor that no terminal touches needs a factorization")
+        held, factor = np.concatenate([np.flatnonzero(fixed), floating.pins]), {}
+        nodes, zeros = tuple(held.tolist()), np.zeros(len(held) - floating.count)
+
+        def solve(rates, at_pins):
+            return scipy_solve_dirichlet(stiffness, rates, {nodes: np.concatenate([zeros, at_pins])}, factor=True, cache=factor,
+                                         spd=True)
+
+        corrected = floating.corrected(parts, solve, element_currents, ~fixed, field)
+        if corrected is None:
+            raise ValueError(refusal or "electric solve did not settle the small current that an insulator lets through to a "
+                             "conductor: their conductivities are too far apart for this mesh")
         try:
-            return finish(parts, by_differences=True)
-        except _Imprecise as refusal:
-            raise ValueError(str(refusal)) from None
+            return finish(corrected, by_differences=True)
+        except _Imprecise as exc:
+            raise ValueError(str(exc)) from None
 
     if fixed.all():
         return finish([increment] + [voltage - terminals[tag][1] for tag in away])
@@ -241,21 +301,6 @@ def solve_steady_electric_3d(mesh: Mesh3D, *, electrical_conductivity,
         raise ValueError("singular electric system") from exc
     return finished(solutions, lambda load: scipy_solve_dirichlet(stiffness, load, dict.fromkeys(bc, 0.0), factor=True, cache=cache,
                                                                   spd=True))
-
-
-def _differences(parts, at, reference):
-    """``sum(parts)`` at the nodes ``at`` less that at ``reference``.
-
-    In a good conductor the parts cancel to far below their own rounding, and what the subtraction of two numbers of one part
-    rounds off is then as large as the difference looked for. It is known exactly (Knuth's two-sum) and added at the end."""
-    total = rest = 0.0
-    for part in parts:
-        a, b = part[at], part[reference]
-        difference = a - b
-        taken = a - difference
-        rest = rest + ((a - (difference + taken)) + (taken - b))
-        total = total + difference
-    return total + rest
 
 
 def _node_currents(tets, gradients, volumes, density, free):

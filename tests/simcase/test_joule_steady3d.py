@@ -431,13 +431,20 @@ def test_an_insulating_layer_runs_with_the_series_current(core):
 
 
 def test_a_conductivity_ratio_the_balance_checks_refuse_is_refused_in_the_words_of_its_class():
-    """A conductor of 1e20 S/m that no terminal touches, in the stack: no correction resolves its potential. The 3D heat kinds'
-    words for a failed balance; a transient one is in test_joule_transient3d."""
-    err = _refused(floating_conductor("1e20 S/m"), at_run=True)
+    """The stack with a layer of 1e-100 S/m: no correction resolves the drop in the others. The 3D heat kinds' words for a
+    failed balance; a transient one is in test_joule_transient3d."""
+    err = _refused(_ladder("1e-100"), at_run=True)
     assert (err.code, err.path) == ("E-DOMAIN", "physics.joule")
     assert _words(err) == ("the joule.steady3d solve does not balance within its tolerance with these values "
                            "(electric solve failed discrete power balance); check the material and boundary values "
                            "for numbers far apart in size.")
+
+
+def test_a_conductor_that_no_terminal_touches_runs_at_any_ratio():
+    """1e20 S/m was refused until 2026-12-25. From 1e12 on the current is that of an infinitely good conductor."""
+    good, better = (run(Document.from_dict(floating_conductor(f"{sigma} S/m")), verbose=False) for sigma in ("1e12", "1e20"))
+    for key in ("z0", "z1"):
+        assert better.inward_current[key] == pytest.approx(good.inward_current[key], rel=1e-11, abs=0)
 
 
 def test_a_tiny_joule_heat_near_300_k_runs_and_balances():

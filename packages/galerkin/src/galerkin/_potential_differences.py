@@ -30,6 +30,30 @@ def flux(K, differences):
     return products @ np.ones(K.shape[1])
 
 
+def exact_differences(parts, at, reference):
+    """``sum(parts)`` at the nodes ``at`` less that at ``reference``.
+
+    In a good conductor the parts cancel to far below their own rounding, and what the subtraction of two numbers of one part
+    rounds off is then as large as the difference looked for. That is known exactly (Knuth's two-sum), and so is what each
+    sum rounds off: the parts are summed as if in three times the precision."""
+    if len(parts) == 1:
+        return parts[0][at] - parts[0][reference]
+    total = rest = tail = 0.0
+    for part in parts:
+        for term in _two_sum(part[at], -part[reference]):
+            total, left = _two_sum(total, term)
+            rest, left = _two_sum(rest, left)
+            tail = tail + left
+    return total + (rest + tail)
+
+
+def _two_sum(a, b):
+    """``a + b`` and what it rounds off."""
+    total = a + b
+    taken = total - a
+    return total, (a - (total - taken)) + (b - taken)
+
+
 class Stiffness:
     """``K = inner + outer``: the triangles' matrix, whose rows sum to zero, and a term whose rows do not, or None.
 

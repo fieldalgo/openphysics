@@ -292,16 +292,16 @@ physical limit.
 Measured beyond, an observation (Linux x86-64, two processor settings, 2026-12-24): the three-layer stack at h = 0.8, 0.5 and 0.4 mm and the
 two-layer rod (10 S/m and an oxide, 0.1 m each) with the oxide at either end, at every ratio from 1e14 to 1e29 in steps of ten. All run, and each
 terminal's current is within 1e-12 of the series formula. The rod with the oxide away from the datum terminal runs at 1e100 too; the others
-are refused at 1e60, and some at 1e30. Until 2026-12-24 the power balance refused them from 1e19 to 1e21 on. A solution that it
+were refused at 1e60, and some at 1e30; since 2026-12-25 the stack at 0.8 mm and the other rod run at 1e60 too. Until 2026-12-24 the power balance refused them from 1e19 to 1e21 on. A solution that it
 refuses is now [corrected from its potential differences](../galerkin/electric_steady3d.md#conductors-that-no-terminal-touches).
 
-A conductor that no terminal touches is solved up to a ratio of about 1e12. A failed balance is refused at `physics.<n>`
+A conductor that no terminal touches is solved at any ratio (checked to 1e300). A failed balance is refused at `physics.<n>`
 in the words of its class above (`E-DOMAIN`, `… does not balance within its tolerance with these
 values (electric solve failed discrete power balance); …`). The tests check that the stack runs
 at core 1e-2 to 1e-10 and at 1e-22 S/m with the current within 1e-12 of the series formula; that a uniform
 1e-12 S/m stack, about 4e-14 W of Joule heat near 300 K, runs with its power balance within the
 JH5 bound, measured 3.3e-15; through `joule.transient3d`, that the rod runs at a ratio of 1e21; and that a box of 1e20 S/m that no
-terminal touches is refused by both.
+terminal touches runs in both, with the current of one of 1e12 S/m (refused until 2026-12-25).
 
 ## Limits
 
