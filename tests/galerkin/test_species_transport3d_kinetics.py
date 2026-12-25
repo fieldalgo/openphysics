@@ -262,3 +262,16 @@ def test_s9_a_mesh_with_untagged_exterior_faces_is_refused():
     with pytest.raises(ValueError, match="tagged faces are not exterior"):
         st3.solve_species_transport_3d(Mesh3D(box.nodes, box.tets, tagged_faces=faces), species=species("A"),
                                        prescribed_concentration={"x1": {"A": 1.0}})
+
+
+@pytest.mark.parametrize("stepping", ["fixed", "adaptive"])
+def test_a_short_first_output_interval_is_not_skipped(stepping):
+    """time = [0, 1e-3, 1, 1e12], as for the 2D engine (review, 2026-12-23): the first interval is stepped."""
+    result = st3.solve_species_transport_3d(small(), species=species("A"),
+                                            reactions=[st.MassActionReaction(stoichiometry={"A": -1},
+                                                                             forward_rate_constant=1.0)],
+                                            initial_concentration={"A": 1.0}, time=[0.0, 1e-3, 1.0, 1e12],
+                                            time_stepping=stepping)
+    c = [s.concentration["A"].mean() for s in result.states]
+    assert c[1] == pytest.approx(np.exp(-1e-3), rel=1e-6) and c[1] != c[0]
+    assert c[2] == pytest.approx(np.exp(-1.0), rel=0.1 if stepping == "fixed" else 1e-4)    # one step, or adaptive
