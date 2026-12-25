@@ -311,6 +311,22 @@ def test_every_measured_order_2_heat_run_is_within_0_90_of_its_line():
     assert cad_limits.TIME_SLOPES_P2["heat_run_order2"] == math.ceil((cad_limits.TIME_SLOPES["steady_heat"] + 0.75) * 100) / 100
 
 
+
+def test_section_28_5_the_whole_run_without_pyamg_is_within_0_97_of_its_time_line(monkeypatch):
+    """Section 28.5, "The time line": the six models run alone with the diagonal iteration took at most 0.97 of 2.2 s
+    + 1.25 s per 1000 tetrahedra, and the slope is above the largest (s - 2.2) per 1000 tetrahedra among them."""
+    from simcase.studio import cad_limits, cad_structure_p2
+    monkeypatch.setattr(cad_structure_p2, "preconditioner", lambda: "diagonal")
+    data = json.loads((Path(__file__).parent / "data" / "cad_time_heat_run_order2.json").read_text())
+    diagonal = [r for r in data["runs"] if r["preconditioner"] == "diagonal"]
+    assert len(diagonal) == 6
+    for r in diagonal:
+        assert r["wall_s"] <= 0.97 * cad_limits.time_s(["heat_run_order2"], r["tetrahedra"]), r
+    largest = max((r["wall_s"] - cad_limits.TIME_BASE_S) / r["tetrahedra"] * 1000 for r in diagonal if r["tetrahedra"] > 5000)
+    assert largest == pytest.approx(1.205, abs=5e-4) and largest < cad_limits.TIME_SLOPES_P2["heat_run_order2"] == 1.25
+    # the time warning's first count, below the element limit
+    assert cad_limits.time_s(["heat_run_order2"], 718_200) < 900 < cad_limits.time_s(["heat_run_order2"], 718_300)
+
 def in_process(monkeypatch):
     """Run the heat run's solve child in this process, so that a stand-in set here reaches the solve."""
     import types
