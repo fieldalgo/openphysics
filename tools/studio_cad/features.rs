@@ -1197,6 +1197,9 @@ impl Features {
         if let Some(s) = surfaces {
             entry["surfaces"] = s;
         }
+        // v16 section 4.10: the volume check of the solid as the import gives it (before any repair, defeature or
+        // region feature), a warning only; the last key
+        entry["volume_check"] = step::volume_check(&imported.body);
         self.imports.insert(body.clone(), entry);
         if let Some(params) = imported.deferred {
             self.deferred.insert(body.clone(), (index, params));
