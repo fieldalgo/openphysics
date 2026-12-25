@@ -169,3 +169,12 @@ test('over the limit on one face: "this face", and the run\'s size instead of fe
  assert.equal(two.en,'At 0.32 mm and at 1.3 mm on these faces the count passes the limit of 600,000: no size is set. A finer size on fewer faces, set in Conditions, may fit.');
  assert.match(two.ko,/^이 면들에 0\.32 mm와 1\.3 mm 모두에서 .* 더 적은 면에 더 작은 크기를 조건에서 주면 맞을 수 있습니다\.$/);
 });
+
+test('one face in Korean reads "이 면", as the English reads "this face"; several keep their number',()=>{
+ const T=F.flatSizeText;
+ assert.equal(T.count(1.4,1).ko,'이 자리의 면에 1.4 mm를 주고 사면체 세기');
+ assert.equal(T.offer(1.4,1,330024,600000,0).ko,'이 면에 1.4 mm를 주면 사면체를 약 330,024개로 셉니다(한도 600,000개).');
+ assert.equal(T.set(1.4,1).ko,'이 면에 1.4 mm 설정');
+ assert.equal(T.count(0.32,3).ko,'이 자리의 면 3개에 0.32 mm를 주고 사면체 세기');
+ assert.equal(T.set(0.32,3).ko,'이 면 3개에 0.32 mm 설정');
+});
