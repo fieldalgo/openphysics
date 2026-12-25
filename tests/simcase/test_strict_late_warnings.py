@@ -583,6 +583,7 @@ def test_every_engine_warning_class_a_run_can_reach_is_mapped():
         "SubmodelCutWarning": "submodels: no document type",
         "SubmodelLoadWarning": "as SubmodelCutWarning",
         "SymmetricOnlyWarning": "the kind refuses such a document (E-MHD-CRITICAL-HEATING)",
+        "UndeclaredContactWarning": "as EdgeCrossingWarning",
         "UnjudgedMotionWarning": "the kind gives it its own code, W-ACTUATION-UNJUDGED-MOTION",
         "ViscoelasticLayerWarning": "viscoelasticity in 3D: no document type"}
     source = Path(galerkin.__file__).parent

@@ -849,6 +849,57 @@ both kinds can be declared together. The method, the criteria D1 to D14 and thei
 the code (with an amendment from an independent review, and a second for the rim rule below); the results below
 are those of the judged runs.
 
+### Bodies that meet where no contact is declared
+
+Contact gives force only between declared face tags. Two bodies that meet anywhere else, at a face nobody tagged or
+past the edge of the tagged faces, pass through each other without force. `UndeclaredContactWarning` (registration
+UW, 2026-12-24, version 2 and its review) names that case; it changes no result.
+
+- **What is checked.** The bodies are the connected parts of the mesh. At every step, each exterior node of a body
+  is tested against the elements of every other body. A node in a formed pair against that body is left out. A
+  node counts when it lies deeper below that body's surface than `DEPTH` (0.25) of the nearest face's reference
+  length (the smaller of its shortest edge and its element's height), by more than it did in the starting state.
+  The run ends with one warning per pair of bodies, naming both (by their regions, else their face tags, else a
+  node and its position), the node, its depth and the step at which it was first found. The warning also comes
+  when the run ends early (an inverted element, a lost pair).
+- **At the start.** A node already deeper than its limit at the start gives one warning that says the bodies
+  overlap at the start by so much; if that overlap is meant (a bar embedded in a block, say), nothing is wrong.
+  The depths count from there, so a curved fit between unlike meshes, whose facets overlap by up to the sagitta
+  h²/(8R), says nothing unless the bodies move further into each other.
+- **Skip.** The check is left out while twice the largest nodal motion since the last check is below its margin:
+  the room left below each limit, at least `DEPTH` times the smallest reference length. A node that leaves a formed
+  pair is measured at once (post hoc, after the cost on D17a below: the first version checked everything at every
+  release). No node can go deeper than its limit unseen, so a miss can come only within one step.
+- **What it cannot see.**
+  - A body faster than its own thickness per step: a node is caught when v_rel dt ≤ T − 2 `DEPTH` h_ref, with T the
+    length of its path through the other body. Since dt is about SF h_min / c_d, the limit is about
+    c_d (T − 2 `DEPTH` h_ref)/(SF h_min), of the order of the wave speed for a body one element thick (UW2(c)). A
+    body thinner than 2 `DEPTH` h_ref holds no node deep enough at any speed.
+  - **A body folding onto itself.** One body is never tested against itself: a U whose arms pass through each other
+    with no contact declared says nothing (UW4). Declare self-contact ([Self-contact](#self-contact)).
+  - Crossings between nodes with no node inside (two plates one element thick crossing in an X): there is no edge
+    test for undeclared faces (`EdgeCrossingWarning` is for declared pairs).
+  - Parts of one connected mesh: they are one body.
+- **Cost.** 0.3 % of D1 at 40 cells. On D17a, a mesh of 260 nodes whose step costs about 2.4 ms, 8.7 % (44.5 of
+  511 s): the bookkeeping at every step, and 42,091 measurements of nodes leaving a pair at the table's edge. Two boxes of 59,582 nodes that never meet: 0.2 % of the
+  run, 0.6 % at 300 m/s (their boxes do not overlap, so nothing is measured).
+- Validation (`tests/galerkin/test_explicit_dynamics3d_overlap.py`, 28 tests, about 50 s). The bodies move rigidly
+  (no load, no declared contact between the faces that meet), so a brute force over the run's own steps gives the
+  expected first warning: every exterior node, its depth and its limit, with no skip and no search, and its own
+  point-in-element and point-to-triangle code.
+
+| | case | criterion | result |
+|---|---|---|---|
+| UW1 | a 10 mm cube in 2³, 4³ and 8³ cells at 1 m/s at the side face of a 30 mm block in 6³ cells, 0.11 mm away: head-on, at 30 degrees, and head-on with a pair declared between the top faces, which never meet | the warning names the brute force's first step, bodies, depth and limit (1e-9); closed form t* = (gap + L)/v at 2³ cells | met in all 9; at 2³ cells t* = 1.36 ms, warned at the step 1.40 ms (steps of 0.05 ms). The gap was 0.1 mm in the registration; at 0.1 mm the first node reaches its limit exactly at a step, where rounding decides, so it was moved before the judged run |
+| UW2 | (a) a plate 1 mm thick in one element at 30 m/s through a block 20 mm thick in 5 mm cells, outputs 2 ms apart; (b) the block through the plate; (c) two such plates crossing at v dt = 2T, at a gap where no node lands deep at any step, and at one where a node does | (a), (b) warn at the brute force's step; (c) silent, its neighbour warns at its step | met: (a) and (b) at 16.8 µs, inside the first output interval; (c) silent with 4 steps, the neighbour warns at the first step |
+| UW3 | at rest for 2 ms: a tube of radius 10 mm with 16 facets in a tube with 24, both on the radius and press-fit by half the smaller sagitta; two blocks touching flat, 3² on 4² cells, with and without a pair; a sleeve 0.5 mm thick in one element on a shaft, 16 facets on the sleeve and 48 on the shaft, and the other way round, at rest and pushed 0.3 mm sideways | the fits and flat blocks silent; the liner gives at most its start note; pushed, it warns at the brute force's step | met. The coarse sleeve's start note: 0.171 mm against a limit of 0.123 mm; the coarse shaft gives none. Pushed: warns at 0.825 and 0.832 ms. A pair declared on the curved fits is refused at the start by the rule for pairs (an overlap above 0.001 of the reference length), so those two runs do not exist |
+| UW4 | SC1's U with no contact, its arms passing 2.5 mm into each other | out: silent | silent |
+| UW5 | the files of pairs, self-contact, rigid contact, crossings, resume and the simcase explicit kind: 236 tests, slow ones included | no warning | none. Recorded: the runs that pass through each other on purpose (V2, the XW1 plates, the XW2 bars) give none; a 10 mm punch of one cell driven 8 mm (1.6 cells) into a block with a pair on its bottom only gives none |
+| UW6 | the cost | (a) at most 10 % of D1 at 40 cells; (b) at most 60 s added to the default tests | met: (a) 0.04 of 14.3 s, 0.3 % (three runs at a time). Recorded: D17a 8.7 % (Cost, above), the cubes of D3 3.2 %, SC4's tube 0 (one body); (b) 28 tests, about 50 s, none listed as slow |
+| UW7 | the results | bit for bit unchanged | the digests of an elastic, a rigid-contact, a pair, a plastic, a self-contact and an undeclared run are unchanged |
+| UW8 | faults injected | each fails a named test | 5 of 6: the limit at 0, the margin never running out and the depth taken to every body's faces fail UW1; formed pairs not left out and a release not measured fail the let-go test (a cube's bottom nodes 2 mm deep, held by pairs, then let go in place). **Registered, not met**: own body included is not caught: an exterior node lies on its own body's surface, so its depth there is 0, and leaving the body out only saves cost |
+| UW9 | UW1's head-on cube at 2³ cells with a third cube crushed until an element inverts | the warning comes, at a kept step | met: the run ends at 1.494 ms after 2 rollbacks; the warning names the brute force's step 1.365 ms, one that was kept |
+
 ### Use and refusals
 
 - `SurfacePair3D(*, friction_coefficient=0.0)`: Coulomb's mu between the two tags.
@@ -1141,7 +1192,9 @@ contact = {("skin", "skin"): ed.SurfacePair3D()}
 
 - **Use.** A tag paired with itself is in contact with itself. Two tags of one connected body, `("arm_a", "arm_b")`,
   are self-contact on their union (named `"arm_a+arm_b"` in the messages). Tag every face that can touch; one tag
-  over the whole skin is the simplest. Two self-contact entries may not share a face. Friction is as for pairs.
+  over the whole skin is the simplest. Without it, a body that folds onto itself passes through itself without a
+  word: `UndeclaredContactWarning` tests a body only against the others
+  ([above](#bodies-that-meet-where-no-contact-is-declared)). Two self-contact entries may not share a face. Friction is as for pairs.
 - **Method** (registration SC, version 3 and its final amendments; the rules marked post hoc came while the cases
   below crashed, before their criteria were judged):
   - each node of the tag against the tag's triangles except those that contain it, at half weight (each touching
@@ -1360,7 +1413,9 @@ Post hoc, after the first review:
   force; a deep crossing is named, above, except at a node that pairs), no mortar formulation, no triangulated or rotating rigid surfaces, no free rigid impactor and no
   adhesion. Between unlike meshes the interface traction is not exact (up to 6.4 % in the patch test, above).
   Only the declared tags are searched: a body that slides in sideways past the rim of the other tag is never
-  found (a review: no force, a final overlap of 8 × 6 mm). Tag every face that can touch.
+  found (a review: no force, a final overlap of 8 × 6 mm). Tag every face that can touch. A node of one body found
+  deep inside another with no pair holding it is named by `UndeclaredContactWarning`
+  ([above](#bodies-that-meet-where-no-contact-is-declared)), except for a body folding onto itself.
   The contact pressure is nodal force over nodal area, not a continuous field. Steady frictional sliding is
   dynamically unstable in this model (above). The mean friction force is right to 1 to 3 %,
   but the local contact pressure history in long sliding is not.
