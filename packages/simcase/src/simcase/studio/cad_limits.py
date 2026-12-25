@@ -544,6 +544,33 @@ def kept_known(nodes):
     return 3.0 * nodes <= ITERATIVE_ABOVE
 
 
+#: cad_document_v16.md section 21.2: s per 1000 tetrahedra of each heat and each structure solve of a coupled
+#: thermo-elastic loop that keeps both factorizations, over the time of the same study solved once: the largest of
+#: ten runs, the first structure solve's iterations and its factorization shared out over the loop's solves
+LOOP_HEAT_S = 0.0009
+LOOP_STRUCTURE_S = 0.0081
+#: the entries ``cad_fill`` counts for an order 1 factorization, before meshing and from above: (LOOP_FILL +
+#: LOOP_FILL_VOLUME v) T^(4/3), T ``TIME_FACTOR`` times the structure's count and v the share of the count its volume
+#: gives (0 thin, 0.9 a cube). 18 meshes counted 0.30 to 0.99 of it
+LOOP_FILL = 6.2
+LOOP_FILL_VOLUME = 15.5
+
+
+def loop_s(heat, structure, solves):
+    """What the ``solves`` solves of a coupled thermo-elastic loop that keeps its factorizations add, in s, to the time
+    of the study solved once, from the tetrahedra of the heat's and of the structure's mesh."""
+    return solves * (LOOP_HEAT_S * heat + LOOP_STRUCTURE_S * structure) / 1000.0
+
+
+def loop_factor_fits(structure, volume_share):
+    """Whether the elastic factorization of ``structure`` tetrahedra is expected to fit in the memory limit beside the
+    run that asks for it (cad_document_v16.md section 25's test, before meshing; a cube of 209,041 tetrahedra held 753 MB
+    at the question, 896 here from its count)."""
+    from .cad_fill import ENTRY_MB
+    entries = (LOOP_FILL + LOOP_FILL_VOLUME * volume_share) * float(structure) ** (4.0 / 3.0)
+    return ADVICE_BASE_MB + DIRECT_SLOPE * structure / 1000.0 + ENTRY_MB * entries <= limit_mb()
+
+
 def structural_s(tetrahedra):
     """Version 12's structural term of the time model, one structure solve, in s."""
     return TIME_SLOPES["structural"] * tetrahedra / 1000.0

@@ -1556,6 +1556,11 @@ def listed_share(prepared, listed):
     return share, sum(v for b, v in counted["volumes"].items() if b in keep)
 
 
+def counted_volume(prepared):
+    """The volume term of the whole model's count (``limits_before_meshing``, which counts it first)."""
+    return _counted(_counts_key(prepared))["volume"]
+
+
 def split_kinds(kinds):
     """``(heat and electric kinds, structure kinds)`` of a run's ``cad_limits.solve_kinds``."""
     return [k for k in kinds if not k.startswith("structural")], [k for k in kinds if k.startswith("structural")]

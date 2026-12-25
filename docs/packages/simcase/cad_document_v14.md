@@ -417,7 +417,8 @@ from `memory_advice_mb` (above) and the `warning` of the time warning below when
 over the limit. A sweep's estimate gives each point the same,
 and `time_worst_s` beside the sweep's `time_s` when any point is coupled. Neither refuses a run (the element and memory limits of version 12 do).
 
-**The structure's time when its factorization is kept.** On the direct path, a coupled thermo-elastic
+**The structure's time when its factorization is kept.** (On one mesh at first order, without a table of the expansion or a
+Joule heat, [version 16 section 21.2](cad_document_v16.md) times such a run instead, whatever its path.) On the direct path, a coupled thermo-elastic
 run whose Young's modulus has no table factors the elastic operator once and reuses it: each further
 iteration is a back-substitution. Its structure part is then timed as
 `13e-6 × T + 9.9e-12 × F^1.56 + I × (1.5e-9 × F + 0.6e-6 × T)` s, in place of version 12's structural
