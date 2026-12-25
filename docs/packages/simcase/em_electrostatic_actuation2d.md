@@ -80,10 +80,13 @@ be lower than both: halve `mesh.element_size` and compare the two limits yoursel
 
 - **Why.** One or two elements through a beam give its bending well enough for pull-in, but not the stress at its supports. There a thin, short
   beam gives way to short waves first. The coarse mesh misses that and calls its limit `pull_in`.
-- **What is compared:** meshes with at most two element layers in the solid, and, where `limited_by` is `short_waves`, meshes of at most 250 nodes.
-  Finer ones are not, so **a warning that goes away proves nothing**: of 72 warned beams whose elements were halved until it went, 7 were still 5 to 40 % too high, with 4 to 6 layers.
+- **What is compared:** meshes with at most two element layers in the solid, and those of at most 250 nodes where `limited_by` is `short_waves`. On finer meshes with
+  `short_waves`, only the triangles at the corners where a support meets the surface are split; if no limit is found, those within one element of them. Finer meshes with `pull_in` are not compared, so **a warning that goes away proves nothing**: of 72 warned beams whose elements were halved until it went, 7 were still 5 to 40 % too high, with 4 to 6 layers.
 - **Short waves need not converge.** They are judged from the stress at single points of the surface, which keeps growing towards a clamped corner. The
   limit of one beam was 24,731, 20,509, 19,699 and 18,619 V on ever finer meshes.
+- **No limit found is no proof of stability.** `usable_limit` null means that this mesh found none up to `maximum_travel`. In an independent review of 90 beams, 5 had no limit on
+  their own mesh nor on the split one, and gave way to short waves on a finer mesh, at a voltage 6 to 20 % below the end of the coarse curve. No warning names these: a stricter
+  comparison that did also named 2 of 11 beams that were right. Compare a finer mesh before you rely on a missing limit.
 - **Cost.** The curve is followed a second time on four times as many triangles: 2.2 s more in the median beam below, up to 52 s, and 2.5 times the first run. The shipped layer `em_rippling_layer` takes
   about half a minute longer; the shipped beam has four layers and is not compared. No value of the result changes.
 
@@ -183,7 +186,7 @@ M10: the curve is followed once for most checks and that alone takes 4 s; no cha
 
 The warning on the mesh, registered before the run on new seeds (2026-12-24); `tests/simcase/test_actuation_mesh.py`. 140 clamped beams (100, and 40 more registered when one beam was missing to decide the second row), thickness 0.25 to
 1.26 gaps, length 4.5 to 14 thicknesses, elements 0.5 to 4 times the smaller of gap and thickness. The reference is the same document with elements a third of the
-size, or a third of the gap or thickness if smaller. 105 were compared. In 14 a solve failed, in 4 only one of the two meshes had a limit, and in 17 the reference took too long.
+size, or a third of the gap or thickness if smaller. 105 were compared. In 14 a solve failed, in 4 only one of the two meshes had a limit (in one the coarse mesh had none, and this was told; in three the reference had none), and in 17 the reference took too long.
 
 | Check | Registered | Measured | Verdict |
 |---|---|---|---|

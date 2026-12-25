@@ -98,15 +98,81 @@ def test_what_is_told(coarse, monkeypatch, first, second, told):
             assert "no limit was found up to maximum_travel on it, and 90 V with every element split" in said[0]
 
 
-def test_which_meshes_are_compared():
+def test_which_meshes_are_compared(monkeypatch):
+    held = [np.zeros((2, 2))]
+    monkeypatch.setattr(actuation_mesh, "held_corners", lambda _result: (held[0], 1.0))
+
     def of(layers, reason, nodes):
         return actuation_mesh.wanted(SimpleNamespace(solid_element_layers=layers, mesh=SimpleNamespace(nodes=range(nodes)),
                                                      curve=SimpleNamespace(stability_limit_reason=reason)))
-    assert of(2, "pull_in", 10**6) and not of(3, "pull_in", 100)
-    assert of(4, "short_waves", 250) and not of(4, "short_waves", 251)
+    assert of(2, "pull_in", 10**6) == "all" and of(3, "pull_in", 100) is None
+    assert of(4, "short_waves", 250) == "all" and of(4, "short_waves", 251) == "corners"
+    held[0] = np.zeros((0, 2))                                          # a layer held along its bottom has no such corner
+    assert of(4, "short_waves", 251) is None
+
+
+def test_only_the_triangles_at_the_held_corners_are_split(coarse):
+    r = coarse[0]
+    mesh = r.mesh
+    points, side = actuation_mesh.held_corners(r)
+    gap = 0.52e-6
+    assert np.sort(points, axis=0) == pytest.approx(np.array([[0, gap], [4.9e-6, gap]]), abs=1e-12)
+
+    def areas(m):
+        a, b, c = np.moveaxis(m.nodes[m.triangles], 1, 0)
+        return ((b - a)[:, 0]*(c - a)[:, 1] - (b - a)[:, 1]*(c - a)[:, 0])/2
+    whole = actuation_mesh.split(mesh)
+    fine = actuation_mesh.split(r.mesh, points)
+    wide = actuation_mesh.split(r.mesh, points, side)
+    for finer in (fine, wide):
+        assert len(mesh.triangles) < len(finer.triangles) <= len(whole.triangles)
+        assert (areas(finer) > 0).all()
+        for region in np.unique(mesh.regions):
+            assert areas(finer)[finer.regions == region].sum() == pytest.approx(areas(mesh)[mesh.regions == region].sum(), rel=1e-12)
+        sides = np.sort(np.concatenate([finer.triangles[:, [0, 1]], finer.triangles[:, [1, 2]], finer.triangles[:, [2, 0]]]), axis=1)
+        used, times = np.unique(sides, axis=0, return_counts=True)
+        rim = {tuple(sorted(e)) for tag in finer.boundary_edges for e in np.asarray(finer.boundary_edges[tag]).tolist()}
+        assert times.max() == 2 and rim == {tuple(e) for e in used[times == 1].tolist()}                    # no hanging node
+    assert len(fine.triangles) <= len(wide.triangles)
+    touched = np.any(np.min(np.linalg.norm(mesh.nodes[:, None] - points, axis=2), axis=1)[mesh.triangles] == 0, axis=1)
+    small = np.unique(areas(fine))
+    assert small.min() <= areas(mesh)[touched].max()/4*(1 + 1e-9)
+
+
+def test_short_waves_on_a_finer_mesh_are_compared_at_the_corners(monkeypatch, coarse):
+    """The second, wider split is tried when the first gives no limit; the message names what was split."""
+    r, seen = coarse[0], []
+    waves = SimpleNamespace(stability_limit_reason="short_waves")
+
+    def follow(model, **_k):
+        seen.append(len(model.triangles))
+        return SimpleNamespace(stability_limit_electric_potential=None if len(seen) == 1 else 90.0, stability_limit_reason="short_waves")
+    monkeypatch.setattr(engine, "electrostatic_actuation_path_2d", follow)
+    monkeypatch.setattr(actuation_mesh, "MOST_NODES", 1)
+    doc = Document.from_dict(beam(4.9, 0.49, 0.52, 1.2))
+    doc.validate()
+    result = SimpleNamespace(doc=doc, mesh=r.mesh, model_mesh=r.model_mesh, region_materials=r.region_materials, usable_limit=100.0,
+                             solid_element_layers=4, curve=waves)
+    actuation_mesh.flag(result, 0.45)
+    said = [d.message for d in doc.diagnostics if d.code == actuation_mesh.CODE]
+    assert len(said) == 1 and "90 V, 10 % lower, with the elements at the held corners split in four" in said[0]
+    assert len(seen) == 2 and seen[0] <= seen[1] < 4*len(r.mesh.triangles) + 1
+
+
+def test_a_refused_second_curve_keeps_the_result(monkeypatch, coarse):
+    r = coarse[0]
+
+    def refuse(*_a, **_k):
+        raise ValueError("ill-conditioned")
+    monkeypatch.setattr(engine, "electrostatic_actuation_path_2d", refuse)
+    doc = Document.from_dict(beam(4.9, 0.49, 0.52, 1.2))
+    doc.validate()
+    actuation_mesh.flag(SimpleNamespace(doc=doc, mesh=r.mesh, region_materials=r.region_materials, usable_limit=100.0,
+                                        solid_element_layers=1, curve=r.curve), 0.45)
+    assert [d.code for d in doc.diagnostics if d.code.startswith("W-CHECK")] == ["W-CHECK-FAILED"]
 
 
 @pytest.mark.slow
 def test_the_shipped_layer_is_compared_and_quiet():
     r, said = run(EXAMPLES["em_rippling_layer"])
-    assert actuation_mesh.wanted(r) and not said
+    assert actuation_mesh.wanted(r) == "all" and not said
