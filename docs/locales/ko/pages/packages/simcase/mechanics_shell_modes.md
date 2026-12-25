@@ -34,8 +34,8 @@
 }
 ```
 
-`examples/simcase/shell_cylinder_buckling.json`이며, 몇 초 안에 끝나는 거친 격자입니다. 임계 하중계수
-8.92는 16 × 64칸의 9.41보다 5 % 낮습니다. 다른 예제는
+`examples/simcase/shell_cylinder_buckling.json`이며, 몇 초 안에 끝나는 격자입니다. 임계 하중계수
+9.25는 16 × 64칸의 9.41보다 1.7 %, 32 × 128칸의 값보다 3.4 % 낮습니다. 다른 예제는
 `plate_modes_square.json`(알루미늄 판), `plate_shear_buckling.json`(전단을 받는 탄소 섬유 판. 전단을 뒤집으면 3분의 1
 하중에서 좌굴함), `shell_modes_panel.json`(고정된 직교 적층 패널)입니다.
 
@@ -167,6 +167,6 @@ tube.arrays()["buckling_displacement"]     # (모드, N + E, 3), 가장 큰 성�
 - 판의 면내 힘은 균일합니다. 면내 힘이 변하는 판은 변에 하중을 준 `plane` 쉘로 풀 수 있습니다.
 - 한 점만 잡는 지지는 없습니다. 변의 `held`는 진동에서도 그 변을 잡습니다. 성분의 목록만 받으며, `mechanics.shell3d`처럼
   변에 값을 주면 거부합니다.
-- 답이 멈출 때까지 메시를 줄이십시오. 파장 하나에 약 11칸이면 1 %이고, 얇은 쉘은 거친 격자에서 너무 강하게 나옵니다
+- 답이 멈출 때까지 메시를 줄이십시오. 파장 하나에 약 11칸이면 1 %이고, 얇은 쉘은 거친 격자에서 너무 강하게 나옵니다. 굽은 셸이면 `W-SHELL-MESH`가 두 번째 풀이로 [알려 줍니다](mechanics_shell.md#굽은-셸-칸이-길면-한-번-더-풉니다)
   ([메시 고르기](../galerkin/plate_shell_modes.md#메시-고르기)).
 - [정적 형식](mechanics_shell.md#한계)처럼 직사각형만, 단면 하나만 됩니다.
