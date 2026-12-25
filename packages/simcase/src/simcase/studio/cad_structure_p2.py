@@ -441,6 +441,8 @@ def run(mesh, inputs, el, report, kept, lifted, whole=None):
         heat_inputs = dict(inputs, study=inputs["heat_study"], kind=inputs["heat_study"]["kind"])
         try:
             temperature, values["heat"] = _kept_heat(lifted if whole is None else whole, heat_inputs, kept)
+        except HeatUnsolved as exc:            # section 28.3: ends the run before the structure
+            return exc.refusal
         except ValueError as exc:
             return study_runs.heat_refusal(exc)
         if whole is not None:
@@ -737,11 +739,55 @@ def steady_heat(lifted, inputs):
     solution, _ = solve_steady_heat3d_p2(lifted.q if lifted.curved else mesh.galerkin, dict(sorted(prescribed.items())), k,
                                          heat_source_density=q if q.any() else None,
                                          inward_heat_flux=dict(heat["flux"]) or None,
-                                         convection={t: tuple(v) for t, v in heat["convection"].items()} or None)
+                                         convection={t: tuple(v) for t, v in heat["convection"].items()} or None,
+                                         before_factorization=heat_guard(lifted.nodes, lifted.tets, prescribed))
     if not np.array_equal(np.asarray(solution.quadratic_mesh.nodes), lifted.nodes):
         raise RuntimeError("the heat solve's ten-node mesh differs from the structure's")
     T = np.asarray(solution.full_temperature, dtype=float)
     return T, steady_values(lifted, inputs, T, q)
+
+
+class HeatUnsolved(Exception):
+    """An order 2 steady heat system whose iteration was not accepted and whose factorization does not fit the
+    memory limit (cad_document_v16.md section 28.3): ``refusal``, its CAD_HEAT ``unsolved`` answer. Not a
+    ValueError, so that galerkin's own refusals of the solve do not take it."""
+
+    def __init__(self, refusal):
+        super().__init__(refusal["refused"])
+        self.refusal = refusal
+
+
+def heat_guard(nodes, tets, fixed, preconditioner="diagonal"):
+    """galerkin's ``before_factorization`` for an order 2 steady heat on the ten-node mesh (``nodes``, ``tets``
+    (T, 10), ``fixed`` {node: K}): before the factorization that follows an iteration that was not accepted, the
+    check of section 15.4 for one unknown per node (``cad_fill.heat_check_p2``); a factorization that does not fit
+    raises ``HeatUnsolved``, and nothing is factored. One that fits goes on as before, to the same bits."""
+    def before_factorization(free):
+        from . import cad_fill
+        check = cad_fill.heat_check_p2(len(nodes), tets, list(fixed))
+        if not check["fits"]:
+            raise HeatUnsolved(heat_unsolved_refusal(free, check, preconditioner))
+    return before_factorization
+
+
+def heat_unsolved_refusal(unknowns, check, preconditioner):
+    """CAD_HEAT ``unsolved`` (cad_document_v16.md section 28.3): ``params`` ``{reason, unknowns, factor_mb,
+    limit_mb, preconditioner, element_order, factor_check[, factor_check_reason]}``, in the order of CAD_STRUCTURE
+    ``unsolved``; ``factor_mb`` the bound of ``check`` (``cad_fill.heat_check_p2``) rounded up."""
+    from . import cad_limits
+    need, limit, method = math.ceil(check["factor_mb"]), cad_limits.limit_mb(), check["method"]
+    if method == "referee_capped":
+        why = f"factoring it would need more than {need:,} MB, over the {limit:,} MB memory limit"
+    elif method == "referee_failed":
+        why = f"its factorization's size could not be counted within the {limit:,} MB memory limit"
+    else:
+        why = f"factoring it would need about {need:,} MB, over the {limit:,} MB memory limit"
+    return dict(ok=False, code="CAD_HEAT", refused=f"The heat system of {unknowns:,} second-order unknowns was not "
+                f"solved: its iteration ({preconditioner} preconditioner) was not accepted, and {why}. Use a larger "
+                "mesh size or element order 1.",
+                params=dict(reason="unsolved", unknowns=int(unknowns), factor_mb=need, limit_mb=limit,
+                            preconditioner=preconditioner, element_order=2, factor_check=method,
+                            **({"factor_check_reason": check["reason"]} if "reason" in check else {})))
 
 
 def steady_values(lifted, inputs, T, q):
