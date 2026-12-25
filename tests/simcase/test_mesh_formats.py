@@ -521,6 +521,11 @@ def test_a_nastran_grdset_with_a_system_is_refused(card, tmp_path):
     path.write_text(card + "\n" + whole)
     with pytest.raises(ValueError, match="coordinate system 5"):
         read_nastran(path)
+    path.write_text("GRDSET\t\t5\n" + whole)
+    with pytest.raises(ValueError, match="line 1 holds a tab"):
+        read_nastran(path)
+    path.write_text("$ a\tcomment\n" + whole.replace("GRID,1,", "GRID,\t1,"))
+    assert len(read_nastran(path).tetrahedra) == 1
 
 
 if __name__ == "__main__":
