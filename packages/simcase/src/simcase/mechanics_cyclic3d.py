@@ -347,7 +347,7 @@ def solver_inputs(doc, mesh):
         from galerkin import QuadraticMesh3D
         quadratic = QuadraticMesh3D(mesh)
     _check_size(p, int((mesh if quadratic is None else quadratic).num_nodes))
-    group = md.prestress_group(p)
+    group = "prestress_supports" if "prestress_supports" in p else "supports"          # the supports of the static solve
     held, held_by, axes = m3.support_inputs(doc, mesh, None, quadratic, group)
     fixed, supports, _axes = m3.support_inputs(doc, mesh, None, quadratic)
     traction, load_mesh = m3._load_inputs(doc, mesh, None, axes)
