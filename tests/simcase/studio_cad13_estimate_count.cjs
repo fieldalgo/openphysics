@@ -19,6 +19,6 @@ test('the estimate names the count before meshing and the factor',()=>{
 test('a mesh at the run\'s settings: its own count beside the estimate',()=>{
  const m=R.meshCountText({tetrahedra:258831,nodes:62057});
  assert.equal(m.en,'This model\'s mesh at these settings has 258,831 tetrahedra and 62,057 nodes (Generate tetrahedra); a run meshes it the same way. The figures above, and what they refuse, are the estimate\'s.');
- assert.equal(m.ko,'이 설정에서 이 모델의 메시는 사면체 258,831개, 절점 62,057개입니다(사면체 메시 생성). 실행도 같은 방식으로 메시를 만듭니다. 위의 수치와 그것이 거부하는 것은 추정의 것입니다.');
+ assert.equal(m.ko,'이 설정에서 이 모델의 메시는 사면체 258,831개, 절점 62,057개입니다(사면체 메시 생성). 실행도 같은 방식으로 메시를 만듭니다. 위의 수치와 그에 따른 거부는 추정에서 나온 것입니다.');
  assert.equal(R.meshCountText(null),null);assert.equal(R.meshCountText({}),null);
 });
