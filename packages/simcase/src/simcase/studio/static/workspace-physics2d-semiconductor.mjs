@@ -54,7 +54,7 @@ export const kindWords=()=>W.kind;
 // the reader's spellings, the first the default; the factor to SI
 export const UNITS=Object.freeze({
  concentration:{...unitsOf(['intrinsic_carrier_concentration'],['1/cm^3','1/m^3']),'cm^-3':1e6,'m^-3':1},temperature:unitsOf(['temperature'],['K']),
- voltage:unitsOf(['electric_potential','bias_step'],['V','mV']),length:unitsOf(['element_size'],['um','nm','m']),mobility:unitsOf(['electron_mobility'],['cm^2/(V s)','m^2/(V s)']),
+ voltage:unitsOf(['electrode_potential','bias_step','gate_work_function_from_midgap'],['V','mV']),length:unitsOf(['element_size'],['um','nm','m']),mobility:unitsOf(['electron_mobility'],['cm^2/(V s)','m^2/(V s)']),
  lifetime:unitsOf(['electron_lifetime'],['s','us','ns']),auger:unitsOf(['electron_auger_coefficient'],['cm^6/s','m^6/s'])});
 const QNUM=/^\s*([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)\s*(\S.*)?$/;
 /** "<number> <unit>" of a kind: {text, si, value, unit}; refused in named words. */
