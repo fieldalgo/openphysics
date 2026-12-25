@@ -124,6 +124,16 @@ def test_a_path_with_halved_increments_is_told_from_two_degrees_on(coarse):
     assert engine.rotation_limit(factors[:2], factors) == engine.STEP_ROTATION > engine.HALVED_STEP_ROTATION
 
 
+def test_a_stopped_path_is_not_told_to_set_what_it_has(coarse):
+    from simcase import mechanics_nonlinear3d
+    solid, words = coarse[0].solid, []
+    for asked in (False, True):
+        doc = SimpleNamespace(data=coarse[0].doc.data, diagnostics=[])
+        mechanics_nonlinear3d._note_finite_steps(doc, solid, None, "physics.solid", solid.load_factor, asked=asked)
+        words.append(doc.diagnostics[0].message)
+    assert "Set load_step_check: true" in words[0] and "does not judge a path that stopped" in words[1] and "Set" not in words[1]
+
+
 def test_a_uniform_state_is_not_told():
     _, found, figures = solve(block(2, top="rollers"))
     assert found == [] and figures is None
