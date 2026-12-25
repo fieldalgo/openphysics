@@ -38,7 +38,11 @@ SLOPES = {"steady_heat": 1.851, "transient_heat": 2.493, "electric": 3.262, "str
 #: cad_order2_two_level.json: 20.3 to 24.0 on public parts, NIST FTC-11 AP242 the largest), above the 20.522 of the
 #: diagonal iteration without PyAMG, which it covers too; a run whose solve factors is covered by memory_mb's
 #: factorization term
-SLOPES_P2 = {"steady_heat_p2": 20.759, "structural_p2": 23.969}
+SLOPES_P2 = {"steady_heat_p2": 20.759, "structural_p2": 23.969,
+             # cad_document_v16.md section 28.5: the steady heat run at order 2, iterated (the line the user chose
+             # on 2026-12-25): 11 runs of 51,296 to 757,690 tetrahedra peaked at 0.85 to 0.89 of it, 6.60 the least
+             # slope that keeps every one at 0.90; a thermo_structural study's own heat keeps steady_heat_p2
+             "heat_run_order2": 6.7}
 #: MB, the base of the order 2 lines and of the factorization's term in a run's estimate: a multi-body chip
 #: package of 1,531 tetrahedra (thermo_structural, factored) peaked at 199.7 MB where BASE_MB's line gives 176.9,
 #: and one of 2,523 at 238.4 MB, 0.97 of the factorization's model; the excess (167.9 MB at the first, its line
@@ -137,11 +141,12 @@ def machine_mb():
     return pages * size / 2 ** 20 if pages > 0 and size > 0 else None
 
 
-def solve_kinds(study, heat=None):
-    """The kinds of solve a run does (keys of ``SLOPES``): ``study`` None for the steady heat run; ``heat``
-    the study a thermo_structural study names (None: its steady heat)."""
+def solve_kinds(study, heat=None, element_order=1):
+    """The kinds of solve a run does (keys of ``SLOPES``): ``study`` None for the steady heat run, at
+    ``element_order`` 2 its kind of cad_document_v16.md section 28 (not ``second_order``: the heat run has no limit
+    of unknowns, section 15.6); ``heat`` the study a thermo_structural study names (None: its steady heat)."""
     if study is None:
-        return ["steady_heat"]
+        return ["heat_run_order2"] if element_order == 2 else ["steady_heat"]
     kind = study["kind"]
     if kind == "transient_heat":
         return ["transient_heat"]
@@ -480,7 +485,10 @@ TIME_BASE_S = 2.2
 TIME_SLOPES = {"steady_heat": 0.298, "transient_heat": 0.370, "electric": 0.281, "structural": 0.379}
 #: cad_document_v16.md section 15.6: the order 2 solves, by the same rule over the order 2 calibration runs (the
 #: heat slope the thermo_structural runs' time less the structural slope's part)
-TIME_SLOPES_P2 = {"steady_heat_p2": 0.665, "structural_p2": 4.925}
+TIME_SLOPES_P2 = {"steady_heat_p2": 0.665, "structural_p2": 4.925,
+                  # section 28.5: the order 1 run's slope (replay, meshing, its solve) plus the order 2 solve's upper
+                  # end without PyAMG, 0.75 s per 1000 tetrahedra (measured 0.07 to 0.72 on 11 runs)
+                  "heat_run_order2": 1.05}
 #: the structure's slope where PyAMG loads and the two-level cycle solves it (simcase[studio] installs PyAMG on most
 #: platforms): the largest over the runs of tests/simcase/data/cad_order2_two_level.json, public parts included, but for
 #: one repeat. The calibration's own runs reach 2.182 and parts over 100,000 tetrahedra 1.9 to 3.8, since their iteration counts differ (50 to 643), so it was
