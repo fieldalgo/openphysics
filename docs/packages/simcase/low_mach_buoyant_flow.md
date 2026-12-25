@@ -123,7 +123,12 @@ varies with temperature. From 300 to 800 K the heat capacity of air rises by abo
 | square cavity, Ra 1e4, temperature ratio 0.005, against `thermal.buoyant2d` on the same mesh | Nu within 1e-4, velocity within 1 % | 6e-6 and 0.24 % |
 | no gravity, 10 mm gap, 400 and 300 K | P = P_fill (T_h − T_c) / (T_fill ln(T_h/T_c)); mass | within 1e-6; within 1e-12 |
 | no gravity, two gaps and a 2 mm pane | wall temperatures of the three resistances in series; the pressure of each gap | within 1e-6 |
+| helium cavity, Ra 1e6, 1523 and 773 K, 7 MPa, Pr 0.71, against another code (Martineau et al. 2009, INL/EXT-09-15333, tables 6 and 7); run once, not in the tests | constant properties: Nu 8.788, P/P_0 0.9620; Sutherland: 8.725, 0.9751 | Nu +0.56 % and +0.82 %, P/P_0 −0.15 % and +0.13 % |
 | vented at a sealed run's pressure | the sealed run's fields | within 1e-9 |
+
+The helium row is a comparison, not a reference. The report does not give its Prandtl number; its Boussinesq values fit 2/3, not 0.71, and at 2/3
+the differences in Nu are 0.17 and 0.43 %. The rest is in the report's low-Mach values, which fall below its Boussinesq ones where the published air
+cavities rise above them.
 
 How far the Boussinesq kind is off, on the third case with larger differences (constant viscosity and conductivity, Ra 1e4; the same mean
 temperature and fill): at a temperature ratio of 0.2 the heat rate differs by 0.04 % and the velocity by up to 9 %; at 0.6 by 0.2 % and up to
