@@ -923,6 +923,12 @@ def test_the_estimate_of_a_coupled_study_on_listed_bodies_repeats_its_solves(nat
     assert once["time_s"] < listed["time_s"] <= plain["time_s"]
     assert listed["coupling"]["time_worst_s"] <= plain["coupling"]["time_worst_s"]
     assert listed["solved_tetrahedra"] < listed["tetrahedra"] == plain["tetrahedra"]
+    # section 21.2: the study solved once plus the loop's solves, the structure's at the listed bodies' own count
+    steps, share = HEATED["time"]["steps"], 1.2 * listed["solved_tetrahedra"] / 1.86
+    solves = listed["coupling"]["iterations"] * steps
+    assert listed["time_s"] == pytest.approx(
+        once["time_s"] + solves * (0.0009 * 1.2 * listed["counted"] + 0.0081 * share) / 1000.0, abs=0.21)
+    assert listed["time_margin"] == plain["time_margin"] == once["time_margin"] == 1.2
 
 
 def test_a_coupled_study_with_air_left_out_checks_the_capacity_on_the_listed_bodies_only(native, built):
