@@ -115,20 +115,8 @@
     ]
    },
    "tests/galerkin/test_lithium_ion_step_estimate_small_errors.py": {
-    "split": true,
-    "why": "the P2 test reads the results of S7, S8 and S10 from the step cases' cache: the four stay together",
-    "together": [
-     [
-      "test_a1_step_case[S7]",
-      "test_a1_step_case[S8]",
-      "test_a1_step_case[S10]",
-      "test_a1_p2_at_most_one_warning_among_three_cases_below_half_the_limit"
-     ]
-    ],
-    "shares": [
-     "cache lithium_ion_step_cases.py:step_case",
-     "cache lithium_ion_cases.py:sphere_roots"
-    ]
+    "split": false,
+    "why": "the P2 test needs S7, S8 and S10 in one process (it reads their results from the step cases' cache), and these are all of the file's tests: it stays whole, about 11.5 minutes single-threaded"
    },
    "tests/galerkin/test_lithium_ion_step_estimate.py": {
     "split": true,
