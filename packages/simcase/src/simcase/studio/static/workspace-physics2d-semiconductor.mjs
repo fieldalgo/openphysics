@@ -11,6 +11,7 @@
 //  - each material's values that the kind reads, and the element size.
 // The unit spellings accepted are the reader's own (each is checked against Document.validate by the tests).
 import {writtenNumber} from './workspace-number.mjs';
+import {inSi,unitsOf} from './workspace-units.mjs';
 
 export const ID='semiconductor2d';
 export const TYPE='semiconductor.steady2d';
@@ -52,8 +53,9 @@ export const kindWords=()=>W.kind;
 
 // the reader's spellings, the first the default; the factor to SI
 export const UNITS=Object.freeze({
- concentration:{'1/cm^3':1e6,'1/m^3':1,'cm^-3':1e6,'m^-3':1},temperature:{K:1},voltage:{V:1,mV:1e-3},length:{um:1e-6,nm:1e-9,m:1},
- mobility:{'cm^2/(V s)':1e-4,'m^2/(V s)':1},lifetime:{s:1,us:1e-6,ns:1e-9},auger:{'cm^6/s':1e-12,'m^6/s':1}});
+ concentration:{...unitsOf(['intrinsic_carrier_concentration'],['1/cm^3','1/m^3']),'cm^-3':1e6,'m^-3':1},temperature:unitsOf(['temperature'],['K']),
+ voltage:unitsOf(['electric_potential','bias_step'],['V','mV']),length:unitsOf(['element_size'],['um','nm','m']),mobility:unitsOf(['electron_mobility'],['cm^2/(V s)','m^2/(V s)']),
+ lifetime:unitsOf(['electron_lifetime'],['s','us','ns']),auger:unitsOf(['electron_auger_coefficient'],['cm^6/s','m^6/s'])});
 const QNUM=/^\s*([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)\s*(\S.*)?$/;
 /** "<number> <unit>" of a kind: {text, si, value, unit}; refused in named words. */
 export function quantity(raw,kind,what,{sign='any'}={}){
@@ -63,9 +65,10 @@ export function quantity(raw,kind,what,{sign='any'}={}){
  const u=(m[2]??'').trim();
  if(!u)fail(`Give ${what} a unit (${Object.keys(units).join(', ')}).`);
  if(!(u in units))fail(`${u} is not a unit of ${what} (${Object.keys(units).join(', ')}).`);
- if(sign==='positive'&&!(v>0))fail(`${what[0].toUpperCase()+what.slice(1)} must be above 0.`);
- if(sign==='nonnegative'&&!(v>=0))fail(`${what[0].toUpperCase()+what.slice(1)} must be 0 or above.`);
- return {text:`${writtenNumber(m[1])} ${u}`,si:v*units[u],value:v,unit:u};
+ const si=u==='degC'?inSi(v,u):v*units[u];
+ if(sign==='positive'&&!(si>0))fail(`${what[0].toUpperCase()+what.slice(1)} must be above 0.`);
+ if(sign==='nonnegative'&&!(si>=0))fail(`${what[0].toUpperCase()+what.slice(1)} must be 0 or above.`);
+ return {text:`${writtenNumber(m[1])} ${u}`,si,value:v,unit:u};
 }
 const sig=(v,n=6)=>Number(Number(v).toPrecision(n));
 /** A concentration in the other unit: "1e16 1/cm^3" → "1e+22 m⁻³" (shown beside the row, never written). */

@@ -21,7 +21,7 @@ const {chromium} = require('playwright');
 const [, , base = 'http://127.0.0.1:8769', folder, out, part = '0', parts = '1'] = process.argv;
 if (!folder || !out) throw new Error('usage: apply_browser.mjs <url> <documents> <report> [part parts]');
 const PAGES = {'data-m3-node': '3D model', 'data-p2d-select': '2D physics', 'data-shell-select': 'plates and shells',
-  'data-mag-select': '2D magnetics', 'data-trace-select': 'particles and rays', 'data-mp-node': 'multiphysics'};
+  'data-mag-select': '2D magnetics', 'data-trace-select': 'particles and rays', 'data-frame-select': '3D frames', 'data-mp-node': 'multiphysics'};
 const NUMBER = /^\s*[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?/i;
 // what adds, removes, turns or asks, and what opens another document
 const LEAVE = /^(add|turn|remove|validate|probe|keep|go)\b/i, OTHER = /data-(p2d|mag|shell)-(type|example|file|session)|data-m3-probe|data-m3-turn/;
@@ -35,6 +35,7 @@ async function start() {
   await page?.close();
   page = await browser.newPage({viewport: {width: 1440, height: 1000}});
   page.on('pageerror', e => errors.push(String(e)));
+  page.on('dialog', d => d.accept());                      // the pages of their own ask before another document replaces edits
   page.on('request', r => {
     if (r.method() !== 'POST') return;
     try { const body = JSON.parse(r.postData()), doc = body.doc ?? body.document; if (doc?.physics) posts.push(doc); } catch { /* not a document */ }
@@ -54,7 +55,7 @@ async function open(doc) {
 const attributes = `x => x.getAttributeNames().filter(n => n.startsWith('data-')).map(n => n + '=' + x.getAttribute(n)).join(' ')`;
 /** The controls of the settings: forms, Apply buttons of their own, and fields that a change commits. */
 const controls = () => page.evaluate(attrs => {
-  const of = eval(attrs), host = document.querySelector('#inspector'), own = x => x.getAttributeNames().some(n => n.startsWith('data-'));
+  const of = eval(attrs), host = document.querySelector('#inspector'), own = x => x.getAttributeNames().some(n => n.startsWith('data-') && n !== 'data-sc-concentration');   // that one shows the other unit as it is typed; its form applies it
   const button = f => f.querySelector('button[type=submit],button:not([type])')?.textContent.trim() ?? '';
   const forms = [...host.querySelectorAll('form')].map((f, i) => ({kind: 'form', i, control: of(f), label: button(f)})).filter(f => f.label);
   const buttons = [...host.querySelectorAll('button')].map((b, i) => ({kind: 'button', i, control: of(b), label: b.textContent.trim(), alone: !b.form && !b.disabled})).filter(b => b.alone && /^apply\b/i.test(b.label));

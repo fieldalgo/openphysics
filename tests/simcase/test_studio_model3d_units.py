@@ -19,7 +19,8 @@ from physmat import units
 from simcase.studio import unit_menus
 
 STATIC = Path(simcase.__file__).parent / "studio" / "static"
-PAGES = ("magnetics2d", "shell", "physics2d-flow", "physics2d-solids", "physics2d-actuation")
+PAGES = ("magnetics2d", "shell", "physics2d-flow", "physics2d-solids", "physics2d-actuation",
+         "physics2d-porous", "physics2d-semiconductor", "physics2d-conjugate")
 MODULES = {p.stem.removeprefix("workspace-"): p.read_text(encoding="utf-8")
            for p in [*sorted(STATIC.glob("workspace-model3d*.mjs")), *(STATIC / f"workspace-{name}.mjs" for name in PAGES)]}
 #: the lists by hand: {(module, the text before it): the quantity whose units it names}
