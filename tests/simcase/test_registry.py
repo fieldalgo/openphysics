@@ -92,6 +92,7 @@ BUILTIN = {
     "cyclic_wheel3d": {"mechanics.cyclic_modes3d"},
     "cyclic_wheel_static3d": {"mechanics.cyclic_elasticity3d"},
     "shell_large_displacement3d": {"mechanics.shell_large_displacement3d"},
+    "mhd_duct_heat2d": {"thermal.mhd_duct2d"},
 }
 
 
@@ -193,6 +194,7 @@ def test_stage_refusals_keep_their_messages():
         "mhd_duct2d": "{stage} is an EM 2D stage; use run(document) for flow.mhd_duct2d",
         "mhd2d": "{stage} is an EM 2D stage; use run(document) for flow.mhd2d",
         "mhd3d": "{stage} is an EM 2D stage; use run(document) for flow.mhd3d",
+        "mhd_duct_heat2d": "{stage} is an EM 2D stage; use run(document) for thermal.mhd_duct2d",
         "thermal.state_space3d": "{stage} is an EM 2D stage; use run(document) for thermal.state_space3d",
         "mechanics.state_space3d": "{stage} is an EM 2D stage; use run(document) for mechanics.state_space3d",
         "moisture3d": "{stage} is an EM 2D stage; use run(document) for the moisture kinds",
@@ -219,7 +221,7 @@ def test_stage_refusals_keep_their_messages():
         "laminate_damage2d", "elastohydrodynamic_contact", "compressible_flow2d", "frame_large_displacement3d",
         "em.transient_electroquasistatic2d", "em.electroquasistatic2d", "em.transient_electroquasistatic3d",
         "em.electroquasistatic3d", "thermal_phase_change3d", "cyclic_wheel3d",
-        "cyclic_wheel_static3d", "shell_large_displacement3d"]
+        "cyclic_wheel_static3d", "shell_large_displacement3d", "mhd_duct_heat2d"]
 
 
 @pytest.mark.parametrize("types, kind", [
@@ -311,7 +313,8 @@ def test_unknown_type_error_lists_every_registered_type():
     # 108 until mechanics.shell_large_displacement3d
     # 109 until mechanics.cyclic_modes3d
     # 110 until mechanics.cyclic_elasticity3d
-    assert len(listed) == 112
+    # 112 until thermal.mhd_duct2d
+    assert len(listed) == 113
     with pytest.raises(DocumentError) as error:
         Document.from_dict(data)
     assert [(d.code, d.path) for d in error.value.diagnostics] == [("E-VALUE-FORM", "physics.em1.type")]

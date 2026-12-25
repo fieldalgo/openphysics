@@ -80,6 +80,7 @@ python -m simcase uncertainty spec.json -o uq             # 불확도와 민감�
 | `flow.mhd_duct2d` | 균일 자기장 속에서 `2d` 구성 요소가 단면인 관로를 따라 흐르는 액체금속의 완전 발달 유동: 압력 기울기나 유량, 얇은·고체·완전 전도 벽, 대칭면; Hartmann 수, 전력, 층의 칸 수 | `mhd_duct_lithium_hunt`, `mhd_duct_thick_walls` | [액체금속 문서](mhd2d.md) |
 | `flow.mhd2d` | 면 안에 있거나 면에 수직인 균일 자기장 속 액체금속의 정상 평면 유동, 관성은 선택: 전극, 얇은 전도 벽, 스팬 방향 전기장 | `mhd_channel_brake2d`, `mhd_pump2d` | [액체금속 문서](mhd2d.md) |
 | `flow.mhd3d` | 균일한 자기장이나 자석의 끝을 지나는 상자 모양 관로 속 액체금속의 3D 정상 유동, 관성은 선택: 압력 강하와 그중 발달 몫과 3D 몫, 얇은 전도 벽, 전극, 절반·사분의 일 모델. Hartmann 수로 격자를 스스로 만듦 | `mhd_magnet_exit3d`, `mhd_magnet_entry3d` | [3D 액체금속 관로](mhd3d.md) |
+| `thermal.mhd_duct2d` | 균일 자기장 속에서 관로를 따라 흐르는 액체금속의 온도: 입구에서 먼 곳, 입구에서부터, 또는 부력이 있는 수직 관로; 벽 열유속, 온도가 하나이거나 지정된 벽, 발열원과 유동 자신의 발열; Nusselt 수, 발달 길이, 임계 가열 | `mhd_duct_heat_side_wall`, `mhd_duct_heat_entry`, `mhd_duct_heat_upward` | [액체금속 관로의 열](mhd_duct_heat2d.md) |
 | `mechanics.elastohydrodynamic_contact` | 볼, 롤러, 기어 접촉의 유막: 두 물체의 반지름, 하중, 표면 속도, 제품 자료의 기름과 온도; 막, 압력, 가장 얇은 막과 거칠기의 비 | `ehl_ball_on_race`, `ehl_roller_on_flat` | [윤활 접촉 문서](elastohydrodynamic_contact.md) |
 | `electric.steady2d` | 정상 전기전도: 균질 직사각형, 또는 형상 블록의 재료 영역 | `electric_rectangle` | [JSON/CLI](electric_joule.md) |
 | `joule.steady2d` | 상수 물성 정상 Joule heating: 균질 직사각형, 또는 재료 영역 | `joule_rectangle` | [JSON/CLI](electric_joule.md) |

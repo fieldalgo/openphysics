@@ -85,6 +85,7 @@
 - [압축성 유동 문서(`flow.compressible2d`)](../packages/simcase/compressible_flow2d.md)
 - [액체금속 문서(`flow.mhd_duct2d`, `flow.mhd2d`)](../packages/simcase/mhd2d.md)
 - [3D 액체금속 관로 문서(`flow.mhd3d`)](../packages/simcase/mhd3d.md)
+- [액체금속 관로의 열 문서(`thermal.mhd_duct2d`)](../packages/simcase/mhd_duct_heat2d.md)
 - [윤활 접촉 문서(`mechanics.elastohydrodynamic_contact`)](../packages/simcase/elastohydrodynamic_contact.md)
 - [2D 정전기 문서(`em.electrostatics2d`)](../packages/simcase/em_electrostatics2d.md)
 - [2D 정자기 문서(`em.magnetostatics2d`)](../packages/simcase/em_magnetostatics2d.md)

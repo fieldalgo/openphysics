@@ -75,7 +75,7 @@ def _slots(kind):
            {"pattern": f"{p}.floating_electrodes", "kind": "structural", "forms": ["LIST"]},
            {"pattern": f"{p}.floating_electrodes[]", "kind": "structural", "forms": ["LIST"]},
            {"pattern": f"{p}.floating_electrodes[][]", "kind": "string"}]
-    if kind == DUCT:
+    if kind != PLANE:
         out += [q("pressure_gradient", "pressure_gradient"), q("volumetric_flow_rate", "volumetric_flow_rate"),
                 *names("velocity_symmetry"), *names("solid_regions")]
     else:
@@ -144,9 +144,9 @@ def _region_materials(h):
     return out
 
 
-def _check_materials(doc, h, kind, p, path):
+def _check_materials(doc, h, kind, p, path, needed=("electrical_conductivity",)):
     from .thermal_regions import region_materials_table_03
-    region_materials_table_03(doc, h, ("electrical_conductivity",), kind, "flow and electric properties")
+    region_materials_table_03(doc, h, needed, kind, "flow and electric properties")
     regions, materials = _region_materials(h), doc.si["materials"]
     solid = list(p.get("solid_regions") or [])
     for i, name in enumerate(solid):
@@ -185,7 +185,7 @@ def _check_materials(doc, h, kind, p, path):
     if kind == PLANE and not p["inertia"] and first[True]:
         _refuse(f"{first[True]}: \"inertia\": false leaves the density out of the flow; remove one of the two",
                 first[True])
-    if kind == DUCT and first[True] and first[False]:
+    if kind != PLANE and first[True] and first[False]:
         _refuse(f"{first[False]}: give mass_density for every liquid region or for none (it is read for the Reynolds "
                 "number and the friction factor)", first[False], "E-PROPERTY-MISSING")
 
@@ -391,7 +391,7 @@ def solver_arguments(doc, mesh, region_materials):
             out[key] = {tag: float(v) for tag, v in p[key].items()}
     if p.get("floating_electrodes"):
         out["floating_electrodes"] = tuple(tuple(group) for group in p["floating_electrodes"])
-    if p["type"] == DUCT:
+    if p["type"] != PLANE:
         for key in ("pressure_gradient", "volumetric_flow_rate"):
             if p.get(key) is not None:
                 out[key] = float(p[key])
@@ -459,15 +459,16 @@ def layer_control(doc, layer, tag, thickness):
             "refinement_distance": f"{max(far-near, near)/CONTROL_SLOPE*1e3:.3g} mm"}
 
 
-def _diagnose(doc, path, caught, engine):
-    """Every warning of the solve as a diagnostic of the document; only notices to developers are passed on."""
+def _diagnose(doc, path, caught, engine, spoils=""):
+    """Every warning of the solve as a diagnostic of the document; only notices to developers are passed on.
+    ``spoils`` is what a coarse layer makes wrong besides the flow."""
     import json
     for w in caught:
         m = w.message
         if isinstance(m, engine.MhdLayerWarning):
             text = str(m).split("; make the cells")[0]
             entry = json.dumps(layer_control(doc, m.layer, m.tag, m.thickness))
-            _note(doc, LAYER_CODES[m.layer], path, f"{text}; add to mesh.controls: {entry}")
+            _note(doc, LAYER_CODES[m.layer], path, f"{text}{spoils}; add to mesh.controls: {entry}")
         elif isinstance(m, getattr(engine, "MhdWallWarning", ())):
             _note(doc, WALL, f"{path}.wall_sheet_conductance.{m.tag}", str(m))
         elif isinstance(m, (DeprecationWarning, PendingDeprecationWarning, FutureWarning, ResourceWarning)):
@@ -599,7 +600,7 @@ class MhdRunResult:
 
     @property
     def is_duct(self) -> bool:
-        return self.physics_type == DUCT
+        return self.physics_type != PLANE
 
     def hartmann_number(self) -> float:
         """The engine's for a duct. For plane flow |B| H sqrt(sigma/mu), H half the extent of the plane along the
@@ -691,7 +692,7 @@ class MhdRunResult:
             out.update(velocity=np.asarray(s.velocity), pressure=np.asarray(s.pressure))
         return out
 
-    def field_specs(self) -> dict:
+    def _flow_specs(self) -> dict:
         p2, components = "p2_nodes_then_edge_midpoints", ["x", "y"]
         a = self.arrays()
         specs = {"node_coordinates": {"quantity": "node_coordinates", "location": "nodes", "components": components},
@@ -707,7 +708,10 @@ class MhdRunResult:
                  "wall_sheet_current_density": {"quantity": "wall_sheet_current_density", "location": "wall_edges"},
                  "velocity": {"quantity": "velocity", "location": p2, "components": components},
                  "pressure": {"quantity": "pressure", "location": "nodes"}}
-        return {name: {**specs[name], "shape": list(a[name].shape)} for name in a}
+        return {name: {**specs[name], "shape": list(a[name].shape)} for name in a if name in specs}
+
+    def field_specs(self) -> dict:
+        return self._flow_specs()
 
     def result_lines(self) -> list:
         s, length = self.solved, self.hartmann_length()
@@ -821,7 +825,7 @@ def summary_text(doc) -> str:
     doc.validate()
     name, p, path = common.entry(doc)
     kind = p["type"]
-    what = ("fully developed flow along a duct with this section" if kind == DUCT else
+    what = ("fully developed flow along a duct with this section" if kind != PLANE else
             f"steady plane flow {'with' if p['inertia'] else 'without'} inertia")
     lines = [f"{doc.si['name']} (openphysics 0.3)", f"  physics {name}: {kind}, liquid metal, {what}, laminar",
              f"  magnetic_flux_density {shown(doc, f'{path}.magnetic_flux_density')} (uniform, not changed by the "
@@ -836,7 +840,7 @@ def summary_text(doc) -> str:
         lines.append("  floating conductors: "+"; ".join("+".join(g) for g in p["floating_electrodes"]))
     if p.get("solid_regions"):
         lines.append("  solid regions: "+", ".join(p["solid_regions"]))
-    if kind == DUCT:
+    if kind != PLANE:
         lines.append("  every other boundary is an insulating wall without slip")
     else:
         prefix = f"{path}.traction."
