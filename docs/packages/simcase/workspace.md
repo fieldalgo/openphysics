@@ -1052,6 +1052,26 @@ would be refused too. When the second-order run is refused for a limit (`CAD_MES
 memory) and the first-order one is not, **Solve at first order** sets the study to first order (one Undo step; a curved
 study loses its curved edges with it). The refusal's words and code stay as they are. Every figure is the route's.
 
+**The order a new structural study starts with ([version 16 section 29](cad_document_v16.md)).** **Add study** writes a
+structural study on a part of version 16 at second order (`element_order` 2, straight edges), since first-order elements bend
+too little; a thermo-structural study, a study of an assembly and an earlier version start at first order as before. Until
+something chooses, the run box says *Second order, if it fits: the first estimate, or the first run, chooses.* (this lives in
+the page only: reloading, opening the document again or restoring it from browser recovery makes the order yours). The first
+**Estimate size**, or the first **Run study**, which then estimates first (*Estimating first…*, with **Stop** in the bar), asks
+at second order and, where that is refused, at first order. Where second order is over a limit (too many elements, too many
+unknowns, too much memory), would take longer than the 900 s at which a run is stopped, or cannot solve the study, and first
+order fits, the study is set to first order by one edit of its own, which **Undo** takes back; the box says which reason it
+was, with its figures, and that first-order results can be much too stiff in bending and their stresses too low (*Set to first
+order: second-order elements would need about 1,562,552 unknowns, more than the 820,000 the solver takes. …*). The first run
+then runs on the edited study. Where both orders are refused, nothing is chosen and the next estimate chooses. **Stop** during
+the first run's estimate starts no run and chooses nothing; an estimate that fails otherwise (the connection, the worker's time)
+chooses nothing and the run starts at second order. After the choice the order is never changed silently: a smaller size later
+is refused at second order as before, with **Solve at first order**, which a second-order run refused on its mesh
+(`CAD_RESULT_LIMIT`, too many unknowns or too much memory) also offers under the run. Changing the study's kind before
+anything is chosen starts it anew: thermo-structural drops the order, structural writes second order again. Two computers can
+choose differently for a new study (the time depends on whether PyAMG is installed); the document then says which, and solves
+alike on both.
+
 **Time warning.** Nothing is refused for its estimated time. When the typical time is over the study
 time limit (900 s), Studio shows a warning under the estimate: it names that time, the limit and, for a
 coupled study, the typical iteration count, and suggests a coarser mesh. For a study without a coupling the time is
