@@ -88,9 +88,9 @@ and plastic_dissipation_per_depth (K,) = ∫ b(d) σ_y (p_n − p_(n−1)) of ea
   damage below 0.5 at its nodes: small strain no longer holds there. Inside the crack band (b(d) → 0) the yield
   radius vanishes and p grows without meaning; that band is not counted.
 - The brittle engine's band checks (`PhaseFieldCrackClosureWarning`, `PhaseFieldBandLockingWarning`) read the
-  elastic strain of the broken band. Where the band has flowed, a piece is also pressed shut when the strain trace,
-  which does not flow, is negative over most of its fully broken area: it warns closing ("has yielded and is pressed
-  shut") and is not compared with split "none". See [the band checks of a yielded band](#the-band-checks-of-a-yielded-band).
+  elastic strain of the broken band. Where the band has flowed, a piece is judged instead by its net opening from the
+  total strain: pressed shut when it is negative (it warns closing, "has yielded and is pressed shut", and is not
+  compared with split "none"), open otherwise. See [the band checks of a yielded band](#the-band-checks-of-a-yielded-band).
 
 ## Validation
 
@@ -149,55 +149,69 @@ Post hoc notes:
 
 ### The band checks of a yielded band
 
-Post hoc (2026-12-24), after an independent check. In a fully broken band b(d) = 0: the yield radius is 0 and the
+Post hoc (2026-12-24), after independent checks. In a fully broken band b(d) = 0: the yield radius is 0 and the
 whole deviator flows into ε_p. The brittle engine's closing, locking and open-crack checks read the elastic strain, so
 the contact a pressed band carries is mostly gone from what they read: the loss share falls from 0.33 (the brittle
-engine) to about 1e-4 and the contact share to 0.0087–0.019, around its limit 0.01, below which the crack counts as
+engine) to about 1e-4 and the contact share to 0.006–0.019, around its limit 0.01, below which the crack counts as
 open and is compared with split "none". On the plate below, an edge crack pressed shut carried 275 and 314 kN/m at
 factors 2 and 4 (the uncracked plate 458 and 490) and was reported open ("the reaction is too large", 39 %); a
-through crack carried 157 and 208 kN/m with no warning at those factors. Reading the total strain instead does not
-cure it: it warns of closing on an edge crack opened and partly unloaded (8 µm × 0.5, 1, 0.2: at 0.2).
+through crack carried 157 and 208 kN/m with no warning at those factors. Reading the total strain in the contact
+check does not cure it: it warns of closing on an edge crack opened and partly unloaded (8 µm × 0.5, 1, 0.2: at 0.2).
+A first rule (the strain trace over the triangles whose three nodes reach d ≥ 0.99) missed a crack held on one node
+row, the usual way to hold one: no triangle there has three broken nodes.
 
-The rule added (`pressed_piece` of the ductile body; the brittle engine never uses it): the fully broken triangles of
-a piece are those whose three nodes reach d ≥ 0.99 (`PIECE_DAMAGE`). When p > 0 over more than half their area
-(`FLOWED_SHARE` 0.5), the piece is also pressed shut when tr ε < 0 over more than half their area (the pressure
-share; `PRESSED_SHARE` 0.5; ε_zz = 0 and ε_p is deviatoric, so this is the elastic trace as well) and its contact
-share is above 1e-3 (`PRESSED_CONTACT`). A pressed piece warns `PhaseFieldCrackClosureWarning` (W-CRACK-CLOSING),
-and the comparison with split "none" is not made for that step. The contact-share rule still applies as before, so
-the rule only adds closing warnings and removes comparisons. The arrays do not change (the checks only warn).
+The rule (`pressed_piece` of the ductile body; the brittle body returns nothing, so the brittle engine never uses
+it). A piece is a connected set of broken triangles (mean nodal d ≥ 0.9, as the brittle checks); a crack held on one
+node row gives the triangles with two nodes on the row. It has flowed when p > 0 over more than half its area
+(`FLOWED_SHARE` 0.5). A flowed piece is judged by its net opening from the total strain, which plastic flow does not
+enter,
 
-The limit check, before the rule was fixed: a 1 × 1 mm plate, 32 × 32 cells, σ_y = 400 MPa, H = 2 GPa,
-Gc = 1e8 N/m (no growth), AT2, l = 0.1 mm, split "volumetric-deviatoric" unless stated; the bottom held, the top moved
-vertically with no sideways motion; damage held at 1 on node rows 16 and 17 (edge: the left half; inner: 0.25 to
-0.75 mm; slanted: the nodes within 0.75 h of a line through the centre). Shares over the steps of each case:
+    S = Σ A (n·ε·n) / Σ A |n·ε·n|
 
-| Case | Top motion × load factors | Pressure share | Contact share | Warnings before → after |
-|---|---|---|---|---|
-| edge crack, pressed | −1 µm × 0.5, 1, 2, 4 | 0.94–0.97 | 0.0087–0.071 | closing at 0.5, "open, too large" (39 %) at 2 and 4 → closing at all four |
-| through crack, pressed | −1 µm × 0.5, 1, 2, 4 | 0.91–0.97 | 0.017–0.13 | closing at 0.5 and 1 → closing at all four |
-| through crack, pressed, 48 × 48 cells | −1 µm × 0.5, 1, 2, 4 | 0.94–0.98 | 0.012–0.060 | closing at 0.5 → closing at all four |
-| edge crack, pressed and slid 2 µm × the factor | −1 µm × 0.5, 1, 2, 4 | 0.88–0.97 | 0.0090–0.040 | closing at 0.5, "open" at 2 and 4 → closing at all four |
-| slanted edge crack (slope 0.3, to x = 0.7 mm), pressed | −1 µm × 0.5, 1, 2, 4 | 0.91–1 | 0.047–0.094 | closing at all four (unchanged) |
-| slanted through crack, slope 0.3; slope 0.6, pressed | −1 µm × 0.5, 1, 2, 4 | 0.88–1; 0.76–0.84 | 0.065–0.12; 0.062–0.080 | closing at all four (unchanged) |
-| inner crack, pressed | −1 µm × 0.5, 1, 2, 4 | 1 | 0.043–0.097 | closing at all four (unchanged) |
-| edge crack, pressed then opened | 1 µm × −2, −4, −2, 0, 2, 4, 8 | 0.94–0.97 pressed; 0 to 0.062 from the third step | 0.0087, 0.0097; then ≤ 1.7e-7 | "open" at −2, −4, −2 → closing at −2, −4; "open" at the third step (−2) |
-| through crack, pressed then opened | 1 µm × −2, −4, −2, 0, 2, 4, 8 | 0.91–0.97 pressed; 0 to 0.125 from the third step | 0.017, 0.020; then ≤ 9.2e-6 | "open" from the third step (29.8 % of a reaction below 1 kN/m) → closing at −2, −4 added |
-| slanted edge crack, pressed then opened | 1 µm × −2, −4, −2, 0, 2, 4 | 0.91 pressed; 0 to 0.23 from the third step | 0.046, 0.047; then ≤ 6.9e-5 | unchanged: closing at −2, −4, "open" at the third step |
-| edge crack, pulled and unloaded | 8 µm × 0.5, 1, 0.8; 8 µm × 0.5, 1, 0.2, 0 | 0 to 0.16 | ≤ 8.3e-5 | none (unchanged) |
-| inner crack, pulled and unloaded | 8 µm × 0.5, 1, 0.2, 0 | 0 to 0.063 | ≤ 3.7e-5 | "open" at 0.2 and 0 (unchanged) |
-| slanted edge crack, slope 0.3; slope 0.6, pulled and unloaded | 8 µm × 0.5, 1, 0.2, 0 | 0 to 0.41; 0 to 0.38 | up to 0.088; up to 0.053 | closing at 0.2 and 0 by the contact-share rule (unchanged) |
-| edge crack, split "none": pressed; pulled and unloaded | −1 µm × 0.5, 1, 2, 4; 8 µm × 0.5, 1, 0.2, 0 | 1; 0 to 0.28 | 37–202; up to 0.067 | closing at all four; closing at 0 (both unchanged) |
+over its triangles with a band normal n (the principal direction of the damage-gradient structure tensor within 2 l,
+as the brittle checks): pressed shut when S < 0, open when S ≥ 0. A pressed piece warns
+`PhaseFieldCrackClosureWarning` (W-CRACK-CLOSING: "has yielded and is pressed shut") and the comparison with split
+"none" is not made; an open one is compared with split "none". The contact share is not read for a flowed piece; a
+piece that has not flowed (the first step, at most half its area yielded) is judged by it as before, and so is a
+piece whose damage does not vary across it (|∇d| l below 0.1 everywhere, `BAND_GRADIENT`; a uniform damage field, as
+in D3's homogeneous bar, has no band normal; across the held bands here |∇d| l reaches 0.9 to 1.7). The arrays do not
+change (the checks only warn). The closing text of this engine does not advise split "spectral", which it refuses.
 
-The pressure share is 0.76 or more on every pressed piece and 0.41 or less on every opened or unloaded one; the
-limit 0.5 lies in that gap. Over all the triangles of a piece (not only the fully broken ones) there is no gap: the
-flanks of a pressed band (one node at d ≈ 0.73) dilate as the band is squeezed out sideways, and the share there
-falls to 0.50 on the pressed through crack while it reaches 0.58 on an unloaded slanted one. The contact share has no
-gap either (0.0087 and up on pressed pieces, up to 0.088 on the unloaded slanted cracks): 1e-3 is a floor only, an
-order below the smallest pressed value. The reactions are unchanged; in the cases the check found, the edge crack
-warns closing at all four factors (275 and 314 kN/m at 2 and 4) and the through crack too (157 and 208 kN/m).
-Tests: `test_a_crack_pressed_shut_in_a_yielded_band_warns_closing` (fails before the rule) and
-`test_a_crack_pulled_open_and_unloaded_in_a_yielded_band_is_silent` (fails with `adopt` doing nothing, a false
-locking warning at 0.8, and with the total strain read, a false closing warning at 0.2), in the default run.
+The limit check, before the rule was fixed: a 1 × 1 mm plate, 32 × 32 cells unless stated, σ_y = 400 MPa unless
+stated, H = 2 GPa, Gc = 1e8 N/m (no growth), AT2, l = 0.1 mm, split "volumetric-deviatoric" unless stated; the
+bottom held, the top moved vertically with no sideways motion; damage held at 1 on node rows 16 and 17 (two rows) or
+on the middle row (one row); edge: the left half; inner: 0.25 to 0.75 mm; slanted: the nodes within 0.75 h of a line
+through the centre. S over the steps of each case; warnings before (the trace rule) → after:
+
+| Case | Top motion × load factors | S | Warnings before → after |
+|---|---|---|---|
+| two rows: edge, through (32 and 48 cells), inner, pressed; edge pressed and slid 2 µm × the factor; edge, split "none" | −1 µm × 0.5, 1, 2, 4 | −1.00 to −0.98 | closing at all four (unchanged) |
+| two rows, slanted edge (slope 0.3); slanted through, slope 0.3; slope 0.6, pressed | −1 µm × 0.5, 1, 2, 4 | −0.94 to −0.89; −0.92 to −0.85; −0.59 to −0.50 | closing at all four (unchanged) |
+| one row, edge and through, 32, 48 and 64 cells, σ_y 400 and 250 MPa, pressed | −1 µm × 0.5, 1, 2, 4, 8 | −1.00 to −0.95 | 48 cells, edge: closing at 0.5, 1 and "open" (36 %) at 2, 4, 8 (400 MPa); closing at 0.5 and "open" at 1 to 8 (250 MPa); through, 250 MPa: "open" (203 %) at 8; 32 cells, edge: "open" (39 %) at 8, and no warning at 4 with 250 MPa → closing at every step, none open; 64 cells: closing at every step (unchanged) |
+| one row, edge, pressed and slid 2 µm × the factor, 32 and 48 cells | −1 µm × 0.5, 1, 2, 4, 8 | −1.00 to −0.97 | "open" at 8 and no warning at 4 (32 cells), "open" at 4 and 8 (48) → closing at every step |
+| pressed then opened: two rows edge, through, slanted; one row through (250 MPa, 32 and 48 cells) | 1 µm × −2, −4, −2, 0, 2, 4(, 8) | pressed −0.99 to −0.89; back at −2: −0.82, −0.82, −0.56, −0.50, −0.06; from 0: +0.62 to +1.00 | at the step back to −2: "open" (8.9 to 29.8 %) → closing; the two-row through crack keeps "open" (29.8 % of a reaction below 1 kN/m) from 0 |
+| two rows, edge pulled and unloaded | 8 µm × 0.5, 1, 0.8; 8 µm × 0.5, 1, 0.2, 0 | +0.84 to +0.99 | none (unchanged) |
+| two rows, inner pulled and unloaded | 8 µm × 0.5, 1, 0.2, 0 | +0.88 to +1.00 | "open" (6.05 %) at 0.2 and 0 (unchanged) |
+| two rows, slanted edge, slope 0.3; slope 0.6, pulled and unloaded | 8 µm × 0.5, 1, 0.2, 0 | +0.70 to +1.00; +0.66 to +0.99 | closing at 0.2 and 0 (by the contact share) → "open" at 0 (10.2 %; 7.7 %) |
+| two rows, edge, split "none", pulled and unloaded | 8 µm × 0.5, 1, 0.2, 0 | +0.68 to +0.99 | closing at 0 (by the contact share) → none |
+| one row, edge pulled and unloaded, 32 and 48 cells, 400 and 250 MPa | 8 µm × 0.5, 1, 0.4, 0.2, 0 | +0.56 to +1.00 | closing at 0.4, 0.2 and 0 (by the contact share 0.017 to 0.055) → "open" at 0.4 (or 0.2) to 0 (5.9 to 18 %) |
+
+S is −0.50 or below on every crack pressed while loaded (−0.85 or below except the slanted through crack of slope
+0.6) and +0.56 or above on every crack opened, unloaded from opening or pushed back into tension: the limit 0 lies in
+the gap from −0.50 to +0.56. A crack pressed and then partly unloaded (back from −4 to −2) reads −0.82 to −0.06: its
+faces are still nearer than at the start, so a sharp crack there would still touch, while the yielded band carries
+almost nothing (16 kN/m against 314 at −4 on the edge crack); it now warns closing. Two variants have no gap: the
+trace tr ε in place of n·ε·n (the band is squeezed out sideways, and the share of the trace over all of a piece is
+0.50 on a pressed crack and 0.58 on an unloaded one), and the total strain in the contact energy (a false closing on
+the unloaded edge crack). The contact-share warnings the rule removes, on cracks pulled and unloaded, all have S of
++0.56 or more: their faces are apart, and the closing they reported came from the residual compression in the
+band's elastic strain. So does D7's notched plate (a crack grown from the notch in tension, AT1, split "none"): S is
++1.00 at every step with a crack, and its contact share (0.004 to 9.7) had warned closing from factor 0.5 on; that
+warning is gone. The reactions are unchanged. Tests, in the default run:
+`test_a_crack_pressed_shut_in_a_yielded_band_warns_closing`, `test_a_crack_held_on_one_node_row_pressed_shut_in_a_yielded_band_warns_closing`
+(each fails before its rule), `test_a_crack_pulled_open_and_unloaded_in_a_yielded_band_is_silent` (fails with `adopt`
+doing nothing: a false locking warning at 0.8 and 0.2) and `test_the_band_checks_read_the_elastic_strain_of_the_plastic_state`
+(fails when the total strain is read in place of the elastic strain).
 
 ## Cost
 
@@ -245,13 +259,12 @@ iterations), not a faster return map.
   constrained.
 - Inside a fully broken band b(d) → 0: the yield radius vanishes and the triangles flow freely; their p is not a
   material quantity (the warning above leaves them out).
-- The band checks in a yielded band: the closing rule of a flowed band (the strain trace over the fully broken
-  triangles, [above](#the-band-checks-of-a-yielded-band)) was measured on held damage bands of 32 × 32 and 48 × 48
-  plates only. It judges only pieces with fully broken triangles (three nodes at d ≥ 0.99): a grown AT2 crack on a
-  mesh of h ≈ l/3 may have none (its nodes beside the crack line sit near 0.7), and is then judged by the contact
-  share alone, which a yielded band keeps low; a crack pressed shut there can go unreported. Slanted cracks pulled
-  and unloaded to small factors warn closing by the contact-share rule (pressure share 0.05 to 0.41); whether they are
-  closed is not decided. The closing warning's advice to use split "spectral" does not apply here (refused).
+- The band checks in a yielded band: the net-opening rule ([above](#the-band-checks-of-a-yielded-band)) was measured
+  on held damage bands of one and two node rows, 32 to 64 cells, and on D7's crack grown in tension; not on a grown
+  crack pressed shut. S is one number per
+  piece: a crack closed over part of its length and open over more reads open, and is compared with split "none".
+  A crack pressed and then partly unloaded warns closing (its faces are still nearer than at the start) although the
+  band carries almost nothing. A piece that has not flowed is judged by the contact share, as in the brittle engine.
 - The plastic state is per triangle (one point); its accuracy is that of constant-strain triangles.
 - A stationary point of E, reached by alternate minimisation, as the brittle engine; the same limits on load
   steps, resolution and iteration counts near a crack's onset apply.
