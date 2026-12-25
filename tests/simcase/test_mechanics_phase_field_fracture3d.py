@@ -214,10 +214,12 @@ def test_s1_the_example_equals_the_engine_called_with_the_tests_own_arguments(sh
 
 
 def test_s1_on_a_coarser_mesh_the_document_equals_the_engine(coarse):
-    """S1 on the 0.1 mm mesh at l = 0.3 mm of S2 (the shipped 0.07 mm mesh is the slow test above): the same SHA-256
-    equality of every array, both steps."""
+    """S1 on the 0.1 mm mesh at l = 0.3 mm of S2 (the shipped 0.07 mm mesh is the slow tests): the same SHA-256
+    equality of every array, both steps, and every tetrahedron the held part crosses broken at every step."""
     held, crossed = equals_the_engine(coarse, 0.3 * MM, (0.5, 1.0))
     assert len(crossed) > 0 and len(held) > 0
+    nodes = np.unique(np.asarray(coarse.mesh.tets)[crossed])
+    assert np.all(coarse.solid.damage_history[:, nodes] == 1.0)
 
 
 @pytest.mark.slow
