@@ -791,6 +791,13 @@ def run_shell(doc, verbose=True):
         _note_thick(doc, p, path, kw)
         _plate_mesh_check.after_solve(doc, mesh, solved, kw, lambda other: (*_solve(other), solver_inputs(other, build_mesh(other))[1]),
                                       MAX_TRIANGLES)
+    elif p["surface"]["type"] == "plane" and _plate_mesh_check.is_bent(mesh, solved):
+        def written_as_plate(other):
+            grid, found = _solve(other)
+            return _plate_mesh_check.as_plate(grid, found, solver_inputs(other, grid)[1])
+
+        _plate_mesh_check.after_solve(doc, *_plate_mesh_check.as_plate(mesh, solved, kw), written_as_plate, MAX_TRIANGLES,
+                                      _plate_mesh_check.MOST_SHELL)
     check = _mesh_check(doc, mesh, solved, kw)
     result = ShellRunResult(doc, mesh, solved, function, kw, {"mesh": t_mesh, "solve": t_solve}, failure, check)
     if kind == SHELL and check is None:

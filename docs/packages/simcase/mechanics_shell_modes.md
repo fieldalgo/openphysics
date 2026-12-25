@@ -34,8 +34,8 @@ shell buckle at a much lower load. Use the factors with the knock-down factors t
 }
 ```
 
-This is `examples/simcase/shell_cylinder_buckling.json`, on a coarse grid that runs in seconds: its
-critical load factor, 8.92, is 5 % below the 9.41 of 16 × 64 cells. The other examples are
+This is `examples/simcase/shell_cylinder_buckling.json`, on a grid that runs in seconds: its
+critical load factor, 9.25, is 1.7 % below the 9.41 of 16 × 64 cells and 3.4 % below that of 32 × 128. The other examples are
 `plate_modes_square.json` (an aluminium plate), `plate_shear_buckling.json` (a carbon plate in shear, which buckles three
 times earlier when the shear is reversed) and `shell_modes_panel.json` (a clamped cross-ply panel).
 
@@ -172,6 +172,6 @@ always `null`, point forces dropped, one-direction diagonals) each fail at least
 - A plate's in-plane force is uniform; a plate whose in-plane force varies can be a `plane` shell with loads on its sides.
 - No holds at single points. `held` on a side also holds it in vibration; it is a list of components, and the values that
   `mechanics.shell3d` can give an edge are refused.
-- Refine until the answer settles: about 11 cells per wave give 1 %, and thin shells come out too stiff on coarse grids
+- Refine until the answer settles: about 11 cells per wave give 1 %, and thin shells come out too stiff on coarse grids. `W-SHELL-MESH` [tells that](mechanics_shell.md#curved-shells-solved-again-where-the-cells-are-long) of a curved shell, by a second solve
   ([mesh advice](../galerkin/plate_shell_modes.md#choosing-the-mesh)).
 - Rectangles only, one section, as for the [static types](mechanics_shell.md#limitations).
