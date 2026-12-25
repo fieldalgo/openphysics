@@ -168,6 +168,13 @@ The warning is about too soft a result only. A block pressed between rough plate
 11 % too stiff at the default without a warning. A uniform state is not reported. `accept` acknowledges the warning, and `simcase run --strict` exits 3 otherwise; the summary's
 `mean_dilatation_softness` holds the figures.
 
+## The bifurcation warning
+
+`W-PLASTIC-BIFURCATION` (at `physics.<name>`): the path has passed a load at which the body can take another shape. The computed one is in equilibrium,
+but a real body, which is never perfect, can buckle, wrinkle or neck near this load. Give it a small load to the side it would bend to and solve again
+([meaning, limits and check](../galerkin/finite_strain_plasticity3d.md#a-path-past-a-bifurcation)). Only the last load factor is judged. The summary's `plastic_bifurcation` is
+`possible`, `not found` or `not checked`; in the last case `plastic_bifurcation_unknown` and the log say why. `accept` acknowledges the warning.
+
 ## Results
 
 `mechanics.finite_strain_plasticity3d-result-v1`, layout `finite-strain-plasticity3d-p2-node-tet-regions-v1`

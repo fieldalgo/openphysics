@@ -22,7 +22,7 @@ dilatation: every point uses F_bar = (J_bar/J)^(1/3) F with J_bar the element's 
 reference volume. The internal force is the gradient of the incremental potential, so the
 tangent is symmetric. See docs/packages/galerkin/finite_strain_plasticity3d.md.
 """
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from types import MappingProxyType
 import warnings
 
@@ -32,22 +32,30 @@ from . import _elasticity3d
 from ._public import ResultSurface, refuse_text
 from .core.checks import refuse_live
 from ._finite_strain_j2 import jacobian_excess, point_update, transposed
+from ._inertia import negative_eigenvalues
 from ._plasticity3d_common import Body, Newton, four_point_geometry, positive_integer
 from ._plasticity3d_common import load_factors as factor_path
 
-__all__ = ["FiniteStrainJ2Plasticity3DResult", "FiniteStrainPlasticityConvergenceError", "SoftMeanDilatationWarning",
-           "discarded_volume_change", "solve_finite_strain_j2_plasticity_3d"]
+__all__ = ["FiniteStrainJ2Plasticity3DResult", "FiniteStrainPlasticityConvergenceError", "PlasticBifurcationWarning",
+           "SoftMeanDilatationWarning", "discarded_volume_change", "solve_finite_strain_j2_plasticity_3d"]
 
 #: consecutive halvings of a load increment before FiniteStrainPlasticityConvergenceError
 STEP_CUT_LIMIT = 8
 #: discarded_volume_change above which the mean dilatation makes a result too soft (measured on cantilevers: 5 % and more)
 SOFT_VOLUME_CHANGE = 0.06
+#: part of the last load increment by which the path goes on for the tangent of the bifurcation check. The tangent of the last step itself is
+#: too soft when the step is large: a bar with two steps showed a bifurcation that eight and 32 steps did not
+FURTHER = 1e-5
 _PART = 4096   # tetrahedra at a time in discarded_volume_change
 _EYE = np.eye(3)
 
 
 class SoftMeanDilatationWarning(UserWarning):
     """The mean dilatation makes the ten-node tetrahedra too soft on this mesh, mostly in bending (``discarded_volume_change``)."""
+
+
+class PlasticBifurcationWarning(RuntimeWarning):
+    """The path has passed a load at which the body can take another shape, such as the tangent-modulus load of a column."""
 
 
 class FiniteStrainPlasticityConvergenceError(RuntimeError):
@@ -93,6 +101,12 @@ class FiniteStrainJ2Plasticity3DResult(ResultSurface):
     converged load factor, halved increments included; residual_history holds one tuple of
     free-residual norms (N) per factor; jacobian_history (K, T) is det F as jacobian, at every factor
     (its last row is jacobian); stopping_correction_history is that of J2Plasticity3DResult.
+
+    bifurcation_modes is the number of independent small motions of the free nodes along which the rates of force and
+    displacement are opposed at the last load factor, when every point that yields goes on yielding: the negative
+    eigenvalues of the tangent stiffness for a further step the same way. With 0 the path has no other shape to go to there. With
+    more it has passed a load at which an imperfect body turns aside, although the computed one stays in equilibrium.
+    None says that this is not known, and bifurcation_unknown says why.
     """
 
     displacement: np.ndarray
@@ -118,6 +132,8 @@ class FiniteStrainJ2Plasticity3DResult(ResultSurface):
     geometry_nodes: np.ndarray
     jacobian_history: np.ndarray
     stopping_correction_history: tuple = ()
+    bifurcation_modes: int | None = None
+    bifurcation_unknown: str = ""
 
     BASIS = "3d"
     UNITS = MappingProxyType({
@@ -128,7 +144,7 @@ class FiniteStrainJ2Plasticity3DResult(ResultSurface):
         "applied_force": "N", "reaction_force": "N", "residual_force": "N", "load_factor": "1",
         "displacement_history": "m", "equivalent_plastic_strain_history": "1", "reaction_force_history": "N",
         "residual_history": "N", "geometry_nodes": "m", "jacobian_history": "1",
-        "stopping_correction_history": "1"})
+        "stopping_correction_history": "1", "bifurcation_modes": "1"})
 
 
 @dataclass(frozen=True)
@@ -310,7 +326,8 @@ class _FiniteBody(Body):
 def solve_finite_strain_j2_plasticity_3d(mesh, *, youngs_modulus, poisson_ratio, yield_stress,
                                          isotropic_hardening_modulus=None, prescribed_displacement, load_factors,
                                          body_force_density=None, traction=None, curved_faces=None,
-                                         mean_dilatation=True, relative_tolerance=1e-10, iteration_limit=25):
+                                         mean_dilatation=True, relative_tolerance=1e-10, iteration_limit=25,
+                                         check_bifurcation=True):
     """Quasistatic finite-strain J2 plasticity along a load-factor path, in metres and SI units.
 
     mesh is a Mesh3D (linear tetrahedra) or a QuadraticMesh3D. E (Pa) and the Poisson ratio give
@@ -334,6 +351,9 @@ def solve_finite_strain_j2_plasticity_3d(mesh, *, youngs_modulus, poisson_ratio,
     spheres as in ``solve_j2_plasticity_3d``. An element that inverts (det F <= 0) is refused
     (ValueError) and its increment halved. Each disconnected part must have its six rigid modes held.
     A SoftMeanDilatationWarning tells that mean_dilatation is too soft on the mesh (``discarded_volume_change``).
+    After the last converged load factor the tangent for a further step the same way is factored once, to tell whether the path has passed a
+    load at which the body can take another shape (bifurcation_modes of the result, PlasticBifurcationWarning); the
+    result is the same. Earlier load factors are not checked. check_bifurcation=False leaves the check out.
     JAX and PyTorch values are refused (TypeError).
     """
     for name, value in (("youngs_modulus", youngs_modulus), ("poisson_ratio", poisson_ratio),
@@ -347,6 +367,8 @@ def solve_finite_strain_j2_plasticity_3d(mesh, *, youngs_modulus, poisson_ratio,
             refuse_live(value, name)
     if not isinstance(mean_dilatation, (bool, np.bool_)):
         raise ValueError("mean_dilatation must be True or False")
+    if not isinstance(check_bifurcation, (bool, np.bool_)):
+        raise ValueError("check_bifurcation must be True or False")
     body = _FiniteBody(mesh, youngs_modulus, poisson_ratio, yield_stress,
                        0.0 if isotropic_hardening_modulus is None else isotropic_hardening_modulus,
                        body_force_density, traction, curved_faces, mean_dilatation)
@@ -376,16 +398,19 @@ def solve_finite_strain_j2_plasticity_3d(mesh, *, youngs_modulus, poisson_ratio,
             if new is None:
                 cuts += 1
                 if cuts > STEP_CUT_LIMIT:
-                    path = None if not factors else _result(body, fixed, u, state, s_done, factors, displacements,
-                                                            plastic, reactions, residuals, jacobians)
+                    path = None if not factors else _judged(
+                        _result(body, fixed, u, state, s_done, factors, displacements, plastic, reactions, residuals,
+                                jacobians), body, newton.free, u, state, displacements, check_bifurcation)
                     stopped = FiniteStrainPlasticityConvergenceError(
                         f"no convergence from load factor {s_done:.6g} towards {target:.6g}",
                         load_factor=s_done, displacement=u.reshape(-1, 3).copy(), residual_history=tuple(history),
                         result=path)
                     try:
                         _warn_soft(body, mesh, displacements, factors)
-                    except SoftMeanDilatationWarning as soft:          # warnings made errors must not hide the result
-                        raise stopped from soft
+                        if path is not None:
+                            _warn_bifurcation(path)
+                    except (SoftMeanDilatationWarning, PlasticBifurcationWarning) as told:   # warnings made errors must not hide the result
+                        raise stopped from told
                     raise stopped
                 continue
             (u, state), s_done, cuts = new, s, 0
@@ -399,7 +424,40 @@ def solve_finite_strain_j2_plasticity_3d(mesh, *, youngs_modulus, poisson_ratio,
             residuals.append(tuple(history))
             jacobians.append(body.jacobians(u))
     _warn_soft(body, mesh, displacements, factors)
-    return _result(body, fixed, u, state, s_done, factors, displacements, plastic, reactions, residuals, jacobians)
+    result = _judged(_result(body, fixed, u, state, s_done, factors, displacements, plastic, reactions, residuals, jacobians),
+                     body, newton.free, u, state, displacements, check_bifurcation)
+    _warn_bifurcation(result)
+    return result
+
+
+def _judged(result, body, free, u, state, displacements, check):
+    modes, unknown = (_bifurcation_modes(body, free, u, state, displacements) if check else
+                      (None, "check_bifurcation is False"))
+    return replace(result, bifurcation_modes=modes, bifurcation_unknown=unknown)
+
+
+def _warn_bifurcation(result):
+    if result.bifurcation_modes:
+        warnings.warn(bifurcation_text(result.bifurcation_modes), PlasticBifurcationWarning, stacklevel=3)
+
+
+def _bifurcation_modes(body, free, u, state, displacements):
+    """(negative eigenvalues of the free tangent for a small further step the same way, ""), or (None, why). The tangent of a step
+    from ``state`` that goes nowhere would be the elastic one, which sees no plastic bifurcation."""
+    before = displacements[-2].ravel() if len(displacements) > 1 else np.zeros(body.size)
+    try:
+        tangent = body.internal(u + FURTHER * (u - before), state, tangent=True)[3]
+    except ValueError:
+        return None, "the step after the last load factor inverts an element"
+    return negative_eigenvalues(tangent[free][:, free].tocsc())
+
+
+def bifurcation_text(count):
+    motions = "1 independent small motion is" if count == 1 else f"{count} independent small motions are"
+    return (f"the path has passed a load at which the body can take another shape: {motions} no longer resisted while the material goes "
+            "on yielding. The computed shape is in equilibrium, but a real body, which is never perfect, can turn aside near this load: "
+            "a column buckles, a sheet wrinkles, a bar necks. Displacements and reactions can then be very different. To see it, give the body a "
+            "small imperfection, such as a load to the side it would bend to, a hundredth of the others, and solve the path again")
 
 
 def _warn_soft(body, mesh, displacements, factors):
