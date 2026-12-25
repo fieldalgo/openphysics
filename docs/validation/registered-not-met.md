@@ -2870,6 +2870,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The engine keeps per-tetrahedron arrays for the whole mesh"
   - **Next action:** "Next action: assemble in blocks of elements without the stored per-element operators, then register S7c again."
   - **Impact:** 3D transport of diluted species with reactions: not established: "the process was killed by the memory limit at 13.3 GB resident"
+- **Item** ([Validation](../packages/galerkin/species_transport3d.md#validation)): Id: R2; Case: The switching source and flux: the warnings; Gate: the same warnings as the 2D engine; Before: none in 3D; 2D: `LoadResolutionWarning`; Measured: none in 3D; 2D still warns: **registered, not met**
+  - **Cause:** "Whether a step lands on the floor at a switch depends on where the steps fall, so the warning is not a property of the data."
+  - **Next action:** "none for the engine; a registration of a warning that does not depend on where the steps fall would be one for both engines."
+  - **Impact:** 3D transport of diluted species with reactions: not established: "none in 3D; 2D still warns"
 - **Item** ([Validation](../packages/galerkin/species_transport3d.md#validation)): Injection: I1, the SUPG mass term dropped; Gate: S3b (ii) and S3c must fail; Outcome: S3b (ii): orders 2.07, 2.04, 2.03, the gate passes: **registered, not met** (not detected). S3c fails with and without it (with it: errors 0.656, 0.101, 0.175, orders 2.70, −0.80). Post hoc check P1 detects it (below)
   - **Cause:** "dropping the SUPG mass changes the spatial discretization, not the time order"
   - **Next action:** "Next action: run P1 in the study whenever SUPG's time terms change"

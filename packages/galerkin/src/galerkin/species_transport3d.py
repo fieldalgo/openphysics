@@ -37,12 +37,14 @@ from scipy.sparse.linalg import LinearOperator, gmres, spilu, splu
 
 from . import _p1_transport as p1
 from . import _species_core as core
+from . import _time_data
 from ._public import ResultSurface
 from .core.quadrature import triangle_symmetric_rule
 from .mesh3d import Mesh3D
 
 __all__ = ["InflowFluxPecletWarning", "SpeciesTransport3DResult", "TransientSpeciesTransport3DResult",
-           "solve_species_transport_3d", "MAX_DIRECT_UNKNOWNS", "INFLOW_FLUX_PECLET_LIMIT", "MAX_ESTIMATED_MEMORY"]
+           "solve_species_transport_3d", "MAX_DIRECT_UNKNOWNS", "INFLOW_FLUX_PECLET_LIMIT", "MAX_ESTIMATED_MEMORY",
+           "MAX_STEP_SHARE", "NEGATIVE_CONCENTRATION_TOLERANCE"]
 
 
 class InflowFluxPecletWarning(core.InflowWithoutInletValueWarning):
@@ -58,6 +60,13 @@ class InflowFluxPecletWarning(core.InflowWithoutInletValueWarning):
 #: term |u.n| c^2, so the ratio is 2 Pe and the face term wins above Pe of about 1. Measured on S3c's case (one species,
 #: D0, fluxes on every face, n = 4 and 8): order 1.98 at Pe 0.5 and 0.25, 1.81 at 2 and 1.0, 1.14 at 4 and 2.
 INFLOW_FLUX_PECLET_LIMIT = 1.0
+#: a solved concentration below -this share of its own species' largest |c| warns (``NegativeConcentrationWarning``),
+#: as in 2D; read when a solve calls
+NEGATIVE_CONCENTRATION_TOLERANCE = 1e-3
+#: the default bound of an adaptive step, as a share of the output interval it lies in, as in 2D (read when a solve
+#: calls): without it a source pulse of 0.4 s at t = 5 in outputs [0, 10] added nothing (independent review,
+#: 2026-12-25)
+MAX_STEP_SHARE = 1.0 / 8.0
 
 #: the largest system (nodes times species) that ``linear_solver="auto"`` solves by sparse LU (registration
 #: amendment 1, item 10: set from the reviewer's measurements, 7e7 nonzeros of the factors and 47 s at 59,000 nodes)
@@ -142,17 +151,22 @@ class SpeciesTransport3DResult(ResultSurface):
 @dataclass(frozen=True, kw_only=True)
 class TransientSpeciesTransport3DResult(ResultSurface):
     """``time (K+1,)`` and ``states`` (index 0 the initial state), the accepted step sizes, the accepted and
-    rejected step counts, and ``balance`` summed over the run's steps."""
+    rejected step counts (``rejected_steps`` includes the ``probe_cut_steps``, the adaptive steps the time-data probe
+    cut), ``time_step_limit (K,)``, the bound of the steps in each output interval (a fixed run without
+    ``time_step_limit``: the interval), and ``balance`` summed over the run's steps, with ``first_instant_inflow``,
+    what the prescribed nodes take up at the first time, as in 2D."""
     time: np.ndarray
     states: tuple
     step_sizes: np.ndarray
     accepted_steps: int
     rejected_steps: int
+    probe_cut_steps: int
+    time_step_limit: np.ndarray
     balance: Mapping
 
     coordinate_system = "cartesian"
     BASIS = "3d"
-    UNITS = MappingProxyType({"time": "s", "step_sizes": "s", "balance": "mol over the run"})
+    UNITS = MappingProxyType({"time": "s", "step_sizes": "s", "time_step_limit": "s", "balance": "mol over the run"})
 
 
 # ---- geometry -------------------------------------------------------------------------------------------------
@@ -995,6 +1009,73 @@ class _Problem:
         largest diffusivity and l the cube root of the volume."""
         return float(np.max(np.abs(self.tensor))) * value * self.length()
 
+    # -- the 2D engine's refinements (core.Refinements), on tetrahedra
+    def time_probe(self, concentration_tolerance=1e-12, fixed=False, origin=0.0):
+        """The time-data probe of a transient run, as the 2D engine's: the callables of time among the data, each
+        reduced to its values at its own points (sources and a velocity callback at the volume rule's points, fluxes
+        at the face rule's points), all rate data. Numbers, arrays, a flow result and the prescribed concentrations
+        (callbacks of the nodes only) do not depend on time and are not probed.
+
+        A source or velocity is judged per mesh region (its points grouped by the region of their tetrahedron; one
+        group without regions), a flux per tag. A source's tolerance is ``concentration_tolerance`` (mol/m^3 over a
+        step), a flux's that divided by the largest ``4 a / (3 V)`` of its faces (a the face's area, V the volume of
+        its tetrahedron: a third of the face to each of its corners, whose lumped share is V / 4); a velocity has
+        none. ``origin``: the time the solver counts its steps from."""
+        data, groups, tolerance = {}, {}, {}
+        points = self.geo.points
+        regions = None if self.mesh.regions is None else np.asarray(self.mesh.regions, dtype=int)
+        for i, v in sorted(self.source.items()):
+            if callable(v):
+                name = f"species_source_density[{self.names[i]!r}]"
+                data[name] = (_time_data.RATE, lambda t, v=v: v(points, t))
+                tolerance[name] = concentration_tolerance
+                if regions is not None:
+                    groups[name] = regions[:, None]
+        for (i, tag), v in self.flux.items():
+            if callable(v):
+                faces, pts, _shape, weights, _normal = self._face_geo(tag)
+                name = f"inward_species_flux[{tag!r}][{self.names[i]!r}]"
+                data[name] = (_time_data.RATE, lambda t, v=v, pts=pts: v(pts, t))
+                area = np.sum(weights, axis=1)
+                volume = self.geo.volume[self.owners(faces)]
+                tolerance[name] = concentration_tolerance / float(np.max(4.0 * area / (3.0 * volume)))
+        if self.velocity.kind == "callback":
+            data["advection_velocity"] = (_time_data.RATE, lambda t: self.velocity.call(points, t))
+            if regions is not None:
+                groups["advection_velocity"] = regions[:, None, None]
+        return _time_data.DataProbe(data, groups=groups, tolerance=tolerance, fixed=fixed, origin=origin)
+
+    def node_shares(self):
+        """Each node's share of the volume, a quarter of each tetrahedron it is a corner of (the first-instant
+        inflow)."""
+        return np.bincount(self.geo.tets.ravel(), np.repeat(self.geo.volume / 4.0, 4), self.N)
+
+    def source_points(self):
+        """The volume rule's points, where the well-mixed start averages a source callback."""
+        return self.geo.points
+
+    def negative_point(self, c, time, i, node):
+        """Where species ``i`` is at its minimum, for ``NegativeConcentrationWarning``: the node's ``position`` (m),
+        the largest cell Peclet number of the tetrahedra at it (``element_peclet``, at ``time``), the smallest
+        ``diffusivity`` there (the mean of the tensor's diagonal) and the ``length`` h, the longest edge there."""
+        at = np.flatnonzero(np.any(self.geo.tets == node, axis=1))
+        pe = self.element_peclet(time)[i][at] if self.velocity.kind != "none" else np.zeros(len(at))
+        nodes = np.asarray(self.mesh.nodes, dtype=float)
+        corners = nodes[self.geo.tets[at]]                                        # (k, 4, 3)
+        pairs = [(0, 1), (0, 2), (0, 3), (1, 2), (1, 3), (2, 3)]
+        edges = np.stack([np.linalg.norm(corners[:, a] - corners[:, b], axis=1) for a, b in pairs], axis=1)
+        diagonal = np.einsum("tii->t", self.tensor[i][at]) / 3.0
+        return {"position": tuple(float(x) for x in nodes[node]), "peclet": float(np.max(pe, initial=0.0)),
+                "diffusivity": float(diagonal.min()), "length": float(edges.max())}
+
+    def given_maximum(self, i, initial):
+        """The largest value given for species ``i``: its prescribed concentrations and, in a transient run, its
+        ``initial`` state (an ``(S N,)`` array); None when nothing is given."""
+        values = [float(np.max(v)) for (j, _tag), (_n, v) in self.dirichlet.items() if j == i and np.size(v)]
+        if initial is not None:
+            values.append(float(np.max(np.asarray(initial).reshape(self.S, self.N)[i])))
+        return max(values) if values else None
+
 
 # ---- results --------------------------------------------------------------------------------------------------
 
@@ -1024,7 +1105,8 @@ def solve_species_transport_3d(mesh, *, species, reactions=(), advection_velocit
                                prescribed_concentration=None, inward_species_flux=None, mass_transfer=None,
                                surface_reactions=None, species_source_density=None, initial_concentration=None,
                                time=None, time_stepping="adaptive", relative_tolerance=None,
-                               concentration_tolerance=None, stabilization="none", linear_solver="auto"):
+                               concentration_tolerance=None, stabilization="none", linear_solver="auto",
+                               time_step_limit=None, breakpoint_times=None):
     """Steady (``time=None``) or transient transport of diluted species with reactions on a ``Mesh3D``; see the
     module.
 
@@ -1040,7 +1122,8 @@ def solve_species_transport_3d(mesh, *, species, reactions=(), advection_velocit
     ``relative_tolerance`` and ``concentration_tolerance`` are those of ``solve_species_transport``.
     ``linear_solver`` is ``"auto"``, ``"direct"`` or ``"gmres"``.
     """
-    core.refuse(time=time, relative_tolerance=relative_tolerance, concentration_tolerance=concentration_tolerance)
+    core.refuse(time=time, relative_tolerance=relative_tolerance, concentration_tolerance=concentration_tolerance,
+                time_step_limit=time_step_limit, breakpoint_times=breakpoint_times)
     problem = _Problem(mesh, list(species), list(reactions), advection_velocity, temperature, prescribed_concentration,
                       inward_species_flux, mass_transfer, surface_reactions, species_source_density, stabilization,
                       time is not None, linear_solver)
@@ -1058,4 +1141,7 @@ def solve_species_transport_3d(mesh, *, species, reactions=(), advection_velocit
     return core.solve(problem, time=time, time_stepping=time_stepping, relative_tolerance=relative_tolerance,
                       concentration_tolerance=concentration_tolerance, initial_concentration=initial_concentration,
                       state=_state, transient_result=TransientSpeciesTransport3DResult,
-                      levels=core.undetermined_levels, stacklevel=2, closure_limit=STEADY_CLOSURE_LIMIT)
+                      levels=core.undetermined_levels, stacklevel=2, closure_limit=STEADY_CLOSURE_LIMIT,
+                      refinements=core.Refinements(time_step_limit=time_step_limit, breakpoint_times=breakpoint_times,
+                                                   max_step_share=MAX_STEP_SHARE,
+                                                   negative_tolerance=NEGATIVE_CONCENTRATION_TOLERANCE))
