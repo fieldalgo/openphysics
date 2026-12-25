@@ -1197,7 +1197,7 @@ impl Features {
         if let Some(s) = surfaces {
             entry["surfaces"] = s;
         }
-        // v16 section 4.11: what the read fixed by itself (the cone apex rows it set onto their apexes)
+        // v16 section 4.11: what the read fixed by itself (cone apex rows, sphere pole vertices)
         if let Some(fix) = &imported.read_fix {
             entry["read_fix"] = fix.clone();
         }
