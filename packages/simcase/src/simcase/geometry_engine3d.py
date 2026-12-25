@@ -2241,12 +2241,21 @@ def _prepare(document, component=None, *, through_meshloom: bool = False):
         error = GeometryError(f"component {comp.name!r}: {about} {ho.estimate:.0f} tetrahedra from the element sizes "
                               f"(T = 6.3 sum(V/s^3), s the element size, smaller in thin layers and gaps{stopped}); "
                               f"the limit is {opts['element_count_limit']} "
-                              "(mesh.element_count_limit)" + _edges_words(comp, ho), path="mesh.element_count_limit", code="E-MESH-ESTIMATE")
+                              "(mesh.element_count_limit)" + _layer_words(data, comp, opts) + _edges_words(comp, ho), path="mesh.element_count_limit", code="E-MESH-ESTIMATE")
         # for callers that show their own words: the number of the message, and whether it is a lower bound
         error.tetrahedra, error.lower_bound = int(f"{ho.estimate:.0f}"), ho.estimate_is_lower_bound
         raise error
     _check_covered_strips(cx, comp, opts["element_count_limit"])
     return cx, comp, ho, info
+
+
+def _layer_words(data: dict, comp: Component, opts: dict) -> str:
+    """What a matched layer adds to a refused count; "" without one."""
+    if not comp.matched_layer:
+        return ""
+    from . import matched_layer
+    words = matched_layer.thin_words(comp, matched_layer.order_of(data), opts["size"])
+    return "." + words if words else ""
 
 
 def _edges_words(comp: Component, ho: _Handoff) -> str:
