@@ -97,3 +97,13 @@ def test_a_plate_and_a_flat_shell_find_the_same_load():
     # the largest moment is carried by the skins, 49 mm apart
     moment = np.abs(solve_laminated_plate(flat, **plate).moment_per_width).max()
     assert one.factor * moment / (0.049 * 1e-3) == pytest.approx(0.855 * (SKIN * CORE * CORE / 2.6) ** (1 / 3), rel=0.03)
+
+
+def test_a_thin_stiff_ply_under_a_soft_one_sets_the_shortest_wave():
+    """A 0.41 mm layer of 100 GPa under 2.16 mm of 0.11 GPa buckles in waves of 4.3 mm, half of the outer ply's four thicknesses."""
+    layers = [IsotropicPly(thickness=t, youngs_modulus=e, poisson_ratio=0.3) for t, e in
+              ((1.93e-3, 34e6), (1.65e-3, 100e9), (7.52e-3, 6.2e9), (0.41e-3, 100e9), (2.16e-3, 110e6))]
+    strain = pushed(layers, 1e6)
+    found = wrinkling(layers, strain, np.array([-2.0 * strain[0] / 6e-3, 0.0, 0.0]))
+    print(found)
+    assert 4.0e-3 < found.wave_length < 4.6e-3
