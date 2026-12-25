@@ -136,15 +136,17 @@ export function estimateText(a,{transient=false}={}){
 /**
  * A second-order study's counts (cad_document_v16.md section 15.6, the server's estimate keys at element_order 2:
  * element_order, quadratic_nodes, unknowns, limits.unknowns), {en, ko}, or null at order 1 or without them.
+ * quadratic_nodes is the number of edge nodes the ten-node mesh adds to the vertices (an estimate from above, as the
+ * record's is the count), not the vertices and edge nodes together.
  */
 function orderText(a){
  if(a?.element_order!==2)return null;
- // section 28.5: a steady heat run at order 2 gives its nodes with the edge nodes and no unknowns limit
+ // section 28.5: a steady heat run at order 2 gives its edge nodes and no unknowns limit
  if(!Number.isFinite(a.unknowns))return Number.isFinite(a.quadratic_nodes)
-  ?{en:`Second-order elements: about ${n(a.quadratic_nodes)} nodes with the edge nodes.`,ko:`2차 요소: 모서리 절점을 더한 절점 약 ${nk(a.quadratic_nodes)}개.`}:null;
+  ?{en:`Second-order elements: about ${n(a.quadratic_nodes)} edge nodes besides the vertices.`,ko:`2차 요소: 꼭짓점 말고 모서리 절점 약 ${nk(a.quadratic_nodes)}개.`}:null;
  const lim=a.limits?.unknowns,nodes=Number.isFinite(a.quadratic_nodes);
- return {en:`Second-order elements: about ${n(a.unknowns)} unknowns${nodes?` on ${n(a.quadratic_nodes)} nodes with the edge nodes`:''}${Number.isFinite(lim)?` (limit ${n(lim)})`:''}.`,
-  ko:`2차 요소: 미지수 약 ${nk(a.unknowns)}개${nodes?`(모서리 절점을 더한 절점 ${nk(a.quadratic_nodes)}개)`:''}${Number.isFinite(lim)?`, 한도 ${nk(lim)}개`:''}.`};
+ return {en:`Second-order elements: about ${n(a.unknowns)} unknowns${nodes?`, with about ${n(a.quadratic_nodes)} edge nodes besides the vertices`:''}${Number.isFinite(lim)?` (limit ${n(lim)})`:''}.`,
+  ko:`2차 요소: 미지수 약 ${nk(a.unknowns)}개${nodes?`(꼭짓점 말고 모서리 절점 약 ${nk(a.quadratic_nodes)}개)`:''}${Number.isFinite(lim)?`, 한도 ${nk(lim)}개`:''}.`};
 }
 /**
  * The meshes of a study on several meshes (cad_document_v15.md section 8, the server's `meshes` after
