@@ -477,6 +477,9 @@ pub fn list_reply(imp: &kernel::StepImport, measures: Vec<Option<kernel::BodyMea
             if judged.out_of_time {
                 solid["judged"] = json!(false);
             }
+            // v16 section 4.10: the import's volume check, before the user imports (none measured for a solid the
+            // listing had no time to judge)
+            solid["volume_check"] = if judged.out_of_time { json!({"checked": false, "reason": "stopped"}) } else { volume_check(&b.body) };
             solid
         })
         .collect();
@@ -1273,7 +1276,6 @@ fn accepted_tests(failing: &[(String, usize)]) -> Option<Vec<Value>> {
 /// on the body as given, before it is measured; `prior`, the full validity of this very body where the caller has
 /// it, answers for the record's and SMLib's checks ([`verdicts`]).
 fn acceptable(body: &kernel::Body, prior: Option<&kernel::Validity>) -> Option<Value> {
-    const CHORD_MM: f64 = 0.01;
     let (record_ok, failure) = verdicts(body, prior);
     let failure = failure?;
     let failing: Vec<(String, usize)> = failure.tests.iter().map(|t| (t.name.clone(), t.times)).collect();
@@ -1281,8 +1283,26 @@ fn acceptable(body: &kernel::Body, prior: Option<&kernel::Validity>) -> Option<V
     if !record_ok {
         return None;
     }
-    let volume = kernel::measure(body).ok()?.volume;
-    let mesh = body.mesh(&kernel::MeshTolerance::chord(CHORD_MM)).ok()?;
+    let (volume, mesh_volume, bound) = volumes(body).ok()?;
+    ((volume - mesh_volume).abs() <= bound).then(|| json!({"tests": tests, "volume_mm3": volume, "mesh_volume_mm3": mesh_volume, "bound_mm3": bound}))
+}
+
+/// The chord of the display mesh the volume checks read (v16 sections 4.9 and 4.10), mm.
+const VOLUME_CHORD_MM: f64 = 0.01;
+
+/// `(V, V_mesh, A c)` of `body`: the kernel's volume, the signed volume of its display mesh at chord
+/// [`VOLUME_CHORD_MM`] (every shell's triangles, a void's negative) and that mesh's area times the chord. Every
+/// triangle lies within the chord of its surface, so a sound solid has |V − V_mesh| ≤ A c whatever its size or unit.
+/// `Err` with the reason when the body has no volume to read ("no_volume") or no mesh ("no_mesh").
+fn volumes(body: &kernel::Body) -> Result<(f64, f64, f64), &'static str> {
+    let volume = kernel::measure(body).map_err(|_| "no_volume")?.volume;
+    if !(volume.is_finite() && volume > 0.) {
+        return Err("no_volume");
+    }
+    let mesh = body.mesh(&kernel::MeshTolerance::chord(VOLUME_CHORD_MM)).map_err(|_| "no_mesh")?;
+    if mesh.triangles.is_empty() {
+        return Err("no_mesh");
+    }
     let (mut mesh_volume, mut area) = (0., 0.);
     for t in &mesh.triangles {
         let [a, b, c] = t.map(|k| mesh.positions[k as usize]);
@@ -1290,8 +1310,25 @@ fn acceptable(body: &kernel::Body, prior: Option<&kernel::Validity>) -> Option<V
         area += (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt() / 2.;
         mesh_volume += (a.x * (b.y * c.z - b.z * c.y) + a.y * (b.z * c.x - b.x * c.z) + a.z * (b.x * c.y - b.y * c.x)) / 6.;
     }
-    let bound = area * CHORD_MM;
-    ((volume - mesh_volume).abs() <= bound).then(|| json!({"tests": tests, "volume_mm3": volume, "mesh_volume_mm3": mesh_volume, "bound_mm3": bound}))
+    Ok((volume, mesh_volume, area * VOLUME_CHORD_MM))
+}
+
+/// v16 section 4.10: the import's volume check of solid `body`. `{"ratio", "exceeds", "volume_mm3", "mesh_volume_mm3",
+/// "bound_mm3"}`, ratio |V − V_mesh| / (A c) ([`volumes`]), where it can be read; `exceeds` when the ratio is above 1
+/// (equal passes, as in section 4.9), the warning, which leaves the body as it is. `{"checked": false, "reason"}` where it cannot: the body is not
+/// closed ("open"), has no volume ("no_volume") or no display mesh ("no_mesh"); the listing adds "stopped" for a solid
+/// it had no time to judge.
+pub fn volume_check(body: &kernel::Body) -> Value {
+    if !matches!(body.open_edge_count(), Ok(0)) {
+        return json!({"checked": false, "reason": "open"});
+    }
+    match volumes(body) {
+        Ok((volume, mesh_volume, bound)) => {
+            let ratio = (volume - mesh_volume).abs() / bound;
+            json!({"ratio": ratio, "exceeds": ratio > 1., "volume_mm3": volume, "mesh_volume_mm3": mesh_volume, "bound_mm3": bound})
+        }
+        Err(reason) => json!({"checked": false, "reason": reason}),
+    }
 }
 
 /// [`kernel::failing_check`]'s answer for the body `v` was asked of, read from `v`'s own SMLib check, so the check is
