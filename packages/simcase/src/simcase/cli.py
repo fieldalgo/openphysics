@@ -323,7 +323,7 @@ def _format_03(args, raw: bytes) -> int:
     from .resolve import resolve_text
     if args.cmd == "fix":
         return _fix(args, raw)
-    result = resolve_text(raw)
+    result = resolve_text(raw, base_directory=Path(args.model).resolve().parent)
     doc = result.document()
     found = list(result.diagnostics)
     if args.cmd == "validate" and doc is not None:

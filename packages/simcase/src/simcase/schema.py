@@ -108,6 +108,9 @@ class Document:
     _resolution: object = field(default=None, init=False, repr=False, compare=False)
     #: format 0.3: the canonical JSON of ``data`` when it was read; a changed tree is read again
     _read_json: str | None = field(default=None, init=False, repr=False, compare=False)
+    #: the folder that ``geometry.mesh_file.path`` is relative to, and the file once read (``simcase.mesh_file.of``)
+    base_directory: object = field(default=None, init=False, repr=False, compare=False)
+    mesh_source: object = field(default=None, init=False, repr=False, compare=False)
     #: ``simcase.run`` has run this document, or the one it is a copy of: its diagnostics may hold notes of that run
     _was_run: bool = field(default=False, init=False, repr=False, compare=False)
     #: the warnings of the run that the kind itself has printed; the command line does not print them again
@@ -118,10 +121,11 @@ class Document:
     # -- construction --------------------------------------------------------
 
     @classmethod
-    def from_dict(cls, d: dict) -> "Document":
+    def from_dict(cls, d: dict, *, base_directory=None) -> "Document":
+        """A document from its tree. ``base_directory``: the folder that ``geometry.mesh_file.path`` is relative to; without it a mesh file is refused."""
         if isinstance(d, dict) and _is_v03(d.get("openphysics")):
             from .resolve import resolve_tree
-            return cls._accepted(resolve_tree(d))
+            return cls._accepted(resolve_tree(d, base_directory=base_directory))
         if not isinstance(d, dict):
             raise DocumentError('document: expected an object')
         raise not_read(d)
@@ -131,7 +135,7 @@ class Document:
         raw = Path(path).read_bytes()
         if declares_v03(raw):
             from .resolve import resolve_text
-            return cls._accepted(resolve_text(raw))
+            return cls._accepted(resolve_text(raw, base_directory=Path(path).resolve().parent))
         return cls.from_dict(_plain_json(Path(path).read_text(encoding="utf-8")))
 
     @classmethod
@@ -160,6 +164,7 @@ class Document:
         doc.geometry_model = result.geometry_model
         doc.geometry_flat = result.geometry_flat
         doc._resolution = result
+        doc.base_directory, doc.mesh_source = result.base_directory, result.mesh_source
         if result.geometry_model is not None:
             doc.geometry_source = copy.deepcopy(result.tree["geometry"])
         doc._read_json = doc.canonical_json()
@@ -172,7 +177,7 @@ class Document:
         otherwise the SI tree follows the new values."""
         from .resolve import resolve_tree
         inputs = self._resolution.coupled_inputs if self._resolution is not None else frozenset()
-        again = resolve_tree(copy.deepcopy(self.data), coupled_inputs=inputs)
+        again = resolve_tree(copy.deepcopy(self.data), coupled_inputs=inputs, base_directory=self.base_directory)
         fresh = again.document()
         if fresh is None:
             raise DocumentError(refusal, diagnostics=list(again.diagnostics))
@@ -182,7 +187,7 @@ class Document:
         self.diagnostics.accepts = dict(fresh.diagnostics.accepts)
         self.si, self.defaults_applied, self._resolution = fresh.si, fresh.defaults_applied, fresh._resolution
         self.geometry_model, self.geometry_flat, self.source_bytes = fresh.geometry_model, fresh.geometry_flat, None
-        self.views = fresh.views
+        self.views, self.mesh_source = fresh.views, fresh.mesh_source
         self._read_json = self.canonical_json()
 
     def _for_run(self) -> "Document":
@@ -195,7 +200,8 @@ class Document:
             return self
         from .resolve import resolve_tree
         again = self.copy()
-        fresh = resolve_tree(copy.deepcopy(self.data), coupled_inputs=self._resolution.coupled_inputs).document()
+        fresh = resolve_tree(copy.deepcopy(self.data), coupled_inputs=self._resolution.coupled_inputs,
+                             base_directory=self.base_directory, mesh_source=self.mesh_source).document()
         again.diagnostics = DiagnosticList(fresh.diagnostics if fresh is not None else ())
         again.validate()
         return again
@@ -329,6 +335,7 @@ class Document:
             other.source_bytes = self.source_bytes
             other.geometry_flat = copy.deepcopy(self.geometry_flat)
             other._resolution = self._resolution
+            other.base_directory, other.mesh_source = self.base_directory, self.mesh_source
             other._read_json = self._read_json
             other._was_run = self._was_run
             other.views = None if self.views is None else {n: v.copy() for n, v in self.views.items()}
@@ -363,6 +370,9 @@ class Document:
     def component(self):
         """The one component of a version 1 geometry block (``geometry_document.Component``), or the ``3d`` one whose layers
         take every other component as a footprint."""
+        if self.geometry_model is None and "mesh_file" in ((self.data or {}).get("geometry") or {}):
+            from .mesh_file import Component
+            return Component()
         from .geometry_document import _pick
         every = self.geometry_model.components
         whole = [c for c in every.values() if c.footprints and {c.name, *c.footprints} == set(every)]

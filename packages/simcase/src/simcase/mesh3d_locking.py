@@ -6,6 +6,9 @@ from __future__ import annotations
 
 import contextlib
 import functools
+from fractions import Fraction
+
+from . import mesh_file
 
 LINEAR, QUADRATIC = "W-P1-LOCKING", "W-P2-THIN-PLATE"
 
@@ -42,6 +45,7 @@ def from_solver(doc, instead=None):
 def report(doc, found, instead=None, note=None) -> None:
     """Append the warning for the first of ``found``, galerkin's ``slender_solids``; nothing when it is empty."""
     from galerkin.slender_solid3d import MIN_ACROSS
+    from physmat import units
     from physmat.units import Diagnostic
 
     from .diagnostics import acknowledge
@@ -49,10 +53,12 @@ def report(doc, found, instead=None, note=None) -> None:
         return
     solid = found[0]
     comp = doc.component
-    unit = 1e-12 * float(comp.pm_per_unit)
+    from_file = mesh_file.is_file(comp)
+    length_unit = mesh_file.of(doc).about["length_unit"] if from_file else comp.length_unit
+    unit = float(Fraction(units.length_to_pm(1, length_unit).picometres, 10 ** 12)) if from_file else 1e-12 * float(comp.pm_per_unit)
 
     def length(value):
-        return f"{value / unit:.4g} {comp.length_unit}"
+        return f"{value / unit:.4g} {length_unit}"
 
     said = (f"the body is {length(solid.thickness)} thick along {'xyz'[solid.axis]} and reaches {length(solid.reach)} from "
             "its supports")
@@ -67,9 +73,10 @@ def report(doc, found, instead=None, note=None) -> None:
         said += (f", on elements of about {length(solid.element_extent)}{others}; ten-node tetrahedra this long are too "
                  "stiff in a thin plate held on its sides: deflections come out 8 to 18 % too small at 1.9 times the advised size "
                  "and 22 to 37 % at 2.7 times")
-    said += f". Use a mesh.element_size of at most {length(solid.advised_extent)}" + (f", or {instead}" if instead else "")
+    size = "Write the file with elements" if from_file else "Use a mesh.element_size"
+    said += f". {size} of at most {length(solid.advised_extent)}" + (f", or {instead}" if instead else "")
     said += ". A body that does not bend is not affected" + (f". {note}" if note else "")
     name = next(iter(doc.si["physics"]))
     reason = ((doc.data.get("physics") or {}).get(name, {}).get("accept") or {}).get(code)
-    diagnostic = Diagnostic(code, "mesh.element_size", said)
+    diagnostic = Diagnostic(code, mesh_file.WHERE if from_file else "mesh.element_size", said)
     doc.diagnostics.append(diagnostic if reason is None else acknowledge(diagnostic, reason))

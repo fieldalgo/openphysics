@@ -94,12 +94,12 @@ the area with what you expect. The run refuses, with the measured values,
 **What cannot be built this way:** curved cut faces, so also blades that lean or curve over the plane between two sectors; twisted
 or tapered blades and any other shape that is not made of upright layers; sectors from a CAD file. Round sides become polygons: a
 `circle` in the footprint is divided by the mesher, but an arc of a `path` cannot end on a cut plane unless it lies along x or y, so
-draw the bore and the rim as polygons. For all other sectors use Python with a mesh of your own.
+draw the bore and the rim as polygons. For all other sectors use a mesh of your own: [from a file, in the document](mesh_file.md#a-sector-of-a-wheel), or from Python.
 
 ### A mesh of your own, from Python
 
 `solve_cyclic_modes_3d` takes any tetrahedral mesh of a sector whose two cut faces have the same nodes and triangles, turned by
-360/N degrees. They may be curved. A mesher has to be told so; Gmsh does it with `setPeriodic`. This sector is twisted by 20 degrees:
+360/N degrees. They may be curved. A document can read the same file: [`geometry.mesh_file`](mesh_file.md#a-sector-of-a-wheel). A mesher has to be told so; Gmsh does it with `setPeriodic`. This sector is twisted by 20 degrees:
 
 ```python
 import math
@@ -142,7 +142,7 @@ print(modes.frequency)                                                          
 |---|---|
 | `materials.<m>.youngs_modulus`, `.poisson_ratio`, `.mass_density` | as in [`mechanics.modes3d`](mechanics_modes3d.md); `.linear_expansion_coefficient` with a temperature rise |
 | `physics.<name>.sector_count` | required: N, 2 to 2000 |
-| `physics.<name>.rotation_axis` | required: `[0, 0, 1]` or `[0, 0, -1]`, the sense of the rotation by the right-hand rule |
+| `physics.<name>.rotation_axis` | required: `[0, 0, 1]` or `[0, 0, -1]`, the sense of the rotation by the right-hand rule; with a [mesh file](mesh_file.md), any direction |
 | `physics.<name>.position` | required: one point on the axis, with units |
 | `physics.<name>.supports` | `{face: "fixed" \| "roller"}`, alike in every sector; absent, the wheel is free. A roller needs a face normal to x, y or z |
 | `physics.<name>.angular_velocity` | one speed, or `{"unit": "rpm", "values": [...]}` with 1 to 100 different speeds, each at least 0; absent, at rest |

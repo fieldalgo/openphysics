@@ -90,11 +90,11 @@ wheel = result.wheel()        # 아홉 조각을 합친 메시와 실수 모드
 
 **이렇게 만들 수 없는 것:** 굽은 절단면, 따라서 두 조각 사이의 평면 너머로 기울거나 휜 날개. 비틀리거나 두께가 변하는 날개처럼 곧게 선 층으로
 되지 않은 모든 형상. CAD 파일의 조각. 둥근 옆면은 다각형이 됩니다. 밑그림의 `circle`은 메시 생성기가 나누지만, `path`의 호는 x축이나 y축을 따르지 않는
-절단 평면에서 끝날 수 없으므로 보어와 림은 다각형으로 그리십시오. 그 밖의 조각은 직접 만든 메시로 Python에서 푸십시오.
+절단 평면에서 끝날 수 없으므로 보어와 림은 다각형으로 그리십시오. 그 밖의 조각은 직접 만든 메시로 푸십시오. [문서에서 파일로](mesh_file.md#바퀴의-한-조각) 읽거나 Python에서 씁니다.
 
 ### 직접 만든 메시를 Python에서
 
-`solve_cyclic_modes_3d`는 두 절단면의 절점과 삼각형이 360/N도 돌렸을 때 똑같은 사면체 메시면 무엇이든 받습니다. 면은 굽어도 됩니다. 메시 생성기에
+`solve_cyclic_modes_3d`는 두 절단면의 절점과 삼각형이 360/N도 돌렸을 때 똑같은 사면체 메시면 무엇이든 받습니다. 면은 굽어도 됩니다. 문서도 같은 파일을 읽습니다: [`geometry.mesh_file`](mesh_file.md#바퀴의-한-조각). 메시 생성기에
 그렇게 하라고 알려야 하며, Gmsh에서는 `setPeriodic`입니다. 다음은 20도 비틀린 조각입니다.
 
 ```python
@@ -139,7 +139,7 @@ print(modes.frequency)                                                          
 |---|---|
 | `materials.<m>.youngs_modulus`, `.poisson_ratio`, `.mass_density` | [`mechanics.modes3d`](mechanics_modes3d.md)와 같음. 온도 상승을 주면 `.linear_expansion_coefficient`도 필요 |
 | `physics.<name>.sector_count` | 필수: 조각 수 N, 2–2000 |
-| `physics.<name>.rotation_axis` | 필수: `[0, 0, 1]` 또는 `[0, 0, -1]`. 오른손 법칙에 따른 회전 방향 |
+| `physics.<name>.rotation_axis` | 필수: `[0, 0, 1]` 또는 `[0, 0, -1]`. 오른손 법칙에 따른 회전 방향. [메시 파일](mesh_file.md)이면 아무 방향 |
 | `physics.<name>.position` | 필수: 축 위의 한 점, 단위 포함 |
 | `physics.<name>.supports` | `{면: "fixed" \| "roller"}`, 모든 조각에 똑같이. 없으면 바퀴는 자유. 롤러에는 x, y, z 중 하나에 수직인 면이 필요 |
 | `physics.<name>.angular_velocity` | 회전수 하나 또는 `{"unit": "rpm", "values": [...]}`로 서로 다른 1–100개, 모두 0 이상. 없으면 멈춘 상태 |

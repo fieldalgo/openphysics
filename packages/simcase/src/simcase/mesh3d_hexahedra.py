@@ -103,7 +103,7 @@ def validate(doc, kind) -> None:
 
 def fits(comp) -> bool:
     """Whether a component's shape can be meshed as a grid."""
-    return not any(_unfit(feature) for feature in comp.features)
+    return not getattr(comp, "from_file", False) and not any(_unfit(feature) for feature in comp.features)
 
 
 def _unfit(feature):

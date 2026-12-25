@@ -793,6 +793,7 @@ such as `1.5-3`. A negatively oriented tetrahedron is reordered; other element t
 `C3D8R`, `CHEXA`, 10-node `CTETRA`, ...), `*INCLUDE`, `*PART`, `*INSTANCE` and Nastran `INCLUDE`
 are refused by name. Names must match `[A-Za-z][A-Za-z0-9_]{0,79}` and differ ignoring case.
 The files are meshes, not analysis decks: no materials, properties, loads or boundary conditions.
+A document can use such a file as its geometry: [`geometry.mesh_file`](mesh_file.md).
 MED and CGNS are not offered: meshio needs h5py for them. Exodus II is below.
 
 ### Exodus II meshes and reading VTU back
