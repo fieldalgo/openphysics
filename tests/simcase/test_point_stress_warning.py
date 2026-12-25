@@ -44,5 +44,18 @@ def test_a_stress_that_is_to_be_the_largest_on_a_finer_grid():
     assert {p: len(said(solve(8, pressure=p, force="-1 N"))) for p in loads} == loads
 
 
+@pytest.mark.parametrize("at, force", [((0.5, 0.5), (1, 0)), ((0.5, 0.0), (0, 1)), ((0.25, 0.5), (0.6, 0.8))])
+def test_a_force_along_the_surface_doubles_the_stress(at, force):
+    data = {"type": "mechanics.shell3d", "surface": {"type": "plane"}, "held": {"left": ["clamped"], "right": ["clamped"]},
+            "youngs_modulus": "70 GPa", "poisson_ratio": 0.3, "thickness": "10 mm",
+            "point_forces": [{"position": [f"{at[0]} m", f"{at[1]} m", "0 m"], "force": [*(f"{f} N" for f in force), "0 N"]}]}
+    results = [run(Document.from_dict({
+        "openphysics": "0.3", "name": "p", "materials": {}, "mesh": {"subdivision_count": [n, n]}, "physics": {"p": data},
+        "geometry": {"length_unit": "m", "depth": None, "domain": {"xmin": 0, "xmax": 1, "ymin": 0, "ymax": 1}}}), verbose=False)
+        for n in (8, 16)]
+    assert all("about doubles it" in said(r)[0] for r in results)
+    assert results[1].von_mises() == pytest.approx(2 * results[0].von_mises(), rel=0.1)
+
+
 def test_nothing_is_said_without_a_force_across_the_surface():
     assert not said(solve(8, pressure="1 kPa", force="0.001 N"))

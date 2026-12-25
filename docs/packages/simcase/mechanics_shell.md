@@ -289,24 +289,29 @@ displacement, a frequency or the lowest load factor differs by more than 5 %. Th
 `gauge_pressure` acts on the middle surface, by convention. The face it is really on is larger outside and smaller inside: 1 ± h/2R times on a cylinder, the square of that on a
 sphere. Above h/R = 0.1 `W-SHELL-THICK` says so for static and buckling documents. A positive pressure is taken to be on the outer face, a negative one on the inner face.
 
-- **Multiply the displacement by the named factor, and divide a buckling load factor by it.**
-- **Do not multiply the stresses.** Shell theory gives them too low in a thick shell, by up to about h/R, which is the unsafe side. Under inner pressure the factor would make them lower still.
+- **Under inner pressure multiply the displacement by the named factor.** Beside other loads the message names it for the pressure instead.
+- **Under outer pressure there is no factor.** The displacement is too small, by up to about 0.8 h/R, by how much depends on the shell: the ratio of the areas mends held cylinders, and makes
+  a long tube (−6.5 to +12 % at h/R 0.4, by Lamé's solution) and a sphere (−16 to +21 %) worse.
+- **A buckling load under outer pressure can be too high** by that ratio, which is the unsafe side.
+- **Do not multiply the stresses.** Shell theory gives them too low in a thick shell, by up to about h/R on a cylinder and 1.4 h/R on a sphere, which is the unsafe side.
+- Nothing is said of a pressure whose load is less than a tenth of the other loads.
 - Above h/R = 0.4 the message says to solve a body, with `mechanics.elasticity3d` or `mechanics.buckling3d`.
 - **How well it does:** on 40 random closed cylinders against 3D elasticity (h/R 0.05 to 0.6, not used to choose the rule) all 21 whose displacement was more than 10 % off were
-  told. Up to h/R = 0.4 the displacement was up to 31 % off, and 11 % at most after the factor. The stresses were up to 0.89 h/R too low.
-- **Registered, not met:** within 10 % after the factor (one was 11 % off); nobody told whose displacement and stress are both within 5 % (1 of 34 was).
-- The sphere's factor and the buckling load's follow from the area and were not measured in 3D.
+  told. Up to h/R = 0.4 the displacement was up to 31 % too large under inner pressure, and within 9 % after the factor; under outer pressure up to 19 % too small. The stresses were up to 0.89 h/R too low.
+- **Registered, not met:** within 10 % after the factor, which was then named for outer pressure too (one of those was 11 % off; that factor was taken out after an independent review); nobody told whose displacement and stress are both within 5 % (1 of 34 was).
+- The sphere was compared with Lamé's solution only, and the buckling load's bound follows from the area; neither was measured in 3D.
 
 ### The stress under a point force
 
 A force at a point has no largest stress: near it the moment grows without limit, and every halving of the cells adds 3 (1 + ν) ln 2 / (2π) × P/h² to the stress on the faces.
 `W-POINT-STRESS` is raised by static plates and shells of one material when the largest von Mises stress is at a point force, or would be there after two halvings, and names that step. With layers
-it is raised when the lowest reserve factor is there. The displacement is not affected. For a stress, spread the force over the area it really acts on, in a 3D document.
+it is raised when the lowest reserve factor is there. A force **along** the surface is worse: the stress grows as 1/r, every halving of the cells about doubles it, and the message says that. The displacement is not affected. For a stress, spread the force over the area it really acts on, in a 3D document.
 
 - **How well it does:** on 48 random plates and shells not used to choose the rule, all 40 whose largest stress still grew by more than 10 % from twice to four times the cells were told, and
   none of the 3 where it changed by less than 2.5 %.
 - **Registered, not met:** the named step within 20 % of the measured one for 80 % of those told. It was 32 of 42: where another place has the largest stress at first, less is added. An
-  earlier rule missed 7 of 45, whose largest stress was elsewhere on the first grid; it was changed after that.
+  earlier rule missed 7 of 45, whose largest stress was elsewhere on the first grid; it was changed after that. For forces along the surface all 38 of 40 new shells whose stress grew were told, and "about doubles" was right (1.6 to 2.2 times)
+  for 27 of 34, one short of the 80 % registered: a part of the force across the surface or a pressure beside it makes it less.
 
 ### A second grid: `results.mesh_check`
 
