@@ -871,10 +871,21 @@ def tetrahedron_shapes(nodes, cells):
     return 6 * math.sqrt(2) * volume / longest ** 3
 
 
+def faces_near(mesh, tet):
+    """The references of the faces of a tetrahedron's body that it touches at a vertex, then of those that an element
+    sharing a vertex with it touches, each group in the mesh's order (section 22.1). A face without a reference is left out."""
+    body = mesh.regions[tet]
+    around = np.unique(mesh.cells[(mesh.regions == body) & np.isin(mesh.cells, mesh.cells[tet]).any(axis=1)])
+    faces = [(cad_mesh._shown(tag), tri) for tag, tri in mesh.exposed.items() if cad_mesh.tag_bodies(tag)[0] == mesh.bodies[body]]
+    own, near = ([f for f, tri in faces if f is not None and np.isin(tri, at).any()] for at in (mesh.cells[tet], around))
+    return list(dict.fromkeys(own + near))
+
+
 def flat_maxima(mesh, von_mises):
     """The record's optional ``flat_maxima`` (section 22) from the mesh and the von Mises stress per tetrahedron that the
     values and the field hold: the bodies whose largest one sits in a near-flat element, each with that element's shape, the
-    number of its near-flat elements and the largest over its others. None when there is no such body."""
+    number of its near-flat elements, the faces near that element and its longest and shortest edge, and the largest over its
+    others. None when there is no such body."""
     shapes = tetrahedron_shapes(mesh.nodes, mesh.cells)
     flat, found = shapes < FLAT_SHAPE, {}
     for i, b in enumerate(mesh.bodies):
@@ -888,7 +899,10 @@ def flat_maxima(mesh, von_mises):
         kept = von_mises[mine[~flat[mine]]]
         if len(kept) and (kept.max() == von_mises[top] or kept.max() > (1 - FLAT_DROP) * von_mises[top]):
             continue
-        found[b] = dict(shape=float(shapes[top]), elements=int(len(out)),
+        corners = np.asarray(mesh.nodes)[mesh.cells[top][:4]]
+        edges = [float(np.linalg.norm(corners[i] - corners[j])) * 1e3 for i in range(4) for j in range(i)]
+        found[b] = dict(shape=float(shapes[top]), elements=int(len(out)), faces=faces_near(mesh, top),
+                        longest_edge_mm=max(edges), shortest_edge_mm=min(edges),
                         **(dict(max_von_mises_without_flat_pa=float(kept.max())) if len(kept) else {}))
     return dict(shape_limit=FLAT_SHAPE, bodies=found) if found else None
 
