@@ -38,6 +38,7 @@ from scipy.sparse import csgraph
 
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
 from .core.checks import contains_live, one_of
+from .core.solve import spd_factor
 from .core.tets import tet_gradients as _tet_gradients
 from .mesh3d import Mesh3D
 from .phase_field_fracture2d import (ACTIVE_SET_BAND, ENERGY_CHECK_ROUNDING, ENERGY_INCREASE, KKT_TOLERANCE,
@@ -543,7 +544,7 @@ class _Linear:
         k = full[self.free][:, self.free].tocsc()
         if self.mode == "direct":
             try:
-                return spla.splu(k, permc_spec="MMD_AT_PLUS_A").solve(rhs)
+                return spd_factor(spla.splu, k).solve(rhs)
             except RuntimeError as exc:      # SuperLU: an exactly singular factor
                 raise _Failure(f"the displacement matrix is singular ({exc}): with residual_stiffness "
                                f"{self.k:g} a fully broken band carries no stiffness; use a residual_stiffness "
