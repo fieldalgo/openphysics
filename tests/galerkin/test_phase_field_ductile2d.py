@@ -366,6 +366,22 @@ def test_d7_energy_and_irreversibility_on_a_notched_plate():
     assert (r.accumulated_plastic_strain_history[-1] > 0).sum() > 10
 
 
+@pytest.mark.slow
+def test_the_open_crack_energy_measure_of_a_yielding_plate_is_not_negative():
+    """Amendment 4b on the brittle-ductile engine: the notched plate with split "volumetric-deviatoric" pulled open
+    over six steps while it yields (largest p 3.6e-3 to 4.1e-2). Every step is compared with split "none" from the
+    same accepted plastic state (contact share at most 0.0055), its numerator the condensed elastic and plastic
+    energy less the work of the loads: D >= -1e-9 at each (measured 0 to 0.013)."""
+    import galerkin.phase_field_fracture2d as brittle
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", PhaseFieldLargePlasticStrainWarning)
+        _mesh, r = _notched_run(split="volumetric-deviatoric", load_factors=list(np.linspace(0, 1, 13)[1:7]))
+    assert r.accumulated_plastic_strain.max() > 0
+    checks = list(brittle._OPEN_CRACK_CHECKS)
+    assert len(checks) == 6 and all(c["contact"] < 0.01 for c in checks), checks
+    assert all(c["energy_difference"] is not None and c["energy_difference"] >= -1e-9 for c in checks), checks
+
+
 # ------------------------------------------------------------------------------------------------ D8
 def _inject(monkeypatch, kind):
     m = ductile_module

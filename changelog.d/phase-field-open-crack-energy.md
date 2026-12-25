@@ -1,0 +1,9 @@
+# Changed
+
+## English
+
+- `galerkin`, `simcase`: **The phase-field open-crack check measures energy, not the node reactions (amendment 4b).** Where no crack is closed, the 2D, brittle-ductile and 3D engines compare a run of split "volumetric-deviatoric" or "spectral" with one more solve of split "none" at the same damage by D = (Π_s − Π_n) / max(E_s, E_n), Π the strain energy (with plasticity the condensed elastic and plastic energy) less the work of the given loads; `W-BAND-LOCKING` comes above 5 % as before. The through crack pulled open no longer false-alarms (D = 5.5e-5 against 13.2 % by the reaction norm), and spectral still warns on a 3D edge crack pulled open (9.2 %) and on a through crack turned open (99.6 %). Registered, not met: true warnings of amendment 4 fall below 5 % on the planar sheared edge crack (4.2 %), the inner cracks pulled (3.0 to 4.9 %), the 2 × 1 mm plate (1.7 %) and the 3D test slab (4.3 %); near 5 % the energy can differ from a force comparison. [Planar phase-field fracture](docs/packages/galerkin/phase_field_fracture2d.md), [3D phase-field fracture](docs/packages/galerkin/phase_field_fracture3d.md).
+
+## 한국어
+
+- `galerkin`, `simcase`: **상장 열린 균열 검사가 절점 반력 대신 에너지를 잽니다(수정 4b).** 닫힌 균열이 없는 곳에서 2D, 취성–연성, 3D 엔진은 분할 "volumetric-deviatoric"이나 "spectral"의 실행을 같은 손상의 분할 "none" 풀이 하나와 D = (Π_s − Π_n) / max(E_s, E_n)으로 비교합니다. Π는 변형 에너지(소성이 있으면 응축된 탄성·소성 에너지)에서 주어진 하중의 일을 뺀 것이며, `W-BAND-LOCKING`은 전처럼 5 %를 넘으면 나옵니다. 당겨 연 관통 균열은 더는 거짓 경보를 내지 않고(반력 노름 13.2 %에 대해 D = 5.5e-5), spectral은 당겨 연 3D 가장자리 균열(9.2 %)과 돌려 연 관통 균열(99.6 %)에서 여전히 경고합니다. 등록했으나 충족하지 못함: 수정 4의 참 경고가 평면의 전단한 가장자리 균열(4.2 %), 당긴 안쪽 균열(3.0–4.9 %), 2 × 1 mm 판(1.7 %), 3D 시험 판(4.3 %)에서 5 % 아래로 내려갑니다. 5 % 근처에서 에너지는 힘 비교와 다를 수 있습니다. [평면 상장 파괴](packages/galerkin/phase_field_fracture2d.md), [3D 상장 파괴](packages/galerkin/phase_field_fracture3d.md).

@@ -172,20 +172,48 @@ node (h_e the longest edge).
   Split `"spectral"` locks this way under sliding, and `"volumetric-deviatoric"` across an open band. The reaction
   there is too large, and no split of this engine releases a sliding crack.
 
-  The same warning also measures the reaction itself where no crack is closed (every piece's contact energy below
-  1 % of the energy near it). An open crack's faces carry nothing, so one more displacement solve with the step's
-  damage and split `"none"` is the reference. The warning comes when the reaction (the norm over the prescribed
-  degrees of freedom; under a traction, the work of the traction) differs from it by more than `SPLIT_STIFFNESS`
-  (5 %). Spectral is too stiff this way on open cracks that are oblique or sheared, with a locking energy below 1 %:
-  - an edge crack of half the width, sheared and opened 1:1: 11 % (2:1: 22 %);
-  - an oblique edge crack pushed open: 20 %;
-  - an oblique through crack pulled: 42 %;
-  - inner cracks at 0 to 60°: 6 to 11 %;
-  - a 30° inner crack pulled by a traction: 6 %.
+  The same warning also compares the run with split `"none"` where no crack is closed (every piece's contact energy
+  below 1 % of the energy near it). An open crack's faces carry nothing, so one more displacement solve with the
+  step's damage and split `"none"` is the reference. Since amendment 4b the check measures the energy difference at
+  the given loads, not a force: D = (Π_s − Π_n) / max(E_s, E_n), where Π is the strain energy less the work of the
+  given loads (a traction; prescribed displacements are held and do no work), E is the strain energy, s is the run's
+  split and n the `"none"` solve. With plasticity (`galerkin.phase_field_ductile2d`, which shares this check) Π
+  takes the condensed elastic and plastic energy of both solves, from the same accepted plastic state, and E the
+  elastic energy alone. The warning comes when D exceeds `SPLIT_STIFFNESS` (5 %). The comparison is silent when
+  max(E_s, E_n) is at most `CLOSURE_FLOOR` (1e-8) of the largest E_n of the path so far. Every case measured below
+  has D ≥ 0 (the tests assert D ≥ −1e-9). The extra solve is one linear solve per load step.
 
-  All of these warn. Spectral is silent on a straight edge crack in pure opening (2.2 %), a beam with the crack on its
-  pulled side (0.6 %) and an inclined crack under biaxial pull (0.2 %). Volumetric-deviatoric stays within 1 % of
-  "none" on all of them. The extra solve is one linear solve per load step.
+  Near 5 % the energy can differ from a force comparison: on an edge crack turned about the crack plane, l =
+  0.036 mm, an independent check measured 5.8 % by force and 4.2 % by energy. Amendment 4b replaced the force
+  measure of amendment 4, the norm of the node reactions over the prescribed degrees of freedom (under a traction,
+  the work of the traction). Its cases (the reference forces in the table further below), re-run with the energy
+  measure (spectral; volumetric-deviatoric stays below 0.4 % in every case, silent, as before):
+
+  | Case | force norm (amendment 4) | D (amendment 4b) | verdict |
+  |---|---|---|---|
+  | D1 = D4, edge crack of half the width, sheared and opened 1:1 | 11.4 %, warns | 4.2 %, silent | **registered, not met**: a true warning lost |
+  | D2, 45° inner crack pulled | 15.4 %, warns | 7.1 %, warns | kept |
+  | D3, the edge crack sheared and opened 2:1 | 21.6 %, warns | 10.5 %, warns | kept |
+  | D5, oblique edge crack pushed open | 19.7 %, warns | 11.3 %, warns | kept |
+  | D6, oblique through crack pulled | 41.9 %, warns | 26.9 %, warns | kept |
+  | D7, inner crack at 0, 15, 30, 45, 60° pulled | 5.6, 7.0, 9.3, 10.7, 9.4 %, all warn | 3.0, 3.8, 4.8, 4.9, 4.0 %, all silent | **registered, not met**: five true warnings lost |
+  | D8, beam with the crack on its pulled side | 0.6 %, silent | 0.7 %, silent | kept |
+  | H1, 2 × 1 mm plate, edge crack 0.6 mm, sheared and opened 1:1 | 7.4 %, warns | 1.7 %, silent | **registered, not met**: a true warning lost |
+  | H2, 30° inner crack pulled by a traction | 6.4 %, warns | 6.4 %, warns | kept |
+  | H3, the simcase example with spectral (k = 1e-4) | warned at load factor 1.6 | the run stops at its first load factor on this code and on its base (the displacement solve does not converge with the broken band) | not decidable |
+  | H4, half-open rocking crack | 12.5 %, warns (a false alarm) | 6.6 %, warns | the false alarm stays |
+  | H5, edge crack in pure opening | 2.2 %, silent | 0.7 %, silent | kept |
+  | H6, irregular through crack opened 0.5 µm and slid 1 µm | 5080 %, warns | 97 %, warns | kept |
+  | H7, 20° inner crack under biaxial pull | 0.2 %, silent | 0.2 %, silent | kept |
+
+  With volumetric-deviatoric the H3 example stays silent (D at most 4.5e-4 over its seven steps). So spectral now
+  warns on the oblique and through cracks and the sheared 2:1 edge crack, and is silent on the sheared 1:1 edge
+  crack and the inner cracks pulled, where its reaction is 3 to 20 % above `"none"` (the table below). The energy
+  weighs the whole body, so a stiffness confined to the crack's neighbourhood counts less in it than in the
+  reaction at the boundary that pulls it. On a 1 mm block with an edge crack to half the width (l = 0.1 mm), its top
+  and bottom turned and opened so that the top force of spectral equals `"none"`'s within 1e-3 (mean opening 0.14
+  of the turn's half-range), D is 2.0 % (the moment differs by 1.8 %): the energy also sees a stiffness the force
+  does not.
 - Measured on 1 mm plates (l = 0.05 mm, h = l/4). Each value is the force on the loaded part over the intact
   plate's, or over split `"none"`'s for an open crack:
 
@@ -199,7 +227,7 @@ node (h_e the longest edge).
   | crack parallel to the pull | 0.87, closing | 0.87, closing | 0.88 |
 
   With split "none", the "closing" in the parallel crack is the band interpenetrating sideways. Spectral differs from
-  "none" by 1.4 % there.
+  "none" by 1.4 % there (the force norm of amendment 4).
 
   Not caught:
   - Spectral is 11 to 19 % low on a pressed half-width crack, a pressed and sheared crack and a pressed oblique crack.
@@ -210,8 +238,8 @@ node (h_e the longest edge).
     here, since `contact2d` does not take self-contact.
   - Volumetric-deviatoric carries a small pressing force (−46 against 23 N/m) across an opened and slid crack without
     a warning.
-  - Wrongly flagged: spectral warns 12.5 % on a half-open rocking crack, where it is within 3 % of a frictionless
-    contact solution. The closed part's contact energy is below 1 % there, so "none" is taken as the reference.
+  - Wrongly flagged: spectral warns on a half-open rocking crack (D = 6.6 %; 12.5 % by the force norm of
+    amendment 4), where it is within 3 % of a frictionless contact solution. The closed part's contact energy is below 1 % there, so "none" is taken as the reference.
   - Wrongly flagged: on irregular meshes, open and sliding cracks are called "pressed shut", because single kinked
     triangles there are in compression:
     - volumetric-deviatoric, opened 1 µm and slid 2.5 or 3 µm. The locking warning comes as well, and is the right

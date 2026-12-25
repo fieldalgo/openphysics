@@ -167,7 +167,9 @@ no error estimate of its own on open oblique or sheared cracks, where it is 5 to
 `W-BAND-LOCKING`, at the same path, comes in two cases:
 - the broken band carries a traction a frictionless crack cannot (shear, or a traction across an open band; split
   `"spectral"` under sliding);
-- no crack is closed, and the reaction differs by more than 5 % from split `"none"` with the same damage.
+- no crack is closed, and the energy at the given loads differs by more than 5 % from split `"none"` with the
+  same damage (D = (Π_s − Π_n) / max(E_s, E_n), Π the strain energy less the work of the loads; near 5 % this can
+  differ from a force comparison, see the [engine page](../galerkin/phase_field_fracture2d.md#inputs-and-refusals)).
 
 The reaction is then too large, and no split of the engine models that contact.
 

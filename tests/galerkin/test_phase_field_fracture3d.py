@@ -753,19 +753,106 @@ def test_b4_an_open_edge_crack_with_the_spectral_split_warns_that_it_is_too_stif
 @pytest.mark.slow
 def test_a_crack_broken_through_and_unloaded_does_not_warn_of_closure():
     """A block broken through, pulled 100 nm and unloaded: no split warns of closure (the unloaded step has no energy
-    to judge, CLOSURE_FLOOR). B4 makes spectral warn at the pulled step, a false alarm (registered, not met): its top
-    reaction is within 0.04 % of split "none" with the same damage, both 1.3e-5 of the intact block's, and the norm
-    over the prescribed dofs differs by 37 % in their lateral components."""
+    to judge, CLOSURE_FLOOR) and none warns that the band locks. Under the node-reaction norm spectral warned at the
+    pulled step, a false alarm; the energy measure of amendment 4b gives D = 3.5e-4 there (N1)."""
     mesh, _, through, base = _pressed_block()
     pull = {("y0", 0): 0.0, ("y0", 1): 0.0, ("y0", 2): 0.0, ("y1", 0): 0.0, ("y1", 1): 100e-9, ("y1", 2): 0.0}
     for split in SPLITS:
         _, found, locks = _closure_warnings(mesh, [1.0, 0.0], split=split, prescribed_displacement=pull,
                                             prescribed_damage=through, **base)
         assert not found, split
-        if split == "spectral":
-            assert [w.step_indices for w in locks] == [[0]] and "the crack is open" in str(locks[0]), split
-        else:
-            assert not locks, split
+        assert not locks, split
+
+
+def _open_checks():
+    """The open-crack comparisons of the last solve: D >= -1e-9 wherever it was made (the split's energy at a given
+    damage is never below that of split "none" in exact arithmetic)."""
+    checks = list(pf3._OPEN_CRACK_CHECKS)
+    for c in checks:
+        assert c["energy_difference"] is None or c["energy_difference"] >= -1e-9, c
+    return checks
+
+
+@pytest.mark.parametrize("split", ["spectral", "volumetric-deviatoric"])
+def test_n1_a_through_crack_pulled_open_is_silent_with_both_splits(split):
+    """Amendment 4b, N1: the through crack of the block pulled open 100 nm, nothing closed (contact share 0). The
+    energy at the given loads differs from split "none" by D = 3.5e-4 (spectral) and 6.6e-7 (volumetric-deviatoric):
+    both silent (the node-reaction norm made spectral warn, a false alarm)."""
+    mesh, _, through, base = _pressed_block()
+    pull = {("y0", 0): 0.0, ("y0", 1): 0.0, ("y0", 2): 0.0, ("y1", 0): 0.0, ("y1", 1): 100e-9, ("y1", 2): 0.0}
+    _, found, locks = _closure_warnings(mesh, [1.0], split=split, prescribed_displacement=pull,
+                                        prescribed_damage=through, **base)
+    checks = _open_checks()
+    assert not found and not locks, [str(w) for w in locks]
+    assert len(checks) == 1 and checks[0]["contact"] < 0.01 and checks[0]["energy_difference"] < 1e-3, checks
+
+
+def _cracked_box(crack):
+    """N2, N4, N5: a box 1 x 1 x 1 mm on 10 x 10 x 11 cells, AT2, l = 0.36 mm, k = 1e-6, the bottom held. crack:
+    "flat" (node layers 5 and 6 where x <= 0.5 mm), "skew" (layers k and k + 1 with k = 4 + round(2 y / 1 mm), a
+    staircase rising two layers, 0.18 mm, across y: about 10 degrees, where x <= 0.5 mm) or "through" (layers 5
+    and 6, every x)."""
+    from galerkin.mesh3d import box_mesh
+    mm = 1e-3
+    mesh = box_mesh(1 * mm, 1 * mm, 1 * mm, 10, 10, 11)
+    p = mesh.nodes
+    layer = np.rint(p[:, 2] / (mm / 11)).astype(int)
+    k = 4 + np.rint(2 * p[:, 1] / mm).astype(int) if crack == "skew" else np.full(len(p), 5)
+    band = (layer == k) | (layer == k + 1)
+    if crack != "through":
+        band &= p[:, 0] <= 0.5 * mm + 1e-12
+    return mesh, dict(length_scale=0.36 * mm, model="AT2", residual_stiffness=1e-6,
+                      prescribed_damage={int(i): 1.0 for i in np.flatnonzero(band)})
+
+
+@pytest.mark.parametrize("crack", ["flat", pytest.param("skew", marks=pytest.mark.slow)])
+@pytest.mark.parametrize("split,warns", [("spectral", True), ("volumetric-deviatoric", False)])
+def test_n2_an_edge_crack_pulled_open_warns_with_spectral_only(crack, split, warns):
+    """Amendment 4b, N2: the edge crack of the box, the top moved 100 nm along z (every component prescribed).
+    Spectral is stiffer than split "none" by D = 9.2 % (flat) and 9.9 % (skew) and warns; volumetric-deviatoric by
+    1.8e-4 and 1.6e-4, silent."""
+    mesh, base = _cracked_box(crack)
+    pull = {("z0", 0): 0.0, ("z0", 1): 0.0, ("z0", 2): 0.0, ("z1", 0): 0.0, ("z1", 1): 0.0, ("z1", 2): 100e-9}
+    with warnings.catch_warnings():
+        warnings.filterwarnings("ignore", "length_scale .* times the body", UserWarning)
+        _, found, locks = _closure_warnings(mesh, [1.0], split=split, prescribed_displacement=pull, **base)
+    checks = _open_checks()
+    assert not found and len(checks) == 1 and checks[0]["contact"] < 0.01, checks
+    assert (checks[0]["energy_difference"] > 0.05) == warns, checks
+    assert bool(locks) == warns, [str(w) for w in locks]
+    if warns:
+        assert "the crack is open" in str(locks[0]) and "energy at the given loads" in str(locks[0]), str(locks[0])
+
+
+def _turned(mesh, mean, turn):
+    """The top of the box moved along z by 100 nm (mean + turn (2 x / 1 mm - 1)), x and y held: turned about the line
+    x = 0.5 mm of the crack plane."""
+    p = mesh.nodes
+    pd = {("z0", 0): 0.0, ("z0", 1): 0.0, ("z0", 2): 0.0}
+    for i in mesh.boundary["z1"]:
+        pd[(int(i), 0)] = pd[(int(i), 1)] = 0.0
+        pd[(int(i), 2)] = 100e-9 * (mean + turn * (2 * p[i, 0] / 1e-3 - 1))
+    return pd
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("turn,spectral_warns", [(0.5, True), (0.0, False)])
+@pytest.mark.parametrize("split", ["spectral", "volumetric-deviatoric"])
+def test_n4_n5_a_through_crack_open_everywhere_warns_with_spectral_only_when_turned(turn, spectral_warns, split):
+    """Amendment 4b, N4 (turn 0.5: the opening 50 to 150 nm across x) and N5 (turn 0: 100 nm), two steps. No node is
+    in contact at either step (contact share 0). N4: spectral D = 0.996 at both steps, warns (its band also locks);
+    volumetric-deviatoric 2.5e-8, silent. N5: 8.6e-5 and 1.3e-8, both silent."""
+    mesh, base = _cracked_box("through")
+    with warnings.catch_warnings():
+        warnings.filterwarnings("ignore", "length_scale .* times the body", UserWarning)
+        _, found, locks = _closure_warnings(mesh, [0.5, 1.0], split=split,
+                                            prescribed_displacement=_turned(mesh, 1.0, turn), **base)
+    checks = _open_checks()
+    warns = spectral_warns and split == "spectral"
+    assert not found and len(checks) == 2 and all(c["contact"] < 0.01 for c in checks), checks
+    assert all((c["energy_difference"] > 0.05) == warns for c in checks), checks
+    open_crack = [w for w in locks if "the crack is open" in str(w)]
+    assert bool(open_crack) == warns, [str(w) for w in locks]
 
 
 def test_a_sheared_and_slightly_pressed_through_crack_locks_with_spectral():

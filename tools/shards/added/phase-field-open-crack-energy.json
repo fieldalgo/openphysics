@@ -1,0 +1,14 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/galerkin/test_phase_field_fracture3d.py": 168.0,
+   "tests/galerkin/test_phase_field_fracture2d.py": 32.0,
+   "tests/galerkin/test_phase_field_ductile2d.py": 215.0
+  }
+ },
+ "slow_tests": {
+  "other_tests_seconds": {
+   "tests/galerkin/test_phase_field_fracture3d.py": 41.0
+  }
+ }
+}

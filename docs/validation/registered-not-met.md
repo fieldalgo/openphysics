@@ -1975,6 +1975,22 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [phase_field_fracture2d.md](../packages/galerkin/phase_field_fracture2d.md)
 
+- **Item** ([Inputs and refusals](../packages/galerkin/phase_field_fracture2d.md#inputs-and-refusals)): Case: D1 = D4, edge crack of half the width, sheared and opened 1:1; force norm (amendment 4): 11.4 %, warns; D (amendment 4b): 4.2 %, silent; verdict: **registered, not met**: a true warning lost
+  - **Cause:** "a stiffness confined to the crack's neighbourhood counts less in it than in the reaction at the boundary that pulls it"
+  - **Next action:** not documented
+  - **Impact:** Phase-field brittle fracture of planar bodies: not established: "a true warning lost"
+- **Item** ([Inputs and refusals](../packages/galerkin/phase_field_fracture2d.md#inputs-and-refusals)): Case: D7, inner crack at 0, 15, 30, 45, 60° pulled; force norm (amendment 4): 5.6, 7.0, 9.3, 10.7, 9.4 %, all warn; D (amendment 4b): 3.0, 3.8, 4.8, 4.9, 4.0 %, all silent; verdict: **registered, not met**: five true warnings lost
+  - **Cause:** "a stiffness confined to the crack's neighbourhood counts less in it than in the reaction at the boundary that pulls it"
+  - **Next action:** not documented
+  - **Impact:** Phase-field brittle fracture of planar bodies: not established: "five true warnings lost"
+- **Item** ([Inputs and refusals](../packages/galerkin/phase_field_fracture2d.md#inputs-and-refusals)): Case: H1, 2 × 1 mm plate, edge crack 0.6 mm, sheared and opened 1:1; force norm (amendment 4): 7.4 %, warns; D (amendment 4b): 1.7 %, silent; verdict: **registered, not met**: a true warning lost
+  - **Cause:** "a stiffness confined to the crack's neighbourhood counts less in it than in the reaction at the boundary that pulls it"
+  - **Next action:** not documented
+  - **Impact:** Phase-field brittle fracture of planar bodies: not established: "a true warning lost"
+- **Item** ([Inputs and refusals](../packages/galerkin/phase_field_fracture2d.md#inputs-and-refusals)): Case: H3, the simcase example with spectral (k = 1e-4); force norm (amendment 4): warned at load factor 1.6; D (amendment 4b): the run stops at its first load factor on this code and on its base (the displacement solve does not converge with the broken band); verdict: not decidable
+  - **Cause:** "the displacement solve does not converge with the broken band"
+  - **Next action:** not documented
+  - **Impact:** Phase-field brittle fracture of planar bodies: not established: "H3, the simcase example with spectral"
 - **Item** ([Validation](../packages/galerkin/phase_field_fracture2d.md#validation)): G2b; Check: toughness of an opening crack: a bar 8 l × 20 l pulled apart from a d = 1 seed line, c = l/4, l/8, l/16; Criterion: Gc_eff/Gc − 1 in [0.5, 2.5] × c/(c_w l); successive halving ratio in [1.6, 2.4]; Measured: AT2: 0.1375, 0.0678, 0.0627 (ratios 1.10, 1.09, 2.01); AT1: 0.1054, 0.0499, 0.0470 (ratios 1.12, 1.06, 2.01); halving AT2 2.03, **1.08**; AT1 2.11, **1.06**; **registered, not met** for l/8 → l/16 in both models: at c = l/16 two element rows break (ratio 2.0); the first-order rule holds from l/4 to l/8 only
   - **Cause:** "at c = l/16 two element rows break (ratio 2.0); the first-order rule holds from l/4 to l/8 only"
   - **Next action:** not documented
@@ -2026,10 +2042,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** not documented
   - **Next action:** not documented
   - **Impact:** Phase-field brittle fracture of 3D bodies: not established: "spectral on the pressed edge crack also warns locking (0.024 of the energy near the crack) at 0.92 of the intact reaction"
-- **Item** ([Limits](../packages/galerkin/phase_field_fracture3d.md#limits)): Case: the block above, through crack pulled 100 nm; volumetric-deviatoric: 0.09 %; spectral: 13.2 %, warns: a false alarm (registered, not met)
-  - **Cause:** "the norm over the prescribed degrees of freedom differs in their lateral components"
-  - **Next action:** "compare the summed force of each named boundary instead of the force at each node"
-  - **Impact:** Phase-field brittle fracture of 3D bodies: not established: "through crack pulled 100 nm"
+- **Item** ([Limits](../packages/galerkin/phase_field_fracture3d.md#limits)): Case: the test slab (1 × 2 × 0.1 mm, 1,200 tetrahedra, three held node layers, AT2, l = 0.36 mm); volumetric-deviatoric: 6.9e-6, silent; spectral: 4.3 % (13.2 %, warned), silent; verdict: **registered, not met**: a true warning of amendment 4 lost; its test fails
+  - **Cause:** "the stiffness spectral keeps near the crack counts less in it than in the reaction"
+  - **Next action:** not documented
+  - **Impact:** Phase-field brittle fracture of 3D bodies: not established: "a true warning of amendment 4 lost"
 
 ### [piezoelectric.md](../packages/galerkin/piezoelectric.md)
 

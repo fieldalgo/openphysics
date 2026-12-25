@@ -105,13 +105,22 @@ LOCKING_SHARE = 0.01
 NORMAL_REACH = 2.0
 #: the strain energy a piece is measured against: the triangles within this many l of it
 CLOSURE_REACH = 3.0
-#: a step whose strain energy is below this fraction of the run's largest is not judged (a body unloaded)
+#: a step whose strain energy is below this fraction of the run's largest is not judged (a body unloaded); the
+#: open-crack comparison below is also silent when max(E_s, E_n) is at most this fraction of the largest E_n of the
+#: path so far
 CLOSURE_FLOOR = 1e-8
 #: split "volumetric-deviatoric" or "spectral" with no crack closed (every piece's contact share below
-#: CLOSURE_LOSS): a step warns when its response differs by more than this fraction from one more displacement solve
-#: with the same damage and split "none", the reference for an open crack (spectral is 5 to 27 % too stiff on open
-#: oblique or sheared cracks, with a locking share below 1 %)
+#: CLOSURE_LOSS): one more displacement solve with the same damage and split "none" is the reference for an open
+#: crack, and a step warns when D = (Pi_s - Pi_n) / max(E_s, E_n) exceeds this fraction, Pi the strain energy (with
+#: plasticity the condensed elastic and plastic energy) less the work of the given loads (prescribed displacements
+#: are held and do no work), E the strain (elastic) energy, s the run's split and n the "none" solve (amendment
+#: 4b; by force, spectral is 5 to 27 % too stiff on open oblique or sheared cracks, with a locking share below 1 %)
 SPLIT_STIFFNESS = 0.05
+#: the open-crack comparisons of the last solve, for tests and studies (not part of the API): one dict per judged
+#: step, with step, load_factor, contact (the largest contact share), strain_energy (E_s), reference_energy (E_n),
+#: potential (Pi_s), reference_potential (Pi_n), floored (max(E_s, E_n) at or below CLOSURE_FLOOR of the largest
+#: E_n so far) and energy_difference (D, None when floored)
+_OPEN_CRACK_CHECKS = []
 #: a node at or above this damage cuts the body into pieces for the separation check of each piece
 PIECE_DAMAGE = 0.99
 #: active-set sweeps of one damage subproblem
@@ -965,6 +974,28 @@ def _band_shares(body, d, u, state, split):
     return out
 
 
+def open_crack_difference(record, step, s, contact, e_s, e_n, pi_s, pi_n, largest_reference):
+    """D = (Pi_s - Pi_n) / max(E_s, E_n) of the open-crack comparison (amendment 4b): Pi the energy of the
+    displacement solve (the strain energy; with plasticity the condensed elastic and plastic energy, both from the
+    same accepted plastic state) less the work of the given loads, E the strain (elastic) energy alone. None when
+    max(E_s, E_n) is at most CLOSURE_FLOOR of the largest E_n of the path, this step's included. The comparison is
+    appended to `record`."""
+    top = max(e_s, e_n)
+    floored = top <= CLOSURE_FLOOR * max(largest_reference, e_n)
+    gap = None if floored else (pi_s - pi_n) / top
+    record.append(dict(step=int(step), load_factor=float(s), contact=float(contact), strain_energy=float(e_s),
+                       reference_energy=float(e_n), potential=float(pi_s), reference_potential=float(pi_n),
+                       floored=bool(floored), energy_difference=None if gap is None else float(gap)))
+    return gap
+
+
+def open_crack_text(s, split, gap):
+    """The note of an open crack whose split is stiffer than split "none" by D = gap."""
+    return (f"load factor {s:g}: the crack is open, and the energy at the given loads with split {split!r} differs by "
+            f"{100 * gap:.3g} % from split 'none' with the same damage, whose broken band carries nothing: the "
+            "energy at the given loads is too large (a sharp crack is softer still)")
+
+
 def _flush_step_warnings(notes, stacklevel=3):
     """One warning per kind for the steps collected in `notes` ({warning class: [(step, factor, text)]}): the first
     step's text, the others counted; ``warning.step_indices`` and ``warning.load_factors`` list them all."""
@@ -1076,6 +1107,8 @@ def staggered_solve(mesh, *, make_body, caller, stacklevel, youngs_modulus, pois
     notes = {PhaseFieldResolutionWarning: [], PhaseFieldLoadStepWarning: [], PhaseFieldCrackClosureWarning: [],
              PhaseFieldBandLockingWarning: []}
     largest_energy = 0.0
+    largest_reference = 0.0          # the largest E_n of the open-crack comparisons so far
+    _OPEN_CRACK_CHECKS.clear()
     try:
         for step, s in enumerate(factors):
             lower = d.copy()
@@ -1240,23 +1273,14 @@ def staggered_solve(mesh, *, make_body, caller, stacklevel, youngs_modulus, pois
                     except _Failure:
                         u_none = None
                     if u_none is not None:
-                        parts = []
-                        if np.any(values != 0):
-                            r_none = (state_none["force"] - s * load)[fixed]
-                            size = float(np.linalg.norm(r_none))
-                            if size > 0:
-                                parts.append(float(np.linalg.norm(reaction[fixed] - r_none)) / size)
-                        if np.any(load != 0):
-                            size = abs(float(load @ u_none))
-                            if size > 0:
-                                parts.append(abs(float(load @ (u - u_none))) / size)
-                        stiff = max(parts, default=0.0)
-                        if stiff > SPLIT_STIFFNESS:
-                            notes[PhaseFieldBandLockingWarning].append(
-                                (step, float(s), f"load factor {s:g}: the crack is open, and the response with split "
-                                                 f"{split!r} differs by {100 * stiff:.3g} % from split 'none' with the "
-                                                 "same damage, whose broken band carries nothing: the reaction is too "
-                                                 "large (a sharp crack is softer still)"))
+                        e_none = reference.strain_energy(state_none)
+                        gap = open_crack_difference(_OPEN_CRACK_CHECKS, step, s, contact, strain_energy, e_none,
+                                                    state["energy"] - s * float(load @ u),
+                                                    state_none["energy"] - s * float(load @ u_none),
+                                                    largest_reference)
+                        largest_reference = max(largest_reference, e_none)
+                        if gap is not None and gap > SPLIT_STIFFNESS:
+                            notes[PhaseFieldBandLockingWarning].append((step, float(s), open_crack_text(s, split, gap)))
                 if lock >= LOCKING_SHARE:
                     notes[PhaseFieldBandLockingWarning].append(
                         (step, float(s), f"load factor {s:g}: the broken band carries a traction a frictionless crack "
@@ -1346,3 +1370,4 @@ positive_scalar = _positive_scalar
 
 # shared with both
 flush_step_warnings = _flush_step_warnings
+open_crack_checks = _OPEN_CRACK_CHECKS

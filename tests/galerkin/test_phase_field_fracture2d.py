@@ -883,3 +883,40 @@ def test_an_open_sheared_crack_warns_where_spectral_is_too_stiff():
         assert bool(stiff) == warns, (split, stiff)
         if warns:
             assert "split 'none' with the same damage" in stiff[0]
+
+
+def test_n6_the_open_crack_energy_measure_sees_a_stiffness_the_top_force_does_not():
+    """Amendment 4b, N6 (a test of the measure, not of the 5 % warning): a 1 mm block in plane strain with an edge crack
+    to half the width (l = 0.1 mm, spectral, k = 1e-4). Top and bottom move by +-1/2 U (m + 1 - 2 x / 1 mm) in y with
+    x held, so the lateral force is zero by symmetry and the opening runs linearly from m + 1 (the crack's mouth) to
+    m - 1 (U = 0.1 um). At m = 0.140625, found by bisection, the top force of spectral is within 1e-3 of split "none"
+    with the same damage (6.0e-4), the moment differs by 1.8 % and the energy measure D by 1.98 %; no node is in
+    contact."""
+    import galerkin.phase_field_fracture2d as pf
+    from galerkin.phase_field_fracture2d import PhaseFieldBody, _dirichlet, solve_displacement
+    mm, u, ell, mean = 1e-3, 1e-7, 0.1e-3, 0.140625
+    mesh = rectangle_mesh(mm, mm, 40, 40)
+    x, y = mesh.nodes.T
+    held = {int(i): 1.0 for i in np.flatnonzero((x <= 0.5 * mm + 1e-12) & (np.abs(y - 0.5 * mm) <= 0.75 * mm / 40))}
+    top, bottom = mesh.boundary["top"], mesh.boundary["bottom"]
+    pd = {}
+    for side, sign in ((top, 1.0), (bottom, -1.0)):
+        for i in side:
+            pd[(int(i), 0)] = 0.0
+            pd[(int(i), 1)] = sign * 0.5 * u * (mean + 1 - 2 * x[i] / mm)
+    kw = dict(youngs_modulus=210e9, poisson_ratio=0.3, plane="strain", critical_energy_release_rate=2.7e3,
+              length_scale=ell, residual_stiffness=1e-4)
+    r = solve_phase_field_fracture_2d(mesh, split="spectral", load_factors=[1.0], prescribed_displacement=pd,
+                                      prescribed_damage=held, **kw)
+    checks = list(pf._OPEN_CRACK_CHECKS)
+    assert len(checks) == 1 and checks[0]["contact"] < 1e-12, checks
+    # split "none" with the run's damage, as the engine's reference solve
+    reference = PhaseFieldBody(mesh, kw["youngs_modulus"], kw["poisson_ratio"], "strain", "none",
+                               kw["critical_energy_release_rate"], ell, "AT2", kw["residual_stiffness"])
+    fixed, values = _dirichlet(pd, mesh)
+    _u, state = solve_displacement(reference, r.displacement.ravel(), r.damage, 1.0, np.zeros(reference.size), fixed,
+                                   values, 1e-10)
+    f_s = r.reaction_force_per_depth_history[-1][top, 1].sum()
+    f_n = state["force"].reshape(-1, 2)[top, 1].sum()
+    assert abs(f_s - f_n) / max(abs(f_s), abs(f_n)) <= 1e-3, (f_s, f_n)
+    assert checks[0]["energy_difference"] >= 5e-3, checks

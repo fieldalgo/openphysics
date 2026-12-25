@@ -150,7 +150,8 @@ W-RESOLUTION at physics.crack.load_factors: load steps [2] leave damaged triangl
 
 `W-BAND-LOCKING`은 같은 곳에서 두 경우에 납니다.
 - 부서진 띠가 마찰 없는 균열이 견딜 수 없는 견인력(전단, 열린 띠를 가로지르는 견인력; 미끄러지는 `"spectral"`)을 지닐 때;
-- 닫힌 균열이 없고, 반력이 같은 손상의 분할 `"none"`과 5 % 넘게 다를 때.
+- 닫힌 균열이 없고, 주어진 하중에서의 에너지가 같은 손상의 분할 `"none"`과 5 % 넘게 다를 때(D = (Π_s − Π_n) / max(E_s, E_n),
+  Π는 변형 에너지에서 하중의 일을 뺀 것; 5 % 근처에서 이는 힘 비교와 다를 수 있음, [엔진 문서](../galerkin/phase_field_fracture2d.md#입력과-거부) 참조).
 
 그때 반력은 너무 크며, 엔진의 어떤 분할도 그 접촉을 모형화하지 못합니다.
 

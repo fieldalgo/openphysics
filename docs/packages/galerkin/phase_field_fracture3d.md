@@ -135,7 +135,7 @@ prisms extruded from planar meshes. The 1e-6 checks of T1 use damage_tolerance 1
 | T9 | direct against AMG-CG: a bar (1,536 tetrahedra) and the T1 prism (before the onset) | energy-norm difference ≤ 1e-8; displacement and damage ≤ 1e-8 outside d > 0.95; staggered iterations ±1 | within the criteria in both (the prism test takes 474 s) | met |
 | T10 | eleven error injections | each caught by a test | all eleven caught by the CI selection: I1 (no bound) 21 failures, I2 (AT1 c_w = 2) 5, I3 (ψ⁻ degraded) 14, I4 (one staggered iteration) 4, I5 (no resolution check) 1, I6 (g = 1 − d) 15, I7 (reaction sign in the work) 2, I8 (no l in the gradient term) 2, I9 (eigenvectors reversed in ε⁺) 3, I10 (tetrahedron integral over 12) 5, I11 (AMG-CG without the backward-error check, rtol 1e-4) 1 | met |
 | T11 | OpenBLAS Haswell and SkylakeX, one thread, and Haswell with `NPY_DISABLE_CPU_FEATURES="AVX512_SPR AVX512_ICL X86_V4"` | the CI selection passes in each | 86 passed in each | met |
-| cost | the default selection of this engine's tests | ≤ 60 s; tests above 30 s marked slow | 34–64 s for 85 tests, 55–63 s for 86 after the closing and locking rule (one core shared with other jobs); 59 s for 88 after the open-crack check (one thread, alone); 34 s for 82 since 2026-12-24 (one thread), when T1 before the onset on the 1 × 1 plate moved to slow and the default run checks it, with the same 1e-6, on the plate scaled to 0.5 × 0.5 (the same cells, l and mean strain), and six cases whose sibling cases or tests stay moved too (the long uniform bar, the large rigid motion, the spectral closed through crack, the spectral crack pressed shut at k = 0, the crack broken through and unloaded, one short crack front); 23 slow tests about 15 min | met |
+| cost | the default selection of this engine's tests | ≤ 60 s; tests above 30 s marked slow | 34–64 s for 85 tests, 55–63 s for 86 after the closing and locking rule (one core shared with other jobs); 59 s for 88 after the open-crack check (one thread, alone); 34 s for 82 since 2026-12-24 (one thread), when T1 before the onset on the 1 × 1 plate moved to slow and the default run checks it, with the same 1e-6, on the plate scaled to 0.5 × 0.5 (the same cells, l and mean strain), and six cases whose sibling cases or tests stay moved too (the long uniform bar, the large rigid motion, the spectral closed through crack, the spectral crack pressed shut at k = 0, the crack broken through and unloaded, one short crack front); 23 slow tests about 15 min; after amendment 4b (2026-12-25) 81 tests in 32 s, the four it adds 9.5 s (one thread, beside other jobs), one of the 81 failing (the test slab, see the open-crack rule) | met |
 
 Post hoc notes:
 
@@ -233,15 +233,19 @@ the iteration count grows near a crack's onset (hundreds to thousands in one ste
     puts on the band a traction t = σ⁻ n that a frictionless crack cannot carry, Σ vol (t_t²/(2μ) + t_n²/(2M)) with
     only the tension of t_n counted where closed, at least `LOCKING_SHARE` = 0.01 of the same energy. The reaction
     there is too large.
-  - The same warning where no crack is closed (the planar amendment-4 rule, post hoc for 3D): when every piece's
-    contact share, Σ vol s²/(2M) over the closed broken tetrahedra, is below `CLOSURE_LOSS`, a step with
-    `"volumetric-deviatoric"` or `"spectral"` makes one more displacement solve with its damage held, split `"none"`
-    (an open crack's faces carry nothing) and the same k, from the converged displacement (the `"none"` body is
-    built once). It warns when the reaction over the prescribed degrees of freedom, or the work of a traction,
-    differs by more than `SPLIT_STIFFNESS` = 0.05 from that solve's. The extra solve's linear iterations are not
-    counted in `linear_iterations`.
-  - A step whose strain energy is at most `CLOSURE_FLOOR` = 1e-8 of the run's largest is not judged.
-
+  - The same warning where no crack is closed (the planar rule of amendment 4b; amendment 4, post hoc for 3D, had
+    compared reactions): when every piece's contact share, Σ vol s²/(2M) over the closed broken tetrahedra, is below
+    `CLOSURE_LOSS`, a step with `"volumetric-deviatoric"` or `"spectral"` makes one more displacement solve with its
+    damage held, split `"none"` (an open crack's faces carry nothing) and the same k, from the converged
+    displacement (the `"none"` body is built once). The check measures the energy difference at the given loads,
+    D = (Π_s − Π_n) / max(E_s, E_n): Π the strain energy less the work of the traction (prescribed displacements are
+    held and do no work), E the strain energy, s the run's split and n the `"none"` solve. It warns when D exceeds
+    `SPLIT_STIFFNESS` = 0.05. Near 5 % this can differ from a force comparison (planar: an edge crack turned,
+    l = 0.036 mm, 5.8 % by force and 4.2 % by energy, measured by an independent check). The extra solve's linear
+    iterations are not counted in `linear_iterations`.
+  - A step whose strain energy is at most `CLOSURE_FLOOR` = 1e-8 of the run's largest is not judged, and the
+    open-crack comparison is silent when max(E_s, E_n) is at most `CLOSURE_FLOOR` of the largest E_n of the path so
+    far.
   Measured on the block 1 × 1 × 0.3 mm (AT1, two broken node layers across y = 0.5 mm, the bottom clamped, the
   top prescribed), cells of 0.05 mm and l = 0.2 mm. Each value is the top reaction over the intact block's, or over
   split `"none"`'s for an open crack:
@@ -250,7 +254,7 @@ the iteration count grows near a crack's onset (hundreds to thousands in one ste
   |---|---|---|---|
   | edge crack of 0.3 mm pressed 100 nm (intact 6.44 N) | 0.67, closing | 0.73, closing | 0.97 |
   | the same crack pulled open 100 nm (intact 6.58 N) | 0.67 | 0.67 | 0.68 |
-  | through crack pulled 100 nm (2.6e-5 of intact), then unloaded | 1 | 1 | 1, locking (open-crack rule, a false alarm) |
+  | through crack pulled 100 nm (2.6e-5 of intact), then unloaded | 1 | 1 | 1 |
   | through crack sheared 100 nm, pressed 1 nm (normal force; intact 0.073 N) | 2e-5, closing | 0.15, closing | 12.3, locking |
   | through crack opened 100 nm, slid 300 nm (normal force; none 1.7e-4 N) | 1 | 1 | −6.4e3, locking |
 
@@ -260,25 +264,37 @@ the iteration count grows near a crack's onset (hundreds to thousands in one ste
   is below the intact one (registered, not met). Volumetric-deviatoric keeps no traction across the opened and
   slid crack here (tr ε > 0 in the open band), unlike the irregular planar mesh.
 
-  The open-crack rule, post hoc for 3D (2026-12-24), as the difference from split `"none"` with the same damage (the
-  number the warning gives; above 5 % warns), measured with the threshold set aside:
+  Amendment 4b (registered 2026-12-24 with an independent check before the code or any run): the open-crack
+  measure D above, in place of the norm of the node reactions over the prescribed degrees of freedom and the work of
+  a traction. D on the 3D cases, with the amendment-4 norm (the number its warning gave) in brackets where it was
+  measured; the box is 1 × 1 × 1 mm on 10 × 10 × 11 cells (AT2, l = 0.36 mm, k = 1e-6, the bottom held, the top's
+  three components prescribed, E 210 GPa, ν 0.3, Gc 2700 N/m):
 
-  | Case | volumetric-deviatoric | spectral |
-  |---|---|---|
-  | the block above, edge crack pulled open 100 nm | 0.04 % | 1.9 % |
-  | the block above, through crack pulled 100 nm | 0.09 % | 13.2 %, warns: a false alarm (registered, not met) |
-  | the block above, through crack opened 100 nm and slid 300 nm | 0.36 % | 1.5e6 %, warns (it also locks) |
-  | the simcase example slab (12,288 tetrahedra, edge crack 0.3 mm, top 20 nm), AT2, l = 0.36 mm | 0.06 % | 5.3 %, warns |
-  | the same, AT2, l = 0.2 mm (the shipped example's l) | 0.06 % | 2.4 % |
-  | the same, AT1, l = 0.36 and 0.2 mm | — | 2.1 % and 1.3 % |
-  | the test slab (1 × 2 × 0.1 mm, 1,200 tetrahedra, three held node layers, AT2, l = 0.36 mm) | silent | 13.2 %, warns |
+  | Case | volumetric-deviatoric | spectral | verdict |
+  |---|---|---|---|
+  | N1, the block above, through crack pulled open 100 nm (contact share 0) | 4.1e-8 (0.09 %), silent | 5.5e-5 (13.2 %, warned), silent | met: the false alarm is gone |
+  | N1 on the tests' block (cells of 0.1 mm, l = 0.4 mm) | 6.6e-7, silent | 3.5e-4, silent | met |
+  | N2, the box, an edge crack on node layers 5 and 6 where x ≤ 0.5 mm, the top moved 100 nm along z | 1.8e-4, silent | 9.2 %, warns | met |
+  | N2 skew: the crack on node layers k and k + 1, k = 4 + round(2 y / 1 mm), a staircase rising 0.18 mm across y (about 10°) | 1.6e-4, silent | 9.9 %, warns | met |
+  | N4, the box with a through crack on layers 5 and 6, the top moved along z by 100 nm (1 + 0.5 (2 x / 1 mm − 1)), turned about the line x = 0.5 mm in the crack plane, two steps (0.5, 1); contact share 0 at both | 2.5e-8, silent | 99.6 % at both steps, warns (the band also locks, 0.025 of the energy near the crack) | met |
+  | N5, N4 without the turn (100 nm) | 1.3e-8, silent | 8.6e-5, silent | met |
+  | N4h, N4 turned with no mean opening (the opening −100 to 100 nm across x), half the crack pressed shut | warns closing (17.2 of the energy near the crack) | the contact share is at least 1 %, so the comparison is not made; the closing warning skips spectral; the band-locking share warns (0.045) | reported |
+  | N3, the simcase example slab (12,288 tetrahedra, edge crack 0.3 mm, top 20 nm in two steps), AT2, l = 0.36 mm | 1.7e-6 (0.06 %), silent | 1.6 % (5.3 %, warned), silent | reported |
+  | the test slab (1 × 2 × 0.1 mm, 1,200 tetrahedra, three held node layers, AT2, l = 0.36 mm) | 6.9e-6, silent | 4.3 % (13.2 %, warned), silent | **registered, not met**: a true warning of amendment 4 lost; its test fails |
+  | the tests' block, edge crack pulled open 100 nm | 2.1e-5, silent | 3.0 %, silent | – |
+  | the tests' block, through crack sheared 100 nm and pressed 1 nm (contact share 0) | – | 100 %, warns (it also locks) | – |
 
-  The false alarm on the through crack: both reactions are 1.3e-5 of the intact block's and their top sums agree
-  within 0.04 % (on the tests' block); the norm over the prescribed degrees of freedom differs in their lateral
-  components, where the residual stiffness's node forces differ. A later change, not made here: compare the summed
-  force of each named boundary instead of the force at each node. On the same slab pulled until it breaks, the
-  warning that comes after the break is right, since a separated body should carry nothing. The extra solve costs 0.37 to 0.52 s per judged step on the 12,288-tetrahedron example (1 to 5 % of
-  the step's solve) and 0.5 to 0.8 s on the 14,400-tetrahedron block (one thread, measured alone).
+  Every measured D is at least 0 (the tests assert D ≥ −1e-9 wherever the comparison is made). Under the reaction
+  norm the through crack pulled open was a false alarm (both reactions 1.3e-5 of the intact block's, their top sums
+  within 0.04 %, the norm differing in the lateral components where the residual stiffness's node forces differ); by
+  energy the two splits agree within 5.5e-5. The spectral edge crack of the test slab, and the example slab at
+  l = 0.36 mm, fall below 5 %: the energy weighs the whole body, and the stiffness spectral keeps near the crack
+  counts less in it than in the reaction. The example slab on the 0.09 mm mesh (6,144 tetrahedra, spectral,
+  l = 0.2 mm) pulled until it breaks (the top raised 0.2, 0.4, 0.6, 0.7, then 0.8 to 1.4 µm in 0.1 µm steps and
+  1.6 µm; the top force 1.06 N at 0.7 µm, 0.051 N at 0.8 µm): before the break D is 0.8 to 2.3 %, silent (the
+  reaction norm warned at 0.6 µm, 7 %); at every step after it D is 6.2 % rising to 50 %, and it warns, which is
+  right, since a separated body should carry nothing (the norm warned at the 3 steps after it). The extra solve is the same one as before, and its cost did not change (0.37 to 0.52 s per judged step on
+  the 12,288-tetrahedron example, 1 to 5 % of the step's solve, measured for amendment 4, one thread, alone).
 
   A crack that opens a little and then slides is not modelled faithfully by any split here: the partly damaged
   tetrahedra beside the broken band keep their undegraded compressive energy, so a normal force remains across the
