@@ -1,5 +1,6 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
+import {firstOrderLabel} from './workspace-cad-default-order.mjs';
 import {HIDDEN_BODIES} from './workspace-cad-body-surface.mjs';
 import {cadPull,cadPull5,replyFaces} from './workspace-cad-drag.mjs';
 import {mountFeatureTree,treeLabels} from './workspace-cad-tree.mjs';
@@ -89,6 +90,13 @@ export function createCadPanel({ops=null,physics=null,assembly=null}={}){
   Object.assign(sketching,{open:null,tool:'select',pending:[],selected:null});facePick=null;knownSketches=null;}
  /** Solve at first order (version 16 section 15.6): the study edit that sets a study to element_order 1, with its
   * Undo label, or null without the physics operations. The editing rule clears element_shape with it. */
+ /** Version 16 section 29.2: the edit that sets a study not chosen yet to first order at its first estimate, as its own
+  * history step with the reason in its label; it removes the key (absent is first order). Returns the edited document, or
+  * null when the edit is refused. */
+ const firstOrderDefault=(ctx,apply)=>physics?.editStudy?(study,reason,doc)=>{
+  try{const next=physics.editStudy(doc,study.id,{element_order:1});apply(next,firstOrderLabel(study,reason));return next;}
+  catch(e){ctx.notice?.(e.message);return null;}
+ }:null;
  const firstOrderEdit=(ctx,doc,apply)=>physics?.editStudy?study=>{
   try{apply(physics.editStudy(doc,study.id,{element_order:1}),{en:`Solve study ${study.name} at first order`,ko:`스터디 ${study.name}을(를) 1차로 풀기`});}
   catch(e){ctx.notice?.(e.message);}
@@ -247,7 +255,7 @@ export function createCadPanel({ops=null,physics=null,assembly=null}={}){
    const separated=pairRows(doc,reply).filter(r=>r.touching&&!r.unknown&&r.state==='separated').map(r=>r.bodies);
    looking(onLook=>mountStudiesPanel(inspector,doc,studyState,{word,ops:physics?.addStudy?physics:null,apply,separated,run:mesh.settings(),onSelect:()=>ctx.render(),meshStats:mesh.stats(),reply,onLook}));
   }
-  if((reply?.display)||records.length)heat.render(inspector,host,ctx,doc,records,!!reply?.display,drafts,mesh.sizeMm,word,isChecking,mesh.settings,studyState,selectFaces(ctx),firstOrderEdit(ctx,doc,apply),mesh.stats());
+  if((reply?.display)||records.length)heat.render(inspector,host,ctx,doc,records,!!reply?.display,drafts,mesh.sizeMm,word,isChecking,mesh.settings,studyState,selectFaces(ctx),firstOrderEdit(ctx,doc,apply),mesh.stats(),firstOrderDefault(ctx,apply));
   if(isChecking())for(const control of [...inspector.querySelectorAll('button,input,select'),...tree.querySelectorAll('button,input,select')])control.disabled=true;
   if(isChecking())rebuildingLine(inspector,word);
   const box=$('mp-messages');box.hidden=false;box.dataset.m3State=reply?'checked':'pending';
@@ -442,7 +450,7 @@ export function createCadPanel({ops=null,physics=null,assembly=null}={}){
   // version 11: the touching pairs set as separated, which a structural study warns about
   const separated=doc.version>=11?pairRows(doc,reply).filter(r=>r.touching&&!r.unknown&&r.state==='separated').map(r=>r.bodies):[];
   looking(onLook=>{if(doc.version>=10&&reply)mountStudiesPanel(inspector,doc,studyState,{word,ops:physics?.addStudy?physics:null,apply,separated,run:mesh.settings(),onSelect:()=>ctx.render(),meshStats:mesh.stats(),reply,onLook});});
-  if((reply?.display)||records.length)heat.render(inspector,host,ctx,doc,records,!!reply?.display,drafts,mesh.sizeMm,word,isChecking,mesh.settings,studyState,selectFaces(ctx),firstOrderEdit(ctx,doc,apply),mesh.stats());
+  if((reply?.display)||records.length)heat.render(inspector,host,ctx,doc,records,!!reply?.display,drafts,mesh.sizeMm,word,isChecking,mesh.settings,studyState,selectFaces(ctx),firstOrderEdit(ctx,doc,apply),mesh.stats(),firstOrderDefault(ctx,apply));
   if(isChecking())for(const control of [...inspector.querySelectorAll('button,input,select'),...tree.querySelectorAll('button,input,select')])control.disabled=true;
   if(isChecking())rebuildingLine(inspector,word);
   const box=$('mp-messages');box.hidden=false;box.dataset.m3State=reply?'checked':'pending';
