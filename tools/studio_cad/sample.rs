@@ -4133,6 +4133,9 @@ fn edge_points(s: &Sampler, facets: &[Vec<Vec<u32>>], locked: &[usize], facet_pi
             let m = mid(s.p(u), s.p(v));
             let found = match s.segs.get(&edge).and_then(|lines| lines.first()) {
                 Some(&l) => on_curve(&s.curves[l], m),
+                // a planar face given as triangles (no surface: its points not exactly in one plane on the doubles,
+                // cad_document_v6.md section 8): the chord's midpoint is on its plane, as both ends are
+                None if surf.is_none() => Some(m),
                 None => surf.and_then(|surf| {
                     let q = surf.project(&s.cuts, m)?.0;
                     surf.project(&s.cuts, q).filter(|r| len(r.0 - q) <= EDGE_POINT_RESIDUAL_MM).map(|_| q)
@@ -4429,7 +4432,8 @@ fn seed(body: &kernel::Body, owned: &[(usize, f64)], facets: &[Vec<Vec<u32>>], p
 }
 
 /// `snaps` (each a facet's points and its plane's axis and coordinate) with the coordinate of every group of planes
-/// normal to one axis that share points, each within `tol` of the one it shares with, set to that of the group's first.
+/// normal to one axis that share points set to that of the group's first, the group's coordinates all within `tol` of
+/// one another (a plane that would widen its group past `tol` is not joined to it, so no chain runs on).
 fn flush_levels(snaps: Vec<(Vec<u32>, (usize, f64))>, tol: f64) -> Vec<(Vec<u32>, (usize, f64))> {
     fn root(parent: &mut [usize], mut i: usize) -> usize {
         while parent[i] != i {
@@ -4439,15 +4443,21 @@ fn flush_levels(snaps: Vec<(Vec<u32>, (usize, f64))>, tol: f64) -> Vec<(Vec<u32>
         i
     }
     let mut parent: Vec<usize> = (0..snaps.len()).collect();
+    // each group's least and greatest coordinate, at its root
+    let mut span: Vec<(f64, f64)> = snaps.iter().map(|(_, (_, v))| (*v, *v)).collect();
     let mut first: HashMap<(u32, usize), usize> = HashMap::new();
-    for (i, (points, (axis, value))) in snaps.iter().enumerate() {
+    for (i, (points, (axis, _))) in snaps.iter().enumerate() {
         for &v in points {
             match first.get(&(v, *axis)) {
-                Some(&j) if (snaps[j].1.1 - value).abs() <= tol => {
+                Some(&j) => {
                     let (a, b) = (root(&mut parent, i), root(&mut parent, j));
-                    parent[a.max(b)] = a.min(b);
+                    let (lo, hi) = (span[a].0.min(span[b].0), span[a].1.max(span[b].1));
+                    if a != b && hi - lo <= tol {
+                        let (keep, gone) = (a.min(b), a.max(b));
+                        parent[gone] = keep;
+                        span[keep] = (lo, hi);
+                    }
                 }
-                Some(_) => {}
                 None => {
                     first.insert((v, *axis), i);
                 }
@@ -5041,6 +5051,10 @@ mod tests {
         }
         let snaps = vec![(vec![0, 1], (2, z)), (vec![2, 3], (2, lower))];
         assert_eq!(super::flush_levels(snaps, 1e-6)[1].1, (2, lower));
+        // a chain whose steps are each within the tolerance but whose ends are not: the third keeps its own
+        let snaps = vec![(vec![0, 1], (2, z)), (vec![1, 2], (2, z - 6e-7)), (vec![2, 3], (2, z - 1.2e-6))];
+        let levels: Vec<f64> = super::flush_levels(snaps, 1e-6).iter().map(|(_, l)| l.1).collect();
+        assert_eq!(levels, vec![z, z, z - 1.2e-6]);
     }
 
     #[test]
