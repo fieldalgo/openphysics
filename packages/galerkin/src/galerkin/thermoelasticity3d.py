@@ -104,13 +104,22 @@ class ThermoelasticOperator3D:
     ``first_pause`` is that of ``solve_thermoelasticity_3d``, asked in the first run of every solve: a solve
     answered to factor uses the factorization the operator keeps (built at the first such answer, or at the
     first solve that needs it), and one answered otherwise iterates as without the question.
+
+    ``reuse_factorization`` True: once the operator keeps a factorization (built at a first solve that needed it, or
+    answered to factor), every later solve uses it at once, without iterating first (``solver_path``: iterations 0,
+    factorized). A later solve whose iteration would have been accepted then differs from ``solve_thermoelasticity_3d``
+    within the iteration's tolerance; one whose iteration would have gone to the factorization keeps its bits. False
+    (the default): as above.
     """
 
     def __init__(self, mesh, *, youngs_modulus=None, poisson_ratio=None, elasticity_tensor=None,
                  prescribed_displacement, body_force_density=None, traction=None, bonded_interfaces=None, interface_normal_stiffness=None,
                  interface_tangential_stiffness=None, preconditioner="diagonal", direct_fallback=True,
-                 correction=False, first_pause=None):
+                 correction=False, first_pause=None, reuse_factorization=False):
         _elasticity3d.preconditioner_option(preconditioner)
+        if not isinstance(reuse_factorization, bool):
+            raise TypeError("reuse_factorization is True or False")
+        self.reuse_factorization = reuse_factorization
         for name, value in (
             ("youngs_modulus", youngs_modulus), ("poisson_ratio", poisson_ratio),
             ("elasticity_tensor", elasticity_tensor), ("prescribed_displacement", prescribed_displacement), ("body_force_density", body_force_density),
@@ -144,6 +153,6 @@ class ThermoelasticOperator3D:
             self._system.tensor is not None)
         restart = getattr(self._system.factor, "restart", None)
         if restart is not None:
-            restart()                   # each solve iterates as a new one would; the built factor is kept
+            restart(at_once=self.reuse_factorization)   # as a new solve would, keeping the built factor
         return Elasticity3DResult(**_solid_elasticity3d.thermal_fields(self._system, self.mesh, nodal, reference,
                                                                        alpha, given))
