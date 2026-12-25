@@ -1210,11 +1210,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # their core loss: 97 until then.
     # E-INTERRUPTED-CURRENT, W-DIODE-CHATTER and W-CIRCUIT-IMPULSE of a document's circuit: 157 until then.
     # W-HEAT-CAPACITY-RANGE, W-TEMPERATURE-EXCURSION, W-LOAD-RESOLUTION and W-ADVECTED-REGIONS of the transient
-    # conjugate heat documents: 343 and 235 until then.
-    assert len(codes) == 347
+    # conjugate heat documents: 343 and 235 until then; and I-INITIAL-JUMP of the same documents: 46 infos until then.
+    assert len(codes) == 348
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 62
     assert sum(1 for c in codes.values() if c["severity"] == "warning") == 239
-    assert sum(1 for c in codes.values() if c["severity"] == "info") == 46
+    assert sum(1 for c in codes.values() if c["severity"] == "info") == 47
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
         assert c["en"] and c["ko"]
