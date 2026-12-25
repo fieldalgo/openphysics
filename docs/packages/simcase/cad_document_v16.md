@@ -1086,6 +1086,12 @@ another.
 | surface samples of the gap check, per pair of bodies (section 9) | 200 000, both bodies together; past it the samples are spaced wider | none: the check stays exact at any spacing |
 | commands of a part document or of one part definition; body entries | 512 each; a document of version 15 or earlier keeps 128 (the materials and interfaces lists keep 128 in every version) | `CAD_SCHEMA` at `/commands` (`/parts/<i>/commands`) or `/bodies` |
 
+**A list over its limit.** A list a user grows, one whose limit is 16 or more (the conditions, a fillet's edges, a
+shell's open faces, the studies and the others of this and earlier versions), is refused with `CAD_SCHEMA` at the
+list's path and `params` `{count, limit}`: its length and its limit. Studio's reader and the worker give the same
+refusal, so that a client that sends a document to the server without Studio can name both. A short list of fixed
+length (a pair, a vector) is refused as before, without `params`.
+
 ## 8. Kernel calls and the support table
 
 | Operation | Pinned kernel call | Public on the pin |
