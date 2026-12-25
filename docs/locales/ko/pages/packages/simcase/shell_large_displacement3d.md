@@ -100,7 +100,8 @@ amplitude · sin(m π (x − xmin)/Lx) · sin(n π (y − ymin)/Ly).
 
 요약이 말하는 것:
 
-- **`highest_stable_load_factor`**: 쉘이 처음 불안정해지기 전 마지막 안정한 상태의 λ입니다. 단계 길이에 따라 달라지는 아래쪽 값입니다. 경로가
+- **`highest_stable_load_factor`**: 처음 불안정한 상태와 `unsure_steps`의 첫 걸음보다 앞선 안정한 상태들의 가장 큰
+  λ입니다. 그 걸음 뒤에서는 쉘이 뛰어넘었을 수 있습니다. 단계 길이에 따라 달라지는 아래쪽 값입니다. 경로가
   불안정한 상태를 만나지 않았으면 경로가 간 데까지일 뿐이며, 노트가 그렇게 말합니다.
 - **`critical_points`**: `kind`, `after_step`, `bracket.load_factor`(점을 사이에 둔 두 상태의 λ), 앞뒤의 `negative_eigenvalue_counts`. 골조와
   달리 점 자체의 `load_factor`는 없습니다. 이 엔진은 점의 위치를 정하지 않으며 `refined`는 false입니다.
