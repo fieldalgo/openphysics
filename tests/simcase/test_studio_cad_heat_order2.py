@@ -293,12 +293,14 @@ def test_every_measured_order_2_heat_run_is_within_0_90_of_its_line():
     its order 2 solve within 0.75 s per 1000 tetrahedra, the part of the time line the order 2 solve adds."""
     from simcase.studio import cad_limits
     data = json.loads((Path(__file__).parent / "data" / "cad_memory_heat_run_order2.json").read_text())
-    assert len(data["runs"]) == 11
+    assert len(data["runs"]) == 13           # 11 before the line was chosen, two near the 900,000 limit after it
     for r in data["runs"]:
         line = cad_limits.memory_mb(["heat_run_order2"], r["tetrahedra"], 0.2 * r["tetrahedra"])
         assert line == pytest.approx(190 + 6.7 * r["tetrahedra"] / 1000, rel=1e-12)
         assert r["peak_mb"] <= 0.90 * line, r
         assert r["order2_s"] <= 0.75 * r["tetrahedra"] / 1000, r
+        if "wall_s" in r:
+            assert r["wall_s"] <= cad_limits.time_s(["heat_run_order2"], r["tetrahedra"]), r
     # the order 1 run's slope plus the order 2 solve's 0.75, rounded up at the second decimal
     import math
     assert cad_limits.TIME_SLOPES_P2["heat_run_order2"] == math.ceil((cad_limits.TIME_SLOPES["steady_heat"] + 0.75) * 100) / 100
