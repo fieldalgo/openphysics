@@ -4,6 +4,7 @@
    "tests/galerkin/test_transient_conjugate_heat.py": 709.1,
    "tests/refsol/test_plug_flow_wall_reference.py": 2.0,
    "tests/simcase/test_transient_conjugate_heat2d.py": 58.0,
+   "tests/simcase/test_transient_conjugate_heat2d_energy.py": 60.0,
    "tests/simcase/test_transient_conjugate_heat2d_inlets.py": 95.0
   }
  },
@@ -13,6 +14,9 @@
    "tests/galerkin/test_transient_conjugate_heat.py::test_g5_time_order_at_a_cell_peclet_number_above_5[2-4]": "over 15 s in a local one-thread run: this piece's rule keeps every test over 15 s off the default run",
    "tests/simcase/test_transient_conjugate_heat2d.py::test_k2_a_long_run_ends_at_the_steady_kind[0.0001]": "one of the file's cases that add up: kept off the default run so that the file's default selection stays under this piece's 60 s budget",
    "tests/simcase/test_transient_conjugate_heat2d.py::test_k2_a_long_run_ends_at_the_steady_kind[1e-06]": "one of the file's cases that add up: kept off the default run so that the file's default selection stays under this piece's 60 s budget",
+   "tests/simcase/test_transient_conjugate_heat2d_energy.py::test_g2_1_the_reviewed_channel_warns_as_the_steady_kind[0.05 m/s-0.75 mm]": "one of the file's cases that add up: kept off the default run so that this piece's default selection stays under its 60 s budget",
+   "tests/simcase/test_transient_conjugate_heat2d_energy.py::test_g2_2_k2s_document_does_not_warn": "one of the file's cases that add up: kept off the default run so that this piece's default selection stays under its 60 s budget",
+   "tests/simcase/test_transient_conjugate_heat2d_energy.py::test_g2_6_a_wrong_balance_with_small_net_terms_warns": "one of the file's cases that add up: kept off the default run so that this piece's default selection stays under its 60 s budget",
    "tests/simcase/test_transient_conjugate_heat2d_inlets.py::test_g1_4_the_steady_kinds_inlet_warnings_in_time[left held]": "one of the file's cases that add up: kept off the default run so that this piece's default selection stays under its 60 s budget",
    "tests/simcase/test_transient_conjugate_heat2d_inlets.py::test_g1_4_the_steady_kinds_inlet_warnings_in_time[two plates]": "one of the file's cases that add up: kept off the default run so that this piece's default selection stays under its 60 s budget",
    "tests/simcase/test_transient_conjugate_heat2d_inlets.py::test_g1_4_the_steady_kinds_inlet_warnings_in_time[u bend]": "one of the file's cases that add up: kept off the default run so that this piece's default selection stays under its 60 s budget",
@@ -25,6 +29,10 @@
    "tests/galerkin/test_transient_conjugate_heat.py::test_g5_time_order_at_a_cell_peclet_number_above_5[2-4]": 20.0,
    "tests/simcase/test_transient_conjugate_heat2d.py::test_k2_a_long_run_ends_at_the_steady_kind[0.0001]": 4.9,
    "tests/simcase/test_transient_conjugate_heat2d.py::test_k2_a_long_run_ends_at_the_steady_kind[1e-06]": 6.2,
+   "tests/simcase/test_transient_conjugate_heat2d_energy.py::test_g2_1_the_reviewed_channel_warns_as_the_steady_kind[0.05 m/s-0.75 mm]": 19.1,
+   "tests/simcase/test_transient_conjugate_heat2d_energy.py::test_g2_1_the_reviewed_channel_warns_as_the_steady_kind[0.3 m/s-0.5 mm]": 38.1,
+   "tests/simcase/test_transient_conjugate_heat2d_energy.py::test_g2_2_k2s_document_does_not_warn": 4.7,
+   "tests/simcase/test_transient_conjugate_heat2d_energy.py::test_g2_6_a_wrong_balance_with_small_net_terms_warns": 8.6,
    "tests/simcase/test_transient_conjugate_heat2d_inlets.py::test_g1_4_the_steady_kinds_inlet_warnings_in_time[left held]": 0.6,
    "tests/simcase/test_transient_conjugate_heat2d_inlets.py::test_g1_4_the_steady_kinds_inlet_warnings_in_time[slow water]": 54.0,
    "tests/simcase/test_transient_conjugate_heat2d_inlets.py::test_g1_4_the_steady_kinds_inlet_warnings_in_time[two plates]": 7.7,

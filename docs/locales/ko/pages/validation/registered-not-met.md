@@ -4073,6 +4073,13 @@
   - **다음 조치:** 문서에 없음
   - **영향:** 2D 문서의 시간에 따른 자연 대류(`thermal.transient_buoyant2d`): 확립되지 않음: "U11의 배율은 충족하지 못합니다"
 
+### [transient_conjugate_heat.md](../packages/simcase/transient_conjugate_heat.md)
+
+- **항목** ([검증](../packages/simcase/transient_conjugate_heat.md#검증)): 기준: TC2 같음, 처음 등록한 형태; 관문: 판정한 모든 단계 ≤ 가장 큰 항의 1e-9; 측정: **등록, 미충족**: 2.81 s에 7.4e-8, 2.69 s에 6.2e-9. 거기서 순 항은 1.2e-3과 1.2e-2 W/m이고 총 엔탈피는 1.3e4 W/m(차이 7e-11 W/m는 반올림)
+  - **원인:** "차이 7e-11 W/m는 반올림"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 층류 유동 속 과도 공액 열전달(`thermal.transient_conjugate2d`): 확립되지 않음: "2.81 s에 7.4e-8, 2.69 s에 6.2e-9"
+
 ### [transient_flow.md](../packages/simcase/transient_flow.md)
 
 - **항목** ([검증](../packages/simcase/transient_flow.md#검증)): 사례: C5, 운동량: 단계마다 −(전체 벽 힘) + ∫ f + Σ 견인력 − ρ ∫ (u의 BDF2 차분) − ρ ∫ (u · ∇) u = 0, 적분은 독립 구적; 기준: 가장 큰 항의 1e-10 이하; 측정: **등록, 미충족:** 1.91e-10(2D), 3.16e-10(3D)
