@@ -1,0 +1,24 @@
+{
+ "slow_tests": {
+  "removed": {
+   "tests": {
+    "tools/tests/test_examples_smoke.py::test_example_runs[simcase/flow_duct_navier_stokes3d.json]": "only validated there; tests/simcase/test_units_closure.py runs it",
+    "tools/tests/test_examples_smoke.py::test_example_runs[simcase/flow_duct_navier_stokes3d_gmres.json]": "the same",
+    "tools/tests/test_examples_smoke.py::test_example_runs[simcase/gallery_box_cavity.json]": "the same",
+    "tools/tests/test_examples_smoke.py::test_example_runs[simcase/sliding_cylinder_on_block.json]": "the same"
+   }
+  }
+ },
+ "split_files": {
+  "files": {
+   "tests/simcase/test_units_closure.py": {
+    "split": true,
+    "why": "each example is run by its own test in a process of its own; the module fixture only holds the interpreter they are forked from",
+    "rest": 3,
+    "shares": [
+     "fixture commands"
+    ]
+   }
+  }
+ }
+}
