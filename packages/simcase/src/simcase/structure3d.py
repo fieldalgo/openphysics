@@ -163,7 +163,7 @@ def one_solve_preconditioner(free):
 
 def solve_linear_elastic3d(mesh, prescribed_displacement, youngs_modulus, poisson_ratio, traction=None,
                            temperature=None, stress_free_temperature=None, linear_expansion_coefficient=None,
-                           thermal_strain=None, preconditioner="diagonal", body_force_density=None):
+                           thermal_strain=None, preconditioner="diagonal", body_force_density=None, first_pause=None):
     """Static small-strain elasticity on ``mesh`` (``mesh3d_from_mesher``, metres; P1 tetrahedra).
 
     ``prescribed_displacement`` maps ``(node, component)`` (component 0, 1 or 2 along x, y, z) to metres;
@@ -193,13 +193,17 @@ def solve_linear_elastic3d(mesh, prescribed_displacement, youngs_modulus, poisso
     the integral of an instantaneous expansion coefficient of cad_document_v14.md section 9.
 
     ``preconditioner`` is galerkin's (``solve_elasticity_3d``): ``"diagonal"``, ``"amg"`` or ``"diagonal_then_amg"``
-    (``one_solve_preconditioner``).
+    (``one_solve_preconditioner``). ``first_pause`` ``(iterations, decide)``, without a ``temperature``, is galerkin's:
+    one question at that iteration of the first iterated run whether to factor there (``solve_elasticity_3d``); the
+    corrected solve below is asked again.
 
     Returns ``(solution, solver_version)``: galerkin's ``Elasticity3DResult`` (displacement (N, 3) m,
     total strain and physical stress (T, 3, 3), applied, reaction and residual forces (N, 3) N) and
     galerkin's version.
     """
     from galerkin import __version__ as solver_version
+    if first_pause is not None and temperature is not None:
+        raise ValueError("first_pause is for a solve without a temperature")
     prescribed = {(int(n), int(c)): float(v) for (n, c), v in prescribed_displacement.items()}
     _check_supports(mesh, prescribed)
     common = dict(youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio, prescribed_displacement=prescribed,
@@ -210,7 +214,8 @@ def solve_linear_elastic3d(mesh, prescribed_displacement, youngs_modulus, poisso
     def solved(correction):
         if temperature is None:
             from galerkin.elasticity3d import solve_elasticity_3d
-            return solve_elasticity_3d(mesh, **common, **({"correction": True} if correction else {}))
+            return solve_elasticity_3d(mesh, **common, **({"correction": True} if correction else {}),
+                                       **({} if first_pause is None else {"first_pause": first_pause}))
         from galerkin.thermoelasticity3d import solve_thermoelasticity_3d
         extra = {} if thermal_strain is None else dict(thermal_strain=np.asarray(thermal_strain, dtype=float))
         return solve_thermoelasticity_3d(mesh, temperature=np.asarray(temperature, dtype=float),

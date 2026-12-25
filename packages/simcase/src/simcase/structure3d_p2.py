@@ -31,6 +31,15 @@ def factor_entries_estimate_p2(num_nodes, tets, held_nodes):
     (a graph Laplacian plus 1 on the diagonal, positive definite) and is factored as galerkin factors the elastic
     system (its symmetric minimum-degree ordering, ``galerkin.kernels.spd_splu``), at about a 27th of the
     time and a 9th of the memory. Measured against the real factors: 0.81 to 1.15 times their entries."""
+    return _factor_counts(num_nodes, tets, held_nodes)["entries"]
+
+
+def _factor_counts(num_nodes, tets, held_nodes, work=False):
+    """``{entries[, multiplications, matrix_entries]}`` of ``factor_entries_estimate_p2``'s factorization, for a mesh
+    of any order: ``entries`` its estimate (9 times the one-unknown factor's entries); with ``work``, also
+    ``multiplications``, 27 times the sum over the columns of L of their entries squared (the elastic
+    factorization's multiplications, about), and ``matrix_entries``, 9 times the one-unknown matrix's (the elastic
+    matrix's entries). Without ``work`` nothing more is made than before (order 2's referee). 0 with no free node."""
     import numpy as np
     import scipy.sparse as sp
     from galerkin.kernels import spd_splu
@@ -44,13 +53,17 @@ def factor_entries_estimate_p2(num_nodes, tets, held_nodes):
     both = (a >= 0) & (b >= 0)
     n = int(free.sum())
     if n == 0:
-        return 0
+        return dict(entries=0, **(dict(multiplications=0.0, matrix_entries=0) if work else {}))
     graph = sp.coo_matrix((np.ones(int(both.sum())), (a[both], b[both])), shape=(n, n)).tocsr()
     graph = graph + graph.T
     graph.data[:] = -1.0
     matrix = (graph + sp.diags(np.asarray(-graph.sum(axis=1)).ravel() + 1.0)).tocsc()
     factor = spd_splu(matrix)
-    return 9 * int(factor.L.nnz + factor.U.nnz)
+    entries = 9 * int(factor.L.nnz + factor.U.nnz)
+    if not work:
+        return dict(entries=entries)
+    column = np.diff(factor.L.tocsc().indptr).astype(float)
+    return dict(entries=entries, multiplications=27.0 * float(np.dot(column, column)), matrix_entries=9 * int(matrix.nnz))
 
 
 def amg_status():
