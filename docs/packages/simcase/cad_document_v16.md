@@ -3341,14 +3341,14 @@ therefore starts at second order where that fits. This is a maintainer decision 
 ### 29.2 How Studio chooses
 
 1. **At birth** Studio writes the study with `element_order` 2 and remembers, in the page and not in the document, that nobody has chosen it yet. The panel
-   says "Second order, if it fits".
+   says "Second order, if it fits". It writes `element_order` only: no `element_shape`, so the edges are straight.
 2. **At the first estimate** of the study, by **Estimate size** or before its first run, which then asks for the estimate itself, Studio asks at
    order 2, and at order 1 where order 2 is refused.
 
    | Order 2 | Order 1 | Then |
    |---|---|---|
    | an estimate without `time_over_limit` | not asked | stays 2 |
-   | `CAD_MESH_LIMIT`, `CAD_ELEMENT_ORDER`, or an estimate with `time_over_limit` | an estimate | becomes 1, by one edit that Undo takes back |
+   | `CAD_MESH_LIMIT`, `CAD_ELEMENT_ORDER`, or an estimate with `time_over_limit` | an estimate | becomes 1: one edit of its own, which removes the key (absent is 1) and which one Undo takes back |
    | refused | refused | nothing is chosen; the refusal is shown, and the next estimate chooses |
    | another refusal (a missing support, a face without a place) | not asked | nothing is chosen |
 
@@ -3356,10 +3356,19 @@ therefore starts at second order where that fits. This is a maintainer decision 
    much memory, a time over the 900 s at which a run is stopped, or a study that order 2 does not solve (a temperature table, several meshes). It
    also says that first-order results can be much too stiff in bending and their stresses too low.
 
+   When the first run asks, the page shows that it is estimating, with Stop; the edit comes first, then the run on the edited document. Stop
+   there starts no run and chooses nothing. An estimate that fails for another reason than the refusals above (the worker's time limit, the
+   connection) chooses nothing either, and the run starts at order 2, as the document says. The server keeps the count of an estimate, so the
+   run after it does not count again.
+
    On the 14 shapes the time decides nothing that the unknowns do not where PyAMG is installed: it passes 900 s from 196,800 counted
    tetrahedra, the unknowns their limit from about 202,000. Without PyAMG it passes from 151,900, so NIST FTC-10 starts at order 1 there.
-3. **It chooses once.** After that, or as soon as the user picks an order, takes the edit back, or opens the document again, the order is the user's. A later change of
+   Two computers can therefore choose differently for a new study; the document then says which, and solves alike on both.
+3. **It chooses once.** After that, or as soon as the user picks an order, takes the edit back, reloads the page, or opens the document again or restores it from browser recovery, the order
+   is the user's. A later change of
    the mesh size, a face size or the model never changes it silently: order 2 over a limit is refused as today, and **Solve at first order** is offered.
+   A change of the study's kind before anything is chosen starts it anew: `thermo_structural` drops the key, and `structural` writes 2 again. After
+   the choice a change between the two keeps the order (section 15.1).
 4. **Past a limit only on the mesh.** The count before meshing is a guess, so a run at order 2 can still be refused after
    meshing (`CAD_RESULT_LIMIT` `unknowns` or `memory`; one of the 14 shapes was). The order stays 2, the refusal says that the mesh and not the estimate
    was over, and the same button is offered. The mesh is kept, so the first-order run does not mesh again.
@@ -3374,5 +3383,7 @@ therefore starts at second order where that fits. This is a maintainer decision 
 | DO4 a table of Young's modulus | becomes 1 |
 | DO5 the size is made smaller after the choice, past order 2's limit | refused, the document unchanged, the button there |
 | DO6 a run refused on its mesh | the document unchanged, the button there; the run at order 1 reuses the mesh |
-| DO7 saved before any estimate and opened again | order 2, not chosen again |
-| DO8 thermo-structural, an assembly, a version 15 document; a document without the key over HTTP | order 1, and the record the same to the byte as before |
+| DO7 saved before any estimate and opened again, reloaded, or restored from browser recovery | order 2, not chosen again |
+| DO8 the kind changed to thermo-structural and back before any estimate | no key, then 2, still to be chosen |
+| DO9 Stop while the first run estimates; an estimate that fails | no run and nothing chosen; the run at order 2 and nothing chosen |
+| DO10 thermo-structural, an assembly, a version 15 document; a document without the key over HTTP | order 1, and the record the same to the byte as before |
