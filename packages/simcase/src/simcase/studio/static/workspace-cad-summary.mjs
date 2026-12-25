@@ -104,6 +104,8 @@ export function cadRecordSummary(record){
  // version 16 section 15.5: the study's element_order first, when the document gives it
  const study=(doc?.studies??[]).find(s=>s&&s.id===record.study);
  if(study&&Object.hasOwn(study,'element_order'))out=[['element_order',study.element_order],...out];
+ // version 16 section 28.4: a steady heat run at order 2 (no study), from its record's mesh
+ else if(record.study==null&&record.mesh?.element_order===2)out=[['element_order',2],...out];
  return out.map(([name,value])=>[name,plain(value)]);
 }
 
