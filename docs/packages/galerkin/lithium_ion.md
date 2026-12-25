@@ -351,6 +351,14 @@ Each was applied by changing one private function of the module in a test.
   after a 60 s first step), so give graded times; the step estimate warns above 1 mV on judged steps only. Near the
   end of discharge the OCP slopes and the steps must shrink there too.
 - **The particle centre** is the least accurate radial value (5.6e-4 q R/D at n_r 40).
+- **Early in a run the default radial mesh can be wrong by millivolts, and nothing warns.** While the diffusion
+  layer √(D_s t) of a particle is thinner than about two radial elements (2R/n_r), n_r = 10 resolves it poorly.
+  Measured on a different cell, n_r 10 against n_r 80 with the same steps: at 1C, 1.29 mV at 0.8 s, 0.37 mV at
+  12.6 s, 0.11 mV at 50 s; at 2C with D_s = 5e-15 m²/s in the negative electrode, 2.7 mV at 1.6 s, 1.4 mV at 25 s,
+  0.5 mV at 101 s; at 0.2C with D_s = 5e-16 m²/s in the positive electrode, 3.3 mV at 16 s, 2.35 mV at 63 s,
+  0.85 mV at 252 s. On the parameter set of these tests the default is within 1e-4 V at 60, 600 and 1800 s (V11 r:
+  5.4e-5 V), the rule it was chosen by. Give more radial elements when the first seconds, a small D_s or large
+  particles matter (see the advice under V12).
 - **Against PyBaMM's DFN** on the same inputs, expect the voltage to agree to about 1e-5–5e-5 V at 0.5C–2C, the
   largest difference in the first seconds, and particle-centre concentrations only to the radial resolution (see V12).
 - Exhausted or saturated particles and depleted electrolyte stop the run with a named reason; there is no clipping.
