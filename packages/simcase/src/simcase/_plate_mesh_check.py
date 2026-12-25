@@ -13,7 +13,7 @@ import math
 import numpy as np
 from physmat.units import Diagnostic
 
-from .diagnostics import SOLVE_FAILED, acknowledge
+from .diagnostics import SOLVE_FAILED, acknowledge, not_checked
 from .mechanics_mesh_check import rounding_floor
 
 CODE = "W-PLATE-MESH"
@@ -49,7 +49,11 @@ def after_solve(doc, mesh, solved, inputs, solve, limit):
     most triangles its type takes."""
     if hasattr(solved, "strain_energy") and np.abs(solved.deflection).max(initial=0.0) <= rounding_floor(mesh, inputs):
         return                                   # held in its plane and heated evenly it does not bend: rounding has no mesh error
-    share, words = _errors(mesh, solved, inputs)
+    try:
+        share, words = _errors(mesh, solved, inputs)
+    except SOLVE_FAILED as exc:
+        not_checked(doc, "mesh.subdivision_count", "the error that the mesh leaves in the deflection and the moments", exc)
+        return
     if not share > 1.0:                          # or no number: a solution lost to rounding has its own warnings
         return
     counts = [int(n) for n in doc.si["mesh"]["subdivision_count"]]
