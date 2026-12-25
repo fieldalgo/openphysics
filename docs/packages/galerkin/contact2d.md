@@ -1184,13 +1184,12 @@ such refusals none gave a wrong answer.
   contact whose held faces only move rigidly does not converge either.
 - **Very different moduli.** The finite-strain solvers keep one complementarity constant for all pairs, from the
   largest Young's modulus (the sliding solvers use one per pair, see
-  [Complementarity constant per contact pair](#complementarity-constant-per-contact-pair-2026-12-25)). On the blocks of
-  that section (press 0.2 mm, then 10 mm along), with the softer body as the slave they settled up to a stiffness
-  ratio of 1e3 and stopped from 1e4, with and without friction; with the stiffer body as the slave they stopped from
-  1e2. With a stiffer slave the residual stalls at round-off above the floor the stop test estimates, whatever the
-  constant: the floor counts each body's displacement about its mean, and a body's rigid motion also enters the
-  round-off of F = I + ∇u. The error then names the pair and says that making the softer body the slave helps up to a
-  ratio of about 1e3. Taking the pair's constant here as well breaks the order check Q2 on P_f at its first residual
+  [Complementarity constant per contact pair](#complementarity-constant-per-contact-pair-2026-12-25)). With the stiffer
+  body as the slave, 42 of 45 problems settled at stiffness ratios from 10 to 1e5 (two blocks, pressed by 0.01 to 20 mm and
+  moved along, with and without friction); the 3 others had friction and a press of 0.1 mm or less. With the softer body as
+  the slave 23 of the 45 settled, and none of those 3. At a ratio of 1e6 most stop with either choice. Where both settle,
+  the forces differ by 2 to 7 % on these coarse meshes. So try the stiffer body as the slave when such a pair stops.
+  Taking the pair's constant here as well breaks the order check Q2 on P_f at its first residual
   triple (the first residual is c times the penetration, while every later iterate is unchanged); the constant, the
   floor and that check are the next change.
 - **Small contact forces** were checked down to 10⁻⁶ of the bulk stress elsewhere.
