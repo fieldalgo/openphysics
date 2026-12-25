@@ -861,6 +861,7 @@ def solve(doc, mesh):
         _debye_layer(doc, mesh, sweep)
         _avalanche_breakdown(doc, contacts, sweep)
         _avalanche_resolution(doc, contacts, sweep)
+        _avalanche_corner(doc, contacts, sweep, kwargs, mesh)
         return sweep, kwargs
     except DriftDiffusionConvergenceError as exc:
         _stopped(doc, contacts, exc)
@@ -975,6 +976,157 @@ def _avalanche_resolution(doc, contacts, sweep) -> None:
         found = Diagnostic(code, where, f"bias point {flagged[0] + 1} of {len(sweep.results)} ({at(r)}): "
                                         + words(r.solver[key]))
         doc.diagnostics.append(found if accept.get(code) is None else acknowledge(found, accept[code]))
+
+
+#: the corner check (registered): a point counts once its multiplication estimate is at least this, and a corner
+#: ionises there when its elements' alpha is at least this share of the device's largest alpha
+CORNER_MULTIPLICATION = 1.1
+CORNER_ALPHA_SHARE = 0.5
+
+
+def junction_corners(g: Grid, net, insulator_codes) -> list:
+    """The grid nodes where the junction turns a corner: interior nodes whose four cells are semiconductor and whose
+    net-doping signs make a 1-against-3 or a diagonal 2-against-2 pattern (two cells beside two, a straight edge, is
+    no corner). ``net[j, i]`` is the net doping of cell (j, i). Returns ``[(j, i)]`` (node row and column)."""
+    ny, nx = g.cells.shape
+    out = []
+    for j in range(1, ny):
+        for i in range(1, nx):
+            around = [(j - 1, i - 1), (j - 1, i), (j, i), (j, i - 1)]          # counter-clockwise
+            if any(int(g.cells[c]) in insulator_codes for c in around):
+                continue
+            signs = [net[c] > 0 for c in around]
+            positive = sum(signs)
+            if positive in (1, 3) or (positive == 2 and signs[0] == signs[2]):
+                out.append((j, i))
+    return out
+
+
+def _cell_net_doping(doc, g: Grid, kwargs) -> np.ndarray:
+    """Net doping (donors minus acceptors, 1/m^3) at each cell's centre; NaN in insulator cells."""
+    xc, yc = (g.x[1:] + g.x[:-1]) / 2, (g.y[1:] + g.y[:-1]) / 2
+    X, Y = np.meshgrid(xc, yc, indexing="xy")
+    out = np.full(g.cells.shape, np.nan)
+    donors, acceptors = kwargs["donor_concentration"], kwargs["acceptor_concentration"]
+    for code, name in enumerate(g.names):
+        mask = g.cells == code
+        if not mask.any():
+            continue
+        if isinstance(donors, dict):
+            if name not in donors:
+                continue
+            out[mask] = donors[name] - acceptors[name]
+        else:
+            out[mask] = donors(X[mask], Y[mask]) - acceptors(X[mask], Y[mask])
+    return out
+
+
+def _element_alpha(mesh, psi, table, semis) -> np.ndarray:
+    """alpha at |E| of each triangle (the larger carrier's, as the engine's mesh check), 0 outside the semiconductor."""
+    tri = np.asarray(mesh.triangles)
+    x = np.asarray(mesh.nodes)[tri]
+    cross = (x[:, 1, 0] - x[:, 0, 0]) * (x[:, 2, 1] - x[:, 0, 1]) - (x[:, 2, 0] - x[:, 0, 0]) * (x[:, 1, 1] - x[:, 0, 1])
+    p = np.asarray(psi)[tri]
+    gx = (p[:, 0] * (x[:, 1, 1] - x[:, 2, 1]) + p[:, 1] * (x[:, 2, 1] - x[:, 0, 1]) + p[:, 2] * (x[:, 0, 1] - x[:, 1, 1])) / cross
+    gy = (p[:, 0] * (x[:, 2, 0] - x[:, 1, 0]) + p[:, 1] * (x[:, 0, 0] - x[:, 2, 0]) + p[:, 2] * (x[:, 1, 0] - x[:, 0, 0])) / cross
+    field = np.hypot(gx, gy)
+    names = list(mesh.region_names)
+    region = np.asarray(mesh.regions)
+    alpha = np.zeros(len(tri))
+    with np.errstate(divide="ignore", over="ignore", invalid="ignore"):
+        for code, name in enumerate(names):
+            if name not in semis:
+                continue
+            m = (region == code) & (field > 0)
+            coef = {k: table[k][name] for k in ("electron_a", "electron_b", "hole_a", "hole_b")}
+            alpha[m] = np.maximum(coef["electron_a"] * np.exp(-coef["electron_b"] / field[m]),
+                                  coef["hole_a"] * np.exp(-coef["hole_b"] / field[m]))
+    return alpha
+
+
+def cells_beyond_debye(cell, debye) -> bool:
+    """The corner check's comparison: True (W-) when the corner's cells are larger than the Debye length."""
+    return cell > debye
+
+
+def corner_finding(doc, sweep, kwargs, mesh):
+    """The corner check's finding (registered): the first bias point whose multiplication estimate is at least
+    CORNER_MULTIPLICATION and where a junction corner's elements hold at least CORNER_ALPHA_SHARE of the device's
+    largest alpha, with that corner (the one of the largest share). None when there is none. Returns a dict: code
+    (W- if ``cells_beyond_debye``, else I-), point (index), corner (x, y), share, estimate, cell, debye, net doping and
+    region of the lighter side."""
+    from scipy.constants import Boltzmann, e, epsilon_0
+    table = kwargs.get("impact_ionisation")
+    if not table:
+        return None
+    g = grid(doc)
+    regions, insulators, semis = _regions(doc)
+    insulator_codes = {g.names.index(r) for r in insulators if r in g.names}
+    net = _cell_net_doping(doc, g, kwargs)
+    corners = junction_corners(g, net, insulator_codes)
+    if not corners:
+        return None
+    nxp = len(g.x)
+    tri = np.asarray(mesh.triangles)
+    touching = {c: np.flatnonzero((tri == c[0] * nxp + c[1]).any(axis=1)) for c in corners}
+    for k, point in enumerate(sweep.results):
+        estimate = point.solver.get("multiplication_estimate", np.nan)
+        if not estimate >= CORNER_MULTIPLICATION:
+            continue
+        alpha = _element_alpha(mesh, point.electric_potential, table, semis)
+        peak = float(alpha.max())
+        if peak <= 0:
+            continue
+        share = {c: float(alpha[touching[c]].max()) / peak for c in corners}
+        live = [c for c in corners if share[c] >= CORNER_ALPHA_SHARE]
+        if not live:
+            continue
+        j, i = max(live, key=lambda c: share[c])
+        around = [(j - 1, i - 1), (j - 1, i), (j, i), (j, i - 1)]
+        lighter = min(around, key=lambda c: abs(net[c]))
+        n_light = abs(float(net[lighter]))
+        region = g.names[int(g.cells[lighter])]
+        eps = float(kwargs["relative_permittivity"][region]) * epsilon_0
+        vt = Boltzmann * float(kwargs["temperature"]) / e
+        debye = float(np.sqrt(eps * vt / (e * n_light)))
+        cell = float(max(g.x[i] - g.x[i - 1], g.x[i + 1] - g.x[i], g.y[j] - g.y[j - 1], g.y[j + 1] - g.y[j]))
+        code = "W-AVALANCHE-SHARP-CORNER" if cells_beyond_debye(cell, debye) else "I-AVALANCHE-SHARP-CORNER"
+        return {"code": code, "point": k, "corner": (float(g.x[i]), float(g.y[j])), "share": share[(j, i)],
+                "estimate": float(estimate), "cell": cell, "debye": debye, "net_doping": n_light, "region": region}
+    return None
+
+
+def _avalanche_corner(doc, contacts, sweep, kwargs, mesh) -> None:
+    """``W-AVALANCHE-SHARP-CORNER`` / ``I-AVALANCHE-SHARP-CORNER`` (late, registered; ``corner_finding``), once per
+    run, at its first point."""
+    from physmat.units import Diagnostic
+    from .diagnostics import acknowledge
+    found = corner_finding(doc, sweep, kwargs, mesh)
+    if found is None:
+        return
+    name, _p, path = _entry(doc)
+    tags = {tag: cn for cn, (_kind, tag, _v, _phi) in contacts.items()}
+    point = sweep.results[found["point"]]
+    volts = ", ".join(f"{tags.get(t, t)} {point.electrode_potential[t]:.6g} V" for t in point.electrode_potential)
+    x, y = found["corner"]
+    where = (f"bias point {found['point'] + 1} of {len(sweep.results)} ({volts}): the junction turns a corner at "
+             f"({x:.6g}, {y:.6g}) m, where alpha is {found['share']:.3g} of the device's largest (multiplication "
+             f"estimate {found['estimate']:.4g}); its cells are {found['cell']:.3g} m and the Debye length of its "
+             f"lighter side is {found['debye']:.3g} m (net doping {found['net_doping']:.3g} m^-3 of region "
+             f"{found['region']!r} next to the corner)")
+    table_note = ("; the page's rounded-junction table gives the breakdown voltage of rounded corners "
+                  "(galerkin.semiconductor, impact ionisation)")
+    if found["code"].startswith("W-"):
+        words = (f"{where}. The cells there are larger than the Debye length, so the breakdown voltage can be off by "
+                 f"about 2 % at 1.7 Debye lengths in the case measured (a square p+ corner, 1e24 into 3e22 m^-3, "
+                 f"breakdown about 16.5 V: 0.3 V at 40 nm by a 1/M^2 line); refine the corner below the Debye "
+                 f"length{table_note}")
+    else:
+        words = (f"{where}. A real junction corner is rounded, and its breakdown voltage is higher than this sharp "
+                 f"corner's: the sharp value is a pessimistic model of the device{table_note}")
+    diagnostic = Diagnostic(found["code"], f"{path}.impact_ionisation", words)
+    reason = ((doc.data.get("physics") or {}).get(name, {}).get("accept") or {}).get(found["code"])
+    doc.diagnostics.append(diagnostic if reason is None else acknowledge(diagnostic, reason))
 
 
 def semiconductor2d_mesh(doc):

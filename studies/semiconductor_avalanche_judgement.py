@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """The registered impact-ionisation runs of galerkin.semiconductor too long for the tests, at their registered
 sizes: A1 and A4 on three levels, A2, the held-out graded junction, the contact-edge check, the predictions P3 and P4,
-amendment 3's M1/M4 at three gates, M3 on the transistor, M6 on the finest level and M5 with 2.5 nm cells, the
+amendment 3's M1/M4 at three gates, M3 on the transistor, M6 on the finest level, M5 with 2.5 nm cells, the sharp-corner check's K1 and K1b, the
 held-out annulus and the square corner R4. Each case writes its record (its numbers, the UTC date and the commit) to
 ``tests/galerkin/data/semiconductor_avalanche_records.json``; the tests run one case per gate against
 these records and check the registered gates on them.
@@ -102,6 +102,16 @@ def m6():
     store(f"m6 level {T.LEVELS[-1]}", T.m6_case(T.LEVELS[-1]))
 
 
+def k1():
+    import test_semiconductor2d as S
+    store("k1 corner 40 nm", S.k1_case())
+
+
+def k1b():
+    import test_semiconductor2d as S
+    store("k1b corner 10 nm", S.k1b_case())
+
+
 def m5():
     import test_semiconductor2d as S
     same, ratio = S.m5_case("2.5e-09 m")
@@ -180,7 +190,7 @@ def r4(h):
                                  "relative": (-intercept / slope) / root - 1, "nodes": len(nodes)})
 
 
-CASES = {"a1": a1, "graded": graded, "contact": contact, "p3": p3, "p4": p4, "m1": m1, "m3": m3, "m6": m6, "m5": m5,
+CASES = {"a1": a1, "graded": graded, "contact": contact, "p3": p3, "p4": p4, "m1": m1, "m3": m3, "m6": m6, "m5": m5, "k1": k1, "k1b": k1b,
          "annulus-40": lambda: annulus(40e-9), "annulus-20": lambda: annulus(20e-9),
          "r4-40": lambda: r4(40e-9), "r4-20": lambda: r4(20e-9), "r4-10": lambda: r4(10e-9)}
 

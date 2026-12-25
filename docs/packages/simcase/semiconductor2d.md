@@ -108,6 +108,19 @@ Delaunay for it. The engine takes meshine's region meshes too now; this document
   the multiplication in those cells is not counted.
 - **`W-AVALANCHE-MESH`** (after the solve, at `mesh.element_size`): fewer than 5 cells lie across the ionisation
   length `1/alpha` at the peak field, so the multiplication is not resolved.
+- **`W-AVALANCHE-SHARP-CORNER`** and **`I-AVALANCHE-SHARP-CORNER`** (after the solve, at
+  `physics.<name>.impact_ionisation`; registered): a junction corner of the rect doping (a grid node where the
+  net doping's sign makes a 1-against-3 or diagonal pattern in the four cells around it; a straight edge of two rects,
+  a node beside an insulator cell and the outer border are not corners) ionises at a point whose multiplication
+  estimate is at least 1.1, with alpha in the corner's elements at least half of the device's largest. W- when the
+  corner's cells are larger than the Debye length of its lighter side (from the net doping of the lighter region next
+  to the corner, which the message names): the breakdown voltage was off by about 2 % at 1.7 Debye lengths in the
+  case measured (a square p+ corner, 1e24 into 3e22 m^-3, breakdown about 16.5 V: 0.3 V at 40 nm); refine the corner.
+  I- when they are smaller: a real corner is rounded and breaks down at a higher voltage, so the sharp value is a
+  pessimistic model of the device. Once per run, at its first such point; `--strict` stops on W- (not on I-) and
+  `accept` acknowledges it. Documents describe doping by rects and 1D profiles only, so a junction corner in a
+  document is sharp; the engine's [rounded-junction results](../galerkin/semiconductor.md#impact-ionisation) give
+  rounded ones.
 - **Doping** — one of these, not both (`E-CONTRACT`):
   - `doping`: a region table `{region: {"donor_concentration", "acceptor_concentration"}}`.
     - A semiconductor region left out is refused: no zero is assumed, so write `"0 1/cm^3"`.

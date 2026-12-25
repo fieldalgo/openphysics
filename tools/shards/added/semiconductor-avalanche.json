@@ -2,7 +2,7 @@
  "durations": {
   "seconds": {
    "tests/galerkin/test_semiconductor_avalanche.py": 607.9,
-   "tests/simcase/test_semiconductor2d.py": 237.0
+   "tests/simcase/test_semiconductor2d.py": 380.0
   }
  },
  "slow_tests": {
@@ -17,6 +17,8 @@
    "tests/galerkin/test_semiconductor_avalanche.py::test_m6_on_the_coarsest_level": 193.8,
    "tests/galerkin/test_semiconductor_avalanche.py::test_r2_the_45_degree_strip_against_the_1d_reference": 57.3,
    "tests/galerkin/test_semiconductor_avalanche.py::test_r5_the_edge_field_fails_r2": 5.3,
+   "tests/simcase/test_semiconductor2d.py::test_k1_k3_the_coarse_corner_warns_once_strict_and_accept": 105.1,
+   "tests/simcase/test_semiconductor2d.py::test_k2_no_multiplication_and_ionisation_off_are_silent_and_the_injection_is_not": 36.9,
    "tests/simcase/test_semiconductor2d.py::test_m5_a_transistor_with_impact_ionisation_equals_the_api_by_sha256": 137.2
   },
   "listed_below_the_limit": {
