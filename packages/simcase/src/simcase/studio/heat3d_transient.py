@@ -32,7 +32,6 @@ from pathlib import Path
 import numpy as np
 
 from simcase import Document, DocumentError, GeometryError, mesh3d_from_arrays, quantities, reader, solve_with_warnings
-from simcase.resolve import listed_times
 
 from . import run_kinds
 
@@ -114,7 +113,7 @@ def _resolved(doc: dict):
     times = (doc.get("study") or {}).get("time") if isinstance(doc.get("study"), dict) else None
     try:
         if isinstance(times, dict):
-            out["study"]["time"] = [_si(v, "time", times.get("unit")) for v in listed_times(times)]
+            out["study"]["time"] = [_si(v, "time", times.get("unit")) for v in reader.listed_times(times)]
         elif isinstance(times, list):
             out["study"]["time"] = [_si(v, "time") for v in times]
     except Exception:       # the engine's reader gives the refusal

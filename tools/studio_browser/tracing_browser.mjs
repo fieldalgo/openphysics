@@ -39,6 +39,7 @@ async function openPage(browser, viewport, lang = null) {
   const seen = {console: [], pageErrors: []};
   page.on('console', m => { if (m.type() === 'error') seen.console.push(m.text()); });
   page.on('pageerror', e => seen.pageErrors.push(String(e)));
+  page.on('dialog', d => d.accept());   // another document may take the place of one whose run is not saved
   await page.addInitScript(() => {
     performance.setResourceTimingBufferSize(5000);
     window.__csp = []; document.addEventListener('securitypolicyviolation', e => window.__csp.push(e.violatedDirective + ' ' + e.blockedURI));
