@@ -51,19 +51,20 @@ def test_the_time_sums_the_solves_and_counts_only_steps_beyond_ten():
     assert cad_limits.time_s(["steady_heat"], 2000, 110) == cad_limits.time_s(["steady_heat"], 2000)
 
 
-def test_the_public_parts_are_at_or_below_their_lines_but_for_two_named_structures():
-    over = {(r["file"], r["solve"]) for r in PARTS["runs"] if r["seconds"] > cad_limits.time_s([r["solve"]], r["tetrahedra"])}
-    assert over == {(name, "structural") for name in PARTS["not_foreseen"]} and len(over) == 2
+def test_the_public_parts_are_at_or_below_their_lines():
+    assert [r for r in PARTS["runs"] if r["seconds"] > cad_limits.time_s([r["solve"]], r["tetrahedra"])] == []
     assert all(r["peak_mb"] <= cad_limits.memory_mb([r["solve"]], r["tetrahedra"], 0) for r in PARTS["runs"])
     for solve in ("steady_heat", "structural"):               # the slope is the largest measured, rounded up
         need = max((r["seconds"] - cad_limits.TIME_BASE_S) / r["tetrahedra"] * 1000 for r in PARTS["runs"]
-                   if r["solve"] == solve and r["tetrahedra"] > 5000 and (r["file"], solve) not in over)
+                   if r["solve"] == solve and r["tetrahedra"] > 5000)
         assert need <= cad_limits.TIME_SLOPES[solve] < need + 0.001
 
 
-def test_no_public_part_is_warned_of_the_time_limit():
-    """The expected time from the count before meshing times ``ESTIMATE_FACTOR``: at most 333 s of the 900 on these parts,
-    each of which was solved within it."""
+def test_no_public_part_takes_longer_than_expected_or_is_warned_of_the_time_limit():
+    """The expected time from the count before meshing times ``TIME_FACTOR``: every part took less."""
     counted = [r for r in PARTS["runs"] if "count" in r]
-    expected = [cad_limits.time_s([r["solve"]], cad_limits.before_meshing(r["count"])[0]) for r in counted]
-    assert len(counted) == 56 and max(r["seconds"] for r in counted) < 900 and max(expected) < 340
+    expected = [cad_limits.expected_time_s([r["solve"]], r["count"], once=True) for r in counted]
+    assert len(counted) == 56 and cad_limits.TIME_FACTOR == 1.2
+    assert max(r["seconds"] / e for r, e in zip(counted, expected)) < 1 and max(expected) < 220
+    # a coupled loop or several meshes: the count's own factor
+    assert cad_limits.expected_time_s(["structural"], 1000) == cad_limits.time_s(["structural"], 1860)

@@ -15,7 +15,7 @@ import cad_worker
 from simcase.studio import cad_limits, cad_mesh, cad_study
 
 RECORDS = json.loads((Path(__file__).parent / "cad_study_records.json").read_text())["records"]
-KEYS = ["ok", "tetrahedra", "nodes", "memory_mb", "memory_advice_mb", "time_s", "counted", "margin", "limits"]
+KEYS = ["ok", "tetrahedra", "nodes", "memory_mb", "memory_advice_mb", "time_s", "counted", "margin", "time_margin", "limits"]
 
 
 @pytest.fixture(autouse=True)
@@ -51,7 +51,9 @@ def test_a_study_run_is_estimated_from_the_calibrated_model(name):
     # cad_document_v16.md section 21.2: the count the figures scale, and the factor
     assert out["counted"] == math.ceil(expected) and out["margin"] == cad_limits.ESTIMATE_FACTOR == 1.86
     assert out["memory_mb"] == math.ceil(cad_limits.memory_mb(kinds, t, n, steps))
-    assert out["time_s"] == math.ceil(cad_limits.time_s(kinds, t, steps) * 10 - 1e-9) / 10
+    # and the time's own factor, where the study solves once
+    assert out["time_margin"] == cad_limits.TIME_FACTOR == 1.2
+    assert out["time_s"] == math.ceil(cad_limits.time_s(kinds, 1.2 * expected, steps) * 10 - 1e-9) / 10
     # cad_document_v16.md section 24: a heat or electric run's mesh limit
     assert out["limits"] == {"tetrahedra": 900000, "memory_mb": 8192.0, "time_s": 900}
 
@@ -76,7 +78,7 @@ def test_the_steady_heat_run_without_a_study():
     t = cad_limits.ESTIMATE_FACTOR * expected
     assert out["tetrahedra"] == math.ceil(t)
     assert out["memory_mb"] == math.ceil(cad_limits.memory_mb(["steady_heat"], t, cad_limits.NODES_PER_TETRAHEDRON * t))
-    assert out["time_s"] == math.ceil(cad_limits.time_s(["steady_heat"], t) * 10 - 1e-9) / 10
+    assert out["time_s"] == math.ceil(cad_limits.time_s(["steady_heat"], 1.2 * expected) * 10 - 1e-9) / 10
 
 
 def test_the_refusals_before_meshing_come_in_order(monkeypatch):
