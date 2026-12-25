@@ -1,0 +1,15 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/simcase/test_studio_cad_flush_planes.py": 51.0
+  }
+ },
+ "slow_tests": {
+  "tests": {
+   "tests/simcase/test_studio_cad_flush_planes.py::test_a_curved_study_leaves_no_face_straight_beside_a_planar_face_given_as_triangles": 41.7
+  },
+  "other_tests_seconds": {
+   "tests/simcase/test_studio_cad_flush_planes.py": 8.4
+  }
+ }
+}
