@@ -1,0 +1,7 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/galerkin/test_thermoelasticity3d_reuse_factorization.py": 15.0
+  }
+ }
+}
