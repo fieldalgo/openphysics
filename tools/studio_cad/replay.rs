@@ -529,7 +529,7 @@ fn replay_keyed(
     }
     // the survey's body and face names, before the build takes the model (it runs after the reply)
     let surveyed = survey.map(|body| model.survey_input(body).ok_or_else(|| unknown(body)));
-    let replies = model.build(&sketches, &conditions, pending, &sizes, requests, place.as_ref())?;
+    let replies = model.build(&sketches, &conditions, &doc.conditions, pending, &sizes, requests, place.as_ref())?;
     // Every face of a condition of the other kinds resolves to a face of the model, as the faces of
     // a fixed temperature do in faces.rs (version 6 section 6: the transfer rule applies to every kind).
     let resolved = |reply: &Value| {
@@ -540,16 +540,7 @@ fn replay_keyed(
             .flat_map(|b| b["face_table"].as_array().into_iter().flatten())
             .filter_map(|f| f["reference"].as_str())
             .collect();
-        require(
-            others.iter().all(|face| named.contains(face.as_str())),
-            "CAD boundary reference does not resolve to one face",
-        )
-        .map_err(|_| {
-            Error::coded(
-                "CAD_REF_UNRESOLVED",
-                "CAD boundary reference does not resolve to one face",
-            )
-        })
+        faces::unresolved_conditions(&doc.conditions, &|f| named.contains(f))
     };
     // the survey once, after the sampling, for every size's reply that has come so far
     let surveyed = match (survey, surveyed) {
