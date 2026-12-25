@@ -211,7 +211,10 @@ it only reads `element_geometry` and `applied_load`.
   The floor can also end a step earlier than the relative test when
   `relative_tolerance` is set below rounding. The B5 check asks for 1e-14: the floor
   ends 4 of its 5 steps. The result changes by 9.9e-16 relative in displacement and
-  3.5e-15 in stress, within B5's 1e-12. A step
+  3.5e-15 in stress, within B5's 1e-12. ‖f_ε‖ counts up to the largest of its values
+  for the strains known at the start of the step: those of the last step, those with the
+  new prescribed displacements, and the thermal ones. Without that bound a diverging
+  iteration passed by its own size and returned inelastic strains of 1e12. A step
   that meets neither test within `max_iterations` raises `CreepConvergenceError` with
   `last_displacement`. There is no automatic step cutting.
 - **Constraints.** Prescribed displacement components take a value per instant.
