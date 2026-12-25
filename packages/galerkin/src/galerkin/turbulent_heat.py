@@ -335,8 +335,9 @@ def solve_turbulent_heat_2d(mesh, *, flow, thermal_conductivity, volumetric_heat
             effect = (f"above {WALL_Y_PLUS_UNUSABLE:g} the wall heat flux is not usable (in a heated channel at y+ 22 to "
                       "41 the Nusselt number at Pr 7 was 15 % to 8 times too high)")
         else:
-            effect = ("the wall heat flux there may lose accuracy (in a heated channel at y+ 1.9 to 13 it stayed within "
-                      "0.3 % at Pr 0.71 and 7, up to 10 % at Pr 50)")
+            effect = ("the wall heat flux there may lose accuracy (at y+ 1.9 to 13 within 0.3 % in a heated channel at Pr "
+                      "0.71 and 7, up to 10 % at Pr 50; on the flat plate at Pr 0.71 St was 4 to 7 % low at y+ 3 to "
+                      "11)")
         warnings.warn(f"the first wall vertex of the flow lies at y+ up to {y_plus:.3g} (largest {place}), above "
                       f"{WALL_Y_PLUS_LIMIT:g}: the wall is resolved, not modelled, and {effect}; refine the mesh at "
                       "the wall there, or judge the flux elsewhere on the wall by its own y+",
