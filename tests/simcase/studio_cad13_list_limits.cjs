@@ -26,6 +26,9 @@ test('a fillet over 64 edges, a face edit over 128 faces, too many materials: th
   assert.equal(e.code,'CAD_SCHEMA');assert.equal(e.path,where);assert.deepEqual(e.params,params);
   const t=K.cadRefusal(e,bar());
   assert.ok(t.en.startsWith(en),t.en);assert.ok(!/wrongly typed/.test(t.en));
+  // only a fillet or chamfer adds how to split it
+  assert.equal(/keeping edges that meet at a corner in the same fillet/.test(t.en),where.endsWith('/edges'),t.en);
+  assert.equal(/한 꼭짓점에서 만나는 모서리는 같은 필렛에/.test(t.ko),where.endsWith('/edges'));
   assert.ok(!/형식이 틀린/.test(t.ko));
  }
 });
