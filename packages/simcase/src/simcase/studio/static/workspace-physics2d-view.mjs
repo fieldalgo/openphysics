@@ -12,7 +12,7 @@
 // opens sessions.
 import {cutLine,cutCsv,cutSvg,ORDER_WORDS,VERTEX_OF_P2} from './workspace-physics2d-cutline.mjs';
 import {warningSentence} from './workspace-warnings.mjs';
-import {applyAll,keepTyped,rowsTyped,markRows,notSavedWords} from './workspace-pending-edits.mjs';
+import {applyAll,keepTyped,rowsTyped,markRows,notSavedWords,pendingForms} from './workspace-pending-edits.mjs';
 // the page lists the warnings itself: each links its tree row
 import {W,words,sig,registerAdapter,adapters,typesOf,adapterFor,entryOf,matches,staleLabel,canonicalJson,meshOf,fieldSpec,fieldModel,
  makeTransform,paintField,arrowsOf,streamline,probeText,boundaryTable,balanceText,valueRows,historyOf,historiesOf,colourOf,warningsOf,
@@ -213,8 +213,11 @@ export function createPhysics2dView(ctx){
  function mayReplace(){
   if(!doc)return true;
   const edited=canonicalJson(doc)!==openedText,n=records.length;
-  if(!edited&&!n)return true;
-  if(globalThis.confirm(words('replace_model',{title,what:n?words(edited?'replace_runs_edits':'replace_runs',{n}):W.replace_edits})))return true;
+  // text typed and not applied counts too (what is shown is what is used): on the settings shown or on a row left
+  const typed=pendingForms($('inspector')).length>0||typedRows.typed.size>0;
+  if(!edited&&!n&&!typed)return true;
+  const what=n?words(edited?'replace_runs_edits':'replace_runs',{n}):edited?W.replace_edits:W.replace_typed;
+  if(globalThis.confirm(words('replace_model',{title,what})))return true;
   say(words('replace_kept',{title}));render();return false;
  }
  function open(next,{asTitle=null,runs=[]}={}){
