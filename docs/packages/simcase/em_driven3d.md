@@ -112,16 +112,8 @@ These are the losses of these cases, not a limit: ports near a strong obstacle l
 **A clearly negative lost power is never explained by this.** Lossless metal does not add power; report it.
 
 **A body may reach a port plane and make that port smaller.** S is normalized to power, so S12 = S21 and the lost power keeps its meaning.
-Three steps into a narrower or lower guide were registered against mode matching before they were solved, with ports 20 mm from the step and 4 mm elements:
-
-| Second guide of a 20 × 10 mm guide | Largest error of S (bound 0.015) | Lost power |
-|---|---|---|
-| 0 to 14 mm in x, 13 GHz | 0.0029 | 1.04e-3 |
-| 3 to 10 mm in y, 12 GHz | 0.0023 | 8.3e-5 |
-| 3 to 17 mm in x, 12.5 GHz | 0.0030 | 1.7e-4 |
-
-- The lost power at a step should stay below 1e-3. **Registered, not met:** 1.04e-3 in the first case. The port takes in the decaying modes of the step: on 2.5 mm elements 9.0e-4 is left with ports
-  20 mm away and 7e-5 with ports 30 mm away.
+Three such steps were within 0.0030 of mode matching, and up to 1.04e-3 of the power was lost at the ports: see
+[Ports of different size](../galerkin/maxwell3d.md#ports-of-different-size).
 
 Sides must lie along the axes. A mesh over a limit is refused, never coarsened: the message gives the size at the edges, the
 count with and without the grading, and what to change. Not here yet: metal with finite conductivity, cylinders, spheres and sloped sides,
