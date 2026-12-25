@@ -5,6 +5,8 @@
 Registered before the code. With flux walls on the ends of a post only, a prescribed current has no solution: the voltage
 came out as 1e8 V and more, or the impedance as 1e8 Ohm, without a word. What has a solution stays solved.
 """
+import warnings
+
 import magnetostatics3d_cases as g3
 import numpy as np
 import pytest
@@ -108,6 +110,26 @@ def test_circuits_that_leave_a_common_voltage_open_hold_it_at_zero(posts):
         assert got["p"][1:] == pytest.approx(want[:, 0], rel=1e-7) and got["q"][1:] == pytest.approx(want[:, 1], rel=1e-7)
     beside = circuit(posts, p + [q, FieldBranch("q", "b", "0"), Resistor("r", "b", "0", resistance=1e6*RESISTANCE)], "pq")
     assert np.max(np.abs(beside.electric_potential["q"])) < 1e-3*RESISTANCE                    # a resistor fixes it
+
+
+def test_the_common_voltage_does_not_hide_the_field_of_the_better_post(posts):
+    """Posts whose conductivities are any factor apart: the settled flux density is that of the currents, 1 A and -1 A."""
+    mesh, conductors = posts
+    elements = [CurrentSource("i", "0", "a", current=1.0), FieldBranch("p", "a", "0"), CurrentSource("j", "0", "b", current=-1.0),
+                FieldBranch("q", "b", "0")]
+    fields = []
+    for ratio in (1e8, 1e12, 1e16):
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            r = solve_circuit_eddy_current_3d(
+                mesh, time=np.linspace(0, 400, 5), circuit=Circuit(elements), flux_walls=ENDS, conductors=conductors,
+                electrical_conductivity=np.where(mesh.regions == 1, SIGMA, np.where(mesh.regions == 2, SIGMA/ratio, 0.0)))
+        p, q = r.electric_potential["p"][-1], r.electric_potential["q"][-1]
+        assert p - q == pytest.approx(RESISTANCE*(1 + ratio), rel=1e-9) and abs(p + q) <= 1e-12*abs(p)
+        assert r.joule_power[-1] == pytest.approx(RESISTANCE*(1 + ratio), rel=1e-9)
+        fields.append(r.magnetic_flux_density[-1])
+    for field in fields[1:]:
+        assert np.max(np.abs(field - fields[0])) <= 1e-8*np.max(np.abs(field))
 
 
 def test_a_coil_between_the_walls_counts(posts):
