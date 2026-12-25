@@ -2502,7 +2502,8 @@ neither.
 **The time, and a first-order structure's memory, are for 1.2 times the count.** A study that solves each of its parts
 once, on one mesh, has its `time_s` taken at `cad_limits.TIME_FACTOR`, 1.2, in place of 1.86, and the answer adds
 `time_margin` after `margin`. 1.2 is the spread of about 20 % between two runs of one part (section 15.6). On 30 public
-parts, at first order, every run took less than this time, at most 0.86 of the line at the count itself; at second order 12
+parts, at first order, every structure and heat run took less than this time, at most 0.86 of the line at the count itself, but a
+thermo-structural study can take longer (section 25); at second order 12
 public parts took at most 1.16 times that line. Where such a
 study has a first-order structure, alone or after its heat, that structure's memory is taken at
 `FIRST_ORDER_MEMORY_FACTOR`, 1.2, in `memory_mb` and in the refusal before meshing (version 12 section 8), and the answer
@@ -2831,7 +2832,10 @@ count says its factorization is cheap and fits.
   asked again and takes the same count.
 - **Limit.** A solve with a temperature is not asked: a thermo-structural study's structure, solved once at the heat
   study's temperature, keeps today's path, and so does the coupled thermoelastic loop, which factors once and reuses
-  the factorization. Whether its iteration stalls as a structural one does is not yet measured on a slow part.
+  the factorization. **Such an iteration can stall as a structural one does, and the
+  estimated time does not foresee it**: on NIST FTC-07 at a twentieth of its diagonal (375,562 tetrahedra) the thermo-structural study took
+  648 s where the estimate says 356, 577 s of it in the structure, against 87 s for the structure alone. Its result is not affected.
+  Of six public parts it is the only one over its estimate; STC-07 is next, 369 s of 384.
 - **Where the numbers come from.** 74,000 lies between the largest count measured where factoring at once was faster
   (30,042, CTC-05 at 6.64 mm) and the one measured where AMG was (183,694, a compact cube of 147,852 free unknowns);
   it holds for a memory limit above 8 GB too. On every body measured that fits 8 GB, the memory rule decides alone.
