@@ -140,6 +140,7 @@
 | 자기장 속 액체금속 유동 | 3D | 정상 | 비선형 | `mhd3d` | Python만 | 아니요 | [문서](packages/galerkin/mhd.md#검증) |
 | 비뉴턴 유동 | 2D | 정상 | 비선형 | `non_newtonian` | Python만 | 아니요 | [문서](packages/galerkin/non_newtonian.md#검증) |
 | 난류(RANS, Spalart-Allmaras)(실험적) | 2D | 정상 | 비선형 | `rans` | Python만 | 아니요 | [문서](packages/galerkin/rans.md#검증) |
+| 난류(RANS, k-ω SST)(실험적) | 2D | 정상 | 비선형 | `rans_sst` | Python만 | 아니요 | [문서](packages/galerkin/rans_sst.md#검증) |
 | 표면장력이 있는 2상 유동(레벨셋) | 2D | 과도 | 비선형 | `level_set` | Python만 | 아니요 | [문서](packages/galerkin/level_set.md#검증) |
 | 다공성 매질의 Darcy 유동 | 2D | 정상, 과도 | 선형 | `porous_flow` | `flow.darcy2d`, `flow.darcy_transient2d` | 예 | [문서](packages/simcase/porous2d.md#검증) |
 | 토양의 변포화 유동(Richards 방정식) | 2D | 정상, 과도 | 비선형 | `richards` | `flow.richards2d` | 아니요 | [문서](packages/galerkin/richards.md#검증) |

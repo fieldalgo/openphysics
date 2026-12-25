@@ -25,12 +25,13 @@ import warnings
 import numpy as np
 
 from . import _p2_geometry as _p2
-from . import rans as _rans
+from . import _rans_common as _common
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
 from .core.checks import readonly_copy
 from .core.quadrature import triangle_symmetric_rule
 from .mesh import Mesh
-from .rans import RansConvergenceError, RansExperimentalWarning, RansInflowWarning, RansResolutionWarning
+from .rans import (WALL_Y_PLUS_LIMIT, RansConvergenceError, RansExperimentalWarning, RansInflowWarning,
+                   RansResolutionWarning)
 
 __all__ = ["CONSTANTS", "RansConvergenceError", "RansExperimentalWarning", "RansInflowWarning", "RansKOmegaSstResult",
            "RansResolutionWarning", "solve_rans_k_omega_sst_2d"]
@@ -156,7 +157,7 @@ def _largest(values):
     return np.where(np.real(top) > 0, top, np.finfo(float).tiny)[:, None]
 
 
-class _SstProblem(_rans._Problem):
+class _SstProblem(_common.RansProblem):
     """The geometry and the velocity conditions of the Spalart-Allmaras problem with two scalars, k and g."""
 
     def __init__(self, mesh, rho, mu, prescribed_velocity, held_k, held_g, wall_tags, wall_distance, force, k_source, g_source):
@@ -165,7 +166,7 @@ class _SstProblem(_rans._Problem):
         walls = {tag: 0.0 for tag in self.wall_tags}
         self.held_g, self.held_g_values = self._held_scalar({**walls, **held_g}, first=walls)
         self.g_source = (None if g_source is None else
-                         _rans._field_values(g_source, self.points[..., 0], self.points[..., 1], (), "g_source"))
+                         _common.field_values(g_source, self.points[..., 0], self.points[..., 1], (), "g_source"))
         # (Q, Q', 2) in barycentric slopes: the gradient of the P2 projection on a triangle of values at its points
         bary, weights = triangle_symmetric_rule(6)
         N = self.N
@@ -219,7 +220,7 @@ class _SstProblem(_rans._Problem):
         for tag, value in table.items():
             idx, _e = self.tag_edges(tag, "wall_tags" if tag in first else "prescribed_specific_dissipation_rate")
             dofs = sorted({d for k in idx.tolist() for d in self._edge_dofs(k)})
-            values = _rans._field_values(value, self.coords[dofs, 0], self.coords[dofs, 1], (),
+            values = _common.field_values(value, self.coords[dofs, 0], self.coords[dofs, 1], (),
                                          f"prescribed_specific_dissipation_rate[{tag!r}]")
             for dof, v in zip(dofs, values.tolist()):
                 if tag in first:
@@ -265,9 +266,9 @@ class _SstProblem(_rans._Problem):
 
     def distance_at(self, points):
         if self.wall_distance_function is not None:
-            return _rans._field_values(self.wall_distance_function, points[..., 0], points[..., 1], (), "wall_distance")
-        segments = _rans._wall_segments(self.mesh, self.wall_tags)
-        return _rans._distance_to_segments(points.reshape(-1, 2), segments).reshape(points.shape[:-1])
+            return _common.field_values(self.wall_distance_function, points[..., 0], points[..., 1], (), "wall_distance")
+        segments = _common.wall_segments(self.mesh, self.wall_tags)
+        return _common.distance_to_segments(points.reshape(-1, 2), segments).reshape(points.shape[:-1])
 
     def open_inflow(self, x):
         """(inflow, through) m^2/s: what enters through exterior edges on which k or g is not given, and int |u . n| ds over
@@ -301,7 +302,7 @@ class _SstProblem(_rans._Problem):
         return nodal, values, gu, slopes[..., 2], slopes[..., 3], positive, m
 
     def residual(self, L, magnitude=False, stokes=False):
-        """Element residuals (T, 27) for local unknowns L (T, 27), as ``rans._Problem.residual``. Every term is a source (tested
+        """Element residuals (T, 27) for local unknowns L (T, 27), as ``_rans_common.RansProblem.residual``. Every term is a source (tested
         with the basis) and a flux (with its gradients) at the quadrature points."""
         rho, mu, nu = self.rho, self.mu, self.nu
         nodal, values, gu, gk, gg, positive, m = self.point_terms(L)
@@ -361,7 +362,7 @@ class _SstProblem(_rans._Problem):
                     for a, b in terms] for terms in scalars]
         momentum, am = sum(flow), sum(np.abs(t) for t in flow)
         out = np.concatenate([momentum[..., 0], momentum[..., 1], continuity, *(sum(terms) for terms in scalars)], axis=1)
-        # the continuity magnitude as in ``rans._Problem.residual``
+        # the continuity magnitude as in ``_rans_common.RansProblem.residual``
         size = np.sqrt(np.abs(w[..., 0] ** 2 + w[..., 1] ** 2)) * np.sqrt(np.abs(np.trace(self.metric, axis1=1, axis2=2)))[:, None]
         ac = _times(self.P1.T, (self.w * size)[..., None])[..., 0]
         return out, np.concatenate([am[..., 0], am[..., 1], ac, *(sum(np.abs(t) for t in terms) for terms in scalars)], axis=1)
@@ -405,7 +406,7 @@ class _SstProblem(_rans._Problem):
         g = size * self.edge_scale_points * np.exp(_times(self.cip_basis_a, ratio[..., None])[..., 0])
         scale = _largest(np.concatenate([nodal[0][..., 3], nodal[1][..., 3]], axis=1))
         m = sst_terms(k, g, mean[..., 2], mean[..., 3], S, vorticity, self.edge_distance, self.nu, scale)
-        weight = (_rans._CIP_GAMMA * self.cip_length * self.cip_height)[:, None] * self.cip_weights[None, :]
+        weight = (_common.CIP_GAMMA * self.cip_length * self.cip_height)[:, None] * self.cip_weights[None, :]
         flow = self.rho * (self.nu + m.eddy_viscosity)
         diffusivities = np.stack([flow, flow, self.nu + m.sigma_k * m.eddy_viscosity, self.nu + m.sigma_omega * m.eddy_viscosity], axis=-1)
         pull = weight[..., None] * diffusivities * (_times(dA, nodal[0]) - _times(dB, nodal[1]))
@@ -473,8 +474,8 @@ def _by_parts(problem, names, values, width, residual):
         base = values[rows].astype(complex)
         for j in range(width):
             step = base.copy()
-            step[:, j] += 1j * _rans._STEP
-            out[rows, :, j] = residual(part, step).imag / _rans._STEP
+            step[:, j] += 1j * _common.COMPLEX_STEP
+            out[rows, :, j] = residual(part, step).imag / _common.COMPLEX_STEP
     begins = range(0, len(values), _PART)
     if _WORKERS > 1:
         with ThreadPoolExecutor(_WORKERS) as pool:
@@ -546,7 +547,7 @@ class RansKOmegaSstResult(ResultSurface):
     def evaluate(self, points):
         """{"velocity": (M, 2), "pressure": (M,), "turbulent_kinetic_energy": (M,), "inverse_root_dissipation_rate": (M,)}
         at points (M, 2) in the mesh; a point outside every triangle raises ValueError."""
-        tri, bary = _rans._locate(self.mesh, np.asarray(points, dtype=float).reshape(-1, 2))
+        tri, bary = _common.locate(self.mesh, np.asarray(points, dtype=float).reshape(-1, 2))
         cells, basis = _p2.space(self.mesh).cells[tri], _p2.basis(bary)
         return {"velocity": np.einsum("mi,mic->mc", basis, self.velocity[cells]),
                 "pressure": np.einsum("mi,mi->m", bary, self.pressure[np.asarray(self.mesh.triangles)[tri]]),
@@ -568,7 +569,7 @@ def solve_rans_k_omega_sst_2d(mesh, *, mass_density, dynamic_viscosity, wall_tag
                               prescribed_turbulent_kinetic_energy=None, prescribed_specific_dissipation_rate=None,
                               body_force_density=None, wall_distance=None, initial_velocity=None,
                               initial_turbulent_kinetic_energy=None, initial_specific_dissipation_rate=None,
-                              characteristic_velocity=None, max_steps=_rans._MAX_STEPS):
+                              characteristic_velocity=None, max_steps=_common.MAX_STEPS):
     """Steady 2D RANS with Menter's k-omega SST model (1994, SSTm); returns a :class:`RansKOmegaSstResult`.
 
     Experimental: use for verification and method development only. mesh, mass_density, dynamic_viscosity, wall_tags,
@@ -595,9 +596,9 @@ def _solve(mesh, mass_density, dynamic_viscosity, wall_tags, prescribed_velocity
     result on a coarser mesh to start from."""
     for name, value in (("mass_density", mass_density), ("dynamic_viscosity", dynamic_viscosity)):
         refuse_text(name, value)
-    rho, mu = _rans._positive(mass_density, "mass_density"), _rans._positive(dynamic_viscosity, "dynamic_viscosity")
+    rho, mu = _common.positive_scalar(mass_density, "mass_density"), _common.positive_scalar(dynamic_viscosity, "dynamic_viscosity")
     if characteristic_velocity is not None:
-        characteristic_velocity = _rans._positive(characteristic_velocity, "characteristic_velocity")
+        characteristic_velocity = _common.positive_scalar(characteristic_velocity, "characteristic_velocity")
     tables = {"prescribed_velocity": prescribed_velocity, "prescribed_turbulent_kinetic_energy": prescribed_k,
               "prescribed_specific_dissipation_rate": prescribed_omega}
     for name, table in tables.items():
@@ -639,16 +640,16 @@ def _solve(mesh, mass_density, dynamic_viscosity, wall_tags, prescribed_velocity
         x[k_part], x[g_part] = np.maximum(old["turbulent_kinetic_energy"], 0.0), np.maximum(g, least)
     else:
         if initial_velocity is not None:
-            v0 = _rans._field_values(initial_velocity, X, Y, (2,), "initial_velocity")
+            v0 = _common.field_values(initial_velocity, X, Y, (2,), "initial_velocity")
             x[:n2], x[n2:2 * n2] = v0[:, 0], v0[:, 1]
         for given, held, part, name in ((initial_k, held_k, k_part, "initial_turbulent_kinetic_energy"),
                                         (initial_omega, held_omega, g_part, "initial_specific_dissipation_rate")):
             if given is None and not held:
                 raise ValueError(f"give {name}: no boundary prescribes a value to start from")
         x[k_part] = (float(np.max(problem.held_k_values)) if initial_k is None else
-                     _rans._field_values(initial_k, X, Y, (), "initial_turbulent_kinetic_energy"))
+                     _common.field_values(initial_k, X, Y, (), "initial_turbulent_kinetic_energy"))
         x[g_part] = (float(np.max(problem.held_g_values)) if initial_omega is None else
-                     _rans._field_values(_inverse_root(initial_omega, "initial_specific_dissipation_rate"), X, Y, (),
+                     _common.field_values(_inverse_root(initial_omega, "initial_specific_dissipation_rate"), X, Y, (),
                                          "initial_specific_dissipation_rate"))
         if initial_omega is None and wall_tags:
             # next to a wall g = sqrt(beta_1/(6 nu)) d whatever the flow
@@ -658,7 +659,7 @@ def _solve(mesh, mass_density, dynamic_viscosity, wall_tags, prescribed_velocity
     held = np.concatenate([problem.held_u[0], problem.held_u[1] + n2, problem.held_k + 2 * n2 + n1,
                            problem.held_g + 3 * n2 + n1])
     x[held] = np.concatenate([*problem.held_u_values, problem.held_k_values, problem.held_g_values])
-    x, history = _rans._march(problem, x, held, label="RANS-SST", max_steps=max_steps,
+    x, history = _common.march(problem, x, held, label="RANS-SST", max_steps=max_steps,
                               stokes_start=initial_velocity is None and start is None, growth=_CFL_FACTOR,
                               watch_scalars=True)
     return _result(problem, x, history, wall_tags, characteristic_velocity, stacklevel + 1)
@@ -686,11 +687,11 @@ def _result(problem, x, history, wall_tags, characteristic_velocity, stacklevel)
                       "omega are not given: the flow carries no value in there and its profile is not determined (a channel strip open "
                       "at both ends was 2 % off in the flow rate); give the inflow velocity, k and omega, or move the boundary to "
                       "where the flow leaves", RansInflowWarning, stacklevel=stacklevel)
-    points, shear, cf = _rans._wall_shear(problem, x[:2 * n2], wall_tags, rho, characteristic_velocity)
-    y_plus = _rans._wall_y_plus(problem, shear, wall_tags)
+    points, shear, cf = _common.wall_shear(problem, x[:2 * n2], wall_tags, rho, characteristic_velocity)
+    y_plus = _common.wall_y_plus(problem, shear, wall_tags)
     largest = max((float(np.max(v)) for v in y_plus.values() if len(v)), default=0.0)
-    if largest > _rans.WALL_Y_PLUS_LIMIT:
-        warnings.warn(f"the first wall vertex lies at y+ up to {largest:.3g}, above {_rans.WALL_Y_PLUS_LIMIT:g}: the wall is "
+    if largest > WALL_Y_PLUS_LIMIT:
+        warnings.warn(f"the first wall vertex lies at y+ up to {largest:.3g}, above {WALL_Y_PLUS_LIMIT:g}: the wall is "
                       "resolved, not modelled; refine the mesh at the wall (wall_y_plus gives y+ per wall edge)",
                       RansResolutionWarning, stacklevel=stacklevel)
     with np.errstate(divide="ignore"):

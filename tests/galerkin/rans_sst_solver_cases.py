@@ -6,7 +6,7 @@ import numpy as np
 import rans_sst_cases as cases
 import stokes_cases
 from galerkin import _p2_geometry as p2
-from galerkin import rans, rans_sst
+from galerkin import _rans_common, rans_sst
 from galerkin.core.quadrature import triangle_symmetric_rule
 from galerkin.mesh import Mesh, rectangle_mesh
 
@@ -140,7 +140,7 @@ class _Periodic(rans_sst._SstProblem):
 
 def periodic_channel(re, level):
     """The same strip, periodic in x."""
-    nu, march = 1.0 / re, rans._march
+    nu, march = 1.0 / re, _rans_common.march
 
     def periodic_march(problem, x, held, **options):
         x, history = march(problem, x, np.union1d(held, problem.right_nodes), **options)
@@ -148,11 +148,11 @@ def periodic_channel(re, level):
     velocity, k, omega = _start(nu)
     before = rans_sst._SstProblem
     try:
-        rans_sst._SstProblem, rans._march = _Periodic, periodic_march
+        rans_sst._SstProblem, _rans_common.march = _Periodic, periodic_march
         return rans_sst._solve(_strip(_lines(re, level)), 1.0, nu, ("bottom",), {"top": (None, 0.0)}, None, None, (1.0, 0.0), None,
                                velocity, k, omega, 1.0, 100)
     finally:
-        rans_sst._SstProblem, rans._march = before, march
+        rans_sst._SstProblem, _rans_common.march = before, march
 
 
 def bulk_velocity(result):
