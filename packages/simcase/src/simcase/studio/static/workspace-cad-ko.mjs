@@ -317,6 +317,10 @@ const labels = new Map(Object.entries({
   'The steady heat solve failed its heat balance check.': '정상 열해석 해가 열수지 검사를 통과하지 못했습니다.',
   'Provide a positive target size in mm.': '목표 요소 크기는 0보다 큰 값(mm)으로 입력하세요.',
   'Provide a curve tolerance in mm that is positive and at most the target size.': '곡선 허용오차(mm)는 0보다 크고 목표 요소 크기 이하인 값으로 입력하세요.',
+  // version 16 section 28.1: the steady heat run's element order
+  'element_order is the whole number 1 or 2, or left out.': 'element_order는 정수 1 또는 2이거나, 빼야 합니다.',
+  'element_order is 1 (linear tetrahedra) or 2 (ten-node tetrahedra).': 'element_order는 1(선형 사면체) 또는 2(10절점 사면체)입니다.',
+  'element_order is a setting of the steady heat run; a study gives its own.': 'element_order는 정상 열해석 실행의 설정입니다. 스터디는 자기 값을 씁니다.',
   'Install meshloom with its compiled kernel to generate a mesh.': '메시를 생성하려면 컴파일된 커널이 포함된 meshloom을 설치하세요.',
   'The compiled meshloom kernel is unavailable.': '컴파일된 meshloom 커널을 사용할 수 없습니다.',
   'Estimated tetrahedron count exceeds the Studio limit.': '예상 사면체 수가 Studio 한도를 넘습니다.',
@@ -2158,6 +2162,25 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {k
         const at = Number.isInteger(p.interval) ? [` in time step ${p.interval}`, ` ${p.interval}번째 시간 단계에서`] : ['', ''];
         return pair(`The solution failed its heat balance check${at[0]}${pct ? ` (error ${pct})` : ''}. ${RETRY[0]}`,
           `${at[1] ? `해가${at[1]}` : '해의'} 열수지 검사를 통과하지 못했습니다${pct ? `(오차 ${pct})` : ''}. ${RETRY[1]}`, false);
+      }
+      // version 16 section 28.3: a second-order steady heat whose iteration was not accepted and whose factorization
+      // does not fit the memory limit, or could not be counted within it (factor_check)
+      if (p.reason === 'unsolved') {
+        const n = x => Number(x).toLocaleString('en-US'), nk = x => Number(x).toLocaleString('ko-KR');
+        const mb = x => n(Math.round(x)), mbk = x => nk(Math.round(x));
+        const pre = typeof p.preconditioner === 'string' && p.preconditioner ? p.preconditioner : null;
+        const its = pre ? [`its iteration (${pre} preconditioner) was not accepted`, `반복 풀이(${pre} 전처리)는 받아들여지지 않았고`]
+          : ['its iteration was not accepted', '반복 풀이는 받아들여지지 않았고'];
+        const of = Number.isFinite(p.unknowns) ? [` of ${n(p.unknowns)} second-order unknowns`, `2차 미지수 ${nk(p.unknowns)}개의 `] : [' of second-order unknowns', '2차 '];
+        const lim = Number.isFinite(p.limit_mb);
+        const tail = p.factor_check === 'referee_failed' && lim
+          ? [`, and its factorization's size could not be counted within the ${mb(p.limit_mb)} MB memory limit`, ` 직접 풀이의 크기를 메모리 한도 ${mbk(p.limit_mb)} MB 안에서 셀 수 없었습니다`]
+          : Number.isFinite(p.factor_mb) && lim
+            ? [`, and factoring it would need ${p.factor_check === 'referee_capped' ? 'more than' : 'about'} ${mb(p.factor_mb)} MB, over the ${mb(p.limit_mb)} MB memory limit`,
+              ` 직접 풀려면 메모리가 ${p.factor_check === 'referee_capped' ? `${mbk(p.factor_mb)} MB보다 더` : `약 ${mbk(p.factor_mb)} MB`} 들어 한도 ${mbk(p.limit_mb)} MB를 넘습니다`]
+            : ['', ''];
+        return pair(`The heat system${of[0]} was not solved: ${its[0]}${tail[0]}. Use a larger mesh size or element order 1.`,
+          `${of[1]}열 방정식을 풀지 못했습니다. ${its[1]}${tail[1] || ' 직접 풀 수도 없었습니다'}. 메시 크기를 키우거나 요소 차수를 1로 하세요.`, false);
       }
       return null;
     case 'CAD_HEAT_ANCHOR': {

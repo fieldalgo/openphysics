@@ -206,7 +206,9 @@ const physicsOnly=doc=>({materials:doc.materials??[],
  */
 export function runStatus(record,doc,settings){
  const study=record.study??null,a=cadRecordView(record.document,study),b=cadRecordView(doc,study);
- const settingsSame=same(normalSettings(record.settings),normalSettings(settings));
+ // version 16 section 28: a steady heat run (no study) is also of its element order, which its record's mesh gives
+ const orderSame=record.study!=null||(record.mesh?.element_order===2?2:1)===(settings?.element_order===2?2:1);
+ const settingsSame=orderSame&&same(normalSettings(record.settings),normalSettings(settings));
  if(same(a,b)&&settingsSame)return {current:true,differs:[]};
  const differs=[];
  if(!same(pick(a,['unit','workplanes','commands']),pick(b,['unit','workplanes','commands'])))differs.push('geometry');
