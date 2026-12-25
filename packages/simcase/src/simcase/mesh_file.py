@@ -25,6 +25,7 @@ from pathlib import Path
 
 import numpy as np
 
+from ._mesh_bodies import Bodies
 from .diagnostics import DocumentError
 
 WHERE = "geometry.mesh_file"
@@ -38,10 +39,6 @@ MAXIMUM_BYTES, MAXIMUM_TETRAHEDRA = 200_000_000, 2_000_000
 MAXIMUM_NUMBER = 20_000_000
 #: a tetrahedron is flat below this volume over the cube of its longest edge
 FLAT = 1e-12
-#: faces of two bodies touch when they are nearer than this part of the longer edge of the two (a cylinder of 12 sides in a bore: 0.065)
-TOUCH = 0.1
-#: and when their outward normals are opposed by more than this
-OPPOSED = -0.5
 OUTER = "outer"
 _SAFE_OPEN = os.open in os.supports_dir_fd and hasattr(os, "O_NOFOLLOW")
 #: set by the MCP server for the command line that it starts: a document that comes through it names no file
@@ -171,8 +168,6 @@ def _census_abaqus(data):
                 tets += count
             elif kind not in _ABAQUS_SURFACE_TRIANGLES:
                 other[f"elements of type {kind}"] = other.get(f"elements of type {kind}", 0) + max(count, 1)
-        elif head.startswith("*GRDSET"):
-            break
     _not_read(other)
     _too_many(tets)
 
@@ -184,14 +179,8 @@ def _census_nastran(data):
         name = m.group(1).decode("ascii").upper()
         names[name] = names.get(name, 0) + 1
     _not_read({f"{name} cards": count for name, count in names.items() if name in _NASTRAN_REFUSED_ELEMENTS})
-    if "GRDSET" in names:
-        for m in re.finditer(rb"(?mi)^GRDSET(\*?)([^\n]*)", data):
-            text = m.group(2).decode("latin-1")
-            system = text.split(",")[2:3] if "," in text else [text[8:16]]
-            if system and system[0].strip() not in ("", "0"):
-                refuse(f"GRDSET puts the nodes into coordinate system {system[0].strip()}; only the basic system is read", "path")
     _too_many(names.get("CTETRA", 0))
-    if "ENDDATA" not in names and not re.search(rb"(?mi)^ENDDATA\s*\Z", data):
+    if not re.search(rb"(?mi)^[ \t]*ENDDATA", data):
         refuse("the file does not end with ENDDATA, so it may be cut off", "path")
 
 
@@ -239,15 +228,20 @@ def _census_gmsh(data):
                 kinds[kind] = kinds.get(kind, 0) + number
                 twice += number if dim == 3 and entity in volumes else 0
                 _skipped(lines, number)
-            largest = int(next(_LINE.finditer(data, *_section(data, b"Nodes")))[0].split()[3])
+            nodes = _section(data, b"Nodes")
+            blocks, count, _least, largest = (int(v) for v in next(_LINE.finditer(data, *nodes))[0].split())
+            if sum(1 for line in _LINE.finditer(data, *nodes) if line[0].strip()) != 1 + blocks + 2 * count:
+                raise ValueError
         else:
             found = Counter(m[1] for m in _ELEMENT.finditer(data, *_section(data, b"Elements")))
             kinds = {int(kind): n for kind, n in found.items()}
             if sum(kinds.values()) != count:
                 raise ValueError
             lines = _LINE.finditer(data, *_section(data, b"Nodes"))
-            next(lines)
-            largest = max((int(line[0].split(None, 1)[0]) for line in lines if line[0].strip()), default=0)
+            count, numbers = int(next(lines)[0]), [int(line[0].split(None, 1)[0]) for line in lines if line[0].strip()]
+            if len(numbers) != count:
+                raise ValueError
+            largest = max(numbers, default=0)
     except (ValueError, IndexError, StopIteration):
         refuse("the file ends too early, or its $Nodes and $Elements sections do not hold what they announce", "path")
     _not_read({f"{_GMSH_NAMES.get(kind, f'type {kind}')} elements": n for kind, n in kinds.items() if kind not in _GMSH_READ})
@@ -272,7 +266,11 @@ def _census_exodus(held):
     from .mesh_formats import _exodus_open
     file = _exodus_open(held, "read_exodus")
     try:
-        _too_many(int(file.dimensions.get("num_elem") or 0))
+        count = int(file.dimensions.get("num_elem") or 0)
+        blocks = sum(int(size or 0) for name, size in file.dimensions.items() if name.startswith("num_el_in_blk"))
+        if blocks != count:
+            refuse(f"the header announces {count:,} elements and its blocks hold {blocks:,}", "path")
+        _too_many(count)
     finally:
         file.close()
 
@@ -444,7 +442,12 @@ def _checked(doc, block, nodes, tets, region, names, faces, inside, about, regio
             refuse(f"the file has a face named {OUTER!r}, and {int(free.sum()):,} surface triangles without a name, which would get that name; rename the "
                    "face or name the others", "path")
         tagged[OUTER] = skin[free]
-    touching = _touching(nodes, tets, skin, owner, region, names)
+    bodies = Bodies(nodes, tets, skin, owner)
+    twice = bodies.overlapping(region, names)
+    if twice:
+        said = "; ".join(f"{_who(t['regions'])} lie inside each other, for example at {_point(t['at'])} {block['length_unit']}" for t in twice[:3])
+        refuse(f"{said}{f', and {len(twice) - 3} more pairs' * (len(twice) > 3)}, so the material is there twice. Cut one out of the other; in Gmsh, fragment does it", "path")
+    touching = bodies.touching(region, names)
     if touching and block.get("unjoined") != "intended":
         refuse(_touch_words(touching, block["length_unit"]) + ". Heat, force and displacement do not pass there. Join the meshes at common nodes, or give "
                '"unjoined": "intended" if the bodies are meant to be apart', "path", "E-MESH-UNJOINED")
@@ -463,78 +466,14 @@ def _point(x):
     return "(" + ", ".join(f"{v:.6g}" for v in x) + ")"
 
 
-def _touching(nodes, tets, skin, owner, region, names) -> list:
-    """The pairs of bodies, by shared nodes, whose faces lie on each other: [{"regions", "triangles", "area", "largest_gap"}] in the file's unit."""
-    from scipy.sparse import coo_matrix
-    from scipy.sparse.csgraph import connected_components
-    from scipy.spatial import cKDTree
-    rows = np.repeat(tets[:, :1], 3, axis=1).ravel()
-    count, label = connected_components(coo_matrix((np.ones(len(rows)), (rows, tets[:, 1:].ravel())), shape=(len(nodes), len(nodes))), directed=False)
-    if count < 2:
-        return []
-    corner = nodes[skin]
-    body, centre = label[skin[:, 0]], corner.mean(axis=1)
-    normal = np.cross(corner[:, 1] - corner[:, 0], corner[:, 2] - corner[:, 0])
-    area = np.linalg.norm(normal, axis=1) / 2
-    normal /= np.maximum(2 * area, 1e-300)[:, None]
-    edge = np.linalg.norm(corner - np.roll(corner, 1, axis=1), axis=2).max(axis=1)
-    reach = np.linalg.norm(corner - centre[:, None], axis=2).max(axis=1)
-    found = {}
-    # Triangles of like size together, so that a few large ones do not make every search wide.
-    level = np.floor(np.log2(np.maximum(reach, 1e-300))).astype(int)
-    for value in np.unique(level):
-        those = np.flatnonzero(level == value)
-        tree, wide = cKDTree(centre[those]), float(reach[those].max())
-        for part in np.array_split(np.arange(len(skin)), max(1, len(skin) // 20000)):
-            near = tree.query_ball_point(centre[part], wide + TOUCH * np.maximum(edge[part], float(edge[those].max())))
-            size = np.fromiter(map(len, near), dtype=np.int64, count=len(near))
-            if not size.sum():
-                continue
-            one, two = np.repeat(part, size), those[np.concatenate([np.asarray(n, dtype=np.int64) for n in near if n])]
-            keep = body[one] != body[two]
-            one, two = one[keep], two[keep]
-            keep = np.einsum("ij,ij->i", normal[one], normal[two]) < OPPOSED
-            one, two = one[keep], two[keep]
-            if not len(one):
-                continue
-            gap = _distance(centre[one], corner[two])
-            keep = gap <= TOUCH * np.maximum(edge[one], edge[two])
-            for i, j, g in zip(one[keep].tolist(), two[keep].tolist(), gap[keep].tolist()):
-                a, b = body[i], body[j]
-                pair = found.setdefault((min(a, b), max(a, b)), {"names": set(), "faces": {}, "gaps": {}})
-                pair["names"].add(tuple(sorted((names[region[owner[i]]], names[region[owner[j]]]))))
-                pair["faces"][i] = float(area[i])
-                pair["gaps"][i] = min(pair["gaps"].get(i, np.inf), g)
-    out = []
-    for (a, _b), pair in sorted(found.items()):
-        mine = [v for i, v in pair["faces"].items() if body[i] == a]
-        other = [v for i, v in pair["faces"].items() if body[i] != a]
-        out.append({"regions": sorted({n for p in pair["names"] for n in p}), "triangles": len(pair["faces"]), "area": max(sum(mine), sum(other)), "largest_gap": max(pair["gaps"].values())})
-    return out
-
-
-def _distance(point, triangle):
-    """The distance of each point from its triangle (Ericson's closest point, for many at once)."""
-    a, b, c = triangle[:, 0], triangle[:, 1], triangle[:, 2]
-    ab, ac, n = b - a, c - a, np.cross(b - a, c - a)
-    size = np.maximum(np.einsum("ij,ij->i", n, n), 1e-300)
-    ap = point - a
-    v = np.einsum("ij,ij->i", np.cross(ap, ac), n) / size
-    w = np.einsum("ij,ij->i", np.cross(ab, ap), n) / size
-    inside = (v >= 0) & (w >= 0) & (v + w <= 1)
-    best = np.where(inside, np.abs(np.einsum("ij,ij->i", ap, n)) / np.sqrt(size), np.inf)
-    for p, q in ((a, b), (b, c), (c, a)):
-        d = q - p
-        t = np.clip(np.einsum("ij,ij->i", point - p, d) / np.maximum(np.einsum("ij,ij->i", d, d), 1e-300), 0, 1)
-        best = np.minimum(best, np.linalg.norm(point - p - t[:, None] * d, axis=1))
-    return best
+def _who(regions) -> str:
+    return f"two bodies of region {regions[0]!r}" if len(regions) == 1 else "bodies of the regions " + " and ".join(map(repr, regions))
 
 
 def _touch_words(touching, unit) -> str:
     said = []
     for t in touching[:3]:
-        who = f"two bodies of region {t['regions'][0]!r}" if len(t["regions"]) == 1 else "bodies of the regions " + " and ".join(map(repr, t["regions"]))
-        said.append(f"{who} touch over {t['area']:.4g} {unit}^2 ({t['triangles']:,} triangles, up to {t['largest_gap']:.3g} {unit} apart)")
+        said.append(f"{_who(t['regions'])} touch over {t['area']:.4g} {unit}^2 ({t['triangles']:,} triangles, up to {t['largest_gap']:.3g} {unit} apart)")
     more = f", and {len(touching) - 3} more pairs" if len(touching) > 3 else ""
     return "; ".join(said) + more + " but share no nodes, so they are not joined"
 
