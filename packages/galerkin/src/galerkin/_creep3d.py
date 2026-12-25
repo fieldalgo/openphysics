@@ -36,9 +36,13 @@ __all__ = []
 _ROUNDING_FLOOR = 16.0 * np.finfo(float).eps
 #: a step that does not converge is solved again with corrections cut down to this part, in this many times the iterations
 SMALLEST_PART, DAMPED_ITERATIONS = 2.0**-10, 3
-#: a strain above which a step that does not converge is said to have left the small-strain theory
+#: a strain above which the small-strain theory no longer holds: said of a history, and of a step that does not converge
 SMALL_STRAIN = 0.1
 _ONE = np.array([1.0, 1.0, 1.0, 0.0, 0.0, 0.0])
+
+
+class CreepStrainWarning(UserWarning):
+    """The strain of a creep history leaves the range of the small-strain theory (``SMALL_STRAIN``)."""
 
 
 class CreepLayerWarning(UserWarning):
@@ -198,7 +202,7 @@ def solve_creep_history_3d(mesh, *, time, temperature, youngs_modulus, poisson_r
     (such as 1e-14). A step that meets neither within max_iterations is solved again with each
     correction halved until it lowers the residual (DAMPED_ITERATIONS times as many iterations); then it raises
     CreepConvergenceError (last_displacement) of the first attempt, or of the second with the reason when its strain is above
-    SMALL_STRAIN. Issues one CreepLayerWarning when a body bends on cells too large for linear
+    SMALL_STRAIN. Issues one CreepStrainWarning when a strain component passes SMALL_STRAIN, and one CreepLayerWarning when a body bends on cells too large for linear
     tetrahedra.
     """
     if not isinstance(mesh, Mesh3D):
@@ -271,6 +275,12 @@ def solve_creep_history_3d(mesh, *, time, temperature, youngs_modulus, poisson_r
         r = internal - external
         reaction[k, model.constrained] = r[model.constrained]
     disp = disp.reshape(count, -1, 3)
+    largest = np.abs(strain).max(axis=(1, 2))
+    if largest.max() > SMALL_STRAIN:
+        first = int(np.argmax(largest > SMALL_STRAIN))
+        warnings.warn(f"the strain reaches {largest.max():.2g}, and passes {SMALL_STRAIN:g} at time {t[first]:.6g} s (instant {first}): from there on "
+                      "this small-strain theory does not hold, and displacements and stresses can be far off. Use the history up to there, or "
+                      "lower the load or the temperature", CreepStrainWarning, stacklevel=2)
     found = stiff_layer(mesh, disp, strain)
     if found:
         warnings.warn(found, CreepLayerWarning, stacklevel=2)
