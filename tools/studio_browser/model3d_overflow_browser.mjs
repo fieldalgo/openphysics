@@ -193,7 +193,7 @@ try {
     await page.click('#overflow-keep'); await page.waitForTimeout(1500);
     const said = (await notices(page)).slice(before), held = await heldTitle(page), last = await lastNotice(page);
     await page.click('#m3-replace-dialog [data-act="cancel"]');       // the recovery note comes 5 s later, and is added
-    const noted = await page.waitForFunction(() => document.getElementById('file-status').textContent.includes('Browser recovery keeps'), null, {timeout: 15000}).then(() => true, () => false), whole = await lastNotice(page);
+    const noted = await page.waitForFunction(() => document.getElementById('file-status').textContent.includes('browser recovery keeps'), null, {timeout: 15000}).then(() => true, () => false), whole = await lastNotice(page);
     const rows = [held === TITLE1 && last === 'Not replaced: the project file was not saved.' && said.some(t => t.includes('could not be written')), noted && whole.startsWith(last)];
     record('B1f', rows.every(Boolean) && !seen.pageErrors.length, {passed: rows.filter(Boolean).length, of: rows.length, said, held, last, whole, pageErrors: seen.pageErrors});
     await ctx.close();
