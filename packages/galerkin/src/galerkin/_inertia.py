@@ -8,20 +8,25 @@ of A. SuperLU returns U = D L^T, whose diagonal is D. A factor with pivots from 
 makes by default, does not have this property: its count is wrong (14 for 2 in one tangent).
 """
 import numpy as np
-from scipy import sparse
 from scipy.sparse.linalg import splu
 
 from ._memory import available_memory
 from .core.dissection import backward_error
 
-#: eigenvalues above minus this part of the diagonal count as zero, not as negative. The rounding of a converged solve,
-#: which differs between machines and numbers of threads, moves an eigenvalue by much less, so a matrix that is singular
-#: but for rounding is not called indefinite
-ZERO = 1e-9
+#: no sign is given when an eigenvalue relative to the diagonal is closer to zero than this. In converged tangents of slender
+#: bars, up to 1,000 times as long as thick, rounding moved the lowest one by at most 2e-16. The limit cannot be much larger:
+#: at 1.1 times its buckling load the eigenvalue of a bar 300 times as long as thick is -3e-11, and it falls with the fourth power
+NEAR_ZERO = 1e-14
+#: steps of inverse iteration that find the eigenvalue nearest to zero
+STEPS = 4
 #: the largest backward error of the check solve of a factor whose pivots were not chosen by size
 TOLERANCE = 1e-8
 #: bytes that reading U takes for each stored entry of the factor: SciPy copies L with it
 COPY_BYTES = 20
+#: why a count was not given
+MEMORY = "the memory left does not suffice for reading the factor of the tangent stiffness"
+ACCURACY = "the factor of the tangent stiffness is not accurate enough"
+CRITICAL = "the state is within rounding of a critical load, where a stable equilibrium turns unstable"
 
 
 def _room(size):
@@ -30,23 +35,41 @@ def _room(size):
     return available is None or size < available
 
 
-def negative_eigenvalues(matrix, order=None):
-    """How many eigenvalues of the symmetric CSC ``matrix`` are negative; None when it cannot be told: the memory
-    does not suffice, or the factor without pivoting by size is not accurate.
+def _nearest_to_zero(matrix, lu):
+    """The size of the eigenvalue of ``matrix``, relative to its diagonal, that is nearest to zero; never too small."""
+    scale = np.sqrt(np.abs(matrix.diagonal()))
+    x = np.random.default_rng(0).standard_normal(len(scale))
+    size = np.inf
+    with np.errstate(all="ignore"):
+        for _ in range(STEPS):
+            y = scale * lu.solve(scale * (x / np.linalg.norm(x)))
+            growth = float(np.linalg.norm(y))
+            if not np.isfinite(growth) or growth == 0:
+                return 0.0
+            size, x = min(size, 1 / growth), y
+    return size
 
-    order: an elimination order of the unknowns that suits the pattern; None for minimum degree. The eigenvalues
-    are those relative to the diagonal, whose signs are the matrix's own, and ``ZERO`` is the limit for them."""
+
+def negative_eigenvalues(matrix, order=None):
+    """(how many eigenvalues of the symmetric CSC ``matrix`` are negative, ""), or (None, why it cannot be told): one of
+    ``MEMORY``, ``ACCURACY`` and ``CRITICAL``.
+
+    order: an elimination order of the unknowns that suits the pattern; None for minimum degree."""
     if matrix.shape[0] == 0:
-        return 0
-    shifted = (matrix + sparse.diags(ZERO*np.abs(matrix.diagonal()))).tocsc()
+        return 0, ""
     if order is not None:
-        shifted = shifted[order][:, order].tocsc()
+        matrix = matrix[order][:, order].tocsc()
     try:
-        lu = splu(shifted, permc_spec="MMD_AT_PLUS_A" if order is None else "NATURAL", diag_pivot_thresh=0.0,
+        lu = splu(matrix, permc_spec="MMD_AT_PLUS_A" if order is None else "NATURAL", diag_pivot_thresh=0.0,
                   options={"SymmetricMode": True})
-        if (not np.array_equal(lu.perm_r, lu.perm_c) or not backward_error(shifted, lu) <= TOLERANCE
-                or not _room(COPY_BYTES*lu.nnz)):
-            return None
-        return int(np.count_nonzero(lu.U.diagonal() < 0))
-    except (RuntimeError, MemoryError):                       # an exactly zero pivot, or no room
-        return None
+        if not _nearest_to_zero(matrix, lu) > NEAR_ZERO:
+            return None, CRITICAL
+        if not np.array_equal(lu.perm_r, lu.perm_c) or not backward_error(matrix, lu) <= TOLERANCE:
+            return None, ACCURACY
+        if not _room(COPY_BYTES*lu.nnz):
+            return None, MEMORY
+        return int(np.count_nonzero(lu.U.diagonal() < 0)), ""
+    except MemoryError:
+        return None, MEMORY
+    except RuntimeError:                                      # an exactly zero pivot
+        return None, CRITICAL

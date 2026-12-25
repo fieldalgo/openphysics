@@ -119,8 +119,8 @@ E와 ν는 그대로 재료 키입니다. 모형의 수는 무차원이며 맨 �
 **`W-UNSTABLE-EQUILIBRIUM`**(경고, `physics.<name>`). 하중계수 1의 모양은 균형이지만 실제 물체는 거기에 머물지 않습니다. 좌굴 하중을 넘겨
 누른 기둥이 곧은 채로 나오는 경우입니다. 실제로 갖는 모양의 변위, 응력, 반력은 크게 다를 수 있습니다. 배열은 전과 같은 엔진의 값입니다. 휠
 쪽으로 작은 하중을 더하거나 더 작은 하중을 푸십시오([어떻게 보고, 무엇을 보지 못하는가](../galerkin/hyperelasticity3d.md#균형이-안정한가)).
-요약의 `equilibrium_stability`는 `stable`(안정), `unstable`(불안정), 또는 `not checked`(보지 않음)입니다. 마지막은 분해의 메모리나 정확도가
-모자란 때이며, 로그에도 적습니다.
+요약의 `equilibrium_stability`는 `stable`(안정), `unstable`(불안정), 또는 `not checked`(보지 않음)입니다. 마지막이면
+`equilibrium_stability_unknown`과 로그가 까닭을 말합니다. 분해의 메모리나 정확도가 모자라거나, 임계 하중과 반올림만큼 가까운 때입니다.
 
 ## 결과
 
