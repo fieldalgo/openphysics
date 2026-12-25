@@ -229,6 +229,10 @@ run with their names instead. Text typed into a form stays there when the page i
 answering) as long as its field still holds the value it held. Before, Run used the old value and the page said
 *Run 1 matches the model*. On 2D physics and 3D frames, another example, problem type, document or session over a
 model edited since it opened, or one with runs, asks first: *Opening another model replaces …. Open it?*; Cancel keeps it.
+After OK, the page keeps the model it replaced, with its document and runs, and offers **Bring back <title>**. That
+puts it back as it was: still counted as edited, its runs under their numbers. The model shown is asked about and kept
+in turn. Only the model last replaced is kept, and an edit of the model shown drops it.
+`tools/studio_browser/replace_undo_browser.mjs` checks this on both pages (its three rows failed before the change).
 
 **Cancel at once.** On 2D physics a **Cancel** pressed before the server has answered **Run** is kept: the run is
 cancelled as soon as it starts and keeps no record (*Run cancelled; no result was kept.*). Before, that press was

@@ -79,7 +79,7 @@ export const STRINGS=Object.freeze({
   member_removed:'Removed member {name} and its {loads} member load(s). The supports and loads of its nodes stay. Undo brings it back.',
   member_removed_loose:'Removed member {name} and its {loads} member load(s). No member holds {nodes} now: connect or remove it before the run. Undo brings the member back.',
   undone:'Undone.',redone:'Redone.',
-  replace_runs:'{title} has {count} run(s) that no file holds. Opening another frame removes them. Open it?',kept:'{title} and its runs are kept.',
+  replace_runs:'{title} has {count} run(s) that no file holds. Opening another frame removes them. Open it?',kept:'{title} and its runs are kept.',replace_back:'Bring back {title}',replaced_note:'{title} was replaced; it is kept with its runs until another frame replaces this one or this one is edited.',brought_back:'Brought back {title} with its runs.',
   state_empty:'No frame is open',state_document:'3D frames: Save document writes the frame to a file',state_unsaved:'3D frames: {count} run(s) that no file holds · Save session keeps them',state_saved:'3D frames: the runs are in the last session file'}),
  ko:Object.freeze({app:'3D 골조',card_status:'골조와 트러스 · 부재력, 모드, 좌굴',
   card_description:'3D 골조를 만들거나 열고 하중을 준 뒤 실행해 단면력도나 모드를 읽습니다.',
@@ -124,7 +124,7 @@ export const STRINGS=Object.freeze({
   member_removed:'부재 {name}과(와) 그 부재 하중 {loads}개를 삭제했습니다. 절점의 지지와 하중은 그대로입니다. 실행 취소로 되돌릴 수 있습니다.',
   member_removed_loose:'부재 {name}과(와) 그 부재 하중 {loads}개를 삭제했습니다. 이제 {nodes}에 닿은 부재가 없습니다. 실행하기 전에 잇거나 삭제하세요. 실행 취소로 부재를 되돌릴 수 있습니다.',
   undone:'되돌렸습니다.',redone:'다시 적용했습니다.',
-  replace_runs:'{title}에는 파일로 저장하지 않은 실행이 {count}개 있습니다. 다른 골조를 열면 없어집니다. 열까요?',kept:'{title}과(와) 그 실행을 그대로 두었습니다.',
+  replace_runs:'{title}에는 파일로 저장하지 않은 실행이 {count}개 있습니다. 다른 골조를 열면 없어집니다. 열까요?',kept:'{title}과(와) 그 실행을 그대로 두었습니다.',replace_back:'{title} 되살리기',replaced_note:'{title}을(를) 바꿨습니다. 다른 골조가 이 골조를 바꾸거나 이 골조를 고치기 전까지 그 실행과 함께 남겨 둡니다.',brought_back:'{title}을(를) 그 실행과 함께 되살렸습니다.',
   state_empty:'열린 골조가 없습니다',state_document:'3D 골조: «문서 저장»이 골조를 파일로 저장합니다',state_unsaved:'3D 골조: 저장하지 않은 실행 {count}개 · «세션 저장»이 실행까지 저장합니다',state_saved:'3D 골조: 실행이 마지막 세션 파일에 있습니다'}),
 });
 let LANGUAGE='en';

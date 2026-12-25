@@ -174,7 +174,7 @@ export function createPhysics2dView(ctx){
  // numbers: each kept record's run number, counted from the document's opening (the page keeps the last MAX_RECORDS)
  let numbers=[],runCount=0;
  let visible=false,doc=null,title='',examples=null,records=[],viewed=null,field=null,running=null,message='',refusal=null,checked=null,
-  selection='type',probe='',showArrows=true,clickMode='probe',seeds=[],lines=[],cutEnds=null,cutStart=null,compareNumber=null,showDifference=false,zoom=1,center=null,resize=null,instant=null,colourRange='all',historyFrom=null,hiddenIsolines=new Set(),openHistories=new Set(),
+  selection='type',probe='',showArrows=true,clickMode='probe',seeds=[],lines=[],cutEnds=null,cutStart=null,replaced=null,compareNumber=null,showDifference=false,zoom=1,center=null,resize=null,instant=null,colourRange='all',historyFrom=null,hiddenIsolines=new Set(),openHistories=new Set(),
   asking=false,   // S9: the cost confirmation is showing
   opened=0,   // the open document's token (S0): open() moves it on; a run or check answer for an earlier token is dropped
   dropping=null,   // the cancel of a run left behind by open(), which a new run waits for (one run at a time)
@@ -213,9 +213,20 @@ export function createPhysics2dView(ctx){
  function mayReplace(){
   if(!doc)return true;
   const edited=canonicalJson(doc)!==openedText,n=records.length;
-  if(!edited&&!n)return true;
-  if(globalThis.confirm(words('replace_model',{title,what:n?words(edited?'replace_runs_edits':'replace_runs',{n}):W.replace_edits})))return true;
+  // a model with nothing to lose is not kept; the one kept before goes too (only the model last replaced comes back)
+  if(!edited&&!n){replaced=null;return true;}
+  if(globalThis.confirm(words('replace_model',{title,what:n?words(edited?'replace_runs_edits':'replace_runs',{n}):W.replace_edits}))){
+   replaced={doc:JSON.parse(JSON.stringify(doc)),openedText,title,records:records.slice(),numbers:numbers.slice(),runCount};return true;}
   say(words('replace_kept',{title}));render();return false;
+ }
+ /** A3: the model the last replace took away, with its document (still counted as edited) and its runs; it replaces
+  * the shown one, which is asked about and kept in turn as any replace. */
+ function bringBack(){
+  const k=replaced;if(!k)return;
+  if(!mayReplace())return;
+  if(replaced===k)replaced=null;
+  open(k.doc,{asTitle:k.title,runs:k.records});numbers=k.numbers.slice();runCount=k.runCount;openedText=k.openedText;
+  say(words('brought_back',{title:k.title}));render();
  }
  function open(next,{asTitle=null,runs=[]}={}){
   // the same text again (its session saved and opened here) keeps the time or sweep index; another model does not
@@ -228,7 +239,7 @@ export function createPhysics2dView(ctx){
   ctx.ui.page='Model';check();render();
  }
  function edit(fn,announce=''){
-  try{const next=fn(doc);adapterFor(next);doc=next;message=announce;check();}
+  try{const next=fn(doc);adapterFor(next);doc=next;message=announce;replaced=null;check();}   // an edit: the model replaced before stays gone
   catch(e){editFailures++;say(e.message,'error');render();}
  }
  const record=()=>viewed===null?null:records[viewed];
@@ -518,6 +529,7 @@ export function createPhysics2dView(ctx){
   if(running)html+=`<p role="status" data-p2d-running>${esc(W.running)}</p>`;
   if(asking&&!running)html+=`<div class="p2d-confirm" role="alertdialog" aria-labelledby="p2d-confirm-text" data-p2d-confirm><p id="p2d-confirm-text">${esc(words('confirm_run',{seconds:sig(checked?.estimated_seconds??0,2)}))}</p>`+
    `<button type="button" data-p2d-confirm-run>${esc(W.confirm_yes)}</button> <button type="button" data-p2d-confirm-no>${esc(W.confirm_no)}</button></div>`;
+  if(replaced&&doc)html+=`<p class="note" role="status" data-replace-note>${esc(words('replaced_note',{title:replaced.title}))} <button type="button" data-replace-back>${esc(words('replace_back',{title:replaced.title}))}</button></p>`;
   if(doc)html+=`<p class="note" data-p2d-scope>${esc(words('page_scope',{types:typesOf().join(', ')}))}</p>`;
   if(rec)html+=results(rec);else if(doc)html+=`<p class="note">${esc(W.no_run)}</p>`;
   host.innerHTML=html;
@@ -540,6 +552,7 @@ export function createPhysics2dView(ctx){
   host.querySelector('[data-p2d-confirm]')?.addEventListener('keydown',ev=>{if(ev.key==='Escape'){ev.preventDefault();decline();}});
   if(asking)requestAnimationFrame(()=>$('canvas').querySelector('[data-p2d-confirm-run]')?.focus());
   host.querySelector('[data-p2d-cancel]')?.addEventListener('click',()=>cancel());
+  host.querySelector('[data-replace-back]')?.addEventListener('click',()=>bringBack());
   host.querySelector('[data-p2d-save]')?.addEventListener('click',()=>saveSession());
   if(!rec)return;
   host.querySelector('[data-p2d-time]')?.addEventListener('input',ev=>{showInstant(Number(ev.target.value));

@@ -129,9 +129,20 @@ export function createFrameView(ctx){
  let saved=new Set();   // the runs that a session file holds: the opened ones, and those of a session saved here
  const unsaved=()=>records.filter(r=>!saved.has(r)).length;
  /** Asked before another frame takes the place of runs that no file holds; false: the open frame stays. */
+ let replaced=null;   // A3: the frame the last replace took away, with its runs, to bring back once
  function mayReplace(){
-  const count=doc?unsaved():0;if(!count||globalThis.confirm(words('replace_runs',{title:shownTitle(),count})))return true;
+  const count=doc?unsaved():0;
+  if(!count){replaced=null;return true;}   // nothing to lose: not kept, and the frame kept before goes too
+  if(globalThis.confirm(words('replace_runs',{title:shownTitle(),count}))){
+   replaced={doc:JSON.parse(JSON.stringify(doc)),title,shown:shownTitle(),records:records.slice(),saved:new Set(saved),source};return true;}
   const kept=shownTitle();say(()=>words('kept',{title:kept}));render();return false;
+ }
+ function bringBack(){
+  const k=replaced;if(!k)return;
+  if(!mayReplace())return;
+  if(replaced===k)replaced=null;
+  open(k.doc,{asTitle:k.title||null,runs:k.records,text:k.source});saved=new Set(k.saved);
+  say(()=>words('brought_back',{title:k.shown}));render();
  }
  let opened=0;   // the number of the open document: a run started under an earlier one belongs to that one
  function open(next,{asTitle=null,runs=[],text=null}={}){
@@ -141,7 +152,7 @@ export function createFrameView(ctx){
  // the documents before and after the one shown, for Undo and Redo; opening another document starts them again
  let past=[],future=[];const HISTORY=100;
  function change(fn,announce=''){
-  try{const next=fn(doc);past.push(doc);if(past.length>HISTORY)past.shift();future=[];doc=next;message=announce;check();ctx.onState?.();}
+  try{const next=fn(doc);past.push(doc);if(past.length>HISTORY)past.shift();future=[];doc=next;message=announce;replaced=null;check();ctx.onState?.();}
   catch(e){editFailures++;say(e.message);render();}
  }
  function step(from,to,said){if(!from.length)return;to.push(doc);doc=from.pop();say(()=>words(said));check();ctx.onState?.();}
@@ -273,9 +284,11 @@ export function createFrameView(ctx){
   for(const line of informationLines(checked?.ok?checked:{}))if(line.code==='one-part')parts.push(`<p class="note" data-frame-one-part>${esc(line.text)}</p>`);
   if(refusal&&!parts.join('').includes('data-frame-refused'))parts.push(`<p class="m3-refused" role="alert" data-frame-refused-elsewhere>${esc(refusalText(refusal))}</p>`);
   if(message)parts.push(`<p role="status" data-frame-status>${esc(textOf(message))}</p>`);
+  if(replaced&&doc)parts.push(`<p class="note" role="status" data-replace-note>${esc(words('replaced_note',{title:replaced.shown}))} <button type="button" data-replace-back>${esc(words('replace_back',{title:replaced.shown}))}</button></p>`);
   return parts.join('');
  }
  function bindSettings(host){
+  host.querySelector('[data-replace-back]')?.addEventListener('click',()=>bringBack());
   host.querySelectorAll('[data-frame-field]').forEach(f=>f.onsubmit=ev=>{ev.preventDefault();const segs=parsePath(f.dataset.frameField),field=fieldOf(form(),segs),text=new FormData(f).get('value');
    if(text===textOfValue(getAt(doc,segs)))return;      // nothing typed: the value stays as the document writes it
    change(d=>editDoc(d,{op:'set',path:segs,value:valueOfText(field,text)}));});
