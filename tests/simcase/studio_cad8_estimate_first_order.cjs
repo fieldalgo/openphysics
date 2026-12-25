@@ -27,7 +27,7 @@ test('a second-order estimate with the first-order memory and time beside it, as
  assert.deepEqual(r.sent[1].doc.studies,[{id:'study15',name:'Plate',kind:'structural',mesh:{h_mm:2}},doc.studies[1]]);
  assert.deepEqual(r.sent[1].study,'study15');
  assert.equal(doc.studies[0].element_order,2,'the document itself is not changed');
- assert.match(got.words.en,/Second-order elements: about 84,000 unknowns on 28,000 nodes with the edge nodes \(limit 400,000\)\. At first order: about 310 MB and 20 s\.$/);
+ assert.match(got.words.en,/Second-order elements: about 84,000 unknowns, with about 28,000 edge nodes besides the vertices \(limit 400,000\)\. At first order: about 310 MB and 20 s\.$/);
  assert.match(got.words.ko,/1차이면 약 310 MB, 20초입니다\.$/);
  assert.equal(got.offerFirstOrder,false);
 });
