@@ -38,6 +38,41 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ## galerkin
 
+### [acoustic_ports.md](../packages/galerkin/acoustic_ports.md)
+
+- **Item** ([Validation](../packages/galerkin/acoustic_ports.md#validation)): Check: P1 its phase: second round pair; Threshold: the same; Measured: 4.8e-2, **3.1e-2, 1.7e-2, not met**
+  - **Cause:** "from the straight rim and from meshes with three cells across"
+  - **Next action:** not documented
+  - **Impact:** Duct ports for 3D sound: not established: "P1 its phase: second round pair"
+- **Item** ([Validation](../packages/galerkin/acoustic_ports.md#validation)): Check: P1m phase with the mesh's own cut-on, at 1.02, 1.05; at 1.2; Threshold: 1e-3 rad; Measured: 2.9e-4; **1.6e-3, not met**
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Duct ports for 3D sound: not established: "P1m phase with the mesh's own cut-on, at 1.02, 1.05; at 1.2"
+- **Item** ([Validation](../packages/galerkin/acoustic_ports.md#validation)): Check: P1c order of the returning wave and of the phase, quadratic; linear; Threshold: 3; 1.8; Measured: 3.6, 3.8 (**2.2 on the coarsest pair, not met**); **1.1**, 1.9 (**not met**)
+  - **Cause:** "from the straight rim and from meshes with three cells across"
+  - **Next action:** not documented
+  - **Impact:** Duct ports for 3D sound: not established: "P1c order of the returning wave and of the phase, quadratic; linear"
+- **Item** ([Validation](../packages/galerkin/acoustic_ports.md#validation)): Check: P1n a mode at 0.98 of its cut-on dies out as it should: three modes; second round pair; Threshold: 5e-3; Measured: 3.7e-3; **4.5e-2, not met**
+  - **Cause:** "from the straight rim and from meshes with three cells across"
+  - **Next action:** not documented
+  - **Impact:** Duct ports for 3D sound: not established: "second round pair"
+- **Item** ([Validation](../packages/galerkin/acoustic_ports.md#validation)): Check: P3 the same above it, 4500 to 7300 Hz; Threshold: 1e-2; Measured: **4.5e-2, 5.9e-2, 0.36, not met**
+  - **Cause:** "on the cells fixed beforehand (2 to 12 mm)"
+  - **Next action:** "Finer cells bring them down"
+  - **Impact:** Duct ports for 3D sound: not established: "P3 the same above it, 4500 to 7300 Hz"
+- **Item** ([Validation](../packages/galerkin/acoustic_ports.md#validation)): Check: P3h held-out chamber, 900, 1500, 2300 Hz; 3700 Hz; Threshold: 1e-2; Measured: 3.3e-3; **3.3e-2, not met**
+  - **Cause:** "on the cells fixed beforehand (2 to 12 mm)"
+  - **Next action:** "Finer cells bring them down"
+  - **Impact:** Duct ports for 3D sound: not established: "P3h held-out chamber, 900, 1500, 2300 Hz; 3700 Hz"
+- **Item** ([Validation](../packages/galerkin/acoustic_ports.md#validation)): - **Registered, not met: the cases above the pipes' cut-on**, on the cells fixed beforehand (2 to 12 mm). Finer cells bring them down: 5.9 to 1.6 % with 8 mm in the square chamber, 28 to 8 to 3 % with 12, 8 and 6 mm in the round one, for which the solver warned at 12 and 8 mm. The code reviewer's own mode matching agrees with the reference in the held-out chamber.
+  - **Cause:** "on the cells fixed beforehand (2 to 12 mm)"
+  - **Next action:** "Finer cells bring them down"
+  - **Impact:** Duct ports for 3D sound: not established: "the cases above the pipes' cut-on"
+- **Item** ([Validation](../packages/galerkin/acoustic_ports.md#validation)): - Registered, not met: the second round pair and P1c, from the straight rim and from meshes with three cells across.
+  - **Cause:** "from the straight rim and from meshes with three cells across"
+  - **Next action:** not documented
+  - **Impact:** Duct ports for 3D sound: not established: "the second round pair and P1c"
+
 ### [acoustic_sample3d.md](../packages/galerkin/acoustic_sample3d.md)
 
 - **Item** ([Validation](../packages/galerkin/acoustic_sample3d.md#validation)): Check: B4 power through the far side, scattered field: 20 mm elements; Threshold: 1e-3; Measured: **1.5e-3, not met**

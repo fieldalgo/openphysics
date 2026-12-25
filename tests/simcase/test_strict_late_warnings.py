@@ -540,6 +540,7 @@ def test_every_engine_warning_class_a_run_can_reach_is_mapped():
         "PhaseFieldCrackClosureWarning": "the kind gives it its own code, W-CRACK-CLOSING",
         "PhaseFieldLoadStepWarning": "the kind gives it its own code, W-LOAD-STEP",
         "PorousMaterialWarning": "the kinds give it their own codes, W-POROUS-RANGE, -MESH and -FRAME",
+        "PortCutOnWarning": "acoustic_ports: no document type",
         "RansExperimentalWarning": "rans: no document type",
         "RansInflowWarning": "rans: no document type",
         "RansResolutionWarning": "rans: no document type",

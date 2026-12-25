@@ -1062,6 +1062,13 @@ def _acoustic_pressure_3d():
                                             specific_acoustic_impedance={"x1": 411.6})
 
 
+def _acoustic_ports_3d():
+    from galerkin.acoustic_ports import solve_acoustic_ports_3d
+    from galerkin.mesh3d import box_mesh
+    return solve_acoustic_ports_3d, dict(mesh=box_mesh(1, .1, .1, 4, 1, 1), frequency=343., mass_density=1.2, speed_of_sound=343., ports=("x0",),
+                                         specific_acoustic_impedance={"x1": 411.6})
+
+
 def _pml_box():
     from galerkin.acoustics3d import PMLBox
     return PMLBox, dict(lower_corner_position=(0., 0., 0.), upper_corner_position=(1., .1, .1),
@@ -3348,6 +3355,7 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.radiation3d:far_field_pattern_3d": _far_field_pattern_3d,
                 "galerkin.radiation3d:radiated_electric_field_3d": _radiated_field_3d,
                 "galerkin.acoustics3d:solve_acoustic_pressure_3d": _acoustic_pressure_3d,
+                "galerkin.acoustic_ports:solve_acoustic_ports_3d": _acoustic_ports_3d,
                 # narrow tubes and slits in 3D acoustics (2026-12-20)
                 "galerkin.acoustics3d:NarrowDuct": _narrow_duct,
                 "galerkin.acoustics3d:NarrowDuct.effective_fluid": _narrow_duct_effective_fluid,

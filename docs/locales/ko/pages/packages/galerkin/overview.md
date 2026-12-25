@@ -121,6 +121,7 @@
 | 3D·평면·축대칭 음향 솔버의 메시 영역에 등가 유체로 넣는 다공성 흡음재: Delany–Bazley–Miki, Johnson–Champoux–Allard, Lafarge, 무른 골격 | `galerkin.porous_acoustics.JohnsonChampouxAllard`, `DelanyBazleyMiki` | [계약과 검증](porous_acoustics.md) | |
 | 평면 음향 솔버에서 골격이 움직이는 다공성 흡음재(Biot): 공진하는 단단한 폼, 흡음재에 붙인 필름, 진동하는 벽 | `galerkin.porous_acoustics.MovingFrame`, `solve_boundary_layer_acoustics(..., bonded_walls=, sliding_walls=, surface_mass_density=)` | [계약과 검증](moving_frame.md) | |
 | 평면·축대칭·3D 음압 솔버의 기체 안에 놓는 타공판과 미세 타공판, 또는 임피던스가 주어진 얇은 층. 구멍 끝의 마찰과 질량 포함 | `galerkin.perforated_plates.PerforatedPlate` | [계약과 검증](perforated_plates.md) | |
+| 소음기와 덕트 부품의 산란 행렬과 투과 손실. 차단 주파수 위에서도, 단면이 바뀌는 자리에서도 모든 모양의 소리를 내보내는 포트 | `galerkin.acoustic_ports.solve_acoustic_ports_3d` | [계약과 검증](acoustic_ports.md) | |
 | 다공성 층, 기체 틈, 천, 판을 평평하게 겹친 것을 메시 없이 계산. 각도별·확산 음장의 흡음률과 투과 손실, 유한한 시편의 흡음률 | `galerkin.layered_acoustics` | [계약과 검증](layered_acoustics.md) | |
 | 단단한 바닥에 묻히거나 놓인 임의 모양의 흡음재 시편. 평면파와 확산 음장에서 3D 메시로 풂 | `galerkin.acoustics3d.solve_acoustic_sample_3d` | [계약과 검증](acoustic_sample3d.md) | |
 | 시간 조화 3D 음향–구조 연성: 한 일치 메시에서 탄성 고체와 음향 유체를 결합(변위와 압력, 접촉면 결합, Rayleigh 감쇠, 구조·음향 면 조건)과 연성 모드, P1·P2 사면체 | `galerkin.vibroacoustics3d.solve_vibroacoustic_3d`, `solve_vibroacoustic_modes_3d` | [계약과 검증](vibroacoustics3d.md) | |

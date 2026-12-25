@@ -37,14 +37,17 @@ class AcousticEndWarning(UserWarning):
         self.error = error
 
 
-def section_matrices(points, faces):
-    """``(stiffness, mass)`` of the ``faces`` (F, 3) or (F, 6), numbers of ``points`` (N, 3), as sparse (N, N) matrices."""
+def section_matrices(points, faces, along=None):
+    """``(stiffness, mass)`` of the ``faces`` (F, 3) or (F, 6), numbers of ``points`` (N, 3), as sparse (N, N) matrices. ``along``: a unit vector (3,),
+    when only the slopes in its direction count in the stiffness."""
     corner = points[faces[:, :3]]
     one, two = corner[:, 1] - corner[:, 0], corner[:, 2] - corner[:, 0]
     normal = np.cross(one, two)
     twice = np.linalg.norm(normal, axis=1)
     unit = normal/twice[:, None]
     slope = np.stack([np.cross(unit, corner[:, 2] - corner[:, 1]), np.cross(unit, -two), np.cross(unit, one)], axis=1)/twice[:, None, None]
+    if along is not None:
+        slope = (slope @ along)[..., None]
     many = faces.shape[1]
     if many == 3:
         local, mass = np.einsum("fid,fjd->fij", slope, slope)*(twice/2)[:, None, None], P1_FACE_MASS
@@ -143,10 +146,10 @@ def note_ends(points, ends, pressure, frequency, stacklevel):
     if back >= REFLECTION:
         said += (("at least " if bound else "about ") + f"{100*back:.2g} % of the amplitude of the waves that meet it, on any mesh: it takes in plane waves along its normal, "
                  "not waves at an angle" + ("" if first is None else f" or the other shapes that travel in a duct of this section from {first*speed/2/np.pi:.4g} Hz on")
-                 + (". That is a lower bound, not the error: there are too many such shapes to compute" if bound else "") + ". A PMLBox takes them in")
+                 + (". That is a lower bound, not the error: there are too many such shapes to compute" if bound else "") + ". End a duct with a port of galerkin.acoustic_ports, open space with a PMLBox")
     else:
         said += (f"at least {100*near:.2g} % of the pressure on it: a near field reaches it that does not travel, from a source or a change of section close by. "
-                 "Move the end of a duct away from it, by a width of the duct or more; before open space use a PMLBox")
+                 "End a duct with a port of galerkin.acoustic_ports, or move the end away by a width of the duct or more; before open space use a PMLBox")
     others = sorted({item[5] for item in found} - {tag})
     if others:
         said += f". The same holds for {', '.join(map(repr, others))}"
