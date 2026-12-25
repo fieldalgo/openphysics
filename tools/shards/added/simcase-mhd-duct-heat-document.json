@@ -1,0 +1,7 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/simcase/test_mhd_duct_heat2d.py": 45.0
+  }
+ }
+}

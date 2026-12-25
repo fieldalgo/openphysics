@@ -1203,9 +1203,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-UNCERTAINTY-SURROGATE of simcase.uncertainty (the delta method's flag): 334 and 227 until then.
     # W-CORIOLIS-LEFT-OUT, W-NEAR-BUCKLING, W-SPEED-REFUSED and W-OPEN-CUT of a wheel solved from one sector
     # (mechanics.cyclic_modes3d): 335 and 228 until then.
-    assert len(codes) == 339
-    assert sum(1 for c in codes.values() if c["severity"] == "error") == 61
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 232
+    # E-MHD-CRITICAL-HEATING and the five W-MHD- warnings of thermal.mhd_duct2d (heat in a liquid-metal duct): 339, 61 and
+    # 232 until then.
+    assert len(codes) == 345
+    assert sum(1 for c in codes.values() if c["severity"] == "error") == 62
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 237
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 46
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
@@ -3273,7 +3275,9 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     assert units.quantity("harmonic_index").places == ("document", "api", "result")
     # galerkin.acoustics3d.solve_acoustic_sample_3d adds two areas: 939 and 1244 until then.
     # galerkin.duct_buoyancy adds axial_gravitational_acceleration: 941 and 1246 until then.
-    assert units.quantity("axial_gravitational_acceleration").places == ("api",)
+    # simcase's thermal.mhd_duct2d documents take it, and inlet_temperature, too.
+    assert units.quantity("axial_gravitational_acceleration").places == ("document", "api")
+    assert units.quantity("inlet_temperature").places == ("document", "api")
     assert len(units._ENTRIES) == 942 and len(names) == 1247
 
 

@@ -3676,6 +3676,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "It is corrected, to 1e-6."
   - **Impact:** Liquid-metal duct in 3D (`flow.mhd3d`): not established: "Total and developed pressure drop of a document as before the change"
 
+### [mhd_duct_heat2d.md](../packages/simcase/mhd_duct_heat2d.md)
+
+- **Item** ([Validation](../packages/simcase/mhd_duct_heat2d.md#validation)): Gate: K3b; Check: The same counting `W-MHD-ENTRY-MESH` alone, as first registered: **registered, not met**; Measured: 1; Limit: 0
+  - **Cause:** "a coarse mesh spoils the flow first, and then the layer warning of the flow comes"
+  - **Next action:** not documented
+  - **Impact:** Heat in liquid-metal ducts (`thermal.mhd_duct2d`): not established: "The same counting `W-MHD-ENTRY-MESH` alone"
+
 ### [optimization.md](../packages/simcase/optimization.md)
 
 - **Item** ([Validation](../packages/simcase/optimization.md#validation)): - **At the default 4 OpenBLAS threads**, the 3-variable multi-start and the finishing-order check are **registered, not met**. The serial run's threaded BLAS rounds a few solves differently from a worker's one thread. The reports first differ at start 0, evaluation 24, and a later objective differs by up to 0.35 % as the iterates drift; the optimum agrees within 2e-16.
