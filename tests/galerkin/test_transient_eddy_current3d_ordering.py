@@ -76,7 +76,7 @@ def test_a_large_solve_agrees_with_the_former_factor_and_orders_once(monkeypatch
     before = _former(monkeypatch, 10)
     seen = _watch(monkeypatch)
     result = _solve(10)
-    assert seen == ["order", "NATURAL", "NATURAL"]                           # backward Euler, then BDF2
+    assert seen == ["order", "NATURAL"]                                       # BDF2's, which serves the backward-Euler step too
     difference = _difference(result, before)
     print(f"linear: largest relative difference {difference:.1e}")
     assert difference <= 1e-10
@@ -98,11 +98,48 @@ def test_saturable_iron_agrees_and_orders_once(monkeypatch):
 
 @pytest.mark.parametrize("fail", ["zero pivot", "residual"])
 def test_a_failed_factor_goes_back_to_the_former_one(fail, monkeypatch):
+    monkeypatch.setattr(te, "STEPS_WITHOUT_FACTOR", 0)                        # bit for bit only with a factor for each step
     before = _former(monkeypatch, 10)
     seen = _watch(monkeypatch, fail)
     result = _solve(10)
     assert seen == ["order"] + ["NATURAL", "MMD_AT_PLUS_A"]*2
     assert all(np.array_equal(getattr(result, a), getattr(before, a)) for a in FIELDS)
+
+
+@pytest.mark.parametrize("steps", [1, 2])
+def test_first_steps_with_the_factor_of_bdf2(steps, monkeypatch):
+    """As accurate as with a factor of their own, for the time of some solves."""
+    with monkeypatch.context() as patch:
+        patch.setattr(te, "STEPS_WITHOUT_FACTOR", 0)
+        seen = _watch(patch)
+        before = _solve(10, backward_euler_steps=steps)
+        assert seen == ["order", "NATURAL", "NATURAL"]
+    result = _solve(10, backward_euler_steps=steps)
+    assert _difference(result, before) <= 1e-12
+    free = np.setdiff1d(result.gauge.cotree_edges, result.gauge.wall_edges)
+    matrix = (result.stiffness + result.conductance/(result.time[1] - result.time[0])).tocsr()[free]
+    left = [np.linalg.norm(matrix @ r.vector_potential[1])/np.linalg.norm(abs(matrix) @ np.abs(r.vector_potential[1]))
+            for r in (result, before)]
+    assert left[0] <= 2*left[1]
+
+
+def test_first_steps_that_the_iteration_does_not_solve_get_their_factor(monkeypatch):
+    before = _solve(10)
+    seen = _watch(monkeypatch)
+    monkeypatch.setattr(te, "cg", lambda matrix, b, **options: (0.9*b, 0))
+    result = _solve(10)
+    assert seen == ["order"] + ["NATURAL"]*3                                  # BDF2's is released for it, and made again
+    assert _difference(result, before) <= 1e-12
+
+
+def test_more_than_two_first_steps_get_their_factor(monkeypatch):
+    seen = _watch(monkeypatch)
+    _solve(10, backward_euler_steps=3)
+    assert seen == ["order", "NATURAL"]                                       # all steps are backward Euler here
+    seen.clear()
+    monkeypatch.setattr(te, "STEPS_WITHOUT_FACTOR", 1)
+    _solve(10, backward_euler_steps=2)
+    assert seen == ["order", "NATURAL", "NATURAL"]
 
 
 def test_circuit_rows_and_small_meshes_keep_the_former_factor(monkeypatch):
@@ -111,7 +148,7 @@ def test_circuit_rows_and_small_meshes_keep_the_former_factor(monkeypatch):
     _solve(8)
     assert seen == ["MMD_AT_PLUS_A"]*4
     _solve(10, through=True, conductor_voltage={0: 1.0})                      # known voltage: symmetric
-    assert seen[4:] == ["order", "NATURAL", "NATURAL"]
+    assert seen[4:] == ["order", "NATURAL"]
 
 
 def test_a_step_starts_with_the_last_factor_of_the_step_before(monkeypatch):
