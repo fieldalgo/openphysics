@@ -264,7 +264,10 @@ A second set of gates (G1–G12) was registered before the stage-2 code. Stage-1
     fluid: the static bubble La = 25, Hysing test case 1 La = 61 (612 with the bubble's fluid) and test case 2
     La = 4.9 (49).
 - **Mass.** Area is conserved only to the accuracy of the advection and redistancing unless `area_correction` is on.
-  The correction is global (one constant).
+  The correction is global (one constant). The default of `solve_two_phase_flow`, a geometric redistancing in every step, loses a little
+  area each time: a rising bubble (Hysing test case 1, h = 1/20, dt = 1/200) loses 4.3 % in 0.5 s and 12.9 % in 1.5 s, against 0.15 %
+  and 0.006 % with `redistancing="interface_preserving"`. **`AreaChangeWarning`** says so when the inside phase has lost or gained more than
+  1 % of its area by the end of the run, not counting what crossed the boundary, and names both options. The result is returned as it is.
 - **Interface width.** The interface is smeared over `2 eps = 3 h`, so the pressure jump is spread over that width.
 - **Cost.** Every step factorizes the Taylor–Hood system directly. A benchmark run at h = 1/40 takes hours on one
   thread.
