@@ -635,6 +635,12 @@ those tests, then read it and commit it:
 python tools/shards/refresh_from_runs.py <run id> --piece <topic>
 ```
 
+A time guessed before the first run hides slow tests: 38,000 seconds of a new solver's tests once ran on every pull
+request because its piece gave the files' times and named no test. The repository's rules therefore fail
+for a file to which a piece gives more than 30 seconds while none of its tests is listed. The command above settles it from
+the run: it lists the slow tests, or records the longest one under `longest_test`, beside `seconds`, when all
+are short (below 45 seconds).
+
 Without `--piece` the script moves all pieces into the tables and writes there. That is maintenance, in a commit of its
 own on the newest `main`, whose message says which runs the numbers came from.
 
