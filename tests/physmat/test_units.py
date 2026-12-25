@@ -1203,9 +1203,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-UNCERTAINTY-SURROGATE of simcase.uncertainty (the delta method's flag): 334 and 227 until then.
     # W-CORIOLIS-LEFT-OUT, W-NEAR-BUCKLING, W-SPEED-REFUSED and W-OPEN-CUT of a wheel solved from one sector
     # (mechanics.cyclic_modes3d): 335 and 228 until then.
-    assert len(codes) == 339
+    # W-HEAT-BOUNDS of the heat kinds (galerkin's temperature bound warning where no simcase heat check answers for
+    # it): 339 and 232 until then.
+    assert len(codes) == 340
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 61
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 232
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 233
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 46
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])

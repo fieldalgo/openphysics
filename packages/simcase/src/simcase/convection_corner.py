@@ -341,6 +341,8 @@ def flag(doc, mesh, arguments, temperature, axisymmetric=False, midpoint=None):
     rate = sum(abs(v) for v in rates.values())
     if not math.isfinite(rate):                  # inputs at the ends of a double: the solver's own checks speak
         return
+    from . import heat_checks
+    heat_checks.judged(doc, heat_checks.CORNER, {corner.name.removeprefix("selection:") for corner in found})
     changes = _by_boundary(found)
     change = sum(abs(value) for value in changes.values())
     if not found or not math.isfinite(change) or not change > EXCESS_LIMIT * rate:

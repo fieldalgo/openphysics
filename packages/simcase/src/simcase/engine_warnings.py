@@ -18,6 +18,7 @@ from contextlib import contextmanager
 from decimal import Decimal
 from pathlib import Path
 
+from . import heat_checks
 from .diagnostics import note_unused_accepts
 
 __all__ = ["collecting", "save"]
@@ -48,6 +49,7 @@ CODES = {
     "StaticFamilyNearCutoffWarning": "W-STATIC-MODES",
     "StepErrorEstimateWarning": "W-STEP-ERROR-ESTIMATE",
     "StepHalvesWarning": "W-STEP-HALVES-DISAGREE",
+    "TemperatureBoundWarning": "W-HEAT-BOUNDS",
     "ThermoviscousResolutionWarning": "W-BOUNDARY-LAYER-MESH",
     "ThinFilmWarning": "W-THIN-FILM",
 }
@@ -78,7 +80,7 @@ def collecting(doc, name=None):
         where = name or next(iter(doc.data.get("physics") or {}), None)
         for (category, text, _file, _line), (_message, drawing) in kept.items():
             if not drawing and not issubclass(category, _NOTICES):
-                _record(docs, before, category, text, "" if where is None else f"physics.{where}")
+                _record(docs, before, category, text, "" if where is None else f"physics.{where}", _message)
         for one in docs:
             if getattr(one, "si", None) is not None:
                 note_unused_accepts(one)
@@ -95,10 +97,14 @@ def _drawing(frame) -> bool:
     return False
 
 
-def _record(docs, before, category, text, path):
-    """``before``: how many diagnostics the document had when the run began; an older one says nothing of this run."""
+def _record(docs, before, category, text, path, message=None):
+    """``before``: how many diagnostics the document had when the run began; an older one says nothing of this run.
+    A galerkin ``TemperatureBoundWarning`` is left out where simcase's own check answers for it on a document of the run
+    (a kind judges on its own copy; simcase.heat_checks), and is ``W-HEAT-BOUNDS`` elsewhere."""
     from physmat.units import Diagnostic
     code = CODES.get(category.__name__, ENGINE)
+    if category.__name__ == "TemperatureBoundWarning" and any(heat_checks.answered_by(d, message) for d in docs):
+        return
     found = Diagnostic(code, path, text if code != ENGINE else f"{category.__name__}: {text}")
     for doc in docs:
         diagnostics = getattr(doc, "diagnostics", None)

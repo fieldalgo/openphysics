@@ -440,6 +440,7 @@
   "W-SHAPE-DROPPED": {"severity": "warning", "en": "A sliver shape is dropped before meshing.", "ko": "가는 조각 형상을 메시 전에 버림."},
   "W-MESHER-MISSING": {"severity": "warning", "en": "A 3D component needs meshloom to be meshed, and it is not installed.", "ko": "3D 구성 요소의 메시에 필요한 meshloom이 설치되어 있지 않음."},
   "W-PRESCRIBED-FLOW": {"severity": "warning", "en": "The solved flow rate through a boundary is off that of its prescribed velocity.", "ko": "경계를 지나는 풀린 유량이 지정한 속도의 유량과 다름."},
+  "W-HEAT-BOUNDS": {"severity": "warning", "en": "A heat solve left the range of its prescribed, ambient and start temperatures, may overshoot, or bends its surface temperature within the face elements, where no other heat check answers for it.", "ko": "열 풀이의 온도가 지정·주위·시작 온도의 범위를 벗어났거나, 넘칠 수 있거나, 면 요소 안에서 표면 온도가 휘는데, 다른 열 검사가 이를 다루지 않음."},
   "W-CONVECTION-CORNER": {"severity": "warning", "en": "The elements are too coarse for the convection beside a fixed temperature, and let out too much heat.", "ko": "고정 온도 옆의 대류에 비해 요소가 너무 거칠어 열이 너무 많이 나감."},
   "W-WAVEFORM-SAMPLING": {"severity": "warning", "en": "The time steps do not follow the waveform of a drive.", "ko": "시간 간격이 구동 파형을 따라가지 못함."},
   "W-POTENTIAL-JUMP": {"severity": "warning", "en": "Two boundaries at different potentials meet without a gap, so the charge or current there depends on the mesh.", "ko": "전위가 다른 두 경계가 틈 없이 맞닿아, 그곳의 전하나 전류가 메시에 따라 달라짐."},
