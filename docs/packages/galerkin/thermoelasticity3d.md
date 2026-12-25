@@ -52,6 +52,12 @@ anything else lets the run go on to the same iterations and bits as without the 
 call that iterates: a call answered `True` uses the factorization the operator keeps (built at the first such
 answer, or at the first call that needed it), and no answer is carried over to the next call.
 
+`ThermoelasticOperator3D(..., reuse_factorization=True)` uses a kept factorization at once: once the operator keeps
+one, every later call is solved by it without iterating first, and is not asked (`solver_path`: no preconditioner,
+0 iterations, factorized). A later call whose iteration would have gone to the factorization keeps its bits. One
+whose iteration would have been accepted differs from `solve_thermoelasticity_3d` within that iteration's tolerance,
+5 × 10⁻¹⁴ of the largest displacement on the test layer (the test bounds it at 10⁻⁸). The default, `False`, is the behaviour above.
+
 The elastic result provides displacement `(N, 3)` in metres and element
 total strain and stress `(T, 3, 3)`. These are symmetric tensors with physical
 shear strain and tension-positive stress in Pa. The support reactions are in N.
