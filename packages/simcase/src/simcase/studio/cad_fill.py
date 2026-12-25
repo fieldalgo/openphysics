@@ -98,6 +98,8 @@ FACTOR_WORK_BUDGET = 74_000
 #: the iteration of the first diagonal run at which the structure is asked whether to factor (``order1_pause``): the
 #: first runs that converge took 307 to 1,183 iterations on the measured bodies
 PAUSE_AT = 300
+#: cad_document_v16.md section 25, "A coupled loop": the iteration at which a coupled loop's solve is asked (its first)
+LOOP_PAUSE_AT = 1
 
 
 def iteration_cap(free):
@@ -129,17 +131,25 @@ def order1_pause(nodes, tets, prescribed, limit_mb=None, resident_mb=None):
     or timed out answers to go on, as do a foreseen run within half its limit and a platform without a reading of
     resident memory (``cad_memory.resident_mb`` None). One ``decide`` serves every solve of
     a run on these elements (a coupled loop's, a correction's): counted once, asked with each solve's residual and
-    what the run then holds. ``decide.outcome`` keeps what was found at the last question."""
+    what the run then holds. ``decide.outcome`` keeps what was found at the last question.
+
+    ``decide.loop`` is the coupled loop's question on the same count (``LOOP_PAUSE_AT``, cad_document_v16.md section 25,
+    "A coupled loop"): asked at the first iteration of each solve, it answers to factor wherever the counted factorization
+    fits beside what the run holds, whether or not the iteration is foreseen to converge, since the loop solves the same
+    matrix at every iterate of every interval; nothing else is weighed."""
     from . import cad_limits, cad_memory
     free = 3 * len(nodes) - len(prescribed)
     limit = cad_limits.limit_mb() if limit_mb is None else limit_mb
     resident = cad_memory.resident_mb if resident_mb is None else resident_mb
 
-    def decide(norms, target):
-        foreseen = foreseen_iterations(norms, target)
-        decide.outcome = dict(foreseen=foreseen)
-        if foreseen <= 3 * iteration_cap(free) // 5 / 2:
-            return False
+    def decide(norms, target, loop=False):
+        if loop:
+            decide.outcome = dict(loop=True)
+        else:
+            foreseen = foreseen_iterations(norms, target)
+            decide.outcome = dict(foreseen=foreseen)
+            if foreseen <= 3 * iteration_cap(free) // 5 / 2:
+                return False
         # asked again by a later solve of the run (a correction, cad_document_v16.md section 15.5; a loop's next
         # temperature): the same count, made once
         answer = decide.counted or run_referee(len(nodes), tets, held_nodes(prescribed), int(ORDER1_SHARE * limit),
@@ -156,8 +166,9 @@ def order1_pause(nodes, tets, prescribed, limit_mb=None, resident_mb=None):
         decide.outcome.update(held_mb=held, factor_mb=ENTRY_MB * float(answer["entries"]))
         if held + decide.outcome["factor_mb"] > limit:
             return False
-        return answer["multiplications"] <= FACTOR_WORK_BUDGET * answer["matrix_entries"]
+        return loop or answer["multiplications"] <= FACTOR_WORK_BUDGET * answer["matrix_entries"]
     decide.outcome, decide.counted = None, None
+    decide.loop = (LOOP_PAUSE_AT, lambda norms, target: decide(norms, target, loop=True))
     return PAUSE_AT, decide
 
 
