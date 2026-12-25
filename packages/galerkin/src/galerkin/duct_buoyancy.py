@@ -32,8 +32,8 @@ from .core.eigen import arpack_search
 from .duct_heat import DuctHeatResult, HeatSection, wall_conditions, solve_duct_heat
 from .mhd_duct import DuctFlow, MhdDuctResult, ReducedFactor
 
-__all__ = ["BuoyantDuctResult", "NearCriticalHeatingWarning", "OwnHeatWarning", "SymmetricOnlyWarning",
-           "solve_buoyant_mhd_duct"]
+__all__ = ["BuoyantDuctResult", "CriticalHeatingError", "NearCriticalHeatingWarning", "OwnHeatWarning",
+           "SymmetricOnlyWarning", "solve_buoyant_mhd_duct"]
 
 #: Joule and viscous heat above this share of the heating raise ``OwnHeatWarning``
 OWN_HEAT = 0.05
@@ -49,6 +49,17 @@ class OwnHeatWarning(UserWarning):
     """The Joule and viscous heat of the flow, which the buoyancy leaves out, is not small beside the heating.
 
     ``share`` is their sum over the sum of the sizes of the heatings.
+    """
+
+    def __init__(self, message, share=None):
+        super().__init__(message)
+        self.share = share
+
+
+class CriticalHeatingError(ValueError):
+    """Heating that holds the flow back reaches the critical one of the section: no developed flow is unique there.
+
+    ``share`` is the given heating over the critical one, at least 1.
     """
 
     def __init__(self, message, share=None):
@@ -265,8 +276,9 @@ def solve_buoyant_mhd_duct(mesh, *, dynamic_viscosity, electrical_conductivity, 
     The other arguments are those of ``galerkin.mhd_duct.solve_mhd_duct`` (the field lies in the section) and of
     ``galerkin.duct_heat.solve_duct_heat``. The liquid has one rho_c.
 
-    Heating that holds the flow back is refused from the point on at which the developed flow is not unique; the message
-    says how much is admissible. On a half or a quarter section that point is the symmetric flow's, and
+    Heating that holds the flow back is refused (``CriticalHeatingError``) from the point on at which the developed flow
+    is not unique; the message says how much is admissible. On a half or a quarter section that point is the symmetric
+    flow's, and
     ``SymmetricOnlyWarning`` appears where the whole duct has lost its symmetric flow before. Above half of the whole
     duct's critical heating ``NearCriticalHeatingWarning`` says how many times buoyancy enlarges a difference
     between two sides: the answer then says little about a duct that is not heated evenly. ``OwnHeatWarning`` names
@@ -303,18 +315,18 @@ def solve_buoyant_mhd_duct(mesh, *, dynamic_viscosity, electrical_conductivity, 
                    heat_source_density=heat_source_density, joule_heating=False, viscous_heating=False)
     first = solve_duct_heat(forced, **heating)
     section = HeatSection(forced, thermal_conductivity, volumetric_heat_capacity, False, False)
-    _fluxes, uniform, _none = wall_conditions(section.boundary, mesh.boundary_edges, inward_heat_flux,
+    fluxes, uniform, _none = wall_conditions(section.boundary, mesh.boundary_edges, inward_heat_flux,
                                                axially_uniform_heat)
     groups = [tags for tags, _value in uniform]
     coupling = first.axial_temperature_gradient*section.net/rate*buoyancy        # T' + coupling K^-1 M W M T' = T'_0
     loop = _Loop(duct, section, groups)
     share, whole = _critical_shares(duct, section, groups, loop, coupling)
     if share >= 1:
-        raise ValueError(
+        raise CriticalHeatingError(
             f"the heating holds the flow back too much: it is {share:.6g} times that at which the developed flow of "
             "this section stops being unique, and warm liquid turns over from side to side. Give less than "
             f"{1/share:.4g} times the heating (an axial_temperature_gradient below "
-            f"{abs(first.axial_temperature_gradient)/share:.4g} K/m), or a larger flow rate")
+            f"{abs(first.axial_temperature_gradient)/share:.4g} K/m), or a larger flow rate", share)
 
     steps, rise = [], first.temperature_rise
     right = (rise-rise[loop.gauge])[loop.names]
@@ -342,7 +354,8 @@ def solve_buoyant_mhd_duct(mesh, *, dynamic_viscosity, electrical_conductivity, 
     terms = (gradient*float(duct.section[free].sum()), float(lift.sum()), float(inner.sum()),
              float((load-inner)[~free].sum()))
     largest = max(map(abs, terms))
-    supplied = sum(map(abs, heat.heat_rate_per_depth.values()))
+    supplied = float(abs(section.flux_load(fluxes)).sum()+sum(abs(value) for _tags, value in uniform)
+                     + abs(section.source(heat_source_density)[0]).sum())
     own = flow.joule_power_per_depth+flow.wall_joule_power_per_depth+flow.viscous_dissipation_per_depth
     own_share = own/supplied if supplied > 0 else float("inf")
     if own_share > OWN_HEAT:
