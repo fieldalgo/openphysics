@@ -268,18 +268,40 @@ def test_review_a_a_slow_phase_above_rounding_is_not_a_rounding_stop():
                for w in loud.warnings)
 
 
-def test_review_a_a_stop_above_the_rounding_of_its_terms_says_how_far():
-    # 3e-12 K at 300 K (about 50 roundings of the level): Newton stops at 0.97 eps of its terms, above their rounding
-    # (0.1-0.25), and the velocity is 0.15 off the 0 K case, against eps T0 / dT = 2.2e-2 (with STOP_NOISE 4: 2.2 eps,
-    # 0.29 off). The warning says where it stopped and "at least about" STOP_ERROR x eps T0 / dT (0.21), which here
-    # covers the error
-    loud, quiet = _strong_air_square(300.0, 3e-12), _strong_air_square(0.0, 3e-12)
+def test_review_a_a_stop_above_the_rounding_of_its_terms_says_how_far(monkeypatch):
+    # 3e-12 K at 300 K is about 50 roundings of the level, so rounding decides where Newton stops, and that differs with
+    # the processor's BLAS kernel. SkylakeX: at 0.73 to 0.97 eps of its terms, above their rounding (0.1-0.25), the velocity
+    # 0.10 to 0.15 off the 0 K case, against eps T0 / dT = 2.2e-2 (with STOP_NOISE 4: 2.2 eps, 0.29 off). Haswell and Zen:
+    # at the rounding itself, 0.030 off. The warning states the case that occurred: "at least about" STOP_ERROR x
+    # eps T0 / dT (0.21 at 0.97), which here covers the error, or the resolution, within the factor 2 of the test above
+    from galerkin import buoyant_flow
+    from galerkin._rounding_floor import STOP_ERROR, STOP_REPORTED
+    calls, warn = [], buoyant_flow._warnings
+    monkeypatch.setattr(buoyant_flow, "_warnings", lambda *args: calls.append(args) or warn(*args))
+    loud = _strong_air_square(300.0, 3e-12)
+    (arguments,) = calls
+    quiet = _strong_air_square(0.0, 3e-12)
     error = np.abs(loud.velocity - quiet.velocity).max() / np.abs(quiet.velocity).max()
-    text = [w for w in loud.warnings if w.startswith("rounding limits the resolution")]
-    print(f"review: 3e-12 K at 300 K, Ra 1e5: velocity off by {error:.1e}; {text}")
-    assert len(text) == 1 and "Newton stopped with its residual at" in text[0]
-    stated = float(text[0].split("wrong by at least about ")[1].split(" ")[0])
-    assert stated >= error
+    resolved = np.finfo(float).eps * 300.0 / 3e-12
+
+    def rounding(warnings):
+        (text,) = [w for w in warnings if w.startswith("rounding limits the resolution")]
+        return text
+
+    def stated(text):
+        return float(text.split("wrong by at least about ")[1].split(" ")[0])
+    text, multiple = rounding(loud.warnings), arguments[0].stop_rounding_multiple
+    print(f"review: 3e-12 K at 300 K, Ra 1e5: stopped at {multiple:.2g} eps, velocity off by {error:.1e}; {text}")
+    assert loud.stopped_at_rounding
+    if multiple > STOP_REPORTED:
+        assert "Newton stopped with its residual at" in text and stated(text) >= error
+    else:
+        assert "wrong by at least about eps T0 / dT" in text and error <= 2 * resolved
+    # the same solution as if stopped at 0.97 eps: the message on every processor
+    arguments[0].stop_rounding_multiple = 0.97
+    text = rounding(warn(*arguments)[0])
+    assert "Newton stopped with its residual at 0.97 eps of its terms, above their rounding" in text
+    assert stated(text) == pytest.approx(STOP_ERROR * 0.97 * resolved, rel=0.05)
 
 
 # textbook values near 300 K (water: Incropera, Table A.6; unused engine oil: Table A.5): rho, mu, k, rho_c, beta
