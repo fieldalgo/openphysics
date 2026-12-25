@@ -461,6 +461,20 @@ For a version 6 document the inspector adds these sections under the face list. 
 
 In **Volume mesh**, a version 6 document also takes an optional **Curve tolerance** in mm (positive, at most the target size), which bounds how far curved faces may deviate from their exact surface. **Run steady heat** sends only the target size and the tolerance. The materials, heat sources, conditions and interface states come from the document.
 
+**Element order of the steady heat run ([version 16 section 28](cad_document_v16.md)).** Beside **Run steady heat**,
+**Element order** chooses *First order (linear tetrahedra)*, the default, or *Second order (ten-node tetrahedra)*. It is a
+setting of the run, like the target size, not of the document; a study keeps its own order. Where the model has air around a
+part (an enclosure), a line recommends second order there. At second order the line says what it does and does not do:
+*Second order brings a part's temperature much nearer where air or another poor conductor surrounds it; on a part alone it
+changes little. It does not keep every temperature within its bounds: on a coarse convection face some may still fall below
+the ambient, and a finer mesh on those faces is the remedy. It takes several times the time of first order.* **Estimate size**
+then estimates the run at that order and adds its nodes with the edge nodes. A run made at second order says *second order* in
+its line, keeps its order when it is recomputed, and is current only while the panel shows that order. Its record keeps the
+first order mesh, with every node's temperature, the vertices first; the field shown is the vertices'. A run whose iteration
+is not accepted and whose factorization would pass the memory limit is refused: *The heat system of … second-order unknowns
+was not solved: its iteration (diagonal preconditioner) was not accepted, and factoring it would need about … MB, over the …
+MB memory limit. Use a larger mesh size or element order 1.* A sweep of steady heat runs does not offer the order yet.
+
 ### STEP files, fillets and face edits (version 7)
 
 Stage 5a. The [version 7 contract](cad_document_v7.md) fixes how Studio reads and keeps STEP files, names edges and words the new refusals; Studio and the CAD worker read and edit version 7 documents and save them as the current version.

@@ -9,6 +9,7 @@ import {faceHostRefusal} from './workspace-cad-plane.mjs';
 import {refusedEditText,cadRefusal,cadRemovedNotice,cadStudyBodiesNotice,cadText} from './workspace-cad-ko.mjs';
 import {bindProjectedPull} from './workspace-sketch-drag.mjs';
 import {createCadHeatControls} from './workspace-cad-heat.mjs';
+import {withHeatOrder} from './workspace-cad-heat-order.mjs';
 import {createCadMeshControls} from './workspace-cad-mesh.mjs';
 import {MeshView3D} from '/model3d-assets/model3d-mesh-view.mjs';
 import {View3D} from '/model3d-assets/model3d-view.mjs';
@@ -239,7 +240,7 @@ export function createCadPanel({ops=null,physics=null,assembly=null}={}){
   }
   if(reply){
    const shownNotice=physicsNotice&&JSON.stringify(physicsNotice.doc)===JSON.stringify(doc)?physicsNotice.notice:null;
-   mountPhysicsPanels(inspector,doc,reply,{word,apply,ops:physics,state:physicsState,records,settings:mesh.settings(),amounts:r=>ctx.request('/api/model3d/cad/amounts',{record:r}),
+   mountPhysicsPanels(inspector,doc,reply,{word,apply,ops:physics,state:physicsState,records,settings:withHeatOrder(mesh.settings(),heat.order()),amounts:r=>ctx.request('/api/model3d/cad/amounts',{record:r}),
     notice:shownNotice,onNotice:(notice,next)=>{physicsNotice=notice?{notice,doc:next}:null;},selection,
     runPoint:(pointDoc,study)=>{if(heat.runPoint(ctx,pointDoc,study,records,mesh.settings()))ctx.render();},
     runFresh:study=>{if(heat.runFresh(ctx,doc,study,records,mesh.settings()))ctx.render();},running:heat.running,render:()=>ctx.render()});
@@ -431,7 +432,7 @@ export function createCadPanel({ops=null,physics=null,assembly=null}={}){
    mountStepFiles(inspector,doc,{word,apply,ops,refusal:(e,d)=>cadRefusal({code:e.code,params:e.params,path:e.path},d)??{en:String(e.message??e),ko:String(e.message??e)},request:ctx.request,notice:physics?.cadOperationNotice?.(doc)??null});
    // the notice of a physics edit shows while its document is the current one
    const shownNotice=physicsNotice&&JSON.stringify(physicsNotice.doc)===JSON.stringify(doc)?physicsNotice.notice:null;
-   mountPhysicsPanels(inspector,doc,reply,{word,apply,ops:physics,state:physicsState,records,settings:mesh.settings(),amounts:r=>ctx.request('/api/model3d/cad/amounts',{record:r}),
+   mountPhysicsPanels(inspector,doc,reply,{word,apply,ops:physics,state:physicsState,records,settings:withHeatOrder(mesh.settings(),heat.order()),amounts:r=>ctx.request('/api/model3d/cad/amounts',{record:r}),
     notice:shownNotice,onNotice:(notice,next)=>{physicsNotice=notice?{notice,doc:next}:null;},selection,
     // version 12: a sweep point run as an ordinary run of the sweep's study, at the mesh settings shown
     runPoint:(pointDoc,study)=>{if(heat.runPoint(ctx,pointDoc,study,records,mesh.settings()))ctx.render();},
