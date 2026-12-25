@@ -472,8 +472,8 @@ import numpy as np
 import simcase, simcase.mesh_formats as mf, simcase.export as ex
 from test_mesh_formats import _m1
 m = _m1()
-r = mf.read_abaqus(mf.write_abaqus(m, {str(tmp_path / 'a.inp')!r}))
-n = mf.read_nastran(mf.write_nastran(m, {str(tmp_path / 'a.bdf')!r}))
+r = read_abaqus(mf.write_abaqus(m, {str(tmp_path / 'a.inp')!r}))
+n = read_nastran(mf.write_nastran(m, {str(tmp_path / 'a.bdf')!r}))
 assert np.array_equal(r.nodes, m.nodes) and np.array_equal(r.tetrahedra, m.tetrahedra)
 assert np.array_equal(n.tetrahedra, m.tetrahedra) and r.region_names == n.region_names == m.region_names
 records = json.loads(open({str(Path(__file__).parent / 'data' / 'cad_records_small.json')!r}).read())
@@ -503,3 +503,26 @@ def test_importing_simcase_and_mesh_formats_does_not_import_meshio():
 if __name__ == "__main__":
     # regenerate the frozen meshes (on Linux, where the stored Exodus readings were made)
     _write_frozen()
+
+
+@pytest.mark.parametrize("card", ["*SYSTEM\n0., 0., 0., 0., 1., 0.\n*NODE", "*NODE, SYSTEM=C", "*node, system = s", "*NMAP, NSET=ALL, TYPE=RECTANGULAR\n*NODE"])
+def test_abaqus_cards_that_move_nodes_are_refused(card, tmp_path):
+    whole = "*NODE\n1, 0., 0., 0.\n2, 1., 0., 0.\n3, 0., 1., 0.\n4, 0., 0., 1.\n*ELEMENT, TYPE=C3D4, ELSET=A\n1, 1, 2, 3, 4\n"
+    path = tmp_path / "part.inp"
+    for text in (whole, whole.replace("*NODE", "*NODE, SYSTEM=R")):
+        path.write_text(text)
+        assert len(read_abaqus(path).tetrahedra) == 1
+    path.write_text(whole.replace("*NODE", card))
+    with pytest.raises(ValueError, match="global system"):
+        read_abaqus(path)
+
+
+@pytest.mark.parametrize("card", ["GRDSET,,5", " GRDSET,,5", "GRDSET  " + " " * 15 + "5", "GRDSET* " + " " * 31 + "5"])
+def test_a_nastran_grdset_with_a_system_is_refused(card, tmp_path):
+    whole = "GRID,1,,0.,0.,0.\nGRID,2,,1.,0.,0.\nGRID,3,,0.,1.,0.\nGRID,4,,0.,0.,1.\nCTETRA,1,1,1,2,3,4\nENDDATA\n"
+    path = tmp_path / "part.nas"
+    path.write_text("GRDSET,,0,,,,,2\n" + whole)
+    assert len(read_nastran(path).tetrahedra) == 1
+    path.write_text(card + "\n" + whole)
+    with pytest.raises(ValueError, match="coordinate system 5"):
+        read_nastran(path)
