@@ -642,6 +642,8 @@ def test_k_every_unit_the_setters_accept_is_the_readers():
     for unit in units["temperature"]:
         A.read(page({"action": "edit", "doc": base, "ops": [["setTemperature", f"300 {unit}"]]})["doc"])
     for unit in units["voltage"]:
+        A.read(page({"action": "edit", "doc": base, "ops": [["setVoltage", "cathode", f"0 {unit}"]]})["doc"])
+        A.read(page({"action": "edit", "doc": mos(), "ops": [["setWorkFunction", "gate", f"1 {unit}"]]})["doc"])
         A.read(page({"action": "edit", "doc": base, "ops": [["setMethod", "newton", f"50 {unit}"]]})["doc"])
     for unit in units["length"]:
         A.read(page({"action": "edit", "doc": base, "ops": [["setElementSize", f"{2e-8 / float(registry._UNITS[unit].factor):.15g} {unit}"]]})["doc"])

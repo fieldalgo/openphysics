@@ -4596,16 +4596,6 @@
   - **원인:** 문서에 없음
   - **다음 조치:** 문서에 없음
   - **영향:** 2D 구성 요소의 상장 취성 파괴(`mechanics.phase_field_fracture2d`): 확립되지 않음: "다음 경우는 조용하며"
-
-### [mechanics_phase_field_fracture3d.md](../packages/simcase/mechanics_phase_field_fracture3d.md)
-
-- **항목** ([검증](../packages/simcase/mechanics_phase_field_fracture3d.md#검증)): S6; 확인: 비용 추정 대 측정한 엇갈림 반복당 시간; 기준: 3배 이내; 측정: 예제(사면체 12,288개, 체적–편차) 추정의 1.9~2.2배; S4 판(16,178개, `"none"`) 1.7~2.6배: 충족. 다른 테스트가 푸는 작은 메시: 사면체 3,072개(0.1 mm 메시) 한 단계에서 4.8배(12단계에서 2.8배; 기본 실행의 두 단계에서 3.60배로 3배를 넘음: 기록한 측정이며 등록한 사례가 아님), 768개 5.6~7.9배, 사면체 192개 봉 25배: 이것들은 **등록, 미충족**. 테스트 사례가 아님: 스펙트럼 분할의 예제 8.3배
-  - **원인:** "사면체 수천 개에서는 반복당 시간을 선형 풀이 밖의 반복당 일이 정하며 표는 그것을 재지 않으므로 추정이 작습니다"
-  - **다음 조치:** 문서에 없음
-  - **영향:** 3D 구성 요소의 상장 취성 파괴(`mechanics.phase_field_fracture3d`): 확립되지 않음: "3배 이내"
-
-### [mechanics_phase_field_fracture2d.md](../packages/simcase/mechanics_phase_field_fracture2d.md)
-
 - **항목** ([두 하중계수 사이에서 달리는 균열](../packages/simcase/mechanics_phase_field_fracture2d.md#두-하중계수-사이에서-달리는-균열)): 검사: P3 잘게 나눈 단계에서 2 l을 달리는 균열이 없을 때 알림; 문턱: 없음; 첫째: 14개 중 1개; 둘째: 21개 중 3개; 셋째, 지금의 규칙: 17개 중 5개: **등록, 미충족**
   - **원인:** "P3은 판을 잘못 고릅니다. 셋째 표본의 다섯에서는 두 균열이 짧은 간격을 넘어 이어졌고, 참 최대가 저장된 값보다 7–67 % 컸으므로 알림이 맞습니다."
   - **다음 조치:** "그 자리에 P3b를 읽으십시오."
@@ -4614,6 +4604,13 @@
   - **원인:** 문서에 없음
   - **다음 조치:** "이름을 댄 두 계수 사이에 하중계수를 더해 다시 푸십시오."
   - **영향:** 2D 구성 요소의 상장 취성 파괴(`mechanics.phase_field_fracture2d`): 확립되지 않음: "D4 상한과 함께 알렸지만 참 최대가 저장된 값의 1 % 안"
+
+### [mechanics_phase_field_fracture3d.md](../packages/simcase/mechanics_phase_field_fracture3d.md)
+
+- **항목** ([검증](../packages/simcase/mechanics_phase_field_fracture3d.md#검증)): S6; 확인: 비용 추정 대 측정한 엇갈림 반복당 시간; 기준: 3배 이내; 측정: 예제(사면체 12,288개, 체적–편차) 추정의 1.9~2.2배; S4 판(16,178개, `"none"`) 1.7~2.6배: 충족. 다른 테스트가 푸는 작은 메시: 사면체 3,072개(0.1 mm 메시) 한 단계에서 4.8배(12단계에서 2.8배; 기본 실행의 두 단계에서 3.60배로 3배를 넘음: 기록한 측정이며 등록한 사례가 아님), 768개 5.6~7.9배, 사면체 192개 봉 25배: 이것들은 **등록, 미충족**. 테스트 사례가 아님: 스펙트럼 분할의 예제 8.3배
+  - **원인:** "사면체 수천 개에서는 반복당 시간을 선형 풀이 밖의 반복당 일이 정하며 표는 그것을 재지 않으므로 추정이 작습니다"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 3D 구성 요소의 상장 취성 파괴(`mechanics.phase_field_fracture3d`): 확립되지 않음: "3배 이내"
 
 ### [mechanics_prestressed_harmonic3d.md](../packages/simcase/mechanics_prestressed_harmonic3d.md)
 
