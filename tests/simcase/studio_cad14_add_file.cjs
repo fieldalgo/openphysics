@@ -56,6 +56,22 @@ test('the same file again: instances of its part definitions, beside the ones th
  assert.deepEqual(bare.notice.beside,[]);
 });
 
+test('the same file a third time goes past the second copy, to the next free place, and the notice says how far',()=>{
+ const doc=B.buildStepAssembly('ia1_two_levels.step',step('ia1_two_levels.step'),listings['ia1_two_levels.step']);
+ const again=d=>F.addCadFile(d,{name:'ia1_two_levels.step',text:step('ia1_two_levels.step'),listing:boxed(listings['ia1_two_levels.step'],20)});
+ const second=again(doc),third=again(second.doc);
+ assert.deepEqual(third.notice.beside.map(b=>[b.of,b.distance]),doc.instances.map(x=>[x.id,44]));
+ for(const [k,id] of third.instances.entries()){
+  const t=third.doc.instances.find(y=>y.id===id).placement.translation,t0=doc.instances[k].placement?.translation??[0,0,0];
+  assert.ok(Math.abs(t[0]-t0[0]-44)<1e-9&&t[1]===t0[1]&&t[2]===t0[2],`${id} set 2 × 1.1 × 20 mm along x`);
+ }
+ const key=x=>x.part+' '+JSON.stringify(x.placement?.translation??[0,0,0]);
+ const keys=third.doc.instances.map(key);
+ assert.equal(new Set(keys).size,keys.length,'no instance stands exactly on another of its part definition');
+ const t=F.addFileNotice('ia1_two_levels.step',third);
+ assert.ok(t.en.includes('is set 44 mm beside'),t.en);
+});
+
 test('a file a part definition holds moves up when another product of it is added, and is replaced at the assembly for both',()=>{
  const ia1=step('ia1_two_levels.step'),{bytes,sha256}=S.fileDigest(ia1);
  // a part imported from IA1's block solid, made into an assembly: the file stays in the part definition
