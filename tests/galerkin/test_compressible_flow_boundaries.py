@@ -193,8 +193,10 @@ def test_a_shock_held_at_the_exit_is_warned_and_a_stop_at_the_inlet_says_why():
         messages = _stuck_tube(mach, 1.02, 40, 2, end, width=0.05, density=1.0)
         assert messages and "'right'" in messages[0], (mach, end)
     # M 2 at 20 times the inflow pressure: the shock leaves through the supersonic inlet, which then fixes a state
-    # the subsonic channel cannot take; the positivity stop names that cause
-    with pytest.raises(cf.CompressibleFlowPositivityError, match="SupersonicInflow 'left' is no longer supersonic"):
+    # the subsonic channel cannot take. The flow breaks up either way: whether a density <= 0 stops the run or broken-up gas
+    # is found first depends on the rounding of the processor; both refusals name that cause
+    with pytest.raises((cf.CompressibleFlowPositivityError, cf.CompressibleFlowCollapseError),
+                       match="SupersonicInflow 'left' is no longer supersonic"):
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
             _tube(cf.SubsonicOutflow(pressure=20.0), end_time=1.5)
