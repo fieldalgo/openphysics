@@ -529,6 +529,8 @@ def test_every_engine_warning_class_a_run_can_reach_is_mapped():
         "HexDistortionWarning": "hexahedra: no document type",
         "LargeStaticDeformationWarning": "the kind gives it its own code, W-LARGE-STATIC-DEFORMATION",
         "LinearCrackElementsWarning": "fracture3d: no document type",
+        "LithiumIonInputWarning": "lithium-ion cells: no document type",
+        "VoltageStepWarning": "as LithiumIonInputWarning",
         "LoadResolutionWarning": "transient species documents: W-ENGINE",
         "MhdFactorizationWarning": "the kind gives it its own code",
         "MhdLayerWarning": "the kind gives it its own codes, W-MHD-HARTMANN-LAYER and W-MHD-SIDE-LAYER",
