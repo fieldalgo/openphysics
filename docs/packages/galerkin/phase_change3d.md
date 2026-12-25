@@ -119,6 +119,8 @@ of convection's). A step that does not converge raises `PhaseChange3DConvergence
 
 - **At or below 10,000 free nodes** (`_spd_solve.ITERATIVE_ABOVE`), and always with the consistent mass: SuperLU on
   the free block of the tangent, as in 2D.
+  The diagonal gives the pivots, in the minimum-degree order for a symmetric pattern: at 4,632 free nodes a direction takes 0.10 s instead
+  of 0.18 s with SciPy's default order, which stays for a solution whose backward error is above 1e-13.
 - **Above:** the tangent is J = W/dt + (𝒦 + C) D with D = diag(dT/dH̄) ≥ 0, 𝒦 = Σ_r K1^r diag(k_r(T)) and
   C = Hc + Rad′(T). The plateau nodes P (D = 0 exactly) decouple; with y = D δ on the other free nodes N,
 
@@ -293,7 +295,7 @@ Each injected error must be caught by the gate named.
 | (c) radiation at the vertex temperatures (T_i⁴ A/3) | A3 | 1.2e-2 | caught |
 | (d) radiation tangent left out of J | G1 | G1's registered orders 0.99–1.00 on 11 qualifying steps; but G1 in that form is not met without the injection either (above), so it does not tell them apart; Newton iterations 51 → 399 | **registered, not met** as a discriminating check; post hoc see Limitations |
 | (e) plateau elimination without (K + C)_PN y_N | G4′ (iterations) | symmetric 3,1,4,… → 4,2,6,…; nonsymmetric up to 22 against 4: outside 10 % + 1 | caught |
-| (f) K1 u in place of the edge form | E2 | 1.49e-12 > 1e-12 | caught |
+| (f) K1 u in place of the edge form | E2 on 400 cells | 5.3e-11 to 1.6e-10 > 1e-12 (edge form: 1.2e-13 or less) | caught; with E2's own 50 cells, 8.9e-13 to 1.9e-12 by the linear solve and the BLAS kernel, not always |
 | (g) start by region from one nodal temperature | R5 | stored heat 9.1e-2 off | caught |
 | (h) an interior node accepted as prescribed | G2 | accepted | caught |
 | (i) the summand rule without the radiation summands | E3 | every step still accepted | **registered, not met**; post hoc see Limitations |
@@ -387,6 +389,9 @@ the same value at the same radius; post hoc, not examined further.
   than 80 % of the steps count, because the rounding floor of the stopping test (which holds |K||u| with in-plane
   entries) becomes active once the front slows. Where it was decidable it was met, and the magnitudes are met on
   every bar.
+- **Registered, not met: the same number of Newton iterations** after the change of the direct solves' order (2026-12-24). In
+  123 compared solves temperatures change by at most 1.4e-13 of the largest (registered: 1e-9, met), but four solves take
+  one or two iterations more or fewer in a step, as they do when the last digit of the mesh changes.
 - **Registered, not met: G1** in its registered form. The last of the last three residuals of every step is its
   rounding floor (about 1e-14), so the registered order is 0.67 to 1.23. Post hoc, the order of the last three
   residuals above 1e-13 is at least 1.85 where three exist (steps 6, 7, 10–15).

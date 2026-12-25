@@ -2224,6 +2224,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "because the rounding floor of the stopping test (which holds |K||u| with in-plane entries) becomes active once the front slows"
   - **Next action:** not documented
   - **Impact:** Phase change in 3D by the enthalpy method: not established: "fewer than 80 % of the steps count"
+- **Item** ([Limitations](../packages/galerkin/phase_change3d.md#limitations)): - **Registered, not met: the same number of Newton iterations** after the change of the direct solves' order (2026-12-24). In 123 compared solves temperatures change by at most 1.4e-13 of the largest (registered: 1e-9, met), but four solves take one or two iterations more or fewer in a step, as they do when the last digit of the mesh changes.
+  - **Cause:** "as they do when the last digit of the mesh changes"
+  - **Next action:** not documented
+  - **Impact:** Phase change in 3D by the enthalpy method: not established: "the same number of Newton iterations"
 - **Item** ([Limitations](../packages/galerkin/phase_change3d.md#limitations)): - **Registered, not met: G1** in its registered form. The last of the last three residuals of every step is its rounding floor (about 1e-14), so the registered order is 0.67 to 1.23. Post hoc, the order of the last three residuals above 1e-13 is at least 1.85 where three exist (steps 6, 7, 10–15).
   - **Cause:** "The last of the last three residuals of every step is its rounding floor (about 1e-14)"
   - **Next action:** not documented

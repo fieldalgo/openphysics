@@ -47,6 +47,7 @@ import time
 from dataclasses import dataclass, field
 from decimal import Decimal
 from fractions import Fraction
+from functools import lru_cache
 from pathlib import Path
 from typing import Any, Callable
 
@@ -1153,13 +1154,19 @@ def _plain(value):
     return value
 
 
+@lru_cache(maxsize=4096)
+def _result_place(path: str) -> tuple:
+    """The keys and the list indices of a result path; every run of a fit reads the same ones."""
+    m = _RESULT.match(path)
+    return tuple(m.group(1).split(".")), tuple(int(i) for i in re.findall(r"\[(\d+)\]", m.group(2)))
+
+
 def _read(summary: dict, path: str, where: str) -> tuple[float, str]:
     """(value, unit) at a result path: a scalar ``{value, unit}`` or bare number, or one entry
     (``path[i]``, ``path[i][j]``) of a list, a ``{value: [...], unit}`` or a ``{values: [...], unit}``."""
-    m = _RESULT.match(path)
-    base, indices = m.group(1), [int(i) for i in re.findall(r"\[(\d+)\]", m.group(2))]
+    keys, indices = _result_place(path)
     node: Any = summary
-    for key in base.split("."):
+    for key in keys:
         if not isinstance(node, dict) or key not in node:
             raise FitError(where, f"{path!r} is not in the run's results")
         node = node[key]
