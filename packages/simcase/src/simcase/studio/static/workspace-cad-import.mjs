@@ -476,15 +476,16 @@ export async function importStepFile(file,{into,ops,request,word,apply,openNew,s
   else try{built=buildStepAssembly(file.name,text,reply);assembly={ok:true,parts:built.parts.length,instances:built.instances.length};}
   catch(e){assembly={ok:false,words:assemblyRefusalText(e)};}
  }
- // the solids of a part import may be repaired or accepted; a part added to an assembly is imported as read
- const solids=await chooseSolids(reply,file.name,word,{repair:canRepair&&!intoAssembly,accept:intoAssembly?false:base0?base0.version>=16:true,assembly,adding:intoAssembly});
+ // the solids may be repaired or accepted, as in a part import, also as a part added to an assembly
+ const solids=await chooseSolids(reply,file.name,word,{repair:canRepair,accept:base0?base0.version>=16:true,assembly,adding:intoAssembly});
  if(solids?.assembly&&built){
   const checked=await openNew(built);
   if(checked===undefined||checked?.ok)say(assemblyNotice(file.name,built));
   return;
  }
  const addLabel=n=>cadLabel(`Add ${n} to the assembly`,`${n}을(를) 조립체에 더하기`);
- const pick=list=>list.map(x=>({item:x.item,occurrence:[...(x.occurrence??[])]}));
+ // the picked solids as the dialog gives them, with their names, colours, repairs and acceptance
+ const pick=list=>list.map(x=>({...x,occurrence:[...(x.occurrence??[])]}));
  if(intoAssembly&&(solids?.assembly||solids?.length)){
   let out;try{out=solids.assembly?added:adding(flat,pick(solids));}catch(e){return say(refusal(e,base0));}
   const checked=await apply(out.doc,addLabel(file.name));
