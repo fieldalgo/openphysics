@@ -41,7 +41,7 @@ test('conditions over the model\'s limit: the count, the limit and those that co
  assert.match(t.ko,/^한 모델에는 조건이 130개까지 들어갑니다\. 이 변경으로 131개가 됩니다\. 다음은 종류와 값이 같아 묶음마다 조건 하나로 합칠 수 있습니다: bc200, bc201\(압력\)\./);
  // none to join: what else to do
  last.conditions=many.map((c,i)=>({...c,pa:100+i}));
- assert.match(K.cadRefusal(e,last).en,/this change would make 131\. Delete a condition that is not needed, or give faces with the same kind and values one condition\./);
+ assert.match(K.cadRefusal(e,last).en,/this change would make 131\. Delete a condition that is not needed, or give faces with the same kind and values one condition; not forces: a force is the total over its faces, so two joined would carry one total\./);
 });
 
 test('joinable conditions: same kind and values, faces together within one condition\'s 128, at most three groups',()=>{
@@ -49,6 +49,22 @@ test('joinable conditions: same kind and values, faces together within one condi
  const doc={conditions:[c('bc1','convection',{coefficient:10,ambient_kelvin:293}),c('bc2','convection',{coefficient:10,ambient_kelvin:293}),
   c('bc3','convection',{coefficient:10,ambient_kelvin:300}),c('bc4','fixed_temperature',{kelvin:300},100),c('bc5','fixed_temperature',{kelvin:300},40)]};
  assert.deepEqual(K.joinableConditions(doc),[{ids:['bc1','bc2'],kind:'convection'}]);
+});
+
+test('two equal forces are never offered to join: a force is a total, and joined they would carry one total',()=>{
+ const f=(id,n=1)=>({id,kind:'force',fx:100,fy:0,fz:0,faces:Array.from({length:n},(_,i)=>`${id}/f${i}`),unresolved:[]});
+ assert.deepEqual(K.TOTAL_CONDITION_KINDS,['force']);
+ assert.deepEqual(K.joinableConditions({conditions:[f('bc1'),f('bc2'),f('bc3')]}),[]);
+ // equal pressures beside them are offered, the forces still not
+ const p=id=>({id,kind:'pressure',pa:5,faces:[`${id}/f`],unresolved:[]});
+ assert.deepEqual(K.joinableConditions({conditions:[f('bc1'),p('bc4'),f('bc2'),p('bc5')]}),[{ids:['bc4','bc5'],kind:'pressure'}]);
+ // over 130 conditions with only equal forces to join: none offered, and the sentence says forces are not joined
+ const doc=bar();doc.conditions=Array.from({length:131},(_,i)=>f(`bc${200+i}`));
+ const e=refused(doc),last=bar();last.conditions=doc.conditions.slice(0,130);
+ const t=K.cadRefusal(e,last);
+ assert.ok(!/could each be one condition/.test(t.en),t.en);
+ assert.match(t.en,/not forces: a force is the total over its faces, so two joined would carry one total\./);
+ assert.match(t.ko,/힘은 예외입니다/);
 });
 
 test('a list within its limit, or a list that is not one, reads as before',()=>{
