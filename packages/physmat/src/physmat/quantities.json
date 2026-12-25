@@ -6920,6 +6920,17 @@
    "places": ["result"],
    "description": {"en": "An element's squared error indicator over their sum (output).", "ko": "요소 오차 지표 제곱의 합에 대한 비율(출력)."}
   },
+  "resolution_indicator": {
+   "dimension": {},
+   "unit": "1",
+   "menu": ["1"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "A vertex's resolution indicator of the polymer stress: the stress-weighted jump of the log-conformation gradient times the cell size (output; a warning at the solver's threshold).", "ko": "고분자 응력의 정점별 해상도 지표: 응력으로 가중한 로그 형태 텐서 기울기의 도약에 셀 크기를 곱한 값(출력; 해석기 문턱에서 경고)."}
+  },
   "mesh_node_count": {
    "dimension": {},
    "unit": "1",

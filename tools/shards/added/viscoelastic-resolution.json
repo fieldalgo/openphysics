@@ -1,0 +1,13 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/galerkin/test_viscoelastic_flow2d_resolution_h1.py": 1097.0,
+   "tests/galerkin/test_viscoelastic_flow2d_resolution_h2.py": 281.0,
+   "tests/galerkin/test_viscoelastic_flow2d_resolution_indicator.py": 1.0,
+   "tests/galerkin/test_viscoelastic_flow2d_resolution_k1_k2.py": 420.0,
+   "tests/galerkin/test_viscoelastic_flow2d_resolution_k3_wi_0_3.py": 1972.0,
+   "tests/galerkin/test_viscoelastic_flow2d_resolution_k3_wi_0_6.py": 1810.0,
+   "tests/galerkin/test_viscoelastic_flow2d_resolution_warning.py": 4.2
+  }
+ }
+}

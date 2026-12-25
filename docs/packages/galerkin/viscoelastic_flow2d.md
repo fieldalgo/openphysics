@@ -142,10 +142,74 @@ About 30,000 triangles is the practical limit of the direct solver.
 | `devss_force_per_depth` | `{tag: (2,)}` | N/m, the DEVSS-G term's share of `force_per_depth` |
 | `weissenberg_number` | float | 1, `lambda` times the largest shear rate `sqrt(2 eps:eps)` at the quadrature points |
 | `newton_residuals`, `iteration_count`, `continuation` | | every normalized residual, their number, the relaxation times solved (s) |
+| `resolution_indicator` | `(N,)` | 1, the resolution indicator at the vertices (see [Resolution warning](#resolution-warning)) |
 
 **The force includes the DEVSS-G term.** The consistent reaction contains `eta_a (2 eps(u) - (G + G^T))`, which is
 zero only in the limit `G = grad u`; `devss_force_per_depth` reports its share. On the cylinder meshes it is at
 most 0.018 N/m of a drag of about 120–132 N/m (C1, Wi 1e-6; 0.003 on C3).
+
+## Resolution warning
+
+**The resolution indicator.** `resolution_indicator` (`(N,)`, dimensionless) is, at each vertex v,
+
+```text
+I(v) = w(v) h_v max over T, T' around v of |grad Psi_T - grad Psi_T'|_F,     w(v) = |tau_p(v)| / max |tau_p|
+```
+
+the largest jump of the P1 log-conformation gradient between two triangles that share v (all three components of
+both gradient directions, xy counted twice, so it does not change when the mesh and the flow are rotated together),
+times the largest longest edge `h_v` of those triangles, weighted by the polymer stress at v against its largest
+value (`|.|` the spectral norm). It is zero where Psi is linear and at the vertices where Psi is held (inflow).
+Computing it costs 0.1–0.2 s on the 23,071-triangle cylinder mesh C3, against about 1,000 s for the solve.
+
+**The warning.** When the largest `I` reaches `RESOLUTION_THRESHOLD = 0.27`, the solver issues one
+`ViscoelasticResolutionWarning` (a `ResolutionWarning`) naming the value, the vertex, the share of vertices at or
+above 0.27 and the cell size there that would bring it to 0.27 (`h_v sqrt(0.27 / I)`). The attributes are
+`resolution_indicator`, `position` (m), `share` and `element_size` (m). Check by solving again with every edge
+halved and comparing `polymer_stress`. The result is returned unchanged.
+
+**How 0.27 was fixed** (pre-registered 2026-12-24, before any held-out run). A run "must warn" when its stress
+error `e_tau = max |tau_p - tau_ref| / max |tau_ref|` (spectral norm, over the vertices) is 0.10 or more, and "must
+stay silent" at 0.02 or less. On 30 calibration runs (Oldroyd-B and Giesekus channels with the exact solution, ny 4
+to 32, wall Weissenberg number 0.5 to 8; flow between turning cylinders, radii 1 and 3, Oldroyd-B at Wi 0.27, 2.7
+and 8 on 6 x 48 and 12 x 96 cells, against the closed form; the V6 cylinder on C1 and C2 at Wi 0.3 and 0.6 against
+C3) the smallest indicator of the 8 must-warn runs is 0.2708 and the largest of the 14 silent runs 0.2882: the
+classes are **not separated** (ratio 0.94). The threshold is the smallest must-warn value rounded down, so no
+must-warn calibration run is silent, and 2 of the 14 silent runs warn (Oldroyd-B channel, Wi 4, ny 8, e_tau 0.019;
+Giesekus channel, alpha 0.3, Wi 8, ny 16, e_tau 0.0024). Of the four candidates registered, the unweighted forms
+warned on 10 and 6 of the 14 silent runs and were rejected. The three turning-cylinder runs on 24 x 192 cells were
+not computed: they exceed 12 GB, because the gauge row that fixes the pressure of an enclosed flow fills the LU.
+
+**Held-out runs**, judged with 0.27:
+
+| Set | Run | e_tau | Largest I | Warns | Class |
+|---|---|---|---|---|---|
+| H1 | Oldroyd-B, turning cylinders, Wi 1.5, 6 x 48 (right / alternating diagonals) | 0.217 / 0.216 | 0.665 / 0.762 | yes / yes | must warn |
+| H1 | the same, 12 x 96 | 0.0735 / 0.0745 | 0.223 / 0.247 | no / no | between |
+| H1 | Oldroyd-B, Wi 5, 6 x 48 | 0.503 / 0.494 | 1.09 / 1.03 | yes / yes | must warn |
+| H1 | Oldroyd-B, Wi 5, 12 x 96 | 0.208 / 0.209 | 0.414 / 0.400 | yes / yes | must warn |
+| H1 | Giesekus alpha 0.5, Wi 5, 12 x 96 | 0.0417 / 0.0472 | 0.312 / 0.304 | yes / yes | between |
+| H2 | V8 contraction, Wi 0.5 and 1.0, every edge doubled (5,311 triangles), against V8 | 0.201, 0.239 | 0.843, 1.30 | yes, yes | reported, not judged |
+
+All 6 must-warn runs warn. **G1 is not decidable:** it needs at least 3 held-out runs in each class, and no
+held-out run is silent. The registered extra runs (the turning cylinders on 24 x 192) do not fit in memory, and H2
+cannot be judged: outside the corner disc its two references, the V8 mesh and the same mesh with both channels 1.5
+times as long, differ by e_tau 0.545 and 0.617, far above the 0.02 the registration allows. Almost all of it is at
+the outlet of V8, a stress-free end at x = 50 L that the longer mesh does not have there; left out the last 2 L,
+the difference is 0.027 and 0.050 (post hoc).
+Near the re-entrant corner (within 0.25 L) the stress is singular; there H2 leaves the vertices out of e_tau, of the
+largest I and of `w`. Without that rule the coarse contraction's largest I is 2.27 and 1.88, at the corner.
+
+**The registered gates and the warning (G2).** The V1–V10 runs that meet their gates should not warn. Four do with
+an error of 0.02 or less against the finest mesh of their gate, so G2 is **registered, not met**: V2 Oldroyd-B,
+Wi 5, rho 10, ny 8 (I 0.287, e_tau 0.0199 against ny 32); V3 Giesekus, Wi 5, beta 0.59, ny 8 at alpha 0.1, 0.3 and
+0.5 (I 0.40, 0.42, 0.49, e_tau 0.011, 0.011, 0.011 against ny 32). This follows from the overlap of the classes: on the calibration set the largest silent value, 0.2882, is above the threshold. On C3, the finest mesh of the V6 gate, the cylinder warns at Wi 0.5, 0.6 and 0.7 (I 0.33, 0.38, 0.39) while its drag meets V6 (a), and the Giesekus cylinder of V7 at alpha 0.01, Wi 0.7 (I 0.41); their e_tau cannot be measured against a finer mesh, so they are listed, not counted. C1 and C2 warn at Wi 0.3 to 0.7 with e_tau 0.079 to 0.38 against C3. V8 warns at the re-entrant corner (I 2.65, 1.97, 1.81 at Wi 0.5, 1.0, 1.5); with the corner rule its largest I is 0.55 and 0.80, at Wi 0.5 at its stress-free outlet, and its e_tau against the 1.5-length mesh 0.545 and 0.617. The V7 runs at rho = 1 kg/m³ (post hoc, not gates) were not run for G2.
+
+**What the warning does not see.** A mesh can be too coarse with a small indicator: the classes overlap, and on
+the calibration set 6 of the 30 runs fell between them. The indicator reads only Psi and tau_p, not the velocity,
+the pressure or the force. It cannot tell a singular stress (a sharp corner) from a mesh that is too coarse: near a
+sharp corner the warning speaks about the corner, and refining there may never silence it. It says nothing about
+the high-Weissenberg-number problem, or about a steady state that does not exist.
 
 ## Validation
 

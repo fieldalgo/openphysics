@@ -2131,6 +2131,8 @@ NON_NEWTONIAN_MENUS = {"shear_rate": ("1/s",), "equivalent_stress": ("Pa", "kPa"
 VISCOELASTIC_FLOW_MENUS = {"polymer_viscosity": ("Pa s",), "solvent_viscosity": ("Pa s",),
                            "relaxation_time": ("us", "ms", "s"), "mobility_factor": ("1",),
                            "mean_velocity": ("mm/s", "m/s"), "wall_coordinate": ("mm", "m")}
+# The registry addition of the viscoelastic flow resolution warning: the per-vertex indicator (output only).
+VISCOELASTIC_RESOLUTION_OUTPUT_ONLY = {"resolution_indicator": "1"}
 
 
 # The registry addition of galerkin.mindlin_plate: the plate outputs (all output-only places).
@@ -2223,6 +2225,7 @@ def test_r11_every_menu_equals_the_design_table():
               FRACTURE_ANGLE_MENUS,
               THIN_FILM_MENUS,
               VISCOELASTIC_FLOW_MENUS,
+              VISCOELASTIC_RESOLUTION_OUTPUT_ONLY,
               SHELL_SUPPORT_OUTPUT_ONLY,
               THIN_FILM_OUTPUT_ONLY, THIN_FILM_DOCUMENT_MENUS, THERMOVISCOUS_MENUS, THERMOVISCOUS_OUTPUT_ONLY,
               EXPLICIT_PLASTICITY_MENUS, FSI_DOCUMENT_OUTPUT_ONLY, RICHARDS_MENUS, RICHARDS_DOCUMENT_MENUS,
@@ -2314,6 +2317,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **LAMINATE_FAILURE_OUTPUT_ONLY,
                        **CRACK_BAND_OUTPUT_ONLY,
                        **SHELL_PATH_OUTPUT_ONLY,
+                       **VISCOELASTIC_RESOLUTION_OUTPUT_ONLY,
                        **FSI_DOCUMENT_OUTPUT_ONLY,
                        **SHELL_SUPPORT_OUTPUT_ONLY,
                        **RICHARDS_DOCUMENT_OUTPUT_ONLY,
@@ -3274,7 +3278,9 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # galerkin.acoustics3d.solve_acoustic_sample_3d adds two areas: 939 and 1244 until then.
     # galerkin.duct_buoyancy adds axial_gravitational_acceleration: 941 and 1246 until then.
     assert units.quantity("axial_gravitational_acceleration").places == ("api",)
-    assert len(units._ENTRIES) == 942 and len(names) == 1247
+    # galerkin.viscoelastic_flow2d's resolution warning adds resolution_indicator (a result): 942 and 1247 until then.
+    assert units.quantity("resolution_indicator").places == ("result",)
+    assert len(units._ENTRIES) == 943 and len(names) == 1248
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal

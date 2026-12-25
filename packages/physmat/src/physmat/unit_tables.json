@@ -5101,6 +5101,7 @@
   "resistance": "resistance",
   "resistance_per_length": "resistance_per_length",
   "resistivity_temperature_coefficient": "resistivity_temperature_coefficient",
+  "resolution_indicator": "resolution_indicator",
   "resonance_energy": "resonance_energy",
   "resonance_wavelength": "resonance_wavelength",
   "resonance_wavelength_squared": "resonance_wavelength_squared",

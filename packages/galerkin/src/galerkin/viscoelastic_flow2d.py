@@ -29,13 +29,16 @@ from . import _electrostatics_p2 as _p2
 from . import _log_conformation as lc
 from . import _viscoelastic_flow2d as _engine
 from . import _viscoelastic_flow2d_inputs as _inputs
+from . import _viscoelastic_resolution as _resolution
+from ._conjugate_resolution import ResolutionWarning
 from .core.backend import is_live
 from .core.checks import finite_scalar, readonly_copy
 from .mesh import Mesh
 from ._public import ResultSurface, refuse_text
 
 __all__ = ["Giesekus", "OldroydB", "ViscoelasticConvergenceError", "ViscoelasticFlowResult",
-           "ViscoelasticOutletWarning", "channel_inflow_conformation", "solve_viscoelastic_flow"]
+           "ViscoelasticOutletWarning", "ViscoelasticResolutionWarning", "channel_inflow_conformation",
+           "solve_viscoelastic_flow"]
 
 #: the largest Giesekus mobility factor accepted (above 1/2 the steady shear stress is not monotone in the rate)
 MAXIMUM_MOBILITY_FACTOR = 0.5
@@ -53,6 +56,17 @@ class ViscoelasticConvergenceError(RuntimeError):
         self.stages = tuple(float(s) for s in stages)
         self.last_converged_relaxation_time = (None if last_converged_relaxation_time is None
                                                else float(last_converged_relaxation_time))
+
+
+class ViscoelasticResolutionWarning(ResolutionWarning):
+    """The mesh may not resolve the polymer stress: the largest resolution indicator is at or above
+    RESOLUTION_THRESHOLD. ``resolution_indicator`` is that value, ``position`` its vertex (x, y) in m, ``share`` the
+    part of the vertices at or above the threshold and ``element_size`` h sqrt(t / I) in m, the cell size there that
+    would bring the indicator to the threshold (set by the solver). The result is returned as solved."""
+
+    def __init__(self, message):
+        super().__init__(coarse=message)
+        self.resolution_indicator = self.position = self.share = self.element_size = None
 
 
 class ViscoelasticOutletWarning(UserWarning):
@@ -116,6 +130,9 @@ BACKFLOW_TOLERANCE = 1e-12
 #: and below the rounding floor of the loads: u . n must also be < -BACKFLOW_ROUNDING eps sum |load| / eta_0, the
 #: velocity that the rounding of the body force and traction drives (post hoc; a fluid at rest held by its pressure)
 BACKFLOW_ROUNDING = 100.0
+#: the resolution warning fires when the largest resolution indicator (B_w, see _viscoelastic_resolution) is at
+#: least this; fixed on the calibration cases of the resolution registration (s/q 0.94: not separated, t = s)
+RESOLUTION_THRESHOLD = 0.27
 #: test switch of the registered injection j9 (always True otherwise): False takes force_per_depth from the surface
 #: integral of the vertex stress instead of the consistent reaction
 FORCE_FROM_REACTION = True
@@ -246,7 +263,9 @@ class ViscoelasticFlowResult(ResultSurface):
     zero only in the limit G = grad u); weissenberg_number, lambda times the largest shear rate
     sqrt(2 eps:eps) at the quadrature points (amendment A9); newton_residuals, the normalized residual after every
     Newton step of every stage tried; iteration_count, their number; continuation, the relaxation times solved (s),
-    in order. Arrays are read-only.
+    in order; resolution_indicator (N,) 1, the indicator B_w at the vertices (0 where Psi is held), which raises
+    ViscoelasticResolutionWarning at RESOLUTION_THRESHOLD or above (see the Resolution section of the page). Arrays
+    are read-only.
     """
     mesh: Mesh
     model: object
@@ -266,6 +285,7 @@ class ViscoelasticFlowResult(ResultSurface):
     newton_residuals: tuple
     iteration_count: int
     continuation: tuple
+    resolution_indicator: np.ndarray
 
     coordinate_system = "cartesian"
     BASIS = "planar"
@@ -274,7 +294,8 @@ class ViscoelasticFlowResult(ResultSurface):
         "velocity": "m/s", "pressure": "Pa", "conformation": "1", "log_conformation": "1", "polymer_stress": "Pa",
         "first_normal_stress_difference": "Pa", "velocity_gradient_projection": "1/s",
         "volumetric_flow_rate_per_depth": "m^2/s", "wall_shear_stress": "Pa", "force_per_depth": "N/m",
-        "devss_force_per_depth": "N/m", "weissenberg_number": "1", "iteration_count": "1", "continuation": "s"})
+        "devss_force_per_depth": "N/m", "weissenberg_number": "1", "iteration_count": "1", "continuation": "s",
+        "resolution_indicator": "1"})
 
 
 # -- the solve -----------------------------------------------------------------------------------------------------
@@ -483,6 +504,34 @@ def _warn_free_outlet(system, x):
         tags), stacklevel=4)
 
 
+def _resolution_indicator(system, Psi, tau):
+    """(I (N,), h (N,)): the B_w indicator at the vertices, 0 where Psi is held (inflow)."""
+    flow = system.flow
+    values = _resolution.indicators(flow.mesh.nodes, system.tri, Psi, tau, excluded=system.inflow_vertices,
+                                    names=("B_w",))
+    return values["B_w"], values["h"]
+
+
+def _warn_resolution(nodes, indicator, h):
+    k = int(np.argmax(indicator)) if indicator.size else 0
+    largest = float(indicator[k]) if indicator.size else 0.0
+    t = RESOLUTION_THRESHOLD
+    if not largest >= t:
+        return
+    share = float(np.mean(indicator >= t))
+    size = float(h[k] * np.sqrt(t / largest))
+    where = tuple(float(c) for c in nodes[k])
+    warning = ViscoelasticResolutionWarning(
+        f"the mesh may not resolve the polymer stress: the resolution indicator reaches {largest:.3g} (threshold "
+        f"{t:g}) at ({where[0]:.6g}, {where[1]:.6g}) m, and {share:.1%} of the vertices are at or above the threshold. "
+        f"Cells of about {size:.3g} m there (now {float(h[k]):.3g} m) would bring it to the threshold. On the "
+        "calibration cases an indicator this large went with a polymer-stress error of 10 % or more; check by "
+        "solving again with every edge halved and comparing polymer_stress. Near a sharp corner, where the stress "
+        "is singular, the indicator speaks about the corner")
+    warning.resolution_indicator, warning.position, warning.share, warning.element_size = largest, where, share, size
+    warnings.warn(warning, stacklevel=4)
+
+
 def _solve(mesh, *, model, solvent_viscosity, mass_density, prescribed_velocity=None, traction=None,
            body_force_density=None, inflow_conformation=None, initial_state=None, element_order=2,
            coordinate_system="cartesian", symmetry=()):
@@ -524,8 +573,9 @@ def solve_viscoelastic_flow(mesh, *, model, solvent_viscosity, mass_density, pre
 
     Raises ViscoelasticConvergenceError when Newton with line search and continuation does not reach a normalized
     residual of 1e-10, and ValueError when a traction boundary has backflow (no inflow condition for the
-    conformation there). Warns ViscoelasticOutletWarning when an edge with no condition carries outflow; the result is
-    returned either way.
+    conformation there). Warns ViscoelasticResolutionWarning when the mesh may not resolve the polymer stress (the
+    largest resolution_indicator at or above RESOLUTION_THRESHOLD) and ViscoelasticOutletWarning when an edge with
+    no condition carries outflow; the result is returned either way.
     """
     system, record, x, history, converged = _solve(
         mesh, model=model, solvent_viscosity=solvent_viscosity, mass_density=mass_density,
@@ -547,6 +597,8 @@ def _result(system, record, x, history, converged, prescribed_tags):
     model = _engine.Model(record.polymer_viscosity, lam, record.mobility_factor)
     Psi = _engine.symmetric(psi)
     tau = _engine.symmetric(model.polymer_stress(lc.Exponential(Psi)))
+    indicator, h = _resolution_indicator(system, Psi, tau)
+    _warn_resolution(mesh.nodes, indicator, h)
     residual = system.residual(x, model, system.supg(x, lam))
     devss = np.zeros(system.size)
     devss[:2 * n2] = system.eta_a * (flow.A @ u)
@@ -577,4 +629,4 @@ def _result(system, record, x, history, converged, prescribed_tags):
         readonly_copy(pressure), readonly_copy(lc.expm(Psi)), readonly_copy(Psi), readonly_copy(tau),
         readonly_copy(tau[:, 0, 0] - tau[:, 1, 1]), readonly_copy(G.reshape(n1, 2, 2)), flow_rate, shear, force,
         devss_force, float(lam * np.max(gamma)) if gamma.size else 0.0, tuple(float(r) for r in history),
-        len(history), converged)
+        len(history), converged, readonly_copy(indicator))

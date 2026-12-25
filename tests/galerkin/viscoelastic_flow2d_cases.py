@@ -341,21 +341,23 @@ def cylinder_conditions(model, eta_s, mean_velocity=1.0):
 CONTRACTION = (0.004, 0.3, 0.08)     # (size at the re-entrant corner, far size, growth); fixed before any V8 solve
 
 
-def contraction_arrays(scale=1.0):
+def contraction_arrays(scale=1.0, size_factor=1.0):
     """(nodes, triangles) of the half 4:1 contraction: upstream channel [-40 s, 0] x [0, 4], downstream [0, 50 s]
     x [0, 1] (L = 1 the downstream half-width, s = scale; 1.5 for the length check), the symmetry plane y = 0; sizes
     graded to the re-entrant corner (0, 1) (h0 + g r), the salient corner (0, 4) (0.04 + 0.06 r) and the downstream
-    channel (0.05 + 0.01 x), capped by the far size; every triangle with three held vertices split at its centroid."""
+    channel (0.05 + 0.01 x), capped by the far size; every triangle with three held vertices split at its centroid.
+    ``size_factor`` multiplies every size (2 for the coarser mesh of the resolution registration's H2)."""
     from meshine import Domain, generate
     h0, h_far, g = CONTRACTION
+    h0, h_far, g = h0 * size_factor, h_far * size_factor, g * size_factor
     xin, xout = -40.0 * scale, 50.0 * scale
     d = Domain(size=h_far)
     d.add_region("fluid", [(xin, 0.0), (xout, 0.0), (xout, 1.0), (0.0, 1.0), (0.0, 4.0), (xin, 4.0)], size=h_far)
 
     def size(x, y):
         s = np.minimum(h_far, h0 + g * np.hypot(x, y - 1.0))
-        s = np.minimum(s, 0.04 + 0.06 * np.hypot(x, y - 4.0))
-        return np.minimum(s, np.where(x > 0, 0.05 + 0.01 * x, h_far))
+        s = np.minimum(s, size_factor * (0.04 + 0.06 * np.hypot(x, y - 4.0)))
+        return np.minimum(s, np.where(x > 0, size_factor * (0.05 + 0.01 * x), h_far))
 
     m = generate(d, lambda mid: "boundary", size_fn=size, min_angle=28)
     nodes, tri = np.asarray(m.nodes, float), np.asarray(m.triangles, np.int64)
