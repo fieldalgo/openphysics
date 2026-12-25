@@ -153,7 +153,9 @@ zero (its size and mesh order are in the validation).
   rest, exact u = 0, on 4 and 8 rows: spurious speeds 0.086 and 0.026 m/s, P/P_fill 0.7911 and 0.8944 against 0.9093
   on 16 rows); "gas density" (W-LOW-MACH-GAS-DENSITY) when P/(R T) at a part's fill state, or its given pressure at
   `reference_temperature`, lies outside 0.01–100 kg/m³ (a pressure in kPa or bar, a wrong gas constant, a liquid).
-  There is no non-Boussinesq warning.
+  "temperature outside its data" when the temperature leaves the range of the prescribed and ambient temperatures by
+  more than 1 % of it though no heat source allows it, as in `galerkin.buoyant_flow`: a layer is not resolved, and the
+  heat balance can still close. There is no non-Boussinesq warning.
 
 ## Validation
 

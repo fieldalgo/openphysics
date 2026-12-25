@@ -377,14 +377,32 @@ def fast_lid():
     (lambda: upright(10000, 100000, 300.0, 301.0, viscosity="1000 Pa s", size="5000 mm"), "W-LOW-MACH-HYDROSTATIC",
      f"{ENTRY}.gravitational_acceleration"),
     (lambda: box(20, 20, 500.0, 300.0, size="6 mm"), "W-LOW-MACH-HEAT-BALANCE", "mesh.element_size"),
+    # 287 K beside a 300 K wall, with a heat balance that closes
+    (lambda: with_(box(40, 40, 500.0, 300.0, size="12 mm"), f"{ENTRY}.stabilization", "none"), "W-TEMPERATURE-OUTSIDE-DATA",
+     "mesh.element_size"),
     (lambda: upright(2500, 2500, 300.0, 300.1, size="250 mm"), "W-TURBULENCE-LIKELY", f"{ENTRY}.gravitational_acceleration"),
     (lambda: upright(20, 20, 320.0, 300.0), "W-REST-ABOVE-ONSET", f"{ENTRY}.flow"),
     (lambda: box(20, 20, 300.00000001, 300.0), "W-ROUNDING-RESOLUTION", f"{ENTRY}.prescribed_temperature"),
-], ids=["speed", "hydrostatic", "heat balance", "turbulence", "rest", "rounding"])
+], ids=["speed", "hydrostatic", "heat balance", "outside its data", "turbulence", "rest", "rounding"])
 def test_d8_each_warning_is_raised_by_a_document(tree, code, path):
     result = run(tree())
     assert (code, path) in [(d.code, d.path) for d in result.warnings], codes(result)
     assert not any("buoyant_flow.solve_buoyant_flow" in d.message for d in result.warnings)
+
+
+@pytest.mark.parametrize("material, hot, noted", [("physmat:fused_silica", 400.0, True), ("glass", 400.0, False), (None, None, False)],
+                         ids=["library", "document value", "library at its own temperature"])
+def test_a_library_solid_away_from_its_constant_s_temperature_is_noted(material, hot, noted):
+    import physmat
+    at = float(physmat.material("fused_silica").properties["thermal_conductivity"].reference_temperature)
+    tree = box(12, 4, hot or at + 0.5, 300.0 if hot else at - 0.5, features=[pane(10, 2, 4)], size="4 mm", gravity=0.0,
+               walls=("left", "bottom", "top"))
+    tree["geometry"]["components"]["box"]["features"][0]["material"] = material or "physmat:fused_silica"
+    said = [d for d in run(tree).warnings if d.code == "I-LIBRARY-TEMPERATURE"]
+    assert len(said) == noted
+    if noted:
+        assert said[0].path == "materials.physmat:fused_silica" and f"constant at {at:g} K" in said[0].message
+        assert "this solid is at 300 to 30" in said[0].message
 
 
 @pytest.mark.parametrize("beta, named", [("0.003411 1/K", True), ("2.1e-4 1/K", False)], ids=["a gas", "a liquid"])
@@ -415,7 +433,7 @@ def test_d9_a_double_pane_at_twenty_kelvin_draws_no_warning():
 
 def test_the_shipped_example_and_its_files(tmp_path):
     # on a coarser mesh, which the heat balance reports; test_units_closure.py runs the example as shipped
-    result = run(with_(LOW_MACH_HOT_WALL_GAP, "mesh.element_size", "4 mm"))
+    result = run(with_(LOW_MACH_HOT_WALL_GAP, "mesh.element_size", "5 mm"))
     assert set(codes(result)) == {"I-CONTINUATION", "I-RADIATION-LEFT-OUT", "W-LOW-MACH-HEAT-BALANCE"} - (
         set() if len(result.engine.continuation) > 1 else {"I-CONTINUATION"})
     summary = result.summary()
