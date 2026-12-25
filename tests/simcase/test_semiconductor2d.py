@@ -984,7 +984,7 @@ def test_m5_a_transistor_with_impact_ionisation_equals_the_api_by_sha256():
 
 # ---- W-AVALANCHE-SHARP-CORNER and I-AVALANCHE-SHARP-CORNER (registered before code) ---------------------------------
 
-def corner_document(volts, cell="4e-08 m", collar=None, extra_features=(), extra_doping=None):
+def corner_document(volts, cell="4e-08 m", collar=None, extra_features=(), extra_doping=None, size=4e-6):
     """R4's square corner as a document: a p+ rect (1e24 m^-3) of 1 um in the corner of a 4 um square of n (3e22),
     the anode on the left half-side of the p+ rect, the cathode on the right side (two contacts may not share a grid
     node, so not R4's contacts: these documents need an ionising corner, not R4's numbers). ``collar``:
@@ -1009,8 +1009,7 @@ def corner_document(volts, cell="4e-08 m", collar=None, extra_features=(), extra
                "impact_ionisation": [f["name"] for f in features if f["type"] == "rect"] + ["background"],
                "contacts": {"anode": {"type": "ohmic", "boundary": "anode_left", "voltage": anode},
                             "cathode": {"type": "ohmic", "boundary": "right", "voltage": "0 V"}}}
-    return document({"xmin": 0, "xmax": 4 * um, "ymin": 0, "ymax": 4 * um}, features, {"si": si}, physics, cell,
-                    tags=tags)
+    return document({"xmin": 0, "xmax": size, "ymin": 0, "ymax": size}, features, {"si": si}, physics, cell, tags=tags)
 
 
 def doping_n(n):
@@ -1110,12 +1109,19 @@ def test_k1_k3_the_coarse_corner_warns_once_strict_and_accept(tmp_path, capsys, 
     assert kind.corner_finding(r.doc, r.sweep, r.solver_arguments, r.mesh) is None
 
 
+#: K1 and K1b's square (post hoc, before K1b's answer was seen): on the 4 um square the 10 nm collar's solve stopped at
+#: -0.21 V (a residual of the electron continuity next to the corner, 2.2e6 eps, with updates at rounding); on a 2 um
+#: square (the n side 1 um, the depleted region about 0.8 um at -15 V) it converges, so both cases use it
+CORNER_STUDY_SIZE = 2e-6
+
+
 def k1_case():
     """K1 (the study): the corner at 40 nm cells gives W-."""
-    r = corner_run([-15.0], cell="4e-08 m")
+    r = corner_run([-15.0], cell="4e-08 m", size=CORNER_STUDY_SIZE)
     finding = kind.corner_finding(r.doc, r.sweep, r.solver_arguments, r.mesh)
     return {"finding": finding, "codes": [d.code for d in r.doc.diagnostics if "SHARP-CORNER" in d.code],
-            "nodes": len(r.mesh.nodes)}
+            "nodes": len(r.mesh.nodes), "estimate": r.sweep.results[0].solver["multiplication_estimate"],
+            "share": corner_share(r)}
 
 
 def test_the_record_meets_k1():
@@ -1127,7 +1133,7 @@ def test_the_record_meets_k1():
 
 def k1b_case():
     """K1b (the study): the corner with 10 nm cells round it gives I- only; with the comparison reversed, W-."""
-    r = corner_run([-15.0], cell="4e-08 m", collar="1e-08 m")
+    r = corner_run([-15.0], cell="4e-08 m", collar="1e-08 m", size=CORNER_STUDY_SIZE)
     finding = kind.corner_finding(r.doc, r.sweep, r.solver_arguments, r.mesh)
     real = kind.cells_beyond_debye
     kind.cells_beyond_debye = lambda cell, debye: cell < debye
@@ -1136,7 +1142,21 @@ def k1b_case():
     finally:
         kind.cells_beyond_debye = real
     codes = [d.code for d in r.doc.diagnostics if "SHARP-CORNER" in d.code]
-    return {"finding": finding, "codes": codes, "reversed": reversed_["code"], "nodes": len(r.mesh.nodes)}
+    return {"finding": finding, "codes": codes, "reversed": None if reversed_ is None else reversed_["code"],
+            "nodes": len(r.mesh.nodes), "estimate": r.sweep.results[0].solver["multiplication_estimate"],
+            "share": corner_share(r)}
+
+
+def corner_share(r):
+    """The corner's alpha over the device's largest at the first point, whether or not the check counts it (the
+    review asks for estimate, alpha ratio and share of K1 and K1b side by side)."""
+    g = r.grid
+    i, j = int(np.argmin(np.abs(g.x - 1e-6))), int(np.argmin(np.abs(g.y - 1e-6)))
+    tri = np.asarray(r.mesh.triangles)
+    touching = np.flatnonzero((tri == j * len(g.x) + i).any(axis=1))
+    alpha = kind._element_alpha(r.mesh, r.sweep.results[0].electric_potential, r.solver_arguments["impact_ionisation"],
+                                kind._regions(r.doc)[2])
+    return float(alpha[touching].max() / alpha.max())
 
 
 def test_the_record_meets_k1b():

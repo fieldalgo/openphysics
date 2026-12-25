@@ -500,6 +500,8 @@ to 1e-6; M1/M4 at the 1 V gate; M6 on the coarsest level; M5 with 5 nm oxide cel
 check the registered gates on the records. Each record holds the sha256 of the engine's two files; once these change,
 a test warns that the records are older than the engine. Until the study runs again, the gates checked only on
 records (A2, P3, P4, the contact check, M3 on the transistor, the annulus, R4 and the finest levels) are not watched.
+Every record ran again on the present engine (2026-12-25) but R4 at 10 nm (about 3.6 hours), whose record is from the
+engine before main's dissection order for large systems; the test names it.
 
 **Reference tools.**
 - scipy's `solve_bvp` runs live in the G8 test.
