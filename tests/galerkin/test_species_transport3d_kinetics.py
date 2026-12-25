@@ -275,3 +275,27 @@ def test_a_short_first_output_interval_is_not_skipped(stepping):
     c = [s.concentration["A"].mean() for s in result.states]
     assert c[1] == pytest.approx(np.exp(-1e-3), rel=1e-6) and c[1] != c[0]
     assert c[2] == pytest.approx(np.exp(-1.0), rel=0.1 if stepping == "fixed" else 1e-4)    # one step, or adaptive
+
+
+# ---- review, 2026-12-23: a diffusive-flux-only inflow face at a high cell Peclet number ----------------------------
+
+@pytest.mark.parametrize("diffusivity, warns", [(0.25, False), (1.0 / 16.0, True)])
+def test_a_flux_only_inflow_face_warns_above_the_cell_peclet_limit(diffusivity, warns):
+    """u = (1, 0, 0) enters through x0, which has only a diffusive flux; cubes of side 0.25, so the cell Peclet
+    number of its tetrahedra is 0.25 / (2 D): 0.5 below the limit of 1, 2 above it (S3c measured order 1.98 at 0.5
+    and 0.25, 1.14 at 4 and 2). A prescribed inlet gives no warning at either."""
+    kwargs = dict(species=[st.DilutedSpecies(name="A", diffusion_coefficient=diffusivity)],
+                  reactions=[st.MassActionReaction(stoichiometry={"A": -1}, forward_rate_constant=1.0)],
+                  advection_velocity=(1.0, 0.0, 0.0), stabilization="supg")
+    mesh = box_mesh(1.0, 0.25, 0.25, 4, 1, 1)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        st3.solve_species_transport_3d(mesh, inward_species_flux={"x0": {"A": 0.5}},
+                                       prescribed_concentration={"x1": {"A": 0.0}}, **kwargs)
+    flagged = [w for w in caught if issubclass(w.category, st3.InflowFluxPecletWarning)]
+    assert bool(flagged) == warns, [str(w.message) for w in caught]
+    if warns:
+        assert "'x0' (A 2)" in str(flagged[0].message)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", st3.InflowFluxPecletWarning)
+        st3.solve_species_transport_3d(mesh, prescribed_concentration={"x0": {"A": 1.0}}, **kwargs)
