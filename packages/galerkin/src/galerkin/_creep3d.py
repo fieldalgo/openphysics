@@ -36,6 +36,8 @@ __all__ = []
 _ROUNDING_FLOOR = 16.0 * np.finfo(float).eps
 #: a step that does not converge is solved again with corrections cut down to this part, in this many times the iterations
 SMALLEST_PART, DAMPED_ITERATIONS = 2.0**-10, 3
+#: a strain above which a step that does not converge is said to have left the small-strain theory
+SMALL_STRAIN = 0.1
 _ONE = np.array([1.0, 1.0, 1.0, 0.0, 0.0, 0.0])
 
 
@@ -167,7 +169,12 @@ def _newton(model, u, evaluate, known, relative_tolerance, max_iterations, step,
                 break
             u, (out, internal, residual) = trial, found
         history.append(float(np.linalg.norm(residual)))
-    raise CreepConvergenceError(f"global Newton: maximum iterations exceeded at step {step}", history, displacement=u.reshape(-1, 3))
+    reason = f"global Newton: maximum iterations exceeded at step {step}"
+    strain = float(np.abs(out[0]).max())
+    if damped and strain > SMALL_STRAIN:
+        reason += (f"; the strain has reached {strain:.2g}, where this small-strain theory does not hold: the load creeps the body too "
+                   "far within the step. Lower the load or the temperature, or end the history earlier")
+    raise CreepConvergenceError(reason, history, displacement=u.reshape(-1, 3))
 
 
 def solve_creep_history_3d(mesh, *, time, temperature, youngs_modulus, poisson_ratio, linear_expansion_coefficient,
@@ -190,7 +197,8 @@ def solve_creep_history_3d(mesh, *, time, temperature, youngs_modulus, poisson_r
     can also end a step earlier than the relative test when relative_tolerance is set below rounding
     (such as 1e-14). A step that meets neither within max_iterations is solved again with each
     correction halved until it lowers the residual (DAMPED_ITERATIONS times as many iterations); then it raises
-    CreepConvergenceError (last_displacement) of the first attempt. Issues one CreepLayerWarning when a body bends on cells too large for linear
+    CreepConvergenceError (last_displacement) of the first attempt, or of the second with the reason when its strain is above
+    SMALL_STRAIN. Issues one CreepLayerWarning when a body bends on cells too large for linear
     tetrahedra.
     """
     if not isinstance(mesh, Mesh3D):
@@ -251,8 +259,8 @@ def solve_creep_history_3d(mesh, *, time, temperature, youngs_modulus, poisson_r
             try:
                 u, out, internal, history = _newton(model, u, evaluate, known, relative_tolerance,
                                                     DAMPED_ITERATIONS * max_iterations, k, damped=True)
-            except CreepConvergenceError:
-                raise diverged from None
+            except CreepConvergenceError as damped:
+                raise (damped if "small-strain" in str(damped) else diverged) from None
         eps, sig, _, new_in, new_s, dp, dw = out
         histories.append(tuple(history))
         disp[k], strain[k], stress[k], inelastic[k] = u, eps, sig, new_in

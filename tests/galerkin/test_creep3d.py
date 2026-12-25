@@ -351,4 +351,14 @@ def test_a_diverging_step_does_not_pass_by_its_own_size(name, start, end, monkey
     assert len(info.value.history) == 31 and info.value.history[-1] > info.value.history[0]
 
 
+def test_a_load_that_creeps_the_body_without_bound_is_refused_with_the_reason():
+    """58 MPa of tension at 392 K for 1000 s: the inelastic strain passes any small one within a step."""
+    mesh = box_mesh(1e-3, 1e-3, 1e-3, 2, 2, 2)
+    held = {(int(i), c): 0.0 for i in np.flatnonzero(mesh.nodes[:, 2] == 0) for c in range(3)}
+    with pytest.raises(cr.CreepConvergenceError, match="the strain has reached .* small-strain theory"):
+        c3.solve_creep_history_3d(mesh, time=np.array([0.0, 1.0, 1001.0]), temperature=np.full((3, mesh.num_nodes), 392.0), law=GAROFALO,
+                                  prescribed_displacement=held, traction={"z1": np.array([23e6, 0.0, 58e6])},
+                                  load_factor=np.array([0.0, 1.0, 1.0]), **{**ELASTIC, "stress_free_temperature": 392.0})
+
+
 # B7 (dissipation and energy balance): registered, not met (module docstring); not asserted.
