@@ -2081,6 +2081,9 @@ impl Features {
         reply["bodies"] = json!(out);
         let model = Model::new(reply, &ids, &kernels, meeting, &name, &|c| one_operation(c) || c.from_cut, false)
             .meshable(refused.is_none() && self.estimate <= TIME_LIMIT);
+        if let (Some(place), true) = (place, requests.is_some()) {
+            place.keep_before_sampling(&model);
+        }
         let mut replies: Vec<_> = match &requests {
             Some(requests) => requests.iter().map(|request| model.sampled(request)).collect(),
             None => vec![model.drawn()],

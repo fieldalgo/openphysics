@@ -325,9 +325,18 @@ def _encoded(doc):
     return reader.dumps(doc, separators=(",", ":"), ensure_ascii=False).encode(), None
 
 
-def _timed_out():
-    return dict(ok=False, code="CAD_WORKER", params=dict(reason="timeout"),
-                refused="The CAD worker exceeded its time limit.")
+#: the worker's line on its error output once it has kept the model a ``--plc`` request is about to sample (model.rs)
+MODEL_KEPT = b"openphysics: model kept"
+
+
+def _timed_out(error=None):
+    """The refusal of a request stopped at its limit. Where the worker's error output, as far as ``error`` (the
+    ``TimeoutExpired``) has it, says that it kept the model before the sampling, it is the refusal of a sampling that ran
+    out of time: asked again, the request starts from that model."""
+    params = dict(reason="timeout")
+    if MODEL_KEPT in (getattr(error, "stderr", None) or b"").splitlines():
+        params.update(during="sampling", model_kept=True)
+    return dict(ok=False, code="CAD_WORKER", params=params, refused="The CAD worker exceeded its time limit.")
 
 
 def _stopped(error):
@@ -783,8 +792,8 @@ def _replay_lines(doc, sizes, options):
         if len(lines) != sizes:
             raise ValueError("The CAD worker did not answer every size")
         return [checked(line) for line in lines]
-    except subprocess.TimeoutExpired:
-        return each(_timed_out())
+    except subprocess.TimeoutExpired as error:
+        return each(_timed_out(error))
     except Cancelled:
         return each(cancelled())
     except subprocess.CalledProcessError as error:

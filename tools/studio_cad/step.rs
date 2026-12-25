@@ -601,7 +601,8 @@ const BUDGET_ENV: &str = "OPENPHYSICS_CAD_STEP_CACHE_BUDGET_S";
 
 /// What this request would add to the cache: kept in memory (the reads of this request see it)
 /// and written only by `commit_cache` at the end of the request. A request killed by the server's
-/// time limit, or one that ran longer than the budget, leaves the cache as it found it, so a later
+/// time limit, or one that ran longer than the budget, leaves the cache as it found it but for the model it had made
+/// ([`cache_put_now`]), so a later
 /// request reads exactly as this one did and gives the same result whether the cache holds the file
 /// or not (cad_document_v7.md section 4: no result depends on the cache).
 static PENDING: std::sync::Mutex<Vec<(std::path::PathBuf, Vec<u8>)>> = std::sync::Mutex::new(Vec::new());
@@ -657,10 +658,34 @@ pub fn commit_cache(elapsed: std::time::Duration) {
             entries.push((std::path::Path::new(&dir).join(name), json!(*names).to_string().into_bytes()));
         }
     }
-    let budget = std::env::var(BUDGET_ENV).ok().and_then(|s| s.parse::<f64>().ok());
-    if budget.is_some_and(|b| !(elapsed.as_secs_f64() <= b)) {
-        return;
+    if within_budget(elapsed) {
+        write_entries(entries);
     }
+}
+
+fn within_budget(elapsed: std::time::Duration) -> bool {
+    let budget = std::env::var(BUDGET_ENV).ok().and_then(|s| s.parse::<f64>().ok());
+    budget.is_none_or(|b| elapsed.as_secs_f64() <= b)
+}
+
+/// When the request started ([`cache_put_now`]).
+static STARTED: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+
+pub fn set_started(started: std::time::Instant) {
+    let _ = STARTED.set(started);
+}
+
+/// [`cache_put`] of an entry that a request may give before its end, as it was made, within the budget: a kept model
+/// (model.rs), from which every request answers as without it. It is there when the server stops this request later.
+pub fn cache_put_now(dir: &std::path::Path, name: &str, bytes: Vec<u8>) -> bool {
+    let path = dir.join(name);
+    STARTED.get().is_some_and(|started| within_budget(started.elapsed())) && {
+        write_entries(vec![(path.clone(), bytes)]);
+        path.is_file()
+    }
+}
+
+fn write_entries(entries: Vec<(std::path::PathBuf, Vec<u8>)>) {
     let mut dirs = std::collections::BTreeSet::new();
     for (path, bytes) in entries {
         let tmp = path.with_extension(format!("{}.tmp", std::process::id()));
