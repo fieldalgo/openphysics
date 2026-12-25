@@ -873,12 +873,13 @@ def tetrahedron_shapes(nodes, cells):
 
 def faces_near(mesh, tet):
     """The references of the faces of a tetrahedron's body that it touches at a vertex, then of those that an element
-    sharing a vertex with it touches, each group in the mesh's order (section 22.1). A face without a reference is left out."""
+    sharing a vertex with it touches, each group in the mesh's order, and how many the first group has (section 22.1). A face
+    without a reference is left out."""
     body = mesh.regions[tet]
     around = np.unique(mesh.cells[(mesh.regions == body) & np.isin(mesh.cells, mesh.cells[tet]).any(axis=1)])
     faces = [(cad_mesh._shown(tag), tri) for tag, tri in mesh.exposed.items() if cad_mesh.tag_bodies(tag)[0] == mesh.bodies[body]]
     own, near = ([f for f, tri in faces if f is not None and np.isin(tri, at).any()] for at in (mesh.cells[tet], around))
-    return list(dict.fromkeys(own + near))
+    return list(dict.fromkeys(own + near)), len(own)
 
 
 def flat_maxima(mesh, von_mises):
@@ -901,7 +902,8 @@ def flat_maxima(mesh, von_mises):
             continue
         corners = np.asarray(mesh.nodes)[mesh.cells[top][:4]]
         edges = [float(np.linalg.norm(corners[i] - corners[j])) * 1e3 for i in range(4) for j in range(i)]
-        found[b] = dict(shape=float(shapes[top]), elements=int(len(out)), faces=faces_near(mesh, top),
+        faces, touched = faces_near(mesh, top)
+        found[b] = dict(shape=float(shapes[top]), elements=int(len(out)), faces=faces, touched=touched,
                         longest_edge_mm=max(edges), shortest_edge_mm=min(edges),
                         **(dict(max_von_mises_without_flat_pa=float(kept.max())) if len(kept) else {}))
     return dict(shape_limit=FLAT_SHAPE, bodies=found) if found else None
