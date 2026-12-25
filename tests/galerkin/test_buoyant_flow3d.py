@@ -55,10 +55,12 @@ def test_g1_light_the_manufactured_solution_converges(g1_honest, layer, record_p
           + "; orders 2->4 " + ", ".join(f"{k} {v:.2f}" for k, v in orders.items()))
     record_property(f"g1_light_{layer}", {"errors_n4": e4, "orders_2_4": orders})
     for r in (r2, r4):
-        # the only warning allowed is the plain energy balance, and only where it is above its limit: with the solid
-        # layer the coarse meshes carry heat made up by the divergence term (0.0357 at n = 2, measured)
+        # the only warnings allowed are the plain energy balance, and only where it is above its limit (with the solid
+        # layer the coarse meshes carry heat made up by the divergence term, 0.0357 at n = 2, measured), and the
+        # thermal layer of the n = 2 mesh (Rayleigh estimate 6.4e4, wall layer 0.108, h_n 1/2)
         plain = [w for w in r.warnings if w.startswith("plain energy balance")]
-        assert r.continuation[-1][3] and len(plain) == len(r.warnings), r.warnings
+        layer = [w for w in r.warnings if w.startswith(LAYER)]
+        assert r.continuation[-1][3] and len(plain) + len(layer) == len(r.warnings), r.warnings
         assert bool(plain) is (r.plain_energy_balance > bf.PLAIN_BALANCE_WARN)
         assert r.temperature_agreement <= 1e-8
     print(f"plain_energy_balance n = 2: {r2.plain_energy_balance:.3g}, n = 4: {r4.plain_energy_balance:.3g}")
@@ -367,6 +369,24 @@ def test_item7_the_reviewer_spurious_state_carries_the_conduction_heat_and_is_wa
     assert found and "within 1% of the conduction heat" in found[0]
 
 
+# ------------------------------------------------------------------------------------------------- G13
+
+LAYER = "thermal layer under-resolved"
+
+
+@pytest.mark.parametrize("ra, warned", [(1e5, True), (1e4, False)])
+def test_g13_the_thermal_layer_warning_compares_the_wall_cells_with_the_calibrated_layer(ra, warned):
+    # n = 4: h_n = 1/4, so h_n / (L Ra^(-1/4)) is 4.45 at Ra 1e5 (Nu 14 % low, a G13 test mesh) and 2.50 at Ra 1e4,
+    # against the calibrated factor 2.6674
+    _mesh, result = cases.cavity(4, ra)
+    found = [w for w in result.warnings if w.startswith(LAYER)]
+    print(f"G13 light, Ra {ra:g}: {found}")
+    assert bool(found) == warned
+    if warned:
+        assert len(found) == 1 and f"Rayleigh estimate of {ra:.3g}" in found[0]
+        assert f"about {ra ** -0.25:.3g} m thick" in found[0] and "up to 0.25 m" in found[0]
+
+
 # ------------------------------------------------------------------------------------------------- item 12
 
 def test_item12_open_fluid_faces_are_warned_with_their_count():
@@ -663,7 +683,8 @@ def test_a_stop_at_rounding_is_a_stalled_newton_at_the_rounding_of_its_terms(dif
     assert not any(w.startswith("converged at the rounding") for w in hot.warnings)
     if difference == 1e-6:
         assert error <= 1e-7                         # measured 1.4e-9 (2.0e-9 before the converged-state check)
-        assert not hot.warnings
+        # no warning but the thermal layer of the n = 2 cube (h_n 1/2 against a layer of 0.1 L at Ra 1e4)
+        assert not [w for w in hot.warnings if not w.startswith(LAYER)], hot.warnings
     else:
         assert error <= 2 * resolved                 # measured 6.9e-5 against 6.7e-4
         found = [w for w in hot.warnings if w.startswith(ROUNDING)]

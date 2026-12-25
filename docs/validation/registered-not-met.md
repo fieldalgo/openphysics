@@ -237,6 +237,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The momentum rows' convergence scale contains every term of those rows, the pressure and the load included."
   - **Next action:** "that aim stays not decidable until the scale itself leaves the load out."
   - **Impact:** Buoyant flow in 3D: steady laminar natural convection (Boussinesq): not established: "a slow flow can be accepted too early"
+- **Item** ([Limits](../packages/galerkin/buoyant_flow3d.md#limits)): - **Thermal layer.** The thermal-layer warning compares only the wall cells' thickness with L Ra^(-1/4). A mesh whose wall cells pass it can still give a wall heat several per cent off: the side-heated cube at Ra 1e5 was 3.0 % low at n = 8 and 2.4 % low with 8 cells across and 16 along the walls, both without the warning (G13, registered, not met).
+  - **Cause:** "The thermal-layer warning compares only the wall cells' thickness with L Ra^(-1/4)."
+  - **Next action:** not documented
+  - **Impact:** Buoyant flow in 3D: steady laminar natural convection (Boussinesq): not established: "the side-heated cube at Ra 1e5 was 3.0 % low at n = 8 and 2.4 % low with 8 cells across and 16 along the walls, both without the warning"
 
 ### [chaboche_plasticity3d.md](../packages/galerkin/chaboche_plasticity3d.md)
 
