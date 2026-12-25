@@ -1528,13 +1528,14 @@ class CompressibleRunResult:
                                  "force_amplitude", "settled", "reason", "steps_in_windows", "acoustic_transit_time",
                                  "acoustic_transits", "signal_speed_ratio")}
         out["minimum_acoustic_transits"] = ACOUSTIC_TRANSITS
-        out["windows_s"] = m["windows"]
+        vo = results_common.value_object
+        out["windows"] = [{"from": vo(lo, "time"), "to": vo(hi, "time")} for lo, hi in m["windows"]]
         out["limits"] = {"drift": STEADY_DRIFT, "imbalance": STEADY_DRIFT, "amplitude": STEADY_AMPLITUDE}
         why = {"not judged": f"shorter than {ACOUSTIC_TRANSITS} acoustic transits",
                "window": "the judged windows cover more than half of the run",
                "too few steps in the windows": "too few steps in the judged windows",
                "nothing to measure": "no boundary to measure"}
-        out["window_length_s"] = m["window_length"]
+        out["window_length"] = vo(m["window_length"], "time")
         out["inflow_shocked"] = self.inflow_shocked()
         out["line"] = ("the mass flow and the force on the boundaries have settled to 1e-2 over the judged windows; "
                        "the flow inside is not judged" if m["settled"] else
