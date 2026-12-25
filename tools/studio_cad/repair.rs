@@ -245,9 +245,16 @@ const APEX_TESTS: [(&str, u32, &str); 2] = [("SmSurface", 5, "Bad Surf Pole Appr
 /// 3: rows 5.78e-6 mm off). Faces, edges and vertices stay as they are and in place. Gives the rows moved and the
 /// largest move in mm.
 fn apex_rows(record: &mut kernel::api::record::brep::Brep, limit: f64) -> (usize, f64) {
+    let (rows, largest, _) = apex_rows_seen(record, limit);
+    (rows, largest)
+}
+
+/// [`apex_rows`], with the nearest any boundary row that is not on its apex comes to it beyond `limit` (the largest
+/// distance of its points), `None` when there is none.
+fn apex_rows_seen(record: &mut kernel::api::record::brep::Brep, limit: f64) -> (usize, f64, Option<f64>) {
     use kernel::api::record::brep::Surface;
     let near = |p: [f64; 3], q: [f64; 3]| ((p[0] - q[0]).powi(2) + (p[1] - q[1]).powi(2) + (p[2] - q[2]).powi(2)).sqrt();
-    let (mut rows, mut largest) = (0usize, 0.0f64);
+    let (mut rows, mut largest, mut beyond) = (0usize, 0.0f64, None::<f64>);
     for face in &mut record.faces {
         let Surface::Cone { frame, radius_at_origin, half_angle } = &face.surface else { continue };
         let (x, y) = (frame.x_axis, frame.y_axis);
@@ -274,6 +281,9 @@ fn apex_rows(record: &mut kernel::api::record::brep::Brep, limit: f64) -> (usize
                                                (0..nu).map(|i| (i, 0)).collect(), (0..nu).map(|i| (i, nv - 1)).collect()];
         for side in sides {
             let far = side.iter().map(|&(i, j)| near(at(i, j), apex)).fold(0.0, f64::max);
+            if far > limit && beyond.is_none_or(|b| far < b) {
+                beyond = Some(far);
+            }
             if !(far > 0.0 && far <= limit) {
                 continue;
             }
@@ -295,7 +305,7 @@ fn apex_rows(record: &mut kernel::api::record::brep::Brep, limit: f64) -> (usize
             largest = largest.max(far);
         }
     }
-    (rows, largest)
+    (rows, largest, beyond)
 }
 
 /// Whether the apex repair answers every test of a failed check: SMLib's surface pole test and the generating-curve
@@ -325,6 +335,48 @@ pub fn apex_fix(body: &kernel::Body, limit: f64) -> Option<(kernel::Body, usize,
     }
     let fixed = kernel::Body::from_record(record).ok()?;
     (fixed.face_count() == body.face_count()).then_some((fixed, rows, largest))
+}
+
+/// The largest move of any one cone apex row the import makes by itself (v16 section 4.11), in mm.
+pub const AUTO_APEX_MM: f64 = 1e-3;
+
+/// v16 section 4.11: closed solid `body`, whose check failed on `tests`, with its cones' apex rows set onto their apexes
+/// ([`apex_rows`] within [`AUTO_APEX_MM`]), with the rows moved and the largest move. `None` where the fix does not
+/// apply: some failed test is not one it answers ([`answered_by_apex`]). `Some(Err)`, with why in words for the
+/// import's refusal, where it applies but does not make the solid valid: a row lies farther than the limit from its
+/// apex, no row moves, or the result does not have the same faces, pass the whole check and enclose a volume.
+pub fn apex_auto(body: &kernel::Body, tests: &[kernel::FailedTest]) -> Option<Result<(kernel::Body, usize, f64), String>> {
+    apex_auto_within(body, tests, AUTO_APEX_MM)
+}
+
+/// [`apex_auto`] with rows moved by at most `limit` mm.
+fn apex_auto_within(body: &kernel::Body, tests: &[kernel::FailedTest], limit: f64) -> Option<Result<(kernel::Body, usize, f64), String>> {
+    if !answered_by_apex(tests) {
+        return None;
+    }
+    let tried = "the cone apex fix was tried";
+    let mut record = body.record().clone();
+    let (rows, largest, beyond) = apex_rows_seen(&mut record, limit);
+    if rows == 0 {
+        return Some(Err(match beyond {
+            Some(b) => format!("{tried}: no apex row lies within {limit} mm of its apex; the nearest lies {b:e} mm from it"),
+            None => format!("{tried}: no apex row lies within {limit} mm of its apex"),
+        }));
+    }
+    let Ok(fixed) = kernel::Body::from_record(record) else {
+        return Some(Err(format!("{tried}: the kernel does not make a body of the record with its rows set")));
+    };
+    if fixed.face_count() != body.face_count() {
+        return Some(Err(format!("{tried}: setting its rows changed its faces")));
+    }
+    let (failed, message) = checks(&fixed);
+    if !failed.is_empty() {
+        return Some(Err(format!("{tried}: with its {rows} rows set onto their apexes, up to {largest:e} mm, the check still fails: {}", message.trim_end())));
+    }
+    if encloses_volume(&fixed).is_err() {
+        return Some(Err(format!("{tried}: with its rows set the solid does not enclose a volume")));
+    }
+    Some(Ok((fixed, rows, largest)))
 }
 
 /// The largest move a following `repair` needs to close a solid whose check fails only for its cones' apex rows (v16
@@ -765,6 +817,29 @@ mod tests {
         let ring = 6e-6 / 5.0 * (2.0 * 5.0f64 * 5.0 + 10.0 * 10.0).sqrt();
         assert!((largest - ring).abs() < 1e-12, "{largest} {ring}");
         assert!(solidcraft_kernel::failing_check(&fixed).unwrap().is_none());
+    }
+
+    #[test]
+    fn the_import_sets_a_cone_s_apex_row_onto_its_apex_only_within_its_limit_and_only_for_the_apex_tests() {
+        // v16 section 4.11: the cone cut 6e-6 mm short in a body of tolerance 1e-3 mm fails the pole test alone
+        let loose = cut_short(6e-6, 1e-3);
+        let failed = solidcraft_kernel::failing_check(&loose).unwrap().expect("the pole test fails").tests;
+        let (fixed, rows, largest) = super::apex_auto(&loose, &failed).expect("the import's apex fix").expect("applied");
+        assert_eq!(rows, 1);
+        let ring = 6e-6 / 5.0 * (2.0 * 5.0f64 * 5.0 + 10.0 * 10.0).sqrt();
+        assert!((largest - ring).abs() < 1e-12, "{largest} {ring}");
+        assert!(largest <= super::AUTO_APEX_MM);
+        assert!(solidcraft_kernel::failing_check(&fixed).unwrap().is_none());
+        assert_eq!(fixed.face_count(), loose.face_count());
+        // a row farther than the limit is not moved, nothing is made, and the refusal says why
+        let why = super::apex_auto_within(&loose, &failed, 1e-5).expect("tried").expect_err("declined");
+        assert_eq!(why, "the cone apex fix was tried: no apex row lies within 0.00001 mm of its apex; the nearest lies 1.4696938459518996e-5 mm from it");
+        // a check that fails any other test beside them is not answered
+        let other = solidcraft_kernel::FailedTest { name: "SmBrep::Test #0 Bad Gap: Edge/Vertex gap across Edgeuse start larger than tol".into(),
+                                                    number: Some(0), owners: vec!["SmEdgeuse".into()], ..failed[0].clone() };
+        assert!(super::apex_auto(&loose, &[failed.clone(), vec![other]].concat()).is_none());
+        // a cone whose check passes has no failed test to answer
+        assert!(super::apex_auto(&cut_short(1e-6, 2e-5), &[]).is_none());
     }
 
     #[test]
