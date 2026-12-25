@@ -27,7 +27,7 @@ KEY = "max_von_mises_without_flat_pa"
 REGULAR = np.array([[1, 1, 1], [1, -1, -1], [-1, 1, -1], [-1, -1, 1]], dtype=float)
 FLAT = REGULAR * [1, 1, 1e-3]
 #: the flat element in m, away from any face: its long edges are the diagonals of a square of side 2
-NEAR = dict(faces=[], longest_edge_mm=pytest.approx(2e3 * 2 ** 0.5), shortest_edge_mm=pytest.approx(2e3, rel=1e-5))
+NEAR = dict(faces=[], touched=0, longest_edge_mm=pytest.approx(2e3 * 2 ** 0.5), shortest_edge_mm=pytest.approx(2e3, rel=1e-5))
 
 
 def mesh_of(*bodies):
@@ -83,10 +83,10 @@ def test_the_faces_near_an_element_are_those_it_touches_then_its_neighbours():
     exposed = {"b0/x/far": np.array([[4, 5, 6]]), "?b0/2": np.array([[0, 1, 3]]), "b0/x/here": np.array([[0, 1, 2]]),
                "b0/x/there": np.array([[3, 4, 6]]), "b1/y/other": np.array([[0, 7, 8]])}
     mesh = SimpleNamespace(cells=cells, regions=np.array([0, 0, 0, 0, 1]), bodies=["b0", "b1"], exposed=exposed)
-    assert cad_structure.faces_near(mesh, 0) == ["b0/x/here", "b0/x/there", "b0/x/far"]
-    assert cad_structure.faces_near(mesh, 4) == ["b1/y/other"]
+    assert cad_structure.faces_near(mesh, 0) == (["b0/x/here", "b0/x/there", "b0/x/far"], 2)
+    assert cad_structure.faces_near(mesh, 4) == (["b1/y/other"], 1)
     mesh.exposed = {"b0/x/end": np.array([[10, 11, 12]])}                       # beyond the neighbours
-    assert cad_structure.faces_near(mesh, 0) == []
+    assert cad_structure.faces_near(mesh, 0) == ([], 0)
 
 
 def solved_here(doc, monkeypatch, h=2.0, raised=True):
@@ -234,10 +234,10 @@ def test_studio_refuses_a_malformed_one_or_another_place(noted):
     for change in (dict(shape=0.05), dict(shape=-1), dict(shape=None), dict(elements=0), dict(elements=1.5), {KEY: top}, {KEY: None},
                    dict(more=1)):
         bad.append(dict(noted, flat_maxima=dict(note, bodies={body: dict(entry, **change)})))
-    near = dict(faces=[f"{body}/x/1", f"{body}/x/2"], longest_edge_mm=3.0, shortest_edge_mm=0.2)
+    near = dict(faces=[f"{body}/x/1", f"{body}/x/2"], touched=1, longest_edge_mm=3.0, shortest_edge_mm=0.2)
     placed = lambda **change: dict(noted, flat_maxima=dict(note, bodies={body: {**dict(shape=0.01, elements=3), **near, **change, KEY: entry[KEY]}}))
-    assert read([placed(), placed(faces=[])]) == [True] * 2
-    bad += [placed(**change) for change in (dict(faces=None), dict(faces=[f"{body}/x/1"] * 2), dict(faces=["body99/x/1"]), dict(faces=[1]),
+    assert read([placed(), placed(faces=[], touched=0)]) == [True] * 2
+    bad += [placed(**change) for change in (dict(faces=None), dict(faces=[f"{body}/x/1"] * 2), dict(faces=["body99/x/1"]), dict(faces=[1]), dict(touched=3), dict(touched=-1), dict(touched=None),
                                             dict(longest_edge_mm=0.1), dict(shortest_edge_mm=0), dict(shortest_edge_mm=None))]
     for change in (dict(bodies={}), dict(bodies=dict(body99=entry)), dict(shape_limit=0), dict(shape_limit=1), dict(more=1)):
         bad.append(dict(noted, flat_maxima=dict(note, **change)))
