@@ -1,7 +1,7 @@
 {
  "durations": {
   "seconds": {
-   "tests/galerkin/test_thermal_elastohydrodynamic.py": 35.0
+   "tests/galerkin/test_thermal_elastohydrodynamic.py": 60.0
   }
  },
  "slow_tests": {
