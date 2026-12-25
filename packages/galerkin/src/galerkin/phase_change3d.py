@@ -37,6 +37,7 @@ from ._phase_change_regions import frozen_material, sample_dirichlet
 from ._public import ResultSurface, refuse_text
 from ._radiation3d import surface_radiation_3d
 from ._thermal3d import boundary_system, natural_faces
+from .core.solve import factored
 from .core.tets import refuse_subnormal_volumes
 from .core.tets import tet_gradients as _tet_gradients
 from .mesh3d import Mesh3D
@@ -339,6 +340,21 @@ def _gmres_iterate(A, b, correction_limit, counts, preconditioner, last):
     return None
 
 
+def _solve_directly(matrix, rhs):
+    """``matrix``^-1 ``rhs`` by SuperLU, for a Newton matrix of the enthalpy: a positive definite one with its columns scaled, but
+    for the change of conductivity between neighbours and flat parts of T(H), whose columns are diagonal. So the
+    diagonal gives the pivots, in the order for a symmetric pattern, which fills the factor about half as much as SciPy's
+    default. That one stays for a solution whose backward error is above 1e-13."""
+    try:
+        x = factored(splu, matrix, permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.01, options={"SymmetricMode": True}).solve(rhs)
+    except RuntimeError:
+        return splu(matrix).solve(rhs)
+    terms = abs(matrix).sum(axis=1).max() * np.abs(x).max(initial=0.0) + np.abs(rhs).max(initial=0.0)
+    if np.abs(matrix @ x - rhs).max(initial=0.0) <= 1e-13 * terms:           # not when it is not finite
+        return x
+    return splu(matrix).solve(rhs)
+
+
 class _Directions:
     """The Newton direction of a step: the direct solve of the free block of J at or below
     ``_spd_solve.ITERATIVE_ABOVE`` free nodes (read at each call), or with the consistent mass; above it the reduced
@@ -360,7 +376,7 @@ class _Directions:
     def direct(self, jacobian, R):
         delta = np.zeros(self.n)
         free = self.free
-        delta[free] = splu(jacobian().tocsc()[free][:, free].tocsc()).solve(-R[free])
+        delta[free] = _solve_directly(jacobian().tocsc()[free][:, free].tocsc(), -R[free])
         return delta
 
     def __call__(self, T, dT, ks, dt, R, jacobian):

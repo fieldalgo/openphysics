@@ -22,8 +22,11 @@ page's Limitations. Nothing is skipped or marked expected to fail. Registered, n
 - injection (i) is not caught by E3 (its convection summands cover the rounding without the radiation ones).
 Measured values: docs/packages/galerkin/phase_change3d.md#validation.
 """
+from types import SimpleNamespace
+
 import numpy as np
 import pytest
+from scipy import sparse
 
 import galerkin.phase_change3d as pc3
 from galerkin import _spd_solve
@@ -302,7 +305,7 @@ def test_s_freezing_sphere_at_16(record_property):
 
 # ---- E: heat balance -----------------------------------------------------------------------------------------------
 
-def e2_run():
+def e2_run(cells=50):
     lo, hi = 273.15, 275.15
     ks, kl, cs, cl, latent = 200.0, 200.0, 2.0e6, 4.0e6, 3.0e8
     cm = 0.5 * (cs + cl)
@@ -312,7 +315,7 @@ def e2_run():
         return cs * (T - lo) if T <= lo else cm * (hi - lo) + latent + cl * (T - hi)
     t_end = 36000.0
     q = (enthalpy(t1) - enthalpy(t0)) * 0.1 / t_end
-    mesh = box_mesh(0.1, 0.01, 0.01, 50, 1, 1)
+    mesh = box_mesh(0.1, 0.01, 0.01, cells, 1, 1)
     r = solve_phase_change_heat_3d(mesh, regions={"domain": cases.material(ks, cs, kl, cl, latent, lo, hi)},
                                    time=[0.0, t_end], initial_temperature=np.full(mesh.num_nodes, t0),
                                    prescribed_temperature={}, inward_heat_flux={"x0": q})
@@ -743,8 +746,9 @@ def test_injection_e_plateau_elimination_without_the_coupling(monkeypatch, recor
 
 
 def test_injection_f_conduction_as_k1_u(monkeypatch, record_property):
-    """(f) K1 u (products with the absolute Kirchhoff values) in place of the edge form: caught by E2 if its rounding
-    is above 1e-12 (2D: 1.4e-11); otherwise reported as not caught."""
+    """(f) K1 u (products with the absolute Kirchhoff values) in place of the edge form: caught by E2's bound on the
+    bar of E2 with 400 cells along it, where the edge form keeps the bound. The rounding of K1 u grows with the cells;
+    with E2's own 50 it is 0.9e-12 to 1.9e-12, on either side of the bound by the linear solve and the BLAS kernel."""
     import galerkin._phase_change_regions as regions_module
 
     def k1_u(edge, u, n):
@@ -752,9 +756,10 @@ def test_injection_f_conduction_as_k1_u(monkeypatch, record_property):
         diagonal = np.bincount(i, weights=w, minlength=n) + np.bincount(j, weights=w, minlength=n)
         return np.bincount(i, weights=w * u[j], minlength=n) + np.bincount(j, weights=w * u[i], minlength=n) \
             - diagonal * u
+    assert e2_run(400)[1] <= 1e-12
     monkeypatch.setattr(regions_module, "edge_conduction", k1_u)
     try:
-        _, value = e2_run()
+        _, value = e2_run(400)
         outcome = value
     except PhaseChange3DConvergenceError as error:
         outcome = f"refused: {error.reason}"
@@ -859,3 +864,23 @@ def test_result_is_read_only_with_3d_units():
     with pytest.raises(AttributeError, match="totals"):
         r.reaction_heat_rate_per_depth                    # noqa: B018
     assert isinstance(Mesh3D, type)
+
+
+@pytest.mark.parametrize("failure", ["singular", "wrong", "nan"])
+def test_a_direction_whose_diagonal_pivots_fail_is_solved_by_partial_pivoting(failure, monkeypatch):
+    rng = np.random.default_rng(5)
+    line = sparse.diags_array([-1.0, 2.5, -1.0], offsets=[-1, 0, 1], shape=(40, 40))
+    matrix, rhs = (line @ sparse.diags_array(rng.uniform(0.5, 2.0, 40))).tocsc(), rng.normal(size=40)
+    seen, splu = [], pc3.splu
+    good = pc3._solve_directly(matrix, rhs)
+
+    def factor(a, **options):
+        seen.append(bool(options))
+        if options and failure == "singular":
+            raise RuntimeError("Factor is exactly singular")
+        if options and failure == "nan":
+            return SimpleNamespace(solve=lambda b: np.full(len(b), np.nan))
+        return splu(a*1.001 if options else a, **options)
+    monkeypatch.setattr(pc3, "splu", factor)
+    assert np.array_equal(pc3._solve_directly(matrix, rhs), splu(matrix).solve(rhs)) and seen == [True, False]
+    assert np.abs(good - splu(matrix).solve(rhs)).max() <= 1e-14*np.abs(good).max()
