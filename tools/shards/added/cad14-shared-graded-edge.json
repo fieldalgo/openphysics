@@ -1,0 +1,12 @@
+{
+ "cad_worker_files": {
+  "files": [
+   "tests/simcase/test_studio_cad_shared_graded_edge.py"
+  ]
+ },
+ "durations": {
+  "seconds": {
+   "tests/simcase/test_studio_cad_shared_graded_edge.py": 1.5
+  }
+ }
+}
