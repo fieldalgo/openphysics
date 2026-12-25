@@ -13,6 +13,10 @@
   wall, for example.
 - **Headless:** Python and the CLI. Studio refuses the document with *Studio unsupported: thermal.phase_change2d is
   headless Python/CLI only*.
+- **Time steps:** a [second solve with other steps](#the-time-step-check) judges them. Silence is not a pass: a
+  changed region fewer than 25 cells deep (a small box, a thin layer) gets no verdict, said by
+  `I-TIME-STEP-NO-VERDICT` in the run's output, and freezing from a sudden wall is under-read (the estimate was 0.6
+  to 0.9 of the error).
 - **Limits:** planar 2D, constant flux, convection and source, no radiation; the engine's registered, not met
   items apply (below, [front error](#front-error-mesh-and-time-step)).
 

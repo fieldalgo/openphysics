@@ -12,6 +12,9 @@
   `meshine.extrude` 경로, 그 밖에는 `build_mesh3d`이며 경계 이름도 같습니다.
 - **headless:** Python과 CLI. Studio는 *Studio unsupported: thermal.phase_change3d is headless Python/CLI only*로
   거부합니다.
+- **시간 걸음:** [다른 걸음으로 한 두 번째 풀이](#시간-단계-점검)가 판단합니다. 조용하다고 통과가 아닙니다: 셀 25개보다
+  얕게 바뀐 영역(작은 상자, 얇은 층)은 판정이 없고 실행 출력의 `I-TIME-STEP-NO-VERDICT`가 그렇게 알리며, 갑작스러운
+  벽에서 어는 것은 덜 읽힙니다(어림값이 오차의 0.6에서 0.9).
 - **한계:** P1만; 상수 열유속·대류·복사·열원; 엔진은 `box_mesh`와 사상 팔분체 메시에서만 검증되었고, 이 종류는 엔진의
   무거운 단계를 다시 돌리지 않습니다([한계](#한계)).
 

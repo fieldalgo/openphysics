@@ -13,6 +13,10 @@
   for a lone slab `layers` component, otherwise `build_mesh3d`, and the same boundary names.
 - **Headless:** Python and the CLI. Studio refuses the document with *Studio unsupported: thermal.phase_change3d is
   headless Python/CLI only*.
+- **Time steps:** a [second solve with other steps](#the-time-step-check) judges them. Silence is not a pass: a
+  changed region fewer than 25 cells deep (a small box, a thin layer) gets no verdict, said by
+  `I-TIME-STEP-NO-VERDICT` in the run's output, and freezing from a sudden wall is under-read (the estimate was 0.6
+  to 0.9 of the error).
 - **Limits:** P1 only; constant flux, convection, radiation and source; the engine is validated only on `box_mesh`
   and mapped-octant meshes; this kind does not rerun its heavy tier ([Limitations](#limitations)).
 
