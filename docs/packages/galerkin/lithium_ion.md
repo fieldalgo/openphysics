@@ -85,11 +85,23 @@ seen): the `LithiumIonConvergenceError` then says that the voltage probably cros
 gives the last converged time and its voltage, and asks for shorter steps from that time. The run does not retry the
 step itself.
 
+**Radial estimate.** With `radial_error_estimate=True` (the default) the particle at every electrode node is solved
+a second time on 2 n_r radial elements, by the same scheme and the same accepted steps, driven by the accepted states'
+surface flux j/F; it never changes the solution. At every accepted step the radial error of c_s at the n_r radii is
+estimated as e = (4/3)(c_{n_r} − c_{2 n_r}), the order-2 Richardson form; the result keeps, per electrode, the
+largest |e| at the surface and inside the particle. The voltage share is the change of the cell voltage that
+δc_ss = −e at the surface gives through the potential rows of the Jacobian at the converged state (c_e and the
+particle interiors held, one sparse solve), at the judged steps, the last state and, for each electrode, the step
+nearest t* = (0.2 R/n_r)²/D_s, where the early surface error of a particle at constant flux peaks. A voltage share
+above `RADIAL_VOLTAGE_LIMIT` = 1 mV warns (`RadialMeshWarning`), naming the electrode whose share alone is larger and
+the 2 n_r that takes the error to about half (early in the run) to a quarter (later). The estimate is of the radial
+error only, with the computed surface flux taken as exact.
+
 ## API
 
 | Name | What it is |
 |---|---|
-| `solve_constant_current_discharge(cell, *, current_density, time, elements, radial_elements=None, lower_voltage_cut_off=None)` | the run; `elements` = (n_negative, n_separator, n_positive) uniform elements in x; `radial_elements` an int or (n_negative, n_positive), default `DEFAULT_RADIAL_ELEMENTS` |
+| `solve_constant_current_discharge(cell, *, current_density, time, elements, radial_elements=None, lower_voltage_cut_off=None, radial_error_estimate=True)` | the run; `elements` = (n_negative, n_separator, n_positive) uniform elements in x; `radial_elements` an int or (n_negative, n_positive), default `DEFAULT_RADIAL_ELEMENTS`; `radial_error_estimate` turns the radial estimate off (False) |
 | `Cell(negative_electrode, separator, positive_electrode, electrolyte, temperature)` | the sandwich (keyword-only); checks every value and names the electrode or region |
 | `Electrode(thickness, particle_radius, porosity, active_material_volume_fraction, bruggeman_exponent, electrical_conductivity, maximum_concentration, diffusion_coefficient, intercalation_rate_constant, initial_electrode_stoichiometry, open_circuit_potential)` | one electrode (keyword-only); `open_circuit_potential` a vector callable U(θ), or (U, dU/dθ) |
 | `Separator(thickness, porosity, bruggeman_exponent)` | the separator (keyword-only) |
@@ -97,7 +109,7 @@ step itself.
 | `ConcentrationLaw(evaluate, concentration_range, derivative=None)` | a property of c with its range (mol/m³) and optional derivative (central differences without one) |
 | `LithiumIonDischargeResult` | the fields below and `summary()` |
 | `LithiumIonConvergenceError` | a state that did not converge; `reason` is `"surface-saturation"`, `"electrolyte-depletion"`, `"law"` or `"newton"`, with `time` and `history` |
-| `LithiumIonInputWarning`, `VoltageStepWarning` | the input checks and the step estimate |
+| `LithiumIonInputWarning`, `VoltageStepWarning`, `RadialMeshWarning` | the input checks, the step estimate and the radial estimate |
 
 `LithiumIonDischargeResult` fields (index 0 is the consistent start):
 - `time`, `cell_voltage`, `discharged_capacity` (I t, C/m²), `termination` and `termination_detail`.
@@ -110,10 +122,12 @@ step itself.
 - `judged_step_index`, `voltage_step_error_estimate`, `maximum_voltage_step_error_estimate`.
 - `c_rate`, `usable_capacity`, `limiting_electrode`: the usable capacity is the charge at which, from θ₀, the
   negative electrode's mean stoichiometry reaches 0 or the positive's reaches 1; C-rate = 3600 I / that.
+- `radial_concentration_error_estimate` (negative, positive → surface, interior; mol/m³) and
+  `radial_voltage_error_estimate` (V): the radial estimate, None when it is turned off.
 - `elements`, `radial_elements`, `unknown_count`, `warnings`.
 
 `summary()` prints the termination, V(0⁺), the C-rate and usable capacity, each electrode's j₀ and overpotentials at
-t = 0, and the largest step estimate. Arrays are read-only, `.units` gives each field's unit, and a `str` for any
+t = 0, the largest step estimate and the radial estimate. Arrays are read-only, `.units` gives each field's unit, and a `str` for any
 quantity raises `TypeError`.
 
 **Input checks** (`LithiumIonInputWarning`, warned, not refused, so that scaled cells stay possible):
@@ -316,6 +330,74 @@ most 1e-4 V at 60, 600 and 1800 s. Measured largest errors: n_r 5: 2.2e-4, 10: 5
 80: 8.4e-7 V; so `DEFAULT_RADIAL_ELEMENTS` = 10. The surface concentration converges at second order; the particle
 centre's value is the least accurate (V3c).
 
+### Radial estimate
+
+The estimate, its candidates, criteria, cases and cost limits were registered before the code. The judging cases
+were run once, outside the test suite, at level 2 with graded steps from 1 ms (ratio 1.2) to the step named, to the
+3.0 V cut-off unless an end is named. The true radial error is |X(n_r) − R| over the steps common to the case and its
+references, R = X₁₆₀ + (X₁₆₀ − X₈₀)/3 on the same x mesh and steps, its uncertainty |R(40, 80) − R(80, 160)|. Fixed
+before the runs: a voltage judgement counts only if that uncertainty is at most 0.02 mV (one fifth of the smallest
+voltage threshold), a concentration judgement if it is at most one fifth of the true error. Candidates: C1, the
+auxiliary particle on 2 n_r (above); C2, the same on n_r/2 with e = (c_{n_r/2} − c_{n_r})/3; C3', the bound
+0.10 q h/D_s (|dU/dc_ss| + |∂η/∂c_ss| at fixed j) per electrode at the start, summed, with h = R/n_r.
+
+| Case | Current, n_r, step | True V error (mV) | Uncertainty (mV) | C1 (mV) | C2 (mV) | C3' (mV) |
+|---|---|---|---|---|---|---|
+| Q1 | 1C, 2, 5 s | 3.75 | 0.080 | 3.06 | 0.39 | 6.28 |
+| Q2 | 1C, 3, 5 s | 2.84 | 0.080 | 2.40 | 0.61 | 4.19 |
+| Q3 | 1C, 5, 5 s | 1.83 | 0.080 | 1.66 | 0.83 | 2.51 |
+| Q4 | 1C, 10, 5 s | 0.95 | 0.080 | 0.87 | 0.41 | 1.26 |
+| Q5 | 2C, 5, 2 s | 3.53 | 0.16 | 3.08 | 1.01 | 5.36 |
+| Q6 | 2C, 10, 2 s | 1.85 | 0.16 | 1.69 | 0.77 | 2.68 |
+| Q7 | 5C, 5, 1 s, to 400 s | 8.59 | 0.39 | 7.40 | 2.07 | 15.7 |
+| Q8 | 5C, 10, 1 s, to 400 s | 4.61 | 0.39 | 4.21 | 1.61 | 7.83 |
+| Q9 | 1C, 10, 5 s, radii × 3 | 8.10 | 0.71 | 7.16 | 2.10 | 11.2 |
+| Q10 | 1C, 40, 5 s | 0.25 | 0.080 | 0.22 | 0.11 | 0.31 |
+| Q11 | 0.5C, 10, 10 s | 0.49 | 0.041 | 0.45 | 0.21 | 0.60 |
+| Q12 | 2C to 900 s, rest to 2e4 s, 10 | 1.85 | 0.16 | 1.69 | 0.77 | 2.68 |
+| Q13 | 1C, 10, first output 0.8 s | 0.82 | 0.0019 | 0.64 | 0.39 | 1.26 |
+| Q14 | 2C, 10, first output 1.6 s, D_s,n 5e-15 | 3.41 | 0.017 | 2.97 | 1.00 | 6.66 |
+| Q15 | 0.2C, 10, first output 16 s, D_s,p 5e-16 | 1.96 | 0.0042 | 1.55 | 0.44 | 2.66 |
+
+The largest true error lies in the first seconds in every case (0.05–16 s), near t*: the early error of the
+default n_r 10 at 1C is 0.95 mV here, where V11 r's 60, 600 and 1800 s found 5.4e-5 V.
+
+| Criterion | Registered | C1 | C2 | C3' |
+|---|---|---|---|---|
+| R0 | the solution identical with and without the estimate | met (difference 0, default tests) | — | — |
+| R1 | largest estimate over largest true error in [0.5, 2], surface and inside, per electrode | met: 0.86–1.00 on 58 (2 with the reference not converged) | **registered, not met**: 0.13–1.67, 20 of 58 outside (the surface early, 0.13–0.50) | — |
+| R2a | every case above 1 mV warns | met on Q14, Q15 (the cases whose uncertainty is within 0.02 mV) | **registered, not met** (Q15: 0.44 mV) | met on Q14, Q15 |
+| R2b | at least three judged cases below 0.5 mV, at most one warns | **registered, not met**: no judged case below 0.5 mV (Q10, Q11 have uncertainties 0.080 and 0.041 mV) | **registered, not met** | **registered, not met** |
+| R2c | voltage effectivity in [0.33, 3] above 0.1 mV | met: 0.78, 0.87, 0.79 (Q13–Q15) | **registered, not met**: 0.47, 0.29, 0.23 | — |
+| R3 | above 1 % of c_max inside warns; below 0.5 % does not | met where it applies (Q1 1.39 %, Q7 1.61 %: estimates 1.31 % and 1.54 %; 22 electrode cases below 0.5 % estimated at most 0.46 %) | — | — |
+| R4 | no warning on the reference discharges and the example | met (0.87 mV on the example) | — | — |
+| Cost | ≤ 15 % run time, ≤ 10 % peak memory | met: 0.44 s of 11.2 s (4 %) in one process; medians of three processes 8.87 and 8.61 s, 107.9 and 108.6 MB | — | — |
+
+**By the registered selection rule no candidate is chosen**: the rule asks for R2a and R2b, and R2b is not met by any
+candidate, because the judging cases hold too few small errors that the references resolve. **C1 is implemented
+post hoc**: it meets every other criterion, and with a voltage uncertainty bound of one fifth of each judgement's own
+threshold (0.2 mV for R2a, 0.1 mV for R2b, chosen after the results, post hoc) it meets R2a on all eight cases above
+1 mV that the bound admits (Q1–Q3, Q5, Q6, Q12, Q14, Q15) with no false warning, R2b still holding only two cases
+below 0.5 mV (Q10, Q11, neither warned). C2 underestimates the early surface error, which falls like 1/n_r there, as
+expected before the runs. C3' warns on every case above 1 mV and on none below 0.5 mV, but is a bound (1.27–1.95 times
+the true error) and is not implemented. The registered interior warning (above 1 % of c_max) is not raised: by the
+registered rule it is dropped because no judging case at usual settings (n_r ≥ 10, 2C or less) reached it (largest
+0.62 %, Q9); the interior estimate is in the fields and the summary.
+
+Injections, each through a private hook in a test or in the judging runs:
+
+| Injection | Registered check | Caught |
+|---|---|---|
+| (r1) the auxiliary mesh equal to n_r (no estimate) | R1, R2a | R2a (default test: the 1C, n_r 2 case's warning disappears) |
+| (r2) the factor 1/3 in place of 4/3 | R1 | R1: 0.22–0.24 on Q3, Q9 |
+| (r3) the r² weight dropped in the auxiliary solve | R1 | R1: 24–450 on Q3, Q9 |
+| (r4) the auxiliary particle driven by −j | R1 | R1: 160–1430 on Q3, Q9 |
+| (r5) the voltage share with the other electrode's dU/dθ | R2c | R2c on Q15 (0.33, at the band's edge); not on Q13 (0.94) or Q14 (1.75) |
+| (r6) the estimate kept from the first judged step only | R1 on Q9 and Q11, R2a | R1 (about 3e-4 on Q9, 3e-3 on Q11), R2a (Q9: no warning at 8.1 mV) |
+| (r7) the auxiliary particle fed back into the solution | R0 | R0 (default test) |
+| (r8) C3' with h = R | R2b | false warnings on Q10 and Q11 (12.6 and 6.0 mV); R2b itself not met, as above |
+| (r9) the voltage share not at the step nearest t* | R2a on Q13–Q15 | **registered, not met**: Q13–Q15 still warn or keep their estimate (the first output is a judged step there) |
+
 ### Fault injections
 
 Each was applied by changing one private function of the module in a test.
@@ -351,8 +433,10 @@ Each was applied by changing one private function of the module in a test.
   after a 60 s first step), so give graded times; the step estimate warns above 1 mV on judged steps only. Near the
   end of discharge the OCP slopes and the steps must shrink there too.
 - **The particle centre** is the least accurate radial value (5.6e-4 q R/D at n_r 40).
-- **Early in a run the default radial mesh can be wrong by millivolts, and nothing warns.** While the diffusion
-  layer √(D_s t) of a particle is thinner than about two radial elements (2R/n_r), n_r = 10 resolves it poorly.
+- **Early in a run the default radial mesh can be wrong by millivolts.** While the diffusion layer √(D_s t) of a
+  particle is thinner than about two radial elements (2R/n_r), n_r = 10 resolves it poorly; the radial estimate
+  warns above 1 mV (see [Radial estimate](#radial-estimate)): on the parameter set of these tests the default's
+  early error at 1C is 0.95 mV at 0.7 s, estimated at 0.87 mV, so it does not warn there.
   Measured on a different cell, n_r 10 against n_r 80 with the same steps: at 1C, 1.29 mV at 0.8 s, 0.37 mV at
   12.6 s, 0.11 mV at 50 s; at 2C with D_s = 5e-15 m²/s in the negative electrode, 2.7 mV at 1.6 s, 1.4 mV at 25 s,
   0.5 mV at 101 s; at 0.2C with D_s = 5e-16 m²/s in the positive electrode, 3.3 mV at 16 s, 2.35 mV at 63 s,
