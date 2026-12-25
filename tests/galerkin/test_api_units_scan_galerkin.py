@@ -2191,6 +2191,34 @@ def _fsi3d_steady():
         relative_tolerance=1e-6)
 
 
+def _fsi3d_transient():
+    import numpy as np
+    import fsi3d_transient_cases as c
+    from galerkin.fsi3d_transient import solve_transient_fsi_3d
+    mesh = c.plug_column(1)
+    ns = c.solid_quadratic(mesh).num_nodes
+    from galerkin.fsi3d import region_submesh_3d
+    from galerkin.quadratic_mesh3d import QuadraticMesh3D
+    nf = QuadraticMesh3D(region_submesh_3d(mesh, "fluid")[0]).num_nodes
+    return solve_transient_fsi_3d, dict(
+        mesh=mesh, mass_density=c.RHO_F, dynamic_viscosity=c.MU_F, prescribed_velocity=c.PLUG_FLOW,
+        youngs_modulus=c.YOUNGS, poisson_ratio=c.NU, solid_mass_density=c.RHO_S,
+        prescribed_displacement=c.PLUG_SUPPORTS, time=np.array([0.0, 0.004]), traction={"outlet": (0.0, 0.0, 0.0)},
+        initial_velocity=np.zeros((nf, 3)), initial_displacement=np.zeros((ns, 3)),
+        initial_solid_velocity=np.zeros((ns, 3)), relative_tolerance=1e-6, iteration_limit=100, spectral_radius=0.8)
+
+
+def _st_venant_kirchhoff_dynamic_3d():
+    import numpy as np
+    import fsi3d_transient_cases as c
+    from galerkin.fsi3d_transient import solve_st_venant_kirchhoff_dynamic_3d
+    q, clamp = c.cantilever()
+    return solve_st_venant_kirchhoff_dynamic_3d, dict(
+        mesh=q, youngs_modulus=1e6, poisson_ratio=0.3, mass_density=1.0, time=np.array([0.0, 0.01]),
+        prescribed_displacement=clamp, initial_displacement=np.zeros((q.num_nodes, 3)),
+        initial_velocity=np.zeros((q.num_nodes, 3)), force=np.zeros((q.num_nodes, 3)), spectral_radius=0.8)
+
+
 def _fluid_boundary_force_3d():
     from galerkin.fsi3d import fluid_boundary_force_3d, region_submesh_3d
     from galerkin.navier_stokes3d import solve_navier_stokes_3d
@@ -3853,6 +3881,9 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 # steady 3D FSI (2026-12-23)
                 "galerkin.fsi3d:solve_fsi_steady_3d": _fsi3d_steady,
                 "galerkin.fsi3d:fluid_boundary_force_3d": _fluid_boundary_force_3d,
+                # transient 3D FSI (2026-12-24)
+                "galerkin.fsi3d_transient:solve_transient_fsi_3d": _fsi3d_transient,
+                "galerkin.fsi3d_transient:solve_st_venant_kirchhoff_dynamic_3d": _st_venant_kirchhoff_dynamic_3d,
                 # transient 2D FSI (2026-12-22)
                 "galerkin.fsi:solve_transient_fsi_2d": _fsi_transient,
                 # 3D Navier–Stokes (2026-12-15)
