@@ -239,8 +239,8 @@ causes and the advice, and ends with the finding above.
   temperatures at every stored time, on the side that holds: both sides without a heat source or an inward flux, the
   lower side (no temperature below the coldest given one) where heat is only added, the upper side where it is only
   removed. An excursion beyond tau = max(1e-6 (hi - lo), 1e-9 max(|lo|, |hi|)) is kept in the record; the warning
-  speaks for one above 1e-4 of the range (hi - lo), a level set after a user review; where a single temperature is
-  given there is no range, and it speaks above tau. The check judges extreme temperatures only, not the total heat.
+  speaks for one above 1e-4 of the range, the given one (hi - lo) or the solved one where that is larger (a single
+  given temperature has no range of its own); the level was set after a user review. The check judges extreme temperatures only, not the total heat.
   Where heat is both added and removed no bound holds: the record then notes that the solve may overshoot where the
   convection or radiation cause applies, and nothing is warned. Inputs at the ends of a double (temperatures or cell
   numbers past the square root of the largest double) are not judged.
