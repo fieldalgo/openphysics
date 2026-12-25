@@ -423,9 +423,11 @@ def _energy(result):
 
 
 def test_a_tied_consistent_start_from_a_static_shape_keeps_its_energy(still, record_property):
+    # the tie changes this coarse plate's start by 37 % and says so
     with warnings.catch_warnings():
         warnings.simplefilter("error", ft.EnergyBalanceWarning)
-        result = fc.run_still_plate(still.mesh, still.static, 1, consistent_start=True, straight_interface=True)
+        with pytest.warns(UserWarning, match="changes the start displacement by 37 %"):
+            result = fc.run_still_plate(still.mesh, still.static, 1, consistent_start=True, straight_interface=True)
     energy = _energy(result)
     record_property("energy_after_one_step_over_start", float(energy[1] / energy[0]))   # 9.2 before the projection
     assert energy[1] <= energy[0]
