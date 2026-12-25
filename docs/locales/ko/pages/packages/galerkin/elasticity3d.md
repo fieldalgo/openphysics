@@ -261,6 +261,16 @@ Studio의 1차 CAD 구조는 한 번만 풀 때 자유 미지수 262,116개부�
 Studio의 1차 CAD 구조는 PyAMG가 로드되고 실행이 구조를 한 번만 풀 때 이 방법을 씁니다. 반복마다 구조를 푸는 결합 열탄성
 실행은 대각과 인수분해 하나를 그대로 씁니다.
 
+### 정해진 반복에서 한 번 묻기 (`first_pause`)
+
+`first_pause=(iterations, decide)`는 반복으로 푸는 계의 첫 켤레기울기 반복에서 그 횟수에 이르면 `decide(norms, target)`를
+한 번 묻습니다. 그때까지의 잔차 노름들과 그 반복이 이르러야 할 노름을 줍니다. `True`이면 반복을 거기서 멈추고, 수렴하지
+않은 반복처럼, AMG로 다시 풀기 전에 계를 인수분해합니다. 그 밖의 답이면 반복은 있던 자리에서 계속 나아가며, 묻지 않았을
+때와 같은 반복 횟수와 같은 비트를 줍니다. 곧바로 인수분해하는 계(자유 미지수 10,000개 이하, 지지점에서 3.5보다 멀리
+뻗음, 스프링 경계면)에서는, 그 반복이 먼저 수렴하거나 멈추면, `direct_fallback=False`이면 묻지 않습니다. `Mesh3D`에만
+씁니다. 이때 `solver_path`는 대각 전처리, 멈출 때까지의 반복 횟수, 인수분해를 알려 줍니다. Studio의 1차 CAD 구조는 한 번만
+풀 때 이것으로 인수분해를 세어 보고 인수분해가 더 싼지 정합니다([CAD 문서 버전 16 25절](../simcase/cad_document_v16.md)).
+
 ### 풀이가 지난 경로 (`solver_path`)
 
 `solve_elasticity_3d`, `solve_thermoelasticity_3d`, `ThermoelasticOperator3D.solve`가 내는
