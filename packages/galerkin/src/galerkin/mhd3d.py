@@ -293,7 +293,7 @@ def _solve(mesh, *, mass_density, dynamic_viscosity, electrical_conductivity, ma
             "that every electrode, wall and outlet is as intended", failed), stacklevel=3)
     if moves_the_flow(linear.nodes, electric.current(solution[0], solution[2]), field, solution[0], problem.viscosity):
         warn_layers(layers, stacklevel=3)
-    warn_steady_states(flow, electric, solution, loose, stacklevel=3)
+    warn_steady_states(flow, electric, solution, loose, started=initial_velocity is not None, stacklevel=3)
     return mesh, setup, flow, electric, field, layers, solution
 
 
