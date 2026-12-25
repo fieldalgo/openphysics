@@ -17,7 +17,7 @@ def solve_thermoelasticity_3d(
     youngs_modulus=None, poisson_ratio=None, elasticity_tensor=None, prescribed_displacement,
     body_force_density=None, traction=None,
     bonded_interfaces=None, interface_normal_stiffness=None, interface_tangential_stiffness=None,
-    preconditioner="diagonal", direct_fallback=True, thermal_strain=None, correction=False,
+    preconditioner="diagonal", direct_fallback=True, thermal_strain=None, correction=False, first_pause=None,
 ):
     """Solve the 3D elastic problem with isotropic free expansion on linear or quadratic tetrahedra.
 
@@ -50,8 +50,12 @@ def solve_thermoelasticity_3d(
     linear_expansion_coefficient may then also have six components (xx, yy, zz, yz, xz, xy, engineering
     shear, global axes), per region name, or (T, 6); a scalar is an isotropic expansion. thermal_strain
     may be (T,), isotropic, or (T, 6).
+    first_pause=(iterations, decide), on a Mesh3D, asks decide(norms, target) once, at that iteration of the
+    first conjugate-gradient run, as solve_elasticity_3d does: True factors the system there, before any AMG
+    rescue; any other answer lets the run go on to the same iterations and bits as without the question.
     """
     _elasticity3d.preconditioner_option(preconditioner)
+    pause = _pause_options(mesh, first_pause)
     for name, value in (
         ("temperature", temperature), ("stress_free_temperature", stress_free_temperature),
         ("linear_expansion_coefficient", linear_expansion_coefficient),
@@ -69,10 +73,20 @@ def solve_thermoelasticity_3d(
         prescribed_displacement=prescribed_displacement, body_force_density=body_force_density,
         traction=traction, bonded_interfaces=bonded_interfaces, interface_normal_stiffness=interface_normal_stiffness,
         interface_tangential_stiffness=interface_tangential_stiffness, preconditioner=preconditioner,
-        direct_fallback=direct_fallback, correction=correction,
+        direct_fallback=direct_fallback, correction=correction, **pause,
     )
     warn_slender_solids(mesh, prescribed_displacement)
     return Elasticity3DResult(**fields)
+
+
+def _pause_options(mesh, first_pause):
+    """``{"first_pause": ...}`` for the operator, or ``{}``; ValueError where the mesh is not a Mesh3D."""
+    _elasticity3d.pause_option(first_pause)
+    if first_pause is None:
+        return {}
+    if not isinstance(mesh, Mesh3D):
+        raise ValueError("first_pause is for a Mesh3D (four-node tetrahedra)")
+    return {"first_pause": first_pause}
 
 
 class ThermoelasticOperator3D:
@@ -86,12 +100,16 @@ class ThermoelasticOperator3D:
     solve is iterated as a new solve would be, and the direct factorization, built at the first solve that
     needs it, is kept for later ones. Use it when only the temperatures (or the thermal strain) change
     between solves, as in a coupled loop or at the saved times of a transient run.
+
+    ``first_pause`` is that of ``solve_thermoelasticity_3d``, asked in the first run of every solve: a solve
+    answered to factor uses the factorization the operator keeps (built at the first such answer, or at the
+    first solve that needs it), and one answered otherwise iterates as without the question.
     """
 
     def __init__(self, mesh, *, youngs_modulus=None, poisson_ratio=None, elasticity_tensor=None,
                  prescribed_displacement, body_force_density=None, traction=None, bonded_interfaces=None, interface_normal_stiffness=None,
                  interface_tangential_stiffness=None, preconditioner="diagonal", direct_fallback=True,
-                 correction=False):
+                 correction=False, first_pause=None):
         _elasticity3d.preconditioner_option(preconditioner)
         for name, value in (
             ("youngs_modulus", youngs_modulus), ("poisson_ratio", poisson_ratio),
@@ -102,13 +120,14 @@ class ThermoelasticOperator3D:
         if not isinstance(mesh, (Mesh3D, QuadraticMesh3D, CurvedMesh3D)):
             raise TypeError("3D thermoelasticity requires a Mesh3D, QuadraticMesh3D or CurvedMesh3D")
         self.mesh = mesh
+        pause = _pause_options(mesh, first_pause)
         self._system = _solid_elasticity3d.equilibrium(
             mesh, youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio, elasticity_tensor=elasticity_tensor,
             prescribed_displacement=prescribed_displacement, body_force_density=body_force_density,
             traction=traction, bonded_interfaces=bonded_interfaces,
             interface_normal_stiffness=interface_normal_stiffness,
             interface_tangential_stiffness=interface_tangential_stiffness, preconditioner=preconditioner,
-            direct_fallback=direct_fallback, correction=correction)
+            direct_fallback=direct_fallback, correction=correction, **pause)
         warn_slender_solids(mesh, prescribed_displacement)      # once an operator, not once a solve
 
     def solve(self, *, temperature, stress_free_temperature, linear_expansion_coefficient, thermal_strain=None):

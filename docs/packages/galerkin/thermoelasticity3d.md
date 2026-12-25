@@ -44,6 +44,14 @@ each call is iterated as a new solve would be, and a direct factorization, once 
 the later calls. Use it when only the temperature or the thermal strain changes between solves. A changed
 modulus, Poisson ratio, support or load needs a new operator.
 
+`first_pause=(iterations, decide)` is the question of `solve_elasticity_3d`
+([3D elasticity](elasticity3d.md#one-question-at-a-fixed-iteration-first_pause)), taken by
+`solve_thermoelasticity_3d` and `ThermoelasticOperator3D` on a `Mesh3D`. `decide(norms, target)` is asked once, at
+that iteration of the first conjugate-gradient run; `True` factors the system there, before any AMG rescue, and
+anything else lets the run go on to the same iterations and bits as without the question. An operator asks at every
+call that iterates: a call answered `True` uses the factorization the operator keeps (built at the first such
+answer, or at the first call that needed it), and no answer is carried over to the next call.
+
 The elastic result provides displacement `(N, 3)` in metres and element
 total strain and stress `(T, 3, 3)`. These are symmetric tensors with physical
 shear strain and tension-positive stress in Pa. The support reactions are in N.

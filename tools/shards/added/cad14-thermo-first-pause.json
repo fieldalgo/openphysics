@@ -1,0 +1,7 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/galerkin/test_thermoelasticity3d_first_pause.py": 23.0
+  }
+ }
+}
