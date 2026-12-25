@@ -97,7 +97,8 @@ leave it open by a few `1e-10` of its largest term. A step that leaves more than
 keeps it if it converged and closes the balance better. A run whose steps all close within `1e-10` is the same bit for bit as
 without this rule. Criteria registered 2026-12-24, before the code (`tests/galerkin/test_flow_balance_stop.py` and C5 of the
 [transient flow document type](../simcase/transient_flow.md)). [3D](transient_navier_stokes3d.md) steps follow the same rule; a moving
-mesh (`galerkin.fsi`) does not.
+mesh (`galerkin.fsi`) does not. With `solver="gmres"` in a closed box the further solve may not close the balance better, and is
+then dropped: in 2 of 42 random runs up to 8.4e-5 stayed open, while the velocity was that of the direct solver within 6e-12.
 
 ## Validation
 
