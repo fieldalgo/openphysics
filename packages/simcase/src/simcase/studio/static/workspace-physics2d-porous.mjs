@@ -180,6 +180,9 @@ export function setStudyTimes(doc,end,steps){
  const out=copy(doc);if(!isTransient(entryOf(out).e))fail('A steady Darcy document has no study times.');
  const T=quantity(end,'time','the end time',{sign:'positive'}).si,k=Number(steps);
  if(!Number.isInteger(k)||k<1||k>20000)fail('The time steps are a whole number from 1 to 20000.');
+ const now=evenTimes(out);let was=null;
+ try{was=now?quantity(now.end,'time','the end time',{sign:'positive'}).si:null;}catch{/* a unit this form does not take: written anew */}
+ if(now?.steps===k&&was===T)return out;                         // the same times stay as they are written
  out.study={type:'transient',time:{unit:'s',values:Array.from({length:k+1},(_,i)=>Number((T*i/k).toPrecision(15)))}};
  return out;
 }

@@ -3,14 +3,16 @@
 """``study.time`` by ``start``, ``stop`` and ``steps``: the same instants, bit for bit, as the decimal list written out (criteria
 registered 2026-12-24, before the code)."""
 import copy
+import importlib
 import json
 from decimal import Decimal
+from fractions import Fraction
 from pathlib import Path
 
 import numpy as np
 import pytest
 
-from simcase import Document, run
+from simcase import Document, resolve, run
 from simcase.resolve import listed_times
 from simcase.results_common import log_header
 
@@ -99,7 +101,8 @@ GOOD = {"unit": "s", "start": 0, "stop": 1, "steps": 4}
     ({"start": None}, "E-KEY-MISSING", "study.time.start"),
     ({"stop": None}, "E-KEY-MISSING", "study.time.stop"),
     ({"steps": None}, "E-KEY-MISSING", "study.time.steps"),
-    ({"unit": None}, "E-UNIT-MISSING", "study.time.start"),
+    ({"unit": None}, "E-UNIT-MISSING", "study.time.unit"),
+    ({"start": 1e16, "stop": 1e16 + 2}, "E-DOMAIN", "study.time.steps"),
     ({"unit": "m"}, "E-UNIT-DIMENSION", "study.time.unit"),
     ({"steps": 4.0}, "E-VALUE-FORM", "study.time.steps"),
     ({"steps": True}, "E-VALUE-FORM", "study.time.steps"),
@@ -125,6 +128,29 @@ def test_studio_checks_a_heat_document_by_steps_as_it_does_the_list(route, name)
     assert [a.status_code for a in answers] == [200, 200]
     listed, by_steps = ({k: v for k, v in a.json().items() if k not in ("doc", "summary")} for a in answers)   # as written
     assert by_steps == listed and listed["ok"]
+
+
+@pytest.mark.parametrize("kind", resolve.TIME_LIMITS)
+def test_too_many_steps_are_refused_before_the_times_are_formed(kind, monkeypatch):
+    module, constant = resolve.TIME_LIMITS[kind]
+    most, name = getattr(importlib.import_module(f"simcase.{module}"), constant), transients()[kind]
+    stop = EXAMPLES[name]["study"]["time"]["values"][-1]
+    unit = EXAMPLES[name]["study"]["time"]["unit"]
+    # the type's own check refuses one time more in a list: the limit here is its limit
+    with pytest.raises(Exception, match=f"at most {most}|at most {most:,}"):
+        Document.from_dict(timed(name, {"unit": unit, "values": [stop*k/most for k in range(most + 1)]}))
+    monkeypatch.setattr(resolve.Instants, "floats", lambda self: pytest.fail("the times were formed"))
+    with pytest.raises(Exception, match="takes at most") as caught:
+        Document.from_dict(timed(name, {"unit": unit, "start": 0, "stop": stop, "steps": most}))
+    assert (caught.value.code, caught.value.path) == ("E-DOMAIN", "study.time.steps")
+
+
+def test_the_exact_instants_are_a_sequence():
+    instants = resolve.Instants(Fraction(1, 10), Fraction(1, 2), 3)
+    assert list(instants) == [Fraction(1, 10), Fraction(7, 30), Fraction(11, 30), Fraction(1, 2)] and instants[-1] == Fraction(1, 2)
+    assert instants[1:3] == [Fraction(7, 30), Fraction(11, 30)] and instants.floats() == [float(t) for t in instants]
+    with pytest.raises(IndexError):
+        instants[4]
 
 
 def test_the_authored_times_are_listed_in_their_own_unit():

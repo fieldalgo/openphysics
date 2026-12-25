@@ -36,6 +36,7 @@ test('3D heat, moisture, thermoelectric, porous and explicit pages read the step
  const pulse=example('thermoelectric_pulse_cooling');
  assert.deepEqual(H.thermoStudyRow(listed(pulse,STEPS)),H.thermoStudyRow(listed(pulse,LIST)));
  assert.deepEqual(P.evenTimes(listed({},STEPS)),P.evenTimes(listed({},LIST)));
+ assert.deepEqual(X.studyRowOf(listed({},STEPS)),X.studyRowOf(listed({},LIST)));assert.match(X.studyRowOf(listed({},STEPS)).note,/5 outputs/);
  assert.deepEqual(X.addExplicit({study:{type:'transient',time:STEPS}}).doc.study.time,STEPS);
 });
 
@@ -43,4 +44,19 @@ test('new stored times replace the steps and keep the longest step',()=>{
  const doc=listed(example('moisture_compound3d'),{unit:'h',start:0,stop:4,steps:2,maximum_step:'0.5 h'});
  assert.deepEqual(ME.setLongestStep(doc,'0.25 h').study.time,{unit:'h',start:0,stop:4,steps:2,maximum_step:'0.25 h'});
  assert.deepEqual(ME.setStoredRange(doc,'0 h','6 h','3').study.time,{maximum_step:'0.5 h',unit:'h',values:[0,2,4,6]});
+});
+
+test('no page reads the written list of the study times past listedTimes',()=>{
+ const dir=path.join(__dirname,'../../packages/simcase/src/simcase/studio/static');
+ for(const file of fs.readdirSync(dir).filter(f=>f.endsWith('.mjs')&&f!=='workspace-number.mjs')){
+  const found=fs.readFileSync(path.join(dir,file),'utf8').match(/(?<!r\.values\.)study\??\.time\??\.values/g);
+  assert.equal(found,null,`${file} reads study.time.values`);
+ }
+});
+
+test('the porous page keeps the form when its end and steps are set again',()=>{
+ const doc=listed(example('porous_drained_layer_step'),{unit:'s',start:0,stop:2,steps:4});
+ assert.deepEqual(P.setStudyTimes(doc,'2 s','4').study.time,doc.study.time);
+ assert.deepEqual(P.setStudyTimes(doc,'2 s','2').study.time,{unit:'s',values:[0,1,2]});
+ assert.deepEqual(P.setStudyTimes(listed(doc,{unit:'min',start:0,stop:2,steps:4}),'120 s','4').study.time,{unit:'s',values:[0,30,60,90,120]});
 });

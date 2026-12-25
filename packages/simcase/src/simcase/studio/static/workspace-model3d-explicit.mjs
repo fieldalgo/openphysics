@@ -470,7 +470,7 @@ export function stopNotice(failure,sameDocument){
 }
 /** The Study row: the output times (the kind integrates over study.time). */
 export function studyRowOf(doc){
- const t=doc?.study?.time,values=Array.isArray(t?.values)?t.values.map(v=>Number(v)*({ms:1e-3,us:1e-6,'µs':1e-6}[t.unit]??1)):[];
+ const t=doc?.study?.time,values=listedTimes(t).map(v=>Number(v)*({ms:1e-3,us:1e-6,'µs':1e-6}[t.unit]??1));
  return {label:`Study 1 · ${W.study}`,note:values.length<2?'no times yet':`${showTime(values[0],values)}–${showTime(values.at(-1),values)} · ${values.length} outputs`};
 }
 /** The run's row in the tree. */
