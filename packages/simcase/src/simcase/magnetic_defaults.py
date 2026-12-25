@@ -24,5 +24,5 @@ def unstated_line(doc) -> str | None:
     names = [name for name, record in materials.items() if isinstance(record, dict) and not any(key in record for key in GIVEN)]
     if not names:
         return None
-    return (f"  relative_permeability is not given for {', '.join(names)}: solved as nonmagnetic (1). Iron and other magnetic materials "
+    return (f"  relative_permeability is not given for {', '.join(names)}: solved with 1, as copper or air. Iron and other magnetic materials "
             "need their own")
