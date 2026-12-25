@@ -395,11 +395,7 @@ pub fn replay(doc: Document, requests: Option<Vec<plc::Request>>, kept: Vec<Opti
         .iter()
         .flat_map(|p| (0..replayed[p.part].part.tables[p.body].len()).filter_map(move |n| reference(p, n)))
         .collect();
-    for face in fixed.iter().map(|c| &c.face).chain(&others) {
-        if !named.contains(face) {
-            return Err(Error::coded("CAD_REF_UNRESOLVED", "CAD boundary reference does not resolve to one face"));
-        }
-    }
+    super::faces::unresolved_conditions(&doc.conditions, &|f| named.contains(f))?;
     // Face tables per instance body: the part definition's table moved, references qualified,
     // with the surface geometry in the part definition's coordinates and placed (section 9).
     let mut out = Vec::with_capacity(placed.len());
