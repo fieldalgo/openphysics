@@ -1,0 +1,114 @@
+{
+  "openphysics": "0.3",
+  "name": "A magnet falling through a copper pipe (n = 1 magnet)",
+  "geometry": {
+    "version": 1,
+    "components": {
+      "tube": {
+        "dimension": "3d",
+        "length_unit": "mm",
+        "domain": {
+          "xmin": -16.0,
+          "xmax": 16.0,
+          "ymin": -16.0,
+          "ymax": 16.0,
+          "zmin": -45.0,
+          "zmax": 45.0
+        },
+        "background": {
+          "material": "air"
+        },
+        "features": [
+          {
+            "id": "pipe",
+            "name": "pipe",
+            "type": "cylinder",
+            "cx": 0,
+            "cy": 0,
+            "r": 9.75,
+            "zmin": -45.0,
+            "zmax": 45.0,
+            "material": "copper",
+            "element_size": "1.6 mm"
+          },
+          {
+            "id": "bore",
+            "name": "bore",
+            "type": "cylinder",
+            "cx": 0,
+            "cy": 0,
+            "r": 7.85,
+            "zmin": -45.0,
+            "zmax": 45.0,
+            "material": "air"
+          },
+          {
+            "id": "winding",
+            "name": "winding",
+            "type": "cylinder",
+            "cx": 0,
+            "cy": 0,
+            "r": 6.985,
+            "zmin": -3.175,
+            "zmax": 3.175,
+            "material": "air",
+            "element_size": "0.8 mm"
+          },
+          {
+            "id": "core",
+            "name": "core",
+            "type": "cylinder",
+            "cx": 0,
+            "cy": 0,
+            "r": 5.715,
+            "zmin": -3.175,
+            "zmax": 3.175,
+            "material": "air"
+          }
+        ]
+      }
+    }
+  },
+  "materials": {
+    "copper": {
+      "electrical_conductivity": "5.71429e+07 S/m"
+    },
+    "air": {}
+  },
+  "physics": {
+    "fall": {
+      "type": "em.moving_conductor3d",
+      "motion": {
+        "pipe": {
+          "region": "pipe",
+          "translation": {
+            "velocity": [
+              "0 m/s",
+              "0 m/s",
+              "0.074 m/s"
+            ]
+          }
+        }
+      },
+      "coils": {
+        "magnet": {
+          "type": "solenoid",
+          "center": [
+            "0 mm",
+            "0 mm"
+          ],
+          "inner_radius": "5.715 mm",
+          "outer_radius": "6.985 mm",
+          "zmin": "-3.175 mm",
+          "zmax": "3.175 mm",
+          "turns": 1,
+          "current": "5598.3 A"
+        }
+      }
+    }
+  },
+  "mesh": {
+    "element_size": "4 mm",
+    "cylinder_rings": "aligned"
+  }
+}
