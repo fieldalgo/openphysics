@@ -106,7 +106,7 @@ Studio runs those documents. The last column links the page that holds its valid
 | Finite-strain plasticity (J2) | 3D | steady (load steps) | nonlinear | `finite_strain_plasticity3d` | `mechanics.finite_strain_plasticity3d` | yes | [page](packages/simcase/mechanics_finite_plasticity3d.md#validation) |
 | Hyperelasticity, large deformation | 3D | steady (load steps) | nonlinear | `hyperelasticity3d` | `mechanics.hyperelasticity3d` | yes | [page](packages/simcase/mechanics_hyperelasticity3d.md#validation) |
 | Contact, frictionless or with friction | 3D | steady (load steps) | nonlinear | `contact3d` | `mechanics.contact3d` | yes | [page](packages/simcase/mechanics_contact3d.md#validation) |
-| Contact, frictionless or with friction, large sliding | 2D | steady (load steps) | nonlinear | `contact2d` | `mechanics.contact2d` | no | [page](packages/galerkin/contact2d.md#validation) |
+| Contact, frictionless or with friction, large sliding | 2D | steady (load steps) | nonlinear | `contact2d` | `mechanics.contact2d` | yes | [page](packages/galerkin/contact2d.md#validation) |
 | Creep and viscoplasticity (private API) | 3D | transient | nonlinear | `_creep`, `_creep3d`, `_anand` (private) | Python only | no | [page](packages/galerkin/creep.md#validation) |
 | Linear viscoelasticity (private API) | 3D | transient | linear | `_viscoelastic3d` (private) | Python only | no | [page](packages/galerkin/viscoelastic.md#validation) |
 | Cohesive-zone delamination | 2D | steady (load steps) | nonlinear | `cohesive_zone2d` | `mechanics.cohesive2d` | no | [page](packages/simcase/mechanics_cohesive2d.md#validation) |
@@ -134,7 +134,7 @@ Studio runs those documents. The last column links the page that holds its valid
 | **Acoustics** | | | | | | | |
 | Acoustic pressure and modes | 3D | frequency, modal | linear | `acoustics3d` | `acoustics.pressure3d`, `acoustics.modes3d` | yes | [page](packages/simcase/acoustics3d.md#validation) |
 | Exterior radiation and scattering (boundary elements) | 3D | frequency | linear | `acoustics3d_boundary` | Python only | no | [page](packages/galerkin/acoustics3d_boundary.md#validation) |
-| Thermoviscous acoustics (viscous and thermal wall losses) | 2D, axisymmetric | frequency | linear | `thermoviscous_acoustics` | `acoustics.thermoviscous2d` | no | [page](packages/galerkin/thermoviscous_acoustics.md#validation) |
+| Thermoviscous acoustics (viscous and thermal wall losses) | 2D, axisymmetric | frequency | linear | `thermoviscous_acoustics` | `acoustics.thermoviscous2d` | yes | [page](packages/galerkin/thermoviscous_acoustics.md#validation) |
 | Porous sound absorbers (equivalent fluids; also a moving frame, Biot) | 2D, axisymmetric, 3D | frequency | linear | `porous_acoustics` | `acoustics.pressure3d`, `acoustics.thermoviscous2d` | no | [page](packages/galerkin/porous_acoustics.md#validation) |
 | Perforated and microperforated plates | 2D, axisymmetric, 3D | frequency | linear | `perforated_plates` | `acoustics.pressure3d`, `acoustics.thermoviscous2d` | no | [page](packages/galerkin/perforated_plates.md#validation) |
 | Silencers and duct parts: ports with duct modes, scattering matrix, transmission loss | 3D | frequency | linear | `acoustic_ports` | Python only | no | [page](packages/galerkin/acoustic_ports.md#validation) |
@@ -147,7 +147,7 @@ Studio runs those documents. The last column links the page that holds its valid
 | **Fluids** | | | | | | | |
 | Stokes and Navier-Stokes flow | 2D | steady | linear (Stokes); nonlinear (Navier-Stokes) | `stokes`, `navier_stokes` | `flow.stokes2d`, `flow.navier_stokes2d` | yes | [page](packages/simcase/flow2d.md#validation-2026-12-15) |
 | Stokes and Navier-Stokes flow | 3D | steady | linear (Stokes); nonlinear (Navier-Stokes) | `stokes3d`, `navier_stokes3d` | `flow.stokes3d`, `flow.navier_stokes3d` | yes | [page](packages/simcase/flow3d.md#verification-2026-12-16) |
-| Transient Navier-Stokes flow | 2D | transient | nonlinear | `transient_navier_stokes` | `flow.transient_navier_stokes2d` | no | [page](packages/simcase/transient_flow.md#validation) |
+| Transient Navier-Stokes flow | 2D | transient | nonlinear | `transient_navier_stokes` | `flow.transient_navier_stokes2d` | yes | [page](packages/simcase/transient_flow.md#validation) |
 | Transient Navier-Stokes flow | 3D | transient | nonlinear | `transient_navier_stokes3d` | `flow.transient_navier_stokes3d` | no | [page](packages/simcase/transient_flow.md#validation) |
 | Liquid-metal duct flow in a magnetic field | 2D | steady | linear | `mhd_duct` | `flow.mhd_duct2d` | no | [page](packages/galerkin/mhd_duct.md#validation) |
 | Temperature in a liquid-metal duct, with buoyancy in a vertical one | 2D | steady | linear | `duct_heat`, `duct_buoyancy` | `thermal.mhd_duct2d` | no | [page](packages/simcase/mhd_duct_heat2d.md#validation) |
@@ -174,7 +174,7 @@ Studio runs those documents. The last column links the page that holds its valid
 | **Chemistry** | | | | | | | |
 | Transport of diluted species with reactions | 2D | steady, transient | nonlinear | `species_transport` | `species.transport2d` | no | [page](packages/galerkin/species_transport.md#validation) |
 | Transport of diluted species with reactions | 3D | steady, transient | nonlinear | `species_transport3d` | Python only | no | [page](packages/galerkin/species_transport3d.md#validation) |
-| Current distribution (dilute transport, Butler-Volmer) | 2D | steady, transient | nonlinear | `electrochemistry` | `electrochemistry.secondary2d`, `electrochemistry.tertiary2d` | no | [page](packages/galerkin/electrochemistry.md#validation) |
+| Current distribution (dilute transport, Butler-Volmer) | 2D | steady, transient | nonlinear | `electrochemistry` | `electrochemistry.secondary2d`, `electrochemistry.tertiary2d` | yes | [page](packages/galerkin/electrochemistry.md#validation) |
 | Lithium-ion cell, porous electrodes (P2D, constant-current discharge) | 1D | transient | nonlinear | `lithium_ion` | Python only | no | [page](packages/galerkin/lithium_ion.md#validation) |
 | **General** | | | | | | | |
 | User-defined PDEs as weak forms | 2D, 3D | steady | linear | `weak_form` | Python only | no | [page](packages/galerkin/weak_form.md#validation) |

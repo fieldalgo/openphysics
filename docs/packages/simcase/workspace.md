@@ -220,6 +220,38 @@ replaces the project: *Replace Heater study? Optical waveguide (2 runs) and Heat
 (1 run) have runs in no file. Save project first to keep them.*, with **Cancel**, **Save project,
 then open** and **Open without saving**.
 
+**What is shown is what is used.** This is the one rule for a value typed and not applied, on 2D physics, Plates
+and shells, Transient magnetics and the fields of 3D frames. On these pages a value is written into the document by
+its form's **Apply** (or Enter in its field).
+- **Run, Save session and Save document** (the export of the document) first apply every value typed and not
+  applied, each through its own form's Apply. That covers the settings shown and every row of the tree left with typed
+  text. Messages says so (*Applied first: …*), and the final message keeps it (*Run 2 complete … Applied first: …*).
+- **A refused value stops the action.** It names the field, shows its row, and leaves the text in it: *Not run: …
+  holds a value that is not applied and is refused: …*, or *Not saved: … Nothing was written.*
+- **Changing the row keeps the text.** Text typed on one row and left for another is kept, marked on that row of the
+  tree (✎, *typed, not applied*), and put back when the row is shown again, also where a units menu has written the
+  value in another unit meanwhile. The text is kept per form, so a form shown on several rows (a laminate's plies on
+  Section and on each Ply row) shows the newest text on each of them. The next Run, Save or Export applies it. Once applied, the text is the value: the
+  mark goes, and an Undo afterwards is not taken back by the next Run.
+- **A redraw keeps the text** (a run ending, a check answering), as long as its field still holds the value it held.
+  The field being typed in keeps the focus and the caret.
+- **An "Add" form is not a value of the model** (a point force, an acoustic condition on a boundary, a frame's node
+  or member). Run, Save and Export do not add it, and a half-filled one stops nothing.
+- Each ply of a laminate is a form of its own, with its Apply. A ply's typed text is applied before a ply is moved,
+  added or removed, so the text stays with its ply.
+- A units menu writes as it changes; what it shows is never typed text.
+- On 2D physics, opening another model over text typed and not applied asks first, as over edits or runs.
+
+Opening another document writes nothing; it asks first when it would replace edits or runs (below). Limits: on the 3D
+model page, the times and the source window stop the run and name themselves instead of being applied. The app's own
+Save of the project does not hold these pages, except 3D frames, whose Save is its Save session. Before this rule,
+Run used the old value and the page said *Run 1 matches the model*. On 2D physics and 3D frames, another example, problem type, document or session over a
+model edited since it opened, or one with runs, asks first: *Opening another model replaces …. Open it?*; Cancel keeps it.
+
+**Cancel at once.** On 2D physics a **Cancel** pressed before the server has answered **Run** is kept: the run is
+cancelled as soon as it starts and keeps no record (*Run cancelled; no result was kept.*). Before, that press was
+dropped and the run completed.
+
 **Save.** Each model's session is written by its own writer, so it is the session file Studio writes
 for that model. The 16 MiB question of a session file is asked for each model and names it (for
 example *Heated silicon waveguide: Session is 22 MB; the limit is 16 MiB. Keep the maps…*). The whole
@@ -2810,10 +2842,13 @@ curve and the fit's parameters, flags and correlations. See [Parameter fit in St
 Choose **Library → 2D physics** to run a 2D problem on its own page. The page is a shell over problem types; each
 type is an adapter that gives its values, fields and boundary rows, and the page draws them the same way. This
 release has seven adapters through `/api/physics2d/run`: steady flow, the two document types of [2D
-flow](flow2d.md), `flow.stokes2d` and `flow.navier_stokes2d` (planar or axisymmetric); conjugate heat,
+flow](flow2d.md), `flow.stokes2d` and `flow.navier_stokes2d` (planar or axisymmetric); flow in time,
+`flow.transient_navier_stokes2d` ([below](#flow-in-time-on-the-2d-page)); conjugate heat,
 `thermal.conjugate2d` ([below](#conjugate-heat-on-the-2d-page)); porous media, `flow.darcy2d`,
 `flow.darcy_transient2d` and `mechanics.poroelasticity2d` ([below](#porous-media-on-the-2d-page));
-semiconductors, `semiconductor.steady2d` ([below](#semiconductors-on-the-2d-page)); [topology optimization and periodic
+semiconductors, `semiconductor.steady2d` ([below](#semiconductors-on-the-2d-page)); electrochemistry,
+`electrochemistry.secondary2d` and `electrochemistry.tertiary2d` ([below](#electrochemistry-on-the-2d-page)); 2D
+contact, `mechanics.contact2d` ([below](#contact-on-the-2d-page)); [topology optimization and periodic
 cells](#2d-physics-topology-optimization-and-periodic-cells), an adapter each;
 and [electrostatic actuation](#2d-physics-electrostatic-actuation). This section describes the page with the flow adapter. It opens with the channel past a post.
 
@@ -2833,7 +2868,9 @@ and [electrostatic actuation](#2d-physics-electrostatic-actuation). This section
   opened before it ends, its result (or its refusal) is not kept, and the status line says "A run of an earlier
   document finished; its result was not kept"; a late check answer of an earlier document is dropped the same way.
   Opening the other document also cancels that run and says so, so **Run** runs the new document as soon as the
-  server has ended it. A run that ended with warnings is announced as such. A run of a document
+  server has ended it, and clears what belonged to the old one: its status text (a failure's words) and its time or
+  sweep index (the index stays when the same text is opened again, as when its session is saved and opened). A run
+  that ended with warnings is announced as such. A run of a document
   edited since it started keeps its result (labelled out of date), but its refusal marks no row of the edited
   document and does not hold back the next Run: the status line gives the refusal as the earlier text's. The
   run meshes and solves in a child process: **Cancel** ends it, and no
@@ -2858,6 +2895,22 @@ and [electrostatic actuation](#2d-physics-electrostatic-actuation). This section
   counts; for the pressure the largest of μ U / L, |f| L and |t|) is round-off, as u_y and p are in Couette flow: it
   is drawn in one colour, its colour bar reads 0 and a note gives the round-off's size. After any edit, the results
   are labelled "Run n does not match the model" until a run of the edited document.
+- **Over time.** A run in time draws its histories against time under the map, each with its own title and unit
+  (a type may give several: flow rates, forces, a residual on a log axis), and marks the shown instant. **History**
+  draws them from all instants (the default) or from the shown instant on; a new run or document returns to all.
+  A history may give its own x at each kept instant and a title for its x (a load–displacement curve: the
+  displacement at each step); its marker and its range then sit at that x, and its axis is named by it.
+- **Fixed colour range.** A type may give a field its own colour range (a liquid fraction: 0 to 1). The map then
+  spans that range at every instant, whatever the values shown, and the note under the map says it is fixed.
+- **Progress.** A type whose solve reports its steps (a run in time with adaptive steps) shows, beside **Cancel**
+  while it runs, the time reached of the end time, the steps accepted and rejected and the seconds so far, as
+  *t = 40 s of 120 s · 233 steps accepted (2 rejected) · 12 s*. The run's process sends it at most four times a
+  second; a run left behind by opening another document shows none.
+- **Isolines.** A type may name a field, a value and a title (a melt front: the liquid fraction at 0.5). The page
+  computes the line where the field equals the value from the field at the shown instant, linear on each triangle
+  (a vertex at or above the value is above it), draws it white under black over the map and names it under the map
+  with a checkbox that hides it. When the field is above or below the value everywhere, no line is drawn and the
+  note says which.
 - **Sessions.** **Save session** writes `{format: "openphysics-studio-session", version: 1, application:
   "physics2d", document, runs}` with up to four runs, and **Open session** reads it back. These sessions are not
   part of a project file in this release.
@@ -2892,6 +2945,94 @@ Checks:
   the shown numbers; the setters' units against the reader; sessions; an adapter of the test's own through the shell.
 - `studio_physics2d.cjs`: words, out-of-date labels, the test's adapter through the page shell, setters, sessions.
 - `tools/studio_browser/physics2d_browser.mjs`: a local browser check.
+
+### Cut line on the 2D pages
+
+Every 2D page has the same **Cut line** (`workspace-physics2d-cutline.mjs`). Type its two end points (m, the record's
+coordinate names) and press **Draw**, or choose *cut line (two clicks)* under *A click* and click the map twice. The line
+is drawn on the map, and below it the page shows how many samples it holds, a chart of the field shown along it and
+**Download CSV**.
+- **Values by the field's own order.** Each field is read with its own shape functions: P0 is one value per triangle
+  (a heat flux, a Darcy flux, a stress), P1 is linear in each triangle, and P2 is the six-node quadratic (λᵢ(2λᵢ − 1) at
+  the vertices, 4λᵢλⱼ at the edge midpoints). For a flow's P2 velocity this is not the map's drawing, which is linear on
+  four sub-triangles. The page names the shown field's order, and the CSV header names every field's.
+- **The acoustic pressure as one complex field.** An acoustic record keeps |p|, the phase and the SPL; the record
+  names them as one complex pressure (`complex`). The cut line rebuilds p = |p| e^(i phase) at the P2 nodes,
+  interpolates it, and takes |p|, the phase and the SPL from that. A phase that passes ±180 degrees inside a triangle
+  is therefore not averaged. The map and the probe still read the phase as stored (a limit, listed for a later piece).
+- **A P2 solution kept at its vertices says so.** Some records keep a P2 solution at its vertices only: the
+  conjugate temperature at `element_order` 2, the Darcy pore pressure at `element_order` 2, and the poroelastic
+  displacement. The cut line reads such a field linearly, and the chart, the order line and the CSV header say
+  *vertex values; the solution is P2*. Between vertices it can differ from the solution (up to 0.64 K of a 4.6 K rise
+  at the chip's upstream top corner, in a user's check). Keeping the edge midpoints is a later piece.
+- **Samples.** A sample is taken where the line enters and leaves each triangle, plus 8 evenly spaced points inside it
+  when a field is P2.
+- **Outside the body there is a gap, never a zero.** Where the line runs outside the mesh (a hole, a post, past the
+  domain), it has no samples. The chart breaks there and shades the stretch; the CSV has no rows there and lists the
+  stretches in its header. A field with no value in a masked triangle has an empty cell.
+- **Regions.** The record now names each triangle's region (`mesh.regions`, `mesh.region_names`) when the kind does. A
+  point where the line crosses from one region to another gives one row per side, the side it leaves first, each named
+  by its region. A P0 field steps there; a continuous field has the same value on both sides. A record whose kind names
+  no regions (contact's two bodies) takes the mesh's connected parts, *part 1*, *part 2*. A P0 field also steps at
+  every triangle edge; both values are kept at that point.
+- **CSV.** A header line names the end points, the instant shown (for a record in time), every field's order and the
+  stretches outside the body. Then come the columns s, x, y (m), the region, and every field as "title (unit)",
+  including the vector's own components in its own order. Numbers are written as ECMAScript writes them, the
+  shortest text that reads back to the same double.
+
+Checks: `tests/simcase/test_studio_physics2d_cutline.py` compares every sample on flow (P2 velocity), conjugate heat
+(P0 heat flux), porous seepage (P0 Darcy flux) and the first example of every adapter with the test's own evaluation
+of the record's arrays, within 1e-12 of each field's size. It also checks the gap at the flow's post, the chip's top
+edge (one row per region, the same temperature on both sides and two heat fluxes) and the CSV byte for byte. Three
+faults turned it red: P2 read as linear, a gap read as zero, and an interface read on one side.
+`tools/studio_browser/physics2d_cutline_browser.mjs` runs the first example of every adapter at 1440 × 900 and
+390 × 844 with a line typed with the keyboard alone, and checks the gap, the crossing and two clicks on the map.
+
+### Flow in time on the 2D page
+
+**Problem types** also offers Navier–Stokes flow in time, `flow.transient_navier_stokes2d` ([transient
+flow](transient_flow.md)), solved through `simcase.transient_flow2d_mesh` and `simcase.solve_transient_flow2d`. **Open
+example** adds the start-up of channel flow driven by a body force, with its own study step in its title (0.025 s,
+100 steps to 2.5 s). Switching between the steady types and this one keeps the conditions; a steady type has no study
+times or initial velocity, and a new transient study starts from 0 s in 20 steps of 0.1 s.
+
+- **Edit.** The tree adds the **Initial velocity** (at rest when none is given) and the **Study times** as a start, a
+  step and a number of steps: always a uniform grid, the engine's rule. Uneven times and a time table on a velocity
+  or traction component are shown and kept as written ("a time table (N points), kept as written"); they are edited in
+  the document.
+- **Run.** The check gives an estimated triangle count and solve time (triangles × steps, fitted to runs on one
+  machine, labelled as an estimate). The engine refuses an uneven grid when it solves, after meshing, in its words.
+  A run whose record would exceed 8 MB is refused after meshing and before the solve at `study.time.values`, with
+  its estimated size; the words say that the document still runs in full, every instant kept, from Python
+  (`simcase.run`) and the command line, within the engine's limits (20,001 instants and 2 GiB of saved fields).
+  The shipped example `published_square_cylinder_shedding` does not run on this page: its 101 instants on 2470
+  triangles would make a record of about 8.99 MB, so the page refuses it in these words; it runs from Python.
+- **Instants.** Only time[1:] has a pressure (`pressure[k]` belongs to `time[k + 1]`); time[0] is the initial
+  velocity. The record keeps |u|, u_x, u_y and p at the vertices, the P2 velocity, the boundary rows and the values at
+  each of these instants up to 101, otherwise at 101 evenly spaced ones, the first and the last included, and says so
+  beside the slider. The **Time** slider starts at the last instant.
+- **Boundaries.** Per name, the outward flow rate per depth and, for each prescribed-velocity name, the engine's wall
+  force per depth (minus the consistent reactions of the velocity on its edges). A corner that two names share counts
+  in both, so names that meet do not add up to their union; the note beside the table names the corners. No force
+  balance is shown: inertia and the momentum flux would have to be added.
+- **Values.** At each instant the step, the Newton residual at its end, the mass-balance residual, the pressure range
+  and the largest speed. **Over time** draws three histories: each name's outward flow rate at every instant, each
+  prescribed-velocity name's wall force (x and y) and the Newton residual at the end of each step, on a log axis;
+  the residual's plot starts closed under its title and stays open once opened.
+- **Streamlines** at an instant follow that instant's velocity: they are instantaneous streamlines, not path lines,
+  and the controls say so (*places a seed of instantaneous streamlines*, **Clear instantaneous streamlines**).
+
+Registered, not met (2026-12-23): the record fixture's float64 numbers within 1e-9 of each value's own size under
+every kernel. The two normalized residuals (the Newton residual, about 1e-12, and the mass-balance residual, about
+1e-16) are round-off, and under Haswell, Sandybridge, Nehalem and Prescott they differ from the fixture's (SkylakeX)
+by 1.0 to 3.25 times their own size; every other number agrees within 2.4e-14, the float32 maps within 5.6e-15.
+Measured against their normalization (1), post hoc, the residuals agree within 1.9e-12.
+
+Checks: `tests/simcase/test_studio_physics2d_transient_flow.py` (the route against `simcase.run`, the record against
+the result at every kept instant, the kept instants, uniform flow from a table, the start-up example against the
+series within 6e-3 of u_max, the refusals, the record bound, Cancel, the record fixture) and
+`studio_physics2d_transient_flow.cjs` (the setters, tables kept, words, the slider's instants);
+`tools/studio_browser/physics2d_transient_flow_browser.mjs` (a local browser check).
 
 ### Conjugate heat on the 2D page
 
@@ -2951,7 +3092,10 @@ page's numbers are `simcase.run`'s bit for bit; the record keeps the SHA-256 of 
 **In time** (`flow.darcy_transient2d`; **Problem types → Darcy flow in time (storage)** opens the shipped drained
 layer, whose top pressure falls by a time table). The tree adds the storage coefficient, the initial pore pressure,
 the time integration (BDF2 or backward Euler) and the study times (even times from 0 to an end time in a number of
-steps; uneven times are edited in the document). A **Time** slider, at the last instant first, shows the fields, the
+steps; uneven times are edited in the document). The even times are written as doubles, which BDF2 takes (their
+steps spread by at most 1e-12 of a step) up to a few thousand steps. Beyond that, under BDF2, **Apply** refuses the
+number of steps and says to take fewer, or Backward Euler. Before, the times were rounded to 15 digits, and 440 or 700
+steps to 40 s were refused as not uniform. A **Time** slider, at the last instant first, shows the fields, the
 arrows, the boundary rows and the values at an instant (the keyboard's arrows, Home and End move it); **Over time**
 draws each named boundary's outward flow rate against time and marks the shown instant. The record keeps the fields
 of at most 101 instants, with the boundary rows and the values the slider shows (all of them when there are no
@@ -2973,6 +3117,106 @@ at the instant; **Over time** draws the largest displacement; the values add the
 
 Checks: `tests/simcase/test_studio_physics2d_porous.py` and `tools/studio_browser/physics2d_porous_browser.mjs` (the
 sheet pile, the drained layer and Terzaghi's column at 1440 and 390 pixels wide).
+
+### Electrochemistry on the 2D page
+
+**Problem types → Electrochemistry (secondary)** and **(tertiary)** run [the two electrochemistry
+types](electrochemistry2d.md) on the kind's own mesh and solve (`simcase.electrochemistry2d_mesh` and
+`simcase.solve_electrochemistry2d`). **Open example** adds the secondary cell, the binary layer and the porous
+electrode in time.
+
+- **Edit.** Each tree row lists its values:
+  - the temperature;
+  - each electrode's kinetics, exchange current density, potential, transfer coefficients, equilibrium potential and, tertiary, its electrons;
+  - each prescribed potential, inward current density or collector potential;
+  - each bulk boundary's concentrations and potential, species fluxes and prescribed concentrations;
+  - each porous electrode's and porous medium's numbers;
+  - each species' charge number and diffusion coefficient;
+  - the initial concentrations; and, in time, even study times; and the element size.
+
+  A value is written as typed (a number and a unit) and the reader decides: each field names the quantity the kind reads at its path, its label lists that quantity's menu from `GET /api/quantities` (the page keeps no unit list of its own), and the check route answers every edit, a refusal shown at its row. The page itself refuses only a value that is not a number and a unit, so it takes everything the reader takes (a transfer coefficient of 1.5, a porosity of 1, a bulk without a potential, 25 degC, A/m² with a superscript) and offers only the reader's units. The stoichiometry, the orders and the reference concentrations are shown read-only; the transport is changed by opening the other example.
+- **Colour by:**
+  - the electrolyte potential φ (V);
+  - with porous electrodes, the electrode potential φ₁ (V). The engine gives it only inside the porous electrodes, so elsewhere it is drawn grey, with "outside the porous electrodes: no solid phase" under the map, and the probe there reads "no value". The grey is by triangle, from the triangle's region: a separator one element thick between two electrodes has no solid phase even though all its nodes lie on the electrodes. A record from before this keeps its mask by node and reads as before;
+  - tertiary: each species' concentration (mol/m³).
+
+  The engine gives no current density, so there are no arrows. In a run in time the first state holds the solver's
+  start for the potentials (0 V), not a solution: φ and φ₁ are drawn grey at t = 0, with "at t = 0 the potential is the
+  solver's start, not a solution", the probe reads "no value", and their colour range over all instants leaves that
+  state out. The concentrations at t = 0 are the initial ones and are drawn. (The record's field lists the instants it
+  has no value at, `no_value_at`; a record without it reads as before.)
+- **Boundaries.** One row per boundary that a key names, every number from the run's summary:
+  - its condition;
+  - the inward current per depth. The column's title says "+ into the electrolyte": an electrode's anodic current is positive;
+  - its total over the depth, when the document gives one;
+  - the largest overpotential |η| of a kinetic electrode;
+  - tertiary, each species' inward rate per depth.
+
+  The other boundaries are insulated (`I-DEFAULT-BOUNDARY`, listed with the other notes and warnings).
+- **Balance.** "inward currents sum to S A/m; relative charge balance R", the relative balance from the summary.
+- **In time.** The slider steps through the run's states. State 0 is the initial state: its rows read — and its values "initial state: nothing solved yet". The history draws each boundary's inward current against time.
+- **A solve that does not converge** is refused with `E-SOLVE-STOPPED` at the physics entry, in the engine's words.
+- **Limits.** The page asks before a run estimated over 30 s ("This run takes about N s … Run it?", with **Run** and **Not now**; Escape is Not now). It refuses, after meshing and before the solve:
+  - more than 100,000 triangles (the secondary cell at 176,048 triangles took 11.8 s on one thread);
+  - a record over 8 MB.
+
+  Each refusal gives the estimate, what to change, and that the document still runs in full from Python and the command line.
+
+Checks: `tests/simcase/test_studio_physics2d_electrochem.py`, `tests/simcase/test_electrochemistry2d_exports.py` and
+`tools/studio_browser/physics2d_electrochem_browser.mjs` (the secondary cell, the porous transient, the confirmation
+and a late answer at 1440 and 390 pixels wide).
+
+### Contact on the 2D page
+
+**Problem types → Contact (2D)** runs [the 2D contact kind](mechanics_contact2d.md) on its own mesh and solve
+(`simcase.contact2d_mesh` and `simcase.solve_contact2d_meshed`), on all four routes: frictionless or with Coulomb
+friction, small or large sliding. **Open example** adds the cylinder pressed on a block and the cylinder pressed and
+slid with friction.
+
+- **Edit.** Each tree row lists its values: each material's Young's modulus and Poisson's ratio; the sliding, the
+  friction coefficient of every pair and the multipliers (with friction); each pair's own friction coefficient and its
+  rigid surface's numbers (a cylinder's centre, radius and displacement, a line's point, normal and displacement);
+  the load path's load factors (a comma-separated list) and each rigid surface's translation (rows of x, y); each
+  prescribed displacement and traction; and the element size. Each field lists the units of the quantity the kind's
+  reader reads there (its menu, from `/api/quantities`); the page checks only that a value is a number and a unit
+  and writes it as typed, and the reader's refusal of a unit, a sign or a range is shown at the row. The load path's
+  columns keep one length. A field left as it is keeps the document's
+  own value (its spelling, a bare list of load factors, a quantity with an accepted warning), so Apply without an
+  edit changes nothing; an edit of a quantity with an accepted warning keeps the acceptance. Geometry, contact surfaces and the shape of a
+  rigid surface are edited in the document.
+- **The deformed shape.** The outline is drawn at x + s·u over the undeformed outline, which stays thin. The scale s
+  starts so that the largest |u| over the run is 5% of the domain's size; **Deformation scale** edits it, and the map
+  writes "deformed ×s". The probe reads the undeformed position and u there. A displacement is not a velocity: there
+  are no arrows or streamlines.
+- **Colour by:** |u|, u_x and u_y (m) at each step; σ_vM, σxx, σyy and σxy (Pa) at the last step only. At another
+  step the map draws nothing for those and says "σ_vM is given at the last step only"; their colour range is the last
+  step's.
+- **Along each pair.** A graph of the contact pressure (and, with friction, the tangential traction, dashed) against
+  the arc length along the slave surface from its first node, with the gap on its own axis, at the shown step. The
+  nodes run along the surface (the kind lists them by node number); a surface that is not one chain gives one curve
+  per chain, never joined across a gap. Its largest pressure is the pair's row's. Each slave node is marked on the
+  map and the graph by a shape: open, a hollow circle; in contact without friction, a filled circle; stick, a filled
+  square; slip, a filled triangle; unpaired, a cross. A line under the graph counts each at the shown step.
+- **Boundaries.** One row per contact pair at the shown step, from the run's summary: its force per depth (x, y; the
+  force on the slave body), contact width, largest pressure, active nodes, with friction its stick and slip nodes,
+  and its unpaired slave nodes. One row per prescribed boundary gives the sum of the kind's nodal reaction forces on
+  its nodes. Forces are per metre of depth, N/m, said once in the column titles and in the note under the table.
+  `W-CONTACT-LARGE-SLIDING` marks its pair's row and says to use sliding: large.
+- **Balance.** "applied (x, y) N/m, reaction (x, y) N/m, imbalance (x, y) N/m", the summary's (the last step's).
+- **Along the load path.** The slider reads "step k of K: load factor f; top moved (x, y) mm"; the rows, values,
+  fields, profiles and marks are the step's. A frictionless small-sliding run is one solve and has no slider. Up to
+  101 steps keep their fields; a longer path keeps 101, evenly spaced, and says so (the kind takes at most 200).
+- **A load path that does not settle** is refused with `E-DOMAIN` at the contact. The page names the step and the
+  last one that settled, taken from the refusal's words (when they name no step, it says so), and one next step: more
+  load steps before that step, or, with small sliding, large sliding. No partial result is kept.
+- **Limits.** The page asks before a run estimated over 30 s (the shipped sliding example). It refuses, after meshing
+  and before the solve, more than 200,000 nodes × steps (at `physics.<n>.load_path`), 50,000 triangles and a record
+  over 8 MB, each with the estimate, what to change, and that the document still runs in full from Python and the
+  command line.
+
+Checks: `tests/simcase/test_studio_physics2d_contact.py`, `tests/simcase/test_mechanics_contact2d_exports.py`,
+`tests/simcase/studio_physics2d_contact_late.cjs` and the shell's `tests/simcase/studio_physics2d_path.cjs`,
+`studio_physics2d_deformation.cjs`, `studio_physics2d_contact_profile.cjs` and `studio_physics2d_last_step.cjs`.
 
 ### Semiconductors on the 2D page
 
@@ -3006,6 +3250,10 @@ own tensor grid, with the same grid and sweep as `simcase.run` (`simcase.semicon
   The engine has no carriers in an insulator. The insulator nodes are therefore drawn grey on every field but ψ,
   with "insulator: no carriers" under the map; the probe there reads "no value", and the range leaves them out.
   The kind gives no current density, so there are no arrows.
+
+  The quasi-Fermi potentials are measured against the thermal voltage kT/q and R against n_i / (τn + τp) of the
+  semiconductor: where no current flows (the MOS capacitor at every gate voltage) they are zero up to round-off, and
+  the page draws them in one colour with "zero to round-off" under the map.
 - **Contacts.** One row per contact at the shown point, every number from the run's summary:
   - type and boundary;
   - voltage;
@@ -3043,6 +3291,67 @@ own tensor grid, with the same grid and sweep as `simcase.run` (`simcase.semicon
 Checks: `tests/simcase/test_studio_physics2d_semiconductor.py`, `tests/simcase/test_semiconductor2d_exports.py` and
 `tools/studio_browser/physics2d_semiconductor_browser.mjs` (the pn diode, the MOS capacitor and the refusals at 1440
 and 390 pixels wide).
+
+### Acoustics with boundary-layer losses on the 2D page
+
+**Problem types → Acoustics (boundary-layer losses)** runs [`acoustics.thermoviscous2d`](acoustics_thermoviscous2d.md)
+documents with `"wall_model": "boundary_layer"`, with or without [porous absorbers](acoustics_porous_regions.md), on the
+same mesh and solve as `simcase.run` (`simcase.thermoviscous2d_mesh` and `simcase.solve_thermoviscous2d`). A document
+with the resolved model (the kind's default) opens read-only: the check refuses it at the type row, and it runs from
+Python and the command line. **Open example** adds the lined duct (its transmission loss), the Helmholtz resonator and a
+foam layer on a rigid wall (its absorption coefficient).
+
+- **Edit.** The tree lists the gas's values, the ambient temperature, the frequencies (a comma-separated list in one
+  unit), one row per boundary that a condition names (its condition, prescribed pressure, outward normal velocity or
+  specific impedance, and its value), a row that puts a condition on another boundary, the slip walls, the
+  transmission ends, the absorption boundary, each porous region (its model, its gas and its material's parameters for
+  that model) and the element size. Each field's label lists the reader's units, and the check route answers each
+  edit at its row; a field left as it is keeps the document's own text, so Apply without an edit changes nothing. A
+  warning acknowledged in the document (`accept` on a porous region or on `absorption`) is listed with its reason.
+  [Perforated plates](acoustics_perforated_plates.md) are shown, not edited: one read-only row per plate lists its
+  values, the run uses them as written and Apply keeps them. Acoustic screens, bonded sheets and the porous frame's
+  mounting are shown the same way, each on a read-only row.
+- **The frequencies.** The slider steps through them ("f = 500 Hz (frequency 2 of 4)"); the colour range is over all
+  frequencies by default, or at this one. When the fields of every frequency do not fit in the record, they are kept at
+  evenly spaced frequencies ("fields kept at n of m frequencies"); the slider still steps through every frequency, and
+  at one without fields the map is empty with "the fields of this frequency were not kept", while its values, boundary
+  rows, balance and graph point are shown. (The record lists the frequencies that hold fields in `steps.fields_at`; a
+  record without it holds fields at every instant, as before.)
+- **Colour by:** |p| (Pa), the phase of p (degrees; grey and "no value" where |p| is below 1e-6 of that frequency's
+  largest) and the sound pressure level (dB re 20 µPa rms, 20 log10(|p| / (√2 · 20 µPa))). The fields are the kind's
+  quadratic (P2) pressure: each triangle is drawn on its four sub-triangles, exact at the vertices and edge midpoints,
+  and the probe reads the same sub-triangle, as the note under the map says. The kind gives no velocity field, so
+  there are no arrows.
+- **Boundaries.** One row per boundary a condition names: the condition, and the mean pressure, the mean outward
+  normal velocity (+ out of the gas) and the specific impedance, each as its real and imaginary part (time dependence
+  exp(−iωt)), from the run's summary.
+- **Values.** The acoustic input power, the viscous, thermal and porous dissipations and the power absorbed at the
+  impedances (W per metre of depth in 2d, W over the revolution in axisymmetric), both boundary-layer thicknesses, the
+  pressure transfer ratio, power transmission coefficient and transmission loss, with `W-TRANSMISSION-END` beside the
+  loss when the end is not anechoic, the sound absorption coefficient ("not defined here" when the kind gives none)
+  with the cut-on frequency of its boundary, each porous region's effective density and bulk modulus, and each
+  perforated plate's dissipation, transfer impedance and largest hole velocity with the limit of the linear model,
+  each acoustic screen's dissipation and transfer impedance, and the porous frame's share of the porous dissipation
+  (bonded sheets on a porous frame).
+- **Balance.** input = viscous + thermal + absorbed (+ porous) (+ perforated plates) (+ screens) and its relative
+  closure; the frame's share is inside the porous term and is not added again: "balances" at or below 1e-9
+  (30 times the worst closure measured on the examples, a display bound), a `W-POWER-BALANCE` warning above.
+- **Over frequency.** One small graph per row: the transmission loss, the absorption coefficient (a gap where it is not
+  defined) and the porous dissipation, against frequency (a log axis past one decade), the shown frequency marked.
+- **Warnings** are listed at the rows their paths name: `W-POROUS-RANGE` and `W-POROUS-MESH` at the porous region and
+  the element size, `W-ABSORPTION-PLANE-WAVE` at the absorption row, `W-TRANSMISSION-END` at the transmission row,
+  `W-BOUNDARY-LAYER-RANGE` at the type row, `W-CELSIUS-AS-KELVIN` at the temperature, and the default boundaries as
+  notes. A second driven boundary while the absorption coefficient is asked for is the kind's refusal at the absorption
+  row, not a number.
+- **Bounds.** Each is refused after meshing and before the solve, with the estimate, what to change, and that the
+  document still runs in full from Python and the command line: the kind's 300,000 unknowns; 2,000,000 unknowns ×
+  frequencies (measured on one thread: the resonator at 0.1 mm, about 158,000 unknowns at 12 frequencies, 101.7 s); a
+  record that would not hold even one frequency's fields in 8 MB, which binds first near 150,000 unknowns (the
+  resonator at 0.1 mm is refused by it, an estimated 8.9 MB). A run estimated over 30 s asks first.
+
+Checks: `tests/simcase/test_studio_physics2d_acoustics.py`, `tests/simcase/test_acoustics_thermoviscous2d_exports.py`,
+the shell's node tests and `tools/studio_browser/physics2d_acoustics_browser.mjs` (the lined duct, the absorption graph,
+a second drive refused at its row and a late answer, at 1440 and 390 pixels wide).
 
 ### 2D physics: topology optimization and periodic cells
 
