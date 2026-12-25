@@ -567,7 +567,7 @@ class CircuitSystem:
                 self.drive[k, self.at[e.name]] = 1.0
             else:
                 self.drive[k] = self.incidence[e.name]
-        self.steps = {}
+        self.steps, self.held = {}, np.zeros((self.size, self.size))
         self.diodes = [e for e in self.elements if isinstance(e, Diode)]
         self.switches = [e for e in self.elements if isinstance(e, Switch)]
         # a diode is its blocking resistance beside an ideal diode in series with a threshold and a resistance
@@ -584,7 +584,7 @@ class CircuitSystem:
         return self.steps[key]
 
     def _matrix(self, c, rate):
-        s = np.zeros((self.size, self.size))
+        s = self.held.copy()
         for e in self.elements:
             d = self.incidence[e.name]
             if isinstance(e, Resistor):
