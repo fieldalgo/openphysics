@@ -1,0 +1,32 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/galerkin/test_richards3d_near_saturation.py": 1.6
+  }
+ },
+ "slow_tests": {
+  "tests": {
+   "tests/galerkin/test_richards3d_near_saturation.py::test_n2_rounding_size_changes[clay]": 3.5,
+   "tests/galerkin/test_richards3d_near_saturation.py::test_n2_rounding_size_changes[clayloam]": 4.0,
+   "tests/galerkin/test_richards3d_near_saturation.py::test_n2_rounding_size_changes[siltloam]": 5.7,
+   "tests/galerkin/test_richards3d_near_saturation.py::test_n3_no_body_lost_and_the_same_heads": 48.6,
+   "tests/galerkin/test_richards3d_near_saturation.py::test_n4_transients_unchanged_bit_for_bit": 177.8,
+   "tests/galerkin/test_richards3d_near_saturation.py::test_n5_the_2d_cases_still_solve[clay-4-20-10]": 0.4,
+   "tests/galerkin/test_richards3d_near_saturation.py::test_n5_the_2d_cases_still_solve[clay-6-40-5]": 0.6,
+   "tests/galerkin/test_richards3d_near_saturation.py::test_n5_the_2d_cases_still_solve[clayloam-4-30-6]": 0.5,
+   "tests/galerkin/test_richards3d_near_saturation.py::test_n5_the_2d_cases_still_solve[clayloam-4-30-8]": 0.5
+  },
+  "other_tests_seconds": {
+   "tests/galerkin/test_richards3d_near_saturation.py": 0.0
+  },
+  "listed_below_the_limit": {
+   "tests/galerkin/test_richards3d_near_saturation.py::test_n2_rounding_size_changes[clay]": "registered as slow in the near-saturation registration of the 3D engine (N2 and N5 run outside the default suite)",
+   "tests/galerkin/test_richards3d_near_saturation.py::test_n2_rounding_size_changes[clayloam]": "registered as slow in the near-saturation registration of the 3D engine (N2 and N5 run outside the default suite)",
+   "tests/galerkin/test_richards3d_near_saturation.py::test_n2_rounding_size_changes[siltloam]": "registered as slow in the near-saturation registration of the 3D engine (N2 and N5 run outside the default suite)",
+   "tests/galerkin/test_richards3d_near_saturation.py::test_n5_the_2d_cases_still_solve[clay-4-20-10]": "registered as slow in the near-saturation registration of the 3D engine (N2 and N5 run outside the default suite)",
+   "tests/galerkin/test_richards3d_near_saturation.py::test_n5_the_2d_cases_still_solve[clay-6-40-5]": "registered as slow in the near-saturation registration of the 3D engine (N2 and N5 run outside the default suite)",
+   "tests/galerkin/test_richards3d_near_saturation.py::test_n5_the_2d_cases_still_solve[clayloam-4-30-6]": "registered as slow in the near-saturation registration of the 3D engine (N2 and N5 run outside the default suite)",
+   "tests/galerkin/test_richards3d_near_saturation.py::test_n5_the_2d_cases_still_solve[clayloam-4-30-8]": "registered as slow in the near-saturation registration of the 3D engine (N2 and N5 run outside the default suite)"
+  }
+ }
+}
