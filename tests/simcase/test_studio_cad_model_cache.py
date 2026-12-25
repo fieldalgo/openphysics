@@ -266,6 +266,31 @@ def test_a_sampling_out_of_time_says_that_its_model_is_kept(worker, tmp_path):
     assert models(tmp_path) == before
 
 
+def test_a_request_stopped_while_it_samples_leaves_its_model(worker, tmp_path, monkeypatch):
+    """The model of a request for meshing is kept before the sampling, so that one which the server stops there is not all
+    lost: asked again, the request starts from the model. The refusal says so."""
+    monkeypatch.setenv("OPENPHYSICS_CAD_WORKER", worker)
+    monkeypatch.setenv("OPENPHYSICS_CAD_CACHE", str(tmp_path))
+    doc = CASES["a shaft through a plate"]()
+    monkeypatch.setattr(cad_replay, "plc_time_limit", lambda doc: 3)
+    # some 25 s of sampling
+    stopped = cad_replay.replay(doc, for_mesh=True, h_mm=0.05)
+    assert stopped["code"] == "CAD_WORKER" and stopped["params"] == {"reason": "timeout", "during": "sampling", "model_kept": True}
+    before = models(tmp_path)
+    assert len(before) == 1 and not list(tmp_path.glob("*.plc.json"))
+    assert run(worker, doc, cache=tmp_path) == run(worker, doc)
+    assert models(tmp_path) == before
+    # the model was there before this request, which adds nothing that the server knows of
+    assert cad_replay.replay(doc, for_mesh=True, h_mm=0.05)["params"] == {"reason": "timeout"}
+    assert ask(worker, doc, "--h-mm=2", cache=tmp_path) == ask(worker, doc, "--h-mm=2")
+
+
+def test_a_model_past_the_budget_is_not_kept_before_the_sampling(worker, tmp_path):
+    doc = CASES["a shaft through a plate"]()
+    assert ask(worker, doc, "--h-mm=2", cache=tmp_path, budget=1e-9) == ask(worker, doc, "--h-mm=2")
+    assert not models(tmp_path)
+
+
 def test_the_sizes_and_the_conditions_of_the_faces_are_the_requests_own(worker, tmp_path):
     sized = lambda *sizes: F.document(*F.shaft(), sizes=sizes)                                      # noqa: E731
     bar, end = "body67/extrude66/sketch60/side/crim", "body3/extrude2/sketch1/end"
