@@ -1042,7 +1042,7 @@ def balanced(problem, c, iterations, rel, stage, judged, limit):
         if (rel2 <= getattr(problem, "newton_tolerance", NEWTON_TOLERANCE) and judged2.least <= STEADY_UNBALANCED
                 and open_share(further, J, judged2.balance) < now):
             return further, iterations + 1, rel2, again, judged2
-    except RuntimeError:                                            # the state at hand has converged
+    except (ValueError, RuntimeError, MemoryError):                 # the state at hand has converged
         pass
     return c, iterations + 1, rel, stage, judged
 
