@@ -1,0 +1,24 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/galerkin/test_fsi3d_transient_energy.py": 180.1
+  }
+ },
+ "slow_tests": {
+  "tests": {
+   "tests/galerkin/test_fsi3d_plate.py::test_b_inflow_corrected_peak_agrees": 236.5,
+   "tests/galerkin/test_fsi3d_plate.py::test_b_inflow_printed_peak_does_not": 274.5,
+   "tests/galerkin/test_fsi3d_plate.py::test_r_stiff_plates_respond_linearly": 555.5,
+   "tests/galerkin/test_fsi3d_transient_energy.py::test_the_untied_plug_column_at_dt_0002_warns": 101.3,
+   "tests/galerkin/test_fsi3d_transient_energy.py::test_the_tied_plug_column_at_dt_0002_does_not_warn": 78.8
+  }
+ },
+ "split_files": {
+  "files": {
+   "tests/galerkin/test_fsi3d_plate.py": {
+    "split": false,
+    "why": "its tests read two module fixtures: l1 (the coupled L1 solve, read by the drag and the six F and T checks) and rigid (two stiff coupled solves and the rigid flow, read by both R checks); a part of its own would repeat them (1068 s in all on one thread)"
+   }
+  }
+ }
+}
