@@ -1911,6 +1911,7 @@ EXPLICIT_CONTACT_MENUS = {"contact_energy": ("mJ", "J", "kJ"), "frictional_dissi
 EXPLICIT_DOCUMENT_MENUS = {"maximum_element_steps": ("1",)}
 #: simcase's mechanics.phase_field_fracture3d documents: the largest saved fields of a run (document)
 FRACTURE3D_DOCUMENT_MENUS = {"maximum_saved_bytes": ("1",)}
+FRACTURE3D_DOCUMENT_OUTPUT_ONLY = {"damage_history": "1", "displacement_history": "m"}
 #: the contact step cap of explicit dynamics: its limit (api) and the omega_c dt of the step used (result)
 EXPLICIT_CONTACT_CAP_MENUS = {"contact_step_limit": ("1",), "contact_step_product": ("1",)}
 #: the registry additions of explicit-dynamics J2 plasticity: the flow stress of a hardening table, the Voce
@@ -2272,7 +2273,7 @@ def test_r11_every_menu_equals_the_design_table():
               EHL_DOCUMENT_OUTPUT_ONLY, PHASE_CHANGE3D_DOCUMENT_MENUS, PHASE_CHANGE3D_DOCUMENT_OUTPUT_ONLY,
               SAMPLE_OUTPUT_ONLY,
               FRAME_PLASTIC_MENUS, FRAME_PLASTIC_OUTPUT_ONLY,
-              FRACTURE3D_DOCUMENT_MENUS)
+              FRACTURE3D_DOCUMENT_MENUS, FRACTURE3D_DOCUMENT_OUTPUT_ONLY)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -2365,7 +2366,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **EXPLICIT_CONTACT_IMPULSE_OUTPUT_ONLY,
                        **ROTATING_MODES_OUTPUT_ONLY, **CYCLIC_MODES_OUTPUT_ONLY,
                        **SMALL_SIGNAL_OUTPUT_ONLY, **SOLUTE_OUTPUT_ONLY, **PHASE_CHANGE3D_DOCUMENT_OUTPUT_ONLY,
-                       **FRAME_PLASTIC_OUTPUT_ONLY}.items():
+                       **FRAME_PLASTIC_OUTPUT_ONLY, **FRACTURE3D_DOCUMENT_OUTPUT_ONLY}.items():
         assert units.menu(base) == (unit,), (base, units.menu(base), unit)
         assert units.quantity(base).places == ("result",) or base in OUTPUT_AND_API, base
 
@@ -3333,7 +3334,10 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # simcase's mechanics.phase_field_fracture3d documents add maximum_saved_bytes (document;
     # FRACTURE3D_DOCUMENT_MENUS): 967 and 1273 until then.
     assert units.quantity("maximum_saved_bytes").places == ("document",)
-    assert len(units._ENTRIES) == 968 and len(names) == 1274
+    # The histories that kind saves add damage_history and displacement_history (results): 968 and 1274 until then.
+    for name in ("damage_history", "displacement_history"):
+        assert units.quantity(name).places == ("result",), name
+    assert len(units._ENTRIES) == 970 and len(names) == 1276
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
