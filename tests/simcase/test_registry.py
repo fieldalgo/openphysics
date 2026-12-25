@@ -98,6 +98,8 @@ BUILTIN = {
     "cyclic_wheel3d": {"mechanics.cyclic_modes3d"},
     "cyclic_wheel_static3d": {"mechanics.cyclic_elasticity3d"},
     "shell_large_displacement3d": {"mechanics.shell_large_displacement3d"},
+    "mhd_duct_heat2d": {"thermal.mhd_duct2d"},
+    "thermal.low_mach_buoyant2d": {"thermal.low_mach_buoyant2d"},
 }
 
 
@@ -199,6 +201,7 @@ def test_stage_refusals_keep_their_messages():
                                      "acoustics.thermoviscous2d",
         "thermal.buoyant2d": "{stage} is not a buoyant flow stage; use run(document)",
         "richards2d": "{stage} is not a stage of flow.richards2d; use run(document)",
+        "thermal.low_mach_buoyant2d": "{stage} is not a low-Mach buoyant flow stage; use run(document)",
         "thermal.transient_buoyant2d": "{stage} is not a transient buoyant flow stage; use run(document)",
         "compressible_flow2d": "{stage} is not a compressible flow stage; use run(document) for flow.compressible2d",
         "em.moving_conductor3d": "{stage} is not a stage of em.moving_conductor3d; use run(document)",
@@ -226,7 +229,7 @@ def test_stage_refusals_keep_their_messages():
         "thermal.conjugate3d", "transient_flow", "semiconductor2d", "thermal.conjugate2d", "tracing3d",
         "thermal_phase_change2d", "species_transport2d", "phase_field_fracture2d", "thin_film2d", "homogenization",
         "topology2d", "thermoelectric3d", "moisture3d", "cohesive2d", "em.electrostatic_actuation2d", "cohesive3d",
-        "em.eddy_current2d", "em.induction_heating_axisymmetric", "richards2d", "crack3d", 
+        "em.eddy_current2d", "em.induction_heating_axisymmetric", "richards2d", "crack3d",
         "mechanics.explicit_dynamics3d", "mechanics_contact2d", "fsi2d", "participating_radiation2d",
         "acoustics_thermoviscous2d", "thermal.buoyant2d", "mhd_duct2d", "mhd2d", "mhd3d",
         "thermal.transient_buoyant2d", "em.moving_conductor3d", "thermal.state_space3d", "mechanics.state_space3d",
@@ -234,7 +237,7 @@ def test_stage_refusals_keep_their_messages():
         "compressible_flow2d", "frame_large_displacement3d",
         "em.transient_electroquasistatic2d", "em.electroquasistatic2d", "em.transient_electroquasistatic3d",
         "em.electroquasistatic3d", "thermal_phase_change3d", "cyclic_wheel3d",
-        "cyclic_wheel_static3d", "shell_large_displacement3d"]
+        "cyclic_wheel_static3d", "shell_large_displacement3d", "mhd_duct_heat2d", "thermal.low_mach_buoyant2d"]
 
 
 @pytest.mark.parametrize("types, kind", [
@@ -331,7 +334,8 @@ def test_unknown_type_error_lists_every_registered_type():
     # modes and buckling types, 82 until mechanics.crack3d, 95 until the 3D delamination one
     # modes and buckling types, 82 until mechanics.crack3d, 83 until the 3D delamination one, 96 until the harmonic response under static
     # load
-    assert len(listed) == 118
+    # 118 until thermal.low_mach_buoyant2d
+    assert len(listed) == 119
     with pytest.raises(DocumentError) as error:
         Document.from_dict(data)
     assert [(d.code, d.path) for d in error.value.diagnostics] == [("E-VALUE-FORM", "physics.em1.type")]

@@ -842,7 +842,10 @@ class TransientBuoyantRunResult:
         notes = []
         for text in dict.fromkeys(merged_warnings(self.collected.warnings)):
             code = warning_code(text)
-            notes.append(Diagnostic(code, self.warning_path(code), document_advice(code, text)))
+            text = document_advice(code, text)
+            if code == "W-NON-BOUSSINESQ":
+                text = steady.ideal_gas_advice(text, self.prepared.steady, transient=True)
+            notes.append(Diagnostic(code, self.warning_path(code), text))
         if self.instants and self.instants[-1] > 0:     # the first instant is at rest, whatever the inlet prescribes
             last = self.instant(self.instants[-1])
             notes += flow2d.flow_rate_notes(last.prescribed_flow(), f"{path}.flow")
