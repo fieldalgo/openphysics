@@ -477,10 +477,9 @@ Stage 5a. The [version 7 contract](cad_document_v7.md) fixes how Studio reads an
 
 **The volume check (contract version 16 section 4.10).** Each closed solid's kernel volume is compared with the
 volume of its surface mesh. When they differ by more than the surface's own accuracy allows, the dialog's row and the
-import's notice warn, for example *body3: its volume from the CAD kernel (1,015 mm³) and from its surface (1,000 mm³)
-differ by 1.5 %, more than the surface's own accuracy allows (6 mm³). A face may sit slightly off its edges. The part is
-opened unchanged; results that use the volume, such as mass, weight and heat capacity, may be off by about 1.5 %.* It is
-a warning, not a refusal, and changes nothing. A solid whose volume could not be checked (no volume, no surface mesh,
+import's notice warn, saying how far apart they are and why, and promising nothing: *The volume of body3 may be wrong:
+its surfaces give 1,015 mm³ and its edges 1,000 mm³, 15 mm³ (1.5 %) apart. The file's surfaces may not meet their edges
+exactly. The solid is opened as the file gives it.* It is a warning, not a refusal, and changes nothing. A solid whose volume could not be checked (no volume, no surface mesh,
 or a listing out of time) says *not checked* with the reason; an open solid says nothing more, its own line already
 saying it is open.
 
