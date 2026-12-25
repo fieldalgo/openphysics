@@ -8,7 +8,8 @@
 것보다 훨씬 크게 바뀌는 이상기체의 정상 자연 대류를 풉니다: 50 K 이상 차이 나는 벽 사이의 공기, 수백 켈빈 차이의
 밀봉된 공간 같은 경우입니다. 밀도는 이상기체 rho = P/(R T)를 따르며, 열역학적 압력 P는 닫힌 유체 부분마다 균일하고
 그 부분의 질량으로 정해집니다. 고체 영역은 [`galerkin.buoyant_flow`](buoyant_flow.md)처럼 열을 전도합니다.
-Boussinesq 엔진은 beta · max|T − T_ref|가 0.1을 넘으면 경고(non-Boussinesq)하고, 기체라면 이 모듈을 가리킵니다.
+Boussinesq 엔진은 beta · max|T − T_ref|가 0.1을 넘으면 경고(non-Boussinesq)하고, 기체라면 이 모듈을 가리킵니다. 문서
+종류는 [`thermal.low_mach_buoyant2d`](../simcase/low_mach_buoyant_flow.md)입니다.
 
 깊이 1 m당, 미터 단위의 한 정합 삼각형 메시에서, 닫힌 유체 부분 k마다:
 

@@ -151,6 +151,22 @@ def ehl(value, a, b, cold):
     return tree, "materials.oil.data_sheet.temperature", "materials.oil.data_sheet.density_temperature"
 
 
+LOW_MACH = json.loads((ROOT / "examples/simcase/low_mach_hot_wall_gap.json").read_text(encoding="utf-8"))
+
+
+def low_mach(value, a, b, cold):
+    """thermal.low_mach_buoyant2d, the shipped air gap with Sutherland's law of the validity range ``value``; ``a`` held on the
+    left, ``b`` on the right and at the filling."""
+    tree = copy.deepcopy(LOW_MACH)
+    tree["materials"]["air"]["dynamic_viscosity"] = {
+        "model": "sutherland", "reference_value": "1.68e-5 Pa s", "reference_temperature": "210 K" if cold else "273 K",
+        "sutherland_temperature": "110.5 K", "temperature_range": value}
+    p = tree["physics"]["convection"]
+    p["prescribed_temperature"] = {"left": a, "right": b}
+    p["fill_temperature"] = b
+    return tree, "materials.air.dynamic_viscosity.temperature_range", "physics.convection.prescribed_temperature.left"
+
+
 def plate(entry, n):
     return {"openphysics": "0.3", "name": "plate", "materials": {}, "mesh": {"subdivision_count": [10, 2]},
             "geometry": {"length_unit": "mm", "depth": None, "domain": {"xmin": 0, "xmax": 10, "ymin": 0, "ymax": 2}},
@@ -246,6 +262,7 @@ SLOTS = [
     ("physics.*{joule.temperature2d}.electrical_conductivity.valid.temperature", "joule.temperature2d",
      joule_physics, "range"),
     ("materials.*.data_sheet.temperature", "mechanics.elastohydrodynamic_contact", ehl, "range"),
+    ("materials.*.dynamic_viscosity.temperature_range", "thermal.low_mach_buoyant2d", low_mach, "range"),
     ("physics.*{thermal.transient2d}.prescribed_temperature.*", "thermal.transient2d", transient2d, "prescribed"),
     ("physics.*{thermal.transient_buoyant2d}.prescribed_temperature.*", "thermal.transient_buoyant2d", buoyant,
      "prescribed"),
@@ -283,7 +300,7 @@ STARTS_WARM = [295, 70, 70]
 
 #: the kinds that refuse a document temperature outside a table's axis or valid range: an axis in Celsius written as K
 #: beside a 300 K temperature is refused there (E-OUTSIDE-VALID), and the warning comes beside the refusal
-REFUSE_OUTSIDE = ("thermoelectric.steady3d", "joule.temperature2d")
+REFUSE_OUTSIDE = ("thermoelectric.steady3d", "joule.temperature2d", "thermal.low_mach_buoyant2d")
 
 
 #: an elastohydrodynamic document may also be refused (E-DOMAIN at the contact temperature) when its data sheet's two
@@ -312,10 +329,11 @@ def named(form, numbers):
 
 # ----------------------------------------------------------------------------- the slots of the table
 
-def test_the_table_gives_the_ten_slots_and_their_quantities():
+def test_the_table_gives_the_eleven_slots_and_their_quantities():
     """Every slot of the slot table whose quantity is an absolute temperature and that takes a list (forms TA or SL):
     the nine the registration names and the data sheet's temperatures of mechanics.elastohydrodynamic_contact, which
-    came with that kind (named in the registration's amendment), the prescribed ones of quantity
+    came with that kind (named in the registration's amendment), the range of Sutherland's law of
+    thermal.low_mach_buoyant2d, which came with that one, the prescribed ones of quantity
     prescribed_temperature (the rule's per-element lists), the axes and ranges of quantity temperature."""
     from physmat import units
     from importlib import resources
@@ -328,7 +346,7 @@ def test_the_table_gives_the_ten_slots_and_their_quantities():
             if qo.unit == "K" and qo.kind == "absolute":
                 found_[s["pattern"]] = q
     expected = {slot for slot, _k, _b, _f in SLOTS}
-    assert set(found_) == expected and len(found_) == 10          # k(T) is tested in three kinds
+    assert set(found_) == expected and len(found_) == 11          # k(T) is tested in three kinds
     for slot, q in found_.items():
         assert (q == "prescribed_temperature") == slot.endswith("prescribed_temperature.*"), slot
 

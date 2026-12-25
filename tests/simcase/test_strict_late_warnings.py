@@ -37,6 +37,7 @@ import test_em_rotating_machine2d as machine
 import test_fsi2d as fsi
 import test_mechanics_contact2d as contact
 import test_mechanics_crack3d as crack3d
+import test_low_mach_buoyant_documents as low_mach_buoyant
 import test_mechanics_explicit3d as explicit
 import test_mechanics_laminate as laminate
 import test_mechanics_phase_field_fracture2d as fracture
@@ -67,6 +68,11 @@ def buoyant_document():
                          {"value": "0.05 1/K", "accept": {"W-MAGNITUDE": "test"}})
     tree = buoyant.with_(tree, "mesh.element_size", "12.5 mm")
     return buoyant.with_(tree, "materials.air.dynamic_viscosity", "0.02 Pa s")
+
+
+def dense_document():
+    still = low_mach_buoyant.with_(low_mach_buoyant.SMALL, "physics.convection.gravitational_acceleration", ["0 m/s^2", "0 m/s^2"])
+    return low_mach_buoyant.with_(still, "materials.air.specific_gas_constant", "2 J/(kg K)")
 
 
 def transient_buoyant_document():
@@ -139,6 +145,7 @@ def sliver_document():
 CASES = {
     "thermal.conjugate_heat2d": (conjugate_document, "W-CELL-PECLET-UNSTABILIZED"),
     "thermal.buoyant2d": (buoyant_document, "W-NON-BOUSSINESQ"),
+    "thermal.low_mach_buoyant2d": (dense_document, "W-LOW-MACH-GAS-DENSITY"),
     "thermal.transient_buoyant2d": (transient_buoyant_document, "W-NON-BOUSSINESQ"),
     "acoustics.thermoviscous2d": (lambda: acoustics.slit(wall_model="boundary_layer", frequency="10 kHz"),
                                   "W-BOUNDARY-LAYER-RANGE"),
