@@ -46,7 +46,7 @@ from dataclasses import dataclass
 
 import numpy as np
 import scipy.sparse as sp
-from scipy.sparse.linalg import splu
+from scipy.sparse.linalg import LinearOperator, cg, splu
 
 from . import _conductor_gradients
 from . import _magnetostatics3d_common as _common
@@ -81,10 +81,41 @@ _SCHEMES = ("bdf2", "backward_euler")
 #: above lost time, and none below would have gained 0.4 s in one factorization.
 DISSECTION_LAYERS, DISSECTION_COUPLINGS = 14, 10500
 
+#: So many first steps with a coefficient of their own, the backward-Euler ones before BDF2, are solved with BDF2's factor instead of
+#: one of their own on such a mesh. One takes about 20 solves with it, a factorization the time of 30 (13,000 unknowns) to 200 (230,000).
+STEPS_WITHOUT_FACTOR = 2
+
 
 def _same(a, b):
     """Whether two CSC matrices store the same entries and values."""
     return all(np.array_equal(getattr(a, part), getattr(b, part)) for part in ("indptr", "indices", "data"))
+
+
+def _off(matrix, x, b):
+    """The backward error of ``matrix x = b`` in the 2-norm."""
+    size = np.linalg.norm(abs(matrix) @ np.abs(x)) + np.linalg.norm(b)
+    return np.linalg.norm(b - matrix @ x)/size if size else 0.0
+
+
+class _Neighbour:
+    """Solves with the symmetric positive definite ``matrix`` ``K + c M`` by conjugate gradients, with the factor ``lu`` of the matrix
+    ``other`` of a later step, ``K + 1.5 c M``, as the preconditioner. On any mesh and for any conductivity the eigenvalues lie between
+    2/3 and 1, so that each iteration takes a digit. The backward error is at most twice that of ``other`` with its factor;
+    otherwise ``factorized()`` makes the matrix's own."""
+
+    def __init__(self, matrix, other, lu, factorized):
+        self.matrix, self.other, self.lu, self.factorized, self.own = matrix, other, lu, factorized, None
+
+    def solve(self, b):
+        if self.own is None:
+            x, inverse = np.zeros(len(b)), LinearOperator(self.matrix.shape, self.lu.solve, dtype=float)
+            for _ in range(2):                                  # the second time from the residual, as a refinement
+                x = x + cg(self.matrix, b - self.matrix @ x, rtol=1e-8, atol=0.0, maxiter=40, M=inverse)[0]
+            if _off(self.matrix, x, b) <= 2*_off(self.other, self.lu.solve(b), b):
+                return x
+            self.lu = self.other = inverse = None               # at most one factor is held
+            self.own = self.factorized()
+        return self.own.solve(b)
 
 
 def _dissects(matrix, points):
@@ -547,10 +578,18 @@ def _solve(mesh, *, time, electrical_conductivity, relative_permeability, flux_w
     def factor(c):
         """The step matrix and its LU for coefficient c. The schedule's coefficients come in runs (the backward-Euler
         steps, then BDF2), so a new coefficient never needs an earlier one again: its factorization is released
-        before the next one is built, and at most one is held."""
+        before the next one is built, and at most one is held. One or two backward-Euler steps on a mesh large enough for the
+        dissection order make none: BDF2's is made first and serves them too (``_Neighbour``)."""
         if c in lus:
             return lus[c]
-        lus.clear()
+        last = schedule[-1][0]
+        near = symmetric and c != last and sum(step[0] != last for step in schedule) <= STEPS_WITHOUT_FACTOR
+        if near:
+            near = _dissects((K + last * INJECT["mass"] * M).tocsr()[cot][:, cot].tocsc(), midpoints)
+        if near:
+            _, other_lu, other = factor(last)
+        else:
+            lus.clear()
         S = (K + c * INJECT["mass"] * M).tocsr()
         Scc = S[cot][:, cot]
         blocks = [[Scc, sp.csr_matrix(Md[cot][:, cc]), sp.csr_matrix(-bw[cot][:, kv])],
@@ -563,7 +602,13 @@ def _solve(mesh, *, time, electrical_conductivity, relative_permeability, flux_w
         system = sp.bmat(rows, format="csc") if (cc or kv) else Scc.tocsc()
         if not np.all(np.isfinite(system.data)):
             raise ValueError("transient eddy-current step matrix exceeds floating-point range")
-        lu = factorized(system)
+        if near:
+            def own():
+                lus.pop(last, None)
+                return factorized(system)
+            lu = _Neighbour(system, other, other_lu, own)
+        else:
+            lu = factorized(system)
         lus[c] = (S, lu, system)
         return lus[c]
 
