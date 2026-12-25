@@ -34,6 +34,10 @@ from simcase.geometry_engine3d import BACKGROUND_TYPES, build_mesh3d, layers_hin
 
 WORDS = ("component 'c': meshing it needs meshloom, which is not installed "
          "(build it from source: packages/meshloom of github.com/fieldalgo/openphysics)")
+# a body of boxes has a grid instead, and mechanics.thermoelastic3d solves the temperatures on it
+WAY_OUT = {"box": (". The temperatures of a body of boxes need no meshloom as mechanics.thermoelastic3d on a grid of hexahedra: "
+                   '"mesh": {"element_type": "hexahedron", ...} and "element_order": 2 in the physics entry; '
+                   "python -m simcase example circuit_board_cooling is one")}
 VIA = {"name": "f0", "type": "cylinder", "cx": 3, "cy": 3, "r": 0.5, "zmin": 0, "zmax": 5, "material": "cu"}
 SPHERE = {"name": "f0", "type": "sphere", "cx": 3, "cy": 3, "cz": 2, "r": 0.5, "material": None}
 BOX = {"name": "b", "type": "box", "xmin": 1, "xmax": 3, "ymin": 1, "ymax": 3, "zmin": 1, "zmax": 3, "material": "cu"}
@@ -61,8 +65,8 @@ def no_meshloom(monkeypatch):
     monkeypatch.setitem(sys.modules, "meshloom", None)          # import meshloom -> ModuleNotFoundError
 
 
-def _named(err):
-    assert (err.code, err.path, str(err).split(" (E-")[0]) == ("E-CONTRACT", "geometry.components.c", WORDS)
+def _named(err, name):
+    assert (err.code, err.path, str(err).split(" (E-")[0]) == ("E-CONTRACT", "geometry.components.c", WORDS + WAY_OUT.get(name, ""))
 
 
 @pytest.mark.parametrize("name", list(DOCS))
@@ -71,10 +75,10 @@ def test_build_and_run_refuse_by_name(no_meshloom, name):
     assert simcase.mesh3d_route(doc(feature)) == route
     with pytest.raises(GeometryError) as err:
         build_mesh3d(doc(feature))
-    _named(err.value)
+    _named(err.value, name)
     with pytest.raises(DocumentError) as err:
         run(Document.from_dict(doc(feature)), verbose=False)
-    _named(err.value)
+    _named(err.value, name)
 
 
 @pytest.mark.parametrize("name", list(DOCS))
@@ -85,7 +89,7 @@ def test_the_estimate_refuses_by_name_where_it_samples(no_meshloom, name):
         return
     with pytest.raises(GeometryError) as err:
         simcase.estimate_mesh3d(doc(feature))
-    _named(err.value)
+    _named(err.value, name)
 
 
 @pytest.mark.parametrize("name", list(DOCS))
@@ -108,7 +112,7 @@ def test_studio_s_check_and_view_answer(no_meshloom, name):
     # every route here meshes through meshloom, so the check refuses the mesh in the run's words before Run, the box
     # too, whose estimate alone counts without meshloom (test_the_estimate_refuses_by_name_where_it_samples)
     assert (mesh["ok"], mesh["code"], mesh["path"], mesh["refused"]) == (
-        False, "E-CONTRACT", "geometry.components.c", WORDS)
+        False, "E-CONTRACT", "geometry.components.c", WORDS + WAY_OUT.get(name, ""))
 
 
 # ---- validate's warning and the way out for a plain box ------------------------------------------------------------
