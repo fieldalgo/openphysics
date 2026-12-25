@@ -165,7 +165,7 @@ def test_a_box_left_out_says_where_a_condition_on_its_face_goes():
         return made, next(d.message for d in Document.from_dict(made).diagnostics if d.code == "I-SHAPE-CLIPPED")
     made, message = noted()
     assert "leaves it out" in message and "A condition on 'clip.x0' holds the body behind it" in message
-    for box in ({"xmin": 81}, {"xmin": 75}, {"ymin": 70, "ymax": 75}):
+    for box in ({"xmin": 81}, {"xmin": 75}, {"ymin": 70, "ymax": 75}, {"ymin": 60, "ymax": 75}):
         assert "holds the body behind" not in noted(**box)[1]
     made["physics"]["cooling"]["inward_heat_flux"] = {"clip.x0": "1e4 W/m^2"}
     result = run(Document.from_dict(made), verbose=False)
