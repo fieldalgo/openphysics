@@ -207,7 +207,7 @@ export function createCadHeatControls(){
     const n=(old?replace:records.length-1)+1,span=range(reply.record.values);
     const ranged=span.every(Number.isFinite)?` ${format(span[0])}–${format(span[1])} K.`:'';
     ctx.notice?.(word(`Steady heat run ${n} ${old?'recomputed':'finished'}:${ranged} It is listed under Steady heat and in Results.`,
-     `정상 열해석 결과 ${n}을(를) ${old?'다시 계산했습니다':'마쳤습니다'}.${ranged} 정상 열해석과 결과에 나옵니다.`));
+     `정상 열해석을 ${old?'다시 계산했습니다':'마쳤습니다'}: 결과 ${n}.${ranged} 정상 열해석과 결과에 나옵니다.`));
    }catch(e){if(ticket===generation){error=e.message;errorFaces=e.faces?{text:e.message,faces:e.faces}:null;}}
    finally{if(ticket===generation){busy=false;ctx.render();}}
   }

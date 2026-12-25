@@ -1204,12 +1204,12 @@ function countLine(r, at, n, nk, mm, margin, hint, before) {
   const most = Math.ceil(r.estimate * margin);
   if (most <= r.limit)
     return {verdict: 'fits', en: `${at[0]}counted about ${n(r.estimate)} tetrahedra, limit ${n(r.limit)}. Expected to fit the element limit: even ${mm(margin)} times the count, the safety factor used here, is within it. Meshing time, mesh quality and the run's memory are checked when it runs.`,
-      ko: `${at[1]}사면체를 약 ${nk(r.estimate)}개로 셉니다, 한도 ${nk(r.limit)}개. 요소 한도 안에 들 것으로 봅니다: 센 수에 안전 배수 ${mm(margin)}을 곱해도 한도 안입니다. 메시 생성 시간, 메시 품질, 실행의 메모리는 실행할 때 검사합니다.`};
+      ko: `${at[1]}사면체를 약 ${nk(r.estimate)}개로 셉니다(한도 ${nk(r.limit)}개). 요소 한도 안에 들 것으로 봅니다: 센 수에 안전 배수 ${mm(margin)}을 곱해도 한도 안입니다. 메시 생성 시간, 메시 품질, 실행의 메모리는 실행할 때 검사합니다.`};
   // version 16 section 21.4: what lowers the count, by section 21's rule, and that meshing tells
   const lower = hint.tolerance ? [hint.tolerance[0], hint.tolerance[1]]
     : Number.isFinite(r.tetrahedra) && Number.isFinite(r.volume_tetrahedra) ? [' A larger mesh size lowers the count.', ' 메시 크기를 키우면 셈이 줄어듭니다.'] : ['', ''];
   return {verdict: 'maybe', en: `${at[0]}counted about ${n(r.estimate)} tetrahedra, limit ${n(r.limit)}. The mesh may still exceed the element limit: with the safety factor ${mm(margin)} the count is about ${n(most)}, over the limit.${lower[0]} Generating the mesh tells for sure.`,
-    ko: `${at[1]}사면체를 약 ${nk(r.estimate)}개로 셉니다, 한도 ${nk(r.limit)}개. 메시가 요소 한도를 넘을 수 있습니다: 안전 배수 ${mm(margin)}을 곱하면 약 ${nk(most)}개로 한도를 넘습니다.${lower[1]} 메시를 만들어 보면 확실히 알 수 있습니다.`};
+    ko: `${at[1]}사면체를 약 ${nk(r.estimate)}개로 셉니다(한도 ${nk(r.limit)}개). 메시가 요소 한도를 넘을 수 있습니다: 안전 배수 ${mm(margin)}을 곱하면 약 ${nk(most)}개로 한도를 넘습니다.${lower[1]} 메시를 만들어 보면 확실히 알 수 있습니다.`};
 }
 
 /**
