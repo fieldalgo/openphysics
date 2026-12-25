@@ -28,7 +28,8 @@ HEADLESS = {"thermal_slab": "thermal.steady2d", "transient_thermal_regions": "th
             "mhd_duct_heat_entry": "thermal.mhd_duct2d",
             "cyclic_fan_modes": "mechanics.cyclic_modes3d",
             "cyclic_heated_ring_modes": "mechanics.cyclic_modes3d",
-            "cyclic_fan_blade_force": "mechanics.cyclic_elasticity3d"}
+            "cyclic_fan_blade_force": "mechanics.cyclic_elasticity3d",
+            "thermoviscous_slit": "acoustics.thermoviscous2d"}
 
 
 @pytest.fixture(scope="module")
