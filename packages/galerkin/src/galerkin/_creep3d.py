@@ -143,7 +143,9 @@ def solve_creep_history_3d(mesh, *, time, temperature, youngs_modulus, poisson_r
     elastic response to the loads there. Each step is converged when the norm of the residual on the
     unknowns is <= relative_tolerance times the norm of the internal force over all components, or
     <= 16 eps times max(norm of the step's first residual, norm of the internal force of the total strain
-    through the elastic stiffness) over all components. The second test is a rounding floor: at a
+    through the elastic stiffness) over all components. That strain counts up to the size of the strains known at
+    the start of the step (the last step's, those with the new prescribed displacements, and the thermal ones), so
+    that a diverging iteration does not pass by its own size. The second test is a rounding floor: at a
     stress-free solution the internal force is rounding noise and the relative test cannot be met. It
     can also end a step earlier than the relative test when relative_tolerance is set below rounding
     (such as 1e-14). A step that meets neither within max_iterations raises CreepConvergenceError
@@ -190,6 +192,7 @@ def solve_creep_history_3d(mesh, *, time, temperature, youngs_modulus, poisson_r
         old_s = resist[k - 1] if (k and model.anand) else s_in
         history = []
         elastic_start = k == 0
+        floor = 0.0
         for iteration in range(max_iterations + 1):
             if elastic_start:
                 # the instant time[0]: elastic, no inelastic increment
@@ -205,8 +208,13 @@ def solve_creep_history_3d(mesh, *, time, temperature, youngs_modulus, poisson_r
             residual = model.p.T @ (internal - external)
             norm = float(np.linalg.norm(residual))
             history.append(norm)
+            if iteration == 0:
+                # the strains of a diverging iterate grow without bound; the rounding floor may not follow them
+                th = model.elastic.linear_expansion_coefficient * (
+                    cell_temp[k] - model.elastic.stress_free_temperature)[:, None] * _ONE
+                floor = max(float(np.linalg.norm(model.strain_force(known))) for known in (eps, th, strain[max(k - 1, 0)]))
             if norm <= relative_tolerance * float(np.linalg.norm(internal)) or norm <= _ROUNDING_FLOOR * history[0] \
-                    or norm <= _ROUNDING_FLOOR * float(np.linalg.norm(model.strain_force(eps))):
+                    or norm <= _ROUNDING_FLOOR * min(floor, float(np.linalg.norm(model.strain_force(eps)))):
                 break
             if iteration == max_iterations:
                 raise CreepConvergenceError(f"global Newton: maximum iterations exceeded at step {k}", history,
