@@ -224,6 +224,7 @@ export const KOREAN=Object.freeze({
  "W-PHASE-INEXACT":"시간 걸음 하나가 받아들여지지 않은 반복 선형 풀이의 Newton 방향을 썼음. 그 걸음은 수렴과 균형 검사를 통과함.",
  "W-PHASE-STEP":"한 시간 걸음 안에서 많은 절점이 완전히 녹거나 얼었음.",
  "W-PIECE-DROPPED":"가는 조각 한도보다 작은 조각을 메시에서 뺌.",
+ "W-PLASTIC-BIFURCATION":"소성 경로가 물체가 다른 모양을 가질 수 있는 하중을 지남. 완전하지 않은 실제 물체는 이 하중 가까이에서 휘거나 주름지거나 잘록해질 수 있음.",
  "W-PLATE-MESH":"판의 메시가 너무 거칠거나 칸이 너무 길어 처짐이나 모멘트가 틀림.",
  "W-PLATE-THICK":"잡은 변 사이의 길이에 비해 판이 너무 두꺼워 판 이론이 맞지 않음.",
  "W-PM-ROUNDING":"형상 값이 pm 격자로 1e-3 pm 이상 옮겨짐.",

@@ -234,6 +234,27 @@ def no_solve(monkeypatch):
     monkeypatch.setattr(engine, "solve_finite_strain_j2_plasticity_3d", boom)
 
 
+def test_a_path_past_a_bifurcation_is_told_once(example_p1, monkeypatch):
+    """The count is the engine's (tests/galerkin/test_plastic_bifurcation3d.py); here it is given."""
+    code = "W-PLASTIC-BIFURCATION"
+    assert example_p1.summary()["plastic_bifurcation"] == "not found"
+    assert code not in {d.code for d in example_p1.doc.diagnostics}
+    monkeypatch.setattr(engine, "negative_eigenvalues", lambda matrix: (2, ""))
+    result = run(Document.from_dict(bar(element_order=1)), verbose=False)
+    told, = [d for d in result.doc.diagnostics if d.code == code]
+    assert told.path == "physics.stretch" and "can take another shape" in told.message
+    assert result.summary()["plastic_bifurcation"] == "possible"
+    np.testing.assert_array_equal(result.displacement, example_p1.displacement)
+    accepted = run(Document.from_dict(bar(element_order=1, accept={code: "only the start of the path is read"})), verbose=False)
+    assert [d.acknowledged for d in accepted.doc.diagnostics if d.code == code] == ["only the start of the path is read"]
+    monkeypatch.setattr(engine, "negative_eigenvalues", lambda matrix: (None, "no room"))
+    unknown = run(Document.from_dict(bar(element_order=1)), verbose=False)
+    summary = unknown.summary()
+    assert (summary["plastic_bifurcation"], summary["plastic_bifurcation_unknown"]) == ("not checked", "no room")
+    assert "plastic bifurcation not checked: no room" in str(unknown.log)
+    assert stopped(stopping()).partial.summary()["plastic_bifurcation_unknown"] == "no room"       # a stopped path is judged too
+
+
 # ----------------------------------------------------------------------------- I1, I2
 
 def test_i1_the_bar_example_equals_the_direct_engine_call(example_p2):

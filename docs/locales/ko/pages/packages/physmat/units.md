@@ -273,7 +273,7 @@ error E-UNIT-NOT-ACCEPTED at physics.solid.conditions.bore.gauge_pressure
 가리키는 경고에 닿지 않는 `accept`의 `I-ACCEPT-UNUSED`,
 전기화학 문서의 `W-NEGATIVE-CONCENTRATION`, `W-STEP-HALVES-DISAGREE`, `W-STEP-ERROR-ESTIMATE`, `W-LAYER-UNRESOLVED`, `W-STOICHIOMETRY-SIGN`, `W-REACTION-NO-SPECIES`, `W-REACTION-CONCENTRATION-INDEPENDENT`, `W-ELECTRONS-MISMATCH`, `I-FIRST-STEP-RESTARTED`, 수분 문서의 `W-EXPOSURE-MESH`, 유효 물성 문서의 `W-CELL-MESH`, 골조 문서의 `I-NODE-ON-MEMBER`,
 `W-NODE-ON-MEMBER`, `W-FRAME-SUBDIVISION`,
-`mechanics.finite_strain_plasticity3d`의 `E-PATH-STOPPED`와 `W-MEAN-DILATATION-SOFT`, 이 형식과 3D 구조 문서의 `W-P1-LOCKING`, `mechanics.thermoelastic3d`와 `mechanics.buckling3d`의 `W-P2-THIN-PLATE`, 육면체 격자의 `W-MESH-ASPECT`와 `W-CELL-MEAN-STRESS`,
+`mechanics.finite_strain_plasticity3d`의 `E-PATH-STOPPED`, `W-PLASTIC-BIFURCATION`, `W-MEAN-DILATATION-SOFT`, 이 형식과 3D 구조 문서의 `W-P1-LOCKING`, `mechanics.thermoelastic3d`와 `mechanics.buckling3d`의 `W-P2-THIN-PLATE`, 육면체 격자의 `W-MESH-ASPECT`와 `W-CELL-MEAN-STRESS`,
 볼트로 조인 고체의 `W-JOINT-OPENS`, `W-JOINT-SLIPS`, `W-BOLT-PUSHES`, `I-JOINT-UNCHECKED`,
 `mechanics.response_spectrum3d`와 `mechanics.random_vibration3d`의 `W-MODES-INCOMPLETE`, 앞 유형의 `W-CLOSE-MODES`와 `W-RIGID-MODES`,
 `results.fatigue`의 `W-FATIGUE-UNBOUNDED`와 `W-FATIGUE-SIGN`, `mechanics.prestressed_modes3d`와 `mechanics.rotating_modes3d`의 `W-PRESTRESS-SUPPORT-RELEASED`와

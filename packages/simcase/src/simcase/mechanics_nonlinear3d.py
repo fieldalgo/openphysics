@@ -3036,6 +3036,7 @@ def _solve_finite(doc, mesh, route, built, t_mesh, verbose):
     elif kwargs["mean_dilatation"]:
         result.softness = _note_soft_cells(doc, solid, quadratic, path)
     result.step_error = _note_finite_steps(doc, solid, finer, path)
+    _note_bifurcation(doc, solid, path)
     ep = np.asarray(solid.equivalent_plastic_strain, dtype=float)
     printed = [doc.summary(),
                f"load factors {len(solid.load_factor)} (given {len(kwargs['load_factors'])}); "
@@ -3044,6 +3045,8 @@ def _solve_finite(doc, mesh, route, built, t_mesh, verbose):
                f"maximum_displacement {result.maximum_displacement:.12g} m"]
     if stopped is not None:
         printed.append(f"stopped at load factor {stopped[0]:.12g} (target {stopped[1]:.12g}): {stopped[2]}")
+    if solid.bifurcation_modes is None:
+        printed.append(f"plastic bifurcation not checked: {solid.bifurcation_unknown}")
     from .thermal import log_lines_03
     result.log = log_lines_03(doc, printed)
     if verbose:
@@ -3065,12 +3068,14 @@ def _target(factors, solid):
 
 
 def _quiet_finite(mesh, **options):
-    """``solve_finite_strain_j2_plasticity_3d`` without its warnings of a soft mean dilatation and of large load steps:
-    ``_note_soft_cells`` and ``_note_finite_steps`` say them of the path that is kept."""
-    from galerkin.finite_strain_plasticity3d import LoadStepWarning, SoftMeanDilatationWarning, solve_finite_strain_j2_plasticity_3d
+    """``solve_finite_strain_j2_plasticity_3d`` without its warnings: ``_note_soft_cells``, ``_note_finite_steps`` and
+    ``_note_bifurcation`` say them of the path that is kept."""
+    from galerkin.finite_strain_plasticity3d import (LoadStepWarning, PlasticBifurcationWarning, SoftMeanDilatationWarning,
+                                                     solve_finite_strain_j2_plasticity_3d)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", SoftMeanDilatationWarning)
         warnings.simplefilter("ignore", LoadStepWarning)
+        warnings.simplefilter("ignore", PlasticBifurcationWarning)
         return solve_finite_strain_j2_plasticity_3d(mesh, **options)
 
 
@@ -3222,6 +3227,15 @@ def _note_finite_steps(doc, solid, finer, path):
         else:
             return figures
     return _report_cells(doc, path, "W-LOAD-STEPS", "load_factors", message, **figures)
+
+
+def _note_bifurcation(doc, solid, path):
+    """``W-PLASTIC-BIFURCATION`` when the path has passed a load at which the body can take another shape."""
+    from galerkin.finite_strain_plasticity3d import bifurcation_text
+
+    from . import _small_strain
+    if solid.bifurcation_modes:
+        _small_strain.add(doc, "W-PLASTIC-BIFURCATION", path, bifurcation_text(solid.bifurcation_modes))
 
 
 def _note_soft_cells(doc, solid, quadratic, path):
@@ -3436,6 +3450,9 @@ class FinitePlasticity3DRunResult(_NonlinearResult):
         result["minimum_volume_ratio_tetrahedron"] = int(np.argmin(jac))
         result["maximum_volume_ratio"] = vo(float(jac.max()), "volume_ratio")
         result["yielded_tetrahedra"] = int(np.count_nonzero(ep > 0))
+        result["plastic_bifurcation"] = {None: "not checked", 0: "not found"}.get(s.bifurcation_modes, "possible")
+        if s.bifurcation_modes is None:
+            result["plastic_bifurcation_unknown"] = s.bifurcation_unknown
         if self.locking is not None:
             result["p1_locking"] = dict(self.locking)
         if self.softness is not None:

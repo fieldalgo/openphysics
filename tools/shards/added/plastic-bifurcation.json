@@ -1,0 +1,7 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/galerkin/test_plastic_bifurcation3d.py": 9.6
+  }
+ }
+}

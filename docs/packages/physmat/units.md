@@ -305,7 +305,7 @@ of the design, 8 for the document reader (`E-FORMAT`, `E-JSON`,
 loops, `E-3D-COMBINATION`, `I-MESH-ESTIMATE`, `I-SURFACE-SAMPLED`, `E-MESH-COUNT`,
 `I-THIN-LAYER`, `I-MESH-GRADING-CAPPED` and `I-MESH-CONDUCTOR-EDGES` of the 3D routes, `I-STEP-SIZES` of `thermal.transient3d`, `I-NO-CURRENT` of
 `joule.steady3d` and `joule.transient3d`, `I-ACCEPT-UNUSED` of an `accept` that does not reach the warning it names, `W-NEGATIVE-CONCENTRATION`, `W-STEP-HALVES-DISAGREE`, `W-STEP-ERROR-ESTIMATE`, `W-LAYER-UNRESOLVED`, `W-STOICHIOMETRY-SIGN`, `W-REACTION-NO-SPECIES`, `W-REACTION-CONCENTRATION-INDEPENDENT`, `W-ELECTRONS-MISMATCH` and `I-FIRST-STEP-RESTARTED` of the electrochemistry documents, `W-EXPOSURE-MESH` of the moisture documents, `W-CELL-MESH` of the homogenization documents, `I-NODE-ON-MEMBER`, `W-NODE-ON-MEMBER` and `W-FRAME-SUBDIVISION` of the frame
-documents, `E-PATH-STOPPED` and `W-MEAN-DILATATION-SOFT` of `mechanics.finite_strain_plasticity3d`, `W-P1-LOCKING` of that type and of the 3D structure
+documents, `E-PATH-STOPPED`, `W-PLASTIC-BIFURCATION` and `W-MEAN-DILATATION-SOFT` of `mechanics.finite_strain_plasticity3d`, `W-P1-LOCKING` of that type and of the 3D structure
 documents, `W-P2-THIN-PLATE` of `mechanics.thermoelastic3d` and `mechanics.buckling3d`, `W-MESH-ASPECT` and
 `W-CELL-MEAN-STRESS` of hexahedral grids, `W-JOINT-OPENS`, `W-JOINT-SLIPS`, `W-BOLT-PUSHES` and `I-JOINT-UNCHECKED` of bolted solids, `W-MODES-INCOMPLETE` of
 `mechanics.response_spectrum3d` and `mechanics.random_vibration3d`, `W-CLOSE-MODES` and `W-RIGID-MODES` of the first, `W-FATIGUE-UNBOUNDED` and
