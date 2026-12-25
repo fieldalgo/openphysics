@@ -2658,8 +2658,8 @@ neither.
 **The time, and a first-order structure's memory, are for 1.2 times the count.** A study that solves each of its parts
 once, on one mesh, has its `time_s` taken at `cad_limits.TIME_FACTOR`, 1.2, in place of 1.86, and the answer adds
 `time_margin` after `margin`. 1.2 is the spread of about 20 % between two runs of one part (section 15.6). On 30 public
-parts, at first order, every structure and heat run took less than this time, at most 0.86 of the line at the count itself, but a
-thermo-structural study can take longer (section 25); at second order 12
+parts, at first order, every structure and heat run took less than this time, at most 0.86 of the line at the count itself, and on six of them
+every thermo-structural study, at most 0.33 of this time; at second order 12
 public parts took at most 1.16 times that line. Where such a
 study has a first-order structure, alone or after its heat, that structure's memory is taken at
 `FIRST_ORDER_MEMORY_FACTOR`, 1.2, in `memory_mb` and in the refusal before meshing (version 12 section 8), and the answer
