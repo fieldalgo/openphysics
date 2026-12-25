@@ -2928,7 +2928,12 @@ therefore starts at second order where that fits. This is a maintainer decision 
    | refused | refused | nothing is chosen; the refusal is shown, and the next estimate chooses |
    | another refusal (a missing support, a face without a place) | not asked | nothing is chosen |
 
-   At order 1 the panel says why, and that first-order results can be much too stiff in bending and their stresses too low.
+   At order 1 the panel says which one it was, with the refusal's or the estimate's figures: too many elements, too many unknowns, too
+   much memory, a time over the 900 s at which a run is stopped, or a study that order 2 does not solve (a temperature table, several meshes). It
+   also says that first-order results can be much too stiff in bending and their stresses too low.
+
+   On the 14 shapes the time decides nothing that the unknowns do not where PyAMG is installed: it passes 900 s from 196,800 counted
+   tetrahedra, the unknowns their limit from about 202,000. Without PyAMG it passes from 151,900, so NIST FTC-10 starts at order 1 there.
 3. **It chooses once.** After that, or as soon as the user picks an order, takes the edit back, or opens the document again, the order is the user's. A later change of
    the mesh size, a face size or the model never changes it silently: order 2 over a limit is refused as today, and **Solve at first order** is offered.
 4. **Past a limit only on the mesh.** The count before meshing is a guess, so a run at order 2 can still be refused after
