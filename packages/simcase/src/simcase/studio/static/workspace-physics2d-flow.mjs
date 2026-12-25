@@ -6,7 +6,7 @@
 // has one of them, or neither: stress-free) and their order, the body force, the element size, the type.
 // The unit spellings accepted are the reader's own (each is checked against Document.validate by the tests).
 
-import {writtenNumber} from './workspace-number.mjs';
+import {writtenNumber,listedTimes} from './workspace-number.mjs';
 import {unchangedForm} from './workspace-form.mjs';
 import {unitsOf} from './workspace-units.mjs';
 export const ID='flow2d';
@@ -159,7 +159,7 @@ const sig12=x=>Number(Number(x).toPrecision(12));
 export function gridValues({start,step,count}){return Array.from({length:count+1},(_,i)=>sig12(start+i*step));}
 /** The study grid of the document's times: {start, step, count, uniform}; uniform within 1e-9 of the step. */
 export function gridOf(doc){
- const t=doc.study?.time?.values;if(!Array.isArray(t)||t.length<2)return null;
+ const t=listedTimes(doc.study?.time);if(t.length<2)return null;
  const v=t.map(Number),step=sig12(v[1]-v[0]),uniform=v.every((x,i)=>Math.abs(x-(v[0]+i*step))<=1e-9*Math.max(Math.abs(step),1e-300)*Math.max(1,i));
  return {start:v[0],step,count:v.length-1,end:v.at(-1),uniform,unit:doc.study.time.unit??'s'};
 }

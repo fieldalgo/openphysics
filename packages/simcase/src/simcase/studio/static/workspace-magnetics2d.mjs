@@ -8,7 +8,7 @@
 // machine's rotor nodes are in the rotor's frame and are drawn turned by rotor_angle (S4). The setters change
 // values only: shapes are edited in the document.
 
-import {writtenNumber} from './workspace-number.mjs';
+import {writtenNumber,listedTimes} from './workspace-number.mjs';
 import {unitsOf} from './workspace-units.mjs';
 export const RECORD='studio-magnetics2d-run-v1';
 export const EDDY='em.transient_eddy2d',MACHINE='em.rotating_machine2d',STATIC='em.rotating_machine_static2d',HARMONIC='em.eddy_current2d',HEATING='em.induction_heating_axisymmetric';
@@ -229,7 +229,7 @@ export function setFluxWall(doc,boundary,raw){
 }
 const uniform=(stop,steps,start=0)=>Array.from({length:steps+1},(_,i)=>start+(stop-start)*i/steps);
 /** The end of the study times as the form shows it, in the document's own unit. */
-export const stopText=doc=>{const t=doc.study?.time;return `${t?.values?.at(-1)??''} ${t?.unit??'s'}`;};
+export const stopText=doc=>{const t=doc.study?.time;return `${listedTimes(t).at(-1)??''} ${t?.unit??'s'}`;};
 /** The study times: steps uniform steps from 0 to stop (a time quantity), in the document's unit when stop is given in it, else in
  * s. The stop and steps the document already has leave its times as they are. */
 export function setTimes(doc,stopRaw,stepsRaw){
@@ -239,14 +239,14 @@ export function setTimes(doc,stopRaw,stepsRaw){
  const given=quantity(stopRaw,'time','the stop time',{sign:'positive'}),[number,unit]=given.text.split(' '),now=out.study?.time,steps=plainNumber(stepsRaw,'the number of steps',{positive:true});
  if(!Number.isInteger(steps))fail('The number of steps is a whole number.');
  if(steps+1>MAX_TIMES)fail(`At most ${MAX_TIMES} instants (${MAX_TIMES-1} steps).`);
- if(now?.unit===unit&&now.values.at(-1)===Number(number)&&now.values.length===steps+1)return out;
+ if(now?.unit===unit&&listedTimes(now).at(-1)===Number(number)&&listedTimes(now).length===steps+1)return out;
  out.study={type:'transient',time:now?.unit===unit?{unit,values:uniform(Number(number),steps)}:{unit:'s',values:uniform(given.si,steps)}};
  if(e.type===MACHINE)pitchCheck(out);
  return out;
 }
 export const pitchOf=doc=>2*Math.PI/Number(doc.geometry.machine.angular_divisions);
 function pitchCheck(doc){
- const {e}=entryOf(doc),t=doc.study.time.values,dt=(t[1]-t[0])*UNITS.time[doc.study.time.unit??'s'],p=pitchOf(doc);
+ const {e}=entryOf(doc),t=listedTimes(doc.study.time),dt=(t[1]-t[0])*UNITS.time[doc.study.time.unit??'s'],p=pitchOf(doc);
  const omega=siOf(e.rotor_speed,'speed'),per=omega*dt/p;
  if(Math.abs(per-Math.round(per))>ON_PITCH*Math.max(1,Math.abs(per))){
   const near=Math.round(per)*p/dt;
@@ -309,7 +309,7 @@ export function treeRows(doc,refused=null){
  for(const [m,v] of Object.entries(e.permanent_magnets||{}))rows.push([`magnets.${m}`,`${W.magnets}: ${m}`,`${v.pattern}, B_r ${v.remanent_flux_density}`]);
  for(const [b,v] of Object.entries(e.prescribed_magnetic_vector_potential||{}))rows.push([`walls.${b}`,`${W.flux_walls}: ${b}`,String(v)]);
  if(e.type===STATIC){const a=e.rotor_angles?.values||[];rows.push(['angles',W.angles,`${a.length} (${a[0]}…${a.at(-1)} ${e.rotor_angles?.unit??''})`]);}
- else{const t=doc.study?.time?.values||[];rows.push(['times',W.times,`${t.length} (0…${t.at(-1)} ${doc.study?.time?.unit??''})`]);}
+ else{const t=listedTimes(doc.study?.time);rows.push(['times',W.times,`${t.length} (0…${t.at(-1)} ${doc.study?.time?.unit??''})`]);}
  if(e.type===MACHINE)rows.push(['speed',W.speed,String(e.rotor_speed)]);
  rows.push(...coreRows(e));
  return rows;

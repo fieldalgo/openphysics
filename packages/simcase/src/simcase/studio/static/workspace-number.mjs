@@ -17,3 +17,11 @@ export const writtenQuantity=text=>{
 };
 /** The components of a vector as a document may write it, a list of quantities or {unit, values}: a text each, "5 mm". */
 export const componentsOf=v=>v!==null&&typeof v==='object'&&Array.isArray(v.values)?v.values.map(x=>`${x}${v.unit===undefined?'':` ${v.unit}`}`):[].concat(v??[]);
+
+/** The times of a document's study.time, in its own unit: its values, or those of start, stop and steps; [] when it gives neither. */
+export function listedTimes(time){
+ if(Array.isArray(time?.values))return time.values;
+ const [start,stop,steps]=[time?.start,time?.stop,time?.steps].map(Number);
+ if(!(Number.isInteger(steps)&&steps>=1&&steps<=1e6&&Number.isFinite(start)&&stop>start))return [];
+ return Array.from({length:steps+1},(_,k)=>k===steps?stop:Number((start+(stop-start)*k/steps).toPrecision(15)));
+}

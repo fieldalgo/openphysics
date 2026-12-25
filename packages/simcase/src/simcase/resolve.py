@@ -45,6 +45,10 @@ from .reader import display_path
 __all__ = ["Resolution", "resolve_text", "resolve_tree", "format_refusal", "FORMAT"]
 
 FORMAT = "0.3"
+#: the keys of ``study.time`` written by steps, beside its ``unit``
+TIME_STEP_KEYS = {"start", "stop", "steps"}
+#: the most steps read, refused before the instants are formed
+MAX_TIME_STEPS = 1_000_000
 _MISSING = object()
 _FORMAT_HELP = ('format 0.2 documents are not read: units now travel with each value ("200 GPa", "300 K") and each '
                 'geometry component declares its length_unit. Write "openphysics": "0.3"')
@@ -81,6 +85,27 @@ def _labels(data, head: str) -> list[str]:
 
 def _absolute_temperature(qo) -> bool:
     return qo.unit == "K" and qo.kind == "absolute"
+
+
+def instants(first, last, steps) -> list[Fraction]:
+    """The ``steps`` + 1 instants of ``steps`` equal steps from ``first`` to ``last``, exact."""
+    first, last = (v if isinstance(v, Fraction) else Fraction(str(v)) for v in (first, last))
+    return [first + (last - first) * k / steps for k in range(steps + 1)]
+
+
+def listed_times(time):
+    """The values of an authored ``study.time`` in its own unit: its ``values``, or floats of its ``start``, ``stop`` and
+    ``steps``; None when it gives neither (the reader has the refusal)."""
+    if not isinstance(time, dict) or "values" in time or not TIME_STEP_KEYS <= set(time):
+        return time.get("values") if isinstance(time, dict) else None
+    ends, steps = (time["start"], time["stop"]), time["steps"]
+    if not (all(_number(v) for v in ends) and isinstance(steps, int) and not isinstance(steps, bool)
+            and 1 <= steps <= MAX_TIME_STEPS):
+        return None
+    try:
+        return [float(t) for t in instants(*ends, steps)]
+    except (ValueError, OverflowError):                                  # not a finite number
+        return None
 
 
 class Resolution:
@@ -880,6 +905,8 @@ class _Walker:
                 from .materials import check_record_model
                 self.extend(check_record_model(value, where), path)
                 return out
+            if "TA" in forms and TIME_STEP_KEYS & set(value) and slot["pattern"] == "study.time":
+                return self.time_steps(name, value, path, authored, accept, record)
             if "values" in value and "TA" in forms and not set(slot.get("object_keys", ())) & set(value):
                 if slot.get("array_types") is not None and not self._physics_types() & set(slot["array_types"]):
                     self.error("E-VALUE-FORM", path, slot["array_message"])      # a tensor this run does not read
@@ -916,6 +943,50 @@ class _Walker:
                                                                            tuple(zip(labels, c.entries)))
         out = [int(e) for e in exact] if qo.kind == "count" else list(c.values)
         self.record(path, exact, {"authored": copy.deepcopy(authored), "value": out, "unit": qo.unit}, record)
+        return out
+
+    def time_steps(self, name, value, path, authored, accept, record=True):
+        """The instants of ``{"unit", "start", "stop", "steps"}``: ``steps`` equal steps, so ``steps`` + 1 instants with
+        both ends. Each is start + (stop - start) k / steps in exact fractions, rounded once, as the same decimal
+        instants written out in ``values`` are."""
+        before = len(self.r.diagnostics)
+        for key in sorted(set(value) - TIME_STEP_KEYS - {"unit"}):
+            if key == "values":
+                self.error("E-CONTRACT", path + [key], 'the times are either "values" or "start", "stop" and "steps", not both')
+            else:
+                self.error("E-KEY-UNKNOWN", path + [key], 'times by steps hold "unit", "start", "stop" and "steps"')
+        for key in ("start", "stop", "steps"):
+            if key not in value:
+                self.error("E-KEY-MISSING", path + [key], f'times by steps need "{key}"')
+            elif not _number(value[key]):
+                self.error("E-VALUE-FORM", path + [key], f'"{key}" is a bare number' + (
+                    "" if key == "steps" else ', in the "unit" beside it'))
+        if len(self.r.diagnostics) > before:
+            return None
+        steps = value["steps"]
+        if not isinstance(steps, int):
+            self.error("E-VALUE-FORM", path + ["steps"], '"steps" is an integer: the number of equal steps')
+            return None
+        if not 1 <= steps <= MAX_TIME_STEPS:
+            self.error("E-DOMAIN", path + ["steps"], f'"steps" is from 1 to {MAX_TIME_STEPS}, not {steps}')
+            return None
+        ends = {k: v for k, v in value.items() if k == "unit"} | {"values": [value["start"], value["stop"]]}
+        c = units.convert_array(ends, name, path=display_path(path))
+        at = display_path(path)
+        named = {f"{at}.values[0]": f"{at}.start", f"{at}.values[1]": f"{at}.stop"}
+        self.extend([replace(d, path=named.get(d.path, d.path)) for d in c.diagnostics], path, accept)
+        if not c.ok:
+            return None
+        unit = value["unit"]
+        if isinstance(unit, str) and units.normalize(unit) != unit:
+            self.spelling_fix(path + ["unit"], unit, units.normalize(unit))
+        first, last = (e.exact for e in c.entries)
+        if not last > first:
+            self.error("E-DOMAIN", path + ["stop"], f'"stop" is later than "start" ({value["start"]} {unit}), not {value["stop"]}')
+            return None
+        exact = instants(first, last, steps)
+        out = [float(t) for t in exact]
+        self.record(path, exact, {"authored": copy.deepcopy(authored), "value": out, "unit": units.quantity(name).unit}, record)
         return out
 
     def range(self, slot, value, path, authored, accept, record=True):

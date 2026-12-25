@@ -17,7 +17,7 @@
 // contact the contact force magnitude) at its kept instants, the last at the top level. The slider runs over the
 // output times; an instant the record does not keep comes from a run the server holds (surface?time=k).
 // The words of this module are in STRINGS (English and Korean, the same keys).
-import {writtenNumber,componentsOf} from './workspace-number.mjs';
+import {writtenNumber,componentsOf,listedTimes} from './workspace-number.mjs';
 import {lineGraph} from './workspace-model3d-time.mjs';
 import {parseTime,showTime,displayUnit} from './workspace-model3d-transient.mjs';
 
@@ -111,7 +111,7 @@ export function addExplicit(doc,regions=[]){
  if(explicitOf(doc))return {doc,notice:null};
  const out=copy(doc),had=entryOf(doc);
  out.physics={[SOLID_KEY]:{type:EXPLICIT,initial_velocity:Object.fromEntries(regions.map(r=>[r,[...ZERO]]))}};
- if(!isObject(out.study)||out.study.type!=='transient'||!Array.isArray(out.study.time?.values))
+ if(!isObject(out.study)||out.study.type!=='transient'||!listedTimes(out.study.time).length)
   out.study={type:'transient',time:{unit:'ms',values:Array.from({length:21},(_,k)=>Number((k*0.05).toPrecision(12)))}};
  return {doc:out,notice:had?`${had.type} settings removed; Undo restores them.`:null};
 }
