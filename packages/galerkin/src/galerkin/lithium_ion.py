@@ -1011,6 +1011,8 @@ class _Newton:
                   "electrolyte-depletion": "; the current exceeds what the electrolyte can carry: take a lower "
                                            "current, or set lower_voltage_cut_off",
                   "law": "", "newton": ""}[reason]
+        if getattr(self, "cut_off_given", False) and reason != "law":
+            advice = ""                 # the run adds the cut-off's words (_Run.march)
         raise _error(f"at t = {t:.6g} s: no state converged: {what}{advice} ({words})", reason,
                                          t, history)
 
@@ -1173,6 +1175,7 @@ class _Run:
         self.I = current
         self.vmin = vmin
         self.newton = _Newton(disc)
+        self.newton.cut_off_given = vmin is not None
         self.states, self.times, self.iters, self.res = [], [], [], []
         self.estimates = []
         self.judged = []
@@ -1225,13 +1228,19 @@ class _Run:
             t0, t1 = float(times[k - 1]), float(times[k])
             dt = t1 - t0
             prev = self.states[-1]
-            u, it, rel = self.step(prev, dt, t1)
+            try:
+                u, it, rel = self.step(prev, dt, t1)
+            except LithiumIonConvergenceError as exc:
+                raise self._past_cut_off(exc, prev, t0, t1) from None
             V = d.voltage(u)
             if vmin is not None and V < vmin:
                 return self._cut_off(prev, t0, dt, u, V)
             judged = last_judged is None or dt > JUDGED_GROWTH * last_judged or k == times.size - 1
             if judged:
-                mid, end = self._halves(prev, dt, t0)
+                try:
+                    mid, end = self._halves(prev, dt, t0)
+                except LithiumIonConvergenceError as exc:
+                    raise self._past_cut_off(exc, prev, t0, t1) from None
                 if vmin is not None and d.voltage(mid) < vmin:
                     return "voltage cut-off within step", (
                         f"the half-step state at t = {t0 + 0.5 * dt:.6g} s has V = {d.voltage(mid):.6f} V below the "
@@ -1243,6 +1252,16 @@ class _Run:
                 self.judged.append(len(self.states) - 1)
                 self.estimates.append((len(self.states) - 1, 2.0 * abs(V - d.voltage(end))))
         return "final time", ""
+
+    def _past_cut_off(self, exc, prev, t0, t1):
+        """With a cut-off given, a step that does not converge has most likely run past it: say so."""
+        if self.vmin is None or exc.reason == "law":
+            return exc
+        words = (f"{exc}; lower_voltage_cut_off = {self.vmin:g} V is set and the last converged state, at "
+                 f"t = {t0:.6g} s, has V = {self.d.voltage(prev):.6f} V: the voltage probably crossed the cut-off "
+                 f"inside the step from {t0:.6g} s to {t1:.6g} s; give shorter steps from "
+                 f"{t0:.6g} s")
+        return _error(words, exc.reason, exc.time, exc.history)
 
     def _cut_off(self, prev, t0, dt, u_hi, V_hi):
         d, vmin = self.d, self.vmin
