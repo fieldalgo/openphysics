@@ -167,19 +167,28 @@ def test_an_exactly_singular_factor_without_pivoting_is_retried_with_the_default
 #: matrices or as the way back from a factor that failed. Where this repository's tests make such factors, the mode saved at
 #: most a sixth of the entries (measured 2026-12-24), but for small systems of transient_eddy_current3d.
 PIVOTING = {"_frame_second_order", "_maxwell3d_pml", "_stokes3d_iterative", "contact3d", "material_cavity",
-            "piezoelectric3d", "species_transport", "transient_eddy_current3d"}
+            "piezoelectric3d", "species_transport", "species_transport3d", "transient_eddy_current3d"}
 
 
-def _without_the_mode(source):
+def _symmetric_names(tree):
+    """Module-level names of the symmetric ordering, as in ``ORDERING = "MMD_AT_PLUS_A"``."""
+    return {target.id for node in ast.walk(tree) if isinstance(node, ast.Assign) for target in node.targets
+            if isinstance(target, ast.Name) and isinstance(node.value, ast.Constant)
+            and node.value.value == "MMD_AT_PLUS_A"}
+
+
+def _without_the_mode(source, shared=()):
+    """Lines of the calls without the mode; ``shared`` are names of the ordering that other modules define, which
+    this one may import (``from ._core import ORDERING as _ORDERING``) or read (``core.ORDERING``)."""
     tree = ast.parse(source)
-    names = {target.id for node in ast.walk(tree) if isinstance(node, ast.Assign) for target in node.targets
-             if isinstance(target, ast.Name) and isinstance(node.value, ast.Constant)
-             and node.value.value == "MMD_AT_PLUS_A"}
+    names = _symmetric_names(tree) | {alias.asname or alias.name for node in ast.walk(tree)
+                                      if isinstance(node, ast.ImportFrom) for alias in node.names if alias.name in shared}
     for node in ast.walk(tree):
         if isinstance(node, ast.Call):
             order = next((k.value for k in node.keywords if k.arg == "permc_spec"), None)
             symmetric = (isinstance(order, ast.Constant) and order.value == "MMD_AT_PLUS_A"
-                         or isinstance(order, ast.Name) and order.id in names)
+                         or isinstance(order, ast.Name) and order.id in names
+                         or isinstance(order, ast.Attribute) and order.attr in shared)
             if symmetric and "SymmetricMode" not in ast.unparse(node):
                 yield node.lineno
 
@@ -188,7 +197,11 @@ def test_the_symmetric_ordering_comes_with_the_symmetric_mode():
     """Without the mode SuperLU can store several times the entries: it cost the axisymmetric TM0 solve minutes per
     frequency. New symmetric solves take ``core.solve.spd_options``."""
     package = Path(core_solve.__file__).resolve().parents[1]
-    found = {path.stem for path in package.rglob("*.py") if any(_without_the_mode(path.read_text(encoding="utf-8")))}
+    sources = {path.stem: path.read_text(encoding="utf-8") for path in package.rglob("*.py")}
+    shared = set().union(*(_symmetric_names(ast.parse(source)) for source in sources.values()))
+    found = {stem for stem, source in sources.items() if any(_without_the_mode(source, shared))}
     assert found == PIVOTING
     assert list(_without_the_mode('splu(a, permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0)')) == [1]
     assert not list(_without_the_mode('splu(a, permc_spec="MMD_AT_PLUS_A", options={"SymmetricMode": True})'))
+    assert list(_without_the_mode("from ._core import ORDERING as _O\nsplu(a, permc_spec=_O)", {"ORDERING"})) == [2]
+    assert list(_without_the_mode("splu(a, permc_spec=core.ORDERING)", {"ORDERING"})) == [1]

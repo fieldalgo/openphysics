@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """galerkin.compressible_flow: a shock that reaches a SupersonicInflow is counted (shocked_inflow_edge_stages) and
 reported for the final state, and a started supersonic channel counts nothing (X1 of the compressible2d steady
-review; lab registration X1, gate G1's engine part and the bitwise part of G3 for the planar outputs)."""
+review; registration X1, gate G1's engine part and the bitwise part of G3 for the planar outputs)."""
 import warnings
 
 import numpy as np
