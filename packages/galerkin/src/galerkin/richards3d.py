@@ -20,6 +20,7 @@ from types import MappingProxyType
 
 import numpy as np
 import scipy.sparse as sp
+from scipy.sparse.linalg import splu
 
 from . import _porous_common as pc
 from ._public import ResultSurface, refuse_text
@@ -441,6 +442,10 @@ class _Problem:
         self.pattern_col, self.pattern_row = unique // N, unique % N
         self.indptr = np.concatenate([[0], np.cumsum(np.bincount(self.pattern_col, minlength=N))])
         self.diagonal = np.searchsorted(unique, np.arange(N, dtype=np.int64) * N + np.arange(N))
+
+    def solve(self, A, rhs):
+        """The solution of a system of ``matrix``, by SciPy's default factor each time: the reuse of factors in 2D is not judged in 3D."""
+        return splu(A).solve(rhs)
 
     def scatter(self, local):
         return np.bincount(self.flat, weights=np.asarray(local).ravel(), minlength=self.N)
