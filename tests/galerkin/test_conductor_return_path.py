@@ -95,6 +95,21 @@ def test_circuits_that_have_a_solution_are_solved(posts):
     assert circuit(posts, shunted, "p").current["r"][-1] == pytest.approx(1.0, rel=1e-6)
 
 
+def test_circuits_that_leave_a_common_voltage_open_hold_it_at_zero(posts):
+    """Two sources drive opposite currents through two posts: only the difference of the voltages has a value, and as in the engine
+    without a circuit the sum is 0. It was rounding, or the circuit was refused as singular."""
+    want = step(posts, "pq", conductor_current={0: 1.0, 1: -1.0}).conductor_voltage[1:]
+    p, q = [CurrentSource("i", "0", "a", current=1.0), FieldBranch("p", "a", "0")], CurrentSource("j", "0", "b", current=-1.0)
+    for elements in (p + [q, FieldBranch("q", "b", "0")], p + [CurrentSource("j", "0", "b", current=1.0), FieldBranch("q", "0", "b")],
+                     [CurrentSource("i", "0", "a", current=1.0), FieldBranch("p", "a", "b"), FieldBranch("q", "0", "b")],
+                     [CurrentSource("i", "0", "s", current=1.0), Resistor("r", "s", "a", resistance=1e3*RESISTANCE), p[1], q,
+                      FieldBranch("q", "b", "0")]):
+        got = circuit(posts, elements, "pq").electric_potential
+        assert got["p"][1:] == pytest.approx(want[:, 0], rel=1e-7) and got["q"][1:] == pytest.approx(want[:, 1], rel=1e-7)
+    beside = circuit(posts, p + [q, FieldBranch("q", "b", "0"), Resistor("r", "b", "0", resistance=1e6*RESISTANCE)], "pq")
+    assert np.max(np.abs(beside.electric_potential["q"])) < 1e-3*RESISTANCE                    # a resistor fixes it
+
+
 def test_a_coil_between_the_walls_counts(posts):
     """A stranded winding straight from wall to wall is the return of the post, unless both currents are prescribed."""
     mesh, _ = posts

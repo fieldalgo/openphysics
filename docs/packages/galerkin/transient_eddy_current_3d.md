@@ -120,7 +120,7 @@ Refused with a named error:
 - conductor terminals off the walls;
 - currents prescribed for conductors between flux walls that nothing joins, when they do not add up to zero at some step: no solution
   exists ([the way back of a conductor's current](eddy_current_3d.md#the-way-back-of-a-conductors-current)). Opposite currents in a pair are solved,
-  and only the difference of their voltages has a value: their common part is given as 0. A conductor or coil on a voltage, or metal
+  and only the difference of their voltages has a value: their common part is given as 0, up to the rounding of the voltages in very poor conductors. A conductor or coil on a voltage, or metal
   without a name, takes the current that is left. If the way back is only a coil on a prescribed current, drive one of the two by its voltage;
 - negative or non-finite conductivity;
 - complex or ill-shaped wall values, unknown port indices and text for a quantity;

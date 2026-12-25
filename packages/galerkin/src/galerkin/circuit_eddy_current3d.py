@@ -28,6 +28,7 @@ from dataclasses import dataclass
 from types import SimpleNamespace
 
 import numpy as np
+from scipy.linalg import null_space
 from scipy.sparse.linalg import LinearOperator, cg, splu
 
 from . import _conductor_gradients, _mesh_holes3d, _return_path
@@ -234,6 +235,35 @@ def _refuse_forced_currents(system, ways, coils, times):
                              f"current without a solution: {_return_path.words([repr(n) for n in ways.one_way])}")
 
 
+def _hold_common_voltage(system, ways, coils):
+    """Hold at 0 the part that the voltages of conductors between separate flux walls have in common, where neither the field nor
+    the circuit fixes it: every one of them is on a current source (galerkin._return_path), and only differences have a value.
+
+    A gradient that is constant on each group of flux walls changes no field and no current. It changes the voltages of the
+    conductors and coils by ``leaving`` and ``crossing`` of the groups. Where potentials of the circuit's nodes follow it without a
+    change of any other voltage, the step matrix is singular: the sum of the node laws, weighted with these potentials, is
+    empty. It is given the row that asks for ``sum of the changes times the voltages = 0``."""
+    nodes, field = len(system.nodes), [e.name for e in system.field]
+    change = np.zeros((len(ways.leaving), len(field)))
+    for table, names in ((ways.leaving, ways.names), (ways.crossing, coils)):
+        for j, name in enumerate(names):
+            change[:, field.index(name)] = table[:, j]
+    if not np.any(change):
+        return
+    fixed = [e.name for e in system.elements if not isinstance(e, _circuit.CurrentSource)]
+    laws = np.array([np.append(system.incidence[name][:nodes], -change[:, field.index(name)] if name in field else np.zeros(len(change)))
+                     for name in fixed])
+    free = null_space(laws, rcond=1e-10)                                        # (node potentials, groups), one per column
+    shifts = change.T @ free[nodes:]                                            # what each does to the branch voltages
+    size, directions = np.linalg.svd(shifts, full_matrices=False)[1:]
+    conductance = max((b.conductance for b in system.branches if b.conductance is not None), default=1.0)
+    for combination in directions[size > 1e-9]:                                 # entries of both tables and of the basis are near 1
+        potentials, shift = np.zeros(system.size), shifts @ combination
+        potentials[:nodes] = free[:nodes] @ combination
+        voltage = sum(s*system.incidence[name] for s, name in zip(shift, field))
+        system.held += conductance/float(voltage @ potentials)*np.outer(potentials, voltage)
+
+
 # -- inputs --------------------------------------------------------------------------------------------------------
 
 def _named(value, name, kind):
@@ -370,9 +400,11 @@ def solve_circuit_eddy_current_3d(mesh: Mesh3D, *, time, circuit, coils=None, co
     system = _circuit.CircuitSystem(circuit, branches, lambda load, scale: _Field3D(
         stiffness, mass, edges, load, scale, held, 1.0/dt, factorizations, reaction, gradient_part,
         np.array([e.name in coils for e in circuit.elements if isinstance(e, _circuit.FieldBranch)])))
-    _refuse_forced_currents(system, _return_path.Walls(mesh, sigma, walls, {
+    ways = _return_path.Walls(mesh, sigma, walls, {
         name: (region_mask(mesh, conductor.regions), conductor.terminals) for name, conductor in conductors.items()},
-        space.edges, np.stack(list(loads.values()), axis=1) if loads else None), list(loads), t)
+        space.edges, np.stack(list(loads.values()), axis=1) if loads else None)
+    _refuse_forced_currents(system, ways, list(loads), t)
+    _hold_common_voltage(system, ways, list(loads))
     a, rate, x, volts, amps, record = _circuit.march_circuit(system, t, dt, scheme)
 
     gradient_part.warn(mesh, sigma, 3)
