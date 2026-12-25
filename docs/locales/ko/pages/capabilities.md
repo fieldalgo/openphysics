@@ -30,6 +30,7 @@
 | 상변화(엔탈피법) | 3D | 과도 | 비선형 | `phase_change3d` | `thermal.phase_change3d` | 아니요 | [문서](packages/galerkin/phase_change3d.md#검증) |
 | 주어진 유동 속 복합 열전달 | 2D | 정상 | 선형 | `conjugate_heat` | `thermal.conjugate2d` | 예 | [문서](packages/simcase/conjugate_heat.md#검증) |
 | 주어진 유동 속 복합 열전달 | 3D | 정상 | 선형 | `conjugate_heat3d` | `thermal.conjugate3d` | 예 | [문서](packages/simcase/conjugate_heat.md#검증) |
+| 주어진 RANS 유동 속 난류 강제 대류(실험적) | 2D | 정상 | 선형 | `turbulent_heat` | Python만 | 아니요 | [문서](packages/galerkin/turbulent_heat.md#검증) |
 | 정상 열전도 적응 격자 세분 | 2D | 정상 | 선형 | `adaptive` | Python만 | 아니요 | [문서](packages/galerkin/adaptive2d.md#검증) |
 | 정상 열전도 적응 격자 세분 | 3D | 정상 | 선형 | `adaptive3d` | Python만 | 아니요 | [문서](packages/galerkin/adaptive3d.md#검증) |
 | 입력과 출력에 이름이 있는 상태 공간 모델 | 3D | 과도, 주파수 | 선형 | `state_space3d` | `thermal.state_space3d` | 아니요 | [문서](packages/simcase/state_space3d.md#검증) |
@@ -135,6 +136,7 @@
 | 열점성 음향(벽의 점성·열 손실) | 2D, 축대칭 | 주파수 | 선형 | `thermoviscous_acoustics` | `acoustics.thermoviscous2d` | 예 | [문서](packages/galerkin/thermoviscous_acoustics.md#검증) |
 | 다공성 흡음재(등가 유체, 움직이는 골격(Biot)도) | 2D, 축대칭, 3D | 주파수 | 선형 | `porous_acoustics` | `acoustics.pressure3d`, `acoustics.thermoviscous2d` | 아니요 | [문서](packages/galerkin/porous_acoustics.md#검증) |
 | 타공판과 미세 타공판 | 2D, 축대칭, 3D | 주파수 | 선형 | `perforated_plates` | `acoustics.pressure3d`, `acoustics.thermoviscous2d` | 아니요 | [문서](packages/galerkin/perforated_plates.md#검증) |
+| 소음기와 덕트 부품: 덕트 모드 포트, 산란 행렬, 투과 손실 | 3D | 주파수 | 선형 | `acoustic_ports` | Python만 | 아니요 | [문서](packages/galerkin/acoustic_ports.md#검증) |
 | 층상 흡음재와 벽: 각도, 확산 음장, 유한한 시편(닫힌 식) | layers; strip or rectangle | 주파수 | 선형 | `layered_acoustics` | Python만 | 아니요 | [문서](packages/galerkin/layered_acoustics.md#검증) |
 | 진동음향(구조와 공기) | 3D | 주파수 | 선형 | `vibroacoustics3d` | `mechanics.vibroacoustic3d` | 아니요 | [문서](packages/simcase/mechanics_vibroacoustic3d.md#검증) |
 | 무한 유체 속 고체의 진동 | 3D | 주파수 | 선형 | `vibroacoustics3d_exterior` | Python만 | 아니요 | [문서](packages/galerkin/vibroacoustics3d_exterior.md#검증) |
@@ -163,12 +165,14 @@
 | 탄성유체윤활: 선접촉(열 포함)과 점접촉 | 2D, 3D | 정상 | 비선형 | `elastohydrodynamic` | `mechanics.elastohydrodynamic_contact` | 아니요 | [문서](packages/galerkin/elastohydrodynamic.md#검증) |
 | 유체-구조 연성 | 2D | 정상 | 비선형 | `fsi` | `fsi.steady2d`, `fsi.transient2d` | 아니요 | [문서](packages/galerkin/fsi.md#검증) |
 | 유체-구조 연성 | 3D | 정상 | 비선형 | `fsi3d` | Python만 | 아니요 | [문서](packages/galerkin/fsi3d.md#검증) |
+| 유체-구조 연성 | 3D | 과도 | 비선형 | `fsi3d_transient` | Python만 | 아니요 | [문서](packages/galerkin/fsi3d_transient.md#검증) |
 | 압축성 비점성 유동(Euler 방정식) | 2D | 과도 | 비선형 | `compressible_flow` | `flow.compressible2d` | 아니요 | [문서](packages/galerkin/compressible_flow.md#검증) |
 | 자연 대류(Boussinesq, 층류) | 2D | 정상 | 비선형 | `buoyant_flow` | `thermal.buoyant2d` | 아니요 | [문서](packages/simcase/buoyant_flow.md#검증) |
 | 자연 대류(Boussinesq, 층류) | 2D | 과도 | 비선형 | `transient_buoyant_flow` | `thermal.transient_buoyant2d` | 아니요 | [문서](packages/simcase/transient_buoyant_flow.md#검증) |
 | 기체 자연 대류(저마하, 가변 밀도, 층류) | 2D | 정상 | 비선형 | `low_mach_buoyant_flow` | `thermal.low_mach_buoyant2d` | 아니요 | [문서](packages/simcase/low_mach_buoyant_flow.md#검증) |
 | **화학** | | | | | | | |
 | 반응이 있는 희석 화학종의 수송 | 2D | 정상, 과도 | 비선형 | `species_transport` | `species.transport2d` | 아니요 | [문서](packages/galerkin/species_transport.md#검증) |
+| 반응이 있는 희석 화학종의 수송 | 3D | 정상, 과도 | 비선형 | `species_transport3d` | Python만 | 아니요 | [문서](packages/galerkin/species_transport3d.md#검증) |
 | 전류 분포(묽은 용액 수송, Butler-Volmer) | 2D | 정상, 과도 | 비선형 | `electrochemistry` | `electrochemistry.secondary2d`, `electrochemistry.tertiary2d` | 예 | [문서](packages/galerkin/electrochemistry.md#검증) |
 | 리튬 이온 전지, 다공성 전극(P2D, 정전류 방전) | 1D | 과도 | 비선형 | `lithium_ion` | Python만 | 아니요 | [문서](packages/galerkin/lithium_ion.md#검증) |
 | **일반** | | | | | | | |
@@ -206,7 +210,7 @@ Python 엔진은 사용자가 준 3D 메시에서 풉니다. JSON 문서와 Stud
 그러면 옆면 이름이 `x0`, `x1`, `y0`, `y1` 대신 `left`, `right`, `bottom`, `top`이 됩니다. `z0`과 `z1`은
 그대로입니다.
 
-`examples/simcase`의 문서 아홉 개에 meshloom이 필요합니다: `eddy_current_coaxial_line`, `em_driven3d_dielectric_slab`, `em_driven3d_inductive_window`, `em_electrostatics3d_spherical_capacitor`, `finite_plasticity_cavity_block`, `induction_rod_in_solenoid`, `magnetostatics_iron_rod_in_solenoid`, `transient_eddy3d_coaxial_line_sine`, `transient_eddy3d_rod_step`.
+`examples/simcase`의 문서 열 개에 meshloom이 필요합니다: `eddy_current_coaxial_line`, `em_driven3d_dielectric_slab`, `em_driven3d_inductive_window`, `em_driven3d_matched_layer`, `em_electrostatics3d_spherical_capacitor`, `finite_plasticity_cavity_block`, `induction_rod_in_solenoid`, `magnetostatics_iron_rod_in_solenoid`, `transient_eddy3d_coaxial_line_sine`, `transient_eddy3d_rod_step`.
 Studio 라이브러리의 3D 열 카드 두 개(*Via in a layer stack*, *Copper via through a slab*)도 마찬가지입니다.
 골조, 판, 쉘, 상자 공진기(`cavity_box`, `cavity_lossy_slab`)에는 필요 없습니다.
 

@@ -1160,6 +1160,13 @@ def _acoustic_pressure_3d():
                                             specific_acoustic_impedance={"x1": 411.6})
 
 
+def _acoustic_ports_3d():
+    from galerkin.acoustic_ports import solve_acoustic_ports_3d
+    from galerkin.mesh3d import box_mesh
+    return solve_acoustic_ports_3d, dict(mesh=box_mesh(1, .1, .1, 4, 1, 1), frequency=343., mass_density=1.2, speed_of_sound=343., ports=("x0",),
+                                         specific_acoustic_impedance={"x1": 411.6})
+
+
 def _pml_box():
     from galerkin.acoustics3d import PMLBox
     return PMLBox, dict(lower_corner_position=(0., 0., 0.), upper_corner_position=(1., .1, .1),
@@ -2184,6 +2191,34 @@ def _fsi3d_steady():
         relative_tolerance=1e-6)
 
 
+def _fsi3d_transient():
+    import numpy as np
+    import fsi3d_transient_cases as c
+    from galerkin.fsi3d_transient import solve_transient_fsi_3d
+    mesh = c.plug_column(1)
+    ns = c.solid_quadratic(mesh).num_nodes
+    from galerkin.fsi3d import region_submesh_3d
+    from galerkin.quadratic_mesh3d import QuadraticMesh3D
+    nf = QuadraticMesh3D(region_submesh_3d(mesh, "fluid")[0]).num_nodes
+    return solve_transient_fsi_3d, dict(
+        mesh=mesh, mass_density=c.RHO_F, dynamic_viscosity=c.MU_F, prescribed_velocity=c.PLUG_FLOW,
+        youngs_modulus=c.YOUNGS, poisson_ratio=c.NU, solid_mass_density=c.RHO_S,
+        prescribed_displacement=c.PLUG_SUPPORTS, time=np.array([0.0, 0.004]), traction={"outlet": (0.0, 0.0, 0.0)},
+        initial_velocity=np.zeros((nf, 3)), initial_displacement=np.zeros((ns, 3)),
+        initial_solid_velocity=np.zeros((ns, 3)), relative_tolerance=1e-6, iteration_limit=100, spectral_radius=0.8)
+
+
+def _st_venant_kirchhoff_dynamic_3d():
+    import numpy as np
+    import fsi3d_transient_cases as c
+    from galerkin.fsi3d_transient import solve_st_venant_kirchhoff_dynamic_3d
+    q, clamp = c.cantilever()
+    return solve_st_venant_kirchhoff_dynamic_3d, dict(
+        mesh=q, youngs_modulus=1e6, poisson_ratio=0.3, mass_density=1.0, time=np.array([0.0, 0.01]),
+        prescribed_displacement=clamp, initial_displacement=np.zeros((q.num_nodes, 3)),
+        initial_velocity=np.zeros((q.num_nodes, 3)), force=np.zeros((q.num_nodes, 3)), spectral_radius=0.8)
+
+
 def _fluid_boundary_force_3d():
     from galerkin.fsi3d import fluid_boundary_force_3d, region_submesh_3d
     from galerkin.navier_stokes3d import solve_navier_stokes_3d
@@ -2202,6 +2237,17 @@ def _rans_spalart_allmaras():
         prescribed_velocity={"top": (1.0, 0.0)}, prescribed_spalart_allmaras_working_variable={"top": 0.03},
         initial_velocity=(1.0, 0.0), initial_spalart_allmaras_working_variable=0.03, body_force_density=(0.0, 0.0),
         spalart_allmaras_source=0.0, characteristic_velocity=1.0)
+
+
+def _rans_k_omega_sst():
+    from galerkin.rans_sst import solve_rans_k_omega_sst_2d
+    from stokes_cases import box_mesh
+    return solve_rans_k_omega_sst_2d, dict(
+        mesh=box_mesh(1.0, 0.5, 4, 2), mass_density=1.0, dynamic_viscosity=0.1, wall_tags=("bottom",),
+        prescribed_velocity={"top": (1.0, 0.0)}, prescribed_turbulent_kinetic_energy={"top": 0.01},
+        prescribed_specific_dissipation_rate={"top": 1.0}, initial_velocity=(1.0, 0.0),
+        initial_turbulent_kinetic_energy=0.01, initial_specific_dissipation_rate=1.0, body_force_density=(0.0, 0.0),
+        characteristic_velocity=1.0)
 
 
 def _sutherland_law():
@@ -2277,6 +2323,25 @@ def _conjugate_heat():
                                       prescribed_temperature={"left": 300.0}, heat_source_density=1.0,
                                       inward_heat_flux={"top": 1.0}, convection={"bottom": (1.0, 290.0)})
 
+
+
+def _turbulent_heat():
+    from types import SimpleNamespace
+
+    import numpy as np
+
+    import galerkin._electrostatics_p2 as p2
+    from galerkin.mesh import rectangle_mesh
+    from galerkin.turbulent_heat import solve_turbulent_heat_2d
+    mesh = rectangle_mesh(1.0, 1.0, 2, 2)
+    space = p2.space(mesh)
+    flow = SimpleNamespace(mesh=mesh, edges=space.edges, velocity=np.tile([1.0, 0.0], (space.size, 1)),
+                           eddy_viscosity=np.zeros(space.size))
+    return solve_turbulent_heat_2d, dict(mesh=mesh, flow=flow, thermal_conductivity=1.0, volumetric_heat_capacity=1.0,
+                                         specific_heat_capacity=1.0, dynamic_viscosity=0.71,
+                                         turbulent_prandtl_number=0.85, prescribed_temperature={"left": 300.0},
+                                         heat_source_density=1.0, inward_heat_flux={"top": 1.0},
+                                         convection={"bottom": (1.0, 290.0)})
 
 
 def _darcy():
@@ -2672,6 +2737,20 @@ def _st_solve():
     from galerkin.species_transport import solve_species_transport
     return solve_species_transport, dict(_st_kwargs(), initial_concentration={"A": 0.0}, time=[0.0, 0.1],
                                          relative_tolerance=1e-4, concentration_tolerance=1e-10)
+
+
+def _st3_solve():
+    from galerkin.mesh3d import box_mesh
+    from galerkin.species_transport import DilutedSpecies, MassActionReaction, MassTransfer
+    from galerkin.species_transport3d import solve_species_transport_3d
+    return solve_species_transport_3d, dict(
+        mesh=box_mesh(1.0, 1.0, 1.0, 2, 1, 1), species=[DilutedSpecies(name="A", diffusion_coefficient=1.0)],
+        reactions=[MassActionReaction(stoichiometry={"A": -1}, forward_rate_constant=1.0)],
+        advection_velocity=(0.1, 0.0, 0.0), temperature=300.0, prescribed_concentration={"x0": {"A": 1.0}},
+        inward_species_flux={"z1": {"A": 0.1}},
+        mass_transfer={"x1": {"A": MassTransfer(mass_transfer_coefficient=0.1, bulk_concentration=0.5)}},
+        species_source_density={"A": 0.2}, initial_concentration={"A": 0.0}, time=[0.0, 0.1],
+        relative_tolerance=1e-4, concentration_tolerance=1e-10)
 
 
 def _st_residual():
@@ -3594,6 +3673,7 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.radiation3d:far_field_pattern_3d": _far_field_pattern_3d,
                 "galerkin.radiation3d:radiated_electric_field_3d": _radiated_field_3d,
                 "galerkin.acoustics3d:solve_acoustic_pressure_3d": _acoustic_pressure_3d,
+                "galerkin.acoustic_ports:solve_acoustic_ports_3d": _acoustic_ports_3d,
                 # narrow tubes and slits in 3D acoustics (2026-12-20)
                 "galerkin.acoustics3d:NarrowDuct": _narrow_duct,
                 "galerkin.acoustics3d:NarrowDuct.effective_fluid": _narrow_duct_effective_fluid,
@@ -3817,6 +3897,7 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.navier_stokes:solve_navier_stokes": _navier_stokes,
                 # 2D RANS Spalart-Allmaras (2026-12-20)
                 "galerkin.rans:solve_rans_spalart_allmaras_2d": _rans_spalart_allmaras,
+                "galerkin.rans_sst:solve_rans_k_omega_sst_2d": _rans_k_omega_sst,
                 # steady 2D FSI (2026-12-22)
                 "galerkin.fsi:solve_st_venant_kirchhoff_2d": _st_venant_kirchhoff,
                 "galerkin.fsi:solve_fsi_steady_2d": _fsi_steady,
@@ -3826,6 +3907,9 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 # steady 3D FSI (2026-12-23)
                 "galerkin.fsi3d:solve_fsi_steady_3d": _fsi3d_steady,
                 "galerkin.fsi3d:fluid_boundary_force_3d": _fluid_boundary_force_3d,
+                # transient 3D FSI (2026-12-24)
+                "galerkin.fsi3d_transient:solve_transient_fsi_3d": _fsi3d_transient,
+                "galerkin.fsi3d_transient:solve_st_venant_kirchhoff_dynamic_3d": _st_venant_kirchhoff_dynamic_3d,
                 # transient 2D FSI (2026-12-22)
                 "galerkin.fsi:solve_transient_fsi_2d": _fsi_transient,
                 # 3D Navier–Stokes (2026-12-15)
@@ -3836,6 +3920,8 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
 
                 # 2D conjugate heat (2026-12-15)
                 "galerkin.conjugate_heat:solve_conjugate_heat": _conjugate_heat,
+                # 2D turbulent heat (2026-12-23)
+                "galerkin.turbulent_heat:solve_turbulent_heat_2d": _turbulent_heat,
                 # 2D buoyant flow (2026-12-22)
                 "galerkin.buoyant_flow:solve_buoyant_flow": _buoyant_flow,
                 # 2D low-Mach buoyant flow (2026-12-23)
@@ -4020,6 +4106,7 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.species_transport:MassTransfer": _st_transfer,
                 "galerkin.species_transport:solve_species_transport": _st_solve,
                 "galerkin.species_transport:species_transport_residual": _st_residual,
+                "galerkin.species_transport3d:solve_species_transport_3d": _st3_solve,
                 # 2D level set and two-phase flow (2026-12-21)
                 "galerkin.level_set:advect_level_set": _advect_level_set,
                 "galerkin.level_set:redistance_level_set": _redistance_level_set,

@@ -1,0 +1,10 @@
+{
+ "durations": {
+  "longest_test": {
+   "tests/simcase/test_acoustic_transmission_plane_wave.py": 13.0
+  },
+  "seconds": {
+   "tests/simcase/test_acoustic_transmission_plane_wave.py": 40.0
+  }
+ }
+}

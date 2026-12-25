@@ -126,6 +126,8 @@ def test_which_ends_are_judged():
     assert solve(duct(order=1), f, -0.01, 0.01)[1][0].message.error == pytest.approx(0.53, rel=0.1)
     linear = mesh.linear_mesh
     bent = linear.nodes + np.outer(np.sin(np.pi * linear.nodes[:, 1] / WIDE) * (linear.nodes[:, 0] / LONG) ** 8, (0.005, 0, 0))
+    bowed = linear.nodes + (bent - linear.nodes) * 0.08                       # by 0.4 mm of 100: flat for the sound
+    assert solve(QuadraticMesh3D(Mesh3D(bowed, linear.tets.copy(), tagged_faces=dict(linear.tagged_faces))), f, -0.01, 0.01)[1][0].message.error == pytest.approx(0.53, rel=0.05)
     assert not solve(QuadraticMesh3D(Mesh3D(bent, linear.tets.copy(), tagged_faces=dict(linear.tagged_faces))), f, -0.01, 0.01)[1]
     foam = Mesh3D(linear.nodes, linear.tets.copy(), tagged_faces=dict(linear.tagged_faces), region_names=["gas", "foam"],
                   regions=(linear.nodes[linear.tets].mean(axis=1)[:, 0] > 0.25).astype(int))
@@ -147,7 +149,7 @@ def test_an_open_box_named_in_one_piece_or_side_by_side():
                                        specific_acoustic_impedance=dict.fromkeys(names, RHO * C))
         [note] = [w.message for w in caught if issubclass(w.category, AcousticEndWarning)]
         notes.append(note)
-    assert notes[0].error == pytest.approx(notes[1].error, rel=1e-6) and notes[0].error > 0.05 and "A PMLBox" in str(notes[0]) or "use a PMLBox" in str(notes[0])
+    assert notes[0].error == pytest.approx(notes[1].error, rel=1e-6) and notes[0].error > 0.05 and "PMLBox" in str(notes[0])
     assert "The same holds for" in str(notes[0]) and "The same holds for" not in str(notes[1])
 
 

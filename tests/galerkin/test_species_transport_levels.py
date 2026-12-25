@@ -61,6 +61,23 @@ def test_the_closure_is_checked_after_the_solve(monkeypatch):
                                    prescribed_concentration={"left": {"A": 1.0}})
 
 
+def test_the_closure_check_reads_this_modules_limit(monkeypatch):
+    """species_transport.STEADY_CLOSURE_LIMIT (public, in __all__) is the limit the check uses, read when the solve
+    is called; after the move of the time loop into the shared core it had no effect (review, 2026-12-23). With the
+    level rule off, A -> B is refused at the shipped 1e-2 and returned at a limit of 1e3 (its closure share is about
+    1). The same holds for NEWTON_TOLERANCE."""
+    monkeypatch.setattr(st, "undetermined_levels", lambda *args: [])
+    kwargs = dict(species=species("A", "B"), reactions=[a_to_b()], prescribed_concentration={"left": {"A": 1.0}})
+    monkeypatch.setattr(st, "STEADY_CLOSURE_LIMIT", 1e3)
+    st.solve_species_transport(strip(0.01, 0.002, 10, 2), **kwargs)
+    monkeypatch.setattr(st, "STEADY_CLOSURE_LIMIT", 1e-2)
+    monkeypatch.setattr(st, "NEWTON_TOLERANCE", 0.0)                       # no iterate reaches 0: Newton runs out
+    with pytest.raises(st.SpeciesTransportConvergenceError, match="did not reach 0 in|line search"):
+        st.solve_species_transport(strip(0.01, 0.002, 10, 2), species=species("A"),
+                                   reactions=[st.MassActionReaction(stoichiometry={"A": -2}, forward_rate_constant=1e-3)],
+                                   prescribed_concentration={"left": {"A": 1.0}})
+
+
 # ---- independent review, 2026-12-23: tags that share edges --------------------------------------------------------
 
 def with_rim(mesh):
@@ -335,3 +352,72 @@ def test_tr_bdf2_with_supg_keeps_order_two_for_a_strongly_varying_velocity():
     d = [np.max(np.abs(finals[i] - finals[i + 1])) for i in range(3)]
     orders = [np.log2(d[0] / d[1]), np.log2(d[1] / d[2])]
     assert min(orders) >= 1.8, orders
+
+
+# ---- review, 2026-12-23: a short first interval in a long run -------------------------------------------------------
+
+@pytest.mark.parametrize("stepping", ["fixed", "adaptive"])
+def test_a_short_first_output_interval_is_not_skipped(stepping):
+    """time = [0, 1e-3, 1, 1e12]: the loop ended an interval when what was left fell below 1e-14 of the run's span
+    (1e-2 s here), so the first interval was never stepped. Now the end test is 4 ulp of the times, and a step that
+    reaches its output time lands on it exactly."""
+    result = st.solve_species_transport(strip(0.01, 0.002, 4, 1), species=species("A"),
+                                        reactions=[st.MassActionReaction(stoichiometry={"A": -1},
+                                                                         forward_rate_constant=1.0)],
+                                        initial_concentration={"A": 1.0}, time=[0.0, 1e-3, 1.0, 1e12],
+                                        time_stepping=stepping)
+    c = [s.concentration["A"].mean() for s in result.states]
+    assert c[1] == pytest.approx(np.exp(-1e-3), rel=1e-6) and c[1] != c[0]
+    assert c[2] == pytest.approx(np.exp(-1.0), rel=0.1 if stepping == "fixed" else 1e-4)    # one step, or adaptive
+
+
+# ---- review, 2026-12-23: a singular step-estimate factorization is the engine's error ----------------------------
+
+def _failing_estimate(monkeypatch, times):
+    """SuperLU raises in the step estimate's factorization (after the BDF2 stage's Newton) the first ``times`` times."""
+    from galerkin import _species_core as core
+    state = {"armed": False, "left": times}
+    newton = core.newton
+
+    def armed_newton(problem, stage, c0, what):
+        out = newton(problem, stage, c0, what)
+        state["armed"] = what.startswith("BDF2")
+        return out
+    factor = st._Problem.factor
+
+    def failing(self, matrix):
+        if state["armed"]:
+            state["armed"] = False
+            if state["left"] > 0:
+                state["left"] -= 1
+                raise RuntimeError("Factor is exactly singular")
+        return factor(self, matrix)
+    monkeypatch.setattr(core, "newton", armed_newton)
+    monkeypatch.setattr(st._Problem, "factor", failing)
+
+
+def _decay(stepping):
+    return st.solve_species_transport(strip(0.01, 0.002, 4, 1), species=species("A"),
+                                      reactions=[st.MassActionReaction(stoichiometry={"A": -1},
+                                                                       forward_rate_constant=1.0)],
+                                      initial_concentration={"A": 1.0}, time=[0.0, 1.0], time_stepping=stepping)
+
+
+def test_a_singular_estimate_under_fixed_steps_raises_the_named_error(monkeypatch):
+    """Before, SuperLU's RuntimeError escaped the step unconverted."""
+    _failing_estimate(monkeypatch, times=10 ** 9)
+    with pytest.raises(st.SpeciesTransportConvergenceError, match="the error estimate of the step from t = 0 s"):
+        _decay("fixed")
+
+
+def test_a_singular_estimate_under_adaptive_steps_is_rejected_and_halved(monkeypatch):
+    _failing_estimate(monkeypatch, times=3)
+    result = _decay("adaptive")
+    assert result.rejected_steps >= 3
+    assert result.states[-1].concentration["A"].mean() == pytest.approx(np.exp(-1.0), rel=1e-4)
+
+
+def test_a_singular_estimate_that_persists_halves_to_the_floor_then_raises(monkeypatch):
+    _failing_estimate(monkeypatch, times=10 ** 9)
+    with pytest.raises(st.SpeciesTransportConvergenceError, match="the error estimate of the step from t = 0 s"):
+        _decay("adaptive")

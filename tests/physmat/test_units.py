@@ -1233,10 +1233,16 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # 232 until then.
     # E-MESH-FILE, E-MESH-UNJOINED and W-MESH-UNJOINED of geometry.mesh_file: 339, 61 and 232 until then.
     # W-LOAD-ON-SUPPORT of mechanics.shell_buckling3d (an edge force on a component that its support holds): 166 until then.
-    assert len(codes) == 381
+    # I-SELECTION-EMPTY (what an optional selection lets match nothing): 281 and 37 until then.
+    # I-TIME-STEP-NO-VERDICT and I-TIME-STEP-CHECK-OFF of the phase-change kinds' time-step check: 343 and 46 until
+    # then.
+    # I-STARTUP-MISUSE, W-NOT-STEADY and W-INFLOW-SHOCKED of flow.compressible2d's steady runs (a shock reached a
+    # supersonic inflow): 383, 262 and 55 until then.
+    # W-LAYER-RETURN of em.driven3d (the matched layer sends part of the wave back): 332 and 225 until then.
+    assert len(codes) == 388
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 66
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 263
-    assert sum(1 for c in codes.values() if c["severity"] == "info") == 52
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 266
+    assert sum(1 for c in codes.values() if c["severity"] == "info") == 56
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
         assert c["en"] and c["ko"]
@@ -1663,10 +1669,10 @@ LITHIUM_ION_MENUS = {"particle_radius": ("nm", "um", "mm", "m"), "active_materia
                      "electrode_stoichiometry": BARE, "transference_number": BARE, "thermodynamic_factor": BARE,
                      "lower_voltage_cut_off": ("mV", "V"), "open_circuit_potential": ("mV", "V"),
                      "cell_voltage": ("mV", "V"), "interfacial_current_density": ("A/m^2", "mA/cm^2"),
-                     "voltage_step_error_estimate": ("mV", "V")}
+                     "voltage_step_error_estimate": ("mV", "V"), "radial_voltage_error_estimate": ("mV", "V")}
 LITHIUM_ION_OUTPUT_ONLY = {"discharged_capacity": "C/m^2", "usable_capacity": "C/m^2", "c_rate": "1",
                            "particle_surface_concentration": "mol/m^3", "particle_concentration": "mol/m^3",
-                           "lithium_amount_per_area": "mol/m^2"}
+                           "lithium_amount_per_area": "mol/m^2", "radial_concentration_error_estimate": "mol/m^3"}
 MOVING_FRAME_OUTPUT_ONLY = {"frame_displacement": "m", "frame_dissipation": "W", "frame_dissipation_per_depth": "W/m"}
 # The registry addition of galerkin.layered_acoustics.
 LAYERED_MENUS = {"incidence_angle_limit": ("deg", "rad", "mrad", "urad"), "azimuth_angle": ("deg", "rad", "mrad", "urad"), "coincidence_frequency": ("Hz", "kHz")}
@@ -1693,6 +1699,10 @@ ADAPTIVE_OUTPUT_ONLY = {"relative_error_estimate": "1", "error_indicator_share":
 
 # The registry addition of galerkin's 2D Coulomb friction contact (an api input and a result).
 FRICTION_MENUS = {"friction_coefficient": ("1",)}
+
+
+# The registry addition of galerkin.turbulent_heat (2026-12-23).
+TURBULENT_HEAT_MENUS = {"turbulent_prandtl_number": ("1",)}
 
 
 # The registry addition of galerkin's Garofalo creep law (material constants).
@@ -1793,7 +1803,8 @@ COMPRESSIBLE_FLOW_DOCUMENT_MENUS = {"flow_direction": ("1",), "maximum_cell_step
 # simcase's flow.compressible2d saves the Mach number and the density residual, and sums the boundary impulse
 # (output only).
 COMPRESSIBLE_FLOW_OUTPUT_ONLY = {"mach_number": "1", "density_residual": "kg/(m^3 s)",
-                                 "boundary_impulse_per_depth": "N s/m"}
+                                 "boundary_impulse_per_depth": "N s/m", "step_time": "s", "step_signal_speed": "m/s", "boundary_pressure_integral_per_depth": "N/m",
+                                 "boundary_mass_flow_per_depth": "kg/(s m)", "boundary_force_per_depth": "N/m"}
 # The registry additions of galerkin.response_spectrum3d (api inputs of a design spectrum and its missing-mass term).
 RESPONSE_SPECTRUM_MENUS = {"period": ("s", "ms"), "spectral_acceleration": ("mm/s^2", "m/s^2"),
                            "spectral_displacement": ("um", "mm", "m", "in"),
@@ -2302,6 +2313,7 @@ def test_r11_every_menu_equals_the_design_table():
               THIN_FILM_MENUS,
               VISCOELASTIC_FLOW_MENUS,
               SHELL_SUPPORT_OUTPUT_ONLY,
+              TURBULENT_HEAT_MENUS,
               THIN_FILM_OUTPUT_ONLY, THIN_FILM_DOCUMENT_MENUS, THERMOVISCOUS_MENUS, THERMOVISCOUS_OUTPUT_ONLY,
               EXPLICIT_PLASTICITY_MENUS, FSI_DOCUMENT_OUTPUT_ONLY, RICHARDS_MENUS, RICHARDS_DOCUMENT_MENUS,
               RICHARDS_DOCUMENT_OUTPUT_ONLY, COMPRESSIBLE_FLOW_DOCUMENT_MENUS, COMPRESSIBLE_FLOW_OUTPUT_ONLY,
@@ -3430,7 +3442,16 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     for name, unit in (("turbulent_kinetic_energy", "m^2/s^2"), ("specific_dissipation_rate", "1/s")):
         assert units.quantity(name).places == ("api", "result") and units.quantity(f"prescribed_{name}").unit == unit, name
     assert units.quantity("inverse_root_dissipation_rate").unit == "s^(1/2)"
-    assert len(units._ENTRIES) == 1004 and len(names) == 1334
+    # galerkin.compressible_flow's per-step records add step_time, boundary_mass_flow_per_depth,
+    # boundary_force_per_depth, step_signal_speed and boundary_pressure_integral_per_depth (results): 1004 and 1334
+    # until then.
+    assert units.quantity("step_signal_speed").places == ("result",)
+    # galerkin.turbulent_heat adds turbulent_prandtl_number (api and result places): 1009 and 1339 until then.
+    assert units.quantity("turbulent_prandtl_number").places == ("api", "result")
+    # the radial estimate of galerkin.lithium_ion adds radial_voltage_error_estimate and
+    # radial_concentration_error_estimate (results): 1010 and 1340 until then.
+    assert units.quantity("radial_voltage_error_estimate").places == ("result",)
+    assert len(units._ENTRIES) == 1012 and len(names) == 1342
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal

@@ -504,6 +504,9 @@ class Document:
         try:
             refuse_other_kinds(self.data)
             kind_of(self.data).validate(self)
+            if self.geometry_model is not None:
+                from .geometry_document import empty_selection_notes
+                self.diagnostics.extend(empty_selection_notes(self.geometry_model))
         finally:
             fresh, self.diagnostics = self.diagnostics, kept
             seen = {(d.code, d.path, d.message) for d in kept}

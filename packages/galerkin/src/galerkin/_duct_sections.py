@@ -22,6 +22,8 @@ from .core.eigen import arpack_rng, arpack_search
 ANECHOIC = 0.05
 #: more travelling modes than this are not computed: a lower bound stands for the reflection
 MOST_MODES = 150
+#: an end that bows by less than this share of its size is flat for the sound
+FLAT = 1e-2
 #: faces that meet at more than so many degrees belong to different pieces of an end
 SHARP = 20.0
 #: up to so many nodes the eigenproblem of a section is solved as a dense one
@@ -37,14 +39,17 @@ class AcousticEndWarning(UserWarning):
         self.error = error
 
 
-def section_matrices(points, faces):
-    """``(stiffness, mass)`` of the ``faces`` (F, 3) or (F, 6), numbers of ``points`` (N, 3), as sparse (N, N) matrices."""
+def section_matrices(points, faces, along=None):
+    """``(stiffness, mass)`` of the ``faces`` (F, 3) or (F, 6), numbers of ``points`` (N, 3), as sparse (N, N) matrices. ``along``: a unit vector (3,),
+    when only the slopes in its direction count in the stiffness."""
     corner = points[faces[:, :3]]
     one, two = corner[:, 1] - corner[:, 0], corner[:, 2] - corner[:, 0]
     normal = np.cross(one, two)
     twice = np.linalg.norm(normal, axis=1)
     unit = normal/twice[:, None]
     slope = np.stack([np.cross(unit, corner[:, 2] - corner[:, 1]), np.cross(unit, -two), np.cross(unit, one)], axis=1)/twice[:, None, None]
+    if along is not None:
+        slope = (slope @ along)[..., None]
     many = faces.shape[1]
     if many == 3:
         local, mass = np.einsum("fid,fjd->fij", slope, slope)*(twice/2)[:, None, None], P1_FACE_MASS
@@ -95,7 +100,7 @@ def flat_pieces(points, faces):
         mine = np.flatnonzero(label == number)
         total = normal[mine].sum(axis=0)
         place = p[mine].reshape(-1, 3)
-        if np.ptp(place @ (total/np.linalg.norm(total))) <= 1e-6*np.ptp(place, axis=0).max():
+        if np.ptp(place @ (total/np.linalg.norm(total))) <= FLAT*np.ptp(place, axis=0).max():
             out.append(mine)
     return out
 
@@ -142,12 +147,12 @@ def note_ends(points, ends, pressure, frequency, stacklevel):
     error, back, near, first, bound, tag, speed = max(found, key=lambda item: item[0])
     said = f"at {frequency:.6g} Hz the end {tag!r}, with the impedance rho c, sends back "
     if back >= REFLECTION:
-        said += (("at least " if bound else "about ") + f"{100*back:.2g} % of the amplitude of the waves that meet it, on any mesh: it takes in plane waves along its normal, "
+        said += (("at least " if bound else "about ") + f"{100*back:.0f} % of the amplitude of the waves that meet it, on any mesh: it takes in plane waves along its normal, "
                  "not waves at an angle" + ("" if first is None else f" or the other shapes that travel in a duct of this section from {first*speed/2/np.pi:.4g} Hz on")
-                 + (". That is a lower bound, not the error: there are too many such shapes to compute" if bound else "") + ". A PMLBox takes them in")
+                 + (". That is a lower bound, not the error: there are too many such shapes to compute" if bound else "") + ". End a duct with a port of galerkin.acoustic_ports, open space with a PMLBox")
     else:
-        said += (f"at least {100*near:.2g} % of the pressure on it: a near field reaches it that does not travel, from a source or a change of section close by. "
-                 "Move the end of a duct away from it, by a width of the duct or more; before open space use a PMLBox")
+        said += (f"at least {100*near:.0f} % of the pressure on it: a near field reaches it that does not travel, from a source or a change of section close by. "
+                 "End a duct with a port of galerkin.acoustic_ports, or move the end away by a width of the duct or more; before open space use a PMLBox")
     others = sorted({item[5] for item in found} - {tag})
     if others:
         said += f". The same holds for {', '.join(map(repr, others))}"

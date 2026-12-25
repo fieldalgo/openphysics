@@ -1,0 +1,10 @@
+{
+ "durations": {
+  "longest_test": {
+   "tests/galerkin/test_explicit_dynamics3d_overlap.py": 21.9
+  },
+  "seconds": {
+   "tests/galerkin/test_explicit_dynamics3d_overlap.py": 52.6
+  }
+ }
+}

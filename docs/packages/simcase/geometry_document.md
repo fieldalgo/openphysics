@@ -778,7 +778,21 @@ The keys `inside`, `kind`, `all`, `except` and `covered_by` are reserved.
 - **Named selections.** A selection in `selections` or `boundary_tags` that
   resolves to nothing is an error at evaluation, and the error names the
   selection. `"optional": true` turns this off. In a sweep the error belongs to
-  the sweep point where it happens.
+  the sweep point where it happens. A side whose edges or faces earlier
+  `boundary_tags` entries took still counts as matched in a later entry, since
+  the first entry keeps them.
+- **Members of `any`.** Each member must match something too, wherever the `any`
+  stands (also under another `any`, `of` or `between`). A member that matches
+  nothing, such as a misspelled `nonsense.left`, is refused
+  (`E-SELECTION-UNKNOWN`) with its place, as in
+  `selections.held.boundary.any[1]`. `"optional": true` on the selection or the
+  boundary tag allows such members as well: use it where a feature may be absent
+  or covered, as at some points of a sweep or an optimization. Each selection,
+  boundary tag or member that matched nothing in this way is named by the info
+  `I-SELECTION-EMPTY`: look there for a misspelled name. A member that names another
+  selection follows that selection's own flag, so one member can be made
+  optional by giving it a name. `mesh.controls` has no flag of its own; list a
+  named optional selection there.
 - **Physics keys** that name a region keep today's behaviour for each kind:
   - validation accepts a shape that later shapes cover completely
     (`packages/simcase/src/simcase/thermal_regions.py:139-146,189-199`);

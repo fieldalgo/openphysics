@@ -21,7 +21,7 @@ wedge.summary()["step_ratio"]             # measured over predicted steps
 
 Shipped example: [`compressible_wedge_oblique_shock.json`](../../../examples/simcase/compressible_wedge_oblique_shock.json),
 Mach 2 air (100 kPa, 300 K) onto a 10° wedge, the engine page's W1 in SI: a 0.8 m × 1 m domain, the wedge a void
-polygon from x = 0.1 m to the right side, element size 25 mm, marched to 3.456 ms. The exact oblique shock has
+polygon from x = 0.1 m to the right side, element size 25 mm, marched to 3.456 ms. That is 3.6 acoustic transits, too short for a steady verdict, so the example accepts `W-NOT-STEADY` with its reason. The exact oblique shock has
 β = 39.31° and p2/p1 = 1.7066.
 
 The viscous form (no-slip walls, constant or Sutherland transport) is a second step: it needs the engine's viscous
@@ -94,7 +94,14 @@ stage. Until then `no_slip_wall`, `transport` and `transport_model` in the physi
 A misuse that the document alone proves is an error, before meshing on a straight domain side, or after meshing and
 before the first step on any boundary (with the state of the cell next to each edge). A misuse that depends on the
 evolving flow is a warning from the engine's counts per boundary tag, which `accept` can acknowledge. Each count
-that grew in the last output interval is also listed in `summary.misuse_in_last_interval`.
+that grew in the judged part is also listed in `summary.misuse_in_last_interval`, and `summary.misuse_last_time` gives
+when each count last grew at each tag.
+
+**A steady (single) study is judged by its last tenth.** A count that last grew at or before 0.9 × `end_time` is the
+start of the run: it is the information `I-STARTUP-MISUSE` at the same path, with the time of its last growth, and
+`run --strict` passes. A count that grew in the last tenth keeps its warning, which says so. A subsonic duct started
+from rest typically clips its inflow and lets gas back through its outflow for a while; that is start-up. A transient
+study keeps the rule of the last output interval, and every warning gives the time of its last growth.
 
 | Code | When | Path |
 |---|---|---|
@@ -108,7 +115,11 @@ that grew in the last output interval is also listed in `summary.misuse_in_last_
 | `W-OUTFLOW-BACKFLOW` | validate: the initial state enters a `subsonic_outflow` side; run: `outflow_backflow_edge_stages` > 0 | `physics.<n>.subsonic_outflow.<b>` |
 | `W-OUTFLOW-SHOCK-HELD` | run: the engine warns at the end that a shock driven by the outflow's pressure may be held at the exit by the mesh (gas within four cells still supersonic toward it, and the shock the pressure drives into that gas should have moved more than two cells upstream by the end); `accept` acknowledges it, and `run --strict` then exits 0 | `physics.<n>.subsonic_outflow.<b>.pressure` |
 | `W-INFLOW-CLIPPED` | run: `clipped_inflow_edge_stages` > 0 | `physics.<n>.subsonic_inflow.<b>` |
-| `W-LOW-MACH` | the largest inflow Mach number is below 0.2 (a `supersonic_inflow`'s \|u\|/c; a `subsonic_inflow`'s isentropic M from its total pressure and the lowest `subsonic_outflow` pressure); at run, the engine's own low-Mach warning (more than half of the cells at Mach 1e-8 to 0.2 at the end). The pressure error of the scheme grows as the Mach number falls. Not raised without an inflow | `physics.<n>` |
+| `W-INFLOW-SHOCKED` | run: `shocked_inflow_edge_stages` > 0, a shock reached a `supersonic_inflow` (below). The words give how many of the side's supersonically entering edges fail at the end and the side's mass flow over the judged window against the prescribed state's | `physics.<n>.supersonic_inflow.<b>` |
+| `E-DOMAIN` | no inflow is possible: every `subsonic_inflow` total pressure is at most the lowest `subsonic_outflow` pressure, there is no `supersonic_inflow` and the initial state is at rest (single study; refused before meshing). With a supersonic exit (`supersonic_outflow` only) the rule does not apply | `physics.<n>.subsonic_inflow.<b>.total_pressure` |
+| `I-STARTUP-MISUSE` | single study: a misuse count that last grew at or before 0.9 × `end_time` | the count's path above |
+| `W-NOT-STEADY` | single study: the flow has not settled over the last tenth (below) | `physics.<n>.end_time` |
+| `W-LOW-MACH` | the largest inflow Mach number is below 0.2 (a `supersonic_inflow`'s \|u\|/c; a `subsonic_inflow`'s isentropic M from its total pressure and the lowest `subsonic_outflow` pressure); at run, the engine's own low-Mach warning (more than half of the cells at Mach 1e-8 to 0.2 at the end). The pressure error of the scheme grows as the Mach number falls. Not raised without an inflow. In a transient study with no possible inflow its words name that cause | `physics.<n>` |
 | `W-SHORT-END-TIME` | a single study whose `end_time` is shorter than one transit of the domain's longer side at the inflow speed (without an inflow, at the largest initial \|u\| + c) | `physics.<n>.end_time` |
 | `W-WEAK-SHOCK-LIMITER` | the default limiter and a weak shock: two initial regions whose pressures differ with a ratio below 1.3 (equal pressures are a contact, not warned), or a `supersonic_inflow` whose normal shock into the initial state next to it (the exact Riemann problem along the inflow's direction) has a pressure ratio below 1.3. A strong inflow, as Mach 2 into gas at rest, is not warned. With `initial_per_region` the inflow is checked on the mesh | `physics.<n>.scheme.limiter` |
 
@@ -119,6 +130,22 @@ names: a periodic pair whose edges do not match under its translation is refused
 step, stage and cell centroid, or `max_steps` reached; no partial result). A refusal after meshing reads
 `<path>: <message> (<code>)`, as `simcase run` prints it. The warnings a run raises that validate did not are printed
 after the run, and `simcase run --strict` exits 3 for any unacknowledged one, with the results written.
+
+**A shock that reaches a supersonic inflow.** A `supersonic_inflow` fixes every quantity, which is right only while the
+gas next to it enters supersonically. When a duct cannot swallow its inflow (a throat below what the inflow can pass)
+or a back pressure drives a shock upstream, the shock reaches the inflow; the edge's Riemann problem then puts the
+shock outside the domain, the gas next to the inflow turns subsonic and the flow settles at a smaller mass flow, which
+is not the flow of the given inflow. The engine counts every edge-stage where the prescribed state enters at a normal
+Mach number of at least 1 and the state inside does not, and the run warns `W-INFLOW-SHOCKED`, with the rules above
+(start-up only: `I-STARTUP-MISUSE`). Example: a 1 m × 0.3 m duct at Mach 1.6 whose top wall narrows to an 80 % throat
+settles with its inlet cells at Mach 0.55 and 0.916 of the inflow's mass flow, and warns. Start the domain far enough
+upstream that the shock can stand inside it. As a rule of thumb a duct swallows a normal shock (starts) when its
+throat is above the Kantrowitz limit (0.893 of the inlet at Mach 1.6), and passes a started flow above the isentropic
+limit A*/A (0.80 at Mach 1.6). **Not covered:** a `supersonic_inflow` that the stream crosses at a normal Mach number
+below 1 (a side inclined to the stream, or a far-field top that a shock reaches) also has its whole state fixed, and
+nothing is counted there. **Untested:** a duct that only converges to its exit (the throat at the outlet): the
+registered case, a 70 % taper at Mach 1.6, stopped before its end with a zero density next to the exit
+(`E-SOLVE-STOPPED`), so the warning was not observed on such a duct.
 
 **The back pressure of a supersonic exit.** A `subsonic_outflow` that supersonic gas leaves applies its pressure only
 above the normal-shock pressure of the state inside, `p (1 + 2 γ/(γ + 1) (M_n² − 1))`; at or below it the pressure is
@@ -140,9 +167,63 @@ with the work in cell-steps and a time at 4.8e-6 s per cell-step (the engine pag
 2e5 predicted steps or 2e8 cell-steps; `E-EXPLICIT-COST` above `maximum_cell_steps`, naming the value that would let
 the run start. The summary gives the measured over predicted step ratio and the measured seconds per cell-step.
 
+## Steady state
+
+A single study marches to `end_time` and keeps the last state. Whether that state is steady is measured from the
+engine's per-step mass flow, momentum flux and pressure integral at each boundary, over the windows
+W1 = (T − 2w, T − w] and W2 = (T − w, T], with w = max(T/10, 2 t_a) (at least one acoustic round trip; T =
+`end_time`). If the two windows cover more than half of the run, it is not judged. **Each boundary is measured
+against its own scale:** its force against its own pressure integral ∫p ds over W2, its mass flow against its own
+mean mass flow (with a floor of 1e-6 ρ0 c0 times the open boundaries' length, below which flows are rounding); the
+imbalance is against the largest open mass flow. A short wall or a small body is therefore judged on its own forces,
+not on the longest wall's. The range is per force component, so a lift oscillation counts.
+
+| Measure | Definition | Limit |
+|---|---|---|
+| `mass_flow_drift` | the largest change of an open boundary's mean mass flow from W1 to W2, over its own (floored) mean | 1e-2 |
+| `mass_imbalance` | the net mass flow out in W2 over the largest open mean (the rate at which the domain still stores mass) | 1e-2 |
+| `mass_flow_amplitude` | the largest range (max − min) of an open boundary's mass flow inside W2, over its own (floored) mean | 2e-2 |
+| `force_drift` | the largest change of a boundary's mean force, over its own pressure integral | 1e-2 |
+| `force_amplitude` | the largest range of a force component of a boundary inside W2, over its own pressure integral | 2e-2 |
+
+**A run shorter than 10 acoustic transits is not judged.** With t_a = L / (|u| + a)_max (L the domain's longer
+side; the largest |u| + a of the initial and inflow states), a single study needs `end_time` ≥ 10 t_a (five acoustic
+round trips) before the measures decide; a shorter one is `W-NOT-STEADY` "not judged … march to at least …", with
+the measures reported and `steady_state.settled` null. `steady_state.signal_speed_ratio` compares the run's largest
+|u| + c with the assumed one; above 2 the words say that t_a was too long by that factor. The rule was added after
+a closed shock tube ended at 0.28 t_a, before its waves had reached the end walls, gave no warning.
+
+**Limits.** A closed domain sloshes without damping, and so does a duct closed at one end: **an outlet with a given
+pressure sends sound waves back** (a reflection of −1), so a pressure wave in a tube with a wall at one end and a
+`subsonic_outflow` at the other never dies away, however long the run, and `W-NOT-STEADY` is then right. Only an
+inflow or outflow that lets waves leave (as both ends of a through-flow channel largely do) damps the start-up.
+
+Any measure above its limit is `W-NOT-STEADY`: march longer, or the flow is unsteady (a slow resonance whose window
+means agree is caught by the ranges). The mass measures count only the boundaries gas can cross, and are null in a
+closed domain; with fewer than two steps in either window the measures are null and the warning says so.
+`summary.steady_state` gives the five values, the windows, `inflow_shocked` (a `W-INFLOW-SHOCKED` in the judged
+tenth) and a line "the mass flow and the force on the boundaries have settled to 1e-2 over the judged windows; the
+flow inside is not judged" or "not settled (…)"; with a shocked inflow the line adds "but a supersonic inflow is
+shocked (W-INFLOW-SHOCKED): this is not the flow of the given inflow". These are measures of settling, not of
+accuracy: a settled run on a coarse mesh still has the mesh's error.
+
+**What is not judged: the flow inside.** The measures see the boundaries only. A slow recirculation that the
+boundaries hardly feel (a cavity beside a duct, a wake, a dead corner) can still be spinning up when they have
+settled: in a review, the gas in a 0.2 m × 0.4 m cavity beside a 1 m duct at Mach 0.4 moved at 35.5 m/s on average at
+30 transits, when the boundaries were settled, and at 48.4 m/s at 60. Where such a region matters, march longer and
+compare.
+
 ## Results
 
 `flow.compressible2d-result-v1`, field layout `compressible2d-p0-v1`.
+
+**Per boundary** (summary), over the judged window (`boundary_window`: the last tenth of a single study, the last
+output interval of a transient one):
+- `boundary_mass_flow_per_depth` (kg/(s m), out of the domain positive): the mean over the window and the last step;
+- `boundary_force_per_depth` (N/m): the mean momentum flux out (on a slip wall the pressure force on it);
+- `boundary_mean_pressure` (Pa) and `boundary_mean_mach_number`, for the boundaries gas can cross, at the last kept
+  instant: the edge-length-weighted mean of the boundary cells' values (the cell next to each edge, not the face
+  state).
 
 - `fields.npz`: `node_coordinates`, `triangles`, `triangle_regions`, `centroid` (T, 2), `time` (K,), and per triangle
   at every kept instant `mass_density`, `pressure`, `temperature`, `mach_number` (K, T) and `velocity` (K, T, 2);
@@ -150,7 +231,8 @@ the run start. The summary gives the measured over predicted step ratio and the 
   registry names: the engine's `density` and `cell_centroids` are saved as `mass_density` and `centroid`.
 - Summary: `step_count`, `predicted_step_count`, `step_ratio`, `max_steps`, `seconds_per_cell_step`,
   `first_order_cell_stages`, `first_order_cells`, the four misuse counts and `misuse_edge_stages_by_tag`,
-  `misuse_in_last_interval`, `boundary_impulse_per_depth` per tag (N s/m), `minimum_mass_density`,
+  `misuse_in_last_interval`, `misuse_judged_part`, `misuse_last_time`, `steady_state`, the per-boundary keys above,
+  `boundary_impulse_per_depth` per tag (N s/m, the integral over the whole run), `minimum_mass_density`,
   `minimum_pressure`, `maximum_mach_number` and `density_residual_drop` (last over first; reported, not judged).
 - `boundary_impulse_per_depth` of a tag is `[x, y]`, the time integral over the run of the momentum flux through its
   edges along their **outward** normal: the momentum the gas carried out of the domain there. It is positive along a

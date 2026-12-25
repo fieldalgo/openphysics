@@ -1,7 +1,7 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""The shipped driven 3D guide examples (``examples/simcase/em_driven3d_dielectric_slab.json`` and
-``em_driven3d_inductive_window.json``), as ``simcase.examples`` lists them."""
+"""The shipped driven 3D guide examples (``examples/simcase/em_driven3d_dielectric_slab.json``, ``em_driven3d_inductive_window.json``
+and ``em_driven3d_matched_layer.json``), as ``simcase.examples`` lists them."""
 
 EM_DRIVEN3D_DIELECTRIC_SLAB = {'openphysics': '0.3',
  'name': 'Rectangular waveguide with a lossy dielectric slab, TE10 scattering',
@@ -65,3 +65,32 @@ EM_DRIVEN3D_INDUCTIVE_WINDOW = {'openphysics': '0.3',
                        'ports': ['port_in', 'port_out'],
                        'element_order': 2}},
  'mesh': {'element_size': '4 mm'}}
+
+EM_DRIVEN3D_MATCHED_LAYER = {'openphysics': '0.3',
+ 'name': 'Rectangular waveguide with a one-sided iris, ended by a matched layer',
+ 'geometry': {'version': 1,
+              'components': {'guide': {'dimension': '3d',
+                                       'length_unit': 'mm',
+                                       'domain': {'xmin': 0,
+                                                  'xmax': 20,
+                                                  'ymin': 0,
+                                                  'ymax': 10,
+                                                  'zmin': 0,
+                                                  'zmax': 41},
+                                       'background': {'material': 'physmat:vacuum'},
+                                       'features': [{'name': 'iris',
+                                                     'type': 'box',
+                                                     'xmin': 12,
+                                                     'xmax': 20,
+                                                     'ymin': 0,
+                                                     'ymax': 10,
+                                                     'zmin': 20,
+                                                     'zmax': 21,
+                                                     'material': None}],
+                                       'selections': {'port_in': {'boundary': 'domain.z0'}}}}},
+ 'physics': {'guide': {'type': 'em.driven3d',
+                       'frequency': '9.75 GHz',
+                       'ports': ['port_in'],
+                       'pml': {'pml_thickness': {'z1': '15 mm'}},
+                       'element_order': 2}},
+ 'mesh': {'element_size': '5 mm'}}

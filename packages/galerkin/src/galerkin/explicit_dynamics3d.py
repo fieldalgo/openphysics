@@ -16,7 +16,7 @@ docs/packages/galerkin/explicit_dynamics3d.md.
 """
 import warnings
 from collections.abc import Mapping
-from dataclasses import KW_ONLY, dataclass
+from dataclasses import KW_ONLY, dataclass, field
 from math import isfinite
 from pathlib import Path
 from types import MappingProxyType
@@ -39,9 +39,10 @@ from ._explicit_plasticity import J2Plasticity, LinearHardening, TabularHardenin
 from .mesh3d import Mesh3D
 from ._wording import told_apart
 
-__all__ = ["ArtificialViscosity", "ContactResolutionWarning", "ContactStepWarning", "EdgeCrossingWarning", "EnergyBalanceWarning", "ENERGY_BALANCE_LEVEL", "ExplicitDynamics3DResult", "ExplicitDynamicsError", "J2Plasticity",
+__all__ = ["ArtificialViscosity", "ContactResolutionWarning", "ContactStepWarning", "EdgeCrossingWarning", "EnergyBalanceWarning", "UndeclaredContactWarning", "ENERGY_BALANCE_LEVEL", "ExplicitDynamics3DResult", "ExplicitDynamicsError", "J2Plasticity",
            "LinearHardening", "RigidPlane3D", "RigidSphere3D", "SurfacePair3D", "TabularHardening", "VoceHardening",
-           "PairResolutionWarning", "PlasticLockingWarning", "contact_step_cap", "solve_explicit_dynamics_3d"]
+           "PairResolutionWarning", "PlasticLockingWarning", "StressHistory", "contact_step_cap", "nodal_average",
+           "solve_explicit_dynamics_3d"]
 
 #: largest supported Poisson ratio (linear tetrahedra lock volumetrically as nu -> 0.5)
 MAX_POISSON_RATIO = 0.45
@@ -70,6 +71,71 @@ _SCREEN = 1024
 _BELOW = 1.0 - 1e-10
 _EYE = np.eye(3)
 _NONE = np.zeros(0)
+
+
+def _voigt(sigma):
+    """(E, 3, 3) -> (E, 6) in the order xx, yy, zz, yz, xz, xy."""
+    return np.stack([sigma[:, 0, 0], sigma[:, 1, 1], sigma[:, 2, 2], sigma[:, 1, 2], sigma[:, 0, 2], sigma[:, 0, 1]],
+                    axis=-1)
+
+
+def _von_mises(voigt):
+    """sqrt(3/2 s:s) of stresses (..., 6) in the order xx, yy, zz, yz, xz, xy."""
+    xx, yy, zz, yz, xz, xy = np.moveaxis(voigt, -1, 0)
+    return np.sqrt(0.5*((xx - yy)**2 + (yy - zz)**2 + (zz - xx)**2) + 3.0*(yz*yz + xz*xz + xy*xy))
+
+
+@dataclass(frozen=True, eq=False)
+class StressHistory:
+    """The stress at chosen points at every step a run kept (stress_points=). points (P, 3) are the reference
+    positions given, elements (P,) the tetrahedra holding them, time (K,) the steps (s; the start included),
+    cauchy_stress (K, P, 6) the Cauchy stress (Pa) of those elements in the order xx, yy, zz, yz, xz, xy (current
+    configuration, global axes) and von_mises_stress (K, P) its sqrt(3/2 s:s)."""
+
+    points: np.ndarray
+    elements: np.ndarray
+    time: np.ndarray
+    cauchy_stress: np.ndarray
+    von_mises_stress: np.ndarray
+
+
+def nodal_average(mesh, values):
+    """Nodal values (N, ...) of element values (T, ...) by the volume-weighted mean of the tetrahedra around each
+    node (Mesh3D; values such as cauchy_stress[s] or von_mises_stress[s] of an ExplicitDynamics3DResult). This is
+    smoothing, not recovery: exact for a homogeneous field, first order otherwise, and one-sided at a surface,
+    where the largest stress usually is."""
+    values = np.asarray(values, dtype=float)
+    if values.shape[:1] != (mesh.num_tets,):
+        raise ValueError(f"values must have one row per tetrahedron ({mesh.num_tets}), got shape {values.shape}")
+    _, volumes = _elasticity3d.element_geometry(mesh)
+    weight = np.zeros(mesh.num_nodes)
+    np.add.at(weight, mesh.tets, np.repeat(volumes[:, None], 4, axis=1))
+    out = np.zeros((mesh.num_nodes,) + values.shape[1:])
+    flat = (volumes.reshape((-1,) + (1,)*(values.ndim - 1))*values)
+    for a in range(4):
+        np.add.at(out, mesh.tets[:, a], flat)
+    return out/np.where(weight > 0, weight, 1.0).reshape((-1,) + (1,)*(values.ndim - 1))
+
+
+def _elements_holding(mesh, points):
+    """The tetrahedron (P,) holding each reference point (P, 3); a point in none is refused."""
+    refuse_text("stress_points", points)
+    refuse_live(points, "stress_points")
+    p = real_array(points, "stress_points")
+    if p.ndim != 2 or p.shape[1] != 3 or not len(p):
+        raise ValueError(f"stress_points must be a (P, 3) array of reference positions, got shape {p.shape}")
+    x = mesh.nodes[mesh.tets]
+    m = np.stack([x[:, 1] - x[:, 0], x[:, 2] - x[:, 0], x[:, 3] - x[:, 0]], axis=2)
+    inverse = np.linalg.inv(m)
+    out = []
+    for k, q in enumerate(p):
+        lam = np.einsum("tij,tj->ti", inverse, q - x[:, 0])
+        bary = np.concatenate([1.0 - lam.sum(axis=1, keepdims=True), lam], axis=1)
+        hold = np.flatnonzero(np.all(bary >= -1e-12, axis=1))
+        if not hold.size:
+            raise ValueError(f"stress_points[{k}] = {q.tolist()} lies in no tetrahedron of the mesh")
+        out.append(int(hold[0]))
+    return np.array(out, dtype=np.int64)
 
 
 class ExplicitDynamicsError(RuntimeError):
@@ -111,6 +177,16 @@ class ExplicitDynamics3DResult(ResultSurface):
     history); their kinetic and strain energies and momenta are those of that state, while external_work,
     dissipated_energy, impulse, reaction_force and energy_balance_error are interpolated linearly between the two
     steps, so energy_balance_error at an interpolated output lies between two values of the integrator's own.
+
+    With stress_output=True, cauchy_stress (S, T, 6) is the Cauchy (true) stress (Pa) of each tetrahedron in the
+    current configuration on the global axes, in the order xx, yy, zz, yz, xz, xy, and von_mises_stress (S, T) its
+    sqrt(3/2 s:s). A linear tetrahedron has one integration point: the value is the element's. With J2Plasticity it
+    is tau/J of the return (the model's yield stress is a Kirchhoff stress, so in compression the Cauchy von Mises
+    lies above it by 1/J), the mean stress the nodal-volume pressure. Neither holds the bulk viscosity's pressure
+    nor the damping. At an interpolated output the tensor is interpolated linearly between the two steps and the von
+    Mises stress taken from it. equivalent_plastic_strain is then given for elastic runs too (zeros). Without
+    stress_output both are (S, 0, 6) and (S, 0). nodal_average(mesh, values) gives nodal values by smoothing.
+    stress_history (with stress_points) holds the stress at chosen points at every step kept: StressHistory.
 
     With contact: contact_force (S, N, 3) is the force (N) of the rigid surfaces on each node, contact_energy E_c
     (J) the energy of the closed penalty springs, frictional_dissipated_energy D_f (J) the work of the tangential
@@ -157,6 +233,9 @@ class ExplicitDynamics3DResult(ResultSurface):
     energy_balance_status: str
     step_count: int
     rollback_count: int
+    cauchy_stress: np.ndarray = field(default_factory=lambda: np.zeros((0, 0, 6)))
+    von_mises_stress: np.ndarray = field(default_factory=lambda: np.zeros((0, 0)))
+    stress_history: "StressHistory | None" = None
 
     BASIS = "3d"
     UNITS = MappingProxyType({
@@ -166,7 +245,7 @@ class ExplicitDynamics3DResult(ResultSurface):
         "time_step": "s", "reaction_force": "N", "contact_force": "N", "contact_energy": "J",
         "frictional_dissipated_energy": "J", "rigid_surface_work": "J", "minimum_gap": "m",
         "plastic_dissipated_energy": "J", "viscous_dissipated_energy": "J", "equivalent_plastic_strain": "1",
-        "pressure": "Pa",
+        "pressure": "Pa", "cauchy_stress": "Pa", "von_mises_stress": "Pa",
         "contact_step_product": "1", "contact_frequency": "rad/s", "contact_impulse": "N s",
         "largest_energy_balance_error": "J",
         "largest_energy_balance_error_time": "s", "energy_scale": "J"})
@@ -545,6 +624,82 @@ class EdgeCrossingWarning(UserWarning):
     """Edges of one tag of a declared pair pass through faces of the other with no formed pair at either end: the
     bodies pass through each other between their nodes, which node-to-face contact does not see (checked at the
     output times)."""
+
+
+class UndeclaredContactWarning(UserWarning):
+    """A node of one body lies in another body, deeper below its surface than DEPTH of the nearest face's reference
+    length (more than it did at the start), with no formed pair holding it there: contact that nobody declared gives
+    no force, so the bodies pass through each other (registration UW; checked at every step). Also given once when
+    the bodies overlap at the start by more than that. Attributes: bodies (the two names), node, depth and limit (m),
+    time (s; the step of the first detection, or the start), start (True for the starting overlap)."""
+
+
+def _overlap_warning(message, bodies, node, depth, limit, time, start=False):
+    """An UndeclaredContactWarning carrying its numbers."""
+    w = UndeclaredContactWarning(message)
+    w.bodies, w.node, w.depth, w.limit, w.time, w.start = (
+        tuple(bodies), int(node), float(depth), float(limit), float(time), bool(start))
+    return w
+
+
+def _body_names(mesh, labels):
+    """A name for each connected body, from what the user wrote: its regions, else its face tags, else a node and its
+    position."""
+    count = int(labels.max()) + 1
+    names = []
+    regions = getattr(mesh, "regions", None)
+    region_names = getattr(mesh, "region_names", None)
+    owner = labels[np.asarray(mesh.tets)[:, 0]]
+    for b in range(count):
+        name = None
+        if regions is not None and region_names is not None and len(region_names) > 1:
+            here = sorted({region_names[int(r)] for r in np.unique(np.asarray(regions)[owner == b])})
+            name = "the body of region" + ("s " if len(here) > 1 else " ") + ", ".join(repr(r) for r in here)
+        if name is None:
+            tags = sorted(k for k, faces in mesh.tagged_faces.items()
+                          if len(faces) and np.all(labels[np.asarray(faces).ravel()] == b))
+            if tags:
+                name = "the body with face tag" + ("s " if len(tags) > 1 else " ") + ", ".join(repr(k) for k in tags)
+        if name is None:
+            k = int(np.flatnonzero(labels == b)[0])
+            p = mesh.nodes[k]
+            name = f"the body holding node {k} at ({p[0]:.6g}, {p[1]:.6g}, {p[2]:.6g}) m"
+        names.append(name)
+    return names
+
+
+def _first_overlaps(first, hits, t, labels):
+    """first (a tuple of (time, node, body of the node, body, depth, limit), one per pair of bodies) with the hits of
+    the step at t added for the pairs of bodies not yet in it."""
+    seen = {tuple(sorted((a, b))) for _, _, a, b, _, _ in first}
+    out = list(first)
+    for k, b, d, lim in sorted(hits, key=lambda h: -(h[2] - h[3])):
+        a = int(labels[k])
+        key = tuple(sorted((a, b)))
+        if key not in seen:
+            seen.add(key)
+            out.append((float(t), int(k), a, int(b), float(d), float(lim)))
+    return tuple(out)
+
+
+def _warn_overlaps(first, start, names, stacklevel):
+    """The UndeclaredContactWarnings of a run: the starting overlap, then one per pair of bodies."""
+    if start is not None:
+        k, a, b, d, lim, t = start
+        warnings.warn(_overlap_warning(
+            f"{names[a]} and {names[b]} overlap at the start by {d:.6g} m (node {k}), more than "
+            f"{_pair_contact.DEPTH:g} of the nearest face's reference length ({lim:.6g} m), with no pair holding it: "
+            "if this overlap is meant (a bar embedded in a block, say), nothing is wrong; a node going deeper than "
+            "it was at the start is still named", (names[a], names[b]), k, d, lim, t, start=True),
+            stacklevel=stacklevel)
+    for t, k, a, b, d, lim in first:
+        warnings.warn(_overlap_warning(
+            f"{names[a]} passes into {names[b]} where no contact holds it: node {k} is {d:.12g} m below its surface, "
+            f"deeper than {_pair_contact.DEPTH:g} of the nearest face's reference length ({lim:.12g} m), first at "
+            f"the step t = {t:.12g} s. Contact gives force only between declared face tags, so the bodies pass "
+            "through each other there; declare a SurfacePair3D between face tags of both bodies where they can touch "
+            "(and check that its faces reach that far). If this overlap is meant (a bar embedded in a block, say), "
+            "nothing is wrong", (names[a], names[b]), k, d, lim, t), stacklevel=stacklevel)
 
 
 class PlasticLockingWarning(UserWarning):
@@ -932,6 +1087,34 @@ class _Body:
                 cof = _cofactor(f)[0]
         return np.matmul(p*self.volumes[part, None, None], self.gradients_t[part]), w, cof, j
 
+    def cauchy(self, u, elements=None, pending=False):
+        """The Cauchy stress (E, 3, 3) (Pa; current configuration, global axes) of the elements (all by default) at u
+        (N, 3): sigma = P F^T / J of the elastic law. pending is for the plastic body."""
+        tets = self.tets if elements is None else self.tets[elements]
+        grads = self.gradients if elements is None else self.gradients[elements]
+        f = np.matmul(np.swapaxes(u[tets], 1, 2), grads)
+        f[:, 0, 0] += 1.0
+        f[:, 1, 1] += 1.0
+        f[:, 2, 2] += 1.0
+        mu = self.shear if elements is None else self.shear[elements]
+        lam = self.lame if elements is None else self.lame[elements]
+        if self.neo_hookean:
+            # sigma = (mu (B - I) + lambda ln J I)/J, the form of the force kernel
+            j = _cofactor(f)[1]
+            b = np.matmul(f, np.swapaxes(f, 1, 2))
+            b[:, 0, 0] -= 1.0
+            b[:, 1, 1] -= 1.0
+            b[:, 2, 2] -= 1.0
+            out = mu[:, None, None]*b
+            diagonal = lam*np.log(j)
+            out[:, 0, 0] += diagonal
+            out[:, 1, 1] += diagonal
+            out[:, 2, 2] += diagonal
+            return out/j[:, None, None]
+        j = np.linalg.det(f)
+        _, p = self.stress(f, mu, lam)
+        return np.einsum("tik,tjk->tij", p, f)/j[:, None, None]
+
     def element_bounds(self, u, part=slice(None)):
         """omega_e^2 = lambda_max(K_e(u), M_e) of the elements ``part`` by the 9 x 9 route of the estimate."""
         return np.linalg.eigvalsh(self._bound_matrix(u, part))[:, -1]*4.0/self.density[part]
@@ -1149,6 +1332,9 @@ class _PlasticBody(_Body):
         T = len(self.tets)
         self.deviation = np.zeros((T, 3, 3))
         self.ep = np.zeros(T)
+        self.kirchhoff = np.zeros((T, 3, 3))
+        self.mean_stress = np.zeros(T)
+        self.volume_ratio = np.ones(T)
         self.pending = None
         self.nodal = law.nodal_volume
         if self.nodal:
@@ -1201,7 +1387,9 @@ class _PlasticBody(_Body):
         if self.keep_kinematics:
             self.kinematics = (j[:, None, None]*f_inv_t, j)
         if keep:
-            self.pending = (deviation, ep)
+            # for the stress output: the Kirchhoff deviator, the Cauchy mean stress and the volume ratio the model
+            # feels (with nodal_volume the element's mean nodal ratio: the element's own swings between neighbours)
+            self.pending = (deviation, ep, tau, kirchhoff_pressure/j, self._felt_ratio(j))
         local = np.matmul(p*self.volumes[:, None, None], self.gradients_t)
         return self.scatter @ np.swapaxes(local, 1, 2).reshape(-1, 3), energy
 
@@ -1214,8 +1402,29 @@ class _PlasticBody(_Body):
 
     def commit(self):
         """Make the pending state the state."""
-        deviation, ep = self.pending
+        deviation, ep, self.kirchhoff, self.mean_stress, self.volume_ratio = self.pending
         self.deviation, self.ep, self.pending = deviation, ep, None
+
+    def _felt_ratio(self, j):
+        """The volume ratio of each element that the model feels: with nodal_volume the mean of its corners' nodal
+        ratios (the one behind the pressure), else its own J."""
+        if not self.nodal:
+            return j
+        ratio = np.bincount(self.corner.ravel(), weights=np.repeat(self.volumes*j/4, 4),
+                            minlength=len(self.group_volume))/self.group_volume
+        return ratio[self.corner].mean(axis=1)
+
+    def cauchy(self, u, elements=None, pending=False):
+        """The Cauchy stress (E, 3, 3) (Pa; current configuration, global axes) of the committed state, or of the
+        pending one: sigma = p I + dev(tau)/J_n, p the (nodal-volume) mean stress of `pressure` and J_n the volume
+        ratio the model feels (amendment of 2026-12-25: the element's own J swings from 0.6 to 1.3 between neighbours
+        under nodal volumes, and dividing by it put that noise into the von Mises stress). u is not read: the stress
+        is the integrator's own, kept with its state."""
+        tau, p, j = ((self.pending[2], self.pending[3], self.pending[4]) if pending else
+                     (self.kirchhoff, self.mean_stress, self.volume_ratio))
+        if elements is not None:
+            tau, p, j = tau[elements], p[elements], j[elements]
+        return tau/j[:, None, None] + p[:, None, None]*_EYE
 
     def pressure(self, u):
         """The Cauchy mean stress (Pa, tension positive) per element at u: K ln J / J, or the mean nodal value."""
@@ -1223,10 +1432,12 @@ class _PlasticBody(_Body):
         return self._volumetric(j)[2]
 
     def snapshot(self):
-        return self.deviation.copy(), self.ep.copy()
+        return (self.deviation.copy(), self.ep.copy(), self.kirchhoff.copy(), self.mean_stress.copy(),
+                self.volume_ratio.copy())
 
     def restore(self, saved):
         self.deviation, self.ep = saved[0].copy(), saved[1].copy()
+        self.kirchhoff, self.mean_stress, self.volume_ratio = saved[2].copy(), saved[3].copy(), saved[4].copy()
         self.pending = None
 
     def _bound_fields(self, u):
@@ -1418,7 +1629,7 @@ def solve_explicit_dynamics_3d(mesh, *, youngs_modulus, poisson_ratio, mass_dens
                                initial_velocity=None, body_force_density=None, traction=None,
                                mass_proportional_damping_coefficient=None, time_step=None, safety_factor=0.9,
                                contact=None, contact_penalty_factor=1.0, contact_step_limit=0.5,
-                               artificial_viscosity=None):
+                               artificial_viscosity=None, stress_output=False, stress_points=None):
     """Explicit finite-strain dynamics on linear tetrahedra (Mesh3D), in SI units.
 
     youngs_modulus (Pa), poisson_ratio (-1 < nu <= 0.45; above is refused: linear tetrahedra lock) and
@@ -1459,14 +1670,15 @@ def solve_explicit_dynamics_3d(mesh, *, youngs_modulus, poisson_ratio, mass_dens
                   initial_velocity=initial_velocity, body_force_density=body_force_density, traction=traction,
                   mass_proportional_damping_coefficient=mass_proportional_damping_coefficient, time_step=time_step,
                   safety_factor=safety_factor, contact=contact, contact_penalty_factor=contact_penalty_factor,
-                  contact_step_limit=contact_step_limit, artificial_viscosity=artificial_viscosity, check_step=True)
+                  contact_step_limit=contact_step_limit, artificial_viscosity=artificial_viscosity,
+                  stress_output=stress_output, stress_points=stress_points, check_step=True)
 
 
 def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=None, prescribed_displacement=None,
            prescribed_velocity=None, initial_displacement=None, initial_velocity=None, body_force_density=None,
            traction=None, mass_proportional_damping_coefficient=None, time_step=None, safety_factor=0.9,
            contact=None, contact_penalty_factor=1.0, contact_step_limit=0.5, artificial_viscosity=None, check_step=True,
-           _hook=None, _checkpoint=None):
+           stress_output=False, stress_points=None, _hook=None, _checkpoint=None):
     """The integrator; check_step=False (tests only) runs a fixed step without the stable-step check.
 
     _checkpoint=(path, seconds), private: the whole loop state is written to path at a checked state at most every
@@ -1484,6 +1696,8 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
                         ("contact_penalty_factor", contact_penalty_factor), ("contact_step_limit", contact_step_limit)):
         refuse_text(name, value)
     refuse_live(contact_step_limit, "contact_step_limit")
+    if not isinstance(stress_output, (bool, np.bool_)):
+        raise TypeError("stress_output must be True or False")
     if artificial_viscosity is not None and not isinstance(artificial_viscosity, ArtificialViscosity):
         raise TypeError("artificial_viscosity must be None or ArtificialViscosity(...)")
     if contact_step_limit is not None and (
@@ -1691,10 +1905,12 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
                          f"{pair_allowed(pair_omega_sq):.6g} s (omega_c {np.sqrt(pair_omega_sq):.6g} 1/s)")
     f_ext = loads(t, n).ravel()
     f_int = f_int.ravel()
+    # the element holding each stress point (reference positions)
+    history_elements = None if stress_points is None else _elements_holding(mesh, stress_points)
     record = {k: [] for k in ("time", "u", "v", "k", "w", "ext", "damp", "err", "lin", "ang", "imp", "est", "dt",
                               "reaction", "interp", "fc", "ec", "df", "ws", "gap", "dp", "dv", "ep", "p", "climit",
                               "cprod",
-                              "cfreq", "cross", "cimp")}
+                              "cfreq", "cross", "cimp", "sig", "sh_t", "sh")}
     last_reaction = [np.zeros(3*n)]
     acc = dict(ext=0.0, damp=0.0, imp=np.zeros(3), fric=0.0, surf=0.0, plastic=0.0, visc=0.0)
     # EnergyBalanceWarning: the largest |balance error| over the steps (and its time) and the largest energy scale;
@@ -1716,6 +1932,35 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
         cs.update(gap=_least_gap(cs["gap"], float(np.min(pair_state["gap"][seen])) if seen.any() else np.inf))
         # the pairs formed at the start act from t0, and their energy is in the starting books
         cs.update(f_c=cs["f_c"] + pair_force0, energy=cs["energy"] + pair_energy0)
+    # UndeclaredContactWarning: the connected bodies, each node's starting overlap, and the first detection per pair
+    # of bodies (kept in cs, so that a step redone from the checkpoint drops it)
+    overlap = overlap_start = None
+    labels = _bodies(mesh)
+    if len(labels) and int(labels.max()) >= 1:
+        overlap = _pair_contact.UndeclaredOverlap(mesh, labels)
+        overlap_master = None if pairs is None else {
+            master: int(labels[pairs.tags[master].tri[0, 0]]) for _, master in pairs.passes if len(pairs.tags[master].tri)}
+
+        formed_cache = [None, None]
+
+        def overlap_formed(pstate):
+            """The sorted keys body*N + node of the nodes in a formed pair against body (the same array while the
+            pair status is unchanged)."""
+            if pairs is None:
+                return None
+            status = pstate["status"]
+            if formed_cache[0] is not None and np.array_equal(formed_cache[0], status):
+                return formed_cache[1]
+            keys = [overlap_master[master]*n + pairs.node[sl][status[sl] == _pair_contact.PAIRED]
+                    for (slave, master), sl in zip(pairs.passes, pairs.slices) if master in overlap_master]
+            formed_cache[:] = [status.copy(), np.unique(np.concatenate(keys)) if keys else np.zeros(0, dtype=np.int64)]
+            return formed_cache[1]
+
+        worst = overlap.begin(mesh.nodes + u.reshape(-1, 3), overlap_formed(pair_state))
+        if worst is not None:
+            k, b, d, lim = worst
+            overlap_start = (k, int(labels[k]), b, d, lim, float(t))
+    cs["uw"] = ()
     start_energy = 0.5*float(mass @ (v*v)) + energy + cs["energy"]
     acc["scale_max"] = start_energy
     last_dt = [0.0]
@@ -1725,7 +1970,7 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
         return (kin + energy + contact_energy - acc["ext"] - acc["surf"] + acc["damp"] + acc["fric"] + acc["plastic"]
                 + acc["visc"] - start_energy)
 
-    def store(t, u, v, energy, estimate, interpolated=False, books=None):
+    def store(t, u, v, energy, estimate, interpolated=False, books=None, sigma=None):
         """Append an output. books = (ext, damp, imp, err, reaction, contact force, contact energy, friction
         dissipation, surface work, gap, plastic work, ep, pressure) overrides the current values (interpolation)."""
         x = body.nodes + u.reshape(-1, 3)
@@ -1757,8 +2002,10 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
         record["gap"].append(gap)
         record["dp"].append(d_p)
         record["dv"].append(d_v)
-        record["ep"].append(ep)
+        record["ep"].append(ep if plastic or not stress_output else np.zeros(len(body.tets)))
         record["p"].append(pressure)
+        if stress_output:
+            record["sig"].append(_voigt(body.cauchy(u.reshape(-1, 3))) if sigma is None else sigma)
         record["climit"].append(fixed_step is None and min(contact_cap, pair_cap[0]) < safety_factor*estimate)
         if pairs is None and not faces_on:
             record["cprod"].append(omega_c*last_dt[0])
@@ -1799,25 +2046,47 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
             largest_energy_balance_error=float(acc["err_max"]), largest_energy_balance_error_time=float(acc["err_t"]),
             energy_scale=float(acc["scale_max"]), energy_balance_status=energy_status(),
             step_count=steps[0],
-            rollback_count=rollbacks_total[0])
+            rollback_count=rollbacks_total[0],
+            cauchy_stress=(np.array(record["sig"]) if stress_output else np.zeros((len(record["time"]), 0, 6))),
+            von_mises_stress=(_von_mises(np.array(record["sig"])) if stress_output
+                              else np.zeros((len(record["time"]), 0))),
+            stress_history=None if history_elements is None else StressHistory(
+                points=np.array(stress_points, dtype=float), elements=history_elements.copy(),
+                time=np.array(record["sh_t"]), cauchy_stress=np.array(record["sh"]),
+                von_mises_stress=_von_mises(np.array(record["sh"]))))
         for name in ("time", "displacement", "velocity", "kinetic_energy", "strain_energy", "external_work",
                      "dissipated_energy", "energy_balance_error", "linear_momentum", "angular_momentum",
                      "impulse", "stable_time_step", "time_step", "reaction_force", "interpolated", "contact_force",
                      "contact_energy", "frictional_dissipated_energy", "rigid_surface_work", "minimum_gap",
                      "plastic_dissipated_energy", "viscous_dissipated_energy", "equivalent_plastic_strain", "pressure",
-                     "contact_step_limited", "contact_step_product", "contact_frequency", "contact_impulse"):
+                     "contact_step_limited", "contact_step_product", "contact_frequency", "contact_impulse",
+                     "cauchy_stress", "von_mises_stress"):
             getattr(out, name).flags.writeable = False
+        if out.stress_history is not None:
+            for name in ("points", "elements", "time", "cauchy_stress", "von_mises_stress"):
+                getattr(out.stress_history, name).flags.writeable = False
         return out
 
     def failed(t, u, v, energy, estimate):
-        """The partial result with the last valid state (t, u, v) appended after the outputs reached."""
+        """The partial result with the last valid state (t, u, v) appended after the outputs reached (and the
+        UndeclaredContactWarnings of the steps kept: bodies passing through each other often end a run early)."""
         if t > record["time"][-1]:
             store(t, u, v, energy, np.nan if estimate is None else estimate)
+        if overlap is not None:
+            _warn_overlaps(cs["uw"], overlap_start, _body_names(mesh, labels), 5)
         return result()
 
     steps = [0]
     rollbacks_total = [0]
     store(t, u, v, energy, estimate)
+    # the stress history at every step kept (in the record, so that a step redone from the checkpoint drops it and
+    # the resume file carries it)
+
+    def remember(t, u):
+        if history_elements is not None:
+            record["sh_t"].append(float(t))
+            record["sh"].append(_voigt(body.cauchy(u.reshape(-1, 3), history_elements)))
+    remember(t, u)
     last = len(times) - 1
 
     def commensurate(span, step):
@@ -2109,7 +2378,10 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
                      (1 - q)*before[10] + q*acc["visc"])
             last_dt[0] = dt
             cimp_books[0] = (1 - q)*cimp_before + q*acc["cimp"]
-            store(tau, u_i, v_i, w_i, estimate, interpolated=True, books=books)
+            # the stress tensor linearly between the two steps' own (the plastic state exists only at steps)
+            sigma_i = None if not stress_output else (
+                (1 - q)*_voigt(body.cauchy(u.reshape(-1, 3))) + q*_voigt(body.cauchy(u_new.reshape(-1, 3), pending=True)))
+            store(tau, u_i, v_i, w_i, estimate, interpolated=True, books=books, sigma=sigma_i)
             output += 1
         t, u, v, f_int, f_ext, energy = t_new, u_new, v_new, f_int_new, f_ext_new, energy_new
         if plastic:
@@ -2130,7 +2402,12 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
         if contact_on:
             cs.update(peaks=_patch_peaks(cs["peaks"], touch, faces_on, pairs, pstate_new if pairs is not None else None,
                                          t_new))
+        if overlap is not None:
+            hits = overlap.step(body.nodes + u.reshape(-1, 3), overlap_formed(cs["pstate"]))
+            if hits:
+                cs["uw"] = _first_overlaps(cs["uw"], hits, t, labels)
         steps[0] += 1
+        remember(t, u)
         kin = 0.5*float(mass @ (v*v))
         err = abs(balance(kin, energy, cs["energy"]))
         acc["scale_max"] = max(acc["scale_max"], kin + energy + cs["energy"])
@@ -2192,6 +2469,8 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
     _warn_coarse_patches(cs["peaks"], touch, pairs)
     if pairs is not None:
         _warn_crossings(record["time"], record["cross"], pairs)
+    if overlap is not None:
+        _warn_overlaps(cs["uw"], overlap_start, _body_names(mesh, labels), 4)
     if energy_status() == "judged" and acc["err_max"] > ENERGY_BALANCE_LEVEL*acc["scale_max"]:
         ratio = acc["err_max"]/acc["scale_max"]
         warnings.warn(f"the largest |energy_balance_error| over the steps is {acc['err_max']:.6g} J at "

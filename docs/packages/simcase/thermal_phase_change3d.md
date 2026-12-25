@@ -13,6 +13,10 @@
   for a lone slab `layers` component, otherwise `build_mesh3d`, and the same boundary names.
 - **Headless:** Python and the CLI. Studio refuses the document with *Studio unsupported: thermal.phase_change3d is
   headless Python/CLI only*.
+- **Time steps:** a [second solve with other steps](#the-time-step-check) judges them. Silence is not a pass: a
+  changed region fewer than 25 cells deep (a small box, a thin layer), or too few study times while it changes, gets
+  no verdict, said by `I-TIME-STEP-NO-VERDICT` in the run's output; after a sudden wall the estimate is low (a pass
+  at 2 % can mean about 3 %, and freezing was read at 0.6 to 0.9 of the error).
 - **Limits:** P1 only; constant flux, convection, radiation and source; the engine is validated only on `box_mesh`
   and mapped-octant meshes; this kind does not rerun its heavy tier ([Limitations](#limitations)).
 
@@ -65,6 +69,7 @@ result.save("out/")                 # summary.json, fields.npz, model.json, log.
 | `physics.<n>.inward_heat_flux`, `convection`, `radiation` | Constants per boundary, as `thermal.transient3d` takes them (`radiation`: `emissivity` in [0, 1], `ambient_temperature` > 0 K). Every other exterior face is insulated. |
 | `physics.<n>.heat_source_density` | One constant W/m³. |
 | `physics.<n>.mass` | `"lumped"` (default) or `"consistent"`; consistent only without latent heat and without a melting range in every region. |
+| `physics.<n>.time_step_check` | `true` or `false`. The [time-step check](#the-time-step-check) runs by default; `false` turns it off. A sweep, fit, optimization or uncertainty point skips it unless the document gives `true`. |
 | `study` | `{"type": "transient", "time": {"unit": "s", "values": [...]}}`, at most 200 times (`MAXIMUM_TIMES`). Every time is stored. |
 
 The engine's `preconditioner`, `monitor` and `stored_steps` are not exposed: the engine's defaults are used.
@@ -212,8 +217,10 @@ The criteria were registered before the code. They are checked in `tests/simcase
   that it stays partly molten, with its liquid fraction and temperatures.
 - `I-DEFAULT-BOUNDARY` for each insulated boundary and `I-STEP-SIZES` for more than one step size, as
   `thermal.transient3d` gives them.
-- An `accept` in the physics entry acknowledges a warning of the run, under `--strict` as well. This kind raises no
-  step-size warning (no `W-PHASE-STEP`, which the 2D kind has): an `accept` of it gives `I-ACCEPT-UNUSED`.
+- `W-TIME-STEP`, `I-TIME-STEP-NO-VERDICT` and `I-TIME-STEP-CHECK-OFF` at `study.time` (the last at
+  `physics.<n>.time_step_check`), from the [time-step check](#the-time-step-check).
+- An `accept` in the physics entry acknowledges a warning of the run, under `--strict` as well. This kind has no
+  `W-PHASE-STEP` (the 2D kind's share of nodes that melt within a step): an `accept` of it gives `I-ACCEPT-UNUSED`.
 
 **Stored heat and heat gained.** `stored_heat` is measured from the engine's enthalpy datum (H = 0 at a melting
 region's solidus, solid, and at an inert region's own start), so it is not the energy put in: a store that starts
@@ -232,13 +239,13 @@ region melts.
 the lumped nodal volumes and H the volumetric enthalpy; S = max_n dq_n / Σ_n dq_n, the largest step's share. S is
 1.00 when one step moves all the heat, and the larger S, the more the first steps decide the answer. S is **not an
 error estimate**: a run in which few cells melt has a large S whatever its steps, and a run driven by a flux or a
-ramp can be wrong with a small S. To judge the steps, run again with twice the steps and compare the melted volume.
+ramp can be wrong with a small S. The steps are judged by the [time-step check](#the-time-step-check) instead.
 The table below gives S for each of its runs; it was measured after the criteria of this part were registered, to
 help read S, and is no threshold. The total stored heat is not used: an insulated block keeps it constant while heat
 moves inside it.
 
-**Choosing steps and cells.** This kind gives no step-size warning: a share of nodes that melt within one step tracks
-the mesh rather than the time error, so none is used. Choose the step short against the first output time you read,
+**Choosing steps and cells.** A share of nodes that melt within one step tracks the mesh rather than the time error,
+so it is not used; the [time-step check](#the-time-step-check) compares a second solve instead. Choose the step short against the first output time you read,
 at least about twenty steps before it, and the cells several per melt depth: on a wax bar of an independent reading,
 8 mm cells gave −10 % on the front, 4 mm −4.5 %, 2 mm −2.6 % and 1.5 mm −1.7 %. The melted volume includes, from the
 first step, the half cell next to a wall held above melting. Measured on a 160 × 40 × 40 mm wax store (wall at 343 K
@@ -259,7 +266,147 @@ step, in which the solid warms instead of melting, not the mesh.
 
 **Solve time** (one thread, a rough guide; nodes × steps): the K1 document above, 369 × 10, about 1 s; the K3 (a)
 bar, 1,625 × 150, about 3 s; the K10 (a) bar, 861 × 10, under 1 s; a 40 mm wax cube heated on one face at 2.5 mm,
-5,082 × 120, about 66 s.
+5,082 × 120, about 66 s. The time-step check adds its second solve to these: about half of them with joined steps
+and about as much again with split steps (below).
+
+## The time-step check
+
+Every run with more than one step is solved a second time with other steps, on the same mesh, and the volume that
+changed phase is compared (`simcase.phase_time_check`; the same check runs in
+[`thermal.phase_change2d`](thermal_phase_change2d.md#the-time-step-check), on the melted area).
+
+- **The second solve.** With an even number of steps whose neighbouring pairs are within a factor of 1.5 of each
+  other, every two neighbouring steps are joined (the study times of indices 0, 2, 4, …); the error of the run is
+  then about d = |V_N − V_half|. Otherwise every step is split in two, the middle holding the step's end value (what
+  backward Euler reads for the whole step), and d = 2 |V_N − V_2N|: when the number of steps is odd (the last step
+  would stay unjoined), when a pair differs by more than 1.5 times (a short step joined to a long one is almost the
+  long one, so the comparison would see nothing), or when a prescribed list has a value at a skipped time that
+  differs from its value at the end of the joined step (a ramp, a cycle). A sudden wall, written as a list that steps
+  at the first time, skips no value. The summary's `split_reason` says which (`odd`, `uneven` or `list`).
+- **The measure.** V(t) = Σᵢ Wᵢ |fᵢ(t) − fᵢ(t₀)|, the volume that changed phase since the first time, melted or frozen,
+  with W the lumped nodal volumes of the melting regions and f the liquid fraction. M is the largest V over the run,
+  of both solves, and e = max over the common times of d(t) / M.
+- **The depth.** D = (melting nodes whose liquid fraction crossed 0.5) / (the largest number of front nodes at one
+  stored time), about the changed region's depth in cells; a front node is on the far side of f = 0.5 from an edge
+  neighbour, on the side that changed. Below D = 25 there is no verdict: the check would mostly see the cells.
+- **`W-TIME-STEP`** at `study.time` when e > 2 %. It names e, the time of the largest d / M and a number of uniform
+  steps over the same span: N (e / 2 %)² when that time is in the first quarter of the span (after a sudden change at
+  the start the estimate falls only about as 1/√N there), N e / 2 % otherwise. It estimates the time error alone, on
+  this mesh. An `accept` of `W-TIME-STEP` in the physics entry acknowledges it.
+- **`I-TIME-STEP-NO-VERDICT`** at `study.time`, with its reason: one step only; nothing changed phase in either solve;
+  M below 1 % of the melting regions' volume; fewer than three compared times with a changed volume between 5 % and
+  95 % of M (the comparison would see too little of the change, as in a uniform run of 2 or 4 steps, or one molten
+  through before its second time); D < 25 (with D). When the estimate is above 2 % the note gives it too and says
+  not to trust the steps: in an independent reader's runs most such runs were more than 5 % wrong.
+- **`I-TIME-STEP-CHECK-OFF`** at `physics.<n>.time_step_check` when `time_step_check` is `false`, or when a sweep, fit,
+  optimization or uncertainty point skips the check (the note names `time_step_check: true`).
+- **The cost.** Before the second solve the log says what it is and about how long it adds (its steps over the run's,
+  times the run's solve time). Measured as Newton iterations × unknowns over the run's, on the M case below at
+  n = 256 and 32 steps: 0.88 with joined steps (longer steps take more Newton iterations); on the ramp, 1.28 with
+  split steps.
+- **The summary's `time_step_check`**: `method` (`joined` or `split`), `split_reason`, `steps`, `second_steps`,
+  `largest_changed_volume` (M, m³), `estimate` (e), `estimate_time`, `depth_in_cells` (D), `limit` (0.02), `verdict`
+  (`pass`, `warning` or `none`; `{"verdict": "off"}` alone when off), `reason`, `advised_steps`, `table` (per common
+  time: both changed volumes, d, d / M and d / V_N(t), the last as information), `cost` (both solves' Newton
+  iterations × unknowns and their ratio), `seconds` and `limits`.
+
+**Its limits.** After a sudden wall the estimate is low: in an independent reader's 813 runs of the 2D kind by a
+median factor of 1.3 to 1.4 and up to 2.2, and on the freezing case F below at 0.6 to 0.9 of the error, so a pass at
+2 % can mean about 3 %. It reads the changed volume, not the largest temperature. With joined steps it compares every second
+study time. It measures the time error on this mesh; the mesh error is apart. A prescribed list is held as the run
+holds it, so the error of a coarse list itself is not seen.
+
+**Validation of the check** (registered 2026-12-24, with changes on review before any run and an addition before
+scoring; first scored 2026-12-25, then rescored under amendment 1 of the same day, post hoc: an independent reader's
+813 random runs of the 2D kind found passes up to 30 % wrong where the joined steps compared nothing, and the split
+and the pass-only rule above came from them; tests of the reading in `tests/simcase/test_phase_change_time_check.py`; the cases were run outside the test suite, each against
+a reference on the same mesh with 640 graded steps plus the run's own times, E = max |V_N − V_ref| / M_ref). Bars of
+the K3 material (k 0.1 and 1 W/(m K), c 1e6 J/(m³ K), L 1e7 J/m³, melting at 273.15 K), 0.1 m, one cell across, on
+the extrude route; N = 2 to 64 uniform steps. Calibration: M (melting from 263.15 K, wall 283.15 K, 1100 s), F
+(freezing from 283.15 K, wall 263.15 K, 4400 s) and A (from 273.149 K, wall 283.15 K, 1100 s). Held out: 4 a flux of
+500 W/m², 1500 s; 5 a wall ramp 268.15 → 303.15 K; 6 a wall cycling 288.15 / 258.15 K every 250 s; 7 a 20 mm bar
+melted from both ends, 300 s; 8 2N − 1 steps to 700 s and one to 1500 s; 9 a made-up paraffin-like material
+(c ΔT / L ≈ 0.13), 7200 s; 10 the 2D kind's strip, (a) isothermal and (b) with a 2 K melting range; 11 the insulated
+aluminium-and-wax box. Added by the amendment, before its runs: 12 the strip of 10 (a) and 13 the bar of case 8, each
+with k equal steps to a tenth of the span and one to the end (k = 3, 5, 11, 21, 41), steps growing by 1.25 (5 to 25
+steps) and odd uniform steps (3 to 31). A run is bad when E > 5 % and good when E ≤ 2 %. OpenBLAS SkylakeX and Haswell give the same
+verdicts, classes and advice (e within 9e-16). The table is the amended scoring; the first gave the same verdicts on
+cases 1 to 11 (H2 3 of 61, H3 1 of 30), except that it judged the 2- and 4-step runs the amendment now leaves without
+a verdict when they pass.
+
+| Criterion | Threshold | Measured | Verdict |
+|---|---|---|---|
+| H1 misses | bad held-out runs with a verdict and no warning: at most a tenth, 0 under 10 | 2 bad runs (10 (b), N = 2, both meshes), both warned | met |
+| H2 false alarms | good held-out runs with a verdict and the warning: at most a tenth | 3 of 90 (ramp n = 128 N = 8, e 2.07 %, E 1.45 %; cycles n = 256 N = 8 and 64) | met |
+| H3 the mesh | pairs bad or good at both meshes with a different warning: at most one in ten | 1 of 44 (ramp, N = 8) | met |
+| H4 the advice | on a bad run of case 4 or 5, of case 8 and of case 9, the advised uniform steps give no warning and E ≤ 5 % | no bad run in cases 4, 5, 8 or 9 (their largest E is 4.8 %, 3.4 %, 0.6 % and 4.6 %) | **registered, not met**: not decidable |
+| H5 the reading | the summary's fields; `false` gives one solve and its note; each no-verdict reason; `accept` and `run --strict` 0 / 3; the amendment's tests (21 short steps and one long split and warn; a strip molten through before its first compared time gives no verdict; 4 uniform steps keep their warning) | as registered | met |
+| H6 cost | Newton iterations × unknowns over the run's ≤ 0.75 joined (M, n = 256, N = 32) and ≤ 2.25 split (ramp, same) | 0.877 and 1.28 | **registered, not met**: joined 0.877 |
+| H7 no harm | the phase-change test files pass; shipped examples that warn listed with E | they pass; no shipped phase-change example warns (the Neumann strip passes, e 0.89 %; the paraffin-in-aluminium and the freezing square give no verdict, D 1.3 and 11) | met |
+| H8 the depth | D within 1.5 × of the closed-form front in cells at the end time, cases M and 9 | 0.96 to 1.00 (M: 37–38 against 37.95 at n = 128; 9: 26–27 against 27.04 at n = 256) | met |
+| H9 the warning goes away | e(2N) ≤ e(N) + 0.25 / D for N = 16, 32; once silent at N ≥ 16, silent after (runs within 0.25 / D of 2 % left out) | one miss: cycles n = 256, e 2.42, 1.66, 2.33 % at N = 16, 32, 64 (the rise 0.67 % against 0.55 %); left out: M n = 128 N = 32, F n = 512 N = 64, cycles n = 256 N = 16–64, case 9 n = 256 N = 16 | **registered, not met**: cycles n = 256 |
+| H10 the size | 0.5 ≤ e / E ≤ 2 on the bad runs of cases 5 and 6 | no bad run in cases 5 and 6 | met (no run to judge) |
+
+Injected errors, each caught: e over V_N(t) instead of M (H2, 9 alarms); the D floor left out (H5); a list solved with
+joined steps (H2, 7 alarms); d multiplied by N (H9, 21 misses); "nothing changed" read from the run alone (H5); the
+pass-only rule left out (H5, the strip molten through early) and turned round (H5, the 4-step strip). Three are caught
+by the tests and not by their registered catcher: the second solve on the same steps (H1 had it under the first
+scoring; under the amendment its zero estimate leaves the two bad runs without a verdict, and the tests that a run
+warns fail); the ratio rule left out (H1 on cases 12 and 13 has no bad run: the uneven strip is at 4.9 to 5.0 %; the
+joined estimate falls to 0.2 to 0.7 % there, and the uneven test fails); and, with no run for H4 and H10, the advice
+without its division by 2 % and the split steps without their factor 2 (a unit test of the advice and the factor).
+
+e / E per run, in % (N = 2, 4, 8, 16, 32, 64), and the N with `W-TIME-STEP`:
+
+| Case | Cells | D | e / E | Warned at N | No verdict at N |
+|---|---|---|---|---|---|
+| M | 128 | 37–38 | 4.5/5.8 2.7/3.5 2.5/2.6 1.1/2.6 1.6/1.2 0.93/0.97 | 2, 4, 8 | – |
+| M | 256 | 73–76 | 4.0/5.3 2.1/4.4 2.2/2.9 1.3/1.7 1.2/1.3 0.58/1.3 | 2, 4, 8 | – |
+| F | 256 | 23–27 | 27/21 12/16 7.7/11 5.0/8.7 3.7/6.5 3.7/4.6 | 4 to 64 | 2 |
+| F | 512 | 45–54 | 25/22 12/16 7.8/12 5.7/8.1 3.7/5.6 2.4/4.3 | 2 to 64 | – |
+| A | 128 | 53–55 | 2.7/4.4 2.0/3.0 1.4/2.2 1.0/1.5 0.71/1.0 0.49/0.75 | 2 | 4 |
+| A | 256 | 106–109 | 2.8/4.3 2.0/3.1 1.4/2.2 1.0/1.5 0.73/1.1 0.51/0.75 | 2, 4 | – |
+| 4 flux | 128 | 45–47 | 4.6/4.8 2.5/2.2 1.4/1.3 0.65/0.71 0.36/0.38 0.27/0.19 | 2, 4 | – |
+| 4 flux | 256 | 89–93 | 4.6/4.7 2.5/2.1 1.2/0.98 0.62/0.60 0.35/0.30 0.17/0.23 | 2, 4 | – |
+| 5 ramp | 128 | 54–69 | 2.9/3.0 2.9/2.4 2.1/1.4 1.1/1.1 0.79/0.63 0.60/0.38 | 2, 4, 8 | – |
+| 5 ramp | 256 | 107–138 | 3.2/3.4 1.6/2.3 1.6/1.6 1.2/0.96 0.65/0.58 0.41/0.33 | 2 | – |
+| 6 cycles | 128 | 22 | 2.9/3.3 4.1/3.4 2.3/1.9 4.4/2.2 1.7/1.6 2.7/1.7 | – | all |
+| 6 cycles | 256 | 43–46 | 2.6/2.9 4.4/3.1 2.4/1.7 2.4/2.1 1.7/1.4 2.3/1.2 | 2, 4, 8, 16, 64 | – |
+| 7 melt-through | 50 | 26 (255 at N = 2) | 0/0 0/2.6 1.3/1.3 0.71/1.6 0.72/0.95 0.46/0.69 | – | 2 to 16 |
+| 7 melt-through | 100 | 50 (505 at N = 2) | 0/0 0/2.4 1.2/1.9 0.81/1.6 0.63/0.98 0.48/0.81 | – | 2 to 16 |
+| 8 late long step (split, uneven) | 128 | 61 | 0.12/0.33 0.30/0.24 0.24/0.18 0.31/0.19 0.21/0.17 0.17/0.08 | – | – |
+| 8 late long step (split, uneven) | 256 | 121 | 0.26/0.56 0.31/0.56 0.30/0.56 0.30/0.56 0.30/0.56 0.30/0.56 | – | – |
+| 9 low Stefan | 256 | 26–27 | 2.0/4.6 1.8/3.5 1.5/2.3 1.2/1.1 0.42/0.93 0.35/0.68 | 2 | 4 |
+| 9 low Stefan | 512 | 52–54 | 2.6/4.6 1.9/3.0 1.2/2.3 0.91/1.8 0.75/1.1 0.58/0.56 | 2 | 4 |
+| 10 (a) 2D | 256 | 103–107 | 2.1/3.7 1.8/2.6 0.95/1.9 0.95/1.1 0.59/1.0 0.81/0.77 | 2 | 4 |
+| 10 (a) 2D | 512 | 206–213 | 1.9/3.8 1.4/2.8 1.0/1.8 0.87/1.3 0.47/0.94 0.47/0.54 | – | 2, 4 |
+| 10 (b) 2D, 2 K range | 256 | 101–106 | 3.3/5.7 2.3/4.0 1.6/2.8 1.1/2.0 0.75/1.4 0.56/0.94 | 2, 4 | – |
+| 10 (b) 2D, 2 K range | 512 | 201–211 | 3.3/5.7 2.3/4.0 1.6/2.8 1.1/2.0 0.77/1.4 0.55/0.97 | 2, 4 | – |
+| 11 box | 2.5 mm | 4–5 | 6.3/9.1 3.9/5.4 2.5/3.0 1.4/1.7 0.82/0.92 0.48/0.49 | – | all |
+| 11 box | 1.25 mm | 6–10 | 6.1/9.2 4.0/5.3 2.3/3.0 1.4/1.7 0.80/0.89 0.45/0.47 | – | all |
+
+Under the amendment a pass on fewer than three compared times inside the change gives no verdict (the last column:
+A n = 128 N = 4, case 9 N = 4 at both meshes, 10 (a) N = 4 and n = 512 N = 2, the melt-through bar up to 16 steps).
+Cases 12 and 13, e / E in %, `W` where warned and `·` without a verdict:
+
+| Case | Cells | k steps then one long (k = 3, 5, 11, 21, 41) | growing by 1.25 (N = 5, 9, 15, 25) | uniform, odd (N = 3, 7, 15, 31) |
+|---|---|---|---|---|
+| 12 strip | 256 | 4.2/4.9 W, 4.2/4.9 W, 4.2/4.9 W, 4.2/5.0 W, 4.2/5.0 W | 1.9/1.9, 1.9/1.6, 1.5/1.2, 1.2/1.1 | 2.7/3.1 W, 1.5/2.0, 1.5/1.5, 0.92/0.81 |
+| 12 strip | 512 | 3.9/4.9 W in each | 1.8/2.0, 1.6/1.5, 1.1/1.1, 1.1/1.1 | 2.5/3.0 W, 1.7/2.1, 1.2/1.4, 0.94/0.87 |
+| 13 bar | 128 | 0.16/0.08, 0.16/0.13, 0.21/0.09, 0.20/0.16, 0.21/0.14 | 0.17/0.34, 0.24/0.22, 0.30/0.29, 0.25/0.16 | 0.20/0.28 ·, 0.35/0.38, 0.30/0.25, 0.28/0.27 |
+| 13 bar | 256 | 0.09 to 0.13 / 0.56 | 0.31/0.45, 0.26/0.34, 0.24/0.30, 0.21/0.27 | 0.21/0.56 ·, 0.42/0.43, 0.33/0.31, 0.22/0.18 |
+
+Reading the tables: the held-out set held only two bad runs, so H1 rests on them; most warned runs lie between 2 % and
+5 %, which the criteria do not judge. The strip with short steps and one long one now warns at 4 % against a true
+4.9 %; joined, as before the amendment, it passed at 0.2 to 0.7 %. In the melt-through bar up to 16 steps too few
+compared times lie inside the change, so there is no verdict (at 2 and 4 steps e is 0 while E is 2.6 %). The box is too few cells deep for a verdict at both meshes. On F the estimate is
+about 0.6 to 0.9 of E: freezing from a sudden wall is under-read.
+
+**Post hoc, the advice on the bad runs there are** (measured after the criteria were scored; no threshold): the
+advised uniform steps gave E ≤ 5 % on 6 of 7 bad runs (10 (b) N = 2 → 4 steps, E 4.0 % at both meshes; M N = 2 →
+5 and 4 steps, 3.5 % and 4.4 %; F n = 256 N = 8 → 120 steps, 2.2 %; F n = 512 N = 16 → 129 steps, 3.1 %) and 5.6 %
+on F n = 512 N = 4 → 25 steps. The warning stayed on 5 of the 7. The advice reaches about
+the 5 % that must not pass unseen, not the 2 % the message names.
 
 ## Validation
 
@@ -361,5 +508,8 @@ Injections 4 and 5 change the inputs, not the balance of the saved rates, so K4 
   with `obtuse` named too. The kind passes on both, as registered; only the expected count differs.
 - The value limit counts the heat flux: at 151 times a mesh holds at most about 132,000 values per time
   (nodes + 3 × tetrahedra), so K3's n = 128 bar is refused.
+- **Registered, not met: the time-step check's H4, H6 and H9** ([above](#the-time-step-check)): no bad run to try
+  the advice on in cases 4, 5, 8 or 9; the joined second solve costs 0.877 of the run against 0.75; on the cycling
+  wall at n = 256 the estimate rises by 0.67 % from 32 to 64 steps against a quarter cell's 0.55 %.
 - One temperature per node at an interface; constant flux, convection, radiation and source; one source for the whole
   body; no natural convection in the melt, density change or supercooling; no Studio page.

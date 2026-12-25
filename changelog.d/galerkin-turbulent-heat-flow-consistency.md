@@ -1,0 +1,9 @@
+# Fixed
+
+## English
+
+- `galerkin`: **turbulent heat transfer refuses a density that is not the flow's and an inflow without a temperature, and gives a heated channel's inlet corner the wall's value.** With a Spalart–Allmaras flow the fluid density ρc_p / c_p is compared with the flow's, recovered from its eddy viscosity and working variable; a density ten times the flow's was accepted before. An exterior edge through which the flow enters without a prescribed temperature at all its dofs is refused with its tag; a reversed or recirculating outflow had left the inflowing temperature undetermined. Where an inlet and a heated wall give their shared corner dof different temperatures, the wall's value holds it and `wall_corner_dofs` lists such dofs; the shared rule is `galerkin._conjugate_heat_common.prescribed_temperatures_with_walls`. Two walls that disagree are still refused. The page now also shows the T1–T3 outcomes for other readouts of the Stanton number (post hoc): with P2 the point readout misses T1 and T3 while readouts averaged over two or more edges meet them. [2D turbulent forced-convection heat transfer](docs/packages/galerkin/turbulent_heat.md).
+
+## 한국어
+
+- `galerkin`: **난류 열전달이 유동의 것이 아닌 밀도와 온도 없는 유입을 거부하고, 가열 수로 입구의 모서리에 벽의 값을 줍니다.** Spalart–Allmaras 유동이면 유체 밀도 ρc_p / c_p를 유동의 밀도와 견줍니다. 유동의 밀도는 그 와점성과 작업 변수에서 되찾습니다. 전에는 유동의 열 배인 밀도도 받았습니다. 유동이 들어오는 외곽 변에 모든 자유도의 온도가 지정되지 않았으면 그 태그를 알리며 거부합니다. 뒤집히거나 재순환하는 출구에서는 들어오는 온도가 정해지지 않았습니다. 입구와 가열 벽이 공유한 모서리 자유도에 다른 온도를 주면 벽의 값이 그 자유도를 갖고, `wall_corner_dofs`가 그런 자유도를 알려 줍니다. 이 공용 규칙은 `galerkin._conjugate_heat_common.prescribed_temperatures_with_walls`입니다. 두 벽이 다르면 여전히 거부합니다. 페이지에는 Stanton 수를 다른 방법으로 읽었을 때의 T1–T3 결과도 실었습니다(사후). P2에서 점 읽기는 T1과 T3을 벗어나고, 변 둘 이상에서 평균한 읽기는 맞습니다. [2D 난류 강제 대류 열전달](packages/galerkin/turbulent_heat.md).

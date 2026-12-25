@@ -13,6 +13,10 @@
   wall, for example.
 - **Headless:** Python and the CLI. Studio refuses the document with *Studio unsupported: thermal.phase_change2d is
   headless Python/CLI only*.
+- **Time steps:** a [second solve with other steps](#the-time-step-check) judges them. Silence is not a pass: a
+  changed region fewer than 25 cells deep (a small box, a thin layer), or too few study times while it changes, gets
+  no verdict, said by `I-TIME-STEP-NO-VERDICT` in the run's output; after a sudden wall the estimate is low (a pass
+  at 2 % can mean about 3 %, and freezing was read at 0.6 to 0.9 of the error).
 - **Limits:** planar 2D, constant flux, convection and source, no radiation; the engine's registered, not met
   items apply (below, [front error](#front-error-mesh-and-time-step)).
 
@@ -47,6 +51,7 @@ the two-phase Neumann problem, 400 cells and 800 steps to 0.25 s.
 | `physics.<n>.inward_heat_flux`, `convection` | Per side, constant (`convection`: `heat_transfer_coefficient`, `ambient_temperature`) |
 | `physics.<n>.heat_source_density` | Constant |
 | `physics.<n>.mass` | `"lumped"` (default) or `"consistent"`. The consistent mass oscillates at a sharp front. |
+| `physics.<n>.time_step_check` | `true` or `false`: the [time-step check](#the-time-step-check), on by default (off by default in a sweep, fit, optimization or uncertainty point) |
 | `study` | `{"type": "transient", "time": ...}` |
 
 Unnamed sides are insulated. Refused by name, before the solve:
@@ -147,6 +152,19 @@ result carries one warning at `study.time`. It names the worst step's end time a
 5 %, for example *in the step ending at 36000 s, 100 % of the nodes went from solid to liquid (or back) within the
 step (1 such step over 5 %); the front position is resolved by the steps, not inside them; take smaller steps*. The
 heat is still kept (D8 below); the front between two saved times is not.
+
+### The time-step check
+
+Every run with more than one step is solved a second time, with every two neighbouring steps joined or, when the
+number of steps is odd, a pair of steps differs by more than 1.5 times or a prescribed list would skip a value, with
+every step split in two, and the area that changed phase is compared. This is
+the check of [`thermal.phase_change3d`](thermal_phase_change3d.md#the-time-step-check), with the area per metre of
+depth in place of the volume and the triangles in place of the tetrahedra, in both forms. `W-TIME-STEP` warns at
+`study.time` when the estimate e exceeds 2 % of the largest changed area and names a number of uniform steps;
+`I-TIME-STEP-NO-VERDICT` gives its reason (one step, nothing changed, less than 1 % of the melting area, fewer than
+three compared times while it changes, a changed region fewer than 25 cells deep), and, when the estimate is above 2 %, the estimate and that the steps are not to be trusted; `time_step_check: false` turns it off with `I-TIME-STEP-CHECK-OFF`. The summary
+gains `time_step_check`, and the log says before the second solve what it adds. `W-PHASE-STEP` stays as it was. Its
+validation is the 3D page's, whose case 10 is this kind's strip at 256 and 512 cells.
 
 ## Front error: mesh and time step
 
@@ -257,6 +275,7 @@ illustrative, not measured data. About 34 % of the slab melts, and the run takes
 | `physics.<n>.inward_heat_flux`, `convection` | Constants on exterior boundary names. |
 | `physics.<n>.heat_source_density` | One constant for the whole domain; a value per region is refused. |
 | `physics.<n>.mass` | `"lumped"` (default) or `"consistent"`. Consistent mass is refused at `physics.<n>.mass` with the engine's reason when a node shared by regions belongs to a region with latent heat. |
+| `physics.<n>.time_step_check` | As in the rectangle form: the [time-step check](#the-time-step-check) over the melting regions |
 
 **The start by region.** With one value per region, each node's unknown is set directly to
 H̄ᵢ = Σ_r wᵢʳ H_r(T_r) / wᵢ. Here wᵢʳ is the node's lumped weight from region r's triangles, and each region is at

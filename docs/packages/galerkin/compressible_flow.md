@@ -128,6 +128,15 @@ speed); it is 0 in a correct use.
 **When the gas pushes back at a `SubsonicInflow`** (it moves outward through the edge, so no inflow speed fits the
 totals), the inflow speed is clipped at 0 and the edge-stage is counted in `clipped_inflow_edge_stages`.
 
+**When a shock reaches a `SupersonicInflow`** (a duct that cannot swallow its inflow, or a back pressure that drives
+a shock upstream), the fixed state no longer acts as the flow upstream: the edge's Riemann problem puts the shock
+outside the domain and the gas next to the inflow turns subsonic. Every edge-stage whose prescribed state enters at a
+normal Mach number of at least 1 while the reconstructed state inside does not is counted in
+`shocked_inflow_edge_stages`, the run warns at the end, and `shocked_inflow_edges_at_end_by_tag` gives per tag the
+edges that fail in the final state (from the cell next to each edge) and the edges the prescribed state enters
+supersonically. Edges the prescribed state does not cross supersonically (a far field along the stream) are never
+counted, so a shock that reaches such a side is not seen.
+
 **A `SubsonicOutflow` reached by supersonic gas** applies its pressure only if it exceeds the normal-shock pressure
 of the state inside, `p (1 + 2 gamma/(gamma + 1) (M_n^2 - 1))`. Its ghost is then the state behind a shock of
 strength `pb/p` facing into the domain (the Rankine–Hugoniot relations), so the edge's Riemann problem is that
@@ -264,12 +273,15 @@ keyword only.
 | `mach_number` | 1 | (K, T) |
 | `density_residual` | kg/(m^3 s) | (steps,) area-weighted RMS of `d rho/dt` at the start of each step |
 | `boundary_impulse_per_depth`, `boundary_tags` | N s/m, — | (B, 2) the momentum passed out through each tag over the run (on a slip wall, the time integral of the pressure force on it) |
+| `step_time`, `boundary_mass_flow_per_depth`, `boundary_force_per_depth` | s, kg/(s m), N/m | per step: its end time, and per tag the SSP-RK3-weighted mass and momentum flux out (S, B) and (S, B, 2); Σ dt · force is `boundary_impulse_per_depth`, Σ dt · mass flow the mass that left |
+| `misuse_last_time_by_tag` | s | {count: {tag: t}}: the end time of the last step in which each misuse count grew there |
 | `step_count`, `first_order_cell_stages`, `first_order_cells` | — | as above |
 | `wall_edge_midpoints` | m | (W, 2) the NoSlipWall edges |
 | `wall_traction` | Pa | (K, W, 2) force per area of the gas on the wall, pressure and viscous |
 | `wall_shear_stress` | Pa | (K, W) `mu du_t/dn` into the gas, `t = (-n_y, n_x)` of the outward normal `n` (on a lower wall, t = +x) |
 | `inward_heat_flux` | W/m^2 | (K, W) heat flux from the wall into the gas |
-| `extrapolated_inflow_edge_stages`, `clipped_inflow_edge_stages`, `ignored_outflow_pressure_edge_stages`, `outflow_backflow_edge_stages`, `velocity_inflow_backflow_edge_stages` | — | boundary misuse counts (Boundary conditions); 0 in a correct use |
+| `extrapolated_inflow_edge_stages`, `clipped_inflow_edge_stages`, `ignored_outflow_pressure_edge_stages`, `outflow_backflow_edge_stages`, `shocked_inflow_edge_stages`, `velocity_inflow_backflow_edge_stages` | — | boundary misuse counts (Boundary conditions); 0 in a correct use |
+| `shocked_inflow_edges_at_end_by_tag` | — | {tag: (edges failing in the final state, supersonically entering edges)} of each `SupersonicInflow` |
 | `misuse_edge_stages_by_tag` | — | the same four counts per boundary tag, {count name: {tag: edge-stages}}; tags with none are left out |
 | `misuse_edge_stages_by_tag_at_times` | — | (K,) the same, cumulative from the start, at each instant of `time` (the change over the last interval shows whether a misuse is still going on) |
 

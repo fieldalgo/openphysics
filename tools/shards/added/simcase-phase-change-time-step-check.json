@@ -1,0 +1,13 @@
+{
+ "durations": {
+  "longest_test": {
+   "tests/simcase/test_thermal_phase_change2d_regions.py": 24.8
+  },
+  "seconds": {
+   "tests/simcase/test_phase_change_time_check.py": 12.9,
+   "tests/simcase/test_thermal_phase_change2d.py": 18.3,
+   "tests/simcase/test_thermal_phase_change2d_regions.py": 44.8,
+   "tests/simcase/test_phase_change3d_kind.py": 65.6
+  }
+ }
+}

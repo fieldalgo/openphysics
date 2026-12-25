@@ -95,7 +95,11 @@ with `particle_velocity` (F, N + E, 2) and `temperature_change` (F, N + E) at th
   negative, is the impedance a drive sees looking into the gas; its real part is positive where the drive puts power in;
 - with `transmission`: `pressure_transfer_ratio` = p(to)/p(from); `power_transmission_coefficient`, the power absorbed at `to`
   over that of the plane wave arriving at `from`, taken as (p − ρc v_n)/2 of the means there; and `transmission_loss` in dB. They
-  assume plane waves at `from`. The loss is the usual one only when `to` has Z = ρc; otherwise that end reflects and
+  assume plane waves at `from` and `to`. **`W-TRANSMISSION-END` says where that fails, at either end**: above its first cut-on, c/2 over the width in 2D, and just below it where
+  sound of another shape reaches the end (its uneven part is above 5 % of the arriving wave). A duct of 100 mm that narrows to 50 mm gave 21.6, 2.4 or 1.3 dB at 1800 Hz by
+  its length and its drive, for 5.9 dB by mode matching; its cut-on is 1716 Hz. The value is given all the same, and so are the band averages. An obstacle close to an end is reported
+  in the same way at any frequency: a wall 10 mm behind it cost up to 1.7 dB. An end with a prescribed pressure is judged by the velocity there, without ten friction layers at
+  its corners; one that is bent, or that lies in those layers as in a narrow slit, is not judged. The loss is the usual one only when `to` has Z = ρc; otherwise that end reflects and
   `W-TRANSMISSION-END` says so. It also reports a coefficient above 1, which means
   that another drive feeds `to` or that no plane wave arrives at `from`;
 - the layer thicknesses and, for `resolved`, both resolution ratios per wall.

@@ -30,6 +30,7 @@ Studio runs those documents. The last column links the page that holds its valid
 | Phase change (enthalpy method) | 3D | transient | nonlinear | `phase_change3d` | `thermal.phase_change3d` | no | [page](packages/galerkin/phase_change3d.md#validation) |
 | Conjugate heat transfer in a given flow | 2D | steady | linear | `conjugate_heat` | `thermal.conjugate2d` | yes | [page](packages/simcase/conjugate_heat.md#validation) |
 | Conjugate heat transfer in a given flow | 3D | steady | linear | `conjugate_heat3d` | `thermal.conjugate3d` | yes | [page](packages/simcase/conjugate_heat.md#validation) |
+| Turbulent forced convection in a given RANS flow (experimental) | 2D | steady | linear | `turbulent_heat` | Python only | no | [page](packages/galerkin/turbulent_heat.md#validation) |
 | Adaptive mesh refinement for steady heat | 2D | steady | linear | `adaptive` | Python only | no | [page](packages/galerkin/adaptive2d.md#validation) |
 | Adaptive mesh refinement for steady heat | 3D | steady | linear | `adaptive3d` | Python only | no | [page](packages/galerkin/adaptive3d.md#validation) |
 | State-space model with named inputs and outputs | 3D | transient, frequency | linear | `state_space3d` | `thermal.state_space3d` | no | [page](packages/simcase/state_space3d.md#validation) |
@@ -135,6 +136,7 @@ Studio runs those documents. The last column links the page that holds its valid
 | Thermoviscous acoustics (viscous and thermal wall losses) | 2D, axisymmetric | frequency | linear | `thermoviscous_acoustics` | `acoustics.thermoviscous2d` | yes | [page](packages/galerkin/thermoviscous_acoustics.md#validation) |
 | Porous sound absorbers (equivalent fluids; also a moving frame, Biot) | 2D, axisymmetric, 3D | frequency | linear | `porous_acoustics` | `acoustics.pressure3d`, `acoustics.thermoviscous2d` | no | [page](packages/galerkin/porous_acoustics.md#validation) |
 | Perforated and microperforated plates | 2D, axisymmetric, 3D | frequency | linear | `perforated_plates` | `acoustics.pressure3d`, `acoustics.thermoviscous2d` | no | [page](packages/galerkin/perforated_plates.md#validation) |
+| Silencers and duct parts: ports with duct modes, scattering matrix, transmission loss | 3D | frequency | linear | `acoustic_ports` | Python only | no | [page](packages/galerkin/acoustic_ports.md#validation) |
 | Layered absorbers and walls: angles, diffuse field, finite sample (closed forms) | layers; strip or rectangle | frequency | linear | `layered_acoustics` | Python only | no | [page](packages/galerkin/layered_acoustics.md#validation) |
 | Vibroacoustics (structure and air) | 3D | frequency | linear | `vibroacoustics3d` | `mechanics.vibroacoustic3d` | no | [page](packages/simcase/mechanics_vibroacoustic3d.md#validation) |
 | Solid vibrating in an unbounded fluid | 3D | frequency | linear | `vibroacoustics3d_exterior` | Python only | no | [page](packages/galerkin/vibroacoustics3d_exterior.md#validation) |
@@ -163,12 +165,14 @@ Studio runs those documents. The last column links the page that holds its valid
 | Elastohydrodynamic lubrication: line contacts, also with heat, and point contacts | 2D, 3D | steady | nonlinear | `elastohydrodynamic` | `mechanics.elastohydrodynamic_contact` | no | [page](packages/galerkin/elastohydrodynamic.md#validation) |
 | Fluid-structure interaction | 2D | steady | nonlinear | `fsi` | `fsi.steady2d`, `fsi.transient2d` | no | [page](packages/galerkin/fsi.md#validation) |
 | Fluid-structure interaction | 3D | steady | nonlinear | `fsi3d` | Python only | no | [page](packages/galerkin/fsi3d.md#validation) |
+| Fluid-structure interaction | 3D | transient | nonlinear | `fsi3d_transient` | Python only | no | [page](packages/galerkin/fsi3d_transient.md#validation) |
 | Compressible inviscid flow (Euler equations) | 2D | transient | nonlinear | `compressible_flow` | `flow.compressible2d` | no | [page](packages/galerkin/compressible_flow.md#validation) |
 | Natural convection (Boussinesq, laminar) | 2D | steady | nonlinear | `buoyant_flow` | `thermal.buoyant2d` | no | [page](packages/simcase/buoyant_flow.md#validation) |
 | Natural convection (Boussinesq, laminar) | 2D | transient | nonlinear | `transient_buoyant_flow` | `thermal.transient_buoyant2d` | no | [page](packages/simcase/transient_buoyant_flow.md#validation) |
 | Natural convection of a gas (low Mach, variable density, laminar) | 2D | steady | nonlinear | `low_mach_buoyant_flow` | `thermal.low_mach_buoyant2d` | no | [page](packages/simcase/low_mach_buoyant_flow.md#validation) |
 | **Chemistry** | | | | | | | |
 | Transport of diluted species with reactions | 2D | steady, transient | nonlinear | `species_transport` | `species.transport2d` | no | [page](packages/galerkin/species_transport.md#validation) |
+| Transport of diluted species with reactions | 3D | steady, transient | nonlinear | `species_transport3d` | Python only | no | [page](packages/galerkin/species_transport3d.md#validation) |
 | Current distribution (dilute transport, Butler-Volmer) | 2D | steady, transient | nonlinear | `electrochemistry` | `electrochemistry.secondary2d`, `electrochemistry.tertiary2d` | yes | [page](packages/galerkin/electrochemistry.md#validation) |
 | Lithium-ion cell, porous electrodes (P2D, constant-current discharge) | 1D | transient | nonlinear | `lithium_ion` | Python only | no | [page](packages/galerkin/lithium_ion.md#validation) |
 | **General** | | | | | | | |
@@ -209,7 +213,7 @@ A plain box can be written as one layer instead:
 Its sides are then named `left`, `right`, `bottom` and `top` instead of `x0`, `x1`, `y0` and `y1`;
 `z0` and `z1` keep their names.
 
-Nine documents in `examples/simcase` need meshloom: `eddy_current_coaxial_line`, `em_driven3d_dielectric_slab`, `em_driven3d_inductive_window`, `em_electrostatics3d_spherical_capacitor`, `finite_plasticity_cavity_block`, `induction_rod_in_solenoid`, `magnetostatics_iron_rod_in_solenoid`, `transient_eddy3d_coaxial_line_sine`
+Ten documents in `examples/simcase` need meshloom: `eddy_current_coaxial_line`, `em_driven3d_dielectric_slab`, `em_driven3d_inductive_window`, `em_driven3d_matched_layer`, `em_electrostatics3d_spherical_capacitor`, `finite_plasticity_cavity_block`, `induction_rod_in_solenoid`, `magnetostatics_iron_rod_in_solenoid`, `transient_eddy3d_coaxial_line_sine`
 and `transient_eddy3d_rod_step`. So do both 3D heat cards of Studio's Library (*Via in a layer stack* and
 *Copper via through a slab*). Frames, plates, shells and the box cavity (`cavity_box`,
 `cavity_lossy_slab`) do not.

@@ -112,7 +112,7 @@ estimated to be more than 5 % too high**, and names the region that adds most.
 The absorbing condition of the 3D Maxwell solver takes in a wave of free space along the normal. A guided wave has the smaller wavenumber
 β = √(k₀² − (π/a)²), and (k₀ − β)/(k₀ + β) of it comes back, on any mesh: 0.48 / 0.20 / 0.08 in a guide 20 mm wide at 8 / 10 / 14 GHz.
 **When an absorbing face has the cross-section of a port and reflects more than 0.05, the solver warns.** Within the single-mode band of a
-port that is always so. End the guide with a port.
+port that is always so. End the guide with a port, or with a perfectly matched layer ([in a document](../simcase/em_driven3d.md#a-matched-layer-the-guide-goes-on-or-opens-into-space)).
 
 ## The impedance ρc at the end of a duct
 
@@ -123,8 +123,8 @@ wavenumber kₙ along the duct (1 − c)/(1 + c) comes back, c = kₙ/k, on any 
 - It takes the pressure on the end apart into the section's own shapes, so a small share counts by what it does: 1 % of the squared pressure in a shape 1.02 times above its cut-on is a returning wave of 20 %.
 - **An end too near a step or a source** is reported with a text of its own: a near field that does not travel reaches it, and at least half of that comes back.
 - A face counts as such an end when its impedance is within 5 % of ρc of the gas before it. If it is a real surface with this impedance, nothing is wrong: `accept` it.
-- Remedies: a `PMLBox` in place of the end, a frequency below the cut-on, or a longer duct for the near field.
-- Judged are flat faces, as ends of ducts with rigid sides. The sides of a box count one by one, also under one name. One warning speaks of the worst and names the others.
+- Remedies: a [duct port](acoustic_ports.md) in place of the end, which takes in every shape; a `PMLBox`, a frequency below the cut-on, or a longer duct for the near field.
+- Judged are faces that are flat to 1 % of their size, as ends of ducts with rigid sides. The sides of a box count one by one, also under one name. One warning speaks of the worst and names the others.
 - **Before open space** the impedance ρc is a rough stand-in: for a small piston in a floor with five such sides around it the pressure was off by 38 to 63 % where the warning said 15 to 29 %. Use a `PMLBox`.
 - Above 150 travelling shapes the number is a lower bound, and the text says so.
 - **Not judged:** curved faces, ends in a porous or narrow region, `solve_acoustic_transient_3d` and `solve_vibroacoustic_3d`.

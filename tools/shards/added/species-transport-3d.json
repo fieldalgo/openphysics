@@ -1,0 +1,51 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/galerkin/test_species_core.py": 1.0,
+   "tests/galerkin/test_species_transport3d_balance.py": 306.3,
+   "tests/galerkin/test_species_transport3d_closed_forms.py": 1.5,
+   "tests/galerkin/test_species_transport3d_flow.py": 4.2,
+   "tests/galerkin/test_species_transport3d_gmres.py": 84.9,
+   "tests/galerkin/test_species_transport3d_kinetics.py": 9.2,
+   "tests/galerkin/test_species_transport3d_manufactured.py": 271.2,
+   "tests/galerkin/test_species_transport3d_peclet.py": 18.0,
+   "tests/galerkin/test_species_transport3d_time_origin.py": 2.2,
+   "tests/galerkin/test_species_transport3d_refinements.py": 12.0
+  }
+ },
+ "slow_tests": {
+  "listed_below_the_limit": {
+   "tests/galerkin/test_species_transport3d_balance.py::test_s4_closure_of_a_surface_reaction_case": "over 15 s in a local one-thread run: this piece's rule keeps every test over 15 s off the default run",
+   "tests/galerkin/test_species_transport3d_balance.py::test_s4_closure_of_the_s3c_runs": "over 15 s in a local one-thread run: this piece's rule keeps every test over 15 s off the default run",
+   "tests/galerkin/test_species_transport3d_manufactured.py::test_s3a_manufactured_steady_orders[none]": "kept off the default run so that this piece's default selection, measured alone, stays at or under 50 s of its 60 s budget",
+   "tests/galerkin/test_species_transport3d_manufactured.py::test_s3a_manufactured_steady_orders[supg]": "kept off the default run so that this piece's default selection, measured alone, stays at or under 50 s of its 60 s budget",
+   "tests/galerkin/test_species_transport3d_manufactured.py::test_s3c_transient_spatial_order_with_supg": "over 15 s in a local one-thread run: this piece's rule keeps every test over 15 s off the default run",
+   "tests/galerkin/test_species_transport3d_peclet.py::test_s6a_layer_free_reactor[100.0]": "kept off the default run so that this piece's default selection, measured alone, stays at or under 50 s of its 60 s budget",
+   "tests/galerkin/test_species_transport3d_peclet.py::test_s6b_outflow_layer[100.0]": "kept off the default run so that this piece's default selection, measured alone, stays at or under 50 s of its 60 s budget",
+   "tests/galerkin/test_species_transport3d_refinements.py::test_r2_a_source_pulse_a_switching_source_and_a_flux_pulse": "kept off the default run so that this piece's default selection, measured alone, stays at or under 50 s of its 60 s budget",
+   "tests/galerkin/test_species_transport3d_refinements.py::test_r3_the_first_instant_as_in_2d": "kept off the default run so that this piece's default selection, measured alone, stays at or under 50 s of its 60 s budget"
+  },
+  "other_tests_seconds": {
+   "tests/galerkin/test_species_transport3d_balance.py": 21.4,
+   "tests/galerkin/test_species_transport3d_gmres.py": 1.7,
+   "tests/galerkin/test_species_transport3d_manufactured.py": 16.1
+  },
+  "tests": {
+   "tests/galerkin/test_species_transport3d_balance.py::test_s4_closure_of_a_surface_reaction_case": 21.2,
+   "tests/galerkin/test_species_transport3d_balance.py::test_s4_closure_of_the_s3b_runs[i]": 112.0,
+   "tests/galerkin/test_species_transport3d_balance.py::test_s4_closure_of_the_s3b_runs[ii]": 124.1,
+   "tests/galerkin/test_species_transport3d_balance.py::test_s4_closure_of_the_s3c_runs": 27.3,
+   "tests/galerkin/test_species_transport3d_gmres.py::test_s7b_gmres_equals_direct_at_sixty_thousand_unknowns": 83.0,
+   "tests/galerkin/test_species_transport3d_manufactured.py::test_s3a_manufactured_steady_orders[none]": 18.5,
+   "tests/galerkin/test_species_transport3d_manufactured.py::test_s3a_manufactured_steady_orders[supg]": 18.5,
+   "tests/galerkin/test_species_transport3d_manufactured.py::test_s3b_manufactured_time_order[i]": 109.0,
+   "tests/galerkin/test_species_transport3d_manufactured.py::test_s3b_manufactured_time_order[ii]": 117.6,
+   "tests/galerkin/test_species_transport3d_manufactured.py::test_s3c_transient_spatial_order_with_supg": 28.2,
+   "tests/galerkin/test_species_transport3d_peclet.py::test_s6a_layer_free_reactor[100.0]": 14.6,
+   "tests/galerkin/test_species_transport3d_peclet.py::test_s6b_outflow_layer[100.0]": 12.9,
+   "tests/galerkin/test_species_transport3d_refinements.py::test_r2_a_source_pulse_a_switching_source_and_a_flux_pulse": 13.2,
+   "tests/galerkin/test_species_transport3d_refinements.py::test_r3_the_first_instant_as_in_2d": 13.0,
+   "tests/galerkin/test_species_transport3d_refinements.py::test_r2_a_switching_velocity_as_in_2d": 89.1
+  }
+ }
+}

@@ -222,7 +222,7 @@ geometry (length_unit mm): 40 mm x 20 mm = 0.04 m x 0.02 m; depth per metre (nul
 | `W-GEOMETRY-SCALE` | 추정이 10 미만; 또는 `length_unit`이 `m`이고 형상 숫자가 모두 정수이며 대각선이 10 m를 넘음(밀리미터를 미터로 씀); 또는 진공 파장이 있을 때 가장 작은 형상이 파장의 1e-3..1e3 밖이거나 영역이 1e4를 넘음 |
 | `W-CAVITY-SCALE` | 공진기 크기 × 목표 주파수 / c가 0.1..100 밖 |
 | `W-TRANSIENT-OVERSHOOT` | 과도 열을 푼 뒤: 열을 빼는 것이 없는데 온도가 모든 시작·지정·주위 온도보다 풀이의 온도 폭의 1 % 넘게 낮거나, 열원이 없는데 그만큼 높음. 요소에 비해 시간 단계가 너무 짧음([과도 열](thermal_transient2d.md#경계-표본과-초기-일치)) |
-| `W-TIME-STEP` | 과도 열을 푼 뒤: 이웃한 단계에서 어림한 시간 오차가 온도 폭의 2.5 %를 넘음. 메시지가 시각, 크기, 더 짧은 단계를 줌([긴 단계](thermal_transient2d.md#긴-단계의-시간-오차)) |
+| `W-TIME-STEP` | 과도 열을 푼 뒤: 이웃한 단계에서 어림한 시간 오차가 온도 폭의 2.5 %를 넘음. 메시지가 시각, 크기, 더 짧은 단계를 줌([긴 단계](thermal_transient2d.md#긴-단계의-시간-오차)). 상변화 실행 뒤: 다른 단계로 다시 푼 결과가 상이 바뀐 부피의 최댓값의 2 %보다 더 다름. 메시지가 어림값, 그 시각, 단계 수를 줌([시간 단계 점검](thermal_phase_change3d.md#시간-단계-점검)) |
 | `W-SOURCE-RESOLUTION` | 정상 열을 푼 뒤: 영역에서 생긴 열이 요소 하나 안에서 온도를 온도 폭의 1.5 % 넘게 휘게 하는데 선형 요소는 이를 담지 못함. 메시지가 쓸 요소 크기를 줌([얇은 층에서 생기는 열](thermal_regions2d.md#얇은-층에서-생기는-열)) |
 | `W-CONDUCTIVITY-RESOLUTION` | 정상 열을 푼 뒤: 요소는 평균 온도의 열전도도를 쓰는데 `thermal_conductivity`의 온도 표가 요소 하나 안에서 너무 많이 바뀌어 열량이 크게 틀릴 수 있음. 메시지가 영역과 온도를 줌([급히 바뀌는 표](thermal_conductivity_table.md#급히-바뀌는-표)) |
 | `W-DEPTH-RATIO` | 깊이와 면내 대각선의 비가 1e-6..1e6 밖 |
@@ -243,7 +243,10 @@ geometry (length_unit mm): 40 mm x 20 mm = 0.04 m x 0.02 m; depth per metre (nul
 | `I-PHASE-CONDUCTION-ONLY` | 어떤 영역이 녹는 `thermal.phase_change3d` 결과: 녹은 부분을 유동 없이 전도만으로 모형화하며, 옆이나 아래에서 가열한 녹은 부분은 몇 배 빨리 녹을 수 있음. `physics.<name>`에서([전도만](thermal_phase_change3d.md#전도만)) |
 | `I-PHASE-HEAT-STEP` | 상변화가 있는 `thermal.phase_change3d` 실행: 절점에서 옮긴 열에서 가장 큰 걸음의 비율 S와 그 걸음, 끝 시각. `study.time`에서; 오차 추정이 아니며 한계가 없음([S 읽기](thermal_phase_change3d.md#s-읽기)) |
 | `I-PHASE-NOT-REACHED` | 어느 절점도 액체 비율을 바꾸지 않는 `thermal.phase_change3d` 실행의 녹는 영역. `physics.<name>`에서, 가장 높은(액체로 시작하면 가장 낮은) 절점 온도를 고상선(또는 액상선)과 견주거나, 녹는 범위 안에서 시작했으면 부분적으로 녹은 채로 남는다고 밝힘([3D 상변화](thermal_phase_change3d.md#결과)) |
+| `I-TIME-STEP-NO-VERDICT` | 시간 단계 점검이 판정을 내리지 않는 상변화 실행. `study.time`에서 까닭을 줌: 단계 하나, 상이 바뀐 곳 없음, 바뀐 양이 1 % 미만, 바뀐 영역이 셀 25개보다 얕음([시간 단계 점검](thermal_phase_change3d.md#시간-단계-점검)) |
+| `I-TIME-STEP-CHECK-OFF` | 시간 단계 점검 없이 돈 상변화 실행: `time_step_check: false`, 또는 점검을 건너뛰는 스윕·맞춤·최적화·불확도 점. `physics.<name>.time_step_check`에서([시간 단계 점검](thermal_phase_change3d.md#시간-단계-점검)) |
 | `E-SOLVE` | 수렴하지 않은 `thermal.phase_change3d` 걸음. `study.time`에서, 시간 인덱스, 시각, 엔진의 이유를 밝힘. 부분 결과 없음([3D 상변화](thermal_phase_change3d.md#문서)) |
+| `I-SELECTION-EMPTY` | `"optional": true`인 선택이나 경계 태그, 또는 그 안의 `any` 구성원이 아무것도 고르지 못함. 그 경로에서 하나씩 알림([빈 결과](geometry_document.md)) |
 | `I-LAYER-CLIPPED` | `layers` 피처 하나뿐인 3D 구성 요소에서 `domain`이 층 안이나 층 앞에서 끝남. 그 층의 경로에서, 층의 높이와 남은 두께, 도메인의 높이를 알림([두 경로](geometry_document.md)) |
 | `I-CIRCLE-SIDES` | 기하 영역에서 메시한 문서에서, `mesh.element_size`가 반지름의 0.74배보다 커서 온전하거나 잘린 원의 변이 가장 적은 16개뿐임. `mesh.element_size` 경로에서 원마다 한 번, 변이 늘기 시작하는 크기와 함께 알림([넘기기](geometry_engine.md#meshine-넘기기)) |
 | `I-ACCEPT-UNUSED` | `accept`가 가리키는 경고가 인정되지 않고 남음. 그 경고를 인정하는 자리가 아닌 곳에 적혀 있기 때문: 형상에 적은 `W-PIECE-DROPPED`(메시가 내므로 물리 항목에 적음), 물리 항목에 적은 `W-MAGNITUDE`(값 옆에 적음). 메시지가 적을 자리를 알려 줍니다. 나지 않은 경고의 `accept`와, 다른 값의 경고만 남아 있을 때 값 옆에 적은 `accept`는 알리지 않습니다 |
@@ -263,6 +266,7 @@ geometry (length_unit mm): 40 mm x 20 mm = 0.04 m x 0.02 m; depth per metre (nul
 | `W-BOUNDARY-LAYER-MESH` | 메시가 벽이나 벽이 구동 끝·열린 끝과 만나는 곳의 경계층, 또는 파장을 분해하지 못하는 `acoustics.thermoviscous2d` 문서; `mesh.element_size` 경로, 풀기 전에 가장 높은 주파수로 판정. 또는 푼 뒤 평균 속도나 끝 임피던스가 입력과 1 % 넘게 다른 경계([열점성 음향](acoustics_thermoviscous2d.md#어떤-벽-모델을-쓸까)) |
 | `W-WAVELENGTH-MESH` | 요소가 도파관 파에 비해 너무 길어 산란 계수가 0.05 넘게 틀릴 수 있는 `em.driven3d` 문서; 산란 행렬을 푼 뒤, `mesh.element_size` 경로([구동 도파관](em_driven3d.md#메시가-충분히-고운가)); 또는 파장당 칸 수가 모자란 `em.cavity3d` 모드, 풀이 뒤([공진기](cavity3d.md#메시가-충분히-고운가)); 또는 셀이 파동에 비해 큰 `acoustics.pressure3d`, `acoustics.modes3d` 결과([파동과 셀](../galerkin/wave_cells.md)) |
 | `W-PORT-NEAR` | 포트가 불연속에 너무 가까워 고차 모드가 닿는 `em.driven3d` 문서: 메시가 고와도 산란 계수가 틀릴 수 있음; 풀이 뒤, `physics.<name>.ports` 경로([구동 도파관](em_driven3d.md#포트가-유전체에서-충분히-먼가)); 또는 TEM 위의 모드가 포트에 닿는 `em.tm0_axisymmetric` 문서([TM0 포트](em_axisymmetric.md#tm0-포트emtm0_axisymmetric)) |
+| `W-LAYER-RETURN` | 정합층이 파의 일부를 돌려보내는 `em.driven3d` 문서: 더 센 층으로 풀면 산란 계수가 0.02 넘게 바뀝니다. 풀이 뒤 `physics.<name>.pml.pml_thickness`에 냅니다([정합층](em_driven3d.md#정합층-도파관이-이어지거나-공간으로-열릴-때)) |
 | `W-EDGE-ORDER` | `element_order`가 1이고 도파관 안에 날카로운 금속 모서리가 있는 `em.driven3d` 문서: 그곳에서 장이 끝없이 커지며, 확인한 사례에서 0.14까지 틀림; 풀이 뒤, `physics.<name>.element_order` 경로. `element_order` 2를 쓰십시오 |
 | `I-MESH-CONDUCTOR-EDGES` | 정보: `em.driven3d` 문서의 메시를 도파관 안에 있는 금속의 날카로운 모서리에서 잘게 함; `mesh.conductor_edge_size` 경로 |
 | `W-MOVING-AXIAL-FIELD` | 균일한 외부 자기장에 회전하는 몸의 축 방향 성분이 있는 `em.moving_conductor3d` 문서: 메시가 만든 손실이 몸의 나머지 손실의 5 %를 넘음; 풀이 뒤, `physics.<name>.motion.<entry>` 경로([움직이는 도체](em_moving_conductor3d.md#한계)) |
@@ -274,7 +278,7 @@ geometry (length_unit mm): 40 mm x 20 mm = 0.04 m x 0.02 m; depth per metre (nul
 | `W-THIN-FILM` | 막 모델이나 메시의 한계를 벗어난 `flow.thin_film2d` 결과. 메시지는 `film_warnings`의 코드로 시작함([얇은 막](thin_film2d.md)) |
 | `W-BOUNDARY-LAYER-RANGE` | `"wall_model": "boundary_layer"`인 `acoustics.thermoviscous2d` 문서에서 벽 사이나 벽의 곡률 반지름이 경계층 10개보다 작음; `physics.<name>.wall_model` 경로([열점성 음향](acoustics_thermoviscous2d.md#어떤-벽-모델을-쓸까)) |
 | `W-SECTOR-ODD-CELLS` | 섹터나 두 섹터 사이의 틈이 홀수 칸에 걸쳐 대칭인 기계에도 가짜 토크가 생기는 `em.rotating_machine2d`나 `em.rotating_machine_static2d` 문서. 그 층의 `sectors` 경로에서 섹터 이름과 두 배로 한 `angular_divisions`를 알림([칸의 대각선](em_rotating_machine2d.md#칸의-대각선)) |
-| `W-TRANSMISSION-END` | `transmission.to` 경계의 임피던스가 기체의 ρc와 1 % 넘게 달라 그 끝이 반사하고 투과 손실이 보통의 값이 아닌 `acoustics.thermoviscous2d` 문서, `physics.<name>.transmission.to` 경로; 또는 파워 투과 계수가 1보다 큰 문서, `physics.<name>.transmission` 경로([열점성 음향](acoustics_thermoviscous2d.md#결과)) |
+| `W-TRANSMISSION-END` | `transmission.to` 경계의 임피던스가 기체의 ρc와 1 % 넘게 달라 그 끝이 반사하고 투과 손실이 보통의 값이 아닌 `acoustics.thermoviscous2d` 문서, `physics.<name>.transmission.to` 경로; 또는 파워 투과 계수가 1보다 큰 문서, `physics.<name>.transmission` 경로; 또는 `from`이나 `to`의 소리가 평면파가 아니거나 아닐 수 있는 문서, `physics.<name>.transmission.from`이나 `.to` 경로([열점성 음향](acoustics_thermoviscous2d.md#결과)) |
 | `E-INFLOW-DIRECTION`, `E-INFLOW-SUBSONIC`, `E-EXTRAPOLATED-INFLOW` | 아음속 유입 방향이 어떤 모서리에서 영역 안을 향하지 않거나, 초음속 유입 상태가 아음속이거나(메시지가 그 전압과 전온도를 알림), 초기 상태가 수직 마하수 1 이상으로 초음속 유출에 들어오는 `flow.compressible2d` 문서; 첫 걸음 전에 조건의 경로에서 거부([압축성 유동](compressible_flow2d.md#유입유출-조건의-오용)) |
 | `W-INFLOW-SUBSONIC-EDGES`, `W-EXTRAPOLATED-INFLOW`, `W-OUTFLOW-PRESSURE-IGNORED`, `W-OUTFLOW-BACKFLOW`, `W-OUTFLOW-SHOCK-HELD`, `W-INFLOW-CLIPPED` | 유입·유출 조건을 잘못 쓴 `flow.compressible2d` 문서나 결과: 문서가 증명하는 곳은 검증에서 초기 상태로, 실행에서는 경계 태그별 엔진의 오용 계수로; 조건의 경로([압축성 유동](compressible_flow2d.md#유입유출-조건의-오용)) |
 | `W-LOW-MACH`, `W-SHORT-END-TIME`, `W-WEAK-SHOCK-LIMITER` | 가장 큰 유입 마하수가 0.2 미만이거나(또는 실행이 엔진의 저마하 경고로 끝남), 단일 연구가 영역을 한 번 지나는 시간보다 짧거나, 기본 제한자에 압력비 1.3 미만의 도약이 있는 `flow.compressible2d` 문서([압축성 유동](compressible_flow2d.md#유입유출-조건의-오용)) |
