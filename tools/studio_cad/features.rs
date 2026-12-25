@@ -1194,6 +1194,8 @@ impl Features {
         self.created.extend(sources.iter().flatten().cloned());
         self.kinds.insert(id, "import");
         let mut entry = json!({"file": file, "item": item, "occurrence": occurrence, "repaired": imported.repaired});
+        // v16 section 4.10: the volume check of the solid as imported, a warning only
+        entry["volume_check"] = step::volume_check(&imported.body);
         if let Some(s) = surfaces {
             entry["surfaces"] = s;
         }
