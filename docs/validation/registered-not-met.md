@@ -3631,13 +3631,6 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "The post hoc step check catches it."
   - **Impact:** 3D explicit dynamics (`mechanics.explicit_dynamics3d`): not established: "K12, the step taken as 0.9 dt_est without dividing the median interval"
 
-### [mechanics_finite_plasticity3d.md](../packages/simcase/mechanics_finite_plasticity3d.md)
-
-- **Item** ([The load-step warning](../packages/simcase/mechanics_finite_plasticity3d.md#the-load-step-warning)): G1; Criterion: more than 10 % off: told in ≥ 95 %; Measured: **registered, not met**: 54 of 58 (93 %)
-  - **Cause:** "The four paths that G1 missed had increments halved by the solver"
-  - **Next action:** "A rule for them would be made after the result, so it needs a sample of its own"
-  - **Impact:** Finite-strain J2 plasticity of a 3D component (`mechanics.finite_strain_plasticity3d`): not established: "more than 10 % off: told in ≥ 95 %"
-
 ### [mechanics_laminate.md](../packages/simcase/mechanics_laminate.md)
 
 - **Item** ([Validation](../packages/simcase/mechanics_laminate.md#validation)): D5; Check: the same case's Ex, Ey, Gxy, νxy; Criterion: one unit of the fourth printed digit; Measured: **registered, not met**: Ex 4.156 against 4.157 Msi, νxy 0.4985 against 0.4989

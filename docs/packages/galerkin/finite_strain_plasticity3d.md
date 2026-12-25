@@ -190,12 +190,12 @@ plates of a pressed block, the error is of first order in the load step, with ha
 
 `step_rotation_history` of the result is, for every load factor, the largest rotation within the step of a point whose plastic strain
 grows in it: |skew(ΔF F⁻¹)|/√2 with ΔF the change of F over the step and F its start, in simple shear half the shear of the step. Above
-`STEP_ROTATION`, 5 degrees, the solver issues one `LoadStepWarning`. The result does not change, and the warning says only that the path may be
+`STEP_ROTATION`, 5 degrees, or `HALVED_STEP_ROTATION`, 2 degrees, on a path with halved increments, the solver issues one `LoadStepWarning`. The result does not change, and the warning says only that the path may be
 wrong: many of those told are right. The size of the plastic strain in a step says less. A block pressed between smooth plates is
 exact with a plastic strain of 0.5 in one step, and a twisted one was 14 % off with 0.05.
 
-**The 5 degrees were chosen on random paths** (237 at the time: blocks and bars pressed, pulled, sheared, bent and twisted) and then judged, unchanged,
-[on new ones](../simcase/mechanics_finite_plasticity3d.md#the-load-step-warning). To check a path, solve it again with every
+**The 5 degrees were chosen on random paths** (237 at the time: blocks and bars pressed, pulled, sheared, bent and twisted), the 2 degrees after the first 600 that judged them,
+and both were then judged, unchanged, [on 600 new ones](../simcase/mechanics_finite_plasticity3d.md#the-load-step-warning). To check a path, solve it again with every
 step halved. The error falls in proportion to the step, so it is about twice the change. One case hides from that: when most of the yielding comes at
 one load, both paths take it in one step and agree. The rotation of that step then does not fall either.
 

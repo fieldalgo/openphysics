@@ -3692,13 +3692,6 @@
   - **다음 조치:** "사후 간격 검사가 잡습니다."
   - **영향:** 3D 양해법 동역학 (`mechanics.explicit_dynamics3d`): 확립되지 않음: "K12, 중앙값 간격을 나누지 않고 0.9 dt_est를 간격으로 씀"
 
-### [mechanics_finite_plasticity3d.md](../packages/simcase/mechanics_finite_plasticity3d.md)
-
-- **항목** ([하중 단계 경고](../packages/simcase/mechanics_finite_plasticity3d.md#하중-단계-경고)): G1; 기준: 10 % 넘게 틀림: 95 % 이상에 경고; 측정: **등록, 미충족**: 58개 중 54개(93 %)
-  - **원인:** "G1이 놓친 네 경로는 모두 풀이가 증분을 반으로 나눈 것"
-  - **다음 조치:** "이를 잡는 규칙은 결과를 본 뒤에 만드는 것이라 따로 새 표본이 필요하며, 아직 없습니다."
-  - **영향:** 3D 구성 요소의 대변형 J2 소성(`mechanics.finite_strain_plasticity3d`): 확립되지 않음: "10 % 넘게 틀림: 95 % 이상에 경고"
-
 ### [mechanics_laminate.md](../packages/simcase/mechanics_laminate.md)
 
 - **항목** ([검증](../packages/simcase/mechanics_laminate.md#검증)): D5; 검사: 같은 사례의 Ex, Ey, Gxy, νxy; 기준: 인쇄된 넷째 자리의 한 단위; 측정: **등록했으나 미충족**: Ex 4.156(인쇄 4.157 Msi), νxy 0.4985(인쇄 0.4989)
