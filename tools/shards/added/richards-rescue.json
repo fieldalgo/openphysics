@@ -1,0 +1,17 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/galerkin/test_richards_rescue.py": 3.3
+  }
+ },
+ "slow_tests": {
+  "tests": {
+   "tests/galerkin/test_richards_rescue.py::test_rs1_rs2_rs3_on_the_seeded_transients": 2764.8,
+   "tests/galerkin/test_richards_rescue.py::test_rs4_the_3d_transients": 329.5
+  },
+  "other_tests_seconds": {
+   "tests/galerkin/test_richards_rescue.py": 0.0
+  },
+  "listed_below_the_limit": {}
+ }
+}

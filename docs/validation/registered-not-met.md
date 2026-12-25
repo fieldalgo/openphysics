@@ -2279,6 +2279,14 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "carries the rounding of two doubles, about eps over the excess"
   - **Next action:** not documented
   - **Impact:** 2D variably saturated flow (Richards equation): not established: "2.2e-11, 1.5e-9, 8.2e-8 and 3.9e-6"
+- **Item** ([After a rescue, the map first](../packages/galerkin/richards.md#after-a-rescue-the-map-first)): Gate: RS2; Check: the same runs; Bound: none the code before completes is refused; where both complete after a rescue and differ by more than 1 mm, the new heads no farther from a run at 1/16 of the steps than twice the old ones plus 1 mm; Measured: none lost (102 → 104 complete); 9 of 11 such runs within the bound, run 35's fine run refused, run 92 at 0.272 m against 0.022 m; Verdict: **registered, not met** (the added clause)
+  - **Cause:** "the new code solves them whole, as the study's steps ask, and carries their backward-Euler error"
+  - **Next action:** not documented
+  - **Impact:** 2D variably saturated flow (Richards equation): not established: "run 92 at 0.272 m against 0.022 m"
+- **Item** ([After a rescue, the map first](../packages/galerkin/richards.md#after-a-rescue-the-map-first)): Gate: RS3; Check: the runs refused by the base and by the new code; Bound: the largest ratio of iterations to the refusal, new over base, ≤ 5; Measured: 5.48 over 18 runs (the reviewer's case 30: 3.45); Verdict: **registered, not met**
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** 2D variably saturated flow (Richards equation): not established: "5.48 over 18 runs"
 - **Item** ([The atmospheric boundary and the water level](../packages/galerkin/richards.md#the-atmospheric-boundary-and-the-water-level)): Gate: AE1 (c), registered rung; Check: the order 40 → 80; Bound: ≥ 1.9; Measured: 1.896 (errors 6.339e-4 and 1.703e-4 m); Verdict: **registered, not met**
   - **Cause:** "The order approaches 2 slowly from below (1.795, 1.896, 1.904)"
   - **Next action:** "Amendment 1 kept the threshold 1.9 and moved the gate to the rung 80 → 160 (1.904)"
@@ -2295,7 +2303,7 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "the rain lifts the surface above −150 m in its first iterate"
   - **Next action:** "the post-hoc AE5b fails with it (a node limited under rain)"
   - **Impact:** 2D variably saturated flow (Richards equation): not established: "AE5 passes with the fault"
-- **Item** ([Limits](../packages/galerkin/richards.md#limits)): - 2D planar, isotropic scalar `K`, no hysteresis and no air entry. For `n < 2`, `dK/dh` is unbounded as `h → 0−` (Ippisch et al. 2006). For the clay with `n = 1.09`, Newton was refused at some resolutions (amendment 3: registered, not met); an air-entry form of the law is the proposed remedy and is not offered. Since the near-saturation step those runs complete; the steady loam column at 0.9 `K_s` stays refused (G2).
+- **Item** ([Limits](../packages/galerkin/richards.md#limits)): - 2D planar, isotropic scalar `K`, no hysteresis and no air entry. For `n < 2`, `dK/dh` is unbounded as `h → 0−` (Ippisch et al. 2006). For the clay with `n = 1.09`, Newton was refused at some resolutions (amendment 3: registered, not met); an air-entry form of the law is the proposed remedy and is not offered. Since the near-saturation step those runs complete; the steady loam column at 0.9 `K_s` stays refused (G2). A review's independent check found 15 of 59 steady rain or flux columns refused from the default start although Darcy's law up the column has a solution (silt loam under rain at 1.08 `K_s`; clay over sandy loam at 3.3 `K_s` of the clay); they were refused before the near-saturation step too. Give `initial_pressure_head` or run `solve_richards`.
   - **Cause:** "For `n < 2`, `dK/dh` is unbounded as `h → 0−`"
   - **Next action:** "an air-entry form of the law is the proposed remedy and is not offered"
   - **Impact:** 2D variably saturated flow (Richards equation): not established: "Newton was refused at some resolutions"

@@ -109,7 +109,8 @@ names Newton; a steep van Genuchten soil names `air_entry_head`; a closed body s
   step, by its rule on the tetrahedra. In a van Genuchten-Mualem soil with `n < 2` and no air entry, a steady solve
   takes it first and then the step in `h`, from each start. A time step takes it only where it has failed in `h` at
   the last halving, so a run that completed before is unchanged bit for bit. A run that would be refused halves its
-  failing step to the last depth first, and `iterations` counts the attempt that converged.
+  failing step to the last depth first, and `iterations` counts the attempt that converged. After a rescue, later
+  step attempts take the map first, as 2D ([after a rescue](richards.md#after-a-rescue-the-map-first); gate RS4).
 - **Monotonicity.** On `box_mesh` (Kuhn) meshes the stiffness is a 7-point M-matrix for any spacings. With lumped
   storage the 2D argument holds for the interior and storage terms; the free-drainage face term puts a neighbour's
   `K` into a row with a positive derivative and is outside the argument (gate MON2).

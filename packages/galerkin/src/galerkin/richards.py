@@ -82,6 +82,9 @@ DRAINAGE_GUESS_CAP = 0.99
 #: the law. A steady solve tries it first from each start, then Newton in h; a time step only where it failed without
 #: it at the last halving
 NEAR_SATURATION_SCALE = 0.01
+#: once a step of a run has been solved by the near-saturation map's retry, later step attempts of the run take the map
+#: first and then the step in h (registered after BGb's slow refusal: the attempts in h failed at every depth)
+_MAP_FIRST_AFTER_RESCUE = True
 
 
 class VanGenuchtenMualem:
@@ -1815,21 +1818,31 @@ def _solve_richards(mesh, *, soil, gravity_direction, time, initial_pressure_hea
     if recorder is not None:
         recorder.problem = problem
 
+    rescued = [False]                # a step of this run was solved by the mapped retry
+
     def advance(h, t0, t1, st, depth):
         dt = t1 - t0
         W_old = problem.local(h, need_derivatives=False)[0]
         start = problem.node_state(h, t1, st)
         try:
             heads = problem.head_rows.values(t1)                 # heads at the end of the step (backward Euler)
-            try:
-                out = stepper.solve(h, W_old, dt, (t0, t1), start, heads)
-            except _Failure as first:
-                if depth < halvings or not (stepper.newton and problem.kink is not None):
-                    raise
-                try:                     # at the last halving, once more with the near-saturation map before refusing
+            if rescued[0]:
+                # after a rescue the map first, then the step in h (registered: a run never rescued is unchanged)
+                try:
                     out = stepper.solve(h, W_old, dt, (t0, t1), start, heads, mapped=True)
                 except _Failure:
-                    raise first from None
+                    out = stepper.solve(h, W_old, dt, (t0, t1), start, heads)
+            else:
+                try:
+                    out = stepper.solve(h, W_old, dt, (t0, t1), start, heads)
+                except _Failure as first:
+                    if depth < halvings or not (stepper.newton and problem.kink is not None):
+                        raise
+                    try:                 # at the last halving, once more with the near-saturation map before refusing
+                        out = stepper.solve(h, W_old, dt, (t0, t1), start, heads, mapped=True)
+                    except _Failure:
+                        raise first from None
+                    rescued[0] = _MAP_FIRST_AFTER_RESCUE
         except _Failure as why:
             if depth >= halvings:
                 hint = ('; nonlinear_solver="newton" may converge where modified Picard does not (the solver is not '

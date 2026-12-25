@@ -270,7 +270,10 @@ Every other refusal is a plain `ValueError`.
   it has failed in `h` at the last halving, once before the refusal, so a run that completed before is unchanged bit
   for bit (post hoc, see [the near-saturation step](#the-near-saturation-step)). A run that would be refused now
   halves its failing step to the last depth before the refusal or the retry, so it can take far longer to end: in a
-  review's 120 transient cases one refusal went from 6 s to 113 s, still refused, at a later time.
+  review's 120 transient cases one refusal went from 6 s to 113 s, still refused, at a later time. Once a step of a
+  run has been solved by that retry, every later step attempt of the run takes the map first and then the step in
+  `h` (registered, see [after a rescue](#after-a-rescue-the-map-first)). A steady solve tries each start twice, with
+  the map and in `h`, so a steady refusal takes about twice as long as before.
 - **Modified Picard.** `K` lagged at the iterate, the storage linearized with `C = dW/dh`, the full mixed residual.
   The free-drainage term carries its derivative in both solvers.
 - **Stopping rule** (amendment 2). Both must hold: the largest head update is at most `head_tolerance`, and
@@ -520,6 +523,29 @@ M1 7.6e-14, 335 substeps) and WF3's 20–160 cells at 480 steps. The G2 columns 
 The steady loam column of G2 stays refused: its head updates grow to 7.9e3 m, with or without the map, and that is
 not the stall the map removes.
 
+### After a rescue, the map first
+
+Registered before the code, with one addition from review. The retry of the near-saturation step came only after a
+step had failed in `h` at every halving depth, and a rescued run failed so again at every later step: 10700 of the
+12150 iterations of the reviewer's slow refusal were such attempts. With the rule, that refusal ends in 1/5 of the
+iterations, at about the same time (2268.75 s against 2287.5 s). The reviewer's case 77 completes in 12 substeps
+instead of 70. The gates compare the base (no map), the code before the rule and the code with it, in
+`tests/galerkin/test_richards_rescue.py`.
+
+| Gate | Check | Bound | Measured | Verdict |
+|---|---|---|---|---|
+| RS1 | 120 seeded 2D transients (two soils of clay, silt and sand side by side, rain or a flux of 0.3–4 `K_s`, a bottom head, 6 steps, 5 halvings) and the reviewer's two cases | every run the base completes identical bit for bit | 89 of 122, all identical | met |
+| RS2 | the same runs | none the code before completes is refused; where both complete after a rescue and differ by more than 1 mm, the new heads no farther from a run at 1/16 of the steps than twice the old ones plus 1 mm | none lost (102 → 104 complete); 9 of 11 such runs within the bound, run 35's fine run refused, run 92 at 0.272 m against 0.022 m | **registered, not met** (the added clause) |
+| RS3 | the runs refused by the base and by the new code | the largest ratio of iterations to the refusal, new over base, ≤ 5 | 5.48 over 18 runs (the reviewer's case 30: 3.45) | **registered, not met** |
+| RS4 | the 60 transients of the 3D gate N4 | RS1 and RS2's first clause | 53 complete under all three codes, identical | met |
+| RSI | the rule from the start of every run | RS1 fails | 19 of the 25 base-completing runs among the first 30 change | met |
+
+Run 92 is sand beside clay under a flux of 3.7 `K_s` of the clay over a day. The code before failed in `h` and halved
+its steps 2 to 4 into 32, 30 and 14 substeps; the new code solves them whole, as the study's steps ask, and carries
+their backward-Euler error. The other runs in the clause show the same pattern on a smaller scale. A run rescued by
+the map may therefore take larger steps than the code before took by accident, and its time error is that of the
+steps given. Next action: not registered.
+
 ### Fault injections
 
 Each fault was applied in a scratch copy of the engine and the gate it targets was run. These results are from the
@@ -635,7 +661,10 @@ base, `elevation`.
 - 2D planar, isotropic scalar `K`, no hysteresis and no air entry. For `n < 2`, `dK/dh` is unbounded as `h → 0−`
   (Ippisch et al. 2006). For the clay with `n = 1.09`, Newton was refused at some resolutions (amendment 3:
   registered, not met); an air-entry form of the law is the proposed remedy and is not offered. Since the
-  near-saturation step those runs complete; the steady loam column at 0.9 `K_s` stays refused (G2).
+  near-saturation step those runs complete; the steady loam column at 0.9 `K_s` stays refused (G2). A review's
+  independent check found 15 of 59 steady rain or flux columns refused from the default start although Darcy's law up
+  the column has a solution (silt loam under rain at 1.08 `K_s`; clay over sandy loam at 3.3 `K_s` of the clay); they
+  were refused before the near-saturation step too. Give `initial_pressure_head` or run `solve_richards`.
 - Elastic storage only where `h > 0`.
 - Arithmetic-mean element `K`: dry fronts on coarse grids run fast.
 - Monotonicity holds on non-obtuse meshes in the tested regime; where `alpha h_e` is large the gravity term can
