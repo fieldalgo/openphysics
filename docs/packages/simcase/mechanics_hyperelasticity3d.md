@@ -129,8 +129,8 @@ bending thickness and ν above 0.45 it was up to 14 % too stiff.
 in it: a column pressed past its buckling load comes out straight. Displacements, stresses and reactions of the shape it takes instead can be
 very different. The arrays are the engine's as before. Add a small load to the side it would bend to, or solve a smaller load
 ([how it is judged, and what it does not see](../galerkin/hyperelasticity3d.md#is-the-equilibrium-stable)). The summary's
-`equilibrium_stability` is `stable`, `unstable`, or `not checked` when the memory or the accuracy of the factor did not suffice; the log then
-says so.
+`equilibrium_stability` is `stable`, `unstable`, or `not checked`; `equilibrium_stability_unknown` and the log then
+say why: the memory or the accuracy of the factor did not suffice, or the state is within rounding of a critical load.
 
 ## Results
 
