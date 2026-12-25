@@ -157,6 +157,31 @@ def test_c_the_direct_cost_warning(monkeypatch):
     assert (seconds, gib) == (988.0, 4.70)
 
 
+def test_c_the_cost_follows_the_cross_section():
+    """The meshes of the extrude route: 1 for a cube, less for a rod, and less for a U than for the box around it."""
+    from simcase import thermal3d
+
+    def shape(x, y, z, *voids):
+        data = stokes()
+        component = next(iter(data["geometry"]["components"].values()))
+        component["domain"] = {"xmin": 0, "xmax": x, "ymin": 0, "ymax": y, "zmin": 0, "zmax": z}
+        component["features"][0]["layers"][0]["thickness"] = z
+        data["mesh"] = {"element_size": "0.2 mm"}
+        mesh = thermal3d.build(Document.from_dict(data))[0]
+        if voids:
+            from galerkin.mesh3d import Mesh3D
+            tets, (x0, x1, top) = np.asarray(mesh.tets), voids
+            middle = 1e3 * np.asarray(mesh.nodes)[tets].mean(axis=1)            # mm
+            kept = tets[~((middle[:, 0] > x0) & (middle[:, 0] < x1) & (middle[:, 2] < top))]
+            used, new = np.unique(kept, return_inverse=True)
+            mesh = Mesh3D(np.asarray(mesh.nodes)[used], new.reshape(-1, 4), {})
+        return flow3d.slenderness(mesh)
+    cube, rod, box, folded = shape(1, 1, 1), shape(1, 1, 8), shape(3, 1, 5), shape(3, 1, 5, 1, 2, 4)
+    assert cube > 0.8 and rod < 0.5 * cube and folded < 0.8 * box
+    whole, part = (flow3d.direct_cost(flow3d.STOKES, 90_000, shape=s) for s in (1.0, 0.5))
+    assert part[0] == pytest.approx(whole[0] / 4) and part[1] < whole[1]
+
+
 def test_r_a_minres_that_does_not_converge_is_e_domain(monkeypatch):
     """The engine's own refusal (a true residual above 10 relative_tolerance), with the solve's residual replaced."""
     from galerkin import _stokes3d_iterative as iterative
@@ -235,10 +260,10 @@ def cost_warnings(data, monkeypatch):
 
 def test_c_the_cost_warning_gives_no_iterative_advice_on_stretched_cells(monkeypatch):
     """R7 10.2: on a thin layer (cells stretched beyond 4:1) the direct cost warning does not recommend the iterative
-    solver; it always says its estimate is for a compact body."""
+    solver; it always says what its estimate is from."""
     data = stretched(stokes, 0.025, 0.25)
     data["physics"]["flow"].pop("solver")
     (thin,) = cost_warnings(data, monkeypatch)
-    assert '"solver": "minres-amg"' not in thin and "not validated" in thin and "compact body" in thin
+    assert '"solver": "minres-amg"' not in thin and "not validated" in thin and "cross-section of this body" in thin
     (plain,) = cost_warnings(stokes(), monkeypatch)
-    assert '"solver": "minres-amg"' in plain and "compact body" in plain
+    assert '"solver": "minres-amg"' in plain and "cross-section of this body" in plain
