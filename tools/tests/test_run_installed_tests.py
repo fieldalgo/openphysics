@@ -134,9 +134,14 @@ def test_two_processes_per_part_still_cover_every_file_once():
     every = [p.relative_to(ROOT).as_posix() for p in installed.collected_files(tests)]
     parts = [installed.shard_files(tests, f"{k}/84", 2) for k in range(1, 85)]
     assert units_of(parts) == sorted(every)
-    # no unit bounds the parts: by the table they end within a minute of each other
-    ends = [parts[n][1] + max(parts[n + 1][1], parts[n + 2][1]) for n in range(0, 84, 3)]
-    assert max(ends) - min(ends) < 60
+    # by the table the runners end within a minute of each other, but for one whose longer share is a single unit
+    # (one test of the viscoelastic contraction takes longer than an even share): nothing can be moved off that one
+    level, single_unit = [], []
+    for n in range(0, 84, 3):
+        longer = max(parts[n + 1], parts[n + 2], key=lambda part: part[1])
+        (single_unit if len(longer[0]) == 1 and not longer[3] else level).append(parts[n][1] + longer[1])
+    assert len(level) >= 14 and max(level) - min(level) < 60
+    assert all(end >= min(level) for end in single_unit)
     parts = [part[0] for part in parts]
     alone, single = installed.load_shards().load_memory_files()
     assert set(sum(parts[::3], [])) == alone & set(every) and not single & set(sum(parts[2::3], []))
