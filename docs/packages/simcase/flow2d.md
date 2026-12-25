@@ -265,7 +265,7 @@ straight channel is up to a depth of about 7 widths. It gives the factor, 19 her
 
 - **Closed below and above**: solve it in 3D. In [`flow_duct_stokes3d.json`](../../../examples/simcase/flow_duct_stokes3d.json) set
   `length_unit` to `um`, the section to 200 × 50, a length and layer `thickness` of 400, the inlet speed to 16.667 mm/s (flow rate / area)
-  and `element_size` to 16 µm. The pressure falls by 95 Pa per millimetre between 0.14 and 0.35 mm, or 1,900 Pa over 20 mm. Read the slope there, not the largest pressure, which holds the corner of the inlet.
+  and `element_size` to 16 µm. The pressure falls by 95 Pa per millimetre between 0.14 and 0.35 mm, or 1,900 Pa over 20 mm. Read the slope there: the largest pressure and the `pressure_loss` of the run hold the entrance.
 - **Much wider than deep**: draw the side view, so that the 2D width is the gap. For this channel that gives 1,600 Pa, 16 % low.
 - **Open below and above**, or a slice of something long: write `"depth": null`.
 
