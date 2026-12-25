@@ -113,3 +113,17 @@ def test_the_structure_solve_takes_the_answer(monkeypatch):
         solve_linear_elastic3d(plate, held, 2e11, 0.3, **k, temperature=np.full(len(plate.nodes), 300.0),
                                stress_free_temperature=300.0, linear_expansion_coefficient=1e-5,
                                first_pause=(300, lambda norms, target: True))
+
+
+def test_the_count_is_a_public_estimate():
+    """simcase.factor_counts_estimate, which the count's child calls: its entries are factor_entries_estimate_p2's, and
+    plate:3 of the calibration has its counted 3,558 multiplications per entry."""
+    from simcase import factor_counts_estimate, factor_entries_estimate_p2
+    plate, held = _box(0.2, 60, 3)
+    nodes = cad_fill.held_nodes(held)
+    counts = factor_counts_estimate(len(plate.nodes), plate.tets, nodes)
+    assert set(counts) == {"entries", "multiplications", "matrix_entries"}
+    assert counts["entries"] == factor_entries_estimate_p2(len(plate.nodes), plate.tets, nodes)
+    assert counts["multiplications"] / counts["matrix_entries"] == pytest.approx(3558.2, rel=1e-3)
+    assert factor_counts_estimate(len(plate.nodes), plate.tets, range(len(plate.nodes))) == dict(
+        entries=0, multiplications=0.0, matrix_entries=0)
