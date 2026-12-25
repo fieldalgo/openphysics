@@ -13,10 +13,11 @@
   "files": {
    "tests/simcase/test_units_closure.py": {
     "split": true,
-    "why": "each example is run by its own test in a process of its own; the module fixture only holds the interpreter they are forked from",
+    "why": "each example is run by its own test in a process of its own; the module fixture only holds the interpreter they are forked from, and the cache only the patterns of the slot table, compiled",
     "rest": 3,
     "shares": [
-     "fixture commands"
+     "fixture commands",
+     "cache test_slots.py:_pattern_by_pattern"
     ]
    }
   }
