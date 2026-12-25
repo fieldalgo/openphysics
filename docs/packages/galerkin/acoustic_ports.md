@@ -62,7 +62,9 @@ comes first; pairs that change alike, such as cos 2θ and sin 2θ, are turned so
 ## Limits
 
 - **Near a cut-on** the result changes fast and a mode may be counted on the wrong side. `PortCutOnWarning` comes within 0.2 % of it, or within the estimated error of the port's mesh; within 10⁻⁶ the solve is refused.
-- **Cells.** The error of the cells grows with the frequency (`AcousticCellsWarning` from an estimated 10 %). Below the warning it can still be some per cent: with cells of 12 mm the chambers below were 3 to 6 % off between 3700 and 4600 Hz.
+- **Cells.** `AcousticCellsWarning` comes here from an estimated error of 3 %, since the scattering matrix holds the phase. Where it is silent the complex S can still be some per cent off, most of it in phase: 6 % at 2700 Hz with cells of 15 mm in the held-out chamber, 0.4 % in size.
+  The estimate knows the speed of the waves, **not the sharp edges of a step**, where the error falls slowly with the cells: 2.6, 1.8, 1.3 % at 1500 Hz with 15, 12, 9 mm for an estimate below 0.1 %. Only a finer mesh, at the edges first, tells.
+- The duct behind a port has the port's own section for ever. A change of section there is outside the model.
 - **Round ports** of straight-sided triangles have slightly wrong cut-ons: 0.15 % with 40 sides for the second pair.
 - A port may not touch an absorber, a narrow region, a plate or cloth, or a wall with an impedance, and has one gas without loss before it. Lined ducts need a short unlined piece at the port.
 - The ports are dense blocks: 5,000 nodes on all of them together at most. Two ports of 2,000 nodes took 28 s and 1.9 GB for each frequency on one core.
@@ -98,7 +100,7 @@ The criteria were fixed before the code. The reference is a mode-matching code o
 | P5 chamber full of foam, and lined with 30 mm of it | 1e-2 | 2.4e-3 |
 | P6, P7 power balance and S = Sᵀ, with foam and cloth too | 1e-8 | 1e-14 |
 
-- **Registered, not met: the cases above the pipes' cut-on**, on the cells fixed beforehand (2 to 12 mm). Finer cells bring them down: 5.9 to 1.6 % with 8 mm in the square chamber, 28 to 8 to 3 % with 12, 8 and 6 mm in the round one, for which the solver warned at 12 and 8 mm. The code reviewer's own mode matching agrees with the reference in the held-out chamber.
+- **Registered, not met: the cases above the pipes' cut-on**, on the cells fixed beforehand (2 to 12 mm). Finer cells bring them down: 5.9 to 1.6 % with 8 mm in the square chamber, 28 to 8 to 3 % with 12, 8 and 6 mm in the round one. With 12 mm the solver warns in all three chambers. The code reviewer's own mode matching agrees with the reference in the held-out chamber.
 - Registered, not met: the second round pair and P1c, from the straight rim and from meshes with three cells across.
 - Karal's linear approximation for P2d, 8/(3π)·(1 − 1.25 a/b), gives 0.451: it holds for narrow pipes.
 - With only the travelling modes kept in the port, as is common, the case P2 would be 2.9 % off at 5 mm.

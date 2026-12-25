@@ -16,7 +16,7 @@ import duct_meshes as D  # noqa: E402
 
 from galerkin import acoustic_ports  # noqa: E402
 from galerkin.acoustic_ports import PortCutOnWarning, solve_acoustic_ports_3d  # noqa: E402
-from galerkin.acoustics3d import DrivenSystem, NarrowDuct  # noqa: E402
+from galerkin.acoustics3d import AcousticCellsWarning, DrivenSystem, NarrowDuct  # noqa: E402
 from galerkin.mesh3d import Mesh3D  # noqa: E402
 from galerkin.porous_acoustics import DelanyBazleyMiki, JohnsonChampouxAllard, MovingFrame  # noqa: E402
 from galerkin.quadratic_mesh3d import QuadraticMesh3D  # noqa: E402
@@ -231,6 +231,13 @@ def test_the_documented_example_runs(capsys):
         exec(code, {})
     printed = [float(v) for v in re.findall(r"([\d.]+) dB$", capsys.readouterr().out, re.M)]
     assert printed == pytest.approx([-20 * np.log10(abs(ba)) for _, ba, _ in QUARTER.values()], abs=0.1)
+
+
+def test_cells_that_spoil_the_phase_are_reported():
+    """An estimate of 0.03 is enough for the warning here, for 0.1 elsewhere: the scattering matrix holds the phase."""
+    with pytest.warns(AcousticCellsWarning) as caught:
+        r = solve(D.duct(0.30, 0.11, 0.07, (4, 3, 2)), 1500.0)
+    assert 0.03 < r.wave_speed_error[0] < 0.1 and "leave about 1.5 %" in str(caught[0].message)
 
 
 def test_what_is_refused(monkeypatch):
