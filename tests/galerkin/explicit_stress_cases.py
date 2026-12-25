@@ -218,7 +218,10 @@ def cylinder_errors(nr, nt):
     nrr, ntt = polar(nodal, tn)
     lrr, ltt = lame(rn)
     rms = lambda d: float(np.sqrt(np.mean(d*d)))/p
+    # the review's band: centroids within 1.5 a +- 0.25 a (the registered 0.1 a is empty on the coarsest mesh)
+    band = np.abs(radius - 1.5*CYLINDER["a"]) <= 0.25*CYLINDER["a"]
     return dict(rr=rms(srr - err), tt=rms(stt - ett), nodal_rr=rms(nrr - lrr), nodal_tt=rms(ntt - ltt),
+                band=int(band.sum()), band_rr=rms((srr - err)[band]), band_tt=rms((stt - ett)[band]),
                 rest=float(r.kinetic_energy[-1]/r.strain_energy[-1]), steps=r.step_count)
 
 

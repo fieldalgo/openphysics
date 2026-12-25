@@ -159,7 +159,8 @@ def test_a_stress_point_outside_the_mesh_is_refused():
 def test_st3_the_thick_cylinder_converges_toward_lame():
     # the 5 % gate on the finest mesh is registered, not met (the page): asserted here is the decrease
     errors = [sc.cylinder_errors(nr, 12*nr) for nr in (2, 4, 8)]
-    for key in ("rr", "tt", "nodal_rr", "nodal_tt"):
+    assert all(e["band"] > 0 for e in errors)
+    for key in ("rr", "tt", "nodal_rr", "nodal_tt", "band_rr", "band_tt"):
         assert errors[0][key] > errors[1][key] > errors[2][key], key
     assert all(e["rest"] < 1e-6 for e in errors)
 
