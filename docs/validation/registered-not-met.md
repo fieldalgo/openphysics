@@ -2384,6 +2384,14 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "a body that exchanges no water has no balance ratio"
   - **Next action:** "judge the balance only where the rates are above the rounding of `K_s` × area"
   - **Impact:** 3D variably saturated flow (Richards equation): not established: "the ratio is that rounding over itself"
+- **Item** ([The near-saturation step](../packages/galerkin/richards3d.md#the-near-saturation-step)): Gate: N2; Check: those three under 200 flux changes of 6e-16 k m/s; Bound: every run solves; largest iteration count ≤ smallest + 5; heads within 1e-12 m; Measured: all solve in 17, 20 and 22 iterations each; head spread 1.4e-19, 2.0e-10 and 8.6e-10 m; Verdict: **registered, not met** (the head clause)
+  - **Cause:** "the exact head moves with the flux"
+  - **Next action:** "not registered; N2's iteration clause carries the rounding question"
+  - **Impact:** 3D variably saturated flow (Richards equation): not established: "heads within 1e-12 m"
+- **Item** ([The near-saturation step](../packages/galerkin/richards3d.md#the-near-saturation-step)): N2's head clause compared heads at fluxes up to 1.2e-13 m/s apart, and the exact head moves with the flux: `h*` itself moves by 1.99287e-10 and 8.55231e-10 m over the clay loam and silt loam changes, the solved spreads by 1.99286e-10 and 8.55232e-10 m. The clause is registered, not met. Post hoc, every head is within 3.8e-15 m of its own `h*`, and the test asserts that within N1's 1e-10 m. Next action: not registered; N2's iteration clause carries the rounding question.
+  - **Cause:** "the exact head moves with the flux"
+  - **Next action:** "not registered; N2's iteration clause carries the rounding question"
+  - **Impact:** 3D variably saturated flow (Richards equation): not established: "The clause is registered, not met"
 
 ### [richards_solute.md](../packages/galerkin/richards_solute.md)
 

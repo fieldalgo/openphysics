@@ -364,8 +364,8 @@ class _Problem:
         self.N, self.M = N, T
         self.soils, self.soil_index = _soils(mesh, soil)
         self.groups = [np.nonzero(self.soil_index == k)[0] for k in range(len(self.soils))]
-        # the 2D engine's near-saturation map of Newton's step is not taken here (the shared iteration reads it)
-        self.kink = None
+        # the 2D engine's near-saturation map of Newton's step, by its rule on the tetrahedra (registered before the code)
+        self.kink = _r2.near_saturation_map(self.soils, self.groups, self.tets, N)
         self.g = gravity
         self.grad, self.vol = _tet_gradients(self.nodes, self.tets)                  # (T, 4, 3), (T,)
         self.stiff = self.vol[:, None, None] * np.einsum("tid,tjd->tij", self.grad, self.grad)
@@ -780,7 +780,15 @@ def solve_richards_3d(mesh, *, soil, gravity_direction, time, initial_pressure_h
         start = problem.node_state(h, t1, st)
         try:
             heads = problem.head_rows.values(t1)
-            out = stepper.solve(h, W_old, dt, (t0, t1), start, heads)
+            try:
+                out = stepper.solve(h, W_old, dt, (t0, t1), start, heads)
+            except _r2.Failure as first:
+                if depth < halvings or not (stepper.newton and problem.kink is not None):
+                    raise
+                try:                     # at the last halving, once more with the near-saturation map before refusing
+                    out = stepper.solve(h, W_old, dt, (t0, t1), start, heads, mapped=True)
+                except _r2.Failure:
+                    raise first from None
         except _r2.Failure as why:
             if depth >= halvings:
                 hint = ('; nonlinear_solver="newton" may converge where modified Picard does not (the solver is not '
@@ -918,7 +926,7 @@ def solve_steady_richards_3d(mesh, *, soil, gravity_direction, prescribed_pressu
     stepper = _r2.Stepper(problem, True, head_tol, res_tol, limit, passes)
     fluxes = problem.fluxes
 
-    def attempt(guess):
+    def attempt(guess, mapped):
         """The continuation from ``guess``: (h, R, st, given, drain_rates, iterations, passes); the failure carries
         its continuation step as ``step``."""
         h = guess.copy()
@@ -930,7 +938,7 @@ def solve_steady_richards_3d(mesh, *, soil, gravity_direction, prescribed_pressu
                 s = k / steps
                 problem.fluxes = {tag: (_r2.scaled(v[0], s),) + v[1:] for tag, v in fluxes.items()}
                 heads = {row: guess[row] + s * (value - guess[row]) for row, value in data.items()}
-                h, R, _, st, its, npass, given, drain_rates = stepper.solve(h, None, None, None, st, heads)
+                h, R, _, st, its, npass, given, drain_rates = stepper.solve(h, None, None, None, st, heads, mapped)
                 total_its += its
                 total_passes += npass
         except _r2.Failure as why:
@@ -945,13 +953,20 @@ def solve_steady_richards_3d(mesh, *, soil, gravity_direction, prescribed_pressu
     starts = [guess]
     if drainage_guess is not None:
         starts.append(np.full(problem.N, float(np.mean(values)) if values else 0.0))
-    failures = []
+    # from each start first with the near-saturation map, then without it, as in 2D; a refusal reports the attempts
+    # without it
+    failures, done = [], None
     for start in starts:
-        try:
-            h, R, st, given, drain_rates, total_its, total_passes = attempt(start)
+        for mapped in (True, False) if problem.kink is not None else (False,):
+            try:
+                done = attempt(start, mapped)
+                break
+            except _r2.Failure as why:
+                if not mapped:
+                    failures.append(why)
+        if done is not None:
+            h, R, st, given, drain_rates, total_its, total_passes = done
             break
-        except _r2.Failure as why:
-            failures.append(why)
     else:
         why = failures[0]
         air = _r2.air_entry_hint(problem, getattr(why, "h", None), getattr(why, "update", None))
