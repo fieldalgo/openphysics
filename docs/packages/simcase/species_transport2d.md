@@ -184,7 +184,8 @@ time steps do not remove it. A step longer than about h²/(6 D) can hide the dip
 not advised. t counts from the start of the run, also for a source or a flow that is switched on. Otherwise it is a
 change the mesh does not resolve. With a rate that is nonlinear in a concentration it also says that the reaction
 may have a second, negative solution. A species in no reaction that rises above the largest value given for it is
-told too. The shipped Stokes channel (`species_channel_stokes_reactor`) run in time from empty at 1 mm falls to
+told too, unless `W-CONCENTRATION-OVERSHOOT` tells that rise: then this text says only the negative part (one
+finding, one warning). The shipped Stokes channel (`species_channel_stokes_reactor`) run in time from empty at 1 mm falls to
 −0.308 mol/m³ at 1 s on its wall, near the inlet, at a cell Peclet number of 17; relative tolerance 1e-6 instead of
 1e-3 gives −0.3077, while the mesh gives −0.165 at 0.5 mm, −0.086 at 0.25 mm and −0.025 at 0.125 mm, about in
 proportion to the cell size: refine the mesh, not the steps. Refining is costly here: the run to 4 s took 162 steps

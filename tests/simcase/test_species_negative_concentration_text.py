@@ -108,3 +108,18 @@ def test_change_2_prime_the_limit_of_two_cells(cells, layer):
     text = str(next(w.message for w in caught if issubclass(w.category, NegativeConcentrationWarning)))
     assert ("a change thinner than the mesh" in text) == layer
     assert ("refine the mesh where it changes fast" in text) == (not layer)
+
+
+def test_one_finding_one_warning_where_the_overshoot_warning_comes():
+    """Where W-CONCENTRATION-OVERSHOOT tells a species's rise above its given values, W-NEGATIVE-CONCENTRATION says only
+    the negative part: the channel in time without its reaction or stabilization (A and B rise to about 1.31 and fall
+    to about -0.25 mol/m^3)."""
+    tree = channel_in_time()
+    tree["physics"]["reactor"].update(reactions=[], stabilization="none")
+    result = simcase.run(Document.from_dict(copy.deepcopy(tree)), verbose=False)
+    for name in "AB":
+        codes = [d.code for d in result.doc.diagnostics if d.path.endswith(f".species.{name}")]
+        assert "W-CONCENTRATION-OVERSHOOT" in codes and "W-NEGATIVE-CONCENTRATION" in codes
+    message = next(d.message for d in result.doc.diagnostics if d.code == "W-NEGATIVE-CONCENTRATION")
+    assert "'A' to -" in message and "'B' to -" in message
+    assert "rises to" not in message and "above the largest value given" not in message
