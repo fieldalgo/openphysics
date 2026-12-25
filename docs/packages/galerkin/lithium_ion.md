@@ -252,8 +252,8 @@ relative, c_e ≤ 1, c_ss ≤ 2, c_s(r) ≤ 2 mol/m³, φ_e − φ_e(0) ≤ 5e-5
 | Case | V (V) | t_end | c_e | φ_e − φ_e(0) (V) | c_ss n, p | c_s(r) |
 |---|---|---|---|---|---|---|
 | 0.5C | 1.31e-5 | 9.9e-7 | 0.096 | 8.0e-6 | 0.064, 0.055 | 1.01 |
-| 1C | 2.56e-5 | 9.1e-7 | 0.191 | 1.60e-5 (reference not converged: 1.5e-5) | 0.122, 0.111 | **2.01: registered, not met** |
-| 2C | **5.05e-5: registered, not met** | 4.6e-7 | 0.378 (reference not converged: 0.38) | 3.18e-5 (reference not converged: 3.1e-5) | 0.223, 0.225 | **4.09: registered, not met** |
+| 1C | 2.56e-5 | 9.1e-7 | 0.191 | 1.60e-5 (reference not converged: 1.5e-5) | 0.122, 0.111 | **2.01: registered, not met**; post hoc: our radial error at the particle centre (n_r 80: 0.59) |
+| 2C | **5.05e-5: registered, not met**; post hoc: our time step in the first seconds (1 s steps: 2.46e-5) | 4.6e-7 | 0.378 (reference not converged: 0.38) | 3.18e-5 (reference not converged: 3.1e-5) | 0.223, 0.225 | **4.09: registered, not met**; post hoc: our radial error at the particle centre (n_r 80: 1.22) |
 | 1C, λ = 10 | 1.62e-5 | 3.5e-6 | — | — | — | — |
 
 The end time at 3.0 V at 1C is within 9.1e-7 of PyBaMM's 3413.835 s (m = 32). A post hoc study refined one thing
@@ -265,6 +265,13 @@ with n_r 80 (3.5e-5 V); PyBaMM's particle points and tolerance do not move it. N
 **A user comparing this voltage curve with PyBaMM's DFN on the same inputs should expect agreement to 1.3e-5, 2.6e-5
 and 5.1e-5 V over the whole curve at 0.5C, 1C and 2C with these meshes, the largest in the first seconds, and
 particle-centre concentrations only to the radial resolution (2–4 mol/m³ with n_r 40).**
+
+**What to choose (post hoc, from the study above).** For particle concentrations inside the particle, not only at
+its surface, give more radial elements than the default: with n_r 80 the particle-centre difference to PyBaMM fell to
+0.59 mol/m³ at 1C and 1.22 mol/m³ at 2C (n_r 40: 2.01 and 4.09); the surface concentrations agree to 0.06–0.23 mol/m³
+already at n_r 40. At 2C, take steps graded from 1 ms to 1 s and then 1 s steps to the end, as the study did: with
+V12's step halving the largest voltage difference, in the first seconds, fell to 2.46e-5 V (2 s steps: 5.05e-5 V).
+The default n_r 10 is chosen for the voltage (V11 r), not for the particle centre.
 
 **Default size** (level 4, n_r 20, graded to 5 s, no halving; registered V ≤ 5e-4 V, t_end ≤ 1e-3): t_end 1.3e-5:
 met; V: **registered, not met**, 7.0e-4 V at 25 s, the backward-Euler error of the 5 s steps while the electrolyte
