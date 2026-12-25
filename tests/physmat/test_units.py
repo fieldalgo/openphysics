@@ -1209,8 +1209,8 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-SKIN-DEPTH of simcase's time-harmonic eddy-current documents and W-PERIODIC-STATE and W-WAVEFORM-SAMPLING of
     # their core loss: 97 until then.
     # E-INTERRUPTED-CURRENT, W-DIODE-CHATTER and W-CIRCUIT-IMPULSE of a document's circuit: 157 until then.
-    # I-STARTUP-MISUSE and W-NOT-STEADY of flow.compressible2d's steady runs: 274 and 179 until then.
-    # W-INFLOW-SHOCKED of flow.compressible2d (a shock reached a supersonic inflow): 276 and 180 until then.
+    # I-STARTUP-MISUSE, W-NOT-STEADY and W-INFLOW-SHOCKED of flow.compressible2d's steady runs (a shock reached a
+    # supersonic inflow): 343, 235 and 46 until then.
     assert len(codes) == 346
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 62
     assert sum(1 for c in codes.values() if c["severity"] == "warning") == 237
@@ -3312,11 +3312,8 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     for name in ("reference_core_loss_density", "frequency_exponent", "flux_density_exponent"):
         assert "document" in units.quantity(name).places, name
     # The circuit of em.transient_eddy2d adds the 5 bases of CIRCUIT_OUTPUT_ONLY: 777 and 1036 until then.
-    # galerkin.compressible_flow's per-step records add step_time, boundary_mass_flow_per_depth and
-    # boundary_force_per_depth (results): 884 and 1173 until then.
     # galerkin.compressible_flow's per-step records add step_time, boundary_mass_flow_per_depth,
-    # boundary_force_per_depth and step_signal_speed (results): 884 and 1173 until then.
-    # boundary_force_per_depth, step_signal_speed and boundary_pressure_integral_per_depth (results): 884 and 1173
+    # boundary_force_per_depth, step_signal_speed and boundary_pressure_integral_per_depth (results): 960 and 1265
     # until then.
     assert len(units._ENTRIES) == 965 and len(names) == 1270
 
