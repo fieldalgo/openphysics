@@ -106,7 +106,7 @@ def direct(name):
                                      ny=32)
         return solve_shell(mesh, youngs_modulus=4.32e8, poisson_ratio=0.0, thickness=0.25, traction=(0.0, 0.0, -90.0),
                            held={"left": ("uy", "uz"), "right": ("ux", "ry", "rz"), "bottom": ("uy", "rx", "rz")})
-    mesh = parametric_shell_mesh(cylinder(0.1), u_range=(0.0, 0.2), v_range=(-0.05, 0.05), nx=16, ny=16)
+    mesh = parametric_shell_mesh(cylinder(0.1), u_range=(0.0, 0.2), v_range=(-0.05, 0.05), nx=32, ny=32)
     layers = [OrthotropicPly(thickness=0.25e-3, rotation=np.deg2rad(a), **CFRP) for a in (0, 90)]
     return solve_laminated_shell(mesh, layers=layers, material_axis=(1.0, 0.5, 0.0), gauge_pressure=2e4,
                                  held={s: "clamped" for s in SIDES})

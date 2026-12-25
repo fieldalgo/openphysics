@@ -85,7 +85,7 @@ def direct(name):
     held = {s: "clamped" for s in SIDES}
     if name == "shell_laminate_cylinder":
         layers, pressure = stack((0, 90, 90, 0), 0.125e-3), -100e3
-        mesh = parametric_shell_mesh(cylinder(0.1), u_range=(0.0, 0.2), v_range=(-0.05, 0.05), nx=24, ny=16)
+        mesh = parametric_shell_mesh(cylinder(0.1), u_range=(0.0, 0.2), v_range=(-0.05, 0.05), nx=48, ny=32)
     else:
         layers, pressure = stack((0, 90, 90, 0), 0.5e-3), 1e6
         mesh = parametric_shell_mesh(lambda q: np.column_stack([q, 0 * q[:, 0]]), u_range=(0.0, 0.05),
@@ -145,7 +145,7 @@ def test_d2_a_named_laminate_equals_its_stack_written_out(symmetry, full):
 
 def test_d3_documents_without_the_new_keys_gain_nothing():
     doc = load("shell_cross_ply_panel")
-    doc["mesh"]["subdivision_count"] = [4, 4]
+    doc["mesh"]["subdivision_count"], doc["results"] = [4, 4], {"mesh_check": False}
     r = solve(doc)
     s = r.summary()
     assert "failure" not in s and s["study"] == {"type": "single"} and s["diagnostics"] == []
@@ -401,7 +401,7 @@ def test_d8_an_unknown_engine_warning_is_kept(monkeypatch):
         warnings.warn("something new", RuntimeWarning)
         return real(*args, **kw)
     monkeypatch.setattr(engine, "ply_failure", noisy)
-    r = solve(small(CYL))
+    r = solve({**small(CYL), "results": {"mesh_check": False}})
     assert [(d["code"], d["message"]) for d in r.summary()["diagnostics"]] == [
         ("W-LAMINATE-ENGINE", "RuntimeWarning: something new")]
 

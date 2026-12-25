@@ -26,7 +26,7 @@ import time
 
 import numpy as np
 
-from . import _layer_shear_check, _plate_mesh_check, mechanics_laminate, mechanics_mesh_check, views
+from . import _layer_shear_check, _plate_mesh_check, _shell_mesh_check, mechanics_laminate, mechanics_mesh_check, views
 from .diagnostics import Diagnostic, DocumentError
 from .registry import PhysicsKind, register
 
@@ -793,6 +793,8 @@ def run_shell(doc, verbose=True):
                                       MAX_TRIANGLES)
     check = _mesh_check(doc, mesh, solved, kw)
     result = ShellRunResult(doc, mesh, solved, function, kw, {"mesh": t_mesh, "solve": t_solve}, failure, check)
+    if kind == SHELL and check is None:
+        result.mesh_note = _shell_mesh_check.after_solve(doc, mesh, solved, kw, p, _solve, MAX_TRIANGLES)
     if result.imbalance() > FORCE_BALANCE_LIMIT:
         doc.diagnostics.append(Diagnostic(
             "W-FORCE-BALANCE", path, f"the supports' force and the loads differ by {result.imbalance():.3g} of their size, more "
@@ -839,6 +841,8 @@ class ShellRunResult:
         self.timings = timings
         self.failure = failure
         self.mesh_check = mesh_check
+        #: what ``_shell_mesh_check`` did about a curved shell
+        self.mesh_note = None
         self.log = []
         self.physics_type = _entry(doc)[3]
         self.result_format = self.result_formats[self.physics_type]
@@ -869,10 +873,7 @@ class ShellRunResult:
         """The summary's ``mesh_check``: the comparison, one note on a curved shell that was not checked, else None."""
         if self.mesh_check is not None:
             return self.mesh_check.summary()
-        p = _entry(self.doc)[1]
-        if self.physics_type == SHELL and p["surface"]["type"] != "plane":
-            return dict(mechanics_mesh_check.NOT_CHECKED)
-        return None
+        return self.mesh_note
 
     def peak(self) -> float:
         s = self.solved

@@ -109,8 +109,10 @@ def test_g6_g7_the_results_stay_and_the_change_is_that_of_two_runs(name):
         assert ("mesh_check" in summary) == curved                                    # one note on curved shells, no code
         assert not [d for d in result.doc.diagnostics if d.code == "W-MESH-CHANGE"]
         if curved:
-            assert summary["mesh_check"]["checked"] is False and '"mesh_check": true' in summary["mesh_check"]["note"]
-            assert "mesh check: the mesh of this curved shell was not checked" in "\n".join(result.log)
+            words = ("this curved shell was not checked: results.mesh_check is false" if result is off else
+                     "solved again on [" if "cross_ply" in name else 'this curved shell was not checked; add "mesh_check": true')
+            assert summary["mesh_check"]["checked"] is False and words in summary["mesh_check"]["note"]
+            assert "mesh check: " + summary["mesh_check"]["note"] in "\n".join(result.log)
 
 
 def warnings(result):
@@ -234,7 +236,7 @@ def test_g8_in_documents():
     assert err.value.path == "results.mesh_check" and err.value.code == "E-DOMAIN"
     for name in ("joule_rectangle", "transient_thermal_uniform", "hadley_rib"):     # thermal_slab and elastic_plate take it now
         d = example(name, check=True)
-        with pytest.raises(DocumentError, match="read by mechanics.plate2d and mechanics.shell3d, and by the documents of"):
+        with pytest.raises(DocumentError, match="read by the plate2d and shell documents of mechanics, and by the documents of"):
             Document.from_dict(d).validate()
 
 
