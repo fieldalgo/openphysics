@@ -48,6 +48,8 @@ __all__ = ["AreaChangeWarning", "LevelSetAdvectionResult", "TwoPhaseFlowResult",
 
 #: a two-phase flow whose inside area changes by more than this part of itself, beside what crosses the boundary, warns
 AREA_CHANGE = 0.01
+#: a level set this close to 0, as a part of the longest edge, is on the contour
+ON_CONTOUR = 1e-12
 _NEWTON_STEPS = 10
 _TOLERANCE = 1e-10
 _THICKNESS = 1.5                  # eps = 1.5 h
@@ -287,14 +289,29 @@ def _outflow(flow, edges, phi, u):
     return total
 
 
-def _warn_area(area, crossed):
-    """Warn when the inside area changed by more than AREA_CHANGE of itself, not counting ``crossed``, what left the domain."""
+def _passes(flow, edges, u):
+    """Whether the fluid of the velocity ``u`` goes through the exterior edges anywhere, beyond rounding."""
+    dofs, _length, normal = edges
+    through = u[dofs]*normal[:, :1] + u[dofs + flow.n2]*normal[:, 1:]
+    return bool(np.max(np.abs(through)) > 1e-12*np.max(np.abs(u)))
+
+
+def _warn_area(area, crossed, corrected=False, closed=True):
+    """Warn when the inside area changed by more than AREA_CHANGE of itself, not counting ``crossed``, what left the domain.
+    ``corrected``: the run held the initial area, which is wrong by what crossed. ``closed``: nothing can cross."""
+    if corrected:
+        if abs(crossed) > AREA_CHANGE*area[0]:
+            way = "left through" if crossed > 0 else "entered through"
+            warnings.warn(f"{100*abs(crossed)/area[0]:.2g} % of the inside phase {way} the boundary, and area_correction=True undid it in "
+                          "what is inside, because it holds the initial area: the result is wrong. Give "
+                          'redistancing="interface_preserving" instead', AreaChangeWarning, stacklevel=3)
+        return
     change = (area[-1] + crossed - area[0])/area[0]
     if abs(change) > AREA_CHANGE:
         warnings.warn(f"the inside phase has {'lost' if change < 0 else 'gained'} {100*abs(change):.2g} % of its area over the run, not "
                       "counting what crossed the boundary: redistancing and advection do not keep it exactly. Give "
-                      'area_correction=True, which restores the initial area after each redistancing, or '
-                      'redistancing="interface_preserving", or refine the mesh', AreaChangeWarning, stacklevel=3)
+                      + ("area_correction=True, which restores the initial area after each redistancing, or " if closed else "")
+                      + 'redistancing="interface_preserving", or refine the mesh', AreaChangeWarning, stacklevel=3)
 
 
 def _clip(parent, bary, vals):
@@ -353,10 +370,10 @@ def _redistance(space, phi, method="geometric"):
     d = _distance(space.coords, space.segments(phi))
     out = np.where(phi < 0, -d, d)
     if method == "interface_preserving" and INJECT["preserve_interface"]:
-        # keep every dof of the sub-triangles the zero contour cuts: the piecewise-linear contour is then unchanged
+        # keep every dof of the sub-triangles the zero contour cuts: the piecewise-linear contour is then unchanged. A
+        # value within rounding of 0 counts as cut from both sides, so that its sign, which the unit can turn, decides nothing
         vals = phi[space.sub_dofs]
-        neg = (vals < 0).sum(axis=1)
-        cut = space.sub_dofs[(neg > 0) & (neg < 3)]
+        cut = space.sub_dofs[(vals.min(axis=1) <= ON_CONTOUR*space.h) & (vals.max(axis=1) >= -ON_CONTOUR*space.h)]
         out[cut] = phi[cut]
     return out + INJECT["redistance_shift"]*space.h
 
@@ -703,7 +720,7 @@ def solve_two_phase_flow(mesh, *, time, initial_level_set, mass_density, dynamic
         traction. Boundaries in neither are traction-free.
     initial_velocity: (N+E, 2) m/s or a callback (x, y) -> (..., 2); default 0.
     reinitialization_interval: redistance every that many steps (0: never; default 1). area_correction: restore the
-        initial inside area after each redistancing.
+        initial inside area after each redistancing; not for a phase that crosses the boundary, whose area it would put back.
     surface_tension_scheme: "explicit" (the default) or "semi_implicit", which adds
         ``dt sigma int delta_eps (grad(u - u*) P) : (grad v P)`` (P = I - n n, u* the extrapolated velocity that
         moved the interface): the implicit part of the interface displaced by the new velocity; it vanishes when
@@ -855,10 +872,10 @@ def solve_two_phase_flow(mesh, *, time, initial_level_set, mass_density, dynamic
     centroid = np.array([s[1] for s in stats])
     mean_u = np.array([s[2] for s in stats])
     circ = np.array([s[3] for s in stats])
-    if not correct:                        # the correction holds the initial area, whatever crosses the boundary
-        edges = flow.exterior_edges()
-        rate = np.array([_outflow(flow, edges, phi_, u_) for phi_, u_ in zip(levels, velocities)])
-        _warn_area(area, float(dt*np.sum(0.5*(rate[1:] + rate[:-1]))))
+    edges = flow.exterior_edges()
+    rate = np.array([_outflow(flow, edges, phi_, u_) for phi_, u_ in zip(levels, velocities)])
+    _warn_area(area, float(dt*np.sum(0.5*(rate[1:] + rate[:-1]))), corrected=bool(correct and every),
+               closed=not any(_passes(flow, edges, u_) for u_ in velocities))
     frozen = readonly_copy
     return TwoPhaseFlowResult(frozen(t), frozen(np.stack([vel[:, :n2], vel[:, n2:]], axis=-1)),
                               frozen(np.array(pressures)), frozen(np.array(levels)), frozen(space.space.edges),
