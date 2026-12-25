@@ -995,10 +995,9 @@ def _held_behind(f, d) -> str:
     """What becomes of a condition on a face of box ``f`` that lies on a side of the domain ``d`` with the box outside of it."""
     faces = [f"{a}{side}" for a in "xyz" for side, at, own in (("0", "max", "min"), ("1", "min", "max")) if f.data[a + own] == d[a + at]]
     flush = all(f.data[a + "min"] < d[a + "max"] and f.data[a + "max"] > d[a + "min"] for a in "xyz" if a not in {n[0] for n in faces})
-    if not faces or not flush:
+    if len(faces) != 1 or not flush:                       # on two sides only a line of the domain is touched
         return ""
-    names = " and ".join(repr(f"{f.name}.{n}") for n in faces)
-    return f". A condition on {names} holds the body behind it, on the domain's side, not the box"
+    return f". A condition on {f.name + '.' + faces[0]!r} holds the body behind it, on the domain's side, not the box"
 
 
 def _in_unit(comp: "Component", *lengths) -> str:
