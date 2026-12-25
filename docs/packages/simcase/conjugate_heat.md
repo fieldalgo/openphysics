@@ -178,6 +178,9 @@ temperature has curvature). `W-ENERGY-BALANCE` (at `mesh.element_size`) is raise
 exceeds 1e-2, with the value: the mesh is too coarse for the flow, and the run should be repeated on a finer mesh and
 compared. The limit was fixed before measuring; the 3D example at 1.6 mm (0.232) raises it, the 2D example (2.2e-3)
 and the 3D example at its own 0.4 mm (5.25e-3) do not.
+The balance's scale has a floor of 1e-9 of the enthalpy the flow carries through its boundaries (the summary's
+`rounding_floor`): water at one temperature everywhere (no source) has only rounding in every term, and until
+2026-12-25 it raised the warning with a relative balance of 1.0.
 `W-TEMPERATURE-OUTSIDE-DATA` (at `mesh.element_size`) is raised when the temperature falls more than 1 % of its range below every
 prescribed and ambient temperature without a heat sink, or rises above them without a heat source: the mesh does not resolve a layer. The 2D
 example at 1 mm (299.84 K beside a 300 K inlet) and the 3D example at its own size (299.11 K) raise it. The 3D example is kept as

@@ -1160,6 +1160,7 @@
     "tests/simcase/test_conjugate_heat.py": 168.1,
     "tests/simcase/test_conjugate_heat2d_exports.py": 5.8,
     "tests/simcase/test_conjugate_heat_default_walls.py": 2.2,
+    "tests/simcase/test_conjugate_heat_energy_balance_floor.py": 18.7,
     "tests/simcase/test_convection_corner.py": 36.1,
     "tests/simcase/test_coupled3d.py": 2.0,
     "tests/simcase/test_crosscheck_calculix_hanging_bar.py": 51.3,
