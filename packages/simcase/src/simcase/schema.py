@@ -544,7 +544,10 @@ class Document:
         return out
 
     def summary(self) -> str:
-        return kind_of(self.data).summary(self)
+        from .magnetic_defaults import unstated_line
+        text = kind_of(self.data).summary(self)
+        line = unstated_line(self)
+        return text if line is None else f"{text}\n{line}"
 
 
 def _is_v03(value) -> bool:

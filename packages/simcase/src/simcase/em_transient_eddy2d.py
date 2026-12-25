@@ -491,6 +491,18 @@ def _check_switched_on(doc, p, solved):
     return doc
 
 
+def _check_saturation(doc, mesh, region_materials, kwargs, solved):
+    """``doc``, or a copy with ``W-SATURATION`` (``saturation``), each region at its worst instant."""
+    from .saturation import report_planar
+    noted = doc.copy()                               # a finding of this run belongs to its result only
+    report_planar(noted, solved.magnetic_flux_density, kwargs["relative_permeability"], mesh.nodes, mesh.triangles, mesh.regions,
+                  mesh.region_names, region_materials, axisymmetric=doc.component.dimension == "axisymmetric",
+                  advice="An inrush current can be far larger. This document takes no B-H curve: em.transient_eddy3d does (bh_model), "
+                         "and galerkin.magnetostatics.solve_magnetostatics for a steady current (magnetic_material)",
+                  moments=[f"t = {t:.6g} s" for t in np.asarray(solved.time)])
+    return noted
+
+
 # ----------------------------------------------------------------------------- solving
 
 def solver_arguments(doc, mesh, region_materials) -> dict:
@@ -626,6 +638,7 @@ def _finish(doc, mesh, region_materials, mesh_seconds, verbose):
         if _sines(p):
             doc = harmonic.with_skin_depth_warnings(doc, mesh, kwargs, max(_sines(p).values()))
         doc = _check_switched_on(doc, p, solved)
+    doc = _check_saturation(doc, mesh, region_materials, kwargs, solved)
     kind = CircuitTransientEddy2DRunResult if "circuit" in kwargs else TransientEddy2DRunResult
     result = kind(doc, mesh, region_materials, kwargs, solved,
                   {"mesh": mesh_seconds, "solve": time.perf_counter() - start}, [], core_loss)

@@ -343,3 +343,27 @@ def test_json_round_trip_keeps_the_key_order_and_the_result():
     b = run(Document.from_dict(again), verbose=False)
     assert list(b.solver_arguments["prescribed_magnetic_vector_potential"]) == ["left", "bottom"]
     assert sha(a.magnetic_vector_potential) == sha(b.magnetic_vector_potential)
+
+
+def valve(gap):
+    """A solenoid valve: a frame, a winding of 500 ampere-turns and a plunger with 0.5 mm of clearance in its guide."""
+    def part(name, x, y, w, h, material):
+        return {"name": name, "type": "rect", "x": x, "y": y, "w": w, "h": h, "material": material}
+    return {"openphysics": "0.3", "name": "valve", "geometry": {"version": 1, "components": {"valve": {
+        "dimension": "axisymmetric", "length_unit": "mm", "background": {"material": "air"},
+        "domain": {"xmin": 0, "xmax": 40, "ymin": -16, "ymax": 70}, "features": [
+            part("frame", 0, 10, 16, 34, "iron"), part("window", 5, 14, 8, 26, "air"), part("winding", 6, 15, 6, 24, "air"),
+            part("bore", 0, 25, 5.5, 19, "air"), part("plunger", 0, 25 + gap, 5, 30, "iron")]}}},
+        "materials": {"air": {"relative_permeability": 1}, "iron": {"relative_permeability": 2000}},
+        "physics": {"field": {"type": "em.magnetostatics2d", "conductors": {"coil": {"region": "winding", "current": "500 A"}}}},
+        "mesh": {"element_size": "0.5 mm"}}
+
+
+def test_the_pull_of_a_valve_by_the_shell_and_by_energy():
+    """The recipe of the page: a shell as thick as the clearance, and the change of the energy with the gap at one current."""
+    small, middle, large = (run(Document.from_dict(valve(gap)), verbose=False) for gap in (1.9, 2.0, 2.1))
+    pull = middle.solved.magnetic_force(body="plunger", thickness=0.5e-3).force
+    assert pull[0] == 0 and pull[1] == pytest.approx((large.magnetic_energy - small.magnetic_energy) / 0.2e-3, rel=0.01)
+    area = np.pi * 5e-3 ** 2
+    reluctance = 2e-3 / (mu_0 * area) + np.log(1.1) / (mu_0 * 2 * np.pi * 4e-3)      # the gap and the guide, no fringing
+    assert 1.0 < -pull[1] / ((500 / reluctance) ** 2 / (2 * mu_0 * area)) < 1.4

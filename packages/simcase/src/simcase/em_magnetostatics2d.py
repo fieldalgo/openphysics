@@ -62,6 +62,10 @@ _REFUSED = {
 }
 
 
+ONE_TURN = ("a conductor here is one turn: give current as the turns times the current of the wire. The coil's own flux linkage is then "
+            "the turns times the one of the summary, and its inductance the turns squared times")
+
+
 # ----------------------------------------------------------------------------- reading
 
 def magnetostatics_slots():
@@ -78,6 +82,8 @@ def magnetostatics_slots():
             "forms": ["QS", "AV"]}]
     out += [{"pattern": f"{p}.{key}", "kind": "refused", "code": "E-CONTRACT", "message": message}
             for key, message in _REFUSED.items()]
+    out += [{"pattern": f"{p}.conductors.*.{key}", "kind": "refused", "code": "E-CONTRACT", "message": ONE_TURN}
+            for key in ("turn_count", "turns")]
     out += [{"pattern": "materials.*", "kind": "override", "library": "vacuum",
              "reads": {TYPE: ["relative_permeability"]}},
             {"pattern": "materials.*.relative_permeability", "kind": "override", "default": 1,
@@ -285,17 +291,12 @@ def run(doc, verbose=True):
 
 def _flag_saturation(result):
     """``W-SATURATION`` (``saturation``) of the document's constant permeabilities."""
-    from .saturation import saturation_notes
+    from .saturation import report_planar
     mesh = result.mesh
-    corners = result.node_coordinates[np.asarray(mesh.triangles)]
-    one, other = corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0]
-    area, centers = np.abs(one[:, 0] * other[:, 1] - one[:, 1] * other[:, 0]) / 2, corners.mean(axis=1)
-    result.doc.diagnostics.extend(saturation_notes(
-        result.magnetic_flux_density, result.solver_arguments["relative_permeability"],
-        area * centers[:, 0] if result.axisymmetric else area, centers, mesh.regions, list(mesh.region_names),
-        result.region_materials, axes=("r", "z") if result.axisymmetric else ("x", "y"),
-        advice="This document takes no B-H curve: galerkin.magnetostatics.solve_magnetostatics does (magnetic_material), and so "
-               "does em.magnetostatics3d with one coil or conductor (bh_model)"))
+    report_planar(result.doc, result.magnetic_flux_density, result.solver_arguments["relative_permeability"], result.node_coordinates,
+                  mesh.triangles, mesh.regions, mesh.region_names, result.region_materials, axisymmetric=result.axisymmetric,
+                  advice="This document takes no B-H curve: galerkin.magnetostatics.solve_magnetostatics does (magnetic_material), and so "
+                         "does em.magnetostatics3d with one coil or conductor (bh_model)")
 
 
 # ----------------------------------------------------------------------------- results

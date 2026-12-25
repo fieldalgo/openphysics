@@ -106,6 +106,7 @@ def shell_weight(nodes, triangles, inside, thickness):
     distance = np.min(np.linalg.norm(q - (pa + t[..., None]*seg), axis=-1), axis=1)
     g = np.zeros(len(nodes))
     g[near] = np.clip(1.0 - distance/thickness, 0.0, 1.0)
+    g[g < 1e-9] = 0.0        # a node at the distance `thickness` itself: rounding must not add its elements to the shell
     g[np.unique(body_tri)] = 1.0
     return g
 

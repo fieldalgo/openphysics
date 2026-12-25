@@ -55,7 +55,7 @@ export function writeMagnetics2dSession(document,runs=[]){
 }
 export const isMagnetics2dSession=doc=>isObject(doc)&&doc.format==='openphysics-studio-session'&&doc.application===MAGNETICS2D_APPLICATION;
 export function readMagnetics2dSession(doc){
- if(!isMagnetics2dSession(doc))fail('This file is not a 2D magnetics session.');
+ if(!isMagnetics2dSession(doc))fail('This file is not a 2D magnetics session. Open a model document with Open document.');
  if(Number.isInteger(doc.version)&&doc.version>MAGNETICS2D_SESSION_VERSION)
   fail(`This magnetics2d session is version ${doc.version}, newer than this Studio reads (version ${MAGNETICS2D_SESSION_VERSION}). Open it in a newer Studio.`);
  if(doc.version!==MAGNETICS2D_SESSION_VERSION)fail('Unsupported magnetics2d session version.');

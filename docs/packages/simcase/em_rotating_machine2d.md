@@ -263,7 +263,7 @@ at an angle that is not compared; none of 24 right ones was, and in all 39 told 
 
 ## Limitations
 
-- Linear materials only; whole-pitch angles only (no interpolation between pitches); a rotor disk; P1 triangles.
+- Linear materials only, and iron above 2 T gets `W-SATURATION` ([the limit](em_magnetostatics2d.md#iron-past-saturation)); whole-pitch angles only (no interpolation between pitches); a rotor disk; P1 triangles.
 - The peak torque of a slotted machine depends on the mesh ([above](#mesh-convergence-of-the-cogging-torque)); no torque value is
   checked against a closed form here. With `"one_direction"` diagonals it also carries the mesh-orientation offset.
 - A solid conductor's eddy-current density is not a result array (the engine returns its loss).

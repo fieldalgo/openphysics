@@ -592,7 +592,7 @@ def _check_saturation(doc, mesh, inputs, result) -> None:
                 if r not in inputs.curves and np.any(regions == i)}
     doc.diagnostics.extend(saturation_notes(
         result.magnetic_flux_density, constant, np.asarray(mesh.volumes()), np.asarray(mesh.nodes)[np.asarray(mesh.tets)].mean(axis=1),
-        regions, names, t3._region_materials(doc, mesh), axes=("x", "y", "z"), time=np.asarray(result.time),
+        regions, names, t3._region_materials(doc, mesh), axes=("x", "y", "z"), moments=[f"t = {t:.6g} s" for t in np.asarray(result.time)],
         advice="An inrush current can be far larger. Give the material its B-H curve instead (bh_model)"))
 
 
