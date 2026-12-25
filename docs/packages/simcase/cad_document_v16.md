@@ -2701,6 +2701,26 @@ now take, and warned of 900 s for runs of 72 to 250 s.
 - **Limits.** One material, one kind of load, four cores and a typical six iterations; a material whose loop needs more takes
   longer, up to `time_worst_s`. The time only warns.
 
+**What such a loop holds.** Its advisory memory, `memory_advice_mb`, is the larger of `memory_mb` and
+
+`P = 145 + (2.5 H + 5.5 S + 0.04 max(0, N − 10) H + 0.34 max(0, n − 10) S) / 1000 + 8 × 10⁻⁶ (5.3 + 4 v) S^(4/3)` MB,
+
+with H, S and v as above, N the time steps and n the saved intervals (`cad_limits.loop_mb`). The last term is the one
+factorization it keeps, at 8 bytes an entry. It replaces version 14's coupled sum, which stood for 4.2 to 9.3 times
+the measured peak. `memory_mb`, which alone refuses, does not change; it is usually the larger, at 1.86 times the count, and Studio
+then adds no advice. A run that saves many intervals can pass it.
+
+- **One figure.** The loop factors wherever it fits (section 25), so no path is open and the answer has neither
+  `memory_iterative_mb` nor `memory_factor_mb`.
+- **A factorization not expected to fit** (above) leaves both open: `memory_iterative_mb` is P without its last term, and
+  `memory_factor_mb`, like `memory_advice_mb`, is the memory limit, up to which the run may still factor.
+- **Where.** The loops timed above. A table of Young's modulus or of the expansion, a Joule heat, several meshes and second order
+  keep version 14's advice.
+- **Measured.** 33 runs, up to 409,774 tetrahedra, with 10 to 100 intervals, five in a box of air and three that saved 40 to 100
+  intervals, peaked at 0.41 to 0.88 of P. The numbers come from 27 of them; the other six, run after they were fixed, reached at most 0.79
+  (`tests/simcase/data/cad_loop_time.json`). Not measured: a loop whose Cholesky factor is rejected as nearly singular and factored
+  again, which holds both.
+
 **This margin never stops a first-order structure within its element limit before meshing**: at the default 8,192 MB the memory would refuse it from about
 740,000 counted tetrahedra, and the element limit is 600,000 (with 1.86 it was refused from about 477,000). Five runs that
 were refused so now start, and all finish. One at a time on four cores:
@@ -3104,7 +3124,7 @@ count says its factorization is cheap and fits.
   factorization is kept for every later solve. A factorization that does not fit, a count stopped or failed and a
   platform without a reading of resident memory iterate as before. Not changed: a run that factors today (the same
   bits), a table of E (a new operator per solve, asked as a structure is), a thermo-structural study solved once, the
-  memory estimate, the refusals and the run's time limit. **A loop whose iteration converged today now has the
+  estimate's `memory_mb`, the refusals and the run's time limit (its time and its advice: section 21.2). **A loop whose iteration converged today now has the
   factorization's answers**, within the iteration's tolerance, and **holds more memory**. Measured, one run at a time,
   today and with the loop's question (run s, structure s, peak MB, largest change of temperature, displacement and
   stress over the field's largest value): a 100 mm steel cube at D/40 (65,543 tetrahedra) 140 and 30, 130 and 21,

@@ -562,6 +562,29 @@ def loop_s(heat, structure, solves):
     return solves * (LOOP_HEAT_S * heat + LOOP_STRUCTURE_S * structure) / 1000.0
 
 
+#: cad_document_v16.md section 21.2: the MB such a loop holds, from ``TIME_FACTOR`` times the counts: per 1000
+#: tetrahedra of the heat's mesh (its factorization in it) and of the structure's, per 1000 of the heat's and step
+#: beyond KEPT_FREE, and per entry of the kept elastic factorization, (LOOP_KEPT_FILL + LOOP_KEPT_FILL_VOLUME v)
+#: T^(4/3) entries. 27 runs peaked at 0.41 to 0.88 of the sum with KEPT_PER_INTERVAL for the saved intervals
+LOOP_HEAT_MB = 2.5
+LOOP_STRUCTURE_MB = 5.5
+LOOP_STEP_MB = 0.04
+LOOP_ENTRY_MB = 8e-6
+LOOP_KEPT_FILL = 5.3
+LOOP_KEPT_FILL_VOLUME = 4.0
+
+
+def loop_mb(heat, structure, volume_share, saved_intervals, steps):
+    """``(iterating, kept)``: the MB a coupled thermo-elastic loop is expected to need at most without and with its
+    kept elastic factorization, from the tetrahedra of the heat's and of the structure's mesh, the volume's share of the
+    structure's count, the saved intervals and the steps."""
+    beyond = [max(0, int(n) - KEPT_FREE) for n in (saved_intervals, steps)]
+    iterating = ADVICE_BASE_MB + (LOOP_HEAT_MB * heat + LOOP_STRUCTURE_MB * structure
+                                  + KEPT_PER_INTERVAL * beyond[0] * structure + LOOP_STEP_MB * beyond[1] * heat) / 1000.0
+    entries = (LOOP_KEPT_FILL + LOOP_KEPT_FILL_VOLUME * volume_share) * float(structure) ** (4.0 / 3.0)
+    return iterating, iterating + LOOP_ENTRY_MB * entries
+
+
 def loop_factor_fits(structure, volume_share):
     """Whether the elastic factorization of ``structure`` tetrahedra is expected to fit in the memory limit beside the
     run that asks for it (cad_document_v16.md section 25's test, before meshing; a cube of 209,041 tetrahedra held 753 MB
