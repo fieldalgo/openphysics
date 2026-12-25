@@ -187,6 +187,14 @@ test('a path that the page does not know, because it was loaded again, is told a
  assert.match(p.html(),/data-shell-other>.*&lt;b&gt;Old&lt;\/b&gt;.*12 s so far/);assert.doesNotMatch(p.html(),/data-shell-run disabled/);
  p.press('[data-shell-cancel-other]');(await p.take('/runs/r9/cancel')).answer({status:'cancelled'});(await p.take('/api/shell/busy')).answer({run:null});await tick();
  assert.doesNotMatch(p.html(),/data-shell-other/);
+ // it is asked for again while the note is shown, and a path that had ended is not called cancelled
+ const again=p.view.run();(await p.take('/run')).fail(new Error('busy'));const old={run:'r9',kind:M.PATH,name:'Old',can_cancel:true};
+ (await p.take('/api/shell/busy')).answer({...old,seconds:1});await again;
+ p.press('[data-shell-cancel-other]');(await p.take('/runs/r9/cancel')).answer({status:'done'});(await p.take('/api/shell/busy')).answer({...old,run:'r10',seconds:1});await tick();
+ assert.ok(p.notices.at(-1)[0].includes('had already ended'));assert.match(p.html(),/data-shell-other/);
+ await new Promise(r=>setTimeout(r,1500));(await p.take('/api/shell/busy')).answer({...old,run:'r10',seconds:3});await tick();
+ assert.match(p.canvas.querySelector('[data-shell-other-words]').textContent,/3 s so far/);
+ await new Promise(r=>setTimeout(r,1500));(await p.take('/api/shell/busy')).answer({run:null});await tick();assert.doesNotMatch(p.html(),/data-shell-other/);
 });
 
 test('the largest stable load factor says why it ends where it does; the end of given load factors names the limit point',()=>{
