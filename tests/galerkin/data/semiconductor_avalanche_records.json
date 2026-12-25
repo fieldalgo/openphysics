@@ -145,6 +145,30 @@
   },
   "engine_note": "added after the run: the engine's two files are unchanged since commit cd03185c0, before every run of these records"
  },
+ "annulus 20 nm": {
+  "values": [
+   2.005178070074149,
+   5.062326483149538,
+   10.294901850208696,
+   21.29288544750128
+  ],
+  "errors": [
+   0.0025890350370745274,
+   0.012465296629907474,
+   0.02949018502086953,
+   0.06464427237506398
+  ],
+  "V_BR": -36.46043193692989,
+  "relative": 0.0005057882918031442,
+  "nodes": 26058,
+  "date": "2026-12-25",
+  "commit": "ad780bb438d4",
+  "engine": {
+   "packages/galerkin/src/galerkin/_drift_diffusion.py": "0530489cd1645789de53e3dec3321405263a111928b7afc9bc38dac7dca5c3d5",
+   "packages/galerkin/src/galerkin/semiconductor.py": "e0b0fa83829d935a52e0e4f3257c00e2b65f02bc2933c080edee5206b69d2637"
+  },
+  "engine_note": "added after the run: the engine's two files are unchanged since commit cd03185c0, before every run of these records"
+ },
  "annulus 40 nm": {
   "values": [
    2.0171539378788697,
