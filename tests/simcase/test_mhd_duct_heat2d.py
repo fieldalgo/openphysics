@@ -107,13 +107,18 @@ def test_k6_k7_heating_at_the_critical_one_is_refused_and_near_it_named():
     half["mesh"]["controls"].pop(0)
     half["physics"]["heat"].update(velocity_symmetry=["left", "right", "bottom"], volumetric_flow_rate="2.5e-5 m^3/s")
     del half["physics"]["heat"]["inward_heat_flux"]["bottom"]
-    for tree, words in ((down(1.02), "this section"), (half, "the whole duct")):
+    beyond = copy.deepcopy(half)                    # past the half's own limit too: it once admitted 4 times too much
+    flux = beyond["physics"]["heat"]["inward_heat_flux"]
+    flux["top"] = f"{4*float(flux['top'].split()[0])!r} W/m^2"
+    for tree, times in ((down(1.02), 1.02), (half, 1.5), (beyond, 6.0), (down(3e4), 3e4)):
         with pytest.raises(DocumentError) as refused:
             run(tree)
         assert (refused.value.code, refused.value.path) == ("E-MHD-CRITICAL-HEATING", f"{P}.{G}")
-        assert words in str(refused.value)
-    less = float(str(refused.value).split("Give less than ")[1].split()[0])
-    assert 1.5*less < 1.001
+        less = float(str(refused.value).split("Give less than ")[1].split()[0])
+        assert less*times == pytest.approx(1, rel=3e-3)
+        flux = tree["physics"]["heat"]["inward_heat_flux"]
+        flux.update({side: f"{0.999*less*float(value.split()[0])!r} W/m^2" for side, value in flux.items()})
+        assert 0.99 < run(tree).summary()["whole_critical_heating_share"] < 1
 
 
 def test_k8_the_sign_of_gravity():
@@ -169,6 +174,10 @@ def test_k10_each_warning_has_its_document():
     good = float(found["W-MHD-ENTRY-MESH"].message.split("good from about ")[1].split()[0])
     coarse["physics"]["heat"]["positions"]["values"][0] = 1.05*good
     assert "W-MHD-ENTRY-MESH" not in codes(run(coarse))
+    one = entry(1e-3, 10.0, magnetic_flux_density=["0 T", "0 T"], inward_heat_flux={"bottom": "1e4 W/m^2",
+                                                                                   "top": "1e4 W/m^2"})
+    one["mesh"]["controls"] = [{**one["mesh"]["controls"][0], "near": "0.3 mm", "refinement_distance": "20 mm"}]
+    assert "the wall 'top'" in codes(run(one))["W-MHD-ENTRY-MESH"].message                 # not hidden by a fine one
     up = {G: "-9.81 m/s^2"}
     own = codes(run(plates(**up, inward_heat_flux={"top": "1e-2 W/m^2"})))
     assert own["W-MHD-OWN-HEAT"].path == f"{P}.flow_heat"

@@ -106,7 +106,7 @@ Developed and buoyant: `axial_temperature_gradient` of the bulk, `wall_temperatu
 | `W-MHD-NEAR-CRITICAL` | buoyant: above half of it. Buoyancy enlarges a difference between two sides up to about 1/(1 − share) times: an uneven heating gives an answer that depends strongly on every input, and an even one leaves out what a real duct has of it |
 | `W-MHD-NOT-DEVELOPED` | entry: the temperature still changes at the last position. With heat fluxes, a wall is more than 5 % from its final temperature above the bulk; with a given temperature, a wall's Nusselt number still changes by more than 5 % per unit of ln z, or has none there |
 | `W-MHD-AXIAL-CONDUCTION` | entry: a Peclet number below 50, or a position closer to the inlet than 5 D/Pe. Conduction along the duct is left out; at that distance it raises the Nusselt number by about 5 %, at 1 D/Pe by about 17 % |
-| `W-MHD-ENTRY-MESH` | entry: at the first position the heated layer at the wall is thinner than one cell of the mesh there. The message gives the distance from which the mesh is good and the cell size that is needed |
+| `W-MHD-ENTRY-MESH` | entry: at the first position the heated layer at a heated wall is thinner than one cell of the mesh there; the wall with the fewest cells is named. The message gives the distance from which the mesh is good and the cell size that is needed |
 | `W-MHD-HARTMANN-LAYER`, `W-MHD-SIDE-LAYER` | too few cells across a layer of the flow, with the `mesh.controls` entry to add. **The Nusselt number is then wrong too**, most of all near the inlet: 9 % at z = 1e-4 D Pe and 2.5 % at 1e-3 D Pe between plates at Hartmann number 50 on a uniform 10 mm mesh |
 | `W-MHD-OWN-HEAT` | buoyant: the flow's own heat, which is left out, is above 5 % of the heating |
 | `W-NON-BOUSSINESQ` | buoyant: the density changes by more than 10 % between the bulk and some point of the liquid |
@@ -127,7 +127,7 @@ buoyant square were reproduced by a reviewer. **No experiment is compared.** Mes
 | K4 | Positions far apart against a march of about four times as many places: temperature; Nusselt number | ≤ 7.2e-5; ≤ 9.6e-5 | 2e-3; 5e-3 |
 | K5 | Buoyant square, Ha 20 and 100: Nusselt number; axis velocity | ≤ 1.7e-4; ≤ 2.6e-4 | 1e-2 |
 | K6 | Critical heating of the square, Ha 0 and 20; 1.02 of it refused, 0.98 and what the message admits solve | ≤ 7.9e-5; as registered | 1e-2 |
-| K7 | A half and a quarter at 1.5 times the whole duct's value | refused | refused |
+| K7 | A half and a quarter at 1.5 and 9 times the whole duct's value: refused, and 0.999 of what the message admits solves | as registered | as listed |
 | K8 | Rate and gravity both reversed; one wall heated and one cooled, against the closed flow | 0; ≤ 5.7e-5 | 1e-9; 5e-3 |
 | K9 | `W-MHD-NOT-DEVELOPED` in eleven documents | as registered | as listed |
 | K10, K11 | Each warning on a document made for it, none on the examples; 28 refusals by code and path | as registered | as listed |
@@ -144,6 +144,8 @@ where one cell holds the whole Hartmann layer several times over.
 
 Of the registered faults K2 does not notice when the heat of a group is counted for each of its walls, since a Nusselt number does not depend on the heat; K9 not that a missing number is taken as developed; and K3b not
 that the mean cell stands in for the wall's. A test of its own covers each. K4, on the way, found that the solver gave a Nusselt number made of rounding where the liquid had reached the wall's temperature; that is corrected in the solver.
+
+The code was then reviewed. The review found the refusal of a half section naming four times too much heating as admissible once the heating was past the half's own limit too; the number is now always that of the whole duct, and K7 was extended.
 
 ## Limits
 
