@@ -704,9 +704,14 @@ class _Elastic:
         from simcase import solve_linear_elastic3d
         m, s = self.mesh, self.s
         if T is None:
+            # solved once at order 1: the question at the first run's PAUSE_AT whether to factor there
+            # (cad_document_v16.md section 25)
+            from . import cad_fill
             E = {b: s["bodies"][b]["E"] for b in m.bodies}
+            pause = cad_fill.order1_pause(m.galerkin.nodes, m.galerkin.tets, self.prescribed)
             solution, version = solve_linear_elastic3d(m.galerkin, self.prescribed, E, self.nu, traction=self.traction,
-                                                       preconditioner=self.preconditioner, **self.body)
+                                                       preconditioner=self.preconditioner, first_pause=pause,
+                                                       **self.body)
             return solution, version, None
         if not self.tabled:
             E = {b: s["bodies"][b]["E"] for b in m.bodies}
