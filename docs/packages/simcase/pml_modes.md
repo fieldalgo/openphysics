@@ -249,8 +249,8 @@ coarse meshes, with round and polygonal cores: 175 were off by more than 5 %, an
 
 **Changed after the judgement.** The rule took any polygon with small turns for a circle. Since the review it counts the area of an arc only in a document that draws a
 circle or an arc. The table and the review's 227 guides are of the rule before. The estimates of all 264 documents drawn for the table that ran stayed the same to the bit.
-On 124 new documents of the reviewer, with polygons of 8 to 32 corners and circles, 88 were off by more than 5 % and one of them was missed (none before), and no guide
-within 1 % was warned (one before). In a document with both a circle and a polygon the polygon still counts as round.
+On 124 new documents of the reviewer, with polygons of 8 to 32 corners and circles, 88 were off by more than 5 % and one of them was missed (none before): a bent guide
+with a core of 21 corners, estimated at 2.8 % and off by 8.8 %. No guide within 1 % was warned (one before). In a document with both a circle and a polygon the polygon still counts as round.
 
 **The PML and the window, for comparison.** On the open guides of the same sample a PML 1.5 times as thick, with the box larger by as much, moved the loss by more than
 5 % in 2 of the 145 where both runs returned the same mode: vector bends with radii of 3.6 and 5.4 µm, by 5 and 10 %, with layers of 0.27 and 0.29 µm. No warning
