@@ -28,6 +28,7 @@ from scipy.sparse.linalg import LinearOperator, eigsh, gmres, splu
 from ._mhd_duct_common import sample_field
 from ._public import ResultSurface, refuse_text
 from .core.checks import finite_scalar, positive_real, refuse_live
+from .core.eigen import arpack_search
 from .duct_heat import DuctHeatResult, HeatSection, wall_conditions, solve_duct_heat
 from .mhd_duct import DuctFlow, MhdDuctResult, ReducedFactor
 
@@ -162,9 +163,9 @@ class _Loop:
             velocity = self.driven_flow(self.reduce@np.ravel(x))[0][:self.duct.size]
             return self.reduce.T@(self.mass@velocity)
         start = self.reduce.T@(self.mass@np.sin(1+np.arange(self.duct.size)))
-        value = eigsh(LinearOperator((count, count), matvec=flow, dtype=float), k=1, M=self.stiffness,
-                      Minv=LinearOperator((count, count), matvec=lambda x: self.factor.solve(np.ravel(x)), dtype=float),
-                      which="LA", v0=self.factor.solve(start), return_eigenvectors=False)
+        value = arpack_search(eigsh, LinearOperator((count, count), matvec=flow, dtype=float), k=1, M=self.stiffness,
+                              Minv=LinearOperator((count, count), matvec=lambda x: self.factor.solve(np.ravel(x)), dtype=float),
+                              which="LA", v0=self.factor.solve(start), return_eigenvectors=False)
         return float(value[0])
 
 
