@@ -40,7 +40,8 @@ async function barDoc(change = d => d) {
 const stopping = d => { const p = d.physics.solid; delete p.prescribed_displacement;
   p.traction = {right: ['300 MPa', '0 Pa', '0 Pa']}; p.load_factors = {values: [0.5, 1]}; p.element_order = 1;
   delete d.materials.steel.isotropic_hardening_modulus; return d; };
-const p1 = d => { d.physics.solid.element_order = 1; return d; };
+// its left end held: on rollers the bar strains uniformly, where linear tetrahedra do not lock and nothing is said
+const p1 = d => { d.physics.solid.element_order = 1; d.physics.solid.supports = {left: 'fixed'}; return d; };
 const sessionText = doc => JSON.stringify({format: 'openphysics-studio-session', version: 2, application: 'model3d', document: doc});
 
 async function open(browser, viewport) {
