@@ -118,8 +118,8 @@ its first steps; against the run's scale that stays below the limits (0.4 % at 0
 
 With `time_stepping` `"fixed"` (TR-BDF2) the steps are one per output interval and nothing controls their error.
 When the steps' embedded error estimates add up to more than 2.5 % of the run's temperature range at the outputs,
-`W-TIME-STEP` says that some outputs, most likely the first ones after a change, are off by more than 2.5 % of the
-range, and advises `"adaptive"` (the default), which lands on every output time; `fixed_step_error_share` in the
+`W-TIME-STEP` says that some outputs, most likely the first ones after a change, may be off by up to about that sum,
+and advises `"adaptive"` (the default), which lands on every output time; `fixed_step_error_share` in the
 summary is that sum over the range. The sum is an indicator, not a bound: it can warn where every output is within
 2.5 %, and the end of a run can be right while its first outputs are not. Adaptive runs are not judged (their steps
 are the error control), nor backward Euler (it has no embedded estimate), nor a run whose range is zero.
