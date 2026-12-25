@@ -231,15 +231,18 @@ or more with every temperature inside its bounds.
 
 **The warning.** After the solve, `solve_steady_heat` (P1 and P2, cartesian and axisymmetric), `solve_transient_heat`,
 `solve_steady_heat_3d` (P1 and P2), `solve_transient_heat_3d` and `solve_steady_heat_hex_3d` read their solution and
-issue `galerkin.TemperatureBoundWarning`; no number changes. Its text begins with the finding above.
+issue `galerkin.TemperatureBoundWarning`; no number changes. Its text says first what happened in this solve, then the
+causes and the advice, and ends with the finding above.
 
-- **Bounds (kind "bounds").** Without a heat source or an inward flux, with constant prescribed and ambient
-  temperatures and a constant or regional conductivity, every nodal temperature at every stored time must lie within
-  the range of the prescribed, ambient and (transient) start temperatures, within
-  tau = max(1e-6 (hi - lo), 1e-9 max(|lo|, |hi|)). The check judges extreme temperatures only, not the total heat.
-  With a source or a flux no bound exists; the solve then says it may overshoot when the convection or radiation cause
-  applies and, on P1 and 8-node elements, the assembled conduction + convection matrix has a positive off-diagonal
-  entry on that face.
+- **Bounds (kind "bounds").** With constant prescribed and ambient temperatures and a constant or regional
+  conductivity, the solved temperatures are judged against the prescribed, ambient and (transient) start
+  temperatures at every stored time, on the side that holds: both sides without a heat source or an inward flux, the
+  lower side (no temperature below the coldest given one) where heat is only added, the upper side where it is only
+  removed. An excursion beyond tau = max(1e-6 (hi - lo), 1e-9 max(|lo|, |hi|)) is kept in the record; the warning
+  speaks for one above 1e-4 of the range (hi - lo). The check judges extreme temperatures only, not the total heat.
+  Where heat is both added and removed no bound holds: the record then notes that the solve may overshoot where the
+  convection or radiation cause applies, and nothing is warned. Inputs at the ends of a double (temperatures or cell
+  numbers past the square root of the largest double) are not judged.
 - **Causes** named in the text, in the words of the 3D phase-change solve's bound warning: `"obtuse"` (a positive
   off-diagonal entry of the P1 stiffness of the elements' corner nodes), `"convection"` (h dx/k > 1, dx the face's
   longest edge), `"radiation"` (4 eps sigma T^3 dx/k > 1 at the face's highest temperature) and `"consistent mass"`
@@ -252,7 +255,8 @@ issue `galerkin.TemperatureBoundWarning`; no number changes. Its text begins wit
   extrapolations of the same engine at 2N and 4N, not independent solutions. A face whose mean |T - T_a| over its nodes is within tau
   carries no heat to judge: its E is recorded as None, with the reason. A transient is judged at its last time
   only, so a body whose heat was wrong early and which ends near its ambient gives no heat warning.
-- **The record.** The result's `temperature_bounds` holds the bounds, the extremes and where they occur, the causes,
+- **The record.** The result's `temperature_bounds` (on the galerkin result; simcase's `summary.json` does not carry it)
+  holds the bounds, the extremes and where they occur, the causes,
   the excess, the largest h dx/k of each convective (radiating) tag with its sentence, whether or not anything warns,
   and E per convective tag. The obtuse cause is computed only when a bound warning is due (`obtuse_checked`); when
   `obtuse_checked` is False, an empty cause list does not mean that the mesh has no obtuse angle.
