@@ -55,7 +55,7 @@ INJECT = {"surface_tension_sign": 1.0, "delta_scale": 1.0, "crank_nicolson": Tru
           "semi_implicit_sign": 1.0, "reused_single_solve": False, "preserve_interface": True,
           "indicator_on_p2": False, "closest_fallback_all": False, "normal_floor": True, "exact_curvature": None,
           "slip_coefficient_scale": 1.0, "slip_on_normal": False, "wall_velocity_sign": 1.0,
-          "marangoni_sign": 1.0}
+          "marangoni_sign": 1.0, "closest_single_candidate": False}
 
 #: a private one-shot hook for restartable drivers: set "previous_velocity" to the (N+E, 2) velocity one step before
 #: the next call's initial_velocity, and that call continues with BDF2 from its first step (instead of backward Euler),
@@ -435,24 +435,45 @@ def _closest_p2(space, phi, band):
     x = space.coords
     a, ab = ends[:, 0], ends[:, 1] - ends[:, 0]
     l2 = np.maximum(np.einsum("sd,sd->s", ab, ab), np.finfo(float).tiny)
+    # stage 3 amendment 5: every segment whose polygon distance is within B = 2 sigma_max of the nearest one is a
+    # candidate (sigma_s, the sag of the P2 curve from its chord s, at the quarter points: |phi|/|grad phi|), so a
+    # segment whose curve piece can hold the closest point is never left out; one start per candidate element
+    bound = 0.0 if INJECT["closest_single_candidate"] else 2.0*_largest_sag(space, phi, seg_parent, ends)
     dist = np.empty(len(x))
-    start_point = np.empty_like(x)
-    element = np.empty(len(x), dtype=int)
+    pair_dof, pair_elem, pair_start = [], [], []
     for first in range(0, len(x), 2048):
         xx = x[first:first + 2048, None, :]
         s_ = np.clip(np.einsum("csd,sd->cs", xx - a[None], ab)/l2[None], 0.0, 1.0)
         near = a[None] + s_[..., None]*ab[None]
-        d2 = np.sum((xx - near)**2, axis=2)
-        k = np.argmin(d2, axis=1)
+        d = np.sqrt(np.sum((xx - near)**2, axis=2))
+        k = np.argmin(d, axis=1)
         rows = np.arange(len(k))
-        dist[first:first + 2048] = np.sqrt(d2[rows, k])
-        start_point[first:first + 2048] = near[rows, k]
-        element[first:first + 2048] = seg_parent[k]
-    sel = np.flatnonzero(dist < band)
-    if not len(sel):
+        dmin = d[rows, k]
+        dist[first:first + 2048] = dmin
+        inside = np.flatnonzero(dmin < band)
+        if not len(inside):
+            continue
+        if bound > 0.0:
+            cand_row, cand_seg = np.nonzero(d[inside] <= (dmin[inside] + bound)[:, None])
+            cand_row = inside[cand_row]
+        else:
+            cand_row, cand_seg = inside, k[inside]
+        # one start per (dof, element): the candidate segment of that element nearest the dof
+        order = np.lexsort((d[cand_row, cand_seg], seg_parent[cand_seg], cand_row))
+        cand_row, cand_seg = cand_row[order], cand_seg[order]
+        key = np.stack([cand_row, seg_parent[cand_seg]], axis=1)
+        keep = np.ones(len(key), dtype=bool)
+        keep[1:] = np.any(key[1:] != key[:-1], axis=1)
+        cand_row, cand_seg = cand_row[keep], cand_seg[keep]
+        pair_dof.append(first + cand_row)
+        pair_elem.append(seg_parent[cand_seg])
+        pair_start.append(near[cand_row, cand_seg])
+    if not pair_dof:
         return dist, 0
-    e = element[sel].copy()
-    xs, p0 = x[sel], start_point[sel]
+    pdof = np.concatenate(pair_dof)
+    e = np.concatenate(pair_elem)
+    p0 = np.concatenate(pair_start)
+    xs = x[pdof]
     tri = space.mesh.triangles
 
     def newton(elems, start, target):
@@ -497,8 +518,11 @@ def _closest_p2(space, phi, band):
         return q, f, g, bary(q)
 
     p, f, g, lam = newton(e, p0, xs)
-    # relocate (stage 3 amendment 4): a point that left its element is solved again on the element holding it
+    # relocate (stage 3 amendment 4): a point that left its element is solved again on the element holding it; the
+    # relocated result is a further candidate of the dof, and the first one is kept (amendment 5's addendum)
+    first_e, first = e.copy(), (p.copy(), f.copy(), g.copy(), lam.copy())
     around = space.vertex_elements()
+    relocated = np.zeros(len(e), dtype=bool)
     for _ in range(_RELOCATIONS):
         out = np.flatnonzero(np.all(np.isfinite(p), axis=1) & (lam.min(axis=1) < -1e-10))
         if not len(out):
@@ -518,8 +542,13 @@ def _closest_p2(space, phi, band):
         if not moved:
             break
         moved = np.array(moved)
+        relocated[moved] = True
         pm, fm, gm, lm = newton(e[moved], p[moved], xs[moved])
         p[moved], f[moved], g[moved], lam[moved] = pm, fm, gm, lm
+    again = np.flatnonzero(relocated)
+    pdof, p0, xs = np.concatenate([pdof, pdof[again]]), np.concatenate([p0, p0[again]]), np.concatenate([xs, xs[again]])
+    e = np.concatenate([first_e, e[again]])
+    p, f, g, lam = (np.concatenate([a_, b_[again]]) for a_, b_ in zip(first, (p, f, g, lam)))
     r = xs - p
     rn = np.linalg.norm(r, axis=1)
     gn = np.maximum(np.linalg.norm(g, axis=1), np.finfo(float).tiny)
@@ -534,12 +563,49 @@ def _closest_p2(space, phi, band):
     if INJECT["closest_fallback_all"]:
         w[:] = 1.0
     rn = np.where(finite, rn, 0.0)
-    dist[sel] = (1 - w)*rn + w*dist[sel]
+    # a failed candidate blends towards d_min + B, which is at least the P2 distance (B >= 2 sigma_max), so it cannot
+    # undercut a valid one (amendment 5, second addendum); with one candidate (B = 0) this is amendment 3's blend
+    value = (1 - w)*rn + w*(dist[pdof] + bound)
+    # the smallest candidate per dof (a minimum over candidates is continuous in phi)
+    order = np.lexsort((value, pdof))
+    first_of = np.ones(len(order), dtype=bool)
+    first_of[1:] = pdof[order][1:] != pdof[order][:-1]
+    best = order[first_of]
+    sel = pdof[best]
+    dist[sel] = value[best]
+    w = w[best]
     for point, direction in _contact_rays(space, phi):
         r = x - point
         along = np.maximum(r @ direction, 0.0)
         dist = np.minimum(dist, np.linalg.norm(r - along[:, None]*direction[None, :], axis=1))
     return dist, int(np.count_nonzero(w > 0))
+
+
+def _largest_sag(space, phi, seg_parent, ends):
+    """The largest distance sigma of the P2 zero curve from its chords (the polygon segments, (S, 2, 2) m, each in
+    element seg_parent): |phi|/|grad phi| at each segment's quarter points and midpoint (one Newton step towards the
+    curve); O(h^2). Stage 3 amendment 5."""
+    t = np.array([0.25, 0.5, 0.75])
+    pts = ends[:, None, 0] + t[None, :, None]*(ends[:, None, 1] - ends[:, None, 0])        # (S, 3, 2)
+    elems = np.repeat(seg_parent, 3)
+    f, g = _p2_value_gradient(space, phi, elems, pts.reshape(-1, 2))
+    gn = np.linalg.norm(g, axis=1)
+    sag = np.where(gn > 0, np.abs(f)/np.maximum(gn, np.finfo(float).tiny), 0.0)
+    return float(sag.max()) if len(sag) else 0.0
+
+
+def _p2_value_gradient(space, phi, elems, q):
+    """phi and grad phi of the P2 field at points q (P, 2), each on its element's quadratic (elems (P,))."""
+    V = space.vertices[elems]
+    Jinv = np.linalg.inv(np.stack([V[:, 1] - V[:, 0], V[:, 2] - V[:, 0]], axis=2))
+    dlam = space.lambda_gradients[elems]
+    coef = phi[space.space.cells[elems]]
+    l12 = np.einsum("pab,pb->pa", Jinv, q - V[:, 0])
+    lam = np.stack([1 - l12[:, 0] - l12[:, 1], l12[:, 0], l12[:, 1]], axis=1)
+    N = np.concatenate([lam*(2*lam - 1)] + [4*lam[:, [i]]*lam[:, [j]] for i, j in _p2.LOCAL_EDGES], axis=1)
+    G = [(4*lam[:, [i]] - 1)*dlam[:, i] for i in range(3)]
+    G += [4*(lam[:, [j]]*dlam[:, i] + lam[:, [i]]*dlam[:, j]) for i, j in _p2.LOCAL_EDGES]
+    return np.sum(coef*N, axis=1), np.einsum("pk,pkd->pd", coef, np.stack(G, axis=1))
 
 
 def _warn_band_radius(space, phi):
