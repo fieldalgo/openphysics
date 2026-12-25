@@ -36,6 +36,7 @@ def test_a_column_is_told_from_the_tangent_modulus_load_on():
     above, told = _pressed_column(strain(1.3*critical))
     assert above.bifurcation_modes == 2 and len(told) == 1 and told[0].filename == __file__
     assert "2 independent small motions are" in str(told[0].message)
+    assert "First solve with twice as many load factors" in str(told[0].message)
     unchecked, told = _pressed_column(strain(1.3*critical), check_bifurcation=False)
     assert unchecked.bifurcation_modes is None and unchecked.bifurcation_unknown == "check_bifurcation is False" and not told
     for name in ("displacement", "cauchy_stress", "reaction_force_history", "point_equivalent_plastic_strain"):

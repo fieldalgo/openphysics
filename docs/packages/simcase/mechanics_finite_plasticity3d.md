@@ -212,9 +212,9 @@ the steps change its displacements by 0.15 % and its reactions by 0.13 %.
 ## The bifurcation warning
 
 `W-PLASTIC-BIFURCATION` (at `physics.<name>`): the path has passed a load at which the body can take another shape. The computed one is in equilibrium,
-but a real body, which is never perfect, can buckle, wrinkle or neck near this load. Give it a small load to the side it would bend to and solve again
+but a real body, which is never perfect, can buckle, wrinkle or neck near this load. First solve with twice as many load factors; if the answer stays, give the body a small load to the side it would bend to and solve again
 ([meaning, limits and check](../galerkin/finite_strain_plasticity3d.md#a-path-past-a-bifurcation)). Only the last load factor is judged. The summary's `plastic_bifurcation` is
-`possible`, `not found` or `not checked`; in the last case `plastic_bifurcation_unknown` and the log say why. `accept` acknowledges the warning.
+`possible`, `not found` or `not checked`; in the last case `plastic_bifurcation_unknown` and the log say why. At `element_order: 1`, `not found` does not mean safe: linear tetrahedra turn aside too late. `accept` acknowledges the warning.
 
 ## Results
 
