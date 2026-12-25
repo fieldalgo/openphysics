@@ -384,6 +384,20 @@ the true error) and is not implemented. The registered interior warning (above 1
 registered rule it is dropped because no judging case at usual settings (n_r ≥ 10, 2C or less) reached it (largest
 0.62 %, Q9); the interior estimate is in the fields and the summary.
 
+**Held-out cases**, run once on the frozen code after the judging results were recorded:
+
+| Case | True V error (mV) | Uncertainty (mV) | C1 (mV) | C2 (mV) | C3' (mV) |
+|---|---|---|---|---|---|
+| H1: 1C, n_r 5, λ = 10 | 1.82 | 0.080 | 1.65 | 0.82 | 2.26 |
+| H2: 2C, n_r 4, positive-limited (θ₀ = 0.6 there) | 4.35 | 0.16 | 3.55 | 0.74 | 6.69 |
+| H3: 3C, n_r 8, level 4, 1 s | 3.41 | 0.23 | 3.00 | 0.95 | 5.31 |
+| H4: 1C, n_r 10, both D_s / 4 | 3.79 | 0.33 | 3.48 | 1.43 | 5.02 |
+
+C1: R1 0.89–0.95 on 16 judgements (met); it warns on all four cases, every one above 1 mV, with 0.82–0.92 of the
+true voltage error; R2a and R2c admit no held-out case at the 0.02 mV bound (not decidable; post hoc, at 0.2 mV, H1
+and H2 are admitted and met); no case lies below 0.5 mV. C2: R1 0.39–1.23, 6 of 16 outside (**registered, not
+met**), and it warns on H4 only.
+
 Injections, each through a private hook in a test or in the judging runs:
 
 | Injection | Registered check | Caught |
