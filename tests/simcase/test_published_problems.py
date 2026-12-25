@@ -19,7 +19,7 @@ EXAMPLES = Path(__file__).resolve().parents[2] / "examples" / "simcase"
 NAMES = sorted(path.stem.removeprefix("published_") for path in EXAMPLES.glob("published_*.json"))
 SLOW = {"duct_startup", "pollu", "square_cylinder_shedding"}
 #: solved as a person would, by ``python -m simcase run`` in a process and a folder of its own, and judged by the files it
-#: saves: the test of the shipped examples (tools/tests/test_examples_smoke.py) leaves the run of these documents to this one
+#: saves (tests/_support/example_documents.py)
 BY_COMMAND = {"square_cylinder_shedding"}
 
 
