@@ -178,7 +178,8 @@ def test_a_steady_document_reports_the_bound_and_leaves_the_corner_heat_to_its_c
     codes = [d["code"] for d in found]
     assert code == 3 and codes.count(CORNER) == 1 and codes.count(OURS) == 1
     ours = next(d for d in found if d["code"] == OURS)
-    assert ours["message"].startswith(galerkin._temperature_bounds.HEAT_FINDING) and "bends" not in ours["message"]
+    assert ours["message"].startswith("Temperature outside its bound: lower side") and "bends" not in ours["message"]
+    assert ours["message"].endswith(galerkin._temperature_bounds.HEAT_FINDING)
 
 
 def test_without_a_fixed_temperature_the_heat_finding_is_ours(tmp_path):

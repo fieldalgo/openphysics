@@ -4,13 +4,13 @@
 
 A post-solve reading: it changes no number. After a steady or transient heat solve it
 
-- (W1) checks, where the maximum principle holds (no heat source, no inward flux, constant prescribed and ambient
-  temperatures, a constant or regional conductivity), that every nodal temperature at every stored time lies within
-  the range of the prescribed, ambient and (transient) start temperatures, within
-  tau = max(1e-6 (hi - lo), 1e-9 max(|lo|, |hi|));
-- (W2) where no such bound exists (a source or a flux), says that the solve may overshoot when the convection or
-  radiation cause applies to a face and, on P1 and 8-node elements, the assembled conduction + convection matrix has
-  a positive off-diagonal entry on that face;
+- (W1) checks, with constant prescribed and ambient temperatures and a constant or regional conductivity, that every
+  nodal temperature at every stored time lies on the side of the prescribed, ambient and (transient) start
+  temperatures that holds: both sides without a heat source or an inward flux, the lower side where heat is only
+  added, the upper where it is only removed. An excursion beyond tau = max(1e-6 (hi - lo), 1e-9 max(|lo|, |hi|)) is
+  recorded; the warning speaks above ``WARNING_SHARE`` of the range;
+- (W2) where heat is both added and removed no bound holds: the record notes that the solve may overshoot where the
+  convection or radiation cause applies (nothing is warned);
 - (W3) on P1 faces, measures how much the surface temperature bends within each convective face element,
   E = sum h |A| d J / 12 over sum h integral |T - T_a|, J the largest jump of the surface gradient to a neighbouring
   boundary element whose normal is within 30 degrees, and warns above ``BENDING_THRESHOLD``; a face whose mean
@@ -64,6 +64,9 @@ BENDING_THRESHOLD = 0.0243
 OBTUSE_FRACTION = 1e-12
 #: the bound tolerance's two parts: of the data range and of the temperature magnitude
 RANGE_TOLERANCE, MAGNITUDE_TOLERANCE = 1e-6, 1e-9
+#: a bound warning speaks only for an excursion above this share of the range (amendment 7); the record keeps every
+#: excursion above tau
+WARNING_SHARE = 1e-4
 #: temperatures or cell numbers above this (the square root of the largest double) are inputs at the ends of a double:
 #: the check's own products can overflow there, and it says nothing (as simcase's corner check), the solver's checks speak
 DOUBLE_END = float(np.sqrt(np.finfo(float).max))
@@ -447,6 +450,33 @@ def _zero(value):
     return False
 
 
+def _sign(value):
+    """0 for no heat, +1 for heat that is nowhere negative (some positive), -1 for nowhere positive, None otherwise
+    (mixed signs, a callback, anything not numeric)."""
+    if value is None:
+        return 0
+    if isinstance(value, Mapping):
+        values = list(value.values())
+    elif _is_number(value):
+        values = [value]
+    elif _numeric_array(value):
+        values = np.asarray(value, dtype=float).ravel().tolist()
+    else:
+        return None
+    if not all(_is_number(v) for v in values):
+        return None
+    values = [float(v) for v in values]
+    if not all(np.isfinite(values)):
+        return None
+    positive, negative = any(v > 0 for v in values), any(v < 0 for v in values)
+    return None if positive and negative else (1 if positive else (-1 if negative else 0))
+
+
+def _number(value):
+    """A temperature as the warnings print it."""
+    return f"{value:.6g}"
+
+
 def evaluate(*, kind, order, mesh, temperature, prescribed, convection, radiation, conductivity, source, flux,
              start=None, transient=False, unsupported=None, times=None):
     """The record ``temperature_bounds`` and the warnings to issue [(kind, text)]."""
@@ -540,57 +570,54 @@ def evaluate(*, kind, order, mesh, temperature, prescribed, convection, radiatio
         return "; ".join(detail) if detail else "none of the known causes applies"
     held = _held_values(prescribed)
     data_constant = held is not None
-    bound_applies = data_constant and _zero(source) and _zero(flux)
-    if bound_applies:
-        given = _given(held, conv, rad, start)
-        if given:
-            lo, hi = float(min(given)), float(max(given))
-            tau = max(RANGE_TOLERANCE * (hi - lo), MAGNITUDE_TOLERANCE * max(abs(lo), abs(hi)))
-            flat = int(np.argmin(T2)), int(np.argmax(T2))
-            tmin = np.unravel_index(flat[0], T2.shape)
-            tmax = np.unravel_index(flat[1], T2.shape)
-            record.update(lower=lo, upper=hi, lower_checked=True, upper_checked=True, tolerance=tau,
-                          minimum=float(T2[tmin]), maximum=float(T2[tmax]),
-                          minimum_at=(int(tmin[1]), int(tmin[0])), maximum_at=(int(tmax[1]), int(tmax[0])))
-            record["excess"] = 0.0
-            for side, value, bound, at, past in (
-                    ("lower", record["minimum"], lo, record["minimum_at"], record["minimum"] < lo - tau),
-                    ("upper", record["maximum"], hi, record["maximum_at"], record["maximum"] > hi + tau)):
-                if past:
-                    excess = _excess(side, value, bound)
-                    record["excess"] = max(record["excess"], excess)
-                    record["excess_node"], record["excess_time_index"] = at
-                    issued.append(("bounds", f"{HEAT_FINDING} Temperature outside the given bounds: {side} side, "
-                                   f"{value!r} K at node {at[0]} at time index {at[1]}, {excess:.6g} K "
-                                   f"({excess / (hi - lo) if hi > lo else float('inf'):.3g} of the range) beyond the "
-                                   f"{side} bound {bound!r} K of the prescribed, ambient and start temperatures (no "
-                                   f"heat is added or removed). Causes that apply: {reasons()}. {ADVICE}"))
+    signs = (_sign(source), _sign(flux))
+    sides = None
+    if data_constant and None not in signs:
+        if signs == (0, 0):
+            sides = ("lower", "upper")                   # nothing added or removed: both bounds hold
+        elif min(signs) >= 0:
+            sides = ("lower",)                           # heat only added: no temperature below the coldest given
+        elif max(signs) <= 0:
+            sides = ("upper",)                           # heat only removed: none above the hottest given
+    given = _given(held, conv, rad, start) if sides else None
+    if sides and given:
+        lo, hi = float(min(given)), float(max(given))
+        tau = max(RANGE_TOLERANCE * (hi - lo), MAGNITUDE_TOLERANCE * max(abs(lo), abs(hi)))
+        flat = int(np.argmin(T2)), int(np.argmax(T2))
+        tmin = np.unravel_index(flat[0], T2.shape)
+        tmax = np.unravel_index(flat[1], T2.shape)
+        record.update(lower=lo if "lower" in sides else None, upper=hi if "upper" in sides else None,
+                      lower_checked="lower" in sides, upper_checked="upper" in sides, tolerance=tau,
+                      minimum=float(T2[tmin]), maximum=float(T2[tmax]),
+                      minimum_at=(int(tmin[1]), int(tmin[0])), maximum_at=(int(tmax[1]), int(tmax[0])))
+        record["excess"] = 0.0
+        why = {("lower", "upper"): "no heat is added or removed", ("lower",): "heat is only added",
+               ("upper",): "heat is only removed"}[sides]
+        span = hi - lo
+        for side, value, bound, at in (("lower", record["minimum"], lo, record["minimum_at"]),
+                                       ("upper", record["maximum"], hi, record["maximum_at"])):
+            if side not in sides:
+                continue
+            excess = _excess(side, value, bound)
+            if not excess > tau:
+                continue
+            record["excess"] = max(record["excess"], excess)
+            record["excess_node"], record["excess_time_index"] = at
+            # the warning speaks above WARNING_SHARE of the range (the record keeps every excursion above tau)
+            if span > 0 and not excess > WARNING_SHARE * span:
+                continue
+            when = f" at time index {at[1]}" if transient else ""
+            share = f" ({excess / span:.3g} of the range)" if span > 0 else ""
+            issued.append(("bounds", f"Temperature outside its bound: {side} side, {_number(value)} K at node "
+                           f"{at[0]}{when}, {excess:.3g} K{share} beyond the {side} bound {_number(bound)} K of the "
+                           f"prescribed, ambient and start temperatures ({why}). Causes that apply: {reasons()}. "
+                           f"{ADVICE} {HEAT_FINDING}"))
     elif data_constant:
-        record["reason"] = "a heat source or an inward flux: no bound to check"
+        record["reason"] = ("heat added and removed (a source or an inward flux of both signs, or a callback): no "
+                            "bound to check")
         if _w2_needed(causes):
-            if geometry.quadratic:
-                entries = None
-            else:
-                system = geometry.linear_stiffness(k_cells)
-                for tag, (h, _) in conv.items():
-                    if h and len(face_sets[tag]):
-                        system = system + geometry.face_mass(face_sets[tag], h)
-                for tag, (eps, _) in rad.items():
-                    faces = face_sets[tag]
-                    if eps and len(faces):
-                        hr = 4 * eps * _SIGMA * float(np.max(last[faces])) ** 3
-                        system = system + geometry.face_mass(faces, hr)
-                touched = set()
-                for tag in set(conv) | set(rad):
-                    if len(face_sets[tag]):
-                        touched |= set(int(x) for x in np.unique(face_sets[tag]))
-                entries = positive_off_diagonals(system, touched)
-            if entries is None or entries:
-                count = "" if entries is None else f" ({entries} positive off-diagonal entries on those faces)"
-                issued.append(("bounds", f"{HEAT_FINDING} No temperature bound applies to this solve (a heat source "
-                               f"or an inward flux), and it may overshoot{count}. Causes that apply: {reasons()}. "
-                               f"{ADVICE}"))
-                record["positive_face_entries"] = entries
+            record["may_overshoot"] = ("No temperature bound applies to this solve, and it may overshoot where the "
+                                       "convection or radiation cause applies.")
     else:
         record["reason"] = "a prescribed temperature is a callback: no bound to check"
     if geometry.order == 1 and not geometry.quadratic and geometry.kind != "hex":
@@ -611,22 +638,30 @@ def evaluate(*, kind, order, mesh, temperature, prescribed, convection, radiatio
             record["bending"][tag] = {"E": float(E), "element": where}
             if E > BENDING_THRESHOLD:
                 place = ", ".join(f"({', '.join(f'{c:.6g}' for c in geometry.nodes[n])})" for n in where)
-                issued.append(("heat", f"{HEAT_FINDING} The surface temperature on {tag!r} bends within elements "
-                               f"(E = {E:.3g} > {BENDING_THRESHOLD}); the heat through this face is probably not "
-                               f"mesh-converged; refine along this face, beginning at the element with nodes "
-                               f"{list(where)} at {place}."))
+                issued.append(("heat", f"The surface temperature on {tag!r} bends within elements (E = {E:.3g} > "
+                               f"{BENDING_THRESHOLD}): the surface temperature along this face, and the heat through it "
+                               f"where heat can also leave elsewhere, are probably not mesh-converged. Refine along "
+                               f"this face, beginning at the element with nodes {list(where)} at {place}. "
+                               f"{HEAT_FINDING}"))
     record["warnings"] = tuple(k for k, _ in issued)
     return record, issued
 
 
 def _given(held, conv, rad, start):
     """The temperatures the bound is the range of: prescribed, ambient and (transient) start."""
-    given = [*held, *(v for _, a in conv.values() for v in _ambients(a)),
-             *(v for _, a in rad.values() for v in _ambients(a))]
+    # a convection or radiation of zero strength moves no heat: its ambient bounds nothing (and the solve with every
+    # emissivity 0 is the solve without radiation, record included)
+    given = [*held, *(v for h, a in conv.values() if _strength(h) for v in _ambients(a)),
+             *(v for e, a in rad.values() if _strength(e) for v in _ambients(a))]
     if start is not None:
         s = np.asarray(start, dtype=float)
         given += [float(s.min()), float(s.max())]
     return given
+
+
+def _strength(value):
+    """Whether a heat transfer coefficient or an emissivity is not zero (one that is not a number counts)."""
+    return not (_is_number(value) and float(value) == 0.0)
 
 
 def _excess(side, value, bound):
@@ -706,6 +741,13 @@ def _unsupported(kwargs, names):
     return f"not checked with {', '.join(used)}" if used else None
 
 
+def _inward(outward):
+    """An outward flux (the 2D solves' form) as the inward flux evaluate reads; a callback stays as it is."""
+    if isinstance(outward, Mapping):
+        return {k: (-float(v) if _is_number(v) else v) for k, v in outward.items()}
+    return -float(outward) if _is_number(outward) else outward
+
+
 def steady_2d(result, args, kwargs):
     """solve_steady_heat_outward's keywords (solve_steady_heat delegates to it)."""
     return dict(kind="axisymmetric" if kwargs.get("coordinate_system", "cartesian") == "axisymmetric" else "2d",
@@ -713,7 +755,7 @@ def steady_2d(result, args, kwargs):
                 temperature=getattr(result, "temperature", None), prescribed=kwargs.get("dirichlet"),
                 convection=kwargs.get("convection"), radiation=kwargs.get("radiation"),
                 conductivity=kwargs.get("conductivity"), source=kwargs.get("heat_source", 0.0),
-                flux=kwargs.get("outward_flux"),
+                flux=_inward(kwargs.get("outward_flux")),
                 unsupported=_unsupported(kwargs, ("motion", "natural_convection", "enclosure_radiation")))
 
 
@@ -723,7 +765,7 @@ def transient_2d(result, args, kwargs):
                 order=1, mesh=_mesh(args, kwargs), temperature=getattr(result, "temperature", None),
                 prescribed=kwargs.get("dirichlet"), convection=kwargs.get("convection"),
                 radiation=kwargs.get("radiation"), conductivity=kwargs.get("conductivity"),
-                source=kwargs.get("heat_source", 0.0), flux=kwargs.get("outward_flux"),
+                source=kwargs.get("heat_source", 0.0), flux=_inward(kwargs.get("outward_flux")),
                 start=kwargs.get("initial_temperature_k"), transient=True, times=kwargs.get("time_s"),
                 unsupported=_unsupported(kwargs, ("motion",)))
 

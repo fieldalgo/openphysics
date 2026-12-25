@@ -3,7 +3,7 @@
 """``W-HEAT-BOUNDS``: galerkin's ``TemperatureBoundWarning`` in a document's log, one warning per finding.
 
 galerkin's heat solves warn after the solve (kind "bounds": a temperature outside the range of the prescribed, ambient
-and start temperatures, or a solve with no such bound that may overshoot; kind "heat": the surface temperature bends
+and start temperatures, on the side that holds; kind "heat": the surface temperature bends
 within the face elements of a convective tag, so the heat through it is probably not mesh-converged). Two of
 simcase's own checks speak about parts of that:
 
