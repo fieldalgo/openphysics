@@ -346,7 +346,8 @@ export async function estimateCadSizes({post,doc,study=null,settings,sizes}){
 export async function estimateCadRun({post,doc,study=null,settings}){
  const st=study&&typeof study==='object'?study:(doc?.studies??[]).find(x=>x.id===study);
  const main=await estimateOnce({post,doc,study,settings,st});
- if(!isSecondOrderStudy(doc,st))return main;
+ // a stopped estimate asks nothing more (version 16 section 29.2: Stop starts no run and chooses nothing)
+ if(!isSecondOrderStudy(doc,st)||main.refusal?.code==='CAD_CANCELLED')return main;
  const first=await estimateOnce({post,doc:firstOrderDocument(doc,st.id),study:st.id,settings,st:{...st,element_order:undefined}});
  const words=firstOrderText(first);
  return {...main,words:words?{en:`${main.words.en} ${words.en}`,ko:`${main.words.ko} ${words.ko}`}:main.words,first,

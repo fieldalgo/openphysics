@@ -5,6 +5,7 @@
 // history and record against the limits before asking, and the panel that lists, adds, renames,
 // changes and deletes studies. A kind change keeps the study's ID and name and drops the fields the new
 // kind does not take; the panel keeps the dropped values for the session (section 7), not the document.
+import {bornOrder,kindChangeOrder} from './workspace-cad-default-order.mjs';
 import {cadRefusal,cadText} from './workspace-cad-ko.mjs';
 import {cadBodyName} from './workspace-cad-boundaries.mjs';
 import {CAD_STRUCTURAL_KINDS,CAD_STUDY_LIMIT,CAD_STEP_LIMIT,CAD_SAVED_LIMIT,cadSavedTimes,CAD_STUDY_MESH_KEYS,CAD_ELEMENT_ORDER_KINDS,CAD_ELEMENT_SHAPE_SINCE,CAD_ACCELERATION_SINCE,CAD_GRAVITY_M_S2,cadStudyAccelerated} from './workspace-cad-schema.mjs';
@@ -439,7 +440,12 @@ export const writtenTime=({end_s,steps,save_every})=>save_every!==undefined&&sav
   // version 12: a sweep starts on the first length of the model (half, once and twice its value)
   const fields=k==='sweep'?newSweepFields(doc):newStudyFields(k);
   if(!fields){say({en:'This model has no dimension, feature value or property above 0 to sweep yet.',ko:'이 모델에는 아직 훑을 0보다 큰 치수, 형상 값, 속성이 없습니다.'});return;}
-  run(()=>ops.addStudy(doc,{name:word(en,ko),kind:k,...fields}).doc,label(`Add study ${en.toLowerCase()}`,`${ko} 스터디 추가`));};
+  // version 16 section 29: a structural study on a part of version 16 is born at second order, not chosen yet (in the
+  // page only): its first estimate, or its first run, chooses once
+  const born=bornOrder(doc,k);let made;
+  try{made=ops.addStudy(doc,{name:word(en,ko),kind:k,...fields,...born});}catch(e){say(cadRefusal({code:e.code,params:e.params,path:e.path},doc)??{en:e.message,ko:e.message});return;}
+  if(born.element_order===2){(state.pendingOrder??=new Set()).add(made.id);}
+  apply(made.doc,label(`Add study ${en.toLowerCase()}`,`${ko} 스터디 추가`));};
  box.append(list,el('p',{},kind,' ',add));
  // version 16 section 6.1: an air enclosure keeps a structural study from running; said before one is made or run
  const air=airCoversStructure(doc),airNote=air?el('p',{id:'cad-study-air-note',className:'validation-warning',role:'note'}):null;
@@ -650,6 +656,14 @@ export const writtenTime=({end_s,steps,save_every})=>save_every!==undefined&&sav
    // version 16 section 15.1: 1 removes the key (editStudy); a kind change keeps it only on the structural kinds
    if(doc.version>=16&&CAD_ELEMENT_ORDER_KINDS.includes(d.kind)&&(d.element_order??1)!==((Object.hasOwn(set,'element_order')?set.element_order:s.element_order)??1)){
     set.element_order=d.element_order??1;keys.push('element order');}
+   // version 16 section 29.2 item 3: a study not chosen yet starts anew on a kind change (thermo_structural drops the
+   // order, structural writes 2, still to be chosen); a user's own change of the order chooses it
+   const pending=!!state.pendingOrder?.has(s.id);
+   if(pending&&keys.includes('kind')){
+    const again=kindChangeOrder(doc,d.kind,true);
+    if(again){set.element_order=again.element_order;if(!keys.includes('element order'))keys.push('element order');}
+    else state.pendingOrder.delete(s.id);
+   }else if(pending&&keys.includes('element order'))state.pendingOrder.delete(s.id);
    // version 16 section 17.1: "curved" or null to clear it, which an element_order of 1 needs too (the reader takes
    // the key only beside an element_order of 2)
    if(shapes&&CAD_ELEMENT_ORDER_KINDS.includes(d.kind)&&(d.element_shape??null)!==(s.element_shape??null)){
