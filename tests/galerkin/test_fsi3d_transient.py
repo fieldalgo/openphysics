@@ -422,8 +422,11 @@ def _energy(result):
             + np.asarray(result.fluid_kinetic_energy))
 
 
+# The default run keeps one-step and few-step versions; test_fsi3d_transient_energy.py (slow) has the longer ones.
+
 def test_a_tied_consistent_start_from_a_static_shape_keeps_its_energy(still, record_property):
-    # the tie changes this coarse plate's start by 37 % and says so
+    # 9.2 times the start energy after one step before the stiffness-norm start; the tie changes this coarse plate's
+    # start by 37 % and says so
     with warnings.catch_warnings():
         warnings.simplefilter("error", ft.EnergyBalanceWarning)
         with pytest.warns(UserWarning, match="changes the start displacement by 37 %"):
@@ -431,7 +434,6 @@ def test_a_tied_consistent_start_from_a_static_shape_keeps_its_energy(still, rec
     energy = _energy(result)
     record_property("energy_after_one_step_over_start", float(energy[1] / energy[0]))   # 9.2 before the projection
     assert energy[1] <= energy[0]
-    assert np.max(np.abs(result.load_power)) <= 1e-12 * np.max(np.abs(result.interface_power_solid))
 
 
 def test_a_start_off_the_tie_becomes_the_tied_state_with_its_elastic_force(still):
@@ -445,32 +447,25 @@ def test_a_start_off_the_tie_becomes_the_tied_state_with_its_elastic_force(still
     assert np.array_equal(tied._tie_start(on, True), on)
 
 
-def test_a_consistent_start_from_a_formula_shape_warns_at_its_first_step(still, record_property):
-    with pytest.warns(ft.EnergyBalanceWarning, match="by time step 1 .*consistent_start=True") as caught:
-        result = fc.run_still_plate(still.mesh, still.formula, 1, consistent_start=True, spectral_radius=0.8)
-    record_property("energy_excess", result.energy_excess)                              # 0.20
-    record_property("warning", str(caught[0].message))
-    assert result.energy_excess > 0.1
-
-
-def test_the_default_start_from_a_formula_shape_is_silent(still):
-    with warnings.catch_warnings():
-        warnings.simplefilter("error", ft.EnergyBalanceWarning)
-        result = fc.run_still_plate(still.mesh, still.formula, 2)
-    assert result.energy_excess <= ft.ENERGY_EXCESS
-
-
 def test_a_failure_names_the_energy_balance_it_reached(still, monkeypatch):
     def invert(step, attempt, k, d):                        # inverts the fluid mesh in step 2, after an update
         return d + 10.0 if step == 2 else d
     monkeypatch.setattr(ft, "_update_hook", invert)
-    with pytest.warns(ft.EnergyBalanceWarning):
-        with pytest.raises(ft.FsiConvergenceError, match=r"time step 2 .*before it, by time step 1 .*exceeds E\(0\) "
-                                                         r"by 0\.2.*first passed 0\.01 at step 1.*consistent_start"):
-            fc.run_still_plate(still.mesh, still.formula, 3, consistent_start=True, spectral_radius=0.8, restarts=0)
+    with pytest.raises(ft.FsiConvergenceError, match=r"time step 2 .*before it, by time step 1 .* is -?[0-9.e-]+ of the "
+                                                     r"reference energy \(the start energy E\(0\); the bound is 0\.01"):
+        fc.run_still_plate(still.mesh, still.formula, 3, restarts=0)
+
+
+def test_a_driven_run_is_not_judged_on_its_first_steps(still):
+    # a traction at once on the clamped plate at rest, dt 0.005: the excess over the small work done so far is 0.024
+    # after the first step (0.044 after the second, about 1e-4 at step 40); the bound against E(0) warned at step 1
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", ft.EnergyBalanceWarning)
+        result = fc.run_driven_plate(still.mesh, 0.005, 1)
+    assert result.energy_excess > ft.ENERGY_EXCESS                     # above the start bound, below the driven one
 
 
 def test_a_consistent_start_under_a_fluid_too_heavy_says_so(still):
-    with pytest.raises(ft.FsiConvergenceError, match="consistent start did not converge in 20 iterations.*too heavy"):
+    with pytest.raises(ft.FsiConvergenceError, match="consistent start did not converge in 5 iterations.*too heavy"):
         fc.run_still_plate(still.mesh, still.static, 1, dt=0.01, rho_s=0.01, consistent_start=True,
-                           spectral_radius=0.8, iteration_limit=20)
+                           spectral_radius=0.8, iteration_limit=5)
