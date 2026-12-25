@@ -53,7 +53,6 @@ from ._buoyant_flow_common import (TOLERANCE, NavierStokes, flow_warnings as _wa
 # the shared pieces under the names this module had (the tests of the steady engine replace or reuse them here)
 from ._buoyant_flow_common import INTERFACE, Part as _Part, part_mesh as _part_mesh  # noqa: F401
 from ._buoyant_flow_stop import Settled
-from . import _conjugate_resolution as _resolution
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
 from ._rounding_floor import STOP_NOISE, STOP_ROUNDING, rounding_stop
 from .conjugate_heat import ConjugateHeatResolutionWarning, ConjugateHeatResult
@@ -848,7 +847,7 @@ def _result(system, u, pressure, temperature, history, path, steps_limit):
     velocity_whole = np.stack([whole[:system.n_t], whole[system.n_t:]], axis=1)
     if system.variable:                   # the coupled solution's own heat rates, with k at the points
         heat = system.law_heat(u, temperature)
-        outside = _outside_data(system, np.asarray(heat.temperature))
+        outside = _common.outside_data(system, np.asarray(heat.temperature))
         mu_range, k_range = system.property_ranges(temperature)
         system.at_region_means(temperature)
     else:
@@ -899,15 +898,6 @@ def _constant_ranges(system):
     k = {name: (float(system.k[regions == r].min()), float(system.k[regions == r].max()))
          for r, name in enumerate(mesh.region_names) if np.any(regions == r)}
     return mu, k
-
-
-def _outside_data(system, temperature):
-    """[what galerkin.conjugate_heat says about a temperature outside its data] for the coupled solution's own heat."""
-    ambient = [float(pair[1]) for pair in (system.convection_input or {}).values() if pair[0] > 0]
-    sources = [float(system.q.min()), float(system.q.max())] + [float(q) for q in (system.flux_input or {}).values()]
-    text = _resolution.finding(system.cells, temperature, 2, None, None, temperature[system.fixed_tt].tolist() + ambient,
-                               (min(sources), max(sources)))[1]
-    return [text] if text else []
 
 
 def _heat_result(system, velocity_whole):
