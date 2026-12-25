@@ -28,7 +28,7 @@ let failed = false;
 const record = (name, ok, detail) => { report.checks[name] = {ok, ...detail}; if (!ok) failed = true; console.log(`${ok ? 'PASS' : 'FAIL'} ${name}`); };
 const sessionText = doc => JSON.stringify({format: 'openphysics-studio-session', version: 2, application: 'model3d', document: doc});
 const BARS = {magnetic_flux_density_magnitude: / T /, current_density_magnitude: / A\/m² /, joule_power_density: / W\/m³ /,
-  speed: / m\/s /, magnetic_peclet_number: / 1 /};
+  speed: / m\/s /, magnetic_peclet_number: / \(dimensionless\) /};
 
 async function open(browser, viewport) {
   const page = await browser.newPage({viewport});

@@ -122,6 +122,7 @@ await check('R', async () => {
   const kept = await page.inputValue(at), invalid = await page.getAttribute(at, 'aria-invalid'), body = await page.evaluate(() => document.body.innerText);
   await page.click(`[data-m3-restore="rec:${key}"]`); await settled(); const back = await page.inputValue(at);
   await put('rec', key.replace('youngs_modulus', 'poisson_ratio'), '0.3, 0.3, 1.01');
+  await page.click('#inspector h3');                                              // beside the fields it is said once the field Tab went on to is left
   await page.waitForSelector('.m3-refused', {timeout: 10000}); const words = await page.textContent('.m3-refused');
   await page.click('#undo-edit'); await settled(); await page.waitForFunction(() => !document.querySelector('.m3-refused'), null, {timeout: 10000});
   return {ok: kept === '140, 10 GPa' && invalid === 'true' && /three values, such as/.test(body) && back === before && /nu23/.test(words), kept, back, words};

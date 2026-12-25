@@ -93,6 +93,6 @@ test('Undo and Redo act on the model on screen, and on nothing where a page has 
 
 test('a unit switch answered after the frame changed writes nothing',()=>{
  const view=text('workspace-frame-view.mjs'),at=view.indexOf('async function switchUnits('),body=view.slice(at,view.indexOf('\n }\n',at));
- assert.match(body,/sent=doc,[^;]*unitRequest\(f,sent,/);
+ assert.match(body,/sent=doc,[^;]*unitRequest\(f,keeper\.written\(sent\),/);
  assert.ok(body.indexOf('if(sent!==doc)return')>body.indexOf('await ctx.request')&&body.indexOf('if(sent!==doc)return')<body.indexOf('change('),body);
 });

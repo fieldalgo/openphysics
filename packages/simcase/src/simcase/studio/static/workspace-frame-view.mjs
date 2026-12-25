@@ -12,6 +12,7 @@ import {drawPanel} from './workspace-keep-field.mjs';
 import {savedRefused} from './workspace-unsaved.mjs';
 import * as THREE from '/vendor/three-0.186.1/three.module.js';
 import {markPageTabs} from './workspace-tabs.mjs';
+import {acceptanceKeeper} from './workspace-accepted.mjs';
 import {STATIC,MODES,BUCKLING,LARGE,BLOCK,EXAMPLES_URL,DIAGRAMS,words,solveTimeText,refusalText,setLanguage,language,shown,shownUnit,entryOf,kindOf,kindWords,blockOf,
  pathText,parsePath,fieldOf,quantityOf,getAt,edit as editDoc,memberRemoval,quantityTexts,unitRequest,applyConverted,fieldForRefusal,
  decode,decodeModel,extentOf,diagramGeometry,deformedGeometry,modeGeometry,loadArrows,jumpMarkers,informationLines,
@@ -92,6 +93,7 @@ export function createFrameView(ctx){
  // a message and the probe's line are kept as the words they were made from, so that they follow the language
  const textOf=m=>typeof m==='function'?m():m??'';
  let said='';
+ const keeper=acceptanceKeeper(),leaving=()=>keeper.written(doc);      // doc has plain values; leaving() is what leaves the page
  const say=text=>{message=text;said=textOf(text);ctx.notice?.(said);};
  const shownTitle=()=>title||words('app');
  const form=()=>forms[kindOf(doc)];
@@ -116,9 +118,9 @@ export function createFrameView(ctx){
  function check(){checking=checkNow();return checking;}
  async function checkNow(){
   const mine=++checks;refusal=null;
-  try{await loadForm(kindOf(doc));if(mine!==checks)return;const answer=await ctx.request('/api/frame/check',{doc});if(mine!==checks)return;checked=answer;
-   if(!answer.ok)refusal={detail:answer.detail,path:answer.path,code:answer.code,korean:answer.korean};
-   else if(!answer.runnable)refusal={...answer.run_refusal,soft:true};}
+  try{await loadForm(kindOf(doc));if(mine!==checks)return;const answer=await ctx.request('/api/frame/check',{doc:leaving()});if(mine!==checks)return;checked=answer;
+   if(!answer.ok)refusal={detail:answer.detail,path:keeper.shownPath(answer.path),code:answer.code,korean:answer.korean};
+   else if(!answer.runnable)refusal={...answer.run_refusal,path:keeper.shownPath(answer.run_refusal?.path),soft:true};}
   catch(e){if(mine!==checks)return;refusal={detail:e.message};}
   saveChecked();render();
  }
@@ -133,13 +135,13 @@ export function createFrameView(ctx){
  }
  let opened=0;   // the number of the open document: a run started under an earlier one belongs to that one
  function open(next,{asTitle=null,runs=[],text=null,recovered=false}={}){
-  entryOf(next);opened++;typedRows.forget();doc=JSON.parse(JSON.stringify(next));written=recovered?null:doc;source=text;title=asTitle||doc.name||'';records=runs.slice();saved=new Set(recovered?[]:records);past=[];future=[];viewed=records.length?records.length-1:null;
+  entryOf(next);opened++;typedRows.forget();doc=keeper.open(JSON.parse(JSON.stringify(next)));written=recovered?null:doc;source=text;title=asTitle||doc.name||'';records=runs.slice();saved=new Set(recovered?[]:records);past=[];future=[];viewed=records.length?records.length-1:null;
   show=viewed===null?'model':[STATIC,LARGE].includes(records[viewed].kind)?'deformed':'mode';mode=0;scale=null;pathState=null;curveOf=null;visible=true;ctx.onShow?.();selection='document';probe=null;ctx.ui.page='Model';check();render();
  }
  // the documents before and after the one shown, for Undo and Redo; opening another document starts them again
  let past=[],future=[];const HISTORY=100;
  function change(fn,announce=''){
-  try{const next=fn(doc);past.push(doc);if(past.length>HISTORY)past.shift();future=[];doc=next;message=announce;check();ctx.onState?.();}
+  try{const next=keeper.edited(fn,doc);past.push(doc);if(past.length>HISTORY)past.shift();future=[];doc=next;const dropped=keeper.dropped();message=dropped?()=>[textOf(announce),dropped].filter(Boolean).join(' '):announce;check();ctx.onState?.();}
   catch(e){editFailures++;say(e.message);render();}
  }
  function step(from,to,said){if(!from.length)return;to.push(doc);doc=from.pop();say(()=>words(said));check();ctx.onState?.();}
@@ -150,10 +152,10 @@ export function createFrameView(ctx){
   say(()=>words(loose.length?'member_removed_loose':'member_removed',{name,loads,nodes:loose.join(', ')}));
  }
  async function switchUnits(group,unit){
-  try{const f=form(),sent=doc,{items,request}=unitRequest(f,sent,group,unit);if(!items.length)return;
+  try{const f=form(),sent=doc,{items,request}=unitRequest(f,keeper.written(sent),group,unit);if(!items.length)return;
    const answer=await ctx.request('/api/form/convert',request);
    if(sent!==doc)return say(()=>words('units_late',{unit}));       // the frame was edited or another opened since: the answer is not for it
-   change(d=>applyConverted(d,items,answer.items),()=>words('units_written',{count:items.length,unit}));}
+   change(d=>applyConverted(keeper.written(d),items,answer.items),()=>words('units_written',{count:items.length,unit}));}
   catch(e){say(e.message);render();}
  }
  async function run(){
@@ -165,7 +167,7 @@ export function createFrameView(ctx){
   running={started:Date.now(),estimate:checked?.estimated_seconds??null,id:null};render();
   const mine=opened,runTitle=shownTitle(),elsewhere=()=>mine!==opened;
   try{
-   const start=await ctx.request('/api/frame/run',{doc});running.id=start.run;let status;
+   const start=await ctx.request('/api/frame/run',{doc:leaving()});running.id=start.run;let status;
    for(;;){
     status=await ctx.get(`/api/frame/runs/${encodeURIComponent(start.run)}`);
     if(status.status!=='running')break;
@@ -174,7 +176,7 @@ export function createFrameView(ctx){
     await new Promise(r=>setTimeout(r,POLL_MS));
    }
    if(elsewhere())return say(()=>words('run_elsewhere',{title:runTitle}));
-   if(status.status!=='done'&&status.status!=='stopped'){if(status.error?.path)refusal={detail:status.error.detail,path:status.error.path,code:status.error.code,korean:status.error.korean};throw new Error(status.error?.detail||words('run_failed'));}
+   if(status.status!=='done'&&status.status!=='stopped'){if(status.error?.path)refusal={detail:status.error.detail,path:keeper.shownPath(status.error.path),code:status.error.code,korean:status.error.korean};throw new Error(status.error?.detail||words('run_failed'));}
    const record=await ctx.get(`/api/frame/runs/${encodeURIComponent(start.run)}/record`);
    if(elsewhere())return say(()=>words('run_elsewhere',{title:runTitle}));
    records.push(record);if(records.length>4)records.shift();viewed=records.length-1;show=[STATIC,LARGE].includes(record.kind)?'deformed':'mode';mode=0;scale=null;pathState=null;curveOf=null;
@@ -191,8 +193,8 @@ export function createFrameView(ctx){
  const saySaved=(name,first)=>{savedSay=()=>(savedRefused(name,refusal,refusal&&refusalText(refusal))??words('saved',{name}))+first;savedSaid=savedSay();say(savedSay);ctx.onSaved?.();return savedSaid;};
  const saveChecked=()=>{if(savedSay&&message===savedSay&&savedSay()!==savedSaid){savedSaid=savedSay();say(savedSay);}};
  /** Both say what they said when the file was written, or null. */
- function saveDocument(){const first=beforeWriting();if(first===null)return null;const name=`${slug(title||UNTITLED)}.json`;download(savedText(doc,source),name);written=doc;const said=saySaved(name,first);render();ctx.onState?.();return said;}
- function saveSession(){const first=beforeWriting();if(first===null)return null;try{const text=writeFrameSession(doc,records,source),name=sessionFileName(title||UNTITLED);download(text,name);saved=new Set(records);written=doc;const said=saySaved(name,first);render();return said;}catch(e){say(e.message);return null;}}
+ function saveDocument(){const first=beforeWriting();if(first===null)return null;const name=`${slug(title||UNTITLED)}.json`;download(savedText(leaving(),source),name);written=doc;const said=saySaved(name,first);render();ctx.onState?.();return said;}
+ function saveSession(){const first=beforeWriting();if(first===null)return null;try{const text=writeFrameSession(leaving(),records,source),name=sessionFileName(title||UNTITLED);download(text,name);saved=new Set(records);written=doc;const said=saySaved(name,first);render();return said;}catch(e){say(e.message);return null;}}
  async function openFile(file,asSession){
   try{const text=await file.text(),tree=JSON.parse(text);
    if(asSession){const s=readFrameSession(tree);if(!mayReplace())return;open(s.document,{asTitle:file.name,runs:s.runs,text:s.source});}
@@ -215,7 +217,7 @@ export function createFrameView(ctx){
   else{const list=f?.kind==='id'?(segs.at(-1)==='section'?names().sections:segs.at(-1)==='member'?names().members:names().nodes):null;
    control=`<input name="value" value="${esc(textOfValue(v))}" spellcheck="false" aria-label="${esc(label)}"${list?` list="frame-names-${esc(segs.at(-1))}"`:''}>`;}
   const refused=refusal&&!refusal.soft&&fieldForRefusal(refusal.path,shownPathsNow())===id;
-  const info=(checked?.information??[]).filter(i=>i.path===id).map(i=>`<p class="note" data-frame-info="${esc(id)}">${esc(i.message)}</p>`).join('');
+  const info=(checked?.information??[]).filter(i=>keeper.shownPath(i.path)===id).map(i=>`<p class="note" data-frame-info="${esc(id)}">${esc(i.message)}</p>`).join('');
   return `<form class="frame-field" data-frame-field="${esc(id)}"><label>${esc(label)}${esc(hint)} ${control}</label><button type="submit">${esc(words('apply'))}</button>`+
    `<button type="button" data-frame-unset="${esc(id)}" aria-label="${esc(words('remove_named',{what:label}))}">${esc(words('remove'))}</button></form>`+
    (refused?`<p class="m3-refused" role="alert" data-frame-refused="${esc(id)}">${esc(refusalText(refusal))}</p>`:'')+info;
@@ -448,7 +450,7 @@ export function createFrameView(ctx){
    html+=`<div class="mag-menus frame-menus"><label>${esc(words('show'))} <select data-frame-show>${options.map(([v2,t])=>`<option value="${v2}"${v2===show?' selected':''}>${esc(t)}</option>`).join('')}</select></label>`+
     `<label>${esc(words('scale'))} <input data-frame-scale-input value="${esc(scale??current??'')}" size="9" aria-label="${esc(words('scale'))}"></label>`+
     `<label><input type="checkbox" data-frame-axes${showAxes?' checked':''}> ${esc(words('axes'))}</label><label><input type="checkbox" data-frame-sections${showSections?' checked':''}> ${esc(words('sections_drawn'))}</label></div>`;
-   if(record&&outOfDate(record,doc))html+=`<p class="m3-refused" data-frame-out-of-date>${esc(words('out_of_date'))}</p>`;
+   if(record&&outOfDate(record,leaving()))html+=`<p class="m3-refused" data-frame-out-of-date>${esc(words('out_of_date'))}</p>`;
    html+=`<div class="frame-stage"><canvas class="frame-canvas" data-frame-canvas tabindex="0" aria-label="${esc(words('app'))}"></canvas></div><p class="note" data-frame-scale-label></p>`+scaleLabels(sc,dec,record?record.document:doc)+
     `<p class="note" data-frame-probe aria-live="polite">${esc(textOf(probe)||(record?.kind===LARGE?pathWords('probe_hint'):words('probe')))}</p>`;
    if(record&&dec.stations&&show!=='model')html+=`<p class="note">${esc(words('polyline'))} ${esc(words('after_load'))}</p>`+
@@ -541,8 +543,8 @@ export function createFrameView(ctx){
    * document alone was written: what to say of a refusal in it, or null */
   unsaved:()=>!!doc&&(unsaved()>0||edited()||typedNow()),documentSaved:file=>{written=doc;ctx.onState?.();return savedRefused(file,refusal,refusal&&refusalText(refusal));},
   title:()=>shownTitle(),stamp:()=>JSON.stringify([doc,records.length,opened]),
-  recoveryText(limit){const text=writeFrameSession(doc,records,source);return text.length<=limit?{text,runs:records.length}:{text:writeFrameSession(doc,[],source),runs:0};},
-  saveSession,document:()=>doc,records:()=>records.slice(),refusal:()=>refusal,checked:()=>checked,
-  sessionText:()=>writeFrameSession(doc,records,source),documentText:()=>savedText(doc,source),
+  recoveryText(limit){const text=writeFrameSession(leaving(),records,source);return text.length<=limit?{text,runs:records.length}:{text:writeFrameSession(leaving(),[],source),runs:0};},
+  saveSession,document:()=>doc&&leaving(),records:()=>records.slice(),refusal:()=>refusal,checked:()=>checked,
+  sessionText:()=>writeFrameSession(leaving(),records,source),documentText:()=>savedText(leaving(),source),
  };
 }

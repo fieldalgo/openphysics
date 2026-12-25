@@ -966,7 +966,8 @@ function loadContext(){return JSON.stringify({notebook:notebookStamp(),revision:
 let resultNotice=false;
 // more: optional words shown behind More after the line (one short line, the rest on request).
 // action: {label, data, run}, a button after the text (e.g. Show Run 1), whose data-* attributes are data
-const notice = (text,more='',action=null) => {resultNotice=false;const host=$('file-status');delete host.dataset.held;host.removeAttribute('data-cad-ko');host.textContent = text;
+let noticedAt=-Infinity;                         // when Messages last got a message
+const notice = (text,more='',action=null) => {resultNotice=false;noticedAt=performance.now();const host=$('file-status');delete host.dataset.held;host.removeAttribute('data-cad-ko');host.textContent = text;
  // one action, or a list of them (run retention: the drop swap and Keep Run N's fields after one result)
  for(const one of [action].flat().filter(Boolean)){const button=document.createElement('button');button.type='button';button.className='message-action';button.textContent=one.label;for(const [k,v] of Object.entries(one.data||{}))button.dataset[k]=v;button.onclick=()=>one.run();host.append(' ',button);}
  if(more){const details=document.createElement('details');details.className='message-more';const summary=document.createElement('summary');summary.textContent='More';const body=document.createElement('span');body.className='message-more-text';body.textContent=more;details.append(summary,body);host.append(' ',details);}};
@@ -1434,13 +1435,18 @@ const m3Store=model3dRecoveryStore();
 // m3Baseline: the 3D model's content stamp when it was opened (a committed edit since then counts);
 // m3Recovery: what the footer says ('kept', 'updating', 'unavailable' or null); m3Offer: the stored
 // record Workspace tools can restore (null when none, or once this tab has written its own)
-// m3Dropped (R2c): the runs the last record was written without their maps; m3Note: the message said for them
+// m3Dropped (R2c): the runs the last record was written without their maps; m3Note: the message for them, m3Told: the one said
 let m3Baseline=null,m3Recovery=null,m3Offer=null,m3Own=false,m3Dropped=[],m3Note='';
+// The note waits until a message has stood for 5 s and no question is open: it took the place of why a file was not saved.
+let m3Told='',m3NoteTimer=0;
+function tellM3Note(){clearTimeout(m3NoteTimer);if(!m3Note||m3Note===m3Told)return;
+ if(performance.now()-noticedAt<5000||document.querySelector('dialog[open]')){m3NoteTimer=setTimeout(tellM3Note,1000);return;}
+ if(m3View.active()){m3Told=m3Note;notice(m3Note);}}
 const m3Autosave=new NotebookAutosave(m3Store,{onState:state=>{
  if(state.phase==='pending'||state.phase==='saving')m3Recovery='updating';
  if(state.phase==='current'||state.phase==='saved')m3Recovery='kept';
  // R2c (4.3): over 16 MiB the record leaves out some maps: the footer names those runs; Messages says so once
- if(state.phase==='saved'){m3Dropped=Array.isArray(state.dropped)?state.dropped:[];if(state.note&&state.note!==m3Note)notice(state.note);m3Note=state.note||'';}
+ if(state.phase==='saved'){m3Dropped=Array.isArray(state.dropped)?state.dropped:[];m3Note=state.note||'';if(!m3Note)m3Told='';tellM3Note();}
  if(state.phase==='saved'&&m3Store.movedEarlier())loadModel3dEarlier();
  if(state.phase==='saved'){m3Own=true;m3Offer=null;$('recover-model3d').disabled=true;
   $('model3d-recovery-detail').textContent='3D model kept for recovery in this browser at '+new Date(state.record.savedAt).toLocaleTimeString()+'. Use File › Save for a file you can keep.';}

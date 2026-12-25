@@ -39,3 +39,27 @@ test('the form of a field changes nothing when nothing was typed',async()=>{
  submit();assert.deepEqual(view.document(),doc);
  submit('0 kN, 0 kN, -5 kN');assert.deepEqual(view.document().physics[entry].nodal_loads[0].force,['0 kN','0 kN','-5 kN']);
 });
+test('a value with an accepted warning shows as its value, and its reason stays with it',async()=>{
+ const doc=JSON.parse(fs.readFileSync(EXAMPLE,'utf8')),bar=['geometry','frame','sections','bar'],at=d=>bar.reduce((o,k)=>o[k],d);
+ const accept={'W-MAGNITUDE':'measured'};at(doc).width={value:'100 mm',accept};
+ const {view,forms}=await page(JSON.parse(JSON.stringify(doc)));
+ globalThis.FormData=class{constructor(form){this.form=form;}get(){return this.form.typed;}};
+ const submit=typed=>{forms.splice(0,forms.length,{dataset:{frameField:'geometry.frame.sections.bar.width'},typed});view.renderPage();forms[0].onsubmit({preventDefault(){}});};
+ assert.deepEqual(view.document(),doc);assert.deepEqual(JSON.parse(view.documentText()),doc);
+ submit('100 mm');assert.deepEqual(view.document(),doc);              // the value alone is what the field shows: no edit
+ submit('120 mm');assert.equal(at(view.document()).width,'120 mm');   // the reason was for the other value
+ view.undo();assert.deepEqual(view.document(),doc);
+});
+test('a switch of units keeps the reason with the converted value',async()=>{
+ const doc=JSON.parse(fs.readFileSync(EXAMPLE,'utf8')),bar=d=>d.geometry.frame.sections.bar,menus=[],accept={'W-MAGNITUDE':'measured'};
+ bar(doc).width={value:'100 mm',accept};
+ globalThis.document={documentElement:{lang:'en'},querySelector:element,querySelectorAll:()=>[]};
+ const hosts={inspector:{...element(),querySelectorAll:selector=>selector==='[data-frame-unit]'?menus:[]}};
+ const ctx={$:id=>hosts[id]??=element(),ui:{page:'Model'},render(){},notice(){},applications(){},
+  get:async()=>({fields:[{pattern:'geometry.frame.sections.*.width',kind:'quantity',quantity:'length',forms:['S']}],quantities:{length:{name:'length',unit:'m',menu:['mm','cm']}}}),
+  request:async(url,body)=>url==='/api/form/convert'?{items:body.items.map(t=>({text:t.text==='100 mm'?'10 cm':t.text}))}:{ok:true,runnable:true}};
+ const view=V.createFrameView(ctx),wait=()=>new Promise(r=>setTimeout(r,0));await view.open(doc);await wait();
+ ctx.ui.page='Applications';menus.push({value:'cm',dataset:{frameUnit:'length'}});view.renderPage();menus[0].onchange();await wait();
+ assert.deepEqual(bar(view.document()).width,{value:'10 cm',accept});
+ view.undo();assert.deepEqual(bar(view.document()).width,{value:'100 mm',accept});
+});

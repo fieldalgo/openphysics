@@ -397,8 +397,8 @@ accepts (`accept`) stays in the list with its reason, without the sentence on ho
 A frame can get two of them: a material value or the gravity outside its usual range (`W-MAGNITUDE`), and a node coordinate
 that moved onto the picometre grid (`W-PM-ROUNDING`).
 
-A value written `{"value": …, "accept": {…}}` is shown and edited as the value alone on the pages of 3D models, 2D physics, Transient
-magnetics, Plates and shells and the multiphysics model. The document that is checked, run and saved keeps the reason while the value is
+A value written `{"value": …, "accept": {…}}` is shown and edited as the value alone on the pages of 3D models, 3D frames, 2D physics,
+Transient magnetics, Plates and shells and the multiphysics model. The document that is checked, run and saved keeps the reason while the value is
 the accepted one: another value loses it, and the old value brings it back. In a list, such as the plies of a plate, the reason goes with
 its item when items are moved or removed; when it cannot be told which item it belongs to, it is dropped and the page says so.
 
