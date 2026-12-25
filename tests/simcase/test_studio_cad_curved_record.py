@@ -6,8 +6,8 @@ in a session, opened and saved again unchanged, kept for browser recovery and re
 The records are the server's own, made by cad_study.run with the worker, never written by hand: a plate whose hole wall
 is meshed too coarsely to bend (listed in `straight_faces`), the same plate with straight edges, and a quarter tube whose
 faces all curve. A key the server starts to write and the strict reader does not know fails here. The reader's rule both
-ways is checked too: a curved record without `moved`, and a straight record with `straight_faces` or the nodal stress, are
-refused.
+ways is checked too: a curved record without `moved`, and a straight record with `straight_faces`, are refused, and so is a
+record written before every second-order run read its stress at the nodes, straight with that stress or curved without it.
 
 Needs the CAD worker built from this tree, the compiled mesher and Node; without the worker or the mesher it is skipped,
 which is not a pass.
@@ -22,6 +22,7 @@ import pytest
 import cad_worker
 
 import test_studio_cad_curved as C
+from test_studio_cad_nodal_stress import older
 from simcase.studio import cad_heat, cad_study
 
 STATIC = Path(cad_heat.__file__).parent / "static"
@@ -112,9 +113,24 @@ def test_the_curved_keys_only_in_a_curved_study(records, tmp_path):
     b = copy.deepcopy(straight)
     for x in b["values"]["bodies"].values():
         x.update(max_von_mises_nodal_pa=1.0, max_von_mises_nodal_at_mm=[0.0, 0.0, 0.0])
-    cases["straight with a nodal stress"] = b
+    cases["straight with a nodal stress"] = b                          # below what its own field reads at the nodes
+    old = older(straight)                                              # written before a straight record had any (section 15.5)
+    cases["older straight"] = old
+    b = copy.deepcopy(old)
+    for x, new in zip(b["values"]["bodies"].values(), straight["values"]["bodies"].values()):
+        x.update({k: new[k] for k in ("max_von_mises_nodal_pa", "max_von_mises_nodal_at_mm")})
+    cases["older straight with a curved record's nodal stress"] = b
+    b = copy.deepcopy(old); b["field"]["nodal_stress"] = straight["field"]["nodal_stress"]; cases["older straight with the nodal field"] = b
+    b = older(wall)
+    for x, new in zip(b["values"]["bodies"].values(), wall["values"]["bodies"].values()):
+        x.update({k: new[k] for k in ("max_von_mises_nodal_pa", "max_von_mises_nodal_at_mm")})
+    cases["older curved"] = b
+    cases["older curved without its nodal stress"] = older(wall)
+    b = copy.deepcopy(straight); b["field"]["edge_nodes_m"] = wall["field"]["edge_nodes_m"]; cases["straight with edge_nodes_m"] = b
     b = copy.deepcopy(wall); b["mesh"]["straight_faces"][0]["reason"] = "bent"; cases["unknown reason"] = b
     got = node(READ, cases, tmp_path)
     assert got == {"curved": True, "straight": True, "curved without moved": False, "curved without straight_faces": False,
                    "curved without edge_nodes_m": False, "straight with straight_faces": False,
-                   "straight with a nodal stress": False, "unknown reason": False}
+                   "straight with a nodal stress": False, "unknown reason": False, "older straight": True,
+                   "older straight with a curved record's nodal stress": False, "older straight with the nodal field": False,
+                   "older curved": True, "older curved without its nodal stress": False, "straight with edge_nodes_m": False}
