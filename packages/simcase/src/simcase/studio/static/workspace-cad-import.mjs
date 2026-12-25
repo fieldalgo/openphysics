@@ -203,13 +203,13 @@ export function readFixText(list,who=null){
  const en=[],ko=[];
  for(const f of list){
   if(f?.method==='apex'&&count(f.rows)&&move(f.largest_move_mm)){
-   const at=`${f.rows} ${f.rows===1?'row':'rows'}, up to ${fixMm(f.largest_move_mm)} mm`,atKo=`${f.rows}줄, 최대 ${fixMm(f.largest_move_mm)} mm`;
-   en.push(done?`the cone apex was set onto its apex (${at})`:`the cone apex is set onto its apex (${at})`);
-   ko.push(done?`원뿔의 꼭짓점 줄을 꼭짓점에 맞췄습니다(${atKo}).`:`원뿔의 꼭짓점 줄을 꼭짓점에 맞춥니다(${atKo}).`);
+   const at=`${f.rows} ${f.rows===1?'place':'places'}, up to ${fixMm(f.largest_move_mm)} mm`,atKo=`${f.rows}곳, 가장 크게 ${fixMm(f.largest_move_mm)} mm`;
+   en.push(done?`the tip of a cone surface was closed onto its apex (${at})`:`the tip of the cone surface is closed onto its apex (${at})`);
+   ko.push(done?`원뿔 면의 끝을 꼭짓점에 맞췄습니다(${atKo}).`:`원뿔 면의 끝을 꼭짓점에 맞춥니다(${atKo}).`);
   }else if(f?.method==='pole'&&count(f.vertices)&&move(f.largest_move_mm)){
-   const at=`${f.vertices} ${f.vertices===1?'vertex':'vertices'}, up to ${fixMm(f.largest_move_mm)} mm`,atKo=`${f.vertices}개, 최대 ${fixMm(f.largest_move_mm)} mm`;
-   en.push(done?`the sphere's pole vertices were set onto the pole (${at})`:`the sphere's pole vertices are set onto the pole (${at})`);
-   ko.push(done?`구의 극 꼭짓점을 극에 맞췄습니다(${atKo}).`:`구의 극 꼭짓점을 극에 맞춥니다(${atKo}).`);
+   const at=`${f.vertices} ${f.vertices===1?'point':'points'}, up to ${fixMm(f.largest_move_mm)} mm`,atKo=`${f.vertices}곳, 가장 크게 ${fixMm(f.largest_move_mm)} mm`;
+   en.push(done?`a sphere's pole points were set onto its pole (${at})`:`a sphere's pole points are set onto its pole (${at})`);
+   ko.push(done?`구면의 극점을 맞췄습니다(${atKo}).`:`구면의 극점을 맞춥니다(${atKo}).`);
   }else return null;
  }
  return done?{en:`${who}: ${en.join('; ')}.`,ko:`${who}: ${ko.join(' ')}`}
