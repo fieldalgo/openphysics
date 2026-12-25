@@ -256,6 +256,14 @@ issue `galerkin.TemperatureBoundWarning`; no number changes. Its text begins wit
   the excess, the largest h dx/k of each convective (radiating) tag with its sentence, whether or not anything warns,
   and E per convective tag. The obtuse cause is computed only when a bound warning is due (`obtuse_checked`); when
   `obtuse_checked` is False, an empty cause list does not mean that the mesh has no obtuse angle.
+  The sentence says the cell number is about 1 or less where it is, and warns only above 1.
+- **On shipped content.** Run over the `examples/` documents and scripts with convection, the heat warning gave 2
+  warnings, both on the coarse levels of the NAFEMS T4 benchmark (5.7 % and 2.3 % change on refinement), and no false
+  alarm: a small set.
+- **In simcase documents** the warning is `W-HEAT-BOUNDS`, left out where simcase's own check warned about the same
+  finding: `W-CONVECTION-CORNER` on that tag, `W-TRANSIENT-OVERSHOOT` on a transient document. Where they disagree on
+  the stored cases, the heat warning was right on all 4 judged held-out cases and the corner check on none, so a
+  silent corner check does not stand in for it.
 
 **Limits.** The check is not applied (`applied` False, with the reason) with motion, natural convection, enclosure
 radiation, thermal contact, a conductivity model, callbacks or JAX/PyTorch values. E is not defined on P2 or

@@ -431,7 +431,12 @@ def solve_joule3d(doc, mesh, verbose=True):
     doc = doc.copy()
     doc.validate()
     mesh, route, built = t3._accept(doc, mesh, builder="build_joule3d_mesh")
-    return (_solve_transient if kind == TRANSIENT else _solve)(doc, mesh, route, built, 0.0, verbose)
+    from .engine_warnings import collecting
+    # the engines' warnings as simcase.run records them, so that the result is run's
+    with collecting(doc) as documents:
+        result = (_solve_transient if kind == TRANSIENT else _solve)(doc, mesh, route, built, 0.0, verbose)
+        documents.append(getattr(result, "doc", None))
+    return result
 
 
 def _region_groups(mesh):

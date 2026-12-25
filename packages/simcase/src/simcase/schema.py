@@ -96,8 +96,6 @@ class Document:
     geometry_complex: object = field(default=None, init=False, repr=False)
     #: format 0.3: the resolved SI tree (same keys as ``data``, without ``accept``); None when not read
     si: dict | None = field(default=None, init=False, repr=False, compare=False)
-    #: which of simcase's own heat checks judged this document's solve, and where (simcase.heat_checks)
-    heat_checks: dict = field(default_factory=dict, init=False, repr=False, compare=False)
     #: format 0.3: every coded diagnostic, append-only (the ``diagnostics`` property)
     _diagnostics: DiagnosticList | None = field(default=None, init=False, repr=False, compare=False)
     #: format 0.3: ``[{"path", "value", "reason"}]`` of every default the reader applied
@@ -323,7 +321,6 @@ class Document:
         other.geometry_roundings = list(self.geometry_roundings)
         other.geometry_model = self.geometry_model
         other.geometry_complex = self.geometry_complex
-        other.heat_checks = {check: set(where) for check, where in self.heat_checks.items()}
         if self.si is not None:
             other.si = copy.deepcopy(self.si)
             other.diagnostics = self.diagnostics.copy()

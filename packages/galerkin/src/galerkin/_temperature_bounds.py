@@ -64,6 +64,10 @@ BENDING_THRESHOLD = 0.0243
 OBTUSE_FRACTION = 1e-12
 #: the bound tolerance's two parts: of the data range and of the temperature magnitude
 RANGE_TOLERANCE, MAGNITUDE_TOLERANCE = 1e-6, 1e-9
+#: temperatures or cell numbers above this (the square root of the largest double) are inputs at the ends of a double:
+#: the check's own products can overflow there, and it says nothing (as simcase's corner check), the solver's checks speak
+DOUBLE_END = float(np.sqrt(np.finfo(float).max))
+ENDS_OF_A_DOUBLE = "temperatures or cell numbers at the ends of a double: the solver's own checks speak"
 #: a neighbouring boundary element counts for the bending indicator when the normals are within this angle
 NEIGHBOUR_DEGREES = 30.0
 
@@ -79,7 +83,11 @@ CONSISTENT_MASS_DETAIL = ("consistent mass: the transient solve uses the consist
 
 
 def cell_sentence(tag, value, quadratic):
-    """The sentence the record carries for each convective or radiating tag, whatever warns."""
+    """The sentence the record carries for each convective or radiating tag, whatever warns. At most 1 it says so
+    instead of the warning words (amended 2026-12-25: carried at any value, they read as a warning at 0.09)."""
+    if not value > 1.0:
+        return (f"h dx/k on {tag!r} reaches {value:.3g}: about 1 or less, as advised near an edge where the surface "
+                "temperature jumps")
     text = (f"h dx/k on {tag!r} reaches {value:.3g}: above about 1 near an edge where the surface temperature jumps, "
             "the heat through this face is not mesh-converged")
     if quadratic:
@@ -469,6 +477,8 @@ def evaluate(*, kind, order, mesh, temperature, prescribed, convection, radiatio
     corners = len(geometry.nodes) if geometry.kind != "hex" else T2.shape[1]
     T2 = T2[:, :corners]
     last = T2[-1]
+    if not (np.all(np.isfinite(T2)) and float(np.max(np.abs(T2), initial=0.0)) <= DOUBLE_END):
+        return _skip(ENDS_OF_A_DOUBLE), []
     linear_count = len(geometry.nodes)
     causes, detail = [], []
     scalar_k = float(conductivity) if _is_number(conductivity) else None
@@ -503,6 +513,8 @@ def evaluate(*, kind, order, mesh, temperature, prescribed, convection, radiatio
         cell_numbers[tag if tag not in cell_numbers else f"{tag} (radiation)"] = entry
         if values[i] > worst_rad[0]:
             worst_rad = (float(values[i]), tag)
+    if not max(worst_conv[0], worst_rad[0]) <= DOUBLE_END:
+        return _skip(ENDS_OF_A_DOUBLE), []
     if worst_conv[0] > 1.0:
         causes.append("convection")
         detail.append(CONVECTION_DETAIL.format(value=worst_conv[0], tag=worst_conv[1]))

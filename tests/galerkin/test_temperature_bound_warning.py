@@ -266,6 +266,15 @@ def test_the_cell_sentence_of_quadratic_elements_says_the_heat_can_be_wrong_by_a
     assert "factor of two" not in entry["sentence"]
 
 
+@pytest.mark.parametrize("order", [1, 2])
+def test_the_cell_sentence_at_most_1_does_not_read_as_a_warning(order):
+    # wording amendment (2026-12-25): at h dx/k <= 1 the sentence says so instead of "not mesh-converged"
+    result, _ = run(square, 0.5, order)
+    (entry,) = result.temperature_bounds["cell_numbers"].values()
+    assert "about 1 or less" in entry["sentence"] and "not mesh-converged" not in entry["sentence"]
+    assert "factor of two" not in entry["sentence"]
+
+
 def test_the_warning_reads_the_solution_only():
     # B3/H3: the decorated solve gives the bits of the undecorated one
     m = rectangle_mesh(L, L, N, N)
@@ -409,3 +418,14 @@ def test_solves_in_parallel_threads_each_carry_their_record():
             results = list(pool.map(solve, range(12)))
     assert all(r.temperature_bounds is not None and r.temperature_bounds["applied"] for r in results)
     assert len({r.temperature_bounds["warnings"] for r in results}) == 1
+
+
+def test_inputs_at_the_ends_of_a_double_are_not_judged():
+    # A conductivity of 1e-300 W/(m K) with a source gives temperatures near 1e301 K and h dx/k near 1e300: the check
+    # says nothing there (applied False, with the reason), as simcase's corner check does.
+    m = rectangle_mesh(L, L, N, N)
+    held = {int(i): TD for i in m.boundary["left"]}
+    result, found = run(lambda: solve_steady_heat(m, thermal_conductivity=1e-300, prescribed_temperature=held,
+                                                  heat_source_density=1.0, convection={"top": (10.0, TA)}))
+    assert not found and not result.temperature_bounds["applied"]
+    assert "ends of a double" in result.temperature_bounds["reason"]

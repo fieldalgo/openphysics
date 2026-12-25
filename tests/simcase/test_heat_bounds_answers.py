@@ -4,9 +4,9 @@
 
 galerkin's heat solves warn after the solve about a temperature outside its bounds (kind "bounds") and about the heat
 through a convective tag whose surface temperature bends within its elements (kind "heat"). In a simcase document the
-warning is left out where simcase's own check answers for the same finding on that document (W-CONVECTION-CORNER for
-the heat through a tag beside a fixed temperature, W-TRANSIENT-OVERSHOOT for the range of a transient heat document)
-and is W-HEAT-BOUNDS elsewhere. ``ANSWERS`` is the table, by the simcase module that runs the solve; the source checks
+warning is left out where simcase's own check warned about the same finding on that document (W-CONVECTION-CORNER on
+that tag, beside a fixed temperature; W-TRANSIENT-OVERSHOOT on a transient heat document) and is W-HEAT-BOUNDS
+elsewhere, also where the other check ran and stayed silent (amended 2026-12-25 after comparing the two estimates). ``ANSWERS`` is the table, by the simcase module that runs the solve; the source checks
 below keep it true, and every module that solves heat or runs one of the checks must be in it.
 """
 import copy
@@ -23,9 +23,9 @@ from simcase import examples, heat_checks
 from simcase.cli import main
 
 CORNER, RANGE, OURS = heat_checks.CORNER, heat_checks.RANGE, heat_checks.CODE
-#: for kind "heat": CORNER where the convective tag meets a fixed temperature, else OURS
-CORNER_OR_OURS = f"{CORNER} beside a fixed temperature, else {OURS}"
-#: module -> (what answers for kind "heat", what answers for kind "bounds")
+#: for kind "heat": CORNER where it warned on that tag (beside a fixed temperature), else OURS
+CORNER_OR_OURS = f"{CORNER} where it warned on the tag, else {OURS}"
+#: module -> (what may answer for kind "heat", what may answer for kind "bounds"); RANGE: where it warned, else OURS
 ANSWERS = {
     "thermal": (CORNER_OR_OURS, OURS),
     "thermal_regions": (CORNER_OR_OURS, OURS),
@@ -89,18 +89,59 @@ class Warned:
         return self.text
 
 
-@pytest.mark.parametrize("checks, kind, text, answer", [
-    ({}, "heat", "... The surface temperature on 'top' bends within elements ...", None),
-    ({CORNER: {"top"}}, "heat", "... The surface temperature on 'top' bends within elements ...", CORNER),
-    ({CORNER: {"left"}}, "heat", "... The surface temperature on 'top' bends within elements ...", None),
-    ({CORNER: {"top"}}, "bounds", "... a temperature ... outside ...", None),
-    ({RANGE: {"*"}}, "bounds", "... a temperature ... outside ...", RANGE),
-    ({RANGE: {"*"}}, "heat", "... The surface temperature on 'top' bends within elements ...", None),
+class Logged:
+    def __init__(self, *found):
+        from physmat.units import Diagnostic
+        self.diagnostics = [Diagnostic(code, path, "...") for code, path in found]
+
+
+AT_TOP = (CORNER, "physics.heat1.convection.top.heat_transfer_coefficient")
+BENDS = "... The surface temperature on 'top' bends within elements ..."
+
+
+@pytest.mark.parametrize("found, kind, text, answer", [
+    ((), "heat", BENDS, None),
+    ((AT_TOP,), "heat", BENDS, CORNER),
+    (((CORNER, "physics.heat1.convection.left.heat_transfer_coefficient"),), "heat", BENDS, None),
+    ((AT_TOP,), "bounds", "... a temperature ... outside ...", None),
+    (((RANGE, "study.time"),), "bounds", "... a temperature ... outside ...", RANGE),
+    (((RANGE, "study.time"),), "heat", BENDS, None),
 ])
-def test_answered_by(checks, kind, text, answer):
-    doc = simcase.Document({})
-    doc.heat_checks.update(checks)
-    assert heat_checks.answered_by(doc, Warned(text, kind)) == answer
+def test_answered_by(found, kind, text, answer):
+    assert heat_checks.answered_by(Logged(*found), Warned(text, kind)) == answer
+
+
+def test_a_silent_corner_check_does_not_answer(tmp_path):
+    # Held-out case H1 (i), graded, Bi 50, n 8: a 29 % heat error. The corner check runs on the tag beside the held
+    # side and stays silent (its estimate 1.8 %); galerkin's heat warning (E 0.67) is then W-HEAT-BOUNDS. Under the
+    # first rule ("left out where the corner check ran") it was dropped.
+    import numpy as np
+    from galerkin.mesh import Mesh
+    from galerkin.thermal import solve_steady_heat
+    from simcase import Document, convection_corner, engine_warnings
+    side, n, h = 0.1, 8, 50.0 / 0.1
+    xs = np.concatenate([[0.0], np.linspace(side / (10 * n), side, n)])
+    ys = np.linspace(0.0, side, n + 1)
+    X, Y = np.meshgrid(xs, ys, indexing="xy")
+    nid = lambda i, j: j * len(xs) + i
+    cells = [c for j in range(n) for i in range(len(xs) - 1)
+             for c in ([nid(i, j), nid(i + 1, j), nid(i + 1, j + 1)], [nid(i, j), nid(i + 1, j + 1), nid(i, j + 1)])]
+    edges = {"left": [[nid(0, j), nid(0, j + 1)] for j in range(n)],
+             "top": [[nid(i, n), nid(i + 1, n)] for i in range(len(xs) - 1)]}
+    edges = {k: np.array(v) for k, v in edges.items()}
+    mesh = Mesh(np.column_stack([X.ravel(), Y.ravel()]), np.array(cells), {k: np.unique(v) for k, v in edges.items()},
+                edges)
+    held = {int(i): 400.0 for i in mesh.boundary["left"]}
+    doc = Document.from_dict(probe())
+    arguments = {"thermal_conductivity": 1.0, "prescribed_temperature": held, "convection": {"top": (h, 300.0)}}
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        with engine_warnings.collecting(doc):
+            solved = solve_steady_heat(mesh, **arguments)
+            convection_corner.flag(doc, mesh, arguments, solved.temperature)
+    codes = [(d.code, d.message) for d in doc.diagnostics]
+    assert not [c for c, _ in codes if c == CORNER]
+    assert [m for c, m in codes if c == OURS and "'top' bends" in m]
 
 
 def probe(transient=False, held=True, accept=None):

@@ -99,8 +99,8 @@ def _drawing(frame) -> bool:
 
 def _record(docs, before, category, text, path, message=None):
     """``before``: how many diagnostics the document had when the run began; an older one says nothing of this run.
-    A galerkin ``TemperatureBoundWarning`` is left out where simcase's own check answers for it on a document of the run
-    (a kind judges on its own copy; simcase.heat_checks), and is ``W-HEAT-BOUNDS`` elsewhere."""
+    A galerkin ``TemperatureBoundWarning`` is left out where simcase's own check warned about the same finding on a
+    document of the run (a kind warns on its own copy; simcase.heat_checks), and is ``W-HEAT-BOUNDS`` elsewhere."""
     from physmat.units import Diagnostic
     code = CODES.get(category.__name__, ENGINE)
     if category.__name__ == "TemperatureBoundWarning" and any(heat_checks.answered_by(d, message) for d in docs):
