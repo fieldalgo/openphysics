@@ -1,0 +1,7 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/galerkin/test_species_core.py": 1.0
+  }
+ }
+}
