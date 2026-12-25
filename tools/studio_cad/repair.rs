@@ -327,6 +327,31 @@ pub fn apex_fix(body: &kernel::Body, limit: f64) -> Option<(kernel::Body, usize,
     (fixed.face_count() == body.face_count()).then_some((fixed, rows, largest))
 }
 
+/// The largest move of any one cone apex row the import makes by itself (v16 section 4.11), in mm.
+pub const AUTO_APEX_MM: f64 = 1e-3;
+
+/// v16 section 4.11: closed solid `body`, whose check failed on `tests`, with its cones' apex rows set onto their apexes
+/// ([`apex_rows`] within [`AUTO_APEX_MM`]), when every failed test is one the apex fix answers ([`answered_by_apex`]),
+/// at least one row moves, and the result has the same faces, passes the whole check and encloses a volume; with the
+/// rows moved and the largest move. Else `None`, and the import goes on as before.
+pub fn apex_auto(body: &kernel::Body, tests: &[kernel::FailedTest]) -> Option<(kernel::Body, usize, f64)> {
+    apex_auto_within(body, tests, AUTO_APEX_MM)
+}
+
+/// [`apex_auto`] with rows moved by at most `limit` mm.
+fn apex_auto_within(body: &kernel::Body, tests: &[kernel::FailedTest], limit: f64) -> Option<(kernel::Body, usize, f64)> {
+    if !answered_by_apex(tests) {
+        return None;
+    }
+    let mut record = body.record().clone();
+    let (rows, largest) = apex_rows(&mut record, limit);
+    if rows == 0 {
+        return None;
+    }
+    let fixed = kernel::Body::from_record(record).ok()?;
+    (fixed.face_count() == body.face_count() && checks(&fixed).0.is_empty() && encloses_volume(&fixed).is_ok()).then_some((fixed, rows, largest))
+}
+
 /// The largest move a following `repair` needs to close a solid whose check fails only for its cones' apex rows (v16
 /// section 4.4): [`apex_rows`] within a repair's largest gap, when the result has the same faces and passes the
 /// whole check. The caller has seen that the failed tests are [`answered_by_apex`].
@@ -765,6 +790,28 @@ mod tests {
         let ring = 6e-6 / 5.0 * (2.0 * 5.0f64 * 5.0 + 10.0 * 10.0).sqrt();
         assert!((largest - ring).abs() < 1e-12, "{largest} {ring}");
         assert!(solidcraft_kernel::failing_check(&fixed).unwrap().is_none());
+    }
+
+    #[test]
+    fn the_import_sets_a_cone_s_apex_row_onto_its_apex_only_within_its_limit_and_only_for_the_apex_tests() {
+        // v16 section 4.11: the cone cut 6e-6 mm short in a body of tolerance 1e-3 mm fails the pole test alone
+        let loose = cut_short(6e-6, 1e-3);
+        let failed = solidcraft_kernel::failing_check(&loose).unwrap().expect("the pole test fails").tests;
+        let (fixed, rows, largest) = super::apex_auto(&loose, &failed).expect("the import's apex fix");
+        assert_eq!(rows, 1);
+        let ring = 6e-6 / 5.0 * (2.0 * 5.0f64 * 5.0 + 10.0 * 10.0).sqrt();
+        assert!((largest - ring).abs() < 1e-12, "{largest} {ring}");
+        assert!(largest <= super::AUTO_APEX_MM);
+        assert!(solidcraft_kernel::failing_check(&fixed).unwrap().is_none());
+        assert_eq!(fixed.face_count(), loose.face_count());
+        // a row farther than the limit is not moved, and nothing is made
+        assert!(super::apex_auto_within(&loose, &failed, 1e-5).is_none());
+        // a check that fails any other test beside them is not answered
+        let other = solidcraft_kernel::FailedTest { name: "SmBrep::Test #0 Bad Gap: Edge/Vertex gap across Edgeuse start larger than tol".into(),
+                                                    number: Some(0), owners: vec!["SmEdgeuse".into()], ..failed[0].clone() };
+        assert!(super::apex_auto(&loose, &[failed.clone(), vec![other]].concat()).is_none());
+        // a cone whose check passes has no failed test to answer
+        assert!(super::apex_auto(&cut_short(1e-6, 2e-5), &[]).is_none());
     }
 
     #[test]

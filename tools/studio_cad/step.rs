@@ -246,6 +246,9 @@ pub struct Judged {
     acceptable: Value,
     /// A solid the listing had no time to judge (v16 sections 4.4 and 4.9): it gives `"judged": false`.
     out_of_time: bool,
+    /// v16 section 4.11: what the import's apex fix makes of the solid, `{"rows", "largest_move_mm"}`; null where it
+    /// makes nothing.
+    apex_fixed: Value,
 }
 
 /// What closed solid `index` of `imp` is handed to a `repair` with and whether an import may accept it as read
@@ -264,13 +267,14 @@ fn judge(imp: &kernel::StepImport, index: usize, has_time: &dyn Fn() -> bool) ->
     }
     let (body, face_origin) = settled(imp, index);
     let known = smlib_passed(imp, index, b.source_item, &body);
-    Ok(match read_closed(body, face_origin, known, Ask { hand_over: true, acceptable: true }) {
+    Ok(match read_closed(body, face_origin, known, Ask { hand_over: true, acceptable: true, apex: true }) {
         Closed::Invalid { tolerance, acceptable, .. } => Judged {
             hand_over: tolerance.map(|(_, _, _, names, gap)| (names, gap)),
             acceptable: acceptable.map_or(Value::Null, |(_, a)| a),
             out_of_time: false,
+            apex_fixed: Value::Null,
         },
-        Closed::Valid(_) => Judged::default(),
+        Closed::Valid(imported) => Judged { apex_fixed: imported.apex.unwrap_or(Value::Null), ..Judged::default() },
     })
 }
 
@@ -304,8 +308,8 @@ fn judged_once(imp: &kernel::StepImport, kept: Option<(&std::path::Path, &str)>,
     let judged: Vec<_> = judged.into_iter().map(|j| j.unwrap_or(Judged { out_of_time: true, ..Judged::default() })).collect();
     if let Some((dir, name)) = file.filter(|_| whole) {
         // kept only if reading it back gives every number to the bit
-        let rows: Vec<KeptJudgment> = judged.iter().map(|j| (j.hand_over.clone(), j.acceptable.clone())).collect();
-        if let Some(bytes) = serde_json::to_vec(&rows).ok().filter(|b| serde_json::from_slice::<Vec<KeptJudgment>>(b).is_ok_and(|back| back == rows)) {
+        let rows: Vec<Value> = judged.iter().map(kept_judgment).collect();
+        if let Some(bytes) = serde_json::to_vec(&rows).ok().filter(|b| serde_json::from_slice::<Vec<Value>>(b).is_ok_and(|back| back == rows)) {
             cache_put(dir, &name, bytes);
         }
     }
@@ -343,12 +347,27 @@ fn keep_accepted(dir: &std::path::Path, text: &str, imp: &kernel::StepImport, ju
 
 /// The judgments the cache keeps as `name` ([`judged_name`]).
 fn kept_judgments(dir: &std::path::Path, name: &str) -> Option<Vec<Judged>> {
-    let rows: Vec<KeptJudgment> = serde_json::from_slice(&cache_get(dir, name)?).ok()?;
-    Some(rows.into_iter().map(|(hand_over, acceptable)| Judged { hand_over, acceptable, out_of_time: false }).collect())
+    let rows: Vec<Vec<Value>> = serde_json::from_slice(&cache_get(dir, name)?).ok()?;
+    rows.into_iter().map(|row| match row.as_slice() {
+        [hand_over, acceptable, rest @ ..] if rest.len() <= 1 => Some(Judged {
+            hand_over: serde_json::from_value(hand_over.clone()).ok()?,
+            acceptable: acceptable.clone(),
+            out_of_time: false,
+            apex_fixed: rest.first().cloned().unwrap_or(Value::Null),
+        }),
+        _ => None,
+    }).collect()
 }
 
-/// A [`Judged`] as the cache keeps it: its hand-over, then its `acceptable`.
-type KeptJudgment = (Option<(Vec<String>, f64)>, Value);
+/// A [`Judged`] as the cache keeps it: its hand-over, its `acceptable`, then its `apex_fixed` (v16 section 4.11) only
+/// where it has one, so the rows of every other solid are kept as before.
+fn kept_judgment(j: &Judged) -> Value {
+    let mut row = vec![json!(j.hand_over), j.acceptable.clone()];
+    if !j.apex_fixed.is_null() {
+        row.push(j.apex_fixed.clone());
+    }
+    Value::Array(row)
+}
 
 /// The file name a text's judgments are kept under: the kernel, this worker's own sources (build.py) and the
 /// text, as `refusal_name` is. `None`, and nothing is kept, for a worker built without the hash of its sources.
@@ -472,6 +491,10 @@ pub fn list_reply(imp: &kernel::StepImport, measures: Vec<Option<kernel::BodyMea
             }
             // v16 section 4.9
             solid["acceptable"] = judged.acceptable;
+            // v16 section 4.11: the import sets this solid's cones' apex rows onto their apexes, and it opens valid
+            if !judged.apex_fixed.is_null() {
+                solid["apex_fixed"] = judged.apex_fixed;
+            }
             // v16 sections 4.4 and 4.9: a solid the listing had no time to judge, its `acceptable` null and its
             // hand-over keys absent for that reason alone
             if judged.out_of_time {
@@ -1038,6 +1061,9 @@ pub struct Imported {
     /// A closed solid imported as read under `accept` because it fails only the kernel's tests an import may
     /// accept (v16 section 4.9): those tests, as the listing's `acceptable` gives them. `None` for any other import.
     pub accepted: Option<Value>,
+    /// A closed solid the import made valid by setting its cones' apex rows onto their apexes (v16 section 4.11):
+    /// `{"rows", "largest_move_mm"}`. `None` for any other import.
+    pub apex: Option<Value>,
     /// The transform the file composes from the root of its product tree to the solid (column-major, mm; the
     /// identity for a solid outside every product), for an `unplaced` import (v16 section 4.2.3, draft).
     pub transform: [[f64; 4]; 4],
@@ -1170,7 +1196,7 @@ fn import_placed(text: &str, item: u64, occurrence: &[usize], open_ok: bool, acc
     }
     // Handed to a repair (v16 section 4.4) only for an open solid: a surface model stays refused.
     if !read.closed && open_ok && open_kind(text, item) == "open_solid" {
-        return Ok(Imported { body, face_origin, repaired: Value::Null, deferred: None, accepted: None, transform: crate::tree::IDENTITY });
+        return Ok(Imported { body, face_origin, repaired: Value::Null, deferred: None, accepted: None, apex: None, transform: crate::tree::IDENTITY });
     }
     if !read.closed {
         let message = read.refused.clone().unwrap_or_else(|| "The solid read is not closed".into());
@@ -1194,13 +1220,13 @@ fn import_placed(text: &str, item: u64, occurrence: &[usize], open_ok: bool, acc
         // measured as the judgment measures it: a measure can change the form the kernel holds the body in, and
         // with it the last bits of what is asked of it next
         if kernel::measure(&body).is_ok() {
-            return Ok(Imported { body, face_origin, repaired: Value::Null, deferred: None, accepted: Some(tests), transform: crate::tree::IDENTITY });
+            return Ok(Imported { body, face_origin, repaired: Value::Null, deferred: None, accepted: Some(tests), apex: None, transform: crate::tree::IDENTITY });
         }
     }
     // What the import asks of a solid it cannot make valid: whether a following `repair` could take it (v16
     // section 4.4), only when one follows, and whether it fails only tests an import may accept (section 4.9),
     // only under `accept`.
-    let ask = Ask { hand_over: open_ok, acceptable: accept };
+    let ask = Ask { hand_over: open_ok, acceptable: accept, apex: !accept };
     match read_closed(body, face_origin, smlib_known, ask) {
         Closed::Valid(imported) => Ok(imported),
         // v16 section 4.9: imported as read; a following `repair` works on that body and decides as it does
@@ -1214,10 +1240,10 @@ fn import_placed(text: &str, item: u64, occurrence: &[usize], open_ok: bool, acc
                 }
             }
             let face_origin = settled(&imp, index).1;
-            Ok(Imported { body, face_origin, repaired: Value::Null, deferred: None, accepted: Some(acceptable["tests"].clone()), transform: crate::tree::IDENTITY })
+            Ok(Imported { body, face_origin, repaired: Value::Null, deferred: None, accepted: Some(acceptable["tests"].clone()), apex: None, transform: crate::tree::IDENTITY })
         }
         Closed::Invalid { failed, message, tolerance: Some((body, face_origin, repaired, _, _)), .. } if open_ok => {
-            Ok(Imported { body, face_origin, repaired, deferred: Some(json!({"checks": failed, "message": message})), accepted: None, transform: crate::tree::IDENTITY })
+            Ok(Imported { body, face_origin, repaired, deferred: Some(json!({"checks": failed, "message": message})), accepted: None, apex: None, transform: crate::tree::IDENTITY })
         }
         Closed::Invalid { failed, message, .. } => Err(invalid_refusal(&json!({"checks": failed, "message": message}))),
     }
@@ -1408,6 +1434,9 @@ enum Closed {
 struct Ask {
     hand_over: bool,
     acceptable: bool,
+    /// v16 section 4.11: whether a solid failing only its cones' apex tests is made valid by setting those rows onto
+    /// their apexes. Not under `accept`, whose documents read their solids as before.
+    apex: bool,
 }
 
 /// SmBrep's gap tests (`SmBrep::Test #0` to `#3`, named "Bad Gap": an edge or vertex apart from the faces it
@@ -1472,7 +1501,17 @@ fn read_closed(body: kernel::Body, face_origin: Vec<u64>, smlib_known: bool, ask
     // read its SMLib report rather than check the body again ([`failure_of`]).
     let (failed, message, read_v) = checks(&body, smlib_known, "import");
     if failed.is_empty() {
-        return Closed::Valid(Imported { body, face_origin, repaired: Value::Null, deferred: None, accepted: None, transform: crate::tree::IDENTITY });
+        return Closed::Valid(Imported { body, face_origin, repaired: Value::Null, deferred: None, accepted: None, apex: None, transform: crate::tree::IDENTITY });
+    }
+    // v16 section 4.11: a solid whose record is valid and whose SMLib check fails only its cones' apex tests, each row
+    // within AUTO_APEX_MM of its apex, is made valid by setting those rows onto it, before the snap and repair below
+    if ask.apex && read_v.record.is_ok() {
+        if let Some(Some(failure)) = failure_of(&read_v) {
+            if let Some((fixed, rows, largest)) = crate::repair::apex_auto(&body, &failure.tests) {
+                let apex = Some(json!({"rows": rows, "largest_move_mm": largest}));
+                return Closed::Valid(Imported { body: fixed, face_origin, repaired: Value::Null, deferred: None, accepted: None, apex, transform: crate::tree::IDENTITY });
+            }
+        }
     }
     // v16 section 4.9: judged on the solid as read, before the snap and repair below change it, and given only
     // where they do not make it valid
@@ -1496,7 +1535,7 @@ fn read_closed(body: kernel::Body, face_origin: Vec<u64>, smlib_known: bool, ask
                     "moved_vertices": s.moved, "grown_vertices": 0, "grown_edges": 0,
                     "largest_gap_mm": s.largest,
                 });
-                return Closed::Valid(Imported { body: s.body, face_origin, repaired, deferred: None, accepted: None, transform: crate::tree::IDENTITY });
+                return Closed::Valid(Imported { body: s.body, face_origin, repaired, deferred: None, accepted: None, apex: None, transform: crate::tree::IDENTITY });
             }
             if s.body.face_count() == face_origin.len() {
                 body_v = Some(snap_v);
@@ -1561,7 +1600,7 @@ fn read_closed(body: kernel::Body, face_origin: Vec<u64>, smlib_known: bool, ask
         };
         return Closed::Invalid { failed: still, message: after, tolerance, acceptable: judged_acceptable() };
     }
-    Closed::Valid(Imported { body: repaired_body, face_origin, repaired, deferred: None, accepted: None, transform: crate::tree::IDENTITY })
+    Closed::Valid(Imported { body: repaired_body, face_origin, repaired, deferred: None, accepted: None, apex: None, transform: crate::tree::IDENTITY })
 }
 
 // ---- Open shells and face sets (cad_document_v16.md section 4.4) ------------------------------

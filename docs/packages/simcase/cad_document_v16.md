@@ -355,6 +355,9 @@ SmSurfOfRevolution #10 on 2: each of the 16 faces has one row of its control net
 `largest_apex_move_mm` 5.778334996173659e-06, its 304 faces each its own STEP face, volume 1,726,246.14 mm³; at
 0.000005 mm the reply is the import's own `invalid`. Its requests took 20 to 37 s where measured, inside the
 server's limit (section 10).
+Since section 4.11, a solid whose rows each lie within 0.001 mm of their apex, and which the fix makes valid, is not
+refused or handed over: the import opens it valid by itself. This paragraph applies to the others, and to every
+import under `accept`.
 
 **Faces that share an edge with a solid.** Where the reader gives no solid at all (version 7's `empty`)
 and the file's faces have edges each used by three or more faces, the faces could not be split into shells,
@@ -648,6 +651,43 @@ controls and 96 IGES twins, largest r 0.092 (NIST FTC-11 `rb`), median 0.013, on
 most 0.20 s for one solid. With this version, on CTC-01 `rd`, CTC-05 `rd` and FTC-11 `rb`: r 0.021, 0.0014 and
 0.092; their replay times best of three 1.70 → 1.65 s, 3.91 → 4.78 s and 0.58 → 0.61 s, for meshing 2.23 →
 2.55 s, 6.22 → 6.30 s and 0.99 → 0.94 s, and their listings 1.71 → 2.08 s and 4.11 → 5.08 s (CTC-01, CTC-05).
+
+### 4.11 Cone apex rows set onto the apex (stage 14, automatic)
+
+**Status: built, decided by the user on 2026-12-25; the reply key's name awaits the contract owner.** A closed solid
+whose kernel check fails only because of its cones' apexes is opened valid by the import, which says what it moved. It
+applies when all three hold:
+
+- **Only the apex tests.** The record is valid, and every test SMLib's check fails is SmSurface #5 ("Bad Surf Pole
+  Approximation") or SmSurfOfRevolution #10 ("Dist U"), on cones alone, matched by class, number and name as in section
+  4.4.
+- **Within 0.001 mm.** Each cone face's NURBS row on the boundary of its control net whose points all lie within
+  0.001 mm of the cone's apex, and not all on it, is set onto the apex exactly (section 5.1's apex step, with this
+  fixed limit in place of a `repair`'s `gap_mm`). A row farther off is not moved.
+- **Valid after.** The result has the same faces, passes the kernel's whole check and encloses a volume.
+
+If any of the three fails, nothing is moved and the import goes on as before: its own repair, then section 4.4's
+hand-over and section 4.9's `accept`. Faces, edges and vertices stay where they are, so every face keeps its STEP
+face. The fix runs before the import's own repair and only on a solid that fails the check, so a file that opens now
+gives the same bytes.
+
+- **Reply.** The import's entry (`bodies[k].import`) gains `"apex_fixed": {"rows", "largest_move_mm"}` after
+  `surfaces` and before `volume_check`: the rows moved, and the largest distance a point of them moved. Each solid of
+  the listing gains the same key where the import would apply the fix; that solid is then not `acceptable` and not
+  handed over. The key is absent everywhere else. Studio says how many apex points it set and by at most how much.
+- **Under `accept`.** An import with `"accept": "kernel_check"` does not apply the fix: a document saved with the key
+  reads its solid as it read before, accepted as read with the same tests.
+- **Why the pole test fails.** SMLib calls a natural side of a surface approximately singular when every sample along
+  it lies within half the face's tolerance, and singular only when they lie within about 1e-10 of each other (solidcore's
+  `GetSingularities`). A cone cut just short of its apex therefore passes in a body of tight tolerance and fails in one
+  of loose tolerance. NIST CTC-02 `rc` has cone rows near their apex and passes; STC-07's fail.
+- **Measured.** A cone cut 6e-6 mm short of its apex in a body of tolerance 1e-3 mm fails SmSurface #5 alone. The fix
+  moves its one row by 1.47e-5 mm, and the body passes the whole check (worker unit tests). The repository's
+  `cone_near_apex.step` is a 10 mm cone whose surface stops 2.4e-5 mm short of its tip, with an accuracy of 0.001 mm.
+  It fails SmSurface #5 alone, but with its row set onto the apex its seam edge ends off the tip and the check fails
+  SmFace #31, so the fix does not apply: it is listed `acceptable`, refused `invalid` and accepted under `accept`, as
+  before. NIST STC-07 (AP242 edition 3), 16 rows up to 5.78e-6 mm off, opened valid with section 5.1's step at that
+  move; this section has not yet been run on that file, which is kept outside the repository.
 
 ## 5. Clean-up features (stage 8c)
 
