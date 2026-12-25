@@ -316,7 +316,7 @@ def test_s16_the_drawn_stress_is_the_corner_stress(client, runs, order):
                 if len(at):
                     seen += 1
                     want = np.float32(view.result.solid.corner_stress[cells[t], at[0], a, b])
-                    assert drawn[t, j] == pytest.approx(want, abs=1e-6 * np.abs(drawn).max())
+                    assert drawn[t, j] == pytest.approx(want, abs=float(1e-6 * np.abs(drawn).max()))
         assert seen >= 0.75 * len(ids)                          # the other corners lie between two corners of a cell
     record = floats(get(client, rid, "record")["surface"]["von_mises_stress"])
     assert record.max() == np.float32(get(client, rid, "values")["maximum_von_mises_stress_by_region"]["steel"]["value"])
