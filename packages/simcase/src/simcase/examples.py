@@ -297,8 +297,9 @@ EXAMPLES.update(piezo_thickness_resonator=PIEZO_THICKNESS_RESONATOR,
 from .em_magnetic3d_examples import EDDY_CURRENT_COAXIAL_LINE, MAGNETOSTATICS_IRON_ROD_IN_SOLENOID
 EXAMPLES.update(magnetostatics_iron_rod_in_solenoid=MAGNETOSTATICS_IRON_ROD_IN_SOLENOID,
                 eddy_current_coaxial_line=EDDY_CURRENT_COAXIAL_LINE)
-from .em_driven3d_examples import EM_DRIVEN3D_DIELECTRIC_SLAB
-EXAMPLES.update(em_driven3d_dielectric_slab=EM_DRIVEN3D_DIELECTRIC_SLAB)
+from .em_driven3d_examples import EM_DRIVEN3D_DIELECTRIC_SLAB, EM_DRIVEN3D_INDUCTIVE_WINDOW
+EXAMPLES.update(em_driven3d_dielectric_slab=EM_DRIVEN3D_DIELECTRIC_SLAB,
+                em_driven3d_inductive_window=EM_DRIVEN3D_INDUCTIVE_WINDOW)
 from .mechanics_shell_examples import (PLATE_ANGLE_PLY_CLAMPED, PLATE_LAMINATE_RESERVE, PLATE_MINDLIN_SQUARE,
                                        SHELL_CROSS_PLY_PANEL, SHELL_LAMINATE_CYLINDER, SHELL_PLY_DISCOUNT_PANEL,
                                        SHELL_SCORDELIS_LO_ROOF)
@@ -336,6 +337,8 @@ from .conjugate_examples import CONJUGATE_HEAT_BLOCK_DUCT3D, CONJUGATE_HEAT_CHIP
 EXAMPLES.update(conjugate_chip_channel=CONJUGATE_HEAT_CHIP_CHANNEL, conjugate_block_duct3d=CONJUGATE_HEAT_BLOCK_DUCT3D)
 from .buoyant_examples import BUOYANT_CAVITY, BUOYANT_DOUBLE_GLAZING
 EXAMPLES.update(buoyant_cavity=BUOYANT_CAVITY, buoyant_double_glazing=BUOYANT_DOUBLE_GLAZING)
+from .low_mach_buoyant_examples import LOW_MACH_HOT_WALL_GAP
+EXAMPLES.update(low_mach_hot_wall_gap=LOW_MACH_HOT_WALL_GAP)
 from .transient_buoyant_examples import TRANSIENT_BUOYANT_CAVITY, TRANSIENT_BUOYANT_GLAZING_WARMUP
 EXAMPLES.update(transient_buoyant_cavity=TRANSIENT_BUOYANT_CAVITY,
                 transient_buoyant_glazing_warmup=TRANSIENT_BUOYANT_GLAZING_WARMUP)
@@ -394,6 +397,10 @@ EXAMPLES.update(tracing_electron_gap=TRACING_ELECTRON_GAP, tracing_proton_cyclot
                 tracing_settling_duct=TRACING_SETTLING_DUCT, tracing_glass_ball_rays=TRACING_GLASS_BALL_RAYS)
 from .mhd3d_examples import MHD_MAGNET_ENTRY3D, MHD_MAGNET_EXIT3D  # noqa: E402
 EXAMPLES.update(mhd_magnet_exit3d=MHD_MAGNET_EXIT3D, mhd_magnet_entry3d=MHD_MAGNET_ENTRY3D)
+from .mhd_duct_heat2d_examples import (MHD_DUCT_HEAT_ENTRY, MHD_DUCT_HEAT_SIDE_WALL,
+                                       MHD_DUCT_HEAT_UPWARD)
+EXAMPLES.update(mhd_duct_heat_side_wall=MHD_DUCT_HEAT_SIDE_WALL, mhd_duct_heat_entry=MHD_DUCT_HEAT_ENTRY,
+                mhd_duct_heat_upward=MHD_DUCT_HEAT_UPWARD)
 from .elastohydrodynamic_contact_examples import EHL_BALL_ON_RACE, EHL_ROLLER_ON_FLAT, EHL_SLIDING_ROLLERS
 EXAMPLES.update(ehl_ball_on_race=EHL_BALL_ON_RACE, ehl_roller_on_flat=EHL_ROLLER_ON_FLAT,
                 ehl_sliding_rollers=EHL_SLIDING_ROLLERS)
@@ -403,3 +410,8 @@ EXAMPLES.update(cohesive3d_double_cantilever_beam=COHESIVE3D_DOUBLE_CANTILEVER_B
 
 from .mechanics_connections3d_examples import BOLTED_PLATES, MOTOR_BRACKET_MODES
 EXAMPLES.update(bolted_plates=BOLTED_PLATES, motor_bracket_modes=MOTOR_BRACKET_MODES)
+
+from .mechanics_shell_modes_examples import (PLATE_MODES_SQUARE, PLATE_SHEAR_BUCKLING, SHELL_CYLINDER_BUCKLING,
+                                             SHELL_MODES_PANEL)
+EXAMPLES.update(plate_modes_square=PLATE_MODES_SQUARE, plate_shear_buckling=PLATE_SHEAR_BUCKLING,
+                shell_modes_panel=SHELL_MODES_PANEL, shell_cylinder_buckling=SHELL_CYLINDER_BUCKLING)

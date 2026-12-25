@@ -110,6 +110,7 @@ Studio runs those documents. The last column links the page that holds its valid
 | Cohesive-zone delamination | 2D | steady (load steps) | nonlinear | `cohesive_zone2d` | `mechanics.cohesive2d` | no | [page](packages/simcase/mechanics_cohesive2d.md#validation) |
 | Phase-field brittle fracture (crack path not given) | 2D | steady (load steps) | nonlinear | `phase_field_fracture2d` | `mechanics.phase_field_fracture2d` | no | [page](packages/galerkin/phase_field_fracture2d.md#validation) |
 | Phase-field brittle fracture of 3D bodies (crack path not given) | 3D | steady (load steps) | nonlinear | `phase_field_fracture3d` | `mechanics.phase_field_fracture3d` | no | [page](packages/simcase/mechanics_phase_field_fracture3d.md#validation) |
+| Phase-field brittle-ductile fracture with J2 plasticity, plane strain | 2D | steady (load steps) | nonlinear | `phase_field_ductile2d` | Python only | no | [page](packages/galerkin/phase_field_ductile2d.md#validation) |
 | Cohesive-zone delamination | 3D | steady (load steps) | nonlinear | `cohesive_zone3d` | `mechanics.cohesive3d` | no | [page](packages/simcase/mechanics_cohesive3d.md#validation) |
 | Crack-tip J-integral and stress intensity | 2D | steady | linear | `fracture` | Python only | no | [page](packages/galerkin/fracture2d.md#validation) |
 | J-integral and stress intensity along a 3D crack front | 3D | steady | linear | `fracture3d` | `mechanics.crack3d` | no | [page](packages/simcase/mechanics_crack3d.md#validation) |
@@ -117,9 +118,9 @@ Studio runs those documents. The last column links the page that holds its valid
 | Fatigue life from a load history | post-processing | — | — | `fatigue` | `results.fatigue` | no | [page](packages/simcase/fatigue_life.md#validation) |
 | Plates and shells | 2D plate, 3D shell | steady | linear | `mindlin_plate`, `laminated_plate`, `shell` | `mechanics.plate2d`, `mechanics.shell3d` | yes | [page](packages/simcase/mechanics_shell.md#validation) |
 | Failure of composite laminates: ply stresses, criteria, ply discount | laminate section, 3D shell | steady | nonlinear (ply discount) | `laminate_failure` | Python only | no | [page](packages/galerkin/laminate_failure.md#validation) |
-| Natural frequencies of plates and shells | 2D plate, 3D shell | modal | linear | `plate_shell_modes` | Python only | no | [page](packages/galerkin/plate_shell_modes.md#validation) |
-| Linear buckling of plates and shells | 2D plate, 3D shell | modal | linear | `plate_shell_buckling` | Python only | no | [page](packages/galerkin/plate_shell_buckling.md#validation) |
-| Shells with large deflection, through buckling | 3D shell | steady | nonlinear (geometry) | `shell_path` | `mechanics.shell_large_displacement3d` | no | [page](packages/galerkin/shell_path.md#validation) |
+| Natural frequencies of plates and shells | 2D plate, 3D shell | modal | linear | `plate_shell_modes` | `mechanics.plate_modes2d`, `mechanics.shell_modes3d` | no | [page](packages/simcase/mechanics_shell_modes.md#validation) |
+| Linear buckling of plates and shells | 2D plate, 3D shell | modal | linear | `plate_shell_buckling` | `mechanics.plate_buckling2d`, `mechanics.shell_buckling3d` | no | [page](packages/simcase/mechanics_shell_modes.md#validation) |
+| Shells with large deflection, through buckling | 3D shell | steady | nonlinear (geometry) | `shell_path` | `mechanics.shell_large_displacement3d` | yes | [page](packages/galerkin/shell_path.md#validation) |
 | Damage of composite laminates with a fracture energy per mode (crack band) | 3D shell, 2D laminate | steady | nonlinear (damage) | `laminate_crack_band` | `mechanics.laminate_damage2d` | no | [page](packages/galerkin/laminate_crack_band.md#validation) |
 | Frames and trusses: forces, modes and buckling | 3D beams | steady, modal | linear | `frame3d` | `mechanics.frame3d`, `mechanics.frame_modes3d`, `mechanics.frame_buckling3d` | yes | [page](packages/simcase/frame3d.md#validation) |
 | Frames and trusses: large displacements, limit points and bifurcations | 3D beams | steady | nonlinear (geometric) | `_frame3d_nonlinear` (private) | `mechanics.frame_large_displacement3d` | yes | [page](packages/simcase/frame_large_displacement3d.md#validation) |
@@ -146,8 +147,7 @@ Studio runs those documents. The last column links the page that holds its valid
 | Transient Navier-Stokes flow | 2D | transient | nonlinear | `transient_navier_stokes` | `flow.transient_navier_stokes2d` | no | [page](packages/simcase/transient_flow.md#validation) |
 | Transient Navier-Stokes flow | 3D | transient | nonlinear | `transient_navier_stokes3d` | `flow.transient_navier_stokes3d` | no | [page](packages/simcase/transient_flow.md#validation) |
 | Liquid-metal duct flow in a magnetic field | 2D | steady | linear | `mhd_duct` | `flow.mhd_duct2d` | no | [page](packages/galerkin/mhd_duct.md#validation) |
-| Temperature in a liquid-metal duct | 2D | steady | linear | `duct_heat` | Python only | no | [page](packages/galerkin/duct_heat.md#validation) |
-| Buoyant liquid-metal flow in a vertical duct | 2D | steady | linear | `duct_buoyancy` | Python only | no | [page](packages/galerkin/duct_buoyancy.md#validation) |
+| Temperature in a liquid-metal duct, with buoyancy in a vertical one | 2D | steady | linear | `duct_heat`, `duct_buoyancy` | `thermal.mhd_duct2d` | no | [page](packages/simcase/mhd_duct_heat2d.md#validation) |
 | Liquid-metal flow in a magnetic field | 2D | steady | nonlinear | `mhd` | `flow.mhd2d` | no | [page](packages/galerkin/mhd.md#validation) |
 | Liquid-metal flow in a magnetic field | 3D | steady | nonlinear | `mhd3d` | `flow.mhd3d` | no | [page](packages/galerkin/mhd.md#validation) |
 | Non-Newtonian flow | 2D | steady | nonlinear | `non_newtonian` | Python only | no | [page](packages/galerkin/non_newtonian.md#validation) |
@@ -166,10 +166,11 @@ Studio runs those documents. The last column links the page that holds its valid
 | Compressible inviscid flow (Euler equations) | 2D | transient | nonlinear | `compressible_flow` | `flow.compressible2d` | no | [page](packages/galerkin/compressible_flow.md#validation) |
 | Natural convection (Boussinesq, laminar) | 2D | steady | nonlinear | `buoyant_flow` | `thermal.buoyant2d` | no | [page](packages/simcase/buoyant_flow.md#validation) |
 | Natural convection (Boussinesq, laminar) | 2D | transient | nonlinear | `transient_buoyant_flow` | `thermal.transient_buoyant2d` | no | [page](packages/simcase/transient_buoyant_flow.md#validation) |
-| Natural convection of a gas (low Mach, variable density, laminar) | 2D | steady | nonlinear | `low_mach_buoyant_flow` | Python only | no | [page](packages/galerkin/low_mach_buoyant_flow.md#validation) |
+| Natural convection of a gas (low Mach, variable density, laminar) | 2D | steady | nonlinear | `low_mach_buoyant_flow` | `thermal.low_mach_buoyant2d` | no | [page](packages/simcase/low_mach_buoyant_flow.md#validation) |
 | **Chemistry** | | | | | | | |
 | Transport of diluted species with reactions | 2D | steady, transient | nonlinear | `species_transport` | `species.transport2d` | no | [page](packages/galerkin/species_transport.md#validation) |
 | Current distribution (dilute transport, Butler-Volmer) | 2D | steady, transient | nonlinear | `electrochemistry` | `electrochemistry.secondary2d`, `electrochemistry.tertiary2d` | no | [page](packages/galerkin/electrochemistry.md#validation) |
+| Lithium-ion cell, porous electrodes (P2D, constant-current discharge) | 1D | transient | nonlinear | `lithium_ion` | Python only | no | [page](packages/galerkin/lithium_ion.md#validation) |
 | **General** | | | | | | | |
 | User-defined PDEs as weak forms | 2D, 3D | steady | linear | `weak_form` | Python only | no | [page](packages/galerkin/weak_form.md#validation) |
 <!-- capability-table:end -->
@@ -208,7 +209,7 @@ A plain box can be written as one layer instead:
 Its sides are then named `left`, `right`, `bottom` and `top` instead of `x0`, `x1`, `y0` and `y1`;
 `z0` and `z1` keep their names.
 
-Eight documents in `examples/simcase` need meshloom: `eddy_current_coaxial_line`, `em_driven3d_dielectric_slab`, `em_electrostatics3d_spherical_capacitor`, `finite_plasticity_cavity_block`, `induction_rod_in_solenoid`, `magnetostatics_iron_rod_in_solenoid`, `transient_eddy3d_coaxial_line_sine`
+Nine documents in `examples/simcase` need meshloom: `eddy_current_coaxial_line`, `em_driven3d_dielectric_slab`, `em_driven3d_inductive_window`, `em_electrostatics3d_spherical_capacitor`, `finite_plasticity_cavity_block`, `induction_rod_in_solenoid`, `magnetostatics_iron_rod_in_solenoid`, `transient_eddy3d_coaxial_line_sine`
 and `transient_eddy3d_rod_step`. So do both 3D heat cards of Studio's Library (*Via in a layer stack* and
 *Copper via through a slab*). Frames, plates, shells and the box cavity (`cavity_box`,
 `cavity_lossy_slab`) do not.

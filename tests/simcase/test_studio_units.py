@@ -60,18 +60,20 @@ HEADLESS = {"electric.steady2d", "joule.steady2d", "joule.temperature2d", "mecha
             "electrochemistry.secondary2d", "electrochemistry.tertiary2d",
             "mechanics.frame3d", "mechanics.frame_modes3d", "mechanics.frame_buckling3d",
             "mechanics.response_spectrum3d", "mechanics.random_vibration3d",
-            # the large-displacement frame and shell kinds are documents for the command line and the API (Studio later)
-            "mechanics.frame_large_displacement3d", "mechanics.shell_large_displacement3d",
+            # the large-displacement frame kind is a document for the command line and the API (Studio later)
+            "mechanics.frame_large_displacement3d",
             "thermal.conjugate2d", "thermal.conjugate3d",
-            "thermal.buoyant2d", "thermal.transient_buoyant2d",
+            "thermal.buoyant2d", "thermal.transient_buoyant2d", "thermal.low_mach_buoyant2d",
 "mechanics.prestressed_modes3d",
 "em.charged_particles3d", "flow.particles3d", "em.rays3d",
 "mechanics.prestressed_harmonic3d",
             "mechanics.rotating_modes3d", "mechanics.cyclic_modes3d", "mechanics.cyclic_elasticity3d",
+            "mechanics.plate_modes2d", "mechanics.plate_buckling2d", "mechanics.shell_modes3d",
+            "mechanics.shell_buckling3d",
             # the transient magnetics page checks these through /api/magnetics2d/check, outside this round trip
             "em.rotating_machine2d", "em.rotating_machine_static2d",
             # the plates-and-shells page checks these through /api/shell/check, outside this round trip
-            "mechanics.plate2d", "mechanics.shell3d",
+            "mechanics.plate2d", "mechanics.shell3d", "mechanics.shell_large_displacement3d",
             # the porous-media kinds are documents for the command line and the API (simcase.porous2d)
             "flow.darcy2d", "flow.darcy_transient2d", "mechanics.poroelasticity2d",
             # periodic unit cells likewise (simcase.homogenization)
@@ -108,8 +110,9 @@ HEADLESS = {"electric.steady2d", "joule.steady2d", "joule.temperature2d", "mecha
             "flow.richards2d",
             # compressible flow documents are for the command line and the API (simcase.compressible_flow2d)
             "flow.compressible2d",
-            # liquid metals in a magnetic field: no Studio page yet (simcase.mhd2d, simcase.mhd3d)
-            "flow.mhd_duct2d", "flow.mhd2d", "flow.mhd3d", "em.electrostatic_actuation2d",
+            # liquid metals in a magnetic field: no Studio page yet (simcase.mhd2d, simcase.mhd3d,
+            # simcase.mhd_duct_heat2d)
+            "flow.mhd_duct2d", "flow.mhd2d", "flow.mhd3d", "thermal.mhd_duct2d", "em.electrostatic_actuation2d",
             # electroquasistatics documents are for the command line and the API
             "em.transient_electroquasistatic2d", "em.electroquasistatic2d",
             "em.transient_electroquasistatic3d", "em.electroquasistatic3d",
@@ -179,9 +182,8 @@ OPTICAL_EXAMPLES = [name for name in STUDIO_EXAMPLES
 
 
 def test_the_round_trip_covers_the_studio_examples():
-    # every em.modes2d, em.cavity3d and heat example has a Studio validation route
     # every em.modes2d, em.cavity3d, heat, rotating component and connected structure example has a Studio validation route
-    assert len(STUDIO_EXAMPLES) == 29 and len(OPTICAL_EXAMPLES) == 18, STUDIO_EXAMPLES
+    assert len(STUDIO_EXAMPLES) == 30 and len(OPTICAL_EXAMPLES) == 19, STUDIO_EXAMPLES
     assert {"soi_strip.json", "cavity_box.json", "thermal_regions.json",
             "transient_thermal_uniform.json"} <= set(STUDIO_EXAMPLES)
 

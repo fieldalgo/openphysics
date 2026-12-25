@@ -114,6 +114,8 @@ class Resolution:
         #: the views of one multiphysics document share this dict (geometry block as canonical JSON ->
         #: its evaluated region complex), so a block they all read is evaluated once; None elsewhere
         self.geometry_complexes = None
+        #: the folder of the document's file, and the mesh file already read for this document (``simcase.mesh_file``)
+        self.base_directory = self.mesh_source = None
 
     @property
     def ok(self) -> bool:
@@ -126,13 +128,14 @@ class Resolution:
 
 # -- entry points ---------------------------------------------------------------------------------
 
-def resolve_text(raw) -> Resolution:
-    """Read and resolve a document text (bytes or str)."""
+def resolve_text(raw, *, base_directory=None) -> Resolution:
+    """Read and resolve a document text (bytes or str). ``base_directory``: the folder of its file, for a mesh file beside it."""
     if isinstance(raw, str):
         source = raw.encode("utf-8")
     else:
         source = bytes(raw)
     result = Resolution(source)
+    result.base_directory = base_directory
     tree, found = reader.parse(raw)
     if found:
         result.diagnostics.extend(found)
@@ -141,12 +144,13 @@ def resolve_text(raw) -> Resolution:
 
 
 def resolve_tree(obj, *, from_python: bool = True, coupled_inputs=frozenset(),
-                 geometry_complexes: dict | None = None) -> Resolution:
+                 geometry_complexes: dict | None = None, base_directory=None, mesh_source=None) -> Resolution:
     """Resolve a Python object (``Document.from_dict``): floats are read through their ``repr``.
     ``geometry_complexes`` is the region-complex cache the views of one multiphysics document share."""
     result = Resolution()
     result.coupled_inputs = coupled_inputs
     result.geometry_complexes = geometry_complexes
+    result.base_directory, result.mesh_source = base_directory, mesh_source
     tree, found = reader.read_with_diagnostics(obj) if from_python else (obj, [])
     if found:
         result.diagnostics.extend(found)
@@ -182,14 +186,22 @@ def _resolve(tree, result: Resolution) -> Resolution:
         diags.append(_unread_kind(tree, kind))
         return result
     form = slots.geometry_form(tree.get("geometry"))
+    if form == "mesh_file":
+        from .mesh_file import refusal as file_refusal
+        bad = _bad_physics(tree)
+        said = None if bad else file_refusal(tree)
+        if bad or said:
+            diags.append(bad or Diagnostic("E-CONTRACT", *said))
+            return result
     if form in ("frame", "contact") and (kind.forms_03 is None or form not in kind.forms_03):
         # a frame block is read by the frame types only, a contact block by the lubricated contact
         diags.append(_bad_physics(tree) or _own_block_refusal(tree, kind, form))
         return result
-    if kind.forms_03 is not None and form is not None and form not in kind.forms_03:
+    if kind.forms_03 is not None and form not in (None, "mesh_file") and form not in kind.forms_03:
         diags.append(_bad_physics(tree) or _unread_form(tree, kind, form))
         return result
-    refusal = kind.refuse_03(tree) if kind.refuse_03 is not None else None
+    # the kind's words describe components, which a mesh file has none of
+    refusal = kind.refuse_03(tree) if kind.refuse_03 is not None and form != "mesh_file" else None
     if refusal is not None:
         path, message, *code = refusal
         diags.append(Diagnostic(code[0] if code else "E-CONTRACT", path, message))
@@ -258,14 +270,15 @@ def _unread_kind(tree, kind) -> Diagnostic:
             if isinstance(entry, dict) and entry.get("type") in kind.types:
                 path = display_path(["physics", name, "type"])
                 return Diagnostic("E-CONTRACT", path, f"{path}: {entry['type']!r} documents are not read in format "
-                                                      f"0.3 yet; this release reads them in format 0.2")
+                                                      f"0.3 yet: the type is registered without the slots that describe "
+                                                      f"them, and no other format is read")
     return Diagnostic("E-CONTRACT", "physics", "physics: no entry has a type this release reads in format 0.3")
 
 
 _FORM_WORDS = {"rect": "a flat rectangle", "regions": "flat regions (background and shapes)",
                "v1": "a version 1 geometry block", "machine": "a machine geometry block (geometry.machine)",
                "frame": "a frame geometry block (geometry.frame)",
-               "contact": "a contact geometry block (geometry.contact)"}
+               "contact": "a contact geometry block (geometry.contact)", "mesh_file": "a mesh file (geometry.mesh_file)"}
 
 
 def _bad_physics(tree) -> Diagnostic | None:
@@ -283,15 +296,18 @@ def _bad_physics(tree) -> Diagnostic | None:
 
 
 def _unread_form(tree, kind, form) -> Diagnostic:
-    """A kind that reads format 0.3 for some geometry forms only (during the units batch)."""
+    """A geometry block of a form that the kind does not read, with the forms it does."""
     read = " or ".join(_FORM_WORDS[f] for f in sorted(kind.forms_03))
+    words = _FORM_WORDS[form]
+    version = tree["geometry"]["version"] if form == "v1" else 1
+    if not isinstance(version, (int, Decimal)) or isinstance(version, bool) or version != 1:
+        words = f'a geometry block with "version": {json.dumps(version, default=str)}'
     for name, entry in tree["physics"].items():
         if isinstance(entry, dict) and entry.get("type") in kind.types:
             path = display_path(["physics", name, "type"])
-            return Diagnostic("E-CONTRACT", "geometry", f"geometry: {entry['type']!r} documents on {_FORM_WORDS[form]} "
-                                                        f"are not read in format 0.3 yet; this release reads them in "
-                                                        f"format 0.2, and reads {read} in format 0.3 ({path})")
-    return Diagnostic("E-CONTRACT", "geometry", f"geometry: {_FORM_WORDS[form]} is not read in format 0.3 yet")
+            return Diagnostic("E-CONTRACT", "geometry", f"geometry: {entry['type']!r} documents on {words} "
+                                                        f"are not read; this type reads {read} ({path})")
+    return Diagnostic("E-CONTRACT", "geometry", f"geometry: {words} is not read by this type")
 
 
 def _own_block_refusal(tree, kind, form) -> Diagnostic:
@@ -816,6 +832,9 @@ class _Walker:
         if isinstance(value, list):
             if "SL" not in forms:
                 self.error("E-VALUE-FORM", path, f"{name} takes {self._forms_text(forms, qo)} here, not a list")
+                return None
+            if slot.get("list_types") is not None and not self._physics_types() & set(slot["list_types"]):
+                self.error("E-VALUE-FORM", path, slot["list_message"])         # a list this run does not read
                 return None
             if slot.get("range"):
                 return self.range(slot, value, path, authored, accept, record)

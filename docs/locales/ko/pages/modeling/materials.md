@@ -79,7 +79,7 @@ for key, prop in physmat.material("copper").properties.items():
 | 물리 종류 | 라이브러리에서 읽는 것 |
 |---|---|
 | `em.modes2d` | `refractive_index` |
-| `thermal.steady2d`, `thermal.steady3d`, `thermal.buoyant2d` | `thermal_conductivity` |
+| `thermal.steady2d`, `thermal.steady3d`, `thermal.buoyant2d`, `thermal.low_mach_buoyant2d` | `thermal_conductivity` |
 | `thermal.transient_buoyant2d` | `thermal_conductivity`, `mass_density`, `specific_heat_capacity` |
 | `mechanics.frame3d`, `mechanics.frame_modes3d`, `mechanics.frame_buckling3d`, `mechanics.frame_large_displacement3d` | `youngs_modulus`, `poisson_ratio`, `mass_density`, `linear_expansion_coefficient` |
 | `fsi.steady2d`, `fsi.transient2d` | `youngs_modulus`, `poisson_ratio`, `mass_density` |

@@ -61,6 +61,8 @@ run warns with `W-SKIN-DEPTH` ([how it is counted](em_eddy_current2d.md#results)
 
 ## Validation
 
+[Published problems as documents](verification_documents.md) compares this page's documents with published values.
+
 `tests/simcase/test_em_induction_heating_axisymmetric.py` holds the checks, registered on 2026-12-23 before the code. The
 criteria of P3 were chosen knowing what the existing engine gives on these meshes. Measured on Linux:
 

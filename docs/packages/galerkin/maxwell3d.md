@@ -520,9 +520,9 @@ print(np.abs(result.scattering_parameter[:, 0]))
 
 It prints |S11| = 0.844 and |S21| = 0.537; mode matching gives 0.842 and 0.539.
 
-**What is missing.** Nothing finds the sharp edges for you, and there is no error-driven refinement for this solver. In a simcase
-[`em.driven3d`](../simcase/em_driven3d.md) document, `mesh.controls` grades towards a region, not towards an edge or a boundary; the kind takes no metal body inside
-the guide (a feature with material null is refused) and no matched layer, so the two cases above cannot be written as documents.
+**What is missing.** This package does not find the sharp edges for you, and there is no error-driven refinement for this solver. In a simcase
+[`em.driven3d`](../simcase/em_driven3d.md#metal-inside-the-guide) document, a metal body inside the guide is a feature with material null, and the mesh is graded to its
+sharp edges. The kind takes no matched layer, so the open box above cannot be written as a document.
 
 **Do not put a port at an opening.** The port condition uses the TE10 constant for every mode. In the open box above that changes S11 by 0.04 against
 a guide that goes on behind the opening (computed without finite elements). Put the port some way down the guide.
@@ -544,7 +544,8 @@ a guide that goes on behind the opening (computed without finite elements). Put 
 - A perfectly matched layer needs at least 6 cells through its thickness on order-1 elements; `AbsorbingLayerWarning` says when it has
   fewer ([measured errors](radiation3d.md#limits)). Order 2 with a thin layer was not measured and is not reported.
 - Material constants are constant per tetrahedron.
-- The direct solve limits the problem size (221,712 free edges took 3.4 GiB, 756,888 passed 13 GiB). `solver="gmres"` (order 1) reaches larger meshes
+- The direct solve limits the problem size (221,712 free edges took 3.4 GiB, 756,888 passed 13 GiB;
+  at order 2 an open box with a layer took 12.0 GiB with 380,838 unknowns, 57,960 tetrahedra). Before you add elements everywhere, make them small at sharp metal edges only. `solver="gmres"` (order 1) reaches larger meshes
   (756,888 in 1,004 s and 7.4 GiB) but is slower below them ([measured](#iterative-solver-gmres)). Its
   iteration count grows with the mesh faster than registered (M2: 1.77 from m = 12 to 24 after the 2026-12-20 fix), and a cube
   with five absorbing faces did not converge in 3,000 iterations ([measured](#iterative-solver-gmres)).

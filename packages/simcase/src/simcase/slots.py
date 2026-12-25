@@ -20,7 +20,8 @@ and ``message`` (a refused key), ``nullable``, ``model_message`` (a quantity slo
 model object by name), ``model_types`` (with ``model_message``: a slot whose ``MODEL`` form only
 documents with a physics entry of one of these types may use; any other document's model is
 refused by name, before its keys are read), ``model_readers`` (``{model: {types, message}}``: a model of
-that slot that only these types read), ``models`` (a key of a model object that belongs to these
+that slot that only these types read), ``list_types`` with ``list_message`` (a list form only
+documents of these types may give), ``models`` (a key of a model object that belongs to these
 values of its ``model`` only), ``read_types`` with ``unread_message`` (a material key only
 documents of these types may give), ``domain_hint`` (words added to an ``E-DOMAIN`` refusal) and
 ``array_keys`` ({key: quantity}: quantity strings beside a tagged array's ``unit`` and ``values``, resolved
@@ -55,7 +56,7 @@ SLOT_KINDS = ("structural", "quantity", "material_property", "shape", "length_un
 #: BD dimensionless number, BC count, CX {re, im}, NK {n, k}, MODEL an object with "model",
 #: OBJECT an object whose keys are slots, NULL JSON null, REF a material reference
 FORMS = ("QS", "TA", "SL", "CO", "AV", "BD", "BC", "CX", "NK", "MODEL", "OBJECT", "LIST", "NULL", "REF", "BG", "EX")
-GEOMETRY_FORMS = ("rect", "regions", "v1", "machine", "frame", "contact")
+GEOMETRY_FORMS = ("rect", "regions", "v1", "machine", "frame", "contact", "mesh_file")
 
 LENGTH = ("QS", "AV")
 UNITS_MESSAGE = ("units travel with each value; give geometry.length_unit (or geometry.components.<c>.length_unit) "
@@ -97,11 +98,11 @@ _RESERVED = "reserved for a later version"
 NOT_READ_PROPERTIES = ("bulk_modulus", "mean_linear_expansion_coefficient", "reference_resistivity")
 #: material properties of a record and their value forms
 MATERIAL_PROPERTIES = {
-    "thermal_conductivity": ("QS", "AV", "MODEL"), "volumetric_heat_capacity": LENGTH,
+    "thermal_conductivity": ("QS", "SL", "AV", "MODEL"), "volumetric_heat_capacity": LENGTH,
     "electrical_conductivity": ("QS", "AV", "MODEL"),
     "youngs_modulus": LENGTH, "poisson_ratio": ("BD", "AV"), "linear_expansion_coefficient": LENGTH,
     "mass_density": LENGTH, "refractive_index": ("BD", "NK", "MODEL"), "relative_permittivity": ("BD", "CX", "TA"),
-    "relative_permeability": ("BD", "CX"), "dynamic_viscosity": LENGTH,
+    "relative_permeability": ("BD", "CX"), "dynamic_viscosity": (*LENGTH, "MODEL"),
     "speed_of_sound": LENGTH, "elasticity_tensor": ("TA",), "piezoelectric_stress_coefficient": ("TA",),
     "yield_stress": LENGTH, "isotropic_hardening_modulus": LENGTH, "kinematic_hardening_modulus": LENGTH,
     "mechanical_loss_factor": ("BD", "AV"), "loss_tangent": ("BD", "AV"),
@@ -121,9 +122,9 @@ MATERIAL_PROPERTIES = {
     "hole_impact_ionisation_critical_field": LENGTH, "critical_energy_release_rate": LENGTH,
     "absorption_coefficient": LENGTH, "scattering_coefficient": LENGTH,
     "bulk_viscosity": LENGTH, "isobaric_expansion_coefficient": LENGTH,
-    "heat_capacity_ratio": ("BD", "AV"), "specific_gas_constant": LENGTH,
+    "heat_capacity_ratio": ("BD", "AV"), "specific_gas_constant": LENGTH, "prandtl_number": ("BD", "AV"),
     "saturation_stress": LENGTH, "saturation_rate": ("BD", "AV"),
-    "diffusion_coefficient": LENGTH, "saturated_moisture_concentration": LENGTH,
+    "diffusion_coefficient": ("QS", "SL", "AV"), "saturated_moisture_concentration": LENGTH,
     "hygroscopic_expansion_coefficient": LENGTH,
     "porosity": ("BD", "AV"), "airflow_resistivity": LENGTH, "tortuosity": ("BD", "AV"),
     "viscous_characteristic_length": LENGTH, "thermal_characteristic_length": LENGTH,
@@ -186,10 +187,12 @@ MATERIAL_READERS.update({
     for name in ("absorption_coefficient", "scattering_coefficient")})
 MATERIAL_READERS["specific_heat_capacity"] = {
     "read_types": ["acoustics.pressure3d", "acoustics.thermoviscous2d", "thermal.buoyant2d",
-                   "thermal.transient_buoyant2d", "mechanics.elastohydrodynamic_contact"],
+                   "thermal.transient_buoyant2d", "thermal.low_mach_buoyant2d",
+                   "mechanics.elastohydrodynamic_contact"],
     "unread_message": "specific_heat_capacity is read by acoustics.pressure3d (the gas of a narrow duct), "
-                      "acoustics.thermoviscous2d, thermal.buoyant2d, thermal.transient_buoyant2d (a fluid's "
-                      "rho c_p) and mechanics.elastohydrodynamic_contact only; give the property the physics reads"}
+                      "acoustics.thermoviscous2d, thermal.buoyant2d, thermal.transient_buoyant2d and "
+                      "thermal.low_mach_buoyant2d (a fluid's) and mechanics.elastohydrodynamic_contact only; give "
+                      "the property the physics reads"}
 MATERIAL_READERS.update({
     "bulk_viscosity": {
         "read_types": ["acoustics.thermoviscous2d"],
@@ -197,10 +200,18 @@ MATERIAL_READERS.update({
                           "reads"}})
 #: a solid's cubic expansion: no physics of this release reads it; the message names the fluid's quantity
 MATERIAL_READERS.update({
-    name: {"read_types": ["flow.compressible2d"],
-           "unread_message": f"{name} is the ideal gas of flow.compressible2d only; give the property the physics "
-                             "reads"}
-    for name in ("heat_capacity_ratio", "specific_gas_constant")})
+    "heat_capacity_ratio": {
+        "read_types": ["flow.compressible2d"],
+        "unread_message": "heat_capacity_ratio is the ideal gas of flow.compressible2d only; give the property the physics "
+                          "reads"},
+    "specific_gas_constant": {
+        "read_types": ["flow.compressible2d", "thermal.low_mach_buoyant2d"],
+        "unread_message": "specific_gas_constant is the ideal gas of flow.compressible2d and thermal.low_mach_buoyant2d only; "
+                          "give the property the physics reads"},
+    "prandtl_number": {
+        "read_types": ["thermal.low_mach_buoyant2d"],
+        "unread_message": "prandtl_number gives the conductivity of the gas of thermal.low_mach_buoyant2d only; give "
+                          "thermal_conductivity"}})
 MATERIAL_READERS["volumetric_expansion_coefficient"] = {
     "read_types": [],
     "unread_message": "volumetric_expansion_coefficient (a solid's cubic expansion) is a registry property that this "
@@ -208,10 +219,13 @@ MATERIAL_READERS["volumetric_expansion_coefficient"] = {
                       "thermal.transient_buoyant2d) give "
                       "isobaric_expansion_coefficient"}
 MATERIAL_READERS["isobaric_expansion_coefficient"] = {
-    "read_types": ["acoustics.thermoviscous2d", "thermal.buoyant2d", "thermal.transient_buoyant2d",
+    "read_types": ["acoustics.thermoviscous2d", "thermal.buoyant2d", "thermal.mhd_duct2d",
+                   "thermal.transient_buoyant2d",
+                   "thermal.low_mach_buoyant2d",           # refuses it with its reason
                    "mechanics.elastohydrodynamic_contact"],
     "unread_message": "isobaric_expansion_coefficient (a fluid's) is read by acoustics.thermoviscous2d, "
-                      "thermal.buoyant2d, thermal.transient_buoyant2d and mechanics.elastohydrodynamic_contact only; give the property the physics reads"}
+                      "thermal.buoyant2d, thermal.mhd_duct2d, thermal.transient_buoyant2d and "
+                      "mechanics.elastohydrodynamic_contact only; give the property the physics reads"}
 #: the porous-media types (``simcase.porous2d``) and the properties each reads
 POROUS_TYPES = {"permeability": ["flow.darcy2d", "flow.darcy_transient2d", "mechanics.poroelasticity2d"],
                 "fluid_mass_density": ["flow.darcy2d", "flow.darcy_transient2d", "mechanics.poroelasticity2d"],
@@ -300,6 +314,14 @@ MATERIAL_ARRAYS = {
            "array_message": f"{name} as an array (a tensor) is read by the piezoelectric types only; give one number"}
     for name in ("relative_permittivity",)}
 
+#: material properties whose list form (three values along the material axes) only some physics types read
+#: (``list_types``)
+MATERIAL_LISTS = {
+    "thermal_conductivity": {
+        "list_types": ["thermal.steady3d", "thermal.transient3d", "mechanics.thermoelastic3d"],
+        "list_message": "three values of thermal_conductivity, along the material axes, are read by thermal.steady3d, "
+                        "thermal.transient3d and mechanics.thermoelastic3d only; give one value, not a list"}}
+
 #: the physics types that read a ``temperature_table`` of ``thermal_conductivity``
 THERMAL_CONDUCTIVITY_TABLE_TYPES = ["thermal.steady2d", "thermal.steady3d", "thermal.transient2d",
                                     "thermal.transient3d", *THERMOELECTRIC_TYPES,
@@ -329,7 +351,17 @@ MATERIAL_MODELS.update({
            "model_message": f"a temperature table of {name} is read by thermal.buoyant2d and "
                             f"thermal.transient_buoyant2d only (at their reference_temperature); give one constant "
                             "value"}
-    for name in ("mass_density", "dynamic_viscosity", "specific_heat_capacity")})
+    for name in ("mass_density", "specific_heat_capacity")})
+#: the viscosity: a physmat table in the buoyant flow kinds, and Sutherland's law in the one that follows the temperature
+MATERIAL_MODELS["dynamic_viscosity"] = {
+    "model_types": ["thermal.buoyant2d", "thermal.transient_buoyant2d", "thermal.low_mach_buoyant2d"],
+    "model_message": "a temperature table of dynamic_viscosity is read by thermal.buoyant2d and thermal.transient_buoyant2d (at "
+                     "their reference_temperature) and by thermal.low_mach_buoyant2d (at the solved temperature) only; give one "
+                     "constant value",
+    "model_readers": {"sutherland": {
+        "types": ["thermal.low_mach_buoyant2d"],
+        "message": "the sutherland model of dynamic_viscosity is read by thermal.low_mach_buoyant2d only; give one constant value, or "
+                   "a physmat temperature table where the physics reads it"}}}
 
 
 def _geometry_flat(form: str) -> list[dict]:
@@ -460,6 +492,11 @@ def _geometry_contact() -> list[dict]:
             _leaf(f"{body}.material", "ref", required=True), _q(f"{body}.rms_roughness", "rms_roughness", ("QS",))]
 
 
+def _geometry_mesh_file() -> list[dict]:
+    from . import mesh_file
+    return mesh_file.slots(_leaf, _obj, _list)
+
+
 def _geometry_v1() -> list[dict]:
     g, c = "geometry<v1>", "geometry<v1>.components.*"
     out = [_leaf(f"{g}.version", "enum", values=[1], required=True),
@@ -496,7 +533,7 @@ def _materials() -> list[dict]:
            _refused(f"{m}.base", "E-KEY-UNKNOWN", "material overrides (base) are not supported in this release; "
                                                   "write the whole record")]
     out += [_q(f"{m}.{name}", name, forms, kind="material_property", **MATERIAL_MODELS.get(name, {}),
-               **MATERIAL_ARRAYS.get(name, {}), **MATERIAL_READERS.get(name, {}))
+               **MATERIAL_ARRAYS.get(name, {}), **MATERIAL_LISTS.get(name, {}), **MATERIAL_READERS.get(name, {}))
             for name, forms in MATERIAL_PROPERTIES.items()]
     out.append(_leaf(f"{m}.impermeable", "bool", **MATERIAL_READERS["impermeable"]))
     out += [_refused(f"{m}.{name}", "E-CONTRACT", f"{name} is a registry property that this release does not read; "
@@ -519,24 +556,28 @@ def _materials() -> list[dict]:
                                  "in this release")]
     out += conductivity_model_slots(f"{m}.electrical_conductivity")
     out += temperature_table_slots(f"{m}.thermal_conductivity")
+    out += sutherland_slots(f"{m}.dynamic_viscosity")
     out += temperature_table_slots(f"{m}.seebeck_coefficient", "seebeck_coefficient")
     out += bh_model_slots(f"{m}.bh_model")
     out += flow_stress_table_slots(f"{m}.flow_stress_table")
     out += phase_change_slots(f"{m}.phase_change")
     out += orthotropic_slots(f"{m}.orthotropic")
     from .mechanics_laminate import material_slots
-    out += material_slots(m, ORTHOTROPIC_PLY_TYPES, LAMINATE_TYPES)
+    out += material_slots(m, PLY_STRENGTH_TYPES, LAMINATE_TYPES)
     return out
 
 
-#: the plate, shell and laminate damage types, which read the ply strengths beside an ``orthotropic`` record
-ORTHOTROPIC_PLY_TYPES = ["mechanics.plate2d", "mechanics.shell3d", "mechanics.laminate_damage2d"]
-#: every type that takes a stack of plies
-LAMINATE_TYPES = [*ORTHOTROPIC_PLY_TYPES, "mechanics.shell_large_displacement3d"]
+#: the plate, shell and laminate damage types that read the ply strengths beside an ``orthotropic`` record
+PLY_STRENGTH_TYPES = ["mechanics.plate2d", "mechanics.shell3d", "mechanics.laminate_damage2d"]
+#: the types that take a named stack of plies, a material's ``laminate`` record
+LAMINATE_TYPES = [*PLY_STRENGTH_TYPES, "mechanics.shell_large_displacement3d"]
 
-#: the physics types that read a material's ``orthotropic`` record: the plies of plates and shells, and 3D solids
-ORTHOTROPIC_TYPES = [*LAMINATE_TYPES, "mechanics.elasticity3d",
-                     "mechanics.thermoelastic3d", "mechanics.hygrothermal3d"]
+#: the physics types that read a material's ``orthotropic`` record: as the ply of a plate or shell (two moduli), or as a
+#: 3D solid (three)
+ORTHOTROPIC_PLY_TYPES = [*LAMINATE_TYPES, "mechanics.plate_modes2d", "mechanics.plate_buckling2d",
+                         "mechanics.shell_modes3d", "mechanics.shell_buckling3d"]
+ORTHOTROPIC_SOLID_TYPES = ["mechanics.elasticity3d", "mechanics.thermoelastic3d", "mechanics.hygrothermal3d"]
+ORTHOTROPIC_TYPES = [*ORTHOTROPIC_PLY_TYPES, *ORTHOTROPIC_SOLID_TYPES]
 
 
 def orthotropic_slots(m: str) -> list[dict]:
@@ -544,7 +585,8 @@ def orthotropic_slots(m: str) -> list[dict]:
     gives [E1, E2], nu12, [G12, G13, G23] and optional [alpha1, alpha2]; a 3D solid gives three values of each
     (nu12, nu13, nu23 for Poisson's ratio). The kind checks the counts."""
     return [_obj(m, read_types=ORTHOTROPIC_TYPES,
-                 unread_message="orthotropic is read by mechanics.plate2d, mechanics.shell3d, mechanics.laminate_damage2d, "
+                 unread_message="orthotropic is read by the plate and shell types (mechanics.plate2d, .shell3d, .plate_modes2d, "
+                                ".plate_buckling2d, .shell_modes3d, .shell_buckling3d), mechanics.laminate_damage2d, "
                                 "mechanics.shell_large_displacement3d, "
                                 "mechanics.elasticity3d, mechanics.thermoelastic3d and mechanics.hygrothermal3d only; give the "
                                 "properties the physics reads"),
@@ -621,6 +663,16 @@ def temperature_table_slots(m: str, quantity: str = "thermal_conductivity") -> l
             _q(f"{m}.values", quantity, ("TA",), required=True)]
 
 
+def sutherland_slots(m: str) -> list[dict]:
+    """The ``sutherland`` model of a gas's ``dynamic_viscosity`` at ``m``: value(T) = reference_value (T/T_0)^(3/2)
+    (T_0 + S)/(T + S), in the temperature range it is given for."""
+    return [_leaf(f"{m}.model", "enum", values=["sutherland"], required=True),
+            _q(f"{m}.reference_value", "dynamic_viscosity", LENGTH, required=True),
+            _q(f"{m}.reference_temperature", "reference_temperature", required=True),
+            _q(f"{m}.sutherland_temperature", "sutherland_temperature", required=True),
+            _q(f"{m}.temperature_range", "temperature", ("SL", "TA"), required=True)]
+
+
 def linear_resistivity_slots(m: str) -> list[dict]:
     """The ``linear_resistivity`` conductivity model at ``m``: on the physics entry of a rectangle
     ``joule.temperature2d`` and on a material record (read by region ``joule.temperature2d``
@@ -648,9 +700,10 @@ def _mesh() -> list[dict]:
            _q("mesh.minimum_angle", "minimum_angle", default="28 deg", default_if="element_size",
               default_reason="dimensionless default (an angle); meshine's quality bound", maximum="33 deg"),
            _leaf("mesh.subdivision_count", "count_list", quantity="subdivision_count"),
-           _leaf("mesh.cell_diagonals", "enum", values=["alternating", "one_direction"],
-                 read_types=["mechanics.elasticity2d"],
-                 unread_message="read by mechanics.elasticity2d rectangles only; remove it"),
+           _leaf("mesh.cell_diagonals", "enum", values=["one_direction", "alternating"],
+                 read_types=["mechanics.elasticity2d", "mechanics.plate2d"],
+                 unread_message="read by mechanics.elasticity2d rectangles and by mechanics.plate2d only (the other plate and "
+                                "shell types always alternate the diagonals); remove it"),
            _q("mesh.element_count_limit", "element_count_limit", ("BC",), default=600000, default_if="element_size",
               default_reason="count default: the E-MESH-ESTIMATE limit"),
            _obj("mesh.grading"), _q("mesh.grading.position", "position", ("SL", "TA"), required=True),
@@ -704,7 +757,7 @@ def shared_slots() -> list[dict]:
     out += fatigue_life.slots()
     out += crack_life.slots()
     out += (_geometry_flat("rect") + _geometry_flat("regions") + _geometry_v1() + _geometry_machine() + _geometry_frame()
-           + _geometry_contact()
+           + _geometry_contact() + _geometry_mesh_file()
            + _materials()
             + _mesh())
     return out
@@ -713,7 +766,7 @@ def shared_slots() -> list[dict]:
 # -- patterns -------------------------------------------------------------------------------------
 
 _TOKEN = re.compile(r'(?P<lit>\["(?:[^"\\]|\\.)*"\])|(?P<item>\[\])|(?P<star>\*)|(?P<name>[A-Za-z_][A-Za-z0-9_]*)'
-                    r'|(?P<type>\{[^}]*\})|(?P<form><[a-z0-9]+>)|(?P<dot>\.)')
+                    r'|(?P<type>\{[^}]*\})|(?P<form><[a-z0-9_]+>)|(?P<dot>\.)')
 
 
 class Segment:
@@ -773,7 +826,7 @@ def compile_pattern(pattern: str) -> tuple[Segment, ...]:
 
 
 def geometry_form(geometry) -> str | None:
-    """``machine`` for a block with ``machine``, ``frame`` with ``frame``, ``contact`` with ``contact``, ``v1`` with ``version``, ``regions`` with
+    """``machine`` for a block with ``machine``, ``frame`` with ``frame``, ``contact`` with ``contact``, ``mesh_file`` with ``mesh_file``, ``v1`` with ``version``, ``regions`` with
     a background or shapes, else ``rect``."""
     if not isinstance(geometry, dict):
         return None
@@ -783,6 +836,8 @@ def geometry_form(geometry) -> str | None:
         return "frame"
     if "contact" in geometry:
         return "contact"
+    if "mesh_file" in geometry:
+        return "mesh_file"
     if "version" in geometry:
         return "v1"
     if "background" in geometry or "shapes" in geometry:

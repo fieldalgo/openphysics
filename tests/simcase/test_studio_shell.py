@@ -452,11 +452,21 @@ def test_p6_refusals_are_shown_at_their_field_in_the_kinds_words(client):
         print(f"P6 {label}: {code} at {path} -> {got['row']} / {got['input']}")
 
 
+def test_the_modes_and_buckling_types_are_refused_in_words(client):
+    """The page runs the two static types and the large deflection path; the modes and buckling are documents for the command line and the API."""
+    for name in ("plate_modes_square", "plate_shear_buckling", "shell_modes_panel", "shell_cylinder_buckling"):
+        doc = json.loads((c.ROOT / "examples" / "simcase" / f"{name}.json").read_text(encoding="utf-8"))
+        answer = client.post("/api/shell/check", json={"doc": doc}).json()
+        assert not answer["ok"] and next(iter(doc["physics"].values()))["type"] in answer["detail"]
+        assert "mechanics.plate2d, mechanics.shell3d and mechanics.shell_large_displacement3d" in answer["detail"]
+
+
 def test_the_shipped_examples_are_the_example_files():
     import simcase.studio
     from pathlib import Path
     shipped = json.loads((Path(simcase.studio.__file__).parent / "static" / "shell-examples.json")
                          .read_text(encoding="utf-8"))
-    assert [x["name"] for x in shipped] == list(c.NAMES.values())
+    assert [x["name"] for x in shipped] == [*c.NAMES.values(), "shell_roof_snap_through"]
+    assert "quarter" in shipped[-1]["note"]["en"] and "4분의 1" in shipped[-1]["note"]["ko"]
     for x in shipped:
         assert x["document"] == json.loads((c.EXAMPLES / f"{x['name']}.json").read_text(encoding="utf-8"))

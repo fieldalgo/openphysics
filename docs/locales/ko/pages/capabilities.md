@@ -110,6 +110,7 @@
 | 응집 영역 박리 | 2D | 정상(하중 단계) | 비선형 | `cohesive_zone2d` | `mechanics.cohesive2d` | 아니요 | [문서](packages/simcase/mechanics_cohesive2d.md#검증) |
 | 상장 취성 파괴(균열 경로 미지정) | 2D | 정상(하중 단계) | 비선형 | `phase_field_fracture2d` | `mechanics.phase_field_fracture2d` | 아니요 | [문서](packages/galerkin/phase_field_fracture2d.md#검증) |
 | 3D 물체의 상장 취성 파괴(균열 경로 미지정) | 3D | 정상(하중 단계) | 비선형 | `phase_field_fracture3d` | `mechanics.phase_field_fracture3d` | 아니요 | [문서](packages/simcase/mechanics_phase_field_fracture3d.md#검증) |
+| J2 소성과 결합한 상장 취성–연성 파괴(평면 변형) | 2D | 정상(하중 단계) | 비선형 | `phase_field_ductile2d` | Python만 | 아니요 | [문서](packages/galerkin/phase_field_ductile2d.md#검증) |
 | 응집 영역 박리 | 3D | 정상(하중 단계) | 비선형 | `cohesive_zone3d` | `mechanics.cohesive3d` | 아니요 | [문서](packages/simcase/mechanics_cohesive3d.md#검증) |
 | 균열 선단 J 적분과 응력 확대 계수 | 2D | 정상 | 선형 | `fracture` | Python만 | 아니요 | [문서](packages/galerkin/fracture2d.md#검증) |
 | 3D 균열 앞면의 J 적분과 응력 확대 계수 | 3D | 정상 | 선형 | `fracture3d` | `mechanics.crack3d` | 아니요 | [문서](packages/simcase/mechanics_crack3d.md#검증) |
@@ -117,9 +118,9 @@
 | 하중 이력의 피로 수명 | 후처리 | — | — | `fatigue` | `results.fatigue` | 아니요 | [문서](packages/simcase/fatigue_life.md#검증) |
 | 판과 쉘 | 2D 판, 3D 쉘 | 정상 | 선형 | `mindlin_plate`, `laminated_plate`, `shell` | `mechanics.plate2d`, `mechanics.shell3d` | 예 | [문서](packages/simcase/mechanics_shell.md#검증) |
 | 복합재 적층판의 파손: 층 응력, 파손 기준, 층 강성 저감 | laminate section, 3D shell | 정상 | 비선형 (ply discount) | `laminate_failure` | Python만 | 아니요 | [문서](packages/galerkin/laminate_failure.md#검증) |
-| 판과 쉘의 고유진동수 | 2D 판, 3D 쉘 | 모드 | 선형 | `plate_shell_modes` | Python만 | 아니요 | [문서](packages/galerkin/plate_shell_modes.md#검증) |
-| 판과 쉘의 선형 좌굴 | 2D 판, 3D 쉘 | 모드 | 선형 | `plate_shell_buckling` | Python만 | 아니요 | [문서](packages/galerkin/plate_shell_buckling.md#검증) |
-| 큰 처짐의 쉘, 좌굴을 지나서 | 3D shell | 정상 | 비선형 (geometry) | `shell_path` | `mechanics.shell_large_displacement3d` | 아니요 | [문서](packages/galerkin/shell_path.md#검증) |
+| 판과 쉘의 고유진동수 | 2D 판, 3D 쉘 | 모드 | 선형 | `plate_shell_modes` | `mechanics.plate_modes2d`, `mechanics.shell_modes3d` | 아니요 | [문서](packages/simcase/mechanics_shell_modes.md#검증) |
+| 판과 쉘의 선형 좌굴 | 2D 판, 3D 쉘 | 모드 | 선형 | `plate_shell_buckling` | `mechanics.plate_buckling2d`, `mechanics.shell_buckling3d` | 아니요 | [문서](packages/simcase/mechanics_shell_modes.md#검증) |
+| 큰 처짐의 쉘, 좌굴을 지나서 | 3D shell | 정상 | 비선형 (geometry) | `shell_path` | `mechanics.shell_large_displacement3d` | 예 | [문서](packages/galerkin/shell_path.md#검증) |
 | 모드마다 파괴 에너지를 쓰는 복합재 적층판의 손상(균열 띠) | 3D shell, 2D laminate | 정상 | 비선형 (damage) | `laminate_crack_band` | `mechanics.laminate_damage2d` | 아니요 | [문서](packages/galerkin/laminate_crack_band.md#검증) |
 | 골조와 트러스: 부재력, 모드, 좌굴 | 3D 보 | 정상, 모드 | 선형 | `frame3d` | `mechanics.frame3d`, `mechanics.frame_modes3d`, `mechanics.frame_buckling3d` | 예 | [문서](packages/simcase/frame3d.md#검증) |
 | 골조와 트러스: 큰 변위, 한계점, 분기점 | 3D 보 | 정상 | 비선형 (geometric) | `_frame3d_nonlinear` (비공개) | `mechanics.frame_large_displacement3d` | 예 | [문서](packages/simcase/frame_large_displacement3d.md#검증) |
@@ -146,8 +147,7 @@
 | 과도 Navier-Stokes 유동 | 2D | 과도 | 비선형 | `transient_navier_stokes` | `flow.transient_navier_stokes2d` | 아니요 | [문서](packages/simcase/transient_flow.md#검증) |
 | 과도 Navier-Stokes 유동 | 3D | 과도 | 비선형 | `transient_navier_stokes3d` | `flow.transient_navier_stokes3d` | 아니요 | [문서](packages/simcase/transient_flow.md#검증) |
 | 자기장 속 액체금속의 관로 유동 | 2D | 정상 | 선형 | `mhd_duct` | `flow.mhd_duct2d` | 아니요 | [문서](packages/galerkin/mhd_duct.md#검증) |
-| 액체금속 관로의 온도 | 2D | 정상 | 선형 | `duct_heat` | Python만 | 아니요 | [문서](packages/galerkin/duct_heat.md#검증) |
-| 수직 관로의 부력 있는 액체금속 유동 | 2D | 정상 | 선형 | `duct_buoyancy` | Python만 | 아니요 | [문서](packages/galerkin/duct_buoyancy.md#검증) |
+| 액체금속 관로의 온도, 수직 관로에서는 부력도 | 2D | 정상 | 선형 | `duct_heat`, `duct_buoyancy` | `thermal.mhd_duct2d` | 아니요 | [문서](packages/simcase/mhd_duct_heat2d.md#검증) |
 | 자기장 속 액체금속 유동 | 2D | 정상 | 비선형 | `mhd` | `flow.mhd2d` | 아니요 | [문서](packages/galerkin/mhd.md#검증) |
 | 자기장 속 액체금속 유동 | 3D | 정상 | 비선형 | `mhd3d` | `flow.mhd3d` | 아니요 | [문서](packages/galerkin/mhd.md#검증) |
 | 비뉴턴 유동 | 2D | 정상 | 비선형 | `non_newtonian` | Python만 | 아니요 | [문서](packages/galerkin/non_newtonian.md#검증) |
@@ -166,10 +166,11 @@
 | 압축성 비점성 유동(Euler 방정식) | 2D | 과도 | 비선형 | `compressible_flow` | `flow.compressible2d` | 아니요 | [문서](packages/galerkin/compressible_flow.md#검증) |
 | 자연 대류(Boussinesq, 층류) | 2D | 정상 | 비선형 | `buoyant_flow` | `thermal.buoyant2d` | 아니요 | [문서](packages/simcase/buoyant_flow.md#검증) |
 | 자연 대류(Boussinesq, 층류) | 2D | 과도 | 비선형 | `transient_buoyant_flow` | `thermal.transient_buoyant2d` | 아니요 | [문서](packages/simcase/transient_buoyant_flow.md#검증) |
-| 기체 자연 대류(저마하, 가변 밀도, 층류) | 2D | 정상 | 비선형 | `low_mach_buoyant_flow` | Python만 | 아니요 | [문서](packages/galerkin/low_mach_buoyant_flow.md#검증) |
+| 기체 자연 대류(저마하, 가변 밀도, 층류) | 2D | 정상 | 비선형 | `low_mach_buoyant_flow` | `thermal.low_mach_buoyant2d` | 아니요 | [문서](packages/simcase/low_mach_buoyant_flow.md#검증) |
 | **화학** | | | | | | | |
 | 반응이 있는 희석 화학종의 수송 | 2D | 정상, 과도 | 비선형 | `species_transport` | `species.transport2d` | 아니요 | [문서](packages/galerkin/species_transport.md#검증) |
 | 전류 분포(묽은 용액 수송, Butler-Volmer) | 2D | 정상, 과도 | 비선형 | `electrochemistry` | `electrochemistry.secondary2d`, `electrochemistry.tertiary2d` | 아니요 | [문서](packages/galerkin/electrochemistry.md#검증) |
+| 리튬 이온 전지, 다공성 전극(P2D, 정전류 방전) | 1D | 과도 | 비선형 | `lithium_ion` | Python만 | 아니요 | [문서](packages/galerkin/lithium_ion.md#검증) |
 | **일반** | | | | | | | |
 | 약형식으로 정의한 사용자 PDE | 2D, 3D | 정상 | 선형 | `weak_form` | Python만 | 아니요 | [문서](packages/galerkin/weak_form.md#검증) |
 <!-- capability-table:end -->
@@ -205,7 +206,7 @@ Python 엔진은 사용자가 준 3D 메시에서 풉니다. JSON 문서와 Stud
 그러면 옆면 이름이 `x0`, `x1`, `y0`, `y1` 대신 `left`, `right`, `bottom`, `top`이 됩니다. `z0`과 `z1`은
 그대로입니다.
 
-`examples/simcase`의 문서 여덟 개에 meshloom이 필요합니다: `eddy_current_coaxial_line`, `em_driven3d_dielectric_slab`, `em_electrostatics3d_spherical_capacitor`, `finite_plasticity_cavity_block`, `induction_rod_in_solenoid`, `magnetostatics_iron_rod_in_solenoid`, `transient_eddy3d_coaxial_line_sine`, `transient_eddy3d_rod_step`.
+`examples/simcase`의 문서 아홉 개에 meshloom이 필요합니다: `eddy_current_coaxial_line`, `em_driven3d_dielectric_slab`, `em_driven3d_inductive_window`, `em_electrostatics3d_spherical_capacitor`, `finite_plasticity_cavity_block`, `induction_rod_in_solenoid`, `magnetostatics_iron_rod_in_solenoid`, `transient_eddy3d_coaxial_line_sine`, `transient_eddy3d_rod_step`.
 Studio 라이브러리의 3D 열 카드 두 개(*Via in a layer stack*, *Copper via through a slab*)도 마찬가지입니다.
 골조, 판, 쉘, 상자 공진기(`cavity_box`, `cavity_lossy_slab`)에는 필요 없습니다.
 

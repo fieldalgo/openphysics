@@ -424,7 +424,7 @@ def sweep_point(document, parameter, value, *, check: bool = True) -> dict:
         _refuse("E-VALUE-FORM", "value", f"the sweep value {_NO_DOUBLE}")
     holder[key] = value
     if check:
-        Document.from_dict(point)                     # the reader builds its own tree; the point is not kept
+        Document.from_dict(point, base_directory=getattr(document, "base_directory", None))   # the reader builds its own tree; the point is not kept
     if beyond:                                        # the reader took it (a tiny Fraction reads as 0.0)
         _refuse("E-VALUE-FORM", "value", f"the sweep value {_BEYOND}")
     words = _own_refusal(value, check)

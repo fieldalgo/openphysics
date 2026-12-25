@@ -51,14 +51,16 @@ BUILTIN_MODULES = ("electric_joule", "mechanics", "transient_thermal", "thermal"
                    "participating_radiation2d",
                    "acoustics_thermoviscous2d",
                    "buoyant2d", "mechanics_crack3d", "mechanics_prestressed_harmonic3d",
-                   "fsi2d", "richards2d", "transient_buoyant2d", "compressible_flow2d",
+                   "fsi2d", "richards2d", "transient_buoyant2d", "low_mach_buoyant2d", "compressible_flow2d",
                    "em_moving_conductor3d",
                    "mechanics_laminate_damage2d",
                    "mhd2d",
                    "mhd3d",
+                   "mhd_duct_heat2d",
                    "thermal_state_space3d", "mechanics_state_space3d", "mechanics_cyclic3d",
                    "mechanics_cyclic_static3d",
-                   "tracing3d", "moisture3d", "mechanics_cohesive2d", "em_electrostatic_actuation2d", "mechanics_cohesive3d",
+                   "tracing3d", "moisture3d", "mechanics_cohesive2d", "em_electrostatic_actuation2d", "mechanics_shell_modes",
+                   "mechanics_cohesive3d",
                    "em_electroquasistatic2d", "em_electroquasistatic3d", "elastohydrodynamic_contact", "mechanics_shell_path",
                    "em_eddy2d", "em_induction_heating_axisymmetric",
                    "runner")
@@ -99,8 +101,7 @@ class PhysicsKind:
     #: whose 0.3 documents are refused with ``E-CONTRACT``
     slots: tuple[dict, ...] | None = None
     #: the geometry forms (``simcase.slots.GEOMETRY_FORMS``) whose format 0.3 documents this
-    #: kind reads; None for every form. A 0.3 document of another form is refused with
-    #: ``E-CONTRACT`` while the kind still reads that form in format 0.2 only
+    #: kind reads; None for every form. A document of another form is refused with ``E-CONTRACT``
     forms_03: frozenset[str] | None = None
     #: a refusal by name, checked on the raw format 0.3 tree before its slots are walked: a
     #: ``(path, message)`` pair (``E-CONTRACT``), or ``(path, message, code)``, for a document

@@ -47,6 +47,9 @@ def mesh_digest(document) -> str:
     from . import reader
     data = getattr(document, "data", document)
     blocks = {"geometry": data.get("geometry"), "mesh": data.get("mesh")}
+    from . import conductor_edges
+    if (part := conductor_edges.digest_part(data)) is not None:     # its open faces take part in the mesh
+        blocks["conductor_edges"] = part
     text = reader.dumps(blocks, sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False)
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 

@@ -1578,6 +1578,18 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** not documented
   - **Next action:** not documented
   - **Impact:** Laminated plates and thermal bending: not established: "Same tool: a clamped bimetal (60 mm on 40 mm) under ΔT = 100·x K; Reference: as above; Result: **registered, not met: 1.8e-2 at n = 64 (bound 5e-3)**"
+- **Item** ([Validation](../packages/galerkin/laminated_plate.md#validation)): Case: Same, whole solves: such films on a plate, a tilted flat shell and a cylinder panel, h/L = 0.1 and 0.01, 8 × 8 cells: 112 frequency, buckling and static answers; Reference: the same equations and section in 80-bit arithmetic; Result: within 1e-6: met, 3.4e-7 (5e-5 before). Within twice `rounding_error_estimate` + 1e-9: **registered, not met in 10 of 112**, all at a modulus ratio of 1e12, at most 6.3e-9 off: the estimate does not see what the section still loses
+  - **Cause:** "the estimate does not see what the section still loses"
+  - **Next action:** not documented
+  - **Impact:** Laminated plates and thermal bending: not established: "registered, not met in 10 of 112"
+- **Item** ([Validation](../packages/galerkin/laminated_plate.md#validation)): Case: Same: A, B, D and thermal resultants of 2,000 random laminates of 1 to 40 plies; Reference: same, relative to the sum of the plies' shares; Result: **registered, not met: 1.004e-14 (bound 1e-14)**, one moment of a through-thickness gradient; the others within 8.1e-15
+  - **Cause:** "one moment of a through-thickness gradient"
+  - **Next action:** not documented
+  - **Impact:** Laminated plates and thermal bending: not established: "1.004e-14 (bound 1e-14)"
+- **Item** ([Validation](../packages/galerkin/laminated_plate.md#validation)): Case: Same: static, frequency and buckling answers of eight real laminates before and after the change, h/L = 0.05 and 0.01; Reference: the earlier answers; Result: **registered, not met: 40 of 96 differ by more than 1e-12**, at most 2e-9 (a steel film on rubber). Post hoc: changes of the section in the last bit move the answers as much; the static answers of all but that laminate agree within 2e-15
+  - **Cause:** "changes of the section in the last bit move the answers as much"
+  - **Next action:** not documented
+  - **Impact:** Laminated plates and thermal bending: not established: "40 of 96 differ by more than 1e-12"
 
 ### [level_set.md](../packages/galerkin/level_set.md)
 
@@ -1621,6 +1633,49 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "summed in a different order (batched products)"
   - **Next action:** not documented
   - **Impact:** 2D level sets and two-phase flow with surface tension: not established: "Stage 2 registered that the stage-1 defaults stay byte-identical"
+
+### [lithium_ion.md](../packages/galerkin/lithium_ion.md)
+
+- **Item** ([Validation](../packages/galerkin/lithium_ion.md#validation)): Check: V1b; Case: order of the last three Newton residuals above the 1e-12 floor of the solves giving those states; Registered threshold: ≥ 1.8; Measured: t = 0: 1.96 (λ = 1), 2.01 (λ = 1e3), met; 10 s: 1.54, 1.15 and 1800 s: 1.42, 1.38: **registered, not met** (a step's first residual is mostly in the linear particle rows, so the estimate from three residuals reads low)
+  - **Cause:** "a step's first residual is mostly in the linear particle rows"
+  - **Next action:** not documented
+  - **Impact:** Lithium-ion cell, porous-electrode (P2D) model: not established: "10 s: 1.54, 1.15 and 1800 s: 1.42, 1.38"
+- **Item** ([Validation](../packages/galerkin/lithium_ion.md#validation)): Check: V3c; Case: c_s(r) at x = 0 and L against D1 with the uniform flux, 1800 s, λ = 1e4; Registered threshold: ≤ 1e-4 q R/D; Measured: **registered, not met**: 5.6e-4, largest at the particle centre; the radial P1 error there (the particle alone: 5.5e-4 at n_r 40, 1.6e-4 at n_r 80; 1.7e-5 at the surface)
+  - **Cause:** "largest at the particle centre; the radial P1 error there"
+  - **Next action:** not documented
+  - **Impact:** Lithium-ion cell, porous-electrode (P2D) model: not established: "5.6e-4, largest at the particle centre"
+- **Item** ([Validation](../packages/galerkin/lithium_ion.md#validation)): Check: V4; Case: λ (c − c_e,0) against D4, constant-D, at 600 and 1800 s, level 4, n_r 20, 5 s steps; Registered threshold: ≤ 5e-4 of D4's range at λ = 1000; error(10)/error(100) ≥ 5; Measured: 1.0e-5, 5.0e-6; ratios 10.5, 6.3: met. Default size (level 2, n_r 10, 10 s): ratios 12.1 and 1.9: the 1800 s ratio **registered, not met** (λ = 100 sits at level 2's discretization error, 2.2e-5)
+  - **Cause:** "λ = 100 sits at level 2's discretization error, 2.2e-5"
+  - **Next action:** not documented
+  - **Impact:** Lithium-ion cell, porous-electrode (P2D) model: not established: "ratios 12.1 and 1.9"
+- **Item** ([Validation](../packages/galerkin/lithium_ion.md#validation)): Check: V8; Case: charge: Σ_n w a j = I, Σ_p w a j = −I, collector current = I, every state of every run; Registered threshold: ≤ 1e-9 relative (absolute at I = 0); Measured: met, except the start of the zero-current relaxation runs (V5), absolute and at the solid rows' rounding floor: up to 1.34e-9 A/m², **registered, not met**; **an identity of the scheme, not counted as validation**
+  - **Cause:** "absolute and at the solid rows' rounding floor"
+  - **Next action:** not documented
+  - **Impact:** Lithium-ion cell, porous-electrode (P2D) model: not established: "up to 1.34e-9 A/m²"
+- **Item** ([Validation](../packages/galerkin/lithium_ion.md#validation)): Check: V11 t; Case: dt 20 … 1.25 s from the consistent start, level 4, n_r 20; Registered threshold: order ≥ 0.9 on V at 60, 600, 1800 s and on t_end; estimate at 1.25 s ≤ 5e-5 V at 60 s, ≤ 1e-5 V at 600 and 1800 s; Measured: orders 0.99, 1.03, 1.00, 1.00; 8.3e-7 and 1.5e-7 V at 600 and 1800 s: met; 1.26e-4 V at 60 s: **registered, not met** (the backward-Euler error of the first seconds, see the step estimate)
+  - **Cause:** "the backward-Euler error of the first seconds"
+  - **Next action:** not documented
+  - **Impact:** Lithium-ion cell, porous-electrode (P2D) model: not established: "1.26e-4 V at 60 s"
+- **Item** ([PyBaMM reference (V12)](../packages/galerkin/lithium_ion.md#pybamm-reference-v12)): Case: 1C; V (V): 2.56e-5; t_end: 9.1e-7; c_e: 0.191; φ_e − φ_e(0) (V): 1.60e-5 (reference not converged: 1.5e-5); c_ss n, p: 0.122, 0.111; c_s(r): **2.01: registered, not met**; post hoc: our radial error at the particle centre (n_r 80: 0.59)
+  - **Cause:** "they are our radial P1 error at the centre (V3c)"
+  - **Next action:** "give more radial elements than the default: with n_r 80 the particle-centre difference to PyBaMM fell to 0.59 mol/m³ at 1C"
+  - **Impact:** Lithium-ion cell, porous-electrode (P2D) model: not established: "**2.01: registered, not met**"
+- **Item** ([PyBaMM reference (V12)](../packages/galerkin/lithium_ion.md#pybamm-reference-v12)): Case: 2C; V (V): **5.05e-5: registered, not met**; post hoc: our time step in the first seconds (1 s steps: 2.46e-5); t_end: 4.6e-7; c_e: 0.378 (reference not converged: 0.38); φ_e − φ_e(0) (V): 3.18e-5 (reference not converged: 3.1e-5); c_ss n, p: 0.223, 0.225; c_s(r): **4.09: registered, not met**; post hoc: our radial error at the particle centre (n_r 80: 1.22)
+  - **Cause:** "falls mainly with our time step (1 s steps: 2.5e-5 V)"
+  - **Next action:** "At 2C, take steps graded from 1 ms to 1 s and then 1 s steps to the end"
+  - **Impact:** Lithium-ion cell, porous-electrode (P2D) model: not established: "**5.05e-5: registered, not met**"
+- **Item** ([PyBaMM reference (V12)](../packages/galerkin/lithium_ion.md#pybamm-reference-v12)): **Default size** (level 4, n_r 20, graded to 5 s, no halving; registered V ≤ 5e-4 V, t_end ≤ 1e-3): t_end 1.3e-5: met; V: **registered, not met**, 7.0e-4 V at 25 s, the backward-Euler error of the 5 s steps while the electrolyte polarises (5.2e-4 V at 10 s, 3.8e-5 V at 300 s, 1.2e-5 V and less after 600 s).
+  - **Cause:** "the backward-Euler error of the 5 s steps while the electrolyte polarises"
+  - **Next action:** not documented
+  - **Impact:** Lithium-ion cell, porous-electrode (P2D) model: not established: "7.0e-4 V at 25 s"
+- **Item** ([Step estimate (S1–S11)](../packages/galerkin/lithium_ion.md#step-estimate-s1s11)): Case: S11; Times: 1C, 5 s steps to 1800 s; True error (mV): 1.10; Largest estimate (mV): 0.98; Warned: **no: registered, not met**
+  - **Cause:** "whose first step's error (1.10 mV) is above the limit and its estimate (0.98 mV) just below the threshold"
+  - **Next action:** not documented
+  - **Impact:** Lithium-ion cell, porous-electrode (P2D) model: not established: "Warned: **no: registered, not met**"
+- **Item** ([Step estimate (S1–S11)](../packages/galerkin/lithium_ion.md#step-estimate-s1s11)): Every reference converged (uncertainties 0.0002–0.025 mV). P1: **registered, not met** for S11, whose first step's error (1.10 mV) is above the limit and its estimate (0.98 mV) just below the threshold; met for S1–S6. P2 met (S7, S8, S10 below 0.5 mV, no false warning; S9 between 0.5 and 1 mV, not counted). P4 met (the example: 0.41 mV, no warning). At judged first steps the estimate is 0.9 to 1.4 times the true error; at later judged steps it is local and far below the error carried from earlier steps, as the warning's words say.
+  - **Cause:** "whose first step's error (1.10 mV) is above the limit and its estimate (0.98 mV) just below the threshold"
+  - **Next action:** not documented
+  - **Impact:** Lithium-ion cell, porous-electrode (P2D) model: not established: "P1: **registered, not met** for S11"
 
 ### [low_mach_buoyant_flow.md](../packages/galerkin/low_mach_buoyant_flow.md)
 
@@ -2022,6 +2077,29 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Phase change in 3D by the enthalpy method: not established: "E3 still accepts every step without the radiation summands"
 
+### [phase_field_ductile2d.md](../packages/galerkin/phase_field_ductile2d.md)
+
+- **Item** ([Validation](../packages/galerkin/phase_field_ductile2d.md#validation)): D5; Check: ductile versus brittle failure of a double-edge-notched plate (plane strain, W/b = 6, b = 40 l, a crossed-triangle mesh, l/4 at the notch tips, graded; a quarter by symmetry, 25,908 triangles); limit load P_L = (2/√3)(1 + π/2) σ_y b; Criterion: before the gate: the same mesh without damage (Gc = 1e12 N/m) reaches P_L within 2 %, else D5 is not decidable; then: ductile branch (P_L < 0.7 brittle peak) peak within 5 % of P_L and the crack runs after it; brittle branch (P_L > 1.5 brittle peak) peak within 5 % of the brittle engine's; AT1 and AT2; Measured: the precheck (perfectly plastic, σ_y = 100 MPa, 240 steps to 60 σ_y H/E′, 739 s): the reaction rises to 0.80 P_L at 7.5 σ_y H/E′, 0.845 at 13, 0.850 at 25, **0.855 P_L** at 60 (still rising by about 1e-5 of P_L per step); P_L is not reached within 2 %; **not decidable** (the precheck misses 2 % by 14.5 %); the branches were not run. Cause, post hoc: P_L does not apply at W/b = 6 (see the notes below)
+  - **Cause:** "Two engines' upper-bound solutions below P_L mean that the limit load of a W/b = 6 plate is below P_L: the Prandtl field does not fit at W/b = 6"
+  - **Next action:** "A D5 at W/b = 12 is proposed, not run."
+  - **Impact:** Phase-field brittle–ductile fracture of planar bodies: not established: "ductile branch (P_L < 0.7 brittle peak) peak within 5 % of P_L and the crack runs after it"
+- **Item** ([Validation](../packages/galerkin/phase_field_ductile2d.md#validation)): D5a; Check: amendment 3 and 3a (before any run): the same plate at W/b = 12 (30,016 triangles), the references of the same mesh: P_h without damage, P_f with Gc = 1e12 N/m and the notch held, per model, the brittle engine's peak P_b per model on its own path; ductile branch σ_y with P_h/P_b = 0.25 on steps of 0.02 u_p to 2.5 u_p, brittle branch P_h/P_b = 10 (and 2, reported) on the brittle path; Criterion: ductile: peak within 5 % of P_f and not above it by more than 1e-3, and the reaction below 0.5 P_f by the path's end; brittle: peak within 5 % of P_b; Measured: P_f = 0.940 P_h (AT1), 0.903 P_h (AT2); P_b = 6.318e6 (AT1), 6.123e6 N/m (AT2), both at 5.1e-5 m. Ductile: AT1 peak **−4.29 %** of P_f at 0.20 u_p, below 0.5 P_f from 0.74 u_p; AT2 peak **−6.67 %** at 0.16 u_p, below 0.5 P_f from 0.54 u_p (the run stopped there by the early stop registered before it). The reaction falls before the no-damage plateau in both (0.957 and 0.933 P_f): at the peak's displacement the held plate without growth has reached only 0.980 P_f (AT1) and 0.973 P_f (AT2), and the coupled run lies 2.3 % and 4.1 % below that; about 2.7 of AT2's 6.7 points are the plateau not yet reached and 4.1 are damage growth; a ratio below 0.25 would delay the crack; a run with one would be a new registered run and would not replace this miss. Brittle r = 10: AT1 **−0.65 %**, AT2 **−0.29 %**. r = 2: 1.065 P_b (AT1), 0.949 P_b and no through crack at 1.5 u_b (AT2); ductile AT1 met; the limit load is approached, not reached; ductile AT2: peak **registered, not met**, crack part met; brittle AT1 and AT2 met
+  - **Cause:** "at the peak's displacement the held plate without growth has reached only 0.980 P_f (AT1) and 0.973 P_f (AT2), and the coupled run lies 2.3 % and 4.1 % below that; about 2.7 of AT2's 6.7 points are the plateau not yet reached and 4.1 are damage growth"
+  - **Next action:** "a ratio below 0.25 would delay the crack; a run with one would be a new registered run and would not replace this miss"
+  - **Impact:** Phase-field brittle–ductile fracture of planar bodies: not established: "peak within 5 % of P_f and not above it by more than 1e-3"
+- **Item** ([Validation](../packages/galerkin/phase_field_ductile2d.md#validation)): D5b; Check: the same plate's P_h against the Prandtl P_L (grading fixed before the run); Criterion: within 2 %; Measured: P_h = **1.0269 P_L** (the last 10 % of the path raised it by 7.1e-4); above P_L, as an upper bound converging from above; a finer grading at the notch tips with its convergence shown is proposed, not run; **registered, not met**
+  - **Cause:** "above P_L, as an upper bound converging from above"
+  - **Next action:** "a finer grading at the notch tips with its convergence shown is proposed, not run"
+  - **Impact:** Phase-field brittle–ductile fracture of planar bodies: not established: "the same plate's P_h against the Prandtl P_L"
+- **Item** ([Validation](../packages/galerkin/phase_field_ductile2d.md#validation)): D6; Check: convergence: the load–displacement curve of D4 at c = l/2, l/4, l/8; Criterion: the peak reaction converges: successive differences decreasing, ratio ≥ 1.5; Measured: as registered, stopped before its run: the engine refuses c = l/2 on the D4 mesh (right triangles, longest edge √2 c = 0.707 l, above the brittle engine's l/2 `RESOLUTION_LIMIT`). Amendment 2 (post hoc, approved and written before the run): c = l/4, l/8, l/16 on a smaller specimen in units of l, D4's plate with l = 0.06 (l/a = 0.2; 10,184, 33,782 and 120,150 triangles), AT1, σ_y = 34.9 MPa (Irwin a/10 at K_c), H = E/100, s U_c with s = 0.1 to 0.8 by 0.1, then by 0.05. Peak reactions 1.8733e7, 1.8507e7 and 1.8602e7 N/m, all at 0.90 U_c (the crack runs in the step to 0.95 U_c on every mesh); differences 2.26e5 and 0.95e5 N/m, decreasing, ratio **2.37** (the sign changes). The path resolves the peak to 0.05 U_c, so what converges is the reaction at 0.90 U_c, the last step before the run. 11 solves per mesh; 815, 626 and 819 staggered iterations; 176 s, 763 s and 4,833 s; met under amendment 2 (as registered, not decidable)
+  - **Cause:** "the engine refuses c = l/2 on the D4 mesh (right triangles, longest edge √2 c = 0.707 l, above the brittle engine's l/2 `RESOLUTION_LIMIT`)"
+  - **Next action:** "Amendment 2 (post hoc, approved and written before the run): c = l/4, l/8, l/16 on a smaller specimen in units of l"
+  - **Impact:** Phase-field brittle–ductile fracture of planar bodies: not established: "the peak reaction converges"
+- **Item** ([Validation](../packages/galerkin/phase_field_ductile2d.md#validation)): cost; Check: §6: one step of D4 at about 50,000 triangles with and without plasticity; Criterion: expected 1.2 to 2 times the brittle engine per staggered iteration; Measured: 1.91 s against 0.62 s per iteration, **3.1 times** (profiled: 3.2 times; the plastic displacement half-step takes 3.3 Newton factorisations where the brittle one takes one; see [Cost](../packages/galerkin/phase_field_ductile2d.md#cost)); **registered, not met**
+  - **Cause:** "the plastic displacement half-step takes 3.3 Newton factorisations where the brittle one takes one"
+  - **Next action:** not documented
+  - **Impact:** Phase-field brittle–ductile fracture of planar bodies: not established: "expected 1.2 to 2 times the brittle engine per staggered iteration"
+
 ### [phase_field_fracture2d.md](../packages/galerkin/phase_field_fracture2d.md)
 
 - **Item** ([Validation](../packages/galerkin/phase_field_fracture2d.md#validation)): G2b; Check: toughness of an opening crack: a bar 8 l × 20 l pulled apart from a d = 1 seed line, c = l/4, l/8, l/16; Criterion: Gc_eff/Gc − 1 in [0.5, 2.5] × c/(c_w l); successive halving ratio in [1.6, 2.4]; Measured: AT2: 0.1375, 0.0678, 0.0627 (ratios 1.10, 1.09, 2.01); AT1: 0.1054, 0.0499, 0.0470 (ratios 1.12, 1.06, 2.01); halving AT2 2.03, **1.08**; AT1 2.11, **1.06**; **registered, not met** for l/8 → l/16 in both models: at c = l/16 two element rows break (ratio 2.0); the first-order rule holds from l/4 to l/8 only
@@ -2182,6 +2260,14 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "whose in-plane modes shifted the order."
   - **Next action:** not documented
   - **Impact:** Natural frequencies of plates and shells: not established: "registered, not met: 0.15 for the shells at h/a = 0.1"
+- **Item** ([Validation](../packages/galerkin/plate_shell_modes.md#validation)): Case: T2 the same with 48 other shapes and an earlier version of the method; Reference: same; Criterion: same; Result: **registered, not met: 30 of 768 solves refused**, four of them by an unnamed error, now a named one; no wrong value (three could not be judged, their reference had not settled). The method was changed (when the iteration stops, how the count is trusted) and judged on the new shapes of T1. Two of the refusals remain, those of the twisted strip above
+  - **Cause:** not documented
+  - **Next action:** "The method was changed (when the iteration stops, how the count is trusted) and judged on the new shapes of T1"
+  - **Impact:** Natural frequencies of plates and shells: not established: "30 of 768 solves refused"
+- **Item** ([Validation](../packages/galerkin/plate_shell_modes.md#validation)): Case: T3 mode shapes of T1 on the coarser meshes, 576 solves, separate modes up to sign, close ones as a space; Reference: same; Criterion: 1e-5; Result: **registered, not met: 1.9e-5** in one solve, by the plain solve, which was not changed; 4.6e-9 through the strains. Post hoc, since answers with an estimate above 1e-8 are solved again: 5.7e-7 in all 576, and the values of T1 within 9.9e-9
+  - **Cause:** "by the plain solve, which was not changed"
+  - **Next action:** "answers with an estimate above 1e-8 are solved again"
+  - **Impact:** Natural frequencies of plates and shells: not established: "1.9e-5"
 
 ### [poroelasticity.md](../packages/galerkin/poroelasticity.md)
 
@@ -2585,6 +2671,18 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "So the cause is the flat-facet discretization, an error like (R/h) Δθ²"
   - **Next action:** not documented
   - **Impact:** Shells in space: not established: "Sphere R = 1, h = 0.01, external pressure, octant on a (θ, φ) grid; Reference: membrane solution u_r = −p R² (1 − ν)/(2 E h); Verdict and first-run result: **registered, not met**: 1.11, 0.45, 1.1e-1 at n = 8, 16, 32 (bound 1e-2 at n = 32)"
+- **Item** ([Validation](../packages/galerkin/shell.md#validation)): Case: Faster assembly of the element stiffness (2026-12-23): 50 static, frequency and buckling solves of the tests, before and after; Reference: the earlier code, all fields relative to their largest value; Verdict and first-run result: **registered, not met: 1e-12 is exceeded in 18 of the 50 solves**, by the displacement at most 6.1e-10, rotation 6.4e-9, forces and moments that are not zero 2.1e-9, frequencies 1.4e-11, load factors 1.1e-10. The element stiffness itself changes by 3.3e-16, which thin shells amplify. Post hoc: a random change of the earlier stiffness in its last bit gives the same size (7.7e-10, 3.7e-9, 1.1e-9, 7.7e-11, 9.8e-11); Post hoc (alternating diagonals): not applicable
+  - **Cause:** "The element stiffness itself changes by 3.3e-16, which thin shells amplify."
+  - **Next action:** not documented
+  - **Impact:** Shells in space: not established: "1e-12 is exceeded in 18 of the 50 solves"
+- **Item** ([Validation](../packages/galerkin/shell.md#validation)): Case: Rounding of very thin plates and shells (2026-12-23): six shapes, n = 8, 16, 32, 1 nm to 1 km, span/thickness 1e2 to 1e8, 504 solves; Reference: the same equations with 80-bit residuals; displacement and rotation within 1e-6 down to h/L = 1e-5 and 1e-4 at 1e-6; Verdict and first-run result: met in 359 of the 360 solves of that range, none refused; **registered, not met: 1.7e-6 (bound 1e-6)** for the rotation of one tilted flat shell pulled in its plane at h/L = 1e-5. Post hoc: moving its nodes by one unit in the last place changes the rotation by 1.3e-6, so the nodes do not define the answer better; Post hoc (alternating diagonals): not applicable
+  - **Cause:** "moving its nodes by one unit in the last place changes the rotation by 1.3e-6, so the nodes do not define the answer better"
+  - **Next action:** not documented
+  - **Impact:** Shells in space: not established: "1.7e-6 (bound 1e-6)"
+- **Item** ([Validation](../packages/galerkin/shell.md#validation)): Case: The static solve through the tied, positive definite factorization against the whole matrix with pivoting: a curved cap of 8 × 8 cells, h = 1e-2, three kinds of support, isotropic and [0/90], on four kinds of processor (OpenBLAS kernels); Reference: the same answer, every field within 1e-12 of its largest value; Verdict and first-run result: met by the displacement, rotation, N, M, reactions and energy (at most 1.0e-13); **registered, not met: the shear force Q, 1.0496e-12** on Haswell and Zen, for the isotropic cap clamped on one side (7.0e-13 on SkylakeX, 5.8e-13 on Sandybridge). The shear strain there is what is left of rotations a thousand times as large, so the rounding of a rotation comes back about a thousand times larger in Q; more rounds of refinement do not lower it. The test compares Q with that rounding, 14 ε A_s max\|θ\|, counted from the 14 terms of its edge sum; Post hoc (alternating diagonals): not applicable
+  - **Cause:** "The shear strain there is what is left of rotations a thousand times as large, so the rounding of a rotation comes back about a thousand times larger in Q"
+  - **Next action:** not documented
+  - **Impact:** Shells in space: not established: "the shear force Q, 1.0496e-12"
 - **Item** ([Validation of laminated shells](../packages/galerkin/shell.md#validation-of-laminated-shells)): Case: [0/90] simply supported (w, β·τ, u·τ held) under sine pressure, z = 0; Reference: same; Verdict and first-run result: **registered, not met: w 1.6e-5, β 1.7e-4, u 8.8e-4 (bound 1e-9)**. The plate has no drilling term; the shell's θ·n is continuous while the facets' in-plane rotation is not, so the penalty adds membrane stiffness once B couples bending to stretching. Post hoc: the difference scales with the drilling modulus (5e-11 at ×1e-6) and falls at order 3 with the mesh (8.1e-3, 1.4e-3, 2.2e-4 for u at n = 8, 16, 32)
   - **Cause:** "The plate has no drilling term; the shell's θ·n is continuous while the facets' in-plane rotation is not, so the penalty adds membrane stiffness once B couples bending to stretching."
   - **Next action:** not documented
@@ -3130,6 +3228,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "Its wall is too close."
   - **Next action:** "then we moved the wall to 0.6 m"
   - **Impact:** Verification collection: published problems to run yourself: not established: "E4-a: torque and rotor loss within 2 % at both speeds"
+- **Item** ([Focal lengths of an achromatic doublet](../packages/galerkin/verification_collection.md#focal-lengths-of-an-achromatic-doublet)): Criterion, fixed before the run: O1-d: the errors against the paraxial trace fall; Measured with 16 cells: focal length 0.00146 mm with 8 cells, 0.00148 with 16; Verdict: **registered, not met**
+  - **Cause:** "The errors stop falling because the rays run 0.5 mm from the axis, not along it"
+  - **Next action:** "No change is planned: against an exact trace of the same rays, made afterwards, the errors fall at every refinement"
+  - **Impact:** Verification collection: published problems to run yourself: not established: "O1-d: the errors against the paraxial trace fall"
 
 ### [vibroacoustics3d.md](../packages/galerkin/vibroacoustics3d.md)
 
@@ -3422,6 +3524,10 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [em_driven3d.md](../packages/simcase/em_driven3d.md)
 
+- **Item** ([Metal inside the guide](../packages/simcase/em_driven3d.md#metal-inside-the-guide)): - Lossless metal should keep the power, |S11|² + |S21|² = 1. **Registered, not met:** to 1e-6; measured 6e-5 to 1.6e-4 at order 2.
+  - **Cause:** "The part of the wave that the elements do not resolve reaches the ports as higher modes and is absorbed there."
+  - **Next action:** not documented
+  - **Impact:** Driven 3D guide documents (`em.driven3d`): not established: "Lossless metal should keep the power, |S11|² + |S21|² = 1."
 - **Item** ([Is the mesh fine enough?](../packages/simcase/em_driven3d.md#is-the-mesh-fine-enough)): Judged on new random guides (120 solved: hollow, one slab, two slabs, an absorbing end; ε_r 1 to 10): off by more than 0.05 without the warning; Threshold: none; Measured: **not met**: 3 of 36, off by 0.051 to 0.056
   - **Cause:** "on hollow guides the error scatters by a factor of 50 about it"
   - **Next action:** "halve `element_size` once more, or go to `element_order` 2, and compare"
@@ -3652,6 +3758,17 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Fluid–structure documents (`fsi.steady2d`, `fsi.transient2d`): not established: "The new measure, its threshold and the table above are post hoc"
 
+### [homogenization.md](../packages/simcase/homogenization.md)
+
+- **Item** ([Paired sides](../packages/simcase/homogenization.md#paired-sides)): Check: PM5; Case: the same six between runs, where the unmoved cell pairs by itself and keeps its own mesh; Threshold: the same; Measured: **not met in one of 6**: 8.3e-5, 8.9e-5, 2.0e-5; at most 2.0e-5 at 0.01
+  - **Cause:** "The difference is what is left when errors 8 to 27 times larger cancel."
+  - **Next action:** not documented
+  - **Impact:** Effective properties of a periodic unit cell (homogenization documents): not established: "the same six between runs, where the unmoved cell pairs by itself and keeps its own mesh"
+- **Item** ([As three conductivities](../packages/simcase/homogenization.md#as-three-conductivities)): Check: HK8; Case: the written document is valid, or refused for the missing conductivity; Threshold: all; Measured: **not met in 40 of 42**: they refuse the `orthotropic` record instead
+  - **Cause:** "The 40 types do not read an orthotropic record at all, and refused the entry for that before there were three values."
+  - **Next action:** "Since then (post hoc) a stiffness result is refused for every type but the three that read a 3D solid's record, before a document is written."
+  - **Impact:** Effective properties of a periodic unit cell (homogenization documents): not established: "the written document is valid, or refused for the missing conductivity"
+
 ### [joule_steady3d.md](../packages/simcase/joule_steady3d.md)
 
 - **Item** ([Temperature-dependent conductivity](../packages/simcase/joule_steady3d.md#temperature-dependent-conductivity)): Gate: G-K1 meshloom route (a box); Threshold: as G-K1; Measured: 8.6e-4; orders 1.49, 1.91; **registered, not met: 1.49 < 1.8** (first order; not asserted)
@@ -3810,6 +3927,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "After that result the test was given a 100 mm bar, where the difference is at most 1.7e-10 with the same four kernels."
   - **Impact:** Harmonic response of a 3D component under static load (`mechanics.prestressed_harmonic3d`): not established: "0 Hz at 0.9 of the buckling load, a 200 mm cantilever"
 
+### [mechanics_shell.md](../packages/simcase/mechanics_shell.md)
+
+- **Item** ([Validation](../packages/simcase/mechanics_shell.md#validation)): D3; Check: T1 and T2 of [the table](../packages/simcase/mechanics_shell.md#the-plates-grid), alternating; Criterion: 5e-3 at 64 cells, order ≥ 1.8; Measured: 3.3e-4 and 2.0e-3; T1 1.94 to 2.00; T2 1.89 and 1.95 from 16 cells on. **Registered, not met: order 1.75 for T2 from 8 to 16 cells.** The coarsest grid is not in the asymptotic range yet: the order rises with each refinement, and the default grid does the same (1.80, 1.91, 1.95)
+  - **Cause:** "The coarsest grid is not in the asymptotic range yet"
+  - **Next action:** not documented
+  - **Impact:** Plates and shells (`mechanics.plate2d`, `mechanics.shell3d`): not established: "order 1.75 for T2 from 8 to 16 cells"
+
 ### [mechanics_thermoelastic3d.md](../packages/simcase/mechanics_thermoelastic3d.md)
 
 - **Item** ([Ten-node tetrahedra (element_order 2)](../packages/simcase/mechanics_thermoelastic3d.md#ten-node-tetrahedra-element_order-2)): Check: ; Gate: slope e_σ ≥ 1.7; Measured: L1 2.08 (extrude), **1.54 (meshloom, not met)**; L3 2.08, 2.35
@@ -3863,6 +3987,17 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Is the mesh fine enough? Heat and elasticity documents (`results.mesh_check`): not established: "ten whole documents get the rule written by hand"
 
+### [mesh_file.md](../packages/simcase/mesh_file.md)
+
+- **Item** ([Checks](../packages/simcase/mesh_file.md#checks)): - **Units:** the same body written in m, mm and um: coordinates to 1e-12, results to 1e-9. *Not met* by `nodal_diameter_share` of the cyclic modes, which follows the mode shapes of an iterative solver: 6e-7.
+  - **Cause:** "follows the mode shapes of an iterative solver"
+  - **Next action:** not documented
+  - **Impact:** A mesh file as the geometry of a document (`geometry.mesh_file`): not established: "coordinates to 1e-12, results to 1e-9"
+- **Item** ([Checks](../packages/simcase/mesh_file.md#checks)): - **Damaged files:** 200 files of random bytes, 100 with a true beginning, 40 with 20 spoiled bytes and 20 cuts of a 1 MB file, per format: refused in at most 0.4 s. *Not met* by one cut of 20 in Abaqus, at 99 % of the file: the format has no end mark.
+  - **Cause:** "the format has no end mark"
+  - **Next action:** not documented
+  - **Impact:** A mesh file as the geometry of a document (`geometry.mesh_file`): not established: "refused in at most 0.4 s"
+
 ### [mhd3d.md](../packages/simcase/mhd3d.md)
 
 - **Item** ([The length of the duct](../packages/simcase/mhd3d.md#the-length-of-the-duct)): Gate: L2; Check: No warning at T ≤ 1 % and in the long ducts; Measured: **registered, not met**: one of 13 long ducts warns, 5:1 and 1.2 m long, whose T is 0.6 %; Limit: none
@@ -3885,6 +4020,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "its integral used 24 points over the whole length and missed the magnet's end"
   - **Next action:** "It is corrected, to 1e-6."
   - **Impact:** Liquid-metal duct in 3D (`flow.mhd3d`): not established: "Total and developed pressure drop of a document as before the change"
+
+### [mhd_duct_heat2d.md](../packages/simcase/mhd_duct_heat2d.md)
+
+- **Item** ([Validation](../packages/simcase/mhd_duct_heat2d.md#validation)): Gate: K3b; Check: The same counting `W-MHD-ENTRY-MESH` alone, as first registered: **registered, not met**; Measured: 1; Limit: 0
+  - **Cause:** "a coarse mesh spoils the flow first, and then the layer warning of the flow comes"
+  - **Next action:** not documented
+  - **Impact:** Heat in liquid-metal ducts (`thermal.mhd_duct2d`): not established: "The same counting `W-MHD-ENTRY-MESH` alone"
 
 ### [optimization.md](../packages/simcase/optimization.md)
 
@@ -4189,6 +4331,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "all 11 withheld functions are in group B, with every term 1/(1 + x²). At centre 0 that term's slope is 0, so the linear SD is 0 and the surrogate is withheld, with no flag warning"
   - **Next action:** not documented
   - **Impact:** Uncertainty and sensitivity analysis: not established: "unflagged severe ≤ 0.05 N + 3 √(0.0475 N)"
+
+### [verification_documents.md](../packages/simcase/verification_documents.md)
+
+- **Item** ([The electron lens](../packages/simcase/verification_documents.md#the-electron-lens)): Criterion, fixed before the run: K12-b: focus within 3 % of 1.24 D from the middle; Measured, plates to ±1.5 D: 1.393 D, +12.4 %; Verdict: **registered, not met**; Plates to ±3 D, *post hoc*: 1.207 D, −2.7 %
+  - **Cause:** "The plates were too short: the lens field between flat plates still reaches their ends at 1.5 D."
+  - **Next action:** "No change of the software follows."
+  - **Impact:** Published problems as documents: not established: "K12-b: focus within 3 % of 1.24 D from the middle"
 
 ### [workspace.md](../packages/simcase/workspace.md)
 

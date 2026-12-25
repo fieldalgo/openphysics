@@ -223,7 +223,7 @@ def _check_imperfection(doc, p, path):
 def validate_shell_path(doc) -> None:
     if doc.si is None:
         _refuse(f"{TYPE} reads format 0.3 documents only (\"openphysics\": \"0.3\")", "openphysics", "E-FORMAT")
-    shell.check_entry(doc, ENTRY_KEYS)
+    shell.check_entry(doc, {TYPE: ENTRY_KEYS})
     _, p, path = _entry(doc)
     nx, ny = (int(n) for n in doc.si["mesh"]["subdivision_count"])
     if 2 * nx * ny > MAX_TRIANGLES:
@@ -623,6 +623,17 @@ class ShellPathRunResult:
         count = int(self.solved.negative_eigenvalue_count[-1])
         return {"stability": "unstable" if count else "stable", "state": len(self.solved.load_factor) - 1,
                 "negative_eigenvalue_count": count}
+
+    def laminate_axis(self):
+        """(T, 2): the cosine and sine from each triangle's e1 to the document's ``material_axis`` laid onto the triangle, with which
+        the forces and moments per width turn into components along and across it. None for an isotropic section, whose axis is
+        the program's choice."""
+        from galerkin.shell import ShellGeometry
+        entry = _entry(self.doc)[1]
+        if "material_axis" not in entry:
+            return None
+        along = np.einsum("tkc,c->tk", ShellGeometry(self.mesh).frame[:, :2], np.asarray(entry["material_axis"], dtype=float))
+        return along / np.linalg.norm(along, axis=1)[:, None]
 
     def arrays(self) -> dict:
         s = self.solved

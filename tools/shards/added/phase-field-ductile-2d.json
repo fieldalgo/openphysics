@@ -1,0 +1,16 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/galerkin/test_phase_field_ductile2d.py": 221.0
+  }
+ },
+ "slow_tests": {
+  "tests": {
+   "tests/galerkin/test_phase_field_ductile2d.py::test_d1_the_brittle_limit_on_the_g2b_opening_bar[AT1]": 92.0,
+   "tests/galerkin/test_phase_field_ductile2d.py::test_d1_the_brittle_limit_on_the_g2b_opening_bar[AT2]": 98.0
+  },
+  "other_tests_seconds": {
+   "tests/galerkin/test_phase_field_ductile2d.py": 31.0
+  }
+ }
+}

@@ -62,6 +62,7 @@
       "galerkin.circuit_rotating_machine",
       "galerkin.level_set",
       "galerkin.electrochemistry",
+      "galerkin.lithium_ion",
       "galerkin.compressible_flow",
       "galerkin.species_transport",
       "galerkin.induction_heating",
@@ -165,6 +166,7 @@
       "galerkin.explicit_dynamics3d",
       "galerkin.phase_field_fracture2d",
       "galerkin.phase_field_fracture3d",
+      "galerkin.phase_field_ductile2d",
       "galerkin.stress_recovery",
       "galerkin.plastic_locking",
       "galerkin.large_deflection"

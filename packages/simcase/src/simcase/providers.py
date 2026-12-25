@@ -465,6 +465,9 @@ _BUILTIN_MANIFEST = {
               "ports": [_out("current_density", "current_density", "A/m^2", "element")]},
     "mhd3d": {"field": "flow", "engine": "galerkin", "process": "in_process",
               "ports": [_out("current_density", "current_density", "A/m^2", "element")]},
+    # the same section with its temperature: along the duct the bulk is what warms, so no temperature field is offered
+    "mhd_duct_heat2d": {"field": "heat", "engine": "galerkin", "process": "in_process",
+                        "ports": [_out("current_density", "current_density", "A/m^2", "element")]},
     # a lubricated contact: the pressure and the gap on its own grid
     "elastohydrodynamic_contact": {"field": "structure", "engine": "galerkin", "process": "in_process",
                                    "ports": [_out("pressure", "pressure", "Pa", "grid"), _out("gap", "gap", "m", "grid")]},
@@ -528,6 +531,10 @@ _BUILTIN_MANIFEST = {
     "thermal.transient_buoyant2d": {"field": "heat", "engine": "galerkin", "process": "in_process",
                                     "ports": [_out("temperature", "temperature", "K", "node"),
                                               _out("velocity", "velocity", "m/s", "node")]},
+    # 2D low-Mach natural convection of a gas: the same ports
+    "thermal.low_mach_buoyant2d": {"field": "heat", "engine": "galerkin", "process": "in_process",
+                                   "ports": [_out("temperature", "temperature", "K", "node"),
+                                             _out("velocity", "velocity", "m/s", "node")]},
     # a state-space model: saved as files, no field to pass on
     "thermal.state_space3d": {"field": "heat", "engine": "galerkin", "process": "in_process", "ports": []},
     "mechanics.state_space3d": {"field": "structure", "engine": "galerkin", "process": "in_process", "ports": []},
@@ -553,6 +560,10 @@ _BUILTIN_MANIFEST = {
     "compressible_flow2d": {"field": "flow", "engine": "galerkin", "process": "in_process",
                             "ports": [_out("pressure", "pressure", "Pa", "element"),
                                       _out("temperature", "temperature", "K", "element")]},
+    # natural frequencies (the modes types) and load factors (the buckling types) of plates and shells
+    "mechanics_shell_modes": {"field": "structure", "engine": "galerkin", "process": "in_process",
+                              "ports": [_out("frequency", "frequency", "Hz", "scalar"),
+                                        _out("load_factor", "load_factor", "1", "scalar")]},
     "em.modes2d": {"field": "electromagnetics", "engine": "galerkin", "process": "in_process",
                    "ports": [_out("effective_index", "effective_index", "1", "scalar"),
                              {"name": "temperature", "direction": "input", "quantity": "temperature", "unit": "K",

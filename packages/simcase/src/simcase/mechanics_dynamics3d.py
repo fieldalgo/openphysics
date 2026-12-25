@@ -34,7 +34,10 @@ import warnings
 
 import numpy as np
 
-from . import _response_points, anisotropic3d, mechanics3d as m3, mesh3d_locking, prestress_notes, thermal3d as t3
+from physmat.kernels import told_apart
+
+from . import (_response_points, anisotropic3d, mechanics3d as m3, mesh3d_locking, mesh_file, prestress_notes,
+               thermal3d as t3)
 from .diagnostics import DocumentError
 from .registry import PhysicsKind, register
 
@@ -1036,8 +1039,9 @@ def _solve_random(doc, mesh, route, built, t_mesh, verbose):
     t_solve = time.perf_counter() - t0
     highest, end = float(response.natural_frequency[-1]), kwargs["frequency"][-1]
     if highest < end:
-        _warn_incomplete(doc, f"the highest of the {len(response.natural_frequency)} modes is at {highest:.6g} Hz, below "
-                              f"the end of the excitation at {end:.6g} Hz; modes inside the band may be missing. Ask "
+        told = told_apart(highest, end)
+        _warn_incomplete(doc, f"the highest of the {len(response.natural_frequency)} modes is at {told[0]} Hz, below "
+                              f"the end of the excitation at {told[1]} Hz; modes inside the band may be missing. Ask "
                               "more modes")
     result = RandomVibration3DRunResult(doc, mesh, response, route, supports, {"mesh": t_mesh, "solve": t_solve},
                                         built, axes, quadratic, points)
@@ -1148,7 +1152,7 @@ class _ModalResult:
                                             timing_=results_common.timing(self.timings["mesh"],
                                                                           self.timings["solve"])),
                   **maps,
-                  "mesh_route": self.route,
+                  "mesh_route": self.route, **mesh_file.entry(self.doc),
                   "region_names": list(self.mesh.region_names),
                   "regions": {g: {"material": table[g], "tetrahedra": int(np.sum(self.mesh.regions == i)),
                                   "volume": vo(float(vol[self.mesh.regions == i].sum()), "volume")}

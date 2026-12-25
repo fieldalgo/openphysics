@@ -1,16 +1,21 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
-// Plates and shells: the documents it edits (mechanics.plate2d, mechanics.shell3d), the records it draws
-// (studio-shell-run-v1, written by shell_runs.py) and its words. Both types are static: a rectangle (a plate's
+// Plates and shells: the documents it edits (mechanics.plate2d, mechanics.shell3d and the load path of
+// mechanics.shell_large_displacement3d), the records it draws (studio-shell-run-v1, written by shell_runs.py; a path's is read by
+// workspace-shell-path.mjs) and its words. The first two types are static: a rectangle (a plate's
 // planform, or a shell's parameter rectangle mapped onto a plane, a cylinder about x or a sphere), a structured grid
 // of subdivision_count cells, an isotropic section or a ply stack, edges, and loads. The setters refuse values outside
 // their form in named words before the document changes; the document text is JSON.stringify(doc, null, 2) and a
 // final newline, the layout of the shipped examples.
 
 import {writtenNumber} from './workspace-number.mjs';
+import {chosenLanguage} from './workspace-warnings.mjs';
 export const RECORD='studio-shell-run-v1';
 export const PLATE='mechanics.plate2d',SHELL='mechanics.shell3d';
-export const TYPES=Object.freeze([PLATE,SHELL]);
+export const PATH='mechanics.shell_large_displacement3d';
+export const TYPES=Object.freeze([PLATE,SHELL,PATH]);
+/** The types with a surface, held sides and a traction. */
+export const isShell=type=>type===SHELL||type===PATH;
 export const MAX_TRIANGLES=8192;
 export const SIDES=Object.freeze(['left','right','bottom','top']);
 export const PLATE_SUPPORTS=Object.freeze(['clamped','simply_supported','simply_supported_soft']);
@@ -22,11 +27,11 @@ export const EXAMPLES_URL='/static/shell-examples.json';
 export const DIGITS=4;
 
 export const STRINGS=Object.freeze({
- en:Object.freeze({app:'Plates and shells',card_status:'Static plates and shells · laminates',
+ en:Object.freeze({app:'Plates and shells',card_status:'Plates and shells · laminates · large deflection',
   card_description:'Open a plate or shell example or document, edit its section, plies, edges and loads, run it, and read the deflection and the forces per width on the deformed surface.',
-  card_scope:'Rectangular plates · cylinder, sphere or plane shells · isotropic or ply stacks · static only',
+  card_scope:'Rectangular plates · cylinder, sphere or plane shells · isotropic or ply stacks · static, or a shell\'s load path through buckling',
   open_example:'Open example',open_file:'Open document',save_session:'Save session',open_session:'Open session',save_document:'Save document',
-  run:'Run',running:'Running…',kind_plate:'Plate',kind_shell:'Shell',planform:'Rectangle',cells:'Grid cells',surface:'Surface',
+  run:'Run',running:'Running…',kind_plate:'Plate',kind_shell:'Shell',kind_path:'Shell with large deflection',planform:'Rectangle',cells:'Grid cells',surface:'Surface',
   section:'Section',isotropic:'Isotropic',laminate:'Ply stack',plies:'Plies',ply:'Ply',materials:'Ply materials',material_axis:'Material axis',
   supports:'Supports',membrane_supports:'Membrane supports',held:'Held',loads:'Loads',gauge_pressure:'Pressure',traction:'Traction',
   point_forces:'Point forces',temperature_change:'Temperature change',temperature_gradient:'Temperature gradient',
@@ -47,12 +52,23 @@ export const STRINGS=Object.freeze({
   run_left:'The run of the document opened before is still going. Its result will not be kept; Run is off until it ends.',
   saved:'Saved {file}',opened:'Opened {file}',older_session:'This plates-and-shells session holds a {kind} record, which this Studio does not run; it runs {kinds}.',
   ply_moved:'Ply {from} moved to position {to}.',ply_added:'Ply {n} added.',ply_removed:'Ply {n} removed.',apply:'Apply',
-  view_note:'The surface is drawn deformed by the scale shown; values are the run\'s.'}),
- ko:Object.freeze({app:'판과 셸',card_status:'정적 판과 셸 · 적층',
+  view_note:'The surface is drawn deformed by the scale shown; values are the run\'s.',
+  path:'Path',path_control:'How to follow the load',path_default:'by arc length to the full load',path_arc:'by arc length, with the values below',path_load:'at the load factors below',
+  load_factors:'Load factors',initial_load_factor:'First step (load factor)',maximum:'Longest step (length)',max_steps:'Most steps',stop_load_factor:'Stop at load factor',
+  stop_displacement:'Stop when the vertex (i, j) has moved by',stop_component:'Component',stop_value:'Value',
+  path_note:'Load factor 1 is the load, or the held values, that the document gives. Arc length passes a load that the shell cannot carry; given load factors cannot. An empty field takes the default.',
+  stop_off_grid:'The place in the document, [{position}], is not a vertex of this grid. Give i and j again.',
+  imperfection:'Imperfection',amplitude:'Amplitude',half_waves:'Half-waves along {axis}',
+  imperfection_note:'A small deviation from the surface: amplitude · sin(m π x/Lx) · sin(n π y/Ly) along the normal. A perfectly flat panel stays flat past its buckling load; a hundredth of the thickness leads it into the buckled shape. An empty amplitude removes it.',
+  fixed_direction:'fixed direction',pressure_fixed:'The pressure keeps its direction while the shell bends (pressure_load: fixed_direction).',
+  to_path:'Follow it with large deflection',to_path_note:'This run is right while the shell barely changes shape. The other type follows the shell while the load grows, through buckling.',
+  to_path_done:'The document is now a shell with large deflection: {changes}.',undo:'Undo',undone:'The document is as it was before.',
+  changed_type:'type changed',changed_pressure:'pressure_load added',changed_strength:'ply strengths removed',changed_accept:'accepted warnings of the static type removed',changed_mesh_check:'results.mesh_check removed'}),
+ ko:Object.freeze({app:'판과 셸',card_status:'판과 셸 · 적층 · 큰 처짐',
   card_description:'판이나 셸 예제 또는 문서를 열고 단면, 플라이, 가장자리, 하중을 고쳐 실행한 뒤, 변형된 면에서 처짐과 폭당 힘을 읽습니다.',
-  card_scope:'직사각형 판 · 원통, 구, 평면 셸 · 등방성 또는 플라이 적층 · 정적만',
+  card_scope:'직사각형 판 · 원통, 구, 평면 셸 · 등방성 또는 플라이 적층 · 정적, 또는 좌굴을 지나는 셸의 하중 경로',
   open_example:'예제 열기',open_file:'문서 열기',save_session:'세션 저장',open_session:'세션 열기',save_document:'문서 저장',
-  run:'실행',running:'실행 중…',kind_plate:'판',kind_shell:'셸',planform:'직사각형',cells:'격자 칸',surface:'곡면',
+  run:'실행',running:'실행 중…',kind_plate:'판',kind_shell:'셸',kind_path:'크게 처지는 셸',planform:'직사각형',cells:'격자 칸',surface:'곡면',
   section:'단면',isotropic:'등방성',laminate:'플라이 적층',plies:'플라이',ply:'플라이',materials:'플라이 재료',material_axis:'재료 축',
   supports:'지지',membrane_supports:'막 지지',held:'고정',loads:'하중',gauge_pressure:'압력',traction:'표면력',
   point_forces:'집중력',temperature_change:'온도 변화',temperature_gradient:'온도 기울기',
@@ -73,10 +89,22 @@ export const STRINGS=Object.freeze({
   run_left:'앞에 열었던 문서의 실행이 아직 돌고 있습니다. 그 결과는 남기지 않으며, 끝날 때까지 실행할 수 없습니다.',
   saved:'{file} 저장함',opened:'{file} 열었음',older_session:'이 판·셸 세션에는 {kind} 기록이 있는데, 이 Studio는 그 종류를 실행하지 않습니다. 실행하는 종류: {kinds}.',
   ply_moved:'플라이 {from}을(를) {to}번째로 옮김.',ply_added:'플라이 {n} 추가함.',ply_removed:'플라이 {n} 삭제함.',apply:'적용',
-  view_note:'면은 보이는 배율로 변형해 그리고, 값은 실행 결과 그대로입니다.'}),
+  view_note:'면은 보이는 배율로 변형해 그리고, 값은 실행 결과 그대로입니다.',
+  path:'경로',path_control:'하중을 따라가는 방법',path_default:'호장법으로 전체 하중까지',path_arc:'호장법, 아래 값으로',path_load:'아래 하중 계수에서',
+  load_factors:'하중 계수 목록',initial_load_factor:'첫 걸음(하중 계수)',maximum:'가장 긴 걸음(길이)',max_steps:'최대 걸음 수',stop_load_factor:'멈출 하중 계수',
+  stop_displacement:'절점 (i, j)가 이만큼 움직이면 멈춤',stop_component:'성분',stop_value:'값',
+  path_note:'하중 계수 1은 문서가 준 하중 또는 고정한 변의 값입니다. 호장법은 셸이 견디지 못하는 하중도 지나가지만, 정한 하중 계수로는 지나갈 수 없습니다. 빈칸은 기본값입니다.',
+  stop_off_grid:'문서에 적힌 위치 [{position}]는 이 격자의 절점이 아닙니다. i와 j를 다시 정하세요.',
+  imperfection:'초기 결함',amplitude:'진폭',half_waves:'{axis} 방향 반파 수',
+  imperfection_note:'면에서 조금 벗어난 모양: 법선 방향으로 진폭 · sin(m π x/Lx) · sin(n π y/Ly). 완전히 평평한 판은 좌굴 하중을 넘어도 평평한 채로 남습니다. 두께의 100분의 1 정도면 좌굴한 모양으로 이어집니다. 진폭을 비우면 없앱니다.',
+  fixed_direction:'방향 고정',pressure_fixed:'압력은 셸이 휘어도 방향을 유지합니다(pressure_load: fixed_direction).',
+  to_path:'큰 처짐으로 따라가기',to_path_note:'이 실행은 셸의 모양이 거의 바뀌지 않을 때만 맞습니다. 다른 종류는 하중이 커지는 동안 좌굴을 지나며 셸을 따라갑니다.',
+  to_path_done:'문서를 크게 처지는 셸로 바꿨습니다: {changes}.',undo:'되돌리기',undone:'문서를 전과 같이 되돌렸습니다.',
+  changed_type:'type 바꿈',changed_pressure:'pressure_load 추가',changed_strength:'플라이 강도 삭제',changed_accept:'정적 종류의 받아들인 경고 삭제',changed_mesh_check:'results.mesh_check 삭제'}),
 });
-export const W=STRINGS.en;
-export const words=(key,vars={})=>String(W[key]??key).replace(/\{(\w+)\}/g,(_,k)=>String(vars[k]??''));
+/** the page's words in the language that is chosen now */
+export const W=new Proxy({},{get:(_,key)=>STRINGS[chosenLanguage()][key]});
+export const words=(key,vars={},language=chosenLanguage())=>String(STRINGS[language][key]??key).replace(/\{(\w+)\}/g,(_,k)=>String(vars[k]??''));
 
 // -- documents
 const fail=message=>{throw new Error(message);};
@@ -90,7 +118,7 @@ export function entryOf(doc){
  const physics=doc?.physics;
  if(!isObject(physics)||Object.keys(physics).length!==1)fail('A plates-and-shells document has one physics entry.');
  const [name,e]=Object.entries(physics)[0];
- if(!isObject(e)||!TYPES.includes(e.type))fail(`Plates and shells runs ${TYPES.join(' and ')}; this entry's type is ${JSON.stringify(e?.type)}.`);
+ if(!isObject(e)||!TYPES.includes(e.type))fail(`Plates and shells runs ${TYPES.slice(0,-1).join(', ')} and ${TYPES.at(-1)}; this entry's type is ${JSON.stringify(e?.type)}.`);
  const newer=LAMINATE_KEYS.find(k=>k in e)??(isObject(doc.study)&&doc.study.type==='ply_discount'?'ply_discount':null);
  if(newer)fail(`Studio does not show named laminates or ply failure yet: this document uses ${JSON.stringify(newer)}. Run it with simcase; the file is unchanged.`);
  for(const [side,held] of Object.entries(isObject(e.held)?e.held:{}))for(const [c,v] of Object.entries(isObject(held)?held:{}))
@@ -98,7 +126,7 @@ export function entryOf(doc){
  return {name,e,path:`physics.${name}`};
 }
 export const kindOf=doc=>{try{return entryOf(doc).e.type;}catch{return null;}};
-export const kindWords=kind=>({[PLATE]:W.kind_plate,[SHELL]:W.kind_shell})[kind]??kind;
+export const kindWords=kind=>({[PLATE]:W.kind_plate,[SHELL]:W.kind_shell,[PATH]:W.kind_path})[kind]??kind;
 export const layered=doc=>Array.isArray(entryOf(doc).e.layers);
 
 export const UNITS=Object.freeze({
@@ -143,7 +171,7 @@ export function setCells(doc,nxRaw,nyRaw){
  const out=copy(doc),nx=plainNumber(nxRaw,'the cells along x'),ny=plainNumber(nyRaw,'the cells along y');
  if(!Number.isInteger(nx)||!Number.isInteger(ny)||nx<1||ny<1)fail('The grid has a whole number of cells along x and y, each at least 1.');
  if(2*nx*ny>MAX_TRIANGLES)fail(words('too_many',{triangles:2*nx*ny,max:MAX_TRIANGLES})+' Use fewer cells, or run the document with simcase.');
- out.mesh={subdivision_count:[nx,ny]};
+ out.mesh={...out.mesh?.cell_diagonals?{cell_diagonals:out.mesh.cell_diagonals}:{},subdivision_count:[nx,ny]};
  return out;
 }
 /** A quantity of the physics entry; '' removes an optional load. */
@@ -152,10 +180,11 @@ export function setQuantity(doc,key,raw){
  if(!spec)fail(`The screen sets ${Object.keys(ENTRY_QUANTITIES).join(', ')} with this field.`);
  if(raw===''||raw===null){
   if(['youngs_modulus','thickness'].includes(key))fail(`An isotropic section keeps its ${W[key].toLowerCase()}.`);
-  delete e[key];return out;}
+  delete e[key];if(key==='gauge_pressure')delete e.pressure_load;return out;}
  if(['youngs_modulus','thickness'].includes(key)&&Array.isArray(e.layers))fail(`A ply stack takes its ${W[key].toLowerCase()} from its plies.`);
  if(key.startsWith('temperature_')&&!Array.isArray(e.layers))fail('A temperature load needs a ply stack (the plies give the expansion coefficients).');
  e[key]=quantity(raw,spec[0],W[key].toLowerCase(),{sign:spec[1]}).text;
+ if(key==='gauge_pressure'&&e.type===PATH)e.pressure_load='fixed_direction';
  return out;
 }
 export function setPoissonRatio(doc,raw){
@@ -173,10 +202,11 @@ export function setShearCorrection(doc,raw){
 /** A shell's surface: plane (no radius), cylinder or sphere (a radius). */
 export function setSurface(doc,type,radiusRaw){
  const out=copy(doc),{e}=entryOf(out);
- if(e.type!==SHELL)fail('A plate lies in its rectangle; a surface belongs to a shell.');
+ if(!isShell(e.type))fail('A plate lies in its rectangle; a surface belongs to a shell.');
  if(!SURFACES.includes(type))fail(`A surface is ${SURFACES.join(', ')}.`);
  if(type==='plane'){e.surface={type};return out;}
- e.surface={type,radius:quantity(radiusRaw,'length','the radius',{sign:'positive'}).text};
+ const closed=e.surface?.type!=='plane'&&e.surface?.closed!==undefined?{closed:e.surface.closed}:{};
+ e.surface={type,radius:quantity(radiusRaw,'length','the radius',{sign:'positive'}).text,...closed};
  return out;
 }
 /** Between an isotropic section and a ply stack, keeping what carries over. */
@@ -188,7 +218,7 @@ export function setSectionKind(doc,kind){
   out.materials={[name]:{youngs_modulus:e.youngs_modulus,poisson_ratio:e.poisson_ratio}};
   e.layers=[{material:name,thickness:e.thickness,rotation:'0 deg'}];
   for(const k of ['youngs_modulus','poisson_ratio','thickness'])delete e[k];
-  if(e.type===SHELL)e.material_axis=[1,0,0];
+  if(isShell(e.type))e.material_axis=[1,0,0];
   return out;
  }
  if(kind!=='isotropic')fail('A section is isotropic or a ply stack.');
@@ -255,7 +285,7 @@ export function setPlyMaterial(doc,name,spec){
 }
 export function setMaterialAxis(doc,list){
  const out=copy(doc),{e}=entryOf(out);
- if(e.type!==SHELL||!Array.isArray(e.layers))fail('The material axis orients a laminated shell\'s plies.');
+ if(!isShell(e.type)||!Array.isArray(e.layers))fail('The material axis orients a laminated shell\'s plies.');
  const v=(list||[]).map(x=>plainNumber(x,'a material axis component'));
  if(v.length!==3)fail('Give the material axis as [x, y, z].');if(!v.some(x=>x!==0))fail('The material axis has a nonzero length.');
  e.material_axis=v;return out;
@@ -286,7 +316,7 @@ export const heldOf=(doc,side)=>{const held=entryOf(doc).e.held?.[side]??[];
  * text} of those moved to a value; with one, the side is written with values and the others get a zero with its unit. */
 export function setHeld(doc,side,list,values={}){
  const out=copy(doc),{e}=entryOf(out);sideOf(side);
- if(e.type!==SHELL)fail('A plate takes supports per side.');
+ if(!isShell(e.type))fail('A plate takes supports per side.');
  const v=(list||[]).map(String);
  if(!v.length){delete e.held?.[side];return out;}
  if(v.includes('clamped')&&v.length>1)fail('A side is clamped or holds components, not both.');
@@ -309,7 +339,7 @@ export function setHeld(doc,side,list,values={}){
 /** A shell's traction [x, y, z] (pressures); null removes it. */
 export function setTraction(doc,list){
  const out=copy(doc),{e}=entryOf(out);
- if(e.type!==SHELL)fail('A plate takes a pressure; a traction belongs to a shell.');
+ if(!isShell(e.type))fail('A plate takes a pressure; a traction belongs to a shell.');
  if(list===null){delete e.traction;return out;}
  if(!Array.isArray(list)||list.length!==3)fail('Give the traction as x, y and z.');
  e.traction=list.map((v,k)=>quantity(v,'pressure',`the traction ${'xyz'[k]}`).text);return out;
@@ -344,6 +374,86 @@ export function removePointForce(doc,k){
  e.point_forces.splice(k,1);if(!e.point_forces.length)delete e.point_forces;return out;
 }
 
+// -- the load path of a shell with large deflection
+const pathEntry=doc=>{const {e}=entryOf(doc);if(e.type!==PATH)fail('A load path belongs to a shell with large deflection.');return e;};
+/** The grid vertex [i, j] at a position of the document, to 1e-9 of the largest coordinate; null when there is none. */
+export function gridVertexAt(doc,position){
+ const unit=UNITS.length[doc.geometry.length_unit??'m'],p=position.map(t=>siOf(t,'length')/unit),[nx,ny]=doc.mesh.subdivision_count;
+ for(let j=0;j<=ny;j++)for(let i=0;i<=nx;i++){const v=vertexPosition(doc,i,j),size=Math.max(...v.map(Math.abs),...p.map(Math.abs),1e-300);
+  if(v.every((x,c)=>Math.abs(x-p[c])<=1e-9*size))return [i,j];}
+ return null;
+}
+/** The fields of the Path row, as texts ('' when the document does not give one): what setPath takes back. */
+export function pathFields(doc){
+ const p=pathEntry(doc).path,arc=p?.arc_length??{},stop=arc.stop_displacement,t=v=>v===undefined?'':String(v);
+ const list=p?.load_factors,at=stop&&Array.isArray(stop.position)?gridVertexAt(doc,stop.position):null;
+ return {control:p?.control??'',load_factors:Array.isArray(list)?list.join(', '):Array.isArray(list?.values)?list.values.join(', '):'',
+  initial_load_factor:t(arc.initial_load_factor),maximum:t(arc.maximum),max_steps:t(arc.max_steps),stop_load_factor:t(arc.stop_load_factor),
+  i:t(at?.[0]),j:t(at?.[1]),component:stop?.component??'uz',value:t(stop?.value),off_grid:stop&&!at?stop.position:null};
+}
+/** The path: control '' (the default path), 'arc_length' or 'load', with the fields of pathFields. A field that is not
+ * changed keeps what the document says, so that nothing is rewritten. */
+export function setPath(doc,given){
+ const out=copy(doc),e=pathEntry(out),before=pathFields(doc),f=Object.fromEntries(Object.entries({...before,...given}).map(([k,v])=>[k,typeof v==='string'?v.trim():v]));
+ const used=(keys,what)=>{const k=keys.find(x=>f[x]!==''&&(f[x]!==before[x]||f.control===before.control));if(k)fail(`${W[k]??k} belongs to a path ${what}. Choose that, or empty the field.`);};
+ const ARC=['initial_load_factor','maximum','max_steps','stop_load_factor','i','j','value'];
+ if(f.control===''){used([...ARC,'load_factors'],'with values of its own');delete e.path;return out;}
+ if(f.control==='load'){
+  used(ARC,'by arc length');
+  if(f.load_factors===before.load_factors&&e.path?.load_factors!==undefined){e.path={control:'load',load_factors:e.path.load_factors};return out;}
+  if(f.load_factors==='')fail('Give the load factors, such as 0.25, 0.5, 0.75, 1.');
+  const list=f.load_factors.split(/[\s,]+/).filter(Boolean).map(v=>plainNumber(v,'a load factor'));
+  if(list.some((v,k)=>!(v>(k?list[k-1]:0))))fail('Load factors increase from above 0.');
+  e.path={control:'load',load_factors:list};return out;
+ }
+ if(f.control!=='arc_length')fail('A path is followed by arc length or at given load factors.');
+ used(['load_factors'],'at given load factors');
+ const old=doc.physics[entryOf(doc).name].path?.arc_length??{},arc={},put=(key,read)=>{if(f[key]!=='')arc[key]=f[key]===before[key]?old[key]:read(f[key]);};
+ const above=what=>raw=>{const v=plainNumber(raw,what);if(!(v>0))fail(`${what[0].toUpperCase()+what.slice(1)} must be above 0.`);return v;};
+ put('initial_load_factor',above('the first step'));
+ put('maximum',raw=>withUnit(raw,'the longest step','1 mm',{sign:'positive'}));
+ put('max_steps',raw=>{const v=plainNumber(raw,'the most steps');if(!Number.isInteger(v)||v<1)fail('The most steps is a whole number, 1 or more.');return v;});
+ put('stop_load_factor',raw=>{const v=plainNumber(raw,'the load factor to stop at');if(v===0)fail('The path starts at load factor 0: stop at another one.');return v;});
+ if(f.value!==''||f.i!==''||f.j!==''){
+  if(f.value==='')fail('Give the displacement to stop at, such as -12 mm, or empty i and j.');
+  if(f.i===''||f.j==='')fail(`Give the vertex whose displacement stops the path: i and j.`);
+  if(!['ux','uy','uz'].includes(f.component))fail('The path stops at a displacement ux, uy or uz.');
+  const same=old.stop_displacement&&f.i===before.i&&f.j===before.j,unit=out.geometry.length_unit??'m';
+  const i=plainNumber(f.i,'i'),j=plainNumber(f.j,'j'),[nx,ny]=out.mesh.subdivision_count;
+  if(!Number.isInteger(i)||!Number.isInteger(j)||i<0||j<0||i>nx||j>ny)fail(`The path stops at a grid vertex: i from 0 to ${nx}, j from 0 to ${ny}.`);
+  arc.stop_displacement={position:same?old.stop_displacement.position:vertexPosition(out,i,j).map(v=>`${v} ${unit}`),component:f.component,
+   value:old.stop_displacement&&f.value===before.value?old.stop_displacement.value:withUnit(f.value,'the displacement to stop at','-12 mm')};
+ }
+ e.path=Object.keys(arc).length||doc.physics[entryOf(doc).name].path?.arc_length!==undefined?{control:'arc_length',arc_length:arc}:{control:'arc_length'};
+ return out;
+}
+/** A length with its unit; a bare number could mean metres or millimetres and is refused. */
+function withUnit(raw,what,example,options){
+ const m=QNUM.exec(String(raw));if(m&&m[2]===undefined)fail(`Write the unit of ${what}, such as ${example}.`);
+ return quantity(raw,'length',what,options).text;
+}
+/** The shape the shell has without load: {amplitude, x, y} (half-waves; '' for a constant direction); no amplitude removes it. */
+export function setImperfection(doc,{amplitude,x='',y=''}){
+ const out=copy(doc),e=pathEntry(out),blank=v=>String(v??'').trim()==='';
+ if(blank(amplitude)){delete e.imperfection;return out;}
+ const waves={};for(const [k,raw] of [['x',x],['y',y]])if(!blank(raw)){const v=plainNumber(raw,`the half-waves along ${k}`);if(!Number.isInteger(v)||v<1)fail('A number of half-waves is whole, 1 or more; leave it empty for a direction without waves.');waves[k]=v;}
+ if(!Object.keys(waves).length)fail('Give the half-waves along x, along y, or both.');
+ const kept=e.imperfection?.amplitude===String(amplitude).trim()?e.imperfection.amplitude:withUnit(amplitude,'the amplitude','0.05 mm');
+ e.imperfection={amplitude:kept,half_waves:waves};return out;
+}
+/** A static shell's document as one with large deflection: {doc, changes: the words of what was changed}. */
+export function toPath(doc){
+ const out=copy(doc),{e}=entryOf(out),changes=[W.changed_type];
+ if(e.type!==SHELL)fail('Only a static shell can be followed with large deflection. For a plate, open a shell whose surface is a plane.');
+ e.type=PATH;
+ if(e.gauge_pressure!==undefined){e.pressure_load='fixed_direction';changes.push(W.changed_pressure);}
+ if(e.accept!==undefined){delete e.accept;changes.push(W.changed_accept);}
+ let strengths=false;for(const m of Object.values(out.materials??{}))if(isObject(m)&&'strength' in m){delete m.strength;strengths=true;}
+ if(strengths)changes.push(W.changed_strength);
+ if(isObject(out.results)&&'mesh_check' in out.results){delete out.results.mesh_check;if(!Object.keys(out.results).length)delete out.results;changes.push(W.changed_mesh_check);}
+ return {doc:out,changes};
+}
+
 // -- unit switching (P4): the document rewritten in another unit, the same case
 /** The length unit of the rectangle (point force positions carry their own unit). */
 export function setLengthUnit(doc,unit){
@@ -365,7 +475,8 @@ export function switchUnits(doc,kind,unit){
  const out=copy(doc),{e}=entryOf(out),conv=t=>convertText(t,kind,unit);
  const at=(obj,key)=>{if(obj&&obj[key]!==undefined)obj[key]=Array.isArray(obj[key])?obj[key].map(conv):conv(obj[key]);};
  if(kind==='modulus'){at(e,'youngs_modulus');for(const m of Object.values(out.materials||{})){if(m.orthotropic){at(m.orthotropic,'youngs_modulus');at(m.orthotropic,'shear_modulus');}else at(m,'youngs_modulus');}}
- else if(kind==='length'){at(e,'thickness');for(const l of e.layers??[])at(l,'thickness');if(e.surface?.radius)at(e.surface,'radius');for(const p of e.point_forces??[])at(p,'position');}
+ else if(kind==='length'){at(e,'thickness');for(const l of e.layers??[])at(l,'thickness');if(e.surface?.radius)at(e.surface,'radius');for(const p of e.point_forces??[])at(p,'position');
+  const arc=e.path?.arc_length;at(arc,'maximum');at(arc?.stop_displacement,'position');at(arc?.stop_displacement,'value');at(e.imperfection,'amplitude');}
  else if(kind==='pressure'){at(e,'gauge_pressure');at(e,'traction');}
  else if(kind==='force'){for(const p of e.point_forces??[])at(p,'force');}
  else if(kind==='angle'){for(const l of e.layers??[])at(l,'rotation');}
@@ -375,6 +486,20 @@ export function switchUnits(doc,kind,unit){
  else if(kind==='expansion'){for(const m of Object.values(out.materials||{})){if(m.orthotropic)at(m.orthotropic,'linear_expansion_coefficient');else at(m,'linear_expansion_coefficient');}}
  else fail(`No unit menu for ${kind}.`);
  return out;
+}
+/** Whether two documents state the same case: equal, or different only in the units their quantities are written in. */
+export function sameCase(a,b){
+ const base=doc=>Object.keys(UNITS).reduce((d,kind)=>switchUnits(d,kind,Object.keys(UNITS[kind])[0]),switchUnits(doc,'length_unit','m'));
+ const near=(x,y)=>x===y||Math.abs(x-y)<=1e-13*Math.max(Math.abs(x),Math.abs(y));      // the 15 digits a conversion writes
+ const same=(x,y)=>{
+  if(typeof x==='number'&&typeof y==='number')return near(x,y);
+  if(typeof x==='string'&&typeof y==='string'){const m=QNUM.exec(x),n=QNUM.exec(y);return x===y||!!m&&!!n&&m[2]===n[2]&&near(Number(m[1]),Number(n[1]));}
+  if(Array.isArray(x)||Array.isArray(y))return Array.isArray(x)&&Array.isArray(y)&&x.length===y.length&&x.every((v,i)=>same(v,y[i]));
+  if(isObject(x)&&isObject(y)){const k=Object.keys(x);return k.length===Object.keys(y).length&&k.every(i=>Object.hasOwn(y,i)&&same(x[i],y[i]));}
+  return x===y;};
+ if(same(a,b))return true;
+ let p,q;try{p=base(a);q=base(b);}catch{return false;}
+ return !JSON.stringify([p,q]).includes('NaN')&&same(p,q);                              // NaN: a value the page cannot read
 }
 
 // -- the model tree (K2)
@@ -386,24 +511,30 @@ export function treeRows(doc,refused=null){
  rows.push(['kind',W.app,kindWords(e.type)]);
  rows.push(['planform',W.planform,`${d.xmin}…${d.xmax} × ${d.ymin}…${d.ymax} ${doc.geometry?.length_unit??'m'}`+mark('geometry')]);
  rows.push(['cells',W.cells,`${nx} × ${ny} (${2*nx*ny} triangles)`+mark('mesh')]);
- if(e.type===SHELL)rows.push(['surface',W.surface,`${e.surface?.type}${e.surface?.radius?`, R ${e.surface.radius}`:''}`+mark(`${path}.surface`)]);
+ if(isShell(e.type))rows.push(['surface',W.surface,`${e.surface?.type}${e.surface?.radius?`, R ${e.surface.radius}`:''}`+mark(`${path}.surface`)]);
  if(Array.isArray(e.layers)){
   rows.push(['section',W.section,`${W.laminate}, ${e.layers.length} plies`+mark(`${path}.layers`)]);
   e.layers.forEach((l,i)=>rows.push([`ply.${i}`,`${W.ply} ${i+1}`,`${l.material}, ${l.thickness}, ${l.rotation??'0 deg'}`+mark(`${path}.layers[${i}]`)]));
   for(const [m,v] of Object.entries(doc.materials||{}))rows.push([`material.${m}`,`${W.materials}: ${m}`,(v.orthotropic?`orthotropic, E1 ${v.orthotropic.youngs_modulus[0]}`:`isotropic, E ${v.youngs_modulus}`)+mark(`materials.${m}`)]);
-  if(e.type===SHELL)rows.push(['axis',W.material_axis,`[${(e.material_axis||[]).join(', ')}]`+mark(`${path}.material_axis`)]);
+  if(isShell(e.type))rows.push(['axis',W.material_axis,`[${(e.material_axis||[]).join(', ')}]`+mark(`${path}.material_axis`)]);
  }else rows.push(['section',W.section,`${W.isotropic}, E ${e.youngs_modulus}, ν ${e.poisson_ratio}, t ${e.thickness}`+mark(`${path}.youngs_modulus`,`${path}.poisson_ratio`,`${path}.thickness`)]);
  if(e.type===PLATE){
   rows.push(['supports',W.supports,SIDES.map(s=>`${s} ${e.supports?.[s]??W.free}`).join(', ')+mark(`${path}.supports`)]);
   if(Array.isArray(e.layers))rows.push(['membrane',W.membrane_supports,SIDES.map(s=>`${s} ${e.membrane_supports?.[s]??W.free}`).join(', ')+mark(`${path}.membrane_supports`)]);
  }else rows.push(['held',W.held,SIDES.map(s=>{const {components,values}=heldOf(doc,s);return `${s} ${components.map(c=>c in values?`${c} = ${values[c]}`:c).join('/')||W.free}`;}).join(', ')+mark(`${path}.held`)]);
  const loads=[];
- if(e.gauge_pressure)loads.push(`${W.gauge_pressure} ${e.gauge_pressure}`);
+ if(e.gauge_pressure)loads.push(`${W.gauge_pressure} ${e.gauge_pressure}${e.pressure_load?` (${W.fixed_direction})`:''}`);
  if(e.traction)loads.push(`${W.traction} [${e.traction.join(', ')}]`);
  if(e.point_forces)loads.push(`${e.point_forces.length} ${W.point_forces.toLowerCase()}`);
  if(e.temperature_change)loads.push(`ΔT ${e.temperature_change}`);
  if(e.temperature_gradient)loads.push(`∂T/∂z ${e.temperature_gradient}`);
- rows.push(['loads',W.loads,(loads.join(', ')||'none')+mark(`${path}.gauge_pressure`,`${path}.traction`,`${path}.point_forces`,`${path}.temperature_change`,`${path}.temperature_gradient`)]);
+ rows.push(['loads',W.loads,(loads.join(', ')||'none')+mark(`${path}.gauge_pressure`,`${path}.pressure_load`,`${path}.traction`,`${path}.point_forces`,`${path}.temperature_change`,`${path}.temperature_gradient`)]);
+ if(e.type===PATH){
+  const f=pathFields(doc),given=f.control==='load'?[f.load_factors]:['initial_load_factor','maximum','max_steps','stop_load_factor'].filter(k=>f[k]!=='').map(k=>`${W[k]} ${f[k]}`);
+  if(f.value!=='')given.push(`${f.component} = ${f.value}`);
+  rows.push(['path',W.path,(f.control===''?W.path_default:f.control==='load'?`λ ${given[0]}`:given.join(', ')||W.path_default)+mark(`${path}.path`)]);
+  const im=e.imperfection;rows.push(['imperfection',W.imperfection,(im?`${im.amplitude}, x ${im.half_waves?.x??0}, y ${im.half_waves?.y??0}`:'none')+mark(`${path}.imperfection`)]);
+ }
  return rows;
 }
 /** The form field a refusal's path names: the tree row and the input (P6). */
@@ -416,7 +547,9 @@ export function fieldOfPath(doc,refusedPath){
   [new RegExp(`^${base}\\.surface`),'surface','surface'],[new RegExp(`^${base}\\.material_axis`),'axis','material_axis'],
   [new RegExp(`^${base}\\.supports`),'supports','supports'],[new RegExp(`^${base}\\.membrane_supports`),'membrane','membrane_supports'],
   [new RegExp(`^${base}\\.held`),'held','held'],
-  [new RegExp(`^${base}\\.(gauge_pressure|traction|point_forces|temperature_change|temperature_gradient)`),'loads',m=>m[1]],
+  [new RegExp(`^${base}\\.path(?:\\.arc_length)?(?:\\.(\\w+))?`),'path',m=>m[1]??'control'],
+  [new RegExp(`^${base}\\.imperfection(?:\\.(\\w+))?`),'imperfection',m=>m[1]??'amplitude'],
+  [new RegExp(`^${base}\\.(gauge_pressure|pressure_load|traction|point_forces|temperature_change|temperature_gradient)`),'loads',m=>m[1]],
   [new RegExp(`^${base}`),'kind','type'],[/^physics/,'kind','type']];
  for(const [re,row,input] of rules){const m=re.exec(p);if(m)return {row:typeof row==='function'?row(m):row,input:typeof input==='function'?input(m):input};}
  return {row:'kind',input:'type'};
@@ -431,7 +564,8 @@ function bytesOf(b64){
 export const f64=b64=>{const b=bytesOf(b64);if(b.length%8)fail('A float64 array has a whole number of values.');return new Float64Array(b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength));};
 export const f32=b64=>{const b=bytesOf(b64);if(b.length%4)fail('A float32 array has a whole number of values.');return new Float32Array(b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength));};
 export const u32=b64=>{const b=bytesOf(b64);if(b.length%4)fail('An index array has a whole number of values.');return new Uint32Array(b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength));};
-export const isRecord=r=>isObject(r)&&r.result===RECORD&&TYPES.includes(r.kind)&&isObject(r.mesh)&&isObject(r.nodal)&&isObject(r.triangle);
+export const isRecord=r=>isObject(r)&&r.result===RECORD&&TYPES.includes(r.kind)&&isObject(r.mesh)
+ &&(r.kind===PATH?isObject(r.path)&&isObject(r.states)&&isObject(r.values):isObject(r.nodal)&&isObject(r.triangle));
 /** Every number the page shows: DIGITS significant digits. */
 export const shown=v=>Number(v).toPrecision(DIGITS);
 export const shownUnit=(v,unit)=>`${shown(v)} ${unit}`;
@@ -515,7 +649,7 @@ export function throughThickness(record,doc,t){
  return plyInterfaces(doc).map(z=>({z,strain:[0,1,2].map(c=>e0[3*t+c]+z*k[3*t+c])}));
 }
 /** The largest extent of a record's mesh (m). */
-function extentOf(record){
+export function extentOf(record){
  const x=f64(record.mesh.nodes),d=record.mesh.dim,lo=Array(d).fill(Infinity),hi=Array(d).fill(-Infinity);
  for(let i=0;i<x.length;i++){lo[i%d]=Math.min(lo[i%d],x[i]);hi[i%d]=Math.max(hi[i%d],x[i]);}
  return Math.max(...hi.map((h,c)=>h-lo[c]));
@@ -523,23 +657,28 @@ function extentOf(record){
 /** Below these a force (N) and a moment (N m) of a shell's supports are rounding: 1e-9 of the largest force, or of the largest
  * moment over the shell's size, whichever is more; and the moment that belongs to that force. Zero without supports. */
 export function sideRounding(record){
- const sides=Object.values(record.values.supports??{});if(!sides.length)return {support_force:0,support_moment:0};
- const most=key=>Math.max(...sides.flatMap(s=>s[key].values.map(Math.abs))),size=extentOf(record);
- const force=1e-9*Math.max(most('support_force'),most('support_moment')/size);
+ const sides=Object.values(record.values.supports??{}),most=key=>Math.max(0,...sides.flatMap(s=>s[key].values.map(Math.abs)));
+ return roundingOf(most('support_force'),most('support_moment'),extentOf(record));
+}
+export function roundingOf(mostForce,mostMoment,size){
+ const force=1e-9*Math.max(mostForce,mostMoment/size);
  return {support_force:force,support_moment:force*size};
 }
-const vectorText=(values,least,unit)=>`[${values.map(x=>shown(Math.abs(x)>least?x:0)).join(', ')}] ${unit}`;
-/** What each side's support does to a shell: its force and its moment about the origin. */
-export function sideRows(record){
- const sides=record.values.supports??{},least=sideRounding(record),rows=[];
+export const vectorText=(values,least,unit)=>`[${values.map(x=>shown(Math.abs(x)>least?x:0)).join(', ')}] ${unit}`;
+/** The rows of what each side's support does to a shell: `sides` {side: {support_force, support_moment}: {values, unit}},
+ * `least` of sideRounding, and what follows the values by which a side is moved. */
+export function supportRows(document,sides,least,after=''){
+ const rows=[];
  for(const side of SIDES.filter(s=>s in sides)){
-  const given=Object.entries(heldOf(record.document,side).values).filter(([c,t])=>siOf(t,heldKind(c))!==0).map(([c,t])=>`${c} = ${t}`);
-  const moved=given.length?words('side_moved',{values:given.join(', ')}):'';
+  const given=Object.entries(heldOf(document,side).values).filter(([c,t])=>siOf(t,heldKind(c))!==0).map(([c,t])=>`${c} = ${t}`);
+  const moved=given.length?words('side_moved',{values:given.join(', ')+after}):'';
   for(const [label,key] of [['side_force','support_force'],['side_moment','support_moment']])
    rows.push([words(label,{side})+moved,vectorText(sides[side][key].values,least[key],sides[side][key].unit)]);
  }
  return rows;
 }
+/** What each side's support does to a static shell: its force and its moment about the origin. */
+export const sideRows=record=>supportRows(record.document,record.values.supports??{},sideRounding(record));
 /** The values table: [label, text] rows, numbers to DIGITS digits (P3). */
 export function valueRows(record){
  const v=record.values,rows=[[W.app,kindWords(record.kind)]];

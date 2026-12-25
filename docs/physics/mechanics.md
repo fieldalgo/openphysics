@@ -58,6 +58,8 @@ Mechanics is linear and small-strain; heat-to-mechanics is one-way, with no mech
   one supported `3d` component shaken at its base, a one-sided acceleration density, response densities at named nodes
 - [Natural frequencies of a 3D component under static load (`mechanics.prestressed_modes3d`)](../packages/simcase/mechanics_prestressed_modes3d.md):
   tractions, pressures, a body force or a thermal prestress, four- or ten-node tetrahedra
+- [A mesh file as the geometry of a document (`geometry.mesh_file`)](../packages/simcase/mesh_file.md):
+  static stress, natural frequencies and wheels on a mesh from Gmsh, Abaqus, Nastran or Exodus
 - [Natural frequencies of a wheel from one sector (`mechanics.cyclic_modes3d`)](../packages/simcase/mechanics_cyclic3d.md):
   a bladed disc at rest, spinning or hot, by harmonic index
 - [Static stress of a wheel from one sector (`mechanics.cyclic_elasticity3d`)](../packages/simcase/mechanics_cyclic3d.md#static-loads):
@@ -124,6 +126,8 @@ Mechanics is linear and small-strain; heat-to-mechanics is one-way, with no mech
   isotropic Mindlin and laminated plates; isotropic and laminated shells on a plane, cylinder or sphere
 - [Named laminates, ply strengths and failure on plates and shells](../packages/simcase/mechanics_laminate.md):
   reserve factors by five criteria, and a ply-discount study on shells
+- [Frequencies and buckling of plates and shells (`mechanics.plate_modes2d`, `mechanics.plate_buckling2d`, `mechanics.shell_modes3d`, `mechanics.shell_buckling3d`)](../packages/simcase/mechanics_shell_modes.md):
+  the lowest frequencies, or how many times the loads can grow before the perfect shape buckles
 - [2D porous media (`flow.darcy2d`, `flow.darcy_transient2d`, `mechanics.poroelasticity2d`)](../packages/simcase/porous2d.md):
   steady and transient Darcy flow and quasi-static Biot consolidation on a rectangle or a 2d component, with time tables
 - [Phase-field brittle fracture of a 2D component (`mechanics.phase_field_fracture2d`)](../packages/simcase/mechanics_phase_field_fracture2d.md):
@@ -167,6 +171,7 @@ Mechanics is linear and small-strain; heat-to-mechanics is one-way, with no mech
 - Fluid–structure interaction as a document, 2D steady and transient: [fluid–structure documents (`fsi.steady2d`, `fsi.transient2d`)](../packages/simcase/fsi2d.md)
 - Liquid metal in a magnetic field as a document: [liquid-metal documents (`flow.mhd_duct2d`, `flow.mhd2d`)](../packages/simcase/mhd2d.md)
 - Liquid metal through the end of a magnet in 3D, as a document: [3D liquid-metal duct (`flow.mhd3d`)](../packages/simcase/mhd3d.md)
+- Heat in a liquid-metal duct, as a document: [heat in liquid-metal ducts (`thermal.mhd_duct2d`)](../packages/simcase/mhd_duct_heat2d.md)
 - The oil film of a ball or roller contact as a document: [lubricated contact documents (`mechanics.elastohydrodynamic_contact`)](../packages/simcase/elastohydrodynamic_contact.md)
 - [Three-dimensional transient Navier–Stokes flow](../packages/galerkin/transient_navier_stokes3d.md)
 - [Small particles carried by a given flow](../packages/galerkin/particle_tracing.md); as a document: [3D particle and ray tracing documents (`flow.particles3d`)](../packages/simcase/tracing3d.md)

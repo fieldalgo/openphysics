@@ -33,7 +33,7 @@ python -m simcase uncertainty spec.json -o uq             # 불확도와 민감�
 |---|---|---|---|
 | `em.modes2d` | 수동 흡수를 포함한 2D 도파 모드, 스칼라 또는 전체 벡터. 단일 지점과 모드 추적 파장 sweep | `soi_strip`, `slab_te_check`, `fiber`, `hadley_rib`, `hadley_rib_vector`, `vector_slab`, `vector_fiber`, `vector_slab_sweep`, `vector_fiber_subspace_sweep` | 이 페이지, [부분공간 추적](vector_subspace_tracking.md) |
 | `em.cavity3d` | 직육면체 고유모드: 진공 PEC, 또는 손실 직육면체 재료와 도체 벽의 복소 주파수와 Q; SI JSON/NPZ 출력 | `cavity_box`, `cavity_lossy_slab` | [공진기 문서](cavity3d.md) |
-| `em.driven3d` | `mesh.element_size`로 메싱한 `3d` 구성 요소에서 직사각형 TE10 포트가 있는 구동 3D 도파관: 포트 산란 행렬(exp(−iωt)), 요소 차수 1 또는 2 | `em_driven3d_dielectric_slab` † | [구동 도파관 문서](em_driven3d.md) |
+| `em.driven3d` | `mesh.element_size`로 메싱한 `3d` 구성 요소에서 직사각형 TE10 포트가 있는 구동 3D 도파관: 포트 산란 행렬(exp(−iωt)), 요소 차수 1 또는 2 | `em_driven3d_dielectric_slab` †, `em_driven3d_inductive_window` † | [구동 도파관 문서](em_driven3d.md) |
 | `em.eddy_current_axisymmetric` | `axisymmetric` 구성 요소에서 도체 회전체 위 다발 코일의 임피던스 행렬 Z = R − iωL, 주파수 하나 또는 여러 개(exp(−iωt)) | `coil_cylinder_impedance` | [축대칭 전자기 문서](em_axisymmetric.md) |
 | `em.tm0_axisymmetric` | `axisymmetric` 구성 요소에서 동축·방사형 포트의 TM0 산란 파라미터, 빈 영역인 완전 도체, 선택적 열린 구(exp(−iωt)) | `tm0_coax_slab` | [축대칭 전자기 문서](em_axisymmetric.md) |
 | `em.electrostatics2d` | `2d` 또는 `axisymmetric` 구성 요소의 재료 영역에서 정전기: 선형 유전체 안의 지정 전위 도체(키 순서가 공유 모서리를 정함); 도체별 전하와 저장 에너지; P1 | `em_electrostatics_two_layer_capacitor`, `em_electrostatics_coax_axisymmetric` | [2D 정전기 문서](em_electrostatics2d.md) |
@@ -72,6 +72,7 @@ python -m simcase uncertainty spec.json -o uq             # 불확도와 민감�
 | `thermal.conjugate3d` | 같은 것을 `3d` 구성 요소 하나에서(Taylor–Hood 유동, P1 또는 P2 온도, 직접 풀이) | `conjugate_block_duct3d` | [공액 열전달 문서](conjugate_heat.md) |
 | `thermal.buoyant2d` | 2D 재료 영역의 정상 층류 자연 대류(Boussinesq): 유체 영역의 유동과 유체·고체의 온도를 함께 풀며 중력 연속법을 씀; 서로 떨어진 유체 부분(이중 유리)은 저마다 압력 수준을 가짐 | `buoyant_cavity`, `buoyant_double_glazing` | [부력 유동 문서](buoyant_flow.md) |
 | `thermal.transient_buoyant2d` | 2D 재료 영역의 시간에 따른 층류 자연 대류(Boussinesq): 균일한 BDF2 걸음으로 정지 상태에서 시작, study 시각마다의 온도·열원 표, 고른 시각의 장(field), 걸음마다의 계열과 측정점 | `transient_buoyant_cavity`, `transient_buoyant_glazing_warmup` | [과도 부력 유동 문서](transient_buoyant_flow.md) |
+| `thermal.low_mach_buoyant2d` | 닫힌 2D 영역에서 온도 차이가 큰 이상기체의 정상 층류 자연 대류: 밀도 P/(R T), 밀봉된 기체가 이르는 압력, 고체는 전도 | `low_mach_hot_wall_gap` | [온도 차이가 큰 기체](low_mach_buoyant_flow.md) |
 | `thermal.state_space3d` | `3d` 구성 요소의 열전도를 입력과 출력에 이름이 있는 작은 상태 공간 모델로 만듦: 온도장 대신 NumPy 파일, MATLAB 파일, FMU | `state_space_chip_plate` | [문서로 만드는 상태 공간 모델](state_space3d.md) |
 | `mechanics.state_space3d` | `3d` 구성 요소의 진동을 강체 인터페이스, 이름이 있는 입력과 출력, 필요한 진동수로 정한 작은 상태 공간 모델로 만듦 | `state_space_arm` | [문서로 만드는 상태 공간 모델](state_space3d.md) |
 | `flow.transient_navier_stokes2d` | `flow.navier_stokes2d` 문서(평면)의 과도 Navier–Stokes 유동: 과도 study, 초기 속도, 시간표 경계값; BDF2와 단계별 Newton; 경계별 유량과 벽 힘 이력 | `transient_channel_startup` | [과도 유동 문서](transient_flow.md) |
@@ -83,6 +84,7 @@ python -m simcase uncertainty spec.json -o uq             # 불확도와 민감�
 | `flow.mhd_duct2d` | 균일 자기장 속에서 `2d` 구성 요소가 단면인 관로를 따라 흐르는 액체금속의 완전 발달 유동: 압력 기울기나 유량, 얇은·고체·완전 전도 벽, 대칭면; Hartmann 수, 전력, 층의 칸 수 | `mhd_duct_lithium_hunt`, `mhd_duct_thick_walls` | [액체금속 문서](mhd2d.md) |
 | `flow.mhd2d` | 면 안에 있거나 면에 수직인 균일 자기장 속 액체금속의 정상 평면 유동, 관성은 선택: 전극, 얇은 전도 벽, 스팬 방향 전기장 | `mhd_channel_brake2d`, `mhd_pump2d` | [액체금속 문서](mhd2d.md) |
 | `flow.mhd3d` | 균일한 자기장이나 자석의 끝을 지나는 상자 모양 관로 속 액체금속의 3D 정상 유동, 관성은 선택: 압력 강하와 그중 발달 몫과 3D 몫, 얇은 전도 벽, 전극, 절반·사분의 일 모델. Hartmann 수로 격자를 스스로 만듦 | `mhd_magnet_exit3d`, `mhd_magnet_entry3d` | [3D 액체금속 관로](mhd3d.md) |
+| `thermal.mhd_duct2d` | 균일 자기장 속에서 관로를 따라 흐르는 액체금속의 온도: 입구에서 먼 곳, 입구에서부터, 또는 부력이 있는 수직 관로; 벽 열유속, 온도가 하나이거나 지정된 벽, 발열원과 유동 자신의 발열; Nusselt 수, 발달 길이, 임계 가열 | `mhd_duct_heat_side_wall`, `mhd_duct_heat_entry`, `mhd_duct_heat_upward` | [액체금속 관로의 열](mhd_duct_heat2d.md) |
 | `mechanics.elastohydrodynamic_contact` | 볼, 롤러, 기어 접촉의 유막: 두 물체의 반지름, 하중, 표면 속도, 제품 자료의 기름과 온도; 막, 압력, 가장 얇은 막과 거칠기의 비; 열을 켜면 선 접촉의 마찰과 온도 | `ehl_ball_on_race`, `ehl_roller_on_flat`, `ehl_sliding_rollers` | [윤활 접촉 문서](elastohydrodynamic_contact.md) |
 | `electric.steady2d` | 정상 전기전도: 균질 직사각형, 또는 형상 블록의 재료 영역 | `electric_rectangle` | [JSON/CLI](electric_joule.md) |
 | `joule.steady2d` | 상수 물성 정상 Joule heating: 균질 직사각형, 또는 재료 영역 | `joule_rectangle` | [JSON/CLI](electric_joule.md) |
@@ -117,6 +119,10 @@ python -m simcase uncertainty spec.json -o uq             # 불확도와 민감�
 | `mechanics.plate2d` | 직사각형 문서의 정적 판: 등방 Reissner–Mindlin 판, 또는 등방·직교 이방 층의 적층(신장–굽힘 결합, 균일 온도); 고정·단순 지지 변, 균일 압력, 격자 꼭짓점의 점하중; 층의 파손 기준 | `plate_mindlin_square`, `plate_angle_ply_clamped`, `plate_laminate_reserve` | [판과 쉘](mechanics_shell.md), [적층](mechanics_laminate.md) |
 | `mechanics.shell3d` | 중립면이 평면·원통·구면에 옮긴 직사각형인 정적 쉘(평면 면): 등방, 또는 재료 축이 있는 적층; 변마다 고정 성분, 균일 압력·표면력, 점하중; 층의 파손 기준과 층 강성 저감 스터디 | `shell_scordelis_lo_roof`, `shell_cross_ply_panel`, `shell_laminate_cylinder`, `shell_ply_discount_panel` | [판과 쉘](mechanics_shell.md), [적층](mechanics_laminate.md) |
 | `mechanics.shell_large_displacement3d` | 같은 쉘이 큰 변위와 큰 회전에서 좌굴과 뛰어넘기를 지나 따라가는 경로: 커지는 하중이나 `held` 값, 호장법이나 주어진 하중 계수, 선택하는 결함(`imperfection`); 상태마다의 안정성, 극한점, 분기점(탄성 재료) | `shell_roof_snap_through` | [큰 처짐의 쉘](shell_large_displacement3d.md) |
+| `mechanics.plate_modes2d` | 가장 낮은 고유진동수(같은 판). 층마다 밀도 | `plate_modes_square` | [판과 쉘의 진동수와 좌굴](mechanics_shell_modes.md) |
+| `mechanics.plate_buckling2d` | 균일한 면내 힘을 받는 같은 판의 선형 좌굴 하중 계수와, 힘을 뒤집으면 더 일찍 좌굴하는지 | `plate_shear_buckling` | [판과 쉘의 진동수와 좌굴](mechanics_shell_modes.md) |
+| `mechanics.shell_modes3d` | 가장 낮은 고유진동수(같은 쉘) | `shell_modes_panel` | [판과 쉘의 진동수와 좌굴](mechanics_shell_modes.md) |
+| `mechanics.shell_buckling3d` | 하중(방향 고정 압력, 표면력, 점하중, 변의 선하중)의 정적 상태에서 같은 쉘이 갖는 선형 좌굴 하중 계수 | `shell_cylinder_buckling` | [판과 쉘의 진동수와 좌굴](mechanics_shell_modes.md) |
 | `mechanics.frame3d` | 곧은 부재로 된 3D 골조의 선형 정적 해석(이름 붙은 절점·단면·부재의 골조 기하 블록): Timoshenko 보와 트러스 부재, 끝 해제, 잡은·지정한 성분, 절점 힘과 모멘트, 국소·전역 축의 선 하중, 중력, 온도 하중; 부재 안 처짐, 단면력, 정확한 최대 굽힘 응력, 반력 | `frame_cantilever_tip_load`, `frame_portal_lateral_load` | [3D 골조](frame3d.md) |
 | `mechanics.frame_modes3d` | 같은 골조의 고유진동수(일관 질량) | `frame_beam_modes` | [3D 골조](frame3d.md) |
 | `mechanics.frame_buckling3d` | 같은 골조가 하중의 정적 상태에서 갖는 선형 좌굴 하중 계수 | `frame_column_buckling` | [3D 골조](frame3d.md) |
@@ -470,7 +476,7 @@ Abaqus 좌표는 정확히 씁니다. Nastran의 16문자 필드는 유효숫자
 음인 사면체는 절점 순서를 바꾸고, 다른 요소 종류(`C3D10`, `C3D8R`, `CHEXA`, 10절점 `CTETRA`, …),
 `*INCLUDE`, `*PART`, `*INSTANCE`, Nastran `INCLUDE`는 이름을 밝혀 거절합니다. 이름은
 `[A-Za-z][A-Za-z0-9_]{0,79}`에 맞고 대소문자를 무시해도 서로 달라야 합니다. 이 파일은 해석 덱이
-아닌 메시입니다. 재료·속성·하중·경계 조건은 없습니다. MED·CGNS는 meshio가 h5py를 요구하므로
+아닌 메시입니다. 재료·속성·하중·경계 조건은 없습니다. 문서는 이런 파일을 기하로 쓸 수 있습니다([`geometry.mesh_file`](mesh_file.md)). MED·CGNS는 meshio가 h5py를 요구하므로
 제공하지 않습니다. Exodus II는 아래에 있습니다.
 
 ### Exodus II 메시와 VTU 다시 읽기
@@ -696,7 +702,9 @@ script / CLI  ->  runs the document      simcase.run
 | 열·탄성 문서의 메시 검사 | [Contract](../../../../../packages/simcase/mesh_check.md) | [한국어](mesh_check.md) |
 | 판·쉘 문서 | [Contract](../../../../../packages/simcase/mechanics_shell.md) | [한국어](mechanics_shell.md) |
 | 적층·파손 문서 | [Contract](../../../../../packages/simcase/mechanics_laminate.md) | [한국어](mechanics_laminate.md) |
+| 판·쉘 진동수·좌굴 문서 | [Contract](../../../../../packages/simcase/mechanics_shell_modes.md) | [한국어](mechanics_shell_modes.md) |
 | 골조 문서 | [Contract](../../../../../packages/simcase/frame3d.md) | [한국어](frame3d.md) |
+| 공개된 문제를 문서로 풀기 | [Comparison](../../../../../packages/simcase/verification_documents.md) | [한국어](verification_documents.md) |
 | 추적 문서 | [Contract](../../../../../packages/simcase/tracing3d.md) | [한국어](tracing3d.md) |
 | 대변위 골조 문서 | [Contract](../../../../../packages/simcase/frame_large_displacement3d.md) | [한국어](frame_large_displacement3d.md) |
 | 큰 처짐의 쉘 문서 | [Contract](../../../../../packages/simcase/shell_large_displacement3d.md) | [한국어](shell_large_displacement3d.md) |

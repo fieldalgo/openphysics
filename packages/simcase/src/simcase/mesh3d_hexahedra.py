@@ -10,6 +10,7 @@ any meshing, never meshed with tetrahedra instead. Lengths are pm in the geometr
 from __future__ import annotations
 
 import numpy as np
+from physmat.kernels import told_apart
 
 from .diagnostics import DocumentError
 
@@ -103,7 +104,7 @@ def validate(doc, kind) -> None:
 
 def fits(comp) -> bool:
     """Whether a component's shape can be meshed as a grid."""
-    return not any(_unfit(feature) for feature in comp.features)
+    return not getattr(comp, "from_file", False) and not any(_unfit(feature) for feature in comp.features)
 
 
 def _unfit(feature):
@@ -214,9 +215,10 @@ class Blocks:
                             f"{grid}; the longest side of a cell is at most {ratio:.3g} times its shortest")]
         if ratio > MAXIMUM_ASPECT:
             unit = float(self.comp.pm_per_unit)
+            told = told_apart(pair[0] / unit, pair[1] / unit, spec=".12g")
             found.append(Diagnostic("W-MESH-ASPECT", "mesh.element_type", (
                 f"a cell is {ratio:.3g} times as long as it is thick: two faces lie at {'xyz'[axis]} = "
-                f"{pair[0] / unit:.12g} and {pair[1] / unit:.12g} {self.comp.length_unit}. If they are meant to coincide, "
+                f"{told[0]} and {told[1]} {self.comp.length_unit}. If they are meant to coincide, "
                 "give them the same coordinate; so flat a cell loses digits in the solve")))
         seen = {(d.code, d.path) for d in self.doc.diagnostics}
         self.doc.diagnostics.extend(d for d in found if (d.code, d.path) not in seen)

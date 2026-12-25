@@ -677,11 +677,11 @@ def _headless_thermal_type(doc):
                                     "mechanics.laminate_damage2d",
                                     "flow.thin_film2d",
                                     "fsi.steady2d", "fsi.transient2d",
-                                     "flow.mhd_duct2d", "flow.mhd2d", "flow.mhd3d", "mechanics.elastohydrodynamic_contact",
+                                     "flow.mhd_duct2d", "flow.mhd2d", "flow.mhd3d", "thermal.mhd_duct2d",
+                                     "mechanics.elastohydrodynamic_contact",
                                     "thermal.participating_radiation2d",
                                     "acoustics.thermoviscous2d", "flow.richards2d", "flow.compressible2d",
                                     "em.electrostatic_actuation2d",
-                                    "mechanics.shell_large_displacement3d",
                                     "em.transient_electroquasistatic2d", "em.electroquasistatic2d",
                                     "em.transient_electroquasistatic3d", "em.electroquasistatic3d")), None)
 

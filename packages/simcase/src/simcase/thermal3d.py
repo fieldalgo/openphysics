@@ -32,7 +32,9 @@ from fractions import Fraction
 
 import numpy as np
 
+from . import mesh_file
 from ._preconditioner import PRECONDITIONERS, preconditioned, solver_lines, solver_report
+from . import anisotropic3d
 from .diagnostics import DocumentError
 from .mesh_limits import MESH_ORDER
 from .thermal_nonlinear import NATURAL_KEYS, anchoring, check_values, newton_refusal, nonlinear_inputs
@@ -46,7 +48,7 @@ RESULT_FORMAT_CONVECTION = "thermal.steady3d-result-v3"
 RESULT_FORMAT_NONLINEAR = "thermal.steady3d-result-v4"
 FIELD_LAYOUT_03 = "thermal3d-p1-node-tet-regions-v1"
 ALLOWED_KEYS = frozenset({"type", "prescribed_temperature", "convection", "radiation", "natural_convection",
-                          "enclosure_radiation", "heat_source_density", "preconditioner"})
+                          "enclosure_radiation", "heat_source_density", "preconditioner", "material_axes"})
 #: galerkin's limit on the faces enclosure_radiation lists (refused before any view factor)
 MAXIMUM_ENCLOSURE_FACES = 3000
 
@@ -123,7 +125,7 @@ def _slots():
             continue
         keep.append(e)
     keep.append({"pattern": f"physics.*{{{PHYSICS}}}.preconditioner", "kind": "enum", "values": list(PRECONDITIONERS)})
-    return tuple(keep)
+    return tuple(keep + anisotropic3d.physics_slots("physics.*{" + PHYSICS + "}"))
 
 
 def _refuse_03(tree):
@@ -213,6 +215,9 @@ class _Plan:
 def _plan(doc, kind=PHYSICS) -> _Plan:
     from .geometry_document import GeometryError, layer_stack
     comp = doc.component
+    if mesh_file.is_file(comp):
+        read = mesh_file.of(doc)
+        return _Plan("file", dict(read.materials), set(read.mesh.tagged_faces))
     if is_extrude_route(comp):
         f = comp.features[0]
         where = f"geometry.components.{comp.name}"
@@ -335,6 +340,11 @@ def source_keys(comp, route, regions, cx, source, path) -> dict:
     ``regions`` are the meshed region names. Every key names whole regions. A key that is unknown,
     ambiguous, empty, split or overlapping another is refused by name. An ambiguous key is reported
     as boundary keys are (``_boundary_faces``): E-SELECTION-UNKNOWN at the key, the engine's words."""
+    if route == "file":
+        for key in source:
+            if key not in regions:
+                _unknown(key, regions, f"{path}.heat_source_density.{key}")
+        return {key: [key] for key in source}
     from .geometry_document import GeometryError
     out = {}
     for key in source:
@@ -408,6 +418,8 @@ def _split(key, region, other, where, is_feature):
 
 def source_route(doc, built) -> tuple:
     """``(route, complex)`` of a built mesh, for ``source_keys``."""
+    if mesh_file.is_file(doc.component):
+        return "file", None
     if built is None:
         return "extrude", None
     if _builder_route(doc.component):
@@ -446,7 +458,7 @@ def validate_thermal3d(doc) -> None:
                 "E-FORMAT")
     name, p, path = _entry(doc)
     mesh = doc.si.get("mesh") or {}
-    if "element_size" not in mesh:
+    if "element_size" not in mesh and not mesh_file.is_file(doc.component):
         _refuse('required by thermal.steady3d (for example "0.5 mm")', "mesh.element_size",
                 "E-KEY-MISSING")
     for key in ("subdivision_count", "minimum_angle", "grading"):
@@ -463,6 +475,8 @@ def validate_thermal3d(doc) -> None:
         if "thermal_conductivity" not in materials[mname]:
             _refuse(property_missing("thermal_conductivity", mname, region, PHYSICS), f"{where}.thermal_conductivity",
                     "E-PROPERTY-MISSING")
+    anisotropic3d.check_axes(doc, plan, path, directional=anisotropic3d.check_conductivity(doc, plan, path),
+                             records=False, turns="a thermal_conductivity of three values")
     prescribed = p.get("prescribed_temperature") or {}
     convection = p.get("convection") or {}
     radiation = p.get("radiation") or {}
@@ -492,6 +506,8 @@ def validate_thermal3d(doc) -> None:
             if key not in EXTRUDE_TAGS:
                 _refuse(f"no tag of that name on the extrude route; expected one of {plain(EXTRUDE_TAGS)}",
                         where, "E-SELECTION-UNKNOWN")
+        elif plan.route == "file":
+            file_face(plan, key, where)
         elif plan.route in ("builder", "curved"):
             _builder_names(plan, comp, key, where)
         else:
@@ -706,8 +722,25 @@ def _element_size(data, comp):
     return size
 
 
+def file_face(plan, key, where):
+    if key not in plan.tags:
+        _refuse(f"{where}: the mesh file has no face of that name; its faces are {plain(sorted(plan.tags))}", where, "E-SELECTION-UNKNOWN")
+
+
+def component_line(doc, route_text=None) -> str:
+    """The summary's line on the geometry: a component and how it is meshed (``route_text(doc)`` when given), or the mesh file."""
+    comp = doc.component
+    if mesh_file.is_file(comp):
+        return mesh_file.line(doc)
+    from .thermal import _authored
+    route = route_text(doc) if route_text else "meshine.extrude" if is_extrude_route(comp) else "meshloom (experimental)"
+    return f"  component {comp.name}: {len(comp.features)} feature(s), mesh route {route}; element_size {_authored(doc, 'mesh.element_size')}"
+
+
 def build(doc):
     """``(galerkin.Mesh3D, route, Mesh3DResult or None)`` of a validated document."""
+    if mesh_file.is_file(doc.component):
+        return mesh_file.of(doc).mesh, "file", None
     if is_extrude_route(doc.component):
         return extrude_mesh(doc), "extrude", None
     from .geometry_engine3d import build_mesh3d
@@ -946,10 +979,7 @@ def fixed_heat_rates(doc, mesh, built, by_key, reaction) -> dict:
 def solver_inputs(doc, mesh, built):
     """The keyword arguments of ``galerkin.solve_steady_heat_3d`` for this document."""
     name, p = next(iter(doc.si["physics"].items()))
-    materials = doc.si["materials"]
-    plan_regions = _region_materials(doc, mesh)
-    from .thermal_conductivity_table import conductivity_argument
-    kappa = {r: conductivity_argument(materials[m]["thermal_conductivity"]) for r, m in plan_regions.items()}
+    kappa = anisotropic3d.conductivities(doc, _region_materials(doc, mesh))
     source = p.get("heat_source_density")
     if isinstance(source, dict):
         source = source_density(doc, mesh, built, source, f"physics.{name}")
@@ -961,6 +991,8 @@ def solver_inputs(doc, mesh, built):
 
 def _region_materials(doc, mesh):
     comp = doc.component
+    if mesh_file.is_file(comp):
+        return dict(mesh_file.of(doc).materials)
     if is_extrude_route(comp):
         from .geometry_document import layer_stack
         mats = layer_stack(doc.geometry_model, comp.name).materials
@@ -1014,6 +1046,10 @@ def _accept(doc, mesh, builder="build_thermal3d_mesh"):
     from . import geometry_builders3d as builders
     from .geometry_engine3d import Mesh3DResult
     comp = doc.component
+    if mesh_file.is_file(comp):
+        if mesh is not mesh_file.of(doc).mesh:
+            _refuse(f"{mesh_file.WHERE}: a document with a mesh file is solved on that mesh ({builder}, or simcase.run)", mesh_file.WHERE)
+        return mesh, "file", None
     where = f"geometry.components.{comp.name}"
     if is_extrude_route(comp):
         if not isinstance(mesh, Mesh3D):
@@ -1038,7 +1074,7 @@ def default_boundaries(plan, comp, keys, where) -> dict:
     the hand-off's parts on the builder route, the tag itself on the extrude route (where a tag is claimed
     only by its own name). ``keys`` are validated names; ``where`` is only a path for the selector rules."""
     keys = list(keys)
-    if plan.route == "extrude":
+    if plan.route in ("extrude", "file"):
         return {tag: (0 if tag in keys else 1, 1) for tag in plan.tags}
     if plan.route == "builder":
         exterior = plan.handoff.exterior
@@ -1433,13 +1469,13 @@ class Thermal3DRunResult:
             if key in self.inputs:
                 nonlinear[key] = (field, np.asarray(getattr(self.solution, field)))
                 scale = max(scale + float(np.abs(nonlinear[key][1]).sum()), np.finfo(float).tiny)
-        k = np.asarray(self.solution.thermal_conductivity)
+        lowest, highest = anisotropic3d.principal_range(self.solution.thermal_conductivity)
         result = {"name": doc.si["name"], "physics_name": name, "physics_type": PHYSICS,
                   **results_common.envelope(doc, result_format=self.result_format, field_layout=self.field_layout,
                                             timing_=results_common.timing(self.timings["mesh"],
                                                                           self.timings["solve"])),
                   **maps,
-                  "mesh_route": self.route,
+                  "mesh_route": self.route, **mesh_file.entry(self.doc),
                   "region_names": list(self.mesh.region_names),
                   "regions": {r: {"material": table[r], "tetrahedra": int(np.sum(self.mesh.regions == i)),
                                   "volume": vo(float(vol[self.mesh.regions == i].sum()), "volume")}
@@ -1461,14 +1497,16 @@ class Thermal3DRunResult:
             result["solver"] = solver_report(doc, self.solution)
         result["reaction_heat_rate_by_boundary"] = {key: vo(v, "reaction_heat_rate")
                                                     for key, v in self.heat_rates_by_boundary().items()}
-        result["minimum_thermal_conductivity"] = vo(k.min(), "minimum_thermal_conductivity")
-        result["maximum_thermal_conductivity"] = vo(k.max(), "maximum_thermal_conductivity")
+        result["minimum_thermal_conductivity"] = vo(lowest, "minimum_thermal_conductivity")
+        result["maximum_thermal_conductivity"] = vo(highest, "maximum_thermal_conductivity")
         from .thermal_conductivity_table import describe, is_table
         tables = {m: describe(materials[m]["thermal_conductivity"]) for m in sorted(set(table.values()))
                   if is_table(materials[m].get("thermal_conductivity"))}
         if tables:
             result["thermal_conductivity_model"] = tables
             result["newton_residuals"] = [float(v) for v in (self.solution.newton_residuals or ())]
+        result.update(anisotropic3d.summary_entries(
+            doc, table, anisotropic3d.directional_regions(doc, table, "thermal_conductivity")))
         result["minimum_temperature"] = vo(self.solution.temperature.min(), "minimum_temperature")
         result["maximum_temperature"] = vo(self.solution.temperature.max(), "maximum_temperature")
         result["generated_heat_rate"] = vo(source_heat, "generated_heat_rate")
@@ -1529,12 +1567,9 @@ def summary_thermal3d(doc) -> str:
     doc.validate()
     from .thermal import _authored
     name, p = next(iter(doc.si["physics"].items()))
-    comp = doc.component
-    route = "meshine.extrude" if is_extrude_route(comp) else "meshloom (experimental)"
     where = f"physics.{name}"
     out = [f'{doc.si["name"]} (openphysics 0.3)', f"  physics {name}: steady heat on a 3d component",
-           f"  component {comp.name}: {len(comp.features)} feature(s), mesh route {route}; element_size "
-           f"{_authored(doc, 'mesh.element_size')}"]
+           component_line(doc)]
     temperatures = plain(f"{t} {authored_entry(doc, f'{where}.prescribed_temperature', t)}"
                          for t in (p.get("prescribed_temperature") or {}))
     for key in ("radiation", "natural_convection"):
@@ -1547,6 +1582,7 @@ def summary_thermal3d(doc) -> str:
         out.append(f"  prescribed_temperature {temperatures}; other exterior faces insulated")
     source = p.get("heat_source_density")
     out.append("  no heat_source_density" if source is None else "  heat_source_density given")
+    out += anisotropic3d.conductivity_lines(doc)
     form = (RESULT_FORMAT_NONLINEAR if p.get("radiation") or p.get("natural_convection")
             else RESULT_FORMAT_CONVECTION if p.get("convection") else RESULT_FORMAT_03)
     out.append(f"  result: {form}; layout: {FIELD_LAYOUT_03}")

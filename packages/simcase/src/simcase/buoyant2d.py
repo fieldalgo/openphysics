@@ -26,11 +26,14 @@ iterations per step). See docs/packages/simcase/buoyant_flow.md.
 
 from __future__ import annotations
 
+import re
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
+
+from physmat.kernels import told_apart
 
 from . import conjugate_heat2d as heat2d
 from . import em_axisymmetric as common
@@ -158,8 +161,9 @@ def _table_value(record, t_ref, where):
     temps = np.asarray(record["temperature"], dtype=float)
     values = np.asarray(record["values"], dtype=float)
     if not temps[0] <= t_ref <= temps[-1]:
-        common.refuse(f"{where}: {record.get('record', 'the table')} gives this property from {temps[0]:g} K to "
-                      f"{temps[-1]:g} K, and reference_temperature {t_ref:g} K is outside it (a table is never "
+        told = told_apart(temps[0], temps[-1], t_ref)
+        common.refuse(f"{where}: {record.get('record', 'the table')} gives this property from {told[0]} K to "
+                      f"{told[1]} K, and reference_temperature {told[2]} K is outside it (a table is never "
                       "extrapolated)", where, "E-OUTSIDE-VALID")
     return float(np.interp(t_ref, temps, values))
 
@@ -297,26 +301,8 @@ def _ideal_gas_hint(t_ref):
             "is never assumed")
 
 
-def validate_entry(doc, type_name=TYPE) -> None:
-    """The checks of a buoyant flow entry on its region document, for this kind and thermal.transient_buoyant2d
-    (``type_name``): everything but the study and the plots."""
-    from .thermal_regions import (boundary_names, default_boundaries_03, exterior_sides, handoff_03,
-                                  mesh_controls_03, region_geometry_03, region_materials_table_03,
-                                  region_mesh_settings_03, region_source_03, sides_03)
-    if doc.si is None:
-        common.refuse(f'{type_name} reads format 0.3 documents only ("openphysics": "0.3")', "openphysics", "E-FORMAT")
-    name, p, path = common.entry(doc)
-    if not doc.is_version_1:
-        common.refuse(f"{type_name} takes a version 1 geometry block with one 2d component", "geometry")
-    region_mesh_settings_03(doc, f"a {type_name} document")
-    h = handoff_03(doc)
-    names = region_geometry_03(doc, h)
-    mesh_controls_03(doc, h)
-    used = region_materials_table_03(doc, h, ("thermal_conductivity",), type_name)
-    fluids = [m for m in used if m in fluid_materials(doc)]
-    if not fluids:
-        common.refuse(f"materials: {type_name} needs a fluid region (a material with dynamic_viscosity)", "materials",
-                      "E-PROPERTY-MISSING")
+def _check_boussinesq_materials(doc, p, used, fluids, type_name) -> None:
+    """The materials of the Boussinesq kinds: a fluid's constants at reference_temperature, a solid's conductivity."""
     t_ref = float(p["reference_temperature"])
     for m in fluids:
         rec = doc.si["materials"][m]
@@ -353,6 +339,32 @@ def validate_entry(doc, type_name=TYPE) -> None:
     if type_name != TYPE:
         _refuse_solid_heat_capacity(doc, used, set(fluids), type_name)
     _material_values_of(type_name, doc, used, set(fluids), t_ref)   # refuses a table outside its range
+
+
+def validate_entry(doc, type_name=TYPE, materials_check=_check_boussinesq_materials,
+                   required=("thermal_conductivity",), inlets=True) -> None:
+    """The checks of a buoyant flow entry on its region document, for this kind, thermal.transient_buoyant2d and
+    thermal.low_mach_buoyant2d (``type_name``): everything but the study and the plots. ``materials_check`` holds what
+    each asks of its materials, ``required`` the properties all of them give; without
+    ``inlets`` the kind refuses a flow through a border itself."""
+    from .thermal_regions import (boundary_names, default_boundaries_03, exterior_sides, handoff_03,
+                                  mesh_controls_03, region_geometry_03, region_materials_table_03,
+                                  region_mesh_settings_03, region_source_03, sides_03)
+    if doc.si is None:
+        common.refuse(f'{type_name} reads format 0.3 documents only ("openphysics": "0.3")', "openphysics", "E-FORMAT")
+    name, p, path = common.entry(doc)
+    if not doc.is_version_1:
+        common.refuse(f"{type_name} takes a version 1 geometry block with one 2d component", "geometry")
+    region_mesh_settings_03(doc, f"a {type_name} document")
+    h = handoff_03(doc)
+    names = region_geometry_03(doc, h)
+    mesh_controls_03(doc, h)
+    used = region_materials_table_03(doc, h, required, type_name)
+    fluids = [m for m in used if m in fluid_materials(doc)]
+    if not fluids:
+        common.refuse(f"materials: {type_name} needs a fluid region (a material with dynamic_viscosity)", "materials",
+                      "E-PROPERTY-MISSING")
+    materials_check(doc, p, used, fluids, type_name)
     region_source_03(p, names, path)
     allowed, _axis = common.boundary_choices(h)
     interior = common.interior_selections(h)
@@ -380,9 +392,10 @@ def validate_entry(doc, type_name=TYPE) -> None:
     sides = exterior_sides(h)[1]
     # in time a domain with only flux or insulated sides is well posed (the stored heat fixes its level): the
     # transient kind takes it; the steady kind keeps the anchor it needs
-    sides_03(p, name, sides, boundary_names(h), anchor=type_name == TYPE)
+    sides_03(p, name, sides, boundary_names(h), anchor=not type_name.startswith("thermal.transient_"))
     default_boundaries_03(doc, name, p, sides, h)
-    heat2d._refuse_inlet_without_temperature(p, path, h=h)
+    if inlets:
+        heat2d._refuse_inlet_without_temperature(p, path, h=h)
 
 
 def validate(doc) -> None:
@@ -422,12 +435,27 @@ class Prepared:
                 "convection": k["convection"], "element_order": 2, "stabilization": k["stabilization"]}
 
 
-def prepare(doc, meshed=None, timed=False) -> Prepared:
-    """The split mesh and the engine's arguments; ``meshed`` = ``buoyant2d_mesh(doc)`` reuses a region mesh.
-    ``timed`` (thermal.transient_buoyant2d): a prescribed temperature or source given per study time stays a tuple
-    of its values."""
+@dataclass
+class FlowRegions:
+    """The split region mesh of a document with its fluid part, and the flow data on the fluid's borders."""
+    mesh: object
+    region_materials: dict
+    fluid_regions: list
+    fluid_mesh: object
+    split: int
+    mesh_seconds: float
+    prescribed_velocity: dict
+    corner_points_taken_from: dict
+    requested_flow: dict
+    traction: dict
+    body_force_density: tuple | None
+    heat: dict
+
+
+def flow_regions(doc, meshed=None, timed=False, refuse_unnamed=None) -> FlowRegions:
+    """The mesh and the boundary data the buoyant kinds share. ``refuse_unnamed(fluid_mesh, flow, path)`` refuses a border
+    of the fluid without a flow condition."""
     from galerkin.conjugate_heat import region_submesh
-    from .conjugate_common import entering_temperatures
     _name, p, path = common.entry(doc)
     if meshed is None:
         region_mesh, region_materials, mesh_seconds = common.mesh(doc)
@@ -449,11 +477,8 @@ def prepare(doc, meshed=None, timed=False) -> Prepared:
                 at = f"{path}.flow.{key}.{tag}"
                 common.refuse(f"{at}: {tag!r} has no edge on the fluid's border (it borders solids only); flow data "
                               "go on boundaries of the fluid", at, "E-SELECTION-UNKNOWN")
-    _refuse_unnamed_fluid_borders(fluid_mesh, flow, path)
+    (refuse_unnamed or _refuse_unnamed_fluid_borders)(fluid_mesh, flow, path)
     _refuse_shared_edges(fluid_mesh, path, [("flow." + key, flow.get(key)) for key in flow2d.BOUNDARY_KEYS])
-    t_ref = float(p["reference_temperature"])
-    used = list(dict.fromkeys(region_materials[r] for r in region_mesh.region_names))
-    values = _material_values_of(p["type"], doc, used, fluids, t_ref)
     # the interface first, so it keeps the points it shares; the engine adds the interface wall itself
     prescribed = {INTERFACE: (0.0, 0.0)} if INTERFACE in fluid_mesh.boundary_edges else {}
     prescribed.update(flow["prescribed_velocity"])
@@ -466,6 +491,21 @@ def prepare(doc, meshed=None, timed=False) -> Prepared:
     _refuse_shared_edges(mesh, path, [("prescribed_temperature", p.get("prescribed_temperature")),
                                       ("inward_heat_flux", p.get("inward_heat_flux")),
                                       ("convection", p.get("convection"))], allowed={("inward_heat_flux", "convection")})
+    return FlowRegions(mesh, region_materials, fluid_regions, fluid_mesh, split, mesh_seconds, prescribed, taken, requested,
+                       traction, None if body is None else tuple(float(c) for c in body), heat)
+
+
+def prepare(doc, meshed=None, timed=False) -> Prepared:
+    """The split mesh and the engine's arguments; ``meshed`` = ``buoyant2d_mesh(doc)`` reuses a region mesh.
+    ``timed`` (thermal.transient_buoyant2d): a prescribed temperature or source given per study time stays a tuple
+    of its values."""
+    from .conjugate_common import entering_temperatures
+    _name, p, _path = common.entry(doc)
+    f = flow_regions(doc, meshed, timed)
+    mesh, region_materials, fluid_regions, heat = f.mesh, f.region_materials, f.fluid_regions, f.heat
+    t_ref = float(p["reference_temperature"])
+    used = list(dict.fromkeys(region_materials[r] for r in mesh.region_names))
+    values = _material_values_of(p["type"], doc, used, fluid_materials(doc), t_ref)
 
     def per_region(key, regions):
         return {r: values[region_materials[r]][key]["value"] for r in regions}
@@ -480,14 +520,15 @@ def prepare(doc, meshed=None, timed=False) -> Prepared:
                                            for r in mesh.region_names},
               "reference_temperature": t_ref,
               "gravitational_acceleration": tuple(float(c) for c in p["gravitational_acceleration"]),
-              "prescribed_velocity": prescribed, "traction": traction or None,
-              "body_force_density": None if body is None else tuple(float(c) for c in body),
+              "prescribed_velocity": f.prescribed_velocity, "traction": f.traction or None,
+              "body_force_density": f.body_force_density,
               **heat, "stabilization": p.get("stabilization", "supg"),
               "continuation_steps": int(p.get("load_step_count", LOAD_STEPS)),
               "newton_iterations": int(p.get("iteration_limit", ITERATIONS))}
-    held = entering_temperatures(mesh, heat["prescribed_temperature"], {*requested, *traction}, 2, fluid_regions, 2)
-    return Prepared(mesh, region_materials, fluid_regions, fluid_mesh, kwargs, values, taken, split, mesh_seconds,
-                    requested, held)
+    held = entering_temperatures(mesh, heat["prescribed_temperature"], {*f.requested_flow, *f.traction}, 2,
+                                 fluid_regions, 2)
+    return Prepared(mesh, region_materials, fluid_regions, f.fluid_mesh, kwargs, values, f.corner_points_taken_from, f.split,
+                    f.mesh_seconds, f.requested_flow, held)
 
 
 def _refuse_unnamed_fluid_borders(fluid_mesh, flow, path):
@@ -806,6 +847,8 @@ class _FlowView:
                                                                engine.velocity_edges, engine.pressure)
 
 
+#: how far beta T_ref may lie from an ideal gas's 1 for a warning to offer thermal.low_mach_buoyant2d
+GAS_BETA_FACTOR = 1.5
 #: the engine's warnings, by their first words, and the codes they become
 WARNING_CODES = (("non-Boussinesq", "W-NON-BOUSSINESQ"), ("turbulence likely", "W-TURBULENCE-LIKELY"),
                  ("at rest above onset", "W-REST-ABOVE-ONSET"),
@@ -843,6 +886,35 @@ def warning_code(text):
     return ENGINE_WARNING
 
 
+def ideal_gas_advice(text, prepared, transient=False):
+    """The engine's non-Boussinesq warning with what a document can do instead of the engine call it names:
+    thermal.low_mach_buoyant2d where that kind takes the case (every border of the fluid closed, and an expansion coefficient
+    near an ideal gas's 1/T), else what it takes."""
+    k = prepared.kwargs
+    closed = not k["traction"] and not prepared.requested_flow
+    t_ref = k["reference_temperature"]
+    gas = all(1.0 / GAS_BETA_FACTOR <= beta * t_ref <= GAS_BETA_FACTOR for beta in k[BETA_KEY].values())
+    if closed and gas:
+        advice = ("thermal.low_mach_buoyant2d solves this enclosure with the density of an ideal gas (it takes "
+                  "specific_gas_constant, prandtl_number and the pressure and temperature at which the gas was sealed)"
+                  + ("; it is steady, this run is not" if transient else ""))
+    else:
+        advice = ("a document has no kind for this: thermal.low_mach_buoyant2d takes ideal gases in closed parts only"
+                  + (", steady" if transient else ""))
+    return re.sub(r"for a gas, galerkin\.low_mach_buoyant_flow\..*?, steady\)", lambda _m: advice, text)
+
+
+def continuation_notes(engine, path) -> list:
+    """``I-CONTINUATION`` when gravity was ramped."""
+    from physmat.units import Diagnostic
+    if len(engine.continuation) == 1 and engine.continuation[0][3]:
+        return []
+    steps = "; ".join(f"{f:g} g: {n} iterations, residual {r:.2e}{'' if ok else ' (not converged)'}"
+                      for f, n, r, ok in engine.continuation)
+    return [Diagnostic("I-CONTINUATION", f"{path}.load_step_count",
+                       f"Newton did not converge at full gravity at once; gravity was ramped: {steps}")]
+
+
 @dataclass
 class BuoyantRunResult(heat2d.ConjugateRunResult):
     """A thermal.buoyant2d result in SI, per metre of depth: ``engine`` is galerkin's BuoyantFlowResult, ``heat`` its
@@ -857,17 +929,14 @@ class BuoyantRunResult(heat2d.ConjugateRunResult):
         from physmat.units import Diagnostic
         self.flag_convection_corner()
         name, p, path = common.entry(self.doc)
-        notes = []
         engine = self.engine
-        if len(engine.continuation) > 1 or not engine.continuation[0][3]:
-            steps = "; ".join(f"{f:g} g: {n} iterations, residual {r:.2e}{'' if ok else ' (not converged)'}"
-                              for f, n, r, ok in engine.continuation)
-            notes.append(Diagnostic("I-CONTINUATION", f"{path}.load_step_count",
-                                    f"Newton did not converge at full gravity at once; gravity was ramped: {steps}"))
+        notes = continuation_notes(engine, path)
         for text in engine.warnings:
             code = warning_code(text)
             if code == "W-REST-ABOVE-ONSET":
                 text = document_rest_recipe(text)
+            elif code == "W-NON-BOUSSINESQ":
+                text = ideal_gas_advice(text, self.prepared)
             where = {"W-NON-BOUSSINESQ": f"{path}.reference_temperature",
                      "W-REST-ABOVE-ONSET": f"{path}.flow",
                      "W-TEMPERATURE-OUTSIDE-DATA": "mesh.element_size",
@@ -1258,22 +1327,26 @@ class BuoyantRunResult(heat2d.ConjugateRunResult):
         return out
 
     def save(self, outdir) -> Path:
-        """Write a result without overwriting or mixing earlier result files."""
-        outdir = Path(outdir)
-        reserved = ("summary.json", "model.json", "log.txt", "fields.npz")
-        existing = [n for n in reserved if (outdir / n).exists() or (outdir / n).is_symlink()]
-        if existing:
-            raise FileExistsError(f"{TYPE} output already contains result paths: {', '.join(existing)}; choose a "
-                                  "fresh output directory")
-        outdir.mkdir(parents=True, exist_ok=True)
-        summary = self.summary()
-        (outdir / "summary.json").write_text(results_common.dumps_summary(summary), encoding="utf-8")
-        (outdir / "log.txt").write_text("\n".join(self.log) + "\n", encoding="utf-8")
-        results_common.write_model_json(self.doc, outdir / "model.json")
-        if self.doc.si["results"]["save_fields"]:
-            np.savez_compressed(outdir / "fields.npz", **self.arrays(), result_format=np.array(RESULT_FORMAT),
-                                field_layout=np.array(FIELD_LAYOUT), metadata_json=results_common.metadata_json(summary))
-        return outdir
+        return save_result(self, outdir, TYPE, RESULT_FORMAT, FIELD_LAYOUT)
+
+
+def save_result(result, outdir, kind, result_format, field_layout) -> Path:
+    """Write a result without overwriting or mixing earlier result files."""
+    outdir = Path(outdir)
+    reserved = ("summary.json", "model.json", "log.txt", "fields.npz")
+    existing = [n for n in reserved if (outdir / n).exists() or (outdir / n).is_symlink()]
+    if existing:
+        raise FileExistsError(f"{kind} output already contains result paths: {', '.join(existing)}; choose a "
+                              "fresh output directory")
+    outdir.mkdir(parents=True, exist_ok=True)
+    summary = result.summary()
+    (outdir / "summary.json").write_text(results_common.dumps_summary(summary), encoding="utf-8")
+    (outdir / "log.txt").write_text("\n".join(result.log) + "\n", encoding="utf-8")
+    results_common.write_model_json(result.doc, outdir / "model.json")
+    if result.doc.si["results"]["save_fields"]:
+        np.savez_compressed(outdir / "fields.npz", **result.arrays(), result_format=np.array(result_format),
+                            field_layout=np.array(field_layout), metadata_json=results_common.metadata_json(summary))
+    return outdir
 
 
 def _value_quantity(key):

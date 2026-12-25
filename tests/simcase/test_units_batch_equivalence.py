@@ -925,7 +925,14 @@ if (HARNESS / "compare.py").is_file():
     #: 194 until the sixteen published problems,
     #: 223 until the prestressed harmonic one,
     #: 211 until the bolted plates and the motor on its bracket
-    PHASE3_CORPUS_SIZE = 267
+    #: 267 until the gas gap beside a hot wall
+    #: 268 until the metal post in the waveguide
+    #: 269 until the gas gap beside a hot wall
+    #: 270 until the three heated liquid-metal ducts
+    #: 272 until the metal window in the waveguide
+    #: 272 until the modes and buckling of plates and shells
+    #: 276 until the sixteen published problems
+    PHASE3_CORPUS_SIZE = 292
 
     def test_the_phase3_corpus_size_matches_its_documents():
         """P3-1's corpus count, checked on every run without solving (P3-1 itself runs only on manual

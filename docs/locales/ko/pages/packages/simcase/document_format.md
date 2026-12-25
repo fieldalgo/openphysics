@@ -131,6 +131,8 @@ python -m simcase.slots --write      # regenerate it (deterministic, sorted)
 | 평면 영역 | `background`나 `shapes` 키 | `geometry.length_unit` | `geometry.depth`(2D); `zmin`/`zmax`가 있는 3D `domain`이면 `E-KEY-UNKNOWN` |
 | 버전 1 구성 요소 | `"version": 1` | `geometry.components.<c>.length_unit` | `2d` 구성 요소의 `geometry.components.<c>.depth`; `axisymmetric`과 `3d`에서는 `E-KEY-UNKNOWN` |
 
+3D 종류 다섯 개는 파일의 메시도 받습니다: [`geometry.mesh_file`](mesh_file.md).
+
 - `length_unit`은 필수이며 `pm nm Angstrom um mm cm m in mil` 가운데 하나입니다. `µm`와 `Å`는
   문자 대응표로 읽습니다. `km`는 `E-UNIT-NOT-ACCEPTED`, `{"in_m": x}`는 `E-VALUE-FORM`입니다.
   구성 요소 형태에서 `geometry.length_unit`과 `geometry.depth`는 `E-KEY-UNKNOWN`입니다.
@@ -214,6 +216,8 @@ geometry (length_unit mm): 40 mm x 20 mm = 0.04 m x 0.02 m; depth per metre (nul
 | 코드 | 조건 |
 |---|---|
 | `E-MESH-ESTIMATE` | 추정 삼각형 수(영역의 2A/h², 자기 크기를 가진 도형·형상 요소·제어마다 같은 값, `em.modes2d`의 반경 grading)가 `mesh.element_count_limit`를 넘음. 메시지는 적당한 수를 주는 `length_unit`을 알림. 제곱할 수 없을 만큼 작은 크기는 무한 개수가 되어 이 코드를 받고, 제곱이 double을 넘는 크기는 그 크기의 경로에서 `E-DOMAIN`, double로 계산할 수 없는 grading은 `mesh.grading`에서 `E-DOMAIN` |
+| `E-MESH-FILE` | `geometry.mesh_file`의 파일을 읽을 수 없거나 그 메시를 쓸 수 없음([검사하는 것](mesh_file.md#검사하는-것)) |
+| `E-MESH-UNJOINED`, `W-MESH-UNJOINED` | 메시 파일의 물체들이 절점을 함께 쓰지 않고 맞닿음: 거부하며, `"unjoined": "intended"`이면 경고([맞닿은 물체](mesh_file.md#맞닿거나-겹친-물체)) |
 | `E-MESH-COUNT` | 만든 메시가 개수 한도를 넘음. 아무것도 돌려주거나 풀지 않음. 3D 구성 요소의 메시(meshloom 또는 builder 경로)의 사면체 수가 `mesh.element_count_limit`를 넘거나(메시 전에는 이 한도를 추정값에만 대어 봄. 메시지는 사면체 수, 한도, 추정값을 알림), `mesh.element_size`에서 `mechanics.thermoelastic3d` 메시의 변위 미지수(3 × 절점)가 그 종류의 한도를 넘음(메시지는 절점 수, 미지수, 한도를 알림) |
 | `W-GEOMETRY-SCALE` | 추정이 10 미만; 또는 `length_unit`이 `m`이고 형상 숫자가 모두 정수이며 대각선이 10 m를 넘음(밀리미터를 미터로 씀); 또는 진공 파장이 있을 때 가장 작은 형상이 파장의 1e-3..1e3 밖이거나 영역이 1e4를 넘음 |
 | `W-CAVITY-SCALE` | 공진기 크기 × 목표 주파수 / c가 0.1..100 밖 |
@@ -253,11 +257,14 @@ geometry (length_unit mm): 40 mm x 20 mm = 0.04 m x 0.02 m; depth per metre (nul
 | `W-AXISYMMETRIC-FLUX` | 축대칭 `em.magnetostatics2d`, `em.eddy_current_axisymmetric`, `em.transient_eddy2d` 풀이의 메시가 투자율이 큰 재료 옆의 자속을 나타내기에 너무 거칢. `physics.<name>`에서, 인덕턴스와 에너지가 작게 나오는 몫과 요소를 몇 배 줄여야 하는지를 말함([까닭](../galerkin/magnetostatics.md#투자율이-큰-재료-옆의-자속)) |
 | `W-MHD-HARTMANN-LAYER`, `W-MHD-SIDE-LAYER`, `W-MHD-TURBULENT`, `W-MHD-WALL`, `W-MHD-ENGINE` | `flow.mhd_duct2d`나 `flow.mhd2d`의 풀이: Hartmann 층이나 측벽층의 칸이 모자람(더할 `mesh.controls` 항목 포함), 층류라고 확신할 수 없음, 전도도가 계산에 너무 큰 얇은 벽, 엔진의 그 밖의 경고([액체금속 문서](mhd2d.md#진단)) |
 | `W-MHD-END-FIELD`, `W-MHD-SHORT-DUCT`, `W-MHD-FACTORIZATION`, `W-MHD-MEMORY` | `flow.mhd3d` 문서나 풀이: 관로가 끝나는 곳에서 자석의 자기장이 한계값에 이르지 않음, 전류나 유동에 비해 관로가 자석의 끝에서 너무 가까이 끝남, 느린 분해가 답을 냄, 메모리 여러 GB. 윗줄의 코드도 내며 고칠 키는 `grid_refinement`([3D 액체금속 관로](mhd3d.md#진단)) |
+| `E-MHD-CRITICAL-HEATING`, `W-MHD-NEAR-CRITICAL`, `W-MHD-OWN-HEAT`, `W-MHD-NOT-DEVELOPED`, `W-MHD-AXIAL-CONDUCTION`, `W-MHD-ENTRY-MESH` | `thermal.mhd_duct2d`의 풀이: 수직 관로의 발달한 유동이 하나로 정해지지 않는 가열(거부)이나 그 절반을 넘는 가열, 가열에 비해 작지 않은 유동 자신의 발열, 발달하지 않은 출구, 작지 않은 관로 방향 열전도, 메시 한 칸보다 얇은 가열층. `flow.mhd_duct2d`의 코드도 냄([액체금속 관로의 열](mhd_duct_heat2d.md#진단)) |
 | `W-EHL-FILM-GRID`, `W-EHL-GRID-EDGE`, `W-EHL-STARVED`, `W-EHL-RANGE`, `W-EHL-ROUGHNESS`, `W-EHL-FRICTION`, `W-OIL-EXTRAPOLATED`, `I-EHL-SPIKE` | `mechanics.elastohydrodynamic_contact` 문서: 막이나 격자, 짧은 입구, 해석기의 범위, 거칠기보다 충분히 두껍지 않은 막, 미끄럼이 있을 때의 마찰, 제품 자료의 온도 밖인 기름, 격자가 정한 압력 스파이크([윤활 접촉](elastohydrodynamic_contact.md#진단)) |
 | `W-ENCLOSURE-BALANCE` | `enclosure_radiation`이 있는 `thermal.steady3d` 결과에서, 닫혔거나 거의 닫힌 함체가 면끼리 교환하는 열의 3 %를 넘는 열을 주변 온도와 주고받음; `physics.<name>.enclosure_radiation` 경로([면 사이 복사 교환](thermal_enclosure_radiation.md#결과)) |
 | `W-BOUNDARY-LAYER-MESH` | 메시가 벽이나 벽이 구동 끝·열린 끝과 만나는 곳의 경계층, 또는 파장을 분해하지 못하는 `acoustics.thermoviscous2d` 문서; `mesh.element_size` 경로, 풀기 전에 가장 높은 주파수로 판정. 또는 푼 뒤 평균 속도나 끝 임피던스가 입력과 1 % 넘게 다른 경계([열점성 음향](acoustics_thermoviscous2d.md#어떤-벽-모델을-쓸까)) |
 | `W-WAVELENGTH-MESH` | 요소가 도파관 파에 비해 너무 길어 산란 계수가 0.05 넘게 틀릴 수 있는 `em.driven3d` 문서; 산란 행렬을 푼 뒤, `mesh.element_size` 경로([구동 도파관](em_driven3d.md#메시가-충분히-고운가)); 또는 파장당 칸 수가 모자란 `em.cavity3d` 모드, 풀이 뒤([공진기](cavity3d.md#메시가-충분히-고운가)); 또는 셀이 파동에 비해 큰 `acoustics.pressure3d`, `acoustics.modes3d` 결과([파동과 셀](../galerkin/wave_cells.md)) |
 | `W-PORT-NEAR` | 포트가 불연속에 너무 가까워 고차 모드가 닿는 `em.driven3d` 문서: 메시가 고와도 산란 계수가 틀릴 수 있음; 풀이 뒤, `physics.<name>.ports` 경로([구동 도파관](em_driven3d.md#포트가-유전체에서-충분히-먼가)); 또는 TEM 위의 모드가 포트에 닿는 `em.tm0_axisymmetric` 문서([TM0 포트](em_axisymmetric.md#tm0-포트emtm0_axisymmetric)) |
+| `W-EDGE-ORDER` | `element_order`가 1이고 도파관 안에 날카로운 금속 모서리가 있는 `em.driven3d` 문서: 그곳에서 장이 끝없이 커지며, 확인한 사례에서 0.14까지 틀림; 풀이 뒤, `physics.<name>.element_order` 경로. `element_order` 2를 쓰십시오 |
+| `I-MESH-CONDUCTOR-EDGES` | 정보: `em.driven3d` 문서의 메시를 도파관 안에 있는 금속의 날카로운 모서리에서 잘게 함; `mesh.conductor_edge_size` 경로 |
 | `W-MOVING-AXIAL-FIELD` | 균일한 외부 자기장에 회전하는 몸의 축 방향 성분이 있는 `em.moving_conductor3d` 문서: 메시가 만든 손실이 몸의 나머지 손실의 5 %를 넘음; 풀이 뒤, `physics.<name>.motion.<entry>` 경로([움직이는 도체](em_moving_conductor3d.md#한계)) |
 | `W-CONTACT-LARGE-SLIDING` | 작은 미끄럼의 `mechanics.contact2d` 결과에서 접촉 절점이 상대 모서리 길이보다 멀리 표면을 따라 움직임, `physics.<name>.contact.<pair>` 경로([접촉](mechanics_contact2d.md)) |
 | `W-ENGINE` | 모든 실행: 해석기나 그 아래 라이브러리가 따로 코드가 없는 Python 경고를 냄. 메시지는 경고의 클래스로 시작함 |
@@ -287,7 +294,7 @@ geometry (length_unit mm): 40 mm x 20 mm = 0.04 m x 0.02 m; depth per metre (nul
 | `W-PRESCRIBED-INFLOW` | 입구의 이류 유입이 `prescribed_concentration`의 유입과, 가장 큰 지정 유입의 1 %보다 많이 다른 `species.transport2d` 결과. 농도가 다른 입구와 모서리에서 만나며, 한 절점은 두 값을 가질 수 없음. 답은 돌려주고, 차이는 요소 크기와 함께 줄어듦([화학종 수송](species_transport2d.md#결과)) |
 | `W-SKIN-DEPTH` | 도체 표면의 셀이 표피 깊이의 절반보다 높은 `em.eddy_current3d`, `em.induction_heating3d`, 사인으로 구동하는 `em.transient_eddy3d` 결과; 풀이 뒤 `mesh.element_size`에([표피 깊이](../galerkin/wave_cells.md#표피-깊이)); 또는 도체 표면에서 표피 깊이 하나에 요소가 하나보다 적은 `em.eddy_current2d`, `em.induction_heating_axisymmetric` 결과([세는 방법](em_eddy_current2d.md#결과)) |
 | `W-CONDUCTOR-LOSS-MESH` | 판을 따르는 자기장 속의 얇은 판처럼 셀 때문에 도체의 손실이 5 % 넘게 크다고 추정되는 `em.eddy_current3d`, `em.induction_heating3d` 결과; 풀이 뒤 `mesh.element_size`에([얇은 판](../galerkin/wave_cells.md#thin-sheets)) |
-| `W-ABSORBING-GUIDE` | 도파관의 끝에 흡수면이 있어 모드의 일부를 반사하는 `em.driven3d` 결과; 풀이 뒤 `physics.<name>.absorbing`에([흡수면](../galerkin/wave_cells.md#도파관-끝의-흡수면)) |
+| `W-ABSORBING-GUIDE` | 도파관의 끝에 흡수면이 있어 모드의 일부를 반사하는 `em.driven3d` 결과; 풀이 뒤 `physics.<name>.absorbing`에([흡수면](../galerkin/wave_cells.md#도파관-끝의-흡수면)); [파를 돌려보내는 임피던스 ρc의 끝](../galerkin/wave_cells.md#덕트-끝의-임피던스-ρc)이 있는 `acoustics.pressure3d` 결과는 `physics.<name>.specific_acoustic_impedance`에 |
 
 아직 검사하지 않는 것: `W-TIME-SCALE`, `W-WIEDEMANN-FRANZ`, `W-SOUND-SPEED`,
 `W-STRAIN-LARGE`, `W-DATUM-FAR`, `W-LIBRARY-RATIO`, `W-TEMPERATURE-RANGE`,

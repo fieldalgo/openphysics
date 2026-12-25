@@ -143,7 +143,7 @@ def test_es3_2_layered_plate_is_exact():
     d1, d2, eps1, eps2, V0 = 1e-3, 2e-3, 2.0, 5.0, 1.0
     result = run(Document.from_dict(shipped("em_electrostatics3d_layered_plate")), verbose=False)
     C = layered_plate_capacitance(thickness=(d1, d2), relative_permittivity=(eps1, eps2), length=(lx, ly))
-    assert C == pytest.approx(epsilon_0 * lx * ly / (d1 / eps1 + d2 / eps2), rel=1e-14)
+    assert C == pytest.approx(epsilon_0 * lx * ly / (d1 / eps1 + d2 / eps2), rel=1e-14, abs=0)
     q = C * V0
     assert abs(result.charge["z1"] - q) <= 1e-10 * q
     assert abs(result.charge["z0"] + result.charge["z1"]) <= 1e-10 * q
@@ -187,7 +187,7 @@ def spheres(size, eps=1.0):
 def sphere_case(size):
     result = run(Document.from_dict(spheres(size)), verbose=False)
     C = concentric_sphere_capacitance(position=(A, B), relative_permittivity=1.0)
-    assert C == pytest.approx(4 * math.pi * epsilon_0 * A * B / (B - A), rel=1e-14)
+    assert C == pytest.approx(4 * math.pi * epsilon_0 * A * B / (B - A), rel=1e-14, abs=0)
     c11 = float(result.capacitance_matrix[0, 0])
     q = result.charge
     assert abs(q["core"] - c11) <= 1e-10 * abs(c11)

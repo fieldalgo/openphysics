@@ -9,7 +9,8 @@ whose density changes with temperature by much more than the Boussinesq model al
 more apart, a sealed enclosure at a few hundred kelvin of difference. The density follows the ideal gas,
 rho = P/(R T), with a thermodynamic pressure P that is uniform over each enclosed fluid part and fixed by the
 part's mass. Solid regions conduct heat as in [`galerkin.buoyant_flow`](buoyant_flow.md), whose Boussinesq engine
-warns (non-Boussinesq) when beta · max|T − T_ref| exceeds 0.1 and points here for a gas.
+warns (non-Boussinesq) when beta · max|T − T_ref| exceeds 0.1 and points here for a gas. The document form is
+[`thermal.low_mach_buoyant2d`](../simcase/low_mach_buoyant_flow.md).
 
 Per metre of depth, on one conforming triangle mesh in metres, in each enclosed fluid part k:
 
@@ -152,7 +153,9 @@ zero (its size and mesh order are in the validation).
   rest, exact u = 0, on 4 and 8 rows: spurious speeds 0.086 and 0.026 m/s, P/P_fill 0.7911 and 0.8944 against 0.9093
   on 16 rows); "gas density" (W-LOW-MACH-GAS-DENSITY) when P/(R T) at a part's fill state, or its given pressure at
   `reference_temperature`, lies outside 0.01–100 kg/m³ (a pressure in kPa or bar, a wrong gas constant, a liquid).
-  There is no non-Boussinesq warning.
+  "temperature outside its data" when the temperature leaves the range of the prescribed and ambient temperatures by
+  more than 1 % of it though no heat source allows it, as in `galerkin.buoyant_flow`: a layer is not resolved, and the
+  heat balance can still close. There is no non-Boussinesq warning.
 
 ## Validation
 

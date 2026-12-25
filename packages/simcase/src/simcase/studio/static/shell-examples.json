@@ -254,5 +254,89 @@
     }
    }
   }
+ },
+ {
+  "name": "shell_roof_snap_through",
+  "title": "Snap-through of a hinged cylindrical roof",
+  "note": {
+   "en": "This is a quarter of the roof, so it can only bend in ways that are the same on all four quarters. The whole roof tips to one side at about 516 N, before the 570 N at which this quarter snaps. To find the load that a structure carries, model all of it.",
+   "ko": "\uc9c0\ubd95\uc758 4\ubd84\uc758 1\ub9cc \ud47c \ubaa8\ud615\uc774\ub77c \ub124 \uc870\uac01\uc774 \ub611\uac19\uc774 \ud718\ub294 \ubaa8\uc591\ub9cc \ub098\uc635\ub2c8\ub2e4. \uc804\uccb4 \uc9c0\ubd95\uc740 \uc774 \uc870\uac01\uc774 \ub6f0\uc5b4\ub118\ub294 570 N\ubcf4\ub2e4 \uc55e\uc120 \uc57d 516 N\uc5d0\uc11c \ud55c\ucabd\uc73c\ub85c \uae30\uc6c1\ub2c8\ub2e4. \uad6c\uc870\ubb3c\uc774 \uacac\ub514\ub294 \ud558\uc911\uc744 \uad6c\ud558\ub824\uba74 \uc804\uccb4\ub97c \ubaa8\ub378\ub9c1\ud558\uc138\uc694."
+  },
+  "document": {
+   "openphysics": "0.3",
+   "name": "Snap-through of a hinged cylindrical roof",
+   "geometry": {
+    "length_unit": "mm",
+    "depth": null,
+    "domain": {
+     "xmin": 0,
+     "xmax": 254,
+     "ymin": 0,
+     "ymax": 254
+    }
+   },
+   "materials": {},
+   "mesh": {
+    "subdivision_count": [
+     12,
+     12
+    ]
+   },
+   "physics": {
+    "roof": {
+     "type": "mechanics.shell_large_displacement3d",
+     "surface": {
+      "type": "cylinder",
+      "radius": "2540 mm"
+     },
+     "youngs_modulus": "3.10275 GPa",
+     "poisson_ratio": 0.3,
+     "thickness": "6.35 mm",
+     "held": {
+      "left": [
+       "ux",
+       "ry",
+       "rz"
+      ],
+      "bottom": [
+       "uy",
+       "rx",
+       "rz"
+      ],
+      "top": [
+       "ux",
+       "uy",
+       "uz",
+       "ry",
+       "rz"
+      ]
+     },
+     "point_forces": [
+      {
+       "position": [
+        "0 mm",
+        "0 mm",
+        "2540 mm"
+       ],
+       "force": [
+        "0 N",
+        "0 N",
+        "-375 N"
+       ]
+      }
+     ],
+     "path": {
+      "control": "arc_length",
+      "arc_length": {
+       "initial_load_factor": 0.1,
+       "stop_load_factor": 1
+      }
+     },
+     "accept": {
+      "W-LOAD-ABOVE-LIMIT": "the published test of the snap: the roof is loaded past its limit on purpose"
+     }
+    }
+   }
+  }
  }
 ]

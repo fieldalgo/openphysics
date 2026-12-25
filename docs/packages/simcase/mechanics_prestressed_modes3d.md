@@ -140,6 +140,8 @@ layout; read `fields.npz`.
 
 ## Validation
 
+[Published problems as documents](verification_documents.md) compares this page's documents with published values.
+
 Fixed before implementation (2026-12-23), in `tests/simcase/test_mechanics_prestressed_modes3d.py` and
 `tests/simcase/test_crosscheck_skfem_prestressed_modes3d_documents.py`. Measured on Linux, Python 3.12, one OpenBLAS
 thread. All are met.

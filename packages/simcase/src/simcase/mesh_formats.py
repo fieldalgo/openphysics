@@ -40,7 +40,7 @@ nodes no element uses gives a mesh that ``meshine.check`` refuses for orphan nod
 
 Refused by name with ``ValueError``: other element types (``C3D10``, ``C3D8R``, ``CHEXA``, a 10-node
 ``CTETRA``, ...), ``*INCLUDE``, ``*PART``, ``*ASSEMBLY`` and ``*INSTANCE`` (export a flat input instead),
-Nastran ``INCLUDE`` and a ``GRID`` in another coordinate system. The writers take a mesh that passes
+Nastran ``INCLUDE`` and a ``GRID`` or ``GRDSET`` in another coordinate system. The writers take a mesh that passes
 ``meshine.check`` (its interfaces are rebuilt, not written) whose region names and boundary tags match
 ``[A-Za-z][A-Za-z0-9_]{0,79}`` and are unique ignoring case (Abaqus labels ignore case), with at most
 99,999,999 nodes and elements; anything else raises before a file is created, and an existing file is
@@ -50,6 +50,7 @@ property IDs have no ``PSOLID``), loads or boundary conditions.
 
 from __future__ import annotations
 
+import io
 import re
 from pathlib import Path
 
@@ -60,6 +61,8 @@ __all__ = ["write_abaqus", "read_abaqus", "write_nastran", "read_nastran", "writ
 
 _NAME = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,79}")
 _MAX_ID = 99_999_999
+#: members of one Abaqus set: more than the elements of any mesh that is read, and small enough for memory
+_MAX_SET = 20_000_000
 #: Abaqus C3D4 faces as local node sets (documentation numbering, nodes 1-4 -> 0-3)
 _C3D4_FACES = {1: (0, 1, 2), 2: (0, 3, 1), 3: (1, 3, 2), 4: (2, 3, 0)}
 #: face Sk of a C3D4 element is the face opposite this local node
@@ -71,8 +74,35 @@ _ABAQUS_REFUSED_KEYWORDS = ("INCLUDE", "PART", "END PART", "ASSEMBLY", "END ASSE
 _NASTRAN_REFUSED_ELEMENTS = ("CHEXA", "CPENTA", "CPYRA", "CPYRAM", "CQUAD4", "CQUAD8", "CQUADR", "CTRIA6",
                              "CTRIAR", "CTRIAX6", "CBAR", "CBEAM", "CROD", "CBUSH", "CELAS1", "CGAP", "CSHEAR")
 
+#: What ``geometry.mesh_file`` reads past in an Abaqus file: materials, sections, supports, loads, steps and output, which the document gives itself.
+#: Every other keyword is refused there, since it may move, make, join or remove nodes and elements.
+_ABAQUS_READ_PAST = frozenset("""HEADING|PREPRINT|MATERIAL|DENSITY|ELASTIC|PLASTIC|EXPANSION|CONDUCTIVITY|SPECIFIC HEAT|LATENT HEAT|DAMPING|USER MATERIAL|DEPVAR|
+SOLID SECTION|SHELL SECTION|MEMBRANE SECTION|SURFACE SECTION|SECTION CONTROLS|HOURGLASS STIFFNESS|ORIENTATION|TRANSFORM|AMPLITUDE|PHYSICAL CONSTANTS|
+INITIAL CONDITIONS|BOUNDARY|STEP|END STEP|STATIC|FREQUENCY|DYNAMIC|HEAT TRANSFER|STEADY STATE DYNAMICS|MODAL DYNAMIC|MODAL DAMPING|BUCKLE|CONTROLS|CLOAD|DLOAD|DSLOAD|
+CFLUX|DFLUX|DSFLUX|FILM|SFILM|RADIATE|SRADIATE|TEMPERATURE|FIELD|MONITOR|RESTART|OUTPUT|NODE OUTPUT|ELEMENT OUTPUT|ENERGY OUTPUT|CONTACT OUTPUT|FILE FORMAT|
+NODE FILE|NODE PRINT|EL FILE|EL PRINT|ENERGY FILE|ENERGY PRINT|MODAL FILE|MODAL PRINT""".replace("\n", "").split("|"))
+_ABAQUS_OPTIONS = {"NODE": {"NSET"}, "ELEMENT": {"TYPE", "ELSET"}, "ELSET": {"ELSET", "GENERATE", "INTERNAL", "UNSORTED"},
+                   "NSET": {"NSET", "ELSET", "GENERATE", "INTERNAL", "UNSORTED"}, "SURFACE": {"TYPE", "NAME", "INTERNAL"}}
+#: and in a Nastran file, by the beginning of the card's name
+_NASTRAN_READ_PAST = re.compile(r"MAT(\d{1,2}|S1|T\d|HF|HP)?|PSOLID|PLSOLID|PSHELL|CORD[12][CRS]|PARAM|SPC(1|ADD|D)?|LOAD|FORCE[12]?|MOMENT[12]?|PLOAD[124]?|GRAV|ACCEL1?|RFORCE|"
+                                r"TEMP(D|P1|RB)?|EIG(B|C|R|RL|RX)|FREQ\d?|NLPARM|NLPCI|TSTEP(NL)?|[RT]LOAD[12]|DLOAD|DAREA|DELAY|DPHASE|TABLE[DMS][1-4T]|TABLEST|TABDMP1|SET[13]|"
+                                r"QHBDY|QBDY[1-3]|QVOL|CONV|PCONV|RADBC|RADM|RADSET|DTI|DOPTPRM|MDLPRM")
+
+
+def _held(path) -> bool:
+    """Whether the bytes come from ``simcase.mesh_file``, which refuses what could change the mesh unseen."""
+    return isinstance(getattr(path, "data", None), bytes)
+
 
 # ---- shared -------------------------------------------------------------------------------------------
+
+def _text(path):
+    """The text of a file, or of bytes that ``simcase.mesh_file`` holds in memory."""
+    held = getattr(path, "data", None)
+    if isinstance(held, bytes):
+        return io.StringIO(held.decode("utf-8"), newline=None)
+    return open(path, encoding="utf-8", errors="strict")
+
 
 def _outward():
     from meshine.mesh3d import OUTWARD_FACES
@@ -159,6 +189,12 @@ def _oriented(nodes, tets, where):
     return tets
 
 
+def _counted(mesh, raw):
+    """``mesh``, with the number of its tetrahedra that were turned as ``_turned``."""
+    mesh._turned = int(np.count_nonzero(np.any(np.asarray(raw) != mesh.tetrahedra, axis=1)))
+    return mesh
+
+
 def _mesh(nodes, tets, regions, names, tag_sets, where):
     """``TetMesh`` with each tag's faces (node triples, any winding) wound outward from their tetrahedron."""
     from meshine import TetMesh
@@ -221,7 +257,7 @@ def write_abaqus(mesh, path):
 def _abaqus_cards(path):
     """``(keyword, params, data lines, line number)`` of each keyword, comments and blank lines left out."""
     cards = []
-    with open(path, encoding="utf-8", errors="strict") as stream:
+    with _text(path) as stream:
         for number, raw in enumerate(stream, start=1):
             line = raw.strip()
             if not line or line.startswith("**"):
@@ -280,9 +316,18 @@ def read_abaqus(path, *, regions=None):
 
     for keyword, params, data, number in _abaqus_cards(path):
         where = f"*{keyword} (line {number})"
+        if _held(path) and keyword not in _ABAQUS_REFUSED_KEYWORDS:
+            known = _ABAQUS_OPTIONS.get(keyword)
+            strange = [] if known is None else sorted(set(params) - known)
+            if (known is None and (keyword not in _ABAQUS_READ_PAST or {"FILE", "INPUT"} & set(params))) or strange:
+                option = f" with {', '.join(strange)}" if strange else ""
+                raise ValueError(f"read_abaqus: {where}{option} is not read, and it could change the mesh. Export the mesh alone, in the global system")
         if keyword in _ABAQUS_REFUSED_KEYWORDS:
             raise ValueError(f"read_abaqus: {where} is not supported: export a flat input without parts, "
                              f"assemblies, instances or include files")
+        if keyword in ("SYSTEM", "NMAP") or (keyword == "NODE" and params.get("SYSTEM", "R").upper() not in ("", "R")):
+            raise ValueError(f"read_abaqus: {where} puts nodes into another coordinate system or moves them; only coordinates in the global system "
+                             f"are read")
         if "INSTANCE" in params:
             raise ValueError(f"read_abaqus: {where} names an instance; export a flat input without instances")
         if keyword == "NODE":
@@ -333,12 +378,16 @@ def read_abaqus(path, *, regions=None):
                         members.append(int(token))
                     elif token.upper() in sets:
                         members.extend(sets[token.upper()][1])
+                        if len(members) > _MAX_SET:
+                            raise ValueError(f"read_abaqus: {where}: the set {name!r} has more than {_MAX_SET:,} members")
                     else:
                         raise ValueError(f"read_abaqus: line {line_number}: {keyword.lower()} {name!r} names the "
                                          f"unknown set {token!r}")
             if "GENERATE" in params:
                 if len(members) != 3 or members[2] <= 0:
                     raise ValueError(f"read_abaqus: {where}: GENERATE needs first, last, step")
+                if (members[1] - members[0]) // members[2] > _MAX_SET:
+                    raise ValueError(f"read_abaqus: {where}: GENERATE makes a set of more than {_MAX_SET:,} members")
                 members = list(range(members[0], members[1] + 1, members[2]))
             if keyword == "ELSET":
                 add_elset(name, members)
@@ -398,13 +447,14 @@ def read_abaqus(path, *, regions=None):
         twice = rows[region_of[rows] >= 0] if len(rows) else rows
         if len(twice) or len(np.unique(rows)) != len(rows):
             element = list(tet_ids)[int(twice[0])] if len(twice) else name
-            raise ValueError(f"read_abaqus: C3D4 element {element} is in more than one region set; pass "
+            raise ValueError(f"read_abaqus: C3D4 element {element}{f' and {len(twice) - 1} others' * (len(twice) > 1)} is in more than one region set; pass "
                              f"regions=[...] with the sets that are the regions")
         region_of[rows] = index
     if (region_of < 0).any():
-        element = list(tet_ids)[int(np.flatnonzero(region_of < 0)[0])]
-        raise ValueError(f"read_abaqus: C3D4 element {element} is in none of the region sets "
-                         f"{[name for name, _ in chosen]}; pass regions=[...]")
+        without = np.flatnonzero(region_of < 0)
+        others = [name for _, name, members in tet_sets if members and name not in {n for n, _ in chosen}]
+        raise ValueError(f"read_abaqus: C3D4 element {list(tet_ids)[int(without[0])]} is in none of the region sets "
+                         f"{[name for name, _ in chosen]}, {len(without)} elements in all; other sets with C3D4 elements: {others[:20]}; pass regions=[...]")
 
     # boundary tags: *SURFACE faces, then element sets of triangle surface elements
     tag_sets, labels = {}, {}
@@ -432,7 +482,7 @@ def read_abaqus(path, *, regions=None):
     loose = [e for e in tri_ids if e not in covered]
     if loose:
         raise ValueError(f"read_abaqus: {len(loose)} surface elements belong to no element set, first {loose[0]}")
-    return _mesh(nodes, oriented, region_of, [name for name, _ in chosen], tag_sets, "read_abaqus")
+    return _counted(_mesh(nodes, oriented, region_of, [name for name, _ in chosen], tag_sets, "read_abaqus"), raw)
 
 
 # ---- Nastran ------------------------------------------------------------------------------------------
@@ -523,9 +573,15 @@ def _nastran_int(text, where):
 
 def _nastran_cards(path):
     """``(name, fields, line number)`` of each bulk card, continuation lines joined; and the comment names."""
-    with open(path, encoding="utf-8", errors="strict") as stream:
+    with _text(path) as stream:
         lines = stream.read().splitlines()
     start = next((i + 1 for i, line in enumerate(lines) if line.strip().upper().startswith("BEGIN BULK")), 0)
+    if _held(path):
+        for number, line in enumerate(lines, start=1):
+            if line.strip().startswith("$"):
+                continue
+            if number < start and line.strip().upper().startswith("INCLUDE"):
+                raise ValueError(f"read_nastran: line {number}: INCLUDE is not supported; put the bulk data in one file")
     cards, names = [], {"REGION": {}, "BOUNDARY": {}}
     for number, line in enumerate(lines[start:], start=start + 1):
         stripped = line.strip()
@@ -538,6 +594,8 @@ def _nastran_cards(path):
             continue
         if stripped.upper().startswith("ENDDATA"):
             break
+        if "\t" in line and ("," not in line or _held(path)):   # the columns are counted, and a tab is one character
+            raise ValueError(f"read_nastran: line {number} holds a tab character; write the fields with commas or blanks")
         if "," in line:   # free field
             fields = line.split(",")
             first = fields[0].strip()
@@ -605,6 +663,12 @@ def read_nastran(path):
         elif name in _NASTRAN_REFUSED_ELEMENTS:
             raise ValueError(f"read_nastran: {where}: element card {name} is not supported; only CTETRA (4 nodes) "
                              f"and CTRIA3 boundary faces are read")
+        elif name == "GRDSET":
+            if fields[1] not in ("", "0"):
+                raise ValueError(f"read_nastran: {where} puts the nodes into coordinate system {fields[1]}; only the basic system is read")
+        elif _held(path):
+            if not _NASTRAN_READ_PAST.fullmatch(name):
+                raise ValueError(f"read_nastran: {where} is not read, and it could change the mesh or what holds it together. Export the mesh alone")
         # other cards (PSOLID, MAT1, SPC, ...) are skipped
     if not coordinates:
         raise ValueError("read_nastran: the file holds no GRID")
@@ -633,7 +697,7 @@ def read_nastran(path):
                          for (eid, face), p in zip(tris, tri_pids) if p == pid]
     if len(set(region_names)) != len(region_names):
         raise ValueError(f"read_nastran: two region property IDs share a name: {region_names}")
-    return _mesh(nodes, oriented, regions, region_names, tag_sets, "read_nastran")
+    return _counted(_mesh(nodes, oriented, regions, region_names, tag_sets, "read_nastran"), raw)
 
 
 # ---- Exodus II (netCDF-3, through scipy.io) -----------------------------------------------------------
@@ -805,8 +869,13 @@ def write_exodus(mesh, path, *, times=None, point_data=None, cell_data=None):
 def _exodus_open(path, what):
     """The netCDF-3 file of an Exodus file, refusing other containers by name."""
     from scipy.io import netcdf_file
-    with open(path, "rb") as stream:
-        head = stream.read(8)
+    held = getattr(path, "data", None)              # bytes in memory, from simcase.mesh_file
+    if isinstance(held, bytes):
+        head = held[:8]
+    else:
+        held = None
+        with open(path, "rb") as stream:
+            head = stream.read(8)
     if head.startswith(b"\x89HDF\r\n\x1a\n"):
         raise ValueError(f"{what}: {path} is a netCDF-4/HDF5 Exodus file; only netCDF-3 (classic or 64-bit "
                          f"offset) Exodus files are read. Convert it, e.g. with 'nccopy -k 64-bit-offset'")
@@ -816,7 +885,7 @@ def _exodus_open(path, what):
     if head[:4] not in (b"CDF\x01", b"CDF\x02"):
         raise ValueError(f"{what}: {path} is not a netCDF file (it does not start with CDF\\x01 or CDF\\x02)")
     try:
-        return netcdf_file(path, "r", mmap=False)
+        return netcdf_file(path if held is None else io.BytesIO(held), "r", mmap=False)
     except Exception as error:   # scipy raises various errors on a damaged header
         raise ValueError(f"{what}: {path} is a damaged or truncated netCDF-3 file: {error}") from None
 
@@ -862,7 +931,7 @@ def _exodus_read(path, what):
                 kind = (kind.decode("ascii", "replace") if isinstance(kind, bytes) else str(kind)).strip().upper()
                 array = np.array(connect[:], dtype=np.int64)
                 if kind not in _EXODUS_TETRA or array.ndim != 2 or array.shape[1] != 4:
-                    raise ValueError(f"{what}: element block {k} has element type {kind or '(none)'} with "
+                    raise ValueError(f"{what}: element block {k} has {len(array):,} elements of type {kind or '(none)'} with "
                                      f"{array.shape[1] if array.ndim == 2 else '?'} nodes per element; only "
                                      f"4-node tetrahedra ({', '.join(_EXODUS_TETRA)}) are read")
                 if not len(array):
@@ -933,7 +1002,7 @@ def read_exodus(path):
     f.close()
     tets = _oriented(nodes, raw[order], what)
     # faces are node triples, so the reordering of the elements does not change them
-    return _mesh(nodes, tets, block_of[order], names, tag_sets, what)
+    return _counted(_mesh(nodes, tets, block_of[order], names, tag_sets, what), raw[order])
 
 
 def read_exodus_variables(path):

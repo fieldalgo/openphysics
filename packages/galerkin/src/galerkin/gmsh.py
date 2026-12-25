@@ -187,8 +187,12 @@ def _read_sections(path):
     Lines end at LF (a CRLF file reads the same): Gmsh 4.15.2 keeps VT, FF, FS, GS, RS,
     NEL, LS and PS inside a physical name, which ``str.splitlines`` would break at.
     """
-    with open(path, "rb") as fh:
-        text = _decode(path, fh.read())
+    held = getattr(path, "data", None)              # bytes in memory, from simcase.mesh_file
+    if isinstance(held, bytes):
+        text = _decode(path, held)
+    else:
+        with open(path, "rb") as fh:
+            text = _decode(path, fh.read())
     sections, name, buf = {}, None, []
     for line in text.split("\n"):
         s = line.strip()

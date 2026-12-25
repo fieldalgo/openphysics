@@ -23,7 +23,7 @@ import numpy as np
 
 from galerkin.mesh3d import OUTWARD_FACES
 
-from . import anisotropic3d, mesh3d_hexahedra, thermal3d as t3, thermal3d_natural
+from . import anisotropic3d, mesh3d_hexahedra, mesh_file, thermal3d as t3, thermal3d_natural
 from .diagnostics import DocumentError, acknowledge
 from .split_regions import split_regions
 
@@ -856,7 +856,8 @@ def note_stiffness(doc, model, inputs, tightened, solid, instead) -> None:
             said.append(f"loads: what they move comes out about {100 * (1 - share):.0f} % too small" + (
                 f", and the share of a load that {' and '.join(others)} take is off" if others else ""))
     if said:
-        _small_strain.add(doc, LOCKING, "mesh.element_size", (
+        where = mesh_file.WHERE if mesh_file.is_file(doc.component) else "mesh.element_size"
+        _small_strain.add(doc, LOCKING, where, (
             "the stress jumps between neighbouring linear tetrahedra are large: they are too stiff here. " + "; ".join(said)
             + f". Use {instead}, or a smaller element size, at least 8 cells through a plate that bends"))
 

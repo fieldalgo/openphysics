@@ -721,17 +721,18 @@ ASSUMED_KINDS = frozenset({
     "em.moving_conductor3d", "flow.compressible2d", "flow.mhd2d", "flow.mhd_duct2d", "flow.richards2d",
     "mechanics.homogenization2d", "mechanics.homogenization3d", "mechanics.laminate_damage2d",
     "mechanics.random_vibration3d", "mechanics.response_spectrum3d", "mechanics.topology2d", "thermal.homogenization2d",
-    "thermal.homogenization3d", "thermal.transient_buoyant2d", "thermoelectric.steady3d", "thermoelectric.transient3d",
+    "thermal.homogenization3d", "thermal.low_mach_buoyant2d", "thermal.transient_buoyant2d", "thermoelectric.steady3d", "thermoelectric.transient3d",
     "em.charged_particles3d", "em.electroquasistatic2d", "em.electroquasistatic3d", "em.electrostatic_actuation2d",
     "em.rays3d", "em.transient_electroquasistatic2d", "em.transient_electroquasistatic3d", "flow.particles3d",
     "mechanics.cohesive2d", "mechanics.frame_large_displacement3d", "mechanics.hygrothermal3d",
     "mechanics.prestressed_modes3d", "mechanics.rotating_modes3d", "mechanics.shell_large_displacement3d",
-    "mechanics.state_space3d", "moisture.transient3d", "thermal.state_space3d", "flow.mhd3d",
+    "mechanics.state_space3d", "moisture.transient3d", "thermal.state_space3d", "flow.mhd3d", "thermal.mhd_duct2d",
     "mechanics.elastohydrodynamic_contact", "thermal.phase_change3d", "mechanics.cyclic_modes3d",
     "mechanics.cyclic_elasticity3d",
     "em.eddy_current2d", "em.induction_heating_axisymmetric",
     "mechanics.phase_field_fracture3d",
-    "mechanics.cohesive3d", "mechanics.crack3d", "mechanics.prestressed_harmonic3d"})
+    "mechanics.cohesive3d", "mechanics.crack3d", "mechanics.prestressed_harmonic3d",
+    "mechanics.plate_buckling2d", "mechanics.plate_modes2d", "mechanics.shell_buckling3d", "mechanics.shell_modes3d"})
 #: the noise source of a kind without a stated tolerance that is not a direct kind
 ASSUMED_WORDS = "an iterative or nonlinear solve with no stated tolerance (assumed 1e-6)"
 

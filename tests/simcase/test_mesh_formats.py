@@ -500,6 +500,34 @@ def test_importing_simcase_and_mesh_formats_does_not_import_meshio():
     assert done.stdout.strip() == "False"
 
 
+@pytest.mark.parametrize("card", ["*SYSTEM\n0., 0., 0., 0., 1., 0.\n*NODE", "*NODE, SYSTEM=C", "*node, system = s", "*NMAP, NSET=ALL, TYPE=RECTANGULAR\n*NODE"])
+def test_abaqus_cards_that_move_nodes_are_refused(card, tmp_path):
+    whole = "*NODE\n1, 0., 0., 0.\n2, 1., 0., 0.\n3, 0., 1., 0.\n4, 0., 0., 1.\n*ELEMENT, TYPE=C3D4, ELSET=A\n1, 1, 2, 3, 4\n"
+    path = tmp_path / "part.inp"
+    for text in (whole, whole.replace("*NODE", "*NODE, SYSTEM=R")):
+        path.write_text(text)
+        assert len(read_abaqus(path).tetrahedra) == 1
+    path.write_text(whole.replace("*NODE", card))
+    with pytest.raises(ValueError, match="global system"):
+        read_abaqus(path)
+
+
+@pytest.mark.parametrize("card", ["GRDSET,,5", " GRDSET,,5", "GRDSET  " + " " * 15 + "5", "GRDSET* " + " " * 31 + "5"])
+def test_a_nastran_grdset_with_a_system_is_refused(card, tmp_path):
+    whole = "GRID,1,,0.,0.,0.\nGRID,2,,1.,0.,0.\nGRID,3,,0.,1.,0.\nGRID,4,,0.,0.,1.\nCTETRA,1,1,1,2,3,4\nENDDATA\n"
+    path = tmp_path / "part.nas"
+    path.write_text("GRDSET,,0,,,,,2\n" + whole)
+    assert len(read_nastran(path).tetrahedra) == 1
+    path.write_text(card + "\n" + whole)
+    with pytest.raises(ValueError, match="coordinate system 5"):
+        read_nastran(path)
+    path.write_text("GRDSET\t\t5\n" + whole)
+    with pytest.raises(ValueError, match="line 1 holds a tab"):
+        read_nastran(path)
+    path.write_text("$ a\tcomment\n" + whole.replace("GRID,1,", "GRID,\t1,"))
+    assert len(read_nastran(path).tetrahedra) == 1
+
+
 if __name__ == "__main__":
     # regenerate the frozen meshes (on Linux, where the stored Exodus readings were made)
     _write_frozen()

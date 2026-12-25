@@ -50,6 +50,8 @@
   밑면이 흔들리는 `3d` 구성 요소 하나, 단측 가속도 밀도, 이름을 준 절점의 응답 밀도
 - [정적 하중을 받는 3D 구성 요소의 고유진동수(`mechanics.prestressed_modes3d`)](../packages/simcase/mechanics_prestressed_modes3d.md):
   견인력, 압력, 체적력이나 열응력, 4절점·10절점 사면체
+- [메시 파일을 문서의 기하로 쓰기(`geometry.mesh_file`)](../packages/simcase/mesh_file.md):
+  Gmsh, Abaqus, Nastran, Exodus 메시로 푸는 정적 응력, 고유진동수, 바퀴
 - [한 조각으로 푸는 바퀴의 고유진동수(`mechanics.cyclic_modes3d`)](../packages/simcase/mechanics_cyclic3d.md):
   멈추거나 돌거나 뜨거운 날개 달린 원판, 조화 지수별
 - [한 조각으로 푸는 바퀴의 정적 응력(`mechanics.cyclic_elasticity3d`)](../packages/simcase/mechanics_cyclic3d.md#static-loads):
@@ -116,6 +118,8 @@
   등방 Mindlin 판과 적층판, 평면·원통·구면의 등방·적층 쉘
 - [판과 쉘의 이름 붙인 적층, 층 강도, 파손](../packages/simcase/mechanics_laminate.md):
   다섯 기준의 파손 여유 배수, 쉘의 층 강성 저감 스터디
+- [판과 쉘의 고유진동수와 좌굴(`mechanics.plate_modes2d`, `mechanics.plate_buckling2d`, `mechanics.shell_modes3d`, `mechanics.shell_buckling3d`)](../packages/simcase/mechanics_shell_modes.md):
+  가장 낮은 진동수, 또는 완전한 형상이 하중의 몇 배에서 좌굴하는지
 - [2D 다공성 매질(`flow.darcy2d`, `flow.darcy_transient2d`, `mechanics.poroelasticity2d`)](../packages/simcase/porous2d.md):
   직사각형 또는 2d 구성 요소에서 정상·과도 다르시 유동과 준정적 Biot 압밀, 시간 표
 - [2D 구성 요소의 상장 취성 파괴(`mechanics.phase_field_fracture2d`)](../packages/simcase/mechanics_phase_field_fracture2d.md):
@@ -159,6 +163,7 @@
 - 문서로 푸는 2D 정상·과도 유체-구조 상호작용: [유체-구조 문서(`fsi.steady2d`, `fsi.transient2d`)](../packages/simcase/fsi2d.md)
 - 문서로 푸는 자기장 속 액체금속 유동: [액체금속 문서(`flow.mhd_duct2d`, `flow.mhd2d`)](../packages/simcase/mhd2d.md)
 - 문서로 푸는, 자석의 끝을 지나는 3D 액체금속 유동: [3D 액체금속 관로(`flow.mhd3d`)](../packages/simcase/mhd3d.md)
+- 문서로 푸는 액체금속 관로의 온도: [액체금속 관로의 열(`thermal.mhd_duct2d`)](../packages/simcase/mhd_duct_heat2d.md)
 - 문서로 푸는 볼과 롤러 접촉의 유막: [윤활 접촉 문서(`mechanics.elastohydrodynamic_contact`)](../packages/simcase/elastohydrodynamic_contact.md)
 - [3D 과도 Navier–Stokes 유동](../packages/galerkin/transient_navier_stokes3d.md)
 - [2D 평면 변형률 압전](../packages/galerkin/piezoelectric.md)

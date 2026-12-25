@@ -54,6 +54,8 @@ def asked(doc) -> bool:
 
 def validate(doc) -> None:
     """What the check does not take, refused by name."""
+    if asked(doc) and getattr(doc.component, "from_file", False):
+        _refuse("the check needs a finer mesh, which a mesh file has none of; remove it")
     if asked(doc) and next(iter(doc.si["physics"].values())).get("enclosure_radiation"):
         _refuse("a document with enclosure_radiation takes no mesh check yet; remove it")
 

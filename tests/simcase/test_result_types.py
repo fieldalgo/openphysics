@@ -99,6 +99,7 @@ DOCUMENTS = {
     "em.electroquasistatic3d": lambda: examples.EXAMPLES["em_electrode_pair3d"],
     "cohesive3d": lambda: _short_cohesive3d(),
     "homogenization": lambda: examples.EXAMPLES["homogenization_layer_stack"],
+    "mechanics_shell_modes": lambda: examples.EXAMPLES["plate_modes_square"],
     "em.modes2d": lambda: examples.EXAMPLES["soi_strip"],
     "topology3d": lambda: __import__("json").loads(
         (__import__("pathlib").Path(__file__).resolve().parents[2] / "examples" / "simcase"
@@ -119,6 +120,7 @@ DOCUMENTS = {
          / "electrochemistry_secondary_cell.json").read_text(encoding="utf-8")),
     "thermal.conjugate2d": lambda: examples.EXAMPLES["conjugate_chip_channel"],
     "thermal.buoyant2d": lambda: examples.EXAMPLES["buoyant_cavity"],
+    "thermal.low_mach_buoyant2d": lambda: examples.EXAMPLES["low_mach_hot_wall_gap"],
     "thermal.transient_buoyant2d": lambda: examples.EXAMPLES["transient_buoyant_cavity"],
     "thermal.state_space3d": lambda: examples.EXAMPLES["state_space_chip_plate"],
     "mechanics.state_space3d": lambda: examples.EXAMPLES["state_space_arm"],
@@ -170,6 +172,7 @@ DOCUMENTS = {
     "mhd_duct2d": lambda: examples.EXAMPLES["mhd_duct_thick_walls"],
     "mhd2d": lambda: examples.EXAMPLES["mhd_pump2d"],
     "mhd3d": lambda: examples.EXAMPLES["mhd_magnet_exit3d"],
+    "mhd_duct_heat2d": lambda: examples.EXAMPLES["mhd_duct_heat_entry"],
     "tracing3d": lambda: copy.deepcopy(examples.EXAMPLES["tracing_electron_gap"]),
     "elastohydrodynamic_contact": lambda: examples.EXAMPLES["ehl_roller_on_flat"],
 }

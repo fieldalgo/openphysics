@@ -6,10 +6,14 @@ The problems, their published values and the criteria with every verdict are in
 docs/packages/galerkin/verification_collection.md. The code is the example itself. These tests run its short
 ladder (--quick) with the coarser bounds registered for the test suite.
 """
+import verification_achromatic_doublet as achromatic_doublet
+import verification_biased_resonator as biased_resonator
+import verification_filled_alloy as filled_alloy
 import verification_hot_spot as hot_spot
 import verification_natural_convection as natural_convection
 import verification_peltier_pulse as peltier_pulse
 import verification_piezoelectric_cube as piezoelectric_cube
+import verification_quadrupole_filter as quadrupole_filter
 import verification_thermal_crack as thermal_crack
 import verification_thermoelectric_couple as thermoelectric_couple
 import verification_thermoelectric_generator as thermoelectric_generator
@@ -85,3 +89,45 @@ def test_peltier_pulse_short_ladder():
     for name, bound in (("steady", 2.0), ("lowest", 3.0), ("highest", 5.0)):
         assert abs(values[name] - peltier_pulse.REFERENCE[name][0]) <= bound, name
     assert 0.5 <= values["time of the lowest"] <= 1.5
+
+
+def test_biased_resonator_short_ladder():
+    """COMSOL's resonator: pull-in 1 % at 0.37 +- 0.01 of the gap, deflection 5 %, frequencies 1, 1, 2.5 and 1.5 %, on two meshes."""
+    values = [biased_resonator.solve(level) for level in biased_resonator.CI_LADDER]
+    print("biased resonator:", values)
+    bounds = {"pull-in voltage": 0.01, "deflection at 35 V": 0.05, "mode 1": 0.01, "mode 1 at 45 V": 0.01, "mode 2": 0.025, "mode 3": 0.015}
+    for name, bound in bounds.items():
+        assert abs(values[-1][name]/biased_resonator.REFERENCE[name][0] - 1) <= bound, name
+    assert abs(values[-1]["travel at pull-in"] - 0.37) <= 0.01
+    assert abs(values[1]["pull-in voltage"]/values[0]["pull-in voltage"] - 1) <= 0.002
+
+
+def test_quadrupole_filter_short_ladder():
+    """The tip of the stability region as published: 0.05 % with 100 steps per period, second order; the window by Mathieu's equation 0.1 %."""
+    coarse, fine = (quadrupole_filter.solve(steps) for steps in quadrupole_filter.CI_LADDER)
+    print("quadrupole filter:", coarse, fine)
+    for name, (published, _) in quadrupole_filter.REFERENCE.items():
+        assert abs(fine[name]/published - 1) <= 5e-4, name
+    assert 3.7 <= (coarse["q at the tip"] - 0.70599607)/(fine["q at the tip"] - 0.70599607) <= 4.3      # Mathieu's equation, integrated without galerkin
+    assert abs(fine["scan line, lower end"]/0.59251 - 1) <= 1e-3 and abs(fine["scan line, upper end"]/0.73046 - 1) <= 1e-3
+    assert [fine[f"ions left of 100 at q = {q}"] for q in (0.5, 0.66, 0.8)] == [0, 100, 0]
+
+
+def test_achromatic_doublet_short_ladder():
+    """Newport's design data 0.1 %, our own paraxial trace 0.03 %, its colour shift 0.01 mm."""
+    values = [achromatic_doublet.solve(n) for n in achromatic_doublet.CI_LADDER]
+    print("achromatic doublet:", values)
+    for name, paraxial in (("focal length", 100.0244), ("back focal length", 96.5548), ("front focal length", 98.8442)):
+        assert abs(values[-1][name]/achromatic_doublet.REFERENCE[name][0] - 1) <= 1e-3, name
+        assert abs(values[-1][name]/paraxial - 1) <= 3e-4, name
+    assert abs(values[-1]["back focal length, 656.3 nm minus 486.1 nm"] - 0.064) <= 0.01
+
+
+def test_filled_alloy_short_ladder():
+    """30 % alumina against another program's random cells: expansion 1.5 % and bulk modulus 1.5 % on 16 elements, the errors falling."""
+    values = [filled_alloy.solve(n, (("alumina", 0.3),)) for n in filled_alloy.CI_LADDER]
+    print("filled alloy:", values)
+    for name in values[0]:
+        errors = [abs(v[name]/filled_alloy.REFERENCE[name][0] - 1) for v in values]
+        assert errors[1] <= 0.015 and errors[1] < errors[0], name
+    assert values[-1]["bulk modulus, 30 % alumina"] >= 100.910                      # the Hashin-Shtrikman lower bound

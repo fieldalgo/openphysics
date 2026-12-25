@@ -30,7 +30,7 @@ import {treeOpen,groupHeading,itemAttributes,treeState,bindTree,treeFocus,restor
 import {markPageTabs} from './workspace-tabs.mjs';
 import {bindExtrude,choiceInput,vertexActions} from './workspace-model3d-extrude.mjs';
 import {CARD3D,CARDS3D,MODEL3D_NOTE,MODEL3D_CAPABILITY,card3dOf,meshRefusalText,meshSizeOffers,meshTimeText,studioEstimateText,meshingLabel,MESH_REFUSED_STATUS,FEATURE_TYPES,Model3dHistory,addFeature,addLayer,addParameter,blockReason,componentName,deleteFeature,deleteParameter,deletedText,
- duplicateFeature,editField,featureLabel,fieldNote,fieldsOf,getField,meshReason,meshRefusal,moveFeature,refusalMessage,removeLayer,setParameter,shownUnit,treeRows,
+ duplicateFeature,editField,featureLabel,fieldNote,conductorNote,fieldsOf,getField,meshReason,meshRefusal,moveFeature,refusalMessage,removeLayer,setParameter,shownUnit,treeRows,
  heatOf,setFixedTemperature,removeFixedTemperature,setHeatSource,removeHeatSource,setConductivity,editableRegions,runReason,keptRunFor,noNeedText,
  model3dSequenceHeading,solvedPhysics,valuesRows,runProgress,boundaryNameFor,styledBoundaryName,answeredRoute,editRoute,takesSelections,NO_SELECTIONS,facesInTwo,fixedPageWithoutRoute,rememberedRoute,routeBasis,selectionOwner,deleteSelectionProblem,followedNode,selectionRefusal,staleEdit,SELECTION_NOT_MADE,fixedFeatures,fixedOwnerProblem,fixedReadOnlyText,addFaceToFixed,removeFaceFromFixed,setFixedFeatureValue,removeFixedFeature,addFaceToSelection,removeFromSelection,selectionLock,listedNames,nodeBoundary,boundaryFaces,resolvedFaces,writtenFacesProblem,faceRouteProblem,sideText,extrudeTagOf,temperatureColor,expectedHeatRate,keptRunText,HEAT_RATE_SIGN,surfaceSpanText,SURFACE_END,cutSpanText,CUT_STEPS_SUMMARY,CUT_STEPS_HELP,deltaColor,heatSourceRegions,cutLegend,cutUnit,cutFileName,runCutName,SECTION_CUT_NAME,plural,refusalLead,FOR_SUPPORT,layerMiddles,layerSelectHtml,sectionAnswer,hasLayers,estimateChangeText,estimateChange,meshSettings,meshRelation,lengthFieldHtml,regionsKeyAction,regionsPressAction,otherMeshText,rateMeshText,studyConditionsText,regionToggles,namesPanel,OWN_NAMES_HEAD,SHARED_NAMES_HEAD,NO_OWN_NAME,shownText,runCompleteText,meshDoneText,keptMeshLabel,nameScopes,interiorHint,useTemperatureProblem,fixedNoticeText,crossingAdvice,adviceText,adviceOffers,cutColor,RUN_GONE,runGoneText,afterRunAnswer} from './workspace-model3d.mjs';
 import {writeModel3dSession,documentDigest,meshIsCurrent,runIsCurrent,MAX_RUNS} from './workspace-model3d-session.mjs';
@@ -301,7 +301,7 @@ export function createModel3dView(ctx){
    unit:shownUnit(componentOf().length_unit),note:si,problem:draft?.problem??'',invalid:!!draft});
   const input=`<input id="${id}" aria-labelledby="${id}-label"${draft?` aria-describedby="${id}-note"`:''} data-m3-field="${esc(key)}" value="${esc(shownValue)}" spellcheck="false"${draft?' aria-invalid="true" class="invalid"':''}>`;
   return `<label class="m3-field" for="${id}"><span><span id="${id}-label">${esc(field.label)}</span>${field.optional?' (optional)':''}</span>${input}`+
-   `<small class="m3-si" id="${id}-note">${esc(draft?draft.problem:'')}</small>${draft?`<button type="button" data-m3-restore="${esc(key)}">Restore last valid value</button>`:''}</label>`;
+   `<small class="m3-si" id="${id}-note">${esc(draft?draft.problem:field.kind==='material'?conductorNote(doc,value):'')}</small>${draft?`<button type="button" data-m3-restore="${esc(key)}">Restore last valid value</button>`:''}</label>`;
  }
  function settings(){
   const comp=doc.geometry.components[componentName(doc)];
@@ -693,7 +693,7 @@ export function createModel3dView(ctx){
   return which==='mu'?{initial_relative_permeability:raw,saturation_flux_density:bh.saturation_flux_density??''}:
    {initial_relative_permeability:bh.initial_relative_permeability??'',saturation_flux_density:raw};
  }
- const WAVE_WHAT=Object.freeze({[DRIVEN]:'A driven time-harmonic electric field in a guide with rectangular TE10 ports (em.driven3d): the ports\' scattering matrix and the field driven at each port. Every outer face that is not a port or absorbing is a perfect electric conductor.',
+ const WAVE_WHAT=Object.freeze({[DRIVEN]:'A driven time-harmonic electric field in a guide with rectangular TE10 ports (em.driven3d): the ports\' scattering matrix and the field driven at each port. Every outer face that is not a port or absorbing is a perfect electric conductor, and so is a feature without a material.',
   [INDUCTION]:'Steady induction heating (em.induction_heating3d): stranded solenoid coils drive eddy currents whose time-averaged loss heats the same mesh, one way. Every outer face without a thermal condition is insulated.',
   [PRESSURE]:'The acoustic pressure of a fluid at each frequency (acoustics.pressure3d), from a velocity or a pressure on its faces. Every outer face without a condition is rigid.',
   [AMODES]:'The lowest natural frequencies and pressure shapes of a fluid cavity (acoustics.modes3d). Every outer face without a zero pressure is rigid.',
@@ -853,6 +853,7 @@ export function createModel3dView(ctx){
    (r.result===DRIVEN_RECORD?`<table class="m3-values" id="m3-scattering"><thead><tr><th scope="col">S</th><th scope="col">|S|</th><th scope="col">dB</th><th scope="col">Phase</th></tr></thead><tbody>`+
     scatteringRows(r.values).map(row=>`<tr>${row.map((c,k)=>k===0?`<th scope="row">${esc(c)}</th>`:`<td>${esc(c)}</td>`).join('')}</tr>`).join('')+`</tbody></table>`:'')+
    `<table class="m3-values" id="m3-values"><tbody>${waveValueRows(r.values,r.result).map(([k,v])=>`<tr><th scope="row">${esc(k)}</th><td>${esc(v)}</td></tr>`).join('')}</tbody></table>`+
+   (r.result===DRIVEN_RECORD?`<p class="muted" id="m3-lost-power">${esc(VW.lost_power_note)}</p>`:'')+
    (times?`<table class="m3-values" id="m3-times"><thead><tr>${times.head.map(h=>`<th scope="col">${esc(h)}</th>`).join('')}</tr></thead><tbody>${times.rows.map((row,k)=>`<tr${k+1===entry?' aria-current="true"':''}>${row.map((c,j)=>j===0?`<th scope="row">${esc(c)}</th>`:`<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>`:'')+
    vonMisesLine(r)+
    (isComplexRecord(r)?`<p class="muted" id="m3-convention">${esc(VW.convention)}</p>`:'')+solidRunFoot(i,r,live,u,same)+

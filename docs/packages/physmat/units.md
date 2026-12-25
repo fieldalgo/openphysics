@@ -303,19 +303,25 @@ of the design, 8 for the document reader (`E-FORMAT`, `E-JSON`,
 `E-VALUE-FORM`, `E-MATERIAL-UNKNOWN`, `E-CONTRACT`, `W-SHAPE-DROPPED`,
 `W-PIECE-DROPPED`, `I-MESH-CONTROL-RAISED`), `E-LOOP-DIVERGED` of multiphysics
 loops, `E-3D-COMBINATION`, `I-MESH-ESTIMATE`, `I-SURFACE-SAMPLED`, `E-MESH-COUNT`,
-`I-THIN-LAYER` and `I-MESH-GRADING-CAPPED` of the 3D routes, `I-STEP-SIZES` of `thermal.transient3d`, `I-NO-CURRENT` of
+`I-THIN-LAYER`, `I-MESH-GRADING-CAPPED` and `I-MESH-CONDUCTOR-EDGES` of the 3D routes, `I-STEP-SIZES` of `thermal.transient3d`, `I-NO-CURRENT` of
 `joule.steady3d` and `joule.transient3d`, `I-ACCEPT-UNUSED` of an `accept` that does not reach the warning it names, `W-NEGATIVE-CONCENTRATION`, `W-STEP-HALVES-DISAGREE`, `W-STEP-ERROR-ESTIMATE`, `W-LAYER-UNRESOLVED`, `W-STOICHIOMETRY-SIGN`, `W-REACTION-NO-SPECIES`, `W-REACTION-CONCENTRATION-INDEPENDENT`, `W-ELECTRONS-MISMATCH` and `I-FIRST-STEP-RESTARTED` of the electrochemistry documents, `I-NODE-ON-MEMBER`, `W-NODE-ON-MEMBER` and `W-FRAME-SUBDIVISION` of the frame
 documents, `E-PATH-STOPPED` of `mechanics.finite_strain_plasticity3d`, `W-P1-LOCKING` of that type and of the 3D structure
 documents, `W-P2-THIN-PLATE` of `mechanics.thermoelastic3d` and `mechanics.buckling3d`, `W-MESH-ASPECT` and
 `W-CELL-MEAN-STRESS` of hexahedral grids, `W-JOINT-OPENS`, `W-JOINT-SLIPS`, `W-BOLT-PUSHES` and `I-JOINT-UNCHECKED` of bolted solids, `W-MODES-INCOMPLETE` of
-`mechanics.response_spectrum3d` and `mechanics.random_vibration3d`, `W-FATIGUE-UNBOUNDED` of `results.fatigue`, `W-MESHER-MISSING` of `simcase validate`,
+`mechanics.response_spectrum3d` and `mechanics.random_vibration3d`, `W-FATIGUE-UNBOUNDED` of `results.fatigue`, `W-PRESTRESS-SUPPORT-RELEASED` and `W-PRESTRESS-UNSTABLE` of `mechanics.prestressed_modes3d` and
+`mechanics.rotating_modes3d` (the first also of `mechanics.shell_buckling3d`), `W-LOAD-ON-SUPPORT` of
+`mechanics.shell_buckling3d`, `W-LARGE-STATIC-DEFORMATION` of `mechanics.rotating_modes3d`, `I-DEFAULT-AXES` of the
+orthotropic 3D solids, `W-STEP-UNBOUNDED` of the moisture documents, `W-FILTER-RADIUS` and `W-ITERATION-LIMIT` of the topology
+documents, `W-ACTUATION-EARLY-INSTABILITY`, `W-ACTUATION-CORNERS`, `W-ACTUATION-MESH-MODES`, `W-ACTUATION-ABOVE-LIMIT` and
+`W-ACTUATION-NEAR-LIMIT` of `em.electrostatic_actuation2d`, `W-TRACE-LIMITED` of the tracing documents,
+`W-MESHER-MISSING` of `simcase validate`,
 `W-FREQUENCY-ROUNDING`, `W-MODEL-ERROR` and `W-NO-EFFECT` of `mechanics.state_space3d` (which also raises `W-P1-LOCKING`),
 `W-LAMINAR-LIMIT`, `W-PRESCRIBED-FLOW` and `W-PRESSURE-UNCERTAIN` of the flow documents,
 `W-CRACK-GRID` and `W-CRACK-FACES-OVERLAP` of the edge crack of `mechanics.elasticity2d`,
 the latter also of `mechanics.crack3d`,
 `W-CRACK-END` and `W-CRACK-TUBES` of `mechanics.crack3d`, `W-CRACK-GROWTH-SCALE` and `W-CRACK-LENGTHS` of its `results.crack_growth`,
 `W-CURRENT-STEP` of `em.transient_eddy3d`, `W-PHASE-STEP` of `thermal.phase_change2d`, `E-SOLVE`, `W-PHASE-INEXACT`, `W-PHASE-BOUNDS`, `I-PHASE-CONDUCTION-ONLY`, `I-PHASE-HEAT-STEP` and `I-PHASE-NOT-REACHED` of `thermal.phase_change3d`, `W-TRANSIENT-OVERSHOOT` and `W-TIME-STEP` of `thermal.transient2d` and `thermal.transient3d` (the second also of `results.fatigue`), `W-SOURCE-RESOLUTION` and `W-CONDUCTIVITY-RESOLUTION` of `thermal.steady2d` and `thermal.steady3d`, `W-INFLOW-NO-INLET` of
-`species.transport2d`, `W-WAVELENGTH-MESH` of `em.driven3d`, `em.cavity3d` and the 3D acoustic documents, `W-MOVING-AXIAL-FIELD` of `em.moving_conductor3d`, `W-PORT-NEAR` of `em.driven3d` and `em.tm0_axisymmetric`, `W-BOUNDARY-LAYER-MESH`, `W-BOUNDARY-LAYER-RANGE` and `W-TRANSMISSION-END` of
+`species.transport2d`, `W-WAVELENGTH-MESH` of `em.driven3d`, `em.cavity3d` and the 3D acoustic documents, `W-EDGE-ORDER` of `em.driven3d`, `W-MOVING-AXIAL-FIELD` of `em.moving_conductor3d`, `W-PORT-NEAR` of `em.driven3d` and `em.tm0_axisymmetric`, `W-BOUNDARY-LAYER-MESH`, `W-BOUNDARY-LAYER-RANGE` and `W-TRANSMISSION-END` of
 `acoustics.thermoviscous2d`, `W-POROUS-RANGE`, `W-POROUS-MESH`, `W-POROUS-FRAME`, `W-ABSORPTION-PLANE-WAVE` and `W-BAND-RESOLUTION` of `acoustics.pressure3d` and
 `acoustics.thermoviscous2d`, `W-PERFORATED-PLATE-RANGE` and `W-PERFORATED-PLATE-LEVEL` of `acoustics.thermoviscous2d` and
 `acoustics.pressure3d`, `W-PERFORATED-PLATE-RIM` of `acoustics.pressure3d`,
@@ -325,11 +331,11 @@ also raises `W-RESOLUTION`, `W-LENGTH-SCALE`, `W-LOAD-STEP`, `W-CRACK-CLOSING` a
 `I-FSI-THIN-SOLID` of `fsi.steady2d` and `fsi.transient2d`, `W-RICHARDS-PONDING`,
 `W-RICHARDS-HEAD-NOT-LEVEL` and `I-RICHARDS-SUBSTEPS` of `flow.richards2d`, the eleven misuse, low-Mach, end-time and weak-shock codes of
 `flow.compressible2d` (`E-INFLOW-DIRECTION` to `W-WEAK-SHOCK-LIMITER`), `W-MHD-HARTMANN-LAYER`, `W-MHD-SIDE-LAYER`, `W-MHD-TURBULENT`, `W-MHD-WALL`, `W-MHD-ENGINE`, `I-MHD-FIELD-IDLE` and `I-MHD-FIELD-ALONG-FLOW` of
-`flow.mhd_duct2d` and `flow.mhd2d`, `W-MHD-END-FIELD`, `W-MHD-SHORT-DUCT`, `W-MHD-FACTORIZATION` and `W-MHD-MEMORY` of `flow.mhd3d`, `W-AXISYMMETRIC-FLUX` of the axisymmetric magnetic kinds, `W-CHARGE-REVERSAL`, `W-QUASISTATIC`, `W-WAVEFORM-SAMPLING` and `W-POTENTIAL-JUMP` of the electroquasistatics kinds, `W-EHL-FILM-GRID` to `W-EHL-FRICTION`, `W-OIL-EXTRAPOLATED` and `I-EHL-SPIKE` of `mechanics.elastohydrodynamic_contact`, among others added with their documents. This module raises 16 of them
+`flow.mhd_duct2d` and `flow.mhd2d`, `W-MHD-END-FIELD`, `W-MHD-SHORT-DUCT`, `W-MHD-FACTORIZATION` and `W-MHD-MEMORY` of `flow.mhd3d`, `E-MHD-CRITICAL-HEATING`, `W-MHD-NEAR-CRITICAL`, `W-MHD-OWN-HEAT`, `W-MHD-NOT-DEVELOPED`, `W-MHD-AXIAL-CONDUCTION` and `W-MHD-ENTRY-MESH` of `thermal.mhd_duct2d`, `W-AXISYMMETRIC-FLUX` of the axisymmetric magnetic kinds, `W-CHARGE-REVERSAL`, `W-QUASISTATIC`, `W-WAVEFORM-SAMPLING` and `W-POTENTIAL-JUMP` of the electroquasistatics kinds, `W-EHL-FILM-GRID` to `W-EHL-FRICTION`, `W-OIL-EXTRAPOLATED` and `I-EHL-SPIKE` of `mechanics.elastohydrodynamic_contact`, among others added with their documents. This module raises 16 of them
 (`E-VALUE-FORM` and `E-GAIN` from `convert_array` and `convert_complex`), and
 messages are English. `I-CIRCLE-SIDES` of the region documents (a circle meshed with the fewest sides) and `I-CHECKED-AT-RUN` of `simcase validate` (a `thermal.phase_change2d` check that needs the mesh
 and is made when the document runs) are in the registry too, and so are `W-ENCLOSURE-BALANCE` of `thermal.steady3d`,
-`W-SKIN-DEPTH` and `W-CONDUCTOR-LOSS-MESH` of the eddy-current documents, `W-ABSORBING-GUIDE` of `em.driven3d`,
+`W-SKIN-DEPTH` and `W-CONDUCTOR-LOSS-MESH` of the eddy-current documents, `W-ABSORBING-GUIDE` of `em.driven3d` and `acoustics.pressure3d`,
 `W-SMALL-STRAIN` of the linear mechanics types, `W-FEW-TIME-STEPS` of `mechanics.transient3d`
 and `W-CELLS-ACROSS` of the 3D flow documents (a passage that the mesh blocks or hardly resolves).
 
