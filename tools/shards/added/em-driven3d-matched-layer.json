@@ -1,0 +1,7 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/simcase/test_em_driven3d_layer.py": 10
+  }
+ }
+}

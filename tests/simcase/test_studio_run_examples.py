@@ -26,7 +26,7 @@ HERE = Path(__file__).resolve().parent
 STATIC = Path(studio.__file__).resolve().parent / "static"      # of the simcase under test, installed or not
 NAMES = sorted(p.stem for p in (HERE.parents[1] / "examples" / "simcase").glob("*.json"))
 #: the long ones, about 4 to 26 s each on the machine that wrote this
-LONG = {"contact_sphere_on_block", "em_driven3d_dielectric_slab", "em_driven3d_inductive_window", "flow_lid_cavity", "plate_angle_ply_clamped", "shell_scordelis_lo_roof",
+LONG = {"contact_sphere_on_block", "em_driven3d_dielectric_slab", "em_driven3d_inductive_window", "em_driven3d_matched_layer", "flow_lid_cavity", "plate_angle_ply_clamped", "shell_scordelis_lo_roof",
         "topology_cantilever3d"}
 #: examples whose kept mesh is above Studio's bound for their kind: the page says so after the mesh step (about 20 s),
 #: in the kind's refusal (code, path), and names the Python API that runs them

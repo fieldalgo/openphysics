@@ -522,7 +522,7 @@ It prints |S11| = 0.844 and |S21| = 0.537; mode matching gives 0.842 and 0.539.
 
 **What is missing.** This package does not find the sharp edges for you, and there is no error-driven refinement for this solver. In a simcase
 [`em.driven3d`](../simcase/em_driven3d.md#metal-inside-the-guide) document, a metal body inside the guide is a feature with material null, and the mesh is graded to its
-sharp edges. The kind takes no matched layer, so the open box above cannot be written as a document.
+sharp edges. With [`pml.pml_thickness`](../simcase/em_driven3d.md#a-matched-layer-the-guide-goes-on-or-opens-into-space) an open box like the one above is a document too.
 
 **Do not put a port at an opening.** The port condition uses the TE10 constant for every mode. In the open box above that changes S11 by 0.04 against
 a guide that goes on behind the opening (computed without finite elements). Put the port some way down the guide.
