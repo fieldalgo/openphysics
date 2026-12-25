@@ -151,7 +151,7 @@ the front position is resolved by the steps, not inside them; take smaller steps
 값을 건너뛰게 되면 모든 걸음을 반으로 나누어) 한 번 더 풀리고, 상이 바뀐 넓이를 견줍니다. [`thermal.phase_change3d`](thermal_phase_change3d.md#시간-단계-점검)의 점검이며,
 두 형식 모두 부피 대신 깊이 1 m당 넓이, 사면체 대신 삼각형을 씁니다. 어림값 e가 가장 큰 바뀐 넓이의 2 %를 넘으면
 `study.time`에서 `W-TIME-STEP`이 경고하고 균일 걸음 수를 줍니다. `I-TIME-STEP-NO-VERDICT`는 까닭을 줍니다(걸음 하나,
-바뀐 것 없음, 녹는 넓이의 1 % 미만, 바뀌는 동안 견준 시각이 셋보다 적음, 바뀐 영역이 셀 25개보다 얕음). `time_step_check: false`는
+바뀐 것 없음, 녹는 넓이의 1 % 미만, 바뀌는 동안 견준 시각이 셋보다 적음, 바뀐 영역이 셀 25개보다 얕음), 어림값이 2 %를 넘으면 그 값과 걸음을 믿지 말라는 말도 줍니다. `time_step_check: false`는
 `I-TIME-STEP-CHECK-OFF`와 함께 끕니다. 요약에 `time_step_check`가 생기고, 두 번째 풀이 전에 로그가 더하는 시간을
 알립니다. `W-PHASE-STEP`은 그대로입니다. 검증은 3D 쪽에 있으며, 그 경우 10이 이 종류의 띠(셀 256개와 512개)입니다.
 

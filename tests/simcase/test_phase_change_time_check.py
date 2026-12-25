@@ -270,3 +270,18 @@ def test_the_advised_steps_and_the_split_factor():
                               melting=np.ones(2, dtype=bool), edges=edges, split=True, region_volume=2.0,
                               first_cost=1, second_cost=2, seconds=0.0, unit=("volume", "m^3"))
     assert [row["difference"] for row in check["table"]] == [0.0, 0.0, 0.5]
+
+
+def test_a7_a_no_verdict_note_names_an_estimate_above_the_limit():
+    # the uneven strip at 32 cells is too few cells deep for a verdict, but its two solves differ by about 6 %
+    result = run(Document.from_dict(uneven(n=32)), verbose=False)
+    note = codes(result, "I-TIME-STEP-NO-VERDICT")
+    check = result.summary()["time_step_check"]
+    assert len(note) == 1 and check["verdict"] == "none" and check["estimate"] > ptc.LIMIT
+    assert "cells deep (D < 25)" in note[0].message
+    assert f"the two solves differ by an estimated {check['estimate']:.3g} of the largest changed area" in note[0].message
+    assert "so do not trust the steps" in note[0].message and note[0].message.endswith(check["reason"])
+    # below the limit the note names no estimate
+    quiet = run(Document.from_dict(molten_early()), verbose=False)
+    assert "differ by an estimated" not in codes(quiet, "I-TIME-STEP-NO-VERDICT")[0].message
+    print(f"A7: {note[0].message}")

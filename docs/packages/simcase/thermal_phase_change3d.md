@@ -295,7 +295,8 @@ changed phase is compared (`simcase.phase_time_check`; the same check runs in
 - **`I-TIME-STEP-NO-VERDICT`** at `study.time`, with its reason: one step only; nothing changed phase in either solve;
   M below 1 % of the melting regions' volume; fewer than three compared times with a changed volume between 5 % and
   95 % of M (the comparison would see too little of the change, as in a uniform run of 2 or 4 steps, or one molten
-  through before its second time); D < 25 (with D).
+  through before its second time); D < 25 (with D). When the estimate is above 2 % the note gives it too and says
+  not to trust the steps: in an independent reader's runs most such runs were more than 5 % wrong.
 - **`I-TIME-STEP-CHECK-OFF`** at `physics.<n>.time_step_check` when `time_step_check` is `false`, or when a sweep, fit,
   optimization or uncertainty point skips the check (the note names `time_step_check: true`).
 - **The cost.** Before the second solve the log says what it is and about how long it adds (its steps over the run's,

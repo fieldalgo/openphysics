@@ -161,7 +161,7 @@ the check of [`thermal.phase_change3d`](thermal_phase_change3d.md#the-time-step-
 depth in place of the volume and the triangles in place of the tetrahedra, in both forms. `W-TIME-STEP` warns at
 `study.time` when the estimate e exceeds 2 % of the largest changed area and names a number of uniform steps;
 `I-TIME-STEP-NO-VERDICT` gives its reason (one step, nothing changed, less than 1 % of the melting area, fewer than
-three compared times while it changes, a changed region fewer than 25 cells deep); `time_step_check: false` turns it off with `I-TIME-STEP-CHECK-OFF`. The summary
+three compared times while it changes, a changed region fewer than 25 cells deep), and, when the estimate is above 2 %, the estimate and that the steps are not to be trusted; `time_step_check: false` turns it off with `I-TIME-STEP-CHECK-OFF`. The summary
 gains `time_step_check`, and the log says before the second solve what it adds. `W-PHASE-STEP` stays as it was. Its
 validation is the 3D page's, whose case 10 is this kind's strip at 256 and 512 cells.
 
