@@ -38,6 +38,7 @@ import {RANKING_TEXT,POLARIZATION_HELP,SOURCE_TEXT,AREA_HELP,LOSS_HEADER,ABSORPT
 import {MATCH_NOTE,COMPARE_MATCH_TEXT,opticalMatch,compareMatchRows,fieldChoices,unitPolarization,unitArea,unitLoss,unitGroupIndex,unitName,formatOverlap,formatDelta,bestOverlapText,MATCH_THRESHOLD,MATCH_MARGIN,unmatchedModes,compareCores,coreMark,coreMatchText,CORE_MARK,firstModeLines} from './workspace-match.mjs';
 import {sessionFileName,recoveryOffText,modelInProjectTitle,persistenceTitle,persistenceHint,physicsList,untouchedWorkspace,sessionLoadText,leaveConfirmText,opticalRunsStayText,projectTitle,projectHint,projectLeaveText,recoveredProjectName,inputsText} from './workspace-persistence.mjs';
 import {replaceProjectQuestion,keptProjectText} from './workspace-open-asks.mjs';
+import {chosenLanguage} from './workspace-warnings.mjs';
 import {pageStore,pageKeeper,pageRecoveryWords,keptRuns} from './workspace-page-recovery.mjs';
 import {typedIn,typedText} from './workspace-typed-forms.mjs';
 import {opticalBlock as opticalSupport,opticalDocument as buildOpticalDocument} from './workspace-optical.mjs';
@@ -272,11 +273,12 @@ const traceView=createTracingView({$,ui,onShow:()=>onlyPage(traceView),notice:te
 const OWN_PAGES={'transient-magnetics':magView,'plates-shells':shellView,physics2d:p2dView,frames:frameView,tracing:traceView};
 // What a page of its own holds and no file does is kept in this browser until a file holds it; the Library offers it after a reload.
 const KEPT_PAGES={'transient-magnetics':magView,'plates-shells':shellView,physics2d:p2dView,frames:frameView};
-const keptStore=pageStore(),pages=pageKeeper(KEPT_PAGES,keptStore);
+const keptStore=pageStore(),pages=pageKeeper(KEPT_PAGES,keptStore,{onLeftOut:(id,kept,all)=>{
+ if(!KEPT_PAGES[id].active())return;const text=pageRecoveryWords(pageLanguage()).leftOut(kept,all),host=$('file-status');if(host.textContent)host.append(' '+text);else notice(text);}});
 let keptPages=[];
 keptStore.list().then(list=>{keptPages=list.filter(r=>Object.hasOwn(KEPT_PAGES,r.page)).sort((a,b)=>a.savedAt<b.savedAt?1:-1);if(keptPages.length&&ui.page==='Applications')render();}).catch(()=>{});
 function restoreKeptPage(record){
- const view=KEPT_PAGES[record.page],w=pageRecoveryWords(pageLanguage());
+ const lang=pageLanguage(),view=KEPT_PAGES[record.page],said=pageRecoveryWords(lang).restored(record.title,keptRuns(record,lang));      // the page that opens sets its own language later
  if(multiView.busy()){notice('Wait for the multiphysics run to finish, or stop it under Study.');return;}
  let session;try{session=PAGE_SESSIONS[JSON.parse(record.session).application].read(JSON.parse(record.session));}catch(e){notice(e.message);return;}
  if(!view.mayReplace())return;
@@ -284,7 +286,7 @@ function restoreKeptPage(record){
   if(!leaveMultiphysics())return;
   if(m3View.active())m3View.leave();
   fileScope++;view.open(session.document,{asTitle:record.title,runs:session.runs,recovered:true,...(session.source!==undefined?{text:session.source}:{})});
-  keptPages=keptPages.filter(r=>r!==record);keptStore.taken(record).catch(()=>{});topOfPage();notice(w.restored(record.title,keptRuns(record,pageLanguage())));
+  keptPages=keptPages.filter(r=>r!==record);keptStore.taken(record).catch(()=>{});topOfPage();notice(said);
  });
 }
 function libraryKept(host){
@@ -293,7 +295,7 @@ function libraryKept(host){
  const lang=pageLanguage(),w=pageRecoveryWords(lang),box=document.createElement('section');box.className='library-kept';box.translate=false;
  const heading=document.createElement('h3');heading.textContent=w.heading;box.append(heading);
  const line=(text,note,run,data)=>{const p=document.createElement('p'),b=document.createElement('button');b.type='button';b.textContent=text;Object.assign(b.dataset,data);b.onclick=run;p.append(b,` ${note}`);box.append(p);};
- for(const r of keptPages)line(w.restore(r.title),[VIEW_TEMPLATES.find(c=>c.id===r.page).title,keptRuns(r,lang),new Date(r.savedAt).toLocaleString()].join(' · '),()=>restoreKeptPage(r),{keptPage:r.page});
+ for(const r of keptPages)line(w.restore(r.title),[VIEW_TEMPLATES.find(c=>c.id===r.page).title,...(r.earlier?[w.earlier]:[]),keptRuns(r,lang),new Date(r.savedAt).toLocaleString()].join(' · '),()=>restoreKeptPage(r),{keptPage:r.page});
  cards.before(box);
 }
 // The Library's 3D group: its own cards, after the application cards (not an application card).
@@ -537,13 +539,13 @@ let pendingLeave=null;
 // A file replaces the project (P3): the question names the models whose runs no file holds.
 // model: a browser restore replaces one model only, the multiphysics one: its own question.
 // scope: the kinds of the project's models that the file replaces, for their edits; ask: those kinds of which the file's own
-// question ("Open model file?", "Replace current inputs?") does not speak, so that one question is asked, not two.
+// question ("Replace current inputs?") does not speak, so that one question is asked, not two.
 const FILE_SCOPES={project:{kinds:['workspace','multiphysics','model3d'],ask:['workspace','multiphysics','model3d']},
  'model file':{kinds:['workspace','multiphysics'],ask:['workspace','multiphysics']},
- multiphysics:{kinds:['workspace','multiphysics'],ask:['workspace']},inputs:{kinds:['workspace','multiphysics'],ask:['multiphysics']}};
-const runsQuestion=models=>(pageLanguage()==='ko'?replaceProjectQuestion:projectLeaveText)({name:project.name,models,lang:pageLanguage()});
+ multiphysics:{kinds:['workspace','multiphysics'],ask:['workspace','multiphysics']},inputs:{kinds:['workspace','multiphysics'],ask:['multiphysics']}};
+const runsQuestion=models=>(chosenLanguage()==='ko'?replaceProjectQuestion:projectLeaveText)({name:project.name,models,lang:chosenLanguage()});      // the language chosen, also on a page that has only English
 function leaveText(target,model=false){
- const lang=pageLanguage();
+ const lang=chosenLanguage();
  if(model==='page')return null;            // only the document of a page of its own is replaced, and that page has asked
  if(model==='model3d'&&m3Edited())return replaceProjectQuestion({name:project.name,models:atStake(['model3d']),lang});
  if(typeof model==='string'&&model.startsWith('file:')){
@@ -571,7 +573,9 @@ function releaseHeld(){const host=$('file-status');if(host.dataset.held!==undefi
 // a reload or a closed tab ends such a run or mesh too: the browser asks first
 // and it takes away what a page of its own holds and no file does: the workspace and the 3D model are in the browser's copy
 const unsavedPage=()=>[magView,shellView,p2dView,frameView].some(v=>v.unsaved());
-window.addEventListener('beforeunload',event=>{if(holding()||unsavedPage()){event.preventDefault();event.returnValue='';}});
+// a value being typed on the 3D and the multiphysics page is in no model until the field is left
+const typingValue=()=>{const el=document.activeElement;return (m3View.active()||multiView.active())&&!!el?.matches('#inspector input:not([type=checkbox]):not([type=radio]),#inspector textarea')&&el.value!==el.defaultValue;};
+window.addEventListener('beforeunload',event=>{if(holding()||unsavedPage()||typingValue()){event.preventDefault();event.returnValue='';}});
 // a model file being read after its confirmation: no second open starts until it is done
 let openingModel=false;
 function guardLeave(target,model,proceed){
@@ -581,13 +585,13 @@ function guardLeave(target,model,proceed){
  // Save cannot run over an invalid input draft: then only Keep and Continue are offered
  if(['session','project'].includes(text.save?.kind)&&$('save-session').disabled)text.save=null;
  pendingLeave={proceed,kind:text.save?.kind||null,opener:document.activeElement};
- $('leave-confirm-title').textContent=text.title;$('leave-confirm-description').textContent=text.description;
+ leaveDialog.lang=chosenLanguage();$('leave-confirm-title').textContent=text.title;$('leave-confirm-description').textContent=text.description;
  $('leave-stay').textContent=text.stay;$('leave-go').textContent=text.leave;$('leave-save').hidden=!text.save;$('leave-save').textContent=text.save?.label||'';
  if(!leaveDialog.open)leaveDialog.showModal();
 }
 function endLeave(go){
  const pending=pendingLeave;pendingLeave=null;leaveDialog.close();if(!pending)return;
- if(go===false){pairRestoring=null;restoreDialogFocus(pending.opener);notice(pending.kind==='project'?keptProjectText(pageLanguage()):'Kept the current model and its runs.');return;}
+ if(go===false){pairRestoring=null;restoreDialogFocus(pending.opener);notice(pending.kind==='project'?keptProjectText(chosenLanguage()):'Kept the current model and its runs.');return;}
  if(go==='save'){
   (pending.kind==='project'?saveProjectFile({saveAs:false}):saveSessionFile({saveAs:false})).then(()=>{
    // the file was not written (the 16 MiB question, a cancel or a refusal): stay, and say so
@@ -2621,8 +2625,8 @@ function requestMultiphysicsSession(session,{label,source,opener=document.active
  const model=source==='file'?'file:multiphysics':'multiphysics',asked=!!leaveText(label,model);
  const go=()=>{
   const finish=()=>{if(source==='browser'){notebookStore.adopt(recoveryRecord,{kept:keepAsLatest});restoredFrom(recoveryIndex);}fileScope++;multiView.openSession(session,{label,source,savedFile,openedFile,openedCurrent}).then(()=>{if(source==='file'){multiphysicsProject();markOpenedFrom(label);rememberOpened(label);}else{rememberOpened(recoveredFileName(savedFile,openedFile,openedCurrent),'recovered');restoreProjectFile(savedFile,openedFile,{matched:projectMatched===true});restoreProjectName(recordProject,{savedFile,openedFile,openedCurrent,savedAt:recordSavedAt});if(project.copyOf)markOpenedFrom(project.copyOf);refreshPersistence();}then?.();}).catch(e=>notice('Session open failed: '+e.message));};
-  // nothing to lose: no multiphysics model open, or one with no runs that was not edited
-  if(asked||!multiView.inProject()||(!multiView.projectRuns()&&!multiView.edited())){finish();return;}
+  // nothing to lose: no multiphysics model open, or one with no runs that was not edited, or a file, which the project's question was for
+  if(asked||source==='file'||!multiView.inProject()||(!multiView.projectRuns()&&!multiView.edited())){finish();return;}
   const text=multiphysicsLoadText(session,{runs:multiView.projectRuns(),unsaved:multiView.projectUnsavedRuns()>0,model:'the current model'},source);
   $('load-confirm').querySelector('h2').textContent=text.title;$('load-confirm').querySelector('p').textContent=text.description;$('confirm-load').textContent=text.button;
   const summary=$('load-summary');summary.replaceChildren();
@@ -2965,15 +2969,9 @@ async function openChosenFile(file){try{
   return {session};});
  if(!loaded)return;if(solverBusy)throw new Error('Calculation started while reading the file.');
  if(loaded.value.route){openRoutedDocument(loaded.value.tree,loaded.value.route,file.name);return;}
- if(loaded.value.model!==undefined){const text=loaded.value.model,asked=!!leaveText(file.name,'file:multiphysics');
+ if(loaded.value.model!==undefined){const text=loaded.value.model;
   const open=()=>{openingModel=true;fileScope++;multiView.openText(text,file.name,{asSession:true}).then(()=>{multiphysicsProject();rememberOpened(file.name);}).catch(e=>notice('Session open failed: '+e.message+(multiView.active()?' The current model and its runs are kept.':' Current inputs kept.'))).finally(()=>{openingModel=false;});};
-  // an edited model or one with runs is replaced only after the open question, as a session is
-  guardLeave(file.name,'file:multiphysics',()=>{if(asked||!multiView.inProject()||(!multiView.projectRuns()&&!multiView.edited())){open();return;}
-   const runsNow=multiView.projectRuns();
-   $('load-confirm').querySelector('h2').textContent='Open model file?';$('load-confirm').querySelector('p').textContent=`It holds the model but no runs. Replaces the current model${runsNow?` and ${runsNow} ${runsNow===1?'run':'runs'} in this tab`:''}; input undo starts at the opened model.`;$('confirm-load').textContent='Open model file';
-   const summary=$('load-summary');summary.replaceChildren();
-   for(const [name,value] of [['Source',file.name],['Runs that come back','None'],['Model',`${multiView.modelName()} → the model in the file`]]){const term=document.createElement('dt'),detail=document.createElement('dd');term.textContent=name;detail.textContent=value;summary.append(term,detail);}
-   pendingLoad={multiphysics:open,opener:$('open-session'),context:loadContext()};if(!$('load-confirm').open)$('load-confirm').showModal();});
+  guardLeave(file.name,'file:multiphysics',open);
   return;}
  const session=loaded.value.session;
  // a page's own session (review A6): opened on its page, as the page's Open session opens it

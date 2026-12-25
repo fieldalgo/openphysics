@@ -23,6 +23,7 @@ import {warningsHtml} from './workspace-warnings.mjs';
 import {decodePath,stateRows,curve,defaultCurve,curveSvg,statusLine,partRows,reactionRows,deformedState,criticalRows,estimateText,progressText,
  unstableStretches,nodeName,probeText,COMPONENT_NAMES,words as pathWords} from './workspace-frame-path.mjs';
 import {writeFrameSession,readFrameSession,sessionFileName} from './workspace-frame-session.mjs';
+import {newestThatFit} from './workspace-page-recovery.mjs';
 
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 const POLL_MS=250,DEADLINE_MS=30*60*1000;
@@ -133,6 +134,7 @@ export function createFrameView(ctx){
   if(globalThis.confirm(words(!count?'replace_edits':changed?'replace_both':'replace_runs',{title:shownTitle(),count})))return true;
   const kept=shownTitle();say(()=>words('kept',{title:kept}));render();return false;
  }
+ let runCount=0; // the runs done on this page: the page keeps the newest four
  let opened=0;   // the number of the open document: a run started under an earlier one belongs to that one
  function open(next,{asTitle=null,runs=[],text=null,recovered=false}={}){
   entryOf(next);opened++;typedRows.forget();doc=keeper.open(JSON.parse(JSON.stringify(next)));written=recovered?null:doc;source=text;title=asTitle||doc.name||'';records=runs.slice();saved=new Set(recovered?[]:records);past=[];future=[];viewed=records.length?records.length-1:null;
@@ -179,7 +181,7 @@ export function createFrameView(ctx){
    if(status.status!=='done'&&status.status!=='stopped'){if(status.error?.path)refusal={detail:status.error.detail,path:keeper.shownPath(status.error.path),code:status.error.code,korean:status.error.korean};throw new Error(status.error?.detail||words('run_failed'));}
    const record=await ctx.get(`/api/frame/runs/${encodeURIComponent(start.run)}/record`);
    if(elsewhere())return say(()=>words('run_elsewhere',{title:runTitle}));
-   records.push(record);if(records.length>4)records.shift();viewed=records.length-1;show=[STATIC,LARGE].includes(record.kind)?'deformed':'mode';mode=0;scale=null;pathState=null;curveOf=null;
+   records.push(record);runCount++;if(records.length>4)records.shift();viewed=records.length-1;show=[STATIC,LARGE].includes(record.kind)?'deformed':'mode';mode=0;scale=null;pathState=null;curveOf=null;
    // a stopped path is a result, never "complete" (its status line says where and why it stopped)
    const n=records.length,first=applied.length?' '+appliedWords(applied):'';say(()=>words(status.status==='stopped'?'stopped_run':'complete',{n,kind:kindWords(record.kind),members:record.model.galerkin_members,seconds:shown(status.seconds)})+first);
   }catch(e){say(elsewhere()?`${runTitle}: ${e.message}`:e.message);}
@@ -542,8 +544,8 @@ export function createFrameView(ctx){
   /** whether the page holds what no file does (a reload asks); documentSaved(file): a file with the
    * document alone was written: what to say of a refusal in it, or null */
   unsaved:()=>!!doc&&(unsaved()>0||edited()||typedNow()),documentSaved:file=>{written=doc;ctx.onState?.();return savedRefused(file,refusal,refusal&&refusalText(refusal));},
-  title:()=>shownTitle(),stamp:()=>JSON.stringify([doc,records.length,opened]),
-  recoveryText(limit){const text=writeFrameSession(leaving(),records,source);return text.length<=limit?{text,runs:records.length}:{text:writeFrameSession(leaving(),[],source),runs:0};},
+  title:()=>shownTitle(),stamp:()=>JSON.stringify([doc,runCount,records.length,opened]),
+  keeps:()=>!!doc&&(unsaved()>0||edited()),recoveryText:limit=>newestThatFit(runs=>writeFrameSession(leaving(),runs,source),records,limit),
   saveSession,document:()=>doc&&leaving(),records:()=>records.slice(),refusal:()=>refusal,checked:()=>checked,
   sessionText:()=>writeFrameSession(leaving(),records,source),documentText:()=>savedText(leaving(),source),
  };

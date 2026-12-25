@@ -23,6 +23,7 @@ import {writeShellSession,readShellSession,sessionFileName,canonicalJson,recordB
 import {pathWords,pathEstimateText,progressText,ending} from './workspace-shell-path.mjs';
 import {pathStart,pathHtml,bindPath} from './workspace-shell-path-view.mjs';
 import {unchangedForm,unchangedFields} from './workspace-form.mjs';
+import {newestThatFit} from './workspace-page-recovery.mjs';
 
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 const POLL_MS=250,OTHER_MS=2000,DEADLINE_MS=15*60*1000,PATH_DEADLINE_MS=17*60*1000;     // the server ends a path after 15 minutes itself
@@ -516,6 +517,6 @@ export function createShellView(ctx){
   saveSession,beforeWriting,document:()=>doc&&written(),records:()=>records.slice(),runNumbers:()=>numbers.slice(),refusal:()=>refusal,
   sessionText:()=>writeShellSession(written(),records),
   title:()=>title,stamp:()=>JSON.stringify([written(),numbers]),
-  recoveryText(limit){const text=writeShellSession(written(),records);return text.length<=limit?{text,runs:records.length}:{text:writeShellSession(written(),[]),runs:0};},documentText:()=>documentText(written()),
+  keeps:()=>work.keeps(),recoveryText:limit=>newestThatFit(runs=>writeShellSession(written(),runs),records,limit),documentText:()=>documentText(written()),
  };
 }

@@ -33,6 +33,7 @@ import {ACOUSTICS_ADAPTER} from './workspace-physics2d-acoustics.mjs';
 import {TOPOLOGY_ADAPTER,HOMOGENIZATION_ADAPTER} from './workspace-physics2d-solids.mjs';
 import {ACTUATION_ADAPTER} from './workspace-physics2d-actuation.mjs';
 import {writePhysics2dSession,readPhysics2dSession,sessionFileName} from './workspace-physics2d-session.mjs';
+import {newestThatFit} from './workspace-page-recovery.mjs';
 
 registerAdapter(FLOW_ADAPTER);
 registerAdapter(CONJUGATE_ADAPTER);
@@ -675,7 +676,7 @@ export function createPhysics2dView(ctx){
   saveSession,beforeWriting,document:()=>doc&&written(),records:()=>records.slice(),runNumbers:()=>numbers.slice(),refusal:()=>refusal,checked:()=>checked,
   sessionText:()=>writePhysics2dSession(written(),records),
   title:()=>title,stamp:()=>JSON.stringify([written(),numbers]),
-  recoveryText(limit){const text=writePhysics2dSession(written(),records);return text.length<=limit?{text,runs:records.length}:{text:writePhysics2dSession(written(),[]),runs:0};},
+  keeps:()=>work.keeps(),recoveryText:limit=>newestThatFit(runs=>writePhysics2dSession(written(),runs),records,limit),
   streamlines:()=>lines.slice(),progress:()=>running?.progress??"",
   isolines:()=>{const rec=record();if(!rec)return [];const at=shownAt(rec);
    return isolinesOf(at).map(s=>{const {segments,length}=isolineSegments(at,s.field,s.value);return {title:s.title,shown:!hiddenIsolines.has(s.title),segments:segments.length,length,text:isolineText(at,s)};});},
