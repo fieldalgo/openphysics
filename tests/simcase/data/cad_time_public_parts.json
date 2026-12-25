@@ -1,12 +1,8 @@
 {
- "description": "Public STEP parts solved by Studio's own route at a mesh size of their diagonal / 20: steel, the larger of the two farthest plane faces held (or at 293.15 K), 1 MPa (or 10 kW/m2) on the other, straight first-order elements. seconds: the run's wall time (replay, meshing, solve); peak_mb: the solve process's peak resident memory (the record's max_rss_mb); count: the tetrahedra expected before meshing, where known. Source of TIME_SLOPES' steady_heat and structural.",
+ "description": "Public STEP parts solved by Studio's own route at a mesh size of their diagonal / 20: steel, the larger of the two farthest plane faces held (or at 293.15 K), 1 MPa (or 10 kW/m2) on the other, straight first-order elements. seconds: the run's wall time (replay, meshing, solve); peak_mb: the solve process's peak resident memory (the record's max_rss_mb); count: the tetrahedra expected before meshing, where known. The structures of FTC-07 and STC-07 were measured again (107.1 and 151.7 s; 544.7 and 621.8 before) once a first-order system whose iteration stalls was factored. Source of TIME_SLOPES' steady_heat and structural.",
  "measured": {
   "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, 15 GB; one run at a time, the product's own threads, PyAMG 5.4.1"
  },
- "not_foreseen": [
-  "nist_ftc_07_asme1_rd.stp",
-  "nist_stc_07_asme1_ap242-e3.stp"
- ],
  "runs": [
   {"file": "827-9999-905.stp", "solve": "steady_heat", "tetrahedra": 2649, "seconds": 1.9, "peak_mb": 109.8},
   {"file": "827-9999-905.stp", "solve": "structural", "tetrahedra": 2649, "seconds": 1.5, "peak_mb": 141.3},
@@ -65,8 +61,8 @@
   {"file": "nist_ftc_08_asme1_rc.stp", "solve": "steady_heat", "tetrahedra": 223737, "count": 250242, "seconds": 41.1, "peak_mb": 345.0},
   {"file": "nist_ftc_08_asme1_rc.stp", "solve": "structural", "tetrahedra": 223737, "count": 250242, "seconds": 39.2, "peak_mb": 984.6},
   {"file": "nist_ftc_07_asme1_rd.stp", "solve": "steady_heat", "tetrahedra": 375562, "count": 435353, "seconds": 87.4, "peak_mb": 485.9},
-  {"file": "nist_ftc_07_asme1_rd.stp", "solve": "structural", "tetrahedra": 375562, "count": 435353, "seconds": 544.7, "peak_mb": 1776.5},
+  {"file": "nist_ftc_07_asme1_rd.stp", "solve": "structural", "tetrahedra": 375562, "count": 435353, "seconds": 107.1, "peak_mb": 1522.7},
   {"file": "nist_stc_07_asme1_ap242-e3.stp", "solve": "steady_heat", "tetrahedra": 402249, "count": 469628, "seconds": 121.7, "peak_mb": 513.0},
-  {"file": "nist_stc_07_asme1_ap242-e3.stp", "solve": "structural", "tetrahedra": 402249, "count": 469628, "seconds": 621.8, "peak_mb": 1889.4}
+  {"file": "nist_stc_07_asme1_ap242-e3.stp", "solve": "structural", "tetrahedra": 402249, "count": 469628, "seconds": 151.7, "peak_mb": 1923.3}
  ]
 }
