@@ -588,7 +588,8 @@ can be used again when it is done.*
 
 **Memory during the solve.** Every solve runs under the study memory limit: three quarters of the computer's memory, or what the server's
 setting `OPENPHYSICS_CAD_MEMORY_LIMIT_MB` says ([version 16 section 31](cad_document_v16.md#31-a-solves-memory-limit)). It also decides whether some systems are
-factored or iterated, so one model can take longer on a smaller computer, or not be solved there, but its answers do not differ. If a
+factored or iterated, so one model can take longer on a smaller computer, or not be solved there. Where it is solved, the answers
+differed only by rounding on the five second-order parts measured. If a
 solve reaches it, the run stops, nothing is saved, and Studio says so with the limit and the solve's
 peak memory, and suggests a larger mesh size; in a sweep only that point is refused. The cap is best
 effort: it is checked every 20 ms, so a fast-growing solve can pass the limit by up to about a fifth of
@@ -1167,7 +1168,7 @@ is refused at second order as before, with **Solve at first order**, which a sec
 (`CAD_RESULT_LIMIT`, too many unknowns or too much memory) also offers under the run. Changing the study's kind before
 anything is chosen starts it anew: thermo-structural drops the order, structural writes second order again. Two computers can
 choose differently for a new study (the time depends on whether PyAMG is installed, and the memory limit on the computer's memory); the document then
-says which, and gives the same answers on both.
+says which order, and at that order both solve the same system.
 
 **Time warning.** Nothing is refused for its estimated time. When the typical time is over the study
 time limit (900 s), Studio shows a warning under the estimate: it names that time, the limit and, for a
