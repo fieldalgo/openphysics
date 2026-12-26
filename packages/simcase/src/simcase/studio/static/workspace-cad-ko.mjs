@@ -949,10 +949,11 @@ const MESHER_STAGES = {
 };
 const MESHER_DEFECTS = new Set(['plc', 'regions', 'internal']);
 // the advice of a mesh that can be helped by another size or tolerance
-/** Version 12 section 8, as of batch 17: the memory limit of one solve follows the computer's memory (three quarters of it,
- * or of its container's limit) unless the server's setting names one; said after a memory refusal's own advice. */
-const SOLVE_LIMIT = [' The limit follows this computer\'s memory; the Studio server\'s setting OPENPHYSICS_CAD_MEMORY_LIMIT_MB changes it.',
-  ' 한도는 이 컴퓨터의 메모리를 따르며, Studio 서버의 설정 OPENPHYSICS_CAD_MEMORY_LIMIT_MB로 바꿀 수 있습니다.'];
+/** Version 16 section 31: by default the memory limit of one solve follows the computer's memory (three quarters of it, or
+ * of its container's limit), unless the server's setting names one; said after a memory refusal's own advice, which it
+ * does not replace (a larger limit is not promised to help). */
+const SOLVE_LIMIT = [' By default the limit follows this computer\'s memory; the Studio server\'s setting OPENPHYSICS_CAD_MEMORY_LIMIT_MB changes it.',
+  ' 한도는 기본으로 이 컴퓨터의 메모리를 따르며, Studio 서버의 설정 OPENPHYSICS_CAD_MEMORY_LIMIT_MB로 바꿀 수 있습니다.'];
 const RETRY = ['Try a different curve tolerance or mesh size; the model is unchanged.', '곡선 허용오차나 메시 크기를 바꿔 보세요. 모델은 바뀌지 않았습니다.'];
 /**
  * Version 16 section 21.5: where the mesher's refusal (CAD_MESH_QUALITY `sliver`, CAD_MESH_TIMEOUT) carries
