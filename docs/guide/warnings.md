@@ -17,7 +17,7 @@ warnings raised by the run:
 warning W-P1-LOCKING at mesh.subdivision_count
   the stress jumps between neighbouring linear triangles are large: they are too stiff for this load. Deflections come out
   about 18 % too small, [...] Use second-order triangles in Python (galerkin, element_order=2), or a smaller element size,
-  at least 8 cells through a wall that bends
+  at least 10 cells through a wall that bends
 ```
 
 - The code starts with `W`. Codes that start with `I` are notes, and codes that start with `E` stop the run.
@@ -37,13 +37,13 @@ below which they stay silent. The table shows this in five runs of shipped docum
 
 | Warning | What was run | With the warning | After the change |
 |---|---|---|---|
-| `W-P1-LOCKING` | `elastic_plate.json`, held at the left side, `traction` on the right `["0 MPa", "1 MPa"]` | 20 × 4 cells: 42.7 µm deflection | 40 × 8: 49.2 µm, no warning. 160 × 32: 51.8 µm |
+| `W-P1-LOCKING` | `elastic_plate.json`, held at the left side, `traction` on the right `["0 MPa", "1 MPa"]` | 20 × 4 cells: 42.7 µm deflection | 60 × 12: 50.7 µm, no warning. 160 × 32: 51.8 µm |
 | `W-TIME-STEP` | `transient_thermal_boundary.json` with one step of 80 s | cooled side at 373.1 K | the shipped steps of 5 s: 370.5 K |
 | `W-SKIN-DEPTH` | `eddy_current_busbar_pair.json` at 100 kHz | 0.5 mm elements: 9.42 mW/m loss | `element_size` 0.1 mm on both bars: 8.71 mW/m; 0.05 mm: 8.66 mW/m |
 | `W-PEAK-UNBOUNDED` | `elastic_plate.json`, held at the left side, with `"mesh_check": true` in `results` | largest stress 1.083 MPa | twice the cells: 1.181 MPa, and it keeps growing |
 | `W-CONTACT-LARGE-SLIDING` | `sliding_cylinder_on_block.json`, slid by 2 mm, with `"sliding": "small"` | contact at −0.05 mm, largest pressure 5.49 MPa | the shipped `"large"`: contact at 1.95 mm, 5.50 MPa |
 
-In the first row the warning is gone at 40 × 8, and the deflection is still 5 % below that of 160 × 32. So compare two
+In the first row the warning is gone at 60 × 12, and the deflection is still 2 % below that of 160 × 32. So compare two
 meshes even without a warning. For
 `W-PEAK-UNBOUNDED` no mesh helps: read the stress at a stated distance from the corner instead. The last row shows why to read
 a warning even when the number looks right: the pressures agree, and the contact is 2 mm away from its place.
@@ -128,7 +128,7 @@ sentence of your run is more exact. The last goes to the section that explains t
 
 | Code | What it means | What to do | More |
 |---|---|---|---|
-| `W-P1-LOCKING` | Linear triangles or tetrahedra lock, in large isochoric plastic flow, in bending or in a nearly incompressible material; the result can be far too stiff. | Use `element_order` 2 where the type takes it, or smaller elements: at least 8 through a wall that bends | [plastic_locking › In documents](../packages/galerkin/plastic_locking.md#in-documents) |
+| `W-P1-LOCKING` | Linear triangles or tetrahedra lock, in large isochoric plastic flow, in bending or in a nearly incompressible material; the result can be far too stiff. | Use `element_order` 2 where the type takes it, or smaller elements: at least 10 through a wall that bends | [plastic_locking › In documents](../packages/galerkin/plastic_locking.md#in-documents) |
 | `W-P2-THIN-PLATE` | Ten-node tetrahedra too long for a thin plate; the result can be far too stiff. | Use the `element_size` in the message, or model the part as a plate or shell | [mechanics_elasticity3d › Warning of too few elements in bending](../packages/simcase/mechanics_elasticity3d.md#warning-of-too-few-elements-in-bending) |
 | `W-CELL-MEAN-STRESS` | Few hexahedra across a body that bends; the stress saved as cell means leaves out part of the bending stress. | Use more cells through the thickness before you read the largest stress | [mechanics_elasticity3d › Hexahedra](../packages/simcase/mechanics_elasticity3d.md#hexahedra) |
 | `W-MESH-CHANGE` | The result changed much between two meshes: the mesh is not shown to be right. | Run the next mesh that the message names, and compare again | [mechanics_shell › Is the mesh fine enough?](../packages/simcase/mechanics_shell.md#is-the-mesh-fine-enough) |
@@ -389,6 +389,8 @@ sentence of your run is more exact. The last goes to the section that explains t
 | `W-LOW-MACH-RANGE` | The temperatures of a gas differ by more than the range the low-Mach solver was compared with published solutions for ((T_hot - T_cold) / (T_hot + T_cold) above 0.6). | Compare with a measurement or a published case in your range before you rely on the result | [low_mach_buoyant_flow › Diagnostics and errors](../packages/simcase/low_mach_buoyant_flow.md#diagnostics-and-errors) |
 | `W-PHASE-INEXACT` | A time step took a Newton direction from an iterative linear solve that was not accepted; the step still met its convergence and balance tests. | The step met its tests, so the result stands. If later steps fail, use smaller time steps | [thermal_phase_change3d › Results](../packages/simcase/thermal_phase_change3d.md#results) |
 | `W-PHASE-BOUNDS` | A solved temperature left the range of the start, prescribed and ambient temperatures on a side where no source or flux adds or removes heat; the message names the causes that apply. | Compare the size of the excess with your temperature range. If it matters, use the causes in the message: smaller elements at a convection side first | [thermal_phase_change3d › Results](../packages/simcase/thermal_phase_change3d.md#results) |
+| `W-LOW-MACH-HEAT-BALANCE` | The low-Mach solver's heat crossing the boundary misses more than 1e-3 of the largest heat term: the mesh does not resolve the flow (the Taylor-Hood divergence defect), and the heat rates and the thermodynamic pressure carry errors of that size or more. | Use smaller elements, first at the heated and cooled walls, and compare the heat rate and the pressure | [low_mach_buoyant_flow › Diagnostics and errors](../packages/simcase/low_mach_buoyant_flow.md#diagnostics-and-errors) |
+| `W-LOW-MACH-GAS-DENSITY` | The ideal-gas density P / (R T) of a fluid part at its fill state (or its given pressure at the reference temperature) lies outside 0.01 to 100 kg/m^3: a pressure in kPa or bar, a wrong gas constant, or a liquid given as a gas. | Check the unit of the pressure and of the gas constant. For a liquid use a buoyant type with a constant density | [low_mach_buoyant_flow › Diagnostics and errors](../packages/simcase/low_mach_buoyant_flow.md#diagnostics-and-errors) |
 
 ### Species and electrochemistry
 
@@ -460,4 +462,4 @@ sentence of your run is more exact. The last goes to the section that explains t
 
 These codes are registered, but no document run gives them yet. Do not read their absence as a passed check.
 
-`W-TIME-SCALE`, `W-WIEDEMANN-FRANZ`, `W-SOUND-SPEED`, `W-DATUM-FAR`, `W-LIBRARY-RATIO`, `W-ANISOTROPY-MISSING`, `W-STRAIN-LARGE`, `W-TEMPERATURE-RANGE`, `W-EFFECTIVE-INDEX-RANGE`, `W-LOW-MACH-HEAT-BALANCE`, `W-LOW-MACH-GAS-DENSITY`.
+`W-TIME-SCALE`, `W-WIEDEMANN-FRANZ`, `W-SOUND-SPEED`, `W-DATUM-FAR`, `W-LIBRARY-RATIO`, `W-ANISOTROPY-MISSING`, `W-STRAIN-LARGE`, `W-TEMPERATURE-RANGE`, `W-EFFECTIVE-INDEX-RANGE`.
