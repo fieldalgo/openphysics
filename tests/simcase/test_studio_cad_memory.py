@@ -311,6 +311,34 @@ def test_a_first_order_structure_that_passes_the_estimate_and_outgrows_the_limit
     assert "memory" in view["refused"] and str(limit) in view["refused"], view["refused"]
 
 
+def test_a_run_without_a_setting_has_one_limit_in_the_server_and_its_solve(native, monkeypatch):
+    """cad_document_v16.md section 31, on a computer read as 4,000 MB: the estimate, the watchdog and the solve child's own
+    reading, which decides whether to factor, all have 3,000 MB, by the direct route and as a job."""
+    from simcase.studio import cad_limits, cad_runs, cad_study, cad_worker_memory
+    from test_studio_cad_study import LEFT, RIGHT, document, material
+    from test_studio_cad_sweep_job import Jobs, finish
+    doc = dict(document("plate", [dict(id="bc81", kind="fixed", faces=[LEFT]),
+                                  dict(id="bc82", kind="force", fx=0.0, fy=0.0, fz=-1e3, faces=[RIGHT])], dict(kind="structural"),
+                        materials=[material(young_modulus=2e11, poisson_ratio=0.3)]), version=14)
+    monkeypatch.delenv(cad_limits.LIMIT_VARIABLE, raising=False)
+    monkeypatch.setattr(cad_worker_memory, "memory_mb", lambda: 4000.0)
+    cad_limits.default_limit_mb.cache_clear()
+    started, real = [], cad_memory.popen
+
+    def popen(args, limit_mb, **kwargs):
+        started.append((limit_mb, kwargs["env"][cad_limits.LIMIT_VARIABLE]))
+        return real(args, limit_mb, **kwargs)
+    monkeypatch.setattr(cad_memory, "popen", popen)
+    try:
+        assert cad_study.estimate(doc, "study99", 4.0)["limits"]["memory_mb"] == 3000
+        assert cad_study.run(doc, "study99", 4.0, jobs=Jobs())["ok"]
+        runs = cad_runs.CadRuns(Jobs())
+        assert finish(runs, runs.start(doc, "study99", 4.0), timeout=600)["status"] == "done"
+    finally:
+        cad_limits.default_limit_mb.cache_clear()
+    assert started == [(3000, "3000")] * 2
+
+
 def test_a_memory_error_is_the_backstops_refusal_and_the_generic_failure_without_one():
     """A MemoryError in a solve child is refused as the backstop's (Linux, Windows); macOS has no backstop, so
     the watchdog did not fire and the MemoryError stays the generic failure (None here)."""

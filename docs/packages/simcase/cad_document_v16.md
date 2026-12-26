@@ -11,7 +11,8 @@ opens as an assembly document, and its file can be replaced (sections 4.2 and 4.
 around an assembly (section 6.1, planned) and the import preview (section 10, planned, Q11). Second-order elements (section 15) are built;
 curved second-order elements (section 17) are built, with the key opt-in, and a
 study's bodies (section 18) is built. Self-weight and a uniform acceleration (section 19) are built. Adding files to an assembly (section 27) and second-order elements in a steady heat run (section 28) are drafts. A new structural study
-starts at second order where that fits (section 29, built). The CAD worker has a memory limit (section 30, built). This page is the contract for stage 8 of Studio CAD, its
+starts at second order where that fits (section 29, built). The CAD worker has a memory limit (section 30, built), and a solve's follows the computer's
+memory (section 31, built). This page is the contract for stage 8 of Studio CAD, its
 first round: what a STEP file brings into a model (stage 8b), the operations that prepare an imported or
 built shape for analysis (stage 8c), and the regions an analysis needs beside the parts (stage 8d).
 The parts of section 13 implement it, and
@@ -3544,7 +3545,8 @@ therefore starts at second order where that fits. This is a maintainer decision 
 
    On the 14 shapes the time decides nothing that the unknowns do not where PyAMG is installed: it passes 900 s from 196,800 counted
    tetrahedra, the unknowns their limit from about 202,000. Without PyAMG it passes from 151,900, so NIST FTC-10 starts at order 1 there.
-   Two computers can therefore choose differently for a new study; the document then says which, and solves alike on both.
+   Two computers can therefore choose differently for a new study, as they can where the memory limit differs (section 31); the
+   document then says which order, and gives the same answers on both.
 3. **It chooses once.** After that, or as soon as the user picks an order, takes the edit back, reloads the page, or opens the document again or restores it from browser recovery, the order
    is the user's. A later change of
    the mesh size, a face size or the model never changes it silently: order 2 over a limit is refused as today, and **Solve at first order** is offered.
@@ -3596,7 +3598,7 @@ It never names the part as the fault, and the model is unchanged. The time limit
 
 **What it does not cover.**
 
-- The mesher, and the solves, which have a limit of their own (version 12 section 8).
+- The mesher, and the solves, which have a limit of their own (section 31).
 - The server's own memory. It reads a reply whole: the reply of 24 instances of NIST CTC-02 is 376 MiB, and reading it took
   about 3 GB.
 - Two workers at once: each has the whole limit, so together they can use all of the computer's memory.
@@ -3610,3 +3612,51 @@ the replay for meshing. A rebuild of 24 instances of CTC-02 took 3,102 MiB, of 6
 time first on that computer). A 25 KB file that places one solid very many times took 2,864 MiB to list, the most, since a listing holds
 at most 10,000 solids. So nothing measured that answers within its time limit is refused on a computer of 8 GB; on one of
 4 GB the last two kinds can be.
+
+## 31. A solve's memory limit
+
+**Status: built** (the user's decision of 2026-12-26). It replaces the fixed default of 8,192 MB of version 12 section 8. No key
+changes: `limits.memory_mb`, `limit`, `limit_mb` and `memory_factor_mb` give the number in force.
+
+**The limit** of one solve is, in this order:
+
+1. `OPENPHYSICS_CAD_MEMORY_LIMIT_MB`, as before a positive whole number of MB; any other value is an error that names it.
+2. Three quarters of the computer's physical memory, in whole MB rounded down, or of the container's limit where that is
+   smaller (the reading of section 30): 6,144 MB on a computer of 8 GB, 12,288 MB on one of 16 GB, 49,152 MB on one of 64 GB.
+3. 8,192 MB where the memory cannot be read.
+
+A server reads the memory once and keeps that limit until it ends. It gives its number to each solve it starts, so the
+estimate, the refusals before and after meshing, the watchdog and the solve's own choice of a method use one limit.
+
+**What it decides.** Not only what is refused:
+
+- **Refusals**: `CAD_MESH_LIMIT` `memory` before meshing, `CAD_RESULT_LIMIT` `memory` on the mesh, and the same while solving, when the
+  watchdog stops the solve (version 14 section 9).
+- **The method**: whether a second-order structure or heat may be factored (sections 15.4 and 28.3), a first-order structure is factored where
+  its iteration stalls, and a coupled loop is factored once (section 25).
+- **Figures of an estimate**: `memory_factor_mb` where the limit cuts it, and, for a coupled loop, whether its factorization is expected to fit,
+  which its time and its advice follow (section 21.2).
+- **The order a new structural study starts with** (section 29): where second order is refused for memory it starts at first order.
+
+**So one model can be solved by another method on another computer, or start at another order.** The answers do not differ: a plate, a bar, a
+plate with a hole and NIST CTC-01 and FTC-06, at second order with 166,593 to 761,271 unknowns, were solved by iteration and by factorization, and the displacements
+differ by at most 6 × 10⁻¹⁶ of the largest and the stresses by at most 3 × 10⁻¹². What differs is the time, 52 to 451 s against 21 to
+130 s, and whether it is solved: at 2,048 MB NIST FTC-09, a thin plate, is not factored, and its iteration is not accepted after 422 s; at 8,192 MB
+it is factored in 22 s, with 1,906 MB. To have one limit on several computers, set the variable.
+
+**Against the fixed 8,192 MB**, for 30 public STEP files at a twentieth of their diagonal, refused for memory before meshing:
+
+| Computer | First-order structures, of 30 | Coupled loops, of 30 | Second-order structures, of 19 |
+|---|---|---|---|
+| 4 GB | 2 | 12 | 10 |
+| 8 GB | 0 | 2 | 0 |
+| 16 GB and more | 0 | 0 | 0 |
+
+At 8,192 MB none of them is refused. Above about 10,300 MB no run within its element limit is refused for memory before meshing. From about 21,000 MB large second-order parts
+such as CTC-01 are factored.
+
+**What it does not cover.** The limit is one solve's, and a server solves one at a time. The server and the browser took 1.6 GB together
+while a part of 375,562 tetrahedra was solved. If a solve used all of its limit beside them and the system, a computer of 8 GB would
+be short of memory by about 2 GB, and would slow down; the fixed limit left it short by about 4 GB. A CAD worker at work at the same time has its own limit of
+half (section 30). Factorizations measured took 0.32 to 0.68 of the memory counted for them, so this is a rare case. Computers of 4, 8, 32 and 64 GB
+were not used: their limits were set on one of 16 GB.

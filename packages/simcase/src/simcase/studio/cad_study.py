@@ -1875,9 +1875,10 @@ def run(doc, study_id, h_mm=None, curve_tolerance_mm=None, *, jobs, reuse=True):
         def attempt(given, timeout):
             # the child's own time limit, which bounds its order 2 iteration (cad_structure_p2.take_time_left)
             given = dict(given, **{cad_structure_p2.TIME_LEFT_KEY: timeout})
-            proc = cad_memory.popen([sys.executable, "-m", __spec__.name], cad_limits.limit_mb(),
+            limit = cad_limits.limit_mb()
+            proc = cad_memory.popen([sys.executable, "-m", __spec__.name], limit,
                                     stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                    env={**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)})
+                                    env=cad_limits.child_environment(limit))
             try:
                 stdout, stderr = proc.communicate(json.dumps([meshed["volume"], given, plan.child()]).encode(),
                                                   timeout=timeout)
@@ -1886,7 +1887,7 @@ def run(doc, study_id, h_mm=None, curve_tolerance_mm=None, *, jobs, reuse=True):
                 proc.communicate()
                 raise
             if proc.returncode:
-                failure = cad_memory.child_failure(proc.returncode, stderr, cad_limits.limit_mb())
+                failure = cad_memory.child_failure(proc.returncode, stderr, limit)
                 # stopped for memory, else the reason the child's stderr gives (its last exception line)
                 return failure if failure is not None else cad_memory.worker_refusal(stderr)
             return json.loads(stdout)
