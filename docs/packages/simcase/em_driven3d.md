@@ -224,13 +224,12 @@ second cutoff 0.5 off with a thin slab.
 | lossless power, the sum of \|S\|² less 1 | ≤ 1e-9 | **not met**: at most 6.1e-2 at order 1 and 1.1e-2 at order 2, median 1.5e-2 and 3.6e-4 (up to 0.40 before) |
 | change of S with far ports (39 guides) | ≤ 1e-3 | 5.9e-5 |
 | change of S with the modes up to 8 π/a | ≤ 0.005 | **not met**: 1 of 175, 0.0079 on a mesh that is itself 1.0 off |
-| time and memory on four hollow guides | ≤ 10 %, ≤ 5 % | **not met**: 1 to 28 % more time; memory within 1 % |
+| time and memory on four hollow guides | ≤ 10 %, ≤ 5 % | **not met**: 1 to 28 % more time, memory within 1 %; more on [other meshes](#what-the-ports-cost) |
 
 The one guide above 0.03 has a narrow resonance, where 0.1 % of the frequency changes the exact S by 0.043; its error falls with
 the mesh, 0.111, 0.104 and 0.050. The power is short by the part of the field on the port that the mesh does not resolve into
 modes; it falls with the mesh and was more than the error of S in one of 106 lossless guides. Ports built of the modes alone keep the power to 1e-14 with
-the same error of S, but took 155 s for 92 s on an order-2 guide of 15,360 tetrahedra. The shipped examples keep S to 2.3e-5; they take
-14 to 44 % longer (the inductive window 6.1 s for 4.3).
+the same error of S, but took 155 s for 92 s on an order-2 guide of 15,360 tetrahedra. The shipped examples keep S to 2.3e-5.
 
 A run still measures the modes that are left out, up to 8 π/a, and warns with `W-PORT-NEAR` (at `physics.<name>.ports`;
 `--strict` ends with 3) when
@@ -240,9 +239,46 @@ sum over ports and modes of |gamma - beta| / (2 beta) |c|^2 / (a b / 2) > 0.03
 ```
 
 for some driven port, with c the mode's amplitude on the port, gamma its own constant and beta that of TE10. The largest value
-on 32 guides with a box 0.005 to 0.1 widths from a port was 0.016. Judged on 191 guides while the ports still absorbed every
+on 32 guides with a **dielectric** box 0.005 to 0.1 widths from a port was 0.016; metal goes higher (below). Judged on 191 guides while the ports still absorbed every
 mode with the TE10 constant, the warning missed 0 of 36 changes of S above 0.05 and was false in 0 of 119 below 0.01; 1 of 58
 warned guides still warned at the lengths to try, where none should have (**registered, not met**).
+
+### Metal right in front of a port
+
+**Keep metal edges at least 0.15 widths from a port.** The field at an edge holds modes above 5.5 π/a. The port still absorbs
+those with the constant of TE10: power is lost and S is wrong, and halving the elements hardly helps (S 0.20 off became 0.17 in
+an independent review). Post hoc, twelve of the guides that warned in a random
+search, with a metal block 0.01 to 0.02 widths from a port, at order 2:
+
+| | Range |
+|---|---|
+| S off, against the same block 25 mm from the port | 0.05 to 0.56 |
+| power lost without any lossy material | 7 to 37 % |
+| the size that `W-PORT-NEAR` gave | 0.03 to 0.19 |
+| power lost at the length that it advised | at most 0.03 % |
+
+- **The size in the warning can be too small**, here up to 3.4 times: it does not count the modes above 8 π/a.
+- **The length that it advises is longer than needed.** It is reckoned from the slowest higher mode, which the port now absorbs.
+  With 0.4 of the length no guide warned and at most 1 % of the power was lost.
+- Without a warning up to 10 % of the power was lost in other guides like these. In a lossless guide look at |S11|² + |S21|².
+
+### What the ports cost
+
+Each port solves once more for each of its modes: 22 modes at a height of half the width, 42 at 0.9 of it. Hollow guides with
+two ports, the best of three runs on four cores:
+
+| Height / width, order, tetrahedra | Time before → now | Peak memory before → now |
+|---|---|---|
+| 0.5, order 2, 2,304 | 0.77 → 1.28 s (+66 %) | 247 → 247 MB |
+| 0.5, order 2, 8,640 | 5.24 → 8.06 s (+54 %) | 841 → 914 MB (+9 %) |
+| 0.5, order 2, 16,896 | 15.7 → 21.5 s (+37 %) | 1,902 → 2,005 MB (+5 %) |
+| 0.9, order 2, 2,016 | 0.96 → 1.62 s (+69 %) | 238 → 296 MB (+24 %) |
+| 0.9, order 2, 9,504 | 7.60 → 13.1 s (+72 %) | 1,041 → 1,380 MB (+33 %) |
+| 0.5, order 1, 16,896 | 1.10 → 1.53 s (+39 %) | 221 → 259 MB (+17 %) |
+| 0.5, order 1, 69,120 | 7.63 → 9.61 s (+26 %) | 977 → 1,095 MB (+12 %) |
+
+An independent review measured up to 97 % more time (a height of 0.9 widths, 0.76 → 1.50 s). The shipped examples take 14 to 44 %
+longer.
 
 ## Results
 
