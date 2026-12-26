@@ -598,7 +598,8 @@ def unsolved_refusal(exc, unknowns, factor_check=None):
             slow = f"its factorization was stopped at the {limit:,} MB memory limit, and " + slow
         # the memory limit that would let it factor: only where the bound is a number (not after a memory stop or a
         # failed check) and the machine has that memory, so that raising the limit can help
-        machine = cad_limits.machine_mb()
+        from . import cad_worker_memory
+        machine = cad_worker_memory.memory_mb()
         more = (f" With a memory limit of at least {need:,} MB (the server's {cad_limits.LIMIT_VARIABLE}) it would be "
                 "factored instead."
                 if method in (None, "referee") and machine is not None and need <= machine else "")

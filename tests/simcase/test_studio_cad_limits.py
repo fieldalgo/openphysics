@@ -7,13 +7,15 @@ ratio, and the limit takes the server's setting.
 """
 import json
 import math
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
 import cad_worker
 
 
-from simcase.studio import cad_limits
+from simcase.studio import cad_limits, cad_worker_memory
 
 DATA = json.loads((Path(__file__).parent / "data" / "cad_memory_calibration.json").read_text())
 RUNS = DATA["runs"]
@@ -59,8 +61,8 @@ def test_a_run_of_several_solves_takes_the_largest():
     assert cad_limits.solve_kinds(None) == ["steady_heat"]
 
 
-def test_the_limit_takes_the_servers_setting(monkeypatch):
-    monkeypatch.delenv(cad_limits.LIMIT_VARIABLE, raising=False)
+def test_the_limit_takes_the_servers_setting(monkeypatch, computer):
+    computer(None)                                                  # its memory cannot be read
     assert cad_limits.limit_mb() == 8192
     monkeypatch.setenv(cad_limits.LIMIT_VARIABLE, "2048")
     assert cad_limits.limit_mb() == 2048
@@ -72,6 +74,59 @@ def test_the_limit_takes_the_servers_setting(monkeypatch):
         cad_limits.limit_mb()
     monkeypatch.setenv(cad_limits.LIMIT_VARIABLE, "4096.0")
     assert cad_limits.limit_mb() == 4096 and isinstance(cad_limits.limit_mb(), int)
+
+
+@pytest.fixture
+def computer(monkeypatch):
+    """``computer(mb, *container limits)``: a server without the setting on a computer of ``mb`` MB (None: not readable)."""
+    monkeypatch.delenv(cad_limits.LIMIT_VARIABLE, raising=False)
+
+    def of(mb, *containers):
+        monkeypatch.setattr(cad_worker_memory, "_physical_mb", lambda: mb)
+        monkeypatch.setattr(cad_worker_memory, "_cgroup_limits_mb", lambda: list(containers))
+        cad_limits.default_limit_mb.cache_clear()
+    yield of
+    cad_limits.default_limit_mb.cache_clear()
+
+
+@pytest.mark.parametrize("memory, limit", [(4096.0, 3072), (8192.0, 6144), (7821.3, 5865), (16384.0, 12288),
+                                           (65536.0, 49152), (1.0, 1)])
+def test_the_default_limit_is_three_quarters_of_the_computers_memory(computer, monkeypatch, memory, limit):
+    """cad_document_v16.md section 31."""
+    computer(memory)
+    assert cad_limits.limit_mb() == limit and isinstance(cad_limits.limit_mb(), int)
+    monkeypatch.setenv(cad_limits.LIMIT_VARIABLE, "2048")           # the server's setting comes first, larger or smaller
+    assert cad_limits.limit_mb() == 2048
+    monkeypatch.setenv(cad_limits.LIMIT_VARIABLE, "100000")
+    assert cad_limits.limit_mb() == 100_000
+
+
+def test_a_smaller_container_limit_counts_and_an_unreadable_memory_gives_8192(computer):
+    computer(65536.0, 16384.0, 8.8e12)
+    assert cad_limits.limit_mb() == 12288
+    computer(16384.0, 65536.0)
+    assert cad_limits.limit_mb() == 12288
+    computer(None)
+    assert cad_limits.limit_mb() == cad_limits.DEFAULT_LIMIT_MB == 8192
+
+
+def test_a_server_keeps_the_limit_it_read_first(computer, monkeypatch):
+    """So that one run is refused, watched and solved at one limit, though a container's was changed meanwhile."""
+    computer(16384.0)
+    assert cad_limits.limit_mb() == 12288
+    monkeypatch.setattr(cad_worker_memory, "_physical_mb", lambda: 4096.0)
+    assert cad_limits.limit_mb() == 12288
+
+
+def test_a_solve_child_reads_its_servers_limit(computer):
+    """The child process itself: its own reading of the computer never counts, nor the limit its watchdog is given
+    apart (the referee's is smaller)."""
+    computer(5000.0)
+    limit = cad_limits.limit_mb()
+    environment = cad_limits.child_environment(limit)
+    child = subprocess.run([sys.executable, "-c", "from simcase.studio import cad_limits; print(cad_limits.limit_mb())"],
+                           env=environment, capture_output=True, text=True, check=True)
+    assert limit == 3750 and child.stdout.strip() == "3750"
 
 
 def test_a_refusals_estimate_is_rounded_up_and_keeps_its_verdict(monkeypatch):
@@ -112,7 +167,7 @@ def test_a_first_order_structure_within_its_element_limit_is_not_refused_for_mem
     """cad_document_v16.md section 21.2: solved once, alone or after its heat, it is taken at 1.2 times the count, and at the
     default limit the memory refuses it from about 740,000 counted tetrahedra, above the element limit of 600,000. A coupled
     loop, several meshes (``once`` False), order 2 and the kinds beside a structure keep the count's own factor."""
-    monkeypatch.delenv(cad_limits.LIMIT_VARIABLE, raising=False)
+    monkeypatch.setenv(cad_limits.LIMIT_VARIABLE, "8192")
     refused = lambda n, kinds, once: cad_limits.before_meshing_refusal(n, kinds, 10, once)
     for kinds in (["structural"], ["steady_heat", "structural"], ["transient_heat", "structural"]):
         assert refused(600000, kinds, True) is None and refused(740000, kinds, True) is None
@@ -159,5 +214,5 @@ def test_the_element_refusal_carries_its_numbers(native, monkeypatch):
 
 def test_a_run_within_the_limit_is_not_refused(native, monkeypatch):
     from simcase.studio import cad_study
-    monkeypatch.delenv(cad_limits.LIMIT_VARIABLE, raising=False)
+    monkeypatch.setenv(cad_limits.LIMIT_VARIABLE, "8192")
     assert cad_study.run(plate_run("electric"), "study99", 2.0, None, jobs=Jobs())["ok"]

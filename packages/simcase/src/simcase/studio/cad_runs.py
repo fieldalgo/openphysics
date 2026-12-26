@@ -307,9 +307,10 @@ class CadRuns:
             # the solve child runs under the study memory limit (cad_memory); its stderr goes to a file
             # (read only when it ends without answering), so that it cannot block on a full pipe
             errors = tempfile.TemporaryFile()
-            run.process = cad_memory.popen([sys.executable, "-m", __spec__.name], cad_limits.limit_mb(),
+            limit = cad_limits.limit_mb()
+            run.process = cad_memory.popen([sys.executable, "-m", __spec__.name], limit,
                                            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=errors,
-                                           env={**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)})
+                                           env=cad_limits.child_environment(limit))
         proc = run.process
         feeder = threading.Thread(target=self._feed, args=(proc, payload), daemon=True)
         feeder.start()
@@ -336,7 +337,7 @@ class CadRuns:
                 return None, cad_mesh.run_timeout()
             errors.seek(0)
             stderr = errors.read()
-            failure = cad_memory.child_failure(proc.returncode, stderr, cad_limits.limit_mb())
+            failure = cad_memory.child_failure(proc.returncode, stderr, limit)
             if failure is not None:
                 return failure, None
             return None, cad_memory.worker_refusal(stderr)

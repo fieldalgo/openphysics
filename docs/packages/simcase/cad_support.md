@@ -249,7 +249,7 @@ section 9.5).
 
 | Limit | Value | Refusal |
 |---|---|---|
-| Memory limit of one solve | 8,192 MB, or `OPENPHYSICS_CAD_MEMORY_LIMIT_MB` | before meshing `CAD_MESH_LIMIT` `memory`; on the mesh `CAD_RESULT_LIMIT` `memory`, `params` `{values, limit}` in MB |
+| Memory limit of one solve | three quarters of the computer's memory (of the container's limit where that is smaller; 8,192 MB where it cannot be read), or `OPENPHYSICS_CAD_MEMORY_LIMIT_MB` ([version 16 section 31](cad_document_v16.md#31-a-solves-memory-limit)) | before meshing `CAD_MESH_LIMIT` `memory`; on the mesh `CAD_RESULT_LIMIT` `memory`, `params` `{values, limit}` in MB |
 | Resident memory of the solve child while it solves | the same limit, held by a watchdog (below) | `CAD_RESULT_LIMIT` `memory`, `params` `{reason, limit, mechanism, peak_mb}`, no record |
 | A transient solve's temperature history, (steps + 1) × N | 2 × 10⁷ values | `CAD_RESULT_LIMIT` `solve` |
 | A transient record's saved temperatures, saved × N | 5 × 10⁶ values | `CAD_RESULT_LIMIT` `record` |
@@ -278,8 +278,9 @@ heat), 2.493 (transient heat, plus 8 × 10⁻⁶ per node and step beyond 10), 3
 (structural); a Joule or thermo-structural run takes the largest of its solves. Before meshing, T is
 1.86 times the expected tetrahedra and N is 0.35 T; a first-order structure solved once on one mesh, and the time of any study
 solved so, take 1.2 times ([version 16 section 21.2](cad_document_v16.md#212-the-count-before-meshing)). Within the element limit
-only structures that are second-order, coupled or on several meshes can reach 8,192 MB; the latter two are refused before meshing
-above about 477,000 expected tetrahedra. The estimate route also
+only structures that are second-order, coupled or on several meshes can reach 8,192 MB; at that limit the latter two are refused before meshing
+above about 477,000 expected tetrahedra. On a computer of less than about 11 GB the limit is lower and refuses more, and a model can be solved by another
+method than on a larger computer, with the same answers. The estimate route also
 gives the expected time, 2.2 + Σ k T / 1000 s with k = 0.298, 0.370, 0.281 and 0.379, plus 0.001 T /
 1000 s per transient step beyond 10. It is an estimate only; nothing is refused for it. When the typical time is
 over the 900 s limit (a run's `time_s`, or any point of a sweep), the estimate adds `warning`
@@ -694,7 +695,7 @@ no recorded run with an estimate
 | Part definitions per assembly | 32 | S3 |
 | Bodies per assembly | 256 | S3 |
 | Tetrahedra per run | 600,000 | S2 |
-| Memory per run (MB) | 8,192 | S2 |
+| Memory per run when measured (MB) | 8,192 | S2 |
 | Time per study run (s) | 900 | S2 |
 
 ### Validity

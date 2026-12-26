@@ -188,7 +188,8 @@ settings: for `memory` the MB rounded up to a whole number, for `elements` the w
 tetrahedra. The limits are whole numbers, so comparing the value before or after rounding gives the
 same verdict.
 
-The memory limit is 8192 MB by default; a server may set another with the environment variable
+The memory limit is 8192 MB by default (since [version 16 section 31](cad_document_v16.md#31-a-solves-memory-limit), three quarters of the computer's memory,
+and 8192 MB only where that cannot be read; the figures below are for 8192 MB); a server may set another with the environment variable
 `OPENPHYSICS_CAD_MEMORY_LIMIT_MB` (the default and its measurement stay as section 15 states them). The
 variable takes a positive whole number of MB (`4096` or `4096.0`); any other value (such as `115.5`, `0`
 or a negative number) raises a `ValueError` when the server reads it, because the rounding rule above
@@ -637,7 +638,7 @@ Added by the parts as they land, in the order schema, worker, solve, Studio.
   the direct factorization of the two cantilevers, whose supports reach farther than 3.5); a compact model
   on the direct path was not measured. Limits of the measurement: the direct path was seen on the two
   cantilevers only, on one processor and on Linux. Before meshing T is 1.86 times the expected count (1.2 for a
-  first-order structure solved once on one mesh, version 16 section 21.2) and N is 0.35 T; after meshing the real T and N are used. The default limit is 8192 MB.
+  first-order structure solved once on one mesh, version 16 section 21.2) and N is 0.35 T; after meshing the real T and N are used. The default limit is 8192 MB (since version 16 section 31, three quarters of the computer's memory).
 - **Time model.** The estimate route's `time_s` is the expected wall time of a run in s, with T
   the tetrahedra: `2.2 + Σ k × T / 1000` over the run's solves, k 0.169 for steady heat (0.298 since
   version 16, section 15.6), 0.370 for transient heat (10 steps), 0.281 for electric and 0.282 for structural (0.379), plus `0.001 × T / 1000` for each

@@ -586,7 +586,9 @@ can be used again when it is done.*
 
 **STEP files in session files.** A model whose document or runs hold STEP files is saved as a model3d session of version 3. It holds each file's text once, in a top-level `texts` table keyed by the text's SHA-256, in the order the texts first appear (the document, then the runs). The document and each run keep their file entries without `text`. Reading puts every text back, so each document and record is restored exactly. The table must hold only texts whose SHA-256 is their key, every one of them used, and only in a CAD session; otherwise the file is refused, for example *The model3d session holds a file text that no document uses (SHA-256 …).* Browser recovery and the 16 MiB size question of File › Save count each text once. A session without STEP files is written as before, byte for byte. Studio builds before version 7 refuse version 3 as newer than they read.
 
-**Memory during the solve.** Every solve runs under the study memory limit (8192 MB by default). If a
+**Memory during the solve.** Every solve runs under the study memory limit: three quarters of the computer's memory, or what the server's
+setting `OPENPHYSICS_CAD_MEMORY_LIMIT_MB` says ([version 16 section 31](cad_document_v16.md#31-a-solves-memory-limit)). It also decides whether some systems are
+factored or iterated, so one model can take longer on a smaller computer, or not be solved there, but its answers do not differ. If a
 solve reaches it, the run stops, nothing is saved, and Studio says so with the limit and the solve's
 peak memory, and suggests a larger mesh size; in a sweep only that point is refused. The cap is best
 effort: it is checked every 20 ms, so a fast-growing solve can pass the limit by up to about a fifth of
@@ -1164,8 +1166,8 @@ chooses nothing and the run starts at second order. After the choice the order i
 is refused at second order as before, with **Solve at first order**, which a second-order run refused on its mesh
 (`CAD_RESULT_LIMIT`, too many unknowns or too much memory) also offers under the run. Changing the study's kind before
 anything is chosen starts it anew: thermo-structural drops the order, structural writes second order again. Two computers can
-choose differently for a new study (the time depends on whether PyAMG is installed); the document then says which, and solves
-alike on both.
+choose differently for a new study (the time depends on whether PyAMG is installed, and the memory limit on the computer's memory); the document then
+says which, and gives the same answers on both.
 
 **Time warning.** Nothing is refused for its estimated time. When the typical time is over the study
 time limit (900 s), Studio shows a warning under the estimate: it names that time, the limit and, for a
