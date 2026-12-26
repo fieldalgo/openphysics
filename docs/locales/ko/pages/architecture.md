@@ -138,6 +138,30 @@ JAX·PyTorch 값은 거부합니다. 이 조립 함수, Dirichlet 풀이, 물리
 조립하고 JAX·PyTorch 값을 거부합니다(`pml`은 계수만 계산하고 조립하지 않습니다). coupling 층은 한 메시 위에서 한 방향으로만 필드를 넘깁니다. 고정점 드라이버는 세 번째 연성
 쌍이 생길 때, 격자↔메시 투영은 둘째 엔진이 붙을 때 다룹니다([한계](packages/galerkin/coupling.md#한계)).
 
+### 실행 선
+
+연성 물리는 한 층, `galerkin.coupling`을 거쳐 풀도록 할 계획입니다. 지금은 연성 반복이 세 곳에서
+돕니다. [다중물리 문서](packages/simcase/multiphysics_document.md#풀이-순서와-반복)의 반복, Studio CAD 연구의
+반복([CAD 문서 14판](packages/simcase/cad_document_v14.md)), 그리고
+[온도 의존 Joule 가열](packages/galerkin/temperature_joule_heating.md) 같은 galerkin의 쌍별 workflow입니다.
+이것들을 공유 층으로 옮기고 있으며, 3D의 전기 전도·열·구조 한 줄부터 시작합니다. 다중물리 문서와 CAD
+연구가 둘 다 그 한 줄을 공유 층으로 풀 때까지,
+[`tests/simcase/test_execution_line.py`](../../../../tests/simcase/test_execution_line.py)가 다음을 지금
+수로 붙잡아 둡니다.
+
+- 내장 종류와 문서 유형, 그리고 한 유형이 두 물리를 함께 푸는 유형
+- Studio의 HTML 페이지와 문서가 열리는 페이지
+- 실행 기록 형식의 이름
+- CAD 문서의 연구 종류, 연구의 `coupling` 키, 문서 판
+- `galerkin.coupling` 밖에서 반복값을 스스로 완화하는 함수
+
+이 목록은 줄어들기만 합니다. 항목을 꼭 더해야 하는 변경은 목록을 고치면서 이유를 적습니다. 새 물리
+쌍은 새 유형이 아니라 두 문서 유형 사이의 결합으로 만듭니다.
+
+마지막 항목은 «자기만의 연성 반복»을 대신 세는 지표입니다. `relaxation`이나 `relaxation_factor`라는 값을
+곱하는 함수, 또는 반복 안에서 `x = x + w (y - x)`로 갱신하는 함수를 찾습니다. 완화 없이 번갈아 푸는
+반복, 다른 이름의 계수, 한 Newton 계로 여러 장을 함께 푸는 풀이, JavaScript는 찾지 못합니다.
+
 ## 새 물리 추가하기
 
 1. **galerkin의 정식화.** 모듈 하나를 더합니다. 요소 행렬은 `core.kernels`로 만들거나, 같은 모양의
