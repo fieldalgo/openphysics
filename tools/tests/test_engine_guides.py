@@ -189,6 +189,8 @@ def test_via_cell(tmp_path):
     for diameter, (across, along) in {0.3: (0.348, 27.32), 0.6: (0.540, 109.54)}.items():
         assert values["found"][diameter] == pytest.approx((across, along), rel=5e-3)
     assert values["warnings"] == []
+
+
 def test_busbar_losses(tmp_path):
     values = quick("busbar_losses", tmp_path, "simcase")
     assert values["ratio"][0] == pytest.approx(1.0, abs=1e-3)                     # 50 Hz: a direct current's loss
