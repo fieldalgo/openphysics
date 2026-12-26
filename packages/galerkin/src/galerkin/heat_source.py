@@ -8,6 +8,7 @@ of its public modules).
 from dataclasses import dataclass
 
 from .coupling import Field
+from .mesh import Mesh
 
 MESH_MISMATCH = "element heat source mesh geometry, ordering or regions do not match"
 
@@ -27,6 +28,8 @@ class ElementHeatSource:
     field: Field
 
     def __init__(self, mesh, values):
+        if not isinstance(mesh, Mesh):                    # a triangle mesh: a Field also takes tetrahedra
+            raise ValueError("mesh must be a galerkin.mesh.Mesh")
         object.__setattr__(self, "field", Field(mesh, values, location="element", unit="W/m^3",
                                                 name="element heat source"))
 

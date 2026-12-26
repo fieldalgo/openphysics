@@ -20,19 +20,25 @@ same = transfer(temperature, mesh)     # identity on the same mesh
 
 ## Mesh contract
 
-A kernel works on a `galerkin.mesh.Mesh`: 2D, linear (P1) triangles, SI
-coordinates in metres. Two meshes are the same for coupling when
-`MeshSignature` matches:
+A kernel works on a `galerkin.mesh.Mesh` (2D, linear (P1) triangles) or a
+`galerkin.mesh3d.Mesh3D` (linear tetrahedra), SI coordinates in metres. Two
+meshes are the same for coupling when `MeshSignature` matches:
 
 - node coordinates are exactly equal, without tolerance;
-- triangle connectivity is equal, in the same triangle order and the same
-  node order within each triangle;
-- by default, triangle region indices and region names are equal too.
+- element connectivity (triangles or tetrahedra) is equal, in the same element
+  order and the same node order within each element;
+- by default, element region indices and region names are equal too.
   `regions=False` compares geometry and connectivity only.
 
 Boundary tags are not part of the signature: each physics sets its own
 boundary conditions on the shared mesh. An exactly equal copy of a mesh
 matches. Any other mesh is a different mesh.
+
+A field keeps to its own kind of mesh: a triangle field given a tetrahedral
+mesh, or the reverse, raises `ValueError` naming the mesh it needs. Quadratic,
+curved and hexahedral 3D meshes (`QuadraticMesh3D`, `CurvedMesh3D`,
+`HexMesh3D`) are refused. On tetrahedra a signature holds its connectivity in
+`tets` and `triangles` is None; on triangles the reverse.
 
 ## Field contract
 
@@ -40,7 +46,7 @@ A `Field` is bound to the signature of the mesh it was built on.
 
 | Item | Contract |
 |---|---|
-| `location` | `"node"`: one value per mesh node, shape (N,). `"element"`: one value per triangle, constant on it, shape (M,). |
+| `location` | `"node"`: one value per mesh node, shape (N,). `"element"`: one value per triangle or tetrahedron, constant on it, shape (M,). |
 | `values` | Read-only float64 copy; finite real numbers. Booleans, complex, non-numeric, nonfinite and out-of-range values raise `ValueError`. |
 | `unit` | Nonempty SI unit string, for example `"K"` or `"W/m^3"`. It is recorded, never converted or inferred. |
 | Array library | NumPy only. JAX and PyTorch arrays raise `TypeError`: a field between physics would cut their derivative. |
@@ -143,8 +149,9 @@ keeps its own loop.
 
 ## Limits
 
-- 2D P1 triangle meshes only; 3D meshes (`Mesh3D`) and edge (Nédélec) fields
-  are not fields of this layer.
+- P1 meshes only, of triangles (`Mesh`) or tetrahedra (`Mesh3D`), and scalar
+  values only. Second-order, curved and hexahedral 3D meshes, vectors and edge
+  (Nédélec) fields are not fields of this layer.
 - `Field` and `transfer` work on the same mesh only; between tetrahedral
   meshes use `transfer3d` above. There is no grid-to-mesh transfer.
 - NumPy only; derivatives do not cross a field.
