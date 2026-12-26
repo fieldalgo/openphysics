@@ -343,6 +343,7 @@ cases to be judged.
 | `speaks_for_displacement` | at most 5 % | it speaks for the *displacement* on the document's grid, and for nothing else |
 | `not_shown` | above 5 %, up to 15 % | the grid is *not shown to be right*, with `W-MESH-CHANGE`. With the half grid the change is mostly the coarser grid's error, so the document's grid may still be good enough |
 | `too_coarse` | above 15 % | the same warning; the grids are too coarse to judge: refine and check again |
+| `not_compared` | the solve on the second grid failed, for example for want of memory | the document keeps its result, and the same warning says why nothing was compared |
 | `rounding` | the largest displacement is below 1e-10 of what the loads would give | no displacement to compare, for example a flat laminate clamped in its plane and heated evenly; no warning |
 
 - A warning names the next grid to try, with its estimated time and memory.

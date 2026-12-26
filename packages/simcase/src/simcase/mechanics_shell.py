@@ -27,7 +27,7 @@ import time
 
 import numpy as np
 
-from . import _layer_shear_check, _plate_mesh_check, _shell_mesh_check, mechanics_laminate, mechanics_mesh_check, views
+from . import _layer_shear_check, _plate_mesh_check, _shell_mesh_check, mechanics_laminate, mechanics_mesh_check, rectangle_mesh_check, views
 from .diagnostics import Diagnostic, DocumentError, report_late
 from .registry import PhysicsKind, register
 
@@ -848,15 +848,15 @@ def _mesh_check(doc, mesh, solved, kw):
         return None
     name, p, path, kind = _entry(doc)
     section = "shell" if kind == SHELL else "laminated_plate" if "layers" in kw else "isotropic_plate"
-    try:
-        check = mechanics_mesh_check.run(doc, mesh, solved, kw, _second_grid(doc), solve=_solve,
-                                         displacement=vertex_displacement, kind=section, triangle_limit=MAX_TRIANGLES,
-                                         linear_only="failure" in p)
-    except ValueError as exc:
-        if isinstance(exc, DocumentError):
-            raise
-        raise DocumentError(f"results.mesh_check: the second solve failed: {exc}", path="results.mesh_check",
-                            code="E-CONTRACT") from exc
+    grid = _second_grid(doc)
+
+    def again(other):
+        return rectangle_mesh_check._second(_solve, other)[0]
+    check = rectangle_mesh_check.or_not_compared(doc, lambda: mechanics_mesh_check.run(
+        doc, mesh, solved, kw, grid, solve=again, displacement=vertex_displacement, kind=section, triangle_limit=MAX_TRIANGLES,
+        linear_only="failure" in p), "mesh.subdivision_count")
+    if isinstance(check, rectangle_mesh_check.NotCompared):
+        return check
     if check.large:
         from physmat.units import Diagnostic
         doc.diagnostics.append(Diagnostic(mechanics_mesh_check.CODE, "mesh.subdivision_count", check.statement()))
@@ -929,7 +929,7 @@ def run_shell(doc, verbose=True):
         printed += [f"warning {d.code} at {d.path}: {d.message}" for d in doc.diagnostics if d.code == "W-FORCE-BALANCE"]
     entry = result.mesh_check_entry()
     if entry is not None:
-        printed.append("mesh check: " + (entry["statement"] if entry["checked"] else entry["note"]))
+        printed.append("mesh check: " + (entry["statement"] if "statement" in entry else entry["note"]))
     from .thermal import log_lines_03
     result.log = log_lines_03(doc, printed)
     if verbose:

@@ -272,3 +272,27 @@ def test_the_blind_side_a_small_change_can_go_with_a_large_error():
     error = float(np.abs((ua * a.nodes).sum(1) / w - 1).max())
     print(f"change {change:.3g}, error {error:.3g}")
     assert error > 1.0 and change < 0.5 * error
+
+
+@pytest.mark.parametrize("failed, words", [
+    (MemoryError(), "not enough memory"), (RuntimeError("Factor is exactly singular"), "Factor is exactly singular"),
+    (ValueError("the solve is too ill-conditioned"), "the solve is too ill-conditioned"),
+    (DocumentError("physics.s: the solve failed", path="physics.s", code="E-CONTRACT"), "physics.s: the solve failed")],
+    ids=["memory", "singular", "value", "document"])
+def test_a_second_solve_that_fails_keeps_the_result(monkeypatch, failed, words):
+    """The document's own solve is done by then."""
+    from simcase import mechanics_shell
+    plain, engine = solved(example("shell_scordelis_lo_roof", (4, 4), False)), mechanics_shell._solve
+
+    def solve(doc):
+        if doc.si["mesh"]["subdivision_count"][0] != 4:
+            raise failed
+        return engine(doc)
+    monkeypatch.setattr(mechanics_shell, "_solve", solve)
+    result = solved(example("shell_scordelis_lo_roof", (4, 4), True))
+    assert bits(result) == bits(plain)
+    entry = result.summary()["mesh_check"]
+    assert entry == {"checked": False, "verdict": "not_compared",
+                     "statement": f"the mesh was not checked: the second solve failed: {words}"}
+    assert [d.message for d in warnings(result)] == [entry["statement"]]
+    assert "mesh check: " + entry["statement"] in result.log

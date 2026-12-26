@@ -153,6 +153,21 @@ def von_mises(solved, thickness: float) -> np.ndarray:
 
 # ----------------------------------------------------------------------------- the second grid
 
+#: What a second solve can fail with; the document's own result, finished before it, is kept. SuperLU raises SystemError for some
+#: allocations that fail.
+FAILURES = (ValueError, MemoryError, RuntimeError, SystemError)
+#: The kinds of ``RuntimeError`` that a fault in the program raises, and no solve.
+FAULTS = (NotImplementedError, RecursionError)
+
+
+def failure(exc) -> str:
+    """Why a second solve failed, in one line: the first sentence of the statement of a check that was not made."""
+    text = " ".join(str(exc).split())
+    if isinstance(exc, (MemoryError, SystemError)):
+        return "not enough memory" + (f" ({text})" if text else "")
+    return text or type(exc).__name__
+
+
 @dataclass(frozen=True)
 class SecondGrid:
     cells: tuple            # (nx, ny)

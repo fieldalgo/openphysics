@@ -21,7 +21,7 @@ import rectangle_mesh_check_cases as cases
 from galerkin import Mesh
 from galerkin.elasticity import solve_elasticity
 from galerkin.thermal import solve_steady_heat
-from simcase import Document, DocumentError, run
+from simcase import Document, DocumentError, rectangle_mesh_check, run
 from simcase.corner_exponents import elastic_exponent, heat_exponent
 from simcase.listed_points import ListedPoint, listed_points, region_complex
 from simcase.mechanics_mesh_check import CHANGE_LIMIT
@@ -394,9 +394,9 @@ def test_g13_refusals():
     d = copy.deepcopy(HOLE)
     n = len(build_region_mesh_03(read(d))[0].triangles)
     d["mesh"]["element_count_limit"] = 4 * n - 1
-    with pytest.raises(DocumentError, match=f"the {n} triangles split in four, is above the limit of {4 * n - 1}") as err:
-        solved(d)
-    assert (err.value.path, err.value.code) == ("results.mesh_check", "E-MESH-COUNT")
+    entry = check(d)                             # post hoc: registered as a refusal, which came after the document's own solve and lost it until 2026-12-24
+    assert entry["verdict"] == "not_compared"
+    assert f"the {n} triangles split in four, is above the limit of {4 * n - 1} triangles" in entry["statement"]
     d["mesh"]["element_count_limit"] = 4 * n
     assert check(d)["second_triangles"] == 4 * n
     axis = copy.deepcopy(HEAT)
@@ -457,3 +457,19 @@ def test_materials_from_the_library_and_a_table():
     assert get("physmat:Si")["exponent"] == pytest.approx(
         heat_exponent([(math.pi / 2, 14.8), (1.5 * math.pi, 1.0)], None).value, abs=1e-9)
     assert get("physmat:copper_vs_temperature")["strength"] == "unknown"
+
+
+def test_a_second_solve_that_fails_keeps_the_result(monkeypatch):
+    d = copy.deepcopy(HOLE)
+    plain = solved({**d, "results": {}})
+
+    second = rectangle_mesh_check._second
+
+    def fails(*_a):
+        raise MemoryError()
+    monkeypatch.setattr(rectangle_mesh_check, "_second", lambda _solve, *args: second(fails, *args))
+    result = solved(d)
+    entry, (warning,) = result.summary()["mesh_check"], warned(result, "W-MESH-CHANGE")
+    assert entry == {"checked": False, "verdict": "not_compared", "statement": warning["message"]}
+    assert warning["message"] == "the mesh was not checked: the second solve failed: not enough memory"
+    assert all(np.array_equal(value, fields(result)[key]) for key, value in fields(plain).items())

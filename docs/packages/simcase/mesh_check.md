@@ -28,7 +28,7 @@ document types take it, as rectangles (`mesh.subdivision_count`) and as [region 
 - **The second mesh of a region document** is its own mesh with every triangle split in four. A new node on a circle or an arc goes
   onto it; every other boundary stays as meshed. Meshing again with half the size would not do: a small circle keeps its
   [least number of sides](thermal_regions2d.md#mesh-and-solve), so the triangles at its peak stay, and the peak looks settled when it is not. Above
-  `mesh.element_count_limit`, or a caller's own mesh limits, the document is refused at `results.mesh_check` (`E-MESH-COUNT`).
+  `mesh.element_count_limit`, or a caller's own mesh limits, the mesh is not checked: the document keeps its result and `W-MESH-CHANGE` says why.
 - **The results do not change.** They are those of the document's own mesh, to the bit.
 - **Temperature**: the largest change at the vertices both grids share, over the temperature range of the problem: from the lowest to
   the highest of the solution, the prescribed temperatures and the ambient temperatures that exchange heat. Kelvin values are never
@@ -126,16 +126,16 @@ edges, the borders of supports and loads, the edges and borders of material inte
 the plane field and that of the field along the line. A cylinder or a sphere has no edges of its own.
 
 **Size, memory and time.** The finer mesh has eight times the tetrahedra, so its size is counted and its memory estimated before a
-node of it is made. The check is refused at `results.mesh_check` (`E-MESH-COUNT`), with the size of mesh that would pass, when the
+node of it is made. The finer mesh is not solved, and the document keeps its own result, when the
 estimate is above 4,096 MB, or above 80 % of the memory the system has left (Linux; elsewhere the summary says that this was not
 checked), or when an elastic document would exceed 1,500,000 displacement unknowns. `mesh.element_count_limit` holds for the
-document's own mesh and **not** for the finer one. The log announces the second solve with its size and estimates.
+document's own mesh and **not** for the finer one. Then the `verdict` is `not_compared` and `W-MESH-CHANGE` says why, with the size of mesh that would pass. The same holds in 2D and 3D when the second solve is made and fails, whatever the reason: the document keeps its result and the warning says what failed. The log announces the second solve with its size and estimates.
 
 - The second solve iterates. If the iteration is not accepted, it is factorised only where that fits in the same limits, and
-  refused otherwise. Radiation, natural convection and a conductivity table are factorised at every step: up to about 100,000 nodes in
+  not compared otherwise. Radiation, natural convection and a conductivity table are factorised at every step: up to about 100,000 nodes in
   the finer mesh, 15,000 in yours.
 - An elastic body that reaches more than 3.5 thicknesses from its supports is factorised at once where that fits. Above 7
-  thicknesses it is refused where it does not fit, because the iteration does not solve it.
+  thicknesses it is not compared where it does not fit, because the iteration does not solve it.
 
 | Own mesh (a 10 mm cube) | Heat, without → with the check | Elasticity, without → with |
 |---|---|---|
@@ -159,7 +159,7 @@ next `cells` with the `seconds` they took here, or the `triangle_limit` they exc
 `element_size_at_peak`. `von_mises_stress_peak` and `heat_flux_peak` hold `value`, `position`, `second_value`, `second_position`,
 `rule` and `change`, with `settled` under `elsewhere` and `point` and `slope` at a listed point. `listed_points` gives each
 `position`, `place`, `strength` (`strong`, `weak` for 1 − L below 0.10, `unknown` where L is not certain) and `exponent` (L) or `logarithm`.
-A 3D document has `tetrahedra`, `second_tetrahedra`, `second_nodes` and `second_memory_estimate`, and `listed_lines` in place of the
+A document whose second mesh was not solved has only `checked` (false), `verdict` (`not_compared`) and `statement`. A 3D document has `tetrahedra`, `second_tetrahedra`, `second_nodes` and `second_memory_estimate`, and `listed_lines` in place of the
 points. A thermoelastic document lists the points of the heat flux first, then those of the stress. A displacement that is rounding has
 `largest_displacement` (m) in place of its changes.
 

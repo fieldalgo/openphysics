@@ -16,7 +16,7 @@ import numpy as np
 import pytest
 
 import rectangle_mesh_check_cases as cases
-from simcase import Document, DocumentError, run
+from simcase import Document, DocumentError, rectangle_mesh_check, run
 from simcase.mechanics_mesh_check import CHANGE_LIMIT, UNSURE_LIMIT, compare
 from simcase.rectangle_mesh_check import shared_nodes, temperature_range
 
@@ -286,3 +286,33 @@ def test_studio_refuses_the_key_on_heat_documents():
             reply = client.post(f"/api/thermal/{route}", json={"doc": KINDS["heat"], "client_revision": 0, "request_seq": 0}).json()
             assert not reply["ok"] and reply["error"]["path"] == "results.mesh_check"
             assert "does not show the mesh check of a heat document yet" in reply["error"]["message"]
+
+
+@pytest.mark.parametrize("make", [partial(heat, prescribed_temperature={"left": "300 K"}, heat_source_density="1 W/m^3"),
+                                  partial(elastic, **SHEAR), thermoelastic], ids=["heat", "elastic", "thermoelastic"])
+def test_a_second_solve_that_fails_keeps_the_result(monkeypatch, make):
+    plain = solved(make([4, 4], check=False))
+
+    second = rectangle_mesh_check._second
+
+    def fails(*_a):
+        raise MemoryError("8 GB")
+    monkeypatch.setattr(rectangle_mesh_check, "_second", lambda _solve, *args: second(fails, *args))
+    result = solved(make([4, 4]))
+    entry, (warning,) = result.summary()["mesh_check"], [d for d in result.doc.diagnostics if d.code == "W-MESH-CHANGE"]
+    assert entry == {"checked": False, "verdict": "not_compared", "statement": warning.message}
+    assert warning.path == "mesh.subdivision_count"
+    assert warning.message == "the mesh was not checked: the second solve failed: not enough memory (8 GB)"
+    assert all(np.array_equal(value, fields(result)[key]) for key, value in fields(plain).items())
+
+
+@pytest.mark.parametrize("fault", [NotImplementedError("later"), RecursionError(), KeyError("x")])
+def test_a_fault_in_the_program_is_no_failed_solve(monkeypatch, fault):
+    """Neither is an error of the comparison itself, which comes after both solves."""
+    def fails(*_a, **_k):
+        raise fault
+    with pytest.raises(type(fault)):
+        rectangle_mesh_check._second(fails)
+    monkeypatch.setattr(rectangle_mesh_check, "compare", lambda *a, **k: fails() if isinstance(fault, KeyError) else int("no number"))
+    with pytest.raises(KeyError if isinstance(fault, KeyError) else ValueError):
+        solved(elastic((4, 4), **SHEAR))
