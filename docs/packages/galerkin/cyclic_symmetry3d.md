@@ -45,7 +45,7 @@ whole = modes.wheel()                            # merged mesh of all sectors an
   two cut edges are divided alike matched in 150 of 150 random sectors, with the nodes numbered by their distance from the axis, so that the prisms are cut alike; documents do
   that. With Gmsh use `setPeriodic`, as [this example](../simcase/mechanics_cyclic3d.md#a-mesh-of-your-own-from-python) does.
 - Each side may be a tuple of tags. If other exterior faces also touch the next sector, whether or not the meshes match there, they stay open like a slit, and an
-  `OpenCutWarning` names them: usually a part of the cut was left out.
+  `OpenCutWarning` (`W-OPEN-CUT` in a document) names them: usually a part of the cut was left out.
 - A sector may reach the axis. Every node on the axis must then belong to both cut faces.
 - The mesh is a `Mesh3D` or a straight-sided `QuadraticMesh3D`. Linear tetrahedra lock in bending; the modes give a
   `LockingWarning` when they are much too stiff.
