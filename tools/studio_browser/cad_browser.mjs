@@ -823,7 +823,14 @@ try {
         {id: 'bc10', kind: 'fixed_temperature', kelvin: 320, faces: ['body6/extrude5/sketch4/side/b2'], unresolved: []}]};
     await page.setInputFiles('#session-file', {name: 'two-boxes.json', mimeType: 'application/json',
       buffer: Buffer.from(JSON.stringify({format: 'openphysics-studio-session', version: 1, application: 'model3d', document: wall}))});
-    await page.waitForSelector('#cad-physics', {timeout: 30000});
+    // the earlier scenes edited this page's model: Studio asks before opening a file over it, and opening without saving answers it
+    const asked = await page.waitForSelector('#leave-confirm[open]', {timeout: 15000}).then(() => true, () => false);
+    if (asked) await page.locator('#leave-confirm[open] #leave-go').click();
+    // wait for this file's own model (its two boxes' contact), not only the physics panel the earlier model also had
+    await page.waitForFunction(() => /body3 · body6/.test(document.querySelector('#cad-interfaces li')?.textContent ?? ''), null, {timeout: 30000}).catch(() => {});
+    check('R a file opened over an edited model asks first, and opening without saving opens it', asked
+      && await page.evaluate(() => /two-boxes\.json/.test(document.querySelector('#file-status')?.textContent ?? '')),
+      await page.evaluate(() => ({status: document.querySelector('#file-status')?.textContent ?? '', pair: document.querySelector('#cad-interfaces li')?.textContent ?? ''})));
     await page.click('#cad-heat-run');
     await page.waitForSelector('#cad-results table', {timeout: 240000}).catch(() => {});
     const rows = await page.evaluate(() => [...document.querySelectorAll('#cad-results table')].map(t => [...t.rows].slice(1).map(r => [r.dataset.face ?? null, ...[...r.cells].map(c => c.textContent)])));
@@ -908,9 +915,15 @@ try {
     const box = {format: 'openphysics-cad', version: 8, name: 'Box', unit: 'mm', next_id: 20, files: [], workplanes: [],
       commands: [sketch, {op: 'extrude', id: 'extrude2', sketch: 'sketch1', body: 'body3', operation: 'new', depth: 5, flip: false}],
       materials: [], bodies: [], interfaces: [], conditions: []};
-    const open = async doc => {
+    const asked = [];   // whether Studio asked before each open: a file opened over an edited model asks, and opening without saving answers it
+    const open = async (doc, overEdit = false) => {
       await tab.setInputFiles('#session-file', {name: 'v8.json', mimeType: 'application/json',
         buffer: Buffer.from(JSON.stringify({format: 'openphysics-studio-session', version: 1, application: 'model3d', document: doc}))});
+      const ask = overEdit && await tab.waitForSelector('#leave-confirm[open]', {timeout: 15000}).then(() => true, () => false);
+      if (ask) await tab.locator('#leave-confirm[open] #leave-go').click();
+      if (overEdit) asked.push(ask);
+      // wait for this file's own model (its name), not only the editor the earlier model also had
+      await tab.waitForFunction(name => document.querySelector('#breadcrumb')?.textContent === name, doc.name, {timeout: 30000}).catch(() => {});
       return tab.waitForSelector('#cad-shape-editor', {timeout: 30000}).then(() => true).catch(() => false);
     };
     const state = () => tab.evaluate(() => ({measure: document.querySelector('#cad-measure')?.textContent ?? '', bar: document.querySelector('#cad-preview-bar')?.dataset.state ?? null,
@@ -937,7 +950,7 @@ try {
     const cut = [{op: 'sketch', id: 'sketch4', plane: 'XY', points: [{id: 'p', xy: [3, 5]}], lines: [], arcs: [], circles: [{id: 'pin', center: 'p', r: 1}],
       constraints: [k('k9', 'coordinate', {point: 'p', axis: 'x', value: 3}), k('k10', 'coordinate', {point: 'p', axis: 'y', value: 5}), k('k11', 'radius', {curve: 'pin', value: 1})]},
       {op: 'extrude', id: 'extrude5', sketch: 'sketch4', body: 'body3', operation: 'cut', depth: 5, flip: false}];
-    await open({...box, name: 'Plate', commands: [...box.commands, ...cut]});
+    await open({...box, name: 'Plate', commands: [...box.commands, ...cut]}, true);
     await settle(st => /Volume/.test(st.measure));
     await tab.selectOption('#cad-shape-kind', 'pattern'); await tab.check('#cad-pattern-feature-extrude5');
     await set('#cad-pattern-spacing', 5); await set('#cad-pattern-count', 3);
@@ -947,7 +960,7 @@ try {
     await tab.click('#cad-preview-apply').catch(() => {});
     result.pattern = await settle(st => !/^Preview/.test(st.measure) && st.undo === 'Undo: Add pattern');
     // draft about XY, then about a workplane on the start face added with the draft
-    await open({...box, name: 'Block'});
+    await open({...box, name: 'Block'}, true);
     await settle(st => /Volume/.test(st.measure));
     await tab.click('[data-face="body3/extrude2/sketch1/side/l2"]');
     await tab.selectOption('#cad-shape-kind', 'draft'); await set('#cad-draft-angle', 5); await tab.selectOption('#cad-draft-neutral', 'XY');
@@ -964,6 +977,7 @@ try {
     await tab.click('button[title^="Undo"]');
     result.undoneFace = await settle(st => volume(st.measure) === 1000);
     await tab.close();
+    check('X files opened over the edited shell and pattern ask first, and opening without saving opens them', asked.length === 2 && asked.every(Boolean), asked);
     const wedge = 0.5 * 25 * Math.tan(5 * Math.PI / 180) * 10;
     const r = result, inner = r.shell.faces.filter(f => /^body3\/shell\d+\/inner\//.test(f)).length;
     const copies = r.pattern.faces.filter(f => /^body3\/pattern\d+\/[12]\/extrude5\/sketch4\/side\/pin$/.test(f)).length;
@@ -2686,9 +2700,15 @@ try {
         .split('\n').filter(Boolean).slice(-1).forEach(line => Object.assign(made, JSON.parse(line)));
     } catch (e) { made.error = String(e).slice(0, 400); }
     const result = {made: Object.keys(made).filter(k => k !== 'error'), error: made.error ?? null};
-    const open = async (tab, name, document) => {
+    const asked = [];
+    const open = async (tab, name, document, overEdit = false) => {
       await tab.setInputFiles('#session-file', {name: `${name}.json`, mimeType: 'application/json',
         buffer: Buffer.from(JSON.stringify({format: 'openphysics-studio-session', version: 1, application: 'model3d', document}))});
+      // a file opened over an edited model asks first, and opening without saving answers it; then this file's own model is waited for
+      const ask = overEdit && await tab.waitForSelector('#leave-confirm[open]', {timeout: 15000}).then(() => true, () => false);
+      if (ask) await tab.locator('#leave-confirm[open] #leave-go').click();
+      if (overEdit) asked.push(ask);
+      await tab.waitForFunction(file => (document.querySelector('#file-status')?.textContent ?? '').includes(file), `${name}.json`, {timeout: 30000}).catch(() => {});
       await tab.waitForSelector('#cad-prep-editor', {timeout: 120000}).catch(() => {});
       await tab.waitForTimeout(1500);
     };
@@ -2733,7 +2753,7 @@ try {
       r.applied = await rows(tab);
       await tab.screenshot({path: join(out, `sx-defeature-${lang}.png`)});
       // a hole whose wall the kernel cannot remove alone: kept in the same preview, in one step, and named under it
-      await open(tab, 'failed', made.failed);
+      await open(tab, 'failed', made.failed, true);
       await tab.selectOption('#cad-prep-kind', 'defeature').catch(() => {});
       await set(tab, '#cad-defeature-holes', '5'); await set(tab, '#cad-defeature-fillets', ''); await set(tab, '#cad-defeature-chamfers', '');
       r.failed = r.keptFailed = await preview(tab);
@@ -2742,7 +2762,7 @@ try {
       await tab.click('#cad-preview-apply').catch(() => {}); await settle(tab);
       r.failedApplied = await rows(tab);
       // a box enclosure 5 mm around the cube
-      await open(tab, 'cube', made.cube);
+      await open(tab, 'cube', made.cube, true);
       await tab.selectOption('#cad-prep-kind', 'enclosure').catch(() => {});
       await tab.selectOption('#cad-enclosure-shape', 'box').catch(() => {});
       await set(tab, '#cad-enclosure-margin', '5');
@@ -2751,7 +2771,7 @@ try {
       await tab.click('#cad-preview-apply').catch(() => {}); await settle(tab);
       r.enclosureApplied = await rows(tab);
       // the cavity of the box with a cube-shaped void
-      await open(tab, 'hollow', made.hollow);
+      await open(tab, 'hollow', made.hollow, true);
       await tab.selectOption('#cad-prep-kind', 'cavity').catch(() => {});
       await tab.selectOption('#cad-cavity-from', 'body3').catch(() => {});
       await tab.dispatchEvent('#cad-cavity-from', 'change').catch(() => {});
@@ -2799,6 +2819,7 @@ try {
         report: [...document.querySelectorAll('li[data-kind="repair"] ul.cad-repair-report li')].map(li => li.textContent)}));
       await t2.close();
     }
+    check('SX files opened over the edited plate and cube ask first, and opening without saving opens them, in English and Korean', asked.length === 6 && asked.every(Boolean), asked);
     const en = result.en ?? {}, ko = result.ko ?? {};
     check('SX on the worker with all four: defeature groups with Keep and a confirmation, the groups the kernel cannot remove kept in the same preview, an enclosure, a cavity of a counted void, a repair closed exactly by extending a face (also from the import offer at the listing\'s estimate), and one sewn with its tolerance excused',
       en.defeature?.state === 'shown' && /^5 groups found · 5 removed · 0 kept$/.test(en.defeature.summary ?? '') && en.defeature.confirm === true && en.defeature.apply === true
@@ -3412,9 +3433,15 @@ try {
         .split('\n').filter(Boolean).slice(-1).forEach(line => Object.assign(made, JSON.parse(line)));
     } catch (e) { made.error = String(e).slice(0, 400); }
     const result = {made: Object.keys(made).filter(k => k !== 'error'), error: made.error ?? null};
-    const open = async (tab, name, document, wait = '#cad-prep-editor') => {
+    const asked = [];
+    const open = async (tab, name, document, wait = '#cad-prep-editor', overEdit = false) => {
       await tab.setInputFiles('#session-file', {name: `${name}.json`, mimeType: 'application/json',
         buffer: Buffer.from(JSON.stringify({format: 'openphysics-studio-session', version: 1, application: 'model3d', document}))});
+      // a file opened over an edited model asks first, and opening without saving answers it; then this file's own model is waited for
+      const ask = overEdit && await tab.waitForSelector('#leave-confirm[open]', {timeout: 15000}).then(() => true, () => false);
+      if (ask) await tab.locator('#leave-confirm[open] #leave-go').click();
+      if (overEdit) asked.push(ask);
+      await tab.waitForFunction(file => (document.querySelector('#file-status')?.textContent ?? '').includes(file), `${name}.json`, {timeout: 30000}).catch(() => {});
       await tab.waitForSelector(wait, {timeout: 120000}).catch(() => {});
       await tab.waitForTimeout(1500);
     };
@@ -3468,7 +3495,7 @@ try {
       // after the change of the model the survey is of an earlier model: it is dropped
       r.afterApply = await shown(tab);
       // a body with nothing to remove
-      await open(tab, 'bare', made.bare);
+      await open(tab, 'bare', made.bare, '#cad-prep-editor', true);
       await tab.selectOption('#cad-prep-kind', 'defeature').catch(() => {});
       await find(tab);
       r.bare = await shown(tab);
@@ -3477,6 +3504,7 @@ try {
       r.assembly = await tab.evaluate(() => document.getElementById('cad-prep-assembly-note')?.textContent ?? null);
       await tab.close();
     }
+    check('DS a file opened over the applied removal asks first, and opening without saving opens it, in English and Korean', asked.length === 2 && asked.every(Boolean), asked);
     const en = result.en ?? {}, ko = result.ko ?? {};
     // holes of 2 and 3 mm and the 1 mm fillet go at 3 mm and 1 mm
     const gone = rows => JSON.stringify(['hole', 'fillet', 'chamfer'].map(k => (rows ?? []).filter(r => r[0] === k && r[1] === 'true').length));
