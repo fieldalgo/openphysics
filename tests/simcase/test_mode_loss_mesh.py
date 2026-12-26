@@ -155,7 +155,7 @@ def test_a_sweep_warns_once_and_counts_its_points():
 
 
 @pytest.mark.parametrize("fails", ["singular", "memory", "not a number"])
-def test_a_check_that_fails_leaves_the_answer_and_says_so_in_the_log(fails, monkeypatch):
+def test_a_check_that_fails_leaves_the_answer_and_says_so(fails, monkeypatch):
     real = judged.vector_shares
 
     def broken(*a):
@@ -166,8 +166,27 @@ def test_a_check_that_fails_leaves_the_answer_and_says_so_in_the_log(fails, monk
     monkeypatch.setattr(judged, "vector_shares", broken)
     result = run(Document.from_dict(slab(0.15)), verbose=False)
     assert result.effective_index.tobytes() == whole.effective_index.tobytes() and not warned(result)
-    assert "what the mesh does to the loss was not estimated" in "\n".join(result.log)
-    assert warned(whole) and "not estimated" not in "\n".join(whole.log)
+    (told,) = [d for d in result.doc.diagnostics if d.code == "W-CHECK-FAILED"]
+    assert told.path == "mesh.element_size" and told.message.startswith("what the mesh does to the loss was not checked")
+    assert "W-CHECK-FAILED" in "\n".join(result.log)
+    assert warned(whole) and not [d for d in whole.doc.diagnostics if d.code == "W-CHECK-FAILED"]
+
+
+@pytest.mark.parametrize("mistake", [KeyError, TypeError, IndexError, AttributeError])
+def test_a_mistake_in_the_check_is_not_taken_for_a_solve_that_failed(mistake, monkeypatch):
+    def broken(*a):
+        raise mistake("a mistake")
+    monkeypatch.setattr(judged, "vector_shares", broken)
+    with pytest.raises(mistake):
+        run(Document.from_dict(slab(0.15)), verbose=False)
+
+
+def test_the_index_and_the_loss_are_told_apart_and_one_accept_takes_both():
+    data = document(0.4, [{"name": "strip", "type": "rect", "x": -0.4, "y": -0.2, "w": 0.8, "h": 0.4}], half=(1.7, 1.2), core=2.6, clad=1.444 + 1e-3j)
+    texts = [d.message for d in warned(run(Document.from_dict(data), verbose=False))]
+    assert len(texts) == 2 and sum("the loss of mode" in t for t in texts) == 1 and sum("normalized index" in t for t in texts) == 1
+    data["physics"]["em1"]["accept"] = {COARSE: "a first look"}
+    assert [d.acknowledged for d in warned(run(Document.from_dict(data), verbose=False))] == ["a first look"] * 2
 
 
 def test_a_polygon_that_the_user_draws_is_not_taken_for_a_circle(monkeypatch):
