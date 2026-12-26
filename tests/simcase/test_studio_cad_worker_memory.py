@@ -158,6 +158,13 @@ def test_a_process_whose_memory_cannot_be_read_has_no_limit(monkeypatch):
     assert held(150, [sys.executable, "-c", script]).stdout.split() == [str(300 << 20).encode()]
 
 
+@pytest.mark.parametrize(("read", "said"), [(150.004, 150.1), (150.1, 150.1), (163.25, 163.3)])
+def test_a_refusal_never_gives_the_limit_as_the_peak(read, said):
+    """The first reading past the limit can be a few KB above it."""
+    params = cad_worker_memory.refusal(cad_worker_memory.OverMemory(150, read))["params"]
+    assert params == {"reason": "memory", "limit_mb": 150, "peak_mb": said}
+
+
 def with_import(item, occurrence):
     text = (STEP / "assembly_pair.step").read_text()
     sha256, size = cad_replay.text_digest(text)

@@ -3592,7 +3592,7 @@ export, an upgrade):
 
 | Code and reason | When | `params` |
 |---|---|---|
-| `CAD_WORKER` `memory` | the worker's memory passed the limit | `limit_mb`, a whole number; `peak_mb`, the memory last read, to one decimal |
+| `CAD_WORKER` `memory` | the worker's memory passed the limit | `limit_mb`, a whole number; `peak_mb`, the memory last read, rounded up to one decimal, so always above the limit |
 
 It never names the part as the fault, and the model is unchanged. The time limit and every other refusal are as before.
 

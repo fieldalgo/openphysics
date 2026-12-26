@@ -12,6 +12,7 @@ Where the computer's memory or the worker's cannot be read there is no limit, an
 worker alone: not the mesher, not a solve (``cad_memory``), and not what the server needs to read a large reply.
 """
 import ctypes
+import math
 import os
 import sys
 import threading
@@ -155,13 +156,14 @@ class Watch:
 
 def refusal(error, listing=False):
     """The refusal of a request whose worker was ended at the limit (``OverMemory``): CAD_WORKER ``memory``, ``params``
-    ``{reason, limit_mb, peak_mb}``. ``listing``: the request only reads a file's solids."""
+    ``{reason, limit_mb, peak_mb}``, the peak rounded up to one decimal, so that it is never given as the limit itself.
+    ``listing``: the request only reads a file's solids."""
     needed = f"The CAD worker needed more than the {error.limit_mb:,} MB memory limit"
     words = (f"{needed} to read this file and was stopped. The model is unchanged. Use a file with fewer or simpler solids."
              if listing else
              f"{needed} and was stopped. The model is unchanged. Use fewer instances or a simpler part.")
     return dict(ok=False, code="CAD_WORKER", refused=words,
-                params=dict(reason="memory", limit_mb=error.limit_mb, peak_mb=round(error.peak_mb, 1)))
+                params=dict(reason="memory", limit_mb=error.limit_mb, peak_mb=math.ceil(error.peak_mb * 10) / 10))
 
 
 # ---- macOS -------------------------------------------------------------------------------------------------
