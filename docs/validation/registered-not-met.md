@@ -3940,10 +3940,6 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [em_driven3d.md](../packages/simcase/em_driven3d.md)
 
-- **Item** ([Metal inside the guide](../packages/simcase/em_driven3d.md#metal-inside-the-guide)): - Lossless metal should keep the power, |S11|² + |S21|² = 1. **Registered, not met:** to 1e-6; measured 6e-5 to 1.6e-4 at order 2.
-  - **Cause:** "The part of the wave that the elements do not resolve reaches the ports as higher modes and is absorbed there."
-  - **Next action:** not documented
-  - **Impact:** Driven 3D guide documents (`em.driven3d`): not established: "Lossless metal should keep the power, |S11|² + |S21|² = 1."
 - **Item** ([A matched layer: the guide goes on, or opens into space](../packages/simcase/em_driven3d.md#a-matched-layer-the-guide-goes-on-or-opens-into-space)): - In a layer 3 mm thick with one element through it, which no document gets, that failed. **Registered, not met:** the error was 0.105, and 2 `layer_return` + 0.01 was 0.078. The run warned.
   - **Cause:** not documented
   - **Next action:** not documented
@@ -3964,10 +3960,22 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "on hollow guides the error scatters by a factor of 50 about it"
   - **Next action:** "halve `element_size` once more, or go to `element_order` 2, and compare"
   - **Impact:** Driven 3D guide documents (`em.driven3d`): not established: "53 of the 58 warned guides solved again at the size to try"
-- **Item** ([Is a port far enough from the dielectric?](../packages/simcase/em_driven3d.md#is-a-port-far-enough-from-the-dielectric)): Judged on 191 new random guides (dielectric boxes over a part of the width, the height or both, or over all; 0.03 to 1.2 widths from the ports): 58 warned guides solved again with the lengths to try; Threshold: no warning, change ≤ 0.05; Measured: **not met**: 1 still warns; the largest change is 0.042
-  - **Cause:** "The length assumes that the obstacle sends out the same modes when the port moves, which a strong one near a resonance need not do."
-  - **Next action:** "Solve again with the lengths: a warning that stays names what is left."
-  - **Impact:** Driven 3D guide documents (`em.driven3d`): not established: "1 still warns; the largest change is 0.042"
+- **Item** ([Is a port far enough from the dielectric?](../packages/simcase/em_driven3d.md#is-a-port-far-enough-from-the-dielectric)): Judged on 200 new random guides with a slab over a part of the width, against mode matching (136 solved; the 60 whose own mesh error is ≤ 0.02 count): largest error of S; Threshold: ≤ 0.03; Measured: **not met**: 1 of 60, 0.104 (0.302 before; 8 of 60 were above 0.03)
+  - **Cause:** "The one guide above 0.03 has a narrow resonance, where 0.1 % of the frequency changes the exact S by 0.043"
+  - **Next action:** "its error falls with the mesh, 0.111, 0.104 and 0.050"
+  - **Impact:** Driven 3D guide documents (`em.driven3d`): not established: "1 of 60, 0.104"
+- **Item** ([Is a port far enough from the dielectric?](../packages/simcase/em_driven3d.md#is-a-port-far-enough-from-the-dielectric)): Judged on 200 new random guides with a slab over a part of the width, against mode matching (136 solved; the 60 whose own mesh error is ≤ 0.02 count): change of S with the modes up to 8 π/a; Threshold: ≤ 0.005; Measured: **not met**: 1 of 175, 0.0079 on a mesh that is itself 1.0 off
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Driven 3D guide documents (`em.driven3d`): not established: "0.0079 on a mesh that is itself 1.0 off"
+- **Item** ([Is a port far enough from the dielectric?](../packages/simcase/em_driven3d.md#is-a-port-far-enough-from-the-dielectric)): Judged on 200 new random guides with a slab over a part of the width, against mode matching (136 solved; the 60 whose own mesh error is ≤ 0.02 count): time and memory on four hollow guides; Threshold: ≤ 10 %, ≤ 5 %; Measured: **not met**: on seven guides 24 % less to 20 % more time, 3 % more to 20 % less memory ([table](../packages/simcase/em_driven3d.md#what-the-ports-cost))
+  - **Cause:** "Each port solves once for each of its modes"
+  - **Next action:** not documented
+  - **Impact:** Driven 3D guide documents (`em.driven3d`): not established: "on seven guides 24 % less to 20 % more time"
+- **Item** ([Is a port far enough from the dielectric?](../packages/simcase/em_driven3d.md#is-a-port-far-enough-from-the-dielectric)): for some driven port, with c the mode's amplitude on the port, gamma its own constant and beta that of TE10. The length that it advises is reckoned from the decay of the slowest mode left out. The limit was 0.03 first. On the 248 guides of this section and the next, it was to miss no S off by more than 0.05 (**registered, not met**: 1 of 7, at order 1 near the second cutoff), and a review found three more with metal 0.2 mm from a port. The limit of 0.02 was then judged on 208 new guides at order 2 with a block of metal or dielectric 0.01 to 0.03 widths from a port: it missed 0 of 16 off by more than 0.05 and was false in 1 of 105 off by less than 0.01 (bounds 0 and 5 %).
+  - **Cause:** not documented
+  - **Next action:** "The limit of 0.02 was then judged on 208 new guides at order 2"
+  - **Impact:** Driven 3D guide documents (`em.driven3d`): not established: "it was to miss no S off by more than 0.05"
 
 ### [em_eddy_current2d.md](../packages/simcase/em_eddy_current2d.md)
 

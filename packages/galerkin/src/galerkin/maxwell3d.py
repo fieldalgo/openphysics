@@ -19,6 +19,11 @@ Weak form, for all edge functions F vanishing on the conductors (a bilinear, com
     int curl E . curl F - k0^2 eps_r E . F dV - i k0 int_absorbing E_t . F_t dS
         - i beta int_ports E_t . F_t dS = -2 i beta int_driven E_inc . F_t dS.
 
+With ``higher_modes=True`` a port holds its modes in place of that face term: each mode m of cutoff wavenumber up to
+5.5 pi / a, TE10 included, adds -i gamma_m (int E_t . e_m dS) (int F_t . e_m dS), int |e_m|^2 dS = 1, gamma = beta_m (TE) or
+k0^2 / beta_m (TM). What the modes leave out meets n x curl E = 0, so that a lossless guide keeps its power. The matrix
+without its ports is factored (real when nothing in the guide is lossy or open), and the modes are a low-rank change.
+
 The volume and face matrices are exact; the face integrals with sin(pi xi / a) (the port load and the
 projections) use the 7-point degree-5 triangle rule. Scattering parameters project the tangential field
 on each port plane onto e10: P_q = int_q E_t . e10 dS / (a b / 2), incident amplitude 1, and are normalized to
@@ -66,6 +71,7 @@ from types import MappingProxyType
 
 import numpy as np
 import scipy.sparse as sp
+import scipy.sparse.linalg as sla
 
 from ._cavity_common import C0 as _C0
 from ._pivot_check import pivots_accepted as _pivots_accepted
@@ -121,7 +127,8 @@ class ScatteringMatrix3DResult(ResultSurface):
     higher_mode_error: (P, P), an estimate of what port q adds to the error of S by absorbing its higher modes with the TE10
     constant, for unit incidence at port d: sum over the modes of cutoff wavenumber up to 5.5 pi / a of
     |gamma - beta| / (2 beta) times the mode's power norm at port q over that of the wave incident at port d. A port far from every discontinuity has 0 but
-    for the mesh; above about 0.03 move the port away.
+    for the mesh; above about 0.03 move the port away. With ``higher_modes=True``, which absorbs those modes by their own
+    constants, the sum is over the ones left out, up to 8 pi / a, and of |gamma| / (2 beta): the port does not absorb them.
     """
 
     scattering_parameter: np.ndarray
@@ -251,19 +258,23 @@ def _mode_vector(space, port):
     return out
 
 
-#: the higher modes that ``higher_mode_error`` counts: cutoff wavenumber up to this many pi / a
+#: the higher modes that ``higher_mode_error`` counts, or that the ports absorb: cutoff wavenumber up to this many pi / a
 _HIGHER_MODE_CUTOFF = 5.5
+#: and with ``higher_modes=True`` those that ``higher_mode_error`` still counts, up to this many
+_REMAINING_MODE_CUTOFF = 8.0
+#: a solve with ``higher_modes=True`` stands when its residual is at most this part of its load
+_MODAL_RESIDUAL = 1e-10
 
 
-def _higher_modes(port, k0):
-    """``(TE or TM, m, n, gamma)`` of the port's modes above TE10 up to ``_HIGHER_MODE_CUTOFF``: n x curl E = -i gamma E_t for
-    the outgoing mode, gamma = beta_mn (TE) or k0^2 / beta_mn (TM), Im beta_mn > 0 below cutoff."""
-    limit = _HIGHER_MODE_CUTOFF * np.pi / port.a
+def _higher_modes(port, k0, above=0.0, limit=_HIGHER_MODE_CUTOFF):
+    """``(TE or TM, m, n, gamma)`` of the port's modes other than TE10 of cutoff wavenumber above ``above`` and up to ``limit``
+    in pi / a: n x curl E = -i gamma E_t for the outgoing mode, gamma = beta_mn (TE) or k0^2 / beta_mn (TM), Im beta_mn > 0
+    below cutoff."""
     out = []
-    for m in range(int(_HIGHER_MODE_CUTOFF) + 1):
-        for n in range(int(_HIGHER_MODE_CUTOFF * port.b / port.a) + 1):
+    for m in range(int(limit) + 1):
+        for n in range(int(limit * port.b / port.a) + 1):
             cutoff = np.pi * np.hypot(m / port.a, n / port.b)
-            if (m, n) in ((0, 0), (1, 0)) or cutoff > limit:
+            if (m, n) in ((0, 0), (1, 0)) or not above < cutoff * port.a / np.pi <= limit:
                 continue
             beta = np.sqrt(k0 ** 2 - cutoff ** 2 + 0j)
             out.append(("TE", m, n, beta))
@@ -292,6 +303,87 @@ def _higher_mode_vectors(space, port, order, modes):
         local += np.einsum("fq,fqe->fe", weight * q * across, values[..., port.axis_short])
         out[:, k] = np.bincount(ids.ravel(), local.ravel(), size) / norm
     return out
+
+
+class _LowRankFactor:
+    """The factored matrix A changed by a low-rank term, A + V diag(change) V^T: one solve for each column, no new
+    factorization."""
+
+    def __init__(self, lu, vectors, change):
+        self.lu, self.vectors = lu, vectors
+        self.solved = lu.solve(vectors)
+        self.small = np.diag(1.0 / change) + vectors.T @ self.solved
+
+    def solve(self, load):
+        x = self.lu.solve(load)
+        return x - self.solved @ np.linalg.solve(self.small, self.vectors.T @ x)
+
+
+class _RealFactor:
+    """The factor of a real matrix, for complex loads too."""
+
+    def __init__(self, lu):
+        self.lu = lu
+
+    def solve(self, load):
+        return self.lu.solve(load.real) + 1j * self.lu.solve(load.imag) if np.iscomplexobj(load) else self.lu.solve(load)
+
+
+class _ModalPortFactor:
+    """Solves the system whose ports absorb TE10 and each higher mode by its own constant and nothing else:
+    A = A0 - i sum gamma l l^T, A0 the system without its ports. What the modes do not hold sees no tangential magnetic
+    field, so a lossless guide loses no power.
+
+    A0 is the matrix of a closed cavity, singular at its resonances, where the guide itself is regular. Every solve is
+    therefore checked by its residual in A after refinement. Where that fails, A0 with ``absorption``, the TE10 constant
+    on the whole ports, is factored instead, and A is solved by GMRES with that factor.
+    """
+
+    def __init__(self, system, absorption, factor, space, geometry, betas, k0, order, te10, free):
+        vectors, gammas, beyond = [], [], []
+        for port, beta, mode in zip(geometry, betas, te10):
+            higher = _higher_modes(port, k0)
+            vectors += [mode[free, None] / np.sqrt(0.5 * port.a * port.b), _higher_mode_vectors(space, port, order, higher)[free]]
+            constants = [beta, *(gamma for _kind, _m, _n, gamma in higher)]
+            gammas += constants
+            beyond += [gamma - beta for gamma in constants]
+        self.vectors, self.gammas = np.hstack(vectors), np.array(gammas)
+        self.beyond = np.array(beyond)                               # gamma less the TE10 constant of the port
+        self.system, self.whole, self.absorption, self.factor = system.tocsr()[free][:, free], system, absorption, factor
+        self.inner, self.iterated = None, False
+        real = not np.any(system.data.imag)
+        try:
+            lu = _RealFactor(factor(system.real)) if real else factor(system)
+            self.inner = _LowRankFactor(lu, self.vectors, -1j * self.gammas)
+        except (ValueError, np.linalg.LinAlgError):
+            pass                                                     # a resonance of the closed cavity
+
+    def product(self, x):
+        return self.system @ x - 1j * (self.vectors @ (self.gammas * (self.vectors.T @ x)))
+
+    def solve(self, load):
+        target = _MODAL_RESIDUAL * np.linalg.norm(load)
+        if self.inner is not None and not self.iterated:
+            with np.errstate(all="ignore"):
+                x = self.inner.solve(load)
+                for _ in range(3):
+                    rest = load - self.product(x)
+                    if np.linalg.norm(rest) <= target:
+                        return x
+                    x = x + self.inner.solve(rest)
+                if np.linalg.norm(load - self.product(x)) <= target:
+                    return x
+        if not self.iterated:
+            self.inner = None                                        # its memory before the next factor
+            higher = self.beyond != 0.0
+            self.inner = _LowRankFactor(self.factor(self.whole - 1j * self.absorption), self.vectors[:, higher], -1j * self.beyond[higher])
+            self.iterated = True
+        n = len(load)
+        x, _ = sla.gmres(sla.LinearOperator((n, n), self.product, dtype=complex), load, rtol=0.1 * _MODAL_RESIDUAL, atol=0.0,
+                         restart=60, maxiter=3, M=sla.LinearOperator((n, n), self.inner.solve, dtype=complex))
+        if not np.linalg.norm(load - self.product(x)) <= target:
+            raise ValueError("singular Maxwell system: the frequency is a resonance of the structure")
+        return x
 
 
 def _face_keys(faces, n):
@@ -382,7 +474,8 @@ def _factor(system, free, placed):
     return lu
 
 
-def _setup_p1(mesh, k0, eps, ports, absorbing, geometry, betas, solver="direct", tolerance=1e-10, layer=None):
+def _setup_p1(mesh, k0, eps, ports, absorbing, geometry, betas, solver="direct", tolerance=1e-10, layer=None,
+              higher_modes=False):
     space = _EdgeSpace3D(mesh)
     if layer is None:
         curlcurl = _assemble_curlcurl_3d(space, 1.0)
@@ -393,9 +486,10 @@ def _setup_p1(mesh, k0, eps, ports, absorbing, geometry, betas, solver="direct",
         system = _pml.whitney_system(space, k0, eps, layer)
     for tag in absorbing:
         system = system - 1j * k0 * _wall_mass(space, np.asarray(mesh.tagged_faces[tag], dtype=int))
-    modes = []
+    modes, absorption = [], 0.0
     for port, beta in zip(geometry, betas):
-        system = system - 1j * beta * _wall_mass(space, port.faces)
+        wall = beta * _wall_mass(space, port.faces) if higher_modes else 1j * beta * _wall_mass(space, port.faces)
+        absorption, system = (absorption + wall, system) if higher_modes else (absorption, system - wall)
         modes.append(_mode_vector(space, port))
     pec = _pec_faces(mesh, ports, absorbing)
     fixed = np.zeros(space.num_edges, dtype=bool)
@@ -407,7 +501,11 @@ def _setup_p1(mesh, k0, eps, ports, absorbing, geometry, betas, solver="direct",
         from ._maxwell3d_iterative import IterativeFactor
         positive = curlcurl + k0 * k0 * _assemble_edge_mass_3d(space, np.abs(eps))
         return space.num_edges, modes, free, IterativeFactor(system, positive, free, space, tolerance)
-    return space.num_edges, modes, free, _factor(system, free, (mesh.nodes[space.edges].mean(axis=1), None))
+    placed = mesh.nodes[space.edges].mean(axis=1), None
+    if higher_modes:
+        return space.num_edges, modes, free, _ModalPortFactor(system, absorption, lambda a: _factor(a, free, placed), space,
+                                                              geometry, betas, k0, 1, modes, free)
+    return space.num_edges, modes, free, _factor(system, free, placed)
 
 
 def _mode_vector_p2(space, port):
@@ -420,7 +518,7 @@ def _mode_vector_p2(space, port):
     return out
 
 
-def _setup_p2(mesh, k0, eps, ports, absorbing, geometry, betas, layer=None):
+def _setup_p2(mesh, k0, eps, ports, absorbing, geometry, betas, layer=None, higher_modes=False):
     space = _Nedelec2Space3D(mesh)
     if layer is None:
         lossy = np.any(eps.imag != 0.0)
@@ -432,16 +530,21 @@ def _setup_p2(mesh, k0, eps, ports, absorbing, geometry, betas, layer=None):
         system = _pml.nedelec2_system(space, k0, eps, layer)
     for tag in absorbing:
         system = system - 1j * k0 * space.face_mass(mesh.tagged_faces[tag])
-    modes = []
+    modes, absorption = [], 0.0
     for port, beta in zip(geometry, betas):
-        system = system - 1j * beta * space.face_mass(port.faces)
+        wall = beta * space.face_mass(port.faces) if higher_modes else 1j * beta * space.face_mass(port.faces)
+        absorption, system = (absorption + wall, system) if higher_modes else (absorption, system - wall)
         modes.append(_mode_vector_p2(space, port))
     pec = _pec_faces(mesh, ports, absorbing)
     fixed = np.zeros(space.num_dofs, dtype=bool)
     if len(pec):
         fixed[space.face_dofs(pec).ravel()] = True
     free = np.flatnonzero(~fixed)
-    return space, modes, free, _factor(system, free, (space.dof_points(), np.arange(space.num_dofs) // 2))
+    placed = space.dof_points(), np.arange(space.num_dofs) // 2
+    if higher_modes:
+        return space, modes, free, _ModalPortFactor(system, absorption, lambda a: _factor(a, free, placed), space, geometry,
+                                                    betas, k0, 2, modes, free)
+    return space, modes, free, _factor(system, free, placed)
 
 
 def _solver(solver, relative_tolerance, order):
@@ -457,27 +560,27 @@ def _solver(solver, relative_tolerance, order):
 
 
 def _setup(mesh, frequency, relative_permittivity, port_faces, absorbing_faces, element_order, solver="direct",
-           relative_tolerance=1e-10, pml=None):
+           relative_tolerance=1e-10, pml=None, higher_modes=False):
     order = _element_order(element_order)
     tolerance = _solver(solver, relative_tolerance, order)
     if pml is not None and solver == "gmres":
         raise ValueError("pml is not offered with solver='gmres' (its preconditioner is built without the layer); "
                          "use solver='direct'")
+    if not isinstance(higher_modes, (bool, np.bool_)):
+        raise TypeError("higher_modes must be a bool")
+    if higher_modes and solver == "gmres":
+        raise ValueError("higher_modes is not offered with solver='gmres' (each mode would be one more solve); "
+                         "use solver='direct'")
     k0, eps, ports, absorbing, geometry, betas = _validate(mesh, frequency, relative_permittivity, port_faces,
                                                            absorbing_faces)
-    if pml is None:
-        if order == 1:
-            space, modes, free, lu = _setup_p1(mesh, k0, eps, ports, absorbing, geometry, betas, solver, tolerance)
-        else:
-            space, modes, free, lu = _setup_p2(mesh, k0, eps, ports, absorbing, geometry, betas)
-    else:
-        layer = _pml.Layer(mesh, pml, eps, ports + absorbing)
-        if order == 1:
+    layer = None if pml is None else _pml.Layer(mesh, pml, eps, ports + absorbing)
+    if order == 1:
+        if layer is not None:
             _pml.warn_thin_layer(layer, mesh, stacklevel=4)
-            space, modes, free, lu = _setup_p1(mesh, k0, eps, ports, absorbing, geometry, betas, solver, tolerance,
-                                               layer)
-        else:
-            space, modes, free, lu = _setup_p2(mesh, k0, eps, ports, absorbing, geometry, betas, layer)
+        space, modes, free, lu = _setup_p1(mesh, k0, eps, ports, absorbing, geometry, betas, solver, tolerance, layer,
+                                           higher_modes)
+    else:
+        space, modes, free, lu = _setup_p2(mesh, k0, eps, ports, absorbing, geometry, betas, layer, higher_modes)
     return order, space, ports, geometry, betas, modes, free, lu
 
 
@@ -501,7 +604,7 @@ def _solve_port(num_dofs, geometry, betas, modes, free, lu, d):
 
 def solve_time_harmonic_electric_field_3d(mesh, *, frequency, relative_permittivity, port_faces, driven_port,
                                           absorbing_faces=None, element_order=1, solver="direct",
-                                          relative_tolerance=1e-10, pml=None):
+                                          relative_tolerance=1e-10, pml=None, higher_modes=False):
     """Electric field driven by the TE10 mode of unit amplitude incident at ``driven_port`` (exp(-i omega t)).
 
     frequency (Hz, > 0, inside every port's single-mode band); relative_permittivity: a real or complex
@@ -514,11 +617,14 @@ def solve_time_harmonic_electric_field_3d(mesh, *, frequency, relative_permittiv
     ||b - A x|| <= relative_tolerance ||b||, refused otherwise. pml: an optional ``PMLBox`` (the class of
     ``galerkin.acoustics3d``): a Cartesian perfectly matched layer whose tetrahedra must be vacuum and whose outer
     faces are perfect conductors; ports and absorbing faces must lie in its inner box; solver="direct" only.
+    higher_modes: False (the default) absorbs every mode at a port with the constant of TE10, so that a port must be far from
+    every discontinuity; True absorbs each mode of cutoff wavenumber up to 5.5 pi / a with its own and
+    nothing else, so that a lossless guide keeps its power; solver="direct" only.
     Returns a TimeHarmonicElectricField3DResult.
     """
     order, space, ports, geometry, betas, modes, free, lu = _setup(mesh, frequency, relative_permittivity,
                                                                    port_faces, absorbing_faces, element_order,
-                                                                   solver, relative_tolerance, pml)
+                                                                   solver, relative_tolerance, pml, higher_modes)
     if not isinstance(driven_port, str):
         raise TypeError("driven_port must be an exterior face tag (a str)")
     if driven_port not in ports:
@@ -536,7 +642,7 @@ def solve_time_harmonic_electric_field_3d(mesh, *, frequency, relative_permittiv
 
 
 def scattering_matrix_3d(mesh, *, frequency, relative_permittivity, port_faces, absorbing_faces=None,
-                         element_order=1, solver="direct", relative_tolerance=1e-10, pml=None):
+                         element_order=1, solver="direct", relative_tolerance=1e-10, pml=None, higher_modes=False):
     """The (P, P) scattering matrix of the ports, one factorization (or, with solver="gmres", one GMRES solve per
     drive) driven from each port in turn.
 
@@ -547,16 +653,18 @@ def scattering_matrix_3d(mesh, *, frequency, relative_permittivity, port_faces, 
     """
     order, space, ports, geometry, betas, modes, free, lu = _setup(mesh, frequency, relative_permittivity,
                                                                    port_faces, absorbing_faces, element_order,
-                                                                   solver, relative_tolerance, pml)
+                                                                   solver, relative_tolerance, pml, higher_modes)
     size = space if order == 1 else space.num_dofs
     solved = [_solve_port(size, geometry, betas, modes, free, lu, d) for d in range(len(ports))]
     matrix = np.column_stack([s for _x, s in solved])
     edges, k0 = (_EdgeSpace3D(mesh) if order == 1 else space), 2.0 * np.pi * float(frequency) / _C0
     error, power = np.zeros((len(ports), len(ports))), _port_powers(geometry, betas)
     for q, (port, beta) in enumerate(zip(geometry, betas)):
-        higher = _higher_modes(port, k0)
+        higher = (_higher_modes(port, k0, _HIGHER_MODE_CUTOFF, _REMAINING_MODE_CUTOFF) if higher_modes else
+                  _higher_modes(port, k0))
         vectors = _higher_mode_vectors(edges, port, order, higher)
-        weight = np.array([abs(gamma - beta) / (2.0 * beta) for _kind, _m, _n, gamma in higher])
+        absorbed = 0.0 if higher_modes else beta                      # the constant that these modes meet at the port
+        weight = np.array([abs(gamma - absorbed) / (2.0 * beta) for _kind, _m, _n, gamma in higher])
         for d, (x, _s) in enumerate(solved):
             error[q, d] = weight @ np.abs(vectors.T @ x) ** 2 / (0.5 * port.a * port.b) * (power[q] / power[d])
     matrix.flags.writeable = error.flags.writeable = False
