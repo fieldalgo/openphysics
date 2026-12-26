@@ -57,20 +57,26 @@ def test_a_slab_over_the_whole_cross_section_may_be_near():
 
 
 def test_metal_at_a_port_is_reported_and_the_advised_length_mends_it():
-    """A metal block 0.4 mm from port z0: the port absorbs the edges' modes above 5.5 pi / a with the TE10 constant."""
+    """A metal block 0.4 mm from port z0: the port does not absorb the edges' modes above 5.5 pi / a."""
     def block(before):
         data = guide(before, 8.0)
         shape = data["geometry"]["components"]["guide"]["features"][0]
-        shape.update(material=None, profile={"type": "rect", "x": 11, "y": 0, "w": 8, "h": 5}, zmax=before + 3.0)
-        data["geometry"]["components"]["guide"]["domain"]["zmax"] = before + 11.0
-        data["materials"], data["physics"]["em1"]["frequency"] = {}, "14.2 GHz"
+        shape.update(material=None, profile={"type": "rect", "x": 2, "y": 3, "w": 11, "h": 5}, zmax=before + 4.0)
+        data["geometry"]["components"]["guide"]["domain"]["zmax"] = before + 12.0
+        data["materials"], data["physics"]["em1"]["frequency"] = {}, "13 GHz"
         result, found = solved(data)
-        return 1.0 - np.sum(np.abs(result.scattering_parameter) ** 2, axis=0).min(), found
-    lost, found = block(0.4)
-    assert lost > 0.1 and len(found) == 1 and found[0].path == "physics.em1.ports"
+        s = result.scattering_parameter
+        assert abs(s.conj().T @ s - np.eye(2)).max() < 1e-9          # no power is lost, near or far
+        k0 = 2.0 * np.pi * 13e9 / 299792458.0
+        back = np.exp(-1j * np.sqrt(k0 ** 2 - (np.pi / (A * 1e-3)) ** 2) * 1e-3 * np.array([before, 8.0]))
+        return s * np.outer(back, back), found                       # at the block's faces
+    far, found = block(12.0)
+    assert not found
+    s, found = block(0.4)
+    assert abs(s - far).max() > 0.2 and len(found) == 1 and found[0].path == "physics.em1.ports"
     ((port, length),) = re.findall(r"'(z\d)' by ([\d.e+-]+) m", found[0].message)
-    lost, found = block(0.4 + 1e3 * float(length))
-    assert port == "z0" and lost < 1e-3 and not found
+    s, found = block(0.4 + 1e3 * float(length))
+    assert port == "z0" and 0.5 < 1e3 * float(length) < 4.0 and abs(s - far).max() < 0.05 and not found
 
 
 def test_the_modes_left_out_are_reported(tmp_path, capsys, monkeypatch):

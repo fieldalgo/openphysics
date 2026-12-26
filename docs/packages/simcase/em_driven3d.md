@@ -100,22 +100,14 @@ The cases below were registered before they were solved. They are a 20 × 10 mm 
 - The grading was to gain a factor of 2.5 or more. It did in four of the first five cases and gained 1.8 in the thin window, whose elements are small already
   because the metal is.
 - **Bodies with corners were checked against a finer mesh only** (the last row). The others run straight from wall to wall.
-- Lossless metal should keep the power, |S11|² + |S21|² = 1. **Registered, not met:** to 1e-6; measured 6e-5 to 1.6e-4 at order 2.
+- Lossless metal should keep the power, |S11|² + |S21|² = 1, to 1e-6. Until 2026-12-26 it did not (6e-5 to 1.6e-4 at order 2), because the ports
+  absorbed what their modes do not hold. Now they do not ([how](#is-a-port-far-enough-from-the-dielectric)): at most 3.7e-12 on 160 guides with a metal body.
 
-**A lost power of about 1e-4 is not a fault, and it is not power absorbed by the metal.** Studio shows it as the lost power fraction. It has two causes:
-
-- The part of the wave that the elements do not resolve reaches the ports as higher modes and is absorbed there. An empty guide on 4 mm elements loses 8e-5, and on 2.5 mm 7e-6.
-- An obstacle sends out decaying modes, and a port absorbs what is left of them. **Give the ports room behind an obstacle that is not symmetric:** the iris on one side at
-  2.5 mm loses 7.5e-5 with ports 20 mm away and 1.4e-5 with ports 30 mm away. Mode matching gives 7.2e-5 and 6e-7 for the decaying modes.
-
-On 2.5 mm elements the losses of the iris, the centred post, the step and the thin window were each the sum of the two to within twice the empty
-guide's loss, a gate registered before those runs.
-
-These are the losses of these cases, not a limit: ports near a strong obstacle lose several times more (up to 1e-3 was measured with ports 20 mm away).
-**A clearly negative lost power is never explained by this.** Lossless metal does not add power; report it.
+**So a lost power above about 1e-9 in a guide without lossy material is a fault; report it.** Studio shows the lost power fraction. It says nothing
+about the error of S: a coarse mesh or a port too near keeps the power too.
 
 **A body may reach a port plane and make that port smaller.** S is normalized to power, so S12 = S21 and the lost power keeps its meaning.
-Three such steps were within 0.0030 of mode matching, and up to 1.04e-3 of the power was lost at the ports: see
+Three such steps were within 0.0030 of mode matching, measured before 2026-12-26: see
 [Ports of different size](../galerkin/maxwell3d.md#ports-of-different-size).
 
 Sides must lie along the axes. A mesh over a limit is refused, never coarsened: the message gives the size at the edges, the
@@ -211,8 +203,8 @@ in resonance between two reflections can be off by more than the estimate.
 ## Is a port far enough from the dielectric?
 
 An obstacle that does not fill the cross-section, or not evenly, sends out higher modes besides TE10. The ports absorb each of
-them, up to a cutoff wavenumber of 5.5 π/a, with its own constant (`higher_modes=True` of the solver), so a port may be near the
-dielectric. Until this was so they were absorbed with the constant of TE10, and the solve converged to a wrong scattering
+them, up to a cutoff wavenumber of 5.5 π/a, with its own constant, and nothing else (`higher_modes=True` of the solver), so a port
+may be near the dielectric, and a guide without loss keeps its power. Until this was so they were absorbed with the constant of TE10, and the solve converged to a wrong scattering
 matrix: with a slab of half the width 0.2 widths from the ports it was 0.54 off on a mesh whose own error was 2e-4, and near the
 second cutoff 0.5 off with a thin slab.
 
@@ -221,64 +213,79 @@ second cutoff 0.5 off with a thin slab.
 | largest error of S | ≤ 0.03 | **not met**: 1 of 60, 0.104 (0.302 before; 8 of 60 were above 0.03) |
 | the same at 0.90 to 0.98 of the next cutoff, 60 guides (39 solved, 19 count) | ≤ 0.03 | 0.018 (0.116 before) |
 | S12 = S21 | ≤ 1e-9 | 1.5e-13 |
-| lossless power, the sum of \|S\|² less 1 | ≤ 1e-9 | **not met**: at most 6.1e-2 at order 1 and 1.1e-2 at order 2, median 1.5e-2 and 3.6e-4 (up to 0.40 before) |
+| lossless power, the sum of \|S\|² less 1 | ≤ 1e-9 | met since the change below: at most 5.4e-12 on 287 new guides (first 6.1e-2; 0.40 before) |
 | change of S with far ports (39 guides) | ≤ 1e-3 | 5.9e-5 |
 | change of S with the modes up to 8 π/a | ≤ 0.005 | **not met**: 1 of 175, 0.0079 on a mesh that is itself 1.0 off |
-| time and memory on four hollow guides | ≤ 10 %, ≤ 5 % | **not met**: 1 to 28 % more time, memory within 1 %; more on [other meshes](#what-the-ports-cost) |
+| time and memory on four hollow guides | ≤ 10 %, ≤ 5 % | **not met**: on seven guides 24 % less to 20 % more time, 3 % more to 20 % less memory ([table](#what-the-ports-cost)) |
 
 The one guide above 0.03 has a narrow resonance, where 0.1 % of the frequency changes the exact S by 0.043; its error falls with
-the mesh, 0.111, 0.104 and 0.050. The power is short by the part of the field on the port that the mesh does not resolve into
-modes; it falls with the mesh and was more than the error of S in one of 106 lossless guides. Ports built of the modes alone keep the power to 1e-14 with
-the same error of S, but took 155 s for 92 s on an order-2 guide of 15,360 tetrahedra. The shipped examples keep S to 2.3e-5.
+the mesh, 0.111, 0.104 and 0.050. The shipped examples keep S to 1e-4.
+
+**The change of 2026-12-26.** The rows above, but for the power and the cost, are from before it. The ports then still absorbed with
+the constant of TE10 whatever their modes do not hold, and lost power by it. Now that part meets a magnetic wall. Judged on new random guides,
+order 2 unless said; "off" is the error of S:
+
+| | Guides | Bound | Before → now |
+|---|---|---|---|
+| metal over the whole height, 0.01 to 0.05 widths from a port, against mode matching | 60 | off ≤ 0.05, none worse by 1e-3 | largest 0.024 → 0.024, none worse |
+| blocks of metal or dielectric, against the same mesh with the guide drawn out | 48 (12 more were too large to solve) | none worse by 1e-3 | largest 0.049 → 0.027, none worse |
+| the same at order 1 | 40 | none worse by 0.005 | largest 0.103 → 0.083, worse by at most 0.0027 |
+| slabs over the whole height, against mode matching (post hoc) | 55 | none | largest 0.112 → 0.117; 2 worse by more than 1e-3 |
+| S12 = S21 | 208 | ≤ 1e-9 | 5.7e-12 |
 
 A run still measures the modes that are left out, up to 8 π/a, and warns with `W-PORT-NEAR` (at `physics.<name>.ports`;
 `--strict` ends with 3) when
 
 ```text
-sum over ports and modes of |gamma - beta| / (2 beta) |c|^2 / (a b / 2) > 0.03
+sum over ports and modes of |gamma| / (2 beta) |c|^2 / (a b / 2) > 0.03
 ```
 
-for some driven port, with c the mode's amplitude on the port, gamma its own constant and beta that of TE10. The largest value
-on 32 guides with a **dielectric** box 0.005 to 0.1 widths from a port was 0.016; metal goes higher (below). Judged on 191 guides while the ports still absorbed every
-mode with the TE10 constant, the warning missed 0 of 36 changes of S above 0.05 and was false in 0 of 119 below 0.01; 1 of 58
-warned guides still warned at the lengths to try, where none should have (**registered, not met**).
+for some driven port, with c the mode's amplitude on the port, gamma its own constant and beta that of TE10. The length that it
+advises is reckoned from the decay of the slowest mode left out. On the 248 guides of this section and the next, it was to miss no S off by more than 0.05
+(**registered, not met**: 1 of 7, at order 1 near the second cutoff) and to be false in at most 5 % of those off by less than 0.01: 1 of 190.
 
 ### Metal right in front of a port
 
-**Keep metal edges at least 0.15 widths from a port.** The field at an edge holds modes above 5.5 π/a. The port still absorbs
-those with the constant of TE10: power is lost and S is wrong, and halving the elements hardly helps (S 0.20 off became 0.17 in
-an independent review). Post hoc, twelve of the guides that warned in a random
-search, with a metal block 0.01 to 0.02 widths from a port, at order 2:
+**Keep metal edges at least 0.15 widths from a port.** The field at an edge holds modes above 5.5 π/a, which the port does not
+absorb. Measured post hoc on 100 new random guides with a metal block 0.01 to 0.05 widths from a port, order 2, against the
+same block 25 mm from the port:
 
-| | Range |
-|---|---|
-| S off, against the same block 25 mm from the port | 0.05 to 0.56 |
-| power lost without any lossy material | 7 to 37 % |
-| the size that `W-PORT-NEAR` gave | 0.03 to 0.19 |
-| power lost at the length that it advised | at most 0.03 % |
+| | Before 2026-12-26 | Now |
+|---|---|---|
+| S off, median and largest | 0.011, 0.61 | 0.0047, 0.56 |
+| off by more than 0.03, more than 0.05 | 18, 12 | 7, 6 |
+| largest lost power | 46 % | 2e-13 |
 
-- **The size in the warning can be too small**, here up to 3.4 times: it does not count the modes above 8 π/a.
-- **The length that it advises is longer than needed.** It is reckoned from the slowest higher mode, which the port now absorbs.
-  With 0.4 of the length no guide warned and at most 1 % of the power was lost.
-- Without a warning up to 10 % of the power was lost in other guides like these. In a lossless guide look at |S11|² + |S21|².
+- One guide of the 100 is worse by more than 1e-3 (0.0019 → 0.0029). **Of twelve hard guides picked earlier one got much worse, 0.35 → 0.64**, and
+  the other eleven better. Where S is that far off a narrow resonance sits between the metal and the port.
+- **No power is lost now, so the power no longer shows a port that is too near. Heed `W-PORT-NEAR`.** It came for all 6 that were off by more than 0.05, and
+  for 1 of 76 off by less than 0.01. The size that it gave was at least 0.75 of the error.
+- At the length that it advises, 0.9 to 2.5 mm here, none of the 12 warned guides warned again. Ten were then within 0.02, two still 0.08 and 0.13 off:
+  lengthen once more and compare.
 
 ### What the ports cost
 
-Each port solves once more for each of its modes: 22 modes at a height of half the width, 42 at 0.9 of it. Hollow guides with
-two ports, the best of three runs on four cores:
+Each port solves once for each of its modes: 23 modes at a height of half the width, 43 at 0.9 of it. In return the matrix without
+its ports is real where nothing in the guide is lossy, absorbing or a matched layer, which halves the work of its factor. Hollow guides with
+two ports, the best of three runs on four cores; "plain" ports absorb everything with the constant of TE10:
 
-| Height / width, order, tetrahedra | Time before → now | Peak memory before → now |
+| Height / width, order, tetrahedra | Time, plain → now | Peak memory, plain → now |
 |---|---|---|
-| 0.5, order 2, 2,304 | 0.77 → 1.28 s (+66 %) | 247 → 247 MB |
-| 0.5, order 2, 8,640 | 5.24 → 8.06 s (+54 %) | 841 → 914 MB (+9 %) |
-| 0.5, order 2, 16,896 | 15.7 → 21.5 s (+37 %) | 1,902 → 2,005 MB (+5 %) |
-| 0.9, order 2, 2,016 | 0.96 → 1.62 s (+69 %) | 238 → 296 MB (+24 %) |
-| 0.9, order 2, 9,504 | 7.60 → 13.1 s (+72 %) | 1,041 → 1,380 MB (+33 %) |
-| 0.5, order 1, 16,896 | 1.10 → 1.53 s (+39 %) | 221 → 259 MB (+17 %) |
-| 0.5, order 1, 69,120 | 7.63 → 9.61 s (+26 %) | 977 → 1,095 MB (+12 %) |
+| 0.5, order 2, 2,304 | 0.84 → 0.94 s (+12 %) | 242 → 224 MB |
+| 0.5, order 2, 8,640 | 5.80 → 5.40 s (−7 %) | 844 → 721 MB |
+| 0.5, order 2, 16,896 | 20.3 → 15.5 s (−24 %) | 1,898 → 1,557 MB |
+| 0.9, order 2, 2,016 | 1.07 → 1.28 s (+20 %) | 234 → 241 MB |
+| 0.9, order 2, 9,504 | 10.3 → 9.64 s (−7 %) | 1,059 → 996 MB |
+| 0.5, order 1, 16,896 | 1.38 → 1.18 s (−14 %) | 224 → 211 MB |
+| 0.5, order 1, 69,120 | 9.38 → 7.48 s (−20 %) | 969 → 771 MB |
 
-An independent review measured up to 97 % more time (a height of 0.9 widths, 0.76 → 1.50 s). The shipped examples take 14 to 44 %
-longer.
+**With loss, an absorbing face or a matched layer the matrix is complex, and a run takes longer than with plain ports:** with a lossy slab 30 to 71 % more time and
+15 to 44 % more memory on four guides of 2,304 to 69,120 tetrahedra. The shipped examples take 1.1, 4.8 and 5.2 s for 0.85, 5.5 and 4.2 s.
+
+The matrix without its ports is that of a closed cavity. At a resonance of that cavity it is singular, though the guide is not. Every solve is
+checked by its residual, and where that fails (within about 1e-13 of such a frequency) a second factor and an iteration answer.
+On 44 such resonances, and beside them at 1e-15 to 1e-3 of the frequency, S was within 1.3e-10 of the solve with the ports written into the matrix; with loss, an absorbing face or three
+ports, within 5.5e-11.
 
 ## Results
 
