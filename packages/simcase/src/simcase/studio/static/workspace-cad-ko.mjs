@@ -949,6 +949,10 @@ const MESHER_STAGES = {
 };
 const MESHER_DEFECTS = new Set(['plc', 'regions', 'internal']);
 // the advice of a mesh that can be helped by another size or tolerance
+/** Version 12 section 8, as of batch 17: the memory limit of one solve follows the computer's memory (three quarters of it,
+ * or of its container's limit) unless the server's setting names one; said after a memory refusal's own advice. */
+const SOLVE_LIMIT = [' The limit follows this computer\'s memory; the Studio server\'s setting OPENPHYSICS_CAD_MEMORY_LIMIT_MB changes it.',
+  ' 한도는 이 컴퓨터의 메모리를 따르며, Studio 서버의 설정 OPENPHYSICS_CAD_MEMORY_LIMIT_MB로 바꿀 수 있습니다.'];
 const RETRY = ['Try a different curve tolerance or mesh size; the model is unchanged.', '곡선 허용오차나 메시 크기를 바꿔 보세요. 모델은 바뀌지 않았습니다.'];
 /**
  * Version 16 section 21.5: where the mesher's refusal (CAD_MESH_QUALITY `sliver`, CAD_MESH_TIMEOUT) carries
@@ -1939,9 +1943,9 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {k
       if (p.reason === 'memory') {
         const lead = [`Solving this model would need more memory than the server allows for one run${has ? ` (about ${n(p.estimate)} MB, limit ${n(p.limit)} MB)` : ''}.`,
           `이 모델을 풀려면 서버가 실행 하나에 허용하는 것보다 많은 메모리가 필요합니다${has ? `(약 ${nk(p.estimate)} MB, 한도 ${nk(p.limit)} MB)` : ''}.`];
-        if (held && tolerance) return pair(`${lead[0]}${held[0]}${tolerance[0]}${clean[0]}`, `${lead[1]}${held[1]}${tolerance[1]}${clean[1]}`, false);
-        if (held) return pair(`${lead[0]}${held[0]} Remove small features (Clean-up and regions › Remove small features).`, `${lead[1]}${held[1]} 작은 형상을 지우세요(정리와 영역 › 작은 형상 지우기).`, false);
-        return pair(`${lead[0]} Use a larger size, or larger body and face mesh sizes.`, `${lead[1]} 크기나 바디·면의 메시 크기를 키우세요.`, false);
+        if (held && tolerance) return pair(`${lead[0]}${held[0]}${tolerance[0]}${clean[0]}${SOLVE_LIMIT[0]}`, `${lead[1]}${held[1]}${tolerance[1]}${clean[1]}${SOLVE_LIMIT[1]}`, false);
+        if (held) return pair(`${lead[0]}${held[0]} Remove small features (Clean-up and regions › Remove small features).${SOLVE_LIMIT[0]}`, `${lead[1]}${held[1]} 작은 형상을 지우세요(정리와 영역 › 작은 형상 지우기).${SOLVE_LIMIT[1]}`, false);
+        return pair(`${lead[0]} Use a larger size, or larger body and face mesh sizes.${SOLVE_LIMIT[0]}`, `${lead[1]} 크기나 바디·면의 메시 크기를 키우세요.${SOLVE_LIMIT[1]}`, false);
       }
       // version 9 section 7 (counts settled in stage 6c): estimate F, the curved faces times their
       // pattern applications, against the limit 400; not seconds, and not the mesh size's to change
@@ -2092,13 +2096,13 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {k
         const lim = Number.isFinite(p.limit), peak = Number.isFinite(p.peak_mb);
         const at = lim ? ` (limit ${n(p.limit)} MB${peak ? `, peak ${n(Math.round(p.peak_mb))} MB` : ''})` : '';
         const atk = lim ? `(한도 ${nk(p.limit)} MB${peak ? `, 최고 ${nk(Math.round(p.peak_mb))} MB` : ''})` : '';
-        return pair(`The solve was stopped: it reached the memory the server allows for one run${at}. Nothing was saved. Use a larger mesh size.`,
-          `풀이를 멈췄습니다. 서버가 실행 하나에 허용하는 메모리에 닿았습니다${atk}. 아무것도 저장하지 않았습니다. 메시 크기를 키우세요.`, false);
+        return pair(`The solve was stopped: it reached the memory the server allows for one run${at}. Nothing was saved. Use a larger mesh size.${SOLVE_LIMIT[0]}`,
+          `풀이를 멈췄습니다. 서버가 실행 하나에 허용하는 메모리에 닿았습니다${atk}. 아무것도 저장하지 않았습니다. 메시 크기를 키우세요.${SOLVE_LIMIT[1]}`, false);
       }
       // version 12: the memory of the solve, from the mesh, in MB
       if (p.reason === 'memory')
-        return pair(`The mesh is made, but solving it would need more memory than the server allows for one run${has ? ` (${n(p.values)} MB, limit ${n(p.limit)} MB)` : ''}. Use a larger mesh size.`,
-          `메시는 만들었지만 풀려면 서버가 실행 하나에 허용하는 것보다 많은 메모리가 필요합니다${has ? `(${nk(p.values)} MB, 한도 ${nk(p.limit)} MB)` : ''}. 메시 크기를 키우세요.`, false);
+        return pair(`The mesh is made, but solving it would need more memory than the server allows for one run${has ? ` (${n(p.values)} MB, limit ${n(p.limit)} MB)` : ''}. Use a larger mesh size.${SOLVE_LIMIT[0]}`,
+          `메시는 만들었지만 풀려면 서버가 실행 하나에 허용하는 것보다 많은 메모리가 필요합니다${has ? `(${nk(p.values)} MB, 한도 ${nk(p.limit)} MB)` : ''}. 메시 크기를 키우세요.${SOLVE_LIMIT[1]}`, false);
       if (p.reason === 'record')
         return pair(`The saved temperature fields would be too large${has ? ` (${n(p.values)} values, limit ${n(p.limit)})` : ''}. Save fewer times: raise "Save every", or use a larger mesh size.`,
           `저장할 온도장이 너무 큽니다${has ? `(값 ${nk(p.values)}개, 한도 ${nk(p.limit)}개)` : ''}. 저장 간격을 늘려 저장 시각을 줄이거나 메시 크기를 키우세요.`, false);
