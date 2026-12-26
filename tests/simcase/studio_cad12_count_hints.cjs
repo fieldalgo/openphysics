@@ -65,17 +65,19 @@ test('the mesher\'s own cap: what passed, what was counted, and the same remedy'
  assert.equal(K.cadRefusal({code:'CAD_MESH_LIMIT',params:{}}).en,'The mesh would exceed the element limit. Use a larger size, or larger body and face mesh sizes.');
 });
 
+// batch 17: the memory refusals end with where the limit comes from
+const LIMIT=' By default the limit follows this computer\'s memory; the Studio server\'s setting OPENPHYSICS_CAD_MEMORY_LIMIT_MB changes it.';
 test('the memory refusal: the same rule on the count it carries',()=>{
  const p={reason:'memory',estimate:10025,limit:8192,whole:true,h_mm:26,curve_tolerance_mm:0.1,tetrahedra:504000,volume_tetrahedra:1100,graded_share:0.6};
  const t=K.cadRefusal({code:'CAD_MESH_LIMIT',params:p});
  assert.ok(t.en.startsWith('Solving this model would need more memory than the server allows for one run (about 10,025 MB, limit 8,192 MB). Small features'));
- assert.ok(t.en.endsWith(`${TOL} Or remove small features (Clean-up and regions › Remove small features).`));
+ assert.ok(t.en.endsWith(`${TOL} Or remove small features (Clean-up and regions › Remove small features).${LIMIT}`));
  assert.ok(!t.en.includes('Use a larger size'));
  const v=K.cadRefusal({code:'CAD_MESH_LIMIT',params:{...p,volume_tetrahedra:400000,graded_share:0.1}});
- assert.equal(v.en,'Solving this model would need more memory than the server allows for one run (about 10,025 MB, limit 8,192 MB). Use a larger size, or larger body and face mesh sizes.');
+ assert.equal(v.en,'Solving this model would need more memory than the server allows for one run (about 10,025 MB, limit 8,192 MB). Use a larger size, or larger body and face mesh sizes. By default the limit follows this computer\'s memory; the Studio server\'s setting OPENPHYSICS_CAD_MEMORY_LIMIT_MB changes it.');
  // without the counts (an older server): as before
  assert.equal(K.cadRefusal({code:'CAD_MESH_LIMIT',params:{reason:'memory',estimate:10025,limit:8192}}).en,
-  'Solving this model would need more memory than the server allows for one run (about 10,025 MB, limit 8,192 MB). Use a larger size, or larger body and face mesh sizes.');
+  'Solving this model would need more memory than the server allows for one run (about 10,025 MB, limit 8,192 MB). Use a larger size, or larger body and face mesh sizes. By default the limit follows this computer\'s memory; the Studio server\'s setting OPENPHYSICS_CAD_MEMORY_LIMIT_MB changes it.');
 });
 
 test('the count\'s longest wait in the status bar takes in the search for a size',async()=>{
