@@ -34,6 +34,7 @@ TESTS = {
         "tests/simcase/test_registry.py",
         "tests/simcase/test_number_bounds_corpus.py",
         "tests/simcase/test_geometry_document_doc_claims.py",
+        "tests/simcase/test_execution_line.py",
     ],
     "stored reference values": [
         "tools/tests/test_reference_values.py",

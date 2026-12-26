@@ -193,6 +193,33 @@ single mesh. A fixed-point driver waits for a third coupled pair, and
 grid-to-mesh projection waits for a second engine
 ([limits](packages/galerkin/coupling.md#limits)).
 
+### The execution line
+
+Coupled physics is meant to run through one layer, `galerkin.coupling`. Today a coupled
+iteration runs in three places: the loop of the
+[multiphysics document](packages/simcase/multiphysics_document.md#solve-order-and-loops), the loops of
+Studio's CAD studies ([CAD document version 14](packages/simcase/cad_document_v14.md)) and
+galerkin's own pair workflows, such as
+[temperature-dependent Joule heating](packages/galerkin/temperature_joule_heating.md). They are
+being brought into the shared layer, starting with the 3D chain of electric conduction, heat and
+structure. Until the multiphysics document and the CAD studies both solve that chain through it,
+[`tests/simcase/test_execution_line.py`](../tests/simcase/test_execution_line.py) holds these at
+today's numbers:
+
+- the built-in kinds and document types, and the types that solve two physics in one type;
+- Studio's HTML pages and the pages a document opens on;
+- the names of run-record formats;
+- the CAD document's study kinds, the keys of a study's `coupling` and the document version;
+- the functions outside `galerkin.coupling` that relax an iterate themselves.
+
+Its lists only shrink. A change that must add an entry edits the list and says why, and a new
+pair of physics is a coupling between two document types, not a new type.
+
+The last count is a stand-in for "a coupled loop of its own". It sees a function that multiplies
+by a value named `relaxation` or `relaxation_factor`, or that updates `x = x + w (y - x)` inside
+a loop. It does not see an alternation without relaxation, a factor under another name, several
+fields solved in one Newton system, or JavaScript.
+
 ## Adding a physics
 
 1. **Formulation in galerkin.** Add one module. Build element matrices with
