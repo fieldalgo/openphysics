@@ -92,9 +92,14 @@ Compared with commercial finite-element tools:
   and [electrical records](docs/packages/physmat/overview.md#electrical-and-dielectric-records-sourced-room-temperature).
   Other materials are entered by value.
 - **Coupling.** Specific pairs are solved together, such as Joule heating with σ(T),
-  piezoelectricity, vibroacoustics and poroelasticity. Heat to mechanics is one-way and
-  sequential ([transient heat to mechanics](docs/packages/galerkin/transient_thermal_mechanical.md)),
-  and there is no general coupled multiphysics solver.
+  piezoelectricity, vibroacoustics and poroelasticity. In the document types, heat to mechanics is
+  one-way and sequential ([transient heat to mechanics](docs/packages/galerkin/transient_thermal_mechanical.md)).
+  Two paths feed the deformation back into the heat solve: the
+  [gap coupling](docs/packages/galerkin/thermal_mechanical_workflow.md#two-way-gap-coupling) of the Python
+  workflow and the coupled thermo-elasticity of Studio's CAD studies
+  ([CAD document version 14](docs/packages/simcase/cad_document_v14.md)). A
+  [multiphysics document](docs/packages/simcase/multiphysics_document.md) connects four 2D document types
+  on one mesh. There is no general coupled multiphysics solver.
 - **Coverage.** Many capabilities exist only as Python engines, without a JSON document
   or a Studio view; the [table](docs/capabilities.md) marks them "Python only".
 - **Evidence.** Verification is against closed-form solutions, other solvers and mesh

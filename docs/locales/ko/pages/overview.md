@@ -72,8 +72,12 @@ OpenPhysics는 열전도, 전기 전도와 줄 가열, 전자기, 구조, 음향
   몇 개의 [온도 표](packages/physmat/overview.md#온도-표-출처-있음-선형-외삽-없음),
   [전기 기록](packages/physmat/overview.md#전기유전-레코드-출처-있음-상온)입니다.
   다른 재료는 값으로 입력합니다.
-- **연성.** σ(T)가 있는 줄 가열, 압전, 진동음향, 다공탄성처럼 정해진 쌍은 함께 풉니다. 열에서
-  기계로는 한 방향으로 차례대로 풀며([과도 열전도→기계](packages/galerkin/transient_thermal_mechanical.md)),
+- **연성.** σ(T)가 있는 줄 가열, 압전, 진동음향, 다공탄성처럼 정해진 쌍은 함께 풉니다. 문서 유형에서는
+  열에서 기계로 한 방향으로 차례대로 풉니다([과도 열전도→기계](packages/galerkin/transient_thermal_mechanical.md)).
+  변형을 열 풀이로 되돌리는 길은 둘입니다. Python workflow의
+  [간극 연성](packages/galerkin/thermal_mechanical_workflow.md#양방향-간극-연성)과 Studio CAD 연구의 연성
+  열탄성([CAD 문서 14판](packages/simcase/cad_document_v14.md))입니다.
+  [다중물리 문서](packages/simcase/multiphysics_document.md)는 2D 문서 유형 넷을 한 메시에서 잇습니다.
   범용 연성 다중물리 해석기는 없습니다.
 - **적용 범위.** 많은 기능이 JSON 문서나 Studio 화면 없이 Python 엔진으로만 있습니다.
   [표](capabilities.md)는 이를 "Python만"으로 표시합니다.
