@@ -19,15 +19,20 @@ same = transfer(temperature, mesh)     # identity on the same mesh
 
 ## 메시 계약
 
-커널은 `galerkin.mesh.Mesh`에서 동작합니다. 2D 선형(P1) 삼각형이고 좌표는 SI 미터입니다.
-`MeshSignature`가 일치하면 두 메시는 연성에서 같은 메시입니다.
+커널은 `galerkin.mesh.Mesh`(2D 선형(P1) 삼각형)나 `galerkin.mesh3d.Mesh3D`(선형 사면체)에서
+동작합니다. 좌표는 SI 미터입니다. `MeshSignature`가 일치하면 두 메시는 연성에서 같은 메시입니다.
 
 - 절점 좌표가 허용오차 없이 정확히 같습니다.
-- 삼각형 연결이 같습니다. 삼각형 순서와 각 삼각형 안의 절점 순서도 같아야 합니다.
-- 기본으로 삼각형 영역 번호와 영역 이름도 같아야 합니다. `regions=False`는 기하와 연결만 비교합니다.
+- 요소(삼각형 또는 사면체) 연결이 같습니다. 요소 순서와 각 요소 안의 절점 순서도 같아야 합니다.
+- 기본으로 요소 영역 번호와 영역 이름도 같아야 합니다. `regions=False`는 기하와 연결만 비교합니다.
 
 경계 태그는 signature에 들어가지 않습니다. 각 물리는 공유 메시 위에 자기 경계조건을 둡니다.
 메시를 정확히 같게 복사한 것은 일치합니다. 그 밖의 메시는 다른 메시입니다.
+
+field는 자기 종류의 메시에만 씁니다. 삼각형 field에 사면체 메시를 주거나 그 반대로 주면, 필요한
+메시를 이름으로 밝힌 `ValueError`를 냅니다. 2차, 곡선, 육면체 3D 메시(`QuadraticMesh3D`,
+`CurvedMesh3D`, `HexMesh3D`)는 거부합니다. 사면체에서는 signature가 연결을 `tets`에 담고
+`triangles`는 None이며, 삼각형에서는 그 반대입니다.
 
 ## Field 계약
 
@@ -35,7 +40,7 @@ same = transfer(temperature, mesh)     # identity on the same mesh
 
 | 항목 | 계약 |
 |---|---|
-| `location` | `"node"`: 메시 절점마다 값 하나, 모양 (N,). `"element"`: 삼각형마다 그 위에서 일정한 값 하나, 모양 (M,). |
+| `location` | `"node"`: 메시 절점마다 값 하나, 모양 (N,). `"element"`: 삼각형이나 사면체마다 그 위에서 일정한 값 하나, 모양 (M,). |
 | `values` | 읽기 전용 float64 사본이며 유한한 실수입니다. 불리언·복소수·비수치·비유한·범위 초과 값은 `ValueError`를 냅니다. |
 | `unit` | 비어 있지 않은 SI 단위 문자열입니다. 예: `"K"`, `"W/m^3"`. 기록만 하고 변환하거나 추정하지 않습니다. |
 | 배열 라이브러리 | NumPy만 받습니다. JAX·PyTorch 배열은 `TypeError`를 냅니다. 물리 사이의 field가 미분을 끊기 때문입니다. |
@@ -116,7 +121,8 @@ chain.completed  # ("heat", "mechanics")
 
 ## 한계
 
-- 2D P1 삼각형 메시만 다룹니다. 3D 메시(`Mesh3D`)와 변(Nédélec) 장은 이 층의 field가 아닙니다.
+- 삼각형(`Mesh`)이나 사면체(`Mesh3D`)의 P1 메시와 스칼라 값만 다룹니다. 2차, 곡선, 육면체 3D 메시,
+  벡터, 변(Nédélec) 장은 이 층의 field가 아닙니다.
 - `Field`와 `transfer`는 같은 메시만 다룹니다. 사면체 메시 사이는 위의 `transfer3d`를 씁니다.
   격자↔메시 전달은 없습니다.
 - NumPy만 다룹니다. 미분은 field를 건너가지 않습니다.

@@ -68,6 +68,8 @@ class ElementPermittivity:
     _field: Field
 
     def __init__(self, mesh, values):
+        if not isinstance(mesh, Mesh):                    # a triangle mesh: a Field also takes tetrahedra
+            raise ValueError("mesh must be a galerkin.mesh.Mesh")
         field = Field(mesh, values, location="element", unit="1", name="element permittivity")
         if np.any(field.values <= 0):
             raise ValueError("element permittivity must be strictly positive")
