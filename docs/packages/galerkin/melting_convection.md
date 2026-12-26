@@ -14,9 +14,12 @@
 - **Limits:** one material fills the whole mesh, with no slip on all of its boundary; no inert regions, open
   boundaries or moving walls; constant boundary data; planar only. The porosity constants have no defaults.
 - **Validation:** zero gravity reproduces `phase_change` to rounding; one step without phase change is
-  `transient_navier_stokes`'s backward-Euler step; the heat balance closes per step to rounding. The benchmarks
-  against Case #3 of the 1999 comparison exercise (E1) are registered but **not run yet**. One registered criterion
-  of the solver (G1, the Newton order) is **not met** (see [Validation](#validation)).
+  `transient_navier_stokes`'s backward-Euler step; the heat balance closes per step to rounding. Against Case #3 of
+  the 1999 comparison exercise (E1) the registered gates E1a, E1b and E1d are met on the judged mesh 1/64g, but the
+  result is **not mesh-converged** there: the melted fraction and ∫Nu still change by about 8 % from 1/32g to 1/64g.
+  The comparison with an independent finite-volume solver (E2) is therefore **not decidable at the registered
+  resolution**; reported without a verdict, the engine's melted fraction at t₄ is 8.4 % below it. Two registered
+  criteria are **not met**: G1 (the Newton order) and injection (b), whose run stopped (see [Validation](#validation)).
 
 ```python
 import numpy as np
@@ -142,7 +145,10 @@ product code: the judged E1 mesh is the hot-wall graded 1/64g; a gate E1d on the
 within ±10 %; E1b with g = 0 within ±1 %; an independent finite-volume solver (E2) mandatory; `max_solid_speed` on
 all-solid triangles; a sign check in the default tier; and the pressure sign B = −∫ φ div ψ. The default-tier and slow
 gates below were measured on 2026-12-24 on Linux (Python 3.12, one thread). Tests:
-`tests/galerkin/test_melting_convection.py`; cases in `tests/galerkin/melting_convection_cases.py`.
+`tests/galerkin/test_melting_convection.py`; cases in `tests/galerkin/melting_convection_cases.py`. The heavy tier
+(D, E1–E4, F and injections (b), (c)) ran from 2026-12-24 to 2026-12-26 on the same kind of machine, one thread per
+case: `studies/melting_convection_heavy.py`, judged by its `verdicts` and `e2` from the cases' lines (see
+[Heavy tier](#heavy-tier)).
 
 **Shared setup.**
 
@@ -169,15 +175,15 @@ gates below were measured on 2026-12-24 on Linux (Python 3.12, one thread). Test
 | C1 | E1 on 16 × 16, 20 steps, and the P4 rectangle with gravity; supg and none | per step \|imbalance\| ≤ 1e-10 × bound; advective remainder ≤ 1e-9 of the step's Σ\|rates\| | \|imbalance\| / bound ≤ 4.5e-14 (E1 supg; 3.3e-16 none; rectangle 9.9e-16, 6.6e-16); remainder ≤ 7.7e-17 of the rates | passed |
 | C2 | as C1 | cumulative ≤ 1e-9 | ≤ 3.2e-15 | passed |
 | C3 | injection (a): P2 interpolant of T(H) advected, E1 case, none (reported) | — | the per-step imbalance reaches 1.8e-6 of the step's rates | reported |
-| D | porosity constant, offset and mushy width on 1/32g (reported) | — | not run yet (heavy) | — |
+| D | porosity constant, offset and mushy width on 1/32g (reported) | — | 9 of 10 runs finished; C* = 1e10 with b = 1e-3 stopped at step 222 of 400 (no convergence in 9,200 iterations). [Table](#heavy-tier) | reported |
 | E0 | scikit-fem cross-check (optional) | rel ≤ 1e-9 | not run: no script was written before the engine's results | — |
-| E1a | ∫₀^{t₄} Nu dτ with the wall-strip correction, 1/64g | within ±10 % of 0.19727 | not run yet (heavy). Known when the ±10 % gate was fixed: the reviewer's solver gives about 0.205 (+3.8 %); known before the run: the finite-volume tool gives 0.2086 at 192² (+5.7 %) | — |
-| E1b | f_m(t₂) with g = 0, 1/64g | within ±1 % of 0.062230 | not run yet (heavy) | — |
-| E1b-g, E1c, E1e | f_m(t₂) with gravity; f_m(t₁…t₄), Nu(τ), fronts; max_solid_speed of the healthy run (reported) | — | not run yet (heavy) | — |
-| E1d | x_f(0.9 H) − x_f(0.1 H) at t₄, 1/64g | > 1/32 | not run yet (heavy) | — |
-| E2 | the independent finite-volume solver on E1 | \|Δ\| ≤ 3 % (f_m(t₄), ∫Nu), ≤ 0.03 H (x_f(0.5 H)) | not run yet (heavy): its values were stored before the engine's E1 runs | — |
-| E3, E4 | octadecane after Okada; tin Case #2 early time (reported) | — | not run yet (heavy) | — |
-| F | mesh (1/16g, 1/32g, 1/64g) and time-step convergence (reported) | — | not run yet (heavy) | — |
+| E1a | ∫₀^{t₄} Nu dτ with the wall-strip correction, 1/64g | within ±10 % of 0.19727 | 0.191502 (−2.9 %), of it the wall strip 0.004284; 1/32g 0.177397, so it is flagged not mesh-converged at the judged mesh; the uniform 1/128 gives 0.195144 (−1.1 %), on the same side. Known when the ±10 % gate was fixed: the reviewer's solver gives about 0.205 (+3.8 %); known before the run: the finite-volume tool gives 0.2086 at 192² (+5.7 %) | met |
+| E1b | f_m(t₂) with g = 0, 1/64g | within ±1 % of 0.062230 | 0.0622019 (−0.045 %) | met |
+| E1b-g, E1c, E1e | f_m(t₂) with gravity; f_m(t₁…t₄), Nu(τ), fronts; max_solid_speed of the healthy run (reported) | — | f_m(t₂) 0.062616 (+0.62 % against Neumann); f_m(t₁…t₄) 0.03112, 0.06262, 0.12094, 0.18084; mean Nu over [t₃, t₄] 15.96 (the correlation 17.56); x_f at t₄ from 0.119 (0.1 H) to 0.304 (H); max_solid_speed 8.0e-6 α/H (≤ 1e-2) | reported |
+| E1d | x_f(0.9 H) − x_f(0.1 H) at t₄, 1/64g | > 1/32 | 0.1607; the uniform 1/128 0.1861, on the same side | met |
+| E2 | the independent finite-volume solver on E1 | \|Δ\| ≤ 3 % (f_m(t₄), ∫Nu), ≤ 0.03 H (x_f(0.5 H)); judged only if each tool settles over its registered pair (1 %, 1 %, 0.01 H) | the engine does not settle from 1/32g to 1/64g: f_m(t₄) changes by 7.97 %, ∫Nu by 7.95 % (x_f by 0.0081 H); the other tool settles from 128² to 256² (0.031 %, 0.015 %, 0.0036 H). Reported without a verdict, 1/64g against 256²: f_m(t₄) 0.18084 against 0.19734 (−8.4 %), ∫Nu 0.19150 against 0.20860 (−8.2 %), x_f(0.5 H) 0.1658 against 0.1726 (0.0068 H) | not decidable at the registered resolution |
+| E3, E4 | octadecane after Okada; tin Case #2 early time (reported) | — | E4: f_m 0.08939 (+0.10 % against Neumann), ∫Nu 0.08986 (−4.4 % against the correlation). E3: [below](#heavy-tier) | reported |
+| F | mesh (1/16g, 1/32g, 1/64g) and time-step convergence (reported) | — | the mesh sequence is not in its asymptotic range; the step converges at first order. [Table](#heavy-tier) | reported |
 | G1 | E1 on 16 × 16, none, δ = 0.2 ΔT, steps 5–15 | on steps whose active set is unchanged over the last three iterations, the order of the last three residuals ≥ 1.5; at least 5 such steps | 11 qualifying steps; orders 0.83 to 0.93 on eight of them, 3.20, 2.82, 2.62 on three | **registered, not met** |
 | G2 | refusals | each raises by name | as listed in the test | passed |
 | G3 | E1 on 16 × 16 with two iterations allowed | `MeltingConvectionConvergenceError` with time_index and history; no result | as required | passed |
@@ -187,10 +193,82 @@ gates below were measured on 2026-12-24 on Linux (Python 3.12, one thread). Test
 | Injection | Caught by (registered) | Measured | Verdict |
 |---|---|---|---|
 | (a) advection of the P2 interpolant of T(H) | C1 | C1: \|imbalance\| / bound 1.8e-6 (threshold 1e-10); C2 5.7e-7 | caught |
-| (b) Darcy term dropped | E1a and max_solid_speed > 1e-2 α/H, E1 on 1/32g | not run yet (heavy) | — |
-| (c) buoyancy sign flipped | E1d on 1/32g | not run yet (heavy) | — |
+| (b) Darcy term dropped | E1a and max_solid_speed > 1e-2 α/H, E1 on 1/32g | the injected run stopped ("Factor is exactly singular") before t₄, so no registered measure was evaluated | **registered, not met**: not caught (the registration counts a run that does not finish as no catch) |
+| (c) buoyancy sign flipped | E1d on 1/32g | the uninjected 1/32g tilt is 0.0991 (> 1/16, so judged); injected −0.0909 (≤ 1/16) | caught |
 | (d) dD/dH left out of the Jacobian | G1 | G1: orders 0.95–1.08 on its 10 qualifying steps | not decidable: G1 is not met on the uninjected run |
 | (e) SUPG weight φ_i in place of u·∇φ_i | C1 | C1: 5.2e-4 (threshold 1e-10; the rectangle with SUPG); C2 2.1e-4 | caught |
+
+### Heavy tier
+
+One JSON line per case; the verdicts above come from those lines. Two runs reached a time limit before writing a
+line and were started again from the beginning with a checkpoint: E1 on 1/64g and D at C* = 1e10, b = 1e-3. No
+line was set aside.
+
+Six runs continued from a checkpoint across processes: E1 on 1/64g (2 processes), Δτ = 1.25e-5 (3) and 5e-5 (2),
+E3 (3), D at C* = 1e10, b = 1e-6 (2), and the uniform 1/128 (15). All but the last ran on one numpy, scipy, BLAS and
+CPU, so they equal runs never stopped, bit for bit. The uniform 1/128's last three processes (steps 335–400) ran on
+another CPU of the same family (2.10 instead of 2.30 GHz) after the machine was replaced, so that run equals an
+uninterrupted one to rounding only.
+
+**D, porosity on 1/32g** (E1 otherwise; δ is the mushy width over ΔT; reported):
+
+| C* | b | δ | f_m(t₁, t₂, t₃, t₄) | ∫Nu(t₄) | x_f(0.5 H) at t₄ | max_solid_speed (α/H) | Newton iterations |
+|---|---|---|---|---|---|---|---|
+| 1e4 | 1e-3 | 0.01 | 0.0319, 0.0731, 0.1839, 0.2896 | 0.3159 | 0.0527 | 1.4 | 4,139 |
+| 1e4 | 1e-6 | 0.01 | 0.0317, 0.0718, 0.1808, 0.2911 | 0.3128 | 0.0650 | 1.3e-2 | 4,261 |
+| 1e6 | 1e-3 | 0.01 | 0.0312, 0.0633, 0.1257, 0.1903 | 0.2019 | 0.1471 | 8.8e-2 | 3,198 |
+| 1e6 | 1e-6 | 0.01 | 0.0312, 0.0633, 0.1254, 0.1895 | 0.2010 | 0.1471 | 6.1e-4 | 3,198 |
+| 1e6 | 1e-6 | 0.005 | 0.0312, 0.0633, 0.1254, 0.1891 | 0.2006 | 0.1471 | 7.1e-4 | 3,210 |
+| 1e6 | 1e-6 | 0.02 | 0.0312, 0.0633, 0.1256, 0.1902 | 0.2018 | 0.1472 | 3.1e-4 | 3,189 |
+| 1e8 | 1e-3 | 0.01 | 0.0312, 0.0624, 0.1154, 0.1675 | 0.1774 | 0.1577 | 7.3e-4 | 3,100 |
+| 1e8 | 1e-6 | 0.01 | 0.0312, 0.0624, 0.1154, 0.1675 | 0.1774 | 0.1577 | 7.7e-6 | 3,101 |
+| 1e10 | 1e-3 | 0.01 | stopped at step 222 (τ = 5.55e-3): 9,200 iterations, normalized residuals 0.017, 1.2e-8, 1.4e-16 | — | — | — | — |
+| 1e10 | 1e-6 | 0.01 | 0.0312, 0.0623, 0.1142, 0.1642 | 0.1739 | 0.1561 | 7.8e-8 | 4,917 |
+
+- max_solid_speed falls by 0.88 decades per decade of C* at b = 1e-6, and by 0.82 at b = 1e-3.
+- At C* = 1e4 the solid is not held: it moves at up to 1.4 α/H, and x_f at t₄ jumps from 0.05 at 0.5 H to 0.54 at
+  0.75 H and 0.98 at 0.9 H.
+- From C* = 1e8 to 1e10 f_m(t₄) changes by 2 %, and the mushy width (δ = 0.005 to 0.02) by 0.6 %.
+
+**F, convergence** (reported; orders from three levels; the uniform 1/128 is appended and in no order):
+
+| Quantity at t₄ unless noted | 1/16g | 1/32g | 1/64g | Order | Uniform 1/128 |
+|---|---|---|---|---|---|
+| f_m(t₁) | 0.031571 | 0.031200 | 0.031117 | 2.16 | 0.031120 |
+| f_m(t₂) | 0.062395 | 0.062389 | 0.062616 | −5.3 (not monotone) | 0.062635 |
+| f_m(t₃) | 0.11063 | 0.11544 | 0.12094 | −0.20 | 0.12189 |
+| f_m(t₄) | 0.15231 | 0.16749 | 0.18084 | 0.19 | 0.18443 |
+| ∫Nu | 0.16086 | 0.17740 | 0.19150 | 0.23 | 0.19514 |
+| x_f(0.5 H) | 0.1487 | 0.1577 | 0.1658 | 0.14 | 0.1665 |
+| x_f(H) | 0.1993 | 0.2449 | 0.3039 | −0.37 | 0.3324 |
+
+| Quantity at t₄ unless noted, 1/64g | Δτ = 5e-5 | 2.5e-5 | 1.25e-5 | Order | Richardson |
+|---|---|---|---|---|---|
+| f_m(t₂) | 0.062644 | 0.062616 | 0.062603 | 1.04 | 0.062591 |
+| f_m(t₄) | 0.18133 | 0.18084 | 0.18061 | 1.04 | 0.18038 |
+| ∫Nu | 0.19200 | 0.19150 | 0.19125 | 1.01 | 0.19101 |
+| x_f(0.5 H) | 0.16575 | 0.16583 | 0.16586 | 1.67 | 0.16587 |
+| x_f(H) | 0.30654 | 0.30394 | 0.30325 | 1.92 | 0.30300 |
+
+- The time step converges at first order, as backward Euler should; at Δτ = 2.5e-5 its error in f_m(t₄) is about
+  0.25 % (from the Richardson value).
+- The mesh does not: the orders are far below the elements' and change sign, so no Richardson value is used. The
+  error at 1/64g is the larger one, and it is not known: the uniform 1/128 is 2.0 % above 1/64g in f_m(t₄) and the
+  finite-volume solver at 256² 9.1 % above. The two meshes differ in grading as well as size, so 1/128 does not
+  extend the graded sequence.
+
+**E3 and E4** (reported; their cases are in the script's docstrings):
+
+- E3, octadecane after Okada (Ra 3.27e5, Pr 56.2, Ste 0.045, uniform 1/64): f_m 0.2773 at t = 39.9 H²/ν and 0.4784 at
+  78.7 H²/ν; ∫Nu 0.2847 and 0.4918; at 78.7 H²/ν x_f is 0.291 at 0.1 H, 0.463 at 0.5 H and 0.683 at H.
+- E4, tin Case #2 at τ = 4e-3 (Pr 0.02, Ra 2.5e5, Ste 0.01, uniform 1/64, Δτ = 1e-5): f_m 0.08939 against Neumann's
+  0.08930 (+0.10 %); ∫Nu 0.08986 against the correlation's 0.093984 (−4.4 %); the front is nearly vertical (x_f
+  0.0880 at 0.1 H, 0.0894 at H).
+
+**Injection (b).** The run without the Darcy term stopped with "Factor is exactly singular" after 316 s (the healthy
+1/32g run takes 1,221 s); numpy reported overflows in the assembly before it. It wrote no f_m, ∫Nu or
+max_solid_speed, so neither registered check could be evaluated. Amendment 3 fixed before the run that such a run
+is "not caught, registered, not met"; a stop is not counted as a catch.
 
 ### G1, registered, not met
 
@@ -265,7 +343,15 @@ t₁) in its own process: `studies/melting_convection_t0.py`.
   and (c) on 1/32g 0.4 h); P2 4.1 h; P3 1.4 h; P4 4.4 h (E3 and E4 with E1's iteration count, not measured); P5, the
   uniform 1/128 (reported), 13.9 h at most 2.6 GB. That is inside amendment 1's 24 h and 3.5 GB, so it may run after
   the 1/64g verdicts.
-- None of these runs has been made.
+- Measured in the heavy tier (2026-12-24 to 26; up to four single-thread cases at once on the same machine, so again
+  upper estimates):
+  - E1 on 1/64g: 8,355 s, 2,917 Newton iterations (7.3 per step; the projection assumed 4), 2.9 s per iteration,
+    1.0 GB. On 1/32g 1,221 s, on 1/16g 193 s.
+  - The uniform 1/128: 92,709 s (25.8 h) over 15 processes, 3,437 iterations, 27 s per iteration (the projection
+    28 s), peak 3.76 GB. That is above the projected 13.9 h and 2.6 GB, and above amendment 1's 24 h and 3.5 GB.
+  - Δτ = 1.25e-5: 14,036 s, 1.8 GB; Δτ = 5e-5: 5,656 s. E3: 17,480 s, 1.8 GB; E4: 3,789 s.
+  - D on 1/32g: 1,184 to 2,130 s per run, and 4,882 s for the one that stopped.
+  - The whole tier took about 34 h of elapsed time.
 - A judged run longer than a machine session continues from a checkpoint: `--checkpoint PATH` saves the state after
   every `--checkpoint-every` steps (default 10), and the same command started again goes on after the last saved step.
   The continued run equals one never stopped, bit for bit (`tests/galerkin/test_melting_convection_checkpoint.py`,
@@ -280,9 +366,16 @@ t₁) in its own process: `studies/melting_convection_t0.py`.
 - One material fills the mesh, with no slip on all of its boundary. No inert regions or walls (conjugate), several
   materials, k(T) tables, open boundaries, moving walls, non-zero initial velocity or time-dependent boundary data.
   The exact heat balance needs this: inert regions or open boundaries would break it, as in `buoyant_flow`.
-- The benchmarks against Case #3 (E1), the porosity study (D), the convergence study (F), the octadecane and tin
-  reports (E3, E4) and the independent comparison (E2) have not been run. The results below the solver checks are
-  therefore not validated against a physical reference yet.
+- E1 meets its gates on the judged mesh, but the solution is not mesh-converged there: f_m(t₄) is 0.1523, 0.1675
+  and 0.1808 on 1/16g, 1/32g and 1/64g, and 0.1844 on the uniform 1/128. The independent comparison (E2) is
+  therefore not decidable at the registered resolution, and the engine's f_m(t₄) on 1/64g is 8.4 % below the
+  finite-volume solver's at 256²: on meshes of this size the melted fraction and ∫Nu of E1 come out several per
+  cent low.
+- The engine gives no warning that a mesh is too coarse: it has no resolution check, and the 1/64g run printed none.
+  Only the study's verdict flags E1a as not mesh-converged. Check convergence by refining.
+- The porosity study (D), the convergence study (F) and the octadecane and tin cases (E3, E4) are reported, not
+  judged. Injection (b) was not caught (its run stopped), so the registered checks for a missing Darcy term are not
+  shown to work.
 - The porosity constants are inputs with no default and no validated value; results depend on them.
 - G1 is registered, not met: the measured Newton order is limited by the rounding floor at the last iterate (see
   above). With SUPG τ is lagged, so Newton is not quadratic.
