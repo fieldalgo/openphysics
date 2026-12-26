@@ -1,0 +1,15 @@
+{
+ "cad_worker_files": {
+  "files_that_only_name_it": [
+   "tests/simcase/test_execution_line.py"
+  ]
+ },
+ "durations": {
+  "longest_test": {
+   "tests/simcase/test_execution_line.py": 8.0
+  },
+  "seconds": {
+   "tests/simcase/test_execution_line.py": 24.0
+  }
+ }
+}
