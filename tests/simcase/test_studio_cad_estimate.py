@@ -150,7 +150,7 @@ def test_a_refusals_estimate_is_the_routes_value(monkeypatch):
                                                         "curve_tolerance_mm", "graded_share"}
     monkeypatch.setenv(cad_limits.LIMIT_VARIABLE, str(answer["memory_mb"]))
     assert cad_study.estimate(doc, study, h)["ok"] is True
-    monkeypatch.delenv(cad_limits.LIMIT_VARIABLE)
+    monkeypatch.setenv(cad_limits.LIMIT_VARIABLE, "8192")
     elements = cad_study.estimate(doc, study, h / 70)["params"]       # over 1.5 x 900,000 (section 24)
     assert elements["reason"] == "elements" and isinstance(elements["estimate"], int)
     checked = cad_study.check(doc, study, h / 70)

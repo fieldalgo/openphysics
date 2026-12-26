@@ -356,7 +356,7 @@ def test_studio_reads_saves_and_opens_order_2_records_and_still_refuses_broken_o
                                             dict(kind="thermo_structural", reference_kelvin=300)), version=16))["record"]}
     # a run whose first solve was stopped at the memory limit and solved again without factoring (section 15.4)
     from test_studio_cad_order2_limits import Jobs as Slots, bimetal_cantilever, stop_first_solve
-    monkeypatch.delenv(cad_limits.LIMIT_VARIABLE, raising=False)
+    monkeypatch.setenv(cad_limits.LIMIT_VARIABLE, "8192")
     stop_first_solve(monkeypatch)
     records["stopped"] = cad_study.run(bimetal_cantilever(2.0), "study99", 2.0, None, jobs=Slots())["record"]
     assert all(r is not None for r in records.values()), records

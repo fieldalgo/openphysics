@@ -111,7 +111,7 @@ def refused_iteration(tmp_path, monkeypatch):
         "        cad_structure_p2.heat_guard = lambda *a, **k: None\n")
     monkeypatch.syspath_prepend(str(hook))
     monkeypatch.setenv("OPENPHYSICS_TEST_HEAT_CALLS", str(calls))
-    monkeypatch.delenv(cad_limits.LIMIT_VARIABLE, raising=False)
+    monkeypatch.setenv(cad_limits.LIMIT_VARIABLE, "8192")
     _fresh()
     return lambda: len(calls.read_text()) if calls.exists() else 0
 

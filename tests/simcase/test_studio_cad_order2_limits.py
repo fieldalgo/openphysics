@@ -17,7 +17,7 @@ import numpy as np
 import pytest
 import cad_worker
 
-from simcase.studio import cad_heat, cad_limits, cad_mesh, cad_structure_p2, cad_study
+from simcase.studio import cad_heat, cad_limits, cad_mesh, cad_structure_p2, cad_study, cad_worker_memory
 
 DATA = json.loads((Path(__file__).parent / "data" / "cad_memory_calibration_p2.json").read_text())
 RUNS = [r for r in DATA["runs"] if r["order"] == 2]
@@ -116,7 +116,7 @@ def test_every_run_of_the_two_level_cycle_is_at_or_below_its_model(monkeypatch):
 def test_no_mesh_the_unknowns_let_through_is_refused_before_meshing_for_memory(monkeypatch):
     """At the default limit: the count times 1.86 alone would refuse from about 179,500 tetrahedra counted, the unknowns' limit
     from about 201,700, and a mesh within that limit has at most 211,340 tetrahedra."""
-    monkeypatch.delenv(cad_limits.LIMIT_VARIABLE, raising=False)
+    monkeypatch.setenv(cad_limits.LIMIT_VARIABLE, "8192")
     most = cad_limits.MAXIMUM_UNKNOWNS_P2 / cad_limits.LEAST_UNKNOWNS_PER_TETRAHEDRON
     assert all(r["unknowns"] / r["tetrahedra"] > cad_limits.LEAST_UNKNOWNS_PER_TETRAHEDRON for r in TWO_LEVEL + ROUTE)
     line = cad_limits.BASE_MB_P2 + cad_limits.SLOPES_P2["structural_p2"] * most / 1000
@@ -151,7 +151,7 @@ def test_every_route_run_is_below_its_estimate_and_the_base_is_not_loose(monkeyp
     """data/cad_memory_route_p2.json: public parts and a multi-body chip package, straight and curved, through the
     job route. Each peak is at most 0.90 of its estimate at the default limit; the package of 1,531 tetrahedra,
     which sets BASE_MB_P2, is the closest (0.899), so the base is not looser than its rule (CI's 22 MB) asks."""
-    monkeypatch.delenv(cad_limits.LIMIT_VARIABLE, raising=False)
+    monkeypatch.setenv(cad_limits.LIMIT_VARIABLE, "8192")
     assert len(ROUTE) >= 30 and {r["shape"] for r in ROUTE} == {"straight", "curved"}
     ratios = {(r["model"], r["shape"]): route_ratio(r) for r in ROUTE}
     assert max(ratios.values()) <= 0.90, max(ratios.items(), key=lambda kv: kv[1])
@@ -229,7 +229,7 @@ def test_every_measured_factorization_is_at_or_below_095_of_its_model(point):
 
 def test_the_fallback_is_allowed_where_the_factorization_fits_the_memory_limit(monkeypatch):
     from simcase.studio import cad_structure_p2
-    monkeypatch.delenv(cad_limits.LIMIT_VARIABLE, raising=False)
+    monkeypatch.setenv(cad_limits.LIMIT_VARIABLE, "8192")
     assert cad_structure_p2.factor_fits(87_138) and cad_structure_p2.factor_fits(113_000)
     assert not cad_structure_p2.factor_fits(114_000) and not cad_structure_p2.factor_fits(207_013)
     monkeypatch.setenv(cad_limits.LIMIT_VARIABLE, "16384")
@@ -240,7 +240,7 @@ def test_the_fallback_is_allowed_where_the_factorization_fits_the_memory_limit(m
 def test_an_iteration_not_accepted_where_factoring_does_not_fit_has_its_own_reason(monkeypatch, amg):
     import simcase
     from simcase.studio import cad_structure_p2
-    monkeypatch.delenv(cad_limits.LIMIT_VARIABLE, raising=False)
+    monkeypatch.setenv(cad_limits.LIMIT_VARIABLE, "8192")
     monkeypatch.setattr(simcase, "amg_available", lambda: amg)
     # galerkin's words for it, as an order 2 cantilever of 263,016 unknowns gave them
     exc = ValueError("the elastic system of 260,985 unknowns was not solved: the iteration was not accepted (its cap, "
@@ -310,7 +310,7 @@ def test_a_cantilever_whose_iteration_is_not_accepted_is_factored_where_it_fits(
             doc = dict(doc, studies=[{k: v for k, v in s.items() if k != "element_order"} for s in doc["studies"]])
         return real(doc, *args, **kwargs)
     monkeypatch.setattr(cad_replay, "replay", replay)
-    monkeypatch.delenv(cad_limits.LIMIT_VARIABLE, raising=False)
+    monkeypatch.setenv(cad_limits.LIMIT_VARIABLE, "8192")
     doc = bimetal_cantilever(1.0)
     reply = cad_study.run(doc, "study99", 1.0, None, jobs=Jobs())
     assert reply.get("ok"), {k: reply.get(k) for k in ("code", "params", "refused")}
@@ -324,7 +324,7 @@ def test_a_cantilever_whose_iteration_is_not_accepted_is_factored_where_it_fits(
 def test_a_stiff_plate_in_soft_air_is_factored_where_its_iteration_is_not_accepted(native, monkeypatch):
     """Studio's soft-air case (data/cad_order2_soft_air.json): a stiffness ratio of 7e7 between the plate and the
     air around it; 79,353 ten-node unknowns at h 3 mm, within the fallback's memory model at 8,192 MB."""
-    monkeypatch.delenv(cad_limits.LIMIT_VARIABLE, raising=False)
+    monkeypatch.setenv(cad_limits.LIMIT_VARIABLE, "8192")
     case = json.loads((Path(__file__).parent / "data" / "cad_order2_soft_air.json").read_text())
     reply = cad_study.run(case["doc"], case["study"], case["h_mm"], None, jobs=Jobs())
     assert reply.get("ok"), {k: reply.get(k) for k in ("code", "params", "refused")}
@@ -350,7 +350,7 @@ def broken_pyamg(tmp_path, monkeypatch):
 def test_a_pyamg_that_does_not_load_is_reported_and_the_iteration_takes_the_diagonal(broken_pyamg, monkeypatch):
     import simcase
     from simcase.studio import cad_structure_p2
-    monkeypatch.delenv(cad_limits.LIMIT_VARIABLE, raising=False)
+    monkeypatch.setenv(cad_limits.LIMIT_VARIABLE, "8192")
     status = simcase.amg_status()
     assert status == dict(available=False, installed=True,
                           reason="ImportError: numpy.core.multiarray failed to import")
@@ -414,7 +414,7 @@ def displacement(record):
 def test_a_solve_stopped_at_the_memory_limit_is_solved_again_without_factoring(native, monkeypatch):
     """Section 15.4: the bimetal cantilever at h 2 mm (18,759 unknowns), its first solve stopped at the limit, is solved
     once more on the same mesh with the factorization forbidden; the record's solver says so (section 15.5)."""
-    monkeypatch.delenv(cad_limits.LIMIT_VARIABLE, raising=False)
+    monkeypatch.setenv(cad_limits.LIMIT_VARIABLE, "8192")
     doc = bimetal_cantilever(2.0)
     plain = cad_study.run(doc, "study99", 2.0, None, jobs=Jobs())
     assert plain["ok"] and "memory_stop" not in plain["record"]["solver"], plain
@@ -431,7 +431,7 @@ def test_a_solve_stopped_at_the_memory_limit_is_solved_again_without_factoring(n
 
 def test_with_too_little_time_left_the_first_memory_stop_stands_and_says_why(native, monkeypatch):
     from simcase.studio import cad_structure_p2
-    monkeypatch.delenv(cad_limits.LIMIT_VARIABLE, raising=False)
+    monkeypatch.setenv(cad_limits.LIMIT_VARIABLE, "8192")
     monkeypatch.setattr(cad_structure_p2, "RETRY_MIN_S", 10 ** 6)
     solves = stop_first_solve(monkeypatch)
     out = cad_study.run(bimetal_cantilever(2.0), "study99", 2.0, None, jobs=Jobs())
@@ -443,7 +443,7 @@ def test_with_too_little_time_left_the_first_memory_stop_stands_and_says_why(nat
 def test_the_job_route_solves_again_after_a_memory_stop(native, monkeypatch):
     import time
     from simcase.studio import cad_runs
-    monkeypatch.delenv(cad_limits.LIMIT_VARIABLE, raising=False)
+    monkeypatch.setenv(cad_limits.LIMIT_VARIABLE, "8192")
     solves = stop_first_solve(monkeypatch)
     class Slots(Jobs):
         def child_running(self):
@@ -508,9 +508,9 @@ def test_a_real_memory_stop_of_a_factorization_is_solved_again_without_factoring
 def test_an_iteration_stopped_for_time_has_its_own_words_and_params(monkeypatch):
     import simcase
     from simcase.studio import cad_structure_p2
-    monkeypatch.delenv(cad_limits.LIMIT_VARIABLE, raising=False)
+    monkeypatch.setenv(cad_limits.LIMIT_VARIABLE, "8192")
     monkeypatch.setattr(simcase, "amg_available", lambda: True)
-    monkeypatch.setattr(cad_limits, "machine_mb", lambda: 16_000.0)
+    monkeypatch.setattr(cad_worker_memory, "memory_mb", lambda: 16_000.0)
     exc = ValueError("the elastic system of 260,985 unknowns was not solved: the iteration would not have finished "
                      "before its deadline (after 400 iterations in 300 s it needed at least 1200 s), and "
                      "direct_fallback is off, so nothing was factored")
@@ -532,7 +532,7 @@ def test_an_iteration_stopped_for_time_has_its_own_words_and_params(monkeypatch)
         assert capped["params"]["factor_check"] == method and capped["params"]["stopped"] == "time"
     # nor one the machine does not have, or where the machine's memory is not known: raising the limit cannot help
     for machine in (9_000.0, None):
-        monkeypatch.setattr(cad_limits, "machine_mb", lambda machine=machine: machine)
+        monkeypatch.setattr(cad_worker_memory, "memory_mb", lambda machine=machine: machine)
         small = cad_structure_p2.unsolved_refusal(exc, 263_016, check)
         assert not small["refused"].endswith("it would be factored instead.")
         assert small["params"] == refused["params"]
@@ -572,7 +572,7 @@ def no_factoring(tmp_path, monkeypatch):
         "    cad_fill.check = lambda lifted, prescribed: dict(fits=False, factor_mb=1e5, method='referee')\n")
     monkeypatch.syspath_prepend(str(hook))
     monkeypatch.setenv("OPENPHYSICS_TEST_NO_FACTOR", "1")
-    monkeypatch.delenv(cad_limits.LIMIT_VARIABLE, raising=False)
+    monkeypatch.setenv(cad_limits.LIMIT_VARIABLE, "8192")
 
 
 @pytest.fixture
@@ -629,7 +629,7 @@ def test_an_iteration_not_accepted_after_a_memory_stop_says_what_happened(monkey
     (here 365 MB) can lie far under the limit after a stop. factor_mb is the limit it was stopped at."""
     import simcase
     from simcase.studio import cad_structure_p2
-    monkeypatch.delenv(cad_limits.LIMIT_VARIABLE, raising=False)
+    monkeypatch.setenv(cad_limits.LIMIT_VARIABLE, "8192")
     monkeypatch.setattr(simcase, "amg_available", lambda: True)
     exc = ValueError("the elastic system of 18,420 unknowns was not solved: the iteration was not accepted (its cap, "
                      "its correction test or a check of the solve), and direct_fallback is off, so nothing was factored")
@@ -643,7 +643,7 @@ def test_an_iteration_not_accepted_after_a_memory_stop_says_what_happened(monkey
     assert "would need about" not in refused["refused"] and "over the" not in refused["refused"]
     # stopped for time as well: the same words first, and no memory limit to raise (none is known to be enough)
     exc.iteration_stopped = dict(elapsed_s=12.0, at_least_s=60.0, iterations=40)
-    monkeypatch.setattr(cad_limits, "machine_mb", lambda: 16_000.0)
+    monkeypatch.setattr(cad_worker_memory, "memory_mb", lambda: 16_000.0)
     slow = cad_structure_p2.unsolved_refusal(exc, 18_759, check)
     assert "its factorization was stopped at the 8,192 MB memory limit, and its iteration" in slow["refused"]
     assert slow["params"]["factor_check"] == "memory_stop" and slow["params"]["factor_mb"] == 8192
@@ -664,7 +664,7 @@ def test_a_memory_stop_then_an_iteration_not_accepted_is_refused_with_its_own_wo
         "    structure3d_p2.amg_available = lambda: False\n")
     monkeypatch.syspath_prepend(str(hook))
     monkeypatch.setenv("OPENPHYSICS_TEST_DIAGONAL", "1")
-    monkeypatch.delenv(cad_limits.LIMIT_VARIABLE, raising=False)
+    monkeypatch.setenv(cad_limits.LIMIT_VARIABLE, "8192")
     solves = stop_first_solve(monkeypatch)
     out = cad_study.run(bimetal_cantilever(2.0), "study99", 2.0, None, jobs=Jobs())
     assert solves == ["simcase.studio.cad_study"] * 2

@@ -125,7 +125,7 @@ def kinds_of(run):
 
 
 def test_the_factorization_s_term_is_its_model_at_most_the_limit(monkeypatch):
-    monkeypatch.delenv(cad_limits.LIMIT_VARIABLE, raising=False)
+    monkeypatch.setenv(cad_limits.LIMIT_VARIABLE, "8192")
     # the model on the order 2 base (BASE_MB_P2 in place of the model's 145 MB)
     assert cad_limits.factor_term_mb_p2(50_000) == cad_limits.factor_mb_p2(50_000) + 45.0 < 8192
     assert cad_limits.factor_mb_p2(215_313) > 29_000 and cad_limits.factor_term_mb_p2(215_313) == 8192.0
@@ -136,7 +136,7 @@ def test_the_factorization_s_term_is_its_model_at_most_the_limit(monkeypatch):
 def test_a_factorization_the_model_alone_puts_over_the_limit_is_in_the_estimate(monkeypatch):
     """An imported part of 215,313 order 2 unknowns on 36,459 tetrahedra: its factorization (allowed by the
     referee, cad_fill) peaked at 1,658 to 1,742 MB in the solve child; the line alone is 893 MB and the model 29 GB."""
-    monkeypatch.delenv(cad_limits.LIMIT_VARIABLE, raising=False)
+    monkeypatch.setenv(cad_limits.LIMIT_VARIABLE, "8192")
     t, unknowns, measured = 36_459, 215_313, 1_742.3
     line = cad_limits.memory_mb(["structural_p2"], t, 0, unknowns=unknowns, path="iterative")
     assert line < measured <= cad_limits.memory_mb(["structural_p2"], t, 0, unknowns=unknowns) == 8192.0
@@ -161,7 +161,7 @@ def test_no_measured_model_is_newly_refused(monkeypatch, limit):
 
 
 def test_a_large_order_2_structure_has_two_paths_the_factor_s_at_most_the_limit(monkeypatch, amg):
-    monkeypatch.delenv(cad_limits.LIMIT_VARIABLE, raising=False)
+    monkeypatch.setenv(cad_limits.LIMIT_VARIABLE, "8192")
     amg(False)
     t, n = 100_000.0, 20_000.0
     assert cad_limits.factor_mb_p2(3 * (n + 1.22 * (n + t))) > cad_limits.limit_mb()
@@ -194,7 +194,7 @@ def test_every_accepted_amg_run_is_under_090_of_the_amg_line_and_the_closest_is_
 
 
 def test_the_amg_line_enters_the_advice_only(monkeypatch, amg):
-    monkeypatch.delenv(cad_limits.LIMIT_VARIABLE, raising=False)
+    monkeypatch.setenv(cad_limits.LIMIT_VARIABLE, "8192")
     t, n = 60_000.0, 15_000.0
     amg(False)
     assert cad_limits.amg_line_mb(["structural_p2"], t) is None
