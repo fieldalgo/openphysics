@@ -81,13 +81,13 @@ test('a table on a property that takes none is named with the properties that do
 
 test('the solve reaches the memory cap (section 9): limit and peak, the OpenBLAS case without them, version 12 unchanged',()=>{
  const w=both(R('CAD_RESULT_LIMIT',{reason:'memory',limit:8192,mechanism:'rss_watchdog',peak_mb:7790.6}),'cap');
- assert.equal(w.en,'The solve was stopped: it reached the memory the server allows for one run (limit 8,192 MB, peak 7,791 MB). Nothing was saved. Use a larger mesh size.');
- assert.equal(w.ko,'풀이를 멈췄습니다. 서버가 실행 하나에 허용하는 메모리에 닿았습니다(한도 8,192 MB, 최고 7,791 MB). 아무것도 저장하지 않았습니다. 메시 크기를 키우세요.');
+ assert.equal(w.en,'The solve was stopped: it reached the memory the server allows for one run (limit 8,192 MB, peak 7,791 MB). Nothing was saved. Use a larger mesh size. By default the limit follows this computer\'s memory; the Studio server\'s setting OPENPHYSICS_CAD_MEMORY_LIMIT_MB changes it.');
+ assert.equal(w.ko,'풀이를 멈췄습니다. 서버가 실행 하나에 허용하는 메모리에 닿았습니다(한도 8,192 MB, 최고 7,791 MB). 아무것도 저장하지 않았습니다. 메시 크기를 키우세요. 한도는 기본으로 이 컴퓨터의 메모리를 따르며, Studio 서버의 설정 OPENPHYSICS_CAD_MEMORY_LIMIT_MB로 바꿀 수 있습니다.');
  for(const mechanism of ['footprint_watchdog','working_set_watchdog','rlimit_as','job_object'])
   assert.match(R('CAD_RESULT_LIMIT',{reason:'memory',limit:4096,mechanism,peak_mb:4000}).en,/\(limit 4,096 MB, peak 4,000 MB\)/,mechanism);
  // the OpenBLAS abort: mechanism and peak_mb null
  const blas=both(R('CAD_RESULT_LIMIT',{reason:'memory',limit:8192,mechanism:null,peak_mb:null}),'openblas');
- assert.equal(blas.en,'The solve was stopped: it reached the memory the server allows for one run (limit 8,192 MB). Nothing was saved. Use a larger mesh size.');
+ assert.equal(blas.en,'The solve was stopped: it reached the memory the server allows for one run (limit 8,192 MB). Nothing was saved. Use a larger mesh size. By default the limit follows this computer\'s memory; the Studio server\'s setting OPENPHYSICS_CAD_MEMORY_LIMIT_MB changes it.');
  assert.match(blas.ko,/\(한도 8,192 MB\)\. 아무것도/);
  // version 12's check after meshing keeps its words
  assert.match(R('CAD_RESULT_LIMIT',{reason:'memory',values:9100,limit:8192}).en,/^The mesh is made, but solving it would need more memory than the server allows for one run \(9,100 MB, limit 8,192 MB\)/);
