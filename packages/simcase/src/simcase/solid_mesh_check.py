@@ -166,8 +166,9 @@ def plan(doc, mesh, reach: float = 0.0) -> Plan:
             why += f"; the iteration, which needs less, does not solve a body that reaches {reach:.0f} thicknesses from its supports"
     if why is not None:
         own = int(mesh.num_nodes * most / n)
-        _refuse(f"its second mesh, every tetrahedron split in eight, {why}. A mesh of up to about {own:,} nodes can be checked "
-                f"(this one has {mesh.num_nodes:,}): use a larger mesh.element_size, or remove mesh_check", "E-MESH-COUNT")
+        _refuse(f"its second mesh, every tetrahedron split in eight, {why}. "
+                + (f"A mesh of up to about {own:,} nodes can be checked (this one has {mesh.num_nodes:,}): use a larger mesh.element_size, or "
+                   "remove mesh_check" if own > 4 else "No mesh can be checked in so little memory: free some, or remove mesh_check"), "E-MESH-COUNT")
     a, b = SECONDS[kind, way]
     return Plan(kind, nodes, tets, n, way, need, a * n ** b, limit, free is not None, slender)
 
@@ -226,7 +227,12 @@ def log_line(size: Plan) -> str:
             f"{shared._seconds(size.seconds)}")
 
 
-def run(doc, own, solve, *, say) -> base.FieldCheck:
+def run(doc, own, solve, *, say) -> base.FieldCheck | base.NotCompared:
+    """``_run``, or why the finer mesh was not solved: the document's own result is finished by then and is kept."""
+    return base.or_not_compared(doc, lambda: _run(doc, own, solve, say=say))
+
+
+def _run(doc, own, solve, *, say) -> base.FieldCheck:
     """The check of a solved document. ``own`` is its run result; ``solve(document, mesh, built, direct)`` the kind's own run on a
     given mesh; ``say`` takes the line that announces the second solve."""
     import copy
