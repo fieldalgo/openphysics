@@ -68,6 +68,8 @@ PHASE_ERROR = {1: 0.02, 2: 3e-4}
 PHASE_ERROR_LIMIT = 0.05
 #: the sum over the ports of the solver's ``higher_mode_error`` above which a port is too near (W-PORT-NEAR)
 HIGHER_MODE_LIMIT = 0.03
+#: the cutoff wavenumber, in pi / a, up to which the solver's ports absorb their modes (``higher_modes=True``)
+ABSORBED_MODES = 5.5
 #: the largest error of the scattering parameters with element_order 1 beside sharp conductor edges in the registered
 #: cases, meshed by default at an element size of 1/5 of the guide's width (W-EDGE-ORDER)
 ORDER_1_EDGE_ERROR = 0.14
@@ -474,8 +476,8 @@ def warn_wavelength(doc, mesh, kwargs) -> None:
 
 def warn_near_ports(doc, mesh, kwargs, error) -> None:
     """``W-PORT-NEAR`` when the ports' ``higher_mode_error`` (P, P) of the solve adds up to more than ``HIGHER_MODE_LIMIT`` for
-    a driven port. It falls as exp(-2 alpha d) with the distance d, alpha the decay of the slowest higher mode, which gives
-    the length to add at each port that has more than its share of half the limit."""
+    a driven port. It falls as exp(-2 alpha d) with the distance d, alpha the decay of the slowest mode that the ports leave out,
+    which gives the length to add at each port that has more than its share of half the limit."""
     from physmat.units import Diagnostic
     from scipy.constants import speed_of_light
     from .diagnostics import report_late
@@ -487,11 +489,10 @@ def warn_near_ports(doc, mesh, kwargs, error) -> None:
     for name, tag, worst in zip(names, kwargs["port_faces"], np.max(error, axis=1)):
         if worst > share:
             corner = np.asarray(mesh.nodes, dtype=float)[np.unique(mesh.tagged_faces[tag])]
-            _flat, short, long_ = np.sort(np.ptp(corner, axis=0))
-            alpha = np.sqrt(min(2.0 * np.pi / long_, np.pi / short) ** 2 - k0 ** 2)
+            alpha = np.sqrt((ABSORBED_MODES * np.pi / np.ptp(corner, axis=0).max()) ** 2 - k0 ** 2)
             near.append(f"{name!r} by {np.log(worst / share) / (2.0 * alpha):.2g} m")
     report_late(doc, Diagnostic("W-PORT-NEAR", f"{entry(doc)[2]}.ports", (
-        "a port is too near a discontinuity: higher modes reach it and are absorbed with the TE10 constant, so the scattering "
+        "a port is too near a discontinuity: it does not absorb the highest modes that reach it, so the scattering "
         f"parameters may be off by about {min(total, 1.0):.2g} however fine the mesh is. Lengthen the empty guide at "
         f"{' and '.join(near)} or more, and compare (the phase reference moves with the port)")))
 
