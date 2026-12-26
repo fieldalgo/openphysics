@@ -3972,9 +3972,9 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "Each port solves once for each of its modes"
   - **Next action:** not documented
   - **Impact:** Driven 3D guide documents (`em.driven3d`): not established: "on seven guides 24 % less to 20 % more time"
-- **Item** ([Is a port far enough from the dielectric?](../packages/simcase/em_driven3d.md#is-a-port-far-enough-from-the-dielectric)): for some driven port, with c the mode's amplitude on the port, gamma its own constant and beta that of TE10. The length that it advises is reckoned from the decay of the slowest mode left out. On the 248 guides of this section and the next, it was to miss no S off by more than 0.05 (**registered, not met**: 1 of 7, at order 1 near the second cutoff) and to be false in at most 5 % of those off by less than 0.01: 1 of 190.
+- **Item** ([Is a port far enough from the dielectric?](../packages/simcase/em_driven3d.md#is-a-port-far-enough-from-the-dielectric)): for some driven port, with c the mode's amplitude on the port, gamma its own constant and beta that of TE10. The length that it advises is reckoned from the decay of the slowest mode left out. The limit was 0.03 first. On the 248 guides of this section and the next, it was to miss no S off by more than 0.05 (**registered, not met**: 1 of 7, at order 1 near the second cutoff), and a review found three more with metal 0.2 mm from a port. The limit of 0.02 was then judged on 208 new guides at order 2 with a block of metal or dielectric 0.01 to 0.03 widths from a port: it missed 0 of 16 off by more than 0.05 and was false in 1 of 105 off by less than 0.01 (bounds 0 and 5 %).
   - **Cause:** not documented
-  - **Next action:** not documented
+  - **Next action:** "The limit of 0.02 was then judged on 208 new guides at order 2"
   - **Impact:** Driven 3D guide documents (`em.driven3d`): not established: "it was to miss no S off by more than 0.05"
 
 ### [em_eddy_current2d.md](../packages/simcase/em_eddy_current2d.md)
