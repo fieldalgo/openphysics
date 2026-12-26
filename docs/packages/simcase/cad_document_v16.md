@@ -3546,7 +3546,7 @@ therefore starts at second order where that fits. This is a maintainer decision 
    On the 14 shapes the time decides nothing that the unknowns do not where PyAMG is installed: it passes 900 s from 196,800 counted
    tetrahedra, the unknowns their limit from about 202,000. Without PyAMG it passes from 151,900, so NIST FTC-10 starts at order 1 there.
    Two computers can therefore choose differently for a new study, as they can where the memory limit differs (section 31); the
-   document then says which order, and gives the same answers on both.
+   document then says which order, and at that order the two solve the same system.
 3. **It chooses once.** After that, or as soon as the user picks an order, takes the edit back, reloads the page, or opens the document again or restores it from browser recovery, the order
    is the user's. A later change of
    the mesh size, a face size or the model never changes it silently: order 2 over a limit is refused as today, and **Solve at first order** is offered.
@@ -3638,8 +3638,8 @@ estimate, the refusals before and after meshing, the watchdog and the solve's ow
   which its time and its advice follow (section 21.2).
 - **The order a new structural study starts with** (section 29): where second order is refused for memory it starts at first order.
 
-**So one model can be solved by another method on another computer, or start at another order.** The answers do not differ: a plate, a bar, a
-plate with a hole and NIST CTC-01 and FTC-06, at second order with 166,593 to 761,271 unknowns, were solved by iteration and by factorization, and the displacements
+**So one model can be solved by another method on another computer, or start at another order.** Where both solve, the answers
+differed only by rounding on the five second-order parts measured: a plate, a bar, a plate with a hole and NIST CTC-01 and FTC-06, at second order with 166,593 to 761,271 unknowns, were solved by iteration and by factorization, and the displacements
 differ by at most 6 × 10⁻¹⁶ of the largest and the stresses by at most 3 × 10⁻¹². What differs is the time, 52 to 451 s against 21 to
 130 s, and whether it is solved: at 2,048 MB NIST FTC-09, a thin plate, is not factored, and its iteration is not accepted after 422 s; at 8,192 MB
 it is factored in 22 s, with 1,906 MB. To have one limit on several computers, set the variable.
