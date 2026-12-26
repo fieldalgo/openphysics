@@ -3976,11 +3976,11 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** not documented
   - **Next action:** not documented
   - **Impact:** Driven 3D guide documents (`em.driven3d`): not established: "0.0079 on a mesh that is itself 1.0 off"
-- **Item** ([Is a port far enough from the dielectric?](../packages/simcase/em_driven3d.md#is-a-port-far-enough-from-the-dielectric)): Judged on 200 new random guides with a slab over a part of the width, against mode matching (136 solved; the 60 whose own mesh error is ≤ 0.02 count): time and memory on four hollow guides; Threshold: ≤ 10 %, ≤ 5 %; Measured: **not met**: 1 to 28 % more time; memory within 1 %
-  - **Cause:** not documented
+- **Item** ([Is a port far enough from the dielectric?](../packages/simcase/em_driven3d.md#is-a-port-far-enough-from-the-dielectric)): Judged on 200 new random guides with a slab over a part of the width, against mode matching (136 solved; the 60 whose own mesh error is ≤ 0.02 count): time and memory on four hollow guides; Threshold: ≤ 10 %, ≤ 5 %; Measured: **not met**: 1 to 28 % more time, memory within 1 %; more on [other meshes](../packages/simcase/em_driven3d.md#what-the-ports-cost)
+  - **Cause:** "Each port solves once more for each of its modes"
   - **Next action:** not documented
   - **Impact:** Driven 3D guide documents (`em.driven3d`): not established: "1 to 28 % more time"
-- **Item** ([Is a port far enough from the dielectric?](../packages/simcase/em_driven3d.md#is-a-port-far-enough-from-the-dielectric)): for some driven port, with c the mode's amplitude on the port, gamma its own constant and beta that of TE10. The largest value on 32 guides with a box 0.005 to 0.1 widths from a port was 0.016. Judged on 191 guides while the ports still absorbed every mode with the TE10 constant, the warning missed 0 of 36 changes of S above 0.05 and was false in 0 of 119 below 0.01; 1 of 58 warned guides still warned at the lengths to try, where none should have (**registered, not met**).
+- **Item** ([Is a port far enough from the dielectric?](../packages/simcase/em_driven3d.md#is-a-port-far-enough-from-the-dielectric)): for some driven port, with c the mode's amplitude on the port, gamma its own constant and beta that of TE10. The largest value on 32 guides with a **dielectric** box 0.005 to 0.1 widths from a port was 0.016; metal goes higher (below). Judged on 191 guides while the ports still absorbed every mode with the TE10 constant, the warning missed 0 of 36 changes of S above 0.05 and was false in 0 of 119 below 0.01; 1 of 58 warned guides still warned at the lengths to try, where none should have (**registered, not met**).
   - **Cause:** not documented
   - **Next action:** not documented
   - **Impact:** Driven 3D guide documents (`em.driven3d`): not established: "1 of 58 warned guides still warned at the lengths to try"

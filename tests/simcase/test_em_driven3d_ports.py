@@ -56,8 +56,25 @@ def test_a_slab_over_the_whole_cross_section_may_be_near():
     assert not solved(json.loads(EXAMPLE.read_text(encoding="utf-8")))[1]
 
 
+def test_metal_at_a_port_is_reported_and_the_advised_length_mends_it():
+    """A metal block 0.4 mm from port z0: the port absorbs the edges' modes above 5.5 pi / a with the TE10 constant."""
+    def block(before):
+        data = guide(before, 8.0)
+        shape = data["geometry"]["components"]["guide"]["features"][0]
+        shape.update(material=None, profile={"type": "rect", "x": 11, "y": 0, "w": 8, "h": 5}, zmax=before + 3.0)
+        data["geometry"]["components"]["guide"]["domain"]["zmax"] = before + 11.0
+        data["materials"], data["physics"]["em1"]["frequency"] = {}, "14.2 GHz"
+        result, found = solved(data)
+        return 1.0 - np.sum(np.abs(result.scattering_parameter) ** 2, axis=0).min(), found
+    lost, found = block(0.4)
+    assert lost > 0.1 and len(found) == 1 and found[0].path == "physics.em1.ports"
+    ((port, length),) = re.findall(r"'(z\d)' by ([\d.e+-]+) m", found[0].message)
+    lost, found = block(0.4 + 1e3 * float(length))
+    assert port == "z0" and lost < 1e-3 and not found
+
+
 def test_the_modes_left_out_are_reported(tmp_path, capsys, monkeypatch):
-    """No guide was found whose left-out modes pass the limit, so the limit is lowered here."""
+    """A slab leaves out too little for the limit, so it is lowered here."""
     monkeypatch.setattr(em_driven3d, "HIGHER_MODE_LIMIT", 1e-9)
     accepted = guide(1.0, 6.0)
     accepted["physics"]["em1"]["accept"] = {NEAR: "a first look"}
