@@ -2622,6 +2622,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "the P2 field of k undershoots at the sharp outer edge of the layer"
   - **Next action:** "Next step: register a transport scheme for k that keeps it positive"
   - **Impact:** 2D RANS with the k-omega SST model: not established: "smallest k over the largest"
+- **Item** ([Limits](../packages/galerkin/rans_sst.md#limits)): - The backward-facing step was registered behind a gate (N1, T1 and T4 on the plate). The gate is open. Of the three registered meshes the two coarser ones converge, with the reattachment at 6.66 H and 6.54 H. The finest does not converge to 1e-8: the iteration stops in the thin cells level with the top of the step. **The step's criteria (reattachment within 5 % on the finest mesh, last change at most 2 %) are therefore registered, not met**, and nothing is claimed for that flow. No further step is planned.
+  - **Cause:** "the iteration stops in the thin cells level with the top of the step"
+  - **Next action:** "No further step is planned"
+  - **Impact:** 2D RANS with the k-omega SST model: not established: "reattachment within 5 % on the finest mesh"
 
 ### [ray_tracing.md](../packages/galerkin/ray_tracing.md)
 

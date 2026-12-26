@@ -164,6 +164,7 @@ On the backward-facing step they differ by 3 % in the reattachment length (6.54 
 - Steady, planar, fully turbulent flow; no transition model, wall functions, roughness, heat or compressibility. The transition point on a plate is a
   numerical result and not a prediction.
 - The wall is resolved: the first vertex belongs below y⁺ = 1. Above 5 a `RansResolutionWarning` is given.
-- The backward-facing step was registered behind a gate (N1, T1 and T4 on the plate). The gate is open. Of the three registered meshes only the coarsest has converged. **The step's criteria (reattachment
-  within 5 % on the finest mesh, last change at most 2 %) are not yet judged**, and nothing is claimed for that flow.
+- The backward-facing step was registered behind a gate (N1, T1 and T4 on the plate). The gate is open. Of the three registered meshes the two coarser ones converge, with the reattachment at 6.66 H and
+  6.54 H. The finest does not converge to 1e-8: the iteration stops in the thin cells level with the top of the step. **The step's criteria (reattachment within 5 % on the finest mesh, last change at most 2 %) are therefore registered, not met**, and nothing is
+  claimed for that flow. No further step is planned.
 - Measured on Linux only. P3 took 2 hours and 10.4 GB on one core, after 3 hours for the Spalart–Allmaras flow it starts from.
