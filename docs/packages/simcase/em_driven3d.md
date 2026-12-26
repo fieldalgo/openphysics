@@ -237,12 +237,14 @@ A run still measures the modes that are left out, up to 8 π/a, and warns with `
 `--strict` ends with 3) when
 
 ```text
-sum over ports and modes of |gamma| / (2 beta) |c|^2 / (a b / 2) > 0.03
+sum over ports and modes of |gamma| / (2 beta) |c|^2 / (a b / 2) > 0.02
 ```
 
 for some driven port, with c the mode's amplitude on the port, gamma its own constant and beta that of TE10. The length that it
-advises is reckoned from the decay of the slowest mode left out. On the 248 guides of this section and the next, it was to miss no S off by more than 0.05
-(**registered, not met**: 1 of 7, at order 1 near the second cutoff) and to be false in at most 5 % of those off by less than 0.01: 1 of 190.
+advises is reckoned from the decay of the slowest mode left out. The limit was 0.03 first. On the 248 guides of this section and the next, it was to miss no S off by more than 0.05
+(**registered, not met**: 1 of 7, at order 1 near the second cutoff), and a review found three more with metal 0.2 mm from a port. The limit of 0.02 was then judged
+on 208 new guides at order 2 with a block of metal or dielectric 0.01 to 0.03 widths from a port: it missed 0 of 16 off by more than 0.05 and was false
+in 1 of 105 off by less than 0.01 (bounds 0 and 5 %).
 
 ### Metal right in front of a port
 
@@ -257,11 +259,13 @@ same block 25 mm from the port:
 | largest lost power | 46 % | 2e-13 |
 
 - One guide of the 100 is worse by more than 1e-3 (0.0019 → 0.0029). **Of twelve hard guides picked earlier one got much worse, 0.35 → 0.64**, and
-  the other eleven better. Where S is that far off a narrow resonance sits between the metal and the port.
-- **No power is lost now, so the power no longer shows a port that is too near. Heed `W-PORT-NEAR`.** It came for all 6 that were off by more than 0.05, and
-  for 1 of 76 off by less than 0.01. The size that it gave was at least 0.75 of the error.
-- At the length that it advises, 0.9 to 2.5 mm here, none of the 12 warned guides warned again. Ten were then within 0.02, two still 0.08 and 0.13 off:
-  lengthen once more and compare.
+  the other eleven better. That one has a narrow resonance near 11.47 GHz. The lost power used to wipe it out of S; now S shows it, but about 0.3 % too high in
+  frequency. So S is worse from 11.48 to 11.58 GHz and better elsewhere. Beside a narrow resonance keep the ports far away.
+- With a matched layer and metal together 5 of 80 guides of a review got worse by more than 1e-3, at most 0.0087 → 0.0152.
+- **No power is lost now, so the power no longer shows a port that is too near. Heed `W-PORT-NEAR`.** The size that it gives can be too small, down to
+  a fifth of the error on the 208 guides above.
+- At the length that it advises, 0.8 to 3.4 mm on those guides, none of the 53 warned ones warned again. 49 were then within 0.05, four still 0.06, 0.10, 0.15 and
+  0.51 off: lengthen once more and compare.
 
 ### What the ports cost
 

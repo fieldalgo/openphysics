@@ -67,7 +67,7 @@ PHASE_ERROR = {1: 0.02, 2: 3e-4}
 #: the estimated error of the scattering parameters above which the mesh is reported (W-WAVELENGTH-MESH)
 PHASE_ERROR_LIMIT = 0.05
 #: the sum over the ports of the solver's ``higher_mode_error`` above which a port is too near (W-PORT-NEAR)
-HIGHER_MODE_LIMIT = 0.03
+HIGHER_MODE_LIMIT = 0.02
 #: the cutoff wavenumber, in pi / a, up to which the solver's ports absorb their modes (``higher_modes=True``)
 ABSORBED_MODES = 5.5
 #: the largest error of the scattering parameters with element_order 1 beside sharp conductor edges in the registered

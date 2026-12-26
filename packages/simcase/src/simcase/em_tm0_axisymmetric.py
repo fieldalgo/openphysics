@@ -42,6 +42,8 @@ from . import results_common
 from .registry import PhysicsKind, register
 from .schema import Document
 
+#: the sum over the ports of the solver's ``higher_mode_error`` above which a port is too near (W-PORT-NEAR)
+HIGHER_MODE_LIMIT = 0.03
 TYPE = "em.tm0_axisymmetric"
 RESULT_FORMAT = "simcase-em-tm0-axisymmetric-result/1"
 #: scattering.json and scattering.csv (``write_scattering``)
@@ -163,7 +165,6 @@ def warn_near_ports(doc, solved) -> None:
     the length to add at each port at the worst frequency."""
     from physmat.units import Diagnostic
     from .diagnostics import report_late
-    from .em_driven3d import HIGHER_MODE_LIMIT
     total = np.sum(solved.higher_mode_error, axis=1).max(axis=1)                        # of each frequency
     at = int(np.argmax(total))
     if not total[at] > HIGHER_MODE_LIMIT:
