@@ -20,6 +20,7 @@ and the nodes ``NODES_PER_TETRAHEDRON`` times them (the largest ratio measured);
 counts.
 """
 
+import functools
 import math
 
 #: MB, the solve child's resident memory before the mesh grows: the smallest runs measured 115 to 121 MB on the
@@ -117,23 +118,44 @@ HEAT_RUN_ORDER2_MEMORY_FACTOR = FIRST_ORDER_MEMORY_FACTOR
 CURVED_TETRAHEDRA = 1.11
 #: before meshing: nodes per tetrahedron, at most (measured 0.205 .. 0.343)
 NODES_PER_TETRAHEDRON = 0.35
-#: MB, the default limit for one solve; OPENPHYSICS_CAD_MEMORY_LIMIT_MB sets another
+#: cad_document_v16.md section 31: the default limit for one solve, as a share of the memory this server can use
+#: (``cad_worker_memory.memory_mb``); OPENPHYSICS_CAD_MEMORY_LIMIT_MB sets another
+LIMIT_SHARE = 0.75
+#: MB, the default limit where that memory cannot be read
 DEFAULT_LIMIT_MB = 8192
 LIMIT_VARIABLE = "OPENPHYSICS_CAD_MEMORY_LIMIT_MB"
 
 
 def limit_mb():
     """The server's memory limit for one solve: ``OPENPHYSICS_CAD_MEMORY_LIMIT_MB`` (a positive whole number of
-    MB) when set, else ``DEFAULT_LIMIT_MB``. Whole, so that a refusal's estimate rounded up to whole MB gives the
-    same verdict as the unrounded value (cad_document_v12.md section 8)."""
+    MB) when set, else ``default_limit_mb``. Whole, so that a refusal's estimate rounded up to whole MB gives the
+    same verdict as the unrounded value (cad_document_v12.md section 8). A solve child is given its server's limit in
+    that variable (``child_environment``), so that what refuses, watches and chooses in one run is one number."""
     import os
     text = os.environ.get(LIMIT_VARIABLE)
     if text is None or not text.strip():
-        return DEFAULT_LIMIT_MB
+        return default_limit_mb()
     value = float(text)
     if not (value > 0 and value.is_integer()):
         raise ValueError(f"{LIMIT_VARIABLE} must be a positive whole number of MB, got {text!r}")
     return int(value)
+
+
+@functools.lru_cache(maxsize=1)
+def default_limit_mb():
+    """``LIMIT_SHARE`` of the computer's memory, or of the container's limit where that is smaller, in whole MB;
+    ``DEFAULT_LIMIT_MB`` where it cannot be read. Read once: a server keeps one limit from its first request on."""
+    from . import cad_worker_memory
+    memory = cad_worker_memory.memory_mb()
+    return DEFAULT_LIMIT_MB if memory is None else max(1, int(LIMIT_SHARE * memory))
+
+
+def child_environment(limit):
+    """The environment of a solve child that is held to ``limit`` MB: this process's, with the limit as the setting the
+    child reads (``limit_mb``) and this process's import path."""
+    import os
+    import sys
+    return {**os.environ, LIMIT_VARIABLE: str(int(limit)), "PYTHONPATH": os.pathsep.join(sys.path)}
 
 
 def machine_mb():

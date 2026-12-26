@@ -92,7 +92,7 @@ WORDS = {
         "reference": {"closed_form": "closed form", "scikit_fem": "scikit-fem"},
         "limit": {"instances": "Instances per assembly", "part_definitions": "Part definitions per assembly",
                   "bodies": "Bodies per assembly", "tetrahedra": "Tetrahedra per run",
-                  "memory_mb": "Memory per run (MB)", "study_time_s": "Time per study run (s)"},
+                  "memory_mb": "Memory per run when measured (MB)", "study_time_s": "Time per study run (s)"},
     },
     "ko": {
         "intro": "`tools/cad_support_page.py`가 `tests/simcase/data/cad_support_inventory.json`에서 만듭니다. 손으로 "
@@ -135,7 +135,7 @@ WORDS = {
         "reference": {"closed_form": "닫힌 꼴", "scikit_fem": "scikit-fem"},
         "limit": {"instances": "조립체당 인스턴스", "part_definitions": "조립체당 부품 정의",
                   "bodies": "조립체당 바디", "tetrahedra": "실행당 사면체",
-                  "memory_mb": "실행당 메모리(MB)", "study_time_s": "스터디 실행당 시간(s)"},
+                  "memory_mb": "잴 때의 실행당 메모리(MB)", "study_time_s": "스터디 실행당 시간(s)"},
     },
 }
 HEADINGS = {"en": "## Supported scale and accuracy", "ko": "## 지원하는 규모와 정확도"}
