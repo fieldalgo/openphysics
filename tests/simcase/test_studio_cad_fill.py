@@ -99,7 +99,7 @@ class Lifted:
 
 def test_where_the_compact_bound_fits_no_referee_runs(monkeypatch):
     q, held = voxel_mesh("rod45", 2.0)
-    monkeypatch.delenv(cad_limits.LIMIT_VARIABLE, raising=False)
+    monkeypatch.setenv(cad_limits.LIMIT_VARIABLE, "8192")
     monkeypatch.setattr(cad_fill, "run_referee", lambda *a, **k: pytest.fail("the referee ran"))
     out = cad_fill.check(Lifted(q), {(int(n), c): 0.0 for n in held for c in range(3)})
     assert out == dict(fits=True, factor_mb=cad_limits.factor_mb_p2(3 * len(q.nodes)), method="n2")
@@ -143,7 +143,7 @@ def test_a_referee_that_fails_otherwise_is_told_apart():
 ])
 def test_the_unsolved_refusal_says_how_the_factorization_was_ruled_out(monkeypatch, check, words):
     from simcase.studio import cad_structure_p2
-    monkeypatch.delenv(cad_limits.LIMIT_VARIABLE, raising=False)
+    monkeypatch.setenv(cad_limits.LIMIT_VARIABLE, "8192")
     exc = ValueError("the elastic system of 209,000 unknowns was not solved: the iteration was not accepted (its cap, "
                      "its correction test or a check of the solve), and direct_fallback is off, so nothing was factored")
     refused = cad_structure_p2.unsolved_refusal(exc, 209_934, check)
