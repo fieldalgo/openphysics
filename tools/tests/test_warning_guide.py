@@ -114,13 +114,13 @@ def printed(*numbers):
 def test_the_locking_run():
     plate, deflection = held_plate(), {}
     plate["physics"]["plate"]["traction"] = {"right": ["0 MPa", "1 MPa"]}
-    for cells in ([20, 4], [40, 8], [160, 32]):
+    for cells in ([20, 4], [60, 12], [160, 32]):
         plate["mesh"]["subdivision_count"] = cells
         _, summary, codes = solve(plate)
         assert codes == (["W-P1-LOCKING"] if cells == [20, 4] else [])
         deflection[cells[0]] = 1e6 * summary["balance"]["maximum_displacement"]["value"]
-    assert [f"{deflection[n]:.1f}" for n in (20, 40, 160)] == ["42.7", "49.2", "51.8"]
-    printed("42.7 µm", "49.2 µm", "51.8 µm")
+    assert [f"{deflection[n]:.1f}" for n in (20, 60, 160)] == ["42.7", "50.7", "51.8"]
+    printed("42.7 µm", "50.7 µm", "51.8 µm")
 
 
 def test_the_time_step_run():

@@ -16,7 +16,7 @@ warnings raised by the run:
 warning W-P1-LOCKING at mesh.subdivision_count
   the stress jumps between neighbouring linear triangles are large: they are too stiff for this load. Deflections come out
   about 18 % too small, [...] Use second-order triangles in Python (galerkin, element_order=2), or a smaller element size,
-  at least 8 cells through a wall that bends
+  at least 10 cells through a wall that bends
 ```
 
 - 코드는 `W`로 시작합니다. `I`로 시작하면 알림이고, `E`로 시작하면 실행이 멈춥니다.
@@ -37,13 +37,13 @@ warning W-P1-LOCKING at mesh.subdivision_count
 
 | 경고 | 실행한 것 | 경고가 났을 때 | 바꾼 뒤 |
 |---|---|---|---|
-| `W-P1-LOCKING` | `elastic_plate.json`, 왼쪽 고정, 오른쪽 `traction`을 `["0 MPa", "1 MPa"]`로 | 20 × 4칸: 처짐 42.7 µm | 40 × 8: 49.2 µm, 경고 없음. 160 × 32: 51.8 µm |
+| `W-P1-LOCKING` | `elastic_plate.json`, 왼쪽 고정, 오른쪽 `traction`을 `["0 MPa", "1 MPa"]`로 | 20 × 4칸: 처짐 42.7 µm | 60 × 12: 50.7 µm, 경고 없음. 160 × 32: 51.8 µm |
 | `W-TIME-STEP` | `transient_thermal_boundary.json`을 80 s 한 걸음으로 | 식는 쪽 373.1 K | 실린 대로 5 s 간격: 370.5 K |
 | `W-SKIN-DEPTH` | `eddy_current_busbar_pair.json`을 100 kHz로 | 요소 0.5 mm: 손실 9.42 mW/m | 두 막대의 `element_size` 0.1 mm: 8.71 mW/m, 0.05 mm: 8.66 mW/m |
 | `W-PEAK-UNBOUNDED` | `elastic_plate.json`, 왼쪽 고정, `results`에 `"mesh_check": true` | 최대 응력 1.083 MPa | 칸을 두 배로: 1.181 MPa, 계속 커짐 |
 | `W-CONTACT-LARGE-SLIDING` | `sliding_cylinder_on_block.json`(2 mm 미끄러짐)을 `"sliding": "small"`로 | 접촉 위치 −0.05 mm, 최대 압력 5.49 MPa | 실린 대로 `"large"`: 접촉 위치 1.95 mm, 5.50 MPa |
 
-첫 줄에서 40 × 8이면 경고가 없어지지만 처짐은 아직 160 × 32보다 5 % 작습니다. 그러니 경고가 없어도 두 메시를 비교하세요. `W-PEAK-UNBOUNDED`는
+첫 줄에서 60 × 12이면 경고가 없어지지만 처짐은 아직 160 × 32보다 2 % 작습니다. 그러니 경고가 없어도 두 메시를 비교하세요. `W-PEAK-UNBOUNDED`는
 어떤 메시로도 해결되지 않습니다. 모서리에서 정한 거리만큼 떨어진 곳의 응력을 읽으세요. 마지막 줄은 수가 맞아 보여도 경고를 읽어야
 하는 까닭입니다. 압력은 같은데 접촉이 제자리에서 2 mm 벗어나 있습니다.
 
@@ -126,7 +126,7 @@ warning W-P1-LOCKING at mesh.subdivision_count
 
 | 코드 | 뜻 | 할 일 | 자세히 |
 |---|---|---|---|
-| `W-P1-LOCKING` | 큰 등적 소성 흐름, 굽힘, 거의 비압축성인 재료에서 선형 삼각형이나 사면체가 잠김. 결과가 크게 지나치게 뻣뻣할 수 있음. | 종류가 받으면 `element_order` 2를 쓰고, 아니면 요소를 줄이세요. 굽는 벽에는 두께 방향으로 8개 이상 넣으세요 | [plastic_locking › 문서에서](../packages/galerkin/plastic_locking.md#문서에서) |
+| `W-P1-LOCKING` | 큰 등적 소성 흐름, 굽힘, 거의 비압축성인 재료에서 선형 삼각형이나 사면체가 잠김. 결과가 크게 지나치게 뻣뻣할 수 있음. | 종류가 받으면 `element_order` 2를 쓰고, 아니면 요소를 줄이세요. 굽는 벽에는 두께 방향으로 10개 이상 넣으세요 | [plastic_locking › 문서에서](../packages/galerkin/plastic_locking.md#문서에서) |
 | `W-P2-THIN-PLATE` | 얇은 판에 비해 10절점 사면체가 너무 김. 결과가 지나치게 뻣뻣할 수 있음. | 메시지에 있는 `element_size`를 쓰거나, 그 부품을 판이나 쉘로 푸세요 | [mechanics_elasticity3d › 굽힘에 요소가 모자랄 때의 경고](../packages/simcase/mechanics_elasticity3d.md#굽힘에-요소가-모자랄-때의-경고) |
 | `W-CELL-MEAN-STRESS` | 굽는 물체의 두께에 육면체가 적음. 셀 평균으로 저장한 응력에는 굽힘 응력의 일부가 빠짐. | 최대 응력을 읽기 전에 두께 방향의 셀을 늘리세요 | [mechanics_elasticity3d › 육면체](../packages/simcase/mechanics_elasticity3d.md#육면체) |
 | `W-MESH-CHANGE` | 두 메시 사이에서 결과가 크게 달라짐: 메시가 옳다고 확인되지 않음. | 메시지가 말하는 다음 메시로 돌리고 다시 비교하세요 | [mechanics_shell › 메시가 충분히 고운가](../packages/simcase/mechanics_shell.md#메시가-충분히-고운가) |
@@ -387,6 +387,8 @@ warning W-P1-LOCKING at mesh.subdivision_count
 | `W-LOW-MACH-RANGE` | 기체의 온도 차이가 저마하 풀이기를 발표된 해와 비교한 범위를 넘음((T_hot - T_cold) / (T_hot + T_cold)가 0.6 초과). | 결과를 믿기 전에 같은 범위의 측정이나 발표된 사례와 비교하세요 | [low_mach_buoyant_flow › 진단과 오류](../packages/simcase/low_mach_buoyant_flow.md#진단과-오류) |
 | `W-PHASE-INEXACT` | 시간 걸음 하나가 받아들여지지 않은 반복 선형 풀이의 Newton 방향을 썼음. 그 걸음은 수렴과 균형 검사를 통과함. | 그 단계는 검사를 통과했으니 결과는 그대로 씁니다. 뒤의 단계가 실패하면 시간 간격을 줄이세요 | [thermal_phase_change3d › 결과](../packages/simcase/thermal_phase_change3d.md#결과) |
 | `W-PHASE-BOUNDS` | 풀이한 온도가 열원이나 열유속이 열을 더하거나 빼지 않는 쪽에서 시작·고정·주위 온도의 범위를 벗어남. 메시지가 해당하는 원인을 알림. | 벗어난 크기를 온도 범위와 비교하세요. 중요한 크기면 메시지에 적힌 원인을 따르세요. 먼저 대류 면의 요소를 줄이세요 | [thermal_phase_change3d › 결과](../packages/simcase/thermal_phase_change3d.md#결과) |
+| `W-LOW-MACH-HEAT-BALANCE` | 저마하 풀이기에서 경계를 지나는 열이 가장 큰 열 항의 1e-3보다 많이 어긋남: 메시가 유동을 풀지 못하며(Taylor-Hood 발산 결손), 열 유량과 열역학적 압력에 그만한 크기 이상의 오차가 있음. | 요소를 줄이세요. 가열하는 벽과 식히는 벽부터 줄이고 열 유량과 압력을 비교하세요 | [low_mach_buoyant_flow › 진단과 오류](../packages/simcase/low_mach_buoyant_flow.md#진단과-오류) |
+| `W-LOW-MACH-GAS-DENSITY` | 유체 부분의 채움 상태(또는 기준 온도에서 주어진 압력)에서 이상기체 밀도 P / (R T)가 0.01에서 100 kg/m^3 밖에 있음: kPa나 bar로 준 압력, 잘못된 기체 상수, 또는 기체로 준 액체. | 압력과 기체 상수의 단위를 확인하세요. 액체라면 밀도가 일정한 부력 유동 종류를 쓰세요 | [low_mach_buoyant_flow › 진단과 오류](../packages/simcase/low_mach_buoyant_flow.md#진단과-오류) |
 
 ### 화학종과 전기화학
 
@@ -458,4 +460,4 @@ warning W-P1-LOCKING at mesh.subdivision_count
 
 등록되어 있지만 아직 어느 문서 실행도 내지 않는 코드입니다. 이 경고가 없다고 검사를 통과한 것이 아닙니다.
 
-`W-TIME-SCALE`, `W-WIEDEMANN-FRANZ`, `W-SOUND-SPEED`, `W-DATUM-FAR`, `W-LIBRARY-RATIO`, `W-ANISOTROPY-MISSING`, `W-STRAIN-LARGE`, `W-TEMPERATURE-RANGE`, `W-EFFECTIVE-INDEX-RANGE`, `W-LOW-MACH-HEAT-BALANCE`, `W-LOW-MACH-GAS-DENSITY`.
+`W-TIME-SCALE`, `W-WIEDEMANN-FRANZ`, `W-SOUND-SPEED`, `W-DATUM-FAR`, `W-LIBRARY-RATIO`, `W-ANISOTROPY-MISSING`, `W-STRAIN-LARGE`, `W-TEMPERATURE-RANGE`, `W-EFFECTIVE-INDEX-RANGE`.
