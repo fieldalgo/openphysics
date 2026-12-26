@@ -49,6 +49,11 @@ MAX_TYPES = 125
 BUNDLED_NAME = re.compile(r"^(joule|thermoelectric|piezoelectric|fsi)\.|thermoelastic|conjugate|vibroacoustic"
                           r"|induction_heating|mhd|buoyant|actuation|electrochem")
 
+#: How many entries ``BUNDLED`` and ``RELAXED_LOOPS`` have. Removing an entry lowers its number here too, so
+#: that a list which has shrunk cannot grow back to where it was.
+MAX_BUNDLED = 33
+MAX_RELAXED_LOOPS = 15
+
 #: Document types that solve two physics in one type. A new pair is a coupling between two types, not a type.
 BUNDLED = frozenset({
     "electrochemistry.secondary2d", "electrochemistry.tertiary2d", "em.electrostatic_actuation2d",
@@ -233,6 +238,12 @@ def _held(what, found, listed):
     assert not stale, f"{what} on the list but gone: {stale}. Remove them: the list only shrinks."
 
 
+def _counted(name, count, limit):
+    """Fail when the list ``name`` has more entries than ``limit``, or fewer without the number lowered."""
+    assert count <= limit, f"{name} has {count} entries, more than {limit}: it only shrinks ({WHERE})."
+    assert count == limit, f"{name} has {count} entries, fewer than {limit}: lower the number here."
+
+
 def _builtin():
     return providers.builtin_provider().manifest()["kinds"]
 
@@ -255,7 +266,7 @@ def test_no_new_type_solves_two_physics_in_one_type():
     unlisted = sorted(name for name in types - BUNDLED if BUNDLED_NAME.search(name))
     assert not unlisted, (f"types whose name says they solve two physics, not on BUNDLED: {unlisted}. A new pair "
                           f"is a coupling between two types, not a type ({WHERE}).")
-    assert len(BUNDLED) <= 33, "BUNDLED only shrinks"
+    _counted("BUNDLED", len(BUNDLED), MAX_BUNDLED)
 
 
 def test_studio_has_no_new_page():
@@ -303,7 +314,7 @@ def test_no_new_coupled_loop_outside_the_shared_layer(sources):
     assert not new, (f"functions that relax an iterate themselves, not on RELAXED_LOOPS: {new}. A coupled loop "
                      f"belongs in galerkin.coupling ({WHERE}); if this is not one, list it here with the reason.")
     assert not stale, f"RELAXED_LOOPS entries that relax nothing any more: {stale}. Remove them: the list only shrinks."
-    assert len(RELAXED_LOOPS) <= 15, "RELAXED_LOOPS only shrinks"
+    _counted("RELAXED_LOOPS", len(RELAXED_LOOPS), MAX_RELAXED_LOOPS)
     errors = set().union(*(coupling_errors(module, tree) for module, tree in sources))
     _held("classes named ...CouplingError or ...NotConverged", errors, COUPLING_ERRORS)
 
