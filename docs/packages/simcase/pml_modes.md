@@ -218,7 +218,8 @@ The loss is the small imaginary part of n_eff. A mesh that gives n_eff to a thou
 estimates what its mesh does to the propagation loss, or to the bend loss with `bend`, of every mode it returns, and warns with
 `W-WAVELENGTH-MESH` (at `mesh.element_size`; `--strict` ends with 3) when that is more than 4 %. The message gives the size of the
 error, the region that brings the largest part and an element size to try. `physics.<name>.accept` with the code and a reason
-acknowledges it. It holds for absorbing guides too, without a PML, and for both formulations. The answers do not change.
+acknowledges it. A closed guide can get the same code for its [index](waveguide_tutorial.md#what-the-run-estimates) as well: one `accept` then
+acknowledges both, so read both messages first. The estimate holds for absorbing guides too, without a PML, and for both formulations. The answers do not change.
 
 **How.** The solved mode is tested with the functions that the next order of elements would add. What it leaves there, without complex
 conjugation, gives the error of the complex β², and its imaginary part is the error of the loss. Two parts are added: the PML and
@@ -229,7 +230,7 @@ started this work, with radii of 2.3 and 4.6 µm, were off by 4 and 7 % for that
 Two modes whose indices differ by about 3e-3 or less, such as the two polarizations of a round core, mix differently on every mesh. Each
 mode is estimated by itself, so the error can then be far larger than the message says, or go unsaid: a review found a round core told
 4.9 % and off by 28 %. Ask for both modes and compare them on two meshes. Losses below 0.001 dB/cm (with `bend`, 0.001 dB per 90 degrees) are not judged, nor are sweeps with `electric-l2-subspace-v1`.
-When the estimate itself fails, the run keeps its answer and says so in its log.
+When the estimate itself fails, the run keeps its answer and warns with `W-CHECK-FAILED`.
 
 | Judged on new random guides, the same document with all elements 2.5 to 4 times smaller as the reference | Judged | Off by over 5 %, of these not warned | Within 1 %, of these warned | Extra time, median |
 |---|---|---|---|---|

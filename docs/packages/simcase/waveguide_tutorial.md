@@ -208,7 +208,7 @@ index below n_eff, and warns above 0.04 (`--strict` ends with 3; `physics.<name>
   where that gives no tail is taken for a plane of symmetry and does not count. When such layers go through two opposite walls and the mode lies below β_f at
   both, a wall that holds the field at zero has pressed it there: b is taken to be off by twice the distance.
 - **`W-WAVELENGTH-MESH`: the mesh is coarse.** The error is c ∫h²|k²ε − β²|²|E|² dA / ∫|E|² dA, c = 0.08 for scalar modes and 0.05 for vector modes, both chosen, not
-  derived. The message names the region and gives an element size.
+  derived. The message names the region and gives an element size. The [loss](pml_modes.md#is-the-mesh-fine-enough-for-the-loss) of a mode is estimated apart, under the same code.
 - **There may be more modes.** When a run finds fewer guided modes than asked, it looks at the first one below the cladding index. Without a guide the walls
   alone would take (π/w)² + (π/h)² from the lowest mode of the box. A mode that lies below by less than half of that is held up by the guide, and in a larger box
   it may be guided: `W-MODE-WINDOW` says so. A scalar document names no cladding: it is the largest index at the walls that the material of the guide does not

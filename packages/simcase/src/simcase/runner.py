@@ -35,6 +35,7 @@ from galerkin import Mesh
 from meshine import TriMesh, generate, shapes as mshapes
 
 from . import _mode_loss_mesh, mode_window, modes_document, physics_em_modes2d, results_common, very_hot, views
+from .diagnostics import SOLVE_FAILED, not_checked, report_late
 from .geometry import build_domain, provenance_edges_of, size_function
 from .mesh_limits import MESH_ORDER, _is_region_document, _mesh_limits
 from .fields import VectorField
@@ -737,7 +738,7 @@ def _run_em_modes2d(doc: Document, verbose: bool = True, *, model: MeshedModel |
 
     parameter, values = _kernel_points(k)
     hook = _search_events(on_event, len(values), 3 if "group_index" in k["results"] else 1)
-    neffs, fields, judged, losses = [], [], [], []
+    neffs, fields, judged, losses, unjudged = [], [], [], [], []
     open_diagnostics = [] if "pml" in kp else None
     # Power, confinement, overlaps and Gaussian coupling of every saved mode, in the kernel
     # frame (simcase.mode_postprocessing). PML results are skipped: their coefficients are
@@ -814,8 +815,8 @@ def _run_em_modes2d(doc: Document, verbose: bool = True, *, model: MeshedModel |
             losses.append(_mode_loss_mesh.judge(location, model.mesh if model.solver_mesh is None else model.solver_mesh, tm.regions,
                                                 _to_kernel(model._permittivity(physics["wavelength"])), physics["wavelength"],
                                                 views.modes_inputs(physics), res, _mode_loss_mesh.has_arcs(doc.data["geometry"])))
-        except (ValueError, RuntimeError, MemoryError, ArithmeticError) as exc:      # the answer stands without its check
-            say(f"  {location}: what the mesh does to the loss was not estimated: {type(exc).__name__}: {exc}")
+        except SOLVE_FAILED as exc:                            # the answer stands without its check
+            unjudged.append(exc)
         if postprocessing is not None:
             if vector_fields is None:
                 point = mode_postprocessing.scalar_postprocessing(tm.nodes, tm.triangles, res["fields"], tm.regions,
@@ -849,12 +850,14 @@ def _run_em_modes2d(doc: Document, verbose: bool = True, *, model: MeshedModel |
     found = mode_window.findings(doc, judged, tm.region_names, int(kp["num_modes"]))
     coarse = _mode_loss_mesh.finding(losses, tm.region_names)
     found = found if coarse is None else [*found, coarse]
-    if found:
-        from .diagnostics import report_late
+    if found or unjudged:
         doc = doc.copy()                                       # a finding of a run belongs to its result only
         for diagnostic in found:
             report_late(doc, diagnostic)
             say(f"  {diagnostic}" if doc.diagnostics[-1].acknowledged is None else f"  {diagnostic.code}: accepted")
+        if unjudged:                                           # once for a study
+            not_checked(doc, "mesh.element_size", "what the mesh does to the loss", unjudged[0])
+            say(f"  {doc.diagnostics[-1]}" if doc.diagnostics[-1].acknowledged is None else "  W-CHECK-FAILED: accepted")
     kernel = dict(parameter=parameter, values=values, wavelength=kp["wavelength"], neff=np.array(neffs),
                   fields=fields, vector_fields=vector_fields, tracking=tracking, open_boundary=open_diagnostics,
                   postprocessing=None if postprocessing is None else mode_postprocessing.stack_points(postprocessing),
