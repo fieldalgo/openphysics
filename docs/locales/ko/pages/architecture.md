@@ -141,13 +141,13 @@ JAX·PyTorch 값은 거부합니다. 이 조립 함수, Dirichlet 풀이, 물리
 ### 실행 선
 
 연성 물리는 한 층, `galerkin.coupling`을 거쳐 풀도록 할 계획입니다. 지금 그 층에서 도는 반복은
-둘입니다. [다중물리 문서](packages/simcase/multiphysics_document.md#풀이-순서와-반복)의
-반복(`galerkin.coupling.fixed_point`)과 Studio CAD 연구의 정상 전도·열
-반복([CAD 문서 14판](packages/simcase/cad_document_v14.md), `galerkin.coupling.picard`)입니다. 둘은 쓰인
-그대로 옮긴 것입니다. 멈춤 판정이 서로 다른 두 알고리즘이지 하나가 아니며, 풀이는 여전히 부르는 쪽이
-넘기고 실패 문구도 부르는 쪽이 만듭니다. CAD 연구의 과도 반복과
-[온도 의존 Joule 가열](packages/galerkin/temperature_joule_heating.md) 같은 galerkin의 쌍별 workflow는
-아직 자기 반복을 돕니다. 이것들을 공유 층으로 옮기고 있으며, 3D의 전기 전도·열·구조 한 줄부터
+넷입니다. [다중물리 문서](packages/simcase/multiphysics_document.md#풀이-순서와-반복)의
+반복(`galerkin.coupling.fixed_point`)과 Studio CAD 연구의 반복 셋, 곧 정상과 과도의 전도·열, 그리고
+열·구조입니다([CAD 문서 14판](packages/simcase/cad_document_v14.md), `galerkin.coupling.picard`). 모두 쓰인
+그대로 옮긴 것입니다. 멈춤 판정이 서로 다른 별개의 알고리즘이지 하나가 아니며, 풀이는 여전히 부르는 쪽이
+넘기고 실패 문구도 부르는 쪽이 만듭니다. 다중물리 문서와 CAD 연구가 한 문제를 같은 반복으로 풀지는 아직
+않습니다. [온도 의존 Joule 가열](packages/galerkin/temperature_joule_heating.md) 같은 galerkin의 쌍별
+workflow는 아직 자기 반복을 돕니다. 이것들을 공유 층으로 옮기고 있으며, 3D의 전기 전도·열·구조 한 줄부터
 시작합니다. 다중물리 문서와 CAD
 연구가 둘 다 그 한 줄을 공유 층으로 풀 때까지,
 [`tests/simcase/test_execution_line.py`](../../../../tests/simcase/test_execution_line.py)가 다음을 지금

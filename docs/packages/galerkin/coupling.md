@@ -155,13 +155,14 @@ keeps its own loop.
 - `Field` and `transfer` work on the same mesh only; between tetrahedral
   meshes use `transfer3d` above. There is no grid-to-mesh transfer.
 - NumPy only; derivatives do not cross a field.
-- No general fixed-point driver. Two loops run inside this layer as internal
-  modules, each moved unchanged from its caller and neither part of the public
+- No general fixed-point driver. Four loops run inside this layer as internal
+  modules, each moved unchanged from its caller and none part of the public
   API: `coupling.fixed_point` (the under-relaxed sweeps of the
   [multiphysics document](../simcase/multiphysics_document.md#solve-order-and-loops))
-  and `coupling.picard` (the steady conduction-and-heat loop of Studio's CAD
-  studies, [CAD document version 14](../simcase/cad_document_v14.md)). They are
-  two algorithms with their own stopping tests, and their callers hand in every
+  and `coupling.picard` (the three loops of Studio's CAD studies: steady and
+  transient conduction and heat, and heat and structure,
+  [CAD document version 14](../simcase/cad_document_v14.md)). They are separate
+  algorithms with their own stopping tests, and their callers hand in every
   solve. Every other two-way workflow runs its own iteration on top of this
   layer.
 
