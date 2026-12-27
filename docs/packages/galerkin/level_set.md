@@ -262,6 +262,8 @@ A second set of gates (G1–G12) was registered before the stage-2 code. Stage-1
 | Several drops of different size | `redistancing="interface_preserving"` if surface tension is weak | the correction holds the total only and moves area from small drops to large ones |
 | Several drops near rest under strong surface tension | none is good | `"geometric"` shrinks each, the correction moves area between them, `"interface_preserving"` makes a false flow |
 
+The last row follows from the weakness of each option below; several drops together were not measured.
+
 The default stays `"geometric"`: where it is wrong by more than 1 % of the area it says so, and a finer mesh helps. Measured 2026-12-25 and 2026-12-27. Hysing test case 1 at h = 1/40 for 3 s, one thread,
 `newton_jacobian="reused"`:
 
