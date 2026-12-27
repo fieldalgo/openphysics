@@ -18,7 +18,8 @@ of the worker's sampling runs on every document, whatever its version; these fou
   pi (R^2 - r^2), on every platform: a rule that refines only the outer circle of that annulus makes it 9.3 % too
   large, so a heat flux on it puts 9.3 % more heat in.
 
-The hashes were recorded with main's worker, not with the one under test. On Linux x86_64 the reply's SHA-256 is
+The hashes were recorded with main's worker, not with the one under test; the reply's `vector_area_mm2` pieces
+(section 16), added since, are taken out of its bytes before it is hashed. On Linux x86_64 the reply's SHA-256 is
 compared. Elsewhere the kernel's floating point can differ in the last bits (another C library's mathematics), so the
 counts are compared instead: vertices, facets and each curved face's triangles, which such a rule changes when it
 acts. The tests need the CAD worker; without it they are skipped, not passed.
@@ -28,6 +29,7 @@ import json
 import math
 import os
 import platform
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -121,6 +123,10 @@ def worker():
     return path
 
 
+#: a face table entry's `vector_area_mm2` in the worker's compact JSON, its last key (keys are in name order)
+VECTOR_AREA = re.compile(rb',"vector_area_mm2":\[[^\]]*\]')
+
+
 @pytest.mark.parametrize("name", list(CASES))
 def test_an_older_document_meshes_from_the_same_plc_as_on_main(worker, name):
     make, h, sha, vertices, facets, curved = CASES[name]
@@ -132,8 +138,12 @@ def test_an_older_document_meshes_from_the_same_plc_as_on_main(worker, name):
     plc = reply["plc"]
     counts = (len(plc["vertices_mm"]), len(plc["facets"]), [c["triangles"] for c in plc.get("curved", [])])
     assert counts == (vertices, facets, curved), name
+    # each face's exact vector area (section 16) is the one addition since the hash was taken: its pieces are taken out
+    # of the reply's bytes, one for each face that has it, and the rest must be main's to the byte
+    rest, pieces = VECTOR_AREA.subn(b"", job.stdout)
+    assert pieces == sum("vector_area_mm2" in f for b in reply["bodies"] for f in b["face_table"]), name
     if EXACT:
-        assert hashlib.sha256(job.stdout).hexdigest() == sha, name
+        assert hashlib.sha256(rest).hexdigest() == sha, name
 
 
 def test_the_ring_s_annulus_keeps_its_area(worker):
