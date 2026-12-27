@@ -330,6 +330,8 @@ is refused. Any other answer lets it begin. With the question, a body that reach
 refused (a nearly singular system) is iterated before the general factor is made, which takes several times the memory;
 without it that factor follows at once. A Cholesky factor that is accepted, and an iteration, give the same bits as
 without the question. A mesh too thin for the Cholesky factor is asked and then factored as before.
+It is asked once: the answer also covers the general factor that follows a refused Cholesky factor. A system that cannot be
+iterated (a spring interface, or parts joined by less than a face) is factored without the question.
 `solve_thermoelasticity_3d` takes the same question. Studio's second-order CAD structures count the factorization's
 memory with it ([CAD document version 16 section 32](../simcase/cad_document_v16.md)).
 

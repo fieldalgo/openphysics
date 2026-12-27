@@ -256,7 +256,9 @@ def solve_elasticity_3d(mesh, *, youngs_modulus=None, poisson_ratio=None, elasti
     a factorization of more than 10,000 free unknowns begins, for a caller that must know its memory first: False, and nothing
     is factored, as with direct_fallback=False from there on. With it, a body that reaches far from its supports and whose
     Cholesky factor is refused (a nearly singular system) is iterated before the general factorization, which takes
-    more memory and time; without it that factorization follows at once. A factorization that is accepted, and an
+    more memory and time; without it that factorization follows at once. It is asked once: its answer also covers the
+    general factorization after a refused Cholesky factor. A system that cannot be iterated (a spring interface, or
+    parts joined by less than a face) is factored without the question. A factorization that is accepted, and an
     iteration, keep their bits.
 
     correction=True corrects the solution of four-node tetrahedra once against the residual of its element
