@@ -17,7 +17,8 @@ Method (a bucket search, as in the contact literature):
   surfaces, with boxes of about one cell, the candidates per box are bounded and the total is about linear.
   A graded surface, whose largest box sets the cell, puts more points in a cell; ``cell`` can then be given
   smaller (boxes then span more cells, which the search handles, at the cost of more lookups).
-- Memory: the candidates are tested ``CANDIDATES`` at a time, so their number costs time and not memory.
+- Memory: the candidates are tested ``CANDIDATES`` at a time, so their number costs time and not memory. Where the
+  pairs themselves are many and few of them are needed, ``pairs_in_parts`` hands them over part by part.
 
 Everything is vectorised with NumPy: no Python loop over points or boxes. The result is sorted by (box, point),
 so it does not depend on the order of the cells or on the sort's tie breaking.
@@ -27,7 +28,7 @@ from __future__ import annotations
 
 import numpy as np
 
-__all__ = ["boxes_of_triangles", "brute_force_pairs", "points_in_boxes"]
+__all__ = ["boxes_of_triangles", "brute_force_pairs", "in_order", "pairs_in_parts", "points_in_boxes"]
 
 #: candidate pairs tested at once, about 0.1 GB: one table of all of them took 5.25 GB for two graded balls
 CANDIDATES = 2**20
@@ -91,15 +92,35 @@ def points_in_boxes(points, lo, hi, *, cell=None, count=False):
     as int64 arrays sorted by box then point: the same pairs as brute_force_pairs, exactly. With ``count=True``
     a third value is the number of (box, point) candidates tested exactly, the measure of the search's work.
     """
+    empty = np.zeros(0, dtype=np.int64)
+    boxes, found, tested = [empty], [empty], 0
+    for box, point, candidates in pairs_in_parts(points, lo, hi, cell=cell):
+        boxes.append(box)
+        found.append(point)
+        tested += candidates
+    out = in_order(np.concatenate(boxes), np.concatenate(found))
+    return (*out, tested) if count else out
+
+
+def in_order(box, point, *more):
+    """The pairs of ``pairs_in_parts``, put together, sorted by box then point, with the values of each in ``more``."""
+    # a point is in exactly one cell, and a box's cells are distinct, so no pair repeats; sort for determinism
+    order = np.lexsort((point, box))
+    return tuple(a[order] for a in (box, point, *more))
+
+
+def pairs_in_parts(points, lo, hi, *, cell=None):
+    """The pairs of ``points_in_boxes`` as they are found, (box indices, point indices, candidates tested) at a time, each from
+    about CANDIDATES candidates: for a caller that needs few of many pairs and drops the others part by part. The pairs of a
+    box can come in several parts; ``in_order`` puts what is kept into the order of ``points_in_boxes``."""
     p = _checked("points", points, 3)
     lo, hi = _checked("lo", lo, 3), _checked("hi", hi, 3)
     if lo.shape != hi.shape:
         raise ValueError("lo and hi must have the same shape")
     if np.any(lo > hi):
         raise ValueError("every box needs lo <= hi")
-    empty = np.zeros(0, dtype=np.int64)
     if not len(p) or not len(lo):
-        return (empty, empty, 0) if count else (empty, empty)
+        return
     extent = float(np.max(hi - lo))
     origin = np.minimum(p.min(axis=0), lo.min(axis=0))
     span = float(np.max(np.maximum(p.max(axis=0), hi.max(axis=0)) - origin))
@@ -137,12 +158,11 @@ def points_in_boxes(points, lo, hi, *, cell=None, count=False):
     stop = np.searchsorted(sorted_keys, cells, side="right")
     n = stop - start
     if not n.sum():
-        return (empty, empty, 0) if count else (empty, empty)
+        return
     # expand every (cell, point in that cell) candidate, then test it against its box exactly; about CANDIDATES at a time,
     # as a mesh much finer in one place puts most points into a few cells of the largest box's size
     through = np.cumsum(n)
     cuts = np.unique(np.searchsorted(through, np.arange(CANDIDATES, int(through[-1]), CANDIDATES), side="left") + 1)
-    boxes, found = [], []
     for part in np.split(np.arange(len(cells)), cuts):
         m = n[part]
         which = np.repeat(part, m)
@@ -150,10 +170,4 @@ def points_in_boxes(points, lo, hi, *, cell=None, count=False):
         point = order[start[which] + rank]
         box = box_of_cell[which]
         keep = np.all((p[point] >= lo[box]) & (p[point] <= hi[box]), axis=1)
-        boxes.append(box[keep])
-        found.append(point[keep])
-    box, point = np.concatenate(boxes), np.concatenate(found)
-    # a point is in exactly one cell, and a box's cells are distinct, so no pair repeats; sort for determinism
-    order2 = np.lexsort((point, box))
-    out = box[order2].astype(np.int64), point[order2].astype(np.int64)
-    return (*out, int(n.sum())) if count else out
+        yield box[keep].astype(np.int64), point[keep].astype(np.int64), len(which)

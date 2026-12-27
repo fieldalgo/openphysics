@@ -40,13 +40,15 @@ from __future__ import annotations
 
 import numpy as np
 
-from ._contact_search import boxes_of_triangles, points_in_boxes
+from ._contact_search import boxes_of_triangles, in_order, pairs_in_parts, points_in_boxes
 
 #: largest depth (share of the master triangle's shortest edge) at which a pair may form on first detection
 FIRST_DEPTH = 0.25
 #: leave out the crossing check while no point can have come within reach of DEPTH since the last check: twice
 #: the largest nodal motion since then below the last check's margin (the pair status unchanged)
 CROSSING_SKIP = True
+#: pairs (a node or an edge, and a face near it) worked out at once, about 0.1 GB; a mesh much finer in one place has millions
+PAIRS = 2**17
 #: an edge passing through the other body counts if a point of its chord lies deeper than this share of the
 #: reference length (the smaller of the shortest edge and the element's height) of the faces it crosses
 DEPTH = 0.25
@@ -97,6 +99,9 @@ def closest_points(p, a, b, c):
     Returns the barycentric weights (K, 3) of (a, b, c) and the feature (K,): 0 the interior, 1, 2, 3 the
     vertices a, b, c, 4, 5, 6 the edges ab, bc, ca. The first matching region wins, in Ericson's order.
     """
+    if len(p) > PAIRS:                                  # every triangle by itself: PAIRS at a time
+        parts = [closest_points(*(q[k:k + PAIRS] for q in (p, a, b, c))) for k in range(0, len(p), PAIRS)]
+        return tuple(np.concatenate(q) for q in zip(*parts))
     ab, ac = b - a, c - a
     ap, bp, cp = p - a, p - b, p - c
     d1, d2 = np.einsum("ki,ki->k", ab, ap), np.einsum("ki,ki->k", ac, ap)
@@ -539,15 +544,19 @@ class PairContact:
             return 0, floor
         ids = np.flatnonzero(near)
         lo, hi = corners[ids].min(axis=1) - half, corners[ids].max(axis=1) + half
-        box, edge = points_in_boxes(0.5*(p0 + p1), lo, hi)
-        box = ids[box]
-        if own:
-            touching = np.any(tri[box][:, :, None] == edges[edge][:, None, :], axis=(1, 2))
-            box, edge = box[~touching], edge[~touching]
-        if not len(box):
+        # on a mesh much finer in one place millions of pairs come near and few of them cross: only those are kept
+        hits = []
+        for box, edge, _ in pairs_in_parts(0.5*(p0 + p1), lo, hi):
+            for k in range(0, len(box), PAIRS):
+                b, e = ids[box[k:k + PAIRS]], edge[k:k + PAIRS]
+                if own:
+                    apart = ~np.any(tri[b][:, :, None] == edges[e][:, None, :], axis=(1, 2))
+                    b, e = b[apart], e[apart]
+                t, sign, ok = _segment_hits(p0[e], p1[e], x[tri[b]], x[opposite[b]])
+                hits.append((b[ok], e[ok], t[ok], sign[ok]))
+        if not hits:
             return 0, floor
-        t, sign, ok = _segment_hits(p0[edge], p1[edge], x[tri[box]], x[opposite[box]])
-        box, edge, t, sign = box[ok], edge[ok], t[ok], sign[ok]
+        box, edge, t, sign = in_order(*(np.concatenate(part) for part in zip(*hits)))
         if not len(edge):
             return 0, floor
         # the chords of each edge; the ends that might lie inside, tested together
@@ -1102,10 +1111,19 @@ class UndeclaredOverlap:
         distance), only faces within it are measured, and a node farther than it from every face gets depth inf."""
         tri = self.faces[b]
         inside = nodes[nodes_inside(x, self.tets[b], nodes)] if len(nodes) else nodes
+        some = max(1, PAIRS//max(1, len(tri)))
+        if reach is None and len(inside) > some:        # every node with every face: some of the nodes at a time
+            parts = [self._depths_of(x, b, inside[k:k + some], reference, None) for k in range(0, len(inside), some)]
+            return (inside, *(np.concatenate(q) for q in zip(*parts)))
+        return (inside, *self._depths_of(x, b, inside, reference, reach))
+
+    def _depths_of(self, x, b, inside, reference, reach):
+        """(depth, limit) of ``_depths`` for the nodes inside, which lie in body b's elements."""
+        tri = self.faces[b]
         depth = np.full(len(inside), np.inf)
         limit = np.full(len(inside), DEPTH*float(np.min(reference)) if len(reference) else np.inf)
         if not len(inside):
-            return inside, depth, limit
+            return depth, limit
         corners = x[tri]
         if reach is None:
             box = np.repeat(np.arange(len(tri)), len(inside))
@@ -1124,7 +1142,7 @@ class UndeclaredOverlap:
             first = np.r_[True, point[1:] != point[:-1]]
             depth[point[first]] = d[first]
             limit[point[first]] = DEPTH*reference[box[first]]
-        return inside, depth, limit
+        return depth, limit
 
     def _all(self, x, formed, references, exact=False):
         """Every (node, body) with the node of another body inside body's elements and not in a formed pair against

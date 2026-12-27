@@ -7,9 +7,14 @@ lists them, so pull requests leave them out and main runs them. XW3(a) and (b), 
 pair and self-contact suites, and recorded on the page with the criteria not met."""
 
 
+import tracemalloc
+
+import numpy as np
 import pytest
 
 import explicit_crossing_cases as xc
+from galerkin import _contact_search as cs, _pair_contact as pcm
+from galerkin.mesh3d import Mesh3D, box_mesh
 
 
 
@@ -74,3 +79,53 @@ def test_xw3c_the_bent_corner_warns_where_a_finer_run_shows_a_passage():
 def test_an_edge_whose_end_lies_inside_the_block_counts(mode, expected):
     # from the review: a chord from one crossing to an end inside the body; left out, this case gives no crossing
     assert xc.bar_end_in_block(mode) == expected
+
+
+def _one_long_edge(mode):
+    """A bar of fine cells pushed into a block of fine cells, and the bar's edges with one across the whole block: every edge
+    is near every face then, as on a mesh much finer in one place. Returns the check at that state."""
+    block, bar = box_mesh(0.02, 0.02, 0.02, 20, 20, 20), box_mesh(0.002, 0.002, 0.02, 3, 3, 24)
+    mesh, offs = xc.join((block, (0, 0, 0), "k"), (bar, (0.0061, 0.0072, 0.01008), "b"))
+    a, b = xc._skins(mesh, offs)
+    pairs, own = ({("a", "b"): 0.0}, None) if mode == "pair" else ({}, {"a": (np.concatenate([a, b]), 0.0)})
+    contact = pcm.PairContact(Mesh3D(mesh.nodes, mesh.tets, tagged_faces={"a": a, "b": b}), np.ones(mesh.num_nodes), pairs, 1.0, 1.0, own)
+    edges = pcm._Tag(b, mesh.num_nodes).edges
+    x = mesh.nodes
+    corners = [int(np.argmin(np.linalg.norm(x[:offs[1]] - at, axis=1))) for at in (0.0, 0.02)]
+    return lambda: contact._deep_crossings(x, np.vstack([edges, corners]), "a", mode == "self")
+
+
+@pytest.mark.parametrize("mode", ["pair", "self"])
+def test_many_edges_near_many_faces_cost_time_and_not_memory(mode, monkeypatch):
+    # millions of pairs of an edge and a face, whose one table took 0.57 GB (0.76 GB for self-contact). The count and the
+    # margin are the same whatever the size of a piece
+    check = _one_long_edge(mode)
+    tracemalloc.start()
+    try:
+        found = check()
+        peak = tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+    assert found[0] > 0 and peak < 0.25e9
+    for pairs, candidates in ((10**9, 10**9), (5000, 70_000)):
+        monkeypatch.setattr(pcm, "PAIRS", pairs)
+        monkeypatch.setattr(cs, "CANDIDATES", candidates)
+        assert check() == found
+
+
+def test_closest_points_and_depths_are_the_same_bits_in_pieces(monkeypatch):
+    rng = np.random.default_rng(5)
+    corners = rng.uniform(-1, 1, (4, 3000, 3))
+    mesh, _ = xc.join((box_mesh(1.0, 1.0, 1.0, 4, 4, 4), (0, 0, 0), "a"), (box_mesh(1.0, 1.0, 1.0, 3, 3, 3), (0.31, 0.27, 0.45), "b"))
+    labels = np.repeat([0, 1], [125, 64])
+
+    def both():
+        overlap = pcm.UndeclaredOverlap(mesh, labels)
+        references = overlap._references(mesh.nodes)
+        return [*pcm.closest_points(*corners), *(part for b in (0, 1) for part in overlap._depths(
+            mesh.nodes, b, overlap.nodes[1 - b], references[b]))]
+    whole = both()
+    assert min(len(whole[2]), len(whole[5])) > 5                          # nodes of each inside the other
+    monkeypatch.setattr(pcm, "PAIRS", 400)
+    for got, want in zip(both(), whole, strict=True):
+        np.testing.assert_array_equal(got, want)
