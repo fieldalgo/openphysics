@@ -96,7 +96,10 @@ def canonical_topology(points, simplices, neighbors=None):
         indices = np.empty(6 * len(triangles) + 1, dtype=np.int64)
         count = _canonical(np.ascontiguousarray(points, dtype=np.float64), triangles,
                            np.ascontiguousarray(neighbors, dtype=np.int64), out, indptr, indices)
-        return _Topology(triangles, out, (indptr, indices[:count]))
+        # The dtypes of the rational path: native integers for offsets and neighbours (32-bit
+        # under wasm32), the input's for the rows.
+        return _Topology(triangles.astype(np.asarray(simplices).dtype, copy=False), out.astype(np.intp, copy=False),
+                         (indptr.astype(np.intp, copy=False), indices[:count]))
 
     triangles = _order_triangles(simplices)
 
