@@ -148,7 +148,7 @@ def generate(domain: Domain, boundary_names="outer", *, min_angle: float = 28.0,
              size_fn: Callable[[np.ndarray, np.ndarray], np.ndarray] | None = None,
              size_factor: float = 0.6, max_rounds: int = 80, max_points: int | None = 300_000,
              smooth: int = 2, verbose: bool = False,
-             candidate_order: str = "stable",
+             candidate_order: str = "canonical",
              on_progress: Callable[[int, int], None] | None = None) -> TriMesh:
     """Mesh a ``Domain``.
 
