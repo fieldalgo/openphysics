@@ -1296,7 +1296,8 @@ the replies of sections 5 and 6 (`repaired`, with `tolerance_excused` and `large
 `reason` and `face`: a side of the face too short to split has an end that is a sample of an edge lying farther from
 the face's surface than the curve tolerance, so no split brings it within; `distance_mm` (a number, the farther
 such end's distance from the surface) and `edge_faces` (the faces of that edge, as face references) follow. They are
-absent with any other cause, in parts and assemblies alike.
+absent with any other cause, in parts and assemblies alike. In a `--plc` reply each `face_table` entry may carry
+`vector_area_mm2` (section 16), the face's exact vector area; no other reply carries it.
 The number stayed 10 because no worker had been released with protocol 10, so nothing answers in its earlier form,
 and raising it would only change the protocol every stored record and cache key carries; from here on, the first
 change of the requests or replies after a released worker raises it. A worker of protocol 10 without one of these
@@ -1305,9 +1306,10 @@ extensions is refused by name where a request needs it: a version 16 document it
 without the keys its option asks for with `CAD_VERSION` `worker_feature` (below), and a listing without `issues`, the
 product tree or a solid's `measure_reliable`, `open_kind` or `acceptable` with `CAD_VERSION` `worker_feature` `listing`,
 before Studio reads it (it would otherwise read a solid's measure as reliable and an open solid without its
-diagnosis). It is answered without them, and not refused, in two places: a `surface` refusal without `cause`, and a
+diagnosis). It is answered without them, and not refused, in three places: a `surface` refusal without `cause`, a
 sampling that runs into the limit, which the server stops as `CAD_WORKER` `timeout` without `during` (a sampling that a
-later worker does not stop itself, but whose model it has kept, the server gives with both: "The model in the cache").
+later worker does not stop itself, but whose model it has kept, the server gives with both: "The model in the cache"),
+and a `--plc` reply without `vector_area_mm2`, whose curved pressures read `no_exact` in section 16.
 Studio and the Python side check protocol 10 and the pinned kernel, as before. Without a worker, a request is refused
 `CAD_WORKER` with `params` `{"reason": "missing"}`. A replay for meshing whose sampling needs another round when too
 little of the request's time is left for it (version 7 section 8, section 6.3's rounds; another round begins only
@@ -2010,24 +2012,64 @@ amount applied.
   and answers `null` for a record without its mesh (`maps` `"not kept"`) and for a sweep. Both ways compute
   alike. Where the computation fails, the server logs it and answers without `amounts`, so a finished solve
   is never lost. Its shape is
-  `{"conditions": {<id>: entry}, "bodies": {<id>: entry}}`, each
+  `{"conditions": {<id>: entry}, "bodies": {<id>: entry}, "net_force": {<id>: entry}}`, each
   entry `{"quantity", "asked", "applied", "differs"}`. `asked` is the amount the condition gives on the exact
   geometry, `applied` the amount the mesh applies, and `differs` is true where they differ by more than 1 % of
   `asked`.
 - **What is counted.** `quantity` is `"heat_w"` for a heat flux condition (the flux times the face's exact area
   and the mesh's) and a body's heat generation (its density times the body's exact volume and the mesh's);
   `"area_mm2"` for a convection condition, whose heat depends on the result, so its area alone; `"force_n"` for a
-  pressure, the sum of p·A over its plane faces only. A pressure on a curved face is taken over the projected
-  area, which a polygonal face keeps between opposite vertices, so comparing areas would report a loss that
-  is not there: a pressure on plane and curved faces lists the counted faces in `"faces"`, and one on curved
-  faces only has no entry. A total force, a fixed temperature, a displacement and a potential have no entry.
+  pressure, the sum of p·A over its plane faces only. A pressure on a curved face pushes with p times the face's
+  vector area, which a polygonal face keeps between opposite vertices, so comparing areas would report a loss that
+  is not there: in `conditions`, a pressure on plane and curved faces lists the counted faces in `"faces"`, and one
+  on curved faces only has no entry. Its curved faces are compared in `net_force` (below). A total force, a fixed
+  temperature, a displacement and a potential have no entry.
+- **Pressure on curved faces** (`net_force`). A pressure pushes on a face with −p∫n dA, n the body's outward normal,
+  and the mesh with −p times the sum of its triangles' vector areas, which is the run's `loads_n/<id>` where all the
+  pressure's faces are curved. The integral depends only on the face's boundary (½∮x×dx), so the mesh differs only
+  where it cuts a curved rim into chords: a sphere's cap or a cone's side whose base circle is an n-gon pushes along
+  its axis with the n-gon's area, 90 % at 8 pieces; a cylinder's side, whose straight rims are kept, and a closed face
+  (a whole sphere or torus) push as asked. For each pressure with a curved face, `net_force` has one entry over its
+  curved faces only, `{"quantity": "force_n", "asked", "applied", "off", "gross", "differs", "faces"}`: `asked` and
+  `applied` the sizes of the exact and the meshed force vectors in N, `off` the size of their difference (so a force
+  turned aside counts too), `gross` p times the faces' exact area (the force if every part pushed the same way),
+  `faces` the curved faces counted, in the condition's order; `asked_vector` and `applied_vector` the two forces in N
+  along the model's axes, the way the pressure pushes (−p∫n dA), so that a reader can tell a force turned aside from
+  one that is smaller. `differs` is true where `off` is more than 1 % of the larger of `asked` and a floor, 10 % of
+  `gross`: the floor keeps a force near zero, on a closed or symmetric face, from giving large shares of nothing, so
+  such a face is marked where the mesh pushes with more than 0.1 % of `gross` that was not asked (a cylinder's whole
+  side whose two rims are cut into unlike numbers of pieces).
+  `off_of` names what a share of `off` is taken of: `"asked"` where `asked` is at least the floor, else `"gross"`.
+  The exact vector area is the worker's `vector_area_mm2` of each face (section 10): half the integral of x × dx
+  round the face's loops, exact on straight edges and to 1e-13 of the edge's largest |x|² on curved ones (the chord
+  sums of 1, 2, 4, ... steps, extrapolated), with the sign of the body's outward normal: each face takes the sign of
+  its own triangles in the kernel's display mesh, whose way is checked once per body by the kernel's exact point
+  classification on either side of a plane face. It is left out where an edge's sums do not agree by 4,096 chords,
+  where a face and its display triangles disagree, or where no plane face tells the display mesh's
+  way (a body with no plane face, a ball or a ring, has none: its curved pressures read `no_exact`); no sign or value
+  is guessed. The integral follows the face's edges, and so does the mesh,
+  whose boundary is the edges' samples: the two compare one boundary. On an imported face whose edges lie off its
+  surface the integral could differ from the face's own vector area; on 34 public parts (5,002 curved faces) no such
+  face was found: the largest distance of a face's edges from it, times its perimeter, stayed under 1 % of its area on
+  every curved face of 30 of them and of NIST STC-07 and CTC-02 `rc`, the distance taken as the kernel's closest-point
+  distance of each edge's points at a quarter, a half and three quarters (on STC-07 and CTC-02 `rc` only where the
+  edges' stated tolerances did not already bound it); on NIST CTC-05 `rd`'s 146 curved faces it was at most 7e-13 mm.
+  NIST CTC-02 AP242 and CTC-04 AP242 and `rd` ran out of time before they were measured. Measured on every curved
+  face, it made the largest replies several times slower, so the worker does not measure it. The faces of a closed
+  body add up to nothing (to 1e-11 mm² on NIST CTC-01).
+  Where a face has none, `asked`, `off` and `differs` are `null` with `"reason": "no_exact"`, and the server does not
+  put an estimate in its place; where a touching body covers part of a face (the covered part's vector area is not
+  known), they are `null` with `"reason": "partly_covered"`. Edges that follow the round faces (section 17) are
+  counted by the curved triangles' vector areas, by the rule their areas use. The pressure's plane faces stay in
+  `conditions`, unchanged.
 - **Faces in a contact.** Where a condition's face is partly covered by a touching body, the amount meant is
   taken over the face's exact exposed area (`exposed_area_mm2`, version 6). Only where the worker could not
   compute the contact of the touching pair (its `area_mm2` is `null`) are `asked` and `differs` `null`, with
   `"reason": "partly_covered"`; such a pair is refused for meshing (`contact`), so this is rare.
 - **Several meshes** (version 15): a thermal condition is counted on the heat mesh and a load on the structure's
   mesh, in one table.
-- **Nothing to count.** A run with no entry has no `amounts` key.
+- **Nothing to count.** A run with no entry has no `amounts` key. A run whose only counted condition is a pressure on
+  curved faces has `amounts` with `net_force` alone, where before it had none.
 
 ## 17. Curved second-order elements
 
