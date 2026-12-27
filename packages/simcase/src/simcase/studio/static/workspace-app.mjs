@@ -368,7 +368,7 @@ async function choose3d(card){
 function model3dSaved(){
  if(!project.file||project.file.scope!==project.scope)return {state:'none'};
  let saved;try{saved=JSON.parse(JSON.parse(project.stamp)[1])[2];}catch{saved=undefined;}
- if(saved===undefined||saved!==m3View.contentStamp())return {state:'changed',file:project.file.name};
+ if(saved===undefined||saved!==m3View.contentStamp()||m3View.typed())return {state:'changed',file:project.file.name};
  // the content stamp leaves maps out; the save that wrote this file records the runs it wrote without
  const m=m3Slot().savedMapless,records=m3View.records();
  const mapless=m&&m.stamp===project.stamp?records.map((r,i)=>m.runs.includes(r.run)&&r.maps==='kept'?i+1:null).filter(Boolean):[];
@@ -505,7 +505,7 @@ function unsavedModels(){
 let workspaceFiled;                              // undefined: the inputs a new tab starts with
 const m3Document=()=>m3View.contentStamp()?.split('|')[0]??null;
 const workspaceEdited=()=>workspaceInProject()&&inputsText(workspaceInputs())!==(workspaceFiled===undefined?inputsText(DEFAULT_INPUTS):workspaceFiled);
-const m3Edited=()=>m3View.inProject()&&m3Document()!==m3Slot().filed;
+const m3Edited=()=>m3View.inProject()&&(m3Document()!==m3Slot().filed||m3View.typed());      // text typed and not applied is in no file either
 // heat and Joule heating results go into no file
 const workspaceResult=()=>workspaceInProject()&&(!!heatRun||jouleView.hasResult());
 /** The models a file would replace, with what of them is in no file. kinds: of 'workspace', 'multiphysics', 'model3d'. */
@@ -575,7 +575,7 @@ function releaseHeld(){const host=$('file-status');if(host.dataset.held!==undefi
 const unsavedPage=()=>[magView,shellView,p2dView,frameView].some(v=>v.unsaved());
 // a value being typed on the 3D and the multiphysics page is in no model until the field is left
 const typingValue=()=>{const el=document.activeElement;return (m3View.active()||multiView.active())&&!!el?.matches('#inspector input:not([type=checkbox]):not([type=radio]),#inspector textarea')&&el.value!==el.defaultValue;};
-window.addEventListener('beforeunload',event=>{if(holding()||unsavedPage()||typingValue()){event.preventDefault();event.returnValue='';}});
+window.addEventListener('beforeunload',event=>{if(holding()||unsavedPage()||typingValue()||m3View.typed()){event.preventDefault();event.returnValue='';}});
 // a model file being read after its confirmation: no second open starts until it is done
 let openingModel=false;
 function guardLeave(target,model,proceed){
@@ -593,9 +593,9 @@ function endLeave(go){
  const pending=pendingLeave;pendingLeave=null;leaveDialog.close();if(!pending)return;
  if(go===false){pairRestoring=null;restoreDialogFocus(pending.opener);notice(pending.kind==='project'?keptProjectText(chosenLanguage()):'Kept the current model and its runs.');return;}
  if(go==='save'){
-  (pending.kind==='project'?saveProjectFile({saveAs:false}):saveSessionFile({saveAs:false})).then(()=>{
+  (pending.kind==='project'?saveProjectFile({saveAs:false}):saveSessionFile({saveAs:false})).then(done=>{
    // the file was not written (the 16 MiB question, a cancel or a refusal): stay, and say so
-   if(pending.kind==='project'?unsavedModels().length>0:multiView.projectUnsavedRuns()>0){if(overflowDialog.open)notice('Answer the 16 MiB question to save the project; nothing was opened. Open the file again once the project is saved.');return;}
+   if(pending.kind==='project'?!done?.written:multiView.projectUnsavedRuns()>0){if(overflowDialog.open)notice('Answer the 16 MiB question to save the project; nothing was opened. Open the file again once the project is saved.');return;}
    pending.proceed();
   });
   return;
@@ -2679,11 +2679,13 @@ function refuseTypedCad(){
  const typed=m3View.active()?typedIn(document.querySelectorAll('form.cad-feature-params')):[];if(!typed.length)return;
  typed[0].focus();const t=typedText(typed);throw new Error(document.documentElement.lang==='ko'?t.ko:t.en);
 }
+/** The same of text typed in the 3D model's settings that have a button of their own (workspace-model3d-typed.mjs). */
+function refuseTyped3d(){const why=m3View.typedStop();if(why)throw new Error((m3View.active()?'':`${m3View.projectTitle()}: `)+why);}
 function saveSessionFile({saveAs=false,keepSelected=false}={}){
  if(ownPage()){saveOwn(ownPage());return Promise.resolve();}
  if(savingFile){notice('A save is already in progress.');return Promise.resolve();}
  if(m3View.active()&&!contactsConfirmed()){notice('Session not saved: nothing was written.');return Promise.resolve();}
- if(m3View.active()){try{if(m3View.drafts())throw new Error(m3View.blockText());refuseTypedCad();
+ if(m3View.active()){try{if(m3View.drafts())throw new Error(m3View.blockText());refuseTypedCad();refuseTyped3d();
   // S16: over 16 MiB Save asks first; Keep writes the maps that fit and names the runs without them
   const out=model3dSaveText(m3View.document(),m3View.records(),{shown:m3View.shownRun(),keep:keepSelected,named:keepSelected?m3Slot().askedMapless:null});
   if(!out.ok){if(out.refusal)throw new Error(out.refusal);m3Slot().askedMapless=out.notKept;overflowProject=null;overflowSaveAs=saveAs;setOverflowKeepText('model3d');$('session-overflow-description').textContent=out.question;if(!overflowDialog.open)overflowDialog.showModal();return Promise.resolve();}
@@ -2725,7 +2727,7 @@ function saveProject({saveAs,keep}){
    parts.push({model:m,text:out.text,recovery:recoveryNow,words:modelParts(m.card==='optical'||runs.length?{runs:runs.length,comparison:runs.length>1}:{inputsOnly:true}),notKept:out.notKept,
     mark:(name,savedAt,written,projectName)=>{newModelInputs=null;workspaceFiled=inputsText(inputs);if(at.shown&&!mpFlags&&JSON.stringify(inputsFile())===at.inputs)edits.markSaved();savedNotebookState=at.notebook;savedRunsState=at.runs;lastSavedFile={name,savedAt,stamp:at.stamp,recovered:false,written,projectName};loadedSession=null;}});
   }else if(m.kind==='model3d'){
-   if(m3View.drafts())throw new Error(`${m.title}: ${m3View.blockText()}`);refuseTypedCad();
+   if(m3View.drafts())throw new Error(`${m.title}: ${m3View.blockText()}`);refuseTypedCad();refuseTyped3d();
    const out=model3dSaveText(m3View.document(),m3View.records(),{shown:m3View.shownRun(),keep:keep.has(m.id),named:keep.has(m.id)?m3Slot().askedMapless:null}),ids=m3RunIds(),document3d=m3Document();
    if(!out.ok){if(out.refusal)throw new Error(`${m.title}: ${out.refusal}`);m3Slot().askedMapless=out.notKept;return askProjectOverflow(m,out.question,'model3d',{saveAs,keep});}
    // S16: the runs written without maps, by run id, kept with the project stamp of this write

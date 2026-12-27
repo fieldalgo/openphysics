@@ -251,11 +251,19 @@ its form's **Apply** (or Enter in its field).
 - A units menu writes as it changes; what it shows is never typed text.
 - On 2D physics, opening another model over text typed and not applied asks first, as over edits or runs.
 
-Opening another document writes nothing; it asks first when it would replace edits or runs (below). Limits: on the 3D
-model page, the times and the source window stop the run and name themselves instead of being applied. The app's own
+Opening another document writes nothing; it asks first when it would replace edits or runs (below). The 3D model page names such
+text instead of applying it (next paragraph). The app's own
 Save of the project does not hold these pages, except 3D frames, whose Save is its Save session. Before this rule,
 Run used the old value and the page said *Run 1 matches the model*. On 2D physics and 3D frames, another example, problem type, document or session over a
 model edited since it opened, or one with runs, asks first: *Opening another model replaces …. Open it?*; Cancel keeps it.
+
+**On the 3D model page** most fields are written as they are left. The ones with a button of their own are not: the study
+times, the source time window, the body force, the initial velocity and displacement, the material axes and their turn, and
+the temperatures and stored times of a moisture model. While text in one of them is not applied, **Run**, **Save**, **Save As**
+and Export write and run nothing, open that form and name it: *Study times holds text that is not applied. Press the button
+beside it to apply it, or put the value back, then try again.* The text stays when another row of the tree or another model is
+opened, and its row is marked (✎). A file or a reload that would take it away asks first. A half-filled "Add" form stops
+nothing here either, and is not kept when its row is left.
 
 **Cancel at once.** On 2D physics a **Cancel** pressed before the server has answered **Run** is kept: the run is
 cancelled as soon as it starts and keeps no record (*Run cancelled; no result was kept.*). Before, that press was
@@ -273,7 +281,8 @@ dropped and the run completed.
 
 A model that is saved, or as it was opened, is replaced without a question. Heat and Joule heating results go into no file, and
 the question says so. While a value is typed in a form of the CAD feature list and not applied, Save writes nothing and
-names the value.
+names the value; the 3D model's forms with a button of their own do the same. When *Save project, then open* cannot save, or its
+save is cancelled, the other file is not opened.
 
 **After a reload** the edits and runs of 2D magnetics, plates and shells, 2D physics and 3D frames that no file held come back from the
 Library, under *Kept in this browser*. Studio keeps one record for each page, and one earlier record when another tab, or
