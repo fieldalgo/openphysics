@@ -340,7 +340,8 @@ simcase), which the words then name, asking to reinstall them together.
 factored only where the factorization's memory fits the limit (version 16 section 15.4). Its bound is the
 smaller of two: 145 + 6.269e-7 n² MB for n unknowns, fitted on compact bodies, and the referee, 145 + 2.35e-5 MB
 per estimated factor entry (`simcase.factor_entries_estimate_p2`: the one-unknown-per-node matrix of the same
-pattern factored with galerkin's ordering, times 9). Every measured factorization is below both: 37 meshes from
+pattern factored with galerkin's ordering, times 9). That is the general factor's; all but thin and small meshes are solved by a
+Cholesky factor, whose referee counts what it holds (version 16 section 32). Every measured factorization is below both: 37 meshes from
 10,668 to 263,016 unknowns (`tests/simcase/data/cad_factor_referee_p2.json`), among them deliberately awkward
 shapes; a cube with a long arm, at 0.949 of the referee, sets its coefficient. Where the first bound fits, the
 referee does not run. Otherwise it runs in a child limited to 0.3 of the memory limit, enforced as above: the

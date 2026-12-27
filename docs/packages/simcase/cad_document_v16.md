@@ -12,7 +12,8 @@ around an assembly (section 6.1, planned) and the import preview (section 10, pl
 curved second-order elements (section 17) are built, with the key opt-in, and a
 study's bodies (section 18) is built. Self-weight and a uniform acceleration (section 19) are built. Adding files to an assembly (section 27) and second-order elements in a steady heat run (section 28) are drafts. A new structural study
 starts at second order where that fits (section 29, built). The CAD worker has a memory limit (section 30, built), and a solve's follows the computer's
-memory (section 31, built). This page is the contract for stage 8 of Studio CAD, its
+memory (section 31, built); a second-order
+structure's factorization is counted by what it holds (section 32, built). This page is the contract for stage 8 of Studio CAD, its
 first round: what a STEP file brings into a model (stage 8b), the operations that prepare an imported or
 built shape for analysis (stage 8c), and the regions an analysis needs beside the parts (stage 8d).
 The parts of section 13 implement it, and
@@ -1735,7 +1736,8 @@ As version 11 section 9 on the ten-node mesh, with these changes:
   the same test ([solver](../galerkin/elasticity3d.md)). A factorization is used only where its memory
   bound is within the run's memory limit: the smaller of the compact model, 145 + 6.269 × 10⁻⁷ n² MB for n
   unknowns (the most compact body measured; about 113,000 unknowns at 8,192 MB), and the referee, 145 + 2.35 ×
-  10⁻⁵ MB per estimated factor entry (`simcase.factor_entries_estimate_p2`), which runs only where the compact
+  10⁻⁵ MB per estimated factor entry (`simcase.factor_entries_estimate_p2`), or, for the Cholesky factor that solves all
+  but thin and small meshes, the count of section 32; the referee runs only where the compact
   model does not fit, in a child limited to 0.3 of the memory limit; a referee stopped at that limit, or failing
   otherwise, means "does not fit" ([support page](cad_support.md)). Otherwise the iteration alone, and a system
   it does not solve is refused (section 15.6). The order 2 iteration is given the run's time left minus 5 s
@@ -3695,11 +3697,65 @@ it is factored in 22 s, with 1,906 MB. To have one limit on several computers, s
 | 8 GB | 0 | 2 | 0 |
 | 16 GB and more | 0 | 0 | 0 |
 
-At 8,192 MB none of them is refused. Above about 10,300 MB no run within its element limit is refused for memory before meshing. From about 21,000 MB large second-order parts
-such as CTC-01 are factored.
+At 8,192 MB none of them is refused. Above about 10,300 MB no run within its element limit is refused for memory before meshing. Large second-order parts
+such as CTC-01 are factored from about 10,500 MB (from 21,000 MB before section 32).
 
 **What it does not cover.** The limit is one solve's, and a server solves one at a time. The server and the browser took 1.6 GB together
 while a part of 375,562 tetrahedra was solved. If a solve used all of its limit beside them and the system, a computer of 8 GB would
 be short of memory by about 2 GB, and would slow down; the fixed limit left it short by about 4 GB. A CAD worker at work at the same time has its own limit of
-half (section 30). Factorizations measured took 0.32 to 0.68 of the memory counted for them, so this is a rare case. Computers of 4, 8, 32 and 64 GB
+half (section 30). A second-order factorization that just fits the limit takes 0.85 to 0.95 of it (section 32). Computers of 4, 8, 32 and 64 GB
 were not used: their limits were set on one of 16 GB.
+
+## 32. The memory counted for a second-order structure's factorization
+
+**Status: built** (the user's decision of 2026-12-27). It replaces the referee's 145 + 2.35 × 10⁻⁵ MB per entry of section 15.4 for the
+systems that galerkin factors by dense fronts. No key changes.
+
+**Why.** That count is of the general factor (SuperLU). Since 2026-12-24 galerkin first makes a Cholesky factor by dense fronts for all but
+thin and small meshes ([3D elasticity](../galerkin/elasticity3d.md)), and that takes about half the memory on large parts, so parts that would have
+fitted the limit were iterated for minutes.
+
+**The count.** With z the entries of the elastic matrix and m the most numbers the fronts hold at once, the factorization needs at most
+
+> held + 60 + (42 z + 8.9 m) / 2²⁰ MB.
+
+- z and m are counted on the nodes of the mesh, before any matrix is made (`simcase.dense_factor_counts_p2`), in the referee's child with its limits
+  and its answers when it is stopped or fails. On the public parts that took at most 19 s and 1.2 GB, as long as the count it replaces.
+- "held" is what the run holds as the factorization is about to begin. Before the solve that is 145 MB + 40 bytes per entry. Right before the
+  factorization it is read (as the watchdog reads it), since an iteration that failed leaves its preconditioner and a heat solve its fields; where it then
+  does not fit, nothing is factored and the refusal is `unsolved` with the count (section 15.6).
+- 46 measured factorizations, from 0.5 to 11.2 GB, were 0.85 to 0.945 of it (`tests/simcase/data/cad_factor_fronts_p2.json`): boxes, plates, sheets, beams, two
+  materials and nine public parts. The watchdog stops at 0.95 of the limit. They were made on Linux.
+
+The compact model still comes first, and where it fits nothing is counted: up to about 113,000 unknowns at 8,192 MB.
+
+**After a Cholesky factor that is refused.** It is refused for a nearly singular system: two materials whose stiffness differs 10⁸ times, or a
+body that hangs on almost nothing (NIST CTC-03 AP242). The general factor takes more memory than was counted, so:
+
+1. the Cholesky factor's memory is given back to the system first (measured with a factor of about 0.4 GB on Linux, macOS and Windows, and with one of
+   several GB on Linux only);
+2. a body that was not iterated yet (one that reaches far from its supports) is iterated;
+3. only where the iteration was not accepted is the general factor tried. If the watchdog stops it, the run iterates once more, as section 15.4 says.
+
+**What it costs.** A factored part takes 9 to 11 GB where its iteration took 3 to 4. A model that no method solves is refused later: one that was
+refused after 370 s took up to 655 s.
+
+**What it does not change**: the limit (section 31), the acceptance of a result, the limits of elements and unknowns, the estimate before the mesh
+(`memory_factor_mb`, the advice and the time), and the counts of a first-order structure, a coupled loop (section 25) and steady heat (section 28.3).
+
+**Public parts** at a twentieth of their diagonal and 12,288 MB, each solved alone on four cores, before and after:
+
+| NIST part | Unknowns | Iterated before, s | Factored now, s | Peak before, MB | Peak now, MB |
+|---|---|---|---|---|---|
+| CTC-01 AP203 | 717,537 | 581 | 121 | 3,382 | 9,445 |
+| CTC-01 AP242 | 716,292 | 716 | 135 | 3,388 | 9,746 |
+| CTC-01 rd | 717,537 | 585 | 139 | 3,383 | 9,450 |
+| STC-06 AP242 | 763,224 | 541 | 138 | 3,638 | 10,486 |
+| FTC-10 AP242 | 650,430 | 447 | 133 | 3,102 | 9,633 |
+| FTC-10 rb | 629,364 | 344 | 126 | 2,993 | 9,251 |
+| FTC-06 rd | 761,271 | 538 | 148 | 3,626 | 10,908 |
+
+The displacements and stresses differ by at most 5 × 10⁻¹³ of the largest. NIST CTC-03 AP242 at a tenth of its diagonal, which was not solved, is
+solved in 557 s with 9,543 MB: iterated, refused by the Cholesky factor, and factored by the general one. FTC-06 needs 12,191 MB by the count, so a computer of 16 GB
+that reports a little less still iterates it. Six parts of 15,888 to 233,007 unknowns that were factored or iterated before are solved the same way, to the same
+bits and in the same time; so were four first-order parts.
