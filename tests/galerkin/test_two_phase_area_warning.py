@@ -77,6 +77,16 @@ def test_an_open_flow_is_not_advised_to_correct_the_area():
     assert "area_correction" not in open_ and "interface_preserving" in open_ and "area_correction=True" in closed
 
 
+@pytest.mark.parametrize("how", [dict(closed=False), dict(closed=True), dict(corrected=True)])
+def test_the_advice_names_the_weakness_of_what_it_advises(how):
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        ls._warn_area(np.array([1.0, 0.9]), 0.2, 4.0, **how)
+    text = str(caught[0].message)
+    assert text.index('redistancing="interface_preserving"') < text.index("a drop near rest under strong surface tension gets a false flow")
+    assert text.endswith("larger on a finer mesh and without a warning")
+
+
 def test_the_unit_does_not_decide_where_the_contour_passes_through_nodes():
     """A square and a circle through mesh nodes: the values there are rounding, whose sign the unit turned (h/10 off before)."""
     mesh = c.crossed_mesh(20, 20)

@@ -48,6 +48,9 @@ __all__ = ["AreaChangeWarning", "LevelSetAdvectionResult", "TwoPhaseFlowResult",
 
 #: a two-phase flow whose smaller phase changes by more than this part of its area, beside what crosses the boundary, warns
 AREA_CHANGE = 0.01
+#: what the area warning adds to its advice of interface-preserving redistancing
+_PRESERVING_LIMIT = ('With "interface_preserving" a drop near rest under strong surface tension gets a false flow, larger on a finer mesh and without '
+                     "a warning")
 #: a level set this close to 0, as a part of the longest edge, is on the contour
 ON_CONTOUR = 1e-12
 #: Gauss points and weights on [0, 1/2] and [1/2, 1]: what crosses the boundary within a step
@@ -370,14 +373,14 @@ def _warn_area(area, crossed, whole, corrected=False, closed=True):
             way = "left through" if sign*crossed > 0 else "entered through"
             warnings.warn(f"{100*abs(crossed)/smaller:.2g} % of the {phase} phase {way} the boundary, and area_correction=True undid it, "
                           "because it holds the initial area: the result is wrong. Give "
-                          'redistancing="interface_preserving" instead', AreaChangeWarning, stacklevel=3)
+                          f'redistancing="interface_preserving" instead. {_PRESERVING_LIMIT}', AreaChangeWarning, stacklevel=3)
         return
     change = sign*(area[-1] + crossed - area[0])/smaller
     if abs(change) > AREA_CHANGE:
         warnings.warn(f"the {phase} phase has {'lost' if change < 0 else 'gained'} {100*abs(change):.2g} % of its area over the run, not "
                       "counting what crossed the boundary: redistancing and advection do not keep it exactly. Give "
                       + ("area_correction=True, which restores the initial area after each redistancing, or " if closed else "")
-                      + 'redistancing="interface_preserving", or refine the mesh', AreaChangeWarning, stacklevel=3)
+                      + f'redistancing="interface_preserving", or refine the mesh. {_PRESERVING_LIMIT}', AreaChangeWarning, stacklevel=3)
 
 
 def _clip(parent, bary, vals):
@@ -792,7 +795,11 @@ def solve_two_phase_flow(mesh, *, time, initial_level_set, mass_density, dynamic
         moved the interface): the implicit part of the interface displaced by the new velocity; it vanishes when
         u = u*. It delays the growth of spurious currents above the explicit capillary bound and does not stop it:
         keep the step below that bound beyond a few tens of steps.
-    redistancing: "geometric" (the default) or "interface_preserving", as in advect_level_set.
+    redistancing: "geometric" (the default) or "interface_preserving", as in advect_level_set. "geometric" loses a little area in every
+        step, and so more of it the shorter the steps are; a run that lost over 1 % warns. In a closed domain with one drop give area_correction=True
+        with it. "interface_preserving" keeps the area and suits a rising bubble and a phase that leaves through an open side. It does not suit
+        a drop near rest under strong surface tension (a Laplace number of some 50 and more): a false flow grows there, a finer mesh makes it larger, and
+        nothing warns of it.
     newton_jacobian: "exact" (a new Jacobian every Newton solve; the default) or "reused" (one factorization per step
         at the step's first iterate, Newton corrections with it, a fresh factorization if a correction does not reduce
         the residual tenfold); both stop at the same residual within the same 10 solves.
