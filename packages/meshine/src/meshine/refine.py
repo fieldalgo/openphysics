@@ -296,7 +296,7 @@ def generate(domain: Domain, boundary_names="outer", *, min_angle: float = 28.0,
         if len(tri.coplanar) and on_segment[tri.coplanar[:, 0]].any():
             _refuse_unresolved_points(P, tri.coplanar[on_segment[tri.coplanar[:, 0]]], domain)
         if candidate_order == "canonical":
-            tri = canonical_topology(P, tri.simplices)
+            tri = canonical_topology(P, tri.simplices, tri.neighbors)
         simp = tri.simplices.astype(np.int64)
 
         # -- 2. segments: present and unencroached -------------------------------

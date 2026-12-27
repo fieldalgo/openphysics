@@ -28,6 +28,8 @@ error.log
 # meshloom Rust build output and in-place extension builds
 packages/meshloom/target/
 packages/meshloom/src/meshloom/_kernel.*
+packages/meshine/src/meshine/_exact.*.so
+packages/meshine/src/meshine/_exact.*.pyd
 
 # Browser-runtime smoke check (tools/pyodide_smoke): npm packages and fetched wheels
 tools/pyodide_smoke/node_modules/

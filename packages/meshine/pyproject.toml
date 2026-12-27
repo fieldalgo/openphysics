@@ -33,6 +33,14 @@ Issues = "https://github.com/fieldalgo/openphysics/issues"
 test = ["pytest"]
 plot = ["matplotlib>=3.8"]
 
+[[tool.setuptools.ext-modules]]
+name = "meshine._exact"
+sources = ["src/meshine/_exact.c"]
+depends = ["src/meshine/_predicates.c"]
+
 [tool.setuptools.packages.find]
 where = ["src"]
 include = ["meshine*"]
+
+[tool.setuptools.exclude-package-data]
+meshine = ["*.c"]

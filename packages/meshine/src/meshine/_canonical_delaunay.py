@@ -6,6 +6,15 @@ from typing import NamedTuple
 
 import numpy as np
 
+try:  # compiled exact predicates (Shewchuk's orient2d/incircle); same rule as _flip_exact
+    from ._exact import canonical as _canonical
+except ImportError:  # pragma: no cover - a build without the extension uses the rational path
+    _canonical = None
+
+
+#: Testing aid: True runs the rational Python legalization even when the extension is present.
+_PYTHON_ONLY = False
+
 
 class _Topology(NamedTuple):
     simplices: np.ndarray
@@ -68,15 +77,28 @@ def _flip_exact(ratios, a, b, c, d):
     return det > 0 or (det == 0 and sorted((a, d)) < sorted((b, c)))
 
 
-def canonical_topology(points, simplices):
+def canonical_topology(points, simplices, neighbors=None):
     """Legalize interior diagonals, choosing the least index pair for exact ties.
 
-    Input simplices come from a planar SciPy Delaunay triangulation. Its hull
+    Input simplices (and their SciPy neighbors, which select the compiled path)
+    come from a planar SciPy Delaunay triangulation. Its hull
     and point indices are preserved. Strict flips improve the Delaunay lifting
     functional. At equal lifting value the multiset of diagonal keys decreases.
     """
-    triangles = _order_triangles(simplices)
     npoints = len(points)
+
+    if _canonical is not None and not _PYTHON_ONLY and neighbors is not None:
+        # Exact flips (the rule of _flip_exact) from SciPy's triangles and neighbours, then the
+        # same row order and adjacency, all in compiled code.
+        triangles = np.array(simplices, dtype=np.int64, order="C")
+        out = np.empty_like(triangles)
+        indptr = np.empty(npoints + 1, dtype=np.int64)
+        indices = np.empty(6 * len(triangles) + 1, dtype=np.int64)
+        count = _canonical(np.ascontiguousarray(points, dtype=np.float64), triangles,
+                           np.ascontiguousarray(neighbors, dtype=np.int64), out, indptr, indices)
+        return _Topology(triangles, out, (indptr, indices[:count]))
+
+    triangles = _order_triangles(simplices)
 
     @lru_cache(maxsize=None)
     def ratios(i):
@@ -100,6 +122,10 @@ def canonical_topology(points, simplices):
             break
         triangles = _order_triangles(triangles)
 
+    return _topology(triangles, keys, left, right, npoints)
+
+
+def _topology(triangles, keys, left, right, npoints):
     neighbors = np.full(triangles.size, -1, dtype=np.intp)
     neighbors[left], neighbors[right] = right // 3, left // 3
     keys = np.unique(keys)
