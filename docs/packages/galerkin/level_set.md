@@ -50,7 +50,7 @@ from galerkin.level_set import advect_level_set, redistance_level_set, solve_two
 `sqrt(rho_mean h^3 / (2 pi sigma))` and the viscous-capillary bound of order `mu h / sigma`. Above them the
 spurious currents grow without bound (see L5 below). The solver does not check this bound.
 
-**Options (stage 2).** Every default keeps the behaviour above.
+**Options (stage 2).** The defaults keep the behaviour above but for the redistancing of `solve_two_phase_flow`.
 - **`surface_tension_scheme="semi_implicit"`** adds the implicit part of the interface moved by the new velocity:
   `+ dt sigma int delta_eps (grad(u - u*) P) : (grad v P) dx`, with `P = I - n n` and `u*` the extrapolated velocity
   that advected `phi`. It is symmetric and positive semi-definite in `u`, and vanishes when `u = u*`.
@@ -61,7 +61,8 @@ spurious currents grow without bound (see L5 below). The solver does not check t
   a few tens of steps; use larger steps only for short runs, and check the spurious velocity of the run itself.
 - **`redistancing="interface_preserving"`** (also on `advect_level_set` and `redistance_level_set`) keeps the
   values on the sub-triangles that the zero contour cuts. Redistancing then leaves the contour and the area exactly
-  unchanged.
+  unchanged. It is the default of `solve_two_phase_flow` [since 2026-12-27](#the-default-redistancing-of-a-flow); the other two keep `"geometric"`,
+  which gives every dof its distance.
 - **`newton_jacobian="reused"`** factorizes the Newton Jacobian once per time step and iterates Newton corrections
   with it. It refactorizes when a correction contracts the residual less than tenfold, with the same stop and
   10-solve cap.
@@ -81,7 +82,7 @@ spurious currents grow without bound (see L5 below). The solver does not check t
 | `initial_velocity` | (N+E, 2) m/s or a callback; default 0 |
 | `reinitialization_interval`, `area_correction` | redistance every that many steps (0: never); restore the area |
 | `surface_tension_scheme` | `"explicit"` (default) or `"semi_implicit"` |
-| `redistancing` | `"geometric"` (default) or `"interface_preserving"` |
+| `redistancing` | `"interface_preserving"` (default of `solve_two_phase_flow`) or `"geometric"` (default of the other two) |
 | `newton_jacobian` | `"exact"` (default) or `"reused"` |
 
 The solvers refuse the following, each with a named error:
@@ -252,11 +253,61 @@ A second set of gates (G1–G12) was registered before the stage-2 code. Stage-1
   spent 17 of 43 s in factorizations and 19 s in element assembly. Reusing the Jacobian removes only the repeated
   factorizations, so the speedup is bounded by the share of the rest. No profile was taken after the rewrite.
 
+### The default redistancing of a flow
+
+On 2026-12-27 the default of `solve_two_phase_flow` became `"interface_preserving"`. The verdicts above were measured with the redistancing they name, or with `"geometric"`
+where they name none; they are not judged again. `redistancing="geometric"` gives the former default bit for bit.
+
+Hysing test case 1 at h = 1/40 for 3 s, one thread, `newton_jacobian="reused"`:
+
+| | `"geometric"`, dt = 1/200 | `"geometric"`, dt = 1/400 | `"interface_preserving"`, dt = 1/200 | `"geometric"` with `area_correction`, dt = 1/200 | Published |
+|---|---|---|---|---|---|
+| Change of area | −7.3 % | −13.1 % | +0.07 % | 0 | 0 |
+| Minimum circularity | 0.9052 | 0.9086 | 0.9003 | 0.9033 | 0.9013 |
+| Maximum rise velocity | 0.2441 | 0.2457 | 0.2419 | 0.2421 | 0.2417 |
+| Height at 3 s | 1.0938 | 1.1050 | 1.0812 | 1.0837 | 1.0813 |
+| CPU time | 1.05 h | 1.97 h | 1.11 h | 1.06 h | |
+
+Whether anything gets worse, on 36 new documents at n = 20 with criteria registered before the runs. *Worse* is an error above 1.1 times the former one and by more than 0.1 % of the
+quantity. The exact answers are a moved circle for the drops carried out through an open side and a drop at rest; the others are compared with n = 40 and half the step.
+
+| Check | Registered | Measured |
+|---|---|---|
+| Runs that stop | no more than before | 0 and 0 |
+| Shape, 14 drops leaving through an open side | at most 10 % worse | 0 worse, 11 better |
+| Height and rise of 8 bubbles that are the outside phase | at most 10 % worse | 0 worse |
+| Area of the same bubbles | at most 10 % worse | **not decidable**: the two references differ too much |
+| Second moment of 7 oscillating drops | at most 10 % worse | **not decidable**: the two references differ too much |
+| Largest speed of 7 drops at rest (La 12 to 2,293) after 150 steps | at most 10 % worse | **4 of 7 worse, all from La = 339 on, by up to 9.7 times: registered, not met** |
+| Pressure jump of the same drops | at most 10 % worse | **1 of 7 worse (La = 2,293), 6 better: registered, not met** |
+| Shape of the same drops | at most 10 % worse | **1 of 7 worse (La = 2,293), 6 better: registered, not met** |
+| Change of area larger by 0.1 % of the phase | none | none |
+| Time | at most 1.1 times in the median | 1.03 times (0.77 to 1.26) |
+
+**Drops at rest.** `"geometric"` restores the distance beside the interface in every step, `"interface_preserving"` keeps what advection made of it; the gradient there
+was off 1 by 0.18 (root mean square) at La = 372, against 0.01, and the surface tension reads its normal from it. That this is the cause is inferred, not tested. Post hoc, a drop off the nodes at 0.6 of the capillary step; the
+largest speed at the end over the capillary speed `sqrt(sigma/(rho R))`:
+
+| La, steps | `"geometric"` | `"geometric"` with `area_correction` | `"interface_preserving"` |
+|---|---|---|---|
+| 50, 150 | 0.012 | 0.015 | 0.020 |
+| 100, 150 | 0.014 | 0.017 | 0.043 |
+| 400, 150 | 0.020 | 0.021 | 0.162 |
+| 1,000, 150 | 0.028 | 0.025 | 0.271 |
+| 100, 600 | 0.020 | 0.016 | 0.097 |
+| 100, 600: error of the shape | 21.6 % | 2.8 % | 2.6 % |
+
+Next: a redistancing that restores the distance beside the interface without moving it.
+
 ## Limits
 
 - **Time step.** With explicit surface tension, keep the time step below the capillary and viscous-capillary bounds.
   `semi_implicit` delays spurious currents but does not stop them, so it allows larger steps for short runs only
   (G2).
+- **Spurious currents of a drop near rest.** With the default redistancing the level set beside the interface is no longer a distance, and the
+  spurious currents of a drop near rest grow from step to step, the more the larger the Laplace number: at La = 400 they reach 0.16 of
+  the capillary speed in 150 steps, against 0.02 with `"geometric"` ([table](#the-default-redistancing-of-a-flow)). For the velocity in such a flow
+  give `redistancing="geometric"` with `area_correction=True`, if nothing crosses the boundary and the drops are alike in size.
 - **Spurious currents at large Laplace numbers** (post hoc, measured after the stage-2 verdicts). The surface-tension
   force is not balanced exactly by the discrete pressure. The spurious velocity this causes grows like σ/μ in the
   usual analysis.
@@ -269,10 +320,10 @@ A second set of gates (G1–G12) was registered before the stage-2 code. Stage-1
     fluid: the static bubble La = 25, Hysing test case 1 La = 61 (612 with the bubble's fluid) and test case 2
     La = 4.9 (49).
 - **Mass.** Area is conserved only to the accuracy of the advection and redistancing unless `area_correction` is on.
-  The correction is global (one constant). The default of `solve_two_phase_flow`, a geometric redistancing in every step, loses a little
-  area each time: a rising bubble (Hysing test case 1, h = 1/20, dt = 1/200) loses 4.3 % in 0.5 s and 12.9 % in 1.5 s, against 0.15 %
-  and 0.006 % with `redistancing="interface_preserving"`. **`AreaChangeWarning`** says so when the smaller of the two phases has lost or gained more than
-  1 % of its area by the end of the run, not counting what crossed the boundary, and names both options. The result is returned as it is.
+  The correction is global (one constant). `redistancing="geometric"`, the default of `solve_two_phase_flow` until 2026-12-27, loses a little
+  area in every step: a rising bubble (Hysing test case 1, h = 1/20, dt = 1/200) loses 4.3 % in 0.5 s and 12.9 % in 1.5 s, against 0.15 %
+  and 0.006 % with the default `"interface_preserving"`. **`AreaChangeWarning`** says so when the smaller of the two phases has lost or gained more than
+  1 % of its area by the end of the run, not counting what crossed the boundary, and names what helps. The result is returned as it is.
   `area_correction` holds the initial area, so it is wrong where the inside phase leaves or enters through the boundary: it puts what left
   back into what remains. A run that did so for more than 1 % of the area says that its result is wrong, and an open flow is advised
   `interface_preserving` only.

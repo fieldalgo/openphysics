@@ -8,6 +8,7 @@ case 1 on a 20 x 40 crossed mesh to t = 0.05) and on the static bubble at n = 20
 values measured when it was written, with a stated tolerance; they are regression checks, not validation (the
 judged benchmark runs are in the lab study, see the docs).
 """
+import inspect
 import subprocess
 import sys
 from pathlib import Path
@@ -18,10 +19,14 @@ import pytest
 import level_set_cases as c
 from galerkin import level_set as ls
 
-# measured with this code (see the docs); relative tolerance 1e-8
-STATIC_BUBBLE_N20 = {"jump": 4.036611743286292, "max_speed": 0.16650736087028564}
-HYSING_N20_T005 = {"centroid_y": 0.500662393770081, "rise_velocity": 0.024668146405852444,
-                   "circularity": 0.9997011418829943, "area": 0.196153399978997}
+# measured with this code (see the docs); relative tolerance 1e-8. The values of "geometric" are those of the default until
+# 2026-12-27, when the default became "interface_preserving", which does not move the interface
+STATIC_BUBBLE_N20 = {"geometric": {"jump": 4.036611743286292, "max_speed": 0.16650736087028564},
+                     "interface_preserving": {"jump": 4.034045463918258, "max_speed": 0.1468388092910395}}
+HYSING_N20_T005 = {"geometric": {"centroid_y": 0.500662393770081, "rise_velocity": 0.024668146405852444,
+                                 "circularity": 0.9997011418829943, "area": 0.196153399978997},
+                   "interface_preserving": {"centroid_y": 0.5006405472620757, "rise_velocity": 0.02466336376369928,
+                                            "circularity": 0.9997733080653309, "area": 0.196153399978997}}
 PIN = 1e-8
 
 
@@ -30,19 +35,41 @@ def test_l6_rest_stays_rest():
     assert not np.any(r.velocity) and not np.any(r.pressure)
 
 
-def test_static_bubble_regression_pin():
-    mesh, r = c.static_bubble(20)
+def test_the_default_is_the_one_that_keeps_the_interface():
+    """advect_level_set and redistance_level_set keep "geometric"."""
+    default = {f: inspect.signature(getattr(ls, f)).parameters["redistancing"].default
+               for f in ("solve_two_phase_flow", "advect_level_set", "redistance_level_set")}
+    assert default == {"solve_two_phase_flow": "interface_preserving", "advect_level_set": "geometric", "redistance_level_set": "geometric"}
+
+
+def test_geometric_redistancing_is_the_former_default_bit_for_bit(monkeypatch):
+    """Every value the signed distance to the contour, written out here as the default did it until 2026-12-27."""
+    def former(space, phi, method):
+        distance = ls._distance(space.coords, space.segments(phi))
+        return np.where(phi < 0, -distance, distance)
+    _, named = c.static_bubble(16, steps=2, redistancing="geometric")
+    monkeypatch.setattr(ls, "_redistance", former)
+    _, before = c.static_bubble(16, steps=2)
+    for name in ("velocity", "pressure", "level_set", "area", "centroid", "mean_velocity", "circularity"):
+        assert np.array_equal(getattr(named, name), getattr(before, name)), name
+
+
+@pytest.mark.parametrize("redistancing", ["geometric", None])
+def test_static_bubble_regression_pin(redistancing):
+    mesh, r = c.static_bubble(20, **({} if redistancing is None else {"redistancing": redistancing}))
+    pin = STATIC_BUBBLE_N20[redistancing or "interface_preserving"]
     jump = c.pressure_jump(mesh, r)
     speed = float(np.abs(r.velocity[-1]).max())
-    assert jump == pytest.approx(STATIC_BUBBLE_N20["jump"], rel=PIN)
-    assert speed == pytest.approx(STATIC_BUBBLE_N20["max_speed"], rel=PIN)
+    assert jump == pytest.approx(pin["jump"], rel=PIN)
+    assert speed == pytest.approx(pin["max_speed"], rel=PIN)
 
 
-def test_rising_bubble_regression_pin():
-    mesh, r = c.hysing(20, 0.05)
+@pytest.mark.parametrize("redistancing", ["geometric", None])
+def test_rising_bubble_regression_pin(redistancing):
+    mesh, r = c.hysing(20, 0.05, **({} if redistancing is None else {"redistancing": redistancing}))
     got = {"centroid_y": r.centroid[-1, 1], "rise_velocity": r.mean_velocity[-1, 1],
            "circularity": r.circularity[-1], "area": r.area[-1]}
-    for key, value in HYSING_N20_T005.items():
+    for key, value in HYSING_N20_T005[redistancing or "interface_preserving"].items():
         assert got[key] == pytest.approx(value, rel=PIN), key
     assert max(r.newton_residuals) <= 1e-10
 

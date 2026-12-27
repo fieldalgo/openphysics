@@ -359,25 +359,27 @@ class _Upstream:
         return total
 
 
-def _warn_area(area, crossed, whole, corrected=False, closed=True):
+def _warn_area(area, crossed, whole, corrected=False, closed=True, preserving=True):
     """Warn when the area of the smaller phase changed by more than AREA_CHANGE of itself, not counting ``crossed``, the inside
     phase that left the domain of area ``whole``. ``corrected``: the run held the initial area, which is wrong by what crossed.
-    ``closed``: nothing can cross."""
+    ``closed``: nothing can cross. ``preserving``: redistancing leaves the contour where it is, so that only advection changes the area."""
     inside = area[0] <= 0.5*whole
     phase, smaller, sign = ("inside", area[0], 1) if inside else ("outside", whole - area[0], -1)
     if corrected:
         if abs(crossed) > AREA_CHANGE*smaller:
             way = "left through" if sign*crossed > 0 else "entered through"
             warnings.warn(f"{100*abs(crossed)/smaller:.2g} % of the {phase} phase {way} the boundary, and area_correction=True undid it, "
-                          "because it holds the initial area: the result is wrong. Give "
-                          'redistancing="interface_preserving" instead', AreaChangeWarning, stacklevel=3)
+                          "because it holds the initial area: the result is wrong. Leave area_correction out"
+                          + ("" if preserving else ' and give redistancing="interface_preserving"'), AreaChangeWarning, stacklevel=3)
         return
     change = sign*(area[-1] + crossed - area[0])/smaller
     if abs(change) > AREA_CHANGE:
         warnings.warn(f"the {phase} phase has {'lost' if change < 0 else 'gained'} {100*abs(change):.2g} % of its area over the run, not "
-                      "counting what crossed the boundary: redistancing and advection do not keep it exactly. Give "
-                      + ("area_correction=True, which restores the initial area after each redistancing, or " if closed else "")
-                      + 'redistancing="interface_preserving", or refine the mesh', AreaChangeWarning, stacklevel=3)
+                      f"counting what crossed the boundary: {'advection does' if preserving else 'redistancing and advection do'} not keep "
+                      "it exactly. " + ("" if preserving else 'Give redistancing="interface_preserving", the default, which loses less. ')
+                      + "Refine the mesh"
+                      + (", or give area_correction=True, which restores the initial area after each redistancing" if closed else ""),
+                      AreaChangeWarning, stacklevel=3)
 
 
 def _clip(parent, bary, vals):
@@ -772,7 +774,7 @@ class _TwoPhase(_ns_common.NavierStokes):
 def solve_two_phase_flow(mesh, *, time, initial_level_set, mass_density, dynamic_viscosity, surface_tension,
                          gravitational_acceleration=None, prescribed_velocity=None, slip_walls=None,
                          initial_velocity=None, reinitialization_interval=1,
-                         area_correction=False, surface_tension_scheme="explicit", redistancing="geometric",
+                         area_correction=False, surface_tension_scheme="explicit", redistancing="interface_preserving",
                          newton_jacobian="exact") -> TwoPhaseFlowResult:
     """Two-phase incompressible flow with a level-set interface and surface tension, in SI; returns a
     TwoPhaseFlowResult.
@@ -792,7 +794,8 @@ def solve_two_phase_flow(mesh, *, time, initial_level_set, mass_density, dynamic
         moved the interface): the implicit part of the interface displaced by the new velocity; it vanishes when
         u = u*. It delays the growth of spurious currents above the explicit capillary bound and does not stop it:
         keep the step below that bound beyond a few tens of steps.
-    redistancing: "geometric" (the default) or "interface_preserving", as in advect_level_set.
+    redistancing: "interface_preserving" (the default) or "geometric", as in advect_level_set, whose default is "geometric". In a
+        flow "geometric" loses a little area in every step, and so more of it the shorter the steps are.
     newton_jacobian: "exact" (a new Jacobian every Newton solve; the default) or "reused" (one factorization per step
         at the step's first iterate, Newton corrections with it, a fresh factorization if a correction does not reduce
         the residual tenfold); both stop at the same residual within the same 10 solves.
@@ -943,7 +946,8 @@ def solve_two_phase_flow(mesh, *, time, initial_level_set, mass_density, dynamic
     if not closed:
         upstream = _Upstream(space, edges)
         crossed = sum(upstream.crossed(flow, *levels[k:k + 2], *velocities[k:k + 2], dt) for k in range(len(levels) - 1))
-    _warn_area(area, crossed, float(space.area.sum()), corrected=bool(correct and every), closed=closed)
+    _warn_area(area, crossed, float(space.area.sum()), corrected=bool(correct and every), closed=closed,
+               preserving=not every or method == "interface_preserving")
     frozen = readonly_copy
     return TwoPhaseFlowResult(frozen(t), frozen(np.stack([vel[:, :n2], vel[:, n2:]], axis=-1)),
                               frozen(np.array(pressures)), frozen(np.array(levels)), frozen(space.space.edges),

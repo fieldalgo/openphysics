@@ -23,15 +23,15 @@ def bubble(**options):
     return result.area[-1]/result.area[0] - 1, [w for w in caught if w.category is ls.AreaChangeWarning]
 
 
-def test_the_default_loses_area_and_says_so():
-    change, found = bubble()
+def test_geometric_redistancing_loses_area_and_says_so():
+    change, found = bubble(redistancing="geometric")
     assert change < -0.01 and len(found) == 1
     text = str(found[0].message)
     assert f"lost {-100*change:.2g} %" in text and "area_correction=True" in text and 'redistancing="interface_preserving"' in text
     assert found[0].filename == __file__
 
 
-@pytest.mark.parametrize("options", [{"area_correction": True}, {"redistancing": "interface_preserving"}], ids=lambda o: next(iter(o)))
+@pytest.mark.parametrize("options", [{"redistancing": "geometric", "area_correction": True}, {}], ids=["area_correction", "default"])
 def test_neither_way_out_warns(options):
     change, found = bubble(**options)
     assert abs(change) < 0.01 and not found
@@ -50,7 +50,7 @@ def test_a_drop_that_leaves_through_an_open_side_is_no_loss(monkeypatch):
     monkeypatch.setattr(ls, "_warn_area", lambda area, crossed, whole, **how: seen.append((area, crossed, how)))
     leaving(redistancing="interface_preserving")
     (area, crossed, how), = seen
-    assert how == {"corrected": False, "closed": False}
+    assert how == {"corrected": False, "closed": False, "preserving": True}
     assert area[-1] < 0.75*area[0]
     assert abs(area[-1] + crossed - area[0]) < 0.01*area[0]
 
@@ -71,10 +71,21 @@ def test_the_correction_is_told_where_the_phase_leaves_and_only_there():
 def test_an_open_flow_is_not_advised_to_correct_the_area():
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
-        ls._warn_area(np.array([1.0, 0.9]), 0.0, 4.0, closed=False)
-        ls._warn_area(np.array([1.0, 0.9]), 0.0, 4.0, closed=True)
+        ls._warn_area(np.array([1.0, 0.9]), 0.0, 4.0, closed=False, preserving=False)
+        ls._warn_area(np.array([1.0, 0.9]), 0.0, 4.0, closed=True, preserving=False)
     open_, closed = (str(w.message) for w in caught)
     assert "area_correction" not in open_ and "interface_preserving" in open_ and "area_correction=True" in closed
+
+
+@pytest.mark.parametrize("how", [dict(closed=False), dict(closed=True), dict(corrected=True)])
+def test_a_run_that_preserves_the_interface_is_not_told_to(how):
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        ls._warn_area(np.array([1.0, 0.9]), 0.2, 4.0, preserving=True, **how)
+        ls._warn_area(np.array([1.0, 0.9]), 0.2, 4.0, preserving=False, **how)
+    default, geometric = (str(w.message) for w in caught)
+    assert "interface_preserving" not in default and 'redistancing="interface_preserving"' in geometric
+    assert "Leave area_correction out" in default if how.get("corrected") else "Refine the mesh" in default
 
 
 def test_the_unit_does_not_decide_where_the_contour_passes_through_nodes():
@@ -148,13 +159,13 @@ def test_a_level_set_is_read_where_the_flow_comes_from():
 
 
 def test_the_smaller_phase_is_judged_whichever_side_it_is():
-    """The bubble of ``bubble`` as the outside phase: the same loss is a gain of 0.1 % of the large inside phase."""
+    """The bubble of ``bubble`` as the outside phase, with geometric redistancing: the same loss is a gain of 0.1 % of the large inside phase."""
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         result = ls.solve_two_phase_flow(
             c.crossed_mesh(16, 32, 1.0, 2.0), time=np.linspace(0, 0.1, 21), initial_level_set=lambda x, y: -c.circle(0.5, 0.5, 0.25)(x, y),
             mass_density=(1000.0, 100.0), dynamic_viscosity=(10.0, 1.0), surface_tension=24.5, gravitational_acceleration=(0.0, -0.98),
-            prescribed_velocity={"bottom": (0.0, 0.0), "top": (0.0, 0.0)}, slip_walls=["left", "right"])
+            prescribed_velocity={"bottom": (0.0, 0.0), "top": (0.0, 0.0)}, slip_walls=["left", "right"], redistancing="geometric")
     (text,) = [str(w.message) for w in caught if w.category is ls.AreaChangeWarning]
     outside = 2.0 - result.area
     assert outside[-1]/outside[0] < 0.99 and result.area[-1]/result.area[0] < 1.005
