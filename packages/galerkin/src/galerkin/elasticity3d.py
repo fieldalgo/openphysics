@@ -197,7 +197,8 @@ def _refuse_live_inputs(**inputs):
 def solve_elasticity_3d(mesh, *, youngs_modulus=None, poisson_ratio=None, elasticity_tensor=None,
                         prescribed_displacement, body_force_density=None, traction=None, bonded_interfaces=None,
                         interface_normal_stiffness=None, interface_tangential_stiffness=None,
-                        preconditioner="diagonal", direct_fallback=True, correction=False, first_pause=None, estimate_large_deflection=False):
+                        preconditioner="diagonal", direct_fallback=True, correction=False, first_pause=None, estimate_large_deflection=False,
+                        before_factorization=None):
     """Solve static 3D elasticity on a Mesh3D or a straight-sided QuadraticMesh3D in metres.
 
     Give E in Pa and Poisson ratio in (-1, 0.5), as scalars or mappings from
@@ -251,6 +252,13 @@ def solve_elasticity_3d(mesh, *, youngs_modulus=None, poisson_ratio=None, elasti
     else lets the iteration go on from where it is, to the same iterations and bits as without it. It is never asked
     where the system is factored at once, where that run ends before the iteration, or with direct_fallback=False.
 
+    before_factorization, on ten-node elements, is a callable ``before_factorization(unknowns)`` asked right before
+    a factorization of more than 10,000 free unknowns begins, for a caller that must know its memory first: False, and nothing
+    is factored, as with direct_fallback=False from there on. With it, a body that reaches far from its supports and whose
+    Cholesky factor is refused (a nearly singular system) is iterated before the general factorization, which takes
+    more memory and time; without it that factorization follows at once. A factorization that is accepted, and an
+    iteration, keep their bits.
+
     correction=True corrects the solution of four-node tetrahedra once against the residual of its element
     stresses, taken in twice the working precision, with the same factorization or iteration: the second solve
     bonded solids always take and ten-node elements take unless the imbalance is already negligible. Its result differs from the uncorrected one at rounding level; on a
@@ -265,6 +273,7 @@ def solve_elasticity_3d(mesh, *, youngs_modulus=None, poisson_ratio=None, elasti
     _elasticity3d.pause_option(first_pause)
     if first_pause is not None and not isinstance(mesh, Mesh3D):
         raise ValueError("first_pause is for a Mesh3D (four-node tetrahedra)")
+    asked = _solid_elasticity3d.factorization_question(mesh, before_factorization)
     if not (isinstance(estimate_large_deflection, bool) or callable(estimate_large_deflection)):
         raise TypeError("estimate_large_deflection must be True, False or a function of the displacement")
     refuse_text("elasticity_tensor", elasticity_tensor)
@@ -289,8 +298,8 @@ def solve_elasticity_3d(mesh, *, youngs_modulus=None, poisson_ratio=None, elasti
         prescribed_displacement=prescribed_displacement, body_force_density=body_force_density,
         traction=traction, bonded_interfaces=bonded_interfaces, interface_normal_stiffness=interface_normal_stiffness,
         interface_tangential_stiffness=interface_tangential_stiffness, preconditioner=preconditioner,
-        direct_fallback=direct_fallback, correction=correction, **({} if first_pause is None else
-                                                                   {"first_pause": first_pause}))
+        direct_fallback=direct_fallback, correction=correction, **asked, **({} if first_pause is None else
+                                                                            {"first_pause": first_pause}))
     fields = system.fields()
     warn_slender_solids(mesh, prescribed_displacement)
     if not estimate_large_deflection:

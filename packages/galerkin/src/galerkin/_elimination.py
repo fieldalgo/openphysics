@@ -13,6 +13,7 @@ import numpy as np
 from ._pivot_check import NEAR_SINGULAR, clearly_regular, reciprocal_condition
 from .core.cholesky import Fronts
 from .core.dissection import cross_section, dissected_factor, nested_dissection
+from .core.heap import give_back
 
 #: The couplings in a section of the mesh from which the dense fronts of a definite matrix pay, made for one factor and
 #: for many (measured 2026-12-24 on one thread, elasticity on cubes, plates and bars of linear and ten-node elements: order,
@@ -63,6 +64,14 @@ class Elimination:
         own = np.diff(self.fronts.ends)
         return int(sum(n * (n + len(front[0])) for n, front in zip(own.tolist(), self.fronts.fronts)))
 
+    def release(self):
+        """Drop the fronts and give their memory back, for a caller that takes another factor after a refusal: a refused
+        factor's blocks are freed by then, and with the fronts more than what is left of the matrix. The next factor makes
+        them again."""
+        if self.fronts is not None:
+            self.fronts = None
+            give_back()
+
     def _cholesky(self, matrix):
         if not matrix.has_canonical_format:
             matrix = matrix.copy()
@@ -74,6 +83,16 @@ class Elimination:
         except ValueError:                       # NotPositive, or a pattern that rounding left unsymmetric (an exact zero)
             return None
         return lu if reciprocal_condition(matrix, lu) > NEAR_SINGULAR else None
+
+
+def node_factor_counts(graph, points):
+    """``{"numbers", "matrix_entries"}`` of the Cholesky factor of an elastic matrix with three unknowns at each of
+    ``points`` (N, 3), from ``graph``, the square CSC pattern of its nodes with the diagonal: the most numbers its
+    factorization holds at once (``Fronts.numbers``) and the matrix's entries, 9 times those of the nodes, which are in the
+    same order. None where the elastic solve would not factor by dense fronts (``DEFINITE_COUPLINGS``)."""
+    if 3 * cross_section(graph, points)[1] < DEFINITE_COUPLINGS:
+        return None
+    return dict(numbers=9 * Fronts(graph, points).numbers()[1], matrix_entries=9 * int(graph.nnz))
 
 
 def of_components(nodes, free, couplings, *, refine=False, definite=False):

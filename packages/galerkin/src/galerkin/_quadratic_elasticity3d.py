@@ -3,8 +3,8 @@
 """Static equilibrium of ten-node tetrahedra, straight-sided with optional interfaces, or curved."""
 from . import _anisotropic3d
 from ._elastic_interface3d import interface_geometry
-from ._elasticity3d import (ElasticEquilibrium, direct_fallback_option, element_geometry, preconditioner_option,
-                             refuse_mechanical_text)
+from ._elasticity3d import (ElasticEquilibrium, before_factorization_option, direct_fallback_option, element_geometry,
+                             preconditioner_option, refuse_mechanical_text)
 from ._curved_bulk3d import CurvedBulk
 from ._quadratic_bulk3d import QuadraticBulk, tet10_basis
 from ._solid_section_field3d import SectionSpace
@@ -16,11 +16,12 @@ class QuadraticEquilibrium(ElasticEquilibrium):
     def __init__(self, mesh, *, youngs_modulus=None, poisson_ratio=None, elasticity_tensor=None,
                  prescribed_displacement, body_force_density=None, traction=None, bonded_interfaces=None,
                  interface_normal_stiffness=None, interface_tangential_stiffness=None, preconditioner="diagonal",
-                 direct_fallback=True):
+                 direct_fallback=True, before_factorization=None):
         refuse_mechanical_text(youngs_modulus, poisson_ratio, prescribed_displacement, body_force_density, traction)
         self.preconditioner = preconditioner_option(preconditioner)
         self.mesh = mesh
         self.direct_fallback = direct_fallback_option(direct_fallback)
+        self.before_factorization = before_factorization_option(before_factorization)
         self.bulk = QuadraticBulk(mesh, youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio,
                                   elasticity_tensor=elasticity_tensor, body_force_density=body_force_density, traction=traction)
         self.tensor = self.bulk.tensor
@@ -61,7 +62,7 @@ class CurvedEquilibrium(QuadraticEquilibrium):
     def __init__(self, mesh, *, youngs_modulus=None, poisson_ratio=None, elasticity_tensor=None,
                  prescribed_displacement, body_force_density=None, traction=None, bonded_interfaces=None,
                  interface_normal_stiffness=None, interface_tangential_stiffness=None, preconditioner="diagonal",
-                 direct_fallback=True):
+                 direct_fallback=True, before_factorization=None):
         if elasticity_tensor is not None:
             raise ValueError("elasticity_tensor applies to linear and straight-sided quadratic tetrahedra: a "
                              "CurvedMesh3D takes youngs_modulus and poisson_ratio")
@@ -72,6 +73,7 @@ class CurvedEquilibrium(QuadraticEquilibrium):
         self.preconditioner = preconditioner_option(preconditioner)
         self.mesh = mesh
         self.direct_fallback = direct_fallback_option(direct_fallback)
+        self.before_factorization = before_factorization_option(before_factorization)
         self.bulk = CurvedBulk(mesh, youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio,
                                body_force_density=body_force_density, traction=traction)
         linear = mesh.linear_mesh
