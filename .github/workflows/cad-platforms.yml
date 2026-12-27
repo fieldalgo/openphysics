@@ -21,7 +21,9 @@ name: CAD on macOS and Windows
 # (test_studio_cad_runs.py, 32 tests: the mesher and each solve end at once and the next run starts), the pruned distance
 # to sized faces (test_studio_cad_near.py, 16 tests, equal to measuring every triangle to the last bit) and a run's
 # stiff_cells (test_studio_cad_stiff_cells.py, 7 tests) and the CAD worker's memory limit (test_studio_cad_worker_memory.py,
-# 35 tests: how each system gives the computer's memory and a child's, and a process ended past the limit), each face's
+# 35 tests: how each system gives the computer's memory and a child's, and a process ended past the limit), the
+# memory counted for a second-order factorization (test_studio_cad_order2_count.py, 51 tests: what a refused Cholesky factor
+# gives back on each system is printed), each face's
 # exact vector area (test_studio_cad_vector_area.py, 9 tests) and a large reply's meshes read as arrays
 # (test_studio_cad_reply_read.py, 32 tests), plus the worker's own Node checks. It runs on manual dispatch and on main pushes that
 # change the worker, the Studio server or the CAD cases. It is not a pull request check and is not in
@@ -140,6 +142,7 @@ jobs:
             tests/simcase/test_studio_cad_near.py \
             tests/simcase/test_studio_cad_stiff_cells.py \
             tests/simcase/test_studio_cad_worker_memory.py \
+            tests/simcase/test_studio_cad_order2_count.py \
             tests/simcase/test_studio_cad_vector_area.py \
             tests/simcase/test_studio_cad_reply_read.py
           python - "$RUNNER_TEMP/cad-platforms.xml" <<'PY'
@@ -149,7 +152,7 @@ jobs:
           suite = suite if suite.tag == "testsuite" else suite.find("testsuite")
           counts = {k: int(suite.get(k, 0)) for k in ("tests", "failures", "errors", "skipped")}
           print(counts)
-          assert counts == {"tests": 303, "failures": 0, "errors": 0, "skipped": 0}, "every CAD case must run and pass"
+          assert counts == {"tests": 354, "failures": 0, "errors": 0, "skipped": 0}, "every CAD case must run and pass"
           PY
       - name: Run the worker's Node checks
         run: node --test tests/simcase/studio_cad_worker_v8.cjs
