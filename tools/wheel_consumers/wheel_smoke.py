@@ -62,17 +62,15 @@ subprocess.run([sys.executable, "-I", "-m", "simcase", "--help"], check=True)
 subprocess.run([sys.executable, "-I", "-m", "simcase.studio", "--help"], check=True)
 
 if not MESHLOOM:
-    from types import SimpleNamespace
-
-    from simcase.geometry_engine3d import need_meshloom
-    from simcase.geometry_document import GeometryError
+    # What a user meets: a shipped 3D document that needs the mesher is warned about by validate and refused by name by run.
     assert importlib.util.find_spec("meshloom") is None
-    try:
-        need_meshloom(SimpleNamespace(name="c"))
-    except GeometryError as error:
-        assert "needs meshloom, which is not installed" in str(error), error
-    else:
-        raise AssertionError("need_meshloom did not refuse without meshloom")
+    needs_mesher = shutil.which("simcase")
+    subprocess.run([needs_mesher, "example", "em_electrostatics3d_spherical_capacitor", "-o", "sphere.json"], check=True)
+    for arguments in (["validate", "sphere.json"], ["run", "sphere.json", "-q", "-o", "refused"]):
+        reply = subprocess.run([needs_mesher, *arguments], capture_output=True, text=True, errors="replace")
+        words = reply.stdout + reply.stderr
+        assert "needs meshloom, which is not installed" in words and "Traceback" not in words, (arguments, words)
+    assert reply.returncode != 0, words
 
 cli = shutil.which("simcase")
 document = subprocess.check_output([cli, "example", "slab_te_check"], text=True)
