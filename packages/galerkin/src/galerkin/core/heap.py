@@ -2,8 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """Freed memory given back to the operating system.
 
-Internal module: not part of galerkin's public API. A C library keeps freed blocks for its next requests, and a program that
-drops gigabytes of medium-sized arrays before it asks for other ones holds both. No number of any solve depends on it.
+Internal module, consistent units: not part of galerkin's public API. A C library keeps freed blocks for its next
+requests, and a program that drops gigabytes of medium-sized arrays before it asks for other ones holds both. No number
+of any solve depends on it.
 """
 import gc
 import sys

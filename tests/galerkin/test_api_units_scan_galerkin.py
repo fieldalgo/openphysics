@@ -4375,6 +4375,7 @@ ADDED = {"p2_space": ("galerkin._p2_geometry", "space"), "p2_local_edges": ("gal
          "linear_frame_is_enough": ("galerkin._frame_second_order", "linear_is_enough"),
          "frame_moments_lack": ("galerkin._frame_second_order", "moments"),
          "conductors_alone": ("galerkin._electrostatics3d_shared", "conductors_alone"),
+         "node_factor_counts": ("galerkin._elimination", "node_factor_counts"),
          "buckles_below": ("galerkin.plate_shell_buckling", "buckles_below"),
          "estimated_load_factor": ("galerkin.plate_shell_buckling", "estimated_load_factor"),
          "face_wrinkling": ("galerkin._face_wrinkling", "face_wrinkling"),

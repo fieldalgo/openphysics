@@ -256,6 +256,7 @@
       "galerkin.core.dissection",
       "galerkin.core.eigen",
       "galerkin.core.factor_notes",
+      "galerkin.core.heap",
       "galerkin.core.factor_reuse",
       "galerkin.core.forms",
       "galerkin.core.kernels",
