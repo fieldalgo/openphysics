@@ -4559,6 +4559,53 @@ try {
       nf);
   }
 
+  // ---- OM: a study with its own mesh (version 15 section 5): its run reads as the current model's whatever the Volume
+  // mesh form shows, and changing the study's mesh lists it as earlier with "changed: mesh" ----
+  {
+    const k = (id, kind, f) => ({id, kind, ...f});
+    const face = side => `body3/extrude2/sketch1/${side}`;
+    const bar = {format: 'openphysics-cad', version: 16, name: 'Bar', unit: 'mm', next_id: 100, files: [], workplanes: [],
+      commands: [{op: 'sketch', id: 'sketch1', plane: 'XY', points: [{id: 'a', xy: [0, 0]}, {id: 'b', xy: [20, 0]}, {id: 'c', xy: [20, 10]}, {id: 'd', xy: [0, 10]}],
+        lines: [{id: 'bottom', start: 'a', end: 'b'}, {id: 'right', start: 'b', end: 'c'}, {id: 'top', start: 'c', end: 'd'}, {id: 'left', start: 'd', end: 'a'}], arcs: [], circles: [],
+        constraints: [k('origin', 'origin', {point: 'a'}), k('h1', 'horizontal', {line: 'bottom'}), k('v1', 'vertical', {line: 'right'}), k('h2', 'horizontal', {line: 'top'}),
+          k('v2', 'vertical', {line: 'left'}), k('width', 'length', {line: 'bottom', value: 20}), k('height', 'length', {line: 'right', value: 10})]},
+        {op: 'extrude', id: 'extrude2', sketch: 'sketch1', body: 'body3', operation: 'new', depth: 5, flip: false}],
+      materials: [{id: 'mat90', name: 'Aluminium', thermal_conductivity: 167, young_modulus: 7e10, poisson_ratio: 0.33}],
+      bodies: [{body: 'body3', material: 'mat90'}], interfaces: [],
+      conditions: [{id: 'bc91', kind: 'fixed', faces: [face('side/left')], unresolved: []},
+        {id: 'bc94', kind: 'force', fx: 1000, fy: 0, fz: 0, faces: [face('side/right')], unresolved: []}],
+      studies: [{id: 'study95', name: 'Tension', kind: 'structural', mesh: {h_mm: 4, curve_tolerance_mm: 1}}]};
+    const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
+    tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+    tab.on('pageerror', e => errors.push(String(e)));
+    await tab.goto(base + '/workspace?fresh=1&lang=en'); await tab.waitForTimeout(800);
+    await tab.setInputFiles('#session-file', {name: 'study-mesh.json', mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify({format: 'openphysics-studio-session', version: 1, application: 'model3d', document: bar}))});
+    await tab.waitForSelector('#cad-study-run-button', {timeout: 60000}).catch(() => {});
+    const form = async h => { await tab.fill('#cad-mesh-form [name=mesh-size-mm]', h).catch(() => {}); await tab.press('#cad-mesh-form [name=mesh-size-mm]', 'Tab').catch(() => {}); await tab.waitForTimeout(800); };
+    const state = () => tab.evaluate(() => ({summary: [...document.querySelectorAll('#cad-results details')].at(-1)?.querySelector('summary')?.textContent ?? '',
+      none: /No result of the current model yet/.test(document.querySelector('#cad-results')?.textContent ?? ''),
+      stale: document.querySelector('#canvas')?.textContent?.includes('earlier version of the model') ?? false}));
+    await form('7');
+    await tab.click('#cad-study-run-button').catch(() => {});
+    await tab.waitForSelector('#cad-results .cad-structure-results', {timeout: 300000}).catch(() => {});
+    await tab.waitForTimeout(1500);
+    const sm = {ran: await state()};
+    await form('9');
+    sm.formChanged = await state();
+    await tab.click('#cad-study-list button[data-study="study95"]').catch(() => {}); await tab.waitForTimeout(500);
+    await tab.fill('#cad-mesh-mesh-h', '3').catch(() => {});
+    await tab.click('#cad-study-form button[type=submit]').catch(() => {}); await tab.waitForTimeout(1500);
+    sm.studyChanged = await state();
+    await tab.screenshot({path: join(out, 'sm-study-mesh.png')});
+    await tab.close();
+    check('OM a study with its own mesh: its run reads as current whatever Volume mesh shows; its mesh changed, the run is earlier with "changed: mesh"',
+      /· current model$/.test(sm.ran.summary) && !sm.ran.none && !sm.ran.stale
+      && /· current model$/.test(sm.formChanged.summary) && !sm.formChanged.none
+      && /· earlier model \(changed: mesh\)$/.test(sm.studyChanged.summary) && sm.studyChanged.none,
+      sm);
+  }
+
   // ---- L: Korean from data-cad-ko ----
   await page.evaluate(() => document.querySelector('#v5-check')?.remove());
   await page.selectOption('select:has(option[value="ko"])', 'ko').catch(() => {});
