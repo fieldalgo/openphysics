@@ -944,6 +944,9 @@ UW, 2026-12-24, version 2 and its review) names that case; it changes no result.
     in every direction: on the three sheets of XW3(c) that cuts the check from 9.4 to 3.1 s. With both, the check
     takes 30 % of SC4's tube, 57 % of SC2's cubes and 36 % of the sheets: for a whole-skin self-contact run,
     expect it to take nearly as long as the rest.
+  - **Memory.** The pairs of an edge and a face near it are worked out a part at a time, about 0.1 GB: two graded balls
+    of 127,506 tetrahedra peak at 0.93 GB in all. The time still grows with the number of pairs: there about
+    9 s for each of the two passes of a check, on a machine with other work.
   - Validation (`tests/galerkin/test_explicit_dynamics3d_crossings.py`; XW2 and most of XW3(c), about 8 minutes,
     are listed as slow in `tools/shards/added/galerkin-explicit-crossing-depth.json`: pull requests leave them out
     and main runs them):
