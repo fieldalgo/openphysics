@@ -51,28 +51,50 @@ def factor_counts_estimate(num_nodes, tets, held_nodes):
     return _factor_counts(num_nodes, tets, held_nodes, work=True)
 
 
+def dense_factor_counts_p2(nodes, tets, held_nodes):
+    """``{"numbers", "matrix_entries"}`` of the Cholesky factor by dense fronts that galerkin first tries for the free
+    elastic system of a ten-node mesh, or None where it factors that system by SuperLU instead (thin and small meshes:
+    ``factor_entries_estimate_p2`` then counts it). ``nodes`` (N, 3) are the positions; ``tets`` and ``held_nodes`` as
+    there. ``numbers`` is the most numbers the factorization holds at once and ``matrix_entries`` the elastic matrix's
+    entries: both counted on the graph of the nodes and exact where every held node is held in all three components, at
+    a ninth of the matrix's memory and before any of it is made."""
+    import scipy.sparse as sp
+    from galerkin.kernels import node_factor_counts
+    free, graph = _node_graph(len(nodes), tets, held_nodes)
+    if not free.any():
+        return None
+    graph = (graph + sp.identity(graph.shape[0], format="csr")).tocsc()
+    graph.sum_duplicates()
+    return node_factor_counts(graph, np.asarray(nodes, dtype=float)[free])
+
+
+def _node_graph(num_nodes, tets, held_nodes):
+    """``(free, graph)``: which nodes are not held, and the CSR matrix with an entry for each two free nodes of a tetrahedron."""
+    import scipy.sparse as sp
+    tets = np.asarray(tets, dtype=np.int64)
+    free = np.ones(int(num_nodes), dtype=bool)
+    free[np.asarray(held_nodes, dtype=np.int64)] = False
+    n = int(free.sum())
+    index = np.full(int(num_nodes), -1, dtype=np.int64)
+    index[free] = np.arange(n)
+    i, j = np.triu_indices(tets.shape[1], 1)
+    a, b = index[tets[:, i]].ravel(), index[tets[:, j]].ravel()
+    both = (a >= 0) & (b >= 0)
+    graph = sp.coo_matrix((np.ones(int(both.sum())), (a[both], b[both])), shape=(n, n)).tocsr()
+    return free, graph + graph.T
+
+
 def _factor_counts(num_nodes, tets, held_nodes, work=False):
     """``{entries[, multiplications, matrix_entries]}`` of ``factor_entries_estimate_p2``'s factorization, for a mesh
     of any order (``factor_counts_estimate`` with ``work``): ``entries`` its estimate (9 times the one-unknown factor's entries); with ``work``, also
     ``multiplications``, 27 times the sum over the columns of L of their entries squared (the elastic
     factorization's multiplications, about), and ``matrix_entries``, 9 times the one-unknown matrix's (the elastic
     matrix's entries). Without ``work`` nothing more is made than before (order 2's referee). 0 with no free node."""
-    import numpy as np
     import scipy.sparse as sp
     from galerkin.kernels import spd_splu
-    tets = np.asarray(tets, dtype=np.int64)
-    free = np.ones(int(num_nodes), dtype=bool)
-    free[np.asarray(held_nodes, dtype=np.int64)] = False
-    index = np.full(int(num_nodes), -1, dtype=np.int64)
-    index[free] = np.arange(int(free.sum()))
-    i, j = np.triu_indices(tets.shape[1], 1)
-    a, b = index[tets[:, i]].ravel(), index[tets[:, j]].ravel()
-    both = (a >= 0) & (b >= 0)
-    n = int(free.sum())
-    if n == 0:
+    free, graph = _node_graph(num_nodes, tets, held_nodes)
+    if not free.any():
         return dict(entries=0, **(dict(multiplications=0.0, matrix_entries=0) if work else {}))
-    graph = sp.coo_matrix((np.ones(int(both.sum())), (a[both], b[both])), shape=(n, n)).tocsr()
-    graph = graph + graph.T
     graph.data[:] = -1.0
     matrix = (graph + sp.diags(np.asarray(-graph.sum(axis=1)).ravel() + 1.0)).tocsc()
     factor = spd_splu(matrix)
@@ -110,7 +132,7 @@ def amg_available():
 def solve_linear_elastic3d_p2(quadratic, mesh, vertex_supports, prescribed_displacement, youngs_modulus, poisson_ratio,
                               traction=None, temperature=None, stress_free_temperature=None,
                               linear_expansion_coefficient=None, direct_fallback=True, preconditioner="diagonal",
-                              time_limit_s=None, body_force_density=None):
+                              time_limit_s=None, body_force_density=None, before_factorization=None):
     """Small-strain elasticity on ``quadratic`` (``quadratic_mesh3d(mesh)``), thermo-elastic with a ``temperature``
     in K at every one of its nodes. Moduli in Pa, displacements in m and tractions in Pa as
     ``solve_linear_elastic3d`` takes them, but ``prescribed_displacement`` is per (ten-node mesh node, component).
@@ -126,12 +148,17 @@ def solve_linear_elastic3d_p2(quadratic, mesh, vertex_supports, prescribed_displ
     cannot end within it, the iteration is not accepted, and with ``direct_fallback`` False the ``ValueError`` carries
     ``iteration_stopped`` ``{elapsed_s, at_least_s, iterations}``.
 
+    ``before_factorization`` is galerkin's (``solve_elasticity_3d``): asked with the free unknowns right before a
+    factorization begins; False, and nothing is factored.
+
     Returns ``(solution, solver_version)``: galerkin's ten-node result and galerkin's version."""
     from galerkin import __version__ as solver_version
     _check_supports(mesh, vertex_supports)
     common = dict(youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio,
                   prescribed_displacement=prescribed_displacement, traction=traction or None,
                   direct_fallback=direct_fallback, preconditioner=preconditioner)
+    if before_factorization is not None:
+        common["before_factorization"] = before_factorization
     if body_force_density is not None:
         common["body_force_density"] = np.asarray(body_force_density, dtype=float)
     from galerkin.elasticity3d import iteration_time_limit

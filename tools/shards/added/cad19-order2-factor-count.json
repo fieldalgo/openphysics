@@ -1,0 +1,17 @@
+{
+ "cad_worker_files": {
+  "files": [
+   "tests/simcase/test_studio_cad_order2_count.py"
+  ]
+ },
+ "durations": {
+  "longest_test": {
+   "tests/galerkin/test_elasticity3d_before_factorization.py": 14.0,
+   "tests/simcase/test_studio_cad_order2_count.py": 14.0
+  },
+  "seconds": {
+   "tests/simcase/test_studio_cad_order2_count.py": 30.0,
+   "tests/galerkin/test_elasticity3d_before_factorization.py": 36.0
+  }
+ }
+}

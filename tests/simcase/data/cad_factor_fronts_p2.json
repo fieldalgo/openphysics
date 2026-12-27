@@ -1,0 +1,376 @@
+{
+ "description": "Cholesky factorizations by dense fronts of order 2 elastic systems (galerkin's Fronts), 2026-12-27: the resident memory of the solve process as the factorization begins (held_mb), its resident peak until the factor is made (peak_mb, VmHWM reset before), the most numbers the fronts hold at once and the matrix's entries. Bodies are boxes unless named: cube, slab, bar, plate, sheet, column, tower, beam, and stack and soft of two materials, with the mesh size in mm. One run at a time, Linux x86_64, 4 vCPU. The bound of cad_fill.fronts_mb was fitted to 10 of them.",
+ "runs": [
+  {
+   "model": "cube6",
+   "unknowns": 115470,
+   "matrix_entries": 9005088,
+   "numbers": 225768996,
+   "held_mb": 499,
+   "peak_mb": 2584
+  },
+  {
+   "model": "cube5",
+   "unknowns": 183450,
+   "matrix_entries": 14579462,
+   "numbers": 448121574,
+   "held_mb": 724,
+   "peak_mb": 4745
+  },
+  {
+   "model": "stack3.5",
+   "unknowns": 131049,
+   "matrix_entries": 10294533,
+   "numbers": 251510850,
+   "held_mb": 551,
+   "peak_mb": 2859
+  },
+  {
+   "model": "sheet4.5",
+   "unknowns": 200511,
+   "matrix_entries": 13284399,
+   "numbers": 80323578,
+   "held_mb": 670,
+   "peak_mb": 1672
+  },
+  {
+   "model": "slab12",
+   "unknowns": 33831,
+   "matrix_entries": 2467215,
+   "numbers": 24305832,
+   "held_mb": 232,
+   "peak_mb": 507
+  },
+  {
+   "model": "slab8",
+   "unknowns": 88857,
+   "matrix_entries": 6764383,
+   "numbers": 92926125,
+   "held_mb": 402,
+   "peak_mb": 1344
+  },
+  {
+   "model": "bar1",
+   "unknowns": 260985,
+   "matrix_entries": 20425765,
+   "numbers": 360727164,
+   "held_mb": 947,
+   "peak_mb": 4355
+  },
+  {
+   "model": "plate0.8",
+   "unknowns": 269844,
+   "matrix_entries": 19835010,
+   "numbers": 200364237,
+   "held_mb": 922,
+   "peak_mb": 3133
+  },
+  {
+   "model": "NIST CTC-01 rd, D/20",
+   "unknowns": 717210,
+   "matrix_entries": 54479504,
+   "numbers": 704056275,
+   "held_mb": 2219,
+   "peak_mb": 9449
+  },
+  {
+   "model": "NIST FTC-06 rd, D/20",
+   "unknowns": 760674,
+   "matrix_entries": 58556088,
+   "numbers": 865674675,
+   "held_mb": 2375,
+   "peak_mb": 10906
+  },
+  {
+   "model": "cube4.4",
+   "unknowns": 269589,
+   "matrix_entries": 21539739,
+   "numbers": 773807625,
+   "held_mb": 1003,
+   "peak_mb": 7894
+  },
+  {
+   "model": "column3",
+   "unknowns": 92214,
+   "matrix_entries": 7091306,
+   "numbers": 129813588,
+   "held_mb": 438,
+   "peak_mb": 1653
+  },
+  {
+   "model": "stack3",
+   "unknowns": 190950,
+   "matrix_entries": 15194012,
+   "numbers": 468589410,
+   "held_mb": 748,
+   "peak_mb": 4954
+  },
+  {
+   "model": "NIST STC-06 e3, D/20",
+   "unknowns": 762639,
+   "matrix_entries": 58729703,
+   "numbers": 796612815,
+   "held_mb": 2377,
+   "peak_mb": 10487
+  },
+  {
+   "model": "NIST FTC-10 rb, D/20",
+   "unknowns": 629103,
+   "matrix_entries": 47972909,
+   "numbers": 778372452,
+   "held_mb": 1963,
+   "peak_mb": 9283
+  },
+  {
+   "model": "NIST FTC-11 AP242, D/20",
+   "unknowns": 393033,
+   "matrix_entries": 29153199,
+   "numbers": 282645072,
+   "held_mb": 1375,
+   "peak_mb": 4536
+  },
+  {
+   "model": "NIST CTC-03 AP242, D/10",
+   "unknowns": 811986,
+   "matrix_entries": 57206866,
+   "numbers": 478376334,
+   "held_mb": 2332,
+   "peak_mb": 7706
+  },
+  {
+   "model": "NIST STC-09 e3, D/20",
+   "unknowns": 232926,
+   "matrix_entries": 16241776,
+   "numbers": 104381703,
+   "held_mb": 780,
+   "peak_mb": 2103
+  },
+  {
+   "model": "827-9999-904 rev c, D/20",
+   "unknowns": 99723,
+   "matrix_entries": 6993147,
+   "numbers": 42771960,
+   "held_mb": 409,
+   "peak_mb": 962
+  },
+  {
+   "model": "cube4",
+   "unknowns": 351150,
+   "matrix_entries": 28259624,
+   "numbers": 1140211926,
+   "held_mb": 1272,
+   "peak_mb": 11213
+  },
+  {
+   "model": "stack2.7",
+   "unknowns": 262074,
+   "matrix_entries": 20974844,
+   "numbers": 741085947,
+   "held_mb": 981,
+   "peak_mb": 7561
+  },
+  {
+   "model": "NIST CTC-01 AP242, D/12",
+   "unknowns": 713250,
+   "matrix_entries": 54313868,
+   "numbers": 716667318,
+   "held_mb": 2215,
+   "peak_mb": 9601
+  },
+  {
+   "model": "slab5.5",
+   "unknowns": 242505,
+   "matrix_entries": 18975379,
+   "numbers": 436421772,
+   "held_mb": 895,
+   "peak_mb": 4920
+  },
+  {
+   "model": "sheet2",
+   "unknowns": 163734,
+   "matrix_entries": 10622114,
+   "numbers": 64351890,
+   "held_mb": 566,
+   "peak_mb": 1398
+  },
+  {
+   "model": "sheet1",
+   "unknowns": 251301,
+   "matrix_entries": 16702781,
+   "numbers": 104744367,
+   "held_mb": 809,
+   "peak_mb": 2098
+  },
+  {
+   "model": "soft3",
+   "unknowns": 49005,
+   "matrix_entries": 3759319,
+   "numbers": 57763044,
+   "held_mb": 285,
+   "peak_mb": 925
+  },
+  {
+   "model": "soft5",
+   "unknowns": 49005,
+   "matrix_entries": 3759263,
+   "numbers": 57763044,
+   "held_mb": 285,
+   "peak_mb": 932
+  },
+  {
+   "model": "soft6",
+   "unknowns": 49005,
+   "matrix_entries": 3759253,
+   "numbers": 57763044,
+   "held_mb": 285,
+   "peak_mb": 921
+  },
+  {
+   "model": "soft7",
+   "unknowns": 49005,
+   "matrix_entries": 3759303,
+   "numbers": 57763044,
+   "held_mb": 285,
+   "peak_mb": 887
+  },
+  {
+   "model": "soft8",
+   "unknowns": 49005,
+   "matrix_entries": 3759279,
+   "numbers": 57763044,
+   "held_mb": 285,
+   "peak_mb": 925
+  },
+  {
+   "model": "soft10",
+   "unknowns": 49005,
+   "matrix_entries": 3759305,
+   "numbers": 57763044,
+   "held_mb": 285,
+   "peak_mb": 887
+  },
+  {
+   "model": "NIST FTC-09 AP242, D/20",
+   "unknowns": 215214,
+   "matrix_entries": 14871824,
+   "numbers": 92417634,
+   "held_mb": 726,
+   "peak_mb": 1905
+  },
+  {
+   "model": "plate1",
+   "unknowns": 165438,
+   "matrix_entries": 12029398,
+   "numbers": 103175172,
+   "held_mb": 613,
+   "peak_mb": 1793
+  },
+  {
+   "model": "soft8t",
+   "unknowns": 49005,
+   "matrix_entries": 3759279,
+   "numbers": 57763044,
+   "held_mb": 285,
+   "peak_mb": 888
+  },
+  {
+   "model": "NIST CTC-03 AP242, D/10, again",
+   "unknowns": 811986,
+   "matrix_entries": 57206866,
+   "numbers": 478376334,
+   "held_mb": 2332,
+   "peak_mb": 7706
+  },
+  {
+   "model": "NIST CTC-03 AP242, D/10, after its iteration: ctc03-count",
+   "unknowns": 811986,
+   "matrix_entries": 57206866,
+   "numbers": 478376334,
+   "held_mb": 3049,
+   "peak_mb": 8347,
+   "after_iteration": true
+  },
+  {
+   "model": "NIST CTC-03 AP242, D/10, after its iteration: ctc03-guard",
+   "unknowns": 811986,
+   "matrix_entries": 57206866,
+   "numbers": 478376334,
+   "held_mb": 3049,
+   "peak_mb": 8346,
+   "after_iteration": true
+  },
+  {
+   "model": "NIST CTC-03 AP242, D/10, after its iteration: ctc03-trim",
+   "unknowns": 811986,
+   "matrix_entries": 57206866,
+   "numbers": 478376334,
+   "held_mb": 3051,
+   "peak_mb": 8349,
+   "after_iteration": true
+  },
+  {
+   "model": "tower-fact",
+   "unknowns": 163635,
+   "matrix_entries": 12820371,
+   "numbers": 250236018,
+   "held_mb": 646,
+   "peak_mb": 2982
+  },
+  {
+   "model": "beam-iter",
+   "unknowns": 112938,
+   "matrix_entries": 8694468,
+   "numbers": 115848531,
+   "held_mb": 480,
+   "peak_mb": 1706
+  },
+  {
+   "model": "beam-fact",
+   "unknowns": 112938,
+   "matrix_entries": 8694468,
+   "numbers": 115848531,
+   "held_mb": 479,
+   "peak_mb": 1704
+  },
+  {
+   "model": "NIST STC-06 e3, D/20, again",
+   "unknowns": 762639,
+   "matrix_entries": 58729703,
+   "numbers": 796612815,
+   "held_mb": 2377,
+   "peak_mb": 10488
+  },
+  {
+   "model": "NIST FTC-10 rb, D/20, again",
+   "unknowns": 629103,
+   "matrix_entries": 47972909,
+   "numbers": 778372452,
+   "held_mb": 1963,
+   "peak_mb": 9276
+  },
+  {
+   "model": "soft0-count",
+   "unknowns": 49005,
+   "matrix_entries": 3759279,
+   "numbers": 57763044,
+   "held_mb": 285,
+   "peak_mb": 925
+  },
+  {
+   "model": "soft0-trim",
+   "unknowns": 49005,
+   "matrix_entries": 3759279,
+   "numbers": 57763044,
+   "held_mb": 285,
+   "peak_mb": 927
+  },
+  {
+   "model": "soft0-guard",
+   "unknowns": 49005,
+   "matrix_entries": 3759279,
+   "numbers": 57763044,
+   "held_mb": 285,
+   "peak_mb": 887
+  }
+ ]
+}
