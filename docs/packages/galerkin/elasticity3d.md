@@ -321,6 +321,18 @@ pause and a factorization. `solve_thermoelasticity_3d` and `ThermoelasticOperato
 take it to decide by a count of the factorization whether factoring is cheaper
 ([CAD document version 16 section 25](../simcase/cad_document_v16.md)).
 
+### A question before a factorization (`before_factorization`)
+
+`before_factorization(unknowns)`, on ten-node elements, is asked right before a factorization of more than 10,000 free
+unknowns begins, for a caller that must know its memory first. `False`: nothing is factored, as with
+`direct_fallback=False` from there on: a body that reaches far is iterated, and one whose iteration was not accepted
+is refused. Any other answer lets it begin. With the question, a body that reaches far and whose Cholesky factor is
+refused (a nearly singular system) is iterated before the general factor is made, which takes several times the memory;
+without it that factor follows at once. A Cholesky factor that is accepted, and an iteration, give the same bits as
+without the question. A mesh too thin for the Cholesky factor is asked and then factored as before.
+`solve_thermoelasticity_3d` takes the same question. Studio's second-order CAD structures count the factorization's
+memory with it ([CAD document version 16 section 32](../simcase/cad_document_v16.md)).
+
 ### Which path a solve took (`solver_path`)
 
 Each `Elasticity3DResult` of `solve_elasticity_3d`, `solve_thermoelasticity_3d` and
@@ -486,7 +498,8 @@ Since 2026-12-24 the elastic free block of all but small and slender meshes is f
 fronts on the separators of a nested dissection of the node positions (`galerkin.core.cholesky`, SciPy's LAPACK and BLAS on one
 thread). A cube of ten-node tetrahedra with 46,875 displacement components took 3.3 s and 0.60 GiB instead of 30 s and
 1.13 GiB. A matrix that is not positive definite to working precision, is within 1e-12 of singular, or fails a check solve is
-factored in the minimum-degree ordering, which then decides on the answer or the refusal. The answers of 72 compared solves
+factored in the minimum-degree ordering, which then decides on the answer or the refusal; the memory of the refused factor is
+given back to the system first. The answers of 72 compared solves
 changed by at most 7.7e-11 (registered: 1e-10), and the largest error of a solve against one refined with 80-bit residuals fell
 from 4.6e-9 to 1.1e-9.
 
