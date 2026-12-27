@@ -324,7 +324,9 @@ finding, recorded by the solve part's tests, not a refusal.
 - `solve_joule3d_coupled(mesh, prescribed_electric_potential, electrical_conductivity, heat_inputs, tolerance_k, iterations, relaxation)`:
   steady Picard on galerkin's `solve_steady_electric_3d` and the
   steady heat solve, returning the converged fields and the history, and
-  `solve_transient_joule3d_coupled` its transient form, one loop per interval. Both loops are simcase's
+  `solve_transient_joule3d_coupled` its transient form, one loop per interval. The steady loop runs in
+  galerkin's coupling layer (`galerkin.coupling`, moved there unchanged) and the transient loop is simcase's;
+  both are this contract's own, called through these wrappers
   (question Q7): galerkin's `solve_transient_joule_heat_3d` checks every node against a
   `ConductivityModel` and adds a relative term to its test, where this contract evaluates and refuses
   on tetrahedron means with an absolute tolerance. Inside the wrappers, simcase may assemble and factor

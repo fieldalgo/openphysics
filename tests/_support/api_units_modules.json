@@ -274,6 +274,8 @@
       "galerkin.core.triangles",
       "galerkin.coupling.chain",
       "galerkin.coupling.field",
+      "galerkin.coupling.fixed_point",
+      "galerkin.coupling.picard",
       "galerkin.dense_residual",
       "galerkin.eddy_current3d",
       "galerkin.edge",
