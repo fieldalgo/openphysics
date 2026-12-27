@@ -11,9 +11,10 @@ each carried field's transfer; the loop decides the order of the calls, the resi
 relaxation and the stopping test. It keeps no state between calls, and it returns "not
 converged" as a value: the caller words its own failure.
 
-This is one of several loops, not the one algorithm of every coupled solve: it measures the
-change of a field between two sweeps and relaxes with ``(1 - w) x + w G(x)``, where the Picard
-loops of ``picard`` test an update before they relax it.
+This is one of several loops, not the one algorithm of every coupled solve: it measures each
+carried field against the relaxed value it replaces and relaxes with ``(1 - w) x + w G(x)``,
+where the Joule loops of ``picard`` test a temperature update before they relax it and its
+thermo-elastic loop relaxes first and then tests.
 """
 import numpy as np
 
@@ -27,11 +28,12 @@ def relaxed_sweeps(members, solve, links, relaxed, *, relaxation, tolerance, ite
     the links that leave it, in the order of ``links``. A link is ``(name, source, measured, carry, mesh)``:
     ``carry()`` gives the field as its receiver takes it, ``mesh()`` the receiver's mesh, ``measured`` says
     whether this field's change is the residual. ``relaxed`` ({link name: ``Field`` or None}) is written in
-    place: the first field of a link enters as it is, each later one relaxed against the one before, bound to
-    the receiver's mesh.
+    place: a link that holds None takes its field as it is, and a link that holds a field takes the new one
+    relaxed against it, bound to the receiver's mesh.
 
-    The residual of a sweep is the largest absolute change of the measured fields against their relaxed
-    values, whatever ``w`` is; the first sweep has none. After each sweep that has one, ``report(iteration,
+    The residual of a sweep is the largest absolute change of the measured fields against the values
+    ``relaxed`` holds for them, whatever ``w`` is. A link that holds None is not measured, so when every link
+    starts at None the first sweep has no residual. After each sweep that has one, ``report(iteration,
     residual)`` is called and then the residual is tested against ``tolerance``. Returns ``(converged,
     iteration, history)``: True with the sweep that met the tolerance, or False and None after ``iterations``
     sweeps, each time with the residuals so far."""

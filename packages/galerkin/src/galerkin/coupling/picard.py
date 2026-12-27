@@ -1,6 +1,6 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""Picard loops of coupled solves on tetrahedra: the iteration alone, every solve handed in.
+"""Picard loops of coupled solves on tetrahedra, with every solve handed in.
 
 Internal module, consistent units: not part of galerkin's public API (the ``__all__``
 of its public modules).
@@ -9,9 +9,15 @@ of its public modules).
 simcase's ``solve_joule3d_coupled``, ``solve_transient_joule3d_coupled`` and
 ``solve_transient_thermoelastic3d_coupled`` (cad_document_v14.md section 9), moved here
 unchanged so that another front end can run them. The caller hands in every solve, the
-conductivity at a temperature, the transfers, its tolerances and the exceptions it raises;
-a loop decides the order of the calls, the stopping test and the relaxation, and nothing
-else. None keeps state between calls.
+conductivity at a temperature, the transfers, its tolerances and its error classes for a
+loop that does not converge and for a capacity that is not positive. A loop decides the
+order of the calls, the stopping test and the relaxation. The two Joule loops also add the
+Joule heat to the caller's heat source and gather the history. The thermo-elastic loop holds
+more, as it did in simcase: it forms the thermoelastic heat
+``-T0 beta (tr eps_k - tr eps_prev) / dt`` unless the caller gives ``thermo_heat``, finds
+the tetrahedron whose capacity at constant strain is not positive, refuses a capacity that
+changes under one factorization (a ``ValueError`` worded here, not handed in) and keeps or
+drops each interval's structure. None keeps state between calls.
 
 These are three of several loops, not the one algorithm of every coupled solve. The two
 Joule loops test an absolute temperature change and a relative conductivity change before
@@ -20,7 +26,7 @@ temperature and then tests, with a displacement test beside the other two. Their
 says so, where ``solve_transient_joule_heat_3d`` and
 ``solve_steady_temperature_joule_heat_3d`` check every node against a conductivity model
 with a relative term, and the multiphysics document's loop (``fixed_point``) measures a
-field between two sweeps.
+carried field against the relaxed value it replaces.
 """
 import numpy as np
 

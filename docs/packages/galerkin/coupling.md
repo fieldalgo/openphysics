@@ -162,9 +162,9 @@ keeps its own loop.
   and `coupling.picard` (the three loops of Studio's CAD studies: steady and
   transient conduction and heat, and heat and structure,
   [CAD document version 14](../simcase/cad_document_v14.md)). They are separate
-  algorithms with their own stopping tests, and their callers hand in every
-  solve. Every other two-way workflow runs its own iteration on top of this
-  layer.
+  algorithms, not one (the two conduction-and-heat loops share a stopping test;
+  the other two have their own), and their callers hand in every solve. Other
+  two-way workflows run their own iteration.
 
 The existing workflows ([Joule heating](joule_heating.md),
 [temperature-dependent Joule heating](temperature_joule_heating.md),
