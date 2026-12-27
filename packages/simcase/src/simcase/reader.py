@@ -356,6 +356,28 @@ def _read(node, segments, found, active):
 def dumps(obj, *, indent=None, separators=None, sort_keys: bool = False, ensure_ascii: bool = True,
           allow_nan: bool = True) -> str:
     """``json.dumps`` with the same arguments, that also writes a ``Decimal`` as its text."""
+    parts: list[str] = []
+    _write(obj, parts.append, indent=indent, separators=separators, sort_keys=sort_keys, ensure_ascii=ensure_ascii,
+           allow_nan=allow_nan)
+    return "".join(parts)
+
+
+def dumps_utf8(obj, *, indent=None, separators=None, sort_keys: bool = False, ensure_ascii: bool = True,
+               allow_nan: bool = True) -> bytearray:
+    """``dumps(...).encode("utf-8")``, the same bytes, written piece by piece: no text of the whole reply and no list
+    of its pieces is held beside it, which halves the memory of a reply of large strings (a model's display)."""
+    out = bytearray()
+
+    def put(piece: str) -> None:
+        out.extend(piece.encode("utf-8"))
+
+    _write(obj, put, indent=indent, separators=separators, sort_keys=sort_keys, ensure_ascii=ensure_ascii,
+           allow_nan=allow_nan)
+    return out
+
+
+def _write(obj, put, *, indent, separators, sort_keys: bool, ensure_ascii: bool, allow_nan: bool) -> None:
+    """``dumps``'s writer: each piece of the text goes to ``put`` in order."""
     if separators is None:
         separators = (",", ": ") if indent is not None else (", ", ": ")
     item_sep, key_sep = separators
@@ -409,67 +431,65 @@ def dumps(obj, *, indent=None, separators=None, sort_keys: bool = False, ensure_
         raise TypeError(f"keys must be str, int, float, bool or None, not {type(k).__name__}")
 
     markers: set[int] = set()
-    parts: list[str] = []
 
     def encode(o, level: int) -> None:
         if isinstance(o, str):
-            parts.append(string(o))
+            put(string(o))
         elif o is None:
-            parts.append("null")
+            put("null")
         elif o is True:
-            parts.append("true")
+            put("true")
         elif o is False:
-            parts.append("false")
+            put("false")
         elif isinstance(o, int):
-            parts.append(int.__repr__(o))
+            put(int.__repr__(o))
         elif isinstance(o, float):
-            parts.append(floating(o))
+            put(floating(o))
         elif isinstance(o, Decimal):
-            parts.append(decimal(o))
+            put(decimal(o))
         elif isinstance(o, (list, tuple)):
             if not o:
-                parts.append("[]")
+                put("[]")
                 return
             if id(o) in markers:
                 raise ValueError("Circular reference detected")
             markers.add(id(o))
             inner = "" if indent is None else "\n" + indent * (level + 1)
             sep = item_sep if indent is None else item_sep + inner
-            parts.append("[" + inner)
+            put("[" + inner)
             for i, v in enumerate(o):
                 if i:
-                    parts.append(sep)
+                    put(sep)
                 encode(v, level + 1)
-            parts.append("" if indent is None else "\n" + indent * level)
-            parts.append("]")
+            put("" if indent is None else "\n" + indent * level)
+            put("]")
             markers.discard(id(o))
         elif isinstance(o, dict):
             if not o:
-                parts.append("{}")
+                put("{}")
                 return
             if id(o) in markers:
                 raise ValueError("Circular reference detected")
             markers.add(id(o))
             inner = "" if indent is None else "\n" + indent * (level + 1)
             sep = item_sep if indent is None else item_sep + inner
-            parts.append("{" + inner)
+            put("{" + inner)
             items = sorted(o.items()) if sort_keys else o.items()
             first = True
             for k, v in items:
                 if not first:
-                    parts.append(sep)
+                    put(sep)
                 first = False
-                parts.append(string(key(k)))
-                parts.append(key_sep)
+                put(string(key(k)))
+                put(key_sep)
                 encode(v, level + 1)
-            parts.append("" if indent is None else "\n" + indent * level)
-            parts.append("}")
+            put("" if indent is None else "\n" + indent * level)
+            put("}")
             markers.discard(id(o))
         else:
             raise TypeError(f"Object of type {type(o).__name__} is not JSON serializable")
 
     encode(obj, 0)
-    return "".join(parts)
 
 
 # -- documents ------------------------------------------------------------------------------------
