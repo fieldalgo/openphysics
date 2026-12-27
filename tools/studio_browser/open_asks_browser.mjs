@@ -15,6 +15,8 @@
 //           page of its own replaces none of them and asks nothing;
 //  project  a project file over an edit of each model of the project: asked;
 //  reload   (3D frames, plates and shells, 2D physics, 2D magnetics) the edit comes back from the Library, and a run too.
+// 3D model, text typed in a setting with a button of its own and not applied: Save, Save As, Export and Run stop and name it, it stays on
+// its row and over another model, a file and a reload ask, and once applied, also without a unit, it stops nothing.
 // Particles and rays: another document asks before a finished run goes. CAD: a depth typed and not applied stops Save, which
 // writes again once it is typed back. Korean: the question over an edited model, and a page restored. A frame run six times
 // comes back with its last four runs; a value typed only leaves no copy, and a reload asks. Exits non-zero if one fails.
@@ -135,6 +137,65 @@ check('CAD · typed, not applied', async (page, d) => {
   await depth.fill('7.25'); d.typed = await download(page, () => page.keyboard.press('Control+s')); d.said = await status(page); d.still = await depth.inputValue();
   await depth.fill(was); d.back = await download(page, () => page.keyboard.press('Control+s'));
   return d.typed === null && /Depth \(mm\).*not applied/.test(d.said) && d.still === '7.25' && !!d.back;
+});
+// 3D model: text typed in a setting that has a button of its own ("Set times", "Set", ...) and not applied stops Save, Save As, Export and Run, which
+// name it; it stays on its row when another is opened, and a file or a reload asks first. Applied, also without a unit, it is text no more.
+const chip = 'thermal_chip_warmup3d', at = (page, key) => page.evaluate(k => document.querySelector(`#tree [data-m3-node="${CSS.escape(k)}"]`).click(), key).then(() => page.waitForTimeout(250));
+const source = page => page.evaluate(() => [...document.querySelectorAll('#tree [data-m3-node]')].map(e => e.dataset.m3Node).find(k => k.startsWith('heat:source:')));
+const dock = page => page.locator('#mp-messages').innerText();
+const openSolid = async (page, name) => { await choose(page, `${name}.json`, example(name)); await page.waitForFunction(() => /^Opened|열었/.test(document.getElementById('file-status').textContent) && document.querySelector('#tree [data-m3-node]')); await page.waitForTimeout(1200); };
+const ways = {'Ctrl+S': page => page.keyboard.press('Control+s'), 'Save As': page => page.keyboard.press('Control+Shift+s'),
+  'ribbon': page => page.evaluate(() => document.getElementById('save-session').click()), 'Export': page => page.evaluate(() => document.getElementById('menu-export-session').click())};
+check('3D model · typed times stop every Save and Run', async (page, d) => {
+  await openSolid(page, chip); await at(page, 'study'); const stop = page.locator('[data-m3-times] [name=stop]'), was = await stop.inputValue(); await stop.fill('7 s'); d.ways = {};
+  for (const [way, act] of Object.entries(ways)) { const file = await download(page, () => act(page)); d.ways[way] = [file === null, await status(page)]; }
+  d.focus = await stop.evaluate(e => e === document.activeElement); await page.evaluate(() => document.getElementById('run-model3d').click()); await page.waitForTimeout(300); d.run = await dock(page);
+  d.still = await stop.inputValue(); await stop.fill(was); const file = await download(page, () => page.keyboard.press('Control+s')); d.back = !!file;
+  return Object.values(d.ways).every(([none, said]) => none && /Study times holds text that is not applied/.test(said)) && d.focus && /Not run: Study times holds text that is not applied/.test(d.run) && d.still === '7 s' && d.back;
+});
+check('3D model · typed text stays on its row', async (page, d) => {
+  await openSolid(page, chip); await at(page, 'study'); await page.fill('[data-m3-times] [name=stop]', '7 s'); await at(page, 'materials');
+  d.mark = await page.locator('#tree [data-m3-node="study"] .typed-mark').count(); const file = await download(page, () => page.keyboard.press('Control+s')); d.said = await status(page);
+  d.shown = await page.locator('[data-m3-times] [name=stop]').inputValue(); await page.click('[data-m3-times] button[type=submit]'); await page.waitForTimeout(700);
+  await at(page, 'materials'); d.markAfter = await page.locator('.typed-mark').count(); const saved = await download(page, () => page.keyboard.press('Control+s')); d.wrote = !!saved;
+  return d.mark === 1 && file === null && /Study times holds/.test(d.said) && d.shown === '7 s' && d.markAfter === 0 && d.wrote;
+});
+check('3D model · text of a form that is gone stops nothing', async (page, d) => {
+  await openSolid(page, chip); await at(page, 'study'); await page.fill('[data-m3-times] [name=stop]', '7 s'); await at(page, 'heat');
+  await at(page, 'study'); await page.click('[data-m3-study="steady"]'); await page.waitForTimeout(800); const file = await download(page, () => page.keyboard.press('Control+s')); d.said = await status(page); return !!file;
+});
+check('3D model · the source window, and values applied without a unit', async (page, d) => {
+  await openSolid(page, chip); await at(page, await source(page)); await page.check('[data-m3-window] [value=window]'); d.typed = await download(page, () => page.keyboard.press('Control+s')); d.said = await status(page);
+  await page.check('[data-m3-window] [value=always]'); await at(page, 'study'); await page.fill('[data-m3-times] [name=start]', '0'); await page.fill('[data-m3-times] [name=stop]', '40'); await page.click('[data-m3-times] button[type=submit]'); await page.waitForTimeout(700);
+  d.shown = await page.locator('[data-m3-times] [name=stop]').inputValue(); const file = await download(page, () => page.keyboard.press('Control+s')); d.wrote = !!file; d.after = await status(page);
+  return d.typed === null && /Source time window holds/.test(d.said) && d.wrote;
+});
+for (const [name, key, form, field, text, bare, words] of [
+  ['bolted_plates', 'solid', '[data-m3-body]', 'z', '-5 N/m^3', '0', /Body force holds/],
+  ['explicit_bar_impact', 'ex', '[data-m3-ex-form="iv"]', 'vector', '2 m/s, 0 m/s, 0 m/s', null, /Initial velocity holds/],
+  ['moisture_compound3d', 'study', '[data-m3-moisture-list]', 'list', '0, 1, 2 h', null, /Stored times holds/]]) check(`3D model · ${form}`, async (page, d) => {
+  await openSolid(page, name); await at(page, key); const box = page.locator(`${form} [name=${field}]`); d.typed = [];
+  await box.fill(text); d.typed = await download(page, () => page.keyboard.press('Control+s')); d.said = await status(page); d.still = await box.inputValue();
+  await box.fill(bare ?? text); await page.click(`${form} button[type=submit]`); await page.waitForTimeout(800); const file = await download(page, () => page.keyboard.press('Control+s')); d.after = await status(page); d.wrote = !!file;
+  return d.typed === null && words.test(d.said) && d.still === text && d.wrote;
+});
+check('3D model · a file and a reload ask over typed text', async (page, d) => {
+  await openSolid(page, chip); await at(page, 'study'); await page.fill('[data-m3-times] [name=stop]', '7 s'); await at(page, 'materials');
+  await choose(page, 'other.json', example('elastic_arm3d')); d.asked = await question(page);
+  d.file = await download(page, () => page.click('#leave-save')); d.said = await status(page); d.kept = await page.locator('[data-m3-times] [name=stop]').inputValue();       // Save stops too: the other file is not opened
+  await at(page, 'materials'); page.asked.length = 0; await page.reload(); await page.waitForSelector('[data-model3d-card]'); d.reload = page.asked.slice();
+  return /edits/.test(d.asked) && d.file === null && /Study times holds/.test(d.said) && d.kept === '7 s' && d.reload.length === 1 && d.reload[0].startsWith('beforeunload');
+});
+check('3D model · the project file, from another page', async (page, d) => {
+  await openSolid(page, chip); await at(page, 'study'); await page.fill('[data-m3-times] [name=stop]', '7 s'); await page.evaluate(() => document.querySelector('.page-tabs [data-page="Applications"], .page-tabs button').click()); await page.waitForTimeout(400);
+  await page.locator('[data-template="heat"]').first().click(); await page.waitForTimeout(900); d.typed = await download(page, () => page.keyboard.press('Control+s')); d.said = await status(page);
+  await page.evaluate(() => document.querySelector('.page-tabs [data-page="Applications"], .page-tabs button').click()); await page.waitForTimeout(400); await page.locator('[data-m3-return]').first().click(); await page.waitForTimeout(900);
+  await at(page, 'study'); d.kept = await page.locator('[data-m3-times] [name=stop]').inputValue(); return d.typed === null && /Study times holds/.test(d.said) && d.kept === '7 s';
+});
+check('3D model · typed times in Korean', async (page, d) => {
+  await page.selectOption('#cad-language', 'ko'); await page.waitForTimeout(500); await openSolid(page, chip); await at(page, 'study'); await page.fill('[data-m3-times] [name=stop]', '7 s');
+  d.typed = await download(page, () => page.keyboard.press('Control+s')); d.said = await status(page); await page.evaluate(() => document.getElementById('run-model3d').click()); await page.waitForTimeout(300); d.run = await dock(page);
+  return d.typed === null && /해석 시각에 적용하지 않은 글이 있습니다/.test(d.said) && /실행하지 않음: 해석 시각에/.test(d.run);
 });
 for (const name of ['multiphysics', '3D model']) check(`${name} · Korean`, async (page, d) => {
   const p = PAGES[name]; await page.selectOption('#cad-language', 'ko'); await page.waitForTimeout(500); await choose(page, 'first.json', example(p.file)); await page.locator('#tree [role=treeitem]').first().waitFor(); await page.waitForTimeout(1500);

@@ -70,6 +70,7 @@ function giveFocus(host,at){
  * put back when that row is shown again, and applied by Run, Save and Export (applyAll). */
 export function keepTyped(host,redraw,rows=null,row=null){
  const typed=typedIn(host),focus=focusOf(host),moved=rows&&rows.shown!==null&&rows.shown!==row;
+ if(moved)onlyOf(host,rows,typed);
  // the text is kept per form, not per row: one form can show on several rows (a laminate's plies on Section and on
  // each Ply row). The text of the row left is set aside under it, and replaces older text set aside for the same forms
  if(moved){for(const [r,t] of rows.typed){for(const k of Object.keys(typed))delete t[k];if(!Object.keys(t).length)rows.typed.delete(r);}
@@ -85,9 +86,17 @@ export function keepTyped(host,redraw,rows=null,row=null){
  else{restoreTyped(host,typed);giveFocus(host,focus);}
  if(rows)rows.shown=row;
 }
+/** Leaves in ``typed`` the forms that ``rows`` sets aside: all, or those its selector ``only`` names. */
+function onlyOf(host,rows,typed){if(rows.only)for(const [f,k] of keys(host))if(!f.matches(rows.only))delete typed[k];}
 /** The text typed on rows of the tree that are not shown: {typed: Map(row -> typed), shown}; forget() when another
- * document opens. */
-export function rowsTyped(){const r={typed:new Map(),shown:null,forget(){r.typed.clear();r.shown=null;}};return r;}
+ * document opens; only: the selector of the forms whose text is set aside, or null for all. */
+export function rowsTyped(only=null){const r={typed:new Map(),shown:null,only,forget(){r.typed.clear();r.shown=null;}};return r;}
+/** Sets aside what is typed in host's forms, whose page is left; it comes back when its row is shown again. */
+export function setAside(host,rows){
+ if(!host||!rows||rows.shown===null||rows.shown==='')return;
+ const typed=typedIn(host);onlyOf(host,rows,typed);if(Object.keys(typed).length)rows.typed.set(rows.shown,typed);
+ rows.shown='';                                             // no row: the next drawing takes the text back
+}
 /** Marks the rows of the tree (their elements by `attr`, data-…-select) that hold text typed and not applied. */
 export function markRows(tree,rows,attr){
  if(!tree?.querySelectorAll||!rows)return;
@@ -130,17 +139,13 @@ export function applyPending(host,failed,only='form'){
 
 const WORDS={en:{mark:'typed, not applied',not_saved:(what,detail)=>`Not saved: ${what} holds a value that is not applied and is refused: ${detail} Nothing was written.`,
   not_run:(what,detail)=>`Not run: ${what} holds a value that is not applied and is refused: ${detail}`,
-  applied:what=>`Applied first: ${what} (typed and not applied before Run).`,
-  pending:what=>`Not run: ${what} holds text that is not applied. Press its Apply, or put the value back, then Run.`},
+  applied:what=>`Applied first: ${what} (typed and not applied before Run).`},
  ko:{mark:'적고 적용하지 않음',not_saved:(what,detail)=>`저장하지 않음: ${what}에 적용하지 않은 값이 있고 거부되었습니다: ${detail} 아무것도 쓰지 않았습니다.`,
   not_run:(what,detail)=>`실행하지 않음: ${what}에 적용하지 않은 값이 있고 거부되었습니다: ${detail}`,
-  applied:what=>`먼저 적용함: ${what}(실행 전에 적고 적용하지 않음).`,
-  pending:what=>`실행하지 않음: ${what}에 적용하지 않은 글이 있습니다. 그 Apply를 누르거나 값을 되돌린 뒤 실행하세요.`}};
+  applied:what=>`먼저 적용함: ${what}(실행 전에 적고 적용하지 않음).`}};
 const lang=()=>globalThis.document?.documentElement?.lang==='ko'?'ko':'en';
 /** The words of a run stopped by a refused pending value, and of values applied first, in the page's language. */
 export const notRunWords=(what,detail)=>WORDS[lang()].not_run(what,detail);
 /** The words of a Save or Export stopped by a refused pending value: nothing was written. */
 export const notSavedWords=(what,detail)=>WORDS[lang()].not_saved(what,detail);
 export const appliedWords=list=>WORDS[lang()].applied(list.join(', '));
-/** The words of a run stopped because forms hold text that is not applied (a page that names them instead of applying). */
-export const pendingWords=labels=>WORDS[lang()].pending(labels.join(', '));

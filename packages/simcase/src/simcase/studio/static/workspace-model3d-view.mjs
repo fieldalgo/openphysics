@@ -10,7 +10,8 @@
 // Heat transfer (3D) edits the document's thermal.steady3d block; Run solves it with the run routes
 // (/api/model3d/run, /api/model3d/runs/…), and each finished run is kept as its record (up to 10, saved
 // with the model); Results show a run's surface temperature, a cut plane, a probe and its values.
-import {pendingForms,formLabel,pendingWords,keepTyped} from './workspace-pending-edits.mjs';
+import {keepTyped,restoreTyped,rowsTyped,setAside,markRows} from './workspace-pending-edits.mjs';
+import {VALUE_FORM,typedNames,typedWords,focusTyped} from './workspace-model3d-typed.mjs';
 import {drawPanel,focusAfterAnswer} from './workspace-keep-field.mjs';
 import {acceptanceKeeper,REASON_DROPPED} from './workspace-accepted.mjs';
 import {ask,SILENT} from './workspace-patience.mjs';
@@ -217,6 +218,8 @@ export function createModel3dView(ctx){
  let outsideBound=false;        // Q4: the page-wide press that closes Regions is bound once
  function closeRegions(box){box.open=false;regionsOpen=false;}
  function closeRegionsOutside(e){const box=globalThis.document.getElementById('m3-regions');if(box&&regionsPressAction(box.open,box.contains(e.target))==='close')closeRegions(box);}
+ const typedRows=rowsTyped(VALUE_FORM);  // text typed in a value form of a row of the tree that is not shown
+ let applying=null;             // the value form whose own button was pressed
  let pendingFocus=null;         // a Settings field to focus across the renders until the check has answered
 
  // ---- the document and the check ----
@@ -245,6 +248,7 @@ export function createModel3dView(ctx){
  function commit(next,{record=true}={}){
   if(lastNotice?.refusal||lastNotice?.error)lastNotice=null;      // what an earlier entry was refused for
   heat.fresh=null;                 // an edit: the run just finished is no longer "up to date" news
+  applying?.reset?.();             // applied: what was typed ("0" for "0 s") is no text still to apply
   doc=taken(next,doc&&!isCadDocument(doc)?doc:null);reasonDropped=!!keeper.dropped();if(record&&history.record(doc))ctx.onHistory();
   drafts.clear();runCheck();if(shown)ctx.render();
  }
@@ -255,7 +259,7 @@ export function createModel3dView(ctx){
   heat.records=runs.slice(-MAX_RUNS);heat.live=heat.records.map(()=>null);heat.liveValues=new Map();heat.time=new Map();heat.exTime=new Map();heat.frames=new Map();heat.status=null;heat.failure=null;heat.shown=null;heat.cut=null;heat.probe=null;section=null;
   keeper.open({});doc=taken(JSON.parse(JSON.stringify(document)));title=asTitle;history=new Model3dHistory(doc,undefined,isCadDocument(doc)?OPEN_LABEL:null);
   // a remembered route (routeMemo) is this model's only, so it goes with the rest of the previous model
-  check=null;refused=null;lastGood=null;routeMemo=null;selection='geometry';face=null;hidden=new Set();drafts.clear();lastNotice=null;
+  check=null;refused=null;lastGood=null;routeMemo=null;selection='geometry';face=null;hidden=new Set();drafts.clear();typedRows.forget();lastNotice=null;
   if(!isCadDocument(doc)&&doc.name===BLANK3D.title&&!currentComponent().features.length&&Object.values(currentComponent().domain).every(Number.isFinite))
    sketch=newSketch(currentComponent().domain,Object.keys(doc.materials)[0]);
   inProject=true;shown=true;ctx.onShow?.();ctx.ui.page='Model';const checked=cadReplay?null:runCheck();ctx.render();
@@ -285,7 +289,7 @@ export function createModel3dView(ctx){
     if(m&&e.altKey&&(e.key==='ArrowUp'||e.key==='ArrowDown')){e.preventDefault();e.stopPropagation();move(+m[1],e.key==='ArrowUp'?-1:1);}
    },true);
   });
-  bindTree(host,treeView,drawTree);restoreTreeFocus(host,treeView,had);
+  bindTree(host,treeView,drawTree);restoreTreeFocus(host,treeView,had);markRows(host,typedRows,'data-m3-node');
  }
  function tree(){
   const page=ctx.ui.page,all=rows();
@@ -1305,7 +1309,7 @@ if(isPrestressedRecord(r))return noted+loadedModesRunPage(i,r);
    catch(err){drafts.set('times:study',{raw:'',problem:err.message});ctx.render();}};
   const win=host.querySelector('[data-m3-window]');
   if(win)win.onsubmit=e=>{e.preventDefault();const f=win.elements;if(unchangedForm(win))return;
-   try{const next=f.when.value==='always'?setSourceWindow(doc,'always'):setSourceWindow(doc,f.on.value,f.off.value);win.reset?.();commit(next);}
+   try{const next=f.when.value==='always'?setSourceWindow(doc,'always'):setSourceWindow(doc,f.on.value,f.off.value);commit(next);}
    catch(err){lastNotice={text:err.message,undo:false,refusal:true};renderDock();}};
   host.querySelectorAll('[data-m3-te]').forEach(input=>input.addEventListener('change',()=>{
    const group=input.dataset.m3Te,key=input.dataset.m3TeKey,draft=`te:${group}|${key}`;
@@ -1545,6 +1549,8 @@ if(isPrestressedRecord(r))return noted+loadedModesRunPage(i,r);
    if(selection===`selection:${b.dataset.m3Unselect}`)selection='form';      // Y6b-1: its node is gone
    commit(next);
   });
+  // an Apply that the document took: commit() clears what was typed in its form
+  host.querySelectorAll(VALUE_FORM).forEach(f=>{const submit=f.onsubmit;if(submit)f.onsubmit=e=>{applying=f;try{submit(e);}finally{applying=null;}};});
  }
 
  // ---- the 3D view, the faces list and Use for → New selection ----
@@ -1818,10 +1824,10 @@ if(isPrestressedRecord(r))return noted+loadedModesRunPage(i,r);
   if(heat.run||heat.starting)return;
   heat.confirm=null;
   if(!document){
-   // the times and the source window are applied with their own Apply: text typed there and not applied stops the run
-   // with its name (the page's other values are written as they change)
-   const pending=pendingForms($('inspector'),'form[data-m3-times],form[data-m3-window]');
-   if(pending.length){lastNotice={text:pendingWords(pending.map(formLabel)),undo:false};renderDock();return;}
+   // text typed in a form with a button of its own and not applied stops the run with its name (the page's other values
+   // are written as they change)
+   const typed=typedStop();
+   if(typed){lastNotice={text:(korean()?'실행하지 않음: ':'Not run: ')+typed,undo:false};renderDock();return;}
    const kept=keptRunFor(written(),heat.records);
    if(kept>=0){selection=`run:${kept+1}`;showRun(kept);ctx.render();return;}
    if(runReason({drafts:drafts.size,refused,check,running:!!mesh.job,doc,failure:heat.failure},WORDS))return;
@@ -2328,6 +2334,26 @@ if(isPrestressedRecord(r))return noted+loadedModesRunPage(i,r);
   })();
  }
 
+ // ---- text typed and not applied ----
+ /** [{row, names}] of the value forms that hold text not applied: those shown, then those of the rows that were left. A
+  * row that is gone, or that has no such form any more (another study), holds nothing. */
+ function typedForms(){
+  if(!doc||isCadDocument(doc))return [];
+  const out=[],names=shown?typedNames($('inspector')):[],now=selection;if(names.length)out.push({row:now,names});
+  const there=new Set(rows().map(r=>r.key));
+  try{for(const [row,typed] of [...typedRows.typed]){
+   selection=row;const page=globalThis.document.createElement('div');page.innerHTML=there.has(row)?settings():'';
+   restoreTyped(page,typed,{always:true});const held=typedNames(page);
+   if(held.length)out.push({row,names:held});else typedRows.typed.delete(row);
+  }}finally{selection=now;}
+  return out;
+ }
+ /** The words that stop Run and Save, or null; the first such form is shown with its text and takes the focus. */
+ function typedStop(){
+  const held=typedForms();if(!held.length)return null;
+  if(shown){if(held[0].row!==selection||ctx.ui.page!=='Model')choose(held[0].row);focusTyped($('inspector'));}
+  return typedWords([...new Set(held.flatMap(h=>h.names))]);
+ }
  // ---- the page ----
  function renderPage(){
   const page=ctx.ui.page,main=document.querySelector('main');
@@ -2370,7 +2396,8 @@ if(isPrestressedRecord(r))return noted+loadedModesRunPage(i,r);
   drawTree();
   const inspector=$('inspector'),keeps=ctx.kept&&selection==='materials'&&!isCadDocument(doc);
   drawPanel(inspector,title,`${page}/${selection}`,()=>{
-   keepTyped(inspector,()=>{inspector.innerHTML=settings()+(keeps?keptHtml(ctx.kept.list(),{esc,problem:keptProblem}):'');bindSettings(inspector);});
+   keepTyped(inspector,()=>{inspector.innerHTML=settings()+(keeps?keptHtml(ctx.kept.list(),{esc,problem:keptProblem}):'');bindSettings(inspector);},typedRows,selection);
+   markRows($('tree'),typedRows,'data-m3-node');
    if(!keeps)keptProblem='';
    else{const model=history;bindKept(inspector,ctx.kept,{doc:()=>history===model?doc:null,commit,notice:t=>ctx.notice(t),render:()=>{if(shown)ctx.render();},problem:t=>{keptProblem=t;},save:saveText});}
   },()=>{if(shown)ctx.render();});
@@ -2392,10 +2419,10 @@ if(isPrestressedRecord(r))return noted+loadedModesRunPage(i,r);
   /** A model3d session read by parseSession: its document (and the title the project gives it). */
   openSession:(session,{asTitle,card:from}={})=>open(session.document,{asTitle,runs:session.runs||[],card:from,cadReplay:session.cadReplay}),
   show(){if(!inProject)return;shown=true;ctx.onShow?.();ctx.ui.page='Model';ctx.render();},
-  leave(){cancelPull?.();stopJob();stopRun();shown=false;if($('run-model3d'))$('run-model3d').hidden=true;const box=$('mp-messages');if(box){box.hidden=true;box.replaceChildren();delete box.dataset.m3State;}},
+  leave(){if(shown&&!isCadDocument(doc))setAside($('inspector'),typedRows);cancelPull?.();stopJob();stopRun();shown=false;if($('run-model3d'))$('run-model3d').hidden=true;const box=$('mp-messages');if(box){box.hidden=true;box.replaceChildren();delete box.dataset.m3State;}},
   /** The words that ask to wait while leaving the page would end its run or mesh, or null. */
   holds:()=>!shown||patience.unanswered>=SILENT?null:heat.run||heat.starting?'Wait for the 3D run to finish, or cancel it.':mesh.job||mesh.starting?'Wait for the 3D mesh to finish, or cancel it.':null,
-  close(){++request;cadPanel.reset();cadDrafts.clear();cadResult=null;cadMessage='';cadCode=null;cadRefused=null;checking=false;cancelPull?.();sketch=null;pullMode=false;stopJob();stopRun();card=null;heat.records=[];heat.live=[];heat.liveValues=new Map();mesh.view=null;mesh.status=null;shown=false;inProject=false;doc=null;history=null;check=null;refused=null;lastGood=null;},
+  close(){++request;cadPanel.reset();cadDrafts.clear();cadResult=null;cadMessage='';cadCode=null;cadRefused=null;checking=false;cancelPull?.();sketch=null;pullMode=false;stopJob();stopRun();card=null;heat.records=[];heat.live=[];heat.liveValues=new Map();mesh.view=null;mesh.status=null;shown=false;inProject=false;doc=null;history=null;check=null;refused=null;lastGood=null;typedRows.forget();},
   renderPage,
   canUndo:()=>!!history?.canUndo,canRedo:()=>!!history?.canRedo,
   /** The {en, ko} label of the entry Undo or Redo would apply, or null (unlabelled or none). */
@@ -2406,6 +2433,10 @@ if(isPrestressedRecord(r))return noted+loadedModesRunPage(i,r);
   redo:()=>redoEdit(),
   drafts:()=>isCadDocument(doc)?cadDrafts.size+Number(checking):drafts.size,
   blockText:()=>isCadDocument(doc)?(cadDrafts.size||checking?'Finish or cancel the current CAD edit.':'CAD sketch and extrusion'):drafts.size?blockReason({drafts:drafts.size}):null,
+  /** Whether text is typed in a form with a button of its own and not applied: it is in no document. */
+  typed:()=>typedForms().length>0,
+  /** Why Save writes nothing while it is so, with that form shown; or null. */
+  typedStop:()=>typedStop(),
   projectTitle:()=>title,
   /** What "changed" counts for the project: the document and the kept runs (no view state). */
   contentStamp:()=>doc?documentDigest(written())+'|'+heat.records.map(r=>r.run).join(','):null,
