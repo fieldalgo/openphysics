@@ -1789,6 +1789,26 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "summed in a different order (batched products)"
   - **Next action:** not documented
   - **Impact:** 2D level sets and two-phase flow with surface tension: not established: "Stage 2 registered that the stage-1 defaults stay byte-identical"
+- **Item** ([Which redistancing for which flow](../packages/galerkin/level_set.md#which-redistancing-for-which-flow)): Check: Area of the same bubbles; Registered: at most 10 % worse; Measured: **not decidable**: the two references differ too much
+  - **Cause:** "the two references differ too much"
+  - **Next action:** not documented
+  - **Impact:** 2D level sets and two-phase flow with surface tension: not established: "Area of the same bubbles"
+- **Item** ([Which redistancing for which flow](../packages/galerkin/level_set.md#which-redistancing-for-which-flow)): Check: Second moment of 7 oscillating drops; Registered: at most 10 % worse; Measured: **not decidable**: the two references differ too much
+  - **Cause:** "the two references differ too much"
+  - **Next action:** not documented
+  - **Impact:** 2D level sets and two-phase flow with surface tension: not established: "Second moment of 7 oscillating drops"
+- **Item** ([Which redistancing for which flow](../packages/galerkin/level_set.md#which-redistancing-for-which-flow)): Check: Largest speed of 7 drops at rest (La 12 to 2,293) after 150 steps; Registered: at most 10 % worse; Measured: **4 of 7 worse, all from La = 339 on, by up to 9.7 times: registered, not met**
+  - **Cause:** "the other keeps what advection made of it, and the surface tension reads its normal there"
+  - **Next action:** "a redistancing that restores the distance beside the interface without moving it"
+  - **Impact:** 2D level sets and two-phase flow with surface tension: not established: "Largest speed of 7 drops at rest (La 12 to 2,293) after 150 steps"
+- **Item** ([Which redistancing for which flow](../packages/galerkin/level_set.md#which-redistancing-for-which-flow)): Check: Pressure jump of the same drops; Registered: at most 10 % worse; Measured: **1 of 7 worse (La = 2,293), 6 better: registered, not met**
+  - **Cause:** "the other keeps what advection made of it, and the surface tension reads its normal there"
+  - **Next action:** "a redistancing that restores the distance beside the interface without moving it"
+  - **Impact:** 2D level sets and two-phase flow with surface tension: not established: "Pressure jump of the same drops"
+- **Item** ([Which redistancing for which flow](../packages/galerkin/level_set.md#which-redistancing-for-which-flow)): Check: Shape of the same drops; Registered: at most 10 % worse; Measured: **1 of 7 worse (La = 2,293), 6 better: registered, not met**
+  - **Cause:** "the other keeps what advection made of it, and the surface tension reads its normal there"
+  - **Next action:** "a redistancing that restores the distance beside the interface without moving it"
+  - **Impact:** 2D level sets and two-phase flow with surface tension: not established: "Shape of the same drops"
 
 ### [lithium_ion.md](../packages/galerkin/lithium_ion.md)
 
