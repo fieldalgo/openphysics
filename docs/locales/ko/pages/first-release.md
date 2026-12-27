@@ -56,6 +56,7 @@ python -m simcase run examples/simcase/thermal_slab.json -o first_run
 - **크기.** 모든 계산은 컴퓨터 한 대에서 돕니다. 3D 응력 문서는 [미지수 1,500,000개](packages/simcase/mechanics_thermoelastic3d.md#한계)까지만 받습니다.
 - **3D 형상.** 평평한 층을 쌓은 모양이 아니면 별도의 메시 도구가 필요합니다. Gmsh를 쓰거나, Rust로 직접 빌드하는 자체 도구 [`meshloom`](packages/meshloom/overview.md)을 씁니다. `meshloom`은 아직 합격 판정을 받지 않았습니다.
 - **CAD 파일.** Studio에서 STEP 파일을 열려면 CAD 작업기가 필요합니다. PyPI에 없는 별도 프로그램이라, `meshloom`과 함께 [소스에서 빌드](packages/simcase/workspace.md#치수-스케치-cad-문서)해야 합니다.
+- **macOS와 Windows.** 모든 변경은 Linux에서 전체 테스트를 통과해야 하고, macOS와 Windows에서는 설치와 Studio 검사를 통과해야 합니다. 2026-12-26 실행에서는 두 운영체제 각각 빠른 테스트 약 40,000개 가운데 40개쯤이 실패했고, 끝나지 않은 부분도 있습니다. 대부분은 마지막 자리 반올림, 조금 다른 메시, 또는 Linux용으로 쓴 테스트 때문입니다.
 - **연계.** 정해진 물리의 짝만 함께 풉니다. 열과 응력 모델에서는 열이 응력에 작용하고 그 반대는 없습니다.
 - **재료.** 자료집이 작습니다. 물성 대부분은 직접 넣습니다.
 - **직접 확인해야 합니다.** 결과를 쓰기 전에 더 촘촘한 메시로 한 번 더 계산하십시오.

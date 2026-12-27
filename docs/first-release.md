@@ -56,6 +56,7 @@ Comparison with **measurements** is rare. There are [6 cases](validation/index.m
 - **Size.** Everything runs on one computer. 3D stress documents stop at [1,500,000 unknowns](packages/simcase/mechanics_thermoelastic3d.md#limitations).
 - **3D shapes.** Anything but a stack of flat layers needs a separate mesher: Gmsh, or our own [`meshloom`](packages/meshloom/overview.md), which you build from source with Rust and which is not yet accepted.
 - **CAD files.** Studio opens STEP files only with its CAD worker, a separate program that is not on PyPI. You build it, and `meshloom`, [from source](packages/simcase/workspace.md#dimensioned-cad-documents).
+- **macOS and Windows.** Every change must pass the full tests on Linux; on macOS and Windows it must pass installation and Studio checks. Some 40 of about 40,000 quick tests failed on each of the two in the run of 2026-12-26, which did not finish every part. Most failures are last-digit rounding, a slightly different mesh or a test written for Linux.
 - **Coupling.** Only certain pairs of physics are solved together. In heat–stress models, heat acts on stress but not the other way round.
 - **Materials.** The library is small. You enter most properties yourself.
 - **Your own check still counts.** Run a second, finer mesh before you use a result.
