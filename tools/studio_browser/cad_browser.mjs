@@ -4519,6 +4519,46 @@ try {
       af);
   }
 
+  // ---- NF: a pressure on a hemisphere's dome counted by its net force (version 16 section 16, net_force): at a 2 mm
+  // mesh and a 0.5 mm curve tolerance the base circle's polygon loses about 2.6 % of the force meant, pi R^2 p along
+  // the axis (78.54 N for 1 MPa on R 5 mm), and Results says so after the conditions, in English and Korean ----
+  {
+    const R = 5, k = (id, kind, f) => ({id, kind, ...f});
+    const dome = {format: 'openphysics-cad', version: 16, name: 'Dome', unit: 'mm', next_id: 20, files: [], workplanes: [],
+      commands: [{op: 'sketch', id: 'sketch1', plane: 'XY', points: [{id: 'o', xy: [0, 0]}, {id: 'a', xy: [R, 0]}, {id: 'b', xy: [0, R]}],
+        lines: [{id: 'loa', start: 'o', end: 'a'}, {id: 'lbo', start: 'b', end: 'o'}], arcs: [{id: 'aab', center: 'o', start: 'a', end: 'b'}], circles: [],
+        constraints: [k('kox', 'coordinate', {point: 'o', axis: 'x', value: 0}), k('koy', 'coordinate', {point: 'o', axis: 'y', value: 0}),
+          k('kax', 'coordinate', {point: 'a', axis: 'x', value: R}), k('kay', 'coordinate', {point: 'a', axis: 'y', value: 0}),
+          k('kbx', 'coordinate', {point: 'b', axis: 'x', value: 0})]},
+        {op: 'revolve', id: 'revolve2', sketch: 'sketch1', body: 'body3', operation: 'new', axis: 'y', angle: 360, flip: false}],
+      materials: [{id: 'mat1', name: 'M', thermal_conductivity: 100, young_modulus: 7e10, poisson_ratio: 0.3}], bodies: [{body: 'body3', material: 'mat1'}],
+      interfaces: [], conditions: [], studies: [{id: 'study1', name: 'Dome', kind: 'structural', mesh: {h_mm: 2, curve_tolerance_mm: 0.5}}]};
+    const nf = {};
+    for (const lang of ['en', 'ko']) {
+      const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
+      tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+      tab.on('pageerror', e => errors.push(String(e)));
+      await tab.goto(base + `/workspace?fresh=1&lang=${lang}`); await tab.waitForTimeout(800);
+      const table = await tab.evaluate(async d => (await (await fetch('/api/model3d/cad/replay', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({doc: d})})).json()).bodies?.[0]?.face_table ?? [], dome);
+      const ref = kind => table.find(f => f.surface === kind)?.reference;
+      const doc = {...dome, conditions: [{id: 'bc1', kind: 'fixed', faces: [ref('plane')], unresolved: []}, {id: 'bc2', kind: 'pressure', pa: 1e6, faces: [ref('sphere')], unresolved: []}]};
+      await tab.setInputFiles('#session-file', {name: `dome-${lang}.json`, mimeType: 'application/json',
+        buffer: Buffer.from(JSON.stringify({format: 'openphysics-studio-session', version: 1, application: 'model3d', document: doc}))});
+      await tab.waitForSelector('#cad-study-run-button', {timeout: 60000}).catch(() => {});
+      await tab.click('#cad-study-run-button').catch(() => {});
+      await tab.waitForSelector('#cad-results li[data-net-force]', {timeout: 300000}).catch(() => {});
+      nf[lang] = await tab.evaluate(() => [...document.querySelectorAll('#cad-results li[data-net-force]')].map(li => [li.dataset.netForce, li.textContent]));
+      nf[`${lang}Conditions`] = await tab.evaluate(() => document.querySelectorAll('#cad-results li[data-condition="bc2"]').length);
+      if (lang === 'en') await tab.screenshot({path: join(out, 'nf-net-force.png')});
+      await tab.close();
+    }
+    check('NF a pressure on a dome: the net force the mesh pushes with against the 78.54 N meant, its difference as a share of the force meant, and both remedies, in English and Korean',
+      nf.en?.length === 1 && nf.en[0][0] === 'bc2' && nf.enConditions === 0
+      && /^bc2 \(pressure\): on its round faces the mesh pushes with a net [\d.]+ N where 78\.54 N was meant; the two forces differ by [\d.]+ N \(2\.\d % of the force meant\)\. A smaller curve tolerance for the mesh, or curved elements, make it smaller\.$/.test(nf.en[0][1])
+      && nf.ko?.length === 1 && /^bc2\(압력\): 둥근 면에서 메시가 미는 합력은 [\d.]+ N, 뜻한 합력은 78\.54 N입니다\. 두 힘의 차이는 [\d.]+ N\(뜻한 힘의 2\.\d %\)입니다\. 메시의 곡선 허용 오차를 줄이거나 곡선 요소를 쓰면 줄어듭니다\.$/.test(nf.ko[0][1]),
+      nf);
+  }
+
   // ---- L: Korean from data-cad-ko ----
   await page.evaluate(() => document.querySelector('#v5-check')?.remove());
   await page.selectOption('select:has(option[value="ko"])', 'ko').catch(() => {});
