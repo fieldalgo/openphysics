@@ -11,19 +11,19 @@ and run it on your own computer. This is an alpha release: interfaces may still 
 
 ## What it can solve
 
-The [capability table](capabilities.md) has 133 entries. Each names its dimension, how you can use it, and its validation.
+The [capability table](capabilities.md) has 149 entries. Each names its dimension, how you can use it, and its validation.
 
 | Field | Entries | For example |
 |---|---|---|
-| Structures | 50 | stress, vibration, buckling, contact, plasticity, fatigue, frames and shells |
-| Electromagnetics | 29 | capacitance, magnets, eddy currents, motors, waveguides, cavities |
-| Fluids | 22 | laminar flow, natural convection, soils, bearings, fluid–structure interaction |
-| Heat | 14 | steady and transient conduction, radiation, cooling by a flow, melting |
+| Structures | 56 | stress, vibration, buckling, contact, plasticity, fatigue, frames and shells |
+| Electromagnetics | 30 | capacitance, magnets, eddy currents, motors, waveguides, cavities |
+| Fluids | 26 | laminar flow, natural convection, soils, bearings, fluid–structure interaction |
+| Heat | 15 | steady and transient conduction, radiation, cooling by a flow, melting |
 | Electric conduction and Joule heating | 6 | current, self-heating, thermoelectric devices |
-| Acoustics | 7 | sound pressure, resonances, sound and structure |
-| Piezoelectricity, chemistry, own equations | 5 | sensors, diffusion with reactions, weak forms |
+| Acoustics | 9 | sound pressure, resonances, sound and structure |
+| Piezoelectricity, chemistry, own equations | 7 | sensors, diffusion with reactions, weak forms |
 
-Of these, 87 can be run from JSON documents, and the other 46 from Python only. Studio, a local page in your browser, runs 50 of the 106 document types.
+Of these, 109 can be run from JSON documents, and the other 40 from Python only. Studio, a local page in your browser, runs 68 of the 125 document types.
 
 ## How to start
 
@@ -39,22 +39,23 @@ python -m simcase run examples/simcase/thermal_slab.json -o first_run
 ```
 
 [The first 15 minutes](getting-started/first-15-minutes.md) explains this step by step, also for Windows, and opens the same model in Studio.
-Then pick one of the 19 [guided examples](getting-started/index.md).
+Then pick one of the 34 [guided examples](getting-started/index.md).
 
 ## How the answers were checked
 
 - **Against exact solutions and finer meshes.** Every entry of the capability table links the page with its checks.
-- **Against published problems.** The [verification collection](packages/galerkin/verification_collection.md) lists 52, from NAFEMS, TEAM and others. You can run 44 of them with one script each.
-- **Against other programs.** 146 test files hold cross-checks, most against [an independent tool](reference-comparisons.md) on the same mesh. That checks the code, not the accuracy of a mesh.
+- **Against published problems.** The [verification collection](packages/galerkin/verification_collection.md) lists 64, from NAFEMS, TEAM and others. You can run 56 of them with one script each.
+- **Against other programs.** 153 test files hold cross-checks, most against [an independent tool](reference-comparisons.md) on the same mesh. That checks the code, not the accuracy of a mesh.
 - **Missed limits stay visible.** Validation pages write their limits down before the results. A missed one stays on the page with its number.
 
 Comparison with **measurements** is rare. There are [6 cases](validation/index.md#comparisons-with-measurements), and they are not a systematic validation against experiments. In one, the [warpage of a silicon strip with copper](packages/galerkin/public_benchmarks.md#measured-case-warpage-of-a-silicon-strip-with-a-20-µm-copper-film) comes out 3.1 % below the measured value.
 
 ## Known limits
 
-- **[818 recorded items](validation/registered-not-met.md)** did not meet their limit, or could not be decided. Look up your topic there first.
+- **[1136 recorded items](validation/registered-not-met.md)** did not meet their limit, or could not be decided. Look up your topic there first.
 - **Size.** Everything runs on one computer. 3D stress documents stop at [1,500,000 unknowns](packages/simcase/mechanics_thermoelastic3d.md#limitations).
 - **3D shapes.** Anything but a stack of flat layers needs a separate mesher: Gmsh, or our own [`meshloom`](packages/meshloom/overview.md), which you build from source with Rust and which is not yet accepted.
+- **CAD files.** Studio opens STEP files only with its CAD worker, a separate program that is not on PyPI. You build it, and `meshloom`, [from source](packages/simcase/workspace.md#dimensioned-cad-documents).
 - **Coupling.** Only certain pairs of physics are solved together. In heat–stress models, heat acts on stress but not the other way round.
 - **Materials.** The library is small. You enter most properties yourself.
 - **Your own check still counts.** Run a second, finer mesh before you use a result.
