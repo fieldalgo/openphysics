@@ -3725,7 +3725,8 @@ fitted the limit were iterated for minutes.
   factorization it is read (as the watchdog reads it), since an iteration that failed leaves its preconditioner and a heat solve its fields; where it then
   does not fit, nothing is factored and the refusal is `unsolved` with the count (section 15.6).
 - 46 measured factorizations, from 0.5 to 11.2 GB, were 0.85 to 0.945 of it (`tests/simcase/data/cad_factor_fronts_p2.json`): boxes, plates, sheets, beams, two
-  materials and nine public parts. The watchdog stops at 0.95 of the limit. They were made on Linux.
+  materials and nine public parts. The watchdog stops at 0.95 of the limit. They were made on Linux with glibc,
+  to whose allocator the 8.9 bytes per number (8 and what it keeps) are fitted: on macOS and Windows the margin was not measured.
 
 The compact model still comes first, and where it fits nothing is counted: up to about 113,000 unknowns at 8,192 MB.
 
