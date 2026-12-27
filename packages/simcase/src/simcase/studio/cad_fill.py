@@ -1,12 +1,17 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""Whether an order 2 elastic system may be factored within the run's memory limit (cad_document_v16.md section
-15.4): the smaller of two upper bounds of the factorization's peak memory.
+"""Whether an order 2 elastic system may be factored within the run's memory limit (cad_document_v16.md sections
+15.4 and 32): the smaller of two upper bounds of the factorization's peak memory.
 
 - ``cad_limits.factor_mb_p2(n)``, 145 + 6.269e-7 n² MB, fitted on compact bodies. It is above every measured
   factorization but far above thin and slender ones (29 GB for a plate that factors in 1.7 GB).
-- The referee: 145 + ``ENTRY_MB`` times ``simcase.factor_entries_estimate_p2`` (the one-unknown-per-node matrix
-  of the same pattern, factored with galerkin's ordering, times 9). ``ENTRY_MB`` puts every measured
+- The referee, for a structure that galerkin factors by dense fronts (all but thin and small meshes): ``fronts_mb``, from the
+  numbers that its Cholesky factorization will hold at once and the elastic matrix's entries, both counted on the nodes
+  (``simcase.dense_factor_counts_p2``). 46 measured factorizations from 0.5 to 11.2 GB were 0.85 to 0.945 of it. Asked again
+  right before the factorization begins, with what the run then holds (``before_factorization``).
+- The referee otherwise, and for the order 2 steady heat (``heat_check_p2``): 145 + ``ENTRY_MB`` times
+  ``simcase.factor_entries_estimate_p2`` (the one-unknown-per-node matrix of the same pattern, factored with
+  galerkin's ordering, times 9). ``ENTRY_MB`` puts every measured
   factorization at or below 0.95 of it: 40 meshes from 10,668 to 263,016 unknowns, plates, beams, cylinders,
   packages, a NIST plate and deliberately awkward shapes (a bent plate, a U channel, a ring, a finned heat sink,
   a rod at 45 degrees, plates joined by bumps, a cube with a long arm; the cube, at 0.949, sets it).
@@ -26,6 +31,11 @@ import sys
 
 #: MB per estimated factor entry (24.7 bytes): every measured order 2 factorization at most 0.95 of the referee
 ENTRY_MB = 2.35e-5
+#: a dense-front factorization's peak, over what the run holds when it asks: a margin in MB, bytes per entry of the elastic
+#: matrix (its values in the new order and the fronts' places) and bytes per number held at once (8 and the allocator's)
+FRONTS_MARGIN_MB, FRONTS_ENTRY_BYTES, FRONTS_NUMBER_BYTES = 60, 42, 8.9
+#: bytes per entry of the elastic matrix that the run holds when it asks, over ``cad_limits.ADVICE_BASE_MB``
+HELD_ENTRY_BYTES = 40
 #: the referee child's memory limit, as a share of the run's
 REFEREE_SHARE = 0.3
 #: s the referee may take (it took 0.03 to 16 s on the measured meshes, at most a tenth of the factorization)
@@ -36,6 +46,17 @@ def referee_mb(entries):
     """The referee's bound of the factorization's peak memory in MB for ``entries`` estimated factor entries."""
     from . import cad_limits
     return cad_limits.ADVICE_BASE_MB + ENTRY_MB * float(entries)
+
+
+def fronts_mb(counts, held_mb=None):
+    """The bound of a dense-front factorization's peak memory in MB (cad_document_v16.md section 32) for the ``counts``
+    ``{numbers, matrix_entries}`` of ``simcase.dense_factor_counts_p2``. ``held_mb``: what the run holds as the
+    factorization is about to begin; None: what it will hold then, from the matrix's entries."""
+    from . import cad_limits
+    entries = float(counts["matrix_entries"])
+    if held_mb is None:
+        held_mb = cad_limits.ADVICE_BASE_MB + HELD_ENTRY_BYTES * entries / 2**20
+    return held_mb + FRONTS_MARGIN_MB + (FRONTS_ENTRY_BYTES * entries + FRONTS_NUMBER_BYTES * counts["numbers"]) / 2**20
 
 
 def held_nodes(prescribed):
@@ -49,21 +70,43 @@ def held_nodes(prescribed):
 def check(lifted, prescribed):
     """``{fits, factor_mb, method[, reason]}`` for the order 2 system of ``lifted`` (cad_structure_p2.Lifted) under
     ``prescribed``. ``method``: ``"n2"`` (the compact bound fits; no referee), ``"referee"`` (``factor_mb`` the
-    smaller bound), ``"referee_capped"`` (the referee reached its own limit: over the run's limit, ``factor_mb``
-    the compact bound) or ``"referee_failed"`` (``reason`` what went wrong; ``factor_mb`` the compact bound)."""
+    smaller bound; with dense fronts also their ``counts``), ``"referee_capped"`` (the referee reached its own limit:
+    over the run's limit, ``factor_mb`` the compact bound) or ``"referee_failed"`` (``reason`` what went wrong; ``factor_mb`` the compact bound)."""
     from . import cad_limits
     unknowns, limit = lifted.unknowns, cad_limits.limit_mb()
     from .cad_structure_p2 import factor_fits
     compact = cad_limits.factor_mb_p2(unknowns)
     if factor_fits(unknowns):
         return dict(fits=True, factor_mb=compact, method="n2")
-    answer = run_referee(len(lifted.nodes), lifted.tets, held_nodes(prescribed), int(REFEREE_SHARE * limit))
+    answer = run_referee(len(lifted.nodes), lifted.tets, held_nodes(prescribed), int(REFEREE_SHARE * limit),
+                         nodes=lifted.nodes)
+    if "numbers" in answer:
+        need = min(compact, fronts_mb(answer))
+        return dict(fits=need <= limit, factor_mb=need, method="referee", counts=answer)
     if "entries" in answer:
         need = min(compact, referee_mb(answer["entries"]))
         return dict(fits=need <= limit, factor_mb=need, method="referee")
     if "capped" in answer:
         return dict(fits=False, factor_mb=compact, method="referee_capped")
     return dict(fits=False, factor_mb=compact, method="referee_failed", reason=answer.get("error", "unknown"))
+
+
+def before_factorization(lifted):
+    """galerkin's ``before_factorization`` for the order 2 system of ``lifted`` after ``check`` (section 32): whether the
+    counted factorization fits beside what the run holds now (``cad_memory.resident_mb``: an iteration that failed leaves
+    its AMG hierarchy, a heat solve its fields). Where it does not, ``lifted.factor_check`` says so for the refusal and
+    nothing is factored. Without counts (the compact bound or the entries decided) or a reading, the first answer
+    stands."""
+    def ask(unknowns):
+        from . import cad_limits, cad_memory
+        counts, held = lifted.factor_check.get("counts"), cad_memory.resident_mb()
+        if counts is None or held is None:
+            return True
+        need = fronts_mb(counts, float(held))
+        if need > cad_limits.limit_mb():
+            lifted.factor_check = dict(lifted.factor_check, fits=False, factor_mb=need)
+        return lifted.factor_check["fits"]
+    return ask
 
 
 def heat_check_p2(num_nodes, tets, fixed_nodes):
@@ -172,14 +215,16 @@ def order1_pause(nodes, tets, prescribed, limit_mb=None, resident_mb=None):
     return PAUSE_AT, decide
 
 
-def run_referee(num_nodes, tets, held, limit_mb, timeout=None, work=False):
-    """``{"entries"}`` (with ``work`` also ``"multiplications"`` and ``"matrix_entries"``, ``order1_pause``),
+def run_referee(num_nodes, tets, held, limit_mb, timeout=None, work=False, nodes=None):
+    """``{"entries"}`` (with ``work`` also ``"multiplications"`` and ``"matrix_entries"``, ``order1_pause``; with
+    ``nodes``, the positions, ``{"numbers", "matrix_entries"}`` instead where galerkin factors by dense fronts),
     ``{"capped": mechanism}`` or ``{"error": text}`` from a referee child limited to ``limit_mb``."""
     import numpy as np
     from . import cad_memory
     buffer = io.BytesIO()
     np.savez(buffer, num_nodes=np.int64(num_nodes), tets=np.asarray(tets, dtype=np.int32),
-             held=np.asarray(held, dtype=np.int64), work=np.bool_(work))
+             held=np.asarray(held, dtype=np.int64), work=np.bool_(work),
+             **({} if nodes is None else dict(nodes=np.asarray(nodes, dtype=float))))
     try:
         proc = cad_memory.popen([sys.executable, "-m", __spec__.name], limit_mb, stdin=subprocess.PIPE,
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE,
@@ -199,7 +244,7 @@ def run_referee(num_nodes, tets, held, limit_mb, timeout=None, work=False):
             answer = json.loads(lines[-1])
         except ValueError:
             answer = None
-        if isinstance(answer, dict) and ("entries" in answer or "capped" in answer or "error" in answer):
+        if isinstance(answer, dict) and ("entries" in answer or "numbers" in answer or "capped" in answer or "error" in answer):
             return answer
     if cad_memory.child_failure(proc.returncode, stderr, limit_mb) is not None:
         return dict(capped="blas_allocation")
@@ -217,13 +262,15 @@ def _child():
     cad_memory.enter_child(lambda mechanism=None: _say(dict(capped=mechanism or "watchdog")))
     import numpy as np
     data = np.load(io.BytesIO(sys.stdin.buffer.read()))
-    from simcase import factor_counts_estimate, factor_entries_estimate_p2
+    from simcase import dense_factor_counts_p2, factor_counts_estimate, factor_entries_estimate_p2
     try:
         args = (int(data["num_nodes"]), data["tets"], data["held"])
         if "work" in data.files and bool(data["work"]):
             counts = factor_counts_estimate(*args)
         else:
-            counts = dict(entries=factor_entries_estimate_p2(*args))
+            counts = dense_factor_counts_p2(data["nodes"], *args[1:]) if "nodes" in data.files else None
+            if counts is None:
+                counts = dict(entries=factor_entries_estimate_p2(*args))
     except MemoryError:
         mechanism = cad_memory.BACKSTOPS.get(cad_memory.backend())
         _say(dict(capped=mechanism) if mechanism else dict(error="MemoryError"))

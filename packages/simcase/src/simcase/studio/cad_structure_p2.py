@@ -235,7 +235,8 @@ def solve(lifted, el, temperature=None):
         theta = thermal_strain(lifted, temperature, float(el.tref), alpha)
     # the rigid-motion check is order 1's, on the vertices. Section 15.4: as at order 1, an iteration that is not
     # accepted falls back to a factorization, but only where the factorization's memory fits the run's limit
-    # (cad_fill.check: the compact bound, else the referee); otherwise the iteration alone solves
+    # (cad_fill.check: the compact bound, else the referee; asked again before it begins, section 32); otherwise the
+    # iteration alone solves
     from . import cad_fill, cad_limits
     if getattr(lifted, "factorization_forbidden", False):
         # the run's first solve was stopped at the memory limit (retry_after_memory_stop): the iteration alone
@@ -245,7 +246,7 @@ def solve(lifted, el, temperature=None):
     solution, version = solve_linear_elastic3d_p2(
         lifted.q, mesh.galerkin, el.prescribed, prescribed, youngs_modulus=E, poisson_ratio=dict(el.nu),
         traction=el.traction, direct_fallback=lifted.factor_check["fits"], preconditioner=preconditioner(),
-        time_limit_s=_time_limit_s(), **thermal, **el.body)
+        time_limit_s=_time_limit_s(), before_factorization=cad_fill.before_factorization(lifted), **thermal, **el.body)
     u = np.asarray(solution.displacement, dtype=float)
     work, force, twork = integrals(lifted, u, shear, lame, theta)
     thermal_force = math.fsum(force) if force is not None else 0.0
