@@ -534,6 +534,14 @@ For a version 6 document the inspector adds these sections under the face list. 
   touching body covers by an unknown part, say nothing. The amounts come with a finished run.
   A run opened from a session file asks the server once (`POST /api/model3d/cad/amounts`). Study runs show the same
   lines.
+  A pressure on round faces is also counted by its net force: the force the mesh pushes with against the force meant
+  on the exact faces. Where they differ, a line follows the pressure's own line (or stands alone for a pressure on
+  round faces only), for example *bc7 (pressure): on its round faces the mesh pushes with a net 412 N where 400 N was
+  meant, turned by 1.2°; the two forces differ by 15.2 N (3.8 % of the force meant). A smaller curve tolerance for the
+  mesh, or curved elements, make it smaller.* The difference includes a change of direction, so it can be large while
+  the two forces are the same size. It is given as a share of the force meant, or, where the force meant is small (as
+  on a closed round face, whose pushes cancel), of the pressure times the area. A run already solved with curved
+  elements is offered only the smaller curve tolerance. Where the force meant is not known, nothing is said.
 
 In **Volume mesh**, a version 6 document also takes an optional **Curve tolerance** in mm (positive, at most the target size), which bounds how far curved faces may deviate from their exact surface. **Run steady heat** sends only the target size and the tolerance. The materials, heat sources, conditions and interface states come from the document.
 

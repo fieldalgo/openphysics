@@ -27,18 +27,55 @@ function difference(asked,applied){
 const KIND={heat_flux:['heat flux','열유속'],convection:['convection','대류'],pressure:['pressure','압력']};
 const UNIT={heat_w:'W',area_mm2:'mm²',force_n:'N'};
 
+const v3=v=>Array.isArray(v)&&v.length===3&&v.every(Number.isFinite);
+/** The angle in degrees between two force vectors; null when either is zero. */
+function angle(a,b){
+ const na=Math.hypot(...a),nb=Math.hypot(...b);
+ if(!(na>0)||!(nb>0))return null;
+ return Math.acos(Math.min(1,Math.max(-1,(a[0]*b[0]+a[1]*b[1]+a[2]*b[2])/(na*nb))))*180/Math.PI;
+}
+// a per cent as written: one decimal from 0.1 %, one significant digit below (0.05 %), so a small share still reads
+const pct=x=>x>=0.1||x===0?x.toFixed(1):String(Number(x.toPrecision(1)));
 /**
- * The lines to show, [{kind: 'condition'|'body', id, quantity, asked, applied, en, ko}], for the entries whose amounts
+ * The line of a pressure's net force on its round faces (`amounts.net_force`, version 16 section 16): the force the
+ * mesh's flat triangles push with against the force meant on the exact faces, how far it turned, and the two forces'
+ * difference (direction included) as a share of the force meant (`off_of` "asked") or of the pressure times the exact
+ * area (`off_of` "gross"). Null where it does not differ, or the force meant is not known (`reason`). `curved`: the run
+ * already has curved element edges, so only the smaller curve tolerance is offered.
+ */
+function netForceLine(id,e,kind,curved){
+ if(e?.differs!==true||!['asked','applied','off','gross'].every(k=>Number.isFinite(e[k]))||!['asked','gross'].includes(e.off_of))return null;
+ const [en,ko]=KIND[kind]??KIND.pressure;
+ const deg=v3(e.asked_vector)&&v3(e.applied_vector)&&e.asked>0?angle(e.asked_vector,e.applied_vector):null,turned=deg!==null&&deg>=0.05;
+ const share=e.off/(e.off_of==='asked'?e.asked:e.gross)*100;
+ const a=`${g(e.asked)} N`,p=`${g(e.applied)} N`,o=`${g(e.off)} N`,ak=`${gk(e.asked)} N`,pk=`${gk(e.applied)} N`,ok=`${gk(e.off)} N`;
+ const of=e.off_of==='asked'?{en:`${pct(share)} % of the force meant`,ko:`뜻한 힘의 ${pct(share)} %`}
+  :{en:`${pct(share)} % of the pressure times the area`,ko:`압력×넓이의 ${pct(share)} %`};
+ const remedy=curved?{en:' A smaller curve tolerance for the mesh makes it smaller.',ko:' 메시의 곡선 허용 오차를 줄이면 줄어듭니다.'}
+  :{en:' A smaller curve tolerance for the mesh, or curved elements, make it smaller.',ko:' 메시의 곡선 허용 오차를 줄이거나 곡선 요소를 쓰면 줄어듭니다.'};
+ return {kind:'net_force',id,quantity:'force_n',asked:e.asked,applied:e.applied,off:e.off,off_of:e.off_of,angle:deg,
+  en:`${id} (${en}): on its round faces the mesh pushes with a net ${p} where ${a} was meant${turned?`, turned by ${deg.toFixed(1)}°`:''}; the two forces differ by ${o} (${of.en}).${remedy.en}`,
+  ko:`${id}(${ko}): 둥근 면에서 메시가 미는 합력은 ${pk}, 뜻한 합력은 ${ak}${turned?`이고 방향이 ${deg.toFixed(1)}° 틀어졌습니다`:'입니다'}. 두 힘의 차이는 ${ok}(${of.ko})입니다.${remedy.ko}`,
+  ...(Array.isArray(e.faces)?{faces:[...e.faces]}:{})};
+}
+
+/**
+ * The lines to show, [{kind: 'condition'|'net_force'|'body', id, quantity, asked, applied, en, ko}], for the entries whose amounts
  * differ by more than 1 % (`differs` true), each ending with the signed difference in per cent and that a smaller curve
  * tolerance makes it smaller; an entry the contract could not ask (a face partly covered, `asked` null)
  * and one within 1 % give none. `doc`: the run's document, for each condition's kind.
  */
-export function amountLines(amounts,doc){
+export function amountLines(amounts,doc,{curved=false}={}){
  if(!amounts||typeof amounts!=='object')return [];
  const kinds=new Map((doc?.conditions??[]).map(c=>[c.id,c.kind]));
- const out=[];
- for(const [id,e] of Object.entries(amounts.conditions??{})){
-  if(e?.differs!==true||!Number.isFinite(e.asked)||!Number.isFinite(e.applied))continue;
+ const out=[],net=amounts.net_force&&typeof amounts.net_force==='object'?amounts.net_force:{},done=new Set();
+ // a pressure's net force on its round faces follows the condition's own line (a pressure on plane and round faces);
+ // a pressure on round faces only has no condition entry, and its net force line comes after the conditions
+ const netLine=id=>{done.add(id);const l=netForceLine(id,net[id],kinds.get(id),curved);if(l)out.push(l);};
+ for(const [id,e] of Object.entries(amounts.conditions??{})){conditionLine(id,e);if(Object.hasOwn(net,id))netLine(id);}
+ for(const id of Object.keys(net))if(!done.has(id))netLine(id);
+ function conditionLine(id,e){
+  if(e?.differs!==true||!Number.isFinite(e.asked)||!Number.isFinite(e.applied))return;
   const [en,ko]=KIND[kinds.get(id)]??[kinds.get(id)??'condition','조건'],u=UNIT[e.quantity]??'';
   const a=`${g(e.asked)} ${u}`,p=`${g(e.applied)} ${u}`,ak=`${gk(e.asked)} ${u}`,pk=`${gk(e.applied)} ${u}`;
   const why={en:'round faces are meshed as polygons',ko:'둥근 면이 다각형으로 메시됨'};
@@ -77,15 +114,16 @@ export function amountLines(amounts,doc){
 const el=(tag,props={},...kids)=>{const n=document.createElement(tag);for(const [k,v] of Object.entries(props)){if(k==='dataset')Object.assign(n.dataset,v);else n[k]=v;}n.append(...kids);return n;};
 
 /**
- * Mount the lines of a record in `host` (a list .cad-amounts with li[data-condition] or li[data-body]); nothing when
+ * Mount the lines of a record in `host` (a list .cad-amounts with li[data-condition], li[data-net-force] or li[data-body]); nothing when
  * no amount differs. A record whose amounts are not known yet is asked with ask(record) (POST /cad/amounts, its answer
  * {ok, amounts}) once; the list fills in when it answers. A refusal or an answer without amounts shows nothing.
  */
 export function mountAmounts(host,record,{word,ask=null}){
  const list=el('ul',{className:'cad-amounts'});list.hidden=true;
  const fill=a=>{
-  const lines=amountLines(a,record?.document);
-  list.replaceChildren(...lines.map(l=>{const li=el('li',{dataset:l.kind==='body'?{body:l.id}:{condition:l.id}});li.textContent=word(l.en,l.ko);return li;}));
+  // a run solved with curved element edges (its field keeps `edge_nodes_m`) is offered only the smaller curve tolerance
+  const lines=amountLines(a,record?.document,{curved:!!record?.field?.edge_nodes_m});
+  list.replaceChildren(...lines.map(l=>{const li=el('li',{dataset:l.kind==='body'?{body:l.id}:l.kind==='net_force'?{netForce:l.id}:{condition:l.id}});li.textContent=word(l.en,l.ko);return li;}));
   list.hidden=!lines.length;
  };
  const known=amountsOf(record);
