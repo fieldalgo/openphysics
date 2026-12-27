@@ -129,7 +129,7 @@ def check(root=ROOT, tag=None):
                           "run python tools/changelog.py --assemble in the version-change PR")
         for page in sorted([*root.glob("*.md"), *(root / "packages").glob("**/*.md"), *(root / "docs").glob("**/*.md")]):
             # a changelog records history, which may quote the wording
-            if page.name.lower() != "changelog.md" and NOT_PUBLISHED.search(page.read_text(encoding="utf-8")):
+            if not page.name.lower().startswith("changelog") and NOT_PUBLISHED.search(page.read_text(encoding="utf-8")):
                 errors.append(f"{page.relative_to(root).as_posix()} still says the release is not on PyPI; "
                               "update it before tagging")
     elif "Unreleased" not in sections and version not in sections:

@@ -119,6 +119,7 @@ def test_release_refuses_pages_that_say_the_release_is_not_on_pypi(tmp_path):
     write(tmp_path, "packages/suite/README.md", "**0.1.0 is not on PyPI yet.** Install from source.\n")
     write(tmp_path, "docs/locales/ko/pages/packages/suite/overview.md", "0.1.0은 아직 PyPI에 없습니다.\n")
     write(tmp_path, "docs/locales/ko/pages/changelog.md", "- 문서: 0.1.0이 아직 PyPI에 없다는 것을 밝힙니다.\n")
+    write(tmp_path, "CHANGELOG-before-first-release.md", "- Docs: 0.1.0 is not on PyPI yet.\n")
     # before a release the wording is expected
     assert release.check(tmp_path)[1] == []
     _, errors = release.check(tmp_path, "v0.1.0")
