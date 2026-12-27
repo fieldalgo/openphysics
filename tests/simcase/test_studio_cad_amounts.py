@@ -81,7 +81,10 @@ def test_a_pressure_on_the_flat_end_only_and_never_a_total_force(client):       
     held, study = ("fixed", "low", {}), dict(kind="structural")
     r = solved(client, [held, ("pressure", "top", dict(pa=2e6)), ("pressure", "side", dict(pa=1e6))], study)
     amounts = r["amounts"]
-    assert set(amounts) == {"conditions"} and set(amounts["conditions"]) == {"bc2"}
+    assert set(amounts) == {"conditions", "net_force"} and set(amounts["conditions"]) == {"bc2"}
+    # the round side pushes with nothing, its two rims cut alike, and has its own entry (section 16, net_force)
+    side = amounts["net_force"]["bc3"]
+    assert side["asked"] < 1e-9 * side["gross"] and side["applied"] < 1e-9 * side["gross"] and side["differs"] is False
     end = amounts["conditions"]["bc2"]
     assert end["quantity"] == "force_n" and end["asked"] == pytest.approx(2 * END, rel=1e-9) and "faces" not in end
     assert end["applied"] == pytest.approx(-r["record"]["values"]["loads_n"]["bc2"][2], rel=1e-9) and end["differs"] is True
@@ -89,7 +92,7 @@ def test_a_pressure_on_the_flat_end_only_and_never_a_total_force(client):       
     both = r["amounts"]["conditions"]["bc2"]
     assert both["faces"] == r["record"]["document"]["conditions"][1]["faces"][:1] and both["asked"] == pytest.approx(END, rel=1e-9)
     r = solved(client, [held, ("force", "top", dict(fx=0.0, fy=0.0, fz=-5.0)), ("pressure", "side", dict(pa=1e6))], study)
-    assert "amounts" not in r
+    assert set(r["amounts"]) == {"net_force"} and set(r["amounts"]["net_force"]) == {"bc3"}       # never the total force
 
 
 def test_straight_edges_give_all_that_is_asked_and_the_numbers_of_the_run_stay(client, monkeypatch):      # noqa: F811
