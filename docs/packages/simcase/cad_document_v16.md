@@ -3599,8 +3599,9 @@ It never names the part as the fault, and the model is unchanged. The time limit
 **What it does not cover.**
 
 - The mesher, and the solves, which have a limit of their own (section 31).
-- The server's own memory. It reads a reply whole: the reply of 24 instances of NIST CTC-02 is 376 MiB, and reading it took
-  about 3 GB.
+- The server's own memory. It holds a reply's bytes whole: the reply of 24 instances of NIST CTC-02 is 376 MiB, and reading it
+  and writing the page's reply took at most 1,142 MiB on Linux, 3,076 MiB before the server read the display meshes as arrays
+  (`cad_reply`, the same reply to the bit).
 - Two workers at once: each has the whole limit, so together they can use all of the computer's memory.
 - What the worker takes between two readings: it was ended 5 to 23 MiB past the limit in the runs measured (Linux).
 

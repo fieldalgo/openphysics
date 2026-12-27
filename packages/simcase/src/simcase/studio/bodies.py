@@ -57,8 +57,9 @@ def diagnostics(found) -> list[dict]:
 def exact_json(payload, status_code: int = 200) -> Response:
     """A JSON reply written with ``reader.dumps``: a document's numbers keep their digits, and a
     tree without ``Decimal`` gives the bytes FastAPI's own JSON reply gives."""
-    text = reader.dumps(payload, separators=(",", ":"), ensure_ascii=False, allow_nan=False)
-    return Response(text.encode("utf-8"), status_code=status_code, media_type="application/json",
+    # the bytes of ``reader.dumps(...).encode("utf-8")``, written without the whole text beside them
+    body = bytes(reader.dumps_utf8(payload, separators=(",", ":"), ensure_ascii=False, allow_nan=False))
+    return Response(body, status_code=status_code, media_type="application/json",
                     headers={"Cache-Control": "no-store"})
 
 

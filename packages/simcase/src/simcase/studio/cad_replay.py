@@ -19,7 +19,7 @@ import numpy as np
 
 from simcase import reader
 
-from . import cad_worker_memory
+from . import cad_reply, cad_worker_memory
 
 REVISION = "021f71592a29056834e713a49926b41980b15825"
 PROTOCOL = 10  # cad_stage7c.md section 1.1 (8 from cad_document_v9.md section 8)
@@ -393,46 +393,61 @@ def faces_of(result):
     return [dict(face, body=body["id"]) for body in result["bodies"] for face in body["face_table"]]
 
 
+def _edge_points(edges):
+    """The (n, 3) points of the drawn edges' segments: ``edges`` holds the points (lists) of ``json.loads``, or the
+    (2k, 3) arrays of ``cad_reply`` meshes, one per edge (a reply's bodies are all read one way)."""
+    if edges and isinstance(edges[0], np.ndarray):
+        return np.concatenate(edges)
+    return np.asarray(edges).reshape(-1, 3)
+
+
 def _display(result):
     bodies = result["bodies"]
     lo = np.min([np.asarray(b["measure"]["bbox"]["min"]) for b in bodies], axis=0) / 1000
     hi = np.max([np.asarray(b["measure"]["bbox"]["max"]) for b in bodies], axis=0) / 1000
     origin = (lo + hi) / 2
     faces, positions, indices, triangle_faces, edges, edge_pairs, edge_first = [], [], [], [], [], [], []
-    first = offset = base = 0
+    first = offset = base = segments = 0
     for body in bodies:
         mesh = body.pop("mesh")
         table = body["face_table"]
         if len(table) != body["measure"]["faces"] or any(f["index"] != i for i, f in enumerate(table)):
             raise ValueError("Incomplete CAD boundary table")
+        read = isinstance(mesh, cad_reply.Mesh)       # arrays already (cad_reply.loads), or the lists of json.loads
         # integer arrays even when empty: a body whose kernel tessellation has no triangle (a horn torus) gives
         # empty lists, which numpy would read as floats
-        owners = np.asarray(mesh["owners"], dtype=np.int64)
+        owners = mesh["owners"] if read else np.asarray(mesh["owners"], dtype=np.int64)
         if len(owners) != len(mesh["triangles"]) or np.any(owners < 0) or np.any(owners >= len(table)):
             raise ValueError("Invalid display triangle owner")
         order = np.argsort(owners, kind="stable")
-        xyz = np.asarray(mesh["vertices_mm"], dtype=float).reshape(-1, 3) / 1000 - origin
+        xyz = (mesh["vertices"] if read else np.asarray(mesh["vertices_mm"], dtype=float).reshape(-1, 3)) / 1000 - origin
         positions.append(xyz)
-        indices.append(np.asarray(mesh["triangles"], dtype=np.int64).reshape(-1, 3)[order] + offset)
+        triangles = mesh["triangles"] if read else np.asarray(mesh["triangles"], dtype=np.int64).reshape(-1, 3)
+        indices.append(triangles[order] + offset)
         triangle_faces.append(owners[order] + base)
         for i, count in enumerate(np.bincount(owners, minlength=len(table))):
             reference = table[i]["reference"]
             faces.append(dict(id=base + i, axis=None, first_triangle=first, triangle_count=int(count),
                               minus=[body["id"]], plus=[], names=[reference] if reference else []))
             first += int(count)
-        if len(mesh["edges_mm"]) != len(mesh["edge_faces"]):
+        lines = mesh["edges"] if read else mesh["edges_mm"]
+        if len(lines) != len(mesh["edge_faces"]):
             raise ValueError("Invalid display edge faces")
-        for line, adjacent in zip(mesh["edges_mm"], mesh["edge_faces"]):
+        for line, adjacent in zip(lines, mesh["edge_faces"]):
             if len(line) < 2:
                 continue                      # a point, not a drawn edge
             if not 1 <= len(adjacent) <= 2 or any(not 0 <= a < len(table) for a in adjacent):
                 raise ValueError("Invalid display edge faces")
             # cad_document_v7.md section 10: two display face IDs per edge (the second 2^32 - 1 for an
             # edge with one face, such as a seam), and the index of the edge's first segment
-            edge_first.append(len(edges) // 2)
+            edge_first.append(segments)
             edge_pairs.extend((base + adjacent[0], base + adjacent[1] if len(adjacent) == 2 else NO_FACE))
-            for p, q in zip(line, line[1:]):
-                edges.extend((p, q))
+            if read:
+                edges.append(np.repeat(line, 2, axis=0)[1:-1])    # p0 p1 p1 p2 ... as the lists below
+            else:
+                for p, q in zip(line, line[1:]):
+                    edges.extend((p, q))
+            segments += len(line) - 1
         offset += len(xyz)
         base += len(table)
     return dict(unit="mm", metres_per_unit=0.001, origin_m=origin.tolist(),
@@ -440,7 +455,7 @@ def _display(result):
                 faces=faces, positions=_packed(np.concatenate(positions), "<f4"),
                 indices=_packed(np.concatenate(indices), "<u4"),
                 triangle_faces=_packed(np.concatenate(triangle_faces), "<u4"),
-                edges=_packed(np.asarray(edges).reshape(-1, 3)/1000-origin, "<f4"),
+                edges=_packed(_edge_points(edges)/1000-origin, "<f4"),
                 edge_faces=_packed(edge_pairs, "<u4"), edge_first=_packed(edge_first, "<u4"))
 
 
@@ -780,9 +795,16 @@ def _replay_lines(doc, sizes, options):
         return each(refused("CAD_BUSY", "The CAD worker is busy. Try again."))
 
     def checked(line):
-        """One reply of the worker, checked as Studio reads it: the reply, or a refusal."""
+        """One reply of the worker, checked as Studio reads it: the reply, or a refusal. ``line`` is the reply's bytes,
+        or a list holding them, which is emptied so that the bytes are let go once read (``cad_reply``)."""
         try:
-            result = json.loads(line)
+            if isinstance(line, list):
+                raw = line.pop()
+                result = None if for_mesh else cad_reply.loads(raw)
+                result = json.loads(raw) if result is None else result
+                del raw
+            else:
+                result = json.loads(line)
             if not result["ok"]:
                 return result
             if result.get("protocol") != reply_protocol(doc) or result.get("kernel_commit") != REVISION:
@@ -828,7 +850,8 @@ def _replay_lines(doc, sizes, options):
         job = run_process(args, input=raw, timeout=limit,
                           env=worker_env(time_limit(doc), mark), memory_mb=memory_mb)
         if sizes is None:
-            return checked(job.stdout)
+            out, job = [job.stdout], None            # the reply's bytes go once read (cad_reply)
+            return checked(out)
         lines = job.stdout.splitlines()
         # one line stands for every size: a refusal of the options, or one before the sampling
         if len(lines) == 1:
