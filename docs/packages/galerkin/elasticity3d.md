@@ -330,7 +330,8 @@ is refused. Any other answer lets it begin. With the question, a body that reach
 refused (a nearly singular system) is iterated before the general factor is made, which takes several times the memory;
 without it that factor follows at once. A Cholesky factor that is accepted, and an iteration, give the same bits as
 without the question. A mesh too thin for the Cholesky factor is asked and then factored as before.
-It is asked once: the answer also covers the general factor that follows a refused Cholesky factor. A system that cannot be
+It is asked once: the answer also covers the general factor that follows a refused Cholesky factor,
+whose larger memory a count of the Cholesky factor does not include. A system that cannot be
 iterated (a spring interface, or parts joined by less than a face) is factored without the question.
 `solve_thermoelasticity_3d` takes the same question. Studio's second-order CAD structures count the factorization's
 memory with it ([CAD document version 16 section 32](../simcase/cad_document_v16.md)).
@@ -501,7 +502,7 @@ fronts on the separators of a nested dissection of the node positions (`galerkin
 thread). A cube of ten-node tetrahedra with 46,875 displacement components took 3.3 s and 0.60 GiB instead of 30 s and
 1.13 GiB. A matrix that is not positive definite to working precision, is within 1e-12 of singular, or fails a check solve is
 factored in the minimum-degree ordering, which then decides on the answer or the refusal; the memory of the refused factor is
-given back to the system first. The answers of 72 compared solves
+given back to the system first, with one full garbage collection of Python, for first-order elements too. The answers of 72 compared solves
 changed by at most 7.7e-11 (registered: 1e-10), and the largest error of a solve against one refined with 80-bit residuals fell
 from 4.6e-9 to 1.1e-9.
 

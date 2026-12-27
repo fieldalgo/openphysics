@@ -4,7 +4,8 @@
 
 Internal module, consistent units: not part of galerkin's public API. A C library keeps freed blocks for its next
 requests, and a program that drops gigabytes of medium-sized arrays before it asks for other ones holds both. No number
-of any solve depends on it.
+of any solve depends on it. The elastic solves call it once after a Cholesky factor that is refused, with first-order
+elements too; each call runs one full collection of Python's garbage (``gc.collect``).
 """
 import gc
 import sys
