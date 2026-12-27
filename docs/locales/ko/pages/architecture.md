@@ -135,7 +135,8 @@ JAX·PyTorch 값은 거부합니다. 이 조립 함수, Dirichlet 풀이, 물리
 커널은 모든 계수 형태에서 정확한 적분과 비교합니다([요소 정의](reference-comparisons.md#요소-정의)).
 
 아직 미분하지 않는 것도 있습니다. `material_cavity`, `mode_coordinates`는 공개 함수를 거쳐서만
-조립하고 JAX·PyTorch 값을 거부합니다(`pml`은 계수만 계산하고 조립하지 않습니다). coupling 층은 한 메시 위에서 한 방향으로만 필드를 넘깁니다. 고정점 드라이버는 세 번째 연성
+조립하고 JAX·PyTorch 값을 거부합니다(`pml`은 계수만 계산하고 조립하지 않습니다). coupling 층의 공개 API는 필드를 한 방향으로만 넘깁니다. 그 안에서 도는 반복들은 부르던 쪽에서 옮긴 내부
+모듈입니다([실행 선](#실행-선)). 일반 고정점 드라이버는 세 번째 연성
 쌍이 생길 때, 격자↔메시 투영은 둘째 엔진이 붙을 때 다룹니다([한계](packages/galerkin/coupling.md#한계)).
 
 ### 실행 선
@@ -144,8 +145,8 @@ JAX·PyTorch 값은 거부합니다. 이 조립 함수, Dirichlet 풀이, 물리
 넷입니다. [다중물리 문서](packages/simcase/multiphysics_document.md#풀이-순서와-반복)의
 반복(`galerkin.coupling.fixed_point`)과 Studio CAD 연구의 반복 셋, 곧 정상과 과도의 전도·열, 그리고
 열·구조입니다([CAD 문서 14판](packages/simcase/cad_document_v14.md), `galerkin.coupling.picard`). 모두 쓰인
-그대로 옮긴 것입니다. 멈춤 판정이 서로 다른 별개의 알고리즘이지 하나가 아니며, 풀이는 여전히 부르는 쪽이
-넘기고 실패 문구도 부르는 쪽이 만듭니다. 다중물리 문서와 CAD 연구가 한 문제를 같은 반복으로 풀지는 아직
+그대로 옮긴 것입니다. 하나가 아니라 별개의 알고리즘이며(전도·열 반복 둘은 멈춤 판정이 같고 나머지 둘은
+저마다 다릅니다), 풀이는 여전히 부르는 쪽이 넘기고 수렴하지 못했을 때의 오류도 부르는 쪽의 것입니다. 다중물리 문서와 CAD 연구가 한 문제를 같은 반복으로 풀지는 아직
 않습니다. [온도 의존 Joule 가열](packages/galerkin/temperature_joule_heating.md) 같은 galerkin의 쌍별
 workflow는 아직 자기 반복을 돕니다. 이것들을 공유 층으로 옮기고 있으며, 3D의 전기 전도·열·구조 한 줄부터
 시작합니다. 다중물리 문서와 CAD

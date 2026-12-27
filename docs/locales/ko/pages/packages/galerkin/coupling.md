@@ -130,8 +130,9 @@ chain.completed  # ("heat", "mechanics")
   내부 모듈이며 공개 API가 아닙니다. `coupling.fixed_point`(
   [다중물리 문서](../simcase/multiphysics_document.md#풀이-순서와-반복)의 완화 반복)와
   `coupling.picard`(Studio CAD 연구의 반복 셋: 정상과 과도의 전도·열, 열·구조,
-  [CAD 문서 14판](../simcase/cad_document_v14.md))입니다. 멈춤 판정이 서로 다른 별개의 알고리즘이고, 풀이는
-  부르는 쪽이 넘깁니다. 그 밖의 양방향 workflow는 이 층 위에서 자기 반복을 돌립니다.
+  [CAD 문서 14판](../simcase/cad_document_v14.md))입니다. 하나가 아니라 별개의 알고리즘이고(전도·열 반복
+  둘은 멈춤 판정이 같고 나머지 둘은 저마다 다릅니다), 풀이는 부르는 쪽이 넘깁니다. 그 밖의 양방향 workflow는
+  자기 반복을 돌립니다.
 
 기존 workflow([Joule heating](joule_heating.md),
 [온도 의존 Joule heating](temperature_joule_heating.md),

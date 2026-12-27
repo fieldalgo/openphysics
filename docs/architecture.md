@@ -188,8 +188,9 @@ against exact integrals for every coefficient form
 ([element definitions](reference-comparisons.md#element-definitions)).
 
 Not differentiable yet: `material_cavity` and `mode_coordinates` assemble through
-the public functions only and refuse JAX and PyTorch values (`pml` computes coefficients and assembles nothing). The coupling layer passes fields one way on a
-single mesh. A fixed-point driver waits for a third coupled pair, and
+the public functions only and refuse JAX and PyTorch values (`pml` computes coefficients and assembles nothing). The public API of the coupling layer passes fields one way; the loops that run inside it are
+internal modules moved from their callers ([the execution line](#the-execution-line)). A general
+fixed-point driver waits for a third coupled pair, and
 grid-to-mesh projection waits for a second engine
 ([limits](packages/galerkin/coupling.md#limits)).
 
@@ -201,8 +202,9 @@ today: the loop of the
 (`galerkin.coupling.fixed_point`) and the three loops of Studio's CAD studies, steady and transient
 conduction and heat, and heat and structure
 ([CAD document version 14](packages/simcase/cad_document_v14.md), `galerkin.coupling.picard`). Each
-was moved as it was written: they are separate algorithms with their own stopping tests, not one,
-and their callers still hand in every solve and word their own failures. The multiphysics document
+was moved as it was written: they are separate algorithms, not one (the two conduction-and-heat
+loops share a stopping test; the other two have their own), and their callers still hand in every
+solve and report non-convergence with their own errors. The multiphysics document
 and the CAD studies do not yet solve one problem through the same loop. galerkin's own pair
 workflows, such as
 [temperature-dependent Joule heating](packages/galerkin/temperature_joule_heating.md), still run
