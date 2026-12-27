@@ -297,6 +297,17 @@ largest speed at the end over the capillary speed `sqrt(sigma/(rho R))`:
 | 100, 600 | 0.020 | 0.016 | 0.097 |
 | 100, 600: error of the shape | 21.6 % | 2.8 % | 2.6 % |
 
+Continued to 600 steps the speed of the default stops growing at about 0.2 (La = 400) and 0.3 (La = 1,000) of the capillary speed. The run does not stop and the drop stays round (0.3 and
+0.8 % off about its own centre), but it drifts by 5 and 8 % of its radius. To the same time at La = 400:
+
+| | `"geometric"` | `"geometric"` with `area_correction` | `"interface_preserving"` |
+|---|---|---|---|
+| Speed, n = 20 | 0.020 | 0.021 | 0.162 |
+| Speed, n = 20, half the step | 0.032 | 0.033 | 0.161 |
+| Speed, n = 40 | 0.014 | 0.012 | 0.256 |
+| Change of area, n = 20 and 40 | −7.0 %, −4.5 % | 0, 0 | −0.2 %, +0.4 % |
+| `AreaChangeWarning` | yes, yes | no, no | no, no |
+
 Next: a redistancing that restores the distance beside the interface without moving it.
 
 ## Limits
@@ -306,7 +317,8 @@ Next: a redistancing that restores the distance beside the interface without mov
   (G2).
 - **Spurious currents of a drop near rest.** With the default redistancing the level set beside the interface is no longer a distance, and the
   spurious currents of a drop near rest grow from step to step, the more the larger the Laplace number: at La = 400 they reach 0.16 of
-  the capillary speed in 150 steps, against 0.02 with `"geometric"` ([table](#the-default-redistancing-of-a-flow)). For the velocity in such a flow
+  the capillary speed in 150 steps, against 0.02 with `"geometric"` ([table](#the-default-redistancing-of-a-flow)). **A finer mesh makes them larger, a shorter step does
+  not change them, and mostly no warning is given.** For the velocity in such a flow
   give `redistancing="geometric"` with `area_correction=True`, if nothing crosses the boundary and the drops are alike in size.
 - **Spurious currents at large Laplace numbers** (post hoc, measured after the stage-2 verdicts). The surface-tension
   force is not balanced exactly by the discrete pressure. The spurious velocity this causes grows like σ/μ in the
