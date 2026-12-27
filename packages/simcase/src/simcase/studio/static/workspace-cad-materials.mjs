@@ -206,10 +206,17 @@ const physicsOnly=doc=>({materials:doc.materials??[],
  * changed).
  */
 export function runStatus(record,doc,settings){
- const study=record.study??null,a=cadRecordView(record.document,study),b=cadRecordView(doc,study);
+ const study=record.study??null;
+ let a=cadRecordView(record.document,study),b=cadRecordView(doc,study);
  // version 16 section 28: a steady heat run (no study) is also of its element order, which its record's mesh gives
  const orderSame=record.study!=null||(record.mesh?.element_order===2?2:1)===(settings?.element_order===2?2:1);
- const settingsSame=orderSame&&same(normalSettings(record.settings),normalSettings(settings));
+ // version 15 section 5: a study's run is of the meshes its parts resolve to (the study's own fields, else the run's
+ // settings), so it is compared part by part with what the current document and the settings shown resolve to; the
+ // study's mesh fields are then compared through them and not again as the study. A run whose parts cannot all be
+ // told (a study gone, a part missing from `meshes`) is compared with the settings shown, as any other run.
+ const parts=study===null?null:partSettings(record,doc,settings);
+ if(parts){a=withoutStudyMeshes(a);b=withoutStudyMeshes(b);}
+ const settingsSame=orderSame&&(parts?same(parts.ran,parts.now):same(normalSettings(record.settings),normalSettings(settings)));
  if(same(a,b)&&settingsSame)return {current:true,differs:[]};
  const differs=[];
  if(!same(pick(a,['unit','workplanes','commands']),pick(b,['unit','workplanes','commands'])))differs.push('geometry');
@@ -218,6 +225,60 @@ export function runStatus(record,doc,settings){
  if(study!==null&&!same(a.studies??[],b.studies??[]))differs.push('study');
  if(!differs.length)differs.push('physics');      // a difference outside the three (e.g. next_id): never shown as current
  return {current:false,differs};
+}
+const STUDY_MESH_KEYS=['mesh','electric_mesh','heat_mesh'];
+const withoutStudyMeshes=view=>Array.isArray(view.studies)
+ ?{...view,studies:view.studies.map(x=>Object.fromEntries(Object.entries(x).filter(([k])=>!STUDY_MESH_KEYS.includes(k))))}:view;
+/**
+ * The document field each of a study's parts resolves from (version 15 section 5), [[part, study index, key]] in the
+ * order electric, heat, structure, as the server's parts_of: a `thermo_structural` study's heat part is its `heat`
+ * study's parts, or without `heat` its own `heat_mesh`. Null when the study, or the heat study it names, is not there,
+ * or its kind has no parts (a sweep).
+ */
+export function studyParts(doc,id){
+ const studies=doc?.studies??[],i=studies.findIndex(x=>x?.id===id),s=studies[i];
+ if(!s)return null;
+ switch(s.kind){
+  case 'electric':return [['electric',i,'mesh']];
+  case 'transient_heat':case 'steady_heat':return [['heat',i,'mesh']];
+  case 'joule':return [['electric',i,'electric_mesh'],['heat',i,'mesh']];
+  case 'structural':return [['structure',i,'mesh']];
+  case 'thermo_structural':{
+   const heat=s.heat!=null?(s.heat===id?null:studyParts(doc,s.heat)):[['heat',i,'heat_mesh']];
+   return heat?[...heat,['structure',i,'mesh']]:null;
+  }
+  default:return null;
+ }
+}
+// each part's resolved settings: the study's field where given, else the run's (version 15 section 5)
+function resolvedParts(doc,id,run){
+ const parts=studyParts(doc,id);
+ if(!parts)return null;
+ return parts.map(([part,i,key])=>{const given=doc.studies[i]?.[key]??{};
+  return [part,normalSettings({h_mm:given.h_mm??run?.h_mm,curve_tolerance_mm:given.curve_tolerance_mm??run?.curve_tolerance_mm})];});
+}
+/**
+ * A study run's parts with the settings it was meshed with (`ran`) and those the current document and the settings
+ * shown resolve to (`now`), each [[part, {h_mm, curve_tolerance_mm?}]]; null when either cannot be told. The record
+ * keeps the resolved settings: its top-level `settings` are its study's own part's, and with several meshes each
+ * `meshes` entry names its parts and settings (version 15 section 10). A sweep's record keeps the run's settings, which
+ * its swept study resolves from (version 12).
+ */
+export function partSettings(record,doc,settings){
+ const id=record.study,rd=record.document;
+ if(cadResultFamily(record.result)==='cad-sweep'){
+  const swept=x=>(x?.studies??[]).find(s=>s?.id===id)?.study;
+  const ran=resolvedParts(rd,swept(rd),record.settings),now=resolvedParts(doc,swept(doc),settings);
+  return ran&&now?{ran,now}:null;
+ }
+ const parts=studyParts(rd,id),now=resolvedParts(doc,id,settings);
+ if(!parts||!now)return null;
+ let ran;
+ if(Array.isArray(record.meshes)){
+  ran=parts.map(([part])=>{const m=record.meshes.find(e=>Array.isArray(e?.parts)&&e.parts.includes(part));return m?[part,normalSettings(m.settings)]:null;});
+  if(ran.includes(null))return null;
+ }else ran=parts.map(([part])=>[part,normalSettings(record.settings)]);
+ return {ran,now};
 }
 function normalSettings(s){
  const out={h_mm:s?.h_mm};
