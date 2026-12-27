@@ -4,7 +4,7 @@
 
 [Documentation home](README.md)
 
-**Version:** … · **Date:** …
+**Version:** 0.0.2 · **Date:** 2026-12-28
 
 OpenPhysics solves physics problems with the finite-element method, in Python. You describe a model in a JSON file or in Python
 and run it on your own computer. This is an alpha release: interfaces may still change.
