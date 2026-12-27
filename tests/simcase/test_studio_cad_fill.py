@@ -16,7 +16,7 @@ import numpy as np
 import pytest
 
 from galerkin.core.cholesky import CholeskyFactor
-from simcase import factor_entries_estimate_p2
+from simcase import dense_factor_counts_p2, factor_entries_estimate_p2
 from simcase.studio import cad_fill, cad_limits
 
 DATA = json.loads((Path(__file__).parent / "data" / "cad_factor_referee_p2.json").read_text())
@@ -113,9 +113,9 @@ def test_the_referee_child_answers_the_smaller_bound(monkeypatch):
     limit = int(cad_limits.factor_mb_p2(lifted.unknowns) * 0.9)
     monkeypatch.setenv(cad_limits.LIMIT_VARIABLE, str(limit))
     out = cad_fill.check(lifted, prescribed)
-    estimate = factor_entries_estimate_p2(len(q.nodes), np.asarray(q.tets), held)
+    counts = dense_factor_counts_p2(q.nodes, np.asarray(q.tets), held)
     assert out["method"] == "referee"
-    assert out["factor_mb"] == pytest.approx(min(cad_limits.factor_mb_p2(lifted.unknowns), cad_fill.referee_mb(estimate)))
+    assert out["factor_mb"] == pytest.approx(min(cad_limits.factor_mb_p2(lifted.unknowns), cad_fill.fronts_mb(counts)))
     assert out["fits"] is (out["factor_mb"] <= limit)
 
 
