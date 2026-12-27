@@ -975,8 +975,12 @@ def _run_loop(doc, group, loop, edges, outputs, results, records, timings, say, 
     field enters the next iteration relaxed. The residual is the largest change (``max_abs``) of
     the tolerance port between two iterations, in that port's unit; the loop has converged when it
     is at most the tolerance. At ``max_iterations`` it fails with its residual history
-    (``LoopNotConverged``) and gives no result."""
-    from galerkin.coupling import Field
+    (``LoopNotConverged``) and gives no result.
+
+    The sweeps, the residual, the relaxation and the stopping test are galerkin's
+    (``galerkin.coupling.fixed_point.relaxed_sweeps``, moved there unchanged); each member's solve, each
+    coupling's transfer and record, the events, the log lines and the failure are this runner's."""
+    from galerkin.coupling.fixed_point import relaxed_sweeps
     from .registry import kind_of_type
     inside = [e for e in edges if e.source in group and e.target in group]
     w = float(loop["relaxation"])
@@ -989,38 +993,37 @@ def _run_loop(doc, group, loop, edges, outputs, results, records, timings, say, 
     t0 = time.perf_counter()
     states = {n: kinds[n].coupling.prepare(doc, n) for n in group}
     relaxed = {e.name: None for e in inside}
-    history = []
     say(f"loop {', '.join(group)}: fixed_point, relaxation {w:g}, tolerance {spec['value']} on {port_name}")
-    for iteration in range(1, int(loop["max_iterations"]) + 1):
-        residual = None
+
+    def solve(n):
+        inputs = _inputs(n, kinds[n], states[n], edges, outputs, records, relaxed)
+        with collecting(doc.views[n], n):
+            results[n], produced = kinds[n].coupling.solve(states[n], inputs, False)
+        for p, f in produced.items():
+            outputs[(n, p)] = f
+
+    def carried(e):
+        def carry():
+            received, records[e.name] = _transfer(e, outputs[(e.source, e.output)], states[e.target])
+            return received
+        return carry
+
+    def report(iteration, residual):
+        emit({"event": "loop_iteration", "physics": list(group), "iteration": iteration, "residual": residual,
+              "unit": port_info["unit"]})
+        say(f"  iteration {iteration}: max_abs |G(x) - x| of {port_name} {residual!r} {port_info['unit']}")
+
+    # a coupling's change is the residual when it carries the tolerance port
+    links = [(e.name, e.source, f"{e.source}.{e.output}" == port_name, carried(e), lambda e=e: states[e.target].mesh)
+             for e in inside]
+    converged, iteration, history = relaxed_sweeps(group, solve, links, relaxed, relaxation=w, tolerance=tolerance,
+                                                   iterations=loop["max_iterations"], report=report)
+    if converged:
         for n in group:
-            inputs = _inputs(n, kinds[n], states[n], edges, outputs, records, relaxed)
-            with collecting(doc.views[n], n):
-                results[n], produced = kinds[n].coupling.solve(states[n], inputs, False)
-            for p, f in produced.items():
-                outputs[(n, p)] = f
-            for e in inside:
-                if e.source == n:
-                    received, records[e.name] = _transfer(e, outputs[(n, e.output)], states[e.target])
-                    old = relaxed[e.name]
-                    if old is not None and f"{e.source}.{e.output}" == port_name:
-                        # the fixed-point residual |G(x) - x| of this coupling's field, whatever w is
-                        change = np.abs(np.asarray(received.values) - np.asarray(old.values))
-                        residual = max(residual or 0.0, float(np.max(change)) if change.size else 0.0)
-                    relaxed[e.name] = received if old is None else Field(
-                        states[e.target].mesh, (1 - w) * np.asarray(old.values) + w * np.asarray(received.values),
-                        location=received.location, unit=received.unit, name=e.name)
-        if residual is not None:
-            history.append(residual)
-            emit({"event": "loop_iteration", "physics": list(group), "iteration": iteration, "residual": residual,
-                  "unit": port_info["unit"]})
-            say(f"  iteration {iteration}: max_abs |G(x) - x| of {port_name} {residual!r} {port_info['unit']}")
-            if residual <= tolerance:
-                for n in group:
-                    timings[n] = (time.perf_counter() - t0) / len(group)
-                return {"physics": list(group), "method": "fixed_point", "tolerance": copy.deepcopy(spec),
-                        "relaxation": w, "iterations": iteration, "converged": True,
-                        "residuals": [{"value": r, "unit": port_info["unit"]} for r in history]}
+            timings[n] = (time.perf_counter() - t0) / len(group)
+        return {"physics": list(group), "method": "fixed_point", "tolerance": copy.deepcopy(spec),
+                "relaxation": w, "iterations": iteration, "converged": True,
+                "residuals": [{"value": r, "unit": port_info["unit"]} for r in history]}
     shown = ", ".join(f"{r:.3e}" for r in history) or "none (one iteration gives no change to measure)"
     raise LoopNotConverged(f"study.loops: the loop of {', '.join(group)} did not converge in "
                            f"{loop['max_iterations']} iterations: max_abs |G(x) - x| of {port_name} per iteration "

@@ -10,12 +10,13 @@ expansion coefficient.
 ``solve_joule3d_coupled`` (steady) and ``solve_transient_joule3d_coupled`` (one Picard loop per interval)
 iterate the electric solve with sigma(T) and the heat solve heated by its Joule power, with galerkin's test:
 the largest undamped temperature update at most ``tolerance_k`` and the largest relative change of sigma
-over the conducting tetrahedra, ``|s1 - s0| / max(s1, s0)``, at most ``CONDUCTIVITY_TOLERANCE``. The loop is
-simcase's (cad_document_v14.md question Q7) and written as galerkin's ``solve_transient_joule_heat_3d``, so
-that it can move there unchanged; it evaluates and refuses on tetrahedron means, as the contract says,
-where galerkin's checks every node. The converged state is galerkin's: the electric solve at sigma(T_k) and
-the heat solution T* it gives, so the power and heat balances hold to the solvers' precision and sigma(T*)
-differs from the sigma used by at most the tolerance.
+over the conducting tetrahedra, ``|s1 - s0| / max(s1, s0)``, at most ``CONDUCTIVITY_TOLERANCE``. The steady
+loop runs in galerkin's coupling layer (``galerkin.coupling.picard.steady_joule``, moved there unchanged;
+cad_document_v14.md question Q7) and is called here with this contract's solves and tolerances; the
+transient loop is simcase's, written as galerkin's ``solve_transient_joule_heat_3d``. Both evaluate and
+refuse on tetrahedron means, as the contract says, where galerkin's checks every node. The converged state
+is galerkin's: the electric solve at sigma(T_k) and the heat solution T* it gives, so the power and heat
+balances hold to the solvers' precision and sigma(T*) differs from the sigma used by at most the tolerance.
 """
 import math
 
@@ -174,29 +175,21 @@ def solve_joule3d_coupled(mesh, prescribed_electric_potential, electrical_conduc
         T[int(node)] = float(kelvin)
     base = heat.get("heat_source_density")
     base = np.zeros((heat_mesh or mesh).num_tets) if base is None else np.asarray(base, dtype=float)
-    changes, sigma_changes = [], []
     cache = {}                                    # the conducting sub-mesh, kept for every iteration
-    for k in range(1, int(iterations) + 1):
-        sigma = element_values(mesh, electrical_conductivity, to_electric(T))
-        _enter(phase, "electric")
-        electric, electric_version = _electric(mesh, prescribed_electric_potential, electrical_conductivity, sigma,
-                                               cache)
-        source = base + to_heat(np.asarray(electric.joule_power_density, dtype=float))
-        _enter(phase, "heat")
-        solved, heat_version = solve_steady_heat3d(heat_mesh or mesh, heat["prescribed"], heat["thermal_conductivity"],
-                                                   heat_source_density=source if source.any() else None,
-                                                   inward_heat_flux=heat.get("inward_heat_flux"),
-                                                   convection=heat.get("convection"))
-        T_star = np.asarray(solved.temperature, dtype=float)
-        change = float(np.max(np.abs(T_star - T), initial=0.0))
-        sigma_change = _relative_change(element_values(mesh, electrical_conductivity, to_electric(T_star)), sigma)
-        changes.append(change)
-        sigma_changes.append(sigma_change)
-        if change <= tolerance_k and sigma_change <= CONDUCTIVITY_TOLERANCE:
-            history = dict(iterations=k, temperature_change_k=changes, conductivity_change_rel=sigma_changes)
-            return electric, solved, history, dict(electric=electric_version, heat=heat_version), sigma
-        T = T + float(relaxation) * (T_star - T)
-    raise CouplingError(iterations, changes[-1], sigma_changes[-1])
+    # the loop is galerkin's (coupling.picard); the solves, the table and the tolerances are this contract's.
+    # element_values and _electric are looked up at each call, as the loop did when it was written here
+    from galerkin.coupling.picard import steady_joule
+    return steady_joule(
+        T, base,
+        conductivity=lambda T: element_values(mesh, electrical_conductivity, to_electric(T)),
+        solve_electric=lambda sigma: _electric(mesh, prescribed_electric_potential, electrical_conductivity, sigma,
+                                               cache),
+        solve_heat=lambda source: solve_steady_heat3d(heat_mesh or mesh, heat["prescribed"], heat["thermal_conductivity"],
+                                                      heat_source_density=source if source.any() else None,
+                                                      inward_heat_flux=heat.get("inward_heat_flux"),
+                                                      convection=heat.get("convection")),
+        to_heat=to_heat, tolerance_k=tolerance_k, conductivity_tolerance=CONDUCTIVITY_TOLERANCE,
+        iterations=iterations, relaxation=relaxation, phase=phase, error=CouplingError)
 
 
 def solve_transient_joule3d_coupled(mesh, times, initial_temperature, prescribed_electric_potential,

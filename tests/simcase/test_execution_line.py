@@ -2,8 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """The execution line: what may not grow while coupled solves move into one shared layer.
 
-Coupled physics is meant to run through one layer, ``galerkin.coupling``. Today it runs in three places: the
-multiphysics document's loop, the CAD studies' loops and galerkin's own pair workflows
+Coupled physics is meant to run through one layer, ``galerkin.coupling``. Today two loops run there, each as
+it was written and not as one algorithm: the multiphysics document's and the CAD studies' steady conduction
+and heat. The CAD studies' transient loops and galerkin's own pair workflows still relax their own iterates
 (docs/architecture.md, "The execution line"). Until the 3D chain of electric conduction, heat and structure is
 solved through the shared layer by both the multiphysics document and the CAD studies, the things counted
 here hold at the numbers below. A list here only shrinks: an entry that is gone is removed, and a new one
@@ -52,7 +53,7 @@ BUNDLED_NAME = re.compile(r"^(joule|thermoelectric|piezoelectric|fsi)\.|thermoel
 #: How many entries ``BUNDLED`` and ``RELAXED_LOOPS`` have. Removing an entry lowers its number here too, so
 #: that a list which has shrunk cannot grow back to where it was.
 MAX_BUNDLED = 33
-MAX_RELAXED_LOOPS = 15
+MAX_RELAXED_LOOPS = 13
 
 #: Document types that solve two physics in one type. A new pair is a coupling between two types, not a type.
 BUNDLED = frozenset({
@@ -123,10 +124,8 @@ RELAXED_LOOPS = {
     "galerkin.temperature_joule_heating:solve_temperature_joule_heat_outward": "conduction and heat in 2D",
     "galerkin.thermal_mechanical:solve_gap_coupled_thermoelasticity": "heat and structure through a gap",
     "galerkin.transient_joule_heat3d:solve_transient_joule_heat_3d": "conduction and heat in 3D, transient",
-    "simcase.coupled3d:solve_joule3d_coupled": "the CAD studies' conduction and heat, steady",
     "simcase.coupled3d:solve_transient_joule3d_coupled": "the CAD studies' conduction and heat, transient",
     "simcase.coupled3d:solve_transient_thermoelastic3d_coupled": "the CAD studies' heat and structure",
-    "simcase.multiphysics:_run_loop": "the multiphysics document's loop",
     # not a loop: the factor there is a charge relaxation time. The stand-in cannot tell them apart.
     "simcase.em_electroquasistatic2d:_first_current": "not a coupled loop (a charge relaxation time)",
 }

@@ -126,8 +126,12 @@ chain.completed  # ("heat", "mechanics")
 - `Field`와 `transfer`는 같은 메시만 다룹니다. 사면체 메시 사이는 위의 `transfer3d`를 씁니다.
   격자↔메시 전달은 없습니다.
 - NumPy만 다룹니다. 미분은 field를 건너가지 않습니다.
-- 한 방향만 다룹니다. 일반 고정점 드라이버는 없습니다. 양방향 workflow는 이 층 위에서 자기 반복을
-  돌립니다.
+- 일반 고정점 드라이버는 없습니다. 이 층 안에서 도는 반복은 둘이고, 둘 다 부르던 쪽에서 그대로 옮긴
+  내부 모듈이며 공개 API가 아닙니다. `coupling.fixed_point`(
+  [다중물리 문서](../simcase/multiphysics_document.md#풀이-순서와-반복)의 완화 반복)와
+  `coupling.picard`(Studio CAD 연구의 정상 전도·열 반복,
+  [CAD 문서 14판](../simcase/cad_document_v14.md))입니다. 멈춤 판정이 서로 다른 두 알고리즘이고, 풀이는
+  부르는 쪽이 넘깁니다. 그 밖의 양방향 workflow는 이 층 위에서 자기 반복을 돌립니다.
 
 기존 workflow([Joule heating](joule_heating.md),
 [온도 의존 Joule heating](temperature_joule_heating.md),

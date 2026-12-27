@@ -195,14 +195,17 @@ grid-to-mesh projection waits for a second engine
 
 ### The execution line
 
-Coupled physics is meant to run through one layer, `galerkin.coupling`. Today a coupled
-iteration runs in three places: the loop of the
-[multiphysics document](packages/simcase/multiphysics_document.md#solve-order-and-loops), the loops of
-Studio's CAD studies ([CAD document version 14](packages/simcase/cad_document_v14.md)) and
-galerkin's own pair workflows, such as
-[temperature-dependent Joule heating](packages/galerkin/temperature_joule_heating.md). They are
-being brought into the shared layer, starting with the 3D chain of electric conduction, heat and
-structure. Until the multiphysics document and the CAD studies both solve that chain through it,
+Coupled physics is meant to run through one layer, `galerkin.coupling`. Two loops run there
+today: the loop of the
+[multiphysics document](packages/simcase/multiphysics_document.md#solve-order-and-loops)
+(`galerkin.coupling.fixed_point`) and the steady conduction-and-heat loop of Studio's CAD studies
+([CAD document version 14](packages/simcase/cad_document_v14.md), `galerkin.coupling.picard`). Each
+was moved as it was written: they are two algorithms with their own stopping tests, not one, and
+their callers still hand in every solve and word their own failures. The CAD studies' transient
+loops and galerkin's own pair workflows, such as
+[temperature-dependent Joule heating](packages/galerkin/temperature_joule_heating.md), still run
+their own iteration. They are being brought into the shared layer, starting with the 3D chain of
+electric conduction, heat and structure. Until the multiphysics document and the CAD studies both solve that chain through it,
 [`tests/simcase/test_execution_line.py`](../tests/simcase/test_execution_line.py) holds these at
 today's numbers:
 
