@@ -7,7 +7,10 @@
   "durations": {
     "seconds": {
       "tests/simcase/test_studio_cad_amounts_curved.py": 2.0,
-      "tests/simcase/test_studio_cad_vector_area.py": 12.0
+      "tests/simcase/test_studio_cad_vector_area.py": 40.0
+    },
+    "longest_test": {
+      "tests/simcase/test_studio_cad_vector_area.py": 25.0
     }
   }
 }

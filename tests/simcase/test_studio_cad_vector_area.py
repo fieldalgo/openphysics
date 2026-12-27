@@ -10,6 +10,7 @@ root of 3, and a dome drilled through its top with the annulus pi (R^2 - a^2). T
 nothing, whatever their loops and senses (a revolve the other way round, holes): that is checked on every part. A reply
 that is not for meshing is as before. Needs the CAD worker; skipped, not passed, without it."""
 import math
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -153,3 +154,45 @@ def test_a_run_s_pressure_on_a_dome_is_compared_by_its_net_force(client):       
         assert e["off_of"] == "asked" and e["faces"] == [dome["reference"]]
     assert entries[None]["differs"] is True and 0.01 < entries[None]["off"] / entries[None]["asked"] < 0.1
     assert entries["curved"]["off"] < 0.1 * entries[None]["off"]
+
+
+def test_an_imported_part_whose_loops_run_both_ways_has_every_face_outward():
+    """NIST CTC-01 rd (tests/simcase/data/cad_step/nist): 76 of its 139 faces keep their loops round the inward normal
+    (measured on the kernel's own loops). Each face's vector area still points out of the material: a plane face's is
+    its area along its normal, every face's agrees in sign with the mesh's outward triangles, and they add up to
+    nothing."""
+    needs_worker()
+    import test_cad_part_runner as runner
+    from fastapi.testclient import TestClient
+    from simcase.studio import app, cad_amounts, cad_heat, cad_mesh
+    name = "nist_ctc_01_asme1_rd.stp"
+    text = (Path(__file__).parent / "data" / "cad_step" / "nist" / name).read_bytes().decode("latin-1")
+    listed = TestClient(app).post("/api/model3d/cad/step-list", json={"name": name, "text": text}).json()
+    chosen = [{"item": s["item"], "occurrence": s["occurrence"]} for s in listed["solids"] if s.get("closed")][:1]
+    blank = runner.driver("read", doc={"format": "openphysics-cad", "version": 7, "name": "c", "unit": "mm", "next_id": 1,
+                                       "files": [], "workplanes": [], "commands": [], "materials": [], "bodies": [],
+                                       "interfaces": [], "conditions": []})["doc"]
+    doc = cad_replay.upgrade(runner.driver("add_import", doc=blank, name=name, text=text, solids=chosen)["doc"])["document"]
+    table = faces(doc)
+    assert len(table) == 139
+    for f in table:
+        if f["surface"] == "plane":
+            assert np.linalg.norm(f["vector"]) == pytest.approx(f["area_mm2"], rel=1e-9)
+    part = next(c["body"] for c in doc["commands"] if "body" in c)
+    plane = next(f["reference"] for f in table if f["surface"] == "plane")
+    doc = dict(doc, materials=[dict(id="mat1", name="M", thermal_conductivity=50.0)], bodies=[dict(body=part, material="mat1")],
+               conditions=[dict(id="bc1", kind="fixed_temperature", kelvin=300.0, unresolved=[], faces=[plane])])
+    checked = cad_heat.check(doc, 46.5, cad_heat.ABSENT, cad_heat.ABSENT, None)
+    built = cad_mesh.mesh(dict(checked["prepared"], doc=checked["model"]), jobs=type("J", (), dict(
+        claim_slot=lambda self, o: True, release_slot=lambda self, o: None))())
+    assert built["ok"], built
+    meshed = cad_amounts._meshed_vectors(dict(nodes_m=built["volume_mesh"]["nodes_m"],
+                                              boundary_faces=built["volume_mesh"]["boundary_faces"]))
+    rows = {f["reference"]: f for f in checked["prepared"]["solid"]["bodies"][0]["face_table"]}
+    counted = 0
+    for ref, m in meshed.items():
+        v = np.array(rows[ref]["vector_area_mm2"])
+        if np.linalg.norm(v) > 1e-6 * rows[ref]["area_mm2"]:
+            assert v @ m > 0, ref
+            counted += 1
+    assert counted > 100
