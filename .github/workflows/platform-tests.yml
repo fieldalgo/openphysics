@@ -6,6 +6,15 @@ name: Platform tests (report only)
 
 on:
   workflow_dispatch:
+    inputs:
+      f1:
+        description: Record the parity fixtures (F1, about 20 minutes)
+        type: boolean
+        default: true
+      plane_pair:
+        description: Trace the plane-pair driver's native mesh per Delaunay call
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -58,7 +67,13 @@ jobs:
           (cd packages/meshine && python setup.py -q build_ext --inplace)
           python -m pytest -q -p no:cacheprovider tests/meshine/test_exact_predicates.py tests/meshine/test_candidate_order.py
       - name: F1 records
+        if: inputs.f1
         run: python tools/measure_exact/f1.py .measure/sipi .measure/out
+      - name: Plane-pair trace
+        if: inputs.plane_pair
+        env:
+          PYTHONPATH: ${{ github.workspace }}/.measure/sipi/src
+        run: python tools/measure_exact/plane_pair.py .measure/sipi .measure/out
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: always()
         with:
