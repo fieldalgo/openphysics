@@ -190,6 +190,22 @@ impl Model {
         Ok(reply)
     }
 
+    /// Each face's exact vector area in a meshing reply's face tables (cad_document_v16.md section 16), the body's
+    /// `index`-th kernel face, left out where it is not known ([`faces::outward_areas`]). Only `--plc` replies have
+    /// it, and a model kept by an earlier request gets it here as a new one does.
+    fn vector_areas(&self, reply: &mut Value) {
+        for (k, body) in self.bodies.iter().enumerate() {
+            let Some(table) = reply["bodies"].get_mut(k).and_then(|b| b.get_mut("face_table")).and_then(Value::as_array_mut) else { continue };
+            let areas = super::faces::outward_areas(body);
+            for row in table {
+                let Some(face) = row.get("index").and_then(Value::as_u64) else { continue };
+                if let Some(Some(v)) = areas.get(face as usize) {
+                    row["vector_area_mm2"] = json!(v);
+                }
+            }
+        }
+    }
+
     /// The reply at the size of `request`: PLC version 2 (contract version 6, section 8), curved edges and faces sampled.
     pub fn sampled(&self, request: &plc::Request) -> Result<Value, Error> {
         let ids: Vec<&str> = self.ids.iter().map(String::as_str).collect();
@@ -214,6 +230,7 @@ impl Model {
             Ok(built) => {
                 let mut reply = self.reply(request.contact_pairs)?;
                 reply["plc"] = built;
+                self.vector_areas(&mut reply);
                 return Ok(reply);
             }
             Err(plc::Unsampled(k, face, cause, off)) => (k, face, cause, off),

@@ -988,6 +988,161 @@ fn flat_face(body: &Body, face: usize) -> Option<(f64, [f64; 3])> {
     (area.abs() > 0.).then(|| (area.abs(), [moment.x / area, moment.y / area, moment.z / area]))
 }
 
+/// The finest chord count [`edge_moment`] refines a curved edge to (2^12 chords).
+const MOMENT_LEVELS: usize = 12;
+
+/// Half the integral of x × dx along edge `e` from its start to its end, in mm² (cad_document_v16.md section 16,
+/// "Pressure on curved faces"): exact for a straight edge (half the cross product of its ends); else Romberg's
+/// extrapolation of the chord sums over 1, 2, 4, ... equal steps of the curve's parameter, stopped where two levels
+/// agree to 1e-13 of the largest |x|² on the edge. `None` where the curve does not evaluate, or the levels do not agree by
+/// 2^[`MOMENT_LEVELS`] chords (a polyline's corner between the steps, say): no estimate is given in its place.
+fn edge_moment(body: &Body, e: usize) -> Option<[f64; 3]> {
+    use kernel::EdgeCurveKind;
+    let curve = body.edge_curve(e)?;
+    let [t0, t1] = curve.interval();
+    let at = |t: f64| curve.point(t).map(|p| [p.x, p.y, p.z]).filter(|p| p.iter().all(|v| v.is_finite()));
+    let cross = |a: [f64; 3], b: [f64; 3]| [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+    let (p0, p1) = (at(t0)?, at(t1)?);
+    if matches!(curve.kind(), EdgeCurveKind::Line) {
+        return Some(cross(p0, p1).map(|v| 0.5 * v));
+    }
+    let mut points = vec![p0, p1];
+    let mut table: Vec<[f64; 3]> = Vec::new();
+    for level in 0..=MOMENT_LEVELS {
+        if level > 0 {
+            // the new midpoints between the points of the level before
+            let n = points.len() - 1;
+            let mut finer = Vec::with_capacity(2 * n + 1);
+            for k in 0..n {
+                finer.push(points[k]);
+                finer.push(at(t0 + (t1 - t0) * (2 * k + 1) as f64 / (2 * n) as f64)?);
+            }
+            finer.push(points[n]);
+            points = finer;
+        }
+        let (mut sum, mut scale) = ([0.; 3], p0.iter().map(|v| v * v).sum::<f64>());
+        for w in points.windows(2) {
+            let c = cross(w[0], w[1]);
+            for i in 0..3 {
+                sum[i] += 0.5 * c[i];
+            }
+            scale = f64::max(scale, w[1].iter().map(|v| v * v).sum::<f64>());
+        }
+        // Romberg's row: each column removes the next even power of the step
+        let mut row = vec![sum];
+        for (j, earlier) in table.iter().enumerate() {
+            let f = 4f64.powi(j as i32 + 1);
+            let prev = row[j];
+            row.push([0, 1, 2].map(|i| prev[i] + (prev[i] - earlier[i]) / (f - 1.)));
+        }
+        if level > 1 {
+            let (last, before) = (row[row.len() - 1], table[table.len() - 1]);
+            if (0..3).all(|i| (last[i] - before[i]).abs() <= 1e-13 * scale.max(f64::MIN_POSITIVE)) {
+                return Some(last);
+            }
+        }
+        table = row;
+    }
+    None
+}
+
+/// Half the integral of x × dx round face `face`'s loops as the body stores them, each edge along or against its
+/// curve, in mm²: by Stokes' theorem the face's vector area, the integral of its normal, with the normal the loops run
+/// round (cad_document_v16.md section 16). It depends only on the face's boundary, so a face without loops (a whole
+/// sphere or torus) has none. `None` where an edge's [`edge_moment`] is `None` or the face's loops are not known.
+pub fn loop_area(body: &Body, face: usize) -> Option<[f64; 3]> {
+    let mut total = [0.; 3];
+    for lp in body.topology().face_edge_loops(face)? {
+        for (e, forward) in lp {
+            let m = edge_moment(body, e as usize)?;
+            let sign = if forward { 1. } else { -1. };
+            for i in 0..3 {
+                total[i] += sign * m[i];
+            }
+        }
+    }
+    Some(total)
+}
+
+/// Each face's vector area, the integral of the body's outward normal over it, in mm² (cad_document_v16.md section
+/// 16), in face order: [`loop_area`] with its sign set face by face. A body's loops need not all run one way (an
+/// imported body's run round each face's surface, a revolved one's round its faces), and a body revolved the other way
+/// round has its faces' senses reversed with its loops, so neither tells alone. The kernel's display mesh tells: each
+/// face takes the sign that agrees with its own display triangles' vector area, and the display mesh's way is checked
+/// once by where the material is: up to three plane faces, largest first, each at the middle of its largest display
+/// triangle, are stepped off each way along that triangle's normal, 0.001 mm and farther (0.01, 0.1, 0.5 mm) while a
+/// step is still within the body's tolerance, and the kernel's exact point classification says which side is inside.
+/// A face is `None` where an edge gives no moment, or where the two disagree beyond rounding on a face whose vector is
+/// not negligible (more than 1e-9 of its display area); every face is `None` where no plane face decides the mesh's
+/// way. No sign is guessed.
+pub fn outward_areas(body: &Body) -> Vec<Option<[f64; 3]>> {
+    use kernel::api::record::Vec3;
+    use kernel::{FaceSurfaceKind as K, PointClass as C};
+    let n = body.face_count();
+    let Ok(mesh) = body.mesh(&kernel::MeshTolerance::chord(0.01)) else { return vec![None; n] };
+    let (mut shown, mut size) = (vec![[0.; 3]; n], vec![0.; n]);
+    let mut largest: Vec<Option<(f64, [f64; 3], [f64; 3])>> = vec![None; n];
+    for (t, &owner) in mesh.triangles.iter().zip(&mesh.tri_face) {
+        let f = owner as usize;
+        if f >= n {
+            continue;
+        }
+        let [a, b, c] = t.map(|i| mesh.positions[i as usize]);
+        let (u, w) = ([b.x - a.x, b.y - a.y, b.z - a.z], [c.x - a.x, c.y - a.y, c.z - a.z]);
+        let x = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]].map(|v| 0.5 * v);
+        let area = (x[0] * x[0] + x[1] * x[1] + x[2] * x[2]).sqrt();
+        for i in 0..3 {
+            shown[f][i] += x[i];
+        }
+        size[f] += area;
+        if area > 0. && largest[f].is_none_or(|(at, _, _)| area > at) {
+            largest[f] = Some((area, [(a.x + b.x + c.x) / 3., (a.y + b.y + c.y) / 3., (a.z + b.z + c.z) / 3.], x.map(|v| v / area)));
+        }
+    }
+    // the display mesh's way: 1 where its triangles wind round the outward normal
+    let mut planes: Vec<usize> = (0..n)
+        .filter(|&f| matches!(kernel::face_surface_kind(body, f), K::Analytic(kernel::FaceSurface::Plane { .. })) && largest[f].is_some())
+        .collect();
+    planes.sort_by(|&a, &b| size[b].total_cmp(&size[a]));
+    let mut way = None;
+    'faces: for f in planes.into_iter().take(3) {
+        let Some((_, p, m)) = largest[f] else { continue };
+        let at = |s: f64| body.classify_point(Vec3::new(p[0] + s * m[0], p[1] + s * m[1], p[2] + s * m[2])).ok();
+        // farther steps where a nearer one is still within the body's tolerance (an imported body's can be wide)
+        for step in [1e-3, 1e-2, 1e-1, 0.5] {
+            match (at(step), at(-step)) {
+                (Some(C::Outside), Some(C::Inside)) => {
+                    way = Some(1.);
+                    break 'faces;
+                }
+                (Some(C::Inside), Some(C::Outside)) => {
+                    way = Some(-1.);
+                    break 'faces;
+                }
+                (Some(C::OnBoundary), _) | (_, Some(C::OnBoundary)) => continue,
+                _ => break,
+            }
+        }
+    }
+    let Some(way) = way else { return vec![None; n] };
+    (0..n)
+        .map(|f| {
+            let v = loop_area(body, f)?;
+            let along = v[0] * shown[f][0] + v[1] * shown[f][1] + v[2] * shown[f][2];
+            let (lv, ls) = ((v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt(), (shown[f].iter().map(|x| x * x).sum::<f64>()).sqrt());
+            if lv <= 1e-9 * size[f].max(f64::MIN_POSITIVE) {
+                return Some(v);                                    // nothing to orient: a closed face pushes with nothing
+            }
+            // the two must point the same way or opposite ways; a display vector too small to tell gives none
+            if along.abs() < 0.5 * lv * ls {
+                return None;
+            }
+            let sign = way * along.signum();
+            Some(v.map(|x| sign * x))
+        })
+        .collect()
+}
+
 /// One protocol 4 face table entry: the protocol 3 entry plus its surface kind.
 #[derive(Serialize)]
 pub struct ModelFace {
@@ -1187,4 +1342,36 @@ pub fn modified(target: &Solid, body: Body, edge: &dyn Fn(usize) -> Option<Strin
         sources.push(named.into_iter().collect());
     }
     Ok(Solid { body, sources })
+}
+
+#[cfg(test)]
+mod vector_area_tests {
+    use super::outward_areas;
+    use kernel::api::record::Vec3;
+    use solidcraft_kernel as kernel;
+
+    /// A box's faces push outward with their areas, and add up to nothing (cad_document_v16.md section 16).
+    #[test]
+    fn a_box_s_faces_push_outward_with_their_areas() {
+        let (low, high) = ([1., -2., 0.5], [4., 3., 7.5]);
+        let body = kernel::box_solid(Vec3::new(low[0], low[1], low[2]), Vec3::new(high[0], high[1], high[2])).expect("a box");
+        let areas = outward_areas(&body);
+        let size = [high[0] - low[0], high[1] - low[1], high[2] - low[2]];
+        let mut total = [0.; 3];
+        let mut seen = [[false; 2]; 3];
+        for face in 0..body.face_count() {
+            let v = areas[face].expect("straight edges, and a way");
+            // one axis only, with the area of the two other sides, pointing away from the box's middle
+            let axis = (0..3).max_by(|&a, &b| v[a].abs().total_cmp(&v[b].abs())).unwrap();
+            let area = size[(axis + 1) % 3] * size[(axis + 2) % 3];
+            assert!((v[axis].abs() - area).abs() < 1e-12 * area, "{v:?}");
+            assert!((0..3).filter(|&i| i != axis).all(|i| v[i].abs() < 1e-12 * area), "{v:?}");
+            seen[axis][(v[axis] > 0.) as usize] = true;
+            for i in 0..3 {
+                total[i] += v[i];
+            }
+        }
+        assert!(seen.iter().flatten().all(|&s| s), "every side once each way");
+        assert!(total.iter().all(|t| t.abs() < 1e-12), "{total:?}");
+    }
 }
