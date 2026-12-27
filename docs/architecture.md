@@ -195,14 +195,16 @@ grid-to-mesh projection waits for a second engine
 
 ### The execution line
 
-Coupled physics is meant to run through one layer, `galerkin.coupling`. Two loops run there
+Coupled physics is meant to run through one layer, `galerkin.coupling`. Four loops run there
 today: the loop of the
 [multiphysics document](packages/simcase/multiphysics_document.md#solve-order-and-loops)
-(`galerkin.coupling.fixed_point`) and the steady conduction-and-heat loop of Studio's CAD studies
+(`galerkin.coupling.fixed_point`) and the three loops of Studio's CAD studies, steady and transient
+conduction and heat, and heat and structure
 ([CAD document version 14](packages/simcase/cad_document_v14.md), `galerkin.coupling.picard`). Each
-was moved as it was written: they are two algorithms with their own stopping tests, not one, and
-their callers still hand in every solve and word their own failures. The CAD studies' transient
-loops and galerkin's own pair workflows, such as
+was moved as it was written: they are separate algorithms with their own stopping tests, not one,
+and their callers still hand in every solve and word their own failures. The multiphysics document
+and the CAD studies do not yet solve one problem through the same loop. galerkin's own pair
+workflows, such as
 [temperature-dependent Joule heating](packages/galerkin/temperature_joule_heating.md), still run
 their own iteration. They are being brought into the shared layer, starting with the 3D chain of
 electric conduction, heat and structure. Until the multiphysics document and the CAD studies both solve that chain through it,

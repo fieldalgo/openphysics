@@ -274,8 +274,8 @@ Windows에서 아직 돌리지 않음). 그것을 넘는 할당은 실패하고 
 - `solve_joule3d_coupled(mesh, prescribed_electric_potential, electrical_conductivity, heat_inputs, tolerance_k, iterations, relaxation)`:
   galerkin의 `solve_steady_electric_3d`와 정상 열 풀이 위의 정상
   Picard로, 수렴한 장과 이력을 돌려주며, `solve_transient_joule3d_coupled`가 그 과도 형태로 구간마다 반복
-  하나를 돕니다. 정상 반복은 galerkin의 연성 층(`galerkin.coupling`, 그대로 옮김)에서 돌고 과도 반복은 simcase의
-  것이며, 둘 다 이 계약 자신의 반복으로 이 감싸개를 거쳐 불립니다(질문 Q7). galerkin의 `solve_transient_joule_heat_3d`는 모든 절점을
+  하나를 돕니다. 두 반복 모두 galerkin의 연성 층(`galerkin.coupling`, 그대로 옮김)에서 돌며, 이 계약 자신의 반복으로
+  이 감싸개를 거쳐 불립니다(질문 Q7). galerkin의 `solve_transient_joule_heat_3d`는 모든 절점을
   `ConductivityModel`에 견주어 검사하고 검사에 상대 항을 더하지만, 이 계약은 사면체 평균에서 계산하고 거부하며
   절대 허용치를 쓰기 때문입니다. 감싸개 안에서 simcase는 galerkin의 공개 함수로 실행이나 구간마다 한 번 조립하고
   분해해 반복 사이에 다시 쓸 수 있습니다. 단, 결과가 한 번에 푸는 풀이의 결과와 10⁻¹² 안에서 같아야 하고, 기록의
