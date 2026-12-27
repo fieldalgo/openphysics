@@ -25,6 +25,15 @@ def equilibrium(mesh, *, correction=False, **options):
     return _elasticity3d.ElasticEquilibrium(mesh, correction=correction, **options)
 
 
+def factorization_question(mesh, value):
+    """``{"before_factorization": value}`` for the operator of ten-node elements, or ``{}`` for None; ValueError on others."""
+    if _elasticity3d.before_factorization_option(value) is None:
+        return {}
+    if not isinstance(mesh, TEN_NODE):
+        raise ValueError("before_factorization is for ten-node tetrahedra (QuadraticMesh3D or CurvedMesh3D)")
+    return {"before_factorization": value}
+
+
 def temperature_field(mesh, temperature, time_count=None):
     if not isinstance(mesh, (Mesh3D, *TEN_NODE)):
         raise TypeError("3D thermoelasticity requires a Mesh3D, QuadraticMesh3D or CurvedMesh3D")

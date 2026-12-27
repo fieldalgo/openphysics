@@ -70,6 +70,24 @@ class Fronts:
             if above >= 0 and len(rows):
                 below[above].append(i)
 
+    def numbers(self):
+        """``(stored, held)``: the numbers of the factor's blocks, and the most that ``factor`` holds at once: the blocks
+        made so far, the updates that wait for the front above, and the front at work, twice while its own block is
+        copied."""
+        stored = waiting = held = 0
+        size = {}
+        for i, (rows, _entries, _at, moves) in enumerate(self.fronts):
+            own, left = int(self.ends[i + 1] - self.ends[i]), len(rows)
+            block, update = own * (own + left), left * left
+            held = max(held, stored + waiting + block + update)
+            waiting -= sum(size.pop(k) for k, _ in moves)
+            stored += block
+            held = max(held, stored + waiting + block + update)
+            if left:
+                size[i] = update
+                waiting += update
+        return stored, held
+
     def factor(self, matrix):
         """The ``CholeskyFactor`` of ``matrix``, a CSC matrix with the pattern given before; NotPositive as there."""
         if matrix.shape != self.shape or not all(map(np.array_equal, (matrix.indptr, matrix.indices), self.pattern)):

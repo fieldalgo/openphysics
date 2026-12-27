@@ -18,6 +18,7 @@ def solve_thermoelasticity_3d(
     body_force_density=None, traction=None,
     bonded_interfaces=None, interface_normal_stiffness=None, interface_tangential_stiffness=None,
     preconditioner="diagonal", direct_fallback=True, thermal_strain=None, correction=False, first_pause=None,
+    before_factorization=None,
 ):
     """Solve the 3D elastic problem with isotropic free expansion on linear or quadratic tetrahedra.
 
@@ -53,9 +54,10 @@ def solve_thermoelasticity_3d(
     first_pause=(iterations, decide), on a Mesh3D, asks decide(norms, target) once, at that iteration of the
     first conjugate-gradient run, as solve_elasticity_3d does: True factors the system there, before any AMG
     rescue; any other answer lets the run go on to the same iterations and bits as without the question.
+    before_factorization, on ten-node elements, is that of solve_elasticity_3d: asked before a factorization begins.
     """
     _elasticity3d.preconditioner_option(preconditioner)
-    pause = _pause_options(mesh, first_pause)
+    pause = {**_pause_options(mesh, first_pause), **_solid_elasticity3d.factorization_question(mesh, before_factorization)}
     for name, value in (
         ("temperature", temperature), ("stress_free_temperature", stress_free_temperature),
         ("linear_expansion_coefficient", linear_expansion_coefficient),

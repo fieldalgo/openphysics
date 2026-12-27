@@ -146,7 +146,10 @@ def _free_block(matrix, free):
 def _definite_factor(operator, dissected):
     """The factor of a definite block by its ``_elimination.Elimination``, or that of ``factor_operator`` when it gives none."""
     lu = dissected(_scipy_splu, operator)
-    return factor_operator(operator) if lu is None else _note(lu)
+    if lu is not None:
+        return _note(lu)
+    dissected.release()                          # a refused Cholesky factor's memory, before the other one takes its own
+    return factor_operator(operator)
 
 
 def preconditioner_option(value):
@@ -167,6 +170,13 @@ def pause_option(value):
     if not (isinstance(value, tuple) and len(value) == 2):
         raise TypeError("first_pause is (iterations, decide)")
     return _spd_solve.Pause(*value)
+
+
+def before_factorization_option(value):
+    """``value`` if it is None or callable, else TypeError."""
+    if value is not None and not callable(value):
+        raise TypeError("before_factorization must be None or a callable")
+    return value
 
 
 def _amg_builder(mesh, reduced, held, groups):
@@ -1000,14 +1010,46 @@ class ElasticEquilibrium:
         # direct_fallback=False (above the threshold only; at or below it the argument changes nothing): the
         # iteration alone solves, whatever the reach, and nothing is ever factored. A right-hand side the
         # iteration does not accept, and an operator the iteration cannot be given, are refused.
+        #
+        # before_factorization (above the threshold, ten-node elements): asked with the unknowns right before a
+        # factorization begins; False: nothing is factored, as with direct_fallback=False from there on. With it, a body
+        # that reaches far whose Cholesky factor is refused (nearly singular) is iterated before the general factor,
+        # which takes several times the memory; without it, that factor follows at once.
         unknowns = int(self.free.size)
         no_fallback = not self.direct_fallback and unknowns > _spd_solve.ITERATIVE_ABOVE
-        if (self.spring is None and unknowns > _spd_solve.ITERATIVE_ABOVE
-                and (no_fallback or support_reach(mesh.nodes, self.supports) <= REACH_LIMIT)
-                and (parts if springs is None    # the count on perfect ties alone, as before springs counted
-                     else rigid_bodies(mesh, None if bonds is None else groups)) == components):
-            direct = ((lambda: refuse_factor(unknowns, getattr(self.factor, "stopped", None))) if no_fallback
-                      else (lambda: _definite_factor(operator.tocsc(), dissected)))
+        asked = getattr(self, "before_factorization", None) if unknowns > _spd_solve.ITERATIVE_ABOVE else None
+
+        def iterable():
+            return (parts if springs is None    # the count on perfect ties alone, as before springs counted
+                    else rigid_bodies(mesh, None if bonds is None else groups)) == components
+
+        def not_factored():
+            return refuse_factor(unknowns, getattr(self.factor, "stopped", None))
+
+        def factored():
+            block = operator.tocsc()
+            return not_factored() if asked is not None and asked(unknowns) is False else _definite_factor(block, dissected)
+        direct, at_once = not_factored if no_fallback else factored, None
+        if (asked is not None and not no_fallback and self.spring is None
+                and support_reach(mesh.nodes, self.supports) > REACH_LIMIT and iterable()):
+            block = operator.tocsc()
+            if asked(unknowns) is False:
+                no_fallback, direct = True, not_factored
+            else:
+                at_once = dissected(_scipy_splu, block)
+                if at_once is not None:
+                    _note(at_once)
+                elif not dissected.pays:         # too thin for dense fronts: the general factor is the cheap one
+                    at_once = factor_operator(block)
+                else:
+                    dissected.release()
+                    direct = lambda: factor_operator(operator.tocsc())                           # noqa: E731
+            block = None
+        if at_once is not None:
+            self.factor = at_once
+        elif (self.spring is None and unknowns > _spd_solve.ITERATIVE_ABOVE
+                and (no_fallback or asked is not None or support_reach(mesh.nodes, self.supports) <= REACH_LIMIT)
+                and iterable()):
             if getattr(self, "preconditioner", "diagonal") == "amg":
                 build = _amg_builder(mesh, reduced, held, None if bonds is None else groups)
                 self.factor = _spd_solve.RepeatedSolve(operator, direct, correction_limit=CORRECTION_LIMIT,
