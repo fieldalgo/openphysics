@@ -16,6 +16,10 @@
   "v13": {
    "path": "docs/packages/simcase/cad_document_v13.md",
    "commit": "9199d4c7c"
+  },
+  "v16": {
+   "path": "docs/packages/simcase/cad_document_v16.md",
+   "commit": "e98b9c2e1"
   }
  },
  "cases": [
@@ -5302,8 +5306,8 @@
   },
   {
    "name": "tetrahedra",
-   "value": 600000,
-   "source": "v12"
+   "value": 750000,
+   "source": "v16"
   },
   {
    "name": "memory_mb",
