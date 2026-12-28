@@ -17,11 +17,23 @@ from decimal import Decimal
 
 import numpy as np
 
-from simcase import DEFAULT_ELEMENT_COUNT_LIMIT, TETRAHEDRA_PER_VOLUME, point_cap
+from simcase import TETRAHEDRA_PER_VOLUME, point_cap
 from . import cad_near, cad_replay, mesh3d_jobs
 
 ADAPTER_VERSION = 4
 REL_TOL = 1e-6
+#: cad_document_v16.md section 24: the most tetrahedra of a CAD mesh, and of a heat or electric run on it
+HEAT_ELECTRIC_LIMIT = 900_000
+#: section 24: the most tetrahedra of a run with a structure in it, counted before meshing and on its mesh, at either element
+#: order (a maintainer decision of 2026-12-28; 600,000 before). Up to 744,000 every structure measured was solved, with at most
+#: 7.9 GB and 710 s; near 880,000 one of six public parts took 925 s, over the 900 s limit of a run
+STRUCTURE_LIMIT = 750_000
+#: section 24: before meshing, a heat or electric run is refused only past this many times HEAT_ELECTRIC_LIMIT (the
+#: estimate is a guess, and a part just over the limit is meshed to see)
+BEFORE_MESHING_ALLOWANCE = 1.5
+#: where the count before meshing stops: past it, it is not whole. The largest limit an estimate is compared with, so
+#: that every run counts as far and the counts kept serve every run alike
+COUNT_STOP = BEFORE_MESHING_ALLOWANCE * HEAT_ELECTRIC_LIMIT
 _cache = OrderedDict()
 #: the seconds each kept mesh took to make, by its key (cad_stage7d2.md section 5: a reused mesh's saved_s)
 _seconds = {}
@@ -599,7 +611,7 @@ def volume_tetrahedra(plc, sizes):
     return sum(TETRAHEDRA_PER_BODY_VOLUME * plc.measures[b]["volume"] / sizes.body_size(b) ** 3 for b in plc.bodies)
 
 
-def estimate_tetrahedra(plc, sizes, limit=DEFAULT_ELEMENT_COUNT_LIMIT, parts=None):
+def estimate_tetrahedra(plc, sizes, limit=STRUCTURE_LIMIT, parts=None):
     """The tetrahedra expected of a mesh (cad_document_v6.md section 8), the sum over the bodies, each with its exact volume
     V_b and size s_b = min(h, mesh_size(b)), of
 
@@ -636,7 +648,7 @@ def _flat_locked(plc, body):
     return out
 
 
-def count_tetrahedra(plc, sizes, limit=DEFAULT_ELEMENT_COUNT_LIMIT):
+def count_tetrahedra(plc, sizes, limit=STRUCTURE_LIMIT):
     """``estimate_tetrahedra`` with its parts: ``{estimate, volume, fixed, graded, graded_share, whole}``. ``volume``
     is the volume term, ``graded`` the surface grading of the bodies (K G_b summed), counted in full even where the
     count stops (it is one pass over the triangles), and ``fixed`` the rest: the volume and surface terms, the thin walls
@@ -1566,28 +1578,18 @@ def split_kinds(kinds):
     return [k for k in kinds if not k.startswith("structural")], [k for k in kinds if k.startswith("structural")]
 
 
-#: cad_document_v16.md section 24: the most tetrahedra of a CAD mesh, and of a heat or electric run on it
-HEAT_ELECTRIC_LIMIT = 900_000
-#: section 24: before meshing, a heat or electric run is refused only past this many times HEAT_ELECTRIC_LIMIT (the
-#: estimate is a guess, and a part just over the limit is meshed to see)
-BEFORE_MESHING_ALLOWANCE = 1.5
-#: where the count before meshing stops: past it, it is not whole. The largest limit an estimate is compared with, so
-#: that every run counts as far and the counts kept serve every run alike
-COUNT_STOP = BEFORE_MESHING_ALLOWANCE * HEAT_ELECTRIC_LIMIT
-
-
 def structured(kinds):
-    """Whether a run of ``cad_limits.solve_kinds`` ``kinds`` solves a structure (section 24: the Studio limit)."""
+    """Whether a run of ``cad_limits.solve_kinds`` ``kinds`` solves a structure (section 24: ``STRUCTURE_LIMIT``)."""
     return kinds is not None and any(k.startswith("structural") for k in kinds)
 
 
 def element_limits(kinds=None):
     """Section 24: ``(before, after)``, the tetrahedra past which a run of the solves ``kinds`` is refused before
-    meshing (the estimate) and on the mesh itself. A run with a structure in it keeps the Studio limit,
-    DEFAULT_ELEMENT_COUNT_LIMIT, for both; any other run, and the mesh route (``kinds`` None), take
+    meshing (the estimate) and on the mesh itself. A run with a structure in it takes STRUCTURE_LIMIT for
+    both; any other run, and the mesh route (``kinds`` None), take
     HEAT_ELECTRIC_LIMIT on the mesh and BEFORE_MESHING_ALLOWANCE times it before meshing."""
     if structured(kinds):
-        return DEFAULT_ELEMENT_COUNT_LIMIT, DEFAULT_ELEMENT_COUNT_LIMIT
+        return STRUCTURE_LIMIT, STRUCTURE_LIMIT
     return BEFORE_MESHING_ALLOWANCE * HEAT_ELECTRIC_LIMIT, HEAT_ELECTRIC_LIMIT
 #: cad_document_v16.md section 21: the curve tolerance the worker builds the PLC at when a run gives none (0.1 mm, or h
 #: where that is smaller: tools/studio_cad/plc.rs DEFAULT_CURVE_TOLERANCE_MM)
@@ -1780,7 +1782,7 @@ def with_smaller_size(refusal, prepared, estimate, limit):
 
 def structure_limit_refusal(kinds, tetrahedra):
     """Section 24: CAD_MESH_LIMIT ``structure_elements`` for a run with a structure on a mesh of more tetrahedra than
-    the Studio limit, a mesh kept from another run included; None otherwise. The mesh stays kept for heat and electric
+    STRUCTURE_LIMIT, a mesh kept from another run included; None otherwise. The mesh stays kept for heat and electric
     runs."""
     _, after = element_limits(kinds)
     if structured(kinds) and tetrahedra > after:
@@ -2000,7 +2002,7 @@ def _count_prepared(prepared):
         found = dict(estimate=math.ceil(estimate), limit=HEAT_ELECTRIC_LIMIT,
                      estimate_limit=math.floor(element_limits()[0]), **limit_counts(prepared, counted))
     # section 24: the limit of a run with a structure beside the heat and electric runs' limit
-    return dict(ok=True, margin=cad_limits.ESTIMATE_FACTOR, structure_limit=DEFAULT_ELEMENT_COUNT_LIMIT, **found)
+    return dict(ok=True, margin=cad_limits.ESTIMATE_FACTOR, structure_limit=STRUCTURE_LIMIT, **found)
 
 
 def generate(doc, h_mm=None, curve_tolerance_mm=None, *, jobs):
@@ -2011,8 +2013,8 @@ def generate(doc, h_mm=None, curve_tolerance_mm=None, *, jobs):
         return refusal
     built = mesh(prepared, jobs=jobs)
     if built["ok"]:
-        # section 24: a mesh over the Studio limit serves heat and electric runs only
-        built["heat_electric_only"] = built["stats"]["tetrahedra"] > DEFAULT_ELEMENT_COUNT_LIMIT
+        # section 24: a mesh over STRUCTURE_LIMIT serves heat and electric runs only
+        built["heat_electric_only"] = built["stats"]["tetrahedra"] > STRUCTURE_LIMIT
     return built
 
 

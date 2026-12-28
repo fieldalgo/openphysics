@@ -113,7 +113,7 @@ def test_no_advice_where_the_smaller_size_would_pass_the_limit(monkeypatch):
     # a mesh already counted past the limit (a heat run is meshed up to 1.5 times it) is not told to have more
     assert cad_mesh.with_smaller_size(SLIVER, prepared, smaller + 2, smaller + 1) == SLIVER
     # the route compares with the run's own limit: a structure's is the lower one
-    monkeypatch.setattr(cad_mesh, "DEFAULT_ELEMENT_COUNT_LIMIT", int(at) + 1)
+    monkeypatch.setattr(cad_mesh, "STRUCTURE_LIMIT", int(at) + 1)
     monkeypatch.setattr(cad_mesh, "HEAT_ELECTRIC_LIMIT", int(smaller) + 1)
     assert "smaller_size" in refused(monkeypatch)["params"]
     assert refused(monkeypatch, solve=(["structural"], 0)) == SLIVER

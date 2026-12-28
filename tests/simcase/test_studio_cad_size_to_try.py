@@ -213,7 +213,7 @@ def test_the_structure_size_asked_again_clears_a_structure_runs_limit(native, mo
     # counts still reach a size
     monkeypatch.setattr(cad_mesh, "SEARCH_S", math.inf)
     within = cad_mesh.count(flat_plate(), 3.0)
-    monkeypatch.setattr(cad_mesh, "DEFAULT_ELEMENT_COUNT_LIMIT", math.floor(within["estimate"] * 0.8))
+    monkeypatch.setattr(cad_mesh, "STRUCTURE_LIMIT", math.floor(within["estimate"] * 0.8))
     cad_mesh._counts.clear()
     over = cad_mesh.count(flat_plate(), 3.0)
     assert over["ok"] and over["estimate"] <= over["limit"] and over["estimate"] > over["structure_limit"]

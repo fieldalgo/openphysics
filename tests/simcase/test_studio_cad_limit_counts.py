@@ -18,6 +18,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 import cad_enclosure_docs as D  # noqa: E402
 import cad_worker  # noqa: E402
 
+from simcase import DEFAULT_ELEMENT_COUNT_LIMIT  # noqa: E402
 from simcase.studio import cad_limits, cad_mesh  # noqa: E402
 
 
@@ -128,7 +129,7 @@ def test_a_flat_thin_plate_is_set_by_its_thin_walls_not_its_surfaces(native, mon
     cad_mesh._counts.clear()
     prepared, _ = cad_mesh.prepare(flat_plate(), 6.0, None)
     estimate, refusal = cad_mesh.limits_before_meshing(prepared)
-    assert refusal is None and estimate <= cad_mesh.DEFAULT_ELEMENT_COUNT_LIMIT
+    assert refusal is None and estimate <= DEFAULT_ELEMENT_COUNT_LIMIT
 
 
 def test_a_flat_sheet_counts_one_prism_per_pair_of_triangles(native):
@@ -144,7 +145,7 @@ def test_a_flat_sheet_counts_one_prism_per_pair_of_triangles(native):
     assert whole["estimate"] == pytest.approx(1.5 * locked + volume + edges, rel=0.03)
     fine, _ = cad_mesh.prepare(flat_plate(), 3.0, None)
     estimate, refusal = cad_mesh.limits_before_meshing(fine)
-    assert refusal is None and estimate < cad_mesh.DEFAULT_ELEMENT_COUNT_LIMIT
+    assert refusal is None and estimate < DEFAULT_ELEMENT_COUNT_LIMIT
 
 
 def test_a_plate_as_thick_as_the_size_counts_its_surfaces(native):
