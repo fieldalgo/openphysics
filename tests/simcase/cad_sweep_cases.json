@@ -3012,7 +3012,7 @@
    "needs": [
     "limit"
    ],
-   "notes": "A run over 8192 MB by ten times is out of reach within the element limit (600,000 expected tetrahedra): the structural paths reach 8192 MB from about 518,000 expected tetrahedra or 56,000 nodes (section 8), not ten times it; so the factor-independent refusal uses the documented lowered limit. CAD_RESULT_LIMIT memory after meshing needs a mesh larger than its calibrated estimate, which the calibration factor (the largest observed ratio) is meant to exclude; it is not registered."
+   "notes": "A run over 8192 MB by ten times is out of reach within the element limit (600,000 expected tetrahedra when it was registered, 750,000 for a run with a structure since 2026-12-28): the structural paths reach 8192 MB from about 518,000 expected tetrahedra or 56,000 nodes (section 8), not ten times it; so the factor-independent refusal uses the documented lowered limit. CAD_RESULT_LIMIT memory after meshing needs a mesh larger than its calibrated estimate, which the calibration factor (the largest observed ratio) is meant to exclude; it is not registered."
   },
   {
    "id": "LM2",

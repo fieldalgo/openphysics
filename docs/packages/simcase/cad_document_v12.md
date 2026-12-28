@@ -197,7 +197,7 @@ needs a whole-number limit.
 Within the element limit only structural runs can reach 8192 MB: refused before meshing above about
 477 000 expected tetrahedra (1.86 × 477 470 × 9.061 / 1000 + 145 = 8192), and after meshing above about
 888 100 tetrahedra. (Since version 16 section 21.2 a first-order structure solved once on one mesh is taken at 1.2
-times the count, not 1.86: before meshing it would be refused above about 740 000, past its element limit.) Heat and electric runs stay below 3 770 MB at the element limit. A transient heat run's history is bounded by version 10 section 10
+times the count, not 1.86: before meshing it is refused above about 740 000, just under the element limit of 750 000 that version 16 section 24 gives a run with a structure.) Heat and electric runs stay below 3 770 MB at the element limit. A transient heat run's history is bounded by version 10 section 10
 (at most 2·10⁷ values, about 160 MB), so it is not refused for memory in practice. The estimate route
 
 - `POST /api/model3d/cad/estimate` with `{doc, study, h_mm, curve_tolerance_mm}` answers, before any
