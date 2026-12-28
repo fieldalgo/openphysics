@@ -59,7 +59,7 @@ def scaled(native, monkeypatch):
         if heat_electric is not None:
             monkeypatch.setattr(cad_mesh, "HEAT_ELECTRIC_LIMIT", heat_electric)
         if structure is not None:
-            monkeypatch.setattr(cad_mesh, "DEFAULT_ELEMENT_COUNT_LIMIT", structure)
+            monkeypatch.setattr(cad_mesh, "STRUCTURE_LIMIT", structure)
         monkeypatch.setattr(cad_mesh, "COUNT_STOP", cad_mesh.BEFORE_MESHING_ALLOWANCE * cad_mesh.HEAT_ELECTRIC_LIMIT)
         cad_mesh._counts.clear()
     yield estimate, limits
@@ -105,6 +105,49 @@ def test_a_run_with_a_structure_keeps_the_studio_limit_before_meshing(scaled, ki
     p = refusal["params"]
     assert refusal["code"] == "CAD_MESH_LIMIT" and p["reason"] == "elements", refusal
     assert p["limit"] == math.ceil(estimate) - 1 and "estimate_limit" not in p     # compared with the limit itself
+
+
+@pytest.fixture
+def counted(monkeypatch):
+    """A function that answers the check before meshing of a run for a count, without a part: the count is as if kept."""
+    monkeypatch.setenv(cad_limits.LIMIT_VARIABLE, "65536")             # the memory limit, which comes after, is not met
+    prepared = dict(solid=dict(plc={}), doc={}, settings=dict(h_mm=1.0))
+    monkeypatch.setattr(cad_mesh, "_counts_key", lambda prepared: "a count")
+
+    def check(kinds, count):
+        monkeypatch.setitem(cad_mesh._counts, "a count", dict(stop=cad_mesh.COUNT_STOP, estimate=float(count), volume=1.0,
+                                                              graded_share=0.0, whole=True))
+        return cad_mesh.limits_before_meshing(prepared, (kinds, 0, True))
+    return check
+
+
+@pytest.mark.parametrize("kinds", STRUCTURE[:3], ids="+".join)
+def test_a_structure_takes_750_000_tetrahedra_and_not_one_more(counted, kinds):
+    """Section 24's limit of a run with a structure at its boundary, before meshing and on the mesh, without the allowance of
+    the heat and electric runs."""
+    assert counted(kinds, 750_000) == (750_000, None)
+    estimate, refusal = counted(kinds, 750_001)
+    assert estimate is None and refusal["code"] == "CAD_MESH_LIMIT", refusal
+    p = refusal["params"]
+    assert (p["reason"], p["estimate"], p["limit"]) == ("elements", 750_001, 750_000) and "estimate_limit" not in p
+    assert cad_mesh.structure_limit_refusal(kinds, 750_000) is None
+    assert cad_mesh.structure_limit_refusal(kinds, 750_001)["params"] == {"reason": "structure_elements",
+                                                                          "tetrahedra": 750_001, "limit": 750_000}
+
+
+@pytest.mark.parametrize("kinds", STRUCTURE[3:], ids="+".join)
+def test_order_2_has_the_same_element_limit_before_its_own_limit_of_unknowns(counted, kinds):
+    assert counted(kinds, 750_001)[1]["params"]["reason"] == "elements"
+    assert counted(kinds, 750_000)[1]["params"]["reason"] == "unknowns"      # 820,000 unknowns, unchanged
+
+
+@pytest.mark.parametrize("kinds", HEAT_ELECTRIC, ids="+".join)
+def test_a_heat_or_electric_run_does_not_have_the_structures_limit(counted, kinds):
+    for count in (750_001, 900_001, 1_350_000):
+        assert counted(kinds, count) == (count, None)
+    p = counted(kinds, 1_350_001)[1]["params"]
+    assert (p["reason"], p["limit"], p["estimate_limit"]) == ("elements", 900_000, 1_350_000)
+    assert cad_mesh.structure_limit_refusal(kinds, 900_000) is None
 
 
 def test_the_mesh_limit_is_compared_with_the_mesh_not_the_estimate():
@@ -173,14 +216,14 @@ def test_a_mesh_kept_from_a_heat_run_does_not_pass_into_a_structure_run(native, 
     estimate, _ = cad_mesh.limits_before_meshing(prepared_plate())
     if math.ceil(estimate) >= tetrahedra:
         pytest.fail(f"the plate's estimate {estimate} is not below its mesh {tetrahedra}: choose another stand-in")
-    monkeypatch.setattr(cad_mesh, "DEFAULT_ELEMENT_COUNT_LIMIT", tetrahedra - 1)
+    monkeypatch.setattr(cad_mesh, "STRUCTURE_LIMIT", tetrahedra - 1)
     reply = plate.run(structure_doc())
     assert reply["ok"] is False and reply["code"] == "CAD_MESH_LIMIT", reply
     assert reply["params"] == {"reason": "structure_elements", "tetrahedra": tetrahedra, "limit": tetrahedra - 1}
     assert len(cad_mesh._cache) == 1                                           # kept, not made again
     electric = cad_study.run(plate_run("electric"), "study99", 2.0, None, jobs=plate.Jobs())
     assert electric["ok"], electric
-    monkeypatch.setattr(cad_mesh, "DEFAULT_ELEMENT_COUNT_LIMIT", tetrahedra)
+    monkeypatch.setattr(cad_mesh, "STRUCTURE_LIMIT", tetrahedra)
     assert plate.run(structure_doc())["ok"]
 
 
@@ -188,7 +231,7 @@ def test_a_structure_run_that_makes_a_mesh_over_its_limit_is_refused_and_the_mes
     cad_mesh._cache.clear()
     cad_mesh._counts.clear()
     estimate, _ = cad_mesh.limits_before_meshing(prepared_plate())
-    monkeypatch.setattr(cad_mesh, "DEFAULT_ELEMENT_COUNT_LIMIT", math.ceil(estimate))
+    monkeypatch.setattr(cad_mesh, "STRUCTURE_LIMIT", math.ceil(estimate))
     reply = plate.run(structure_doc())
     kept = list(cad_mesh._cache.values())
     assert len(kept) == 1
@@ -205,9 +248,9 @@ def test_the_mesh_route_says_when_a_mesh_serves_heat_and_electric_runs_only(nati
     built = cad_mesh.generate(copy.deepcopy(doc), 2.0, jobs=plate.Jobs())
     assert built["ok"] and built["heat_electric_only"] is False, built
     tetrahedra = built["stats"]["tetrahedra"]
-    monkeypatch.setattr(cad_mesh, "DEFAULT_ELEMENT_COUNT_LIMIT", tetrahedra)
+    monkeypatch.setattr(cad_mesh, "STRUCTURE_LIMIT", tetrahedra)
     assert cad_mesh.generate(copy.deepcopy(doc), 2.0, jobs=plate.Jobs())["heat_electric_only"] is False
-    monkeypatch.setattr(cad_mesh, "DEFAULT_ELEMENT_COUNT_LIMIT", tetrahedra - 1)
+    monkeypatch.setattr(cad_mesh, "STRUCTURE_LIMIT", tetrahedra - 1)
     again = cad_mesh.generate(copy.deepcopy(doc), 2.0, jobs=plate.Jobs())
     assert again["ok"] and again["reused"] and again["heat_electric_only"] is True
 

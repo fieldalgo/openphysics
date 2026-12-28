@@ -100,9 +100,9 @@ ESTIMATE_FACTOR = 1.86
 #: most 1.16 times. A coupled loop and a run on several meshes, not measured, keep ``ESTIMATE_FACTOR``
 TIME_FACTOR = 1.2
 #: and for the memory of a first-order structure that is solved once on one mesh, alone or after its heat, a maintainer decision:
-#: at most 0.94 times the line at the count alone over the public runs. With it that line reaches the default limit at 740,000
-#: expected tetrahedra, above a structure's element limit, so it stops none of those before meshing; the watchdog stops a run
-#: that passes the limit
+#: at most 0.94 times the line at the count alone over the public runs. With it that line reaches 8,192 MB at 740,000 expected
+#: tetrahedra and 8,300 MB at a structure's element limit (cad_mesh.STRUCTURE_LIMIT), so under a limit of that size or more it stops
+#: none of those before meshing; the watchdog stops a run that passes the limit
 FIRST_ORDER_MEMORY_FACTOR = 1.2
 #: cad_document_v16.md section 28.5, the user's decision of 2026-12-25: the steady heat run at order 2 (solved once on one
 #: mesh) is taken before meshing at this factor of the count too, not ESTIMATE_FACTOR: its line, 190 MB + 6.7 MB per 1000
