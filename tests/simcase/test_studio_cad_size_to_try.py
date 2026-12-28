@@ -108,7 +108,7 @@ def test_the_route_adds_a_size_only_over_the_limit(monkeypatch):
 
 
 def test_a_structure_size_is_compared_with_the_structure_limit(monkeypatch):
-    # section 24: a structure run's limit, 600,000, not the count's own 900,000; 2 (700,000 x 1.86 / 600,000)^(1/3)
+    # section 24: a structure run's limit, here 600,000, not the count's own 900,000; 2 (700,000 x 1.86 / 600,000)^(1/3)
     # = 2.589, so 2.6 first, where 330,000 x 1.86 = 613,800 fits 900,000 but not 600,000, then 3.3
     asked = stand_in(monkeypatch, lambda h: found(h, 330000 if h < 3 else 300000, 200000, limit=900000))
     got = cad_mesh.size_to_try({}, found(2.0, 700000, 600000, limit=900000), None, MARGIN, limit=600000)
@@ -221,7 +221,7 @@ def test_the_structure_size_asked_again_clears_a_structure_runs_limit(native, mo
     h = over["suggested_structure_h_mm"]
     assert h > 3.0 and h == cad_mesh._two_digits_up(h)
     again = cad_mesh.count(flat_plate(), h)
-    # the before-meshing test (the count within 600,000 here) and the mesh test, at the margin, as for a heat size
+    # the before-meshing test (the count within the limit set here) and the mesh test, at the margin, as for a heat size
     assert again["ok"] and again["estimate"] == over["suggested_structure_estimate"]
     assert again["estimate"] * cad_limits.ESTIMATE_FACTOR <= again["structure_limit"]
     assert not any(k.startswith("suggested") for k in again)

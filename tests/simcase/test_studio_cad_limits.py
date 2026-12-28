@@ -164,14 +164,19 @@ class Jobs:
 
 
 def test_a_first_order_structure_within_its_element_limit_is_not_refused_for_memory_before_meshing(monkeypatch):
-    """cad_document_v16.md section 21.2: solved once, alone or after its heat, it is taken at 1.2 times the count, and at the
-    default limit the memory refuses it from about 740,000 counted tetrahedra, above the element limit of 600,000. A coupled
+    """cad_document_v16.md section 21.2: solved once, alone or after its heat, it is taken at 1.2 times the count, and from a
+    limit of 8,300 MB on the memory refuses none within the element limit of 750,000; at 8,192 MB it refuses from about 740,000
+    counted tetrahedra. A coupled
     loop, several meshes (``once`` False), order 2 and the kinds beside a structure keep the count's own factor."""
+    from simcase.studio import cad_mesh
     monkeypatch.setenv(cad_limits.LIMIT_VARIABLE, "8192")
     refused = lambda n, kinds, once: cad_limits.before_meshing_refusal(n, kinds, 10, once)
     for kinds in (["structural"], ["steady_heat", "structural"], ["transient_heat", "structural"]):
         assert refused(600000, kinds, True) is None and refused(740000, kinds, True) is None
         assert refused(741000, kinds, True)["params"]["reason"] == "memory"
+        monkeypatch.setenv(cad_limits.LIMIT_VARIABLE, "8300")
+        assert refused(cad_mesh.STRUCTURE_LIMIT, kinds, True) is None
+        monkeypatch.setenv(cad_limits.LIMIT_VARIABLE, "8192")
         assert refused(477000, kinds, False) is None and refused(478000, kinds, False)["params"]["reason"] == "memory"
         t, n = cad_limits.before_meshing(100000)
         assert cad_limits.expected_memory_mb(kinds, t, n, 10, True) == pytest.approx(145 + 9.061 * 120)

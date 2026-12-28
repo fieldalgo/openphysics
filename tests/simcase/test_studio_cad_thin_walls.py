@@ -63,17 +63,17 @@ def test_a_wall_at_the_threshold_is_not_thin():
 
 
 def test_the_estimate_refuses_a_thin_shell_before_meshing(monkeypatch):
-    """A 0.1 mm cup at size 2: the mesher would insert more points than its cap (measured: refused
-    after 34 s); the estimate (about 627,000) is above a structure's element limit, so meshing for a
-    structural run never starts. A heat or electric run is counted against 1,350,000 before meshing
+    """A 0.09 mm cup at size 1: the estimate (about 781,000) is above a structure's element limit, so meshing for a
+    structural run never starts (a 0.1 mm cup at size 2, about 627,000, was refused by the mesher's point cap after 34 s
+    where nothing stopped it before). A heat or electric run is counted against 1,350,000 before meshing
     (cad_document_v16.md section 24), which this cup is under."""
     def unexpected(*args, **kwargs):
         pytest.fail("a model over the limit reached the mesh worker")
     monkeypatch.setattr(cad_mesh.subprocess, "run", unexpected)
-    solid = open_cup(0.1)
-    count, _ = estimate(solid, 2.0)
-    assert count > DEFAULT_ELEMENT_COUNT_LIMIT
-    prepared = dict(doc=DOC, solid=solid, settings=dict(h_mm=2.0, quality="practical", alpha=1.0))
+    solid = open_cup(0.09)
+    count, _ = estimate(solid, 1.0)
+    assert count > cad_mesh.STRUCTURE_LIMIT
+    prepared = dict(doc=DOC, solid=solid, settings=dict(h_mm=1.0, quality="practical", alpha=1.0))
     started = time.perf_counter()
     reply = cad_mesh.mesh(prepared, jobs=None, solve=(["structural"], None))
     assert reply["ok"] is False and reply["code"] == "CAD_MESH_LIMIT"

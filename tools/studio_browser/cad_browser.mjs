@@ -4086,17 +4086,17 @@ try {
       await tab.waitForFunction(() => { const l = document.getElementById('cad-mesh-count-result'); return l && l.dataset.verdict; }, null, {timeout: 120000}).catch(() => {});
       return tab.evaluate(() => { const l = document.getElementById('cad-mesh-count-result'); return {verdict: l?.dataset.verdict ?? null, text: l?.textContent ?? null}; });
     };
-    const cn = {over: await countAt('0.3'), near: await countAt('0.44'), under: await countAt('0.6')};
+    const cn = {over: await countAt('0.3'), near: await countAt('0.4'), under: await countAt('0.6')};
     await tab.screenshot({path: join(out, 'cn-count.png')});
     await tab.fill('#cad-mesh-form [name=mesh-size-mm]', '0.7').catch(() => {});
     cn.stale = await tab.evaluate(() => document.getElementById('cad-mesh-count-result')?.textContent ?? null);
     cn.asked = asked.slice(); cn.stats = await tab.evaluate(() => !!document.getElementById('cad-mesh-stats'));
     await tab.close();
     // version 16 section 24: a steady heat or electric run takes 900,000 tetrahedra, a count may reach 1,350,000 before
-    // meshing, and a run with a structure 600,000, which the line gives its own size for
-    check('CN Count tetrahedra on the bar without meshing: 0.3 mm refused (at least), 0.44 mm may still exceed the element limit at the 1.86 margin, 0.6 mm expected to fit it; a changed size takes the line away',
-      cn.over.verdict === 'refused' && /^At 0\.3 mm, curve tolerance 0\.1 mm: counted at least 1,866,034 tetrahedra, over the 1,350,000 a count may reach before meshing \(the mesh itself may have 900,000\)\. The mesh would be refused\. Try \d+(\.\d+)? mm: counted about [\d,]+ tetrahedra there, within the limit even at the safety factor 1\.86\. A run with a structure takes at most 600,000 tetrahedra and would be refused at this size\. For one, try \d+(\.\d+)? mm: counted about [\d,]+ tetrahedra there, within 600,000 even at the safety factor 1\.86\.$/.test(cn.over.text ?? '')
-      && cn.near.verdict === 'maybe' && /^At 0\.44 mm, curve tolerance 0\.1 mm: counted about [\d,]+ tetrahedra, limit 900,000\. The mesh may still exceed the element limit: with the safety factor 1\.86 the count is about [\d,]+, over the limit\. A larger mesh size lowers the count\. Generating the mesh tells for sure\. A run with a structure takes at most 600,000 tetrahedra and would be refused at this size\. For one, try \d+(\.\d+)? mm: counted about [\d,]+ tetrahedra there, within 600,000 even at the safety factor 1\.86\.$/.test(cn.near.text ?? '')
+    // meshing, and a run with a structure 750,000, which the line gives its own size for
+    check('CN Count tetrahedra on the bar without meshing: 0.3 mm refused (at least), 0.4 mm may still exceed the element limit at the 1.86 margin, 0.6 mm expected to fit it; a changed size takes the line away',
+      cn.over.verdict === 'refused' && /^At 0\.3 mm, curve tolerance 0\.1 mm: counted at least 1,866,034 tetrahedra, over the 1,350,000 a count may reach before meshing \(the mesh itself may have 900,000\)\. The mesh would be refused\. Try \d+(\.\d+)? mm: counted about [\d,]+ tetrahedra there, within the limit even at the safety factor 1\.86\. A run with a structure takes at most 750,000 tetrahedra and would be refused at this size\. For one, try \d+(\.\d+)? mm: counted about [\d,]+ tetrahedra there, within 750,000 even at the safety factor 1\.86\.$/.test(cn.over.text ?? '')
+      && cn.near.verdict === 'maybe' && /^At 0\.4 mm, curve tolerance 0\.1 mm: counted about [\d,]+ tetrahedra, limit 900,000\. The mesh may still exceed the element limit: with the safety factor 1\.86 the count is about [\d,]+, over the limit\. A larger mesh size lowers the count\. Generating the mesh tells for sure\. A run with a structure takes at most 750,000 tetrahedra and would be refused at this size\. For one, try \d+(\.\d+)? mm: counted about [\d,]+ tetrahedra there, within 750,000 even at the safety factor 1\.86\.$/.test(cn.near.text ?? '')
       && cn.under.verdict === 'fits' && /^At 0\.6 mm, curve tolerance 0\.1 mm: counted about [\d,]+ tetrahedra, limit 900,000\. Expected to fit the element limit: /.test(cn.under.text ?? '')
       && cn.stale === '' && JSON.stringify(cn.asked) === '["count","count","count"]' && cn.stats === false,
       cn);
