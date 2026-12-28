@@ -3,7 +3,7 @@
 """The CAD element limit by kind of run (cad_document_v16.md section 24). A heat or electric run (steady heat,
 transient heat, electric, Joule) is refused before meshing only when the estimate passes 1.5 x 900,000 tetrahedra,
 and on its mesh past 900,000. A run with a structure in it (structural, thermo-structural, at either element order)
-keeps the Studio limit, 600,000, before meshing as before and on the mesh itself, a mesh kept from a heat run
+takes 750,000 (600,000 until 2026-12-28), before meshing and on the mesh itself, a mesh kept from a heat run
 included. The mesh route builds up to 900,000 and says when the mesh serves heat and electric runs only.
 
 The limits are tested on both sides with the stage 6a plate and the limits scaled down to its counts: the rule
@@ -36,7 +36,7 @@ def test_the_limits_by_kind_of_run():
     for kinds in HEAT_ELECTRIC:
         assert cad_mesh.element_limits(kinds) == (1_350_000, 900_000), kinds
     for kinds in STRUCTURE:
-        assert cad_mesh.element_limits(kinds) == (600_000, 600_000), kinds
+        assert cad_mesh.element_limits(kinds) == (750_000, 750_000), kinds
     assert cad_mesh.element_limits(None) == (1_350_000, 900_000)       # the mesh route and the count
     assert cad_mesh.COUNT_STOP == 1_350_000                            # every run counts as far
 
@@ -48,7 +48,7 @@ def test_every_solve_kind_is_one_or_the_other():
 
 @pytest.fixture
 def scaled(native, monkeypatch):
-    """The plate's whole count at h 2 mm, and a function that sets the heat and electric limit and the Studio limit
+    """The plate's whole count at h 2 mm, and a function that sets the heat and electric limit and the structure's
     (the count stopping where the largest of them stops)."""
     cad_mesh._counts.clear()
     prepared = prepared_plate()
@@ -95,7 +95,7 @@ def test_a_heat_or_electric_run_is_refused_before_meshing_only_past_one_and_a_ha
 
 
 @pytest.mark.parametrize("kinds", STRUCTURE, ids="+".join)
-def test_a_run_with_a_structure_keeps_the_studio_limit_before_meshing(scaled, kinds):
+def test_a_run_with_a_structure_has_its_own_limit_before_meshing(scaled, kinds):
     estimate, limits = scaled
     limits(heat_electric=10 ** 7, structure=math.ceil(estimate))
     _, refusal = cad_mesh.limits_before_meshing(prepared_plate(), (kinds, 0))
@@ -154,10 +154,10 @@ def test_the_mesh_limit_is_compared_with_the_mesh_not_the_estimate():
     for kinds in HEAT_ELECTRIC + (None,):
         assert cad_mesh.structure_limit_refusal(kinds, 10 ** 9) is None
     for kinds in STRUCTURE:
-        assert cad_mesh.structure_limit_refusal(kinds, 600_000) is None
-        refusal = cad_mesh.structure_limit_refusal(kinds, 600_001)
+        assert cad_mesh.structure_limit_refusal(kinds, 750_000) is None
+        refusal = cad_mesh.structure_limit_refusal(kinds, 750_001)
         assert refusal["code"] == "CAD_MESH_LIMIT"
-        assert refusal["params"] == {"reason": "structure_elements", "tetrahedra": 600_001, "limit": 600_000}
+        assert refusal["params"] == {"reason": "structure_elements", "tetrahedra": 750_001, "limit": 750_000}
 
 
 def test_the_mesher_stops_at_the_heat_and_electric_limit(native, monkeypatch):
@@ -205,14 +205,14 @@ def structure_doc():
 def test_a_mesh_kept_from_a_heat_run_does_not_pass_into_a_structure_run(native, order, monkeypatch):
     """The same plate, meshed once: the heat run makes and keeps the mesh, and a structure run on that kept mesh is
     refused for its own limit, after meshing, with the mesh's count. The mesh stays kept: an electric run reuses it.
-    With the Studio limit at the mesh's count the structure run solves."""
+    With the structure's limit at the mesh's count the structure run solves."""
     cad_mesh._cache.clear()
     cad_mesh._counts.clear()
     heat = cad_heat.run(heat_doc(), 2.0, jobs=plate.Jobs())
     assert heat["ok"], heat
     assert len(cad_mesh._cache) == 1
     tetrahedra = next(iter(cad_mesh._cache.values()))["stats"]["tetrahedra"]
-    # the estimate passes (the Studio limit before meshing is at the estimate), the mesh does not
+    # the estimate passes (the structure's limit before meshing is at the estimate), the mesh does not
     estimate, _ = cad_mesh.limits_before_meshing(prepared_plate())
     if math.ceil(estimate) >= tetrahedra:
         pytest.fail(f"the plate's estimate {estimate} is not below its mesh {tetrahedra}: choose another stand-in")
@@ -259,7 +259,7 @@ def test_the_count_route_gives_each_limit(native):
     cad_mesh._counts.clear()
     reply = cad_mesh.count(heat_doc(), 2.0)
     assert reply["ok"], reply
-    assert (reply["limit"], reply["estimate_limit"], reply["structure_limit"]) == (900_000, 1_350_000, 600_000)
+    assert (reply["limit"], reply["estimate_limit"], reply["structure_limit"]) == (900_000, 1_350_000, 750_000)
 
 
 def test_an_estimate_gives_the_limit_of_its_kind_of_run(native, order):
@@ -268,4 +268,4 @@ def test_an_estimate_gives_the_limit_of_its_kind_of_run(native, order):
     heat = cad_study.estimate(heat_doc(), None, 2.0, None)
     assert heat["ok"] and heat["limits"]["tetrahedra"] == 900_000, heat
     structure = cad_study.estimate(structure_doc(), "study99", 2.0, None)
-    assert structure["ok"] and structure["limits"]["tetrahedra"] == 600_000, structure
+    assert structure["ok"] and structure["limits"]["tetrahedra"] == 750_000, structure
