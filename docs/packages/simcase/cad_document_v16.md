@@ -2766,9 +2766,9 @@ then adds no advice. A run that saves many intervals can pass it.
   (`tests/simcase/data/cad_loop_time.json`). Not measured: a loop whose Cholesky factor is rejected as nearly singular and factored
   again, which holds both.
 
-**This margin never stops a first-order structure within its element limit before meshing**: at the default 8,192 MB the memory would refuse it from about
-740,000 counted tetrahedra, and the element limit is 600,000 (with 1.86 it was refused from about 477,000). Five runs that
-were refused so now start, and all finish. One at a time on four cores:
+**Under a memory limit of 8,300 MB or more this margin never stops a first-order structure within its element limit before meshing**: the element limit
+is 750,000 (section 24), and at 8,192 MB the memory refuses it from about 740,000 counted tetrahedra (with 1.86 it was refused from about 477,000,
+and the element limit then was 600,000). Five runs that were refused so now start, and all finish. One at a time on four cores:
 
 | NIST part | counted | mesh | expected at 1.86 | at 1.2 | peak | time |
 |---|---|---|---|---|---|---|
@@ -2823,6 +2823,8 @@ plate about as thick as the size too low:
 | 200 × 200 × 1 | 1 | 421,806 | 384,492 | 252,000 |
 | 100 × 100 × 1 | 1.2 | 66,029 | 61,608 | 36,458 |
 | 250 × 250 × 1 | 1 | over 600,000 | 600,165, refused | 393,750, refused only after meshing |
+
+*Refused* is by a structure's limit then, 600,000 tetrahedra; since section 24 raised it to 750,000, the last plate's count is within it.
 
 Limits:
 
@@ -2917,7 +2919,7 @@ twentieth. The refusal said to try another curve tolerance or mesh size; it now 
   short beside the size would be there at a smaller one too. So nothing is said once the size is small enough, for
   regular triangles, or for a body whose own `mesh_size` is below the target.
 - **Not where more elements would be refused.** The count before meshing, and the same surface counted at half the size
-  (`SMALLER_SIZE`), must both be within the run's limit (600,000 with a structure, 900,000 otherwise; section 24). The surface is not sampled
+  (`SMALLER_SIZE`), must both be within the run's limit (750,000 with a structure, 900,000 otherwise; section 24). The surface is not sampled
   again for it, so this is no count of a mesh at that size; the memory check is not asked either.
 
 | Three parts, 35 models | Share of thin, long triangles |
@@ -3083,14 +3085,14 @@ at 0.25 mm; the strip is finite in length and held at its end, so 3.14 is a guid
 
 **Status: built in the server and Studio.** Studio shows `heat_electric_only` under the mesh's counts, words `structure_elements`, and weighs the count line against these limits (the [workspace guide](workspace.md)). A CAD mesh had at most 600,000
 tetrahedra for every run. A heat or electric solve on more fits in the time and memory limits of version 12
-section 8, and a structure near 600,000 is already held back by them. This section raises the limit for heat and
-electric runs only. It changes no other 3D document's limit (`mesh.element_count_limit`, 600,000 by default), the
+section 8, so this section first raised the limit for heat and electric runs to 900,000. A run with a structure kept
+600,000 until 2026-12-28, when the user raised it to 750,000 on the measurements below. The section changes no other 3D document's limit (`mesh.element_count_limit`, 600,000 by default), the
 meshing time limit or the margin of section 21.2.
 
 | Run | Refused before meshing when the estimate is over | Refused when the mesh has more than |
 |---|---|---|
 | steady heat, transient heat, electric, Joule; the mesh route | 1,350,000 (1.5 × 900,000) | 900,000 |
-| structural, thermo-structural, at element order 1 or 2 | 600,000, as before | 600,000 |
+| structural, thermo-structural, at element order 1 or 2 | 750,000 | 750,000 |
 
 - **Before meshing**, `CAD_MESH_LIMIT` `reason` `elements` keeps its keys (section 21). `limit` is the run's mesh limit
   in the table. A heat or electric run's refusal adds `estimate_limit`, the 1,350,000 its estimate was compared with.
@@ -3098,16 +3100,16 @@ meshing time limit or the margin of section 21.2.
   little over 900,000 is meshed, and a mesh over the limit is then refused, after the 2 to 3 minutes that took.
   The count before meshing now stops at 1,350,000 for every run, so a count kept for one run serves the others alike.
 - **On the mesh**, the mesher stops at 900,000 tetrahedra for every run (`CAD_MESH_LIMIT`, unchanged). A run with a
-  structure in it then compares the mesh's own count with 600,000, after the mesh is made or taken from the meshes
+  structure in it then compares the mesh's own count with 750,000, after the mesh is made or taken from the meshes
   kept, and refuses with `CAD_MESH_LIMIT` `reason` `structure_elements`, `tetrahedra` (the mesh's) and `limit`
-  (600,000). The mesh stays kept: a heat or electric run at the same settings takes it. Before, a mesh made for a heat
-  run could not pass 600,000, so no kept mesh was over a structure's limit.
+  (750,000). The mesh stays kept: a heat or electric run at the same settings takes it. Before this section, a mesh made for
+  a heat run could not pass 600,000, the limit then, so no kept mesh was over a structure's limit.
 - **Several meshes** (version 15 section 8): each mesh has the limit of the solves on it. A heat mesh of a
-  thermo-structural study can have up to 900,000 tetrahedra beside a structure mesh of up to 600,000. On one mesh
-  with study bodies (section 18) the whole mesh is compared with 600,000, as its estimate was before.
-- **Replies.** The mesh route's reply gains `heat_electric_only`: `true` when the mesh has more than 600,000
+  thermo-structural study can have up to 900,000 tetrahedra beside a structure mesh of up to 750,000. On one mesh
+  with study bodies (section 18) the whole mesh is compared with 750,000, as its estimate is.
+- **Replies.** The mesh route's reply gains `heat_electric_only`: `true` when the mesh has more than 750,000
   tetrahedra, so that Studio can say the mesh serves heat and electric runs only. The count route of section 21.2
-  answers `limit` 900,000, `estimate_limit` 1,350,000 and `structure_limit` 600,000; over `structure_limit`, it names
+  answers `limit` 900,000, `estimate_limit` 1,350,000 and `structure_limit` 750,000; over `structure_limit`, it names
   a size for a structure run as well (section 21.4). An estimate's `limits.tetrahedra` is its run's mesh limit.
 - **Time and memory** keep their rules and refuse on their own. At 900,000 tetrahedra the time model of version 12
   section 8 expects 154 s for steady heat, 255 s for an electric solve, 407 s for steady Joule heating, 335 s for 10
@@ -3116,7 +3118,29 @@ meshing time limit or the margin of section 21.2.
   heat and 3.1 GB for an electric or Joule run, under the 8,192 MB limit. The time model was measured up to 112,414
   tetrahedra; at 900,000 it is extrapolated.
 
-Not changed: the structure's limits, the margin 1.86, the meshing time limit, the worker's limit of 300,000 fixed
+**A structure's 750,000.** The user's decision, on first-order steel parts held on one face and pressed on another, solved one at a
+time on four cores with 15 GB and a memory limit of 12,288 MB:
+
+| Tetrahedra | Shapes | Most memory | Longest run |
+|---|---|---|---|
+| up to 744,000 | a cube, plates, a bar, blocks held at one end, NIST CTC-01, CTC-03, CTC-05 and FTC-09 | 7.9 GB (a thick block held at one end, factored) | 710 s (CTC-05 at 724,000) |
+| 842,000 to 881,000 | the same shapes, and CTC-04, CTC-05, FTC-06, FTC-08, FTC-10 and FTC-11 | 9.4 GB | 925 s (CTC-05) |
+
+Every run up to 744,000 was solved. Near 880,000 CTC-05 passed the 900 s limit of a run: its first iteration does not converge, and
+about 4,900 steps of it are lost before a second one does. The others there took at most 454 s.
+
+- **No allowance before meshing.** The meshes had 0.96 to 1.34 times their count, so a count over the limit seldom gives a mesh within
+  it, and to find out takes about two minutes.
+- **Order 2 has the same element limit**, and its own of 820,000 unknowns (section 15.6), which comes far below it.
+- **Memory can refuse first.** The memory estimate before meshing refuses a first-order structure from about 552,000 counted
+  tetrahedra on a computer of 8 GB (a limit of 6,144 MB), 740,000 at 8,192 MB, and none within the element limit from 8,300 MB. So
+  on a computer of 8 GB the higher limit changes little.
+- **Where the estimates are too low.** After meshing, thick blocks that are factored took up to 1.18 times the memory estimate, below
+  600,000 tetrahedra up to 1.10 times; the watchdog stops a run that passes the limit. CTC-05 took 2.1 to 2.4 times its
+  expected time at every size, and is not warned of.
+- **Not measured**: other computers, a run without PyAMG, parts in a box of air, several bodies.
+
+Not changed: the margin 1.86, the meshing time limit, the worker's limit of 300,000 fixed
 triangles (section 21.3), and the default limit of other 3D documents.
 
 ## 25. A first-order structure factored where its iteration stalls
@@ -3697,7 +3721,8 @@ it is factored in 22 s, with 1,906 MB. To have one limit on several computers, s
 | 8 GB | 0 | 2 | 0 |
 | 16 GB and more | 0 | 0 | 0 |
 
-At 8,192 MB none of them is refused. Above about 10,300 MB no run within its element limit is refused for memory before meshing. Large second-order parts
+At 8,192 MB none of them is refused. Above about 12,800 MB no run within its element limit is refused for memory before meshing (10,300 MB while a structure's limit was 600,000, section 24):
+a coupled loop or a structure on several meshes is taken at 1.86 times its count, and at 12,288 MB it is refused from about 720,000. Large second-order parts
 such as CTC-01 are factored from about 10,500 MB (from 21,000 MB before section 32).
 
 **What it does not cover.** The limit is one solve's, and a server solves one at a time. The server and the browser took 1.6 GB together

@@ -203,7 +203,7 @@ bonded contact at an edge or a corner.
 |---|---|---|
 | Target size `h_mm`; curve tolerance `curve_tolerance_mm` | positive; positive and at most `h_mm` | `CAD_MESH_SIZE` |
 | Time: F, the analytic curved faces of hole tools and pattern copies, counted in the worker's replay for meshing | at most 400 | `CAD_MESH_LIMIT` `reason` `time`, `params` `{estimate: F, limit: 400}` |
-| Elements: the expected tetrahedra (version 6 section 8) | at most 600,000 | `CAD_MESH_LIMIT` `reason` `elements` |
+| Elements: the expected tetrahedra (version 6 section 8) | at most 750,000 with a structure, which is also its mesh's limit; 1,350,000 for a heat or electric run, whose mesh may have 900,000 (version 16 section 24) | `CAD_MESH_LIMIT` `reason` `elements` |
 | Memory: the solve's calibrated peak memory before meshing | at most the memory limit | `CAD_MESH_LIMIT` `reason` `memory` |
 | Mesh quality: positive volumes, every body and face present, face areas within 10⁻⁶ and body volumes within 10⁻⁶ plus the curved faces' deviation, no sliver (`V / h³` at least 10⁻¹²; flat tetrahedra are first removed where possible, version 9 section 7), a cone or sphere face sampled on its lattice with no angle below 15 degrees | as versions 6 and 9 state | `CAD_MESH_QUALITY` `reason` `orientation`, `missing`, `area`, `volume`, `sliver`, `angle`, `mesher` |
 | A worker request longer than its limit | 60 s plus 3 s per MiB of file text | `CAD_WORKER` `timeout` |
@@ -278,8 +278,8 @@ heat), 2.493 (transient heat, plus 8 × 10⁻⁶ per node and step beyond 10), 3
 (structural); a Joule or thermo-structural run takes the largest of its solves. Before meshing, T is
 1.86 times the expected tetrahedra and N is 0.35 T; a first-order structure solved once on one mesh, and the time of any study
 solved so, take 1.2 times ([version 16 section 21.2](cad_document_v16.md#212-the-count-before-meshing)). Within the element limit
-only structures that are second-order, coupled or on several meshes can reach 8,192 MB; at that limit the latter two are refused before meshing
-above about 477,000 expected tetrahedra. On a computer of less than about 11 GB the limit is lower and refuses more, and a model can be solved by another
+only structures can reach 8,192 MB; at that limit one that is coupled or on several meshes is refused before meshing above about 477,000 expected
+tetrahedra, and a first-order one solved once above about 740,000. On a computer of less than about 11 GB the limit is lower and refuses more, and a model can be solved by another
 method than on a larger computer (its answers then differ by rounding, on the five parts measured). The estimate route also
 gives the expected time, 2.2 + Σ k T / 1000 s with k = 0.298, 0.370, 0.281 and 0.379, plus 0.001 T /
 1000 s per transient step beyond 10. It is an estimate only; nothing is refused for it. When the typical time is
