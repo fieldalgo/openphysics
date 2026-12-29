@@ -1220,12 +1220,27 @@ V30을 판정합니다. 수동 실행으로만 돕니다. `release.yml`의 `buil
   커널을 컴파일하므로 job이 meshloom의 Rust 도구 모음을 먼저 설치하고 걸린 시간을 단계 요약에 적습니다).
   `OPENPHYSICS_CAD_WORKER`를 지우고 PATH에 다른 작업자가 없을 때 simcase가 휠의 실행 파일을 찾아야 하고, 추적
   중인 시험 사본에서 CAD 작업자 휠과 Studio CAD 시험(`TEST_FILES`)이 skip 없이 통과해야 합니다.
+- `distributions`, `kernel`, `assemble`은 `meshloom wheels` 워크플로의 job을 그대로 복사한 것입니다(도구 시험이
+  둘을 같게 유지합니다). 이 커밋의 릴리스 배포물 여덟 개, meshloom의 플랫폼 휠, 그리고 로컬 휠 대신 그 휠들을
+  넣은 릴리스 묶음을 만듭니다.
+- `full-install`은 각 플랫폼의 러너에서 Python 3.12와 3.15로 `tools/check_cad_wheel_install.py`를 실행합니다.
+  아무것도 빌드하지 않는 사용자의 경로입니다. 체크아웃 밖의 새 venv에 OpenPhysics 배포물은 모두 이 한 실행의
+  휠로만(파일 URL로 `pip install --only-binary=:all:`), 제3자 의존성은 PyPI에서 설치합니다. `pip check`가
+  통과해야 하고, 각 배포물은 빌드한 파일의 버전과 URL을 보고해야 합니다. `OPENPHYSICS_CAD_WORKER`를 지우고
+  PATH에 다른 작업자가 없을 때 `tools/wheel_consumers/cad_studio_run.py`가 설치된 `openphysics` 명령을 띄우고
+  `tests/simcase/data/cad_step/box_mm.step`(20 × 10 × 5 mm)으로 Studio의 HTTP 경로를 지납니다. 휠에서 찾은
+  작업자, STEP 목록과 재생(1000 mm³, 면 여섯), h 2 mm 메시(부피 1000 mm³), 전도 해석(k 10 W/(m·K), 5 mm
+  떨어진 두 면에 300 K와 320 K: 각 면으로 8 W, 상대 1e-8, 저장된 에너지 균형 검사 포함), 구조 해석(대칭면
+  셋과 10 × 5 mm 면의 축방향 10 kN 힘을 균일 봉의 장과 말뭉치 허용오차로 비교: 끝 평균 변위 0.02 mm, von
+  Mises 200 MPa, 반력 −10 kN, 하중 일 0.2 J)입니다. 열한 단계가 모두 통과해야 하며, 건너뛰거나 빠진 단계는
+  실패입니다. 보고서와 Studio 로그는 artifact로 올립니다.
 
 `tools/check_licenses.py`는 설치된 휠을 실행 파일을 담은 유일한 자체 배포판으로 다루고,
 `tools/check_release_version.py`는 그 버전을 lockstep으로 맞추며, `check_distributions.py --assemble`과
 `tools/audit_distribution_artifacts.py`는 그 휠을 다른 배포물과 함께 받습니다(하나라도 있으면 다섯 플랫폼 모두).
-`release.yml`은 아직 그것을 빌드하지 않습니다. 아직 워크플로 실행 결과를 읽지 않았으므로 macOS, Windows, Linux
-aarch64의 휠은 **미검증**입니다.
+`release.yml`은 아직 그것을 빌드하지 않습니다. 이 휠들은 아직 PyPI에 없으므로 전체 설치 경로에는 워크플로의
+artifact가 필요합니다. 로컬에서 빌드한 휠로 Linux x86_64의 Python 3.12와 3.13에서 통과합니다. 확장한 워크플로의
+실행 결과를 아직 읽지 않았으므로 macOS, Windows, Linux aarch64의 경로는 **미검증**입니다.
 
 #### Linux 해시로 고정한 시험
 
