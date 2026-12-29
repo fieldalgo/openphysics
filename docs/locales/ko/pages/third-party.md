@@ -346,6 +346,13 @@ C·C++ 소스는 들어 있지 않습니다.
 - `cad-worker` 작업이 다시 빌드할 때마다 이 파일을 검사합니다.
 - `build.py`는 실행 파일 옆에 사본(`<실행 파일>.notices.txt`)을 두고, `openphysics-cad-worker --notices`는
   그 내용을 출력합니다.
+- 같은 스크립트가 같은 구성 요소의 CycloneDX 1.5 SBOM
+  [`tools/studio_cad/openphysics-cad-worker.cyclonedx.json`](../../../../tools/studio_cad/openphysics-cad-worker.cyclonedx.json)도
+  씁니다. 링크되는 모든 크레이트(Cargo.lock의 SHA-256 포함), SolidCraft와 solidcore 크레이트, 툴체인 버전의 표준
+  라이브러리를 담습니다. 시각·일련번호·로컬 경로가 없어 같은 고정과 툴체인이면 바이트가 같고, `cad-worker`
+  작업이 고지와 함께 검사합니다. 휠은 이것을 `.dist-info/sboms`에 담고,
+  `check_distributions.check_cad_worker_wheel`은 이것이 고지의 구성 요소를 같은 라이선스로 정확히 나열할 것을
+  요구합니다.
 
 | 구성 요소 | 라이선스 | 쓰는 방식 |
 |---|---|---|

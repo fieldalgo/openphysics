@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """Build the ``openphysics-cad-worker`` platform wheel: the Studio CAD worker executable that
 tools/studio_cad/build.py makes from SolidCraft v0.55.0, with the ``openphysics_cad_worker`` package
-(tools/studio_cad/wheel) that gives its path to simcase, and its notices.
+(tools/studio_cad/wheel) that gives its path to simcase, its notices and its CycloneDX SBOM
+(tools/studio_cad/openphysics-cad-worker.cyclonedx.json, in ``.dist-info/sboms``).
 
 Prototype (stage 8a): ``python tools/studio_cad/build_wheel.py <solidcraft checkout> <out dir>`` builds the
 executable with build.py and writes ``openphysics_cad_worker-<version>-py3-none-<platform>.whl``;
@@ -35,6 +36,7 @@ ROOT = HERE.parents[1]
 NAME = "openphysics-cad-worker"
 PACKAGE = "openphysics_cad_worker"
 EXE = NAME + (".exe" if os.name == "nt" else "")
+SBOM = HERE / "openphysics-cad-worker.cyclonedx.json"
 #: a fixed time for every entry, so the same files give the same wheel bytes
 EPOCH = (1980, 1, 1, 0, 0, 0)
 
@@ -118,6 +120,7 @@ def write_wheel(executable: Path, out: Path, tag: str, strip: bool) -> Path:
             (f"{dist_info}/licenses/LICENSE", (ROOT / "LICENSE").read_bytes(), 0o644),
             (f"{dist_info}/licenses/NOTICE", (ROOT / "NOTICE").read_bytes(), 0o644),
             (f"{dist_info}/licenses/THIRD_PARTY_NOTICES", notices, 0o644),
+            (f"{dist_info}/sboms/{SBOM.name}", SBOM.read_bytes(), 0o644),
         ]
         record = [_record_line(name, data) for name, data, _ in files] + [f"{dist_info}/RECORD,,"]
         files.append((f"{dist_info}/RECORD", ("\n".join(record) + "\n").encode("utf-8"), 0o644))
