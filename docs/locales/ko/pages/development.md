@@ -1243,10 +1243,10 @@ V30을 판정합니다. 수동 실행으로만 돕니다. `release.yml`의 `buil
 `tools/audit_distribution_artifacts.py`는 그 휠을 다른 배포물과 함께 받습니다(하나라도 있으면 다섯 플랫폼 모두).
 `release.yml`은 아직 그것을 빌드하지 않습니다. 이 휠들은 아직 PyPI에 없으므로 전체 설치 경로에는 워크플로의
 artifact가 필요합니다. Python 3.15에서는 `simcase[studio]`가 PyAMG를 빼므로([제3자](third-party.md)) 같은 단계가
-그 설치도 확인합니다. 상자만 보던 첫 판의 워크플로 실행은 Python 3.12로 다섯 플랫폼 모두, 3.15로 Linux aarch64에서
-통과했고, 3.15의 나머지 넷은 PyAMG 휠이 없어 실패했습니다. 이제 studio extra가 이를 반영합니다. 곡면 단계와 작업기
-SBOM은 로컬에서 빌드한 휠로 Linux x86_64의 Python 3.12와 3.15(3.15.0b4)에서 통과하며, macOS, Windows, Linux
-aarch64에서는 **미검증**입니다.
+그 설치도 확인합니다. 커밋 b4aefb94eb에서 돈 워크플로 실행 52547971433은 모든 job이 통과했습니다. `full-install`은
+Linux x86_64와 aarch64, macOS arm64와 x86_64, Windows x86_64에서 각각 Python 3.12.10과 3.15로 열여섯 단계를 모두
+통과했고(곡면 관 포함, 작업기 SBOM을 담은 휠), `install`도 같은 열 곳에서 통과했습니다. 이 검사는 상자와 사분 관(사면체
+약 46,000개)만 엽니다. 큰 부품이나 조립체를 휠 설치본에서 풀어 본 적은 아직 없습니다.
 
 #### Linux 해시로 고정한 시험
 
