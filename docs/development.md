@@ -1551,11 +1551,12 @@ platform wheels. It runs only on manual dispatch, publishes nothing and is not a
 `tools/audit_distribution_artifacts.py` accept its wheels beside the others (all five platforms when any is
 present); `release.yml` does not build it yet. None of these wheels is on PyPI yet, so the full-install path
 needs the workflow's artifacts. On Python 3.15 the install has no PyAMG, which `simcase[studio]` leaves out
-there ([third-party](third-party.md)), so the same steps also check that install. A workflow run of the
-box-only first version passed with Python 3.12 on all five platforms and with 3.15 on Linux aarch64; with 3.15
-the other four failed because PyAMG has no wheel for it, which the studio extra now accounts for. The curved
-step and the worker SBOM pass on Linux x86_64 with locally built wheels on Python 3.12 and 3.15 (3.15.0b4);
-on macOS, Windows and Linux aarch64 they are **unverified**.
+there ([third-party](third-party.md)), so the same steps also check that install. Run 52547971433 of the
+workflow, on commit b4aefb94eb, passed every job: `full-install` with all sixteen steps (the curved tube
+included, from wheels that carry the worker SBOM) on Linux x86_64 and aarch64, macOS arm64 and x86_64 and
+Windows x86_64, each with Python 3.12.10 and 3.15, and `install` on the same ten. The check opens only the
+box and the quarter tube (about 46,000 tetrahedra): no large part or assembly has been solved from a wheel
+install yet.
 
 #### Tests pinned by a Linux hash
 
