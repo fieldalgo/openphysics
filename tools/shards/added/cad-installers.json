@@ -1,0 +1,14 @@
+{
+ "cad_worker_files": {
+  "files_that_only_name_it": [
+   "tools/tests/test_cad_worker_wheels_workflow.py",
+   "tools/tests/test_check_cad_wheel_install.py"
+  ]
+ },
+ "durations": {
+  "seconds": {
+   "tools/tests/test_cad_worker_wheels_workflow.py": 0.5,
+   "tools/tests/test_check_cad_wheel_install.py": 2.6
+  }
+ }
+}
