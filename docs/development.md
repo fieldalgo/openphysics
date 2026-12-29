@@ -1550,9 +1550,12 @@ platform wheels. It runs only on manual dispatch, publishes nothing and is not a
 `tools/check_release_version.py` keeps its version in lockstep, and `check_distributions.py --assemble` and
 `tools/audit_distribution_artifacts.py` accept its wheels beside the others (all five platforms when any is
 present); `release.yml` does not build it yet. None of these wheels is on PyPI yet, so the full-install path
-needs the workflow's artifacts. It passes on Linux x86_64 with locally built wheels on Python 3.12 and 3.13; a
-run of the extended workflow has not been read, so the path on macOS, Windows and Linux aarch64 is
-**unverified**.
+needs the workflow's artifacts. On Python 3.15 the install has no PyAMG, which `simcase[studio]` leaves out
+there ([third-party](third-party.md)), so the same steps also check that install. A workflow run of the
+box-only first version passed with Python 3.12 on all five platforms and with 3.15 on Linux aarch64; with 3.15
+the other four failed because PyAMG has no wheel for it, which the studio extra now accounts for. The curved
+step and the worker SBOM pass on Linux x86_64 with locally built wheels on Python 3.12 and 3.15 (3.15.0b4);
+on macOS, Windows and Linux aarch64 they are **unverified**.
 
 #### Tests pinned by a Linux hash
 
