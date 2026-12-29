@@ -1450,7 +1450,7 @@ step summary에는 CPU, 메모리, pytest 집계가 나옵니다.
    파일을 빼고 남은 파일 16개로 `SHA256SUMS`를 다시 씁니다. meshloom은 다른 배포판과 함께 빌드하고
    검사하지만 아직 올리지 않습니다.
 3. **install**: Linux·macOS·Windows에서 Python 3.12와 3.15로
-   `tools/check_release_install.py --wheels`를 실행하며, 제3자 의존성은 PyPI에서 해석합니다.
+   `tools/check_release_install.py --wheels`를 실행하며, 제3자 의존성은 PyPI에서 해석하고, 컴파일러가 없는 컴퓨터에서처럼 휠로만 받습니다.
    설치된 패키지의 smoke 검사이며 시험 전체가 아닙니다. `meshloom`이 설치되지 않았고, 그것이 필요한
    메시에서 simcase가 그 이름을 밝히며 거부하는지도 확인합니다.
 4. **publish**: `v*` 태그만 받는 GitHub 환경 `pypi`에서 PyPI trusted publishing(OIDC, 저장한

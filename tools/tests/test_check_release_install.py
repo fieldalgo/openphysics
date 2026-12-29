@@ -58,6 +58,22 @@ def test_pypi_install_reaches_every_distribution():
     assert "meshloom" not in install.DISTRIBUTIONS
 
 
+def test_every_requirement_is_installed_from_a_wheel(tmp_path, monkeypatch):
+    # A runner has a compiler, so a requirement without a wheel would pass here and fail for a user.
+    commands = []
+
+    def record(*args, **options):
+        commands.append([str(a) for a in args])
+        raise SystemExit("stop after the install command")
+
+    monkeypatch.setattr(install, "run", record)
+    monkeypatch.setattr(install.venv.EnvBuilder, "create", lambda self, path: None)
+    with pytest.raises(SystemExit, match="stop after"):
+        install.main(["--wheels", str(wheels(tmp_path)), "--report", str(tmp_path / "report.json")])
+    command, = commands
+    assert command[command.index("--only-binary") + 1] == ":all:" and "--prefer-binary" not in command
+
+
 def test_studio_leaves_pyamg_out_where_it_has_no_wheel():
     # PyAMG 5.4.1 has no wheel for these, and building it from source fails without a compiler.
     import tomllib
