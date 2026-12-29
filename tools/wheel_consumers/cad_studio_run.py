@@ -18,10 +18,14 @@ port without a browser, and asks it what the page asks:
 6. ``POST /api/model3d/cad/runs`` and ``GET /api/model3d/cad/runs/{id}``: a structural study held normal on x = 0,
    y = 0 and z = 0 and pulled by 10 kN on x = 20 mm (the plate case EL1): every node's displacement the bar's field
    within 1e-9 of the largest, the loaded face's mean x displacement F L / (E A) = 0.02 mm (1e-9), von Mises 200 MPa
-   (1e-9), the reaction on x = 0 -10 kN and the load 10 kN (1e-5 N), load work 0.2 J (1e-9).
+   (1e-9), the reaction on x = 0 -10 kN and the load 10 kN (1e-5 N), load work 0.2 J (1e-9);
+7. the same routes with curved faces: truck_quarter_tube.step (a quarter tube, radii 10 and 15 mm, 8 mm long, its
+   walls written as surfaces of revolution by another kernel) lists one closed solid, replays, meshes at h = 0.5 mm,
+   and under 100 MPa on its bore with three symmetry planes meets Lame: the bore's mean radial displacement within
+   0.301 % of 0.0145 mm and every node within 0.623 % of it of the closed form.
 
 The values and tolerances are the corpus cases' (tests/simcase/cad_analysis_cases.json and
-cad_structure_cases.json). Every step either passes or fails: nothing is skipped. The report (``--report``) lists
+cad_structure_cases.json) and, for the tube, those of tests/simcase/test_studio_cad_imported_solve.py. Every step either passes or fails: nothing is skipped. The report (``--report``) lists
 each step with what it got.
 """
 
@@ -43,7 +47,9 @@ K = 10.0
 E, NU, F = 200e9, 0.3, 10000.0
 LENGTH, AREA = 0.02, 5e-5                      # x = 0 to 20 mm; the 10 x 5 mm section
 WORKER_EXECUTABLE = "openphysics-cad-worker"
-STEPS = 11                                     # every step below; fewer is a failure, not a pass
+TUBE_H_MM = 0.5
+TUBE_A, TUBE_B, TUBE_P = 0.010, 0.015, 100e6   # bore and outer radius (m), bore pressure (Pa)
+STEPS = 16                                     # every step below; fewer is a failure, not a pass
 
 
 class Failed(Exception):
@@ -119,6 +125,24 @@ def document(step_name, step_text, sha256, listed):
             "workplanes": [], "commands": [{"op": "import", "id": "import2", "file": "file1", "body": "body3",
                                             "item": solid["item"], "occurrence": solid["occurrence"]}],
             "materials": [], "bodies": [], "interfaces": [], "conditions": [], "studies": []}
+
+
+def run_until_done(studio, doc, study, h_mm, step, label):
+    started = studio.post("/api/model3d/cad/runs", dict(doc=doc, study=study, h_mm=h_mm))
+    if label == "structural":
+        step("structural run started", started.get("ok") and started.get("run"), started=started)
+    elif not (started.get("ok") and started.get("run")):
+        step(f"{label} run done", False, started=started)
+    end = time.monotonic() + 900
+    while True:
+        status = studio.get(f"/api/model3d/cad/runs/{started['run']}")
+        if status.get("status") != "running" or time.monotonic() > end:
+            break
+        time.sleep(0.5)
+    record = status.get("record") or {}
+    step(f"{label} run done", status.get("status") == "done" and record, status=status.get("status"),
+         code=status.get("code"), params=status.get("params"))
+    return record
 
 
 def faces_by_side(body):
@@ -216,17 +240,7 @@ def run(args):
                                          dict(id="bc94", kind="symmetry", faces=[sides["z0"]], unresolved=[]),
                                          dict(id="bc95", kind="force", fx=F, fy=0.0, fz=0.0, faces=[sides["x20"]], unresolved=[])],
                              studies=[dict(id="study99", name="Study", kind="structural")])
-        started = studio.post("/api/model3d/cad/runs", dict(doc=structure_doc, study="study99", h_mm=H_MM))
-        step("structural run started", started.get("ok") and started.get("run"), started=started)
-        end = time.monotonic() + 900
-        while True:
-            status = studio.get(f"/api/model3d/cad/runs/{started['run']}")
-            if status.get("status") != "running" or time.monotonic() > end:
-                break
-            time.sleep(0.5)
-        record = status.get("record") or {}
-        step("structural run done", status.get("status") == "done" and record,
-             status=status.get("status"), code=status.get("code"))
+        record = run_until_done(studio, structure_doc, "study99", H_MM, step, "structural")
         field = record["field"]
         nodes = arr(field["nodes_m"], "<f8", 3)
         u = arr(field["displacement_m"], "<f8", 3)
@@ -250,6 +264,8 @@ def run(args):
         step("structure: the bar's field, F L / (E A) = 0.02 mm, 200 MPa, -10 kN, 0.2 J", all(checks.values()),
              checks=checks, nodal_error_m=nodal, largest_m=scale, mean_x_mm=mean_x_mm, want_mm=extension,
              reaction_n=s["reactions_n"]["bc92"], load_n=s["loads_n"]["bc95"], load_work_j=s["load_work_j"])
+
+        tube(studio, Path(args.tube), step)
     finally:
         studio.stop()
         report["ok"] = all(item["ok"] for item in report["steps"]) and len(report["steps"]) == STEPS
@@ -258,9 +274,60 @@ def run(args):
     return report
 
 
+def tube(studio, path, step):
+    """The quarter tube under bore pressure against Lame (test_an_imported_tube_under_pressure_meets_lame)."""
+    import hashlib
+    import numpy as np
+    text = path.read_text(encoding="utf-8")
+    listed = studio.post("/api/model3d/cad/step-list", dict(name=path.name, text=text))
+    solids = listed.get("solids") or []
+    step("curved STEP listing: the quarter tube is one closed solid",
+         listed.get("ok") and len(solids) == 1 and solids[0]["closed"], solids=len(solids),
+         volume_mm3=solids[0]["measure"]["volume"] if solids else None, code=listed.get("code"))
+    doc = document(path.name, text, hashlib.sha256(text.encode("utf-8")).hexdigest(), listed)
+    replay = studio.post("/api/model3d/cad/replay", dict(doc=doc))
+    bodies = replay.get("bodies") or []
+    table = bodies[0]["face_table"] if bodies else []
+    planes = {axis: [f["reference"] for f in table
+                     if f["surface"] == "plane" and abs(f["centroid_mm"][axis]) < 1e-9] for axis in range(3)}
+    bore = [f["reference"] for f in table if f["surface"] != "plane" and np.hypot(*f["centroid_mm"][:2]) < 11]
+    step("curved import and replay: three symmetry planes and a curved bore",
+         replay.get("ok") and len(bodies) == 1 and all(planes.values()) and bore,
+         faces=len(table), surfaces=sorted({f["surface"] for f in table}), bore=bore, code=replay.get("code"))
+    mesh = studio.post("/api/model3d/cad/mesh", dict(doc=doc, h_mm=TUBE_H_MM))
+    stats = mesh.get("stats") or {}
+    step("curved mesh at h = 0.5 mm", mesh.get("ok") and stats.get("tetrahedra", 0) > 0,
+         tetrahedra=stats.get("tetrahedra"), volume_mm3=stats.get("volume_mm3"), code=mesh.get("code"))
+    young, nu = 200e9, 0.3
+    tube_doc = dict(doc, materials=[dict(id="mat91", name="Material", thermal_conductivity=10.0, density=2000.0,
+                                         specific_heat=900.0, young_modulus=young, poisson_ratio=nu)],
+                    bodies=[dict(body="body3", material="mat91")],
+                    conditions=[*(dict(id=f"bc{92 + axis}", kind="symmetry", faces=planes[axis], unresolved=[])
+                                  for axis in range(3)),
+                                dict(id="bc95", kind="pressure", pa=TUBE_P, faces=bore, unresolved=[])],
+                    studies=[dict(id="study99", name="Study", kind="structural")])
+    record = run_until_done(studio, tube_doc, "study99", TUBE_H_MM, step, "curved structural")
+    field = record["field"]
+    nodes = arr(field["nodes_m"], "<f8", 3)
+    u = arr(field["displacement_m"], "<f8", 3)
+    on_bore = np.unique(np.concatenate([arr(field["boundary_faces"][ref], "<u4", 3).ravel() for ref in bore]))
+    r = np.hypot(nodes[:, 0], nodes[:, 1])
+    ur = (u[:, 0] * nodes[:, 0] + u[:, 1] * nodes[:, 1]) / r
+    c = TUBE_P * TUBE_A ** 2 / (TUBE_B ** 2 - TUBE_A ** 2)
+    exact = ((1 - nu) * c * r + (1 + nu) * c * TUBE_B ** 2 / r) / young
+    at_bore = 0.0145e-3
+    mean_error = float(abs(ur[on_bore].mean() - at_bore))
+    largest_error = float(np.abs(ur - exact).max())
+    step("curved structure: Lame, bore mean within 0.301 % and every node within 0.623 % of 0.0145 mm",
+         mean_error <= 0.00301 * at_bore and largest_error <= 0.00623 * at_bore,
+         bore_mean_m=float(ur[on_bore].mean()), want_m=at_bore, mean_error_m=mean_error,
+         largest_error_m=largest_error, nodes=len(nodes))
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--step", required=True, help="tests/simcase/data/cad_step/box_mm.step (a copy)")
+    ap.add_argument("--tube", required=True, help="tests/simcase/data/cad_step/truck_quarter_tube.step (a copy)")
     ap.add_argument("--work", required=True, help="a directory for Studio's log and working files")
     ap.add_argument("--report", help="write the steps as JSON here")
     args = ap.parse_args(argv)

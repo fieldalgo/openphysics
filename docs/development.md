@@ -1539,7 +1539,10 @@ platform wheels. It runs only on manual dispatch, publishes nothing and is not a
   conduction solve (k 10 W/(m·K), 300 K and 320 K on the 5 mm apart faces: 8 W through each, relative
   1e-8, with the stored energy-balance check), and a structural run (a 10 kN axial force on the 10 × 5 mm
   face with three symmetry planes, compared with the uniform-bar field at the corpus tolerances: mean
-  end displacement 0.02 mm, von Mises 200 MPa, reaction −10 kN, load work 0.2 J). All eleven steps must
+  end displacement 0.02 mm, von Mises 200 MPa, reaction −10 kN, load work 0.2 J). It then takes
+  `truck_quarter_tube.step`, whose walls another kernel wrote as surfaces of revolution, through the listing,
+  replay and a mesh at h 0.5 mm to a 100 MPa bore pressure run, checked against Lamé with the bounds of its
+  repository test (bore mean within 0.301 % of 0.0145 mm, every node within 0.623 %). All sixteen steps must
   pass; a skipped or missing step fails. The report and Studio's log are uploaded as artifacts.
 
 `tools/check_licenses.py` treats the installed wheel as the one first-party distribution with an executable,

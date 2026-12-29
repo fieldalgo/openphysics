@@ -14,7 +14,8 @@ and the ``openphysics-cad-worker`` platform wheels, all built from one commit. O
 3. with ``OPENPHYSICS_CAD_WORKER`` unset and no other worker on PATH, tools/wheel_consumers/cad_studio_run.py runs
    from a copy with the venv's ``python -I``: the venv's ``openphysics`` command serves Studio, and its HTTP routes
    list a STEP file, import it, mesh it, solve a steady heat run and a structural run, each against the corpus
-   cases' closed forms and tolerances. Nothing may fail or be skipped.
+   cases' closed forms and tolerances, then take a STEP file with curved faces (a quarter tube) through the same
+   routes to a pressure run checked against Lame. Nothing may fail or be skipped.
 
 A JSON report is written (``--report``), with Studio's log beside it. Nothing is uploaded.
 """
@@ -37,6 +38,7 @@ RELEASE = ("galerkin", "galerkin-refsol", "meshine", "gmshio", "physmat", "simca
 PLATFORM = ("meshloom", "openphysics-cad-worker")
 DRIVER = ROOT / "tools" / "wheel_consumers" / "cad_studio_run.py"
 STEP = ROOT / "tests" / "simcase" / "data" / "cad_step" / "box_mm.step"
+TUBE = ROOT / "tests" / "simcase" / "data" / "cad_step" / "truck_quarter_tube.step"
 WORKER = "openphysics-cad-worker"
 
 
@@ -128,7 +130,8 @@ def main(argv=None):
         work.mkdir()
         driver = shutil.copy(DRIVER, work / DRIVER.name)
         step = shutil.copy(STEP, work / STEP.name)
-        result = subprocess.run([str(python), "-I", str(driver), "--step", str(step), "--work", str(work),
+        tube = shutil.copy(TUBE, work / TUBE.name)
+        result = subprocess.run([str(python), "-I", str(driver), "--step", str(step), "--tube", str(tube), "--work", str(work),
                                  "--report", str(work / "run.json")], cwd=work, env=env, check=False)
         if (work / "run.json").exists():
             report["run"] = json.loads((work / "run.json").read_text())
