@@ -354,8 +354,8 @@ result = solve_steady_heat_3d(board, thermal_conductivity=k, prescribed_temperat
 `test_thermal3d_iterative_solve.py`의 11,638절점 상자(k = 130 W/(m K), 자유 미지수 10,001개)에서 AMG
 반복은 46회와 보정 한 번(마지막 보정 7.4e-14)으로 받아들여지고, 3단, 최대 증분 대비 오차 5.7e-15입니다.
 대각 전처리는 413회(마지막 보정 2.5e-13, 오차 같음)입니다(Linux x86_64, PyAMG 5.4.1,
-2026-12-07). PyAMG 휠은 Linux x86_64, macOS, Windows x86_64용만 있고 Linux aarch64, Windows ARM64용은
-없습니다. macOS와 Windows는 실행하지 않았습니다.
+2026-12-07). PyAMG 휠은 Linux x86_64, macOS, Windows x86_64용만 있고 Linux aarch64, Windows ARM64,
+Python 3.15용은 없습니다. macOS와 Windows는 실행하지 않았습니다.
 
 **큰 모형에는 `"amg"`를 권합니다.** 대각 전처리의 반복 수는 메시와 함께 늘지만 AMG는 거의 늘지 않습니다. 한 면을 고정 온도로
 두고 전체를 가열한 한 재료의 단위 정육면체를 한 스레드로 한 번씩 잰 값입니다(2026-12-23).

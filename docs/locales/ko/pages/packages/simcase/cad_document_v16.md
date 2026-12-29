@@ -1514,7 +1514,7 @@ Studio는 다른 실행 때 거부처럼 실행 전에 보이고, 추정 경로�
   (`galerkin.elasticity3d.iteration_time_limit`), 그 풀이가 제때 끝날 수 없음이 증명되는 대로 멈춥니다. 분해가 허락되면
   그때 분해하고, 아니면 그 계는 풀리지 않은 것입니다(15.6절).
   엔진의 분해 한도 미지수 76,000은 CAD 경로에 적용하지 않습니다. 서버에 PyAMG가 설치되어 있으면(`galerkin[amg]`, `simcase[studio]` 설치가 함께
-  가져오며, PyPI에 PyAMG 휠이 없는 Linux aarch64와 Windows ARM64는 예외)
+  가져오며, PyPI에 PyAMG 휠이 없는 Linux aarch64, Windows ARM64, Python 3.15는 예외)
   반복은 대각 대신 평활 집적 AMG V-사이클 하나로 전처리하며, 10절점 사면체에서는 이 V-사이클이 2단 사이클의 거친
   단계입니다: 꼭짓점의 1차 연산자 위에 만든 계층의 V-사이클 앞뒤로 10절점 연산자에서 블록 Gauss-Seidel을 한 번씩
   합니다([3D 탄성](../galerkin/elasticity3d.md)). 어느 계를 반복하는지, 분해와 그 보호, 결과의 받아들임은 같습니다. 다만 반복 상한이 더 낮습니다: ⌈100 n^(1/3)⌉ 대신 min(⌈100 n^(1/3)⌉, 2,500)이며, 그 가운데

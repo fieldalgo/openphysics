@@ -259,7 +259,7 @@ with AMG after 418 iterations. Against closed forms the AMG result and the facto
 error: Kelvin's point force (10,125 unknowns, all boundary nodes prescribed) 1.17e-6 of 0.094 m, the
 Lamé thick cylinder in plane strain with roller supports (11,687 unknowns) 0.0171 of 0.953 m, the two
 differing by 5e-17 and 5e-14. PyAMG has wheels for Linux x86_64, macOS and Windows x86_64, not for Linux
-aarch64 or Windows ARM64. macOS and Windows were not run.
+aarch64, Windows ARM64 or Python 3.15. macOS and Windows were not run.
 
 ### The second solve of a ten-node call (`refinement`)
 

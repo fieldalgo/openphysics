@@ -1744,7 +1744,7 @@ As version 11 section 9 on the ten-node mesh, with these changes:
   (`galerkin.elasticity3d.iteration_time_limit`) and stops as soon as its solve provably cannot end in time;
   where the factorization is allowed it then factors, otherwise the system is unsolved (section 15.6). The engine's factored bound of 76,000 unknowns does not apply on the CAD path.
   Where PyAMG is installed on the server (`galerkin[amg]`, which a `simcase[studio]` install brings except on
-  Linux aarch64 and Windows ARM64, where PyPI has no PyAMG wheel), the iteration is preconditioned with one
+  Linux aarch64, Windows ARM64 and Python 3.15, where PyPI has no PyAMG wheel), the iteration is preconditioned with one
   smoothed-aggregation AMG V-cycle in place of the diagonal, which on ten-node tetrahedra is the coarse step of a
   two-level cycle: one block Gauss-Seidel sweep on the ten-node operator before and after a V-cycle of the
   hierarchy built on the first-order operator of the vertices ([3D elasticity](../galerkin/elasticity3d.md));
