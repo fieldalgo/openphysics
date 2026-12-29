@@ -1213,8 +1213,9 @@ V30을 판정합니다. 수동 실행으로만 돕니다. `release.yml`의 `buil
   이미지 안에서 `docker run`으로 빌드하므로 액션 자체는 호스트에서 돕니다. 나머지는 `macosx_11_0` arm64와
   x86_64, `win_amd64`입니다.
 - `sums`는 모든 휠을 `check_distributions.check_cad_worker_wheel`로 확인하고 `SHA256SUMS`를 씁니다. 이 검사는
-  패키지·실행 파일·고지만 정확히 들어 있고 체크아웃과 바이트가 같으며, 릴리스 플랫폼 태그가 하나이고, 태그보다
-  새 glibc를 요구하지 않을 것을 요구합니다.
+  패키지·실행 파일·고지·SBOM만 정확히 들어 있고 체크아웃과 바이트가 같으며, 릴리스 플랫폼 태그가 하나이고,
+  태그보다 새 glibc를 요구하지 않을 것을 요구합니다. SBOM은 고지의 구성 요소를 같은 라이선스로 정확히 나열해야
+  합니다(`check_cad_worker_sbom`).
 - `install`은 각 플랫폼의 러너에서 Python 3.12와 3.15로 `tools/check_cad_worker_wheels.py`를 실행합니다.
   체크아웃 밖의 새 venv에 그 플랫폼의 휠은 빌드한 파일로만, 다른 패키지는 이 커밋의 소스로 설치합니다(meshloom
   커널을 컴파일하므로 job이 meshloom의 Rust 도구 모음을 먼저 설치하고 걸린 시간을 단계 요약에 적습니다).

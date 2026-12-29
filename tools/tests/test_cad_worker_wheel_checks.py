@@ -4,6 +4,7 @@
 writes around a stand-in executable (only its first bytes matter to the check)."""
 
 import base64
+import json
 import hashlib
 import importlib.util
 from pathlib import Path
@@ -55,7 +56,8 @@ def test_built_wheel_passes(tmp_path, tag):
     shipped = distributions.check_cad_worker_wheel(wheel(tmp_path, tag, exe_name=exe))
     assert set(shipped) == {"openphysics_cad_worker/__init__.py", "openphysics_cad_worker/THIRD_PARTY_NOTICES",
                             *(f"openphysics_cad_worker-{build_wheel.version()}.dist-info/licenses/{n}"
-                              for n in ("LICENSE", "NOTICE", "THIRD_PARTY_NOTICES"))}
+                              for n in ("LICENSE", "NOTICE", "THIRD_PARTY_NOTICES")),
+                            f"openphysics_cad_worker-{build_wheel.version()}.dist-info/sboms/openphysics-cad-worker.cyclonedx.json"}
 
 
 def test_a_tag_outside_the_release_platforms_is_refused(tmp_path):
@@ -115,3 +117,45 @@ def test_a_local_tag_is_accepted_only_when_asked(tmp_path):
     with pytest.raises(RuntimeError, match="the tag must be"):
         distributions.check_cad_worker_wheel(path)
     assert distributions.check_cad_worker_wheel(path, platforms=None)
+
+
+SBOM = ROOT / "tools" / "studio_cad" / "openphysics-cad-worker.cyclonedx.json"
+NOTICES = (ROOT / "tools" / "studio_cad" / "THIRD_PARTY_NOTICES").read_text(encoding="utf-8")
+
+
+def changed_sbom(change):
+    document = json.loads(SBOM.read_bytes())
+    change(document)
+    return json.dumps(document).encode()
+
+
+def test_the_committed_sbom_matches_the_notices_and_names_no_time_serial_or_local_path():
+    distributions.check_cad_worker_sbom(SBOM.read_bytes(), NOTICES)
+    document = json.loads(SBOM.read_bytes())
+    assert "serialNumber" not in document and "timestamp" not in document["metadata"]
+    text = SBOM.read_text(encoding="utf-8")
+    for local in ("file:", "/home/", "/tmp/", "/Users/", "C:\\"):
+        assert local not in text, local
+
+
+def test_a_changed_sbom_in_the_wheel_is_refused(tmp_path):
+    path = wheel(tmp_path)
+    name = f"openphysics_cad_worker-{build_wheel.version()}.dist-info/sboms/openphysics-cad-worker.cyclonedx.json"
+    rewrite(path, lambda files: files.update({name: (files[name][0], b"{}")}))
+    with pytest.raises(RuntimeError, match="cyclonedx.json differs from the checked-out"):
+        distributions.check_cad_worker_wheel(path)
+
+
+@pytest.mark.parametrize("change, message", [
+    (lambda d: d["components"].pop(), "SBOM and notices differ"),
+    (lambda d: d["components"].append(dict(d["components"][0], **{"bom-ref": "crate:extra@1.0.0"})), "differ"),
+    (lambda d: next(c for c in d["components"] if c.get("purl", "").startswith("pkg:cargo/") and not c.get("group"))
+     .update(licenses=[{"expression": "GPL-3.0-only"}]), "other licenses than the notices"),
+    (lambda d: next(c for c in d["components"] if c.get("hashes")).pop("hashes"), "no SHA-256"),
+    (lambda d: d["metadata"]["properties"][0].update(value="0" * 40), "pinned SolidCraft revision"),
+    (lambda d: d["metadata"]["properties"][1].update(value="0" * 40), "pinned SolidCraft revision"),
+    (lambda d: d.update(components=[c for c in d["components"] if c.get("group") != "rust-std"]), "differ"),
+])
+def test_an_sbom_that_does_not_match_the_notices_or_the_pins_is_refused(change, message):
+    with pytest.raises(RuntimeError, match=message):
+        distributions.check_cad_worker_sbom(changed_sbom(change), NOTICES)
