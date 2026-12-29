@@ -1788,7 +1788,7 @@ uploads nothing, and validation never starts it. Its jobs run in order:
    others but not uploaded yet, and rewrites `SHA256SUMS` for the 16 files left.
 3. **install**: `tools/check_release_install.py --wheels` on Linux, macOS and
    Windows with Python 3.12 and 3.15, third-party requirements resolved from
-   PyPI. It is a smoke check of the installed packages, not the test suite, and
+   PyPI and taken only as wheels, as on a computer without a compiler. It is a smoke check of the installed packages, not the test suite, and
    requires that `meshloom` is absent and that simcase names it when a mesh needs it.
 4. **publish**: PyPI trusted publishing (OIDC; no token is stored) from the
    `pypi` GitHub environment, which accepts only `v*` tags. Dependencies are

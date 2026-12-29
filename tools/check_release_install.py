@@ -6,7 +6,8 @@
 The release workflow runs this on Linux, macOS and Windows with Python 3.12 and
 the newest CPython it tests. Unlike tools/check_distributions.py, which installs
 against the pinned validation requirements without an index, third-party
-requirements are resolved from PyPI here, as ``pip install openphysics`` would.
+requirements are resolved from PyPI here, as ``pip install openphysics`` would,
+and only as wheels: a runner has a C++ compiler, but many users' computers do not.
 
 ``--wheels DIR`` installs our wheels in DIR (built by
 ``check_distributions.py --build-only`` and reduced to the released distributions by
@@ -185,9 +186,9 @@ def main(argv=None):
         env.update(PATH=str(bin_dir) + os.pathsep + env.get("PATH", ""), PYTHONNOUSERSITE="1",
                    MPLBACKEND="Agg", MPLCONFIGDIR=str(work / "matplotlib"),
                    OPENBLAS_NUM_THREADS="1", OMP_NUM_THREADS="1", PIP_DISABLE_PIP_VERSION_CHECK="1")
-        # Our packages only as wheels; third-party wheels preferred, as most users get them.
-        run(python, "-I", "-m", "pip", "install", "--no-cache-dir", "--prefer-binary",
-            "--only-binary", ",".join(DISTRIBUTIONS), *requirements,
+        # Wheels only, third-party ones too: a requirement without a wheel for this Python would build here,
+        # where the runner has a compiler, and fail on a user's computer without one.
+        run(python, "-I", "-m", "pip", "install", "--no-cache-dir", "--only-binary", ":all:", *requirements,
             cwd=work, env=env, attempts=attempts)
         run(python, "-I", "-m", "pip", "check", cwd=work, env=env)
         listing = subprocess.run([python, "-I", "-m", "pip", "list", "--format", "json"], cwd=work,
