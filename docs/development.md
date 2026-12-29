@@ -1517,8 +1517,9 @@ platform wheels. It runs only on manual dispatch, publishes nothing and is not a
   inside the manylinux2014 image with `docker run`, so the actions themselves run on the host. The others are
   `macosx_11_0` arm64 and x86_64 and `win_amd64`.
 - `sums` checks every wheel with `check_distributions.check_cad_worker_wheel` and writes `SHA256SUMS`. The
-  check requires exactly the package, the executable and the notices, byte-identical to the checkout, one
-  release platform tag, and no glibc newer than the tag.
+  check requires exactly the package, the executable, the notices and the SBOM, byte-identical to the
+  checkout, one release platform tag, and no glibc newer than the tag; the SBOM must list exactly the notices'
+  components under the same licenses (`check_cad_worker_sbom`).
 - `install` runs `tools/check_cad_worker_wheels.py` on a runner of each platform with Python 3.12 and 3.15.
   It installs the platform's wheel from the built files only into a fresh venv outside the checkout, and the
   other packages from this commit's sources (meshloom's kernel is compiled, so the job installs meshloom's

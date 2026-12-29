@@ -384,7 +384,13 @@ source of a third party. Its notices, every license text included, are in
 `tools/studio_cad/build_worker_notices.py` writes from the pinned SolidCraft's Cargo metadata and the
 toolchain's standard library, refusing any component without a permissive choice; the `cad-worker`
 job checks it on every rebuild. `build.py` puts a copy beside the executable
-(`<executable>.notices.txt`), and `openphysics-cad-worker --notices` prints it.
+(`<executable>.notices.txt`), and `openphysics-cad-worker --notices` prints it. The same script writes
+[`tools/studio_cad/openphysics-cad-worker.cyclonedx.json`](../tools/studio_cad/openphysics-cad-worker.cyclonedx.json),
+a CycloneDX 1.5 SBOM of the same components: every linked crate with its Cargo.lock SHA-256, the SolidCraft
+and solidcore crates, and the standard library at the toolchain's version. It holds no time, serial number
+or local path, so the same pin and toolchain give the same bytes, and the `cad-worker` job checks it with
+the notices. The wheel carries it in `.dist-info/sboms`, and `check_distributions.check_cad_worker_wheel`
+requires it to list exactly the notices' components under the same licenses.
 
 | Component | License | How it is used |
 |---|---|---|

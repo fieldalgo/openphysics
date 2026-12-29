@@ -65,6 +65,7 @@ RELEASE_PLATFORMS = ("manylinux_2_17_x86_64", "manylinux_2_17_aarch64", "macosx_
 CAD_WORKER = "openphysics-cad-worker"
 CAD_WORKER_PACKAGE = "openphysics_cad_worker"
 CAD_WORKER_SOURCE = ROOT / "tools" / "studio_cad"
+CAD_WORKER_SBOM = "openphysics-cad-worker.cyclonedx.json"
 # the first bytes of the executable on each platform: ELF, Mach-O 64-bit (little-endian), PE
 CAD_WORKER_MAGIC = {"manylinux": b"\x7fELF", "macosx": b"\xcf\xfa\xed\xfe", "win": b"MZ"}
 
@@ -228,11 +229,62 @@ def release_version():
         "project"]["version"]
 
 
-def check_cad_worker_wheel(wheel, version=None, platforms=RELEASE_PLATFORMS):
-    """An ``openphysics-cad-worker`` wheel holds exactly its package, executable, notices and dist-info.
+def check_cad_worker_sbom(data, notices):
+    """The worker's CycloneDX SBOM lists exactly the components of its notices, under the same licenses.
 
-    Its package ``__init__.py`` and THIRD_PARTY_NOTICES (twice) are the checked-out files, LICENSE and
-    NOTICE the repository's; the tag is ``py3-none-<one release platform>``; the executable starts with that
+    ``data`` is the SBOM's bytes and ``notices`` the THIRD_PARTY_NOTICES text. The SBOM must name the SolidCraft
+    revision and Cargo.lock blob that tools/studio_cad/build.py pins, give every registry crate a SHA-256 (from
+    Cargo.lock; tools/studio_cad/build_worker_notices.py --check compares with the lockfile itself), and include
+    the Rust standard library (core, alloc and std at least). Raises RuntimeError otherwise.
+    """
+    document = json.loads(data)
+    build = (CAD_WORKER_SOURCE / "build.py").read_text(encoding="utf-8")
+    pins = {key: re.search(rf'^{key} = "([0-9a-f]+)"', build, re.M).group(1) for key in ("REVISION", "LOCK")}
+    properties = {p["name"]: p["value"] for p in document["metadata"].get("properties", [])}
+    if (document.get("bomFormat"), document.get("specVersion")) != ("CycloneDX", "1.5") or \
+            properties.get("openphysics:solidcraft:revision") != pins["REVISION"] or \
+            properties.get("openphysics:solidcraft:cargo-lock-blob") != pins["LOCK"]:
+        raise RuntimeError("the CAD worker SBOM is not CycloneDX 1.5 of the pinned SolidCraft revision and Cargo.lock")
+    listed = {}
+    for title, expr in re.findall(r"^-{78}\n(.+)\nLicense: (.+)$", notices, re.M):
+        if group := re.match(r"(?:SolidCraft|solidcore, vendored in SolidCraft) v[\d.]+ \(crates: (.+)\)$", title):
+            for crate in group.group(1).split(", "):
+                name, ver = crate.rsplit(" ", 1)
+                listed[f"crate:{name}@{ver}"] = None          # the group's line joins its crates' licenses
+        elif crate := re.match(r"(\S+) (\S+) \(crate\)$", title):
+            listed[f"crate:{crate.group(1)}@{crate.group(2)}"] = expr
+        elif std := re.match(r"(\S+) \(Rust standard library\)$", title):
+            listed[f"rust-std:{std.group(1)}"] = expr
+        else:
+            raise RuntimeError(f"the CAD worker notices have a component the SBOM check does not know: {title!r}")
+    found = {}
+    for component in document["components"]:
+        ref, expr = component["bom-ref"], component["licenses"][0]["expression"]
+        if component.get("group") == "rust-std":
+            key = f"rust-std:{component['name']}" if component.get("purl") is None else \
+                f"rust-std:{component['name']}-{component['version']}"
+        else:
+            key = ref
+            if component.get("group") is None and not any(h.get("alg") == "SHA-256" and re.fullmatch(
+                    r"[0-9a-f]{64}", h.get("content", "")) for h in component.get("hashes", [])):
+                raise RuntimeError(f"the CAD worker SBOM gives {ref} no SHA-256")
+        if key in found:
+            raise RuntimeError(f"the CAD worker SBOM lists {key} twice")
+        found[key] = expr
+    if set(found) != set(listed):
+        raise RuntimeError(f"the CAD worker SBOM and notices differ: {sorted(set(found) ^ set(listed))}")
+    wrong = [k for k, expr in listed.items() if expr is not None and found[k] != expr]
+    if wrong:
+        raise RuntimeError(f"the CAD worker SBOM gives other licenses than the notices for {wrong}")
+    if not {"rust-std:core", "rust-std:alloc", "rust-std:std"} <= set(found):
+        raise RuntimeError("the CAD worker SBOM lacks the Rust standard library")
+
+
+def check_cad_worker_wheel(wheel, version=None, platforms=RELEASE_PLATFORMS):
+    """An ``openphysics-cad-worker`` wheel holds exactly its package, executable, notices, SBOM and dist-info.
+
+    Its package ``__init__.py``, THIRD_PARTY_NOTICES (twice) and ``.dist-info/sboms`` SBOM are the checked-out
+    files, and the SBOM passes check_cad_worker_sbom; LICENSE and NOTICE the repository's; the tag is ``py3-none-<one release platform>``; the executable starts with that
     platform's machine-code header (and is executable outside Windows); RECORD lists every other file with
     its SHA-256 and size; on manylinux the executable needs no glibc newer than its tag. ``platforms=None``
     accepts any manylinux, macosx or win tag (a local build). Returns {path: SHA-256} of the files compared
@@ -255,7 +307,8 @@ def check_cad_worker_wheel(wheel, version=None, platforms=RELEASE_PLATFORMS):
     same = {f"{package}/__init__.py": CAD_WORKER_SOURCE / "wheel" / package / "__init__.py",
             f"{package}/THIRD_PARTY_NOTICES": notices,
             f"{dist_info}/licenses/THIRD_PARTY_NOTICES": notices,
-            f"{dist_info}/licenses/LICENSE": ROOT / "LICENSE", f"{dist_info}/licenses/NOTICE": ROOT / "NOTICE"}
+            f"{dist_info}/licenses/LICENSE": ROOT / "LICENSE", f"{dist_info}/licenses/NOTICE": ROOT / "NOTICE",
+            f"{dist_info}/sboms/{CAD_WORKER_SBOM}": CAD_WORKER_SOURCE / CAD_WORKER_SBOM}
     executable = f"{package}/bin/{exe}"
     expected = {*same, executable, *(f"{dist_info}/{n}" for n in ("METADATA", "WHEEL", "entry_points.txt", "RECORD"))}
     with zipfile.ZipFile(wheel) as archive:
@@ -265,6 +318,8 @@ def check_cad_worker_wheel(wheel, version=None, platforms=RELEASE_PLATFORMS):
         for path, source in same.items():
             if archive.read(path) != source.read_bytes():
                 raise RuntimeError(f"{wheel.name}: {path} differs from the checked-out {source.relative_to(ROOT)}")
+        check_cad_worker_sbom(archive.read(f"{dist_info}/sboms/{CAD_WORKER_SBOM}"),
+                              archive.read(f"{package}/THIRD_PARTY_NOTICES").decode("utf-8"))
         magic = next(m for prefix, m in CAD_WORKER_MAGIC.items() if platform_tag.startswith(prefix))
         if not archive.read(executable)[:len(magic)] == magic:
             raise RuntimeError(f"{wheel.name}: {executable} is not a {platform_tag} executable")
