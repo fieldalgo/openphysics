@@ -1232,8 +1232,10 @@ V30을 판정합니다. 수동 실행으로만 돕니다. `release.yml`의 `buil
   작업자, STEP 목록과 재생(1000 mm³, 면 여섯), h 2 mm 메시(부피 1000 mm³), 전도 해석(k 10 W/(m·K), 5 mm
   떨어진 두 면에 300 K와 320 K: 각 면으로 8 W, 상대 1e-8, 저장된 에너지 균형 검사 포함), 구조 해석(대칭면
   셋과 10 × 5 mm 면의 축방향 10 kN 힘을 균일 봉의 장과 말뭉치 허용오차로 비교: 끝 평균 변위 0.02 mm, von
-  Mises 200 MPa, 반력 −10 kN, 하중 일 0.2 J)입니다. 열한 단계가 모두 통과해야 하며, 건너뛰거나 빠진 단계는
-  실패입니다. 보고서와 Studio 로그는 artifact로 올립니다.
+  Mises 200 MPa, 반력 −10 kN, 하중 일 0.2 J)입니다. 이어서 다른 커널이 벽을 회전면으로 쓴
+  `truck_quarter_tube.step`을 목록, 재생, h 0.5 mm 메시를 거쳐 구멍 면 100 MPa 압력 해석까지 가져가 저장소 시험의
+  한계(구멍 면 평균이 0.0145 mm의 0.301 % 안, 모든 절점이 0.623 % 안)로 Lamé 해와 비교합니다. 열여섯 단계가 모두
+  통과해야 하며, 건너뛰거나 빠진 단계는 실패입니다. 보고서와 Studio 로그는 artifact로 올립니다.
 
 `tools/check_licenses.py`는 설치된 휠을 실행 파일을 담은 유일한 자체 배포판으로 다루고,
 `tools/check_release_version.py`는 그 버전을 lockstep으로 맞추며, `check_distributions.py --assemble`과
