@@ -390,8 +390,8 @@ job checks it on every rebuild. `build.py` puts a copy beside the executable
 |---|---|---|
 | SolidCraft v0.55.0 (`solidcraft-sketch`, `solidcraft-kernel` and the SolidCraft crates they use), [tangency-labs/solidcraft](https://github.com/tangency-labs/solidcraft) | MIT OR Apache-2.0 | Sketch solver and geometry kernel API; statically linked. Its NOTICE and ATTRIBUTION.md are reproduced in the notices |
 | solidcore (vendored in SolidCraft: `solidcore`, `solidcore-*`, `cad-values`), a Rust port of the SMLib and SM_API components of NVIDIA's USD BRep | Apache-2.0 | B-rep modelling kernel; statically linked. Its NOTICE, which carries USD BRep's notice (Copyright (c) 2020-2026 NVIDIA CORPORATION & AFFILIATES), and its ATTRIBUTION.md are reproduced verbatim in the notices |
-| The Rust crates SolidCraft depends on (Cargo.lock at the pinned commit) | MIT OR Apache-2.0 for most; also MIT, Zlib, BSD-3-Clause, Unlicense OR MIT and Unicode-3.0 terms, each listed with its texts | Statically linked; the notices list every crate on the five platforms of `tools/build_meshloom_notices.py` |
-| The Rust standard library of the pinned toolchain (Rust 1.99.1) | MIT OR Apache-2.0 (with the components the notices list) | Statically linked |
+| The Rust crates SolidCraft depends on (Cargo.lock at the pinned commit) | MIT OR Apache-2.0 for most; also MIT, Zlib, BSD-3-Clause and Unlicense OR MIT terms, each listed with its texts | Statically linked; the notices list every crate on the five platforms of `tools/build_meshloom_notices.py` |
+| The Rust standard library of the pinned toolchain (Rust 1.99.1) | MIT OR Apache-2.0 (with the components the notices list); `core`'s Unicode data under Unicode-3.0, its text included | Statically linked |
 
 ## External programs
 
