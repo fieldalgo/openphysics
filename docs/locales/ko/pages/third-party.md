@@ -351,8 +351,8 @@ C·C++ 소스는 들어 있지 않습니다.
 |---|---|---|
 | SolidCraft v0.55.0(`solidcraft-sketch`, `solidcraft-kernel`과 이들이 쓰는 SolidCraft 크레이트), [tangency-labs/solidcraft](https://github.com/tangency-labs/solidcraft) | MIT OR Apache-2.0 | 스케치 풀이기와 형상 커널 API. 정적으로 링크함. NOTICE와 ATTRIBUTION.md를 고지에 그대로 옮김 |
 | solidcore(SolidCraft에 포함: `solidcore`, `solidcore-*`, `cad-values`). NVIDIA USD BRep의 SMLib·SM_API 구성 요소를 Rust로 옮긴 것 | Apache-2.0 | B-rep 모델링 커널. 정적으로 링크함. USD BRep 고지(Copyright (c) 2020-2026 NVIDIA CORPORATION & AFFILIATES)를 담은 NOTICE와 ATTRIBUTION.md를 고지에 원문 그대로 옮김 |
-| SolidCraft가 의존하는 Rust 크레이트(고정 커밋의 Cargo.lock) | 대부분 MIT OR Apache-2.0. 그 밖에 MIT, Zlib, BSD-3-Clause, Unlicense OR MIT, Unicode-3.0 조건이 있으며, 각각 전문과 함께 나열함 | 정적으로 링크함. `tools/build_meshloom_notices.py`의 다섯 플랫폼에서 링크되는 모든 크레이트를 고지에 나열함 |
-| 고정된 툴체인(Rust 1.99.1)의 Rust 표준 라이브러리 | MIT OR Apache-2.0(고지에 나열한 구성 요소 포함) | 정적으로 링크함 |
+| SolidCraft가 의존하는 Rust 크레이트(고정 커밋의 Cargo.lock) | 대부분 MIT OR Apache-2.0. 그 밖에 MIT, Zlib, BSD-3-Clause, Unlicense OR MIT 조건이 있으며, 각각 전문과 함께 나열함 | 정적으로 링크함. `tools/build_meshloom_notices.py`의 다섯 플랫폼에서 링크되는 모든 크레이트를 고지에 나열함 |
+| 고정된 툴체인(Rust 1.99.1)의 Rust 표준 라이브러리 | MIT OR Apache-2.0(고지에 나열한 구성 요소 포함). `core`의 Unicode 데이터는 Unicode-3.0이며 전문을 실음 | 정적으로 링크함 |
 
 ## 외부 프로그램
 
