@@ -1525,12 +1525,30 @@ platform wheels. It runs only on manual dispatch, publishes nothing and is not a
   Rust toolchain first and writes how long that took to the step summary). With `OPENPHYSICS_CAD_WORKER`
   unset and no other worker on PATH, simcase must find the wheel's executable, and the CAD worker wheel and
   Studio CAD tests (`TEST_FILES`) must pass from a copy of the tracked tests with no skip.
+- `distributions`, `kernel` and `assemble` are the jobs of the `meshloom wheels` workflow, copied unchanged
+  (a tool test keeps them equal): the eight release distributions from this commit, meshloom's platform
+  wheels, and the release set with those wheels in place of the local one.
+- `full-install` runs `tools/check_cad_wheel_install.py` on a runner of each platform with Python 3.12 and
+  3.15. It is the path of a user who builds nothing: a fresh venv outside the checkout gets every
+  OpenPhysics distribution from the wheels of this one run only (`pip install --only-binary=:all:` by file
+  URL), and the third-party dependencies from PyPI; `pip check` must pass and each distribution must report
+  the built file's version and URL. With `OPENPHYSICS_CAD_WORKER` unset and no other worker on PATH,
+  `tools/wheel_consumers/cad_studio_run.py` starts the installed `openphysics` command and goes through
+  Studio's HTTP routes with `tests/simcase/data/cad_step/box_mm.step` (20 × 10 × 5 mm): the worker found
+  from the wheel, the STEP listing and replay (1000 mm³, six faces), a mesh at h 2 mm (volume 1000 mm³), a
+  conduction solve (k 10 W/(m·K), 300 K and 320 K on the 5 mm apart faces: 8 W through each, relative
+  1e-8, with the stored energy-balance check), and a structural run (a 10 kN axial force on the 10 × 5 mm
+  face with three symmetry planes, compared with the uniform-bar field at the corpus tolerances: mean
+  end displacement 0.02 mm, von Mises 200 MPa, reaction −10 kN, load work 0.2 J). All eleven steps must
+  pass; a skipped or missing step fails. The report and Studio's log are uploaded as artifacts.
 
 `tools/check_licenses.py` treats the installed wheel as the one first-party distribution with an executable,
 `tools/check_release_version.py` keeps its version in lockstep, and `check_distributions.py --assemble` and
 `tools/audit_distribution_artifacts.py` accept its wheels beside the others (all five platforms when any is
-present); `release.yml` does not build it yet. A run of the workflow has not been read, so the wheels on
-macOS, Windows and Linux aarch64 are **unverified**.
+present); `release.yml` does not build it yet. None of these wheels is on PyPI yet, so the full-install path
+needs the workflow's artifacts. It passes on Linux x86_64 with locally built wheels on Python 3.12 and 3.13; a
+run of the extended workflow has not been read, so the path on macOS, Windows and Linux aarch64 is
+**unverified**.
 
 #### Tests pinned by a Linux hash
 
