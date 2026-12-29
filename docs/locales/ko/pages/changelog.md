@@ -77,6 +77,7 @@ OpenPhysics 패키지의 첫 PyPI 릴리스입니다. 무엇을 풀 수 있고 �
 [첫 릴리스 소개](first-release.md)에 있습니다.
 
 - `pip install openphysics`로 전체 제품을 설치합니다. Python 3.12 이상이 필요합니다. 패키지마다 따로 설치할 수도 있습니다.
+- Python 3.15에서는 아직 3.15용 휠이 없는 PyAMG를 빼고 설치합니다. 큰 3D 모델은 더 오래 걸리고, Studio는 2차 요소를 쓰는 큰 CAD 모델 일부를 거부합니다.
 - 3D 메셔 `meshloom`과 Studio의 CAD 작업기는 아직 PyPI에 올리지 않았습니다. 소스에서 빌드해야 합니다.
 - 모든 이름의 0.0.1은 빈 이름 예약이었습니다.
 

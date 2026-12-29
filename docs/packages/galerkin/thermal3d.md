@@ -410,8 +410,8 @@ On the 11,638-node box of `test_thermal3d_iterative_solve.py` (k = 130 W/(m K), 
 unknowns) the AMG iteration is accepted after 46 iterations and one correction (last correction
 7.4e-14), with 3 levels and an error of 5.7e-15 of the largest increment, against 413 iterations
 (last correction 2.5e-13, the same error) with the diagonal preconditioner (Linux x86_64, PyAMG 5.4.1,
-2026-12-07). PyAMG has wheels for Linux x86_64, macOS and Windows x86_64, not for Linux aarch64 or
-Windows ARM64. macOS and Windows were not run.
+2026-12-07). PyAMG has wheels for Linux x86_64, macOS and Windows x86_64, not for Linux aarch64,
+Windows ARM64 or Python 3.15. macOS and Windows were not run.
 
 **For a large model, take `"amg"`.** The diagonal iteration's count grows with the mesh, the AMG one's hardly. A unit cube of
 one material, held on one face and heated throughout, on one thread, one run each (2026-12-23):

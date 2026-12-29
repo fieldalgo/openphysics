@@ -84,6 +84,7 @@ The first release of the OpenPhysics packages on PyPI. [What is in the first rel
 solves, how the answers were checked and what its limits are.
 
 - `pip install openphysics` installs the complete product and needs Python 3.12 or later. Each package also installs on its own.
+- On Python 3.15 the install leaves out PyAMG, which has no wheel for it yet: large 3D models take longer there, and Studio refuses some large second-order CAD models.
 - `meshloom`, the 3D mesher, and Studio's CAD worker are not on PyPI yet; build them from source.
 - Version 0.0.1 of every name was an empty name reservation.
 

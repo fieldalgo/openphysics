@@ -137,7 +137,7 @@ Version ranges are the package requirements; the exact CI versions are pinned in
 |---|---|---|
 | `fastapi` | `simcase[studio]` (`>=0.109.1`) | MIT |
 | `uvicorn` | `simcase[studio]` (`>=0.20`) | BSD-3-Clause |
-| `galerkin[amg]` (so `pyamg`) | `simcase[studio]`, except on Linux aarch64 and Windows ARM64 (no PyAMG wheel) | MIT (`pyamg`) |
+| `galerkin[amg]` (so `pyamg`) | `simcase[studio]`, except on Linux aarch64, Windows ARM64 and Python 3.15 (no PyAMG wheel) | MIT (`pyamg`) |
 | `starlette`, `idna` | fastapi | BSD-3-Clause |
 | `click` | uvicorn | BSD-3-Clause |
 | `pydantic`, `pydantic-core`, `annotated-types`, `annotated-doc`, `typing-inspection`, `anyio`, `h11` | fastapi, uvicorn | MIT |
@@ -192,7 +192,7 @@ The `pyamg` wheels (5.4.1) carry no license file; the MIT text from its sdist
 (`LICENSE.txt`) is reproduced here. Their native files are PyAMG's own extension
 modules (`pyamg/amg_core`), linked to the system C++ runtime; no other shared
 library is bundled on Linux x86_64, macOS or Windows x86_64. There are no wheels
-for Linux aarch64 or Windows ARM64, where `galerkin[amg]` would build from source
+for Linux aarch64, Windows ARM64 or Python 3.15, where `galerkin[amg]` would build from source
 and the default preconditioner remains available.
 
 ```text

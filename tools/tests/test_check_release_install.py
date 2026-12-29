@@ -58,6 +58,23 @@ def test_pypi_install_reaches_every_distribution():
     assert "meshloom" not in install.DISTRIBUTIONS
 
 
+def test_studio_leaves_pyamg_out_where_it_has_no_wheel():
+    # PyAMG 5.4.1 has no wheel for these, and building it from source fails without a compiler.
+    import tomllib
+    from packaging.requirements import Requirement
+    meta = tomllib.loads((install.ROOT / "packages" / "simcase" / "pyproject.toml").read_text(encoding="utf-8"))
+    extra = [Requirement(r) for r in meta["project"]["optional-dependencies"]["studio"]]
+    marker, = [r.marker for r in extra if r.name == "galerkin"]
+
+    def installed(system, machine, python):
+        return marker.evaluate({"platform_system": system, "platform_machine": machine, "python_version": python})
+
+    computers = [("Linux", "x86_64"), ("Darwin", "arm64"), ("Darwin", "x86_64"), ("Windows", "AMD64")]
+    assert all(installed(*c, python) for c in computers for python in ("3.12", "3.13", "3.14"))
+    assert not any(installed(*c, "3.15") for c in computers)
+    assert not installed("Linux", "aarch64", "3.12") and not installed("Windows", "ARM64", "3.12")
+
+
 def test_local_requirements_need_every_distribution_at_one_version(tmp_path):
     with pytest.raises(SystemExit, match="expected wheels for each"):
         install.local_requirements(wheels(tmp_path / "a", names=install.DISTRIBUTIONS[:-1]))

@@ -116,7 +116,7 @@ Python 사이트, 고객 납품물)을 배포하기 전에는 재배포 체크�
 |---|---|---|
 | `fastapi` | `simcase[studio]`(`>=0.109.1`) | MIT |
 | `uvicorn` | `simcase[studio]`(`>=0.20`) | BSD-3-Clause |
-| `galerkin[amg]`(따라서 `pyamg`) | `simcase[studio]`, Linux aarch64와 Windows ARM64는 제외(PyAMG 휠 없음) | MIT(`pyamg`) |
+| `galerkin[amg]`(따라서 `pyamg`) | `simcase[studio]`, Linux aarch64, Windows ARM64, Python 3.15는 제외(PyAMG 휠 없음) | MIT(`pyamg`) |
 | `starlette`, `idna` | fastapi | BSD-3-Clause |
 | `click` | uvicorn | BSD-3-Clause |
 | `pydantic`, `pydantic-core`, `annotated-types`, `annotated-doc`, `typing-inspection`, `anyio`, `h11` | fastapi, uvicorn | MIT |
@@ -165,8 +165,8 @@ CI는 `torch`의 CPU 빌드를 `download.pytorch.org/whl/cpu`에서 설치하고
 
 `pyamg` 휠(5.4.1)에는 라이선스 파일이 없어, sdist의 `LICENSE.txt`에 있는 MIT 원문을 아래에 옮깁니다.
 네이티브 파일은 PyAMG 자체 확장 모듈(`pyamg/amg_core`)이며 시스템 C++ 런타임에 링크됩니다.
-Linux x86_64, macOS, Windows x86_64에서 다른 공유 라이브러리는 묶여 있지 않습니다. Linux aarch64와
-Windows ARM64용 휠은 없어 `galerkin[amg]`는 소스에서 빌드해야 하며, 그곳에서도 기본 전처리는 그대로 쓸 수 있습니다.
+Linux x86_64, macOS, Windows x86_64에서 다른 공유 라이브러리는 묶여 있지 않습니다. Linux aarch64,
+Windows ARM64, Python 3.15용 휠은 없어 `galerkin[amg]`는 소스에서 빌드해야 하며, 그곳에서도 기본 전처리는 그대로 쓸 수 있습니다.
 
 ```text
 The MIT License (MIT)

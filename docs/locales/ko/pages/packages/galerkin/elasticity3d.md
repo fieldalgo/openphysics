@@ -219,7 +219,7 @@ AMG 반복 수는 격자를 따라 대각보다 느리게 늘지만(13,872~345,7
 AMG로 418회에 받아들여집니다. 닫힌 꼴과 비교하면 AMG 결과와 인수분해 결과의 오차가 같습니다: Kelvin 점하중
 (미지수 10,125개, 모든 경계 절점 지정) 0.094 m 대비 1.17e-6, 롤러 지지의 평면변형 Lamé 두꺼운 원통(미지수
 11,687개) 0.953 m 대비 0.0171, 둘의 차이는 5e-17과 5e-14입니다. PyAMG 휠은 Linux x86_64, macOS, Windows
-x86_64용만 있고 Linux aarch64, Windows ARM64용은 없습니다. macOS와 Windows는 실행하지 않았습니다.
+x86_64용만 있고 Linux aarch64, Windows ARM64, Python 3.15용은 없습니다. macOS와 Windows는 실행하지 않았습니다.
 
 ### 10절점 풀이의 둘째 풀이 (`refinement`)
 
