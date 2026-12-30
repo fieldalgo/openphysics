@@ -117,65 +117,27 @@ def _standard_mit(pkg: dict, sysroot: Path) -> list[tuple[str, str]] | None:
              f"Copyright (c) {holders}\n\n" + base._mit_body(sysroot))]
 
 
-def lock_checksums(source: Path) -> dict[tuple[str, str], str]:
-    """{(name, version): SHA-256} of the registry packages in SolidCraft's Cargo.lock."""
-    import tomllib
-    lock = tomllib.loads((source / "Cargo.lock").read_text(encoding="utf-8"))
-    return {(p["name"], p["version"]): p["checksum"] for p in lock["package"] if "checksum" in p}
-
-
-def _vendored(directory: Path) -> tuple[str, str]:
-    manifest = (directory / "Cargo.toml").read_text(encoding="utf-8")
-    return tuple(re.search(rf'^{key}\s*=\s*"([^"]+)"', manifest, re.M).group(1) for key in ("name", "version"))
-
-
 def sbom(source: Path, sysroot: Path, toolchain: str, packages: list[dict], core: list[dict]) -> str:
     """The CycloneDX document of the linked components, sorted, without times, serials or local paths."""
-    checksums = lock_checksums(source)
+    checksums = base.lock_checksums(source / "Cargo.lock")
     rust = re.match(r"rustc (\S+)", toolchain).group(1)
     components = []
     for pkg in packages:
-        name, version, expr = pkg["name"], pkg["version"], pkg["license"] or "?"
-        item = {"type": "library", "bom-ref": f"crate:{name}@{version}", "name": name, "version": version,
-                "scope": "required", "licenses": [{"expression": expr}]}
         if pkg["source"] is None:
-            item["group"] = "solidcore" if pkg in core else "solidcraft"
-            item["externalReferences"] = [{"type": "vcs", "url": "https://github.com/tangency-labs/solidcraft",
-                                           "comment": f"revision {worker_build.REVISION}"}]
+            name, version = pkg["name"], pkg["version"]
+            components.append({
+                "type": "library", "bom-ref": f"crate:{name}@{version}", "name": name, "version": version,
+                "scope": "required", "licenses": [{"expression": pkg["license"] or "?"}],
+                "group": "solidcore" if pkg in core else "solidcraft",
+                "externalReferences": [{"type": "vcs", "url": "https://github.com/tangency-labs/solidcraft",
+                                        "comment": f"revision {worker_build.REVISION}"}]})
         else:
-            if (name, version) not in checksums:
-                raise SystemExit(f"{name} {version}: linked from a registry but without a checksum in Cargo.lock")
-            item["hashes"] = [{"alg": "SHA-256", "content": checksums[(name, version)]}]
-            item["purl"] = f"pkg:cargo/{name}@{version}"
-        components.append(item)
-    for name, expr, directory in base.std_components(sysroot) + base.std_shims(sysroot):
-        if directory.parent.name == "vendor":
-            name, version = _vendored(directory)
-            purl = f"pkg:cargo/{name}@{version}"
-        else:
-            version, purl = rust, None
-        item = {"type": "library", "bom-ref": f"rust-std:{name}@{version}", "group": "rust-std", "name": name,
-                "version": version, "scope": "required", "licenses": [{"expression": expr}],
-                "externalReferences": [{"type": "vcs", "url": "https://github.com/rust-lang/rust",
-                                        "comment": f"standard library of Rust {rust}"}]}
-        if purl:
-            item["purl"] = purl
-        components.append(item)
-    components.sort(key=lambda c: c["bom-ref"])
-    document = {
-        "bomFormat": "CycloneDX", "specVersion": "1.5", "version": 1,
-        "metadata": {
-            "tools": {"components": [{"type": "application", "name": "tools/studio_cad/build_worker_notices.py"}]},
-            "component": {"type": "application", "bom-ref": "openphysics-cad-worker", "name": "openphysics-cad-worker",
-                          "licenses": [{"expression": "Apache-2.0"}]},
-            "properties": [{"name": "openphysics:solidcraft:revision", "value": worker_build.REVISION},
-                           {"name": "openphysics:solidcraft:cargo-lock-blob", "value": worker_build.LOCK},
-                           {"name": "openphysics:rust:toolchain", "value": toolchain},
-                           {"name": "openphysics:targets", "value": " ".join(base.TARGETS)}]},
-        "components": components,
-        "dependencies": [{"ref": "openphysics-cad-worker", "dependsOn": [c["bom-ref"] for c in components]}],
-    }
-    return json.dumps(document, indent=1, ensure_ascii=False) + "\n"
+            components.append(base.crate_component(pkg, checksums))
+    return base.cyclonedx("tools/studio_cad/build_worker_notices.py", "openphysics-cad-worker",
+                          [("openphysics:solidcraft:revision", worker_build.REVISION),
+                           ("openphysics:solidcraft:cargo-lock-blob", worker_build.LOCK),
+                           ("openphysics:rust:toolchain", toolchain), ("openphysics:targets", " ".join(base.TARGETS))],
+                          components + base.std_sbom_components(sysroot, rust))
 
 
 def render(source: Path) -> str:

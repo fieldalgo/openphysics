@@ -47,8 +47,12 @@ levels.
    licenses, with no third-party C or C++ code. Their license texts ship in
    `THIRD_PARTY_NOTICES`, which `tools/build_meshloom_notices.py` generates from
    Cargo and the toolchain's sources and checks in CI; it refuses any component
-   without a permissive license. The wheels also carry a CycloneDX SBOM of the
-   crates.
+   without a permissive license. The wheels also carry, in `.dist-info/sboms`, the
+   CycloneDX SBOM the same script writes (`packages/meshloom/meshloom-kernel.cyclonedx.json`):
+   the linked crates with their Cargo.lock SHA-256 and the standard library, with no time,
+   serial number or local path, in place of the one maturin would generate.
+   `check_distributions.check_wheel` requires it byte-identical to the checkout and listing
+   exactly the notices' components under the same licenses.
 2. **Each dependency, by the license its own distribution declares**: base
    requirements, extras, test and tool dependencies, including transitive ones.
    - Permissive licenses are the default.

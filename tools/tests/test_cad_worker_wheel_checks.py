@@ -152,8 +152,8 @@ def test_a_changed_sbom_in_the_wheel_is_refused(tmp_path):
     (lambda d: next(c for c in d["components"] if c.get("purl", "").startswith("pkg:cargo/") and not c.get("group"))
      .update(licenses=[{"expression": "GPL-3.0-only"}]), "other licenses than the notices"),
     (lambda d: next(c for c in d["components"] if c.get("hashes")).pop("hashes"), "no SHA-256"),
-    (lambda d: d["metadata"]["properties"][0].update(value="0" * 40), "pinned SolidCraft revision"),
-    (lambda d: d["metadata"]["properties"][1].update(value="0" * 40), "pinned SolidCraft revision"),
+    (lambda d: d["metadata"]["properties"][0].update(value="0" * 40), "pinned sources"),
+    (lambda d: d["metadata"]["properties"][1].update(value="0" * 40), "pinned sources"),
     (lambda d: d.update(components=[c for c in d["components"] if c.get("group") != "rust-std"]), "differ"),
 ])
 def test_an_sbom_that_does_not_match_the_notices_or_the_pins_is_refused(change, message):

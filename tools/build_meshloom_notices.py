@@ -16,15 +16,22 @@ all be permissive. This script lists:
   re-export core and alloc to the vendored crates, and std's windows-link on
   Windows targets).
 
+It also writes packages/meshloom/meshloom-kernel.cyclonedx.json, a CycloneDX 1.5 SBOM of the
+same components (every linked crate with its Cargo.lock SHA-256, and the standard library's
+components at the toolchain's version) that the wheels carry in ``.dist-info/sboms`` in place of
+the one maturin would generate (``[tool.maturin.sbom]``). It holds no time, serial number or local
+path, so the same Cargo.lock and toolchain give the same bytes.
+
 It refuses any license expression that does not offer a permissive choice
-(``PERMISSIVE``). ``--check`` compares the result with the committed file, so a
-``Cargo.lock`` or toolchain change cannot leave the notices stale. Requires
+(``PERMISSIVE``). ``--check`` compares both results with the committed files, so a
+``Cargo.lock`` or toolchain change cannot leave them stale. Requires
 ``cargo`` and the ``rust-src`` component (``rustup component add rust-src``).
 """
 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
 import subprocess
@@ -34,6 +41,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGE = ROOT / "packages/meshloom"
 NOTICES = PACKAGE / "THIRD_PARTY_NOTICES"
+SBOM = PACKAGE / "meshloom-kernel.cyclonedx.json"
 TARGETS = ("x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu", "x86_64-apple-darwin",
            "aarch64-apple-darwin", "x86_64-pc-windows-msvc")
 PERMISSIVE = {"MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "Zlib", "0BSD", "Unicode-3.0",
@@ -172,7 +180,75 @@ def _license(crate: Path) -> str | None:
     return found and found.group(1)
 
 
+def git_blob(path: Path) -> str:
+    """The git blob ID of a file (what ``git hash-object`` prints), computed without git."""
+    data = path.read_bytes()
+    return hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
+
+
+def lock_checksums(lock: Path) -> dict[tuple[str, str], str]:
+    """{(name, version): SHA-256} of the registry packages in a Cargo.lock."""
+    import tomllib
+    return {(p["name"], p["version"]): p["checksum"]
+            for p in tomllib.loads(lock.read_text(encoding="utf-8"))["package"] if "checksum" in p}
+
+
+def _vendored(directory: Path) -> tuple[str, str]:
+    manifest = (directory / "Cargo.toml").read_text(encoding="utf-8")
+    return tuple(re.search(rf'^{key}\s*=\s*"([^"]+)"', manifest, re.M).group(1) for key in ("name", "version"))
+
+
+def crate_component(pkg: dict, checksums: dict) -> dict:
+    """The SBOM component of a crate linked from a registry, with its Cargo.lock SHA-256."""
+    name, version = pkg["name"], pkg["version"]
+    if (name, version) not in checksums:
+        raise SystemExit(f"{name} {version}: linked from a registry but without a checksum in Cargo.lock")
+    return {"type": "library", "bom-ref": f"crate:{name}@{version}", "name": name, "version": version,
+            "scope": "required", "licenses": [{"expression": pkg["license"] or "?"}],
+            "hashes": [{"alg": "SHA-256", "content": checksums[(name, version)]}],
+            "purl": f"pkg:cargo/{name}@{version}"}
+
+
+def std_sbom_components(sysroot: Path, rust: str) -> list[dict]:
+    """The SBOM components of the standard library, as the notices list them (std_components, std_shims)."""
+    out = []
+    for name, expr, directory in std_components(sysroot) + std_shims(sysroot):
+        if directory.parent.name == "vendor":
+            name, version = _vendored(directory)
+            purl = f"pkg:cargo/{name}@{version}"
+        else:
+            version, purl = rust, None
+        item = {"type": "library", "bom-ref": f"rust-std:{name}@{version}", "group": "rust-std", "name": name,
+                "version": version, "scope": "required", "licenses": [{"expression": expr}],
+                "externalReferences": [{"type": "vcs", "url": "https://github.com/rust-lang/rust",
+                                        "comment": f"standard library of Rust {rust}"}]}
+        if purl:
+            item["purl"] = purl
+        out.append(item)
+    return out
+
+
+def cyclonedx(tool: str, name: str, properties: list[tuple[str, str]], components: list[dict]) -> str:
+    """A CycloneDX 1.5 document, components sorted, with no time, serial number or local path."""
+    components = sorted(components, key=lambda c: c["bom-ref"])
+    document = {
+        "bomFormat": "CycloneDX", "specVersion": "1.5", "version": 1,
+        "metadata": {
+            "tools": {"components": [{"type": "application", "name": tool}]},
+            "component": {"type": "application", "bom-ref": name, "name": name,
+                          "licenses": [{"expression": "Apache-2.0"}]},
+            "properties": [{"name": key, "value": value} for key, value in properties]},
+        "components": components,
+        "dependencies": [{"ref": name, "dependsOn": [c["bom-ref"] for c in components]}],
+    }
+    return json.dumps(document, indent=1, ensure_ascii=False) + "\n"
+
+
 def render() -> str:
+    return render_all()[0]
+
+
+def render_all() -> tuple[str, str]:
     _PRINTED.clear()
     sysroot = Path(run("rustc", "--print", "sysroot", cwd=PACKAGE).strip())
     toolchain = run("rustc", "--version", cwd=PACKAGE).strip()
@@ -185,7 +261,8 @@ def render() -> str:
                  "licenses, the license files it ships are all reproduced.\n\n"
                  f"Generated by tools/build_meshloom_notices.py with {toolchain}.\n"
                  f"Targets: {', '.join(TARGETS)}.\n")
-    for pkg in linked_crates():
+    crates = linked_crates()
+    for pkg in crates:
         expr = pkg["license"] or "?"
         if not permissive_choice(expr):
             errors.append(f"{pkg['name']} {pkg['version']}: license {expr!r} offers no permissive choice")
@@ -214,7 +291,13 @@ def render() -> str:
         parts.append(_section(f"{name} (Rust standard library)", expr, "https://github.com/rust-lang/rust", texts))
     if errors:
         raise SystemExit("non-permissive or undocumented components:\n- " + "\n- ".join(errors))
-    return "\n".join(parts).rstrip() + "\n"
+    checksums = lock_checksums(PACKAGE / "Cargo.lock")
+    rust = re.match(r"rustc (\S+)", toolchain).group(1)
+    sbom = cyclonedx("tools/build_meshloom_notices.py", "meshloom-kernel",
+                     [("openphysics:cargo-lock-blob", git_blob(PACKAGE / "Cargo.lock")),
+                      ("openphysics:rust:toolchain", toolchain), ("openphysics:targets", " ".join(TARGETS))],
+                     [crate_component(pkg, checksums) for pkg in crates] + std_sbom_components(sysroot, rust))
+    return "\n".join(parts).rstrip() + "\n", sbom
 
 
 def _mit_body(sysroot: Path) -> str:
@@ -242,16 +325,18 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--check", action="store_true", help="fail if the committed file differs")
     a = ap.parse_args()
-    text = render()
+    outputs = dict(zip((NOTICES, SBOM), render_all()))
     if a.check:
-        current = NOTICES.read_text(encoding="utf-8") if NOTICES.is_file() else ""
-        if current != text:
-            print(f"{NOTICES.relative_to(ROOT)} is stale: run python tools/build_meshloom_notices.py", file=sys.stderr)
-            return 1
-        print(f"{NOTICES.relative_to(ROOT)} is current")
-        return 0
-    NOTICES.write_text(text, encoding="utf-8")
-    print(f"wrote {NOTICES.relative_to(ROOT)} ({len(text.splitlines())} lines)")
+        stale = [path for path, text in outputs.items()
+                 if (path.read_text(encoding="utf-8") if path.is_file() else "") != text]
+        for path in stale:
+            print(f"{path.relative_to(ROOT)} is stale: run python tools/build_meshloom_notices.py", file=sys.stderr)
+        for path in outputs.keys() - set(stale):
+            print(f"{path.relative_to(ROOT)} is current")
+        return 1 if stale else 0
+    for path, text in outputs.items():
+        path.write_text(text, encoding="utf-8", newline="\n")
+        print(f"wrote {path.relative_to(ROOT)} ({len(text.splitlines())} lines)")
     return 0
 
 
