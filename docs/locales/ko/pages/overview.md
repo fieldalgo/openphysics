@@ -77,7 +77,7 @@ OpenPhysics는 열전도, 전기 전도와 줄 가열, 전자기, 구조, 음향
   변형을 열 풀이로 되돌리는 길은 둘입니다. Python workflow의
   [간극 연성](packages/galerkin/thermal_mechanical_workflow.md#양방향-간극-연성)과 Studio CAD 연구의 연성
   열탄성([CAD 문서 14판](packages/simcase/cad_document_v14.md))입니다.
-  [다중물리 문서](packages/simcase/multiphysics_document.md)는 2D 문서 유형 넷을 한 메시에서 잇습니다.
+  [다중물리 문서](packages/simcase/multiphysics_document.md)는 2D 문서 유형 넷을, 또는 3D 성분 하나의 유형 셋을 한 메시에서 잇습니다.
   범용 연성 다중물리 해석기는 없습니다.
 - **적용 범위.** 많은 기능이 JSON 문서나 Studio 화면 없이 Python 엔진으로만 있습니다.
   [표](capabilities.md)는 이를 "Python만"으로 표시합니다.

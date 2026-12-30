@@ -288,7 +288,8 @@ _BUILTIN_MANIFEST = {
                          "ports": [*_THERMAL_PORTS,
                                    _in("heat_source_density", "joule_power_density", "W/m^3", "element")]},
     "thermal.steady3d": {"field": "heat", "engine": "galerkin", "process": "in_process",
-                         "ports": [_out("temperature", "temperature", "K", "node")]},
+                         "ports": [_out("temperature", "temperature", "K", "node"),
+                                   _in("heat_source_density", "joule_power_density", "W/m^3", "element")]},
     "thermal.transient3d": {"field": "heat", "engine": "galerkin", "process": "in_process",
                             "ports": [_out("temperature", "temperature", "K", "node")]},
     # no temperature port: electric.steady3d, a type of this kind, solves no heat and saves no temperature
@@ -299,10 +300,11 @@ _BUILTIN_MANIFEST = {
     "thermoelectric3d": {"field": "electric", "engine": "galerkin", "process": "in_process",
                          "ports": [_out("electric_potential", "electric_potential", "V", "node"),
                                    _out("temperature", "temperature", "K", "node")]},
+    # temperature is an input: a coupled entry takes it and makes no heat solve; every document of the kind saves it
     "mechanics.thermoelastic3d": {"field": "structure", "engine": "galerkin", "process": "in_process",
                                   "ports": [_out("displacement", "displacement", "m", "node"),
                                             _out("stress", "stress", "Pa", "element"),
-                                            _out("temperature", "temperature", "K", "node")]},
+                                            _in("temperature", "temperature", "K", "node")]},
     "mechanics.transient_thermoelastic3d": {"field": "structure", "engine": "galerkin", "process": "in_process",
                                             "ports": [_out("displacement", "displacement", "m", "node"),
                                                       _out("stress", "stress", "Pa", "element"),

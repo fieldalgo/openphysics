@@ -208,7 +208,9 @@ and the CAD studies do not yet solve one problem through the same loop. galerkin
 workflows, such as
 [temperature-dependent Joule heating](packages/galerkin/temperature_joule_heating.md), still run
 their own iteration. They are being brought into the shared layer, starting with the 3D chain of
-electric conduction, heat and structure. Until the multiphysics document and the CAD studies both solve that chain through it,
+electric conduction, heat and structure. The multiphysics document solves that chain one way through the layer
+([the chain on a 3D component](packages/simcase/multiphysics_document.md#the-same-chain-on-a-3d-component)); the
+one-way path of the CAD studies does not go through it yet. Until the multiphysics document and the CAD studies both solve that chain through it,
 [`tests/simcase/test_execution_line.py`](../tests/simcase/test_execution_line.py) holds these at
 today's numbers:
 

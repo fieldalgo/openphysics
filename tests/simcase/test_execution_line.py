@@ -47,7 +47,8 @@ WHERE = 'docs/architecture.md, "The execution line"'
 #: 126 since ``electric.steady3d``: the steady electric conduction that ``joule.steady3d`` solves before its
 #: heat step, as a type of its own (one physics, so it is not on ``BUNDLED``). A 3D chain of electric
 #: conduction, heat and structure needs an electric member that solves no heat. The type is there so that such
-#: a chain can be links between types and not one more bundled type; no link names it yet.
+#: a chain can be links between types and not one more bundled type: a multiphysics document links it to
+#: ``thermal.steady3d`` and ``mechanics.thermoelastic3d`` (docs/packages/simcase/multiphysics_document.md).
 MAX_KINDS = 86
 MAX_TYPES = 126
 
