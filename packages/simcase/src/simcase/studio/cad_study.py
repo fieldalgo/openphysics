@@ -1553,6 +1553,16 @@ def electric_unit(mesh, inputs, kept):
     return electric, values
 
 
+def carried(source, values, target, location, unit):
+    """A field of one solve as the next solve reads it, one way and on one mesh of first-order elements:
+    ``values`` at the nodes (``location`` ``"node"``) or one per tetrahedron (``"element"``) of ``source``, handed
+    to ``target`` through galerkin's coupling layer (``simcase.carry_field3d``), which compares the two meshes
+    exactly. The values come back unchanged, and the next solve takes what comes back. Between two meshes of a
+    run ``kept_transfer`` moves them."""
+    from simcase import carry_field3d
+    return carry_field3d(source.galerkin, values, target.galerkin, location=location, unit=unit)
+
+
 def kept_transfer(meshes, kept, source, target, field, values):
     """A transfer of a one-way run (cad_stage7d2.md section 3.4): the kept entry of its key, with its
     ``transfers`` note, when its array fits the target mesh; else ``meshes``' interpolation (``field``
@@ -1598,6 +1608,8 @@ def _solve(volume_mesh, inputs, report, kept):
             return dict(ok=False, code="CAD_ELECTRIC", refused=f"The electric solve failed: {exc}",
                         params=dict(reason="balance", error_rel=getattr(exc, "balance_error", None)))
         joule = electric.joule_power_density
+        if kind == "joule":                               # one way, one mesh: the heat solve reads it through the layer
+            joule = carried(mesh, joule, mesh, "element", "W/m^3")
     temperatures, saved = None, None
     if kind != "electric":
         report("heat")

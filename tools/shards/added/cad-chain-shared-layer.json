@@ -1,0 +1,15 @@
+{
+ "cad_worker_files": {
+  "files": [
+   "tests/simcase/test_cad_chain_shared_layer.py"
+  ]
+ },
+ "durations": {
+  "seconds": {
+   "tests/simcase/test_cad_chain_shared_layer.py": 50.0
+  },
+  "longest_test": {
+   "tests/simcase/test_cad_chain_shared_layer.py": 10.9
+  }
+ }
+}
