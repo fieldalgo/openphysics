@@ -183,8 +183,9 @@ def library_constant(name: str, key: str) -> float | None:
 def library_table(name: str, key: str) -> dict | None:
     """A library material's property ``key`` as the ``temperature_table`` record a local material would give
     (SI points: K and the property's SI unit) when physmat gives it as a temperature table
-    (``physmat.temperature_table_names()``); None otherwise. The points are the table's own, so the engine
-    model built from the record (linear between them, nothing extrapolated) evaluates what physmat does."""
+    (``physmat.temperature_table_names()``); None otherwise. The points are the table's own, and a table that
+    is not linear between them carries its ``interpolation``, so the engine model built from the record by that
+    rule (nothing extrapolated) evaluates what physmat does."""
     prop_name, unit = _LIBRARY_PROPERTY[key]
     if not is_temperature_table(name):
         return None
@@ -247,8 +248,8 @@ def _table_records(key: str) -> list[str]:
 
 def property_reference(ref: str, key: str, path: str) -> tuple[dict | None, list[Diagnostic]]:
     """A local record's property ``key`` written as ``"physmat:<record>"``: the record's own table as the
-    ``temperature_table`` a local record would give (SI points; linear between them, nothing extrapolated),
-    with ``record`` naming the physmat record; or None and the refusal, by name and with the reason. Only a
+    ``temperature_table`` a local record would give (SI points; linear between them unless ``interpolation``
+    says otherwise, nothing extrapolated), with ``record`` naming the physmat record; or None and the refusal, by name and with the reason. Only a
     printed-point table is taken: a record that gives ``key`` as one constant, as an equation, or not at all is
     refused, and an equation is never sampled into a table."""
     name = ref[len(LIBRARY_PREFIX):]

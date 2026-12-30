@@ -128,6 +128,10 @@ two as well.
 ```
 
 A value is linear between the points ([the table's own rules](thermal_conductivity_table.md#input-checks-before-the-solve)).
+A conductivity written as a physmat record (`"thermal_conductivity": "physmat:copper_vs_temperature"`,
+`"electrical_conductivity": "physmat:copper_vs_temperature"`) is read as the record gives it: the thermal conductivity
+linear between the record's points, the electrical conductivity with 1/sigma linear between them, as in
+[`joule.steady3d`](joule_steady3d.md).
 **A temperature outside the table is refused, never extrapolated** (`E-OUTSIDE-VALID`): the initial and fixed
 temperatures before the solve, and any temperature the iteration reaches. The refusal is at the property and names the
 range and the temperature.
@@ -353,4 +357,4 @@ late, and the two contact conductances swapped.
 - A coarse mesh can answer a current that has no steady state; `W-THERMAL-RUNAWAY` [tells of it](#no-steady-state).
 - A converged state is one solution. Near the largest current a second, hotter one can exist; `initial_temperature`
   decides which is found.
-- physmat has no thermoelectric material values. Give your own with their source.
+- physmat has no Seebeck coefficients and no thermoelectric materials. Give your own values with their source.

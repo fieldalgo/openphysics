@@ -233,7 +233,8 @@ mm 단위 2 × 1 mm 띠로, 왼쪽 절반의 `linear_resistivity` 금속(300 K�
 ```
 
 - **어디서.** `joule.temperature2d` 영역 문서, `joule.steady3d`, `joule.transient3d`: 온도에서 σ를 평가하는
-  종류다. 다른 종류는 이름을 밝혀 거부한다(*"physmat:…" names a temperature table; a conductivity model
+  종류다. 열전 종류도 같은 표를 같은 법칙으로 읽으며, 거부와 요약은 [그쪽의 것](thermoelectric3d.md#온도-표)이다.
+  다른 종류는 이름을 밝혀 거부한다(*"physmat:…" names a temperature table; a conductivity model
   needs an evaluation temperature, …*).
 - **무엇을.** 기록의 인쇄 점을 physmat이 주는 대로 읽는다. 비저항 1/σ가 점 사이에서 선형이고 σ는 그
   역수이며 외삽하지 않는다. galerkin은 표 범위 위의 `ConductivityModel`을 받고, 그 값은 physmat 자신의

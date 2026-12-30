@@ -248,7 +248,7 @@ k.source, k.cross_check, k.relative_uncertainty
 전에, 이 읽기가 보고서 자신의 Fig. 5.3.7에서 읽은 값을 적어도 두 개 재현해야 한다고 등록했습니다. RRR 100에서
 이 읽기는 200, 300, 500, 1000, 2000 K 모두에서 그림에서 읽은 폭 안에 있고, 인쇄된 P₂ + P₄는 어느 온도에서도 그
 안에 들지 않습니다. 텅스텐 표는 녹는점(3660 K) 아래 마지막 고체 점인 3600 K에서 끝나며, 200 K 아래 출처
-값은 한 잔류 비저항에만 맞습니다. 온도에서 σ를 평가하는 simcase의 Joule 종류는 로컬 기록
+값은 한 잔류 비저항에만 맞습니다. 온도에서 σ를 평가하는 simcase의 Joule 종류와 열전 종류는 로컬 기록
 `"electrical_conductivity": "physmat:copper_vs_temperature"`로 이 표를 physmat이 주는 대로 읽습니다
 ([Joule 가열](../simcase/electric_joule.md)).
 

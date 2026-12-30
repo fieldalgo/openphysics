@@ -323,7 +323,7 @@ table was compared, it was registered that this reading must reproduce at least 
 from the report's own Fig. 5.3.7: at RRR 100 it lies within the band read from the figure at 200,
 300, 500, 1000 and 2000 K, while the printed P₂ + P₄ lies within it at none. Tungsten's table ends at
 3600 K, the last solid point below the melting point (3660 K); below 200 K its source's values hold for
-one residual resistivity. simcase's Joule kinds that evaluate sigma at a temperature read these tables
+one residual resistivity. simcase's Joule and thermoelectric kinds that evaluate sigma at a temperature read these tables
 through a local record, `"electrical_conductivity": "physmat:copper_vs_temperature"`, as physmat gives
 them ([Joule heating](../simcase/electric_joule.md)).
 
