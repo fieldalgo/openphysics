@@ -10,7 +10,7 @@ Studio CAD가 만들고 푸는 범위와 모든 한도·기본값을 한곳에 �
 
 ## 모델 만들기: 읽기와 작업기
 
-작업기(`openphysics-cad-worker`)는 선택 기능이며 소스에서 빌드합니다
+작업기(`openphysics-cad-worker`)는 선택 기능입니다. `pip install "openphysics[cad]"`가 같은 릴리스의 플랫폼 휠로 설치하거나, 소스에서 빌드합니다
 ([워크스페이스](workspace.md#치수-스케치-cad-문서), [고지](../../third-party.md#소스에서-빌드하는-실행-파일)).
 Studio와 작업기는 같은 문서 문법을 읽습니다. 작업기는 SolidCraft v0.55.0으로 문서를 다시 만들고
 바디·면과, 메시용 PLC를 돌려줍니다(작업기 프로토콜: 재생 10, 파일의 솔리드 나열 8). 실행 사이에 상태를 두지 않으므로 실행마다,
@@ -28,8 +28,8 @@ Studio는 `OPENPHYSICS_CAD_WORKER`가 있으면 그것을, 없으면 설치된 `
 
 Studio에서는 페이지 아래 **설치된 물리 모듈**이 물리 제공자 목록 밑에 CAD 작업기에 관한 줄 하나를 보여 줍니다:
 작업기를 어디서 찾았는지, 응답이 가져야 할 값, simcase의 버전과 작업기 휠의 버전입니다. 작업기가 휠에서 왔고 휠의
-버전이 simcase의 버전과 다르면 경고 줄이 이어집니다("CAD 작업기 휠은 버전 0.0.1이고 Studio(simcase)는 버전
-0.0.2입니다. 같은 커밋으로 지은 휠을 설치하세요"). 작업기가 변수나 PATH에서 왔으면 휠의 버전은 실행하는 작업기와
+버전이 simcase의 버전과 다르면 경고 줄이 이어집니다(“CAD 작업기 휠은 버전 0.0.1이고 Studio(simcase)는 버전
+0.0.2입니다. pip install "openphysics[cad]"로 맞는 휠을 설치하세요”). 작업기가 변수나 PATH에서 왔으면 휠의 버전은 실행하는 작업기와
 상관이 없으므로 경고하지 않습니다. 작업기가 없을 때(`CAD_WORKER` `missing`)나 맞지 않을 때(`CAD_VERSION`
 `worker`, `worker_feature`)의 거부는 작업기를 어디서 찾았는지를, 찾지 못했으면 `OPENPHYSICS_CAD_WORKER`, 휠,
 PATH 순서로 찾았다는 것을 덧붙입니다.

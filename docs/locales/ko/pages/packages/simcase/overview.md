@@ -27,7 +27,7 @@ python -m simcase uncertainty spec.json -o uq             # 불확도와 민감�
 ## 지원하는 문서
 
 실행기는 문서마다 물리 항목 하나를 받습니다. `python -m simcase example <이름>`은 제공 예제를 출력하고, `-o model.json`을 붙이면 UTF-8 파일로 씁니다(Windows PowerShell 5.1의 `>`는 UTF-16으로 써서 거부됩니다). `python -m simcase example --list`는 모든 예제를 보여 줍니다.
-†로 표시한 예제에는 소스에서 빌드하는 3D 메셔 `meshloom`이 필요합니다([필요한 형상](../../capabilities.md#meshloom이-필요한-3d-형상)).
+†로 표시한 예제에는 `pip install "openphysics[cad]"`로 설치하는 3D 메셔 `meshloom`이 필요합니다([필요한 형상](../../capabilities.md#meshloom이-필요한-3d-형상)).
 
 | 물리 유형 | 해석 내용 | 예제 | 계약 |
 |---|---|---|---|

@@ -33,10 +33,10 @@ without Studio, install that package on its own (for example `pip install simcas
 
 Nothing installs Gmsh. `gmshio` runs Gmsh as a separate program; install it on its
 own (for example `pip install "gmsh<5"`) if you need it, under Gmsh's own license.
-`meshloom`, the compiled 3D mesher, is not part of 0.0.2 on PyPI, where its name holds only the
-empty `0.0.1` reservation. 3D models that mesh through it need it [built from source](../meshloom/overview.md#platforms-and-build).
-Studio opens CAD files (STEP) only with its CAD worker, which is not on PyPI either: build it, and `meshloom`,
-[from source](../simcase/workspace.md#dimensioned-cad-documents).
+Studio's two compiled programs come with `pip install "openphysics[cad]"`: `meshloom`, the 3D mesher that most
+3D models mesh through, and the CAD worker (`openphysics-cad-worker`), without which Studio opens no CAD file
+(STEP). Both are wheels for Linux x86_64 and aarch64, macOS arm64 and x86_64, Windows x86_64; elsewhere `openphysics[cad]` does not install, and they can be
+[built from source](../meshloom/overview.md#platforms-and-build) ([CAD worker](../simcase/workspace.md#dimensioned-cad-documents)).
 
 Every package can also be installed on its own. Version `0.0.1` of every name was an
 empty name reservation and installs nothing.

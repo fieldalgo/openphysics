@@ -38,7 +38,7 @@ def no_kernel(monkeypatch):
     monkeypatch.setattr(meshloom, "kernel_available", lambda: False)
 
 
-WORDS = "needs meshloom, which is not installed (build it from source: packages/meshloom of github.com/fieldalgo/openphysics)"
+WORDS = 'needs meshloom, which is not installed (install it with pip install "openphysics[cad]")'
 
 
 def test_without_meshloom_prisms_say_so_in_the_check_s_mesh(no_meshloom):

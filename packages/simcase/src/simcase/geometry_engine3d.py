@@ -193,8 +193,8 @@ def mesher_missing(document) -> list:
 
 
 def _missing_words(comp, document=None) -> str:
-    return ("meshing it needs meshloom, which is not installed (build it from source: packages/meshloom of "
-            f"github.com/fieldalgo/openphysics){layers_hint(comp, document) or grid_hint(comp, document)}")
+    return ('meshing it needs meshloom, which is not installed (install it with pip install "openphysics[cad]")'
+            f"{layers_hint(comp, document) or grid_hint(comp, document)}")
 
 
 def need_meshloom(comp: Component, document=None):

@@ -198,8 +198,8 @@ meshed first, by a route its shape decides ([mesh routes](packages/simcase/therm
 
 - **One stack of flat slab layers** (the component's only feature is `layers`): no extra mesher.
 - **Everything else in 3D**: boxes, extrudes, cylinders, spheres, and a plain box given only by its
-  domain and background. These need `meshloom`, which is not part of the 0.0.2 release: PyPI holds
-  only an empty `0.0.1` reservation of the name, so [build it from source](packages/meshloom/overview.md#platforms-and-build).
+  domain and background. These need `meshloom`: `pip install "openphysics[cad]"` adds it, as a wheel for
+  Linux x86_64 and aarch64, macOS arm64 and x86_64, Windows x86_64 ([platforms and build](packages/meshloom/overview.md#platforms-and-build)).
   Without it `run` refuses the document, and `python -m simcase validate` refuses it (cylinders and
   spheres) or warns (`W-MESHER-MISSING`, the other shapes).
 

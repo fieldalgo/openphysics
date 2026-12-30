@@ -11,8 +11,8 @@ normative text, and this page follows them.
 
 ## Building models: the readers and the worker
 
-The worker (`openphysics-cad-worker`) is optional and built from source
-([workspace](workspace.md#dimensioned-cad-documents), [notices](../../third-party.md#source-built-executable)).
+The worker (`openphysics-cad-worker`) is optional: `pip install "openphysics[cad]"` installs it as a platform wheel of the same release, or it is
+built from source ([workspace](workspace.md#dimensioned-cad-documents), [notices](../../third-party.md#source-built-executable)).
 Studio and the worker read the same document grammar; the worker replays it with SolidCraft v0.55.0
 and returns bodies, faces and, for meshing, the PLC (worker protocol 10 for replays, 8 for listing a file's solids). It holds no state between
 runs: every run, and every point of a sweep, replays its whole document.
@@ -30,8 +30,8 @@ differ.
 
 In Studio, **Installed physics** (at the foot of the page) lists, under the physics providers, one line on the
 CAD worker: where it comes from, what its replies must carry, simcase's version and the worker wheel's. When the
-worker comes from the wheel and the wheel's version is not simcase's, a warning line follows ("The CAD worker wheel
-is version 0.0.1 and Studio (simcase) is version 0.0.2; install the wheel built from the same commit"); with the
+worker comes from the wheel and the wheel's version is not simcase's, a warning line follows (“The CAD worker wheel
+is version 0.0.1 and Studio (simcase) is version 0.0.2; install the matching one with pip install "openphysics[cad]"”); with the
 worker from the variable or PATH the wheel's version says nothing about the worker run, and no warning is given.
 A refusal for a missing worker (`CAD_WORKER` `missing`) or a mismatched one (`CAD_VERSION` `worker` or
 `worker_feature`) adds where Studio found the worker, or, when none is found, that it looked for

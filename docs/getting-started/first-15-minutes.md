@@ -61,8 +61,8 @@ py -3.12 -m venv .venv
 python -m pip install -e packages/galerkin -e packages/galerkin-refsol -e packages/meshine -e packages/gmshio -e "packages/physmat[rii]" -e "packages/simcase[studio]" -e packages/sipi
 ```
 
-This installs everything but `meshloom`, the 3D mesher, which needs a Rust toolchain and is
-not on PyPI. This page does not use it; [most 3D shapes do](../capabilities.md#3d-shapes-that-need-meshloom).
+This installs everything but `meshloom`, the 3D mesher (add it with `pip install meshloom`, or build it from the
+checkout with a Rust toolchain). This page does not use it; [most 3D shapes do](../capabilities.md#3d-shapes-that-need-meshloom).
 
 Run every command below from the repository root, with the environment active. They
 are the same in bash and in PowerShell.

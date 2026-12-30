@@ -506,8 +506,8 @@ export {Model3dHistory} from './workspace-model3d-history.mjs';
 // ---- refusals and messages -------------------------------------------------------------------
 
 /** The engine's refusal of a component that meshes through meshloom while meshloom is not installed
- * (geometry_engine3d.need_meshloom): Studio keeps its words and adds that Studio is restarted after the build. */
-export const MESHER_MISSING_RE=/needs meshloom, which is not installed \(build it from source: [^)]*\)/;
+ * (geometry_engine3d.need_meshloom): Studio keeps its words and adds that Studio is restarted after the install. */
+export const MESHER_MISSING_RE=/needs meshloom, which is not installed \(install it with [^)]*\)/;
 export const MESHER_RESTART='Restart Studio once it is installed.';
 /** The Messages entry of a refusal: the engine's words as written, the code and path under Details; a missing
  * meshloom adds MESHER_RESTART. */

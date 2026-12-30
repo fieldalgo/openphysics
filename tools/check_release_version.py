@@ -38,10 +38,16 @@ from packaging.utils import canonicalize_name
 from packaging.version import Version
 
 ROOT = Path(__file__).resolve().parents[1]
-# Pre-release wording that must be gone before a tag (English and Korean pages).
-# A line may break inside it. What stays unpublished after a release (meshloom, the CAD worker wheel) is not matched.
+# Pre-release wording that must be gone before a tag (English and Korean pages), the two programs' too (meshloom and
+# the CAD worker, released since openphysics[cad]: "build it from source", "built from the same commit", an empty
+# 0.0.1 reservation). A line may break inside it.
 NOT_PUBLISHED = re.compile(r"not\s+on\s+PyPI\s+yet|\d\s+is\s+not\s+published\s+yet|they\s+are\s+not\s+on\s+PyPI"
-                           r"|아직\s+PyPI에\s+없|\d[은는]\s+아직\s+게시되지\s+않|PyPI에\s+없으므로")
+                           r"|아직\s+PyPI에\s+없|\d[은는]\s+아직\s+게시되지\s+않|PyPI에\s+없으므로"
+                           r"|built\s+from\s+the\s+same\s+commit|build\s+it\s+from\s+source|not\s+on\s+PyPI\s+either"
+                           r"|which\s+is\s+not\s+on\s+PyPI|built\s+from\s+source\s+and\s+not\s+on\s+PyPI"
+                           r"|only\s+an\s+empty\s+`?0\.0\.1`?\s+reservation|holds\s+only\s+an\s+empty\s+name\s+reservation"
+                           r"|not\s+published\s+on\s+PyPI|같은\s+커밋으로\s+지은|PyPI에서(?:는)?\s+받을\s+수\s+없|PyPI에\s+올리지\s+않"
+                           r"|PyPI에\s+발행하지\s+않|빈\s+`0\.0\.1`\s+(이름\s+)?예약만|빈\s+이름\s+예약만")
 SECTION = re.compile(r"^## \[(?P<name>[^\]]+)\](?: - (?P<date>\d{4}-\d{2}-\d{2}))?\s*$", re.M)
 
 
