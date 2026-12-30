@@ -156,6 +156,13 @@ I = 2πσLV₀ / ln(b/a) = 19.5198 A)는 h = 0.2, 0.1, 0.05 m에서 L2 오차 3.
 전도 자체, 단자 전류, 절연체 옆에서의 동작은 [`joule.steady3d`](joule_steady3d.md#검증)(JH1~JH5)와
 [엔진](../galerkin/electric_steady3d.md)에서 검증합니다. ES1에 따라 그 결과가 이 유형에도 성립합니다.
 
+## 다중물리 문서에서
+
+이 유형은 [3D 성분의 같은 사슬](multiphysics_document.md#3d-성분의-같은-사슬)의 전기 구성원입니다. 출력
+`joule_power_density`(사면체마다의 W/m³)를 같은 메시의 `thermal.steady3d` 항목의 입력 `heat_source_density`로
+넘깁니다. 항목은 단독 문서처럼 적고 풉니다. `electric_potential`과 `current_density`는 저장하지만 결합하지는
+않습니다.
+
 ## 한계
 
 - 상수 전도도만: 재료마다 값 하나. σ(T) 모델은 온도가 있어야 하며

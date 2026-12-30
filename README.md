@@ -98,8 +98,8 @@ Compared with commercial finite-element tools:
   [gap coupling](docs/packages/galerkin/thermal_mechanical_workflow.md#two-way-gap-coupling) of the Python
   workflow and the coupled thermo-elasticity of Studio's CAD studies
   ([CAD document version 14](docs/packages/simcase/cad_document_v14.md)). A
-  [multiphysics document](docs/packages/simcase/multiphysics_document.md) connects four 2D document types
-  on one mesh. There is no general coupled multiphysics solver.
+  [multiphysics document](docs/packages/simcase/multiphysics_document.md) connects four 2D document types, or
+  three types on one 3D component, on one mesh. There is no general coupled multiphysics solver.
 - **Coverage.** Many capabilities exist only as Python engines, without a JSON document
   or a Studio view; the [table](docs/capabilities.md) marks them "Python only".
 - **Evidence.** Verification is against closed-form solutions, other solvers and mesh

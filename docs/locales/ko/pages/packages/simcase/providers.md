@@ -187,7 +187,7 @@ listing = [p.as_dict() for p in providers.providers()]   # JSON 데이터
 | `thermal.transient3d` | `thermal.transient3d` | `heat` | `temperature` (K, node); study 시각마다 한 행 |
 | `joule3d` | `joule.steady3d`, `joule.transient3d`, `electric.steady3d` | `electric` | `electric_potential` (V, node), `current_density` (A/m^2, element), `joule_power_density` (W/m^3, element) |
 | `thermoelectric3d` | `thermoelectric.steady3d`, `thermoelectric.transient3d` | `electric` | `electric_potential` (V, node), `temperature` (K, node) |
-| `mechanics.thermoelastic3d` | `mechanics.thermoelastic3d` | `structure` | `displacement` (m, node), `stress` (Pa, element), `temperature` (K, node) |
+| `mechanics.thermoelastic3d` | `mechanics.thermoelastic3d` | `structure` | `displacement` (m, node), `stress` (Pa, element) |
 | `em.cavity3d` | `em.cavity3d` | `electromagnetics` | `resonant_frequency` (Hz, 모드마다 scalar) |
 | `em.modes2d` | `em.modes2d` | `electromagnetics` | `effective_index` (1, 모드마다 scalar) |
 
@@ -198,6 +198,8 @@ listing = [p.as_dict() for p in providers.providers()]   # JSON 데이터
 | `thermal.steady2d` | `heat_source_density` (joule_power_density, W/m^3, element, `single`) | `electric.steady2d`의 요소별 줄 발열을 체적 열원으로 적분 |
 | `mechanics.thermoelastic2d` | `temperature` (temperature, K, node, `single`) | 절점 온도를 고정해 열팽창을 계산하고 온도도 저장 |
 | `em.modes2d` | `temperature` (temperature, K, element, `single`) | 절점 온도를 삼각형마다 평균하고 n = n₀(λ) + (dn/dT)(T − T_ref)로 설정 |
+| `thermal.steady3d` | `heat_source_density` (joule_power_density, W/m^3, element, `single`) | `electric.steady3d`의 사면체별 줄 발열을 열원으로 받음 |
+| `mechanics.thermoelastic3d` | `temperature` (temperature, K, node, `single`) | 절점 온도를 열변형에 쓰고 열은 풀지 않으며 그 온도를 저장 |
 
 ## 공급자 만들기
 

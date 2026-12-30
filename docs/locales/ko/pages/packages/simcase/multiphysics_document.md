@@ -74,10 +74,13 @@ couplings`. 형상은 버전 1 블록입니다([형상 문서](geometry_document
 남겨서 값을 검사하고 쓰이지 않는다고 알립니다(`I-UNUSED-PROPERTY`). 진단은 문서 경로를 그대로
 쓰고, 두 뷰가 공유 블록에 대해 같은 진단을 내면 한 번만 알립니다.
 
-물리 이름은 식별자(문자, 숫자, `_`)입니다. 결합을 지원하는 유형은
-`electric.steady2d`, `thermal.steady2d`, `mechanics.thermoelastic2d`, `em.modes2d`입니다.
-다른 유형은 `physics.<이름>.type`에서 `E-CONTRACT`를 냅니다. 전용
-`joule.steady2d`와 `joule.temperature2d`는 단일 물리 문서를 사용합니다.
+물리 이름은 식별자(문자, 숫자, `_`)입니다. 결합을 지원하는 유형은 2D 영역에서
+`electric.steady2d`, `thermal.steady2d`, `mechanics.thermoelastic2d`, `em.modes2d`, 그리고 `3d` 성분
+하나에서 `electric.steady3d`, `thermal.steady3d`, `mechanics.thermoelastic3d`입니다
+([3D 성분의 같은 사슬](#3d-성분의-같은-사슬)). 다른 유형은 `physics.<이름>.type`에서 `E-CONTRACT`를
+냅니다. 한 문서는 2D 영역의 물리끼리, 또는 3D 성분 하나의 물리끼리 결합하며 둘을 섞지 않습니다
+(`physics`에서 `E-CONTRACT`). 전용 `joule.steady2d`, `joule.temperature2d`, `joule.steady3d`는 단일 물리
+문서를 사용합니다.
 
 ## 결합
 
@@ -93,8 +96,8 @@ couplings`. 형상은 버전 1 블록입니다([형상 문서](geometry_document
 - 절점 출력은 절점 입력이나 요소 입력으로, 요소 출력은 요소 입력으로 갑니다. 절점 필드가 요소
   입력으로 가면 받는 종류가 삼각형마다 세 절점 값의 평균(P1 평균)을 씁니다.
 - `transfer`는 `"same_mesh"`입니다. 한 메시 위의 항등 전달(`galerkin.coupling.transfer`)이며, 절점과
-  삼각형의 `MeshSignature`가 정확히 같고 삼각형마다 영역도 같아야 합니다. 서로 다른 메시 사이의
-  투영은 나중에 따로 승인할 전달입니다.
+  요소(삼각형, 또는 3D 성분의 4절점 사면체)의 `MeshSignature`가 정확히 같고 요소마다 영역도 같아야
+  합니다. 서로 다른 메시 사이의 투영은 나중에 따로 승인할 전달입니다.
 - `combine: "single"` 입력은 결합을 많아야 하나 받고, `"sum"`은 들어오는 결합의 필드를 모두 더합니다.
 - 물리는 자기 자신과 결합하지 않습니다.
 
@@ -157,6 +160,70 @@ u_y = σ_xx = σ_xy = 0, du_x/dx = α(1 + ν)ΔT/(1 − ν),
 [검증 시험](../../../../../../tests/simcase/test_multiphysics_joule_thermoelastic.py).
 0.1 mm 메시에서 scikit-fem 12.0.2로 독립 조립한 결과와의 최대 차이는 온도 5.7e-14 K,
 변위 7.3e-23 m, 평면 내 응력 4.8e-9 Pa였습니다.
+
+## 3D 성분의 같은 사슬
+
+[두 벽 사이에 잡힌 막대](../../../../../../examples/simcase/multiphysics_joule_thermoelastic_bar3d.json)는
+위 사슬을 `3d` 성분 하나에서, 4절점 사면체로 푼 것입니다.
+
+| 출발 | 도착 | 장 |
+|---|---|---|
+| `dc.joule_power_density` ([`electric.steady3d`](electric_steady3d.md)) | `heat.heat_source_density` ([`thermal.steady3d`](thermal_steady3d.md)) | 각 사면체에서 일정한 줄 발열 밀도, W/m³ |
+| `heat.temperature` (`thermal.steady3d`) | `structure.temperature` ([`mechanics.thermoelastic3d`](mechanics_thermoelastic3d.md)) | 절대온도, 노드당 한 값, K |
+
+구성원마다 자기 종류가 풉니다. 공유하는 형상과 `mesh` 블록으로 그 종류가 만드는 메시에서, 단일 물리
+문서일 때와 같은 검사·알림·한도로 풉니다. 장을 넘기기 전에 세 메시를 정확히 견줍니다(절점, 사면체,
+사면체마다의 영역). 보간은 하지 않습니다.
+
+- 열 항목은 사면체마다의 와트를, 적어 준 `heat_source_density`가 가던 자리에 받습니다. 경계 조건은
+  `thermal.steady3d` 문서처럼 적고, 자기 `heat_source_density`는 적지 않습니다(`E-CONTRACT`).
+- 구조 항목은 노드 온도를 받고 열을 풀지 않습니다. 열 풀이의 키(`prescribed_temperature`,
+  `inward_heat_flux`, `convection`, `heat_source_density`)는 거부합니다(`give heat inputs on the coupled
+  thermal.steady3d entry`). 결과는
+  `mechanics.thermoelastic3d-coupled-result-v1`, 배치는 `thermoelastic3d-coupled-p1-node-tet-regions-v1`
+  입니다. 그 종류 자체의 결과에서 열 풀이가 만드는 배열을 뺀 것이고, 온도는 받은 값입니다. 들어오는
+  결합이 없으면 그 항목은 자기 열을 풀고 그 종류의 평소 결과를 냅니다. 재료의 `orthotropic` 기록은 구조
+  항목만 읽습니다. `W-P1-LOCKING`은 더 작은 요소만 권합니다. 단독 문서에 먼저 권하는 `element_order` 2는
+  결합된 온도와 함께 쓰면 거부하기 때문입니다.
+- 전류의 열은 한 방향입니다. 전도도는 상수입니다. 전도도 모델이나 온도 표는 2D 영역에서처럼 거부하고,
+  참조로 이름만 적은 표(`"thermal_conductivity": "physmat:…"`)도 거부합니다.
+- 전류의 열에 견주어 메시가 너무 거칠면 열 항목에서 알립니다. [`joule.steady3d`](joule_steady3d.md#한계)가
+  자기 열에 대해 알리는 것과 같습니다: `physics.<heat>.heat_source_density`에서 `W-SOURCE-RESOLUTION`
+  (`the coupled heat source in region … bends the temperature by …`). `physics.<heat>.accept`로 확인합니다.
+  이 검사는 `joule.steady3d`에 있는 것, 곧 대류와 열유속만 압니다. `radiation`, `natural_convection`,
+  `enclosure_radiation`이 걸린 면의 모서리는 검사에서 빼고, `thermal_conductivity`가 방향마다 값을 가지면
+  검사하지 않습니다.
+
+```sh
+simcase validate examples/simcase/multiphysics_joule_thermoelastic_bar3d.json
+simcase run examples/simcase/multiphysics_joule_thermoelastic_bar3d.json -o joule-bar
+```
+
+예제는 20 × 10 × 5 mm 막대의 길이 방향으로 0.1 V를 걸고 양끝을 300 K로 두며, 양끝과 두 옆면에 롤러를 둔
+것입니다(σ = 1e5 S/m, k = 10 W/(m K), E = 200 GPa, ν = 0, α = 1.2e-5 1/K). 전류는 25 A, Joule 전력은
+2.5 W입니다. 온도 상승은 σV²x(L − x)/(2kL²), 가운데에서 12.5 K이고, 각 벽은 EαA·σV²/(12k) = 1000 N으로
+되밉니다. 예제의 요소 크기 1.25 mm에서는 997.7 N이 나옵니다.
+
+검사 MC1~MC7은 사슬을 쓰기 전에 고정했습니다
+([`tests/simcase/test_multiphysics_chain3d.py`](../../../../../../tests/simcase/test_multiphysics_chain3d.py);
+Linux x86-64에서 2026-12-30에 잼; 측정 열은 관찰값이고 게이트는 기준 열). 막대는 예제의 것을 z 방향으로
+둔 것이고, h = 2.5, 1.25, 0.625 mm, extrude 경로(사면체 768, 6,144, 49,152개)와 meshloom 경로(637, 3,690,
+23,832개)입니다.
+
+| 검사 | 사례 | 기준 | 측정 |
+|---|---|---|---|
+| MC1 묶음 Joule 유형 | 전기·열 구성원 대 형상·재료·조건·메시 블록이 같은 `joule.steady3d` 문서. 두 경로, 세 크기, 그리고 두 재료 두 층의 막대(사면체 6,528개) | 전위, Joule 전력 밀도, 온도의 SHA-256이 같음. 노드·사면체 수와 단자 전류가 같음 | 여섯 모두 같고, 두 재료에서도 같음 |
+| MC2 묶음 열응력 유형 | 열·구조 구성원 대 같은 와트를 균일한 `heat_source_density` 하나로 준 `mechanics.thermoelastic3d` 문서. 두 경로, 세 크기, 두 재료, 그리고 2.5 mm 두 경로의 `orthotropic` 기록 | 온도 ≤ 1e-12 K. 변위 ≤ 가장 큰 값의 1e-12. 응력 ≤ 가장 큰 값의 1e-9(두 재료는 영역마다 열원 하나로: 1e-10 K, 1e-10, 1e-9) | 1.1e-13 K, 5.4e-15, 1.6e-14(두 재료: 5.7e-14 K, 2.0e-15, 6.7e-15. orthotropic: 5.7e-14 K, 3.3e-15, 5.0e-15). 비트 단위는 아님: 묶음 유형은 풀이에 수 하나를, 사슬은 사면체마다 값을 넘김 |
+| MC3 균일 막대에서 정확 | 두 경로, 세 크기 | 전위가 직선의 1e-12 V₀ 안. Joule 전력 밀도 1e-10 안. 25 A가 1e-9, 2.5 W가 1e-11 안. 생성 열과 나가는 열이 전력의 1e-10 안 | 여섯 모두 통과 |
+| MC3 두 벽 사이의 반력 | EαAσV²/(12k) = 1000 N. 두 경로 | 오차가 줄어듦. 마지막 두 크기의 차수 ≥ 1.5 | extrude 15.6, 3.91, 0.977 N(차수 2.00). meshloom 10.5, 3.53, 1.04 N(차수 1.77) |
+| MC3 한쪽 끝 대류, 롤러 여섯 | z = 0은 300 K, z = L은 hL/k = 1로 300 K에 대류, ν = 0.3, 모든 면에 롤러(일축 변형: 어디서나 σ_zz = −Eα·평균(θ)/(1 − 2ν) = −125 MPa). extrude 경로 | 오차가 줄어듦. 마지막 두 크기의 차수: 온도 ≥ 1.5, 변위 ≥ 1.5, 응력 ≥ 0.9. 0.625 mm에서 σ_zz의 부피 평균이 1e-3 안 | 온도 6.1e-3, 1.3e-3, 3.8e-4(가장 큰 상승 대비; 차수 1.76). 변위 1.4e-2, 1.2e-3, 2.5e-4(2.32). 응력 0.109, 0.056, 0.028(0.99). 평균 σ_zz 6.2e-3, 1.6e-3, 3.9e-4 |
+| MC4 공유 층 | 세 구성원 문서 | `galerkin.coupling.transfer` 호출 둘: 사면체마다 W/m³, 그다음 노드마다 K. 기록마다 `mesh_signature` `match`와 `max_abs_difference` 0. `conservation_residual`은 와트에서 0, 온도에서 null | 적은 대로 |
+| MC5 거부 | 문서 23개, 그리고 다른 메시를 만들거나 영역 이름을 달리 붙이는 구성원 | 코드, 경로, 문구. 메시를 만들기 전 | 23/23, 그리고 둘 다 |
+| MC6 경고 | 두 경로의 거친 막대, ν = 0과 0.49: 사슬 대 두 묶음 유형 | 사슬의 문서가 두 유형의 경고 코드(`W-SOURCE-RESOLUTION`, `W-P1-LOCKING`)를 모두 가짐. 0.625 mm에서는 두 유형에 없는 경고가 없음. 검토 뒤 추가: 복사하는 면으로 나가는 열이나 방향마다 다른 전도도에는 `W-SOURCE-RESOLUTION`이 없고, `W-P1-LOCKING`은 결합된 항목이 거부하는 키를 권하지 않음 | 넷 모두 같은 코드. 0.625 mm에서는 없음. 추가한 세 검사 통과 |
+| MC7 한도, 파일, 훅 | 사슬과 구성원 자체 문서의 `mesh.element_count_limit`. 저장한 결과. 같은 문서를 두 번 실행. 구조 항목에 0 K 아래 온도를 줌. 들어오는 결합이 없는 구조 항목 | 같은 코드, 경로, 문구. 폴더, 식별자, 배열. 두 실행의 알림이 같고 뷰는 그대로. 그 항목에서 `E-DOMAIN`. 그 종류 자체의 결과와 비트 단위로 같음 | 적은 대로 |
+
+양끝이 고정 온도이면 extrude 경로에서 이 막대의 노드 온도가 포물선의 P1 보간이라서, 온도의 차수는 한쪽 끝을
+대류로 두고 잽니다.
 
 ## 열 → n(T) → 광 모드
 
@@ -242,8 +309,9 @@ tolerance 이하이면 수렴이고, 결과에 잔차를 모두 적습니다. `m
 - `couplings.<이름>`은 `from`, `to`, `quantity`, `unit`, `transfer`, 필드 `location`,
   `mesh_signature`(`"match"`), `max_abs_difference`(전달이 만든 가장 큰 변화, `same_mesh`에서는
   `{"value": 0.0, "unit": "K"}`, 0이 아니면 실행 실패)를 적습니다. `conservation_residual`은 일률
-  물리량(W, W/m, W/m², W/m³; 요소 필드는 값 × 넓이, 절점 필드는 집중 P1 적분)에서
-  |Σ 보냄 − Σ 받음| / |Σ 보냄|이고, 온도를 비롯한 다른 물리량에서는 null입니다.
+  물리량(W, W/m, W/m², W/m³; 요소 필드는 값 × 넓이, 절점 필드는 집중 P1 적분. 3D 성분에서는 사면체마다
+  값 × 부피, 절점 필드는 사면체 부피의 4분의 1씩을 그 절점들에)에서 |Σ 보냄 − Σ 받음| / |Σ 보냄|이고,
+  온도를 비롯한 다른 물리량에서는 null입니다.
 - `loops`는 실행한 반복마다 `physics`, `method`, `tolerance`, `relaxation`, `iterations`,
   `converged`, `residuals`(첫 반복 다음부터 반복마다 `{"value", "unit"}` 하나)를 적습니다. 순환이
   없는 문서에서는 비어 있습니다.
@@ -299,8 +367,14 @@ n₀ 1.444, dn/dT 1.0e-5 1/K인 클래딩으로 된 2.4 µm 창의 폭 1.0 µm �
 
 - 다중물리 sweep의 실행. `study.type: "sweep"`과 그 매개변수 경로(물리 항목 하나의 값,
   `physics.<이름>.…`)는 검증하고, `simcase run`은 sweep을 `study.type`에서 `E-CONTRACT`("a multiphysics
-  sweep is validated but not run in this release")로 거부합니다.
+  sweep is validated but not run in this release")로 거부합니다. 두 사슬의 구성원처럼 그 종류가 단일 study만 받는
+  물리의 값을 훑는 sweep은 검증에서 그 종류가 거부합니다(`study.type`에서 `E-CONTRACT`).
 - `same_mesh`가 아닌 전달.
+- 3D 성분에서는 위의 한 방향 사슬 말고는 모두. 결합된 온도를 받는 구조 항목의 10절점 사면체, 육면체, 온도를 따르는 전도도, 과도 유형,
+  구성원으로서의 묶음 `joule.steady3d`, 서로 다른 메시의 구성원은 거부합니다. 구성원마다 자기 메시를
+  만들므로 구성원 셋의 사슬은 형상을 세 번 메시합니다. Studio는 3D 사슬을 실행하지 않고 그 유형도 추가하지
+  않습니다. 실행은 `simcase run`이 합니다. Studio의 다중물리 쪽은 공급자 목록의 포트를 읽으므로, 연 3D
+  사슬에 대해서는 두 연결을 보여 주고 문서에 추가할 수 있습니다.
 - 결합에 참여하는 다른 공급자의 종류(훅은 내부용입니다).
 - 공액 열 → 열응력: `thermal.conjugate2d`/`3d` 항목은 온도장을 응력 항목에 넘기지 않습니다. 오늘 이어지는 것은 경계면
   열전달 계수(`mechanics.thermoelastic3d`의 `convection`으로 씀)와 [공액 열전달](conjugate_heat.md#열응력으로-이어-가기)의

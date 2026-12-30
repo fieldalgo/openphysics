@@ -205,7 +205,7 @@ declares. Every shipped example document was checked against it.
 | `thermal.transient3d` | `thermal.transient3d` | `heat` | `temperature` (K, node); one row per study time |
 | `joule3d` | `joule.steady3d`, `joule.transient3d`, `electric.steady3d` | `electric` | `electric_potential` (V, node), `current_density` (A/m^2, element), `joule_power_density` (W/m^3, element) |
 | `thermoelectric3d` | `thermoelectric.steady3d`, `thermoelectric.transient3d` | `electric` | `electric_potential` (V, node), `temperature` (K, node) |
-| `mechanics.thermoelastic3d` | `mechanics.thermoelastic3d` | `structure` | `displacement` (m, node), `stress` (Pa, element), `temperature` (K, node) |
+| `mechanics.thermoelastic3d` | `mechanics.thermoelastic3d` | `structure` | `displacement` (m, node), `stress` (Pa, element) |
 | `em.cavity3d` | `em.cavity3d` | `electromagnetics` | `resonant_frequency` (Hz, scalar per mode) |
 | `em.modes2d` | `em.modes2d` | `electromagnetics` | `effective_index` (1, scalar per mode) |
 
@@ -216,6 +216,8 @@ Built-in input ports are read in a [multiphysics document](multiphysics_document
 | `thermal.steady2d` | `heat_source_density` (joule_power_density, W/m^3, element, `single`) | integrates element Joule power from `electric.steady2d` as a volumetric heat load |
 | `mechanics.thermoelastic2d` | `temperature` (temperature, K, node, `single`) | freezes the nodal temperature for thermal expansion and saves that temperature |
 | `em.modes2d` | `temperature` (temperature, K, element, `single`) | averages the nodal temperature over each triangle and sets n = n₀(λ) + (dn/dT)(T − T_ref) |
+| `thermal.steady3d` | `heat_source_density` (joule_power_density, W/m^3, element, `single`) | takes the Joule power of each tetrahedron from `electric.steady3d` as its heat source |
+| `mechanics.thermoelastic3d` | `temperature` (temperature, K, node, `single`) | takes the node temperature for the thermal strain, solves no heat and saves that temperature |
 
 ## Writing a provider
 

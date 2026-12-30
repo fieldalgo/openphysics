@@ -697,7 +697,8 @@ def hottest_lines(doc, highest: dict) -> list:
 
 def source_lines(mesh, cells, density) -> list:
     """The run's line on the watts each region of a 3D body makes, from its volume on the mesh and ``density`` (W/m^3, one
-    value or {region: value}); none without a source. ``cells``: tetrahedra, or the boxes of a grid (corners first)."""
+    value, {region: value}, or an array with one value per cell: a coupled source); none without a source. ``cells``:
+    tetrahedra, or the boxes of a grid (corners first)."""
     if density is None:
         return []
     corners = np.asarray(mesh.nodes, dtype=float)[np.asarray(cells)]
@@ -706,8 +707,11 @@ def source_lines(mesh, cells, density) -> list:
     else:
         volume = np.prod(corners.max(axis=1) - corners.min(axis=1), axis=1)
     regions, names = np.asarray(mesh.regions), list(mesh.region_names)
-    watts = {name: float(volume[regions == i].sum()) * float(density.get(name, 0.0) if isinstance(density, dict) else density)
-             for i, name in enumerate(names)}
+    if isinstance(density, np.ndarray):
+        watts = {name: float(volume[regions == i] @ density[regions == i]) for i, name in enumerate(names)}
+    else:
+        watts = {name: float(volume[regions == i].sum()) * float(density.get(name, 0.0) if isinstance(density, dict) else density)
+                 for i, name in enumerate(names)}
     watts = sorted(((name, w) for name, w in watts.items() if w != 0.0), key=lambda kv: -abs(kv[1]))
     if not watts:
         return []

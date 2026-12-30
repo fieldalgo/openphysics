@@ -625,6 +625,28 @@ Before XS4's first run, the normaliser of the heat-rate gates was corrected. It 
 generated heat, which is zero in a source-free case, and is now the generated heat plus |q A|.
 XS1–XS3 have no flux, so their values did not change.
 
+## In a multiphysics document
+
+In [the chain on a 3D component](multiphysics_document.md#the-same-chain-on-a-3d-component) the entry takes its
+node temperature through the input port `temperature` (K, from `thermal.steady3d`) and solves no heat. The
+elastic solve, its checks and its notes are those of a document of its own. With the coupling:
+
+- `prescribed_temperature`, `inward_heat_flux`, `convection` and `heat_source_density` are refused
+  (`E-CONTRACT`, `give heat inputs on the coupled thermal.steady3d entry`);
+- `element_order` 2 and `mesh.element_type` `"hexahedron"` are refused: the temperature is carried on four-node
+  tetrahedra. `W-P1-LOCKING` therefore advises smaller elements only, where a document of its own is advised
+  `element_order` 2 first;
+- a material's `orthotropic` record is read by this entry alone: the electric and heat entries of the chain do
+  not see it;
+- the result is `mechanics.thermoelastic3d-coupled-result-v1`, layout
+  `thermoelastic3d-coupled-p1-node-tet-regions-v1`: `node_coordinates`, `tetrahedra`, `tetrahedron_regions`,
+  `temperature` (the one it was given), `displacement`, `strain`, `stress`, `von_mises_stress`, `applied_force`,
+  `reaction_force`, `residual_force`, `prescribed_node_ids` and `prescribed_components`, and the summary keys of
+  the elastic solve with the temperature extremes. It holds no array and no key of a heat solve.
+
+An entry of a multiphysics document that no coupling feeds solves its own heat and gives this page's result.
+The kind's `temperature` port is this input: every document of the kind still saves `temperature`.
+
 ## Limitations
 
 - P1 (linear) tetrahedra are stiff in bending and lock in thin layers, which the run reports as

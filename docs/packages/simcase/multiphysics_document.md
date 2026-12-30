@@ -81,9 +81,13 @@ property no physics reads stays, so its value is checked and reported unused
 for a shared block is reported once.
 
 Physics names are identifiers (letters, digits and `_`). The coupled types are
-`electric.steady2d`, `thermal.steady2d`, `mechanics.thermoelastic2d` and `em.modes2d`.
-Other types give `E-CONTRACT` at `physics.<name>.type`. The dedicated `joule.steady2d`
-and `joule.temperature2d` workflows use single-physics documents.
+`electric.steady2d`, `thermal.steady2d`, `mechanics.thermoelastic2d` and `em.modes2d` on 2D
+regions, and `electric.steady3d`, `thermal.steady3d` and `mechanics.thermoelastic3d` on one
+`3d` component ([the chain on a 3D component](#the-same-chain-on-a-3d-component)).
+Other types give `E-CONTRACT` at `physics.<name>.type`. A document couples physics of 2D
+regions or physics of one 3D component, not both (`E-CONTRACT` at `physics`). The dedicated
+`joule.steady2d`, `joule.temperature2d` and `joule.steady3d` workflows use single-physics
+documents.
 
 ## Couplings
 
@@ -100,8 +104,9 @@ and `joule.temperature2d` workflows use single-physics documents.
   input. For a node field into an element input, the receiving kind takes the mean of the
   three node values of each triangle (the P1 mean).
 - `transfer` is `"same_mesh"`: the identity on one mesh (`galerkin.coupling.transfer`), with
-  exact `MeshSignature` equality of nodes and triangles and the same region on every
-  triangle. Projection between different meshes is a later, separately approved transfer.
+  exact `MeshSignature` equality of nodes and elements (triangles, or the four-node tetrahedra
+  of a 3D component) and the same region on every element. Projection between different meshes
+  is a later, separately approved transfer.
 - An input with `combine: "single"` takes at most one coupling; `"sum"` adds the fields of
   every coupling into it.
 - A physics does not couple to itself.
@@ -170,6 +175,76 @@ the existing dedicated Joule and prescribed-temperature mechanics solvers.
 [Validation tests](../../../tests/simcase/test_multiphysics_joule_thermoelastic.py).
 A separate scikit-fem 12.0.2 assembly on the 0.1 mm mesh gave maximum differences of
 5.7e-14 K in temperature, 7.3e-23 m in displacement and 4.8e-9 Pa in in-plane stress.
+
+## The same chain on a 3D component
+
+[The bar held between two walls](../../../examples/simcase/multiphysics_joule_thermoelastic_bar3d.json)
+is the chain above on one `3d` component, on four-node tetrahedra:
+
+| From | To | Field |
+|---|---|---|
+| `dc.joule_power_density` ([`electric.steady3d`](electric_steady3d.md)) | `heat.heat_source_density` ([`thermal.steady3d`](thermal_steady3d.md)) | Joule power density in W/m³, constant on each tetrahedron |
+| `heat.temperature` (`thermal.steady3d`) | `structure.temperature` ([`mechanics.thermoelastic3d`](mechanics_thermoelastic3d.md)) | Absolute temperature in K, one value per node |
+
+Each member is solved by its own kind, on the mesh that kind builds for the shared geometry and
+`mesh` block, with the checks, notes and limits of its single-physics document. The three
+meshes are compared exactly before a field is carried, nodes, tetrahedra and the region of
+every tetrahedron; nothing is interpolated.
+
+- The heat entry takes the watts of each tetrahedron where an authored `heat_source_density`
+  would go. Give its boundary conditions as in a `thermal.steady3d` document and write no
+  `heat_source_density` of its own (`E-CONTRACT`).
+- The structure entry takes the node temperature and solves no heat: its keys of a heat solve
+  (`prescribed_temperature`, `inward_heat_flux`, `convection`, `heat_source_density`) are
+  refused (`give heat inputs on the coupled thermal.steady3d entry`). Its result is `mechanics.thermoelastic3d-coupled-result-v1`, layout
+  `thermoelastic3d-coupled-p1-node-tet-regions-v1`: the arrays of the kind's own result that no
+  heat solve makes, with the temperature it was given. Without a coupling into it, the entry
+  solves its own heat and gives the kind's usual result. A material's `orthotropic` record is read by
+  the structure entry alone. `W-P1-LOCKING` advises smaller elements only: `element_order` 2, which a
+  document of its own is advised first, is refused with a coupled temperature.
+- The heat of the current is one way: the conductivities are constants. A conductivity model or
+  a temperature table is refused, as on 2D regions, and so is a table named by reference
+  (`"thermal_conductivity": "physmat:…"`).
+- A mesh too coarse for the heat of the current warns at the heat entry, as
+  [`joule.steady3d`](joule_steady3d.md#limits) warns for its own heat: `W-SOURCE-RESOLUTION`
+  at `physics.<heat>.heat_source_density` (`the coupled heat source in region … bends the
+  temperature by …`). `physics.<heat>.accept` acknowledges it. The check knows what `joule.steady3d`
+  has, convection and a heat flux: the edges on a face with `radiation`, `natural_convection` or
+  `enclosure_radiation` are left out of it, and it is not made where `thermal_conductivity` has a
+  value for each direction.
+
+```sh
+simcase validate examples/simcase/multiphysics_joule_thermoelastic_bar3d.json
+simcase run examples/simcase/multiphysics_joule_thermoelastic_bar3d.json -o joule-bar
+```
+
+The example is a bar 20 × 10 × 5 mm with 0.1 V along its length, both ends at 300 K, and rollers
+on both ends and on two sides (σ = 1e5 S/m, k = 10 W/(m K), E = 200 GPa, ν = 0, α = 1.2e-5 1/K).
+Its current is 25 A and its Joule power 2.5 W. The temperature rise is σV²x(L − x)/(2kL²),
+12.5 K at the middle, and each wall pushes back with EαA·σV²/(12k) = 1000 N. At its element size
+of 1.25 mm the example gives 997.7 N.
+
+Checks MC1 to MC7, fixed before the chain was written
+([`tests/simcase/test_multiphysics_chain3d.py`](../../../tests/simcase/test_multiphysics_chain3d.py);
+measured on Linux x86-64, 2026-12-30; the measured column is an observation, the gate is the
+threshold). The bar is that of the example, along z, at h = 2.5, 1.25 and 0.625 mm, on the
+extrude route (768, 6,144 and 49,152 tetrahedra) and on the meshloom route (637, 3,690 and
+23,832):
+
+| Check | Case | Threshold | Measured |
+|---|---|---|---|
+| MC1 the bundled Joule type | the electric and heat members against a `joule.steady3d` document with the same geometry, materials, conditions and mesh block; both routes, three sizes, and the bar in two layers of two materials (6,528 tetrahedra) | potential, Joule power density and temperature have the same SHA-256; the same node and tetrahedron counts and terminal currents | the same in all six, and with two materials |
+| MC2 the bundled thermal-stress type | the heat and structure members against a `mechanics.thermoelastic3d` document that gives the same watts as one uniform `heat_source_density`; both routes, three sizes, the two materials, and an `orthotropic` record on both routes at 2.5 mm | temperature ≤ 1e-12 K; displacement ≤ 1e-12 of the largest; stress ≤ 1e-9 of the largest (two materials, with one source per region: 1e-10 K, 1e-10, 1e-9) | 1.1e-13 K; 5.4e-15; 1.6e-14 (two materials: 5.7e-14 K; 2.0e-15; 6.7e-15; orthotropic: 5.7e-14 K; 3.3e-15; 5.0e-15). Not bit for bit: the bundled type hands the solver one number, the chain one value per tetrahedron |
+| MC3 exact on a uniform bar | both routes, three sizes | potential within 1e-12 V₀ of the line; Joule power density within 1e-10; 25 A within 1e-9 and 2.5 W within 1e-11; generated and outward heat within 1e-10 of the power | passed in all six |
+| MC3 the reaction between two walls | EαAσV²/(12k) = 1000 N; both routes | the error decreases; order on the last pair ≥ 1.5 | extrude 15.6, 3.91, 0.977 N (order 2.00); meshloom 10.5, 3.53, 1.04 N (order 1.77) |
+| MC3 one end convecting, six rollers | z = 0 at 300 K, z = L convecting to 300 K with hL/k = 1, ν = 0.3, a roller on every face (uniaxial strain: σ_zz = −Eα·mean(θ)/(1 − 2ν) = −125 MPa everywhere); extrude route | errors decrease; order on the last pair: temperature ≥ 1.5, displacement ≥ 1.5, stress ≥ 0.9; the volume mean of σ_zz within 1e-3 at 0.625 mm | temperature 6.1e-3, 1.3e-3, 3.8e-4 of the largest rise (order 1.76); displacement 1.4e-2, 1.2e-3, 2.5e-4 (2.32); stress 0.109, 0.056, 0.028 (0.99); mean σ_zz 6.2e-3, 1.6e-3, 3.9e-4 |
+| MC4 the shared layer | the three-member document | two calls of `galerkin.coupling.transfer`: W/m³ per tetrahedron, then K per node; each record `mesh_signature` `match` and `max_abs_difference` 0; `conservation_residual` 0 for the watts and null for the temperature | as stated |
+| MC5 refusals | 23 documents, and a member that builds another mesh or names its regions otherwise | code, path and words, before any mesh is built | 23/23, and both |
+| MC6 warnings | a coarse bar on both routes, ν = 0 and 0.49: the chain against the two bundled types | the chain's document carries the warning codes of both (`W-SOURCE-RESOLUTION`, `W-P1-LOCKING`); at 0.625 mm it carries none that they do not. Added after review: no `W-SOURCE-RESOLUTION` for heat that leaves through a radiating face or with a conductivity by direction, and `W-P1-LOCKING` names no key the coupled entry refuses | the same codes in all four; none at 0.625 mm; the three added checks pass |
+| MC7 limit, files and the hook | `mesh.element_count_limit` on the chain and on a member's own document; the saved result; the same document run twice; a temperature below 0 K handed to the structure entry; a structure entry that no coupling feeds | the same code, path and words; the folders, identifiers and arrays; the same notes in both runs and the views unchanged; `E-DOMAIN` at the entry; the kind's own result, bit for bit | as stated |
+
+With both ends at a fixed temperature the node temperatures of this bar on the extrude route are P1's
+interpolant of the parabola, so the temperature order is measured with one end convecting.
 
 ## Heat → n(T) → optical modes
 
@@ -269,7 +344,9 @@ No pair of built-in kinds forms a cycle yet: the loop is tested with test-local 
   transfer made, `{"value": 0.0, "unit": "K"}` for `same_mesh`; a nonzero value fails the run).
   `conservation_residual` is |Σ sent − Σ received| / |Σ sent| for a power quantity (W, W/m,
   W/m², W/m³: an element field integrated as value × area, a node field as its lumped P1
-  integral); it is null for any other quantity, temperature included.
+  integral; on a 3D component as value × volume of each tetrahedron, a node field with a
+  quarter of each tetrahedron's volume at each of its nodes); it is null for any other quantity,
+  temperature included.
 - `loops` lists each loop that ran: `physics`, `method`, `tolerance`, `relaxation`,
   `iterations`, `converged` and `residuals` (one `{"value", "unit"}` per iteration after the
   first). It is empty for a document without cycles.
@@ -328,8 +405,15 @@ and [`tests/simcase/test_multiphysics_document.py`](../../../tests/simcase/test_
 - Running a multiphysics sweep: `study.type: "sweep"` and its parameter path (a value of one
   physics entry, `physics.<name>.…`) are validated, and `simcase run` refuses the sweep with
   `E-CONTRACT` at `study.type` ("a multiphysics sweep is validated but not run in this
-  release").
+  release"). A sweep of a value of a physics whose kind takes a single study only, as the members of
+  the two chains do, is refused at validation by that kind (`E-CONTRACT` at `study.type`).
 - Transfers other than `same_mesh`.
+- On a 3D component: anything but the one-way chain above. Ten-node tetrahedra on a structure entry that
+  takes a coupled temperature, hexahedra, a conductivity that follows the temperature, transient types, the bundled `joule.steady3d` as a
+  member and members on different meshes are refused. Each member builds its own mesh: a chain
+  of three members meshes the geometry three times. Studio does not run the 3D chain and adds none of its
+  types; `simcase run` runs it. Studio's multiphysics page reads the ports of the provider manifest, so for
+  an opened 3D chain it lists the two links and can add them to the document.
 - Other providers' kinds in couplings (the hook is internal).
 - Conjugate heat → thermal stress: a `thermal.conjugate2d`/`3d` entry does not pass its temperature field to a
   stress entry. What joins today is its interface heat-transfer coefficient (written as `convection` of
