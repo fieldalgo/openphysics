@@ -917,7 +917,7 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # I-SURFACE-SAMPLED of the 3D route through meshloom (geometry stage 5), E-MESH-COUNT, the
     # count of a built 3D mesh over mesh.element_count_limit, I-THIN-LAYER, a 3d region with fewer
     # than two elements through its thickness, I-STEP-SIZES of thermal.transient3d, I-NO-CURRENT of
-    # joule.steady3d and joule.transient3d (every fixed potential equal), and
+    # joule.steady3d, joule.transient3d and electric.steady3d (every fixed potential equal), and
     # I-MESH-GRADING-CAPPED, a 3d distance grading meshed with a longer distance (parent + 1), and
     # W-NEGATIVE-CONCENTRATION of the electrochemistry2d kind (a solved concentration below zero).
     # I-NODE-ON-MEMBER of simcase's frame documents, a node on a member it does not join (76 until then), and

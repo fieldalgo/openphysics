@@ -13,7 +13,8 @@ J·E가 열 풀이를 가열합니다. σ가 상수이면 결합은 한 방향�
 [`thermal.steady3d`](thermal_steady3d.md)의 것이고, 전기 키는
 [`joule.steady2d`](electric_joule.md#재료-영역-정상-joule-가열)의 것입니다. 풀이는 같은 메시에서
 [`galerkin.solve_steady_electric_3d`](../galerkin/electric_steady3d.md)와 `galerkin.solve_steady_heat_3d`입니다.
-Studio의 3D 보기는 형상을 그리고 메시하지만 실행하지는 않습니다.
+Studio의 3D 보기는 형상을 그리고 메시하지만 실행하지는 않습니다. 열 풀이 없이 전도만 푸는 유형은
+[`electric.steady3d`](electric_steady3d.md)입니다.
 
 면 이름: `layers` 물체에서 `left`와 `right`는 x 최소와 최대의 옆면, `bottom`과 `top`은 y 최소와 최대의 옆면, `z0`와 `z1`은 z 최소와 최대의 끝면입니다([3D에서 layers 물체의 면 이름](geometry_document.md#3d에서-layers-물체의-면-이름)).
 
