@@ -196,6 +196,19 @@ The mesh and the solve can run apart, for example the mesh in another process (S
   number or a length per body index; a point beyond it raises galerkin's `TransferRefused`, which simcase
   exports as is. Studio's CAD runs on several meshes move every field through one plan per pair of meshes (CAD
   document version 15 section 9).
+- `simcase.carry_field3d(source, values, target, *, location, unit, name=None)` hands a field of one solve to the
+  next when both solve on one mesh of four-node tetrahedra: `values` at the nodes (`location` `"node"`) or one per
+  tetrahedron (`"element"`) of `source`, with the SI unit string the field carries; `name` labels the values in an
+  error message. It is galerkin's same-mesh transfer
+  ([`galerkin.coupling.Field` and `transfer`](../galerkin/coupling.md)) under simcase's name: the values must be
+  finite and of that shape, the two meshes are compared exactly (nodes, tetrahedra, regions and region names),
+  and the values come back unchanged, as a read-only array. A mesh that is not of tetrahedra, values that are not
+  finite or of another shape, and two meshes that differ raise `ValueError`; JAX and PyTorch values raise
+  `TypeError`. Nothing is interpolated. In Studio's CAD studies, where two consecutive solves of a one-way run
+  share a mesh of first-order elements, the Joule heat goes to the heat solve and the temperature to the elastic
+  solve through it, as a
+  [multiphysics document](multiphysics_document.md#the-same-chain-on-a-3d-component) does with a `same_mesh`
+  coupling.
 - `simcase.solve_thermal3d(doc, mesh, verbose=True)` solves a `thermal.steady3d` document on
   that mesh and returns the result `simcase.run` returns, bit for bit (nodes, tetrahedra,
   temperature, reaction heat rate and every summary value), with no mesh time. `run` itself

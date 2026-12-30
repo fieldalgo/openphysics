@@ -169,6 +169,17 @@ result.save("out/")                               # summary.json, fields.npz, mo
   `outside_distance_limit`은 수 하나나 바디 번호별 길이이며, 이를 넘는 점은 galerkin의 `TransferRefused`를
   일으키고 simcase는 그것을 그대로 내보냅니다. Studio의 CAD 실행은 메시 여럿에서 메시 쌍마다 계획 하나로 모든
   필드를 옮깁니다(CAD 문서 버전 15 9절).
+- `simcase.carry_field3d(source, values, target, *, location, unit, name=None)`는 두 풀이가 4절점 사면체 메시
+  하나에서 풀 때 한 풀이의 필드를 다음 풀이로 넘깁니다. `values`는 `source`의 노드 값(`location` `"node"`)이나
+  사면체마다의 값(`"element"`)이고, `unit`은 그 필드의 SI 단위 문자열이며, `name`은 오류 메시지에서 그 값을
+  부르는 이름입니다. galerkin의 같은 메시 전달
+  ([`galerkin.coupling.Field`와 `transfer`](../galerkin/coupling.md))을 simcase 이름으로 부르는 것입니다. 값은
+  유한하고 그 모양이어야 하며, 두 메시는 정확히 견주고(노드, 사면체, 영역, 영역 이름), 값은 바뀌지 않은 채 읽기
+  전용 배열로 돌아옵니다. 사면체 메시가 아닌 메시, 유한하지 않거나 모양이 다른 값, 서로 다른 두 메시는
+  `ValueError`를 일으키고, JAX와 PyTorch 값은 `TypeError`를 일으킵니다. 보간은 하지 않습니다. Studio의 CAD
+  연구에서는 한 방향 실행의 잇닿은 두 풀이가 1차 요소 메시 하나를 함께 쓸 때, 줄 발열이 열 풀이로, 온도가 탄성
+  풀이로 이 함수를 거쳐 넘어갑니다.
+  [다중물리 문서](multiphysics_document.md#3d-성분의-같은-사슬)가 `same_mesh` 결합에서 하는 것과 같습니다.
 - `simcase.solve_thermal3d(doc, mesh, verbose=True)`는 `thermal.steady3d` 문서를 그 메시에서 풀고,
   `simcase.run`이 주는 결과를 비트까지 같게(노드, 사면체, 온도, 반작용 열유량, 요약 값 전부) 메시 시간 없이
   돌려줍니다. 이제 `run` 자체가 메시 단계 다음에 이 풀이를 돌립니다. 다른 경로나 다른 구성 요소의 메시는

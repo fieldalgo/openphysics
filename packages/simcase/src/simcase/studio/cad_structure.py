@@ -1016,7 +1016,9 @@ def _range(exc, inputs, prop=None):
 def solve(volume_mesh, inputs, report, kept=None):
     """``{solver_version, values, field, surface}`` of a structural study, or a refusal. ``volume_mesh`` is a
     list on several meshes (cad_document_v15.md sections 8 to 10): each part solves on its own mesh, the
-    Joule heat is projected onto the heat mesh and the temperature interpolated onto the structure's. ``kept``
+    Joule heat is projected onto the heat mesh and the temperature interpolated onto the structure's. Where two
+    consecutive solves share a mesh of first-order elements, the Joule heat and the temperature go one way through
+    galerkin's coupling layer (``study_runs.carried``); the temperature read at listed bodies' nodes does not. ``kept``
     (cad_reuse.Kept) gives the kept electric and heat units and transfers of a one-way run (cad_stage7d2.md):
     each is taken when kept, else computed and kept."""
     from simcase import TableRangeError
@@ -1097,6 +1099,8 @@ def solve(volume_mesh, inputs, report, kept=None):
                 if got is not None:
                     temps, values["heat"] = [got["arrays"]["temperature"]], got["data"]["values"]
                 else:
+                    if joule is not None and emesh is hmesh:   # one mesh: the heat solve reads it through the coupling layer
+                        joule = study_runs.carried(emesh, joule, hmesh, "element", "W/m^3")
                     timer = cad_reuse.Timer()
                     try:
                         temps, version, values["heat"], saved = study_runs.solve_heat(
@@ -1111,6 +1115,8 @@ def solve(volume_mesh, inputs, report, kept=None):
             elif hmesh is not mesh:
                 temperature = study_runs.kept_transfer(meshes, kept, "heat", "structure", "temperature",
                                                        lambda: heat_temperature)
+            else:                                         # one mesh: handed over through the coupling layer
+                temperature = study_runs.carried(hmesh, heat_temperature, mesh, "node", "K")
             if study_runs.transient(hv):
                 load_time = float(study_runs.times_of(hv)[0][-1])
     except cad_transfer.Refused as refused:
