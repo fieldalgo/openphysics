@@ -1,0 +1,62 @@
+{
+  "openphysics": "0.3",
+  "name": "A copper strip carries 232 A between two terminals 40 mV apart",
+  "geometry": {
+    "version": 1,
+    "components": {
+      "strip": {
+        "dimension": "3d",
+        "length_unit": "mm",
+        "domain": {
+          "xmin": 0,
+          "xmax": 100,
+          "ymin": 0,
+          "ymax": 10,
+          "zmin": 0,
+          "zmax": 1
+        },
+        "background": {
+          "material": null
+        },
+        "features": [
+          {
+            "name": "stack",
+            "type": "layers",
+            "z0": 0,
+            "layers": [
+              {
+                "name": "strip",
+                "thickness": 1,
+                "material": "copper"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "materials": {
+    "copper": {
+      "electrical_conductivity": "5.8e7 S/m"
+    }
+  },
+  "physics": {
+    "dc": {
+      "type": "electric.steady3d",
+      "prescribed_electric_potential": {
+        "left": "40 mV",
+        "right": "0 V"
+      }
+    }
+  },
+  "mesh": {
+    "element_size": "2 mm"
+  },
+  "study": {
+    "type": "single"
+  },
+  "results": {
+    "save_fields": true,
+    "plots": false
+  }
+}
