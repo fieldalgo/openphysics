@@ -75,6 +75,19 @@ def _record_line(name: str, data: bytes) -> str:
     return f"{name},sha256={digest},{len(data)}"
 
 
+def docs_ref() -> str:
+    """The revision the description links to, as for the packages' descriptions: OPENPHYSICS_DOCS_REF if set
+    (release.yml sets the release tag, or the commit of a rehearsal), else this checkout's commit, else main."""
+    ref = os.environ.get("OPENPHYSICS_DOCS_REF", "").strip()
+    if ref:
+        return ref
+    try:
+        return subprocess.run(["git", "rev-parse", "HEAD"], cwd=HERE, check=True, capture_output=True,
+                              text=True).stdout.strip() or "main"
+    except (OSError, subprocess.CalledProcessError):
+        return "main"
+
+
 def metadata(ver: str) -> str:
     readme = (HERE / "wheel" / "README.md").read_text(encoding="utf-8")
     return "\n".join([
@@ -91,7 +104,7 @@ def metadata(ver: str) -> str:
         "Classifier: Development Status :: 2 - Pre-Alpha",
         "Classifier: Programming Language :: Python :: 3 :: Only",
         "Classifier: Programming Language :: Rust",
-        "Project-URL: Repository, https://github.com/fieldalgo/openphysics/tree/main/tools/studio_cad",
+        f"Project-URL: Repository, https://github.com/fieldalgo/openphysics/tree/{docs_ref()}/tools/studio_cad",
         "Description-Content-Type: text/markdown",
         "",
         readme,

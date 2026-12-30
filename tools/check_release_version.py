@@ -12,7 +12,9 @@ All distributions under packages/ release in lockstep. This check fails unless
 - every wheel built from tools/ (tools/<dir>/wheel/<package>/__init__.py, the CAD worker's
   ``openphysics-cad-worker``) has that ``__version__``,
 - every requirement between our own distributions, runtime or extra, admits
-  that version and stops before the next minor series, and
+  that version and stops before the next minor series, and one on a wheel built
+  from tools/ (the CAD worker, which must answer simcase's protocol) names exactly
+  that version (``==``), and
 - CHANGELOG.md has a ``## [Unreleased]`` section or a section for that version.
 
 With ``--tag`` it also refuses changelog fragments left in changelog.d/ (the
@@ -90,6 +92,7 @@ def check(root=ROOT, tag=None):
             errors.append(f"{cargo.relative_to(root).as_posix()}: package version {found!r} != {version!r}")
 
     # Wheels built outside packages/ (tools/studio_cad/build_wheel.py) take their version from here.
+    tool_wheels = {canonicalize_name(init.parent.name) for init in root.glob("tools/*/wheel/*/__init__.py")}
     for init in sorted(root.glob("tools/*/wheel/*/__init__.py")):
         found = source_version(init)
         relative = init.relative_to(root).as_posix()
@@ -105,9 +108,13 @@ def check(root=ROOT, tag=None):
         for group, requirements in groups.items():
             for text in requirements:
                 requirement = Requirement(text)
+                where = f"packages/{name}/pyproject.toml {group}: {text!r}"
+                if canonicalize_name(requirement.name) in tool_wheels:
+                    if str(requirement.specifier) != f"=={version}":
+                        errors.append(f"{where} must name exactly =={version}")
+                    continue
                 if canonicalize_name(requirement.name) not in ours:
                     continue
-                where = f"packages/{name}/pyproject.toml {group}: {text!r}"
                 if not requirement.specifier.contains(parsed, prereleases=True):
                     errors.append(f"{where} does not admit {version}")
                 if requirement.specifier.contains(next_series, prereleases=True):

@@ -15,14 +15,16 @@
 # - distributions, kernel, assemble: the eight release wheels and meshloom's platform wheels from this commit, the
 #   jobs of meshloom-wheels.yml copied unchanged but for their names (tools/tests/test_cad_worker_wheels_workflow.py
 #   fails if they drift).
-# - full-install: tools/check_cad_wheel_install.py on every platform with Python 3.12 and 3.15: the product, meshloom
-#   and the worker from those wheels only (--only-binary, nothing compiled, no Rust), the rest from PyPI, in a fresh
-#   venv outside the checkout; then the venv's `openphysics` serves Studio and its HTTP routes list box_mm.step, import
-#   it, mesh it and solve a steady heat run and a structural run against the corpus cases' closed forms, with no skip.
+# - full-install: tools/check_cad_wheel_install.py on every platform with Python 3.12 and 3.15: openphysics[cad] from
+#   those wheels only (--only-binary, nothing compiled, no Rust; the extra brings meshloom and the worker), the rest
+#   from PyPI, in a fresh venv outside the checkout; then the venv's `openphysics` serves Studio and its HTTP routes
+#   take box_mm.step and a curved quarter tube from the listing to heat and structural results against closed forms,
+#   with no skip.
 #
 # Manual runs only (Actions -> CAD worker wheels -> Run workflow): never on a push, a draft or a feature
 # branch. Nothing is uploaded, tagged or released: no publish job, no OIDC permission. Not a required check.
-# Publishing would move into release.yml with the other distributions once the project owner decides it.
+# release.yml builds the wheels it publishes with this build job (its worker job; tools/tests/test_release_selection.py
+# fails if the two drift) and runs the same full install.
 name: CAD worker wheels
 
 on:
@@ -67,7 +69,8 @@ jobs:
       - name: Build the executable and the wheel in the manylinux2014 image
         if: matrix.image
         run: |
-          docker run --rm -v "$GITHUB_WORKSPACE:/io" -w /io -e RUST_TOOLCHAIN -e PLATFORM="${{ matrix.platform }}" \
+          docker run --rm -v "$GITHUB_WORKSPACE:/io" -w /io -e RUST_TOOLCHAIN -e OPENPHYSICS_DOCS_REF \
+            -e PLATFORM="${{ matrix.platform }}" \
             "${{ matrix.image }}" bash -euo pipefail -c '
               git config --global --add safe.directory "*"
               start=$(date +%s)

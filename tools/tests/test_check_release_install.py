@@ -9,6 +9,7 @@ PyPI's files with the build.
 
 import importlib.util
 from pathlib import Path
+import re
 
 import pytest
 
@@ -17,16 +18,29 @@ _spec = importlib.util.spec_from_file_location(
 install = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(install)
 
+PLATFORMS = ("manylinux_2_17_x86_64", "manylinux_2_17_aarch64", "macosx_11_0_x86_64", "macosx_11_0_arm64", "win_amd64")
+SUFFIXES = {"meshloom": [*(f"-cp312-abi3-{p}.whl" for p in PLATFORMS), ".tar.gz"],
+            "openphysics-cad-worker": [f"-py3-none-{p}.whl" for p in PLATFORMS]}
 FILES = {f"{name.replace('-', '_')}-0.1.0{suffix}": f"{index:064x}"
          for index, (name, suffix) in enumerate(
-             (name, suffix) for name in install.DISTRIBUTIONS
-             for suffix in ("-py3-none-any.whl", ".tar.gz"))}
+             (name, suffix) for name in install.RELEASED
+             for suffix in SUFFIXES.get(name, ("-py3-none-any.whl", ".tar.gz")))}
 
 
 def wheels(directory, version="0.1.0", names=install.DISTRIBUTIONS):
     directory.mkdir(exist_ok=True)
     for name in names:
         (directory / f"{name.replace('-', '_')}-{version}-py3-none-any.whl").write_bytes(b"")
+    return directory
+
+
+def release(directory, version="0.1.0"):
+    """A release's wheels: the eight and the two programs' platform wheels."""
+    wheels(directory, version)
+    for name, suffixes in SUFFIXES.items():
+        for suffix in suffixes:
+            if suffix.endswith(".whl"):
+                (directory / f"{name.replace('-', '_')}-{version}{suffix}").write_bytes(b"")
     return directory
 
 
@@ -69,9 +83,19 @@ def test_every_requirement_is_installed_from_a_wheel(tmp_path, monkeypatch):
     monkeypatch.setattr(install, "run", record)
     monkeypatch.setattr(install.venv.EnvBuilder, "create", lambda self, path: None)
     with pytest.raises(SystemExit, match="stop after"):
-        install.main(["--wheels", str(wheels(tmp_path)), "--report", str(tmp_path / "report.json")])
+        install.main(["--wheels", str(release(tmp_path / "dist")), "--report", str(tmp_path / "report.json")])
     command, = commands
     assert command[command.index("--only-binary") + 1] == ":all:" and "--prefer-binary" not in command
+    # `pip install openphysics`: the eight by URL, neither program
+    named = [c.split(" @ ")[0] for c in command if " @ file:" in c]
+    assert sorted(named) == sorted(install.DISTRIBUTIONS)
+
+
+def test_a_release_directory_must_hold_the_two_programs_too(tmp_path):
+    with pytest.raises(SystemExit, match="expected wheels for each"):
+        install.local_requirements(wheels(tmp_path / "a"), present=install.RELEASED)
+    version, requirements = install.local_requirements(release(tmp_path / "b"), present=install.RELEASED)
+    assert len(requirements) == 8 and not [r for r in requirements if r.startswith(install.PROGRAMS)]
 
 
 def test_studio_leaves_pyamg_out_where_it_has_no_wheel():
@@ -146,4 +170,11 @@ def test_pypi_file_not_built_here_fails(tmp_path, monkeypatch):
 def test_missing_release_times_out(tmp_path, monkeypatch):
     fake_pypi(monkeypatch, {f: d for f, d in FILES.items() if not f.startswith("openphysics-")})
     with pytest.raises(SystemExit, match=r"PyPI does not list \['openphysics'\]"):
+        install.wait_for_pypi("0.1.0", sums(tmp_path / "SHA256SUMS"), -1)
+
+
+def test_a_missing_platform_wheel_of_a_program_times_out(tmp_path, monkeypatch):
+    gone = "openphysics_cad_worker-0.1.0-py3-none-win_amd64.whl"
+    fake_pypi(monkeypatch, {f: d for f, d in FILES.items() if f != gone})
+    with pytest.raises(SystemExit, match=re.escape(f"PyPI does not list ['{gone}']")):
         install.wait_for_pypi("0.1.0", sums(tmp_path / "SHA256SUMS"), -1)
