@@ -10,10 +10,33 @@ number, or {body index: length} in the meshes' units (metres for Studio's meshes
 point beyond it raises galerkin's ``TransferRefused``, which simcase exports as is. ``plan_transfer3d`` is
 galerkin's ``plan_transfer``, for a coupled loop that moves fields between the same two meshes at every
 iterate: the points are located once.
-"""
-from galerkin.coupling.transfer3d import TransferRefused, interpolate_p1, plan_transfer, transfer_conservative
 
-__all__ = ["TransferRefused", "interpolate_nodal3d", "plan_transfer3d", "project_density3d"]
+``carry_field3d`` is the other case, one mesh for both physics: nothing is interpolated. It hands a field of one
+solve to the next through galerkin's coupling layer (``galerkin.coupling.Field`` and ``transfer``), as a multiphysics
+document does for a ``same_mesh`` coupling.
+"""
+from galerkin.coupling import Field, transfer
+from galerkin.coupling.transfer3d import TransferRefused, interpolate_p1, plan_transfer, transfer_conservative
+from galerkin.mesh3d import Mesh3D
+
+__all__ = ["TransferRefused", "carry_field3d", "interpolate_nodal3d", "plan_transfer3d", "project_density3d"]
+
+
+def carry_field3d(source, values, target, *, location, unit, name=None):
+    """``values`` of the mesh ``source`` as the next solve reads them on ``target``, when both are one mesh.
+
+    ``source`` and ``target`` are meshes of four-node tetrahedra (``galerkin.mesh3d.Mesh3D``). ``location`` is
+    ``"node"`` (one value per node, such as a temperature in K) or ``"element"`` (one per tetrahedron, such as a heat
+    source in W/m^3); ``unit`` is the SI unit string the field carries, recorded and not converted; ``name`` labels
+    the values in an error message. galerkin's ``Field`` takes finite real values of that shape only, and
+    ``transfer`` compares the two meshes exactly: nodes, tetrahedra, regions and region names, in order. Returns the
+    carried values, a read-only float64 array equal to ``values``. Raises ValueError for a mesh that is not of
+    tetrahedra, for values that are not finite or of another shape, for a ``location`` or ``unit`` it does not take,
+    and for two meshes that differ; TypeError for JAX and PyTorch values, as ``Field`` does. Between different
+    meshes use ``interpolate_nodal3d`` or ``project_density3d``."""
+    if not isinstance(source, Mesh3D) or not isinstance(target, Mesh3D):
+        raise ValueError("carry_field3d takes two meshes of four-node tetrahedra (galerkin.mesh3d.Mesh3D)")
+    return transfer(Field(source, values, location=location, unit=unit, name=name), target).values
 
 
 def interpolate_nodal3d(source, values, target, *, outside_distance_limit):

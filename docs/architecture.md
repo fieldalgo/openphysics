@@ -208,10 +208,14 @@ and the CAD studies do not yet solve one problem through the same loop. galerkin
 workflows, such as
 [temperature-dependent Joule heating](packages/galerkin/temperature_joule_heating.md), still run
 their own iteration. They are being brought into the shared layer, starting with the 3D chain of
-electric conduction, heat and structure. The multiphysics document solves that chain one way through the layer
-([the chain on a 3D component](packages/simcase/multiphysics_document.md#the-same-chain-on-a-3d-component)); the
-one-way path of the CAD studies does not go through it yet. Until the multiphysics document and the CAD studies both solve that chain through it,
-[`tests/simcase/test_execution_line.py`](../tests/simcase/test_execution_line.py) holds these at
+electric conduction, heat and structure. Both now solve that chain one way through the layer: the multiphysics
+document ([the chain on a 3D component](packages/simcase/multiphysics_document.md#the-same-chain-on-a-3d-component)),
+and the CAD studies, where two consecutive solves of a one-way run on one mesh of first-order elements hand their
+field over through `simcase.carry_field3d`: the Joule heat from the electric solve of a joule study to its heat
+solve, and the temperature from the heat solve of a thermo-structural study to its elastic solve (a study on
+listed bodies reads the temperature at its own nodes without it). The same chain with feedback still runs in the
+loops above. Until it is decided otherwise,
+[`tests/simcase/test_execution_line.py`](../tests/simcase/test_execution_line.py) keeps holding these at
 today's numbers:
 
 - the built-in kinds and document types, and the types that solve two physics in one type;

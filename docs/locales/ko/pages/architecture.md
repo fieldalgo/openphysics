@@ -148,11 +148,13 @@ JAX·PyTorch 값은 거부합니다. 이 조립 함수, Dirichlet 풀이, 물리
 저마다 다릅니다), 풀이는 여전히 부르는 쪽이 넘기고 수렴하지 못했을 때의 오류도 부르는 쪽의 것입니다. 다중물리 문서와 CAD 연구가 한 문제를 같은 반복으로 풀지는 아직
 않습니다. [온도 의존 Joule 가열](packages/galerkin/temperature_joule_heating.md) 같은 galerkin의 쌍별
 workflow는 아직 자기 반복을 돕니다. 이것들을 공유 층으로 옮기고 있으며, 3D의 전기 전도·열·구조 한 줄부터
-시작합니다. 다중물리 문서는 그 한 줄을 한 방향으로 이 층을 거쳐 풉니다
-([3D 성분의 같은 사슬](packages/simcase/multiphysics_document.md#3d-성분의-같은-사슬)). CAD 연구의 한 방향
-길은 아직 이 층을 거치지 않습니다. 다중물리 문서와 CAD
-연구가 둘 다 그 한 줄을 공유 층으로 풀 때까지,
-[`tests/simcase/test_execution_line.py`](../../../../tests/simcase/test_execution_line.py)가 다음을 지금
+시작합니다. 이제 둘 다 그 한 줄을 한 방향으로 이 층을 거쳐 풉니다. 다중물리 문서는
+[3D 성분의 같은 사슬](packages/simcase/multiphysics_document.md#3d-성분의-같은-사슬)로 풀고, CAD 연구는 한
+방향 실행의 잇닿은 두 풀이가 1차 요소 메시 하나에서 필드를 `simcase.carry_field3d`로 넘깁니다. joule 연구의
+전기 풀이에서 열 풀이로 줄 발열을, thermo_structural 연구의 열 풀이에서 탄성 풀이로 온도를 넘깁니다(바디를
+나열한 연구는 이 함수를 거치지 않고 자기 노드에서 온도를 읽습니다). 되먹임이 있는 같은 한 줄은 여전히 위의
+반복들에서 돕니다. 따로 정할 때까지
+[`tests/simcase/test_execution_line.py`](../../../../tests/simcase/test_execution_line.py)가 다음을 계속 지금
 수로 붙잡아 둡니다.
 
 - 내장 종류와 문서 유형, 그리고 한 유형이 두 물리를 함께 푸는 유형

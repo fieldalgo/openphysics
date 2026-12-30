@@ -226,7 +226,11 @@ adds, for each mesh, the largest of its parts' terms above the base. `time_s` co
 each mesh, and a coupled study repeats only the solve terms. Transfer time is not modelled (version 15
 section 8).
 
-**Field transfer.** Between two meshes the server moves the temperature by P1 interpolation
+**Field transfer.** Where two consecutive solves of a one-way run share a mesh of first-order elements,
+nothing is interpolated: the Joule heat goes to the heat solve and the temperature to the elastic solve through
+simcase's `carry_field3d`, galerkin's same-mesh transfer, which compares the two meshes exactly and leaves the
+values as they are. A study on listed bodies reads the temperature at its own nodes without it, and so do
+second-order elements. Between two meshes the server moves the temperature by P1 interpolation
 (heat to structure, heat to electric) and the Joule heat by a conservative projection rescaled per body
 (electric to heat), through simcase's `interpolate_nodal3d` and `project_density3d`. A target point
 outside its body in the source mesh is accepted within the body's limit: the two meshes' depth bounds of
