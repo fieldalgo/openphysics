@@ -9,7 +9,9 @@ of its public modules).
 (``simcase.multiphysics``), moved here unchanged. The caller hands in each member's solve and
 each carried field's transfer; the loop decides the order of the calls, the residual, the
 relaxation and the stopping test. It keeps no state between calls, and it returns "not
-converged" as a value: the caller words its own failure.
+converged" as a value: the caller words its own failure. A relaxed field is built with this
+layer's ``Field`` as bound when the module is imported, where the runner looked the name up
+on ``galerkin.coupling`` at every call.
 
 This is one of several loops, not the one algorithm of every coupled solve: it measures each
 carried field against the relaxed value it replaces and relaxes with ``(1 - w) x + w G(x)``,

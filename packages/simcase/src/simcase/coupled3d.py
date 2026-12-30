@@ -169,7 +169,8 @@ def solve_joule3d_coupled(mesh, prescribed_electric_potential, electrical_conduc
     base = np.zeros((heat_mesh or mesh).num_tets) if base is None else np.asarray(base, dtype=float)
     cache = {}                                    # the conducting sub-mesh, kept for every iteration
     # the loop is galerkin's (coupling.picard); the solves, the table and the tolerances are this contract's.
-    # element_values and _electric are looked up at each call, as the loop did when it was written here
+    # element_values and _electric are looked up at each call, as the loop did when it was written here;
+    # CONDUCTIVITY_TOLERANCE and CouplingError are read once, here, where the loop read them at each use
     from galerkin.coupling.picard import steady_joule
     return steady_joule(
         T, base,
@@ -210,7 +211,7 @@ def solve_transient_joule3d_coupled(mesh, times, initial_temperature, prescribed
     base = heat.get("heat_source_density")
     base = np.zeros((heat_mesh or mesh).num_tets) if base is None else np.asarray(base, dtype=float)
     cache = {}                                    # the conducting sub-mesh, kept for every interval and iteration
-    # the loop of each interval is galerkin's (coupling.picard), as the steady one
+    # the loop of each interval is galerkin's (coupling.picard), as the steady one, with the same look-ups
     from galerkin.coupling.picard import transient_joule
     return transient_joule(
         base,
@@ -305,7 +306,8 @@ def solve_transient_thermoelastic3d_coupled(mesh, times, initial_temperature, *,
     its own mesh, its ``trace`` that mesh's; ``moduli(T)`` is evaluated on the heat mesh; and
     ``thermo_heat(T_k, trace_k, trace_prev, dt)`` gives the thermoelastic heat density on the heat mesh (the
     structure's ``-T0 beta (trace_k - trace_prev) / dt`` projected onto it), which replaces the expression above."""
-    # the loop is galerkin's (coupling.picard); strain_capacity is looked up at each call, as the loop did here
+    # the loop is galerkin's (coupling.picard); strain_capacity is looked up at each call, as the loop did here;
+    # the three tolerances and the two error classes are read once, here, where the loop read them at each use
     from galerkin.coupling.picard import transient_thermoelastic
     return transient_thermoelastic(
         mesh, times, initial_temperature, heat_step=heat_step, elastic=elastic, moduli=moduli, rho_c=rho_c,
