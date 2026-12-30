@@ -1488,8 +1488,9 @@ step summary에는 CPU, 메모리, pytest 집계가 나옵니다.
    - `tools/check_cad_wheel_install.py --wheels`: `pip install "openphysics[cad]"`. extra가 두 프로그램을 빌드한 휠에서
      가져오고, 이어서 Studio가 STEP 파일에서 열과 구조 결과까지 열여섯 단계를 거칩니다(위 CAD worker wheels 워크플로 참고).
 4. **publish**: `v*` 태그만 받는 GitHub 환경 `pypi`에서 PyPI trusted publishing(OIDC, 저장한 토큰 없음)으로 올립니다.
-   토큰을 요청할 수 있는 job은 이것뿐입니다. 의존 대상을 먼저 올립니다. 먼저 galerkin, galerkin-refsol, meshine,
-   gmshio, physmat, meshloom, 작업기(뒤의 둘은 `openphysics[cad]`만 요구함), 다음 simcase와 sipi, 마지막으로
+   토큰을 요청할 수 있는 job은 이것뿐입니다. CAD 작업기를 맨 먼저 따로 올립니다. 그 프로젝트에 publisher가 없으면 PyPI가
+   거부하고, 그때는 아무것도 올라가지 않은 상태입니다. 그다음 의존 대상을 먼저 올립니다. galerkin, galerkin-refsol,
+   meshine, gmshio, physmat, meshloom(`openphysics[cad]`만 요구함), 다음 simcase와 sipi, 마지막으로
    `openphysics`이며, 그 전에 올린 파일을 PyPI가 모두 빌드한 SHA-256으로 내줄 때만 올립니다. 각 PyPI 프로젝트에는
    owner `fieldalgo`, repository `openphysics`, workflow `release.yml`, environment `pypi`로 publisher가 등록돼 있어야
    합니다.
@@ -1516,7 +1517,7 @@ matching distribution found"), meshloom의 sdist는 Rust 도구 모음이 필요
 커밋에 `vX.Y.Z` 태그를 달고 그 태그로 GitHub 릴리스를 게시합니다.
 
 각 패키지는 `packages/<name>`에서 빌드합니다. 저장소 루트는 배포물이 아니며,
-`packages/openphysics`는 나머지 여덟 개 중 일곱 개를 (Studio·export·RII extra와 함께) 요구하고 `openphysics` 명령을 제공하는 메타 배포판입니다. 그 `cad` extra가 `meshloom`(같은 마이너 계열)과 CAD 작업기를 더하며, 작업기는 정확한 버전(`openphysics-cad-worker==0.0.2`)으로 고정합니다. 다른 프로토콜로 답하는 작업기의 CAD 요청은 Studio가 모두 거부하고(`CAD_VERSION`), 프로토콜은 릴리스마다 바뀌기 때문입니다. 패키지 하나만 빌드해
+`packages/openphysics`는 나머지 여덟 개 중 일곱 개를 (Studio·export·RII extra와 함께) 요구하고 `openphysics` 명령을 제공하는 메타 배포판입니다. 그 `cad` extra가 `meshloom`(같은 마이너 계열)과 CAD 작업기를 더하며, 작업기와 simcase를 정확한 버전(`openphysics-cad-worker==0.0.2`, `simcase==0.0.2`)으로 고정합니다. 다른 프로토콜로 답하는 작업기의 CAD 요청은 Studio가 모두 거부하고(`CAD_VERSION`), 프로토콜은 릴리스마다 바뀌기 때문입니다. `tools/check_release_version.py`가 두 고정을 모두 요구합니다. 패키지 하나만 빌드해
 확인하려면:
 
 ```bash

@@ -1833,8 +1833,9 @@ in order:
      sixteen steps (see the CAD worker wheels workflow above).
 4. **publish**: PyPI trusted publishing (OIDC; no token is stored) from the
    `pypi` GitHub environment, which accepts only `v*` tags; only this job may ask for the token.
-   Dependencies are uploaded before the packages that require them: first galerkin, galerkin-refsol,
-   meshine, gmshio, physmat, meshloom and the worker (only `openphysics[cad]` requires the last two), then
+   The CAD worker goes first and alone: PyPI refuses it while its project lists no publisher, and then
+   nothing has been uploaded. Then dependencies before the packages that require them: galerkin,
+   galerkin-refsol, meshine, gmshio, physmat and meshloom (only `openphysics[cad]` requires it), then
    simcase and sipi, and `openphysics` last, once PyPI serves every file uploaded before it with the built
    SHA-256. Each PyPI project lists the publisher: owner `fieldalgo`, repository `openphysics`, workflow
    `release.yml`, environment `pypi`.
@@ -1867,9 +1868,10 @@ release from the tag.
 Each package builds from `packages/<name>`; the repository root is not a
 distribution, and `packages/openphysics` is the meta distribution that requires
 seven of the other eight (with the Studio, export and RII extras) and provides the
-`openphysics` command; its `cad` extra adds `meshloom` (in the same minor series) and the CAD worker, pinned to
-the exact version (`openphysics-cad-worker==0.0.2`), because Studio refuses every CAD request of a worker that
-answers another protocol (`CAD_VERSION`) and the protocol changes between releases. A build-only check for one
+`openphysics` command; its `cad` extra adds `meshloom` (in the same minor series) and the CAD worker, and pins the
+worker and simcase to the exact version (`openphysics-cad-worker==0.0.2`, `simcase==0.0.2`), because Studio refuses
+every CAD request of a worker that answers another protocol (`CAD_VERSION`) and the protocol changes between
+releases; `tools/check_release_version.py` requires both pins. A build-only check for one
 package:
 
 ```bash
