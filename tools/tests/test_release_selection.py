@@ -136,11 +136,14 @@ def test_the_upload_goes_in_dependency_order_and_checks_pypi_before_openphysics(
              for name in re.findall(r"(\S+)-\*", line)]
     released = {*dist.PACKAGES, dist.CAD_WORKER}
     assert sorted(moved) == sorted(name.replace("-", "_") for name in released)
-    assert moved[-1] == "openphysics" and "-eq 27" in split
+    assert moved[0] == "openphysics_cad_worker" and moved[-1] == "openphysics" and "-eq 27" in split
+    assert "mv openphysics_cad_worker-* ../worker/" in split
     uploads = [i for i, s in enumerate(steps) if "pypi-publish" in s.get("uses", "")]
-    assert len(uploads) == 3 and all(steps[i]["with"]["skip-existing"] is True for i in uploads)
+    assert len(uploads) == 4 and all(steps[i]["with"]["skip-existing"] is True for i in uploads)
+    # the worker alone first: a refusal of its upload (no publisher yet) leaves PyPI untouched
+    assert [steps[i]["with"]["packages-dir"] for i in uploads] == ["worker/", "first/", "second/", "last/"]
     compare = next(i for i, s in enumerate(steps) if "PyPI differs from the build" in s.get("run", ""))
-    assert uploads[1] < compare < uploads[2] and steps[uploads[2]]["with"]["packages-dir"] == "last/"
+    assert uploads[2] < compare < uploads[3]
 
 
 def test_only_the_publish_job_may_ask_for_an_oidc_token():

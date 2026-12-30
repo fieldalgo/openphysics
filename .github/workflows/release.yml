@@ -27,9 +27,10 @@
 # - publish (release only): PyPI trusted publishing (OIDC); no token is stored.
 #   Each of the ten PyPI projects lists this repository as a publisher: owner
 #   fieldalgo, repository openphysics, workflow release.yml, environment pypi.
-#   Dependencies are uploaded before the packages that require them (meshloom and the worker,
-#   which only openphysics[cad] requires, in the first group), the openphysics meta distribution
-#   last, and only once PyPI serves every file uploaded before it with the built SHA-256.
+#   The CAD worker goes first and alone: PyPI refuses it while its project has no publisher,
+#   and then nothing has been uploaded. Then dependencies before the packages that require them
+#   (meshloom, which only openphysics[cad] requires, in the first group), the openphysics meta
+#   distribution last, and only once PyPI serves every file uploaded before it with the built SHA-256.
 #   Uploads skip files PyPI already has ("Skipping <file> because it appears to already exist" in the
 #   log), so a release stopped part-way is finished by "Re-run failed jobs" of the same run, which uploads
 #   the same files; a new run builds again and is not used for that. verify fails on any byte difference.
@@ -336,18 +337,26 @@ jobs:
           sha256sum --check --strict SHA256SUMS
           # 9 sdists, 8 pure wheels and 5 platform wheels each of meshloom and the CAD worker.
           test "$(wc -l < SHA256SUMS)" -eq 27
-          mkdir ../first ../second ../last
-          # Packages without a requirement on another of ours (meshloom and the worker: only openphysics[cad]).
-          mv galerkin-* galerkin_refsol-* meshine-* gmshio-* physmat-* meshloom-* openphysics_cad_worker-* ../first/
+          mkdir ../worker ../first ../second ../last
+          mv openphysics_cad_worker-* ../worker/
+          # Packages without a requirement on another of ours (meshloom: only openphysics[cad]).
+          mv galerkin-* galerkin_refsol-* meshine-* gmshio-* physmat-* meshloom-* ../first/
           mv simcase-* sipi-* ../second/
           mv openphysics-* ../last/
           test -z "$(ls -A | grep -v '^SHA256SUMS$')"
-          ls -l ../first ../second ../last
+          ls -l ../worker ../first ../second ../last
       # Pinned to the v1.14.3 commit, not to the annotated tag's object ID: the action runs a
       # container image named after the ref it is invoked with, and ghcr.io has an image for the
       # commit but none for the tag object ("manifest unknown").
       # skip-existing: a re-run of this job (Re-run failed jobs, the same files) skips what PyPI already has.
-      - name: Upload galerkin, galerkin-refsol, meshine, gmshio, physmat, meshloom and openphysics-cad-worker
+      # The CAD worker alone first: PyPI refuses it while its project has no publisher, and then nothing is uploaded.
+      - name: Upload openphysics-cad-worker
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          packages-dir: worker/
+          print-hash: true
+          skip-existing: true
+      - name: Upload galerkin, galerkin-refsol, meshine, gmshio, physmat and meshloom
         uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
         with:
           packages-dir: first/

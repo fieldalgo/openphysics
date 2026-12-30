@@ -41,8 +41,9 @@ from packaging.requirements import Requirement  # noqa: E402
 meta = {}
 for requirement in map(Requirement, metadata.requires("openphysics")):
     extra = str(requirement.marker).split('"')[1] if requirement.marker else ""
-    # the CAD worker answers simcase's protocol of its own release only
-    pinned = "==0.0.2" if requirement.name == "openphysics-cad-worker" else "<0.1,>=0.0.2"
+    # the CAD worker answers simcase's protocol of its own release only, so the cad extra pins both
+    pinned = "==0.0.2" if requirement.name == "openphysics-cad-worker" or extra == "cad" and requirement.name == "simcase" \
+        else "<0.1,>=0.0.2"
     assert str(requirement.specifier) == pinned, requirement
     meta.setdefault(extra, set()).add((requirement.name, frozenset(requirement.extras)))
 assert meta == {
@@ -53,7 +54,7 @@ assert meta == {
     "export": {("simcase", frozenset({"export"}))},
     "rii": {("physmat", frozenset({"rii"}))},
     "sipi": {("sipi", frozenset())},
-    "cad": {("meshloom", frozenset()), ("openphysics-cad-worker", frozenset())},
+    "cad": {("meshloom", frozenset()), ("openphysics-cad-worker", frozenset()), ("simcase", frozenset())},
 }, meta
 assert importlib.util.find_spec("openphysics") is None
 assert not [f for f in metadata.distribution("openphysics").files if str(f).endswith(".py")]

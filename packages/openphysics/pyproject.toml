@@ -51,9 +51,10 @@ rii = ["physmat[rii]>=0.0.2,<0.1"]
 sipi = ["sipi>=0.0.2,<0.1"]
 # Studio's two compiled programs, installed only when asked for (pip install "openphysics[cad]"): the 3D mesher
 # and the CAD worker, released with the others as platform wheels (no sdist of the worker; no wheel, no install).
-# The worker is pinned to this release: Studio refuses every CAD request of a worker that answers another protocol
-# (CAD_VERSION), and the protocol changes between releases. meshloom follows the range of the other packages.
-cad = ["meshloom>=0.0.2,<0.1", "openphysics-cad-worker==0.0.2"]
+# The worker is pinned to this release, and simcase with it: Studio refuses every CAD request of a worker that answers
+# another protocol (CAD_VERSION), and the protocol changes between releases, so the worker and simcase must be of one
+# release. meshloom follows the range of the other packages.
+cad = ["meshloom>=0.0.2,<0.1", "openphysics-cad-worker==0.0.2", "simcase==0.0.2"]
 
 [project.scripts]
 # Studio's workspace, the product start page; simcase-studio stays for the classic editor.

@@ -14,7 +14,7 @@ All distributions under packages/ release in lockstep. This check fails unless
 - every requirement between our own distributions, runtime or extra, admits
   that version and stops before the next minor series, and one on a wheel built
   from tools/ (the CAD worker, which must answer simcase's protocol) names exactly
-  that version (``==``), and
+  that version (``==``), as does one on simcase in the same group, and
 - CHANGELOG.md has a ``## [Unreleased]`` section or a section for that version.
 
 With ``--tag`` it also refuses changelog fragments left in changelog.d/ (the
@@ -106,6 +106,7 @@ def check(root=ROOT, tag=None):
         for extra, requirements in project.get("optional-dependencies", {}).items():
             groups[f"optional-dependencies.{extra}"] = requirements
         for group, requirements in groups.items():
+            names = {canonicalize_name(Requirement(t).name) for t in requirements}
             for text in requirements:
                 requirement = Requirement(text)
                 where = f"packages/{name}/pyproject.toml {group}: {text!r}"
@@ -115,6 +116,9 @@ def check(root=ROOT, tag=None):
                     continue
                 if canonicalize_name(requirement.name) not in ours:
                     continue
+                if names & tool_wheels and canonicalize_name(requirement.name) == "simcase" \
+                        and str(requirement.specifier) != f"=={version}":
+                    errors.append(f"{where} must name exactly =={version}, as the CAD worker beside it")
                 if not requirement.specifier.contains(parsed, prereleases=True):
                     errors.append(f"{where} does not admit {version}")
                 if requirement.specifier.contains(next_series, prereleases=True):
