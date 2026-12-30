@@ -137,6 +137,9 @@ def test_builtin_ports_are_registry_quantities_with_their_si_unit():
         ("em.modes2d", "temperature", "element", "single"),
         ("mechanics", "temperature", "node", "single"),
         ("thermal.steady2d", "heat_source_density", "element", "single"),
+        # the 3D chain of a multiphysics document: electric.steady3d -> thermal.steady3d -> mechanics.thermoelastic3d
+        ("thermal.steady3d", "heat_source_density", "element", "single"),
+        ("mechanics.thermoelastic3d", "temperature", "node", "single"),
     }
 
 

@@ -1,0 +1,95 @@
+{
+  "openphysics": "0.3/multiphysics.1",
+  "name": "Joule-heated bar held between two walls (3D chain)",
+  "geometry": {
+    "version": 1,
+    "components": {
+      "bar": {
+        "dimension": "3d",
+        "length_unit": "mm",
+        "domain": {
+          "xmin": 0,
+          "xmax": 20,
+          "ymin": 0,
+          "ymax": 10,
+          "zmin": 0,
+          "zmax": 5
+        },
+        "background": {
+          "material": null
+        },
+        "features": [
+          {
+            "name": "stack",
+            "type": "layers",
+            "z0": 0,
+            "layers": [
+              {
+                "name": "bar",
+                "thickness": 5,
+                "material": "alloy"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "materials": {
+    "alloy": {
+      "electrical_conductivity": "1e5 S/m",
+      "thermal_conductivity": "10 W/(m K)",
+      "youngs_modulus": "200 GPa",
+      "poisson_ratio": 0,
+      "linear_expansion_coefficient": "1.2e-5 1/K"
+    }
+  },
+  "physics": {
+    "dc": {
+      "type": "electric.steady3d",
+      "prescribed_electric_potential": {
+        "left": "0.1 V",
+        "right": "0 V"
+      }
+    },
+    "heat": {
+      "type": "thermal.steady3d",
+      "prescribed_temperature": {
+        "left": "300 K",
+        "right": "300 K"
+      }
+    },
+    "structure": {
+      "type": "mechanics.thermoelastic3d",
+      "stress_free_temperature": "300 K",
+      "supports": {
+        "left": "roller",
+        "right": "roller",
+        "bottom": "roller",
+        "z0": "roller"
+      }
+    }
+  },
+  "couplings": {
+    "joule_heat": {
+      "from": "dc.joule_power_density",
+      "to": "heat.heat_source_density",
+      "transfer": "same_mesh"
+    },
+    "expansion": {
+      "from": "heat.temperature",
+      "to": "structure.temperature",
+      "transfer": "same_mesh"
+    }
+  },
+  "mesh": {
+    "element_size": "1.25 mm"
+  },
+  "study": {
+    "type": "single"
+  },
+  "results": {
+    "save_fields": true,
+    "plots": false
+  }
+}

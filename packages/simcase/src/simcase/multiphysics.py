@@ -95,7 +95,9 @@ class CouplingHook:
     from the multiphysics document ``doc`` and its entry's single-physics view
     ``doc.views[name]``; ``state.mesh`` is the ``galerkin.mesh.Mesh`` its input fields live on
     (None for a kind without input ports) and ``state.triangle_regions`` the region name of each
-    triangle. ``solve(state, inputs, verbose) -> (result, outputs)`` solves with ``inputs``
+    triangle. A kind of ``3d`` components gives a ``galerkin.Mesh3D`` of four-node tetrahedra and the
+    region name of each tetrahedron as ``state.element_regions``.
+    ``solve(state, inputs, verbose) -> (result, outputs)`` solves with ``inputs``
     (input port name -> ``galerkin.coupling.Field`` on ``state.mesh``) and returns the kind's
     usual result object and its output fields (output port name -> Field). ``check(view, name,
     coupled, materials)`` returns the diagnostics of the entry ``name`` under the coupled input
@@ -211,6 +213,15 @@ def resolve_envelope(tree: dict, result) -> Any:
     if result.diagnostics.errors:
         return result
     kinds = _kinds_of(tree)
+    solid = [name for name, entry in physics.items() if getattr(kind_of_type(entry["type"]), "geometry_3d", False)]
+    if solid and len(solid) < len(physics):
+        flat = [name for name in physics if name not in solid]
+        checks.add("E-CONTRACT", ["physics"], "a multiphysics document couples physics of one 3d component or "
+                                              f"physics of 2d regions, not both: {', '.join(solid)} "
+                                              f"({', '.join(dict.fromkeys(physics[n]['type'] for n in solid))}) "
+                                              f"take a 3d component and {', '.join(flat)} "
+                                              f"({', '.join(dict.fromkeys(physics[n]['type'] for n in flat))}) do not")
+        return result
     if not tree.get("couplings") and len(kinds) == 1:
         checks.add("E-FORMAT", "openphysics", f'the document has no couplings and its physics are all of kind '
                                               f'{kinds[0].name}; write "openphysics": "0.3", the single-physics form')
@@ -332,7 +343,7 @@ def _check_blocks(tree, checks: _Checks) -> None:
 
 def _view_tree(tree: dict, name: str, kind) -> dict:
     """The single-physics format 0.3 tree the kind of ``physics.<name>`` reads."""
-    from .slots import MATERIAL_PROPERTIES, table_for
+    from .slots import MATERIAL_PROPERTIES, ORTHOTROPIC_TYPES, table_for
     view = {"openphysics": "0.3"}
     for k in ("name", "display_units", "geometry", "mesh"):
         if k in tree:
@@ -344,6 +355,9 @@ def _view_tree(tree: dict, name: str, kind) -> dict:
         physics_type = entry["type"]
         other = kind_of_type(physics_type)
         others.update((table_for(other).policy().get("reads") or {}).get(physics_type, []))
+    # an orthotropic record is one key that holds the elastic properties of the physics that read it
+    elsewhere = tree["physics"][name]["type"] not in ORTHOTROPIC_TYPES and any(
+        entry["type"] in ORTHOTROPIC_TYPES for entry in tree["physics"].values())
     if isinstance(tree.get("materials"), dict):
         materials = {}
         for mname, record in tree["materials"].items():
@@ -353,7 +367,7 @@ def _view_tree(tree: dict, name: str, kind) -> dict:
             # a property another physics of the document reads is that physics' to check; a
             # property no physics reads stays, so that its value is checked and reported unused
             materials[mname] = {k: copy.deepcopy(v) for k, v in record.items()
-                                if k not in THERMO_OPTIC_KEYS
+                                if k not in THERMO_OPTIC_KEYS and not (k == "orthotropic" and elsewhere)
                                 and not (k in MATERIAL_PROPERTIES and k not in reads and k in others)}
         view["materials"] = materials
     view["physics"] = {name: copy.deepcopy(tree["physics"][name])}
@@ -415,6 +429,13 @@ def _merge(result, tree, views) -> None:
                 result.spelling_fixes.append(fix)
 
 
+def table_refusal(material: str) -> str:
+    """The words that refuse a temperature table of ``materials.<material>.thermal_conductivity``."""
+    return (f"materials.{material}.thermal_conductivity: a multiphysics document takes one constant "
+            "thermal_conductivity, such as \"2 W/(m K)\"; a temperature table is read by a "
+            "single-physics thermal.steady2d (region document) or thermal.steady3d document")
+
+
 def _check_materials(tree, result, checks: _Checks) -> None:
     """The thermo-optic keys of the local records: their values, both or none, and a note when
     no coupled temperature input reads them."""
@@ -424,10 +445,7 @@ def _check_materials(tree, result, checks: _Checks) -> None:
         k_value = record.get("thermal_conductivity")
         if isinstance(k_value, dict) and k_value.get("model") == "temperature_table":
             # the coupled runs read one constant k; a table is read by a single-physics document only
-            checks.add("E-CONTRACT", ["materials", mname, "thermal_conductivity"],
-                       f"materials.{mname}.thermal_conductivity: a multiphysics document takes one constant "
-                       "thermal_conductivity, such as \"2 W/(m K)\"; a temperature table is read by a "
-                       "single-physics thermal.steady2d (region document) or thermal.steady3d document")
+            checks.add("E-CONTRACT", ["materials", mname, "thermal_conductivity"], table_refusal(mname))
         given = [k for k in THERMO_OPTIC_KEYS if k in record]
         quantities = {"thermo_optic_coefficient": "thermo_optic_coefficient",
                       "reference_temperature": "reference_temperature"}
@@ -833,8 +851,22 @@ def _is_power(quantity: str) -> bool:
     return dict(units.quantity(quantity).dimension) in _POWER
 
 
+def _solid(mesh) -> bool:
+    """True for the mesh of a 3d component (tetrahedra), False for a mesh of triangles."""
+    return hasattr(mesh, "tets")
+
+
 def _integral(field_, mesh) -> float:
-    """The integral of a node (lumped P1) or element field over its mesh."""
+    """The integral of a node (lumped P1) or element field over its mesh: triangles by their area, the
+    four-node tetrahedra of a 3d component by their volume."""
+    if _solid(mesh):
+        nodes, tets = np.asarray(mesh.nodes, dtype=float), np.asarray(mesh.tets)
+        p = nodes[tets]
+        volume = np.abs(np.linalg.det(p[:, 1:] - p[:, :1])) / 6.0
+        values = np.asarray(field_.values)
+        if field_.location == "element":
+            return float(np.sum(values * volume))
+        return float(np.sum(values[tets].sum(axis=1) * volume / 4.0))
     nodes, tris = np.asarray(mesh.nodes), np.asarray(mesh.triangles)
     p = nodes[tris]
     area = 0.5 * np.abs((p[:, 1, 0] - p[:, 0, 0]) * (p[:, 2, 1] - p[:, 0, 1])
@@ -848,17 +880,19 @@ def _integral(field_, mesh) -> float:
 def _transfer(edge: _Edge, sent, state):
     """The field of ``edge`` on the receiver's mesh (``same_mesh``), and its record."""
     from galerkin.coupling import transfer
+    cells = "tetrahedra" if _solid(state.mesh) else "triangles"
     message = (f"couplings.{edge.name}: same_mesh needs one mesh, but {edge.source} and {edge.target} built "
-               "different meshes (nodes or triangles differ)")
+               f"different meshes (nodes or {cells} differ)")
     try:
         received = transfer(sent, state.mesh, regions=False, message=message)
     except ValueError as exc:
         raise DocumentError(str(exc), path=f"couplings.{edge.name}") from exc
     sent_regions = _triangle_regions(sent.signature)
-    if sent_regions is not None and state.triangle_regions is not None \
-            and not np.array_equal(sent_regions, np.asarray(state.triangle_regions)):
+    regions = state.element_regions if _solid(state.mesh) else state.triangle_regions
+    if sent_regions is not None and regions is not None \
+            and not np.array_equal(sent_regions, np.asarray(regions)):
         raise DocumentError(f"couplings.{edge.name}: same_mesh needs one mesh, but {edge.source} and {edge.target} "
-                            "assign different regions to the same triangles", path=f"couplings.{edge.name}")
+                            f"assign different regions to the same {cells}", path=f"couplings.{edge.name}")
     difference = float(np.max(np.abs(np.asarray(received.values) - np.asarray(sent.values)))) \
         if len(sent.values) else 0.0
     if difference != 0.0:

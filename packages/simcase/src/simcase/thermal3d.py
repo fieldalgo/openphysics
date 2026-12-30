@@ -1294,8 +1294,10 @@ def _solve_noting(doc, name, solve):
     return solution
 
 
-def _solve(doc, mesh, route, built, t_mesh, verbose, direct=True):
-    """``direct`` False: the linear solve may not factorise (``solid_mesh_check``'s second solve)."""
+def _solve(doc, mesh, route, built, t_mesh, verbose, direct=True, element_source=None):
+    """``direct`` False: the linear solve may not factorise (``solid_mesh_check``'s second solve). ``element_source``: the heat
+    source density of each tetrahedron in W/m^3, which a coupling carried here (``simcase.multiphysics``); it takes the place
+    of an authored ``heat_source_density``."""
     from galerkin.thermal3d import solve_steady_heat_3d
     from .diagnostics import forget
     name, _p = doc.sole_physics()
@@ -1303,6 +1305,8 @@ def _solve(doc, mesh, route, built, t_mesh, verbose, direct=True):
     doc.diagnostics.extend(mesh_diagnostics(doc, mesh, route, built))
     t0 = time.perf_counter()
     kwargs, by_key = solver_inputs(doc, mesh, built)
+    if element_source is not None:
+        kwargs["heat_source_density"] = np.asarray(element_source, dtype=float)
     solver_mesh = mesh
     entry = doc.si["physics"][name]
     convection = entry.get("convection")
@@ -1345,6 +1349,8 @@ def _solve(doc, mesh, route, built, t_mesh, verbose, direct=True):
     t_solve = time.perf_counter() - t0
     from . import conductivity_resolution, source_resolution
     source_resolution.flag(doc, solver_mesh, kwargs, solution.temperature)
+    if element_source is not None:
+        _flag_coupled_source(doc, mesh, solver_mesh, built, kwargs, solution.temperature)
     conductivity_resolution.flag(doc, solver_mesh, kwargs, solution.temperature, _region_materials(doc, solver_mesh))
     from . import convection_corner
     convection_corner.flag(doc, solver_mesh, kwargs, solution.temperature)
@@ -1361,6 +1367,93 @@ def _solve(doc, mesh, route, built, t_mesh, verbose, direct=True):
     _finish(doc, result, printed, verbose, lambda d, m, b, direct: _solve(d, m, route, b, 0.0, False, direct))
     result.summary()                    # validate complete output even without saving raw fields
     return result
+
+
+def _flag_coupled_source(doc, mesh, solver_mesh, built, kwargs, temperature) -> None:
+    """``W-SOURCE-RESOLUTION`` for a heat source per element that came through a coupling: the check ``joule.steady3d`` makes
+    of its own heat (``edge_curvature``), which knows a conductivity of one value, convection and a heat flux. It does not
+    know the heat through a face with radiation, natural convection or radiation exchange: the edges on those faces are
+    left out, as the edges on a face of given temperature are. With a conductivity that depends on the direction the
+    check is not made."""
+    from collections.abc import Mapping
+
+    from . import edge_curvature
+    conductivity = kwargs["thermal_conductivity"]
+    if any(np.ndim(k) for k in (conductivity.values() if isinstance(conductivity, Mapping) else [conductivity])):
+        return
+    held = list(prescribed_faces(doc, mesh, built).values())
+    held += [solver_mesh.tagged_faces[tag] for key in NATURAL_KEYS if key != "convection" for tag in kwargs.get(key) or {}]
+    edge_curvature.flag(doc, solver_mesh, kwargs, temperature, kwargs["heat_source_density"], held, coupled=True)
+
+
+class CoupledSolid:
+    """What a physics entry of a multiphysics document on a ``3d`` component is solved on: its single-physics view, the mesh
+    its kind builds for the view (four-node tetrahedra, metres), the route, the mesher's result and the region name of each
+    tetrahedron. A coupling's field lives on ``mesh`` (``simcase.multiphysics``)."""
+
+    triangle_regions = None
+
+    def __init__(self, view, mesh, route, built, mesh_time):
+        self.view = view
+        self.mesh = mesh
+        self.route = route
+        self.built = built
+        self.mesh_time = mesh_time
+        self.element_regions = np.asarray(mesh.region_names, dtype=object)[np.asarray(mesh.regions)]
+
+    def document(self):
+        """A copy of the view to solve, validated as ``simcase.run`` validates its copy."""
+        doc = self.view.copy()
+        doc.validate()
+        return doc
+
+
+def prepare_coupled(view) -> CoupledSolid:
+    """The mesh of a view of a multiphysics document, built as ``simcase.run`` builds the mesh of that view alone."""
+    from .geometry_document import GeometryError
+    t0 = time.perf_counter()
+    try:
+        mesh, route, built = build(view)
+    except GeometryError as exc:
+        raise DocumentError(str(exc), path=exc.path, code=exc.code) from exc
+    return CoupledSolid(view, mesh, route, built, time.perf_counter() - t0)
+
+
+def _coupling_prepare(doc, name):
+    return prepare_coupled(doc.views[name])
+
+
+def _coupling_solve(state, inputs, verbose):
+    """The view's steady heat solve, as a single run solves it, with the coupled source of each tetrahedron when one
+    comes in; the ``temperature`` output is the node temperature on the view's mesh (K)."""
+    from galerkin.coupling import Field
+    doc = state.document()
+    preconditioned(doc)
+    source = inputs.get("heat_source_density")
+    result = _solve(doc, state.mesh, state.route, state.built, state.mesh_time, verbose,
+                    element_source=None if source is None else source.values)
+    return result, {"temperature": Field(state.mesh, np.asarray(result.temperature, dtype=float), location="node",
+                                         unit="K", name="temperature")}
+
+
+def _coupling_check(view, name, coupled, materials):
+    from physmat.units import Diagnostic
+
+    from .multiphysics import table_refusal
+    from .thermal_conductivity_table import is_table
+    for material, record in (view.si.get("materials") or {}).items():       # a table given by reference is read into the view
+        if isinstance(record, dict) and is_table(record.get("thermal_conductivity")):
+            yield Diagnostic("E-CONTRACT", f"materials.{material}.thermal_conductivity", table_refusal(material))
+    if "heat_source_density" in coupled and view.si["physics"][name].get("heat_source_density") is not None:
+        yield Diagnostic("E-CONTRACT", f"physics.{name}.heat_source_density",
+                         "choose one heat source: the coupling into heat_source_density or an authored "
+                         "heat_source_density")
+
+
+def _coupling():
+    from .multiphysics import CouplingHook
+    return CouplingHook(prepare=_coupling_prepare, solve=_coupling_solve, check=_coupling_check,
+                        outputs=frozenset({"temperature"}))
 
 
 def _finish(doc, result, printed, verbose, again):
@@ -1614,7 +1707,10 @@ def summary_thermal3d(doc) -> str:
     else:
         out.append(f"  prescribed_temperature {temperatures}; other exterior faces insulated")
     source = p.get("heat_source_density")
-    out.append("  no heat_source_density" if source is None else "  heat_source_density given")
+    if doc._resolution is not None and "heat_source_density" in doc._resolution.coupled_inputs:
+        out.append("  heat_source_density from a coupling")
+    else:
+        out.append("  no heat_source_density" if source is None else "  heat_source_density given")
     out += anisotropic3d.conductivity_lines(doc)
     form = (RESULT_FORMAT_NONLINEAR if p.get("radiation") or p.get("natural_convection")
             else RESULT_FORMAT_CONVECTION if p.get("convection") else RESULT_FORMAT_03)
@@ -1628,4 +1724,4 @@ KIND = register(PhysicsKind(
     validate=validate_thermal3d, run=run_thermal3d, summary=summary_thermal3d,
     result_types=(Thermal3DRunResult,), fresh_output=True,
     stage_refusal="{stage} is an EM 2D stage; use run(document) for thermal.steady3d",
-    slots=_slots(), forms_03=frozenset({"v1"}), refuse_03=_refuse_03, geometry_3d=True))
+    slots=_slots(), forms_03=frozenset({"v1"}), refuse_03=_refuse_03, geometry_3d=True, coupling=_coupling()))

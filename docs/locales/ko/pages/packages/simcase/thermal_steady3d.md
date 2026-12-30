@@ -592,6 +592,19 @@ galerkin에서 검증하며, 여기의 검사는 문서 경로입니다. [2D 페
 불연속만 더해 풀이기에 줍니다. 두 층 셀은 `mirrored_octant`로 풉니다. 이 메시에서 `whole`은 마주 보는 면이 맞지 않아
 거부되며, 층의 비율은 같습니다. 둘 다 등록 뒤에 바꿨습니다.
 
+## 다중물리 문서에서
+
+[3D 성분의 같은 사슬](multiphysics_document.md#3d-성분의-같은-사슬)에서 이 항목은 입력 포트
+`heat_source_density`(W/m³, `electric.steady3d`에서)로 사면체마다의 열원을 받고, 노드 `temperature`를
+`mechanics.thermoelastic3d` 항목에 줍니다. 결합된 열원은 적어 준 `heat_source_density`가 가던 자리에 들어가므로
+다른 키는 모두 단독 문서처럼 읽습니다. 결합과 함께 적은 `heat_source_density`는 거부합니다(`E-CONTRACT`).
+`thermal_conductivity`의 온도 표도, 풀어 적었든 참조로 이름만 적었든 거부합니다.
+결합된 열원에 견주어 메시가 너무 거칠면 `physics.<name>.heat_source_density`에서 `W-SOURCE-RESOLUTION`으로
+알립니다. `joule.steady3d`가 자기 열에 대해 하는 검사이고, `accept`로 확인합니다. 이 검사는 대류와 열유속만
+압니다. `radiation`, `natural_convection`, `enclosure_radiation`이 걸린 면의 모서리는 온도를 고정한 면의
+모서리처럼 검사에서 빼고, `thermal_conductivity`가 방향마다 값을 가지면 검사하지 않습니다. 항목의 요약 줄은
+`heat_source_density from a coupling`이라고 적습니다. 4절점 사면체에서만 됩니다.
+
 ## 한계
 
 - Studio 3D 열 경로는 `thermal_conductivity`가 온도 표인 재료와 비어 있지 않은 `enclosure_radiation`을 이름으로
@@ -635,7 +648,8 @@ galerkin에서 검증하며, 여기의 검사는 문서 경로입니다. [2D 페
   1e-14까지 정확합니다. 대류 대신 정확한 열유속을 줘도, galerkin의 `box_mesh`에서도 같은 크기의 오차가 납니다.
   그래서 대류 항이 아니라 자연 조건 면 가까이에서 2차 장을 나타내는 P1 사면체의 오차입니다. 열 균형은 3.6e-15까지
   맞습니다.
-- 지정 온도, 대류, 체적 열원이 있는 정상 열전도입니다. 열유속, 과도, 결합은 아직 없습니다. Studio의 3D 보기는 이 종류를
+- 지정 온도, 대류, 체적 열원이 있는 정상 열전도입니다. 열유속과 과도는 아직 없고, 결합은 [다중물리 문서](#다중물리-문서에서)의
+  한 방향 사슬뿐입니다. Studio의 3D 보기는 이 종류를
   실행하며, `thermal.transient3d`와 `joule.steady3d`는 아직 실행하지 않습니다.
 - meshloom 경로는 meshloom 수용 전까지 실험 단계이며 상자, 판 층, 사각형·사다리꼴·다각형 압출을 받습니다([3D 상자, 판 층, 압출](geometry_engine3d.md)). 압출 경로는 판 층으로 된 단독 스택을 받습니다.
   builder 경로는 meshloom builder 모양 넷을 크기 하나로 받습니다. 결과의 `mesh_route`는 `"builder"`이고, 진단에

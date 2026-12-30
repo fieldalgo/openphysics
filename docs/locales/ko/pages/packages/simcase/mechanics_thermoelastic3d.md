@@ -569,6 +569,26 @@ XS1(9.1e-14)과 XS2(8.2e-13)에서도 보고합니다.
 XS4의 첫 실행 전에 열전달률 기준의 정규화 값을 바로잡았습니다. 원래는 발생 열이었는데, 열원이 없는
 경우에는 0이므로 이제 발생 열 + |q A|입니다. XS1–XS3에는 열유속이 없어 값이 바뀌지 않았습니다.
 
+## 다중물리 문서에서
+
+[3D 성분의 같은 사슬](multiphysics_document.md#3d-성분의-같은-사슬)에서 이 항목은 입력 포트 `temperature`(K,
+`thermal.steady3d`에서)로 노드 온도를 받고 열을 풀지 않습니다. 탄성 풀이와 그 검사·알림은 단독 문서의 것과
+같습니다. 결합이 있으면:
+
+- `prescribed_temperature`, `inward_heat_flux`, `convection`, `heat_source_density`는 거부합니다(`E-CONTRACT`,
+  `give heat inputs on the coupled thermal.steady3d entry`).
+- `element_order` 2와 `mesh.element_type` `"hexahedron"`은 거부합니다. 온도는 4절점 사면체에서 넘깁니다.
+  그래서 `W-P1-LOCKING`은 더 작은 요소만 권합니다. 단독 문서에는 `element_order` 2를 먼저 권합니다.
+- 재료의 `orthotropic` 기록은 이 항목만 읽습니다. 사슬의 전기·열 항목에는 보이지 않습니다.
+- 결과는 `mechanics.thermoelastic3d-coupled-result-v1`, 배치는 `thermoelastic3d-coupled-p1-node-tet-regions-v1`
+  입니다: `node_coordinates`, `tetrahedra`, `tetrahedron_regions`, `temperature`(받은 값), `displacement`,
+  `strain`, `stress`, `von_mises_stress`, `applied_force`, `reaction_force`, `residual_force`,
+  `prescribed_node_ids`, `prescribed_components`, 그리고 탄성 풀이의 요약 키와 온도의 극값. 열 풀이의 배열과
+  키는 없습니다.
+
+다중물리 문서의 항목이라도 들어오는 결합이 없으면 자기 열을 풀고 이 쪽의 결과를 냅니다. 이 종류의 `temperature`
+포트는 이 입력입니다. 이 종류의 모든 문서는 여전히 `temperature`를 저장합니다.
+
 ## 한계
 
 - P1(선형) 사면체는 굽힘에 뻣뻣하고 얇은 층에서 잠깁니다. 실행은 [응력에서 이를 알아보면](../galerkin/stress_recovery.md#문서에서)

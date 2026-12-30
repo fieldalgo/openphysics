@@ -1248,6 +1248,26 @@ class Electric3DRunResult:
     save = Joule3DRunResult.save
 
 
+def _coupling_prepare(doc, name):
+    return t3.prepare_coupled(doc.views[name])
+
+
+def _coupling_solve(state, inputs, verbose):
+    """The view's conduction solve, as a single run solves it; the ``joule_power_density`` output is that of each
+    tetrahedron of the view's mesh (W/m^3)."""
+    from galerkin.coupling import Field
+    result = _solve_electric(state.document(), state.mesh, state.route, state.built, state.mesh_time, verbose)
+    return result, {"joule_power_density": Field(state.mesh, np.asarray(result.joule_power_density, dtype=float),
+                                                 location="element", unit="W/m^3", name="joule_power_density")}
+
+
+def _coupling():
+    """``electric.steady3d`` in a multiphysics document: the heat of its current is carried to a heat solve."""
+    from .multiphysics import CouplingHook
+    return CouplingHook(prepare=_coupling_prepare, solve=_coupling_solve, outputs=frozenset({"joule_power_density"}),
+                        types=frozenset({ELECTRIC}))
+
+
 # ----------------------------------------------------------------------------- joule.transient3d
 
 #: the most study times a document takes (as thermal.transient3d), and the most interval values (intervals x
@@ -1794,7 +1814,7 @@ KIND = register(PhysicsKind(
     validate=validate_joule3d, run=run_joule3d, summary=summary_joule3d,
     result_types=(Joule3DRunResult, TransientJoule3DRunResult, Electric3DRunResult), fresh_output=True,
     stage_refusal="{stage} is an EM 2D stage; use run(document) for joule.steady3d",
-    slots=_slots(), forms_03=frozenset({"v1"}), refuse_03=_refuse_03, geometry_3d=True))
+    slots=_slots(), forms_03=frozenset({"v1"}), refuse_03=_refuse_03, geometry_3d=True, coupling=_coupling()))
 
 
 # ----------------------------------------------------------------------------- a mesh-level electric solve

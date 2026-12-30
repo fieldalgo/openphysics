@@ -1,0 +1,7 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/simcase/test_multiphysics_chain3d.py": 24.0
+  }
+ }
+}
