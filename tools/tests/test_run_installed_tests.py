@@ -273,3 +273,30 @@ def test_meshlooms_wheel_is_kept_for_the_same_sources_only(tmp_path):
     (kept / "meshloom-1.tar.gz").unlink()                                      # half a pair is not used
     assert not installed.take_kept(kept, tmp_path / "again", "a")
     assert re.fullmatch("[0-9a-f]{64}|", installed.meshloom_sources())
+
+
+def metadata_of(package):
+    """A package's METADATA as its wheel declares Provides-Extra and Requires-Dist, from its pyproject.toml."""
+    from email.message import Message
+    project = tomllib.loads((ROOT / "packages" / package / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    message = Message()
+    for text in project.get("dependencies", []):
+        message["Requires-Dist"] = text
+    for extra, requirements in project.get("optional-dependencies", {}).items():
+        message["Provides-Extra"] = extra
+        for text in requirements:
+            marker = text.split(";", 1)
+            joined = f"({marker[1].strip()}) and extra == \"{extra}\"" if len(marker) > 1 else f'extra == "{extra}"'
+            message["Requires-Dist"] = f"{marker[0].strip()}; {joined}"
+    return message
+
+
+def test_only_the_cad_extra_is_left_out_for_want_of_the_cad_worker():
+    # The run builds the nine packages, not the CAD worker; openphysics[cad] is installed by the release's full
+    # install instead. No other extra may be left out, so none drops silently.
+    left = {package: installed.extras_needing_absent(metadata_of(package), installed.distributions.PACKAGES)
+            for package in installed.distributions.PACKAGES}
+    assert {package: extras for package, extras in left.items() if extras} == {
+        "openphysics": {"cad": ["openphysics-cad-worker"]}}
+    full = (*installed.distributions.PACKAGES, installed.distributions.CAD_WORKER)
+    assert installed.extras_needing_absent(metadata_of("openphysics"), full) == {}

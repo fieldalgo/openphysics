@@ -4,7 +4,9 @@
 """Run the whole tests/ folder against wheels installed outside the checkout.
 
 Builds every package (each wheel from its sdist) and installs the wheels, with
-all of their extras, into a fresh venv in a temporary directory outside the
+all of their extras but those that require one of our distributions this run does not
+build (openphysics[cad] and the CAD worker, whose install the release's full install
+checks; the run names what it leaves out), into a fresh venv in a temporary directory outside the
 checkout, together with the pinned TEST_ONLY distributions. The tracked files under tests/, examples/ and docs/, the units
 batch's fixture documents (tools/units_batch/fixtures/, JSON data the tests
 read) and the root pyproject.toml are copied next to it; nothing under
@@ -57,12 +59,36 @@ TEST_ONLY = ("wavebit",)
 COPIED_ROOTS = ("tests/", "examples/", "docs/", "tools/units_batch/fixtures/")
 
 
-def wheel_extras(wheel):
-    """Names of the optional extras a wheel declares."""
+def wheel_metadata(wheel):
     with zipfile.ZipFile(wheel) as archive:
         name = next(n for n in archive.namelist() if n.endswith(".dist-info/METADATA"))
-        metadata = BytesParser().parsebytes(archive.read(name))
-    return sorted(metadata.get_all("Provides-Extra") or [])
+        return BytesParser().parsebytes(archive.read(name))
+
+
+def wheel_extras(wheel):
+    """Names of the optional extras a wheel declares."""
+    return sorted(wheel_metadata(wheel).get_all("Provides-Extra") or [])
+
+
+def extras_needing_absent(metadata, built):
+    """{extra: [our distributions it requires that are not in ``built``]} of one wheel's METADATA.
+
+    Our distributions are check_distributions.PACKAGES and the CAD worker; this run builds the packages only, so an
+    extra that requires the worker (openphysics[cad]) cannot be installed here. Third-party requirements do not count.
+    """
+    from packaging.requirements import Requirement
+    from packaging.utils import canonicalize_name
+    ours = {canonicalize_name(n) for n in (*distributions.PACKAGES, distributions.CAD_WORKER)}
+    built = {canonicalize_name(n) for n in built}
+    out = {}
+    for extra in metadata.get_all("Provides-Extra") or []:
+        for text in metadata.get_all("Requires-Dist") or []:
+            requirement = Requirement(text)
+            name = canonicalize_name(requirement.name)
+            if requirement.marker and requirement.marker.evaluate({"extra": extra}) \
+                    and not requirement.marker.evaluate({"extra": ""}) and name in ours and name not in built:
+                out.setdefault(extra, []).append(name)
+    return {extra: sorted(set(names)) for extra, names in sorted(out.items())}
 
 
 def test_only_pins():
@@ -424,11 +450,18 @@ def main():
         env.update(PATH=str(bin_dir) + os.pathsep + env.get("PATH", ""), PYTHONNOUSERSITE="1",
                    MPLBACKEND="Agg", MPLCONFIGDIR=str(work / "matplotlib"),
                    OPENBLAS_NUM_THREADS="1", OMP_NUM_THREADS="1")
-        # Every first-party wheel with all of its extras, resolved against the pins.
+        # Every first-party wheel with all of its extras, resolved against the pins, but an extra that requires one
+        # of our distributions this run does not build (openphysics[cad]: the CAD worker), which the release's full
+        # install (tools/check_cad_wheel_install.py) installs and tests instead.
         requirements = []
+        built = [parse_wheel_filename(w.name)[0] for w in wheels]
         for wheel in wheels:
             name = parse_wheel_filename(wheel.name)[0]
-            extras = wheel_extras(wheel)
+            absent = extras_needing_absent(wheel_metadata(wheel), built)
+            for extra, names in absent.items():
+                print(f"not installing {name}[{extra}]: it requires {', '.join(names)}, which this run does not build",
+                      flush=True)
+            extras = [e for e in wheel_extras(wheel) if e not in absent]
             suffix = f"[{','.join(extras)}]" if extras else ""
             requirements.append(f"{name}{suffix} @ {wheel.as_uri()}")
         # galerkin[torch] is tested with the CPU build of torch, installed first from the
