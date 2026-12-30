@@ -39,8 +39,12 @@ OpenPhysics의 코드와 문서는 Apache-2.0입니다([LICENSE](../../../../LIC
    Rust 확장 모듈 하나가 있고, 여기에 PyO3와 그 작은 의존성, Rust 표준 라이브러리가 정적으로
    링크됩니다. 모두 허용형 라이선스이며 제3자 C·C++ 코드는 없습니다. 이들의 라이선스 전문은
    `THIRD_PARTY_NOTICES`에 담겨 배포되고, `tools/build_meshloom_notices.py`가 Cargo와 도구 모음의
-   소스에서 만들고 CI에서 확인합니다. 허용형 라이선스가 없는 구성 요소는 거절합니다. wheel에는
-   crate의 CycloneDX SBOM도 들어 있습니다.
+   소스에서 만들고 CI에서 확인합니다. 허용형 라이선스가 없는 구성 요소는 거절합니다. wheel의
+   `.dist-info/sboms`에는 같은 스크립트가 쓰는 CycloneDX SBOM
+   (`packages/meshloom/meshloom-kernel.cyclonedx.json`)이 maturin이 만들 SBOM 대신 들어 있습니다. 링크되는
+   crate(Cargo.lock의 SHA-256 포함)와 표준 라이브러리를 담고 시각·일련번호·로컬 경로가 없습니다.
+   `check_distributions.check_wheel`은 그것이 체크아웃과 바이트가 같고 고지의 구성 요소를 같은 라이선스로
+   정확히 나열할 것을 요구합니다.
 2. **의존성 하나하나, 그 배포판이 스스로 선언한 라이선스로**: 기본 의존성, extra, 시험·도구
    의존성, 전이 의존성 포함.
    - 허용형 라이선스가 기본입니다.

@@ -36,4 +36,12 @@ test = ["pytest"]
 python-source = "src"
 module-name = "meshloom._kernel"
 features = ["pyo3/extension-module"]
-include = [{ path = "LICENSE", format = "sdist" }, { path = "NOTICE", format = "sdist" }, { path = "THIRD_PARTY_NOTICES", format = "sdist" }]
+include = [{ path = "LICENSE", format = "sdist" }, { path = "NOTICE", format = "sdist" }, { path = "THIRD_PARTY_NOTICES", format = "sdist" },
+           { path = "meshloom-kernel.cyclonedx.json", format = "sdist" }]
+
+# The wheels carry tools/build_meshloom_notices.py's SBOM (the linked crates with their Cargo.lock SHA-256 and the
+# Rust standard library, with no time, serial number or local path) instead of the one maturin generates, which
+# lists no standard library and records the build time and directory.
+[tool.maturin.sbom]
+rust = false
+include = ["meshloom-kernel.cyclonedx.json"]

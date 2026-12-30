@@ -52,8 +52,10 @@ STUDIO_STATIC = "simcase/studio/static/"
 # docs/third-party.md): their extra top-level build files, the folder of their Rust
 # sources, and the one extension module each wheel must contain.
 COMPILED = {
-    "meshloom": dict(files=("Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "THIRD_PARTY_NOTICES"),
-                     sources="rust", extension=re.compile(r"meshloom/_kernel\.(abi3\.so|pyd)")),
+    "meshloom": dict(files=("Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "THIRD_PARTY_NOTICES",
+                            "meshloom-kernel.cyclonedx.json"),
+                     sources="rust", extension=re.compile(r"meshloom/_kernel\.(abi3\.so|pyd)"),
+                     sbom="meshloom-kernel.cyclonedx.json"),
 }
 # Platform tags of the compiled wheels a release publishes, one wheel each
 # (meshloom-wheels.yml builds them from the sdist; --assemble checks the set).
@@ -186,8 +188,10 @@ def check_sdist(sdist):
 def check_wheel(wheel):
     """The wheel holds exactly the package code plus its dist-info, with LICENSE and NOTICE.
 
-    A compiled distribution also holds exactly one extension module and its
-    THIRD_PARTY_NOTICES; every other distribution must be a pure ``py3-none-any`` wheel.
+    A compiled distribution also holds exactly one extension module, its THIRD_PARTY_NOTICES and,
+    in ``.dist-info/sboms``, exactly its checked-out SBOM, which must list exactly the notices'
+    components (check_sbom) and name the checked-out Cargo.lock; every other distribution must be a
+    pure ``py3-none-any`` wheel.
     """
     name, version, _, tags = parse_wheel_filename(wheel.name)
     source = ROOT / "packages" / name
@@ -218,8 +222,26 @@ def check_wheel(wheel):
                 raise RuntimeError(f"{wheel.name} is missing dist-info/licenses/{notice}")
             if archive.read(found[0]) != (source / notice).read_bytes():
                 raise RuntimeError(f"{wheel.name}: {notice} differs from the checked-out source")
+        sboms = sorted(p for p in dist_info if "/sboms/" in p)
+        if compiled:
+            want = [f"{name.replace('-', '_')}-{version}.dist-info/sboms/{compiled['sbom']}"]
+            if sboms != want:
+                raise RuntimeError(f"{wheel.name}: its SBOMs are {sboms}, not exactly {want}")
+            data = archive.read(want[0])
+            if data != (source / compiled["sbom"]).read_bytes():
+                raise RuntimeError(f"{wheel.name}: {compiled['sbom']} differs from the checked-out source")
+            check_sbom(data, (source / "THIRD_PARTY_NOTICES").read_text(encoding="utf-8"),
+                       {"openphysics:cargo-lock-blob": git_blob(source / "Cargo.lock")}, name)
+        elif sboms:
+            raise RuntimeError(f"{wheel.name}: a pure wheel carries SBOMs {sboms}")
     return {path: hashlib.sha256((source / relative).read_bytes()).hexdigest()
             for path, relative in sorted(code.items())}
+
+
+def git_blob(path):
+    """The git blob ID of a file (``git hash-object``), computed without git."""
+    data = Path(path).read_bytes()
+    return hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
 
 
 def release_version():
@@ -230,21 +252,27 @@ def release_version():
 
 
 def check_cad_worker_sbom(data, notices):
-    """The worker's CycloneDX SBOM lists exactly the components of its notices, under the same licenses.
-
-    ``data`` is the SBOM's bytes and ``notices`` the THIRD_PARTY_NOTICES text. The SBOM must name the SolidCraft
-    revision and Cargo.lock blob that tools/studio_cad/build.py pins, give every registry crate a SHA-256 (from
-    Cargo.lock; tools/studio_cad/build_worker_notices.py --check compares with the lockfile itself), and include
-    the Rust standard library (core, alloc and std at least). Raises RuntimeError otherwise.
-    """
-    document = json.loads(data)
+    """The worker's SBOM (check_sbom) names the SolidCraft revision and Cargo.lock blob tools/studio_cad/build.py pins."""
     build = (CAD_WORKER_SOURCE / "build.py").read_text(encoding="utf-8")
     pins = {key: re.search(rf'^{key} = "([0-9a-f]+)"', build, re.M).group(1) for key in ("REVISION", "LOCK")}
+    check_sbom(data, notices, {"openphysics:solidcraft:revision": pins["REVISION"],
+                               "openphysics:solidcraft:cargo-lock-blob": pins["LOCK"]}, "the CAD worker")
+
+
+def check_sbom(data, notices, pins, what):
+    """A CycloneDX SBOM lists exactly the components of its notices, under the same licenses.
+
+    ``data`` is the SBOM's bytes and ``notices`` the THIRD_PARTY_NOTICES text. The SBOM must be CycloneDX 1.5 with no
+    time or serial number, carry the ``pins`` (metadata properties: the Cargo.lock it was made from), give every
+    registry crate a SHA-256 (from Cargo.lock; the notices script's --check compares with the lockfile itself), and
+    include the Rust standard library (core, alloc and std at least). Raises RuntimeError otherwise.
+    """
+    document = json.loads(data)
     properties = {p["name"]: p["value"] for p in document["metadata"].get("properties", [])}
     if (document.get("bomFormat"), document.get("specVersion")) != ("CycloneDX", "1.5") or \
-            properties.get("openphysics:solidcraft:revision") != pins["REVISION"] or \
-            properties.get("openphysics:solidcraft:cargo-lock-blob") != pins["LOCK"]:
-        raise RuntimeError("the CAD worker SBOM is not CycloneDX 1.5 of the pinned SolidCraft revision and Cargo.lock")
+            any(properties.get(k) != v for k, v in pins.items()) or \
+            "serialNumber" in document or "timestamp" in document["metadata"]:
+        raise RuntimeError(f"{what} SBOM is not CycloneDX 1.5 of the pinned sources without time or serial number")
     listed = {}
     for title, expr in re.findall(r"^-{78}\n(.+)\nLicense: (.+)$", notices, re.M):
         if group := re.match(r"(?:SolidCraft|solidcore, vendored in SolidCraft) v[\d.]+ \(crates: (.+)\)$", title):
@@ -256,7 +284,7 @@ def check_cad_worker_sbom(data, notices):
         elif std := re.match(r"(\S+) \(Rust standard library\)$", title):
             listed[f"rust-std:{std.group(1)}"] = expr
         else:
-            raise RuntimeError(f"the CAD worker notices have a component the SBOM check does not know: {title!r}")
+            raise RuntimeError(f"{what} notices have a component the SBOM check does not know: {title!r}")
     found = {}
     for component in document["components"]:
         ref, expr = component["bom-ref"], component["licenses"][0]["expression"]
@@ -267,17 +295,17 @@ def check_cad_worker_sbom(data, notices):
             key = ref
             if component.get("group") is None and not any(h.get("alg") == "SHA-256" and re.fullmatch(
                     r"[0-9a-f]{64}", h.get("content", "")) for h in component.get("hashes", [])):
-                raise RuntimeError(f"the CAD worker SBOM gives {ref} no SHA-256")
+                raise RuntimeError(f"{what} SBOM gives {ref} no SHA-256")
         if key in found:
-            raise RuntimeError(f"the CAD worker SBOM lists {key} twice")
+            raise RuntimeError(f"{what} SBOM lists {key} twice")
         found[key] = expr
     if set(found) != set(listed):
-        raise RuntimeError(f"the CAD worker SBOM and notices differ: {sorted(set(found) ^ set(listed))}")
+        raise RuntimeError(f"{what} SBOM and notices differ: {sorted(set(found) ^ set(listed))}")
     wrong = [k for k, expr in listed.items() if expr is not None and found[k] != expr]
     if wrong:
-        raise RuntimeError(f"the CAD worker SBOM gives other licenses than the notices for {wrong}")
+        raise RuntimeError(f"{what} SBOM gives other licenses than the notices for {wrong}")
     if not {"rust-std:core", "rust-std:alloc", "rust-std:std"} <= set(found):
-        raise RuntimeError("the CAD worker SBOM lacks the Rust standard library")
+        raise RuntimeError(f"{what} SBOM lacks the Rust standard library")
 
 
 def check_cad_worker_wheel(wheel, version=None, platforms=RELEASE_PLATFORMS):

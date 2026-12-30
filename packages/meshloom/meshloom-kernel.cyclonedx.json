@@ -1,0 +1,765 @@
+{
+ "bomFormat": "CycloneDX",
+ "specVersion": "1.5",
+ "version": 1,
+ "metadata": {
+  "tools": {
+   "components": [
+    {
+     "type": "application",
+     "name": "tools/build_meshloom_notices.py"
+    }
+   ]
+  },
+  "component": {
+   "type": "application",
+   "bom-ref": "meshloom-kernel",
+   "name": "meshloom-kernel",
+   "licenses": [
+    {
+     "expression": "Apache-2.0"
+    }
+   ]
+  },
+  "properties": [
+   {
+    "name": "openphysics:cargo-lock-blob",
+    "value": "c47916accf73382e06ab000525ee1c53badfe968"
+   },
+   {
+    "name": "openphysics:rust:toolchain",
+    "value": "rustc 1.97.0 (2d8144b78 2026-07-07)"
+   },
+   {
+    "name": "openphysics:targets",
+    "value": "x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu x86_64-apple-darwin aarch64-apple-darwin x86_64-pc-windows-msvc"
+   }
+  ]
+ },
+ "components": [
+  {
+   "type": "library",
+   "bom-ref": "crate:crossbeam-deque@0.8.8",
+   "name": "crossbeam-deque",
+   "version": "0.8.8",
+   "scope": "required",
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "622f3fc73690be383c7214310406f28a90e6edeadc3cea882f9d71e495b9711a"
+    }
+   ],
+   "purl": "pkg:cargo/crossbeam-deque@0.8.8"
+  },
+  {
+   "type": "library",
+   "bom-ref": "crate:crossbeam-epoch@0.9.21",
+   "name": "crossbeam-epoch",
+   "version": "0.9.21",
+   "scope": "required",
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "dc74980687109a3b14c72fd458107bf0baa1da1a1a805e178d15501ba9b86d9d"
+    }
+   ],
+   "purl": "pkg:cargo/crossbeam-epoch@0.9.21"
+  },
+  {
+   "type": "library",
+   "bom-ref": "crate:crossbeam-utils@0.8.23",
+   "name": "crossbeam-utils",
+   "version": "0.8.23",
+   "scope": "required",
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "a31eee39dddec8330830986fcd7625edb5a24ec90ea038215273bbc3adb08ac6"
+    }
+   ],
+   "purl": "pkg:cargo/crossbeam-utils@0.8.23"
+  },
+  {
+   "type": "library",
+   "bom-ref": "crate:either@1.19.0",
+   "name": "either",
+   "version": "1.19.0",
+   "scope": "required",
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "0e9c71c2167ca323c882b99918929403426e2373ea17242ff5653e0d5e1058be"
+    }
+   ],
+   "purl": "pkg:cargo/either@1.19.0"
+  },
+  {
+   "type": "library",
+   "bom-ref": "crate:libc@0.2.191",
+   "name": "libc",
+   "version": "0.2.191",
+   "scope": "required",
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a"
+    }
+   ],
+   "purl": "pkg:cargo/libc@0.2.191"
+  },
+  {
+   "type": "library",
+   "bom-ref": "crate:once_cell@1.21.4",
+   "name": "once_cell",
+   "version": "1.21.4",
+   "scope": "required",
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
+    }
+   ],
+   "purl": "pkg:cargo/once_cell@1.21.4"
+  },
+  {
+   "type": "library",
+   "bom-ref": "crate:pyo3-ffi@0.30.1",
+   "name": "pyo3-ffi",
+   "version": "0.30.1",
+   "scope": "required",
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "5e7ff73c555c286d212d4ce7e5fbda845a973c4f61bd5f160f5f2c3c2a04d1c4"
+    }
+   ],
+   "purl": "pkg:cargo/pyo3-ffi@0.30.1"
+  },
+  {
+   "type": "library",
+   "bom-ref": "crate:pyo3@0.30.1",
+   "name": "pyo3",
+   "version": "0.30.1",
+   "scope": "required",
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "229ca13b8a15bb0d1487b81ab975bfcd97513416499a8312011b6036e42e0de4"
+    }
+   ],
+   "purl": "pkg:cargo/pyo3@0.30.1"
+  },
+  {
+   "type": "library",
+   "bom-ref": "crate:rayon-core@1.13.0",
+   "name": "rayon-core",
+   "version": "1.13.0",
+   "scope": "required",
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "22e18b0f0062d30d4230b2e85ff77fdfe4326feb054b9783a3460d8435c8ab91"
+    }
+   ],
+   "purl": "pkg:cargo/rayon-core@1.13.0"
+  },
+  {
+   "type": "library",
+   "bom-ref": "crate:rayon@1.12.0",
+   "name": "rayon",
+   "version": "1.12.0",
+   "scope": "required",
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "fb39b166781f92d482534ef4b4b1b2568f42613b53e5b6c160e24cfbfa30926d"
+    }
+   ],
+   "purl": "pkg:cargo/rayon@1.12.0"
+  },
+  {
+   "type": "library",
+   "bom-ref": "rust-std:addr2line@0.25.1",
+   "group": "rust-std",
+   "name": "addr2line",
+   "version": "0.25.1",
+   "scope": "required",
+   "licenses": [
+    {
+     "expression": "Apache-2.0 OR MIT"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/rust-lang/rust",
+     "comment": "standard library of Rust 1.97.0"
+    }
+   ],
+   "purl": "pkg:cargo/addr2line@0.25.1"
+  },
+  {
+   "type": "library",
+   "bom-ref": "rust-std:adler2@2.0.1",
+   "group": "rust-std",
+   "name": "adler2",
+   "version": "2.0.1",
+   "scope": "required",
+   "licenses": [
+    {
+     "expression": "0BSD OR MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/rust-lang/rust",
+     "comment": "standard library of Rust 1.97.0"
+    }
+   ],
+   "purl": "pkg:cargo/adler2@2.0.1"
+  },
+  {
+   "type": "library",
+   "bom-ref": "rust-std:alloc@1.97.0",
+   "group": "rust-std",
+   "name": "alloc",
+   "version": "1.97.0",
+   "scope": "required",
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/rust-lang/rust",
+     "comment": "standard library of Rust 1.97.0"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "rust-std:cfg-if@1.0.4",
+   "group": "rust-std",
+   "name": "cfg-if",
+   "version": "1.0.4",
+   "scope": "required",
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/rust-lang/rust",
+     "comment": "standard library of Rust 1.97.0"
+    }
+   ],
+   "purl": "pkg:cargo/cfg-if@1.0.4"
+  },
+  {
+   "type": "library",
+   "bom-ref": "rust-std:compiler_builtins@1.97.0",
+   "group": "rust-std",
+   "name": "compiler_builtins",
+   "version": "1.97.0",
+   "scope": "required",
+   "licenses": [
+    {
+     "expression": "MIT AND Apache-2.0 WITH LLVM-exception AND (MIT OR Apache-2.0)"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/rust-lang/rust",
+     "comment": "standard library of Rust 1.97.0"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "rust-std:core@1.97.0",
+   "group": "rust-std",
+   "name": "core",
+   "version": "1.97.0",
+   "scope": "required",
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/rust-lang/rust",
+     "comment": "standard library of Rust 1.97.0"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "rust-std:foldhash@0.2.0",
+   "group": "rust-std",
+   "name": "foldhash",
+   "version": "0.2.0",
+   "scope": "required",
+   "licenses": [
+    {
+     "expression": "Zlib"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/rust-lang/rust",
+     "comment": "standard library of Rust 1.97.0"
+    }
+   ],
+   "purl": "pkg:cargo/foldhash@0.2.0"
+  },
+  {
+   "type": "library",
+   "bom-ref": "rust-std:gimli@0.32.3",
+   "group": "rust-std",
+   "name": "gimli",
+   "version": "0.32.3",
+   "scope": "required",
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/rust-lang/rust",
+     "comment": "standard library of Rust 1.97.0"
+    }
+   ],
+   "purl": "pkg:cargo/gimli@0.32.3"
+  },
+  {
+   "type": "library",
+   "bom-ref": "rust-std:hashbrown@0.17.1",
+   "group": "rust-std",
+   "name": "hashbrown",
+   "version": "0.17.1",
+   "scope": "required",
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/rust-lang/rust",
+     "comment": "standard library of Rust 1.97.0"
+    }
+   ],
+   "purl": "pkg:cargo/hashbrown@0.17.1"
+  },
+  {
+   "type": "library",
+   "bom-ref": "rust-std:libc@0.2.185",
+   "group": "rust-std",
+   "name": "libc",
+   "version": "0.2.185",
+   "scope": "required",
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/rust-lang/rust",
+     "comment": "standard library of Rust 1.97.0"
+    }
+   ],
+   "purl": "pkg:cargo/libc@0.2.185"
+  },
+  {
+   "type": "library",
+   "bom-ref": "rust-std:memchr@2.7.6",
+   "group": "rust-std",
+   "name": "memchr",
+   "version": "2.7.6",
+   "scope": "required",
+   "licenses": [
+    {
+     "expression": "Unlicense OR MIT"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/rust-lang/rust",
+     "comment": "standard library of Rust 1.97.0"
+    }
+   ],
+   "purl": "pkg:cargo/memchr@2.7.6"
+  },
+  {
+   "type": "library",
+   "bom-ref": "rust-std:miniz_oxide@0.8.9",
+   "group": "rust-std",
+   "name": "miniz_oxide",
+   "version": "0.8.9",
+   "scope": "required",
+   "licenses": [
+    {
+     "expression": "MIT OR Zlib OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/rust-lang/rust",
+     "comment": "standard library of Rust 1.97.0"
+    }
+   ],
+   "purl": "pkg:cargo/miniz_oxide@0.8.9"
+  },
+  {
+   "type": "library",
+   "bom-ref": "rust-std:object@0.37.3",
+   "group": "rust-std",
+   "name": "object",
+   "version": "0.37.3",
+   "scope": "required",
+   "licenses": [
+    {
+     "expression": "Apache-2.0 OR MIT"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/rust-lang/rust",
+     "comment": "standard library of Rust 1.97.0"
+    }
+   ],
+   "purl": "pkg:cargo/object@0.37.3"
+  },
+  {
+   "type": "library",
+   "bom-ref": "rust-std:panic_abort@1.97.0",
+   "group": "rust-std",
+   "name": "panic_abort",
+   "version": "1.97.0",
+   "scope": "required",
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/rust-lang/rust",
+     "comment": "standard library of Rust 1.97.0"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "rust-std:panic_unwind@1.97.0",
+   "group": "rust-std",
+   "name": "panic_unwind",
+   "version": "1.97.0",
+   "scope": "required",
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/rust-lang/rust",
+     "comment": "standard library of Rust 1.97.0"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "rust-std:rustc-demangle@0.1.27",
+   "group": "rust-std",
+   "name": "rustc-demangle",
+   "version": "0.1.27",
+   "scope": "required",
+   "licenses": [
+    {
+     "expression": "MIT/Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/rust-lang/rust",
+     "comment": "standard library of Rust 1.97.0"
+    }
+   ],
+   "purl": "pkg:cargo/rustc-demangle@0.1.27"
+  },
+  {
+   "type": "library",
+   "bom-ref": "rust-std:rustc-std-workspace-alloc@1.97.0",
+   "group": "rust-std",
+   "name": "rustc-std-workspace-alloc",
+   "version": "1.97.0",
+   "scope": "required",
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/rust-lang/rust",
+     "comment": "standard library of Rust 1.97.0"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "rust-std:rustc-std-workspace-core@1.97.0",
+   "group": "rust-std",
+   "name": "rustc-std-workspace-core",
+   "version": "1.97.0",
+   "scope": "required",
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/rust-lang/rust",
+     "comment": "standard library of Rust 1.97.0"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "rust-std:std@1.97.0",
+   "group": "rust-std",
+   "name": "std",
+   "version": "1.97.0",
+   "scope": "required",
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/rust-lang/rust",
+     "comment": "standard library of Rust 1.97.0"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "rust-std:std_detect@1.97.0",
+   "group": "rust-std",
+   "name": "std_detect",
+   "version": "1.97.0",
+   "scope": "required",
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/rust-lang/rust",
+     "comment": "standard library of Rust 1.97.0"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "rust-std:unwind@1.97.0",
+   "group": "rust-std",
+   "name": "unwind",
+   "version": "1.97.0",
+   "scope": "required",
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/rust-lang/rust",
+     "comment": "standard library of Rust 1.97.0"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "rust-std:wasip2@1.0.3+wasi-0.2.9",
+   "group": "rust-std",
+   "name": "wasip2",
+   "version": "1.0.3+wasi-0.2.9",
+   "scope": "required",
+   "licenses": [
+    {
+     "expression": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/rust-lang/rust",
+     "comment": "standard library of Rust 1.97.0"
+    }
+   ],
+   "purl": "pkg:cargo/wasip2@1.0.3+wasi-0.2.9"
+  },
+  {
+   "type": "library",
+   "bom-ref": "rust-std:wasip3@0.6.0+wasi-0.3.0-rc-2026-03-15",
+   "group": "rust-std",
+   "name": "wasip3",
+   "version": "0.6.0+wasi-0.3.0-rc-2026-03-15",
+   "scope": "required",
+   "licenses": [
+    {
+     "expression": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/rust-lang/rust",
+     "comment": "standard library of Rust 1.97.0"
+    }
+   ],
+   "purl": "pkg:cargo/wasip3@0.6.0+wasi-0.3.0-rc-2026-03-15"
+  },
+  {
+   "type": "library",
+   "bom-ref": "rust-std:windows-link@1.97.0",
+   "group": "rust-std",
+   "name": "windows-link",
+   "version": "1.97.0",
+   "scope": "required",
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/rust-lang/rust",
+     "comment": "standard library of Rust 1.97.0"
+    }
+   ]
+  }
+ ],
+ "dependencies": [
+  {
+   "ref": "meshloom-kernel",
+   "dependsOn": [
+    "crate:crossbeam-deque@0.8.8",
+    "crate:crossbeam-epoch@0.9.21",
+    "crate:crossbeam-utils@0.8.23",
+    "crate:either@1.19.0",
+    "crate:libc@0.2.191",
+    "crate:once_cell@1.21.4",
+    "crate:pyo3-ffi@0.30.1",
+    "crate:pyo3@0.30.1",
+    "crate:rayon-core@1.13.0",
+    "crate:rayon@1.12.0",
+    "rust-std:addr2line@0.25.1",
+    "rust-std:adler2@2.0.1",
+    "rust-std:alloc@1.97.0",
+    "rust-std:cfg-if@1.0.4",
+    "rust-std:compiler_builtins@1.97.0",
+    "rust-std:core@1.97.0",
+    "rust-std:foldhash@0.2.0",
+    "rust-std:gimli@0.32.3",
+    "rust-std:hashbrown@0.17.1",
+    "rust-std:libc@0.2.185",
+    "rust-std:memchr@2.7.6",
+    "rust-std:miniz_oxide@0.8.9",
+    "rust-std:object@0.37.3",
+    "rust-std:panic_abort@1.97.0",
+    "rust-std:panic_unwind@1.97.0",
+    "rust-std:rustc-demangle@0.1.27",
+    "rust-std:rustc-std-workspace-alloc@1.97.0",
+    "rust-std:rustc-std-workspace-core@1.97.0",
+    "rust-std:std@1.97.0",
+    "rust-std:std_detect@1.97.0",
+    "rust-std:unwind@1.97.0",
+    "rust-std:wasip2@1.0.3+wasi-0.2.9",
+    "rust-std:wasip3@0.6.0+wasi-0.3.0-rc-2026-03-15",
+    "rust-std:windows-link@1.97.0"
+   ]
+  }
+ ]
+}
