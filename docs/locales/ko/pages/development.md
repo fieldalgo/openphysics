@@ -236,7 +236,7 @@ requirements 파일 이름은 예전 이름이며 Windows 전용이라는 뜻이
 | `linux-py312` | Ubuntu 24.04, job 세 개: `checks`, `distributions`, `studio` | 라이선스·release 버전·변경 기록 조각·meshloom 커널·Markdown 링크 검사; 빠른 사전 검사 묶음; 배포물 아홉 개; Studio Node 검사; 정상·과도·영역 Studio 자원 관측 각 1회 |
 | `linux-py312-tests` | Ubuntu 24.04, job 서른여섯 개, pull request에서는 서른 개 | 고정 RII 데이터베이스로 소스 시험을, CAD 작업기를 돌리는 시험 파일만 빼고, 시간이 고르게 나뉜 그 수만큼의 부분으로 동시에 실행. main push와 수동 실행에서는 모든 시험, pull request에서는 30초 이상 걸리는 시험을 뺀 빠른 시험(아래) |
 | `linux-py312-cad-tests` | Ubuntu 24.04, job 네 개, pull request에서는 여섯 개 | 소스 시험의 나머지, 곧 CAD 작업기를 돌리는 시험 파일을 같은 방식으로 실행. 이 job들은 `cad-worker`를 기다림 |
-| `installed-tests` | Ubuntu 24.04, job 열여섯 개; main push와 수동 실행에서만 | sdist에서 빌드한 wheel 아홉 개를 모든 extra와 함께 checkout 밖에 설치하고 `tests/`의 Python 시험을 느린 시험(`tools/shards/slow_tests.json`)만 빼고 시간이 고르게 나뉜 열여섯 부분으로 동시에 실행 |
+| `installed-tests` | Ubuntu 24.04, job 열여섯 개; main push와 수동 실행에서만 | sdist에서 빌드한 wheel 아홉 개를 모든 extra(CAD 작업기가 필요한 `openphysics[cad]`는 뺌)와 함께 checkout 밖에 설치하고 `tests/`의 Python 시험을 느린 시험(`tools/shards/slow_tests.json`)만 빼고 시간이 고르게 나뉜 열여섯 부분으로 동시에 실행 |
 | `blas-kernels` | Ubuntu 24.04, job 두 개 | 수치에 민감한 추적·고유공간·재료 공진기(복소 조밀·희소 고유값 풀이)·음향 독립 조립·광섬유 기준·길이 단위 독립성·반도체 drift-diffusion 시험을 OpenBLAS 커널 두 개로 강제해 실행. pull request에서는 Haswell job이 바뀐 곳에 가장 가까운 빠른 시험도 실행 |
 | `installed-platforms` | Ubuntu 24.04, macOS 15, Windows 2022, 각 작업 세 개; main push와 수동 실행에서만 | 패키지 여덟 개를 sdist에서 wheel로 빌드해 checkout 밖 새 환경에서 시험. OS마다 작업 공간 세션, 독립된 광학 브라우저 시나리오, 나머지 소비자 검사를 병렬 실행. Windows와 macOS 소비자 작업은 이어서 고정된 `gmsh` 휠을 설치하고(`--gmsh`, 검사 `installed-gmsh`) 라이선스를 다시 감사한 뒤, 휠이 PATH에 없고 임시 폴더(`%TEMP%`, `TMPDIR`)가 ASCII가 아닌 폴더 이름 아래에 있는 상태에서 gmshio의 Gmsh 사례를 실제 Gmsh로 실행. skip이 하나라도 있으면 실패 |
 | `pyodide-smoke` | Ubuntu 24.04; `tests`가 요구하지 않음 | 작은 meshine·galerkin 사례 하나를 Node의 Pyodide(wasm32용 CPython, NumPy 색인 형식이 32비트)에서 돌리고, 같은 사례를 job의 Python으로 돌린 결과와 비교(아래 브라우저 런타임 스모크 검사) |
@@ -635,7 +635,9 @@ Studio 브라우저 검사는 Chrome에서 작은 실제 모델을 돌립니다.
 
 **설치 시험** (`tools/run_installed_tests.py`). 모든 패키지를 빌드하고(각 wheel은 자기
 sdist에서), 압축본을 배포 검사와 같은 규칙으로 확인합니다. wheel 아홉 개를 각 metadata가
-선언한 모든 extra와 함께 checkout 밖 임시 디렉터리의 새 환경에 설치하고, 시험에만 필요해 어느
+선언한 모든 extra와 함께 checkout 밖 임시 디렉터리의 새 환경에 설치하고(이 실행이 빌드하지 않는 우리 배포판을 요구하는
+extra는 뺍니다. CAD 작업기를 요구하는 `openphysics[cad]` 하나뿐이며, 그 설치는 릴리스의 전체 설치가 확인합니다. 로그에 이름이
+남고, 다른 extra가 빠지면 도구 시험이 실패합니다), 시험에만 필요해 어느
 패키지도 선언하지 않은 배포판(스크립트의 `TEST_ONLY`)도 고정 버전으로 함께 설치합니다. 그 옆에는
 `tests/`, `examples/`, `docs/` 아래의 추적 파일, 단위 배치의 고정 문서(`tools/units_batch/fixtures/`,
 시험이 읽는 JSON 데이터)와 루트 `pyproject.toml`만 복사하고 `packages/` 아래와 `tools/`의 다른

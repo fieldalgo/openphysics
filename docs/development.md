@@ -266,7 +266,7 @@ not run it. Its jobs run in parallel:
 | `linux-py312` | Ubuntu 24.04, three jobs: `checks`, `distributions`, `studio` | License, release-version, changelog fragment, meshloom kernel and Markdown link checks; fast preflight groups; all nine distributions; Studio Node checks; one steady, transient and region Studio resource observation each |
 | `linux-py312-tests` | Ubuntu 24.04, thirty-six jobs, thirty on pull requests | The source suite with the pinned RII database, but for the test files that run the CAD worker, in as many time-balanced parts run at the same time: every test on main pushes and manual dispatch; on pull requests without the tests that take 30 s or longer (the fast tier, below) |
 | `linux-py312-cad-tests` | Ubuntu 24.04, four jobs, six on pull requests | The other test files of the source suite, those that run the CAD worker, in the same way; these jobs wait for `cad-worker` |
-| `installed-tests` | Ubuntu 24.04, sixteen jobs; main pushes and manual dispatch only | The Python tests in `tests/`, without the slow ones (`tools/shards/slow_tests.json`), against all nine wheels, built from sdists and installed with all their extras outside the checkout, in sixteen time-balanced parts run at the same time |
+| `installed-tests` | Ubuntu 24.04, sixteen jobs; main pushes and manual dispatch only | The Python tests in `tests/`, without the slow ones (`tools/shards/slow_tests.json`), against all nine wheels, built from sdists and installed with all their extras (but `openphysics[cad]`, which needs the CAD worker) outside the checkout, in sixteen time-balanced parts run at the same time |
 | `blas-kernels` | Ubuntu 24.04, two jobs | Numerically sensitive tracking, eigenspace, material-cavity (complex dense and sparse eigensolves), acoustics independent-assembly, fiber-reference, length-unit independence and semiconductor drift-diffusion tests under two forced OpenBLAS kernels; on a pull request the Haswell job also runs the fast tests nearest to the change |
 | `installed-platforms` | Ubuntu 24.04, macOS 15, Windows 2022, three jobs each; main pushes and manual dispatch only | Eight packages built from sdists into wheels and tested in a fresh environment outside the checkout. Each OS runs the workspace session, the independent optical browser scenarios, and the other consumer checks in parallel. The Windows and macOS consumer jobs then install the pinned `gmsh` wheel (`--gmsh`, check `installed-gmsh`), audit the licenses again and run gmshio's Gmsh cases with real Gmsh, with the wheel not on PATH and the temporary folder (`%TEMP%`, `TMPDIR`) under a folder name that is not ASCII; each fails on any skip |
 | `pyodide-smoke` | Ubuntu 24.04; not needed by `tests` | One small meshine and galerkin case under Pyodide (CPython on wasm32, where NumPy's index type is 32-bit) in Node, compared with the same case under the job's Python (browser-runtime smoke check, below) |
@@ -752,7 +752,9 @@ checksums and their exact sdist and wheel contents.
 **Installed tests** (`tools/run_installed_tests.py`). Builds every package, each
 wheel from its sdist, and checks the archives with the same rules as the
 distribution check. All nine wheels are installed, each with every extra its
-metadata declares, into a fresh environment in a temporary directory outside the
+metadata declares but one that requires a distribution of ours the run does not build (only
+`openphysics[cad]`, for the CAD worker, whose install the release's full install checks; the log names
+it, and a tool test fails if another extra is left out), into a fresh environment in a temporary directory outside the
 checkout, together with the distributions that only tests need and no package
 declares (`TEST_ONLY` in the script, at their pins). Next to it, the script copies the tracked files under `tests/`,
 `examples/` and `docs/`, the units batch's fixture documents

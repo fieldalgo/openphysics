@@ -2,7 +2,8 @@
  "cad_worker_files": {
   "files_that_only_name_it": [
    "tools/tests/test_check_release_install.py",
-   "tools/tests/test_release_selection.py"
+   "tools/tests/test_release_selection.py",
+   "tools/tests/test_run_installed_tests.py"
   ]
  }
 }
