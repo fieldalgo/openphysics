@@ -189,10 +189,14 @@ in a document of its own; `electric_potential` and `current_density` are saved a
   stage; use run(document) for joule.steady3d`; `run(document)` is the call for this type too. And when the
   document has no `results` block, `summary.json` and `simcase explain` give the reason of the default as
   `structural default of Joule documents`.
-- `solve_joule3d` refuses a mesh of the other route. On the extrude route it does not compare the mesh with the
-  document, as for `joule.steady3d`: a mesh built for another document is solved as given (a bar twice as long
-  gives twice the resistance, under this document's name), or fails with a Python `KeyError` when its regions
-  have other names. Give it the mesh `build_joule3d_mesh` made for the document.
+- `solve_joule3d` refuses a mesh of the other route. On the extrude route it also compares the mesh with the
+  component's layers, as for `joule.steady3d` and the other 3D kinds: the box of the nodes, the region names, and
+  each region's height and volume ([what is compared](thermal_steady3d.md#what-is-compared-with-the-document)).
+  The mesh of a bar twice as long or of another length unit is refused with both values in SI, and one with
+  other region names by name (`E-CONTRACT`). A mesh of the same box and slabs is taken whatever its element size. On the meshloom
+  routes only the route and the component's name are compared, and on the builder route only the route: there a
+  mesh built for another document is solved as given. Give those the mesh `build_joule3d_mesh` made for the
+  document.
 - On the general curved route the observed order was below two on the sizes tried (Validation above).
 - The meshloom and builder routes are experimental, as for `thermal.steady3d`. Studio does not run
   the type, and `simcase.export` refuses the layout.

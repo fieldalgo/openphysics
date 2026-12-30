@@ -1040,7 +1040,9 @@ def solve_thermal3d(doc, mesh, verbose=True):
     """Solve a ``thermal.steady3d`` document on an existing mesh: ``build_thermal3d_mesh``'s result
     for the document (a ``Mesh3DResult``, or the ``galerkin.Mesh3D`` of the ``meshine.extrude``
     route), or that mesh read back by ``mesh3d_from_arrays``. The result is ``simcase.run``'s,
-    bit for bit, with no mesh time. A mesh of the other route, or of another component, is refused."""
+    bit for bit, with no mesh time. A mesh of the other route is refused, on the meshloom routes one of another
+    component too, and on the ``meshine.extrude`` route one that does not fit the component's layers
+    (``_accept``)."""
     doc.validate()
     if doc.sole_physics()[1].get("type") != PHYSICS:
         raise DocumentError(f"solve_thermal3d takes a {PHYSICS} document", path="physics", code="E-CONTRACT")
@@ -1050,10 +1052,144 @@ def solve_thermal3d(doc, mesh, verbose=True):
     return _solve(doc, mesh, route, built, 0.0, verbose)
 
 
+#: a mesh given to a solve on the ``meshine.extrude`` route fits the component within this: a coordinate within this
+#: fraction of the longest edge of the component's box, a region's volume within this fraction of its own. The
+#: document's own mesh is off by rounding alone (nothing in the box and at most 5e-15 of a volume on the meshes
+#: measured, thin layers far from the origin among them); a mesh of another body is off by much more.
+MESH_FIT = 1e-9
+_FIT_BLOCK = 16384     # tetrahedra per block of _fit_layers' pass: its arrays stay in the cache
+
+
+def _layer_slabs(doc):
+    """``((x0, x1), (y0, y1), {cell name: [(z0, z1), ...]})`` in metres, or None: the domain rectangle of a
+    component on the ``meshine.extrude`` route and the slabs each cell of its layers fills (``background`` where the
+    background fills height; a void layer fills none). Touching layers of one cell are one slab: nothing in the
+    body lies between them, so a mesh needs no level there. (A kind that reads the heights of one such layer, as
+    ``thermal.conjugate3d`` does for a boundary named by a layer's side, needs that level; it is not compared.)
+    The background is a cell of its own, also where it has the material of the layer beside it. None for layers
+    with a footprint, which this route does not mesh."""
+    from .geometry_document import layer_stack
+    comp = doc.component
+    stack = layer_stack(doc.geometry_model, comp.name)
+    if stack.footprint is not None:
+        return None
+    levels = [_metres(z) for z in stack.levels]
+    slabs = {}
+    for low, high, cell in zip(levels, levels[1:], stack.table_for(["plate"])["plate"]):
+        if cell is None:
+            continue
+        mine = slabs.setdefault(cell, [])
+        if mine and mine[-1][1] == low:
+            mine[-1] = (mine[-1][0], high)
+        else:
+            mine.append((low, high))
+    d = comp.domain
+    return (_metres(d["xmin"]), _metres(d["xmax"])), (_metres(d["ymin"]), _metres(d["ymax"])), slabs
+
+
+def _span(pairs) -> str:
+    return ", ".join(f"{axis} {low:.9g} to {high:.9g} m" for axis, (low, high) in zip("xyz", pairs))
+
+
+def _apart(value, limit) -> tuple:
+    """``value`` and ``limit`` as text, in as few digits as tell them apart: three, else six, nine or seventeen."""
+    for digits in (3, 6, 9, 17):
+        shown = f"{value:.{digits}g}", f"{limit:.{digits}g}"
+        if shown[0] != shown[1]:
+            break
+    return shown
+
+
+def _fit_layers(doc, mesh, where, builder) -> None:
+    """Refuse a ``galerkin.Mesh3D`` that does not fit the layers of the document's component (``E-CONTRACT`` at
+    ``where``). A component in which nothing fills height, and a mesh without tetrahedra in named regions, are
+    refused first. Then the box of the nodes against the component's (the domain rectangle over the height of
+    the layers with a material and of the background where it fills height), then a region the layers do not
+    make, then, region by region from the bottom, a region the mesh does not have, its tetrahedra outside its
+    layers' height and its volume. On this route every region is a slab over the whole rectangle, so the
+    document gives each volume exactly. Lengths within ``MESH_FIT`` of the longest edge and volumes within
+    ``MESH_FIT`` of their own count as equal; the refusals of the box, a height and a volume give both values, the
+    difference and the limit. Not compared: the element size, the nodes inside the box and the names of the
+    faces, so a mesh of the same box and slabs made otherwise is taken. A region's volume is the sum of its
+    tetrahedra's: tetrahedra that overlap or are listed twice are not noticed."""
+    shape = _layer_slabs(doc)
+    if shape is None:
+        return
+    (x0, x1), (y0, y1), slabs = shape
+    if not slabs:
+        _refuse(f"{where}: no layer of this component has a material and its background fills no height: it has "
+                f"no body to solve on a mesh", where)
+    z0, z1 = min(a for cell in slabs.values() for a, _b in cell), max(b for cell in slabs.values() for _a, b in cell)
+    want = ((x0, x1), (y0, y1), (z0, z1))
+    nodes, tets = np.asarray(mesh.nodes, dtype=float), np.asarray(mesh.tets)
+    instead = f"Solve on the mesh {builder} makes for this document, or on another mesh of this box and these regions"
+    names = list(mesh.region_names or [])
+    if nodes.ndim != 2 or nodes.shape[1] != 3 or not len(nodes) or not len(tets) or mesh.regions is None or not names:
+        _refuse(f"{where}: the mesh has no tetrahedra in named regions; the layers of this component make "
+                f"{', '.join(sorted(slabs))}. {instead}.", where)
+    xs, ys, zs = (np.ascontiguousarray(nodes[:, axis]) for axis in range(3))
+    have = tuple((float(q.min()), float(q.max())) for q in (xs, ys, zs))
+    slack = MESH_FIT * max(high - low for low, high in want)
+    off = [abs(a - b) for got, asked in zip(have, want) for a, b in zip(got, asked)]
+    if not all(d <= slack for d in off):                              # a node that is not a number is refused
+        differ, limit = _apart(float(np.max(off)), slack)
+        _refuse(f"{where}: the mesh does not fit this component: its nodes span {_span(have)}, and the component's "
+                f"layers span {_span(want)}; they differ by up to {differ} m, and the limit is {limit} m. "
+                f"{instead}.", where)
+    regions = np.asarray(mesh.regions)
+    for index, name in enumerate(names):
+        if name not in slabs:
+            _refuse(f"{where}: the mesh has {int((regions == index).sum())} tetrahedra in region {name!r}, which the "
+                    f"layers of this component do not make; they make {', '.join(sorted(slabs))}. {instead}.", where)
+    # one pass over the tetrahedra, in blocks that stay in the cache: the height each spans and its volume. The
+    # height is settled at once where every tetrahedron lies within the first slab of its region.
+    low, high, filled, settled = np.empty(len(tets)), np.empty(len(tets)), np.zeros(len(names)), True
+    floor, ceiling = (np.array([slabs[name][0][end] for name in names]) + sign * slack for end, sign in ((0, -1), (1, 1)))
+    for start in range(0, len(tets), _FIT_BLOCK):
+        part = slice(start, start + _FIT_BLOCK)
+        x, y, z = ([q[tets[part, k]] for k in range(4)] for q in (xs, ys, zs))
+        bottom = np.minimum(np.minimum(z[0], z[1]), np.minimum(z[2], z[3]), out=low[part])
+        top = np.maximum(np.maximum(z[0], z[1]), np.maximum(z[2], z[3]), out=high[part])
+        (ax, bx, cx), (ay, by, cy), (az, bz, cz) = ([q[k] - q[0] for k in (1, 2, 3)] for q in (x, y, z))
+        six = np.abs(ax * (by * cz - bz * cy) - ay * (bx * cz - bz * cx) + az * (bx * cy - by * cx))
+        mine = regions[part]
+        filled += np.bincount(mine, weights=six, minlength=len(names))
+        settled = settled and bool(np.all((bottom >= floor[mine]) & (top <= ceiling[mine])))
+    filled /= 6.0
+    area = (x1 - x0) * (y1 - y0)
+    for name, cell in slabs.items():
+        if not settled and name in names:
+            mine = regions == names.index(name)
+            inside = np.zeros(int(mine.sum()), dtype=bool)
+            for a, b in cell:
+                inside |= (low[mine] >= a - slack) & (high[mine] <= b + slack)
+            if not inside.all():
+                put = " and ".join(f"z {a:.9g} to {b:.9g} m" for a, b in cell)
+                out = float(np.min([np.maximum(a - low[mine], high[mine] - b) for a, b in cell], axis=0).max())
+                differ, limit = _apart(out, slack)
+                _refuse(f"{where}: region {name!r} of the mesh spans z {float(low[mine].min()):.9g} to "
+                        f"{float(high[mine].max()):.9g} m, and the layers of this component put it at {put}; it is "
+                        f"outside by up to {differ} m, and the limit is {limit} m. {instead}.", where)
+        thickness = sum(b - a for a, b in cell)
+        asked = area * thickness
+        body = f"{asked:.9g} m^3 ({area:.9g} m^2 of the domain times {thickness:.6g} m of layers)"
+        if name not in names:
+            _refuse(f"{where}: the mesh has no region {name!r}, which in this component has {body}. {instead}.", where)
+        got = float(filled[names.index(name)])
+        if not abs(got - asked) <= MESH_FIT * asked:
+            differ, limit = _apart(abs(got - asked) / asked, MESH_FIT)
+            _refuse(f"{where}: region {name!r} of the mesh has a volume of {got:.9g} m^3, and in this component it has "
+                    f"{body}; they differ by {differ} of it, and the limit is {limit}. {instead}.", where)
+
+
 def _accept(doc, mesh, builder="build_thermal3d_mesh"):
     """``(galerkin mesh, route, Mesh3DResult or None)`` of a given mesh, checked against the route
     ``build`` would take for the document. ``builder`` is the mesh function the calling kind exports,
-    named in the refusals."""
+    named in the refusals. On the ``meshine.extrude`` route the mesh is also compared with the component's
+    layers (``_fit_layers``): its box, its region names, and the height and volume of each region. That is not
+    a test that the mesh is the document's own: a mesh of the same box and slabs is taken whatever its element
+    size, as a hand-made one is. On the meshloom routes (general curved shapes among them) the route and the
+    component's name are compared, on the builder route the route alone."""
     from galerkin.mesh3d import Mesh3D
     from . import geometry_builders3d as builders
     from .geometry_engine3d import Mesh3DResult
@@ -1067,6 +1203,7 @@ def _accept(doc, mesh, builder="build_thermal3d_mesh"):
         if not isinstance(mesh, Mesh3D):
             _refuse(f"{where}: a component holding only one layers feature is solved on its meshine.extrude mesh "
                     f"({builder}), not on a build_mesh3d result", where)
+        _fit_layers(doc, mesh, where, builder)
         return mesh, "extrude", None
     curved = _builder_route(comp)
     route = "builder" if curved else "meshloom"
