@@ -319,8 +319,9 @@ def run_transient3d(doc, verbose=True):
 def solve_transient_thermal3d(doc, mesh, verbose=True):
     """Solve a ``thermal.transient3d`` document on an existing mesh: ``build_thermal3d_mesh``'s result
     for the document, or that mesh read back by ``mesh3d_from_arrays``. The result is
-    ``simcase.run``'s, bit for bit, with no mesh time. A mesh of the other route, or of another
-    component, is refused."""
+    ``simcase.run``'s, bit for bit, with no mesh time. A mesh of the other route is refused, on the meshloom
+    routes one of another component too, and on the extrude route one that does not fit the component's layers
+    (``thermal3d._accept``)."""
     doc.validate()
     if doc.sole_physics()[1].get("type") != PHYSICS:
         raise DocumentError(f"solve_transient_thermal3d takes a {PHYSICS} document", path="physics",
