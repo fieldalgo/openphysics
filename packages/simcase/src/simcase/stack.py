@@ -52,12 +52,15 @@ _PM_PER_M = 10 ** 12
 
 class _LocalTable:
     """A local ``temperature_table`` as read into SI: linear between its points, refused outside them (the rule of
-    physmat's tables and of the heat engine's k(T) model)."""
+    physmat's tables and of the heat engine's k(T) model). The table of a ``"physmat:<record>"`` property whose
+    record is ``reciprocal_of_linear`` (sigma(T)) is linear in 1/value between its points, as physmat evaluates
+    the record."""
 
-    def __init__(self, name: str, key: str, temperature, values):
+    def __init__(self, name: str, key: str, temperature, values, interpolation: str = "linear"):
         self.name, self.key = name, key
         self.temperature = np.asarray(temperature, dtype=float)
         self.values = np.asarray(values, dtype=float)
+        self.interpolation = interpolation
         self.range_k = (float(self.temperature[0]), float(self.temperature[-1]))
 
     def __call__(self, t: float) -> float:
@@ -66,6 +69,8 @@ class _LocalTable:
             told = told_apart(t, lo, hi)
             raise OutOfRange(f"{self.name}.{self.key}: temperature {told[0]} K outside the table [{told[1]}, {told[2]}] K; "
                              "a temperature table is not extrapolated")
+        if self.interpolation == "reciprocal_of_linear":
+            return float(1.0 / np.interp(t, self.temperature, 1.0 / self.values))
         return float(np.interp(t, self.temperature, self.values))
 
 
@@ -193,7 +198,11 @@ class Stack:
                              path=path, code="E-PROPERTY-MISSING")
         value = record[key]
         if isinstance(value, dict) and value.get("model") == "temperature_table":
-            table = _LocalTable(material, key, value["temperature"], value["values"])
+            how = value.get("interpolation", "linear")
+            if how not in ("linear", "reciprocal_of_linear"):
+                raise StackError(f"material {material!r}: {key} is a table read {how!r}, which the stack does not "
+                                 "evaluate", path=path, code="E-CONTRACT")
+            table = _LocalTable(material, key, value["temperature"], value["values"], how)
             return _table_value(material, key, temperature, path, table)
         if isinstance(value, dict):
             raise StackError(f"material {material!r}: {key} is a model the stack does not evaluate",

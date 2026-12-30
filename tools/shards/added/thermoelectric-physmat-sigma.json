@@ -1,7 +1,8 @@
 {
  "durations": {
   "seconds": {
-   "tests/simcase/test_thermoelectric_physmat_sigma.py": 9.0
+   "tests/simcase/test_thermoelectric_physmat_sigma.py": 9.0,
+   "tests/simcase/test_stack_physmat_sigma.py": 2.0
   }
  }
 }
