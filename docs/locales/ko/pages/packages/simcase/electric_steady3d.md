@@ -1,0 +1,178 @@
+# 3D 구성 요소의 정상 전기 전도(`electric.steady3d`)
+
+[English](../../../../../packages/simcase/electric_steady3d.md) | **한국어**
+
+[문서 홈](../../index.md)
+
+`electric.steady3d`는 형식 0.3 문서에서 버전 1 형상 블록의 `3d` 구성 요소 하나에 대해 정상 직류 전도
+−∇·(σ∇V) = 0을 풉니다. 전도만 풉니다. [`joule.steady3d`](joule_steady3d.md)의 전기 풀이에서 열 풀이를 뺀
+것입니다. 형상, 메시 경로와 경계 이름은 [`thermal.steady3d`](thermal_steady3d.md)의 것이고, 메시는
+`joule.steady3d`가 만드는 메시이며, 풀이는 같은 인자로 부르는
+[`galerkin.solve_steady_electric_3d`](../galerkin/electric_steady3d.md)입니다. 형상, 재료, 전위, 메시 블록이
+같으면 저장하는 배열이 `joule.steady3d` 문서의 전기 배열과 비트 단위로 같습니다([ES1](#검증)). 명령줄과
+Python에서 실행하며, Studio는 실행하지 않습니다.
+
+면 이름: `layers` 물체에서 `left`와 `right`는 x 최소와 최대의 옆면, `bottom`과 `top`은 y 최소와 최대의 옆면, `z0`와 `z1`은 z 최소와 최대의 끝면입니다([3D에서 layers 물체의 면 이름](geometry_document.md#3d에서-layers-물체의-면-이름)).
+
+함께 오는 예제 `electric_strip3d`는 길이 100 mm, 폭 10 mm, 두께 1 mm인 구리 띠의 양끝에 40 mV를 건
+것입니다. 전류는 σ A ΔV / L = 232 A, 저항은 0.04 V / 232 A = 0.1724 mΩ, Joule 전력은 9.28 W입니다.
+
+```json
+{
+  "openphysics": "0.3",
+  "name": "A copper strip carries 232 A between two terminals 40 mV apart",
+  "geometry": {"version": 1, "components": {"strip": {
+    "dimension": "3d", "length_unit": "mm",
+    "domain": {"xmin": 0, "xmax": 100, "ymin": 0, "ymax": 10, "zmin": 0, "zmax": 1},
+    "background": {"material": null},
+    "features": [{"name": "stack", "type": "layers", "z0": 0,
+                  "layers": [{"name": "strip", "thickness": 1, "material": "copper"}]}]}}},
+  "materials": {"copper": {"electrical_conductivity": "5.8e7 S/m"}},
+  "physics": {"dc": {
+    "type": "electric.steady3d",
+    "prescribed_electric_potential": {"left": "40 mV", "right": "0 V"}}},
+  "mesh": {"element_size": "2 mm"},
+  "study": {"type": "single"},
+  "results": {"save_fields": true, "plots": false}
+}
+```
+
+```python
+from simcase import Document, run
+result = run(Document.load("strip.json"))
+result.electric_potential                             # 노드마다, V
+result.current_density, result.joule_power_density    # 사면체마다, A/m^2와 W/m^3
+result.inward_current                                 # {"left": A, "right": A}, 모델 안쪽이 양
+result.balance()["resistance"]                        # 고정 전위 이름이 둘일 때, ohm
+result.save("out/")                                   # summary.json, fields.npz, model.json, log.txt
+```
+
+`simcase.build_joule3d_mesh(document)`는 이 유형이 푸는 메시를 만들고, `simcase.solve_joule3d(doc, mesh)`는
+이 유형의 문서를 그 메시나 그 메시를 `mesh3d_from_arrays`로 다시 읽은 것에서 풀어 `simcase.run`이 돌려주는
+결과를 비트 단위로 같게 돌려줍니다([이미 있는 메시에서](thermal_steady3d.md#이미-있는-메시에서), [ES2](#검증)).
+
+## 키
+
+| 키 | 뜻 |
+|---|---|
+| `physics.<name>.prescribed_electric_potential` | `{경계 이름: 전위}`, V. 필수: 하나 이상. |
+| `physics.<name>.preconditioner` | `"diagonal"` 또는 `"amg"`: 큰 모델을 반복으로 풉니다. [`joule.steady3d`](joule_steady3d.md#큰-모델을-반복으로-풀기)가 전기 풀이에 하는 것과 같습니다 |
+| `materials.<m>.electrical_conductivity` | 재료가 `m`인 모든 영역의 상수 값 하나, S/m, 0보다 큼 |
+| `physics.<name>.accept` | `{코드: 까닭}`: 실행의 경고를 확인한 것으로 보아 `run --strict`가 통과합니다. 이 유형의 풀이 자체는 경고를 내지 않고, 굽은 형상의 메시가 `W-CURVED-VOLUME`을 낼 수 있습니다 |
+| `mesh.element_size` | 필수, `thermal.steady3d`와 같음 |
+
+경계 이름은 그 경로에서 `joule.steady3d`가 받는 것입니다. extrude 경로에서는 태그, meshloom 경로에서는 태그,
+이름 붙은 경계 선택, provenance 이름 또는 피처 id, builder 경로에서는 태그, 외부 부분 또는 피처 id입니다.
+고정 전위가 없는 외부 면은 전기적으로 절연이고, 이름을 받지 않은 기본 태그는
+`physics.<n>.prescribed_electric_potential.<tag>`에서 `I-DEFAULT-BOUNDARY`로 알립니다. 메시 진단은
+`I-THIN-LAYER`를 포함해 [`thermal.steady3d`](thermal_steady3d.md#키)와 같습니다. 이 유형이 읽지 않는 재료
+속성(예: `thermal_conductivity`)은 `I-UNUSED-PROPERTY`로 알립니다.
+
+고정 전위가 모두 같으면 답이 뻔한 올바른 문제입니다: 전류 없이 풀고,
+`physics.<n>.prescribed_electric_potential`에서 `I-NO-CURRENT`를 알립니다
+(`Every fixed potential is 1 V: no current flows.`).
+
+말로, 코드와 경로를 붙여 거부합니다. `joule.steady3d`가 전기 풀이에 대해 하는 거부는 이 유형의 이름으로
+똑같이 합니다.
+
+| 경우 | 코드, 경로 | 문구 |
+|---|---|---|
+| 열 풀이의 키: `prescribed_temperature`, `inward_heat_flux`, `convection`, `initial_temperature`, `iteration` | `E-CONTRACT`, `physics.<n>.<key>` | `electric.steady3d solves the conduction only and takes no <key>; joule.steady3d solves the conduction and the heat` |
+| `heat_source_density` | `E-CONTRACT`, `physics.<n>.heat_source_density` | `electric.steady3d solves the conduction only: it has no heat equation and takes no heat_source_density` |
+| physics 항목의 `thermal_conductivity`나 `electrical_conductivity` | 그 키에서 `E-CONTRACT` | `… reads no thermal_conductivity`; `electric.steady3d takes electrical_conductivity from materials.<m>` |
+| `inward_current`, `inward_current_density` | 그 키에서 `E-KEY-UNKNOWN` | 아직 받지 않음: 고정 전위가 없는 외부 면은 모두 전기적으로 절연 |
+| `prescribed_electric_potential`이 없음 | `E-KEY-MISSING`, `physics.<n>.prescribed_electric_potential` | `physics.<n> needs prescribed_electric_potential` |
+| `prescribed_electric_potential`이 비어 있음 | `E-KEY-MISSING`, `physics.<n>.prescribed_electric_potential` | `an electric conduction document needs a fixed potential on at least one outer face` |
+| 그 경로에 없는 경계 이름 | `E-SELECTION-UNKNOWN`, `physics.<n>.prescribed_electric_potential.<name>` | 그 경로에 있는 이름들 |
+| 내부 면의 고정 전위 | `E-CONTRACT`, `physics.<n>.prescribed_electric_potential.<name>` | `Fixed potential needs an outer face; a.z1 is inside.` |
+| 면이 노드를 공유하는 고정 전위 이름 둘(실행할 때 메시에서 검사) | `E-CONTRACT`, 두 번째 이름 | `z0 and left share nodes; choose faces that do not touch.` |
+| 고정 전위가 없는 연결된 사면체 묶음(실행할 때) | `E-CONTRACT`, `physics.<n>.prescribed_electric_potential` | `the connected group of regions b has no fixed potential.` |
+| `electrical_conductivity`가 없는 재료 | `E-PROPERTY-MISSING`, `materials.<m>.electrical_conductivity` | `Electrical conductivity is missing for rod; electric.steady3d needs it (an insulator takes a small positive value).` |
+| 전도도 모델이나 온도 표(`linear_resistivity`, `"physmat:copper_vs_temperature"`) | `E-CONTRACT`, `materials.<m>.electrical_conductivity` | 전도도 모델에는 계산할 온도가 있어야 하는데 이 유형에는 온도가 없음 |
+| 전도도 0(풀 때) | `E-DOMAIN`, `physics.<n>` | `the electric.steady3d solve needs a finite positive value here (…); check the material values.` |
+| `2d` 구성 요소 | `E-CONTRACT`, `geometry.components.<c>.dimension` | `electric.steady3d takes a 3d component; 2d regions take electric.steady2d` |
+| `{"type": "single"}`이 아닌 study | `E-CONTRACT`, `study.type` | `study: electric.steady3d supports only {"type": "single"}` |
+| `results.plots`가 참 | `E-CONTRACT`, `results.plots` | `electric.steady3d is headless; plots=true is not supported` |
+| `mesh.element_count_limit`보다 많은 요소 | `E-MESH-ESTIMATE`, `mesh.element_count_limit` | `thermal.steady3d`와 같음 |
+| 다른 형식의 문서(`"openphysics": "0.2"`) | `E-FORMAT`, `openphysics` | `electric.steady3d reads format 0.3 documents only ("openphysics": "0.3")` |
+
+문서의 값을 쓸 수 없는 풀이는 `physics.<n>`에서 [`joule.steady3d`](joule_steady3d.md#키)의 말로, 이 유형의
+이름을 넣어 거부합니다.
+
+## 결과
+
+`summary.json`의 `result_format`은 `electric.steady3d-result-v1`, `field_layout`은
+`electric3d-p1-node-tet-regions-v1`이고, 형식 0.3 결과가 공유하는 봉투, `mesh_route`, 영역(재료, 사면체, 부피,
+`electrical_conductivity`), 재료, 주어진 고정 전위, `current_sign`, 그리고 값 객체로 된 `balance`를 담습니다.
+`preconditioner`를 주면 `solver`가 무엇을 요청했는지(`requested`)와, `electric` 풀이에 대해 반복이 쓴
+`preconditioner`(없이 분해했으면 null), `iterations`, `factorized`를 적습니다.
+
+| 키 | 단위 | 뜻 |
+|---|---|---|
+| `inward_current` | A | 고정 전위 이름마다, 모델 안쪽이 양 |
+| `current_imbalance` | A | `inward_current`의 합 |
+| `potential_difference`, `resistance` | V, Ω | 고정 전위 이름이 정확히 둘일 때만: 문서 순서로 ΔV = V(첫째) − V(둘째), R = ΔV / `inward_current`(첫째). 두 전위가 같거나(전류가 흐르지 않음) 그 전류가 0이면(열린 회로: 두 이름이 서로 닿지 않는 물체에 있음) R은 없습니다 |
+| `inward_electric_power` | W | Σ V_k I_k, 단자가 공급하는 전력 |
+| `joule_power` | W | 사면체에 걸친 ∫ J·E dV |
+| `electric_power_imbalance` | W | `inward_electric_power` − `joule_power` |
+| `minimum_electric_potential`, `maximum_electric_potential` | V | 노드에 걸친 극값 |
+
+이름은 3D 종류의 것(`inward_current`)이고, [`electric.steady2d`](electric_joule.md)의 깊이당 이름이 아닙니다.
+
+`fields.npz`에는 `joule.steady3d`의 전기 배열이 같은 이름, 같은 순서, 같은 자료형으로 있습니다.
+
+| 배열 | 모양 | 단위 | 위치 |
+|---|---|---|---|
+| `node_coordinates` | (N, 3) | m | 노드 |
+| `tetrahedra`, `tetrahedron_regions` | (T, 4), (T,) | — | 사면체 |
+| `electric_potential` | (N,) | V | 노드 |
+| `electric_field`, `current_density` | (T, 3) | V/m, A/m² | 사면체 중심 |
+| `electrical_conductivity`, `joule_power_density` | (T,) | S/m, W/m³ | 사면체 중심 |
+| `electric_prescribed_node_ids`, `prescribed_electric_potential` | (P,) | —, V | 고정 전위 노드 |
+
+`simcase.export`는 아직 이 배치를 받지 않습니다(지원하지 않는 배치로 거부). `fields.npz`를 읽으십시오.
+
+## 검증
+
+미리 정한 검사 ES1~ES7(`tests/simcase/test_electric_steady3d_documents.py`)은 유형을 쓰기 전에 고정했고, Linux
+x86-64에서 쟀습니다(2026-12-30). 측정 열은 관찰값이고 각 검사의 게이트는 기준 열입니다.
+
+| 검사 | 사례 | 기준 | 측정 |
+|---|---|---|---|
+| ES1 `joule.steady3d`의 배열 | 메시 경로 다섯(extrude 두 층, meshloom 상자 둘, builder 경로의 판 속 비아, 일반 곡면 경로의 동축 고리, builder 경로의 구 껍질): 이 유형 대 형상·재료·전위·메시 블록이 같은 `joule.steady3d` 문서. `preconditioner: "diagonal"`을 준 경우도 — 상자 둘(분해)과 노드 14,739개의 두 층(반복으로 풂) | 저장하는 배열 열 개의 SHA-256이 같음. 단자 전류, `joule_power`, `inward_electric_power`가 float로 같음. `preconditioner`를 주면 `solver.electric` 기록도 같음 | 다섯 모두 같고, `preconditioner`를 준 둘도 같음(노드 14,739개에서 반복 1,147회) |
+| ES2 엔진을 직접 부른 것 | extrude 두 층과 판 속 비아: `simcase.run` 대 같은 인자로 부른 `solve_steady_electric_3d`, 그리고 만든 메시와 그것을 `mesh3d_from_arrays`로 다시 읽은 메시에서의 `solve_joule3d` | 배열의 SHA-256이 같음. `timing`을 뺀 summary가 같음 | 같음 |
+| ES3 P1이 정확히 맞는 경우 | z 방향 0.05 × 0.05 × 0.2 m 막대, 2 V: 균일(10 S/m, I = 0.25 A), 직렬 두 재료(10 S/m 0.12 m와 0.5 S/m 0.08 m), 병렬 두 재료. extrude와 meshloom 경로(병렬은 meshloom), h = 0.02, 0.01, 0.005 m | 노드 최대 \|V_h − V\| / V₀ ≤ 1e-10(직렬은 경계면에서도). 모든 사면체의 전류 밀도와 Joule 전력 밀도(직렬과 병렬에서는 재료마다 제 값), 전류, 전력, 저항의 상대 오차 ≤ 1e-9 | 전위 3.2e-14, 경계면 9.8e-15, 전류 밀도 2.3e-13, Joule 전력 밀도 4.5e-13, 전류·전력·저항 1.8e-13(사례 전체에서 가장 큰 값) |
+| ES4 구 껍질 | a = 0.4 m, b = 1 m, 10 S/m, 두 구 사이 1 V, builder 경로: V = V₀ (1/r − 1/b) / (1/a − 1/b), I = 4πσV₀ / (1/a − 1/b) = 83.7758 A. h = 0.2, 0.1, 0.05 m(사면체 2,708, 18,753, 144,919개) | V의 상대 L2 오차와 I의 상대 오차가 줄어듦. 마지막 두 크기에서 각각의 관측 차수 ≥ 1.5. h = 0.05 m에서 I가 5e-3 안 | L2 7.30e-2, 1.44e-2, 3.58e-3(차수 2.34, 2.01). 전류 5.58e-2, 1.09e-2, 2.45e-3(차수 2.35, 2.16) |
+| ES5 거부 | 위 표의 경우들과 모르는 키 | 코드, 경로, 문구 | 26/26 |
+| ES6 알림 | ES1의 다섯 경로: 이 유형의 알림 대 `joule.steady3d` 실행의 알림 가운데 전도와 메시에 속하는 것. 같은 전위. 이 유형이 읽지 않는 `thermal_conductivity` | (코드, 경로) 집합이 같음. 열 풀이의 알림이 없음. `I-NO-CURRENT`와 `I-UNUSED-PROPERTY` | 다섯 모두 같음 |
+| ES7 저장한 결과 | 균일 막대를 저장 | 파일 넷. `physics_type`, `result_format`, `field_layout`. summary와 `balance`의 키 순서. `fields.npz`의 처음 열 배열. `temperature` 없음 | 적은 대로 |
+
+ES4에는 일반 곡면 경로의 게이트가 없습니다. ES1의 동축 고리(a = 0.2 m, b = 1 m, 길이 0.5 m,
+I = 2πσLV₀ / ln(b/a) = 19.5198 A)는 h = 0.2, 0.1, 0.05 m에서 L2 오차 3.55e-2, 1.03e-2, 3.00e-3(차수 1.78,
+1.78), 전류 오차 2.30e-2, 8.48e-3, 2.50e-3(차수 1.44, 1.76)이었습니다. 이 크기들에서는 2차에 못 미칩니다.
+유형을 쓰기 전에 `joule.steady3d`의 전기 풀이에서 같은 차수를 보았고, 그래서 게이트는 builder 경로의 구 껍질에
+두었습니다.
+
+전도 자체, 단자 전류, 절연체 옆에서의 동작은 [`joule.steady3d`](joule_steady3d.md#검증)(JH1~JH5)와
+[엔진](../galerkin/electric_steady3d.md)에서 검증합니다. ES1에 따라 그 결과가 이 유형에도 성립합니다.
+
+## 한계
+
+- 상수 전도도만: 재료마다 값 하나. σ(T) 모델은 온도가 있어야 하며
+  [`joule.steady3d`](joule_steady3d.md#온도-의존-전도도)가 받습니다.
+- 단자 전류나 전류 밀도 입력이 없습니다. 고정 전위가 없는 외부 면은 모두 절연입니다. 고정 전위에는 다른 것과
+  닿지 않는 면 묶음이 있어야 합니다.
+- 모든 영역이 전도합니다. `electrical_conductivity`가 없는 재료는 거부합니다(절연체는 작은 양수 값을 받되,
+  [`joule.steady3d`가 검사한](joule_steady3d.md#한계) 전도도 비 안에서).
+- 풀이 거부는 galerkin의 문장을 galerkin이 준 그대로 인용합니다. 그 문장은 문서의 경로와 재료 대신 솔버의 인자와
+  영역을 댈 수 있습니다.
+- 종류의 문장 둘은 이 유형에서도 Joule을 댑니다. 2D 광학 흐름의 단계 함수(예: `simcase.build_mesh`)를 이 유형의
+  문서에 부르면 `build_mesh is an EM 2D stage; use run(document) for joule.steady3d`로 거부합니다. 이 유형에서도
+  부를 것은 `run(document)`입니다. 그리고 문서에 `results` 블록이 없으면 `summary.json`과 `simcase explain`이
+  기본값의 까닭을 `structural default of Joule documents`로 적습니다.
+- `solve_joule3d`는 다른 경로의 메시를 거부합니다. extrude 경로에서는 `joule.steady3d`와 마찬가지로 메시를 문서와
+  견주지 않습니다. 다른 문서로 만든 메시는 주어진 그대로 풀거나(두 배 긴 막대는 이 문서의 이름으로 두 배의 저항을
+  냄), 영역 이름이 다르면 Python `KeyError`로 끝납니다. 그 문서로 `build_joule3d_mesh`가 만든 메시를 주십시오.
+- 일반 곡면 경로에서는 해 본 크기들에서 관측 차수가 2보다 낮았습니다(위 검증).
+- meshloom과 builder 경로는 `thermal.steady3d`와 마찬가지로 실험적입니다. Studio는 이 유형을 실행하지 않고,
+  `simcase.export`는 이 배치를 거부합니다.

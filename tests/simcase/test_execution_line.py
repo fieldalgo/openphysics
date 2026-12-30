@@ -43,8 +43,13 @@ WHERE = 'docs/architecture.md, "The execution line"'
 
 #: The built-in kinds and document types. A new type edits these with its reason, and says in ``BUNDLED``
 #: whether it solves two physics.
+#:
+#: 126 since ``electric.steady3d``: the steady electric conduction that ``joule.steady3d`` solves before its
+#: heat step, as a type of its own (one physics, so it is not on ``BUNDLED``). A 3D chain of electric
+#: conduction, heat and structure needs an electric member that solves no heat. The type is there so that such
+#: a chain can be links between types and not one more bundled type; no link names it yet.
 MAX_KINDS = 86
-MAX_TYPES = 125
+MAX_TYPES = 126
 
 #: Types whose name says that they solve two physics in one type.
 BUNDLED_NAME = re.compile(r"^(joule|thermoelectric|piezoelectric|fsi)\.|thermoelastic|conjugate|vibroacoustic"

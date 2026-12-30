@@ -39,7 +39,8 @@
 | **전기 전도와 줄 가열** | | | | | | | |
 | 정상 전기 전도 | 2D | 정상 | 선형 | `electric` | `electric.steady2d` | 아니요 | [문서](packages/galerkin/electric_steady2d.md#검증과-한계) |
 | 정상 줄 가열 | 2D | 정상 | 선형; 비선형 σ(T) | `joule_heating`, `temperature_joule_heating` | `joule.steady2d`, `joule.temperature2d` | 예 | [문서](packages/galerkin/temperature_joule_heating.md) |
-| 정상 줄 가열 | 3D | 정상 | 선형; 비선형 σ(T) | `steady_joule_heat3d`, `electric3d` | `joule.steady3d` | 예 | [문서](packages/galerkin/steady_joule_heat3d.md#검증) |
+| 정상 전기 전도 | 3D | 정상 | 선형 | `electric3d` | `electric.steady3d` | 아니요 | [문서](packages/simcase/electric_steady3d.md#검증) |
+| 정상 줄 가열 | 3D | 정상 | 선형; 비선형 σ(T) | `steady_joule_heat3d` | `joule.steady3d` | 예 | [문서](packages/galerkin/steady_joule_heat3d.md#검증) |
 | 열전 냉각과 발전 | 3D | 정상 | 비선형 | `thermoelectric3d` | `thermoelectric.steady3d` | 예 | [문서](packages/galerkin/thermoelectric3d.md#검증) |
 | 열전 냉각과 발전 | 3D | 과도 | 비선형 | `transient_thermoelectric3d` | `thermoelectric.transient3d` | 예 | [문서](packages/galerkin/thermoelectric3d.md#과도) |
 | 과도 줄 가열 | 3D | 과도 | 선형; 비선형 σ(T) | `transient_joule_heat3d` | `joule.transient3d` | 아니요 | [문서](packages/simcase/joule_transient3d.md#검증) |

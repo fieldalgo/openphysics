@@ -203,7 +203,7 @@ declares. Every shipped example document was checked against it.
 | `thermal.steady2d` | `thermal.steady2d` | `heat` | `temperature` (K, node), `heat_flux` (W/m^2, element) |
 | `thermal.steady3d` | `thermal.steady3d` | `heat` | `temperature` (K, node) |
 | `thermal.transient3d` | `thermal.transient3d` | `heat` | `temperature` (K, node); one row per study time |
-| `joule3d` | `joule.steady3d`, `joule.transient3d` | `electric` | `electric_potential` (V, node), `current_density` (A/m^2, element), `joule_power_density` (W/m^3, element), `temperature` (K, node) |
+| `joule3d` | `joule.steady3d`, `joule.transient3d`, `electric.steady3d` | `electric` | `electric_potential` (V, node), `current_density` (A/m^2, element), `joule_power_density` (W/m^3, element) |
 | `thermoelectric3d` | `thermoelectric.steady3d`, `thermoelectric.transient3d` | `electric` | `electric_potential` (V, node), `temperature` (K, node) |
 | `mechanics.thermoelastic3d` | `mechanics.thermoelastic3d` | `structure` | `displacement` (m, node), `stress` (Pa, element), `temperature` (K, node) |
 | `em.cavity3d` | `em.cavity3d` | `electromagnetics` | `resonant_frequency` (Hz, scalar per mode) |

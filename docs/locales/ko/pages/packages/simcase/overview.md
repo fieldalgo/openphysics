@@ -90,6 +90,7 @@ python -m simcase uncertainty spec.json -o uq             # 불확도와 민감�
 | `joule.steady2d` | 상수 물성 정상 Joule heating: 균질 직사각형, 또는 재료 영역 | `joule_rectangle` | [JSON/CLI](electric_joule.md) |
 | `joule.temperature2d` | 온도 의존 정상 Joule heating | `joule_temperature` | [JSON/CLI](electric_joule.md) |
 | 영역이 있는 `joule.temperature2d` | 이름 있는 재료 영역의 온도 의존 정상 Joule heating(재료마다 상수 또는 `linear_resistivity` 전기전도도) | `joule_temperature_regions` | [영역 문서](electric_joule.md#재료-영역-온도-의존-joule-가열) |
+| `electric.steady3d` | `3d` 구성 요소 하나의 정상 DC 전도, `joule.steady3d`의 전도에서 열 풀이를 뺀 것: 재료마다 상수 σ 하나, 고정 전위; 단자 전류, 저항, Joule 전력 밀도 | `electric_strip3d` | [3D 전기 전도](electric_steady3d.md) |
 | `joule.steady3d` | `3d` 구성 요소 하나의 같은 메시에서 정상 DC 전도 후 J·E에 의한 정상 열전도: 단방향 연성, 재료마다 상수 σ 하나, 고정 전위·온도, 내향 열유속·대류 | `joule_strip3d`, `published_current_heated_wire` † | [3D Joule 가열](joule_steady3d.md) |
 | `joule.transient3d` | 같은 문제의 시간 풀이(후진 오일러). 전압이 걸린 동안 가열하며, 전기 전도도는 온도에 따라 바뀔 수 있음 | `joule_strip_warmup3d` | [과도 3D Joule 가열](joule_transient3d.md) |
 | `thermoelectric.steady3d` | `3d` 구성 요소 하나에서 직류 전도와 열전도를 함께 풀이, 제베크·펠티에·톰슨 효과 포함: σ, k, S는 상수나 온도 표, 고정 전위, 단자 전류, 외부 저항 하나, 영역 사이의 접촉 저항 | `thermoelectric_contact_cooling`, `thermoelectric_couple_cooler` †, `thermoelectric_generator_leg`, `verification_thermoelectric_generator` † | [열전 소자](thermoelectric3d.md) |

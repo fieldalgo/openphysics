@@ -15,7 +15,7 @@ are those of [`thermal.steady3d`](thermal_steady3d.md); the electric keys are th
 [`joule.steady2d`](electric_joule.md#material-regions-steady-joule-heating). The solves are
 [`galerkin.solve_steady_electric_3d`](../galerkin/electric_steady3d.md) and
 `galerkin.solve_steady_heat_3d` on the same mesh. Studio's 3D view draws and meshes its geometry but does
-not run it.
+not run it. The conduction alone, with no heat solve, is [`electric.steady3d`](electric_steady3d.md).
 
 Face names: for a `layers` body, `left` and `right` are the sides at x min and max, `bottom` and `top` the sides at y min and max, and `z0` and `z1` the ends at z min and max ([face names of a layers body in 3D](geometry_document.md#face-names-of-a-layers-body-in-3d)).
 
