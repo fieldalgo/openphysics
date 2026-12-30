@@ -1,0 +1,7 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/galerkin/test_coupling_loops.py": 1.0
+  }
+ }
+}
