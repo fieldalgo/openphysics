@@ -71,7 +71,7 @@ OpenPhysics 배포판 아홉 개(`galerkin`, `galerkin-refsol`, `meshine`, `mesh
 
 ## [Unreleased]
 
-## [0.0.2] - 2026-12-28
+## [0.0.2] - 2026-12-31
 
 OpenPhysics 패키지의 첫 PyPI 릴리스입니다. 무엇을 풀 수 있고 답을 어떻게 확인했으며 한계가 무엇인지는
 [첫 릴리스 소개](first-release.md)에 있습니다.
