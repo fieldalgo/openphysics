@@ -166,6 +166,13 @@ The conduction itself, its terminal currents and its behaviour next to an insula
 with [`joule.steady3d`](joule_steady3d.md#validation) (JH1 to JH5) and with
 [the engine](../galerkin/electric_steady3d.md): by ES1 those results hold for this type.
 
+## In a multiphysics document
+
+The type is the electric member of [the chain on a 3D component](multiphysics_document.md#the-same-chain-on-a-3d-component):
+its `joule_power_density` output, the watts per cubic metre of each tetrahedron, is carried to the
+`heat_source_density` input of a `thermal.steady3d` entry on the same mesh. The entry is written and solved as
+in a document of its own; `electric_potential` and `current_density` are saved and not coupled.
+
 ## Limits
 
 - Constant conductivity only: one value per material. A σ(T) model needs a temperature and is taken

@@ -148,7 +148,9 @@ JAX·PyTorch 값은 거부합니다. 이 조립 함수, Dirichlet 풀이, 물리
 저마다 다릅니다), 풀이는 여전히 부르는 쪽이 넘기고 수렴하지 못했을 때의 오류도 부르는 쪽의 것입니다. 다중물리 문서와 CAD 연구가 한 문제를 같은 반복으로 풀지는 아직
 않습니다. [온도 의존 Joule 가열](packages/galerkin/temperature_joule_heating.md) 같은 galerkin의 쌍별
 workflow는 아직 자기 반복을 돕니다. 이것들을 공유 층으로 옮기고 있으며, 3D의 전기 전도·열·구조 한 줄부터
-시작합니다. 다중물리 문서와 CAD
+시작합니다. 다중물리 문서는 그 한 줄을 한 방향으로 이 층을 거쳐 풉니다
+([3D 성분의 같은 사슬](packages/simcase/multiphysics_document.md#3d-성분의-같은-사슬)). CAD 연구의 한 방향
+길은 아직 이 층을 거치지 않습니다. 다중물리 문서와 CAD
 연구가 둘 다 그 한 줄을 공유 층으로 풀 때까지,
 [`tests/simcase/test_execution_line.py`](../../../../tests/simcase/test_execution_line.py)가 다음을 지금
 수로 붙잡아 둡니다.

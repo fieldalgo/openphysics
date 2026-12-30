@@ -656,6 +656,20 @@ moisture gives that jump to the solver beside the inputs the document makes. The
 opposite faces of `whole` do not match and it is refused; the share of each layer is the same. Both were changed after the
 registration.
 
+## In a multiphysics document
+
+In [the chain on a 3D component](multiphysics_document.md#the-same-chain-on-a-3d-component) the entry takes a
+heat source per tetrahedron through its input port `heat_source_density` (W/m³, from `electric.steady3d`) and
+gives its node `temperature` to a `mechanics.thermoelastic3d` entry. The coupled source goes where an authored
+`heat_source_density` would, so every other key is read as in a document of its own; an authored
+`heat_source_density` beside the coupling is refused (`E-CONTRACT`), and so is a temperature table of
+`thermal_conductivity`, written out or named by reference. A mesh too coarse for the coupled source
+warns with `W-SOURCE-RESOLUTION` at `physics.<name>.heat_source_density`, by the check `joule.steady3d` makes
+of its own heat; `accept` acknowledges it. That check knows convection and a heat flux: the edges on a face
+with `radiation`, `natural_convection` or `enclosure_radiation` are left out of it, as the edges on a face of
+fixed temperature are, and it is not made where `thermal_conductivity` has a value for each direction. The
+summary line of the entry says `heat_source_density from a coupling`. On four-node tetrahedra only.
+
 ## Limits
 
 - The Studio 3D heat route refuses a material whose `thermal_conductivity` is a temperature table, by
@@ -709,7 +723,8 @@ registration.
   on galerkin's `box_mesh`. So it is the error of P1 tetrahedra for a quadratic field next to a natural
   face, not of the convection term. The heat balance holds to 3.6e-15.
 - Steady conduction with prescribed temperatures, convection and volumetric sources: no heat
-  flux, transient or coupling yet. Studio's 3D view runs this kind; it does not yet run
+  flux or transient yet, and no coupling but the one-way chain of a
+  [multiphysics document](#in-a-multiphysics-document). Studio's 3D view runs this kind; it does not yet run
   `thermal.transient3d` or `joule.steady3d`.
 - The meshloom route is experimental until meshloom's acceptance, and takes boxes, slab
   layers and rect, trapezoid and polygon extrudes ([3D boxes, slab layers and

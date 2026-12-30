@@ -134,9 +134,11 @@ def _through(nodes, cells, natural, temperature):
     return loss / volume
 
 
-def flag(doc, mesh, arguments, temperature, joule_power_density, prescribed):
+def flag(doc, mesh, arguments, temperature, joule_power_density, prescribed, coupled=False):
     """Add ``W-SOURCE-RESOLUTION`` to ``doc`` for a Joule solve: the mesh with the tags of its heat, the galerkin ``arguments`` of the
-    heat, its nodal ``temperature`` (N,), the ``joule_power_density`` (E,) of its elements and the faces of given temperature."""
+    heat, its nodal ``temperature`` (N,), the ``joule_power_density`` (E,) of its elements and the faces of given temperature.
+    ``coupled``: the heat solve of a physics entry whose source per element came through a coupling; the warning is then at
+    that entry's ``heat_source_density`` and names the coupled source."""
     nodes, temperature = np.asarray(mesh.nodes, dtype=float), np.asarray(temperature, dtype=float)
     solid = nodes.shape[1] == 3
     cells = np.asarray(mesh.tets if solid else mesh.triangles, dtype=int)
@@ -164,6 +166,13 @@ def flag(doc, mesh, arguments, temperature, joule_power_density, prescribed):
     length, cell = float(np.linalg.norm(along)), float(along.max())        # an element size is that of the cells, not of their diagonals
     span = max(span, most)                                    # one element between two cold walls: the nodes know no rise at all
     finer = 1.5 * (most / (BEND_LIMIT * span)) ** 0.5                       # a margin: the span moves with the answer
+    if coupled:
+        heat = "the coupled heat source" + (" and the heat through the surface" if natural else "")
+        report_late(doc, Diagnostic(CODE, f"physics.{name}.heat_source_density", (
+            f"{heat} in {f'region {region!r}' if region else 'the body'} bends the temperature by {most:.3g} K along one "
+            f"element edge ({length:.3g} m long), {100 * most / span:.3g} % of the temperature span of {span:.4g} K, and a linear element is "
+            f"straight: the temperatures there are off by about as much. Use elements of about {cell / finer:.2g} m there")))
+        return
     heat = "the heat of the current" + (" and the heat through the surface" if natural else "")
     report_late(doc, Diagnostic(CODE, f"physics.{name}.prescribed_electric_potential", (
         f"{heat} in {f'region {region!r}' if region else 'the body'} bends the temperature by {most:.3g} K along one "
