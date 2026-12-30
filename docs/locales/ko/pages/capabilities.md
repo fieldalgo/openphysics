@@ -196,8 +196,8 @@ Python 엔진은 사용자가 준 3D 메시에서 풉니다. JSON 문서와 Stud
 
 - **평평한 층 한 벌**(구성 요소의 피처가 `layers` 하나뿐): 추가 메셔가 필요 없습니다.
 - **그 밖의 모든 3D 형상**: 상자, 돌출, 원기둥, 구, 그리고 영역과 배경만으로 쓴 단순한 상자. 여기에는
-  `meshloom`이 필요합니다. 0.0.2 릴리스에는 들어 있지 않고 PyPI에는 빈 `0.0.1` 이름 예약만 있으므로
-  [소스에서 빌드](packages/meshloom/overview.md#플랫폼과-빌드)하세요. 없으면 `run`이 문서를 거부하고,
+  `meshloom`이 필요합니다. `pip install "openphysics[cad]"`가 Linux x86_64·aarch64, macOS arm64·x86_64, Windows x86_64용 휠로 설치합니다
+  ([플랫폼과 빌드](packages/meshloom/overview.md#플랫폼과-빌드)). 없으면 `run`이 문서를 거부하고,
   `python -m simcase validate`는 원기둥과 구면 거부하고 그 밖의 형상이면 경고(`W-MESHER-MISSING`)합니다.
 
 상자와 평평한 층으로 된 물체는 [`mesh.element_type`](packages/simcase/mechanics_elasticity3d.md)을 받는 유형에서 메셔 없이

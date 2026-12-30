@@ -24,8 +24,8 @@ package. Draw one in your own CAD model when you want free warpage.
 
 ## 1. Before you start
 
-Install Studio as the [quick start](workspace_quickstart.md) describes. CAD models also need the CAD worker, which is built
-from source ([how](workspace.md#dimensioned-cad-documents)), and meshloom's compiled kernel.
+Install Studio as the [quick start](workspace_quickstart.md) describes. CAD models also need the CAD worker and meshloom's
+compiled kernel: `pip install "openphysics[cad]"` adds both ([where Studio looks for the worker](workspace.md#dimensioned-cad-documents)).
 
 ## 2. Import
 

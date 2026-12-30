@@ -351,7 +351,7 @@ const labels = new Map(Object.entries({
   'A version 7 document carries its own materials and heat sources.': '버전 7 문서는 재료와 열원을 문서 안에 담습니다.',
   'A version 8 document carries its own materials and heat sources.': '버전 8 문서는 재료와 열원을 문서 안에 담습니다.',
   'The SolidCore worker is not installed on this Studio server.': '이 Studio 서버에 SolidCore CAD 작업기가 설치되어 있지 않습니다.',
-  'The CAD worker is not installed on this Studio server. Install the openphysics-cad-worker wheel built from the same commit (tools/studio_cad/build_wheel.py), or set OPENPHYSICS_CAD_WORKER to the path of a worker built from these sources (tools/studio_cad/build.py).': '이 Studio 서버에 CAD 작업기가 설치되어 있지 않습니다. 같은 커밋으로 지은 openphysics-cad-worker 휠(tools/studio_cad/build_wheel.py)을 설치하거나, OPENPHYSICS_CAD_WORKER에 이 소스로 지은 작업기의 경로를 지정하세요(tools/studio_cad/build.py).',
+  'The CAD worker is not installed on this Studio server. Install the CAD worker of this release (openphysics-cad-worker) with pip install "openphysics[cad]", or set OPENPHYSICS_CAD_WORKER to the path of a worker built from these sources (tools/studio_cad/build.py).': '이 Studio 서버에 CAD 작업기가 설치되어 있지 않습니다. 이 릴리스의 CAD 작업기(openphysics-cad-worker)를 pip install "openphysics[cad]"로 설치하거나, OPENPHYSICS_CAD_WORKER에 이 소스로 지은 작업기의 경로를 지정하세요(tools/studio_cad/build.py).',
   'The CAD worker is busy. Try again.': 'CAD 작업기가 사용 중입니다. 다시 시도하세요.',
   'The installed CAD worker has an incompatible version.': '설치된 CAD 작업기의 버전이 맞지 않습니다.',
   'The installed CAD worker lacks the planar boundary adapter.': '설치된 CAD 작업기에 평면 경계 변환기가 없습니다.',
@@ -443,8 +443,8 @@ const patterns = [
   [/^Component (\d+) · 3D · (.+)$/, (_, n, u) => `구성요소 ${n} · 3D · ${u}`],
   // the engine's refusal of a component that meshes through meshloom while meshloom is not installed
   // (geometry_engine3d.need_meshloom), with its plain-box hint and the restart Studio adds (workspace-model3d.mjs)
-  [/^component '(.+)': meshing it needs meshloom, which is not installed \(build it from source: ([^)]*)\)(?:\. This plain box needs no meshloom as one layers feature: (.+)\. Its sides are then named left, right, bottom and top instead of x0, x1, y0 and y1; z0 and z1 keep their names, and the region is named after its material instead of background)?\.?(?: Restart Studio once it is installed\.)?$/,
-    (_, c, where, json) => `구성 요소 '${c}': 메시를 만들려면 meshloom이 필요한데 설치되어 있지 않습니다(소스에서 빌드: ${where}).`
+  [/^component '(.+)': meshing it needs meshloom, which is not installed \(install it with ([^)]*)\)(?:\. This plain box needs no meshloom as one layers feature: (.+)\. Its sides are then named left, right, bottom and top instead of x0, x1, y0 and y1; z0 and z1 keep their names, and the region is named after its material instead of background)?\.?(?: Restart Studio once it is installed\.)?$/,
+    (_, c, where, json) => `구성 요소 '${c}': 메시를 만들려면 meshloom이 필요한데 설치되어 있지 않습니다(${where}로 설치).`
       + (json ? ` 이 평범한 상자는 layers 형상 하나로 쓰면 meshloom이 필요 없습니다: ${json}. 그러면 옆면 이름이 x0, x1, y0, y1 대신 left, right, bottom, top이 되고, z0과 z1은 그대로이며, 영역 이름은 background 대신 재료 이름이 됩니다.` : '')
       + ' 설치한 뒤 Studio를 다시 시작하세요.'],
   // a problem in the tree, its component first: "Component 1: <the check's words>"
@@ -1154,8 +1154,8 @@ const materialName = (doc, id) => { const m = (doc?.materials ?? []).find(x => x
  * sentence says what is kept (a session, project or recovery that was not opened).
  */
 /** What to do when the server has no CAD worker or one of another release (cad_replay.WORKER_INSTALL), EN and KO. */
-const WORKER_INSTALL = Object.freeze(['Install the openphysics-cad-worker wheel built from the same commit (tools/studio_cad/build_wheel.py), or set OPENPHYSICS_CAD_WORKER to the path of a worker built from these sources (tools/studio_cad/build.py).',
-  '같은 커밋으로 지은 openphysics-cad-worker 휠(tools/studio_cad/build_wheel.py)을 설치하거나, OPENPHYSICS_CAD_WORKER에 이 소스로 지은 작업기의 경로를 지정하세요(tools/studio_cad/build.py).']);
+const WORKER_INSTALL = Object.freeze(['Install the CAD worker of this release (openphysics-cad-worker) with pip install "openphysics[cad]", or set OPENPHYSICS_CAD_WORKER to the path of a worker built from these sources (tools/studio_cad/build.py).',
+  '이 릴리스의 CAD 작업기(openphysics-cad-worker)를 pip install "openphysics[cad]"로 설치하거나, OPENPHYSICS_CAD_WORKER에 이 소스로 지은 작업기의 경로를 지정하세요(tools/studio_cad/build.py).']);
 /**
  * Why a STEP file cannot open as an assembly (cad_document_v16.md section 4.2.2), {en, ko}, as the import dialog says it
  * beside the part import, which stays open: a placement that mirrors or scales, the assembly limits, or the size.

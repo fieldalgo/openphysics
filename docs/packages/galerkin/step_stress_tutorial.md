@@ -6,8 +6,8 @@
 
 An L bracket is screwed to a wall through two holes and carries 100 N on its shelf. This page goes from its STEP file to
 the stress and checks the answer by hand. It needs only packages that pip installs: galerkin, gmshio and Gmsh. Studio's
-[CAD route](../simcase/cad_imported_part_guide.md) reads STEP files too, but needs the CAD worker and meshloom, which are
-built from source.
+[CAD route](../simcase/cad_imported_part_guide.md) reads STEP files too, but needs the CAD worker and meshloom, which
+`pip install "openphysics[cad]"` adds.
 
 ```bash
 python -m pip install "gmsh<5"

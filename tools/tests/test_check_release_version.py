@@ -143,11 +143,27 @@ def test_release_refuses_the_other_wordings_and_the_root_readme(tmp_path, page, 
         f"{page} still says the release is not on PyPI; update it before tagging"]
 
 
-def test_release_accepts_a_package_that_stays_unpublished_and_the_root_changelog(tmp_path):
+def test_release_accepts_the_root_changelog(tmp_path):
     tree(tmp_path, changelog="## [0.1.0] - 2026-10-21\n\n- 0.1.0 was not on PyPI yet.\n")
-    write(tmp_path, "README.md", "`mesher` is built from source and not on PyPI. The worker wheel is not published yet.\n")
-    write(tmp_path, "docs/locales/ko/pages/overview.md", "`mesher`는 PyPI에서 받을 수 없습니다.\n")
+    write(tmp_path, "README.md", "`mesher` comes with `pip install \"suite[cad]\"`.\n")
     assert release.check(tmp_path, "v0.1.0")[1] == []
+
+
+@pytest.mark.parametrize("page, text", [
+    # meshloom and the CAD worker are released with the others since openphysics[cad]
+    ("README.md", "`mesher` is built from source and not on PyPI."),
+    ("docs/overview.md", "Install the worker wheel built from the\nsame commit."),
+    ("docs/capabilities.md", "PyPI holds only an empty `0.0.1` reservation of the name."),
+    ("packages/suite/README.md", "the CAD worker, which is not on PyPI either"),
+    ("docs/locales/ko/pages/overview.md", "`mesher`는 PyPI에서 받을 수 없습니다."),
+    ("docs/locales/ko/pages/capabilities.md", "PyPI에는 빈 `0.0.1` 이름 예약만 있습니다."),
+])
+def test_release_refuses_pages_that_say_a_program_is_not_on_pypi(tmp_path, page, text):
+    tree(tmp_path, changelog="## [0.1.0] - 2026-10-21\n")
+    write(tmp_path, page, text + "\n")
+    assert release.check(tmp_path)[1] == []
+    assert release.check(tmp_path, "v0.1.0")[1] == [
+        f"{page} still says the release is not on PyPI; update it before tagging"]
 
 
 def test_release_refuses_unassembled_changelog_fragments(tmp_path):

@@ -33,7 +33,7 @@ from simcase.geometry_document import GeometryError
 from simcase.geometry_engine3d import BACKGROUND_TYPES, build_mesh3d, layers_hint, mesher_missing
 
 WORDS = ("component 'c': meshing it needs meshloom, which is not installed "
-         "(build it from source: packages/meshloom of github.com/fieldalgo/openphysics)")
+         '(install it with pip install "openphysics[cad]")')
 # a body of boxes has a grid instead, and mechanics.thermoelastic3d solves the temperatures on it
 WAY_OUT = {"box": (". The temperatures of a body of boxes need no meshloom as mechanics.thermoelastic3d on a grid of hexahedra: "
                    '"mesh": {"element_type": "hexahedron", ...} and "element_order": 2 in the physics entry; '

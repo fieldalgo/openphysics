@@ -23,7 +23,7 @@ OpenPhysics의 코드와 문서는 Apache-2.0입니다([LICENSE](../../../../LIC
 | bundled | 제3자 휠을 올린 쪽이 그 휠 안에 넣어 배포하는 네이티브 라이브러리, 정적으로 링크된 코드, 글꼴, 런타임 파일 |
 | data | 저장소에 옮겨 적거나 내려받는 수치·기록 |
 | browser-served | 자체 패키지에 수정 없이 복사해 넣어 그 wheel·sdist에 담기고, Studio가 브라우저로 보내는 제3자 파일. [브라우저로 보내는 파일](#브라우저로-보내는-파일) 참고 |
-| source-built executable | 사용자나 CI가 이 저장소의 스크립트로 고정된 제3자 소스에서 빌드하고, 그 소스를 정적으로 링크하는 프로그램. OpenPhysics 배포판에는 담지 않음. [소스에서 빌드하는 실행 파일](#소스에서-빌드하는-실행-파일) 참고 |
+| source-built executable | 사용자나 CI가 이 저장소의 스크립트로 고정된 제3자 소스에서 빌드하고, 그 소스를 정적으로 링크하는 프로그램. 자기 배포판의 플랫폼 휠로 릴리스하며 다른 배포판에는 담지 않음. [소스에서 빌드하는 실행 파일](#소스에서-빌드하는-실행-파일) 참고 |
 
 ## 라이선스 정책
 
@@ -35,7 +35,8 @@ OpenPhysics의 코드와 문서는 Apache-2.0입니다([LICENSE](../../../../LIC
    넣은 CC0-1.0 굴절률 표, galerkin-refsol의 출판 benchmark 수치)는 자기 조건을 따르고, 그 밖은
    Apache-2.0인 자체 저작물입니다. [브라우저로 보내는 파일](#브라우저로-보내는-파일)에 적은 수정하지
    않은 three.js 파일은 MIT 라이선스를 따릅니다. 그 밖에 저장소에 복사해 넣은 제3자 소스 코드는
-   없고, 배포판은 의존성을 선언만 하고 담지 않습니다. 컴파일된 코드를 담은 패키지는 `meshloom` 하나입니다. 그 wheel에는
+   없고, 배포판은 의존성을 선언만 하고 담지 않습니다. 컴파일된 코드를 담은 패키지는 `meshloom` 하나입니다(CAD 작업기의 휠에는
+   실행 파일이 있습니다. [소스에서 빌드하는 실행 파일](#소스에서-빌드하는-실행-파일) 참고). 그 wheel에는
    Rust 확장 모듈 하나가 있고, 여기에 PyO3와 그 작은 의존성, Rust 표준 라이브러리가 정적으로
    링크됩니다. 모두 허용형 라이선스이며 제3자 C·C++ 코드는 없습니다. 이들의 라이선스 전문은
    `THIRD_PARTY_NOTICES`에 담겨 배포되고, `tools/build_meshloom_notices.py`가 Cargo와 도구 모음의
@@ -332,11 +333,10 @@ origin에 요청하지 않았음을 확인합니다.
 
 ## 소스에서 빌드하는 실행 파일
 
-선택 기능인 Studio CAD 작업기(`openphysics-cad-worker`)는 OpenPhysics 배포판에 들어 있지 않습니다.
-사용자나 CI의 `cad-worker` 작업이 `tools/studio_cad/build.py`로 빌드합니다. 이때 그 스크립트가 고정한
-커밋의 깨끗한 SolidCraft 체크아웃이 필요합니다([워크스페이스](packages/simcase/workspace.md#치수-스케치-cad-문서)).
-수동 `CAD worker wheels` 워크플로는 `tools/studio_cad/build_wheel.py`로 이것을 이 고지와 함께
-`openphysics-cad-worker` 플랫폼 휠로도 묶습니다. 그 휠은 워크플로 산출물일 뿐 PyPI에 발행하지 않습니다.
+선택 기능인 Studio CAD 작업기(`openphysics-cad-worker`)는 자기 배포판이며 플랫폼 휠(sdist 없음)로 릴리스하고,
+`pip install "openphysics[cad]"`가 설치합니다. 다른 OpenPhysics 배포판에는 들어 있지 않습니다. `tools/studio_cad/build.py`가 그 스크립트가
+고정한 커밋의 깨끗한 SolidCraft 체크아웃에서 빌드하고([워크스페이스](packages/simcase/workspace.md#치수-스케치-cad-문서)),
+`tools/studio_cad/build_wheel.py`가 이 고지와 함께 휠로 묶습니다. 릴리스 워크플로가 그 휠을 다섯 플랫폼에서 만듭니다.
 라이선스 검사는 그것을 실행 파일을 담은 유일한 자체 배포판으로 다룹니다(`tools/third_party_licenses.json`,
 `first_party_compiled`).
 

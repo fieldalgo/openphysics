@@ -39,8 +39,8 @@ export function workerWhere(info){
  * from the variable or PATH, the wheel's version says nothing about the worker run. */
 export function workerMismatch(info){
  if(info?.source!=='wheel'||!info.wheel_version||!info.simcase_version||info.wheel_version===info.simcase_version)return null;
- return {en:`The CAD worker wheel is version ${info.wheel_version} and Studio (simcase) is version ${info.simcase_version}; install the wheel built from the same commit (tools/studio_cad/build_wheel.py).`,
-  ko:`CAD 작업기 휠은 버전 ${info.wheel_version}이고 Studio(simcase)는 버전 ${info.simcase_version}입니다. 같은 커밋으로 지은 휠을 설치하세요(tools/studio_cad/build_wheel.py).`};
+ return {en:`The CAD worker wheel is version ${info.wheel_version} and Studio (simcase) is version ${info.simcase_version}; install the matching one with pip install "openphysics[cad]".`,
+  ko:`CAD 작업기 휠은 버전 ${info.wheel_version}이고 Studio(simcase)는 버전 ${info.simcase_version}입니다. pip install "openphysics[cad]"로 맞는 휠을 설치하세요.`};
 }
 
 /** The line under Installed physics, {en, ko}: where the worker comes from, what a reply must carry, and the

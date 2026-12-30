@@ -47,7 +47,7 @@ into cycles, and Miner's rule sums their damage over the material's Basquin curv
 }
 ```
 
-The box above needs `meshloom`, the 3D mesher that is built from source. A plain box also runs without it, written as
+The box above needs `meshloom`, the 3D mesher that `pip install "openphysics[cad]"` adds. A plain box also runs without it, written as
 [one `layers` feature](../../capabilities.md#3d-shapes-that-need-meshloom); `x0`, `x1` and `y0` are then named `left`, `right` and `bottom`.
 
 ```sh

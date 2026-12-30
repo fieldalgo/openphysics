@@ -1552,8 +1552,8 @@ platform wheels. It runs only on manual dispatch, publishes nothing and is not a
 `tools/check_release_version.py` keeps its version in lockstep, and `check_distributions.py --assemble` and
 `tools/audit_distribution_artifacts.py` accept its wheels beside the others (all five platforms when any is
 present); `release.yml` builds it with this workflow's `build` job (as its `worker` job) and runs the same
-full install, through `openphysics[cad]`. None of these wheels is on PyPI yet, so the full-install path
-needs the workflow's artifacts. On Python 3.15 the install has no PyAMG, which `simcase[studio]` leaves out
+full install, through `openphysics[cad]`. The full-install path takes this workflow's artifacts; after a release, `verify`
+runs it from PyPI. On Python 3.15 the install has no PyAMG, which `simcase[studio]` leaves out
 there ([third-party](third-party.md)), so the same steps also check that install. Run 52547971433 of the
 workflow, on commit b4aefb94eb, passed every job: `full-install` with all sixteen steps (the curved tube
 included, from wheels that carry the worker SBOM) on Linux x86_64 and aarch64, macOS arm64 and x86_64 and

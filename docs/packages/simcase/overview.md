@@ -54,8 +54,8 @@ effective index per study point, group index, mesh statistics, timings, diagnost
 
 The runner accepts one physics entry per document. `python -m simcase example <name>`
 prints a supplied example, `-o model.json` writes it to a file as UTF-8 (`>` in Windows PowerShell 5.1 writes
-UTF-16, which is refused), and `python -m simcase example --list` lists them. An example marked † needs `meshloom`, the 3D mesher that is built from
-source ([which shapes need it](../../capabilities.md#3d-shapes-that-need-meshloom)).
+UTF-16, which is refused), and `python -m simcase example --list` lists them. An example marked † needs `meshloom`, the 3D mesher that `pip install "openphysics[cad]"`
+adds ([which shapes need it](../../capabilities.md#3d-shapes-that-need-meshloom)).
 
 | Physics type | What it solves | Examples | Contract |
 |---|---|---|---|

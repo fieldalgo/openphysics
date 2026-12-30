@@ -24,8 +24,8 @@
 
 ## 1. 시작하기 전에
 
-[빠른 시작](workspace_quickstart.md)대로 Studio를 설치합니다. CAD 모델에는 소스에서 빌드하는 CAD 작업기([방법](workspace.md))와
-meshloom의 컴파일된 커널도 필요합니다.
+[빠른 시작](workspace_quickstart.md)대로 Studio를 설치합니다. CAD 모델에는 CAD 작업기와 meshloom의 컴파일된 커널도 필요하며,
+`pip install "openphysics[cad]"`가 둘 다 설치합니다([Studio가 작업기를 찾는 곳](workspace.md)).
 
 ## 2. 가져오기
 

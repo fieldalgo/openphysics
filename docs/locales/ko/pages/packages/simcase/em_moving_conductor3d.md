@@ -28,7 +28,7 @@ spin.current_density              # (T, 3) A/m^2, 사면체의 sigma (E + v x B)
 (σ = 1e6 S/m)이며, w = 2/(μ0σd)에 대해 v/w = 0.05입니다. 판은 x 면을 지나가고, 그 면은 자연 조건으로 둡니다.
 [`moving_conductor3d_rotating_sphere.json`](../../../../../../examples/simcase/moving_conductor3d_rotating_sphere.json)은 x 방향
 1 mT 균일 자기장 속에서 z축으로 0.686 rad/s 도는 구리 구(a = 100 mm)이며, δ = √(2/(μ0σΩ))에 대해 a/δ = 0.5이고 중심에서
-3a 떨어진 자속 벽 안에 있습니다. 구와 그 옆 공기의 요소는 17 mm이고, 더 먼 공기는 40 mm입니다. 구는 소스에서 빌드하는 3D 메셔 `meshloom`이 필요합니다
+3a 떨어진 자속 벽 안에 있습니다. 구와 그 옆 공기의 요소는 17 mm이고, 더 먼 공기는 40 mm입니다. 구는 `pip install "openphysics[cad]"`로 설치하는 3D 메셔 `meshloom`이 필요합니다
 ([필요한 모양](../../capabilities.md#meshloom이-필요한-3d-형상)). 판의 `layers` 구성 요소는 필요하지 않습니다.
 [`moving_conductor3d_falling_magnet.json`](../../../../../../examples/simcase/moving_conductor3d_falling_magnet.json)은 구리관 속을 떨어지는
 자석을 자석 쪽에서 본 것입니다. 이것도 `meshloom`이 필요하며, 검증은 [아래](#구리관-속을-떨어지는-자석)에 있습니다.

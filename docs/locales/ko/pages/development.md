@@ -1245,8 +1245,7 @@ V30을 판정합니다. 수동 실행으로만 돕니다. `release.yml`의 `buil
 `tools/check_release_version.py`는 그 버전을 lockstep으로 맞추며, `check_distributions.py --assemble`과
 `tools/audit_distribution_artifacts.py`는 그 휠을 다른 배포물과 함께 받습니다(하나라도 있으면 다섯 플랫폼 모두).
 `release.yml`은 이 워크플로의 `build` job을 (`worker` job으로) 써서 그것을 빌드하고, 같은 전체 설치를 `openphysics[cad]`로
-돌립니다. 이 휠들은 아직 PyPI에 없으므로 전체 설치 경로에는 워크플로의
-artifact가 필요합니다. Python 3.15에서는 `simcase[studio]`가 PyAMG를 빼므로([제3자](third-party.md)) 같은 단계가
+돌립니다. 전체 설치 경로는 이 워크플로의 artifact를 쓰며, 릴리스 뒤에는 `verify`가 PyPI에서 돌립니다. Python 3.15에서는 `simcase[studio]`가 PyAMG를 빼므로([제3자](third-party.md)) 같은 단계가
 그 설치도 확인합니다. 커밋 b4aefb94eb에서 돈 워크플로 실행 52547971433은 모든 job이 통과했습니다. `full-install`은
 Linux x86_64와 aarch64, macOS arm64와 x86_64, Windows x86_64에서 각각 Python 3.12.10과 3.15로 열여섯 단계를 모두
 통과했고(곡면 관 포함, 작업기 SBOM을 담은 휠), `install`도 같은 열 곳에서 통과했습니다. 이 검사는 상자와 사분 관(사면체

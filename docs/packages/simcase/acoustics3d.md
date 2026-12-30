@@ -66,7 +66,7 @@ box.acoustic_pressure             # (7, N) real shapes, each scaled to a largest
   428.8 and 571.7 Hz.
 - **A ported (bass reflex) box.** Give the cabinet and the port as two `box` features of air on a void background, and hold
   the port's outer end at zero pressure with `"prescribed_acoustic_pressure": {"z1": "0 Pa"}`. This shape needs `meshloom`,
-  the 3D mesher that is built from source. The same cabinet with a 50 × 50 × 100 mm port gives 51.0 Hz at 20 mm elements;
+  the 3D mesher that `pip install "openphysics[cad]"` adds. The same cabinet with a 50 × 50 × 100 mm port gives 51.0 Hz at 20 mm elements;
   the Helmholtz formula f = (c/2π) √(A / (V L')), with L' the port's length plus 0.85 of its equivalent radius for the
   inner end, gives 50.0 Hz. The zero pressure leaves out the air that moves outside the port, so a real box is tuned lower:
   lengthen the port by about 0.6 to 0.85 of that radius for it.

@@ -30,7 +30,7 @@ mesh and slab-mode checks that tell you whether to trust them.
 - **125 JSON document types**, run from Python or the command line, cover 109 of them; the other 40 are Python engines only.
 - **Studio** runs 68 of the 125 document types (49 capabilities fully), besides the studies of its CAD workspace.
 - Every row names its dimension, time behaviour and linearity and links the page with its validation.
-- **3D shapes and meshloom.** A 3D document whose component is one stack of flat slab layers (a single `layers` feature) needs no extra mesher. Every other 3D shape, including a plain box written without `layers`, needs [meshloom](packages/meshloom/overview.md), built from source: PyPI holds only an empty name reservation for it. [Examples that need it](capabilities.md#3d-shapes-that-need-meshloom).
+- **3D shapes and meshloom.** A 3D document whose component is one stack of flat slab layers (a single `layers` feature) needs no extra mesher. Every other 3D shape, including a plain box written without `layers`, needs [meshloom](packages/meshloom/overview.md), which `pip install "openphysics[cad]"` adds. [Examples that need it](capabilities.md#3d-shapes-that-need-meshloom).
 <!-- capability-summary:end -->
 
 The table is generated from the code: `python tools/capability_table.py --check`

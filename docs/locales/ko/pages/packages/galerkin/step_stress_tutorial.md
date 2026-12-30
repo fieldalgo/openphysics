@@ -6,7 +6,7 @@
 
 L 브래킷을 구멍 두 개로 벽에 고정하고 선반에 100 N을 올립니다. 이 페이지는 STEP 파일에서 시작해 응력을 구하고 손계산으로
 확인합니다. pip으로 설치하는 galerkin, gmshio, Gmsh만 필요합니다. Studio의
-[CAD 경로](../simcase/cad_imported_part_guide.md)도 STEP 파일을 읽지만, 소스에서 빌드하는 CAD worker와 meshloom이 필요합니다.
+[CAD 경로](../simcase/cad_imported_part_guide.md)도 STEP 파일을 읽지만, `pip install "openphysics[cad]"`가 설치하는 CAD worker와 meshloom이 필요합니다.
 
 ```bash
 python -m pip install "gmsh<5"

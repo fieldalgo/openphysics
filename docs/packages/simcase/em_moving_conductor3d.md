@@ -30,8 +30,8 @@ spin.current_density              # (T, 3) A/m^2, sigma (E + v x B) at the tetra
 [`moving_conductor3d_rotating_sphere.json`](../../../examples/simcase/moving_conductor3d_rotating_sphere.json) is a
 copper sphere (a = 100 mm) rotating about z at 0.686 rad/s in a uniform 1 mT field along x, a/δ = 0.5 with
 δ = √(2/(μ0σΩ)), inside flux walls 3a from its centre; the ball and the air beside it have 17 mm elements, the
-air farther out 40 mm. The sphere needs `meshloom`, the 3D mesher that is built from
-source ([which shapes need it](../../capabilities.md#3d-shapes-that-need-meshloom)); the plate's `layers` component
+air farther out 40 mm. The sphere needs `meshloom`, the 3D mesher that `pip install "openphysics[cad]"`
+adds ([which shapes need it](../../capabilities.md#3d-shapes-that-need-meshloom)); the plate's `layers` component
 does not.
 [`moving_conductor3d_falling_magnet.json`](../../../examples/simcase/moving_conductor3d_falling_magnet.json) is a
 magnet falling through a copper pipe, seen from the magnet; it also needs `meshloom`, and its validation is

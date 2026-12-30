@@ -24,7 +24,7 @@ of each validation environment (see [Automated check](#automated-check)).
 | bundled | Native library, statically linked code, font or runtime file that a third-party wheel's publisher ships inside that wheel. |
 | data | Numbers or records reproduced in or fetched by the repository. |
 | browser-served | Third-party file copied unmodified into a first-party package, shipped in its wheel and sdist and sent by Studio to the browser. See [browser-served files](#browser-served-files). |
-| source-built executable | Program that a user or CI builds from a pinned third-party source by a script of this repository, statically linking that source; not shipped in any OpenPhysics distribution. See [source-built executable](#source-built-executable). |
+| source-built executable | Program that a user or CI builds from a pinned third-party source by a script of this repository, statically linking that source; released as the platform wheels of its own distribution, and shipped in no other. See [source-built executable](#source-built-executable). |
 
 ## License policy
 
@@ -41,7 +41,8 @@ levels.
    galerkin-refsol), which keeps its own terms, and the unmodified three.js files
    listed under [browser-served files](#browser-served-files), which keep their
    MIT license. No other third-party source code is copied into the repository,
-   and the distributions declare their dependencies without including them. Only `meshloom` contains compiled code:
+   and the distributions declare their dependencies without including them. Of the packages, only `meshloom`
+   contains compiled code (the CAD worker's wheels hold an executable; see [source-built executable](#source-built-executable)):
    its wheels hold one Rust extension module that statically links PyO3, its
    small dependencies and the Rust standard library, all under permissive
    licenses, with no third-party C or C++ code. Their license texts ship in
@@ -374,12 +375,11 @@ its own file, are accepted, and the files stay unmodified.
 
 ## Source-built executable
 
-The optional Studio CAD worker (`openphysics-cad-worker`) is not shipped in any OpenPhysics
-distribution. A user, or the `cad-worker` CI job, builds it with `tools/studio_cad/build.py` from a
-clean SolidCraft checkout at the commit that script pins
-([workspace](packages/simcase/workspace.md#dimensioned-cad-documents)). The manual `CAD worker wheels`
-workflow also packs it with `tools/studio_cad/build_wheel.py` into an `openphysics-cad-worker` platform wheel
-with these notices; that wheel is only an artifact of the workflow and is not published on PyPI. The
+The optional Studio CAD worker (`openphysics-cad-worker`) is its own distribution, released as platform wheels
+(no sdist) and installed by `pip install "openphysics[cad]"`; no other OpenPhysics distribution ships it. `tools/studio_cad/build.py`
+builds it from a clean SolidCraft checkout at the commit that script pins
+([workspace](packages/simcase/workspace.md#dimensioned-cad-documents)), and `tools/studio_cad/build_wheel.py` packs it
+with these notices into the wheel; the release workflow builds those wheels on five platforms. The
 license check covers it as the one first-party distribution with an executable
 (`tools/third_party_licenses.json`, `first_party_compiled`). The executable statically
 links the components below and dynamically only the system's C runtime; it contains no C or C++

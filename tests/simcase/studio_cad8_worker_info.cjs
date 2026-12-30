@@ -31,8 +31,8 @@ test('where the worker comes from, in each of the three places, or where Studio 
 
 test('the warning is given only for a worker wheel of another release in use',()=>{
  assert.deepEqual(W.workerMismatch(info({source:'wheel',wheel_version:'0.0.1'})),{
-  en:'The CAD worker wheel is version 0.0.1 and Studio (simcase) is version 0.0.2; install the wheel built from the same commit (tools/studio_cad/build_wheel.py).',
-  ko:'CAD 작업기 휠은 버전 0.0.1이고 Studio(simcase)는 버전 0.0.2입니다. 같은 커밋으로 지은 휠을 설치하세요(tools/studio_cad/build_wheel.py).'});
+  en:'The CAD worker wheel is version 0.0.1 and Studio (simcase) is version 0.0.2; install the matching one with pip install "openphysics[cad]".',
+  ko:'CAD 작업기 휠은 버전 0.0.1이고 Studio(simcase)는 버전 0.0.2입니다. pip install "openphysics[cad]"로 맞는 휠을 설치하세요.'});
  assert.equal(W.workerMismatch(info({source:'wheel',wheel_version:'0.0.2'})),null,'same release');
  assert.equal(W.workerMismatch(info({source:'variable',wheel_version:'0.0.1'})),null,'the wheel is not the worker run');
  assert.equal(W.workerMismatch(info({source:'path',wheel_version:'0.0.1'})),null);

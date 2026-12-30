@@ -32,8 +32,7 @@ openphysics                    # 브라우저에서 Studio 모델 작업 공간 
 
 어떤 설치도 Gmsh를 넣지 않습니다. `gmshio`는 Gmsh를 별도 프로그램으로 실행하므로, 필요하면 Gmsh 자체 라이선스에 따라 따로 설치하세요(예: `pip install "gmsh<5"`).
 
-컴파일된 3D 메셔 `meshloom`은 PyPI의 0.0.2에 들어 있지 않고, PyPI의 그 이름에는 빈 `0.0.1` 예약만 있습니다. 이 메셔로 메시를 만드는 3D 모델에는 [소스에서 빌드한](../meshloom/overview.md#플랫폼과-빌드) meshloom이 필요합니다.
-Studio에서 CAD 파일(STEP)을 열려면 CAD 작업기가 필요합니다. 이것도 PyPI에 없으니 `meshloom`과 함께 [소스에서 빌드](../simcase/workspace.md#치수-스케치-cad-문서)해야 합니다.
+Studio의 컴파일된 프로그램 둘은 `pip install "openphysics[cad]"`로 설치합니다. 3D 모델 대부분이 메시를 만드는 3D 메셔 `meshloom`과, 없으면 Studio가 CAD 파일(STEP)을 열지 못하는 CAD 작업기(`openphysics-cad-worker`)입니다. 둘 다 Linux x86_64·aarch64, macOS arm64·x86_64, Windows x86_64용 휠이며, 그 밖의 곳에서는 `openphysics[cad]`가 설치되지 않으니 [소스에서 빌드](../meshloom/overview.md#플랫폼과-빌드)할 수 있습니다([CAD 작업기](../simcase/workspace.md#치수-스케치-cad-문서)).
 
 각 패키지는 따로 설치할 수도 있습니다. 모든 이름의 `0.0.1`은 아무것도 설치하지 않는
 빈 이름 예약이었습니다.
