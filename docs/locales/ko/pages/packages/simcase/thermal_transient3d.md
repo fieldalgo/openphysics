@@ -187,8 +187,9 @@ prescribed-temperature face`), 면을 고르지 않는 이름(`E-SELECTION-UNKNO
 `simcase.solve_transient_thermal3d(doc, mesh, verbose=True)`는 `thermal.transient3d` 문서를
 `simcase.build_thermal3d_mesh(document)`의 결과에서, 또는 그 메시를 `simcase.mesh3d_from_arrays`로 다시 읽은
 것에서 풉니다. 결과는 `simcase.run`이 돌려주는 것과 비트까지 같고, 메시 시간은 없습니다. `run`은 메시 단계 뒤에
-바로 이 풀이를 합니다. 다른 경로나 다른 구성 요소의 메시는 [`solve_thermal3d`](thermal_steady3d.md#이미-있는-메시에서)처럼
-거부합니다(`E-CONTRACT`).
+바로 이 풀이를 합니다. 다른 경로의 메시는 [`solve_thermal3d`](thermal_steady3d.md#이미-있는-메시에서)처럼
+거부합니다(`E-CONTRACT`). meshloom 경로에서는 다른 구성 요소의 메시도, extrude 경로에서는 구성 요소의 층과 맞지
+않는 메시도 거부합니다([견주는 것](thermal_steady3d.md#문서와-견주는-것)).
 
 ## 결과
 

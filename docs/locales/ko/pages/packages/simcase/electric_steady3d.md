@@ -177,9 +177,12 @@ I = 2πσLV₀ / ln(b/a) = 19.5198 A)는 h = 0.2, 0.1, 0.05 m에서 L2 오차 3.
   문서에 부르면 `build_mesh is an EM 2D stage; use run(document) for joule.steady3d`로 거부합니다. 이 유형에서도
   부를 것은 `run(document)`입니다. 그리고 문서에 `results` 블록이 없으면 `summary.json`과 `simcase explain`이
   기본값의 까닭을 `structural default of Joule documents`로 적습니다.
-- `solve_joule3d`는 다른 경로의 메시를 거부합니다. extrude 경로에서는 `joule.steady3d`와 마찬가지로 메시를 문서와
-  견주지 않습니다. 다른 문서로 만든 메시는 주어진 그대로 풀거나(두 배 긴 막대는 이 문서의 이름으로 두 배의 저항을
-  냄), 영역 이름이 다르면 Python `KeyError`로 끝납니다. 그 문서로 `build_joule3d_mesh`가 만든 메시를 주십시오.
+- `solve_joule3d`는 다른 경로의 메시를 거부합니다. extrude 경로에서는 `joule.steady3d`와 다른 3D 종류처럼 메시를
+  구성 요소의 층과도 견줍니다. 노드의 상자, 영역 이름, 영역마다의 높이와
+  부피입니다([견주는 것](thermal_steady3d.md#문서와-견주는-것)). 두 배 긴 막대의 메시와 다른 길이 단위의
+  메시는 두 값을 SI로 적어 거부하고, 영역 이름이 다른 메시는 그 이름을 적어 거부합니다(`E-CONTRACT`). 상자와 판이 같은 메시는 요소 크기가 달라도
+  받습니다. meshloom 경로에서는 경로와 구성 요소 이름만, builder 경로에서는 경로만 견주므로, 다른 문서로 만든
+  메시를 주어진 그대로 풉니다. 이 경로들에는 그 문서로 `build_joule3d_mesh`가 만든 메시를 주십시오.
 - 일반 곡면 경로에서는 해 본 크기들에서 관측 차수가 2보다 낮았습니다(위 검증).
 - meshloom과 builder 경로는 `thermal.steady3d`와 마찬가지로 실험적입니다. Studio는 이 유형을 실행하지 않고,
   `simcase.export`는 이 배치를 거부합니다.

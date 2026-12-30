@@ -71,8 +71,9 @@ refused in words, for example "A support needs an outer face; via.z0 is inside".
 `simcase.build_thermal3d_mesh(document)` makes the mesh this kind solves on.
 `simcase.solve_thermoelastic3d(doc, mesh)` solves on that mesh, or on its
 [`mesh3d_from_arrays`](thermal_steady3d.md#on-an-existing-mesh) read-back. It returns the
-result `simcase.run` returns, bit for bit, with no mesh time. A mesh of another route or
-component is refused by name.
+result `simcase.run` returns, bit for bit, with no mesh time. A mesh of another route is
+refused by name, on the meshloom routes one of another component too, and on the extrude route a mesh that does
+not fit the component's layers ([what is compared](thermal_steady3d.md#what-is-compared-with-the-document)).
 
 ## Keys
 
