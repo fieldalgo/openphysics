@@ -121,7 +121,10 @@ result.save("out/")
   "values": {"unit": "uV/K", "values": [180, 200, 215, 222]}}
 ```
 
-점 사이는 직선입니다([표 자체의 규칙](thermal_conductivity_table.md)). **표 밖의 온도는 외삽하지 않고 거부합니다**
+점 사이는 직선입니다([표 자체의 규칙](thermal_conductivity_table.md)). 전도도를 physmat 기록으로 적으면
+(`"thermal_conductivity": "physmat:copper_vs_temperature"`, `"electrical_conductivity": "physmat:copper_vs_temperature"`)
+기록이 정한 대로 읽습니다. 열전도도는 기록의 점 사이가 직선이고, 전기 전도도는 [`joule.steady3d`](joule_steady3d.md)처럼
+1/σ가 점 사이에서 직선입니다. **표 밖의 온도는 외삽하지 않고 거부합니다**
 (`E-OUTSIDE-VALID`). 처음 온도와 지정 온도는 풀기 전에, 반복이 닿은 온도는 풀이 중에 확인합니다. 거부는 그 물성 자리에서
 범위와 온도를 밝힙니다.
 
@@ -325,4 +328,4 @@ result.save("out/")
 - 거친 메시는 정상 상태가 없는 전류에도 답을 줄 수 있으며, `W-THERMAL-RUNAWAY`가 [이를 알립니다](#정상-상태가-없는-경우).
 - 수렴한 상태는 해 하나입니다. 최대 전류 근처에는 더 뜨거운 두 번째 해가 있을 수 있고, `initial_temperature`가 어느 쪽을 찾을지
   정합니다.
-- physmat에는 열전 재료 값이 없습니다. 출처가 있는 값을 직접 주십시오.
+- physmat에는 제베크 계수와 열전 재료가 없습니다. 출처가 있는 값을 직접 주십시오.

@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """A material's ``electrical_conductivity`` named as ``"physmat:<record>"``: physmat's sigma(T) table in the Joule
 kinds that evaluate a conductivity at a temperature (``joule.temperature2d`` region documents, ``joule.steady3d``,
-``joule.transient3d``).
+``joule.transient3d``). The thermoelectric kinds build their sigma(T) of such a record with ``model`` too; the
+refusal words and the summary entry below are the Joule kinds'.
 
 The reader gives the record's printed points as ``{"model": "temperature_table", "temperature": [...],
 "values": [...], "interpolation": "reciprocal_of_linear", "record": "physmat:<record>"}`` (SI: K and S/m). It

@@ -393,12 +393,17 @@ def _check_study(doc, p, path) -> None:
 # ----------------------------------------------------------------------------- the engine's arguments
 
 def _model(prop, record):
-    """galerkin's value of a property: a float, or its model of a ``linear_resistivity`` or ``temperature_table``."""
+    """galerkin's value of a property: a float, or its model of a ``linear_resistivity`` or ``temperature_table``.
+    A table is linear between its points; physmat's sigma(T) record (``"physmat:<record>"``) is read as the record
+    gives it, 1/sigma linear between the points, by the model the Joule kinds use."""
     if not isinstance(record, dict):
         return float(record)
     if record["model"] == "linear_resistivity":
         from .electric_joule import conductivity_model_03
         return conductivity_model_03(record)
+    if prop == "electrical_conductivity" and record.get("interpolation") == "reciprocal_of_linear":
+        from .electrical_conductivity_table import model
+        return model(record)
     from .thermal_conductivity_table import conductivity_model
     table = conductivity_model(record)
     if prop == "thermal_conductivity":
