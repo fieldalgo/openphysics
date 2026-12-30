@@ -1,28 +1,40 @@
-# Publishes eight of the nine distributions to PyPI when a GitHub release is published, and
-# rehearses everything but the upload when run by hand (Actions -> Release -> Run
-# workflow): a dry run builds, checks and installs, and uploads nothing.
+# Publishes the ten distributions to PyPI when a GitHub release is published, and rehearses
+# everything but the upload when run by hand (Actions -> Release -> Run workflow): a dry run
+# builds, checks and installs, and uploads nothing.
 #
-# Order: gate -> build -> select -> install -> publish -> verify.
+# Order: gate -> build -> kernel, worker -> assemble -> install -> publish -> verify.
 # - gate: validate.yml already passed on this exact commit, in a main push or manual
 #   run (a pull request run leaves tests out and does not count). The suite is not run
 #   again; land on main, wait for its validation to pass, then publish the release.
 #   A release published too early fails here and uploads nothing; re-run this
 #   workflow once validation has passed.
 # - build: the release tag must name the version every package declares
-#   (tools/check_release_version.py), and the PyPI descriptions link to the tag.
-# - select: meshloom shares the version and is built and checked with the others, but is
-#   not uploaded yet (NOT_RELEASED in tools/check_distributions.py): its files are dropped
-#   and SHA256SUMS lists the rest. meshloom-wheels.yml builds and tests its platform wheels.
-# - install: the built wheels installed as a user would, third-party requirements
-#   resolved from PyPI, on Linux, macOS and Windows with Python 3.12 and the newest
-#   CPython the dependencies publish wheels for.
+#   (tools/check_release_version.py), and the PyPI descriptions link to the tag. It builds
+#   nine sdists and wheels; meshloom's wheel is a local one, replaced in assemble.
+# - kernel: meshloom's five platform wheels from its sdist (meshloom-wheels.yml's job, unchanged).
+# - worker: the Studio CAD worker's five platform wheels (openphysics-cad-worker; no sdist) from
+#   SolidCraft at the revision tools/studio_cad/build.py pins (cad-worker-wheels.yml's job, unchanged
+#   but for its name and its wait for build). tools/tests/test_release_selection.py fails if either drifts.
+# - assemble: the platform wheels replace the local meshloom wheel; each passes check_wheel or
+#   check_cad_worker_wheel (notices, licenses and SBOM byte-identical to the checkout, the SBOM listing
+#   exactly the notices' components) and twine check; --select-release then requires exactly one release:
+#   9 sdists, 8 pure wheels and 5 platform wheels each of meshloom and the worker, 27 files in SHA256SUMS.
+# - install: on Linux x86_64 and aarch64, macOS arm64 and x86_64 and Windows x86_64, with Python 3.12 and
+#   the newest CPython the dependencies publish wheels for: `pip install openphysics` from the built
+#   wheels (tools/check_release_install.py; neither program installed), then `pip install
+#   "openphysics[cad]"` (tools/check_cad_wheel_install.py: both programs, and Studio from a STEP file to
+#   a heat and a structural result in 16 steps). Third-party requirements come from PyPI, as wheels only.
 # - publish (release only): PyPI trusted publishing (OIDC); no token is stored.
-#   Each of the eight PyPI projects lists this repository as a publisher: owner
+#   Each of the ten PyPI projects lists this repository as a publisher: owner
 #   fieldalgo, repository openphysics, workflow release.yml, environment pypi.
-#   Dependencies are uploaded before the packages that require them, the
-#   openphysics meta distribution last.
-# - verify (release only): PyPI serves byte-identical files, and installing from
-#   PyPI passes the same checks on the same platforms.
+#   Dependencies are uploaded before the packages that require them (meshloom and the worker,
+#   which only openphysics[cad] requires, in the first group), the openphysics meta distribution
+#   last, and only once PyPI serves every file uploaded before it with the built SHA-256.
+#   Uploads skip files PyPI already has ("Skipping <file> because it appears to already exist" in the
+#   log), so a release stopped part-way is finished by "Re-run failed jobs" of the same run, which uploads
+#   the same files; a new run builds again and is not used for that. verify fails on any byte difference.
+# - verify (release only): PyPI serves byte-identical files, all 27 and no other, and installing
+#   `openphysics` and `openphysics[cad]` from PyPI passes the same checks on the same platforms.
 #
 # Not a validation workflow: validate.yml never triggers it and it never triggers
 # validation. Release runs are queued, never cancelled.
@@ -39,6 +51,13 @@ permissions:
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
+
+env:
+  # the worker job's (cad-worker-wheels.yml's); build.py checks the revision
+  SOLIDCRAFT_REVISION: 021f71592a29056834e713a49926b41980b15825
+  RUST_TOOLCHAIN: "1.99.1"
+  # PyPI descriptions and the worker's Repository URL link to the released tag; a dry run links to its commit.
+  OPENPHYSICS_DOCS_REF: ${{ github.event_name == 'release' && github.ref_name || github.sha }}
 
 jobs:
   gate:
@@ -107,9 +126,122 @@ jobs:
           path: dist/
           if-no-files-found: error
 
-  select:
-    name: select the files a release uploads
+  kernel:
+    name: meshloom wheel (${{ matrix.platform }})
     needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {platform: manylinux_2_17_x86_64, os: ubuntu-24.04, target: x86_64-unknown-linux-gnu}
+          - {platform: manylinux_2_17_aarch64, os: ubuntu-24.04, target: aarch64-unknown-linux-gnu}
+          - {platform: macosx_11_0_x86_64, os: macos-15, target: x86_64-apple-darwin}
+          - {platform: macosx_11_0_arm64, os: macos-15, target: aarch64-apple-darwin}
+          - {platform: win_amd64, os: windows-2022, target: x86_64-pc-windows-msvc}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "11.0"
+    steps:
+      # Any CPython >= 3.12 builds the abi3 wheel. 3.12.10 is the last 3.12 with binaries for
+      # macOS and Windows (later 3.12 releases are source-only), as in platform-install.yml.
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.12.10"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: release-build
+          path: build
+      - name: Unpack the meshloom sdist
+        shell: bash
+        run: |
+          mkdir sdist
+          tar -xzf build/meshloom-*.tar.gz -C sdist
+          echo "SOURCE=$(ls -d sdist/meshloom-*)" >> "$GITHUB_ENV"
+      # Pinned to the v1.51.0 commit. Builds in the manylinux2014 container on Linux.
+      - uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1.51.0
+        with:
+          command: build
+          args: --release --locked --out wheels
+          target: ${{ matrix.target }}
+          manylinux: "2014"
+          working-directory: ${{ env.SOURCE }}
+          maturin-version: "1.16.0"
+          rust-toolchain: "1.97.0"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: kernel-${{ matrix.platform }}
+          path: ${{ env.SOURCE }}/wheels/*.whl
+          if-no-files-found: error
+
+  worker:
+    name: worker wheel (${{ matrix.platform }})
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {platform: manylinux_2_17_x86_64, os: ubuntu-24.04, image: "quay.io/pypa/manylinux2014_x86_64"}
+          - {platform: manylinux_2_17_aarch64, os: ubuntu-24.04-arm, image: "quay.io/pypa/manylinux2014_aarch64"}
+          - {platform: macosx_11_0_arm64, os: macos-15}
+          - {platform: macosx_11_0_x86_64, os: macos-15-intel}
+          - {platform: win_amd64, os: windows-2022}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "11.0"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          path: openphysics
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: tangency-labs/solidcraft
+          ref: ${{ env.SOLIDCRAFT_REVISION }}
+          path: solidcraft
+      - name: Build the executable and the wheel in the manylinux2014 image
+        if: matrix.image
+        run: |
+          docker run --rm -v "$GITHUB_WORKSPACE:/io" -w /io -e RUST_TOOLCHAIN -e OPENPHYSICS_DOCS_REF \
+            -e PLATFORM="${{ matrix.platform }}" \
+            "${{ matrix.image }}" bash -euo pipefail -c '
+              git config --global --add safe.directory "*"
+              start=$(date +%s)
+              curl --proto "=https" --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
+              export PATH="$HOME/.cargo/bin:$PATH"
+              rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --no-self-update
+              echo "Rust $RUST_TOOLCHAIN installed in $(( $(date +%s) - start )) s"
+              start=$(date +%s)
+              /opt/python/cp312-cp312/bin/python openphysics/tools/studio_cad/build_wheel.py solidcraft wheel --strip --platform "$PLATFORM"
+              echo "worker and wheel built in $(( $(date +%s) - start )) s"'
+      # Python for build_wheel.py on the macOS and Windows runners (whose images may name it only `python`)
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        if: ${{ !matrix.image }}
+        with:
+          python-version: "3.12.10"
+      - name: Install the Rust toolchain build.py pins
+        if: ${{ !matrix.image }}
+        shell: bash
+        run: |
+          start=$(date +%s)
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --no-self-update
+          echo "Rust $RUST_TOOLCHAIN installed in $(( $(date +%s) - start )) s" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Build the executable and the wheel
+        if: ${{ !matrix.image }}
+        shell: bash
+        run: |
+          start=$(date +%s)
+          python openphysics/tools/studio_cad/build_wheel.py solidcraft wheel --strip --platform "${{ matrix.platform }}"
+          echo "worker and wheel built in $(( $(date +%s) - start )) s" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: cad-worker-${{ matrix.platform }}
+          path: wheel/*.whl
+          if-no-files-found: error
+
+  assemble:
+    name: assemble and check the release files
+    needs: [build, kernel, worker]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -123,7 +255,17 @@ jobs:
         with:
           name: release-build
           path: dist
-      - name: Drop the distributions a release does not upload and rewrite SHA256SUMS
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: kernel-*
+          path: kernels
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: cad-worker-*
+          path: kernels
+      - name: Replace the local meshloom wheel by the platform wheels and check them
+        run: python tools/check_distributions.py --output dist --assemble kernels
+      - name: Require exactly one release and rewrite SHA256SUMS
         run: python tools/check_distributions.py --output dist --select-release
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
@@ -133,16 +275,16 @@ jobs:
 
   install:
     name: install (${{ matrix.os }}, Python ${{ matrix.python }})
-    needs: select
+    needs: assemble
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-15, windows-2022]
-        # 3.15: the newest CPython numpy, scipy, shapely and matplotlib publish wheels for
-        # (checked 2026-10-21). Raise it when a newer CPython has them.
-        python: ["3.12", "3.15"]
+        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, macos-15-intel, windows-2022]
+        # 3.12.10: the last 3.12 with binaries for macOS and Windows. 3.15: the newest CPython numpy, scipy,
+        # shapely and matplotlib publish wheels for (checked 2026-10-21). Raise it when a newer CPython has them.
+        python: ["3.12.10", "3.15"]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
@@ -152,11 +294,16 @@ jobs:
         with:
           name: release-distributions
           path: dist
-      # The checker reads wheel names with packaging; packaging goes into the driver interpreter only, not into the venv it tests.
-      - name: Install the checker's own requirement
+      # The checkers read wheel names with packaging; packaging goes into the driver interpreter only, not into the venvs they test.
+      - name: Install the checkers' own requirement
         run: python -m pip install -c tools/requirements-py312-linux.txt packaging
-      - name: Install the built wheels with requirements from PyPI and run the smoke check
+      - name: pip install openphysics from the built wheels, requirements from PyPI, and run the smoke check
         run: python -X utf8 tools/check_release_install.py --wheels dist --report release-install/report.json
+      - name: pip install "openphysics[cad]" from the built wheels and run Studio from a STEP file to a result
+        shell: bash
+        run: |
+          unset OPENPHYSICS_CAD_WORKER
+          python -X utf8 tools/check_cad_wheel_install.py --wheels dist --report release-install/cad/report.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
@@ -166,13 +313,13 @@ jobs:
 
   publish:
     name: upload to PyPI
-    needs: [build, select, install]
+    needs: [build, assemble, install]
     outputs:
       sipi_uploaded: ${{ steps.upload_sipi.outcome }}
       openphysics_uploaded: ${{ steps.upload_openphysics.outcome }}
     if: ${{ github.event_name == 'release' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 45
     environment:
       name: pypi
       url: https://pypi.org/project/openphysics/${{ needs.build.outputs.version }}/
@@ -187,11 +334,11 @@ jobs:
         run: |
           cd dist
           sha256sum --check --strict SHA256SUMS
-          # 8 sdists and 8 pure wheels; no meshloom.
-          test "$(wc -l < SHA256SUMS)" -eq 16
+          # 9 sdists, 8 pure wheels and 5 platform wheels each of meshloom and the CAD worker.
+          test "$(wc -l < SHA256SUMS)" -eq 27
           mkdir ../first ../second ../last
-          # Packages without a requirement on another of ours.
-          mv galerkin-* galerkin_refsol-* meshine-* gmshio-* physmat-* ../first/
+          # Packages without a requirement on another of ours (meshloom and the worker: only openphysics[cad]).
+          mv galerkin-* galerkin_refsol-* meshine-* gmshio-* physmat-* meshloom-* openphysics_cad_worker-* ../first/
           mv simcase-* sipi-* ../second/
           mv openphysics-* ../last/
           test -z "$(ls -A | grep -v '^SHA256SUMS$')"
@@ -199,23 +346,62 @@ jobs:
       # Pinned to the v1.14.3 commit, not to the annotated tag's object ID: the action runs a
       # container image named after the ref it is invoked with, and ghcr.io has an image for the
       # commit but none for the tag object ("manifest unknown").
-      - name: Upload galerkin, galerkin-refsol, meshine, gmshio and physmat
+      # skip-existing: a re-run of this job (Re-run failed jobs, the same files) skips what PyPI already has.
+      - name: Upload galerkin, galerkin-refsol, meshine, gmshio, physmat, meshloom and openphysics-cad-worker
         uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
         with:
           packages-dir: first/
           print-hash: true
+          skip-existing: true
       - name: Upload simcase and sipi
         id: upload_sipi
         uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
         with:
           packages-dir: second/
           print-hash: true
+          skip-existing: true
+      - name: Require PyPI to serve every file uploaded so far with the built SHA-256
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          python3 - <<'EOF'
+          # A file skipped because PyPI already had it, but with other bytes, stops the release before openphysics.
+          import json, os, time, urllib.error, urllib.request
+          from pathlib import Path
+          want = {}
+          for line in Path("dist/SHA256SUMS").read_text(encoding="utf-8").splitlines():
+              digest, name = line.split(maxsplit=1)
+              if not name.startswith("openphysics-"):
+                  want[name] = digest
+          projects = sorted({name.split("-")[0].replace("_", "-") for name in want})
+          version, deadline = os.environ["VERSION"], time.monotonic() + 1200
+          while True:
+              listed = {}
+              for project in projects:
+                  try:
+                      with urllib.request.urlopen(f"https://pypi.org/pypi/{project}/{version}/json", timeout=30) as r:
+                          listed.update({u["filename"]: u["digests"]["sha256"] for u in json.load(r)["urls"]})
+                  except urllib.error.HTTPError as error:
+                      if error.code != 404:
+                          raise
+              if set(want) <= set(listed) or time.monotonic() > deadline:
+                  break
+              print(f"waiting for PyPI to list {sorted(set(want) - set(listed))}", flush=True)
+              time.sleep(30)
+          missing = sorted(set(want) - set(listed))
+          wrong = sorted(n for n in want if n in listed and listed[n] != want[n])
+          extra = sorted(set(listed) - set(want))
+          if missing or wrong or extra:
+              raise SystemExit(f"PyPI differs from the build: missing {missing}, other bytes {wrong}, not built {extra}")
+          print(f"PyPI serves the {len(want)} files uploaded so far with the built SHA-256")
+          EOF
       - name: Upload the openphysics meta distribution
         id: upload_openphysics
         uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
         with:
           packages-dir: last/
           print-hash: true
+          skip-existing: true
 
   verify:
     name: verify from PyPI (${{ matrix.os }}, Python ${{ matrix.python }})
@@ -224,10 +410,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-15, windows-2022]
-        python: ["3.12", "3.15"]
+        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, macos-15-intel, windows-2022]
+        python: ["3.12.10", "3.15"]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
@@ -237,10 +423,19 @@ jobs:
         with:
           name: release-distributions
           path: dist
-      - name: Compare PyPI's files with the build, install from PyPI and run the smoke check
+      - name: Install the checkers' own requirement
+        run: python -m pip install -c tools/requirements-py312-linux.txt packaging
+      - name: Compare PyPI's files with the build, pip install openphysics from PyPI and run the smoke check
         env:
           VERSION: ${{ needs.build.outputs.version }}
         run: python -X utf8 tools/check_release_install.py --from-pypi "$VERSION" --sha256sums dist/SHA256SUMS --report release-verify/report.json
+      - name: pip install "openphysics[cad]" from PyPI and run Studio from a STEP file to a result
+        shell: bash
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          unset OPENPHYSICS_CAD_WORKER
+          python -X utf8 tools/check_cad_wheel_install.py --from-pypi "$VERSION" --report release-verify/cad/report.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:

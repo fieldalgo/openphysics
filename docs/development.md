@@ -1495,9 +1495,9 @@ The `meshloom wheels` workflow (`.github/workflows/meshloom-wheels.yml`) grades 
 `release.yml`'s `build` job, copied unchanged except that it does not wait for the gate job, and its own `kernel` and
 `assemble` jobs: they build meshloom's wheel from its sdist on each platform (manylinux 2.17 x86_64 and aarch64, macOS
 11 x86_64 and arm64, Windows x64), and `check_distributions.py --assemble` replaces the local wheel by them and rewrites
-`SHA256SUMS`. A release does not upload meshloom yet, so `release.yml` has neither job.
-`tools/tests/test_meshloom_wheels_workflow.py` fails if `build` drifts from `release.yml` and if the workflow gains a
-way to publish. Then `tools/check_meshloom_wheels.py` checks the meshloom files on the platforms they are built for:
+`SHA256SUMS`. `release.yml` runs the same `kernel` job and these `assemble` steps (with the CAD worker's wheels and
+the release selection added). `tools/tests/test_meshloom_wheels_workflow.py` fails if `build` or `kernel` drifts
+from `release.yml` and if the workflow gains a way to publish. Then `tools/check_meshloom_wheels.py` checks the meshloom files on the platforms they are built for:
 - each of the five platform wheels on a runner of its platform (`ubuntu-24.04`, `ubuntu-24.04-arm`,
   `macos-15-intel`, `macos-15`, `windows-2022`), with Python 3.12 and 3.15;
 - meshloom built from its sdist on Linux, macOS and Windows.
@@ -1549,7 +1549,8 @@ platform wheels. It runs only on manual dispatch, publishes nothing and is not a
 `tools/check_licenses.py` treats the installed wheel as the one first-party distribution with an executable,
 `tools/check_release_version.py` keeps its version in lockstep, and `check_distributions.py --assemble` and
 `tools/audit_distribution_artifacts.py` accept its wheels beside the others (all five platforms when any is
-present); `release.yml` does not build it yet. None of these wheels is on PyPI yet, so the full-install path
+present); `release.yml` builds it with this workflow's `build` job (as its `worker` job) and runs the same
+full install, through `openphysics[cad]`. None of these wheels is on PyPI yet, so the full-install path
 needs the workflow's artifacts. On Python 3.15 the install has no PyAMG, which `simcase[studio]` leaves out
 there ([third-party](third-party.md)), so the same steps also check that install. Run 52547971433 of the
 workflow, on commit b4aefb94eb, passed every job: `full-install` with all sixteen steps (the curved tube
@@ -1798,9 +1799,11 @@ same mesher input in nm, um and m); say why in the test.
 
 ## Publishing
 
-The `Release` workflow (`.github/workflows/release.yml`) uploads eight of the
-nine distributions (all but `meshloom`) to PyPI when a GitHub release is published. Pushing a tag alone
-uploads nothing, and validation never starts it. Its jobs run in order:
+The `Release` workflow (`.github/workflows/release.yml`) uploads the ten distributions to PyPI when a GitHub
+release is published: the nine under `packages/` and the Studio CAD worker (`openphysics-cad-worker`, wheels
+only). `pip install openphysics` installs eight of them; `pip install "openphysics[cad]"` adds the 3D mesher
+`meshloom` and the CAD worker. Pushing a tag alone uploads nothing, and validation never starts it. Its jobs run
+in order:
 
 1. **gate**: `validate.yml` has already passed on the release commit, in a main push or
    manual run (a pull request run leaves tests out and does not count); the suite
@@ -1808,21 +1811,52 @@ uploads nothing, and validation never starts it. Its jobs run in order:
    nothing; re-run the workflow once validation has passed.
 2. **build**: `tools/check_release_version.py --tag <tag>`, then
    `tools/check_distributions.py --build-only` with `OPENPHYSICS_DOCS_REF` set to
-   the tag.
-   **select**: `check_distributions.py --select-release` drops the files of
-   `meshloom` (`NOT_RELEASED` in that script), which is built and checked with the
-   others but not uploaded yet, and rewrites `SHA256SUMS` for the 16 files left.
-3. **install**: `tools/check_release_install.py --wheels` on Linux, macOS and
-   Windows with Python 3.12 and 3.15, third-party requirements resolved from
-   PyPI and taken only as wheels, as on a computer without a compiler. It is a smoke check of the installed packages, not the test suite, and
-   requires that `meshloom` is absent and that simcase names it when a mesh needs it.
+   the tag (the workflow sets it for every job, so the CAD worker's `Repository` URL names the tag too).
+   **kernel** and **worker**: meshloom's five platform wheels from its sdist and the CAD worker's five from
+   SolidCraft at the revision `tools/studio_cad/build.py` pins: manylinux 2.17 x86_64 and aarch64, macOS 11
+   arm64 and x86_64, Windows x64. They are the `kernel` job of `meshloom-wheels.yml` and the `build` job of
+   `cad-worker-wheels.yml`, unchanged (`tools/tests/test_release_selection.py` fails if they drift).
+   **assemble**: `check_distributions.py --assemble` replaces the local meshloom wheel by the platform wheels.
+   Every meshloom wheel passes `check_wheel` and every worker wheel `check_cad_worker_wheel`: notices,
+   licenses and SBOM byte-identical to the checkout, the SBOM listing exactly the notices' components under
+   the same licenses (the Rust standard library included). twine checks them, and `--select-release`
+   requires exactly one release: 9 sdists, 8 pure wheels and 5 platform wheels each of meshloom and the
+   worker, 27 files in `SHA256SUMS`. These are the files uploaded.
+3. **install**: on Linux x86_64 and aarch64, macOS arm64 and x86_64 and Windows x86_64, with Python 3.12 and
+   3.15, third-party requirements resolved from PyPI and taken only as wheels, as on a computer without a
+   compiler:
+   - `tools/check_release_install.py --wheels`: `pip install openphysics` from the built wheels. It is a smoke
+     check of the installed packages, not the test suite, and requires that neither `meshloom` nor the worker
+     is installed and that simcase names meshloom when a mesh needs it;
+   - `tools/check_cad_wheel_install.py --wheels`: `pip install "openphysics[cad]"`, the extra bringing both
+     programs from the built wheels, then Studio from a STEP file to a heat and a structural result in
+     sixteen steps (see the CAD worker wheels workflow above).
 4. **publish**: PyPI trusted publishing (OIDC; no token is stored) from the
-   `pypi` GitHub environment, which accepts only `v*` tags. Dependencies are
-   uploaded before the packages that require them, `openphysics` last. Each PyPI
-   project lists the publisher: owner `fieldalgo`, repository `openphysics`,
-   workflow `release.yml`, environment `pypi`.
-5. **verify**: PyPI's files must have the build's SHA-256, and installing from
-   PyPI passes step 3 again on the same platforms.
+   `pypi` GitHub environment, which accepts only `v*` tags; only this job may ask for the token.
+   Dependencies are uploaded before the packages that require them: first galerkin, galerkin-refsol,
+   meshine, gmshio, physmat, meshloom and the worker (only `openphysics[cad]` requires the last two), then
+   simcase and sipi, and `openphysics` last, once PyPI serves every file uploaded before it with the built
+   SHA-256. Each PyPI project lists the publisher: owner `fieldalgo`, repository `openphysics`, workflow
+   `release.yml`, environment `pypi`.
+5. **verify**: PyPI must list the 27 files, with the build's SHA-256, and no other, and installing
+   `openphysics` and `openphysics[cad]` from PyPI passes step 3 again on the same platforms.
+
+**Before the first release with the CAD worker**, the `openphysics-cad-worker` project does not exist on PyPI:
+its owner adds a pending publisher for it (owner `fieldalgo`, repository `openphysics`, workflow `release.yml`,
+environment `pypi`), so that the first upload creates the project. The other nine projects already list the
+publisher.
+
+**A release stopped part-way** (an upload failed after some files reached PyPI) is finished by re-running the
+failed jobs of the same run (Actions → the run → Re-run failed jobs). That run's `release-distributions`
+artifact holds the same bytes, and the uploads skip what PyPI already has: the log says "Skipping
+<file> because it appears to already exist". If a file PyPI has differs from the build, the check before
+`openphysics` stops the upload, and `verify` fails. A new run builds the files again and may not give the
+same bytes, so it is not used to finish a release.
+
+On a platform without wheels of the two programs (musllinux, Windows ARM64, Linux on other architectures) or with
+Python below 3.12, `pip install openphysics` still works where its dependencies have wheels, and
+`openphysics[cad]` fails: the worker has no sdist ("No matching distribution found"), and meshloom's sdist
+needs a Rust toolchain.
 
 Running it by hand (Actions → Release → Run workflow) is a dry run: steps 1–3 on
 the chosen branch's commit, descriptions linked to that commit, no upload. To
@@ -1833,7 +1867,9 @@ release from the tag.
 Each package builds from `packages/<name>`; the repository root is not a
 distribution, and `packages/openphysics` is the meta distribution that requires
 seven of the other eight (with the Studio, export and RII extras) and provides the
-`openphysics` command; `meshloom` is not part of it yet. A build-only check for one
+`openphysics` command; its `cad` extra adds `meshloom` (in the same minor series) and the CAD worker, pinned to
+the exact version (`openphysics-cad-worker==0.0.2`), because Studio refuses every CAD request of a worker that
+answers another protocol (`CAD_VERSION`) and the protocol changes between releases. A build-only check for one
 package:
 
 ```bash
@@ -1841,7 +1877,7 @@ python -m build --no-isolation --outdir .validation/simcase packages/simcase
 python -m twine check --strict .validation/simcase/*
 ```
 
-All nine distributions share one version. A version change
+All nine distributions and the CAD worker share one version. A version change
 sets it in every `packages/<name>/pyproject.toml` and in each import package's
 `__version__`, and meshloom's `Cargo.toml`, keeps the requirements between our own distributions inside that
 minor series (`>=0.0.2,<0.1` for 0.0.2; `>=0.1.0,<0.2` for 0.1.x), except that `simcase` pins

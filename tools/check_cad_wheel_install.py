@@ -6,16 +6,22 @@
 ``--wheels DIR`` holds the eight release wheels (``check_distributions.py --build-only``), meshloom's platform wheels
 and the ``openphysics-cad-worker`` platform wheels, all built from one commit. On this interpreter's platform:
 
-1. the wheels it installs are the eight, the one meshloom wheel and the one worker wheel this interpreter supports;
-2. a fresh venv in a temporary directory outside the checkout gets them by file URL with ``--only-binary=:all:``, so
-   nothing is compiled (no Rust, no C compiler) and pip takes our distributions only from those files; their
-   requirements come from PyPI, as a user's would. ``pip check`` passes, and every one of our distributions is
-   installed at the files' version from its file (its ``direct_url.json``);
+1. the wheels it expects pip to take are the eight, the one meshloom wheel and the one worker wheel this interpreter
+   supports;
+2. a fresh venv in a temporary directory outside the checkout gets ``openphysics[cad]`` and the other seven by file
+   URL with ``--only-binary=:all:``, so nothing is compiled (no Rust, no C compiler); the ``cad`` extra brings the two
+   programs, which pip finds in the directory (``--find-links``), and third-party requirements come from PyPI, as a
+   user's would. ``pip check`` passes, and pip's install report shows every one of our ten distributions installed
+   at the files' version from the file expected in 1;
 3. with ``OPENPHYSICS_CAD_WORKER`` unset and no other worker on PATH, tools/wheel_consumers/cad_studio_run.py runs
    from a copy with the venv's ``python -I``: the venv's ``openphysics`` command serves Studio, and its HTTP routes
    list a STEP file, import it, mesh it, solve a steady heat run and a structural run, each against the corpus
    cases' closed forms and tolerances, then take a STEP file with curved faces (a quarter tube) through the same
    routes to a pressure run checked against Lame. Nothing may fail or be skipped.
+
+``--from-pypi VERSION`` (release.yml's verify job, after the upload) installs ``openphysics[cad]==VERSION`` from
+PyPI instead, as a user would, and requires all ten distributions at VERSION from PyPI's files; steps 2 and 3 are otherwise the same. The release's own check that
+PyPI serves the built files (their SHA-256) is tools/check_release_install.py's.
 
 A JSON report is written (``--report``), with Studio's log beside it. Nothing is uploaded.
 """
@@ -33,17 +39,23 @@ import time
 import venv
 
 ROOT = Path(__file__).resolve().parents[1]
-# check_release_install.DISTRIBUTIONS: what a release uploads (the complete product)
+# check_release_install.DISTRIBUTIONS: what `pip install openphysics` installs (the complete product); PLATFORM:
+# the two programs a user adds
 RELEASE = ("galerkin", "galerkin-refsol", "meshine", "gmshio", "physmat", "simcase", "sipi", "openphysics")
 PLATFORM = ("meshloom", "openphysics-cad-worker")
 DRIVER = ROOT / "tools" / "wheel_consumers" / "cad_studio_run.py"
 STEP = ROOT / "tests" / "simcase" / "data" / "cad_step" / "box_mm.step"
 TUBE = ROOT / "tests" / "simcase" / "data" / "cad_step" / "truck_quarter_tube.step"
 WORKER = "openphysics-cad-worker"
+PYPI_FILES = "https://files.pythonhosted.org/"
 
 
 def normal(name):
     return name.lower().replace("_", "-")
+
+
+def canonicalize(name):
+    return normal(name).replace(".", "-")
 
 
 def choose(wheels):
@@ -93,16 +105,56 @@ def clean_env(venv_bin):
     return env
 
 
+def local_requirements(chosen, wheels):
+    """``openphysics[cad]`` and the other release wheels by file URL, and the directory for the two programs.
+
+    The programs are not named: the ``cad`` extra must bring them, as for a user, and pip finds them in the wheels
+    directory (``--find-links``); PyPI holds no release of them at this version before the upload.
+    """
+    named = [f"{d}[cad] @ {w.as_uri()}" if d == "openphysics" else f"{d} @ {w.as_uri()}"
+             for d, (w, _) in chosen.items() if d in RELEASE]
+    return named, ["--find-links", str(wheels)]
+
+
+def pypi_requirements(version):
+    """What a user installs from PyPI for Studio with its CAD worker and mesher."""
+    return [f"openphysics[cad]=={version}"]
+
+
+def install(python, requirements, cwd, env, attempts, options=()):
+    """pip install, wheels only; returns pip's install report (what came from where)."""
+    report = Path(cwd) / "pip-report.json"
+    for attempt in range(1, attempts + 1):
+        try:
+            run([python, "-m", "pip", "install", "--disable-pip-version-check", "--no-cache-dir",
+                 "--only-binary=:all:", "--report", report, *options, *requirements], cwd=cwd, env=env)
+            return {canonicalize(item["metadata"]["name"]): item for item in json.loads(report.read_text())["install"]}
+        except subprocess.CalledProcessError:
+            if attempt == attempts:
+                raise
+            print(f"attempt {attempt} failed; retrying in 60 s (the simple index can lag the upload)", flush=True)
+            time.sleep(60)
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--wheels", type=Path, required=True)
+    source = ap.add_mutually_exclusive_group(required=True)
+    source.add_argument("--wheels", type=Path, help="a directory holding one release's wheels")
+    source.add_argument("--from-pypi", metavar="VERSION",
+                        help="install openphysics[cad] at VERSION from PyPI")
     ap.add_argument("--report", type=Path, required=True)
     args = ap.parse_args(argv)
-    chosen = choose(args.wheels.resolve())
-    version = next(iter(chosen.values()))[1]
+    if args.wheels:
+        chosen = choose(args.wheels.resolve())
+        version = next(iter(chosen.values()))[1]
+        requirements, options = local_requirements(chosen, args.wheels.resolve())
+        attempts = 1
+    else:
+        version, chosen = args.from_pypi, None
+        requirements, options, attempts = pypi_requirements(version), [], 5
     args.report.parent.mkdir(parents=True, exist_ok=True)
     report = dict(ok=False, platform=platform.platform(), python=sys.version, version=version,
-                  wheels={d: w.name for d, (w, _) in chosen.items()})
+                  source="local wheels" if chosen else "PyPI", requirements=requirements)
     started = time.monotonic()
     with tempfile.TemporaryDirectory(prefix="openphysics-cad-wheels-") as tmp:
         tmp = Path(tmp).resolve()
@@ -112,20 +164,16 @@ def main(argv=None):
         bin_dir = tmp / "venv" / ("Scripts" if os.name == "nt" else "bin")
         python = bin_dir / ("python.exe" if os.name == "nt" else "python")
         env = clean_env(bin_dir)
-        urls = [w.as_uri() for w, _ in chosen.values()]
-        run([python, "-m", "pip", "install", "--disable-pip-version-check", "--no-cache-dir", "--only-binary=:all:",
-             *urls], cwd=tmp, env=env)
+        items = install(python, requirements, tmp, env, attempts, options)
         run([python, "-m", "pip", "check"], cwd=tmp, env=env)
-        probe = ("import json, sys\nfrom importlib.metadata import distribution\nout = {}\n"
-                 "for name in sys.argv[1:]:\n    d = distribution(name)\n    url = d.read_text('direct_url.json')\n"
-                 "    out[name] = dict(version=d.version, url=json.loads(url)['url'] if url else None)\n"
-                 "print(json.dumps(out))\n")
-        installed = json.loads(run([python, "-I", "-c", probe, *chosen], cwd=tmp, env=env, capture=True).stdout)
+        installed = {d: dict(version=items[d]["metadata"]["version"], url=items[d]["download_info"]["url"])
+                     for d in RELEASE + PLATFORM if d in items}
         report["installed"] = installed
-        wrong = {d: got for d, got in installed.items()
-                 if got["version"] != version or got["url"] != chosen[d][0].as_uri()}
-        if wrong:
-            raise SystemExit(f"installed from elsewhere or at another version: {wrong}")
+        missing = [d for d in RELEASE + PLATFORM if d not in installed]
+        wrong = {d: got for d, got in installed.items() if got["version"] != version or (
+            got["url"] != chosen[d][0].as_uri() if chosen else not got["url"].startswith(PYPI_FILES))}
+        if missing or wrong:
+            raise SystemExit(f"not installed: {missing}; installed from elsewhere or at another version: {wrong}")
         work = tmp / "work"
         work.mkdir()
         driver = shutil.copy(DRIVER, work / DRIVER.name)

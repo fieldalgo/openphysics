@@ -9,17 +9,19 @@ against the pinned validation requirements without an index, third-party
 requirements are resolved from PyPI here, as ``pip install openphysics`` would,
 and only as wheels: a runner has a C++ compiler, but many users' computers do not.
 
-``--wheels DIR`` installs our wheels in DIR (built by
-``check_distributions.py --build-only`` and reduced to the released distributions by
-``--select-release``) by file URL, so pip can only take our packages from there.
+``--wheels DIR`` installs our wheels in DIR (one release, checked by
+``check_distributions.py --select-release``: the eight pure distributions and the platform
+wheels of meshloom and of the CAD worker) by file URL, so pip can only take our packages from there.
 ``--from-pypi VERSION --sha256sums FILE`` first waits until
-PyPI serves every distribution at VERSION, requires PyPI's SHA-256 of every
-uploaded file to equal FILE, and then installs from PyPI without a cache.
+PyPI serves every released distribution at VERSION, the two programs included, requires PyPI's
+SHA-256 of every uploaded file to equal FILE and PyPI to list no other file, and then installs
+from PyPI without a cache.
 
-Either way it installs the complete product, ``openphysics`` (``--wheels`` names all
-eight wheels by URL), into a fresh venv in a temporary directory outside the checkout,
-runs ``pip check``, requires every distribution at the release version and no
-``meshloom``, which a release does not upload yet, runs tools/wheel_consumers/wheel_smoke.py
+Either way it installs the complete product, ``openphysics`` (``--wheels`` names its eight
+wheels by URL), into a fresh venv in a temporary directory outside the checkout,
+runs ``pip check``, requires every distribution at the release version and neither ``meshloom``
+nor ``openphysics-cad-worker``, which ``pip install openphysics`` does not install (a user adds
+them; tools/check_cad_wheel_install.py checks that install), runs tools/wheel_consumers/wheel_smoke.py
 from a copy, and writes a JSON report with the resolved environment.
 """
 
@@ -39,8 +41,12 @@ import urllib.request
 import venv
 
 ROOT = Path(__file__).resolve().parents[1]
-# What a release uploads: check_distributions.PACKAGES without NOT_RELEASED (a test compares them).
+# What `pip install openphysics` installs: check_distributions.PACKAGES without NOT_RELEASED and meshloom.
 DISTRIBUTIONS = ("galerkin", "galerkin-refsol", "meshine", "gmshio", "physmat", "simcase", "sipi", "openphysics")
+# Released too, with platform wheels, and installed only when a user asks for them (a test compares these with
+# check_distributions.PACKAGES, COMPILED and CAD_WORKER).
+PROGRAMS = ("meshloom", "openphysics-cad-worker")
+RELEASED = DISTRIBUTIONS + PROGRAMS
 # The complete product needs no extra since 2026-11-08 (Studio, export, rii and sipi are
 # base requirements of the meta distribution); install it as a user would.
 PYPI = "https://pypi.org/pypi"
@@ -65,11 +71,12 @@ def wheel_name(path):
     return name.replace("_", "-").lower(), version
 
 
-def local_requirements(directory, supported=None, distributions=DISTRIBUTIONS):
+def local_requirements(directory, supported=None, distributions=DISTRIBUTIONS, present=None):
     """One requirement per distribution: its wheel in directory that this interpreter supports.
 
-    A pure distribution has exactly one (py3-none-any) wheel; a compiled one may have one
-    per platform, and exactly one of them must match ``supported`` (this interpreter's tags).
+    The directory must hold wheels of exactly ``present`` (default: ``distributions``). A pure
+    distribution has exactly one (py3-none-any) wheel; a compiled one may have one per platform,
+    and exactly one of them must match ``supported`` (this interpreter's tags).
     Needs ``packaging`` in the interpreter that runs this script (release.yml installs it).
     """
     from packaging.tags import sys_tags
@@ -80,11 +87,14 @@ def local_requirements(directory, supported=None, distributions=DISTRIBUTIONS):
     by_name = {}
     for w in wheels:
         by_name.setdefault(wheel_name(w)[0], []).append(w)
-    if sorted(by_name) != sorted(distributions):
-        raise SystemExit(f"expected wheels for each of {distributions} in {directory}, found "
+    present = tuple(present or distributions)
+    if sorted(by_name) != sorted(present):
+        raise SystemExit(f"expected wheels for each of {present} in {directory}, found "
                          f"{[w.name for w in wheels]}")
     found = {}
     for name, candidates in by_name.items():
+        if name not in distributions:
+            continue
         usable = [w for w in candidates if set(parse_wheel_filename(w.name)[3]) & supported]
         if len(candidates) > 1 and len(usable) != 1:
             raise SystemExit(f"expected exactly one {name} wheel for this interpreter in {directory}, "
@@ -124,7 +134,7 @@ def wait_for_pypi(version, sha256sums, timeout_s):
     deadline = time.monotonic() + timeout_s
     while True:
         listed, missing = {}, []
-        for name in DISTRIBUTIONS:
+        for name in RELEASED:
             files = pypi_files(name, version)
             if files is None:
                 missing.append(name)
@@ -160,7 +170,7 @@ def main(argv=None):
     report = {"python": sys.version, "implementation": platform.python_implementation(),
               "platform": platform.platform(), "machine": platform.machine()}
     if args.wheels:
-        version, requirements = local_requirements(args.wheels)
+        version, requirements = local_requirements(args.wheels, present=RELEASED)
         report["source"] = "local wheels"
         attempts = 1
     else:
@@ -198,8 +208,9 @@ def main(argv=None):
         wrong = {name: installed.get(name) for name in DISTRIBUTIONS if installed.get(name) != version}
         if wrong:
             raise SystemExit(f"expected every distribution at {version}, got {wrong}")
-        if "meshloom" in installed:
-            raise SystemExit(f"meshloom {installed['meshloom']} was installed, but a release does not upload it")
+        added = {name: installed[name] for name in PROGRAMS if name in installed}
+        if added:
+            raise SystemExit(f"{added} were installed, but `pip install openphysics` must not install them")
         smoke = work / "wheel_smoke.py"
         shutil.copy2(ROOT / "tools" / "wheel_consumers" / "wheel_smoke.py", smoke)
         report["wheel_smoke_sha256"] = hashlib.sha256(smoke.read_bytes()).hexdigest()

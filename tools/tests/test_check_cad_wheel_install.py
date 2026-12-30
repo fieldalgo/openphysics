@@ -47,3 +47,15 @@ def test_wheels_of_two_versions_are_refused(tmp_path):
     (tmp_path / "simcase-0.0.3-py3-none-any.whl").write_bytes(b"")
     with pytest.raises(SystemExit, match="several versions"):
         check.choose(tmp_path)
+
+
+def test_the_cad_extra_brings_the_two_programs(tmp_path):
+    # openphysics is asked for with [cad] and the programs are not named: the extra must bring them, from the
+    # wheels directory (pip's install report then shows which files they came from).
+    wheels(tmp_path)
+    chosen = check.choose(tmp_path)
+    named, options = check.local_requirements(chosen, tmp_path)
+    assert [r for r in named if r.startswith("openphysics[cad] @ file:")]
+    assert len(named) == 8 and not [r for r in named if r.startswith(("meshloom", "openphysics-cad-worker"))]
+    assert options == ["--find-links", str(tmp_path)]
+    assert check.pypi_requirements("0.0.3") == ["openphysics[cad]==0.0.3"]

@@ -1,16 +1,16 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
 """meshloom-wheels.yml (V30 of the 3D plan): it publishes nothing (manual trigger only, no publish job, no
-id-token permission, no environment), and its build job stays identical to release.yml's, because V30 judges
-the files a release would publish. kernel and assemble live only here while a release does not upload meshloom."""
+id-token permission, no environment), and its build and kernel jobs stay identical to release.yml's, because V30
+judges the files a release would publish. release.yml's assemble runs this assemble's steps, with the CAD worker's
+wheels and the release selection added (tools/tests/test_release_selection.py)."""
 from pathlib import Path
 
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOWS = ROOT / ".github" / "workflows"
-COPIED = ("build",)
-MESHLOOM_ONLY = ("kernel", "assemble")
+COPIED = ("build", "kernel")
 #: (job, key) pairs allowed to differ from release.yml: build does not wait for release.yml's gate job
 ALLOWED = {("build", "needs")}
 
@@ -30,8 +30,6 @@ def test_the_copied_jobs_equal_release_yml():
                 continue
             assert wheels[job].get(key) == release[job].get(key), (job, key)
         assert "needs" not in wheels["build"] and release["build"]["needs"] == "gate"
-    for job in MESHLOOM_ONLY:
-        assert job in wheels and job not in release, job
 
 
 def test_the_workflow_publishes_nothing():
@@ -44,7 +42,7 @@ def test_the_workflow_publishes_nothing():
         assert word not in text, word
     for name, job in wf["jobs"].items():
         assert "permissions" not in job and "environment" not in job, name
-    assert set(wf["jobs"]) == {*COPIED, *MESHLOOM_ONLY, "wheel-tests", "sdist-tests"}
+    assert set(wf["jobs"]) == {*COPIED, "assemble", "wheel-tests", "sdist-tests"}
 
 
 def test_every_kernel_wheel_is_tested_on_its_own_platform_with_both_pythons():

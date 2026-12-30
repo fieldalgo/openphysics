@@ -3,8 +3,9 @@
 
 """Consumer checks executed by check_distributions.py outside the checkout.
 
-``--without-meshloom`` (tools/check_release_install.py) checks what a release installs: every
-distribution but meshloom, which PyPI does not carry yet, and simcase refusing by name to mesh without it.
+``--without-meshloom`` (tools/check_release_install.py) checks what ``pip install openphysics`` installs: every
+distribution but meshloom (released, but installed only when a user adds it), and simcase refusing by name to
+mesh without it.
 """
 
 import importlib
@@ -33,14 +34,16 @@ for name in ("galerkin", "galerkin-refsol", "meshine", *MESHLOOM, "gmshio", "phy
     assert dist.read_text("LICENSE") or any(str(p).endswith("/LICENSE") for p in dist.files), name
 # The openphysics meta distribution ships no code and requires the complete product
 # (HQ decision 2026-11-08): the six packages with simcase[studio,export] and physmat[rii],
-# and sipi (meshloom is not part of the default install yet), in the same release series.
+# and sipi (meshloom is not part of the default install), in the same release series.
 # The earlier extras stay as aliases. packaging is installed here as a matplotlib requirement.
 from packaging.requirements import Requirement  # noqa: E402
 
 meta = {}
 for requirement in map(Requirement, metadata.requires("openphysics")):
     extra = str(requirement.marker).split('"')[1] if requirement.marker else ""
-    assert str(requirement.specifier) == "<0.1,>=0.0.2", requirement
+    # the CAD worker answers simcase's protocol of its own release only
+    pinned = "==0.0.2" if requirement.name == "openphysics-cad-worker" else "<0.1,>=0.0.2"
+    assert str(requirement.specifier) == pinned, requirement
     meta.setdefault(extra, set()).add((requirement.name, frozenset(requirement.extras)))
 assert meta == {
     "": {("galerkin", frozenset()), ("galerkin-refsol", frozenset()), ("meshine", frozenset()),
@@ -50,6 +53,7 @@ assert meta == {
     "export": {("simcase", frozenset({"export"}))},
     "rii": {("physmat", frozenset({"rii"}))},
     "sipi": {("sipi", frozenset())},
+    "cad": {("meshloom", frozenset()), ("openphysics-cad-worker", frozenset())},
 }, meta
 assert importlib.util.find_spec("openphysics") is None
 assert not [f for f in metadata.distribution("openphysics").files if str(f).endswith(".py")]

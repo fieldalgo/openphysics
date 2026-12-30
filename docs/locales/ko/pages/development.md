@@ -1192,8 +1192,9 @@ Windows에서는 `pywin32`와 `pywin32-ctypes`도 있습니다(`sys_platform == 
 V30을 판정합니다. 수동 실행으로만 돕니다. `release.yml`의 `build` job을 그대로 옮긴 것(gate job만 기다리지 않음)과
 이 워크플로에만 있는 `kernel`, `assemble` job으로 파일을 만듭니다. 두 job은 meshloom의 wheel을 그 sdist에서 플랫폼마다(manylinux
 2.17 x86_64·aarch64, macOS 11 x86_64·arm64, Windows x64) 빌드하고, `check_distributions.py --assemble`이 로컬 wheel을 이것들로
-바꾼 뒤 `SHA256SUMS`를 다시 씁니다. 릴리스는 아직 meshloom을 올리지 않으므로 `release.yml`에는 두 job이 없습니다. `build`가
-`release.yml`과 달라지거나 워크플로에 배포 수단이 생기면 `tools/tests/test_meshloom_wheels_workflow.py`가 실패합니다. 그다음 `tools/check_meshloom_wheels.py`가 meshloom
+바꾼 뒤 `SHA256SUMS`를 다시 씁니다. `release.yml`은 같은 `kernel` job과 이 `assemble` 단계(CAD 작업기 휠과 릴리스 고르기를
+더함)를 돌립니다. `build`나 `kernel`이 `release.yml`과 달라지거나 워크플로에 배포 수단이 생기면
+`tools/tests/test_meshloom_wheels_workflow.py`가 실패합니다. 그다음 `tools/check_meshloom_wheels.py`가 meshloom
 파일을 그것이 빌드된 플랫폼에서 확인합니다.
 - 플랫폼 휠 다섯 개를 각자 플랫폼의 러너(`ubuntu-24.04`, `ubuntu-24.04-arm`, `macos-15-intel`, `macos-15`,
   `windows-2022`)에서 Python 3.12와 3.15로;
@@ -1241,7 +1242,8 @@ V30을 판정합니다. 수동 실행으로만 돕니다. `release.yml`의 `buil
 `tools/check_licenses.py`는 설치된 휠을 실행 파일을 담은 유일한 자체 배포판으로 다루고,
 `tools/check_release_version.py`는 그 버전을 lockstep으로 맞추며, `check_distributions.py --assemble`과
 `tools/audit_distribution_artifacts.py`는 그 휠을 다른 배포물과 함께 받습니다(하나라도 있으면 다섯 플랫폼 모두).
-`release.yml`은 아직 그것을 빌드하지 않습니다. 이 휠들은 아직 PyPI에 없으므로 전체 설치 경로에는 워크플로의
+`release.yml`은 이 워크플로의 `build` job을 (`worker` job으로) 써서 그것을 빌드하고, 같은 전체 설치를 `openphysics[cad]`로
+돌립니다. 이 휠들은 아직 PyPI에 없으므로 전체 설치 경로에는 워크플로의
 artifact가 필요합니다. Python 3.15에서는 `simcase[studio]`가 PyAMG를 빼므로([제3자](third-party.md)) 같은 단계가
 그 설치도 확인합니다. 커밋 b4aefb94eb에서 돈 워크플로 실행 52547971433은 모든 job이 통과했습니다. `full-install`은
 Linux x86_64와 aarch64, macOS arm64와 x86_64, Windows x86_64에서 각각 Python 3.12.10과 3.15로 열여섯 단계를 모두
@@ -1457,29 +1459,56 @@ step summary에는 CPU, 메모리, pytest 집계가 나옵니다.
 
 ## 배포(PyPI)
 
-`Release` 워크플로(`.github/workflows/release.yml`)는 GitHub 릴리스가 게시되면 배포판
-아홉 개 가운데 `meshloom`을 뺀 여덟 개를 PyPI에 올립니다. 태그만 push해서는 아무것도 올라가지 않고, 검증 워크플로가 이
-워크플로를 시작하지도 않습니다. 작업은 순서대로 돕니다.
+`Release` 워크플로(`.github/workflows/release.yml`)는 GitHub 릴리스가 게시되면 배포판 열 개를 PyPI에 올립니다.
+`packages/` 아래 아홉 개와 Studio CAD 작업기(`openphysics-cad-worker`, 휠만)입니다. `pip install openphysics`는 그중 여덟
+개를 설치하고, `pip install "openphysics[cad]"`가 3D 메셔 `meshloom`과 CAD 작업기를 더합니다. 태그만 push해서는 아무것도
+올라가지 않고, 검증 워크플로가 이 워크플로를 시작하지도 않습니다. 작업은 순서대로 돕니다.
 
 1. **gate**: 릴리스 커밋에서 main push나 수동 실행의 `validate.yml`이 이미 성공했는지 봅니다. pull request
    실행은 시험을 빼고 돌므로 세지 않습니다. 시험을 다시 돌리지는
    않습니다. 그 전에 릴리스를 게시하면 여기서 실패하고 아무것도 올리지 않습니다. 검증이
    성공한 뒤 워크플로를 다시 실행하세요.
 2. **build**: `tools/check_release_version.py --tag <tag>`, 이어서
-   `OPENPHYSICS_DOCS_REF`를 그 태그로 두고 `tools/check_distributions.py --build-only`.
-   **select**: `check_distributions.py --select-release`가 `meshloom`(그 스크립트의 `NOT_RELEASED`)의
-   파일을 빼고 남은 파일 16개로 `SHA256SUMS`를 다시 씁니다. meshloom은 다른 배포판과 함께 빌드하고
-   검사하지만 아직 올리지 않습니다.
-3. **install**: Linux·macOS·Windows에서 Python 3.12와 3.15로
-   `tools/check_release_install.py --wheels`를 실행하며, 제3자 의존성은 PyPI에서 해석하고, 컴파일러가 없는 컴퓨터에서처럼 휠로만 받습니다.
-   설치된 패키지의 smoke 검사이며 시험 전체가 아닙니다. `meshloom`이 설치되지 않았고, 그것이 필요한
-   메시에서 simcase가 그 이름을 밝히며 거부하는지도 확인합니다.
-4. **publish**: `v*` 태그만 받는 GitHub 환경 `pypi`에서 PyPI trusted publishing(OIDC, 저장한
-   토큰 없음)으로 올립니다. 의존 대상을 먼저, `openphysics`를 마지막에 올립니다. 각 PyPI
-   프로젝트에는 owner `fieldalgo`, repository `openphysics`, workflow `release.yml`,
-   environment `pypi`로 publisher가 등록돼 있어야 합니다.
-5. **verify**: PyPI의 파일이 빌드한 파일과 SHA-256이 같아야 하고, PyPI에서 설치해도 같은
-   플랫폼에서 3단계를 다시 통과해야 합니다.
+   `OPENPHYSICS_DOCS_REF`를 그 태그로 두고 `tools/check_distributions.py --build-only`(워크플로가 모든 job에 이 값을
+   두므로 CAD 작업기의 `Repository` URL도 태그를 가리킵니다).
+   **kernel**과 **worker**: meshloom의 플랫폼 휠 다섯을 그 sdist에서, CAD 작업기의 다섯을 `tools/studio_cad/build.py`가
+   고정한 리비전의 SolidCraft에서 만듭니다(manylinux 2.17 x86_64·aarch64, macOS 11 arm64·x86_64, Windows x64).
+   `meshloom-wheels.yml`의 `kernel` job과 `cad-worker-wheels.yml`의 `build` job을 그대로 씁니다(달라지면
+   `tools/tests/test_release_selection.py`가 실패합니다).
+   **assemble**: `check_distributions.py --assemble`이 로컬 meshloom 휠을 플랫폼 휠로 바꿉니다. meshloom 휠은
+   `check_wheel`, 작업기 휠은 `check_cad_worker_wheel`을 모두 통과해야 합니다. 고지·라이선스·SBOM이 체크아웃과 바이트가
+   같고, SBOM은 고지의 구성 요소(Rust 표준 라이브러리 포함)를 같은 라이선스로 정확히 나열해야 합니다. twine으로도
+   검사하고, `--select-release`는 릴리스 하나를 정확히 요구합니다. sdist 9, 순수 휠 8, meshloom과 작업기의 플랫폼 휠
+   각각 5로 `SHA256SUMS`에 파일 27개입니다. 올리는 파일이 바로 이것입니다.
+3. **install**: Linux x86_64·aarch64, macOS arm64·x86_64, Windows x86_64에서 Python 3.12와 3.15로 돌며, 제3자 의존성은
+   PyPI에서 해석하고 컴파일러가 없는 컴퓨터에서처럼 휠로만 받습니다.
+   - `tools/check_release_install.py --wheels`: 빌드한 휠로 `pip install openphysics`. 설치된 패키지의 smoke 검사이며
+     시험 전체가 아닙니다. `meshloom`과 작업기가 설치되지 않았고, 메시가 필요할 때 simcase가 meshloom의 이름을
+     밝히는지 확인합니다.
+   - `tools/check_cad_wheel_install.py --wheels`: `pip install "openphysics[cad]"`. extra가 두 프로그램을 빌드한 휠에서
+     가져오고, 이어서 Studio가 STEP 파일에서 열과 구조 결과까지 열여섯 단계를 거칩니다(위 CAD worker wheels 워크플로 참고).
+4. **publish**: `v*` 태그만 받는 GitHub 환경 `pypi`에서 PyPI trusted publishing(OIDC, 저장한 토큰 없음)으로 올립니다.
+   토큰을 요청할 수 있는 job은 이것뿐입니다. 의존 대상을 먼저 올립니다. 먼저 galerkin, galerkin-refsol, meshine,
+   gmshio, physmat, meshloom, 작업기(뒤의 둘은 `openphysics[cad]`만 요구함), 다음 simcase와 sipi, 마지막으로
+   `openphysics`이며, 그 전에 올린 파일을 PyPI가 모두 빌드한 SHA-256으로 내줄 때만 올립니다. 각 PyPI 프로젝트에는
+   owner `fieldalgo`, repository `openphysics`, workflow `release.yml`, environment `pypi`로 publisher가 등록돼 있어야
+   합니다.
+5. **verify**: PyPI가 파일 27개를 빌드한 SHA-256으로, 다른 파일 없이 내줘야 하고, PyPI에서 `openphysics`와
+   `openphysics[cad]`를 설치해도 같은 플랫폼에서 3단계를 다시 통과해야 합니다.
+
+**CAD 작업기를 처음 담는 릴리스 전에**: PyPI에 `openphysics-cad-worker` 프로젝트가 없으므로, 소유자가 pending publisher
+(owner `fieldalgo`, repository `openphysics`, workflow `release.yml`, environment `pypi`)를 등록해 첫 업로드가 프로젝트를
+만들게 해야 합니다. 나머지 아홉 프로젝트에는 publisher가 이미 등록돼 있습니다.
+
+**릴리스가 중간에 멈췄을 때**(일부 파일이 PyPI에 올라간 뒤 업로드가 실패): 같은 실행의 실패한 job을 다시 돌려 마칩니다
+(Actions → 그 실행 → Re-run failed jobs). 그 실행의 `release-distributions` artifact는 같은 바이트이고, 업로드는 PyPI에 이미
+있는 파일을 건너뜁니다. 로그에 "Skipping <file> because it appears to already exist"가 남습니다. PyPI의 파일이 빌드와
+다르면 `openphysics` 앞의 검사가 업로드를 멈추고 `verify`가 실패합니다. 새 실행은 파일을 다시 빌드하므로 바이트가 같다는
+보장이 없어, 릴리스를 마치는 데 쓰지 않습니다.
+
+두 프로그램의 휠이 없는 플랫폼(musllinux, Windows ARM64, 다른 아키텍처의 Linux)이나 Python 3.12 미만에서는, 의존성에
+휠이 있는 한 `pip install openphysics`는 그대로 되고 `openphysics[cad]`는 실패합니다. 작업기에는 sdist가 없고("No
+matching distribution found"), meshloom의 sdist는 Rust 도구 모음이 필요합니다.
 
 손으로 실행하면(Actions → Release → Run workflow) dry run입니다. 고른 브랜치의 커밋에서
 1–3단계만 돌고, 설명의 링크는 그 커밋을 가리키며, 아무것도 올리지 않습니다. 릴리스 순서:
@@ -1487,7 +1516,7 @@ step summary에는 CPU, 메모리, pytest 집계가 나옵니다.
 커밋에 `vX.Y.Z` 태그를 달고 그 태그로 GitHub 릴리스를 게시합니다.
 
 각 패키지는 `packages/<name>`에서 빌드합니다. 저장소 루트는 배포물이 아니며,
-`packages/openphysics`는 나머지 여덟 개 중 일곱 개를 (Studio·export·RII extra와 함께) 요구하고 `openphysics` 명령을 제공하는 메타 배포판입니다. `meshloom`은 아직 포함하지 않습니다. 패키지 하나만 빌드해
+`packages/openphysics`는 나머지 여덟 개 중 일곱 개를 (Studio·export·RII extra와 함께) 요구하고 `openphysics` 명령을 제공하는 메타 배포판입니다. 그 `cad` extra가 `meshloom`(같은 마이너 계열)과 CAD 작업기를 더하며, 작업기는 정확한 버전(`openphysics-cad-worker==0.0.2`)으로 고정합니다. 다른 프로토콜로 답하는 작업기의 CAD 요청은 Studio가 모두 거부하고(`CAD_VERSION`), 프로토콜은 릴리스마다 바뀌기 때문입니다. 패키지 하나만 빌드해
 확인하려면:
 
 ```bash
@@ -1495,7 +1524,7 @@ python -m build --no-isolation --outdir .validation/simcase packages/simcase
 python -m twine check --strict .validation/simcase/*
 ```
 
-배포판 아홉 개는 버전 하나를 함께 씁니다. 버전을 바꿀 때는 모든
+배포판 아홉 개와 CAD 작업기는 버전 하나를 함께 씁니다. 버전을 바꿀 때는 모든
 `packages/<name>/pyproject.toml`과 각 import 패키지의 `__version__`, meshloom의 `Cargo.toml`을 바꾸고, 우리 배포판
 사이의 의존성은 그 마이너 계열 안(0.0.2라면 `>=0.0.2,<0.1`, 0.1.x라면 `>=0.1.0,<0.2`)으로 두되 `simcase`는 내부
 `physmat.kernels`와 `galerkin.kernels`를 부르므로 `physmat`과 `galerkin`을, `sipi`는 내부 `galerkin.kernels`를

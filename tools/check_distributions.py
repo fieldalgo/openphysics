@@ -38,8 +38,8 @@ ROOT = Path(__file__).resolve().parents[1]
 PACKAGES = ("galerkin", "galerkin-refsol", "meshine", "meshloom", "gmshio", "physmat", "simcase", "sipi",
             "openphysics")
 # Built, checked and versioned with the others, but not uploaded to PyPI by release.yml: --select-release
-# drops their files. meshloom's wheels are built and tested by meshloom-wheels.yml.
-NOT_RELEASED = ("meshloom",)
+# drops their files. Empty: every distribution under packages/ is released, meshloom with its platform wheels.
+NOT_RELEASED = ()
 # packages/<name>/ holds what its distribution ships and nothing else: the import
 # package under src/ and the files below. Tests, docs, examples and tools live at
 # the repository root. Nothing here is a list of individual files.
@@ -63,7 +63,7 @@ RELEASE_PLATFORMS = ("manylinux_2_17_x86_64", "manylinux_2_17_aarch64", "macosx_
                      "macosx_11_0_arm64", "win_amd64")
 # The Studio CAD worker's platform wheels (tools/studio_cad/build_wheel.py): built from tools/, not
 # packages/, with no sdist, one per release platform, each holding exactly the wheel package, the
-# executable and the notices. Not yet part of a release (stage 8; the project owner decides).
+# executable, the notices and the SBOM. Released with the others: release.yml builds its wheels and uploads them.
 CAD_WORKER = "openphysics-cad-worker"
 CAD_WORKER_PACKAGE = "openphysics_cad_worker"
 CAD_WORKER_SOURCE = ROOT / "tools" / "studio_cad"
@@ -430,11 +430,39 @@ def assemble(output, kernels):
           f"CAD worker's); artifacts: {output}")
 
 
-def select_release(output):
-    """Drop the files of the NOT_RELEASED distributions from output and rewrite SHA256SUMS.
+def released_files(names):
+    """Check that ``names`` (file names) are exactly one release; returns them sorted.
 
-    The files kept must equal the SHA256SUMS that --build-only wrote, and be one sdist and one
-    wheel of each released distribution. The release workflow uploads exactly these files.
+    One sdist of each released distribution under packages/; one ``py3-none-any`` wheel of each pure
+    one; one wheel per RELEASE_PLATFORMS of each COMPILED one and of the CAD worker, which has no sdist.
+    """
+    released = sorted({canonicalize_name(name) for name in PACKAGES} - {canonicalize_name(n) for n in NOT_RELEASED})
+    want = {(name, "sdist") for name in released}
+    for name in released:
+        want |= {(name, platform) for platform in RELEASE_PLATFORMS} if name in COMPILED else {(name, "any")}
+    want |= {(CAD_WORKER, platform) for platform in RELEASE_PLATFORMS}
+    found = []
+    for name in names:
+        if name.endswith(".whl"):
+            distribution, _, _, tags = parse_wheel_filename(name)
+            platforms = {t.platform.replace("manylinux2014_", "manylinux_2_17_") for t in tags}
+            if len(platforms) != 1:
+                raise RuntimeError(f"{name}: one platform per wheel")
+            found.append((str(distribution), platforms.pop()))
+        else:
+            found.append((str(parse_sdist_filename(name)[0]), "sdist"))
+    if sorted(found) != sorted(want) or len(found) != len(set(found)):
+        raise RuntimeError(f"not one release: missing {sorted(set(want) - set(found))}, "
+                           f"extra or repeated {sorted(f for f in found if f not in want or found.count(f) > 1)}")
+    return sorted(names)
+
+
+def select_release(output):
+    """Drop the files of the NOT_RELEASED distributions from output, check the rest and rewrite SHA256SUMS.
+
+    Runs after --assemble. The files must equal its SHA256SUMS, and those kept must be exactly one
+    release (released_files: 9 sdists, 8 pure wheels and 5 platform wheels each of meshloom and the CAD
+    worker, 27 files). The release workflow uploads exactly these files.
     """
     sums = {}
     for line in (output / "SHA256SUMS").read_text(encoding="utf-8").splitlines():
@@ -455,12 +483,10 @@ def select_release(output):
             continue
         kept.append(name)
         identities.append((distribution, wheel))
-    released = {canonicalize_name(name) for name in PACKAGES} - dropped
-    if sorted(identities) != sorted((name, wheel) for name in released for wheel in (False, True)):
-        raise RuntimeError(f"expected one sdist and one wheel of each of {sorted(released)}, found {kept}")
+    kept = released_files(kept)
     (output / "SHA256SUMS").write_text("".join(f"{sums[name]}  {name}\n" for name in kept), encoding="utf-8")
-    print(f"Selected {len(kept)} release files of {len(released)} distributions "
-          f"(not released: {', '.join(NOT_RELEASED)}); artifacts: {output}")
+    print(f"Selected {len(kept)} release files of {len({d for d, _ in identities})} distributions "
+          f"(not released: {', '.join(NOT_RELEASED) or 'none'}); artifacts: {output}")
 
 
 def main():
@@ -473,8 +499,8 @@ def main():
                         help="after a --build-only run into --output: replace the compiled wheels by the "
                              "release platform wheels found under KERNELS and rewrite SHA256SUMS")
     parser.add_argument("--select-release", action="store_true",
-                        help="after a --build-only run into --output: drop the distributions a release does "
-                             "not upload (NOT_RELEASED) and rewrite SHA256SUMS")
+                        help="after --assemble into --output: drop the distributions a release does not "
+                             "upload (NOT_RELEASED), require exactly one release and rewrite SHA256SUMS")
     args = parser.parse_args()
     output = args.output.resolve()
     if args.select_release:

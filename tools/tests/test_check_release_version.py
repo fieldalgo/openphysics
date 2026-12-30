@@ -174,3 +174,24 @@ def test_checkout_checks_the_cad_worker_wheel_version():
     version, _ = release.check(ROOT)
     init = ROOT / "tools/studio_cad/wheel/openphysics_cad_worker/__init__.py"
     assert release.source_version(init) == version
+
+
+def test_a_requirement_on_a_tool_built_wheel_names_exactly_the_version(tmp_path):
+    # The CAD worker must answer simcase's protocol, which changes between releases.
+    root = tree(tmp_path, extra_sibling='"core[fast]>=0.1.0,<0.2", "worker==0.1.0"')
+    write(root, "tools/studio_cad/wheel/worker/__init__.py", '__version__ = "0.1.0"\n')
+    assert release.check(root)[1] == []
+    tree(tmp_path, extra_sibling='"core[fast]>=0.1.0,<0.2", "worker>=0.1.0,<0.2"')
+    assert release.check(root)[1] == [
+        "packages/suite/pyproject.toml optional-dependencies.fast: 'worker>=0.1.0,<0.2' must name exactly ==0.1.0"]
+
+
+def test_the_cad_extra_pins_the_worker_to_the_release():
+    import tomllib
+    from packaging.requirements import Requirement
+    version, errors = release.check(ROOT)
+    assert errors == []
+    meta = tomllib.loads((ROOT / "packages/openphysics/pyproject.toml").read_text(encoding="utf-8"))["project"]
+    cad = {Requirement(r).name: str(Requirement(r).specifier) for r in meta["optional-dependencies"]["cad"]}
+    assert cad == {"meshloom": f"<0.1,>={version}", "openphysics-cad-worker": f"=={version}"}
+    assert not [r for r in meta["dependencies"] if Requirement(r).name in cad]
