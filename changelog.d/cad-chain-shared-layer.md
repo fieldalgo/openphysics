@@ -1,0 +1,9 @@
+# Added
+
+## English
+
+- `simcase.carry_field3d(source, values, target, *, location, unit, name=None)` hands a field of one solve to the next when both solve on one mesh of four-node tetrahedra. It is galerkin's same-mesh transfer (`galerkin.coupling.Field` and `transfer`) under simcase's name: finite values at the nodes or one per tetrahedron, the two meshes compared exactly, the values returned unchanged. Studio's CAD studies now use it where two consecutive solves of a one-way run share a mesh of first-order elements: the Joule heat goes to the heat solve of a joule study, and the temperature to the elastic solve of a thermo-structural study. This is the layer a multiphysics document uses for its 3D chain. No record changes: the replies of the acceptance cases of the coupling, transfer, structure, physics, partial-recompute and sweep runners are the same byte for byte as before, apart from run identifiers, times and memory. Fields moved between two meshes, the temperature that a study on listed bodies reads at its own nodes, and second-order elements are as before. See [the 3D heat page](docs/packages/simcase/thermal_steady3d.md) and [the architecture page](docs/architecture.md).
+
+## 한국어
+
+- `simcase.carry_field3d(source, values, target, *, location, unit, name=None)`는 두 풀이가 4절점 사면체 메시 하나에서 풀 때 한 풀이의 필드를 다음 풀이로 넘깁니다. galerkin의 같은 메시 전달(`galerkin.coupling.Field`와 `transfer`)을 simcase 이름으로 부르는 것입니다. 노드 값이나 사면체마다의 유한한 값을 받고, 두 메시를 정확히 견주며, 값을 바꾸지 않고 돌려줍니다. Studio의 CAD 연구는 이제 한 방향 실행의 잇닿은 두 풀이가 1차 요소 메시 하나를 함께 쓸 때 이 함수를 씁니다. joule 연구에서는 줄 발열이 열 풀이로, thermo_structural 연구에서는 온도가 탄성 풀이로 넘어갑니다. 다중물리 문서가 3D 사슬에 쓰는 것과 같은 층입니다. 기록은 바뀌지 않습니다. 결합, 전달, 구조, 물리, 부분 재계산, 훑기의 수용 사례 응답은 실행 식별자, 시간, 메모리 말고는 전과 바이트까지 같습니다. 두 메시 사이에서 옮기는 필드, 바디를 나열한 연구가 자기 노드에서 읽는 온도, 2차 요소는 전과 같습니다. [3D 열 쪽](packages/simcase/thermal_steady3d.md)과 [아키텍처 쪽](architecture.md)을 보십시오.
