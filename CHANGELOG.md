@@ -78,7 +78,7 @@ What each package implements, and its limits, is in the
 
 ## [Unreleased]
 
-## [0.0.2] - 2026-12-28
+## [0.0.2] - 2026-12-31
 
 The first release of the OpenPhysics packages on PyPI. [What is in the first release](docs/first-release.md) says what it
 solves, how the answers were checked and what its limits are.
