@@ -1,0 +1,191 @@
+# Steady electric conduction on a 3D component (`electric.steady3d`)
+
+**English** | [한국어](../../locales/ko/pages/packages/simcase/electric_steady3d.md)
+
+[Documentation home](../../README.md)
+
+`electric.steady3d` solves steady DC conduction, −∇·(σ∇V) = 0, on one `3d` component of a version 1
+geometry block, in format 0.3 documents. It solves the conduction only: it is the electric solve of
+[`joule.steady3d`](joule_steady3d.md) without the heat solve. The geometry, the mesh routes and the
+boundary names are those of [`thermal.steady3d`](thermal_steady3d.md), the mesh is the one
+`joule.steady3d` builds, and the solve is
+[`galerkin.solve_steady_electric_3d`](../galerkin/electric_steady3d.md) with the same arguments. For
+the same geometry, materials, potentials and mesh block the saved arrays equal the electric arrays
+of a `joule.steady3d` document bit for bit ([ES1](#validation)). The command line and Python run it;
+Studio does not.
+
+Face names: for a `layers` body, `left` and `right` are the sides at x min and max, `bottom` and `top` the sides at y min and max, and `z0` and `z1` the ends at z min and max ([face names of a layers body in 3D](geometry_document.md#face-names-of-a-layers-body-in-3d)).
+
+The shipped example `electric_strip3d` is a copper strip 100 mm long, 10 mm wide and 1 mm thick with
+40 mV between its ends. Its current is σ A ΔV / L = 232 A, its resistance 0.04 V / 232 A = 0.1724 mΩ and
+its Joule power 9.28 W.
+
+```json
+{
+  "openphysics": "0.3",
+  "name": "A copper strip carries 232 A between two terminals 40 mV apart",
+  "geometry": {"version": 1, "components": {"strip": {
+    "dimension": "3d", "length_unit": "mm",
+    "domain": {"xmin": 0, "xmax": 100, "ymin": 0, "ymax": 10, "zmin": 0, "zmax": 1},
+    "background": {"material": null},
+    "features": [{"name": "stack", "type": "layers", "z0": 0,
+                  "layers": [{"name": "strip", "thickness": 1, "material": "copper"}]}]}}},
+  "materials": {"copper": {"electrical_conductivity": "5.8e7 S/m"}},
+  "physics": {"dc": {
+    "type": "electric.steady3d",
+    "prescribed_electric_potential": {"left": "40 mV", "right": "0 V"}}},
+  "mesh": {"element_size": "2 mm"},
+  "study": {"type": "single"},
+  "results": {"save_fields": true, "plots": false}
+}
+```
+
+```python
+from simcase import Document, run
+result = run(Document.load("strip.json"))
+result.electric_potential                             # per node, V
+result.current_density, result.joule_power_density    # per tetrahedron, A/m^2 and W/m^3
+result.inward_current                                 # {"left": A, "right": A}, positive into the model
+result.balance()["resistance"]                        # ohm, with two fixed-potential keys
+result.save("out/")                                   # summary.json, fields.npz, model.json, log.txt
+```
+
+`simcase.build_joule3d_mesh(document)` makes the mesh the type solves on, and
+`simcase.solve_joule3d(doc, mesh)` solves a document of this type on it, or on its
+`mesh3d_from_arrays` read-back, and returns the result `simcase.run` returns, bit for bit
+([on an existing mesh](thermal_steady3d.md#on-an-existing-mesh); [ES2](#validation)).
+
+## Keys
+
+| Key | Meaning |
+|---|---|
+| `physics.<name>.prescribed_electric_potential` | `{boundary name: potential}` in V. Required: at least one. |
+| `physics.<name>.preconditioner` | `"diagonal"` or `"amg"`: solve a large model by iteration, as [`joule.steady3d`](joule_steady3d.md#large-models-by-iteration) does for its electric solve |
+| `materials.<m>.electrical_conductivity` | one constant value in S/m, more than zero, for every region whose material is `m` |
+| `physics.<name>.accept` | `{code: reason}`: acknowledges a warning of the run, so that `run --strict` passes it. The type's own solve raises none; the mesh of a curved shape can raise `W-CURVED-VOLUME` |
+| `mesh.element_size` | required, as for `thermal.steady3d` |
+
+A boundary name is what `joule.steady3d` takes on the route: a tag on the extrude route; a tag, a
+named boundary selection, a provenance name or a feature id on the meshloom route; a tag, an
+exterior part or a feature id on the builder route. Every outer face without a fixed potential is
+electrically insulating; each default tag left unnamed is reported as `I-DEFAULT-BOUNDARY` at
+`physics.<n>.prescribed_electric_potential.<tag>`. The mesh's diagnostics are those of
+[`thermal.steady3d`](thermal_steady3d.md#keys), `I-THIN-LAYER` included. A material property the
+type does not read, a `thermal_conductivity` for example, is reported as `I-UNUSED-PROPERTY`.
+
+Equal fixed potentials are a valid problem with a trivial answer: the run solves with no current and
+reports `I-NO-CURRENT` at `physics.<n>.prescribed_electric_potential`
+(`Every fixed potential is 1 V: no current flows.`).
+
+Refused, in words, with a code and a path. The refusals that `joule.steady3d` has for its electric
+solve are the same here, with this type's name:
+
+| Case | Code, path | Words |
+|---|---|---|
+| a key of the heat solve: `prescribed_temperature`, `inward_heat_flux`, `convection`, `initial_temperature`, `iteration` | `E-CONTRACT`, `physics.<n>.<key>` | `electric.steady3d solves the conduction only and takes no <key>; joule.steady3d solves the conduction and the heat` |
+| `heat_source_density` | `E-CONTRACT`, `physics.<n>.heat_source_density` | `electric.steady3d solves the conduction only: it has no heat equation and takes no heat_source_density` |
+| `thermal_conductivity` or `electrical_conductivity` on the physics entry | `E-CONTRACT` at the key | `… reads no thermal_conductivity`; `electric.steady3d takes electrical_conductivity from materials.<m>` |
+| `inward_current`, `inward_current_density` | `E-KEY-UNKNOWN` at the key | not taken yet: every outer face without a fixed potential is electrically insulating |
+| no `prescribed_electric_potential` | `E-KEY-MISSING`, `physics.<n>.prescribed_electric_potential` | `physics.<n> needs prescribed_electric_potential` |
+| an empty `prescribed_electric_potential` | `E-KEY-MISSING`, `physics.<n>.prescribed_electric_potential` | `an electric conduction document needs a fixed potential on at least one outer face` |
+| a boundary name the route does not have | `E-SELECTION-UNKNOWN`, `physics.<n>.prescribed_electric_potential.<name>` | the names the route has |
+| a fixed potential on an inner face | `E-CONTRACT`, `physics.<n>.prescribed_electric_potential.<name>` | `Fixed potential needs an outer face; a.z1 is inside.` |
+| two fixed-potential names whose faces share a node (checked on the mesh, at the run) | `E-CONTRACT`, the second name | `z0 and left share nodes; choose faces that do not touch.` |
+| a group of connected tetrahedra with no fixed potential (at the run) | `E-CONTRACT`, `physics.<n>.prescribed_electric_potential` | `the connected group of regions b has no fixed potential.` |
+| a material without `electrical_conductivity` | `E-PROPERTY-MISSING`, `materials.<m>.electrical_conductivity` | `Electrical conductivity is missing for rod; electric.steady3d needs it (an insulator takes a small positive value).` |
+| a conductivity model or a temperature table (`linear_resistivity`, `"physmat:copper_vs_temperature"`) | `E-CONTRACT`, `materials.<m>.electrical_conductivity` | a conductivity model needs an evaluation temperature, which this type does not have |
+| a conductivity of zero (at the solve) | `E-DOMAIN`, `physics.<n>` | `the electric.steady3d solve needs a finite positive value here (…); check the material values.` |
+| a `2d` component | `E-CONTRACT`, `geometry.components.<c>.dimension` | `electric.steady3d takes a 3d component; 2d regions take electric.steady2d` |
+| a study other than `{"type": "single"}` | `E-CONTRACT`, `study.type` | `study: electric.steady3d supports only {"type": "single"}` |
+| `results.plots` true | `E-CONTRACT`, `results.plots` | `electric.steady3d is headless; plots=true is not supported` |
+| more elements than `mesh.element_count_limit` | `E-MESH-ESTIMATE`, `mesh.element_count_limit` | as for `thermal.steady3d` |
+| a document of another format (`"openphysics": "0.2"`) | `E-FORMAT`, `openphysics` | `electric.steady3d reads format 0.3 documents only ("openphysics": "0.3")` |
+
+A solve that cannot use the document's values is refused at `physics.<n>` in the words of
+[`joule.steady3d`](joule_steady3d.md#keys) with this type's name.
+
+## Results
+
+`summary.json` has `result_format` `electric.steady3d-result-v1` and `field_layout`
+`electric3d-p1-node-tet-regions-v1`, with the shared envelope of format 0.3 results, `mesh_route`,
+the regions (material, tetrahedra, volume, `electrical_conductivity`), the materials, the fixed
+potentials as given, `current_sign` and `balance`, in value objects. With `preconditioner` given,
+`solver` says what was `requested` and, for the `electric` solve, the `preconditioner` its iteration
+used (null when it was factorized without one), `iterations` and `factorized`.
+
+| Key | Unit | Meaning |
+|---|---|---|
+| `inward_current` | A | per fixed-potential name, positive into the model |
+| `current_imbalance` | A | the sum of `inward_current` |
+| `potential_difference`, `resistance` | V, Ω | with exactly two fixed-potential names only: ΔV = V(first) − V(second) in document order, R = ΔV / `inward_current`(first), left out when the two potentials are equal (no current flows) or that current is zero (an open circuit: the two names on bodies that do not touch) |
+| `inward_electric_power` | W | Σ V_k I_k, the power the terminals supply |
+| `joule_power` | W | ∫ J·E dV over the tetrahedra |
+| `electric_power_imbalance` | W | `inward_electric_power` − `joule_power` |
+| `minimum_electric_potential`, `maximum_electric_potential` | V | extremes over the nodes |
+
+The names are those of the 3D kinds (`inward_current`), not the per-depth names of
+[`electric.steady2d`](electric_joule.md).
+
+`fields.npz` holds the electric arrays of `joule.steady3d`, under the same names, in the same order
+and with the same types:
+
+| Array | Shape | Unit | Location |
+|---|---|---|---|
+| `node_coordinates` | (N, 3) | m | nodes |
+| `tetrahedra`, `tetrahedron_regions` | (T, 4), (T,) | — | tetrahedra |
+| `electric_potential` | (N,) | V | nodes |
+| `electric_field`, `current_density` | (T, 3) | V/m, A/m² | tetrahedron centroids |
+| `electrical_conductivity`, `joule_power_density` | (T,) | S/m, W/m³ | tetrahedron centroids |
+| `electric_prescribed_node_ids`, `prescribed_electric_potential` | (P,) | —, V | fixed-potential nodes |
+
+`simcase.export` does not take this layout yet (refused as an unsupported layout); read `fields.npz`.
+
+## Validation
+
+Pre-registered checks ES1 to ES7 (`tests/simcase/test_electric_steady3d_documents.py`), fixed before the type
+was written and measured on Linux x86-64 (2026-12-30). The measured column is an observation; each
+check's gate is its threshold:
+
+| Check | Case | Threshold | Measured |
+|---|---|---|---|
+| ES1 the arrays of `joule.steady3d` | five mesh routes (two extruded layers, two meshloom boxes, a via in a slab on the builder route, a coaxial annulus on the general curved route, a spherical shell on the builder route): this type against a `joule.steady3d` document with the same geometry, materials, potentials and mesh block; also with `preconditioner: "diagonal"`, on the two boxes (factorized) and on the two layers at 14,739 nodes (solved by iteration) | the ten saved arrays have the same SHA-256; the terminal currents, `joule_power` and `inward_electric_power` are equal as floats; with `preconditioner` the same `solver.electric` record | the same on all five and on both with `preconditioner` (1,147 iterations at 14,739 nodes) |
+| ES2 the engine called directly | two extruded layers and the via in a slab: `simcase.run` against `solve_steady_electric_3d` called with the same arguments, and `solve_joule3d` on the built mesh and on its `mesh3d_from_arrays` read-back | the same SHA-256 of the arrays; the same summary without `timing` | the same |
+| ES3 cases P1 holds exactly | a bar 0.05 × 0.05 × 0.2 m along z, 2 V: uniform (10 S/m, I = 0.25 A), two materials in series (0.12 m of 10 S/m and 0.08 m of 0.5 S/m) and two in parallel; extrude and meshloom routes (in parallel: meshloom), h = 0.02, 0.01 and 0.005 m | max nodal \|V_h − V\| / V₀ ≤ 1e-10, in series also on the interface; current density and Joule power density of every tetrahedron (each material's own, in series and in parallel), current, power and resistance ≤ 1e-9 relative | potential 3.2e-14, interface 9.8e-15, current density 2.3e-13, Joule power density 4.5e-13, current, power and resistance 1.8e-13 (the largest over the cases) |
+| ES4 a spherical shell | a = 0.4 m, b = 1 m, 10 S/m, 1 V between the two spheres, builder route: V = V₀ (1/r − 1/b) / (1/a − 1/b), I = 4πσV₀ / (1/a − 1/b) = 83.7758 A; h = 0.2, 0.1 and 0.05 m (2,708, 18,753 and 144,919 tetrahedra) | the relative L2 error of V and the relative error of I decrease; the observed order of each on the last pair ≥ 1.5; I within 5e-3 at h = 0.05 m | L2 7.30e-2, 1.44e-2, 3.58e-3 (orders 2.34, 2.01); current 5.58e-2, 1.09e-2, 2.45e-3 (orders 2.35, 2.16) |
+| ES5 refusals | the cases of the table above and an unknown key | the code, the path and the words | 26/26 |
+| ES6 notes | the five routes of ES1: the notes of this type against those of the `joule.steady3d` run that belong to the conduction and to the mesh; equal potentials; a `thermal_conductivity` the type does not read | the same set of (code, path); no note of a heat solve; `I-NO-CURRENT` and `I-UNUSED-PROPERTY` | the same on all five |
+| ES7 saved result | the uniform bar saved | four files; `physics_type`, `result_format` and `field_layout`; the keys of the summary and of `balance` in order; the ten arrays first in `fields.npz`; no `temperature` | as stated |
+
+ES4 has no gate on the general curved route. The coaxial annulus of ES1 (a = 0.2 m, b = 1 m, 0.5 m
+long, I = 2πσLV₀ / ln(b/a) = 19.5198 A) gave, at h = 0.2, 0.1 and 0.05 m, L2 errors 3.55e-2, 1.03e-2,
+3.00e-3 (orders 1.78, 1.78) and current errors 2.30e-2, 8.48e-3, 2.50e-3 (orders 1.44, 1.76): below
+second order on these sizes. The same orders were seen with `joule.steady3d`'s electric solve before
+the type was written, which is why the shell on the builder route carries the gate.
+
+The conduction itself, its terminal currents and its behaviour next to an insulator are validated
+with [`joule.steady3d`](joule_steady3d.md#validation) (JH1 to JH5) and with
+[the engine](../galerkin/electric_steady3d.md): by ES1 those results hold for this type.
+
+## Limits
+
+- Constant conductivity only: one value per material. A σ(T) model needs a temperature and is taken
+  by [`joule.steady3d`](joule_steady3d.md#temperature-dependent-conductivity).
+- No terminal current or current density input: every outer face without a fixed potential is
+  insulating. A fixed potential needs a group of faces that touches no other.
+- Every region conducts: a material without `electrical_conductivity` is refused (an insulator
+  takes a small positive value, within the conductivity ratios
+  [`joule.steady3d` is checked for](joule_steady3d.md#limits)).
+- A refusal of the solve quotes galerkin's sentence as galerkin gives it; it may name the solver's
+  arguments and regions rather than the document's paths and materials.
+- Two sentences of the kind name Joule for this type as well. A stage function of the 2D optical workflow
+  called on a document of this type (`simcase.build_mesh`, for example) is refused with `build_mesh is an EM 2D
+  stage; use run(document) for joule.steady3d`; `run(document)` is the call for this type too. And when the
+  document has no `results` block, `summary.json` and `simcase explain` give the reason of the default as
+  `structural default of Joule documents`.
+- `solve_joule3d` refuses a mesh of the other route. On the extrude route it does not compare the mesh with the
+  document, as for `joule.steady3d`: a mesh built for another document is solved as given (a bar twice as long
+  gives twice the resistance, under this document's name), or fails with a Python `KeyError` when its regions
+  have other names. Give it the mesh `build_joule3d_mesh` made for the document.
+- On the general curved route the observed order was below two on the sizes tried (Validation above).
+- The meshloom and builder routes are experimental, as for `thermal.steady3d`. Studio does not run
+  the type, and `simcase.export` refuses the layout.

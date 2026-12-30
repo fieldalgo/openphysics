@@ -19,7 +19,7 @@ BUILTIN = {
     "prestressed_harmonic3d": {"mechanics.prestressed_harmonic3d"},
     "thermal.steady3d": {"thermal.steady3d"},
     "thermal.transient3d": {"thermal.transient3d"},
-    "joule3d": {"joule.steady3d", "joule.transient3d"},
+    "joule3d": {"joule.steady3d", "joule.transient3d", "electric.steady3d"},
     "mechanics.thermoelastic3d": {"mechanics.thermoelastic3d"},
     "mechanics3d": {"mechanics.elasticity3d", "mechanics.modes3d", "mechanics.buckling3d",
                     "mechanics.harmonic3d", "mechanics.transient3d", "mechanics.vibroacoustic3d"},
@@ -346,7 +346,8 @@ def test_unknown_type_error_lists_every_registered_type():
     # 119 until thermal.mhd_duct2d
     # 120 until the modes and buckling of plates and shells
     # 124 until mechanics.vibroacoustic_exterior3d
-    assert len(listed) == 125
+    # 125 until electric.steady3d
+    assert len(listed) == 126
     with pytest.raises(DocumentError) as error:
         Document.from_dict(data)
     assert [(d.code, d.path) for d in error.value.diagnostics] == [("E-VALUE-FORM", "physics.em1.type")]

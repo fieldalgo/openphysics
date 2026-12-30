@@ -291,11 +291,11 @@ _BUILTIN_MANIFEST = {
                          "ports": [_out("temperature", "temperature", "K", "node")]},
     "thermal.transient3d": {"field": "heat", "engine": "galerkin", "process": "in_process",
                             "ports": [_out("temperature", "temperature", "K", "node")]},
+    # no temperature port: electric.steady3d, a type of this kind, solves no heat and saves no temperature
     "joule3d": {"field": "electric", "engine": "galerkin", "process": "in_process",
                 "ports": [_out("electric_potential", "electric_potential", "V", "node"),
                           _out("current_density", "current_density", "A/m^2", "element"),
-                          _out("joule_power_density", "joule_power_density", "W/m^3", "element"),
-                          _out("temperature", "temperature", "K", "node")]},
+                          _out("joule_power_density", "joule_power_density", "W/m^3", "element")]},
     "thermoelectric3d": {"field": "electric", "engine": "galerkin", "process": "in_process",
                          "ports": [_out("electric_potential", "electric_potential", "V", "node"),
                                    _out("temperature", "temperature", "K", "node")]},
