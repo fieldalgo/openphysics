@@ -145,3 +145,21 @@ def test_the_temperature_block_solves_use_the_v_cycle():
     blocks = bf.LAST["temperature_block_iterations"]
     assert blocks and all(0 < b < 1000 for b in blocks)
     assert result.temperature_agreement <= 1e-8
+
+
+def test_a_stalled_linear_solve_is_recorded_and_never_the_accepted_last_step(krylov_inject, record_property):
+    """Stall-then-continuation (accepted on two conditions): every stalled linear solve shows in the path and in
+    LAST with its count, and an attempt whose last step's linear solve stalled does not count as converged."""
+    _mesh, honest = cases.cavity(2, 1e3, solver="gmres")
+    solves = len(bf.LAST["gmres_iterations"])                     # the full-gravity attempt's linear solves
+    assert honest.continuation == ((1.0, solves, honest.continuation[0][2], True, 0),)
+    krylov_inject("stall_at", solves)                              # its last step, just before convergence
+    _mesh, result = cases.cavity(2, 1e3, solver="gmres")
+    first = result.continuation[0]
+    record_property("stall_record", {"path": result.continuation, "stalls": bf.LAST["gmres_stalls"]})
+    print(f"forced stall at solve {solves}: path {result.continuation}, LAST stalls {bf.LAST['gmres_stalls']}")
+    assert first[0] == 1.0 and first[3] is False and first[4] == 1      # rejected, and counted
+    assert bf.LAST["linear_stalls"] == 1 and len(bf.LAST["gmres_stalls"]) == 1
+    assert result.continuation[-1][0] == 1.0 and result.continuation[-1][3]   # the continuation converged
+    assert sum(p[4] for p in result.continuation) == 1
+    assert np.max(np.abs(np.asarray(result.velocity) - honest.velocity)) <= 1e-7 * np.max(np.abs(honest.velocity))
