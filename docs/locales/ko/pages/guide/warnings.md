@@ -374,6 +374,9 @@ warning W-P1-LOCKING at mesh.subdivision_count
 | `W-ROUNDING-RESOLUTION` | 어떤 장의 차이가 절대 수준에서 그 장의 반올림보다 작음(부력 유동의 온도: 대류가 있든 없든 속도가 적어도 대략 eps T0 / dT만큼 틀릴 수 있음, 옆에서 데운 공기 정사각형에서 잼, 벽 열유속이나 체적 열원이 있으면 더 큼; 전기화학의 전위: 대략 eps \|phi\| / dphi까지 풀림). | 속도나 전류를 쓰지 마세요. 준 차이가 수의 정밀도에 비해 너무 작습니다 | [transient_buoyant_flow › 진단과 오류](../packages/simcase/transient_buoyant_flow.md#진단과-오류) |
 | `W-BACKFLOW-TEMPERATURE` | 지정 온도가 없는 경계로 유체가 들어옴. | 그 경계에 `prescribed_temperature`를 주거나 경계를 멀리 두세요 | [buoyant_flow › 진단과 오류](../packages/simcase/buoyant_flow.md#진단과-오류) |
 | `W-BUOYANT-ENGINE` | 부력 유동 엔진의 그 밖의 경고. 내용은 메시지에 있음. | 메시지의 글을 읽으세요. 엔진이 한 말입니다 | [buoyant_flow › 진단과 오류](../packages/simcase/buoyant_flow.md#진단과-오류) |
+| `W-OPEN-BOUNDARY` | 속도 지정도 견인력도 없는 유체 경계 면은 벽이 아니라 열린 경계(견인력 0)임. 메시지가 그 면의 수를 알림. | 유체의 모든 경계에 속도(벽은 [0, 0, 0])나 견인력을 주세요 | [buoyant_flow3d › 진단과 오류](../packages/simcase/buoyant_flow3d.md#진단과-오류) |
+| `W-THERMAL-LAYER` | 가열되거나 냉각되는 벽의 유체 셀이 Rayleigh 추정이 주는 열 경계층의, 엔진이 보정한 배수보다 두꺼움. 메시지가 경계층과 가장 두꺼운 벽 셀을 알림. | 가열·냉각 벽에서 더 작은 mesh.element_size로 다시 풀어 비교하세요 | [buoyant_flow3d › 진단과 오류](../packages/simcase/buoyant_flow3d.md#진단과-오류) |
+| `W-HYDROSTATIC-LOAD` | 압력이 받쳐 주는 하중이 운동량 행의 척도를 채워 Newton 허용 오차가 더 큰 속도 오차를 허용함. 메시지가 그 비와 오차를 알림. | body_force_density에서 정수압 부분을 빼세요. 중력은 beta (T - T_ref)로 작용합니다 | [buoyant_flow3d › 진단과 오류](../packages/simcase/buoyant_flow3d.md#진단과-오류) |
 | `W-RADIATION-THIN` | 광학적으로 얇은 매질에 P1 근사를 씀. | `"method": "discrete-ordinates"`로 하세요 | [participating_radiation2d › 거부와 경고](../packages/simcase/participating_radiation2d.md#거부와-경고) |
 | `W-RADIATION-LAYER` | 셀이 매질 속 복사의 경계층에 비해 거침. | 벽과 모서리의 셀을 줄이세요 | [participating_radiation2d › 거부와 경고](../packages/simcase/participating_radiation2d.md#거부와-경고) |
 | `W-RADIATION-NEGATIVE` | 풀이한 입사 복사나 방사도가 음수임. | 메시를 줄이세요. 음수인 값은 쓰지 마세요 | [participating_radiation2d › 거부와 경고](../packages/simcase/participating_radiation2d.md#거부와-경고) |
