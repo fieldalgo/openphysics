@@ -816,7 +816,11 @@ class _Walker:
                                            + ", ".join(PROPERTY_REFERENCE_KEYS[:-1]) + f" and {PROPERTY_REFERENCE_KEYS[-1]} only (a temperature table); "
                                            f"{name} takes a value")
             return None
-        if slot.get("model_types") is not None and not self._physics_types() & set(slot["model_types"]):
+        if slot.get("model_types") is None:                            # a physics entry's own property
+            self.error("E-CONTRACT", path, f'"{value}" names a temperature table, and {name} takes a value here. A table is read from a '
+                                           f"material of the document (materials.<m>.{name}), by the types that take one")
+            return None
+        if not self._physics_types() & set(slot["model_types"]):
             self.error("E-CONTRACT", path, f'"{value}" names a temperature table; ' + slot["model_message"])
             return None
         if name == "electrical_conductivity":

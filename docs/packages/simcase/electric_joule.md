@@ -297,7 +297,8 @@ A material can take its `electrical_conductivity` from one of physmat's conducti
 
 - **Where.** `joule.temperature2d` region documents, `joule.steady3d` and `joule.transient3d`: the kinds
   that evaluate sigma at a temperature. The thermoelectric kinds read the same table by the same law, with
-  refusals and a summary of [their own](thermoelectric3d.md#temperature-tables). Every other kind refuses it by
+  refusals and a summary of [their own](thermoelectric3d.md#temperature-tables). The physics
+  entry of a document without regions takes a value and refuses the reference. Every other kind refuses it by
   name (*"physmat:…" names a temperature table; a conductivity model needs an evaluation temperature, …*).
 - **What.** The record's printed points, read as physmat gives them: the resistivity 1/sigma is linear
   between the points, sigma is its reciprocal, and nothing is extrapolated. galerkin receives a
