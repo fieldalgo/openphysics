@@ -701,9 +701,9 @@ class Heat3DRuns:
         if step == "mesh" and run.mesh_job:
             reply["mesh"] = self.meshes.cancel_job(run.mesh_job)
         if run.solve_process is not None:                   # a transient run's solve child: end it now
-            mesh3d_jobs._stop(run.solve_process)
+            exited = mesh3d_jobs._stop(run.solve_process)
             mesh3d_jobs.remove_tree(run.solve_dir)
-            reply["solve"] = {"exited": not run.solve_process.is_alive()}
+            reply["solve"] = {"exited": exited}
         return reply
 
     def shutdown(self) -> None:
