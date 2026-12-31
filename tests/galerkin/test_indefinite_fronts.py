@@ -140,3 +140,40 @@ def test_a_singular_block_is_refused_without_a_warning():
         warnings.simplefilter("error")
         with pytest.raises(NotPositive):
             IndefiniteFactor(matrix, fronts=fronts)
+
+
+def test_a_stiffness_stored_on_one_side_only_is_searched_and_not_refused(monkeypatch):
+    """An assembled K can keep an entry on one side of its diagonal that rounding made exactly 0, and so dropped, on the
+    other: the fronts take the pattern of both sides, and the modes are those of the route before them."""
+    from galerkin import _structural_eigen
+    from galerkin.core import cholesky
+    mesh = box_mesh(0.1, 0.1, 0.1, 12, 12, 12)
+    held = {(int(n), c): 0.0 for n in np.flatnonzero(mesh.nodes[:, 0] <= 1e-12) for c in range(3)}
+    operators = SolidOperators(mesh, 2e11, 0.3, 7850.0)
+    _, free = _elasticity3d.supported_dofs(mesh, held)
+    k, m = operators.stiffness[free][:, free].tocsc(), operators.mass[free][:, free].tocsc()
+    k.sum_duplicates()
+    k.sort_indices()
+    column = 100
+    row = next(int(r) for r in k.indices[k.indptr[column]:k.indptr[column + 1]] if r != column)
+    k[row, column] = 0.0                                                 # one side only, then dropped
+    k.eliminate_zeros()
+    pattern = k.copy()
+    pattern.data[:] = 1.0
+    assert k[column, row] != 0 and (pattern - pattern.T).nnz == 2       # (row, column) missing, (column, row) kept
+    plain = _structural_eigen.lowest_modes(k, m, 6, nodes=mesh.nodes, free=free)[0]
+
+    def refused(self, matrix):
+        raise cholesky.NotPositive("the route before the fronts")
+    monkeypatch.setattr(cholesky.Fronts, "factor", refused)
+    monkeypatch.setattr(cholesky.IndefiniteFactor, "__init__", lambda self, matrix, *, fronts: refused(self, matrix))
+    before = _structural_eigen.lowest_modes(k, m, 6, nodes=mesh.nodes, free=free)[0]
+    np.testing.assert_allclose(plain, before, rtol=1e-9)
+
+
+def test_only_the_fronts_refusals_take_the_old_route():
+    from galerkin import _structural_eigen
+    _structural_eigen._pattern_or_raise(NotPositive("a pivot"))
+    _structural_eigen._pattern_or_raise(ValueError("the pattern of the matrix must be symmetric: give both triangles"))
+    with pytest.raises(ValueError, match="something else"):
+        _structural_eigen._pattern_or_raise(ValueError("something else"))

@@ -13,6 +13,8 @@
   unknowns the solve holds about half the memory it held. The second search, for a body on which the plain search
   fails, factors on the same fronts where the cross-section is large and keeps its reverse Cuthill-McKee order for
   slender bodies: an imported part of 143,121 unknowns at element order 1 that went past 12.8 GB now takes 1.3 GB.
+  A stiffness whose stored pattern is not symmetric (an entry below rounding dropped on one side) is factored on
+  the union of its pattern and its transpose, and any refusal of the pattern takes the route used before.
 - `galerkin`: `tests/galerkin/modes_dense_fronts_compare.py` compares the 3D natural-frequency solve
   (`solve_structural_modes_3d`) of two source trees, one solve per process under a resident-memory limit, against
   criteria fixed before any result: answers bit for bit below the dissection threshold, frequencies within ten times
@@ -30,6 +32,8 @@
   거절되면 SuperLU가 전처럼 셉니다. 미지수 108,000~165,000개 부품에서 풀이는 전에 쓰던 메모리의 절반쯤을 씁니다.
   평범한 탐색이 실패하는 물체를 위한 두 번째 탐색은 단면이 크면 같은 front에서 분해하고, 가는 물체에는 역
   Cuthill-McKee 순서를 그대로 씁니다. 12.8 GB를 넘기던 1차 요소 미지수 143,121개의 가져온 부품이 이제 1.3 GB로 풀립니다.
+  저장된 패턴이 대칭이 아닌 강성(반올림 아래 항이 한쪽에서만 빠진 경우)은 패턴과 그 전치의 합집합에서 분해하며, 패턴이
+  거절되면 어느 경우든 전에 쓰던 경로로 갑니다.
 - `galerkin`: `tests/galerkin/modes_dense_fronts_compare.py`는 두 소스 트리의 3D 고유 진동수 풀이
   (`solve_structural_modes_3d`)를 견줍니다. 상주 메모리 한도 아래 프로세스마다 풀이 하나를 하며, 결과 전에 정한 기준으로
   봅니다. 분할 문턱 아래에서는 답이 비트 단위로 같고, 그 위에서는 진동수가 반올림 추정의 10배 안, 모양이 1e-8 안이며,
