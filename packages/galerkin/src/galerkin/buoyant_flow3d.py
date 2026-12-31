@@ -52,6 +52,11 @@ MAX_ITERATIVE_UNKNOWNS = 1_000_000  # interim limit (registration section 1); se
 REST_HEAT = 1e-2                   # at rest above onset: the wall heat within this of the conduction heat
 THERMAL_LAYER_RAYLEIGH = 1e3       # the thermal-layer check applies above this Rayleigh estimate
 THERMAL_LAYER_FACTOR = None        # c in h_n > c L Ra^(-1/4); None: not calibrated yet (G13), no warning
+#: above this eps T0 / dT (the rounding of temperatures near T0 over their differences dT) a solve is refused: up to
+#: 3e-3 the velocity was at most 2.2 times the stated eps T0 / dT off (7e-4 at most); from 5.8e-3 it was 3 to 24
+#: times off (measured on the 20 mm cube, n = 2, of water, air and mercury at 300 K, heated through a wall
+#: temperature, a wall flux, a volume source or a convection, Ra 1e3 and 1e5, 1e-8 to 1e-12 K)
+RESOLUTION_LIMIT = 1e-3
 INFLOW_FLOOR = 1e-9                # an inflow below this share of the largest boundary throughput is round-off
 INTERFACE = _system.INTERFACE
 SOLVERS = ("direct", "gmres")
@@ -583,6 +588,13 @@ def _warnings(system, temperature, velocity, heat):
         level = float(np.max(np.abs(temperature)))
         spread = float(np.ptp(temperature))
         resolved = np.finfo(float).eps * level / spread if spread > 0 else np.inf
+        if resolved > RESOLUTION_LIMIT:
+            raise ValueError(
+                f"rounding refuses this solve: temperature differences of {spread:.2g} K at a level of {level:.6g} K "
+                f"are resolved only to eps T0 / dT = {resolved:.1e}, above {RESOLUTION_LIMIT:g}; there the velocity "
+                "was measured 3 to 24 times further off than that, so no stated accuracy holds. Solve with "
+                "temperatures measured from a nearby level (T - T_ref) where the inputs allow it, or with larger "
+                "differences")
         # a stop above the rounding of the terms (rounding_multiple x > STOP_REPORTED; the rounding itself is
         # 0.1-0.25) leaves the velocity at least about STOP_ERROR x eps T0 / dT off: say so rather than the converged
         # value (the 2D engine's wording)
