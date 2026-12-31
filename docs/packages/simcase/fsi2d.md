@@ -335,6 +335,10 @@ as for the kind's other run warnings. The summary gives `energy_excess` and `loa
 from rest, so the start mechanisms the engine page describes need a start shape, which a document cannot give; what
 a document can meet is the transfer's growth below a critical time step. The shipped start-up example does not warn
 (`energy_excess` 4.8e-3 against its bound 2e-2, the interface transfer's share); the engine's case M, whose energy grows, does.
+An inflow from rest at a coarse step can warn for the interface transfer alone: on the engine page's plate, an inflow
+ramped from rest warns at step 10 of Δt 0.02 (excess 4.9e-2, the transfer's share 9.6e-2 at step 1 and 1.3e-2 at
+t = 0.4 s); its largest deflection then differs by 22 % from Δt 0.005 ([Limits](../galerkin/fsi.md#limits)). At
+Δt 0.01 and 0.005 it does not warn; below a critical step the transfer's growth is the other limit.
 
 ## Cost
 
