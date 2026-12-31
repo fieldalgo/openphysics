@@ -1,0 +1,7 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/galerkin/test_fsi_transient_energy.py": 3.3
+  }
+ }
+}
