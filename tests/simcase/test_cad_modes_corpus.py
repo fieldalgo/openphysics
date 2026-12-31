@@ -78,6 +78,7 @@ def test_fixtures_have_the_stated_measures():
     assert dims(f["cantilever_square"]) == [[200, 10, 10]]
     assert dims(f["cantilever_half"]) == [[200, 5, 5]]
     assert dims(f["cube_1mm"]) == [[1, 1, 1]]
+    assert dims(f["block30"]) == [[30, 30, 30]]
 
 
 def test_mo1_references_are_the_closed_forms():
@@ -218,7 +219,7 @@ def test_gates_are_section_8s():
 
 def test_mo9_refusals_name_the_contracts_codes():
     codes = {"CAD_SCHEMA", "CAD_RANGE", "CAD_MATERIAL_PROPERTY", "CAD_MATERIAL_RANGE", "CAD_STRUCTURE_ANCHOR",
-             "CAD_STRUCTURE", "CAD_RESULT_LIMIT"}
+             "CAD_STRUCTURE", "CAD_RESULT_LIMIT", "CAD_MESH_LIMIT"}
     refused = step("MO9", "refused")
     assert {r["code"] for r in refused} == codes
     for r in refused:
@@ -227,6 +228,11 @@ def test_mo9_refusals_name_the_contracts_codes():
             assert r["path"].startswith("/studies/0/")
     reasons = [r["params"].get("reason") for r in refused if r["code"] == "CAD_STRUCTURE"]
     assert reasons == ["modes_count", "modes_memory"]
+    # section 6: the estimate before meshing refuses first at 200 MB; the blunt block reaches the count after meshing
+    (early,) = [r for r in refused if r["code"] == "CAD_MESH_LIMIT"]
+    assert early["params"]["reason"] == "memory" and early["params"]["limit"] == 200
+    (late,) = [r for r in refused if r.get("params", {}).get("reason") == "modes_memory"]
+    assert late["start"] == "block30" and late["params"]["limit_mb"] == 1650
     props = [r["params"]["property"] for r in refused if r["code"] == "CAD_MATERIAL_PROPERTY"]
     assert props == ["density", "poisson_ratio"]
 

@@ -94,6 +94,14 @@ below, each in its own commit, ran again and passed, and are wired; MO1 stays re
   under the 5e6 limit and was not refused. Both studies now set element_order 2, with the expectations unchanged
   (a coordinator decision). Run again, all 16 items are refused as registered: the memory item with 292746
   unknowns and 53871 MB against 200 MB, the record item with 11755080 values against 5e6.
+  On the solve's final engine section 6's estimate before meshing has its coefficients (they were 0 when the
+  items were registered, so the order of the two memory refusals could not be seen), and at 200 MB it refuses
+  first, with `CAD_MESH_LIMIT` `memory` (estimate 2,735 MB). That item now expects this refusal. The count after
+  meshing is reached by a blunt block instead, whose count is above the estimate after meshing: 30 x 30 x 30 mm,
+  steel, its start held, order 2 at h 2 mm (19,249 tetrahedra), at 1,650 MB, refused with `modes_memory`,
+  85,668 unknowns and 2,064 MB counted, against 1,245 MB by the estimate after meshing. MO9's cantilever cannot
+  reach it: its count is under that estimate at every size tried (h 2, 1.5 and 1 mm). The codes, the gates and
+  every other item are unchanged (a coordinator decision).
 - MO10: the sweep's summary has an element_order column before mode_1_hz, which section 4 did not list. The rule
   is version 16 section 15.5's (first, where the study writes it); the contract now says so (`3d8441fdae`) and the
   case expects it (a coordinator decision). Run again, each of the three points equals its single run bit

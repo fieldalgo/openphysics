@@ -1004,6 +1004,124 @@
     }
    ],
    "conditions": []
+  },
+  "block30": {
+   "format": "openphysics-cad",
+   "version": 5,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 4,
+   "workplanes": [],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "a",
+       "xy": [
+        0.4,
+        -0.2
+       ]
+      },
+      {
+       "id": "b",
+       "xy": [
+        30.7,
+        0.9
+       ]
+      },
+      {
+       "id": "c",
+       "xy": [
+        29.4,
+        30.3
+       ]
+      },
+      {
+       "id": "d",
+       "xy": [
+        -0.5,
+        29.2
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "bottom",
+       "start": "a",
+       "end": "b"
+      },
+      {
+       "id": "right",
+       "start": "b",
+       "end": "c"
+      },
+      {
+       "id": "top",
+       "start": "c",
+       "end": "d"
+      },
+      {
+       "id": "left",
+       "start": "d",
+       "end": "a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "origin",
+       "kind": "origin",
+       "point": "a"
+      },
+      {
+       "id": "align-bottom",
+       "kind": "horizontal",
+       "line": "bottom"
+      },
+      {
+       "id": "align-right",
+       "kind": "vertical",
+       "line": "right"
+      },
+      {
+       "id": "align-top",
+       "kind": "horizontal",
+       "line": "top"
+      },
+      {
+       "id": "align-left",
+       "kind": "vertical",
+       "line": "left"
+      },
+      {
+       "id": "width",
+       "kind": "length",
+       "line": "bottom",
+       "value": 30
+      },
+      {
+       "id": "height",
+       "kind": "length",
+       "line": "right",
+       "value": 30
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude2",
+     "sketch": "sketch1",
+     "body": "body3",
+     "operation": "new",
+     "depth": 30,
+     "flip": false
+    }
+   ],
+   "conditions": []
   }
  },
  "cases": [
@@ -2179,15 +2297,49 @@
       "count": 4,
       "element_order": 2
      },
+     "code": "CAD_MESH_LIMIT",
+     "params": {
+      "tetrahedra": "> 0",
+      "volume_tetrahedra": "> 0",
+      "whole": true,
+      "h_mm": 1.0,
+      "curve_tolerance_mm": 0.1,
+      "graded_share": 0.0,
+      "reason": "memory",
+      "estimate": "> 200",
+      "limit": 200
+     },
+     "why": "the estimate before meshing above the run's memory (section 6)"
+    },
+    {
+     "op": "refused",
+     "h_mm": 2,
+     "start": "block30",
+     "supports": [
+      {
+       "kind": "fixed",
+       "faces": [
+        "body3/extrude2/sketch1/start"
+       ]
+      }
+     ],
+     "env": {
+      "OPENPHYSICS_CAD_MEMORY_LIMIT_MB": "1650"
+     },
+     "study": {
+      "kind": "modes",
+      "count": 4,
+      "element_order": 2
+     },
      "code": "CAD_STRUCTURE",
      "params": {
       "reason": "modes_memory",
       "unknowns": "> 0",
-      "factor_mb": "> 200",
-      "limit_mb": 200,
+      "factor_mb": "> 1650",
+      "limit_mb": 1650,
       "element_order": 2
      },
-     "why": "the factorization's count above the run's memory (section 6)"
+     "why": "the factorization's count above the run's memory (section 6): a blunt block, whose count is above the estimate after meshing (19249 tetrahedra: 145 + 57.14 MB per 1000 is 1245 MB; the count, 13.4 bytes per entry of 149.8 million over what the run holds, at least 2059 MB)"
     },
     {
      "op": "refused",
