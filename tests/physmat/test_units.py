@@ -1295,10 +1295,13 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # conjugate heat documents: 447 and 317 until then; and I-INITIAL-JUMP of the same documents: 64 infos until then.
     # I-INLET-UNSETTLED of the same documents (a last output before the run settles): 452 and 65 until then.
     # W-RICHARDS-STEP-ERROR and I-RICHARDS-STEP-NOT-JUDGED of flow.richards2d's step check: 447, 317 and 64 until then.
-    assert len(codes) == 458
+    # W-OPEN-BOUNDARY, W-THERMAL-LAYER, W-HYDROSTATIC-LOAD and I-ITERATIVE-SOLVE of thermal.buoyant3d (fluid faces left
+    # open, wall cells thicker than the thermal layer, a pressure-balanced load filling the momentum scale, the coupled
+    # system solved with GMRES by size): 447, 317 and 64 until then.
+    assert len(codes) == 462
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 66
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 324
-    assert sum(1 for c in codes.values() if c["severity"] == "info") == 68
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 327
+    assert sum(1 for c in codes.values() if c["severity"] == "info") == 69
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
         assert c["en"] and c["ko"]
