@@ -6,46 +6,26 @@ the effectivity at 6 and 24 steps, on the 92 held-out cases and the six off-gene
 The run of record (richards_step_heldout, four processes, after the code was frozen) is stored in
 richards_step_heldout_records.json. The default test scores the stored records and checks the gate table that the
 galerkin Richards page gives; a gate that failed is recorded there as registered, not met, with its numbers, and
-the bounds are not changed after the run. The slow tests run each case again and compare it with its stored record
-(the timings, which depend on the machine, are not compared).
+the bounds are not changed after the run. The slow tests run 14 representative cases again and compare each with its
+stored record (the timings, which depend on the machine, are not compared); CI reruns only those.
 """
 import json
-from pathlib import Path
 
 import pytest
 
 import richards_step_heldout as heldout
 
-RECORDS = Path(__file__).with_name("richards_step_heldout_records.json")
-#: the relative tolerance of a recomputed estimate or error against the stored one (BLAS kernels differ in rounding)
-TOLERANCE = 1e-6
-
-
-def stored():
-    data = json.loads(RECORDS.read_text(encoding="utf-8"))
-    return data["records"], data["half_steps"]
-
-
-def _close(a, b):
-    if isinstance(a, float) and isinstance(b, float):
-        return abs(a - b) <= TOLERANCE * max(abs(a), abs(b)) + 1e-12
-    if isinstance(a, dict) and isinstance(b, dict):
-        return a.keys() == b.keys() and all(_close(a[k], b[k]) for k in a)
-    if isinstance(a, list) and isinstance(b, list):
-        return len(a) == len(b) and all(_close(x, y) for x, y in zip(a, b))
-    return a == b
-
-
-#: the keys of a record that depend on the machine, not on the numbers
-TIMED = ("seconds", "seconds_including_references", "cost", "warnings")
-
-
-def comparable(record):
-    return {k: v for k, v in record.items() if k not in TIMED}
+#: the cases CI runs again (each under 3 minutes, about 2.5 minutes in all on the run of record), one or more of
+#: each kind: bad runs (held-out 23, 30, 85), bad only on half the steps (16), good runs (5, 61), false alarms (28,
+#: 73, 86), refused (24), the effectivity cases (0, 81), the rain table and the evaporation (off-generator 5, 1),
+#: and two-soil, column, ponding and seepage. No not-judged case runs in under 3 minutes (held-out 10 takes 8);
+#: the default tests ST3 and ST5 cover that rule. All 98: ``python tests/galerkin/richards_step_heldout.py check``.
+CI = ({("held-out", k) for k in (0, 5, 16, 23, 24, 28, 30, 61, 73, 81, 85, 86)}
+      | {("off-generator", 1), ("off-generator", 5)})
 
 
 def test_the_stored_run_gives_the_page_table():
-    records, half = stored()
+    records, half = heldout.stored()
     assert len([r for r in records if r["set"] == "held-out"]) == 92
     assert len([r for r in records if r["set"] == "off-generator"]) == 6
     table = heldout.score(records, half)
@@ -74,19 +54,11 @@ def test_the_stored_run_gives_the_page_table():
 
 
 def _entries():
-    return [pytest.param(e, id=f"{e[0]}-{e[1]}-{e[2]}") for e in heldout.all_cases()]
+    return [pytest.param(e, id=f"{e[0]}-{e[1]}-{e[2]}") for e in heldout.all_cases() if (e[0], e[1]) in CI]
 
 
 @pytest.mark.slow
 @pytest.mark.parametrize("entry", _entries())
 def test_a_case_gives_its_stored_record(entry):
-    records, half = stored()
-    want = next(r for r in records if r["set"] == entry[0] and r["case"] == entry[1])
-    got = json.loads(json.dumps(heldout.record(entry), default=str))
-    assert _close(comparable(got), comparable(want)), (got, want)
-    halves = [r for r in half if r["case"] == entry[1]] if entry[0] == "held-out" else []
-    for h in halves:
-        n = len(entry[4]["time"]) - 1
-        again = json.loads(json.dumps(dict(heldout.record(entry, steps=n // 2), half_steps=True), default=str))
-        assert _close(comparable(again), comparable(h)), (again, h)
-
+    differ = heldout.recheck(entry)
+    assert not differ, differ

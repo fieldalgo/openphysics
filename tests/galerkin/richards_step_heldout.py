@@ -8,7 +8,9 @@ records into the gate table. ``python tests/galerkin/richards_step_heldout.py <p
 part of the cases into a file (``half <part> <parts> <out.jsonl>`` the same cases on half the steps) and
 ``python tests/galerkin/richards_step_heldout.py score <files>`` prints the table, so the cases can run in parallel
 processes. The run of record is stored in richards_step_heldout_records.json; test_richards_step_check_heldout.py
-scores it, and its slow tests run each case again and compare.
+scores it, and its slow tests run 14 representative cases again and compare (CI reruns only those).
+``python tests/galerkin/richards_step_heldout.py check [<part> <parts>]`` runs every case again against its record
+(about 3.5 hours on one thread in all) and exits 1 if one differs.
 
 Bounds, as registered: SC1 no miss (a warned run is one whose largest estimate exceeds STEP_CHECK_LIMIT; a miss is a
 bad quantity, error above 5 %, on a run that is not warned, or a bad quantity whose own estimate is at most the limit);
@@ -20,6 +22,7 @@ steps; still fewer than 10 is recorded as weak evidence.
 import json
 import sys
 import time
+from pathlib import Path
 
 import numpy as np
 
@@ -32,6 +35,48 @@ LIMIT, BAD, GOOD = richards.STEP_CHECK_LIMIT, 0.05, 0.02
 #: the effectivity cases: every ninth held-out case, ten in all
 EFFECTIVITY = tuple(range(0, 90, 9))
 REFERENCE_STEPS = 384
+
+
+RECORDS = Path(__file__).with_name("richards_step_heldout_records.json")
+#: the relative tolerance of a recomputed estimate or error against the stored one (BLAS kernels differ in rounding)
+TOLERANCE = 1e-6
+#: the keys of a record that depend on the machine, not on the numbers
+TIMED = ("seconds", "seconds_including_references", "cost", "warnings")
+
+
+def stored():
+    """(records, half-steps records) of the run of record."""
+    data = json.loads(RECORDS.read_text(encoding="utf-8"))
+    return data["records"], data["half_steps"]
+
+
+def close(a, b):
+    if isinstance(a, float) and isinstance(b, float):
+        return abs(a - b) <= TOLERANCE * max(abs(a), abs(b)) + 1e-12
+    if isinstance(a, dict) and isinstance(b, dict):
+        return a.keys() == b.keys() and all(close(a[k], b[k]) for k in a)
+    if isinstance(a, list) and isinstance(b, list):
+        return len(a) == len(b) and all(close(x, y) for x, y in zip(a, b))
+    return a == b
+
+
+def comparable(record):
+    return {k: v for k, v in record.items() if k not in TIMED}
+
+
+def recheck(entry):
+    """[] if the case gives its stored records again (and its half-steps record), else the differing pairs."""
+    records, half = stored()
+    want = next(r for r in records if r["set"] == entry[0] and r["case"] == entry[1])
+    got = json.loads(json.dumps(record(entry), default=str))
+    out = [] if close(comparable(got), comparable(want)) else [(got, want)]
+    if entry[0] == "held-out":
+        for h in (r for r in half if r["case"] == entry[1]):
+            n = len(entry[4]["time"]) - 1
+            again = json.loads(json.dumps(dict(record(entry, steps=n // 2), half_steps=True), default=str))
+            if not close(comparable(again), comparable(h)):
+                out.append((again, h))
+    return out
 
 
 def all_cases():
@@ -251,6 +296,16 @@ def _main(argv):
         print(json.dumps(t, indent=1, default=str))
         print(json.dumps(passes(t)))
         return
+    if argv[0] == "check":
+        # every case (or one part of them) again against its stored record: the run CI leaves out
+        part, parts = (int(argv[1]), int(argv[2])) if len(argv) > 2 else (0, 1)
+        wrong = 0
+        for i, entry in enumerate(all_cases()):
+            if i % parts == part:
+                differ = recheck(entry)
+                wrong += bool(differ)
+                print(entry[0], entry[1], entry[2], "differs" if differ else "as stored", flush=True)
+        sys.exit(1 if wrong else 0)
     if argv[0] == "half":
         part, parts, path = int(argv[1]), int(argv[2]), argv[3]
         with open(path, "w", encoding="utf-8") as f:
