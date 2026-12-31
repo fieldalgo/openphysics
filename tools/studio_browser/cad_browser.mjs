@@ -2406,6 +2406,8 @@ try {
     const session = await download(tab, async () => { await tab.click('#file-menu-button'); await tab.click('#menu-export'); await tab.click('#menu-export-session'); }).catch(() => null);
     const doc = session ? JSON.parse(session).document : null;
     result.saved = doc ? {version: doc.version, import: doc.commands.find(c => c.op === 'import')} : null;
+    // a session is saved in the current document version (the page's own constant: 17 from version 17 on)
+    result.current = await tab.evaluate(async () => (await import('/workspace-assets/workspace-cad-schema.mjs')).CAD_DOCUMENT_VERSION);
     result.kept_en = await replaceWith(tab, red);
     await tab.screenshot({path: join(out, 'sa-replaced-en.png')});
     await tab.close();
@@ -2420,7 +2422,7 @@ try {
     await tab.close();
     const color = result.saved?.import?.appearance?.color;
     check('SA an import takes the file\'s name and colour, shows them in the tree, keeps them on reopening, and on Replace… keeps its own and names the file\'s, in English and Korean',
-      result.saved?.version === 16 && result.saved.import?.name === 'nist_ctc_01_asme1_rd'
+      Number.isInteger(result.current) && result.saved?.version === result.current && result.saved.import?.name === 'nist_ctc_01_asme1_rd'
       && Array.isArray(color) && Math.abs(color[0] - 0.5960632) < 1e-6 && Math.abs(color[2] - 0.68625927) < 1e-6
       && /^import\d+ · body\d+ “nist_ctc_01_asme1_rd” from nist_ctc_01_asme1_rd\.stp · #101/.test(result.imported?.title ?? '') && result.imported.swatch === 'rgb(152, 170, 175)'
       && result.reopened?.title === result.imported.title.replace(/ from (\S+) · #/, ' · $1에서 · #') && result.reopened.swatch === 'rgb(152, 170, 175)'
