@@ -41,6 +41,8 @@ SEARCH_LIMIT = 256
 GAP = 1e-6
 #: restarts allowed beside a shift; far fewer are needed there, and a search that needs more starts over from zero load
 RESTARTS = 100
+#: how close (relative) counting brings the shift to the lowest load factor where they crowd too much for the first one
+CLOSE = 1e-7
 #: cycles of the first try from zero load, which is enough for load factors well apart
 EASY = 1
 #: the largest relative residual of a probe solve with which the signs of the pivots are trusted
@@ -590,13 +592,34 @@ def _beside(other, stiffness, lu, shift, k, ceiling):
     return found[order], x[:, order]
 
 
+def _just_below(other, stiffness, high):
+    """A point below the lowest positive load factor, closer to it than ``CLOSE``, by halving the interval up to ``high``, which has some
+    below it; None when a count cannot be trusted or there are none."""
+    count = _symmetric_factor(stiffness - (1.0 + CLOSE) * high * other)
+    if count is None or not count[1]:
+        return None
+    low = 0.0
+    while high - low > CLOSE * high:
+        middle = 0.5 * (low + high) if low else 0.99 * high
+        count = _symmetric_factor(stiffness - middle * other)
+        if count is None:
+            return None
+        if count[1]:
+            high = middle
+        else:
+            low = middle
+    return low
+
+
 def _lowest_shifted(other, stiffness, estimate, count, ceiling):
     """The ``count`` lowest positive factors of K x = lambda other x and their K-orthonormal vectors, by shift and
     invert near ``estimate`` (at or above the lowest), or None when their number cannot be confirmed.
 
     The factors of a compressed shell crowd together, more so on fine meshes; from a shift beside them they are far
-    apart again. A Lanczos run can miss copies, so the factors up to a gap above the last one are counted."""
-    shift, want, clear = 0.99 * estimate, count + 4, False
+    apart again. A Lanczos run can miss copies, so the factors up to a gap above the last one are counted. Where hundreds lie
+    within a millionth of each other, as those of a soft cored plate at its shear stiffness, the shift has to be as close: it is
+    moved there by counting (``_just_below``)."""
+    shift, want, clear, near = 0.99 * estimate, count + 4, False, None
     for _ in range(40):
         if want >= stiffness.shape[0] - 1:
             return None
@@ -610,7 +633,13 @@ def _lowest_shifted(other, stiffness, estimate, count, ceiling):
         pairs = _beside(other, stiffness, lu, shift, want, ceiling)
         del lu, factored
         if pairs is None:
-            return None
+            if near is not None:
+                return None
+            near = _just_below(other, stiffness, estimate)
+            if near is None:
+                return None
+            shift = near
+            continue
         found, x = pairs
         if np.count_nonzero(found < shift) != below:             # factors far below the shift are not among the nearest
             shift, clear = 0.7 * shift, True

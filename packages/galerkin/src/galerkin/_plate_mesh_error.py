@@ -30,7 +30,7 @@ TEMPERATURES = "temperature_change", "temperature_gradient"
 def _section(inputs):
     """The bending (3, 3), shear (2, 2) and coupling (3, 3) stiffness of one uniform section, the coupling None when it
     vanishes, and the moments (3,) that its temperatures would need to keep it flat."""
-    k = inputs.get("shear_correction_factor", 5.0 / 6.0)
+    k = inputs.get("shear_correction_factor", None if "layers" in inputs else 5.0 / 6.0)
     if "layers" in inputs:
         a, b, d, s, h, (_, m0, _, mg) = laminate_section(inputs["layers"], k)
         thermal = float(inputs.get("temperature_change") or 0.0) * m0 + float(inputs.get("temperature_gradient") or 0.0) * mg

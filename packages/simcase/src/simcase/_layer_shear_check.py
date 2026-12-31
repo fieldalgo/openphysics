@@ -3,10 +3,10 @@
 """``W-LAYER-SHEAR``: a plate or shell of layers whose answer rests on a transverse shear stiffness that its plies do not have
 (package-private; ``mechanics_shell`` and ``mechanics_shell_modes`` call ``after_solve``).
 
-The default ``shear_correction_factor`` 5/6 is that of one material through the thickness. Stiff skins on a soft core shear far
-more. Where an estimate from the solution (``galerkin.kernels.layer_shear_effect``) says that this may matter, the document is
-solved again with the shear stiffness from the equilibrium of its plies, and the two answers are compared. The reported answer
-does not change. A factor given in the document is taken as meant; then only the limit of the theory itself is checked."""
+The shear stiffness comes from the equilibrium of the layers unless the document gives a ``shear_correction_factor``. Then an estimate
+from the solution (``galerkin.kernels.layer_shear_effect``) says whether that matters; where it may, the document is solved again
+without the factor and the two answers are compared. The reported answer does not change. With or without a factor the limits of plate
+theory itself are checked: a core so soft that the skins bend on their own, and a buckling load at the shear stiffness."""
 from __future__ import annotations
 
 import numpy as np
@@ -20,8 +20,8 @@ KEY = "shear_correction_factor"
 #: flexibility that the theory leaves out
 LIMIT = 0.05
 #: a load factor over the one at which the in-plane force reaches the shear stiffness, from which first-order theory's load is
-#: far too low; and the estimate of it from which that is looked at before a second solve
-AT_SHEAR, NEAR_SHEAR = 0.95, 0.7
+#: far too low
+AT_SHEAR = 0.95
 #: the skins' own buckling load over plate theory's, below which it is told; and the part of it that a static load may
 #: reach: 0.5 / 0.91, the design coefficient of the closed form over the theoretical one, for skins that are not quite flat
 BELOW, ALLOWED = 0.95, 0.55
@@ -31,8 +31,6 @@ ALIKE = 1.05
 BODY = {"largest deflection": "mechanics.elasticity3d", "frequency": "mechanics.modes3d", "load factor": "mechanics.buckling3d"}
 #: estimated change of the flexibility from which the second solve is made; along free edges the estimate can be a sixth of it
 SUSPECT = 0.005
-#: a named factor whose own answer is further off than this is corrected once
-CLOSE = 0.02
 
 
 def _values(solved):
@@ -63,65 +61,34 @@ def _size(off):
     return f"{100.0 * abs(off):.2g} % too {'high' if off > 0.0 else 'low'}"
 
 
-def _factor(solve, first, right):
-    """``(factor, off)``: the factor to name and how far its answer is from the ``right`` one. ``first`` has the shear energy
-    of the equilibrium."""
-    off = _off(solve(first), right)
-    if abs(off) <= CLOSE:
-        return first, off
-    second = first * (1.0 + off) if hasattr(right, "strain_energy") else first / (1.0 + off)
-    again = _off(solve(second), right)
-    return (second, again) if abs(again) < abs(off) else (first, off)
-
-
 def after_solve(doc, solved, mesh, inputs, engine, path) -> None:
     """Add the warning to ``doc``. ``engine``: the solver of ``galerkin`` that gave ``solved`` from ``mesh`` and ``inputs``."""
     if "layers" not in inputs:
         return
     from galerkin.kernels import layer_shear_effect
     given = KEY in inputs
-    found = layer_shear_effect(mesh, solved, inputs)
-    said, what, right = [], _values(solved)[0], solved
-    load, crowded = None if what != "load factor" else float(_values(solved)[1][0]), False
-    if load is not None and found and not given and found[0].layers_over_limit > NEAR_SHEAR:
-        # where the lowest load is at the shear stiffness hundreds crowd there, and a second solve can take minutes to tell them
-        # apart. Whether one lies below takes one factorization
-        from galerkin.kernels import buckles_below
-        limit = load / (1.0 + found[0].change) / found[0].layers_over_limit
-        crowded = buckles_below(mesh, {**inputs, KEY: None}, AT_SHEAR * limit) is False
-    if crowded:
-        off, load = load / limit - 1.0, limit
+    found, said, what = layer_shear_effect(mesh, solved, inputs), [], _values(solved)[0]
+    load = None if what != "load factor" else float(_values(solved)[1][0])
+    if given and any(abs(e.change) > SUSPECT for e in found):
+        own = {k: v for k, v in inputs.items() if k != KEY}
+        right = engine(mesh, **own)
+        off, found = _off(solved, right), (*found, *layer_shear_effect(mesh, right, own))
         if abs(off) > LIMIT:
-            said.append(f"the default {KEY} 5/6 is for one material through the thickness, and these layers shear more: the {what} is "
-                        f"{_size(off)} in plate theory")
-    elif not given and any(abs(e.change) > SUSPECT for e in found):
-
-        def solve(factor):
-            return engine(mesh, **{**inputs, KEY: None if factor is None else float(f"{factor:.3g}")})
-
-        right = solve(None)
-        load = None if load is None else float(_values(right)[1][0])
-        off, found = _off(solved, right), layer_shear_effect(mesh, right, {**inputs, KEY: None}) or found
-        if abs(off) > LIMIT:
-            said.append(f"the default {KEY} 5/6 is for one material through the thickness, and these layers shear "
-                        f"{'more' if found[0].factor < 5.0 / 6.0 else 'less'}: the {what} is {_size(off)}")
-    at_shear = crowded or any((e.over_limit or 0.0) > AT_SHEAR for e in found)
-    wrinkled = what != "frequency" and _wrinkling(doc, mesh, right, inputs, load, path, ALIKE if at_shear else BELOW)
+            said.append(f"with the {KEY} {inputs[KEY]:.3g} of the document the {what} is {_size(off)}: these layers have another shear "
+                        "stiffness. Leave the factor out, and it is taken from their equilibrium")
+    at_shear = any((e.over_limit or 0.0) > AT_SHEAR for e in found)
+    wrinkled = what != "frequency" and _wrinkling(doc, mesh, solved, inputs, load, path, ALIKE if at_shear else BELOW)
     beyond = max((e.beyond for e in found), default=0.0)
-    start = "whatever the factor" if given or not said else "even with the right factor"
+    start = "whatever the factor, plate" if given else "plate"
     if wrinkled and at_shear:
         pass                                     # the skins buckle no higher than that, and their warning says what to do
     elif at_shear:
-        said.append(f"{start}, plate theory gives too low a load, by a little or by tens of percent: the layers are so soft in shear that "
+        said.append(f"{start} theory gives too low a load, by a little or by tens of percent: the layers are so soft in shear that "
                     f"its plate buckles in ever shorter waves. Solve it as a body, with {BODY[what]}")
     elif beyond > LIMIT:
         size = f"about {100 * beyond:.2g} %" if beyond < 0.3 else "tens of percent or more"
-        said.append(f"{start}, plate theory is off by {size}, because a layer is so soft that the stiff ones bend on their own. "
+        said.append(f"{start} theory is off by {size}, because a layer is so soft that the stiff ones bend on their own. "
                     f"Solve it as a body, with {BODY[what]}")
-    elif said:
-        factor, left = _factor(solve, found[0].factor, right)
-        said.append(f"write {KEY}: {factor:.3g}, from the equilibrium of the layers under this load"
-                    + (f" (still {_size(left)})" if abs(left) > CLOSE else ""))
     if said:
         report_late(doc, Diagnostic(CODE, f"{path}.{KEY}" if given else path, "; ".join(said)))
 

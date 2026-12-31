@@ -2047,7 +2047,7 @@
 - `simcase` `mechanics.plate2d`: **압력의 전체 하중을 N과 kg으로 찍고**, 두 쌍의 변 길이도 찍습니다. 전에는 판을 키우고 압력을 그대로 둔 것이나 `bottom`을 밑면으로 읽은 것이 드러나지 않았습니다. [선반](docs/locales/ko/pages/packages/simcase/mechanics_shell.md#선반-받침이-답을-정합니다).
 - `simcase` `mechanics.plate2d`: **새 경고 `W-PLATE-THICK`**은 판이 잡은 변 사이 길이의 절반보다 두꺼울 때 나며, 대개 두께나 직사각형의 단위를 잘못 적은 것입니다. 전에는 아주 작은 처짐이 말없이 나왔습니다. 결과는 바뀌지 않습니다.
 - `physmat`, `simcase`: `N/m^2`, `kN/m^2`, `N/mm^2`는 여전히 받지 않지만, 거부하는 글이 Pa로 바꾼 값을 알려 줍니다. 판의 변에 `pinned`, `fixed`, `free`를 적으면 무엇이라고 쓸지 알려 줍니다.
-- 문서: 무른 심이 있는 판에는 `shear_correction_factor`를 따로 주어야 합니다. 기본값으로는 처짐이 몇 배 작게, 경고 없이 나옵니다. 식은 [샌드위치판](docs/locales/ko/pages/packages/simcase/mechanics_shell.md#샌드위치판-전단-계수를-직접-주십시오)에 있습니다.
+- 문서: 무른 심이 있는 판에는 `shear_correction_factor`를 따로 주어야 합니다. 기본값으로는 처짐이 몇 배 작게, 경고 없이 나옵니다. 식은 [샌드위치판](docs/locales/ko/pages/packages/simcase/mechanics_shell.md#샌드위치판-전단-강성)에 있습니다.
 - `simcase`: **판의 메시가 답에 비해 너무 거칠면 알립니다.** 등방이든 적층이든 `mechanics.plate2d`는 풀이 자체에서 낸 추정으로 처짐이나 모멘트가 3 % 넘게 틀리면 `W-PLATE-MESH`를 내고 충분한 `subdivision_count`를 말합니다. 전에는 칸의 길이가 너비의 14배인 띠가 말없이 41 % 틀렸습니다. 다시 풀지 않으며 늘 켜져 있습니다. 두 격자를 견주는 `results.mesh_check`는 그대로 요청할 때 씁니다. 결과는 그대로입니다. 셸은 이것으로 판단하지 않습니다. 첫 규칙은 등록한 기준을 채우지 못했고, 그 내용을 문서에 적었습니다.
 - `simcase`: **선반 예제** `plate_shelf_two_supports`와, 받침이 답을 정하는 것을 보여 주는 표를 더했습니다. 판 예제는 모두 네 변을 단단히 잡은 것이어서, 그것을 고쳐 쓴 선반은 1.2 mm가 아니라 0.002 mm만 처졌고 까닭을 말하는 곳이 없었습니다. `mechanics.plate2d` 실행의 글은 이제 자유로운 변의 이름도 댑니다. [선반](docs/locales/ko/pages/packages/simcase/mechanics_shell.md#선반-받침이-답을-정합니다).
 - `simcase`: **`mechanics.plate2d`와 `mechanics.shell3d`, 직사각형 문서의 정적인 판과 쉘.**

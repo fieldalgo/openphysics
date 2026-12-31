@@ -173,6 +173,16 @@ load settles where failure gathers in a narrow band. For the clamped plate in Va
 refinement, by 34 %, 21 % and 9 %, and a coarse mesh overestimates it by a factor of two. Refine until it
 settles; if it does not, use it only to compare designs on the same mesh.
 
+### The shear stiffness of damaged layers
+
+Without a `shear_correction_factor` an intact stack has the shear stiffness of its [equilibrium](laminated_plate.md#shear-stiffness-from-the-equilibrium-of-the-plies). When plies fail,
+`solve_progressive_shell` and [`solve_crack_band_shell`](laminate_crack_band.md) lower it as the sum of the plies' G t falls: A_s = R (R₀⁻¹ A_s₀ R₀⁻¹) R, with R the symmetric root of the sum and ₀ for the intact
+stack. A number k scales that sum, as before.
+
+**Why not the equilibrium of the damaged plies:** it carries the whole shear force through every ply in turn, so one ply that has lost its stiffness would leave the plate none, although its
+neighbours still carry the shear past the cracks. With that rule one ply-discount path parted by 15 % when failures within 2 % of the load were taken together, and by 2 % with 5/6.
+**The limit:** how much shear a cracked ply really passes on is not known to this model. Where a thick inner ply fails first, the plate may shear more than it says. It is not compared with a test.
+
 ## What ply discount cannot predict
 
 - **Thin constrained plies.** A 90° ply held between others cracks later than the same ply alone. For the

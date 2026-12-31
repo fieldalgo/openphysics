@@ -64,7 +64,8 @@ def ply_matrices(ply):
 
 
 def section(layers, k):
-    """A, B, D, the shear stiffness (k times the sum of G t, or with k None that of ``shear_flexibility``), the total thickness and the thermal resultants per unit temperature
+    """A, B, D, the shear stiffness (k times the sum of G t, or with k None that of ``shear_flexibility``), the total thickness and the
+    thermal resultants per unit temperature
     (N_T and M_T per kelvin of mean change, N_T and M_T per K/m of gradient), in the axes of the plies'
     rotations."""
     t = np.array([float(p.thickness) for p in layers])
@@ -140,6 +141,27 @@ def layer_shear(layers):
     whole = np.block([[a, b], [b, d]])
     rest = square - linear.T @ np.linalg.solve(whole, linear)
     return 0.5 * (out + out.T), 0.5 * (rest + rest.T)
+
+
+def _root(s):
+    """The symmetric roots of (..., 2, 2) positive semidefinite matrices."""
+    small = np.sqrt(np.maximum(s[..., 0, 0] * s[..., 1, 1] - s[..., 0, 1] * s[..., 1, 0], 0.0))
+    size = np.sqrt(s[..., 0, 0] + s[..., 1, 1] + 2.0 * small)
+    return (s + small[..., None, None] * np.eye(2)) / np.where(size > 0.0, size, 1.0)[..., None, None]
+
+
+def damaged_shear(intact):
+    """``shear(s)``: the shear stiffness (..., 2, 2) of the ``intact`` stack once failed plies have left it the sums ``s`` of G t: that of
+    its equilibrium, lowered as the sum is. The equilibrium of the damaged plies themselves would leave none at all as soon as one
+    ply is gone, although the others still carry the shear past its cracks."""
+    _, _, _, stiffness, *_ = section(intact, None)
+    back = np.linalg.inv(_root(section(intact, 1.0)[3]))
+    share = back @ stiffness @ back
+
+    def shear(s):
+        root = _root(np.asarray(s))
+        return root @ share @ root
+    return shear
 
 
 def uniform(layers) -> bool:

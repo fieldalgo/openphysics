@@ -42,7 +42,7 @@ def test_angle_ply_clamped_plate_matches_scikit_fem():
     iw = [int(np.argmin(np.hypot(*(mesh.nodes - p).T))) for p in POINTS_W]
     iu = [int(np.argmin(np.hypot(*(mesh.nodes - p).T))) for p in POINTS_U]
     r = solve_laminated_plate(mesh, layers=layers, gauge_pressure=1.0, supports={s: "clamped" for s in sides},
-                              membrane_supports={s: "fixed" for s in sides})
+                              membrane_supports={s: "fixed" for s in sides}, shear_correction_factor=5 / 6)
     w, u = np.array(S2_W), np.array(S2_U)
     assert np.max(np.abs(r.deflection[iw] - w)) <= 5e-3 * np.max(np.abs(w))
     assert np.max(np.abs(r.displacement[iu] - u)) <= 1e-2 * np.max(np.abs(u))

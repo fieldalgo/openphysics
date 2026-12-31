@@ -29,19 +29,19 @@ linear_expansion_coefficient)`; `OrthotropicPly(thickness, youngs_modulus=(E1, E
 shear_modulus=(G12, G13, G23), linear_expansion_coefficient=(α1, α2), rotation=θ)`, θ는 x에서 섬유 1축까지 rad. 모두 키워드
 전용이며 생성자가 양수와 ν12² E2/E1 < 1을 검사합니다.
 
-`laminate_stiffness(layers, shear_correction_factor=5/6)`는 `LaminateStiffness`를 돌려줍니다: `extensional_stiffness` A (N/m),
+`laminate_stiffness(layers, shear_correction_factor=None)`는 `LaminateStiffness`를 돌려줍니다: `extensional_stiffness` A (N/m),
 `coupling_stiffness` B (N), `bending_stiffness` D (N m)는 [xx, yy, 공학 xy]의 3 × 3, `transverse_shear_stiffness` A_s (N/m)는
 (xz, yz)의 2 × 2:
 
-A = Σ Q̄ₖ (zₖ₊₁ − zₖ), B = ½ Σ Q̄ₖ (zₖ₊₁² − zₖ²), D = ⅓ Σ Q̄ₖ (zₖ₊₁³ − zₖ³), A_s = k Σ Q̄ₛ,ₖ (zₖ₊₁ − zₖ).
+A = Σ Q̄ₖ (zₖ₊₁ − zₖ), B = ½ Σ Q̄ₖ (zₖ₊₁² − zₖ²), D = ⅓ Σ Q̄ₖ (zₖ₊₁³ − zₖ³), A_s = k Σ Q̄ₛ,ₖ (zₖ₊₁ − zₖ)(계수 k를 줄 때).
 
-Q̄는 돌린 평면 응력 강성, Q̄ₛ는 돌린 (G13, G23), k는 단면 전체에 한 값인 전단 보정 계수(1차 전단 변형 이론의 통상 선택)입니다.
+Q̄는 돌린 평면 응력 강성, Q̄ₛ는 돌린 (G13, G23), k는 단면 전체에 한 값인 전단 보정 계수입니다. 계수를 주지 않으면 A_s를 겹의 평형에서 얻으며, 0.0.2 다음 판부터 이것이 기본입니다.
 
 ### 겹의 평형에서 얻는 전단 강성
 
 k = 5/6은 두께 방향으로 한 재료일 때 맞습니다. **무른 심 위의 단단한 겉판은 Σ Q̄ₛ t의 거의 전부를 차지하지만 전단은 거의 받지 않습니다.**
 폼(70 MPa) 30 mm의 양쪽에 알루미늄 1 mm를 댄 판의 전단 강성은 5/6이 주는 값의 1/50이고, 1 m 정사각형 패널은 0.109 mm가 아니라
-0.192 mm 처집니다. `shear_correction_factor=None`은 적층을 푸는 모든 함수(정적, 진동수, 좌굴; 판과 셸)에서 강성을 겹에서 얻고,
+0.192 mm 처집니다. 그래서 적층을 푸는 모든 함수(정적, 진동수, 좌굴, 큰 처짐, 겹 감소, 균열 띠; 판과 셸)는 강성을 겹에서 얻고,
 `equilibrium_shear_stiffness(layers)`가 그 값(N/m, 2 × 2)을 돌려줍니다.
 
 면내 힘이 없으면 모멘트가 만드는 응력을 모든 높이에서 압니다. ∂M_xx/∂x = Q_x, ∂M_yy/∂y = Q_y이고 M의 다른 미분은 0이라고 두면 평형이
@@ -50,7 +50,7 @@ k = 5/6은 두께 방향으로 한 재료일 때 맞습니다. **무른 심 위�
 - **얼마나 맞나:** 단순 지지한 무작위 적층 800개를 3D 탄성의 조화 해와 견주었습니다. 심이 겉판의 1e-5까지 무른 샌드위치, 비대칭 적층, 직교 적층,
   벌집 심, 사교 적층이고 두께는 폭의 0.2까지입니다. 겉판이 저마다 굽는 몫이 작은 676개(D_own π²/(A_s L²)가 0.05 아래, D_own은 겹마다 제 가운데를
   기준으로 한 강성의 합)에서 처짐은 3.4 %, 진동수는 3.1 % 안에서 맞았습니다. 독립 검토의 다른 표본에서는
-  처짐이 6.9 %까지 틀렸습니다. 같은 곳에서 5/6은 처짐을 98 %까지 작게 냈습니다.
+  처짐이 6.9 %까지 틀렸습니다. 같은 곳에서 5/6은 처짐을 98 %까지 작게 냈습니다. [5/6보다 나빠지는 곳](../simcase/mechanics_laminate.md#무른-심-층의-전단-강성): 다른 적층 1200개 가운데 25개.
 - **좌굴:** 면내 힘이 전단 강성의 95 %보다 작은 무작위 대칭 적층 268개에서 하중이 4 % 넘게 낮은 것은 없었습니다. 그 위에서는 낮으며 샌드위치의 중앙값이 29 %입니다.
   겉판이 제 두께의 몇 배쯤 되는 파장으로 주름지는 것은 이 이론에 없습니다. 421개 가운데 13개가 이론의 하중보다 10 % 넘게 낮은 데서
   좌굴했습니다. 그 하중은 `galerkin.kernels.face_wrinkling`이 구합니다([simcase](../simcase/mechanics_laminate.md#겉판의-주름)).
@@ -75,7 +75,7 @@ M = ∫ z σ dz(등방 단층은 Mindlin 판처럼 M = −Dκ). 온도 변화 Δ
 | 키워드 | 뜻 |
 |---|---|
 | `layers` | 층, 아래에서 위로 |
-| `shear_correction_factor` | k, 기본 5/6. `None`이면 [겹의 평형](#겹의-평형에서-얻는-전단-강성)에서 얻은 전단 강성 |
+| `shear_correction_factor` | k. 기본인 `None`이면 [겹의 평형](#겹의-평형에서-얻는-전단-강성)에서 얻은 전단 강성 |
 | `gauge_pressure`, `force` | Mindlin 판과 같음: 윗면 압력(+z 방향 q = −p), +z 방향 집중하중 |
 | `temperature_change` | 기준면의 K: 스칼라 또는 `callable(points) -> (Q,)`. 온도를 주면 모든 층에 `linear_expansion_coefficient`가 있어야 하며, 팽창하지 않는 층에는 0 |
 | `temperature_gradient` | 두께 방향 K/m, dT/dz: 스칼라 또는 callable |

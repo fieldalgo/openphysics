@@ -613,7 +613,7 @@ def navier(n):
     mesh = rectangle_mesh(1.0, 1.0, n, n)
     press = lambda x: 1e4 * np.sin(np.pi * x[:, 0]) * np.sin(np.pi * x[:, 1])      # noqa: E731
     r = solve_laminated_plate(mesh, layers=layers, gauge_pressure=press, supports={s: "simply_supported" for s in SIDES},
-                              membrane_supports={s: "tangential" for s in SIDES}, held={0: "displacement_x"})
+                              membrane_supports={s: "tangential" for s in SIDES}, held={0: "displacement_x"}, shear_correction_factor=5 / 6)
     x = mesh.nodes[mesh.triangles]
     area = 0.5 * np.abs(np.linalg.det(x[:, 1:] - x[:, :1]))
     exact = reference.cross_ply_navier(

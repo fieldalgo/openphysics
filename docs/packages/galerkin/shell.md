@@ -201,7 +201,7 @@ with R/h. So the pole fan is not the whole cause, and the wording above stands. 
 `galerkin.shell.solve_laminated_shell(mesh, *, layers, material_axis, ...)` takes the plies of
 [laminated plates](laminated_plate.md) (`IsotropicPly`, `OrthotropicPly`, bottom to top; the bottom
 is on each facet's −n side) and a temperature load, with the other inputs and the result of
-`solve_shell`:
+`solve_shell`. Without a `shear_correction_factor` the shear stiffness is that of the [plies' equilibrium](laminated_plate.md#shear-stiffness-from-the-equilibrium-of-the-plies):
 
 ```python
 import numpy as np

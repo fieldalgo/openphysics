@@ -151,7 +151,7 @@ def solve_plate_buckling(mesh, *, youngs_modulus, poisson_ratio, thickness, memb
     return _solve(model, _plate_force(model, membrane_force_per_width), count)
 
 
-def solve_laminated_plate_buckling(mesh, *, layers, membrane_force_per_width, shear_correction_factor=5.0 / 6.0,
+def solve_laminated_plate_buckling(mesh, *, layers, membrane_force_per_width, shear_correction_factor=None,
                                    supports=None, membrane_supports=None, held=None,
                                    mode_count=1) -> PlateBucklingResult:
     """The lowest positive load factors of a laminated plate (plies and supports of galerkin.laminated_plate) under
@@ -166,7 +166,7 @@ def solve_laminated_plate_buckling(mesh, *, layers, membrane_force_per_width, sh
                                     membrane_supports=membrane_supports, held=held), count)
 
 
-def _laminated_plate(mesh, *, layers, membrane_force_per_width, shear_correction_factor, supports=None, membrane_supports=None,
+def _laminated_plate(mesh, *, layers, membrane_force_per_width, shear_correction_factor=None, supports=None, membrane_supports=None,
                      held=None):
     """The model and its scaled membrane force."""
     model = _p.laminated_plate_model(mesh, layers=layers, shear_correction_factor=shear_correction_factor,
@@ -277,7 +277,7 @@ def solve_shell_buckling(mesh, *, youngs_modulus, poisson_ratio, thickness, shea
     return _solve(model, n, count, frame=model.geo.frame.copy(), pressure_load=pressure_load)
 
 
-def _isotropic_shell(mesh, *, youngs_modulus, poisson_ratio, thickness, shear_correction_factor, held=None, held_vertices=None,
+def _isotropic_shell(mesh, *, youngs_modulus, poisson_ratio, thickness, shear_correction_factor=5.0 / 6.0, held=None, held_vertices=None,
                      **state):
     """The model and its scaled membrane force."""
     section = (_p.positive(youngs_modulus, "youngs_modulus"), _p.poisson(poisson_ratio),
@@ -288,7 +288,7 @@ def _isotropic_shell(mesh, *, youngs_modulus, poisson_ratio, thickness, shear_co
     return model, _shell_prestress(model, held=held, held_vertices=held_vertices, **{**loads, **state})
 
 
-def solve_laminated_shell_buckling(mesh, *, layers, material_axis, shear_correction_factor=5.0 / 6.0,
+def solve_laminated_shell_buckling(mesh, *, layers, material_axis, shear_correction_factor=None,
                                    membrane_force_per_width=None, gauge_pressure=None, pressure_load=None,
                                    traction=None, force=None, line_force_density=None, held=None, held_vertices=None,
                                    prestress_held=None, prestress_held_vertices=None,
@@ -309,7 +309,7 @@ def solve_laminated_shell_buckling(mesh, *, layers, material_axis, shear_correct
     return _solve(model, n, count, frame=model.geo.frame.copy(), pressure_load=pressure_load)
 
 
-def _laminated_shell(mesh, *, layers, material_axis, shear_correction_factor, membrane_force_per_width=None, gauge_pressure=None,
+def _laminated_shell(mesh, *, layers, material_axis, shear_correction_factor=None, membrane_force_per_width=None, gauge_pressure=None,
                      pressure_load=None, traction=None, force=None, line_force_density=None, held=None, held_vertices=None,
                      prestress_held=None, prestress_held_vertices=None):
     """The model and its scaled membrane force."""
@@ -325,7 +325,7 @@ def buckles_below(mesh, inputs, load_factor):
     """Whether a laminated plate or shell has a positive load factor below ``load_factor``, or None when rounding hides it: one
     factorization, however many loads crowd above. ``inputs``: those of the solver of a laminate in this module."""
     state = _laminated_shell if "material_axis" in inputs else _laminated_plate
-    model, force = state(mesh, **{"shear_correction_factor": 5.0 / 6.0, **{k: v for k, v in inputs.items() if k != "mode_count"}})
+    model, force = state(mesh, **{k: v for k, v in inputs.items() if k != "mode_count"})
     size = np.max(np.abs(force), initial=0.0)
     found = _p.factors_below(model, _p.geometric_matrix(model, force / size), load_factor * size)
     return None if found is None else found > 0
@@ -336,7 +336,7 @@ def estimated_load_factor(mesh, inputs):
     that is solved, by far less than a percent where the loads crowd together, for a fraction of the time. ``inputs``: those of
     ``solve_shell_buckling`` or ``solve_laminated_shell_buckling``."""
     state = _laminated_shell if "material_axis" in inputs else _isotropic_shell
-    model, force = state(mesh, **{"shear_correction_factor": 5.0 / 6.0, **{k: v for k, v in inputs.items() if k != "mode_count"}})
+    model, force = state(mesh, **{k: v for k, v in inputs.items() if k != "mode_count"})
     size = np.max(np.abs(force), initial=0.0)
     found = _p.estimated_lowest_factor(model, _p.geometric_matrix(model, force / size)) if size > 0.0 else None
     return None if found is None else found / size

@@ -181,7 +181,8 @@ D = E h³/(12 (1 − ν²)) C, C는 평면 응력 행렬, k는 전단 보정 계
 
 `galerkin.shell.solve_laminated_shell(mesh, *, layers, material_axis, ...)`은
 [적층 판](laminated_plate.md)의 층(`IsotropicPly`, `OrthotropicPly`, 아래→위; 아래는 각 facet의 −n 쪽)과
-온도 하중을 받고, 나머지 입력과 결과는 `solve_shell`과 같습니다.
+온도 하중을 받고, 나머지 입력과 결과는 `solve_shell`과 같습니다. `shear_correction_factor`가 없으면 전단 강성은
+[겹의 평형](laminated_plate.md#겹의-평형에서-얻는-전단-강성)에서 나옵니다.
 
 ```python
 import numpy as np
