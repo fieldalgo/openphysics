@@ -18,7 +18,6 @@ import pytest
 from scipy import integrate
 
 HERE = Path(__file__).parent
-ROOT = HERE.parents[1]
 CORPUS = json.loads((HERE / "cad_modes_cases.json").read_text(encoding="utf-8"))
 CASES = {c["id"]: c for c in CORPUS["cases"]}
 RECORD = json.loads((HERE / "reference_values" / "skfem" / "cad_modes_cantilever3d.json").read_text(encoding="utf-8"))
@@ -181,12 +180,12 @@ def _digest(arrays):
 
 
 def test_stored_record_is_its_generators_and_leaves_room_in_mo2():
-    """The record's values digest is its arrays', its generator is the file in the tree, its beam is the
-    oracle's, and the three-dimensional gap to the beam leaves at least half of MO2's 1 % to the route."""
+    """The record's values digest is its arrays', its generator's digest is the corpus's (tools/tests checks the
+    generator's file against it in the checkout), its beam is the oracle's, and the three-dimensional gap to the beam
+    leaves at least half of MO2's 1 % to the route."""
     arrays = {v["name"]: np.asarray(v["data"], dtype=v["dtype"]).reshape(v["shape"]) for v in RECORD["values"]}
     assert _digest(arrays) == RECORD["values_sha256"] == CORPUS["tools"]["values_sha256"]
-    text = (ROOT / RECORD["generator"]["path"]).read_bytes().replace(b"\r\n", b"\n")
-    assert hashlib.sha256(text).hexdigest() == RECORD["generator"]["sha256"] == CORPUS["tools"]["generator_sha256"]
+    assert RECORD["generator"]["sha256"] == CORPUS["tools"]["generator_sha256"]
     assert RECORD["references"][0]["tool"] == "scikit-fem" and RECORD["references"][0]["version"] == "12.0.2"
     a, i_z, i_y = O.rectangle(0.01, 0.005)
     e, nu, rho = STEEL["young_modulus"], STEEL["poisson_ratio"], STEEL["density"]
