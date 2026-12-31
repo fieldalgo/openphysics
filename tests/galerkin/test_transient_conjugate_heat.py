@@ -390,6 +390,38 @@ def test_the_cell_peclet_number_is_the_steady_engines():
     assert result.UNITS["peclet_number"] == "1"
 
 
+def test_the_enthalpy_outflow_and_the_reactions_at_the_outputs():
+    """Registered (TC2 G2.3, TC1): the run total of the exterior enthalpy outflow is its rates times the steps to 1e-12;
+    settled, its last rate is the steady engine's exterior_enthalpy_outflow to 1e-6 (the chip). The plates: the reaction of
+    each dof at the last output is the steady engine's to 1e-6 of the largest; at every output the reactions sum to the reaction rate of
+    the step that ends there."""
+    steady, result = chip(2)
+    rate = result.exterior_enthalpy_outflow_rate_per_depth
+    total = result.exterior_enthalpy_outflow_heat_per_depth
+    assert abs(total - float(np.dot(rate, result.step_size))) <= 1e-12 * abs(total)
+    assert abs(rate[-1] - steady.exterior_enthalpy_outflow_per_depth) <= 1e-6 * abs(steady.exterior_enthalpy_outflow_per_depth)
+    assert rate[-1] != result.advective_heat_rate_per_depth[-1]                     # not int rho_c u . grad T
+    assert result.UNITS["exterior_enthalpy_outflow_rate_per_depth"] == "W/m"
+    assert result.UNITS["exterior_enthalpy_outflow_heat_per_depth"] == "J/m"
+    # the reactions: the plates, whose walls are held (the chip's held points carry round-off only)
+    mesh, common = plates(4, None, 2)
+    steady = solve_conjugate_heat(mesh, volumetric_heat_capacity={"solid": 0.0, "fluid": cases.PLATES["rho_c"]},
+                                  element_order=2, **common)
+    result = solve_transient_conjugate_heat(
+        mesh, time_stepping="fixed", volumetric_heat_capacity={"solid": 2.4e6, "fluid": cases.PLATES["rho_c"]},
+        time=np.concatenate([[0.0], np.geomspace(1.0, 1e12, 25)]),
+        initial_temperature=np.full(len(steady.temperature), 300.0), element_order=2, **common)
+    at_output = result.reaction_heat_rate_at_output
+    assert at_output.shape == result.temperature.shape and not at_output[0].any()
+    reaction = np.asarray(steady.reaction_heat_rate_per_depth)
+    assert np.max(np.abs(reaction)) > 1.0
+    assert np.max(np.abs(at_output[-1] - reaction)) <= 1e-6 * np.max(np.abs(reaction))
+    ends = np.cumsum(result.step_size) + result.time[0]
+    for k, t in enumerate(result.time[1:], start=1):
+        last = int(np.argmin(np.abs(ends - t)))
+        assert np.isclose(at_output[k].sum(), result.reaction_heat_rate_per_depth[last], rtol=1e-12, atol=0)
+
+
 @pytest.mark.parametrize("order, ny, U_m", [(1, 8, None), (2, 4, None), (1, 4, 2.0)])
 def test_g2_long_time_equals_the_steady_engine(order, ny, U_m):
     """Resolved plates (P1, P2), and G2c: a coarse mesh at a cell Peclet number above 10 with SUPG, where the
@@ -947,6 +979,60 @@ def test_a_source_explains_only_the_rise_it_can_give():
         warnings.simplefilter("error", ExcursionWarning)
         heated = water_strip(heat_source_density=1e5)
     assert 300.0 < np.max(heated.temperature) <= 300.0 + 1e5 * 1000.0 / 4.18e6
+
+
+def _front(**loads):
+    """The coarse P2 front of A2 (310 K into 300 K without SUPG): it leaves the data's range by 0.58 K above and 1.12 K
+    below. ``(result, the ExcursionWarning messages)``."""
+    mesh = rectangle_mesh(0.05, 0.005, 10, 1)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        r = solve_transient_conjugate_heat(mesh, time_stepping="fixed", thermal_conductivity=0.6,
+                                           volumetric_heat_capacity=4.18e6, prescribed_velocity=(1e-3, 0.0),
+                                           prescribed_temperature={"left": 310.0}, time=np.linspace(0.0, 20.0, 11),
+                                           initial_temperature=300.0, element_order=2, stabilization="none", **loads)
+    return r, [str(w.message) for w in caught if issubclass(w.category, ExcursionWarning)]
+
+
+@pytest.mark.parametrize("loads, side", [({"inward_heat_flux": {"top": 1.0}}, "below"),
+                                         ({"inward_heat_flux": {"top": -1.0}}, "above"),
+                                         ({"inward_heat_flux": {"top": 1.0, "bottom": -1.0}}, None),
+                                         ({"heat_source_density": 1e6}, "below"),
+                                         ({"heat_source_density": -1e6}, "not below")])
+def test_an_excursion_is_judged_on_the_side_nothing_explains(loads, side):
+    """Registered TC6 (G6.2, own; the reviewer's change for a source): any flux turned the excursion warning off. A
+    flux that heats now excuses the side above the data, one that cools the side below, and both excuse both; a source
+    widens the side above by the most it can heat (1e6 W/m^3 for 20 s: 4.8 K), a sink the side below (which also cools
+    the front's overshoot above 310 K away). With a flux the two sides are in the result as they were without it."""
+    plain, _ = _front()
+    r, messages = _front(**loads)
+    assert plain.excursion_above_data > 0.5 and plain.excursion_below_data > 1.0
+    if "inward_heat_flux" in loads:
+        assert abs(r.excursion_above_data - plain.excursion_above_data) <= 1e-2 * plain.excursion_above_data
+        assert abs(r.excursion_below_data - plain.excursion_below_data) <= 1e-2 * plain.excursion_below_data
+    import re
+    sides = [re.search(r" K (above|below) it ", m).group(1) for m in messages]
+    assert "below" not in sides if side == "not below" else sides == ([] if side is None else [side])
+
+
+def test_the_extremes_over_the_steps_are_those_of_the_outputs_when_every_step_is_one():
+    """Registered TC7 (G7.1, own): with an output at every fixed step the region extremes over the steps equal those
+    over the outputs, bit for bit, with their times; a vertex the two regions share counts to both."""
+    mesh, common = plates(4, None, 1)
+    times = np.linspace(0.0, 2.0, 9)
+    result = solve_transient_conjugate_heat(
+        mesh, time_stepping="fixed", volumetric_heat_capacity={"solid": 2.4e6, "fluid": cases.PLATES["rho_c"]},
+        time=times, initial_temperature=np.full(len(mesh.nodes), 300.0), element_order=1, **common)
+    assert result.accepted_steps == len(times) - 1
+    T = np.asarray(result.temperature)
+    for i, name in enumerate(mesh.region_names):
+        dofs = np.unique(np.asarray(mesh.triangles)[np.asarray(mesh.regions) == i])
+        top, bottom = T[:, dofs].max(axis=1), T[:, dofs].min(axis=1)
+        expected = (top.max(), times[int(np.argmax(top))], bottom.min(), times[int(np.argmin(bottom))])
+        assert result.temperature_extremes_by_region[name] == tuple(float(v) for v in expected)
+    shared = set(np.unique(np.asarray(mesh.triangles)[np.asarray(mesh.regions) == 0]).tolist()) & set(
+        np.unique(np.asarray(mesh.triangles)[np.asarray(mesh.regions) == 1]).tolist())
+    assert shared and result.UNITS["temperature_extremes_by_region"] == "(K, s, K, s)"
 
 
 def test_a_wall_oscillating_between_outputs_is_inside_the_data_range():

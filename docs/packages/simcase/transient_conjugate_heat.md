@@ -85,9 +85,19 @@ engine's `TransientConjugateHeatResult`. Its summary gives, besides the steady k
 
 - `study`: the times, the stepping, and the accepted, rejected and probe-cut steps;
 - `temperature_by_region`: one entry per study time, the minimum, maximum and area-weighted mean of each region;
+- `temperature_extremes_by_region`: each region's largest and smallest temperature over every accepted step (and the
+  outputs), with their times: a peak between two outputs is here even when no output shows it. A dof on an
+  interface counts to both regions, so a solid beside a hot one shows the interface's temperature;
 - `energy`: the run totals (heat stored, generated, injected by the prescribed temperatures, leaving by flux, by
-  convection and with the flow), their closure, and the same totals per output interval;
-- `temperature_excursion` and `maximum_cell_peclet_number`.
+  convection, `advective_heat` = ∫ρc u·∇T, the operator's own term, and `exterior_enthalpy_outflow_heat`, the net
+  enthalpy that leaves through the exterior with the flow), the solve's closure on the first six, the same totals
+  per output interval, and `relative_energy_balance` (below);
+- `temperature_excursion` and `maximum_cell_peclet_number`;
+- `warnings`: the codes of every warning the run recorded, the engine's included, once each in the order recorded,
+  and `acknowledged_warnings` those that `accept` acknowledges (their reasons are in `diagnostics`);
+- `duct_flow` when the fluid is one straight channel of one fluid with a mass density (as `flow.navier_stokes2d`
+  finds it, its walls the interface and the borders at rest): shape, hydraulic diameter, the solved mean speed, the
+  Reynolds number ρ v D_h / μ and the laminar limit; otherwise `null`.
 
 `fields.npz` holds the temperature at every study time (`time`, `temperature` of shape (times, dofs)), the velocity
 and pressure of the flow, and the cell Peclet number.
@@ -95,7 +105,40 @@ and pressure of the flow, and the cell Peclet number.
 ## Warnings
 
 The steady kind's `W-CELL-PECLET-UNSTABILIZED`, `W-CELL-PECLET-P1-SUPG`, `W-BACKFLOW-TEMPERATURE` and
-`W-PRESCRIBED-FLOW` apply as there. The engine's warnings have codes of their own at `physics.<name>`:
+`W-PRESCRIBED-FLOW` apply as there.
+
+An inlet named on the fluid alone leaves its points on a solid free, as in the steady kind: a temperature held there
+would take the solid's heat out through a line. Before 2026-12-24 it did here, and the plate of the steady kind's page
+(1 mm of copper under 2 mm of water at 20 mm/s, 2e4 W/m² from below) rose by 2.8 K instead of 14.9 K on a 0.5 mm mesh.
+The steady kind's `W-INLET-TEMPERATURE` and `W-INLET-CONDUCTION` are judged at every output time after the first, with
+that time's temperature and the reactions of the step that ends there, against one scale for the run: the largest of
+the steps' source, storage and enthalpy outflow and of the walls' heat by boundary name at the output times. The
+message names the time of the largest share. A start that brings hot water into cold water conducts at the inlet in
+its first steps; against the run's scale that stays below the limits (0.4 % at 0.05 s in the test's channel).
+
+With `time_stepping` `"fixed"` (TR-BDF2) the steps are one per output interval and nothing controls their error.
+When the steps' embedded error estimates add up to more than 2.5 % of the run's temperature range at the outputs,
+`W-TIME-STEP` says that some outputs, most likely the first ones after a change, are off by more than 2.5 % of the
+range, and advises `"adaptive"` (the default), which lands on every output time; `fixed_step_error_share` in the
+summary is that sum over the range. The sum is an indicator, not a bound: it can warn where every output is within
+2.5 %, and the end of a run can be right while its first outputs are not. Adaptive runs are not judged (their steps
+are the error control), nor backward Euler (it has no embedded estimate), nor a run whose range is zero.
+
+The kind solves laminar flow only. Above a Reynolds number of 2300 it returns the result with `W-LAMINAR-LIMIT`
+(either flow model). 2300 is the pipe's number; flow between plates usually turns turbulent at a higher one, so the
+warning errs on the early side for a channel. A fluid that is not one straight channel (a block, a step) gets no
+Reynolds number and no warning, also where its flow is not laminar.
+
+`W-ENERGY-BALANCE` is the steady kind's: |source + conductive in − enthalpy out − stored| over the largest of those,
+above 1e-2. The enthalpy is the net `∫ρc T u·n` that leaves through the exterior; `∫ρc u·∇T` differs from it by the
+velocity divergence of the discrete flow, which is what the balance measures, and the solve's own closure cannot see
+it. The balance is judged over the whole run (against the largest sum of a term's step amounts) and at every step
+whose largest term is above 1e-6 of the run's largest rate and 1e-10 of the step's gross scale (the gross enthalpy
+through the exterior or the stored heat at absolute temperature, whichever is larger): the net terms are
+differences of absolute enthalpies, rounded at about 1e-15 of them. With no step judged (water at rest at one
+temperature) the balance is `null` and nothing warns. `relative_energy_balance` gives `run`, `largest_step` with
+the end time of its step, `last_step`, and the counts of judged and all steps. Before 2026-12-24 the kind took
+`∫ρc u·∇T` for the heat leaving with the flow and reported a closure of 5e-12 where the steady kind warned. The engine's warnings have codes of their own at `physics.<name>`:
 `W-HEAT-CAPACITY-RANGE` (a volumetric heat capacity outside 1e2 to 1e7 J/(m³ K)), `W-TEMPERATURE-EXCURSION` (a
 temperature at an output time outside the range the data allow, likely an oscillation), `W-LOAD-RESOLUTION` and
 `W-ADVECTED-REGIONS`. A document's loads are constant in time and its flow is zero in the solids, so the last two come
@@ -119,6 +162,20 @@ case of K5 and the largest total of K6, registered after K1 to K7 had been run a
 | K5 each engine warning has its code, `accept` acknowledges it | a document per code where one exists | `W-HEAT-CAPACITY-RANGE`, `W-TEMPERATURE-EXCURSION` from documents; the other two by their table entries |
 | K6 the run totals close and add up by interval | closure ≤ 1e-9 of the largest total | 4.7e-11 (the test's 0.5 mm mesh); 5.7e-11 of 2.2e5 J/m on the K2 run, whose stored heat is 651 J/m |
 | K7 refused keys, a steady study, a missing initial temperature or heat capacity (naming the material) | refused by name | met |
+| TC1 the plate of the steady kind's inlet tests, 0.5 mm, P2, run until the last step stores ≤ 1e-6 of the run's largest rate (registered after the review, with its amendment) | largest rise = `thermal.conjugate2d`'s to 1e-3 of it; the engine holds the steady kind's held temperatures; the inlet's points on the solid take < 1 % of the 200 W/m | 14.880934 K both (3.6e-11); dof for dof; 0 W/m; 2.80 K before the repair |
+| TC1 the steady kind's inlet documents (`left` held, two plates, U bend, 2 mm/s at 0.125 mm), settled | the same `W-INLET-*` and `W-BACKFLOW-TEMPERATURE` codes at the same paths | met; the 2 mm/s inlet conducts 0.1003 of the scale in both kinds |
+| TC1 hot start: 320 K water into the block channel at 300 K, block heated or not, outputs 0.05 to 30 s | no `W-INLET-*` | met; largest share 0.0037 at 0.05 s of 1.5e3 W/m |
+| TC2 the review's channel (9 mm of water over copper and plastic, 1e5 W/m² into the floor, Navier–Stokes, P2) at 0.3 m/s on 0.5 mm and 0.05 m/s on 0.75 mm, settled (registered after the review, with two amendments) | the last step's balance = the steady kind's `relative_energy_balance` to 2 % of it; both warn | 0.097795 and 0.058871, the steady kind's to 4e-11; both warn (0.0505 on the base before the inlet repair) |
+| TC2 K2's document | no `W-ENERGY-BALANCE` in either kind | met |
+| TC2 a plug flow (both walls moving with the water, div u = 0), insulated, 320 K into 300 K, outputs while the front leaves, P2, 0.5 mm | every step: \|defect\| ≤ 1e-9 of its largest term + 1e-13 of its gross scale; the run ≤ 1e-9 | met; run 5.3e-13 |
+| TC2 the same, as first registered | every judged step ≤ 1e-9 of its largest term | **registered, not met**: 7.4e-8 at 2.81 s and 6.2e-9 at 2.69 s, where the net terms are 1.2e-3 and 1.2e-2 W/m against 1.3e4 W/m of gross enthalpy (the gap 7e-11 W/m is rounding) |
+| TC2 the review's channel with 1 W/m² (net terms about 1e-8 of the gross) | still warns | met |
+| TC2 water at rest at one temperature | nothing judged, `null`, no warning | met |
+| TC8 K9's slab in one fixed step to 10 s (own); the review's plate in fixed steps of 100 s (post hoc); the K1 channel in fixed steps (own) | the fixed runs warn `W-TIME-STEP`; the same documents with adaptive steps do not, and the slab is within 2.5 % of the 20 K step of the series at 10 s | met: the slab's sum 132 % of its range, 12.3 % off the series, adaptive 2.6e-5; the plate's sum 114 %, 23.97 K for 21.44 K at 100 s; the K1 channel's sum 26 %, its worst output 11.8 % of the range off the adaptive run |
+| TC7 the review's hot plate with outputs 0 and 20 s against 0, 0.5, 1, 2, 5, 10, 20 s (post hoc); a fixed run with an output at every step (own) | the peaks over the steps agree to 1 % of the rise and lie above the outputs' largest; with every step an output, the extremes are those of the outputs bit for bit | met: the plastic blocks 392.585 and 392.673 K at 1 ms (392.586 and 392.672 K), the outputs 301.4 and 304.8 K; bit for bit |
+| TC6 the review's hot plate with 1 W/m² into the floor (post hoc); the engine's coarse front with ±1 W/m² and ±1e6 W/m³ (own) | the side a flux cannot explain is judged as without it, to 1e-3; an inward flux excuses the side above, an outward the side below | met: 4.277595 and 4.277596 K below, warned (silent before); the front's sides as registered |
+| TC4 the review's hot plate (copper at 400 K under water at 300 K, outputs 0 and 0.1 s), accepted or not; a heat capacity typed in kJ with P1 (registered after the review, with its change) | the engine's `W-TEMPERATURE-EXCURSION` and `W-HEAT-CAPACITY-RANGE` in `warnings` with the kind's own; accepted, in `acknowledged_warnings` only | met; before, `warnings` held the kind's notes only |
+| TC3 the review's channel at 0.3 and 1 m/s, a water channel at Re 2250 and 2350 and at 5 mm/s, the K3 block, water alone against `flow.navier_stokes2d` (registered after the review, with its changes) | `W-LAMINAR-LIMIT` above 2300 only; Re = ρ v D_h / μ of the solved mean speed to 1e-9; no duct for the block; the flow kind's duct to 1e-12 | met: Re 5400 and 18000 (D_h 18 mm), 2250 (none) and 2350 (warns), 90; the block `null`; equal to 1e-12 |
 | K9 water at rest, 20 × 2 mm, its floor set from 300 to 320 K, against the series of the insulated slab, P2, 0.25 mm | ≤ 1e-2 of the step at 2, 5 and 10 s, every node; no node below 300 K by more than that | 1.3e-4, 1.0e-4, 2.1e-5; minimum 300.0 K |
 
 The relative closure divides by the largest run total. When every total is at rounding level (nothing is exchanged)

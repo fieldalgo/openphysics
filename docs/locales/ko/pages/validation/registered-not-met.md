@@ -5233,6 +5233,13 @@
   - **다음 조치:** 문서에 없음
   - **영향:** 2D 문서의 시간에 따른 자연 대류(`thermal.transient_buoyant2d`): 확립되지 않음: "U11의 배율은 충족하지 못합니다"
 
+### [transient_conjugate_heat.md](../packages/simcase/transient_conjugate_heat.md)
+
+- **항목** ([검증](../packages/simcase/transient_conjugate_heat.md#검증)): 기준: TC2 같음, 처음 등록한 형태; 관문: 판정한 모든 단계 ≤ 가장 큰 항의 1e-9; 측정: **등록, 미충족**: 2.81 s에 7.4e-8, 2.69 s에 6.2e-9. 거기서 순 항은 1.2e-3과 1.2e-2 W/m이고 총 엔탈피는 1.3e4 W/m(차이 7e-11 W/m는 반올림)
+  - **원인:** "차이 7e-11 W/m는 반올림"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 층류 유동 속 과도 공액 열전달(`thermal.transient_conjugate2d`): 확립되지 않음: "2.81 s에 7.4e-8, 2.69 s에 6.2e-9"
+
 ### [transient_flow.md](../packages/simcase/transient_flow.md)
 
 - **항목** ([결과](../packages/simcase/transient_flow.md#결과)): 표가 유동을 구동하면 어림이 거칠어집니다. 표가 꺾이는 것을 오차로 세기 때문입니다. 무작위 경사·펄스·사인 240개에서 이 경고나 아래의 경고가 5 % 넘게 틀린 145개 가운데 141개를 알렸습니다. 놓치는 것은 2 % 이하여야 했으나 느린 경사 넷이 6–8 % 틀리고도 조용했으므로 등록 후 미충족입니다. 1 % 안인 26개 가운데 5개에서 울렸고, 그중 하나는 하나도 없어야 했던 움직이는 벽이라 이것도 등록 후 미충족입니다.

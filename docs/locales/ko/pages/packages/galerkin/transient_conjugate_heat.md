@@ -48,9 +48,15 @@ from galerkin.transient_conjugate_heat import solve_transient_conjugate_heat
 | `time`, `temperature` | 출력 시각(s)과 각 시각의 온도, `(Nt, n)` K |
 | `edges`, `element_order`, `stabilization`, `time_integration` | 주어진 대로; `edges`는 P2 중점을 가리킵니다 |
 | `step_size` | 받아들인 단계(s) |
-| `heat_storage_rate_per_depth`, `generated_heat_rate_per_depth`, `reaction_heat_rate_per_depth`, `outward_prescribed_heat_rate_per_depth`, `outward_convective_heat_rate_per_depth`, `advective_heat_rate_per_depth` | 단계 평균 열률, W/m: 저장, 열원, 지정 온도가 넣는 열, 밖으로 나가는 지정 열유속, 밖으로 나가는 대류, 그리고 `int rho_c u . grad T`. 마지막 것이 유동과 함께 나가는 순 엔탈피인 것은 `div u = 0`이고 `rho_c u . n`이 내부 변에서 연속일 때뿐입니다. 그렇지 않으면 정상 엔진이 보고하는 발산 항과 도약 항만큼 다르며, 이 두 항은 여기서 아직 보고하지 않습니다 |
+| `heat_storage_rate_per_depth`, `generated_heat_rate_per_depth`, `reaction_heat_rate_per_depth`, `outward_prescribed_heat_rate_per_depth`, `outward_convective_heat_rate_per_depth`, `advective_heat_rate_per_depth` | 단계 평균 열률, W/m: 저장, 열원, 지정 온도가 넣는 열, 밖으로 나가는 지정 열유속, 밖으로 나가는 대류, 그리고 `int rho_c u . grad T`. 마지막 것이 유동과 함께 나가는 순 엔탈피인 것은 `div u = 0`이고 `rho_c u . n`이 내부 변에서 연속일 때뿐입니다. 그렇지 않으면 정상 엔진이 보고하는 발산 항과 도약 항만큼 다릅니다 |
+| `exterior_enthalpy_outflow_rate_per_depth` | 단계마다 바깥 변으로 나가는 순 엔탈피 `int rho_c T u . n`, W/m. 유동과 함께 나가는 열입니다. 정상 엔진의 `exterior_enthalpy_outflow_per_depth`와 같은 구적으로 구하고, 단계 수지의 가중치(TR-BDF2의 세 단, 후진 오일러는 단계의 끝)로 단계 평균합니다 |
+| `temperature_extremes_by_region` | {영역 이름: (가장 높은 K, 그 시각 s, 가장 낮은 K, 그 시각 s)}. 받아들인 모든 단계의 끝 상태와 출력에 걸쳐, 그 영역 셀의 자유도에서(두 영역이 공유하는 자유도는 둘 다에 셈) |
+| `excursion_above_data`, `excursion_below_data` | `temperature_excursion`의 두 쪽, K |
+| `step_error_estimate` | 받아들인 TR-BDF2 단계마다의 내장 오차 어림, 자유 자유도에서 가장 큰 값, K(고정 단계도); 후진 오일러는 `None` |
+| `balance_gross_scale_per_depth` | 단계마다 바깥을 지나는 총 엔탈피(`int rho_c \|T u . n\|`)와 절대 온도로 본 그 단계의 저장 열 가운데 큰 것, W/m: 순 수지 항이 반올림되는 척도 |
+| `reaction_heat_rate_at_output` | (Nt, n) 지정 자유도마다 넣는 열, W/m. 각 출력 시각에서 끝나는 단계의 평균이며, 첫 시각과 자유 자유도에서는 0 |
 | `balance_closure_per_depth` | 단계마다 저장 − (생성 + 반력 − 지정 − 대류 − 이류), W/m: 풀이의 잔차 |
-| `stored_heat_per_depth`, `generated_heat_per_depth`, `reaction_heat_per_depth`, `outward_prescribed_heat_per_depth`, `outward_convective_heat_per_depth`, `advective_heat_per_depth`, `balance_closure_heat_per_depth` | 실행 전체의 합, J/m: 각 열률에 단계 크기를 곱해 더한 값 |
+| `stored_heat_per_depth`, `generated_heat_per_depth`, `reaction_heat_per_depth`, `outward_prescribed_heat_per_depth`, `outward_convective_heat_per_depth`, `advective_heat_per_depth`, `balance_closure_heat_per_depth`, `exterior_enthalpy_outflow_heat_per_depth` | 실행 전체의 합, J/m: 각 열률에 단계 크기를 곱해 더한 값 |
 | `temperature_excursion` | 출력 시각의 온도가 초기 장과 모든 소단계 시각의 지정 온도·주위 온도가 이루는 범위를 벗어나는 가장 큰 양(K). 출력 사이의 단계는 판단하지 않습니다. 지정 온도와 다른 초기 장(급랭) 뒤의 첫 단계들은 셀의 확산 시간 몇 배 동안 Galerkin 질량 때문에 넘치며, 세분해도 없어지지 않습니다(300 K로 고정한 400 K의 물: 셀 8개에서 3.4 %, 64개에서 3.8 %; 100 s마다의 출력은 범위 안) |
 | `initial_prescribed_mismatch` | 주어진 초기 장과 `time[0]`의 지정 값 사이의 가장 큰 차이(K) |
 | `accepted_steps`, `rejected_steps`, `factorization_count` | 단계 수와 희소 LU 분해 횟수 |
@@ -63,8 +69,12 @@ from galerkin.transient_conjugate_heat import solve_transient_conjugate_heat
 - `ExcursionWarning`: 벗어남이 자료와 열원이 설명하는 범위의 1%를 넘으면 경고합니다. 열원은 어떤 점이든 가장 많이
   데우거나 식힐 수 있는 만큼 자료 범위를 넓힙니다. 범위 위로는 가장 큰 `Q / rho_c`를, 아래로는 가장 큰 `-Q / rho_c`를
   실행 동안 적분한 값입니다(열원이 있는 최대 원리의 한계; 호출 가능 객체는 소단계 시각의 값). 1 W/m³를 20 s 주면
-  4.8e-6 K를 설명하므로, 그 옆에서도 성긴 P2 앞면의 1.1 K 넘침은 여전히 경고합니다. 어딘가에서 0이 아니거나 함수로 준
-  유입 열유속에는 그런 국소 한계가 없으므로, 있으면 경고는 끄고 벗어남만 보고합니다. 성긴 메시, 날카로운 앞면의 P2,
+  4.8e-6 K를 설명하므로, 그 옆에서도 성긴 P2 앞면의 1.1 K 넘침은 여전히 경고합니다. 열유속에는 그런 국소 한계가 없으므로
+  한쪽을 면제합니다. 데우는 열유속(어딘가에서 들어오거나 함수로 준 것)은 자료 위쪽을, 식히는 열유속(어딘가에서
+  나가거나 함수)은 아래쪽을 면제하고, 둘 다 있으면 양쪽을 면제합니다. 다른 쪽은 그대로 판정합니다.
+  `excursion_above_data`와 `excursion_below_data`가 두 쪽을 주고, 경고는 판정한 쪽을 적습니다. 2026-12-24 전에는 0이
+  아닌 열유속이 하나라도 있으면 경고를 껐습니다. 유입 열유속은 아무리 작아도 자료 위의 넘침을 조용히 둡니다. 대류는
+  주위 온도를 통해서만 범위를 넓힙니다. 성긴 메시, 날카로운 앞면의 P2,
   또는 갑작스러운 시작에 너무 긴 고정 단계의 넘침을 뜻합니다.
 - `AdvectedRegionsWarning`: 영역별로 주지 않은 속도 하나가 `rho_c > 0`인 모든 영역을 움직이며, 그 영역이 둘 이상입니다. 상수나 호출 가능 객체는 0이 아닌 모든 영역을 움직이며, 고체도 예외가 아닙니다. 엔진은 어느 영역이 정지해야 하는지 알 수 없습니다. 유체에는 `{영역 이름: 속도}`를 주거나(나머지는 정지), 고체에서 0인 속도를 주십시오. `rho_c > 0`인 영역 하나라도 정지해 있으면 경고하지 않습니다. 정지한 벽 양쪽의 두 유체 틈은 갇힌 유동입니다. 부분 메시에서 푼 유동 결과는 그 밖에서 0이므로 역시 경고하지 않습니다. 몸 전체가 두 유체 영역이면 여전히 경고하며, 영역 형식으로 주면 경고하지 않습니다. 시간에 따라 바뀌는 속도는 받아들인 모든 단계의 소단계 시각에서 판단하고 한 번 경고하므로, 정지에서 올라가는 속도도 경고합니다.
 - `LoadResolutionWarning`: 시간의 함수로 준 하중이 단계의 소단계 시각이 보는 것보다 빠르게 단계 안에서 바뀌었는데 그 단계를 그대로 둔 경우입니다. 고정 단계, 단계 하한까지 잘린 적응 단계, 또는 반으로 나눠도 풀리지 않는 자료(잡음, 또는 한 단계에서 약 256번 넘게 바뀌는 자료)입니다. 자료 이름, 그런 단계의 수와 첫 시각을 알립니다. [시간에 따른 자료](#시간에-따른-자료)를 보십시오. `from galerkin.transient_conjugate_heat import LoadResolutionWarning`은 2D 화학종 엔진이 주는 것과 같은 클래스입니다.
