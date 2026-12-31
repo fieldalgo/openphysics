@@ -99,6 +99,8 @@ export function cadRecordSummary(record){
     :structurePart(v,doc);
    out=[...out,...flatPart(record.flat_maxima,v.structure??v)];
    break;
+  // version 17 section 4: each frequency by its place in the list, then the mass
+  case 'cad-modes-v1':out=[...v.modes.map((m,i)=>[`mode_${i+1}_hz`,m.frequency_hz]),['mass_kg',v.mass_kg]];break;
   default:throw new CadDocumentError('CAD_COMPARE','',`No summary for ${JSON.stringify(record.result)}.`,{reason:'kind'});
  }
  // version 16 section 15.5: the study's element_order first, when the document gives it
@@ -110,7 +112,7 @@ export function cadRecordSummary(record){
 }
 
 /** The units of the quantity parts of summary names (section 10). */
-const UNITS=[['_ohm','Ω'],['_mm','mm'],['_pa','Pa'],['_k','K'],['_w','W'],['_a','A'],['_v','V'],['_n','N'],['_j','J']];
+const UNITS=[['_hz','Hz'],['_kg','kg'],['_ohm','Ω'],['_mm','mm'],['_pa','Pa'],['_k','K'],['_w','W'],['_a','A'],['_v','V'],['_n','N'],['_j','J']];
 /**
  * The unit of a summary name: that of its quantity part, the third part of `bodies/<body>/<quantity>`
  * and the first part otherwise (`reactions_n/<support>/x` is in N). Null for a name without one.
@@ -234,7 +236,7 @@ export function isCadSweepRecord(r){
  const keys=['result','run','document','study','settings','versions','values',...(Object.hasOwn(r,'measured')?['measured']:[])];
  if(!exactly(r,keys)||typeof r.run!=='string'||!r.run)return false;
  const d=r.document;
- if(!isCadDocument(d)||![12,13,14,15,16].includes(d.version))return false;
+ if(!isCadDocument(d)||![12,13,14,15,16,17].includes(d.version))return false;
  try{validateCadDocument(d,d.version);}catch{return false;}
  const sweep=d.studies.find(x=>x.id===r.study);
  if(!sweep||sweep.kind!=='sweep')return false;

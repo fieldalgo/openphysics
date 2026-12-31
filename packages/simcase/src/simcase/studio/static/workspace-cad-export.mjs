@@ -26,7 +26,10 @@ export const hasSavedMaps=r=>Array.isArray(r?.field?.temperature_k);
 export function exportChoices(record){
  const maps=record?.maps==='kept',out=[{key:'summary',en:'Summary (CSV)',ko:'요약 (CSV)',where:'browser'}];
  if(hasTimeSeries(record))out.push({key:'time_series',en:'Time series (CSV)',ko:'시간 변화 (CSV)',where:'browser'});
- if(maps)out.push({key:'msh',en:'Mesh (Gmsh MSH)',ko:'메시 (Gmsh MSH)',where:'server'},
+ // version 17 section 7: a modes record's shapes export from its own table, one mode as VTU or XDMF
+ const modes=record?.result==='cad-modes-v1';
+ if(maps&&modes)out.push({key:'msh',en:'Mesh (Gmsh MSH)',ko:'메시 (Gmsh MSH)',where:'server'});
+ else if(maps)out.push({key:'msh',en:'Mesh (Gmsh MSH)',ko:'메시 (Gmsh MSH)',where:'server'},
   {key:'vtu',en:hasSavedMaps(record)?'Results (VTU per saved time, ZIP)':'Results (VTU)',ko:hasSavedMaps(record)?'결과 (저장 시각마다 VTU, ZIP)':'결과 (VTU)',where:'server'});
  out.push({key:'bundle',en:'Reproduction bundle (ZIP)',ko:'재현 꾸러미 (ZIP)',where:'server'});
  return out;

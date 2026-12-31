@@ -51,6 +51,11 @@ export function mountSweepResults(host,record,state,{word,runPoint=null,running=
  cadText(head,{en:`${pt.en} over ${sweepRows(record).length} values: ${c.done} done${c.refused?`, ${c.refused} refused`:''}${c.cancelled?`, ${c.cancelled} cancelled`:''}.`,
   ko:`${pt.ko}의 값 ${sweepRows(record).length}개: ${c.done}개 완료${c.refused?`, ${c.refused}개 거부`:''}${c.cancelled?`, ${c.cancelled}개 취소`:''}.`});
  box.append(head);
+ // version 17 section 4: a sweep of a modes study follows each frequency by its place in the list, so two modes that
+ // cross between points exchange places
+ if(base?.kind==='modes'){const p=el('p',{className:'cad-sweep-modes'});
+  cadText(p,{en:'Each frequency is followed by its place in the list (mode 1 is the lowest at every point). Where two modes cross between points they exchange places, so a line can jump from one mode\'s shape to another\'s.',
+   ko:'각 진동수는 목록의 순서로 따라갑니다(모든 점에서 모드 1이 가장 낮음). 두 모드가 점 사이에서 교차하면 순서가 바뀌므로, 선이 한 모드의 모양에서 다른 모드의 모양으로 건너뛸 수 있습니다.'});box.append(p);}
  const names=sweepNames(record);
  state.name??={};
  if(!names.includes(state.name[key]))state.name[key]=names[0]??null;
