@@ -5059,10 +5059,18 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "A turned or flipped document is meshed anew, and the error itself changes with the mesh"
   - **Next action:** not documented
   - **Impact:** Heat documents with material regions: not established: "7 turned and 7 flipped estimates differ by more than 10 %"
+- **Item** ([A mesh that a finer one moves](../packages/simcase/thermal_regions2d.md#a-mesh-that-a-finer-one-moves)): Gate: The arrays and summaries do not change; Cases: all 2,620; the 270 shipped examples; Measured: met; 265 examples are the same, and 5 differ between two runs of the same code: not decidable for those 5
+  - **Cause:** "give other arrays each time they run, on the"
+  - **Next action:** not documented
+  - **Impact:** Heat documents with material regions: not established: "5 differ between two runs of the same code"
 - **Item** ([A mesh that a finer one moves](../packages/simcase/thermal_regions2d.md#a-mesh-that-a-finer-one-moves)): Gate: The check costs at most half the run, or one second; Cases: all 2,620; Measured: 3 cost 0.52 to 0.97 of runs of 2 to 4 s: registered, not met
   - **Cause:** "Cutting twice costs more than half of a run of 2 to 4 s on three of the 2,620 documents."
   - **Next action:** not documented
   - **Impact:** Heat documents with material regions: not established: "3 cost 0.52 to 0.97 of runs of 2 to 4 s"
+- **Item** ([A mesh that a finer one moves](../packages/simcase/thermal_regions2d.md#a-mesh-that-a-finer-one-moves)): Gate: The default tests take at most 60 s longer; Cases: the 122 test files that solve 2D heat; Measured: 100 s in the check over 6,850 solves, and 16 s of new tests: registered, not met
+  - **Cause:** "Every 2D heat document the tests solve is checked: 6,850 solves cost 100 s together."
+  - **Next action:** not documented
+  - **Impact:** Heat documents with material regions: not established: "100 s in the check over 6,850 solves, and 16 s of new tests"
 - **Item** ([Convection beside a fixed temperature](../packages/simcase/thermal_regions2d.md#convection-beside-a-fixed-temperature)): Gate: The same; Cases: 393 random plates, pads, slanted sides and inward corners with a source or a flux and T₀ within 1 to 10 K of T_amb; Measured: 137 of 138 warn; one at 7.1 % does not: **registered, not met**
   - **Cause:** "An estimate below 0.7 of the change stays silent at an error of 7 %."
   - **Next action:** not documented

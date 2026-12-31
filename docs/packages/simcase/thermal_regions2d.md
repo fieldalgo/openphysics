@@ -334,15 +334,20 @@ twelfth where more than 4 % off), as a share of the span.
 | At most 0.5 % warn where the error is below 1 % | 1,737 plates and corners; 332 cooled; 44 cylinders | 0.23 %, 0.30 %, 0: met |
 | The advised size gives less than 1 % in 95 %, and the rest is within 2.5 % or warns again | the 134 warned plates and corners | 96.3 %; one is 4.3 % high at the advised size and quiet: registered, not met |
 | The same words in metres, with the heat of the other sign, turned and flipped | 909 documents; 400 pairs; 832 turned and flipped | the unit and the sign: met; 7 turned and 7 flipped estimates differ by more than 10 %: registered, not met |
-| The arrays and summaries do not change | all 2,620 | met |
+| The arrays and summaries do not change | all 2,620; the 270 shipped examples | met; 265 examples are the same, and 5 differ between two runs of the same code: not decidable for those 5 |
+| No new warning on the shipped examples, the guides and Studio's records | 270 examples; 350 tests of the guides and of Studio's runs | no new code on any of them: met |
 | The check costs at most half the run, or one second | all 2,620 | 3 cost 0.52 to 0.97 of runs of 2 to 4 s: registered, not met |
 | One finding, one warning | all 2,620 | met |
+| The default tests take at most 60 s longer | the 122 test files that solve 2D heat | 100 s in the check over 6,850 solves, and 16 s of new tests: registered, not met |
 
 - The advised size is an estimate from the square law. One plate was 2.2 % low on its own mesh, the estimate said 7.4 %, and at
   the advised size it came out 4.3 % high with no warning; the warning therefore asks to run again at that size.
 - A turned or flipped document is meshed anew, and the error itself changes with the mesh: 7 of 832 estimates moved by more
   than 10 %, the largest from 5.8 % to 7.3 %.
 - Cutting twice costs more than half of a run of 2 to 4 s on three of the 2,620 documents.
+- Every 2D heat document the tests solve is checked: 6,850 solves cost 100 s together.
+- Five examples (two of phase change, freezing, a compressible flow and a crack) give other arrays each time they run, on the
+  code before this check too, so their arrays could not be compared.
 
 ## Results
 
