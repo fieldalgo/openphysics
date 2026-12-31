@@ -728,6 +728,20 @@ def test_with_iterations_enough_the_stop_is_within_the_rounding_limit():
     assert found and "at least about" in found[0]
 
 
+
+@pytest.mark.parametrize("fluid, heat, difference", [("air", "side", 3e-12),     # was 0.17 off, stated 0.022
+                                                     ("water", "flux", 1e-11)])  # eps T0 / dT 6.7e-3
+def test_a_difference_far_below_the_rounding_of_its_level_is_refused(fluid, heat, difference):
+    with pytest.raises(ValueError, match="rounding refuses this solve"):
+        _heated_cube(fluid, 1e5, difference, 300.0, heat, 30, steps=None)
+
+
+def test_just_inside_the_resolution_limit_the_solve_is_kept():
+    # 1e-10 K at 300 K: eps T0 / dT = 6.7e-4, below RESOLUTION_LIMIT (1e-3)
+    result = _heated_cube("air", 1e5, 1e-10, 300.0, "side", 30, steps=None)
+    assert result.continuation[-1][3] and bf.RESOLUTION_LIMIT == 1e-3
+
+
 # -- fluid entering without a prescribed temperature ------------------------------------------
 
 def _chimney(inlet_temperature=None, traction=False, forced=None):
