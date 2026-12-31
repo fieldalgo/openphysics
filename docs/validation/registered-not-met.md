@@ -3886,6 +3886,14 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "the warning's onset is the unbounded layer's 1708; a closed cube's lies near 3400"
   - **Next action:** not documented
   - **Impact:** Natural convection in 3D documents (`thermal.buoyant3d`): not established: "Ra 2000 warned too"
+- **Item** ([Telling the wrong answers (second registration, 2026-12-31)](../packages/simcase/buoyant_flow3d.md#telling-the-wrong-answers-second-registration-2026-12-31)): Criterion: J1 square boxes A = 1, 2 and 2.5 (2.5 against its own onset, 1,872); Gate: at 0.85 no warning; at 1.15 `W-REST-ABOVE-ONSET` where the run ends at rest; Measured: 11 of 12 as required (max\|u\| L / alpha 0.016 to 0.22); A = 2.5 at 1.15 on 3.3 mm was refused (no convergence): not decidable
+  - **Cause:** "was refused (no convergence)"
+  - **Next action:** not documented
+  - **Impact:** Natural convection in 3D documents (`thermal.buoyant3d`): not established: "A = 2.5 at 1.15 on 3.3 mm was refused (no convergence): not decidable"
+- **Item** ([Telling the wrong answers (second registration, 2026-12-31)](../packages/simcase/buoyant_flow3d.md#telling-the-wrong-answers-second-registration-2026-12-31)): Criterion: J3 the cube with one side open at Ra 2500; Gate: still warned (1708); Measured: registered, not met: the open cube does not stay at rest (max\|u\| L / alpha 6.8, air entering through the open face), so the warning's condition is not reached; an engine test shows the 1708 for an open box (post hoc)
+  - **Cause:** "the open cube does not stay at rest (max\|u\| L / alpha 6.8, air entering through the open face)"
+  - **Next action:** "an engine test shows the 1708 for an open box (post hoc)"
+  - **Impact:** Natural convection in 3D documents (`thermal.buoyant3d`): not established: "so the warning's condition is not reached"
 
 ### [cad_analysis_acceptance.md](../packages/simcase/cad_analysis_acceptance.md)
 
