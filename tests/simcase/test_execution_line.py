@@ -112,8 +112,11 @@ OTHER_RECORDS = frozenset({
 })
 
 #: The CAD document's study grammar: its version, its study kinds and the keys of a study's ``coupling``.
-CAD_DOCUMENT_VERSION = 16
-CAD_STUDY_KINDS = frozenset({"transient_heat", "electric", "joule", "structural", "thermo_structural", "sweep"})
+#: Version 17 adds the kind ``modes``, the natural frequencies of a part or an assembly
+#: (docs/packages/simcase/cad_document_v17.md): one physics, no coupling and no coupled loop.
+CAD_DOCUMENT_VERSION = 17
+CAD_STUDY_KINDS = frozenset({"transient_heat", "electric", "joule", "structural", "thermo_structural", "modes",
+                             "sweep"})
 CAD_COUPLING_KEYS = {"joule": ("tolerance_k", "iterations", "relaxation"),
                      "thermo_structural": ("thermoelastic", "tolerance_k", "iterations", "relaxation")}
 
