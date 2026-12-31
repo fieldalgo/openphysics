@@ -210,12 +210,12 @@ const conditionSince=kind=>CAD_STRUCTURAL_KINDS.includes(kind)?11:CAD_ELECTRIC_K
 export const CAD_STUDY_KEYS=Object.freeze({transient_heat:Object.freeze(['id','name','kind','initial_kelvin','time']),
  electric:Object.freeze(['id','name','kind']),joule:Object.freeze(['id','name','kind']),
  structural:Object.freeze(['id','name','kind']),thermo_structural:Object.freeze(['id','name','kind','reference_kelvin']),
- sweep:Object.freeze(['id','name','kind','parameter','values'])});
+ sweep:Object.freeze(['id','name','kind','parameter','values']),modes:Object.freeze(['id','name','kind','count'])});
 /** The optional keys of a study kind (version 10 section 5, version 11 section 5, version 12 section 5). */
 export const CAD_STUDY_OPTIONAL=Object.freeze({joule:Object.freeze(['initial_kelvin','time']),thermo_structural:Object.freeze(['heat']),
  sweep:Object.freeze(['study'])});
 /** The first grammar that knows a study kind. */
-const studySince=kind=>kind==='sweep'?12:kind==='structural'||kind==='thermo_structural'?11:10;
+const studySince=kind=>kind==='modes'?CAD_MODES_SINCE:kind==='sweep'?12:kind==='structural'||kind==='thermo_structural'?11:10;
 /** The keys of each kind of sweep parameter, after `kind` (version 12 section 5). */
 export const CAD_SWEEP_PARAMETERS=Object.freeze({dimension:Object.freeze(['sketch','constraint']),feature:Object.freeze(['feature','key']),
  material:Object.freeze(['material','key']),condition:Object.freeze(['condition','key']),body:Object.freeze(['body','key'])});
@@ -249,11 +249,16 @@ export const CAD_COUPLING_DEFAULTS=Object.freeze({thermoelastic:false,tolerance_
  * `heat_mesh` (only without `heat`). */
 export const CAD_STUDY_MESH_KEYS=Object.freeze({transient_heat:Object.freeze(['mesh']),electric:Object.freeze(['mesh']),
  joule:Object.freeze(['mesh','electric_mesh']),structural:Object.freeze(['mesh']),thermo_structural:Object.freeze(['mesh','heat_mesh']),
- sweep:Object.freeze([])});
+ sweep:Object.freeze([]),modes:Object.freeze(['mesh'])});
 /** The study kinds that take `element_order` from version 16 on, and the orders it takes (version 16 section
  * 15.1): absent, a study is first order. */
 export const CAD_ELEMENT_ORDER_KINDS=Object.freeze(['structural','thermo_structural']);
 export const CAD_ELEMENT_ORDERS=Object.freeze([1,2]);
+/** The first document version that knows the study kind `modes`, the natural frequencies of a part or assembly
+ * (version 17 section 2). One constant, so that moving the kind to a later version is one change. */
+export const CAD_MODES_SINCE=17;
+/** The fewest and most frequencies a `modes` study finds (version 17 section 2). */
+export const CAD_MODES_COUNT=Object.freeze([1,40]);
 /** The first document version whose studies take `element_order` (version 16 section 15.1). It is one
  * constant so that moving the key to a later version, should version 16 be released without it, is one
  * change (version 16 section 11). */
@@ -789,11 +794,15 @@ function checkStudy(x,q,grammar,assembly=false){
  if(!isObject(x))fail('CAD_SCHEMA',q);
  if(!Object.hasOwn(CAD_STUDY_KEYS,x.kind)||grammar<studySince(x.kind))fail('CAD_SCHEMA',q+'/kind',`Unknown CAD study ${JSON.stringify(x.kind)}.`);
  const coupled=grammar>=14&&Object.hasOwn(CAD_COUPLING_KEYS,x.kind),meshes=grammar>=15?CAD_STUDY_MESH_KEYS[x.kind]:[];
- const ordered=grammar>=CAD_ELEMENT_ORDER_SINCE&&CAD_ELEMENT_ORDER_KINDS.includes(x.kind);
- const shaped=ordered&&grammar>=CAD_ELEMENT_SHAPE_SINCE;
- const bodied=grammar>=CAD_STUDY_BODIES_SINCE&&CAD_ELEMENT_ORDER_KINDS.includes(x.kind);
+ // a modes study takes `element_order` and `bodies` like the kinds of version 16, not `element_shape` or
+ // `acceleration_m_s2` (version 17 section 2)
+ const modes=x.kind==='modes'&&grammar>=CAD_MODES_SINCE;
+ const ordered=grammar>=CAD_ELEMENT_ORDER_SINCE&&CAD_ELEMENT_ORDER_KINDS.includes(x.kind)||modes;
+ const shaped=ordered&&grammar>=CAD_ELEMENT_SHAPE_SINCE&&CAD_ELEMENT_ORDER_KINDS.includes(x.kind);
+ const bodied=grammar>=CAD_STUDY_BODIES_SINCE&&CAD_ELEMENT_ORDER_KINDS.includes(x.kind)||modes;
  const weighed=grammar>=CAD_ACCELERATION_SINCE&&CAD_ELEMENT_ORDER_KINDS.includes(x.kind);
  shape(x,q,CAD_STUDY_KEYS[x.kind],[...(CAD_STUDY_OPTIONAL[x.kind]??[]),...(ordered?['element_order']:[]),...(shaped?['element_shape']:[]),...(bodied?['bodies']:[]),...(weighed?['acceleration_m_s2']:[]),...meshes,...(coupled?['coupling']:[])]);text(x.id,q+'/id');
+ if(x.kind==='modes')checkModesCount(x,q);
  if(Object.hasOwn(x,'element_order'))checkElementOrder(x,q);
  if(Object.hasOwn(x,'element_shape'))checkElementShape(x,q);
  // version 16 section 19.1: the acceleration's own place is checked first, so a key out of order is named there
@@ -829,6 +838,20 @@ function checkStudy(x,q,grammar,assembly=false){
   for(const key of ['steps','save_every'])if(Object.hasOwn(t,key)&&!Number.isInteger(number(t[key],`${p}/${key}`)))
    fail('CAD_SCHEMA',`${p}/${key}`,`A study's ${key} is a whole number.`);
  }
+}
+
+/**
+ * A `modes` study's `count` (version 17 section 2), at S/count: right after the study's `id`, `name` and `kind` and
+ * before its `element_order`, `bodies` and `mesh`, a whole number (CAD_SCHEMA, as `element_order` is judged), 1 to 40
+ * (CAD_RANGE). Its presence is checked with the study's keys.
+ */
+function checkModesCount(x,q){
+ const keys=Object.keys(x),at=keys.indexOf('count'),p=q+'/count';
+ if(keys.slice(0,at).some(k=>!['id','name','kind'].includes(k))||keys.slice(at+1).some(k=>!['element_order','bodies','mesh'].includes(k)))
+  fail('CAD_SCHEMA',p,'A modes study\'s count follows its id, name and kind, and comes before its element order, bodies and mesh.');
+ if(!Number.isSafeInteger(x.count))fail('CAD_SCHEMA',p,'A modes study\'s count is a whole number.');
+ const [least,most]=CAD_MODES_COUNT;
+ if(x.count<least||x.count>most)fail('CAD_RANGE',p,`A modes study finds ${least} to ${most} frequencies.`);
 }
 
 /**
