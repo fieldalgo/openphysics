@@ -91,7 +91,8 @@ section 29.
 - `values.bodies`: per body, `volume_mm3` and `mass_kg`;
 - `values.unused_loads`: the IDs of the pressure and force conditions with a face on a solved body, in the document's
   order, only when there are any;
-- `values.warnings`: the engine's warnings on locking and rounding, `{"code", "message"}`, only when there are any;
+- `values.warnings`: the engine's warnings, `{"code", "message"}`, only when there are any, under the codes simcase
+  documents use: `W-P1-LOCKING` (first-order elements too stiff) and `W-FREQUENCY-ROUNDING` (rounding above 1 %);
 - `values.unused_conditions`: as version 16 section 18.5, last;
 - `field.mode_shapes`: `count` arrays of three numbers per node, each scaled so that its largest displacement magnitude
   is 1. A mode has no size of its own, so the record gives no displacement in metres and no stress;
@@ -151,7 +152,7 @@ Fixed before any code runs. References are closed forms or an independent solve;
 
 | Case | What | Gate |
 |---|---|---|
-| MO1 | a slender bar with its sides held by `symmetry`, ν = 0, the first three axial modes, each on its own: f_n = (2n − 1)/(4L) √(E/ρ) with one end held, n/(2L) √(E/ρ) with both, orders 1 and 2, three sizes | error falls at order at least 1.7 (order 1) and 3.4 (order 2) on the last pair, at sizes where rounding does not reach it; at order 2 and the finest size within 10⁻⁴ |
+| MO1 | a slender bar with its sides held by `symmetry`, ν = 0, the first three axial modes, each on its own: f_n = (2n − 1)/(4L) √(E/ρ) with one end held, n/(2L) √(E/ρ) with both, orders 1 and 2, three sizes | error falls at order at least 1.7 (order 1) and 3.4 (order 2) on the last pair, where both errors of the pair are above 100 times the run's `relative_rounding`, which the third mode must meet; at order 2 and the finest size within 10⁻⁴ |
 | MO2 | a slender cantilever at order 2: the first two bending pairs against Timoshenko beam theory | within 1 % |
 | MO3 | the cantilever of MO2 with a square section: the two bending modes of a pair | equal within 10⁻³ at the finest size, and the record says the same frequencies on a repeated run |
 | MO4 | two bonded bodies of different materials in series, sides held by `symmetry`, ν = 0 in both, one end held, axial modes: the roots of tan(k₁L₁) tan(k₂L₂) = Z₁/Z₂, Z = A √(Eρ), body 1 the held one | within 10⁻³ at order 2 |
@@ -162,7 +163,7 @@ Fixed before any code runs. References are closed forms or an independent solve;
 | MO9 | the refusals of sections 2, 3 and 5 | code, path and `params` |
 | MO10 | a sweep of the cantilever's thickness | each point's frequencies are those of a single run, bit for bit |
 | MO11 | two bars of different length that touch but are separated, each with its own support | the list is the two bars' closed-form frequencies together, within 10⁻³ at order 2 |
-| MO12 | a slender cantilever at order 1 | the record carries the locking warning, and its first frequency is above the beam reference of MO2 |
+| MO12 | a slender cantilever at order 1 | the record carries `W-P1-LOCKING`, and its first frequency is above the beam reference of MO2 |
 
 ## 9. Who changes what
 
