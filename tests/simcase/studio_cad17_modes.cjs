@@ -184,9 +184,9 @@ test('the summary and the sweep: each frequency by its place, then the mass, in 
  assert.deepEqual(Y.cadRecordSummary(record()),[['element_order',1],['mode_1_hz',100],['mode_2_hz',100.05],['mode_3_hz',450],['mass_kg',1]]);
  assert.equal(Y.cadSummaryUnit('mode_3_hz'),'Hz');assert.equal(Y.cadSummaryUnit('mass_kg'),'kg');
  assert.equal(R.RESULT_KINDS.modes,'cad-modes-v1');
- // section 7: the server's MSH, VTU and XDMF with every mode, as for every record; the table's CSV is the view's own
- assert.deepEqual(X.exportChoices(record()).map(c=>[c.key,c.where]),[['summary','browser'],['msh','server'],['vtu','server'],['xdmf','server'],['bundle','server']]);
- assert.deepEqual(X.exportRequest('xdmf',record()),['/api/model3d/cad/export/xdmf',{record:record()}]);
+ // section 7: the server's MSH and VTU with every mode, as for every record (XDMF is simcase.export's, in Python); the
+ // table's CSV is the view's own
+ assert.deepEqual(X.exportChoices(record()).map(c=>[c.key,c.where]),[['summary','browser'],['msh','server'],['vtu','server'],['bundle','server']]);
  assert.deepEqual(X.exportRequest('vtu',record()),['/api/model3d/cad/export/vtu',{record:record(),time_index:-1}]);
  assert.deepEqual(X.exportChoices({...record(),maps:'not kept'}).map(c=>c.key),['summary','bundle']);
 });

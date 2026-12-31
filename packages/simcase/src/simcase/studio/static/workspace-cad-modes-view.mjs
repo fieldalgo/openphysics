@@ -3,7 +3,7 @@
 // The result of a modes run (cad_document_v17.md section 7): the table of its modes, and the chosen mode's shape drawn
 // on the part in the centre Graphics view, deformed and coloured by its relative displacement from 0 to 1, still or
 // moving. The motion stops when the view is hidden or given to another result, and is not offered when the system asks
-// for reduced motion. The table exports as CSV, written in the browser; the MSH, VTU and XDMF are the server's.
+// for reduced motion. The table exports as CSV, written in the browser; the MSH and VTU are the server's.
 
 import {keptMapViewer,dropMapViewer} from './workspace-cad-map-viewers.mjs';
 import {colourBar,resultHead} from './workspace-cad-result-view.mjs';
@@ -54,7 +54,7 @@ export function mountModesResults(host,record,state,{word,render=()=>{},title=''
  const exportNote=el('span',{className:'cad-export-note',role:'status'});
  const csv=el('button',{type:'button',className:'cad-modes-csv'},word('Modes table (CSV)','모드 표 (CSV)'));
  csv.onclick=()=>{downloadText(modesCsv(record),exportName(record,'csv'));cadText(exportNote,{en:'Saved the modes table.',ko:'모드 표를 저장했습니다.'});};
- // the MSH, VTU and XDMF with every mode are the server's exports, in the run's export menu
+ // the MSH and the VTU with every mode are the server's exports, in the run's export menu
  box.append(el('p',{className:'cad-modes-exports'},csv,' ',exportNote));
  // the shape: drawn in the centre view while this run holds it
  if(Array.isArray(record.surface?.mode_shapes)){
