@@ -124,3 +124,17 @@ def test_the_axisymmetric_examples_run_settled_with_their_codes(name, codes):
         assert inflow == pytest.approx(choked, rel=2e-2)         # -0.86 % on this mesh
     else:
         assert inflow == pytest.approx(1.1612 * 694.44 * math.pi * 1.0, rel=1e-9)   # its inflow through z = 0, r <= 1 m
+
+
+def test_the_wall_words_of_an_axisymmetric_run_that_still_changes():
+    """The W-NOT-STEADY wall words read the totals over the revolution (they read the planar per-depth records and
+    raised AttributeError before)."""
+    import json
+    from pathlib import Path
+    d = json.loads((Path(__file__).resolve().parents[2] / "examples/simcase/compressible_cone_taylor_maccoll.json")
+                   .read_text(encoding="utf-8"))
+    d["physics"]["gas"]["end_time"] = "0.002 s"                  # a sixth of the example's: still changing
+    r = run(Document.from_dict(d), verbose=False)
+    found = [x for x in r.doc.diagnostics if x.code == "W-NOT-STEADY"]
+    assert found and "still changing" in found[0].message
+    assert "per metre of depth" not in found[0].message
