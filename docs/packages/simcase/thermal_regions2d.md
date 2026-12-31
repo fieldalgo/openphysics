@@ -346,6 +346,9 @@ twelfth where more than 4 % off), as a share of the span.
   than 10 %, the largest from 5.8 % to 7.3 %.
 - Cutting twice costs more than half of a run of 2 to 4 s on three of the 2,620 documents.
 - Every 2D heat document the tests solve is checked: 6,850 solves cost 100 s together.
+  A rule that stops after one cut where that cut moves neither end by more than 0.5 % (or 0.1 %) was registered and
+  judged on 3,270 documents to save the second cut; it lost 9 (4) warnings and missed 6 (3) errors above 5 %, because a thin
+  layer crossed by one element moves little after one cut and much after two. It was not taken.
 - Five examples (two of phase change, freezing, a compressible flow and a crack) give other arrays each time they run, on the
   code before this check too, so their arrays could not be compared.
 
