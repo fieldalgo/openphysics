@@ -275,7 +275,7 @@ finest meshes where the observed order lay within 1.5 to 2.5 (the duct: 1.59). F
 box and the plate the order lay outside and the finer mesh added was refused (no convergence at 2.0 mm) or moved
 the other way, and for the corner box at gravity the fine meshes were refused (no convergence at 2.5 mm, above the
 size limit at 2.2 mm): there a mesh counts as wrong when it lies more than 5 % from the finest solved one, and none
-counts as right. Measured on code 3ec57b6a43, 2026-12-31, one thread.
+counts as right. Measured on code 82631f86ae, 2026-12-31, one thread.
 
 | Criterion | Gate | Measured |
 |---|---|---|
