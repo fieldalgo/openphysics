@@ -161,6 +161,17 @@ u_y = σ_xx = σ_xy = 0, du_x/dx = α(1 + ν)ΔT/(1 − ν),
 0.1 mm 메시에서 scikit-fem 12.0.2로 독립 조립한 결과와의 최대 차이는 온도 5.7e-14 K,
 변위 7.3e-23 m, 평면 내 응력 4.8e-9 Pa였습니다.
 
+메시가 전류의 열에 비해 너무 굵으면 열 항목에서 경고합니다.
+[`joule.steady2d`](thermal_regions2d.md#얇은-층에서-생기는-열)가 자기 열에 대해 경고하는 것과 같습니다:
+`physics.<heat>.heat_source_density`의 `W-SOURCE-RESOLUTION`(`the coupled heat source in region …
+bends the temperature by …`)이며, 숫자와 권하는 요소 크기는 같은 문제의 `joule.steady2d` 문서와
+같습니다. `physics.<heat>.accept`로 인정합니다. 두께에 요소가 하나인 1 mm 스트립은 가운데가
+11 % 더 뜨겁게 나오고 경고합니다. 예제의 0.1 mm에서는 경고하지 않습니다. 반복 고리에서는 마지막
+풀이에 대한 경고입니다. 이 검사는 대류와 열유속을 압니다. `radiation`, `natural_convection`,
+`enclosure_radiation`이 있는 변의 모서리는 정해진 온도의 변처럼 빼고, 전도도가 온도에 따라
+달라지거나 축대칭 풀이면 검사하지 않습니다.
+[시험](../../../../../../tests/simcase/test_multiphysics_chain2d_source_resolution.py).
+
 ## 3D 성분의 같은 사슬
 
 [두 벽 사이에 잡힌 막대](../../../../../../examples/simcase/multiphysics_joule_thermoelastic_bar3d.json)는
