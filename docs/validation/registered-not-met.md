@@ -3485,6 +3485,37 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "Give `iteration_limit` about 600 for 3D, and judge convergence on `compliance` as well."
   - **Impact:** Topology optimization in 3D: minimum compliance: not established: "Q6c not met at 300 updates"
 
+### [transient_conjugate_heat.md](../packages/galerkin/transient_conjugate_heat.md)
+
+- **Item** ([Time-dependent data](../packages/galerkin/transient_conjugate_heat.md#time-dependent-data)): Id: P4; Case: the same; Criterion: the heat within the scheme's tolerance of exact, read as `relative_tolerance`; Measured: `1e-6`: **registered, not met** (−5.0e-5 at the default bound, −6.2e-5 at 5 s, −2.0e-6 at 1 s); with both tolerances `1e-3`: −3.4e-4 at the default bound, −1.2e-3 at 50 s
+  - **Cause:** "the probe accepts a step whose stage times resolve the source to `1e-2` of its scale, and the error control bounds the temperature, not the delivered heat"
+  - **Next action:** "Next action: give a smaller `time_step_limit` when the delivered heat must be within a tolerance."
+  - **Impact:** 2D transient conjugate heat transfer (advection–diffusion in time): not established: "−5.0e-5 at the default bound"
+- **Item** ([Time-dependent data](../packages/galerkin/transient_conjugate_heat.md#time-dependent-data)): Id: GJ; Case: a flux of 1 W/m² on the right edge and a source of 1 W/m³, each on for 0.3, 1 and 3.6 h (`h` = 12.5 s), starting at 50 positions within one step; Criterion: the largest shortfall of a run without a `LoadResolutionWarning` below `1e-2`; Measured: **registered, not met**: up to 7.4 % short (flux, 0.3 h) and 12.8 % in excess (source, 0.3 h); 3.6 h: 2.8 % short
+  - **Cause:** "samples inside one step cannot tell every pattern of jumps from a smooth curve"
+  - **Next action:** "Next action: declare the jumps in the data: give their switching times as `breakpoint_times`."
+  - **Impact:** 2D transient conjugate heat transfer (advection–diffusion in time): not established: "up to 7.4 % short (flux, 0.3 h) and 12.8 % in excess (source, 0.3 h)"
+- **Item** ([Time-dependent data](../packages/galerkin/transient_conjugate_heat.md#time-dependent-data)): Id: GJ; Case: held out: pulses of 0.1, 0.55 and 2.3 h and a double pulse (on 0.2 h, off 0.25 h, on 0.15 h), 20 seeded phases each, both loads; Criterion: the same; Measured: **registered, not met**: 0.1 h: 5 of 20 missed whole, without a warning; the double pulse up to 21 % short (flux); 0.55 h up to 9.1 %, 2.3 h up to 2.8 %
+  - **Cause:** "with several jumps in a step, or a pulse shorter than a gap between the samples, the same happens elsewhere"
+  - **Next action:** "Next action: declare the jumps in the data: give their switching times as `breakpoint_times`."
+  - **Impact:** 2D transient conjugate heat transfer (advection–diffusion in time): not established: "0.1 h: 5 of 20 missed whole, without a warning"
+- **Item** ([Validation](../packages/galerkin/transient_conjugate_heat.md#validation)): Id: G1b; Case: the same, as first registered; Criterion: the same with factor 2; Measured: **registered, not met: `1.0959e-2` K against `1.0952e-2` K**
+  - **Cause:** "Its measured order is 0.9985, and its error at `h/64` (`1.0771e-2` K, from TR-BDF2 at `h/64`) exceeds `1.0760e-2` K."
+  - **Next action:** "Next action: the form with factor 3 (amendment 3), met."
+  - **Impact:** 2D transient conjugate heat transfer (advection–diffusion in time): not established: "registered, not met: `1.0959e-2` K against `1.0952e-2` K"
+- **Item** ([Validation](../packages/galerkin/transient_conjugate_heat.md#validation)): Id: G3a; Case: the same with the outlet left natural, as first registered (now a limit, reported); Criterion: max error `<= 1e-3` of the step; Measured: **P1 registered, not met: `0.080` K at `n = 16`**; P2 `8.4e-3` K
+  - **Cause:** "The error is largest on the outflow wall; why it is largest there was not tested."
+  - **Next action:** "Next action: a documented limit (Limits)."
+  - **Impact:** 2D transient conjugate heat transfer (advection–diffusion in time): not established: "P1 registered, not met: `0.080` K at `n = 16`"
+- **Item** ([Validation](../packages/galerkin/transient_conjugate_heat.md#validation)): Id: G3b; Case: the same at Pe = `4e3` (the station and the domain scale with Pe); Criterion: the norm at most half of that at Pe = `1e3`; Measured: **registered, not met: 0.15215 % against 0.15218 %**
+  - **Cause:** "The error that is left (0.152 %) is the discretization's; the difference between the two finest meshes is of the same size (0.097 %)."
+  - **Next action:** "Next action: none in the engine; a halving test needs a mesh error well below the model error."
+  - **Impact:** 2D transient conjugate heat transfer (advection–diffusion in time): not established: "registered, not met: 0.15215 % against 0.15218 %"
+- **Item** ([Validation](../packages/galerkin/transient_conjugate_heat.md#validation)): Id: A12; Case: adaptive steps on the G1b wall (P1 `n = 8`), `rtol = atol` (K) from `1e-4` to `1e-8`, against 2560 fixed steps (amendment 3, judged as chosen after the results at `1e-6` to `1e-8` were known); Criterion: the error falls on every pair; it stays within `10 × tol × (1 + max abs T)` at `1e-4` to `1e-6`; Measured: falls: met; within: met at `1e-4` to `1e-6` (0.08, 0.78, 5.6 ×); **registered, not met at `1e-7` and `1e-8` (13 ×, 29 ×)**
+  - **Cause:** "The controller bounds the local error, and the global error grows with the number of steps (33 and 58 accepted steps)."
+  - **Next action:** "Next action: a documented limit (Limits, with the table of tolerances and errors)."
+  - **Impact:** 2D transient conjugate heat transfer (advection–diffusion in time): not established: "registered, not met at `1e-7` and `1e-8` (13 ×, 29 ×)"
+
 ### [transient_eddy_current.md](../packages/galerkin/transient_eddy_current.md)
 
 - **Item** ([Validation](../packages/galerkin/transient_eddy_current.md#validation)): Id: T4; Case: Axisymmetric cylinder `r < a = 0.01 m`, flux step `A_phi(a) = B₀a/2`, against the `J₁` series (2,000 terms) at 0.2 tau; Gate: max nodal error ≤ 1e-3 of `B₀a/2` at n_r = 32; order 32 → 64 ≥ 1.8; Measured: 3.6e-5, 1.4e-5; **order 1.36: registered, not met**
@@ -5313,6 +5344,8 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Why not an item:** States the page's convention that criteria not met are reported by the tests and not asserted; the outcomes are listed as their own items.
 - **Line** ([Linear solve](../packages/galerkin/thermal3d.md#linear-solve)): The iteration is not accepted when the cap is reached, when a number is not finite or a step is not a descent, when the correction test is not met, or when the result fails one of the solver's checks above (residual, heat balance). The solve is then the direct one, as below 10,000 free unknowns, and its result or refusal is final; it carries no correction test. So a document that the direct solve solves is solved, with the direct solve's numbers when the iteration is not accepted.
   - **Why not an item:** Uses "not met" for the solver's runtime correction test, which sends the solve to the direct path; it records no registered criterion's outcome.
+- **Line** ([Validation](../packages/galerkin/transient_conjugate_heat.md#validation)): The criteria G0–G8 were registered on 2026-12-23 before any code, and amendment 1 before the first run. Amendment 2 is post hoc: it records what was found and changed after the first runs, and relaxes nothing. Amendment 3 answers the review of the registration. It was written before its gates ran, and each of them was run once. Where its thresholds come from the reviewer's measurements, or were chosen with earlier results known, the row says so. This page covers the 2D engine. G6, G7 and the 3D cases come later. A criterion that was not met is recorded with its numbers and is not asserted by the tests. Tests: `tests/galerkin/test_transient_conjugate_heat.py` and `tests/refsol/test_plug_flow_wall_reference.py` (G1b, G3a, G3b, G3c, the G5 space orders, the P1 G5 time order at a cell Péclet number above 5, the adaptive gate and the microkelvin room are marked slow).
+  - **Why not an item:** States how this page records the criteria, amendments and unmet results; each result is its own item.
 - **Line** ([Validation](../packages/galerkin/vibroacoustics3d.md#validation)): **Unmet criteria.** The registered criteria are unchanged. They are measured and reported in the tests, not asserted:
   - **Why not an item:** Introduces the list of unmet criteria and says they are reported in the tests, not asserted; the outcomes are listed as their own items.
 - **Line** ([Bilayer warpage (validation)](../packages/galerkin/viscoelastic.md#bilayer-warpage-validation)): - **W1 and W2 are registered, not met.** Their numbers are measured and reported, not asserted.
