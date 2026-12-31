@@ -165,7 +165,7 @@ test('a saved structural run compares only what its study reads',()=>{
   conditions:rest.conditions.filter(c=>S.conditionCategory(c.kind)!=='structural')};
  const v11=S.readCadDocument(v10);
  same(v10,v11,null);
- assert.equal(v11.version,16);
+ assert.equal(v11.version,17);
 });
 
 test('a cad-structural-v1 record is read with exactly the fields of section 10',()=>{

@@ -13,7 +13,7 @@ use std::collections::{HashMap, HashSet};
 #[path = "assembly_constraints.rs"]
 pub mod constraints;
 
-pub const VERSION: u64 = 16;
+pub const VERSION: u64 = 17;
 const MAX_SAFE: u64 = (1 << 53) - 1;
 
 #[derive(Clone, Debug)]
@@ -1122,6 +1122,7 @@ fn op_keys(op: &str, grammar: u64) -> Option<&'static [&'static str]> {
         ("defeature", 16) => &["op", "id", "body"],
         ("enclosure", 16) => &["op", "id", "body", "shape", "around", "margin"],
         ("cavity", 16) => &["op", "id", "body", "from"],
+        (_, 17) => return op_keys(op, 16),
         (_, 16) => return op_keys(op, 15),
         (_, 15) => return op_keys(op, 14),
         (_, 14) => return op_keys(op, 13),
@@ -2205,6 +2206,14 @@ fn upgrade_v15(doc: &Value) -> Value {
     out["version"] = json!(16);
     out
 }
+
+/// Version 16 to version 17 (version 17 section 1): `version` becomes 17; a part document or an
+/// assembly keeps its kind. Nothing else changes.
+fn upgrade_v16(doc: &Value) -> Value {
+    let mut out = doc.clone();
+    out["version"] = json!(17);
+    out
+}
 /// Version 7 to version 8 (version 8 section 9): `version` becomes 8. Nothing else changes.
 fn upgrade_v7(doc: &Value) -> Value {
     let mut out = doc.clone();
@@ -2538,6 +2547,11 @@ const ELEMENT_ORDER_KINDS: [&str; 2] = ["structural", "thermo_structural"];
 /// constant so that moving the key to a later version, should version 16 be released without it, is one
 /// change (version 16 section 11).
 const ELEMENT_ORDER_SINCE: u64 = 16;
+/// The first document version that knows the study kind `modes`, the natural frequencies of a part or assembly
+/// (version 17 section 2). One constant, so that moving the kind to a later version is one change.
+const MODES_SINCE: u64 = 17;
+/// The fewest and most frequencies a `modes` study finds (version 17 section 2).
+const MODES_COUNT: [f64; 2] = [1., 40.];
 /// The first document version whose structural and thermo_structural studies take `element_shape`, and the
 /// one value it takes (version 16 section 17.1). One constant, so that moving the key to version 17,
 /// should version 16 be released first, is one change.
@@ -2630,6 +2644,34 @@ fn check_study_body_names(studies: &[Value], live: &HashSet<String>) -> Result<(
                 ));
             }
         }
+    }
+    Ok(())
+}
+/// A `modes` study's `count` at `q/count` (version 17 section 2): right after the study's `id`, `name` and `kind`
+/// and before its `element_order`, `bodies` and `mesh` (CAD_SCHEMA, when the document being read gives its key
+/// order), a whole number (CAD_SCHEMA, as `element_order` is judged), 1 to 40 (CAD_RANGE). Its presence is
+/// checked with the study's keys.
+fn check_modes_count(map: &Map<String, Value>, q: &str) -> Result<()> {
+    let path = format!("{q}/count");
+    if let Some(keys) = written_order(q) {
+        let at = keys.iter().position(|k| k == "count").unwrap_or(0);
+        let head = keys[..at].iter().all(|k| ["id", "name", "kind"].contains(&k.as_str()));
+        let tail = keys[at + 1..].iter().all(|k| ["element_order", "bodies", "mesh"].contains(&k.as_str()));
+        if !head || !tail {
+            return Err(Error::new(
+                "CAD_SCHEMA",
+                path,
+                "A modes study's count follows its id, name and kind, and comes before its element order, bodies and mesh.",
+            ));
+        }
+    }
+    let safe = |x: f64| x.fract() == 0. && x.abs() <= MAX_SAFE as f64;
+    let Some(x) = map["count"].as_f64().filter(|x| safe(*x)) else {
+        return Err(Error::new("CAD_SCHEMA", path, "A modes study's count is a whole number."));
+    };
+    let [least, most] = MODES_COUNT;
+    if x < least || x > most {
+        return Err(range(path, "A modes study finds 1 to 40 frequencies."));
     }
     Ok(())
 }
@@ -2761,6 +2803,7 @@ fn study_keys(kind: &str, grammar: u64) -> Option<&'static [&'static str]> {
         "structural" if grammar >= 11 => &["id", "name", "kind"],
         "thermo_structural" if grammar >= 11 => &["id", "name", "kind", "reference_kelvin"],
         "sweep" if grammar >= 12 => &["id", "name", "kind", "parameter", "values"],
+        "modes" if grammar >= MODES_SINCE => &["id", "name", "kind", "count"],
         _ => return None,
     })
 }
@@ -2788,15 +2831,18 @@ fn check_study(x: &Value, q: &str, grammar: u64, assembly: bool) -> Result<()> {
     })?;
     let allowed = if grammar >= 14 { coupling_keys(kind) } else { None };
     let meshes: &[&str] = if grammar >= 15 { study_mesh_keys(kind) } else { &[] };
-    let ordered = grammar >= ELEMENT_ORDER_SINCE && ELEMENT_ORDER_KINDS.contains(&kind);
+    // a modes study takes `element_order` and `bodies` like the kinds of version 16, not `element_shape` or
+    // `acceleration_m_s2` (version 17 section 2)
+    let modes = kind == "modes" && grammar >= MODES_SINCE;
+    let ordered = grammar >= ELEMENT_ORDER_SINCE && ELEMENT_ORDER_KINDS.contains(&kind) || modes;
     let mut optional = study_optional(kind).to_vec();
     if ordered {
         optional.push("element_order");
     }
-    if ordered && grammar >= ELEMENT_SHAPE_SINCE {
+    if ordered && grammar >= ELEMENT_SHAPE_SINCE && ELEMENT_ORDER_KINDS.contains(&kind) {
         optional.push("element_shape");
     }
-    if grammar >= STUDY_BODIES_SINCE && ELEMENT_ORDER_KINDS.contains(&kind) {
+    if grammar >= STUDY_BODIES_SINCE && ELEMENT_ORDER_KINDS.contains(&kind) || modes {
         optional.push("bodies");
     }
     if grammar >= ACCELERATION_SINCE && ELEMENT_ORDER_KINDS.contains(&kind) {
@@ -2808,6 +2854,9 @@ fn check_study(x: &Value, q: &str, grammar: u64, assembly: bool) -> Result<()> {
     }
     let map = object(x, q, keys, &optional)?;
     text(&map["id"], &format!("{q}/id"))?;
+    if kind == "modes" {
+        check_modes_count(map, q)?;
+    }
     if map.contains_key("element_order") {
         check_element_order(map, q)?;
     }
@@ -4848,54 +4897,58 @@ fn upgrade_value(raw: &[u8]) -> Result<Value> {
                 ),
             ));
         }
-        Some(1..=3) => upgrade_v15(&upgrade_v14(&upgrade_v13(&upgrade_v12(&upgrade_v11(&upgrade_v10(&upgrade_v9(&upgrade_v8(&upgrade_v7(&upgrade_v6(&upgrade_v5(&upgrade_v4(&upgrade_legacy(&value)?)))))))))))),
+        Some(1..=3) => upgrade_v16(&upgrade_v15(&upgrade_v14(&upgrade_v13(&upgrade_v12(&upgrade_v11(&upgrade_v10(&upgrade_v9(&upgrade_v8(&upgrade_v7(&upgrade_v6(&upgrade_v5(&upgrade_v4(&upgrade_legacy(&value)?))))))))))))),
         Some(4) => {
             validate(&value, 4)?;
-            upgrade_v15(&upgrade_v14(&upgrade_v13(&upgrade_v12(&upgrade_v11(&upgrade_v10(&upgrade_v9(&upgrade_v8(&upgrade_v7(&upgrade_v6(&upgrade_v5(&upgrade_v4(&value))))))))))))
+            upgrade_v16(&upgrade_v15(&upgrade_v14(&upgrade_v13(&upgrade_v12(&upgrade_v11(&upgrade_v10(&upgrade_v9(&upgrade_v8(&upgrade_v7(&upgrade_v6(&upgrade_v5(&upgrade_v4(&value)))))))))))))
         }
         Some(5) => {
             validate(&value, 5)?;
-            upgrade_v15(&upgrade_v14(&upgrade_v13(&upgrade_v12(&upgrade_v11(&upgrade_v10(&upgrade_v9(&upgrade_v8(&upgrade_v7(&upgrade_v6(&upgrade_v5(&value)))))))))))
+            upgrade_v16(&upgrade_v15(&upgrade_v14(&upgrade_v13(&upgrade_v12(&upgrade_v11(&upgrade_v10(&upgrade_v9(&upgrade_v8(&upgrade_v7(&upgrade_v6(&upgrade_v5(&value))))))))))))
         }
         Some(6) => {
             validate(&value, 6)?;
-            upgrade_v15(&upgrade_v14(&upgrade_v13(&upgrade_v12(&upgrade_v11(&upgrade_v10(&upgrade_v9(&upgrade_v8(&upgrade_v7(&upgrade_v6(&value))))))))))
+            upgrade_v16(&upgrade_v15(&upgrade_v14(&upgrade_v13(&upgrade_v12(&upgrade_v11(&upgrade_v10(&upgrade_v9(&upgrade_v8(&upgrade_v7(&upgrade_v6(&value)))))))))))
         }
         Some(7) => {
             validate(&value, 7)?;
-            upgrade_v15(&upgrade_v14(&upgrade_v13(&upgrade_v12(&upgrade_v11(&upgrade_v10(&upgrade_v9(&upgrade_v8(&upgrade_v7(&value)))))))))
+            upgrade_v16(&upgrade_v15(&upgrade_v14(&upgrade_v13(&upgrade_v12(&upgrade_v11(&upgrade_v10(&upgrade_v9(&upgrade_v8(&upgrade_v7(&value))))))))))
         }
         Some(8) => {
             validate(&value, 8)?;
-            upgrade_v15(&upgrade_v14(&upgrade_v13(&upgrade_v12(&upgrade_v11(&upgrade_v10(&upgrade_v9(&upgrade_v8(&value))))))))
+            upgrade_v16(&upgrade_v15(&upgrade_v14(&upgrade_v13(&upgrade_v12(&upgrade_v11(&upgrade_v10(&upgrade_v9(&upgrade_v8(&value)))))))))
         }
         Some(9) => {
             validate(&value, 9)?;
-            upgrade_v15(&upgrade_v14(&upgrade_v13(&upgrade_v12(&upgrade_v11(&upgrade_v10(&upgrade_v9(&value)))))))
+            upgrade_v16(&upgrade_v15(&upgrade_v14(&upgrade_v13(&upgrade_v12(&upgrade_v11(&upgrade_v10(&upgrade_v9(&value))))))))
         }
         Some(10) => {
             validate(&value, 10)?;
-            upgrade_v15(&upgrade_v14(&upgrade_v13(&upgrade_v12(&upgrade_v11(&upgrade_v10(&value))))))
+            upgrade_v16(&upgrade_v15(&upgrade_v14(&upgrade_v13(&upgrade_v12(&upgrade_v11(&upgrade_v10(&value)))))))
         }
         Some(11) => {
             validate(&value, 11)?;
-            upgrade_v15(&upgrade_v14(&upgrade_v13(&upgrade_v12(&upgrade_v11(&value)))))
+            upgrade_v16(&upgrade_v15(&upgrade_v14(&upgrade_v13(&upgrade_v12(&upgrade_v11(&value))))))
         }
         Some(12) => {
             validate(&value, 12)?;
-            upgrade_v15(&upgrade_v14(&upgrade_v13(&upgrade_v12(&value))))
+            upgrade_v16(&upgrade_v15(&upgrade_v14(&upgrade_v13(&upgrade_v12(&value)))))
         }
         Some(13) => {
             validate(&value, 13)?;
-            upgrade_v15(&upgrade_v14(&upgrade_v13(&value)))
+            upgrade_v16(&upgrade_v15(&upgrade_v14(&upgrade_v13(&value))))
         }
         Some(14) => {
             validate(&value, 14)?;
-            upgrade_v15(&upgrade_v14(&value))
+            upgrade_v16(&upgrade_v15(&upgrade_v14(&value)))
         }
         Some(15) => {
             validate(&value, 15)?;
-            upgrade_v15(&value)
+            upgrade_v16(&upgrade_v15(&value))
+        }
+        Some(16) => {
+            validate(&value, 16)?;
+            upgrade_v16(&value)
         }
         Some(VERSION) => value,
         _ => {
@@ -5005,7 +5058,7 @@ fn key_order(place: Place, map: &Map<String, Value>) -> Vec<&'static str> {
             keys
         }
         Place::Unresolved => vec!["face", "reason", "candidates", "part"],
-        Place::Study => vec!["id", "name", "kind", "initial_kelvin", "time", "reference_kelvin", "heat", "study", "parameter", "values", "element_order", "element_shape", "bodies", "acceleration_m_s2", "mesh", "electric_mesh", "heat_mesh", "coupling"],
+        Place::Study => vec!["id", "name", "kind", "initial_kelvin", "time", "reference_kelvin", "heat", "study", "parameter", "values", "count", "element_order", "element_shape", "bodies", "acceleration_m_s2", "mesh", "electric_mesh", "heat_mesh", "coupling"],
         // version 14 section 5
         Place::Coupling => vec!["thermoelastic", "tolerance_k", "iterations", "relaxation"],
         // version 15 section 5
