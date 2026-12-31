@@ -131,7 +131,11 @@ Arrays are read-only. Units are in `result.units`.
 Taylor–Hood's velocity is divergence-free only against P1 functions, so the P2 temperature's advection carries a
 term −∫ rho_c T div u that is not zero pointwise. The result gives the balance both with and without it. Both are
 divided by the same gross heat: half the sum of the absolute generated, reaction, prescribed-flux and convective
-rates per dof and of the enthalpy flows through the exterior faces, plus \|∫ rho_c T div u\|.
+rates per dof and of the enthalpy flows through the exterior faces, plus \|∫ rho_c T div u\|. The enthalpy flows
+and the divergence term in the gross heat are measured from a level inside the solution's own range, the mixed
+mean temperature of the fluid entering (the fluid's mean temperature when none enters). Measured from 0 K they would
+grow with the zero of temperature: a through-flow at 300 K would then hide its imbalance. Both balances are the same
+whatever the zero of temperature (the weak-inflow cube below: 0.1698 at 0 K and at 300 K).
 
 - `relative_energy_balance` = \|heat in − enthalpy out − (−∫ rho_c T div u)\| / gross heat. It is the discrete
   identity of the solved equations and closes to about the Newton tolerance on any mesh (the registered bound is
@@ -148,7 +152,9 @@ Ra 1e5, SUPG. The heat out (the reactions) exceeds the heat in (the prescribed f
 | heat out over heat in, minus 1 | 68 % | 10.9 % | 3.1 % | 1.2 % | 0.66 % |
 | `plain_energy_balance` | 0.33 | 9.2e-2 | 2.9e-2 | 1.2e-2 | 6.5e-3 |
 
-while `relative_energy_balance` stays at 3e-10 or below. Without SUPG it is nearly the same (74 % at n = 2). Two
+while `relative_energy_balance` stays at 3e-10 or below. With a weak through-flow (the same cube, z0 an inlet held at
+T_ref with a profile of peak 0.01 m/s, z1 open) `plain_energy_balance` is 0.1698 at n = 2 and 0.0239 at n = 4, the
+same at 0 K and at 300 K, and warned. Without SUPG it is nearly the same (74 % at n = 2). Two
 held walls with T_ref halfway between them cancel the divergence term by symmetry (to 1e-15), which is why the
 side-heated cavities do not show it.
 

@@ -452,8 +452,21 @@ def _heat(system, velocity, temperature, A_T, CS, rhs, F_supg):
         advective_heat_rate=ro(advective), outward_enthalpy_flow=MappingProxyType(by_tag),
         exterior_enthalpy_outflow=exterior_total, velocity_divergence_heat_rate=divergence,
         interior_jump_heat_rate=jump, peclet_number=ro(peclet))
-    exterior_gross = float(np.abs(face_flow[ext]).sum())
-    return heat, exterior_gross
+    # the gross enthalpy flow and divergence term measured from a level inside the solution's own range (the mixed
+    # mean temperature of the fluid entering, else the fluid's mean): at the absolute level they would scale with
+    # the zero of temperature and hide any imbalance of a through-flow at 300 K
+    entering = ext & (volume_flow < 0)
+    flow_in = float(np.sum((rc[:, None] * volume_flow[fluid])[entering[fluid]])) if np.any(entering) else 0.0
+    if flow_in < 0:
+        level = float(np.sum(face_flow[entering])) / flow_in
+    else:
+        level = float(np.mean(temperature[np.unique(cells[fluid].ravel())])) if np.any(fluid) else 0.0
+    relative = face_flow.copy()
+    relative[fluid] -= level * rc[:, None] * volume_flow[fluid]
+    mass_divergence = float(np.einsum("t,tq,tq->", rc, w, div_u))
+    exterior_gross = float(np.abs(relative[ext]).sum())
+    divergence_gross = abs(divergence + level * mass_divergence)
+    return heat, exterior_gross, divergence_gross
 
 
 def _sum(a):
@@ -470,13 +483,13 @@ def _gross(heat):
 def _result(system, u, pressure, temperature, history, path, steps_limit):
     velocity = system.whole_velocity(u)
     A_T, CS, rhs, F_supg, _ = system.heat_parts(velocity, temperature, jacobian=False)
-    heat, exterior_gross = _heat(system, velocity, temperature, A_T, CS, rhs, F_supg)
+    heat, exterior_gross, divergence_gross = _heat(system, velocity, temperature, A_T, CS, rhs, F_supg)
     block = system.solve_temperature(A_T, rhs, temperature)
     agreement = float(np.max(np.abs(block - temperature)) / max(float(np.ptp(temperature)), np.finfo(float).tiny))
     heat_in = (_sum(heat.generated_heat_rate) + _sum(heat.reaction_heat_rate)
                - _sum(heat.outward_prescribed_heat_rate) - _sum(heat.outward_convective_heat_rate))
     imbalance = heat_in - heat.exterior_enthalpy_outflow - heat.velocity_divergence_heat_rate
-    gross = _gross(heat) + 0.5 * exterior_gross + abs(heat.velocity_divergence_heat_rate)
+    gross = _gross(heat) + 0.5 * exterior_gross + divergence_gross
     balance = abs(imbalance) / max(gross, np.finfo(float).tiny)
     plain = abs(heat_in - heat.exterior_enthalpy_outflow) / max(gross, np.finfo(float).tiny)
     warnings, rayleigh = _warnings(system, temperature, velocity, heat)
