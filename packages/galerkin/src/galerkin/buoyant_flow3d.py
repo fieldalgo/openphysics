@@ -52,7 +52,10 @@ MAX_DIRECT_UNKNOWNS = 100_000      # interim limit (amendment item 5); set by G1
 MAX_ITERATIVE_UNKNOWNS = 1_000_000  # interim limit (registration section 1); set by G10 later
 REST_HEAT = 1e-2                   # at rest above onset: the wall heat within this of the conduction heat
 THERMAL_LAYER_RAYLEIGH = 1e3       # the thermal-layer check applies above this Rayleigh estimate
-THERMAL_LAYER_FACTOR = None        # c in h_n > c L Ra^(-1/4); None: not calibrated yet (G13), no warning
+#: c in h_n > c L Ra^(-1/4), calibrated by G13: 0.9 times the smallest h_n / delta (2.9638, n = 6) among the
+#: calibration meshes whose hot-wall Nu was more than 2 % from Tric et al. (the side-heated cube at Ra 1e5, n = 2,
+#: 6, 12 and a wall-graded n = 8)
+THERMAL_LAYER_FACTOR = 2.6674
 #: above this eps T0 / dT (the rounding of temperatures near T0 over their differences dT) a solve is refused: up to
 #: 3e-3 the velocity was at most 2.2 times the stated eps T0 / dT off (7e-4 at most); from 5.8e-3 it was 3 to 24
 #: times off (measured on the 20 mm cube, n = 2, of water, air and mercury at 300 K, heated through a wall
