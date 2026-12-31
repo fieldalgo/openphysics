@@ -719,6 +719,7 @@ class Coupled:
         velocity = self.whole_velocity(u)
         A_T, _CS, rhs, _F, D = self.heat_parts(velocity, temperature, jacobian=jacobian)
         flows, part_norms, groups = [], [], []
+        dynamic_max = scale_max = 0.0
         absolute_b = abs(df_b) @ (np.abs(temperature) + abs(self.t_ref))
         for part in self.parts:
             setup = part.setup
@@ -733,6 +734,12 @@ class Coupled:
             s_p = (abs(problem.B) @ np.abs(u_k))[part.free_p]
             a_u = absolute_b[sl][part.free_u]
             flows.append((r_u[part.free_u], s_u[part.free_u], r_p, s_p, Cu, Nu))
+            # the flow's own terms (viscous and convective) beside the whole momentum scale, which also holds the
+            # pressure and the load: where a hydrostatic load and its pressure fill the scale, a residual small
+            # against it can still be large against the flow (galerkin.buoyant_flow3d, the hydrostatic warning)
+            dynamic = (abs(problem.A) @ np.abs(u_k) + abs(Cu) @ np.abs(u_k))[part.free_u]
+            dynamic_max = max(dynamic_max, float(np.max(dynamic)) if len(dynamic) else 0.0)
+            scale_max = max(scale_max, float(np.max(s_u[part.free_u])) if len(dynamic) else 0.0)
             groups += [(r_u[part.free_u], s_u[part.free_u], a_u), (r_p, s_p, np.abs(s_p))]
             part_norms.append(max(floored_ratio(r_u[part.free_u], s_u[part.free_u], a_u, TOLERANCE),
                                   floored_ratio(r_p, s_p, np.abs(s_p), TOLERANCE)))
@@ -750,6 +757,7 @@ class Coupled:
         self.at_rounding = all(at_rounding(r, a) for r, _sc, a in groups)
         self.heat_floor_excess = floor_excess(s_t[ft], absolute_t[ft], TOLERANCE)
         self.part_norms = part_norms
+        self.momentum_scales = (dynamic_max, scale_max)
         vector = np.concatenate([f[0] for f in flows] + [f[2] for f in flows] + [r_t[ft]])
         if not jacobian:
             return norm, vector
