@@ -112,9 +112,9 @@ SHELL_PLY_DISCOUNT_PANEL = {'openphysics': '0.3',
                                 'top': ['clamped']},
                        'accept': {
                            'W-ULTIMATE-LOAD-MESH': 'a coarse mesh to show the order in which plies fail: 24 x 24 '
-                                                   'cells give an ultimate load factor of 4.73 instead of 5.89, '
+                                                   'cells give an ultimate load factor of 4.74 instead of 5.93, '
                                                    '20 % less, so the value is no strength',
-                           'W-DEFLECTION-LARGE': 'at collapse the sheet moves by 2.3 thicknesses; the example '
+                           'W-DEFLECTION-LARGE': 'at collapse the sheet moves by 3.4 thicknesses; the example '
                                                  'shows the ply-discount path, not the pressure a real sheet carries',
                            'W-PLATE-MESH': 'the same coarse mesh: 32 x 32 cells make the sheet 20 % stiffer before '
                                            'its first ply fails'}}},

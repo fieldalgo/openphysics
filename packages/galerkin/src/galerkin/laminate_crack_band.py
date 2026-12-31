@@ -202,7 +202,7 @@ class _Plies:
                               np.stack([-2 * c * s, 2 * c * s, c * c - s * s], 1)], axis=1)
         self.turn_shear = np.stack([np.stack([c, s], 1), np.stack([-s, c], 1)], axis=1)
         self.k, self.shear = shear_correction_factor, None
-        if self.k is None:                                       # that of the intact plies' equilibrium, lowered as their sum is
+        if self.k is None:                                       # that of the intact plies' equilibrium, lowered by what each loses of it
             self.k = 5.0 / 6.0
             if not _laminate_common.uniform(layers):
                 self.shear = _laminate_common.damaged_shear(layers)
@@ -224,8 +224,10 @@ class _Plies:
         a, b, d = (np.einsum("p,npab->nab", m, bar) for m in self.moments)
         g = np.zeros((*fiber.shape, 2, 2))
         g[..., 0, 0], g[..., 1, 1] = matrix * self.g13, matrix * self.g23
-        total = np.einsum("p,pia,npij,pjb->nab", self.thickness, self.turn_shear, g, self.turn_shear)
-        shear = self.k * total if self.shear is None else self.shear(total)
+        if self.shear is None:
+            shear = self.k * np.einsum("p,pia,npij,pjb->nab", self.thickness, self.turn_shear, g, self.turn_shear)
+        else:
+            shear = self.shear(np.einsum("pia,npij,pjb->npab", self.turn_shear, g, self.turn_shear))
         pull = np.einsum("npij,pj->npi", q, self.alpha)
         force = np.einsum("pia,npi->npa", self.turn, pull)
         n0, m0, mg = (np.einsum("p,npa->na", m, force) for m in self.moments)
