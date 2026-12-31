@@ -592,8 +592,9 @@ class TransientConjugateRunResult:
         if share is not None and share > ERROR_LIMIT:
             notes.append(Diagnostic("W-TIME-STEP", f"{path}.time_stepping",
                                     f"the fixed steps' error estimates add up to {100 * share:.3g} % of the temperature "
-                                    f"range: some outputs, most likely the first ones after a change, are off by more "
-                                    f"than {100 * ERROR_LIMIT:g} % of the range. Use time_stepping \"adaptive\" (the "
+                                    "range: some outputs, most likely the first ones after a change, may be off by up "
+                                    "to about that much (the sum is an estimate and can overstate the error). Use "
+                                    "time_stepping \"adaptive\" (the "
                                     "default), which controls the error and lands on every output time"))
         balance = self.energy_balance()
         over = [v for v in (balance["run"], balance["largest_step"]) if v is not None and v > steady.ENERGY_BALANCE_LIMIT]
