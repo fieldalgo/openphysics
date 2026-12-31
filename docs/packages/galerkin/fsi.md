@@ -373,7 +373,12 @@ class. The warning names the likely cause for the options in use:
   1.1 times or more the transfer's mode grows below a critical time step, and the text names a larger step. At 0.95
   times or less in a driven run the work does not grow: it is the step's own error at a coarse step, and the text
   names half the step. In between it names neither and says to compare two runs with different steps. See
-  [Limits](#limits).
+  [Limits](#limits). The bounds 1.1 and 0.95 were chosen after the runs (post hoc), from two runs and the share's
+  series of one more; that run is counted among the 14 it was judged on.
+
+In a steady through-flow over a plate that hardly moves (E 1e9, largest displacement 1.4e-9 m; inflow
+0.3 sin(π(y − 0.1)/0.5), μ 0.01, 4 s), the balance closes over the second half: the loads' work equals the
+dissipation plus the net kinetic flux (outflow and inflow) to −6.5e-4 of it, the same at Δt 0.05 and 0.025.
 
 The remedies the warning names were checked on every warned run of the plate: a start from the discrete static shape
 (the excess at most 5.6e-4) and, for the overshoot alone, Newmark (`spectral_radius=None`, 2e-5). Two changes of the
