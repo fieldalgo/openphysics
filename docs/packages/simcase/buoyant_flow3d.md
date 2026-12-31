@@ -262,6 +262,43 @@ Notes:
   registration to keep the default tests short; K4 on the example's own 6 mm mesh and K2 at n = 6 are in the
   slow set.
 
+### Telling the wrong answers (second registration, 2026-12-31)
+
+An independent review found 23 meshes more than 5 % off with no warning (a held face beside a convective one, an
+inlet across one cell, coarse meshes of a side-heated box, a heated plate with one cell across its gaps), gravity
+0 refused and a moving flow called at rest. The fixes above were registered with their criteria before the code,
+and judged on 17 new cases (other boxes, water at Ra 2.3e5, an air cube at Ra 1e5, an off-centre plate, a duct, an
+open channel), none of them the review's. Wrong: more than 5 % off the reference; right: less than 1 %; a warning is
+every `W-` code but `W-ROUNDING-RESOLUTION`. References: Tric et al. at Ra 1e5 for the 40 mm cube, exact conduction
+where nothing drives the flow, a 2D conduction solve for the corner box with gravity 0, Richardson from the two
+finest meshes where the observed order lay within 1.5 to 2.5 (the duct: 1.59). For the side-heated box, the water
+box and the plate the order lay outside and the finer mesh added was refused (no convergence at 2.0 mm) or moved
+the other way, and for the corner box at gravity the fine meshes were refused (no convergence at 2.5 mm, above the
+size limit at 2.2 mm): there a mesh counts as wrong when it lies more than 5 % from the finest solved one, and none
+counts as right. Measured on code 3ec57b6a43, 2026-12-31, one thread.
+
+| Criterion | Gate | Measured |
+|---|---|---|
+| R-A1 corner | every wrong mesh of the corner box (with and without gravity) warns `W-CONVECTION-CORNER` or `W-TEMPERATURE-OUTSIDE-DATA` | 8 of 8 wrong meshes carry `W-CONVECTION-CORNER`, 6 also `W-TEMPERATURE-OUTSIDE-DATA` (the corner box at gravity 0 is still 11.9 % high at 2.5 mm) |
+| R-A2 no corner code elsewhere | no right mesh of the boxes without such a corner carries either code | none of their 32 meshes carries either |
+| R-A3 the corner's advice | a re-solve at the advised size is within 5 % or warns again | the advised sizes, 2.1, 1.6 and 1.2 mm, are above the kind's size limit (274,680 to 901,722 unknowns against 154,457) and are refused: registered, not met. No mesh stayed silent and wrong; halving the size moved the gravity-0 corner box from 69 % to 30 % high, and 3 mm and 2.5 mm to 11.9 % |
+| R-B1 inlet flow | more than 5 % off: `W-PRESCRIBED-FLOW`; within 1 %: none (1, 2 and 3 cells across the 6 mm fluid layer) | 6 mm (one cell): −50 %, warned; 3, 2, 1.5 and 1.2 mm: exact, silent |
+| R-B2 its advice | the re-solve the warnings advise is within 1 % | 2 mm (3 cells): exact |
+| R-CD1 coarse meshes | every wrong mesh warns | 15 of 15, 11 of them registered meshes and 4 re-solves (none above the check's size stayed without another warning) |
+| R-CD2 right meshes silent | at least 10 right meshes, none warned | 12 right meshes; 10 silent; the cube heated from below at Ra 2000 carries `W-REST-ABOVE-ONSET` on both its meshes: registered, not met (the warning's onset is the unbounded layer's 1708; a closed cube's lies near 3400) |
+| R-CD3 their advice | a re-solve at the advised size is within 5 % or warns again | 12 of 12 (the side-heated box at 20 mm: −32.6 % → −8.8 % at 10 mm, warned again, → −1.1 % at 5 mm) |
+| R-UL upper laminar | at least 4 meshes at Ra 1e5 or more, judged as above | 13 (air cube Ra 1e5: 13.3 mm −5.2 % warned, 5 mm −0.07 % silent; water Ra 2.3e5) |
+| R-E1 gravity 0, beta 0 | solved; the velocity exactly 0; heat within 1e-8 of exact conduction; no warning | 6 runs: u = 0, at most 5.1e-14, no warning |
+| R-E2 forced flow at gravity 0 | not conduction: max \|u\| ≥ 0.025 m/s; the inlet's flow as R-B1 | 0.104 to 0.107 m/s; the flow exact |
+| R-F1 no false rest | no `W-REST-ABOVE-ONSET` where no rest state exists | none on the side-heated boxes, the corner box and the Ra 1e5 cube |
+| R-F2 a real rest | the cube heated from below at Ra 6000, left at rest, warns; at Ra 2000 silent | Ra 6000: max\|u\| L / alpha 0.33 and 0.043, warned; Ra 2000 warned too: registered, not met |
+| R-G1 stalled check | a stalled solve after Newton is a `DocumentError`, never a raw exception | the forced stall: `E-CONTINUATION-STOPPED` at `mesh.element_size` |
+| R-P injections | each fix taken out fails a test | 9 of 9 |
+| W-OPEN-REFERENCE | ported if an open channel away from `reference_temperature` is more than 5 % off with no warning | 48 % less flow at 298.15 K with no warning: ported |
+
+Three fine meshes were refused with `E-CONTINUATION-STOPPED` (the side-heated box and the plate at 2.0 mm, the
+corner box at 2.5 mm, all with `"gmres"` or near it): no wrong answer, but no answer there either.
+
 ## Limits
 
 - The engine's: steady and laminar, Boussinesq with constant properties at the reference temperature,
