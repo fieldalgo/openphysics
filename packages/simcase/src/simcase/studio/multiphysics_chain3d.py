@@ -4,15 +4,16 @@
 """The 3D chain of a multiphysics model in Studio: electric conduction, heat and thermal stress on one 3D component.
 
 ``multiphysics_api`` asks this module which documents are a chain Studio runs (``concerns``, ``refusal``), whether
-one is too large for the page (``size_refusal``, before anything is solved) and what the reply of a run holds
-(``payload``, and ``partial_payload`` for a run that was stopped). The run itself is ``simcase.multiphysics.run``:
-nothing is solved or interpolated here.
+one is too large for the page (``size_refusal`` before anything is solved, ``mesh_refusal`` when the first physics
+has built its mesh) and what the reply of a run holds (``payload``, and ``partial_payload`` for a run that was
+stopped). The run itself is ``simcase.multiphysics.run``: nothing is solved or interpolated here.
 
 A reply does not carry the volume arrays (122 MB as JSON at 63,000 nodes). It carries the outer surface of the
 mesh and, for each field the page draws, the engine's values there as float32 for the drawing, with two ranges in
 float64: the one on the surface, which is what a picture of the surface can show, and the one of the whole array
 with where each extreme is and whether that place is on the surface. A vector field comes as its stored
-components and as their magnitude, which is the norm of each stored row and no result of the engine's own.
+components and as their magnitude, which is the norm of each stored row and no result of the engine's own. The
+place given for an extreme in a tetrahedron is the mean of its four nodes.
 """
 
 from __future__ import annotations
@@ -43,15 +44,22 @@ TYPES = {
                   "supports": {"left": "fixed"}},
         "fields": ("displacement", "von_mises_stress", "stress")},
 }
-#: the two links of the chain, as ``type.port`` pairs: what Add coupling offers first on a 3D model
+#: the two links of the chain, as ``type.port`` pairs, sent in the capabilities. The page's own coupling suggestion
+#: comes from the ports of the types, not from here.
 LINKS = (("electric.steady3d.joule_power_density", "thermal.steady3d.heat_source_density"),
          ("thermal.steady3d.temperature", "mechanics.thermoelastic3d.temperature"))
 #: the shipped document a new 3D model starts from
 TEMPLATE = "multiphysics_joule_thermoelastic_bar3d"
 #: the largest chain this page runs, in tetrahedra. Measured on one machine with one BLAS thread (see the page's
-#: documentation): the largest size tried whose run took at most 60 s, whose reply and whose saved run were at most
-#: 4 MiB each and whose first picture took at most 3 s. The engine's own limit (mesh.element_count_limit) is above it.
+#: documentation): the largest size tried whose slowest of three runs took under the 60 s fixed beforehand (50.7 s).
+#: There the reply and the saved run were 3.02 MB and the first picture took 0.34 s, under the 4 MiB and 3 s fixed
+#: beforehand. The engine's own limit (mesh.element_count_limit) is above it.
 LIMIT_TETRAHEDRA = 417_792
+#: the largest surface this page draws, in surface triangles. A reply grows with the surface, not with the volume:
+#: about 132 bytes for each surface triangle (measured on the bar and on plates one layer thick). 28,000 keeps a
+#: reply under the 4 MiB fixed beforehand: a plate of 27,192 surface triangles has a reply of 3.42 MiB. A thin, wide
+#: body reaches this bound far below ``LIMIT_TETRAHEDRA``.
+LIMIT_SURFACE_TRIANGLES = 28_000
 #: what a coupling hands over, read from the two summaries the engine writes: (quantity, sent, received), each a
 #: path of keys in the summary of the physics on that side
 HANDED_OVER = {
@@ -68,11 +76,18 @@ def _types(tree: dict) -> list:
     return [p.get("type") for p in physics.values() if isinstance(p, dict)]
 
 
+def _on_3d(tree: dict) -> bool:
+    geometry = tree.get("geometry") if isinstance(tree.get("geometry"), dict) else {}
+    components = geometry.get("components") if isinstance(geometry.get("components"), dict) else {}
+    return any(isinstance(c, dict) and c.get("dimension") == "3d" for c in components.values())
+
+
 def concerns(tree: dict) -> bool:
-    """Whether the document is a multiphysics model with two or more physics, one of them of the chain's types:
-    this module's rules decide whether Studio runs it. Every other document is the 2D rules'."""
+    """Whether the document is a multiphysics model on a 3D component with two or more physics, one of them of the
+    chain's types: then this module's rules decide whether Studio runs it. Every other document, a model of 2D
+    regions with a 3D type added among them, is the 2D rules', with the sentences they had."""
     types = _types(tree)
-    return tree.get("openphysics") == multiphysics.ENVELOPE and len(types) >= 2 and any(
+    return tree.get("openphysics") == multiphysics.ENVELOPE and len(types) >= 2 and _on_3d(tree) and any(
         isinstance(t, str) and t in TYPES for t in types)
 
 
@@ -87,21 +102,46 @@ def refusal(tree: dict) -> str | None:
             "three types, or remove the others, to run it here.")
 
 
+class TooLarge(Exception):
+    """A chain whose mesh, once built, is above what this page runs. Its message is written for users."""
+
+
+def _too_many(count: int, how: str = "", said: str = "") -> str:
+    return (f"This model has {how}{count:,} tetrahedra{said}. Studio's multiphysics page runs a 3D chain of up to "
+            f"{LIMIT_TETRAHEDRA:,}. Use a larger mesh.element_size, or run it with simcase run.")
+
+
 def size_refusal(tree: dict) -> str | None:
-    """Why the chain is too large for this page, known before anything is solved (None when it is not). The
+    """Why the chain is too large for this page, as far as it is known before anything is solved (None when it
+    is not). A stack of layers is counted exactly. Another geometry has an estimate only: above the bound it is
+    refused here as an estimate, and below it ``mesh_refusal`` counts the mesh the first physics builds. The
     engine's own refusals of the mesh come back in the engine's words."""
     try:
         estimate = estimate_mesh3d(tree)
-        count, exact = int(estimate.tetrahedra), estimate.count == "exact"
-        if not exact and count <= LIMIT_TETRAHEDRA and estimate.route == "extrude":
+        count, kind = int(estimate.tetrahedra), estimate.count
+        if kind == "lower bound" and count <= LIMIT_TETRAHEDRA:
             mesh = build_thermal3d_mesh(tree)                # the footprint is too large for the estimate to count
-            count, exact = int(mesh.num_tets), True
+            count, kind = int(mesh.num_tets), "exact"
     except USER_FACING as exc:
         return str(exc)
     if count <= LIMIT_TETRAHEDRA:
         return None
-    return (f"This model has {'' if exact else 'at least '}{count:,} tetrahedra. Studio's multiphysics page runs a 3D "
-            f"chain of up to {LIMIT_TETRAHEDRA:,}. Use a larger mesh.element_size, or run it with simcase run.")
+    if kind == "exact":
+        return _too_many(count)
+    return _too_many(count, "at least ") if kind == "lower bound" else _too_many(count, "about ", " (an estimate)")
+
+
+def mesh_refusal(mesh) -> str | None:
+    """Why the mesh the first physics built is too large for this page (None when it is not): more tetrahedra than
+    the bound, where only an estimate was known before, or a surface with more triangles than the page draws."""
+    if int(mesh.num_tets) > LIMIT_TETRAHEDRA:
+        return _too_many(int(mesh.num_tets))
+    triangles = int(np.asarray(mesh.outward_boundary_faces()).reshape(-1, 3).shape[0])
+    if triangles > LIMIT_SURFACE_TRIANGLES:
+        return (f"The surface of this model's mesh has {triangles:,} triangles. Studio's multiphysics page draws a 3D "
+                f"chain of up to {LIMIT_SURFACE_TRIANGLES:,}. Use a larger mesh.element_size, or run it with simcase "
+                "run.")
+    return None
 
 
 def template() -> bytes:
@@ -266,7 +306,7 @@ def partial_payload(doc, kept: dict, order: list, seconds: dict) -> dict:
             if item not in found:
                 found.append(item)
     return {"result": multiphysics.RESULT_FORMAT, "name": doc.si.get("name"), "solve_order": order, "couplings": {},
-            "loops": [], "timing": {"physics": {name: seconds[name] for name in kept if name in seconds}},
+            "loops": [], "timing": {"physics": {name: {"value": seconds[name], "unit": "s"} for name in kept if name in seconds}},
             "diagnostics": json_value(found), "mesh": _mesh(first.mesh, surface), "handed_over": {},
             "stopped": {"solved": list(kept), "not_solved": [name for name in names if name not in kept]},
             "physics": {name: _physics(types[name], res, surface) for name, res in kept.items()}}

@@ -24,6 +24,7 @@ import {FIELD_BUDGET_BYTES,budgetOrder,budgetChoose,sameValue,valuePair} from '.
 import {validateRunLabel} from './workspace-notebook.mjs';
 import {MAP_ENCODING,compactMapsRecord,compactResult,decodeMaps,isCompactResult} from './workspace-map-encoding.mjs';
 import {base64ToBytes} from './workspace-field-encoding.mjs';
+import {isChainType,CHAIN_FIELDS,summaryValues} from './workspace-multiphysics-chain3d.mjs';
 
 export const SESSION_FORMAT='openphysics-studio-session';
 export const MULTIPHYSICS_VERSION=8;
@@ -52,6 +53,8 @@ const nonlinearHeat=p=>['radiation','natural_convection'].some(k=>isObject(p?.[k
 export const VIEW_PAGES=Object.freeze(['Model','Connections','Results']);
 export const INDEX_MAPS=Object.freeze(['index','change']);
 export const MAPS_NOT_KEPT='Maps not kept in this file: n_eff, the coupling check and the iteration history are.';
+/** The same for the run of a 3D chain, which has no n_eff and no iteration. */
+export const CHAIN_MAPS_NOT_KEPT='Maps not kept in this file: the numbers, the ranges of the fields and the coupling records are.';
 const isObject=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 // A map whose keys come from a file or a result: an object without a prototype, so that copying a key named
 // "__proto__" into it with out[key]=value makes an own key, never the object's prototype.
@@ -209,7 +212,7 @@ export function writeMultiphysicsSession(state,{keepSelected=false,limit=MAX_SES
   if(alone>limit)return {ok:false,bytes:full.bytes,reduced:null,refusal:`Run ${run.number} alone is ${sizeText(alone)}, over the 16 MiB session limit. Unpin it or keep it in a smaller-mesh model.`};}
  return {ok:false,bytes:full.bytes,reduced:null,refusal:`The selected and pinned runs (${kept.map(r=>'Run '+r.number).join(', ')}) are ${sizeText(reduced.bytes)} with their maps, over the 16 MiB session limit. Unpin some of them.`};
 }
-export function overflowQuestion(bytes){return `Session is ${sizeText(bytes)}; the limit is 16 MiB. Keep the maps of the selected and pinned runs only? The other runs keep n_eff, the coupling check and the iteration history, but not their maps.`;}
+export function overflowQuestion(bytes,chain=false){return `Session is ${sizeText(bytes)}; the limit is 16 MiB. Keep the maps of the selected and pinned runs only? The other runs keep ${chain?'their numbers, the ranges of their fields and their coupling records':'n_eff, the coupling check and the iteration history'}, but not their maps.`;}
 /** Browser recovery (§4): the file, or, over the limit, the maps in the order of run retention
  * (the selected run's, then pinned newest first, then the others newest first) within the limit,
  * without a dialog (HK13). Throws when even the selected run's maps alone are over it. */
@@ -346,7 +349,13 @@ function checkedValues(run,fresh){
   else if(Array.isArray(p.fields))p.fields.forEach((field,i)=>{const other=q?.fields?.[i],what=`${label} ${fieldWords(field)}`;
    value(`${what} smallest value`,field.volume?.min?.value,other&&fieldWords(other)===fieldWords(field)?other.volume?.min?.value:undefined);
    value(`${what} largest value`,field.volume?.max?.value,other&&fieldWords(other)===fieldWords(field)?other.volume?.max?.value:undefined);});
+  // and the summary numbers its page shows, but for the imbalances and residuals, which are rounding noise
+  if(Array.isArray(p.fields)){const fresh=new Map(summaryValues(q?.type,q?.summary).map(([,key,number])=>[key,number]));
+   for(const [words,key,number] of summaryValues(p.type,p.summary))if(!/imbalance|residual/.test(key))value(`${label} ${words[0].toLowerCase()+words.slice(1)}`,number,fresh.get(key));}
  }
+ // what each coupling of a 3D chain handed over
+ for(const [name,h] of Object.entries(isObject(s.handed_over)?s.handed_over:{}))for(const side of ['sent','received'])
+  (Array.isArray(h?.[side]?.values)?h[side].values:[]).forEach((v,i)=>value(`coupling ${couplingTitle(doc,name)} ${h.kind==='range'?(i?'largest':'smallest'):'total'} ${side}`,v?.value,f.handed_over?.[name]?.[side]?.values?.[i]?.value));
  for(const [name,c] of Object.entries(s.couplings||{})){
   const k=f.couplings?.[name],title=`coupling ${couplingTitle(doc,name)}`;
   value(`${title} mesh check`,c.mesh_signature,k?.mesh_signature,true);
@@ -484,7 +493,37 @@ function indexSeries(s){
  if('values' in s)return !('re' in s)&&!('im' in s)&&indexRows(s.values);
  return indexRows(s.re)&&indexRows(s.im)&&s.re.length===s.im.length&&s.re.every((row,i)=>row.length===s.im[i].length)&&s.time_convention==='exp(-i omega t)';
 }
+// A run of a 3D chain (its physics are of the chain's types) holds the chain's layout and no other run does. Its
+// summaries and what its couplings handed over are what the page reads: checked here, so that a file changed by
+// hand is refused in words and not with an error of the page.
+function checkChain(r,result,run){
+ if(!Object.values(result.physics).some(p=>isChainType(p.type))){
+  if(isSurfaceMesh(result.mesh)||Object.values(result.physics).some(p=>'fields' in p))fail(`${r} holds the maps of a 3D chain, which its model is not.`);
+  return;
+ }
+ for(const [name,p] of Object.entries(result.physics)){
+  const known=CHAIN_FIELDS[p.type];
+  if(!known||!Array.isArray(p.fields)||!p.fields.length)fail(`${r}'s result is not that of a 3D chain: ${physicsLabel(name)} has no maps.`);
+  if(!isObject(p.summary)||('diagnostics' in p.summary&&!(Array.isArray(p.summary.diagnostics)&&p.summary.diagnostics.every(isObject))))fail(`${r}'s ${physicsLabel(name)} summary is not well formed.`);
+  for(const field of p.fields)if(!isObject(field)||!Object.hasOwn(known,field.name)||known[field.name]!==field.location)fail(`${r}'s stored maps are not well formed: ${physicsLabel(name)} has a map its type does not save.`);
+ }
+ if(run.maps!=='not kept'&&!isSurfaceMesh(result.mesh))fail(`${r}'s stored maps are not well formed: a 3D chain keeps the surface of its mesh.`);
+ const handed=result.handed_over;
+ if(!isObject(handed))fail(`${r}'s record of what its couplings handed over is not well formed.`);
+ for(const [name,h] of Object.entries(handed)){
+  const bad=()=>fail(`${r}'s record of what coupling ${name} handed over is not well formed.`);
+  if(!own(result.couplings,name)||!isObject(h)||!['total','range'].includes(h.kind))bad();
+  for(const side of ['sent','received']){
+   const s=h[side],want=h.kind==='range'?2:1;
+   if(!isObject(s)||typeof s.physics!=='string'||!own(result.physics,s.physics)||!Array.isArray(s.summary_keys)||s.summary_keys.length!==want||!s.summary_keys.every(k=>typeof k==='string')
+    ||!Array.isArray(s.values)||s.values.length!==want||!s.values.every(v=>isObject(v)&&finite(v.value)&&typeof v.unit==='string'))bad();
+   s.summary_keys.forEach((key,i)=>{let at=result.physics[s.physics].summary;for(const part of key.split('.'))at=isObject(at)&&Object.hasOwn(at,part)?at[part]:undefined;
+    if(!isObject(at)||at.value!==s.values[i].value||at.unit!==s.values[i].unit)fail(`${r}'s value ${side} over coupling ${name} is not the one in ${physicsLabel(s.physics)}'s summary under ${key}.`);});
+  }
+ }
+}
 function checkValues(r,result,run,compact=false){
+ checkChain(r,result,run);
  for(const [name,p] of Object.entries(result.physics)){
   if(p.type==='thermal.steady2d'&&!(finite(p.range?.min)&&finite(p.range?.max)&&p.range.min<=p.range.max&&p.range.unit==='K'))fail(`${r}'s heat range is not well formed.`);
   if(p.type==='em.modes2d'&&!indexSeries(p.effective_index))fail(`${r}'s ${physicsLabel(name)} effective index is not well formed.`);
