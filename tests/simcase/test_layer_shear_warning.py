@@ -66,6 +66,14 @@ def test_a_factor_that_the_layers_do_not_have_is_said_and_kept(kind):
     assert (off < -0.4 if kind == "plate2d" else off > 0.2) and f"{100 * abs(off):.2g} % too" in message
 
 
+def test_the_summary_gives_the_shear_stiffness_that_the_answer_rests_on():
+    entry = {"gauge_pressure": "1 kPa"}
+    own, given = (said(panel(**entry, **k))[0] for k in ({}, {"shear_correction_factor": 5 / 6}))
+    closed = 70e6 / 2.6 * 31e-3 ** 2 / 30e-3              # Gc d^2 / tc of thin skins on a core
+    assert own.summary()["laminate"]["transverse_shear_stiffness"][0][0] == pytest.approx(closed, rel=0.01)
+    assert given.summary()["laminate"]["transverse_shear_stiffness"][0][0] > 40 * closed
+
+
 def test_a_core_too_soft_for_plate_theory_is_sent_to_a_body():
     (message,) = said(panel(core="0.2 MPa", gauge_pressure="1 Pa"))[1]
     assert message.startswith("plate theory is off by") and "mechanics.elasticity3d" in message and "factor" not in message

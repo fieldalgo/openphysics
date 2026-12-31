@@ -111,9 +111,9 @@ triangles and the load falls as the mesh is refined. For the example above:
 
 | Cells | First-ply load factor | Ultimate load factor |
 |---|---|---|
-| 4 × 4 | 2.736 | 8.763 |
-| 8 × 8 (as shipped) | 1.644 | 5.893 |
-| 16 × 16 | 1.387 | 5.027 |
+| 4 × 4 | 2.736 | 8.781 |
+| 8 × 8 (as shipped) | 1.644 | 5.934 |
+| 16 × 16 | 1.387 | 4.929 |
 
 On a similar plate the engine's ultimate load still fell by 9 % between 16 and 32 cells per side
 ([measured](../galerkin/laminate_failure.md#a-whole-shell)). Use the study to compare designs on equal meshes and to
@@ -134,7 +134,7 @@ thickness keeps 5/6 and its answers to the bit. For the earlier answer write `"s
 | `plate_laminate_reserve`, deflection; reserve factor | 407.2 µm; 1.7586 | 408.2 µm (+0.3 %); 1.7573 (−0.1 %) |
 | `shell_cross_ply_panel`, deflection | 11.476 µm | 11.475 µm (−0.01 %) |
 | `shell_laminate_cylinder`, deflection; reserve factor | 35.629 µm; 10.744 | 35.630 µm (+0.003 %); 10.765 (+0.2 %) |
-| `shell_ply_discount_panel`, deflection at 1 MPa; first ply; ultimate | 224.3 µm; 1.689; 5.859 | 234.8 µm (+4.7 %); 1.644 (−2.6 %); 5.893 (+0.6 %) |
+| `shell_ply_discount_panel`, deflection at 1 MPa; first ply; ultimate | 224.3 µm; 1.689; 5.859 | 234.8 µm (+4.7 %); 1.644 (−2.6 %); 5.934 (+1.3 %) |
 | `plate_shear_buckling`, load factor | 11.092 | 11.078 (−0.1 %) |
 | `shell_modes_panel`, first frequency | 1164.49 Hz | 1164.46 Hz (−0.003 %) |
 
@@ -144,6 +144,8 @@ thickness keeps 5/6 and its answers to the bit. For the earlier answer write `"s
 - **Registered, not met: no document answered worse than with 5/6.** 25 of the 1200 are. 19 are thick plates, 0.09 to 0.19 of the span and mostly angle-ply, whose value is up to 4.9 % off where
   5/6 was within 1.7 %. In the other 6 the core is so soft that plate theory fails with either: the deflection comes out 1.35 to 49 times too large where 5/6 gave 0.02 to 0.82 of it.
   `W-LAYER-SHEAR` sends all 6 to a 3D document, and all 93 of the soft cored ones whose deflection is more than 10 % off.
+- **With other supports than simple ones the warning can stay silent.** In an independent review with clamped, supported and free sides mixed, it did not tell 4 of 22 plates and 1 of 5 shells whose
+  deflection was more than 10 % off (the shell by 30 %), and 2 of 19 buckling loads that were 10 % and 18 % too high. For a soft core with such supports compare with a 3D document.
 
 `W-LAYER-SHEAR` is raised after the solve of a static, frequency or buckling document. The answer does not change.
 
@@ -152,14 +154,16 @@ thickness keeps 5/6 and its answers to the bit. For the earlier answer write `"s
 - **"Plate theory gives too low a load":** the core shears so easily that the theory's buckling load comes down to the shear
   stiffness, in waves ever shorter, where a real plate keeps longer ones and carries more, by a little or by tens of percent. It is told when the
   in-plane force reaches 95 % of the shear stiffness. The error is on the safe side.
+  The loads crowd together there, and finding the lowest can take more than a minute from about 28 cells per side.
 - **How well that does:** on 120 soft cored plates with free, clamped and supported sides, against 3D elasticity (the sample of an independent review, 60 of
   them new to the rule), all 51 whose load was more than 10 % too low were told.
 - **Registered, not met:** at most 5 % of the plates whose load is at most 2.5 % too low were to be told so. It was 4 of 54, 7.4 %: their load
   is at the shear stiffness too, and there the plates that lose little cannot be told from those that lose much.
 - **"With the shear_correction_factor ... of the document":** a factor is kept as given, 5/6 too. Where it may matter the document is solved once more without it, and a largest deflection, a
   frequency or a load factor that differs by more than 5 % is told. Leave the factor out, or keep it if it was measured for these layers.
+  A frequency document whose lowest modes all move in the plane is not solved again, so there a wrong factor stays unsaid.
 - **Not checked:** large displacements and the damage path of [`mechanics.laminate_damage2d`](mechanics_laminate_damage2d.md); in a ply-discount study only the undamaged shell is.
-- **When plies fail** in a ply-discount study the shear stiffness is that of the intact layers' equilibrium, lowered as the sum of the plies' own falls
+- **When plies fail** in a ply-discount study the shear stiffness is that of the intact layers' equilibrium, each ply lowering it by the shear energy it held
   ([why](../galerkin/laminate_failure.md#the-shear-stiffness-of-damaged-layers)).
 
 ## Skins that wrinkle

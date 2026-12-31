@@ -190,7 +190,7 @@ them only after a test was added.
 **It overestimates the strength of open holes: +16 to +29 % at 6 and 10 mm with 10 teeth, and more with more teeth; about +20 % at
 2 mm when converged. Do not use it for allowables.**
 
-- The shear stiffness across the thickness is that of the intact layers' equilibrium, lowered with the damage
+- The shear stiffness across the thickness is that of the intact layers' equilibrium, each ply lowering it by the shear energy it held
   ([why, and what it leaves out](laminate_failure.md#the-shear-stiffness-of-damaged-layers)).
 - **Mesh lines must follow the fibres wherever a ply may split along them.** Across the mesh lines a shear crack costs
   up to twelve times its energy, and with several fibre directions one mesh cannot follow them all.

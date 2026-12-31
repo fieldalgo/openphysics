@@ -964,8 +964,9 @@ def layer_section(layers, shear_correction_factor, intact=None):
         return _laminate_common.section(layers, None)
     if _laminate_common.uniform(intact):
         return _laminate_common.section(layers, 5.0 / 6.0)
-    a, b, d, s, *rest = _laminate_common.section(layers, 1.0)
-    return a, b, d, _laminate_common.damaged_shear(intact)(s), *rest
+    a, b, d, _, *rest = _laminate_common.section(layers, 1.0)
+    left = np.array([_laminate_common.ply_matrices(ply)[1] for ply in layers])
+    return a, b, d, _laminate_common.damaged_shear(intact)(left), *rest
 
 
 def check_laminated(mesh, material_axis, values, caller):

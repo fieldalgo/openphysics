@@ -175,13 +175,20 @@ settles; if it does not, use it only to compare designs on the same mesh.
 
 ### The shear stiffness of damaged layers
 
-Without a `shear_correction_factor` an intact stack has the shear stiffness of its [equilibrium](laminated_plate.md#shear-stiffness-from-the-equilibrium-of-the-plies). When plies fail,
-`solve_progressive_shell` and [`solve_crack_band_shell`](laminate_crack_band.md) lower it as the sum of the plies' G t falls: A_s = R (R₀⁻¹ A_s₀ R₀⁻¹) R, with R the symmetric root of the sum and ₀ for the intact
-stack. A number k scales that sum, as before.
+Without a `shear_correction_factor` an intact stack has the shear stiffness of its [equilibrium](laminated_plate.md#shear-stiffness-from-the-equilibrium-of-the-plies), which also gives how the shear
+strain is spread over the plies. When plies fail, `solve_progressive_shell` and [`solve_crack_band_shell`](laminate_crack_band.md) keep that spread and lower each ply's G: a ply takes from the plate the part of
+the shear energy that it held. Cracked skins of a sandwich hardly matter, and a core that is lost takes nearly all. One material through the thickness keeps 5/6 of the sum of the plies' G t. A number k scales
+that sum, as before.
 
 **Why not the equilibrium of the damaged plies:** it carries the whole shear force through every ply in turn, so one ply that has lost its stiffness would leave the plate none, although its
-neighbours still carry the shear past the cracks. With that rule one ply-discount path parted by 15 % when failures within 2 % of the load were taken together, and by 2 % with 5/6.
-**The limit:** how much shear a cracked ply really passes on is not known to this model. Where a thick inner ply fails first, the plate may shear more than it says. It is not compared with a test.
+neighbours still carry the shear past the cracks. With that rule the ultimate load of one ply-discount
+path on 4 × 4 cells fell by 14.9 % when failures within 2 % of the load were taken together, where the test allows 2 % (on 6 × 6 cells it rose by 0.7 %). With the rule above it moves by 0.02 % at most.
+
+**The limit:** how much shear a cracked ply passes on is not known to this model, and the rule can be wrong both ways. It is not compared with a test.
+
+- **Too stiff, the unsafe side:** the shear strain gathers in a ply that softens, and the rule holds its spread, so a badly broken inner ply takes too little. In [0/90/90/0] carbon whose two inner plies have no shear stiffness left it still gives 21 % and 3 % of the intact
+  stiffness in the two directions, where the equilibrium of what is left gives none.
+- **Too soft:** a ply with a few cracks passes on more shear than its lowered G says.
 
 ## What ply discount cannot predict
 

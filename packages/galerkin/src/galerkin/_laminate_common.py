@@ -100,7 +100,7 @@ def shear_flexibility(layers):
     return layer_shear(layers)[0]
 
 
-def layer_shear(layers):
+def layer_shear(layers, profile=None):
     """``(H, K)``: the shear flexibility (2, 2), m/N, and the stiffness (4, 4), N m, of what it leaves out, in the axes of the
     plies' rotations.
 
@@ -110,7 +110,9 @@ def layer_shear(layers):
 
     The shear strain G^-1 F Q moves the plies in their plane by its integral over z. First-order theory has the part of that
     which is linear in z. The rest strains the plies where Q varies: with Q varying along the unit vector n over the length
-    l, x.K x / l^2 is twice that energy per area, x the products Q_a n_b in the order xx, xy, yx, yy."""
+    l, x.K x / l^2 is twice that energy per area, x the products Q_a n_b in the order xx, xy, yx, yy.
+
+    ``profile``: a list that takes (ply, thickness weight, G^-1 F) of every integration point."""
     a, b, d, _, h, _ = section(layers, 1.0)
     flat = np.linalg.solve(a, b)
     inverse = np.linalg.inv(d - b @ flat)
@@ -118,7 +120,7 @@ def layer_shear(layers):
     moved, square, linear = np.zeros((2, 2)), np.zeros((4, 4)), np.zeros((6, 4))
     points, weights = np.polynomial.legendre.leggauss(4)              # the integrands are of the sixth degree at most
     points, weights = 0.5 * (1.0 + points), 0.5 * weights
-    for ply in layers:
+    for number, ply in enumerate(layers):
         t = float(ply.thickness)
         qb, qs, _ = ply_matrices(ply)
 
@@ -133,6 +135,8 @@ def layer_shear(layers):
         for x, w in zip(points, weights):
             tau, u = stress(t * x), shift(t * x)
             out += t * w * tau.T @ np.linalg.solve(qs, tau)
+            if profile is not None:
+                profile.append((number, t * w, np.linalg.solve(qs, tau)))
             strain = np.array([[u[0, 0], 0.0, u[0, 1], 0.0], [0.0, u[1, 0], 0.0, u[1, 1]],
                                [u[1, 0], u[0, 0], u[1, 1], u[0, 1]]])
             square += t * w * strain.T @ qb @ strain
@@ -143,25 +147,22 @@ def layer_shear(layers):
     return 0.5 * (out + out.T), 0.5 * (rest + rest.T)
 
 
-def _root(s):
-    """The symmetric roots of (..., 2, 2) positive semidefinite matrices."""
-    small = np.sqrt(np.maximum(s[..., 0, 0] * s[..., 1, 1] - s[..., 0, 1] * s[..., 1, 0], 0.0))
-    size = np.sqrt(s[..., 0, 0] + s[..., 1, 1] + 2.0 * small)
-    return (s + small[..., None, None] * np.eye(2)) / np.where(size > 0.0, size, 1.0)[..., None, None]
-
-
 def damaged_shear(intact):
-    """``shear(s)``: the shear stiffness (..., 2, 2) of the ``intact`` stack once failed plies have left it the sums ``s`` of G t: that of
-    its equilibrium, lowered as the sum is. The equilibrium of the damaged plies themselves would leave none at all as soon as one
-    ply is gone, although the others still carry the shear past its cracks."""
-    _, _, _, stiffness, *_ = section(intact, None)
-    back = np.linalg.inv(_root(section(intact, 1.0)[3]))
-    share = back @ stiffness @ back
+    """``shear(g)``: the shear stiffness (..., 2, 2) of the ``intact`` stack once failed plies have the transverse shear stiffnesses
+    ``g`` (..., plies, 2, 2), in the axes of the plies' rotations.
 
-    def shear(s):
-        root = _root(np.asarray(s))
-        return root @ share @ root
-    return shear
+    The shear strain over the thickness is held as the equilibrium of the intact plies gives it, S(z) = G^-1 F H^-1 per unit of the
+    plate's own, so that the stiffness is the integral of S^T g S: H^-1 for the intact plies, and every ply counts by the
+    shear energy it had.
+    Cracks in the skins of a sandwich hardly matter then, and a lost core takes nearly all. The equilibrium of the damaged plies would
+    leave the plate none as soon as one ply is gone, although the others still carry the shear past its cracks."""
+    profile = []
+    back = np.linalg.inv(layer_shear(intact, profile)[0])
+    share = np.zeros((len(intact), 2, 2, 2, 2))
+    for ply, weight, strain in profile:
+        s = strain @ back
+        share[ply] += weight * np.einsum("ia,jb->ijab", s, s)
+    return lambda g: np.einsum("...pij,pijab->...ab", g, share)
 
 
 def uniform(layers) -> bool:
