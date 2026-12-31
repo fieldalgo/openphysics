@@ -77,3 +77,33 @@ def test_the_pattern_must_be_that_of_the_fronts(pencil):
     k, m, fronts, _ = pencil
     with pytest.raises(ValueError):
         IndefiniteFactor(m, fronts=fronts)
+
+
+def solid(dims, cells, held_axis=0):
+    mesh = box_mesh(*dims, *cells)
+    held = {(int(n), c): 0.0 for n in np.flatnonzero(mesh.nodes[:, held_axis] <= 1e-12) for c in range(3)}
+    operators = SolidOperators(mesh, 2e11, 0.3, 7850.0)
+    _, free = _elasticity3d.supported_dofs(mesh, held)
+    return (operators.stiffness[free][:, free], operators.mass[free][:, free], np.asarray(mesh.nodes)[free // 3],
+            free // 3)
+
+
+def test_the_second_search_of_a_compact_solid_factors_on_dense_fronts(monkeypatch):
+    """resolved_modes with the positions of a compact solid's unknowns takes neither of _pencil3d.factorize's factors, and
+    its frequencies are those of the reverse Cuthill-McKee order within ten times their rounding estimate."""
+    from galerkin import _pencil3d, _structural_eigen
+    k, m, points, node = solid((0.1, 0.1, 0.1), (12, 12, 12))
+    before, _ = _structural_eigen.resolved_modes((k,), m, 6)
+    estimate = _structural_eigen.rounding((k,), m, *_structural_eigen.resolved_modes((k,), m, 6))[1]
+    monkeypatch.setattr(_pencil3d, "factorize", lambda *a, **kw: pytest.fail("factored in reverse Cuthill-McKee order"))
+    after, _ = _structural_eigen.resolved_modes((k,), m, 6, points, node)
+    assert np.all(np.abs(after - before) <= np.maximum(1e-9, 10 * estimate) * before)
+
+
+def test_the_second_search_of_a_slender_solid_keeps_its_order():
+    """Below the dissection threshold the positions change nothing, to the bit."""
+    from galerkin import _structural_eigen
+    k, m, points, node = solid((0.5, 0.01, 0.01), (100, 2, 2))
+    plain, with_points = (_structural_eigen.resolved_modes((k,), m, 4),
+                          _structural_eigen.resolved_modes((k,), m, 4, points, node))
+    assert all(np.array_equal(a, b) for a, b in zip(plain, with_points))
