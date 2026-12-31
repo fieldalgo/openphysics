@@ -25,6 +25,9 @@ import {MP_RUNS_KEPT_TEXT,MP_COMPACT_RESULTS_TEXT,mpRunsKeptNote,mpRunsNodeLabel
  predictedMapsLetGo,unestimatedMapRisk} from './workspace-multiphysics-retention.mjs';
 import {matchesAgainText} from './workspace-multiphysics.mjs';
 import {updatePanel,waits} from './workspace-keep-field.mjs';
+// the 3D chain (electric conduction, heat, thermal stress on one 3D component): its settings and its results
+import {isChainType,isModel3d,chainLabel,chainCatalog,addChainPhysics,physicsRows,materialRows,geometryRows,geometrySvg3d,meshUnit,lengthUnit,setSide,boundaryWords,locationWords3d,
+ isChainResult,physicsResultHtml,couplingsResultHtml,stoppedNote,fieldOf,fieldId,hasValues,legendWords} from './workspace-multiphysics-chain3d.mjs';
 
 const clone=x=>JSON.parse(JSON.stringify(x));
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -41,6 +44,7 @@ function parseQuantity(value){if(typeof value==='number')return {number:value,un
 /** The notice after Stop, from the server's reply ({stopping}); alone: the physics of a
  * without-heater solve, else the coupled run. */
 export function stopReplyText(reply,alone,label=name=>name){
+ if(reply?.stopping===true&&reply.keeps===true&&!alone)return 'Stopping after the physics being solved finishes. The physics solved by then are kept and shown, as a run that is not complete.';
  if(reply?.stopping===true)return alone?`Stopping ${label(alone)} without heater; the coupled run stays under Results.`:'Stopping after the physics being solved finishes; no result will be kept.';
  return alone?`${label(alone)} without heater had already finished; it is kept.`:'The run had already finished; its result is kept.';
 }
@@ -70,6 +74,9 @@ export function createMultiphysicsView(ctx){
  // the heater-off comparison solved after each coupled run (on for a model with a coupled
  // temperature when it opens), the physics still to solve alone, and the last coupling removed
  let baselineOption=false,baselineQueue=[],baselineRun=null,baselineErrors=Object.create(null),lastRemoval=null,starting=false,stopAsked=false;
+ // a 3D chain: the field each result page colours by, the deformed shape, the physics a stopped run solved
+ // (shown under Results, never a run of the list) and the drawing module once it is loaded
+ let chainShow=Object.create(null),chainDeformed=false,partial=null,chainDrawing=null;
  const signature=()=>JSON.stringify(written());
  // ---- model lifecycle ----
  // the kinds are here: opening a session after this waits for nothing more
@@ -81,6 +88,7 @@ export function createMultiphysicsView(ctx){
   if(!caps)await loadCapabilities();
   active=true;ctx.onOpen?.();doc=keeper.open(clone(tree));undoStack=[];redoStack=[];selection='model';runs=[];lastRun=null;runFailure=null;uncoupled=Object.create(null);resultPage=null;announcedMultiphysics=isMultiphysics(doc);
   baselineOption=baselinePhysics(doc).length>0;baselineQueue=[];baselineErrors=Object.create(null);lastRemoval=null;indexView='n';
+  chainShow=Object.create(null);chainDeformed=false;partial=null;
   ctx.ui.page='Model';openedSignature=signature();cleanSignature=fromFile?signature():null;sessionFile=null;sourceFile=fromFile?label:null;loaded=fromFile?{kind:'opened',name:label,stamp:stamp()}:null;freshSignature=fromFile?null:signature();openedStamp=null;
   card=fromFile?null:'heated-waveguide';
   ctx.onHistory();validate(true);ctx.render();notice((fromFile==='session'?`Opened model file ${label}: it holds the model but no runs.`:`${label||doc.name||'Model'} ready. Edit settings and couplings, then press Run.`)+(note?.text?' '+note.text:''),note?.more||'');
@@ -93,6 +101,7 @@ export function createMultiphysicsView(ctx){
  async function openSession(session,{label,source='file',savedFile=null,openedFile=null,openedCurrent=null,card:from=null}){
   await ready();
   active=true;ctx.onOpen?.();doc=keeper.open(structuredClone(session.document));undoStack=[];redoStack=[];runFailure=null;lastRemoval=null;baselineQueue=[];baselineErrors=Object.create(null);stopAsked=false;
+  chainShow=Object.create(null);chainDeformed=false;partial=null;
   card=from;runs=session.runs.map(r=>({...r}));lastRun=runs.find(r=>r.job===session.selected)||null;announcedMultiphysics=isMultiphysics(doc);
   uncoupled=Object.create(null);for(const [name,b] of Object.entries(session.baselines))uncoupled[name]={rows:effectiveIndexRows(b.result),key:canonicalJson(b.document),completedAt:b.completedAt,job:b.job,document:b.document,result:b.result};
   const v=session.view;selection=v.selection;indexView=v.index_map==='change'?'dn':'n';baselineOption=v.baseline_option;resultPage=selection.startsWith('results:')?selection:null;
@@ -116,7 +125,16 @@ export function createMultiphysicsView(ctx){
   if(reply.detail||unreadable.length)throw new Error(reply.detail||unreadable.map(d=>`${d.path?d.path+': ':''}${d.message}`).join('; '));
   await open(JSON.parse(text),name,{fromFile:asSession?'session':true});
  }
- async function openTemplate({note=null}={}){try{const tree=await ctx.request('GET','/api/multiphysics/template');await open(tree,'Heated silicon waveguide',{note});}catch(e){notice('The multiphysics template could not be loaded: '+e.message);}}
+ async function openTemplate({note=null,model=null}={}){try{const tree=await ctx.request('GET','/api/multiphysics/template'+(model?'?model='+encodeURIComponent(model):''));await open(tree,model?tree.name||'3D chain':'Heated silicon waveguide',{note});}catch(e){notice('The multiphysics template could not be loaded: '+e.message);}}
+ // The 3D chain template replaces the model of this page: asked first when the model has runs or edits.
+ function chainTemplate(){
+  if(job||starting){notice('Wait for the run to finish, or stop it under Study.');return;}
+  const model=caps?.chain3d?.template;if(!model){notice('This Studio server has no 3D chain template.');return;}
+  const edited=signature()!==openedSignature;
+  if(!runs.length&&!edited){openTemplate({model});return;}
+  const d=dialog('Open the 3D chain template',`<p>The template replaces the model of this page. ${runs.length?`${runs.length===1?'Its run leaves':`Its ${runs.length} runs leave`} this tab${edited?', with the edits made since the model was opened':''}.`:'The edits made since the model was opened leave this tab.'} File › Save keeps them in a file first.</p>`,'<button type="button" id="mp-chain-template-go" class="primary">Replace the model</button>');
+  d.querySelector('#mp-chain-template-go').onclick=()=>{d.close();openTemplate({model});};
+ }
  function close(){active=false;stopPolling();}
  // A model of the project shown again (its Library card, P3): its document, runs, without-heater
  // results and its own Undo are as they were left.
@@ -201,6 +219,7 @@ export function createMultiphysicsView(ctx){
   const heading=document.querySelector('.dock-title>span');if(heading)heading.textContent=job?.recompute?recomputingMapsText(job.recompute):againWords(sequenceHeading(fresh,lastRun?.number,lastRun?.origin,lastRun?.label||''));
   const option=$('run-baseline-option'),box=$('run-baseline');
   if(option){const o=baselineOptionState(doc,{on:baselineOption,busy:!!job});option.hidden=!!check.run_refusal&&!job;option.classList.toggle('unavailable',!o.available);box.checked=o.checked;box.disabled=o.disabled;option.title=o.title;}
+  if(option&&isModel3d(doc))option.hidden=true;      // a 3D chain has no heater to leave out
  }
  // ---- running ----
  let pollTimer=null;function stopPolling(){clearTimeout(pollTimer);pollTimer=null;}
@@ -213,6 +232,7 @@ export function createMultiphysicsView(ctx){
   // the Run button shows it at once: a without-heater solve starts right after a coupled run, and
   // a Run pressed while its request is out would be ignored
   if(recompute)mapSwap=null;
+  if(!alone&&!recompute)partial=null;      // a new run takes the place of what a stopped chain left
   starting=true;if(!alone){stopAsked=false;dropSwap=null;}refreshRun();
   try{const reply=await ctx.request('POST','/api/multiphysics/run',{doc:sent});starting=false;
    job={id:reply.job,doc:sent,order:reply.solve_order||order,events:[],status:'running',error:null,alone,key,recompute,started:Date.now()};if(!alone&&!recompute)runFailure=null;
@@ -228,6 +248,10 @@ export function createMultiphysicsView(ctx){
    if(job.recompute){const r=job.recompute;job=null;refreshRun();renderAround();notice(s.status==='stopped'?recomputeStoppedText(r):cannotRecomputeMapsText(r,failureText(s.error,r.doc)));return;}
    if(job.alone){const a=job;job=null;baselineQueue=[];baselineErrors[a.alone]=s.status==='stopped'?'stopped':failureText(s.error,a.doc);refreshRun();renderAround();
     notice(s.status==='stopped'?`${physicsLabel(a.alone)} without heater stopped; the coupled run stays under Results.`:`${physicsLabel(a.alone)} without heater failed: ${baselineErrors[a.alone]} The coupled run stays under Results.`);return;}
+   // a 3D chain stopped after a physics: what was solved is shown, as a run that is not complete
+   if(s.status==='stopped'&&s.has_partial){const stopped=job;let kept=null;try{kept=await ctx.request('GET',`/api/multiphysics/jobs/${stopped.id}/result`);}catch(e){}
+    if(kept?.stopped){job=null;partial={result:kept,doc:stopped.doc,job:stopped.id};runFailure={events:stopped.events,order:stopped.order,status:'stopped',error:s.error,doc:stopped.doc};
+     resultPage='results:stopped';selection=resultPage;ctx.ui.page='Results';refreshRun();renderAround();notice(stoppedNote(kept,physicsLabel)+(lastRun?' The previous complete run stays under Results.':''));return;}}
    runFailure={events:job.events,order:job.order,status:s.status,error:s.error,doc:job.doc};const failed=job;job=null;refreshRun();renderAround();
    notice(s.status==='stopped'?'Run stopped. No result was kept'+(lastRun?'; the previous complete run stays under Results.':'.'):failureText(s.error,failed.doc)+(lastRun?' The previous complete run stays under Results.':''));
   }catch(e){
@@ -259,6 +283,7 @@ export function createMultiphysicsView(ctx){
   lastRun=completed;runFailure=null;
   // run retention: the maps kept within the budget now that a map arrived (section 3.2)
   const mapWords=applyMapBudget();
+  partial=null;
   resultPage=resultPages(result).find(p=>p.id.startsWith('results:')&&result.physics[p.id.slice(8)]?.coupled)?.id||resultPages(result)[0].id;
   selection=resultPage;ctx.ui.page='Results';
   // the heater-off comparison: solved only when no column of the same content is kept
@@ -391,6 +416,8 @@ export function createMultiphysicsView(ctx){
  // ---- the tree ----
  // drawn again with the focus kept on its item (a group opened or closed, a node chosen)
  function drawTree(){const host=$('tree'),had=treeFocus(host,treeView);host.innerHTML=tree();host.querySelectorAll('[data-mp-node]').forEach(b=>b.onclick=()=>choose(b.dataset.mpNode));bindTree(host,treeView,drawTree);restoreTreeFocus(host,treeView,had);}
+ // the name of a physics type: in a 3D model the label the type has there ("Heat transfer")
+ const typeLabel=type=>{const info=catalog.types.get(type);return (isModel3d(doc)&&isChainType(type)?chainLabel(info):info?.label)||type;};
  function tree(){
   const counts=problemCounts(messages),order=check.solve_order||[],badge=name=>{const i=order.findIndex(g=>g.includes(name));return i<0?'':`<span class="order-badge${order[i].length>1?' cycle':''}" aria-label="solve order ${i+1}">${i+1}</span>`;};
   const count=id=>counts[id]?`<span class="problem-badge" aria-label="${counts[id]} problem${counts[id]===1?'':'s'}">${counts[id]}</span>`:'';
@@ -404,17 +431,17 @@ export function createMultiphysicsView(ctx){
   // the badge names the physics and the problem, as Messages does ("Modes 1: Temperature input has no
   // source: …"), as its title and, as an image, its accessible name (a plain span's aria-label is not one)
   const warn=n=>{if(!warned.has(n))return '';const words=esc(`${physicsLabel(n)}: ${warned.get(n)}`);return `<span class="warn-badge" role="img" title="${words}" aria-label="${words}">!</span>`;};
-  const physics=physicsNames(doc).map(n=>item('physics:'+n,`${physicsLabel(n)} · ${catalog.types.get(doc.physics[n].type)?.label||doc.physics[n].type}`,TYPE_MARK[doc.physics[n].type]||MARK.physics,multi?badge(n):'').replace(/<\/button>$/,warn(n)+'</button>')).join('');
+  const physics=physicsNames(doc).map(n=>item('physics:'+n,`${physicsLabel(n)} · ${typeLabel(doc.physics[n].type)}`,TYPE_MARK[doc.physics[n].type]||MARK.physics,multi?badge(n):'').replace(/<\/button>$/,warn(n)+'</button>')).join('');
   const couplings=couplingNames(doc).map(c=>item('coupling:'+c,couplingTitle(doc,c),MARK.coupling)).join('')||`<div role="treeitem" aria-level="2" aria-disabled="true" tabindex="-1" class="muted tree-empty">No couplings</div>`;
   const loops=(Array.isArray(doc.study?.loops)?doc.study.loops:[]).map((l,i)=>item('loop:'+i,`Iteration step ${i+1} · ${(l.physics||[]).map(physicsLabel).join(' ⇄ ')}`,MARK.loop,'',true)).join('');
   const materials=materialUses(doc).map(u=>item('material:'+u.ref,u.label,'·','',true)).join('');
-  const results=lastRun?[{id:'results:runs',label:mpRunsNodeLabel(runs.length)},...resultPages(lastRun.result)].map(p=>item(p.id,p.label,MARK.results,'',true,2)).join(''):'';
+  const results=(lastRun?[{id:'results:runs',label:mpRunsNodeLabel(runs.length)},...resultPages(lastRun.result)]:[]).concat(partial?[{id:'results:stopped',label:'Stopped run · not complete'}]:[]).map(p=>item(p.id,p.label,MARK.results,'',true,2)).join('');
   return `<div class="pane-title"><span>Model builder</span><span class="pane-detail">${multi?'Multiphysics model':'Model 1'}</span></div>${treeOpen()}<div class="model-root" role="none"><button type="button" data-mp-node="model" ${itemAttributes(1,shown('model'))}><span aria-hidden="true">▾ ◇</span><strong>${esc(doc.name||'Untitled model')}</strong></button></div>`+
    `<section class="tree-group" role="none">${group('Component 1')}${item('geometry','Geometry 1',MARK.geometry,'',false)}${item('materials','Materials',MARK.materials)}${materials}${item('mesh',multi?'Mesh 1 · shared':'Mesh 1',MARK.mesh)}</section>`+
    `<section class="tree-group" role="none">${group('Physics')}${physics}</section>`+
    (multi?`<section class="tree-group" role="none">${group('Couplings')}${couplings}</section>`:'')+
    `<section class="tree-group" role="none">${group('Study')}${item('study','Study 1',MARK.study)}${multi?item('order','Solve order (from couplings)',MARK.order,'',true):''}${loops}</section>`+
-   (results?`<section class="tree-group" role="none">${groupHeading('Results',!treeView.collapsed.has('Results'),`Results · run ${lastRun.number}`)}${results}</section>`:'')+`</div>`+
+   (results?`<section class="tree-group" role="none">${groupHeading('Results',!treeView.collapsed.has('Results'),lastRun?`Results · run ${lastRun.number}`:'Results · no complete run')}${results}</section>`:'')+`</div>`+
    `<div class="capability-card"><span class="capability-dot" aria-hidden="true"></span><strong>Solver available</strong><p>${multi?'Multiphysics model · one Run solves every physics in order':physicsNames(doc).length>1?`${physicsNames(doc).length} physics · no couplings · format 0.3`:'One physics · format 0.3'}</p></div>`;
  }
  // ---- fields ----
@@ -454,9 +481,26 @@ export function createMultiphysicsView(ctx){
   return `<fieldset class="heat-side"><legend>${side[0].toUpperCase()+side.slice(1)} side</legend><label>Condition<select data-mp-heat-side="${esc(name)}" data-side="${side}">${Object.entries(HEAT_TYPES).map(([k,v])=>`<option value="${k}" ${k===type?'selected':''}>${v}</option>`).join('')}</select></label>${fields}</fieldset>`;
  }
  function regions(){const block=geometryOf(doc);return [...(block?.features||[]).map(f=>f.name),'background'];}
+ // The rows workspace-multiphysics-chain3d.mjs gives for an entry of a 3D model, as the fields of this page.
+ function chainRows(rows,name=''){
+  return rows.map(r=>{
+   if(r.heading)return `<h3>${esc(r.heading)}</h3>`;
+   if(r.note)return `<p${r.coupling?'':' class="muted"'}>${r.coupling?`${esc(r.note)} ${link('coupling:'+r.coupling,couplingTitle(doc,r.coupling))}`:esc(r.note)}</p>`;
+   if(r.side)return `<fieldset class="heat-side" data-mp-chain-boundary="${esc(r.side)}"><legend>${esc(boundaryWords(r.side))} · ${esc(r.side)}</legend><label>${r.entry==='support'?'Support':'Condition'}<select data-mp-chain-side="${esc(name)}" data-side="${esc(r.side)}" data-entry="${esc(r.entry)}">${Object.entries(r.kinds).map(([k,v])=>`<option value="${esc(k)}" ${k===r.kind?'selected':''}${k==='written'?' disabled':''}>${esc(v)}</option>`).join('')}</select></label>${chainRows(r.fields)}</fieldset>`;
+   if(r.quantity)return qfield(r.quantity,r.label,r.unit);
+   if(r.number)return nfield(r.number,r.label);
+   if(r.choice)return sfield(r.choice,r.label,r.options,r.current);
+   return '';}).join('');
+ }
+ // the warnings the engine gave this physics in the run shown, while the model is still the one that ran
+ function chainRunWarnings(name){
+  if(!lastRun||!isChainResult(lastRun.result)||freshness()==='stale')return '';
+  const list=(lastRun.result.physics?.[name]?.summary?.diagnostics||[]).filter(d=>d?.severity==='warning');
+  return list.length?`<h3>Warnings of ${esc(runTitle(lastRun))}</h3>`+list.map(d=>`<p class="validation-warning" data-mp-chain-warning="${esc(d.path||'')}">${esc(d.message)} <small><code>${esc(d.code)}</code> at <code>${esc(d.path||'document')}</code></small></p>`).join(''):'';
+ }
  function physicsPanel(name){
   const p=doc.physics[name],info=catalog.types.get(p.type),order=check.solve_order||[],place=order.findIndex(g=>g.includes(name));
-  let html=pair('Physics',info?.label||p.type)+(place>=0&&couplingNames(doc).length?pair('Solve order',`${place+1} of ${order.length} (from the couplings)`):'')+fileDetails([['Type',p.type],['Name in file',name]]);
+  let html=pair('Physics',typeLabel(p.type))+(place>=0&&couplingNames(doc).length?pair('Solve order',`${place+1} of ${order.length} (from the couplings)`):'')+fileDetails([['Type',p.type],['Name in file',name]]);
   if(p.type==='thermal.steady2d'){
    html+='<h3>Sides</h3>'+SIDES.map(s=>heatSide(name,s)).join('')+'<h3>Heat source per region</h3>';
    const source=p.heat_source_density;
@@ -470,15 +514,18 @@ export function createMultiphysicsView(ctx){
    html+='<h3>Temperature input</h3>';
    if(coupling)html+=`<p>Comes from the coupling ${link('coupling:'+coupling,couplingTitle(doc,coupling))}. Each triangle takes the mean of its 3 node temperatures, and n = n₀ + (dn/dT)(T − T_ref) in each triangle.</p>`;
    else{const w=unsourcedInputs(doc,catalog).find(x=>x.physics===name);html+=w?`<p class="validation-warning mp-warn-text" data-mp-warning="${esc(name)}">${esc(w.text)}. The modes are solved with each material's n₀; a coupling from a heat physics gives n(T).</p>`:'<p>Not coupled: every material keeps its index n₀.</p>';for(const s of suggestedCouplings(doc,catalog).filter(s=>s.to===`${name}.temperature`))html+=`<p class="mp-suggestion">${esc(suggestionText(s))}</p><button type="button" data-mp-add-coupling="${esc(s.from)}|${esc(s.to)}">Add coupling…</button>`;}
-  }else html+='<p>Studio has no settings for this physics; its entry is kept as written in the file.</p>';
+  }else if(isChainType(p.type)&&isModel3d(doc))html+=chainRunWarnings(name)+chainRows(physicsRows(doc,name),name);
+  else html+='<p>Studio has no settings for this physics; its entry is kept as written in the file.</p>';
   return html+`<p><button type="button" data-mp-remove-physics="${esc(name)}">Remove physics</button></p>`;
  }
  function materialPanel(ref){
   const use=materialUses(doc).find(u=>u.ref===ref),needed=anyTemperatureCoupled(doc);let html=pair('Used by',use?use.regions.join(', '):'no region');
+  if(ref.startsWith('physmat:')&&isModel3d(doc))return html+pair('Library material',ref)+'<p>Library values are read by the engine; they are not edited here. A coupled 3D model reads one constant value of each.</p>';
   if(ref.startsWith('physmat:')){const t=PHYSMAT_THERMO_OPTIC[ref];
    html+=pair('Library material',ref)+pair('Refractive index','physmat dispersion at the wavelength')+pair('Thermal conductivity',ref==='physmat:Si'?'148 W/(m K) (constant 300 K handbook value)':ref==='physmat:SiO2'?'1.38 W/(m K) (constant 300 K handbook value)':'from physmat')+(t?pair('Thermo-optic coefficient',`${t.coefficient.toExponential(1)} 1/K`)+pair('Reference temperature',`${t.reference} K`):pair('Thermo-optic data','none in physmat'));
    return html+'<p>Library values are read by the engine; they are not edited here.</p>';}
   const record=doc.materials?.[ref];if(!record||typeof record!=='object')return html+'<p>This material is not in the document’s materials.</p>';
+  if(isModel3d(doc))return html+chainRows(materialRows(doc,ref))+(record.source?pair('Source',record.source):'');
   const base=['materials',ref];html+=nfield([...base,'refractive_index'],'Refractive index n₀')+qfield([...base,'thermal_conductivity'],'Thermal conductivity','W/(m K)');
   const missing=needed&&(record.thermo_optic_coefficient===undefined||record.reference_temperature===undefined);
   html+=`<fieldset class="heat-side${missing?' needed':''}"><legend>Thermo-optic data${missing?' · needed':''}</legend>${qfield([...base,'thermo_optic_coefficient'],'Thermo-optic coefficient dn/dT','1/K',{required:true,invalid:missing&&record.thermo_optic_coefficient===undefined})}${qfield([...base,'reference_temperature'],'Reference temperature T_ref','K',{required:true,invalid:missing&&record.reference_temperature===undefined})}<p>n = n₀ + (dn/dT)(T − T_ref) in each triangle.</p>`;
@@ -507,11 +554,14 @@ export function createMultiphysicsView(ctx){
  }
  function settings(){
   const [kind,...rest]=selection.split(':'),id=rest.join(':');let title,html='';
-  if(kind==='model'){title='Model';html=`<label>Name<input type="text" data-mp-text="${esc(JSON.stringify(['name']))}" value="${esc(doc.name||'')}"></label>`+pair('Physics',physicsNames(doc).map(physicsLabel).join(', ')||'none')+pair('Couplings',String(couplingNames(doc).length))+fileDetails([['Format',isMultiphysics(doc)?`Multiphysics model · ${ENVELOPE}`:'One physics · 0.3']])+'<p><button type="button" data-mp-dialog="physics">Add physics…</button> <button type="button" data-mp-dialog="coupling">Add coupling…</button></p><p>File › Save keeps this model with its runs in one session file; File › Export › Model file writes the model alone.</p>';}
+  if(kind==='model'){title='Model';html=`<label>Name<input type="text" data-mp-text="${esc(JSON.stringify(['name']))}" value="${esc(doc.name||'')}"></label>`+pair('Physics',physicsNames(doc).map(physicsLabel).join(', ')||'none')+pair('Couplings',String(couplingNames(doc).length))+fileDetails([['Format',isMultiphysics(doc)?`Multiphysics model · ${ENVELOPE}`:'One physics · 0.3']])+'<p><button type="button" data-mp-dialog="physics">Add physics…</button> <button type="button" data-mp-dialog="coupling">Add coupling…</button></p><p>File › Save keeps this model with its runs in one session file; File › Export › Model file writes the model alone.</p>'+(caps?.chain3d?.template?'<h3>3D chain</h3><p>A bar that carries a current, heats and presses on two walls: electric conduction, heat and thermal stress on one 3D mesh, each handing its field to the next.</p><p><button type="button" data-mp-chain-template>Open the 3D chain template…</button></p>':'');}
+  else if(kind==='geometry'&&isModel3d(doc)){title='Geometry 1';const rows=geometryRows(doc);html=pair('Length unit',unitText(geometryOf(doc)?.length_unit||''))+pair('Body','3D · one component')+(rows?chainRows(rows):'<p>This 3D geometry is made of features Studio does not edit on this page; it is kept as written in the file. Every physics uses it and one shared mesh.</p>');}
   else if(kind==='geometry'){title='Geometry 1';const g=geometryOf(doc),u=unitText(g?.length_unit||'');const gpath=doc.geometry?.version===1?['geometry','components',Object.keys(doc.geometry.components)[0]]:['geometry'];
    html=pair('Length unit',u)+['xmin','xmax','ymin','ymax'].map(k=>nfield([...gpath,'domain',k],`Domain ${k} [${u}]`)).join('')+'<h3>Shapes (later shapes win where they overlap)</h3>'+(g?.features||[]).map((f,i)=>`<fieldset class="heat-side"><legend>${esc(f.name)} · ${esc(f.type)} · ${esc(materialLabel(f.material))}</legend>${f.type==='rect'?['x','y','w','h'].map(k=>nfield([...gpath,'features',i,k],`${k} [${u}]`)).join(''):'<p class="muted">Edited in the file.</p>'}</fieldset>`).join('')+'<p>Every physics uses this geometry and one shared mesh.</p>';}
   else if(kind==='materials'){title='Materials';html=materialUses(doc).map(u=>`<p>${link('material:'+u.ref,u.label)} · ${esc(u.local?'document record':u.ref)}</p>`).join('')+(anyTemperatureCoupled(doc)?'<p>A coupled temperature needs a thermo-optic coefficient and a reference temperature for every optical material.</p>':'');}
   else if(kind==='material'){title=materialLabel(id,materialUses(doc).find(u=>u.ref===id)?.regions||[]);html=materialPanel(id);}
+  else if(kind==='mesh'&&isModel3d(doc)){title=isMultiphysics(doc)?'Mesh 1 · shared':'Mesh 1';const limit=caps?.limits?.chain3d_tetrahedra;
+   html=qfield(['mesh','element_size'],'Element size',meshUnit(doc),{attrs:'min="0"'})+(limit?pair('Largest 3D chain run here',`${limit.toLocaleString('en-US')} tetrahedra`):'')+'<p>Every physics solves on this one mesh of tetrahedra, so coupled values move without interpolation. A smaller element size makes more tetrahedra and a longer run. A model above the size shown is refused before anything is solved; simcase run takes it.</p>';}
   else if(kind==='mesh'){title=isMultiphysics(doc)?'Mesh 1 · shared':'Mesh 1';const modes=physicsNames(doc).find(n=>doc.physics[n].type==='em.modes2d'),heat=physicsNames(doc).find(n=>doc.physics[n].type==='thermal.steady2d');
    html=qfield(['mesh','element_size'],'Element size','um',{attrs:'min="0"'})+pair('Refinement',(doc.mesh?.controls||[]).map(c=>`${c.select}: ${c.near??c.element_size} near, ${c.far??''} far within ${c.refinement_distance??''}`).join('; ')||'none');
    if(modes&&heat&&doc.mesh?.grading===undefined)html+=pair('Grading toward the core',`not available: ${physicsLabel(heat)} does not read it`);
@@ -522,6 +572,7 @@ export function createMultiphysicsView(ctx){
   else if(kind==='study'){title='Study 1';const sweep=doc.study?.type==='sweep';html=pair('Study',sweep?'Sweep':'Single run')+(sweep?`<p class="validation-warning">${esc(check.run_refusal||'')}</p><button type="button" data-mp-single>Use single run</button>`:'')+'<h3>Solve order (from the couplings)</h3>'+orderList()+((doc.study?.loops||[]).length?'<h3>Iteration steps</h3>'+doc.study.loops.map((l,i)=>`<p>${link('loop:'+i,`Iteration step ${i+1} · ${(l.physics||[]).map(physicsLabel).join(' ⇄ ')}`)} · ${esc(loopText(l))}</p>`).join(''):'');}
   else if(kind==='order'){title='Solve order';html=orderList()+'<p>The order is derived from the couplings, not stored. To change it, change the couplings.</p>';}
   else if(kind==='loop'){title=`Iteration step ${+id+1}`;html=loopPanel(+id);}
+  else if(kind==='results'&&partial&&selection===STOPPED_PAGE.id){title='Stopped run';const st=partial.result.stopped;html=pair('Solved',st.solved.map(physicsLabel).join(', '))+pair('Not solved',st.not_solved.map(physicsLabel).join(', '))+'<p>This is not a complete run. It is not in the run list, and File › Save does not keep it. Press Run to solve every physics.</p>';}
   else if(kind==='results'){title='Results';html=lastRun?pair('Run',runTitle(lastRun))+pair('Completed',new Date(lastRun.completedAt).toLocaleTimeString())+pair('Inputs',JSON.stringify(lastRun.doc)===signature()?'Same as the current model':'The model changed since this run')+'<p>A result belongs to its run; editing the model does not change it.</p>':'<p>No run yet.</p>';}
   const own=nodeMessages(selection).map(([m,i])=>messageHtml(m,i,false)).join('');
   return `<span class="muted">SELECTION</span><h2>${esc(title)}</h2>${own}${html}`;
@@ -533,6 +584,8 @@ export function createMultiphysicsView(ctx){
    for(const k of ['prescribed_temperature','inward_heat_flux','convection'])if(p[k]&&typeof p[k]==='object'){delete p[k][side];if(!Object.keys(p[k]).length)delete p[k];}
    if(el.value==='temperature')(p.prescribed_temperature??={})[side]='300 K';else if(el.value==='flux')(p.inward_heat_flux??={})[side]='0 W/m^2';else if(el.value==='convection')(p.convection??={})[side]={heat_transfer_coefficient:'10 W/(m^2 K)',ambient_temperature:'300 K'};
    commit(next,`${physicsLabel(name)} ${side} side: ${HEAT_TYPES[el.value].toLowerCase()}.`);});
+  host.querySelectorAll('[data-mp-chain-side]').forEach(el=>el.onchange=()=>{try{const {doc:next,words}=setSide(doc,el.dataset.mpChainSide,el.dataset.side,el.dataset.entry,el.value);commit(next,words);}catch(e){notice(e.message);}});
+  host.querySelectorAll('[data-mp-chain-template]').forEach(b=>b.onclick=()=>chainTemplate());
   host.querySelectorAll('[data-mp-remove-physics]').forEach(b=>b.onclick=()=>{const n=b.dataset.mpRemovePhysics;commit(removePhysics(doc,n),`${physicsLabel(n)} removed; couplings that named it are listed in Messages.`,'model');});
   host.querySelectorAll('[data-mp-remove-coupling]').forEach(b=>b.onclick=()=>removeCouplingNamed(b.dataset.mpRemoveCoupling));
   host.querySelectorAll('[data-mp-remove-loop]').forEach(b=>b.onclick=()=>commit(removeLoop(doc,+b.dataset.mpRemoveLoop),'Iteration step removed.','study'));
@@ -551,6 +604,14 @@ export function createMultiphysicsView(ctx){
  function physicsDialog(){
   if(capsError){notice('Studio cannot list the installed physics: '+capsError);return;}
   const willBecome=!isMultiphysics(doc)&&physicsNames(doc).length===1;
+  if(isModel3d(doc)){
+   const kinds=chainCatalog(catalog),ports=t=>t.ports.map(port=>`<li>${port.direction==='input'?'in':'out'}: ${esc(quantityWords(port.name))} · ${esc(unitText(port.unit))} · ${esc(locationWords3d(port.location))}${port.direction==='input'?' · one source':''}</li>`).join('');
+   const d=dialog('Add physics',(willBecome?'<p class="mp-note">Adding a second physics saves this model as a multiphysics model (format 0.3/multiphysics.1).</p>':'')+`<section class="mp-provider"><h3>On a 3D component</h3>${kinds.map(t=>`<div class="mp-kind"><div><strong>${esc(chainLabel(t))}</strong> <code>${esc(t.type)}</code> · ${esc(t.field)}<ul>${ports(t)}</ul></div><button type="button" data-add-chain="${esc(t.type)}">Add physics</button></div>`).join('')||'<p class="muted">This Studio server lists no physics for a 3D component.</p>'}<p class="muted">This page runs a 3D model of these three types, coupled on one mesh. The other 3D types run on the 3D page, one at a time.</p></section>`,'');
+   d.querySelectorAll('[data-add-chain]').forEach(b=>b.onclick=()=>{try{const {doc:next,name}=addChainPhysics(doc,catalog.types.get(b.dataset.addChain));d.close();
+    commit(next,`${physicsLabel(name)} added.`,'physics:'+name);
+    const s=suggestedCouplings(doc,catalog)[0];if(s)notice(`${physicsLabel(name)} added. ${suggestionText(s)} Use Add coupling… to connect them.`);}catch(e){notice(e.message);}});
+   return;
+  }
   const body=(willBecome?'<p class="mp-note">Adding a second physics saves this model as a multiphysics model (format 0.3/multiphysics.1).</p>':'')+catalog.providers.map(p=>`<section class="mp-provider"><h3>${esc(p.name)}${p.version?` · ${esc(p.version)}`:''}</h3>${p.status!=='available'?`<p class="muted">Unavailable: ${esc(p.error||'it did not load')}. Other physics stay usable.</p>`:p.types.map(t=>catalog.types.get(t)).filter(Boolean).map(t=>`<div class="mp-kind${t.addable?'':' unavailable'}"><div><strong>${esc(t.label)}</strong> <code>${esc(t.type)}</code> · ${esc(t.field)}<ul>${t.ports.map(port=>`<li>${port.direction==='input'?'in':'out'}: ${esc(quantityWords(port.name))} · ${esc(unitText(port.unit))} · ${esc(locationWords(port.location))}${port.direction==='input'?' · '+((port.combine||'single')==='single'?'one source':'sources add'):''}</li>`).join('')}</ul>${t.addable?'':`<p class="muted">Not offered: ${esc(t.type)} ${esc(t.reason)}.</p>`}</div>${t.addable?`<button type="button" data-add-type="${esc(t.type)}">Add physics</button>`:''}</div>`).join('')}</section>`).join('');
   const d=dialog('Add physics',body,'');
   d.querySelectorAll('[data-add-type]').forEach(b=>b.onclick=()=>{try{const {doc:next,name,becameMultiphysics}=addPhysics(doc,catalog.types.get(b.dataset.addType));d.close();
@@ -618,13 +679,19 @@ export function createMultiphysicsView(ctx){
  }
  const wavelengthText=w=>{const v=Number(w?.values?.[0]??w?.value);return w?.unit==='m'&&Number.isFinite(v)?`${Number((v*1e9).toPrecision(9))} nm`:`${w?.values?.[0]??w?.value??''} ${w?.unit||''}`;};
  function results(host){
+  if(partial&&(!lastRun||resultPage==='results:stopped'))return stoppedResults(host);
   if(!lastRun){host.innerHTML=`<h2>No result in this tab</h2><p>Press Run to solve every physics in solve order. File › Save keeps the model and its runs in one file.</p>${runFailure?`<p class="validation-warning">${esc(runFailure.status==='stopped'?'The last run was stopped; no result was kept.':failureText(runFailure.error,runFailure.doc))}</p>`:''}`;return [];}
-  const r=lastRun.result,pages=[{id:'results:runs',label:'Runs'},...resultPages(r)];if(!pages.find(p=>p.id===resultPage))resultPage=pages[1].id;
+  const r=lastRun.result,pages=[{id:'results:runs',label:'Runs'},...resultPages(r),...(partial?[STOPPED_PAGE]:[])];if(!pages.find(p=>p.id===resultPage))resultPage=pages[1].id;
   const same=JSON.stringify(lastRun.doc)===signature(),kept=lastRun.maps!=='not kept',counts=kept?meshCounts(r):lastRun.counts;
   host.innerHTML=`<div class="toolbar mp-result-tabs" role="tablist">${pages.map(p=>`<button role="tab" data-mp-node="${esc(p.id)}" aria-selected="${p.id===resultPage}">${esc(p.label)}</button>`).join('')}</div><p class="muted" data-mp-run-line>${esc(runTitle(lastRun))} · ${new Date(lastRun.completedAt).toLocaleTimeString()} · ${same?'the current model':'the model changed since this run; this result is unchanged'}.${runFailure?' The last run failed; this is the previous complete run.':''}${originNote(lastRun)}</p>`+(kept?'':`<p class="validation-warning" data-mp-values-only>${esc(noMapsText(lastRun))} <button type="button" data-mp-recompute ${job||starting?'disabled':''}>${esc(recomputeMapsLabel(lastRun))}${esc(recomputeMapsEstimate(lastRun))}</button></p>`);
   host.querySelector('[data-mp-recompute]')?.addEventListener('click',()=>startRecompute(lastRun));
   const id=resultPage.slice(8),maps=[];
   if(id==='runs'){runList(host);return maps;}
+  if(isChainResult(r)){
+   const noMaps=`${runTitle(lastRun)}'s maps are not kept; its numbers, the ranges of its fields and its coupling records are.`;
+   if(!kept){const w=host.querySelector('[data-mp-values-only]');if(w?.firstChild)w.firstChild.textContent=noMaps+' ';}
+   return chainResults(host,r,id,{kept,key:lastRun.job,noMaps,source:lastRun.doc});
+  }
   if(id==='check'){
    const rows=couplingCheckRows(r,lastRun.doc,kept?null:counts);
    host.insertAdjacentHTML('beforeend',`<h2>Coupling check</h2>${pair('Solve order used',r.solve_order.map(g=>g.map(physicsLabel).join(' ⇄ ')).join(' → '))}<div class="table-scroll"><table class="mp-check"><thead><tr><th>Coupling</th><th>Sent</th><th>Received</th><th>Check</th></tr></thead><tbody>${rows.map(row=>`<tr><td>${esc(row.title)}<br><small>${esc(row.name)}</small></td><td>${esc(row.sent)}</td><td>${esc(row.received)}</td><td class="${row.passed?'passed':'failed'}">${esc(row.check)}</td></tr>`).join('')}</tbody></table></div>`);
@@ -662,6 +729,39 @@ export function createMultiphysicsView(ctx){
    const sel=host.querySelector('#mp-index-view');if(sel)sel.onchange=()=>{indexView=sel.value;maps.find(m=>m[0]==='n')?.[1]();};
   }
   return maps;
+ }
+// ---- the results of a 3D chain ----
+ const STOPPED_PAGE=Object.freeze({id:'results:stopped',label:'Stopped run · not complete'});
+ // One page of a chain result: a physics (its picture, the extremes of the field shown, its summary) or the
+ // couplings. source: the model that ran; key: what names the run in the drawing.
+ function chainResults(host,r,id,{kept=true,key='',noMaps='',source=doc}={}){
+  const maps=[];
+  if(id==='check'){host.insertAdjacentHTML('beforeend',couplingsResultHtml(r,{label:physicsLabel,title:n=>couplingTitle(source,n)}));return maps;}
+  const p=r.physics[id],field=fieldOf(p,chainShow[id]);
+  host.insertAdjacentHTML('beforeend',physicsResultHtml(r,id,{field:chainShow[id],deformed:chainDeformed,kept,noMaps,length:lengthUnit(source),label:physicsLabel,typeLabel:chainLabel(catalog.types.get(p.type))}));
+  const again=control=>{ctx.render();document.querySelector(control)?.focus();};
+  const pick=host.querySelector('[data-mp-chain-field]');if(pick)pick.onchange=()=>{chainShow[id]=pick.value;again('[data-mp-chain-field]');};
+  const bend=host.querySelector('[data-mp-chain-deformed]');if(bend)bend.onchange=()=>{chainDeformed=bend.checked;again('[data-mp-chain-deformed]');};
+  host.querySelectorAll('[data-mp-chain-view]').forEach(b=>b.onclick=()=>chainDrawing?.setView(b.dataset.mpChainView));
+  if(kept&&field&&hasValues(field))maps.push(['chain',()=>drawChain(host,r,id,field,key,source)]);
+  return maps;
+ }
+ // The picture: drawn by a module that needs a browser, loaded when a chain result is first shown.
+ async function drawChain(host,r,id,field,key,source){
+  const stage=host.querySelector('[data-mp-chain-stage]');if(!stage)return;
+  try{chainDrawing??=await import('./workspace-multiphysics-view3d.mjs');if(!stage.isConnected)return;
+   const out=chainDrawing.draw(stage,{result:r,physics:id,field,deformed:chainDeformed,key:`${key}/${id}`,length:lengthUnit(source),label:stage.dataset.label||''});
+   const bar=host.querySelector('[data-mp-chain-ramp]');if(bar)bar.style.background=chainDrawing.ramp(field.surface.min,field.surface.max);
+   const scale=host.querySelector('[data-mp-chain-scale]');if(scale)scale.textContent=chainDeformed?out.scale||'(no displacement to draw)':'';
+  }catch(e){if(stage.isConnected)stage.innerHTML=`<p class="validation-warning" data-mp-chain-error>The picture could not be drawn: ${esc(e.message)}. The numbers on this page do not depend on it.</p>`;}
+ }
+ // What a stopped chain left: the physics solved before the stop, one at a time. It is not a run of the list.
+ function stoppedResults(host){
+  const r=partial.result,names=Object.keys(r.physics),shown=names.includes(partial.shown)?partial.shown:names.at(-1);resultPage=STOPPED_PAGE.id;
+  const tabs=lastRun?[{id:'results:runs',label:'Runs'},...resultPages(lastRun.result),STOPPED_PAGE]:[STOPPED_PAGE];
+  host.innerHTML=`<div class="toolbar mp-result-tabs" role="tablist">${tabs.map(p=>`<button role="tab" data-mp-node="${esc(p.id)}" aria-selected="${p.id===resultPage}">${esc(p.label)}</button>`).join('')}</div><p class="validation-warning" data-mp-stopped>${esc(stoppedNote(r,physicsLabel))}</p><div class="mp-chain-controls"><label>Physics solved<select data-mp-chain-solved>${names.map(n=>`<option value="${esc(n)}" ${n===shown?'selected':''}>${esc(physicsLabel(n))}</option>`).join('')}</select></label></div>`;
+  const pick=host.querySelector('[data-mp-chain-solved]');pick.onchange=()=>{partial.shown=pick.value;ctx.render();document.querySelector('[data-mp-chain-solved]')?.focus();};
+  return chainResults(host,r,shown,{key:'stopped:'+partial.job,source:partial.doc});
  }
 const runTime=run=>new Date(run.completedAt).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
  const runTitle=run=>`Run ${run.number}${run.label?' · '+run.label:''}`;
@@ -809,7 +909,7 @@ const runTime=run=>new Date(run.completedAt).toLocaleTimeString([],{hour:'2-digi
   else if(page==='Connections'){canvas.innerHTML=connections();bindFields(canvas);canvas.querySelectorAll('[data-mp-select]').forEach(b=>b.onclick=()=>choose(b.dataset.mpSelect));canvas.querySelector('[data-mp-action=add-coupling]').onclick=()=>couplingDialog();installGraph(canvas);}
   else if(page==='Results'){maps=results(canvas);canvas.querySelectorAll('[data-mp-node]').forEach(b=>b.onclick=()=>choose(b.dataset.mpNode));}
   else if(page==='Compare')canvas.innerHTML='<h2>Compare</h2><p>Comparison is for optical runs. A multiphysics run shows its physics side by side under Results, and Run Modes 1 alone adds the uncoupled n_eff.</p>';
-  else{canvas.innerHTML=`<h2>${esc(doc.name||'Model')}</h2>`+geometrySvg();canvas.querySelectorAll('[data-mp-pick]').forEach(el=>{const pick=()=>choose('material:'+el.dataset.mpPick);el.onclick=pick;el.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();pick();}};});}
+  else{canvas.innerHTML=`<h2>${esc(doc.name||'Model')}</h2>`+(isModel3d(doc)?geometrySvg3d(doc,{picked:selection.startsWith('material:')?selection.slice(9):null,shared:physicsNames(doc).map(physicsLabel).join(', ')}):geometrySvg());canvas.querySelectorAll('[data-mp-pick]').forEach(el=>{const pick=()=>choose('material:'+el.dataset.mpPick);el.onclick=pick;el.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();pick();}};});}
   if(maps.length){const draw=()=>maps.forEach(([,f])=>{try{f();}catch(e){}});resize=new ResizeObserver(draw);canvas.querySelectorAll('canvas').forEach(c=>resize.observe(c));draw();}
   for(const id of ['add-physics','add-coupling'])if($(id))$(id).hidden=false;
   projectCommands(true);

@@ -560,6 +560,11 @@ dialog::backdrop{background:#162a4b66}
 .m3-last{position:absolute;top:8px;left:10px;margin:0;padding:2px 8px;background:#fff;border:1px solid #d4d9e1;border-radius:3px;font-size:12px}
 #m3-canvas,#m3-mesh-canvas,#m3-result-canvas,#m3-compare-canvas{display:block;width:100%;max-width:720px;aspect-ratio:10/7;height:auto;border:1px solid #d4d9e1;border-radius:4px;touch-action:none;background:#fbfcfd}
 #m3-canvas:focus-visible,#m3-mesh-canvas:focus-visible,#m3-result-canvas:focus-visible,#m3-compare-canvas:focus-visible{outline:3px solid #2f6fb3;outline-offset:2px}
+/* the multiphysics page's 3D chain result: one canvas, the field chosen above it */
+#mp-chain-canvas{display:block;width:100%;max-width:720px;aspect-ratio:10/7;height:auto;border:1px solid #d4d9e1;border-radius:4px;touch-action:none;background:#fbfcfd}
+#mp-chain-canvas:focus-visible{outline:3px solid #2f6fb3;outline-offset:2px}
+.mp-chain-controls{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:end;margin:6px 0}.mp-chain-controls label{margin:0;min-width:0;max-width:100%}.mp-chain-controls select{width:100%;max-width:100%}.mp-chain-deformed{display:flex;gap:6px;align-items:center}.mp-chain-deformed input{width:auto}
+.mp-chain-views{flex-wrap:wrap;margin:6px 0}
 .m3-names ul,.m3-faces ul{list-style:none;margin:0;padding:0}
 .m3-faces ul{max-height:260px;overflow:auto}
 .m3-faces li{display:flex;gap:8px;align-items:baseline;padding:3px 4px;border-radius:3px;cursor:pointer}
