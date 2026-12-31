@@ -8,9 +8,11 @@ records into the gate table. ``python tests/galerkin/richards_step_heldout.py <p
 part of the cases into a file (``half <part> <parts> <out.jsonl>`` the same cases on half the steps) and
 ``python tests/galerkin/richards_step_heldout.py score <files>`` prints the table, so the cases can run in parallel
 processes. The run of record is stored in richards_step_heldout_records.json; test_richards_step_check_heldout.py
-scores it, and its slow tests run 14 representative cases again and compare (CI reruns only those).
-``python tests/galerkin/richards_step_heldout.py check [<part> <parts>]`` runs every case again against its record
-(about 3.5 hours on one thread in all) and exits 1 if one differs.
+scores it. The amendment after review (the share rule and runs of one or two steps) changes the reports, not the
+returned runs; its reports on every case are stored in richards_step_heldout_amended.json and scored by
+amended_score (SN2). The slow tests rerun the check on 14 representative cases and compare the reports with the
+stored amended ones (CI reruns only those); ``python tests/galerkin/richards_step_heldout.py check [<part> <parts>]``
+does so for every case and exits 1 if one differs.
 
 Bounds, as registered: SC1 no miss (a warned run is one whose largest estimate exceeds STEP_CHECK_LIMIT; a miss is a
 bad quantity, error above 5 %, on a run that is not warned, or a bad quantity whose own estimate is at most the limit);
@@ -64,19 +66,88 @@ def comparable(record):
     return {k: v for k, v in record.items() if k not in TIMED}
 
 
+AMENDED = Path(__file__).with_name("richards_step_heldout_amended.json")
+#: the report keys stored for the amendment after review
+REPORT = ("estimates", "largest_estimate", "advised_steps", "not_judged", "alike", "shares")
+
+
+def amended():
+    """{(set, case, half): report} of the step check under the amendment after review (SN2)."""
+    data = json.loads(AMENDED.read_text(encoding="utf-8"))
+    return {(r["set"], r["case"], r["half"]): r for r in data["reports"]}
+
+
+def report(mesh, kw):
+    """The step check's report on one case, in the stored form (or refused)."""
+    try:
+        c = solve_richards(mesh, step_check=True, **kw).step_check
+    except RichardsConvergenceError:
+        return {"status": "refused"}
+    return json.loads(json.dumps({"estimates": dict(c["estimates"]), "largest_estimate": c["largest_estimate"],
+                                  "advised_steps": c["advised_steps"], "not_judged": c["not_judged"],
+                                  "alike": c["intervals_halved_as_far_by_the_run"],
+                                  "shares": dict(c["same_step_shares"])}))
+
+
 def recheck(entry):
-    """[] if the case gives its stored records again (and its half-steps record), else the differing pairs."""
-    records, half = stored()
-    want = next(r for r in records if r["set"] == entry[0] and r["case"] == entry[1])
-    got = json.loads(json.dumps(record(entry), default=str))
-    out = [] if close(comparable(got), comparable(want)) else [(got, want)]
-    if entry[0] == "held-out":
-        for h in (r for r in half if r["case"] == entry[1]):
-            n = len(entry[4]["time"]) - 1
-            again = json.loads(json.dumps(dict(record(entry, steps=n // 2), half_steps=True), default=str))
-            if not close(comparable(again), comparable(h)):
-                out.append((again, h))
+    """[] if the case's step-check reports (asked-for steps, and half of them for a held-out case) equal the stored
+    amended ones, else the differing pairs. The returned runs are those of the run of record, whose errors against
+    the references are stored; this reruns the check, not the references."""
+    stored_reports = amended()
+    which, k, _family, mesh, kw = entry
+    out = []
+    jobs = [(False, kw)]
+    if which == "held-out":
+        jobs.append((True, dict(kw, time=cases.grid(kw, (len(kw["time"]) - 1) // 2))))
+    for half, args in jobs:
+        want = stored_reports[(which, k, half)]
+        want = {"status": "refused"} if want.get("status") == "refused" else {key: want[key] for key in REPORT}
+        got = report(mesh, args)
+        if not close(got, want):
+            out.append((half, got, want))
     return out
+
+
+def amended_score(records, half_records, reports):
+    """SN2: the stored run scored under the amended reports (the stored errors hold: the returned runs are
+    unchanged). A quantity without a verdict because of the share rule is counted apart."""
+    lim = richards.STEP_CHECK_LIMIT
+    t = {"changed_runs": 0, "bad_warned": 0, "bad_not_judged": 0, "bad_missed": 0, "good_runs_not_judged": 0,
+         "good_quantities_not_judged": 0, "good_quantities": 0, "sc2_good_runs": 0, "sc2_false_alarm_runs": 0,
+         "sc2_good_quantities": 0, "sc2_false_alarm_quantities": 0, "advice_withdrawn": []}
+    for half, group in ((False, records), (True, half_records)):
+        for o in group:
+            if o["set"] != "held-out" and half:
+                continue
+            n = reports[(o["set"], o["case"], half)]
+            if o.get("status") != "ok" or n.get("status") == "refused" or o.get("not_judged"):
+                continue
+            before = o["largest_estimate"] is not None and o["largest_estimate"] > lim
+            after = n["largest_estimate"] is not None and n["largest_estimate"] > lim
+            shared = [q for q, e in n["estimates"].items() if isinstance(e, str) and "own steps" in e]
+            t["changed_runs"] += bool(shared or n["not_judged"] != o.get("not_judged") or before != after)
+            q = o.get("quantities") or {}
+            judged = [v["class"] for v in q.values() if v["class"] in ("good", "bad", "between")]
+            good_run = bool(judged) and all(c == "good" for c in judged)
+            t["good_runs_not_judged"] += good_run and n["not_judged"] is not None
+            if not half and o["set"] == "held-out":
+                if o.get("advised_steps") is not None and n["advised_steps"] is None:
+                    t["advice_withdrawn"].append(o["case"])
+                if good_run and n["not_judged"] is None:
+                    t["sc2_good_runs"] += 1
+                    t["sc2_false_alarm_runs"] += after
+            for name, v in q.items():
+                e = n["estimates"].get(name)
+                if v["class"] == "bad":
+                    key = "bad_not_judged" if isinstance(e, str) else "bad_warned" if after else "bad_missed"
+                    t[key] += 1
+                elif v["class"] == "good":
+                    t["good_quantities"] += 1
+                    t["good_quantities_not_judged"] += name in shared
+                    if not half and o["set"] == "held-out" and not isinstance(e, str):
+                        t["sc2_good_quantities"] += 1
+                        t["sc2_false_alarm_quantities"] += e > lim
+    return t
 
 
 def all_cases():

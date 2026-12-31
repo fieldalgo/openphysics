@@ -235,12 +235,22 @@ error", never "wrong": on the development runs it fired on 13 of 80 good runs (1
 | `estimates` | `{quantity: estimate}`, or the reason it has no verdict |
 | `largest_estimate`, `advised_steps` | the largest estimate (or `None`), and the advice when it exceeds the limit (else `None`) |
 | `intervals_halved_as_far_by_the_run` | how many intervals the run at `n` steps halved itself at least as far as the check does |
+| `same_step_shares` | `{quantity: share}`: the share of the quantity's change (the sum over the asked-for intervals of its change's size) in those intervals |
 | `not_judged` | `None`, or why there is no estimate |
 
-There is no estimate, and `warnings` gains a sentence that starts with `STEP_CHECK_NOT_JUDGED`, in three cases:
+A quantity has no verdict, and its estimate is the reason, when its change is under its floor, or when more than
+`STEP_CHECK_SAME_SHARE` = 0.05 of its change falls in intervals that the run at the asked-for steps halved itself
+as far as the check: there the two runs take the same steps and compare nothing (amendment after review, below).
+`warnings` then gains a sentence that starts with `STEP_CHECK_NOT_JUDGED` and names every such quantity and its
+reason, beside the warning if one is raised. The largest estimate and the warning are taken over the other
+quantities only.
+
+There is no estimate at all, and the sentence says why, when:
 
 - the run at the asked-for steps is refused: the halved run is returned, with the refusal in the sentence;
-- every quantity is below its floor (a body at rest, for example);
+- fewer than `STEP_CHECK_MIN_STEPS` = 3 steps are asked for: on one or two steps both runs can give the same
+  steady flow, and their difference says nothing (amendment after review);
+- every quantity is below its floor (a body at rest, for example), or has no verdict;
 - the run at the asked-for steps halved every interval itself at least as far as the check (its substeps are at
   least those of the two halved intervals together): the two runs then solve the same steps, and their difference
   says nothing about the error. This rule and a floor of `1e-10` of the stored water for rounding were added while
@@ -688,10 +698,10 @@ misses the warning (SCI).
 
 The held-out run (`tests/galerkin/test_richards_step_check_heldout.py`): the cases and the bounds were registered
 before the code, drawn at the registered seeds, and run once after the code was frozen, in four processes on one
-thread each. The records are stored with the test: the default test scores them (under 1 s). CI reruns only 14
-representative cases against their records (slow tests, about 2 minutes: bad, good, false-alarm and refused runs, the
-effectivity cases, the rain table and the evaporation); `python tests/galerkin/richards_step_heldout.py check` reruns
-all 98 (about 3.5 hours on one thread). The classes: bad above 5 % error, good below 2 %, the error being that
+thread each. The records are stored with the test: the default test scores them (under 1 s). CI reruns the check
+on only 14 representative cases (bad, good, false-alarm and refused runs, the effectivity cases, the rain table and
+the evaporation) and compares their reports with the stored ones under the amendment below (slow tests, under a
+minute); `python tests/galerkin/richards_step_heldout.py check` does so for all 98. The classes: bad above 5 % error, good below 2 %, the error being that
 of the returned (halved) run against 16 times the asked-for steps, admitted by 8 times at a fifth of the class
 limit. Of the 92 held-out cases, 8 were refused by the halved run (seven two-soil cases with the clay of `n` = 1.09 and
 one ponding clay loam; the call raises) and one by the run at the asked-for steps only (not judged, said in words).
@@ -726,6 +736,34 @@ on 16 times the steps, admitted by 8 times):
 | [richards_column_salt](../../../examples/simcase/richards_column_salt.json) | — | refused: a solute block | — | — | — |
 
 The other quantities of the two examples are estimated below 2 %.
+
+#### Amendment after review: steps solved alike
+
+A review found runs in which the run at the asked-for steps halved only some intervals as far as the check, those in
+which the water entered: the two runs were then alike where the change was, and the estimate was about 0 though the
+error was not (2 m of sand with a closed bottom and a head of 0.0382 m, 12 steps, 2 intervals alike: estimate 0.0 %,
+stored water 5.8 % off against 64 times the steps; clay over sand, 6 steps, 3 alike: estimates at most 0.24 %, the
+clay's stored water 7.1 % off). The amendment, registered before its code: the share rule and the rule for one or two
+steps above, and the not-judged sentence naming each quantity.
+
+`STEP_CHECK_SAME_SHARE` was chosen on the data seen before the amendment (the stored held-out run and the review's two
+cases) by the registered rule: the largest of 0.05, 0.1, 0.2, 0.3 and 0.5 that leaves no quantity with an error above
+5 % and an estimate of at most 3 % at or below it. That is 0.05: held-out case 20's bottom outflow (error 16 % against
+an unsettled reference, estimate 0.4 %) has a share of 0.063. Had the rule counted only settled references, 0.5 would
+have done (the review's cases have shares of 1.0), moving 12 good quantities rather than 80.
+
+| Gate | Bound | Measured | Verdict |
+|---|---|---|---|
+| SN1 new runs | 40 runs drawn in order (seed 20261233, the registered two families) whose run halves some, not all, intervals as far as the check: no quantity more than 5 % off left with neither the warning nor "not judged" | 300 candidates scanned, 77 such runs, the first 40 judged: 4 bad quantities, all not judged; none silent | met |
+| SN1, the cost | reported | 90 of 94 good quantities of those runs not judged; none warned | reported |
+| SN2 the stored run | the verdicts that change; SC1 and SC3 still met; good runs now not judged | 43 runs change (at 6 and 3 steps); bad quantities: 9 warned, 2 not judged, 0 missed (SC1 met); the advice of 3 warned runs withdrawn (cases 6, 35, 70, now not judged), the other advised reruns unchanged (SC3 met); 21 good runs and 142 of 570 good quantities now not judged; SC2 on what is still judged: 6 of 37 good runs, 11 of 208 good quantities | met; reported |
+| SNI injection | the share rule left out fails SN1 | 2 of SN1's 4 bad quantities silent (and the review's sand case: estimate 0, nothing said) | met |
+| Returned run | the halved run unchanged | the stored errors hold; a test compares the arrays | met |
+
+`tests/galerkin/test_richards_step_check.py` adds ST6 (the review's sand case and a clay case with partial shares),
+ST7 (two steps not judged, the returned run bit for bit) and SNI. The stored reports under the amendment are in
+`richards_step_heldout_amended.json` and the SN1 records in `richards_step_sn1_records.json`; the default tests score
+them, and CI reruns the check on the 14 representative cases and the 4 SN1 runs with a bad quantity.
 
 ### Departures from the registered text
 
@@ -766,6 +804,12 @@ The other quantities of the two examples are estimated below 2 %.
   the switching form.
 - At a node shared by a seepage tag and a prescribed-head tag only the total of the two rates is accurate.
 - The seepage rule is node by node and the exit point is mesh dependent (SP2s).
+- `step_check` compares two runs. Where one step is longer than the whole transient (a run of more than two steps
+  whose wetting is over within one of them), both runs can give the same steady flow and the estimate can be near 0
+  while the error is large (loam over silt, 1 m, five days in one step: the review measured the bottom outflow 26 % off, a
+  similar column here 16 % against 64 times the steps, both estimated 0; one or two steps are now not judged, longer runs are not caught). A quantity whose change falls in
+  intervals both runs solved alike has no verdict, and in runs that halve some steps this takes most quantities
+  (amendment after review: 90 of 94 good quantities in SN1).
 - Backward Euler only, first order in time (SYt, TR4). Its error is estimated only with `step_check`, for the
   water quantities and not the heads; the estimate is not a bound. Where drainage offsets the added water, so that
   little is added, the error of the added water's depth can be several times its estimate (the dam example: 17.8 %
