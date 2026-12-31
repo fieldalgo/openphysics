@@ -150,7 +150,9 @@ def main(argv=None):
         requirements, options = local_requirements(chosen, args.wheels.resolve())
         attempts = 1
     else:
-        version, chosen = args.from_pypi, None
+        version, chosen = args.from_pypi.strip(), None
+        if not version:          # an unset shell variable
+            ap.error("--from-pypi needs a version, got an empty one")
         requirements, options, attempts = pypi_requirements(version), [], 5
     args.report.parent.mkdir(parents=True, exist_ok=True)
     report = dict(ok=False, platform=platform.platform(), python=sys.version, version=version,

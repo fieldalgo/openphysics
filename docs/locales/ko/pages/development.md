@@ -1497,6 +1497,9 @@ step summary에는 CPU, 메모리, pytest 집계가 나옵니다.
    합니다.
 5. **verify**: PyPI가 파일 27개를 빌드한 SHA-256으로, 다른 파일 없이 내줘야 하고, PyPI에서 `openphysics`와
    `openphysics[cad]`를 설치해도 같은 플랫폼에서 3단계를 다시 통과해야 합니다.
+   dry run은 이 단계까지 가지 않습니다. 이미 게시한 릴리스를 다시 확인하려면 `verify_run`에 그 릴리스의 Release 실행
+   ID를 넣고 손으로 실행합니다. 그 실행의 파일로 `verify`만 돌고, 아무것도 빌드하거나 올리지 않습니다. 그 실행의
+   artifact가 남아 있어야 합니다(GitHub 기본 보관 기간은 90일).
 
 **CAD 작업기를 처음 담는 릴리스 전에**: PyPI에 `openphysics-cad-worker` 프로젝트가 없으므로, 소유자가 pending publisher
 (owner `fieldalgo`, repository `openphysics`, workflow `release.yml`, environment `pypi`)를 등록해 첫 업로드가 프로젝트를
