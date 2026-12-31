@@ -2245,7 +2245,9 @@ class Richards2DRunResult:
                          f"({c['steps_solved']} steps), solved for the check; without step_check the run takes "
                          "the steps asked for and gives a different answer"),
                 "estimates": {k: v for k, v in c["estimates"].items()}, "largest_estimate": c["largest_estimate"],
-                "limit": c["limit"], "advised_steps": c["advised_steps"], "not_judged": c["not_judged"]}
+                "limit": c["limit"], "advised_steps": c["advised_steps"], "not_judged": c["not_judged"],
+                "intervals_halved_as_far_by_the_run": c["intervals_halved_as_far_by_the_run"],
+                "same_step_shares": {k: v for k, v in c["same_step_shares"].items()}}
         if self.solute is not None:
             out["solute"] = richards2d_solute.summary(self.solute, vo, ta)
         out["engine_options"] = self.engine_options()
