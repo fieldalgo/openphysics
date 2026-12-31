@@ -1,7 +1,8 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
 """A modes study run end to end (cad_document_v17.md sections 3, 4, 6 and 7): the document through the CAD worker,
-meshing, the solve, the record cad-modes-v1, its summary, the job route, cancel and the estimate route.
+meshing, the solve, the record cad-modes-v1, its summary, and the exports that read it back (MSH, the VTU route,
+simcase.export's VTU and XDMF).
 
 These tests need the CAD worker; without it they are skipped, not passed."""
 import base64
@@ -14,7 +15,8 @@ import numpy as np
 import pytest
 
 import cad_worker
-from simcase.studio import cad_study, cad_sweep
+from simcase import export
+from simcase.studio import cad_export, cad_study, cad_sweep
 from test_studio_cad_order2_limits import Jobs
 
 HERE = Path(__file__).parent
@@ -105,6 +107,31 @@ def test_the_summary(records):
     assert summary[0] == ["element_order", 2]
     assert [k for k, _ in summary[1:]] == ["mode_1_hz", "mode_2_hz", "mode_3_hz", "mode_4_hz", "mass_kg"]
     assert [v for _, v in summary[1:5]] == [m["frequency_hz"] for m in records[2]["values"]["modes"]]
+
+
+@pytest.mark.parametrize("order", [1, 2])
+def test_the_exports_read_every_mode_back(records, order, tmp_path):
+    import meshio
+    record = records[order]
+    frequencies = [m["frequency_hz"] for m in record["values"]["modes"]]
+    vtu = export.export_cad_record(record, tmp_path / "modes.vtu", time_index=-1)
+    mesh = meshio.read(vtu)
+    assert [c.type for c in mesh.cells] == ["tetra10" if order == 2 else "tetra"]
+    for n, shape in enumerate(record["field"]["mode_shapes"], 1):
+        assert np.array_equal(mesh.point_data[f"mode_{n}"], unpacked(shape, "<f8", 3))
+    data = export.read_field_data(vtu)
+    assert data["frequency_hz"] == frequencies
+    assert data["units"]["mode_1"] == "1" and "mode_<n>" in data["conventions"]["reading"]
+    xdmf = export.export_cad_xdmf(record, tmp_path / "modes.xdmf")
+    assert export.read_field_data(xdmf)["frequency_hz"] == frequencies
+    with meshio.xdmf.TimeSeriesReader(xdmf) as reader:
+        points, _ = reader.read_points_cells()
+        _, point_data, _ = reader.read_data(0)
+    assert np.array_equal(point_data["mode_4"], unpacked(record["field"]["mode_shapes"][3], "<f8", 3))
+    name, media, body = cad_export.vtu(record, time_index=-1)          # the server's route: the same bytes
+    assert name.endswith(".vtu") and media == "application/octet-stream" and body == vtu.read_bytes()
+    msh = cad_export.msh_of_record(record)
+    assert isinstance(msh, tuple) and msh[0].endswith(".msh") and msh[2].startswith(b"$MeshFormat")
 
 
 URL = "/api/model3d/cad/runs"

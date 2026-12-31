@@ -471,7 +471,9 @@ study 지점마다 VTU 하나(`fields_00000.vtu`, …, 단일 지점에서 `expo
 내보내기와 같습니다. 과도 결과는 저장된 모든 시각(초)을, 도파관 모드 결과는 모든
 study 지점(`export_sweep`의 `.pvd` timestep: 미터 단위 진공 파장 또는 지점 색인)을, 그 밖의
 결과는 시각 0의 한 단계를 담습니다. `simcase.export.export_cad_xdmf(record, "out/run.xdmf")`는
-Studio CAD 실행 기록에 같은 일을 하며, 과도 기록이면 저장된 모든 시각을 담습니다. 데이터는
+Studio CAD 실행 기록에 같은 일을 하며, 과도 기록이면 저장된 모든 시각을 담습니다. 고유 진동수 기록(`cad-modes-v1`)은
+한 단계에 모든 모드를 점 벡터 `mode_<n>`(무차원, 크기 1)으로 담고, 진동수를 `units`, `conventions` 옆의
+`frequency_hz`로 담습니다. 그 VTU(`export_cad_record`)도 같습니다. 데이터는
 인라인 XML(meshio의 시계열 writer; float64를 유효숫자 17자리로 써서 정확)이므로 파일 하나로
 완결되고 h5py도 HDF5 파일도 필요 없습니다. 큰 메시는 큰 텍스트 파일이 됩니다. `units`와
 `conventions`는 `Domain`의 `Information` 요소 두 개이며, `simcase.export.read_field_data`가 VTU의
