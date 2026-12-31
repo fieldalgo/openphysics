@@ -1991,7 +1991,9 @@ def _step_checked(mesh, time, kw):
             sentences.append(f"{STEP_CHECK_SENTENCE} {100 * largest:.1f} % in the {worst} (|value at the {n} steps "
                              f"asked for - value at {2 * n}| over its change; above {100 * STEP_CHECK_LIMIT:g} %); "
                              f"about {advised} steps in place of {n} would bring it near "
-                             f"{100 * STEP_CHECK_ADVICE:g} % (the check halves them again)")
+                             f"{100 * STEP_CHECK_ADVICE:g} % (the check halves them again); the estimate is not a "
+                             f"bound: where drainage offsets the added water, the error of the added water's depth "
+                             f"can be several times its estimate")
         report.update(estimates=MappingProxyType(estimates), largest_estimate=largest, advised_steps=advised,
                       not_judged=None if largest is not None else "every quantity's change is under the floor")
     return replace(fine, step_check=MappingProxyType(report), warnings=tuple(fine.warnings) + tuple(sentences))

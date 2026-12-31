@@ -223,7 +223,9 @@ A quantity whose change is below `STEP_CHECK_FLOOR` = 0.01 of the run's largest 
 depth needs a stored change of at least 1 % and a change of its own of at least `STEP_CHECK_DEPTH_FLOOR` = 0.01 m.
 When the largest estimate exceeds `STEP_CHECK_LIMIT` = 0.03, `warnings` gains a sentence that starts with
 `STEP_CHECK_SENTENCE`. It names the quantity and the estimate, and advises `ceil(n × estimate / 0.015)` steps of the
-run asked for (`STEP_CHECK_ADVICE` = 0.015). The check then halves those steps again. The sentence says "estimated
+run asked for (`STEP_CHECK_ADVICE` = 0.015). The check then halves those steps again. The sentence also says that the
+estimate is not a bound: where drainage offsets the added water, the error of the added water's depth can be several
+times its estimate. The sentence says "estimated
 error", never "wrong": on the development runs it fired on 13 of 80 good runs (16 %).
 
 | Report key | Content |
@@ -686,8 +688,10 @@ misses the warning (SCI).
 
 The held-out run (`tests/galerkin/test_richards_step_check_heldout.py`): the cases and the bounds were registered
 before the code, drawn at the registered seeds, and run once after the code was frozen, in four processes on one
-thread each. The records are stored with the test: the default test scores them (under 1 s), and a slow test per case
-runs it again and compares it with its record. The classes: bad above 5 % error, good below 2 %, the error being that
+thread each. The records are stored with the test: the default test scores them (under 1 s). CI reruns only 14
+representative cases against their records (slow tests, about 2 minutes: bad, good, false-alarm and refused runs, the
+effectivity cases, the rain table and the evaporation); `python tests/galerkin/richards_step_heldout.py check` reruns
+all 98 (about 3.5 hours on one thread). The classes: bad above 5 % error, good below 2 %, the error being that
 of the returned (halved) run against 16 times the asked-for steps, admitted by 8 times at a fifth of the class
 limit. Of the 92 held-out cases, 8 were refused by the halved run (seven two-soil cases with the clay of `n` = 1.09 and
 one ponding clay loam; the call raises) and one by the run at the asked-for steps only (not judged, said in words).
@@ -763,7 +767,9 @@ The other quantities of the two examples are estimated below 2 %.
 - At a node shared by a seepage tag and a prescribed-head tag only the total of the two rates is accurate.
 - The seepage rule is node by node and the exit point is mesh dependent (SP2s).
 - Backward Euler only, first order in time (SYt, TR4). Its error is estimated only with `step_check`, for the
-  water quantities and not the heads; the estimate is not a bound. Modified Picard can fail to converge for a strong flux into
+  water quantities and not the heads; the estimate is not a bound. Where drainage offsets the added water, so that
+  little is added, the error of the added water's depth can be several times its estimate (the dam example: 17.8 %
+  estimated, 132 % measured; the warning fired). Modified Picard can fail to converge for a strong flux into
   dry soil (VG2D) and for ordinary infiltration into loam, silt and clay (amendment 3); the step is then halved.
 - The Celia comparison is code-to-code (C2). Its record is labelled different-discretization, which is usually
   report-only; C2 is gated because its bounds were registered before the run.
