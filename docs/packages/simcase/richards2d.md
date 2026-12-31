@@ -255,7 +255,9 @@ about three times the work of the run.
 
 - An estimate above 3 % raises `W-RICHARDS-STEP-ERROR` at `physics.<n>.step_check` (a late warning; `accept`
   acknowledges it, and `simcase run --strict` exits 3 while it is unacknowledged). It names the quantity, the estimate
-  and about how many steps would bring it near 1.5 %; the check then halves those steps again. It says "estimated
+  and about how many steps would bring it near 1.5 %; the check then halves those steps again. It also says that the
+  estimate is not a bound: where drainage offsets the added water, the error of the added water's depth can be several
+  times its estimate. It says "estimated
   error", never "wrong": on the development runs it fired on about 16 % of good runs (13 of 80).
 - The quantities are the stored water of each region, the cumulative inflow of each name and the depth of the added
   water. The heads are not judged.
@@ -679,7 +681,7 @@ names are `crest` and `slope`, tagged by `boundary_tags`.
 
 The engine's ([limits](../galerkin/richards.md#limits)): 2D planar, isotropic scalar `K`, no hysteresis or air entry;
 elastic storage only where `h > 0`; arithmetic-mean element `K`; monotone on non-obtuse meshes in the tested regime;
-no ponding; node-by-node seepage; backward Euler, first order in time (its error is estimated only with `step_check`, and the heads not at all); modified Picard can fail for a strong flux into
+no ponding; node-by-node seepage; backward Euler, first order in time (its error is estimated only with `step_check`, and the heads not at all; the estimate is not a bound, and where drainage offsets the added water the error of the added water's depth can be several times its estimate); modified Picard can fail for a strong flux into
 dry soil, and the clay with `n = 1.09` can be refused under Newton (the engine's amendment 3; since the engine's
 near-saturation step the review's clay runs complete). The type's own: rain is
 a prescribed flux under `rainfall_rate`; an outward flux is refused below −150 m (`atmospheric_boundary` is the
