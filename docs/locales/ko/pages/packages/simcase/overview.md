@@ -69,6 +69,7 @@ python -m simcase uncertainty spec.json -o uq             # 불확도와 민감�
 | `flow.stokes3d` | `3d` 구성요소 하나의 정상 크리핑(Stokes) 유동: 지정 속도(공유 모서리는 키 순서), 견인력, 체적력; Taylor–Hood P2–P1 사면체, 직접 풀이 | `flow_duct_stokes3d` | [3D 유동 문서](flow3d.md) |
 | `flow.navier_stokes3d` | 같은 문서에 `mass_density`를 더한 정상 Navier–Stokes 유동: Stokes 유동에서 시작하는 Picard, 이어서 Newton | `flow_duct_navier_stokes3d`, `flow_duct_navier_stokes3d_gmres` | [3D 유동 문서](flow3d.md) |
 | `thermal.conjugate2d` | 2D 재료 영역의 정상 공액 열전달: 같은 문서에서 유체 영역의 유동(Stokes 또는 Navier–Stokes)을 먼저 풀고, 이어 유체와 고체의 온도를 한 방향으로 풂; 일정 물성, 층류, 부력 없음 | `conjugate_chip_channel`, `published_conjugate_channel` | [공액 열전달 문서](conjugate_heat.md) |
+| `thermal.transient_conjugate2d` | 2D 공액 열전달의 시간 변화: 유체 영역의 정상 유동을 한 번 풀고, 초기 온도에서 시작해 주어진 시각마다 유체와 고체의 온도를 구함; 일정 물성, 층류, 부력 없음 | `transient_conjugate_channel` | [과도 공액 열전달](transient_conjugate_heat.md) |
 | `thermal.conjugate3d` | 같은 것을 `3d` 구성 요소 하나에서(Taylor–Hood 유동, P1 또는 P2 온도, 직접 풀이) | `conjugate_block_duct3d` †, `published_conjugate_square_duct` † | [공액 열전달 문서](conjugate_heat.md) |
 | `thermal.buoyant2d` | 2D 재료 영역의 정상 층류 자연 대류(Boussinesq): 유체 영역의 유동과 유체·고체의 온도를 함께 풀며 중력 연속법을 씀; 서로 떨어진 유체 부분(이중 유리)은 저마다 압력 수준을 가짐 | `buoyant_cavity`, `buoyant_double_glazing`, `published_thick_wall_cavity` | [부력 유동 문서](buoyant_flow.md) |
 | `thermal.transient_buoyant2d` | 2D 재료 영역의 시간에 따른 층류 자연 대류(Boussinesq): 균일한 BDF2 걸음으로 정지 상태에서 시작, study 시각마다의 온도·열원 표, 고른 시각의 장(field), 걸음마다의 계열과 측정점 | `transient_buoyant_cavity`, `transient_buoyant_glazing_warmup` | [과도 부력 유동 문서](transient_buoyant_flow.md) |
