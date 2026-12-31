@@ -8,7 +8,8 @@
    "tests/simcase/test_transient_conjugate_heat2d_inlets.py": 95.0,
    "tests/simcase/test_transient_conjugate_heat2d_laminar.py": 40.0,
    "tests/simcase/test_transient_conjugate_heat2d_steps.py": 21.0,
-   "tests/simcase/test_transient_conjugate_heat2d_summary.py": 150.0
+   "tests/simcase/test_transient_conjugate_heat2d_summary.py": 150.0,
+   "tests/galerkin/test_transient_conjugate_heat_time_probe.py": 80.0
   }
  },
  "slow_tests": {
@@ -32,7 +33,27 @@
    "tests/simcase/test_transient_conjugate_heat2d_steps.py::test_g8_3_a_fixed_run_of_the_k1_channel": "one of the file's cases that add up: kept off the default run so that this piece's default selection stays under its 60 s budget",
    "tests/simcase/test_transient_conjugate_heat2d_summary.py::test_an_acknowledged_warning_is_listed_as_acknowledged": "over 15 s in a local one-thread run: this piece's rule keeps every test over 15 s off the default run",
    "tests/simcase/test_transient_conjugate_heat2d_summary.py::test_g4_1_the_engines_excursion_is_in_the_summary": "over 15 s in a local one-thread run: this piece's rule keeps every test over 15 s off the default run",
-   "tests/simcase/test_transient_conjugate_heat2d_summary.py::test_g4_2_the_k5_documents_list_their_warnings": "one of the file's cases that add up: kept off the default run so that this piece's default selection stays under its 60 s budget"
+   "tests/simcase/test_transient_conjugate_heat2d_summary.py::test_g4_2_the_k5_documents_list_their_warnings": "one of the file's cases that add up: kept off the default run so that this piece's default selection stays under its 60 s budget",
+   "tests/galerkin/test_transient_conjugate_heat.py::test_g5_time_order_with_a_time_varying_velocity_and_supg": "kept off the default run so that this piece's default selection stays under its 60 s budget",
+   "tests/galerkin/test_transient_conjugate_heat.py::test_a_velocity_ramped_from_rest_that_moves_the_solid_too_warns[adaptive]": "kept off the default run so that this piece's default selection stays under its 60 s budget",
+   "tests/galerkin/test_transient_conjugate_heat_time_probe.py::test_gj_a_jump_where_the_two_quadratures_agree_is_not_cut_for[source-0.3]": "kept off the default run so that this piece's default selection stays under its 60 s budget",
+   "tests/galerkin/test_transient_conjugate_heat_time_probe.py::test_gj_a_jump_where_the_two_quadratures_agree_is_not_cut_for[source-3.6]": "kept off the default run so that this piece's default selection stays under its 60 s budget",
+   "tests/galerkin/test_transient_conjugate_heat_time_probe.py::test_gj_a_jump_where_the_two_quadratures_agree_is_not_cut_for[source-1.0]": "kept off the default run so that this piece's default selection stays under its 60 s budget",
+   "tests/galerkin/test_transient_conjugate_heat_time_probe.py::test_p2_a_velocity_pulse_is_found": "kept off the default run so that this piece's default selection stays under its 60 s budget",
+   "tests/galerkin/test_transient_conjugate_heat_time_probe.py::test_gj_a_jump_where_the_two_quadratures_agree_is_not_cut_for[flux-0.3]": "kept off the default run so that this piece's default selection stays under its 60 s budget",
+   "tests/galerkin/test_transient_conjugate_heat_time_probe.py::test_gj_a_jump_where_the_two_quadratures_agree_is_not_cut_for[flux-3.6]": "kept off the default run so that this piece's default selection stays under its 60 s budget",
+   "tests/galerkin/test_transient_conjugate_heat_time_probe.py::test_gj_a_jump_where_the_two_quadratures_agree_is_not_cut_for[flux-1.0]": "kept off the default run so that this piece's default selection stays under its 60 s budget",
+   "tests/galerkin/test_transient_conjugate_heat.py::test_a_transient_flow_result_is_interpolated_linearly_in_time": "kept off the default run so that this piece's default selection stays under its 60 s budget",
+   "tests/galerkin/test_transient_conjugate_heat.py::test_a_time_step_limit_resolves_a_source_pulse": "kept off the default run so that this piece's default selection stays under its 60 s budget",
+   "tests/galerkin/test_transient_conjugate_heat_time_probe.py::test_gj_held_out_jumps[source-double]": "kept off the default run so that this piece's default selection stays under its 60 s budget",
+   "tests/galerkin/test_transient_conjugate_heat_time_probe.py::test_gj_held_out_jumps[source-0.1]": "kept off the default run so that this piece's default selection stays under its 60 s budget",
+   "tests/galerkin/test_transient_conjugate_heat_time_probe.py::test_gj_held_out_jumps[source-2.3]": "kept off the default run so that this piece's default selection stays under its 60 s budget",
+   "tests/galerkin/test_transient_conjugate_heat_time_probe.py::test_gj_held_out_jumps[source-0.55]": "kept off the default run so that this piece's default selection stays under its 60 s budget",
+   "tests/galerkin/test_transient_conjugate_heat_time_probe.py::test_gj_held_out_jumps[flux-double]": "kept off the default run so that this piece's default selection stays under its 60 s budget",
+   "tests/galerkin/test_transient_conjugate_heat_time_probe.py::test_gj_held_out_jumps[flux-0.1]": "kept off the default run so that this piece's default selection stays under its 60 s budget",
+   "tests/galerkin/test_transient_conjugate_heat_time_probe.py::test_gj_held_out_jumps[flux-0.55]": "kept off the default run so that this piece's default selection stays under its 60 s budget",
+   "tests/galerkin/test_transient_conjugate_heat_time_probe.py::test_gj_held_out_jumps[flux-2.3]": "kept off the default run so that this piece's default selection stays under its 60 s budget",
+   "tests/galerkin/test_transient_conjugate_heat.py::test_a_velocity_ramped_from_rest_that_moves_the_solid_too_warns[fixed]": "kept off the default run so that this piece's default selection stays under its 60 s budget"
   },
   "tests": {
    "tests/galerkin/test_transient_conjugate_heat.py::test_g3r_a_velocity_per_region[1]": 29.0,
@@ -59,7 +80,27 @@
    "tests/simcase/test_transient_conjugate_heat2d_summary.py::test_g4_1_the_engines_excursion_is_in_the_summary": 21.2,
    "tests/simcase/test_transient_conjugate_heat2d_summary.py::test_g4_2_the_k5_documents_list_their_warnings": 6.8,
    "tests/simcase/test_transient_conjugate_heat2d_summary.py::test_g6_1_an_inward_flux_excuses_the_hot_side_only": 38.0,
-   "tests/simcase/test_transient_conjugate_heat2d_summary.py::test_g7_2_the_peaks_between_outputs_are_reported": 55.8
+   "tests/simcase/test_transient_conjugate_heat2d_summary.py::test_g7_2_the_peaks_between_outputs_are_reported": 55.8,
+   "tests/galerkin/test_transient_conjugate_heat.py::test_g5_time_order_with_a_time_varying_velocity_and_supg": 8.8,
+   "tests/galerkin/test_transient_conjugate_heat.py::test_a_velocity_ramped_from_rest_that_moves_the_solid_too_warns[adaptive]": 8.4,
+   "tests/galerkin/test_transient_conjugate_heat_time_probe.py::test_gj_a_jump_where_the_two_quadratures_agree_is_not_cut_for[source-0.3]": 6.9,
+   "tests/galerkin/test_transient_conjugate_heat_time_probe.py::test_gj_a_jump_where_the_two_quadratures_agree_is_not_cut_for[source-3.6]": 6.6,
+   "tests/galerkin/test_transient_conjugate_heat_time_probe.py::test_gj_a_jump_where_the_two_quadratures_agree_is_not_cut_for[source-1.0]": 6.4,
+   "tests/galerkin/test_transient_conjugate_heat_time_probe.py::test_p2_a_velocity_pulse_is_found": 4.8,
+   "tests/galerkin/test_transient_conjugate_heat_time_probe.py::test_gj_a_jump_where_the_two_quadratures_agree_is_not_cut_for[flux-0.3]": 4.7,
+   "tests/galerkin/test_transient_conjugate_heat_time_probe.py::test_gj_a_jump_where_the_two_quadratures_agree_is_not_cut_for[flux-3.6]": 4.5,
+   "tests/galerkin/test_transient_conjugate_heat_time_probe.py::test_gj_a_jump_where_the_two_quadratures_agree_is_not_cut_for[flux-1.0]": 4.4,
+   "tests/galerkin/test_transient_conjugate_heat.py::test_a_transient_flow_result_is_interpolated_linearly_in_time": 4.1,
+   "tests/galerkin/test_transient_conjugate_heat.py::test_a_time_step_limit_resolves_a_source_pulse": 4.0,
+   "tests/galerkin/test_transient_conjugate_heat_time_probe.py::test_gj_held_out_jumps[source-double]": 2.9,
+   "tests/galerkin/test_transient_conjugate_heat_time_probe.py::test_gj_held_out_jumps[source-0.1]": 2.7,
+   "tests/galerkin/test_transient_conjugate_heat_time_probe.py::test_gj_held_out_jumps[source-2.3]": 2.6,
+   "tests/galerkin/test_transient_conjugate_heat_time_probe.py::test_gj_held_out_jumps[source-0.55]": 2.6,
+   "tests/galerkin/test_transient_conjugate_heat_time_probe.py::test_gj_held_out_jumps[flux-double]": 1.9,
+   "tests/galerkin/test_transient_conjugate_heat_time_probe.py::test_gj_held_out_jumps[flux-0.1]": 1.9,
+   "tests/galerkin/test_transient_conjugate_heat_time_probe.py::test_gj_held_out_jumps[flux-0.55]": 1.8,
+   "tests/galerkin/test_transient_conjugate_heat_time_probe.py::test_gj_held_out_jumps[flux-2.3]": 1.8,
+   "tests/galerkin/test_transient_conjugate_heat.py::test_a_velocity_ramped_from_rest_that_moves_the_solid_too_warns[fixed]": 0.1
   }
  }
 }
