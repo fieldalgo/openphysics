@@ -1816,7 +1816,8 @@
    "criteria": [
     6
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_modes_runner.py::test_case[MO8]",
    "title": "An imported STEP part at order 2 agrees with scikit-fem on the same ten-node mesh within 1e-6",
    "start": "step:truck_quarter_tube.step",
    "steps": [
@@ -1864,7 +1865,8 @@
    "criteria": [
     7
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_modes_runner.py::test_case[MO9]",
    "title": "The refusals of sections 2, 3 and 5: code, path and params",
    "start": "cantilever",
    "steps": [
@@ -2177,7 +2179,8 @@
    "criteria": [
     8
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_modes_runner.py::test_case[MO10]",
    "title": "A sweep of the cantilever's thickness: each point's frequencies are those of a single run, bit for bit",
    "start": "cantilever",
    "steps": [
