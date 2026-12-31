@@ -176,6 +176,17 @@ the existing dedicated Joule and prescribed-temperature mechanics solvers.
 A separate scikit-fem 12.0.2 assembly on the 0.1 mm mesh gave maximum differences of
 5.7e-14 K in temperature, 7.3e-23 m in displacement and 4.8e-9 Pa in in-plane stress.
 
+A mesh too coarse for the heat of the current warns at the heat entry, as
+[`joule.steady2d`](thermal_regions2d.md#heat-generated-in-a-thin-layer) warns for its own heat:
+`W-SOURCE-RESOLUTION` at `physics.<heat>.heat_source_density` (`the coupled heat source in region …
+bends the temperature by …`), with the numbers and the advised element size of the `joule.steady2d`
+document of the same problem. `physics.<heat>.accept` acknowledges it. The strip at 1 mm, one element
+across, is 11 % too hot at its middle and warns; the example's 0.1 mm does not. In a loop the warning is
+of the last solve. The check knows convection and a heat flux: the edges on a side with `radiation`,
+`natural_convection` or `enclosure_radiation` are left out of it, as the sides of given temperature
+are, and it is not made with a conductivity that depends on the temperature or in an axisymmetric
+solve. [Tests](../../../tests/simcase/test_multiphysics_chain2d_source_resolution.py).
+
 ## The same chain on a 3D component
 
 [The bar held between two walls](../../../examples/simcase/multiphysics_joule_thermoelastic_bar3d.json)
