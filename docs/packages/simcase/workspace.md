@@ -400,7 +400,7 @@ tab unchanged (V-P3). With `--old-python`, it also opens the file in an older St
 
 A run can finish and still carry a warning: a value outside its usual range, a shape in the wrong scale, a flow above the laminar
 limit. Steady heat, Joule heating, 3D models, 2D magnetics, Plates and shells, 3D frames, 2D physics and Particles and rays show **every** warning of the document and
-of its run above the result. The classic page at `/`, the optical results and the multiphysics results do not yet. Each line gives the code, the place in the document and the sentence. A warning that the document
+of its run above the result. The classic page at `/`, the optical results and the results of the 2D heat → optical modes model do not yet; a [3D chain](#the-3d-chain-electric-conduction--heat--thermal-stress) result shows the warnings of each physics on its result page and in its settings. Each line gives the code, the place in the document and the sentence. A warning that the document
 accepts (`accept`) stays in the list with its reason, without the sentence on how to accept it. Without a warning nothing is shown.
 
 A frame can get two of them: a material value or the gravity outside its usual range (`W-MAGNITUDE`), and a node coordinate
@@ -3883,8 +3883,10 @@ The same page runs a multiphysics document on one `3d` component whose physics a
 [bar between two walls](../../../examples/simcase/multiphysics_joule_thermoelastic_bar3d.json) with
 **File › Open…**, or press **Open the 3D chain template…** under **Model**. The template replaces the model of
 the page, and asks first when that model has runs or edits. Run, the routes, the job and the engine call are
-those of the 2D model. Studio computes nothing of its own: the result of a run is the result of `simcase run`
-for the same document, array for array and bit for bit, and every number on the page is read from it.
+those of the 2D model. Studio solves nothing of its own: the result of a run is the result of `simcase run`
+for the same document, array for array and bit for bit, and the numbers on the page are read from it. Three
+numbers are derived from it and named as such: the magnitude of a vector (the norm of each stored row), the
+centre of a tetrahedron (the mean of its four nodes), and the factor of the deformed shape.
 
 **The model.** Graphics shows the body: the domain box, the layers of a stack, and the names of its boundaries
 (`left`, `right`, `bottom`, `top`, `z0`, `z1` for a stack of layers).
@@ -3892,10 +3894,10 @@ for the same document, array for array and bit for bit, and every number on the 
 | Node | What its settings edit |
 |---|---|
 | Geometry 1 | For a stack of layers: the domain, `z0`, and each layer's thickness and material. A 3D geometry made of other features is kept as written in the file. |
-| Materials | Of a material in the document, the constants the model's types read: electrical conductivity, thermal conductivity, Young's modulus, Poisson ratio, linear expansion coefficient. A `physmat:` material is read by the engine and not edited. |
-| Mesh 1 | The element size. It also shows the largest chain the page runs. |
+| Materials | Of a material in the document, the constants the model's types read: electrical conductivity, thermal conductivity, Young's modulus, Poisson ratio, linear expansion coefficient. The types of the chain do not read library properties: the check refuses a `physmat:` material, and the panel says to give the layer a material of the document. A value that is a list or a model is kept as written. |
+| Mesh 1 | The element size. It also shows the largest chain the page runs, in tetrahedra and in surface triangles. |
 | Electric conduction | For each boundary: insulated, or a fixed potential. |
-| Heat transfer | For each boundary: insulated, a fixed temperature, or convection (coefficient and ambient temperature); the heat source density when no coupling gives it. `thermal.steady3d` has no heat-flux condition, and the panel says so. `radiation`, `natural_convection` and `enclosure_radiation` are shown as *As written in the file* and kept. |
+| Heat transfer | For each boundary: insulated, a fixed temperature, or convection (coefficient and ambient temperature); the heat source density when no coupling gives it. `thermal.steady3d` has no heat-flux condition, and the panel says so. `radiation`, `natural_convection` and `enclosure_radiation` are kept as written in the file: the page neither edits nor removes them, and a boundary that has only one of them shows *As written in the file*. |
 | Thermal stress | The stress-free temperature and, for each boundary, its support: free, fixed or roller. |
 
 **Add physics…** lists the three types for a 3D model. When a physics has been added, Messages offers the
@@ -3938,8 +3940,10 @@ float32 with its two ranges in float64. A run without maps keeps the ranges, the
 records. On reading, Studio checks that each map has one value for each surface node or triangle and that its
 smallest and largest stored values are the ends of its range on the surface; otherwise it refuses the file in
 words ("Run 1's heat temperature range does not equal the smallest and largest of its stored values."). The
-released OpenPhysics 0.0.2 does not read a file with a chain run. It says "Run 1's stored maps are not well
-formed: node_coordinates must be N × 2 finite numbers." and keeps what it had open.
+released OpenPhysics 0.0.2 does not read a file with a chain run, and keeps what it had open. For a run with its
+maps it says "Run 1's stored maps are not well formed: node_coordinates must be N × 2 finite numbers."; for a run
+without maps, "Run 1's model does not pass today's check: physics.dc.type: "electric.steady3d" is not one of the
+physics types this release reads: …". A file with the model and no run opens there as a model it does not run.
 
 **What the page does not run.** It says so before anything is solved, with what to do.
 
@@ -3947,29 +3951,44 @@ formed: node_coordinates must be N × 2 finite numbers." and keeps what it had o
   thermal.steady3d and mechanics.thermoelastic3d; this model also has …. Give every physics one of the three
   types, or remove the others, to run it here."
 - More than 417,792 tetrahedra: "This model has … tetrahedra. Studio's multiphysics page runs a 3D chain of up
-  to 417,792. Use a larger mesh.element_size, or run it with simcase run." A model above the engine's own mesh
-  limit is refused in the engine's words.
+  to 417,792. Use a larger mesh.element_size, or run it with simcase run." A stack of layers is counted before
+  anything is solved. Another geometry has only an estimate then: above the bound it is refused as one ("about
+  … tetrahedra (an estimate)"); below it the mesh the first physics builds is counted, and a model above the
+  bound is refused at that point, with nothing kept and the next physics not started. A model above the engine's
+  own mesh limit is refused in the engine's words.
+- A surface of more than 28,000 triangles: "The surface of this model's mesh has … triangles. Studio's
+  multiphysics page draws a 3D chain of up to 28,000. Use a larger mesh.element_size, or run it with simcase
+  run." The reply grows with the surface, about 132 bytes for each surface triangle, so a thin and wide body
+  reaches this bound far below the bound in tetrahedra. It is known when the first physics has built the mesh,
+  and nothing of the run is kept.
 - What the engine refuses for a chain is shown at the entry it belongs to: a physics of 2D regions beside one of
   a 3D component, a transient type, another 3D type, a conductivity that follows the temperature, a sweep.
-- One 3D physics alone is run on the 3D page, not here.
+- One 3D physics alone is not a chain, and this page does not run it: "This workspace does not run
+  electric.steady3d documents. Run it with simcase run." The [3D page](studio_3d.md) runs one `thermal.steady3d`
+  or `mechanics.thermoelastic3d` physics; `electric.steady3d` alone runs with `simcase run` only.
 
-**Sizes and times.** The shipped bar at four mesh sizes, through Studio's own routes, on one machine: 4 cores,
-one BLAS thread, Chromium drawing in software. These are that machine's values.
+**Sizes and times.** Four models through Studio's own routes, on one machine: 4 cores, one BLAS thread,
+Chromium drawing in software. Three are the shipped bar at element sizes 1.25, 0.625 and 0.3 mm; the one of
+50,316 nodes is the bar made 3.9 mm high at 0.36 mm. These are that machine's values.
 
-| Nodes | Tetrahedra | Run, three runs | Reply | Server memory, peak | First picture | Saved run |
-|---:|---:|---|---:|---:|---:|---:|
-| 1,405 | 6,144 | 0.45 to 0.66 s | 0.21 MB | 213 MiB | 0.11 s | 0.21 MB |
-| 9,657 | 49,152 | 2.98 to 3.44 s | 0.76 MB | 520 MiB | 0.16 s | 0.76 MB |
-| 50,316 | 270,336 | 19.5 to 25.4 s (five runs) | 2.71 MB | 1,006 MiB | 0.30 s | 2.71 MB |
-| 75,474 | 417,792 | 47.6 to 50.7 s | 3.02 MB | 1,139 MiB | not measured | not measured |
+| Model | Nodes | Tetrahedra | Run, three runs | Reply | Server memory, peak | First picture | Saved run |
+|---|---:|---:|---|---:|---:|---:|---:|
+| shipped, 1.25 mm | 1,405 | 6,144 | 0.45 to 0.66 s | 0.21 MB | 213 MiB | 0.11 s | 0.21 MB |
+| 0.625 mm | 9,657 | 49,152 | 2.98 to 3.44 s | 0.76 MB | 520 MiB | 0.16 s | 0.76 MB |
+| 3.9 mm high, 0.36 mm | 50,316 | 270,336 | 19.5 to 25.4 s (five runs) | 2.71 MB | 1,006 MiB | 0.30 s | 2.71 MB |
+| 0.3 mm | 75,474 | 417,792 | 47.6 to 50.7 s | 3.02 MB | 1,139 MiB | 0.34 s | 3.02 MB |
 
 The bound of 417,792 tetrahedra is the largest size tried whose slowest of three runs stayed under 60 s; it was
 measured on that machine and is not a property of the model. The reply holds the surface, not the volume, so it
-grows with the surface. When a run has ended the server keeps its reply and nothing of the engine's, and it
-keeps the replies of the last eight finished runs: after ten runs in a row at 50,316 nodes its memory stayed near
-400 MiB. The tab keeps the maps of its runs within the budget described under
+grows with the surface. When a run has ended the server keeps its reply and nothing of the engine's. It keeps
+the replies of at most ten finished runs: when a run starts, all but the last eight are dropped, and two runs
+can be going at a time. After ten runs in a row at 50,316 nodes its memory stayed near 400 MiB. The bound of
+28,000 surface triangles keeps a reply under 4 MiB: a plate one layer thick with 27,192 surface triangles (39,843
+tetrahedra) had a reply of 3.42 MiB. The tab keeps the maps of its runs within the budget described under
 [Keeping heated runs](#keeping-heated-runs-values-and-maps); a run whose maps were let go shows its ranges and
-numbers, and **Recompute** brings the maps back.
+numbers. **Recompute** solves the run's stored model again and brings the maps back when the numbers are the
+stored ones: the two extremes of every field, the totals and ranges handed over, the summary numbers shown
+except the imbalances and residuals (rounding noise), and the coupling records.
 
 `tests/simcase/test_studio_multiphysics_chain3d.py` checks the routes against `simcase.run`,
 `test_studio_multiphysics_chain3d_page.py` puts the server's reply through the page's modules and compares what
@@ -4024,6 +4043,21 @@ opening there. This section is the public statement of the format.
   with their residuals, `effective_index` and the heat range and summary. On screen it reads
   “Maps not kept in this file: n_eff, the coupling check and the iteration history are.” and
   the run list says “values only”.
+- A run of a [3D chain](#the-3d-chain-electric-conduction--heat--thermal-stress) is the same record with the
+  reply of a chain as its `result`. Its `mesh` is the outer surface of the mesh: `dimension` 3, `unit` `"m"`,
+  `counts` (`nodes` and `tetrahedra` of the whole mesh, `surface_nodes`, `surface_triangles`), `positions`
+  (base64 of little-endian float32, three for each surface node), `triangles` (three surface nodes each),
+  `regions` and `region_names` (the region of the tetrahedron behind each triangle) and `boundaries` (`names`,
+  and for each triangle the index of its name, or -1). Each physics has its `type`, the engine's `summary` and
+  `fields`. A field has `name`, `component` (null, a stored component or `"magnitude"`), `unit`, `location`
+  (`"node"` or `"element"`), `values` (base64 float32, one for each surface node or surface triangle),
+  `surface` (`min` and `max`, the float64 range on the surface) and `volume` (`min` and `max`, each with the
+  float64 `value`, its `index`, its `position` in m and `on_surface`). `handed_over` holds what Coupling check
+  shows. A chain run whose maps are not kept has `counts` with `nodes`, `triangles` (the surface triangles) and
+  `tetrahedra`, no `mesh` and no `values`. On reading, kept maps are checked: the counts, `positions` three
+  finite numbers for each surface node, each triangle within the surface nodes with a region and a boundary,
+  each field with one finite value for each surface node or triangle, its smallest and largest stored values
+  the float32 of its range on the surface, and that range within its two extremes.
 - `baselines` holds at most one without-heater result per optical physics: the uncoupled
   document solved and the modes part of its reply. Its tie to a run is decided from content on
   open (the run's document without couplings, loops and thermo-optic keys, compared with sorted

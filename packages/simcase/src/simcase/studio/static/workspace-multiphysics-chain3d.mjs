@@ -12,6 +12,11 @@ import {normalizeEnvelope,newPhysicsName,isMultiphysics,unitText,physicsLabel} f
 
 export const CHAIN_TYPES=Object.freeze(['electric.steady3d','thermal.steady3d','mechanics.thermoelastic3d']);
 export const isChainType=type=>CHAIN_TYPES.includes(type);
+/** The fields the result of each type holds, with where each value lies: what a stored chain run may hold. */
+export const CHAIN_FIELDS=Object.freeze({'electric.steady3d':Object.freeze({electric_potential:'node',current_density:'element',joule_power_density:'element'}),
+ 'thermal.steady3d':Object.freeze({temperature:'node',heat_flux:'element'}),'mechanics.thermoelastic3d':Object.freeze({displacement:'node',von_mises_stress:'element',stress:'element'})});
+/** What a chain run without its maps still holds, in the words of the page. */
+export const CHAIN_KEEPS='its numbers, the ranges of its fields and its coupling records';
 const isObject=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const clone=x=>JSON.parse(JSON.stringify(x));
 const esc=text=>String(text??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
@@ -32,7 +37,7 @@ export function layersFeature(doc){
 const SLAB=Object.freeze(['left','right','bottom','top','z0','z1']),BOX=Object.freeze(['x0','x1','y0','y1','z0','z1']);
 export const BOUNDARY_WORDS=Object.freeze({left:'Left · x min',right:'Right · x max',bottom:'Bottom · y min',top:'Top · y max',
  z0:'Underside · z min',z1:'Upper side · z max',x0:'x min',x1:'x max',y0:'y min',y1:'y max'});
-export const boundaryWords=name=>BOUNDARY_WORDS[name]||String(name);
+export const boundaryWords=name=>Object.hasOwn(BOUNDARY_WORDS,name)?BOUNDARY_WORDS[name]:String(name);
 const SIDE_KEYS=Object.freeze(['prescribed_electric_potential','prescribed_temperature','convection','radiation','natural_convection','enclosure_radiation','supports']);
 /** The boundary names the entries can use: the six of a slab stack, or the six of a box, with the names already written. */
 export function boundaryNames(doc){
@@ -66,11 +71,13 @@ export function setSide(doc,name,side,entry,kind){
  const next=clone(doc),p=next.physics[name],kinds=entry==='electric'?ELECTRIC_SIDES:entry==='heat'?HEAT_SIDES:SUPPORT_SIDES;
  if(!Object.hasOwn(kinds,kind))throw new Error(`${kind} is not a condition of this boundary.`);
  if(entry==='electric'){without(p,['prescribed_electric_potential'],side);if(kind==='potential')(p.prescribed_electric_potential??={})[side]='0 V';}
- else if(entry==='heat'){without(p,['prescribed_temperature','convection',...HEAT_KEPT],side);
+ // a heat boundary: only the two keys the page edits change; radiation and the like stay as written in the file
+ else if(entry==='heat'){without(p,['prescribed_temperature','convection'],side);
   if(kind==='temperature')(p.prescribed_temperature??={})[side]='300 K';
   else if(kind==='convection')(p.convection??={})[side]={heat_transfer_coefficient:'10 W/(m^2 K)',ambient_temperature:'300 K'};}
  else{without(p,['supports'],side);if(kind==='fixed'||kind==='roller')(p.supports??={})[side]=kind;}
- return {doc:next,words:`${physicsLabel(name)} ${boundaryWords(side)}: ${kinds[kind].toLowerCase()}.`};
+ const kept=entry==='heat'?HEAT_KEPT.filter(key=>p[key]?.[side]!==undefined):[];
+ return {doc:next,words:`${physicsLabel(name)} ${boundaryWords(side)}: ${kinds[kind].toLowerCase()}`+(kept.length?`; ${kept.join(', ')} of this boundary ${kept.length===1?'stays':'stay'} as written in the file.`:'.')};
 }
 
 // ---- what the settings of an entry hold --------------------------------------------------------------------
@@ -92,7 +99,7 @@ export function physicsRows(doc,name){
     fields:kind==='temperature'?[{quantity:[...base,'prescribed_temperature',side],label:'Temperature',unit:'K'}]
      :kind==='convection'?[{quantity:[...base,'convection',side,'heat_transfer_coefficient'],label:'Heat transfer coefficient',unit:'W/(m^2 K)'},{quantity:[...base,'convection',side,'ambient_temperature'],label:'Ambient temperature',unit:'K'}]:[]});}
   const kept=HEAT_KEPT.filter(key=>p[key]!==undefined);
-  if(kept.length)rows.push({note:`${kept.join(', ')}: kept as written in the file; Studio does not edit ${kept.length===1?'it':'them'} here.`});
+  if(kept.length)rows.push({note:`${kept.join(', ')}: kept as written in the file; Studio does not edit or remove ${kept.length===1?'it':'them'} here.`});
   rows.push({note:'This type takes a fixed temperature or convection on a boundary; it has no heat-flux condition. One fixed temperature or one convection sets the temperature level.'});
   rows.push({heading:'Heat source'});
   const link=coupledInto(doc,name,'heat_source_density');
@@ -113,17 +120,23 @@ export function physicsRows(doc,name){
 }
 /** The properties of a document material that the model's types read, as rows for the view. */
 export function materialRows(doc,ref){
- const types=new Set(Object.values(isObject(doc?.physics)?doc.physics:{}).map(p=>p?.type)),base=['materials',ref],rows=[];
- if(types.has('electric.steady3d'))rows.push({quantity:[...base,'electrical_conductivity'],label:'Electrical conductivity',unit:'S/m'});
- if(types.has('thermal.steady3d')||types.has('mechanics.thermoelastic3d'))rows.push({quantity:[...base,'thermal_conductivity'],label:'Thermal conductivity',unit:'W/(m K)'});
+ const types=new Set(Object.values(isObject(doc?.physics)?doc.physics:{}).map(p=>p?.type)),base=['materials',ref],record=isObject(doc?.materials?.[ref])?doc.materials[ref]:{},rows=[];
+ // one value in a field; a list of values or a model is kept as written, not shown as one text
+ const add=(key,label,unit)=>{const v=record[key];
+  if(v!==undefined&&typeof v!=='string'&&typeof v!=='number')rows.push({note:`${label}: ${Array.isArray(v)?'a list of values':'a model'}, kept as written in the file.`,kept:key});
+  else rows.push(unit===null?{number:[...base,key],label}:{quantity:[...base,key],label,unit});};
+ if(types.has('electric.steady3d'))add('electrical_conductivity','Electrical conductivity','S/m');
+ if(types.has('thermal.steady3d')||types.has('mechanics.thermoelastic3d'))add('thermal_conductivity','Thermal conductivity','W/(m K)');
  if(types.has('mechanics.thermoelastic3d')){
-  rows.push({quantity:[...base,'youngs_modulus'],label:'Young’s modulus',unit:'GPa'});
-  rows.push({number:[...base,'poisson_ratio'],label:'Poisson ratio'});
-  rows.push({quantity:[...base,'linear_expansion_coefficient'],label:'Linear expansion coefficient',unit:'1/K'});
+  add('youngs_modulus','Young’s modulus','GPa');
+  add('poisson_ratio','Poisson ratio',null);
+  add('linear_expansion_coefficient','Linear expansion coefficient','1/K');
  }
  rows.push({note:'One constant value each. A coupled model does not read a conductivity that depends on temperature.'});
  return rows;
 }
+/** What the page says of a library material in a 3D model: the chain's types do not read library properties. */
+export const LIBRARY_MATERIAL_3D='The types of the 3D chain do not read library properties: the check refuses a physmat: material here. Give the layer a material of the document (Geometry 1), or write a record under materials in the file.';
 /** The geometry of a slab stack as rows; null when the component is made of other features (kept as written). */
 export function geometryRows(doc){
  const c=component3d(doc),found=layersFeature(doc);if(!c||!found)return null;
@@ -231,13 +244,15 @@ export function handedOverRows(result,label=physicsLabel){
  return Object.entries(result.couplings||{}).map(([name,record])=>{
   // every digit of the two numbers: they come from two summaries, and where they differ in the last place it shows
   const h=result.handed_over?.[name],value=v=>`${String(v.value)} ${unitWords(v.unit)}`;
-  const side=s=>!s?'—':(h.kind==='range'?`${value(s.values[0])} to ${value(s.values[1])}`:value(s.values[0]))+` · ${label(s.physics)}: ${s.summary_keys.join(', ')}`;
+  const side=s=>!isObject(s)||!Array.isArray(s.values)||s.values.length<(h.kind==='range'?2:1)||!Array.isArray(s.summary_keys)?'—':(h.kind==='range'?`${value(s.values[0])} to ${value(s.values[1])}`:value(s.values[0]))+` · ${label(s.physics)}: ${s.summary_keys.join(', ')}`;
   const residual=record.conservation_residual,difference=record.max_abs_difference,passed=record.mesh_signature==='match'&&difference?.value===0;
   return {name,from:record.from,to:record.to,quantity:record.quantity,unit:record.unit,location:locationWords3d(record.location),
    what:h?.kind==='range'?'Range handed over':'Total handed over',sent:side(h?.sent),received:side(h?.received),
    check:(passed?'Same mesh · largest difference ':'Largest difference ')+`${shown(difference?.value)} ${unitWords(difference?.unit||'')}`
     +(residual===null||residual===undefined?' · not a conserved quantity':` · conservation residual ${shown(residual)}`),passed};});
 }
+/** The line over a stopped run's pages: whether the model is still the one that ran. */
+export const stoppedRunLine=same=>`Stopped run · ${same?'the current model':'the model changed since this run; this result is unchanged'}.`;
 /** The words of a run that was stopped, or null for a whole run. */
 export function stoppedNote(result,label=physicsLabel){
  const s=result?.stopped;if(!s)return null;const are=list=>list.length===1?'is':'are';
@@ -245,7 +260,9 @@ export function stoppedNote(result,label=physicsLabel){
 }
 const isQuantity=v=>isObject(v)&&typeof v.value==='number'&&Number.isFinite(v.value);
 const isVector=v=>isObject(v)&&Array.isArray(v.values)&&v.values.length>0&&v.values.every(x=>typeof x==='number');
-const quantity=v=>isQuantity(v)?`${shown(v.value)} ${unitWords(v.unit??'')}`.trim():isVector(v)?`(${v.values.map(shown).join(', ')}) ${unitWords(v.unit??'')}`.trim():null;
+// a number without a dimension is written without a unit (the engine's unit for it is "1")
+const unitOf=v=>v.unit===undefined||v.unit===null||v.unit==='1'?'':unitWords(v.unit);
+const quantity=v=>isQuantity(v)?`${shown(v.value)} ${unitOf(v)}`.trim():isVector(v)?`(${v.values.map(shown).join(', ')}) ${unitOf(v)}`.trim():null;
 const KEY_WORDS=Object.freeze({inward_current:'Current into',current_imbalance:'Current imbalance',potential_difference:'Potential difference',resistance:'Resistance',conductance:'Conductance',
  joule_power:'Joule power',inward_electric_power:'Electric power in',power_imbalance:'Power imbalance',relative_power_residual:'Relative power residual',relative_current_residual:'Relative current residual',
  minimum_temperature:'Smallest temperature',maximum_temperature:'Largest temperature',generated_heat_rate:'Generated heat',reaction_heat_rate_by_boundary:'Heat rate at',
@@ -254,18 +271,24 @@ const KEY_WORDS=Object.freeze({inward_current:'Current into',current_imbalance:'
 const SUMMARY_KEYS=Object.freeze({'electric.steady3d':['balance'],
  'thermal.steady3d':['minimum_temperature','maximum_temperature','generated_heat_rate','reaction_heat_rate_by_boundary','outward_reaction_heat_rate','heat_rate_imbalance','relative_conservation_residual'],
  'mechanics.thermoelastic3d':['minimum_temperature','maximum_temperature','maximum_displacement','maximum_von_mises_stress_by_region','reaction_force_by_support','force_imbalance','maximum_residual_force']});
-/** The key numbers of a physics, read from the engine's summary: [label, text, the key it was read from]. */
-export function summaryRows(type,summary){
+// the quantities of a summary the page shows: [label, the key it was read from, the quantity]
+function summaryQuantities(type,summary){
  const rows=[],add=(key,value,path)=>{const plain=key.replace(/_/g,' '),words=KEY_WORDS[key]||plain[0].toUpperCase()+plain.slice(1);
-  const text=quantity(value);if(text!==null){rows.push([words,text,path]);return;}
-  if(isObject(value))for(const [k,v] of Object.entries(value)){const t=quantity(v);if(t!==null)rows.push([`${words} ${Object.hasOwn(BOUNDARY_WORDS,k)?boundaryWords(k):k}`,t,`${path}.${k}`]);}};
+  if(isQuantity(value)||isVector(value)){rows.push([words,path,value]);return;}
+  if(isObject(value))for(const [k,v] of Object.entries(value))if(isQuantity(v)||isVector(v))rows.push([`${words} ${Object.hasOwn(BOUNDARY_WORDS,k)?boundaryWords(k):k}`,`${path}.${k}`,v]);};
  for(const key of SUMMARY_KEYS[type]||[]){const v=summary?.[key];if(v===undefined)continue;
   if(key==='balance'&&isObject(v))for(const [k,x] of Object.entries(v))add(k,x,`balance.${k}`);else add(key,v,key);}
  return rows;
 }
+/** The key numbers of a physics, read from the engine's summary: [label, text, the key it was read from]. */
+export function summaryRows(type,summary){return summaryQuantities(type,summary).map(([label,key,q])=>[label,quantity(q),key]);}
+/** The same numbers one by one, for a comparison: [label, key, number]; a vector gives one for each component. */
+export function summaryValues(type,summary){
+ return summaryQuantities(type,summary).flatMap(([label,key,q])=>isQuantity(q)?[[label,key,q.value]]:q.values.map((v,i)=>[`${label} component ${i+1}`,`${key}[${i}]`,v]));
+}
 /** The diagnostics of one physics of a run: warnings to show, and what the engine said it assumed. */
 export function runDiagnostics(physics){
- const all=Array.isArray(physics?.summary?.diagnostics)?physics.summary.diagnostics:[];
+ const all=(Array.isArray(physics?.summary?.diagnostics)?physics.summary.diagnostics:[]).filter(isObject);
  const text=d=>({code:String(d.code||''),path:String(d.path||''),text:String(d.message||'')});
  return {warnings:all.filter(d=>d?.severity==='warning').map(text),notes:all.filter(d=>d?.severity!=='warning'&&d?.severity!=='error').map(text)};
 }

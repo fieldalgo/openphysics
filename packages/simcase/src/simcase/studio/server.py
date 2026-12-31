@@ -1255,7 +1255,8 @@ def multiphysics_job(job_id: str, request: Request, after: int = 0):
 
 @app.post("/api/multiphysics/jobs/{job_id}/stop")
 def stop_multiphysics_job(job_id: str, request: Request):
-    """Stop a run at its next step: the physics being solved finishes, then nothing is kept."""
+    """Stop a run at its next step: the physics being solved finishes. A 2D model then keeps nothing; a 3D chain
+    keeps the physics solved by then, as a run that is not complete (the reply says ``keeps``)."""
     _check_workspace_instance(request)
     try:
         return JSONResponse(_multiphysics_jobs.stop(job_id), headers={"Cache-Control": "no-store"})

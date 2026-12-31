@@ -196,7 +196,7 @@ transient heat documents, rectangular or with material regions (the latter
 within Studio's region limits), and runs `joule.steady2d` and `joule.temperature2d` documents with
 material regions on its Joule routes ([Studio](electric_joule.md#studio-region-documents), and the workspace's
 [Joule heating application](workspace.md#joule-heating-on-named-regions)); its 2D routes reject cavity and mechanics documents and have no geometry, mesh or
-material sweeps. The workspace's multiphysics models couple steady heat to optical modes.
+material sweeps. The workspace's multiphysics models couple steady heat to optical modes. The same page runs the 3D chain of electric conduction, heat and thermal stress ([the 3D chain](workspace.md#the-3d-chain-electric-conduction--heat--thermal-stress)).
 Its 3D view runs `thermal.steady3d`, `thermal.transient3d`, `moisture.transient3d`, `mechanics.hygrothermal3d`,
 `mechanics.rotating_modes3d`, `joule.steady3d`, `mechanics.prestressed_modes3d` and
 `mechanics.thermoelastic3d` documents and, among others, `mechanics.topology3d`, `acoustics.pressure3d` with narrow ducts and both thermoelectric kinds ([Studio 3D](studio_3d.md)), and the workspace's CAD

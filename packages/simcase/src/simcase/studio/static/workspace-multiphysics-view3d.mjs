@@ -22,8 +22,9 @@ export function ramp(low,high){
 /** Draws one field of one physics of `result` in `stage`. key: what is shown (the run, the physics, the field); the
  * same key draws nothing again. Returns {scale}: the factor of the deformed shape, or null when it is not drawn. */
 export function draw(stage,{result,physics,field,deformed=false,key,length={unit:'m',metres:1},label=''}){
- if(!canvas){canvas=document.createElement('canvas');canvas.id='mp-chain-canvas';canvas.tabIndex=0;canvas.setAttribute('role','img');
-  view=new TemperatureView3D(canvas,{onCamera:what=>{canvas.dataset.camera=what;}});}
+ if(!view){   // kept only once it exists: where WebGL is not available every picture says so, not only the first
+  const made=document.createElement('canvas');made.id='mp-chain-canvas';made.tabIndex=0;made.setAttribute('role','img');
+  const viewer=new TemperatureView3D(made,{onCamera:what=>{made.dataset.camera=what;}});canvas=made;view=viewer;}
  canvas.setAttribute('aria-label',label);
  if(canvas.parentElement!==stage)stage.replaceChildren(canvas);
  const surface=surfaceFor(result),moved=deformed?deformedShift(surface,result.physics[physics].fields):null;

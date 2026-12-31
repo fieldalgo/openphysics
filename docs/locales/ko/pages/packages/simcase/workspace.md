@@ -341,7 +341,7 @@ V-P13), 기억한 이름으로 다시 Save(V-P11), `window.showSaveFilePicker`�
 ## 실행의 경고
 
 실행이 끝나도 경고가 남을 수 있습니다. 흔한 범위를 벗어난 값, 축척이 이상한 형상, 층류 한계를 넘은 유동이 그렇습니다. 정상 열전도, Joule 가열,
-3D 모델, 2D 자기, 판과 셸, 3D 골조, 2D 물리, 입자와 광선은 문서와 그 실행에서 나온 **모든** 경고를 결과 위에 보여 줍니다. `/`의 기존 화면, 광학 결과, 다중물리 결과에는 아직 이 목록이 없습니다. 한 줄에 코드, 문서 안의 위치, 설명을
+3D 모델, 2D 자기, 판과 셸, 3D 골조, 2D 물리, 입자와 광선은 문서와 그 실행에서 나온 **모든** 경고를 결과 위에 보여 줍니다. `/`의 기존 화면, 광학 결과, 2D 열 → 광 모드 모델의 결과에는 아직 이 목록이 없습니다. [3D 사슬](#3d-사슬-전기전도--열--열응력)의 결과는 물리마다의 경고를 그 결과 페이지와 그 설정에 보여 줍니다. 한 줄에 코드, 문서 안의 위치, 설명을
 적습니다. 문서가 받아들인 경고(`accept`)는 그 까닭과 함께 목록에 남고, 받아들이는 방법을 알리는 문장은 빠집니다. 경고가 없으면 아무것도 나오지 않습니다.
 
 골조에서 나올 수 있는 경고는 둘입니다. 흔한 범위를 벗어난 재료 값이나 중력(`W-MAGNITUDE`)과, 피코미터 격자로 옮겨진 절점
@@ -3166,8 +3166,10 @@ Studio는 이 문서를 `/api/multiphysics/*`(validate, run, 진행 이벤트, s
 [두 벽 사이의 막대](../../../../../../examples/simcase/multiphysics_joule_thermoelastic_bar3d.json)를
 **File › Open…**으로 열거나, **Model** 아래의 **Open the 3D chain template…**을 누릅니다. 템플릿은 이 페이지의
 모델을 바꾸며, 그 모델에 실행이나 편집이 있으면 먼저 묻습니다. Run, 경로, 작업, 엔진 호출은 2D 모델의
-것과 같습니다. Studio는 스스로 아무것도 계산하지 않습니다. 실행 결과는 같은 문서에 대한 `simcase run`의
-결과와 배열마다 비트 단위로 같고, 화면의 모든 수는 그 결과에서 읽습니다.
+것과 같습니다. Studio는 스스로 아무것도 풀지 않습니다. 실행 결과는 같은 문서에 대한 `simcase run`의
+결과와 배열마다 비트 단위로 같고, 화면의 수는 그 결과에서 읽습니다. 그 결과에서 이끌어 낸 수는 셋이며
+그렇게 이름 붙입니다. 벡터의 크기(저장된 각 행의 노름), 사면체의 중심(네 절점의 평균), 변형된 모양의
+배율입니다.
 
 **모델.** Graphics는 몸체를 보여 줍니다. 영역 상자, 층 스택의 층, 경계의 이름입니다(층 스택이면 `left`,
 `right`, `bottom`, `top`, `z0`, `z1`).
@@ -3175,10 +3177,10 @@ Studio는 이 문서를 `/api/multiphysics/*`(validate, run, 진행 이벤트, s
 | 노드 | 설정에서 고치는 것 |
 |---|---|
 | Geometry 1 | 층 스택이면 영역, `z0`, 각 층의 두께와 재료. 다른 도형으로 만든 3D 형상은 파일에 쓴 대로 둡니다. |
-| Materials | 문서 안 재료의 상수 가운데 모델의 유형이 읽는 것: 전기 전도도, 열전도도, 영률, 푸아송비, 선팽창 계수. `physmat:` 재료는 엔진이 읽으며 여기서 고치지 않습니다. |
-| Mesh 1 | 요소 크기. 이 페이지가 실행하는 가장 큰 사슬도 보여 줍니다. |
+| Materials | 문서 안 재료의 상수 가운데 모델의 유형이 읽는 것: 전기 전도도, 열전도도, 영률, 푸아송비, 선팽창 계수. 사슬의 유형은 라이브러리 물성을 읽지 않습니다. 검사가 `physmat:` 재료를 거절하며, 패널이 층에 문서의 재료를 주라고 말합니다. 목록이나 모델인 값은 파일에 쓴 대로 둡니다. |
+| Mesh 1 | 요소 크기. 이 페이지가 실행하는 가장 큰 사슬도 사면체 수와 겉면 삼각형 수로 보여 줍니다. |
 | Electric conduction | 경계마다: 절연 또는 고정 전위. |
-| Heat transfer | 경계마다: 단열, 고정 온도, 대류(계수와 주위 온도). 결합이 주지 않을 때의 열원 밀도. `thermal.steady3d`에는 열유속 조건이 없으며, 패널이 그렇게 말합니다. `radiation`, `natural_convection`, `enclosure_radiation`은 *As written in the file*로 보이고 그대로 둡니다. |
+| Heat transfer | 경계마다: 단열, 고정 온도, 대류(계수와 주위 온도). 결합이 주지 않을 때의 열원 밀도. `thermal.steady3d`에는 열유속 조건이 없으며, 패널이 그렇게 말합니다. `radiation`, `natural_convection`, `enclosure_radiation`은 파일에 쓴 대로 둡니다. 이 페이지는 그것을 고치지도 지우지도 않으며, 그중 하나만 있는 경계는 *As written in the file*로 보입니다. |
 | Thermal stress | 무응력 온도와, 경계마다의 지지: 자유, 고정, 롤러. |
 
 **Add physics…**는 3D 모델에 세 유형을 보여 줍니다. 물리를 추가하면 Messages가 그것을 잇는 결합을
@@ -3195,11 +3197,11 @@ Studio는 이 문서를 `/api/multiphysics/*`(validate, run, 진행 이벤트, s
 - *Colour by*로 장을 고릅니다. 전위, 전류 밀도, Joule 전력 밀도. 온도와 열유속. 변위, von Mises 응력,
   응력 성분 여섯. 벡터는 저장된 성분들과 "magnitude of the stored components"(저장된 각 행의 노름)로
   고를 수 있습니다.
-- 그림은 메시의 겉면입니다. 노드마다의 값은 겉면 노드마다 그립니다. 사면체마다의 값은 겉면 삼각형을 그
+- 그림은 메시의 겉면입니다. 절점마다의 값은 겉면 절점마다 그립니다. 사면체마다의 값은 겉면 삼각형을 그
   뒤 사면체의 값으로 칠합니다. 색은 저장된 값의 32비트 사본으로 그립니다. **Deformed shape**는 겉면을
   저장된 변위에 한 배율을 곱한 만큼 옮기며, 그 배율이 옆에 보입니다.
 - 범례는 겉면에서의 범위이고, 그렇게 적혀 있습니다. 그림 아래 표는 몸체 전체의 가장 작은 값과 가장 큰
-  값을, 그 노드나 사면체, 형상의 단위로 쓴 자리와 함께 줍니다. 몸체 안쪽에 있는 극값에는 "inside the
+  값을, 그 절점이나 사면체, 형상의 단위로 쓴 자리와 함께 줍니다. 몸체 안쪽에 있는 극값에는 "inside the
   body: the picture of the surface does not show it"가 붙고, 이때 범례가 몸체 전체의 범위도 말합니다.
 - 요약 줄은 엔진 요약의 수이며 일곱 자리로 보입니다. *What the engine assumed*에는 엔진의 알림이
   있습니다(예: 절연으로 둔 경계). 실행의 경고는 그 위에 보이고, 모델이 실행한 그대로인 동안 그 물리의
@@ -3214,12 +3216,14 @@ result is unchanged"라고 말하고, Study sequence는 입력이 바뀐 물리�
 
 **파일.** **File › Save**는 사슬 실행을 모델의 세션 파일에, 아래에 적은 버전으로 저장합니다(새 버전은
 없습니다). 맵이 있는 실행은 겉면과, 장마다 그 위의 값을 base64 float32로, 두 범위를 float64로
-저장합니다. 맵이 없는 실행은 범위, 요약, 결합 기록을 남깁니다. 읽을 때 Studio는 맵마다 겉면 노드나
+저장합니다. 맵이 없는 실행은 범위, 요약, 결합 기록을 남깁니다. 읽을 때 Studio는 맵마다 겉면 절점이나
 삼각형 하나에 값이 하나씩 있는지, 저장된 가장 작은 값과 가장 큰 값이 겉면 범위의 두 끝인지 검사하고,
 아니면 파일을 문장으로 거절합니다("Run 1's heat temperature range does not equal the smallest and largest
-of its stored values."). 공개된 OpenPhysics 0.0.2는 사슬 실행이 든 파일을 읽지 않습니다. "Run 1's stored
-maps are not well formed: node_coordinates must be N × 2 finite numbers."라고 말하고 열려 있던 것을
-그대로 둡니다.
+of its stored values."). 공개된 OpenPhysics 0.0.2는 사슬 실행이 든 파일을 읽지 않고, 열려 있던 것을
+그대로 둡니다. 맵이 있는 실행에는 "Run 1's stored maps are not well formed: node_coordinates must be N × 2
+finite numbers."라고 말하고, 맵이 없는 실행에는 "Run 1's model does not pass today's check: physics.dc.type:
+"electric.steady3d" is not one of the physics types this release reads: …"라고 말합니다. 모델만 있고 실행이
+없는 파일은 거기서, 실행하지 않는 모델로 열립니다.
 
 **이 페이지가 실행하지 않는 것.** 풀기 전에, 할 일과 함께 말합니다.
 
@@ -3227,28 +3231,43 @@ maps are not well formed: node_coordinates must be N × 2 finite numbers."라고
   electric.steady3d, thermal.steady3d and mechanics.thermoelastic3d; this model also has …. Give every physics
   one of the three types, or remove the others, to run it here."
 - 사면체가 417,792개를 넘을 때: "This model has … tetrahedra. Studio's multiphysics page runs a 3D chain of
-  up to 417,792. Use a larger mesh.element_size, or run it with simcase run." 엔진 자체의 메시 한도를 넘는
-  모델은 엔진의 문장으로 거절합니다.
+  up to 417,792. Use a larger mesh.element_size, or run it with simcase run." 층 스택은 풀기 전에 셉니다. 다른
+  형상은 그때 추정값만 있습니다. 추정값이 한도를 넘으면 추정값으로 거절하고("about … tetrahedra (an
+  estimate)"), 한도 아래면 첫 물리가 만든 메시를 셉니다. 그때 한도를 넘으면 거기서 거절하며, 아무것도 남기지
+  않고 다음 물리를 시작하지 않습니다. 엔진 자체의 메시 한도를 넘는 모델은 엔진의 문장으로 거절합니다.
+- 겉면 삼각형이 28,000개를 넘을 때: "The surface of this model's mesh has … triangles. Studio's multiphysics
+  page draws a 3D chain of up to 28,000. Use a larger mesh.element_size, or run it with simcase run." 응답은
+  겉면에 따라 커지며 겉면 삼각형 하나에 약 132바이트입니다. 그래서 얇고 넓은 몸체는 사면체 한도보다 훨씬
+  아래에서 이 한도에 닿습니다. 첫 물리가 메시를 만들었을 때 알 수 있으며, 그 실행의 것은 아무것도 남기지
+  않습니다.
 - 엔진이 사슬에 대해 거절하는 것은 그 항목에 보입니다. 3D 성분의 물리 옆에 있는 2D 영역의 물리, 과도
   유형, 다른 3D 유형, 온도를 따르는 전도도, 스윕입니다.
-- 3D 물리 하나만 있는 문서는 여기가 아니라 3D 페이지에서 실행합니다.
+- 3D 물리 하나만 있으면 사슬이 아니며, 이 페이지는 실행하지 않습니다. "This workspace does not run
+  electric.steady3d documents. Run it with simcase run." `thermal.steady3d`나 `mechanics.thermoelastic3d`
+  물리 하나는 [3D 페이지](studio_3d.md)가 실행하고, `electric.steady3d` 하나는 `simcase run`으로만 실행합니다.
 
-**크기와 시간.** 함께 들어 있는 막대를 네 가지 메시 크기로, Studio 자체의 경로를 거쳐, 한 기계에서 쟀습니다.
-코어 4개, BLAS 스레드 1개, 소프트웨어로 그리는 Chromium입니다. 그 기계의 값입니다.
+**크기와 시간.** 모델 넷을 Studio 자체의 경로를 거쳐 한 기계에서 쟀습니다. 코어 4개, BLAS 스레드 1개,
+소프트웨어로 그리는 Chromium입니다. 셋은 함께 들어 있는 막대를 요소 크기 1.25, 0.625, 0.3 mm로 한 것이고,
+절점 50,316개짜리는 높이를 3.9 mm로 만든 막대를 0.36 mm로 한 것입니다. 그 기계의 값입니다.
 
-| 노드 | 사면체 | 실행, 세 번 | 응답 | 서버 메모리, 최대 | 첫 그림 | 저장된 실행 |
-|---:|---:|---|---:|---:|---:|---:|
-| 1,405 | 6,144 | 0.45~0.66 s | 0.21 MB | 213 MiB | 0.11 s | 0.21 MB |
-| 9,657 | 49,152 | 2.98~3.44 s | 0.76 MB | 520 MiB | 0.16 s | 0.76 MB |
-| 50,316 | 270,336 | 19.5~25.4 s(다섯 번) | 2.71 MB | 1,006 MiB | 0.30 s | 2.71 MB |
-| 75,474 | 417,792 | 47.6~50.7 s | 3.02 MB | 1,139 MiB | 재지 않음 | 재지 않음 |
+| 모델 | 절점 | 사면체 | 실행, 세 번 | 응답 | 서버 메모리, 최대 | 첫 그림 | 저장된 실행 |
+|---|---:|---:|---|---:|---:|---:|---:|
+| 그대로, 1.25 mm | 1,405 | 6,144 | 0.45~0.66 s | 0.21 MB | 213 MiB | 0.11 s | 0.21 MB |
+| 0.625 mm | 9,657 | 49,152 | 2.98~3.44 s | 0.76 MB | 520 MiB | 0.16 s | 0.76 MB |
+| 높이 3.9 mm, 0.36 mm | 50,316 | 270,336 | 19.5~25.4 s(다섯 번) | 2.71 MB | 1,006 MiB | 0.30 s | 2.71 MB |
+| 0.3 mm | 75,474 | 417,792 | 47.6~50.7 s | 3.02 MB | 1,139 MiB | 0.34 s | 3.02 MB |
 
-사면체 417,792개라는 한도는, 세 번 가운데 가장 느린 실행이 60 s 안에 든 가장 큰 크기입니다. 그 기계에서 잰
-값이며 모델의 성질이 아닙니다. 응답에는 부피가 아니라 겉면이 들어 있어서 겉면에 따라 커집니다. 실행이
-끝나면 서버는 응답만 남기고 엔진의 것은 아무것도 남기지 않으며, 끝난 실행 가운데 마지막 여덟 개의 응답을
-둡니다. 노드 50,316개로 열 번 이어 실행한 뒤에도 서버 메모리는 400 MiB 근처에 머물렀습니다. 탭은 실행의
+사면체 417,792개라는 한도는, 해 본 크기 가운데 세 번 중 가장 느린 실행이 60 s 안에 든 가장 큰 크기입니다.
+그 기계에서 잰 값이며 모델의 성질이 아닙니다. 응답에는 부피가 아니라 겉면이 들어 있어서 겉면에 따라
+커집니다. 실행이 끝나면 서버는 응답만 남기고 엔진의 것은 아무것도 남기지 않습니다. 끝난 실행의 응답은
+많아야 열 개를 둡니다. 실행이 시작될 때 마지막 여덟 개만 남기고 버리며, 한 번에 둘까지 실행할 수 있기
+때문입니다. 절점 50,316개로 열 번 이어 실행한 뒤에도 서버 메모리는 400 MiB 근처에 머물렀습니다. 겉면 삼각형
+28,000개라는 한도는 응답을 4 MiB 아래로 둡니다. 겉면 삼각형이 27,192개(사면체 39,843개)인 한 층짜리 판의
+응답이 3.42 MiB였습니다. 탭은 실행의
 맵을 [가열 실행 보관](#가열-실행-보관-값과-맵)에 적은 한도 안에서 둡니다. 맵을 내려놓은 실행은
-범위와 수를 보여 주고, **Recompute**가 맵을 다시 가져옵니다.
+범위와 수를 보여 줍니다. **Recompute**는 실행의 저장된 모델을 다시 풀고, 수가 저장된 것과 같을 때 맵을 다시
+가져옵니다. 견주는 수는 모든 장의 두 극값, 넘긴 합과 범위, 화면에 보이는 요약 수(반올림 잡음인 불균형과
+잔차는 빼고), 결합 기록입니다.
 
 `tests/simcase/test_studio_multiphysics_chain3d.py`는 경로를 `simcase.run`과 견주고,
 `test_studio_multiphysics_chain3d_page.py`는 서버의 응답을 이 페이지의 모듈에 넣어 보여 주고 그리는 것을 엔진의
@@ -3295,6 +3314,19 @@ maps are not well formed: node_coordinates must be N × 2 finite numbers."라고
   순서, 결합 기록, 잔차를 포함한 반복 단계, `effective_index`, 열 범위와 요약은 남습니다. 화면에는
   “Maps not kept in this file: n_eff, the coupling check and the iteration history are.”로 나오고
   실행 목록에는 “values only”가 붙습니다.
+- [3D 사슬](#3d-사슬-전기전도--열--열응력)의 실행은 같은 기록이며, `result`가 사슬의 응답입니다. 그 `mesh`는
+  메시의 겉면입니다. `dimension` 3, `unit` `"m"`, `counts`(메시 전체의 `nodes`와 `tetrahedra`,
+  `surface_nodes`, `surface_triangles`), `positions`(리틀 엔디언 float32의 base64, 겉면 절점마다 셋),
+  `triangles`(각각 겉면 절점 셋), `regions`와 `region_names`(삼각형마다 그 뒤 사면체의 영역),
+  `boundaries`(`names`와, 삼각형마다 그 이름의 색인 또는 -1). 물리마다 `type`, 엔진의 `summary`, `fields`가
+  있습니다. 장에는 `name`, `component`(null, 저장된 성분, 또는 `"magnitude"`), `unit`, `location`(`"node"`
+  또는 `"element"`), `values`(base64 float32, 겉면 절점이나 겉면 삼각형마다 하나), `surface`(`min`과 `max`,
+  겉면에서의 float64 범위), `volume`(`min`과 `max`, 각각 float64 `value`, 그 `index`, m 단위의 `position`,
+  `on_surface`)이 있습니다. `handed_over`는 Coupling check가 보여 주는 것을 담습니다. 맵을 보관하지 않은
+  사슬 실행은 `counts`에 `nodes`, `triangles`(겉면 삼각형), `tetrahedra`가 있고 `mesh`와 `values`가
+  없습니다. 읽을 때 보관한 맵을 검사합니다. 개수, 겉면 절점마다 유한한 수 셋인 `positions`, 겉면 절점 안에
+  있고 영역과 경계가 있는 삼각형, 겉면 절점이나 삼각형마다 유한한 값 하나씩인 장, 저장된 가장 작은 값과 가장
+  큰 값이 겉면 범위의 float32와 같은지, 그 범위가 두 극값 안에 있는지입니다.
 - `baselines`는 광 물리마다 히터 없는 결과를 최대 하나 담습니다: 푼 비결합 문서와 그 응답의 모드
   부분입니다. 실행과의 연결은 저장된 키가 아니라 열 때 내용으로 정합니다(실행 문서에서 결합, 반복,
   열광학 키를 뺀 것을 키를 정렬해 비교). 파일의 어느 실행에도, 모델에도 속하지 않는 기준 결과가
