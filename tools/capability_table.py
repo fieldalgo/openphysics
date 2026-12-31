@@ -81,6 +81,7 @@ STUDIO_DIR = ROOT / "packages" / "simcase" / "src" / "simcase" / "studio"
 # route needs its run table added above.
 STUDIO_NAMED_NOT_RUN = {
     "electric.steady2d": "server.py refuses it on the generic 2D routes",
+    "electric.steady3d": "multiphysics_chain3d.py runs it only as a physics of the 3D chain of a multiphysics model",
     "mechanics.elasticity2d": "server.py refuses it on the generic 2D routes",
     "mechanics.thermoelastic2d": "server.py refuses it; multiphysics_api lists it as a compound type it does not run",
     "em.eddy_current_axisymmetric": "server.py refuses it on the generic 2D routes",

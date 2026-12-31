@@ -924,7 +924,7 @@ def _combine(port: dict, fields: list, mesh):
     return Field(mesh, total, location=fields[0].location, unit=fields[0].unit, name=port["name"])
 
 
-def run(doc, verbose: bool = True, *, on_event=None) -> "MultiphysicsRunResult":
+def run(doc, verbose: bool = True, *, on_event=None, on_result=None) -> "MultiphysicsRunResult":
     """Solve a validated multiphysics document in its solve order.
 
     ``on_event``, when given, is called with one JSON-data dict per step, in order, so that a
@@ -933,11 +933,19 @@ def run(doc, verbose: bool = True, *, on_event=None) -> "MultiphysicsRunResult":
     ``{"event": "loop_started", "physics": [...]}``, one ``{"event": "loop_iteration",
     "physics": [...], "iteration": k, "residual": r, "unit": u}`` per iteration that measures a
     residual, and ``{"event": "loop_finished", "physics": [...], "iterations": n}``. A failing
-    loop raises after its last ``loop_iteration``."""
+    loop raises after its last ``loop_iteration``.
+
+    ``on_result``, when given, is called with ``(name, result)`` as soon as a physics is solved, before its
+    ``physics_finished`` event; ``result`` is the object the returned ``results[name]`` holds. The members of an
+    accepted loop are handed over once each when the loop has converged, before ``loop_finished``. A caller
+    that ends the run from a callback so keeps what was solved before. An exception raised in either callback
+    ends the run with that exception: nothing goes on without it. Without ``on_result`` the run, its events and
+    its result are what they were."""
     from .registry import kind_of_type
     _validate(doc)
     log: list[str] = []
     emit = on_event if on_event is not None else (lambda event: None)
+    hand = on_result if on_result is not None else (lambda name, result: None)
 
     def say(msg):
         log.append(msg)
@@ -960,6 +968,8 @@ def run(doc, verbose: bool = True, *, on_event=None) -> "MultiphysicsRunResult":
             emit({"event": "loop_started", "physics": list(group)})
             history = _run_loop(doc, group, loop, edges, outputs, results, records, timings, say, verbose, emit)
             histories.append(history)
+            for member in group:
+                hand(member, results[member])
             emit({"event": "loop_finished", "physics": list(group), "iterations": history["iterations"]})
             continue
         name = group[0]
@@ -972,6 +982,7 @@ def run(doc, verbose: bool = True, *, on_event=None) -> "MultiphysicsRunResult":
             say(f"physics {name} ({kind.name})" + (": inputs " + ", ".join(sorted(inputs)) if inputs else ""))
             result, produced = kind.coupling.solve(state, inputs, verbose)
         timings[name] = time.perf_counter() - t0
+        hand(name, result)
         emit({"event": "physics_finished", "physics": name, "seconds": timings[name]})
         results[name] = result
         for port, f in produced.items():
