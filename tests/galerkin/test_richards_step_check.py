@@ -158,6 +158,7 @@ def test_st6_a_quantity_whose_change_is_in_steps_solved_alike_has_no_verdict():
     assert all(isinstance(e, str) and "check's own steps" in e for e in s["estimates"].values())
     assert s["largest_estimate"] is None and s["not_judged"].startswith("no quantity is judged")
     listed = [w for w in c.warnings if w.startswith(STEP_CHECK_NOT_JUDGED)]
+    assert "mostly because more than 5 % of their change is in steps" in listed[0]              # the rule's own limit
     assert len(listed) == 1 and all(k in listed[0] for k in s["estimates"])
     # a run where some intervals are alike and the quantities' shares are partial
     mesh, kw = column_case(end=12 * 3600.0, steps=3, h0=-5.0, name="clay", cells=20)
