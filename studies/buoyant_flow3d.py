@@ -5,6 +5,7 @@
 One row per process; each prints one JSON line and asserts nothing (the gates are judged from the lines):
 
     python studies/buoyant_flow3d.py g1 N LAYER STAB [SOLVER]      G1 errors on the n^3 cube (LAYER none or 0.5)
+    python studies/buoyant_flow3d.py g1_post_hoc N [STAB [SOLVER]]  post hoc: G1 fluid + solid at n = 8 and 12
     python studies/buoyant_flow3d.py g4 RA N SOLVER [STAB]         G4/G5/G10: the side-heated cube
     python studies/buoyant_flow3d.py g5 N [SOLVER]                 G5: the asymmetric heat identity case
     python studies/buoyant_flow3d.py g6 N [SOLVER]                 G6: the slip cube at Ra 1e4 against 2D, h = 1/64
@@ -70,7 +71,8 @@ def _emit(row, t0, result=None, **values):
                         "stalls": bf.LAST.get("gmres_stalls"),
                         "t_block": bf.LAST.get("temperature_block_iterations")}
     if result is not None:
-        out.update(path=[list(map(float, p[:3])) + [bool(p[3])] for p in result.continuation],
+        out.update(path=[list(map(float, p[:3])) + [bool(p[3]), int(p[4])] for p in result.continuation],
+                   at_rounding=bf.LAST.get("at_rounding"), linear_stalls=bf.LAST.get("linear_stalls"),
                    warnings=list(result.warnings), temperature_agreement=result.temperature_agreement,
                    relative_energy_balance=result.relative_energy_balance,
                    plain_energy_balance=result.plain_energy_balance,
@@ -188,6 +190,17 @@ def row_g1(n, layer, stab, solver="direct"):
     result = solve_buoyant_flow_3d(mesh, **{**cases.manufactured_kwargs(mesh, layer, stab, exact),
                                             "solver": solver})
     _emit("g1", t0, result, n=int(n), layer=layer, stabilization=stab, errors=cases.errors(result, exact, layer))
+
+
+def row_g1_post_hoc(n, stab="none", solver="direct"):
+    """Post hoc (after G1 fluid + solid missed its velocity orders on n = 4 -> 8, recorded as registered, not
+    met): the fluid + solid case at n = 8 or 12, so the order on 8 -> 12 can be read from two lines. Not a gate."""
+    t0 = time.time()
+    exact = cases.manufactured_fields(0.5)
+    mesh = cases.manufactured_mesh(int(n), 0.5)
+    result = solve_buoyant_flow_3d(mesh, **{**cases.manufactured_kwargs(mesh, 0.5, stab, exact), "solver": solver})
+    _emit("g1_post_hoc", t0, result, post_hoc=True, n=int(n), layer=0.5, stabilization=stab,
+          errors=cases.errors(result, exact, 0.5))
 
 
 def _cube(ra, n, solver, stab="supg", **extra):
@@ -361,7 +374,7 @@ def row_g13(mesh_name, ra, hot, solver="direct"):
           h_n_over_delta=h_n_over_delta(result))
 
 
-ROWS = {"g1": row_g1, "g4": row_g4, "g5": row_g5, "g6": row_g6, "g7_onset": row_g7_onset, "g7_kick": row_g7_kick,
+ROWS = {"g1": row_g1, "g1_post_hoc": row_g1_post_hoc, "g4": row_g4, "g5": row_g5, "g6": row_g6, "g7_onset": row_g7_onset, "g7_kick": row_g7_kick,
         "g11": row_g11, "g13": row_g13}
 
 if __name__ == "__main__":
