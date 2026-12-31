@@ -185,3 +185,25 @@ def test_the_check_turned_off_or_too_large_says_so_as_information(monkeypatch):
     (said,) = [d for d in summary["diagnostics"] if d["code"] == "I-MESH-CHECK-OFF"]
     assert "above the check's 1,000" in said["message"] and "mesh.element_size 0.008 m" in said["message"]
     assert "W-MESH-CHANGE" not in [d["code"] for d in summary["diagnostics"]]
+
+
+def channel(t_ref):
+    """An open vertical channel, 10 mm wide and 40 mm high along -g: inflow through the open bottom at 293.15 K, the
+    left wall heated by 100 W/m^2, open top; at 8 mm."""
+    tree = box(10, 40, [("air", 20)], {"air": AIR}, 8.0, walls=("left", "right", "z0", "z1"),
+               traction={"bottom": ["0 Pa"] * 3, "top": ["0 Pa"] * 3}, prescribed_temperature=kelvin(bottom=293.15),
+               inward_heat_flux={"left": "100 W/m^2"})
+    tree["physics"]["convection"]["reference_temperature"] = f"{t_ref!r} K"
+    return tree
+
+
+@pytest.mark.parametrize("t_ref, warns", [(293.15, False), (298.15, True)])
+def test_open_boundaries_away_from_the_reference_temperature_are_warned(t_ref, warns):
+    """With reference_temperature 5 K above the entering air the flow through the channel was 48 % low at 2.5 mm,
+    with no warning; at the inflow's temperature it is the right flow."""
+    _result, summary = solved(channel(t_ref))
+    said = [d for d in summary["diagnostics"] if d["code"] == "W-OPEN-REFERENCE"]
+    assert bool(said) == warns
+    if warns:
+        assert said[0]["path"] == "physics.convection.reference_temperature"
+        assert 'Write reference_temperature: "293.15 K"' in said[0]["message"]
