@@ -131,7 +131,7 @@ def modes_mb(counts, held_mb=None, bytes_per_entry=None):
 def modes_check(nodes, tets, prescribed, order):
     """``{fits, factor_mb, method[, counts, reason]}`` before a modes solve factors (cad_document_v17.md section 6): the
     count of ``simcase.modes_factor_counts`` made in the referee's child, limited to ``REFEREE_SHARE`` of the run's limit,
-    on the nodes the supports hold in all three components, and what the run holds now (``cad_memory.resident_mb``).
+    on the components the supports leave free, and what the run holds now (``cad_memory.resident_mb``).
     ``method`` ``"count"``, ``"small"`` (at most ``MODES_UNCOUNTED`` unknowns, not counted), ``"count_capped"`` (the count
     reached its own limit: over the run's) or ``"count_failed"``; the last two do not fit, with ``factor_mb`` the compact
     bound of version 16 section 15.4 (``cad_limits.factor_mb_p2``), as an order 2 structure's refusal gives it."""
@@ -139,7 +139,10 @@ def modes_check(nodes, tets, prescribed, order):
     unknowns, limit = 3 * len(nodes) - len(prescribed), cad_limits.limit_mb()
     if unknowns <= MODES_UNCOUNTED:
         return dict(fits=True, factor_mb=0.0, method="small")
-    answer = run_referee(len(nodes), tets, held_nodes(prescribed), int(REFEREE_SHARE * limit), nodes=nodes, modes=True)
+    held = held_nodes(prescribed)
+    whole = set(held)
+    partly = sorted(3 * int(n) + int(c) for n, c in prescribed if int(n) not in whole)
+    answer = run_referee(len(nodes), tets, held, int(REFEREE_SHARE * limit), nodes=nodes, modes=True, components=partly)
     if "entries" in answer:
         need = modes_mb(answer, cad_memory.resident_mb())
         return dict(fits=need <= limit, factor_mb=need, method="count", counts=answer)
@@ -255,16 +258,18 @@ def order1_pause(nodes, tets, prescribed, limit_mb=None, resident_mb=None):
     return PAUSE_AT, decide
 
 
-def run_referee(num_nodes, tets, held, limit_mb, timeout=None, work=False, nodes=None, modes=False):
+def run_referee(num_nodes, tets, held, limit_mb, timeout=None, work=False, nodes=None, modes=False, components=()):
     """``{"entries"}`` (with ``work`` also ``"multiplications"`` and ``"matrix_entries"``, ``order1_pause``; with
     ``nodes``, the positions, ``{"numbers", "matrix_entries"}`` instead where galerkin factors by dense fronts),
-    with ``nodes`` and ``modes``, ``{"entries", "path", "blocks", "unknowns"}`` of ``simcase.modes_factor_counts``), ``{"capped": mechanism}``
+    with ``nodes`` and ``modes``, ``{"entries", "path", "blocks", "unknowns"}`` of ``simcase.modes_factor_counts``, with
+    ``components`` the held components of the nodes not in ``held``, as 3 node + component), ``{"capped": mechanism}``
     or ``{"error": text}`` from a referee child limited to ``limit_mb``."""
     import numpy as np
     from . import cad_memory
     buffer = io.BytesIO()
     np.savez(buffer, num_nodes=np.int64(num_nodes), tets=np.asarray(tets, dtype=np.int32),
              held=np.asarray(held, dtype=np.int64), work=np.bool_(work), modes=np.bool_(modes),
+             components=np.asarray(components, dtype=np.int64),
              **({} if nodes is None else dict(nodes=np.asarray(nodes, dtype=float))))
     try:
         proc = cad_memory.popen([sys.executable, "-m", __spec__.name], limit_mb, stdin=subprocess.PIPE,
@@ -307,7 +312,8 @@ def _child():
     try:
         args = (int(data["num_nodes"]), data["tets"], data["held"])
         if "modes" in data.files and bool(data["modes"]):
-            counts = modes_factor_counts(data["nodes"], *args[1:])
+            counts = modes_factor_counts(data["nodes"], *args[1:],
+                                         data["components"] if "components" in data.files else ())
         elif "work" in data.files and bool(data["work"]):
             counts = factor_counts_estimate(*args)
         else:

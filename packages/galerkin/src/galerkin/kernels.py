@@ -32,8 +32,8 @@ matrices these assembly functions place, for galerkin's own modules.
   (``galerkin.core.solve``), so that a caller maps it as galerkin's own solves do;
   ``node_factor_counts(graph, points)``, what the Cholesky factor of an elastic matrix will hold, from the pattern of its
   nodes (the package-private ``galerkin._elimination``);
-  ``modes_factor_count(graph, points)``, what ``lowest_modes`` will factor for an elastic solid and on which path, from
-  the pattern of its free nodes (the package-private ``galerkin._structural_eigen``);
+  ``modes_factor_count(graph, points, free=None)``, what ``lowest_modes`` will factor for an elastic solid and on which
+  path, from the pattern of its free nodes and their free components (the package-private ``galerkin._structural_eigen``);
 - heat: the boundary system of the 2D heat solve, ``scalar_boundary_system``; the 3D
   source load and face-tag Dirichlet map, ``source_load_3d`` and ``dirichlet_from_faces``
   (all three from the package-private ``galerkin._heat_kernels`` since L2 commit 6, so
