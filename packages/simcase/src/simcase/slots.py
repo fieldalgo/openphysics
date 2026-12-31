@@ -764,10 +764,11 @@ def shared_slots() -> list[dict]:
            _leaf("results.mesh_check", "bool", read_types=["mechanics.plate2d", "mechanics.shell3d", "mechanics.shell_modes3d",
                                                           "mechanics.shell_buckling3d", "thermal.steady2d",
                                                           "mechanics.elasticity2d", "mechanics.thermoelastic2d",
-                                                          "thermal.steady3d", "mechanics.elasticity3d"],
+                                                          "thermal.steady3d", "mechanics.elasticity3d", "thermal.buoyant3d"],
                  unread_message="read by the plate2d and shell documents of mechanics, and by the documents of "
-                                "thermal.steady2d, thermal.steady3d, mechanics.elasticity2d, mechanics.elasticity3d and "
-                                "mechanics.thermoelastic2d only (a second solve on another grid); remove it")]
+                                "thermal.steady2d, thermal.steady3d, mechanics.elasticity2d, mechanics.elasticity3d, "
+                                "mechanics.thermoelastic2d and thermal.buoyant3d only (a second solve on another grid); "
+                                "remove it")]
     out += _derived()
     out += fatigue_life.slots()
     out += crack_life.slots()

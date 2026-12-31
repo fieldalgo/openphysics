@@ -506,12 +506,58 @@ def _finish(doc, prep, verbose):
                                 {"mesh": prep.mesh_seconds, "solve": time.perf_counter() - start}, [], engine=flow,
                                 gmres=gmres)
     result.add_warnings()
+    result.mesh_check = _mesh_check(doc, prep, result)
     from .thermal import log_lines_03
     printed = [doc.summary(), *result.result_lines()]
     result.log = log_lines_03(doc, printed)
     if verbose:
         print("\n".join(printed))
     return result
+
+
+#: results.mesh_check (on unless false): the flow solved again with the temperature held, on the document's mesh split
+#: into eight and on its own (buoyant3d_mesh_check). Chosen on 16 meshes of a side-heated cube, a shallow box and a
+#: heated plate before the cases that judged it: the split into eight, which separated them (a remesh at 2/3 of the
+#: size did not); MESH_CHECK_LIMIT the geometric mean of the largest change of a run within 1 % of its reference
+#: (0.99 %) and the smallest of a run more than 5 % off (5.37 %); MESH_CHECK_UNKNOWNS the largest finer flow measured
+#: in about 60 s and 2 GB with one thread (108,676: 48.8 s, 1.15 GB; 99,128 took 61.4 s, 2.01 GB)
+MESH_CHECK_REFINEMENT = "octasect"
+MESH_CHECK_LIMIT = 0.023
+MESH_CHECK_UNKNOWNS = 108_676
+
+
+def _mesh_check(doc, prep, result):
+    """The check's summary entry, with W-MESH-CHANGE when the change is above MESH_CHECK_LIMIT, or I-MESH-CHECK-OFF
+    when it was not made (turned off, the finer flow above its size, or its own solve refused)."""
+    from physmat.units import Diagnostic
+
+    from . import buoyant3d_mesh_check as mc
+    from .diagnostics import forget
+    forget(doc, mc.CODE, mc.UNCHECKED)
+    es = float(doc.si["mesh"]["element_size"])
+    how = (f"to measure the mesh error, solve again with mesh.element_size {es / 2:.3g} m (half) and compare the heat "
+           "rates")
+    if doc.si["results"].get("mesh_check") is False:
+        reason = "results.mesh_check is false"
+    else:
+        try:
+            found = mc.check(doc, prep, np.asarray(result.heat.temperature, dtype=float), MESH_CHECK_REFINEMENT,
+                             MESH_CHECK_UNKNOWNS)
+        except (ValueError, RuntimeError, MemoryError) as exc:
+            found = f"its own solve was refused ({exc})"
+        if isinstance(found, mc.Change):
+            if found.largest > MESH_CHECK_LIMIT:
+                doc.diagnostics.append(Diagnostic(mc.CODE, "mesh.element_size", (
+                    f"solving the flow again with the temperature held (Stokes with the solved buoyancy as its body "
+                    f"force, not the coupled solve), on this mesh and on it split into eight, changed the gross wall "
+                    f"heat by {100 * found.heat:+.3g} % and the temperature range by {100 * found.span:+.3g} %, above "
+                    f"{100 * MESH_CHECK_LIMIT:g} %: the mesh is not shown to be right, and the heat can be off by more. "
+                    f"Solve again with mesh.element_size {es / 2:.3g} m (half) and compare")))
+            return found.summary()
+        reason = found
+    doc.diagnostics.append(Diagnostic(mc.UNCHECKED, "results.mesh_check",
+                                      f"the mesh error was not measured: {reason}; {how}"))
+    return {"checked": False, "reason": reason}
 
 
 # ----------------------------------------------------------------------------- results
@@ -581,6 +627,7 @@ class Buoyant3DRunResult(c3.Conjugate3DRunResult):
     ``"gmres"`` solve (None with ``"direct"``)."""
     engine: object = None
     gmres: dict = None
+    mesh_check: dict = None
 
     physics_type = TYPE
     result_format = RESULT_FORMAT
@@ -817,6 +864,8 @@ class Buoyant3DRunResult(c3.Conjugate3DRunResult):
         out["energy_balance"] = {"source": vo(balance["source"], "heat_rate"),
                                  "conductive_in": vo(balance["conductive_in"], "heat_rate"),
                                  "enthalpy_outflow": vo(balance["enthalpy_outflow"], "heat_rate")}
+        if self.mesh_check is not None:
+            out["mesh_check"] = dict(self.mesh_check)
         out["warnings"] = [d.code for d in self.warnings]
         out["save_fields"] = doc.si["results"]["save_fields"]
         results_common.dumps_summary(out)
