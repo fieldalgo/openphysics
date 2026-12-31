@@ -1203,9 +1203,13 @@ def multiphysics_capabilities():
 
 
 @app.get("/api/multiphysics/template")
-def multiphysics_template():
-    """The Heated silicon waveguide document of the start page."""
-    return Response(multiphysics_api.template(), media_type="application/json", headers={"Cache-Control": "no-store"})
+def multiphysics_template(model: str | None = None):
+    """The Heated silicon waveguide document of the start page; ``?model=chain3d`` gives the 3D chain's bar."""
+    try:
+        return Response(multiphysics_api.template(model), media_type="application/json",
+                        headers={"Cache-Control": "no-store"})
+    except multiphysics_api.Refused as exc:
+        return _multiphysics_refusal(exc)
 
 
 # A refusal written for users reaches these routes as RequestRefused or multiphysics_api.Refused;

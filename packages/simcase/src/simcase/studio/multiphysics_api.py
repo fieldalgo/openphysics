@@ -10,11 +10,15 @@ list) and ``simcase.providers`` lists the installed kinds and their ports as dat
 loads code from a provider. Which outputs a kind sends to couplings is the engine's to say: a
 coupling from one it does not send is reported by the check (``E-CONTRACT``) like any other.
 
-Studio edits two kinds in a multiphysics model, the ones with a coupling hook in this release:
-``thermal.steady2d`` and ``em.modes2d`` (``STUDIO_TYPES``). A document with another type is
-validated and refused for running with a plain reason. A document with one physics and no
-coupling is a format ``"0.3"`` document, and it runs through ``simcase.run``; its reply has the
-same layout as a multiphysics run's, with one group in the solve order and no couplings.
+Studio edits two kinds in a 2D multiphysics model: ``thermal.steady2d`` and ``em.modes2d``
+(``STUDIO_TYPES``). A document with another type is validated and refused for running with a plain
+reason. A document with one physics and no coupling is a format ``"0.3"`` document, and it runs through
+``simcase.run``; its reply has the same layout as a multiphysics run's, with one group in the solve order
+and no couplings.
+
+A model on a 3D component whose physics are of the chain's three types (``multiphysics_chain3d``:
+electric conduction, heat, thermal stress) runs through the same job and the same engine call. Its rules,
+its size bound and its reply are that module's; a stop of such a run keeps the physics already solved.
 
 Errors follow Studio's policy (``bodies``): a refusal written for users keeps its text, a loop
 that does not settle keeps its residual history, and anything else replies with the fixed
@@ -31,6 +35,7 @@ from pathlib import Path
 import numpy as np
 
 from simcase import Document, DocumentError, multiphysics, providers, reader, run as run_single
+from . import multiphysics_chain3d as chain3d
 from .bodies import USER_FACING, diagnostics as _diagnostics, unexpected
 # A summary's exact decimals (Decimal) as the numbers their text reads as, as the thermal routes
 # write them; default=str made 2.5 the string "2.5" in replies and session files.
@@ -86,26 +91,39 @@ def capabilities() -> dict:
                         item["combine"] = port.get("combine", "single")
                     ports.append(item)
                 studio = STUDIO_TYPES.get(type_name)
+                chain = chain3d.TYPES.get(type_name)         # added to a model on a 3D component: under its own key
                 if studio is not None:
                     reason = None
                 elif type_name in COMPOUND_TYPES:
                     reason = "solves its own coupling; start it from its template on the start page"
+                elif chain is not None:
+                    reason = "is added to a model on a 3D component"
                 else:
                     reason = "is not part of multiphysics models in Studio in this release"
                 entry["types"].append({"type": type_name, "kind": kind_name, "field": kind["field"],
                                        "label": studio["label"] if studio else type_name, "ports": ports,
                                        "addable": studio is not None, "reason": reason,
                                        "prefix": studio["prefix"] if studio else None,
-                                       "entry": studio["entry"] if studio else None})
+                                       "entry": studio["entry"] if studio else None,
+                                       "chain3d": None if chain is None else
+                                       {key: chain[key] for key in ("label", "prefix", "entry")}})
         listing.append(entry)
     return {"schema_version": 1, "envelope": multiphysics.ENVELOPE, "result": multiphysics.RESULT_FORMAT,
             "providers": listing, "transfers": ["same_mesh"],     # the one transfer of D2
-            "limits": {"running_jobs": MAX_RUNNING}}
+            "limits": {"running_jobs": MAX_RUNNING, "chain3d_tetrahedra": chain3d.LIMIT_TETRAHEDRA},
+            "chain3d": {"types": list(chain3d.TYPES), "links": [list(link) for link in chain3d.LINKS],
+                        "template": "chain3d"}}
 
 
-def template() -> bytes:
-    """The Heated silicon waveguide document, as shipped."""
-    return TEMPLATE.read_bytes()
+def template(model: str | None = None) -> bytes:
+    """The Heated silicon waveguide document, as shipped; ``model`` "chain3d" gives the shipped bar of the 3D
+    chain instead."""
+    if model is None:
+        return TEMPLATE.read_bytes()
+    if model == "chain3d":
+        return chain3d.template()
+    raise Refused(404, f'no multiphysics template is named "{model}"; the templates are the default one and '
+                       '"chain3d"')
 
 
 # -- validation ---------------------------------------------------------------------------------
@@ -144,6 +162,9 @@ def _types(tree: dict) -> list:
 def studio_refusal(tree: dict) -> str | None:
     """Why Studio does not run this document (None when it does). A type that is not a name is the
     reader's to refuse (its diagnostics name it at its path), so it is left out here."""
+    if chain3d.concerns(tree):                    # a model of the 3D chain: its own rule, the ones below untouched
+        study = tree.get("study") if isinstance(tree.get("study"), dict) else {}
+        return chain3d.refusal(tree) or (SWEEP_REFUSAL if study.get("type") == "sweep" else None)
     others = sorted({t for t in _types(tree) if isinstance(t, str) and t not in STUDIO_TYPES})
     if others and len(_types(tree)) == 1:
         geometry = tree.get("geometry") if isinstance(tree.get("geometry"), dict) else {}
@@ -194,6 +215,11 @@ class Jobs:
             doc = Document.from_dict(tree)
         except DocumentError as exc:
             raise Refused(400, str(exc))
+        chain = chain3d.concerns(tree)
+        if chain:                                 # too large for this page: said before anything is solved
+            large = chain3d.size_refusal(tree)
+            if large:
+                raise Refused(400, large)
         job_id = "mp-" + uuid.uuid4().hex[:12]
         with self.lock:
             if sum(j["status"] == "running" for j in self.jobs.values()) >= MAX_RUNNING:
@@ -203,7 +229,8 @@ class Jobs:
             for key in finished[:-MAX_FINISHED] if len(finished) > MAX_FINISHED else []:
                 del self.jobs[key]
             self.jobs[job_id] = {"status": "running", "events": [], "solving": None, "stop": False,
-                                 "error": None, "result": None}
+                                 "error": None, "result": None, "chain": chain, "partial": None,
+                                 "order": derived_order(tree)}
         try:
             start_thread(self.work, (job_id, doc))
         except Exception:
@@ -221,13 +248,22 @@ class Jobs:
             elif event["event"] == "loop_started":
                 job["solving"] = list(event["physics"])
             stop = job["stop"]
+            if stop and job.get("chain") and event["event"] == "physics_finished" and \
+                    event["physics"] == job["order"][-1][-1]:
+                stop = False                          # the last physics of a chain is solved: the run is whole
         if stop:
             raise Stopped()
 
     def work(self, job_id: str, doc: Document):
         emit = lambda event: self._event(job_id, event)
+        with self.lock:
+            chain = bool(self.jobs[job_id].get("chain"))
+        kept: dict = {}                               # a chain's physics as they are solved: what a stop keeps
         try:
-            if doc["openphysics"] == multiphysics.ENVELOPE:
+            if chain:
+                result = multiphysics.run(doc, verbose=False, on_event=emit, on_result=kept.__setitem__)
+                payload = result_payload(result)
+            elif doc["openphysics"] == multiphysics.ENVELOPE:
                 result = multiphysics.run(doc, verbose=False, on_event=emit)
                 payload = result_payload(result)
             else:
@@ -239,10 +275,13 @@ class Jobs:
                 payload = single_payload(doc, name, single)
             with self.lock:
                 job = self.jobs[job_id]
-                if job["stop"]:
+                if job["stop"] and not chain:         # a chain that reached its end is whole: nothing to stop
                     raise Stopped()
                 job.update(status="done", result=payload, solving=None)
         except Stopped:
+            if chain and kept:
+                self._keep(job_id, doc, kept)
+                return
             with self.lock:
                 self.jobs[job_id].update(status="stopped", solving=None,
                                          error={"message": "Run stopped. No result was kept."})
@@ -260,6 +299,19 @@ class Jobs:
             with self.lock:
                 self.jobs[job_id].update(status="error", solving=None, error=error)
 
+    def _keep(self, job_id: str, doc: Document, kept: dict):
+        """A stopped chain: the physics solved before the stop stay, as a run that is not complete."""
+        with self.lock:
+            events, order = list(self.jobs[job_id]["events"]), self.jobs[job_id]["order"]
+        seconds = {e["physics"]: e["seconds"] for e in events if e["event"] == "physics_finished"}
+        try:
+            partial = chain3d.partial_payload(doc, kept, order, seconds)
+            words = chain3d.stopped_words(partial["stopped"]["solved"], partial["stopped"]["not_solved"])
+        except Exception as exc:                      # the run was stopped either way; say what happened to the rest
+            partial, words = None, "Run stopped. " + unexpected(exc, "multiphysics job")
+        with self.lock:
+            self.jobs[job_id].update(status="stopped", solving=None, partial=partial, error={"message": words})
+
     def get(self, job_id: str) -> dict:
         with self.lock:
             job = self.jobs.get(job_id)
@@ -270,19 +322,27 @@ class Jobs:
     def status(self, job_id: str, after: int = 0) -> dict:
         job = self.get(job_id)
         with self.lock:
-            return {"job": job_id, "status": job["status"], "solving": job["solving"],
-                    "events": job["events"][after:], "event_count": len(job["events"]),
-                    "error": job["error"], "has_result": job["result"] is not None}
+            reply = {"job": job_id, "status": job["status"], "solving": job["solving"],
+                     "events": job["events"][after:], "event_count": len(job["events"]),
+                     "error": job["error"], "has_result": job["result"] is not None}
+            if job.get("partial") is not None:
+                reply["has_partial"] = True          # a stopped chain: its result route gives what was solved
+            return reply
 
     def stop(self, job_id: str) -> dict:
         job = self.get(job_id)
         with self.lock:
             if job["status"] == "running":
                 job["stop"] = True
-            return {"job": job_id, "status": job["status"], "stopping": job["stop"]}
+            reply = {"job": job_id, "status": job["status"], "stopping": job["stop"]}
+            if job.get("chain"):
+                reply["keeps"] = True                # the physics solved before the stop are kept
+            return reply
 
     def result(self, job_id: str) -> dict:
         job = self.get(job_id)
+        if job["status"] == "stopped" and job.get("partial") is not None:
+            return job["partial"]
         if job["status"] != "done":
             raise Refused(409, f"the job is {job['status']}; it has no result")
         return job["result"]
@@ -354,6 +414,8 @@ def _physics_payload(type_name: str, res, doc) -> dict:
 
 
 def result_payload(result) -> dict:
+    if chain3d.is_result(result.results):
+        return chain3d.payload(result)
     summary = result.summary()
     first = next((r for r in result.results.values() if hasattr(r, "node_coordinates")), None)
     return {"result": summary["result"], "name": summary["name"], "solve_order": summary["solve_order"],

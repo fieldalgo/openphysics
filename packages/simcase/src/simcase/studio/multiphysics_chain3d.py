@@ -1,0 +1,278 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+
+"""The 3D chain of a multiphysics model in Studio: electric conduction, heat and thermal stress on one 3D component.
+
+``multiphysics_api`` asks this module which documents are a chain Studio runs (``concerns``, ``refusal``), whether
+one is too large for the page (``size_refusal``, before anything is solved) and what the reply of a run holds
+(``payload``, and ``partial_payload`` for a run that was stopped). The run itself is ``simcase.multiphysics.run``:
+nothing is solved or interpolated here.
+
+A reply does not carry the volume arrays (122 MB as JSON at 63,000 nodes). It carries the outer surface of the
+mesh and, for each field the page draws, the engine's values there as float32 for the drawing, with two ranges in
+float64: the one on the surface, which is what a picture of the surface can show, and the one of the whole array
+with where each extreme is and whether that place is on the surface. A vector field comes as its stored
+components and as their magnitude, which is the norm of each stored row and no result of the engine's own.
+"""
+
+from __future__ import annotations
+
+import base64
+import json
+
+import numpy as np
+
+from simcase import build_thermal3d_mesh, estimate_mesh3d, examples, multiphysics
+from .bodies import USER_FACING
+from .thermal_api import json_value
+
+#: the types of the chain: the label and file-name prefix of a new entry, the entry it starts with (boundary names of
+#: a component that holds one ``layers`` feature), and the arrays of its result that the page draws
+TYPES = {
+    "electric.steady3d": {
+        "label": "Electric conduction", "prefix": "dc",
+        "entry": {"type": "electric.steady3d", "prescribed_electric_potential": {"left": "0.1 V", "right": "0 V"}},
+        "fields": ("electric_potential", "current_density", "joule_power_density")},
+    "thermal.steady3d": {
+        "label": "Heat transfer", "prefix": "heat",
+        "entry": {"type": "thermal.steady3d", "prescribed_temperature": {"left": "300 K"}},
+        "fields": ("temperature", "heat_flux")},
+    "mechanics.thermoelastic3d": {
+        "label": "Thermal stress", "prefix": "structure",
+        "entry": {"type": "mechanics.thermoelastic3d", "stress_free_temperature": "300 K",
+                  "supports": {"left": "fixed"}},
+        "fields": ("displacement", "von_mises_stress", "stress")},
+}
+#: the two links of the chain, as ``type.port`` pairs: what Add coupling offers first on a 3D model
+LINKS = (("electric.steady3d.joule_power_density", "thermal.steady3d.heat_source_density"),
+         ("thermal.steady3d.temperature", "mechanics.thermoelastic3d.temperature"))
+#: the shipped document a new 3D model starts from
+TEMPLATE = "multiphysics_joule_thermoelastic_bar3d"
+#: the largest chain this page runs, in tetrahedra. Measured on one machine with one BLAS thread (see the page's
+#: documentation): the largest size tried whose run took at most 60 s, whose reply and whose saved run were at most
+#: 4 MiB each and whose first picture took at most 3 s. The engine's own limit (mesh.element_count_limit) is above it.
+LIMIT_TETRAHEDRA = 417_792
+#: what a coupling hands over, read from the two summaries the engine writes: (quantity, sent, received), each a
+#: path of keys in the summary of the physics on that side
+HANDED_OVER = {
+    "joule_power_density": {"kind": "total", "sent": ("balance", "joule_power"), "received": ("generated_heat_rate",)},
+    "temperature": {"kind": "range", "sent": ("minimum_temperature", "maximum_temperature"),
+                    "received": ("minimum_temperature", "maximum_temperature")},
+}
+#: the six stored components of a symmetric tensor that are drawn, as (row, column)
+TENSOR = ((0, 0), (1, 1), (2, 2), (0, 1), (0, 2), (1, 2))
+
+
+def _types(tree: dict) -> list:
+    physics = tree.get("physics") if isinstance(tree.get("physics"), dict) else {}
+    return [p.get("type") for p in physics.values() if isinstance(p, dict)]
+
+
+def concerns(tree: dict) -> bool:
+    """Whether the document is a multiphysics model with two or more physics, one of them of the chain's types:
+    this module's rules decide whether Studio runs it. Every other document is the 2D rules'."""
+    types = _types(tree)
+    return tree.get("openphysics") == multiphysics.ENVELOPE and len(types) >= 2 and any(
+        isinstance(t, str) and t in TYPES for t in types)
+
+
+def refusal(tree: dict) -> str | None:
+    """Why Studio does not run this chain model (None when it does): a physics of another type among them.
+    Whether the couplings are right, and everything else, is the engine's check to say."""
+    others = sorted({t for t in _types(tree) if isinstance(t, str) and t not in TYPES})
+    if not others:
+        return None
+    return ("Studio runs a 3D multiphysics model whose physics are electric.steady3d, thermal.steady3d and "
+            f"mechanics.thermoelastic3d; this model also has {', '.join(others)}. Give every physics one of the "
+            "three types, or remove the others, to run it here.")
+
+
+def size_refusal(tree: dict) -> str | None:
+    """Why the chain is too large for this page, known before anything is solved (None when it is not). The
+    engine's own refusals of the mesh come back in the engine's words."""
+    try:
+        estimate = estimate_mesh3d(tree)
+        count, exact = int(estimate.tetrahedra), estimate.count == "exact"
+        if not exact and count <= LIMIT_TETRAHEDRA and estimate.route == "extrude":
+            mesh = build_thermal3d_mesh(tree)                # the footprint is too large for the estimate to count
+            count, exact = int(mesh.num_tets), True
+    except USER_FACING as exc:
+        return str(exc)
+    if count <= LIMIT_TETRAHEDRA:
+        return None
+    return (f"This model has {'' if exact else 'at least '}{count:,} tetrahedra. Studio's multiphysics page runs a 3D "
+            f"chain of up to {LIMIT_TETRAHEDRA:,}. Use a larger mesh.element_size, or run it with simcase run.")
+
+
+def template() -> bytes:
+    """The shipped bar of the chain, as a document to start from."""
+    return json.dumps(examples.document(TEMPLATE), indent=2, ensure_ascii=True).encode("ascii")
+
+
+# -- the reply of a run ---------------------------------------------------------------------------------------
+
+def is_result(results: dict) -> bool:
+    """Whether every result is of a mesh of tetrahedra (the chain's), so that the reply is this module's."""
+    return bool(results) and all(hasattr(r, "tetrahedra") and hasattr(r, "mesh") for r in results.values())
+
+
+def _b64(array, kind: str) -> str:
+    return base64.b64encode(np.ascontiguousarray(array, dtype=kind).tobytes()).decode("ascii")
+
+
+class Surface:
+    """The outer surface of a mesh of tetrahedra: its nodes, its triangles, and the tetrahedron and the boundary
+    name of each triangle."""
+
+    def __init__(self, mesh):
+        faces = np.asarray(mesh.outward_boundary_faces(), dtype=np.int64)
+        self.nodes, inverse = np.unique(faces, return_inverse=True)
+        self.triangles = inverse.reshape(-1, 3)
+        tets = np.asarray(mesh.tets, dtype=np.int64)
+        count = np.int64(int(np.asarray(mesh.nodes).shape[0]) + 1)
+
+        def key(rows):
+            rows = np.sort(rows, axis=1)
+            return (rows[:, 0] * count + rows[:, 1]) * count + rows[:, 2]
+        every = tets[:, [[0, 1, 2], [0, 1, 3], [0, 2, 3], [1, 2, 3]]].reshape(-1, 3)
+        keys, owner = key(every), np.repeat(np.arange(len(tets)), 4)
+        order = np.argsort(keys, kind="stable")
+        wanted = key(faces)
+        self.owner = owner[order][np.searchsorted(keys[order], wanted)]       # an outer face has one tetrahedron
+        self.names = sorted(mesh.tagged_faces)
+        named = np.full(len(faces), -1, dtype=np.int64)
+        position = {int(k): i for i, k in enumerate(wanted)}
+        for index, name in enumerate(self.names):
+            for k in key(np.asarray(mesh.tagged_faces[name], dtype=np.int64).reshape(-1, 3)):
+                if int(k) in position:
+                    named[position[int(k)]] = index
+        self.name_of = named
+        self.on_surface_node = np.zeros(int(np.asarray(mesh.nodes).shape[0]), dtype=bool)
+        self.on_surface_node[self.nodes] = True
+        self.on_surface_tet = np.zeros(len(tets), dtype=bool)
+        self.on_surface_tet[self.owner] = True
+
+
+def _mesh(mesh, surface: Surface) -> dict:
+    nodes = np.asarray(mesh.nodes, dtype=float)
+    return {"dimension": 3, "unit": "m",
+            "counts": {"nodes": int(nodes.shape[0]), "tetrahedra": int(mesh.num_tets),
+                       "surface_nodes": int(len(surface.nodes)), "surface_triangles": int(len(surface.triangles))},
+            "positions": _b64(nodes[surface.nodes], "<f4"),
+            "triangles": surface.triangles.tolist(),
+            "regions": np.asarray(mesh.regions, dtype=np.int64)[surface.owner].tolist(),
+            "region_names": list(mesh.region_names),
+            "boundaries": {"names": list(surface.names), "triangle": surface.name_of.tolist()}}
+
+
+def _extreme(values, index: int, where, on_surface) -> dict:
+    return {"value": float(values[index]), "index": int(index), "position": [float(c) for c in where[index]],
+            "on_surface": bool(on_surface[index])}
+
+
+def _field(name: str, component, unit: str, location: str, values, surface: Surface, nodes, centroids) -> dict:
+    """One drawn map of ``values`` (one float64 per node or per tetrahedron)."""
+    values = np.asarray(values, dtype=float)
+    if location == "node":
+        shown, where, flag = values[surface.nodes], nodes, surface.on_surface_node
+    else:
+        shown, where, flag = values[surface.owner], centroids, surface.on_surface_tet
+    low, high = int(np.argmin(values)), int(np.argmax(values))
+    return {"name": name, "component": component, "unit": unit, "location": location,
+            "values": _b64(shown, "<f4"),
+            "surface": {"min": float(shown.min()), "max": float(shown.max())},
+            "volume": {"min": _extreme(values, low, where, flag), "max": _extreme(values, high, where, flag)}}
+
+
+def _fields(type_name: str, res, summary: dict, surface: Surface) -> list:
+    arrays = res.arrays()
+    nodes = np.asarray(arrays["node_coordinates"], dtype=float)
+    centroids = nodes[np.asarray(arrays["tetrahedra"], dtype=np.int64)].mean(axis=1)
+    out = []
+    for name in TYPES[type_name]["fields"]:
+        array = np.asarray(arrays[name], dtype=float)
+        unit = summary["field_units"][name]
+        location = "node" if summary["field_locations"][name] == "nodes" else "element"
+        make = lambda component, values: out.append(
+            _field(name, component, unit, location, values, surface, nodes, centroids))
+        if array.ndim == 1:
+            make(None, array)
+        elif array.ndim == 2:
+            for axis, label in enumerate(summary["field_components"][name]):
+                make(label, array[:, axis])
+            make("magnitude", np.linalg.norm(array, axis=1))
+        else:
+            labels = np.asarray(summary["field_components"][name]).reshape(3, 3)
+            for row, column in TENSOR:
+                make(str(labels[row, column]), array[:, row, column])
+    return out
+
+
+def _physics(type_name: str, res, surface: Surface) -> dict:
+    summary = res.summary()
+    return {"type": type_name, "summary": json_value(summary), "fields": _fields(type_name, res, summary, surface)}
+
+
+def _read(summary: dict, path: tuple):
+    value = summary
+    for key in path:
+        value = value[key]
+    return json_value(value)
+
+
+def handed_over(couplings: dict, summaries: dict) -> dict:
+    """For each coupling record, what the two physics' summaries say went over it: the total on each side for a
+    density, the range on each side for a temperature. Each number is one the engine wrote, with where it stands."""
+    out = {}
+    for name, record in couplings.items():
+        known = HANDED_OVER.get(record.get("quantity"))
+        source, target = record["from"].partition(".")[0], record["to"].partition(".")[0]
+        if known is None or source not in summaries or target not in summaries:
+            continue
+        sides = {}
+        for side, physics in (("sent", source), ("received", target)):
+            paths = known[side] if known["kind"] == "range" else (known[side],)
+            paths = [(p,) if isinstance(p, str) else tuple(p) for p in paths]
+            sides[side] = {"physics": physics, "summary_keys": [".".join(p) for p in paths],
+                           "values": [_read(summaries[physics], p) for p in paths]}
+        out[name] = {"kind": known["kind"], **sides}
+    return out
+
+
+def payload(result) -> dict:
+    """The reply of a whole chain run: the engine's top summary, the surface, and each physics' summary and maps."""
+    summary = result.summary()
+    types = {name: result.doc.si["physics"][name]["type"] for name in result.results}
+    first = next(iter(result.results.values()))
+    surface = Surface(first.mesh)
+    summaries = {name: res.summary() for name, res in result.results.items()}
+    return {"result": summary["result"], "name": summary["name"], "solve_order": summary["solve_order"],
+            "couplings": summary["couplings"], "loops": summary["loops"], "timing": summary["timing"],
+            "diagnostics": summary["diagnostics"], "mesh": _mesh(first.mesh, surface),
+            "handed_over": handed_over(summary["couplings"], summaries),
+            "physics": {name: _physics(types[name], res, surface) for name, res in result.results.items()}}
+
+
+def partial_payload(doc, kept: dict, order: list, seconds: dict) -> dict:
+    """What a stopped run leaves: the physics solved before the stop, each as in a whole run. The coupling
+    records belong to a whole run and are not here."""
+    types = {name: doc.si["physics"][name]["type"] for name in kept}
+    first = next(iter(kept.values()))
+    surface = Surface(first.mesh)
+    names = [name for group in order for name in group]
+    found = []
+    for res in kept.values():
+        for item in res.summary().get("diagnostics", []):
+            if item not in found:
+                found.append(item)
+    return {"result": multiphysics.RESULT_FORMAT, "name": doc.si.get("name"), "solve_order": order, "couplings": {},
+            "loops": [], "timing": {"physics": {name: seconds[name] for name in kept if name in seconds}},
+            "diagnostics": json_value(found), "mesh": _mesh(first.mesh, surface), "handed_over": {},
+            "stopped": {"solved": list(kept), "not_solved": [name for name in names if name not in kept]},
+            "physics": {name: _physics(types[name], res, surface) for name, res in kept.items()}}
+
+
+def stopped_words(solved: list, not_solved: list) -> str:
+    return (f"Run stopped after {solved[-1]}. What was solved before the stop is kept ({', '.join(solved)}); "
+            f"{', '.join(not_solved)} {'was' if len(not_solved) == 1 else 'were'} not solved, and this run is not "
+            "complete.")

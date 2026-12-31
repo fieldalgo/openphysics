@@ -349,6 +349,13 @@ result.save("heated_slab_results")
 받아들인 반복에서는 `loop_started`, 잰 잔차마다 `loop_iteration`(`iteration`, `residual`, `unit`),
 `loop_finished`(`iterations`)입니다.
 
+`multiphysics.run(doc, on_result=keep)`은 물리 하나가 풀리자마자, 그 물리의 `physics_finished` 사건보다 먼저
+`keep(name, result)`를 부릅니다. `result`는 돌려받는 결과의 `results[name]`이 가리키는 바로 그 객체입니다.
+받아들인 반복의 물리들은 반복이 수렴했을 때 한 번씩, `loop_finished`보다 먼저 넘어옵니다. 그래서 콜백에서
+실행을 끝내는 쪽은 그 전에 풀린 것을 가지고 있게 됩니다. Studio가 3D 사슬을 멈출 때 이렇게 합니다. 두 콜백
+가운데 어느 쪽에서든 예외가 나면 실행은 그 예외로 끝납니다. `on_result`를 주지 않으면 실행과 사건과 결과는
+전과 같습니다.
+
 ## 결합 훅은 내부용입니다
 
 종류는 결합 훅(`PhysicsKind.coupling`, `multiphysics.CouplingHook`)으로 다중물리 문서에 참여합니다.
