@@ -33,6 +33,8 @@ from .quadratic_mesh3d import TET10_EDGES, QuadraticMesh3D
 INTERFACE = "interface"
 START = "mean"                   # Newton's start: the prescribed mean per connected component
 _CHUNK = 512                     # tetrahedra per block of the heat assembly
+#: the P2 basis derivatives at the points of galerkin._navier_stokes3d_common (duffy(4)), (Q, 10, 4), for the convection blocks
+_NS_DERIV = adapter.tet10_basis(common.duffy(4)[0])[1]
 _SERIES = 1e-3                   # below this cell Peclet number, coth(Pe) - 1/Pe by its series (conjugate_heat3d)
 
 #: test hooks for the registered fault injections (amendment item 9 and G12); the defaults are the solver
@@ -671,7 +673,7 @@ class Coupled:
         assembled with matrix products): C(u) int rho N_a (u . grad N_b) on matching components, N(u) int rho N_a
         N_b du_i/dx_j at row (a, i), column (b, j)."""
         fl = part.flow
-        values, deriv = fl.values, fl.deriv
+        values, deriv = fl.values, _NS_DERIV           # the derivatives System no longer keeps
         n = 3 * part.n2
         pp = (values[:, :, None] * values[:, None, :]).reshape(len(values), 100)
         U = u_k.reshape(-1, 3)

@@ -239,6 +239,12 @@ class Prepared:
     notes: list
 
     @property
+    def held_temperatures(self):
+        """The engine's ``prescribed_temperature``: the coupled solve holds every point of a held boundary, so the
+        post-processing of ``thermal.conjugate3d`` divides its heat as written."""
+        return self.kwargs["prescribed_temperature"] or {}
+
+    @property
     def heat_kwargs(self):
         """The heat data in the form ``thermal.conjugate3d``'s post-processing reads."""
         k = self.kwargs

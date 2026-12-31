@@ -86,9 +86,9 @@ BUILTIN = {
     "mechanics.state_space3d": {"mechanics.state_space3d"},
     "laminate_damage2d": {"mechanics.laminate_damage2d"},
     "em.modes2d": {"em.modes2d"},
+    "thermal.buoyant3d": {"thermal.buoyant3d"},
     "elastohydrodynamic_contact": {"mechanics.elastohydrodynamic_contact"},
     "phase_field_fracture3d": {"mechanics.phase_field_fracture3d"},
-    "thermal.buoyant3d": {"thermal.buoyant3d"},
     "compressible_flow2d": {"flow.compressible2d"},
     "frame_large_displacement3d": {"mechanics.frame_large_displacement3d"},
     "em.transient_electroquasistatic2d": {"em.transient_electroquasistatic2d"},
@@ -242,12 +242,12 @@ def test_stage_refusals_keep_their_messages():
         "mechanics.explicit_dynamics3d", "mechanics_contact2d", "fsi2d", "participating_radiation2d",
         "acoustics_thermoviscous2d", "thermal.buoyant2d", "mhd_duct2d", "mhd2d", "mhd3d",
         "thermal.transient_buoyant2d", "em.moving_conductor3d", "thermal.state_space3d", "mechanics.state_space3d",
-        "laminate_damage2d", "elastohydrodynamic_contact", "phase_field_fracture3d",
+        "laminate_damage2d", "thermal.buoyant3d", "elastohydrodynamic_contact", "phase_field_fracture3d",
         "compressible_flow2d", "frame_large_displacement3d",
         "em.transient_electroquasistatic2d", "em.electroquasistatic2d", "em.transient_electroquasistatic3d",
         "em.electroquasistatic3d", "thermal_phase_change3d", "cyclic_wheel3d",
         "cyclic_wheel_static3d", "mechanics_shell_modes", "shell_large_displacement3d", "mhd_duct_heat2d", "thermal.low_mach_buoyant2d",
-        "vibroacoustic_exterior3d", "thermal.buoyant3d"]
+        "vibroacoustic_exterior3d"]
 
 
 @pytest.mark.parametrize("types, kind", [
