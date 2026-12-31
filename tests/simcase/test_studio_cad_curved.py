@@ -54,7 +54,7 @@ def quarter(core=False):
             n += 2
     doc, refusal = cad_heat.upgrade_to_v6(D.doc(commands))
     assert refusal is None, refusal
-    return dict(doc, version=16)
+    return dict(doc, version=17)
 
 
 def faces(doc):
