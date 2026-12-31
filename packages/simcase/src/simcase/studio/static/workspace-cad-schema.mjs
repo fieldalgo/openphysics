@@ -5,7 +5,7 @@
 // conditions.
 // tools/studio_cad/document.rs applies the same checks with the same codes and pointers.
 import {textDigest} from './workspace-cad-sha256.mjs';
-export const CAD_DOCUMENT_VERSION=16;
+export const CAD_DOCUMENT_VERSION=17;
 /** Exact millimetres per document unit. */
 export const CAD_UNITS=Object.freeze({mm:1,cm:10,m:1000,in:25.4});
 /** Right-handed built-in planes: sketch x, sketch y and normal in model coordinates. */
@@ -165,7 +165,7 @@ export const cadListLimit=grammar=>grammar>=CAD_LONG_LISTS_VERSION?512:128;
 export const CAD_ENCLOSURE_FACES=Object.freeze({box:Object.freeze(['x_low','x_high','y_low','y_high','z_low','z_high']),
  cylinder:Object.freeze(['side','low','high']),sphere:Object.freeze(['surface'])});
 const GRAMMARS={3:{ops:OPS3,rules:RULES4},4:{ops:OPS4,rules:RULES4},5:{ops:OPS5,rules:RULES5},6:{ops:OPS5,rules:RULES5},
- 7:{ops:OPS7,rules:RULES5},8:{ops:OPS8,rules:RULES5},9:{ops:OPS9,rules:RULES5},10:{ops:OPS9,rules:RULES5},11:{ops:OPS9,rules:RULES5},12:{ops:OPS9,rules:RULES5},13:{ops:OPS9,rules:RULES5},14:{ops:OPS9,rules:RULES5},15:{ops:OPS9,rules:RULES5},16:{ops:OPS16,rules:RULES5}};
+ 7:{ops:OPS7,rules:RULES5},8:{ops:OPS8,rules:RULES5},9:{ops:OPS9,rules:RULES5},10:{ops:OPS9,rules:RULES5},11:{ops:OPS9,rules:RULES5},12:{ops:OPS9,rules:RULES5},13:{ops:OPS9,rules:RULES5},14:{ops:OPS9,rules:RULES5},15:{ops:OPS9,rules:RULES5},16:{ops:OPS16,rules:RULES5},17:{ops:OPS16,rules:RULES5}};
 /** The features a pattern can repeat (version 8 section 4). */
 const PATTERNABLE=['extrude','revolve','hole'];
 /** The feature applications that the patterns of one document may make together (version 8 section 4). */
@@ -686,11 +686,20 @@ function upgradeV15(doc){
  return {...structuredClone(doc),version:16};
 }
 
-/** A document of version 1-15 as a version 16 copy: checked against its own grammar, then upgraded. */
+/**
+ * Version 16 to version 17 (version 17 section 1): `version` becomes 17; a part document or an assembly keeps its
+ * kind. Nothing else changes, so a run of the upgraded document records as version 16 did but for that number.
+ */
+function upgradeV16(doc){
+ return {...structuredClone(doc),version:17};
+}
+
+/** A document of version 1-16 as a version 17 copy: checked against its own grammar, then upgraded. */
 export function upgradeCadDocument(doc){
- if(doc?.version===15)return upgradeV15(validateCadDocument(doc,15));
- if(doc?.version===14)return upgradeV15(upgradeV14(validateCadDocument(doc,14)));
- return upgradeV15(upgradeV14(doc?.version===13?upgradeV13(validateCadDocument(doc,13)):upgradeV13(upgradeToV13(doc))));
+ if(doc?.version===16)return upgradeV16(validateCadDocument(doc,16));
+ if(doc?.version===15)return upgradeV16(upgradeV15(validateCadDocument(doc,15)));
+ if(doc?.version===14)return upgradeV16(upgradeV15(upgradeV14(validateCadDocument(doc,14))));
+ return upgradeV16(upgradeV15(upgradeV14(doc?.version===13?upgradeV13(validateCadDocument(doc,13)):upgradeV13(upgradeToV13(doc)))));
 }
 /** A document of version 1-12 as a version 13 copy. */
 function upgradeToV13(doc){
@@ -1755,7 +1764,7 @@ export function readCadDocument(doc){
  if(!isObject(doc)||doc.format!=='openphysics-cad')fail('CAD_SCHEMA','/format');
  if(Number.isInteger(doc.version)&&doc.version>CAD_DOCUMENT_VERSION)fail('CAD_VERSION_NEWER','/version',
   `This CAD document is version ${doc.version}, newer than this Studio reads (version ${CAD_DOCUMENT_VERSION}). Open it in a newer Studio.`);
- if([1,2,3,4,5,6,7,8,9,10,11,12,13,14,15].includes(doc.version))return validateCadDocument(upgradeCadDocument(doc));
+ if([1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16].includes(doc.version))return validateCadDocument(upgradeCadDocument(doc));
  if(doc.version!==CAD_DOCUMENT_VERSION)fail('CAD_VERSION','/version');
  return validateCadDocument(structuredClone(doc));
 }
