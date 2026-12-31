@@ -16,8 +16,8 @@ test('the fate of entries not yet applied',()=>{
  assert.equal(T.draftFate(saved,null),'none','the study was deleted');
  assert.equal(T.draftFate(saved,structuredClone(study)),'restore','a mesh made, a material edited, a run finished');
  assert.equal(T.draftFate(saved,{...study,bodies:['body3']}),'dropped','an undo or another edit changed the study');
- assert.equal(T.draftFate({...saved,applied:true},{...study,name:'T'}),'applied','the form\'s own Apply');
- assert.equal(T.draftFate({...saved,applied:true},study),'restore','an Apply refused leaves the study and the entries');
+ assert.equal(T.draftFate({...saved,applied:JSON.stringify({...study,name:'T'})},{...study,name:'T'}),'applied','the form\'s own Apply');
+ assert.equal(T.draftFate({...saved,applied:JSON.stringify({...study,name:'T'})},study),'restore','an Apply refused leaves the study and the entries');
 });
 
 test('entries marked by an Apply count as applied only against the study that Apply made',()=>{
