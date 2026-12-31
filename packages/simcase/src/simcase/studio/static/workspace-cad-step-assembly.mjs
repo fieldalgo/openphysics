@@ -5,7 +5,7 @@
 // occurrence, unplaced (section 4.2.3); one instance per occurrence, with its `source` and the listing's placement,
 // held by one `fixed` constraint; the file's text once, in the assembly's `files` (section 4.2.4). The refusals come
 // before any part is read: a placement that mirrors or scales, the assembly limits, and a document over 128 KiB.
-import {validateCadDocument,documentBytes,fileDigest,CadDocumentError,CAD_DOCUMENT_LIMIT,CAD_UNITS,CAD_SURFACES_VERSION,
+import {validateCadDocument,documentBytes,CAD_DOCUMENT_VERSION,fileDigest,CadDocumentError,CAD_DOCUMENT_LIMIT,CAD_UNITS,CAD_SURFACES_VERSION,
  CAD_STEP_ASSEMBLY_SINCE} from './workspace-cad-schema.mjs';
 
 /** Version 13's limits on an assembly (section 9), which a file's tree must meet (version 16 section 4.2.2). */
@@ -32,7 +32,8 @@ const colourOf=c=>Array.isArray(c)&&c.length===3&&c.every(x=>Number.isFinite(x)&
 
 /**
  * The document of section 4.2.2 from a STEP file (`fileName`, its decoded `text`) and its listing `listed` (the
- * --step-list reply, with `tree` and `solids`). Returns a version 16 assembly document, checked by the reader.
+ * --step-list reply, with `tree` and `solids`). Returns an assembly document of the current version, checked by the
+ * reader (version 16 section 4.2.2 brought the tree; a later version writes its own number).
  * Refusals, all before any part is read, as CadDocumentError: CAD_IMPORT `placement` {reason, occurrence,
  * determinant, scale} for the first occurrence whose placement is not rigid (`placement` null); CAD_IMPORT
  * `assembly_size` {reason, instances, instance_limit, part_definitions, part_definition_limit}; CAD_SIZE {bytes,
@@ -124,7 +125,7 @@ export function buildStepAssembly(fileName,text,listed){
  let next=1;const take=prefix=>`${prefix}${next++}`;
  const {bytes,sha256}=fileDigest(text),file=take('file');
  const {unit,parts,instances,constraints}=stepAssemblyPieces(fileName,listed,{file,take});
- const doc={format:'openphysics-cad',version:CAD_STEP_ASSEMBLY_SINCE,kind:'assembly',name:fileStem(fileName),unit,next_id:next,
+ const doc={format:'openphysics-cad',version:CAD_DOCUMENT_VERSION,kind:'assembly',name:fileStem(fileName),unit,next_id:next,
   files:[{id:file,name:fileName,sha256,bytes,text}],parts:parts.map(p=>({id:p.id,name:p.name,next_id:p.next_id,files:p.files,workplanes:p.workplanes,commands:p.commands})),
   instances,constraints,materials:[],bodies:[],interfaces:[],conditions:[],studies:[]};
  const size=documentBytes(doc);
