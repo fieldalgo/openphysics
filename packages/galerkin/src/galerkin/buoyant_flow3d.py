@@ -62,6 +62,12 @@ RESOLUTION_LIMIT = 1e-3
 #: (lid-driven mercury cube 0.2 m, 4e-5 m/s, rho g as a body force: 1.3e9 to 1.5e9, 1 Newton iteration instead of 4,
 #: 6.3 to 8.9 % off; the cavities, the air cube, the chimney and the manufactured case: 1.0 to 4.3)
 HYDROSTATIC_RATIO = 1e4
+#: plain_energy_balance (heat in against enthalpy out, without the -int rho_c T div u term) above this is warned:
+#: Taylor-Hood's velocity is divergence-free only weakly, so the heat taken out at the walls can differ from the heat
+#: put in by that term while relative_energy_balance (which includes it) stays at rounding. An air cube 20 mm heated
+#: by a wall flux at Ra 1e5: 68, 11, 3.1, 1.2 and 0.66 % more heat out than in at n = 2 to 6 (plain_energy_balance
+#: 0.33, 9.2e-2, 2.9e-2, 1.2e-2, 6.5e-3); two held walls with T_ref halfway cancel it by symmetry (1e-15)
+PLAIN_BALANCE_WARN = 1e-2
 INFLOW_FLOOR = 1e-9                # an inflow below this share of the largest boundary throughput is round-off
 INTERFACE = _system.INTERFACE
 SOLVERS = ("direct", "gmres")
@@ -474,6 +480,11 @@ def _result(system, u, pressure, temperature, history, path, steps_limit):
     balance = abs(imbalance) / max(gross, np.finfo(float).tiny)
     plain = abs(heat_in - heat.exterior_enthalpy_outflow) / max(gross, np.finfo(float).tiny)
     warnings, rayleigh = _warnings(system, temperature, velocity, heat)
+    if plain > PLAIN_BALANCE_WARN:
+        warnings.append(f"plain energy balance: the heat in and the enthalpy and heat out differ by {plain:.3g} of the "
+                        f"gross heat (above {PLAIN_BALANCE_WARN:g}); relative_energy_balance ({balance:.2g}) closes "
+                        "only by counting -int rho_c T div u, because the discrete velocity is divergence-free only "
+                        "weakly, so the wall heat rates are off by about that share; refine the mesh")
     if system.pyamg is not None:
         LAST["temperature_block_iterations"] = list(system.block_iterations)
     fluid_velocity, fluid_pressure = system.to_fluid(u, pressure)
