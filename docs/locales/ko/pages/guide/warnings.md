@@ -203,6 +203,7 @@ warning W-P1-LOCKING at mesh.subdivision_count
 | `W-RESONANCE-SKIPPED` | 훑은 진동수 사이의 공진이 적힌 어떤 진동수보다 물체를 크게 움직임: 훑기가 봉우리를 건너뜀. | 메시지에 적힌 공진 둘레에 적힌 간격으로 진동수를 더하세요 | [mechanics_harmonic3d › 공진 찾기](../packages/simcase/mechanics_harmonic3d.md#공진-찾기) |
 | `W-METAL-START` | 준정전 실행의 첫 시각에는 금속의 전하가 아직 움직이지 않아, 그때의 손실과 전도 전류는 뜻이 없음. | 인덱스 0의 값을 빼거나 전압을 0 V에서 시작하세요 | [em_electroquasistatic2d › 입력](../packages/simcase/em_electroquasistatic2d.md#입력) |
 | `W-CHARGE-TIME-STEP` | 시간 걸음을 모두 반으로 나누면 전하나 전류가 크게 달라짐. 가장 큰 값의 약 3 %보다 많이 틀림. | 메시지에 적힌 배수만큼 시간 간격을 줄이세요 | [em_electroquasistatic2d › 경고](../packages/simcase/em_electroquasistatic2d.md#경고) |
+| `W-LOAD-RESOLUTION` | 과도 해석의 한 단계가 가장 작은 단계에서도 시간에 따라 주어진 하중을 풀어내지 못했거나, 고정 단계가 풀어내지 못함. 결과가 그 하중의 일부를 놓쳤을 수 있음. | 하중이 바뀌는 시각을 중단점으로 주거나 더 작은 단계를 쓰십시오 | [transient_conjugate_heat › 경고](../packages/simcase/transient_conjugate_heat.md#경고) |
 
 ### 역학: 이론이나 하중의 범위
 
@@ -390,6 +391,9 @@ warning W-P1-LOCKING at mesh.subdivision_count
 | `W-PHASE-BOUNDS` | 풀이한 온도가 열원이나 열유속이 열을 더하거나 빼지 않는 쪽에서 시작·고정·주위 온도의 범위를 벗어남. 메시지가 해당하는 원인을 알림. | 벗어난 크기를 온도 범위와 비교하세요. 중요한 크기면 메시지에 적힌 원인을 따르세요. 먼저 대류 면의 요소를 줄이세요 | [thermal_phase_change3d › 결과](../packages/simcase/thermal_phase_change3d.md#결과) |
 | `W-LOW-MACH-HEAT-BALANCE` | 저마하 풀이기에서 경계를 지나는 열이 가장 큰 열 항의 1e-3보다 많이 어긋남: 메시가 유동을 풀지 못하며(Taylor-Hood 발산 결손), 열 유량과 열역학적 압력에 그만한 크기 이상의 오차가 있음. | 요소를 줄이세요. 가열하는 벽과 식히는 벽부터 줄이고 열 유량과 압력을 비교하세요 | [low_mach_buoyant_flow › 진단과 오류](../packages/simcase/low_mach_buoyant_flow.md#진단과-오류) |
 | `W-LOW-MACH-GAS-DENSITY` | 유체 부분의 채움 상태(또는 기준 온도에서 주어진 압력)에서 이상기체 밀도 P / (R T)가 0.01에서 100 kg/m^3 밖에 있음: kPa나 bar로 준 압력, 잘못된 기체 상수, 또는 기체로 준 액체. | 압력과 기체 상수의 단위를 확인하세요. 액체라면 밀도가 일정한 부력 유동 종류를 쓰세요 | [low_mach_buoyant_flow › 진단과 오류](../packages/simcase/low_mach_buoyant_flow.md#진단과-오류) |
+| `W-HEAT-CAPACITY-RANGE` | 영역의 체적 열용량이 1e2~1e7 J/(m^3 K) 밖에 있음. 단위 실수(J/(kg K)나 J 대신 kJ)일 가능성이 큼. | 체적 열용량을 J/(m^3 K)로 주십시오: 밀도 곱하기 비열이지 J/(kg K)나 kJ가 아님 | [transient_conjugate_heat › 경고](../packages/simcase/transient_conjugate_heat.md#경고) |
+| `W-TEMPERATURE-EXCURSION` | 출력 시각의 온도가 초기장, 지정 온도, 주변 온도, 열원이 허용하는 범위를 해석의 허용치보다 크게 벗어남. 거친 메시의 진동일 가능성이 큼. | 온도가 빨리 바뀌는 곳에 더 작은 요소나 `element_order` 2를 쓰고 비교 | [transient_conjugate_heat › 경고](../packages/simcase/transient_conjugate_heat.md#경고) |
+| `W-ADVECTED-REGIONS` | 한 속도가 열을 저장하는 모든 영역을 고체까지 움직여 고체가 유동과 함께 실려 감. 영역마다 속도를 주거나 고체에서 0인 속도를 주어야 함. | 영역마다 속도를 주거나(고체는 정지), 고체에서 0인 속도를 주십시오 | [transient_conjugate_heat › 경고](../packages/simcase/transient_conjugate_heat.md#경고) |
 
 ### 화학종과 전기화학
 
