@@ -435,6 +435,7 @@ jobs:
       - name: Install the checkers' own requirement
         run: python -m pip install -c tools/requirements-py312-linux.txt packaging
       - name: Compare PyPI's files with the build, pip install openphysics from PyPI and run the smoke check
+        shell: bash  # PowerShell, the default on Windows, reads "$VERSION" as empty
         env:
           VERSION: ${{ needs.build.outputs.version }}
         run: python -X utf8 tools/check_release_install.py --from-pypi "$VERSION" --sha256sums dist/SHA256SUMS --report release-verify/report.json

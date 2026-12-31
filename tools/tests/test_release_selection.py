@@ -129,6 +129,25 @@ def test_every_platform_installs_openphysics_and_openphysics_cad_with_both_pytho
     assert JOBS["install"]["needs"] == "assemble" and JOBS["publish"]["needs"] == ["build", "assemble", "install"]
 
 
+@pytest.mark.parametrize("path", sorted(WORKFLOWS.glob("*.yml")), ids=lambda path: path.name)
+def test_a_windows_step_that_reads_a_shell_variable_names_bash(path):
+    # The default shell on Windows is PowerShell, where "$VERSION" is not the environment variable but an empty
+    # string: the 0.0.2 release's verify job asked pip for `openphysics==` there. A dry run does not reach verify.
+    data = workflow(path.name)
+    wrong = []
+    for name, job in data["jobs"].items():
+        if "windows" not in f"{job.get('runs-on')} {job.get('strategy')}":
+            continue
+        shells = [scope.get("defaults", {}).get("run", {}).get("shell") for scope in (job, data)]
+        for step in job.get("steps", []):
+            # `if: matrix.image` keeps a step to the Linux rows, which build in a container image
+            if step.get("if") == "matrix.image" or any([step.get("shell"), *shells]):
+                continue
+            if re.search(r"\$\{?[A-Za-z_]", step.get("run", "")):
+                wrong.append((name, step.get("name")))
+    assert not wrong
+
+
 def test_the_upload_goes_in_dependency_order_and_checks_pypi_before_openphysics():
     steps = JOBS["publish"]["steps"]
     split = next(step["run"] for step in steps if "SHA256SUMS" in step.get("run", ""))
