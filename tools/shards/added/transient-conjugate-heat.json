@@ -5,7 +5,7 @@
    "tests/refsol/test_plug_flow_wall_reference.py": 2.0,
    "tests/simcase/test_transient_conjugate_heat2d.py": 58.0,
    "tests/simcase/test_transient_conjugate_heat2d_energy.py": 60.0,
-   "tests/simcase/test_transient_conjugate_heat2d_inlets.py": 95.0,
+   "tests/simcase/test_transient_conjugate_heat2d_inlets.py": 99.0,
    "tests/simcase/test_transient_conjugate_heat2d_laminar.py": 40.0,
    "tests/simcase/test_transient_conjugate_heat2d_steps.py": 21.0,
    "tests/simcase/test_transient_conjugate_heat2d_summary.py": 150.0,

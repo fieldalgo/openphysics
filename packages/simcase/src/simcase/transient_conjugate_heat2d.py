@@ -524,9 +524,9 @@ class TransientConjugateRunResult:
         return out
 
     def unsettled_end(self, flows):
-        """``(tag, time, storage share)`` when fluid enters through a prescribed temperature and the step that ends at
+        """``(tags, time, storage share)`` when fluid enters through a prescribed temperature and the step that ends at
         the last output has not settled (``step_scales``), so that no output after the run settles was judged against
-        its own step; else None. ``tag`` is the first such inlet. None too for a run at rest, whose last step's scale
+        its own step; else None. ``tags`` are those inlets. None too for a run at rest, whose last step's scale
         is at most BALANCE_FLOOR of the run's (its heat rates are round-off; ``inlet_findings`` does not judge it)."""
         scale, settled = self.step_scales()[-1]
         if scale <= BALANCE_FLOOR * self.run_scale():
@@ -538,7 +538,7 @@ class TransientConjugateRunResult:
         if settled or not inlets:
             return None
         j = int(np.flatnonzero(self.interval_of_steps() == k - 1)[-1])
-        return inlets[0], float(self.time[k]), abs(float(self.heat.heat_storage_rate_per_depth[j])) / scale
+        return inlets, float(self.time[k]), abs(float(self.heat.heat_storage_rate_per_depth[j])) / scale
 
     def inlet_findings(self) -> dict:
         """The steady kind's inlet rules at every output time after the first, against the run's one scale and, where
@@ -762,8 +762,11 @@ class TransientConjugateRunResult:
                 f"{jump:.6g} K: the prescribed value holds from the start and the free nodes keep the initial field, so "
                 "the first steps carry the run's largest error (the adaptive steps start small to follow it)"))
         unsettled = self.unsettled_end(flows)
-        if unsettled is not None and not [d for d in notes if d.code.startswith("W-INLET")]:
-            tag, t, share = unsettled
+        warned = {d.path for d in notes if d.code.startswith("W-INLET")}
+        for tag in (unsettled[0] if unsettled is not None else ()):
+            if f"{path}.prescribed_temperature.{tag}" in warned:
+                continue
+            _tags, t, share = unsettled
             self.doc.diagnostics.append(Diagnostic(
                 "I-INLET-UNSETTLED", f"{path}.prescribed_temperature.{tag}",
                 f"the step that ends at the last output time ({t:.6g} s) is still {100 * share:.2g} % storage (above "
