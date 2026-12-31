@@ -1,0 +1,217 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""The CAD natural frequency corpus (cad_modes_cases.json) checked on its own: the file is what its builder
+(cad_modes_values.py) writes, every reference is recomputed from the oracle (cad_modes_oracle.py), the oracle
+is checked against independent computations (the bar's equation for equal materials, numerical integrals of
+the effective mass, the beam's slender limit and its convergence), the stored scikit-fem record is the one its
+generator wrote, and the gates are contract version 17 section 8's. No implementation of version 17 is
+involved; every case is registered and none is run by anything yet."""
+import hashlib
+import json
+import math
+from pathlib import Path
+
+import cad_modes_oracle as O
+import cad_modes_values as V
+import numpy as np
+import pytest
+from scipy import integrate
+
+HERE = Path(__file__).parent
+ROOT = HERE.parents[1]
+CORPUS = json.loads((HERE / "cad_modes_cases.json").read_text(encoding="utf-8"))
+CASES = {c["id"]: c for c in CORPUS["cases"]}
+RECORD = json.loads((HERE / "reference_values" / "skfem" / "cad_modes_cantilever3d.json").read_text(encoding="utf-8"))
+STEEL, S0, AL = (CORPUS["materials"][k] for k in ("steel", "steel_nu0", "aluminium_nu0"))
+
+
+def step(cid, op, label=None):
+    found = [s for s in CASES[cid]["steps"] if s["op"] == op and (label is None or s.get("label") == label)]
+    assert found, (cid, op, label)
+    return found
+
+
+def test_corpus_is_what_its_builder_writes():
+    assert json.dumps(V.build(), indent=1, ensure_ascii=False) + "\n" == (HERE / "cad_modes_cases.json").read_text(
+        encoding="utf-8")
+
+
+def test_corpus_shape():
+    assert CORPUS["format"] == "openphysics-cad-modes-cases"
+    assert [c["id"] for c in CORPUS["cases"]] == [f"MO{i}" for i in range(1, 11)]
+    assert "51534d69b8" in CORPUS["registered_against"]
+    for c in CORPUS["cases"]:
+        assert c["status"] == "registered" and "runner" not in c, c["id"]
+        assert set(c["criteria"]) <= {int(k) for k in CORPUS["criteria"]}, c["id"]
+        start = c["start"]
+        if start.startswith("step:"):
+            assert (HERE / "data" / "cad_step" / start[5:]).is_file()
+        else:
+            assert start in CORPUS["fixtures"], c["id"]
+        assert {s["op"] for s in c["steps"]} <= set(CORPUS["steps"]), c["id"]
+        for s in c["steps"]:
+            if s["op"] == "start":
+                assert s["fixture"] in CORPUS["fixtures"]
+    registered = [c["id"] for c in CORPUS["cases"] if c["status"] == "registered"]
+    print(f"\nCAD natural frequency corpus: 0 wired, {len(registered)} registered and not run by anything")
+
+
+def test_fixtures_have_the_stated_measures():
+    """The sketch dimensions and depths of each fixture are the ones the cases' texts give (mm)."""
+    def dims(doc):
+        out = []
+        for c in doc["commands"]:
+            if c["op"] == "sketch":
+                k = {x["id"].removeprefix("r-"): x.get("value") for x in c["constraints"]}
+                out.append([k["width"], k["height"]])
+            if c["op"] == "extrude":
+                out[-1].append(c["depth"])
+        return out
+    f = CORPUS["fixtures"]
+    assert dims(f["bar"]) == [[10, 10, 100]]
+    assert dims(f["bar_pair"]) == [[10, 10, 60], [10, 10, 40]]
+    assert dims(f["cantilever"]) == [[200, 10, 5]]
+    assert dims(f["cantilever_square"]) == [[200, 10, 10]]
+    assert dims(f["cantilever_half"]) == [[200, 5, 5]]
+    assert dims(f["cube_1mm"]) == [[1, 1, 1]]
+
+
+def test_mo1_references_are_the_closed_forms():
+    c = wave_speed = math.sqrt(S0["young_modulus"] / S0["density"])
+    converge = step("MO1", "converge_modes")
+    ff = [(2 * n - 1) * c / (4 * 0.1) for n in (1, 2, 3)]
+    hh = [n * c / (2 * 0.1) for n in (1, 2, 3)]
+    assert wave_speed == pytest.approx(5047.5, rel=1e-4)
+    for s, ref in zip(converge, (ff, ff, hh, hh)):
+        assert s["reference_hz"] == pytest.approx(ref, rel=1e-14)
+        assert s["expect_mass_kg"]["value"] == pytest.approx(S0["density"] * 1e-5, rel=1e-14)
+    assert [s["order_min"] for s in converge] == [1.7, 3.4, 1.7, 3.4]
+    assert [s["h_mm"] for s in converge] == [[10, 5, 2.5], [20, 10, 5]] * 2
+    assert [s.get("finest_error_rel_max") for s in converge] == [None, 1e-4, None, 1e-4]
+
+
+def test_mo1_axial_modes_are_the_lowest():
+    """Every non-axial mode of the bar held by symmetry on its sides lies above the third axial mode of either
+    support, and above the third of MO4's series bar (the premise of comparing by rank)."""
+    floor = O.non_axial_floor_hz(0.01, S0["young_modulus"], S0["poisson_ratio"], S0["density"])
+    assert max(step("MO1", "converge_modes")[2]["reference_hz"]) < floor / 2
+    al_floor = O.non_axial_floor_hz(0.01, AL["young_modulus"], AL["poisson_ratio"], AL["density"])
+    series = [m["frequency_hz"]["value"] for m in step("MO4", "run")[0]["expect"]["modes_by_rank"]]
+    assert max(series) < min(floor, al_floor) / 2
+
+
+def test_series_bar_root_meets_its_equation_and_mo1():
+    """MO4's frequencies solve Z1 cos a cos b = Z2 sin a sin b, and equal materials give MO1's held-free bar."""
+    series = [m["frequency_hz"]["value"] for m in step("MO4", "run")[0]["expect"]["modes_by_rank"]]
+    c1 = math.sqrt(S0["young_modulus"] / S0["density"])
+    c2 = math.sqrt(AL["young_modulus"] / AL["density"])
+    z1, z2 = math.sqrt(S0["young_modulus"] * S0["density"]), math.sqrt(AL["young_modulus"] * AL["density"])
+    for f in series:
+        w = 2 * math.pi * f
+        a, b = w * 0.06 / c1, w * 0.04 / c2
+        assert abs(z1 * math.cos(a) * math.cos(b) - z2 * math.sin(a) * math.sin(b)) < 1e-9 * z1
+    assert series == pytest.approx([16369.277179675451, 35519.541500551706, 63197.39151030235], rel=1e-12)
+    same = O.series_bar_hz((0.06, S0["young_modulus"], S0["density"]), (0.04, S0["young_modulus"], S0["density"]), 3)
+    assert same == pytest.approx(O.bar_axial_hz(0.1, S0["young_modulus"], S0["density"], 3, "held-free"), rel=1e-13)
+    assert step("MO4", "run")[0]["expect"]["bodies"]["body3"]["mass_kg"]["value"] == pytest.approx(7850 * 6e-6)
+    assert step("MO4", "run")[0]["expect"]["bodies"]["body7"]["mass_kg"]["value"] == pytest.approx(2700 * 4e-6)
+
+
+def test_mo6_effective_masses_are_integrals_of_the_modes():
+    """(int rho A phi)^2 / int rho A phi^2 over rho A L for phi = sin((2n - 1) pi z / 2L), by quadrature."""
+    shares = [e["value"] for e in step("MO6", "run")[0]["expect"]["effective_mass_share"]]
+    for n, share in zip((1, 2, 3), shares):
+        k = (2 * n - 1) * math.pi / 2
+        num = integrate.quad(lambda z, k=k: math.sin(k * z), 0, 1, epsabs=1e-15)[0] ** 2
+        den = integrate.quad(lambda z, k=k: math.sin(k * z) ** 2, 0, 1, epsabs=1e-15)[0]
+        assert share == pytest.approx(num / den, rel=1e-12)
+    assert sum(O.bar_effective_mass_fraction(n) for n in range(1, 100001)) == pytest.approx(1.0, abs=1e-5)
+
+
+def test_timoshenko_beam_is_converged_and_meets_its_limit():
+    """The 1D solve agrees with itself at 200, 400 and 1600 elements within 3e-7 (its rounding floor, far below
+    MO2's 1 %); it is below Euler-Bernoulli and
+    approaches it as the beam gets slender (L / t from 40 to 1000)."""
+    a, i_z, _ = O.rectangle(0.01, 0.005)
+    args = (STEEL["young_modulus"], STEEL["poisson_ratio"], STEEL["density"], a, i_z, 2)
+    f800 = O.timoshenko_cantilever_hz(0.2, *args)
+    for n in (200, 400, 1600):
+        assert O.timoshenko_cantilever_hz(0.2, *args, elements=n) == pytest.approx(f800, rel=3e-7)
+    eb = O.euler_bernoulli_cantilever_hz(0.2, STEEL["young_modulus"], STEEL["density"], a, i_z, 2)
+    assert all(t < e for t, e in zip(f800, eb))
+    long = O.timoshenko_cantilever_hz(5.0, *args)
+    eb_long = O.euler_bernoulli_cantilever_hz(5.0, STEEL["young_modulus"], STEEL["density"], a, i_z, 2)
+    assert long == pytest.approx(eb_long, rel=2e-5)
+    assert O.cowper_kappa(0.3) == pytest.approx(10 * 1.3 / 15.3)
+
+
+def test_mo2_mo3_references_are_timoshenko():
+    a, i_z, i_y = O.rectangle(0.01, 0.005)
+    e, nu, rho = STEEL["young_modulus"], STEEL["poisson_ratio"], STEEL["density"]
+    tz = O.timoshenko_cantilever_hz(0.2, e, nu, rho, a, i_z, 2)
+    ty = O.timoshenko_cantilever_hz(0.2, e, nu, rho, a, i_y, 2)
+    modes = step("MO2", "run")[0]["expect"]["modes"]
+    assert [m["axis"] for m in modes] == ["z", "y", "z", "y"]
+    assert [m["frequency_hz"]["value"] for m in modes] == pytest.approx([tz[0], ty[0], tz[1], ty[1]], rel=1e-12)
+    assert all(m["frequency_hz"]["tol"] == {"rel": 0.01} for m in modes)
+    a3, i3, _ = O.rectangle(0.01, 0.01)
+    reported = step("MO3", "run", "mo3")[0]["expect"]["reported"]["timoshenko_hz"]
+    assert reported == pytest.approx(O.timoshenko_cantilever_hz(0.2, e, nu, rho, a3, i3, 2), rel=1e-12)
+
+
+def _digest(arrays):
+    d = hashlib.sha256()
+    for name, array in sorted(arrays.items()):
+        for part in (name, array.dtype.str, repr(array.shape)):
+            d.update(part.encode("utf-8") + b"\0")
+        d.update(array.tobytes(order="C"))
+    return d.hexdigest()
+
+
+def test_stored_record_is_its_generators_and_leaves_room_in_mo2():
+    """The record's values digest is its arrays', its generator is the file in the tree, its beam is the
+    oracle's, and the three-dimensional gap to the beam leaves at least half of MO2's 1 % to the route."""
+    arrays = {v["name"]: np.asarray(v["data"], dtype=v["dtype"]).reshape(v["shape"]) for v in RECORD["values"]}
+    assert _digest(arrays) == RECORD["values_sha256"] == CORPUS["tools"]["values_sha256"]
+    text = (ROOT / RECORD["generator"]["path"]).read_bytes().replace(b"\r\n", b"\n")
+    assert hashlib.sha256(text).hexdigest() == RECORD["generator"]["sha256"] == CORPUS["tools"]["generator_sha256"]
+    assert RECORD["references"][0]["tool"] == "scikit-fem" and RECORD["references"][0]["version"] == "12.0.2"
+    a, i_z, i_y = O.rectangle(0.01, 0.005)
+    e, nu, rho = STEEL["young_modulus"], STEEL["poisson_ratio"], STEEL["density"]
+    tz = O.timoshenko_cantilever_hz(0.2, e, nu, rho, a, i_z, 2)
+    ty = O.timoshenko_cantilever_hz(0.2, e, nu, rho, a, i_y, 2)
+    assert arrays["timoshenko_hz"] == pytest.approx([tz[0], ty[0], tz[1], ty[1]], rel=1e-9)
+    assert np.all(arrays["gap_to_timoshenko"] > 0) and np.all(arrays["gap_to_timoshenko"] < 0.005)
+    coarse = arrays["frequency_hz"][0][arrays["bending_modes"]] / arrays["timoshenko_hz"] - 1
+    assert np.all(coarse < 0.01)
+    assert list(arrays["axis"][:4]) == [2, 1, 2, 1]
+    assert np.max(np.abs(arrays["near_mo5_error_rel"])) < 1e-3 / 2
+    assert all(m["sha256"] and m["nodes"] > 0 for m in RECORD["inputs"]["meshes"])
+
+
+def test_gates_are_section_8s():
+    assert step("MO3", "run", "mo3")[0]["expect"]["pairs"] == [
+        {"modes": [1, 2], "split_rel_max": 1e-3}, {"modes": [3, 4], "split_rel_max": 1e-3}]
+    assert step("MO3", "repeat")[0]["expect"] == {"frequencies": "bit_for_bit"}
+    assert all(m["frequency_hz"]["tol"] == {"rel": 1e-3} for m in step("MO4", "run")[0]["expect"]["modes_by_rank"])
+    assert step("MO5", "run", "half")[0]["expect"]["each_in"] == {"label": "whole", "rel_max": 1e-3}
+    assert all(e["tol"] == {"rel": 1e-3} for e in step("MO6", "run")[0]["expect"]["effective_mass_share"])
+    unloaded = step("MO7", "run", "unloaded")[0]["expect"]
+    assert unloaded["frequencies_equal"] == {"label": "loaded", "bit_for_bit": True}
+    assert step("MO8", "same_mesh_reference")[0]["expect"]["frequency_rel_max"] == 1e-6
+    assert step("MO10", "sweep")[0]["expect"]["points_equal_single_runs"]["bit_for_bit"] is True
+
+
+def test_mo9_refusals_name_the_contracts_codes():
+    codes = {"CAD_SCHEMA", "CAD_RANGE", "CAD_MATERIAL_PROPERTY", "CAD_MATERIAL_RANGE", "CAD_STRUCTURE_ANCHOR",
+             "CAD_STRUCTURE", "CAD_RESULT_LIMIT"}
+    refused = step("MO9", "refused")
+    assert {r["code"] for r in refused} == codes
+    for r in refused:
+        assert ("path" in r) != ("params" in r), r["why"]
+        if "path" in r:
+            assert r["path"].startswith("/studies/0/")
+    reasons = [r["params"].get("reason") for r in refused if r["code"] == "CAD_STRUCTURE"]
+    assert reasons == ["modes_count", "modes_memory"]
+    props = [r["params"]["property"] for r in refused if r["code"] == "CAD_MATERIAL_PROPERTY"]
+    assert props == ["density", "poisson_ratio"]
