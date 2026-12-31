@@ -110,7 +110,8 @@ def capabilities() -> dict:
         listing.append(entry)
     return {"schema_version": 1, "envelope": multiphysics.ENVELOPE, "result": multiphysics.RESULT_FORMAT,
             "providers": listing, "transfers": ["same_mesh"],     # the one transfer of D2
-            "limits": {"running_jobs": MAX_RUNNING, "chain3d_tetrahedra": chain3d.LIMIT_TETRAHEDRA},
+            "limits": {"running_jobs": MAX_RUNNING, "chain3d_tetrahedra": chain3d.LIMIT_TETRAHEDRA,
+                       "chain3d_surface_triangles": chain3d.LIMIT_SURFACE_TRIANGLES},
             "chain3d": {"types": list(chain3d.TYPES), "links": [list(link) for link in chain3d.LINKS],
                         "template": "chain3d"}}
 
@@ -217,6 +218,10 @@ class Jobs:
             raise Refused(400, str(exc))
         chain = chain3d.concerns(tree)
         if chain:                                 # too large for this page: said before anything is solved
+            with self.lock:                       # the count can take a mesh: not for a run that cannot start
+                if sum(j["status"] == "running" for j in self.jobs.values()) >= MAX_RUNNING:
+                    raise Refused(429, f"Studio is already running {MAX_RUNNING} multiphysics models; wait for one "
+                                       "to finish.")
             large = chain3d.size_refusal(tree)
             if large:
                 raise Refused(400, large)
@@ -259,9 +264,16 @@ class Jobs:
         with self.lock:
             chain = bool(self.jobs[job_id].get("chain"))
         kept: dict = {}                               # a chain's physics as they are solved: what a stop keeps
+
+        def keep(name, result):
+            if not kept:                              # the first mesh: its real size, before the next physics
+                large = chain3d.mesh_refusal(result.mesh)
+                if large:
+                    raise chain3d.TooLarge(large)
+            kept[name] = result
         try:
             if chain:
-                result = multiphysics.run(doc, verbose=False, on_event=emit, on_result=kept.__setitem__)
+                result = multiphysics.run(doc, verbose=False, on_event=emit, on_result=keep)
                 payload = result_payload(result)
             elif doc["openphysics"] == multiphysics.ENVELOPE:
                 result = multiphysics.run(doc, verbose=False, on_event=emit)
@@ -285,6 +297,9 @@ class Jobs:
             with self.lock:
                 self.jobs[job_id].update(status="stopped", solving=None,
                                          error={"message": "Run stopped. No result was kept."})
+        except chain3d.TooLarge as exc:               # refused once its mesh was known: nothing of it is kept
+            with self.lock:
+                self.jobs[job_id].update(status="error", solving=None, error={"physics": None, "message": str(exc)})
         except Exception as exc:
             with self.lock:
                 solving = self.jobs[job_id]["solving"]
