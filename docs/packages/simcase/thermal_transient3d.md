@@ -209,8 +209,8 @@ to the nodal radiative total within 1e-12; `radiation: {}` gives the run without
 document on `simcase.build_thermal3d_mesh(document)`'s result, or on that mesh read back by
 `simcase.mesh3d_from_arrays`. The result is the one `simcase.run` returns, bit for bit, with no
 mesh time. `run` is the mesh step followed by this same solve. A mesh of the other route is
-refused (`E-CONTRACT`), as for [`solve_thermal3d`](thermal_steady3d.md#on-an-existing-mesh): on the meshloom
-routes one of another component too, and on the extrude route a mesh that does not fit the component's layers
+refused (`E-CONTRACT`), as for [`solve_thermal3d`](thermal_steady3d.md#on-an-existing-mesh), and so is a mesh
+of another body than the component's
 ([what is compared](thermal_steady3d.md#what-is-compared-with-the-document)).
 
 ## Results

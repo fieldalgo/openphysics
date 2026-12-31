@@ -848,9 +848,8 @@ def run_mechanics3d(doc, verbose=True):
 def solve_thermoelastic3d(doc, mesh, verbose=True):
     """Solve a ``mechanics.thermoelastic3d`` document on an existing mesh: ``build_thermal3d_mesh``'s
     result for the document, or that mesh read back by ``mesh3d_from_arrays``. The result is
-    ``simcase.run``'s, bit for bit, with no mesh time. A mesh of the other route is refused, on the meshloom
-    routes one of another component too, and on the extrude route one that does not fit the component's layers
-    (``thermal3d._accept``)."""
+    ``simcase.run``'s, bit for bit, with no mesh time. A mesh of the other route, and
+    one of another body than the component's, is refused (``thermal3d._accept``)."""
     doc, mesh, route, built = _accepted(doc, mesh, "solve_thermoelastic3d")
     return _solve(doc, mesh, route, built, 0.0, verbose)
 
@@ -2124,8 +2123,8 @@ def run_elasticity3d(doc, verbose=True):
 def solve_elasticity3d(doc, mesh, verbose=True):
     """Solve a ``mechanics.elasticity3d`` document on an existing mesh: ``build_thermal3d_mesh``'s result for
     the document, or that mesh read back by ``mesh3d_from_arrays``. The result is ``simcase.run``'s, bit for
-    bit, with no mesh time. A mesh of the other route is refused, on the meshloom routes one of another component
-    too, and on the extrude route one that does not fit the component's layers (``thermal3d._accept``)."""
+    bit, with no mesh time. A mesh of the other route, and
+    one of another body than the component's, is refused (``thermal3d._accept``)."""
     doc, mesh, route, built = _accepted(doc, mesh, "solve_elasticity3d", ELASTIC)
     return _solve_elastic(doc, mesh, route, built, 0.0, verbose)
 

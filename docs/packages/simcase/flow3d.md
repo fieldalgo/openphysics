@@ -221,8 +221,7 @@ kind meshes on) or its `mesh3d_to_arrays` arrays read back with `mesh3d_from_arr
 splits the corner tetrahedra and checks the size bound as `run` does, and its result equals `run`'s arrays bit for bit
 (`tests/simcase/test_flow3d_exports.py`). `simcase.check_flow3d(doc, mesh)` does the same up to the solve and returns
 the solve mesh's `tetrahedra` (after the split), `split_corner_tetrahedra`, `velocity_nodes`, `pressure_nodes` and
-`unknowns`; nothing is solved. Both refuse a mesh of another route, on the meshloom routes one of another component
-too, and a mesh that does not fit the layers of a component holding only one `layers` feature
+`unknowns`; nothing is solved. Both refuse a mesh of another route and one of another body than the component's
 ([what is compared](thermal_steady3d.md#what-is-compared-with-the-document)).
 
 Studio's 3D view runs both kinds through these two functions, on at most 10,000 tetrahedra after the split, with an

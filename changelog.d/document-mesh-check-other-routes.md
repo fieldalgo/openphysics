@@ -1,0 +1,13 @@
+# Fixed
+
+## English
+
+- A mesh given to a 3D solve is now compared with the document's body on the other 3D routes too. On the meshloom routes (general cylinders and spheres among them) only the route and the component's name were compared, on the builder route (a cylinder through a slab, spheres) only the route, and `solve_cyclic_modes3d` and `solve_cyclic_elasticity3d` looked only for the names of the two cut faces: the mesh of a body twice as long, moved, or made in another length unit was solved under the document's name without a word. Such a mesh is now refused with `E-CONTRACT` at `geometry.components.<name>`, and so is one on which a name of a boundary covers other faces than in the document. The document's own mesh, that mesh read back, a mesh of another element size, and the mesh of the same body written differently are taken as before with the same results. A `thermal.conjugate3d` boundary that names the side of one layer now refuses a mesh whose faces cross that layer's ends; it took other faces there. `simcase.run` makes its own mesh and is unchanged. See [what is compared with the document](docs/packages/simcase/thermal_steady3d.md#what-is-compared-with-the-document).
+- A `"physmat:<record>"` temperature table written for a property of a physics entry (`electrical_conductivity` or `thermal_conductivity` of a document without regions, for example) is refused by name with `E-CONTRACT`. It ended in a Python `KeyError` or `TypeError`.
+- `galerkin.solve_two_phase_flow` no longer advises `redistancing="interface_preserving"` in its `AreaChangeWarning` to a run that already uses it, and advises neither it nor `area_correction` to a run that never redistances.
+
+## 한국어
+
+- 이제 다른 3D 경로에서도 3D 풀이에 준 메시를 문서의 물체와 견줍니다. meshloom 경로(일반 원기둥과 구 포함)에서는 경로와 구성 요소 이름만, builder 경로(판을 지나는 원기둥, 구)에서는 경로만 견주었고, `solve_cyclic_modes3d`와 `solve_cyclic_elasticity3d`는 두 절단면의 이름이 있는지만 보았습니다. 그래서 두 배 긴 물체나 옮긴 물체, 다른 길이 단위로 만든 물체의 메시를 문서의 이름으로 아무 말 없이 풀었습니다. 이제 이런 메시는 `geometry.components.<name>`에서 `E-CONTRACT`로 거부하고, 경계의 이름이 문서와 다른 면을 가리키는 메시도 거부합니다. 문서 자신의 메시, 그것을 되읽은 것, 요소 크기만 다른 메시, 같은 물체를 다르게 적은 문서의 메시는 전처럼 받고 결과도 같습니다. 한 층의 옆면을 이름으로 쓰는 `thermal.conjugate3d` 경계는 면이 그 층의 끝을 가로지르는 메시를 거부합니다. 전에는 거기서 다른 면을 잡았습니다. `simcase.run`은 메시를 스스로 만들며 바뀌지 않았습니다. [문서와 견주는 것](packages/simcase/thermal_steady3d.md#문서와-견주는-것)을 보십시오.
+- physics 항목의 물성(예: 영역이 없는 문서의 `electrical_conductivity`나 `thermal_conductivity`)에 적은 `"physmat:<기록>"` 온도 표를 이름을 밝혀 `E-CONTRACT`로 거부합니다. 전에는 Python `KeyError`나 `TypeError`로 끝났습니다.
+- `galerkin.solve_two_phase_flow`의 `AreaChangeWarning`이 이미 `redistancing="interface_preserving"`을 쓰는 실행에 그것을 권하지 않습니다. 재거리화를 하지 않는 실행에는 그것도 `area_correction`도 권하지 않습니다.

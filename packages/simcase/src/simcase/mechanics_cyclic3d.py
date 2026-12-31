@@ -348,6 +348,17 @@ def given_mesh(document, mesh, kind):
     for tag in cyclic_sector.CUT:
         if tag not in mesh.tagged_faces:
             _refuse(f"the mesh has no faces {tag!r}; give the mesh of build_cyclic_sector", "geometry")
+    if mesh_file.is_file(doc.component):
+        own = mesh_file.of(doc).mesh
+        if not (np.array_equal(own.nodes, mesh.nodes) and np.array_equal(own.tets, mesh.tets)):
+            _refuse(f"{mesh_file.WHERE}: a document with a mesh file is solved on that mesh (build_cyclic_sector, or simcase.run)", mesh_file.WHERE)
+    else:
+        from . import mesh_fit3d
+        name, p = next(iter(doc.si["physics"].items()))
+        stack, rc, cut = cyclic_sector.sector_footprint(doc.geometry_model, doc.component, [float(v) for v in p["position"]], int(p["sector_count"]),
+                                                        cyclic_sector.sense_of(p["rotation_axis"], f"physics.{name}"), f"physics.{name}")
+        mesh_fit3d.sector(mesh, stack, rc, cut, f"geometry.components.{doc.component.name}",
+                          "Solve on the mesh build_cyclic_sector makes for this document, or on one of the same sector with another element size")
     return doc
 
 

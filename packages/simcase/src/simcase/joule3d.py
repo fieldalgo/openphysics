@@ -477,9 +477,9 @@ def _solver(kind):
 def solve_joule3d(doc, mesh, verbose=True):
     """Solve a ``joule.steady3d``, ``joule.transient3d`` or ``electric.steady3d`` document on an existing mesh:
     ``build_joule3d_mesh``'s result for the document, or that mesh read back by ``mesh3d_from_arrays``. The result
-    is ``simcase.run``'s, bit for bit, with no mesh time. A mesh of the other route is refused, and on the extrude
-    route one that does not fit the component's layers: its box, its region names, and each region's height and
-    volume (``thermal3d._accept``). A mesh of the same box and slabs is taken whatever its element size."""
+    is ``simcase.run``'s, bit for bit, with no mesh time. A mesh of the other route, and one of
+    another body than the component's, is refused (``thermal3d._accept``); a mesh of the same body is taken whatever its
+    element size."""
     doc.validate()
     kind = doc.sole_physics()[1].get("type")
     if kind not in TYPES:

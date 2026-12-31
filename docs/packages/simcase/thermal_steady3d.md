@@ -213,8 +213,7 @@ The mesh and the solve can run apart, for example the mesh in another process (S
   that mesh and returns the result `simcase.run` returns, bit for bit (nodes, tetrahedra,
   temperature, reaction heat rate and every summary value), with no mesh time. `run` itself
   is now the mesh step and then this same solve. A mesh of the other route is refused by name
-  (`E-CONTRACT`), on the meshloom routes one of another component too, and on the extrude route a mesh that
-  does not fit the component's layers ([what is compared](#what-is-compared-with-the-document)).
+  (`E-CONTRACT`), and on every route so is a mesh of another body than the component's ([what is compared](#what-is-compared-with-the-document)).
 - `simcase.mesh3d_to_arrays(mesh, document, component=None)` and
   `simcase.mesh3d_from_arrays(arrays, document, component=None)` write a `Mesh3DResult` or a
   `galerkin.Mesh3D` as a flat `{name: ndarray}` of numeric and string arrays (format
@@ -236,7 +235,7 @@ array round trip, both bitwise, on all three routes, and the three refusals.
 ### What is compared with the document
 
 `solve_thermal3d` and the functions of the other 3D kinds that take a mesh (their solves, checks and support
-functions) compare the mesh with the document before anything is solved; the two cyclic kinds named below do not.
+functions) compare the mesh with the document before anything is solved.
 What is compared depends on the route.
 
 On the extrude route (a component holding only one `layers` feature), where every region is a slab over the whole
@@ -286,17 +285,29 @@ not caught:
   by repeated tetrahedra is not noticed.
 - the names of the faces. What a kind does when a face it needs has no name is that kind's.
 - a node level at the ends of one layer among touching layers of a region. `thermal.conjugate3d` lets a boundary
-  name the side of one layer and finds its faces by that layer's heights: on a mesh without a level there the
-  boundary takes other faces, and the answer changes without a word. Give such a document a mesh with a level at
-  that layer's ends.
-- on the other routes, anything beyond the route and, on the meshloom routes (general curved shapes among them),
-  the component's name; on the builder route the name is not compared either. A `Mesh3DResult` built for another
-  document of the same route is solved as given: a body twice as long gives its own answer under this document's
-  name. Give those routes the mesh `build_thermal3d_mesh` made for the document. A document with a mesh file takes
-  only that file's mesh.
-- the two cyclic kinds. `solve_cyclic_modes3d` and `solve_cyclic_elasticity3d` (layers with a footprint) do not
-  make this comparison: they take their sector mesh as given and look only for the names of the two cut faces.
+  name the side of one layer and finds its faces by that layer's heights: a mesh whose faces cross one of those
+  heights is refused there (`E-CONTRACT`).
 
+On the other routes the body is compared as follows. The refusal is `E-CONTRACT` at the same place, and the
+element size and the nodes inside a region are not compared there either.
+
+- **The meshloom routes** (general curved shapes among them). A `Mesh3DResult` keeps the exact geometry it was made
+  from, and that is compared with the exact geometry of the document's component: the region names, each region's
+  volume, where the faces between the regions and on the border lie, and what each name that both have (a tag, a
+  provenance name, a selection) covers. There is no tolerance. The same body written differently passes: features in
+  another order, or one box written as two of the same region. The mesh inside the `Mesh3DResult` is taken to be the mesh of
+  that geometry: a node moved by hand is not noticed.
+- **The builder route** (one cylinder through a slab, one sphere, nested spheres) keeps no exact geometry. The box
+  of the nodes and the region names are compared, the nodes of each curved face have to lie on the document's
+  cylinder or sphere, and the region inside it has to lie within it. Lengths count as equal within 1e-9 of the longest
+  edge of the box, or of the largest diameter where there is no box.
+- **A sector of a wheel** (`solve_cyclic_modes3d`, `solve_cyclic_elasticity3d`). The region names and the layers'
+  heights are compared, the two cut faces have to lie on the cut planes, the nodes of the sides on the footprint's
+  curves, every corner of the footprint has to be a node, and each region has its area in each layer. Lengths count as equal within
+  2e-6 of the outer radius, as the cut planes themselves may be off by 1e-6.
+- **A mesh file.** The document takes only that file's mesh.
+
+`tests/simcase/test_mesh_fits_document3d_routes.py` checks these routes, and
 `tests/simcase/test_mesh_fits_document3d.py` checks the comparison: the document's own mesh in every shape of
 the extrude route (at two element sizes and read back from arrays), the own mesh of every shipped example on it
 through every public function of the example's type that takes a mesh, the meshes refused (twice as long, twice as
@@ -757,9 +768,8 @@ summary line of the entry says `heat_source_density from a coupling`. On four-no
 ## Limits
 
 - A mesh given to `solve_thermal3d` is compared with the document only as
-  [What is compared with the document](#what-is-compared-with-the-document) says: on the extrude route its box,
-  region names, and each region's height and volume; on the meshloom routes only the route and the component's
-  name, on the builder route only the route. The two cyclic kinds do not compare their mesh this way.
+  [What is compared with the document](#what-is-compared-with-the-document) says: the body, its
+  regions and the names of its faces, and neither the element size nor the nodes inside a region.
 - The Studio 3D heat route refuses a material whose `thermal_conductivity` is a temperature table, by
   name ([k(T) tables](thermal_conductivity_table.md#studio)), and a nonempty `enclosure_radiation`
   ([radiation exchange](thermal_enclosure_radiation.md#studio)).

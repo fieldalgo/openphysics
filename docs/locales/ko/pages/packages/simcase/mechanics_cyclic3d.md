@@ -191,7 +191,8 @@ print(modes.frequency)                                                          
 - `frequency`, `relative_coriolis_size`, `nodal_diameters`, `nodal_diameter_share` (회전수, 지수, 모드)와 `coriolis_shift` (…, 2). 값이 없으면 nan
 - `mode_shape_speed`에서 조각의 복소 `mass_normalized_displacement` (지수, 모드, 절점, 3), `relative_residual`, 정적 `displacement` (절점, 3)
 
-`build_cyclic_sector(document)`는 메시를 주고, `solve_cyclic_modes3d(document, mesh)`는 그 위에서 `run`과 비트까지 같은 결과를 냅니다.
+`build_cyclic_sector(document)`는 메시를 주고, `solve_cyclic_modes3d(document, mesh)`는 그 위에서 `run`과 비트까지 같은 결과를 냅니다. 다른 조각의 메시는
+거부합니다([견주는 것](thermal_steady3d.md#문서와-견주는-것)).
 
 <a id="static-loads"></a>
 ## 정적 하중

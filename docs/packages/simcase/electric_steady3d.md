@@ -194,10 +194,8 @@ in a document of its own; `electric_potential` and `current_density` are saved a
   component's layers, as for `joule.steady3d` and the other 3D kinds: the box of the nodes, the region names, and
   each region's height and volume ([what is compared](thermal_steady3d.md#what-is-compared-with-the-document)).
   The mesh of a bar twice as long or of another length unit is refused with both values in SI, and one with
-  other region names by name (`E-CONTRACT`). A mesh of the same box and slabs is taken whatever its element size. On the meshloom
-  routes only the route and the component's name are compared, and on the builder route only the route: there a
-  mesh built for another document is solved as given. Give those the mesh `build_joule3d_mesh` made for the
-  document.
+  other region names by name (`E-CONTRACT`). A mesh of the same box and slabs is taken whatever its element size. On the
+  meshloom and builder routes a mesh of another body is refused too.
 - On the general curved route the observed order was below two on the sizes tried (Validation above).
 - The meshloom and builder routes are experimental, as for `thermal.steady3d`. Studio runs the type only as
   a physics of the 3D chain, and `simcase.export` refuses the layout.
