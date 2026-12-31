@@ -2,9 +2,9 @@
 
 [English](../../../../CHANGELOG.md) | **한국어**
 
-OpenPhysics 배포판 아홉 개(`galerkin`, `galerkin-refsol`, `meshine`, `meshloom`,
-`gmshio`, `physmat`, `simcase`, `sipi`, 그리고 `openphysics` 메타 배포판)는 버전 번호 하나를 함께
-씁니다. 릴리스는 `meshloom`을 뺀 나머지를 PyPI에 올립니다. 이 문서는 릴리스마다 바뀐 점을 기록합니다. 형식은
+OpenPhysics 배포판 열 개(`galerkin`, `galerkin-refsol`, `meshine`, `meshloom`,
+`gmshio`, `physmat`, `simcase`, `sipi`, Studio의 CAD 작업기 `openphysics-cad-worker`, 그리고
+`openphysics` 메타 배포판)는 버전 번호 하나를 함께 씁니다. 릴리스는 열 개를 모두 PyPI에 올립니다. 이 문서는 릴리스마다 바뀐 점을 기록합니다. 형식은
 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/)를 따릅니다. 기준 문서는 영어판
 `CHANGELOG.md`입니다.
 
@@ -76,9 +76,9 @@ OpenPhysics 배포판 아홉 개(`galerkin`, `galerkin-refsol`, `meshine`, `mesh
 OpenPhysics 패키지의 첫 PyPI 릴리스입니다. 무엇을 풀 수 있고 답을 어떻게 확인했으며 한계가 무엇인지는
 [첫 릴리스 소개](first-release.md)에 있습니다.
 
-- `pip install openphysics`로 전체 제품을 설치합니다. Python 3.12 이상이 필요합니다. 패키지마다 따로 설치할 수도 있습니다.
+- `pip install openphysics`로 아래 두 프로그램을 뺀 제품을 설치합니다. Python 3.12 이상이 필요합니다. 패키지마다 따로 설치할 수도 있습니다.
+- `pip install "openphysics[cad]"`는 3D 메셔 `meshloom`과, STEP 파일을 여는 Studio의 CAD 작업기를 더합니다. 둘은 컴파일된 프로그램이며 Linux(x86-64, ARM), macOS(Apple 실리콘, Intel), Windows(x86-64)용으로 냅니다.
 - Python 3.15에서는 아직 3.15용 휠이 없는 PyAMG를 빼고 설치합니다. 큰 3D 모델은 더 오래 걸리고, Studio는 2차 요소를 쓰는 큰 CAD 모델 일부를 거부합니다.
-- 3D 메셔 `meshloom`과 Studio의 CAD 작업기는 아직 PyPI에 올리지 않았습니다. 소스에서 빌드해야 합니다.
 - 모든 이름의 0.0.1은 빈 이름 예약이었습니다.
 
 이 릴리스 전의 기록은 [첫 릴리스 전의 변경](../../../../CHANGELOG-before-first-release.ko.md)에 있습니다.
