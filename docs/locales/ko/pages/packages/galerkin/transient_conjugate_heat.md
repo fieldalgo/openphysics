@@ -55,6 +55,7 @@ from galerkin.transient_conjugate_heat import solve_transient_conjugate_heat
 | `step_error_estimate` | 받아들인 TR-BDF2 단계마다의 내장 오차 어림, 자유 자유도에서 가장 큰 값, K(고정 단계도); 후진 오일러는 `None` |
 | `balance_gross_scale_per_depth` | 단계마다 바깥을 지나는 총 엔탈피(`int rho_c \|T u . n\|`)와 절대 온도로 본 그 단계의 저장 열 가운데 큰 것, W/m: 순 수지 항이 반올림되는 척도 |
 | `reaction_heat_rate_at_output` | (Nt, n) 지정 자유도마다 넣는 열, W/m. 각 출력 시각에서 끝나는 단계의 평균이며, 첫 시각과 자유 자유도에서는 0 |
+| `step_start_temperature_at_output`, `step_size_at_output` | (Nt, n) K와 (Nt,) s: 각 출력 시각에서 끝나는 단계의 시작 상태와 크기(첫 시각에는 초기장과 0). 메시의 한 부분이 그 단계에 저장하는 열, 곧 질량 곱하기 (온도 − 시작) / 크기가 `reaction_heat_rate_at_output` 속의 저장입니다 |
 | `balance_closure_per_depth` | 단계마다 저장 − (생성 + 반력 − 지정 − 대류 − 이류), W/m: 풀이의 잔차 |
 | `stored_heat_per_depth`, `generated_heat_per_depth`, `reaction_heat_per_depth`, `outward_prescribed_heat_per_depth`, `outward_convective_heat_per_depth`, `advective_heat_per_depth`, `balance_closure_heat_per_depth`, `exterior_enthalpy_outflow_heat_per_depth` | 실행 전체의 합, J/m: 각 열률에 단계 크기를 곱해 더한 값 |
 | `temperature_excursion` | 출력 시각의 온도가 초기 장과 모든 소단계 시각의 지정 온도·주위 온도가 이루는 범위를 벗어나는 가장 큰 양(K). 출력 사이의 단계는 판단하지 않습니다. 지정 온도와 다른 초기 장(급랭) 뒤의 첫 단계들은 셀의 확산 시간 몇 배 동안 Galerkin 질량 때문에 넘치며, 세분해도 없어지지 않습니다(300 K로 고정한 400 K의 물: 셀 8개에서 3.4 %, 64개에서 3.8 %; 100 s마다의 출력은 범위 안) |
