@@ -80,6 +80,9 @@ WEAK_SHOCK_RATIO = 1.3       # below this pressure ratio a jump is weak for the 
 STAGNATION_FRACTION = 0.95
 #: the advised element size: at most half the current one, and at most this fraction of the measured stand-off
 STANDOFF_CELLS = 5
+#: W-STAGNATION-LOW's second branch: a shock layer in front of a wall thinner than this many of the face's elements
+#: (chosen on seen runs: the four quiet ones 5.6-9.3 % low had 1.35-2.5; at the advised size the layer is 5)
+LAYER_CELLS = 4
 HELD_BAND = 1.03             # with the carbuncle remedy, a back pressure up to ~1.03 x the normal-shock pressure
                              # leaves the shock held at the exit (the engine page's Limitations)
 SECONDS_PER_CELL_STEP = 4.8e-6   # the Euler rate of the engine page's R1 at h = 1/400 (84 s, 16,000 triangles)
@@ -1258,19 +1261,27 @@ def run(doc, verbose=True):
 
 
 def _front_stagnation_notes(doc, p, path, solved):
-    """W-STAGNATION-LOW from the engine's front_stagnation_by_tag (a steady study, the state at the end)."""
+    """W-STAGNATION-LOW from the engine's front_stagnation_by_tag (a steady study, the state at the end): a stagnation
+    region below the shock's total pressure (a false steady state), or else a shock layer thinner than LAYER_CELLS of
+    the face's own elements."""
     h = doc.si.get("mesh", {}).get("element_size")
-    for tag, (fraction, cells, standoff) in (solved.front_stagnation_by_tag or {}).items():
+    for tag, (fraction, cells, standoff, face) in (solved.front_stagnation_by_tag or {}).items():
+        at = _misuse_path(p, path, "", "slip_wall", tag)
         if fraction >= STAGNATION_FRACTION:
+            if standoff is not None and standoff < LAYER_CELLS * face:
+                _note(doc, "W-STAGNATION-LOW", at,
+                      f"the shock layer in front of the wall {tag!r} that faces the inflow is {standoff / face:.2g} of "
+                      f"its elements thick ({standoff:.3g} m off, elements of {face:.3g} m along the wall): on such "
+                      "meshes the stagnation pressure came out 5-10 % low; give mesh.element_size at most "
+                      f"{standoff / STANDOFF_CELLS:.3g} m and run again", run_time=True)
             continue
         layer = ""
-        if standoff is not None and h:
-            layer = f" (its shock stands {standoff:.3g} m off, {standoff / float(h):.2g} cells of {float(h):.3g} m)"
+        if standoff is not None:
+            layer = f" (its shock stands {standoff:.3g} m off, {standoff / face:.2g} of its elements of {face:.3g} m)"
         advice = ""
         if h:
             size = 0.5 * float(h) if standoff is None else min(0.5 * float(h), standoff / STANDOFF_CELLS)
             advice = f"; give mesh.element_size at most {size:.3g} m and run again"
-        at = _misuse_path(p, path, "", "slip_wall", tag)
         _note(doc, "W-STAGNATION-LOW", at,
               f"the wall {tag!r} faces the inflow, and the gas that stops in front of it (the {len(cells)} cells next "
               f"to it below Mach 0.3) keeps at most {fraction:.3g} of the total pressure that an inviscid gas fed "

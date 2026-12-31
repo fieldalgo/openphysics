@@ -438,7 +438,8 @@ class CompressibleFlow2DResult(ResultSurface):
     state inside does not (a shock reached the inflow; 0 in a correct use), and shocked_inflow_edges_at_end_by_tag:
     {tag: (edges failing that test in the final state, from the cell next to each edge; edges the prescribed state
     enters supersonically)}; front_stagnation_by_tag: {SlipWall tag: (the largest total pressure of the cells next to
-    its front edges that move below Mach 0.3, over the bound, those cells, the stand-off in m or None)}, where a front
+    its front edges that move below Mach 0.3, over the bound, those cells, the stand-off in m or None, the mean length in
+    m of the front edges next to those cells)}, where a front
     edge's outward normal has a positive component along an inflow's direction and the bound is the smallest inflow
     total pressure times the normal-shock total-pressure ratio at the largest Mach number at the end (an inviscid
     stagnant gas fed through the shock cannot sit below it); disturbed_inflow_by_tag: {SupersonicInflow tag:
@@ -1076,6 +1077,8 @@ def _front_stagnation(geo, final, groups, g):
         cells = cells[mach[cells] < _STAGNATION_MACH]
         if not len(cells):
             continue
+        near = front & np.isin(geo.b_cell[idx], cells)
+        face_size = float(geo.b_len[idx][near].mean())          # the real size of the face's cells
         d = refs[int(np.argmax(facing[:, front].sum(axis=1)))][0]   # the inflow these edges face most
         lateral = np.array([-d[1], d[0]])
         x = geo.centroid
@@ -1083,7 +1086,7 @@ def _front_stagnation(geo, final, groups, g):
         lo, hi = lat[cells].min(), lat[cells].max()
         fast = (mach >= 1.0) & (lat >= lo) & (lat <= hi) & (s < s[cells].min())
         standoff = float(s[cells].min() - s[fast].max()) if fast.any() else None
-        out[tag] = (float(total[cells].max() / bound), tuple(int(c) for c in cells), standoff)
+        out[tag] = (float(total[cells].max() / bound), tuple(int(c) for c in cells), standoff, face_size)
     return out
 
 
@@ -1676,13 +1679,18 @@ def solve_compressible_flow_2d(mesh, *, gas=None, initial_mass_density, initial_
                             f"{int(np.sum(inward < 1.0))} of its {len(idx)} edges (a shock or a back pressure has "
                             "reached the inlet), so the state it fixes no longer fits the flow: use SubsonicInflow "
                             "there, a lower back pressure or a longer domain.")
-        entered = {tag: n for tag, n in boundary.outflow_backflow_by_tag.items() if n}
-        if entered:
-            return ("Gas had entered through the SubsonicOutflow " + ", ".join(f"{tag!r} ({n:,} edge-stages)" for tag, n
-                    in entered.items()) + " before the stop; an outflow fixes its pressure alone, so move that boundary "
-                    "further downstream (a straight pipe after the exit) or give it a pressure at which the gas leaves "
-                    "everywhere.")
         return ""
+
+    def backflow():
+        """Gas that entered through a SubsonicOutflow before a positivity stop: the cause to name (a smaller Courant
+        number or a finer mesh does not cure it)."""
+        entered = {tag: n for tag, n in boundary.outflow_backflow_by_tag.items() if n}
+        if not entered:
+            return ""
+        return ("Gas had entered through the SubsonicOutflow " + ", ".join(f"{tag!r} ({n:,} edge-stages)" for tag, n
+                in entered.items()) + " before the stop: an outflow fixes its pressure alone, and the gas that enters "
+                "there takes the state inside, which can feed itself until the pressure is gone (a nozzle with a shock "
+                "in its diverging part); a smaller Courant number or a finer mesh does not cure this.")
     def vacuum(error, stage, at_step):
         centroid = tuple(geo.centroid[error.cell])
         where = (f"next to the cell at ({centroid[0]:.6g}, {centroid[1]:.6g}) m in stage {stage} of step {at_step} "
@@ -1719,7 +1727,8 @@ def solve_compressible_flow_2d(mesh, *, gas=None, initial_mass_density, initial_
             if bad.any():
                 if limits is not None:
                     limits.refuse(U, t, cause)                # it had broken up before: that is the cause to name
-                raise _positivity_error(t, step, stage, tuple(geo.centroid[np.argmax(bad)]), name, cause())
+                raise _positivity_error(t, step, stage, tuple(geo.centroid[np.argmax(bad)]), name,
+                                        cause() or backflow())
 
     limits = _Limits(geo, boundary, gas, U) if transport_model is None else None      # viscosity and walls exchange heat
     if limits is not None and not limits.known:
