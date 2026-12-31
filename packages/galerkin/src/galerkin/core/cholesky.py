@@ -190,8 +190,11 @@ class IndefiniteFactor:
     by the dense fronts of its pattern (``Fronts``), and ``negative``, how many of its eigenvalues are negative (Sylvester:
     the inertia of D). Each front's own block is factored by LAPACK's Bunch-Kaufman ``sytrf`` (``scipy.linalg.ldl``),
     1 x 1 and 2 x 2 pivots chosen within that block only: no pivot is passed on to the front above. NotPositive (its
-    name kept for the callers' one exception) where a pivot is at rounding level of the diagonal entries it came from or
-    a check solve is off: the caller then counts another way. ``nnz``: the numbers held."""
+    name kept for the callers' one exception) where a 1 x 1 pivot is at rounding level of its diagonal entry, a 2 x 2
+    pivot's smaller eigenvalue at rounding level of its largest entry, or a check solve is off: the caller then counts
+    another way. The first pivot refused ends the factor before anything is divided by it. ``nnz``: the numbers held;
+    ``pairs``: how many 2 x 2 pivots; ``smallest``: the smallest of those ratios; ``backward``: the check solve's
+    backward error."""
 
     def __init__(self, matrix, *, fronts):
         if matrix.shape != fronts.shape or not all(map(np.array_equal, (matrix.indptr, matrix.indices), fronts.pattern)):
@@ -200,10 +203,9 @@ class IndefiniteFactor:
         values = matrix.data[fronts.standing]
         given = np.abs(matrix.data[fronts.diagonal])                     # in the order of elimination
         with one_blas_thread():
-            self.steps, self.negative, smallest = self._eliminated(fronts, values, given)
-        if not smallest:
-            raise NotPositive("a pivot of the matrix is at rounding level")
-        if self.shape[0] and not backward_error(matrix, self) <= CHECKED:
+            self.steps, self.negative, self.pairs, self.smallest = self._eliminated(fronts, values, given)
+        self.backward = backward_error(matrix, self) if self.shape[0] else 0.0
+        if not self.backward <= CHECKED:
             raise NotPositive("the factor does not solve the matrix")
         self.nnz = sum(lt.size + (0 if below is None else below.size) for _at, _p, lt, _d, below, _rows in self.steps)
 
@@ -217,7 +219,7 @@ class IndefiniteFactor:
     @classmethod
     def _eliminated(cls, fronts, values, given):
         from scipy.linalg import ldl
-        steps, updates, negative, regular = [], {}, 0, True
+        steps, updates, negative, pairs_found, smallest = [], {}, 0, 0, np.inf
         for i, (rows, entries, at, moves) in enumerate(fronts.fronts):
             start, end = fronts.ends[i], fronts.ends[i + 1]
             own = end - start
@@ -236,16 +238,28 @@ class IndefiniteFactor:
                 scale = given[start:end][perm]
                 single = np.ones(own, bool)
                 single[pairs] = single[pairs + 1] = False
-                regular &= bool(np.all(np.abs(a[single]) > ROUNDING_PIVOT * scale[single]))
+                # each pivot against the diagonal entries it came from; the first one at rounding level ends the factor,
+                # before anything is divided by it
+                # as the count it stands in for: |pivot| > ROUNDING_PIVOT |diagonal entry|, without dividing by either
+                if not np.all(np.abs(a[single]) > ROUNDING_PIVOT * scale[single]):
+                    raise NotPositive("a pivot of the matrix is at rounding level")
                 negative += int(np.count_nonzero(a[single] < 0))
+                kept = single & (scale > 0)
+                if kept.any():
+                    smallest = min(smallest, float((np.abs(a[kept]) / scale[kept]).min()))
                 if len(pairs):
                     p, q = a[pairs], a[pairs + 1]
                     r = b[pairs]
                     det = p * q - r * r
                     half, mid = np.sqrt(((p - q) / 2) ** 2 + r * r), (p + q) / 2
                     small = np.minimum(np.abs(mid - half), np.abs(mid + half))
-                    regular &= bool(np.all(small > ROUNDING_PIVOT * np.maximum(scale[pairs], scale[pairs + 1])))
+                    # a 2 x 2 pivot is taken where its diagonal is small: its smaller eigenvalue against its largest entry
+                    big = np.maximum(np.maximum(np.abs(p), np.abs(q)), np.abs(r))
+                    if not np.all(small > ROUNDING_PIVOT * big):
+                        raise NotPositive("a 2 x 2 pivot of the matrix is at rounding level")
                     negative += int(np.count_nonzero(det < 0)) + 2 * int(np.count_nonzero((det > 0) & (mid < 0)))
+                    pairs_found += len(pairs)
+                    smallest = min(smallest, float((small / big).min()))
                 below = None
                 if len(rows):
                     w = blas.dtrsm(1.0, lt, np.asfortranarray(front[own:][:, perm]), side=1, lower=1, trans_a=1, diag=1)
@@ -254,12 +268,15 @@ class IndefiniteFactor:
                 steps.append((slice(start, end), perm, lt, (a, b, pairs), below, rows))
             if len(rows):
                 updates[i] = update
-        return steps, negative, regular
+        return steps, negative, pairs_found, smallest
 
     @staticmethod
     def _divided(w, a, b, pairs):
-        """``w D^-1`` for the block-diagonal D of ``_pivots``."""
-        out = w / a
+        """``w D^-1`` for the block-diagonal D of ``_pivots``: its 1 x 1 pivots divide their own columns only."""
+        out = np.empty_like(w)
+        single = np.ones(len(a), bool)
+        single[pairs] = single[pairs + 1] = False
+        out[:, single] = w[:, single] / a[single]
         if len(pairs):
             p, q, r = a[pairs], a[pairs + 1], b[pairs]
             det = p * q - r * r
