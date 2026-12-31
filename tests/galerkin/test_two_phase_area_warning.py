@@ -50,7 +50,7 @@ def test_a_drop_that_leaves_through_an_open_side_is_no_loss(monkeypatch):
     monkeypatch.setattr(ls, "_warn_area", lambda area, crossed, whole, **how: seen.append((area, crossed, how)))
     leaving(redistancing="interface_preserving")
     (area, crossed, how), = seen
-    assert how == {"corrected": False, "closed": False}
+    assert how == {"corrected": False, "closed": False, "preserving": True}
     assert area[-1] < 0.75*area[0]
     assert abs(area[-1] + crossed - area[0]) < 0.01*area[0]
 
@@ -85,6 +85,31 @@ def test_the_advice_names_the_weakness_of_what_it_advises(how):
     text = str(caught[0].message)
     assert text.index('redistancing="interface_preserving"') < text.index("a drop near rest under strong surface tension gets a false flow")
     assert text.endswith("larger on a finer mesh and without a warning")
+
+
+@pytest.mark.parametrize("how, advice", [
+    (dict(closed=False), "Refine the mesh"),
+    (dict(closed=True), "Give area_correction=True, which restores the initial area after each redistancing, or refine the mesh"),
+    (dict(corrected=True), "Leave area_correction out")])
+def test_a_run_that_preserves_the_interface_is_not_advised_to(how, advice):
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        ls._warn_area(np.array([1.0, 0.9]), 0.2, 4.0, preserving=True, **how)
+    text = str(caught[0].message)
+    assert text.endswith(f". {advice}") and "interface_preserving" not in text
+
+
+@pytest.mark.parametrize("options, seen", [
+    ({}, {"closed": True, "preserving": False}), ({"redistancing": "interface_preserving"}, {"closed": True, "preserving": True}),
+    ({"reinitialization_interval": 0}, {"closed": False, "preserving": True})])
+def test_the_run_tells_the_warning_what_it_already_does(monkeypatch, options, seen):
+    """A run that never redistances is advised neither the other redistancing nor the correction, which follows a redistancing."""
+    told = []
+    monkeypatch.setattr(ls, "_warn_area", lambda *given, **how: told.append(how))
+    ls.solve_two_phase_flow(
+        c.crossed_mesh(16, 16), time=[0, 1e-3, 2e-3], initial_level_set=c.circle(0.5, 0.5, 0.25), mass_density=(1.0, 1.0), dynamic_viscosity=(1.0, 1.0),
+        surface_tension=0.0, prescribed_velocity={side: (0.0, 0.0) for side in ("left", "right", "bottom", "top")}, **options)
+    assert told == [{"corrected": False, **seen}]
 
 
 def test_the_unit_does_not_decide_where_the_contour_passes_through_nodes():
