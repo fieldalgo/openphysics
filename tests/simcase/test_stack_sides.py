@@ -204,3 +204,15 @@ def test_every_boundary_key_of_every_3d_kind_is_read():
                 value = {key: value}
             (warned,) = stack_sides.side_warnings(model, {"p": {"type": kind, **value}})
             assert warned[0] == "geometry.components.c" and warned[1].path == ".".join(("physics.p", *keys)), (kind, path)
+
+
+@pytest.mark.parametrize("gravity, reported", [(["0 m/s^2", "-9.80665 m/s^2", "0 m/s^2"], False),
+                                               (["0 m/s^2", "0 m/s^2", "-9.80665 m/s^2"], True),
+                                               (["1 m/s^2", "-9.80665 m/s^2", "0 m/s^2"], True)])
+def test_gravity_along_y_makes_top_the_upper_face(gravity, reported):
+    """thermal.buoyant3d states where up is: with gravity along y only, its convection on 'top' is the upper face."""
+    entry = {"type": "thermal.buoyant3d", "gravitational_acceleration": gravity,
+             "prescribed_temperature": {"left": "300 K"}, "convection": {"top": AIR},
+             "flow": {"prescribed_velocity": {k: ["0 m/s"] * 3 for k in ("left", "right", "bottom", "top", "z0", "z1")}}}
+    faces = [d.path for _where, d in stack_sides.side_warnings(parse(plate(HOT)), {"p": entry})]
+    assert faces == (["physics.p.convection"] if reported else [])
