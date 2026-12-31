@@ -113,6 +113,10 @@ def build():
     def axial_converge(order, sizes, ref, ends):
         step = {"op": "converge_modes", "study": modes_study(3, order), "h_mm": sizes,
                 "compare": {"by": "rank", "modes": [1, 2, 3]}, "reference_hz": ref, "ends": ends,
+                "error_falls_at_every_size": True,
+                "order_on": {"mesh": "even_divisions", "of_h_mm": sizes[0], "divisions": 2,
+                             "split": "each tetrahedron into eight (scikit-fem MeshTet.refined)",
+                             "solver": "simcase.solve_structural_modes3d", "pair": "the last two levels"},
                 "order_min": 1.7 if order == 1 else 3.4}
         step["order_on_modes"] = [1, 2, 3]
         step["rounding_floor"] = {"factor": 100, "of": "relative_rounding", "must_hold_on_modes": [3]}
@@ -137,14 +141,19 @@ def build():
             "the three-dimensional bar has the one-dimensional axial modes f_n = (2n - 1) c / (4 L) and n c / (2 L), "
             "c = sqrt(E / rho) = 5047.5 m/s: 12618.86, 37856.58, 63094.31 Hz and 25237.72, 50475.45, 75713.17 Hz. "
             f"Every other mode varies across the section and lies above c_s / (2 b) = {floor:.0f} Hz, so the three "
-            "lowest modes of the list are the axial ones and are compared by rank, each on its own. Order 1 at h "
-            "10, 5, 2.5 mm: each mode's relative error falls at order at least 1.7 between 5 and 2.5 (a frequency's "
-            "error goes as h^2 at order 1, h^4 at order 2). Order 2 at h 20, 10, 5 mm: each mode's error falls at "
-            "order at least 3.4 between 10 and 5, and all three are within 1e-4 at 5 mm. Section 8 gates the order "
-            "at sizes where rounding does not reach it: a mode's order is gated where its error at both sizes of the "
-            "pair is above 100 times that run's relative_rounding for the mode, and the third mode, whose error at "
-            "5 mm is expected near 1e-5, must be so gated (the first, near 1e-8 there, may fall under the floor and "
-            "is then reported). The sizes were chosen from the closed form's expected error (one-dimensional "
+            "lowest modes of the list are the axial ones and are compared by rank, each on its own. The mesher's "
+            "sizes, order 1 at h 10, 5, 2.5 mm and order 2 at h 20, 10, 5 mm: each mode's relative error falls at "
+            "every step, and at order 2 all three are within 1e-4 at 5 mm. The order is read on even divisions, "
+            "because the mesher does not divide a mesh evenly when the size is halved: the mesher's coarsest mesh "
+            "(h 10 mm at order 1, h 20 mm at order 2) and that mesh split twice, each tetrahedron into eight "
+            "(scikit-fem's MeshTet.refined; the supports chosen on the box's planes), solved by "
+            "simcase.solve_structural_modes3d. On the last pair of these three levels each mode's error falls at "
+            "order at least 1.7 at order 1 and 3.4 at order 2 (a frequency's error goes as h^2 at order 1, h^4 at "
+            "order 2). Section 8 gates the order where rounding does not reach it: a mode's order is gated where its "
+            "error at both levels of the pair is above 100 times that solve's relative_rounding for the mode, and the "
+            "third mode must be so gated (the first may fall under the floor and is then reported). Until "
+            "2026-12-31 the order was read between the last two of the mesher's sizes; the first run missed it "
+            "there, as the acceptance page reports. The sizes were chosen from the closed form's expected error (one-dimensional "
             "quadratic elements, relative error near (k h)^4 / 2880, checked on scikit-fem's structured meshes in "
             "test_crosscheck_skfem_cad_modes.py), not from any run of the engine. values.mass_kg is rho V = 0.0785 kg."),
     })

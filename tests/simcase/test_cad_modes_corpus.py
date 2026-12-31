@@ -93,6 +93,10 @@ def test_mo1_references_are_the_closed_forms():
     assert [s["h_mm"] for s in converge] == [[10, 5, 2.5], [20, 10, 5]] * 2
     assert [s.get("finest_error_rel_max") for s in converge] == [None, 1e-4, None, 1e-4]
     for s in converge:      # section 8: each mode on its own, at sizes where rounding does not reach it
+        assert s["error_falls_at_every_size"] is True
+        assert s["order_on"]["mesh"] == "even_divisions" and s["order_on"]["divisions"] == 2
+        assert s["order_on"]["of_h_mm"] == s["h_mm"][0]
+        assert s["order_on"]["solver"] == "simcase.solve_structural_modes3d"
         assert s["order_on_modes"] == [1, 2, 3]
         assert s["rounding_floor"] == {"factor": 100, "of": "relative_rounding", "must_hold_on_modes": [3]}
 
