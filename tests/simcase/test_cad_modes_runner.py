@@ -172,13 +172,13 @@ class Model:
 
 
 def resolve_faces(model, faces):
-    """A face named in words (MO8's "the planar face whose points all have the least z") as the replayed
-    model's face of that description."""
+    """A face named in words (MO8's "every planar face whose points all have the least z") as the replayed
+    model's faces of that description."""
     if not any(" " in f for f in faces):
         return list(faces)
     from simcase.studio import cad_replay
     (words,) = faces
-    assert words == "the planar face whose points all have the least z", words
+    assert words == "every planar face whose points all have the least z", words
     reply = cad_replay.replay(model.doc)
     assert reply.get("ok"), reply
     planes = [(f["centroid_mm"][2], f["reference"]) for body in reply["bodies"] for f in body["face_table"]
