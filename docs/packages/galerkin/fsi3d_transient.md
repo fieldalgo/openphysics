@@ -167,8 +167,9 @@ and `fluid_velocity` (P2 nodes), with `pressure[k]` at time[k+1]; the solid's `s
 interface P2 nodes (`interface_nodes`, `fluid_interface_nodes`) and the fluid's `interface_force` of every step; the
 `coupling_iterations`, `coupling_histories` and `coupling_restarts` of every step and the consistent start's
 `start_iterations`; the energies `solid_kinetic_energy`, `solid_strain_energy`, `fluid_kinetic_energy` (J) and the
-powers `viscous_dissipation` (∫ 2μ ε:ε), `outflow_kinetic_flux` (∫ ½ρ|u|² u·n over the faces without a prescribed
-velocity), `interface_power_solid` (the interface force times the solid velocity) and `interface_power_fluid` (the
+powers `viscous_dissipation` (∫ 2μ ε:ε), `outflow_kinetic_flux` (∫ ½ρ|u|² (u − w)·n over the faces without a prescribed
+velocity, w the mesh velocity), `inflow_kinetic_flux` (the same over the faces with a prescribed velocity but the
+interface, negative where the flow enters), `interface_power_solid` (the interface force times the solid velocity) and `interface_power_fluid` (the
 same force times the fluid's mesh velocity there) (W); and the `smallest_volume_ratio`. The two interface powers
 part when the solid's interface midpoints move off their chords (see [Limits](#limits)).
 `interface_work_mismatch` is the largest |∫(P_s − P_f) dt| over the run against the larger of ∫|P_s| dt and
@@ -177,8 +178,8 @@ part when the solid's interface midpoints move off their chords (see [Limits](#l
 momentum residual with its inertia, without the traction load, times the velocity, over every fluid component but
 the interface's (the reaction where a velocity is prescribed, the traction where one is given; zero where every
 prescribed velocity is zero). `energy_excess` is the largest, over the instants, of
-E(t) + ∫ dissipation + ∫ outflow − ∫ `load_power` − E(0) (E the three energies, trapezoid rule) against the larger
-of E(0) and ∫|`load_power`|; 0 when it never exceeds E(0).
+E(t) + ∫ dissipation + ∫ outflow + ∫ inflow − ∫ `load_power` − E(0) (E the three energies, trapezoid rule) against
+the larger of E(0) and ∫|`load_power`|; 0 when it never exceeds E(0).
 `StVenantKirchhoffDynamic3DResult` holds the displacement, velocity, kinetic and strain energy and the quadratic
 energy ½vᵀMv + ½uᵀK₀u.
 
@@ -306,7 +307,7 @@ update, estimated from its first two iterates.
 
 Chosen after the runs below (post hoc; no registered verdict depends on it). A run computes after every step
 
-  excess(t) = (E(t) + ∫ 2μ ε:ε + ∫ outflow kinetic flux − ∫ `load_power` − E(0)) / max(E(0), ∫|`load_power`|),
+  excess(t) = (E(t) + ∫ 2μ ε:ε + ∫ outflow and inflow kinetic flux − ∫ `load_power` − E(0)) / max(E(0), ∫|`load_power`|),
 
 E the solid's kinetic and strain and the fluid's kinetic energy. While the reference is the start energy E(0) the run
 warns (`EnergyBalanceWarning`, "W-FSI-ENERGY") at the first step where the excess passes 1e-2. While it is the work
@@ -328,6 +329,15 @@ the dry plate of the case below, from its formula shape, gains 1.003 in its firs
 (1.167 with ρ∞ 0.5; Newmark 1.000; from its static shape at most 1.0013). The advice "pass
 `consistent_start=False`" was taken out of the text: from a formula shape it removes the start force but not the
 overshoot of generalized-α, and in 2D at Δt 0.005 it left a run that warned later for the midpoint work.
+
+The kinetic energy that the flow carries through a face with a prescribed velocity is not in `load_power` (the
+reaction times the velocity): the balance adds it (`inflow_kinetic_flux`, with the flow's velocity relative to the
+mesh). Before, a correct run with an inflow warned: on the plate under a channel with an inflow from rest (a half
+sine of 1 m/s across the fluid layer, ramped over 0.1 s, μ 0.01, E 1e7, ρ_s 1000, slip sides and lid, x = 1 open,
+ρ∞ 0.8, to 1 s) the excess was 0.54, 0.61 and 0.65 at Δt 0.02, 0.01 and 0.005, the inflow's kinetic energy, and the
+run warned; with it, 1.3e-5, 3.6e-4 and 5.8e-4. From 0.01 to 1 m/s, a plug-shaped inlet and an inflow that reverses
+from t = 0.25 s, the excess is at most 5.9e-4 and no run warns. No other number changes: the arrays of the plug
+column, the plate under still fluid and the plate pushed by a traction are the same bit for bit.
 
 The plate under still fluid: a plate 1 × 0.1 m and 0.1 m thick (one layer of 6 × 1 cells) under a fluid layer
 0.5 m high (three layers), every side on rollers, the fluid's top open; E 1e4, ν 0.3, ρ_s 10, ρ_f 1, μ 1e-4; started

@@ -469,3 +469,45 @@ def test_a_consistent_start_under_a_fluid_too_heavy_says_so(still):
     with pytest.raises(ft.FsiConvergenceError, match="consistent start did not converge in 5 iterations.*too heavy"):
         fc.run_still_plate(still.mesh, still.static, 1, dt=0.01, rho_s=0.01, consistent_start=True,
                            spectral_radius=0.8, iteration_limit=5)
+
+
+# ============================================================================= the inflow's kinetic energy
+
+def test_the_kinetic_flux_counts_the_flow_through_the_moving_face():
+    """int 1/2 rho |u|^2 (u - w).n on the plate channel's inlet (outward normal -x, area 0.1 x 0.5): a uniform
+    (1, 0, 0) gives -0.025 W; a mesh moving with the flow gives 0; a mesh moving along the face changes nothing."""
+    from galerkin.quadratic_mesh3d import QuadraticMesh3D
+    mesh, _solid = fc.still_plate()
+    fluid, _map = fsi3d.region_submesh_3d(mesh, "fluid")
+    q = QuadraticMesh3D(fluid)
+    faces = np.asarray(q.tagged_faces["fx0"])
+    u = np.tile([1.0, 0.0, 0.0], q.num_nodes)
+    assert ft._open_kinetic_flux(q, u, 1.0, faces) == pytest.approx(-0.025, rel=1e-12)
+    assert abs(ft._open_kinetic_flux(q, u, 1.0, faces, u)) <= 1e-15
+    along = np.tile([0.0, 0.3, 0.2], q.num_nodes)
+    assert ft._open_kinetic_flux(q, u, 1.0, faces, along) == pytest.approx(-0.025, rel=1e-12)
+
+
+def test_a_correct_inflow_run_balances_and_does_not_warn(record_property):
+    """The plate under a channel with an inflow from rest (U 1 m/s ramped over 0.1 s, mu 0.01, a stiff plate), 10 steps
+    of dt 0.02: the kinetic energy carried in through the inlet is not in the loads' work (the reaction times the
+    velocity); without it the excess is 0.024 after 5 steps and 0.54 after 50, with it about 1e-5. The excess is the
+    balance of the result's arrays, with the inflow term entering as a gain (negative flux where the flow enters)."""
+    mesh, _solid = fc.still_plate()
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", ft.EnergyBalanceWarning)
+        result = fc.run_inflow_plate(mesh, 0.02, 10)
+    t = np.asarray(result.time)
+
+    def integral(f):
+        f = np.asarray(f)
+        return float(np.sum(0.5 * (f[1:] + f[:-1]) * np.diff(t)))
+    e = fc.coupled_energy(result)
+    inflow = integral(result.inflow_kinetic_flux)
+    gained = (e[-1] - e[0] + integral(result.viscous_dissipation) + integral(result.outflow_kinetic_flux) + inflow
+              - integral(result.load_power))
+    record_property("energy_excess", result.energy_excess)
+    record_property("excess_without_inflow", fc.excess_without_inflow(result))
+    assert inflow < 0.0 and fc.excess_without_inflow(result) > 2e-2
+    assert result.energy_excess <= 1e-3
+    assert gained / integral(np.abs(result.load_power)) <= result.energy_excess * (1 + 1e-9) + 1e-12
