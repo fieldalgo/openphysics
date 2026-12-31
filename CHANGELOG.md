@@ -1,8 +1,8 @@
 # Changelog
 
-All nine OpenPhysics distributions (`galerkin`, `galerkin-refsol`, `meshine`,
-`meshloom`, `gmshio`, `physmat`, `simcase`, `sipi` and the `openphysics` meta distribution)
-share one version number; a release uploads all of them to PyPI but `meshloom`. This file records what each release changes.
+All ten OpenPhysics distributions (`galerkin`, `galerkin-refsol`, `meshine`,
+`meshloom`, `gmshio`, `physmat`, `simcase`, `sipi`, Studio's CAD worker `openphysics-cad-worker` and the
+`openphysics` meta distribution) share one version number; a release uploads all of them to PyPI. This file records what each release changes.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 [한국어](docs/locales/ko/pages/changelog.md)
 
@@ -83,9 +83,9 @@ What each package implements, and its limits, is in the
 The first release of the OpenPhysics packages on PyPI. [What is in the first release](docs/first-release.md) says what it
 solves, how the answers were checked and what its limits are.
 
-- `pip install openphysics` installs the complete product and needs Python 3.12 or later. Each package also installs on its own.
+- `pip install openphysics` installs the product without the two programs below and needs Python 3.12 or later. Each package also installs on its own.
+- `pip install "openphysics[cad]"` adds `meshloom`, the 3D mesher, and Studio's CAD worker, which opens STEP files. Both are compiled programs, released for Linux (x86-64 and ARM), macOS (Apple silicon and Intel) and Windows (x86-64).
 - On Python 3.15 the install leaves out PyAMG, which has no wheel for it yet: large 3D models take longer there, and Studio refuses some large second-order CAD models.
-- `meshloom`, the 3D mesher, and Studio's CAD worker are not on PyPI yet; build them from source.
 - Version 0.0.1 of every name was an empty name reservation.
 
 What was recorded before this release is in [changes before the first release](CHANGELOG-before-first-release.md).

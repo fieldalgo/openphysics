@@ -27,7 +27,7 @@ Of these, 109 can be run from JSON documents, and the other 40 from Python only.
 
 ## How to start
 
-`pip install openphysics` installs everything but the 3D mesher `meshloom`, and the command `openphysics` opens Studio. To run the examples, take the repository. You need Git and Python 3.12 or later. On Linux or macOS:
+`pip install openphysics` installs everything but the 3D mesher `meshloom` and the CAD worker, and the command `openphysics` opens Studio. To mesh general 3D shapes and open CAD files too, use `pip install "openphysics[cad]"`. To run the examples, take the repository. You need Git and Python 3.12 or later. On Linux or macOS:
 
 ```sh
 git clone https://github.com/fieldalgo/openphysics.git
@@ -54,8 +54,8 @@ Comparison with **measurements** is rare. There are [6 cases](validation/index.m
 
 - **[1136 recorded items](validation/registered-not-met.md)** did not meet their limit, or could not be decided. Look up your topic there first.
 - **Size.** Everything runs on one computer. 3D stress documents stop at [1,500,000 unknowns](packages/simcase/mechanics_thermoelastic3d.md#limitations).
-- **3D shapes.** Anything but a stack of flat layers needs a separate mesher: Gmsh, or our own [`meshloom`](packages/meshloom/overview.md), which you build from source with Rust and which is not yet accepted.
-- **CAD files.** Studio opens STEP files only with its CAD worker, a separate program that is not on PyPI. You build it, and `meshloom`, [from source](packages/simcase/workspace.md#dimensioned-cad-documents).
+- **3D shapes.** Anything but a stack of flat layers needs a separate mesher: Gmsh, or our own [`meshloom`](packages/meshloom/overview.md), which comes with `openphysics[cad]` and is not yet accepted.
+- **CAD files.** Studio opens STEP files only with its [CAD worker](packages/simcase/workspace.md#dimensioned-cad-documents), a separate program that also comes with `openphysics[cad]`. It is released only for Linux (x86-64 and ARM), macOS and Windows (x86-64).
 - **macOS and Windows.** Every change must pass the full tests on Linux; on macOS and Windows it must pass installation and Studio checks. Some 40 of about 40,000 quick tests failed on each of the two in the run of 2026-12-26, which did not finish every part. Most failures are last-digit rounding, a slightly different mesh or a test written for Linux.
 - **Python 3.15.** PyAMG, which speeds up large 3D models, has no install file for it yet, so it is left out there. Large models take longer, and Studio refuses some large second-order CAD models. Python 3.12 to 3.14 install it on most computers.
 - **Coupling.** Only certain pairs of physics are solved together. In heat–stress models, heat acts on stress but not the other way round.
