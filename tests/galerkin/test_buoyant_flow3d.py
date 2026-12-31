@@ -1087,3 +1087,21 @@ def test_a_uniform_temperature_has_no_plain_balance_warning():
                     prescribed_velocity={t: (0.0, 0.0, 0.0) for t in ALL}, convection={"z1": (5.0, 300.0)},
                     heat_source_density=0.0)
     assert result.warnings == (), result.warnings
+
+
+def test_the_onset_is_a_closed_box_s_only_where_every_border_is_a_wall():
+    """The rest warning's onset (post hoc to its registration: the registered open-cube document moved, Pe 6.8, so it
+    could not show this): a closed cube takes CLOSED_BOX_ONSET at A = 1; with one side open, the layer's 1708."""
+    from galerkin import _buoyant_flow3d_system as bsystem
+    mesh = cases.cube(2)
+    kw = cases.nondimensional(2000.0, hot="z0")
+    g = np.asarray(kw["gravitational_acceleration"], dtype=float)
+    found = {}
+    for open_face in (None, "x1"):
+        held = {t: v for t, v in kw["prescribed_velocity"].items() if t != open_face}
+        system = bsystem.Coupled(mesh, "fluid", 1.0, cases.PR, cases.BETA, 1.0, 1.0, 0.5, g, held,
+                                 {open_face: (0.0, 0.0, 0.0)} if open_face else None, kw["prescribed_temperature"],
+                                 None, None, None, "none")
+        found[open_face] = bf._onset(system, np.arange(len(system.fluid.tets)), g / np.linalg.norm(g))
+    assert found[None] == (3393.0, "the onset of a closed box 1 times as wide as tall")
+    assert found["x1"] == (bf.ONSET_RAYLEIGH, "the onset of an unbounded layer")

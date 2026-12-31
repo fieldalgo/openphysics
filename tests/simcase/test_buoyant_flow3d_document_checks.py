@@ -207,3 +207,26 @@ def test_open_boundaries_away_from_the_reference_temperature_are_warned(t_ref, w
     if warns:
         assert said[0]["path"] == "physics.convection.reference_temperature"
         assert 'Write reference_temperature: "293.15 K"' in said[0]["message"]
+
+
+def heated_from_below(dt, open_side=False):
+    """The 20 mm air cube heated from below at 6 mm, its Rayleigh number about 834 per kelvin of dt; with
+    ``open_side`` its 'z1' face is open (traction 0) instead of a wall."""
+    walls = tuple(s for s in SIDES if not (open_side and s == "z1"))
+    return box(20, 20, [("air", 20)], {"air": AIR}, 6.0, walls=walls,
+               traction={"z1": ["0 Pa"] * 3} if open_side else None,
+               prescribed_temperature=kelvin(bottom=293.15 + dt / 2, top=293.15 - dt / 2))
+
+
+@pytest.mark.parametrize("dt, open_side, warns", [(2.4, False, False), (7.2, False, True)],
+                         ids=["closed-Ra2000", "closed-Ra6000"])
+def test_the_rest_warning_takes_the_onset_of_a_closed_box(dt, open_side, warns):
+    """A closed cube starts to move near Ra 3393 (its walls hold it), not at the unbounded layer's 1708: at Ra 2000
+    its rest state is the answer and is not warned; at 6000 it is. With one face open the layer's 1708 holds."""
+    from galerkin import buoyant_flow3d as engine
+    result, summary = solved(heated_from_below(dt, open_side))
+    said = [d["message"] for d in summary["diagnostics"] if d["code"] == "W-REST-ABOVE-ONSET"]
+    assert bool(said) is warns, summary["diagnostics"]
+    if warns:
+        assert ("closed box 1 times as wide as tall" in said[0]) is (not open_side)
+    assert max(a for a, _ in engine.CLOSED_BOX_ONSET) == 4.0
