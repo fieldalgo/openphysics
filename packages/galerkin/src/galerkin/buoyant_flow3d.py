@@ -31,8 +31,10 @@ import numpy as np
 from scipy.sparse.linalg import splu
 
 from . import _amg
+from . import _blocked_passages
 from . import _buoyant_flow3d_krylov as _bkrylov
 from . import _buoyant_flow3d_system as _system
+from . import _conjugate_resolution as _resolution
 from . import _navier_stokes3d_krylov as _nkrylov
 from . import _stokes3d_adapter as adapter
 from . import _stokes3d_common as common
@@ -46,7 +48,7 @@ from .conjugate_heat3d import ConjugateHeat3DResult
 from .core.checks import finite_scalar, readonly_copy
 from .mesh3d import OUTWARD_FACES, Mesh3D
 
-__all__ = ["BuoyantFlow3DConvergenceError", "BuoyantFlow3DResult", "solve_buoyant_flow_3d"]
+__all__ = ["BuoyantFlow3DCheckError", "BuoyantFlow3DConvergenceError", "BuoyantFlow3DResult", "solve_buoyant_flow_3d"]
 
 #: the size limits, set by G10 to the largest side-heated cube at Ra 1e4 measured within 13 GiB and 60 min: "direct"
 #: n = 12 (6.1 GiB, 20 min; n = 16 predicted about 22 GiB, not run), "gmres" n = 16 (2.7 GiB, 11 min; n = 20 did not
@@ -54,6 +56,7 @@ __all__ = ["BuoyantFlow3DConvergenceError", "BuoyantFlow3DResult", "solve_buoyan
 MAX_DIRECT_UNKNOWNS = 68_981
 MAX_ITERATIVE_UNKNOWNS = 154_457
 REST_HEAT = 1e-2                   # at rest above onset: the wall heat within this of the conduction heat
+REST_CURL = 1e-6                   # ... only where the conduction field's buoyancy is curl-free (a rest state exists)
 THERMAL_LAYER_RAYLEIGH = 1e3       # the thermal-layer check applies above this Rayleigh estimate
 #: c in h_n > c L Ra^(-1/4), calibrated by G13: 0.9 times the smallest h_n / delta (2.9638, n = 6) among the
 #: calibration meshes whose hot-wall Nu was more than 2 % from Tric et al. (the side-heated cube at Ra 1e5, n = 2,
@@ -103,6 +106,11 @@ class BuoyantFlow3DConvergenceError(RuntimeError):
     def __init__(self, message, fraction, residual, path):
         super().__init__(message)
         self.fraction, self.residual, self.path = fraction, residual, tuple(path)
+
+
+class BuoyantFlow3DCheckError(BuoyantFlow3DConvergenceError):
+    """Newton converged, but an iterative solve of the checks after it (``solver="gmres"``) did not; no result is
+    returned. ``fraction`` is 1.0."""
 
 
 @dataclass(frozen=True, eq=False)
@@ -265,6 +273,7 @@ def _newton(system, state, s, iterations, krylov=None):
             step = lu.solve(-vector)
             step += lu.solve(-vector - J @ step)                   # one refinement step
         u, pressure, temperature = system.update(u, pressure, temperature, step)
+        u, pressure = system.without_flow_forcing(u, pressure, s)   # s g beta = 0: the exact u = 0, p = 0
         floored, vector, J = system.residual(u, pressure, temperature, s, jacobian=True)
         history.append(system.own_norm)
     if stop is None and not record["linear_stalls"] and not settled.idle:
@@ -457,7 +466,15 @@ def solve_buoyant_flow_3d(mesh, *, fluid_regions, mass_density, dynamic_viscosit
     u, pressure, temperature = state
     if system.gauge:
         pressure = system.zero_mean(pressure)
-    return _result(system, u, pressure, temperature, history, path, steps_limit)
+    try:
+        return _result(system, u, pressure, temperature, history, path, steps_limit)
+    except _nkrylov.LinearStall as exc:
+        # Newton converged; a GMRES solve of the checks after it (the temperature agreement, the conduction heat)
+        # did not: no result whose checks are unknown is returned
+        raise BuoyantFlow3DCheckError(
+            f"Newton converged at full gravity, but a GMRES solve of the checks after it did not ({exc}): the "
+            "temperature agreement and the warnings are unknown, so no result is returned; use solver=\"direct\" "
+            "where the size allows it", 1.0, history[-1] if history else float("nan"), path) from exc
 
 
 # -- the result ------------------------------------------------------------------------------
@@ -582,6 +599,7 @@ def _result(system, u, pressure, temperature, history, path, steps_limit):
     balance = abs(imbalance) / max(gross, np.finfo(float).tiny)
     plain = abs(heat_in - heat.exterior_enthalpy_outflow) / max(gross, np.finfo(float).tiny)
     warnings, rayleigh = _warnings(system, temperature, velocity, heat)
+    warnings += [f"temperature outside its data: {text}" for text in _outside_data(system, temperature)]
     uniform = float(np.ptp(temperature)) <= 1e3 * np.finfo(float).eps * float(np.max(np.abs(temperature)))
     if plain > PLAIN_BALANCE_WARN and not uniform:          # a uniform temperature carries only rounding heat
         warnings.append(f"plain energy balance: the heat in and the enthalpy and heat out differ by {plain:.3g} of the "
@@ -606,8 +624,23 @@ def _result(system, u, pressure, temperature, history, path, steps_limit):
 
 # -- warnings --------------------------------------------------------------------------------
 
+def _outside_data(system, temperature):
+    """[what galerkin.conjugate_heat says about a temperature outside its data] for the coupled solution's own
+    heat, as the 2D engine says it (galerkin._buoyant_flow_common.outside_data): a solved temperature below the lowest
+    or above the highest prescribed or ambient temperature that no source or inward flux allows."""
+    ambient = [float(a) for _dofs, a in system.ambients]
+    sources = [0.0] if system.source is None else [float(np.min(system.source)), float(np.max(system.source))]
+    sources += [float(q) for q in system.flux_values]
+    data = np.asarray(temperature)[system.fixed_tt].tolist() + ambient
+    if not data:
+        return []
+    text = _resolution.finding(system.cells, np.asarray(temperature), 2, None, None, data,
+                               (min(sources), max(sources)))[1]
+    return [text] if text else []
+
+
 def _conduction_heat(system, temperature):
-    """The gross wall heat of the beta = 0 (u = 0) temperature-block solve."""
+    """(the gross wall heat, the temperature) of the beta = 0 (u = 0) temperature-block solve."""
     zero = np.zeros((system.n_t, 3))
     A_T, CS, rhs, F_supg, _ = system.heat_parts(zero, temperature, jacobian=False, advect=False)
     conduction = system.solve_temperature(A_T, rhs, temperature)
@@ -618,7 +651,32 @@ def _conduction_heat(system, temperature):
     convective = None if system.B is None else (system.H @ (conduction - anchor)
                                                 - (system.B - system.H @ np.full(system.n_t, anchor)))
     return 0.5 * sum(0.0 if a is None else float(np.sum(np.abs(a)))
-                     for a in (system.F, reaction, system.G, convective))
+                     for a in (system.F, reaction, system.G, convective)), conduction
+
+
+def _rest_exists(system, parent, conduction, direction):
+    """Whether the conduction field's buoyancy in these tetrahedra is curl-free, so that a rest state solves the
+    equations: the volume mean of |grad T x g| is below REST_CURL of that of |grad T . g| (a layer heated from below:
+    2.1e-14; a side-heated or corner-cooled box: about 1)."""
+    w = 6 * system.volumes[parent, None] * system.qw[None, :]
+    dphi = np.einsum("qnk,tkd->tqnd", system.p2_deriv, system.gradients[parent])
+    gradient = np.einsum("tqnd,tn->tqd", dphi, conduction[system.cells[parent]])
+    across = float(np.einsum("tq,tq->", w, np.linalg.norm(np.cross(gradient, direction), axis=2)))
+    along = float(np.einsum("tq,tq->", w, np.abs(gradient @ direction)))
+    return across <= REST_CURL * along
+
+
+def _cells_across(system):
+    """The flow solvers' warning about passages the mesh does not resolve (galerkin.stokes3d's CellsAcrossWarning:
+    a passage blocked by the mesh, or fewer than 1.5 cells across the gap between facing no-slip walls, the
+    fluid-solid interface among them), once per fluid part that has one."""
+    out = []
+    for part in system.parts:
+        found = _blocked_passages.notice(part.quad, part.setup.keys, part.held_tags, [part.setup.u])
+        if found:
+            named = f" of the fluid part with regions {', '.join(map(repr, part.region_names))}" if len(system.parts) > 1 else ""
+            out.append(f"cells across{named}: {found}")
+    return out
 
 
 def _inflow_without_temperature(system):
@@ -699,6 +757,7 @@ def _warnings(system, temperature, velocity, heat):
                    "out of body_force_density where the inputs allow it (gravitational_acceleration acts through "
                    "beta (T - T_ref) only)")
     out.extend(_inflow_without_temperature(system))
+    out.extend(_cells_across(system))
     count, tags = _open_faces(system)
     if count:
         out.append(f"open boundary: {count} face(s) of the fluid boundary (tags {tags}) have neither a "
@@ -747,7 +806,7 @@ def _warnings(system, temperature, velocity, heat):
     g = float(np.linalg.norm(system.g))
     fl = system.fluid
     direction = system.g / g if g > 0 else np.array([0.0, 0.0, -1.0])
-    wall_heat = conduction_heat = None
+    wall_heat = conduction_heat = conduction = None
     for r, name in enumerate(fl.region_names):
         tets = np.flatnonzero(fl.regions == r)
         if not len(tets):
@@ -777,9 +836,11 @@ def _warnings(system, temperature, velocity, heat):
             if along > 0:
                 if wall_heat is None:
                     wall_heat = _gross(heat)
-                    conduction_heat = _conduction_heat(system, temperature)
-                conducting = abs(wall_heat - conduction_heat) <= REST_HEAT * max(conduction_heat,
-                                                                                 np.finfo(float).tiny)
+                    conduction_heat, conduction = _conduction_heat(system, temperature)
+                # the wall heat of conduction tells a rest state only where one exists: in a side-heated box the
+                # flow moves, and a corner error can make its wall heat equal the conduction heat
+                conducting = (abs(wall_heat - conduction_heat) <= REST_HEAT * max(conduction_heat, np.finfo(float).tiny)
+                              and _rest_exists(system, parent, conduction, direction))
                 if peclet < REST_PECLET or conducting:
                     why = (f"its flow is at rest (max|u| L / alpha = {peclet:.2g})" if peclet < REST_PECLET else
                            f"its wall heat {wall_heat:.4g} W is within {REST_HEAT:.0%} of the conduction heat "
