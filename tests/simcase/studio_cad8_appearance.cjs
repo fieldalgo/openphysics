@@ -14,7 +14,7 @@ const imported=sel=>F.addImport(D.blankCadDocument('m','mm'),{name:'a.step',text
 
 test('addImport writes the name and colour it is given into a version 16 document, and only valid ones',()=>{
  const doc=imported({name:'Slab',appearance:{color:[0.5,0.25,1]}});
- assert.equal(doc.version,16);
+ assert.equal(doc.version,17);
  assert.deepEqual(doc.commands.at(-1),{op:'import',id:'import2',file:'file1',body:'body3',item:1,occurrence:[],surfaces:'analytic',name:'Slab',appearance:{color:[0.5,0.25,1]}});
  assert.deepEqual(imported({}).commands.at(-1),{op:'import',id:'import2',file:'file1',body:'body3',item:1,occurrence:[],surfaces:'analytic'});
  const bad=imported({name:'  ',appearance:{color:[0,0,2]}}).commands.at(-1);

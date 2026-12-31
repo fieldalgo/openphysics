@@ -34,7 +34,7 @@ def parts_of(doc, study):
         return [("heat", i, "mesh")]
     if kind == "joule":
         return [("electric", i, "electric_mesh"), ("heat", i, "mesh")]
-    if kind == "structural":
+    if kind in ("structural", "modes"):
         return [("structure", i, "mesh")]
     if kind == "thermo_structural":
         named = study.get("heat")
@@ -47,7 +47,7 @@ def own_part(study):
     """The part whose mesh is the record's top-level one (section 10): the structure of a structural study,
     the heat of a heat or ``joule`` study, the electric part of an ``electric`` study."""
     kind = study["kind"]
-    return "structure" if kind in ("structural", "thermo_structural") else "electric" if kind == "electric" else "heat"
+    return "structure" if kind in ("structural", "thermo_structural", "modes") else "electric" if kind == "electric" else "heat"
 
 
 def resolved(doc, study, h_mm, curve_tolerance_mm=None):
@@ -96,4 +96,4 @@ def kinds_of(parts, kinds):
 
 
 def part_of_kind(kind):
-    return "electric" if kind == "electric" else "structure" if kind.startswith("structural") else "heat"
+    return "electric" if kind == "electric" else "structure" if kind.startswith(("structural", "modes")) else "heat"

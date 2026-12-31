@@ -85,7 +85,7 @@ def plate(holes=HOLES, fillets=FILLETS, chamfers=CHAMFERS, extra=()):
     upgraded = cad_replay.upgrade(doc)
     assert upgraded["ok"], upgraded
     current = upgraded["document"]
-    assert current["version"] == 16
+    assert current["version"] == cad_replay.DOCUMENT_VERSION
     current["next_id"] = n + 20
     return current, n
 

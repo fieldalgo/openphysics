@@ -55,6 +55,41 @@ BLIND = 0.25
 DISSECTION_COUPLINGS = 6000
 
 
+def modes_factor_count(graph, points):
+    """``{"entries", "path", "blocks", "unknowns"}``: what ``lowest_modes`` will factor for the free nodes of an elastic
+    solid, counted on their pattern alone before any matrix is made. graph: the square CSC pattern of the free nodes
+    with the diagonal, both triangles; points: (N, 3) their positions; three unknowns at each node.
+
+    As ``lowest_modes`` does, the uncoupled parts are taken one at a time, and the largest count is returned: ``entries``
+    is 18 times the numbers of the blocks of the dense-front factor of that part (``Fronts``, the separator tree that
+    ``nested_dissection`` orders by), a count of both triangles of its factor; ``unknowns`` its unknowns; ``blocks``
+    how many parts there are. ``path`` is how ``solve_block`` factors that part: ``"dissection"`` where its cross-section
+    reaches ``DISSECTION_COUPLINGS``, ``"superlu"`` where SuperLU orders it itself (small and slender parts; ``entries``
+    is then the count in the dissection order, not SuperLU's), ``"dense"`` for at most 96 unknowns."""
+    from .core.cholesky import Fronts
+    graph = sparse.csc_matrix(graph)
+    points = np.asarray(points, dtype=float)
+    if graph.shape[0] == 0:
+        return dict(entries=0, path="dense", blocks=0, unknowns=0)
+    blocks, labels = sparse.csgraph.connected_components(graph, directed=False)
+    largest = None
+    for block in range(blocks):
+        members = np.flatnonzero(labels == block)
+        part = graph[members][:, members].tocsc()
+        part.sum_duplicates()
+        part.sort_indices()
+        size = 3 * len(members)
+        entries = 18 * int(Fronts(part, points[members]).numbers()[0])
+        if size <= 96:
+            path = "dense"
+        else:
+            # cross_section of the stiffness: the same layers, and three times the entries per row of the nodes'
+            path = "dissection" if 3 * cross_section(part, points[members])[1] >= DISSECTION_COUPLINGS else "superlu"
+        if largest is None or entries > largest["entries"]:
+            largest = dict(entries=entries, path=path, unknowns=size)
+    return dict(largest, blocks=int(blocks))
+
+
 def solve_block(stiffness, mass, count, points=None, node=None, static_load=None):
     """The lowest eigenpairs of one block; with ``static_load`` also the displacement under it, from the same factorization."""
     size = stiffness.shape[0]

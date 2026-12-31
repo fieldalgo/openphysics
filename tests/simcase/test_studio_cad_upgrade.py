@@ -22,12 +22,12 @@ import cad_worker
 
 import simcase
 from simcase.studio import cad_replay
-from cad_parametric_oracle import upgrade_v4, upgrade_v5, upgrade_v6, upgrade_v7, upgrade_v8, upgrade_v9, upgrade_v10, upgrade_v11, upgrade_v12, upgrade_v13, upgrade_v14, upgrade_v15
+from cad_parametric_oracle import upgrade_v4, upgrade_v5, upgrade_v6, upgrade_v7, upgrade_v8, upgrade_v9, upgrade_v10, upgrade_v11, upgrade_v12, upgrade_v13, upgrade_v14, upgrade_v15, upgrade_v16
 
 
 def to_current(doc):
-    """A version 12 document in the current version (16): versions 13 to 16 change only the version."""
-    return upgrade_v15(upgrade_v14(upgrade_v13(upgrade_v12(doc))))
+    """A version 12 document in the current version (17): versions 13 to 17 change only the version."""
+    return upgrade_v16(upgrade_v15(upgrade_v14(upgrade_v13(upgrade_v12(doc)))))
 
 
 HERE = Path(__file__).parent
@@ -65,6 +65,12 @@ def studio(mode, doc, *args):
     return json.loads(job.stdout)
 
 
+def as_read(doc):
+    """A document as the readers give it back: of the current version (cad_document_v17.md section 1 changes only the
+    version of a version 16 one)."""
+    return {**doc, "version": cad_replay.DOCUMENT_VERSION} if doc.get("version") == 16 else doc
+
+
 def ordered(value):
     """A JSON value with object keys kept in order, for a comparison that includes the key order."""
     if isinstance(value, dict):
@@ -85,7 +91,7 @@ def test_studio_the_worker_and_the_oracle_upgrade_alike(tools, name):
     worker = cad_replay.upgrade(doc)
     assert worker["ok"], worker
     assert ordered(worker["document"]) == ordered(mine), name
-    assert mine["version"] == 16 and list(mine)[5] == "files" and list(mine)[8:11] == ["materials", "bodies", "interfaces"]
+    assert mine["version"] == cad_replay.DOCUMENT_VERSION and list(mine)[5] == "files" and list(mine)[8:11] == ["materials", "bodies", "interfaces"]
     assert list(mine)[-2:] == ["conditions", "studies"] and mine["studies"] == []
     if doc["version"] in (4, 5):
         oracle = to_current(upgrade_v11(upgrade_v10(upgrade_v9(upgrade_v8(upgrade_v7(upgrade_v6(upgrade_v5(upgrade_v4(doc) if doc["version"] == 4 else doc))))))))
@@ -369,15 +375,15 @@ def test_a_version_13_assembly_reads_alike(tools):
     worker = cad_replay.upgrade(doc)
     assert worker["ok"], worker
     # section 12 of versions 14 and 15, section 11 of version 16: a version 13 assembly upgrades by its version only
-    assert ordered(worker["document"]) == ordered(mine) == ordered({**doc, "version": 16})
+    assert ordered(worker["document"]) == ordered(mine) == ordered({**doc, "version": cad_replay.DOCUMENT_VERSION})
     # a part document may write its kind as "part"; it means the same
     v12 = contract_example(12)
     part = {"format": v12["format"], "version": 13, "kind": "part", **{k: v for k, v in v12.items() if k not in ("format", "version")}}
-    assert ordered(cad_replay.upgrade(part)["document"]) == ordered(studio("read", part)) == ordered({**part, "version": 16})
+    assert ordered(cad_replay.upgrade(part)["document"]) == ordered(studio("read", part)) == ordered({**part, "version": cad_replay.DOCUMENT_VERSION})
     for angle, axis in ((180, [0, 0, 1]), (90, [1, 1, 0]), (1e-9, [0, -1, 0])):
         turned = assembly_fixture()
         turned["instances"][1]["placement"]["rotation"] = {"axis": axis, "angle": angle}
-        assert cad_replay.upgrade(turned)["ok"] and studio("read", turned) == {**turned, "version": 16}, (angle, axis)
+        assert cad_replay.upgrade(turned)["ok"] and studio("read", turned) == {**turned, "version": cad_replay.DOCUMENT_VERSION}, (angle, axis)
 
     def case(edit, code, path, params=None):
         bad = assembly_fixture()
@@ -619,7 +625,7 @@ def test_a_version_14_table_or_coupling_is_refused_alike(tools):
                         "heat": "study9", "coupling": {"thermoelastic": True, "iterations": 3}}]
     mine, worker = studio("read", good), cad_replay.upgrade(good)
     assert worker["ok"], worker
-    assert ordered(worker["document"]) == ordered(mine) == ordered(good)
+    assert ordered(worker["document"]) == ordered(mine) == ordered(as_read(good))
     # and replay: the worker's typed materials take a table as well as a number
     for doc in (cr1_document(cr1), good):
         replayed = cad_replay.replay(doc)
@@ -662,7 +668,7 @@ def test_a_version_15_study_mesh_is_refused_alike(tools):
     good = document(heat, joule, bracket, over, *plain)
     mine, worker = studio("read", good), cad_replay.upgrade(good)
     assert worker["ok"], worker
-    assert ordered(worker["document"]) == ordered(mine) == ordered(good)
+    assert ordered(worker["document"]) == ordered(mine) == ordered(as_read(good))
     # the worker's typed read takes them too: the document replays and gives its PLC
     for for_mesh in (False, True):
         replayed = cad_replay.replay(good, for_mesh=for_mesh, h_mm=2.0)
@@ -735,7 +741,7 @@ def test_a_version_16_import_name_and_appearance_read_alike(tools):
         good = v16_import_document(name, appearance)
         mine, worker = studio("read", good), cad_replay.upgrade(good)
         assert worker["ok"], worker
-        assert ordered(worker["document"]) == ordered(mine) == ordered(good), (name, appearance)
+        assert ordered(worker["document"]) == ordered(mine) == ordered(as_read(good)), (name, appearance)
     at = "/commands/0"
     refused = [
         ("an empty name", dict(name=""), "CAD_SCHEMA", at + "/name"),
@@ -776,7 +782,7 @@ def test_a_version_15_import_upgrades_to_16_by_its_version_only(tools):
     v15 = v16_import_document(version=15)
     mine, worker = studio("read", v15), cad_replay.upgrade(v15)
     assert worker["ok"], worker
-    assert ordered(worker["document"]) == ordered(mine) == ordered(upgrade_v15(v15)) == ordered({**v15, "version": 16})
+    assert ordered(worker["document"]) == ordered(mine) == ordered(upgrade_v16(upgrade_v15(v15))) == ordered({**v15, "version": 17})
     assert v15["version"] == 15, "the input is left unchanged"
     # a version 16 document upgrades to itself
     assert ordered(cad_replay.upgrade(mine)["document"]) == ordered(mine)

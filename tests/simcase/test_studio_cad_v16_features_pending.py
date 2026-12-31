@@ -48,7 +48,7 @@ def plate():
     upgraded = cad_replay.upgrade(doc)
     assert upgraded["ok"], upgraded
     current = upgraded["document"]
-    assert current["version"] == 16
+    assert current["version"] == cad_replay.DOCUMENT_VERSION
     current["next_id"] = 20
     assert cad_replay.replay(current)["ok"]
     return current

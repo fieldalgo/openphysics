@@ -110,7 +110,7 @@ test('the panels drive the document operations: a move keeps free motions, an of
  const A=await import(base+'workspace-cad-assembly.mjs'),I=await import(base+'workspace-cad-instances.mjs');
  const fs=require('node:fs'),path=require('node:path');
  // the version 13 fixture at the current version (16): operations take a document of the current version
- const doc={...JSON.parse(fs.readFileSync(path.join(__dirname,'cad_v13_assembly.json'),'utf8')),version:16};
+ const doc={...JSON.parse(fs.readFileSync(path.join(__dirname,'cad_v13_assembly.json'),'utf8')),version:17};
  const faces=[['body3/extrude2/sketch1/start',{point_mm:[0,0,0],normal:[0,0,-1]}],['body3/extrude2/sketch1/end',{point_mm:[0,0,5],normal:[0,0,1]}]];
  const tables={bodies:doc.instances.map(x=>({id:`${x.id}:body3`,instance:x.id,part:x.part,face_table:faces.map(([r,g])=>({reference:`${x.id}:${r}`,surface:'plane',geometry:g}))}))};
  // what the placement form hands over (placementOf) and what the operation writes back

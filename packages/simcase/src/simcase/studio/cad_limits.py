@@ -27,6 +27,11 @@ import math
 #: calibration's Intel processor and 138.5 to 141.2 MB on CI's runner (AMD EPYC 9V74), where every run measured
 #: about 17 to 22 MB more than on Intel; the largest, rounded up to 5 MB
 BASE_MB = 145.0
+#: cad_document_v17.md section 6: a modes study's memory line, ``base + slope T / 1000`` MB at orders 1 and 2, and its time
+#: slope in s per 1000 tetrahedra over TIME_BASE_S, fitted on tests/simcase/data/cad_memory_modes.json by version 12
+#: section 8's rule (the measured range is stated there). Kept apart from SLOPES: no other kind's model changes
+MODES_MEMORY = {"modes": (145.0, 0.0), "modes_p2": (145.0, 0.0)}
+MODES_TIME_SLOPES = {"modes": 0.0, "modes_p2": 0.0}
 #: MB per 1000 tetrahedra, by kind of solve: the largest (measured MB - 115) per 1000 tetrahedra over the
 #: runs of more than 5000 tetrahedra, rounded up at the third decimal, so that every measured run is at or below
 #: its line (fitted with the first base, 115 MB; a larger base keeps every run below)
@@ -186,6 +191,8 @@ def solve_kinds(study, heat=None, element_order=1):
         return ["structural_p2"] if kind == "structural" else ["steady_heat_p2", "structural_p2"]
     if kind == "structural":
         return ["structural"]
+    if kind == "modes":                                  # cad_document_v17.md section 6: its own model, by order
+        return ["modes_p2"] if int(study.get("element_order", 1)) == 2 else ["modes"]
     if kind == "thermo_structural":
         return [*solve_kinds(heat), "structural"]
     raise ValueError(f"no memory model for a {kind} study")
@@ -233,6 +240,10 @@ def memory_mb(kinds, tetrahedra, nodes, steps=0, unknowns=None, path=None):
     iteration is accepted); the refusals never pass it, and the factorization's term never refuses."""
     peak = 0.0
     for kind in kinds:
+        if kind in MODES_MEMORY:                          # cad_document_v17.md section 6
+            base, slope = MODES_MEMORY[kind]
+            peak = max(peak, base + slope * tetrahedra / 1000.0)
+            continue
         value = (BASE_MB_P2 + SLOPES_P2[kind] * tetrahedra / 1000.0 if kind in SLOPES_P2
                  else BASE_MB + SLOPES[kind] * tetrahedra / 1000.0)
         if kind == "structural_p2":
@@ -630,7 +641,7 @@ def time_s(kinds, tetrahedra, steps=0):
     (steady heat and order 1 structures: 402 249; order 2: 162 160), more than 100 steps, other processors. An order 2
     structure takes ``TIME_SLOPE_P2_AMG`` where PyAMG loads, and an order 2 steady heat run
     ``TIME_SLOPE_HEAT_ORDER2_AMG``."""
-    slopes = {**TIME_SLOPES, **TIME_SLOPES_P2}
+    slopes = {**TIME_SLOPES, **TIME_SLOPES_P2, **MODES_TIME_SLOPES}
     if "structural_p2" in kinds or "heat_run_order2" in kinds:
         from .cad_structure_p2 import preconditioner
         if preconditioner() == "amg":

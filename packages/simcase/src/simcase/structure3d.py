@@ -243,6 +243,66 @@ def solve_linear_elastic3d(mesh, prescribed_displacement, youngs_modulus, poisso
     return solution, solver_version
 
 
+#: the warnings of galerkin's modes solve that a CAD record names (cad_document_v17.md section 4), by its class
+def _modes_warnings():
+    """cad_document_v17.md section 4: the codes simcase documents use (``engine_warnings.CODES``); the slender solid's two
+    warnings that the map does not name are first-order elements too stiff in bending, ``W-P1-LOCKING`` too."""
+    from .engine_warnings import CODES
+    locking = CODES["LockingWarning"]
+    return {"LockingWarning": locking, "LinearTetrahedraLockingWarning": locking, "CoarseThinPlateWarning": locking,
+            "FrequencyRoundingWarning": CODES["FrequencyRoundingWarning"]}
+
+
+def modes_factor_counts(nodes, tets, held_nodes):
+    """``{"entries", "path", "blocks", "unknowns"}`` of galerkin's ``modes_factor_count`` before
+    ``solve_structural_modes3d`` factors: the count of both triangles of the factor of the largest uncoupled part, in the
+    order the engine factors it, and its path (``"dissection"``, ``"superlu"`` or ``"dense"``). ``nodes`` (N, 3) are the
+    positions of every node, ``tets`` the elements (four or ten nodes) and ``held_nodes`` the nodes held in all three
+    components. Counted on the graph of the nodes, before any matrix is made."""
+    import scipy.sparse as sp
+    from galerkin.kernels import modes_factor_count
+    from .structure3d_p2 import _node_graph
+    free, graph = _node_graph(len(nodes), tets, held_nodes)
+    graph = (graph + sp.identity(graph.shape[0], format="csr")).tocsc()
+    graph.sum_duplicates()
+    return modes_factor_count(graph, np.asarray(nodes, dtype=float)[free])
+
+
+def solve_structural_modes3d(mesh, prescribed_displacement, youngs_modulus, poisson_ratio, density, count):
+    """The ``count`` lowest natural frequencies and mode shapes of the free vibration ``K u = (2 pi f)^2 M u``
+    (galerkin's ``structural_modes3d.solve_structural_modes_3d``) on ``mesh``: a ``mesh3d_from_mesher`` mesh (four-node
+    tetrahedra) or its straight-sided ten-node ``quadratic_mesh3d``, in metres. ``prescribed_displacement`` maps
+    ``(node, component)`` to a value; every component it names is held at zero, whatever the value (the modes are about
+    the held position). Young's modulus (Pa), Poisson's ratio and the density (kg/m³) are numbers or
+    ``{region name: value}``. The supports are checked first, as ``solve_linear_elastic3d`` checks them: a part left with
+    a rigid motion raises ``ValueError`` with ``bodies`` and ``free``.
+
+    Returns ``(solution, solver_version, warnings)``: galerkin's result (``frequency`` Hz ascending,
+    ``mass_normalized_displacement`` (count, N, 3), ``relative_residual``, ``relative_rounding_estimate``), galerkin's
+    version, and ``[{"code", "message"}]`` of the solve's warnings on locking and rounding (``_modes_warnings``), in the
+    order they came. galerkin's refusals (a count above the free components, residuals, rounding, modes it cannot
+    separate) are its ``ValueError``."""
+    import warnings
+    from galerkin import __version__ as solver_version
+    from galerkin.structural_modes3d import solve_structural_modes_3d
+    held = {(int(n), int(c)): 0.0 for n, c in prescribed_displacement}
+    linear = getattr(mesh, "linear_mesh", None)
+    _check_supports(mesh if linear is None else linear, {k: v for k, v in held.items() if k[0] < len(
+        (mesh if linear is None else linear).nodes)})
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        solution = solve_structural_modes_3d(mesh, youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio,
+                                             mass_density=density, prescribed_displacement=held, mode_count=int(count))
+    said = []
+    for w in caught:
+        code = _modes_warnings().get(type(w.message).__name__)
+        if code is None:
+            warnings.warn_explicit(w.message, w.category, w.filename, w.lineno)     # not ours to word: passed on
+        elif dict(code=code, message=str(w.message)) not in said:
+            said.append(dict(code=code, message=str(w.message)))
+    return solution, solver_version, said
+
+
 class LinearElastic3D:
     """One elastic problem of ``solve_linear_elastic3d`` (mesh, supports, moduli and traction) solved at several
     temperatures: ``solve(temperature, stress_free_temperature, linear_expansion_coefficient, thermal_strain=None)``

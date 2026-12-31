@@ -3,6 +3,8 @@
 // One condition lists at most 128 faces (the reader's limit). The walk of batch 13 selected the 143 other faces of a
 // part for its convection and was told "an unknown, missing or wrongly typed entry"; Apply now says it in words before
 // the document is touched: in parts for a condition given per area, fewer faces for a force (a total).
+/** A fixture's CAD documents of version 16 as the current version 17, which only changes the version (version 17 section 1). */
+const current=(k,v)=>v&&v.format==='openphysics-cad'&&v.version===16?{...v,version:17}:v;
 const test=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path');
 const root='../../packages/simcase/src/simcase/studio/static/';
@@ -29,7 +31,7 @@ test('more faces for a force: splitting would apply the whole force twice, so fe
 
 test('the reader keeps its limit at the same number, and the form says it before applying',()=>{
  const faces=Array.from({length:129},(_,i)=>`body3/import2/face/${i+1}`);
- const doc=JSON.parse(fs.readFileSync(path.join(__dirname,'cad10_hanging_bar.json'),'utf8'));
+ const doc=JSON.parse(fs.readFileSync(path.join(__dirname,'cad10_hanging_bar.json'),'utf8'),current);
  doc.conditions[0].faces=faces;
  assert.throws(()=>S.validateCadDocument(doc),e=>e.code==='CAD_SCHEMA'&&/\/conditions\/0\/faces/.test(e.path??''));
  doc.conditions[0].faces=faces.slice(0,128);
