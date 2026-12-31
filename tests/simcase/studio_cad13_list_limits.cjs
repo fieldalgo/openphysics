@@ -3,12 +3,14 @@
 // A list of the document over its limit (the walk of batch 13): the reader gives its length and the limit, and the words
 // say both instead of "an unknown, missing or wrongly typed entry". Conditions over the model's limit also name those
 // with the same kind and values, which could be joined.
+/** A fixture's CAD documents of version 16 as the current version 17, which only changes the version (version 17 section 1). */
+const current=(k,v)=>v&&v.format==='openphysics-cad'&&v.version===16?{...v,version:17}:v;
 const test=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path');
 const root='../../packages/simcase/src/simcase/studio/static/';
 let S,K;
 test.before(async()=>{S=await import(root+'workspace-cad-schema.mjs');K=await import(root+'workspace-cad-ko.mjs');});
-const bar=()=>JSON.parse(fs.readFileSync(path.join(__dirname,'cad10_hanging_bar.json'),'utf8'));
+const bar=()=>JSON.parse(fs.readFileSync(path.join(__dirname,'cad10_hanging_bar.json'),'utf8'),current);
 const refused=doc=>{try{S.validateCadDocument(doc);}catch(e){return e;}assert.fail('accepted');};
 const face='body3/extrude2/sketch1/end';
 

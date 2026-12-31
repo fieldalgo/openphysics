@@ -18,10 +18,10 @@ test.before(async()=>{
 /** A case's document (cad_v16_features.json): a number among the commands is a base command. */
 function document(c){
  const commands=c.commands.map(x=>structuredClone(typeof x==='number'?CASES.base_commands[x]:x));
- if(c.assembly)return {format:'openphysics-cad',version:16,kind:'assembly',name:'Regions in a part',unit:'mm',next_id:20,
+ if(c.assembly)return {format:'openphysics-cad',version:17,kind:'assembly',name:'Regions in a part',unit:'mm',next_id:20,
   parts:[{id:'part1',name:'Plates',next_id:20,files:[],workplanes:[],commands}],instances:[{id:'i1',part:'part1'}],
   constraints:[],materials:[],bodies:[],interfaces:[],conditions:[],studies:[]};
- return Object.assign({format:'openphysics-cad',version:16,name:'Clean-up and regions',unit:'mm',next_id:20,files:[],workplanes:[],
+ return Object.assign({format:'openphysics-cad',version:17,name:'Clean-up and regions',unit:'mm',next_id:20,files:[],workplanes:[],
   commands,materials:[],bodies:[],interfaces:[],conditions:[],studies:[]},structuredClone(c.top??{}));
 }
 const answer=doc=>{

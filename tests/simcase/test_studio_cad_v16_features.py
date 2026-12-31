@@ -47,6 +47,12 @@ def document(case):
     return doc
 
 
+def as_read(doc):
+    """A document as the readers give it back: of the current version (cad_document_v17.md section 1 changes only the
+    version of a version 16 one)."""
+    return {**doc, "version": cad_replay.DOCUMENT_VERSION} if doc.get("version") == 16 else doc
+
+
 def ordered(value):
     """A JSON value with object keys kept in order, for a comparison that includes the key order."""
     if isinstance(value, dict):
@@ -78,7 +84,7 @@ def test_the_worker_and_studio_read_the_case_alike(tools, case):
     if case["expect"] is None:
         assert worker["ok"], worker
         assert "error" not in mine, mine
-        assert ordered(worker["document"]) == ordered(mine) == ordered(doc)
+        assert ordered(worker["document"]) == ordered(mine) == ordered(as_read(doc))
         return
     assert worker["ok"] is False and "error" in mine, (worker, mine)
     expect, error = case["expect"], mine["error"]

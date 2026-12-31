@@ -54,7 +54,7 @@ def answers(doc):
     mine = json.loads(job.stdout)
     if worker["ok"]:
         assert "error" not in mine, mine
-        assert worker["document"] == mine == {**doc, "version": 16}  # an older version comes back upgraded
+        assert worker["document"] == mine == {**doc, "version": cad_replay.DOCUMENT_VERSION}  # an older version comes back upgraded
         return None, None
     assert "error" in mine, (worker, mine)
     assert (worker["code"], worker.get("path")) == (mine["error"]["code"], mine["error"]["path"])

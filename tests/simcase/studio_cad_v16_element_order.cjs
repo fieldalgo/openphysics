@@ -7,10 +7,12 @@
 // addStudy and editStudy: the key written in the order of version 15 section 5, removed when set to 1, and
 // refused on another kind.
 'use strict';
+/** A fixture's CAD documents of version 16 as the current version 17, which only changes the version (version 17 section 1). */
+const current=(k,v)=>v&&v.format==='openphysics-cad'&&v.version===16?{...v,version:17}:v;
 const test=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path');
 const root='../../packages/simcase/src/simcase/studio/static/';
-const CASES=JSON.parse(fs.readFileSync(path.join(__dirname,'cad_v16_element_order.json'),'utf8'));
+const CASES=JSON.parse(fs.readFileSync(path.join(__dirname,'cad_v16_element_order.json'),'utf8'),current);
 let S,P;
 test.before(async()=>{S=await import(root+'workspace-cad-schema.mjs');P=await import(root+'workspace-cad-physics.mjs');});
 /** A case's document: the fixture's base with the case's studies, and its version and materials where given. */
@@ -29,7 +31,7 @@ const study=doc=>doc.studies.at(-1);
 
 test('the fixture is well formed',()=>{
  assert.equal(typeof CASES.about,'string');
- assert.equal(CASES.base.version,16);assert.deepEqual(CASES.base.studies,[]);
+ assert.equal(CASES.base.version,17);assert.deepEqual(CASES.base.studies,[]);
  const names=[...CASES.reader,...CASES.run].map(c=>c.name);
  assert.equal(new Set(names).size,names.length,'the names are distinct');
  for(const c of CASES.reader){
