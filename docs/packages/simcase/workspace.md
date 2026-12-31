@@ -1372,7 +1372,7 @@ way; the figures above it, and what they refuse, stay the estimate's
 ([version 16 section 21.2](cad_document_v16.md#212-the-count-before-meshing)). The second-order unknowns
 added for a second-order study are not an upper figure and stay *about*.
 
-**Compare with twice the size** asks the same at the run's size and at twice it, in one request: the CAD worker reads the
+**Compare with twice the size** (offered once: with a study's estimate on screen, beside its *Run study*, only there, for that study; otherwise beside the steady heat's) asks the same at the run's size and at twice it, in one request: the CAD worker reads the
 model once for both, so the two take about as long as one estimate (about 7 s on NIST FTC-11 against about 11 s asked
 one at a time), and the request shows in the status bar with Stop. Each size gets its line. When the larger size's
 tetrahedra are under 90 % of the smaller's, the page says by how much and offers **Use** that size, which fills the mesh
