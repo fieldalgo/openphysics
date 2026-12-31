@@ -82,7 +82,6 @@ def _materials(mesh, s, key):
 
 def solve(mesh, inputs, report):
     """``{result, solver_version, values, field, surface[, mesh]}`` of a modes study, or a refusal."""
-    from simcase import solve_structural_modes3d
     from . import cad_fill
     from .cad_structure import _Elastic, _elastic_refusal, listed_record
     s, study = inputs["structure"], inputs["study"]
@@ -106,7 +105,7 @@ def solve(mesh, inputs, report):
     report("structure")
     E, nu, rho = (_materials(mesh, s, k) for k in ("E", "nu", "rho"))
     try:
-        solution, version, warnings = solve_structural_modes3d(target, list(prescribed), E, nu, rho, count)
+        solution, version, warnings = _engine(target, list(prescribed), E, nu, rho, count)
     except ValueError as exc:
         if hasattr(exc, "free"):
             return _elastic_refusal(exc)                  # CAD_STRUCTURE_ANCHOR rigid, as a structural study
@@ -143,6 +142,21 @@ def solve(mesh, inputs, report):
         out["field"]["quadratic_edges"] = pack(lifted.edges, "<u4")
         result["mesh"] = dict(element_order=2, quadratic_nodes=lifted.quadratic_nodes)
     return listed_record(result, mesh, inputs)
+
+
+def _engine(mesh, prescribed, youngs_modulus, poisson_ratio, density, count):
+    """``simcase.solve_structural_modes3d``, with SuperLU's failure for memory as MemoryError: under the address-space
+    backstop its factorization fails as SystemError ("gstrf was called with invalid arguments"; galerkin's
+    ``out_of_memory`` tells it), which the caller then refuses with CAD_RESULT_LIMIT ``memory`` as it does a
+    MemoryError. Any other SystemError stays an error."""
+    from galerkin.kernels import out_of_memory
+    from simcase import solve_structural_modes3d
+    try:
+        return solve_structural_modes3d(mesh, prescribed, youngs_modulus, poisson_ratio, density, count)
+    except SystemError as exc:
+        if not out_of_memory(exc):
+            raise
+        raise MemoryError(f"the factorization ran out of memory: {exc}") from exc
 
 
 def modes_memory_refusal(unknowns, check, order):

@@ -175,3 +175,21 @@ def test_the_warnings_carry_the_codes_simcase_documents():
     mesh, held = _bar(12)
     _, _, said = solve_structural_modes3d(mesh, held, 2e11, 0.3, 7850.0, 2)
     assert said and {w["code"] for w in said} == {"W-P1-LOCKING"} and all(w["message"] for w in said)
+
+
+def test_superlus_failure_for_memory_is_a_memory_error(monkeypatch):
+    """Under the address-space backstop SuperLU's factorization fails as SystemError ("gstrf was called with invalid
+    arguments", measured on a part whose fallback factorization outgrew the limit); the solve raises MemoryError for
+    the caller's CAD_RESULT_LIMIT memory. Any other SystemError is not taken for one."""
+    import simcase
+
+    def solve_with(error):
+        def fails(*a, **k):
+            raise error
+        monkeypatch.setattr(simcase, "solve_structural_modes3d", fails)
+        mesh, held = _bar(3)
+        return cad_modes._engine(mesh, held, 2e11, 0.3, 7850.0, 2)
+    with pytest.raises(MemoryError):
+        solve_with(SystemError("gstrf was called with invalid arguments"))
+    with pytest.raises(SystemError):
+        solve_with(SystemError("something else"))
