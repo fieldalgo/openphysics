@@ -45,6 +45,8 @@ ANSWERS = {
     "fatigue_time_error": (OURS, OURS),
     "structure3d_p2": (OURS, OURS),
     "transient_thermal_contract": (OURS, OURS),
+    "mesh3d_hexahedra": (CORNER_OR_OURS, OURS),
+    "mechanics_hexahedra3d": (OURS, OURS),
 }
 SOURCE = Path(simcase.__file__).parent
 SOLVES = re.compile(r"\b(solve_steady_heat|solve_transient_heat|solve_steady_heat_3d|solve_transient_heat_3d"
