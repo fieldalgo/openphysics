@@ -325,10 +325,12 @@ def _rounded_down(value):
 
 
 @np.errstate(all="ignore")
-def flag(doc, mesh, arguments, temperature, axisymmetric=False, midpoint=None):
+def flag(doc, mesh, arguments, temperature, axisymmetric=False, midpoint=None, lower_bound=""):
     """Add ``W-CONVECTION-CORNER`` to ``doc`` for a solve's galerkin ``arguments`` (``thermal_conductivity``,
     ``prescribed_temperature`` by node or boundary, ``convection``) and its nodal ``temperature``, (N,) or (times, N): of
-    a transient the last time is read. ``midpoint`` as ``corners`` takes it, for quadratic elements only."""
+    a transient the last time is read. ``midpoint`` as ``corners`` takes it, for quadratic elements only.
+    ``lower_bound``, when given, is a sentence added to the message: a kind whose measured excess was larger than
+    this estimate says so there (thermal.buoyant3d)."""
     convection, fixed = arguments.get("convection"), arguments.get("prescribed_temperature")
     if not convection or not fixed:
         return
@@ -365,7 +367,7 @@ def flag(doc, mesh, arguments, temperature, axisymmetric=False, midpoint=None):
             f"Elements of {_rounded_down(factor * worst.length)} m there ({_rounded_down(factor)} of the present size) "
             f"bring it below {100 * EXCESS_LIMIT:g} %" if factor >= FINEST else
             "Finer elements bring it down too slowly to help: the flux at this corner is nearly singular. End the fixed "
-            "temperature away from the convection, or replace it by convection to that temperature"))
+            "temperature away from the convection, or replace it by convection to that temperature") + lower_bound)
     given = ((doc.data["physics"][entry].get("convection") or {}).get(name) or {}).get("heat_transfer_coefficient")
     reason = (given.get("accept") or {}).get(diagnostic.code) if isinstance(given, dict) else None
     if reason is not None:
