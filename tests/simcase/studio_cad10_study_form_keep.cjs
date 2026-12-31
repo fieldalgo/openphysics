@@ -19,3 +19,13 @@ test('the fate of entries not yet applied',()=>{
  assert.equal(T.draftFate({...saved,applied:true},{...study,name:'T'}),'applied','the form\'s own Apply');
  assert.equal(T.draftFate({...saved,applied:true},study),'restore','an Apply refused leaves the study and the entries');
 });
+
+test('entries marked by an Apply count as applied only against the study that Apply made',()=>{
+ const study={id:'s',name:'S',kind:'structural'},made={...study,kind:'thermo_structural',reference_kelvin:293.15};
+ const saved={base:JSON.stringify(study),controls:[['cad-study-kind','thermo_structural',false]],applied:JSON.stringify(made)};
+ assert.equal(T.draftFate(saved,structuredClone(made)),'applied','the study the Apply made, drawn after it is recorded');
+ assert.equal(T.draftFate(saved,structuredClone(study)),'restore','drawn before it is recorded, or after it was refused');
+ assert.equal(T.draftFate(saved,{...study,name:'Other'}),'dropped','another edit or an undo made a study the Apply did not');
+ const src=require('node:fs').readFileSync(path.join(__dirname,'../../packages/simcase/src/simcase/studio/static/workspace-cad-studies.mjs'),'utf8');
+ assert.ok(!src.includes("form.addEventListener('submit'"),'the mark is set where the edit is made, not in a listener that runs after the panel may be drawn again');
+});
