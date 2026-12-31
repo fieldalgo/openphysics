@@ -86,7 +86,8 @@ below, each in its own commit, ran again and passed, and are wired; MO1 stays re
   halve their edge with h (102, 962 and 5307 tetrahedra at h 10, 5 and 2.5 mm), and on the measured mean edge
   the held-free orders are 1.22 to 1.28 and 2.83 to 2.88, still under the gates.
 - MO8: the part has two planar faces at the least z, and the case's words named one. With both held, the six
-  frequencies agree with scikit-fem on the same mesh within 8.6e-15. The case now holds every planar face at the
+  frequencies agree with scikit-fem on the same mesh within 5.2e-15 (run on the final engine of the
+  solve). The case now holds every planar face at the
   least z (a coordinator decision; the gate is unchanged), and passed when run again.
 - MO9: the studies of the memory and record-size items left the order out, so they ran at order 1: the memory
   check gave element_order 1 where the item expects 2, and the record (14721 nodes, 120 x nodes = 1.8e6) was
