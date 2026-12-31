@@ -22,9 +22,9 @@ SILT = {"type": "van_genuchten_mualem", "residual_water_content": 0.034, "satura
         "saturated_hydraulic_conductivity": "0.06 m/day", "pore_connectivity": 0.5}
 
 
-def column(steps, check=True, hours=4.0, cells=20):
+def column(steps, check=True, hours=4.0, cells=20, h0=-3.0):
     """A silt column from -3 m, h = 0 on top, free drainage, ``hours`` in ``steps`` equal steps."""
-    entry = {"soil_model": dict(SILT), "gravity_direction": [0, -1], "initial_pressure_head": "-3 m",
+    entry = {"soil_model": dict(SILT), "gravity_direction": [0, -1], "initial_pressure_head": f"{h0} m",
              "prescribed_pressure_head": {"top": "0 m"}, "free_drainage": ["bottom"]}
     if check is not None:
         entry["step_check"] = check
@@ -104,12 +104,13 @@ def test_strict_and_accept(accepted, tmp_path):
     assert accepted or "W-RICHARDS-STEP-ERROR" in err, err
 
 
-def test_quantities_without_a_verdict_are_named_and_two_steps_are_not_judged():
-    r = solved(column(2))
+def test_two_steps_are_not_judged_unless_they_warn():
+    r = solved(column(2, h0=-0.2, hours=1.0))
     info = codes(r, "I-RICHARDS-STEP-NOT-JUDGED")
     assert [d.path for d in info] == ["physics.column.step_check"] and "at least 3 steps" in info[0].message
     assert not codes(r, "W-RICHARDS-STEP-ERROR")
     assert r.summary()["step_check"]["not_judged"].startswith("2 asked-for step(s)")
+    assert codes(solved(column(2, h0=-5)), "W-RICHARDS-STEP-ERROR")
 
 
 def test_refusals():
@@ -128,3 +129,43 @@ def test_refusals():
     with pytest.raises(DocumentError) as info:
         solved(column(3, check="yes"))
     assert info.value.path == "physics.column.step_check", (info.value.code, info.value.path)
+
+
+def vg(theta_r, theta_s, alpha, n, ks):
+    return {"type": "van_genuchten_mualem", "residual_water_content": theta_r, "saturated_water_content": theta_s,
+            "van_genuchten_alpha": f"{alpha} 1/m", "van_genuchten_exponent": n,
+            "saturated_hydraulic_conductivity": f"{ks} m/s", "pore_connectivity": 0.5}
+
+
+def layered_column():
+    """Silt loam over sand (Carsel and Parrish), 0.5 m, 0.0125 m wide and high cells, h = 0 on top, free drainage,
+    from -2.17 m, 24 h in 6 steps: the run at the asked-for steps halves some steps as far as the check, and the
+    sand's stored water, with a share of its change in those steps above STEP_CHECK_SAME_SHARE, is estimated above
+    3 %."""
+    return {"openphysics": "0.3", "name": "silt loam over sand",
+            "geometry": {"version": 1, "components": {"col": {
+                "dimension": "2d", "length_unit": "m", "depth": None,
+                "domain": {"xmin": 0, "xmax": 0.0125, "ymin": 0, "ymax": 0.5}, "background": {"material": "sand"},
+                "features": [{"name": "upper", "type": "rect", "x": 0, "y": 0.25, "w": 0.0125, "h": 0.25,
+                              "material": "siltloam"}]}}},
+            "materials": {"siltloam": {"soil_model": vg(0.067, 0.45, 2.0, 1.41, 1.25e-6)},
+                          "sand": {"soil_model": vg(0.045, 0.43, 14.5, 2.68, 8.25e-5)}},
+            "physics": {"col": {"type": "flow.richards2d", "gravity_direction": [0, -1],
+                                "initial_pressure_head": "-2.169589787019061 m", "prescribed_pressure_head": {"top": "0 m"},
+                                "free_drainage": ["bottom"], "step_halvings": 8, "step_check": True}},
+            "mesh": {"element_size": "0.0125 m"},
+            "study": {"type": "transient", "time": {"unit": "s", "values": [14400.0 * k for k in range(7)]}},
+            "results": {"save_fields": False, "plots": False}}
+
+
+def test_the_warning_comes_first_whatever_the_share(tmp_path):
+    from galerkin.richards import STEP_CHECK_SAME_SHARE
+    r = solved(layered_column())
+    s = r.summary()["step_check"]
+    big = [k for k, e in s["estimates"].items() if not isinstance(e, str) and e > 0.03]
+    assert big and all(s["same_step_shares"][k] > STEP_CHECK_SAME_SHARE for k in big), s
+    assert [d.path for d in codes(r, "W-RICHARDS-STEP-ERROR")] == ["physics.col.step_check"]
+    path = tmp_path / "col.json"
+    path.write_text(json.dumps(layered_column()), encoding="utf-8")
+    code, _out, err = _cli("run", path, "--strict", "--out", tmp_path / "out")
+    assert code == 3 and "W-RICHARDS-STEP-ERROR" in err, err
