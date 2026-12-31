@@ -4,7 +4,7 @@
  "registered": "2026-12-31",
  "registered_against": "contract version 17 draft (claude/cad17-base 51534d69b8; section 8 as made precise in 0bd25c05bd and 96c97c3c27), before any code of section 3",
  "page": "docs/packages/simcase/cad_modes_acceptance.md",
- "about": "CAD natural frequencies (study kind modes, contract version 17): references from closed forms, Timoshenko's beam and an independent finite element code. Registered before implementation; every case is registered and none is run by anything yet.",
+ "about": "CAD natural frequencies (study kind modes, contract version 17): references from closed forms, Timoshenko's beam and an independent finite element code. Registered before implementation; a case is wired once the runner runs it and it meets every gate.",
  "units": "SI in materials and results; geometry and h_mm in millimetres.",
  "materials": {
   "steel_nu0": {
@@ -1242,7 +1242,8 @@
    "criteria": [
     3
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_modes_runner.py::test_case[MO2]",
    "title": "A slender cantilever's first two bending pairs at order 2 are within 1 % of Timoshenko's beam",
    "start": "cantilever",
    "steps": [
@@ -1319,7 +1320,8 @@
     3,
     5
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_modes_runner.py::test_case[MO3]",
    "title": "A square cantilever's two bending modes of a pair are equal within 1e-3, and a repeated run repeats",
    "start": "cantilever_square",
    "steps": [
@@ -1398,7 +1400,8 @@
     1,
     4
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_modes_runner.py::test_case[MO4]",
    "title": "Two bonded bars of steel and aluminium in series: the roots of tan(k1 L1) tan(k2 L2) = Z1 / Z2",
    "start": "bar_pair",
    "steps": [
@@ -1501,7 +1504,8 @@
    "criteria": [
     2
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_modes_runner.py::test_case[MO5]",
    "title": "Half the cantilever with a symmetry plane finds the whole's symmetric modes within 1e-3",
    "start": "cantilever",
    "steps": [
@@ -1584,7 +1588,8 @@
    "criteria": [
     4
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_modes_runner.py::test_case[MO6]",
    "title": "The held-free bar's effective masses along it are 8 / ((2n - 1)^2 pi^2) of its mass",
    "start": "bar",
    "steps": [
@@ -1658,7 +1663,8 @@
    "criteria": [
     5
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_modes_runner.py::test_case[MO7]",
    "title": "A pressure takes no part in a modes study: the frequencies are those without it, bit for bit",
    "start": "cantilever",
    "steps": [
@@ -2235,7 +2241,8 @@
    "criteria": [
     2
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_modes_runner.py::test_case[MO11]",
    "title": "Two separated bars of different length, each held: the list is both bars' frequencies together",
    "start": "bar_pair",
    "steps": [
@@ -2343,7 +2350,8 @@
    "criteria": [
     3
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_modes_runner.py::test_case[MO12]",
    "title": "The slender cantilever at order 1 carries W-P1-LOCKING, and its first frequency is too high",
    "start": "cantilever",
    "steps": [
