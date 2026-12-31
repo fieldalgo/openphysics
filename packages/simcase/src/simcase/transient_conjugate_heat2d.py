@@ -762,7 +762,7 @@ class TransientConjugateRunResult:
                 f"{jump:.6g} K: the prescribed value holds from the start and the free nodes keep the initial field, so "
                 "the first steps carry the run's largest error (the adaptive steps start small to follow it)"))
         unsettled = self.unsettled_end(flows)
-        if unsettled is not None:
+        if unsettled is not None and not [d for d in notes if d.code.startswith("W-INLET")]:
             tag, t, share = unsettled
             self.doc.diagnostics.append(Diagnostic(
                 "I-INLET-UNSETTLED", f"{path}.prescribed_temperature.{tag}",
@@ -770,7 +770,8 @@ class TransientConjugateRunResult:
                 f"{100 * SETTLED_SHARE:g} %): outputs before the run settles do not judge the inlet's conduction and "
                 "temperature against their own step, only against the run's largest heat rate, which the heating or "
                 "cooling from the initial temperature can fill, so an inlet that is off may be silent here. Run to a "
-                "later end time, where the run has settled, to judge the inlet"))
+                "later end time, where the run has settled, or put an unheated duct before the inlet and compare the "
+                "temperatures, to judge the inlet"))
 
     def _shown_balance(self) -> str:
         b = self.energy_balance()

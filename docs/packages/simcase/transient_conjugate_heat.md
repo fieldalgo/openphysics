@@ -128,11 +128,13 @@ their end (fast inflows, runs that relax to the inlet, hot and cold starts of a 
 A run that ends before it settles is not judged so at all: the same three documents from 330 and 293.15 K, ended where
 the last step is about 10 %, 30 % and 60 % storage, are 54 % to 2441 % off at the end (of the rise over the inlet),
 and 17 of the 18 are silent; a larger `SETTLED_SHARE` does not close them (at 0.6, four of the about-60 % runs stay
-silent). Where fluid enters through a prescribed temperature and the step that ends at the last output is more than
-`SETTLED_SHARE` storage, `I-INLET-UNSETTLED` at `physics.<name>.prescribed_temperature.<tag>` says so, with that share:
-an inlet that is off may be silent there, and a later end time judges it. All 18 runs carry it. It also comes where
-the inlet is right and the run has not settled, as in four of the eleven runs above (fast inflows from 330 and
-293.15 K).
+silent). Where fluid enters through a prescribed temperature, the step that ends at the last output is more than
+`SETTLED_SHARE` storage and no inlet warning was given, `I-INLET-UNSETTLED` at
+`physics.<name>.prescribed_temperature.<tag>` says so, with that share: an inlet that is off may be silent there, and a
+later end time, or the same channel behind an unheated duct, judges it. All 18 runs carry it, as do five more ends
+of the same documents (metal from 311 K at 3 s and from 330 and 293.15 K at 7 s, water from 330 K at 600 s and from
+293.15 K at 800 s; 14 % to 310 % off at the end). It also comes where the inlet is right and the run has not settled,
+as in four of the eleven runs above (fast inflows from 330 and 293.15 K).
 A run without a source that relaxes to the inlet's temperature ends at rest, where every heat rate is round-off:
 about 1e-10 W/m against the run's 1e2 to 1e5 W/m. Its last step can count as settled, and an inlet's round-off share
 of that step's round-off scale gave `W-INLET-CONDUCTION` (5 of 15 such runs of the shipped channel without its floor

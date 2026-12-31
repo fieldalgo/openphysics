@@ -247,6 +247,7 @@ def test_b6_a_run_that_ends_before_it_settles_says_its_inlet_was_not_judged(star
     assert not told(result, "W-INLET-CONDUCTION") and not told(result, "W-INLET-TEMPERATURE")
     (message,) = told(result, "I-INLET-UNSETTLED")
     assert "outputs before the run settles do not judge the inlet's conduction" in message
+    assert "or put an unheated duct before the inlet and compare the temperatures" in message
     assert [d.path for d in result.doc.diagnostics if d.code == "I-INLET-UNSETTLED"] == [
         "physics.cooling.prescribed_temperature.left"]
 
