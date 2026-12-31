@@ -508,7 +508,7 @@ def sweep(model, step, results):
         summary = dict(point["summary"])
         names = [n for n, _ in point["summary"]]
         assert names == e["summary_columns"], names
-        single = cad_sweep.sweep_point(doc, SWEEP, k)
+        single = cad_sweep.sweep_point(doc, next(s for s in doc["studies"] if s["id"] == SWEEP), k)
         from simcase.studio import cad_study
         reply = cad_study.run(single, step["study"], step["h_mm"], None, jobs=Jobs())
         rec = Record(reply, single)
