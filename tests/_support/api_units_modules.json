@@ -68,6 +68,7 @@
       "galerkin.compressible_flow",
       "galerkin.species_transport",
       "galerkin.species_transport3d",
+      "galerkin.transient_conjugate_heat",
       "galerkin.induction_heating",
       "galerkin.induction_heating3d",
       "galerkin.transient_navier_stokes",
@@ -229,6 +230,7 @@
       "refsol.transient_heat_robin",
       "refsol.view_factors_2d",
       "refsol.participating_radiation",
+      "refsol.plug_flow_wall",
       "refsol.wall_loss"
     ],
     "physmat": [

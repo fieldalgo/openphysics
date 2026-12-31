@@ -17,6 +17,7 @@ upwind Petrov–Galerkin term; ``"none"`` is the plain Galerkin form. NumPy only
 docs/packages/galerkin/conjugate_heat.md.
 """
 from dataclasses import dataclass
+import warnings
 from types import MappingProxyType
 
 import numpy as np
@@ -24,8 +25,6 @@ import numpy as np
 from . import _conjugate_heat_solve as _chs
 from . import _conjugate_resolution as _resolution
 from . import _electrostatics_p2 as _p2
-from .core.backend import is_live
-from .core.checks import readonly_copy
 from .core.triangles import triangle_geometry
 from .mesh import Mesh, refuse_untagged
 from .mhd import MhdFlowResult
@@ -33,9 +32,19 @@ from .navier_stokes import NavierStokesResult
 from .stokes import StokesResult
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
 from ._conjugate_heat_common import (exterior_mask as _exterior_mask, local_edges as _local_edges,
-                                     per_triangle as _per_triangle)
+                                     per_triangle as _per_triangle,
+                                     velocity_values as _velocity, advected_regions as _advected_regions,
+                                     advected_regions_message as _advected_regions_message,
+                                     on_a_submesh as _on_a_submesh)
 
-__all__ = ["ConjugateHeatResolutionWarning", "ConjugateHeatResult", "region_submesh", "solve_conjugate_heat"]
+__all__ = ["AdvectedRegionsWarning", "ConjugateHeatResolutionWarning", "ConjugateHeatResult", "region_submesh",
+           "solve_conjugate_heat"]
+
+
+class AdvectedRegionsWarning(UserWarning):
+    """One velocity moves more than one region with rho_c > 0, so a solid among them would be carried with the
+    flow: give a velocity per region (galerkin.transient_conjugate_heat), rho_c = 0 in a solid (steady), or a
+    velocity that is zero in the solid."""
 
 _RESIDUAL_TOLERANCE = 1e-10       # normalized free residual, as galerkin.thermal
 _MATCH = 1e-12                    # coordinate match of a sub-mesh, relative to the mesh extent
@@ -152,48 +161,6 @@ def region_submesh(mesh, kept_regions, interface_tag="interface"):
 # -- inputs ----------------------------------------------------------------------------------
 
 
-def _local_points(p, t):
-    """(T, 6, 2) the P2 points of every triangle: the vertices, then the local edge midpoints."""
-    vertices = p[t]
-    mids = np.stack([(vertices[:, i] + vertices[:, j]) / 2 for i, j in _p2.LOCAL_EDGES], axis=1)
-    return np.concatenate([vertices, mids], axis=1)
-
-
-def _check_velocity_array(array, shape, name):
-    if is_live(array):
-        raise TypeError(f"{name}: galerkin.conjugate_heat takes NumPy values only")
-    array = np.asarray(array)
-    if array.dtype.kind not in "iuf":
-        raise ValueError(f"{name} must be real")
-    array = np.broadcast_to(array.astype(float), shape)
-    if not np.all(np.isfinite(array)):
-        raise ValueError(f"{name} must be finite")
-    return array
-
-
-def _velocity(mesh, velocity, p, t, space):
-    """The velocity as (T, 6, 2) values at every triangle's P2 points."""
-    if isinstance(velocity, (StokesResult, NavierStokesResult, MhdFlowResult)):
-        return _from_flow_result(mesh, velocity, p, t, space)
-    if callable(velocity):
-        points = _local_points(p, t)
-        raw = velocity(readonly_copy(points[..., 0]), readonly_copy(points[..., 1]))
-        return _check_velocity_array(raw, points.shape, "prescribed_velocity").copy()
-    array = np.asarray(velocity) if not is_live(velocity) else velocity
-    if getattr(array, "shape", None) == (space.size, 2):
-        return _check_velocity_array(array, (space.size, 2), "prescribed_velocity")[space.cells].copy()
-    if getattr(array, "shape", None) == (2,):
-        return np.broadcast_to(_check_velocity_array(array, (2,), "prescribed_velocity"), (len(t), 6, 2)).copy()
-    raise ValueError(f"prescribed_velocity must be a StokesResult, a NavierStokesResult or an MhdFlowResult, a "
-                     f"({space.size}, 2) array at the P2 dofs of the mesh (the nodes, then the edge midpoints), a "
-                     "callable (x, y) -> (..., 2) or a constant 2-vector")
-
-
-def _from_flow_result(mesh, result, p, t, space):
-    """Map a planar flow result on ``mesh`` or on a sub-mesh of it to (T, 6, 2); zero outside it."""
-    return _chs.map_flow_fields(mesh, result, (result.velocity,), p, t, space)[0][0]
-
-
 def solve_conjugate_heat(mesh, *, thermal_conductivity, volumetric_heat_capacity, prescribed_velocity,
                          prescribed_temperature,
                          heat_source_density=None, inward_heat_flux=None, convection=None, element_order=1,
@@ -248,5 +215,8 @@ def solve_conjugate_heat(mesh, *, thermal_conductivity, volumetric_heat_capacity
     k = _per_triangle(mesh, thermal_conductivity, "thermal_conductivity", positive=True)
     rho_c = _per_triangle(mesh, volumetric_heat_capacity, "volumetric_heat_capacity", positive=False)
     u_local = _velocity(mesh, prescribed_velocity, p, t, space)                               # (T, 6, 2)
+    moved = [] if _on_a_submesh(prescribed_velocity, len(t)) else _advected_regions(mesh, u_local, rho_c > 0)
+    if len(moved) > 1:
+        warnings.warn(_advected_regions_message(moved), AdvectedRegionsWarning, stacklevel=2)
     return _chs.solve(mesh, k, rho_c, u_local, order, stabilization, prescribed_temperature, heat_source_density,
                       inward_heat_flux, convection)

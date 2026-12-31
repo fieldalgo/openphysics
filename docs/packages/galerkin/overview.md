@@ -69,6 +69,7 @@ references and fixed thresholds.
 | 3D transport of diluted species with mass-action reactions on tetrahedra: the 2D engine's records, kinetics, Newton, TR-BDF2, SUPG and balances; scalar, tensor or region-wise diffusion; advection by a given velocity or a Stokes3D or Navier–Stokes3D result; direct or GMRES-ILU linear solves; P1, totals | `galerkin.species_transport3d.solve_species_transport_3d` | [Contract and validation](species_transport3d.md) | — |
 | 2D compressible inviscid flow of an ideal gas (Euler equations) on triangles, per metre of depth: cell-centred finite volumes (DG0) with HLLC/HLLE fluxes and a carbuncle remedy, limited least-squares reconstruction, SSP-RK3; supersonic and subsonic inflow and outflow, slip walls and periodic pairs; refusal instead of clipping on loss of positivity | `galerkin.compressible_flow.solve_compressible_flow_2d` | [Contract and validation](compressible_flow.md) | — |
 | 2D steady conjugate heat transfer, per metre of depth: advection–diffusion of heat through solid and fluid regions together on P1 or P2 triangles, a given velocity (a Navier–Stokes or Stokes result on the fluid sub-mesh, an array or a callable), SUPG or the plain Galerkin form, enthalpy flows and the heat-rate identities | `galerkin.conjugate_heat.solve_conjugate_heat` | [Contract and validation](conjugate_heat.md) | — |
+| 2D transient conjugate heat transfer, per metre of depth: the same solid and fluid regions in time, P1 or P2, SUPG with a consistent mass term; TR-BDF2 (fixed or error-controlled steps) or backward Euler; a steady flow result, a transient Navier–Stokes result (interpolated in time), a velocity callable of time, or one per region; loads that vary in time; step and run heat balances | `galerkin.transient_conjugate_heat.solve_transient_conjugate_heat` | [Contract and validation](transient_conjugate_heat.md) | — |
 | 2D steady turbulent forced convection in a given RANS flow, per metre of depth: the conjugate heat equation with the added conductivity c_p μ_t / Pr_t (constant Pr_t), P1 or P2, SUPG with the conductivity-gradient term, wall heat flux and y⁺ check. Experimental: on the validation flat plate the Stanton number and the analogy factor fall outside the registered bands (3–7 % high on the finest mesh) | `galerkin.turbulent_heat.solve_turbulent_heat_2d` | [Contract and validation](turbulent_heat.md) | — |
 | 2D Darcy flow in porous media, per metre of depth: steady and transient (BE, BDF2) pore pressure on P1 or P2 triangles, anisotropic permeability per region, gravity, per-tag flow rates and the fluid balance | `galerkin.porous_flow.solve_darcy`, `solve_transient_darcy` | [Contract and validation](porous_flow.md) | — |
 | 2D variably saturated flow (Richards equation), per metre of depth: transient (backward Euler, mixed form) and steady pressure head on P1 triangles, van Genuchten–Mualem and Gardner soils per region, prescribed heads, fluxes, free drainage, seepage faces, the mass balance | `galerkin.richards.solve_richards`, `solve_steady_richards` | [Contract and validation](richards.md) | — |
@@ -315,6 +316,7 @@ src/galerkin/
   compressible_flow.py # 2D compressible inviscid flow (Euler equations, cell-centred finite volumes, HLLC)
   conjugate_heat.py # 2D steady conjugate heat transfer (advection–diffusion through solid and fluid, SUPG)
   property_laws.py # temperature laws of a material property (Sutherland, a general callback, a temperature table)
+  transient_conjugate_heat.py # 2D transient conjugate heat transfer (TR-BDF2 or backward Euler, SUPG, a flow that may vary in time)
   porous_flow.py # 2D steady and transient Darcy flow (P1, P2)
   thin_film.py  # Thin-film flow by the Reynolds equation: liquid with cavitation, gas with slip, squeeze film
   elastohydrodynamic.py  # Elastohydrodynamic lubrication: the line and the point contact of two elastic bodies
@@ -634,6 +636,8 @@ project.
 [3D transport of diluted species with reactions: tetrahedra, quadrature, GMRES, validation](species_transport3d.md).
 
 [2D steady conjugate heat transfer: advection–diffusion, SUPG, validation](conjugate_heat.md).
+
+[2D transient conjugate heat transfer: TR-BDF2, SUPG in time, balances, validation](transient_conjugate_heat.md).
 
 [2D turbulent forced convection in a RANS flow: added conductivity, SUPG, validation](turbulent_heat.md).
 

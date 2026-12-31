@@ -1,8 +1,9 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
 """The 2D conjugate heat pieces shared by galerkin.conjugate_heat and galerkin.buoyant_flow: the edge rule, the
-exterior edges, the per-triangle properties and sources, the tagged edges, the prescribed temperatures and the
-SUPG parameter and the enthalpy-flow terms of the heat rates.
+exterior edges, the per-triangle properties and sources, the tagged edges, the prescribed temperatures, the
+SUPG parameter, the enthalpy-flow terms of the heat rates and the velocity at the P2 points (also used by
+galerkin.transient_conjugate_heat).
 
 Package-private: both solvers import these names so that neither reads the other's private helpers. Moved unchanged
 from galerkin.conjugate_heat (only the names lost their leading underscore).
@@ -15,6 +16,10 @@ from . import _electrostatics_p2 as _p2
 from .core.backend import is_live
 from .core.checks import finite_scalar, readonly_copy
 from .core.materials import region_property
+from .mhd import MhdFlowResult
+from .navier_stokes import NavierStokesResult
+from .stokes import StokesResult
+from ._shared_edges import refuse_dropped, refuse_shared_edges
 
 EDGE_POINTS, EDGE_WEIGHTS = np.polynomial.legendre.leggauss(5)
 EDGE_POINTS, EDGE_WEIGHTS = (EDGE_POINTS + 1) / 2, EDGE_WEIGHTS / 2
@@ -89,6 +94,18 @@ def tag_edges(mesh, exterior_oriented, exterior_key, tag, name):
         return np.array([row for row in exterior_oriented.tolist() if row[0] in nodes and row[1] in nodes],
                         dtype=int).reshape(-1, 3)
     raise ValueError(f"{name} tag {tag!r} is not a tag of mesh.boundary_edges or mesh.boundary")
+
+
+def refuse_overlapping_loads(tag_edges, prescribed, flux, convection):
+    """Refuse a heat flux or a convection under two tags that share an edge (it would be applied twice), and one on an
+    edge of a prescribed temperature tag (it would have no effect). Temperatures given by dof index take every load:
+    the heat balance evaluates the rates at a known temperature that way."""
+    held_tags = tuple(key for key in prescribed if isinstance(key, str))
+    for name, loads in (("inward_heat_flux", flux), ("convection", convection)):
+        def edges(tag, name=name):
+            return tag_edges(tag, name)[:, :2]
+        refuse_shared_edges(edges, name, tuple(loads or ()))
+        refuse_dropped(edges, name, tuple(loads or ()), "prescribed_temperature", held_tags)
 
 
 def prescribed_temperatures(mesh, prescribed, order, space, n_dof, exterior_edges, tag_edges):
@@ -202,3 +219,97 @@ def enthalpy_terms(mesh, p, t, rho_c, w, div_u, phi, T_local, u_local, order, ta
             total += float(edge_flow[k_, e])
         by_tag[tag] = total
     return divergence, exterior_total, jump, by_tag
+
+
+def advected_regions(mesh, u_local, carries):
+    """The names of the regions where the velocity (T, P, dim) at the elements' P2 points is not zero and ``carries``
+    (T,) is true (rho_c > 0), when that is every region with rho_c > 0: one velocity then moves the whole body, a
+    solid included. Empty when some region with rho_c > 0 rests, as a flow confined to the fluid leaves the solid;
+    two fluid regions beside a wall at rest are then not a solid carried with the flow (the rule stood for any two
+    moved regions and fired on buoyant_double_glazing's inner and outer gaps; review, 2026-12-23)."""
+    names = getattr(mesh, "region_names", None)
+    if not names or getattr(mesh, "regions", None) is None:
+        return []
+    speed = np.max(np.linalg.norm(u_local, axis=2), axis=1)
+    top = float(speed.max()) if speed.size else 0.0
+    if top == 0.0:
+        return []
+    moving = (speed > 1e-12 * top) & np.asarray(carries, dtype=bool)
+    regions = np.asarray(mesh.regions)
+    carries = np.asarray(carries, dtype=bool)
+    moved = [name for i, name in enumerate(names) if np.any(moving & (regions == i))]
+    resting = [name for i, name in enumerate(names) if name not in moved and np.any(carries & (regions == i))]
+    return [] if resting else moved
+
+
+def on_a_submesh(velocity, elements):
+    """True when ``velocity`` is a flow result (steady or transient, 2D or 3D) solved on a sub-mesh with fewer than
+    ``elements`` elements: it is zero outside the regions it was solved on, which the user chose as the fluid, so it
+    carries no solid (simcase's steady conjugate kinds give every solid rho_c = 0 and pass such a flow; review,
+    2026-12-23)."""
+    sub = getattr(velocity, "mesh", None)
+    if sub is None or callable(velocity):
+        return False
+    cells = getattr(sub, "triangles", None)
+    if cells is None:
+        cells = getattr(sub, "tets", None)
+    return cells is not None and len(cells) < elements
+
+
+REGION_VELOCITY_REMEDY = ("give {region name: velocity} for the fluid (the others rest), or a velocity that is zero "
+                          "in the solid")
+#: the 3D engine takes no {region: velocity}; a flow result on a sub-mesh is zero outside it
+SUBMESH_REMEDY = ("give a flow result solved on the fluid's sub-mesh (region_submesh_3d), which is zero outside it, "
+                  "or a velocity that is zero in the solid")
+
+
+def advected_regions_message(names, remedy=REGION_VELOCITY_REMEDY):
+    return (f"one prescribed_velocity moves the regions {names}, every one with rho_c > 0: a solid among them is "
+            f"carried with the flow; {remedy}")
+
+
+# -- the velocity at the P2 points (moved from galerkin.conjugate_heat; a flow result is mapped by the steady solve's
+#    map_flow_fields) ----------------------------------------------------------------------------------------------
+
+def local_points(p, t):
+    """(T, 6, 2) the P2 points of every triangle: the vertices, then the local edge midpoints."""
+    vertices = p[t]
+    mids = np.stack([(vertices[:, i] + vertices[:, j]) / 2 for i, j in _p2.LOCAL_EDGES], axis=1)
+    return np.concatenate([vertices, mids], axis=1)
+
+
+def check_velocity_array(array, shape, name):
+    if is_live(array):
+        raise TypeError(f"{name}: galerkin.conjugate_heat takes NumPy values only")
+    array = np.asarray(array)
+    if array.dtype.kind not in "iuf":
+        raise ValueError(f"{name} must be real")
+    array = np.broadcast_to(array.astype(float), shape)
+    if not np.all(np.isfinite(array)):
+        raise ValueError(f"{name} must be finite")
+    return array
+
+
+def velocity_values(mesh, velocity, p, t, space):
+    """The velocity as (T, 6, 2) values at every triangle's P2 points."""
+    if isinstance(velocity, (StokesResult, NavierStokesResult, MhdFlowResult)):
+        return from_flow_result(mesh, velocity, p, t, space)
+    if callable(velocity):
+        points = local_points(p, t)
+        raw = velocity(readonly_copy(points[..., 0]), readonly_copy(points[..., 1]))
+        return check_velocity_array(raw, points.shape, "prescribed_velocity").copy()
+    array = np.asarray(velocity) if not is_live(velocity) else velocity
+    if getattr(array, "shape", None) == (space.size, 2):
+        return check_velocity_array(array, (space.size, 2), "prescribed_velocity")[space.cells].copy()
+    if getattr(array, "shape", None) == (2,):
+        return np.broadcast_to(check_velocity_array(array, (2,), "prescribed_velocity"), (len(t), 6, 2)).copy()
+    raise ValueError(f"prescribed_velocity must be a StokesResult, a NavierStokesResult or an MhdFlowResult, a "
+                     f"({space.size}, 2) array at the P2 dofs of the mesh (the nodes, then the edge midpoints), a "
+                     "callable (x, y) -> (..., 2) or a constant 2-vector")
+
+
+def from_flow_result(mesh, result, p, t, space):
+    """Map a planar flow result on ``mesh`` or on a sub-mesh of it to (T, 6, 2); zero outside it (the steady
+    solve's mapping, ``_conjugate_heat_solve.map_flow_fields``)."""
+    from . import _conjugate_heat_solve as _chs        # it imports this module
+    return _chs.map_flow_fields(mesh, result, (result.velocity,), p, t, space)[0][0]
