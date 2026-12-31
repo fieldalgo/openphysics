@@ -334,7 +334,9 @@ S and M are met only with both settings:
 - the node maps of both regions;
 - `coupling_iterations`, `coupling_histories` and `coupling_restarts` per step;
 - per instant, per metre of depth: `fluid_kinetic_energy` (J/m), `viscous_dissipation` (W/m),
-  `outflow_kinetic_flux` (W/m), the interface powers on both sides, `interface_power_solid` and
+  `outflow_kinetic_flux` (W/m, ∫ ½ρ|u|² (u − w)·n over the boundaries without a prescribed velocity, w the mesh
+  velocity), `inflow_kinetic_flux` (W/m, the same over the boundaries with a prescribed velocity: negative where the
+  flow enters), the interface powers on both sides, `interface_power_solid` and
   `interface_power_fluid` (W/m), and `load_power` (W/m), the power of the given loads (below);
 - `energy_excess`, the largest energy excess of the run (below).
 
@@ -342,12 +344,14 @@ S and M are met only with both settings:
 
 After every step a run computes the excess
 
-  (E(t) + ∫ 2μ ε:ε + ∫ outflow kinetic flux − ∫ `load_power` − E(0)) / max(E(0), ∫|`load_power`|),
+  (E(t) + ∫ 2μ ε:ε + ∫ outflow and inflow kinetic flux − ∫ `load_power` − E(0)) / max(E(0), ∫|`load_power`|),
 
 E the solid's kinetic and strain and the fluid's kinetic energy, all per metre of depth, the integrals by the
 trapezoid rule. `load_power` is the reaction of the fluid where a velocity is prescribed (the step's momentum
 residual with its inertia, over every fluid degree of freedom but the interface's) times that velocity, plus the
-solid's body force and the reactions of its prescribed displacements times its velocity. Against E(0) the run warns
+solid's body force and the reactions of its prescribed displacements times its velocity. The kinetic energy the flow
+carries through a boundary with a prescribed velocity is not in it, so the balance adds `inflow_kinetic_flux`.
+Against E(0) the run warns
 (`EnergyBalanceWarning`, "W-FSI-ENERGY") at the first step where the excess passes 1e-2; against the loads' work (a
 run driven from rest) when it has stayed above 2e-2 for 5 steps in a row. The check, its rules and its constants
 are those of the [3D engine](fsi3d_transient.md#the-energy-check); `galerkin.fsi.EnergyBalanceWarning` is the same
@@ -364,7 +368,12 @@ class. The warning names the likely cause for the options in use:
   solid alone from the same formula shape gains 1.04 in its first step and at most 1.12 (ρ∞ 0.8; 2.87 at
   ρ∞ 0.5), and the dry 2D solid started in one eigenmode matches the scheme's one-degree-of-freedom closed form
   to 6e-8 (E(1)/E(0) 1.456 at ωΔt 70, ρ∞ 0.8). This also comes with the default start.
-- Later in a run, the transfer's midpoint work below a critical time step (see [Limits](#limits)).
+- **Later in a run, the untied transfer's midpoint work.** Two cases need opposite remedies, and the warning tells
+  them apart by the transfer's share, ∫(P_s − P_f) over the reference energy, against that share 5 steps before. At
+  1.1 times or more the transfer's mode grows below a critical time step, and the text names a larger step. At 0.95
+  times or less in a driven run the work does not grow: it is the step's own error at a coarse step, and the text
+  names half the step. In between it names neither and says to compare two runs with different steps. See
+  [Limits](#limits).
 
 The remedies the warning names were checked on every warned run of the plate: a start from the discrete static shape
 (the excess at most 5.6e-4) and, for the overshoot alone, Newmark (`spectral_radius=None`, 2e-5). Two changes of the
@@ -479,16 +488,26 @@ interface involves only the cells next to it, which is why leaving it out is not
 - A run now warns once the energy excess passes 1e-2 ([the energy check](#the-energy-check)). On the plate of the
   energy check, from its static shape with Newmark and the default start, the energy rose 0.4 % in 0.3 s at Δt 0.005
   (no warning) and grew without bound at Δt 0.0025.
-- **A run driven from rest can warn for the interface transfer, not for its start.** The plate of the energy check,
-  started at rest with generalized-α (ρ∞ 0.8): an inflow of peak 0.01 m/s at x = 0, ramped over 0.04 s,
-  a lid at rest and x = 1 open, to t = 0.4 s. At Δt 0.02 the excess over the loads' work peaks at 4.9e-2 (step 4) and
-  stays above 2e-2 from step 6 to step 10, so the run warns at step 10. What the untied transfer adds
-  (∫(P_s − P_f) over the loads' work) is 9.6e-2 at step 1 and 1.3e-2 at the end; it falls with Δt (3.7e-3 at the end
-  at Δt 0.01, 2.7e-3 at 0.005), and neither run warns. The read values at Δt 0.02 against Δt 0.005: the largest
-  mid-span deflection −22 %, the deflection at the end +33 %, the largest pressure force on the plate +1.5 % and the
-  one at the end −8.5 %, the loads' work +1.3 % (at Δt 0.01: −7.0 %, +45 %, −1.6 %, −75 %, +0.05 %; the end values
-  sit near a zero crossing). The warning comes with values that move by more than 1 %; how much of that is the extra
-  energy and how much the step's own error is not separated.
+- **A run with an inflow.** Until the balance counted the kinetic energy carried through the inlet
+  (`inflow_kinetic_flux`), a correct run with an inflow warned. On the plate of the energy check made stiff (E 1e7,
+  ρ_s 1000) with an inflow from rest (a half sine of peak 1 m/s across the fluid layer, ramped over 0.2 s, μ 0.01, a
+  lid at rest, x = 1 open, ρ∞ 0.8, to 2 s) the excess was 0.63, 0.65 and 0.66 at Δt 0.02, 0.01 and 0.005, the
+  inflow's kinetic energy; now it is 3.6e-5, 3.4e-4 and 5.7e-4. From 0.01 to 1 m/s, with a flat inlet and with an
+  inflow that reverses from t = 0.25 s, the excess is at most 7.4e-4 and none of 18 such runs warns; the
+  document example started at 0.5 m/s (E 200 kPa, 3 s) is silent at Δt 0.05 and 0.025. Silent is not the same as
+  converged: on that stiff plate the largest mid-span deflection at Δt 0.02 is 12 % below Δt 0.005's, and 2.8 % at
+  0.01 (the largest force is within 0.8 %). That time-step error is not checked.
+- **A run driven from rest can warn for the interface transfer at a coarse step.** The plate of the energy check
+  (E 1e4) with an inflow of peak 0.01 m/s ramped over 0.04 s, to t = 0.4 s, ρ∞ 0.8: at Δt 0.02 the excess over the
+  loads' work is 4.9e-2 (the inflow term moves it by 3e-4) and the run warns at step 10, the transfer's share
+  falling to 0.74 of what it was 5 steps before; the text names half the step. The largest mid-span deflection
+  against Δt 0.0025 is −42 % at Δt 0.05, −37 % at 0.04, −24 % at 0.02, −8.7 % at 0.01 and −1.9 % at 0.005: halving
+  the step removes the warning and brings the answer closer, and the larger step the text named before made it worse
+  and silent. With a fluid ten times denser the same run grows below a critical step instead: at Δt 0.005 it warns at
+  step 74 (the share 1.22 times), the largest pressure force on the plate is 4.05 against 0.38 at Δt 0.01, and the
+  text names a larger step; at Δt 0.0025 it fails. The rule was set on two runs and judged on 14 others (other
+  plates, densities, starts and steps): 13 named the case that its neighbouring steps showed, and one (a growth at
+  1.08 times) named neither; no run was told the wrong way.
 - **Time order.** The fluid's first step is backward Euler. On E, a plate released from a deflected start, the tip at
   t = 0.5 s converges at order about 1: −6.0287, −5.9082 and −5.8469e-3 at Δt 0.01, 0.005 and 0.0025 (ρ∞ 0.8,
   consistent start). For a start that is not at rest the backward-Euler first step is one first-order source; it has

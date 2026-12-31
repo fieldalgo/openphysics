@@ -189,3 +189,94 @@ def test_the_check_is_the_one_of_3d():
     assert fsi.EnergyBalanceWarning is ft.EnergyBalanceWarning is _fsi_energy.EnergyBalanceWarning
     assert (fsi.ENERGY_EXCESS, fsi.ENERGY_EXCESS_DRIVEN, fsi.ENERGY_DRIVEN_STEPS) == (1e-2, 2e-2, 5)
     assert (ft.ENERGY_EXCESS, ft.ENERGY_EXCESS_DRIVEN, ft.ENERGY_DRIVEN_STEPS) == (1e-2, 2e-2, 5)
+
+
+# ============================================================================= the inflow's kinetic energy
+
+def test_the_kinetic_flux_counts_the_flow_through_the_moving_boundary(plate):
+    """int 1/2 rho |u|^2 (u - w).n over the inlet x = 0 (outward normal -x, 0.5 m of fluid): a uniform (1, 0) gives
+    -0.25 W/m; a mesh moving with the flow gives 0; a mesh moving along the boundary changes nothing."""
+    mesh, _formula, _static = plate
+    fluid, _map = region_submesh(mesh, "fluid")
+    space = p2.space(fluid)
+    edges = np.array(sorted(space.edge_dof), dtype=int)
+    assert all(space.edge_dof[tuple(e)] == len(fluid.nodes) + k for k, e in enumerate(edges.tolist()))
+    n2 = space.size
+    ones, zeros = np.ones(n2), np.zeros(n2)
+    state = {"x": np.asarray(fluid.nodes, dtype=float), "u": np.concatenate([ones, zeros]),
+             "w": np.zeros(2 * n2)}
+    assert fsi._open_kinetic_flux(state, fluid, edges, 1.0, ["fx0"]) == pytest.approx(-0.25, rel=1e-12)
+    assert abs(fsi._open_kinetic_flux(dict(state, w=state["u"]), fluid, edges, 1.0, ["fx0"])) <= 1e-15
+    along = np.concatenate([zeros, 0.3 * ones])
+    assert fsi._open_kinetic_flux(dict(state, w=along), fluid, edges, 1.0, ["fx0"]) == pytest.approx(-0.25, rel=1e-12)
+
+
+def _inflow(speed, ramp):
+    def inflow(x, y, t):
+        return np.stack([speed * np.sin(np.pi * (np.asarray(y) - HS) / HF) * min(1.0, t / ramp) + 0 * np.asarray(x),
+                         0 * np.asarray(x)], axis=-1)
+    return inflow
+
+
+def test_a_correct_inflow_run_balances_and_does_not_warn(plate, record_property):
+    """An inflow from rest (U 1 m/s ramped over 0.2 s, mu 0.01, a stiff plate: E 1e7, rho_s 1000), 10 steps of
+    dt 0.02. The kinetic energy carried in through the inlet is not in the loads' work (the reaction times the
+    velocity): without it the excess is 0.63 by t = 2 s and does not fall with dt; with it, 3.6e-5. The excess is
+    the balance of the result's arrays, the inflow term entering as a gain (a negative flux where the flow enters)."""
+    mesh, _formula, _static = plate
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", fsi.EnergyBalanceWarning)
+        r = solve_transient_fsi_2d(mesh, mass_density=1.0, dynamic_viscosity=1e-2,
+                                   prescribed_velocity={"fx0": _inflow(1.0, 0.2), "ftop": (0.0, 0.0)},
+                                   youngs_modulus=1e7, poisson_ratio=NU, solid_mass_density=1000.0,
+                                   prescribed_displacement=HOLD, time=0.02 * np.arange(11), spectral_radius=0.8)
+    gained, work, _transfer = _balance(r)
+    t = np.asarray(r.time)
+    inflow = float(np.sum(0.5 * (np.asarray(r.inflow_kinetic_flux)[1:] + np.asarray(r.inflow_kinetic_flux)[:-1])
+                          * np.diff(t)))
+    record_property("energy_excess", r.energy_excess)
+    record_property("excess_without_inflow", (gained - work) / work)
+    assert inflow < 0.0 and (gained - work) / work > 2e-2
+    assert r.energy_excess <= 1e-3
+    assert (gained + inflow - work) / work <= r.energy_excess * (1 + 1e-9) + 1e-12
+
+
+def test_a_driven_run_at_a_coarse_step_is_told_to_halve_it(plate, record_property):
+    """The plate (E 1e4) driven by an inflow of 0.01 m/s ramped over 0.04 s, dt 0.02: the untied transfer's work
+    does not grow (its share falls to 0.74 of what it was 5 steps before) and the run warns at step 10, naming the
+    step's own error. Halving the step removes the warning (the excess 0.036 stays below the bound) and brings the
+    largest mid-span deflection from -24 % to -8.7 % of dt 0.0025's; a larger step, which the text named before, gives
+    -37 % at dt 0.04 and -42 % at 0.05, in silence."""
+    mesh, _formula, _static = plate
+    with pytest.warns(fsi.EnergyBalanceWarning, match="by time step 10 .*half the time step") as caught:
+        _run(mesh, None, 20, flow={"fx0": _inflow(0.01, 0.04), "ftop": (0.0, 0.0)}, spectral_radius=0.8)
+    record_property("warning", str(caught[0].message))
+    assert "larger time step" not in str(caught[0].message)
+
+
+def test_a_growth_below_the_critical_step_is_told_to_enlarge_it(plate, record_property):
+    """The plate from its discrete static shape with Newmark, dt 0.0025: below the transfer's critical step its
+    energy grows (37,000 times the start by step 240); the run warns at step 61, the transfer's share 1.75 times
+    what it was 5 steps before, naming a larger step (at dt 0.005 the run keeps its start energy)."""
+    mesh, _formula, static = plate
+    with pytest.warns(fsi.EnergyBalanceWarning, match="by time step 61 .*rerun with a larger time step") as caught:
+        _run(mesh, static, 62, dt=0.0025)
+    record_property("warning", str(caught[0].message))
+
+
+class _Trend(_fsi_energy.EnergyCheck):
+    def __init__(self, share, driven):
+        self.start_energy_check(False, False, False, "GROWS")
+        self.p_solid, self.p_fluid = [0.0] * len(share), [0.0] * len(share)
+        self.share = list(share)
+        self.skin, self.sstrain, self.fke = [1.0], [0.0], [0.0]
+        self.balance["load_abs"] = 2.0 if driven else 0.0
+
+
+@pytest.mark.parametrize("last, driven, said", [(1.1, True, "GROWS"), (1.09, True, "compare two runs"),
+                                                 (0.95, True, "half the time step"), (0.96, True, "compare two runs"),
+                                                 (0.5, False, "compare two runs"), (2.0, False, "GROWS")])
+def test_the_transfer_is_told_apart_by_its_share_s_trend(last, driven, said):
+    share = [0.0] + [1.0] * 5 + [last]
+    assert said in _Trend(share, driven).energy_remedy(len(share) - 1)
+    assert _fsi_energy.TRANSFER_TREND_STEPS == 5

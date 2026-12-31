@@ -3,11 +3,13 @@
 """The coupled energy check of the transient fluid–structure engines (``galerkin.fsi.solve_transient_fsi_2d`` and
 ``galerkin.fsi3d_transient.solve_transient_fsi_3d``): W-FSI-ENERGY.
 
-After every step a run adds the step's dissipation, outflow, inflow and load work (trapezoid rule on the instants) and
-computes the excess (E + int dissipation + int outflow + int inflow - int load_power - E(0)) over its reference energy, the
-larger of E(0) and int |load_power|. Against E(0) it warns at the first step above ENERGY_EXCESS; against the
-loads' work (a driven run) when the excess has stayed above ENERGY_EXCESS_DRIVEN for ENERGY_DRIVEN_STEPS steps in a
-row. The cause it names follows the options in use.
+After every step a run adds the step's dissipation, outflow, inflow and load work (trapezoid rule on the instants)
+and computes the excess (E + int dissipation + int outflow + int inflow - int load_power - E(0)) over its reference
+energy, the larger of E(0) and int |load_power|. Against E(0) it warns at the first step above ENERGY_EXCESS;
+against the loads' work (a driven run) when the excess has stayed above ENERGY_EXCESS_DRIVEN for ENERGY_DRIVEN_STEPS
+steps in a row. The cause it names follows the options in use.
+The untied transfer's work is told apart by its share's trend (TRANSFER_TREND_STEPS, TRANSFER_GROWTH,
+TRANSFER_STEADY): growing, steady in a driven run, or neither.
 """
 import warnings
 
@@ -20,6 +22,13 @@ ENERGY_EXCESS = 1e-2
 #: excess has stayed above it for ENERGY_DRIVEN_STEPS steps in a row
 ENERGY_EXCESS_DRIVEN = 2e-2
 ENERGY_DRIVEN_STEPS = 5
+#: the untied transfer's two cases, told apart by the transfer's share, int (P_s - P_f) over the reference energy, now
+#: against TRANSFER_TREND_STEPS steps before: at least TRANSFER_GROWTH times larger, the transfer's mode grows (below
+#: a critical time step: a larger step removes it); at most TRANSFER_STEADY times in a driven run, it is the transfer
+#: at a coarse step (a smaller step reduces it); in between, or with too few steps, neither is advised
+TRANSFER_TREND_STEPS = 5
+TRANSFER_GROWTH = 1.1
+TRANSFER_STEADY = 0.95
 
 
 class EnergyBalanceWarning(UserWarning):
@@ -54,8 +63,9 @@ class EnergyCheck:
         self.load = [0.0]
         self.consistent, self.tied, self.generalized_alpha = consistent_start, tied, generalized_alpha
         self.untied_remedy = untied_remedy
-        self.balance = {"dissipated": 0.0, "outflow": 0.0, "inflow": 0.0, "load": 0.0, "load_abs": 0.0}
+        self.balance = {"dissipated": 0.0, "outflow": 0.0, "inflow": 0.0, "load": 0.0, "load_abs": 0.0, "transfer": 0.0}
         self.excess, self.warned, self.above = [0.0], None, 0
+        self.share = [0.0]
 
     def energy_state(self):
         """(E/E(0) or None, the excess over the reference energy, the reference energy) at the last instant."""
@@ -65,6 +75,15 @@ class EnergyCheck:
         reference = max(e0, b["load_abs"])
         excess = e + b["dissipated"] + b["outflow"] + b["inflow"] - b["load"] - e0
         return (e / e0 if e0 > 0 else None), (excess / reference if reference > 0 else 0.0), reference
+
+    def transfer_trend(self):
+        """The transfer's share |int (P_s - P_f)| / the reference energy at the last step over that share
+        TRANSFER_TREND_STEPS steps before (None with fewer steps, inf when the earlier share is zero)."""
+        n = TRANSFER_TREND_STEPS
+        if len(self.share) < n + 1:
+            return None
+        before, last = abs(self.share[-1 - n]), abs(self.share[-1])
+        return last / before if before > 0 else (float("inf") if last > 0 else 1.0)
 
     def driven(self):
         """Whether the reference energy is the work of the given loads (above the start energy) at the last step."""
@@ -79,13 +98,14 @@ class EnergyCheck:
         half, b = 0.5 * self.dt, self.balance
         b["dissipated"] += half * (self.diss[-1] + self.diss[-2])
         b["outflow"] += half * (self.flux[-1] + self.flux[-2])
-        influx = getattr(self, "influx", None)
-        if influx is not None:
-            b["inflow"] += half * (influx[-1] + influx[-2])
+        b["inflow"] += half * (self.influx[-1] + self.influx[-2])
         b["load"] += half * (self.load[-1] + self.load[-2])
         b["load_abs"] += half * (abs(self.load[-1]) + abs(self.load[-2]))
-        _ratio, excess, _reference = self.energy_state()
+        b["transfer"] += half * (self.p_solid[-1] - self.p_fluid[-1] + self.p_solid[-2]
+                                                         - self.p_fluid[-2])
+        _ratio, excess, reference = self.energy_state()
         self.excess.append(excess)
+        self.share.append(b["transfer"] / reference if reference > 0 else 0.0)
         self.above = self.above + 1 if excess > ENERGY_EXCESS_DRIVEN else 0
         # against the start energy the excess is judged at once; against the loads' work done so far (small early in
         # a driven run, and the balance of a driven run holds to about 1 %) only when it stays above the bound
@@ -107,7 +127,8 @@ class EnergyCheck:
         grown = "" if ratio is None else f", E(t)/E(0) = {ratio:.3g}"
         reference = "the work of the given loads so far" if self.driven() else "the start energy E(0)"
         return (f"by time step {steps - 1} (t = {self.t[steps - 1]:.6g} s) the coupled energy plus the fluid's "
-                f"dissipation and outflow, less the work of the given loads and less E(0), is {excess:.3g} of the "
+                f"dissipation and the kinetic energy it carried through its boundaries, less the work of the given "
+                f"loads and less E(0), is {excess:.3g} of the "
                 f"reference energy ({reference}; the bound is {self.limit():g}{grown}); the two interface works "
                 f"part by {mismatch:.3g}")
 
@@ -126,7 +147,20 @@ class EnergyCheck:
             return ("with a spectral radius " + overshoot + ". Start from a static shape of this discretization, or "
                     "use Newmark (spectral_radius=None)")
         if not self.tied:
-            return self.untied_remedy
+            trend = self.transfer_trend()
+            said = ("" if trend is None else f" (the work the transfer added, {self.share[-1]:.3g} of the reference "
+                    f"energy, is {trend:.3g} times its share {TRANSFER_TREND_STEPS} steps before)")
+            if trend is not None and trend >= TRANSFER_GROWTH:
+                return self.untied_remedy + said
+            if trend is not None and trend <= TRANSFER_STEADY and self.driven():
+                return ("with the default (untied) transfer at this time step the fluid's midpoint forces work on the "
+                        "bowing of the solid's interface edges in a driven run, and the work does not grow" + said
+                        + ": this is the step's own error; rerun with half the time step and compare the values you "
+                        "read")
+            return ("with the default (untied) transfer the fluid's midpoint forces work on the bowing of the solid's "
+                    "interface edges" + said + ": below a critical time step that work grows (a larger step removes "
+                    "it), at a coarse step it is the step's own error (a smaller step reduces it); compare two runs "
+                    "with different time steps")
         return ("the transfer is tied (straight_interface=True), so the midpoint work is not the cause: check that "
                 "the start is in the solid's discrete equilibrium and rerun with a smaller time step")
 
