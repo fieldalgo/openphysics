@@ -74,6 +74,11 @@ MISUSE_WARNINGS = {"extrapolated_inflow_edge_stages": ("W-EXTRAPOLATED-INFLOW", 
 ENTERING = 1e-3              # inward speed over the sound speed that counts as gas entering (the engine's)
 LOW_MACH = 0.2               # the engine's low-Mach bound
 WEAK_SHOCK_RATIO = 1.3       # below this pressure ratio a jump is weak for the default limiter
+#: W-STAGNATION-LOW: the stagnation region in front of a wall that faces an inflow holds less than this fraction of
+#: the total pressure an inviscid gas fed through the shock keeps (the engine's front_stagnation_by_tag)
+STAGNATION_FRACTION = 0.95
+#: the advised element size: at most half the current one, and at most this fraction of the measured stand-off
+STANDOFF_CELLS = 5
 HELD_BAND = 1.03             # with the carbuncle remedy, a back pressure up to ~1.03 x the normal-shock pressure
                              # leaves the shock held at the exit (the engine page's Limitations)
 SECONDS_PER_CELL_STEP = 4.8e-6   # the Euler rate of the engine page's R1 at h = 1/400 (84 s, 16,000 triangles)
@@ -1174,10 +1179,12 @@ def run(doc, verbose=True):
         try:
             solved = _engine_solve(mesh, kwargs)
         except cf.CompressibleFlowPositivityError as exc:
+            cause = getattr(exc, "cause", "") or ""
             _refuse_at_run(f"the {exc.quantity} of the cell at ({exc.centroid[0]:.6g}, {exc.centroid[1]:.6g}) m "
                            f"reached zero or below after stage {exc.stage} of step {exc.step} (t = {exc.time:.6g} "
-                           "s); the run stops instead of clipping and returns no result. Lower "
-                           "scheme.courant_number or refine the mesh", path, "E-SOLVE-STOPPED")
+                           "s); the run stops instead of clipping and returns no result. " +
+                           (cause.rstrip(".") if cause else "Lower scheme.courant_number or refine the mesh"),
+                           path, "E-SOLVE-STOPPED")
         except cf.CompressibleFlowCollapseError as exc:
             _refuse_at_run(f"{exc} No result is returned", engine_path(p, path, str(exc)), "E-SOLVE-STOPPED")
         except ValueError as exc:
@@ -1234,6 +1241,8 @@ def run(doc, verbose=True):
                 _note(doc, code, at, f"{n:,} edge-stages of {tag!r} ({count}), {when}{judged}: {words}",
                       run_time=True)
     if steady:
+        _front_stagnation_notes(doc, p, path, solved)
+        _disturbed_inflow_notes(doc, p, path, solved, result)
         m = result.steady_state()
         words = [] if m["settled"] is True else [m["words"]]
         inside = _still_changing(doc, path, solved, mesh)
@@ -1245,6 +1254,45 @@ def run(doc, verbose=True):
     if verbose:
         print("\n".join(result.log))
     return result
+
+
+def _front_stagnation_notes(doc, p, path, solved):
+    """W-STAGNATION-LOW from the engine's front_stagnation_by_tag (a steady study, the state at the end)."""
+    h = doc.si.get("mesh", {}).get("element_size")
+    for tag, (fraction, cells, standoff) in (solved.front_stagnation_by_tag or {}).items():
+        if fraction >= STAGNATION_FRACTION:
+            continue
+        layer = ""
+        if standoff is not None and h:
+            layer = f" (its shock stands {standoff:.3g} m off, {standoff / float(h):.2g} cells of {float(h):.3g} m)"
+        advice = ""
+        if h:
+            size = 0.5 * float(h) if standoff is None else min(0.5 * float(h), standoff / STANDOFF_CELLS)
+            advice = f"; give mesh.element_size at most {size:.3g} m and run again"
+        at = _misuse_path(p, path, "", "slip_wall", tag)
+        _note(doc, "W-STAGNATION-LOW", at,
+              f"the wall {tag!r} faces the inflow, and the gas that stops in front of it (the {len(cells)} cells next "
+              f"to it below Mach 0.3) keeps at most {fraction:.3g} of the total pressure that an inviscid gas fed "
+              "through the shock keeps: the run sits in a false steady state. On a coarse mesh this solve can have two "
+              f"steady states, and a shock layer this thin{layer} can hold the wrong one, a bubble in front of the "
+              f"wall whose stagnation pressure is too low{advice}", run_time=True)
+
+
+def _disturbed_inflow_notes(doc, p, path, solved, result):
+    """W-INFLOW-SHOCKED for a supersonic inflow that a shock or an expansion reached by the end (steady study)."""
+    import galerkin.compressible_flow as cf
+    already = set((result.misuse_by_tag().get("shocked_inflow_edge_stages") or {}))
+    for tag, (k, e, first, worst) in (solved.disturbed_inflow_by_tag or {}).items():
+        if not k or tag in already:
+            continue
+        at = _misuse_path(p, path, "", "supersonic_inflow", tag)
+        where = f" from ({first[0]:.4g}, {first[1]:.4g}) m" if first is not None else ""
+        _note(doc, "W-INFLOW-SHOCKED", at,
+              f"at the end the pressure next to {k} of the {e} edges of {tag!r} differs from the prescribed one by "
+              f"more than a ratio of {cf._DISTURBED_RATIO:g} (up to {worst:.3g}): a shock or an expansion from inside "
+              f"has reached this supersonic inflow{where}, where it no longer is the flow outside. The values "
+              "downstream of that point along the inflow are not those of the given inflow; move the boundary "
+              "further out", run_time=True)
 
 
 _HELD = re.compile(r"SubsonicOutflow '([^']*)': a shock driven by its pressure may be held at the exit")
@@ -1527,8 +1575,10 @@ class CompressibleRunResult:
         return f" ({k} of its {e} supersonically entering edges at the end{flow})"
 
     def inflow_shocked(self) -> bool:
-        """A supersonic inflow's shocked count grew in the judged part (W-INFLOW-SHOCKED is a warning)."""
-        return "shocked_inflow_edge_stages" in (self.last_interval or [])
+        """A supersonic inflow's shocked count grew in the judged part, or one is disturbed at the end
+        (W-INFLOW-SHOCKED is a warning)."""
+        disturbed = any(k for k, _e, _f, _w in (self.solved.disturbed_inflow_by_tag or {}).values())
+        return "shocked_inflow_edge_stages" in (self.last_interval or []) or disturbed
 
     def misuse_by_tag(self) -> dict:
         """``{count: {tag: edge-stages}}`` of the counts in ``MISUSE_COUNTS`` (tags with none left out)."""

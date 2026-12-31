@@ -362,7 +362,8 @@ warning W-P1-LOCKING at mesh.subdivision_count
 | `W-MHD-OWN-HEAT` | 부력에서 뺀 유동 자신의 줄 발열과 점성 발열이 가열의 5 %를 넘음. | 온도를 쓰기 전에 메시지에 적힌 흐름 자체의 열을 가열량과 비교하세요 | [mhd_duct_heat2d › 진단](../packages/simcase/mhd_duct_heat2d.md#진단) |
 | `W-MHD-NOT-DEVELOPED` | 관로의 마지막 자리에서 온도가 아직 발달하지 않음. | 발달한 값이 필요하면 관로를 따라 더 먼 위치를 더하세요 | [mhd_duct_heat2d › 진단](../packages/simcase/mhd_duct_heat2d.md#진단) |
 | `W-NOT-STEADY` | 정상 실행이 자리 잡지 않음: 마지막 1/10 동안 어떤 경계의 질량 유량이나 힘이 아직 변하거나, 영역이 아직 질량을 쌓거나, 흐름이 요동하거나, 내부에서 기체가 영역을 한 번 지나는 동안 밀도가 3 % 넘게 변할 속도임. | `end_time`을 늘려 더 진행하세요. 흐름이 진동하면 과도 해석으로 푸세요 | [compressible_flow2d › 정상 상태](../packages/simcase/compressible_flow2d.md#정상-상태) |
-| `W-INFLOW-SHOCKED` | 충격파가 초음속 유입에 닿음: 그 옆의 기체가 영역 안으로 초음속이 아니므로, 고정한 유입 상태는 상류의 흐름이 아님(유입을 삼키지 못하는 덕트, 또는 충격파를 밀어내는 배압). | 충격파가 영역 안에 머물 수 있도록 더 상류에서 영역을 시작하거나 목을 넓히세요 | [compressible_flow2d › 정상 상태](../packages/simcase/compressible_flow2d.md#정상-상태) |
+| `W-STAGNATION-LOW` | 유입을 마주보는 벽 앞에서 멈춘 기체의 전압이, 충격파를 지나 들어온 비점성 기체가 가질 수 있는 값보다 낮음: 거친 메시가 붙잡을 수 있는 가짜 정상 상태(벽 앞의 거품)에 앉아 있음. | 정체 압력과 벽의 하중을 읽지 마세요. 메시지에 적힌 요소 크기로 다시 돌리세요 | [compressible_flow2d › 정상 상태](../packages/simcase/compressible_flow2d.md#정상-상태) |
+| `W-INFLOW-SHOCKED` | 충격파가 초음속 유입에 닿음: 그 옆의 기체가 영역 안으로 초음속이 아니므로, 고정한 유입 상태는 상류의 흐름이 아님(유입을 삼키지 못하는 덕트, 또는 충격파를 밀어내는 배압). 또는 끝에서 초음속 유입 옆의 압력이 처방 압력과 1.2배 넘게 다름(흐름을 따라 놓인 옆면처럼, 안에서 온 충격파나 팽창이 닿음). | 충격파가 영역 안에 머물 수 있도록 더 상류에서 영역을 시작하거나 목을 넓히세요. 옆면이면 충격파가 유출로 나갈 때까지 바깥으로 옮기세요 | [compressible_flow2d › 정상 상태](../packages/simcase/compressible_flow2d.md#정상-상태) |
 
 ### 열, 부력, 복사
 
