@@ -133,7 +133,8 @@
   - 단계마다 `coupling_iterations`, `coupling_restarts`, `coupling_last_change`;
   - 모든 시각에 `fluid_kinetic_energy_per_depth`, `viscous_dissipation_per_depth`,
     `outflow_kinetic_energy_flux_per_depth`, `interface_power_per_depth`(`solid`와 `fluid`);
-  - 아래 점검의 수 E인 `interface_work_mismatch`.
+  - 아래 점검의 수 E인 `interface_work_mismatch`;
+  - [에너지 검사](#에너지-검사)의 `load_power_per_depth`(W/m, 모든 시각)와 `energy_excess`.
 - **둘 다:** `prescribed_flow`, 채널이면 `duct_flow`([아래](#유량과-레이놀즈-수)).
 - **필드(`fields.npz`),** 이름은 레지스트리의 것을 씁니다.
   - `node_coordinates`: 기준 메시 전체의 꼭짓점. `fluid_node_map`과 `solid_node_map`은 각 쪽 꼭짓점이 그 안에서 몇
@@ -299,6 +300,16 @@ E는 같은 유체 힘으로 만든 두 일률을 비교하므로, 잘못된 견
 
 건전한 실행들에서 판 끝의 변위는 x에서 그 값의 3e-4, y에서 1 % 안에서 일치합니다. 경고가 나면 에너지를 믿기 전에
 `relative_tolerance`를 조이고, 시간 간격과 `spectral_radius`를 바꿔 탐침을 비교하세요.
+
+## 에너지 검사
+
+엔진은 모든 과도 실행의 연성 에너지를 검사합니다([엔진 쪽](../galerkin/fsi.md#에너지-검사)). 고체와 유체의 에너지에
+소산과 유출을 더해 시작 에너지와 견주고, 정지에서 모는 실행이면 주어진 하중이 한 일과 견줍니다. 어떤 하중도 주지 않은
+에너지가 들어오면 실행이 `W-FSI-ENERGY`(`physics.<이름>`)를 내고 가능한 원인을 밝힙니다. 이 종류의 다른 실행 경고처럼
+`--strict`는 이것에서 멈추고 `accept`로 인정합니다. 요약에는 `energy_excess`와 `load_power_per_depth`가 있습니다. 문서는
+정지 상태에서 시작하므로, 엔진 쪽이 적은 시작 기제는 문서가 줄 수 없는 시작 형상이 있어야 생깁니다. 문서가 만날 수 있는
+것은 임계 시간 간격 아래의 전달 증가입니다. 함께 배포하는 시동 예제는 경고하지 않고(`energy_excess` 4.8e-3, 기준 2e-2 아래이며 경계면 전달의 몫),
+에너지가 커지는 엔진의 사례 M은 경고합니다.
 
 ## 비용
 

@@ -1264,6 +1264,8 @@ class Fsi2DRunResult:
             out["interface_work_mismatch"] = vo(
                 interface_power_check(s.time, s.interface_power_solid, s.interface_power_fluid),
                 "relative_conservation_residual")
+            out["load_power_per_depth"] = ta(s.load_power, "load_power_per_depth")
+            out["energy_excess"] = vo(float(s.energy_excess), "relative_conservation_residual")
         else:
             out["displacement_probes"] = {n: {"unit": "m", "values": [float(c) for c in v]}
                                           for n, v in self.probes.items()}
