@@ -263,3 +263,39 @@ def run_still_plate(mesh, start, steps, *, dt=0.02, rho_s=10.0, **kw):
                                      poisson_ratio=STILL["nu"], solid_mass_density=rho_s,
                                      prescribed_displacement=STILL_SUPPORTS, time=dt * np.arange(steps + 1),
                                      initial_displacement=start, **kw)
+
+
+INFLOW_FLOW = {"fy0": (None, 0.0, None), "fy1": (None, 0.0, None), "fz1": (None, None, 0.0)}
+
+
+def run_inflow_plate(mesh, dt, steps, *, speed=1.0, mu=0.01, ramp=0.1, youngs=1e7, rho_s=1000.0, profile="sine", **kw):
+    """The plate held at both ends under a channel: from rest, an inflow on x = 0 rising to ``speed`` over ``ramp`` s
+    (a half sine across the fluid layer, "uniform", or "reverse": the half sine times cos(2 pi t)), slip sides and lid, x = 1 open; generalized-alpha 0.8."""
+    hs, hf = STILL["plate"], STILL["fluid"]
+
+    def inflow(points, t):
+        z = (points[:, 2] - hs) / hf
+        shape = np.minimum(1.0, 10 * z) if profile == "plug" else np.sin(np.pi * z)
+        u = speed * shape * (min(1.0, t / ramp) if ramp > 0 else 1.0)
+        if profile == "reverse":                         # falls from the ramp and reverses at t = 0.25 s
+            u = u * np.cos(2 * np.pi * t)
+        return np.stack([u, 0 * u, 0 * u], axis=1)
+    return ft.solve_transient_fsi_3d(mesh, mass_density=STILL["rho_f"], dynamic_viscosity=mu,
+                                     prescribed_velocity={"fx0": inflow, **INFLOW_FLOW}, youngs_modulus=youngs,
+                                     poisson_ratio=STILL["nu"], solid_mass_density=rho_s,
+                                     prescribed_displacement=DRIVEN_SUPPORTS, time=dt * np.arange(steps + 1),
+                                     spectral_radius=0.8, **kw)
+
+
+def excess_without_inflow(result):
+    """The largest energy excess of a run with the inflow term left out (the balance before it was added)."""
+    t = np.asarray(result.time)
+
+    def cumulative(f):
+        f = np.asarray(f, dtype=float)
+        return np.concatenate([[0.0], np.cumsum(0.5 * (f[1:] + f[:-1]) * np.diff(t))])
+    e = coupled_energy(result)
+    load = cumulative(result.load_power)
+    gained = e - e[0] + cumulative(result.viscous_dissipation) + cumulative(result.outflow_kinetic_flux) - load
+    reference = np.maximum(e[0], cumulative(np.abs(result.load_power)))
+    return float(np.max(np.where(reference > 0, gained / np.where(reference > 0, reference, 1.0), 0.0)))
