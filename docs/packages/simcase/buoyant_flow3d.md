@@ -87,6 +87,8 @@ noted (`I-UNUSED-PROPERTY`).
 | `load_step_count` | the largest number of gravity steps (default 8: Newton at full gravity first, then g/2^(n−1) … g) |
 | `iteration_limit` | Newton iterations per gravity step (default 30) |
 
+`results.mesh_check`: `false` leaves the [mesh check](#the-mesh-check) out; absent or `true`, it is made.
+
 There is no solver key: the solver is chosen by size (see [The solver](#the-solver)).
 
 Refused by name (`E-CONTRACT`): `element_order` (the temperature is P2), `flow.model`, `radiation`,
@@ -130,6 +132,33 @@ refused because the error estimate's iterative solve did not converge, the engin
 `solver="direct"` is followed by the sentence that a document has no solver key: `"direct"` is chosen at or below
 the direct limit, so a larger `mesh.element_size` reaches it.
 
+## The mesh check
+
+One coupled solve does not show that its mesh is fine enough. On coarse meshes of a side-heated cube and a shallow
+box the wall heat was 6 to 32 % low with the energy balances and the thermal-layer warning quiet, and solving the
+temperature alone again on a finer mesh moved it by at most 0.1 %: the error is in the velocity. So every run, unless
+`results.mesh_check` is `false`, solves the flow again: Stokes with the buoyancy of the solved temperature held as a
+body force, on the document's mesh and on that mesh split into eight (every tetrahedron cut at its edge midpoints),
+then the temperature with each velocity. Taking the same pipeline on both meshes removes what Stokes leaves out
+(inertia); the two differ by the mesh only. The change of the gross wall heat (half the sum of the magnitudes of the
+heat through every held boundary, the convection, the fluxes and the source) or of the temperature range above 2.3 %
+is `W-MESH-CHANGE` at `mesh.element_size`, advising half the element size. The document's own result does not change;
+the summary's `mesh_check` gives the changes, the finer flow's unknowns and the seconds.
+
+The method, the threshold and the size were chosen on 16 meshes of a side-heated cube, a shallow box and a heated
+plate before the cases that judged them:
+
+| | Runs within 1 % of their reference | Runs more than 5 % off |
+|---|---|---|
+| changes, split into eight | 0.83 % to 0.99 % (3 meshes) | 5.37 % to 55.22 % (9 meshes) |
+| changes, meshed again at 2/3 of the size | 0.01 % to 0.86 % | 0.00 % to 36.08 % (a 40 mm cube meshed again at 26.7 mm is the same one-cell mesh) |
+
+The threshold is the geometric mean of 0.99 % and 5.37 %. Meshes between 1 and 5 % off read 2.5 % to 3.6 %, so some
+warn and some do not. The check is made while the finer flow has at most 108,676 unknowns (48.8 s and 1.15 GB with
+one thread; 99,128 took 61.4 s and 2.01 GB); on the 16 meshes it took 0.3 to 4.2 times as long as the document's own
+solve; above it, or with `results.mesh_check: false`, `I-MESH-CHECK-OFF` says that the mesh error was not
+measured and how to measure it (solve again at half the element size and compare). No iterative Stokes solve is made.
+
 ## Diagnostics and errors
 
 | Code | When |
@@ -147,6 +176,8 @@ the direct limit, so a larger `mesh.element_size` reaches it.
 | `W-TEMPERATURE-OUTSIDE-DATA` | the engine's "temperature outside its data:": the solved temperature falls below the lowest or rises above the highest prescribed or ambient temperature where no source or inward flux allows it, so a layer is not resolved (the 2D engine's rule, galerkin.conjugate_heat's words); at `mesh.element_size` |
 | `W-PRESCRIBED-FLOW` | the solved flow through a boundary with a prescribed velocity differs from the prescribed one by more than 1 %: a corner point keeps another name's velocity and the boundary has too few elements to make up for it (one or two cells across a fluid layer); in m³/s, at `flow.prescribed_velocity.<name>`. The summary's `prescribed_flow` gives both rates |
 | `W-CELLS-ACROSS` | the engine's "cells across:", the flow solvers' rule (galerkin.stokes3d): a passage blocked by the mesh, or fewer than 1.5 cells across the gap between facing no-slip walls, the fluid-solid interface among them; once per fluid part. A plate heated between two 9 mm air gaps runs 15 % hot with one cell across each. At `mesh.element_size` |
+| `W-MESH-CHANGE` | the [mesh check](#the-mesh-check): the flow solved again with the temperature held changed the gross wall heat or the temperature range by more than 2.3 % between the document's mesh and that mesh split into eight; the mesh is not shown to be right. At `mesh.element_size`, advising half the element size |
+| `I-MESH-CHECK-OFF` | the mesh check was not made: `results.mesh_check` is `false`, the finer flow is above 108,676 unknowns, or its own solve was refused; the message says how to measure the mesh error. At `results.mesh_check` |
 | `W-BACKFLOW-TEMPERATURE` | fluid enters through a boundary without a prescribed temperature: it brings what the natural condition gives, not `reference_temperature`. It is the engine's "inflow without temperature:", from the converged state, with the inflow's shares; at `flow`. Raised after the solve, it is counted by `--strict` (exit 3) |
 | `W-ENERGY-BALANCE` | the engine's "plain energy balance:": `plain_energy_balance` exceeds 1e-2, so the wall heat rates are off by about that share (refine the mesh); or the relative energy balance exceeds 1e-2 (a mesh far too coarse, as in 2D). At `mesh.element_size` |
 | `W-BUOYANT-ENGINE` | any other warning of the engine, one with no code of its own: the message is the engine's own words, at the physics entry |
