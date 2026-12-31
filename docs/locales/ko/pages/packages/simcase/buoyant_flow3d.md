@@ -122,18 +122,22 @@ larger mesh.element_size, or below the direct size limit". 메모리는 한도�
 | `I-ITERATIVE-SOLVE` | 연립계가 직접 풀이 한도 위여서 `"gmres"`로 풂; `mesh.element_size`에서, 미지수와 한도와 함께 |
 | `W-NON-BOUSSINESQ` | 유체에서 beta · max\|T − T_ref\|가 0.1을 넘음(엔진의 경고); `reference_temperature`에서 |
 | `W-TURBULENCE-LIKELY` | 유체 영역의 Rayleigh 추정이 1e8을 넘음(엔진의 경고); `gravitational_acceleration`에서 |
-| `W-REST-ABOVE-ONSET` | 아래에서 데운 유체 영역의 Rayleigh 추정이 임계값(1708) 위인데도 정지해 있음: Newton이 보통 불안정한 정지 상태를 찾음. 문서에는 초기 상태가 없어 어떤 문서 키로도 대류 상태에 이르지 못함; 메시지가 Python 경로를 알림: 소용돌이 하나 모양의 체적력으로 `galerkin.buoyant_flow3d.solve_buoyant_flow_3d`를 풀고, 이어 `initial=` |
+| `W-REST-ABOVE-ONSET` | 아래에서 데운 유체 영역의 Rayleigh 추정이 임계값(1708) 위인데도 정지해 있음: Newton이 보통 불안정한 정지 상태를 찾음. 엔진은 유동이 정지해 있을 때(max\|u\| L / alpha가 1 아래), 또는 벽 열이 전도 열과 1 % 안이고 그곳에 정지 상태가 있을 때(전도장의 부력에 회전이 없음: \|grad T × g\|의 체적 평균이 \|grad T · g\|의 그것의 1e-6 아래) 이 경고를 냄; 옆면을 데우거나 모서리를 식힌 상자에는 정지 상태가 없어 내지 않음. 문서에는 초기 상태가 없어 어떤 문서 키로도 대류 상태에 이르지 못함; 메시지가 Python 경로를 알림: 소용돌이 하나 모양의 체적력으로 `galerkin.buoyant_flow3d.solve_buoyant_flow_3d`를 풀고, 이어 `initial=`. 유동이 움직이면 메시지는 결과를 정지 상태라 부르지 않음 |
 | `W-ROUNDING-RESOLUTION` | 온도 차이가 절대 수준 온도의 반올림보다 작음: 대류가 있든 없든 속도가 적어도 대략 eps T0 / dT만큼 틀릴 수 있음; Newton이 그 항들의 반올림보다 위에서 멈췄으면 메시지가 어디서 멈췄는지 알리고 대신 STOP_ERROR × eps T0 / dT를 밝힘; `prescribed_temperature`에서 |
 | `W-HYDROSTATIC-LOAD` | 엔진의 "hydrostatic load:": 압력이 받쳐 주는 하중(`flow.body_force_density`의 rho g 같은 균일한 체적력)이 운동량 행의 척도를 채워 유동 자신의 항의 1e4배를 넘으므로, Newton 허용 오차가 그 비의 약 1e-10배까지의 속도 오차를 허용함; `flow`에서. 2D 종류에는 이 코드가 없음 |
 | `W-OPEN-BOUNDARY` | 속도도 견인력도 없는 유체 면이 열린 경계라는 엔진의 경고, 그 수와 함께; `flow`에서. 그런 경계는 풀이 전에 이름으로 거부하므로 문서로는 이르지 않음; 엔진이 언젠가 내면 코드가 엔진의 문장을 지킴 |
 | `W-THERMAL-LAYER` | 엔진의 "thermal layer under-resolved:": Rayleigh 추정이 1e3 위인 유체 영역에 경계층 L Ra^(-1/4)의 2.6674배(엔진의 G13이 보정한 계수)보다 두꺼운 벽 셀(고정 벽이나 대류 벽에 면이 있는 유체 사면체의 3V/A)이 있음; 메시지가 경계층과 가장 두꺼운 벽 셀을 알림; `mesh.element_size`에서. 이 확인을 통과한 메시도 벽 열이 몇 퍼센트 틀릴 수 있음(엔진의 [한계](../galerkin/buoyant_flow3d.md#한계)) |
+| `W-CONVECTION-CORNER` | 대류 경계가 지정 온도와 만나는 곳의 요소가 그 heat_transfer_coefficient에 비해 거침; 메시지가 남는 열을 대류 열률의 비율로, 그리고 요소 크기를 다른 열 종류처럼 알림. 3D에서는 이 어림이 실제 초과분의 약 절반으로 재어졌으므로(303.15 K로 고정한 면 옆을 h = 500 W/(m² K)로 식힌 20 mm 공기 상자: 6 mm에서 0.075 W에 0.032 W 어림) 메시지가 하한이라 부름: 그 크기로 다시 풀어 비교하세요. 대류의 `heat_transfer_coefficient`에서 |
+| `W-TEMPERATURE-OUTSIDE-DATA` | 엔진의 "temperature outside its data:": 열원이나 들어오는 열유속이 허용하지 않는 곳에서 푼 온도가 가장 낮은 지정 온도나 주변 온도 아래로, 또는 가장 높은 것 위로 감. 그래서 경계층이 풀리지 않음(2D 엔진의 규칙, galerkin.conjugate_heat의 문장); `mesh.element_size`에서 |
+| `W-PRESCRIBED-FLOW` | 속도를 지정한 경계를 지나는 푼 유량이 지정한 유량과 1 % 넘게 다름: 모서리 점이 다른 이름의 속도를 지키는데 경계의 요소가 너무 적어 그것을 메우지 못함(유체층을 가로지르는 셀 하나나 둘); m³/s로, `flow.prescribed_velocity.<이름>`에서. 요약의 `prescribed_flow`가 두 유량을 알림 |
+| `W-CELLS-ACROSS` | 엔진의 "cells across:", 유동 해석기의 규칙(galerkin.stokes3d): 메시가 막은 통로, 또는 마주 보는 미끄럼 없는 벽(유체–고체 경계면 포함) 사이 틈을 가로지르는 셀이 1.5개보다 적음; 유체 부분마다 한 번. 9 mm 공기층 둘 사이에서 데운 판은 층마다 셀 하나이면 15 % 뜨겁게 나옴. `mesh.element_size`에서 |
 | `W-BACKFLOW-TEMPERATURE` | 지정 온도가 없는 경계로 유체가 들어옴: 자연 조건이 주는 온도를 가져오며 `reference_temperature`가 아님. 수렴한 상태에서 나오는 엔진의 "inflow without temperature:"이며 유입의 비율을 알림; `flow`에서. 풀이 뒤에 나오며 `--strict`가 셈(종료 코드 3) |
 | `W-ENERGY-BALANCE` | 엔진의 "plain energy balance:": `plain_energy_balance`가 1e-2를 넘어 벽 열률이 대략 그 비율만큼 틀림(메시를 곱게); 또는 상대 에너지 수지가 1e-2를 넘음(2D처럼 너무 거친 메시). `mesh.element_size`에서 |
 | `W-BUOYANT-ENGINE` | 엔진의 그 밖의 경고, 곧 따로 정한 코드가 없는 경고: 메시지는 엔진의 문장 그대로이며 물리 항목에서 |
 | `I-LIBRARY-TEMPERATURE` | physmat의 상수 값이 기준 온도와 1 K 넘게 다른 온도의 값 |
 | `E-MESH-COUNT` | 연립계가 반복 한도 위이거나, PyAMG 없이 직접 풀이 한도 위([해석기](#해석기) 참고) |
 | `prescribed_temperature`의 `E-CONTRACT` | 엔진의 "rounding refuses this solve": 온도 차이가 1e-3보다 큰 eps T0 / dT까지만 풀려 어떤 밝힌 정확도도 성립하지 않음(593 K에서 약 1.3e-10 K보다 작은 차이); 메시지는 엔진의 이유. 가까운 수준에서 잰 온도나 더 큰 차이로 푸세요 |
-| `E-CONTINUATION-STOPPED` | 어떤 경로도 전체 중력에 닿지 못함. 메시지가 도달한 g의 가장 큰 비율, 마지막 잔차, `"gmres"`이면 멈춘 선형 풀이 수를 알림; 오류에 `fraction`, `residual`, `steps`(비율, 반복, 잔차, 수렴, 멈춘 선형 풀이), `stalls`가 있음. 잔차가 아직 떨어지는데 반복을 다 쓰면 수렴하지 않은 것으로 셈. 잔차를 맞춘 상태도 엔진이 "the velocity or the temperature is not converged"를 찾거나, `"gmres"`에서 "the error estimate's iterative solve did not converge"이면 거부하며, 메시지가 엔진의 이유를 담음. 결과는 쓰지 않음 |
+| `E-CONTINUATION-STOPPED` | 어떤 경로도 전체 중력에 닿지 못함. 메시지가 도달한 g의 가장 큰 비율, 마지막 잔차, `"gmres"`이면 멈춘 선형 풀이 수를 알림; 오류에 `fraction`, `residual`, `steps`(비율, 반복, 잔차, 수렴, 멈춘 선형 풀이), `stalls`가 있음. 잔차가 아직 떨어지는데 반복을 다 쓰면 수렴하지 않은 것으로 셈. 잔차를 맞춘 상태도 엔진이 "the velocity or the temperature is not converged"를 찾거나, `"gmres"`에서 "the error estimate's iterative solve did not converge"이면 거부하며, 메시지가 엔진의 이유를 담음. `mesh.element_size`에서: Newton은 수렴했으나 `"gmres"`에서 그 뒤의 확인(온도 일치, 전도 열)을 위한 반복 풀이가 수렴하지 않아 확인을 모름; 더 큰 `mesh.element_size`가 `"direct"`에 닿음. 결과는 쓰지 않음 |
 
 엔진이 내는 것으로 알려진 경고는 저마다 자기 코드에 대응합니다. 따로 정한 코드가 없는 경고는 버리지 않고 실행을
 멈추지도 않으며 `W-BUOYANT-ENGINE`이 됩니다. 경고 수준 아래에서 반올림에 멈춘 것은 엔진의 결과(`stopped_at_rounding`)에는
@@ -213,4 +217,6 @@ larger mesh.element_size, or below the direct size limit". 메모리는 한도�
 - 압출 경로에서는 영역 이름이 재료 이름입니다: 같은 재료의 두 공기층은 유체 부분 둘을 가진 영역 하나이며,
   `rayleigh_number`는 둘에 대해 항목 하나입니다.
 - 유체 물성은 기준 온도에서만 얻습니다.
+- 유체 부분을 움직이는 것이 없으면(그곳의 중력이나 beta가 0, 체적력 없음, 견인력 없음, 지정 속도가 모두 0) 각
+  Newton 단계 뒤 그 속도와 압력을 정확히 0으로 두며, 실행은 전도입니다(2D 엔진의 규칙에 beta를 더함).
 - 헤드리스: Python과 CLI만.
