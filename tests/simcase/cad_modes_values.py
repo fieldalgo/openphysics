@@ -138,7 +138,9 @@ def build():
             "at sizes where rounding does not reach it: a mode's order is gated where its error at both sizes of the "
             "pair is above 100 times that run's relative_rounding for the mode, and the third mode, whose error at "
             "5 mm is expected near 1e-5, must be so gated (the first, near 1e-8 there, may fall under the floor and "
-            "is then reported). values.mass_kg is rho V = 0.0785 kg."),
+            "is then reported). The sizes were chosen from the closed form's expected error (one-dimensional "
+            "quadratic elements, relative error near (k h)^4 / 2880, checked on scikit-fem's structured meshes in "
+            "test_crosscheck_skfem_cad_modes.py), not from any run of the engine. values.mass_kg is rho V = 0.0785 kg."),
     })
 
     # MO2: the slender cantilever at order 2 against Timoshenko beam theory
@@ -259,12 +261,14 @@ def build():
             {"op": "run", "study": modes_study(3, 2), "h_mm": 5, "label": "mo6",
              "expect": {"effective_mass_share": [
                  {"axis": "z", "value": O.bar_effective_mass_fraction(n), "tol": {"rel": 1e-3}} for n in (1, 2, 3)],
-                 "effective_mass_other_axes_max_share": 1e-6, "sum_at_most_mass": True}},
+                 "effective_mass_other_axes_max_share": 1e-6,
+                 "effective_mass_other_axes_max_kg": 1e-6 * mass_bar, "sum_at_most_mass": True}},
         ],
         "expect_text": (
             "MO1's held-free bar at order 2 and h 5 mm. Section 4's effective mass (phi^T M e)^2 / (phi^T M phi), "
             "e the unit motion of every node along z, over values.mass_kg is 8 / ((2n - 1)^2 pi^2) for mode n: "
-            "0.810569, 0.090063, 0.032423, each within 1e-3; along x and y at most 1e-6 of the mass; and the "
+            "0.810569, 0.090063, 0.032423, each within 1e-3; along x and y at most 1e-6 of the mass (7.85e-8 kg, "
+            "an absolute bound); and the "
             "shares along each axis sum to at most 1 (section 4's check). The continuum share counts the held "
             "nodes in e, as section 4 says (every node); an e over the free nodes alone differs near the support "
             "by about (h / L)^2."),
@@ -317,7 +321,8 @@ def build():
             cond("fixed", ["the planar face whose points all have the least z"]),
             {"op": "run", "study": modes_study(6, 2), "h_mm": 2, "label": "mo8", "expect": {}},
             {"op": "same_mesh_reference", "label": "mo8", "reference": "cad_modes_reference.same_mesh_modes",
-             "expect": {"frequency_rel_max": 1e-6, "count": 6}},
+             "expect": {"frequency_rel_max": 1e-6, "count": 6, "mesh_sha256": "reported",
+                        "if_mesh_not_whole": "not_compared"}},
         ],
         "expect_text": (
             "tests/simcase/data/cad_step/truck_quarter_tube.step (one solid, 15 x 15 x 8 mm, a quarter of a tube) "
@@ -327,8 +332,10 @@ def build():
             "mass with an order 4 rule (both exact), every node of the held face's triangles held (vertices and "
             "edge midpoints), and the six lowest frequencies by shift-invert. Each of the record's six "
             "frequencies is within 1e-6 of the reference's; the two codes solve the same algebraic problem, so "
-            "they differ by rounding only. The mesh is the run's, not stored: a change of the mesher changes both "
-            "sides alike."),
+            "they differ by rounding only. The mesh is the run's, not stored: a change of the mesher (or of its "
+            "kernel or platform) changes both sides alike. The runner writes the SHA-256 of the mesh it solved; if "
+            "the record's mesh cannot be read whole (its nodes, its tetrahedra and the held face's triangles), the "
+            "case is reported as not compared, never as passed."),
     })
 
     # MO9: the refusals of sections 2, 3 and 5
