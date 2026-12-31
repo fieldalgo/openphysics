@@ -4,6 +4,8 @@
 // version 6 CAD document (docs/packages/simcase/cad_document_v6.md sections 4-7 and 9). This part is
 // pure: what Studio shows and offers is read from the document and the worker's protocol 5 reply
 // (contacts, exposed_area_mm2). The document edits are the document operations, passed in by the panel.
+import {isModesRecord,modesMaterialNeeds} from './workspace-cad-modes.mjs';
+import {mountModesResults} from './workspace-cad-modes-view.mjs';
 import {cadLabel} from './workspace-cad-history.mjs';
 import {cadRefusal,cadReplaceNotice,cadText,CONDITION_KINDS,ELECTRIC_KINDS,STRUCTURAL_KINDS} from './workspace-cad-ko.mjs';
 import {cadCreatesBody,cadAssemblyBodies} from './workspace-cad-schema.mjs';
@@ -377,6 +379,8 @@ const PROPERTY_FIELDS=[['density','Density','밀도','kg/m³'],['specific_heat',
 const ELASTIC_FIELDS=[['young_modulus',"Young's modulus",'영률','Pa'],['poisson_ratio',"Poisson's ratio",'푸아송 비',''],['thermal_expansion','Thermal expansion coefficient','열팽창 계수','1/K']];
 function materialsSection(doc,{word,run,ops,state={tables:new Set()},say=()=>{},library}){
  const box=el('section',{id:'cad-materials'},el('h3',{},word('Materials','재료')));
+ // version 17 section 3: the properties a modes study needs of the materials of the bodies it solves, by material
+ const needs=modesMaterialNeeds(doc);
  const list=el('ul',{'aria-label':word('Materials','재료')});
  for(const m of doc.materials??[]){
   const name=el('input',{type:'text',value:m.name,'aria-label':word(`Name of ${m.id}`,`${m.id} 이름`),maxLength:80});
@@ -389,7 +393,11 @@ function materialsSection(doc,{word,run,ops,state={tables:new Set()},say=()=>{},
   // its field is disabled and left out of Apply, and the table is edited in its own editor
   const props=shown.map(([key,en,ko,unit])=>{const u=unit?` (${unit})`:'';const tabled=isTable(m[key]);
    const i=numberInput(tabled?null:m[key],word(`${en} of ${m.id}${u}`,`${m.id} ${ko}${u}`));i.dataset.property=key;
-   if(tabled){i.disabled=true;i.placeholder=word('table','표');i.dataset.table='true';}return [key,i,unit];});
+   if(tabled){i.disabled=true;i.placeholder=word('table','표');i.dataset.table='true';}
+   // an empty field a modes study needs says so, by the study's name, and is marked for assistive technology
+   const need=needs.get(m.id)?.get(key);
+   if(need&&!tabled&&(m[key]===undefined||m[key]===null)){i.placeholder=word(`needed by ${need}`,`${need}에 필요`);i.setAttribute('aria-invalid','true');i.classList.add('cad-needed');}
+   return [key,i,unit];});
   save.onclick=()=>{
    const changed=props.filter(([key,i])=>i.dataset.table!=='true'&&(i.value===''?undefined:i.valueAsNumber)!==m[key]);
    if(changed.length){
@@ -623,7 +631,7 @@ function resultsSection(doc,{word,records,settings,state={},runPoint=null,runFre
  const current=status.find(s=>s.current);
  // the line says the current model has no result only when no run of it is listed at all: a finished study run
  // below would otherwise read as nothing having been made (stage 8, the structural walk)
- const studyFamilies=['cad-transient-heat','cad-electric','cad-joule','cad-structural','cad-sweep'];
+ const studyFamilies=['cad-transient-heat','cad-electric','cad-joule','cad-structural','cad-sweep','cad-modes'];
  const currentStudy=records.some(r=>studyFamilies.includes(cadResultFamily(r.result))&&runStatus(r,doc,settings).current);
  if(!current){if(!currentStudy)box.append(el('p',{id:'cad-results-none'},word('No result of the current model yet.','현재 모델의 결과가 아직 없습니다.')));}
  else{
@@ -685,7 +693,8 @@ function resultsSection(doc,{word,records,settings,state={},runPoint=null,runFre
  // version 10 (cad_document_v10.md section 10): each study run, the newest open, current or earlier
  // version 11: a structural run is listed with them and shows its own results
  // version 12: a sweep run too, with its points
- const studies=records.filter(r=>['cad-transient-heat','cad-electric','cad-joule','cad-structural','cad-sweep'].includes(cadResultFamily(r.result)));
+ // version 17: a modes run too, with its table and shapes
+ const studies=records.filter(r=>['cad-transient-heat','cad-electric','cad-joule','cad-structural','cad-sweep','cad-modes'].includes(cadResultFamily(r.result)));
  if(studies.length){
   state.studyResults??={};
   box.append(el('h4',{},word('Study runs','스터디 실행')));
@@ -710,6 +719,8 @@ function resultsSection(doc,{word,records,settings,state={},runPoint=null,runFre
    // earlier run of the same study come first, so that the run's maps stay last
    if(doc.version>=12&&cadResultName(r.result)!=='cad-sweep-v2'){mountExportMenu(d,r,{word});state.compare??={};mountCompare(d,records,r,state.compare,{word,render,title:word(`Run ${n}`,`결과 ${n}`)});}
    if(cadResultName(r.result)==='cad-sweep-v2'){state.sweepResults??={};mountSweepResults(d,r,state.sweepResults,{word,runPoint,running});}
+   // version 17 section 7: the modes table and the chosen mode's shape, drawn in the centre view
+   else if(isModesRecord(r)){state.modesResults??={};mountModesResults(d,r,state.modesResults,{word,render,title:`${word(`Run ${n}`,`결과 ${n}`)} · ${study?.name??r.study??''}`,stale:staleResultText(st)});}
    else if(isStructuralRecord(r)){state.structureResults??={};mountStructureResults(d,r,state.structureResults,{word,render,title:`${word(`Run ${n}`,`결과 ${n}`)} · ${study?.name??r.study??''}`,stale:staleResultText(st),
     // version 16 section 18.2: the model's contact pairs, while the run's geometry is the current model's
     contacts:st.differs.includes('geometry')?null:reply?.contacts??null,

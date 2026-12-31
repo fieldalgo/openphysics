@@ -12,7 +12,8 @@ import {cadLabel} from './workspace-cad-history.mjs';
 /** Version 16 section 29.1: the fields a new study of `kind` starts with on `doc`: element_order 2 for a structural study
  * on a part document of version 16, nothing otherwise (thermo-structural, an assembly, an earlier version). */
 export function bornOrder(doc,kind){
- return kind==='structural'&&doc?.version>=16&&doc?.kind!=='assembly'?{element_order:2}:{};
+ // version 17 section 3: a modes study starts at second order by the same rule
+ return (kind==='structural'||kind==='modes')&&doc?.version>=16&&doc?.kind!=='assembly'?{element_order:2}:{};
 }
 
 const n=x=>Number(x).toLocaleString('en-US',{maximumFractionDigits:0}),nk=x=>Number(x).toLocaleString('ko-KR',{maximumFractionDigits:0});
@@ -43,7 +44,7 @@ export const PENDING_ORDER_TEXT=Object.freeze({en:'Second order, if it fits: the
 
 /** Section 29.2: the words of a study set to first order, naming which of the five reasons it was with the figures, and
  * that first-order results can be much too stiff in bending. {en, ko}. No measured share of the difference is said. */
-export function firstOrderReasonText(reason){
+export function firstOrderReasonText(reason,kind='structural'){
  const p=reason?.params??{};
  const why={
   elements:has(p.estimate)&&has(p.limit)?[`at second order the mesh would have about ${n(p.estimate)} tetrahedra, more than the ${n(p.limit)} it may have`,`2차로는 메시의 사면체가 약 ${nk(p.estimate)}개로 한도 ${nk(p.limit)}개를 넘습니다`]
@@ -56,7 +57,9 @@ export function firstOrderReasonText(reason){
    :['at second order the run would take longer than a run may','2차로는 실행이 한도 시간보다 오래 걸립니다'],
   study:['this study cannot be solved at second order','이 스터디는 2차로 풀 수 없습니다'],
  }[reason?.key]??['second order does not fit','2차가 맞지 않습니다'];
- const tail=['First-order results can be much too stiff in bending, and their stresses too low.','1차 결과는 굽힘에서 크게 뻣뻣할 수 있고, 응력이 낮게 나올 수 있습니다.'];
+ // version 17 section 3: in a modes study the same stiffness puts the frequencies too high
+ const tail=kind==='modes'?['First-order elements are much too stiff in bending, so their frequencies can be far too high.','1차 요소는 굽힘에서 크게 뻣뻣하므로, 진동수가 크게 높게 나올 수 있습니다.']
+  :['First-order results can be much too stiff in bending, and their stresses too low.','1차 결과는 굽힘에서 크게 뻣뻣할 수 있고, 응력이 낮게 나올 수 있습니다.'];
  const extra=reason?.key==='study'&&reason.words?[` (${reason.words.en.replace(/\.$/,'')})`,`(${reason.words.ko.replace(/\.$/,'')})`]:['',''];
  return {en:`Set to first order: ${why[0]}${extra[0]}. ${tail[0]}`,ko:`1차로 정했습니다: ${why[1]}${extra[1]}. ${tail[1]}`};
 }
@@ -77,6 +80,6 @@ export function firstOrderLabel(study,reason){
 export function kindChangeOrder(doc,kind,pending){
  if(!pending)return null;
  if(kind==='thermo_structural')return {element_order:1};
- if(kind==='structural')return bornOrder(doc,kind).element_order===2?{element_order:2}:{element_order:1};
+ if(kind==='structural'||kind==='modes')return bornOrder(doc,kind).element_order===2?{element_order:2}:{element_order:1};
  return null;
 }

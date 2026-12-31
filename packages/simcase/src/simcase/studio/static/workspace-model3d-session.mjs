@@ -24,10 +24,11 @@ import {sessionJson,sha256Hex,byteLength,sizeText} from './workspace-multiphysic
 
 import {isCadHeatRecord,isCadStudyRecord,isCadStructuralRecord} from './workspace-cad-heat-record.mjs';
 import {isCadSweepRecord} from './workspace-cad-summary.mjs';
+import {isCadModesRecord} from './workspace-cad-modes.mjs';
 // a CAD run: a steady heat record or, from version 10, a study run's record, or from version 11 a
 // structural run's record (the readers)
 // version 12: a sweep run's record (the reader)
-const isCadRunRecord=r=>isCadHeatRecord(r)||isCadStudyRecord(r)||isCadStructuralRecord(r)||isCadSweepRecord(r);
+const isCadRunRecord=r=>isCadHeatRecord(r)||isCadStudyRecord(r)||isCadStructuralRecord(r)||isCadSweepRecord(r)||isCadModesRecord(r);
 import {HEX_ELASTIC_RECORD,HEX_MODES_RECORD,cellCount} from './workspace-model3d-cells.mjs';
 import {isCadDocument} from './workspace-cad-document.mjs';
 import {readCadDocument,validateCadDocument,CadDocumentError} from './workspace-cad-schema.mjs';
