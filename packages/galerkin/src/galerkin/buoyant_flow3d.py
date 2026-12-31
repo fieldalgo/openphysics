@@ -56,6 +56,13 @@ __all__ = ["BuoyantFlow3DCheckError", "BuoyantFlow3DConvergenceError", "BuoyantF
 MAX_DIRECT_UNKNOWNS = 68_981
 MAX_ITERATIVE_UNKNOWNS = 154_457
 REST_HEAT = 1e-2                   # at rest above onset: the wall heat within this of the conduction heat
+#: the onset Rayleigh number of a closed box heated from below, held at its bottom and top, insulated and no-slip on
+#: its four sides, of square cross-section A H x A H x H: (A, Ra_c), measured with this engine by bisection on the
+#: sign of the smallest real eigenvalue at the conduction state (G7's method), each divided by the cube's mesh
+#: factor at its mesh (n = 6 for A <= 2, n = 4 above: 3432.98 / 3391.97 and 3569.46 / 3391.97). Below A = 0.5 the
+#: first value holds, above A = 4 the last. A box of unequal sides takes the narrower, the higher onset: a rest state
+#: between its true onset and that one is not warned
+CLOSED_BOX_ONSET = ((0.5, 17980.0), (1.0, 3393.0), (1.5, 2674.0), (2.0, 2077.0), (3.0, 1847.0), (4.0, 1761.0))
 REST_CURL = 1e-6                   # ... only where the conduction field's buoyancy is curl-free (a rest state exists)
 THERMAL_LAYER_RAYLEIGH = 1e3       # the thermal-layer check applies above this Rayleigh estimate
 #: c in h_n > c L Ra^(-1/4), calibrated by G13: 0.9 times the smallest h_n / delta (2.9638, n = 6) among the
@@ -654,6 +661,46 @@ def _conduction_heat(system, temperature):
                      for a in (system.F, reaction, system.G, convective)), conduction
 
 
+def _closed_box_onset(aspect):
+    """Ra_c of a closed box heated from below, linear in its aspect ratio between the points of CLOSED_BOX_ONSET,
+    its end values outside them."""
+    a, ra = np.array(CLOSED_BOX_ONSET).T
+    return float(np.interp(aspect, a, ra))
+
+
+def _onset(system, tets, direction):
+    """(the onset Rayleigh number of a fluid region, the words that name it): a closed box's, from
+    CLOSED_BOX_ONSET, where the region's fluid is an axis-aligned box with gravity along one axis and every face of
+    its border a no-slip wall (all three components held at 0, the fluid-solid interface among them); the unbounded
+    layer's 1708 otherwise."""
+    layer = (ONSET_RAYLEIGH, "the onset of an unbounded layer")
+    axis = int(np.argmax(np.abs(direction)))
+    if np.any(np.abs(np.delete(direction, axis)) > 1e-12):
+        return layer
+    fl = system.fluid
+    cells = fl.tets[tets]
+    nodes = fl.nodes[np.unique(cells)]
+    lo, hi = nodes.min(axis=0), nodes.max(axis=0)
+    x = fl.nodes[cells]
+    volume = float(np.abs(np.einsum("ti,ti->t", x[:, 1] - x[:, 0], np.cross(x[:, 2] - x[:, 0], x[:, 3] - x[:, 0]))).sum()) / 6
+    if not abs(volume - float(np.prod(hi - lo))) <= 1e-6 * float(np.prod(hi - lo)):
+        return layer
+    held = np.zeros(system.fluid_quad.num_nodes, dtype=bool)
+    for part in system.parts:
+        keys = np.asarray(part.setup.keys, dtype=np.int64)
+        full = np.bincount(keys // 3, minlength=part.n2) == 3
+        still = full & np.all(np.asarray(part.setup.u, dtype=float).reshape(-1, 3) == 0.0, axis=1)
+        held[part.fluid_map[still]] = True
+    faces = np.sort(cells[:, [[1, 2, 3], [0, 2, 3], [0, 1, 3], [0, 1, 2]]].reshape(-1, 3), axis=1)
+    keys, counts = np.unique(faces, axis=0, return_counts=True)
+    border = keys[counts == 1]
+    if not np.all(held[np.asarray(system.fluid_quad.lift_faces(border), dtype=np.int64)]):
+        return layer
+    extent = hi - lo
+    aspect = float(min(np.delete(extent, axis)) / extent[axis])
+    return _closed_box_onset(aspect), f"the onset of a closed box {aspect:.3g} times as wide as tall"
+
+
 def _rest_exists(system, parent, conduction, direction):
     """Whether the conduction field's buoyancy in these tetrahedra is curl-free, so that a rest state solves the
     equations: the volume mean of |grad T x g| is below REST_CURL of that of |grad T . g| (a layer heated from below:
@@ -826,7 +873,8 @@ def _warnings(system, temperature, velocity, heat):
         if ra > TURBULENT_RAYLEIGH:
             out.append(f"turbulence likely: the Rayleigh estimate of fluid region {name!r} is {ra:.3g} (above "
                        f"{TURBULENT_RAYLEIGH:g}); this steady laminar model may not hold there")
-        if ra > ONSET_RAYLEIGH and g > 0:
+        onset, which = _onset(system, tets, direction) if g > 0 else (ONSET_RAYLEIGH, "")
+        if ra > onset and g > 0:
             peclet = float(np.max(np.linalg.norm(velocity[dofs], axis=1))) * extent / (k / rc)
             # the volume mean of grad T . g over the region (exact for P2: the gradient is linear on a tetrahedron)
             w = 6 * system.volumes[parent, None] * system.qw[None, :]
@@ -846,8 +894,8 @@ def _warnings(system, temperature, velocity, heat):
                            f"its wall heat {wall_heat:.4g} W is within {REST_HEAT:.0%} of the conduction heat "
                            f"{conduction_heat:.4g} W (max|u| L / alpha = {peclet:.2g})")
                     out.append(f"at rest above onset: fluid region {name!r} is heated from below (its temperature "
-                               f"rises along g) with a Rayleigh estimate of {ra:.3g}, above {ONSET_RAYLEIGH:g} (the "
-                               f"onset of an unbounded layer), yet {why}. The rest state solves the equations but is "
+                               f"rises along g) with a Rayleigh estimate of {ra:.3g}, above {onset:.4g} ({which}), "
+                               f"yet {why}. The rest state solves the equations but is "
                                "usually unstable here, and Newton found it; to reach the convective state, solve "
                                "once with a body_force_density of the size of the buoyancy rho beta dT |g|, shaped "
                                "as one roll, and pass that result as initial=")
