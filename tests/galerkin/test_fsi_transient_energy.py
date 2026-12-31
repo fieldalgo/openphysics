@@ -1,0 +1,191 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""galerkin.fsi.solve_transient_fsi_2d: the energy check (W-FSI-ENERGY), shared with galerkin.fsi3d_transient.
+
+A plate 1 m long and 0.1 m thick (one layer of 6 cells) under a fluid layer 0.5 m high, held at both ends. From its
+discrete static shape the coupled energy stays at or below the start with every option. From a shape written by a
+formula (not a static solution of this discretization) the energy grows in the first step: with the consistent start
+the start force works on the first step's motion and the fluid's first (backward Euler) step does not return it
+(1.53 times at dt 0.02); with generalized-alpha the first step overshoots on the modes it does not resolve (1.04).
+Both shrink about as dt^2 and grow with refinement. The run warns and names the cause for the options in use; the
+remedies it names are checked here. Added with the check (2026-12-31); the constants are those of 3D.
+"""
+import warnings
+
+import numpy as np
+import pytest
+
+import fsi_transient_cases as c
+import galerkin.fsi as fsi
+import galerkin.fsi3d_transient as ft
+from galerkin import _fsi_energy, _p2_geometry as p2
+from galerkin.fsi import FsiConvergenceError, region_submesh, solve_transient_fsi_2d
+
+L, HS, HF, E, NU, K = 1.0, 0.1, 0.5, 1e4, 0.3, np.pi
+HOLD = {"sx0": (0.0, 0.0), "sx1": (0.0, 0.0)}
+SIDES = {"fx0": (0.0, 0.0), "fx1": (0.0, 0.0)}
+
+
+def _tag(x, y):
+    side = "s" if y < HS else "f"
+    if abs(x) < 1e-12:
+        return side + "x0"
+    if abs(x - L) < 1e-12:
+        return side + "x1"
+    return "sbottom" if y < HS else "ftop"
+
+
+@pytest.fixture(scope="module")
+def plate():
+    mesh = c.tensor_mesh(np.linspace(0, L, 7), np.concatenate([[0.0], HS + np.linspace(0, HF, 4)]), (0.0, L, 0.0, HS),
+                         _tag)
+    solid, _map = region_submesh(mesh, "solid")
+    space = p2.space(solid)
+    nodes = np.asarray(solid.nodes)
+    X = np.zeros((space.size, 2))
+    X[:space.nodes] = nodes
+    for (a, b), dof in space.edge_dof.items():
+        X[dof] = 0.5 * (nodes[a] + nodes[b])
+    z = X[:, 1] - HS / 2
+    formula = np.zeros_like(X)
+    formula[:, 1] = 1e-4 * np.sin(K * X[:, 0]) ** 2
+    formula[:, 0] = -z * 1e-4 * K * np.sin(2 * K * X[:, 0])
+    load = np.zeros((space.size, 2))
+    for a, b in np.asarray(solid.boundary_edges["interface"]).tolist():
+        length = abs(nodes[b, 0] - nodes[a, 0])
+        for dof, weight in ((a, length / 6), (b, length / 6), (space.edge_dof[(min(a, b), max(a, b))], 2 * length / 3)):
+            load[dof, 1] += weight * np.sin(K * X[dof, 0]) ** 2
+    static = np.asarray(fsi.solve_st_venant_kirchhoff_2d(solid, youngs_modulus=E, poisson_ratio=NU,
+                                                          prescribed_displacement=HOLD, force_per_depth=load).displacement)
+    return mesh, formula, static * (1e-4 / np.max(np.abs(static[:, 1])))
+
+
+def _run(mesh, start, steps, dt=0.02, rho_f=1.0, flow=SIDES, **kw):
+    return solve_transient_fsi_2d(mesh, mass_density=rho_f, dynamic_viscosity=1e-4, prescribed_velocity=flow,
+                                  youngs_modulus=E, poisson_ratio=NU, solid_mass_density=10.0,
+                                  prescribed_displacement=HOLD, time=dt * np.arange(steps + 1), initial_displacement=start,
+                                  **kw)
+
+
+def _energy(r):
+    return np.asarray(r.solid.kinetic_energy) + np.asarray(r.solid.strain_energy) + np.asarray(r.fluid_kinetic_energy)
+
+
+def _silent():
+    context = warnings.catch_warnings()
+    context.__enter__()
+    warnings.simplefilter("error", fsi.EnergyBalanceWarning)
+    return context
+
+
+@pytest.mark.parametrize("options", [dict(consistent_start=True), dict(consistent_start=True, spectral_radius=0.8),
+                                     dict(spectral_radius=0.8), {}])
+def test_from_the_static_shape_the_energy_stays_at_the_start(plate, options):
+    mesh, _formula, static = plate
+    context = _silent()
+    try:
+        r = _run(mesh, static, 2, **options)
+    finally:
+        context.__exit__(None, None, None)
+    e = _energy(r)
+    assert np.max(e) <= e[0] * (1 + 1e-4) and r.energy_excess <= 1e-4
+
+
+def test_a_consistent_start_from_a_formula_shape_warns_and_names_the_start_force(plate, record_property):
+    mesh, formula, _static = plate
+    with pytest.warns(fsi.EnergyBalanceWarning, match=r"W-FSI-ENERGY: by time step 1 .*the start energy E\(0\); the "
+                      r"bound is 0\.01.*consistent_start=True this is the start force.*Start from such a static "
+                      r"shape$") as caught:
+        r = _run(mesh, formula, 1, consistent_start=True)
+    text = str(caught[0].message)
+    record_property("warning", text)
+    assert "overshoots" not in text                                  # Newmark: the overshoot is not named
+    e = _energy(r)
+    assert e[1] / e[0] == pytest.approx(1.529, abs=0.01) and r.energy_excess == pytest.approx(e[1] / e[0] - 1, rel=1e-3)
+
+
+def test_generalized_alpha_from_a_formula_shape_names_the_overshoot(plate):
+    mesh, formula, _static = plate
+    with pytest.warns(fsi.EnergyBalanceWarning, match="with a spectral radius the generalized-alpha step overshoots"
+                      ) as caught:
+        r = _run(mesh, formula, 1, spectral_radius=0.8)
+    assert "start force" not in str(caught[0].message) and 0.03 < r.energy_excess < 0.06          # 0.040
+
+
+def test_the_remedies_it_names_remove_the_warning(plate):
+    # "use Newmark" (the overshoot's remedy): the formula shape with the default start; "start from a static shape"
+    # is the test from the static shape above
+    mesh, formula, _static = plate
+    context = _silent()
+    try:
+        r = _run(mesh, formula, 1)
+    finally:
+        context.__exit__(None, None, None)
+    assert r.energy_excess < 1e-3                                    # 2e-5
+
+
+def test_the_excess_is_the_balance_of_the_result_arrays(plate):
+    """energy_excess from the stored energies and powers (all per metre, trapezoid rule), and the units it is stored in."""
+    mesh, formula, _static = plate
+    with pytest.warns(fsi.EnergyBalanceWarning):
+        r = _run(mesh, formula, 2, consistent_start=True)
+    t = np.asarray(r.time)
+
+    def integral(f):
+        f = np.asarray(f)
+        return np.concatenate([[0.0], np.cumsum(0.5 * (f[1:] + f[:-1]) * np.diff(t))])
+    e = _energy(r)
+    excess = e + integral(r.viscous_dissipation) + integral(r.outflow_kinetic_flux) - integral(r.load_power) - e[0]
+    reference = max(e[0], float(integral(np.abs(r.load_power))[-1]))
+    assert r.energy_excess == pytest.approx(max(0.0, float(np.max(excess)) / reference), rel=1e-12)
+    assert r.UNITS["load_power"] == "W/m" and r.UNITS["energy_excess"] == "1"
+    # walls at rest do no work: rounding only
+    assert np.max(np.abs(r.load_power)) <= 1e-12 * np.max(np.abs(r.interface_power_solid))
+
+
+def _balance(r):
+    """(E(end) + int dissipation + int outflow - E(0), int load_power, int (P_s - P_f)) of a run."""
+    t = np.asarray(r.time)
+
+    def integral(f):
+        f = np.asarray(f)
+        return float(np.sum(0.5 * (f[1:] + f[:-1]) * np.diff(t)))
+    e = _energy(r)
+    gained = e[-1] - e[0] + integral(r.viscous_dissipation) + integral(r.outflow_kinetic_flux)
+    return gained, integral(r.load_power), integral(np.asarray(r.interface_power_solid) - np.asarray(r.interface_power_fluid))
+
+
+def test_a_driven_run_gains_the_loads_work_and_the_interface_transfer_s(plate):
+    """An inflow from rest (the plate held at both ends, a lid at rest, x = 1 open). What enters is the loads' work
+    plus what the untied interface transfer adds (P_s - P_f, the engine's recorded transfer defect: 4.5 % of the
+    loads' work over 20 steps at dt 0.02, 1.4 % at 0.01), to the time discretization."""
+    mesh, _formula, _static = plate
+
+    def inflow(x, y, t):
+        return np.stack([0.01 * np.sin(np.pi * (np.asarray(y) - HS) / HF) * min(1.0, t / 0.04) + 0 * np.asarray(x),
+                         0 * np.asarray(x)], axis=-1)
+    r = _run(mesh, None, 4, flow={"fx0": inflow, "ftop": (0.0, 0.0)}, spectral_radius=0.8)
+    gained, work, transfer = _balance(r)
+    # a flipped or a missing load work fails here; the start's time discretization leaves 2.9 % after 4 steps
+    assert work > 0.0 and 0.8 * work <= gained and gained - work - transfer <= 0.04 * work
+
+
+def test_a_body_force_from_rest_is_load_work(plate):
+    mesh, _formula, _static = plate
+    r = _run(mesh, None, 3, body_force_density=(0.0, -10.0))
+    gained, work, transfer = _balance(r)
+    assert work > 0.0 and 0.8 * work <= gained and gained - work - transfer <= 0.04 * work      # 5.5 % lost
+
+
+def test_a_failure_names_the_balance_it_reached(plate, monkeypatch):
+    mesh, formula, _static = plate
+    monkeypatch.setattr(fsi, "_update_hook", lambda step, attempt, k, d: d + 1.0 if step == 2 else d)
+    with pytest.raises(FsiConvergenceError, match=r"time step 2 .*before it, by time step 1 .* is -?[0-9.e-]+ of the "
+                                                  r"reference energy \(the start energy E\(0\); the bound is 0\.01"):
+        _run(mesh, formula, 3, restarts=0)
+
+
+def test_the_check_is_the_one_of_3d():
+    assert fsi.EnergyBalanceWarning is ft.EnergyBalanceWarning is _fsi_energy.EnergyBalanceWarning
+    assert (fsi.ENERGY_EXCESS, fsi.ENERGY_EXCESS_DRIVEN, fsi.ENERGY_DRIVEN_STEPS) == (1e-2, 2e-2, 5)
+    assert (ft.ENERGY_EXCESS, ft.ENERGY_EXCESS_DRIVEN, ft.ENERGY_DRIVEN_STEPS) == (1e-2, 2e-2, 5)

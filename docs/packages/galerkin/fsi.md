@@ -334,8 +334,50 @@ S and M are met only with both settings:
 - the node maps of both regions;
 - `coupling_iterations`, `coupling_histories` and `coupling_restarts` per step;
 - per instant, per metre of depth: `fluid_kinetic_energy` (J/m), `viscous_dissipation` (W/m),
-  `outflow_kinetic_flux` (W/m) and the interface powers on both sides, `interface_power_solid` and
-  `interface_power_fluid` (W/m).
+  `outflow_kinetic_flux` (W/m), the interface powers on both sides, `interface_power_solid` and
+  `interface_power_fluid` (W/m), and `load_power` (W/m), the power of the given loads (below);
+- `energy_excess`, the largest energy excess of the run (below).
+
+### The energy check
+
+After every step a run computes the excess
+
+  (E(t) + ∫ 2μ ε:ε + ∫ outflow kinetic flux − ∫ `load_power` − E(0)) / max(E(0), ∫|`load_power`|),
+
+E the solid's kinetic and strain and the fluid's kinetic energy, all per metre of depth, the integrals by the
+trapezoid rule. `load_power` is the reaction of the fluid where a velocity is prescribed (the step's momentum
+residual with its inertia, over every fluid degree of freedom but the interface's) times that velocity, plus the
+solid's body force and the reactions of its prescribed displacements times its velocity. Against E(0) the run warns
+(`EnergyBalanceWarning`, "W-FSI-ENERGY") at the first step where the excess passes 1e-2; against the loads' work (a
+run driven from rest) when it has stayed above 2e-2 for 5 steps in a row. The check, its rules and its constants
+are those of the [3D engine](fsi3d_transient.md#the-energy-check); `galerkin.fsi.EnergyBalanceWarning` is the same
+class. The warning names the likely cause for the options in use:
+
+- **A consistent start from a shape that is not in the solid's discrete equilibrium** (a shape written by a
+  formula). The start force, the fluid's inertia on the start's unresolved stiff modes, works in the solid's first
+  trapezoid step, and the fluid's first step (backward Euler) does not return it. On a plate 1 m long and 0.1 m
+  thick (6 × 1 cells, ρ_s 10, E 1e4) under a fluid layer 0.5 m high, held at both ends, from
+  w = 1e-4 sin²(πx), Δt 0.02: E(1)/E(0) is 1.529 (Newmark) and 1.524 (ρ∞ 0.8); the start force's part is 1.002 of
+  the jump. It shrinks about as Δt² (0.153 at Δt 0.01, 0.041 at 0.005) and grows with refinement (1.85 on 12 cells,
+  2.00 on 24). From the plate's discrete static shape it is 1.000 with every option.
+- **The generalized-α first step overshoots** on the modes it does not resolve, by about ωΔt in velocity: the
+  solid alone from the same formula shape gains 1.04 in its first step and at most 1.12 (ρ∞ 0.8; 2.87 at
+  ρ∞ 0.5), and the dry 2D solid started in one eigenmode matches the scheme's one-degree-of-freedom closed form
+  to 6e-8 (E(1)/E(0) 1.456 at ωΔt 70, ρ∞ 0.8). This also comes with the default start.
+- Later in a run, the transfer's midpoint work below a critical time step (see [Limits](#limits)).
+
+The remedies the warning names were checked on every warned run of the plate: a start from the discrete static shape
+(the excess at most 5.6e-4) and, for the overshoot alone, Newmark (`spectral_radius=None`, 2e-5). Two changes of the
+fluid's first step were tried and only move the gain, they do not remove it: a trapezoid first step (the gain moves to
+the first BDF2 step, 2.54 times) and BDF2 from a ghost level (3.0 times). The warned runs' readouts are off with them:
+the end amplitude of the plate's mid-span by +24 % and its frequency by −1.9 % at Δt 0.02 against Δt 0.005. So the
+recommended settings (`consistent_start=True`, `spectral_radius=0.8`) need a start in discrete equilibrium: from
+rest, or a static shape of this discretization (`solve_st_venant_kirchhoff_2d` on the same mesh and loads).
+
+The check can say nothing in a driven run's first 5 steps, and in a long driven run a gain that is large for the
+solid but below 2 % of all the work done passes in silence. A failing step's `FsiConvergenceError` adds the balance
+reached before it. No number of a run changes with the check: the arrays of the plate cavity E (both starts) and of
+the block channel M are the same bit for bit as before it; M, whose energy grows, warns (excess 0.061).
 
 ### Validation
 
@@ -434,6 +476,9 @@ interface involves only the cells next to it, which is why leaving it out is not
   sending each midpoint force half to each end vertex removed the growth down to Δt 0.000625. That is the transpose
   of the velocity interpolation, an energy-consistent transfer, and it is being validated as the fix. Until it lands,
   check the energy balance of a run (`interface_power_solid` against `interface_power_fluid`) when you refine Δt.
+- A run now warns once the energy excess passes 1e-2 ([the energy check](#the-energy-check)). On the plate of the
+  energy check, from its static shape with Newmark and the default start, the energy rose 0.4 % in 0.3 s at Δt 0.005
+  (no warning) and grew without bound at Δt 0.0025.
 - **Time order.** The fluid's first step is backward Euler. On E, a plate released from a deflected start, the tip at
   t = 0.5 s converges at order about 1: −6.0287, −5.9082 and −5.8469e-3 at Δt 0.01, 0.005 and 0.0025 (ρ∞ 0.8,
   consistent start). For a start that is not at rest the backward-Euler first step is one first-order source; it has
