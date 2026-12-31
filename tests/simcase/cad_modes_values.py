@@ -91,6 +91,11 @@ def stored_values():
                     for v in record["values"]}
 
 
+# Cases that ran through the runner and met every gate, on the merged tree of the solve (2026-12-31).
+WIRED = ("MO2", "MO3", "MO4", "MO5", "MO6", "MO7", "MO11", "MO12")
+RUNNER = "pytest:tests/simcase/test_cad_modes_runner.py::test_case[{}]"
+
+
 def build():
     m = MATERIALS
     steel, s0, al = m["steel"], m["steel_nu0"], m["aluminium_nu0"]
@@ -486,7 +491,7 @@ def build():
         "page": "docs/packages/simcase/cad_modes_acceptance.md",
         "about": "CAD natural frequencies (study kind modes, contract version 17): references from closed forms, "
                  "Timoshenko's beam and an independent finite element code. Registered before implementation; "
-                 "every case is registered and none is run by anything yet.",
+                 "a case is wired once the runner runs it and it meets every gate.",
         "units": "SI in materials and results; geometry and h_mm in millimetres.",
         "materials": MATERIALS,
         "criteria": {
@@ -526,8 +531,16 @@ def build():
                   "generator_sha256": record["generator"]["sha256"], "record": str(SKFEM.relative_to(HERE)),
                   "values_sha256": record["values_sha256"], "same_mesh": "tests/simcase/cad_modes_reference.py"},
         "fixtures": fixtures,
-        "cases": cases,
+        "cases": [wire(c) for c in cases],
     }
+
+
+def wire(case):
+    if case["id"] not in WIRED:
+        return case
+    out = {k: v for k, v in case.items() if k != "status"}
+    return {**dict(list(out.items())[:2]), "status": "wired", "runner": RUNNER.format(case["id"]),
+            **dict(list(out.items())[2:])}
 
 
 def main():
