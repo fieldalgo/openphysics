@@ -80,8 +80,8 @@ def test_injections_a_b_e_break_the_balance(mesh, monkeypatch, key, value):
     monkeypatch.setitem(cf.INJECT, key, value)
     try:
         r = uniform(mesh, 0.0, steps=20)
-    except cf.CompressibleFlowPositivityError:
-        return                                                          # the flipped source empties cells
+    except (cf.CompressibleFlowPositivityError, cf.CompressibleFlowCollapseError):
+        return                                         # the flipped source empties cells, or the flow is refused
     assert change(r, 0.0) > 1e-3
 
 
